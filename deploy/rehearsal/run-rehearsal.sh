@@ -29,7 +29,7 @@ echo "genesis $($SOL genesis-hash -u $U)  balance $($SOL balance "$DEPLOYER" -u 
 echo; echo "== 0. stage certified ELFs (hash-compared) and derive the rehearsal release"
 for n in betagate launcher oracle_adapter; do node deploy/compare-built.mjs --dir "$W/elfs" --stage-hints --only $n | tail -1; done
 node deploy/rehearsal/make-rehearsal-release.mjs deploy/release.json "$VAULT" "$W/release.json"
-RUN node deploy/check-release.mjs --release "$W/release.json"
+RUN node deploy/check-release.mjs --release "$W/release.json" --allow-wallet-squads-target   # the local stand-in "vault" is a wallet; real releases must name a Squads vault PDA
 RUN deploy/build-certified.sh --use-built "$W/elfs" --stage-hints
 RUN node deploy/check-cluster.mjs --rpc $U --cluster localnet --elf-dir "$W/elfs" --release "$W/release.json"
 echo; echo "== 1. plan (FINAL, priority fee 1,000,000 micro-lamports/CU so that fee lamports == CU limit)"

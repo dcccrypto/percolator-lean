@@ -63,3 +63,16 @@ test('rpc client retries and surfaces errors (mock fetch)', async () => {
   const bad = C.makeRpc('http://x', { fetchImpl: async () => ({ ok: true, json: async () => ({ error: { message: 'boom' } }) }), retries: 0, sleep: async () => {} });
   await assert.rejects(bad.call('getHealth'), /boom/);
 });
+
+test('makeRpc sends the requested commitment on every account read (finalized default) and the rent reads', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => { const j = JSON.parse(init.body); calls.push(j); return { ok: true, json: async () => ({ result: j.method === 'getAccountInfo' ? { context: { slot: 5 }, value: null } : 7 }) }; };
+  const rpc = C.makeRpc('http://127.0.0.1:1', { fetchImpl, retries: 0 });
+  await rpc.getAccount('A'); await rpc.getAccount('B', 'confirmed'); await rpc.getMinRent(10, 'confirmed');
+  assert.deepEqual(calls.map((c) => c.params.at(-1).commitment), ['finalized', 'confirmed', 'confirmed']);
+  assert.ok(calls.slice(0, 2).every((c) => c.params.at(-1).encoding === 'base64'));
+});
+test('isLoopbackUrl', () => {
+  for (const u of ['http://127.0.0.1:8899', 'http://localhost', 'https://LOCALHOST:1', 'http://[::1]:8899', 'http://127.0.0.2']) assert.equal(C.isLoopbackUrl(u), true, u);
+  for (const u of ['http://127.0.0.1.evil.com', 'http://localhost.evil.com', 'https://api.mainnet-beta.solana.com', 'http://0.0.0.0:8899', 'http://10.0.0.1', '127.0.0.1:8899', '', 'http://[::2]']) assert.equal(C.isLoopbackUrl(u), false, u);
+});

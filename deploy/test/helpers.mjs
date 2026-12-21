@@ -33,3 +33,29 @@ export function fixtureRelease(elfs) {
   const mk = (name, role, elf, id, extra = {}) => ({ name, role, inReleaseSet: true, elf: name + '.so', sha256: sha256hex(elf), len: elf.length, devnetId: id, hashFile: `ci/${name}.txt`, hashFileEntry: `build/${name}.so`, authority: { policy: 'UNSET', timelockHours: null }, recommendedAuthority: { policy: 'squads:UNSET', timelockHours: 72 }, maxLenFactor: 1, source: {}, ...extra });
   return { schema: 'percolator-lean-release/1', loader: LOADER_V3, programs: [mk('alpha', 'core', elfs[0], ID_A), mk('beta', 'addon', elfs[1], ID_B)] };
 }
+
+// ---------- mock JSON-RPC server (CLI tests) ----------
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+/**
+ * Mock JSON-RPC over HTTP on 127.0.0.1. store: addr -> account. Answers getAccountInfo (records the commitment of every call in
+ * `seen`) and getGenesisHash. Close it in a finally block: an open server keeps the test process alive.
+ */
+export async function mockServer(store, { genesis = '7'.repeat(43), slot = 1234 } = {}) {
+  const seen = [];
+  const srv = createServer((req, res) => {
+    let body = ''; req.on('data', (c) => (body += c)).on('end', () => {
+      const j = JSON.parse(body);
+      res.setHeader('content-type', 'application/json');
+      if (j.method === 'getGenesisHash') return res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: genesis }));
+      const a = store.get(j.params[0]);
+      seen.push(j.params[1]?.commitment);
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: { context: { slot }, value: a ? { owner: a.owner, executable: a.executable, lamports: Number(a.lamports), data: [a.data.toString('base64'), 'base64'] } : null } }));
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  return { srv, seen, genesis, url: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => srv.close(r)) };
+}
+/** Run `node <script> args` without blocking the event loop (the mock server lives in this process). */
+export const runAsync = (dir, script, args) => new Promise((res) => { const c = spawn('node', [join(dir, script), ...args]); let o = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (o += d)); c.on('close', (code) => res({ status: code, out: o })); });

@@ -79,7 +79,11 @@ test('authority commands: burn --final; squads with skip-signer-check; keep', ()
   assert.match(cmd('beta', 'verify-authority'), new RegExp(`--expect-authority ${VAULT}`));
   assert.match(plan.programs.find((q) => q.name === 'alpha').steps.find((s) => s.phase === 'authority').abort, /Irreversible/);
   const keep = rel(); keep.programs[0].authority = { policy: `keep:${AUTH}`, timelockHours: null }; keep.programs[1].authority = { policy: 'burn', timelockHours: null };
-  assert.match(planOf(keep, { final: true }).programs.find((q) => q.name === 'alpha').steps[4].cmd, new RegExp(`--new-upgrade-authority ${AUTH}`));
+  const kc = planOf(keep, { final: true }).programs.find((q) => q.name === 'alpha').steps[4].cmd;
+  // keep: uses the CHECKED variant: the new authority's keypair signs (no --skip-new-upgrade-authority-signer-check), and its pubkey is tested first
+  assert.ok(kc.includes(`test "$(solana-keygen pubkey <KEEP_KEY_KEYPAIR>)" = "${AUTH}" && solana program set-upgrade-authority`), kc);
+  assert.match(kc, /--new-upgrade-authority <KEEP_KEY_KEYPAIR>$/);
+  assert.doesNotMatch(kc, /skip-new-upgrade-authority-signer-check/);
 });
 test('--final-plan is refused while any placeholder is UNSET or a decision is pending', () => {
   const r = rel();
@@ -128,4 +132,63 @@ test('the buffer hash gate is part of the plan: dump, shasum, compare against th
   assert.match(gate.cmd, /test "\$\(shasum -a 256 .*\)" = "[0-9a-f]{64}"/);
   assert.ok(gate.cmd.includes(q.sha256));
   assert.ok(q.steps.findIndex((s) => s.phase === 'verify-buffer') < q.steps.findIndex((s) => s.phase === 'deploy'));
+});
+
+// ---------------- review round 1 ----------------
+const verifyCmds = (plan) => [...plan.programs.flatMap((q) => q.steps.map((s) => ({ id: s.id, cmd: s.cmd }))), ...plan.postflight.map((s) => ({ id: s.id, cmd: s.cmd }))].filter((x) => x.cmd.includes('verify-onchain.mjs'));
+test('every verify-onchain command in the plan carries the real --cluster, an authority flag, and no placeholder cluster', () => {
+  for (const cluster of ['mainnet-beta', 'devnet', 'localnet']) {
+    const plan = planOf(rel(), { cluster });
+    const cmds = verifyCmds(plan);
+    assert.equal(cmds.length, 2 * 2 + 1, 'two verify steps per program + post.1');
+    for (const { id, cmd } of cmds) {
+      assert.match(cmd, new RegExp(` --cluster ${cluster}( |$)`), `${id}: ${cmd}`);
+      assert.match(cmd, /--expect-authority(-from)? \S+/, id);
+      assert.doesNotMatch(cmd, /<CLUSTER>/);
+    }
+    assert.ok(!JSON.stringify(plan, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).includes('<CLUSTER>'));
+    assert.ok(!renderMarkdown(plan).includes('<CLUSTER>'));
+  }
+});
+test('pre-burn verify (step 4) reads BOTH RPCs, checks the deployer authority, and the burn text points at it', () => {
+  const r = rel(); r.programs[0].authority = { policy: 'burn', timelockHours: null }; r.programs[1].authority = { policy: `squads:${VAULT}`, timelockHours: 72 };
+  const plan = planOf(r, { final: true });
+  for (const q of plan.programs) {
+    const s4 = q.steps.find((s) => s.phase === 'verify-bytes');
+    assert.match(s4.cmd, /--rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta /);
+    assert.match(s4.cmd, /--expect-authority <DEPLOYER_PUBKEY>(?: --allow-zero-tail)? --retry-secs 90$/);
+    assert.ok(q.steps.findIndex((s) => s === s4) < q.steps.findIndex((s) => s.phase === 'authority'));
+  }
+  const burn = plan.programs.find((q) => q.name === 'alpha').steps.find((s) => s.phase === 'authority');
+  assert.match(burn.abort, new RegExp('step alpha\\.4 passed \\(it reads BOTH RPCs'));
+  // the post-burn / post-handover check is a single-RPC read (post.1 does the 2-RPC record)
+  assert.ok(!plan.programs[0].steps.find((s) => s.phase === 'verify-authority').cmd.includes('--rpc2'));
+});
+test('--allow-zero-tail appears only where maxLen > len (post.1 and that program\'s verify steps), never otherwise', () => {
+  const none = planOf(rel());
+  for (const { id, cmd } of verifyCmds(none)) assert.ok(!cmd.includes('--allow-zero-tail'), id);
+  const r = rel(); r.programs[0].maxLenFactor = 1.5; // alpha only
+  const some = planOf(r);
+  for (const { id, cmd } of verifyCmds(some)) {
+    const want = id === 'post.1' || id.startsWith('alpha.');
+    assert.equal(cmd.includes('--allow-zero-tail'), want, `${id}: ${cmd}`);
+  }
+  assert.match(some.postflight[0].note, /--allow-zero-tail is present because/);
+  assert.doesNotMatch(none.postflight[0].note, /--allow-zero-tail is present/);
+});
+test('abort text of the deploy step: a re-run from the write-buffer step turns the deploy into an UPGRADE; a re-run of the deploy step alone fails harmlessly', () => {
+  const a = planOf(rel()).programs[0].steps.find((s) => s.phase === 'deploy').abort;
+  assert.match(a, /do NOT re-run from step beta\.1/i); assert.match(a, /UPGRADE/); assert.match(a, /Buffer account .* not found/);
+  assert.doesNotMatch(a, /a second deploy to the same id fails harmlessly/);
+});
+test('squads: targets keep the signer-check skip (a PDA cannot sign); keep: targets do not', () => {
+  const r = rel(); r.programs[0].authority = { policy: `squads:${VAULT}`, timelockHours: 72 }; r.programs[1].authority = { policy: `keep:${AUTH}`, timelockHours: null };
+  const plan = planOf(r, { final: true });
+  const c = (n) => plan.programs.find((q) => q.name === n).steps.find((s) => s.phase === 'authority').cmd;
+  assert.match(c('alpha'), /--skip-new-upgrade-authority-signer-check/);
+  assert.doesNotMatch(c('beta'), /--skip-new-upgrade-authority-signer-check/);
+});
+test('pre.2 checks the Core pin and says --use-built is the weaker guarantee', () => {
+  const p = planOf(rel()).preflight.find((s) => s.id === 'pre.2');
+  assert.match(p.cmd, /check-release\.mjs --pin-dir <PIN_DIR> && /); assert.match(p.note, /WEAKER guarantee/);
 });

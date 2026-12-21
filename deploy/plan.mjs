@@ -21,7 +21,7 @@ export const CLUSTERS = Object.keys(GENESIS);
 // set-upgrade-authority has no priority-fee flag: that tx always costs the 5000 lamport base fee.
 export const DEFAULT_CU = { create: 2820, write: 2670, deploy: 2970 };
 export const PH = {
-  rpc: '<RPC_URL>', deployer: '<DEPLOYER_KEYPAIR>', deployerPub: '<DEPLOYER_PUBKEY>', elfDir: '<ELF_DIR>',
+  rpc: '<RPC_URL>', rpc2: '<SECOND_RPC_URL>', keepKp: '<KEEP_KEY_KEYPAIR>', pinDir: '<PIN_DIR>', deployer: '<DEPLOYER_KEYPAIR>', deployerPub: '<DEPLOYER_PUBKEY>', elfDir: '<ELF_DIR>',
   vault: '<SQUADS_VAULT>', ids: '<IDS_JSON>', planJson: '<PLAN_JSON>', release: '<RELEASE_JSON>',
   programKp: (n) => `<PROGRAM_KEYPAIR:${n}>`, bufferKp: (n) => `<BUFFER_KEYPAIR:${n}>`, programId: (n) => `<PROGRAM_ID:${n}>`, buffer: (n) => `<BUFFER:${n}>`,
 };
@@ -85,7 +85,12 @@ function authorityStep(name, eff) {
   if (eff.kind === 'burn') return { cmd: `${base} --final`, desc: 'BURN: the program becomes immutable. IRREVERSIBLE.' };
   const tgt = eff.target === 'UNSET' ? PH.vault : eff.target;
   if (eff.kind === 'squads') return { cmd: `${base} --new-upgrade-authority ${tgt} --skip-new-upgrade-authority-signer-check`, desc: `hand the upgrade authority to the Squads vault ${tgt === PH.vault ? '(address UNSET: Squads VAULT PDA, not the multisig account)' : tgt}` };
-  if (eff.kind === 'keep') return { cmd: `${base} --new-upgrade-authority ${eff.target === 'UNSET' ? '<KEEP_KEY_PUBKEY>' : eff.target} --skip-new-upgrade-authority-signer-check`, desc: 'move the authority to a named key' };
+  if (eff.kind === 'keep') {
+    // CHECKED variant: the new authority's keypair must sign, so a typo or a wrong key fails the transaction instead of stranding the program.
+    // The pubkey of the keypair must also equal the key named in release.json (explicit test before the tx).
+    const want = eff.target === 'UNSET' ? '<KEEP_KEY_PUBKEY>' : eff.target;
+    return { cmd: `test "$(solana-keygen pubkey ${PH.keepKp})" = "${want}" && ${base} --new-upgrade-authority ${PH.keepKp}`, desc: `move the authority to the named key ${want}; CHECKED: that key's keypair (${PH.keepKp}) must sign the transaction` };
+  }
   throw new Error(`no authority step for kind ${eff.kind}`);
 }
 
@@ -110,18 +115,18 @@ export function programSteps(p, eff, costs, params) {
     { id: `${n}.3`, phase: 'deploy', program: n, chain: true,
       cmd: `solana program deploy --buffer ${PH.bufferKp(n)} --program-id ${PH.programKp(n)} --max-len ${costs.maxLen} --upgrade-authority ${PH.deployer} ${net}${pr}`,
       note: `creates program (${sol(costs.rent.program)} SOL) + programdata (${costs.sizes.programData} B, ${sol(costs.rent.programData)} SOL); buffer closed and refunded`,
-      abort: `Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show ${PH.programId(n)} -u ${PH.rpc} before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.` },
+      abort: `Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show ${PH.programId(n)} -u ${PH.rpc} before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step ${n}.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step ${n}.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.` },
     { id: `${n}.4`, phase: 'verify-bytes', program: n, chain: false, readOnly: true,
-      cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --release ${PH.release} --program-id-map ${PH.ids} --only ${n} --expect-authority ${PH.deployerPub}${zt} --retry-secs 90`,
-      note: 'on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)',
+      cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --rpc2 ${PH.rpc2} --cluster ${params.cluster} --release ${PH.release} --program-id-map ${PH.ids} --only ${n} --expect-authority ${PH.deployerPub}${zt} --retry-secs 90`,
+      note: 'on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)',
       abort: `Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id ${PH.programKp(n)} --buffer <new buffer> ...), or stop the whole procedure.` },
     { id: `${n}.5`, phase: 'authority', program: n, chain: true, irreversible: eff.kind === 'burn',
       cmd: auth.cmd, note: auth.desc,
       abort: eff.kind === 'burn'
-        ? 'Irreversible once confirmed: do NOT run this step unless step 4 passed on BOTH RPCs. If the tx errored, re-run it; if unsure whether it landed, read the authority with verify-onchain (--expect-authority none) first.'
+        ? `Irreversible once confirmed: do NOT run this step unless step ${n}.4 passed (it reads BOTH RPCs: rpc1 and rpc2 must be independent providers). If the tx errored, re-run it; if unsure whether it landed, read the authority with verify-onchain (--cluster ${params.cluster} --expect-authority none) first.`
         : `If the tx errored, re-run it (still under the deployer). If it landed with a WRONG address the program is stranded under that address: check the vault address with the Squads UI before this step, and use verify (step 6) right after.` },
     { id: `${n}.6`, phase: 'verify-authority', program: n, chain: false, readOnly: true,
-      cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --release ${PH.release} --program-id-map ${PH.ids} --only ${n} --expect-authority ${finalAuthExpect}${zt} --retry-secs 90`,
+      cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --cluster ${params.cluster} --release ${PH.release} --program-id-map ${PH.ids} --only ${n} --expect-authority ${finalAuthExpect}${zt} --retry-secs 90`,
       note: `authority is now ${finalAuthExpect === 'none' ? 'None (burned)' : finalAuthExpect}`,
       abort: 'Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.' },
   ];
@@ -173,7 +178,7 @@ export function buildPlan(rel, opts) {
   const ordered = [canary, ...set.filter((p) => p !== canary)];
   const programs = [];
   let running = 0n, deployerNeed = 0n;
-  const params = { priority, chunk };
+  const params = { priority, chunk, cluster };
   for (const p of ordered) {
     const eff = effectiveAuthority(p, { final });
     refusals.push(...eff.issues);
@@ -193,7 +198,7 @@ export function buildPlan(rel, opts) {
   const margin = (deployerNeed * BigInt(marginPct)) / 100n;
   const requirement = { peakLamports: deployerNeed, marginPct, marginLamports: margin, requiredLamports: deployerNeed + margin };
   const pre = preflightSteps(rel, cluster, requirement);
-  const post = postflightSteps(ordered, programs.some((q) => q.costs.maxLen > q.len));
+  const post = postflightSteps(ordered, programs.some((q) => q.costs.maxLen > q.len), cluster);
   const keygen = keygenSteps(ordered);
   return { schema: 'percolator-lean-plan/1', cluster, genesisHash: GENESIS[cluster], loader: rel.loader, final, draft: !final, params: { rentSource, rent: { lamportsPerByteYear: rent.lamportsPerByteYear, exemptionThreshold: rent.exemptionThreshold }, rentNote: rentNote ?? null, solUsd, priorityMicroLamports: priority, chunkBytes: chunk, separateBufferAuthority, cu, marginPct }, programs, totals, requirement, preflight: pre, keygen, postflight: post, proposal: proposal(rel), refusals };
 }
@@ -202,7 +207,7 @@ function preflightSteps(rel, cluster, req) {
   const g = GENESIS[cluster];
   const s = [
     { id: 'pre.1', cmd: 'node --version && solana --version', note: 'Node >= 20; the solana CLI must be agave >= 4.x (4.4.2 rehearsed). CLI 3.1.15 REJECTS the certified SBPFv3 ELFs client-side (it does not know the v3 feature id); do not work around it with --skip-feature-verify.' },
-    { id: 'pre.2', cmd: 'node deploy/check-release.mjs && deploy/build-certified.sh --use-built <ELF_DIR>', note: 'release.json agrees with the repo hash files; every ELF in <ELF_DIR> is byte-identical to the certified hash' },
+    { id: 'pre.2', cmd: `node deploy/check-release.mjs --pin-dir ${PH.pinDir} && deploy/build-certified.sh --use-built <ELF_DIR>`, note: 'release.json agrees with the repo hash files AND with the Core pin (<PIN_DIR> must be the a653dcf checkout, clean: checked); every ELF in <ELF_DIR> is byte-identical to the certified hash. --use-built is a WEAKER guarantee than a rebuild: it hashes files, nothing is rebuilt' },
     { id: 'pre.3', cmd: `node deploy/check-cluster.mjs --rpc ${PH.rpc} --cluster ${cluster} --elf-dir <ELF_DIR>`, note: g ? `RPC is really ${cluster} (genesis ${g}), the upgradeable loader exists, and the SBPFv3 feature is ACTIVE (the certified ELFs need it); prints the Rent parameters` : 'localnet: loader exists, SBPFv3 feature active', readOnly: true },
     { id: 'pre.4', cmd: `solana rent 0 -u ${PH.rpc}  # and: node deploy/plan.mjs --cluster ${cluster} --rent-source rpc --rpc ${PH.rpc}`, note: 'rent parameters are cluster state: re-run the planner with --rent-source rpc on the day', readOnly: true },
     { id: 'pre.5', cmd: `solana balance ${PH.deployerPub} -u ${PH.rpc}`, note: `deployer needs >= ${sol(req.requiredLamports)} SOL (peak ${sol(req.peakLamports)} + ${req.marginPct}% margin)`, readOnly: true },
@@ -218,9 +223,9 @@ function keygenSteps(ordered) {
     { id: 'key.3', offline: true, note: 'Write <IDS_JSON> (name -> program id; public keys only) from the program keypairs; every verify step reads it.', cmds: [`node deploy/make-ids.mjs --out ${PH.ids} ${ordered.map((p) => `${p.name}=${PH.programKp(p.name)}`).join(' ')}`] },
   ];
 }
-function postflightSteps(ordered, zeroTail) {
+function postflightSteps(ordered, zeroTail, cluster) {
   return [
-    { id: 'post.1', cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --rpc2 <SECOND_RPC_URL> --release ${PH.release} --program-id-map ${PH.ids} --expect-authority-from ${PH.planJson} --cluster <CLUSTER>${zeroTail ? ' --allow-zero-tail' : ''}`, note: `2-RPC verify of everything: bytes, loader, executable, authority. Both RPCs must agree. Keep the output with the release record.${zeroTail ? ' --allow-zero-tail is present because some program has maxLen > len: only an all-zero tail is accepted.' : ''}`, readOnly: true },
+    { id: 'post.1', cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --rpc2 <SECOND_RPC_URL> --release ${PH.release} --program-id-map ${PH.ids} --expect-authority-from ${PH.planJson} --cluster ${cluster}${zeroTail ? ' --allow-zero-tail' : ''}`, note: `2-RPC verify of everything: bytes, loader, executable, authority. Both RPCs must agree. Keep the output with the release record.${zeroTail ? ' --allow-zero-tail is present because some program has maxLen > len: only an all-zero tail is accepted.' : ''}`, readOnly: true },
     { id: 'post.2', cmd: ordered.map((q) => `solana program show ${PH.programId(q.name)} -u ${PH.rpc}`).join(' && '), note: 'human cross-check: owner, programdata address, authority, last deploy slot, data length of every program', readOnly: true },
     { id: 'post.3', cmd: 'archive plan.json, verify output, ids.json, program keypair public keys; keep program keypairs offline', note: 'program-id keypairs have no further on-chain use unless the program is closed' },
   ];

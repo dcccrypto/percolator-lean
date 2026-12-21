@@ -5,13 +5,13 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 RPC=${1:-https://api.devnet.solana.com}
 echo "## verify all 14 release programs at their devnet ids (release.json devnetId)"
-node deploy/verify-onchain.mjs --rpc "$RPC" --release deploy/release.json --devnet-ids --cluster devnet; echo "exit $?"
+node deploy/verify-onchain.mjs --rpc "$RPC" --release deploy/release.json --devnet-ids --cluster devnet --no-authority-check; echo "exit $?"
 echo
 echo "## negative control: the retired legacy RiskController id (dddc00ba) checked against the v8c release hash"
 T=$(mktemp -d); node -e '
 const r=JSON.parse(require("fs").readFileSync("deploy/release.json"));
 require("fs").writeFileSync(process.argv[1]+"/ids.json",JSON.stringify({risk_controller:r.retired[0].devnetId}))' "$T"
-node deploy/verify-onchain.mjs --rpc "$RPC" --release deploy/release.json --program-id-map "$T/ids.json" --only risk_controller; echo "exit $?"
+node deploy/verify-onchain.mjs --rpc "$RPC" --release deploy/release.json --program-id-map "$T/ids.json" --only risk_controller --cluster devnet --no-authority-check; echo "exit $?"
 rm -rf "$T"
 echo
 echo "## plan.mjs --cluster devnet --rent-source rpc: formula vs getMinimumBalanceForRentExemption (plan aborts if they disagree)"

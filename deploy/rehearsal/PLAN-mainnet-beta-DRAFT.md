@@ -86,8 +86,8 @@ node deploy/make-ids.mjs --out <IDS_JSON> betagate=<PROGRAM_KEYPAIR:betagate> pe
 ```sh
 # pre.1: Node >= 20; the solana CLI must be agave >= 4.x (4.4.2 rehearsed). CLI 3.1.15 REJECTS the certified SBPFv3 ELFs client-side (it does not know the v3 feature id); do not work around it with --skip-feature-verify.
 node --version && solana --version
-# pre.2: release.json agrees with the repo hash files; every ELF in <ELF_DIR> is byte-identical to the certified hash
-node deploy/check-release.mjs && deploy/build-certified.sh --use-built <ELF_DIR>
+# pre.2: release.json agrees with the repo hash files AND with the Core pin (<PIN_DIR> must be the a653dcf checkout, clean: checked); every ELF in <ELF_DIR> is byte-identical to the certified hash. --use-built is a WEAKER guarantee than a rebuild: it hashes files, nothing is rebuilt
+node deploy/check-release.mjs --pin-dir <PIN_DIR> && deploy/build-certified.sh --use-built <ELF_DIR>
 # pre.3: RPC is really mainnet-beta (genesis 5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d), the upgradeable loader exists, and the SBPFv3 feature is ACTIVE (the certified ELFs need it); prints the Rent parameters
 node deploy/check-cluster.mjs --rpc <RPC_URL> --cluster mainnet-beta --elf-dir <ELF_DIR>
 # pre.4: rent parameters are cluster state: re-run the planner with --rent-source rpc on the day
@@ -114,11 +114,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:betagate> --program-id <PROGRAM_KEYPAIR:betagate> --max-len 15664 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:betagate> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:betagate> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step betagate.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step betagate.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**betagate.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**betagate.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:betagate> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -130,7 +130,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **betagate.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -154,11 +154,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:percolator> --program-id <PROGRAM_KEYPAIR:percolator> --max-len 113664 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:percolator> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:percolator> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step percolator.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step percolator.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**percolator.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**percolator.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:percolator> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -170,7 +170,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **percolator.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -194,11 +194,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:oracle_adapter> --program-id <PROGRAM_KEYPAIR:oracle_adapter> --max-len 25152 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step oracle_adapter.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step oracle_adapter.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**oracle_adapter.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**oracle_adapter.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:oracle_adapter> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -210,7 +210,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **oracle_adapter.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -234,11 +234,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:reward_module> --program-id <PROGRAM_KEYPAIR:reward_module> --max-len 38280 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:reward_module> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:reward_module> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step reward_module.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step reward_module.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**reward_module.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**reward_module.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only reward_module --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only reward_module --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:reward_module> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -250,7 +250,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **reward_module.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only reward_module --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only reward_module --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -274,11 +274,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:insurance_module> --program-id <PROGRAM_KEYPAIR:insurance_module> --max-len 28056 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:insurance_module> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:insurance_module> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step insurance_module.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step insurance_module.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**insurance_module.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**insurance_module.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only insurance_module --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only insurance_module --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:insurance_module> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -290,7 +290,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **insurance_module.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only insurance_module --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only insurance_module --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -314,11 +314,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:oracle_amm_matcher> --program-id <PROGRAM_KEYPAIR:oracle_amm_matcher> --max-len 35472 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:oracle_amm_matcher> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:oracle_amm_matcher> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step oracle_amm_matcher.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step oracle_amm_matcher.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**oracle_amm_matcher.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**oracle_amm_matcher.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_amm_matcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_amm_matcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:oracle_amm_matcher> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -330,7 +330,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **oracle_amm_matcher.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_amm_matcher --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_amm_matcher --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -354,11 +354,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:percolator_vault> --program-id <PROGRAM_KEYPAIR:percolator_vault> --max-len 63288 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:percolator_vault> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:percolator_vault> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step percolator_vault.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step percolator_vault.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**percolator_vault.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**percolator_vault.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator_vault --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator_vault --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:percolator_vault> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -370,7 +370,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **percolator_vault.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator_vault --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator_vault --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -394,11 +394,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:launcher> --program-id <PROGRAM_KEYPAIR:launcher> --max-len 75888 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:launcher> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:launcher> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step launcher.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step launcher.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**launcher.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**launcher.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:launcher> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -410,7 +410,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **launcher.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -434,11 +434,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:feed_relay> --program-id <PROGRAM_KEYPAIR:feed_relay> --max-len 52848 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:feed_relay> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:feed_relay> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step feed_relay.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step feed_relay.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**feed_relay.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**feed_relay.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only feed_relay --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only feed_relay --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:feed_relay> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -450,7 +450,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **feed_relay.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only feed_relay --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only feed_relay --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -474,11 +474,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:buffer_tranche> --program-id <PROGRAM_KEYPAIR:buffer_tranche> --max-len 65816 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:buffer_tranche> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:buffer_tranche> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step buffer_tranche.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step buffer_tranche.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**buffer_tranche.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**buffer_tranche.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only buffer_tranche --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only buffer_tranche --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:buffer_tranche> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -490,7 +490,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **buffer_tranche.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only buffer_tranche --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only buffer_tranche --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -514,11 +514,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:position_custody> --program-id <PROGRAM_KEYPAIR:position_custody> --max-len 56952 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:position_custody> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:position_custody> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step position_custody.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step position_custody.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**position_custody.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**position_custody.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only position_custody --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only position_custody --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:position_custody> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -530,7 +530,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **position_custody.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only position_custody --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only position_custody --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -554,11 +554,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:long_tail_vault> --program-id <PROGRAM_KEYPAIR:long_tail_vault> --max-len 50008 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:long_tail_vault> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:long_tail_vault> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step long_tail_vault.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step long_tail_vault.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**long_tail_vault.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**long_tail_vault.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only long_tail_vault --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only long_tail_vault --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:long_tail_vault> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -570,7 +570,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **long_tail_vault.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only long_tail_vault --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only long_tail_vault --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -594,11 +594,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:earn_tranche> --program-id <PROGRAM_KEYPAIR:earn_tranche> --max-len 89032 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:earn_tranche> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:earn_tranche> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step earn_tranche.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step earn_tranche.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**earn_tranche.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**earn_tranche.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only earn_tranche --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only earn_tranche --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:earn_tranche> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -610,7 +610,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **earn_tranche.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only earn_tranche --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only earn_tranche --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -634,11 +634,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:risk_controller> --program-id <PROGRAM_KEYPAIR:risk_controller> --max-len 97816 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 5000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:risk_controller> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:risk_controller> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step risk_controller.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step risk_controller.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**risk_controller.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**risk_controller.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only risk_controller --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only risk_controller --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:risk_controller> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -650,7 +650,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **risk_controller.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only risk_controller --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only risk_controller --expect-authority <SQUADS_VAULT> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -659,7 +659,7 @@ Squads side (prose, not a command): after risk_controller.5 the vault is the upg
 ## Post-flight
 ```sh
 # post.1: 2-RPC verify of everything: bytes, loader, executable, authority. Both RPCs must agree. Keep the output with the release record.
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster <CLUSTER>
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster mainnet-beta
 # post.2: human cross-check: owner, programdata address, authority, last deploy slot, data length of every program
 solana program show <PROGRAM_ID:betagate> -u <RPC_URL> && solana program show <PROGRAM_ID:percolator> -u <RPC_URL> && solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> && solana program show <PROGRAM_ID:reward_module> -u <RPC_URL> && solana program show <PROGRAM_ID:insurance_module> -u <RPC_URL> && solana program show <PROGRAM_ID:oracle_amm_matcher> -u <RPC_URL> && solana program show <PROGRAM_ID:percolator_vault> -u <RPC_URL> && solana program show <PROGRAM_ID:launcher> -u <RPC_URL> && solana program show <PROGRAM_ID:feed_relay> -u <RPC_URL> && solana program show <PROGRAM_ID:buffer_tranche> -u <RPC_URL> && solana program show <PROGRAM_ID:position_custody> -u <RPC_URL> && solana program show <PROGRAM_ID:long_tail_vault> -u <RPC_URL> && solana program show <PROGRAM_ID:earn_tranche> -u <RPC_URL> && solana program show <PROGRAM_ID:risk_controller> -u <RPC_URL>
 # post.3: program-id keypairs have no further on-chain use unless the program is closed

@@ -1,5 +1,6 @@
 # Mainnet deploy tooling (dry-run only). GitHub-hosted runner, no Lean build, no network beyond checkout/setup-node, zero npm deps.
-# Gates: node tests, release.json vs the repo's certified hash files, hand mutants of verify-onchain.mjs / plan.mjs, draft plan smoke.
+# Gates: node tests, release.json vs the repo's certified hash files, hand mutants of the deploy tools, draft plan smoke.
+# The Core hashes are anchored to the real pin (TypedCertifiedIndex at a653dcf) by the `launcher` job of companions.yml (check-release --pin-dir).
 name: deploy-tools
 on:
   pull_request:
@@ -7,6 +8,7 @@ on:
       - 'deploy/**'
       - 'companions/ci/*elf-hashes.txt'
       - 'companions/earn-tranche/ci/elf-hashes.txt'
+      - 'companions/ci/check-elf.sh'
       - '.github/workflows/deploy-tools.yml'
   workflow_dispatch:
 permissions:
@@ -17,7 +19,7 @@ concurrency:
 jobs:
   deploy-tools:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -1,20 +1,20 @@
-# rehearsal 2026-12-21T07:40:46Z  cli: solana-cli 4.4.2 (src:1def29ed; feat:9fd5a0b5, client:Agave)  node: v25.6.1
-# repo head: 38e8e9eb
-Wrote new keypair to /tmp/rehearsal-NOyZ1v/deployer.json
-Wrote new keypair to /tmp/rehearsal-NOyZ1v/vault.json
-validator pid 71460 rpc http://127.0.0.1:18899
-genesis EUNtpRFgXs9Y9QrE4ocMJ4S1oiminnXKVuz6GGE118X6  balance 500000000 SOL
+# rehearsal 2026-12-21T08:49:51Z  cli: solana-cli 4.4.2 (src:1def29ed; feat:9fd5a0b5, client:Agave)  node: v25.6.1
+# repo head: 064b01c5
+Wrote new keypair to /tmp/rehearsal-8N6C8F/deployer.json
+Wrote new keypair to /tmp/rehearsal-8N6C8F/vault.json
+validator pid 10445 rpc http://127.0.0.1:18899
+genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj  balance 500000000 SOL
 
 == 0. stage certified ELFs (hash-compared) and derive the rehearsal release
 compare-built: 1/1 identical to the certified ELF
 compare-built: 1/1 identical to the certified ELF
 compare-built: 1/1 identical to the certified ELF
 
-$ node deploy/check-release.mjs --release /tmp/rehearsal-NOyZ1v/release.json
+$ node deploy/check-release.mjs --release /tmp/rehearsal-8N6C8F/release.json --allow-wallet-squads-target
 check-release: OK (3 programs, 3 in release set; hash files agree)
 [exit 0]
 
-$ deploy/build-certified.sh --use-built /tmp/rehearsal-NOyZ1v/elfs --stage-hints
+$ deploy/build-certified.sh --use-built /tmp/rehearsal-8N6C8F/elfs --stage-hints
 staged percolator from ~/leanmig/src/percolator-lean-a653dcf/build/percolator.so
 staged reward_module from ~/leanmig/src/percolator-lean-a653dcf/build/reward_module.so
 staged insurance_module from ~/leanmig/src/percolator-lean-a653dcf/build/insurance_module.so
@@ -43,179 +43,198 @@ betagate             OK        5ea86b11c053  5ea86b11c053  15664      15664
 risk_controller      OK        54f02ed6ec83  54f02ed6ec83  97816      97816
 
 compare-built: 14/14 identical to the certified ELF
+WEAKER GUARANTEE (--use-built): these files were hashed, nothing was rebuilt. This shows the files ARE the certified bytes, not that this source tree produces them. Use a rebuild (deploy/build-certified.sh without --use-built) for that.
 [exit 0]
 
-$ node deploy/check-cluster.mjs --rpc http://127.0.0.1:18899 --cluster localnet --elf-dir /tmp/rehearsal-NOyZ1v/elfs --release /tmp/rehearsal-NOyZ1v/release.json
-{"genesis":"EUNtpRFgXs9Y9QrE4ocMJ4S1oiminnXKVuz6GGE118X6","version":"4.4.2","sbpfV3Active":true,"sbpfV3Slot":"0","elfsNeedingV3":["oracle_adapter","launcher","betagate"],"rent":{"lamportsPerByteYear":"6960","exemptionThreshold":1,"rentExempt0":"890880"}}
+$ node deploy/check-cluster.mjs --rpc http://127.0.0.1:18899 --cluster localnet --elf-dir /tmp/rehearsal-8N6C8F/elfs --release /tmp/rehearsal-8N6C8F/release.json
+{"genesis":"9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj","version":"4.4.2","sbpfV3Active":true,"sbpfV3Slot":"0","elfsNeedingV3":["oracle_adapter","launcher","betagate"],"rent":{"lamportsPerByteYear":"6960","exemptionThreshold":1,"rentExempt0":"890880"}}
 check-cluster: OK (localnet, SBPFv3 active)
 [exit 0]
 
 == 1. plan (FINAL, priority fee 1,000,000 micro-lamports/CU so that fee lamports == CU limit)
 
-$ node deploy/plan.mjs --cluster localnet --release /tmp/rehearsal-NOyZ1v/release.json --final-plan --priority-fee-microlamports 1000000 --rent-source rpc --rpc http://127.0.0.1:18899 --out /tmp/rehearsal-NOyZ1v/plan
-plan: 3 programs, net 0.864104 SOL, deployer needs 1.672120 SOL; FINAL -> /tmp/rehearsal-NOyZ1v/plan/{plan.json,PLAN.md}
+$ node deploy/plan.mjs --cluster localnet --release /tmp/rehearsal-8N6C8F/release.json --final-plan --priority-fee-microlamports 1000000 --rent-source rpc --rpc http://127.0.0.1:18899 --out /tmp/rehearsal-8N6C8F/plan
+plan: 3 programs, net 0.864104 SOL, deployer needs 1.672120 SOL; FINAL -> /tmp/rehearsal-8N6C8F/plan/{plan.json,PLAN.md}
 [exit 0]
 
 == 1b. the same plan refuses to run against a non-local RPC (guard test)
 
-$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-NOyZ1v/plan/plan.json --work /tmp/rehearsal-NOyZ1v --rpc https://api.devnet.solana.com --elf-dir /tmp/rehearsal-NOyZ1v/elfs --release /tmp/rehearsal-NOyZ1v/release.json
+$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-8N6C8F/plan/plan.json --work /tmp/rehearsal-8N6C8F --rpc https://api.devnet.solana.com --elf-dir /tmp/rehearsal-8N6C8F/elfs --release /tmp/rehearsal-8N6C8F/release.json
 exec-plan: REFUSED: rpc https://api.devnet.solana.com is not a local validator
 [exit 3]
 
 == 1c. CLI 3.1.15 (client-side SBPFv3 check) rejects the certified ELF; agave 4.4.2 CLI accepts it
 
-$ /opt/homebrew/bin/solana program write-buffer /tmp/rehearsal-NOyZ1v/elfs/percolator_betagate.so -u http://127.0.0.1:18899 --keypair /tmp/rehearsal-NOyZ1v/deployer.json
+$ /opt/homebrew/bin/solana program write-buffer /tmp/rehearsal-8N6C8F/elfs/percolator_betagate.so -u http://127.0.0.1:18899 --keypair /tmp/rehearsal-8N6C8F/deployer.json
 Error: ELF error: ELF error: Detected sbpf_version required by the executable which are not enabled
 [exit 1]
 
 == 2. run every step of plan.json (keygen, write-buffer, dump-hash, deploy, verify, authority, verify) + post-flight
 
-$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-NOyZ1v/plan/plan.json --work /tmp/rehearsal-NOyZ1v --rpc http://127.0.0.1:18899 --elf-dir /tmp/rehearsal-NOyZ1v/elfs --release /tmp/rehearsal-NOyZ1v/release.json --init-keys --post --log ~/leanmig/lanes/mainnet-readiness/wt/deploy/deploy/rehearsal/rehearsal-plan-exec.log
-[keys] generated 6 throwaway keypairs in the work dir; wrote /tmp/rehearsal-NOyZ1v/ids.json (3 ids)
+$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-8N6C8F/plan/plan.json --work /tmp/rehearsal-8N6C8F --rpc http://127.0.0.1:18899 --elf-dir /tmp/rehearsal-8N6C8F/elfs --release /tmp/rehearsal-8N6C8F/release.json --init-keys --post --log /tmp/rehearsal-logs-deploy/rehearsal-plan-exec.log
+[keys] generated 6 throwaway keypairs in the work dir; wrote /tmp/rehearsal-8N6C8F/ids.json (3 ids)
 
 ### betagate.1 write-buffer  (betagate)
 PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_betagate.so --buffer <BUFFER_KEYPAIR:betagate> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
 EXIT 0 in 1.6s
 --- stdout
-Buffer: 42GQMyykmhu5Li5mkSxYAer6vK8Gph1aYCiYPCkEzCjB
+Buffer: ESaYGxceCbsrgvJ65iojXSdAfeeDRdUtis9hb1uubyHX
 
 ### betagate.2 verify-buffer  (betagate)
 PLAN CMD : solana program dump <BUFFER:betagate> <ELF_DIR>/dump-percolator_betagate.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_betagate.so | cut -d' ' -f1)" = "5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2"
 EXIT 0 in 0.1s
 --- stdout
-Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-percolator_betagate.so
+Wrote program to /tmp/rehearsal-8N6C8F/elfs/dump-percolator_betagate.so
 
 ### betagate.3 deploy  (betagate)
 PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:betagate> --program-id <PROGRAM_KEYPAIR:betagate> --max-len 15664 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
 EXIT 0 in 0.6s
 --- stdout
-Program Id: 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq
+Program Id: 8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn
 
-Signature: 31RMU8jGKDCd6V1Tie7g2HZKQVkSQNrDnAYCpDoXZzhMxYEtNqsUoZX8fGcMcRmRhQ2ikYSkhnksJovoUyuzvsYb
+Signature: 4JZhvgJ7WBfwVFBDKe5wPQgAC4WiJhWy2mWiaCDHmVqBGQiNHjy2J9d5SmCdyJtwZ2nuBYbGvNGvmTNfgFDY28Va
 
 ### betagate.4 verify-bytes  (betagate)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa PASS
 
-verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+verify-onchain: 1/1 PASS (2 RPCs agree)
 
 ### betagate.5 authority  (betagate)
 PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:betagate> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --final
-EXIT 0 in 1.1s
+EXIT 0 in 0.6s
 --- stdout
 Account Type: Program
 Authority: none
 
 ### betagate.6 verify-authority  (betagate)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 PASS
 
 verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
 
 ### oracle_adapter.1 write-buffer  (oracle_adapter)
 PLAN CMD : solana program write-buffer <ELF_DIR>/oracle_adapter.so --buffer <BUFFER_KEYPAIR:oracle_adapter> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
-EXIT 0 in 1.6s
+EXIT 0 in 2.1s
 --- stdout
-Buffer: 9wVLn4KigyMkSNPfrvzEURWjjDEV4Dkxf6SVFbJSmR8N
+Buffer: Fi74WUGViKVoKEwFt43M7QkvKGGmoKWRLnmtEhaV6q2Z
 
 ### oracle_adapter.2 verify-buffer  (oracle_adapter)
 PLAN CMD : solana program dump <BUFFER:oracle_adapter> <ELF_DIR>/dump-oracle_adapter.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-oracle_adapter.so | cut -d' ' -f1)" = "2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182"
 EXIT 0 in 0.1s
 --- stdout
-Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-oracle_adapter.so
+Wrote program to /tmp/rehearsal-8N6C8F/elfs/dump-oracle_adapter.so
 
 ### oracle_adapter.3 deploy  (oracle_adapter)
 PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:oracle_adapter> --program-id <PROGRAM_KEYPAIR:oracle_adapter> --max-len 31440 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
-EXIT 0 in 0.6s
+EXIT 0 in 0.7s
 --- stdout
-Program Id: 94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D
+Program Id: CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH
 
-Signature: 64yWBxQhsQ5FYUwM6zxy8u92JtZtN81YsnTeBHziLVX5Ai4SJh1rpr5s9RLWGwK3YK9BapWsmGNWCEE4S3EnLv3x
+Signature: 2j1Hi1Ej7Zkc9NpCwDevb1euE8Y3sxGpQzsT7yfmCq7oFLtUG3pNRebrDDzFHuaTrMcSqx9L4FyxYeE3RPmR4ZW
 
 ### oracle_adapter.4 verify-bytes  (oracle_adapter)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
+EXIT 0 in 21.2s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa PASS
 
-verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+verify-onchain: 1/1 PASS (2 RPCs agree)
 
 ### oracle_adapter.5 authority  (oracle_adapter)
-PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
-EXIT 0 in 0.6s
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
+EXIT 0 in 0.7s
 --- stdout
 Account Type: Program
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 
 ### oracle_adapter.6 verify-authority  (oracle_adapter)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --allow-zero-tail --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --allow-zero-tail --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
 
 verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
 
 ### launcher.1 write-buffer  (launcher)
 PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_launcher.so --buffer <BUFFER_KEYPAIR:launcher> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
-EXIT 0 in 1.6s
+EXIT 0 in 1.7s
 --- stdout
-Buffer: 6Kf1FtnmkUPok6tbUvQyiKVhtvDokXuqCfhY2CcEMTny
+Buffer: 6jRUxwrfEoHzgHDm1ZJNcbePFe8BCWjr9gxUYHtfZ9ri
 
 ### launcher.2 verify-buffer  (launcher)
 PLAN CMD : solana program dump <BUFFER:launcher> <ELF_DIR>/dump-percolator_launcher.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_launcher.so | cut -d' ' -f1)" = "f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3"
-EXIT 0 in 0.1s
+EXIT 0 in 0.2s
 --- stdout
-Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-percolator_launcher.so
+Wrote program to /tmp/rehearsal-8N6C8F/elfs/dump-percolator_launcher.so
 
 ### launcher.3 deploy  (launcher)
 PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:launcher> --program-id <PROGRAM_KEYPAIR:launcher> --max-len 75888 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
-EXIT 0 in 0.6s
+EXIT 0 in 0.7s
 --- stdout
-Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+Program Id: 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK
 
-Signature: 4pUchvw4wyKCKQoM1krQCNzpA6MFzPYzw5RGf5Hso5H6CHu6FkWbjNKAcPxVzZratSVdgT88WL4ANLht4Qb9JcLi
+Signature: epdZ5Dtemxc6zS98QtaC1TDbbkAtcVbDizzFpvmLnqTYBxKoLKSvngxyonUkTdHBoat8FUb8bkRdfxUUUWACMMG
 
 ### launcher.4 verify-bytes  (launcher)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa PASS
 
-verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+verify-onchain: 1/1 PASS (2 RPCs agree)
 
 ### launcher.5 authority  (launcher)
-PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
 EXIT 0 in 0.6s
 --- stdout
 Account Type: Program
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 
 ### launcher.6 verify-authority  (launcher)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
 
 verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
 
 ### post.1 post-flight
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster <CLUSTER> --allow-zero-tail
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster localnet --allow-zero-tail
 EXIT 0
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 PASS
 
 verify-onchain: 3/3 PASS (2 RPCs agree)
 
@@ -223,29 +242,29 @@ verify-onchain: 3/3 PASS (2 RPCs agree)
 PLAN CMD : solana program show <PROGRAM_ID:betagate> -u <RPC_URL> && solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> && solana program show <PROGRAM_ID:launcher> -u <RPC_URL>
 EXIT 0
 --- stdout
-Program Id: 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq
+Program Id: 8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn
 Owner: BPFLoaderUpgradeab1e11111111111111111111111
-ProgramData Address: F8im22FrUfRsCtJHD4Pji2HjZbzY1G5ppwZUyHgkdF1A
+ProgramData Address: GjoMYMxTkUWWZJq3oDKxwSobbG7zJJ62PkmtHFEMvgrQ
 Authority: none
 Last Deployed In Slot: 9
 Data Length: 15664 (0x3d30) bytes
 Balance: 0.11022552 SOL
 
 
-Program Id: 94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D
+Program Id: CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH
 Owner: BPFLoaderUpgradeab1e11111111111111111111111
-ProgramData Address: 22EdDFXRfvGcWiZR3VnYQxmz1JWNNVjhw6AE5yPsFbHq
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
-Last Deployed In Slot: 86
+ProgramData Address: AGCUGUBTfczc82zHKP3cT7Pg6khmJUpCURP4BtTiTrKw
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+Last Deployed In Slot: 95
 Data Length: 31440 (0x7ad0) bytes
 Balance: 0.22002648 SOL
 
 
-Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+Program Id: 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK
 Owner: BPFLoaderUpgradeab1e11111111111111111111111
-ProgramData Address: EgbvQ2EKXrsmqtm2dm8YoB6B7k88DJtfCZnTZqHbKBzf
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
-Last Deployed In Slot: 163
+ProgramData Address: 9nBewCVouEU4Qn1rDRad7fpmU5tjxenH5NQmMDZinALr
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+Last Deployed In Slot: 176
 Data Length: 75888 (0x12870) bytes
 Balance: 0.52938456 SOL
 
@@ -254,31 +273,37 @@ exec-plan: all selected steps completed
 
 == 3. fresh verify, strict (expects oracle_adapter to fail: maxLen 1.25x leaves a zero tail) then with --allow-zero-tail (expects PASS)
 
-$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --rpc2 http://127.0.0.1:18899 --release /tmp/rehearsal-NOyZ1v/release.json --program-id-map /tmp/rehearsal-NOyZ1v/ids.json --expect-authority-from /tmp/rehearsal-NOyZ1v/plan/plan.json
+$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --rpc2 http://127.0.0.1:18899 --release /tmp/rehearsal-8N6C8F/release.json --program-id-map /tmp/rehearsal-8N6C8F/ids.json --expect-authority-from /tmp/rehearsal-8N6C8F/plan/plan.json
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+commitment finalized
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D ad13cc9e   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q FAIL
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH ad13cc9e   31440    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP FAIL
     DIFF rpc1: ELF length 31440 != certified 25152 (zero tail needs --allow-zero-tail)
     DIFF rpc1: sha256 ad13cc9efb43f68ac1920c09e80e9b5e549e98981ea85d75eedf6b4ec1e28925 != certified 2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182
     DIFF rpc2: ELF length 31440 != certified 25152 (zero tail needs --allow-zero-tail)
     DIFF rpc2: sha256 ad13cc9efb43f68ac1920c09e80e9b5e549e98981ea85d75eedf6b4ec1e28925 != certified 2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 PASS
 
-verify-onchain: 2/3 PASS (2 RPCs agree)
+verify-onchain: 2/3 PASS (2 RPCs)
 [exit 1]
 
-$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --rpc2 http://127.0.0.1:18899 --release /tmp/rehearsal-NOyZ1v/release.json --program-id-map /tmp/rehearsal-NOyZ1v/ids.json --expect-authority-from /tmp/rehearsal-NOyZ1v/plan/plan.json --allow-zero-tail
+$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --rpc2 http://127.0.0.1:18899 --release /tmp/rehearsal-8N6C8F/release.json --program-id-map /tmp/rehearsal-8N6C8F/ids.json --expect-authority-from /tmp/rehearsal-8N6C8F/plan/plan.json --allow-zero-tail
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+commitment finalized
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 PASS
 
 verify-onchain: 3/3 PASS (2 RPCs agree)
 [exit 0]
 
 == 4. plan vs actual (tx counts, fees, CU)
 
-$ node deploy/rehearsal/measure.mjs --rpc http://127.0.0.1:18899 --plan /tmp/rehearsal-NOyZ1v/plan/plan.json --ids /tmp/rehearsal-NOyZ1v/ids.json --buffers /tmp/rehearsal-NOyZ1v/buffers.json
+$ node deploy/rehearsal/measure.mjs --rpc http://127.0.0.1:18899 --plan /tmp/rehearsal-8N6C8F/plan/plan.json --ids /tmp/rehearsal-8N6C8F/ids.json --buffers /tmp/rehearsal-8N6C8F/buffers.json
 kind (loader ix)                     count  sigs  fee-lamports (distinct)   CU consumed (distinct)
 other:111111+deploy                  3      2     12970                     2970
 write                                124    1     7670                      2670
@@ -296,22 +321,24 @@ sum of tx fees (all txs touching buffer/program addresses): actual 1043450 lampo
 == 5. TAMPER: upgrade the Launcher (authority = the throwaway vault key) with a 1-byte-different binary, then verify must FAIL
 string around offset 75687 "shstrtab"
 flipped one byte at offset 75687 of 75888
-Wrote new keypair to /tmp/rehearsal-NOyZ1v/tb1.json
-Wrote new keypair to /tmp/rehearsal-NOyZ1v/tb2.json
-Wrote new keypair to /tmp/rehearsal-NOyZ1v/tb3.json
-Wrote new keypair to /tmp/rehearsal-NOyZ1v/tb4.json
+Wrote new keypair to /tmp/rehearsal-8N6C8F/tb1.json
+Wrote new keypair to /tmp/rehearsal-8N6C8F/tb2.json
+Wrote new keypair to /tmp/rehearsal-8N6C8F/tb3.json
+Wrote new keypair to /tmp/rehearsal-8N6C8F/tb4.json
 
-$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-NOyZ1v/launcher-tampered.so --buffer /tmp/rehearsal-NOyZ1v/tb1.json --program-id 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU --upgrade-authority /tmp/rehearsal-NOyZ1v/vault.json --keypair /tmp/rehearsal-NOyZ1v/deployer.json -u http://127.0.0.1:18899
-Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-8N6C8F/launcher-tampered.so --buffer /tmp/rehearsal-8N6C8F/tb1.json --program-id 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK --upgrade-authority /tmp/rehearsal-8N6C8F/vault.json --keypair /tmp/rehearsal-8N6C8F/deployer.json -u http://127.0.0.1:18899
+Program Id: 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK
 
-Signature: 3jzgRKFicBkapE1tBh97xhtsH4JFrgnF8akQu2k9mvYiYso4Dsemmg2zAz2Q9ovRiXr5bn3RMHVgWetor5jcCDWd
+Signature: V95Jhpni2qCdSJbRK9eLjtSp7dHTEYHsLLvTUazpRxXDSEh895t1Z5C8Jrtb35MY7RPtxu1HwtWVVwkFVm8F1JD
 
 [exit 0]
 (waiting 20 s for the upgrade to be finalized: verify reads finalized state, which lags a just-landed change by about 13 s)
 
-$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --release /tmp/rehearsal-NOyZ1v/release.json --program-id-map /tmp/rehearsal-NOyZ1v/ids.json --expect-authority-from /tmp/rehearsal-NOyZ1v/plan/plan.json --allow-zero-tail --retry-secs 60 --only launcher
+$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --release /tmp/rehearsal-8N6C8F/release.json --program-id-map /tmp/rehearsal-8N6C8F/ids.json --expect-authority-from /tmp/rehearsal-8N6C8F/plan/plan.json --allow-zero-tail --retry-secs 60 --only launcher
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+commitment finalized
 program              id                                           sha256(8)  len      authority                                    result
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU 30984623   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q FAIL
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK 30984623   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP FAIL
     DIFF rpc1: sha256 309846231ceaa25f7673389e46b60af9d5d6f607f5dba52e69eba873e7e4384f != certified f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3
 
 verify-onchain: 0/1 PASS (1 RPC: use --rpc2 for the release record)
@@ -319,17 +346,19 @@ verify-onchain: 0/1 PASS (1 RPC: use --rpc2 for the release record)
 
 == 5b. TAMPER 2: replace the Launcher with a different certified program (oracle_adapter ELF), verify must FAIL
 
-$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-NOyZ1v/elfs/oracle_adapter.so --buffer /tmp/rehearsal-NOyZ1v/tb2.json --program-id 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU --upgrade-authority /tmp/rehearsal-NOyZ1v/vault.json --keypair /tmp/rehearsal-NOyZ1v/deployer.json -u http://127.0.0.1:18899
-Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-8N6C8F/elfs/oracle_adapter.so --buffer /tmp/rehearsal-8N6C8F/tb2.json --program-id 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK --upgrade-authority /tmp/rehearsal-8N6C8F/vault.json --keypair /tmp/rehearsal-8N6C8F/deployer.json -u http://127.0.0.1:18899
+Program Id: 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK
 
-Signature: 4uLbNdT4b1KJrWA2T8EZ5zj4TNfzbMK1wQoX6ivsV8apT5rtLrrBaGaPvkZyngnuGpjBwPi5iCaB92RYPP6zfi1g
+Signature: NyQWBehaKz2Yj9hdrSnEAD3jE882N2N25TKNHNnoPTWsYeNsmCDpKG3ZyK4oJHa7g8Pj6dydBpuhb9LMXQGHbc7
 
 [exit 0]
 (waiting 20 s for the upgrade to be finalized: verify reads finalized state, which lags a just-landed change by about 13 s)
 
-$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --release /tmp/rehearsal-NOyZ1v/release.json --program-id-map /tmp/rehearsal-NOyZ1v/ids.json --expect-authority-from /tmp/rehearsal-NOyZ1v/plan/plan.json --allow-zero-tail --retry-secs 60 --only launcher
+$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --release /tmp/rehearsal-8N6C8F/release.json --program-id-map /tmp/rehearsal-8N6C8F/ids.json --expect-authority-from /tmp/rehearsal-8N6C8F/plan/plan.json --allow-zero-tail --retry-secs 60 --only launcher
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+commitment finalized
 program              id                                           sha256(8)  len      authority                                    result
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU 2b4c1e5a   25152    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q FAIL
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK 2b4c1e5a   25152    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP FAIL
     DIFF rpc1: ELF length 25152 < certified 75888
     DIFF rpc1: sha256 2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182 != certified f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3
 
@@ -338,58 +367,63 @@ verify-onchain: 0/1 PASS (1 RPC: use --rpc2 for the release record)
 
 == 5c. burned BetaGate cannot be upgraded by anyone (even with a funded key)
 
-$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-NOyZ1v/launcher-tampered.so --buffer /tmp/rehearsal-NOyZ1v/tb3.json --program-id 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq --upgrade-authority /tmp/rehearsal-NOyZ1v/deployer.json --keypair /tmp/rehearsal-NOyZ1v/deployer.json -u http://127.0.0.1:18899
-Error: Program 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq is no longer upgradeable
+$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-8N6C8F/launcher-tampered.so --buffer /tmp/rehearsal-8N6C8F/tb3.json --program-id 8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn --upgrade-authority /tmp/rehearsal-8N6C8F/deployer.json --keypair /tmp/rehearsal-8N6C8F/deployer.json -u http://127.0.0.1:18899
+Error: Program 8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn is no longer upgradeable
 [exit 1]
 
 == 5d. verify with the wrong expected authority must FAIL (BetaGate expected under the deployer, is burned)
 
-$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --release /tmp/rehearsal-NOyZ1v/release.json --program-id-map /tmp/rehearsal-NOyZ1v/ids.json --expect-authority GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g --only betagate
+$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --release /tmp/rehearsal-8N6C8F/release.json --program-id-map /tmp/rehearsal-8N6C8F/ids.json --expect-authority 37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa --only betagate
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+commitment finalized
 program              id                                           sha256(8)  len      authority                                    result
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 FAIL
-    DIFF rpc1: upgrade authority is None (burned), want GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 FAIL
+    DIFF rpc1: upgrade authority is None (burned), want 37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa
 
 verify-onchain: 0/1 PASS (1 RPC: use --rpc2 for the release record)
 [exit 1]
 
 == 6. recovery: re-upgrade the Launcher from the certified ELF (vault key), verify PASS again
 
-$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-NOyZ1v/elfs/percolator_launcher.so --buffer /tmp/rehearsal-NOyZ1v/tb4.json --program-id 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU --upgrade-authority /tmp/rehearsal-NOyZ1v/vault.json --keypair /tmp/rehearsal-NOyZ1v/deployer.json -u http://127.0.0.1:18899
-Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+$ ~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana program deploy /tmp/rehearsal-8N6C8F/elfs/percolator_launcher.so --buffer /tmp/rehearsal-8N6C8F/tb4.json --program-id 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK --upgrade-authority /tmp/rehearsal-8N6C8F/vault.json --keypair /tmp/rehearsal-8N6C8F/deployer.json -u http://127.0.0.1:18899
+Program Id: 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK
 
-Signature: CDKJmtDfhY5w7SbHmFyTxMYDVad3HReVEra2VXbkePTe6Gt76UgS4h2sDktgBWyJwh5zJyk2ypdLEj6TsV4ausL
+Signature: 5M3H2np4d3fapgutWsHGE6CHVAQbeDBmMPmwVtkQYeZ1gEfdsuJXCFVVdiapZfEGXzv6GnA9FxruoBCQXmRJxJJT
 
 [exit 0]
 (waiting 20 s for the upgrade to be finalized: verify reads finalized state, which lags a just-landed change by about 13 s)
 
-$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --rpc2 http://127.0.0.1:18899 --release /tmp/rehearsal-NOyZ1v/release.json --program-id-map /tmp/rehearsal-NOyZ1v/ids.json --expect-authority-from /tmp/rehearsal-NOyZ1v/plan/plan.json --allow-zero-tail --retry-secs 60
+$ node deploy/verify-onchain.mjs --rpc http://127.0.0.1:18899 --rpc2 http://127.0.0.1:18899 --release /tmp/rehearsal-8N6C8F/release.json --program-id-map /tmp/rehearsal-8N6C8F/ids.json --expect-authority-from /tmp/rehearsal-8N6C8F/plan/plan.json --allow-zero-tail --retry-secs 60
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (loopback RPC, no --cluster: genesis not compared)
+commitment finalized
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 PASS
 
 verify-onchain: 3/3 PASS (2 RPCs agree)
 [exit 0]
 
 == 7. ABORT DRILL (no priority fee): write the BetaGate buffer again from a no-priority plan, check chunk size / tx count, then roll it back with the plan's own rollback command
 
-$ node deploy/plan.mjs --cluster localnet --release /tmp/rehearsal-NOyZ1v/release.json --final-plan --priority-fee-microlamports 0 --out /tmp/rehearsal-NOyZ1v/plan0
-plan: 3 programs, net 0.863716 SOL, deployer needs 1.671654 SOL; FINAL -> /tmp/rehearsal-NOyZ1v/plan0/{plan.json,PLAN.md}
+$ node deploy/plan.mjs --cluster localnet --release /tmp/rehearsal-8N6C8F/release.json --final-plan --priority-fee-microlamports 0 --out /tmp/rehearsal-8N6C8F/plan0
+plan: 3 programs, net 0.863716 SOL, deployer needs 1.671654 SOL; FINAL -> /tmp/rehearsal-8N6C8F/plan0/{plan.json,PLAN.md}
 [exit 0]
-Wrote new keypair to /tmp/rehearsal-NOyZ1v/buffer-betagate.json
+Wrote new keypair to /tmp/rehearsal-8N6C8F/buffer-betagate.json
 
-$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-NOyZ1v/plan0/plan.json --work /tmp/rehearsal-NOyZ1v --rpc http://127.0.0.1:18899 --elf-dir /tmp/rehearsal-NOyZ1v/elfs --release /tmp/rehearsal-NOyZ1v/release.json --only betagate --phases write-buffer
+$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-8N6C8F/plan0/plan.json --work /tmp/rehearsal-8N6C8F --rpc http://127.0.0.1:18899 --elf-dir /tmp/rehearsal-8N6C8F/elfs --release /tmp/rehearsal-8N6C8F/release.json --only betagate --phases write-buffer
 
 ### betagate.1 write-buffer  (betagate)
 PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_betagate.so --buffer <BUFFER_KEYPAIR:betagate> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --use-rpc
 EXIT 0 in 1.6s
 --- stdout
-Buffer: 7pR3jx78uJ8kRnLNd2kLnggQNdCrhvx7ewuPMX3cKeSx
+Buffer: 748vuefFRDHPfpYayWgV8RzwmyxF8ZMZ96ErvPpiNYSY
 
 exec-plan: all selected steps completed
 [exit 0]
 
-$ node deploy/rehearsal/measure.mjs --rpc http://127.0.0.1:18899 --plan /tmp/rehearsal-NOyZ1v/plan0/plan-bg.json --ids /tmp/rehearsal-NOyZ1v/ids.json --buffers /tmp/rehearsal-NOyZ1v/buffers0.json --only-buffer
+$ node deploy/rehearsal/measure.mjs --rpc http://127.0.0.1:18899 --plan /tmp/rehearsal-8N6C8F/plan0/plan-bg.json --ids /tmp/rehearsal-8N6C8F/ids.json --buffers /tmp/rehearsal-8N6C8F/buffers0.json --only-buffer
 kind (loader ix)                     count  sigs  fee-lamports (distinct)   CU consumed (distinct)
 write                                16     1     5000                      2370
 other:111111+initBuffer              1      2     10000                     2520
@@ -399,22 +433,22 @@ write txs: distinct chunk offsets 16, duplicate (retried) writes 0, max chunk 10
 write txs: actual 16, plan 16
 sum of tx fees (all txs touching buffer/program addresses): actual 90000 lamports, plan fees 105000 lamports
 [exit 0]
-buffer account exists:  Public Key: 7pR3jx78uJ8kRnLNd2kLnggQNdCrhvx7ewuPMX3cKeSx Balance: 0.11016984 SOL 
+buffer account exists:  Public Key: 748vuefFRDHPfpYayWgV8RzwmyxF8ZMZ96ErvPpiNYSY Balance: 0.11016984 SOL 
 
-$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-NOyZ1v/plan0/plan.json --work /tmp/rehearsal-NOyZ1v --rpc http://127.0.0.1:18899 --elf-dir /tmp/rehearsal-NOyZ1v/elfs --release /tmp/rehearsal-NOyZ1v/release.json --only betagate --phases write-buffer --rollback
+$ node deploy/exec-plan.mjs --plan /tmp/rehearsal-8N6C8F/plan0/plan.json --work /tmp/rehearsal-8N6C8F --rpc http://127.0.0.1:18899 --elf-dir /tmp/rehearsal-8N6C8F/elfs --release /tmp/rehearsal-8N6C8F/release.json --only betagate --phases write-buffer --rollback
 
 ### betagate.1 write-buffer ROLLBACK  (betagate)
 PLAN CMD : solana program close <BUFFER:betagate> --recipient <DEPLOYER_PUBKEY> --authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR>
 EXIT 0 in 0.6s
 --- stdout
 Buffer Address                               | Authority                                    | Balance
-7pR3jx78uJ8kRnLNd2kLnggQNdCrhvx7ewuPMX3cKeSx | GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g | 0.11016984 SOL
+748vuefFRDHPfpYayWgV8RzwmyxF8ZMZ96ErvPpiNYSY | 37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa | 0.11016984 SOL
 
 exec-plan: all selected steps completed
 [exit 0]
-buffer after rollback: Error: AccountNotFound: pubkey=7pR3jx78uJ8kRnLNd2kLnggQNdCrhvx7ewuPMX3cKeSx 
+buffer after rollback: Error: AccountNotFound: pubkey=748vuefFRDHPfpYayWgV8RzwmyxF8ZMZ96ErvPpiNYSY 
 deployer balance change over the drill (lamports; negative = fees only, the buffer rent came back): -95000
 
 == done
-deploy/rehearsal/run-rehearsal.sh: line 12: 71460 Terminated: 15          nice -n 10 solana-test-validator --ledger "$W/ledger" --reset --bind-address 127.0.0.1 --rpc-port "$RPC_PORT" --faucet-port $((RPC_PORT+2)) --gossip-port $((RPC_PORT+3)) --dynamic-port-range $((RPC_PORT+11))-$((RPC_PORT+41)) --mint "$DEPLOYER" > "$W/validator.log" 2>&1
-cleanup: validator pid 71460 stopped, /tmp/rehearsal-NOyZ1v removed
+deploy/rehearsal/run-rehearsal.sh: line 12: 10445 Terminated: 15          nice -n 10 solana-test-validator --ledger "$W/ledger" --reset --bind-address 127.0.0.1 --rpc-port "$RPC_PORT" --faucet-port $((RPC_PORT+2)) --gossip-port $((RPC_PORT+3)) --dynamic-port-range $((RPC_PORT+11))-$((RPC_PORT+41)) --mint "$DEPLOYER" > "$W/validator.log" 2>&1
+cleanup: validator pid 10445 stopped, /tmp/rehearsal-8N6C8F removed

@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // check-release.mjs: refuse a release.json that has drifted from the repo's certified hash files.
 //   node deploy/check-release.mjs [--release deploy/release.json] [--root REPO_ROOT]
-//        [--stack-manifest FILE] [--pin-dir PERCOLATOR_LEAN_TREE]
+//        [--stack-manifest FILE] [--pin-dir PERCOLATOR_LEAN_TREE [--pin-git-only]] [--allow-wallet-squads-target]
+// --pin-dir also requires the tree's git HEAD to start with release.json coreRev and the tree to be clean (no edits, no untracked files);
+// --pin-git-only checks only that (build-certified.sh uses it before a rebuild).
 // Exit 0 = consistent, 1 = findings, 2 = usage / unreadable input. Zero dependencies.
 import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isHex64, isPubkey, loadJson, AUTHORITY_RE, parseAuthority } from './lib/common.mjs';
+import { isHex64, isPubkey, loadJson, AUTHORITY_RE, ELF_NAME_RE, parseAuthority, b58decode, isOnCurve } from './lib/common.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -40,7 +43,26 @@ export function parseLeanIndex(text) {
   return rows;
 }
 
-export function checkRelease(rel, { root, stackManifest = null, pinIndexText = null, readFile = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
+/** git state of the Core pin checkout: { head, dirty } or { error }. `git` is injectable for tests. */
+export function pinGitState(dir, git = (args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' })) {
+  const h = git(['rev-parse', 'HEAD']);
+  if (h.status !== 0) return { error: `git rev-parse HEAD failed in ${dir}: ${(h.stderr ?? '').trim() || 'not a git checkout'}` };
+  const st = git(['status', '--porcelain']);
+  if (st.status !== 0) return { error: `git status failed in ${dir}` };
+  return { head: h.stdout.trim(), dirty: st.stdout.trim().length > 0 };
+}
+/** The pin must be exactly release.json coreRev and untouched, or its TypedCertifiedIndex says nothing about that rev. */
+export function checkPinGit(rel, pinGit) {
+  const errs = [];
+  if (!pinGit) return ['pin git state not supplied'];
+  if (pinGit.error) return [`pin: ${pinGit.error}`];
+  if (typeof rel.coreRev !== 'string' || !/^[0-9a-f]{7,40}$/.test(rel.coreRev)) errs.push(`release.json coreRev ${JSON.stringify(rel.coreRev)} is not a 7..40 char hex git rev`);
+  else if (!pinGit.head.startsWith(rel.coreRev)) errs.push(`PIN REV: pin HEAD ${pinGit.head} is not release.json coreRev ${rel.coreRev}`);
+  if (pinGit.dirty) errs.push('PIN DIRTY: the pin checkout has modified or untracked files; use a clean checkout of coreRev');
+  return errs;
+}
+
+export function checkRelease(rel, { root, stackManifest = null, pinIndexText = null, pinGit = null, allowWalletSquads = false, readFile = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
   const errs = [];
   const E = (m) => errs.push(m);
   if (rel?.schema !== 'percolator-lean-release/1') E(`schema is ${JSON.stringify(rel?.schema)}, want percolator-lean-release/1`);
@@ -53,6 +75,7 @@ export function checkRelease(rel, { root, stackManifest = null, pinIndexText = n
     if (names.has(p.name)) E(`${w}: duplicate name`);
     names.add(p.name);
     if (p.role !== 'core' && p.role !== 'addon') E(`${w}: role must be core|addon`);
+    if (typeof p.elf !== 'string' || !ELF_NAME_RE.test(p.elf)) E(`${w}: elf ${JSON.stringify(p.elf)} is not a plain file name (letters, digits, _ . -, ending .so): it is used unquoted in shell commands`);
     if (typeof p.inReleaseSet !== 'boolean') E(`${w}: inReleaseSet must be boolean`);
     if (!isHex64(p.sha256)) E(`${w}: sha256 is not 64 lowercase hex`);
     if (!Number.isInteger(p.len) || p.len <= 0) E(`${w}: len must be a positive integer`);
@@ -70,6 +93,7 @@ export function checkRelease(rel, { root, stackManifest = null, pinIndexText = n
       const pa = parseAuthority(a.policy);
       if ((pa.kind === 'squads' || pa.kind === 'keep') && !pa.target) E(`${w}: ${key}.policy has an empty target`);
       if (pa.kind === 'squads' && pa.target !== 'UNSET' && !isPubkey(pa.target)) E(`${w}: ${key}.policy vault ${pa.target} is not a base58 key and not UNSET`);
+      if (!allowWalletSquads && pa.kind === 'squads' && pa.target !== 'UNSET' && isPubkey(pa.target) && isOnCurve(b58decode(pa.target))) E(`${w}: ${key}.policy vault ${pa.target} is on the ed25519 curve: a Squads vault is a PDA (off-curve), this looks like a wallet address`);
       if (pa.kind === 'keep' && pa.target !== 'UNSET' && !isPubkey(pa.target)) E(`${w}: ${key}.policy key ${pa.target} is not a base58 key and not UNSET`);
     }
     if (p.inReleaseSet && isHex64(p.sha256)) {
@@ -97,6 +121,7 @@ export function checkRelease(rel, { root, stackManifest = null, pinIndexText = n
       if (p.devnetId && m.id !== p.devnetId) E(`program ${p.name}: devnet manifest id ${m.id} != release.json devnetId ${p.devnetId}`);
     }
   }
+  if (pinIndexText || pinGit) for (const e of checkPinGit(rel, pinGit)) E(e);
   if (pinIndexText) {
     let idx;
     try { idx = parseLeanIndex(pinIndexText); } catch (e) { E(`pin index: ${e.message}`); idx = []; }
@@ -127,17 +152,27 @@ function main(argv) {
     else if (a === '--root') opt.root = resolve(v());
     else if (a === '--stack-manifest') opt.stack = resolve(v());
     else if (a === '--pin-dir') opt.pin = resolve(v());
+    else if (a === '--pin-git-only') opt.pinGitOnly = true;
+    else if (a === '--allow-wallet-squads-target') opt.allowWallet = true; // REHEARSAL ONLY: the local stand-in vault is a wallet
     else { console.error(`unknown argument ${a}`); process.exit(2); }
   }
-  let rel, stack = null, pinText = null;
+  let rel, stack = null, pinText = null, pinGit = null;
+  if (opt.pinGitOnly && !opt.pin) { console.error('--pin-git-only needs --pin-dir'); process.exit(2); }
   try {
     rel = loadJson(opt.release);
     if (opt.stack) stack = loadJson(opt.stack);
-    if (opt.pin) pinText = readFileSync(resolve(opt.pin, 'Percolator/Verify/TypedCertifiedIndex.lean'), 'utf8');
+    if (opt.pin) pinGit = pinGitState(opt.pin);
+    if (opt.pin && !opt.pinGitOnly) pinText = readFileSync(resolve(opt.pin, 'Percolator/Verify/TypedCertifiedIndex.lean'), 'utf8');
   } catch (e) { console.error(e.message); process.exit(2); }
-  const errs = checkRelease(rel, { root: opt.root, stackManifest: stack, pinIndexText: pinText });
+  if (opt.pinGitOnly) {
+    const pe = checkPinGit(rel, pinGit);
+    if (pe.length) { console.error(`check-release: pin: ${pe.length} finding(s)`); for (const e of pe) console.error(`  FAIL ${e}`); process.exit(1); }
+    console.log(`check-release: pin OK (HEAD ${pinGit.head.slice(0, 12)} is coreRev ${rel.coreRev}, tree clean)`);
+    return;
+  }
+  const errs = checkRelease(rel, { root: opt.root, stackManifest: stack, pinIndexText: pinText, pinGit, allowWalletSquads: !!opt.allowWallet });
   if (errs.length) { console.error(`check-release: ${errs.length} finding(s)`); for (const e of errs) console.error(`  FAIL ${e}`); process.exit(1); }
   const n = rel.programs.length, r = rel.programs.filter((p) => p.inReleaseSet).length;
-  console.log(`check-release: OK (${n} programs, ${r} in release set; hash files${stack ? ', devnet manifest' : ''}${pinText ? ', pin index' : ''} agree)`);
+  console.log(`check-release: OK (${n} programs, ${r} in release set; hash files${stack ? ', devnet manifest' : ''}${pinText ? `, pin index, pin HEAD ${pinGit.head.slice(0, 12)} clean = coreRev ${rel.coreRev}` : ''} agree)`);
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

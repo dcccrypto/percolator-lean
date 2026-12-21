@@ -51,8 +51,8 @@ node deploy/make-ids.mjs --out <IDS_JSON> betagate=<PROGRAM_KEYPAIR:betagate> or
 ```sh
 # pre.1: Node >= 20; the solana CLI must be agave >= 4.x (4.4.2 rehearsed). CLI 3.1.15 REJECTS the certified SBPFv3 ELFs client-side (it does not know the v3 feature id); do not work around it with --skip-feature-verify.
 node --version && solana --version
-# pre.2: release.json agrees with the repo hash files; every ELF in <ELF_DIR> is byte-identical to the certified hash
-node deploy/check-release.mjs && deploy/build-certified.sh --use-built <ELF_DIR>
+# pre.2: release.json agrees with the repo hash files AND with the Core pin (<PIN_DIR> must be the a653dcf checkout, clean: checked); every ELF in <ELF_DIR> is byte-identical to the certified hash. --use-built is a WEAKER guarantee than a rebuild: it hashes files, nothing is rebuilt
+node deploy/check-release.mjs --pin-dir <PIN_DIR> && deploy/build-certified.sh --use-built <ELF_DIR>
 # pre.3: localnet: loader exists, SBPFv3 feature active
 node deploy/check-cluster.mjs --rpc <RPC_URL> --cluster localnet --elf-dir <ELF_DIR>
 # pre.4: rent parameters are cluster state: re-run the planner with --rent-source rpc on the day
@@ -79,11 +79,11 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:betagate> --program-id <PROGRAM_KEYPAIR:betagate> --max-len 15664 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:betagate> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:betagate> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step betagate.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step betagate.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**betagate.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**betagate.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:betagate> --buffer <new buffer> ...), or stop the whole procedure.
 
@@ -91,15 +91,15 @@ Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds t
 ```sh
 solana program set-upgrade-authority <PROGRAM_ID:betagate> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --final
 ```
-Abort / rollback: Irreversible once confirmed: do NOT run this step unless step 4 passed on BOTH RPCs. If the tx errored, re-run it; if unsure whether it landed, read the authority with verify-onchain (--expect-authority none) first.
+Abort / rollback: Irreversible once confirmed: do NOT run this step unless step betagate.4 passed (it reads BOTH RPCs: rpc1 and rpc2 must be independent providers). If the tx errored, re-run it; if unsure whether it landed, read the authority with verify-onchain (--cluster localnet --expect-authority none) first.
 
 **betagate.6 verify-authority**: authority is now None (burned)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
-## oracle_adapter (core) -- 2b4c1e5a6cffe486, 25152 B, authority: `squads:8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q` timelock 72h [planned]
+## oracle_adapter (core) -- 2b4c1e5a6cffe486, 25152 B, authority: `squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP` timelock 72h [planned]
 
 **oracle_adapter.1 write-buffer**: 27 write txs of 960 B; buffer rent 0.176206 SOL is refunded at deploy
 ```sh
@@ -117,29 +117,29 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:oracle_adapter> --program-id <PROGRAM_KEYPAIR:oracle_adapter> --max-len 31440 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step oracle_adapter.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step oracle_adapter.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**oracle_adapter.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**oracle_adapter.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:oracle_adapter> --buffer <new buffer> ...), or stop the whole procedure.
 
-**oracle_adapter.5 authority**: hand the upgrade authority to the Squads vault 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+**oracle_adapter.5 authority**: hand the upgrade authority to the Squads vault Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 ```sh
-solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
+solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
 ```
 Abort / rollback: If the tx errored, re-run it (still under the deployer). If it landed with a WRONG address the program is stranded under that address: check the vault address with the Squads UI before this step, and use verify (step 6) right after.
 
-**oracle_adapter.6 verify-authority**: authority is now 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+**oracle_adapter.6 verify-authority**: authority is now Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --allow-zero-tail --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --allow-zero-tail --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
 Squads side (prose, not a command): after oracle_adapter.5 the vault is the upgrade authority. A future upgrade is: write the new ELF to a buffer, `solana program set-buffer-authority <BUFFER> --new-buffer-authority <SQUADS_VAULT>`, create a "program upgrade" proposal in Squads naming <PROGRAM_ID:oracle_adapter>, buffer and spill address, members approve to threshold, wait the timelock (72h), execute.
 
-## launcher (addon) -- f8089e568cbbdde6, 75888 B, authority: `squads:8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q` timelock 72h [planned]
+## launcher (addon) -- f8089e568cbbdde6, 75888 B, authority: `squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP` timelock 72h [planned]
 
 **launcher.1 write-buffer**: 80 write txs of 960 B; buffer rent 0.529329 SOL is refunded at deploy
 ```sh
@@ -157,23 +157,23 @@ Abort / rollback: Hash differs: STOP. Do not deploy. Close the buffer (command i
 ```sh
 solana program deploy --buffer <BUFFER_KEYPAIR:launcher> --program-id <PROGRAM_KEYPAIR:launcher> --max-len 75888 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
 ```
-Abort / rollback: Failed before landing: buffer is intact, retry. If the tx may have landed: check with solana program show <PROGRAM_ID:launcher> -u <RPC_URL> before retrying (a second deploy to the same id fails harmlessly). Do not close a landed program: a closed program id can never be reused.
+Abort / rollback: Failed before landing: buffer is intact, retry this step. If the tx may have landed: check with solana program show <PROGRAM_ID:launcher> -u <RPC_URL> before retrying. Once it landed, re-running ONLY this step fails with "Buffer account ... not found" (harmless). But do NOT re-run from step launcher.1: a fresh write-buffer followed by this deploy command performs an UPGRADE of the live program (same bytes, but it spends fees and needs the authority); the bytes gate in step launcher.2 is what makes that harmless. Do not close a landed program: a closed program id can never be reused.
 
-**launcher.4 verify-bytes**: on-chain ELF == certified ELF, authority is still the deployer (hot-key window is open until the next step)
+**launcher.4 verify-bytes**: on-chain ELF == certified ELF on BOTH RPCs, authority is still the deployer (hot-key window is open until the next step)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:launcher> --buffer <new buffer> ...), or stop the whole procedure.
 
-**launcher.5 authority**: hand the upgrade authority to the Squads vault 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+**launcher.5 authority**: hand the upgrade authority to the Squads vault Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 ```sh
-solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
+solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
 ```
 Abort / rollback: If the tx errored, re-run it (still under the deployer). If it landed with a WRONG address the program is stranded under that address: check the vault address with the Squads UI before this step, and use verify (step 6) right after.
 
-**launcher.6 verify-authority**: authority is now 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+**launcher.6 verify-authority**: authority is now Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -182,7 +182,7 @@ Squads side (prose, not a command): after launcher.5 the vault is the upgrade au
 ## Post-flight
 ```sh
 # post.1: 2-RPC verify of everything: bytes, loader, executable, authority. Both RPCs must agree. Keep the output with the release record. --allow-zero-tail is present because some program has maxLen > len: only an all-zero tail is accepted.
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster <CLUSTER> --allow-zero-tail
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster localnet --allow-zero-tail
 # post.2: human cross-check: owner, programdata address, authority, last deploy slot, data length of every program
 solana program show <PROGRAM_ID:betagate> -u <RPC_URL> && solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> && solana program show <PROGRAM_ID:launcher> -u <RPC_URL>
 # post.3: program-id keypairs have no further on-chain use unless the program is closed
@@ -209,8 +209,8 @@ Recommendation:
 | program | role | recommended | planned | notes / pending |
 |---|---|---|---|---|
 | betagate | addon | squads:UNSET, timelock 72h | burn |  |
-| oracle_adapter | core | squads:UNSET, timelock 72h | squads:8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q |  |
-| launcher | addon | squads:UNSET, timelock 72h | squads:8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q |  |
+| oracle_adapter | core | squads:UNSET, timelock 72h | squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP |  |
+| launcher | addon | squads:UNSET, timelock 72h | squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP |  |
 
 Open decisions:
 - Timelock: 24h vs >= 72h (one number per multisig).

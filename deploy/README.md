@@ -8,11 +8,11 @@ Node >= 20 (ESM `.mjs`), bash, zero npm dependencies. The human procedure is in 
 |---|---|
 | `release.json` | the single data file: programs, certified sha256 + length, source recipe, planned and recommended authority, `inReleaseSet` |
 | `core-certified-a653dcf.txt` | snapshot of Toly's `TypedCertifiedIndex.lean` (Core hashes, sizes, entrypoints) at the pin |
-| `check-release.mjs` | refuses a `release.json` that disagrees with the repo hash files (`companions/ci/*-elf-hashes.txt`, `companions/earn-tranche/ci/elf-hashes.txt`, the Core snapshot). Optional `--stack-manifest`, `--pin-dir` cross-checks |
-| `build-certified.sh [name\|all]` | rebuild with the repo recipe (`--certify`), compare sha256 + length; `--use-built DIR` only compares; `--stage-hints` copies matching ELFs from known local paths |
+| `check-release.mjs` | refuses a `release.json` that disagrees with the repo hash files (`companions/ci/*-elf-hashes.txt`, `companions/earn-tranche/ci/elf-hashes.txt`, the Core snapshot); rejects non-plain `elf` names and on-curve `squads:` targets. Optional `--stack-manifest`; `--pin-dir` cross-checks the real TypedCertifiedIndex AND requires the pin's git HEAD to be `coreRev` with a clean tree (`--pin-git-only`: only that). CI runs `--pin-dir` in the `launcher` job of `companions.yml` |
+| `build-certified.sh [name\|all]` | rebuild with the repo recipe (`--certify`), compare sha256 + length; refuses a PIN_DIR that is not a clean checkout of `coreRev`; an unknown name is exit 2. `--use-built DIR` only compares (WEAKER guarantee, labelled in the output); a Core re-emission is labelled weaker too; `--stage-hints` copies matching ELFs from known local paths |
 | `compare-built.mjs` | the hash/length comparison used by the above |
 | `plan.mjs` | DRY-RUN planner: sizes, rent, tx counts, fees, deployer balance requirement, ordered commands with placeholders, rollback per step, authority PROPOSAL. Writes `plan.json` + `PLAN.md` |
-| `verify-onchain.mjs` | read-only after-deploy verification (bytes, loader, executable, authority), optional second RPC |
+| `verify-onchain.mjs` | read-only after-deploy verification (bytes, loader, executable, authority), optional second RPC (context slots compared). Requires `--cluster` unless every RPC is loopback, an authority flag (or `--no-authority-check`, printed as AUTHORITY NOT CHECKED), and at least one program; prints every RPC genesis hash; `--retry-secs` only retries "not finalized yet" states (a missing account, or an authority-only difference right after set-upgrade-authority) and re-reads once more to confirm a pass that followed failures; any other difference is final |
 | `check-cluster.mjs` | read-only pre-flight: genesis hash, loader, SBPFv3 feature active, Rent parameters |
 | `make-ids.mjs` | writes `ids.json` (name -> program id) from program keypair files (public keys only) |
 | `exec-plan.mjs` | rehearsal executor: runs the plan's exact commands against a LOCAL validator (refuses mainnet/devnet) |
@@ -49,12 +49,13 @@ The program list, hashes and authority policy are read from this file only; no s
 ```sh
 node --test deploy/test/*.test.mjs                 # all unit + mock-RPC tests
 node deploy/check-release.mjs [--stack-manifest M] [--pin-dir PIN]
-deploy/test/mutants.sh                             # 22 hand mutants of verify-onchain.mjs / plan.mjs, all must be killed
+deploy/test/mutants.sh                             # hand mutants of verify / plan / check-release / compare-built / build-certified / common, all must be killed
 deploy/build-certified.sh --use-built DIR [--stage-hints]
 deploy/build-certified.sh betagate                 # live rebuild (Lean + lean-svm --certify), then compare
 node deploy/plan.mjs --cluster mainnet-beta --rent-source offline|rpc [--rpc URL] --sol-usd 150 --priority-fee-microlamports 5000 [--final-plan] [--out DIR]
 node deploy/verify-onchain.mjs --rpc URL [--rpc2 URL2] --release deploy/release.json (--program-id-map ids.json | --devnet-ids) \
-     [--expect-authority-from plan.json | --expect-authority <pubkey|none>] [--only a,b] [--allow-zero-tail] [--cluster C] [--retry-secs N] [--json out.json]
+     (--expect-authority-from plan.json | --expect-authority <pubkey|none> | --no-authority-check) [--only a,b] [--allow-zero-tail] \
+     --cluster mainnet-beta|devnet|localnet [--commitment finalized|confirmed] [--max-slot-skew N] [--retry-secs N] [--json out.json]
 node deploy/check-cluster.mjs --rpc URL --cluster mainnet-beta --elf-dir DIR
 deploy/rehearsal/run-rehearsal.sh                  # local validator rehearsal (port 18899), ~5 min
 deploy/rehearsal/devnet-readonly.sh                # read-only devnet checks

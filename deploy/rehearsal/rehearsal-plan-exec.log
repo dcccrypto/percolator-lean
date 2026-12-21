@@ -1,148 +1,166 @@
-[keys] generated 6 throwaway keypairs in the work dir; wrote /tmp/rehearsal-NOyZ1v/ids.json (3 ids)
+[keys] generated 6 throwaway keypairs in the work dir; wrote /tmp/rehearsal-8N6C8F/ids.json (3 ids)
 
 ### betagate.1 write-buffer  (betagate)
 PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_betagate.so --buffer <BUFFER_KEYPAIR:betagate> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
 EXIT 0 in 1.6s
 --- stdout
-Buffer: 42GQMyykmhu5Li5mkSxYAer6vK8Gph1aYCiYPCkEzCjB
+Buffer: ESaYGxceCbsrgvJ65iojXSdAfeeDRdUtis9hb1uubyHX
 
 ### betagate.2 verify-buffer  (betagate)
 PLAN CMD : solana program dump <BUFFER:betagate> <ELF_DIR>/dump-percolator_betagate.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_betagate.so | cut -d' ' -f1)" = "5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2"
 EXIT 0 in 0.1s
 --- stdout
-Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-percolator_betagate.so
+Wrote program to /tmp/rehearsal-8N6C8F/elfs/dump-percolator_betagate.so
 
 ### betagate.3 deploy  (betagate)
 PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:betagate> --program-id <PROGRAM_KEYPAIR:betagate> --max-len 15664 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
 EXIT 0 in 0.6s
 --- stdout
-Program Id: 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq
+Program Id: 8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn
 
-Signature: 31RMU8jGKDCd6V1Tie7g2HZKQVkSQNrDnAYCpDoXZzhMxYEtNqsUoZX8fGcMcRmRhQ2ikYSkhnksJovoUyuzvsYb
+Signature: 4JZhvgJ7WBfwVFBDKe5wPQgAC4WiJhWy2mWiaCDHmVqBGQiNHjy2J9d5SmCdyJtwZ2nuBYbGvNGvmTNfgFDY28Va
 
 ### betagate.4 verify-bytes  (betagate)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa PASS
 
-verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+verify-onchain: 1/1 PASS (2 RPCs agree)
 
 ### betagate.5 authority  (betagate)
 PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:betagate> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --final
-EXIT 0 in 1.1s
+EXIT 0 in 0.6s
 --- stdout
 Account Type: Program
 Authority: none
 
 ### betagate.6 verify-authority  (betagate)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 PASS
 
 verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
 
 ### oracle_adapter.1 write-buffer  (oracle_adapter)
 PLAN CMD : solana program write-buffer <ELF_DIR>/oracle_adapter.so --buffer <BUFFER_KEYPAIR:oracle_adapter> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
-EXIT 0 in 1.6s
+EXIT 0 in 2.1s
 --- stdout
-Buffer: 9wVLn4KigyMkSNPfrvzEURWjjDEV4Dkxf6SVFbJSmR8N
+Buffer: Fi74WUGViKVoKEwFt43M7QkvKGGmoKWRLnmtEhaV6q2Z
 
 ### oracle_adapter.2 verify-buffer  (oracle_adapter)
 PLAN CMD : solana program dump <BUFFER:oracle_adapter> <ELF_DIR>/dump-oracle_adapter.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-oracle_adapter.so | cut -d' ' -f1)" = "2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182"
 EXIT 0 in 0.1s
 --- stdout
-Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-oracle_adapter.so
+Wrote program to /tmp/rehearsal-8N6C8F/elfs/dump-oracle_adapter.so
 
 ### oracle_adapter.3 deploy  (oracle_adapter)
 PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:oracle_adapter> --program-id <PROGRAM_KEYPAIR:oracle_adapter> --max-len 31440 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
-EXIT 0 in 0.6s
+EXIT 0 in 0.7s
 --- stdout
-Program Id: 94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D
+Program Id: CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH
 
-Signature: 64yWBxQhsQ5FYUwM6zxy8u92JtZtN81YsnTeBHziLVX5Ai4SJh1rpr5s9RLWGwK3YK9BapWsmGNWCEE4S3EnLv3x
+Signature: 2j1Hi1Ej7Zkc9NpCwDevb1euE8Y3sxGpQzsT7yfmCq7oFLtUG3pNRebrDDzFHuaTrMcSqx9L4FyxYeE3RPmR4ZW
 
 ### oracle_adapter.4 verify-bytes  (oracle_adapter)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
+EXIT 0 in 21.2s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa PASS
 
-verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+verify-onchain: 1/1 PASS (2 RPCs agree)
 
 ### oracle_adapter.5 authority  (oracle_adapter)
-PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
-EXIT 0 in 0.6s
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
+EXIT 0 in 0.7s
 --- stdout
 Account Type: Program
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 
 ### oracle_adapter.6 verify-authority  (oracle_adapter)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --allow-zero-tail --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --allow-zero-tail --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
 
 verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
 
 ### launcher.1 write-buffer  (launcher)
 PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_launcher.so --buffer <BUFFER_KEYPAIR:launcher> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
-EXIT 0 in 1.6s
+EXIT 0 in 1.7s
 --- stdout
-Buffer: 6Kf1FtnmkUPok6tbUvQyiKVhtvDokXuqCfhY2CcEMTny
+Buffer: 6jRUxwrfEoHzgHDm1ZJNcbePFe8BCWjr9gxUYHtfZ9ri
 
 ### launcher.2 verify-buffer  (launcher)
 PLAN CMD : solana program dump <BUFFER:launcher> <ELF_DIR>/dump-percolator_launcher.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_launcher.so | cut -d' ' -f1)" = "f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3"
-EXIT 0 in 0.1s
+EXIT 0 in 0.2s
 --- stdout
-Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-percolator_launcher.so
+Wrote program to /tmp/rehearsal-8N6C8F/elfs/dump-percolator_launcher.so
 
 ### launcher.3 deploy  (launcher)
 PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:launcher> --program-id <PROGRAM_KEYPAIR:launcher> --max-len 75888 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
-EXIT 0 in 0.6s
+EXIT 0 in 0.7s
 --- stdout
-Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+Program Id: 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK
 
-Signature: 4pUchvw4wyKCKQoM1krQCNzpA6MFzPYzw5RGf5Hso5H6CHu6FkWbjNKAcPxVzZratSVdgT88WL4ANLht4Qb9JcLi
+Signature: epdZ5Dtemxc6zS98QtaC1TDbbkAtcVbDizzFpvmLnqTYBxKoLKSvngxyonUkTdHBoat8FUb8bkRdfxUUUWACMMG
 
 ### launcher.4 verify-bytes  (launcher)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    37pSTqRysa8iTRVpK28SbUj8qYjhYNtfESN7WaS3cLHa PASS
 
-verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+verify-onchain: 1/1 PASS (2 RPCs agree)
 
 ### launcher.5 authority  (launcher)
-PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
 EXIT 0 in 0.6s
 --- stdout
 Account Type: Program
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
 
 ### launcher.6 verify-authority  (launcher)
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --retry-secs 90
-EXIT 0 in 18.1s
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --retry-secs 90
+EXIT 0 in 21.1s
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
 
 verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
 
 ### post.1 post-flight
-PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster <CLUSTER> --allow-zero-tail
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster localnet --allow-zero-tail
 EXIT 0
 --- stdout
+rpc1 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+rpc2 genesis 9txzuRjuD1naMigQwjRQ4eiLNUZSfQeCC2fRukTEydUj (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
 program              id                                           sha256(8)  len      authority                                    result
-oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
-betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+oracle_adapter       CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH 2b4c1e5a   31440    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+launcher             2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK f8089e56   75888    Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP PASS
+betagate             8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn 5ea86b11   15664    None(burned)                                 PASS
 
 verify-onchain: 3/3 PASS (2 RPCs agree)
 
@@ -150,29 +168,29 @@ verify-onchain: 3/3 PASS (2 RPCs agree)
 PLAN CMD : solana program show <PROGRAM_ID:betagate> -u <RPC_URL> && solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> && solana program show <PROGRAM_ID:launcher> -u <RPC_URL>
 EXIT 0
 --- stdout
-Program Id: 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq
+Program Id: 8aGKtzk7TyZXpeNuwdXM4riULsDLVTg5P3wabsSKHwSn
 Owner: BPFLoaderUpgradeab1e11111111111111111111111
-ProgramData Address: F8im22FrUfRsCtJHD4Pji2HjZbzY1G5ppwZUyHgkdF1A
+ProgramData Address: GjoMYMxTkUWWZJq3oDKxwSobbG7zJJ62PkmtHFEMvgrQ
 Authority: none
 Last Deployed In Slot: 9
 Data Length: 15664 (0x3d30) bytes
 Balance: 0.11022552 SOL
 
 
-Program Id: 94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D
+Program Id: CjXZiRaq6MXHNHDd6RTLzRoMdgsyxWbjMEz6N9kpGGGH
 Owner: BPFLoaderUpgradeab1e11111111111111111111111
-ProgramData Address: 22EdDFXRfvGcWiZR3VnYQxmz1JWNNVjhw6AE5yPsFbHq
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
-Last Deployed In Slot: 86
+ProgramData Address: AGCUGUBTfczc82zHKP3cT7Pg6khmJUpCURP4BtTiTrKw
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+Last Deployed In Slot: 95
 Data Length: 31440 (0x7ad0) bytes
 Balance: 0.22002648 SOL
 
 
-Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+Program Id: 2D7oN5FqzG6ZEti8nkwCV95ZJgoDsPs3CBUP6TvbqPYK
 Owner: BPFLoaderUpgradeab1e11111111111111111111111
-ProgramData Address: EgbvQ2EKXrsmqtm2dm8YoB6B7k88DJtfCZnTZqHbKBzf
-Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
-Last Deployed In Slot: 163
+ProgramData Address: 9nBewCVouEU4Qn1rDRad7fpmU5tjxenH5NQmMDZinALr
+Authority: Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+Last Deployed In Slot: 176
 Data Length: 75888 (0x12870) bytes
 Balance: 0.52938456 SOL
 

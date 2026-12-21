@@ -154,6 +154,19 @@ export function parseAuthority(policy) {
   return { kind: policy.slice(0, i), target: policy.slice(i + 1) };
 }
 export const releaseSet = (release) => release.programs.filter((p) => p.inReleaseSet);
+/** A release ELF name must be a plain file name: it goes unquoted into shell commands (plan.mjs) and is joined to a directory. */
+export const ELF_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.so$/;
+
+// ---------- clusters / endpoints ----------
+export const GENESIS_HASH = { 'mainnet-beta': '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', devnet: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG' };
+export const CLUSTER_NAMES = ['mainnet-beta', 'devnet', 'localnet'];
+/** True only for a loopback RPC host (127.0.0.0/8, ::1, localhost). Anything unparsable is NOT loopback. */
+export function isLoopbackUrl(u) {
+  try {
+    const h = new URL(u).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return h === 'localhost' || h === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+  } catch { return false; }
+}
 
 // ---------- JSON-RPC (read-only) ----------
 export function makeRpc(url, { fetchImpl = globalThis.fetch, retries = 6, backoffMs = 1000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {

@@ -13,6 +13,7 @@ if [ "${CORE:-0}" = 1 ]; then
   D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; mkdir -p build; O=$PWD/build/core_percolator.so
   ( cd $D && LEAN_PATH=".lake/packages/lean-svm/.lake/build/lib/lean:.lake/build/lib/lean" \
       .lake/packages/lean-svm/.lake/build/bin/lean-svm build Percolator.Core.Dispatch Percolator.Core.entrypoint -o $O --certify ) | tail -3
-  echo "8187a2072369415613387df204da5ffc5cd05d18c297ff702f09a13a802ccef4  $O" | shasum -a 256 -c
-  echo "Core ELF == Toly certified (113,544 B, d8dee78)"
+  echo "a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26  $O" | shasum -a 256 -c
+  test "$(wc -c < "$O" | tr -d ' ')" = 113664
+  echo "Core ELF == a653dcf TypedCertifiedIndex certified (113,664 B, a79323f1)"
 fi

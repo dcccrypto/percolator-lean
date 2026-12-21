@@ -22,9 +22,9 @@ The deployer key is the upgrade authority from the deploy tx until the authority
 
 ## 2. T-1 day: freeze
 
-1. CI green on the commit you will use (`deploy-tools` workflow: tests, release checker, mutants).
+1. CI green on the commit you will use (`deploy-tools` workflow: tests, release checker, mutants; `companions` `launcher` job: release.json vs the real Core pin).
 2. `node deploy/check-release.mjs --pin-dir <percolator-lean a653dcf tree> --stack-manifest <devnet manifest>`: exit 0.
-3. Get the ELFs: either build (`deploy/build-certified.sh all`: BetaGate, Launcher and one Core ELF rebuilt in 6 to 36 s each on warm caches, a cold full rebuild was not run and can take hours) or take the certified build outputs and run `deploy/build-certified.sh --use-built <ELF_DIR>`: every row `OK`, exit 0. The reviewer repeats this on another machine and compares the table.
+3. Get the ELFs (rebuild is the strong check; `--use-built` and the Core re-emission only prove the weaker things the script prints; `build-certified.sh` refuses a PIN_DIR that is not a clean checkout of `coreRev`): either build (`deploy/build-certified.sh all`: BetaGate, Launcher and one Core ELF rebuilt in 6 to 36 s each on warm caches, a cold full rebuild was not run and can take hours) or take the certified build outputs and run `deploy/build-certified.sh --use-built <ELF_DIR>`: every row `OK`, exit 0. The reviewer repeats this on another machine and compares the table.
 4. Offline: generate program-id keypairs (PLAN.md key.1, optionally vanity), buffer keypairs (key.2), then `make-ids.mjs` (key.3). Back up the program-id keypairs (a lost one can never redeploy that id). Put the ids in the release record.
 5. `node deploy/plan.mjs --cluster mainnet-beta --rent-source rpc --rpc <RPC> --sol-usd <px> --priority-fee-microlamports <p> --final-plan --out plan-final`. Exit 0 only when no decision is open. Reviewer reads `plan-final/PLAN.md` top to bottom.
 6. Two RPC providers (different operators), keys never pasted into any file in the repo or the shell history.
@@ -44,7 +44,7 @@ Order: smallest program as canary, then the rest one at a time (the plan fixes i
 1. `write-buffer`: uploads the ELF to a buffer you hold the key of.
 2. `verify-buffer`: dumps the buffer and checks its sha256 equals the certified hash. **Gate: mismatch = stop.**
 3. `deploy`: creates the program and programdata from the buffer.
-4. `verify-bytes`: on-chain ELF == certified ELF, loader v3, executable, authority still the deployer. **Gate before any burn or hand-over.** Reviewer runs the same command against the second RPC.
+4. `verify-bytes`: on-chain ELF == certified ELF on BOTH RPCs (`--rpc2` is in the command), loader v3, executable, authority still the deployer, `--cluster` set to the plan's cluster. **Gate before any burn or hand-over.** A difference in the bytes, length, loader, owner, executable flag or PDA is final (the verifier only retries a missing account, or an authority-only difference right after an authority change, and confirms a pass that followed failures with one more read).
 5. `authority`: burn (`--final`) or hand over to the Squads vault. Reviewer confirms out loud: program name, burn or vault address.
 6. `verify-authority`: authority is exactly the plan's value (None for burn).
 
