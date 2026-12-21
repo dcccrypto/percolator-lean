@@ -581,7 +581,7 @@ theorem upd_net_instance :
     (by decide) (by decide) (by decide)
 
 
-/-! ## Option B (PROD-032, v8h): the LP's principal does not leave while holder records are open
+/-! ## Option B (PROD-044, v8h): the LP's principal does not leave while holder records are open
 
 `window_path` takes `hbook` (the LP's settled equity fell by no more than the model's settle loss plus the buyer fees since the lock) as
 a hypothesis. Before v8h the runtime did not ensure the part of `hbook` that says "the LP withdrew nothing": every landed LpWithdraw

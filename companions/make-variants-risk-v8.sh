@@ -34,7 +34,7 @@
 #       Rc8dNoMid      = marketId not compared                                                  -> RR2 / RF.marketid
 #       Rc8dBindNoDex  = checkBoundMkt without the dex binding                                  -> RF.dex-crank-refused
 #       Rc8dNoHeld     = closed branch ignores rxHeld                                           -> RC3
-#  v8h (option B, PROD-032; rows of e2e/v8/rc-optb-e2e.ts, docs/risk-spec-2.11.md "The LP lock while records are open"):
+#  v8h (option B, PROD-044; rows of e2e/v8/rc-optb-e2e.ts, docs/risk-spec-2.11.md "The LP lock while records are open"):
 #       Rc8hNoLock     = LpWithdraw src 0 without the records-open guard (v8c behaviour)       -> OBA1 / OBE1 / OBR1 / OBL1 / OBY1 / OBV1
 #       Rc8hAnyStatus  = guard ignores the market status (WINDDOWN / RESOLVED stay locked)     -> OBW1 / OBV2
 #       Rc8hLongOnly   = guard reads rcLong only (a short-only record leaves the LP free)      -> OBY1

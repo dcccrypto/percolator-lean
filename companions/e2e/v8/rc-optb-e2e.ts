@@ -1,5 +1,5 @@
 /**
- * RC v8h, option B (PROD-032): the LP lock while holder records are open. While the RC cfg has an open holder record (rcLong + rcShort > 0) on an
+ * RC v8h, option B (PROD-044): the LP lock while holder records are open. While the RC cfg has an open holder record (rcLong + rcShort > 0) on an
  * ACTIVE market, LpWithdraw from the LP (src 0) and a SetDials σ lowering are refused with RErr.recordsOpen = 1036 (`lpWdUnlocked`,
  * RiskController.lean). The escapes: the holders close (records at zero, also by SyncRec), WINDDOWN / RESOLVED / TOMBSTONED, a closed bound market.
  * Spec: docs/risk-spec-2.11.md "The LP lock while records are open (v8h)". Every attack row of the earlier anchor designs is re-shaped here to the

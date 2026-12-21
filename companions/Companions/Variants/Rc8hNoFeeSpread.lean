@@ -98,7 +98,7 @@
               `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
               v8d: a CLOSED bound market (`boundMktClosed`) takes the flat-portfolio branch instead (docs/risk-spec-2.11.md
               "Closed market (v8d)").
-              v8h (option B, PROD-032): from the LP (src 0) first `lpWdUnlocked`: refused with 1036 (`recordsOpen`) while the cfg has an
+              v8h (option B, PROD-044): from the LP (src 0) first `lpWdUnlocked`: refused with 1036 (`recordsOpen`) while the cfg has an
               open holder record (rcLong + rcShort > 0) on an ACTIVE market; WINDDOWN / RESOLVED / TOMBSTONED, flat records and a closed
               market release it (docs/risk-spec-2.11.md "The LP lock while records are open"). Receivers (src 1 / 2) are unchanged.
   6 SyncRec   `[rcfg(W), takerRec(W), takerPfl, mkt]` (permissionless): clamps a record to the portfolio's live position.
@@ -175,7 +175,7 @@ namespace RErr
   def rxMismatch     : UInt64 := 1033 -- v8: a receiver already set / not a fresh rcPda-owned Core portfolio / the LP's key
   -- 1034 (v7 legMin) is retired in v8: a leg of any size has a route (`ExitV8.solo_exit_v8`)
   def lpLock         : UInt64 := 1035 -- v8: an open / uncovered fill / Drain hand-off / (v8f) SetDials σ raise the LP cannot margin on both worst-case sides
-  def recordsOpen    : UInt64 := 1036 -- v8h (option B, PROD-032): LpWithdraw src 0 or a SetDials σ lowering while the cfg has open holder records (rcLong + rcShort > 0) on an ACTIVE market
+  def recordsOpen    : UInt64 := 1036 -- v8h (option B, PROD-044): LpWithdraw src 0 or a SetDials σ lowering while the cfg has open holder records (rcLong + rcShort > 0) on an ACTIVE market
                                       -- (1036 was v7b Rebalance, retired in v8; nothing in v8 raised it)
   def rxIm           : UInt64 := 1037 -- v8: a receiver cannot margin its leg + RX_ATOMS (gates opens and its own withdrawals)
   def splitFirst     : UInt64 := 1038 -- v8: a close-all on |q - c| = 1 that Core would refuse (send op 13 Split first), or a
@@ -1586,7 +1586,7 @@ def initRecData (rData : Ptr) (cfgKey pflKey : Ptr) (bump : UInt64) : SolanaM Un
   storeU64 cData CfgOff.rcLong l2
   storeU64 cData CfgOff.rcShort s2
 
-/-- v8h (option B, PROD-032) pure guard of the LP lock: the LP's principal and a σ lowering are refused (`RErr.recordsOpen`) exactly while the
+/-- v8h (option B, PROD-044) pure guard of the LP lock: the LP's principal and a σ lowering are refused (`RErr.recordsOpen`) exactly while the
     cfg has an open holder record (`rcLong ≠ 0 ∨ rcShort ≠ 0`) AND the bound market is ACTIVE. Flat cfg, WINDDOWN, RESOLVED and TOMBSTONED
     release it; a CLOSED bound market never reaches it (`lpWithdrawClosed`, flat-portfolio branch). Why it exists:
     docs/risk-spec-2.11.md "The LP lock while records are open (v8h)". Pure `Bool` of `(rcLong, rcShort, status)`, same shape as

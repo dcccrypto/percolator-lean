@@ -114,7 +114,7 @@ permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check 
 107, as `window_path` says). The anchor is not stored on chain; emitting the lock mark, K and slot at each passing `lpCovers` is
 queued for the next ELF change.
 
-**The LP lock while records are open (v8h, option B, PROD-032; replaces "An LP can walk the anchor down").** Council lean-ltv-r6 (A2)
+**The LP lock while records are open (v8h, option B, PROD-044; replaces "An LP can walk the anchor down").** Council lean-ltv-r6 (A2)
 measured the walk on RC 54f02ed6: every LpWithdraw src 0 that lands is an anchor, and nothing stopped an LP from withdrawing while
 holder records were open. Withdrawals at marks 100, 84, 70.56, 59.27, 49.79 and 41.82 took 1,369.33 of 2,006 out of the LP, and a holder
 close at mark 119 was then refused 107. Four designs that kept a mark or a range of marks in the cfg (v8d budget, v8e p0, v8f range,
