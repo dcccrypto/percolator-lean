@@ -2,7 +2,7 @@
 //   G  the recording view of ctx.rpc has no raw method (P3); the enumeration test catches the bypass spellings (S2 S4 S7 S8 S9)
 //   P5 a key read twice in one pass keeps the OLDEST slot
 //   P1 integrity (and every read) has a per-key "highest slot seen" mark: two lagging passes inside the 30-slot bound clear nothing at a 4 s cadence
-//   H  halt tool: a simulate answer with no value is a failure; "already in state" needs a confirming fresh read
+//   H  halt tool: a simulate answer with no value is a failure; (superseded in round 7: every relay is sent and verified; see review7.test.mjs)
 //   M  the 3 surviving mutants of the recheck (M1 bare getBalance, M2 memo reused by a second check, M3 slotless second page)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -151,24 +151,6 @@ test("H1: a simulateTransaction answer with no value (or no context slot, or val
     } finally { S.server.close(); }
   }
 });
-test("H2: 'already in state' exits 0 only after a confirming fresh read (event noop says so); a Clock far from this host's wall clock is exit 2 noop-unconfirmed", async () => {
-  const w = haltWorld(hdir, G, { halt: 1 });
-  const r = await haltRun(hargs(w), {}, { rpc: w.rpc }); assert.equal(r.code, 0, JSON.stringify(r.out)); assert.match(r.out.find((o) => o.event === "noop").reason, /confirmed by a second read/);
-  const lag = await haltRun(hargs(w), {}, { rpc: w.rpc, nowMs: (Number(w.rpc.ts) + 86_400) * 1000 }); // the node's Clock is a day behind
-  assert.equal(lag.code, 2); assert.ok(lag.out.some((o) => o.event === "noop-unconfirmed" && /wall clock/.test(o.reason)), JSON.stringify(lag.out)); assert.equal(w.rpc.sent.length, 0);
-});
-test("H3: a first read that says halt=1 and a confirming read that says halt=0 (a lagging node after a recent un-halt) is NOT exit 0, and nothing is sent", async () => {
-  const w = haltWorld(hdir, G, { halt: 1 }); let n = 0; const ga = w.rpc.getAccount.bind(w.rpc);
-  w.rpc.getAccount = async (k, o) => { if (k === w.ids.RELAY && ++n === 2) w.rpc.accts.get(w.ids.RELAY).data[7] = 0; return ga(k, o); };
-  const r = await haltRun(hargs(w), {}, { rpc: w.rpc }); assert.equal(r.code, 2, JSON.stringify(r.out));
-  assert.ok(r.out.some((o) => o.event === "noop-unconfirmed" && /halt=0 on the confirming read/.test(o.reason)), JSON.stringify(r.out)); assert.equal(w.rpc.sent.length, 0);
-});
-test("H4: the confirming read of a cfg that is behind the Clock slot (30+ slots) is not a confirmation", async () => {
-  const w = haltWorld(hdir, G, { halt: 1 }); const ga = w.rpc.getAccount.bind(w.rpc);
-  w.rpc.getAccount = async (k, o) => { const r = await ga(k, o); return k === w.ids.RELAY ? { ...r, slot: r.slot - 500n } : r; };
-  const r = await haltRun(hargs(w), {}, { rpc: w.rpc }); assert.equal(r.code, 2, JSON.stringify(r.out)); assert.ok(r.out.some((o) => o.event === "noop-unconfirmed" && /behind the Clock slot/.test(o.reason)));
-});
-
 // ================================================================ M: the 3 surviving mutants
 test("M1: a bare getBalance answer (a proxy that drops the context) through ctx.rpc.read makes the keeper check not evaluated (RPC_STALE_READ), not OK", async () => {
   const A = healthyStack(); A.rpc.balances.set("FP", 5_000_000_000n);

@@ -66,7 +66,7 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
     // by a node that is behind it: sticky lagging backend, a failover onto a lagging fallback, a proxy pointed at an old replica. Its accounts and its Clock
     // agree with each other, so no other check can tell; every read of it is an old snapshot (RB-6). The highest slot is only raised by a pass that is trusted.
     const rpcSt = (state.rpc ??= {}), gk = String(wantGenesis ?? "");
-    if (rpcSt.genesis !== gk) { rpcSt.genesis = gk; delete rpcSt.maxClockSlot; delete rpcSt.readSlot; } // another cluster (a reset local validator): its slots are not comparable
+    if (rpcSt.genesis !== gk) { rpcSt.genesis = gk; delete rpcSt.maxClockSlot; delete rpcSt.readSlot; for (const v of Object.values(state.conservation ?? {})) if (v && typeof v === "object") delete v.lastSlot; } // another cluster (a reset local validator): its slots are not comparable
     const maxSeen = rpcSt.maxClockSlot === undefined ? null : BigInt(rpcSt.maxClockSlot);
     if (maxSeen !== null && clock.slot < maxSeen) {
       unreliable = true;

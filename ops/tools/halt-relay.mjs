@@ -24,9 +24,11 @@
 //                      data) as JSON for a multisig proposal; sends nothing.
 //   relay selection    every selected cfg must be the ONLY cfg of its market, carry the market's marketId and (mode 1) be the market's oracleAuth PDA
 //                      ["frly", cfg, pdaBump]; zero or several cfgs for one market are refused.
-//   already in state  every selected relay already has the requested halt bit: confirmed by a second read (cfgs within 30 slots of the Clock, Clock within 120 s of
-//                      this host) before exit 0; if that cannot be confirmed the tool exits 2 (event noop-unconfirmed) and sends nothing.
-// Exit codes: 0 ok, 2 simulation/send/RPC failed (or a malformed simulate answer, or an unconfirmed "already in state"), 3 refused (guard), 64 usage.
+//   every relay is sent  SetHalt is idempotent (FeedRelay.lean handleSetHalt checks only the cfg and the guardian, then writes cfg.halt), so the tool sends SetHalt(h) to EVERY selected
+//                      relay, whatever halt bit one read showed (a lagging node can show an old bit). Dry run and --emit-unsigned simulate/write all of them too. With --send every selected
+//                      relay is then verified by a fresh read (confirmed commitment, cfg read within 30 slots of the Clock, Clock within 120 s of this host; a few retries): exit 0 and
+//                      `done ok: true` only when ALL of them show the requested halt bit; otherwise exit 2 with `notVerified` listing the cfgs (check them on a second endpoint).
+// Exit codes: 0 ok, 2 simulation/send/RPC failed (or a malformed simulate answer, or a relay not verified in the requested state after the send), 3 refused (guard), 64 usage.
 import fs from "node:fs";
 import { isMain } from "../lib/ismain.mjs";
 import { parseArgs } from "node:util";
@@ -41,7 +43,7 @@ import { GENESIS, isLoopback } from "../lib/genesis.mjs";
 export { GENESIS };
 export const MAINNET_ENV = "PERCOLATOR_MAINNET_HALT_APPROVED";
 const MAX_PER_TX = 10;
-const CONFIRM_LAG_SLOTS = 30n, CONFIRM_CLOCK_SEC = 120n; // the confirming read of an "already in state" answer (see the noop branch)
+const CONFIRM_LAG_SLOTS = 30n, CONFIRM_CLOCK_SEC = 120n, VERIFY_TRIES = 5; // the verifying read after a send (see the end of run)
 
 /** SetHalt (FeedRelay op 2): accounts cfg(W), guardian(S); data [2, halt u8]. Mirrors companions/client/feedrelay.ts setHalt. */
 export function setHaltIx(relayProgram, cfg, guardian, halt) {
@@ -162,26 +164,10 @@ export async function run(argv, env = process.env, deps = {}) {
     const guardian = [...guardians][0];
     if (signer && signer.publicKey !== guardian) return refuse(`--keypair is ${signer.publicKey} but the relays' guardian is ${guardian}: SetHalt would fail 962 notGuardian`);
     if (args.guardian && args.guardian !== guardian) return refuse(`--guardian ${args.guardian} but the relays' guardian is ${guardian}: SetHalt would fail 962 notGuardian`);
-    const todo = [...wanted].filter(([, c]) => c.halt !== (halt ? 1 : 0));
+    // SetHalt is idempotent: EVERY selected relay is sent, whatever the first read showed (a lagging node can show an old halt bit)
+    const todo = [...wanted];
     const skipped = [...wanted].filter(([, c]) => c.halt === (halt ? 1 : 0)).map(([k]) => k);
-    say({ event: "plan", cluster: derived, action: halt ? "HALT" : "UNHALT", mode: send ? "SEND" : args["emit-unsigned"] ? "EMIT-UNSIGNED (simulated first)" : "DRY-RUN (simulate only, unsigned)", rpcHost: redactUrl(pinned), guardian, relays: todo.map(([k, c]) => ({ cfg: k, market: c.market, marketId: String(c.marketId), haltNow: c.halt })), alreadyInState: skipped, ...(args.all ? { notCovered: mineActive.filter((mk) => !allCfgs.some((a) => a.data.subarray(RelayOff.market, RelayOff.market + 32).equals(b58decode(mk)))), notCoveredNote: "ACTIVE markets of the manifest's Dexes with no FeedRelay cfg of this relay program: a halt cannot freeze them (RB-4, RB-5)" } : {}) });
-    if (!todo.length) {
-      // "already in that state" came from ONE read of a pinned node, and a lagging node can still show the OLD halt bit after a recent change: exiting 0 on it would tell an operator
-      // in an incident that the relay is halted (or running) when it is not. So it is confirmed by a second, fresh read of every selected cfg plus the node's Clock: the cfgs must
-      // still show that state, be read within CONFIRM_LAG_SLOTS of the Clock slot, and the Clock must be within CONFIRM_CLOCK_SEC of this host's wall clock. If any of that fails
-      // the answer is "not confirmed" (exit 2, nothing sent): check the cfgs on a second endpoint, then run again.
-      const want = halt ? 1 : 0, nowS = BigInt(Math.floor((deps.nowMs ?? Date.now()) / 1000));
-      const clk = await rpc.getClock(), why = [];
-      for (const [k] of wanted) {
-        const r = await rpc.getAccount(k, { commitment: "confirmed" }), now = r.account ? parseRelayCfg(r.account.data) : null;
-        if (!now || now.halt !== want) why.push(`cfg ${k} is ${now ? `halt=${now.halt} on the confirming read` : "missing on the confirming read"}`);
-        if (r.slot === null || r.slot === undefined || clk.slot - r.slot > CONFIRM_LAG_SLOTS) why.push(`cfg ${k} was read at slot ${r.slot ?? "unknown"}, behind the Clock slot ${clk.slot}`);
-      }
-      const skew = nowS - clk.unixTimestamp; if (skew > CONFIRM_CLOCK_SEC || skew < -CONFIRM_CLOCK_SEC) why.push(`the node's Clock (slot ${clk.slot}) is ${skew}s from this host's wall clock: the node is lagging (or this host's clock is wrong)`);
-      if (why.length) { say({ event: "noop-unconfirmed", reason: `the relays looked already in halt=${want} but that could not be confirmed: ${why.join("; ")}. Nothing was sent; check the cfgs on a second endpoint and run again` }); return { code: 2, out, failed: "already-in-state is NOT confirmed (see noop-unconfirmed)" }; }
-      say({ event: "noop", reason: `every selected relay already has halt=${want} (confirmed by a second read at Clock slot ${clk.slot})` }); return { code: 0, out };
-    }
-
+    say({ event: "plan", cluster: derived, action: halt ? "HALT" : "UNHALT", mode: send ? "SEND" : args["emit-unsigned"] ? "EMIT-UNSIGNED (simulated first)" : "DRY-RUN (simulate only, unsigned)", rpcHost: redactUrl(pinned), guardian, relays: todo.map(([k, c]) => ({ cfg: k, market: c.market, marketId: String(c.marketId), haltNow: c.halt })), alreadyInState: skipped, alreadyInStateNote: "these looked already in state on the first read; SetHalt is idempotent, so they are sent too and verified afterwards", ...(args.all ? { notCovered: mineActive.filter((mk) => !allCfgs.some((a) => a.data.subarray(RelayOff.market, RelayOff.market + 32).equals(b58decode(mk)))), notCoveredNote: "ACTIVE markets of the manifest's Dexes with no FeedRelay cfg of this relay program: a halt cannot freeze them (RB-4, RB-5)" } : {}) });
     // ---- build transactions
     const bh = (await rpc.read("getLatestBlockhash", [{ commitment: "confirmed" }])).value;
     const chunks = []; for (let i = 0; i < todo.length; i += MAX_PER_TX) chunks.push(todo.slice(i, i + MAX_PER_TX));
@@ -223,14 +209,29 @@ export async function run(argv, env = process.env, deps = {}) {
       let st = null;
       for (let i = 0; i < 60 && !st; i++) { const r = await rpc.read("getSignatureStatuses", [[sig]]); const v = r.value[0]; if (v && (v.confirmationStatus === "confirmed" || v.confirmationStatus === "finalized")) st = v; else await new Promise((r2) => setTimeout(r2, deps.pollMs ?? 1000)); }
       if (!st || st.err) { say({ event: "send-failed", tx: n, signature: sig, status: st }); failed = true; continue; }
-      for (const [k] of t.ch) {
-        const { account } = await rpc.getAccount(k, { commitment: "confirmed" }); const now = parseRelayCfg(account.data);
-        const verified = now.halt === (halt ? 1 : 0);
-        say({ event: "verified", cfg: k, halt: now.halt, ok: verified }); if (!verified) failed = true;
-      }
     }
-    say({ event: "done", ok: !failed, sent: send });
-    return { code: failed ? 2 : 0, out };
+    // ---- verify EVERY selected relay with a fresh read (not only the ones whose transaction was sent in this loop)
+    const notVerified = [];
+    if (send) {
+      const want = halt ? 1 : 0; let pending = [...wanted.keys()]; const why = new Map(), nowOf = new Map();
+      for (let i = 0; i < VERIFY_TRIES && pending.length; i++) {
+        if (i) await new Promise((r2) => setTimeout(r2, deps.pollMs ?? 1000));
+        const clk = await rpc.getClock(), nowS = BigInt(Math.floor((deps.nowMs ?? Date.now()) / 1000)), skew = nowS - clk.unixTimestamp, next = [];
+        for (const k of pending) {
+          const r = await rpc.getAccount(k, { commitment: "confirmed" }), now = r.account ? parseRelayCfg(r.account.data) : null, w = [];
+          nowOf.set(k, now ? now.halt : null);
+          if (!now || now.halt !== want) w.push(now ? `halt=${now.halt}, not ${want}` : "cfg missing");
+          if (r.slot === null || r.slot === undefined || clk.slot - r.slot > CONFIRM_LAG_SLOTS) w.push(`read at slot ${r.slot ?? "unknown"}, behind the Clock slot ${clk.slot}`);
+          if (skew > CONFIRM_CLOCK_SEC || skew < -CONFIRM_CLOCK_SEC) w.push(`the node's Clock (slot ${clk.slot}) is ${skew}s from this host's wall clock`);
+          if (w.length) { why.set(k, w.join("; ")); next.push(k); } else say({ event: "verified", cfg: k, halt: now.halt, ok: true });
+        }
+        pending = next;
+      }
+      for (const k of pending) { say({ event: "verified", cfg: k, halt: nowOf.get(k) ?? null, ok: false, why: why.get(k) }); notVerified.push(k); }
+      if (notVerified.length) failed = true;
+    }
+    say({ event: "done", ok: !failed, sent: send, ...(notVerified.length ? { notVerified } : {}) });
+    return { code: failed ? 2 : 0, out, ...(notVerified.length ? { failed: `${notVerified.length} relay(s) NOT verified in halt=${halt ? 1 : 0}: ${notVerified.join(", ")}. SetHalt was sent to all selected relays; check these cfgs on a second endpoint before relying on the halt` } : {}) };
   } catch (e) {
     return { code: 2, out, failed: `RPC or tool error (nothing further was sent): ${String(e.message).slice(0, 300)}` };
   }

@@ -59,10 +59,10 @@ test("the sent transaction is a valid signed SetHalt: [2,1] to the relay program
   assert.ok(msg.includes(b58decode(RELAYP)));
   assert.deepEqual([...msg.subarray(-3)], [2, 2, 1]); // compact data length 2, op 2 (SetHalt), halt 1
 });
-test("--unhalt sends [2,0] and is a no-op when already in the state", async () => {
+test("--unhalt sends [2,0]; a relay already in the state is sent too (SetHalt is idempotent) and verified", async () => {
   const w = world({ halt: 1 }); w.rpc.wantHalt = false; const r = await go(w, ["--unhalt", "--send", "--keypair", G.file], {}, { pollMs: 0 });
   assert.equal(r.code, 0); assert.deepEqual([...Buffer.from(w.rpc.sent[0][0], "base64").subarray(-2)], [2, 0]);
-  const w2 = world({ halt: 1 }); const r2 = await go(w2, ["--send", "--keypair", G.file]); assert.ok(r2.out.some((o) => o.event === "noop")); assert.equal(w2.rpc.sent.length, 0);
+  const w2 = world({ halt: 1 }); w2.rpc.wantHalt = true; const r2 = await go(w2, ["--send", "--keypair", G.file], {}, { pollMs: 0 }); assert.equal(r2.code, 0, JSON.stringify(r2.out)); assert.equal(w2.rpc.sent.length, 1); assert.ok(r2.out.some((o) => o.event === "verified" && o.ok));
 });
 test("cluster guard: --cluster must match the RPC genesis (devnet vs mainnet vs localnet) and the manifest", async () => {
   const w = world({ genesis: GENESIS["mainnet-beta"] }); const r = await go(w, []); assert.equal(r.code, 3); assert.match(r.refused, /wrong cluster/);
