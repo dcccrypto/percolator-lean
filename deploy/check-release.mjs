@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// check-release.mjs: refuse a release.json that has drifted from the repo's certified hash files.
+//   node deploy/check-release.mjs [--release deploy/release.json] [--root REPO_ROOT]
+//        [--stack-manifest FILE] [--pin-dir PERCOLATOR_LEAN_TREE]
+// Exit 0 = consistent, 1 = findings, 2 = usage / unreadable input. Zero dependencies.
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isHex64, isPubkey, loadJson, AUTHORITY_RE, parseAuthority } from './lib/common.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+/** Parse a hash file ("<sha256>  [size]  <file> [entry]" per line; # comments) into rows. */
+export function parseHashFile(text) {
+  const rows = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const t = line.split(/\s+/);
+    rows.push({ sha256: t[0], size: /^\d+$/.test(t[1] ?? '') ? Number(t[1]) : null, tokens: t.slice(1) });
+  }
+  return rows;
+}
+
+/** Parse the Lean TypedCertifiedIndex (size, digest, elf file, entry) for cross-checking Core. */
+export function parseLeanIndex(text) {
+  const grab = (fn) => {
+    const m = text.match(new RegExp(`def CertifiedTarget\\.${fn} : CertifiedTarget → [A-Za-z]+\\n([\\s\\S]*?)\\n\\n`));
+    if (!m) throw new Error(`TypedCertifiedIndex: def ${fn} not found`);
+    const out = new Map();
+    for (const l of m[1].split('\n')) {
+      const mm = l.match(/\|\s*\.(\w+)\s*=>\s*("?)([^"\s]+)\2/);
+      if (mm) out.set(mm[1], mm[3]);
+    }
+    return out;
+  };
+  const sizes = grab('expectedSize'), digests = grab('expectedDigest'), files = grab('elfFile'), entries = grab('entry');
+  const rows = [];
+  for (const [k, sha] of digests) rows.push({ sha256: sha, size: Number(sizes.get(k)), file: files.get(k), entry: entries.get(k) });
+  return rows;
+}
+
+export function checkRelease(rel, { root, stackManifest = null, pinIndexText = null, readFile = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
+  const errs = [];
+  const E = (m) => errs.push(m);
+  if (rel?.schema !== 'percolator-lean-release/1') E(`schema is ${JSON.stringify(rel?.schema)}, want percolator-lean-release/1`);
+  if (!Array.isArray(rel?.programs) || rel.programs.length === 0) { E('programs[] missing or empty'); return errs; }
+  const names = new Set(), ids = new Set(), shas = new Map();
+  const hashCache = new Map();
+  for (const p of rel.programs) {
+    const w = `program ${p.name ?? '(unnamed)'}`;
+    if (typeof p.name !== 'string' || !/^[a-z0-9_]+$/.test(p.name)) E(`${w}: bad name`);
+    if (names.has(p.name)) E(`${w}: duplicate name`);
+    names.add(p.name);
+    if (p.role !== 'core' && p.role !== 'addon') E(`${w}: role must be core|addon`);
+    if (typeof p.inReleaseSet !== 'boolean') E(`${w}: inReleaseSet must be boolean`);
+    if (!isHex64(p.sha256)) E(`${w}: sha256 is not 64 lowercase hex`);
+    if (!Number.isInteger(p.len) || p.len <= 0) E(`${w}: len must be a positive integer`);
+    if (p.devnetId != null) {
+      if (!isPubkey(p.devnetId)) E(`${w}: devnetId is not a base58 32-byte key`);
+      if (ids.has(p.devnetId)) E(`${w}: duplicate devnetId ${p.devnetId}`);
+      ids.add(p.devnetId);
+    }
+    if (!(typeof p.maxLenFactor === 'number' && p.maxLenFactor >= 1) && p.maxLen == null) E(`${w}: need maxLenFactor >= 1 or maxLen`);
+    if (p.maxLen != null && (!Number.isInteger(p.maxLen) || p.maxLen < p.len)) E(`${w}: maxLen must be an integer >= len`);
+    for (const key of ['authority', 'recommendedAuthority']) {
+      const a = p[key];
+      if (!a || typeof a.policy !== 'string' || !AUTHORITY_RE.test(a.policy)) { E(`${w}: ${key}.policy invalid`); continue; }
+      if (!(a.timelockHours === null || (Number.isInteger(a.timelockHours) && a.timelockHours >= 0))) E(`${w}: ${key}.timelockHours must be null or a non-negative integer`);
+      const pa = parseAuthority(a.policy);
+      if ((pa.kind === 'squads' || pa.kind === 'keep') && !pa.target) E(`${w}: ${key}.policy has an empty target`);
+      if (pa.kind === 'squads' && pa.target !== 'UNSET' && !isPubkey(pa.target)) E(`${w}: ${key}.policy vault ${pa.target} is not a base58 key and not UNSET`);
+      if (pa.kind === 'keep' && pa.target !== 'UNSET' && !isPubkey(pa.target)) E(`${w}: ${key}.policy key ${pa.target} is not a base58 key and not UNSET`);
+    }
+    if (p.inReleaseSet && isHex64(p.sha256)) {
+      if (shas.has(p.sha256)) E(`${w}: same sha256 as ${shas.get(p.sha256)} (two programs, one ELF)`);
+      shas.set(p.sha256, p.name);
+    }
+    // hash file cross-check
+    if (typeof p.hashFile !== 'string' || typeof p.hashFileEntry !== 'string') { E(`${w}: hashFile / hashFileEntry missing`); continue; }
+    const hf = resolve(root, p.hashFile);
+    if (!exists(hf)) { E(`${w}: hash file ${p.hashFile} does not exist`); continue; }
+    if (!hashCache.has(hf)) hashCache.set(hf, parseHashFile(readFile(hf)));
+    const rows = hashCache.get(hf).filter((r) => r.tokens.some((t) => t === p.hashFileEntry || t.endsWith('/' + p.hashFileEntry)));
+    if (rows.length === 0) { E(`${w}: ${p.hashFile} has no entry ${p.hashFileEntry}`); continue; }
+    if (rows.length > 1) E(`${w}: ${p.hashFile} has ${rows.length} entries for ${p.hashFileEntry}`);
+    const row = rows[0];
+    if (row.sha256 !== p.sha256) E(`${w}: HASH DRIFT release.json ${p.sha256} != ${p.hashFile} ${row.sha256}`);
+    if (row.size != null && row.size !== p.len) E(`${w}: LEN DRIFT release.json ${p.len} != ${p.hashFile} ${row.size}`);
+  }
+  if (stackManifest) {
+    for (const p of rel.programs) {
+      const m = stackManifest.programs?.[p.name];
+      if (!m) continue;
+      if (m.sha256 !== p.sha256) E(`program ${p.name}: devnet manifest sha256 ${m.sha256} != release.json ${p.sha256}`);
+      if (m.len !== p.len) E(`program ${p.name}: devnet manifest len ${m.len} != release.json ${p.len}`);
+      if (p.devnetId && m.id !== p.devnetId) E(`program ${p.name}: devnet manifest id ${m.id} != release.json devnetId ${p.devnetId}`);
+    }
+  }
+  if (pinIndexText) {
+    let idx;
+    try { idx = parseLeanIndex(pinIndexText); } catch (e) { E(`pin index: ${e.message}`); idx = []; }
+    for (const p of rel.programs.filter((x) => x.role === 'core')) {
+      const r = idx.find((x) => x.file === p.hashFileEntry);
+      if (!r) { E(`program ${p.name}: ${p.hashFileEntry} not in the pin's TypedCertifiedIndex`); continue; }
+      if (r.sha256 !== p.sha256) E(`program ${p.name}: PIN DRIFT release.json ${p.sha256} != TypedCertifiedIndex ${r.sha256}`);
+      if (r.size !== p.len) E(`program ${p.name}: PIN LEN DRIFT release.json ${p.len} != TypedCertifiedIndex ${r.size}`);
+    }
+    // the repo snapshot file itself must equal the pin index for every row it lists
+    for (const p of rel.programs.filter((x) => x.role === 'core')) {
+      const hf = resolve(root, p.hashFile);
+      if (!exists(hf)) continue;
+      const row = parseHashFile(readFile(hf)).find((r) => r.tokens.includes(p.hashFileEntry));
+      const r = idx.find((x) => x.file === p.hashFileEntry);
+      if (row && r && (row.sha256 !== r.sha256 || row.size !== r.size || !row.tokens.includes(r.entry))) E(`program ${p.name}: snapshot ${p.hashFile} differs from the pin's TypedCertifiedIndex`);
+    }
+  }
+  return errs;
+}
+
+function main(argv) {
+  const opt = { release: resolve(HERE, 'release.json'), root: resolve(HERE, '..') };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const v = () => { if (i + 1 >= argv.length) { console.error(`missing value for ${a}`); process.exit(2); } return argv[++i]; };
+    if (a === '--release') opt.release = resolve(v());
+    else if (a === '--root') opt.root = resolve(v());
+    else if (a === '--stack-manifest') opt.stack = resolve(v());
+    else if (a === '--pin-dir') opt.pin = resolve(v());
+    else { console.error(`unknown argument ${a}`); process.exit(2); }
+  }
+  let rel, stack = null, pinText = null;
+  try {
+    rel = loadJson(opt.release);
+    if (opt.stack) stack = loadJson(opt.stack);
+    if (opt.pin) pinText = readFileSync(resolve(opt.pin, 'Percolator/Verify/TypedCertifiedIndex.lean'), 'utf8');
+  } catch (e) { console.error(e.message); process.exit(2); }
+  const errs = checkRelease(rel, { root: opt.root, stackManifest: stack, pinIndexText: pinText });
+  if (errs.length) { console.error(`check-release: ${errs.length} finding(s)`); for (const e of errs) console.error(`  FAIL ${e}`); process.exit(1); }
+  const n = rel.programs.length, r = rel.programs.filter((p) => p.inReleaseSet).length;
+  console.log(`check-release: OK (${n} programs, ${r} in release set; hash files${stack ? ', devnet manifest' : ''}${pinText ? ', pin index' : ''} agree)`);
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

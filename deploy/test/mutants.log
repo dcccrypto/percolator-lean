@@ -1,0 +1,25 @@
+KILLED   M01 verify: skip loader-owner check
+KILLED   M02 verify: skip executable check
+KILLED   M03 verify: skip sha256 comparison
+KILLED   M04 verify: accept a non-zero tail
+KILLED   M05 verify: ignore exact length unless flag (always allow tail)
+KILLED   M06 verify: skip authority equality
+KILLED   M07 verify: burned check removed
+KILLED   M08 verify: skip derived programdata PDA check
+KILLED   M09 verify: 2-RPC disagreement ignored
+KILLED   M10 verify: short ELF accepted with the flag
+KILLED   M11 verify: missing id map entry passes
+KILLED   M12 plan: buffer rent not refunded
+KILLED   M13 plan: one extra write tx
+KILLED   M14 plan: UNSET authority allowed in final plan
+KILLED   M15 plan: peak balance never tracked
+KILLED   M16 plan: burn without --final
+KILLED   M17 plan: canary is the largest program
+KILLED   M18 plan: margin 20% -> 2%
+KILLED   M19 plan: pending decision does not refuse
+KILLED   M20 plan: squads vault signer check flag dropped
+KILLED   M21 plan: no buffer hash check step before deploy
+KILLED   M22 plan: priority fee ignored
+
+mutants: 22 killed, 0 survived, 0 pattern errors (of 22)
+exit 0

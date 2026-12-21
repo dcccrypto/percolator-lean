@@ -1,0 +1,39 @@
+# Mainnet deploy tooling (dry-run only). GitHub-hosted runner, no Lean build, no network beyond checkout/setup-node, zero npm deps.
+# Gates: node tests, release.json vs the repo's certified hash files, hand mutants of verify-onchain.mjs / plan.mjs, draft plan smoke.
+name: deploy-tools
+on:
+  pull_request:
+    paths:
+      - 'deploy/**'
+      - 'companions/ci/*elf-hashes.txt'
+      - 'companions/earn-tranche/ci/elf-hashes.txt'
+      - '.github/workflows/deploy-tools.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  deploy-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: node tests (rent math, tx counts, plan, release checker, verifier vs mock RPC)
+        run: node --test deploy/test/*.test.mjs
+      - name: release.json agrees with the certified hash files
+        run: node deploy/check-release.mjs
+      - name: mutation check (every hand mutant must be killed)
+        run: deploy/test/mutants.sh
+      - name: draft plan smoke (all clusters, offline) and final-plan refusal
+        run: |
+          set -e
+          for c in mainnet-beta devnet localnet; do node deploy/plan.mjs --cluster "$c" --sol-usd 150 --priority-fee-microlamports 5000 --out "/tmp/plan-$c"; done
+          if node deploy/plan.mjs --cluster mainnet-beta --final-plan --out /tmp/plan-final; then echo "final plan must be refused while authority is UNSET"; exit 1; fi
+      - name: shell syntax
+        run: |
+          bash -n deploy/build-certified.sh deploy/test/mutants.sh deploy/rehearsal/run-rehearsal.sh deploy/rehearsal/devnet-readonly.sh

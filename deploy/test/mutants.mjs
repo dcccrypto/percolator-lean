@@ -1,0 +1,66 @@
+// Hand mutants of verify-onchain.mjs and plan.mjs. Each must be killed (the node:test suite must FAIL on it).
+// usage: node deploy/test/mutants.mjs   (exit 0 only if every mutant is killed and every pattern matched exactly once)
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const D = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REPO = resolve(D, '..');
+export const MUTANTS = [
+  ['M01 verify: skip loader-owner check', 'verify-onchain.mjs', "if (acct.owner !== LOADER_V3) D(", "if (false) D("],
+  ['M02 verify: skip executable check', 'verify-onchain.mjs', "if (!acct.executable) D(", "if (false) D("],
+  ['M03 verify: skip sha256 comparison', 'verify-onchain.mjs', "if (h !== p.sha256) D(", "if (false) D("],
+  ['M04 verify: accept a non-zero tail', 'verify-onchain.mjs', "if (tail.some((b) => b !== 0)) D(", "if (false) D("],
+  ['M05 verify: ignore exact length unless flag (always allow tail)', 'verify-onchain.mjs', "if (!allowZeroTail) D(`ELF length", "if (false) D(`ELF length"],
+  ['M06 verify: skip authority equality', 'verify-onchain.mjs', "else if (expectAuthority !== null && st.authority !== expectAuthority)", "else if (false)"],
+  ['M07 verify: burned check removed', 'verify-onchain.mjs', "if (expectAuthority === null && st.authority !== null) D(", "if (false) D("],
+  ['M08 verify: skip derived programdata PDA check', 'verify-onchain.mjs', "if (pa.programDataAddress !== derived) D(", "if (false) D("],
+  ['M09 verify: 2-RPC disagreement ignored', 'verify-onchain.mjs', "if (i > 0 && key(r) !== k0)", "if (false)"],
+  ['M10 verify: short ELF accepted with the flag', 'verify-onchain.mjs', "else if (elf.length < p.len) D(", "else if (false) D("],
+  ['M11 verify: missing id map entry passes', 'verify-onchain.mjs', "results.push({ name: p.name, ok: false, perRpc: [], diffs: [`no program id", "results.push({ name: p.name, ok: true, perRpc: [], diffs: [`no program id"],
+  ['M12 plan: buffer rent not refunded', 'plan.mjs', "const net = gross - refund;", "const net = gross;"],
+  ['M13 plan: one extra write tx', 'plan.mjs', "const writes = writeTxCount(len, chunk);", "const writes = writeTxCount(len, chunk) + 1;"],
+  ['M14 plan: UNSET authority allowed in final plan', 'plan.mjs', "if (final) issues.push(`${p.name}: authority is UNSET`);", "if (false) issues.push(`${p.name}: authority is UNSET`);"],
+  ['M15 plan: peak balance never tracked', 'plan.mjs', "if (need > deployerNeed) deployerNeed = need;", "if (false) deployerNeed = need;"],
+  ['M16 plan: burn without --final', 'plan.mjs', "cmd: `${base} --final`", "cmd: `${base}`"],
+  ['M17 plan: canary is the largest program', 'plan.mjs', ".sort((a, b) => a.len - b.len)[0]", ".sort((a, b) => b.len - a.len)[0]"],
+  ['M18 plan: margin 20% -> 2%', 'plan.mjs', "(deployerNeed * BigInt(marginPct)) / 100n", "(deployerNeed * BigInt(marginPct)) / 1000n"],
+  ['M19 plan: pending decision does not refuse', 'plan.mjs', "if (final && p.pendingDecision) issues.push(", "if (false) issues.push("],
+  ['M20 plan: squads vault signer check flag dropped', 'plan.mjs', " --skip-new-upgrade-authority-signer-check`, desc: `hand the upgrade authority to the Squads vault", "`, desc: `hand the upgrade authority to the Squads vault"],
+  ['M21 plan: no buffer hash check step before deploy', 'plan.mjs', "test \"$(shasum -a 256 ${PH.elfDir}/dump-${p.elf} | cut -d' ' -f1)\" = \"${p.sha256}\"", "true"],
+  ['M22 plan: priority fee ignored', 'plan.mjs', "(priority > 0n ? priorityFee(limit, priority) : 0n)", "0n"],
+];
+
+function stage() {
+  const T = mkdtempSync(join(tmpdir(), 'mutants-'));
+  cpSync(D, join(T, 'deploy'), { recursive: true, filter: (s) => !/\/(rehearsal|build-out|node_modules)(\/|$)/.test(s) });
+  for (const f of ['companions/ci', 'companions/earn-tranche/ci']) {
+    mkdirSync(join(T, f), { recursive: true });
+    for (const n of ['elf-hashes.txt', 'betagate-elf-hashes.txt', 'btranche-elf-hashes.txt', 'custody-elf-hashes.txt', 'feedrelay-elf-hashes.txt', 'ltv-elf-hashes.txt', 'risk-elf-hashes.txt']) {
+      const s = join(REPO, f, n); if (existsSync(s)) cpSync(s, join(T, f, n));
+    }
+  }
+  return T;
+}
+const runTests = (T) => spawnSync('node', ['--test', ...['verify', 'plan', 'common', 'release', 'cli', 'cluster'].map((n) => join(T, 'deploy/test', `${n}.test.mjs`))], { encoding: 'utf8', timeout: 180000 });
+
+const base = stage();
+const b = runTests(base);
+if (b.status !== 0) { console.error('baseline test suite fails on the unmutated tree; fix tests first'); console.error(b.stdout.slice(-2000)); process.exit(2); }
+rmSync(base, { recursive: true });
+let survived = 0, bad = 0;
+for (const [name, file, from, to] of MUTANTS) {
+  const T = stage(); const f = join(T, 'deploy', file); const src = readFileSync(f, 'utf8');
+  const n = src.split(from).length - 1;
+  if (n !== 1) { console.log(`PATTERN ${n}x  ${name}`); bad++; rmSync(T, { recursive: true }); continue; }
+  writeFileSync(f, src.replace(from, () => to));
+  const r = runTests(T);
+  const killed = r.status !== 0;
+  console.log(`${killed ? 'KILLED  ' : 'SURVIVED'} ${name}`);
+  if (!killed) survived++;
+  rmSync(T, { recursive: true });
+}
+console.log(`\nmutants: ${MUTANTS.length - survived - bad} killed, ${survived} survived, ${bad} pattern errors (of ${MUTANTS.length})`);
+process.exit(survived || bad ? 1 : 0);

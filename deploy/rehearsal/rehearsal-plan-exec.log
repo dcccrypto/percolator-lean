@@ -1,0 +1,179 @@
+[keys] generated 6 throwaway keypairs in the work dir; wrote /tmp/rehearsal-NOyZ1v/ids.json (3 ids)
+
+### betagate.1 write-buffer  (betagate)
+PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_betagate.so --buffer <BUFFER_KEYPAIR:betagate> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
+EXIT 0 in 1.6s
+--- stdout
+Buffer: 42GQMyykmhu5Li5mkSxYAer6vK8Gph1aYCiYPCkEzCjB
+
+### betagate.2 verify-buffer  (betagate)
+PLAN CMD : solana program dump <BUFFER:betagate> <ELF_DIR>/dump-percolator_betagate.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_betagate.so | cut -d' ' -f1)" = "5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2"
+EXIT 0 in 0.1s
+--- stdout
+Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-percolator_betagate.so
+
+### betagate.3 deploy  (betagate)
+PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:betagate> --program-id <PROGRAM_KEYPAIR:betagate> --max-len 15664 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
+EXIT 0 in 0.6s
+--- stdout
+Program Id: 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq
+
+Signature: 31RMU8jGKDCd6V1Tie7g2HZKQVkSQNrDnAYCpDoXZzhMxYEtNqsUoZX8fGcMcRmRhQ2ikYSkhnksJovoUyuzvsYb
+
+### betagate.4 verify-bytes  (betagate)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 18.1s
+--- stdout
+program              id                                           sha256(8)  len      authority                                    result
+betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### betagate.5 authority  (betagate)
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:betagate> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --final
+EXIT 0 in 1.1s
+--- stdout
+Account Type: Program
+Authority: none
+
+### betagate.6 verify-authority  (betagate)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
+EXIT 0 in 18.1s
+--- stdout
+program              id                                           sha256(8)  len      authority                                    result
+betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### oracle_adapter.1 write-buffer  (oracle_adapter)
+PLAN CMD : solana program write-buffer <ELF_DIR>/oracle_adapter.so --buffer <BUFFER_KEYPAIR:oracle_adapter> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
+EXIT 0 in 1.6s
+--- stdout
+Buffer: 9wVLn4KigyMkSNPfrvzEURWjjDEV4Dkxf6SVFbJSmR8N
+
+### oracle_adapter.2 verify-buffer  (oracle_adapter)
+PLAN CMD : solana program dump <BUFFER:oracle_adapter> <ELF_DIR>/dump-oracle_adapter.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-oracle_adapter.so | cut -d' ' -f1)" = "2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182"
+EXIT 0 in 0.1s
+--- stdout
+Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-oracle_adapter.so
+
+### oracle_adapter.3 deploy  (oracle_adapter)
+PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:oracle_adapter> --program-id <PROGRAM_KEYPAIR:oracle_adapter> --max-len 31440 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
+EXIT 0 in 0.6s
+--- stdout
+Program Id: 94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D
+
+Signature: 64yWBxQhsQ5FYUwM6zxy8u92JtZtN81YsnTeBHziLVX5Ai4SJh1rpr5s9RLWGwK3YK9BapWsmGNWCEE4S3EnLv3x
+
+### oracle_adapter.4 verify-bytes  (oracle_adapter)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
+EXIT 0 in 18.1s
+--- stdout
+program              id                                           sha256(8)  len      authority                                    result
+oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### oracle_adapter.5 authority  (oracle_adapter)
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
+EXIT 0 in 0.6s
+--- stdout
+Account Type: Program
+Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+
+### oracle_adapter.6 verify-authority  (oracle_adapter)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --allow-zero-tail --retry-secs 90
+EXIT 0 in 18.1s
+--- stdout
+program              id                                           sha256(8)  len      authority                                    result
+oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### launcher.1 write-buffer  (launcher)
+PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_launcher.so --buffer <BUFFER_KEYPAIR:launcher> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
+EXIT 0 in 1.6s
+--- stdout
+Buffer: 6Kf1FtnmkUPok6tbUvQyiKVhtvDokXuqCfhY2CcEMTny
+
+### launcher.2 verify-buffer  (launcher)
+PLAN CMD : solana program dump <BUFFER:launcher> <ELF_DIR>/dump-percolator_launcher.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_launcher.so | cut -d' ' -f1)" = "f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3"
+EXIT 0 in 0.1s
+--- stdout
+Wrote program to /tmp/rehearsal-NOyZ1v/elfs/dump-percolator_launcher.so
+
+### launcher.3 deploy  (launcher)
+PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:launcher> --program-id <PROGRAM_KEYPAIR:launcher> --max-len 75888 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
+EXIT 0 in 0.6s
+--- stdout
+Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+
+Signature: 4pUchvw4wyKCKQoM1krQCNzpA6MFzPYzw5RGf5Hso5H6CHu6FkWbjNKAcPxVzZratSVdgT88WL4ANLht4Qb9JcLi
+
+### launcher.4 verify-bytes  (launcher)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 18.1s
+--- stdout
+program              id                                           sha256(8)  len      authority                                    result
+launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    GxriQPuwR3wzZrURuVwYdiDuHSqcA5aNitmq15KwZU2g PASS
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### launcher.5 authority  (launcher)
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --skip-new-upgrade-authority-signer-check
+EXIT 0 in 0.6s
+--- stdout
+Account Type: Program
+Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+
+### launcher.6 verify-authority  (launcher)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q --retry-secs 90
+EXIT 0 in 18.1s
+--- stdout
+program              id                                           sha256(8)  len      authority                                    result
+launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### post.1 post-flight
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster <CLUSTER> --allow-zero-tail
+EXIT 0
+--- stdout
+program              id                                           sha256(8)  len      authority                                    result
+oracle_adapter       94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D 2b4c1e5a   31440    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+launcher             9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU f8089e56   75888    8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q PASS
+betagate             5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq 5ea86b11   15664    None(burned)                                 PASS
+
+verify-onchain: 3/3 PASS (2 RPCs agree)
+
+### post.2 post-flight
+PLAN CMD : solana program show <PROGRAM_ID:betagate> -u <RPC_URL> && solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> && solana program show <PROGRAM_ID:launcher> -u <RPC_URL>
+EXIT 0
+--- stdout
+Program Id: 5zNiga3DGAfFYDu6j3L9oSR5qNtjEkRtH3K32VyiCrJq
+Owner: BPFLoaderUpgradeab1e11111111111111111111111
+ProgramData Address: F8im22FrUfRsCtJHD4Pji2HjZbzY1G5ppwZUyHgkdF1A
+Authority: none
+Last Deployed In Slot: 9
+Data Length: 15664 (0x3d30) bytes
+Balance: 0.11022552 SOL
+
+
+Program Id: 94ZKsEgXxEbH5BEBYSGKBd33hCpvohXwsJHo1HsMLc1D
+Owner: BPFLoaderUpgradeab1e11111111111111111111111
+ProgramData Address: 22EdDFXRfvGcWiZR3VnYQxmz1JWNNVjhw6AE5yPsFbHq
+Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+Last Deployed In Slot: 86
+Data Length: 31440 (0x7ad0) bytes
+Balance: 0.22002648 SOL
+
+
+Program Id: 9KJYutrDbNvwdu6wmb7kUy95r52HvbvEEsJ3vn8C6voU
+Owner: BPFLoaderUpgradeab1e11111111111111111111111
+ProgramData Address: EgbvQ2EKXrsmqtm2dm8YoB6B7k88DJtfCZnTZqHbKBzf
+Authority: 8xRUgdjMAiktvonDPbmQA3PuAzH24sbg79zWijxMMT1Q
+Last Deployed In Slot: 163
+Data Length: 75888 (0x12870) bytes
+Balance: 0.52938456 SOL
+
+exec-plan: all selected steps completed
