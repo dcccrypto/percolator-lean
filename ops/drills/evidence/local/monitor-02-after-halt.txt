@@ -1,6 +1,6 @@
-worst=CRIT OK 7 WARN 0 CRIT 1 slot 180 exit 2
-OK   CONS_OK                  dex:6MR4cqG6  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 179]
-OK   PRICE_OK                 dex  1/1 active markets inside the price age thresholds (slot 180)
-CRIT RELAY_HALTED             dex/market-1  FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [not acknowledged]
-OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 180)
+worst=CRIT OK 7 WARN 0 CRIT 1 slot 179 exit 2
+OK   CONS_OK                  dex:EHUoPAm4  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 178]
+OK   PRICE_OK                 dex  1/1 active markets inside the price age thresholds (slot 179)
+CRIT RELAY_HALTED             dex/market-1  FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU): no pushes or cranks land, the Core mark ages to maxStaleness [not acknowledged]
+OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 179)
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

@@ -13,8 +13,10 @@ Delivery rules (all in `alerts.mjs`, tested in `test/alerts.test.mjs`):
 - The same alert is not re-sent; it repeats as REMINDER every 30 min (CRIT) / 4 h (WARN).
 - Unresolved CRIT after 30 min (`ALERT_ESCALATE_AFTER_MIN`), WARN after 4 h: ESCALATED, sent to the escalation sinks too
   (`ALERT_TELEGRAM_ESCALATION_CHAT_ID`, `ALERT_WEBHOOK_ESCALATION_URL`).
-- RESOLVED after 2 clean passes **in which the alert's own check ran to completion**. An RPC outage, a `--checks` subset, a check that threw or a check that reported `CONS_READ_ERROR` / `KEEPER_FILE_MISSING` / `INDEXER_UNREACHABLE` does not clear anything.
-- A notification that no sink accepted (HTTP 401, network error) is not recorded as sent: it is retried every pass, the pass is reported failed (`/fail` heartbeat, `ok:false` in the heartbeat file) and the watcher pages.
+- RESOLVED after 2 clean passes **in which the alert's own check ran to completion and actually looked at the subject**. None of these clears anything: an RPC outage; a `--checks` subset; a check that threw or reported `CONS_READ_ERROR` / `CONS_VAULT_MISSING` / `KEEPER_FILE_MISSING` / `INDEXER_UNREACHABLE`; a pass on an untrustworthy RPC (`RPC_CLOCK_LAG`, or the active host on the wrong cluster: the monitor counts NO chain check as run in that pass); the portfolio-derived codes `CONS_CAPITAL_SUM` / `CONS_PORTFOLIO_LEGS` on the passes that `--deep-every N` skips (they are "not evaluated", neither fired nor cleared).
+- `CONS_SURPLUS_DECREASED` is latched: the surplus baseline is not lowered after a decrease, so the alert fires every pass until the surplus is back at the old baseline (cause gone, seen by a re-check) or an operator runs the monitor once with `--ack-surplus <DEX|all>` (lowers the baseline; `CONS_SURPLUS_ACKED` WARN). It never resolves by itself.
+- A notification that no **real** sink accepted (HTTP 401, network error, a redirect) is not recorded as sent: it is retried every pass, the pass is reported failed (`/fail` heartbeat, `ok:false` in the heartbeat file) and the watcher pages. **stdout is a log, not a sink** (`ALERT_STDOUT=1` writes a copy and counts for nothing): a pass whose only "delivery" was stdout is undelivered.
+- `--alerts` refuses to start (exit 64, a `/fail` heartbeat is sent) with no real sink (Telegram, Slack, Discord, webhook) or with a half-configured one (a token without a chat id, a `*_FILE` that is missing, unreadable or empty). The watcher (`--watch-heartbeat`) and `--test-alert` apply the same rule. Redirects are never followed for sinks, heartbeats or RPC.
 - Flapping: 4 firings of one alert inside 30 min -> one FLAPPING notice, then silence until it is stable for 30 min.
 - Dead man's switch: each completed pass pings `ALERT_HEARTBEAT_URL` (`/fail` after a failed pass) and writes `--heartbeat-file`. Configure the
   external service to alert when pings STOP; `node monitor/alerts.mjs --watch-heartbeat FILE --max-age-sec 300` is the same check for a second host (it needs the same sink environment as the monitor: source `monitor.env`; it exits 64 with no sink; a fresh file with `ok:false` counts as dead).
@@ -24,8 +26,8 @@ Delivery rules (all in `alerts.mjs`, tested in `test/alerts.test.mjs`):
 |---|---|---|---|---|
 | conservation | `CONS_SUM` | CRIT: C+I+R+F+B != V (Dex-internal, single account, never retried) | on call + Decider | RB-3. Freeze: halt every relay (RB-4 `--all`), keep evidence |
 | conservation | `CONS_VAULT_SHORT` | CRIT: SPL vault balance < V (vault insolvent) | on call + Decider | RB-3 |
-| conservation | `CONS_MARKET_SUM`, `CONS_CAPITAL_SUM` | CRIT: sum over markets of buffer/rewards/insurance/realizedPool != B/F/I/R, or sum over portfolios of capital+lockedMm != C; re-read twice before reporting | on call + Decider | RB-3 |
-| conservation | `CONS_SURPLUS_DECREASED` | CRIT: SPL - V fell (theorem: it never decreases) | on call + Decider | RB-3 |
+| conservation | `CONS_MARKET_SUM`, `CONS_CAPITAL_SUM` | CRIT: sum over markets of buffer/rewards/insurance/realizedPool != B/F/I/R, or sum over portfolios of capital+lockedMm != C (portfolio sum only on deep passes, see `--deep-every`); re-read twice before reporting | on call + Decider | RB-3 |
+| conservation | `CONS_SURPLUS_DECREASED` | CRIT, latched: SPL - V fell (theorem: it never decreases); stays until the surplus is back or `--ack-surplus` | on call + Decider | RB-3 |
 | conservation | `CONS_FRONT_COUNTER`, `CONS_OI_*`, `CONS_ADL_RANGE`, `CONS_PORTFOLIO_LEGS` | CRIT: per-market / per-portfolio internal identity broken | on call + Decider | RB-3 |
 | conservation | `CONS_VAULT_MINT`, `CONS_VAULT_STATE`, `CONS_VAULT_MISSING`, `CONS_DEX_*` | CRIT: vault is the wrong mint / frozen / missing, Dex missing or not owned by Core | on call + Decider | RB-3 / RB-9 |
 | conservation | `CONS_VAULT_IDENTITY` | CRIT: the account the Dex names as vault is not owned by the SPL Token program, is not PDA(["dvlt", dex], Core), or is not the manifest's `dexVault` | on call + Decider | RB-3 / RB-9 |
@@ -34,11 +36,12 @@ Delivery rules (all in `alerts.mjs`, tested in `test/alerts.test.mjs`):
 | freshness | `PRICE_AGE_WARN` | WARN: oracle age >= 50% of maxStaleness (relay markets: max(50%, heartbeat horizon + 5%)) | on call | RB-2 step 1-3 |
 | freshness | `PRICE_AGE_CRIT` | CRIT: >= 90% of maxStaleness | on call | RB-2 |
 | freshness | `PRICE_STALE_PAST_MAX` | CRIT: age > maxStaleness (strictly; at age == maxStaleness an open still lands and Op 14 fails 105): opens refused, Op 14 permissionless | on call + Decider | RB-2, decide RB-5 |
+| freshness | `PRICE_MARKET_VANISHED` | WARN: a market that was ACTIVE on the previous pass is missing from the getProgramAccounts answer (needs the state file); its price alerts are kept, not RESOLVED | on call | RB-6 (second provider), then RB-3 if it is really gone |
 | freshness | `RELAY_SOURCE_AGE_WARN` / `_CRIT` / `RELAY_SOURCE_STALE` | WARN 50% / CRIT 90% / CRIT > maxSourceAge: the Pyth source behind a relay is old (one alert per source, lists markets) | on call | RB-2 (feed side) |
 | freshness | `RELAY_SOURCE_MISSING`, `RELAY_SOURCE_INVALID` | CRIT: source account gone / not a verified PriceUpdateV2 | on call + Decider | RB-2, RB-9 |
 | freshness | `PYTH_STALE_WARN` / `PYTH_STALE_CRIT` | WARN 120 s / CRIT 300 s: a manifest Pyth push feed's publishTime vs the cluster clock | on call | RB-2 |
 | freshness | `PYTH_MISSING`, `PYTH_OWNER`, `PYTH_INVALID` | CRIT: feed account missing / wrong owner / not verified | on call + Decider | RB-2, RB-9 |
-| state | `RELAY_HALTED` | CRIT: a FeedRelay is halted and nobody acknowledged it. Either an unrecorded operator action or a compromised guardian | on call + guardian holders | Ask the guardian holders; if nobody halted it: RB-8 |
+| state | `RELAY_HALTED` | CRIT: a FeedRelay is halted and nobody acknowledged it. Either an unrecorded operator action or a compromised guardian. A halt freezes the mark; it does NOT make the market reduce-only: opens, closes and liquidations continue at the frozen mark until age > maxStaleness (RB-4) | on call + guardian holders | Ask the guardian holders; if nobody halted it: RB-8 |
 | state | `RELAY_AMBIGUOUS` | CRIT: two FeedRelay cfgs name one market (cannot happen today: Core sets oracleAuth once); the halt tool refuses to choose | on call + Decider | RB-4, RB-9 |
 | state | `RELAY_HALTED_ACKED` | WARN: halted and acknowledged (`--ack-halted CFG` or manifest `monitor.expectedHalted`) | on call | Track to RB-4 (un-halt) or RB-5 (wind-down) |
 | state | `STATE_WINDDOWN` | WARN: a market is in WIND-DOWN | on call + Decider | RB-5 sequence |
@@ -61,9 +64,9 @@ Delivery rules (all in `alerts.mjs`, tested in `test/alerts.test.mjs`):
 | integrity | `INTEG_PROGRAM_MISSING`, `INTEG_PROGRAMDATA_INVALID`, `INTEG_NOT_UPGRADEABLE_LOADER` | CRIT | on call + Decider | RB-9 |
 | integrity | `INTEG_AUTH_UNSPECIFIED`, `INTEG_NO_HASH`, `INTEG_NO_PROGRAMS` | WARN: the manifest does not state an authority policy / hash / programs | on call | Fix the manifest before launch |
 | rpc | `RPC_UNREACHABLE` | CRIT: no configured endpoint answered; chain checks were skipped | on call | RB-6 |
-| rpc | `RPC_FAILOVER` | WARN: the primary endpoint failed and the monitor moved to a fallback | on call | RB-6 |
-| rpc | `RPC_WRONG_CLUSTER` | CRIT: an RPC endpoint's genesis != manifest genesis (checked per endpoint before it is first used, and after every failure); that endpoint is never used, every result from it would be meaningless | on call | Fix `--rpc` / the rpc file |
-| rpc | `RPC_CLOCK_LAG` | CRIT: \|wall clock - cluster Clock sysvar\| > `clockLagSec` (120 s): the node is stuck/lagging (or this host's clock is wrong); ages and balances of the pass come from an old snapshot | on call | RB-6 |
+| rpc | `RPC_FAILOVER` | WARN on every pass that is served by a fallback endpoint (each `--once` process starts on the primary, so a dead primary warns on every pass and pages after 2) | on call | RB-6 |
+| rpc | `RPC_WRONG_CLUSTER` | CRIT: an RPC endpoint's genesis != the pinned genesis (manifest `genesisHash`, or `--cluster` / `MONITOR_CLUSTER` when the manifest has none; checked per endpoint before it is first used, and after every failure); that endpoint is never used. With neither, a non-loopback RPC is refused at startup (exit 64): the cluster check is never silently off | on call | Fix `--rpc` / the rpc file |
+| rpc | `RPC_CLOCK_LAG` | CRIT: \|wall clock - cluster Clock sysvar\| > `clockLagSec` (120 s): the node is stuck/lagging (or this host's clock is wrong); ages and balances of the pass come from an old snapshot, so NO chain check counts as run in that pass (nothing is resolved by it) | on call | RB-6 |
 | monitor | `MONITOR_CHECK_ERROR`, `MONITOR_FAILED`, `MONITOR_UNKNOWN_CHECK` | CRIT: a check threw / the pass failed / bad `--checks` | on call | Read the reason; RB-6 if RPC |
 | monitor | `MONITOR_NO_STATE` | WARN (service mode: `--alerts` or `--interval`; any mode when the file is corrupt): no `--state-file`, file missing or corrupt: surplus-shrink detection (`CONS_SURPLUS_DECREASED`) needs the previous pass | on call | Set `MONITOR_STATE_FILE` to a persistent path |
 | config | `CONFIG_BAD_DEX` | CRIT: a manifest `dex` / `singletons.dex` / `monitor.dexes` entry or a `--dex` is not a valid public key (never dropped silently) | on call | Fix the manifest |
@@ -82,7 +85,7 @@ Delivery rules (all in `alerts.mjs`, tested in `test/alerts.test.mjs`):
 | tier | calls | bytes | when |
 |---|---|---|---|
 | cheap (Dex, vault, markets) | 1 getAccountInfo + 1 getMultipleAccounts + 1 getProgramAccounts(464 B x markets) | ~0.5 kB per market | every pass |
-| deep (portfolio sum) | + 1 getProgramAccounts(976 B x portfolios) | ~1 kB per portfolio (10k users = ~10 MB) | `--deep-every N` (default 1; use 5-10 on a paid-per-call RPC once the user count is large) |
+| deep (portfolio sum) | + 1 getProgramAccounts(976 B x portfolios) | ~1 kB per portfolio (10k users = ~10 MB) | `--deep-every N` (default 1; use 5-10 on a paid-per-call RPC once the user count is large). On the skipped passes `CONS_CAPITAL_SUM` / `CONS_PORTFOLIO_LEGS` are "not evaluated": a firing one stays active and is neither re-sent nor resolved |
 | freshness / state | 1 clock + 1 getProgramAccounts(relay cfgs, 352 B) + 1 getAccountInfo per distinct relay source | small | every pass |
 | integrity | 2 getMultipleAccounts (Program + 45 B ProgramData headers); the full ELF (up to ~115 kB each) only when the deploy slot changed, first pass, or hourly | ~2 MB first pass, ~10 kB after | every pass |
 A one-minute cron at the beta's size is a few thousand RPC calls per day (live devnet pass with 57 + 9 markets, 143 portfolios: 31 calls).

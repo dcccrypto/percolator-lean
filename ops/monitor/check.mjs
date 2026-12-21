@@ -2,8 +2,11 @@
 // Lean beta monitor: one read-only checker, pluggable checks, OK / WARN / CRIT with machine-readable codes.
 //   node ops/monitor/check.mjs --manifest M.json --rpc URL [--rpc URL2 ...] [--indexer URL] [--keeper-health-file F ...]
 //        [--once | --interval SECONDS] [--format json|text] [--alerts] [--state-file F] [--heartbeat-file F]
-//        [--checks conservation,freshness,keeper,integrity,state] [--deep-every N] [--fee-payer PUBKEY] [--ack-halted CFG,...]
-//        [--dex PUBKEY ...] [--test-alert]
+//        [--checks conservation,freshness,keeper,integrity,state] [--deep-every N] [--fee-payer PUBKEY] [--ack-halted CFG,...] [--ack-surplus DEX,...|all]
+//        [--dex PUBKEY ...] [--cluster devnet|testnet|mainnet-beta|localnet] [--test-alert]
+// --cluster: needed when the manifest has no genesisHash and an RPC url is not a loopback address (env MONITOR_CLUSTER). Without a genesis hash the
+//   per-endpoint cluster check is off, so the monitor refuses to start (exit 64) rather than let a failover read another cluster.
+// --alerts: needs a REAL sink (Telegram, Slack, Discord, webhook; stdout is only a log) and a sound sink configuration, else exit 64 (and a /fail heartbeat).
 // Exit code: 0 all OK, 1 worst is WARN, 2 worst is CRIT (also: monitor error), 64 usage.
 // Secrets: the RPC url may carry an API key. Prefer MONITOR_RPC_URL (comma separated, primary first) or --rpc-file PATH over --rpc,
 // so the key is not in `ps`. Urls are never printed (host only).
@@ -13,6 +16,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { RpcClient } from "../lib/rpc.mjs";
 import { isPubkey } from "../lib/base58.mjs";
+import { resolveGenesis } from "../lib/genesis.mjs";
 import { loadManifest, DEFAULTS } from "./config.mjs";
 import { makeCtx } from "./ctx.mjs";
 import { worst, toJson, crit, warn, ok, SEV } from "./result.mjs";
@@ -21,16 +25,21 @@ import { checkFreshness } from "./checks/freshness.mjs";
 import { checkKeeper } from "./checks/keeper.mjs";
 import { checkIntegrity } from "./checks/integrity.mjs";
 import { checkState } from "./checks/state.mjs";
-import { AlertRouter, sinksFromEnv, sendHeartbeat, testAlert, configFromEnv } from "./alerts.mjs";
+import { AlertRouter, sinksFromEnv, sendHeartbeat, testAlert, configFromEnv, sinkConfigProblems, hasRealSink } from "./alerts.mjs";
 
 export const CHECKS = { conservation: checkConservation, freshness: checkFreshness, state: checkState, integrity: checkIntegrity, keeper: checkKeeper };
 
 /** One pass. Never throws: a check that throws becomes a CRIT MONITOR_CHECK_ERROR (a broken monitor must not look healthy).
  *  The report carries `ran`: the checks that COMPLETED this pass. The alert router only resolves alerts of checks that ran, so an RPC outage
- *  (or a check that threw, or a --checks subset) can never announce RESOLVED for a fund-loss alert it did not re-evaluate. */
+ *  (or a check that threw, or a --checks subset) can never announce RESOLVED for a fund-loss alert it did not re-evaluate.
+ *  Two more ways a check that ran can still be blind, both reported as "not evaluated" instead of "clear":
+ *   - the RPC itself is untrustworthy this pass (RPC_CLOCK_LAG: stuck node; wrong cluster on the active host): NO chain check counts as ran;
+ *   - a check skipped part of its work (conservation portfolio sum on a --deep-every skip pass): it returns `rs.notEvaluated` = [{ code, subject }]
+ *     and the report carries them as `notEvaluated` so the router leaves exactly those alerts alone. */
 export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Object.keys(CHECKS), log = () => {} }) {
   const ctx = makeCtx({ rpc, cfg, opts, state, log });
-  const results = [], ran = [];
+  const results = [], ran = [], notEvaluated = [], f0 = rpc.stats.failovers;
+  let unreliable = false; // the RPC answered, but its answers cannot be used to clear anything
   for (const e of cfg.configErrors ?? []) results.push(crit("config", e.code, e.subject, e.reason));
   // 0. the RPC itself: reachable, right cluster, not stuck
   let clock;
@@ -39,14 +48,16 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
     for (const w of rpc.wrongClusterEndpoints?.() ?? []) results.push(crit("rpc", "RPC_WRONG_CLUSTER", w.host, `RPC endpoint ${w.host} serves genesis ${w.genesis}, not the manifest's ${cfg.genesisHash}: it was NOT used; remove it from the rpc list (a mixed list is a misconfiguration)`));
     if (cfg.genesisHash) {
       const g = await rpc.call("getGenesisHash");
-      if (g !== cfg.genesisHash) results.push(crit("rpc", "RPC_WRONG_CLUSTER", rpc.activeHost, `RPC genesis ${g} != manifest genesis ${cfg.genesisHash}: pointed at the wrong cluster, all other results are meaningless`));
+      if (g !== cfg.genesisHash) { unreliable = true; results.push(crit("rpc", "RPC_WRONG_CLUSTER", rpc.activeHost, `RPC genesis ${g} != manifest genesis ${cfg.genesisHash}: pointed at the wrong cluster, all other results are meaningless`)); }
     }
-    if (rpc.stats.failovers > (state.rpcFailovers ?? 0)) { results.push(warn("rpc", "RPC_FAILOVER", rpc.activeHost, `RPC failed over to ${rpc.activeHost} (${rpc.stats.failovers - (state.rpcFailovers ?? 0)} time(s)); primary is unhealthy (RB-6)`)); }
-    state.rpcFailovers = rpc.stats.failovers;
+    // WARN on every pass that is served by a fallback (or that had to fail over): a `--once` process (cron, launchd, systemd) starts on the
+    // primary each time, so counting failovers against the previous pass would page once and then go quiet while the primary stays dead.
+    if ((rpc.active ?? 0) !== 0 || rpc.stats.failovers > f0) results.push(warn("rpc", "RPC_FAILOVER", rpc.activeHost, `this pass was served by fallback ${rpc.activeHost} (${rpc.stats.failovers - f0} failover(s) in this pass): the primary endpoint is unhealthy (RB-6)`));
     // A stuck or lagging node answers every read with an old but self-consistent snapshot, and every age below is computed against ITS clock.
     const lag = Number(BigInt(Math.floor((opts.nowMs ?? Date.now()) / 1000)) - clock.unixTimestamp), limit = cfg.thresholds.clockLagSec;
+    if (Math.abs(lag) > limit) unreliable = true;
     if (Math.abs(lag) > limit) results.push(crit("rpc", "RPC_CLOCK_LAG", rpc.activeHost, `cluster clock (Clock sysvar, slot ${clock.slot}) is ${lag > 0 ? `${lag}s BEHIND` : `${-lag}s AHEAD of`} this host's wall clock (limit ${limit}s): the RPC node is stuck/lagging (or this host's clock is wrong). Every age and balance below comes from that snapshot and cannot be trusted (RB-6)`, { lagSec: lag, limitSec: limit, slot: clock.slot }));
-    if (opts.stateStatus && opts.stateStatus !== "ok" && opts.requireState) results.push(warn("monitor", "MONITOR_NO_STATE", "state-file", `${opts.stateStatus === "none" ? "no --state-file is configured" : opts.stateStatus === "missing" ? "the state file did not exist (first pass, or it was deleted)" : "the state file is corrupt or unreadable and was ignored"}: the surplus-shrink check (CONS_SURPLUS_DECREASED), RPC failover counting and the integrity cache need the previous pass. Set MONITOR_STATE_FILE to a persistent path`));
+    if (opts.stateStatus && opts.stateStatus !== "ok" && opts.requireState) results.push(warn("monitor", "MONITOR_NO_STATE", "state-file", `${opts.stateStatus === "none" ? "no --state-file is configured" : opts.stateStatus === "missing" ? "the state file did not exist (first pass, or it was deleted)" : "the state file is corrupt or unreadable and was ignored"}: the surplus-shrink check (CONS_SURPLUS_DECREASED) and the integrity cache need the previous pass. Set MONITOR_STATE_FILE to a persistent path`));
     ran.push("rpc");
   } catch (e) {
     const wc = rpc.wrongClusterEndpoints?.() ?? [];
@@ -59,19 +70,20 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
     if (!f) { results.push(crit("monitor", "MONITOR_UNKNOWN_CHECK", n, `unknown check ${n}`)); continue; }
     try {
       const rs = await f(ctx); results.push(...rs);
-      if (!rs.some((r) => r.data?.incomplete)) ran.push(n); // a check that reported "could not read" did not re-evaluate its subjects
+      // a check that reported "could not read" did not re-evaluate its subjects; on an untrustworthy RPC nothing was evaluated at all
+      if (!unreliable && !rs.some((r) => r.data?.incomplete)) { ran.push(n); for (const x of rs.notEvaluated ?? []) notEvaluated.push({ check: n, ...x }); }
     }
     catch (e) { results.push(crit(n, "MONITOR_CHECK_ERROR", n, `check ${n} threw: ${String(e.message).slice(0, 300)}`)); }
   }
   if (ctx.skipped.length) results.push(warn("monitor", "MONITOR_UNPARSED_ACCOUNTS", "chain", `${ctx.skipped.length} program account(s) matched a filter but did not parse (layout drift?): ${ctx.skipped.slice(0, 2).join("; ")}`));
   ran.push("monitor", "config");
-  return finish(results, clock, ctx, ran);
+  return finish(results, clock, ctx, ran, notEvaluated);
 }
 
-function finish(results, clock, ctx, ran = []) {
+function finish(results, clock, ctx, ran = [], notEvaluated = []) {
   const counts = { OK: 0, WARN: 0, CRIT: 0 };
   for (const r of results) counts[r.severity]++;
-  return { at: new Date().toISOString(), slot: clock?.slot ?? null, unixTimestamp: clock?.unixTimestamp ?? null, rpcHost: ctx.rpc.activeHost, rpcCalls: ctx.rpc.stats.calls, worst: worst(results), counts, ran, results };
+  return { at: new Date().toISOString(), slot: clock?.slot ?? null, unixTimestamp: clock?.unixTimestamp ?? null, rpcHost: ctx.rpc.activeHost, rpcCalls: ctx.rpc.stats.calls, worst: worst(results), counts, ran, notEvaluated, results };
 }
 
 export function formatText(rep, { showOk = false } = {}) {
@@ -98,13 +110,13 @@ async function main() {
       manifest: { type: "string" }, rpc: { type: "string", multiple: true }, "rpc-file": { type: "string" }, indexer: { type: "string" },
       "keeper-health-file": { type: "string", multiple: true }, once: { type: "boolean" }, interval: { type: "string" }, format: { type: "string", default: "text" },
       alerts: { type: "boolean" }, "state-file": { type: "string" }, "heartbeat-file": { type: "string" }, checks: { type: "string" }, "deep-every": { type: "string" },
-      "fee-payer": { type: "string" }, "ack-halted": { type: "string" }, dex: { type: "string", multiple: true }, "test-alert": { type: "boolean" }, "show-ok": { type: "boolean" }, help: { type: "boolean", short: "h" },
+      "fee-payer": { type: "string" }, cluster: { type: "string" }, "ack-surplus": { type: "string" }, "ack-halted": { type: "string" }, dex: { type: "string", multiple: true }, "test-alert": { type: "boolean" }, "show-ok": { type: "boolean" }, help: { type: "boolean", short: "h" },
     } }).values;
   } catch (e) { console.error(e.message); process.exit(64); }
   if (a.help) { console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n")); return; }
   if (a["test-alert"]) {
     const r = await testAlert(sinksFromEnv(process.env));
-    console.log(JSON.stringify(r, null, 1)); process.exit(r.sent?.some((x) => !x.ok) ? 2 : 0);
+    console.log(JSON.stringify(r, null, 1)); process.exit(r.sent?.some((x) => !x.ok) || !r.delivered ? 2 : 0);
   }
   if (!a.manifest) { console.error("--manifest is required"); process.exit(64); }
   let urls = a.rpc ?? [];
@@ -113,6 +125,7 @@ async function main() {
   if (!urls.length && process.env.MONITOR_RPC_URL_FILE) urls = fs.readFileSync(process.env.MONITOR_RPC_URL_FILE, "utf8").split(/[\s,]+/).filter(Boolean);
   if (!urls.length) { console.error("no RPC url: --rpc, --rpc-file, MONITOR_RPC_URL or MONITOR_RPC_URL_FILE"); process.exit(64); }
   const cfg = loadManifest(a.manifest);
+  try { cfg.genesisHash = resolveGenesis({ manifestGenesis: cfg.genesisHash, cluster: a.cluster ?? (process.env.MONITOR_CLUSTER || undefined), urls }); } catch (e) { console.error(e.message); process.exit(64); }
   for (const d of a.dex ?? []) {
     if (!isPubkey(d)) cfg.configErrors.push({ code: "CONFIG_BAD_DEX", subject: "--dex", reason: `--dex ${JSON.stringify(String(d)).slice(0, 80)} is not a valid public key` });
     else if (!cfg.dexes.some((x) => x.dex === d)) { let l = `dex-${d.slice(0, 6)}`, n = 2; const base = l; while (cfg.dexes.some((x) => x.label === l)) l = `${base}-${n++}`; cfg.dexes.push({ label: l, dex: d }); }
@@ -123,11 +136,18 @@ async function main() {
   const loaded = stateFile ? loadState(stateFile) : { state: {}, status: "none" };
   const state = loaded.state;
   const sinks = a.alerts ? sinksFromEnv(process.env) : [];
-  if (a.alerts && !sinks.length) { console.error("warning: --alerts given but no alert sink is configured (see ops/ALERTS.md); alerts go to stdout"); sinks.push(...sinksFromEnv({ ALERT_STDOUT: "1" })); }
+  if (a.alerts) {
+    const problems = sinkConfigProblems(process.env);
+    if (problems.length || !hasRealSink(sinks)) {
+      console.error(`--alerts: ${problems.length ? `the alert sink configuration is broken: ${problems.join("; ")}` : "no real alert sink is configured (Telegram, Slack, Discord or webhook; ALERT_STDOUT is only a log and does not count)"}. Refusing to run a monitor that cannot page anyone (see ops/ALERTS.md).`);
+      await sendHeartbeat({ env: process.env, file: a["heartbeat-file"], okRun: false }); // best effort: tell the dead man's switch this monitor is not healthy
+      process.exit(64);
+    }
+  }
   const router = a.alerts ? new AlertRouter({ sinks, state, config: configFromEnv(), log: (m) => console.error(m) }) : null;
   const opts = {
     keeperHealthFiles: a["keeper-health-file"] ?? [], indexer: a.indexer ?? null, feePayer: a["fee-payer"] ?? process.env.KEEPER_FEE_PAYER ?? null,
-    deepEvery: Number(a["deep-every"] ?? cfg.thresholds.deepEvery), ackHalted: a["ack-halted"] ? a["ack-halted"].split(",") : [],
+    deepEvery: Number(a["deep-every"] ?? cfg.thresholds.deepEvery), ackHalted: a["ack-halted"] ? a["ack-halted"].split(",") : [], ackSurplus: a["ack-surplus"] ? a["ack-surplus"].split(",") : [],
     stateStatus: loaded.status, requireState: !!(a.alerts || a.interval) || loaded.status === "corrupt",
   };
   const env = process.env;
@@ -145,8 +165,8 @@ async function main() {
     catch (e) { okRun = false; rep = { at: new Date().toISOString(), worst: "CRIT", counts: { OK: 0, WARN: 0, CRIT: 1 }, rpcHost: rpc.activeHost, rpcCalls: rpc.stats.calls, slot: null, results: [crit("monitor", "MONITOR_FAILED", "monitor", e.message)] }; }
     if (router) {
       try {
-        await router.process(rep.results, Date.now(), { ran: rep.ran ?? [] });
-        if (router.lastFailed > 0) { console.error(`alert delivery FAILED for ${router.lastFailed} notification(s): no sink accepted them; they are retried next pass`); okRun = false; }
+        await router.process(rep.results, Date.now(), { ran: rep.ran ?? [], notEvaluated: rep.notEvaluated ?? [] });
+        if (router.lastFailed > 0) { console.error(`alert delivery FAILED for ${router.lastFailed} notification(s): no real sink accepted them (stdout does not count); they are retried next pass`); okRun = false; }
       } catch (e) { console.error(`alert routing failed: ${e.message}`); okRun = false; }
     }
     if (stateFile) { saveState(stateFile, state); opts.stateStatus = "ok"; }

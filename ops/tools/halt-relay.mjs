@@ -2,8 +2,10 @@
 // halt-relay: flip the FeedRelay halt bit (op 2 SetHalt) on one, several or all relays of a deployment. DRY-RUN BY DEFAULT.
 //
 // What the lever does (companions/docs/feed-relay-spec.md, "Purpose" 1 and "Invariants (halt gate)"): while halt = 1 the relay
-// refuses Push/Crank (961 halted), the Core mark ages, after the market's maxStaleness opens/liquidations are refused (reduce-only:
-// closes still work) and anyone may run Core Op 14 StartWindDown. SetHalt(0) before maxStaleness resumes trading. Only the cfg's
+// refuses Push/Crank (961 halted), so the Core mark FREEZES. It does NOT make the market reduce-only: Core never reads the halt bit.
+// Until the oracle age exceeds the market's maxStaleness (Kernels.lean checkOracleFresh: age <= maxStaleness) opens, closes and
+// liquidations all keep working at the frozen mark. Only after age > maxStaleness are opens and liquidations refused (106 oracleStale;
+// closes still work) and anyone may run Core Op 14 StartWindDown. SetHalt(0) before then resumes cranking. Only the cfg's
 // `guardian` (the Launcher's protocolOwner; a Squads vault on mainnet) can sign it. This tool never asks for, stores or prints keys.
 //
 //   node ops/tools/halt-relay.mjs --manifest M.json --rpc URL --cluster devnet|mainnet-beta|localnet
@@ -32,12 +34,9 @@ import { parseRelayCfg, RelayOff, RELAY_CFG_SIZE, MktOff, MARKET_SIZE, parseMark
 import { loadKeypair, compileMessage, serializeTx } from "../lib/tx.mjs";
 import { b58decode, isPubkey, pubkeyBytes } from "../lib/base58.mjs";
 import { createProgramAddress } from "../lib/pda.mjs";
+import { GENESIS, isLoopback } from "../lib/genesis.mjs";
 
-export const GENESIS = {
-  "mainnet-beta": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
-  testnet: "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
-};
+export { GENESIS };
 export const MAINNET_ENV = "PERCOLATOR_MAINNET_HALT_APPROVED";
 const MAX_PER_TX = 10;
 
@@ -46,11 +45,11 @@ export function setHaltIx(relayProgram, cfg, guardian, halt) {
   return { programId: relayProgram, keys: [{ pubkey: cfg, isSigner: false, isWritable: true }, { pubkey: guardian, isSigner: true, isWritable: false }], data: Buffer.from([2, halt ? 1 : 0]) };
 }
 
-const isLoopback = (u) => { try { const h = new URL(u).hostname; return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1"; } catch { return false; } };
 
 export async function run(argv, env = process.env, deps = {}) {
-  const out = [], say = (o) => out.push(o);
-  const log = deps.log ?? ((o) => console.log(JSON.stringify(o)));
+  // every event is handed to deps.emit AS IT HAPPENS (the CLI writes it to stdout synchronously): an operator who hits Ctrl-C during the
+  // confirmation poll must already have seen the plan and the signature of a transaction that was sent. `out` keeps the list for callers/tests.
+  const out = [], say = (o) => { out.push(o); deps.emit?.(o); };
   let args;
   try {
     args = parseArgs({ args: argv, options: {
@@ -71,6 +70,8 @@ export async function run(argv, env = process.env, deps = {}) {
   if (args.guardian !== undefined && !isPubkey(args.guardian)) return { code: 64, error: "--guardian must be a base58 public key" };
   if (send && args["emit-unsigned"]) return refuse("--send and --emit-unsigned are exclusive");
   const cfg = loadManifest(args.manifest);
+  // --all selects relays through the manifest's Dex list: a Dex entry that is present but invalid would silently drop that Dex's relays
+  if (args.all && cfg.configErrors.length) return refuse(`--all uses the manifest's Dex list, which has ${cfg.configErrors.length} bad entr${cfg.configErrors.length === 1 ? "y" : "ies"}: ${cfg.configErrors.map((e) => `${e.subject}: ${e.reason}`).join("; ").slice(0, 300)}. Fix the manifest (or name the relays with --market / --cfg); nothing was halted`);
   if (!cfg.relayPid) return refuse("manifest has no programs.feed_relay.id");
   let urls = args.rpc ?? [];
   if (args["rpc-file"]) urls = urls.concat(fs.readFileSync(args["rpc-file"], "utf8").split(/[\s,]+/).filter(Boolean));
@@ -195,8 +196,10 @@ export async function run(argv, env = process.env, deps = {}) {
       const g2 = await rpc.call("getGenesisHash");
       if (g2 !== genesis) { say({ event: "done", ok: false, sent: n > 0 }); return { ...refuse(`the endpoint's genesis hash changed from ${genesis} to ${g2} during the run: nothing more was sent`), out }; }
       const raw = serializeTx(t.message, t.signers, { [signer.publicKey]: signer });
+      say({ event: "sending", tx: n, relays: t.ch.length, note: "signed SetHalt is being sent now; if this process is interrupted after this line, check the relay cfgs before doing anything else" });
       const sig = await rpc.call("sendTransaction", [raw.toString("base64"), { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed" }]);
       say({ event: "sent", tx: n, signature: sig });
+      say({ event: "confirming", tx: n, signature: sig, note: "waiting up to 60 s for confirmation; the transaction is already sent, Ctrl-C does not cancel it" });
       let st = null;
       for (let i = 0; i < 60 && !st; i++) { const r = await rpc.call("getSignatureStatuses", [[sig]]); const v = r.value[0]; if (v && (v.confirmationStatus === "confirmed" || v.confirmationStatus === "finalized")) st = v; else await new Promise((r2) => setTimeout(r2, deps.pollMs ?? 1000)); }
       if (!st || st.err) { say({ event: "send-failed", tx: n, signature: sig, status: st }); failed = true; continue; }
@@ -207,17 +210,17 @@ export async function run(argv, env = process.env, deps = {}) {
       }
     }
     say({ event: "done", ok: !failed, sent: send });
-    void log;
     return { code: failed ? 2 : 0, out };
   } catch (e) {
     return { code: 2, out, failed: `RPC or tool error (nothing further was sent): ${String(e.message).slice(0, 300)}` };
   }
 }
 
+// stdout is written synchronously (fs.writeSync) so nothing is lost when the process is killed right after a line was produced
+const emitSync = (o) => { const line = `${JSON.stringify(o)}\n`; try { fs.writeSync(1, line); } catch { process.stdout.write(line); } };
 if (isMain(import.meta.url)) {
-  const r = await run(process.argv.slice(2));
+  const r = await run(process.argv.slice(2), process.env, { emit: emitSync });
   if (r.help) console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n"));
-  for (const o of r.out ?? []) console.log(JSON.stringify(o));
   if (r.error) console.error(`usage error: ${r.error}`);
   if (r.refused) console.error(`REFUSED: ${r.refused}`);
   if (r.failed) console.error(`FAILED: ${r.failed}`);

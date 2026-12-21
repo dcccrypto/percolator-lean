@@ -34,6 +34,9 @@ export class RpcClient {
   async _post(url, method, params) {
     const res = await this.fetch(url, {
       method: "POST", headers: { "content-type": "application/json" },
+      // never follow a redirect: an endpoint that answers getGenesisHash itself and 307s everything else would send the rest of the run
+      // (a signed sendTransaction included) to another host, past every genesis check. A redirect is a transport failure.
+      redirect: "error",
       body: JSON.stringify({ jsonrpc: "2.0", id: ++this.id, method, params }), signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

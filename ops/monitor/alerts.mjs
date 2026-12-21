@@ -8,7 +8,12 @@
 //   ALERT_SLACK_WEBHOOK  | ALERT_SLACK_WEBHOOK_FILE
 //   ALERT_DISCORD_WEBHOOK| ALERT_DISCORD_WEBHOOK_FILE
 //   ALERT_WEBHOOK_URL    | ALERT_WEBHOOK_URL_FILE        (+ ALERT_WEBHOOK_ESCALATION_URL | _FILE)
-//   ALERT_STDOUT=1                                       (print alerts to stdout)
+//   ALERT_STDOUT=1                                       (print alerts to stdout: a LOG copy only, see below)
+//
+// stdout is a log, not a pager: it is never counted as a delivery. A notification that only stdout accepted is "undelivered" (retried every pass,
+// the pass is reported failed, /fail heartbeat), and `--alerts` / `--watch-heartbeat` refuse to start without at least one real sink (Telegram, Slack,
+// Discord, webhook). A sink that is half configured (token without chat id, a *_FILE that is set but unreadable or empty) is a startup error too:
+// silently dropping it would leave stdout as the only "sink" and every alert would go to a log file nobody reads.
 //   ALERT_HEARTBEAT_URL  | ALERT_HEARTBEAT_URL_FILE      (dead man's switch ping target, e.g. a healthchecks.io check URL)
 //   ALERT_ESCALATE_AFTER_MIN (30)  ALERT_CONFIRM_WARN (2)  ALERT_CONFIRM_CRIT (1)  ALERT_REPEAT_CRIT_MIN (30)  ALERT_REPEAT_WARN_MIN (240)
 //   ALERT_FLAP_MAX (4)  ALERT_FLAP_WINDOW_MIN (30)  ALERT_RESOLVE_CONFIRM (2)
@@ -25,10 +30,30 @@ export function readSecret(env, name) {
 
 const post = async (fetchFn, url, body, name) => {
   let res;
-  try { res = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) }); }
+  try { res = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(10_000) }); } // a 301/302 on a POST is followed as a GET and answers 200 without delivering anything: refuse redirects
   catch (e) { throw new Error(`sink ${name} failed: ${e.name === "TimeoutError" ? "timeout" : "network error"}`); }
   if (!res.ok) throw new Error(`sink ${name} failed: HTTP ${res.status}`);
 };
+
+const SECRET_NAMES = ["ALERT_TELEGRAM_TOKEN", "ALERT_SLACK_WEBHOOK", "ALERT_DISCORD_WEBHOOK", "ALERT_WEBHOOK_URL", "ALERT_WEBHOOK_ESCALATION_URL", "ALERT_HEARTBEAT_URL"];
+/** Misconfigurations that would silently drop a sink (or the heartbeat): returned as human-readable problems; callers refuse to start on any. */
+export function sinkConfigProblems(env = process.env) {
+  const p = [];
+  for (const name of SECRET_NAMES) {
+    if (env[name]) continue;
+    const f = env[`${name}_FILE`];
+    if (!f) continue;
+    let v;
+    try { v = fs.readFileSync(f, "utf8").trim(); } catch (e) { p.push(`${name}_FILE is set but cannot be read (${e.code ?? "error"}): that sink would be silently dropped`); continue; }
+    if (!v) p.push(`${name}_FILE is set but the file is empty`);
+  }
+  const tokenSet = !!(env.ALERT_TELEGRAM_TOKEN || env.ALERT_TELEGRAM_TOKEN_FILE);
+  if (tokenSet && !env.ALERT_TELEGRAM_CHAT_ID) p.push("ALERT_TELEGRAM_TOKEN(_FILE) is set but ALERT_TELEGRAM_CHAT_ID is empty: no Telegram sink would be built");
+  if (!tokenSet && (env.ALERT_TELEGRAM_CHAT_ID || env.ALERT_TELEGRAM_ESCALATION_CHAT_ID)) p.push("a Telegram chat id is set but there is no ALERT_TELEGRAM_TOKEN(_FILE): no Telegram sink would be built");
+  return p;
+}
+/** At least one sink that can actually reach a human (everything except the stdout log copy). */
+export const hasRealSink = (sinks) => sinks.some((s) => !s.logOnly);
 
 export const ICON = { CRIT: "[CRIT]", WARN: "[WARN]", OK: "[OK]" };
 export function format(m) {
@@ -53,7 +78,7 @@ export function sinksFromEnv(env = process.env, deps = {}) {
   if (wh) sinks.push({ name: "webhook", role: "primary", send: (m) => post(fetchFn, wh, { ...m, formatted: format(m) }, "webhook") });
   const whe = readSecret(env, "ALERT_WEBHOOK_ESCALATION_URL");
   if (whe) sinks.push({ name: "webhook-escalation", role: "escalation", send: (m) => post(fetchFn, whe, { ...m, formatted: format(m) }, "webhook-escalation") });
-  if (env.ALERT_STDOUT === "1" || deps.stdout) sinks.push({ name: "stdout", role: "primary", send: async (m) => out(format(m)) });
+  if (env.ALERT_STDOUT === "1" || deps.stdout) sinks.push({ name: "stdout", role: "primary", logOnly: true, send: async (m) => out(format(m)) });
   return sinks;
 }
 
@@ -81,19 +106,20 @@ export class AlertRouter {
     const targets = this.sinks.filter((s) => escalate || s.role === "primary");
     const list = escalate ? this.sinks : targets;
     const res = [];
-    for (const s of list) { try { await s.send(m); res.push({ sink: s.name, ok: true }); } catch (e) { res.push({ sink: s.name, ok: false, error: e.message }); this.log(e.message); } }
+    for (const s of list) { try { await s.send(m); res.push({ sink: s.name, ok: true, logOnly: !!s.logOnly }); } catch (e) { res.push({ sink: s.name, ok: false, logOnly: !!s.logOnly, error: e.message }); this.log(e.message); } }
     return res;
   }
 
   /** results: output of runChecks. Returns the list of notifications emitted (for tests and logs). */
-  async process(results, nowMs = Date.now(), { ran = null } = {}) {
+  async process(results, nowMs = Date.now(), { ran = null, notEvaluated = [] } = {}) {
     // ran: names of the checks that COMPLETED this pass (runChecks().ran). An alert is only cleared by a pass in which its own check ran; null = all (legacy).
+    // notEvaluated: [{check, code, subject}] results a check that DID run could not evaluate this pass (portfolio sum on a --deep-every skip pass ...); code "*" = any code.
     // A notification that NO sink accepted is not "sent": the record stays unsent and the next pass retries; this.lastFailed counts them (the monitor then reports a failed pass).
     this.lastFailed = 0;
     const c = this.cfg, notes = [], seen = new Set();
     const note = async (kind, rec, r, escalate = false) => {
       const m = { kind, severity: r.severity, key: rec.key, title: `${r.code} ${r.subject}`, text: kind === "RESOLVED" ? `${rec.lastReason} -- cleared` : r.reason, code: r.code, subject: r.subject, check: r.check, firstSeen: new Date(rec.firstSeen).toISOString(), runbook: this.runbookFor(r) };
-      const sent = await this.emit(m, escalate), delivered = sent.some((x) => x.ok);
+      const sent = await this.emit(m, escalate), delivered = sent.some((x) => x.ok && !x.logOnly); // the stdout log never counts as delivered
       if (!delivered) this.lastFailed++;
       notes.push({ kind, key: rec.key, severity: r.severity, sent, delivered });
       return delivered;
@@ -127,6 +153,7 @@ export class AlertRouter {
     for (const [key, rec] of Object.entries(this.recs)) {
       if (seen.has(key) || !rec.active) continue;
       if (ran && !ran.includes(key.split("|")[0])) continue; // its check did not complete this pass: unknown, NOT clear
+      { const [kc, kcode, ksub] = key.split("|"); if (notEvaluated.some((n) => n.check === kc && (n.code === "*" || n.code === kcode) && n.subject === ksub)) continue; } // this subject was not evaluated: unknown, NOT clear
       rec.clear++;
       if (rec.sentSev === undefined) rec.consecutive = 0; // a blip before the first notification resets the confirmation count
       if (rec.clear >= c.resolveConfirm) {
@@ -160,19 +187,20 @@ export async function sendHeartbeat({ env = process.env, fetch: fetchFn = global
   const url = readSecret(env, "ALERT_HEARTBEAT_URL");
   if (!url) return { sent: false, reason: "no heartbeat url configured" };
   try {
-    const res = await fetchFn(okRun ? url : `${url.replace(/\/+$/, "")}/fail`, { method: "GET", signal: AbortSignal.timeout(10_000) });
+    const res = await fetchFn(okRun ? url : `${url.replace(/\/+$/, "")}/fail`, { method: "GET", redirect: "error", signal: AbortSignal.timeout(10_000) });
     return { sent: res.ok, status: res.status };
   } catch { return { sent: false, reason: "network error" }; }
 }
 
 /** `--test-alert`: send one test message to every CONFIGURED sink; sends nothing (and says so) when none is configured. */
 export async function testAlert(sinks, env = process.env) {
-  if (!sinks.length) return { sent: [], note: "no alert sink is configured (set ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK, ALERT_WEBHOOK_URL or ALERT_STDOUT=1): nothing was sent" };
+  if (!sinks.length) return { sent: [], delivered: false, note: "no alert sink is configured (set ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK or ALERT_WEBHOOK_URL): nothing was sent" };
   const m = { kind: "TEST", severity: "WARN", key: "test", title: "TEST alert", text: `monitor test alert at ${new Date().toISOString()}: if you can read this the sink works.`, runbook: null };
   const sent = [];
-  for (const s of sinks) { try { await s.send(m); sent.push({ sink: s.name, ok: true }); } catch (e) { sent.push({ sink: s.name, ok: false, error: e.message }); } }
+  for (const s of sinks) { try { await s.send(m); sent.push({ sink: s.name, ok: true, logOnly: !!s.logOnly }); } catch (e) { sent.push({ sink: s.name, ok: false, logOnly: !!s.logOnly, error: e.message }); } }
   void env;
-  return { sent };
+  const delivered = sent.some((x) => x.ok && !x.logOnly);
+  return { sent, delivered, ...(delivered ? {} : { note: "NOTHING WAS DELIVERED: stdout is a log, not a pager, and no real sink accepted the message" }) };
 }
 
 /** Standalone watcher for the heartbeat FILE (run it from a different host/cron than the monitor): alert when it is older than maxAgeSec. */
@@ -182,8 +210,8 @@ export async function watchHeartbeat({ file, maxAgeSec, sinks, nowMs = Date.now(
   if (age <= maxAgeSec && passOk) return { alive: true, ageSec: age };
   const m = { kind: "FIRING", severity: "CRIT", key: "monitor-dead", title: "MONITOR_SILENT monitor", text: age <= maxAgeSec ? `the monitor heartbeat file ${file} is fresh (${age}s) but its last pass FAILED (ok:false: alert delivery or the pass itself failed): the monitor cannot be trusted to alert` : `the monitor heartbeat file ${file} is ${Number.isFinite(age) ? `${age}s old` : "missing/unreadable"} (limit ${maxAgeSec}s): the monitor is down, hung or cannot write: nobody is watching the protocol`, runbook: "runbooks/RB-1-keeper-down.md (monitor section)" };
   const sent = [];
-  for (const s of sinks) { try { await s.send(m); sent.push({ sink: s.name, ok: true }); } catch (e) { sent.push({ sink: s.name, ok: false, error: e.message }); } }
-  return { alive: false, ageSec: age, passOk, sent, delivered: sent.some((x) => x.ok) };
+  for (const s of sinks) { try { await s.send(m); sent.push({ sink: s.name, ok: true, logOnly: !!s.logOnly }); } catch (e) { sent.push({ sink: s.name, ok: false, logOnly: !!s.logOnly, error: e.message }); } }
+  return { alive: false, ageSec: age, passOk, sent, delivered: sent.some((x) => x.ok && !x.logOnly) };
 }
 
 if (isMain(import.meta.url)) {
@@ -192,11 +220,13 @@ if (isMain(import.meta.url)) {
   if (args.includes("--test-alert")) {
     const r = await testAlert(sinks);
     console.log(JSON.stringify(r, null, 1));
-    process.exit(r.sent?.some((x) => !x.ok) ? 2 : 0);
+    process.exit(r.sent?.some((x) => !x.ok) || !r.delivered ? 2 : 0);
   } else if (args.includes("--watch-heartbeat")) {
     const file = args[args.indexOf("--watch-heartbeat") + 1], max = Number(args[args.indexOf("--max-age-sec") + 1] || 300);
     // a watcher with no sink would "fire" to nobody: refuse to run (crontab.example sources monitor.env on this line)
-    if (!sinks.length) { console.error("no alert sink is configured in the environment (ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK, ALERT_WEBHOOK_URL or ALERT_STDOUT=1): the watcher would alert nobody. Source monitor.env first."); process.exit(64); }
+    const problems = sinkConfigProblems(process.env);
+    if (problems.length) { console.error(`alert sink configuration is broken: ${problems.join("; ")}`); process.exit(64); }
+    if (!hasRealSink(sinks)) { console.error("no real alert sink is configured in the environment (ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK or ALERT_WEBHOOK_URL; stdout is only a log): the watcher would alert nobody. Source monitor.env first."); process.exit(64); }
     const r = await watchHeartbeat({ file, maxAgeSec: max, sinks });
     console.log(JSON.stringify(r));
     process.exit(r.alive ? 0 : 2);

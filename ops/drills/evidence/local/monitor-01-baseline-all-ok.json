@@ -1,25 +1,35 @@
 {
-  "at": "2026-12-21T07:32:26.417Z",
-  "slot": "173",
-  "unixTimestamp": "1797838346",
+  "at": "2026-12-21T09:18:06.277Z",
+  "slot": "172",
+  "unixTimestamp": "1797844686",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 21,
+  "rpcCalls": 22,
   "worst": "OK",
   "counts": {
     "OK": 7,
     "WARN": 0,
     "CRIT": 0
   },
+  "ran": [
+    "rpc",
+    "conservation",
+    "freshness",
+    "state",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:6MR4cqG6",
-      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 172]",
+      "subject": "dex:EHUoPAm4",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 171]",
       "data": {
-        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
-        "slot": "172",
+        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
+        "slot": "171",
         "V": "4000000000",
         "SPL": "4000000000",
         "C": "3997000000",
@@ -38,11 +48,11 @@
       "code": "PRICE_OK",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1/1 active markets inside the price age thresholds (slot 173)",
+      "reason": "1/1 active markets inside the price age thresholds (slot 172)",
       "data": {
         "fresh": 1,
         "considered": 1,
-        "slot": "173"
+        "slot": "172"
       }
     },
     {
@@ -54,8 +64,8 @@
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
         "ageSec": "4",
-        "publishTime": "1797838342",
-        "clockTs": "1797838346"
+        "publishTime": "1797844682",
+        "clockTs": "1797844686"
       }
     },
     {
@@ -67,8 +77,8 @@
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
         "ageSec": "4",
-        "publishTime": "1797838342",
-        "clockTs": "1797838346"
+        "publishTime": "1797844682",
+        "clockTs": "1797844686"
       }
     },
     {
@@ -80,8 +90,8 @@
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
         "ageSec": "4",
-        "publishTime": "1797838342",
-        "clockTs": "1797838346"
+        "publishTime": "1797844682",
+        "clockTs": "1797844686"
       }
     },
     {
@@ -89,7 +99,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 173)",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 172)",
       "data": {
         "active": 1,
         "resolved": 0,

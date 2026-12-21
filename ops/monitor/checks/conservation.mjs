@@ -25,9 +25,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function checkConservation(ctx) {
   const out = [];
+  // `out.notEvaluated`: results this pass could NOT evaluate even though the check ran (the portfolio-derived codes on a --deep-every skip pass).
+  // The alert router must neither clear nor count a clean pass for those: "not looked at" is not "fine".
+  out.notEvaluated = [];
   state(ctx).passes = (state(ctx).passes ?? 0) + 1;
   for (const { label, dex } of ctx.cfg.dexes) {
-    try { out.push(...(await oneDex(ctx, label, dex))); }
+    try { const r = await oneDex(ctx, label, dex); out.push(...r); out.notEvaluated.push(...(r.notEvaluated ?? [])); }
     catch (e) { out.push(crit(C, "CONS_READ_ERROR", `${label}:${dex.slice(0, 8)}`, `could not complete the conservation check: ${e.message}`, { dex, incomplete: true })); }
   }
   if (!ctx.cfg.dexes.length) out.push(warn(C, "CONS_NO_DEX", "manifest", "manifest names no Dex: conservation was not checked"));
@@ -119,6 +122,7 @@ async function oneDex(ctx, label, dex) {
     cross = crossProblems(s);
   }
   const probs = [...localProblems(s), ...cross];
+  const notEvaluated = s.portfolios ? [] : ["CONS_CAPITAL_SUM", "CONS_PORTFOLIO_LEGS"].map((code) => ({ code, subject }));
   const slot = s.slot, { d, t } = s;
   for (const p of probs) {
     const { reason, code, ...rest } = p;
@@ -126,15 +130,24 @@ async function oneDex(ctx, label, dex) {
   }
   // surplus tracking: V <= SPL; surplus = SPL - V must never shrink; growth is an unsolicited inflow worth one look
   const surplus = t.amount >= d.vaultBalance ? t.amount - d.vaultBalance : 0n;
+  // A decrease is LATCHED: the baseline is not lowered, so the alert fires on every pass until the surplus is back at the old baseline (the cause is
+  // gone, seen by a re-check) or an operator acknowledges the loss (`--ack-surplus DEX|all`, which lowers the baseline once). Edge-triggered, it
+  // used to resolve itself two passes after tokens had left the vault.
+  const acked = (ctx.opts.ackSurplus ?? []).some((x) => x === "all" || x === dex);
+  let decreased = false;
   if (st.surplus !== undefined) {
     const prev = BigInt(st.surplus);
-    if (surplus < prev && t.amount >= d.vaultBalance) out.push(crit(C, "CONS_SURPLUS_DECREASED", subject, `vault surplus (SPL - V) fell from ${prev} to ${surplus} [slot ${slot}]: the surplus can only grow (INVARIANTS.md row 1)`, { dex, slot, prev, surplus }));
+    if (surplus < prev && t.amount >= d.vaultBalance) {
+      if (acked) { st.surplus = surplus.toString(); out.push(warn(C, "CONS_SURPLUS_ACKED", subject, `an operator acknowledged the vault surplus decrease: baseline lowered from ${prev} to ${surplus} [slot ${slot}]`, { dex, slot, prev, surplus })); }
+      else { decreased = true; out.push(crit(C, "CONS_SURPLUS_DECREASED", subject, `vault surplus (SPL - V) fell from ${prev} to ${surplus} [slot ${slot}]: the surplus can only grow (INVARIANTS.md row 1). Latched: this stays CRIT until the surplus is back at ${prev} or an operator acknowledges it (--ack-surplus ${dex})`, { dex, slot, prev, surplus })); }
+    }
     else if (surplus > prev) out.push(warn(C, "CONS_SURPLUS_GREW", subject, `vault surplus (SPL - V) grew from ${prev} to ${surplus}: tokens were sent to the vault outside the program (harmless donation, confirm the source)`, { dex, slot, prev, surplus }));
   }
-  if (!probs.length) st.surplus = surplus.toString(); else if (st.surplus === undefined) st.surplus = surplus.toString();
+  if (!decreased) { if (!probs.length) st.surplus = surplus.toString(); else if (st.surplus === undefined) st.surplus = surplus.toString(); }
   if (!probs.length) {
     out.push(ok(C, "CONS_OK", subject, `C+I+R+F+B = V = ${d.vaultBalance} <= SPL ${t.amount} (surplus ${surplus}); ${s.markets.length} markets${s.portfolios ? `, ${s.portfolios.length} portfolios` : ", portfolio sum skipped this pass"} [slot ${slot}]`,
       { dex, slot, V: d.vaultBalance, SPL: t.amount, C: d.totalCapital, I: d.totalInsurance, R: d.totalResidual, F: d.totalRewards, B: d.totalBuffer, surplus, markets: s.markets.length, portfolios: s.portfolios?.length ?? null, deep: !!s.portfolios }));
   }
+  out.notEvaluated = notEvaluated;
   return out;
 }

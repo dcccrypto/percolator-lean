@@ -1,31 +1,41 @@
 {
-  "at": "2026-12-21T07:33:39.296Z",
-  "slot": "464",
-  "unixTimestamp": "1797838418",
+  "at": "2026-12-21T09:19:19.661Z",
+  "slot": "465",
+  "unixTimestamp": "1797844759",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 21,
+  "rpcCalls": 22,
   "worst": "CRIT",
   "counts": {
     "OK": 7,
     "WARN": 2,
     "CRIT": 1
   },
+  "ran": [
+    "rpc",
+    "conservation",
+    "freshness",
+    "state",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:6MR4cqG6",
-      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 463]",
+      "subject": "dex:EHUoPAm4",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 464]",
       "data": {
-        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
-        "slot": "463",
+        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
+        "slot": "464",
         "V": "4000000000",
         "SPL": "4000000000",
-        "C": "3997000000",
+        "C": "3996250000",
         "I": "0",
         "R": "0",
-        "F": "3000000",
+        "F": "3750000",
         "B": "0",
         "surplus": "0",
         "markets": 1,
@@ -38,14 +48,14 @@
       "code": "PRICE_STALE_PAST_MAX",
       "severity": "CRIT",
       "subject": "dex/market-1",
-      "reason": "oracle age 303 slots >= maxStaleness 300 (101%): opens refused, Op 14 StartWindDown is permissionless now",
+      "reason": "oracle age 305 slots > maxStaleness 300 (101.6%): opens refused, Op 14 StartWindDown is permissionless now",
       "data": {
-        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
         "marketId": "1",
-        "ageSlots": "303",
+        "ageSlots": "305",
         "maxStaleness": "300",
-        "slot": "464",
-        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa"
+        "slot": "465",
+        "relay": "Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u"
       }
     },
     {
@@ -53,11 +63,11 @@
       "code": "PRICE_OK",
       "severity": "OK",
       "subject": "dex",
-      "reason": "0/1 active markets inside the price age thresholds (slot 464)",
+      "reason": "0/1 active markets inside the price age thresholds (slot 465)",
       "data": {
         "fresh": 0,
         "considered": 1,
-        "slot": "464"
+        "slot": "465"
       }
     },
     {
@@ -65,12 +75,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-SOL",
-      "reason": "SOL publishTime 2s old",
+      "reason": "SOL publishTime 3s old",
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
-        "ageSec": "2",
-        "publishTime": "1797838416",
-        "clockTs": "1797838418"
+        "ageSec": "3",
+        "publishTime": "1797844756",
+        "clockTs": "1797844759"
       }
     },
     {
@@ -78,12 +88,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-BTC",
-      "reason": "BTC publishTime 2s old",
+      "reason": "BTC publishTime 3s old",
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
-        "ageSec": "2",
-        "publishTime": "1797838416",
-        "clockTs": "1797838418"
+        "ageSec": "3",
+        "publishTime": "1797844756",
+        "clockTs": "1797844759"
       }
     },
     {
@@ -91,12 +101,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-ETH",
-      "reason": "ETH publishTime 2s old",
+      "reason": "ETH publishTime 3s old",
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
-        "ageSec": "2",
-        "publishTime": "1797838416",
-        "clockTs": "1797838418"
+        "ageSec": "3",
+        "publishTime": "1797844756",
+        "clockTs": "1797844759"
       }
     },
     {
@@ -104,13 +114,13 @@
       "code": "RELAY_HALTED_ACKED",
       "severity": "WARN",
       "subject": "dex/market-1",
-      "reason": "FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
+      "reason": "FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
       "data": {
-        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
         "marketId": "1",
         "status": "Active",
-        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa",
-        "guardian": "D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk"
+        "relay": "Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u",
+        "guardian": "AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU"
       }
     },
     {
@@ -118,12 +128,12 @@
       "code": "STATE_REDUCE_ONLY",
       "severity": "WARN",
       "subject": "dex/market-1",
-      "reason": "ACTIVE market with oracle age 303 > maxStaleness 300: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "reason": "ACTIVE market with oracle age 305 > maxStaleness 300: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
       "data": {
-        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
         "marketId": "1",
         "status": "Active",
-        "ageSlots": "303"
+        "ageSlots": "305"
       }
     },
     {
@@ -131,7 +141,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 464)",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 465)",
       "data": {
         "active": 1,
         "resolved": 0,

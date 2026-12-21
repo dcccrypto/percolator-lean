@@ -241,9 +241,13 @@ test("F7: the heartbeat watcher treats ok:false as not alive, and the CLI refuse
   assert.equal(r.alive, false); assert.equal(sent.length, 1); assert.match(sent[0].text, /FAILED/);
   fs.writeFileSync(f, JSON.stringify({ at: new Date(T0).toISOString(), ok: true })); assert.equal((await watchHeartbeat({ file: f, maxAgeSec: 300, sinks: [], nowMs: T0 + 10_000 })).alive, true);
   const cli = await spawnAsync(process.execPath, [path.join(OPS, "monitor/alerts.mjs"), "--watch-heartbeat", f, "--max-age-sec", "5"], { PATH: process.env.PATH });
-  assert.equal(cli.status, 64, cli.stdout + cli.stderr); assert.match(cli.stderr, /no alert sink/);
+  assert.equal(cli.status, 64, cli.stdout + cli.stderr); assert.match(cli.stderr, /no real alert sink/);
+  // round 2: stdout is a log, not a sink: a watcher whose only sink is stdout would alert nobody
   const cli2 = await spawnAsync(process.execPath, [path.join(OPS, "monitor/alerts.mjs"), "--watch-heartbeat", f, "--max-age-sec", "5"], { PATH: process.env.PATH, ALERT_STDOUT: "1" });
-  assert.equal(cli2.status, 2); assert.match(cli2.stdout, /MONITOR_SILENT/);
+  assert.equal(cli2.status, 64, cli2.stdout + cli2.stderr);
+  const hooks = []; const sink = http.createServer((q, res) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { hooks.push(b); res.end("ok"); }); }); await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+  const cli3 = await spawnAsync(process.execPath, [path.join(OPS, "monitor/alerts.mjs"), "--watch-heartbeat", f, "--max-age-sec", "5"], { PATH: process.env.PATH, ALERT_WEBHOOK_URL: `http://127.0.0.1:${sink.address().port}/h` });
+  sink.close(); assert.equal(cli3.status, 2); assert.match(cli3.stdout, /"delivered":true/); assert.match(hooks.join(), /MONITOR_SILENT/);
 });
 test("F7: the documented crontab line for the watcher sources monitor.env", () => {
   const line = fs.readFileSync(path.join(OPS, "deploy-examples/crontab.example"), "utf8").split("\n").find((l) => l.includes("--watch-heartbeat"));

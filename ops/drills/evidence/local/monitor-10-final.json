@@ -1,31 +1,41 @@
 {
-  "at": "2026-12-21T07:33:41.417Z",
-  "slot": "473",
-  "unixTimestamp": "1797838421",
+  "at": "2026-12-21T09:19:21.776Z",
+  "slot": "474",
+  "unixTimestamp": "1797844761",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 21,
+  "rpcCalls": 22,
   "worst": "CRIT",
   "counts": {
     "OK": 6,
     "WARN": 0,
     "CRIT": 1
   },
+  "ran": [
+    "rpc",
+    "conservation",
+    "freshness",
+    "state",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:6MR4cqG6",
-      "reason": "C+I+R+F+B = V = 3000000 <= SPL 3000000 (surplus 0); 1 markets, 2 portfolios [slot 472]",
+      "subject": "dex:EHUoPAm4",
+      "reason": "C+I+R+F+B = V = 3750000 <= SPL 3750000 (surplus 0); 1 markets, 2 portfolios [slot 473]",
       "data": {
-        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
-        "slot": "472",
-        "V": "3000000",
-        "SPL": "3000000",
+        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
+        "slot": "473",
+        "V": "3750000",
+        "SPL": "3750000",
         "C": "0",
         "I": "0",
         "R": "0",
-        "F": "3000000",
+        "F": "3750000",
         "B": "0",
         "surplus": "0",
         "markets": 1,
@@ -42,8 +52,8 @@
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
         "ageSec": "5",
-        "publishTime": "1797838416",
-        "clockTs": "1797838421"
+        "publishTime": "1797844756",
+        "clockTs": "1797844761"
       }
     },
     {
@@ -55,8 +65,8 @@
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
         "ageSec": "5",
-        "publishTime": "1797838416",
-        "clockTs": "1797838421"
+        "publishTime": "1797844756",
+        "clockTs": "1797844761"
       }
     },
     {
@@ -68,8 +78,8 @@
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
         "ageSec": "5",
-        "publishTime": "1797838416",
-        "clockTs": "1797838421"
+        "publishTime": "1797844756",
+        "clockTs": "1797844761"
       }
     },
     {
@@ -77,13 +87,13 @@
       "code": "RELAY_HALTED",
       "severity": "CRIT",
       "subject": "dex/market-1",
-      "reason": "FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [not acknowledged]",
+      "reason": "FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU): no pushes or cranks land, the Core mark ages to maxStaleness [not acknowledged]",
       "data": {
-        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
         "marketId": "1",
         "status": "Resolved",
-        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa",
-        "guardian": "D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk"
+        "relay": "Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u",
+        "guardian": "AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU"
       }
     },
     {
@@ -91,7 +101,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 473)",
+      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 474)",
       "data": {
         "active": 0,
         "resolved": 1,

@@ -1,31 +1,39 @@
 {
-  "at": "2026-12-21T07:33:54.031Z",
-  "slot": "523",
-  "unixTimestamp": "1797838433",
+  "at": "2026-12-21T09:19:34.440Z",
+  "slot": "524",
+  "unixTimestamp": "1797844774",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 17,
+  "rpcCalls": 18,
   "worst": "CRIT",
   "counts": {
     "OK": 2,
     "WARN": 0,
     "CRIT": 1
   },
+  "ran": [
+    "rpc",
+    "conservation",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:6MR4cqG6",
-      "reason": "C+I+R+F+B = V = 4000000 <= SPL 4000000 (surplus 0); 1 markets, 3 portfolios [slot 522]",
+      "subject": "dex:EHUoPAm4",
+      "reason": "C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 523]",
       "data": {
-        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
-        "slot": "522",
-        "V": "4000000",
-        "SPL": "4000000",
+        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
+        "slot": "523",
+        "V": "4750000",
+        "SPL": "4750000",
         "C": "1000000",
         "I": "0",
         "R": "0",
-        "F": "3000000",
+        "F": "3750000",
         "B": "0",
         "surplus": "0",
         "markets": 1,
@@ -38,10 +46,10 @@
       "code": "INTEG_HASH_MISMATCH",
       "severity": "CRIT",
       "subject": "launcher",
-      "reason": "launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 96)",
+      "reason": "launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 95)",
       "data": {
-        "program": "FJGKovXDYb8Qzibm4smWAd3XeUzSHMwSHGowNfQoaa67",
-        "programData": "9LkScYBZmKTkgeX3J2aadjb57xKPhtVg71xDtV5iHzms",
+        "program": "9i4iZmMN3X8pmp41wtV1MoUiMRs7wRnmaTcfkZPwCQvo",
+        "programData": "9hNcHL4vP963jwKji4RzNLSJDWQRPJaHRJT7the3Zstb",
         "onchain": "75444cc5db8c56acebe2f1f6fc90a0a0aaf36a00e9d5ed2819c13231398bf3b8",
         "certified": "f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3"
       }

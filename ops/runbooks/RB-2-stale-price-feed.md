@@ -14,7 +14,7 @@
 2. Feed side. Mainnet: check the Pyth push-oracle status for that feed id and the pusher that updates the shard-0 PDA (`pythWSnsw...`, `pyth-keeper.ts` in the keeper). Restart the pusher. Devnet reference: only the sponsored BTC feed is refreshed (~80 s), SOL/ETH sponsored feeds go stale for days; that is a known devnet condition, not an incident.
 3. Compute the time budget per market: `slotsLeft = maxStaleness - ageSlots` (printed in the `PRICE_*` reason). `slotsLeft * 0.4 s` is the wall time until opens stop.
 4. Feed back in time: after one landed crank the age resets; `PRICE_*` clears within a pass. Nothing else to do.
-5. Feed not back and a market is `>= 90%`: tell the Decider. Options: wait (protocol enters reduce-only by itself), or pre-empt with RB-4 (halt, same effect, starts the clock on your terms and stops a half-working source from landing a bad price) then RB-5.
+5. Feed not back and a market is `>= 90%`: tell the Decider. Options: wait (protocol enters reduce-only by itself), or halt with RB-4 (freezes the mark and stops a half-working source from landing a bad price; it does NOT end the window early: the age already counts from the last landed crank and opens stay possible until `maxStaleness`) then RB-5.
 6. `PRICE_STALE_PAST_MAX` on an ACTIVE market: the market is reduce-only now. Post a facts-only status note (RB-5 step 7). Anyone, including you, may run Op 14; do it only if the Decider orders a wind-down. A market that is not wound down resumes when the oracle lands again (the mark catches up at the clamp rate).
 7. After recovery, check `state`: `STATE_REDUCE_ONLY` gone, and `mon --checks conservation` OK.
 

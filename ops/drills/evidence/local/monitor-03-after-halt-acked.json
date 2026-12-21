@@ -1,25 +1,35 @@
 {
-  "at": "2026-12-21T07:32:28.281Z",
-  "slot": "180",
-  "unixTimestamp": "1797838347",
+  "at": "2026-12-21T09:18:08.149Z",
+  "slot": "179",
+  "unixTimestamp": "1797844687",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 21,
+  "rpcCalls": 22,
   "worst": "WARN",
   "counts": {
     "OK": 7,
     "WARN": 1,
     "CRIT": 0
   },
+  "ran": [
+    "rpc",
+    "conservation",
+    "freshness",
+    "state",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:6MR4cqG6",
-      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 179]",
+      "subject": "dex:EHUoPAm4",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 178]",
       "data": {
-        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
-        "slot": "179",
+        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
+        "slot": "178",
         "V": "4000000000",
         "SPL": "4000000000",
         "C": "3997000000",
@@ -38,11 +48,11 @@
       "code": "PRICE_OK",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1/1 active markets inside the price age thresholds (slot 180)",
+      "reason": "1/1 active markets inside the price age thresholds (slot 179)",
       "data": {
         "fresh": 1,
         "considered": 1,
-        "slot": "180"
+        "slot": "179"
       }
     },
     {
@@ -54,8 +64,8 @@
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
         "ageSec": "0",
-        "publishTime": "1797838347",
-        "clockTs": "1797838347"
+        "publishTime": "1797844687",
+        "clockTs": "1797844687"
       }
     },
     {
@@ -67,8 +77,8 @@
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
         "ageSec": "0",
-        "publishTime": "1797838347",
-        "clockTs": "1797838347"
+        "publishTime": "1797844687",
+        "clockTs": "1797844687"
       }
     },
     {
@@ -80,8 +90,8 @@
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
         "ageSec": "0",
-        "publishTime": "1797838347",
-        "clockTs": "1797838347"
+        "publishTime": "1797844687",
+        "clockTs": "1797844687"
       }
     },
     {
@@ -89,13 +99,13 @@
       "code": "RELAY_HALTED_ACKED",
       "severity": "WARN",
       "subject": "dex/market-1",
-      "reason": "FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
+      "reason": "FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
       "data": {
-        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
         "marketId": "1",
         "status": "Active",
-        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa",
-        "guardian": "D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk"
+        "relay": "Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u",
+        "guardian": "AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU"
       }
     },
     {
@@ -103,7 +113,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 180)",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 179)",
       "data": {
         "active": 1,
         "resolved": 0,

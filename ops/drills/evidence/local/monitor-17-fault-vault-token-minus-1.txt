@@ -1,3 +1,3 @@
-worst=CRIT OK 1 WARN 0 CRIT 1 slot 496 exit 2
-CRIT CONS_VAULT_SHORT         dex:6MR4cqG6  SPL vault holds 3999999 but V = 4000000: the vault is SHORT by 1 [slot 495]
+worst=CRIT OK 1 WARN 0 CRIT 1 slot 497 exit 2
+CRIT CONS_VAULT_SHORT         dex:EHUoPAm4  SPL vault holds 4749999 but V = 4750000: the vault is SHORT by 1 [slot 496]
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

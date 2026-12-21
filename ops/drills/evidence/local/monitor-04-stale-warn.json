@@ -1,31 +1,41 @@
 {
-  "at": "2026-12-21T07:33:07.476Z",
-  "slot": "337",
-  "unixTimestamp": "1797838387",
+  "at": "2026-12-21T09:18:47.867Z",
+  "slot": "338",
+  "unixTimestamp": "1797844727",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 21,
+  "rpcCalls": 22,
   "worst": "WARN",
   "counts": {
     "OK": 7,
     "WARN": 2,
     "CRIT": 0
   },
+  "ran": [
+    "rpc",
+    "conservation",
+    "freshness",
+    "state",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:6MR4cqG6",
-      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 336]",
+      "subject": "dex:EHUoPAm4",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 337]",
       "data": {
-        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
-        "slot": "336",
+        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
+        "slot": "337",
         "V": "4000000000",
         "SPL": "4000000000",
-        "C": "3997000000",
+        "C": "3996250000",
         "I": "0",
         "R": "0",
-        "F": "3000000",
+        "F": "3750000",
         "B": "0",
         "surplus": "0",
         "markets": 1,
@@ -38,14 +48,14 @@
       "code": "PRICE_AGE_WARN",
       "severity": "WARN",
       "subject": "dex/market-1",
-      "reason": "oracle age 176 slots is 58.6% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)",
+      "reason": "oracle age 178 slots is 59.3% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)",
       "data": {
-        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
         "marketId": "1",
-        "ageSlots": "176",
+        "ageSlots": "178",
         "maxStaleness": "300",
-        "slot": "337",
-        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa"
+        "slot": "338",
+        "relay": "Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u"
       }
     },
     {
@@ -53,11 +63,11 @@
       "code": "PRICE_OK",
       "severity": "OK",
       "subject": "dex",
-      "reason": "0/1 active markets inside the price age thresholds (slot 337)",
+      "reason": "0/1 active markets inside the price age thresholds (slot 338)",
       "data": {
         "fresh": 0,
         "considered": 1,
-        "slot": "337"
+        "slot": "338"
       }
     },
     {
@@ -69,8 +79,8 @@
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
         "ageSec": "11",
-        "publishTime": "1797838376",
-        "clockTs": "1797838387"
+        "publishTime": "1797844716",
+        "clockTs": "1797844727"
       }
     },
     {
@@ -82,8 +92,8 @@
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
         "ageSec": "11",
-        "publishTime": "1797838376",
-        "clockTs": "1797838387"
+        "publishTime": "1797844716",
+        "clockTs": "1797844727"
       }
     },
     {
@@ -95,8 +105,8 @@
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
         "ageSec": "11",
-        "publishTime": "1797838376",
-        "clockTs": "1797838387"
+        "publishTime": "1797844716",
+        "clockTs": "1797844727"
       }
     },
     {
@@ -104,13 +114,13 @@
       "code": "RELAY_HALTED_ACKED",
       "severity": "WARN",
       "subject": "dex/market-1",
-      "reason": "FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
+      "reason": "FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
       "data": {
-        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
         "marketId": "1",
         "status": "Active",
-        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa",
-        "guardian": "D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk"
+        "relay": "Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u",
+        "guardian": "AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU"
       }
     },
     {
@@ -118,7 +128,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 337)",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 338)",
       "data": {
         "active": 1,
         "resolved": 0,

@@ -10,7 +10,7 @@
   {
    "id": "1.market-live",
    "ok": true,
-   "detail": "market id 1 Active, maxStaleness 300, relay cfg v3 halt 0, guardian = launcher protocolOwner D3jXZHN3"
+   "detail": "market id 1 Active, maxStaleness 300, relay cfg v3 halt 0, guardian = launcher protocolOwner AAZVHdfu"
   },
   {
    "id": "2.deposits",
@@ -55,7 +55,7 @@
   {
    "id": "5.halt-cluster-guard",
    "ok": true,
-   "detail": "--cluster mainnet-beta against this RPC is refused (exit 3): REFUSED: --cluster mainnet-beta but the RPC's genesis hash is CAqsd6aCSQrFmkcL8d7q3qGVqXajuHy2ZqcuF68HyXcZ (localnet): w"
+   "detail": "--cluster mainnet-beta against this RPC is refused (exit 3): REFUSED: --cluster mainnet-beta but the RPC's genesis hash is GAxBSAYtwrjzBnX7qpeT2DMxXk2Fym2z8eDcmGSuZ95n (localnet): w"
   },
   {
    "id": "5.halt-sent",
@@ -65,7 +65,7 @@
   {
    "id": "5.relay-halted",
    "ok": true,
-   "detail": "relay cfg halt = 1 at slot 178 (halt sent at ~slot 173)"
+   "detail": "relay cfg halt = 1 at slot 177 (halt sent at ~slot 172)"
   },
   {
    "id": "6.crank-refused-961",
@@ -75,7 +75,7 @@
   {
    "id": "6.monitor-relay-halted",
    "ok": true,
-   "detail": "monitor: RELAY_HALTED CRIT (exit 2): FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2J"
+   "detail": "monitor: RELAY_HALTED CRIT (exit 2): FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z"
   },
   {
    "id": "6.monitor-ack",
@@ -88,19 +88,29 @@
    "detail": "conservation still OK after the halt: halting touches no funds"
   },
   {
+   "id": "6.open-lands-in-window-after-halt",
+   "ok": true,
+   "detail": "halted relay, oracle age 21 <= 300: an open of 2500000 LANDS at the frozen mark (OI 12500000/12500000); the halt is not reduce-only"
+  },
+  {
+   "id": "6.close-in-window",
+   "ok": true,
+   "detail": "and the same quantity closes again: OI back to 10000000/10000000"
+  },
+  {
    "id": "7.monitor-PRICE_AGE_WARN",
    "ok": true,
-   "detail": "at age 176/300: oracle age 176 slots is 58.6% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)"
+   "detail": "at age 178/300: oracle age 178 slots is 59.3% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)"
   },
   {
    "id": "7.monitor-PRICE_AGE_CRIT",
    "ok": true,
-   "detail": "at age 285/300: oracle age 285 slots is 95% of maxStaleness 300"
+   "detail": "at age 281/300: oracle age 281 slots is 93.6% of maxStaleness 300"
   },
   {
    "id": "7.monitor-stale-past-max",
    "ok": true,
-   "detail": "PRICE_STALE_PAST_MAX CRIT + STATE_REDUCE_ONLY WARN: oracle age 303 slots >= maxStaleness 300 (101%): opens refused, Op 14 StartWindDown is permissionless now"
+   "detail": "PRICE_STALE_PAST_MAX CRIT + STATE_REDUCE_ONLY WARN: oracle age 305 slots > maxStaleness 300 (101.6%): opens refused, Op 14 StartWindDown is permissionless now"
   },
   {
    "id": "7.open-refused-106",
@@ -120,7 +130,7 @@
   {
    "id": "8.winddown",
    "ok": true,
-   "detail": "Op 14 landed (2JUXvksQvub3): market WindDown; the instruction has 1 account and no signer"
+   "detail": "Op 14 landed (3ZqcSgEnKQ5t): market WindDown; the instruction has 1 account and no signer"
   },
   {
    "id": "8.monitor-winddown",
@@ -150,17 +160,17 @@
   {
    "id": "9.withdraw.alice",
    "ok": true,
-   "detail": "alice withdrew 1998500000 atoms == capital 1998500000; token balance 1998500000 of deposited 2000000000"
+   "detail": "alice withdrew 1998125000 atoms == capital 1998125000; token balance 1998125000 of deposited 2000000000"
   },
   {
    "id": "9.withdraw.bob",
    "ok": true,
-   "detail": "bob withdrew 1998500000 atoms == capital 1998500000; token balance 1998500000 of deposited 2000000000"
+   "detail": "bob withdrew 1998125000 atoms == capital 1998125000; token balance 1998125000 of deposited 2000000000"
   },
   {
    "id": "9.final-conservation",
    "ok": true,
-   "detail": "final: C+I+R+F+B = V = 3000000 <= SPL 3000000 (surplus 0); 1 markets, 2 portfolios [slot 472]"
+   "detail": "final: C+I+R+F+B = V = 3750000 <= SPL 3750000 (surplus 0); 1 markets, 2 portfolios [slot 473]"
   },
   {
    "id": "9.unhalt",
@@ -175,7 +185,7 @@
   {
    "id": "9.users-made-whole",
    "ok": true,
-   "detail": "alice + bob hold 3997000000 atoms of the 4000000000 deposited (the difference is trade/close fees: 3000000)"
+   "detail": "alice + bob hold 3996250000 atoms of the 4000000000 deposited (the difference is trade/close fees: 3750000)"
   },
   {
    "id": "10.baseline",
@@ -185,7 +195,7 @@
   {
    "id": "10.dex-vaultBalance+7",
    "ok": true,
-   "detail": "CONS_SUM CRIT (monitor exit 2): C + I + R + F + B = 4000000 but V = 4000007 (delta -7): C 1000000 I 0 R 0 F 3000000 B 0 [slot 481]"
+   "detail": "CONS_SUM CRIT (monitor exit 2): C + I + R + F + B = 4750000 but V = 4750007 (delta -7): C 1000000 I 0 R 0 F 3750000 B 0 [slot 482]"
   },
   {
    "id": "10.dex-vaultBalance+7.restored",
@@ -195,7 +205,7 @@
   {
    "id": "10.dex-totalCapital-1",
    "ok": true,
-   "detail": "CONS_SUM CRIT (monitor exit 2): C + I + R + F + B = 3999999 but V = 4000000 (delta -1): C 999999 I 0 R 0 F 3000000 B 0 [slot 494]"
+   "detail": "CONS_SUM CRIT (monitor exit 2): C + I + R + F + B = 4749999 but V = 4750000 (delta -1): C 999999 I 0 R 0 F 3750000 B 0 [slot 495]"
   },
   {
    "id": "10.dex-totalCapital-1.restored",
@@ -205,7 +215,7 @@
   {
    "id": "10.vault-token-minus-1",
    "ok": true,
-   "detail": "CONS_VAULT_SHORT CRIT (monitor exit 2): SPL vault holds 3999999 but V = 4000000: the vault is SHORT by 1 [slot 495]"
+   "detail": "CONS_VAULT_SHORT CRIT (monitor exit 2): SPL vault holds 4749999 but V = 4750000: the vault is SHORT by 1 [slot 496]"
   },
   {
    "id": "10.vault-token-minus-1.restored",
@@ -215,7 +225,7 @@
   {
    "id": "10.market-insurance+5",
    "ok": true,
-   "detail": "CONS_MARKET_SUM CRIT (monitor exit 2): sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 508]"
+   "detail": "CONS_MARKET_SUM CRIT (monitor exit 2): sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 509]"
   },
   {
    "id": "10.market-insurance+5.restored",
@@ -225,7 +235,7 @@
   {
    "id": "10.portfolio-capital+9",
    "ok": true,
-   "detail": "CONS_CAPITAL_SUM CRIT (monitor exit 2): sum over 3 portfolios of capital + lockedMm = 1000009 but Dex.totalCapital (C) = 1000000 (delta 9) [slot 521]"
+   "detail": "CONS_CAPITAL_SUM CRIT (monitor exit 2): sum over 3 portfolios of capital + lockedMm = 1000009 but Dex.totalCapital (C) = 1000000 (delta 9) [slot 522]"
   },
   {
    "id": "10.portfolio-capital+9.restored",
@@ -235,7 +245,7 @@
   {
    "id": "10.launcher-elf-bitflip",
    "ok": true,
-   "detail": "INTEG_HASH_MISMATCH CRIT (monitor exit 2): launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 96)"
+   "detail": "INTEG_HASH_MISMATCH CRIT (monitor exit 2): launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 95)"
   },
   {
    "id": "10.launcher-elf-bitflip.restored",
@@ -248,9 +258,9 @@
    "detail": "KEEPER_FILE_STALE CRIT: health file is 400s old (crit at 120s): the keeper is down or hung (RB-1)"
   }
  ],
- "passed": 49,
+ "passed": 51,
  "failed": 0,
- "txCount": 23,
+ "txCount": 25,
  "keeperCranks": {
   "landed": 1,
   "failed": 0

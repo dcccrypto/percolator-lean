@@ -34,8 +34,10 @@ Every incident gets a log: copy the `mon --format json` output at start and end 
 Times are UTC. A slot is ~0.4 s.
 
 ## Where the lever and its limits are (read once)
-- `halt = 1` on a market's FeedRelay stops pushes and cranks. The Core mark then ages. While `age <= maxStaleness` the market is reduce-only
-  (closes work, opens / liquidations / hand-offs are refused). Past `maxStaleness`, anyone may run Core Op 14 and the market winds down at the last mark.
-- A halt freezes the mark, so liquidations act at the frozen mark until `maxStaleness` and are refused after it: halting trades price-correct liquidation for stopping new risk.
-- `SetHalt(0)` before `maxStaleness` resumes trading. After wind-down starts there is no way back for that market.
+What a halt does, from the Core source (`Percolator/Core/Kernels.lean:113-117` `checkOracleFresh`: `age <= maxStaleness`, called by opens at `:956` and hand-offs at `:1068`; `TradeAndLiqOps.lean:205` for liquidation) and from the drill logs (`ops/drills/evidence/*/drill.log`):
+- `halt = 1` on a market's FeedRelay makes Push and Crank refuse (961). That **freezes the mark** and lets the oracle age grow. A halt does **not** make the market reduce-only: Core never reads the halt bit.
+- **The window: oracle age `<= maxStaleness`.** Opens, closes and liquidations all keep working, at the frozen mark. Anyone can still open or increase positions. The window is `maxStaleness - age` slots at the moment of the halt (the age already counts from the last landed crank, not from the halt), at most `maxStaleness` slots: 600 slots = 4 min, 9000 slots (the Core maximum) = 1 h.
+- **After the window (`age > maxStaleness`, strictly):** opens, hand-offs and liquidations are refused (106 `oracleStale`); closes and withdrawals still work; anyone may run Op 14 and wind the market down at the last mark (RB-5). Drill: at age 303 of 300 an open failed with 106 and a close landed (`7.open-refused-106`, `7.close-works-while-stale`). Liquidation was **not** exercised in the drill; it is read from the source.
+- So a halt is a "freeze the price" lever, **not** a "stop new risk now" lever. For the whole window users can open new risk against a price that is no longer moving. Nothing shortens the window: a landed crank would reset the age (which a halt prevents) and there is no admin opcode to pause a market. What the operator does in the window is in RB-4 step 4b.
+- `SetHalt(0)` while `age <= maxStaleness` resumes cranking and the mark catches up at the clamp rate. After wind-down starts there is no way back for that market.
 - Markets that read a Pyth feed directly (no relay) have NO halt lever: only the stale-oracle path applies (RB-2).

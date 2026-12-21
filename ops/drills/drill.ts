@@ -232,9 +232,19 @@ async function main() {
   const mAck = monitor("after-halt-acked", ["--ack-halted", RELAYCFG.toBase58()]);
   const ra = mAck.find("RELAY_HALTED_ACKED", `market-${MKT_ID}`); check("6.monitor-ack", !!ra && ra.severity === "WARN" && !mAck.find("RELAY_HALTED", `market-${MKT_ID}`), `acknowledged halt is ${ra?.severity} (a known, tracked state), not an unexplained CRIT`);
   check("6.conservation-ok-after-halt", !!mHalt.find("CONS_OK") && !(mHalt.rep.results.some((x: any) => x.check === "conservation" && x.severity !== "OK")), "conservation still OK after the halt: halting touches no funds");
-  // within maxStaleness the market is still tradeable: halt = reduce-only only after the mark ages out
+  // A halt does NOT make the market reduce-only (Core never reads the halt bit): inside the window (age <= maxStaleness) opens still land at the frozen mark.
+  // Open a quarter more, then close it again so the later steps (OI == Q) are unchanged.
   const a0 = await age();
   log(`   oracle age at halt +0: ${a0} slots of ${MAX_STALE}`);
+  if (a0 < Number(MAX_STALE) - 60) {
+    const qIn = Q / 4n;
+    try {
+      await send("6.open-in-window", [sdk.refreshLeg(P, { dex: DEX, market: MKT, portfolio: pfl.alice }), sdk.refreshLeg(P, { dex: DEX, market: MKT, portfolio: pfl.bob }), sdk.tradeOpen(P, { dex: DEX, market: MKT, longPortfolio: pfl.alice, longOwner: alice.publicKey, shortPortfolio: pfl.bob, shortOwner: bob.publicKey, qty: qIn })], [alice, bob]);
+      const mIn = await market(); check("6.open-lands-in-window-after-halt", mIn.oiLong === Q + qIn && mIn.oiShort === Q + qIn, `halted relay, oracle age ${await age()} <= ${MAX_STALE}: an open of ${qIn} LANDS at the frozen mark (OI ${mIn.oiLong}/${mIn.oiShort}); the halt is not reduce-only`);
+      await send("6.close-in-window", [sdk.tradeClose(P, { dex: DEX, market: MKT, longPortfolio: pfl.alice, longOwner: alice.publicKey, shortPortfolio: pfl.bob, shortOwner: bob.publicKey, qty: qIn })], [alice, bob]);
+      const mBack = await market(); check("6.close-in-window", mBack.oiLong === Q && mBack.oiShort === Q, `and the same quantity closes again: OI back to ${mBack.oiLong}/${mBack.oiShort}`);
+    } catch (e: any) { check("6.open-lands-in-window-after-halt", false, `open inside the window was refused: ${e.rec?.name ?? e.message}`); }
+  } else log(`   window too short to rehearse an open (age ${a0} of ${MAX_STALE}): skipped`);
 
   // ============================================================ 7. let maxStaleness lapse
   log("=== 7. maxStaleness lapses");

@@ -1,15 +1,22 @@
 {
-  "at": "2026-12-21T07:33:54.265Z",
-  "slot": "524",
-  "unixTimestamp": "1797838433",
+  "at": "2026-12-21T09:19:34.762Z",
+  "slot": "526",
+  "unixTimestamp": "1797844774",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 2,
+  "rpcCalls": 3,
   "worst": "CRIT",
   "counts": {
     "OK": 0,
     "WARN": 0,
     "CRIT": 2
   },
+  "ran": [
+    "rpc",
+    "keeper",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "keeper",
@@ -18,7 +25,7 @@
       "subject": "keeper:health-relay.json",
       "reason": "health file is 400s old (crit at 120s): the keeper is down or hung (RB-1)",
       "data": {
-        "file": "/var/folders/jx/x5bpc0ys1l1705wq3lgl_l_h0000gn/T/drill-work.0OMFqz/health-relay.json",
+        "file": "/var/folders/jx/x5bpc0ys1l1705wq3lgl_l_h0000gn/T/drill-work.h610lx/health-relay.json",
         "fileAgeSec": 400,
         "code": 0,
         "uptimeSec": 1
@@ -31,7 +38,7 @@
       "subject": "keeper:health-relay.json/crank",
       "reason": "last successful crank tick was 400s ago (crit at 300s)",
       "data": {
-        "file": "/var/folders/jx/x5bpc0ys1l1705wq3lgl_l_h0000gn/T/drill-work.0OMFqz/health-relay.json",
+        "file": "/var/folders/jx/x5bpc0ys1l1705wq3lgl_l_h0000gn/T/drill-work.h610lx/health-relay.json",
         "fileAgeSec": 400,
         "code": 0,
         "uptimeSec": 1,

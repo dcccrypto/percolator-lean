@@ -26,13 +26,19 @@ export async function checkFreshness(ctx) {
   const clock = await ctx.clock();
   const relays = await ctx.relayCfgs();
   const relayChecked = new Set(), relayRes = [];
+  // A market that was ACTIVE on the previous pass and is now missing from getProgramAccounts (filtered out, dropped by the node, closed) was not
+  // evaluated: its price alerts must stay as they are, not RESOLVE. Needs the state file; a WARN PRICE_MARKET_VANISHED says what happened.
+  out.notEvaluated = [];
+  const seenState = ((ctx.state.freshness ??= {}).seen ??= {});
   for (const { label, dex } of ctx.cfg.dexes) {
     const { markets } = await ctx.markets(dex);
     let fresh = 0, considered = 0;
+    const nowSeen = {}, prevSeen = seenState[dex] ?? {};
     for (const m of markets) {
       if (m.status !== STATUS.ACTIVE) continue;
       considered++;
       const subject = `${label}/market-${m.marketId}`;
+      nowSeen[m.pubkey] = subject;
       const ms = m.maxStaleness, age = clock.slot > m.lastOracleSlot ? clock.slot - m.lastOracleSlot : 0n;
       const relay = relays.byMarket.get(m.pubkey) ?? null;
       const data = { market: m.pubkey, marketId: m.marketId, ageSlots: age, maxStaleness: ms, slot: clock.slot, relay: relay?.pubkey ?? null };
@@ -46,6 +52,13 @@ export async function checkFreshness(ctx) {
       else fresh++;
       if (relay && !relayChecked.has(relay.pubkey)) { relayChecked.add(relay.pubkey); relayRes.push(...(await relaySource(ctx, relay, subject, clock))); }
     }
+    for (const [pk, subject] of Object.entries(prevSeen)) {
+      if (pk in nowSeen || markets.some((m) => m.pubkey === pk)) continue; // still there (maybe no longer ACTIVE: that is a state change the state check reports)
+      out.push(warn(C, "PRICE_MARKET_VANISHED", subject, `market ${pk} was ACTIVE on the previous pass but is not in the getProgramAccounts answer for Dex ${dex.slice(0, 8)}: its freshness was not evaluated and its price alerts are left as they are (RPC filtering a result out, or the account is gone)`, { market: pk, dex }));
+      out.notEvaluated.push({ code: "*", subject }, { code: "*", subject: `${subject}/relay` });
+      nowSeen[pk] = subject; // stays "unknown" until it is back (or an operator clears the state file)
+    }
+    seenState[dex] = nowSeen;
     if (considered) out.push(ok(C, "PRICE_OK", label, `${fresh}/${considered} active markets inside the price age thresholds (slot ${clock.slot})`, { fresh, considered, slot: clock.slot }));
   }
   out.push(...mergeBySource(relayRes));

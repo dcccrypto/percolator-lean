@@ -1,25 +1,33 @@
 {
-  "at": "2026-12-21T07:33:50.535Z",
-  "slot": "497",
-  "unixTimestamp": "1797838427",
+  "at": "2026-12-21T09:19:30.861Z",
+  "slot": "498",
+  "unixTimestamp": "1797844767",
   "rpcHost": "http://127.0.0.1:28899",
-  "rpcCalls": 23,
+  "rpcCalls": 24,
   "worst": "CRIT",
   "counts": {
     "OK": 1,
     "WARN": 0,
     "CRIT": 1
   },
+  "ran": [
+    "rpc",
+    "conservation",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
   "results": [
     {
       "check": "conservation",
       "code": "CONS_MARKET_SUM",
       "severity": "CRIT",
-      "subject": "dex:6MR4cqG6",
-      "reason": "sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 508]",
+      "subject": "dex:EHUoPAm4",
+      "reason": "sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 509]",
       "data": {
-        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
-        "slot": "508",
+        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
+        "slot": "509",
         "bucket": "I",
         "field": "insurance",
         "got": "5",

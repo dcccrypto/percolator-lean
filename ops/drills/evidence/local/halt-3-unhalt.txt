@@ -1,6 +1,8 @@
 exit 0
-{"event":"plan","cluster":"localnet","action":"UNHALT","mode":"SEND","guardian":"D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk","relays":[{"cfg":"FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa","market":"EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS","marketId":"1","haltNow":1}],"alreadyInState":[]}
-{"event":"simulate","tx":0,"relays":1,"ok":true,"err":null,"unitsConsumed":327,"logsTail":["Program CxWUsNJD84gqnKQYgiFXP5xH97BK1aJ34mfSMwFyAQbR invoke [1]","Program log: 0x7a, 0x0, 0x0, 0x0, 0x0","Program CxWUsNJD84gqnKQYgiFXP5xH97BK1aJ34mfSMwFyAQbR consumed 327 of 200000 compute units","Program CxWUsNJD84gqnKQYgiFXP5xH97BK1aJ34mfSMwFyAQbR success"]}
-{"event":"sent","tx":0,"signature":"3fQgaBG5R7XLBtiwYDNqage2VTgdkVhHrTy61in8QkrVfMCqLna4tbPsiJWJt3Cg2RVik6Hx7r8Ynrh8J5hdmQKH"}
-{"event":"verified","cfg":"FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa","halt":0,"ok":true}
+{"event":"plan","cluster":"localnet","action":"UNHALT","mode":"SEND","rpcHost":"http://127.0.0.1:28899","guardian":"AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU","relays":[{"cfg":"Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u","market":"CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM","marketId":"1","haltNow":1}],"alreadyInState":[]}
+{"event":"simulate","tx":0,"relays":1,"ok":true,"err":null,"unitsConsumed":327,"logsTail":["Program F39PvimRdo4aodZjhJmG8kJ2PVihFVGUVGEJJMYoBM14 invoke [1]","Program log: 0x7a, 0x0, 0x0, 0x0, 0x0","Program F39PvimRdo4aodZjhJmG8kJ2PVihFVGUVGEJJMYoBM14 consumed 327 of 200000 compute units","Program F39PvimRdo4aodZjhJmG8kJ2PVihFVGUVGEJJMYoBM14 success"]}
+{"event":"sending","tx":0,"relays":1,"note":"signed SetHalt is being sent now; if this process is interrupted after this line, check the relay cfgs before doing anything else"}
+{"event":"sent","tx":0,"signature":"3u8z6wSDas8Z7rvtJdk8KKeavmpRi4tFYkgmpdzxdUgpfu4A8qu66kvgKdkRLxN73deUHYbbebpQSQq9d6ioGNcH"}
+{"event":"confirming","tx":0,"signature":"3u8z6wSDas8Z7rvtJdk8KKeavmpRi4tFYkgmpdzxdUgpfu4A8qu66kvgKdkRLxN73deUHYbbebpQSQq9d6ioGNcH","note":"waiting up to 60 s for confirmation; the transaction is already sent, Ctrl-C does not cancel it"}
+{"event":"verified","cfg":"Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u","halt":0,"ok":true}
 {"event":"done","ok":true,"sent":true}

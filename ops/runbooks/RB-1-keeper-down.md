@@ -1,7 +1,7 @@
 # RB-1 Keeper down / stalled / out of gas
 **Alerts:** `KEEPER_FILE_*`, `KEEPER_CODE_*`, `KEEPER_LAST_OK_*`, `KEEPER_ERRORS_*`, `KEEPER_STALE_MARKETS`, `FEEPAYER_*`. **Who:** on call. Decider only if step 6 is reached.
 
-**Protocol guarantee:** nothing in custody depends on the keeper. Without cranks the Core mark ages; at `maxStaleness` opens are refused (reduce-only) and anyone may wind the market down (Op 14). Cranks, Push and Op 14 are permissionless: anybody can run the keeper's job.
+**Protocol guarantee:** nothing in custody depends on the keeper. Without cranks the Core mark ages; once the age exceeds `maxStaleness` opens are refused (reduce-only) and anyone may wind the market down (Op 14). Cranks, Push and Op 14 are permissionless: anybody can run the keeper's job.
 **Operator action:** get prices and liquidations flowing again before maxStaleness (RB-2 has the clock).
 
 1. Read the alert reason, then `mon`. Note which of `KEEPER_FILE_*` / `KEEPER_LAST_OK_*` / `FEEPAYER_*` fired and the smallest `maxStaleness` among relay markets (the `PRICE_*` lines): that is your time budget.
