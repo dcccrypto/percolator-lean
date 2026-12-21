@@ -95,7 +95,7 @@ fn a1b_netted_close_with_effective_size() {
 
 #[test]
 fn a1c_mode1_close_with_raw_basis() {
-    run("a1c-mode1-close-raw-basis", file!(), Expect::FailOn(&["the close lands", "bob holds no position after the close"]), &["core_percolator"], |sc| {
+    run("a1c-mode1-close-raw-basis", file!(), Expect::FailOn(&["bob holds no position after the close"]), &["core_percolator"], |sc| {
         let a = adl_state(sc);
         // mode 1 takes (long holder, short holder)
         let r = sc.w.trade(a.m, a.dave, a.bob, TRADE_CLOSE, 100 * POS_SCALE);
@@ -103,7 +103,8 @@ fn a1c_mode1_close_with_raw_basis() {
             Ok(_) => sc.note("tx landed"),
             Err(f) => sc.note(format!("tx reverted: {:?}", f.code)),
         }
-        sc.expect_ok("the close lands", r);
+        // the defect on this path is a revert: Core caps a mode-1 close at the effective size (103)
+        sc.expect_err("mode-1 close with qty = raw basis reverts 103 (closeCap)", r, Some(103));
         position_after(sc, &a, "after mode-1 close, qty=raw");
     });
 }

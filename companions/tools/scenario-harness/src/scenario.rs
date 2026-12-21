@@ -11,7 +11,7 @@ pub enum Expect {
     Pass,
     /// The scenario is expected to FAIL because it reproduces a defect (see the scenario's doc comment).
     Fail,
-    /// Like `Fail`, but only the named expectations (name prefixes) may fail, each must fail, and no invariant may be violated.
+    /// Like `Fail`, but only the named expectations (exact names) may fail, each must fail, and no invariant may be violated.
     /// Any other failure (setup error, a different step reverting) turns the test red, and so does a fix of the defect.
     FailOn(&'static [&'static str]),
 }
@@ -142,8 +142,8 @@ pub fn run(id: &'static str, file: &str, expect: Expect, needs: &[&str], body: i
     let mut precise = true;
     if let Expect::FailOn(names) = expect {
         let failed: Vec<&str> = sc.results.iter().filter(|r| !r.1).map(|r| r.0.as_str()).collect();
-        let all_listed = failed.iter().all(|f| names.iter().any(|n| f.starts_with(n)));
-        let each_failed = names.iter().all(|n| failed.iter().any(|f| f.starts_with(n)));
+        let all_listed = failed.iter().all(|f| names.iter().any(|n| *f == *n));
+        let each_failed = names.iter().all(|n| failed.iter().any(|f| *f == *n));
         precise = all_listed && each_failed && sc.w.violations.is_empty();
         if !precise {
             eprintln!("{id}: expected exactly {:?} to fail, failed: {:?}, invariant violations: {:?}", names, failed, sc.w.violations);
