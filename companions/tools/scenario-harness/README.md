@@ -83,6 +83,11 @@ A violation is recorded (not a panic) and makes the scenario FAIL with the step 
 
 * `feedrelay`: `FeedRelayStack::deploy` (relay PDA is the Core oracle authority), `set_feed_price`, `crank`, `halt`.
 * `risk`: `RiskStack` for RiskController v8c and option B (see the module docs).
+* `launcher`: `LauncherStack` (InitLauncher, LaunchMarket, Distribute, Activate, BindVault builders and parsers).
+* `buffertranche`: `BtStack` = a Launcher-launched market (IM kind-1 pool as buffer authority, OracleAdapter priced) + BufferTranche.
+* `custody`: `CustodyStack` (Open, Trade, Withdraw, Close, Transfer/sale commitments, liquidation helpers).
+* `earn`: `EarnStack` (PercolatorVault + EarnTranche, `deploy_on` an existing market; zero-sum gain/loss fixture).
+* `compose`: `attach_rc_to_launched` (RC on a Launcher market through the Launcher-record InitRisk route).
 
 ## Scenario index
 
@@ -94,5 +99,6 @@ A violation is recorded (not a panic) and makes the scenario FAIL with the step 
   `companions/client`. A wrong offset shows as a reverted tx or a conservation failure, never as a silent pass.
 * Token accounts and mints are written directly into the bank (as `svm-runner` does); the Dex vault is created by Core's `InitDex`.
 * Prices come from Core Op 4 (keypair oracle) or FeedRelay with a mock Pyth push account. Real Pyth/Hermes accounts are not modelled.
-* The Launcher, BetaGate, BufferTranche, PositionCustody, LongTailVault and EarnTranche ELFs are loaded and smoke-run (S10) but have
-  no scenario driver yet.
+* BetaGate and LongTailVault have no scenario driver (they load, S10). Composition scenarios: C1 FeedRelay + RC, C2 Launcher +
+  BufferTranche + RC (v8c and option B), C3 Launcher + BufferTranche + PositionCustody, C4 Launcher + BufferTranche + EarnTranche.
+* Earn gain/loss and the PV exit gate (E5d) use account-write fixtures (documented in the test); every other invariant is still checked.
