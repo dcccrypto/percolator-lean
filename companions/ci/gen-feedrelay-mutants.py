@@ -73,7 +73,7 @@ def exec_lines(lines):
 
 STR = re.compile(r'"(?:[^"\\]|\\.)*"')
 CMP_RE = re.compile(r'<=|>=|==|!=|(?<![<>=!:\-|&])<(?![<>=\-|])|(?<![<>=!:\-|&])>(?![<>=\-|])')
-LOG_RE = re.compile(r'&&|\|\|(?!\|)')
+LOG_RE = re.compile(r'(?<!&)&&(?!&)|(?<!\|)\|\|(?!\|)')   # not the bitwise &&& and |||
 IF_RE = re.compile(r'\bif\b(?!\s*let\b)(.*?)\bthen\b')
 ARI_RE = re.compile(r'(?<=[\w\)\]]) ([+\-]) (?=[\w\(])')
 NEG_RE = re.compile(r'(?<![\w!])!(?=[\w\(])')

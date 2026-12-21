@@ -62,6 +62,8 @@ def gen_one(mid, d):
 def do_build(row, spans):
     try:
         _do_build(row, spans)
+    except Exception as e:
+        record(row[0], 'build', 'ERROR', repr(e)[:200])
     finally:
         LD = C + '/.lake/build/lib/lean/Companions/Variants'
         for e in ('olean', 'ilean'):
@@ -131,6 +133,8 @@ def run_suite(mid, test, slot, tag):
             txt = open(log, errors='replace').read()
             fails = [x for x in re.findall(r'^FAIL (\S+?):', txt, re.M) if x not in IGNORE]
             if fails: verdict = ('KILLED', fails[0])
+            elif re.search(r'(FEEDRELAY|ATTACKER) E2E: \d+ ok / \d+ failed \(fatal\)', txt):
+                oks = re.findall(r'^ok\s+(\S+?):', txt, re.M); verdict = ('KILLED', 'FATAL after ' + (oks[-1] if oks else 'start'))
             elif re.search(r'(FEEDRELAY|ATTACKER) E2E: \d+ ok / \d+ failed', txt): verdict = ('SURVIVED', re.search(r'(\d+) ok / (\d+) failed', txt).group(0))
             else: verdict = ('INFRA', (re.findall(r'FAILED: .*', txt) or ['no verdict'])[-1][:100])
             break
