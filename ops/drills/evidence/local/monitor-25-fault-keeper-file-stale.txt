@@ -1,0 +1,3 @@
+worst=CRIT OK 0 WARN 0 CRIT 2 slot 534 exit 2
+CRIT KEEPER_FILE_STALE        keeper:health-relay.json  health file is 400s old (crit at 120s): the keeper is down or hung (RB-1)
+CRIT KEEPER_LAST_OK_CRIT      keeper:health-relay.json/crank  last successful crank tick was 400s ago (crit at 300s)

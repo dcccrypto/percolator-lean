@@ -1,0 +1,58 @@
+{
+  "at": "2026-12-21T10:53:55.599Z",
+  "slot": "491",
+  "unixTimestamp": "1797850435",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 18,
+  "worst": "CRIT",
+  "counts": {
+    "OK": 1,
+    "WARN": 0,
+    "CRIT": 2
+  },
+  "ran": [
+    "rpc",
+    "conservation",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_SUM",
+      "severity": "CRIT",
+      "subject": "dex:2Zvdtrtc",
+      "reason": "C + I + R + F + B = 4750000 but V = 4750007 (delta -7): C 1000000 I 0 R 0 F 3750000 B 0 [slot 490]",
+      "data": {
+        "dex": "2ZvdtrtcLtpVJXuYPxp71PXTfKXRG7b17KkTLfNFXDrT",
+        "slot": "490",
+        "delta": "-7"
+      }
+    },
+    {
+      "check": "conservation",
+      "code": "CONS_VAULT_SHORT",
+      "severity": "CRIT",
+      "subject": "dex:2Zvdtrtc",
+      "reason": "SPL vault holds 4750000 but V = 4750007: the vault is SHORT by 7 [slot 490]",
+      "data": {
+        "dex": "2ZvdtrtcLtpVJXuYPxp71PXTfKXRG7b17KkTLfNFXDrT",
+        "slot": "490",
+        "delta": "-7"
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}
