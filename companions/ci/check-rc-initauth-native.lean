@@ -92,7 +92,7 @@ def recAcc (b : Brk) : Acc :=
       (40, if b == .market then kOther else kMkt), (72, if b == .creator then kCreator else kPayer)] }
 
 def base (recipient : List UInt8) (rec : Option Acc) (payerSigns : Bool := true) : List Acc :=
-  [{ key := kCfg, owner := kPROG, signer := true, writable := true, dlen := CfgOff.size.toNat },
+  [{ key := kCfg, owner := kPROG, signer := true, writable := true, dlen := CfgOff.sizeA.toNat },
    { key := kPayer, owner := keyOf 0, signer := payerSigns },
    { key := kPerc, owner := keyOf 0, exec := true },
    { key := kDex, owner := kPerc, writable := true, dlen := Percolator.Dex.size.toNat, patches := [(0, u32le Percolator.MAGIC_DEX)] },

@@ -1,0 +1,19 @@
+  ELF .so size : 105960 bytes
+  output       : build/risk_8fnofillrange.so
+  ELF .so size : 104896 bytes
+  output       : build/risk_8fnocharge.so
+  ELF .so size : 106008 bytes
+  output       : build/risk_8floonly.so
+  ELF .so size : 106120 bytes
+  output       : build/risk_8fhionly.so
+  ELF .so size : 106104 bytes
+  output       : build/risk_8fnospreadmask.so
+  ELF .so size : 105400 bytes
+  output       : build/risk_8ffillnoextend.so
+  ELF .so size : 105816 bytes
+  output       : build/risk_8fnodrainrange.so
+error: Companions/Variants/Rc8fHiUntag.lean:1853:66: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached
+error: Companions/Variants/Rc8fHiUntag.lean:1833:0: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached
+error: build failed
+error: failed to import Lean module 'Companions.Variants.Rc8fHiUntag': object file '.lake/build/lib/lean/Companions/Variants/Rc8fHiUntag.olean' of module Companions.Variants.Rc8fHiUntag does not exist
+hint: run `lake build` first so the module .olean is up to date

@@ -1,0 +1,48 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[09:09:31 +0s] [0] clean state
+[09:09:31 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[09:09:31 +0s]     RISK_SO: f23497600d508648257f86a7eb0dde7a1562eb233bff281675e9a8cc16c5a223 102616 B (/tmp/v8e/mut/risk_8ereqlive.so)
+[09:09:31 +0s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/tmp/v8e/elfs/ltv-ad3be625.so)
+[09:09:31 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/v8e/elfs/feedrelay-a9397645.so)
+[09:09:31 +0s]     file: 0c37e59254480fb6cb574dec6c8ee0f85b9f0e6def996f4feb3057f5539d9580 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/e2e/v8/rc-ratchet-e2e.ts)
+[09:09:31 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/client/ltv.ts)
+[09:09:31 +0s]     file: 8525401a5c68485924c71e2b01d2eedceaea7dc84f4cfa714cb2f11f6692c5d2 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/client/risk.ts)
+[09:09:31 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/client/risk-exit.ts)
+[09:09:31 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/client/risk-plan.ts)
+[09:09:31 +0s]     file: bd30b4fab61bb958cae0f1491d91416ead63d61c3908827e438a9ebae944123d (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/client/feedrelay.ts)
+[09:09:31 +0s] [2] local simnet on :19892
+[09:09:32 +1s] [3] Toly deploy runbook
+[09:10:08 +37s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/e2e/out/ltvrc-v8e-mutb-Rc8eReqLive/manifest.json
+[09:10:08 +37s] [4] deploy RC, LTV, FeedRelay
+[09:10:10 +39s]     risk program HCZhHnyxpAGy5v6phzqBTfdhAeVxjQM1bJbAQda6oQ1R (f23497600d508648...)
+[09:10:12 +41s]     ltv program 5QwmRWYFB8wLQseB2EAeyhguGq516gsVRSnrCqdjmHDn (ad3be625f013891b...)
+[09:10:15 +44s]     feedrelay program 4UaMxhCtGteqDqwH4aekarax8FsH5ZWQtSQZUvQB42Np (a9397645897d08c0...)
+[09:10:15 +44s] [5] v8/rc-ratchet-e2e.ts
+rc-ratchet e2e: RPC http://127.0.0.1:19892 core kQetpnnz8X6wS66adGm7jPNugLgBpo1ByuXzSW8XWaL risk HCZhHnyxpAGy5v6phzqBTfdhAeVxjQM1bJbAQda6oQ1R ltv 5QwmRWYFB8wLQseB2EAeyhguGq516gsVRSnrCqdjmHDn relay 4UaMxhCtGteqDqwH4aekarax8FsH5ZWQtSQZUvQB42Np
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 f23497600d508648257f86a7eb0dde7a1562eb233bff281675e9a8cc16c5a223 (102616 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   PRW1.first-withdrawal-to-the-bound: opens LANDED/LANDED; V 2006.00, p0 100000000 (mark 100000000), model headroom 483.59; withdraw aMax 483599990 (483.59): LANDED, took 483599990; 1 more atom: 1029
+FAIL PRW2.0.withdrawal-after-down-move-admits-0: mark 84000000: aMax 243584000 (1 atom: 1029) LANDED, took 243584000; V 1278.81 live req 1278816010 eq 1278816010; p0 100000000: req 1522400010 eq 1278816010
+FAIL PRW2.1.withdrawal-after-down-move-admits-0: mark 70560000: aMax 204610560 (1 atom: 1029) LANDED, took 204610560; V 1074.20 live req 1074205450 eq 1074205450; p0 100000000: req 1522400010 eq 1074205450
+FAIL PRW2.2.withdrawal-after-down-move-admits-0: mark 59270000: aMax 171878960 (1 atom: 1029) LANDED, took 171878960; V 902.32 live req 902326490 eq 902326490; p0 100000000: req 1522400010 eq 902326490
+FAIL PRW2.3.withdrawal-after-down-move-admits-0: mark 49790000: aMax 144323520 (1 atom: 1029) LANDED, took 144323520; V 758.00 live req 758002970 eq 758002970; p0 100000000: req 1522400010 eq 758002970
+FAIL PRW2.4.withdrawal-after-down-move-admits-0: mark 41820000: aMax 121335280 (1 atom: 1029) LANDED, took 121335280; V 636.66 live req 636667690 eq 636667690; p0 100000000: req 1522400010 eq 636667690
+FAIL PRW2t.later-take-is-zero: taken after the first: 243584000 + 204610560 + 171878960 + 144323520 + 121335280 = 885732320 (885.73); first 483.59; total 1369.33 (RC 54f02ed6 + LTV v6: 1,369.33 of 2,006)
+FAIL PRW3.holders-full-closes-at-119: mark -> 119000000 in 71 cranks (+19% vs the anchor 100); V 636.66; alice 107 (long 20000000), bob 107 (short 20000000)
+ok   PRW5.conservation: SPL 62325667690 == V 62325667690 == C+I+R+F+B 62325667690
+FAIL PWT1.first-withdrawal-after-fall-bounded-by-the-headroom-at-p0: p0 100000000 stored at the opens (headroom there 483.59); mark -> 84000000: live headroom (client model) 727.18, at p0 483.59; withdraw aMax 727183990: LANDED, took 727183990, 1 atom more: 1029
+ok   PWT3.holders-full-closes-at-119: alice LANDED (flat), bob LANDED (flat)
+ok   PWT5.conservation: SPL 123608483700 == V 123608483700 == C+I+R+F+B 123608483700
+ok   Z.conservation-end: SPL 123608483700 == V 123608483700 == C+I+R+F+B 123608483700
+
+RC-RATCHET E2E: 10 ok / 8 failed / 0 info
+[09:12:26 +175s] LTV-RCV8 E2E (v8e-mutb-Rc8eReqLive): RED in 175s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/e2e/out/ltvrc-v8e-mutb-Rc8eReqLive; log /Users/khubair/leanmig/lanes/beta-accept/wt-rc-anchor/companions/e2e/out/run-ltvrc-v8e-mutb-Rc8eReqLive-20261219-090931.log

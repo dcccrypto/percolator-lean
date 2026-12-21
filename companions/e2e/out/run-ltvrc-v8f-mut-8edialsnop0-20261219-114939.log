@@ -1,0 +1,40 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:49:39 +0s] [0] clean state
+[11:49:39 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:49:39 +0s]     RISK_SO: 1925eb70ee48e7878052838eeca14f6acf4f4a0ff52d6d42d78eee5f612bc5e5 105560 B (/tmp/v8f/mut/risk_8edialsnop0.so)
+[11:49:39 +0s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/tmp/v8f/elfs/ltv-ad3be625.so)
+[11:49:39 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/v8f/elfs/feedrelay-a9397645.so)
+[11:49:39 +0s]     file: 189502109b04eeee70a3aab40f4f37c368e3859f0142dd0e30ccab2f73602ed2 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/v8/rc-ratchet-e2e.ts)
+[11:49:39 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/ltv.ts)
+[11:49:39 +0s]     file: 5a84c34b7d0eab76d5a1d0cf597b6736a58197191b46fac9050d1a458d5feb28 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk.ts)
+[11:49:39 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk-exit.ts)
+[11:49:39 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk-plan.ts)
+[11:49:39 +0s]     file: c6e5ca7c6d238fb7fba81e83146d76a1f6985977e81e6f3f1b918aad828d5842 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/feedrelay.ts)
+[11:49:39 +0s] [2] local simnet on :19921
+[11:49:40 +1s] [3] Toly deploy runbook
+[11:50:15 +36s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/ltvrc-v8f-mut-8edialsnop0/manifest.json
+[11:50:15 +36s] [4] deploy RC, LTV, FeedRelay
+[11:50:17 +38s]     risk program 6wMiBnSakjQfyR61mBcdikMNnrcovEZeMdN6mxiA33XQ (1925eb70ee48e787...)
+[11:50:19 +40s]     ltv program 4oxVwXNf3wtbb5VFfwPn6tx86TvbowxjLtaKRDFLyTXp (ad3be625f013891b...)
+[11:50:21 +42s]     feedrelay program E5uRTSRJfP1BsPSWDjHMErXjLMFc28E7xyhHfj3wJWns (a9397645897d08c0...)
+[11:50:21 +42s] [5] v8/rc-ratchet-e2e.ts
+rc-ratchet e2e: RPC http://127.0.0.1:19921 core 4od4t9UvmJKDqj9hcqQoovasJ255KBkxfTKbvHWwb7ei risk 6wMiBnSakjQfyR61mBcdikMNnrcovEZeMdN6mxiA33XQ ltv 4oxVwXNf3wtbb5VFfwPn6tx86TvbowxjLtaKRDFLyTXp relay E5uRTSRJfP1BsPSWDjHMErXjLMFc28E7xyhHfj3wJWns
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 1925eb70ee48e7878052838eeca14f6acf4f4a0ff52d6d42d78eee5f612bc5e5 (105560 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   PSD1.sigma-raise-held-at-p0: p0 100000000, headroom 2483.59 at σ 2000; SetDials σ 3000 with the lock accounts: LANDED; σ 3000, p0 100000000, headroom 2023.39; mark -> 84000000: withdraw aMax 2023399990 (2023.39): LANDED, took 2023399990, 1 atom more: 1029
+ok   PSD5.conservation: SPL 63671600010 == V 63671600010 == C+I+R+F+B 63671600010
+FAIL PSD2.sigma-raise-refused-at-p0: alice 20 u long at 100 (p0 100000000); mark 84: LP withdrew 559.59 to its bound; σ 3000 would need live 1161.38 of 1442.40, at p0 1382.60 of 1122.40; SetDials σ 3000: LANDED (want 1035); σ now 3000
+ok   PSD6.conservation: SPL 95122000020 == V 95122000020 == C+I+R+F+B 95122000020
+ok   Z.conservation-end: SPL 95122000020 == V 95122000020 == C+I+R+F+B 95122000020
+
+RC-RATCHET E2E: 9 ok / 1 failed / 0 info
+[11:50:45 +66s] LTV-RCV8 E2E (v8f-mut-8edialsnop0): RED in 66s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/ltvrc-v8f-mut-8edialsnop0; log /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/run-ltvrc-v8f-mut-8edialsnop0-20261219-114939.log

@@ -1,0 +1,9 @@
+heavy: queued beta-v8f-axall (prio 8, 12 GB); 3 running, 18/44 GB in use
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+✔ [538/541] Built Companions.BufferTrancheVerify (14s)
+✔ [540/541] Built Companions.PositionCustodyVerify (27s)
+Build completed successfully (541 jobs).
+'Companions.StakeBufferModel.queued_exit_takes_loss' depends on axioms: [propext, Quot.sound]
+'Companions.StakeBufferModel.queued_exit_loss_exact' depends on axioms: [propext]
+axioms OK: 665 theorems, standard axioms only
+EXIT 0

@@ -238,7 +238,11 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st(); const p0 = x.mark;
-    check("RANCH.2.lock", a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)} to its lock: settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, lock mark p0 ${p0}`);
+    // v8e: under open records the withdrawal is also bounded by the lock at the stored p0 (set when the records opened,
+    // RANCH.0a; fills and SyncRec do not move it). The LP stops at whichever binds first: the live lock or the lock at p0,
+    // each within 1 USDC. Settled >= the stress lock is required either way.
+    const atLock = x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, atP0 = x.c.anchorP0 !== 0n && x.lm.lp.ok0 && x.lm.lp.eq0 - x.lm.lp.req0 <= 1_000_000n;
+    check("RANCH.2.lock", a.landed && x.lm.lp.eq >= x.lm.lp.reqS && (atLock || atP0), `LP withdraws ${fx(lo)} to its lock: settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, p0 ${x.c.anchorP0} (eq at p0 ${fx(x.lm.lp.eq0)}, req at p0 ${fx(x.lm.lp.req0)}; ${atLock ? "at the live lock" : atP0 ? "at the lock at p0" : "neither"}), mark ${p0}`);
     let fSum = 0n, sSum = 0n;
     for (let i = 1; i <= n1; i++) { const r = await maxFundStep(B.MK); fSum += r.f; sSum += r.step; }
     await fresh(B.MK); x = await B.st(); const pd = x.mark, kd = sSum + fSum;

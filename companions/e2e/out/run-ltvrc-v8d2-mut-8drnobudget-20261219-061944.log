@@ -1,0 +1,49 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[06:19:44 +0s] [0] clean state
+[06:19:44 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[06:19:44 +0s]     RISK_SO: e1155145dcc2fea4642cd340d07f4c66e4b244dba122250e024e29ba29743cc7 100648 B (/tmp/beta-v8d2/mut/risk_8drnobudget.so)
+[06:19:44 +0s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/Users/khubair/percolator-ops/ledger/council/2026-12-19-lean-ltv-r6/evidence/elfs/ltv-ad3be625.so)
+[06:19:44 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/Users/khubair/percolator-ops/ledger/council/2026-12-19-lean-ltv-r6/evidence/elfs/feedrelay-a9397645.so)
+[06:19:44 +0s]     file: 63287ce06f8dfe75add53037cdb6c425fe1be207dffb1143f56f4efbde8dd9d5 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/rc-ratchet-e2e.ts)
+[06:19:44 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[06:19:44 +0s]     file: 90b952a315555770c083f2c7111436d3dd14dfaf1cad56982aa2db2d04077265 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[06:19:44 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[06:19:44 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[06:19:44 +0s]     file: bd30b4fab61bb958cae0f1491d91416ead63d61c3908827e438a9ebae944123d (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[06:19:44 +0s] [2] local simnet on :29931
+[06:19:45 +1s] [3] Toly deploy runbook
+[06:20:20 +36s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d2-mut-8drnobudget/manifest.json
+[06:20:20 +36s] [4] deploy RC, LTV, FeedRelay
+[06:20:22 +38s]     risk program GrYBsg7g281PbobB6jpd9B3ys4xm5FwwujH7fJm9xTMW (e1155145dcc2fea4...)
+[06:20:24 +40s]     ltv program 71t137ysLPbEPns4ZcGAUkCZdR13NPV4CCEqwwyvbFdf (ad3be625f013891b...)
+[06:20:26 +42s]     feedrelay program DpscZYrPM1Yp1f4S8M2qpt7XDKSWs44tpbLy5dumNaUK (a9397645897d08c0...)
+[06:20:26 +42s] [5] v8/rc-ratchet-e2e.ts
+rc-ratchet e2e: RPC http://127.0.0.1:29931 core 68KtLwp6mtZThkxw98ikEfEtRqDDUdCxKMwoDr4uAa3y risk GrYBsg7g281PbobB6jpd9B3ys4xm5FwwujH7fJm9xTMW ltv 71t137ysLPbEPns4ZcGAUkCZdR13NPV4CCEqwwyvbFdf relay DpscZYrPM1Yp1f4S8M2qpt7XDKSWs44tpbLy5dumNaUK
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 e1155145dcc2fea4642cd340d07f4c66e4b244dba122250e024e29ba29743cc7 (100648 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   PRW1.first-withdrawal-to-the-budget: opens LANDED/LANDED; V 2006.00, anchor code 483599991; withdraw aMax 483599990 (483.59): LANDED, took 483599990; 1 more atom: 1029
+FAIL PRW2.0.withdrawal-after-down-move-admits-0: mark 84000000: aMax 243584000 (1 atom: 1029) LANDED, took 243584000; V 1278.81 live req 1278816010 eq 1278816010; code 483599991
+FAIL PRW2.1.withdrawal-after-down-move-admits-0: mark 70560000: aMax 204610560 (1 atom: 1029) LANDED, took 204610560; V 1074.20 live req 1074205450 eq 1074205450; code 483599991
+FAIL PRW2.2.withdrawal-after-down-move-admits-0: mark 59270000: aMax 171878960 (1 atom: 1029) LANDED, took 171878960; V 902.32 live req 902326490 eq 902326490; code 483599991
+FAIL PRW2.3.withdrawal-after-down-move-admits-0: mark 49790000: aMax 144323520 (1 atom: 1029) LANDED, took 144323520; V 758.00 live req 758002970 eq 758002970; code 483599991
+FAIL PRW2.4.withdrawal-after-down-move-admits-0: mark 41820000: aMax 121335280 (1 atom: 1029) LANDED, took 121335280; V 636.66 live req 636667690 eq 636667690; code 483599991
+FAIL PRW2t.later-take-is-zero: taken after the first: 243584000 + 204610560 + 171878960 + 144323520 + 121335280 = 885732320 (885.73); first 483.59; total 1369.33 (RC 54f02ed6 + LTV v6: 1,369.33 of 2,006)
+FAIL PRW3.holders-full-closes-at-119: mark -> 119000000 in 71 cranks (+19% vs the anchor 100); V 636.66; alice 107 (long 20000000), bob 107 (short 20000000)
+ok   PRW5.conservation: SPL 62325667690 == V 62325667690 == C+I+R+F+B 62325667690
+FAIL PRO1.records-open-readonly-cfg-refused: alice open; LP withdraw 1 USDC with the cfg read-only: LANDED (want 1029)
+ok   PRO2.records-open-writable-cfg-lands: the same with the cfg writable: LANDED
+ok   PRO3.flat-readonly-cfg-lands: alice closes: LANDED; LP withdraw 1 USDC, cfg read-only: LANDED
+ok   PRO5.conservation: SPL 94332667690 == V 94332667690 == C+I+R+F+B 94332667690
+ok   Z.conservation-end: SPL 94332667690 == V 94332667690 == C+I+R+F+B 94332667690
+
+RC-RATCHET E2E: 11 ok / 8 failed / 0 info
+[06:22:13 +149s] LTV-RCV8 E2E (v8d2-mut-8drnobudget): RED in 149s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d2-mut-8drnobudget; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-v8d2-mut-8drnobudget-20261219-061944.log

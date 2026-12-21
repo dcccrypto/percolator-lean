@@ -330,7 +330,7 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st();
-    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)} / ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0L)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.ok0 && x.lm.lp.head >= 0n && x.lm.lp.head <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock; A: the binding cohort end with the exit fee, headroom ${fx(x.lm.lp.head)}): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)} / ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0L)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
     const pushes = await pushDir(B.MK, (100_000_000n * (10_000n - o.drop)) / 10_000n); await fresh(B.MK);
     x = await B.st(); info(`${tag}4.after-drop`, `mark ${x.mark} (−${Number(o.drop) / 100}%, ${pushes} updates); LP settled ${fx(x.lm.lp.eq)} vs no-pad req ${fx(x.lm.lp.req0L)}; ${await B.lpStr()}`);
     const tb0 = await tokBal(al.tok);
@@ -382,7 +382,7 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st();
-    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0S)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.ok0 && x.lm.lp.head >= 0n && x.lm.lp.head <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock; A: the binding cohort end with the exit fee, headroom ${fx(x.lm.lp.head)}): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0S)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
     const pushes = await pushDir(B.MK, (100_000_000n * (10_000n + o.rise)) / 10_000n); await fresh(B.MK);
     x = await B.st(); info(`${tag}4.after-rise`, `mark ${x.mark} (+${Number(o.rise) / 100}%, ${pushes} updates); LP settled ${fx(x.lm.lp.eq)} vs no-pad req ${fx(x.lm.lp.req0S)}; ${await B.lpStr()}`);
     const tb0 = await tokBal(al.tok), tc0 = await tokBal(bo.tok);
@@ -413,7 +413,7 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st(); const p0 = x.mark;
-    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)}: ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)}, σ ${x.c.padBps}`);
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.ok0 && x.lm.lp.head >= 0n && x.lm.lp.head <= 1_000_000n, `LP withdraws ${fx(lo)} (headroom left ${fx(x.lm.lp.head)}): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)}, σ ${x.c.padBps}`);
     const n1 = await pushDir(B.MK, (p0 * (10_000n - swing)) / 10_000n); await fresh(B.MK);
     x = await B.st(); info(`${tag}4.after-fall`, `mark ${x.mark} (−${Number(swing) / 100}%, ${n1} updates); LP settled ${fx(x.lm.lp.eq)}; ${await B.lpStr()}`);
     await runExit(`${tag}5.mallory-takes-profit`, B, mal, `mallory's covered exit of her short 200 at −${Number(swing) / 100}% (LP long 105 -> short 95)`);
