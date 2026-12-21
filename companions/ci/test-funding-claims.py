@@ -553,7 +553,6 @@ must_fail("R17-5 a stale block label (line moved)", run(tmp_edit=spec_edit(lambd
 must_fail("R17-5 an unlabelled ```lean block", run(tmp_edit=spec_edit(lambda s_: s_ + "\n```lean\ntheorem zz : True := trivial\n```\n")), "without a `file:line` label")
 
 
-for b in bad: print("TEST FAIL:", b)
 # ---- r18 (council r17 #1, #2, #7): spec Markdown forms the checker reads differently from the reader; strip keeps line breaks and columns
 def spec_regen(fn):
     """spec edited in a temp tree, the lock regenerated from it with every new row PLAIN (a builder who registers the lines), then checked"""
@@ -587,5 +586,6 @@ strip_t("R18-7 strip-check: a TS line break hidden in a block comment (`return/*
 strip_t("R18-7 strip-check: a Lean line moved to another column behind a block comment", lambda: sc(ROOT, texts={FR: orig[FR].replace("\n  simp only [minFundDtOkNat, decide_eq_decide]; omega", "\n/-\n-/  simp only [minFundDtOkNat, decide_eq_decide]; omega", 1)}), True, "code changed")
 strip_t("R18-7 control: a same-width comment added at the end of a code line passes", lambda: sc(ROOT, texts={TS: orig[TS].replace("\n  return maxStaleness > w ? maxStaleness - w : 0n;", "\n  return maxStaleness > w ? maxStaleness - w : 0n; /* c */", 1)}), False)
 
+for b in bad: print("TEST FAIL:", b)
 print(f"funding-claims tests: {n - len(bad)} / {n} ok" + ("" if not bad else f" ({len(bad)} FAIL)"))
 sys.exit(1 if bad else 0)
