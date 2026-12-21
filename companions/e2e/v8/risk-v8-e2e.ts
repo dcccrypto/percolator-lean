@@ -432,6 +432,9 @@ async function main() {
     const a = { landed: lo > 0n, code: "burn" } as any;
     x = await B.st(); const p0 = x.mark;
     check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)}: ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)}, σ ${x.c.padBps}`);
+    // v8h: the burn above is a CHEAT state at the MODEL's lock, so the chain's own gate is probed here instead of the old bisected withdrawal: with the LP 0.1 USDC above the L* lock
+    // (W 105, L* 305), one more unit of LP exposure must be refused 1035 (lpCovers). A lock computed on W (Rc8LossW) has far more room and lands it.
+    { const pr = await attempt([B.tr(lg, false, 1n * U)], [lg.kp]); check(`${tag}3b.chain-lock-refuses-an-open`, !pr.landed && pr.code === RERR.lpLock, `mallory-side open of 1 unit with the LP at its L* lock: ${pr.landed ? "LANDED" : "refused " + pr.code} (want ${RERR.lpLock})`); }
     const n1 = await pushDir(B.MK, (p0 * (10_000n - swing)) / 10_000n); await fresh(B.MK);
     x = await B.st(); info(`${tag}4.after-fall`, `mark ${x.mark} (−${Number(swing) / 100}%, ${n1} updates); LP settled ${fx(x.lm.lp.eq)}; ${await B.lpStr()}`);
     await runExit(`${tag}5.mallory-takes-profit`, B, mal, `mallory's covered exit of her short 200 at −${Number(swing) / 100}% (LP long 105 -> short 95)`);

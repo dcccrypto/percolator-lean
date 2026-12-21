@@ -142,9 +142,12 @@ market losses (the lock covers them) and the Core trade fee, which the dials rul
   exec spread is what the LP earns back. With spread < fee a creator could run open/close loops through sybil takers and move LP principal to itself, each
   open re-anchoring the lock at the new mark, with no withdrawal. `dialsOk` therefore also requires `2 * tradeFeeBps <= spread` (InitRisk and SetDials,
   RErr.badParams 1023; theorem `dialsOk_spread_fee`; `tradeFeeBps` is written only by Core CreateMarket, so the check holds for the life of the
-  market). Cases: an open costs the LP `fee` and earns `spread`; a close into the LP at mark costs nothing; a close by hand-off into a flat or same-side LP
-  costs one more `fee` and earns `spread` again; so every cycle nets the LP >= 0 at spread >= 2 fee. Shipped config (fee 10, spread 20 bps) satisfies it with
-  equality. Row OBF1 (fee 50 / spread 0 refused at InitRisk), OBF2 (spread 2x fee: loops take nothing), OBF3 (info: what the refused config pumps).
+  market). Cases (a reducing order of a covered leg trades at exactly mark, no spread): an open costs the LP `fee` and earns `spread`; a close
+  into the LP's own opposite leg (Core mode 1) costs nothing and earns nothing; a close or a Drain (case 0 / 4, permissionless) that hands the leg to the LP
+  (Core mode 2 / 3, the LP is the buyer) costs one more `fee` at mark. The worst cycle is an open plus one hand-off: `spread - 2 fee >= 0` at `2 fee <= spread`
+  (a hedged pair of opens and one hand-off nets `2 spread - 3 fee`, also >= 0). Shipped config (fee 10, spread 20 bps) satisfies it with equality.
+  The largest fee a market can now have is `floor((im - mm - util - 1) / 2)` bps, from `spread + util < im - mm`. Spread is stored at InitRisk and never changes,
+  so a cfg with spread < 2 fee cannot be SetDials-ed any more (it refuses 1023) and keeps its old behaviour otherwise. Row OBF1 (fee 50 / spread 0 refused at InitRisk), OBF2 (spread 2x fee: loops take nothing), OBF3 (info: what the refused config pumps).
 - What this gives (PROVEN, `CapitalV8.window_path_B`, with `LpLock.run_ge`): the guard discharges the "the LP withdrew nothing" part of
   `hbook`. For the lock of an anchor A1 with no later open, uncovered fill or Drain hand-off (a σ raise is fine) the risk window theorem applies
   with that anchor's (p0, E0, s0), because nothing left the LP by withdrawal in between: the walk-down has no step to take. A later open or hand-off is itself a new lock

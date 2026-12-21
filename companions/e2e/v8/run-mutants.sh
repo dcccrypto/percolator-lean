@@ -18,7 +18,7 @@ Rc8SplitNoRxGate|risk_8splitnorxgate|RXG|RXG.2.outsider-split-refused
 Rc8DrainNoLock|risk_8drainnolock|DRLOCK|DRLOCK.5.drain-past-lock-refused
 Rc8NoStress|risk_8nostress|LOCK|LOCK2c.open-past-stress-lock
 Rc8NoStressLoss|risk_8nostressloss|LOCK|LOCK2c.open-past-stress-lock
-Rc8LossW|risk_8lossw|OSC|OSC8.7.alice-exit
+Rc8LossW|risk_8lossw|OSC|OSC8.3b.chain-lock-refuses-an-open
 Rc8NoHeld|risk_8noheld|TOPD|TOPD.5.lpauth-cannot-take-topup
 Rc8NoTopUp|risk_8notopup|TOPD|TOPD.3.case5-exit-debt
 Rc8NoDebt|risk_8nodebt|TOPD|TOPD.3.case5-exit-debt"
