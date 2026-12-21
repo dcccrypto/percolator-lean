@@ -3,3 +3,5 @@
 !/elfs/*.so
 # the draft RC option B ELF (PR #31) is supplied through SCENARIO_ELF_DIRS, not committed
 /elfs/risk_controller_optb.so
+# the repo-wide exclude lists `src`; this crate's sources must be tracked
+!/src/

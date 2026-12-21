@@ -8,7 +8,7 @@ use solana_signer::Signer;
 
 #[test]
 fn s10_all_certified_elfs_load() {
-    let names: Vec<String> = elfs::table().into_iter().map(|e| e.name).collect();
+    let names: Vec<String> = elfs::table().into_iter().filter(|e| !e.draft || elfs::available(&e.name)).map(|e| e.name).collect(); // draft ELFs only when present
     let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
     run("s10-all-certified-elfs-load", file!(), Expect::Pass, &refs, |sc| {
         for n in &names {

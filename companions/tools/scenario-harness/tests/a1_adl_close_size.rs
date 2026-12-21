@@ -66,7 +66,7 @@ fn position_after(sc: &mut Scenario, a: &Adl, label: &str) {
 
 #[test]
 fn a1a_netted_close_with_raw_basis() {
-    run("a1a-netted-close-raw-basis", file!(), Expect::Fail, &["core_percolator"], |sc| {
+    run("a1a-netted-close-raw-basis", file!(), Expect::FailOn(&["bob holds no position after the close"]), &["core_percolator"], |sc| {
         let a = adl_state(sc);
         // Bob buys 100 back from Dave (Dave is the long that is closing against him).
         let r = sc.w.trade(a.m, a.bob, a.dave, TRADE_NETTED, 100 * POS_SCALE);
@@ -95,7 +95,7 @@ fn a1b_netted_close_with_effective_size() {
 
 #[test]
 fn a1c_mode1_close_with_raw_basis() {
-    run("a1c-mode1-close-raw-basis", file!(), Expect::Fail, &["core_percolator"], |sc| {
+    run("a1c-mode1-close-raw-basis", file!(), Expect::FailOn(&["the close lands", "bob holds no position after the close"]), &["core_percolator"], |sc| {
         let a = adl_state(sc);
         // mode 1 takes (long holder, short holder)
         let r = sc.w.trade(a.m, a.dave, a.bob, TRADE_CLOSE, 100 * POS_SCALE);

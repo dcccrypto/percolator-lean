@@ -46,7 +46,7 @@ fn setup(sc: &mut Scenario) -> S {
 
 #[test]
 fn f1a_open_after_halt_window() {
-    run("f1a-feedrelay-open-after-halt", file!(), Expect::Fail, &["core_percolator", "feed_relay"], |sc| {
+    run("f1a-feedrelay-open-after-halt", file!(), Expect::FailOn(&["PROPERTY no new position can be opened after SetHalt(1)"]), &["core_percolator", "feed_relay"], |sc| {
         let mut s = setup(sc);
         let l = s.last;
         let mark = s.fr.mark(&sc.w);

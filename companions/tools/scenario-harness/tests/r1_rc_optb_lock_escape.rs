@@ -72,7 +72,7 @@ fn r1a_dust_pin_v8c() {
 
 #[test]
 fn r1a_dust_pin_optb() {
-    run("r1a-rc-optb-dust-holder-lp-exit", file!(), Expect::Fail, &["core_percolator", "risk_controller_optb"], |sc| dust_pin(sc, "risk_controller_optb"));
+    run("r1a-rc-optb-dust-holder-lp-exit", file!(), Expect::FailOn(&["PROPERTY an LP can take at least 1% of its principal"]), &["core_percolator", "risk_controller_optb"], |sc| dust_pin(sc, "risk_controller_optb"));
 }
 
 #[test]
