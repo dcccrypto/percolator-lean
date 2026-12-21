@@ -1,0 +1,228 @@
+{
+  "schema": "percolator-lean-stack/1",
+  "network": "mainnet-beta",
+  "coreRev": "UNSET",
+  "leanSvmRev": "UNSET",
+  "generatedAt": "UNSET",
+  "genesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "dex": "UNSET",
+  "pythPushProgram": "pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT",
+  "pythReceiver": "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ",
+  "relayRegistrar": "UNSET",
+  "protocolOwner": "UNSET",
+  "funder": "UNSET",
+  "singletons": {
+    "dex": "UNSET",
+    "dexVault": "UNSET",
+    "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "launcherCfg": "UNSET",
+    "launcherFeedRegistry": "UNSET",
+    "launcherVersion": "UNSET",
+    "launcherProtocolBps": "UNSET",
+    "launcherBufferBps": "UNSET",
+    "launcherLpBps": "UNSET",
+    "relayRoot": "UNSET",
+    "betaGateCfg": "UNSET",
+    "custodyCfg": "UNSET",
+    "ltvRoot": "UNSET",
+    "earnPins": "UNSET",
+    "btranchePins": "UNSET",
+    "launcherGated": {
+      "cfg": "UNSET",
+      "feedRegistry": "UNSET",
+      "dex": "UNSET",
+      "dexVault": "UNSET",
+      "betaGateCfg": "UNSET",
+      "gateOpenAtInit": false,
+      "gateAuthority": "UNSET",
+      "version": "UNSET",
+      "protocolBps": "UNSET",
+      "bufferBps": "UNSET",
+      "lpBps": "UNSET",
+      "program": "launcher",
+      "note": "second Launcher instance on the same program id with BetaGate pinned at init; UNSET until the release set decides whether mainnet beta is gated (NOT_DEPLOYED if not)"
+    },
+    "launcherCfgDelay300": "NOT_DEPLOYED",
+    "launcherFeedRegistryDelay300": "NOT_DEPLOYED",
+    "launcherBufDelay": "UNSET",
+    "launcherBufCooldown": "UNSET"
+  },
+  "pythFeeds": {
+    "SOL": {
+      "feedId": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+      "pda": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+      "bump": 252,
+      "shard": 0,
+      "pushProgram": "pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT",
+      "owner": "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ",
+      "mode": "mainnet-sponsored"
+    },
+    "BTC": {
+      "feedId": "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+      "pda": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+      "bump": 254,
+      "shard": 0,
+      "pushProgram": "pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT",
+      "owner": "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ",
+      "mode": "mainnet-sponsored"
+    },
+    "ETH": {
+      "feedId": "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
+      "pda": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+      "bump": 255,
+      "shard": 0,
+      "pushProgram": "pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT",
+      "owner": "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ",
+      "mode": "mainnet-sponsored"
+    }
+  },
+  "legacy": {
+    "commit": "UNSET",
+    "percolator": "NOT_DEPLOYED",
+    "oracleAdapter": "NOT_DEPLOYED",
+    "rewardModule": "NOT_DEPLOYED",
+    "insuranceModule": "NOT_DEPLOYED",
+    "oracleAmmMatcher": "NOT_DEPLOYED",
+    "percolatorVault": "NOT_DEPLOYED",
+    "dex": "NOT_DEPLOYED",
+    "usdc": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  },
+  "programs": {
+    "percolator": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "core",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "Percolator/Verify/TypedCertifiedCore.lean"
+    },
+    "oracle_adapter": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "core",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "Percolator/Verify/TypedCertifiedOracleAdapter.lean"
+    },
+    "reward_module": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "core",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "Percolator/Verify/TypedCertifiedRewardModule.lean"
+    },
+    "insurance_module": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "core",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "Percolator/Verify/TypedCertifiedInsuranceModule.lean"
+    },
+    "oracle_amm_matcher": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "core",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean"
+    },
+    "percolator_vault": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "core",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "Percolator/Verify/TypedCertifiedPercolatorVault.lean"
+    },
+    "launcher": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/ci/elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "feed_relay": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/ci/feedrelay-elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "risk_controller": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/ci/risk-elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "position_custody": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/ci/custody-elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "long_tail_vault": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/ci/ltv-elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "earn_tranche": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/earn-tranche/ci/elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "buffer_tranche": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/ci/btranche-elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "betagate": {
+      "id": "UNSET",
+      "sha256": "UNSET",
+      "len": "UNSET",
+      "role": "companion",
+      "programData": "UNSET",
+      "upgradeAuthority": "UNSET",
+      "certifiedBy": "percolator-lean companions/ci/betagate-elf-hashes.txt (hash of the ELF built by the certified recipe; fill sha256/len from the deploy plan)"
+    },
+    "risk_controller_legacy": {
+      "id": "NOT_DEPLOYED",
+      "sha256": "NOT_DEPLOYED",
+      "len": "NOT_DEPLOYED",
+      "role": "companion",
+      "programData": "NOT_DEPLOYED",
+      "upgradeAuthority": "NOT_DEPLOYED",
+      "certifiedBy": "devnet-only legacy RiskController: never part of a mainnet release"
+    }
+  }
+}
