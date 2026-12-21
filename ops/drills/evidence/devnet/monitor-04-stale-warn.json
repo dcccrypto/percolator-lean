@@ -1,0 +1,1197 @@
+{
+  "at": "2026-12-21T07:56:13.658Z",
+  "slot": "535434329",
+  "unixTimestamp": "1797839769",
+  "rpcHost": "https://<keyed-devnet-rpc>",
+  "rpcCalls": 31,
+  "worst": "CRIT",
+  "counts": {
+    "OK": 9,
+    "WARN": 35,
+    "CRIT": 33
+  },
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex:HewiCeFz",
+      "reason": "C+I+R+F+B = V = 213045108768 <= SPL 213045108768 (surplus 0); 60 markets, 143 portfolios [slot 535434331]",
+      "data": {
+        "dex": "HewiCeFzx2UZ39Kd72cMkm7n25fiC2DNjetYpGp484Aj",
+        "slot": "535434331",
+        "V": "213045108768",
+        "SPL": "213045108768",
+        "C": "212381880015",
+        "I": "0",
+        "R": "6259830",
+        "F": "106966923",
+        "B": "550002000",
+        "surplus": "0",
+        "markets": 60,
+        "portfolios": 143,
+        "deep": true
+      }
+    },
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex-gated:Cj49smWc",
+      "reason": "C+I+R+F+B = V = 7475002049 <= SPL 7475002049 (surplus 0); 9 markets, 4 portfolios [slot 535434333]",
+      "data": {
+        "dex": "Cj49smWcPJ57171KAktjpqygiKbjb4A9RZbUNkeoazcf",
+        "slot": "535434333",
+        "V": "7475002049",
+        "SPL": "7475002049",
+        "C": "7475002049",
+        "I": "0",
+        "R": "0",
+        "F": "0",
+        "B": "0",
+        "surplus": "0",
+        "markets": 9,
+        "portfolios": 4,
+        "deep": true
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-1",
+      "reason": "oracle age 45620 slots >= maxStaleness 1500 (3041.3%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "3h4RMP7hekjWRkSbvYY47Pu1UTpW96FUbPEs82HpMTou",
+        "marketId": "1",
+        "ageSlots": "45620",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "5SqMaYqGoMJZhKozNqxrvFjTjZrNt21BTv8qPBnHtprw"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-2",
+      "reason": "oracle age 45662 slots >= maxStaleness 1500 (3044.1%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "5GMW91pxfXy8nZcShChmA4pxisRECYtwbCM6KBr2mXYJ",
+        "marketId": "2",
+        "ageSlots": "45662",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "7Gia7UD2hmHzLfGAtViniJdnqM3szTY81fHbLEhGbYfQ"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-3",
+      "reason": "oracle age 44040 slots >= maxStaleness 1500 (2936%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "3j3j43bpfYaeTbdXLpRzsBKcbCeZ7oDCLGmbr56sw8AV",
+        "marketId": "3",
+        "ageSlots": "44040",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "GewfBdzd5adHeRCF7vQiTb7EdQ9pJYfvVV5MFFioEjLs"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-4",
+      "reason": "oracle age 43862 slots >= maxStaleness 1500 (2924.1%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "618QUxN1mpkdVEWdjXtzeVNWs6Pqw4osmb2k4t7qF9pW",
+        "marketId": "4",
+        "ageSlots": "43862",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "7w8GsnHNQk5SmiqV5TsHCm3M9qoyV7WGXAazWntD7BML"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-5",
+      "reason": "oracle age 44031 slots >= maxStaleness 1500 (2935.4%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "8vhHcGiWhQfKvPCPm9RZwSYasQftCXBtLui2Lb24U6qw",
+        "marketId": "5",
+        "ageSlots": "44031",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "CvthFyZjE34Cep179Bzir6grju15adG3cfEL4Sw1EreB"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-6",
+      "reason": "oracle age 42509 slots >= maxStaleness 1500 (2833.9%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "ueXheavQePLkU1TtpJhKTNW7VyyYsarvUD1fQcxkcYf",
+        "marketId": "6",
+        "ageSlots": "42509",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "CJfGhvBabnQYLMgSWZujuV2s7vtqprTDWMogVdt8sF6h"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-7",
+      "reason": "oracle age 42265 slots >= maxStaleness 1500 (2817.6%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "7B4irSNBZWXAyRLvERfSuKxSnDup5TApZmp4qPXzF8go",
+        "marketId": "7",
+        "ageSlots": "42265",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "31z2xJHc6izrRx2iYaBg533VwSfHS4RoEJZwoi4UE8Dg"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-8",
+      "reason": "oracle age 42281 slots >= maxStaleness 1500 (2818.7%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "GVWtSb6uAfLhGX39von41uvoQjpRTmV1yqdTE3DBBGdL",
+        "marketId": "8",
+        "ageSlots": "42281",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "Dp89HK8yxMZXy6h5E8qoBEWUwbFNHPEvtzohpBeJniEU"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-9",
+      "reason": "oracle age 42459 slots >= maxStaleness 1500 (2830.6%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "6MfGPygBavCTDhLVSEkccikjFgp17sTjmgCEP6u3V1UZ",
+        "marketId": "9",
+        "ageSlots": "42459",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "2F7np2mnZj3wYXHqhP2JuR7kB3xwmrYbxFuFBUU43F6F"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-10",
+      "reason": "oracle age 1474569 slots >= maxStaleness 1500 (98304.6%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "FV3xHRkjzvRUofXgbzU9iiTyvrDHnxWZvuamo2LAUdYf",
+        "marketId": "10",
+        "ageSlots": "1474569",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-11",
+      "reason": "oracle age 5886 slots >= maxStaleness 1500 (392.4%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "APRHBW52aCFjW2sshe23hhjv1ZW7KDhYXkZboL6Nqocq",
+        "marketId": "11",
+        "ageSlots": "5886",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "i1WdmeZwynEn1tX4oXQTzFSnnLV6mxrqnHd4UqF9cBS"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-12",
+      "reason": "oracle age 2361 slots >= maxStaleness 1500 (157.4%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "6tc1SbZEsKZETPmPNpy8hCuVVR3qaFoaknekDZmmDBDy",
+        "marketId": "12",
+        "ageSlots": "2361",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "14u7bv4ZzRH3s3Mn6MVRkkwLcq5g5tD8jCk9wpaS3xwP"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-16",
+      "reason": "oracle age 1336694 slots >= maxStaleness 9000 (14852.1%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "4cqgoeEdsuLfVFD1c6Sd9Mo284aVYmb2ABjMEbnPaWiL",
+        "marketId": "16",
+        "ageSlots": "1336694",
+        "maxStaleness": "9000",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-17",
+      "reason": "oracle age 1333634 slots >= maxStaleness 9000 (14818.1%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "6phiKMPUAXmG4nYd7PkiaRwRVr2ie39fSHFwUbspWBY9",
+        "marketId": "17",
+        "ageSlots": "1333634",
+        "maxStaleness": "9000",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-18",
+      "reason": "oracle age 1267302 slots >= maxStaleness 9000 (14081.1%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "DEHVVR4fK2LASALCW99bKevFGi9soJoPvSbE4ymmjizc",
+        "marketId": "18",
+        "ageSlots": "1267302",
+        "maxStaleness": "9000",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-25",
+      "reason": "oracle age 2407 slots >= maxStaleness 1500 (160.4%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "68RXi2eytw8Djo9EefeZmCewtpHVJZjHTULmewCFG6qG",
+        "marketId": "25",
+        "ageSlots": "2407",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "2p9HZADopZ3RrXWz7ZohFd8ZTJJHQTKKGbTYB9uYCepD"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-30",
+      "reason": "oracle age 2321 slots >= maxStaleness 1500 (154.7%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "BB8hE1M8zajb7y2FTzfQ29SVJbC9SMQ6iSFW2CTCFeQ5",
+        "marketId": "30",
+        "ageSlots": "2321",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "FWHneECA3zLafGebvPmUFqVWzjHTKUBA1ZBnogyfsvQG"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-42",
+      "reason": "oracle age 2361 slots >= maxStaleness 1500 (157.4%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "Ajtns1bhFSMstu6uhRW9BhhmX3WKCpbAvMEcs6ob16Wr",
+        "marketId": "42",
+        "ageSlots": "2361",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "4wZv4CX4ZFtBZKm7hGvAgzcvmjePQQuxdx7ugwtYsp6u"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-52",
+      "reason": "oracle age 43576 slots >= maxStaleness 1500 (2905%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "J2i8iAbBt6JGxjPiJjpG3wuoKW56uu1o3dvxRftzY1p7",
+        "marketId": "52",
+        "ageSlots": "43576",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-54",
+      "reason": "oracle age 2406 slots >= maxStaleness 1500 (160.4%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "9LAMZSyBMJWHtfPFKwhLvVhfm4tC6TA7qsFyPp8BG7vy",
+        "marketId": "54",
+        "ageSlots": "2406",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": "V9W4XdsjxWYfnWrvrXF7UcjXLvWuuo1ZSsYmwSoaqAY"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-57",
+      "reason": "oracle age 42054 slots >= maxStaleness 1500 (2803.6%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "Hq5iVukKakZBDotszFPQkhoyXypmYzXZAPNXQJr1tHM2",
+        "marketId": "57",
+        "ageSlots": "42054",
+        "maxStaleness": "1500",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex/market-59",
+      "reason": "oracle age 433 slots >= maxStaleness 300 (144.3%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "J9Uki6Kv1cZzQnL6RQViCCuc1PnQFPYmNWjGzRikjfeR",
+        "marketId": "59",
+        "ageSlots": "433",
+        "maxStaleness": "300",
+        "slot": "535434329",
+        "relay": "7D3UhEFHSjcQMKDuWJQ3ZLY56r8UXCATg7V4Y7QNLVK3"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_AGE_WARN",
+      "severity": "WARN",
+      "subject": "dex/market-60",
+      "reason": "oracle age 177 slots is 59% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)",
+      "data": {
+        "market": "HKCh9oaB3DJhaPxybMJVUEWEcG3hiX2TsbzfhCdRUY2",
+        "marketId": "60",
+        "ageSlots": "177",
+        "maxStaleness": "300",
+        "slot": "535434329",
+        "relay": "3rT3gbHVgywowjUvUkg1hxLJj6TdM9Tuoax7s8uv9bkH"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_OK",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "34/57 active markets inside the price age thresholds (slot 535434329)",
+      "data": {
+        "fresh": 34,
+        "considered": 57,
+        "slot": "535434329"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-1",
+      "reason": "oracle age 1337159 slots >= maxStaleness 600 (222859.8%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "22Eusvyk5LPCiBWTtTcxR4nZmnr8SFraH3Cncu8doZ8h",
+        "marketId": "1",
+        "ageSlots": "1337159",
+        "maxStaleness": "600",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-2",
+      "reason": "oracle age 1337089 slots >= maxStaleness 800 (167136.1%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "2eiMGrh1EYCkUQWfQUgjiZ5ixapU2MaN5NrHXdUT4wmD",
+        "marketId": "2",
+        "ageSlots": "1337089",
+        "maxStaleness": "800",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-3",
+      "reason": "oracle age 1337012 slots >= maxStaleness 600 (222835.3%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "3pkH8CPMXtxMPqL5YPNfAv7b7QfNFSioLW6tSx3qwrxr",
+        "marketId": "3",
+        "ageSlots": "1337012",
+        "maxStaleness": "600",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-4",
+      "reason": "oracle age 1334049 slots >= maxStaleness 600 (222341.5%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "Dp7qXuF7UQfcmYzJBuSgvZKsrBdYrV8ZLq8hB2MMzdxv",
+        "marketId": "4",
+        "ageSlots": "1334049",
+        "maxStaleness": "600",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-5",
+      "reason": "oracle age 1333981 slots >= maxStaleness 800 (166747.6%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "A9Gu9e3vxH3iP5RR7NCso185T921Jshe9ZEguVC9Fbp3",
+        "marketId": "5",
+        "ageSlots": "1333981",
+        "maxStaleness": "800",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-6",
+      "reason": "oracle age 1333902 slots >= maxStaleness 600 (222317%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "34QUk4DNxsHbc2hb5du24bXjJQMyBaJHqEU3rMnxJK7b",
+        "marketId": "6",
+        "ageSlots": "1333902",
+        "maxStaleness": "600",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-7",
+      "reason": "oracle age 1267700 slots >= maxStaleness 600 (211283.3%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "3cZkuoYzouHuB8dAPNHXdgjaFkD3qNK3tyWMjvufdNNp",
+        "marketId": "7",
+        "ageSlots": "1267700",
+        "maxStaleness": "600",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-8",
+      "reason": "oracle age 1267632 slots >= maxStaleness 800 (158454%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "8D1iZWpgPAPgSgtvzGZ2Dfa5BAGJi3YPtji4b67mgz8h",
+        "marketId": "8",
+        "ageSlots": "1267632",
+        "maxStaleness": "800",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_STALE_PAST_MAX",
+      "severity": "CRIT",
+      "subject": "dex-gated/market-9",
+      "reason": "oracle age 1267554 slots >= maxStaleness 600 (211259%): opens refused, Op 14 StartWindDown is permissionless now",
+      "data": {
+        "market": "9cM6mVdNKvTVCec8KnCS3GLYo5kyb4zRUyxVDPWLyVsY",
+        "marketId": "9",
+        "ageSlots": "1267554",
+        "maxStaleness": "600",
+        "slot": "535434329",
+        "relay": null
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_OK",
+      "severity": "OK",
+      "subject": "dex-gated",
+      "reason": "0/9 active markets inside the price age thresholds (slot 535434329)",
+      "data": {
+        "fresh": 0,
+        "considered": 9,
+        "slot": "535434329"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "RELAY_SOURCE_STALE",
+      "severity": "CRIT",
+      "subject": "source-4cSM2e6r",
+      "reason": "source age 83s > maxSourceAge 60s (138.3%): the relay cannot land cranks [51 relays share this source; e.g. dex/market-1, dex/market-2, dex/market-3]",
+      "data": {
+        "relay": "5SqMaYqGoMJZhKozNqxrvFjTjZrNt21BTv8qPBnHtprw",
+        "source": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+        "maxSourceAge": "60",
+        "age": "83",
+        "relays": [
+          "5SqMaYqGoMJZhKozNqxrvFjTjZrNt21BTv8qPBnHtprw",
+          "7Gia7UD2hmHzLfGAtViniJdnqM3szTY81fHbLEhGbYfQ",
+          "GewfBdzd5adHeRCF7vQiTb7EdQ9pJYfvVV5MFFioEjLs",
+          "7w8GsnHNQk5SmiqV5TsHCm3M9qoyV7WGXAazWntD7BML",
+          "CvthFyZjE34Cep179Bzir6grju15adG3cfEL4Sw1EreB",
+          "CJfGhvBabnQYLMgSWZujuV2s7vtqprTDWMogVdt8sF6h",
+          "31z2xJHc6izrRx2iYaBg533VwSfHS4RoEJZwoi4UE8Dg",
+          "Dp89HK8yxMZXy6h5E8qoBEWUwbFNHPEvtzohpBeJniEU",
+          "2F7np2mnZj3wYXHqhP2JuR7kB3xwmrYbxFuFBUU43F6F",
+          "i1WdmeZwynEn1tX4oXQTzFSnnLV6mxrqnHd4UqF9cBS",
+          "14u7bv4ZzRH3s3Mn6MVRkkwLcq5g5tD8jCk9wpaS3xwP",
+          "CbVnWthm1NnYhH1M6Cjk7RZqDATYSG1G447qj4jonpDi",
+          "3j8DSY6gPso7HhaXeNT8hqTr4cr2VBPEJ8WDFbEuiZUc",
+          "cKjiuqsxKyau8btoqMJTD6vSLYi4YAR8toZK3dA7Eaj",
+          "8ikEiVb46x4L7fxCN4KgK2firKWrXy2kBEKbzLAgZUXb",
+          "6tFC8BYi93mD81miS2cvi4LyNugHDQTy6ZAH3e95r9Em",
+          "AHDXuTWTTgxwDLxAAuJxJKtqaLoeWDbXqpZtTdRPf9v9",
+          "AtqoKTxZRTKKepdMxAdfFSEBDPyStejNS5y8e2Hc2C4A",
+          "3jGF8E4X24MFydQ4371EpNUnAXHoTALtTur48hLuBhME",
+          "BXcopwdjbHGDU6pLQKuDcDTztPkQiUx8SDh4Y4QEK7rQ",
+          "2p9HZADopZ3RrXWz7ZohFd8ZTJJHQTKKGbTYB9uYCepD",
+          "8FYnS48VcTFMzTs8kn4eDBDH7W5dQeqabd6pS1gk22TK",
+          "FNTksZQyFAW47mLGiMi1WJ3iU6XhVTGvqKsaZzPB2F7o",
+          "4HrDzLQZseVKcgXFLvuoskfvSiaitpUEy21FNDRJNLXq",
+          "HcK6khQgj9VBWVTpngQ3H2q224o2rdMXi7oD3s3ShNxX",
+          "FWHneECA3zLafGebvPmUFqVWzjHTKUBA1ZBnogyfsvQG",
+          "94yzj8R7WYtTUBaQMsLf3wtAswJiVz2mqFzA4nVypBsp",
+          "74BJvCnekDVroiUorXQzmhfMMuGoPy9dcywthW4ocxjS",
+          "3mmrwhRsUFrAtUhW56X7vtoywKSw4yNELX6qk13Tr1vh",
+          "B3EiEtzdg4xoLVUkBLVmFDX1rqu6kZVoNcUTkkZjamxq",
+          "E6GkHFbyJgGR73KSts4R6YFqw94eYNwhzPomGmbNzEnV",
+          "28au8PWzRfyKxw1VxCiP8SEM9AB5cxhY7xUDncTkrQ65",
+          "CqoZp7zCFWCxnr6ydZtEkwYe5PgQngF9sttch8z82kao",
+          "EwtVNVMfid394rf1NUh6V9daHetR4wrSgQtJHQ5cmSsU",
+          "HCdwuoZDVpMYzwv1PFuuve2y9SCJSPsiq7Lh3RmWnEa1",
+          "4wZv4CX4ZFtBZKm7hGvAgzcvmjePQQuxdx7ugwtYsp6u",
+          "DrBGY4GfvTBrLUhEKETBjMvq26zoN9FjP4F3hCTRrFpq",
+          "D2k5DybX2JNyEKZ3c9r7yonHWua5UBPhEjH79vgY2oHc",
+          "BiGBdp3b7c2gzYpiTDbzWh4vmXU3bay6PYjChh195jzr",
+          "FZ5AEZwMkGnkErJXr9NGdFqC7HmP9HieVAbRg74XmujR",
+          "5x3UL9L2FFcsqNrJTdBCoJRB31Z4Rtxq6bdVCGETnYvg",
+          "9TqP9fcHhcZZMkYbnqUZmJfRgqbL6tQtztFozezJrvCt",
+          "CknSujoZ3U9JYzYBb6faifx4GTwF9S7qTXwshVnzc6Jp",
+          "FYBqVRMTqUizPK3emdGdsnXmHbByA6uqbpavw1awsLdR",
+          "22b15pCr7y6gM66ryPnPjUtSiQnRmgw9tYKRB3j4Wvg1",
+          "DPmEx197svE8WH6poeiXpxv1Sdw6EbzymGhCU854sVe2",
+          "V9W4XdsjxWYfnWrvrXF7UcjXLvWuuo1ZSsYmwSoaqAY",
+          "ECnPkaGpXfUDMjcSmfi11TWNHk3KWazHjBqegcsr62wo",
+          "Cznf25mLrVYvvFRS79HJ1scND6hhRPELECzN7iV6KZdP",
+          "7D3UhEFHSjcQMKDuWJQ3ZLY56r8UXCATg7V4Y7QNLVK3",
+          "3rT3gbHVgywowjUvUkg1hxLJj6TdM9Tuoax7s8uv9bkH"
+        ],
+        "subjects": [
+          "dex/market-1/relay",
+          "dex/market-2/relay",
+          "dex/market-3/relay",
+          "dex/market-4/relay",
+          "dex/market-5/relay",
+          "dex/market-6/relay",
+          "dex/market-7/relay",
+          "dex/market-8/relay",
+          "dex/market-9/relay",
+          "dex/market-11/relay",
+          "dex/market-12/relay",
+          "dex/market-13/relay",
+          "dex/market-14/relay",
+          "dex/market-15/relay",
+          "dex/market-19/relay",
+          "dex/market-20/relay",
+          "dex/market-21/relay",
+          "dex/market-22/relay",
+          "dex/market-23/relay",
+          "dex/market-24/relay",
+          "dex/market-25/relay",
+          "dex/market-26/relay",
+          "dex/market-27/relay",
+          "dex/market-28/relay",
+          "dex/market-29/relay",
+          "dex/market-30/relay",
+          "dex/market-31/relay",
+          "dex/market-32/relay",
+          "dex/market-33/relay",
+          "dex/market-34/relay",
+          "dex/market-35/relay",
+          "dex/market-36/relay",
+          "dex/market-37/relay",
+          "dex/market-39/relay",
+          "dex/market-41/relay",
+          "dex/market-42/relay",
+          "dex/market-43/relay",
+          "dex/market-44/relay",
+          "dex/market-45/relay",
+          "dex/market-46/relay",
+          "dex/market-47/relay",
+          "dex/market-48/relay",
+          "dex/market-49/relay",
+          "dex/market-50/relay",
+          "dex/market-51/relay",
+          "dex/market-53/relay",
+          "dex/market-54/relay",
+          "dex/market-55/relay",
+          "dex/market-56/relay",
+          "dex/market-59/relay",
+          "dex/market-60/relay"
+        ]
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-SOL",
+      "reason": "SOL publishTime 41s old",
+      "data": {
+        "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+        "ageSec": "41",
+        "publishTime": "1797839728",
+        "clockTs": "1797839769"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-BTC",
+      "reason": "BTC publishTime 83s old",
+      "data": {
+        "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+        "ageSec": "83",
+        "publishTime": "1797839686",
+        "clockTs": "1797839769"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_STALE_CRIT",
+      "severity": "CRIT",
+      "subject": "pyth-ETH",
+      "reason": "ETH publishTime is 488629s old (crit at 300s)",
+      "data": {
+        "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+        "ageSec": "488629",
+        "publishTime": "1797351140",
+        "clockTs": "1797839769"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-1",
+      "reason": "ACTIVE market with oracle age 45620 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "3h4RMP7hekjWRkSbvYY47Pu1UTpW96FUbPEs82HpMTou",
+        "marketId": "1",
+        "status": "Active",
+        "ageSlots": "45620"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-2",
+      "reason": "ACTIVE market with oracle age 45662 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "5GMW91pxfXy8nZcShChmA4pxisRECYtwbCM6KBr2mXYJ",
+        "marketId": "2",
+        "status": "Active",
+        "ageSlots": "45662"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-3",
+      "reason": "ACTIVE market with oracle age 44040 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "3j3j43bpfYaeTbdXLpRzsBKcbCeZ7oDCLGmbr56sw8AV",
+        "marketId": "3",
+        "status": "Active",
+        "ageSlots": "44040"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-4",
+      "reason": "ACTIVE market with oracle age 43862 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "618QUxN1mpkdVEWdjXtzeVNWs6Pqw4osmb2k4t7qF9pW",
+        "marketId": "4",
+        "status": "Active",
+        "ageSlots": "43862"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-5",
+      "reason": "ACTIVE market with oracle age 44031 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "8vhHcGiWhQfKvPCPm9RZwSYasQftCXBtLui2Lb24U6qw",
+        "marketId": "5",
+        "status": "Active",
+        "ageSlots": "44031"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-6",
+      "reason": "ACTIVE market with oracle age 42509 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "ueXheavQePLkU1TtpJhKTNW7VyyYsarvUD1fQcxkcYf",
+        "marketId": "6",
+        "status": "Active",
+        "ageSlots": "42509"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-7",
+      "reason": "ACTIVE market with oracle age 42265 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "7B4irSNBZWXAyRLvERfSuKxSnDup5TApZmp4qPXzF8go",
+        "marketId": "7",
+        "status": "Active",
+        "ageSlots": "42265"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-8",
+      "reason": "ACTIVE market with oracle age 42281 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "GVWtSb6uAfLhGX39von41uvoQjpRTmV1yqdTE3DBBGdL",
+        "marketId": "8",
+        "status": "Active",
+        "ageSlots": "42281"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-9",
+      "reason": "ACTIVE market with oracle age 42459 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "6MfGPygBavCTDhLVSEkccikjFgp17sTjmgCEP6u3V1UZ",
+        "marketId": "9",
+        "status": "Active",
+        "ageSlots": "42459"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-10",
+      "reason": "ACTIVE market with oracle age 1474569 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "FV3xHRkjzvRUofXgbzU9iiTyvrDHnxWZvuamo2LAUdYf",
+        "marketId": "10",
+        "status": "Active",
+        "ageSlots": "1474569"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-11",
+      "reason": "ACTIVE market with oracle age 5886 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "APRHBW52aCFjW2sshe23hhjv1ZW7KDhYXkZboL6Nqocq",
+        "marketId": "11",
+        "status": "Active",
+        "ageSlots": "5886"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-12",
+      "reason": "ACTIVE market with oracle age 2361 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "6tc1SbZEsKZETPmPNpy8hCuVVR3qaFoaknekDZmmDBDy",
+        "marketId": "12",
+        "status": "Active",
+        "ageSlots": "2361"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-16",
+      "reason": "ACTIVE market with oracle age 1336694 > maxStaleness 9000: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "4cqgoeEdsuLfVFD1c6Sd9Mo284aVYmb2ABjMEbnPaWiL",
+        "marketId": "16",
+        "status": "Active",
+        "ageSlots": "1336694"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-17",
+      "reason": "ACTIVE market with oracle age 1333634 > maxStaleness 9000: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "6phiKMPUAXmG4nYd7PkiaRwRVr2ie39fSHFwUbspWBY9",
+        "marketId": "17",
+        "status": "Active",
+        "ageSlots": "1333634"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-18",
+      "reason": "ACTIVE market with oracle age 1267302 > maxStaleness 9000: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "DEHVVR4fK2LASALCW99bKevFGi9soJoPvSbE4ymmjizc",
+        "marketId": "18",
+        "status": "Active",
+        "ageSlots": "1267302"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-25",
+      "reason": "ACTIVE market with oracle age 2407 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "68RXi2eytw8Djo9EefeZmCewtpHVJZjHTULmewCFG6qG",
+        "marketId": "25",
+        "status": "Active",
+        "ageSlots": "2407"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-30",
+      "reason": "ACTIVE market with oracle age 2321 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "BB8hE1M8zajb7y2FTzfQ29SVJbC9SMQ6iSFW2CTCFeQ5",
+        "marketId": "30",
+        "status": "Active",
+        "ageSlots": "2321"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_WINDDOWN",
+      "severity": "WARN",
+      "subject": "dex/market-38",
+      "reason": "market 38 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)",
+      "data": {
+        "market": "6JDJnEPSYgtasAcaumQTMC17DGF9PhEjz1HyPAKG6mUp",
+        "marketId": "38",
+        "status": "WindDown"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_WINDDOWN",
+      "severity": "WARN",
+      "subject": "dex/market-40",
+      "reason": "market 40 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)",
+      "data": {
+        "market": "7BYQLbUHBawa61SQiEninN3X1Kr14r3gkdB55HPt5j3w",
+        "marketId": "40",
+        "status": "WindDown"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-42",
+      "reason": "ACTIVE market with oracle age 2361 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "Ajtns1bhFSMstu6uhRW9BhhmX3WKCpbAvMEcs6ob16Wr",
+        "marketId": "42",
+        "status": "Active",
+        "ageSlots": "2361"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-52",
+      "reason": "ACTIVE market with oracle age 43576 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "J2i8iAbBt6JGxjPiJjpG3wuoKW56uu1o3dvxRftzY1p7",
+        "marketId": "52",
+        "status": "Active",
+        "ageSlots": "43576"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-54",
+      "reason": "ACTIVE market with oracle age 2406 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "9LAMZSyBMJWHtfPFKwhLvVhfm4tC6TA7qsFyPp8BG7vy",
+        "marketId": "54",
+        "status": "Active",
+        "ageSlots": "2406"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-57",
+      "reason": "ACTIVE market with oracle age 42054 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "Hq5iVukKakZBDotszFPQkhoyXypmYzXZAPNXQJr1tHM2",
+        "marketId": "57",
+        "status": "Active",
+        "ageSlots": "42054"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex/market-59",
+      "reason": "ACTIVE market with oracle age 433 > maxStaleness 300: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "J9Uki6Kv1cZzQnL6RQViCCuc1PnQFPYmNWjGzRikjfeR",
+        "marketId": "59",
+        "status": "Active",
+        "ageSlots": "433"
+      }
+    },
+    {
+      "check": "state",
+      "code": "RELAY_HALTED_ACKED",
+      "severity": "WARN",
+      "subject": "dex/market-60",
+      "reason": "FeedRelay 3rT3gbHVgywowjUvUkg1hxLJj6TdM9Tuoax7s8uv9bkH is HALTED (halt=1, guardian Dz4QBmPYAJ3bzF6cXoDrYWobGU8Bp8cbUKTkTbuZcJFL): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
+      "data": {
+        "market": "HKCh9oaB3DJhaPxybMJVUEWEcG3hiX2TsbzfhCdRUY2",
+        "marketId": "60",
+        "status": "Active",
+        "relay": "3rT3gbHVgywowjUvUkg1hxLJj6TdM9Tuoax7s8uv9bkH",
+        "guardian": "Dz4QBmPYAJ3bzF6cXoDrYWobGU8Bp8cbUKTkTbuZcJFL"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_SUMMARY",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "60 markets: 57 active, 1 resolved, 0 tombstoned, 2 other (slot 535434329)",
+      "data": {
+        "active": 57,
+        "resolved": 1,
+        "tombstoned": 0
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-1",
+      "reason": "ACTIVE market with oracle age 1337159 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "22Eusvyk5LPCiBWTtTcxR4nZmnr8SFraH3Cncu8doZ8h",
+        "marketId": "1",
+        "status": "Active",
+        "ageSlots": "1337159"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-2",
+      "reason": "ACTIVE market with oracle age 1337089 > maxStaleness 800: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "2eiMGrh1EYCkUQWfQUgjiZ5ixapU2MaN5NrHXdUT4wmD",
+        "marketId": "2",
+        "status": "Active",
+        "ageSlots": "1337089"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-3",
+      "reason": "ACTIVE market with oracle age 1337012 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "3pkH8CPMXtxMPqL5YPNfAv7b7QfNFSioLW6tSx3qwrxr",
+        "marketId": "3",
+        "status": "Active",
+        "ageSlots": "1337012"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-4",
+      "reason": "ACTIVE market with oracle age 1334049 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "Dp7qXuF7UQfcmYzJBuSgvZKsrBdYrV8ZLq8hB2MMzdxv",
+        "marketId": "4",
+        "status": "Active",
+        "ageSlots": "1334049"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-5",
+      "reason": "ACTIVE market with oracle age 1333981 > maxStaleness 800: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "A9Gu9e3vxH3iP5RR7NCso185T921Jshe9ZEguVC9Fbp3",
+        "marketId": "5",
+        "status": "Active",
+        "ageSlots": "1333981"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-6",
+      "reason": "ACTIVE market with oracle age 1333902 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "34QUk4DNxsHbc2hb5du24bXjJQMyBaJHqEU3rMnxJK7b",
+        "marketId": "6",
+        "status": "Active",
+        "ageSlots": "1333902"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-7",
+      "reason": "ACTIVE market with oracle age 1267700 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "3cZkuoYzouHuB8dAPNHXdgjaFkD3qNK3tyWMjvufdNNp",
+        "marketId": "7",
+        "status": "Active",
+        "ageSlots": "1267700"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-8",
+      "reason": "ACTIVE market with oracle age 1267632 > maxStaleness 800: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "8D1iZWpgPAPgSgtvzGZ2Dfa5BAGJi3YPtji4b67mgz8h",
+        "marketId": "8",
+        "status": "Active",
+        "ageSlots": "1267632"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_REDUCE_ONLY",
+      "severity": "WARN",
+      "subject": "dex-gated/market-9",
+      "reason": "ACTIVE market with oracle age 1267554 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless",
+      "data": {
+        "market": "9cM6mVdNKvTVCec8KnCS3GLYo5kyb4zRUyxVDPWLyVsY",
+        "marketId": "9",
+        "status": "Active",
+        "ageSlots": "1267554"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_SUMMARY",
+      "severity": "OK",
+      "subject": "dex-gated",
+      "reason": "9 markets: 9 active, 0 resolved, 0 tombstoned, 0 other (slot 535434329)",
+      "data": {
+        "active": 9,
+        "resolved": 0,
+        "tombstoned": 0
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "15/15 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 15,
+        "total": 15
+      }
+    }
+  ]
+}

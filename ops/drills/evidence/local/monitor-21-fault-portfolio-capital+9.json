@@ -1,0 +1,41 @@
+{
+  "at": "2026-12-21T07:33:53.774Z",
+  "slot": "510",
+  "unixTimestamp": "1797838430",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 23,
+  "worst": "CRIT",
+  "counts": {
+    "OK": 1,
+    "WARN": 0,
+    "CRIT": 1
+  },
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_CAPITAL_SUM",
+      "severity": "CRIT",
+      "subject": "dex:6MR4cqG6",
+      "reason": "sum over 3 portfolios of capital + lockedMm = 1000009 but Dex.totalCapital (C) = 1000000 (delta 9) [slot 521]",
+      "data": {
+        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
+        "slot": "521",
+        "bucket": "C",
+        "got": "1000009",
+        "want": "1000000",
+        "delta": "9"
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}

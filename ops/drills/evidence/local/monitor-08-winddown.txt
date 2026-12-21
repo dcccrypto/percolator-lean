@@ -1,0 +1,6 @@
+worst=WARN OK 6 WARN 2 CRIT 0 slot 468 exit 1
+OK   CONS_OK                  dex:6MR4cqG6  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 467]
+WARN RELAY_HALTED_ACKED       dex/market-1  FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]
+WARN STATE_WINDDOWN           dex/market-1  market 1 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)
+OK   STATE_SUMMARY            dex  1 markets: 0 active, 0 resolved, 0 tombstoned, 1 other (slot 468)
+OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

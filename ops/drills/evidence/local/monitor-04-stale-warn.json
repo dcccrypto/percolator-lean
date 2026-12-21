@@ -1,0 +1,140 @@
+{
+  "at": "2026-12-21T07:33:07.476Z",
+  "slot": "337",
+  "unixTimestamp": "1797838387",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 21,
+  "worst": "WARN",
+  "counts": {
+    "OK": 7,
+    "WARN": 2,
+    "CRIT": 0
+  },
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex:6MR4cqG6",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 336]",
+      "data": {
+        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
+        "slot": "336",
+        "V": "4000000000",
+        "SPL": "4000000000",
+        "C": "3997000000",
+        "I": "0",
+        "R": "0",
+        "F": "3000000",
+        "B": "0",
+        "surplus": "0",
+        "markets": 1,
+        "portfolios": 2,
+        "deep": true
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_AGE_WARN",
+      "severity": "WARN",
+      "subject": "dex/market-1",
+      "reason": "oracle age 176 slots is 58.6% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)",
+      "data": {
+        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "marketId": "1",
+        "ageSlots": "176",
+        "maxStaleness": "300",
+        "slot": "337",
+        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_OK",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "0/1 active markets inside the price age thresholds (slot 337)",
+      "data": {
+        "fresh": 0,
+        "considered": 1,
+        "slot": "337"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-SOL",
+      "reason": "SOL publishTime 11s old",
+      "data": {
+        "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+        "ageSec": "11",
+        "publishTime": "1797838376",
+        "clockTs": "1797838387"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-BTC",
+      "reason": "BTC publishTime 11s old",
+      "data": {
+        "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+        "ageSec": "11",
+        "publishTime": "1797838376",
+        "clockTs": "1797838387"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-ETH",
+      "reason": "ETH publishTime 11s old",
+      "data": {
+        "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+        "ageSec": "11",
+        "publishTime": "1797838376",
+        "clockTs": "1797838387"
+      }
+    },
+    {
+      "check": "state",
+      "code": "RELAY_HALTED_ACKED",
+      "severity": "WARN",
+      "subject": "dex/market-1",
+      "reason": "FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
+      "data": {
+        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "marketId": "1",
+        "status": "Active",
+        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa",
+        "guardian": "D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_SUMMARY",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 337)",
+      "data": {
+        "active": 1,
+        "resolved": 0,
+        "tombstoned": 0
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}

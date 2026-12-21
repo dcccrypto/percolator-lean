@@ -1,0 +1,99 @@
+{
+  "at": "2026-12-21T07:33:42.643Z",
+  "slot": "478",
+  "unixTimestamp": "1797838422",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 21,
+  "worst": "OK",
+  "counts": {
+    "OK": 6,
+    "WARN": 0,
+    "CRIT": 0
+  },
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex:6MR4cqG6",
+      "reason": "C+I+R+F+B = V = 3000000 <= SPL 3000000 (surplus 0); 1 markets, 2 portfolios [slot 477]",
+      "data": {
+        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
+        "slot": "477",
+        "V": "3000000",
+        "SPL": "3000000",
+        "C": "0",
+        "I": "0",
+        "R": "0",
+        "F": "3000000",
+        "B": "0",
+        "surplus": "0",
+        "markets": 1,
+        "portfolios": 2,
+        "deep": true
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-SOL",
+      "reason": "SOL publishTime 6s old",
+      "data": {
+        "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+        "ageSec": "6",
+        "publishTime": "1797838416",
+        "clockTs": "1797838422"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-BTC",
+      "reason": "BTC publishTime 6s old",
+      "data": {
+        "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+        "ageSec": "6",
+        "publishTime": "1797838416",
+        "clockTs": "1797838422"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-ETH",
+      "reason": "ETH publishTime 6s old",
+      "data": {
+        "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+        "ageSec": "6",
+        "publishTime": "1797838416",
+        "clockTs": "1797838422"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_SUMMARY",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 478)",
+      "data": {
+        "active": 0,
+        "resolved": 1,
+        "tombstoned": 0
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}

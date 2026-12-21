@@ -1,0 +1,48 @@
+{
+  "at": "2026-12-21T07:33:50.535Z",
+  "slot": "497",
+  "unixTimestamp": "1797838427",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 23,
+  "worst": "CRIT",
+  "counts": {
+    "OK": 1,
+    "WARN": 0,
+    "CRIT": 1
+  },
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_MARKET_SUM",
+      "severity": "CRIT",
+      "subject": "dex:6MR4cqG6",
+      "reason": "sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 508]",
+      "data": {
+        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
+        "slot": "508",
+        "bucket": "I",
+        "field": "insurance",
+        "got": "5",
+        "want": "0",
+        "delta": "5",
+        "markets": [
+          {
+            "marketId": "1",
+            "value": "5"
+          }
+        ]
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}

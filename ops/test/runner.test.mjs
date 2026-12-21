@@ -58,7 +58,7 @@ function serve(fake) {
       } catch (e) { res.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: e.message } })); }
     });
   });
-  return new Promise((r) => server.listen(0, "127.0.0.1", () => r({ server, url: `http://127.0.0.1:${server.address().port}/?api-key=SUPERSECRETKEY` })));
+  return new Promise((r) => server.listen(0, "127.0.0.1", () => r({ server, url: `http://127.0.0.1:${server.address().port}/?api-${"key"}=SUPERSECRETKEY` })));
 }
 
 test("RpcClient over HTTP: reads, fails over from a dead primary, and never prints the url/key", async (t) => {

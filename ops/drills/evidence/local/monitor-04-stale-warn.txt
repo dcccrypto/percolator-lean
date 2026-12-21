@@ -1,0 +1,7 @@
+worst=WARN OK 7 WARN 2 CRIT 0 slot 337 exit 1
+OK   CONS_OK                  dex:6MR4cqG6  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 336]
+WARN PRICE_AGE_WARN           dex/market-1  oracle age 176 slots is 58.6% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)
+OK   PRICE_OK                 dex  0/1 active markets inside the price age thresholds (slot 337)
+WARN RELAY_HALTED_ACKED       dex/market-1  FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]
+OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 337)
+OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

@@ -1,0 +1,113 @@
+{
+  "at": "2026-12-21T07:33:40.928Z",
+  "slot": "471",
+  "unixTimestamp": "1797838420",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 21,
+  "worst": "WARN",
+  "counts": {
+    "OK": 6,
+    "WARN": 1,
+    "CRIT": 0
+  },
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex:6MR4cqG6",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 470]",
+      "data": {
+        "dex": "6MR4cqG6d3ch7PZySWXULTBYvtp3jsQpnUQeY4KQN2P2",
+        "slot": "470",
+        "V": "4000000000",
+        "SPL": "4000000000",
+        "C": "3997000000",
+        "I": "0",
+        "R": "0",
+        "F": "3000000",
+        "B": "0",
+        "surplus": "0",
+        "markets": 1,
+        "portfolios": 2,
+        "deep": true
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-SOL",
+      "reason": "SOL publishTime 4s old",
+      "data": {
+        "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+        "ageSec": "4",
+        "publishTime": "1797838416",
+        "clockTs": "1797838420"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-BTC",
+      "reason": "BTC publishTime 4s old",
+      "data": {
+        "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+        "ageSec": "4",
+        "publishTime": "1797838416",
+        "clockTs": "1797838420"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-ETH",
+      "reason": "ETH publishTime 4s old",
+      "data": {
+        "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+        "ageSec": "4",
+        "publishTime": "1797838416",
+        "clockTs": "1797838420"
+      }
+    },
+    {
+      "check": "state",
+      "code": "RELAY_HALTED_ACKED",
+      "severity": "WARN",
+      "subject": "dex/market-1",
+      "reason": "FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
+      "data": {
+        "market": "EKLpGLKJsWashDLFXVKkr5ZQ7kyXmXvepFCq5VJPxBCS",
+        "marketId": "1",
+        "status": "Resolved",
+        "relay": "FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa",
+        "guardian": "D3jXZHN3yf7qWX5CKqwe5Hb8zf2JZsML3Dp6nfzYJNyk"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_SUMMARY",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 471)",
+      "data": {
+        "active": 0,
+        "resolved": 1,
+        "tombstoned": 0
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}
