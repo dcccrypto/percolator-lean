@@ -177,3 +177,4 @@ v8h-ltvmain:  LTV-ON-RC-V8 E2E: 155 ok / 0 failed / 19 info
 v8h-ltvedge:  LTV-ON-RC-V8 E2E: 136 ok / 0 failed / 54 info
 v8h-ltvclose: LTV-CLOSE E2E: 38 ok / 0 failed / 3 info
 # ltvclose changed by design: RLC2 (live-market LpWithdraw with records open) now expects 1036, was a landing withdrawal (old test on the option-B ELF: 37 ok / 1 failed = RLC2 only; old test on 02e3b533: 38 ok / 0 failed). LTV's own 1128 / 1129 rows are unchanged and pass.
+  KILLED Rc8dKeyOnly      rc 4ca9d061 + the mutation (build/risk_8dkeyonly.so)  ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RLC2.live-withdraw-refused-while-records-open (LpWithdraw answers 122, not 1036)
