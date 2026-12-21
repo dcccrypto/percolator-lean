@@ -1,0 +1,71 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[04:51:50 +0s] [0] clean state
+[04:51:50 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[04:51:50 +0s]     RISK_SO: 43adc294846d397a0db3d50972744d99083aeaf1f8c0f11160e6f726390b2773 96504 B (/tmp/beta-v8d/mut/risk_8dnoclosed.so)
+[04:51:50 +0s]     LTV_SO: 202cdb29323f8fa858c60405a0bebe15746f5128d75846cab4fb8c8bdd4ff3d5 51080 B (/tmp/beta-v8d/new/long_tail_vault.so)
+[04:51:50 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/beta-v8d/old/percolator_feed_relay.so)
+[04:51:50 +0s]     file: 6831afb9aa3a8b0029edcfb1ff3d0ea8b118c6fcec5c067439efe609077bcac9 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/ltv-rcv8-close-e2e.ts)
+[04:51:50 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[04:51:50 +0s]     file: ec761c928d9aa9e6c8bf6aff88a2281d0ea504b4e7f38de8297acf0fceb98bc7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[04:51:50 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[04:51:50 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[04:51:50 +0s]     file: 46e97a1596c48fcfa6df54c4a4f31ea1c8147e9982cce882f7a2ab261c0768a7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[04:51:50 +0s] [2] local simnet on :20120
+[04:51:52 +2s] [3] Toly deploy runbook
+[04:52:26 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d-mut-rc8dnoclosed/manifest.json
+[04:52:26 +36s] [4] deploy RC, LTV, FeedRelay
+[04:52:28 +38s]     risk program BUELExhqsY3g8i8EWeHsND4ysG7Lhdw1SaKNkV4mvLG4 (43adc294846d397a...)
+[04:52:30 +40s]     ltv program 5rQE5gdYtpwQtmQ3G3LwLsAQHvsoGxt3FwzCbjj66vpB (202cdb29323f8fa8...)
+[04:52:32 +42s]     feedrelay program F7bB6QCevQBMELaYFNVSbKTVtpgxs7pde8EB3GET3uiE (a9397645897d08c0...)
+[04:52:32 +42s] [5] v8/ltv-rcv8-close-e2e.ts
+ltv-on-rc-v8 e2e: RPC http://127.0.0.1:20120 core 8e7rDoFQiUZUVpeaXm9p2wcW7q5YcC6W5tb4SQt4xRcR risk BUELExhqsY3g8i8EWeHsND4ysG7Lhdw1SaKNkV4mvLG4 ltv 5rQE5gdYtpwQtmQ3G3LwLsAQHvsoGxt3FwzCbjj66vpB relay F7bB6QCevQBMELaYFNVSbKTVtpgxs7pde8EB3GET3uiE
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 43adc294846d397a0db3d50972744d99083aeaf1f8c0f11160e6f726390b2773 (96504 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 202cdb29323f8fa858c60405a0bebe15746f5128d75846cab4fb8c8bdd4ff3d5 (51080 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   RSUB1.no-account-at-another-key-refused: live bound market, LP flat: LpWithdraw with a nonexistent account as the market: 1020 (want 1020, checkBoundMkt)
+ok   RSUB2.other-live-market-refused: LpWithdraw with another live Core market of the same dex: 1021 (want 1021)
+ok   RLC1.records-open-lp-open: RC trade 20 units: LANDED; rcLong 20000000; LP leg short
+ok   RLC2.live-withdraw-unchanged-path: live market, LP open, records open: LpWithdraw 1 USDC LANDED (Core with the market in the trail; a closed-branch call has no trail and Core refuses an open leg), capital 2702000000 -> 2701000000
+ok   RLC3.live-withdraw-all-refused: live market, LP open: LpWithdraw of all but 1 atom: 107 (want refused by Core IM or the RC lock)
+ok   RF0.live-records-open-locked: live bound market, rcLong forced to 1: WithdrawJunior 1 atom 1128 (want 1128: the closed rule never fires on a live market)
+ok   RF0c.crank-control: RC Crank on the live market: LANDED
+FAIL RF.owner-closed-withdraw-lands: bound market account rewritten (owner changed), rcLong 1: WithdrawJunior 1 atom 1020 (want LANDED: not the bound market, so CLOSED on both sides)
+FAIL RF.size-closed-withdraw-lands: bound market account rewritten (size changed), rcLong 1: WithdrawJunior 1 atom Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: invalid account data for instruction: 8 log messages: Program Compute (want LANDED: not the bound market, so CLOSED on both sides)
+FAIL RF.magic-closed-withdraw-lands: bound market account rewritten (magic changed), rcLong 1: WithdrawJunior 1 atom 100 (want LANDED: not the bound market, so CLOSED on both sides)
+ok   RF.dex-crank-refused: market account with a foreign dex at the bound key: RC Crank 1021 (want 1021: checkBoundMkt binds dex)
+FAIL RF.dex-closed-withdraw-lands: bound market account rewritten (dex changed), rcLong 1: WithdrawJunior 1 atom 1021 (want LANDED: not the bound market, so CLOSED on both sides)
+FAIL RF.marketid-closed-withdraw-lands: bound market account rewritten (marketid changed), rcLong 1: WithdrawJunior 1 atom 1021 (want LANDED: not the bound market, so CLOSED on both sides)
+ok   RX0.deposit: creator junior deposit 2,000 on the short-staleness market
+ok   RX1.start-winddown: StartWindDown (permissionless, stale oracle): LANDED; status byte 1 (want 1 WINDDOWN)
+ok   RX2.resolve: ResolveMarket (permissionless; OI, raw basis, active legs 0): LANDED; status byte 2 (want 2 RESOLVED)
+info RX2s.market-buckets: insurance 0 insFronted 0 buffer 0 realizedPool 0 rewardAccrued 0 totalPosPnl 0 (CloseAccount needs all 0)
+ok   RX3.control-withdraw-at-resolved: creator WithdrawJunior 100 USDC at RESOLVED, market open: LANDED (want LANDED)
+ok   RX4.third-party-closes-the-market: CloseAccount(market) signed by an unrelated key: LANDED; market account afterwards: gone
+info RX4s.withdraw-logs: WithdrawJunior 1 atom, simulated: {"InstructionError":[1,{"Custom":1020}]} | Program Comp.. invoke [1] ; Program Comp.. success ; Program 5rQE.. invoke [1] ; Program BUEL.. invoke [2] ; Program BUEL.. consumed 807 of 1396184 compute units ; Program BUEL.. failed: custom program error: 0x3fc ; Program 5rQE.. consumed 4473 of 1399850 compute units ; Program 5rQE.. failed: custom program error: 0x3fc
+info RX5.creator-withdraw-after-close: WithdrawJunior 1 atom: 1020; the rest (1900000000): 1020; LP capital in Core 1900000000 before, 1900000000 after; creator received 0
+FAIL RX5b.creator-withdraws-all-after-close: after a stranger's close the creator takes all 1900000000 atoms ("1020" / "1020"), LP left 1900000000, received 0 (v8d: nothing stranded)
+ok   RC0.resolved-and-closed: StartWindDown/Resolve LANDED/LANDED/status 2; CloseAccount by a stranger LANDED; market account gone
+ok   RC1.substitute-after-close-refused: bound market closed; LpWithdraw naming another live market: 1021 (want 1021: the closed rule needs the cfg's market key)
+FAIL RC2.lp-withdraw-all-after-close: LpWithdraw (src 0) of all 1000000000 after the close: 1020; LP left 1000000000, lpAuth received 0
+FAIL RC3.rx-held-kept-after-close: CHEAT rxHeldL = 3 USDC: LpWithdraw (src 1) of all 5000000 from RX_L: 1020 (want 1037: holder top-ups stay)
+FAIL RC4.rx-long-withdraw-above-held: LpWithdraw (src 1) of 2000000: 1020; RX_L left 5000000 (= rxHeldL)
+FAIL RC5.rx-short-withdraw-all-after-close: LpWithdraw (src 2) of all 5000000 from RX_S (rxHeldS 0): 1020; left 5000000
+FAIL RS1.rc-close-then-withdraw-same-tx: LANDED/LANDED/status 2; [CloseAccount, LpWithdraw 500000000] in one tx: 100; received 0
+FAIL RS2.ltv-close-then-withdraw-same-tx: LANDED/LANDED/status 2; [CloseAccount, WithdrawJunior 2000000000] in one tx: 100; creator received 0
+ok   RR1.market-recreated-at-key: LANDED/LANDED/status 2; close LANDED; re-create at the same key LANDED: marketId 7 -> 12, same dex, status Active
+FAIL RR2.withdraw-all-on-recreated-key: WithdrawJunior of all 2000000000 with the re-created market at the bound key: 1021; received 0 (a different marketId is CLOSED for both)
+ok   RV1.initvault-refuses-rc-version-4-v7b: RC cfg version byte 4 (RC v7b's real byte; original byte 6): InitVault 1129 (want 1129)
+ok   RV2.withdraw-refuses-rc-version-4: version byte 4 set after InitVault: WithdrawJunior 1129 (want 1129); byte restored
+ok   RV3.restored-version-withdraw-lands: version byte back to 6, no record open: WithdrawJunior 1 atom LANDED
+ok   Z.conservation-end: SPL 46173999999 == V 46173999999 == C+I+R+F+B 46173999999
+
+LTV-CLOSE E2E: 25 ok / 13 failed / 3 info
+[04:53:24 +94s] LTV-RCV8 E2E (v8d-mut-rc8dnoclosed): RED in 94s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d-mut-rc8dnoclosed; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-v8d-mut-rc8dnoclosed-20261219-045150.log

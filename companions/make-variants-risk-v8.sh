@@ -26,6 +26,14 @@
 #       Rc8DialsNoLock = a σ raise lands with no lock check (9caf1d01 behaviour)               -> SD.5 / SD.6 / SD.6b / SD.8 / SDC.5 / SDC.6
 #       Rc8DialsOldPad = the raise's lock check runs at the OLD σ (store after the check)     -> SD.5
 #       Rc8DialsLe     = `oldPad <= pad`: the same σ also needs the accounts                   -> SD.4
+#  v8d (LOW-1, closed bound market; rows of e2e/v8/ltv-rcv8-close-e2e.ts, docs/risk-spec-2.11.md "Closed market (v8d)"):
+#       Rc8dNoClosed   = no closed branch (v8c behaviour)                                      -> RX5b / RC2 / RC4 / RC5 / RS1 / RS2 / RR2 / RF.*
+#       Rc8dKeyOnly    = closed whenever the key matches (no identity facts)                   -> RLC2
+#       Rc8dNoKey      = closed rule without the cfg-key check                                 -> RSUB1 / RSUB2 / RC1
+#       Rc8dNoOwner / Rc8dNoSize / Rc8dNoMagic / Rc8dNoDex = one identity fact dropped         -> RF.owner / RF.size / RF.magic / RF.dex
+#       Rc8dNoMid      = marketId not compared                                                  -> RR2 / RF.marketid
+#       Rc8dBindNoDex  = checkBoundMkt without the dex binding                                  -> RF.dex-crank-refused
+#       Rc8dNoHeld     = closed branch ignores rxHeld                                           -> RC3
 # Usage: ./make-variants-risk-v8.sh [names...]   GEN_ONLY=1: write the .lean variants only. ELFs: build/risk_<v>.so (direct lean-svm build,
 # no --certify: test-only), log logs/elf-risk-v8-variants.log
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
@@ -65,13 +73,24 @@ variant('Rc8DialsNoLock', [("    if oldPad < pad then\n      SolanaM.require (n 
 variant('Rc8DialsOldPad', [("    let oldPad ← loadU64 cData CfgOff.padBps\n    storeU64 cData CfgOff.padBps pad\n","    let oldPad ← loadU64 cData CfgOff.padBps\n"),
   ("        rxLe rxSe) RErr.lpLock\n  log64 EVT_DIALS","        rxLe rxSe) RErr.lpLock\n    storeU64 cData CfgOff.padBps pad -- (mutant: the raise is checked at the OLD σ)\n  log64 EVT_DIALS")])
 variant('Rc8DialsLe', [("    if oldPad < pad then\n","    if oldPad <= pad then -- (mutant: the same σ also needs the accounts)\n")])
+# v8d (LOW-1): the closed-market branch of LpWithdraw and the dex binding of checkBoundMkt; rows of e2e/v8/ltv-rcv8-close-e2e.ts
+variant('Rc8dNoClosed', [("  let closed ← boundMktClosed mkt cData\n","  let closed := false -- (mutant: no closed branch)\n")])
+variant('Rc8dKeyOnly', [("  if !(← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) then return true\n  if (← AccountView.dataLen mkt) != Market.size then return true\n  let mData := AccountView.dataPtr mkt\n  if (← loadU32 mData 0) != MAGIC_MARKET then return true\n  if !(← pubkeyEq (mData + Market.dexOff) (cData + CfgOff.dex)) then return true\n  return (← Market.get_marketId mData) != (← loadU64 cData CfgOff.marketId)\n","  return true -- (mutant: closed whenever the key matches)\n")])
+variant('Rc8dNoKey', [("  if !(← pubkeyEq (AccountView.keyPtr mkt) (cData + CfgOff.market)) then return false\n","  -- (mutant: closed rule at any key)\n")])
+variant('Rc8dNoOwner', [("  if !(← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) then return true\n","  -- (mutant: owner not checked)\n")])
+variant('Rc8dNoSize', [("  if (← AccountView.dataLen mkt) != Market.size then return true\n","  -- (mutant: size not checked)\n")])
+variant('Rc8dNoMagic', [("  if (← loadU32 mData 0) != MAGIC_MARKET then return true\n","  -- (mutant: magic not checked)\n")])
+variant('Rc8dNoDex', [("  if !(← pubkeyEq (mData + Market.dexOff) (cData + CfgOff.dex)) then return true\n","  -- (mutant: dex not checked)\n")])
+variant('Rc8dNoMid', [("  return (← Market.get_marketId mData) != (← loadU64 cData CfgOff.marketId)\n","  return false -- (mutant: marketId not compared)\n")])
+variant('Rc8dBindNoDex', [("  requireKeyEq (AccountView.dataPtr mkt + Market.dexOff) (cData + CfgOff.dex) RErr.bindMismatch\n","  -- (mutant: checkBoundMkt without dex)\n")])
+variant('Rc8dNoHeld', [("  SolanaM.require (held <= (← lpEquity (AccountView.dataPtr pfl))) RErr.rxIm\n","  let _ := held -- (mutant: closed branch ignores rxHeld)\n")])
 variant('Rc8CaseNo5', [("  else if c + 2 <= q then 4\n  else 5","  else if c + 2 <= q then 4\n  else 3 -- (mutant: no case 5)")])
 variant('Rc8SplitJ', [("def splitJ (q c : UInt64) : UInt64 := if c >= 4 then q + 2 - c else q","def splitJ (q c : UInt64) : UInt64 := if c >= 4 then q + 1 - c else q -- (mutant)")])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0
 : > logs/elf-risk-v8-variants.log
 D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
-for v in ${@:-Rc8NoRxGate Rc8NoLpLock Rc8NoLpwLock Rc8NoRxWdGate Rc8SplitAnyCase Rc8SplitUnc Rc8DrainCase5 Rc8Flags4E Rc8NoRxSWdGate Rc8DrainNoLock Rc8SplitNoRxGate Rc8NoStress Rc8NoStressLoss Rc8LossW Rc8NoHeld Rc8NoTopUp Rc8NoDebt}; do
+for v in ${@:-Rc8NoRxGate Rc8NoLpLock Rc8NoLpwLock Rc8NoRxWdGate Rc8SplitAnyCase Rc8SplitUnc Rc8DrainCase5 Rc8Flags4E Rc8NoRxSWdGate Rc8DrainNoLock Rc8SplitNoRxGate Rc8NoStress Rc8NoStressLoss Rc8LossW Rc8NoHeld Rc8NoTopUp Rc8NoDebt Rc8dNoClosed Rc8dKeyOnly Rc8dNoKey Rc8dNoOwner Rc8dNoSize Rc8dNoMagic Rc8dNoDex Rc8dNoMid Rc8dBindNoDex Rc8dNoHeld}; do
   n=risk_$(echo ${v#Rc} | tr A-Z a-z)
   { lake build Companions.Variants.$v 2>&1 | grep -E "error" || true; \
     LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/$n.so 2>&1 | tail -2; } >> logs/elf-risk-v8-variants.log

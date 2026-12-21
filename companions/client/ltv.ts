@@ -16,8 +16,12 @@ export const ROOT_VERSION = 3;
 export const CFG_VERSION = 3; // v5: cfg.exitLane @7
 /** v5 (RC-LTV-1): LpWithdraw gate byte. */
 export const GATE_RECORDS = 0, GATE_EXIT_LANE = 1;
-/** v5 (RC-LTV-1 header): the rcfg fields the LTV reads end at byte 200. */
-export const RC_HDR_MIN = 200;
+/** v7 (PROD-027): the LTV reads the RC cfg header (to byte 200) and, since v7, rcLong @440 and rcShort @448 (+ 8); it requires version byte @7 == RC_VERSION (RC v8). */
+export const RC_HDR_MIN = 456;
+export const RC_VERSION = 6;
+export const RC_LONG_OFF = 440, RC_SHORT_OFF = 448, RC_VERSION_OFF = 7;
+/** Core market account: status byte @4 (0 ACTIVE, 1 WINDDOWN, 2 RESOLVED; Core a653dcf never writes 3). */
+export const MKT_STATUS_OFF = 4, STATUS_RESOLVED = 2, STATUS_TOMBSTONED = 3;
 export const MAX_RELAY_ALPHA = 5000n;
 export const SHARE_SIZE = 128;
 export const LTV_SEED = Buffer.from("pltv");
@@ -34,6 +38,10 @@ export const LERR = {
   staleHold: 1126,
   /** v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta (InitRoot exitLane = 1; InitVault on a root carrying it). */
   laneOff: 1127,
+  /** v7 (council lean-ltv-r6 veto A2, PROD-027): creator-side withdrawal (WithdrawJunior, ExecRedeem) while the RC cfg has open holder records (rcLong + rcShort > 0) and the market is not RESOLVED / TOMBSTONED. */
+  rcRecordsOpen: 1128,
+  /** v7 (PROD-027): the bound RC cfg is not an RC v8 cfg (version byte @7 != 6). */
+  rcVersion: 1129,
 } as const;
 export const CANON_MAX_AGE_SECS = 60n, CANON_MAX_AGE_SLOTS = 150n, CANON_MAX_CONF_BPS = 200n;
 
@@ -86,8 +94,8 @@ export function cancelRedeem(program: PublicKey, a: { cfg: PublicKey; holder: Pu
 export interface OutAccts extends CoreAccts { cfg: PublicKey; ltvPda: PublicKey; riskProgram: PublicKey; riskCfg: PublicKey; rcPda: PublicKey; market: PublicKey; destTok: PublicKey }
 
 /**
- * v5 (RC-LTV-1): `rcExtras` = the RC's own LpWithdraw accounts after its 11 fixed ones (RC v8: rxL, rxS; RC v2/v3: none), at most 2; the
- * LTV forwards them verbatim (never as signers). Seniors exit on the RC's exit lane when the vault's cfg says so (`cfg.exitLane`).
+ * v5 (RC-LTV-1): `rcExtras` = the RC's own LpWithdraw accounts after its 11 fixed ones (RC v8: rxL, rxS), at most 2; the LTV forwards them
+ * verbatim (never as signers). Since v7 an RC cfg of any other version is refused (1129). Every senior exit takes the records gate (gate 0); the exit lane is off since v6.
  */
 export function execRedeem(program: PublicKey, a: OutAccts & { holder: PublicKey; owner: PublicKey; rcExtras?: AccountMeta[] }) {
   if ((a.rcExtras?.length ?? 0) > 2) throw new Error("ExecRedeem: at most 2 RC extra accounts");
@@ -115,7 +123,7 @@ export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: 
  */
 export function initRoot(program: PublicKey, a: { root: PublicKey; authority: PublicKey; programData: PublicKey; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey;
   oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[];
-  /** v5: the authority declares that `riskProgram` implements the RC-LTV-1 exit lane (spec §5.2.1). v6 (PROD-017): the program refuses 1 (1127); the beta is creator-only. Raw byte for tests: `exitLaneByte`. */
+  /** v5: the authority declares that `riskProgram` implements the RC-LTV-1 exit lane (docs/ltv-spec.md section 2). v6 (PROD-017): the program refuses 1 (1127); the beta is creator-only. Raw byte for tests: `exitLaneByte`. */
   exitLane?: boolean; exitLaneByte?: number }) {
   if (a.feedOwners.length < 1 || a.feedOwners.length > 3) throw new Error("InitRoot: 1..3 feed owners");
   const d = Buffer.alloc(176); d.writeUInt8(7, 0); a.oracleGuardian.toBuffer().copy(d, 8); a.dialAuth.toBuffer().copy(d, 40);
@@ -210,34 +218,56 @@ export function assertRelayPinned(relay: Buffer, root: LtvRoot) {
 
 // ---- v5 (council lean-ltv-r3 veto 1): the exit lane --------------------------------------------------------------------------------
 /**
- * What a senior exit on the RC's EXIT LANE can take right now: Core Op 7's own rule only (`amount <= capital`,
+ * DORMANT (v5; the exit lane is unreachable since v6, so no vault withdrawal takes this path). What a senior exit on the RC's EXIT LANE
+ * could take: Core Op 7's own rule only (`amount <= capital`,
  * `capital - amount + lockedMm >= totalIm`). Records, W and hedged pairs do not enter. A flat LP pays up to its capital. Pure; the chain decides.
  */
 export function exitLaneHeadroom(lp: { capital: bigint; totalLockedMm: bigint; totalIm: bigint }): bigint {
   const byIm = lp.capital + lp.totalLockedMm > lp.totalIm ? lp.capital + lp.totalLockedMm - lp.totalIm : 0n;
   return byIm < lp.capital ? byIm : lp.capital;
 }
-/** v5: a vault takes outside money only with an exit lane (InitVault refuses otherwise, 1125); an app shows this before a senior deposit. */
+/** v5 (dormant since v6: the exit lane is off, `EXIT_LANE_ON = false`); a vault takes no outside money (InitVault refuses it, 1125). */
 export function assertSeniorExitLane(c: LtvCfg) {
   if (c.allowOutside === 1 && c.exitLane !== 1) throw new Error("vault takes outside money without an RC exit lane (refused on chain since LTV v5)");
-  if (c.exitLane !== 1) throw new Error("senior exits of this vault are gated by the RC's records (creator-only vault, no exit lane)");
+  if (c.exitLane !== 1) throw new Error("senior exits of this vault are gated by the RC's records (creator-only vault, no exit lane) and, while the RC holds an open holder record, refused by the LTV itself (1128, see rcLockOpen)");
 }
-/** v5: V - min(V, totalIm), the value the stale gate compares against min(V, C) (spec R27). */
+/** v5: V - min(V, totalIm), the value the stale gate compares against min(V, C) (docs/ltv-spec.md R27). */
 export const staleVal = (v: bigint, im: bigint) => v - (v < im ? v : im);
 /** v5 (self-attack SA3): on a stale / non-ACTIVE mark with an open LP, ExecRedeem lands only when `V - min(V, IM) >= min(V, C)`
  *  (the junior covers the LP's whole IM); otherwise it is refused 1126 and the request waits for a fresh mark or a flat LP
  *  (anyone may StartWindDown the stale market, then ClearDeadLeg the LP's leg). `stale` = oracle age > maxStaleness or status != 0. */
 export const staleExitAllowed = (stale: boolean, v: bigint, im: bigint, c: bigint) => !stale || staleVal(v, im) >= (v < c ? v : c);
 
-// ---- r2 #2 (named residual R26, closed by the v5 exit lane for seniors; still the junior's gate) / #4 -------------------------------
+// ---- v7 (PROD-027, docs/ltv-spec.md section 1 and R30d): the creator lock 1128 -------------------------------------------------------
 /**
- * Largest amount (atoms) a WithdrawJunior / ExecRedeem may take out of the LP while the RC's worst-case exposure is `w` (units): the RC
- * refuses an LpWithdraw (1029) when W > N(C_after), N(c) = c * lambda * 100 / price (client/risk.ts `nCap`, capped as on chain).
- * An RC-routed hedged pair keeps W = N for as long as the attacker holds it (R26), so an app should show this number before a
- * senior exit and offer a smaller redemption (CancelRedeem + RequestRedeem) or a junior top-up (each $1 added frees $1) instead of
- * a bare 1029. Pure function; the chain decides.
+ * Would the LTV refuse a creator withdrawal (WithdrawJunior, ExecRedeem) with 1128 right now? Reads rcfg `rcLong` @440 / `rcShort` @448 and the
+ * Core market status byte @4: locked when either record sum is nonzero and the market is not RESOLVED / TOMBSTONED (WINDDOWN is not final).
+ * Mirrors `requireRcRecordsClosed` for a LIVE bound market only: throws when the rcfg is shorter than RC_HDR_MIN (456 B) or its version byte @7 is
+ * not RC_VERSION (the program refuses those with invalid account data / 1129). Not modelled: a CLOSED bound market (deleted, re-created or another
+ * account at the key), which the program reads as RESOLVED (docs/ltv-spec.md section 1, "Closed market"); this helper throws on an account with no status byte. Pure; the chain decides.
  */
-export function lpExitHeadroom(vNow: bigint, w: bigint, lambdaBps: bigint, price: bigint, nCapFn: (c: bigint, lam: bigint, price: bigint) => bigint): bigint {
+export function rcLockOpen(rcfgBytes: Uint8Array, mktBytes: Uint8Array): boolean {
+  const rc = Buffer.from(rcfgBytes), mk = Buffer.from(mktBytes);
+  if (rc.length < RC_HDR_MIN) throw new Error(`RC cfg is ${rc.length} B, shorter than ${RC_HDR_MIN} B: not an RC v8 cfg (refused on chain: invalid account data)`);
+  if (rc.readUInt8(RC_VERSION_OFF) !== RC_VERSION) throw new Error(`RC cfg version byte ${rc.readUInt8(RC_VERSION_OFF)} is not ${RC_VERSION} (RC v8): refused on chain with ${LERR.rcVersion}`);
+  if (mk.length <= MKT_STATUS_OFF) throw new Error(`market account is ${mk.length} B: no status byte @${MKT_STATUS_OFF}`);
+  const st = mk.readUInt8(MKT_STATUS_OFF);
+  const open = rc.readBigUInt64LE(RC_LONG_OFF) !== 0n || rc.readBigUInt64LE(RC_SHORT_OFF) !== 0n;
+  return open && st !== STATUS_RESOLVED && st !== STATUS_TOMBSTONED;
+}
+
+// ---- r2 #2 (named residual R26, docs/ltv-spec.md; v6 hedged-pair hold) / #4 ----------------------------------------------------------
+/**
+ * Largest amount (atoms) a WithdrawJunior / ExecRedeem may take out of the LP now. v7: 0 while any RC holder record is open (rcLong or
+ * rcShort nonzero) and the market is not RESOLVED (`lock`: the rcfg sums and market status byte; see `rcLockOpen`), because the LTV refuses
+ * with 1128 whatever the size, and a junior top-up does not release it. Otherwise (no record open, or the market RESOLVED) the RC's own
+ * worst-case rule applies: it refuses an LpWithdraw (1029) when W > N(C_after), N(c) = c * lambda * 100 / price (client/risk.ts `nCap`,
+ * capped as on chain), with `w` the RC's worst-case exposure in units. Pure function; the chain decides.
+ */
+export function lpExitHeadroom(vNow: bigint, w: bigint, lambdaBps: bigint, price: bigint, nCapFn: (c: bigint, lam: bigint, price: bigint) => bigint,
+  lock: { rcLong: bigint; rcShort: bigint; status: number }): bigint {
+  if (!lock) throw new Error("lpExitHeadroom: pass the rcfg record sums and the market status (v7: the LTV refuses 1128 while a holder record is open)");
+  if ((lock.rcLong !== 0n || lock.rcShort !== 0n) && lock.status !== STATUS_RESOLVED) return 0n;
   if (nCapFn(vNow, lambdaBps, price) < w) return 0n; // already locked: nothing leaves
   let lo = 0n, hi = vNow; // largest x with nCap(vNow - x) >= w
   while (lo < hi) { const mid = (lo + hi + 1n) / 2n; if (nCapFn(vNow - mid, lambdaBps, price) >= w) lo = mid; else hi = mid - 1n; }
@@ -246,9 +276,10 @@ export function lpExitHeadroom(vNow: bigint, w: bigint, lambdaBps: bigint, price
 
 /**
  * r2 #4 (client never called SyncRec): SyncRec (RC op 6) is permissionless and clamps a taker's coverage record to its live Core leg.
- * A stale record (the holder moved or closed the leg P2P) over-counts W and can hold an LpWithdraw at 1029 until it is synced. Prefix
- * every ExecRedeem / WithdrawJunior with one SyncRec per taker portfolio the app knows the RC has a record for (the vault's indexer
- * lists them); a live pair is not cleared by this (R26), a stale record is.
+ * A stale record (the holder moved or closed the leg P2P, or the market wound down) still counts in rcLong / rcShort, so the LTV refuses
+ * a withdrawal with 1128 (RC v8 gate 1029) until it is synced. Prefix every ExecRedeem / WithdrawJunior with one SyncRec per taker
+ * portfolio the app knows the RC has a record for (the vault's indexer lists them). A record whose holder still has a live leg is not
+ * cleared by this; only a stale one is.
  */
 export function syncStaleRecords(riskProgram: PublicKey, a: { riskCfg: PublicKey; market: PublicKey; takerPortfolios: PublicKey[] }): TransactionInstruction[] {
   return a.takerPortfolios.map((takerPortfolio) => syncRec(riskProgram, { cfg: a.riskCfg, market: a.market, takerPortfolio }));
@@ -256,7 +287,7 @@ export function syncStaleRecords(riskProgram: PublicKey, a: { riskCfg: PublicKey
 
 /**
  * r2 #4 (RC riskAuthority): the RiskController's `riskAuth` can move λ, kink, utilMax and the leverage tiers with `SetDials` (RC op 4),
- * which changes the LP's worst-case exposure N = λ·V/P under the seniors (spec R28). v3 InitVault refuses an RC whose `riskAuth`
+ * which changes the LP's worst-case exposure N = λ·V/P under the seniors (docs/ltv-spec.md R28). v3 InitVault refuses an RC whose `riskAuth`
  * differs from the root's `dialAuth` (1123); this is the same check for an app that did not create the vault. Throws on mismatch.
  */
 export function assertDialAuthority(riskCfgBytes: Buffer, root: LtvRoot) {
