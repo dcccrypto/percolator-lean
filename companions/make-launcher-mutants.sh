@@ -11,6 +11,7 @@
 set -uo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")"
 OUT=$1; shift
+if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi
 D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 BASE=$(awk '{print $1}' ci/elf-hashes.txt | head -1)
 mkdir -p Companions/Variants/Gm build/gm; rm -f Companions/Variants/Gm/*.lean
