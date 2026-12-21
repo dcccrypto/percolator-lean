@@ -4,9 +4,10 @@
  * counterparty and must pass Core's initial-margin check at the NEW mark (against an opposite LP leg it is Core mode 1 and needs none).
  * Past the RC's risk window Core can refuse it with 107 (LP capital below the leg's IM) or 108 (below the fee); tested closes have also
  * landed well past the window (docs/ltv-spec.md R30h). A SMALLER hand-off needs less LP capital, and a close against an LP leg
- * that already points the other way (the opposite holder's hand-off) needs none (Core mode 1), so a holder can still leave
- * in pieces. This helper does exactly that and nothing else: it never touches a refusal that is not 107 / 108, and it never
- * sends anything but the client's own reduce-only exits, so it cannot take a position or move money the plain exit would not.
+ * that already points the other way (the opposite holder's hand-off) needs none (Core mode 1), so a holder can often leave
+ * in pieces; not always: the sequence can end with `stop: "refused"` (a 107 / 108 ladder that ran out), and the holder then waits for the opposite side,
+ * a mark move or a top-up. This helper does exactly that and nothing else: it never touches a refusal that is not 107 / 108, and it never
+ * sends anything but the client's own reduce-only exits, so it does not take a position and sends no instruction other than the reduce-only exits the plain exit would send.
  *
  * Pure orchestration: the caller supplies `build(qty)` (client/risk-exit.ts `buildExit`, qty = MAXQ for the whole leg),
  * `send(ixs)` and `legQty()` (the holder's raw leg size now, 0 when flat). The chain decides every step.

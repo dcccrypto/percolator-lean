@@ -595,7 +595,7 @@ spread pays the LP back (pre-review F1; TESTED, rows OBF).
 
 What is proved: the guard's three lemmas (RiskController.lean `lpWdUnlocked_*`), `LpLock.run_ge` (a ledger in which every withdrawal
 sits in a locked state loses at most its drift and fees) and `window_path_B` (their composition with `window_path`). What is NOT proved:
-that `handleLpWithdraw` / `handleSetDials` call the guard on every path (TESTED: rows OB* and the mutants OBNo*), that the
+that `handleLpWithdraw` / `handleSetDials` call the guard on every path (TESTED: rows OB*; mutants Rc8hNoLock, Rc8hNoSigma, Rc8hRxLocked killed by OBA1 / OBD1 / OBS1, the guard-definition mutants Rc8hAnyStatus / Rc8hLongOnly / Rc8hShortOnly / Rc8hAnd killed in the kernel), that the
 cfg aggregates `rcLong` / `rcShort` equal the sum of the open records (an RC invariant from v3 on; stale records wait for SyncRec),
 and the ledger-to-chain step `hE` (the real settled equity is at least the ledger; false by the rounding atoms of `window_path`'s own
 `hbook` note). -/

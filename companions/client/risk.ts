@@ -246,7 +246,11 @@ export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: 
 
 /** v8h (option B, `lpWdUnlocked`): true while LpWithdraw src 0 and a SetDials σ lowering are refused (RErr.recordsOpen 1036): the cfg has an open holder
  *  record (`rcLong` + `rcShort` > 0; u64 @440 / @448) and the market status byte (`status` @ the Core market account, 0 ACTIVE) is ACTIVE. WINDDOWN (1),
- *  RESOLVED (2) and TOMBSTONED (3) release it; a CLOSED bound market takes the flat-portfolio branch and never reaches it. `mktStatus` = the market's status byte. */
+ *  RESOLVED (2) and TOMBSTONED (3) release it; a CLOSED bound market takes the flat-portfolio branch and never reaches it. `mktStatus` = the market's status byte.
+ *  THE COST, which a caller showing this to an LP must not hide (docs/risk-spec-2.11.md "The LP lock while records are open"): while true, 100% of the LP's principal is locked,
+ *  whatever the size of the record (one atom is enough) and with no time limit; anyone can open an atom (cost: 2 USDC atoms to open and close it, the atom's margin while held,
+ *  the record's rent of 1,447,680 lamports, which no RC instruction reclaims) and the lock lasts as long as it is held. The escapes are: the holders close, anyone SyncRecs a stale
+ *  record, the market is wound down (WINDDOWN: only up to the LP's own stress lock), RESOLVED, or the bound market is CLOSED. Every RC LP is affected, not only an LTV creator. */
 export function lpWithdrawLocked(rcfg: Buffer, mktStatus: number): boolean {
   return (rcfg.readBigUInt64LE(440) !== 0n || rcfg.readBigUInt64LE(448) !== 0n) && mktStatus === 0;
 }

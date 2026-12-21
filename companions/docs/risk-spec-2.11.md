@@ -119,14 +119,14 @@ measured the walk on RC 54f02ed6: every LpWithdraw src 0 that lands is an anchor
 holder records were open. Withdrawals at marks 100, 84, 70.56, 59.27, 49.79 and 41.82 took 1,369.33 of 2,006 out of the LP, and a holder
 close at mark 119 was then refused 107. Four designs that kept a mark or a range of marks in the cfg (v8d budget, v8e p0, v8f range,
 option A cohorts) each failed on one side: they either let a holder be stranded (A2) or locked far more than the book needs (A6).
-v8h takes the simplest rule that cannot strand a holder: **no LP principal leaves by withdrawal while a holder record is open.** The other outflows are
+v8h takes the simplest rule that keeps an LP withdrawal from stranding a holder: **no LP principal leaves by withdrawal while a holder record is open and the market is ACTIVE.** What this protects is stated with its premises under "What this gives" below: an anchor with no later open, uncovered fill or Drain hand-off, and a mark inside the risk window; outside the window a close can still be refused 107. The other outflows are
 market losses (the lock covers them) and the Core trade fee, which the dials rule below bounds.
 - Rule (`lpWdUnlocked`, a pure `Bool` of `(rcLong, rcShort, status)`): LpWithdraw src 0 and a SetDials σ lowering are refused with
   `RErr.recordsOpen` = 1036 while `rcLong ≠ 0 ∨ rcShort ≠ 0` and the market status byte is ACTIVE. It runs before Core Op 7, so a refusal
   moves nothing.
 - Escapes (exactly these): (1) every record closes (a holder close, or SyncRec of a record whose position was moved away or
-  liquidated; both are permissionless for the stale case); (2) the market is WINDDOWN, RESOLVED or TOMBSTONED (`status ≠ ACTIVE`); the
-  old checks (`W ≤ N`, `lpCovers`, Core's own margin) still apply in WINDDOWN, so B adds nothing to what v8c let out; (3) the bound
+  liquidated; both are permissionless for the stale case); (2) the market is WINDDOWN, RESOLVED or TOMBSTONED (`status ≠ ACTIVE`). The
+  old checks (`W ≤ N`, `lpCovers`, Core's own margin) still apply there, so the LP takes only what its own stress lock leaves (OBW1 / OBW3: chain 483.59 = model). This release does not strand a holder because Core freezes the mark outside ACTIVE (UpdateOracle is ACTIVE-only, so the walk-down has no step to take) and a holder's exit does not need the LP: Core ClearDeadLeg closes any leg in WINDDOWN without the holder's signature and SyncRec then clears the record. A holder's gain is not paid at that exit but at ClaimResolved (Core `realizeWinnerPnl` defers while status ≠ ACTIVE). Core also enters WINDDOWN by itself on a settle that leaves a shortfall with an empty buffer (a653dcf `Kernels.lean` 812-814), not only on a stale oracle or StartWindDown. The OB rows show the edge withdrawal landing (OBW1, OBW3) but do not close a holder after it; that sequence (edge withdrawal, then both holders exit) was run by the council seats of lean-rcB-r1 (RKW1 / RKW2) and is not a row in this repository. On v8c an ACTIVE market let the walk out; B changes that, and in WINDDOWN the LP is no worse off than before. (3) the bound
   market is CLOSED (`boundMktClosed`, the v8d flat-portfolio branch, which never reaches the guard). LongTailVault v7 keeps its own
   1128 in WINDDOWN (`rcLockOk`: WINDDOWN is not final for it), so an LTV-bound LP is not released by B's WINDDOWN escape.
 - Not covered by the rule, on purpose: receiver withdrawals (src 1 / 2). They are not LP principal: `lpCovers` counts only the LP's own
@@ -147,20 +147,20 @@ market losses (the lock covers them) and the Core trade fee, which the dials rul
   (Core mode 2 / 3, the LP is the buyer) costs one more `fee` at mark. The worst cycle is an open plus one hand-off: `spread - 2 fee >= 0` at `2 fee <= spread`
   (a hedged pair of opens and one hand-off nets `2 spread - 3 fee`, also >= 0). Shipped config (fee 10, spread 20 bps) satisfies it with equality.
   The largest fee a market can now have is `floor((im - mm - util - 1) / 2)` bps, from `spread + util < im - mm`. Spread is stored at InitRisk and never changes,
-  so a cfg with spread < 2 fee cannot be SetDials-ed any more (it refuses 1023) and keeps its old behaviour otherwise. Row OBF1 (fee 50 / spread 0 refused at InitRisk), OBF2 (spread 2x fee: loops take nothing), OBF3 (info: what the refused config pumps).
+  so a cfg with spread < 2 fee cannot be SetDials-ed any more (it refuses 1023, so riskAuth also loses the σ raise there) and keeps its old behaviour otherwise, including the fee pump above. Such a cfg can exist only under an RC program that ran before v8h: B is deployed under new program ids, and no RC is deployed on mainnet. Premise of the bound: it is argued in bps of the mark; `quotePx` clamps the spread to `floor(mark * (im - mm) / 1e4)` (RiskController.lean `quotePx`), which can cut it below `2 fee` only for marks under 1e4 (0.01 USD per unit at 6 decimals), not reachable at the shipped config. Row OBF1 (fee 50 / spread 0 refused at InitRisk), OBF2 (spread 2x fee: loops take nothing), OBF3 (info: what the refused config pumps).
 - What this gives (PROVEN, `CapitalV8.window_path_B`, with `LpLock.run_ge`): the guard discharges the "the LP withdrew nothing" part of
   `hbook`. For the lock of an anchor A1 with no later open, uncovered fill or Drain hand-off (a σ raise is fine) the risk window theorem applies
   with that anchor's (p0, E0, s0), because nothing left the LP by withdrawal in between: the walk-down has no step to take. A later open or hand-off is itself a new lock
   (the latest-anchor definition above): it can leave a holder who is still inside A1's band outside the latest band, and that is not claimed (pre-review F2). What is not proved: that the
-  handler calls the guard on every path (TESTED: rows OB*, mutants OBNo*), that `rcLong` / `rcShort` equal the sum of the open records (an RC
+  handler calls the guard on every path (TESTED: rows OB*; mutants Rc8hNoLock, Rc8hNoSigma and Rc8hRxLocked, killed by OBA1 / OBD1 / OBS1, and the guard-definition mutants Rc8hAnyStatus / Rc8hLongOnly / Rc8hShortOnly / Rc8hAnd, killed in the kernel), that `rcLong` / `rcShort` equal the sum of the open records (an RC
   invariant from v3; stale records wait for SyncRec), and the ledger-to-chain step (the rounding atoms of `hbook`). Inside the risk window only:
   outside it (K left the band) a close can still be refused 107, as before; that is not claimed. Row OBHC1 runs the r9 HTD4C shape without a withdrawal (info row): the closes landed there.
 - THE COST (A6, measured; rows OBA2, OBE): while ANY record is open, 100% of the LP's principal is locked, with no time limit, whatever the
   size of the record. One atom is enough (OBE1: LP 2,000 USDC, eve holds 1 atom long; the v8c lock would admit 1,998.99 = 99.94% by the client model, B admits 0). On the
   standard hedged book (alice long / bob short 20 u, LP 20,006 USDC) the v8c live lock held 1,522.40 (7.6%) and, by the client model (`stOf` equity minus the stress lock), would let 18,483.59 (92.39%) out; B
-  holds all 20,006 until the pair closes (OBA2: extra locked by B 18,483.59). One landed confirmation on the v8c ELF: row OBMT1 on 02e3b533 withdrew 15,438.79 of the same book at mark 300. The attacker's price is one open and close of 1 atom
-  (2 USDC atoms spent, OBE2) plus the 80 B record account's rent, 1,447,680
-  lamports, which no instruction reclaims (OBE2); the lock lasts as long as she holds the atom. A plain RC LP's own escapes are: close
+  holds all 20,006 until the pair closes (OBA2: extra locked by B 18,483.59). One landed confirmation on the v8c ELF: row OBMT1 on 02e3b533 withdrew 15,438.79 of the same book at mark 300. The attacker's price: opening and closing 1 atom costs 2 USDC atoms (OBE2); while she keeps the atom open the lock stays, so the price of a lock that lasts is
+  the margin on that atom plus the 80 B record account's rent, 1,447,680 lamports, which no RC instruction reclaims (one info row, OBE2: her SOL fell by 1,447,680 plus
+  her own accounts); the lock lasts as long as she holds the atom, and ends when she closes it. A plain RC LP's own escapes are: close
   or wait for the holders, SyncRec a stale record (anyone), or wind the whole market down (stale oracle, StartWindDown). Liveness the earlier
   designs tried to give (peak OI, realized gains, drift, a free 1-atom open and close) is given up by design (the PRG / PKO / XGR rows of v8d are
   not claimed). Every RC LP is affected, not only the LTV creator.
