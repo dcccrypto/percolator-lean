@@ -100,7 +100,10 @@ fn addon_risk_smoke_v8c() {
 #[test]
 fn addon_risk_smoke_optb() {
     run("addon-risk-smoke-optb", file!(), Expect::Pass, &["core_percolator", "risk_controller_optb"], |sc| {
-        let rc = common_init(sc, "risk_controller_optb", RiskParams::default());
+        let mut p = RiskParams::default();
+        p.dials.pad_bps = 3_000;
+        let rc = common_init(sc, "risk_controller_optb", p);
+        sc.expect_eq("sigma set at InitRisk", rc.cfg(&sc.w).pad_bps, 3_000);
         let before = rc.lp_value(&sc.w);
         let r = rc.lp_deposit(&mut sc.w, 1_000 * U);
         sc.expect_ok("LP deposits 1,000 USDC more", r);
@@ -127,11 +130,17 @@ fn addon_risk_smoke_optb() {
         let r = rc.lp_withdraw(&mut sc.w, 1, 1);
         sc.expect("optB: receiver src 1 is not refused with 1036", r.as_ref().err().and_then(|f| f.code) != Some(rerr::RECORDS_OPEN), format!("{:?}", r.as_ref().err().map(|f| f.code)));
         // sigma lowering is refused with 1036 too while records are open; the unchanged sigma lands
-        let r = rc.set_pad(&mut sc.w, PAD_DEFAULT + 1_000, true);
-        let _ = r;
+        let r = rc.set_pad(&mut sc.w, 3_000, false);
+        sc.expect_ok("optB: SetDials with the same sigma lands with records open", r);
+        let r = rc.set_pad(&mut sc.w, PAD_DEFAULT, false);
+        sc.expect_err("optB: SetDials lowering sigma 3000 -> 2000 with records open is refused recordsOpen", r, Some(rerr::RECORDS_OPEN));
+        sc.expect_eq("optB: sigma stays 3000", rc.cfg(&sc.w).pad_bps, 3_000);
         // escape 1: the holders close, the lock lifts, the LP leaves in full
         close_pair(sc, &rc, alice, bob);
         sc.expect("holders closed: guard open", !rc.lp_withdraw_locked(&sc.w), "lpWithdrawLocked".to_string());
+        let r = rc.set_pad(&mut sc.w, PAD_DEFAULT, false);
+        sc.expect_ok("optB: the sigma lowering lands once the holders are flat", r);
+        sc.expect_eq("optB: sigma now 2000", rc.cfg(&sc.w).pad_bps, PAD_DEFAULT);
         full_exit(sc, &rc);
     });
 }
@@ -183,6 +192,15 @@ fn addon_risk_smoke_optb_winddown() {
         sc.expect_eq("market status WINDDOWN", sc.w.read_u8(&sc.w.mkt(rc.market), MKT_STATUS), STATUS_WINDDOWN);
         sc.expect("guard released in WINDDOWN (client model)", !rc.lp_withdraw_locked(&sc.w), "lpWithdrawLocked".to_string());
         let r = rc.lp_withdraw(&mut sc.w, 1, 0);
-        sc.expect("WINDDOWN with records open: 1 atom is no longer refused with recordsOpen", r.as_ref().err().and_then(|f| f.code) != Some(rerr::RECORDS_OPEN), format!("{:?}", r.as_ref().err().map(|f| f.code)));
+        sc.expect_ok("WINDDOWN with records open: a 1 atom LP withdrawal lands (no recordsOpen)", r);
+        // the holders leave through Core ClearDeadLeg + SyncRec once the exit window has passed
+        sc.w.warp(101);
+        let r = rc.exit(&mut sc.w, alice);
+        sc.expect_ok("WINDDOWN: alice ClearDeadLeg + SyncRec", r);
+        let r = rc.exit(&mut sc.w, bob);
+        sc.expect_ok("WINDDOWN: bob ClearDeadLeg + SyncRec", r);
+        let cfg = rc.cfg(&sc.w);
+        sc.expect_eq("WINDDOWN: records back to zero", (cfg.rc_long, cfg.rc_short), (0, 0));
+        sc.expect("WINDDOWN: alice and bob flat", sc.w.leg(alice, rc.market).is_none() && sc.w.leg(bob, rc.market).is_none(), "legs".to_string());
     });
 }
