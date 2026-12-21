@@ -29,6 +29,8 @@ export const KNOWN_FEED_IDS = {
 };
 const CORE = ["percolator", "oracle_adapter", "reward_module", "insurance_module", "oracle_amm_matcher", "percolator_vault"];
 /** programs the release set may leave out (RC / LongTailVault design is open; BetaGate only when mainnet beta is ungated; the legacy RC is devnet-only) */
+/** present in every release manifest (a deleted entry is not a decision; write NOT_DEPLOYED for an optional one) */
+const REQUIRED_COMPANIONS = ["launcher", "feed_relay", "buffer_tranche", "position_custody", "earn_tranche"];
 const OPTIONAL_PROGRAMS = new Set(["long_tail_vault", "risk_controller", "risk_controller_legacy", "betagate"]);
 const ADDR_SINGLETONS = ["dex", "dexVault", "quoteMint", "launcherCfg", "launcherFeedRegistry", "relayRoot", "custodyCfg", "earnPins", "btranchePins"];
 const OPTIONAL_SINGLETONS = new Set(["betaGateCfg", "ltvRoot", "launcherCfgDelay300", "launcherFeedRegistryDelay300", "launcherGated"]);
@@ -113,6 +115,7 @@ export function validateManifest(m, { strict = false, notIn = null } = {}) {
   };
 
   if (m.genesisHash !== net.genesisHash) err(`genesisHash must be ${net.genesisHash} for ${m.network}, got ${JSON.stringify(m.genesisHash)}`);
+  if (m.legacy && typeof m.legacy === "object" && "usdc" in m.legacy && m.legacy.usdc !== m.mint) err("legacy.usdc must equal mint");
   if (net.usdc && m.mint !== net.usdc) err(`mint must be mainnet USDC ${net.usdc}, got ${JSON.stringify(m.mint)}`);
   addr("mint", m.mint);
   for (const k of ADDR_TOP) addr(k, m[k]);
@@ -141,6 +144,7 @@ export function validateManifest(m, { strict = false, notIn = null } = {}) {
   if (!progs || typeof progs !== "object") err("programs: missing");
   else {
     for (const c of CORE) if (!progs[c]) err(`programs.${c}: missing (a core program is never optional)`);
+    for (const c of [...REQUIRED_COMPANIONS, ...[...OPTIONAL_PROGRAMS].filter((k) => k !== "risk_controller_legacy")]) if (!(c in progs)) err(`programs.${c}: entry missing (write ${NOT_DEPLOYED} explicitly to leave an optional program out of the release)`);
     for (const [name, p] of Object.entries(progs)) {
       const at = (f) => `programs.${name}.${f}`;
       if (!p || typeof p !== "object") { err(`programs.${name}: not an object`); continue; }

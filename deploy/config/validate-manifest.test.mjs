@@ -211,3 +211,20 @@ test("CLI exit codes: template shape 0, template --strict 1, devnet strict 0, us
   assert.equal(cli(["/nonexistent/x.json"]).code, 2);
   assert.equal(cli(["--not-in", path.join(here, "test/fixtures/stack-manifest.devnet.fixture.json"), T]).code, 0);
 });
+
+// review notes (PR 32)
+import { test as test2 } from "node:test";
+test2("a deleted companion entry is refused, NOT_DEPLOYED is explicit", async () => {
+  const fs = await import("node:fs"); const assert = (await import("node:assert")).default;
+  const m = JSON.parse(fs.readFileSync(new URL("./stack-manifest.mainnet.template.json", import.meta.url), "utf8"));
+  delete m.programs.launcher; delete m.programs.betagate;
+  const r = validateManifest(m, { strict: false });
+  assert.ok(r.errors.some((e) => /programs\.launcher: entry missing/.test(e)));
+  assert.ok(r.errors.some((e) => /programs\.betagate: entry missing/.test(e)));
+});
+test2("legacy.usdc must equal mint", async () => {
+  const fs = await import("node:fs"); const assert = (await import("node:assert")).default;
+  const m = JSON.parse(fs.readFileSync(new URL("./stack-manifest.mainnet.template.json", import.meta.url), "utf8"));
+  m.legacy = { ...(m.legacy || {}), usdc: "So11111111111111111111111111111111111111112" };
+  assert.ok(validateManifest(m, {}).errors.some((e) => /legacy\.usdc must equal mint/.test(e)));
+});

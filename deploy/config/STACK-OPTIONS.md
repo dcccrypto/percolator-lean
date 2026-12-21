@@ -18,7 +18,7 @@ Decisions that are Khubair's are listed at the end.
 ## RPC
 Selection criteria, in order: (1) staked connections / transaction landing (the keeper's cranks and the app's trades must land in congestion); (2) `getProgramAccounts` support and limits: the keeper's discovery and the indexer's backfill scan Launcher (MarketRecord), FeedRelay (352 B) and RiskController (552 B) accounts with `dataSize` filters, and the app's Earn / BufferTranche discovery does the same; (3) rate limit per second and per method, burst behaviour (429 handling is in `RpcFailover`); (4) websocket support; (5) two providers that do not share infrastructure; (6) price per month at the expected volume; (7) key transport: a key in the URL path or query is redacted by the keeper / indexer / app, but a header key is safer.
 
-| provider | plan used here | price (retrieved 2026-12-21) | notes |
+| provider | plan used here | price (retrieved 2026-12-21; ASSUMED until quoted) | notes |
 |---|---|---|---|
 | Helius | Developer | $49 / month, 10M credits, 50 req/s, staked connections included | Free plan $0: 1M credits, 10 req/s, no staked connections. Business $499: 100M credits, 200 req/s. Professional $999: 200M credits, 500 req/s. From helius.dev/pricing |
 | Triton One | pay as you go | $50 minimum prepaid deposit, then $10 per million calls + $0.08/GB bandwidth for RPC | From triton.one/pricing. Dedicated nodes: no price listed |
@@ -65,9 +65,9 @@ PagerDuty Professional: $21 per user / month on annual billing ($25 monthly) (th
 
 ## Exact switch from free to paid, per component
 1. RPC: set `LEAN_RPC_URL` (keeper, indexer) and `APP_MAINNET_RPC_URLS` to the provider urls (https, from a 0600 env file or secret store), set `LEAN_RPC_FALLBACKS` to the second provider, set `LEAN_RPC_PACE=0`. Check `GET /health` / keeper health `rpc` block shows the primary active.
-2. Hermes: write the key to a file with mode 0600 and set `HERMES_KEY_FILE` (or `PYTH_KEY`, or `HERMES_URL` of the provider's Hermes).
-3. Postgres: create the project, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the app host's server env, apply `supabase/` migrations (not run by this change).
-4. Hosting: create the services from the existing `railway.toml` files; copy the env files from `.env.mainnet.example` of each repo (no values are committed).
+2. Hermes (after Khubair's yes, spend): write the key to a file with mode 0600 and set `HERMES_KEY_FILE` (or `PYTH_KEY`, or `HERMES_URL` of the provider's Hermes).
+3. Postgres (after Khubair's yes, spend): create the project, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the app host's server env, apply `supabase/` migrations (not run by this change).
+4. Hosting (after Khubair's yes, spend): create the services from the existing `railway.toml` files; copy the env files from `.env.mainnet.example` of each repo (no values are committed).
 5. Alerting: set `KEEPER_ALERT_TELEGRAM_BOT_TOKEN` and `KEEPER_ALERT_TELEGRAM_CHAT_ID` for the v2.2 keeper; for Lean, poll the health JSON from the monitor lane's tooling.
 
 ## Decisions for Khubair
