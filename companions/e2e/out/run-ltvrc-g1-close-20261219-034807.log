@@ -1,0 +1,48 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[03:48:07 +0s] [0] clean state
+[03:48:07 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[03:48:07 +0s]     RISK_SO: 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f 97816 B (/tmp/ltvv7/rc-54f02ed6.so)
+[03:48:07 +0s]     LTV_SO: 417a8ef0417a3d2821fe6b28b310274f960bc1e0935d9cc4dc45b6177756217f 50768 B (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/build/long_tail_vault.so)
+[03:48:07 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/ltvv7/feedrelay-a9397645.so)
+[03:48:07 +0s]     file: 1754c4a5b6b654335dde87ca00e8c2a973fc811977fabc1a5d8d6c1304db9b90 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/ltv-rcv8-close-e2e.ts)
+[03:48:07 +0s]     file: 279e25d370cb4a159e37437554caca72dbac30b89f0735cfa932892b65b7eddc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[03:48:07 +0s]     file: ec761c928d9aa9e6c8bf6aff88a2281d0ea504b4e7f38de8297acf0fceb98bc7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[03:48:07 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[03:48:07 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[03:48:07 +0s]     file: 46e97a1596c48fcfa6df54c4a4f31ea1c8147e9982cce882f7a2ab261c0768a7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[03:48:07 +0s] [2] local simnet on :19861
+[03:48:08 +1s] [3] Toly deploy runbook
+[03:48:42 +35s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-g1-close/manifest.json
+[03:48:42 +35s] [4] deploy RC, LTV, FeedRelay
+[03:48:44 +37s]     risk program 9C2hdtfG584p5RbCoSoT7DhqHw1hxoxkLNC2X3reikAL (54f02ed6ec83bae1...)
+[03:48:46 +39s]     ltv program EiJ3pE35s2TMCL6aAKwWzmfLLy92VSuwj8kckB2B6z19 (417a8ef0417a3d28...)
+[03:48:49 +42s]     feedrelay program azuCxs7kEjx2KTrShiS1ua9kp2nnQ1aUwTseSkoaYB5 (a9397645897d08c0...)
+[03:48:49 +42s] [5] v8/ltv-rcv8-close-e2e.ts
+ltv-on-rc-v8 e2e: RPC http://127.0.0.1:19861 core GTvXStbJtiZvcp1a8VZKFkoWLtKeM94FQLeDHMVZ1MJr risk 9C2hdtfG584p5RbCoSoT7DhqHw1hxoxkLNC2X3reikAL ltv EiJ3pE35s2TMCL6aAKwWzmfLLy92VSuwj8kckB2B6z19 relay azuCxs7kEjx2KTrShiS1ua9kp2nnQ1aUwTseSkoaYB5
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f (97816 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 417a8ef0417a3d2821fe6b28b310274f960bc1e0935d9cc4dc45b6177756217f (50768 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   RX0.deposit: creator junior deposit 2,000 on the short-staleness market
+ok   RX1.start-winddown: StartWindDown (permissionless, stale oracle): LANDED; status byte 1 (want 1 WINDDOWN)
+ok   RX2.resolve: ResolveMarket (permissionless; OI, raw basis, active legs 0): LANDED; status byte 2 (want 2 RESOLVED)
+info RX2s.market-buckets: insurance 0 insFronted 0 buffer 0 realizedPool 0 rewardAccrued 0 totalPosPnl 0 (CloseAccount needs all 0)
+ok   RX3.control-withdraw-at-resolved: creator WithdrawJunior 100 USDC at RESOLVED, market open: LANDED (want LANDED)
+ok   RX4.third-party-closes-the-market: CloseAccount(market) signed by an unrelated key: LANDED; market account afterwards: gone
+info RX4s.refusal-logs: WithdrawJunior 1 atom, simulated: {"InstructionError":[1,"IllegalOwner"]} | Program Comp.. invoke [1] ; Program Comp.. success ; Program EiJ3.. invoke [1] ; Program EiJ3.. consumed 1700 of 1399850 compute units ; Program EiJ3.. failed: Provided owner is not allowed
+info RX5.creator-withdraw-after-close: WithdrawJunior 1 atom: Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Provided owner is not allowed: 5 log messages: Program ComputeBudget1; 1,000 USDC: Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Provided owner is not allowed: 5 log messages: Program ComputeBudget1; LP capital in Core 1900000000 before, 1900000000 after (creator's money still in the LP portfolio)
+ok   RX5b.withdraw-after-close-refused: after the close both amounts are refused ("Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Provided owner is not allowed: 5 log messages: Program ComputeBudget1" / "Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Provided owner is not allowed: 5 log messages: Program ComputeBudget1") and 1900000000 atoms stay in the LP: the creator's capital is stranded
+ok   RV1.initvault-refuses-rc-version-4-v7b: RC cfg version byte 4 (RC v7b's real byte; original byte 6): InitVault 1129 (want 1129)
+ok   RV2.withdraw-refuses-rc-version-4: version byte 4 set after InitVault: WithdrawJunior 1129 (want 1129); byte restored
+ok   RV3.restored-version-withdraw-lands: version byte back to 6, no record open: WithdrawJunior 1 atom LANDED
+ok   Z.conservation-end: SPL 5614999999 == V 5614999999 == C+I+R+F+B 5614999999
+
+LTV-CLOSE E2E: 15 ok / 0 failed / 3 info
+[03:49:30 +83s] LTV-RCV8 E2E (g1-close): GREEN in 83s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-g1-close; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-g1-close-20261219-034807.log

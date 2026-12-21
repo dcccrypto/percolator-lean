@@ -1,0 +1,8 @@
+
+### betagate.1 write-buffer  (betagate)
+PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_betagate.so --buffer <BUFFER_KEYPAIR:betagate> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000 --use-rpc
+EXIT 1 in 0.2s
+--- stdout
+
+--- stderr
+Error: ELF error: ELF error: Detected sbpf_version required by the executable which are not enabled

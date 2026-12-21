@@ -1,0 +1,14 @@
+  ELF .so size : 99912 bytes
+  output       : build/risk_8hnolock.so
+  ELF .so size : 99912 bytes
+  output       : build/risk_8hnosigma.so
+  ELF .so size : 100072 bytes
+  output       : build/risk_8hrxlocked.so
+  ELF .so size : 99888 bytes
+  output       : build/risk_8hinitnofee.so
+  ELF .so size : 99688 bytes
+  output       : build/risk_8nolpwlock.so
+  ELF .so size : 99688 bytes
+  output       : build/risk_8drainnolock.so
+  ELF .so size : 99912 bytes
+  output       : build/risk_8lossw.so

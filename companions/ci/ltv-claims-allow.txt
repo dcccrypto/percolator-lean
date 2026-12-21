@@ -1,0 +1,2 @@
+# Allow-list for ci/check-ltv-claims.sh: `file<TAB>exact substring of the offending line`. Empty on purpose: scope the sentence instead
+# (docs/ltv-spec.md section 3) and add an entry only with the reason in a comment line above it.

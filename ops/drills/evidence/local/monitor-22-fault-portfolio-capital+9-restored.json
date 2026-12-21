@@ -1,0 +1,56 @@
+{
+  "at": "2026-12-21T10:54:05.964Z",
+  "slot": "533",
+  "unixTimestamp": "1797850445",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 18,
+  "worst": "OK",
+  "counts": {
+    "OK": 2,
+    "WARN": 0,
+    "CRIT": 0
+  },
+  "ran": [
+    "rpc",
+    "conservation",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex:2Zvdtrtc",
+      "reason": "C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 532]",
+      "data": {
+        "dex": "2ZvdtrtcLtpVJXuYPxp71PXTfKXRG7b17KkTLfNFXDrT",
+        "slot": "532",
+        "V": "4750000",
+        "SPL": "4750000",
+        "C": "1000000",
+        "I": "0",
+        "R": "0",
+        "F": "3750000",
+        "B": "0",
+        "surplus": "0",
+        "markets": 1,
+        "portfolios": 3,
+        "deep": true
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}

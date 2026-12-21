@@ -1,0 +1,129 @@
+{
+  "at": "2026-12-21T10:53:54.264Z",
+  "slot": "486",
+  "unixTimestamp": "1797850434",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 22,
+  "worst": "OK",
+  "counts": {
+    "OK": 7,
+    "WARN": 0,
+    "CRIT": 0
+  },
+  "ran": [
+    "rpc",
+    "conservation",
+    "freshness",
+    "state",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex:2Zvdtrtc",
+      "reason": "C+I+R+F+B = V = 3750000 <= SPL 3750000 (surplus 0); 1 markets, 2 portfolios [slot 485]",
+      "data": {
+        "dex": "2ZvdtrtcLtpVJXuYPxp71PXTfKXRG7b17KkTLfNFXDrT",
+        "slot": "485",
+        "V": "3750000",
+        "SPL": "3750000",
+        "C": "0",
+        "I": "0",
+        "R": "0",
+        "F": "3750000",
+        "B": "0",
+        "surplus": "0",
+        "markets": 1,
+        "portfolios": 2,
+        "deep": true
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-SOL",
+      "reason": "SOL publishTime 7s old",
+      "data": {
+        "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+        "ageSec": "7",
+        "publishTime": "1797850427",
+        "clockTs": "1797850434"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-BTC",
+      "reason": "BTC publishTime 7s old",
+      "data": {
+        "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+        "ageSec": "7",
+        "publishTime": "1797850427",
+        "clockTs": "1797850434"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-ETH",
+      "reason": "ETH publishTime 7s old",
+      "data": {
+        "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+        "ageSec": "7",
+        "publishTime": "1797850427",
+        "clockTs": "1797850434"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_OI",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "open interest per market (slot 486): 1: long 0 / short 0",
+      "data": {
+        "slot": "486",
+        "markets": [
+          {
+            "market": "Cto37cqDxq742YXpYhVjuqGL1bSPzME5zTeBSAUPHgRq",
+            "marketId": "1",
+            "status": "Resolved",
+            "oiLong": "0",
+            "oiShort": "0",
+            "maxOi": "10000000000"
+          }
+        ]
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_SUMMARY",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 486)",
+      "data": {
+        "active": 0,
+        "resolved": 1,
+        "tombstoned": 0
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}

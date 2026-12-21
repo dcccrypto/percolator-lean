@@ -1,0 +1,228 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[02:36:29 +0s] [0] clean state
+[02:36:30 +1s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[02:36:30 +1s]     RISK_SO: 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f 97816 B (/tmp/ltvv7/rc-54f02ed6.so)
+[02:36:30 +1s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/tmp/ltvv7/ltv-ad3be625.so)
+[02:36:30 +1s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/ltvv7/feedrelay-a9397645.so)
+[02:36:30 +1s]     file: 889ff5b8483d42a8fbd4d9a2a1feb6dbeec3c52f56d9ec3cc02fb3e33e81f12b (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/ltv-rcv8-e2e.ts)
+[02:36:30 +1s]     file: 9ccd326a2cfc49b0959baa8f157ae716375ba479608b8ffe6ee7e926887912ee (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[02:36:30 +1s]     file: ec761c928d9aa9e6c8bf6aff88a2281d0ea504b4e7f38de8297acf0fceb98bc7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[02:36:30 +1s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[02:36:30 +1s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[02:36:30 +1s]     file: 46e97a1596c48fcfa6df54c4a4f31ea1c8147e9982cce882f7a2ab261c0768a7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[02:36:30 +1s] [2] local simnet on :29951
+[02:36:31 +2s] [3] Toly deploy runbook
+[02:37:05 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-red-main/manifest.json
+[02:37:05 +36s] [4] deploy RC, LTV, FeedRelay
+[02:37:08 +39s]     risk program 4m63kq96VWVLgUFLKNjXe95Rz3kfn3u2Kw7HvR3zdryc (54f02ed6ec83bae1...)
+[02:37:10 +41s]     ltv program 5QXjK1jmrgHMoRAxn12LkfLYWUFhxFqmRkW25vh7ebLt (ad3be625f013891b...)
+[02:37:12 +43s]     feedrelay program 359TWeNvgAquvequKeaVM75ioDSuset2gzyZHQ6whKMF (a9397645897d08c0...)
+[02:37:12 +43s] [5] v8/ltv-rcv8-e2e.ts
+ltv-on-rc-v8 e2e: RPC http://127.0.0.1:29951 core JBGDQPXTxHCuVGiPfBowz2BQ51iUpdXJi5fZ9rKpmxVw risk 4m63kq96VWVLgUFLKNjXe95Rz3kfn3u2Kw7HvR3zdryc ltv 5QXjK1jmrgHMoRAxn12LkfLYWUFhxFqmRkW25vh7ebLt relay 359TWeNvgAquvequKeaVM75ioDSuset2gzyZHQ6whKMF
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f (97816 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+FAIL RT1.first-withdrawal-refused: WithdrawJunior: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL RT2.second-withdrawal-refused: at mark 119: sim 1029, sent 1: 1029, took 0
+ok   RT3.holders-full-closes-after-reanchor: creator took 483599990 + 0; mark 119 -> 141 in 28 cranks (+19% again, cumulative +41.6%); V 1522400010; alice LANDED (flat), bob LANDED (flat)
+ok   RT4.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 1519567810: LANDED, took 1519567810
+ok   RT5.conservation: SPL 61691832200 == V 61691832200 == C+I+R+F+B 61691832200
+FAIL RD1.first-withdrawal-refused: WithdrawJunior: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL RD2.second-withdrawal-refused: at mark 119: sim 1029, sent 1: 1029, took 0
+ok   RD3.holders-full-closes-after-reanchor: creator took 483599990 + 0; mark 119 -> 100 in 28 cranks (back to the first mark); V 1522400010; alice LANDED (flat), bob LANDED (flat)
+ok   RD4.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 1520400010: LANDED, took 1520400010
+ok   RD5.conservation: SPL 121697832200 == V 121697832200 == C+I+R+F+B 121697832200
+FAIL RW1.first-withdrawal-refused: mark 100: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL RW2.0.second-withdrawal-after-down-move-admits-0: mark 84000000: sim LANDED, sent 243584000: LANDED, took 243584000; V 1278816010 req 1278816010 eq 1278816010
+FAIL RW2.1.withdrawal-after-down-move-refused: mark 70560000: sim LANDED, sent 204610560: LANDED, took 204610560; V 1074205450 req 1074205450 eq 1074205450
+FAIL RW2.2.withdrawal-after-down-move-refused: mark 59270000: sim LANDED, sent 171878960: LANDED, took 171878960; V 902326490 req 902326490 eq 902326490
+FAIL RW2.3.withdrawal-after-down-move-refused: mark 49790000: sim LANDED, sent 144323520: LANDED, took 144323520; V 758002970 req 758002970 eq 758002970
+FAIL RW2.4.withdrawal-after-down-move-refused: mark 41820000: sim LANDED, sent 121335280: LANDED, took 121335280; V 636667690 req 636667690 eq 636667690
+FAIL RW2t.creator-total-taken-is-zero: creator took 483599990 + 243584000 + 204610560 + 171878960 + 144323520 + 121335280 = 1369332310 (1369.33 of 2,006; the pre-v7 LTV let it take 1,369.33)
+FAIL RW3.holders-full-closes-at-119-inside-first-anchor-window: mark -> 119000000 in 71 cranks (+19% vs the first anchor 100); V 636667690; alice 107 (long 20000000), bob 107 (short 20000000)
+info RW3f.split-close-fallback: alice [full:107 18000000:107 10000000:ok full:107 9000000:107 5000000:ok full:107 4500000:107 2500000:ok full:107 2250000:107 1250000:107 625000:107 250000:ok full:107 2025000:107 1125000:107 562500:107 225000:107] -> refused flat=false (left 2250000); bob [full:ok] -> flat flat=true (left 0); alice again [full:ok] -> flat flat=true (left 0); alice flat, bob flat
+info RW3q.other-portfolios-moved: none
+FAIL RW3p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 30374000000/29614000000/634287690/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 60632287690, dex other buckets 1289792202 -> 1298172202; dex C 182418039998 -> 181040327688, I 400000000 -> 400000000, R 832200000 -> 832200000, F 17592202 -> 25972202, B 40000000 -> 40000000
+ok   RW4.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 634287690: LANDED, took 634287690
+ok   RW5.conservation: SPL 181704212200 == V 181704212200 == C+I+R+F+B 181704212200
+ok   RL0.rc-cfg-is-v8: real RC cfg: version byte 6, 552 B, rcLong 0, rcShort 0; InitVault LANDED
+FAIL RL1.initvault-refuses-rc-version-2: RC cfg version byte 2: InitVault LANDED (want 1129)
+FAIL RL1.initvault-refuses-rc-version-3: RC cfg version byte 3: InitVault LANDED (want 1129)
+FAIL RL1.initvault-refuses-rc-version-5: RC cfg version byte 5: InitVault LANDED (want 1129)
+FAIL RL1.initvault-refuses-rc-version-7: RC cfg version byte 7: InitVault LANDED (want 1129)
+FAIL RL2.initvault-refuses-short-rc-cfg: RC cfg 300 B (version byte 6): InitVault LANDED (want invalid account data)
+FAIL RL2b.initvault-refuses-rc-cfg-without-rcshort: RC cfg 450 B (rcShort @448 would read past the end): InitVault LANDED
+ok   RL4.records-open: rcLong 20000000 rcShort 20000000
+FAIL RL5.exec-redeem-refused-while-records-open: ExecRedeem (no request yet) with records open: 1050 (want 1128: the lock runs before the request / cooldown checks)
+FAIL RL6.withdraw-junior-refused-while-records-open: WithdrawJunior 1,000: LANDED (want 1128)
+FAIL RL7.exec-redeem-refused-after-cooldown-records-open: ExecRedeem after request + cooldown: 1029 (want 1128)
+FAIL RL8.withdrawals-refuse-rc-version: RC cfg version byte 2 after InitVault: WithdrawJunior Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: invalid account data for instruction: 8 log messages: Program Compute, ExecRedeem Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: invalid account data for instruction: 8 log messages: Program Compute (want 1129)
+FAIL RL9.winddown-is-not-final: status WINDDOWN: WithdrawJunior LANDED, ExecRedeem 1029 (want 1128)
+ok   RL10.resolved-releases-the-ltv-lock: status RESOLVED with records open: WithdrawJunior LANDED, ExecRedeem 1029 (want: not 1128; whatever the RC / Core then decide is theirs)
+ok   RL10.tombstoned-releases-the-ltv-lock: status TOMBSTONED with records open: WithdrawJunior LANDED, ExecRedeem 1029 (want: not 1128; whatever the RC / Core then decide is theirs)
+info RL10s.final-status-outcomes: WINDDOWN: WithdrawJunior LANDED, ExecRedeem 1029; RESOLVED: WithdrawJunior LANDED, ExecRedeem 1029; TOMBSTONED: WithdrawJunior LANDED, ExecRedeem 1029
+ok   RL11.holders-close: alice LANDED, bob LANDED; rcLong 0 rcShort 0
+ok   RL12.exec-redeem-lands-after-records-close: ExecRedeem of 1000000000 shares after the holders closed: LANDED, took 1000000000
+FAIL RL13.withdraw-junior-lands-after-records-close: WithdrawJunior 1,000 after the holders closed: 1047, took 0
+ok   RL5c.conservation: SPL 243784212197 == V 243784212197 == C+I+R+F+B 243784212197
+FAIL RSL1.one-sided-long-record-locks-the-creator: open LANDED: rcLong 10000000 rcShort 0; WithdrawJunior: sim LANDED, sent 1439799995: LANDED, took 1439799995 (want 1128, 0)
+ok   RSL2.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 561200005: LANDED, took 561200005
+ok   RSL3.holder-closes-records-zero: holder close LANDED; rcLong 0 rcShort 0
+ok   RSL5.conservation: SPL 244793212197 == V 244793212197 == C+I+R+F+B 244793212197
+FAIL RSS1.one-sided-short-record-locks-the-creator: open LANDED: rcLong 0 rcShort 10000000; WithdrawJunior: sim LANDED, sent 1439799995: LANDED, took 1439799995 (want 1128, 0)
+ok   RSS2.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 561200005: LANDED, took 561200005
+ok   RSS3.holder-closes-records-zero: holder close LANDED; rcLong 0 rcShort 0
+ok   RSS5.conservation: SPL 245802212197 == V 245802212197 == C+I+R+F+B 245802212197
+info DUST1.one-atom-holds-creator: 1-atom RC long LANDED; V 2000000000; full-V WithdrawJunior: 1047 (took 0); 1 atom: LANDED; so the whole 2000.00 stays locked while the atom is open (v7: a single open record locks the creator, it is the disclosed creator-side lock)
+FAIL DUST2.creator-locked-while-the-atom-is-open: full-V WithdrawJunior 1047, 1 atom LANDED, took 0 (want 1128, 0): the dust holder keeps the creator locked until it closes (R30d)
+ok   DUST3.exit-clears-when-the-atom-closes: holder closes the atom: LANDED; creator full exit 1999999999: LANDED, took 1999999999
+ok   DUST5.conservation: SPL 246812212197 == V 246812212197 == C+I+R+F+B 246812212197
+ok   OUT1.outsider-senior-refused: eve DepositSenior 1500: 1046; 1 atom: 1046 (want 1046 / 1125); LP capital 2000000000
+ok   OUT5.conservation: SPL 248822212197 == V 248822212197 == C+I+R+F+B 248822212197
+     [S0] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S01.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S02.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+ok   S03.holders-full-covered-closes-land: standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; no move; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL S03p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29994000000/1520400010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61518400010, dex other buckets 1310172204 -> 1318172204; creator wallet delta 483599990
+ok   S04.creator-full-exit: WithdrawJunior all 1520400010 (LP flat): LANDED, took 1520400010
+ok   S05.conservation: SPL 308828212197 == V 308828212197 == C+I+R+F+B 308828212197
+     [S12] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S121.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S122.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+ok   S123.holders-full-covered-closes-land: standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 112000000 (+12%) in 8 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL S123p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29754000000/1520160010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61278160010, dex other buckets 1318172204 -> 1566412204; creator wallet delta 483599990
+ok   S124.creator-full-exit: WithdrawJunior all 1520160010 (LP flat): LANDED, took 1520160010
+ok   S125.conservation: SPL 368834452197 == V 368834452197 == C+I+R+F+B 368834452197
+     [S12C] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S12C3.holders-full-covered-closes-land: standard; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 112000000 (+12%) in 8 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S12C3p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29754000000/2003760000/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61761760000, dex other buckets 1566412204 -> 1814652204; creator wallet delta 0
+ok   S12C4.creator-full-exit: WithdrawJunior all 2003760000 (LP flat): LANDED, took 2003760000
+ok   S12C5.conservation: SPL 428840692197 == V 428840692197 == C+I+R+F+B 428840692197
+     [S20] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S201.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S202.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+ok   S203.holders-full-covered-closes-land: standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 120000000 (+20%) in 13 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL S203p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29594000000/1520000010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61118000010, dex other buckets 1814652204 -> 2223052204; creator wallet delta 483599990
+ok   S204.creator-full-exit: WithdrawJunior all 1520000010 (LP flat): LANDED, took 1520000010
+ok   S205.conservation: SPL 488847092197 == V 488847092197 == C+I+R+F+B 488847092197
+     [S20C] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S20C3.holders-full-covered-closes-land: standard; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 120000000 (+20%) in 13 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S20C3p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29594000000/2003600000/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61601600000, dex other buckets 2223052204 -> 2631452204; creator wallet delta 0
+ok   S20C4.creator-full-exit: WithdrawJunior all 2003600000 (LP flat): LANDED, took 2003600000
+ok   S20C5.conservation: SPL 548853492197 == V 548853492197 == C+I+R+F+B 548853492197
+     [S25] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S251.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S252.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+info S253.holders-full-covered-closes-land: (beyond the 20% window, still LANDED) standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 125000000 (+25%) in 15 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+info S253p.party-conservation: (beyond the window, DOES NOT HOLD) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29494000000/1519900010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61017900010, dex other buckets 2631452204 -> 3139952204; creator wallet delta 483599990
+ok   S254.creator-full-exit: WithdrawJunior all 1519900010 (LP flat): LANDED, took 1519900010
+ok   S255.conservation: SPL 608859992197 == V 608859992197 == C+I+R+F+B 608859992197
+     [S25C] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+info S25C3.holders-full-covered-closes-land: (beyond the 20% window, still LANDED) standard; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 125000000 (+25%) in 15 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+info S25C3p.party-conservation: (beyond the window, holds) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29494000000/2003500000/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61501500000, dex other buckets 3139952204 -> 3648452204; creator wallet delta 0
+ok   S25C4.creator-full-exit: WithdrawJunior all 2003500000 (LP flat): LANDED, took 2003500000
+ok   S25C5.conservation: SPL 668866492197 == V 668866492197 == C+I+R+F+B 668866492197
+     [S30] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S301.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S302.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+info S303.holders-full-covered-closes-land: (beyond the 20% window, still LANDED) standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 130000000 (+30%) in 18 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+info S303p.party-conservation: (beyond the window, DOES NOT HOLD) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29394000000/1519800010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 60917800010, dex other buckets 3648452204 -> 4257052204; creator wallet delta 483599990
+ok   S304.creator-full-exit: WithdrawJunior all 1519800010 (LP flat): LANDED, took 1519800010
+ok   S305.conservation: SPL 728873092197 == V 728873092197 == C+I+R+F+B 728873092197
+     [S160] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S1601.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S1602.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+info S1603.holders-full-covered-closes-land: (beyond the 20% window, REFUSED) standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 260000000 (+160%) in 65 relay cranks; alice full close: 107 (alice long 20000000, LP flat); bob full close: 107 (bob short 20000000, LP flat)
+info S1603f.split-close-fallback: alice [full:107 18000000:ok full:107 1800000:107 1000000:ok full:107 900000:107 500000:107 250000:ok full:107 675000:107 375000:107 187500:ok full:107 506250:107 281250:107 140625:107 56250:107] -> refused (left 562500); bob [full:ok] -> flat (left 0); alice again [full:ok] -> flat (left 0); alice flat, bob flat, escape WORKS
+info S1603p.party-conservation: (beyond the window, DOES NOT HOLD) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 33194000000/26794000000/1517200010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61515200010, dex other buckets 4257052204 -> 4268252204; creator wallet delta 483599990
+ok   S1604.creator-full-exit: WithdrawJunior all 1517200010 (LP flat): LANDED, took 1517200010
+ok   S1605.conservation: SPL 788882292197 == V 788882292197 == C+I+R+F+B 788882292197
+     [S160C] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+info S160C3.holders-full-covered-closes-land: (beyond the 20% window, still LANDED) standard; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 260000000 (+160%) in 65 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+info S160C3p.party-conservation: (beyond the window, holds) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/26794000000/2000800000/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 58798800000, dex other buckets 4268252204 -> 7479452204; creator wallet delta 0
+ok   S160C4.creator-full-exit: WithdrawJunior all 2000800000 (LP flat): LANDED, took 2000800000
+ok   S160C5.conservation: SPL 848891492197 == V 848891492197 == C+I+R+F+B 848891492197
+     [S200] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S2001.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S2002.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+info S2003.holders-full-covered-closes-land: (beyond the 20% window, REFUSED) standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 300000000 (+200%) in 74 relay cranks; alice full close: 107 (alice long 20000000, LP flat); bob full close: 107 (bob short 20000000, LP flat)
+info S2003f.split-close-fallback: alice [full:107 18000000:107 10000000:ok full:107 9000000:107 5000000:ok full:107 4500000:107 2500000:107 1250000:ok full:107 3375000:107 1875000:107 937500:107 375000:ok full:107 3037500:107 1687500:107 843750:107 337500:107] -> refused (left 3375000); bob [full:ok] -> flat (left 0); alice again [full:ok] -> flat (left 0); alice flat, bob flat, escape WORKS
+info S2003p.party-conservation: (beyond the window, DOES NOT HOLD) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 33994000000/25994000000/1516400010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61514400010, dex other buckets 7479452204 -> 7491452204; creator wallet delta 483599990
+ok   S2004.creator-full-exit: WithdrawJunior all 1516400010 (LP flat): LANDED, took 1516400010
+ok   S2005.conservation: SPL 908901492197 == V 908901492197 == C+I+R+F+B 908901492197
+     [T1] tie-tight λ 2.5x, im 3990, fee 10 (λ·(im+fee) = 1e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 50150000 W(model) 20000000 stress req 1760000010 eq 2006000000 LP flat
+FAIL T11.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 245999990: LANDED, took 245999990 (want 1128, 0)
+FAIL T12.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1760000010; creator wallet delta 245999990
+ok   T13.holders-full-covered-closes-land: tie-tight; creator withdrawal LANDED 245999990; LP V 1760000010 for W 20000000; mark 100000000 -> 101000000 (+1%) in 1 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL T13p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29974000000/1757980010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61735980010, dex other buckets 7491452204 -> 7519472204; creator wallet delta 245999990
+ok   T14.creator-full-exit: WithdrawJunior all 1757980010 (LP flat): LANDED, took 1757980010
+ok   T15.conservation: SPL 968907512197 == V 968907512197 == C+I+R+F+B 968907512197
+     [T1C] tie-tight λ 2.5x, im 3990, fee 10 (λ·(im+fee) = 1e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 50150000 W(model) 20000000 stress req 1760000010 eq 2006000000 LP flat
+ok   T1C3.holders-full-covered-closes-land: tie-tight; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 101000000 (+1%) in 1 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   T1C3p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29974000000/2003980000/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61981980000, dex other buckets 7519472204 -> 7547492204; creator wallet delta 0
+ok   T1C4.creator-full-exit: WithdrawJunior all 2003980000 (LP flat): LANDED, took 2003980000
+ok   T1C5.conservation: SPL 1028913532197 == V 1028913532197 == C+I+R+F+B 1028913532197
+     [T12] tie-tight λ 2.5x, im 3990, fee 10 (λ·(im+fee) = 1e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 50150000 W(model) 20000000 stress req 1760000010 eq 2006000000 LP flat
+FAIL T121.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 245999990: LANDED, took 245999990 (want 1128, 0)
+FAIL T122.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1760000010; creator wallet delta 245999990
+ok   T123.holders-full-covered-closes-land: tie-tight; creator withdrawal LANDED 245999990; LP V 1760000010 for W 20000000; mark 100000000 -> 112000000 (+12%) in 8 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL T123p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29754000000/1757760010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61515760010, dex other buckets 7547492204 -> 7795732204; creator wallet delta 245999990
+ok   T124.creator-full-exit: WithdrawJunior all 1757760010 (LP flat): LANDED, took 1757760010
+ok   T125.conservation: SPL 1088919772197 == V 1088919772197 == C+I+R+F+B 1088919772197
+     [T20] tie-tight λ 2.5x, im 3990, fee 10 (λ·(im+fee) = 1e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 50150000 W(model) 20000000 stress req 1760000010 eq 2006000000 LP flat
+FAIL T201.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 245999990: LANDED, took 245999990 (want 1128, 0)
+FAIL T202.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1760000010; creator wallet delta 245999990
+ok   T203.holders-full-covered-closes-land: tie-tight; creator withdrawal LANDED 245999990; LP V 1760000010 for W 20000000; mark 100000000 -> 120000000 (+20%) in 13 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL T203p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29594000000/1757600010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61355600010, dex other buckets 7795732204 -> 8204132204; creator wallet delta 245999990
+ok   T204.creator-full-exit: WithdrawJunior all 1757600010 (LP flat): LANDED, took 1757600010
+ok   T205.conservation: SPL 1148926172197 == V 1148926172197 == C+I+R+F+B 1148926172197
+     [T20C] tie-tight λ 2.5x, im 3990, fee 10 (λ·(im+fee) = 1e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 50150000 W(model) 20000000 stress req 1760000010 eq 2006000000 LP flat
+ok   T20C3.holders-full-covered-closes-land: tie-tight; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 120000000 (+20%) in 13 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   T20C3p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29594000000/2003600000/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61601600000, dex other buckets 8204132204 -> 8612532204; creator wallet delta 0
+ok   T20C4.creator-full-exit: WithdrawJunior all 2003600000 (LP flat): LANDED, took 2003600000
+ok   T20C5.conservation: SPL 1208932572197 == V 1208932572197 == C+I+R+F+B 1208932572197
+     [T25] tie-tight λ 2.5x, im 3990, fee 10 (λ·(im+fee) = 1e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 50150000 W(model) 20000000 stress req 1760000010 eq 2006000000 LP flat
+FAIL T251.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 245999990: LANDED, took 245999990 (want 1128, 0)
+FAIL T252.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1760000010; creator wallet delta 245999990
+info T253.holders-full-covered-closes-land: (beyond the 20% window, still LANDED) tie-tight; creator withdrawal LANDED 245999990; LP V 1760000010 for W 20000000; mark 100000000 -> 125000000 (+25%) in 15 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+info T253p.party-conservation: (beyond the window, DOES NOT HOLD) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29494000000/1757500010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61255500010, dex other buckets 8612532204 -> 9121032204; creator wallet delta 245999990
+ok   T254.creator-full-exit: WithdrawJunior all 1757500010 (LP flat): LANDED, took 1757500010
+ok   T255.conservation: SPL 1268939072197 == V 1268939072197 == C+I+R+F+B 1268939072197
+     [M12] max-leverage λ 9.9x, im 1000, fee 10 (λ·(im+fee) = 0.9999e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 198594000 W(model) 20000000 stress req 1042400010 eq 2006000000 LP flat
+FAIL M121.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 963599990: LANDED, took 963599990 (want 1128, 0)
+FAIL M122.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1042400010; creator wallet delta 963599990
+ok   M123.holders-full-covered-closes-land: max-leverage; creator withdrawal LANDED 963599990; LP V 1042400010 for W 20000000; mark 100000000 -> 112000000 (+12%) in 12 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL M123p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29754000000/1040160010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 60798160010, dex other buckets 9121032204 -> 9369272204; creator wallet delta 963599990
+ok   M124.creator-full-exit: WithdrawJunior all 1040160010 (LP flat): LANDED, took 1040160010
+ok   M125.conservation: SPL 1328945312197 == V 1328945312197 == C+I+R+F+B 1328945312197
+     [M20] max-leverage λ 9.9x, im 1000, fee 10 (λ·(im+fee) = 0.9999e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 198594000 W(model) 20000000 stress req 1042400010 eq 2006000000 LP flat
+FAIL M201.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 963599990: LANDED, took 963599990 (want 1128, 0)
+FAIL M202.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1042400010; creator wallet delta 963599990
+ok   M203.holders-full-covered-closes-land: max-leverage; creator withdrawal LANDED 963599990; LP V 1042400010 for W 20000000; mark 100000000 -> 120000000 (+20%) in 19 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL M203p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29594000000/1040000010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 60638000010, dex other buckets 9369272204 -> 9777672204; creator wallet delta 963599990
+ok   M204.creator-full-exit: WithdrawJunior all 1040000010 (LP flat): LANDED, took 1040000010
+ok   M205.conservation: SPL 1388951712197 == V 1388951712197 == C+I+R+F+B 1388951712197
+     [M20C] max-leverage λ 9.9x, im 1000, fee 10 (λ·(im+fee) = 0.9999e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 198594000 W(model) 20000000 stress req 1042400010 eq 2006000000 LP flat
+ok   M20C3.holders-full-covered-closes-land: max-leverage; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 120000000 (+20%) in 19 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   M20C3p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29594000000/2003600000/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61601600000, dex other buckets 9777672204 -> 10186072204; creator wallet delta 0
+ok   M20C4.creator-full-exit: WithdrawJunior all 2003600000 (LP flat): LANDED, took 2003600000
+ok   M20C5.conservation: SPL 1448958112197 == V 1448958112197 == C+I+R+F+B 1448958112197
+     [M25] max-leverage λ 9.9x, im 1000, fee 10 (λ·(im+fee) = 0.9999e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 198594000 W(model) 20000000 stress req 1042400010 eq 2006000000 LP flat
+FAIL M251.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 963599990: LANDED, took 963599990 (want 1128, 0)
+FAIL M252.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1042400010; creator wallet delta 963599990
+info M253.holders-full-covered-closes-land: (beyond the 20% window, still LANDED) max-leverage; creator withdrawal LANDED 963599990; LP V 1042400010 for W 20000000; mark 100000000 -> 125000000 (+25%) in 23 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+info M253p.party-conservation: (beyond the window, DOES NOT HOLD) parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29494000000/1039900010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 60537900010, dex other buckets 10186072204 -> 10694572204; creator wallet delta 963599990
+ok   M254.creator-full-exit: WithdrawJunior all 1039900010 (LP flat): LANDED, took 1039900010
+ok   M255.conservation: SPL 1508964612197 == V 1508964612197 == C+I+R+F+B 1508964612197
+ok   Z.conservation-end: SPL 1508964612197 == V 1508964612197 == C+I+R+F+B 1508964612197
+
+LTV-ON-RC-V8 E2E: 91 ok / 64 failed / 22 info
+[02:46:58 +629s] LTV-RCV8 E2E (red-main): RED in 629s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-red-main; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-red-main-20261219-023629.log
