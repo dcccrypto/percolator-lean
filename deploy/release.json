@@ -334,11 +334,11 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "long_tail_vault.so",
-      "sha256": "ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790",
-      "len": 50008,
+      "sha256": "202cdb29323f8fa858c60405a0bebe15746f5128d75846cab4fb8c8bdd4ff3d5",
+      "len": 51080,
       "hashFile": "companions/ci/ltv-elf-hashes.txt",
       "hashFileEntry": "build/long_tail_vault.so",
-      "devnetId": "CcGkDDb5x1GoZzj6myQ2fzfkQX3APJCTUc6kedURS22z",
+      "devnetId": null,
       "authority": {
         "policy": "UNSET",
         "timelockHours": null
@@ -351,7 +351,8 @@
       "localHints": [
         "~/leanmig/companions-int/build/long_tail_vault.so"
       ],
-      "pendingDecision": "RC decision (LongTailVault / RiskController LP-anchor design A/B/C) is open; membership of the release set is not fixed"
+      "pendingDecision": "RC LP-anchor design is decided (option B, PROD-044; percolator-lean#31, which carries LongTailVault v7); membership of the release set for mainnet is not fixed",
+      "note": "LongTailVault v7 (202cdb29). devnetId is null: the devnet program CcGkDDb5x1GoZzj6myQ2fzfkQX3APJCTUc6kedURS22z still runs v6 ad3be625 and its root pins the old RC id"
     },
     {
       "name": "earn_tranche",
@@ -429,11 +430,11 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "risk_controller.so",
-      "sha256": "54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f",
-      "len": 97816,
+      "sha256": "4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca",
+      "len": 101368,
       "hashFile": "companions/ci/risk-elf-hashes.txt",
       "hashFileEntry": "build/risk_controller.so",
-      "devnetId": "46pAXGyo8y5YwvREtgrdoE4bMBNfXxgu8t7cRUH8DFWn",
+      "devnetId": null,
       "authority": {
         "policy": "UNSET",
         "timelockHours": null
@@ -444,10 +445,10 @@
       },
       "maxLenFactor": 1,
       "localHints": [
-        "~/leanmig/companions-m4b/build/risk_controller.m4b-54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f.so"
+        "~/leanmig/companions-m4b/build/risk_controller.m4b-4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca.so"
       ],
-      "pendingDecision": "RC decision (LongTailVault / RiskController LP-anchor design A/B/C) is open; membership of the release set is not fixed",
-      "note": "companions-int/build/risk_controller.so (dddc00ba) is the retired legacy RC, not v8c"
+      "pendingDecision": "RC LP-anchor design is decided (option B, PROD-044; percolator-lean#31); membership of the release set for mainnet is not fixed",
+      "note": "RC option B (v8h). companions-int/build/risk_controller.so (dddc00ba) is the retired legacy RC. devnetId is null until option B is deployed under its own devnet program id; the v8c devnet id 46pAXGyo8y5YwvREtgrdoE4bMBNfXxgu8t7cRUH8DFWn runs 54f02ed6, not this ELF"
     }
   ],
   "retired": [
