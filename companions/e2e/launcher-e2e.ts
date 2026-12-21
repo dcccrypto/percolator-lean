@@ -5,7 +5,7 @@
  * prices. Earlier: launcher v7, council lean-launcher-r3: our markets' Pyth legs are push-oracle PDAs registered in the cfg's FeedRegistry; rows FR*
  * (registry administration), U* (Unverify after a controller change / retirement), L0.drip-below-8-lockups, DR.capped-drip; the r3
  * finding rows that also run on the v6 ELF are in launcher-findings3-e2e.ts. Earlier: launcher v6; council lean-launcher-r2 rows O*, V0.empty-vault, ATK.jit, D2.drip, DR, LV, R1, L0.version/drip are
- * fail-first against the v5 ELF 39ac0ca2; council lean-launcher-r1 rows F1-F5 were fail-first against the v3 ELF 72a4a31a): our Launcher + FeeSplitter companion next to Toly's deployed Lean stack (UNMODIFIED Core d8dee78) on a local
+ * fail-first against the v5 ELF 39ac0ca2; council lean-launcher-r1 rows F1-F5 were fail-first against the v3 ELF 72a4a31a): our Launcher + FeeSplitter companion next to Toly's deployed Lean stack (UNMODIFIED, certified six ELFs: d8dee78 by default, the a653dcf set via e2e/e2e-on-core.sh; each run log names its set) on a local
  * surfpool simnet. Uses Toly's percolator-cli builders/parsers for every Core instruction.
  *
  * Env: SOLANA_RPC_URL, V2_MANIFEST (Toly deploy manifest), LAUNCHER_ID, HOME (isolated; funder = $HOME/.config/solana/id.json,
@@ -132,10 +132,10 @@ async function main() {
   // ---------------- C0: Core ELF on chain == Toly's certified mainnet bytes (no Core change)
   {
     const prog = await acct(P); const pd = new PublicKey(prog.subarray(4, 36)); const pdd = await acct(pd);
-    const want = LEAN_CODE.percolator; const elf = pdd.subarray(45, 45 + want.len);
+    const want = (process.env.UB_PINS ? JSON.parse(fs.readFileSync(process.env.UB_PINS, "utf8")).code.percolator : LEAN_CODE.percolator) as { len: number; sha256: string }; const elf = pdd.subarray(45, 45 + want.len);
     const sha = crypto.createHash("sha256").update(elf).digest("hex");
     const tailZero = pdd.subarray(45 + want.len).every((x) => x === 0);
-    check("C0.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (abi.ts LEAN_CODE, rev d8dee78); tail zero ${tailZero}`);
+    check("C0.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (the run's hash-gated pins file, Core ${process.env.CORE_LABEL ?? "d8dee78"}); tail zero ${tailZero}`);
   }
   await conservation("C1.conservation-start");
 

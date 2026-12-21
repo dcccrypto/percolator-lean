@@ -26,7 +26,8 @@ place to live. The check is lexical and runs at HEAD. It does not judge meaning;
     exists in the tree. A row cite suite:ID names a catalogue row of a suite with two GREEN runs on the pinned ELF and the
     current test file (SUMMARY); the check does not judge whether the row is about the line. "THEOREM" appears in client prose
     nowhere, and a client line naming a MODEL-LEVEL theorem says MODEL-LEVEL. A backticked name cited as Launcher's
-    ("Launcher `x`", "Launcher.lean `x` / `y`") is declared in Companions/Launcher.lean (def, theorem, structure; last component).
+    ("Launcher `x`", "Launcher's `x`", "Launcher.lean: `x`", "Launcher.lean `x` / `y`") is declared in Companions/Launcher.lean
+    (def, theorem, structure; a dotted name by its last component). Other phrasings ("Launcher fn `x`") are not matched.
  5. TSV. ci/launcher-claims.tsv = the header lines, the section titles, the theorems (status, label, exact statement) and the client lines with row
     cites or reason strings, as generated here. `gen` writes it; `check` refuses any difference.
 Modes: check (default) | gen | list (the lines that fail 1 or 3).
@@ -38,7 +39,7 @@ os.chdir(ROOT)
 LEAN = "Companions/Launcher.lean"
 CLIENT = "client/launcher.ts"
 TSV = "ci/launcher-claims.tsv"
-SUMMARY = "e2e/out/launcher-r17-summary.txt"
+SUMMARY = "e2e/out/launcher-r18-summary.txt"
 SUITES = {"f12": "e2e/launcher-findings12-e2e.ts"}
 OTHER = ["Companions/BufferTranche.lean", "Companions/BetaGate.lean", "Companions/FeedRelay.lean", "Companions/PositionCustody.lean",
          "Companions/LongTailVault.lean"]
@@ -235,7 +236,7 @@ else:
 def pin_len(b): return max(len(open(x, errors="replace").read().split("\n")) for x in pin_index[b])
 CITE = re.compile(r"(?:(?<![\w/.-])([A-Za-z][\w/.-]*\.(?:lean|ts|md|sh|py|json)))?:(\d+)(?:-(\d+))?\b")
 PATHTOK = re.compile(r"(?<![\w/.-])((?:logs|e2e|ci|client|docs|Companions|tests)/[\w./*<>-]*[\w*>])")
-LNAME = re.compile(r"\bLauncher(?:\.lean)?\s+((?:`[^`]+`(?:\s*(?:/|,|and|or)\s*)?)+)")
+LNAME = re.compile(r"\bLauncher(?:\.lean)?(?:'s)?:?\s+((?:`[^`]+`(?:\s*(?:/|,|and|or)\s*)?)+)")
 def check_cites(f, ln, p):
     q = re.sub(r"`[^`]*`", " ", p); cur = None
     for m in re.finditer(r"\b([A-Z]{2,3}):\d+", q): err(f"{f}:{ln}: alias cite {m.group(0)} (write the file name)")

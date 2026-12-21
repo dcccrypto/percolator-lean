@@ -1,5 +1,5 @@
 #!/bin/bash
-# L2 e2e: Toly's Lean stack (UNMODIFIED d8dee78 ELFs, hash-gated) on a local surfpool simnet, deployed with HIS runbook
+# L2 e2e: Toly's Lean stack (UNMODIFIED d8dee78 ELFs by default, or the certified set of e2e/e2e-on-core.sh; hash-gated) on a local surfpool simnet, deployed with HIS runbook
 # (scripts/_ub-deploy.ts via the M1 harness env), then OUR Launcher + FeeSplitter companion deployed next to it and
 # exercised by launcher-e2e.ts (create market through launcher, trade, distribute, conservation, refusals).
 # Usage: LAUNCHER_SO=<path> ./e2e-launcher.sh [label]   (default ELF: ../build/percolator_launcher.so)
@@ -31,8 +31,8 @@ say "[0] clean state ($OUT, $KEYS)"
 cleanup; rm -rf "$OUT" "$KEYS"; mkdir -p "$OUT/scratch" "$OUT/bed" "$OUT/journey" "$KEYS"; chmod 700 "$KEYS"
 mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $HOME/.config/solana/id.json >/dev/null
 
-say "[1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE"
-node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
+say "[1] Core + companion ELF gate: Toly's 6 ELFs (${CORE_LABEL:-d8dee78 + lean-svm 4adb202}) sha256 == abi.ts LEAN_CODE"
+node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" ${PINS_ABI:-$REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts} $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
 say "    launcher ELF: $(shasum -a 256 $LAUNCHER_SO | cut -c1-64) $(wc -c < $LAUNCHER_SO) B ($LAUNCHER_SO)"
 
 say "[2] local simnet (surfpool 1.10.0, live ${LIVE_NET:-mainnet} feature set, tools/live-svm/features) on :$RPC_PORT"

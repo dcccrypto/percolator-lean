@@ -1,5 +1,5 @@
 #!/bin/bash
-# L2 e2e (lane lean-co-feed-relay): Toly's Lean stack (UNMODIFIED d8dee78 ELFs, hash-gated) on a local surfpool simnet, deployed with
+# L2 e2e (lane lean-co-feed-relay): Toly's Lean stack (UNMODIFIED d8dee78 ELFs by default, or the certified set of e2e/e2e-on-core.sh; hash-gated) on a local surfpool simnet, deployed with
 # HIS runbook (scripts/_ub-deploy.ts via the M1 harness env), then OUR FeedRelay companion deployed next to it and exercised by
 # feedrelay-e2e.ts (relay -> Toly's OracleAdapter Custom FEED -> Core: push, crank, trade, halt, reduce-only, wind-down, resume).
 # Usage: FEED_RELAY_SO=<path> [LAUNCHER_SO=<launcher v4 ELF> TEST=launcher-relay-e2e.ts] ./e2e-feedrelay.sh [label]   (default ELF: ../build/percolator_feed_relay.so)
@@ -27,8 +27,8 @@ say "[0] clean state ($OUT, $KEYS)"
 cleanup; rm -rf "$OUT" "$KEYS"; mkdir -p "$OUT/scratch" "$OUT/bed" "$OUT/journey" "$KEYS"; chmod 700 "$KEYS"
 mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $HOME/.config/solana/id.json >/dev/null
 
-say "[1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE"
-node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
+say "[1] Core ELF gate: Toly's 6 ELFs (${CORE_LABEL:-d8dee78 + lean-svm 4adb202}) sha256 == abi.ts LEAN_CODE"
+node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" ${PINS_ABI:-$REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts} $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
 export FEED_RELAY_SO; RELAY_SHA=$(shasum -a 256 $FEED_RELAY_SO | cut -c1-64)
 echo "feed-relay $RELAY_SHA $(wc -c < $FEED_RELAY_SO) $FEED_RELAY_SO" | tee -a $OUT/hash-gate.txt > $OUT/relay-elf.sha256   # council r2 #4: relay ELF hash in the evidence
 say "    feed-relay ELF: $RELAY_SHA $(wc -c < $FEED_RELAY_SO) B ($FEED_RELAY_SO)"

@@ -13,7 +13,7 @@
  *   I3 [RED] gone, then re-created on a FRESH dex whose counter was moved to the recorded marketId, oracleAuth = OUR PDA (marketId EQUAL):
  *        client ours false, Op 9 short strips (kills IdNoDex).
  *   I4 [RED] a live verified market whose oracleAuth bytes are rewritten to the creator's wallet (surfnet_setAccount: models a Core upgrade
- *        that could move oracleAuth; under Core d8dee78 only CreateMarket writes it), dex and marketId unchanged: client ours false, Op 9
+ *        that could move oracleAuth; under Core d8dee78 and a653dcf only CreateMarket writes it), dex and marketId unchanged: client ours false, Op 9
  *        extended strips (kills IdNoAuth); the wallet can then UpdateOracle (why the conjunct matters).
  *   I5 [RED] the council's X4-X6 path: re-created with the creator's WALLET as oracleAuth: client ours false, Op 9 strips.
  *   A0 [RED] (self-attack SA-1) the I3 instance (fresh dex, recorded marketId, OUR oracle PDA, the OLD buffer pool as bufferAuth), stripped

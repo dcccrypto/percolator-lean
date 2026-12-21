@@ -1,7 +1,7 @@
 #!/bin/bash
 # CI: rebuild + certify the launcher ELF with Toly's recipe (build.sh, lean-svm --certify) and compare its sha256 with
 # ci/elf-hashes.txt (the ELF the e2e evidence was produced with). Optional: CORE=1 also rebuilds Toly's Core ELF at the
-# pin and checks it against his certified hash (abi.ts LEAN_CODE.percolator, 113,544 B).
+# pin and checks it against his certified hash and size (Percolator/Verify/TypedCertifiedCore.lean of the pin).
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi
@@ -13,6 +13,8 @@ if [ "${CORE:-0}" = 1 ]; then
   D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; mkdir -p build; O=$PWD/build/core_percolator.so
   ( cd $D && LEAN_PATH=".lake/packages/lean-svm/.lake/build/lib/lean:.lake/build/lib/lean" \
       .lake/packages/lean-svm/.lake/build/bin/lean-svm build Percolator.Core.Dispatch Percolator.Core.entrypoint -o $O --certify ) | tail -3
-  echo "8187a2072369415613387df204da5ffc5cd05d18c297ff702f09a13a802ccef4  $O" | shasum -a 256 -c
-  echo "Core ELF == Toly certified (113,544 B, d8dee78)"
+  T=$D/Percolator/Verify/TypedCertifiedCore.lean
+  W=$(tr '\n' ' ' < $T | sed -nE 's/.*def expectedSha256Hex : String := *"([0-9a-f]{64})".*/\1/p'); N=$(sed -nE 's/.*def expectedElfSize : Nat := ([0-9]+).*/\1/p' $T | head -1)
+  echo "$W  $O" | shasum -a 256 -c && [ "$(wc -c < $O | tr -d ' ')" = "$N" ] || { echo "FAIL: Core ELF != TypedCertifiedCore.lean ($N B)"; exit 1; }
+  echo "Core ELF == Toly certified ($N B, $(basename $D))"
 fi

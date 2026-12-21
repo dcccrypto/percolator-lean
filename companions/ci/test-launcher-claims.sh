@@ -7,7 +7,7 @@ export PIN_DIR="${PIN_DIR:-$(python3 -I -c 'import json,os
 for p in json.load(open("lake-manifest.json"))["packages"]:
     if "percolator-lean" in p["name"]: print(os.path.realpath(p.get("dir") or ".lake/packages/percolator-lean"))')}"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-copy() { rm -rf "$T/w"; mkdir -p "$T/w"; git ls-files -z -- 'Companions/*.lean' ':!Companions/Variants' client 'e2e/out/launcher-*.txt' 'e2e/*.ts' ci docs \
+copy() { rm -rf "$T/w"; mkdir -p "$T/w"; git ls-files -z -- 'Companions/*.lean' ':!Companions/Variants' client 'e2e/out/launcher-*.txt' 'e2e/*.ts' 'e2e/*.sh' ci docs \
   | xargs -0 -I{} sh -c 'mkdir -p "$1/$(dirname "{}")" && cp "{}" "$1/{}"' _ "$T/w"; cp ci/launcher_claims.py "$T/w/ci/"; cp ci/launcher-claims.tsv "$T/w/ci/"; }
 fails=0
 run() { # $1 name, $2 expected regex, $3 python edit (in the copy; variables: L = Launcher.lean text, C = client text)
@@ -40,5 +40,6 @@ run bad-row         "f12:Z9: no row Z9" "C=C.replace('f12:X5.', 'f12:X5 f12:Z9.'
 run section-word    "section title uses always" "L=L.replace('/-! ## Instructions -/', '/-! ## Instructions always -/',1)"
 run section-prose   "free prose outside the header" "L=L.replace('/-! ## Instructions -/', '/-! ## Instructions: each handler refuses -/',1)"
 run launcher-name   "Launcher name .relayRead. is not declared" "C=C.replace('// v10 r9: Launcher.lean \`relayReadInto\`', '// v10 r9: Launcher \`relayRead\`',1)"
+run launcher-name-poss "Launcher name .legRead. is not declared" "C=C.replace('the client copy of Launcher.lean \`legReadInto\`', 'the client copy of Launcher\'s \`legRead\`',1)"
 run stale-tsv       "launcher-claims.tsv differs" "L=L.replace('Market launcher and trade-fee splitter: a companion program', 'Market launcher and trade-fee splitter program: a companion program',1)"
 echo "launcher claim check negative tests: $fails failures"; [ $fails = 0 ]

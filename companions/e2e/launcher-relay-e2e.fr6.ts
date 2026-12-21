@@ -23,7 +23,7 @@
  * L2 e2e (STEER stf1): Launcher v4 + FeedRelay mode 1. A market launched through our Launcher is bound to the FeedRelay PDA as its
  * oracleAuth (the OracleAdapter path stays the default), activated by the launcher, traded to build a Core premium, and cranked by the
  * relay: funding sign and size are checked against the spec formula, Core's own K-index and Toly's CLI cap function.
- * Next to Toly's UNMODIFIED stack (Core d8dee78) on a local surfpool simnet; Toly's builders for every Core / InsuranceModule instruction.
+ * Next to Toly's stack (UNMODIFIED, certified six ELFs: d8dee78 by default, the a653dcf set via e2e/e2e-on-core.sh; each run log names its set) on a local surfpool simnet; Toly's builders for every Core / InsuranceModule instruction.
  *
  * v7 (council lean-launcher-r3 #1, #9): the relay source is a registered push-oracle feed account (A5: an unregistered source is
  *   refused 1094) and 2 * minFundDt <= maxStaleness (RB7). LAUNCHER_V=6 runs the v6 ABI (RED evidence on 803e4ea9).
@@ -167,9 +167,9 @@ async function main() {
   console.log(`launcher-relay e2e: RPC ${RPC} core ${P.toBase58()} launcher ${LP.toBase58()} relay ${RP.toBase58()}`);
   {
     const prog = await acct(P); const pd = new PublicKey(prog.subarray(4, 36)); const pdd = await acct(pd);
-    const want = LEAN_CODE.percolator; const elf = pdd.subarray(45, 45 + want.len);
+    const want = (process.env.UB_PINS ? JSON.parse(fs.readFileSync(process.env.UB_PINS, "utf8")).code.percolator : LEAN_CODE.percolator) as { len: number; sha256: string }; const elf = pdd.subarray(45, 45 + want.len);
     const sha = crypto.createHash("sha256").update(elf).digest("hex");
-    check("C0.core-hash", sha === want.sha256 && pdd.subarray(45 + want.len).every((x) => x === 0), `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (abi.ts LEAN_CODE, rev d8dee78)`);
+    check("C0.core-hash", sha === want.sha256 && pdd.subarray(45 + want.len).every((x) => x === 0), `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (the run's hash-gated pins file, Core ${process.env.CORE_LABEL ?? "d8dee78"})`);
   }
   await conservation("C1.conservation-start");
 

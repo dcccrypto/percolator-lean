@@ -25,15 +25,16 @@
     in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI; its `gen` mode writes
     ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
   - Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts).
-    Their runs on the pinned ELF (ci/elf-hashes.txt) on the live mainnet feature set (tools/live-svm/features) are the lines of
-    e2e/out/launcher-r17-summary.txt; each line names its ELF and test file. launcher-findings9-e2e.ts and launcher-findings10-e2e.ts
+    Their runs on the pinned ELF (ci/elf-hashes.txt), beside Toly's six certified ELFs of the pin a653dcf (e2e/e2e-on-core.sh) on the
+    live mainnet feature set (tools/live-svm/features), are the lines of e2e/out/launcher-r18-summary.txt; each line names its ELFs and
+    test file. launcher-findings9-e2e.ts and launcher-findings10-e2e.ts
     are superseded by launcher-findings11-e2e.ts and are not run; row P0 of launcher-findings4-e2e.ts reads the live devnet Pyth feeds. The native identity cases (ci/check-launcher-identity-native.lean) and their mutants run in CI
     (ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
     the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
-    e2e/out/launcher-r17-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
+    e2e/out/launcher-r18-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
     native cases and no e2e row; the chain's size and magic conjuncts have native cases and no mutant, and
     the client has mutants cl_nosize and cl_nomagic (make-client-mutants-launcher.sh).
-  - The design history (v2-v10, council rounds r1-r16, release round r17): the git log of this file.
+  - The design history (v2-v10, council rounds r1-r17, release round r18): the git log of this file.
 -/
 import LeanSVM
 import Percolator.Layout
