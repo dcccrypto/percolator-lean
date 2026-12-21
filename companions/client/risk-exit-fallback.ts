@@ -7,7 +7,7 @@
  * that already points the other way (the opposite holder's hand-off) needs none (Core mode 1), so a holder can often leave
  * in pieces; not always: the sequence can end with `stop: "refused"` (a 107 / 108 ladder that ran out), and the holder then waits for the opposite side,
  * a mark move or a top-up. This helper does exactly that and nothing else: it never touches a refusal that is not 107 / 108, and it
- * sends only what `build(qty)` returns (with client/risk-exit.ts `buildExit`: reduce-only trades and the wind-down / sync steps), so it opens no position.
+ * sends only what `build(qty)` returns (see client/risk-exit.ts `buildExit` for the step kinds it can return), so it opens no position.
  *
  * Pure orchestration: the caller supplies `build(qty)` (client/risk-exit.ts `buildExit`, qty = MAXQ for the whole leg),
  * `send(ixs)` and `legQty()` (the holder's raw leg size now, 0 when flat). The chain decides every step.
