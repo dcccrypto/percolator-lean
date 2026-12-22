@@ -1,0 +1,58 @@
+# Full upstream gate on a sync branch: all proofs, 12 certified ELFs against the pinned hashes, LiteSVM suites.
+name: upstream-sync
+on:
+  push:
+    branches: ['sync/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  programs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchains
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+      - name: Build and certify the programs, compare with the pinned hashes
+        run: |
+          set -euo pipefail
+          sed -n '/^build Percolator\|^build Examples/p' scripts/build-and-test.sh > /tmp/targets
+          test "$(wc -l < /tmp/targets)" -eq 13
+          lake build lean-svm:lean-svm Percolator.RescueMath Percolator.RescueVault $(awk '{print $2}' /tmp/targets)
+          mkdir -p build
+          L=.lake/packages/lean-svm/.lake/build
+          while read -r line; do
+            LEAN_PATH="$L/lib/lean:.lake/build/lib/lean" $L/bin/lean-svm $line </dev/null | grep -E 'refinement|error'
+          done < /tmp/targets
+          python3 -B scripts/check_certified_artifacts.py --check-build-dir build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-elfs
+          path: build/*.so
+      - name: LiteSVM tests
+        run: cargo test --manifest-path svm-runner/Cargo.toml --release
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LEAN_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Orphans, all proofs, promise check
+        run: |
+          set -euo pipefail
+          python3 -B scripts/check_orphans.py
+          lake build Percolator Percolator.Core.Check Percolator.Verify.TypedCompanionFixes Percolator.Verify.TypedHygieneCheck
+          lake env lean -DwarningAsError=true Percolator/Core/Check.lean
