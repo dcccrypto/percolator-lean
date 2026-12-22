@@ -135,7 +135,7 @@ private theorem bilat_f {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (hi 
     (lo : 112 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
     SymExec.SymFrame (QW Q) s s' ∧ StackStep s s' 112 := by
-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
+  obtain ⟨u, _, _, _, _, _, _, _, _, fr, _, _, tail, -⟩ :=
     TypedKernelInvPfl.reduction_prefix (⟨by omega, hHi⟩ : StackRoom s 32) h
   obtain ⟨t1, fm1, st1, rest⟩ := mktW_f qf tail
   obtain ⟨_, t2, d1, d2⟩ := (bind_ok_iff ..).mp rest

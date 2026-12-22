@@ -1560,7 +1560,7 @@ private theorem bilat_rule {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (
     (lo : 112 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
     MathSpecs.StackStep s s' 112 ∧ Md s s' Q.d Q.m := by
-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
+  obtain ⟨u, _, _, _, _, _, _, _, _, fr, _, _, tail, -⟩ :=
     TypedKernelInvPfl.reduction_prefix (⟨by omega, hHi⟩ : MathSpecs.StackRoom s 32) h
   unfold TypedKernelInvPfl.reductionTail at tail
   obtain ⟨t1, st1, md1, rest⟩ := mktWrite_rule qf tail

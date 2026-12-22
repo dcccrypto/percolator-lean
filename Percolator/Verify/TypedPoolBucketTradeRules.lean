@@ -252,7 +252,7 @@ theorem bilat_rule {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (hi : i.t
     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
     StackStep s s' 112 ∧ Bd s s' Q.d Q.m := by
   refine Bd.of_pair ?_
-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
+  obtain ⟨u, _, _, _, _, _, _, _, _, fr, _, _, tail, -⟩ :=
     TypedKernelInvPfl.reduction_prefix (⟨by omega, hHi⟩ : StackRoom s 32) h
   unfold TypedKernelInvPfl.reductionTail at tail
   obtain ⟨t1, st1, bd1, rest⟩ := mktWrite_rule qf tail

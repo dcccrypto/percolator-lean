@@ -56,6 +56,31 @@ private theorem remCap_cont {rem oi raw : UInt64} {s t u : SvmState} {rest : Sol
     cases h1
     exact h2
 
+/-- Post-ADL effective-reduction selection step (#236/#237): a remainder with a positive close cap
+    keeps the requested reduction `red`. -/
+private theorem pick_step (rem other oi raw red full : UInt64) (s : SvmState) (hadl : oi ≤ raw)
+    (hPos : rem > 0 → 0 < (legCloseCapVal rem oi raw).toNat) (room : StackRoom s 8) :
+    ∃ t, StackStep s t 8 ∧ MemStackOr s t (fun _ => False) ∧
+      ∀ {k : UInt64 → SolanaM Unit} {u : SvmState}, k red t = .ok () u →
+      ((do
+        let v ←
+          if true && rem > 0 then
+            let cap ← legCloseCap rem oi raw
+            if other > 0 then
+              SolanaM.require (cap > 0) PErr.invalidParams
+              pure red
+            else if cap == 0 then
+              pure full
+            else
+              pure red
+          else
+            pure red
+        k v) : SolanaM Unit) s = .ok () u := by
+  by_cases h0 : rem > 0
+  · obtain ⟨t, hcap, hst, hmem, _, _⟩ := legCloseCap_adl_ok rem oi raw s hadl room
+    exact ⟨t, hst, hmem, fun hk => pick_red_pos h0 hcap (UInt64.lt_iff_toNat_lt.mpr (hPos h0)) hk⟩
+  · exact ⟨s, step_zero, MemStackOr.refl _ _, fun hk => pick_red_zero h0 hk⟩
+
 private theorem word_of_nat {x : UInt64} {n : Nat} (h : x.toNat = n) : x = UInt64.ofNat n := by
   rw [← h]
   exact UInt64.ofNat_toNat.symm
@@ -135,24 +160,25 @@ theorem bilateralReduceCore_adl_exists {d m pL pS : Ptr} (qf : QuadFrame d m pL 
   have hReq1 : (decide (qty ≤ M.oiLong) && decide (qty ≤ M.oiShort) && decide (redL > 0) &&
       decide (redS > 0) && decide (M.rawBasisLong ≥ redL) && decide (M.rawBasisShort ≥ redS)) = true := by
     simp [hqOiL, hqOiS, UInt64.lt_iff_toNat_lt, hRedLPos, hRedSPos, hRedLMkt, hRedSMkt]
-  have hReq2 : (decide (LL.rawBasis ≥ redL) && decide (LS.rawBasis ≥ redS)) = true := by
-    simp [hRedLLeg, hRedSLeg]
+  have hReq2 : (decide (LL.rawBasis ≥ redL) && decide (LS.rawBasis ≥ redS) &&
+      decide (M.rawBasisLong ≥ LL.rawBasis) && decide (M.rawBasisShort ≥ LS.rawBasis)) = true := by
+    simp [hRedLLeg, hRedSLeg, hMktL, hMktS]
   have hReq3 : (decide (M.oiLong - qty ≤ M.rawBasisLong - redL) &&
       decide (M.oiShort - qty ≤ M.rawBasisShort - redS)) = true := by
     simp [hPostAdlL, hPostAdlS]
-  obtain ⟨sA, hAdlL, spA, mA, _, _⟩ :=
-    deriveAdlU64_adl_ok (M.oiLong - qty) (M.rawBasisLong - redL) s hPostAdlL (room.mono (by omega))
+  obtain ⟨sA, spA, mA, hPickL⟩ :=
+    pick_step (LL.rawBasis - redL) (LS.rawBasis - redS) (M.oiLong - qty) (M.rawBasisLong - redL) redL
+      LL.rawBasis s hPostAdlL hRemL (room.mono (by omega))
   have roomA : StackRoom sA 104 := spA.room_after room
-  obtain ⟨sB, hAdlS, spB, mB, _, _⟩ :=
-    deriveAdlU64_adl_ok (M.oiShort - qty) (M.rawBasisShort - redS) sA hPostAdlS (roomA.mono (by omega))
+  obtain ⟨sB, spB, mB, hPickS⟩ :=
+    pick_step (LS.rawBasis - redS) (LL.rawBasis - redL) (M.oiShort - qty) (M.rawBasisShort - redS) redS
+      LS.rawBasis sA hPostAdlS hRemS (roomA.mono (by omega))
   have roomB : StackRoom sB 96 := spB.room_after roomA
-  obtain ⟨sC, hRCapL, spC, mC⟩ :=
-    remCap_step (LL.rawBasis - redL) (M.oiLong - qty) (M.rawBasisLong - redL) sB hPostAdlL hRemL
-      (roomB.mono (by omega))
+  obtain ⟨sC, hAdlL, spC, mC, _, _⟩ :=
+    deriveAdlU64_adl_ok (M.oiLong - qty) (M.rawBasisLong - redL) sB hPostAdlL (roomB.mono (by omega))
   have roomC : StackRoom sC 88 := spC.room_after roomB
-  obtain ⟨sD, hRCapS, spD, mD⟩ :=
-    remCap_step (LS.rawBasis - redS) (M.oiShort - qty) (M.rawBasisShort - redS) sC hPostAdlS hRemS
-      (roomC.mono (by omega))
+  obtain ⟨sD, hAdlS, spD, mD, _, _⟩ :=
+    deriveAdlU64_adl_ok (M.oiShort - qty) (M.rawBasisShort - redS) sC hPostAdlS (roomC.mono (by omega))
   have roomD : StackRoom sD 80 := spD.room_after roomC
   have sp0D : StackStep s sD 32 := ((spA.trans spB).trans spC).trans spD
   have m0D : MemStackOr s sD (fun _ => False) := ((mA.trans_same mB).trans_same mC).trans_same mD
@@ -275,10 +301,11 @@ theorem bilateralReduceCore_adl_exists {d m pL pS : Ptr} (qf : QuadFrame d m pL 
       (bind_step (fieldRun Market.rawBasisLong cL.rm) (bind_step (fieldRun Market.rawBasisShort cL.rm)
       (bind_step (guard hReq1) (bind_step (fieldRun Leg.rawBasis cL.rl)
       (bind_step (fieldRun Leg.rawBasis cS.rl) (bind_step (guard hReq2)
-      (bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS ?_))))))))))
-    simp only [↓reduceIte]
-    exact remCap_cont hRCapL (remCap_cont hRCapS (bind_step hs1 (bind_step hs2 (bind_step hs3
-      (bind_step hs4 (bind_step hs5 (bind_step hs6 (bind_step hDebL hDebS))))))))
+      (bind_step (guard hReq3) ?_))))))))
+    refine hPickL ?_
+    refine hPickS ?_
+    exact bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS (bind_step hs1 (bind_step hs2
+      (bind_step hs3 (bind_step hs4 (bind_step hs5 (bind_step hs6 (bind_step hDebL hDebS)))))))))
   · refine ⟨c8L_mid.rd, c8L_mid.rm, ?_, ?_, MemStackOr.refl _ _⟩
     · simpa only [reducedHdrAdl, hnML', hnIL'] using c8L_mid.rh
     · simpa only [reducedLegAdl, hnML', hnIL', hOrM1] using c8L_mid.rl

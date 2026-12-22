@@ -80,12 +80,10 @@ private theorem bilat_aux {Q : CoreQ} (qf : Q.QF) {slotL slotS qty redL redS cur
     SymExec.SymFrame Q.W s t ∧ StackStep s t 112 ∧
       ((Leg.read s (legPtrAt (Q.p true) slotL)).active ≠ 0 →
         (Leg.read s (legPtrAt (Q.p false) slotS)).active ≠ 0 → NiQ Q true s t) := by
-  have hLe : redL ≤ (Leg.read s (legPtrAt (Q.p true) slotL)).rawBasis ∧
-      redS ≤ (Leg.read s (legPtrAt (Q.p false) slotS)).rawBasis := by
-    unfold bilateralReduceCore at h
-    svm_symexec h 11
-    exact ⟨hreq_1.1, hreq_1.2⟩
-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, rest⟩ := TypedKernelInvPfl.reduction_prefix ⟨by omega, hHi⟩ h
+  obtain ⟨u, _, _, _, _, _, _, redL', redS', fr, _, _, rest, facts⟩ :=
+    TypedKernelInvPfl.reduction_prefix ⟨by omega, hHi⟩ h
+  have hLe : redL' ≤ (Leg.read s (legPtrAt (Q.p true) slotL)).rawBasis ∧
+      redS' ≤ (Leg.read s (legPtrAt (Q.p false) slotS)).rawBasis := ⟨facts.x_le_leg, facts.y_le_leg⟩
   have hPre := pure_of_symFrame qf hHi fr.toSymFrame
   have hNi0 : NiQ Q true s u := NiQ.of_symFrame_r fr.toSymFrame qf hHi
   have hRmU := fr.stack.room_after (need := 80) ⟨hlo, hHi⟩

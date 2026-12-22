@@ -43,23 +43,21 @@ theorem mktWrite6_debt {d m pL pS : Ptr} {oiL oiS rL rS adlL adlS : UInt64} {α 
 
 private theorem bilat_prefix {m pL pS slotL slotS qty redL redS cur : UInt64} {req : Bool} {s t : SvmState}
     (room : StackRoom s 32) (h : bilateralReduceCore m pL pS slotL slotS qty redL redS cur req s = .ok () t) :
-    ∃ u adlL' adlS',
+    ∃ u adlL' adlS' redL' redS',
       SymExec.SymFrame (fun _ => False) s u ∧ StackStep s u 32 ∧
-      (s.readU64 (m + Market.rawBasisLongOff) ≥ redL ∧ s.readU64 (m + Market.rawBasisShortOff) ≥ redS) ∧
-      (s.readU64 (legPtrAt pL slotL + Leg.rawBasisOff) ≥ redL ∧
-        s.readU64 (legPtrAt pS slotS + Leg.rawBasisOff) ≥ redS) ∧
-      (s.readU64 (m + Market.oiLongOff) - qty ≤ s.readU64 (m + Market.rawBasisLongOff) - redL ∧
-        s.readU64 (m + Market.oiShortOff) - qty ≤ s.readU64 (m + Market.rawBasisShortOff) - redS) ∧
-      TypedKernelInvPfl.reductionTail m pL pS slotL slotS redL redS cur
+      (s.readU64 (m + Market.rawBasisLongOff) ≥ redL' ∧ s.readU64 (m + Market.rawBasisShortOff) ≥ redS') ∧
+      (s.readU64 (legPtrAt pL slotL + Leg.rawBasisOff) ≥ redL' ∧
+        s.readU64 (legPtrAt pS slotS + Leg.rawBasisOff) ≥ redS') ∧
+      (s.readU64 (m + Market.oiLongOff) - qty ≤ s.readU64 (m + Market.rawBasisLongOff) - redL' ∧
+        s.readU64 (m + Market.oiShortOff) - qty ≤ s.readU64 (m + Market.rawBasisShortOff) - redS') ∧
+      TypedKernelInvPfl.reductionTail m pL pS slotL slotS redL' redS' cur
         (s.readU64 (m + Market.oiLongOff) - qty) (s.readU64 (m + Market.oiShortOff) - qty)
-        (s.readU64 (m + Market.rawBasisLongOff) - redL) (s.readU64 (m + Market.rawBasisShortOff) - redS)
+        (s.readU64 (m + Market.rawBasisLongOff) - redL') (s.readU64 (m + Market.rawBasisShortOff) - redS')
         adlL' adlS' u = .ok () t := by
-  have hHi := room.2
-  unfold bilateralReduceCore at h
-  simp only [← TypedKernelInvPfl.reductionTail.eq_def] at h
-  svm_symexec +split h using [deriveAdl_frame, TypedKernelInvPfl.closeCap_frame]
-  all_goals exact ⟨_, _, _, hframe, KernelSpecs.stackStep_mono hstack (by omega),
-    ⟨hreq.1.2, hreq.2⟩, hreq_1, hreq_2, h⟩
+  obtain ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, -, -, tail, facts⟩ :=
+    TypedKernelInvPfl.reduction_prefix room h
+  obtain ⟨rfl, rfl, rfl, rfl, hL, hS, -, -, hlL, hlS, hmL, hmS⟩ := facts
+  exact ⟨u, adlL, adlS, x', y', fr.toSymFrame, fr.stack, ⟨hmL, hmS⟩, ⟨hlL, hlS⟩, ⟨hL, hS⟩, tail⟩
 
 theorem bilat_debt_step {pid : Pubkey} {c : AccountDb} {mk : Pubkey} {d m pL pS : Ptr}
     {slotL slotS qty redL redS cur : UInt64} {req : Bool} {s t : SvmState}
@@ -78,7 +76,7 @@ theorem bilat_debt_step {pid : Pubkey} {c : AccountDb} {mk : Pubkey} {d m pL pS 
     (h : bilateralReduceCore m pL pS slotL slotS qty redL redS cur req s = .ok () t) :
     StackStep s t 112 ∧ TradeDebtStep pid c mk m pL pS s t := by
   have hHi := room.2
-  obtain ⟨u, adlL', adlS', fr0, st0, hGeM, hGeLeg, hOiLe, tail⟩ :=
+  obtain ⟨u, adlL', adlS', redL', redS', fr0, st0, hGeM, hGeLeg, hOiLe, tail⟩ :=
     bilat_prefix ⟨by
       have := room.1
       omega, hHi⟩ h
@@ -107,14 +105,14 @@ theorem bilat_debt_step {pid : Pubkey} {c : AccountDb} {mk : Pubkey} {d m pL pS 
       rw [hM0]
       have hGe := UInt64.le_iff_toNat_le.mp hGeM.1
       rw [u64_sub_toNat_noWrap hGe]
-      change (s.readU64 (m + Market.rawBasisLongOff)).toNat - redL.toNat + redL.toNat =
+      change (s.readU64 (m + Market.rawBasisLongOff)).toNat - redL'.toNat + redL'.toNat =
         (s.readU64 (m + Market.rawBasisLongOff)).toNat
       omega)
     (by
       rw [hM0]
       have hGe := UInt64.le_iff_toNat_le.mp hGeM.2
       rw [u64_sub_toNat_noWrap hGe]
-      change (s.readU64 (m + Market.rawBasisShortOff)).toNat - redS.toNat + redS.toNat =
+      change (s.readU64 (m + Market.rawBasisShortOff)).toNat - redS'.toNat + redS'.toNat =
         (s.readU64 (m + Market.rawBasisShortOff)).toNat
       omega)
     (UInt64.le_iff_toNat_le.mp hOiLe.1) (UInt64.le_iff_toNat_le.mp hOiLe.2)

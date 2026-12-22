@@ -3,6 +3,7 @@ import LeanSVM.Verify.HandlerAuto
 import Percolator.Verify.TypedChainComposition
 import Percolator.Verify.TypedKernelSpecs
 import Percolator.Verify.TypedAdlSafety
+import Percolator.Verify.ConjAssumption
 def Percolator.Verify.PureChainInvariants.sumBy (f : α → Nat) (xs : List α) := (xs.map f).sum
 
 namespace Percolator.Verify.TypedPnlSolvent
@@ -560,30 +561,58 @@ theorem active_closeLong_readback {p rawClose : UInt64} {s t : SvmState} (hp : S
               omega
     exact deriveAdl_respects_raw hsp hOiLe' derive
 
+private theorem closeCap_frame {rawB oi raw r : UInt64} {s t : SvmState} (lo : 8 ≤ s.stackSp.toNat)
+    (hi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+    (h : legCloseCap rawB oi raw s = .ok r t) : SymExec.SymFrame (fun _ => False) s t ∧ StackStep s t 8 := by
+  have room : StackRoom s 8 := ⟨lo, hi⟩
+  svm_symexec +split h using [legCloseCap]
+  all_goals apply AccountFrameAuto.StepFrame.iff_symFrame.mp
+  all_goals first | exact .of_eq hpost _ _ | svm_step_compose
+
+/-- The two `deriveAdlU64` calls that follow the guards of `bilateralReduceCore`. -/
+private theorem checked_adl_tail {oiL oiS rL rS : UInt64} {k : UInt64 → UInt64 → SolanaM Unit}
+    {u t : SvmState} (room : StackRoom u 16) (hL : oiL ≤ rL) (hS : oiS ≤ rS)
+    (run : (deriveAdlU64 oiL rL >>= fun a => deriveAdlU64 oiS rS >>= fun b => k a b) u = .ok () t) :
+    ∃ (a b : UInt64) (sa sb : SvmState), oiL.toNat ≤ rL.toNat ∧ oiS.toNat ≤ rS.toNat ∧
+      deriveAdlU64 oiL rL u = .ok a sa ∧ deriveAdlU64 oiS rS sa = .ok b sb ∧
+      rL.toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧ rS.toNat * b.toNat ≤ oiS.toNat * ADL_ONE.toNat := by
+  obtain ⟨a, sa, deriveL, run⟩ := (bind_ok_iff _ _ _ _ _).mp run
+  obtain ⟨b, sb, deriveS, _⟩ := (bind_ok_iff _ _ _ _ _).mp run
+  have spL := room.mono (by decide : 8 ≤ 16)
+  have spS := (deriveAdlU64_spec spL deriveL).2.2.1.room_after room
+  exact ⟨a, b, sa, sb, UInt64.le_iff_toNat_le.mp hL, UInt64.le_iff_toNat_le.mp hS, deriveL, deriveS,
+    deriveAdl_respects_raw spL (UInt64.le_iff_toNat_le.mp hL) deriveL,
+    deriveAdl_respects_raw spS (UInt64.le_iff_toNat_le.mp hS) deriveS⟩
+
+/-- Checked sides of `bilateralReduceCore` over the effective reductions `redL'`/`redS'` it debits
+    (#236/#237: the requested `redL`/`redS`, or the whole leg `rawBasis` of a 0-cap remainder). -/
 theorem bilateralReduceCore_checked_sides {m p q : Ptr} {i j qty redL redS slot : UInt64}
-    {s t : SvmState} {requirePosRemEff : Bool} (sp : StackRoom s 16)
+    {s t : SvmState} {requirePosRemEff : Bool} (sp : StackRoom s 32)
     (run : bilateralReduceCore m p q i j qty redL redS slot requirePosRemEff s = .ok () t) :
     let pre := Market.read s m
     let oiL := pre.oiLong - qty
     let oiS := pre.oiShort - qty
-    let rawL := pre.rawBasisLong - redL
-    let rawS := pre.rawBasisShort - redS
-    (pre.oiLong = pre.oiShort → oiL = oiS) ∧ oiL.toNat ≤ rawL.toNat ∧ oiS.toNat ≤ rawS.toNat ∧
-    ∃ (a b : UInt64) (sa sb : SvmState),
-      deriveAdlU64 oiL rawL s = .ok a sa ∧ deriveAdlU64 oiS rawS sa = .ok b sb ∧
-      rawL.toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧
-      rawS.toNat * b.toNat ≤ oiS.toNat * ADL_ONE.toNat := by
-  unfold bilateralReduceCore Market.get_oiLong Market.get_oiShort Market.get_rawBasisLong
-    Market.get_rawBasisShort Leg.get_rawBasis at run
-  svm_peel_fast run
-  have bounds : (Market.read s m).oiLong - qty ≤ (Market.read s m).rawBasisLong - redL ∧
-      (Market.read s m).oiShort - qty ≤ (Market.read s m).rawBasisShort - redS := by assumption
-  obtain ⟨a, sa, deriveL, run⟩ := (bind_ok_iff _ _ _ _ _).mp run
-  obtain ⟨b, sb, deriveS, _⟩ := (bind_ok_iff _ _ _ _ _).mp run
-  have spL := sp.mono (by decide : 8 ≤ 16)
-  have spS := (deriveAdlU64_spec spL deriveL).2.2.1.room_after sp
-  exact ⟨fun he => congrArg (· - qty) he, bounds.1, bounds.2, a, b, sa, sb, deriveL, deriveS,
-    deriveAdl_respects_raw spL bounds.1 deriveL, deriveAdl_respects_raw spS bounds.2 deriveS⟩
+    ∃ (redL' redS' a b : UInt64) (s₀ sa sb : SvmState),
+      (redL' = redL ∨ redL' = (Leg.read s (legPtrAt p i)).rawBasis) ∧
+      (redS' = redS ∨ redS' = (Leg.read s (legPtrAt q j)).rawBasis) ∧
+      (pre.oiLong = pre.oiShort → oiL = oiS) ∧
+      oiL.toNat ≤ (pre.rawBasisLong - redL).toNat ∧ oiS.toNat ≤ (pre.rawBasisShort - redS).toNat ∧
+      oiL.toNat ≤ (pre.rawBasisLong - redL').toNat ∧ oiS.toNat ≤ (pre.rawBasisShort - redS').toNat ∧
+      deriveAdlU64 oiL (pre.rawBasisLong - redL') s₀ = .ok a sa ∧
+      deriveAdlU64 oiS (pre.rawBasisShort - redS') sa = .ok b sb ∧
+      (pre.rawBasisLong - redL').toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧
+      (pre.rawBasisShort - redS').toNat * b.toNat ≤ oiS.toNat * ADL_ONE.toNat := by
+  unfold bilateralReduceCore at run
+  svm_symexec +split run using [closeCap_frame]
+  all_goals
+    obtain ⟨a, b, sa, sb, hL, hS, dL, dS, bL, bS⟩ := checked_adl_tail
+      (by first
+        | exact MathSpecs.StackStep.room_after (need := 16) (sp.mono (by decide)) hstack
+        | exact sp.mono (by decide)) (by conj_assumption) (by conj_assumption) run
+    exact ⟨_, _, a, b, _, sa, sb, by first | exact Or.inl rfl | exact Or.inr rfl,
+      by first | exact Or.inl rfl | exact Or.inr rfl, fun he => congrArg (· - qty) he,
+      UInt64.le_iff_toNat_le.mp (by conj_assumption), UInt64.le_iff_toNat_le.mp (by conj_assumption),
+      hL, hS, dL, dS, bL, bS⟩
 
 theorem typed_chain_bounty_not_claimable_maxFront5000
     {prog dex key : Pubkey} {db : AccountDb} {keys : List Pubkey} {a : ChainAcct}
