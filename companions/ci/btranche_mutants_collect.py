@@ -2,12 +2,12 @@
 """Merge a sweep into ci/btranche-mutants-result.tsv (the committed result that ci/check_btranche_mutants.py checks).
 Usage: btranche_mutants_collect.py <out-dir> <runs-dir> [refine.tsv] > ci/btranche-mutants-result.tsv
   <out-dir>/build.tsv   builder statuses (ci/btranche_mutants_build.py)
-  <runs-dir>/<id>.result  the FINAL per-mutant result of the staged sweep (each stage dir is seeded with the kills of the stages before it, so the
+  <runs-dirs>/<id>.result  the per-stage per-mutant result of the staged sweep (each stage dir is seeded with the kills of the stages before it, so the
                         last stage dir holds, per mutant, the first kill or the survival of the whole chain: main, f10, f11, f3..f9)
   refine.tsv            ci/btranche_mutants_refine.py output: a class-A mutant whose gain/loss refinement proof the kernel refuses is KILLED by `refine`
 A built mutant with no result is written as PENDING (the check refuses it)."""
 import os, re, sys
-out, runs = sys.argv[1], sys.argv[2]
+out, runs = sys.argv[1], sys.argv[2].split(',')   # runs: comma list of stage dirs; a kill in ANY of them wins, else the first dir's result
 refine = {}
 if len(sys.argv) > 3:
     for l in open(sys.argv[3]):
@@ -21,10 +21,10 @@ res = {}
 for mid, st, det in rows:
     if st != 'ELF':
         continue
-    p = f'{runs}/{mid}.result'
-    if not os.path.exists(p):
+    ts = [open(f'{r}/{mid}.result').read().strip() for r in runs if os.path.exists(f'{r}/{mid}.result')]
+    if not ts:
         res[mid] = ('PENDING', ''); continue
-    t = open(p).read().strip()
+    t = next((x for x in ts if re.match(rf'^{mid}: KILLED', x)), ts[0])
     m = re.match(rf'^{mid}: (KILLED-FATAL|KILLED) (\S+) (.*?) \| elf (\S+)$', t)
     if m:
         res[mid] = ('KILLED', f'{m.group(2)} {m.group(3).split()[0] if m.group(1) == "KILLED" else "FATAL"} | elf {m.group(4)}'); continue

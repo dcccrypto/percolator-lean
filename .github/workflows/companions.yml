@@ -38,6 +38,9 @@ jobs:
           ./ci/check-ltv-claims.sh
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
+      - name: BufferTranche mutant table (add-on checklist item 4; manifest == generator output, every mutant killed or argued equivalent; no Lean build)
+        working-directory: companions
+        run: python3 -I ci/check_btranche_mutants.py
       - name: FeedRelay prose lock (every comment line and 3+ word string registered by exact text) + negative tests (no Lean build)
         working-directory: companions
         run: |
