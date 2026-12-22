@@ -39,7 +39,7 @@ The driver is `src/addons/pushfeed.rs`.
 | S1 dishonest minority | `S1_SEED = 0x5331_2026_1222_0001` (splitmix64) | 300 rounds. k=3 of N=5 with 2 attackers. Each round: honest prices within band/2 of a random walk, attacker prices anywhere in [1, MAX] including band-edge shading, then an adapter crank. |
 | S3 differential | `S3_SEED = 0x5046_5333_2026_1222`; seed i = `S3_SEED ^ (i * 0x9E37_79B9_7F4A_7C15)` | 300 seeds × 40 steps. Each seed draws a random k (2..4) and N (k+1..8). Actions: Post 94%, RemoveKey 2%, pause toggle 4%. Slot gap: 0 (20%), 1..5 (60%), 6..120 (20%). Prices: 3% zero, 2% MAX+1, 10% ±5% outliers, 10% band..2·band, else within band/2. Random conf, pubTime (incl. future/old), tag and replay. |
 
-S3 compares the whole FeedState (record, posts, aggCount, lastAggSlot, paused), the set keys and the EVT_SKIP codes with the mirror after every action. Result: **0 mismatches over 11,913 landed steps**.
+S3 compares the whole FeedState (record, posts, aggCount, lastAggSlot, paused), the set keys and the EVT_SKIP codes with the mirror after every action. Result: **0 mismatches over 11,913 landed steps** (v1 ELF 25caedb9; on v1.1 0dff700f: 12,000 steps, 11,011 landed, 0 mismatches).
 
 Non-vacuity counters (asserted as S3b): posts 10,309; entries 15,420; stored 9,325; record writes 684; RemoveKey 253; posts by removed keys refused 989; pauses 342; unpauses 107; entries with several faults 1,532. Skips by code:
 

@@ -87,4 +87,4 @@ So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, 
   pusher splits batches by transaction size.
 - Cross-handler invariants, e.g. "nLive = live count" over any sequence of calls (UNRESOLVED in the proof report). The S3 differential
   run checks the feed state and the key entries (live, generation) against the model after random Post / RemoveKey / pause steps
-  (300 seeds, 11,011 steps, 0 mismatches); it does not exercise nLive or the other handlers.
+  (300 seeds × 40 = 12,000 steps, 0 mismatches; 989 of them are posts by removed keys, which must fail with 1306); it does not exercise nLive or the other handlers.
