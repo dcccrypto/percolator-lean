@@ -39,4 +39,4 @@ No new axiom, sorry, admit or native_decide. The whole library (`lake build Perc
 - A partial close that leaves such a remainder still fails 103.
 - This does not clear a leg that the ADL itself left with close cap 0 on its own. Op 13 does, and a653dcf already accepts it with cap 0 on an active market (`Kernels.lean:498-500`).
 - RiskController copies this kernel on chain (`RiskController.lean` `simM1`) and in its proofs (`RiskControllerExitV8.lean` `m1`). Its copy keeps the old refusal, so it stays stricter than Core. The RC v8 e2e ran on both the release Core and this Core: 212/0 exits and 74/0 main on each. No scenario has an RC-held leg as the counterparty that gets auto-cleared (untested).
-- The program grows by 336 bytes; the upgrade procedure (including the programdata extension) is in `deploy/UPGRADE-devnet-bp1222.md`.
+- The program grows by 336 bytes; the devnet upgrade that was run (with its log) is in `deploy/UPGRADE-devnet-bp1222.md`.
