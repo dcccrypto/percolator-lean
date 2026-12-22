@@ -2,7 +2,7 @@
 
 Status: prepared, nothing sent. A devnet upgrade needs Khubair's yes (deploy guard). Mainnet is out of scope: mainnet still has Toly's a653dcf bytes and needs its own decision.
 
-Fill in once the council lands (see "Pin"): `CORE_REV` = percolator-lean `release-src/core-bp1222` SHA in `deploy/release.json` `coreRev`; ELFs = the six release ELFs built from that SHA (hashes below were rebuilt on Linux CI and on a Mac and agree).
+Fill in once the council lands (see "Pin"): `CORE_REV` = percolator-lean `release-src/core-236-1222` SHA in `deploy/release.json` `coreRev`; ELFs = the six release ELFs built from that SHA (hashes below were rebuilt on Linux CI and on a Mac and agree).
 
 ## What changes on devnet
 

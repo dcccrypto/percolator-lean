@@ -7,12 +7,14 @@
 //   ACTIVE market with oracle age > maxStaleness   WARN STATE_REDUCE_ONLY: Core refuses opens; closes still work (price CRIT is raised by `freshness`).
 import { STATUS } from "../../lib/layout.mjs";
 import { ok, warn, crit } from "../result.mjs";
+import { loadPause } from "../paused.mjs";
 
 const C = "state";
 
 export async function checkState(ctx) {
   const out = [];
   const clock = await ctx.clock(), relays = await ctx.relayCfgs();
+  const pause = loadPause(ctx.opts ?? {});
   const acked = new Set([...(ctx.opts.ackHalted ?? []), ...(ctx.cfg.expectedHalted ?? [])]);
   for (const a of relays.ambiguous ?? []) out.push(crit(C, "RELAY_AMBIGUOUS", `market-${a.market.slice(0, 8)}`, `${a.n} FeedRelay cfgs name market ${a.market} (${a.cfgs.join(", ")}): only one can be the market's oracleAuth PDA; the halt state of the others is not what drives the market (the halt tool refuses to choose between them)`, { market: a.market, cfgs: a.cfgs }));
   for (const { label, dex } of ctx.cfg.dexes) {
@@ -32,7 +34,8 @@ export async function checkState(ctx) {
       else if (m.status === STATUS.ACTIVE) {
         active++;
         const age = clock.slot > m.lastOracleSlot ? clock.slot - m.lastOracleSlot : 0n;
-        if (m.maxStaleness > 0n && age > m.maxStaleness) out.push(warn(C, "STATE_REDUCE_ONLY", subject, `ACTIVE market with oracle age ${age} > maxStaleness ${m.maxStaleness}: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless`, { ...data, ageSlots: age }));
+        // a market that is paused on purpose is stale by design: `freshness` raises ONE WARN PRICE_PAUSED_UNSERVED naming them, not a reduce-only WARN each
+        if (m.maxStaleness > 0n && age > m.maxStaleness && !pause.isPaused(m.pubkey, relay)) out.push(warn(C, "STATE_REDUCE_ONLY", subject, `ACTIVE market with oracle age ${age} > maxStaleness ${m.maxStaleness}: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless`, { ...data, ageSlots: age }));
       }
     }
     // per-market open interest: what RB-4 4b / RB-8 tell on call to watch while a mark is frozen (new risk is OI growing at the frozen price)

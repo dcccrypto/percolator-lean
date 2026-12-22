@@ -82,6 +82,8 @@ case "$1" in
   one) v=$2; so=$C/build/custody_$v.so; r=$(suites $so red-$v); echo "$v $(shasum -a 256 $so | cut -c1-16) | $r" | tee -a out/custody-v7-red-summary.txt; fails red-$v | tee -a out/custody-v7-red-summary.txt ;;
   mutants) for v in ${2:-$MUTANTS}; do "$0" one $v; done ;;
   cmutants) so=$C/build/position_custody.so; ( cd $C && ./make-client-mutants-custody.sh > /dev/null )
+    # council lean-custody-r18 #5: a full run starts the summary afresh (earlier runs: git history); a named list appends
+    [ -z "${2:-}" ] && echo "# cmutants $(date -u +%Y-%m-%dT%H:%M:%SZ) client $(shasum -a 256 $C/client/custody.ts | cut -c1-16) ELF $(shasum -a 256 $so | cut -c1-16)" > out/custody-v7-cm-summary.txt
     for v in ${2:-$CM_F5 $CM_U6 $CM_F6}; do
       if [[ " $CM_U6 " == *" $v "* ]]; then
         r=$(unit cm-$v ../client/custody_mut_$v.js); echo "cm_$v (unit6) | $r" | tee -a out/custody-v7-cm-summary.txt

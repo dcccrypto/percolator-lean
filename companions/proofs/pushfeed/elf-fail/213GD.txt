@@ -1,0 +1,14 @@
+# mutant 213GD: GD handleInitSet line 839
+usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
+	[-e pattern] [-f file] [--binary-files=value] [--color=when]
+	[--context[=num]] [--directories=action] [--label] [--line-buffered]
+	[--null] [pattern] [file ...]
+# mutant 213GD: 
+# source sha256 e282078189e219001c690b7fdcdee3b60ae52539a1a9008589a6b1947e5c7709
+# lake build Companions.Variants.Pf.Gm213GD
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (497 jobs).
+# lean-svm build Companions.Variants.Pf.Gm213GD ... --certify (exit code below)
+compile error (Companions.Variants.Pf213GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf213GD.entrypoint': Companions.Variants.Pf213GD.dispatch: Companions.Variants.Pf213GD.handleInitSet: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v150 + 0], v152, LeanSVM.Compiler.SpillVal.unknown
+# exit 1

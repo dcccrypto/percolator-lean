@@ -1,6 +1,6 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
 # Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
-# against the release Core pin bp1222 (Toly a653dcf + #194 + #236/#237, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
+# against the release Core pin bp1222 (Toly a653dcf + #236/#237, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
 name: companions
@@ -30,6 +30,7 @@ jobs:
           python3 -I ci/custody_claims.py check
           ./ci/test-custody-claims.sh
           ./ci/check-custody-single-source.sh
+          python3 -I -B ci/check-custody-guard-results.py
           ./ci/check-single-source.sh
           ./ci/check-btranche-claims.sh
           ./ci/check-launcher-single-source.sh > /tmp/launcher-single-source.log || { cat /tmp/launcher-single-source.log; exit 1; }
@@ -51,12 +52,45 @@ jobs:
       - name: Custody fee code against the independent Agave v4.4.2 reference (unit5, unit6, differential fuzz on a fixed and a printed random seed)
         working-directory: companions
         run: ./ci/check-custody-fee-fuzz.sh
-      - name: Custody client mutants are killed (every make-client-mutants-custody.sh mutant vs unit5 + unit6 + fuzz)
-        working-directory: companions
-        run: ./ci/check-custody-mutants.sh
       - name: Spec list of unit6 rows that fail on the 44c061c8 client equals the red log and a fresh run
         working-directory: companions
         run: ./ci/check-custody-red-list.sh
+  custody-namedmutants:
+    # the named + cbop family took 35 to 45 min inside lint and pushed lint over its 60 min limit (run 50945658740 cancelled); own job, own limit
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned node packages
+        working-directory: companions
+        run: ./ci/node-deps.sh
+      - name: Custody client mutants are killed (the hand-named and cbop mutants of make-client-mutants-custody.sh vs unit5 + unit6 + unit7 + fuzz)
+        working-directory: companions
+        run: FAMILY=named MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
+  custody-opmutants:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    # Checklist item 4 (add-on product-safety checklist, 21 Dec 2026): the mutant set of the custody client is generated from the source
+    # (ci/gen-custody-opmutants.mjs: every branch condition, operator, literal and `!` of the money-path functions); each must be killed by
+    # unit5, unit6, unit7 or the coverage mirror, or be listed in ci/opmut-equiv-*.tsv with a reason.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned node packages
+        working-directory: companions
+        run: ./ci/node-deps.sh
+      - name: Generated client mutants (op family) are killed or listed as equivalent
+        working-directory: companions
+        run: FAMILY=op SHARD_I=${{ matrix.shard }} SHARD_N=4 MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
   btranche-client-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -129,6 +163,16 @@ jobs:
       - name: FeedRelay long-run funding sim
         working-directory: companions
         run: lake env lean --run tests/FeedRelayFundingSim.lean both
+  pushfeed:
+    needs: pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pin
+      - name: PushFeed ELF certified + hash (= devnet + harness ELF) + mutant table covers every generated site
+        working-directory: companions
+        run: ./ci/check-pushfeed-elf.sh
   btranche-custody:
     needs: pin
     runs-on: ubuntu-latest

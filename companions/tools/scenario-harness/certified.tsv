@@ -1,7 +1,7 @@
 # name	sha256	bytes	tier	source (what certified it); tier draft = not released, never required (scenarios that need it report BLOCKED when absent)
-# Core: percolator-lean release-src/core-bp1222 (Toly a653dcf + #194 + #236/#237) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
+# Core: percolator-lean release-src/core-236-1222 (Toly a653dcf + #236/#237) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
 core_percolator	19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568	114000	certified	Core bp1222 TypedCertifiedIndex (a653dcf + #236/#237)
-core_percolator_vault	abffc0196a2bdc86a626a7eb5907c8e02cafad9fe3747482a328303d870ec4e2	69120	certified	Core bp1222 TypedCertifiedIndex (a653dcf + #194)
+core_percolator_vault	593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066	63288	certified	Core a653dcf TypedCertifiedIndex (vault unchanged in the Core-only set)
 core_insurance_module	6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164	28056	certified	Core a653dcf TypedCertifiedIndex
 core_reward_module	90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097	38280	certified	Core a653dcf TypedCertifiedIndex
 core_oracle_adapter	2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182	25152	certified	Core a653dcf TypedCertifiedIndex
@@ -16,3 +16,4 @@ earn_tranche	1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f	89
 betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	certified	READINESS C-BETAGATE
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
 risk_controller_optb	4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca	101368	draft	RC option B, PR #31 (draft, awaits Khubair); not certified for release
+pushfeed	0dff700fcac870c62403f3ec684cdc33cb249c7f55b1e9ff18b47acc6585bb33	48536	draft	PushFeed v1.1 (pushfeed-build lane): SetParams k <= nLive-1, distinct pausers, pending blocks zeroed

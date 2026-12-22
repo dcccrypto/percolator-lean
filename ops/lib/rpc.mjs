@@ -59,6 +59,8 @@ export class RpcClient {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const j = await res.json();
     if (j.error) { const e = new Error(`RPC error ${j.error.code}: ${String(j.error.message).slice(0, 200)}`); e.rpcError = true; throw e; }
+    // an answer with neither result nor error (a proxy's own error body, an empty 200) is a FAILED read that is retried, never data: read as data it crashed the checks (`undefined.map`, soak 22 Dec 11:05Z)
+    if (!j || j.result === undefined) throw new Error(`${method} @ ${redactUrl(url)}: answer without a result`);
     return j.result;
   }
   /** the genesis every endpoint must serve: the manifest / --cluster one, or (pinFirst) the first endpoint's */
