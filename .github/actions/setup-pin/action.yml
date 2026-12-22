@@ -1,13 +1,14 @@
 name: setup-pin
-description: Toly Core pin a653dcf + lean-svm 24dcb46 (read-only clone of aeyakovenko/percolator-lean), Lean toolchain, build cache, Core modules the companions import.
+description: Release Core pin release-src/core-bp1222 (Toly a653dcf program code + backports #194 and #236/#237; clone of dcccrypto/percolator-lean at the SHA in deploy/release.json coreRev) + lean-svm 24dcb46, Lean toolchain, build cache, Core modules the companions import. The directory keeps the name src/percolator-lean-a653dcf so the lakefiles and variants need no edit.
 runs:
   using: composite
   steps:
-    - name: Toly Core pin a653dcf (read-only clone)
+    - name: Release Core pin bp1222 (read-only clone; dir name kept as a653dcf)
       shell: bash
       run: |
-        git clone -q https://github.com/aeyakovenko/percolator-lean src/percolator-lean-a653dcf
-        git -C src/percolator-lean-a653dcf checkout -q a653dcf4a572b852e09926ff7799e66e598991e2
+        git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
+        git -C src/percolator-lean-a653dcf fetch -q origin b68c28340d46fc368283cebef9fba7efe3b1da5d
+        git -C src/percolator-lean-a653dcf checkout -q b68c28340d46fc368283cebef9fba7efe3b1da5d
         git -C src/percolator-lean-a653dcf log --oneline -1
     - name: Lean toolchain (elan)
       shell: bash
@@ -20,7 +21,7 @@ runs:
         path: |
           ~/.elan
           src/percolator-lean-a653dcf/.lake
-        key: pin-a653dcf-${{ hashFiles('companions/lean-toolchain') }}-v1
+        key: pin-bp1222-${{ hashFiles('companions/lean-toolchain') }}-v1
     - name: Build the pinned Toly modules + lean-svm compiler
       shell: bash
       working-directory: src/percolator-lean-a653dcf

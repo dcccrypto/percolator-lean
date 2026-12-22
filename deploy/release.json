@@ -1,10 +1,10 @@
 {
   "schema": "percolator-lean-release/1",
   "description": "Single data file for the Lean mainnet deploy tooling. Scripts read programs, hashes, lengths and authority policy only from here.",
-  "coreRev": "a653dcf",
+  "coreRev": "b68c28340",
   "leanSvmRev": "24dcb46",
   "loader": "BPFLoaderUpgradeab1e11111111111111111111111",
-  "coreHashSource": "percolator-lean a653dcf Percolator/Verify/TypedCertifiedIndex.lean (snapshot: deploy/core-certified-a653dcf.txt)",
+  "coreHashSource": "percolator-lean release-src/core-bp1222 (b68c28340: Toly a653dcf program code + #194 + #236/#237) Percolator/Verify/TypedCertifiedIndex.lean (snapshot: deploy/core-certified-bp1222.txt)",
   "devnetManifest": "~/leanmig/svc/lean-devnet/stack-manifest.public.json",
   "programs": [
     {
@@ -15,14 +15,14 @@
         "kind": "lean-svm",
         "module": "Percolator.Core.Dispatch",
         "entrypoint": "Percolator.Core.entrypoint",
-        "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46",
+        "pinTree": "percolator-lean release-src/core-bp1222 (b68c28340) + lean-svm 24dcb46",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "percolator.so",
-      "sha256": "a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26",
-      "len": 113664,
-      "hashFile": "deploy/core-certified-a653dcf.txt",
+      "sha256": "19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568",
+      "len": 114000,
+      "hashFile": "deploy/core-certified-bp1222.txt",
       "hashFileEntry": "percolator.so",
       "devnetId": "ELSn3t5badMariYPY9TLsKzTtEiu65EyvhCBxZNAyeDT",
       "authority": {
@@ -35,7 +35,7 @@
       },
       "maxLenFactor": 1,
       "localHints": [
-        "~/leanmig/src/percolator-lean-a653dcf/build/percolator.so"
+        "~/leanmig/src/percolator-lean-bp1222/build/percolator.so"
       ]
     },
     {
@@ -46,14 +46,14 @@
         "kind": "lean-svm",
         "module": "Percolator.OracleAdapter",
         "entrypoint": "Percolator.OracleAdapter.entrypoint",
-        "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46",
+        "pinTree": "percolator-lean release-src/core-bp1222 (b68c28340) + lean-svm 24dcb46",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "oracle_adapter.so",
       "sha256": "2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182",
       "len": 25152,
-      "hashFile": "deploy/core-certified-a653dcf.txt",
+      "hashFile": "deploy/core-certified-bp1222.txt",
       "hashFileEntry": "oracle_adapter.so",
       "devnetId": "CdMvnHBwjEsmRNTJoNqq4txLGkLKUfWXuK9qSgCZ5NMa",
       "authority": {
@@ -66,7 +66,7 @@
       },
       "maxLenFactor": 1,
       "localHints": [
-        "~/leanmig/src/percolator-lean-a653dcf/build/oracle_adapter.so"
+        "~/leanmig/src/percolator-lean-bp1222/build/oracle_adapter.so"
       ]
     },
     {
@@ -77,14 +77,14 @@
         "kind": "lean-svm",
         "module": "Percolator.RewardModule",
         "entrypoint": "Percolator.RewardModule.entrypoint",
-        "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46",
+        "pinTree": "percolator-lean release-src/core-bp1222 (b68c28340) + lean-svm 24dcb46",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "reward_module.so",
       "sha256": "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097",
       "len": 38280,
-      "hashFile": "deploy/core-certified-a653dcf.txt",
+      "hashFile": "deploy/core-certified-bp1222.txt",
       "hashFileEntry": "reward_module.so",
       "devnetId": "7tayXVJQLWK4Rx3H6Y5Z6yG8ndKHZ9YnBvsUfK1TLUrg",
       "authority": {
@@ -97,7 +97,7 @@
       },
       "maxLenFactor": 1,
       "localHints": [
-        "~/leanmig/src/percolator-lean-a653dcf/build/reward_module.so"
+        "~/leanmig/src/percolator-lean-bp1222/build/reward_module.so"
       ]
     },
     {
@@ -108,14 +108,14 @@
         "kind": "lean-svm",
         "module": "Percolator.InsuranceModule",
         "entrypoint": "Percolator.InsuranceModule.entrypoint",
-        "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46",
+        "pinTree": "percolator-lean release-src/core-bp1222 (b68c28340) + lean-svm 24dcb46",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "insurance_module.so",
       "sha256": "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164",
       "len": 28056,
-      "hashFile": "deploy/core-certified-a653dcf.txt",
+      "hashFile": "deploy/core-certified-bp1222.txt",
       "hashFileEntry": "insurance_module.so",
       "devnetId": "2A8UFukf12jpqD3SSrxSLmtVD4tLrKriSirho9XcKGCY",
       "authority": {
@@ -128,7 +128,7 @@
       },
       "maxLenFactor": 1,
       "localHints": [
-        "~/leanmig/src/percolator-lean-a653dcf/build/insurance_module.so"
+        "~/leanmig/src/percolator-lean-bp1222/build/insurance_module.so"
       ]
     },
     {
@@ -139,14 +139,14 @@
         "kind": "lean-svm",
         "module": "Percolator.OracleAmmMatcher",
         "entrypoint": "Percolator.OracleAmmMatcher.entrypoint",
-        "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46",
+        "pinTree": "percolator-lean release-src/core-bp1222 (b68c28340) + lean-svm 24dcb46",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "oracle_amm_matcher.so",
       "sha256": "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc",
       "len": 35472,
-      "hashFile": "deploy/core-certified-a653dcf.txt",
+      "hashFile": "deploy/core-certified-bp1222.txt",
       "hashFileEntry": "oracle_amm_matcher.so",
       "devnetId": "ETWjNLCCfc6XNJYHrdbRwZ1Ds43tMdTseA5GkRfbHJjf",
       "authority": {
@@ -159,7 +159,7 @@
       },
       "maxLenFactor": 1,
       "localHints": [
-        "~/leanmig/src/percolator-lean-a653dcf/build/oracle_amm_matcher.so"
+        "~/leanmig/src/percolator-lean-bp1222/build/oracle_amm_matcher.so"
       ]
     },
     {
@@ -170,14 +170,14 @@
         "kind": "lean-svm",
         "module": "Percolator.PercolatorVault",
         "entrypoint": "Percolator.PercolatorVault.entrypoint",
-        "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46",
+        "pinTree": "percolator-lean release-src/core-bp1222 (b68c28340) + lean-svm 24dcb46",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "percolator_vault.so",
-      "sha256": "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066",
-      "len": 63288,
-      "hashFile": "deploy/core-certified-a653dcf.txt",
+      "sha256": "abffc0196a2bdc86a626a7eb5907c8e02cafad9fe3747482a328303d870ec4e2",
+      "len": 69120,
+      "hashFile": "deploy/core-certified-bp1222.txt",
       "hashFileEntry": "percolator_vault.so",
       "devnetId": "9WMBu7CpDBv6bAnDjzJPH6p5kEiQTgqffZfDUcrpkuDC",
       "authority": {
@@ -190,7 +190,7 @@
       },
       "maxLenFactor": 1,
       "localHints": [
-        "~/leanmig/src/percolator-lean-a653dcf/build/percolator_vault.so"
+        "~/leanmig/src/percolator-lean-bp1222/build/percolator_vault.so"
       ]
     },
     {

@@ -1,5 +1,5 @@
 # RiskController v8 CI (dcccrypto/percolator-lean, branch feat/rc-v8; companions/ only, never main).
-# The RC alone, re-pinned to Toly's Core a653dcf (aeyakovenko/percolator-lean, read-only; round-15 mainnet bytes, includes the
+# The RC alone, pinned to the release Core bp1222 (dcccrypto/percolator-lean release-src/core-bp1222 = Toly a653dcf + #194 + #236/#237; a653dcf is round-15 mainnet bytes, includes the
 # #192 fix 6ad27d5). Other companions stay on d8dee78 on feat/companions-1216 and are not built here.
 # Checks: RC modules build with no sorry; every RC theorem (incl. ExitV8.solo_exit_v8) uses only standard axioms; the vendored
 # PureTradeCore (d8dee78) and the a653dcf Kernels.lean the ExitV8 transcription cites are byte-pinned; the council model grids;
@@ -16,12 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      PIN_REV: a653dcf4a572b852e09926ff7799e66e598991e2
+      PIN_REV: b68c28340d46fc368283cebef9fba7efe3b1da5d
     steps:
       - uses: actions/checkout@v4
-      - name: Toly Core pin a653dcf (read-only clone)
+      - name: Release Core pin bp1222 (read-only clone; dir name kept as a653dcf)
         run: |
-          git clone -q https://github.com/aeyakovenko/percolator-lean src/percolator-lean-a653dcf
+          git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
+          git -C src/percolator-lean-a653dcf fetch -q origin "$PIN_REV"
           git -C src/percolator-lean-a653dcf checkout -q "$PIN_REV"
           git -C src/percolator-lean-a653dcf log --oneline -1
       - name: Lean toolchain (elan, companions/lean-toolchain)

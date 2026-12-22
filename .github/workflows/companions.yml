@@ -1,6 +1,6 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
 # Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
-# against Toly's Core pin a653dcf + lean-svm 24dcb46 (aeyakovenko/percolator-lean, read-only), checks that every theorem uses
+# against the release Core pin bp1222 (Toly a653dcf + #194 + #236/#237, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
 name: companions
@@ -96,7 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
-      - name: Deploy release.json agrees with the REAL Core pin (TypedCertifiedIndex at a653dcf; pin HEAD must be coreRev and the tree clean)
+      - name: Deploy release.json agrees with the REAL Core pin (TypedCertifiedIndex at the bp1222 pin; pin HEAD must be coreRev and the tree clean)
         run: node deploy/check-release.mjs --pin-dir src/percolator-lean-a653dcf
       - name: Launcher ELF certified + hash + claim check
         working-directory: companions

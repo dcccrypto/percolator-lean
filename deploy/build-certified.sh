@@ -8,12 +8,12 @@
 # GUARANTEES: a rebuild of a companion proves its sources produce the certified ELF. A CORE re-emission (lean-svm build ... --certify
 # from PIN_DIR's existing .olean files, no `lake build`) proves only that the pinned tree EMITS the certified ELF, not that the
 # a653dcf sources do. --use-built proves only that the files in DIR ARE the certified bytes. Both print a WEAKER GUARANTEE note.
-# Reuses the pinned tree (PIN_DIR, default ~/leanmig/src/percolator-lean-a653dcf) READ-ONLY; wall time: see deploy/README.md.
+# Reuses the pinned tree (PIN_DIR, default ~/leanmig/src/percolator-lean-bp1222) READ-ONLY; wall time: see deploy/README.md.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd -P); ROOT=$(cd "$HERE/.." && pwd -P) # physical paths: the node CLIs also resolve symlinks
 REL=${RELEASE_JSON:-$HERE/release.json}
 NAME=all; USE_BUILT=""; OUT=""; STAGE=0; CORE_REEMIT=0
-PIN_DIR=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}
+PIN_DIR=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-bp1222}
 while [ $# -gt 0 ]; do
   case "$1" in
     --use-built) USE_BUILT=$2; shift 2;;
@@ -32,7 +32,7 @@ if [ -n "$USE_BUILT" ]; then
   exec node "$HERE/compare-built.mjs" --release "$REL" --dir "$USE_BUILT" --mode use-built $ONLY $EXTRA
 fi
 [ -d "$PIN_DIR" ] || { echo "PIN_DIR $PIN_DIR not found" >&2; exit 2; }
-# the pin must be the certified Core rev and untouched, or a "certified" rebuild proves nothing about a653dcf
+# the pin must be the certified Core rev and untouched, or a "certified" rebuild proves nothing about coreRev
 node "$HERE/check-release.mjs" --release "$REL" --pin-git-only --pin-dir "$PIN_DIR" || { echo "FAIL: PIN_DIR is not a clean checkout of coreRev" >&2; exit 1; }
 OUT=${OUT:-$HERE/build-out}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 export PATH=$HOME/.elan/bin:$PATH
