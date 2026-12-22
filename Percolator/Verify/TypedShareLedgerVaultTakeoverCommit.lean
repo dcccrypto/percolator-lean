@@ -1538,13 +1538,14 @@ theorem vault_compiled_takeover_liq_preserves {progId vault : Pubkey} {c : Chain
     cases result
     exact takeover_handler_commit_preserves bounds env (vault_dispatch_takeover_run parsed read run) inv
 
-/-- Every vault opcode other than deposit and withdrawal preserves the exact committed share ledger. -/
+/-- Every vault opcode other than deposit, withdrawal and the Op 9 permissionless settle (a withdrawal,
+    Issue #194) preserves the exact committed share ledger. -/
 theorem vault_compiled_nonliquidity_preserves {progId vault : Pubkey} {c : Chain}
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     {keys : List Pubkey} {dead : Nat}
     (bounds : AgaveTxBounds c metas signers ix)
     (env : CpiAgaveTxStrict progId (txSlotLayout c metas signers ix progId hCpi bounds) hCpi)
-    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3)
+    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 9)
     (inv : VaultShareLedgerInv progId vault keys dead c) :
     VaultShareLedgerInv progId vault keys dead
       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) :=

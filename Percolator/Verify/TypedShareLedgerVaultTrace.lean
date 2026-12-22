@@ -1348,7 +1348,8 @@ private theorem liquidity_ix_nonempty {ix : ByteArray} {op : UInt8}
     rw [bytes] at opcode
     exact False.elim (positive opcode.symm)
 
-/-- Every opcode, external instruction and account frame preserves the exact ledger equations. -/
+/-- Every step of the relation (opcodes 0 to 8, external instruction, account frame) preserves the exact
+    ledger equations. Op 9 is excluded by the `noSettle` field of the step relation (Issue #194). -/
 theorem vault_compiled_step_preserves {progId vault : Pubkey} {c0 c1 : Chain}
     {keys : List Pubkey} {dead : Nat}
     (step : TypedShareLedgerVaultWithdrawFinal.VaultCompiledStepNoSelf progId c0 c1)
@@ -1357,7 +1358,7 @@ theorem vault_compiled_step_preserves {progId vault : Pubkey} {c0 c1 : Chain}
       vaultPendingSum c1 keys' = vaultTotalPendingShares c1 vault ∧
       VaultDeadEvolution vault c0 dead dead' := by
   cases step with
-  | execute metas signers ix hCpi bounds env =>
+  | execute metas signers ix hCpi bounds env noSettle =>
     by_cases deposit : byteArrayRead ix 0 = 2
     · obtain ⟨ks, d, ledger, stable, _, _⟩ := vault_compiled_deposit_preserves bounds env.1
         (liquidity_ix_nonempty (by decide) deposit) deposit inv
@@ -1366,7 +1367,7 @@ theorem vault_compiled_step_preserves {progId vault : Pubkey} {c0 c1 : Chain}
       · obtain ⟨ks, ledger⟩ := vault_compiled_withdraw_preserves bounds env
           (liquidity_ix_nonempty (by decide) withdraw) withdraw inv
         exact ⟨ks, dead, ledger, ledger.totalPendingShares_eq.symm, Or.inl rfl⟩
-      · have ledger := vault_compiled_nonliquidity_preserves bounds env ⟨deposit, withdraw⟩ inv
+      · have ledger := vault_compiled_nonliquidity_preserves bounds env ⟨deposit, withdraw, noSettle⟩ inv
         exact ⟨keys, dead, ledger, ledger.totalPendingShares_eq.symm, Or.inl rfl⟩
   | external ext different isOffCurve isProgPda allowedSigners run =>
     have ledger := vault_external_preserves different run inv

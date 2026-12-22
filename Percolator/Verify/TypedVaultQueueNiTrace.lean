@@ -57,7 +57,7 @@ inductive CompiledVaultQueueStep (vaultProgId percProgId vault vaultPfl rKey : P
       (hCpi : VerifyCpiHandler) (hDisj : percProgId ≠ vaultProgId)
       (bounds : AgaveTxBounds c metas sg ix)
       (kind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨
-        9 ≤ byteArrayRead ix 0)
+        10 ≤ byteArrayRead ix 0)
       (hRecRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ rKey) :
       CompiledVaultQueueStep vaultProgId percProgId vault vaultPfl rKey c
         (executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi)

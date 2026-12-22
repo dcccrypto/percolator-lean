@@ -1701,7 +1701,7 @@ theorem vault_compiled_nonliquidity_preserves_of_takeover {progId vault : Pubkey
     (takeover : ∀ t, handleVaultTakeoverLiquidate ACC_MEM_LO
       (serializeTxWithCpi c metas signers ix progId hCpi) = .ok () t →
       VaultShareLedgerInv progId vault keys dead (commitTx c metas signers t))
-    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3)
+    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 9)
     (inv : VaultShareLedgerInv progId vault keys dead c) :
     VaultShareLedgerInv progId vault keys dead
       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) := by
@@ -1722,7 +1722,7 @@ theorem vault_compiled_nonliquidity_preserves_of_takeover {progId vault : Pubkey
     | ok result t =>
       cases result
       exact takeover t (vault_dispatch_takeover_run parsed read run)
-  · exact vault_compiled_nontrading_preserves bounds env (Or.inr ⟨opcode.1, opcode.2, op4⟩) inv
+  · exact vault_compiled_nontrading_preserves bounds env (Or.inr ⟨opcode.1, opcode.2.1, op4, opcode.2.2⟩) inv
 
 end Percolator.Verify.TypedShareLedgerVaultTakeover
 

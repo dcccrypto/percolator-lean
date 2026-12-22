@@ -76,7 +76,7 @@ theorem vault_request_preserves_pin {cfg : VaultLpConfig} {c : Chain} {metas : L
 theorem vault_queue_dispatch_preserves_bound {cfg : VaultLpConfig} {c : Chain}
     {metas : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     (bounds : AgaveTxBounds c metas sg ix)
-    (opKind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 9 ≤ byteArrayRead ix 0)
+    (opKind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 10 ≤ byteArrayRead ix 0)
     (hLive : VaultLiveBound cfg c) :
     let c' := executeChainTxnWithCpi c cfg.vaultProgId PercolatorVault.dispatch metas sg ix hCpi
     VaultLiveBound cfg c' ∧ vaultTotalShares c' cfg.vaultKey = vaultTotalShares c cfg.vaultKey ∧

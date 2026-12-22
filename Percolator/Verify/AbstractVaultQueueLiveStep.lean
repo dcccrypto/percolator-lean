@@ -44,7 +44,7 @@ inductive CompiledVaultLiveQueueStep (cfg : VaultLpConfig) (rKey lpOwner : Pubke
           (calleeLinkedProgramCpiHandler cfg.w.progId Core.dispatch defaultCpiHandler) linked) 0
   | vaultQueueOp {c : Chain} (metas : List TxAccMeta) (sg : List Pubkey) (ix : ByteArray)
       (hCpi : VerifyCpiHandler) (bounds : AgaveTxBounds c metas sg ix)
-      (kind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 9 ≤ byteArrayRead ix 0)
+      (kind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 10 ≤ byteArrayRead ix 0)
       (hRecRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ rKey) :
       CompiledVaultLiveQueueStep cfg rKey lpOwner c
         (executeChainTxnWithCpi c cfg.vaultProgId PercolatorVault.dispatch metas sg ix hCpi) 0
