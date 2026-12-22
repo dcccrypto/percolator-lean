@@ -10,12 +10,18 @@ Task: LiteSVM (live mainnet features) suite for the PushFeed ELF: SPEC §15 Q1-Q
 - 04:20 f185bb61 ELF build failed (lean-svm#60 dynCtor); lead fixed in ea13352a, cherry-picked here as 31f6a3a0 (codegen-only:
   one tail call per loop). Tests written: tests/pushfeed_{init,quorum,post,admin,pause,adapter,s1_minority,s3_differential}.rs.
 
+- 05:00 lead ee11ed706 certifies (ELF 25caedb9, 48248 B), cherry-picked as d9863b1c2; ELF copied to companions/build; certified.tsv draft row.
+- 05:30 run1 (logs/pf-run1.log): 23 tests, only S3b non-vacuity failed (generator too tame) -> tuned S3 (40 steps, more gaps/outliers).
+- 06:10 run2 = lead check command minus test -f (logs/pf-run2.log): EXIT 0, 23/23 ok, 397 rows PASS, S3 0 mismatches / 11,913 steps.
+- 06:40 added tests/pushfeed_auth.rs (signer / writable / short data / scope / rollback sweep); report drafted (tests-pushfeed-HEAD.md + rows.py).
+
+- 07:30 auth sweep passes (logs/pf-auth4.log, 38 rows; O9 split so the propose+cancel is checked separately). Lead decision: BATCH_MAX 28 stays, pusher splits by tx size (~26); recorded as a known limit. REPORT.md assembled (435 rows PASS).
+
 ## Running
-- wait-file on the lead's ELF (~/leanmig/lanes/pushfeed-build/wt/companions/build/percolator_pushfeed.so).
-- heavy pf-tests-compile2: cargo test --no-run -> companions/logs/pf-compile2.log.
+- final lead check command -> logs/pf-check-final.log.
 
 ## Next
-1. tests/pushfeed_*.rs; 2. certified.tsv row once the ELF hash is known; 3. cargo test through heavy; 4. report.
+1. RESULT.json.
 
 ## Open questions
-- none yet
+- none (batch cap decided by the lead).

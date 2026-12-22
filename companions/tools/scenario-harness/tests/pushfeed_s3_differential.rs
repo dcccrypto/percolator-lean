@@ -10,7 +10,7 @@ use solana_signer::Signer;
 
 pub const S3_SEED: u64 = 0x5046_5333_2026_1222;
 const SEEDS: u64 = 300;
-const STEPS: usize = 30;
+const STEPS: usize = 40;
 
 #[derive(Default, Debug)]
 struct Stats {
@@ -60,14 +60,14 @@ fn pushfeed_s3_differential() {
             for step in 0..STEPS {
                 let ds = match rng.range(0, 9) {
                     0 | 1 => 0,
-                    2..=6 => rng.range(1, 5),
+                    2..=7 => rng.range(1, 5),
                     _ => rng.range(6, 120),
                 };
                 slot += ds;
                 ts += rng.range(0, ds / 2 + 3);
                 set_clock(&mut sc.w, slot, ts as i64);
                 let act = rng.range(0, 99);
-                if act < 85 {
+                if act < 94 {
                     let ki = rng.range(0, n as u64 - 1) as usize;
                     let nb = rng.range(1, 2) as usize;
                     let first = rng.range(0, 1) as usize;
@@ -79,8 +79,12 @@ fn pushfeed_s3_differential() {
                             0..=2 => 0,
                             3..=4 => MAX_PRICE + 1,
                             5..=14 => if rng.chance(50) { base + base * 5 / 100 } else { base - base * 5 / 100 },
+                            15..=24 => {
+                                let d = base * rng.range(band, band * 2) / 10_000;
+                                if rng.chance(50) { base + d } else { base - d }
+                            }
                             _ => {
-                                let d = base * rng.range(0, band * 3 / 2) / 10_000;
+                                let d = base * rng.range(0, band / 2) / 10_000;
                                 if rng.chance(50) { base + d } else { base - d }
                             }
                         };
@@ -145,7 +149,7 @@ fn pushfeed_s3_differential() {
                             seed_bad = true;
                         }
                     }
-                } else if act < 92 {
+                } else if act < 96 {
                     let live: Vec<usize> = (0..n).filter(|i| keys[*i].live == 1).collect();
                     if live.is_empty() {
                         continue;
