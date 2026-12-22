@@ -324,13 +324,18 @@ theorem loop_dec (i count : UInt64) (h : ¬ (i >= count)) : (count - (i + 1)).to
   storeU64 dst ParOff.bandBps (← loadU64 src ParOff.bandBps)
   storeU64 dst ParOff.confCapBps (← loadU64 src ParOff.confCapBps)
 
+/-- Key entry `i` of the set at `sd`, post slot `i` of the feed at `fd` (`i < 8` is checked before every use; the mask keeps the address
+    compiler-boundable for lean-svm's store checks). -/
+@[inline] def keyEnt (sd : Ptr) (i : UInt64) : Ptr := sd + SetOff.keys + (i &&& 7) * KeyOff.size
+@[inline] def postEnt (fd : Ptr) (i : UInt64) : Ptr := fd + FeedOff.posts + (i &&& 7) * PostOff.size
+
 /-- No live key at an index `j ∈ [i, 8)`, `j ≠ skip`, equals `keyPtr` (PF14 distinct keys). -/
 def liveKeyDupLoop (sd keyPtr : Ptr) (skip i : UInt64) : SolanaM Unit := do
   if h : i >= KEYS_MAX then
     return ()
   else
     if i != skip then
-      let e := sd + SetOff.keys + i * KeyOff.size
+      let e := keyEnt sd i
       if (← loadU8 e KeyOff.live) == 1 then
         SolanaM.require (!(← pubkeyEq (e + KeyOff.key) keyPtr)) PFErr.badKeys
     liveKeyDupLoop sd keyPtr skip (i + 1)
@@ -339,12 +344,15 @@ decreasing_by exact loop_dec i KEYS_MAX h
 
 /-! ### Aggregation (SPEC §5, model `aggregate`) -/
 
+/-- Byte offset of scratch slot `j` (`j < 8` at every use; the mask makes the stack offset compiler-boundable, lean-svm stack rule). -/
+@[inline] def slotOff (j : UInt64) : UInt64 := (j &&& 7) * 8
+
 /-- Number of `j < n` with `arr[j] ≤ v` (model `cntLe`). -/
 def cntLeLoop (arr : Ptr) (n v i acc : UInt64) : SolanaM UInt64 := do
   if h : i >= n then
     return acc
   else
-    let x ← loadU64 arr (i * 8)
+    let x ← loadU64 arr (slotOff i)
     cntLeLoop arr n v (i + 1) (if x <= v then acc + 1 else acc)
 termination_by (n - i).toNat
 decreasing_by exact loop_dec i n h
@@ -354,7 +362,7 @@ def medLoop (arr : Ptr) (n need i best : UInt64) : SolanaM UInt64 := do
   if h : i >= n then
     return best
   else
-    let x ← loadU64 arr (i * 8)
+    let x ← loadU64 arr (slotOff i)
     let c ← cntLeLoop arr n x 0 0
     medLoop arr n need (i + 1) (if c >= need && x < best then x else best)
 termination_by (n - i).toNat
@@ -364,40 +372,57 @@ decreasing_by exact loop_dec i n h
 def lowerMedianU (arr : Ptr) (n : UInt64) : SolanaM UInt64 :=
   medLoop arr n ((n - 1) / 2 + 1) 0 0xFFFFFFFFFFFFFFFF
 
-/-- Collect the counted posts (model `freshPosts`, index order) into `prices`, `confs`, `slots`; returns their number. -/
-def collectLoop (sd fd prices confs slots : Ptr) (nowSlot nowTs i nF : UInt64) : SolanaM UInt64 := do
+/- Aggregation scratch (one `stackAlloc`): three 8-slot arrays for the counted posts, two for the agreement set,
+    then the loop context words (kept in memory so every outlined loop takes at most 5 arguments: SBF passes no
+    more in registers, and lean-svm's strict replay refuses a branch on the result of a stack-packed call). -/
+namespace Scr
+def prices : UInt64 := 0
+def confs : UInt64 := 64
+def slots : UInt64 := 128
+def aConfs : UInt64 := 192
+def aSlots : UInt64 := 256
+def nowSlot : UInt64 := 320
+def nowTs : UInt64 := 328
+def med : UInt64 := 336
+def band : UInt64 := 344
+def size : UInt64 := 352
+end Scr
+
+/-- Collect the counted posts (model `freshPosts`, index order) into the scratch arrays at `buf`; returns their number. -/
+def collectLoop (sd fd buf : Ptr) (i nF : UInt64) : SolanaM UInt64 := do
   if h : i >= KEYS_MAX then
     return nF
   else
-    let e := sd + SetOff.keys + i * KeyOff.size
-    let p := fd + FeedOff.posts + i * PostOff.size
+    let e := keyEnt sd i
+    let p := postEnt fd i
     let price ← loadU64 p PostOff.price
     let conf ← loadU64 p PostOff.conf
     let postSlot ← loadU64 p PostOff.postSlot
     let ok := countsU (← loadU8 e KeyOff.live) (← loadU64 e KeyOff.activeFrom) (← loadU32 e KeyOff.gen).toUInt64
       price conf (← loadU64 p PostOff.pubTime) postSlot (← loadU32 p PostOff.gen).toUInt64
-      nowSlot nowTs (← loadU64 sd (SetOff.params + ParOff.maxAgeSlots)) (← loadU64 sd (SetOff.params + ParOff.maxAgeSecs))
+      (← loadU64 buf Scr.nowSlot) (← loadU64 buf Scr.nowTs)
+      (← loadU64 sd (SetOff.params + ParOff.maxAgeSlots)) (← loadU64 sd (SetOff.params + ParOff.maxAgeSecs))
       (← loadU64 sd (SetOff.params + ParOff.confCapBps))
     if ok then
-      storeU64 prices (nF * 8) price
-      storeU64 confs (nF * 8) conf
-      storeU64 slots (nF * 8) postSlot
-    collectLoop sd fd prices confs slots nowSlot nowTs (i + 1) (if ok then nF + 1 else nF)
+      storeU64 buf (Scr.prices + slotOff nF) price
+      storeU64 buf (Scr.confs + slotOff nF) conf
+      storeU64 buf (Scr.slots + slotOff nF) postSlot
+    collectLoop sd fd buf (i + 1) (if ok then nF + 1 else nF)
 termination_by (KEYS_MAX - i).toNat
 decreasing_by exact loop_dec i KEYS_MAX h
 
 /-- Agreement set A (model `A`): copy `confs[j]`, `slots[j]` of every `j < n` with `withinU band m prices[j]` to `aConfs`, `aSlots`;
     returns `|A|`. -/
-def bandLoop (prices confs slots aConfs aSlots : Ptr) (n m band i nA : UInt64) : SolanaM UInt64 := do
+def bandLoop (buf : Ptr) (n i nA : UInt64) : SolanaM UInt64 := do
   if h : i >= n then
     return nA
   else
-    let x ← loadU64 prices (i * 8)
-    let inBand := withinU band m x
+    let x ← loadU64 buf (Scr.prices + slotOff i)
+    let inBand := withinU (← loadU64 buf Scr.band) (← loadU64 buf Scr.med) x
     if inBand then
-      storeU64 aConfs (nA * 8) (← loadU64 confs (i * 8))
-      storeU64 aSlots (nA * 8) (← loadU64 slots (i * 8))
-    bandLoop prices confs slots aConfs aSlots n m band (i + 1) (if inBand then nA + 1 else nA)
+      storeU64 buf (Scr.aConfs + slotOff nA) (← loadU64 buf (Scr.confs + slotOff i))
+      storeU64 buf (Scr.aSlots + slotOff nA) (← loadU64 buf (Scr.slots + slotOff i))
+    bandLoop buf n (i + 1) (if inBand then nA + 1 else nA)
 termination_by (n - i).toNat
 decreasing_by exact loop_dec i n h
 
@@ -406,7 +431,7 @@ def minLoop (arr : Ptr) (n i best : UInt64) : SolanaM UInt64 := do
   if h : i >= n then
     return best
   else
-    let x ← loadU64 arr (i * 8)
+    let x ← loadU64 arr (slotOff i)
     minLoop arr n (i + 1) (if x < best then x else best)
 termination_by (n - i).toNat
 decreasing_by exact loop_dec i n h
@@ -414,20 +439,22 @@ decreasing_by exact loop_dec i n h
 /-- Run the aggregation for the feed at `fd` under the set at `sd` and write the FEED record on quorum (SPEC §5).
     Returns 1 if the record was written, 0 otherwise. -/
 @[noinline] def aggregateFeed (sd fd : Ptr) (nowSlot nowTs : UInt64) : SolanaM UInt64 := do
-  let buf ← stackAlloc 320
-  let prices := buf
-  let confs := buf + 64
-  let slots := buf + 128
-  let aConfs := buf + 192
-  let aSlots := buf + 256
+  let buf ← stackAlloc Scr.size
   let k ← loadU64 sd (SetOff.params + ParOff.k)
-  let nF ← collectLoop sd fd prices confs slots nowSlot nowTs 0 0
-  if nF < k || k == 0 then return 0
-  let m ← lowerMedianU prices nF
-  let nA ← bandLoop prices confs slots aConfs aSlots nF m (← loadU64 sd (SetOff.params + ParOff.bandBps)) 0 0
+  -- canon (k ≤ 8 = the scratch arrays' size); also makes this outlined helper fallible, which lean-svm#60 needs for its early returns
+  SolanaM.require (k <= KEYS_MAX) PFErr.badParams
+  storeU64 buf Scr.nowSlot nowSlot
+  storeU64 buf Scr.nowTs nowTs
+  let nF ← collectLoop sd fd buf 0 0
+  if k == 0 then return 0
+  if nF < k then return 0
+  let m ← lowerMedianU (buf + Scr.prices) nF
+  storeU64 buf Scr.med m
+  storeU64 buf Scr.band (← loadU64 sd (SetOff.params + ParOff.bandBps))
+  let nA ← bandLoop buf nF 0 0
   if nA < k then return 0
-  let c ← lowerMedianU aConfs nA
-  let minS ← minLoop aSlots nA 1 (← loadU64 aSlots 0)
+  let c ← lowerMedianU (buf + Scr.aConfs) nA
+  let minS ← minLoop (buf + Scr.aSlots) nA 1 (← loadU64 buf Scr.aSlots)
   let prevS ← loadU64 fd OracleAdapter.FeedOff.publishSlot
   let pubS := if minS < prevS then prevS else minS
   storeU64 fd OracleAdapter.FeedOff.price m
@@ -459,7 +486,7 @@ def skipCode (price conf pubTime nowSlot nowTs cap fut ageS : UInt64) (sameGen :
   let price ← loadU64 ent PostIx.ePrice
   let conf ← loadU64 ent PostIx.eConf
   let pubTime ← loadU64 ent PostIx.ePubTime
-  let p := fd + FeedOff.posts + ki * PostOff.size
+  let p := postEnt fd ki
   let sameGen := (← loadU32 p PostOff.gen).toUInt64 == keyGen
   let cap ← loadU64 sd (SetOff.params + ParOff.confCapBps)
   let fut ← loadU64 sd (SetOff.params + ParOff.maxFutureSecs)
@@ -484,16 +511,151 @@ def skipCode (price conf pubTime nowSlot nowTs cap fut ageS : UInt64) (sameGen :
       (← loadU64 fd OracleAdapter.FeedOff.publishSlot) (← loadU64 fd FeedOff.aggCount)
   return w
 
-def postLoop (sd : Ptr) (set : AccountView) (progId ixp : Ptr) (cur : AccountView) (ki nowSlot nowTs keyGen b i written : UInt64) :
+/-- The batch walk, unrolled: entry `j` (`j < b ≤ BATCH_MAX`) is account `2 + j`. lean-svm's store checks track an account cursor only
+    by its fixed index, so a loop over the feed accounts (cursor carried across iterations) cannot write them; each step therefore
+    re-checks the account count with a constant (`n ≥ 3 + j`; implied by `n ≥ 2 + b`). Returns the number of records written. -/
+def postChain (n : UInt64) (sd : Ptr) (set : AccountView) (progId ixp : Ptr) (ki nowSlot nowTs keyGen b : UInt64) :
     SolanaM UInt64 := do
-  if h : i >= b then
-    return written
-  else
-    let w ← postOne sd set cur progId (ixp + PostIx.entries + i * PostIx.entSize) ki nowSlot nowTs keyGen
-    let nxt ← AccountView.nextCursor cur
-    postLoop sd set progId ixp nxt ki nowSlot nowTs keyGen b (i + 1) (written + w)
-termination_by (b - i).toNat
-decreasing_by exact loop_dec i b h
+  SolanaM.require (n >= 3) PFErr.badBatch
+  let c0 ← AccountView.nextCursor set
+  let w0 ← postOne sd set c0 progId (ixp + 40) ki nowSlot nowTs keyGen
+  let s0 := w0
+  if b < 2 then return s0
+  SolanaM.require (n >= 4) PFErr.badBatch
+  let c1 ← AccountView.nextCursor c0
+  let w1 ← postOne sd set c1 progId (ixp + 72) ki nowSlot nowTs keyGen
+  let s1 := s0 + w1
+  if b < 3 then return s1
+  SolanaM.require (n >= 5) PFErr.badBatch
+  let c2 ← AccountView.nextCursor c1
+  let w2 ← postOne sd set c2 progId (ixp + 104) ki nowSlot nowTs keyGen
+  let s2 := s1 + w2
+  if b < 4 then return s2
+  SolanaM.require (n >= 6) PFErr.badBatch
+  let c3 ← AccountView.nextCursor c2
+  let w3 ← postOne sd set c3 progId (ixp + 136) ki nowSlot nowTs keyGen
+  let s3 := s2 + w3
+  if b < 5 then return s3
+  SolanaM.require (n >= 7) PFErr.badBatch
+  let c4 ← AccountView.nextCursor c3
+  let w4 ← postOne sd set c4 progId (ixp + 168) ki nowSlot nowTs keyGen
+  let s4 := s3 + w4
+  if b < 6 then return s4
+  SolanaM.require (n >= 8) PFErr.badBatch
+  let c5 ← AccountView.nextCursor c4
+  let w5 ← postOne sd set c5 progId (ixp + 200) ki nowSlot nowTs keyGen
+  let s5 := s4 + w5
+  if b < 7 then return s5
+  SolanaM.require (n >= 9) PFErr.badBatch
+  let c6 ← AccountView.nextCursor c5
+  let w6 ← postOne sd set c6 progId (ixp + 232) ki nowSlot nowTs keyGen
+  let s6 := s5 + w6
+  if b < 8 then return s6
+  SolanaM.require (n >= 10) PFErr.badBatch
+  let c7 ← AccountView.nextCursor c6
+  let w7 ← postOne sd set c7 progId (ixp + 264) ki nowSlot nowTs keyGen
+  let s7 := s6 + w7
+  if b < 9 then return s7
+  SolanaM.require (n >= 11) PFErr.badBatch
+  let c8 ← AccountView.nextCursor c7
+  let w8 ← postOne sd set c8 progId (ixp + 296) ki nowSlot nowTs keyGen
+  let s8 := s7 + w8
+  if b < 10 then return s8
+  SolanaM.require (n >= 12) PFErr.badBatch
+  let c9 ← AccountView.nextCursor c8
+  let w9 ← postOne sd set c9 progId (ixp + 328) ki nowSlot nowTs keyGen
+  let s9 := s8 + w9
+  if b < 11 then return s9
+  SolanaM.require (n >= 13) PFErr.badBatch
+  let c10 ← AccountView.nextCursor c9
+  let w10 ← postOne sd set c10 progId (ixp + 360) ki nowSlot nowTs keyGen
+  let s10 := s9 + w10
+  if b < 12 then return s10
+  SolanaM.require (n >= 14) PFErr.badBatch
+  let c11 ← AccountView.nextCursor c10
+  let w11 ← postOne sd set c11 progId (ixp + 392) ki nowSlot nowTs keyGen
+  let s11 := s10 + w11
+  if b < 13 then return s11
+  SolanaM.require (n >= 15) PFErr.badBatch
+  let c12 ← AccountView.nextCursor c11
+  let w12 ← postOne sd set c12 progId (ixp + 424) ki nowSlot nowTs keyGen
+  let s12 := s11 + w12
+  if b < 14 then return s12
+  SolanaM.require (n >= 16) PFErr.badBatch
+  let c13 ← AccountView.nextCursor c12
+  let w13 ← postOne sd set c13 progId (ixp + 456) ki nowSlot nowTs keyGen
+  let s13 := s12 + w13
+  if b < 15 then return s13
+  SolanaM.require (n >= 17) PFErr.badBatch
+  let c14 ← AccountView.nextCursor c13
+  let w14 ← postOne sd set c14 progId (ixp + 488) ki nowSlot nowTs keyGen
+  let s14 := s13 + w14
+  if b < 16 then return s14
+  SolanaM.require (n >= 18) PFErr.badBatch
+  let c15 ← AccountView.nextCursor c14
+  let w15 ← postOne sd set c15 progId (ixp + 520) ki nowSlot nowTs keyGen
+  let s15 := s14 + w15
+  if b < 17 then return s15
+  SolanaM.require (n >= 19) PFErr.badBatch
+  let c16 ← AccountView.nextCursor c15
+  let w16 ← postOne sd set c16 progId (ixp + 552) ki nowSlot nowTs keyGen
+  let s16 := s15 + w16
+  if b < 18 then return s16
+  SolanaM.require (n >= 20) PFErr.badBatch
+  let c17 ← AccountView.nextCursor c16
+  let w17 ← postOne sd set c17 progId (ixp + 584) ki nowSlot nowTs keyGen
+  let s17 := s16 + w17
+  if b < 19 then return s17
+  SolanaM.require (n >= 21) PFErr.badBatch
+  let c18 ← AccountView.nextCursor c17
+  let w18 ← postOne sd set c18 progId (ixp + 616) ki nowSlot nowTs keyGen
+  let s18 := s17 + w18
+  if b < 20 then return s18
+  SolanaM.require (n >= 22) PFErr.badBatch
+  let c19 ← AccountView.nextCursor c18
+  let w19 ← postOne sd set c19 progId (ixp + 648) ki nowSlot nowTs keyGen
+  let s19 := s18 + w19
+  if b < 21 then return s19
+  SolanaM.require (n >= 23) PFErr.badBatch
+  let c20 ← AccountView.nextCursor c19
+  let w20 ← postOne sd set c20 progId (ixp + 680) ki nowSlot nowTs keyGen
+  let s20 := s19 + w20
+  if b < 22 then return s20
+  SolanaM.require (n >= 24) PFErr.badBatch
+  let c21 ← AccountView.nextCursor c20
+  let w21 ← postOne sd set c21 progId (ixp + 712) ki nowSlot nowTs keyGen
+  let s21 := s20 + w21
+  if b < 23 then return s21
+  SolanaM.require (n >= 25) PFErr.badBatch
+  let c22 ← AccountView.nextCursor c21
+  let w22 ← postOne sd set c22 progId (ixp + 744) ki nowSlot nowTs keyGen
+  let s22 := s21 + w22
+  if b < 24 then return s22
+  SolanaM.require (n >= 26) PFErr.badBatch
+  let c23 ← AccountView.nextCursor c22
+  let w23 ← postOne sd set c23 progId (ixp + 776) ki nowSlot nowTs keyGen
+  let s23 := s22 + w23
+  if b < 25 then return s23
+  SolanaM.require (n >= 27) PFErr.badBatch
+  let c24 ← AccountView.nextCursor c23
+  let w24 ← postOne sd set c24 progId (ixp + 808) ki nowSlot nowTs keyGen
+  let s24 := s23 + w24
+  if b < 26 then return s24
+  SolanaM.require (n >= 28) PFErr.badBatch
+  let c25 ← AccountView.nextCursor c24
+  let w25 ← postOne sd set c25 progId (ixp + 840) ki nowSlot nowTs keyGen
+  let s25 := s24 + w25
+  if b < 27 then return s25
+  SolanaM.require (n >= 29) PFErr.badBatch
+  let c26 ← AccountView.nextCursor c25
+  let w26 ← postOne sd set c26 progId (ixp + 872) ki nowSlot nowTs keyGen
+  let s26 := s25 + w26
+  if b < 28 then return s26
+  SolanaM.require (n >= 30) PFErr.badBatch
+  let c27 ← AccountView.nextCursor c26
+  let w27 ← postOne sd set c27 progId (ixp + 904) ki nowSlot nowTs keyGen
+  let s27 := s26 + w27
+  return s27
 
 /-- Op 3 (`Post`): pusher key `keyIdx` posts one entry per feed. Accounts: `0. pusher (S)`, `1. set`, `2.. feed_1..feed_B (W)`.
     Data: `[3, keyIdx, B, pad×5, batchDigest[32], B × {price u64, conf u64, pubTime u64, policyTag u32, pad u32}]`.
@@ -501,7 +663,7 @@ decreasing_by exact loop_dec i b h
     account); per-entry checks skip the entry with a log (SPEC §4). `batchDigest` is not stored (it stays in the ledger). -/
 def handlePost (input : Ptr) : SolanaM Unit := do
   let (n, pusher, ix, progId) ← parseIxOnly input
-  SolanaM.require (ix.len >= PostIx.entries) PFErr.badBatch
+  SolanaM.require (n >= 3 && ix.len >= PostIx.entries) PFErr.badBatch
   let ki := (← loadU8 ix.ptr PostIx.keyIdx).toUInt64
   let b := (← loadU8 ix.ptr PostIx.count).toUInt64
   SolanaM.require (b >= 1 && b <= BATCH_MAX) PFErr.badBatch
@@ -512,14 +674,13 @@ def handlePost (input : Ptr) : SolanaM Unit := do
   let sd ← checkSet set progId
   SolanaM.require (ki < KEYS_MAX) PFErr.notPusher
   SolanaM.require (← AccountView.isSigner pusher) Err.missingRequiredSignature
-  let e := sd + SetOff.keys + ki * KeyOff.size
+  let e := keyEnt sd ki
   SolanaM.require ((← loadU8 e KeyOff.live) == 1) PFErr.notPusher
   requireKeyEq (AccountView.keyPtr pusher) (e + KeyOff.key) PFErr.notPusher
   let (nowSlot, nowTs) ← getClock
   SolanaM.require ((← loadU64 e KeyOff.activeFrom) <= nowSlot) PFErr.notPusher
   let keyGen := (← loadU32 e KeyOff.gen).toUInt64
-  let first ← AccountView.nextCursor set
-  let w ← postLoop sd set progId ix.ptr first ki nowSlot nowTs keyGen b 0 0
+  let w ← postChain n sd set progId ix.ptr ki nowSlot nowTs keyGen b
   log64 EVT_POST ki b w nowSlot
 
 /-! ### InitRoot (copy of FeedRelay `InitRoot`) -/
@@ -650,7 +811,7 @@ def initKeysLoop (sd src : Ptr) (nKeys nowSlot i : UInt64) : SolanaM Unit := do
     let kp := src + i * 32
     SolanaM.require (!(← keyIsZero kp)) PFErr.badKeys
     liveKeyDupLoop sd kp KEYS_MAX 0
-    let e := sd + SetOff.keys + i * KeyOff.size
+    let e := keyEnt sd i
     pubkeyCopy (e + KeyOff.key) kp
     storeU64 e KeyOff.activeFrom nowSlot
     storeU32 e KeyOff.gen 1
@@ -745,7 +906,10 @@ def handlePropose (input : Ptr) : SolanaM Unit := do
   SolanaM.require (n >= 3 && ix.len >= 2) Err.invalidInstructionData
   let kind ← loadU8 ix.ptr 1
   let (nowSlot, _) ← getClock
-  if kind == Kind.addKey || kind == Kind.setParams then
+  -- scope 0 = a set change, 1 = a feed change, 2 = unknown kind (no `||` in a branch condition: lean-svm strict replay)
+  let scope : UInt8 := if kind == Kind.addKey then 0 else if kind == Kind.setParams then 0
+    else if kind == Kind.setPolicy then 1 else if kind == Kind.closeFeed then 1 else 2
+  if scope == 0 then
     let root  ← AccountView.nextCursor tgt
     let admin ← AccountView.nextCursor root
     requireNonDup tgt; requireNonDup root; requireNonDup admin
@@ -759,7 +923,7 @@ def handlePropose (input : Ptr) : SolanaM Unit := do
     if kind == Kind.addKey then
       let idx := (← loadU8 ix.ptr 2).toUInt64
       SolanaM.require (idx < KEYS_MAX) PFErr.badKeys
-      SolanaM.require ((← loadU8 (sd + SetOff.keys + idx * KeyOff.size) KeyOff.live) == 0) PFErr.badKeys
+      SolanaM.require ((← loadU8 (keyEnt sd idx) KeyOff.live) == 0) PFErr.badKeys
       SolanaM.require (!(← keyIsZero (ix.ptr + 8))) PFErr.badKeys
       liveKeyDupLoop sd (ix.ptr + 8) KEYS_MAX 0
       storeU8 sd SetOff.pIdx idx.toUInt8
@@ -772,7 +936,7 @@ def handlePropose (input : Ptr) : SolanaM Unit := do
     storeU64 sd SetOff.pEffective (nowSlot + d)
     storeU8 sd SetOff.pKind kind
     log64 EVT_PROPOSE kind.toUInt64 nowSlot (nowSlot + d) 0
-  else if kind == Kind.setPolicy || kind == Kind.closeFeed then
+  else if scope == 1 then
     SolanaM.require (n >= 4) Err.notEnoughAccountKeys
     let set   ← AccountView.nextCursor tgt
     let root  ← AccountView.nextCursor set
@@ -827,7 +991,7 @@ def handleApply (input : Ptr) : SolanaM Unit := do
     if kind == Kind.addKey then
       let idx := (← loadU8 sd SetOff.pIdx).toUInt64
       SolanaM.require (idx < KEYS_MAX) PFErr.badKeys
-      let e := sd + SetOff.keys + idx * KeyOff.size
+      let e := keyEnt sd idx
       SolanaM.require ((← loadU8 e KeyOff.live) == 0) PFErr.badKeys
       liveKeyDupLoop sd (sd + SetOff.pPayload) KEYS_MAX 0
       SolanaM.require (keysOk k (nLive + 1)) PFErr.badKeys
@@ -921,7 +1085,7 @@ def handleRemoveKey (input : Ptr) : SolanaM Unit := do
   let sd ← checkSet set progId
   let idx := (← loadU8 ix.ptr 1).toUInt64
   SolanaM.require (idx < KEYS_MAX) PFErr.badKeys
-  let e := sd + SetOff.keys + idx * KeyOff.size
+  let e := keyEnt sd idx
   SolanaM.require ((← loadU8 e KeyOff.live) == 1) PFErr.badKeys
   storeU8 e KeyOff.live 0
   storeU32 e KeyOff.gen ((← loadU32 e KeyOff.gen) + 1)
@@ -978,34 +1142,114 @@ def handleRevertTighten (input : Ptr) : SolanaM Unit := do
   copyParams (sd + SetOff.params) prev
   log64 EVT_REVERT (← loadU64 prev ParOff.k) 0 0 0
 
-/-- Pause (`on`) or unpause each feed `cur, …` (`i < m`). On: `paused = 1`, `price = 0`, `publishSlot = 0` (PF11: Toly's parser
-    refuses the record from the next read on). Off: `paused = 0` (the next quorum writes again). -/
-def pauseLoop (cur : AccountView) (progId : Ptr) (on : UInt8) (m i : UInt64) : SolanaM Unit := do
-  if h : i >= m then
-    return ()
-  else
-    requireNonDup cur
-    SolanaM.require (← AccountView.isWritable cur) Err.invalidAccountData
-    SolanaM.require (← pubkeyEq (AccountView.ownerPtr cur) progId) PFErr.badFeed
-    SolanaM.require ((← AccountView.dataLen cur) == FeedOff.size) PFErr.badFeed
-    let fd := AccountView.dataPtr cur
-    SolanaM.require ((← loadU32 fd FeedOff.magic2) == MAGIC_PFDA) PFErr.badFeed
-    storeU8 fd FeedOff.paused on
-    if on == 1 then
-      storeU64 fd OracleAdapter.FeedOff.price 0
-      storeU64 fd OracleAdapter.FeedOff.publishSlot 0
-    let nxt ← AccountView.nextCursor cur
-    pauseLoop nxt progId on m (i + 1)
-termination_by (m - i).toNat
-decreasing_by exact loop_dec i m h
+/-- Pause (`on`) or unpause one feed. On: `paused = 1`, `price = 0`, `publishSlot = 0` (PF11: Toly's parser refuses the record from the
+    next read on). Off: `paused = 0` (the next quorum writes again). -/
+@[noinline] def pauseOne (cur : AccountView) (progId : Ptr) (on : UInt8) : SolanaM Unit := do
+  requireNonDup cur
+  SolanaM.require (← AccountView.isWritable cur) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cur) progId) PFErr.badFeed
+  SolanaM.require ((← AccountView.dataLen cur) == FeedOff.size) PFErr.badFeed
+  let fd := AccountView.dataPtr cur
+  SolanaM.require ((← loadU32 fd FeedOff.magic2) == MAGIC_PFDA) PFErr.badFeed
+  storeU8 fd FeedOff.paused on
+  if on == 1 then
+    storeU64 fd OracleAdapter.FeedOff.price 0
+    storeU64 fd OracleAdapter.FeedOff.publishSlot 0
+
+/-- Feeds `2 .. n-1` (at most BATCH_MAX), unrolled for the same reason as `postChain`. -/
+def pauseChain (n : UInt64) (signer : AccountView) (progId : Ptr) (on : UInt8) : SolanaM Unit := do
+  SolanaM.require (n >= 3) PFErr.badBatch
+  let c0 ← AccountView.nextCursor signer
+  pauseOne c0 progId on
+  if n < 4 then return ()
+  let c1 ← AccountView.nextCursor c0
+  pauseOne c1 progId on
+  if n < 5 then return ()
+  let c2 ← AccountView.nextCursor c1
+  pauseOne c2 progId on
+  if n < 6 then return ()
+  let c3 ← AccountView.nextCursor c2
+  pauseOne c3 progId on
+  if n < 7 then return ()
+  let c4 ← AccountView.nextCursor c3
+  pauseOne c4 progId on
+  if n < 8 then return ()
+  let c5 ← AccountView.nextCursor c4
+  pauseOne c5 progId on
+  if n < 9 then return ()
+  let c6 ← AccountView.nextCursor c5
+  pauseOne c6 progId on
+  if n < 10 then return ()
+  let c7 ← AccountView.nextCursor c6
+  pauseOne c7 progId on
+  if n < 11 then return ()
+  let c8 ← AccountView.nextCursor c7
+  pauseOne c8 progId on
+  if n < 12 then return ()
+  let c9 ← AccountView.nextCursor c8
+  pauseOne c9 progId on
+  if n < 13 then return ()
+  let c10 ← AccountView.nextCursor c9
+  pauseOne c10 progId on
+  if n < 14 then return ()
+  let c11 ← AccountView.nextCursor c10
+  pauseOne c11 progId on
+  if n < 15 then return ()
+  let c12 ← AccountView.nextCursor c11
+  pauseOne c12 progId on
+  if n < 16 then return ()
+  let c13 ← AccountView.nextCursor c12
+  pauseOne c13 progId on
+  if n < 17 then return ()
+  let c14 ← AccountView.nextCursor c13
+  pauseOne c14 progId on
+  if n < 18 then return ()
+  let c15 ← AccountView.nextCursor c14
+  pauseOne c15 progId on
+  if n < 19 then return ()
+  let c16 ← AccountView.nextCursor c15
+  pauseOne c16 progId on
+  if n < 20 then return ()
+  let c17 ← AccountView.nextCursor c16
+  pauseOne c17 progId on
+  if n < 21 then return ()
+  let c18 ← AccountView.nextCursor c17
+  pauseOne c18 progId on
+  if n < 22 then return ()
+  let c19 ← AccountView.nextCursor c18
+  pauseOne c19 progId on
+  if n < 23 then return ()
+  let c20 ← AccountView.nextCursor c19
+  pauseOne c20 progId on
+  if n < 24 then return ()
+  let c21 ← AccountView.nextCursor c20
+  pauseOne c21 progId on
+  if n < 25 then return ()
+  let c22 ← AccountView.nextCursor c21
+  pauseOne c22 progId on
+  if n < 26 then return ()
+  let c23 ← AccountView.nextCursor c22
+  pauseOne c23 progId on
+  if n < 27 then return ()
+  let c24 ← AccountView.nextCursor c23
+  pauseOne c24 progId on
+  if n < 28 then return ()
+  let c25 ← AccountView.nextCursor c24
+  pauseOne c25 progId on
+  if n < 29 then return ()
+  let c26 ← AccountView.nextCursor c25
+  pauseOne c26 progId on
+  if n < 30 then return ()
+  let c27 ← AccountView.nextCursor c26
+  pauseOne c27 progId on
 
 /-- Op 10 (`SetPause`): pause or unpause feeds `2..` in one call.
     The guardian or the admin may pause and unpause. An armed pauser may pause (only), once: the call disarms it (PF16) until the
-    guardian re-arms it (`SetPausers`). Accounts: `0. root (W)`, `1. signer (S)`, `2.. feed_1..feed_m (W)`, `m ≥ 1`.
+    guardian re-arms it (`SetPausers`). Accounts: `0. root (W)`, `1. signer (S)`, `2.. feed_1..feed_m (W)`, `1 ≤ m ≤ BATCH_MAX`.
     Data: `[10, on (0 | 1)]`. -/
 def handleSetPause (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 3 && ix.len >= 2) Err.invalidInstructionData
+  SolanaM.require (n >= 3 && n <= 2 + BATCH_MAX && ix.len >= 2) Err.invalidInstructionData
   let signer ← AccountView.nextCursor root
   requireNonDup root; requireNonDup signer
   let g ← checkRoot root progId
@@ -1015,16 +1259,22 @@ def handleSetPause (input : Ptr) : SolanaM Unit := do
   let sk := AccountView.keyPtr signer
   let isA ← pubkeyEq sk (g + RootOff.admin)
   let isG ← pubkeyEq sk (g + RootOff.guardian)
-  if !(isA || isG) then
+  -- role: 0 = admin or guardian (pause / unpause), 1 = armed pauser 0, 2 = armed pauser 1, 3 = none
+  -- (no `||` / `&&` in a branch condition: lean-svm strict replay)
+  let isP0 ← pubkeyEq sk (g + RootOff.pauser0)
+  let isP1 ← pubkeyEq sk (g + RootOff.pauser1)
+  let a0 ← loadU8 g RootOff.armed0
+  let a1 ← loadU8 g RootOff.armed1
+  let role : UInt8 := if isA then 0 else if isG then 0 else if isP0 && a0 == 1 then 1 else if isP1 && a1 == 1 then 2 else 3
+  if role != 0 then
+    SolanaM.require (role != 3) PFErr.notPauser
     SolanaM.require (on == 1) PFErr.notPauser
     SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
-    if (← pubkeyEq sk (g + RootOff.pauser0)) && (← loadU8 g RootOff.armed0) == 1 then
+    if role == 1 then
       storeU8 g RootOff.armed0 0
-    else if (← pubkeyEq sk (g + RootOff.pauser1)) && (← loadU8 g RootOff.armed1) == 1 then
+    else
       storeU8 g RootOff.armed1 0
-    else SolanaM.fail PFErr.notPauser
-  let first ← AccountView.nextCursor signer
-  pauseLoop first progId on (n - 2) 0
+  pauseChain n signer progId on
   log64 EVT_PAUSE on.toUInt64 (n - 2) 0 0
 
 /-- Op 11 (`SetPausers`): the guardian replaces both pauser keys and re-arms both.
