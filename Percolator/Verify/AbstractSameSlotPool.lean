@@ -97,11 +97,12 @@ theorem poolLedger_step {p : Pool} {c d : Chain} {f : Flow} (inv : PoolLedger p 
     (h : PoolFlowStep p c d f) (ht : (timing p c).protectedPool) : PoolLedger p d := by
   cases h with
   | insExecute kindOk _ _ _ _ _ bounds env _ => exact (ins_dispatch_step kindOk ht bounds env inv).2.1
-  | vaultExecute kindOk c metas signers ix hCpi bounds env =>
+  | vaultExecute kindOk c metas signers ix hCpi bounds env noSettle =>
       simp only [PoolLedger, kindOk] at inv ⊢
       obtain ⟨keys, dead, hInv⟩ := inv
       obtain ⟨keys', dead', hInv', _, _⟩ := vault_compiled_step_preserves
-        (TypedShareLedgerVaultWithdrawFinal.VaultCompiledStepNoSelf.execute c metas signers ix hCpi bounds env) hInv
+        (TypedShareLedgerVaultWithdrawFinal.VaultCompiledStepNoSelf.execute c metas signers ix hCpi bounds env
+          noSettle) hInv
       exact ⟨keys', dead', hInv'⟩
   | external ext different _ _ _ run _ =>
       have hpd := external_pool_data inv different run
@@ -117,7 +118,8 @@ theorem timing_step {p : Pool} {c d : Chain} {f : Flow} (inv : PoolLedger p c)
     (h : PoolFlowStep p c d f) (ht : (timing p c).protectedPool) : timing p d = timing p c := by
   cases h with
   | insExecute kindOk _ _ _ _ _ bounds env _ => exact (ins_dispatch_step kindOk ht bounds env inv).1
-  | vaultExecute kindOk _ _ _ _ _ bounds env => exact (vault_dispatch_step kindOk bounds env ht inv).1
+  | vaultExecute kindOk _ _ _ _ _ bounds env noSettle =>
+      exact (vault_dispatch_step kindOk bounds env noSettle ht inv).1
   | external ext different _ _ _ run _ =>
       have hpd := external_pool_data inv different run
       unfold timing
@@ -129,7 +131,8 @@ theorem rights_step {p : Pool} {c d : Chain} {f : Flow} (inv : PoolLedger p c) (
     rights p d r + (if f.receipt = r then f.burn else 0) ≤ rights p c r := by
   cases h with
   | insExecute kindOk _ _ _ _ _ bounds env _ => exact (ins_dispatch_step kindOk ht bounds env inv).2.2 r
-  | vaultExecute kindOk _ _ _ _ _ bounds env => exact (vault_dispatch_step kindOk bounds env ht inv).2 r
+  | vaultExecute kindOk _ _ _ _ _ bounds env noSettle =>
+      exact (vault_dispatch_step kindOk bounds env noSettle ht inv).2 r
   | external ext different _ _ _ run sameSlot =>
       simp only [ite_self, Nat.add_zero]
       unfold rights

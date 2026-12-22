@@ -18,9 +18,9 @@ open Percolator Percolator.PercolatorVault Percolator.Verify.TypedCertifiedElfBr
 open Percolator.Verify.TypedVaultWithdrawFull Percolator.Verify.TypedVaultWithdrawFinal
 open Percolator.Verify.TypedVaultWithdrawExists Percolator.Verify.TypedVaultWithdrawCpi
 open Percolator.Verify.TypedReduceOnlyForward Percolator.Verify.TypedReduceOnlyForwardStep
-def expectedElfSize : Nat := 63288
+def expectedElfSize : Nat := 69120
 def expectedSha256Hex : String :=
-  "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
+  "abffc0196a2bdc86a626a7eb5907c8e02cafad9fe3747482a328303d870ec4e2"
 theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
     PercolatorVault.entrypoint input s = (0, post) ↔
       PercolatorVault.dispatch input s = .ok () post :=
@@ -37,6 +37,7 @@ theorem dispatch_eq_of_opcode {op : UInt8} {input : Ptr} {s : SvmState}
        else if op == 6 then handleCancelWithdrawVault input
        else if op == 7 then handleRequestVaultAmmExit input
        else if op == 8 then handleCancelVaultAmmExit input
+       else if op == 9 then handleSettleMaturedWithdrawVault input
        else SolanaM.fail PErr.invalidInstruction) s := by
   obtain ⟨_, _, _, _, hP, hR, hL⟩ := opcode_prefix_ok hOp
   unfold PercolatorVault.dispatch
@@ -109,12 +110,12 @@ theorem certified_percolatorVault_withdraw_delayed_exists
     simpa using hRun
   exact ⟨post, entry_ok_iff.mpr hDisp, checked_cursor_refines_dispatch_ok art obs hDisp, hPost⟩
 
-/-- Unknown opcodes (`op ≥ 9`) halt with `PErr.invalidInstruction` (`≠ 0`) on the checked ELF. -/
+/-- Unknown opcodes (`op ≥ 10`) halt with `PErr.invalidInstruction` (`≠ 0`) on the checked ELF. -/
 theorem certified_percolatorVault_unknown_opcode_rejects
     (art : CheckedArtifact expectedElfSize expectedSha256Hex)
     {lowerPriv : Input → Ptr → Prop} {op : UInt8} {x : Input} {s : SvmState}
     (obs : CheckedCursorRuntimeObligations art PercolatorVault.dispatch lowerPriv x s)
-    (hOp : OpcodeInput op x.ptr s) (hGe : 9 ≤ op.toNat) :
+    (hOp : OpcodeInput op x.ptr s) (hGe : 10 ≤ op.toNat) :
     CheckedCursorMachineOutcome art x PErr.invalidInstruction s ∧ PErr.invalidInstruction ≠ 0 := by
   have hErr : PercolatorVault.dispatch x.ptr s = .err PErr.invalidInstruction s := by
     rw [dispatch_eq_of_opcode hOp]
@@ -122,7 +123,7 @@ theorem certified_percolatorVault_unknown_opcode_rejects
       op_ne_of_lt_le hGe (k := 2) (by decide), op_ne_of_lt_le hGe (k := 3) (by decide),
       op_ne_of_lt_le hGe (k := 4) (by decide), op_ne_of_lt_le hGe (k := 5) (by decide),
       op_ne_of_lt_le hGe (k := 6) (by decide), op_ne_of_lt_le hGe (k := 7) (by decide),
-      op_ne_of_lt_le hGe (k := 8) (by decide), SolanaM.fail]
+      op_ne_of_lt_le hGe (k := 8) (by decide), op_ne_of_lt_le hGe (k := 9) (by decide), SolanaM.fail]
   exact checked_cursor_refines_err_nonzero art obs hErr (by decide)
 
 /-- Persistent `Chain` commit lift for any succeeding `PercolatorVault.dispatch` transaction. -/

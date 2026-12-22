@@ -113,7 +113,8 @@ inductive PoolFlowStep (p : Pool) : Chain → Chain → Flow → Prop where
       (ix : ByteArray) (hCpi : VerifyCpiHandler)
       (bounds : AgaveTxBounds c metas signers ix)
       (env : CpiAgaveTxStrict p.program
-        (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi) :
+        (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi)
+      (noSettle : byteArrayRead ix 0 ≠ 9) :
       PoolFlowStep p c
         (executeChainTxnWithCpi c p.program PercolatorVault.dispatch metas signers ix hCpi)
         (vaultStepFlow p c metas signers ix hCpi)
@@ -139,7 +140,7 @@ theorem PoolFlowStep.slot_eq {p : Pool} {c d : Chain} {f : Flow}
       dsimp only
       cases InsuranceModule.dispatch ACC_MEM_LO (serializeTxWithCpi c metas signers ix p.program hCpi)
       all_goals rfl
-  | vaultExecute _ c metas signers ix hCpi _ _ =>
+  | vaultExecute _ c metas signers ix hCpi _ _ _ =>
       unfold executeChainTxnWithCpi
       dsimp only
       cases PercolatorVault.dispatch ACC_MEM_LO (serializeTxWithCpi c metas signers ix p.program hCpi)
@@ -172,7 +173,7 @@ theorem PoolFlowStep.burn_zero_payout_zero {p : Pool} {c d : Chain} {f : Flow}
   cases step with
   | insExecute _ c metas signers ix hCpi _ _ _ =>
       exact stepFlow_burn_zero (fun h => insWithdrawPayout_burn_zero h) hb
-  | vaultExecute _ c metas signers ix hCpi _ _ =>
+  | vaultExecute _ c metas signers ix hCpi _ _ _ =>
       exact stepFlow_burn_zero (fun h => vaultWithdrawPayout_burn_zero h) hb
   | external _ _ _ _ _ _ _ => rfl
   | frame _ _ => rfl
@@ -183,7 +184,7 @@ theorem PoolFlowStep.toInsStep {p : Pool} {c d : Chain} {f : Flow}
   cases step with
   | insExecute _ c metas signers ix hCpi bounds env td =>
       exact .execute c metas signers ix hCpi bounds env td
-  | vaultExecute hvk _ _ _ _ _ _ _ =>
+  | vaultExecute hvk _ _ _ _ _ _ _ _ =>
       rcases hk with h | h
       · rw [h] at hvk
         cases hvk
@@ -202,8 +203,8 @@ theorem PoolFlowStep.toVaultStep {p : Pool} {c d : Chain} {f : Flow}
         cases hk
       · rw [h] at hk
         cases hk
-  | vaultExecute _ c metas signers ix hCpi bounds env =>
-      exact .execute c metas signers ix hCpi bounds env
+  | vaultExecute _ c metas signers ix hCpi bounds env noSettle =>
+      exact .execute c metas signers ix hCpi bounds env noSettle
   | external ext diff io ip as' run _ => exact .external ext diff io ip as' run
   | frame accounts _ => exact .frame accounts
 

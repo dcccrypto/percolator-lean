@@ -130,7 +130,8 @@ theorem vault_nonliq_step {p : Pool} {c : Chain} {metas : List TxAccMeta} {signe
     {ix : ByteArray} {hCpi : VerifyCpiHandler} (hk : p.kind = .vault)
     (bounds : AgaveTxBounds c metas signers ix)
     (env : CpiAgaveTxStrict p.program (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi)
-    (inv : PoolLedger p c) (hnonliq : ix.size = 0 ∨ (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3)) :
+    (inv : PoolLedger p c) (hnonliq : ix.size = 0 ∨
+      (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 9)) :
     let post := executeChainTxnWithCpi c p.program PercolatorVault.dispatch metas signers ix hCpi
     let f := vaultStepFlow p c metas signers ix hCpi
     timing p post = timing p c ∧
@@ -142,7 +143,7 @@ theorem vault_nonliq_step {p : Pool} {c : Chain} {metas : List TxAccMeta} {signe
     | ok _ _ =>
         by_cases hcond : 0 < ix.size ∧ (metas[0]?).map TxAccMeta.key = some p.key ∧
             (metas[2]?).map TxAccMeta.key = some p.owner
-        · rcases hnonliq with hz | ⟨hn2, hn3⟩
+        · rcases hnonliq with hz | ⟨hn2, hn3, _⟩
           · omega
           · simp only [hcond, and_self, ite_true, hn2, hn3, ite_false]
         · simp only [hcond, ite_false]
@@ -185,13 +186,14 @@ theorem vault_nonliq_step {p : Pool} {c : Chain} {metas : List TxAccMeta} {signe
       · exact amm_exit_from_split hk bounds env.1 inv (by decide)
           (amm_exit_split_can (by decide : 49 ≤ STACK_MEM_HI.toNat)
             (vault_dispatch_cancel_amm_exit_run parsed (h8 ▸ read0) run))
-      have unsupported : 9 ≤ (byteArrayRead ix 0).toNat := by
+      have unsupported : 10 ≤ (byteArrayRead ix 0).toNat := by
         have ne (v : UInt8) (n : Nat) (hvn : v.toNat = n) (hv : byteArrayRead ix 0 ≠ v) :
             (byteArrayRead ix 0).toNat ≠ n := fun h => hv (UInt8.toNat_inj.mp (h.trans hvn.symm))
         have := ne 0 0 rfl h0
         have := ne 1 1 rfl h1
         have := ne 2 2 rfl allowed.1
-        have := ne 3 3 rfl allowed.2
+        have := ne 3 3 rfl allowed.2.1
+        have := ne 9 9 rfl allowed.2.2
         have := ne 4 4 rfl h4
         have := ne 5 5 rfl h5
         have := ne 6 6 rfl h6

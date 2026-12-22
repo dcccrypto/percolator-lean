@@ -177,7 +177,7 @@ theorem vault_queue_dispatch_preserves {vaultProgId percProgId vault vaultPfl : 
     {hCpi : VerifyCpiHandler} (hNe : percProgId ≠ vaultProgId)
     (bounds : AgaveTxBounds c metas sg ix)
     (opKind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨
-      9 ≤ (byteArrayRead ix 0).toNat)
+      10 ≤ (byteArrayRead ix 0).toNat)
     (live : VaultLive vaultProgId percProgId vault vaultPfl c) :
     let c' := executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi
     VaultLive vaultProgId percProgId vault vaultPfl c' ∧

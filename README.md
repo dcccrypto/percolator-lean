@@ -87,7 +87,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Worst case:** A bug in `percolator_vault.so` can lose or lock pooled capital across vaults governed by this program ID or misallocate their shares. Runtime ownership and PDA signing strictly isolate it from unrelated traders' Core portfolios, independent insurance pools, governance escrow and incentives mint authority; the implemented handler checks also bind each vault to its own PDA portfolio. Its own Core deposits also depend on Core.
 
-**Proof boundary:** [Vault authority binding](Percolator/Verify/TypedCompanionSuite.lean#L723) · [Pinned AMM portfolio](Percolator/Verify/TypedVaultAmmRewards.lean#L358) · [Fee account has no delegate/close authority](Percolator/Verify/TypedVaultAmmRewards.lean#L370) · [Compiled share/pending ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) · [Linked Core withdrawal](Percolator/Verify/TypedVaultCpiDischarge.lean#L937). These last two results retain their deployment/CPI and state premises.
+**Proof boundary:** [Vault authority binding](Percolator/Verify/TypedCompanionSuite.lean#L723) · [Pinned AMM portfolio](Percolator/Verify/TypedVaultAmmRewards.lean#L358) · [Fee account has no delegate/close authority](Percolator/Verify/TypedVaultAmmRewards.lean#L370) · [Compiled share/pending ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1380) · [Linked Core withdrawal](Percolator/Verify/TypedVaultCpiDischarge.lean#L937). These last two results retain their deployment/CPI and state premises.
 
 ### 8. Insurance and buffer pools — `insurance_module.so`
 
@@ -279,11 +279,11 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 ### 15c. Can someone reset my withdrawal queue or invent shares?
 
-**Promise:** Covered insurance/vault dispatch histories preserve share ledgers, pending-share totals and the permanent dead-share contribution after bootstrap. Queue-changing owner operations require signatures.
+**Promise:** Covered insurance/vault dispatch histories preserve share ledgers, pending-share totals and the permanent dead-share contribution after bootstrap. Queue-changing owner operations require signatures, with one exception: once a vault withdrawal request has matured, anyone may settle it with vault Op 9 (#194), which burns the whole request and pays only a token account owned by the receipt owner.
 
-**Limits:** The queue noninterference theorem protects a non-writable receipt and has its own permitted-other-activity arithmetic conditions. Ledger traces require the strict modeled CPI/deployment environment, including no successful self invocation. Neither result promises a fixed cash payout through trading losses.
+**Limits:** The queue noninterference theorem protects a non-writable receipt and has its own permitted-other-activity arithmetic conditions. Ledger traces require the strict modeled CPI/deployment environment, including no successful self invocation. Neither result promises a fixed cash payout through trading losses. The vault dispatch-ledger trace covers opcodes 0 to 8. Op 9 steps are excluded from it and have handler-level proofs only, and a matured request can be settled at a time its owner did not choose.
 
-**Proofs:** [Matured queue protection (#111)](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) · [Insurance dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) · [Vault dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) · [Dead shares remain fixed](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1394).
+**Proofs:** [Matured queue protection (#111)](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) · [Insurance dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) · [Vault dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1380) · [Dead shares remain fixed](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1395).
 
 ## Incentives and voting
 
@@ -321,7 +321,7 @@ Core and the supported companion paths accept the covered Token-2022 KYC stablec
 - [AbstractToken2022VaultOps: exact collateral deposit](Percolator/Verify/AbstractToken2022VaultOps.lean#L17), [exact collateral withdrawal](Percolator/Verify/AbstractToken2022VaultOps.lean#L166) and [AbstractToken2022OpLiqFee: exact liquidation fee](Percolator/Verify/AbstractToken2022OpLiqFee.lean#L215) cover the Core operations under their stated CPI/account premises.
 - [TypedToken2022Vault: committed transfer](Percolator/Verify/TypedToken2022Vault.lean#L2133) and [PDA-signed committed transfer](Percolator/Verify/TypedToken2022Vault.lean#L2156) connect token effects to account bytes.
 - [AbstractToken2022Chain: Core preservation](Percolator/Verify/AbstractToken2022Chain.lean#L44), [scoped history preservation](Percolator/Verify/AbstractToken2022Chain.lean#L199) and [issuer-scope boundary](Percolator/Verify/AbstractToken2022Scope.lean#L56) state the chain guarantees. [Genesis/thaw/Core witness](Percolator/Verify/AbstractToken2022Witness.lean#L211) supplies non-vacuity evidence.
-- [boring_93_token2022_kyc_stable_collateral](svm-runner/src/boring_tests.rs#L19725) exercises the real KYC configuration across Core, Vault, Insurance, Reward and AMM paths in LiteSVM; [the scenario](svm-runner/src/boring_tests.rs#L18838) includes rejection of transfer-fee collateral. A test is execution evidence, not a Lean theorem.
+- [boring_93_token2022_kyc_stable_collateral](svm-runner/src/boring_tests.rs#L20099) exercises the real KYC configuration across Core, Vault, Insurance, Reward and AMM paths in LiteSVM; [the scenario](svm-runner/src/boring_tests.rs#L19063) includes rejection of transfer-fee collateral. A test is execution evidence, not a Lean theorem.
 
 ## Certification & TCB Boundary
 
@@ -382,10 +382,11 @@ The newly closed user-story obligations #100–#104, #106, #108, #112 and #114/#
 | #109 | [Multi-DEX flat exit](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) retains the covered DEX set and seed-domain assumptions. |
 | #110 | [Live multi-leg cash withdrawal](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1132) requires freshness, solvency and token-account conditions. |
 | #111 | [Matured queue protection](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) requires receipt non-writability and permitted other-activity premises. |
-| #112 | [Insurance ledger](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) and [vault ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) cover compiled traces in their strict CPI/deployment environment. |
+| #112 | [Insurance ledger](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) and [vault ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1380) cover compiled traces in their strict CPI/deployment environment. |
 | #113 | [Withdrawal price authentication](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L246) and [diverged-price rejection](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L609) establish the stated guard behavior. |
 | #114 / #115 | [Delayed request/dispatch composition](Percolator/Verify/AbstractVaultOpenCompose.lean#L155), [full open-leg payment fixture](Percolator/Verify/AbstractVaultOpenDelayedFinal.lean#L227) and [mixed live/terminal alignment](Percolator/Verify/TypedVaultSpotAlignedSufficiency.lean#L676) retain feed, timer, cash and exit-gate conditions. |
 | #168 | [Multi-leg fronted winner partial withdrawal (long 3-tx Op 23→Op 10→Op 7)](Percolator/Verify/AbstractWinnerFrontedMultiLegChain.lean#L29), [direct Op 23→Op 7 chain (both sides)](Percolator/Verify/AbstractWinnerFrontedDirectChain.lean#L186), [2-leg long-taker witness](Percolator/Verify/AbstractWinnerFrontedMultiLegWitness.lean#L173) and [2-leg short-taker witness](Percolator/Verify/AbstractWinnerFrontedShortWitness.lean#L173) generalize #162 to open sibling legs, both taker directions, and arbitrary partial withdrawals passing the remaining-legs IM gate. |
+| #194 | Vault Op 9 `SettleMaturedWithdrawVault`: [payout pinned to the request owner](Percolator/Verify/AbstractVaultDustSettleGuard.lean#L41), [maturity, whole-request pending-share decrement and exit gate](Percolator/Verify/AbstractVaultDustSettleAccounting.lean#L71), [concrete dust-settle then Op 8 reopen](Percolator/Verify/AbstractVaultDustSettleWitness.lean#L156) and the unchanged [#189 guard](Percolator/Verify/AbstractVaultDustSettleWitness.lean#L202). The compiled share-ledger and same-slot pool trace theorems exclude Op 9 steps (see the [proof catalog](PROOFS.md#8-known-gaps-and-counterexamples-so-they-are-not-relied-on)). |
 
 Remaining boundaries include deployed-byte identity/freeze checks, complete compiled governance escrow payment, the unconditional whole-trace PnL-solvency claim, general unwind/exit progress without supplied liquidity, and chain-wide no-saturation guarantees without raw-basis and keeper-rate hypotheses. The proof catalog's historical counts and gap descriptions may lag the newer declaration links above.
 

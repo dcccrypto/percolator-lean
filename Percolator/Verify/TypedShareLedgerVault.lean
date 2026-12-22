@@ -169,11 +169,11 @@ theorem vault_reverted_step_preserves_share_ledger
 theorem vault_dispatch_unsupported {input : Ptr} {s : SvmState}
     {n : UInt64} {first : AccountView} {ix : LeanSVM.ByteSlice} {pid : Ptr}
     (parsed : Input.parseIxOnly input s = .ok (n, first, ix, pid) s)
-    (unsupported : 9 ≤ (s.readU8 ix.ptr).toNat) :
+    (unsupported : 10 ≤ (s.readU8 ix.ptr).toNat) :
     ∃ error, PercolatorVault.dispatch input s = .err error s := by
   unfold PercolatorVault.dispatch
   by_cases enough : ix.len ≥ 1
-  · have neOp (v : UInt8) (hv : v.toNat < 9) : (s.readU8 ix.ptr == v) = false :=
+  · have neOp (v : UInt8) (hv : v.toNat < 10) : (s.readU8 ix.ptr == v) = false :=
       beq_eq_false_iff_ne.mpr fun eq => by
         rw [eq] at unsupported
         omega
@@ -182,7 +182,7 @@ theorem vault_dispatch_unsupported {input : Ptr} {s : SvmState}
         ite_true, SolanaM.pure, loadU8, rawLoadU8, u64_add_0,
         neOp 0 (by decide), neOp 1 (by decide), neOp 2 (by decide), neOp 3 (by decide),
         neOp 4 (by decide), neOp 5 (by decide), neOp 6 (by decide), neOp 7 (by decide),
-        neOp 8 (by decide), Bool.false_eq_true, ite_false, SolanaM.fail]⟩
+        neOp 8 (by decide), neOp 9 (by decide), Bool.false_eq_true, ite_false, SolanaM.fail]⟩
   · exact ⟨Err.invalidInstructionData, by
       simp only [Bind.bind, SolanaM.bind, parsed, SolanaM.require, enough, decide_false,
         Bool.false_eq_true, ite_false, SolanaM.fail]⟩
@@ -201,7 +201,7 @@ theorem vault_dispatch_short {input : Ptr} {s : SvmState}
 theorem vault_compiled_invalid_eq {progId : Pubkey} {c : Chain}
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     (bounds : AgaveTxBounds c metas signers ix)
-    (invalid : ix.size = 0 ∨ 9 ≤ (byteArrayRead ix 0).toNat) :
+    (invalid : ix.size = 0 ∨ 10 ≤ (byteArrayRead ix 0).toNat) :
     executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi = c := by
   have parsed := (serializeTxWithCpi_valid_input_of_bounds c metas signers ix progId hCpi bounds).parseIxOnly_valid
   have revertZero (h : ix.size = 0) :
@@ -215,9 +215,9 @@ theorem vault_compiled_invalid_eq {progId : Pubkey} {c : Chain}
     · exact revertZero short
     · have read := ChainLiveness.serializeTx_ix_readU8 c metas signers ix progId bounds 0 (by omega)
       simp only [show UInt64.ofNat 0 = 0 from rfl, u64_add_0] at read
-      have op : 9 ≤ ((serializeTxWithCpi c metas signers ix progId hCpi).readU8
+      have op : 10 ≤ ((serializeTxWithCpi c metas signers ix progId hCpi).readU8
           (afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8)).toNat := by
-        change 9 ≤ ((serializeTx c metas signers ix progId).readU8 _).toNat
+        change 10 ≤ ((serializeTx c metas signers ix progId).readU8 _).toNat
         rw [read]
         exact unsupported
       obtain ⟨_, run⟩ := vault_dispatch_unsupported parsed op
@@ -228,7 +228,7 @@ theorem vault_compiled_invalid_preserves_share_ledger
     {progId vault : Pubkey} {c : Chain} {keys : List Pubkey} {dead : Nat}
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     (bounds : AgaveTxBounds c metas signers ix)
-    (invalid : ix.size = 0 ∨ 9 ≤ (byteArrayRead ix 0).toNat)
+    (invalid : ix.size = 0 ∨ 10 ≤ (byteArrayRead ix 0).toNat)
     (inv : VaultShareLedgerInv progId vault keys dead c) :
     ∃ keys' dead', VaultShareLedgerInv progId vault keys' dead'
       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) ∧
@@ -698,6 +698,7 @@ private theorem vault_dispatch_after_parse {input : Ptr} {s t : SvmState}
     else if op == 6 then handleCancelWithdrawVault input s = .ok () t
     else if op == 7 then handleRequestVaultAmmExit input s = .ok () t
     else if op == 8 then handleCancelVaultAmmExit input s = .ok () t
+    else if op == 9 then handleSettleMaturedWithdrawVault input s = .ok () t
     else False) := by
   unfold PercolatorVault.dispatch at run
   obtain ⟨v, u, head, tail⟩ := (bind_ok_iff ..).mp run
@@ -753,6 +754,14 @@ theorem vault_dispatch_request_amm_exit_run {input : Ptr} {s t : SvmState}
     (parsed : Input.parseIxOnly input s = .ok (n, first, ix, pid) s)
     (opcode : s.readU8 ix.ptr = 7) (run : PercolatorVault.dispatch input s = .ok () t) :
     handleRequestVaultAmmExit input s = .ok () t := by
+  simpa [opcode] using vault_dispatch_after_parse parsed run
+
+/-- Successful opcode 9 dispatch reaches exactly the permissionless settle handler (Issue #194). -/
+theorem vault_dispatch_settle_run {input : Ptr} {s t : SvmState}
+    {n : UInt64} {first : AccountView} {ix : LeanSVM.ByteSlice} {pid : Ptr}
+    (parsed : Input.parseIxOnly input s = .ok (n, first, ix, pid) s)
+    (opcode : s.readU8 ix.ptr = 9) (run : PercolatorVault.dispatch input s = .ok () t) :
+    handleSettleMaturedWithdrawVault input s = .ok () t := by
   simpa [opcode] using vault_dispatch_after_parse parsed run
 
 /-- Successful opcode 8 dispatch reaches exactly its vault handler. -/
@@ -818,7 +827,7 @@ theorem vault_compiled_cancel_or_invalid_preserves_share_ledger
     {progId vault : Pubkey} {c : Chain} {keys : List Pubkey} {dead : Nat}
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     (bounds : AgaveTxBounds c metas signers ix)
-    (opcode : ix.size = 0 ∨ byteArrayRead ix 0 = 6 ∨ 9 ≤ (byteArrayRead ix 0).toNat)
+    (opcode : ix.size = 0 ∨ byteArrayRead ix 0 = 6 ∨ 10 ≤ (byteArrayRead ix 0).toNat)
     (inv : VaultShareLedgerInv progId vault keys dead c) :
     ∃ keys' dead', VaultShareLedgerInv progId vault keys' dead'
       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) ∧
@@ -1859,7 +1868,7 @@ theorem vault_compiled_queue_or_invalid_preserves_share_ledger
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     (bounds : AgaveTxBounds c metas signers ix)
     (opcode : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨
-      9 ≤ (byteArrayRead ix 0).toNat)
+      10 ≤ (byteArrayRead ix 0).toNat)
     (inv : VaultShareLedgerInv progId vault keys dead c) :
     ∃ keys' dead', VaultShareLedgerInv progId vault keys' dead'
       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) ∧
@@ -2369,7 +2378,8 @@ theorem vault_compiled_nontrading_preserves {progId vault : Pubkey} {c : Chain}
     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     {keys : List Pubkey} {dead : Nat}
     (bounds : AgaveTxBounds c metas signers ix) (env : CpiAgaveStrict progId hCpi)
-    (opcode : ix.size = 0 ∨ (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 4))
+    (opcode : ix.size = 0 ∨ (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 4 ∧
+      byteArrayRead ix 0 ≠ 9))
     (inv : VaultShareLedgerInv progId vault keys dead c) :
     VaultShareLedgerInv progId vault keys dead
       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) := by
@@ -2396,7 +2406,8 @@ theorem vault_compiled_nontrading_preserves {progId vault : Pubkey} {c : Chain}
   have := hne 1 rfl matcher
   have := hne 2 rfl allowed.1
   have := hne 3 rfl allowed.2.1
-  have := hne 4 rfl allowed.2.2
+  have := hne 4 rfl allowed.2.2.1
+  have := hne 9 rfl allowed.2.2.2
   have := hne 5 rfl request
   have := hne 6 rfl cancel
   have := hne 7 rfl ammRequest

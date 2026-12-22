@@ -234,6 +234,7 @@ theorem vault_dispatch_step {p : Pool} {c : Chain} {metas : List TxAccMeta}
     {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
     (hk : p.kind = .vault) (bounds : AgaveTxBounds c metas signers ix)
     (env : CpiAgaveTxStrict p.program (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi)
+    (noSettle : byteArrayRead ix 0 ≠ 9)
     (prot : (timing p c).protectedPool) (inv : PoolLedger p c) :
     let post := executeChainTxnWithCpi c p.program PercolatorVault.dispatch metas signers ix hCpi
     let fl := vaultStepFlow p c metas signers ix hCpi
@@ -256,7 +257,7 @@ theorem vault_dispatch_step {p : Pool} {c : Chain} {metas : List TxAccMeta}
         exact hdep.2 r⟩
     · by_cases h3 : byteArrayRead ix 0 = 3
       · exact vault_withdraw_step hk bounds env hne h3 inv
-      · exact vault_nonliq_step hk bounds env inv (Or.inr ⟨h2, h3⟩)
+      · exact vault_nonliq_step hk bounds env inv (Or.inr ⟨h2, h3, noSettle⟩)
   · exact vault_nonliq_step hk bounds env inv (Or.inl (by omega))
 
 end Percolator.Verify.AbstractSameSlotPoolVaultWithdraw

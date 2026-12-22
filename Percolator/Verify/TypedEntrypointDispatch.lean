@@ -73,7 +73,8 @@ def BinaryEntrypoint.routes : BinaryEntrypoint → List (UInt8 × (Ptr → Solan
       (5, PercolatorVault.handleRequestWithdrawVault),
       (6, PercolatorVault.handleCancelWithdrawVault),
       (7, PercolatorVault.handleRequestVaultAmmExit),
-      (8, PercolatorVault.handleCancelVaultAmmExit)]
+      (8, PercolatorVault.handleCancelVaultAmmExit),
+      (9, PercolatorVault.handleSettleMaturedWithdrawVault)]
 
 def route : List (UInt8 × (Ptr → SolanaM Unit)) → UInt8 → Ptr → SolanaM Unit
   | [], _, _ => SolanaM.fail PErr.invalidInstruction

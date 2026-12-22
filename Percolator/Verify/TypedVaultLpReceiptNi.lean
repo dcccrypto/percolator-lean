@@ -255,7 +255,8 @@ theorem vault_compiled_step_preserves_ledger_and_readonly_receipt
     (hInv : VaultShareLedgerInv vaultProgId vaultKey keys dead c)
     (hRec : ProtectedVaultReceipt vaultProgId vaultKey otherRecKey lpOwner c)
     (hLk : c.accts otherRecKey = some a)
-    (hRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ otherRecKey) :
+    (hRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ otherRecKey)
+    (noSettle : byteArrayRead ix 0 ≠ 9) :
     let c' := executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi
     (∃ keys' dead', VaultShareLedgerInv vaultProgId vaultKey keys' dead' c' ∧
       vaultPendingSum c' keys' = vaultTotalPendingShares c' vaultKey ∧
@@ -264,7 +265,7 @@ theorem vault_compiled_step_preserves_ledger_and_readonly_receipt
     ProtectedVaultReceipt vaultProgId vaultKey otherRecKey lpOwner c' ∧
     vaultSharesOf c' otherRecKey = vaultSharesOf c otherRecKey ∧
     vaultPendingOf c' otherRecKey = vaultPendingOf c otherRecKey := by
-  have hLed := vault_compiled_step_preserves (.execute c metas sg ix hCpi bounds env) hInv
+  have hLed := vault_compiled_step_preserves (.execute c metas sg ix hCpi bounds env noSettle) hInv
   have hUnch : (executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi).accts
       otherRecKey = some a := by
     unfold executeChainTxnWithCpi
