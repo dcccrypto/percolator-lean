@@ -100,7 +100,7 @@ theorem close_book {d m pL pS args : Ptr} {mk : Pubkey} {s s' : SvmState}
   have r4 := stSC2.room_after (need := 872) r3a
   have bSC := bSC1.trans bSC2
   obtain ⟨_, s5, hBil, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨stB, hdB, hmidB, hstB, hpoolB, hpnlB, hrlB, hrsB, hactB, hothBL, hothBS,
+  obtain ⟨redL', redS', -, -, stB, hdB, hmidB, hstB, hpoolB, hpnlB, hrlB, hrsB, hactB, hothBL, hothBS,
       hBLAct, hBLMkt, hBLMid, hBLPnl, hBLSide, hBLRaw, hBLLock,
       hBSAct, hBSMkt, hBSMid, hBSPnl, hBSSide, hBSRaw, hBSLock⟩ :=
     bilateralReduceCore_book qf hiL hiS (r4.mono (by decide)) hBil
