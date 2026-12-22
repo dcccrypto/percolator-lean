@@ -16,6 +16,11 @@ plus the pure ledger functions `lossSplitU` / `gainRemU` / `gainSplitU`. One edi
   S  state write dropped a `storeU64/storeU32/storeU16/storeU8` to the cfg or receipt data becomes `pure ()`
   I  branch negated      `if COND then` / `else if COND then` becomes `if !(COND) then`
   A  ledger arithmetic   inside the pure ledger functions only: one `+` <-> `-`, and one boundary (<= < >= >) per occurrence
+  Q  guard removed (qualified)  `LeanSVM.Token2022.checkTokenOr2022ProgWithErr ...` and other dotted `check*` calls become `pure ()`  (CALL_RE does not see them)
+  J  inline / multi-line `if` negated   `if C then X`, `let v := if C then a else b`, `return (if C then a else b)` and an `if` whose condition spans lines
+  K  condition operator flipped          one operator (<= < >= > == != && ||) of a condition outside `SolanaM.require (..) E` lines (those are class B)
+  R  arithmetic call mutated             `mulDiv64` <-> `mulDiv64Ceil` (rounding direction), `checkedAdd64 a b` -> `pure a` / `pure b`, `checkedSub64 a b E` -> `pure a` / swapped operands
+  Q J K R are appended after the older classes, so the ids of the first 467 mutants do not change.
 A mutant that does not compile is not "killed by a test": the sweep reports it separately (killed by the Lean kernel when the first
 error is inside a `theorem`, else REJECTED), and it does not count as a kill by the on-chain suites.
 
@@ -145,6 +150,132 @@ def gen(src):
             byline.setdefault(edits[0][0], []).append(edits[0])
     for i in sorted(byline):
         merged.append(('GL', byline[i]))
+
+    # ---- appended classes (Q, J, K, R): added after council round 1 of PR #29 showed lines without a row; earlier ids stay stable ----
+    thm = set()      # lines of theorem / lemma / example bodies: proofs are not executable code, never mutated by the appended classes
+    k = 0
+    while k < len(lines):
+        if re.match(r'^(?:@\[[^\]]*\]\s*)?(?:private )?(?:theorem|lemma|example)\b', lines[k]):
+            j = k + 1
+            while j < len(lines) and not re.match(r'^(?:@\[|def |theorem |lemma |/--|namespace |end |-- |#)', lines[j]):
+                j += 1
+            thm.update(range(k, j)); k = j
+        else:
+            k += 1
+    extra = []
+    QUAL_RE = re.compile(r'^[A-Z]\w*(?:\.\w+)+\.check\w*\s+.*$')
+    for i in scope:
+        if i not in parts_of or in_pure(i) or i in thm:
+            continue
+        ind, parts, cm = parts_of[i]
+        for pi, part in enumerate(parts):
+            if QUAL_RE.match(part) and not part.startswith(('let', 'return')):
+                extra.append(('Q', [(i, pi, 'pure ()')]))
+    # J: inline ifs and multi-line conditions
+    for i in scope:
+        if i not in parts_of or i in thm:
+            continue
+        ind, parts, cm = parts_of[i]
+        if len(parts) != 1:
+            continue
+        part = parts[0]
+        if re.match(r'^((?:else )?if )(.+?)( then(?: do)?)$', part) and not in_pure(i):
+            continue                       # class I
+        m = re.search(r'\bif (.+?) then\b', part)
+        if m and not part.startswith('--'):
+            cond = m.group(1)
+            extra.append(('J', [(i, 0, part[:m.start(1)] + '!(' + cond + ')' + part[m.end(1):])]))
+        elif re.match(r'^(?:else )?if\b', part) and ' then' not in part:
+            # condition continues on the following lines up to the one that ends with `then`
+            j = i + 1
+            while j < len(lines) and j in parts_of and ' then' not in parts_of[j][1][0] and j - i < 6:
+                j += 1
+            if j < len(lines) and j in parts_of and re.search(r' then(?: do)?$', parts_of[j][1][0]):
+                last = parts_of[j][1][0]
+                mm = re.search(r'( then(?: do)?)$', last)
+                first = re.match(r'^((?:else )?if )(.*)$', part)
+                extra.append(('J', [(i, 0, first.group(1) + '!(' + first.group(2)), (j, 0, last[:mm.start()] + ')' + mm.group(1))]))
+    # K: operator flips outside `SolanaM.require` lines
+    KOPS = [('<=', '<'), ('>=', '>'), ('==', '!='), ('!=', '=='), ('&&', '||'), ('||', '&&'), ('<', '<='), ('>', '>=')]
+    def kocc(part, op):
+        out = []
+        for m in re.finditer(re.escape(op), part):
+            a, b = m.start(), m.end()
+            pre, post = part[max(0, a - 1):a], part[b:b + 1]
+            if op in ('<', '>'):
+                if part[a:a + 2] in ('<=', '>=', '<-', '>>', '<<', '<|', '->', '=>') or pre in ('<', '>', '-', '=', '|'):
+                    continue
+                if post in ('=', '>', '<', '-', '|'):
+                    continue
+            if op in ('<=', '>=', '==') and pre in ('<', '>', '=', '!', ':'):
+                continue
+            if op == '!=' and pre == '!':
+                continue
+            if op == '==' and post == '=':
+                continue
+            out.append(a)
+        return out
+    for i in scope:
+        if i not in parts_of or i in thm:
+            continue
+        ind, parts, cm = parts_of[i]
+        for pi, part in enumerate(parts):
+            if REQ_RE.match(part) or STORE_RE.match(part) or part.startswith(('storeU', 'require', 'check', 'pin ')):
+                continue
+            if part.startswith('let') and ':=' not in part and '←' not in part:
+                continue
+            ops = KOPS if not in_pure(i) else [o for o in KOPS if o[0] in ('==', '!=', '&&', '||')]
+            for a, b in ops:
+                for pos in kocc(part, a):
+                    extra.append(('K', [(i, pi, part[:pos] + b + part[pos + len(a):])]))
+    # R: arithmetic calls
+    def args_of(part, start):
+        """parse whitespace-separated args after position start up to an unmatched ')' or end of line: [(s, e)]"""
+        out, k, n = [], start, len(part)
+        while k < n:
+            while k < n and part[k] == ' ':
+                k += 1
+            if k >= n or part[k] == ')':
+                break
+            s0, depth = k, 0
+            while k < n:
+                c = part[k]
+                if c == '(':
+                    depth += 1
+                elif c == ')':
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif c == ' ' and depth == 0:
+                    break
+                k += 1
+            out.append((s0, k))
+        return out
+    for i in scope:
+        if i not in parts_of or in_pure(i) or i in thm:
+            continue
+        ind, parts, cm = parts_of[i]
+        for pi, part in enumerate(parts):
+            if part.startswith(('let jdef', '--')):
+                continue
+            for m in re.finditer(r'\b(mulDiv64Ceil|mulDiv64|checkedAdd64|checkedSub64)\b', part):
+                name = m.group(1)
+                if name in ('mulDiv64', 'mulDiv64Ceil'):
+                    other = 'mulDiv64Ceil' if name == 'mulDiv64' else 'mulDiv64'
+                    extra.append(('R', [(i, pi, part[:m.start()] + other + part[m.end():])]))
+                    continue
+                av = args_of(part, m.end())
+                want = 2 if name == 'checkedAdd64' else 3
+                if len(av) < want:
+                    continue
+                av = av[:want]
+                endc = av[-1][1]
+                a0, a1 = part[av[0][0]:av[0][1]], part[av[1][0]:av[1][1]]
+                reps = [f'pure {a0}', f'pure {a1}'] if name == 'checkedAdd64' else [f'pure {a0}', f'{name} {a1} {a0} {part[av[2][0]:av[2][1]]}']
+                for r in reps:
+                    extra.append(('R', [(i, pi, part[:m.start()] + r + part[endc:])]))
+    for cls, edits in extra:
+        merged.append((cls, edits))
     res, seen = [], set()
     for cls, edits in merged:
         new = render(edits)

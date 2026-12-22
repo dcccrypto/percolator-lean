@@ -465,3 +465,255 @@ M464GLb976bc	GL	handleJuniorWithdraw	2045	requireNonDup imRec; requireNonDup poo
 M465GLf84ba8	GL	handleJuniorWithdraw	2046	requireNonDup dexVault; requireNonDup tokProg; requireNonDup imProg; requireNonDup percProg	pure (); pure (); pure (); pure ()
 M466GLdabeb4	GL	handleInitPins	2163	requireNonDup pins; requireNonDup authority; requireNonDup selfProg; requireNonDup progData	pure (); pure (); pure (); pure ()
 M467GL65741c	GL	handleInitPins	2164	requireNonDup percProg; requireNonDup imProg; requireNonDup lProg; requireNonDup sysProg	pure (); pure (); pure (); pure ()
+M468Q27f967	Q	checkIm	1460	LeanSVM.Token2022.checkTokenOr2022ProgWithErr tokProg PErr.invalidTokenProg	pure ()
+M469Q97483c	Q	handleInit	1649	LeanSVM.Token2022.checkTokenOr2022ProgWithErr tokProg PErr.invalidTokenProg	pure ()
+M470Jdaa987	J	liveNav	953	if (← loadU32 rData 0) != InsuranceModule.MAGIC_INS_RECPT then return 0	if !((← loadU32 rData 0) != InsuranceModule.MAGIC_INS_RECPT) then return 0
+M471J2e84c9	J	liveNav	956	if recSh == 0 || totSh == 0 then return 0	if !(recSh == 0 || totSh == 0) then return 0
+M472J52f955	J	liveNav	961,962	if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) && ⏎ (← AccountView.dataLen mkt) >= MktOff.size then	if !((← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) && ⏎ (← AccountView.dataLen mkt) >= MktOff.size) then
+M473J3c01fc	J	liveNav	963,964	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET && ⏎ (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then	if !((← loadU32 mData MktOff.magic) == MAGIC_MARKET && ⏎ (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId)) then
+M474J552bd1	J	lossSplitU	972	let dj := if jv <= loss then jv else loss	let dj := if !(jv <= loss) then jv else loss
+M475J24d7a8	J	gainRemU	1010	if hasSenior then	if !(hasSenior) then
+M476Jc98e16	J	gainRemU	1011	let jdef := if jclaim > jv then jclaim - jv else 0	let jdef := if !(jclaim > jv) then jclaim - jv else 0
+M477J0ba4f3	J	gainRemU	1012	let deficit := if claim > sv then claim - sv else 0	let deficit := if !(claim > sv) then claim - sv else 0
+M478Jed202e	J	gainRemU	1013	let r1 := if gain <= deficit then gain else deficit	let r1 := if !(gain <= deficit) then gain else deficit
+M479J5c132d	J	gainRemU	1015	let r2 := if rem1 <= jdef then rem1 else jdef	let r2 := if !(rem1 <= jdef) then rem1 else jdef
+M480J32c380	J	gainSplitU	1024	let jdef := if jclaim > jv then jclaim - jv else 0	let jdef := if !(jclaim > jv) then jclaim - jv else 0
+M481J165ec6	J	gainSplitU	1025	if hasSenior then	if !(hasSenior) then
+M482J10b994	J	gainSplitU	1026	let deficit := if claim > sv then claim - sv else 0	let deficit := if !(claim > sv) then claim - sv else 0
+M483Jefd109	J	gainSplitU	1027	let r1 := if gain <= deficit then gain else deficit	let r1 := if !(gain <= deficit) then gain else deficit
+M484Jc9c7d3	J	gainSplitU	1029	let r2 := if rem1 <= jdef then rem1 else jdef	let r2 := if !(rem1 <= jdef) then rem1 else jdef
+M485Jb4582d	J	gainSplitU	1033	let r2 := if gain <= jdef then gain else jdef	let r2 := if !(gain <= jdef) then gain else jdef
+M486J99296f	J	gateCode	1088	if !live || status == STATUS_RESOLVED then GATE_FINAL	if !(!live || status == STATUS_RESOLVED) then GATE_FINAL
+M487J04f8ed	J	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if !(oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0) then GATE_FLAT
+M488Jd02e54	J	marketGate	1129,1130	if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) && ⏎ (← AccountView.dataLen mkt) >= MktOff.size then	if !((← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) && ⏎ (← AccountView.dataLen mkt) >= MktOff.size) then
+M489J2c203b	J	marketGate	1131,1132	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET && ⏎ (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then	if !((← loadU32 mData MktOff.magic) == MAGIC_MARKET && ⏎ (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId)) then
+M490J64cb19	J	juniorKept	1148	return (if jp >= jv then 0 else jv - jp)	return (if !(jp >= jv) then 0 else jv - jp)
+M491Ja78a25	J	key4Eq	1192	if (← loadU32 p 0)  != (← loadU32 q 0)  then return false	if !((← loadU32 p 0)  != (← loadU32 q 0) ) then return false
+M492J27031b	J	key4Eq	1193	if (← loadU32 p 4)  != (← loadU32 q 4)  then return false	if !((← loadU32 p 4)  != (← loadU32 q 4) ) then return false
+M493Je5ad94	J	key4Eq	1194	if (← loadU32 p 8)  != (← loadU32 q 8)  then return false	if !((← loadU32 p 8)  != (← loadU32 q 8) ) then return false
+M494J439bac	J	key4Eq	1195	if (← loadU32 p 12) != (← loadU32 q 12) then return false	if !((← loadU32 p 12) != (← loadU32 q 12)) then return false
+M495J568c2d	J	key4Eq	1196	if (← loadU32 p 16) != (← loadU32 q 16) then return false	if !((← loadU32 p 16) != (← loadU32 q 16)) then return false
+M496Jac90bb	J	key4Eq	1197	if (← loadU32 p 20) != (← loadU32 q 20) then return false	if !((← loadU32 p 20) != (← loadU32 q 20)) then return false
+M497J491a8d	J	key4Eq	1198	if (← loadU32 p 24) != (← loadU32 q 24) then return false	if !((← loadU32 p 24) != (← loadU32 q 24)) then return false
+M498Jc7c62d	J	keyAtEq	1205	if (← loadU8 p 0) != (← loadU8 q 0) then return false	if !((← loadU8 p 0) != (← loadU8 q 0)) then return false
+M499J3fbcd8	J	keyAtEq	1206	if (← loadU8 p 1) != (← loadU8 q 1) then return false	if !((← loadU8 p 1) != (← loadU8 q 1)) then return false
+M500J5a89ff	J	keyAtEq	1207	if (← loadU8 p 2) != (← loadU8 q 2) then return false	if !((← loadU8 p 2) != (← loadU8 q 2)) then return false
+M501J10be80	J	keyAtEq	1208	if (← loadU8 p 3) != (← loadU8 q 3) then return false	if !((← loadU8 p 3) != (← loadU8 q 3)) then return false
+M502Jf1e483	J	keyAtEq	1209	if (← loadU8 p 4) != (← loadU8 q 4) then return false	if !((← loadU8 p 4) != (← loadU8 q 4)) then return false
+M503J0064ae	J	keyAtEq	1210	if (← loadU8 p 5) != (← loadU8 q 5) then return false	if !((← loadU8 p 5) != (← loadU8 q 5)) then return false
+M504J22e5fa	J	keyAtEq	1211	if (← loadU8 p 6) != (← loadU8 q 6) then return false	if !((← loadU8 p 6) != (← loadU8 q 6)) then return false
+M505J82abe4	J	keyAtEq	1212	if (← loadU8 p 7) != (← loadU8 q 7) then return false	if !((← loadU8 p 7) != (← loadU8 q 7)) then return false
+M506J2de902	J	keyAtEq	1213	if (← loadU8 p 8) != (← loadU8 q 8) then return false	if !((← loadU8 p 8) != (← loadU8 q 8)) then return false
+M507J303036	J	keyAtEq	1214	if (← loadU8 p 9) != (← loadU8 q 9) then return false	if !((← loadU8 p 9) != (← loadU8 q 9)) then return false
+M508J017bfa	J	keyAtEq	1215	if (← loadU8 p 10) != (← loadU8 q 10) then return false	if !((← loadU8 p 10) != (← loadU8 q 10)) then return false
+M509J1ba96d	J	keyAtEq	1216	if (← loadU8 p 11) != (← loadU8 q 11) then return false	if !((← loadU8 p 11) != (← loadU8 q 11)) then return false
+M510J321deb	J	keyAtEq	1217	if (← loadU8 p 12) != (← loadU8 q 12) then return false	if !((← loadU8 p 12) != (← loadU8 q 12)) then return false
+M511Jd8b9ec	J	keyAtEq	1218	if (← loadU8 p 13) != (← loadU8 q 13) then return false	if !((← loadU8 p 13) != (← loadU8 q 13)) then return false
+M512J588bce	J	keyAtEq	1219	if (← loadU8 p 14) != (← loadU8 q 14) then return false	if !((← loadU8 p 14) != (← loadU8 q 14)) then return false
+M513Jd784da	J	keyAtEq	1220	if (← loadU8 p 15) != (← loadU8 q 15) then return false	if !((← loadU8 p 15) != (← loadU8 q 15)) then return false
+M514J67bdb6	J	keyAtEq	1221	if (← loadU8 p 16) != (← loadU8 q 16) then return false	if !((← loadU8 p 16) != (← loadU8 q 16)) then return false
+M515Jd57bbb	J	keyAtEq	1222	if (← loadU8 p 17) != (← loadU8 q 17) then return false	if !((← loadU8 p 17) != (← loadU8 q 17)) then return false
+M516J265048	J	keyAtEq	1223	if (← loadU8 p 18) != (← loadU8 q 18) then return false	if !((← loadU8 p 18) != (← loadU8 q 18)) then return false
+M517J685418	J	keyAtEq	1224	if (← loadU8 p 19) != (← loadU8 q 19) then return false	if !((← loadU8 p 19) != (← loadU8 q 19)) then return false
+M518J4e62ae	J	keyAtEq	1225	if (← loadU8 p 20) != (← loadU8 q 20) then return false	if !((← loadU8 p 20) != (← loadU8 q 20)) then return false
+M519Jcbfb4f	J	keyAtEq	1226	if (← loadU8 p 21) != (← loadU8 q 21) then return false	if !((← loadU8 p 21) != (← loadU8 q 21)) then return false
+M520J85dfb8	J	keyAtEq	1227	if (← loadU8 p 22) != (← loadU8 q 22) then return false	if !((← loadU8 p 22) != (← loadU8 q 22)) then return false
+M521Jaae0dc	J	keyAtEq	1228	if (← loadU8 p 23) != (← loadU8 q 23) then return false	if !((← loadU8 p 23) != (← loadU8 q 23)) then return false
+M522J4581a0	J	keyAtEq	1229	if (← loadU8 p 24) != (← loadU8 q 24) then return false	if !((← loadU8 p 24) != (← loadU8 q 24)) then return false
+M523Jcc2ae2	J	keyAtEq	1230	if (← loadU8 p 25) != (← loadU8 q 25) then return false	if !((← loadU8 p 25) != (← loadU8 q 25)) then return false
+M524J088dfe	J	keyAtEq	1231	if (← loadU8 p 26) != (← loadU8 q 26) then return false	if !((← loadU8 p 26) != (← loadU8 q 26)) then return false
+M525J560803	J	keyAtEq	1232	if (← loadU8 p 27) != (← loadU8 q 27) then return false	if !((← loadU8 p 27) != (← loadU8 q 27)) then return false
+M526J3606c2	J	keyAtEq	1233	if (← loadU8 p 28) != (← loadU8 q 28) then return false	if !((← loadU8 p 28) != (← loadU8 q 28)) then return false
+M527Jd1b5cf	J	keyAtEq	1234	if (← loadU8 p 29) != (← loadU8 q 29) then return false	if !((← loadU8 p 29) != (← loadU8 q 29)) then return false
+M528J5e37e5	J	keyAtEq	1235	if (← loadU8 p 30) != (← loadU8 q 30) then return false	if !((← loadU8 p 30) != (← loadU8 q 30)) then return false
+M529J71e30b	J	cpiImDeposit	1357	let rsig : UInt8 := if (← AccountView.isSigner imRec) then 1 else 0	let rsig : UInt8 := if !((← AccountView.isSigner imRec)) then 1 else 0
+M530J8066b4	J	exitIm	1503	if outVal == 0 then return 0	if !(outVal == 0) then return 0
+M531J6e4d24	J	handleInit	1583	let f1         ← if n >= 19 then AccountView.nextCursor f0 else pure f0	let f1         ← if !(n >= 19) then AccountView.nextCursor f0 else pure f0
+M532Jb22446	J	handleInit	1589	if n >= 19 then requireNonDup f1	if !(n >= 19) then requireNonDup f1
+M533J49b8ce	J	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if !(reseed) then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0
+M534J9bf975	J	finishJunior	1824	storeU64 cData CfgOff.jclaim (if jc >= jv' then jc else jv')	storeU64 cData CfgOff.jclaim (if !(jc >= jv') then jc else jv')
+M535J34d675	J	handleCompleteExit	1976	let outVal := if live <= cap then live else cap	let outVal := if !(live <= cap) then live else cap
+M536Jbb2aca	J	handleCompleteExit	1983	storeU64 cData CfgOff.claim (if claimCut >= sv' then claimCut else sv')	storeU64 cData CfgOff.claim (if !(claimCut >= sv') then claimCut else sv')
+M537J53bf01	J	handleJuniorWithdraw	2053	if gate != GATE_FINAL then requireNotice cData amount	if !(gate != GATE_FINAL) then requireNotice cData amount
+M538Jc17cdf	J	handleJuniorWithdraw	2089	let jcCut := if jcOut >= jclaim then 0 else jclaim - jcOut	let jcCut := if !(jcOut >= jclaim) then 0 else jclaim - jcOut
+M539Jb25540	J	handleJuniorWithdraw	2091	storeU64 cData CfgOff.jclaim (if jcCut >= jv' then jcCut else jv')	storeU64 cData CfgOff.jclaim (if !(jcCut >= jv') then jcCut else jv')
+M540J7ff99f	J	handleJuniorNotice	2121	let unlock ← if amount == 0 then pure 0 else	let unlock ← if !(amount == 0) then pure 0 else
+M541Kfedd3b	K	liveNav	953	if (← loadU32 rData 0) != InsuranceModule.MAGIC_INS_RECPT then return 0	if (← loadU32 rData 0) == InsuranceModule.MAGIC_INS_RECPT then return 0
+M542K5918b0	K	liveNav	956	if recSh == 0 || totSh == 0 then return 0	if recSh != 0 || totSh == 0 then return 0
+M543K97e7e7	K	liveNav	956	if recSh == 0 || totSh == 0 then return 0	if recSh == 0 || totSh != 0 then return 0
+M544K586713	K	liveNav	956	if recSh == 0 || totSh == 0 then return 0	if recSh == 0 && totSh == 0 then return 0
+M545K732283	K	liveNav	961	if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&	if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) ||
+M546Kde5d0b	K	liveNav	962	(← AccountView.dataLen mkt) >= MktOff.size then	(← AccountView.dataLen mkt) > MktOff.size then
+M547Kd641da	K	liveNav	963	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&	if (← loadU32 mData MktOff.magic) != MAGIC_MARKET &&
+M548K1ff8ed	K	liveNav	963	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET ||
+M549Ka6de86	K	liveNav	964	(← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then	(← loadU64 mData MktOff.marketId) != (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
+M550K36329b	K	applySettle	1045	if v < tot then	if v <= tot then
+M551K1dd06e	K	applySettle	1051	let hs := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES	let hs := (← loadU64 cData CfgOff.seniorShares) >= DEAD_SHARES
+M552K485af4	K	gateCode	1088	if !live || status == STATUS_RESOLVED then GATE_FINAL	if !live || status != STATUS_RESOLVED then GATE_FINAL
+M553Kf05e9d	K	gateCode	1088	if !live || status == STATUS_RESOLVED then GATE_FINAL	if !live && status == STATUS_RESOLVED then GATE_FINAL
+M554Kc7191e	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL != 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT
+M555Ka9e1d5	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 && oiS != 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT
+M556Kc107d9	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 && oiS == 0 && rbL != 0 && rbS == 0 && act == 0 then GATE_FLAT
+M557K7c694e	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS != 0 && act == 0 then GATE_FLAT
+M558Kef5992	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act != 0 then GATE_FLAT
+M559Ka47e0e	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 || oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT
+M560Kfa1e3f	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 && oiS == 0 || rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT
+M561K58c8e1	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 && oiS == 0 && rbL == 0 || rbS == 0 && act == 0 then GATE_FLAT
+M562Kb2fafc	K	gateCode	1089	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT	else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 || act == 0 then GATE_FLAT
+M563K40114a	K	marketGate	1129	if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&	if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) ||
+M564K3f8b55	K	marketGate	1130	(← AccountView.dataLen mkt) >= MktOff.size then	(← AccountView.dataLen mkt) > MktOff.size then
+M565Kaee3d3	K	marketGate	1131	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&	if (← loadU32 mData MktOff.magic) != MAGIC_MARKET &&
+M566Kcfa3f4	K	marketGate	1131	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&	if (← loadU32 mData MktOff.magic) == MAGIC_MARKET ||
+M567K85270a	K	marketGate	1132	(← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then	(← loadU64 mData MktOff.marketId) != (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
+M568Kdf4329	K	requireRatio	1141	if minBps > 0 then	if minBps >= 0 then
+M569Kd81fb0	K	juniorKept	1148	return (if jp >= jv then 0 else jv - jp)	return (if jp > jv then 0 else jv - jp)
+M570K02df62	K	juniorKept	1151	that is not FINAL needs a notice covering it (`amount <= jPending`) that has matured (`now >= jUnlock`) and has not expired	that is not FINAL needs a notice covering it (`amount < jPending`) that has matured (`now >= jUnlock`) and has not expired
+M571K6b2dcc	K	juniorKept	1151	that is not FINAL needs a notice covering it (`amount <= jPending`) that has matured (`now >= jUnlock`) and has not expired	that is not FINAL needs a notice covering it (`amount <= jPending`) that has matured (`now > jUnlock`) and has not expired
+M572K268bfa	K	juniorKept	1152	(`now <= jUnlock + exitDelay + exitWindow`); else 1084. The cfg fields are read first; only the clock read follows. -/	(`now < jUnlock + exitDelay + exitWindow`); else 1084. The cfg fields are read first; only the clock read follows. -/
+M573Ke92493	K	requireNotice	1163	release is usable (`jPending > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`); else 1086. Otherwise, with no real	release is usable (`jPending > 0`, `jUnlock < now <= jUnlock + exitDelay + exitWindow`); else 1086. Otherwise, with no real
+M574K4756a9	K	requireNotice	1163	release is usable (`jPending > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`); else 1086. Otherwise, with no real	release is usable (`jPending > 0`, `jUnlock <= now < jUnlock + exitDelay + exitWindow`); else 1086. Otherwise, with no real
+M575K727733	K	requireNotice	1163	release is usable (`jPending > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`); else 1086. Otherwise, with no real	release is usable (`jPending >= 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`); else 1086. Otherwise, with no real
+M576K620c24	K	requireNoLiveRelease	1170	if jp > 0 && ju > 0 then	if jp > 0 || ju > 0 then
+M577Kf67f01	K	requireNoLiveRelease	1170	if jp > 0 && ju > 0 then	if jp >= 0 && ju > 0 then
+M578K205f9c	K	requireNoLiveRelease	1170	if jp > 0 && ju > 0 then	if jp > 0 && ju >= 0 then
+M579Kaa8e57	K	requireNoLiveTicket	1182	if pending != 0 then	if pending == 0 then
+M580K75b7db	K	keyIsUpgradeableLoader	1187	return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 &&	return (← loadU64 k 0) != LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 &&
+M581K0e98ea	K	keyIsUpgradeableLoader	1187	return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 &&	return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) != LOADER_UP_W1 &&
+M582K2bb3c7	K	keyIsUpgradeableLoader	1187	return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 &&	return (← loadU64 k 0) == LOADER_UP_W0 || (← loadU64 k 8) == LOADER_UP_W1 &&
+M583Kcd5c45	K	keyIsUpgradeableLoader	1187	return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 &&	return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 ||
+M584K0e9426	K	keyIsUpgradeableLoader	1188	(← loadU64 k 16) == LOADER_UP_W2 && (← loadU64 k 24) == LOADER_UP_W3	(← loadU64 k 16) != LOADER_UP_W2 && (← loadU64 k 24) == LOADER_UP_W3
+M585K21fff1	K	keyIsUpgradeableLoader	1188	(← loadU64 k 16) == LOADER_UP_W2 && (← loadU64 k 24) == LOADER_UP_W3	(← loadU64 k 16) == LOADER_UP_W2 && (← loadU64 k 24) != LOADER_UP_W3
+M586K4f2149	K	keyIsUpgradeableLoader	1188	(← loadU64 k 16) == LOADER_UP_W2 && (← loadU64 k 24) == LOADER_UP_W3	(← loadU64 k 16) == LOADER_UP_W2 || (← loadU64 k 24) == LOADER_UP_W3
+M587K7fcf14	K	key4Eq	1192	if (← loadU32 p 0)  != (← loadU32 q 0)  then return false	if (← loadU32 p 0)  == (← loadU32 q 0)  then return false
+M588Ke2cdab	K	key4Eq	1193	if (← loadU32 p 4)  != (← loadU32 q 4)  then return false	if (← loadU32 p 4)  == (← loadU32 q 4)  then return false
+M589K9f30f2	K	key4Eq	1194	if (← loadU32 p 8)  != (← loadU32 q 8)  then return false	if (← loadU32 p 8)  == (← loadU32 q 8)  then return false
+M590K1624fb	K	key4Eq	1195	if (← loadU32 p 12) != (← loadU32 q 12) then return false	if (← loadU32 p 12) == (← loadU32 q 12) then return false
+M591Ke22787	K	key4Eq	1196	if (← loadU32 p 16) != (← loadU32 q 16) then return false	if (← loadU32 p 16) == (← loadU32 q 16) then return false
+M592Kb8b8e5	K	key4Eq	1197	if (← loadU32 p 20) != (← loadU32 q 20) then return false	if (← loadU32 p 20) == (← loadU32 q 20) then return false
+M593K0a97b5	K	key4Eq	1198	if (← loadU32 p 24) != (← loadU32 q 24) then return false	if (← loadU32 p 24) == (← loadU32 q 24) then return false
+M594K428a9a	K	key4Eq	1199	return (← loadU32 p 28) == (← loadU32 q 28)	return (← loadU32 p 28) != (← loadU32 q 28)
+M595K5addaa	K	keyAtEq	1205	if (← loadU8 p 0) != (← loadU8 q 0) then return false	if (← loadU8 p 0) == (← loadU8 q 0) then return false
+M596K2251f7	K	keyAtEq	1206	if (← loadU8 p 1) != (← loadU8 q 1) then return false	if (← loadU8 p 1) == (← loadU8 q 1) then return false
+M597Kde9979	K	keyAtEq	1207	if (← loadU8 p 2) != (← loadU8 q 2) then return false	if (← loadU8 p 2) == (← loadU8 q 2) then return false
+M598K147b5d	K	keyAtEq	1208	if (← loadU8 p 3) != (← loadU8 q 3) then return false	if (← loadU8 p 3) == (← loadU8 q 3) then return false
+M599K5d60a3	K	keyAtEq	1209	if (← loadU8 p 4) != (← loadU8 q 4) then return false	if (← loadU8 p 4) == (← loadU8 q 4) then return false
+M600K2afefd	K	keyAtEq	1210	if (← loadU8 p 5) != (← loadU8 q 5) then return false	if (← loadU8 p 5) == (← loadU8 q 5) then return false
+M601K28542e	K	keyAtEq	1211	if (← loadU8 p 6) != (← loadU8 q 6) then return false	if (← loadU8 p 6) == (← loadU8 q 6) then return false
+M602Kae0edc	K	keyAtEq	1212	if (← loadU8 p 7) != (← loadU8 q 7) then return false	if (← loadU8 p 7) == (← loadU8 q 7) then return false
+M603Kca17b8	K	keyAtEq	1213	if (← loadU8 p 8) != (← loadU8 q 8) then return false	if (← loadU8 p 8) == (← loadU8 q 8) then return false
+M604K184272	K	keyAtEq	1214	if (← loadU8 p 9) != (← loadU8 q 9) then return false	if (← loadU8 p 9) == (← loadU8 q 9) then return false
+M605Kb3ca86	K	keyAtEq	1215	if (← loadU8 p 10) != (← loadU8 q 10) then return false	if (← loadU8 p 10) == (← loadU8 q 10) then return false
+M606Ke525ed	K	keyAtEq	1216	if (← loadU8 p 11) != (← loadU8 q 11) then return false	if (← loadU8 p 11) == (← loadU8 q 11) then return false
+M607Kb8a83b	K	keyAtEq	1217	if (← loadU8 p 12) != (← loadU8 q 12) then return false	if (← loadU8 p 12) == (← loadU8 q 12) then return false
+M608K315c04	K	keyAtEq	1218	if (← loadU8 p 13) != (← loadU8 q 13) then return false	if (← loadU8 p 13) == (← loadU8 q 13) then return false
+M609Kc3474a	K	keyAtEq	1219	if (← loadU8 p 14) != (← loadU8 q 14) then return false	if (← loadU8 p 14) == (← loadU8 q 14) then return false
+M610K84b6b0	K	keyAtEq	1220	if (← loadU8 p 15) != (← loadU8 q 15) then return false	if (← loadU8 p 15) == (← loadU8 q 15) then return false
+M611Kf3986c	K	keyAtEq	1221	if (← loadU8 p 16) != (← loadU8 q 16) then return false	if (← loadU8 p 16) == (← loadU8 q 16) then return false
+M612Kba3886	K	keyAtEq	1222	if (← loadU8 p 17) != (← loadU8 q 17) then return false	if (← loadU8 p 17) == (← loadU8 q 17) then return false
+M613Ke341bb	K	keyAtEq	1223	if (← loadU8 p 18) != (← loadU8 q 18) then return false	if (← loadU8 p 18) == (← loadU8 q 18) then return false
+M614K293a25	K	keyAtEq	1224	if (← loadU8 p 19) != (← loadU8 q 19) then return false	if (← loadU8 p 19) == (← loadU8 q 19) then return false
+M615Kc23bec	K	keyAtEq	1225	if (← loadU8 p 20) != (← loadU8 q 20) then return false	if (← loadU8 p 20) == (← loadU8 q 20) then return false
+M616Kdc73ee	K	keyAtEq	1226	if (← loadU8 p 21) != (← loadU8 q 21) then return false	if (← loadU8 p 21) == (← loadU8 q 21) then return false
+M617Kf0754f	K	keyAtEq	1227	if (← loadU8 p 22) != (← loadU8 q 22) then return false	if (← loadU8 p 22) == (← loadU8 q 22) then return false
+M618Kdfbd5d	K	keyAtEq	1228	if (← loadU8 p 23) != (← loadU8 q 23) then return false	if (← loadU8 p 23) == (← loadU8 q 23) then return false
+M619K740f49	K	keyAtEq	1229	if (← loadU8 p 24) != (← loadU8 q 24) then return false	if (← loadU8 p 24) == (← loadU8 q 24) then return false
+M620Keda690	K	keyAtEq	1230	if (← loadU8 p 25) != (← loadU8 q 25) then return false	if (← loadU8 p 25) == (← loadU8 q 25) then return false
+M621K2e1008	K	keyAtEq	1231	if (← loadU8 p 26) != (← loadU8 q 26) then return false	if (← loadU8 p 26) == (← loadU8 q 26) then return false
+M622Ke3ed42	K	keyAtEq	1232	if (← loadU8 p 27) != (← loadU8 q 27) then return false	if (← loadU8 p 27) == (← loadU8 q 27) then return false
+M623K9e1ec6	K	keyAtEq	1233	if (← loadU8 p 28) != (← loadU8 q 28) then return false	if (← loadU8 p 28) == (← loadU8 q 28) then return false
+M624Kbf150e	K	keyAtEq	1234	if (← loadU8 p 29) != (← loadU8 q 29) then return false	if (← loadU8 p 29) == (← loadU8 q 29) then return false
+M625Ke63433	K	keyAtEq	1235	if (← loadU8 p 30) != (← loadU8 q 30) then return false	if (← loadU8 p 30) == (← loadU8 q 30) then return false
+M626Ka5264a	K	keyAtEq	1236	return (← loadU8 p 31) == (← loadU8 q 31)	return (← loadU8 p 31) != (← loadU8 q 31)
+M627Kdb9898	K	exitIm	1503	if outVal == 0 then return 0	if outVal != 0 then return 0
+M628K60ee09	K	exitIm	1528	if paid > 0 then	if paid >= 0 then
+M629Ka007b6	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps > MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
+M630Kcc2d18	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly > MIN_EXIT_DELAY && window >= 1 &&
+M631Kc4ebcc	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window > 1 &&
+M632K8137ee	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS || exitDly >= MIN_EXIT_DELAY && window >= 1 &&
+M633Kc83e97	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY || window >= 1 &&
+M634K95444d	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 ||
+M635Kc888e1	K	checkInitParams	1547	window <= (exitDly >>> 2)) BErr.badParams	window < (exitDly >>> 2)) BErr.badParams
+M636Kb33b9f	K	checkInitParams	1552	`8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (== record.creator),	`8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (!= record.creator),
+M637Kd05864	K	checkInitParams	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 < exitWindow <= exitDelay / 4`;
+M638K5a7fe6	K	checkInitParams	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow < exitDelay / 4`;
+M639K9adf6b	K	checkInitParams	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps > 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;
+M640Kb830cb	K	checkInitParams	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay > 20`, `1 <= exitWindow <= exitDelay / 4`;
+M641Kdc4f8f	K	handleInit	1583	let f1         ← if n >= 19 then AccountView.nextCursor f0 else pure f0	let f1         ← if n > 19 then AccountView.nextCursor f0 else pure f0
+M642K65200d	K	handleInit	1589	if n >= 19 then requireNonDup f1	if n > 19 then requireNonDup f1
+M643K12300a	K	handleSync	1708	`m * sv * 10000 >= credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue	`m * sv * 10000 > credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue
+M644Ka95ee2	K	handleSync	1709	`r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 <= credit * ss`	`r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 < credit * ss`
+M645K4e1319	K	handleSync	1710	(theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a	(theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) < credit` (theorem `mint_guard_split_iff`, a
+M646Kbf7968	K	handleSync	1713	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa > credit / 10000`), and	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa >= credit / 10000`), and
+M647Kb632d9	K	requirePriceGuard	1723	shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.	shares are minted at the pre-deposit class price, and the cushion `jv * 10000 > juniorMinBps * (sv + credit)` is enforced.
+M648K1a8205	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss < 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
+M649K5c70aa	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv != 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
+M650Kc39a3c	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 || sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
+M651K3513d8	K	handleDepositSenior	1766	let fresh := (← loadU32 rData RecOff.magic) == 0	let fresh := (← loadU32 rData RecOff.magic) != 0
+M652Kd581ac	K	handleDepositSenior	1779	if ss == 0 then	if ss != 0 then
+M653K7354b4	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss < DEAD_SHARES && sv == 0
+M654K59aed1	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss <= DEAD_SHARES && sv != 0
+M655K22fe11	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss <= DEAD_SHARES || sv == 0
+M656Kaed065	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss < DEAD_SHARES && claim0 > sv then sv else claim0
+M657K3c4012	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss <= DEAD_SHARES || claim0 > sv then sv else claim0
+M658K5b34f9	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 >= sv then sv else claim0
+M659Kb4f972	K	finishJunior	1828	Accounts (14): `0. cfg (W)`, `1. owner (S)` (== cfg.juniorOwner), `2. srcTok (W)`, `3. staging (W)`, `4. tranchePda`,	Accounts (14): `0. cfg (W)`, `1. owner (S)` (!= cfg.juniorOwner), `2. srcTok (W)`, `3. staging (W)`, `4. tranchePda`,
+M660K643818	K	handleCompleteExit	1976	let outVal := if live <= cap then live else cap	let outVal := if live < cap then live else cap
+M661K377f5a	K	handleCompleteExit	1994	pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares <= DEAD_SHARES`: the	pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares < DEAD_SHARES`: the
+M662K713772	K	juniorGateChk	2005	if gate == GATE_OPEN then	if gate != GATE_OPEN then
+M663Kb6e0cf	K	handleJuniorWithdraw	2053	if gate != GATE_FINAL then requireNotice cData amount	if gate == GATE_FINAL then requireNotice cData amount
+M664K2d6e74	K	handleJuniorWithdraw	2065	let real := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES	let real := (← loadU64 cData CfgOff.seniorShares) >= DEAD_SHARES
+M665K4159fb	K	handleJuniorWithdraw	2066	if gate == GATE_FINAL && !real then	if gate != GATE_FINAL && !real then
+M666K9c14ff	K	handleJuniorWithdraw	2066	if gate == GATE_FINAL && !real then	if gate == GATE_FINAL || !real then
+M667K5a19f8	K	handleJuniorWithdraw	2077	if gate == GATE_FLAT && real then	if gate != GATE_FLAT && real then
+M668Kacc664	K	handleJuniorWithdraw	2077	if gate == GATE_FLAT && real then	if gate == GATE_FLAT || real then
+M669K9a47f6	K	handleJuniorWithdraw	2081	if amount >= jp then	if amount > jp then
+M670K3516a5	K	handleJuniorWithdraw	2089	let jcCut := if jcOut >= jclaim then 0 else jclaim - jcOut	let jcCut := if jcOut > jclaim then 0 else jclaim - jcOut
+M671K5308fb	K	handleJuniorWithdraw	2104	Accounts (2): `0. cfg (W)`, `1. owner (S)` (== cfg.juniorOwner). Ix data (9 B): `[8, amount]`. -/	Accounts (2): `0. cfg (W)`, `1. owner (S)` (!= cfg.juniorOwner). Ix data (9 B): `[8, amount]`. -/
+M672K3dac94	K	handleJuniorNotice	2121	let unlock ← if amount == 0 then pure 0 else	let unlock ← if amount != 0 then pure 0 else
+M673Ka5e5fc	K	handleInitPins	2198	if curLam < PINS_RENT then	if curLam <= PINS_RENT then
+M674Rb26a91	R	liveNav	965	mulDiv64 recSh (← loadU64 mData MktOff.buffer) totSh	mulDiv64Ceil recSh (← loadU64 mData MktOff.buffer) totSh
+M675R76ab37	R	gainRemU	1020	the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64`).	the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64Ceil`).
+M676R58fe63	R	applySettle	1044	let tot ← checkedAdd64 sv jv	let tot ← pure sv
+M677R77b026	R	applySettle	1044	let tot ← checkedAdd64 sv jv	let tot ← pure jv
+M678Rb1cc79	R	applySettle	1052	let sg ← mulDiv64 (gainRemU hs sv claim jv jclaim gain) (← loadU64 cData CfgOff.seniorGainBps) BPS_DEN	let sg ← mulDiv64Ceil (gainRemU hs sv claim jv jclaim gain) (← loadU64 cData CfgOff.seniorGainBps) BPS_DEN
+M679Rb7fb3c	R	requireRatio	1142	SolanaM.require (svAfter <= (← mulDiv64 jv 10_000 minBps)) BErr.ratioBreached	SolanaM.require (svAfter <= (← mulDiv64Ceil jv 10_000 minBps)) BErr.ratioBreached
+M680R0a7ccc	R	requireTicketLive	1178	SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired	SolanaM.require (now <= (← pure unlock)) BErr.ticketExpired
+M681R8f9f97	R	requireTicketLive	1178	SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired	SolanaM.require (now <= (← pure (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired
+M682R23eb31	R	requireNoLiveTicket	1183	SolanaM.require ((← getSlot) > (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending	SolanaM.require ((← getSlot) > (← pure unlock)) BErr.exitPending
+M683R146dfb	R	requireNoLiveTicket	1183	SolanaM.require ((← getSlot) > (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending	SolanaM.require ((← getSlot) > (← pure (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending
+M684R84e914	R	depositIm	1496	let credit ← checkedSub64 v1 v0 BErr.birthMismatch	let credit ← pure v1
+M685R225527	R	depositIm	1496	let credit ← checkedSub64 v1 v0 BErr.birthMismatch	let credit ← checkedSub64 v0 v1 BErr.birthMismatch
+M686R31558b	R	exitIm	1520	let ims ← mulDiv64 outVal totSh buffer	let ims ← mulDiv64Ceil outVal totSh buffer
+M687Rfca045	R	exitIm	1527	let paid ← checkedSub64 after before BErr.birthMismatch	let paid ← pure after
+M688R024f0d	R	exitIm	1527	let paid ← checkedSub64 after before BErr.birthMismatch	let paid ← checkedSub64 before after BErr.birthMismatch
+M689Rb4a12f	R	handleSync	1711	`Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above	`Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64` takes the 128-bit slow path when `r % ss` is above
+M690R4e1b08	R	requirePriceGuard	1719	let t ← mulDiv64Ceil (r % ss) 10000 ss	let t ← mulDiv64 (r % ss) 10000 ss
+M691R69f23c	R	handleDepositSenior	1795	let m ← mulDiv64 credit ss sv	let m ← mulDiv64Ceil credit ss sv
+M692Rcc8738	R	handleDepositSenior	1798	storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)	storeU64 cData CfgOff.seniorShares (← pure ss)
+M693R4ab2d7	R	handleDepositSenior	1798	storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)	storeU64 cData CfgOff.seniorShares (← pure m)
+M694R74704b	R	handleDepositSenior	1801	let sv' ← checkedAdd64 sv credit	let sv' ← pure sv
+M695R55e75d	R	handleDepositSenior	1801	let sv' ← checkedAdd64 sv credit	let sv' ← pure credit
+M696R0466e5	R	handleDepositSenior	1803	storeU64 cData CfgOff.claim (← checkedAdd64 claim credit)	storeU64 cData CfgOff.claim (← pure claim)
+M697R7424e6	R	handleDepositSenior	1803	storeU64 cData CfgOff.claim (← checkedAdd64 claim credit)	storeU64 cData CfgOff.claim (← pure credit)
+M698R847659	R	handleDepositSenior	1815	storeU64 rData RecOff.shares (← checkedAdd64 (← loadU64 rData RecOff.shares) minted)	storeU64 rData RecOff.shares (← pure (← loadU64 rData RecOff.shares))
+M699R853084	R	handleDepositSenior	1815	storeU64 rData RecOff.shares (← checkedAdd64 (← loadU64 rData RecOff.shares) minted)	storeU64 rData RecOff.shares (← pure minted)
+M700Ref5ad4	R	finishJunior	1821	let jv' ← checkedAdd64 (← loadU64 cData CfgOff.jv) credit	let jv' ← pure (← loadU64 cData CfgOff.jv)
+M701R489e3c	R	finishJunior	1821	let jv' ← checkedAdd64 (← loadU64 cData CfgOff.jv) credit	let jv' ← pure credit
+M702Rea7ba5	R	handleRequestExit	1899	let cap ← mulDiv64 shares (← loadU64 cData CfgOff.claim) ss	let cap ← mulDiv64Ceil shares (← loadU64 cData CfgOff.claim) ss
+M703Rb6ce6c	R	handleRequestExit	1900	let unlock ← checkedAdd64 (← getSlot) (← loadU64 cData CfgOff.exitDelay)	let unlock ← pure (← getSlot)
+M704Ra95cc0	R	handleRequestExit	1900	let unlock ← checkedAdd64 (← getSlot) (← loadU64 cData CfgOff.exitDelay)	let unlock ← pure (← loadU64 cData CfgOff.exitDelay)
+M705R13d7e2	R	handleCompleteExit	1974	let live ← mulDiv64 x sv ss	let live ← mulDiv64Ceil x sv ss
+M706R98babf	R	handleCompleteExit	1977	let cOut ← mulDiv64 x claim ss	let cOut ← mulDiv64Ceil x claim ss
+M707Rf877f7	R	handleJuniorWithdraw	2069	storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)	storeU64 cData CfgOff.jv (← pure (← loadU64 cData CfgOff.jv))
+M708R1a5dbc	R	handleJuniorWithdraw	2069	storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)	storeU64 cData CfgOff.jv (← pure sv0)
+M709Rc21d58	R	handleJuniorWithdraw	2070	storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)	storeU64 cData CfgOff.jclaim (← pure (← loadU64 cData CfgOff.jclaim))
+M710R2334d7	R	handleJuniorWithdraw	2070	storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)	storeU64 cData CfgOff.jclaim (← pure sv0)
+M711R06e6bd	R	handleJuniorWithdraw	2088	let jcOut ← mulDiv64Ceil amount jclaim jv	let jcOut ← mulDiv64 amount jclaim jv
+M712R071b5b	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	pure now
+M713Rf320a0	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	pure (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))
+M714R361318	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← pure (← checkedAdd64 d d))
+M715R36a140	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← pure (← checkedAdd64 w w))
+M716R9ff7d9	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← checkedAdd64 (← pure d) (← checkedAdd64 w w))
+M717Ra36762	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← pure w))
+M718R367d56	R	handleCloseReceipt	2143	AccountView.setLamports owner (← checkedAdd64 (← AccountView.lamports owner) recLam)	AccountView.setLamports owner (← pure (← AccountView.lamports owner))
+M719R2f53d0	R	handleCloseReceipt	2143	AccountView.setLamports owner (← checkedAdd64 (← AccountView.lamports owner) recLam)	AccountView.setLamports owner (← pure recLam)
