@@ -90,8 +90,10 @@ theorem bilateralReduceCore_book {d m pL pS iL iS qty redL redS cur : Ptr} {s s'
     TypedKernelInvPfl.reduction_prefix (room.mono (by decide)) h
   have hcL := facts.x_cases
   have hcS := facts.y_cases
-  have hLeML : redL'.toNat ≤ (Market.read s m).rawBasisLong.toNat := UInt64.le_iff_toNat_le.mp facts.x_le_mkt
-  have hLeMS : redS'.toNat ≤ (Market.read s m).rawBasisShort.toNat := UInt64.le_iff_toNat_le.mp facts.y_le_mkt
+  have hLeML : redL'.toNat ≤ (s.readU64 (m + Market.rawBasisLongOff)).toNat :=
+    UInt64.le_iff_toNat_le.mp facts.x_le_mkt
+  have hLeMS : redS'.toNat ≤ (s.readU64 (m + Market.rawBasisShortOff)).toNat :=
+    UInt64.le_iff_toNat_le.mp facts.y_le_mkt
   have hLeLL : redL'.toNat ≤ (Leg.read s (legPtrAt pL iL)).rawBasis.toNat :=
     UInt64.le_iff_toNat_le.mp facts.x_le_leg
   have hLeLS : redS'.toNat ≤ (Leg.read s (legPtrAt pS iS)).rawBasis.toNat :=
@@ -141,10 +143,14 @@ theorem bilateralReduceCore_book {d m pL pS iL iS qty redL redS cur : Ptr} {s s'
     dSpnl.trans (dLpnl.trans ((congrArg Market.totalPosPnl hmM).trans bPre.pnl)),
     by
       rw [dSrl, dLrl, hmM]
+      change (s.readU64 (m + Market.rawBasisLongOff) - redL').toNat + redL'.toNat =
+        (s.readU64 (m + Market.rawBasisLongOff)).toNat
       rw [u64_sub_toNat hLeML]
       omega,
     by
       rw [dSrs, dLrs, hmM]
+      change (s.readU64 (m + Market.rawBasisShortOff) - redS').toNat + redS'.toNat =
+        (s.readU64 (m + Market.rawBasisShortOff)).toNat
       rw [u64_sub_toNat hLeMS]
       omega,
     by

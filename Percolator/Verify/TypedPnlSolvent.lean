@@ -595,8 +595,9 @@ theorem bilateralReduceCore_checked_sides {m p q : Ptr} {i j qty redL redS slot 
     ∃ (redL' redS' a b : UInt64) (s₀ sa sb : SvmState),
       (redL' = redL ∨ redL' = (Leg.read s (legPtrAt p i)).rawBasis) ∧
       (redS' = redS ∨ redS' = (Leg.read s (legPtrAt q j)).rawBasis) ∧
-      (pre.oiLong = pre.oiShort → oiL = oiS) ∧ oiL.toNat ≤ (pre.rawBasisLong - redL').toNat ∧
-      oiS.toNat ≤ (pre.rawBasisShort - redS').toNat ∧
+      (pre.oiLong = pre.oiShort → oiL = oiS) ∧
+      oiL.toNat ≤ (pre.rawBasisLong - redL).toNat ∧ oiS.toNat ≤ (pre.rawBasisShort - redS).toNat ∧
+      oiL.toNat ≤ (pre.rawBasisLong - redL').toNat ∧ oiS.toNat ≤ (pre.rawBasisShort - redS').toNat ∧
       deriveAdlU64 oiL (pre.rawBasisLong - redL') s₀ = .ok a sa ∧
       deriveAdlU64 oiS (pre.rawBasisShort - redS') sa = .ok b sb ∧
       (pre.rawBasisLong - redL').toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧
@@ -610,6 +611,7 @@ theorem bilateralReduceCore_checked_sides {m p q : Ptr} {i j qty redL redS slot 
         | exact sp.mono (by decide)) (by conj_assumption) (by conj_assumption) run
     exact ⟨_, _, a, b, _, sa, sb, by first | exact Or.inl rfl | exact Or.inr rfl,
       by first | exact Or.inl rfl | exact Or.inr rfl, fun he => congrArg (· - qty) he,
+      UInt64.le_iff_toNat_le.mp (by conj_assumption), UInt64.le_iff_toNat_le.mp (by conj_assumption),
       hL, hS, dL, dS, bL, bS⟩
 
 theorem typed_chain_bounty_not_claimable_maxFront5000
