@@ -1,0 +1,288 @@
+diff --git a/Percolator/Core/Kernels.lean b/Percolator/Core/Kernels.lean
+index d6d0ae993..acc88ee23 100644
+--- a/Percolator/Core/Kernels.lean
++++ b/Percolator/Core/Kernels.lean
+@@ -897,7 +897,10 @@ def sideCapAndRedU64 (oiSide rMktSide rLeg qty : UInt64) : SolanaM UInt64 := do
+   SolanaM.require (red > 0 && rLeg >= red && rMktSide >= red) PErr.invalidParams
+   return red
+ 
+-/-- Shared bilateral OI + rawBasis + derived-ADL reduction for `tradeCore` (`mode = 1`). -/
++/-- Shared bilateral OI + rawBasis + derived-ADL reduction for `tradeCore` (`mode = 1`).
++    When `requirePosRemEff = true` and one side closes in full leaving the counterparty with
++    a 0-cap residual (`legCloseCap rem' oi' rMkt' == 0`), auto-clears that dead residual in
++    the same instruction (Op 13 ACTIVE-path accounting) so `freeLegIfEmpty` frees the slot (#237). -/
+ def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS curSlot : UInt64)
+     (requirePosRemEff : Bool) : SolanaM Unit := do
+   let oiL ← Market.get_oiLong mData
+@@ -910,29 +913,51 @@ def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS c
+   let lpS := legPtrAt fSData slotS
+   let rLegL ← Leg.get_rawBasis lpL
+   let rLegS ← Leg.get_rawBasis lpS
+-  SolanaM.require (rLegL >= redL && rLegS >= redS) PErr.invalidParams
++  SolanaM.require (rLegL >= redL && rLegS >= redS && rMktL >= rLegL && rMktS >= rLegS) PErr.invalidParams
+   let oiL' := oiL - qty
+   let oiS' := oiS - qty
+-  let rMktL' := rMktL - redL
+-  let rMktS' := rMktS - redS
++  let rMktL0 := rMktL - redL
++  let rMktS0 := rMktS - redS
++  SolanaM.require (oiL' <= rMktL0 && oiS' <= rMktS0) PErr.invalidParams
++  let rLegL' := rLegL - redL
++  let rLegS' := rLegS - redS
++  let redL' ←
++    if requirePosRemEff && rLegL' > 0 then
++      let capL ← legCloseCap rLegL' oiL' rMktL0
++      if rLegS' > 0 then
++        SolanaM.require (capL > 0) PErr.invalidParams
++        pure redL
++      else if capL == 0 then
++        pure rLegL
++      else
++        pure redL
++    else
++      pure redL
++  let redS' ←
++    if requirePosRemEff && rLegS' > 0 then
++      let capS ← legCloseCap rLegS' oiS' rMktS0
++      if rLegL' > 0 then
++        SolanaM.require (capS > 0) PErr.invalidParams
++        pure redS
++      else if capS == 0 then
++        pure rLegS
++      else
++        pure redS
++    else
++      pure redS
++  let rMktL' := rMktL - redL'
++  let rMktS' := rMktS - redS'
+   SolanaM.require (oiL' <= rMktL' && oiS' <= rMktS') PErr.invalidParams
+   let adlL' ← deriveAdlU64 oiL' rMktL'
+   let adlS' ← deriveAdlU64 oiS' rMktS'
+-  if requirePosRemEff then
+-    let rLegL' := rLegL - redL
+-    let rLegS' := rLegS - redS
+-    if rLegL' > 0 then
+-      SolanaM.require ((← legCloseCap rLegL' oiL' rMktL') > 0) PErr.invalidParams
+-    if rLegS' > 0 then
+-      SolanaM.require ((← legCloseCap rLegS' oiS' rMktS') > 0) PErr.invalidParams
+   Market.set_oiLong mData oiL'
+   Market.set_oiShort mData oiS'
+   Market.set_rawBasisLong mData rMktL'
+   Market.set_rawBasisShort mData rMktS'
+   Market.set_adlLong mData adlL'
+   Market.set_adlShort mData adlS'
+-  debitLegRaw mData fLData slotL redL curSlot
+-  debitLegRaw mData fSData slotS redS curSlot
++  debitLegRaw mData fLData slotL redL' curSlot
++  debitLegRaw mData fSData slotS redS' curSlot
+ 
+ /-- Shared core bilateral trade execution (used identically by `Trade` and CPI-Out `TradeWithMatcher`).
+     Takes 5 pointer args (`argsPtr` = `[mktKeyPtr:u64, mode:u64, qty:u64, execPrice:u64]`) so both
+diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
+index a2bdf4878..6ca68558a 100644
+--- a/svm-runner/src/boring_tests.rs
++++ b/svm-runner/src/boring_tests.rs
+@@ -19463,6 +19463,186 @@ pub fn test_96_issue192_cap0_dust_clear_at_max_oi(elf: &[u8]) {
+     println!("       [t96] Issue #192 cap-0 dust ClearDeadLeg on ACTIVE market at maxOi PASSED!");
+ }
+ 
++/// Regression test for Issues #236 & #237: ADL counterparty-dust full-close liveness + 0-cap auto-clear.
++/// Reproduces the exact smallest stuck state:
++///   Long side:  oi=4, raw=4, taker holds 1, other_l holds 3.
++///   Short side: oi=4, raw=6 (after 2-atom bankrupt-long ADL), s_lp holds 3, s_other holds 3.
++/// When `taker` full-closes `qty=1` against `s_lp`, `s_lp`'s ceiling reduction is
++/// `ceil(1*6/4) = 2`, leaving `rem'=1` with `oi'=3, raw'=4` and `legCloseCap(1, 3, 4) = 0`.
++/// Fix #237 auto-clears `s_lp`'s 0-cap residual in the SAME instruction (Op 13 ACTIVE-path
++/// accounting) so `freeLegIfEmpty` immediately frees `s_lp`'s slot (`oiShort=3, rawShort=3`)
++/// and an immediate opposite fill (`s_lp` going LONG) succeeds WITHOUT calling Op 13!
++pub fn test_97_issue236_adl_counterparty_dust_full_close(elf: &[u8]) {
++    let mut e = BoringEnv::new(elf);
++    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++    let min_mm = 10u64;
++    let max_oi = 100u64;
++    send_ok(
++        &mut e.svm,
++        ix_create_market_full_ins(
++            e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
++            1_000 * POS_SCALE, 1000, 500, 100, 0, 75, max_oi, 10, 50, min_mm,
++            None, 0, None, None,
++        ),
++        &e.payer,
++        &[&e.payer, &e.admin],
++    );
++    e.markets.push(mkt);
++    e.deposit_buffer(mkt, 10 * POS_SCALE);
++
++    // 2-atom long at $1,000 has notional 2,000 (IM=200, MM=100). With capital=250, a drop to $800
++    // causes a 400 loss (> 250), making `bk_l` bankrupt and triggering exact 6->4 short ADL.
++    let bk_l = e.create_trader(100 * POS_SCALE, 250);
++    let taker_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let other_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let s_lp = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let s_other = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let fresh_s = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++
++    e.trade(mkt, &bk_l, &s_lp, 0, 2);
++    e.trade(mkt, &taker_l, &s_lp, 0, 1);
++    e.trade(mkt, &other_l, &s_other, 0, 3);
++    assert_eq!(find_leg(&e, bk_l.pfl, mkt), (1, 2));
++    assert_eq!(find_leg(&e, taker_l.pfl, mkt), (1, 1));
++    assert_eq!(find_leg(&e, other_l.pfl, mkt), (1, 3));
++    assert_eq!(find_leg(&e, s_lp.pfl, mkt), (2, 3));
++    assert_eq!(find_leg(&e, s_other.pfl, mkt), (2, 3));
++
++    // Liquidate `bk_l` (2 atoms) -> Long: oi=4, raw=4; Short: oi=4, raw=6 (exact #236/#237 witness!).
++    let keeper = Keypair::new();
++    e.svm.airdrop(&keeper.pubkey(), 1_000_000_000).unwrap();
++    let keeper_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), 0);
++    e.update_oracle(mkt, 800 * POS_SCALE, 0, 0);
++    send_ok(
++        &mut e.svm,
++        ix_liquidate(e.prog_id, e.dex, mkt, bk_l.pfl, keeper_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID),
++        &e.payer,
++        &[&e.payer],
++    );
++    assert_eq!(read_u8(&e.svm, &mkt, MKT_STATUS), 0, "Market stays STATUS_ACTIVE");
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 6);
++
++    // Partial reduce on BOTH sides leaving 0-cap dust on s_lp MUST still be rejected with 103!
++    // (other_l: 3->2 rem'=2>0; s_lp: 3->1 rem'=1>0 with oi'=3, raw'=4 => legCloseCap(1,3,4)=0)
++    send_err_custom(
++        &mut e.svm,
++        ix_trade(e.prog_id, e.dex, mkt, other_l.pfl, other_l.kp.pubkey(), s_lp.pfl, s_lp.kp.pubkey(), 1, 1),
++        &e.payer,
++        &[&e.payer, &other_l.kp, &s_lp.kp],
++        103,
++        "partial reduce creating 0-cap dust on counterparty still rejected with 103",
++    );
++
++    // Fix #237: `taker_l` FULL-CLOSE (qty=1, remL'=0) against `s_lp` SUCCEEDS AND auto-clears
++    // `s_lp`'s 0-cap residual (`remS'=1`, `legCloseCap(1,3,4)=0`) in the SAME instruction!
++    e.trade(mkt, &taker_l, &s_lp, 1, 1);
++    assert_eq!(find_leg(&e, taker_l.pfl, mkt), (0, 0), "taker_l fully closed and freed");
++    assert_eq!(find_leg(&e, s_lp.pfl, mkt), (0, 0), "s_lp 0-cap dust auto-cleared and freed in same ix (#237)");
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 3);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 3);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 3);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 3);
++
++    // `taker_l` can withdraw 100% of remaining capital; `s_lp` IMMEDIATELY accepts an opposite
++    // fill (going LONG via mode 0 AND flipping back via mode 4) with ZERO Op 13 call!
++    e.withdraw_all(&taker_l);
++    assert_eq!(e.capital(&taker_l), 0);
++    e.trade(mkt, &s_lp, &fresh_s, 0, 1);
++    assert_eq!(find_leg(&e, s_lp.pfl, mkt), (1, 1), "s_lp immediately opened opposite LONG without Op 13!");
++    assert_eq!(find_leg(&e, fresh_s.pfl, mkt), (2, 1), "fresh_s opened SHORT against s_lp");
++    // Mode 4 atomic auto-netted flip on `s_lp` (fresh_s buys 2 from s_lp -> closes 1 + flips s_lp short 1)
++    e.trade(mkt, &fresh_s, &s_lp, 4, 2);
++    assert_eq!(find_leg(&e, s_lp.pfl, mkt), (2, 1), "s_lp flipped via mode 4 cleanly");
++    assert_eq!(find_leg(&e, fresh_s.pfl, mkt), (1, 1), "fresh_s flipped via mode 4 cleanly");
++    e.check("t97-issue236-237-adl-counterparty-dust-auto-clear");
++    println!("       [t97] Issues #236 & #237 ADL 0-cap auto-clear + immediate opposite fill PASSED!");
++}
++
++/// Mirror of test 97 with the sides swapped (percolator-lean#45, builder test): a bankrupt SHORT is liquidated, the ADL hits the LONG side,
++/// the full close of a short taker leaves the long counterparty `lp_l` a 0-cap residual that must be auto-cleared in the same instruction.
++///   Short side: oi=4, raw=4, taker holds 1, other_s holds 3.   Long side: oi=4, raw=6 (after the 2-atom bankrupt-short ADL), lp_l holds 3, l_other holds 3.
++/// `taker_s` full-closes qty=1 against `lp_l`: lp_l's ceiling reduction is ceil(1*6/4)=2, rem'=1 with oi'=3, raw'=4, legCloseCap(1,3,4)=0.
++pub fn test_97b_issue236_mirror_long_counterparty_dust_full_close(elf: &[u8]) {
++    let mut e = BoringEnv::new(elf);
++    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++    let min_mm = 10u64;
++    let max_oi = 100u64;
++    send_ok(
++        &mut e.svm,
++        ix_create_market_full_ins(
++            e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
++            1_000 * POS_SCALE, 1000, 500, 100, 0, 75, max_oi, 10, 50, min_mm,
++            None, 0, None, None,
++        ),
++        &e.payer,
++        &[&e.payer, &e.admin],
++    );
++    e.markets.push(mkt);
++    e.deposit_buffer(mkt, 10 * POS_SCALE);
++
++    // 2-atom short at $1,000: a rise to $1,200 is a 400 loss (> capital 250): `bk_s` is bankrupt and the exact 6->4 ADL falls on the LONG side.
++    let bk_s = e.create_trader(100 * POS_SCALE, 250);
++    let taker_s = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let other_s = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let lp_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let l_other = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let fresh_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++
++    e.trade(mkt, &lp_l, &bk_s, 0, 2);
++    e.trade(mkt, &lp_l, &taker_s, 0, 1);
++    e.trade(mkt, &l_other, &other_s, 0, 3);
++    assert_eq!(find_leg(&e, bk_s.pfl, mkt), (2, 2));
++    assert_eq!(find_leg(&e, taker_s.pfl, mkt), (2, 1));
++    assert_eq!(find_leg(&e, other_s.pfl, mkt), (2, 3));
++    assert_eq!(find_leg(&e, lp_l.pfl, mkt), (1, 3));
++    assert_eq!(find_leg(&e, l_other.pfl, mkt), (1, 3));
++
++    let keeper = Keypair::new();
++    e.svm.airdrop(&keeper.pubkey(), 1_000_000_000).unwrap();
++    let keeper_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), 0);
++    e.update_oracle(mkt, 1_200 * POS_SCALE, 0, 0);
++    send_ok(
++        &mut e.svm,
++        ix_liquidate(e.prog_id, e.dex, mkt, bk_s.pfl, keeper_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID),
++        &e.payer,
++        &[&e.payer],
++    );
++    assert_eq!(read_u8(&e.svm, &mkt, MKT_STATUS), 0, "Market stays STATUS_ACTIVE");
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 6);
++
++    // Partial reduce on both sides leaving 0-cap dust on lp_l is still rejected with 103.
++    send_err_custom(
++        &mut e.svm,
++        ix_trade(e.prog_id, e.dex, mkt, lp_l.pfl, lp_l.kp.pubkey(), other_s.pfl, other_s.kp.pubkey(), 1, 1),
++        &e.payer,
++        &[&e.payer, &lp_l.kp, &other_s.kp],
++        103,
++        "partial reduce creating 0-cap dust on the LONG counterparty still rejected with 103",
++    );
++
++    // taker_s full-closes against lp_l: succeeds AND auto-clears lp_l's 0-cap residual in the same instruction.
++    e.trade(mkt, &lp_l, &taker_s, 1, 1);
++    assert_eq!(find_leg(&e, taker_s.pfl, mkt), (0, 0), "taker_s fully closed and freed");
++    assert_eq!(find_leg(&e, lp_l.pfl, mkt), (0, 0), "lp_l 0-cap dust auto-cleared and freed in the same ix (#237, long side)");
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 3);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 3);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 3);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 3);
++
++    // lp_l's slot is free: an opposite fill (lp_l going SHORT) succeeds without Op 13.
++    e.withdraw_all(&taker_s);
++    e.trade(mkt, &fresh_l, &lp_l, 0, 1);
++    assert_eq!(find_leg(&e, lp_l.pfl, mkt), (2, 1), "lp_l immediately opened the opposite SHORT without Op 13");
++    e.check("t97b-issue236-237-mirror-long-counterparty-dust-auto-clear");
++    println!("       [t97b] mirror: long counterparty 0-cap auto-clear + immediate opposite fill PASSED!");
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -20020,4 +20200,16 @@ mod tests {
+         let e = load_elf("percolator.so");
+         test_96_issue192_cap0_dust_clear_at_max_oi(&e);
+     }
++
++    #[test]
++    fn boring_97_issue236_adl_counterparty_dust_full_close() {
++        let e = load_elf("percolator.so");
++        test_97_issue236_adl_counterparty_dust_full_close(&e);
++    }
++
++    #[test]
++    fn boring_97b_issue236_mirror_long_counterparty_dust_full_close() {
++        let e = load_elf("percolator.so");
++        test_97b_issue236_mirror_long_counterparty_dust_full_close(&e);
++    }
+ }
