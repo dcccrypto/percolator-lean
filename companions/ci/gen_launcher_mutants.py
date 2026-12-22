@@ -3,17 +3,25 @@
 
 Every mutation site is found by the rules below, with no hand-picked list. One mutant per site and operator:
   GD  guard deleted: a statement `SolanaM.require ...`, `requireKeyEq ...`, `requireNonDup ...`, `requireUpgradeAuthority ...`,
-      `verifyPda3 / verifySplitPda / verifyBufPoolPda / verifyPushPda ...`, `requireEwmaTerms ...`, `requireAllowedOwner ...`, or an
+      `verifyPda3 / verifyCanonicalPda2 / verifySplitPda / verifyBufPoolPda / verifyPushPda ...`, `requireEwmaTerms ...`,
+      `requireAllowedOwner ...`, a call statement of any guard helper of this file (a def returning `SolanaM Unit` named check* /
+      verify* / require*, or `regDupLoop`: council lean-checklist-launcher-r1 finding 3, so every call site has its own row), or an
       early exit `if COND then return V` inside a def, becomes `pure ()` (the guard no longer rejects).
   IT  branch forced taken: the condition of any other `if COND then` / `else if COND then` inside a def becomes `true`.
   IF  branch forced not taken: same condition becomes `false`.
-Sites inside theorems, comments and docstrings are not mutated. `if h : ...` (dependent ifs) are skipped (need the proof).
+Sites inside theorems, comments and docstrings are not mutated. Dependent ifs `if h : COND then` are mutated like the others (r1
+finding 5); a variant whose proof needs `h` is refused by Lean and classed by the build.
 Usage: gen_launcher_mutants.py SRC.lean OUTDIR [--list]   writes OUTDIR/Gm<id>.lean (namespace Companions.Variants.Gm<id>) and prints
 the TSV  id  op  fn  line  text  (text = original code of the site, one line).
 """
 import re, sys, os, hashlib
 GUARDS = ('SolanaM.require','requireKeyEq','requireNonDup','requireUpgradeAuthority','verifyPda3','verifySplitPda','verifyBufPoolPda',
-          'verifyPushPda','requireEwmaTerms','requireAllowedOwner')
+          'verifyPushPda','requireEwmaTerms','requireAllowedOwner','verifyCanonicalPda2')
+HELPER_DEF = re.compile(r'^(?:@\[[^\]]*\]\s*)?def (\w+)(?:[^:=]|:(?!=))*?:\s*SolanaM Unit\s*:=', re.M | re.S)
+def guard_helpers(src):
+    """guard helpers of this file: defs returning `SolanaM Unit` named check* / verify* / require*, and `regDupLoop`"""
+    return tuple(sorted(n for n in (m.group(1) for m in HELPER_DEF.finditer(src))
+                        if n.startswith(('check', 'verify', 'require')) or n == 'regDupLoop'))
 DEF = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)?def (\w+)')
 RESET = re.compile(r'^(theorem|lemma|example|instance|structure|inductive|namespace|end |/-|open |import )')
 
@@ -50,6 +58,7 @@ def reachable(src):
 
 def sites(src):
     live = reachable(src)
+    guards = tuple(dict.fromkeys(GUARDS + guard_helpers(src)))
     lines = src.split('\n'); out = []; fn = None; i = 0; in_doc = False
     while i < len(lines):
         l = lines[i]
@@ -70,7 +79,7 @@ def sites(src):
         j = i; text = l
         while j + 1 < len(lines) and lines[j+1].strip() and not lines[j+1].lstrip().startswith('--') and (len(lines[j+1]) - len(lines[j+1].lstrip())) > ind:
             j += 1; text += '\n' + lines[j]
-        g = next((x for x in GUARDS if st.startswith(x + ' ') or st.startswith(x + '\t')), None)
+        g = next((x for x in guards if st.startswith(x + ' ') or st.startswith(x + '\t')), None)
         if g:
             # split a one-line `a; b; c` sequence
             if j == i and ';' in l:
@@ -80,7 +89,7 @@ def sites(src):
                 parts.append((cur, len(l)))
                 for a, b in parts:
                     seg = l[a:b]
-                    if seg.strip().startswith(GUARDS):
+                    if seg.strip().split(' ')[0] in guards:
                         lead = len(seg) - len(seg.lstrip()); trail = len(seg.rstrip())
                         out.append(dict(op='GD', fn=fn, line=i+1, endline=i+1, a=a + lead, b=a + trail, text=seg.strip()))
             else:
@@ -91,7 +100,7 @@ def sites(src):
         if mm and not re.match(r'^\s*(let|return)\b', l):
             out.append(dict(op='GD', fn=fn, line=i+1, endline=i+1, a=len(mm.group(1)), b=None, text=st)); i += 1; continue
         # other ifs: condition replaced
-        for mi in re.finditer(r'\bif (?!h :)', l):
+        for mi in re.finditer(r'\bif (?:h : )?', l):
             s0 = mi.end()
             # find ' then' at depth 0
             e = None

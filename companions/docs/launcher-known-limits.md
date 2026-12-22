@@ -15,12 +15,20 @@ check it. It lists limits; the claims the Launcher does make are the theorem sta
 
 ## What the Launcher moves
 
-4. **Only trade-fee rewards.** `Distribute` claims the market's `rewardAccrued` from Core (`ClaimReward`, signed by the split PDA) and pays it
-   out in the same instruction. No user deposit or position passes through the Launcher.
+4. **What `Distribute` pays out is Core's `rewardAccrued`, which is more than trade fees.** `Distribute` claims the market's `rewardAccrued`
+   from Core (`ClaimReward`, signed by the split PDA) and pays it out in the same instruction. Core credits `rewardAccrued` with the market's
+   trade-fee share and also, because the Launcher sets `insuranceAuth` to zero, with the market's `realizedPool` dust once no position has
+   positive PnL and, after the market is RESOLVED, with the market's whole `Market.insurance` (Core `sweepResolvedDust`, a653dcf
+   Percolator/Core/Kernels.lean:120-145). Core's `DepositInsurance` is permissionless, so insurance someone deposited into a Launcher market
+   is split by `Distribute` once the market resolves. Trading collateral and open positions never pass through the Launcher.
+   Every split PDA is the canonical program address of `["lspl", record]` (checked at `LaunchMarket`, theorems `verifySplitPda_ok`,
+   `verifyCanonicalPda2_offCurve` in `Companions/LauncherVerify.lean`), so the Launcher can always sign `ClaimReward` for it.
 5. **The split uses floor division.** Protocol, buffer and LP shares are floored; the creator receives the remainder (`planCreator`, theorems
    `plan_conserves`, `plan_creator_independent`). A creator's share is therefore not exactly the percentage shown when the amount is small.
-6. **The LP share is paid out over time.** One `Distribute` pays at most 1/8 of the LP bucket (`lpDripSlots` is at least 8 x `minLpLockup`: row
-   `L0.drip-below-8-lockups`; theorem `plan_drip_capped`). The part not paid stays in Core's `rewardAccrued` until a later `Distribute`; the instruction
+6. **The LP share is paid out over time.** While the LP bucket is larger than `lpDripSlots`, one `Distribute` pays at most 1/8 of it
+   (`lpDripSlots` is at least 8 x `minLpLockup`: row `L0.drip-below-8-lockups`; theorem `plan_drip_capped`). When the bucket is at most
+   the number `lpDripSlots` (the bucket in base units compared with the slot count: default 9,000, at most 216,000), one `Distribute` pays the whole bucket (`dripPay`, theorem `plan_dust_drains`).
+   The part not paid stays in Core's `rewardAccrued` until a later `Distribute`; the instruction
    fails (`birthMismatch`) unless `rewardAccrued` after the claims equals the amount it records as held.
 7. **Some shares go to the protocol owner.** When the market's status is neither ACTIVE nor WINDDOWN, the buffer share is paid to the protocol
    owner; the LP share also goes to the protocol owner unless the bound LP vault holds live shares (`planProtocol`, `planLpProto`, `toProto`).

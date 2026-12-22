@@ -222,14 +222,15 @@ async function main() {
     initPrice: 100_000_000n, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 50n,
     maxOi: 10_000_000_000n, maxStaleness: 1500n, minMm: 1000n,
   };
-  type LOpts = { badSplit?: boolean; bufferAuth?: (mkt: PublicKey) => PublicKey; insuranceAuth?: PublicKey; cfgKey?: PublicKey;
+  type LOpts = { badSplit?: boolean; splitOv?: (rec: PublicKey) => [PublicKey, number]; bufOv?: (mkt: PublicKey) => [PublicKey, number];
+    oracleOv?: (adp: PublicKey) => [PublicKey, number]; bufferAuth?: (mkt: PublicKey) => PublicKey; insuranceAuth?: PublicKey; cfgKey?: PublicKey;
     oracleAuth?: (adp: PublicKey) => PublicKey; oracleCfg?: PublicKey; oracleClass?: 0 | 1 };
   const mkLaunch = async (p: LaunchParams, opts: LOpts = {}) => {
     const rec = await newProgAcct(LP, REC_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), adp = Keypair.generate();
     const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey);
-    const [splitPda, sBump] = opts.badSplit ? deriveSplitPda(LP, stranger.publicKey) : [split, bump];
-    const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
-    const [adpAuth, oracleBump] = deriveOracleAuth(OA, adp.publicKey);
+    const [splitPda, sBump] = opts.splitOv ? opts.splitOv(rec.kp.publicKey) : opts.badSplit ? deriveSplitPda(LP, stranger.publicKey) : [split, bump];
+    const [bufPool, bufBump] = opts.bufOv ? opts.bufOv(mkt.kp.publicKey) : deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
+    const [adpAuth, oracleBump] = opts.oracleOv ? opts.oracleOv(adp.publicKey) : deriveOracleAuth(OA, adp.publicKey);
     const oracleAuth = opts.oracleAuth ? opts.oracleAuth(adp.publicKey) : adpAuth;
     const bufferAuth = opts.bufferAuth ? opts.bufferAuth(mkt.kp.publicKey) : bufPool;
     const ixs = [rec.ix, mkt.ix, launchMarket(LP, { cfg: opts.cfgKey ?? cfg.kp.publicKey, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
@@ -253,6 +254,30 @@ async function main() {
   };
   { const t = await mkLaunch({ ...params, tradeFeeBps: 4n }); await expectFail("L1.fee-below-floor", t.ixs, t.signers, LERR.feeTooLow, "tradeFeeBps 4 < launcher floor 5"); }
   { const t = await mkLaunch(params, { badSplit: true }); await expectFail("L1.foreign-split-pda", t.ixs, t.signers, LERR.badSplitPda, "rewardRecipient not derived from this record"); }
+  // council lean-checklist-launcher-r1 veto A6: every PDA fixed at LaunchMarket that a program later signs for is the canonical one
+  // (sol_try_find_program_address), so never on the ed25519 curve. A sha256-only check accepted the ~1/2 of bumps whose hash is on the
+  // curve: the market launched and activated, then every Distribute failed ("Could not create program address") and its fees froze.
+  { const pdaHash = (seeds: Buffer[], b: number, prog: PublicKey) => crypto.createHash("sha256").update(Buffer.concat([...seeds, Buffer.from([b]), prog.toBuffer(), Buffer.from("ProgramDerivedAddress")])).digest();
+    const altBump = (seeds: Buffer[], prog: PublicKey, want: "oncurve" | "noncanon"): [PublicKey, number] => {
+      let offSeen = 0;
+      for (let b = 255; b >= 1; b--) { const h = pdaHash(seeds, b, prog); const on = PublicKey.isOnCurve(h); if (!on) offSeen++;
+        if ((want === "oncurve" && on) || (want === "noncanon" && !on && offSeen === 2)) return [new PublicKey(h), b]; }
+      throw new Error(`no ${want} bump`); };
+    const le8 = (v: bigint) => { const x = Buffer.alloc(8); x.writeBigUInt64LE(v); return x; };
+    const splitSeeds = (rec: PublicKey) => [Buffer.from("lspl"), rec.toBuffer()];
+    const bufSeeds = (m: PublicKey) => BUF_DELAY > 0n ? [Buffer.from("buf_pool"), m.toBuffer(), le8(BUF_COOLDOWN), le8(BUF_DELAY)] : [Buffer.from("buf_pool"), m.toBuffer(), le8(BUF_COOLDOWN)];
+    const oracSeeds = (a: PublicKey) => [Buffer.from("orac"), a.toBuffer()];
+    { const t = await mkLaunch(params, { splitOv: (r) => altBump(splitSeeds(r), LP, "oncurve") });
+      await expectFail("L1.split-pda-oncurve", t.ixs, t.signers, LERR.badSplitPda, "split bump whose hash is ON the curve (sha256 matches the key): no program can sign for it, Distribute could never pay"); }
+    { const t = await mkLaunch(params, { splitOv: (r) => altBump(splitSeeds(r), LP, "noncanon") });
+      await expectFail("L1.split-pda-noncanonical", t.ixs, t.signers, LERR.badSplitPda, "an off-curve split bump below the canonical one: one split address per record"); }
+    { const t = await mkLaunch(params, { bufOv: (m) => altBump(bufSeeds(m), IM, "oncurve") });
+      await expectFail("L1.buffer-pool-oncurve", t.ixs, t.signers, LERR.badBufferAuth, "IM buffer pool bump on the curve: IM InitPool (PDA-signed Allocate) could never create it"); }
+    { const t = await mkLaunch(params, { oracleOv: (a) => altBump(oracSeeds(a), OA, "oncurve") });
+      await expectFail("L1.oracle-auth-oncurve", t.ixs, t.signers, LERR.badAdapter, "OracleAdapter oracleAuth bump on the curve: the adapter could never sign UpdateOracle"); }
+    { const t = await mkLaunch(params, { oracleOv: (a) => altBump(oracSeeds(a), OA, "noncanon") });
+      await expectFail("L1.oracle-auth-noncanonical", t.ixs, t.signers, LERR.badAdapter, "an off-curve oracleAuth bump below the canonical one"); }
+  }
   { const t = await mkLaunch(params, { bufferAuth: () => stranger.publicKey }); await expectFail("L1.foreign-buffer-auth", t.ixs, t.signers, LERR.badBufferAuth, "bufferAuth = a wallet (could withdraw the staker buffer)"); }
   { const t = await mkLaunch(params, { bufferAuth: (m) => deriveInsPool(IM, m, BUF_COOLDOWN, 0n, 1)[0] }); await expectFail("L1.buffer-pool-wrong-delay", t.ixs, t.signers, LERR.badBufferAuth, "bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300"); }
   { const t = await mkLaunch(params, { bufferAuth: (m) => deriveInsPool(IM, m, BUF_COOLDOWN, BUF_DELAY, 0)[0] }); await expectFail("L1.insurance-pool-as-buffer", t.ixs, t.signers, LERR.badBufferAuth, "bufferAuth = the IM *insurance* pool PDA"); }
