@@ -153,6 +153,16 @@ mut('aLIMAFTERLOAD',[(_SET,_SET.replace("else if (disc === 2) cbLimit = v;","els
 mut('aNUMPRICE',[("disc === 3 ? d.readBigUInt64LE(1) :","disc === 3 ? BigInt(Number(d.readBigUInt64LE(1))) :")],False)
 mut('zacc',[("      if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);","      if (a.length !== 0 && cbRej.length === 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);")],False)
 mut('zform',[(_LONG,"      if (d.length > need && cbRej.length === 0) bad.push(")],False)
+# council lean-custody-checklist-r1 #3: the r19-recheck mutants (rLMAXIGN, rLIMPRICED, rDISCIGN497, FACCAFTERREJ, FACCONCE, FFORMONCE) are part of the named set.
+# The ONCE mutants change only how many flags a transaction gets, so level C compares flag COUNTS (one per offending instruction), not only presence.
+_ACC = "      if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);"
+_NEEDL = "      if (d.length < need) { cbRej.push(`instruction ${i}: ComputeBudget instruction ${disc} has ${d.length} B, it needs ${need}`); return; }\n"
+mut('rLMAXIGN',[(_NEEDL,_NEEDL+"      if (d.length > 496) return;\n")],False)
+mut('rLIMPRICED',[(_NEEDL,_NEEDL+"      if (disc === 2 && d.length > 480) { bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not in its ${need}-byte form`); return; }\n")],False)
+mut('rDISCIGN497',[(_UNK,"if (d.length === 0 || disc === 0 || disc > 4) { if (d.length > 496) return; cbRej.push(")],False)
+mut('FACCAFTERREJ',[(_ACC,_ACC.replace("if (a.length !== 0)","if (a.length !== 0 && d.length > 0 && d[0] >= 1 && d[0] <= 4)"))],False)
+mut('FACCONCE',[(_ACC,"      if (a.length !== 0 && !bad.some((x) => x.includes(\"with accounts\"))) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);")],False)
+mut('FFORMONCE',[(_LONG,"      if (d.length > need && !bad.some((x) => x.includes(\"-byte form\"))) bad.push(")],False)
 # r18 cause fix: OPERATOR mutants of the whole ComputeBudget code of checkSaleTransaction (generated, not chosen): each relational, logical,
 # numeric-constant (+-1; 1024 also /2 and x2) and `return;`-deletion edit of the code (string literals and comments masked) is one mutant cbopNN.
 # Excluded as EQUIVALENT (same lands/rejected, figure and flags on every input; the reason is checked by fuzz level C passing on them):

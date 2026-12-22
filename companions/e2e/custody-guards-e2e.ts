@@ -91,7 +91,7 @@ function classOf(r: { err: any; logs: string[] | null }, preLen: number): string
 }
 
 type InPlace = { key: PublicKey; owner: PublicKey; data: Buffer };   // the real account at its real address is rewritten for one simulation, then restored
-type Pert = { id: string; pre: TransactionInstruction[]; ix: TransactionInstruction; post?: TransactionInstruction[]; refuse?: boolean; inplace?: InPlace };
+type Pert = { id: string; pre: TransactionInstruction[]; ix: TransactionInstruction; post?: TransactionInstruction[]; refuse?: boolean; inplace?: InPlace; lazy?: () => Promise<TransactionInstruction>; expect?: "ok" | "997" };
 /** in-place variants of the real account at position `idx` of `b.ix`: another owner, 8 B longer / shorter, and (offsets < flipTo) one byte flipped */
 async function inplaceCases(b: Base, idx: number, tag: string, flipTo: number): Promise<Pert[]> {
   const key = b.ix.keys[idx].pubkey; const info = (await conn.getAccountInfo(key, "confirmed"))!; const d = Buffer.from(info.data);
@@ -105,7 +105,7 @@ async function simInPlace(p: Pert): Promise<string> {
   const put = (owner: PublicKey, data: Buffer, lamports: number) => rpc("surfnet_setAccount", [ip.key.toBase58(), { lamports, data: data.toString("hex"), owner: owner.toBase58(), executable: orig.executable }]);
   const lam = Math.max(orig.lamports, await rentFor(ip.data.length));
   await put(ip.owner, ip.data, lam);
-  try { return await simulate(p); } finally { await put(orig.owner, Buffer.from(orig.data), orig.lamports); }
+  try { return await simulate(p.lazy ? { ...p, ix: await p.lazy() } : p); } finally { await put(orig.owner, Buffer.from(orig.data), orig.lamports); }
 }
 let PAYER: Keypair;
 async function simulate(p: Pert): Promise<string> {
@@ -361,6 +361,35 @@ async function main() {
       leg: { market: BTC, mode: TRADE_MODE.NETTED, takerIsLong: false, maxQty: 6_000n, limitPrice: mk - (mk * 50n) / 10_000n } });
     const last = ixs.length - 1; return { pre: ixs.slice(0, last), ix: custody.twm(CP, H(B), ixs[last]) };
   };
+  /** The Op 7 leg-cost arithmetic (council lean-custody-checklist-r1 #2): the position's first leg gets rawBasis `rb` (side long or short) in place, the commitment is
+   *  built from the portfolio as edited, the leg's committed K is `Δ` above the market's, and the sale is simulated with maxValueDrop = the exact cost (must land) and
+   *  cost - 1 (must be refused 997). cost = ceil(rb * Δ / 1e10), U64_MAX when the high word of rb * Δ is not below 1e10 - 1 (the program's saturation rule). */
+  const D10 = 10_000_000_000n, U64M = (1n << 64n) - 1n;
+  const legCost = (rb: bigint, d: bigint) => ((rb * d) >> 64n) < D10 - 1n ? (rb * d + D10 - 1n) / D10 : U64M;
+  const arithCases = async (b: Base): Promise<Pert[]> => {
+    const key = b.ix.keys[5].pubkey; const info = (await conn.getAccountInfo(key, "confirmed"))!; const d0 = Buffer.from(info.data);
+    const o = 144;                                                   // leg slot 0 (the first and only active leg of the position)
+    const rbs = [0n, 1n, 3n, 100_000n, 2_000_000_000n, 9_999_999_999n, D10, 0xFFFFFFFFn, 0x100000000n, (1n << 40n) + 7n, 10n ** 18n, 1n << 63n];
+    const dts = [1n, 2n, 5n, 7n, 100_000n, 9_999_999_999n, D10, 0xFFFFFFFFn, 1n << 40n, 2n * D10 - 4n, 2n * D10 - 2n];
+    const cases: [number, bigint, bigint][] = [];
+    for (const rb of rbs) for (const dt of dts) cases.push([1, rb, dt]);
+    for (const [rb, dt] of [[3n, 7n], [10n ** 18n, 7n], [3n, 1n << 40n], [10n ** 18n, 1n << 40n]]) cases.push([2, rb, dt]);
+    const out: Pert[] = [];
+    for (const [side, rb, dt] of cases) {
+      const data = Buffer.from(d0); data[o + 1] = side; data.writeBigUInt64LE(rb, o + 48);
+      const cost = legCost(rb, dt);
+      for (const [tag, maxDrop] of ([["eq", cost]] as [string, bigint][]).concat(cost > 0n ? [["m1", cost - 1n]] : [])) {
+        out.push({ id: `ip-arith-s${side}-rb${rb}-d${dt}-${tag}`, pre: [], ix: b.ix, inplace: { key, owner: info.owner, data }, expect: tag === "eq" ? "ok" : "997",
+          lazy: async () => {
+            const sn = await custody.snapshotPosition(conn, CP, A.rec.publicKey);
+            const c = custody.saleCommit(sn, { maxValueDrop: maxDrop, maxMarkMove: 0n, deadlineSlot: DEADLINE });
+            c.legs = c.legs.map((l, i) => (i === 0 ? { ...l, k: l.k + dt } : l));
+            return custody.transfer(CP, H(A), { portfolio: A.pfl, nftMint: A.nft, destTok: bobDestA, destOwner: bob.publicKey, commit: c });
+          } });
+      }
+    }
+    return out;
+  };
   const ctxKey = fresh();
   let CP3 = PublicKey.default;
 
@@ -408,7 +437,7 @@ async function main() {
     { name: "transfer-priced", roles: [...PREFIX, "pfl", "nftMint", "destTok", "tokProg", "destOwner", "ixSysvar", "legMkt0"],
       build: async () => xferBase(await pricedCommit()), minData: 74, dataLens: [1, 56, 57, 58, 73, 74, 75, 91, 193, 194, 210], minAccts: 11,
       peers: { ...prefixPeers, pfl: B.pfl, nftMint: B.nft, destTok: bobDestB, tokProg: P, destOwner: carol.publicKey, ixSysvar: SYSVAR_CLOCK_PUBKEY, legMkt0: BTC },
-      extras: async (b) => [...(await xferExtras(false)(b)), ...(await inplaceCases(b, 5, "pfl", 0)), ...(await inplaceCases(b, 11, "mkt", 96))] },
+      extras: async (b) => [...(await xferExtras(false)(b)), ...(await inplaceCases(b, 5, "pfl", 0)), ...(await inplaceCases(b, 11, "mkt", 96)), ...(await arithCases(b))] },
   ];
 
   /** one pass: build each form, perturb it, simulate each perturbation */
@@ -445,6 +474,10 @@ async function main() {
   for (const f of forms) check(`GV.${f.name}.valid`, base.res.get(`GD.${f.name}.valid`) === "ok", `valid ${f.name} instruction simulates ok: ${base.res.get(`GD.${f.name}.valid`)}`);
   for (const p of base.perts) if (p.refuse && !base.signerStill.has(p.id)) {
     const c = base.res.get(p.id)!; check(`GH${p.id.slice(2)}`, c !== "ok", `refused: ${c}`);
+  }
+  for (const p of base.perts) if (p.expect) {
+    const c = base.res.get(p.id)!; const want = p.expect === "ok" ? c === "ok" : c.includes("997") && c.includes("via custody");
+    check(`GA${p.id.slice(2)}`, want, `${p.expect === "ok" ? "lands at the exact cost" : "refused 997 one unit below"}: ${c}`);
   }
   const goldenOut = Object.fromEntries([...base.res.entries()].sort());
   const classes = [...new Set(Object.values(goldenOut))].sort();

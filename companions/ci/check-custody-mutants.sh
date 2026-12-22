@@ -45,7 +45,7 @@ if [ "$FAMILY" != op ]; then
   [ "$n" -gt 40 ] || { echo "FAIL: only $n mutants generated"; exit 1; }
   c=$(grep -c "^cbop" "$OUT" || true); [ "$c" -ge 60 ] || { echo "FAIL: only $c ComputeBudget operator mutants (cbop) generated"; exit 1; }
   # the fuzz itself (not only a unit row) must kill these: the council mutants of r17-r19 and cbop19 (council r19 #2: a false form flag)
-  for m in xSIGNLIM xSIGNPRICE xCAPSLACK xFIRSTBYTE xLIM0 xPRE7BIT aDISC6 aLOADMAX aTRAIL2REJ aHEAP0 rMOD512 rMOD2048 aLONGIGN aLONGVAL0 aLONG32 aDISCLONG aDISCLONGIGN aDUPZERO zacc zform cbop19; do grep -q "^$m	KILLED	.*fuzz" "$OUT" || { echo "FAIL: the fuzz does not kill $m"; exit 1; }; done
+  for m in xSIGNLIM xSIGNPRICE xCAPSLACK xFIRSTBYTE xLIM0 xPRE7BIT aDISC6 aLOADMAX aTRAIL2REJ aHEAP0 rMOD512 rMOD2048 aLONGIGN aLONGVAL0 aLONG32 aDISCLONG aDISCLONGIGN aDUPZERO zacc zform cbop19 rLMAXIGN rLIMPRICED rDISCIGN497 FACCAFTERREJ FACCONCE FFORMONCE; do grep -q "^$m	KILLED	.*fuzz" "$OUT" || { echo "FAIL: the fuzz does not kill $m"; exit 1; }; done
 fi
 if [ "$FAMILY" != named ]; then
   # the generated op family: a survivor must be listed in ci/opmut-equiv-*.tsv (key = function, line, operator, edit; the reason is read by the council)

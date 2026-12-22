@@ -220,10 +220,12 @@ async function main() {
       const what = `${cls} ${JSON.stringify(cbs.map((c) => (c.acc ? "acc:" : "") + (c.d.length > 24 ? `${c.d[0]}x${c.d.length}B` : Buffer.from(c.d).toString("hex"))))}`.slice(0, 140);
       const rejFlag = r.some((x) => x.includes(REJ)), feeFlag = r.find((x) => x.includes("the fee can reach")), unk = r.some((x) => x.includes("fee is not known"));
       const isForm = (x: string) => /-byte form/.test(x), isAcc = (x: string) => x.includes("ComputeBudget instruction with accounts");
-      const long = cbs.some((c) => c.d.length > 0 && c.d[0] >= 1 && c.d[0] <= 4 && c.d.length > NEED[c.d[0]]), withAcc = cbs.some((c) => c.acc);
+      // one flag per offending instruction (not one per transaction): the counts are compared, not only whether a flag is present
+      const nLong = cbs.filter((c) => c.d.length > 0 && c.d[0] >= 1 && c.d[0] <= 4 && c.d.length > NEED[c.d[0]]).length, nAcc = cbs.filter((c) => c.acc).length;
+      const long = nLong > 0, withAcc = nAcc > 0;
       const show = r.join(" | ").slice(0, 100);
-      if (long !== r.some(isForm)) fail("C.form-flag", `${what} :: ${show}`);
-      if (withAcc !== r.some(isAcc)) fail("C.accounts-flag", `${what} :: ${show}`);
+      if (long !== r.some(isForm) || nLong !== r.filter(isForm).length) fail("C.form-flag", `${what} :: ${show}`);
+      if (withAcc !== r.some(isAcc) || nAcc !== r.filter(isAcc).length) fail("C.accounts-flag", `${what} :: ${show}`);
       if ("rej" in ref) {
         inc("C.ref-rejected"); if (long) inc("C.ref-rejected-with-form"); if (withAcc) inc("C.ref-rejected-with-accounts");
         if (!rejFlag) fail("C.agave-rejects-not-flagged", `${ref.rej} ${what} :: ${show}`);

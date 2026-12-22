@@ -86,6 +86,41 @@ for m in re.finditer(r"(?<![A-Za-z0-9_.])requireNonDup(?= )", mask):
     muts.append(("nodup", m.start(), m.end(), "noopNonDup", src[m.start():m.end() + 30].strip()))
 muts.sort(key=lambda x: (x[1], x[2], x[3]))
 
+# ---- arithmetic family (council lean-custody-checklist-r1 #2): the value-check branches that are not guards. One mutant per operator or
+# small literal inside the bodies of the functions below (comparison, boolean, arithmetic and shift operators flipped, literals +-1, the
+# condition of an `if` negated). The body is found from the source; comments and strings are masked.
+ARITH_FNS = ["markWithin", "satAdd64", "mulHi64", "mulDiv64CeilC", "checkMarkBound", "checkLegValue", "saleValueLoop", "checkSaleValue", "giftMode", "isGift"]
+OPS = [("<=", "<"), (">=", ">"), ("==", "!="), ("!=", "=="), ("&&", "||"), ("||", "&&"), ("&&&", "|||"), ("|||", "&&&"), (">>>", "<<<"), ("<<<", ">>>")]
+def span_of(name):
+    m = re.search(r"^(?:@\[[^\]]*\] )?def " + re.escape(name) + r"(?![A-Za-z0-9_'])", mask, re.M)
+    if not m: return None
+    a = mask.index(":=", m.start()) + 2
+    e = re.compile(r"\n(?=\S)").search(mask, a)
+    return (a, e.start() if e else len(mask))
+for name in ARITH_FNS:
+    sp = span_of(name)
+    if sp is None: continue
+    a0, b0 = sp
+    body = mask[a0:b0]
+    # operators (longest first, not part of a longer token)
+    for op, rep in OPS:
+        for m in re.finditer(r"(?<![<>=!&|:\-])" + re.escape(op) + r"(?![<>=&|])", body):
+            muts.append(("arith", a0 + m.start(), a0 + m.end(), rep, op + " -> " + rep))
+    for m in re.finditer(r"(?<![<>=!&|:\-\.])<(?![<>=\-|;])", body): muts.append(("arith", a0 + m.start(), a0 + m.end(), "<=", "< -> <="))
+    for m in re.finditer(r"(?<![<>=!&|:\-\.])>(?![<>=\-])", body): muts.append(("arith", a0 + m.start(), a0 + m.end(), ">=", "> -> >="))
+    for m in re.finditer(r"(?<=\s)\+(?=\s)", body): muts.append(("arith", a0 + m.start(), a0 + m.end(), "-", "+ -> -"))
+    for m in re.finditer(r"(?<=\s)-(?=\s)", body): muts.append(("arith", a0 + m.start(), a0 + m.end(), "+", "- -> +"))
+    for m in re.finditer(r"(?<=\s)\*(?=\s)", body): muts.append(("arith", a0 + m.start(), a0 + m.end(), "+", "* -> +"))
+    for m in re.finditer(r"(?<![A-Za-z0-9_.'])([0-9]+)(?![A-Za-z0-9_.'x])", body):
+        v = int(m.group(1)); alts = {v + 1} | ({v - 1} if v > 0 else set())
+        for w in sorted(alts): muts.append(("arith", a0 + m.start(), a0 + m.end(), str(w), "%d -> %d" % (v, w)))
+    for m in re.finditer(r"0xFFFFFFFF(?![0-9A-Fa-f])", body): muts.append(("arith", a0 + m.start(), a0 + m.end(), "0xFFFFFFFE", "0xFFFFFFFF -> 0xFFFFFFFE"))
+    for m in re.finditer(r"\bif (?!_h)(.+?) then\b", body):
+        c0, c1 = m.start(1), m.end(1)
+        muts.append(("arith", a0 + c0, a0 + c1, "!(" + body[c0:c1] + ")", "if-condition negated"))
+    for m in re.finditer(r"(?<![A-Za-z0-9_])!\(", body): muts.append(("arith", a0 + m.start(), a0 + m.start() + 1, "", "! removed"))
+muts.sort(key=lambda x: (x[0] == "arith", x[1], x[2], x[3]))
+
 SHIM = ("\n@[inline] def noopKeyEq {α β γ : Type} (_a : α) (_b : β) (_e : γ) : SolanaM Unit := pure ()\n"
         "@[inline] def noopNonDup {α : Type} (_a : α) : SolanaM Unit := pure ()\n")
 
