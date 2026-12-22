@@ -8,8 +8,9 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 
 1. **Devnet only.** PushFeed is not deployed on mainnet. Markets on it are beta candidates only if it clears its gate (council PASS and a clean
    7-day devnet soak).
-2. **The program is upgradeable.** The upgrade authority can replace the ELF. Compare the on-chain bytes with the certified hash
-   (`solana program dump`, then `shasum -a 256`) before relying on it.
+2. **The program is upgradeable.** The upgrade authority can replace the ELF at once: on devnet it is a plain key held by us, with no
+   timelock and no multisig (the add/loosen timelock of claim 10 in the spec covers keys and parameters, not the program). Compare the
+   on-chain bytes with the certified hash (`solana program dump`, then `shasum -a 256`, see ci/pushfeed-elf-hashes.txt) before relying on it.
 
 ## Whose prices these are
 
