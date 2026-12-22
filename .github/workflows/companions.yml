@@ -50,6 +50,7 @@ jobs:
           python3 -I -B ci/repros-r17-r18.py
           python3 -I -B ci/test-feedrelay-evidence.py
           python3 -I -B ci/test-funding-claims.py
+          python3 -I -B ci/check-feedrelay-mutants.py
       - name: FeedRelay spec reader == GitHub's cmark-gfm on a generated Markdown corpus (markdown-it pinned in package-lock.json, cmarkgfm pinned in ci/requirements-md-oracle.txt)
         working-directory: companions
         run: |

@@ -4,7 +4,7 @@ Usage: feedrelay_mutants_table.py --mut <dir with results.tsv (build rows)> --st
   stage files: runner output `id <TAB> e2e-<suite> <TAB> KILLED|SURVIVED <TAB> detail` (ci/run-feedrelay-mutants.py, one simnet per mutant: the reference)
   batch files: the fast one-simnet drivers' tables `id <TAB> KILLED|SURVIVED|EQUIVALENT <TAB> first failing row ...` (used only when the runner has no row for that id and suite)
   equiv files: `id <TAB> EQUIVALENT <TAB> reason` (independently reviewed). A mutant killed by any stage is KILLED, whatever an equivalence file says.
-Verdict per generated mutant: KERNEL / INVALID (build stage), KILLED (first killing suite in the order main, id, cm, long, atk), EQUIVALENT, else UNKNOWN (the gate refuses it)."""
+Verdict per generated mutant: KERNEL / INVALID (build stage), KILLED (first killing suite in the order main, id, cm, ex, long, atk), EQUIVALENT, else UNKNOWN (the gate refuses it)."""
 import re, subprocess, sys, os
 C = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 a = sys.argv[1:]; mut = None; stages = []; batch = []; equiv = []
@@ -47,7 +47,7 @@ for p in equiv:
     for l in open(p):
         f = l.rstrip('\n').split('\t')
         if len(f) >= 3 and f[1] == 'EQUIVALENT' and not l.startswith('#'): eq[f[0]] = f[2]
-order = ['main', 'id', 'cm', 'long', 'atk', 'id-batch', 'cm-batch']
+order = ['main', 'id', 'cm', 'ex', 'long', 'atk', 'id-batch', 'cm-batch']
 out = []
 for r in rows:
     mid = r[0]; st, det = build.get(mid, ('UNBUILT', ''))
