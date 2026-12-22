@@ -1,0 +1,31 @@
+# Mutants of the Op 9 handler (#194 backport) against Toly's test boring_96_vault_dust_pending. Throwaway branch, never merged.
+name: mutants-194
+on:
+  push:
+    branches: [ci/mutants-194]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mutant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        id: [M00, M01, M02, M03, M04, M05, M06, M07, M08, M09, M10]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lean and Rust toolchains
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          rustup toolchain install 1.98.1 --profile minimal
+      - name: Mutant
+        run: ci/mutants/run.sh ${{ matrix.id }} | tee mutant-${{ matrix.id }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutant-${{ matrix.id }}
+          path: |
+            mutant-${{ matrix.id }}.log
+            test.log
