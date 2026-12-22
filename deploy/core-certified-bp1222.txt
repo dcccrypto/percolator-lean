@@ -1,4 +1,4 @@
-# Snapshot of percolator-lean release-src/core-bp1222 (b68c28340) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backports #194 (vault Op 9) and #236/#237 (Core kernel).
+# Snapshot of percolator-lean release-src/core-bp1222 (39deaaaa4) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backports #194 (vault Op 9) and #236/#237 (Core kernel).
 # Only percolator.so and percolator_vault.so differ from Toly's a653dcf index (a79323f1 / 593c60c7); the other four rows are his.
 # Columns: sha256  size-bytes  elf-file  lean-entrypoint
 # check-release.mjs --pin-dir <tree> re-derives this table from the Lean source and fails on any difference.
