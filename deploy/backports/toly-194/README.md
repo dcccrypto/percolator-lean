@@ -1,6 +1,6 @@
 # Backport: vault dust request pins the AMM exit (Toly #194)
 
-Not adopted yet: `release.json` is unchanged. Merging this folder changes no program.
+Merging this folder changes no program. The release set moves to these bytes in percolator-lean#47 (together with #45).
 
 **Bug in the release** (`percolator_vault.so` 593c60c7, Toly a653dcf). Bob deposits $1 in an LP vault, queues a withdrawal of
 1 share and never comes back. Alice queues 60% and the AMM exit is armed (Op 7, anyone). Alice is paid. Bob's share is still
@@ -24,8 +24,13 @@ asserted after the 515 / 600 symptom, so the release run shows the bug and not j
 
 rebuilds both ELFs from source, checks both hashes, and requires fail on release / pass on backport. CI runs the same script.
 
+**Known limits** (user docs: these are Toly's design, kept as pinned)
+- Anyone can settle a matured request at the vault's current NAV. A holder who queued and waits cannot keep the request open past its unlock slot; the payout is `min(live value, the exit cap snapshot)`.
+- A queued request can still be kept alive: a top-up on the receipt re-locks it (`lastDepositSlot`), and Op 6 + Op 5 re-queues it with a fresh timer. Each costs the holder gas and a share. So Op 9 closes the "never comes back" case, not the "keeps coming back" case. Filed upstream as percolator-lean #367. This backport does not reject deposits onto a receipt with a queued withdrawal: that closes only the top-up half (a re-queue is as cheap), and it would change the vault ELF away from Toly's pinned `abffc019` and its proofs.
+- Op 9 pays only to a token account owned by the request owner in the vault's quote mint. If that account does not exist or is closed, Op 9 fails (111/112) and the request stays; the owner (or anyone, by creating the owner's ATA) can fix it.
+- A vault that still has open positions needs the market accounts appended (as Op 3 does); our keeper settles flat vaults only.
+
 **To adopt**
-- The program grows by 5,832 bytes: a devnet upgrade needs `solana program extend` first.
-- Update the vault entry in `release.json` and the other places that pin 593c60c7 (`git grep 593c60c7`).
-- The keeper must send Op 9 for matured requests, then Op 8. The SDK stops at Op 8 today. Without a caller the fix does nothing.
-- Lite council.
+- percolator-lean#47 updates `release.json` and every place that pinned 593c60c7.
+- The program grows by 5,832 bytes: a devnet upgrade needs `solana program extend` first (steps in the release PR's UPGRADE.md).
+- The keeper sends Op 9 for matured requests, then Op 8 when `matcherCtx` is configured (percolator-oracle-keeper#573, off by default).
