@@ -23,7 +23,7 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
    fast we pause the feed.
 4. **Same code, same sources.** All pushers run our code and read similar sources. A bug shared by all pushers, or a manipulated source all of
    them read, is not caught by the quorum. Every pusher of a feed must hold the same policy (one hash on chain), so they read the same sources in
-   the same way; only the RPC endpoint and the host can differ. No automatic monitor pauses a feed today: a pause is a manual action.
+   the same way; only the RPC endpoint, the host, and the API keys and base URLs used for those same sources can differ. No automatic monitor pauses a feed today: a pause is a manual action.
 5. **Thin pools can be pushed.** For long-tail tokens the pushers read DEX pools with a 15-30 s TWAP plus aggregator APIs. Someone who moves the
    pools and the aggregators for longer than that can move our price. Open-interest caps are not sized per market yet: the push-market
    script uses one flat cap ($100,000) for every market.
@@ -35,7 +35,8 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 
 6. **No quorum, no price.** If fewer than `k` pushers post fresh agreeing prices (outage, disagreement > band, pause), the record stops updating.
    Core then treats the market as stale: once the price is older than the market's `maxStaleness` (set at creation: 600 slots, about 4 min,
-   in our push-market script; the Launcher's minimum is 300 slots, about 2 min) it becomes reduce-only and anyone may start its wind-down,
+   in our push-market script; for these markets (oracle class 0) the Launcher requires at least 316 slots, about 2 min; Core counts the age from its last
+   accepted crank, which may itself use a record up to 150 slots old) it becomes reduce-only and anyone may start its wind-down,
    which is final. This is the same rule Pyth-priced markets follow today.
 7. **A pause stops the price at once.** The guardian, the admin, or one of two pauser keys can pause feeds. A pause makes the record unreadable
    at once (the same transaction sets price and publish slot to 0), so the market goes stale as in 6. A pauser key can pause once (up to 28 feeds in that one
@@ -48,9 +49,10 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 
 9. **Loosening waits 24 hours; tightening does not.** Adding a key, lowering `k`, widening any limit, changing a market's source policy and closing
    a feed take effect only `addDelaySlots` (at least 216,000 slots, about 24 h) after they are proposed, and expire if not applied within 7 times
-   that. The guardian or the admin can cancel them. Removing a key, tightening limits and pausing take effect immediately.
+   that after the effective slot (8 delays after the proposal). The guardian or the admin can cancel them. Removing a key, tightening limits and pausing take effect immediately.
    One immediate action loosens: the guardian's RevertTighten puts back the parameters that were in force before the admin's last Tighten
-   (only that one earlier set, re-checked against the limits and the live key count; Apply and the next Tighten replace it).
+   (only that one earlier set, re-checked against the limits and the live key count). The next Tighten or an applied SetParams
+   replaces that saved set; AddKey, RemoveKey and the other proposals do not, so after them the guardian can still put it back.
 10. **The guardian can stop markets but cannot set a price.** A compromised guardian can pause feeds or remove keys, which can end push markets
     (see 6), and can RevertTighten (see 9), which lowers `k` and widens the limits back to the previous set at once. It has no instruction
     that writes a price.
@@ -63,19 +65,22 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 
 ## Wire and readers
 
-12. **Batch size on the wire.** The program accepts up to 28 entries per Post. Our pusher puts the set in its lookup table and adds no
+12. **Batch size on the wire.** The program accepts up to 28 entries per Post. Our pusher puts the set and every feed it serves in its lookup table and adds no
     compute-budget instructions, so 28 entries fit (1,201 of 1,232 bytes); with both compute-budget instructions and the set outside the table
     only 26 fit. The pusher splits batches by measured size.
 13. **A paused feed reads as "no price" only to careful readers.** Pause writes price 0 and publish slot 0. Toly's parser refuses the
     record unless a reader asks for stale data (`allowStale`); then it gets `(0, 0)` and must treat that as no price.
 14. **A closed feed's address can be reused.** CloseFeed moves all lamports out, so the account disappears. Whoever holds the feed
-    keypair (the operator who created it) could then create a new feed at the same address under another set. Nothing on chain
+    keypair (the operator who created it), together with the admin's signature (InitFeed is admin-only), could then create a new
+    feed at the same address under another set. Nothing on chain
     detects that in this version: Toly's OracleAdapter pins the feed address and its owner program, not the set, and FeedRelay and the
     Launcher cannot register a PushFeed feed yet. The planned FeedRelay/Launcher identity change (a separate PR) is designed to record the
     set at registration and refuse a changed set. Until then, close a feed only after the markets that read it are wound down.
-15. **Small key sets cannot grow.** Adding a key needs `2k > nLive + 1`, and raising `k` needs `k + 1 <= nLive`, so a 2-of-3 set (the beta
-    minimum and both devnet sets) can never add a key or raise `k`: moving to the mainnet plan of 5 keys needs a new set, new feeds and new
-    markets. If live keys fall below `k - 1`, no operation can revive the set, and feeds stay bound to their set for life.
+15. **Small key sets cannot grow.** Adding a key needs `2k > nLive + 1` and `k <= nLive + 1`; setting a new `k` (SetParams or
+    Tighten) needs, for that new `k`, `2k > nLive` and `k + 1 <= nLive`. So a 2-of-3 set (the beta minimum and both devnet sets) can never have more than 3 live keys or raise `k` (after a
+    removal it can add a replacement): moving to the mainnet plan of 5 keys needs a new set, new feeds and new markets. A set with fewer than
+    3 live keys and fewer than `k - 1` of them (e.g. `k = 3` with 1 live key) cannot be revived by AddKey or SetParams; only the guardian's
+    RevertTighten could, and only if the saved earlier `k` fits the live keys (`2k > nLive`, `k <= nLive`). Feeds stay bound to their set for life.
 16. **Units.** A feed's price is an integer in the feed's own `unitExp` (fixed at InitFeed: SOL-USD -6, JUP-USD -9, BONK-USD -12 on devnet).
     Toly's OracleAdapter reads it as-is and no reader checks `unitExp`, so a market's position unit follows it: for JUP one unit is 1,000 JUP
     and for BONK 1,000,000 BONK.
