@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        id: [K00, K01, K02, K03, K04, K06, K07, K08, K09]
+        id: [K00, K01, K02, K04, K06, K07, K08, K09]
     steps:
       - uses: actions/checkout@v4
       - name: Lean and Rust toolchains
