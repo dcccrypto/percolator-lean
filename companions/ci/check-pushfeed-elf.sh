@@ -8,8 +8,10 @@ cd "$(dirname "$0")/.."
 if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi
 ./build-pushfeed.sh | tee /tmp/elf-pushfeed.log
 grep -q "refinement   : CERTIFIED" /tmp/elf-pushfeed.log || { echo "FAIL: PushFeed ELF not CERTIFIED"; exit 1; }
-shasum -a 256 -c ci/pushfeed-elf-hashes.txt
-H=$(cut -c1-64 ci/pushfeed-elf-hashes.txt)
+# ci/pushfeed-elf-hashes.txt = "sha256  size  path" (3 columns, so not shasum -c)
+read -r H Z P < ci/pushfeed-elf-hashes.txt
+[ "$(shasum -a 256 "$P" | cut -c1-64)" = "$H" ] && [ "$(wc -c < "$P" | tr -d ' ')" = "$Z" ] || { echo "FAIL: rebuilt $P is not the pinned ELF $H ($Z B)"; shasum -a 256 "$P"; exit 1; }
+echo "ELF ok: $P = $H ($Z B)"
 [ "$(shasum -a 256 tools/scenario-harness/elfs/pushfeed.so | cut -c1-64)" = "$H" ] || { echo "FAIL: tools/scenario-harness/elfs/pushfeed.so is not the pinned ELF $H"; exit 1; }
 python3 - <<'PY'
 import subprocess, sys, re
