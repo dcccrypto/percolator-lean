@@ -120,7 +120,7 @@ async function pythFeeds(ctx, clock) {
     const py = parsePythPrice(account.data);
     if (!py || py.verLevel !== 1) { out.push(crit(C, "PYTH_INVALID", subject, `feed ${f.pda} is not a fully verified PriceUpdateV2`, { feed: f.pda })); continue; }
     const age = clock.unixTimestamp - py.publishTime, data = { feed: f.pda, ageSec: age, publishTime: py.publishTime, clockTs: clock.unixTimestamp };
-    if (py.postedSlot > clock.slot) out.push(warn(C, "PYTH_POSTED_FUTURE", subject, `posted slot ${py.postedSlot} is ahead of the clock slot ${clock.slot}`, data));
+    if (py.postedSlot > clock.slot + BigInt(th.pythFutureSlots)) out.push(warn(C, "PYTH_POSTED_FUTURE", subject, `posted slot ${py.postedSlot} is ${py.postedSlot - clock.slot} slots ahead of the clock slot ${clock.slot} (tolerance ${th.pythFutureSlots}): a forged or mis-clocked posting`, data));
     if (age >= BigInt(th.pythCritSec)) out.push(crit(C, "PYTH_STALE_CRIT", subject, `${f.name} publishTime is ${age}s old (crit at ${th.pythCritSec}s)`, data));
     else if (age >= BigInt(th.pythWarnSec)) out.push(warn(C, "PYTH_STALE_WARN", subject, `${f.name} publishTime is ${age}s old (warn at ${th.pythWarnSec}s)`, data));
     else out.push(ok(C, "PYTH_OK", subject, `${f.name} publishTime ${age}s old`, data));

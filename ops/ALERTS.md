@@ -53,7 +53,8 @@ Delivery rules (all in `alerts.mjs`, tested in `test/alerts.test.mjs`):
 | state | `STATE_REDUCE_ONLY` | WARN: ACTIVE market whose oracle age exceeds maxStaleness (opens refused, closes work) | on call | RB-2; `PRICE_STALE_PAST_MAX` carries the CRIT |
 | keeper | `KEEPER_FILE_AGE` / `KEEPER_FILE_STALE` | WARN 60 s / CRIT 120 s: keeper health file not refreshed (lean-health.sh treats > 90 s as DOWN) | on call | RB-1 |
 | keeper | `KEEPER_FILE_MISSING`, `KEEPER_FILE_CORRUPT` | CRIT | on call | RB-1 |
-| keeper | `KEEPER_CODE_DEGRADED` / `KEEPER_CODE_DOWN` | WARN code 1 / CRIT code 2,3 reported by the keeper itself | on call | RB-1 |
+| keeper | `KEEPER_CODE_DEGRADED` / `KEEPER_CODE_DOWN` | WARN code 1 / CRIT code 2,3 reported by the keeper itself. A tick that is only SLOW (no error, still running, < 3x the limit) is code 1 "tick slow"; code 2 needs 3 failed ticks in a row, or no tick completed and none running (keeper >= soak-ops 22 Dec) | on call | RB-1 |
+| freshness | `PYTH_POSTED_FUTURE` | WARN: a feed's posted slot is more than `pythFutureSlots` (25) ahead of the Clock slot read; 2-4 slots is node skew and is not reported | on call | RB-2 |
 | keeper | `KEEPER_LAST_OK_WARN` / `_CRIT` | WARN 120 s / CRIT 300 s since the last successful crank or relay tick | on call | RB-1 |
 | keeper | `KEEPER_ERRORS_WARN` / `_CRIT` | WARN 3 / CRIT 10 consecutive tick errors | on call | RB-1, RB-6 if RPC errors |
 | keeper | `KEEPER_STALE_MARKETS` | WARN: keeper reports markets with a stale oracle | on call | RB-2 |
