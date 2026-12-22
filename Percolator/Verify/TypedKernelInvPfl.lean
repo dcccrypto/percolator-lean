@@ -357,19 +357,68 @@ def reductionTail (m p q i j x y slot oiL oiS rL rS adlL adlS : UInt64) : Solana
   debitLegRaw m p i x slot
   debitLegRaw m q j y slot
 
+/-- What the guards of `bilateralReduceCore` establish about the market writes and the effective
+    reductions `x'`/`y'` it debits (#236/#237): `x'` is the requested `x`, or the whole leg
+    `rawBasis` when the counterparty closes in full and this remainder has `legCloseCap = 0`. -/
+structure ReductionFacts (s : SvmState) (m p q i j qty x y x' y' oiL oiS rL rS : UInt64) : Prop where
+  oiL_eq : oiL = s.readU64 (m + Market.oiLongOff) - qty
+  oiS_eq : oiS = s.readU64 (m + Market.oiShortOff) - qty
+  rL_eq : rL = s.readU64 (m + Market.rawBasisLongOff) - x'
+  rS_eq : rS = s.readU64 (m + Market.rawBasisShortOff) - y'
+  oiL_le : oiL ≤ rL
+  oiS_le : oiS ≤ rS
+  x_cases : x' = x ∨ x' = s.readU64 (legPtrAt p i + Leg.rawBasisOff)
+  y_cases : y' = y ∨ y' = s.readU64 (legPtrAt q j + Leg.rawBasisOff)
+  x_le_leg : x' ≤ s.readU64 (legPtrAt p i + Leg.rawBasisOff)
+  y_le_leg : y' ≤ s.readU64 (legPtrAt q j + Leg.rawBasisOff)
+  x_le_mkt : x' ≤ s.readU64 (m + Market.rawBasisLongOff)
+  y_le_mkt : y' ≤ s.readU64 (m + Market.rawBasisShortOff)
+
+open Lean Meta Elab Tactic in
+/-- Search the conjuncts of a hypothesis (up to depth `fuel`) for one defeq to `goal`. -/
+def conjFind : Nat → Expr → Expr → Expr → MetaM (Option Expr)
+  | 0, _, _, _ => return none
+  | fuel + 1, goal, pf, ty => do
+    let ty ← whnfR (← instantiateMVars ty)
+    if ← isDefEq ty goal then return some pf
+    if ty.isAppOfArity ``And 2 then
+      let a := ty.appFn!.appArg!
+      let b := ty.appArg!
+      if let some r ← conjFind fuel goal (mkApp3 (mkConst ``And.left) a b pf) a then
+        return some r
+      return ← conjFind fuel goal (mkApp3 (mkConst ``And.right) a b pf) b
+    return none
+
+open Lean Meta Elab Tactic in
+/-- Close the goal with a conjunct of a local hypothesis, whatever the conjunction nesting. -/
+elab "conj_assumption" : tactic => withMainContext do
+  let goal ← instantiateMVars (← getMainTarget)
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    unless ← isProp d.type do continue
+    if let some pf ← conjFind 12 goal d.toExpr d.type then
+      closeMainGoal `conj_assumption pf
+      return
+  throwError "conj_assumption: no conjunct matches {goal}"
+
 theorem reduction_prefix {m p q i j qty x y slot : UInt64} {req : Bool} {s t : SvmState} (room : StackRoom s 32)
     (run : bilateralReduceCore m p q i j qty x y slot req s = .ok () t) :
-    ∃ u oiL oiS rL rS adlL adlS, AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
-      adlL ≤ ADL_ONE ∧ adlS ≤ ADL_ONE ∧ reductionTail m p q i j x y slot oiL oiS rL rS adlL adlS u = .ok () t := by
+    ∃ u oiL oiS rL rS adlL adlS x' y', AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
+      adlL ≤ ADL_ONE ∧ adlS ≤ ADL_ONE ∧ reductionTail m p q i j x' y' slot oiL oiS rL rS adlL adlS u = .ok () t ∧
+      ReductionFacts s m p q i j qty x y x' y' oiL oiS rL rS := by
   unfold bilateralReduceCore at run
   simp only [← reductionTail.eq_def] at run
   svm_symexec +split run using [deriveAdl_frame, closeCap_frame]
-  all_goals exact ⟨_, _, _, _, _, _, _, by svm_step_compose, by assumption, by assumption, run⟩
+  all_goals exact ⟨_, _, _, _, _, _, _, _, _, by svm_step_compose, by assumption, by assumption, run,
+    ⟨by rfl, by rfl, by rfl, by rfl, by conj_assumption, by conj_assumption,
+     by first | exact Or.inl rfl | exact Or.inr rfl, by first | exact Or.inl rfl | exact Or.inr rfl,
+     by first | conj_assumption | exact UInt64.le_refl _, by first | conj_assumption | exact UInt64.le_refl _,
+     by conj_assumption, by conj_assumption⟩⟩
 theorem bilateralReduceCore_preserves_inv {d m pL pS : Ptr} (pfL : PFrame d m pL) (pfS : PFrame d m pS)
     (hLS : spansDisjoint pL PflOff.size pS PflOff.size) {slotL slotS : UInt64} (hiL : slotL.toNat < 8)
     (hiS : slotS.toNat < 8) {qty redL redS cur : UInt64} {req : Bool} (s s' : SvmState) (hSp : StackRoom s 112)
     (h : bilateralReduceCore m pL pS slotL slotS qty redL redS cur req s = .ok () s') : BilatInv d m pL pS s s' := by
-  obtain ⟨u, _, _, _, _, _, _, fr, long, short, tail⟩ := reduction_prefix (hSp.mono (by decide)) h
+  obtain ⟨u, _, _, _, _, _, _, _, _, fr, long, short, tail, -⟩ := reduction_prefix (hSp.mono (by decide)) h
   exact reduceTail_of_ctx pfL pfS hLS hiL hiS s u s' (Ctx.init.stackOnly (pfL.leg hiL) (fr.to_memStackOr hSp.2))
     (fr.stack.room_after hSp) ⟨long, short⟩ tail
 

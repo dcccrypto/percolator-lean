@@ -152,19 +152,18 @@ theorem mktWrite_oi_rule {β : Type} {oiL oiS rL rS adlL adlS : UInt64} {k : Sol
 
 private theorem reduction_prefix_oi {m p q i j qty x y slot : UInt64} {req : Bool} {s t : SvmState}
     (room : StackRoom s 32) (run : bilateralReduceCore m p q i j qty x y slot req s = .ok () t) :
-    ∃ u oiL oiS rL rS adlL adlS, AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
+    ∃ u oiL oiS rL rS adlL adlS x' y', AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
       oiL ≤ rL ∧ oiS ≤ rS ∧
-      TypedKernelInvPfl.reductionTail m p q i j x y slot oiL oiS rL rS adlL adlS u = .ok () t := by
-  unfold bilateralReduceCore at run
-  simp only [← TypedKernelInvPfl.reductionTail.eq_def] at run
-  svm_symexec +split run using [deriveAdl_frame, closeCap_frame]
-  all_goals exact ⟨_, _, _, _, _, _, _, by svm_step_compose, hreq_2.1, hreq_2.2, run⟩
+      TypedKernelInvPfl.reductionTail m p q i j x' y' slot oiL oiS rL rS adlL adlS u = .ok () t := by
+  obtain ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, -, -, tail, facts⟩ :=
+    TypedKernelInvPfl.reduction_prefix room run
+  exact ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, facts.oiL_le, facts.oiS_le, tail⟩
 
 theorem bilat_oi_rule {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (hi : i.toNat < 8) (hj : j.toNat < 8)
     (lo : 112 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
     StackStep s s' 112 ∧ OiStep s s' Q.m := by
-  obtain ⟨u, _, _, _, _, _, _, fr, hL, hS, tail⟩ :=
+  obtain ⟨u, _, _, _, _, _, _, _, _, fr, hL, hS, tail⟩ :=
     reduction_prefix_oi (⟨by omega, hHi⟩ : StackRoom s 32) h
   unfold TypedKernelInvPfl.reductionTail at tail
   obtain ⟨t1, st1, mk1, rest⟩ := mktWrite_oi_rule qf tail

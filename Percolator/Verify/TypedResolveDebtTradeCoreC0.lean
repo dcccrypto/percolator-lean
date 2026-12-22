@@ -28,7 +28,7 @@ theorem bilat_mk_pres {d m pL pS : Ptr} {slotL slotS qty redL redS cur : UInt64}
   have hSt : StackStep s t 112 :=
     (TypedPoolBucketTradeRules.bilat_rule (Q := ⟨d, m, fun b => cond b pL pS⟩) (b := true)
       qf hiL hiS room.1 hHi h).1
-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
+  obtain ⟨u, _, _, _, _, _, _, redL', redS', fr, _, _, tail, facts⟩ :=
     TypedKernelInvPfl.reduction_prefix ⟨by
       have := room.1
       omega, hHi⟩ h
@@ -49,11 +49,11 @@ theorem bilat_mk_pres {d m pL pS : Ptr} {slotL slotS qty redL redS cur : UInt64}
     by
       rw [hSp1]
       exact hHiU⟩
-  have hLeL : redL.toNat ≤ (Leg.read s1 (legPtrAt pL slotL)).rawBasis.toNat := by
+  have hLeL : redL'.toNat ≤ (Leg.read s1 (legPtrAt pL slotL)).rawBasis.toNat := by
     rw [hL01 slotL hiL, hL0 slotL hiL]
-    exact hLeL0
-  have hDL := debitLegRaw_debt qf.pfL hiL redL cur hRoom1 hLeL hDbL
-  have hPresL := debitLegRaw_pres qf.pfL hiL redL cur
+    exact UInt64.le_iff_toNat_le.mp facts.x_le_leg
+  have hDL := debitLegRaw_debt qf.pfL hiL redL' cur hRoom1 hLeL hDbL
+  have hPresL := debitLegRaw_pres qf.pfL hiL redL' cur
     (by
       rw [hL01 slotL hiL, hL0 slotL hiL]
       exact hActL) hRoom1 hDbL
@@ -67,11 +67,11 @@ theorem bilat_mk_pres {d m pL pS : Ptr} {slotL slotS qty redL redS cur : UInt64}
     legs_eq_of_memStackOr_avoid qf.pfS (hPresL.2.2.2.2.2.1.to_memStackOr hRoom1.2)
       (fun x hx hp => hx.elim (fun hm => not_inSpan_of_spansDisjoint qf.pfS.mp hp hm)
         (fun hl => not_inSpan_of_spansDisjoint qf.disjLS hp hl)) slotS hiS
-  have hLeS : redS.toNat ≤ (Leg.read s2 (legPtrAt pS slotS)).rawBasis.toNat := by
+  have hLeS : redS'.toNat ≤ (Leg.read s2 (legPtrAt pS slotS)).rawBasis.toNat := by
     rw [hS12, hS01 slotS hiS, hS0 slotS hiS]
-    exact hLeS0
-  have hDS := debitLegRaw_debt qf.pfS hiS redS cur hRoom2 hLeS hDbS
-  have hPresS := debitLegRaw_pres qf.pfS hiS redS cur
+    exact UInt64.le_iff_toNat_le.mp facts.y_le_leg
+  have hDS := debitLegRaw_debt qf.pfS hiS redS' cur hRoom2 hLeS hDbS
+  have hPresS := debitLegRaw_pres qf.pfS hiS redS' cur
     (by
       rw [hS12, hS01 slotS hiS, hS0 slotS hiS]
       exact hActS) hRoom2 hDbS

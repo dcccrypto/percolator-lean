@@ -103,7 +103,7 @@ theorem bilateralReduceCore_equity {d m fL fS : Ptr} (qf : QuadFrame d m fL fS)
     MktPriceBpsKEq (Market.read s' m) (Market.read s m) ∧
     MemStackOr s s' (QuadWall d m fL fS) ∧ StackStep s s' 112 ∧
     DebitLegPost s s' fL slotL ∧ DebitLegPost s s' fS slotS := by
-  obtain ⟨u, oiL', oiS', rL', rS', adlL', adlS', fr, _, _, rest⟩ :=
+  obtain ⟨u, oiL', oiS', rL', rS', adlL', adlS', redL', redS', fr, _, _, rest, -⟩ :=
     TypedKernelInvPfl.reduction_prefix (hSp.mono (by decide)) h
   have hPreMem : MemStackOr s u (fun _ => False) := fr.toSymFrame.to_memStackOr hSp.2
   have hL0 := equity_eq_of_memStackOr qf.pfL.vp hiL hPreMem (fun _ _ b => b)
@@ -148,7 +148,7 @@ theorem bilateralReduceCore_equity {d m fL fS : Ptr} (qf : QuadFrame d m fL fS)
   obtain ⟨hEqL7, hLgL7, _, hMkt7, _⟩ := debitLegRaw_equity qf.pfL hiL (hRm6.mono (by omega)) hDebL
   obtain ⟨hMidM7, hMidL7, hEkL7, hFlL7, hSdL7⟩ := debitLegRaw_fields qf.pfL hiL (hRm6.mono (by omega)) hDebL
   obtain ⟨_, hPrL, _, hAL7, hOL7, hMemL, hSpL, _⟩ :=
-    debitLegRaw_pres qf.pfL hiL redL cur hActL6 (hRm6.mono (by omega)) hDebL
+    debitLegRaw_pres qf.pfL hiL redL' cur hActL6 (hRm6.mono (by omega)) hDebL
   have hWL : MemStackOr u6 u7 (MktPflWall m fL) := hMemL.to_memStackOr hRm6.2
   have hS7 := equity_eq_of_memStackOr qf.pfS.vp hiS hWL fun _ hx hw =>
     hw.elim (not_inSpan_of_spansDisjoint qf.pfS.mp hx) (not_inSpan_of_spansDisjoint qf.disjLS hx)
@@ -158,7 +158,7 @@ theorem bilateralReduceCore_equity {d m fL fS : Ptr} (qf : QuadFrame d m fL fS)
     exact hActS
   obtain ⟨hEqS8, hLgS8, _, hMkt8, _⟩ := debitLegRaw_equity qf.pfS hiS hRm7 hDebS
   obtain ⟨hMidM8, hMidS8, hEkS8, hFlS8, hSdS8⟩ := debitLegRaw_fields qf.pfS hiS hRm7 hDebS
-  obtain ⟨_, hPrS, _, hAS8, hOS8, hMemS, hSpS, _⟩ := debitLegRaw_pres qf.pfS hiS redS cur hActS7 hRm7 hDebS
+  obtain ⟨_, hPrS, _, hAS8, hOS8, hMemS, hSpS, _⟩ := debitLegRaw_pres qf.pfS hiS redS' cur hActS7 hRm7 hDebS
   have hWS : MemStackOr u7 s' (MktPflWall m fS) := hMemS.to_memStackOr hRm7.2
   have hL8 := equity_eq_of_memStackOr qf.pfL.vp hiL hWS fun _ hx hw =>
     hw.elim (not_inSpan_of_spansDisjoint qf.pfL.mp hx)
