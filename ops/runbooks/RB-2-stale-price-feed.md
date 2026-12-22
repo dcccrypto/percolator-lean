@@ -1,5 +1,5 @@
 # RB-2 Stale or dead price feed
-**Alerts:** `PRICE_NEW_MARKET_UNSERVED` (a market first seen ACTIVE: ~5 min for its first crank; if it is still uncranked after that the normal CRIT fires: check the keeper admitted it, `run/admitted.json` and `last-discover.txt`), `PRICE_AGE_WARN/CRIT`, `PRICE_STALE_PAST_MAX`, `RELAY_SOURCE_*`, `PYTH_*`, `STATE_REDUCE_ONLY`. **Who:** on call; Decider if a market passes `maxStaleness`.
+**Alerts:** `PRICE_PAUSED_UNSERVED` (markets the keeper does not serve on purpose: raise `LEAN_DISCOVER_MAX` only if the RPC budget allows; see the rpc-gateway stats), `PRICE_NEW_MARKET_UNSERVED` (a market first seen ACTIVE: ~5 min for its first crank; if it is still uncranked after that the normal CRIT fires: check the keeper admitted it, `run/admitted.json` and `last-discover.txt`), `PRICE_AGE_WARN/CRIT`, `PRICE_STALE_PAST_MAX`, `RELAY_SOURCE_*`, `PYTH_*`, `STATE_REDUCE_ONLY`. **Who:** on call; Decider if a market passes `maxStaleness`.
 
 **Protocol guarantees (hold with no operator action)**
 - Oracle age > `maxStaleness`: opens (mode 0), liquidations and hand-offs are refused (`oracleStale` 106); **closes (mode 1 reduce) still work**; `Op 14 StartWindDown` is permissionless and moves the market to WIND-DOWN (`105 oracleNotStale` if called too early). PRODUCT.md section 3, spec "Purpose".

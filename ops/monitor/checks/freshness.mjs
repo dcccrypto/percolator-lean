@@ -1,3 +1,4 @@
+import fs from "node:fs";
 // Check (b): price freshness per market, FeedRelay source freshness, Pyth feed publish time vs the cluster clock.
 //   market oracle age  = clock.slot - Market.lastOracleSlot, compared with Market.maxStaleness (slots)
 //   relay source age   = clock.unixTimestamp - Pyth publishTime, compared with RelayCfg.maxSourceAge (seconds)
@@ -29,6 +30,10 @@ export async function checkFreshness(ctx) {
   // A market that was ACTIVE on the previous pass and is now missing from getProgramAccounts (filtered out, dropped by the node, closed) was not
   // evaluated: its price alerts must stay as they are, not RESOLVE. Needs the state file; a WARN PRICE_MARKET_VANISHED says what happened.
   out.notEvaluated = [];
+  // The keeper serves only a capped set of relay markets (LEAN_DISCOVER_MAX; devnet 22 Dec: one free RPC budget). A relay market that is NOT in its served file is PAUSED on purpose: one WARN, not a CRIT per market.
+  const servedFile = ctx.opts?.servedFile ?? process.env.MONITOR_SERVED_FILE, paused = [];
+  let served = null;
+  if (servedFile) { try { const j = JSON.parse(fs.readFileSync(servedFile, "utf8")); const ms = (Array.isArray(j) ? j : j.markets ?? []).map((x) => x.market ?? x).filter((x) => typeof x === "string"); if (ms.length) served = new Set(ms); } catch { /* unreadable: no pause logic, every market is judged */ } }
   const seenState = ((ctx.state.freshness ??= {}).seen ??= {}), bornState = (ctx.state.freshness.born ??= {}), srcState = (ctx.state.freshness.src ??= {}); // srcState: market -> the source subject its relay reads
   for (const { label, dex } of ctx.cfg.dexes) {
     const { markets } = await ctx.markets(dex);
@@ -51,6 +56,7 @@ export async function checkFreshness(ctx) {
       const pct = Number((age * 1000n) / ms) / 10;
       let warnSlots = BigInt(Math.floor(Number(ms) * th.priceWarnFrac));
       if (relay) { const hb = holdSlots(ms) + ms / 20n; if (hb > warnSlots) warnSlots = hb; }
+      if (served && relay && !served.has(m.pubkey)) { paused.push({ subject, ageSlots: age, maxStaleness: ms }); continue; }
       const critAge = frac(age, ms, th.priceCritFrac);
       if (young && (age > ms || critAge)) out.push(warn(C, "PRICE_NEW_MARKET_UNSERVED", subject, `new market (first seen ${clock.slot - BigInt(bornState[m.pubkey])} slots ago): oracle age ${age} slots is ${pct}% of maxStaleness ${ms} and no crank has landed yet; becomes CRIT if still uncranked after ${th.newMarketGraceSlots} slots`, data));
       else if (age > ms) out.push(crit(C, "PRICE_STALE_PAST_MAX", subject, `oracle age ${age} slots > maxStaleness ${ms} (${pct}%): opens refused, Op 14 StartWindDown is permissionless now`, data));
@@ -59,6 +65,7 @@ export async function checkFreshness(ctx) {
       else fresh++;
       if (relay && !relayChecked.has(relay.pubkey)) { relayChecked.add(relay.pubkey); relayRes.push(...(await relaySource(ctx, relay, subject, clock))); }
     }
+    if (paused.length) out.push(warn(C, "PRICE_PAUSED_UNSERVED", `${label}/unserved`, `${paused.length} relay market(s) are PAUSED: not in the keeper's served set (${servedFile}), not cranked on purpose, their oracle is stale by design (${paused.slice(0, 6).map((p) => p.subject.split("/")[1]).join(", ")}${paused.length > 6 ? ", ..." : ""}); they are served again when the cap is raised or they get open interest`, { count: paused.length, markets: paused.slice(0, 20).map((p) => ({ subject: p.subject, ageSlots: p.ageSlots })) })); 
     for (const [pk, subject] of Object.entries(prevSeen)) {
       if (pk in nowSeen || markets.some((m) => m.pubkey === pk)) continue; // still there (maybe no longer ACTIVE: that is a state change the state check reports)
       out.push(warn(C, "PRICE_MARKET_VANISHED", subject, `market ${pk} was ACTIVE on the previous pass but is not in the getProgramAccounts answer for Dex ${dex.slice(0, 8)}: its freshness was not evaluated and its price alerts are left as they are (RPC filtering a result out, or the account is gone)`, { market: pk, dex }));

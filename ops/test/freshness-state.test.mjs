@@ -119,3 +119,22 @@ test("a NEW market (first seen on a warm state) that is already stale is WARN PR
   const cold = codes(await checkFreshness(makeCtx({ rpc, cfg: manifestFor(), state: {}, opts: {} })));
   assert.ok(cold.includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"), cold.join());
 });
+
+test("a relay market that is NOT in the keeper's served file is PAUSED: one WARN PRICE_PAUSED_UNSERVED, no CRIT; served markets are judged as before; unreadable file = no pause logic", async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const { rpc, ids } = healthyStack(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), "served-"));
+  // M1 is the relay market in healthyStack: make it stale, then serve / not serve it
+  setAge(rpc, ids, "M1", 700);
+  const run = async (servedFile) => codes(await checkFreshness(makeCtx({ rpc, cfg: manifestFor(), state: {}, opts: servedFile ? { servedFile } : {} })));
+  const base = await run();
+  const relayStale = base.find((c) => c.includes("PRICE_STALE_PAST_MAX") && c.includes("market-1"));
+  assert.ok(relayStale, base.join());
+  const f = path.join(dir, "relay.json");
+  fs.writeFileSync(f, JSON.stringify({ program: "x", markets: [{ market: "SomeOtherMarket1111111111111111111111111111111" }] }));
+  const paused = await run(f);
+  assert.ok(!paused.some((c) => c.startsWith("CRIT:") && c.includes("market-1")), paused.join());
+  assert.ok(paused.some((c) => c.includes("WARN:PRICE_PAUSED_UNSERVED")), paused.join());
+  fs.writeFileSync(f, JSON.stringify({ markets: [{ market: ids.M1 }] }));
+  assert.ok((await run(f)).includes(relayStale), "served: judged as before");
+  fs.writeFileSync(f, "not json"); assert.ok((await run(f)).includes(relayStale), "unreadable file: judged as before");
+});
