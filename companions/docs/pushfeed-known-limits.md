@@ -18,15 +18,19 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
    price per market. The program publishes the lower median of the fresh posts only when at least `k` posts are fresh and at least `k` of them
    agree within `bandBps` (at most 1 %) of that median. With fewer than `k` dishonest keys the published price is within the band of an honest
    post; with dishonest posts a strict minority of the fresh posts it lies between two honest prices. **If `k` or more keys are compromised, they
-   set the price.** What then bounds the damage is each market's per-slot price clamp in Core (`maxMoveBps`, chosen when the market is
-   created: our push-market script uses 20 bps; neither PushFeed nor the Launcher enforces that number, the Launcher allows up to 100) and how
-   fast we pause the feed.
+   set the price.** For a market with open positions, what then bounds the damage is the market's per-slot price clamp in Core (`maxMoveBps`,
+   chosen when the market is created: the devnet soak-market script `e2e/pushfeed-soak-markets.ts` defaults to 20 bps; neither PushFeed nor
+   the Launcher enforces that number, the Launcher allows up to 100) and how fast we pause the feed. A market with no open interest takes the
+   feed price at once (Toly's adapter snaps an empty market's mark to the record), so the first trader into an empty market trades at the
+   attackers' price.
 4. **Same code, same sources.** All pushers run our code and read similar sources. A bug shared by all pushers, or a manipulated source all of
-   them read, is not caught by the quorum. Every pusher of a feed must hold the same policy (one hash on chain), so they read the same sources in
-   the same way; only the RPC endpoint, the host, and the API keys and base URLs used for those same sources can differ. No automatic monitor pauses a feed today: a pause is a manual action.
+   them read, is not caught by the quorum. Our pusher refuses a market unless its local policy file hashes to the feed's on-chain policy hash, so
+   our pushers read the same sources in the same way; only the RPC endpoint, the host, and the API keys and base URLs used for those same
+   sources can differ. The program itself checks only a 4-byte tag of that hash on each post, so a key running other software can post
+   with a matching tag. No automatic monitor pauses a feed today: a pause is a manual action.
 5. **Thin pools can be pushed.** For long-tail tokens the pushers read DEX pools with a 15-30 s TWAP plus aggregator APIs. Someone who moves the
-   pools and the aggregators for longer than that can move our price. Open-interest caps are not sized per market yet: the push-market
-   script uses one flat cap ($100,000) for every market.
+   pools and the aggregators for longer than that can move our price. Open-interest caps are not sized per market yet: the devnet
+   soak-market script defaults to one flat cap ($100,000) for every market.
    **One moved source can stop a long-tail market.** A pusher posts nothing for a market whose fresh sources disagree by more than the policy's
    `maxSpreadBps` (200 bps for long-tail). The test includes every fresh source, so holding one pinned pool just over 2 % away (longer than its
    TWAP) stops all pushers for that market even when the other sources agree. Held past the market's staleness limit, this leads to 6.
@@ -35,7 +39,7 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 
 6. **No quorum, no price.** If fewer than `k` pushers post fresh agreeing prices (outage, disagreement > band, pause), the record stops updating.
    Core then treats the market as stale: once the price is older than the market's `maxStaleness` (set at creation: 600 slots, about 4 min,
-   in our push-market script; for these markets (oracle class 0) the Launcher requires at least 316 slots, about 2 min; Core counts the age from its last
+   by default in the devnet soak-market script; for these markets (oracle class 0) the Launcher requires at least 316 slots, about 2 min; Core counts the age from its last
    accepted crank, which may itself use a record up to 150 slots old) it becomes reduce-only and anyone may start its wind-down,
    which is final. This is the same rule Pyth-priced markets follow today.
 7. **A pause stops the price at once.** The guardian, the admin, or one of two pauser keys can pause feeds. A pause makes the record unreadable
@@ -47,18 +51,22 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 
 ## Governance
 
-9. **Loosening waits 24 hours; tightening does not.** Adding a key, lowering `k`, widening any limit, changing a market's source policy and closing
+9. **Most loosening waits 24 hours; tightening does not.** Adding a key, lowering `k`, widening any limit, changing a market's source policy and closing
    a feed take effect only `addDelaySlots` (at least 216,000 slots, about 24 h) after they are proposed, and expire if not applied within 7 times
-   that after the effective slot (8 delays after the proposal). The guardian or the admin can cancel them. Removing a key, tightening limits and pausing take effect immediately.
-   One immediate action loosens: the guardian's RevertTighten puts back the parameters that were in force before the admin's last Tighten
+   that after the effective slot (8 delays after the proposal). The guardian or the admin can cancel them. Removing a key, Tighten (no parameter looser; it also cancels a pending AddKey or
+   SetParams) and pausing take effect immediately. A tightening SetParams still waits the delay.
+   Three immediate actions loosen: unpausing a feed (admin or guardian), SetPausers (the guardian replaces both pauser keys and re-arms
+   them), and the guardian's RevertTighten, which puts back the parameters that were in force before the admin's last Tighten
    (only that one earlier set, re-checked against the limits and the live key count). The next Tighten or an applied SetParams
    replaces that saved set; AddKey, RemoveKey and the other proposals do not, so after them the guardian can still put it back.
 10. **The guardian can stop markets but cannot set a price.** A compromised guardian can pause feeds or remove keys, which can end push markets
-    (see 6), and can RevertTighten (see 9), which lowers `k` and widens the limits back to the previous set at once. It has no instruction
-    that writes a price.
+    (see 6); it can also unpause a feed that was paused for a reason, replace the pauser keys, and RevertTighten (see 9), which puts back
+    the `k` and limits saved before the last Tighten at once (a lower `k` only if that Tighten raised it). It has no instruction that writes
+    a price.
 11. **The source policy is a hash.** On chain each feed stores the sha256 of its source policy. A pusher serves a market only if a
-    policy file in its local policy directory hashes to that on-chain value; the files are not signed, so whoever can write that directory on a
-    pusher host decides which matching policy it serves (it cannot serve one with a different hash). The policy text itself is not on chain.
+    policy file in its local policy directory hashes to that on-chain value, so a file there cannot change what it serves, only stop it
+    (by its removal). Not covered by the hash and not signed: the pusher code and its environment (source base URLs, the pool RPC, the shared
+    source cache directory), so whoever controls a pusher host controls the data its key posts. The policy text itself is not on chain.
     **A policy change is not instant for posts already made.** After a SetPolicy is applied, posts made under the old policy still count
     until they age out (`maxAgeSlots` / `maxAgeSecs`, at most 100 slots / 60 s), so the first records under the new policy hash can be computed
     from old-policy prices.

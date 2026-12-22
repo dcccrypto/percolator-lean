@@ -21,7 +21,9 @@ The certified ELF is tied to the Lean program by lean-svm `--certify` (strict lo
 | the loops compute the model's counts, lower median, minimum, band set and fresh posts | `cntLeLoop_ok`, `medLoop_ok`, `lowerMedianU_ok`, `minLoop_ok`, `collectLoop_ok`, `bandLoop_ok` | PushFeedVerify |
 | a successful aggregation writes exactly `aggregate` of the stored posts, or writes nothing when `aggregate` is none | `aggregateFeed_refines` | PushFeedVerify |
 
-So every model theorem below holds for the record the program writes. That covers the whole aggregation path.
+So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, under the hypotheses of `aggregateFeed_refines`
+(scratch below the stack pointer and the account data, no address wrap, `bandBps` and `confCapBps` at most 1e4). The paused-feed gate is in
+`postOne`, outside that theorem (claim 13). Claims 7-14 are about the handlers.
 
 ## Claims
 
@@ -54,13 +56,16 @@ So every model theorem below holds for the record the program writes. That cover
    PROVEN: `post_frame`, `postOne_frame`, `aggregateFeed_frame`.
 10. **Timelocked loosening.** AddKey, SetParams, SetPolicy and CloseFeed are proposed with `effectiveSlot = now + addDelaySlots`
     (216,000 slots ≈ 24 h on devnet). They apply only for `now ≥ effectiveSlot` and before `effectiveSlot + 7·delay`.
-    PROVEN: `propose_sets_effective`, `apply_needs_delay`. TESTED: Q5, Q6, Q14, Q15, P1, P2.
+    PROVEN per handler: `propose_sets_effective` (Propose writes the effective slot), `apply_needs_delay` (Apply requires the window).
+    Not proved: that no other handler changes the pending block or `addDelaySlots` in between (UNRESOLVED in the proof report; by
+    inspection none does). TESTED: Q5, Q6, Q14, Q15, P1, P2.
 11. **Immediate tightening.** These act at once:
     - RemoveKey (admin or guardian);
-    - Tighten (admin; every parameter tighter, `k ≤ nLive − 1`);
+    - Tighten (admin; no parameter looser, in the canon, `nLive ≥ 3` and `k + 1 ≤ nLive`; it also cancels a pending AddKey or SetParams);
     - RevertTighten (guardian). This one loosens: it puts back the parameters from before the admin's last Tighten at once (known
       limits 9 and 10);
     - pause.
+    Unpause (admin or guardian) and SetPausers (guardian) also act at once, and they loosen (known limit 9).
     TESTED: Q4, Q11, Q16, Q17.
 12. **Key invariants.** Every handler that writes keys or `k` keeps the live keys pairwise distinct and `2k > nLive`.
     - InitSet, SetParams and Tighten also keep `k ≤ nLive − 1`, so one pusher down does not stop the feed.
@@ -82,4 +87,5 @@ So every model theorem below holds for the record the program writes. That cover
 - Every batch size on the wire. The program allows 28 entries; whether 28 fit depends on the transaction shape (known limit 12), and the
   pusher splits batches by transaction size.
 - Cross-handler invariants, e.g. "nLive = live count" over any sequence of calls (UNRESOLVED in the proof report). The S3 differential
-  run checks them on 300 random sequences: 11,913 steps, 0 mismatches.
+  run checks the feed state and the key entries (live, generation) against the model after random Post / RemoveKey / pause steps
+  (300 seeds, 11,913 landed steps, 0 mismatches); it does not exercise nLive or the other handlers.
