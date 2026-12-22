@@ -1,20 +1,23 @@
-# Launcher mutants (PROD-052 checklist item 4): e2e kill evidence, 21 Dec 2026
-# Mutant set: ci/gen_launcher_mutants.py on Companions/Launcher.lean (593 sites, generated before any review); table: ci/launcher-mutants.tsv
-# Run: dev simnet (surfpool 1.10.0, live mainnet feature set) via e2e/dev-run.sh; each suite once on the head ELF f8089e56 (must be green), then on each mutant ELF (must fail the named row). Not run in CI (needs surfpool).
-classes	EQUIVALENT-ARG=40 EQUIVALENT-ELF=9 KILLED-COMPILER=22 KILLED-PROOF=70 KILLED-SUITE=452
+# Launcher mutants (PROD-052 checklist item 4): e2e kill evidence, 22 Dec 2026 (lane launcher-bumpfix, council lean-checklist-launcher-r1 findings 1, 3, 5)
+# Mutant set: ci/gen_launcher_mutants.py on Companions/Launcher.lean (632 sites: every require, guard-helper call and if, incl. dependent ifs); table: ci/launcher-mutants.tsv
+# Run: dev simnet (surfpool 1.10.0, live mainnet feature set) via e2e/dev-run.sh; each suite on the head ELF c0377405 (must be green, run one suite at a time), then on each mutant ELF
+# (must fail a named row). Rows that assert deltas on Toly's shared Dex / BTC adapter or Activate timing (D2.dex-buckets, T3.adapter-crank, A0.pool-not-created, A2.activated)
+# move when runs share one simnet; a run failing only those rows is not counted as a kill. Not run in CI (needs surfpool).
+classes	EQUIVALENT-ARG=43 EQUIVALENT-ELF=9 KILLED-COMPILER=22 KILLED-PROOF=72 KILLED-SUITE=486
 
-suite A	launcher-alias-e2e.ts	head ELF: LAUNCHER ALIAS E2E: 72 ok / 0 failed	mutants first killed here: 79
-suite GA	launcher-guards-GA-e2e.ts	head ELF: LAUNCHER GA E2E: 53 ok / 0 failed	mutants first killed here: 44
-suite GB	launcher-guards-GB-e2e.ts	head ELF: LAUNCHER GUARDS GB E2E: 39 ok / 0 failed	mutants first killed here: 36
-suite GC	launcher-guards-GC-e2e.ts	head ELF: LAUNCHER GC E2E: 91 ok / 0 failed	mutants first killed here: 40
-suite GD1	launcher-guards-GD1-e2e.ts	head ELF: LAUNCHER GD1 E2E: 46 ok / 0 failed	mutants first killed here: 46
-suite GD2	launcher-guards-GD2-e2e.ts	head ELF: LAUNCHER GD2 E2E: 32 ok / 0 failed	mutants first killed here: 39
-suite GD3	launcher-guards-GD3-e2e.ts	head ELF: LAUNCHER GD3 E2E: 46 ok / 0 failed	mutants first killed here: 36
-suite GE1	launcher-guards-GE1-e2e.ts	head ELF: LAUNCHER GE1 E2E: 21 ok / 0 failed	mutants first killed here: 25
-suite GE2	launcher-guards-GE2-e2e.ts	head ELF: LAUNCHER GE2 E2E: 42 ok / 0 failed	mutants first killed here: 41
-suite GF1	launcher-guards-GF1-e2e.ts	head ELF: LAUNCHER GF1 E2E: 34 ok / 0 failed	mutants first killed here: 31
-suite GF2	launcher-guards-GF2-e2e.ts	head ELF: LAUNCHER GF2 E2E: 28 ok / 0 failed	mutants first killed here: 29
-suite L	launcher-e2e.ts	full run on the head ELF in e2e/out/launcher-r18-summary.txt	mutants first killed here: 6
+suite A	launcher-alias-e2e.ts	head ELF c0377405: ok=72 / 0 failed	mutants killed here: 79
+suite GA	launcher-guards-GA-e2e.ts	head ELF c0377405: ok=53 / 0 failed	mutants killed here: 48
+suite GB	launcher-guards-GB-e2e.ts	head ELF c0377405: ok=50 / 0 failed	mutants killed here: 46
+suite GC	launcher-guards-GC-e2e.ts	head ELF c0377405: ok=91 / 0 failed	mutants killed here: 40
+suite GD1	launcher-guards-GD1-e2e.ts	head ELF c0377405: ok=46 / 0 failed	mutants killed here: 46
+suite GD2	launcher-guards-GD2-e2e.ts	head ELF c0377405: ok=32 / 0 failed	mutants killed here: 39
+suite GD3	launcher-guards-GD3-e2e.ts	head ELF c0377405: ok=46 / 0 failed	mutants killed here: 36
+suite GE1	launcher-guards-GE1-e2e.ts	head ELF c0377405: ok=21 / 0 failed	mutants killed here: 25
+suite GE2	launcher-guards-GE2-e2e.ts	head ELF c0377405: ok=42 / 0 failed	mutants killed here: 41
+suite GF1	launcher-guards-GF1-e2e.ts	head ELF c0377405: ok=38 / 0 failed	mutants killed here: 35
+suite GF2	launcher-guards-GF2-e2e.ts	head ELF c0377405: ok=28 / 0 failed	mutants killed here: 29
+suite L	launcher-e2e.ts	head ELF c0377405: ok=121 / 0 failed	mutants killed here: 22
 
-independent re-run: 45 KILLED-SUITE rows drawn at random (seed 1221) from the suites above were re-run on their mutant ELFs by the lead; all 45 failed the named row. (One earlier pass of the same sample showed 572GD as not failing once; 8 reruns incl. interleaved with other suites all failed it: treated as a transient simulator blip.)
-duplicate mutant ELFs (136IF/137GD, 293IF/294GD, 302IF/303GD, 321IF/322GD) share one run; EQUIVALENT-ELF mutants build a byte-identical ELF.
+confirmation re-run on the final test files: every kill attributed to GB, GF1 or L (98; the 81 GB/GF1 ones again after the last edit of those files) and 45 more drawn at random (seed 1222) from the other suites;
+each failed a row other than the four above (the table row in all 81 GB/GF1 re-runs). Raw stdout of every run: lane launcher-bumpfix mut/raw/ (not committed).
+duplicate mutant ELFs (143IF/144GD, 310IF/311GD, 319IF/320GD, 338IF/339GD, 377IF/378GD) share one run; EQUIVALENT-ELF mutants build a byte-identical ELF.

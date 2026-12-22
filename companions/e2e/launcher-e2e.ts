@@ -277,6 +277,14 @@ async function main() {
       await expectFail("L1.oracle-auth-oncurve", t.ixs, t.signers, LERR.badAdapter, "OracleAdapter oracleAuth bump on the curve: the adapter could never sign UpdateOracle"); }
     { const t = await mkLaunch(params, { oracleOv: (a) => altBump(oracSeeds(a), OA, "noncanon") });
       await expectFail("L1.oracle-auth-noncanonical", t.ixs, t.signers, LERR.badAdapter, "an off-curve oracleAuth bump below the canonical one"); }
+    // the canonical ADDRESS with another bump byte: the launcher stores the ix bump and signs with it later, so the byte must equal the derived bump too
+    const wrongByte = ([k, b]: [PublicKey, number]): [PublicKey, number] => [k, b > 1 ? b - 1 : 255];
+    { const t = await mkLaunch(params, { splitOv: (r) => wrongByte(deriveSplitPda(LP, r)) });
+      await expectFail("L1.split-bump-byte-mismatch", t.ixs, t.signers, LERR.badSplitPda, "canonical split address with bump byte canonical-1: the stored byte would sign for another (or no) address"); }
+    { const t = await mkLaunch(params, { bufOv: (m) => wrongByte(deriveInsPool(IM, m, BUF_COOLDOWN, BUF_DELAY, 1)) });
+      await expectFail("L1.buffer-bump-byte-mismatch", t.ixs, t.signers, LERR.badBufferAuth, "canonical IM buffer pool address with bump byte canonical-1"); }
+    { const t = await mkLaunch(params, { oracleOv: (a) => wrongByte(deriveOracleAuth(OA, a)) });
+      await expectFail("L1.oracle-bump-byte-mismatch", t.ixs, t.signers, LERR.badAdapter, "canonical oracleAuth address with bump byte canonical-1"); }
   }
   { const t = await mkLaunch(params, { bufferAuth: () => stranger.publicKey }); await expectFail("L1.foreign-buffer-auth", t.ixs, t.signers, LERR.badBufferAuth, "bufferAuth = a wallet (could withdraw the staker buffer)"); }
   { const t = await mkLaunch(params, { bufferAuth: (m) => deriveInsPool(IM, m, BUF_COOLDOWN, 0n, 1)[0] }); await expectFail("L1.buffer-pool-wrong-delay", t.ixs, t.signers, LERR.badBufferAuth, "bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300"); }

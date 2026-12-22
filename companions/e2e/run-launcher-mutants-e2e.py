@@ -7,7 +7,7 @@ OUT.tsv rows: ID<TAB>KILLED|GREEN|INFRA<TAB>rows<TAB>seconds<TAB>suite.   --base
 Each batch runs under `heavy run` (the shared capacity gate)."""
 import sys, os, subprocess, threading, queue
 W = os.environ.get('C') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-H = os.path.expanduser('~'); HEAD_ELF = os.environ.get('HEAD_ELF', f'{W}/build/percolator_launcher_f8089e56.so')
+H = os.path.expanduser('~'); HEAD_ELF = os.environ.get('HEAD_ELF', f'{W}/build/percolator_launcher_c0377405.so')
 def testfile(s): return 'launcher-e2e.ts' if s == 'L' else 'launcher-alias-e2e.ts' if s == 'A' else ('launcher-funding-longrun-e2e.ts' if s == 'FL' else f'launcher-findings{s[1:]}-e2e.ts')
 def main():
     a = sys.argv[1:]; idf, elfd, outp = a[0], a[1], a[2]; opt = lambda k, d: a[a.index(k) + 1] if k in a else d

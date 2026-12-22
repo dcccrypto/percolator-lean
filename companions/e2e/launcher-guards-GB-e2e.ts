@@ -15,7 +15,7 @@ import { deriveOracleAuth } from "../../work/percolator-cli-local/src/lean/instr
 import { deriveInsPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
 import { MARKET_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import {
-  LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, unverifyMark, registerFeed,
+  LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, unverifyMark, registerFeed, activate, bindVault, unverify,
   FEED_REGISTRY_SIZE, LaunchParams, PYTH_PUSH_PROGRAM, PYTH_RECEIVER,
 } from "../client/launcher.js";
 
@@ -113,6 +113,7 @@ async function main() {
 
   // ---------------- control + record / account guards (handleLaunchMarket :1992-1999)
   await simRow("GB.launch.control-ok", [lix(A, base)], sg, null, "class-0 launch, cfg without gate, all inputs valid (9 accounts)");
+  await simRow("GB.launch.delay0-pool-ok", [lix(D0, base)], sg, null, "control on cfg D0 (buffer delay 0): the buffer pool is the 3-seed IM PDA (no delay seed) and the launch passes");
   await simRow("GB.launch.cfg-readonly", [lix(A, base, { keys: (k) => { k[0].isWritable = false; } })], sg, "InvalidAccountData", "cfg passed read-only");
   await simRow("GB.launch.rec-not-signer", [lix(A, base, { keys: (k) => { k[1].isSigner = false; } })], sg, "MissingRequiredSignature", "record account not a signer");
   await simRow("GB.launch.rec-readonly", [lix(A, base, { keys: (k) => { k[1].isWritable = false; } })], sg, "InvalidAccountData", "record account read-only");
@@ -178,6 +179,15 @@ async function main() {
     await dist("GB.dist.market-wrong-owner", await cloneMkt(SystemProgram.programId), "IllegalOwner", "market (right size, magic, ids) owned by the System program, not Core");
     await dist("GB.dist.market-wrong-size", await cloneMkt(P, (b) => Buffer.concat([b, Buffer.alloc(8)])), "InvalidAccountData", "market owned by Core, 8 bytes longer than MktOff.size");
     await dist("GB.dist.market-wrong-magic", await cloneMkt(P, (b) => { b.writeUInt32LE(0, 0); return b; }), PERR.invalidMagic, "market owned by Core, right size, magic zero"); }
+    // checkRec at Distribute (r1 finding 3 call site): a record bound to another cfg (D0) passed with cfg A is refused 904
+    await (async () => { const mkt = await cloneMkt(P); const rec = await cloneRec(mkt, (b) => { D0.kp.publicKey.toBuffer().copy(b, RO.cfg); }); const rk = () => Keypair.generate().publicKey;
+      await simRow("GB.dist.record-of-other-cfg", [distribute(LP, { cfg: A.kp.publicKey, record: rec, percolator: P, dex: DEX, market: mkt, splitPda: SPLIT, mint: MINT, dexVault: rk(), protocolTok: rk(), creatorTok: rk(), tokenProgram: rk(), bufTok: rk(), lpPortfolio: rk(), lpVault: rk() })], [],
+        LERR.cfgMismatch, "record whose cfg field is D0, distributed under cfg A: refused (904)"); })();
+    // checkCfg at Distribute (r1 finding 3 call site): a cfg left by an earlier Launcher version (same size and magic, version byte one lower) with its record is refused 1092
+    { const oc = Keypair.generate().publicKey; const cb = Buffer.from(await acct(A.kp.publicKey)); cb[4] = cb[4] - 1; await setRawAccount(oc, LP, cb);
+      const mkt = await cloneMkt(P); const rec = await cloneRec(mkt, (b) => { oc.toBuffer().copy(b, RO.cfg); }); const rk = () => Keypair.generate().publicKey;
+      await simRow("GB.dist.cfg-old-version", [distribute(LP, { cfg: oc, record: rec, percolator: P, dex: DEX, market: mkt, splitPda: SPLIT, mint: MINT, dexVault: rk(), protocolTok: rk(), creatorTok: rk(), tokenProgram: rk(), bufTok: rk(), lpPortfolio: rk(), lpVault: rk() })], [],
+        LERR.badVersion, `cfg clone with version ${cb[4]} (launcher-owned, same size and magic) and a record bound to it: refused (1092), not distributed`); }
 
   // ---------------- pda3Eq (UnverifyMark, 3-account form: marketBound false strips `verified`; true on a live mark refuses 1097)
   { const [, ob] = deriveOracleAuth(OA, real.adp); const cur = BigInt(await conn.getSlot("confirmed"));
@@ -186,7 +196,33 @@ async function main() {
       const rec = await cloneRec(mkt, (b) => { b[RO.rec] = 1; b[RO.oracleBump] = ob; });
       await simRow(id, [unverifyMark(LP, { cfg: A.kp.publicKey, record: rec, market: mkt })], [], want, why); };
     await um("GB.unverifymark.oracle-auth-bound-live", null, LERR.stillValid, "market whose oracleAuth is the OA PDA of the record's adapter cfg, live mark: not strippable (1097)");
-    await um("GB.unverifymark.oracle-auth-unbound-strips", Keypair.generate().publicKey, null, "same live market with a foreign oracleAuth: identity broken, `verified` is stripped (accepted)"); }
+    await um("GB.unverifymark.oracle-auth-unbound-strips", Keypair.generate().publicKey, null, "same live market with a foreign oracleAuth: identity broken, `verified` is stripped (accepted)");
+    // checkRec at UnverifyMark (r1 finding 3 call site): a record of cfg A passed with another cfg (D0) is refused, even when it would be strippable
+    { const mkt = await cloneMkt(P, (b) => { Keypair.generate().publicKey.toBuffer().copy(b, MK.oracleAuth); b.writeBigUInt64LE(cur, MK.lastOracleSlot); return b; });
+      const rec = await cloneRec(mkt, (b) => { b[RO.rec] = 1; b[RO.oracleBump] = ob; });
+      await simRow("GB.unverifymark.foreign-cfg", [unverifyMark(LP, { cfg: D0.kp.publicKey, record: rec, market: mkt })], [], LERR.cfgMismatch, "strippable record of cfg A passed with cfg D0: refused (904), not stripped"); }
+    // checkCfg at UnverifyMark / Activate and checkRec at BindVault (r1 finding 3 call sites): an earlier-version cfg (version byte one lower) with its record is refused 1092;
+    // a record of cfg D0 passed with cfg A to BindVault is refused 904
+    { const oc = Keypair.generate().publicKey; const cb = Buffer.from(await acct(A.kp.publicKey)); cb[4] = cb[4] - 1; await setRawAccount(oc, LP, cb); const rk = () => Keypair.generate().publicKey;
+      const mkt = await cloneMkt(P, (b) => { Keypair.generate().publicKey.toBuffer().copy(b, MK.oracleAuth); b.writeBigUInt64LE(cur, MK.lastOracleSlot); return b; });
+      const rec = await cloneRec(mkt, (b) => { b[RO.rec] = 1; b[RO.oracleBump] = ob; oc.toBuffer().copy(b, RO.cfg); });
+      await simRow("GB.unverifymark.cfg-old-version", [unverifyMark(LP, { cfg: oc, record: rec, market: mkt })], [], LERR.badVersion, `strippable record bound to a version-${cb[4]} cfg: refused (1092), not stripped`);
+      await simRow("GB.activate.cfg-old-version", [activate(LP, { cfg: oc, record: rec, market: mkt, adapterCfg: rk(), bufPool: rk(), registry: rk(), legs: [{ feed: rk(), idx: 0 }] })], [], LERR.badVersion, `Activate with a version-${cb[4]} cfg and its record: refused (1092)`);
+      const recD0 = await cloneRec(mkt, (b) => { D0.kp.publicKey.toBuffer().copy(b, RO.cfg); });
+      await simRow("GB.bindvault.record-of-other-cfg", [bindVault(LP, { cfg: A.kp.publicKey, record: recD0, market: mkt, vault: rk(), vaultPortfolio: rk(), protocolOwner: protocolOwner.publicKey, seedReceipt: rk() })], [],
+        LERR.cfgMismatch, "record bound to cfg D0 passed with cfg A: refused (904)");
+      // checkRec / checkRegistry at Activate and checkCfg / checkRegistry at Unverify (r1 finding 3 call sites)
+      const recA0 = await cloneRec(mkt, (b) => { D0.kp.publicKey.toBuffer().copy(b, RO.cfg); b[RO.rec] = 0; });
+      await simRow("GB.activate.record-of-other-cfg", [activate(LP, { cfg: A.kp.publicKey, record: recA0, market: mkt, adapterCfg: real.adp, bufPool: rk(), registry: rk(), legs: [{ feed: rk(), idx: 0 }] })], [],
+        LERR.cfgMismatch, "Activate under cfg A with a record bound to cfg D0: refused (904)");
+      const mktOk = await cloneMkt(P); const recOk = await cloneRec(mktOk);
+      await simRow("GB.activate.registry-not-cfgs", [activate(LP, { cfg: A.kp.publicKey, record: recOk, market: mktOk, adapterCfg: real.adp, bufPool: rk(), registry: D0.reg.publicKey, legs: [{ feed: rk(), idx: 0 }] })], [],
+        LERR.badRegistry, "Activate under cfg A (record, market and adapter consistent) with cfg D0's registry: refused (1096)");
+      await simRow("GB.unverify.cfg-old-version", [unverify(LP, { cfg: oc, record: rec, oracleCfg: real.adp, registry: A.reg.publicKey, legs: [{ feed: rk(), idx: 0 }] })], [],
+        LERR.badVersion, `Unverify with a version-${cb[4]} cfg and its verified record: refused (1092)`);
+      const recV = await cloneRec(mktOk, (b) => { b[RO.rec] = 1; });
+      await simRow("GB.unverify.registry-not-cfgs", [unverify(LP, { cfg: A.kp.publicKey, record: recV, oracleCfg: real.adp, registry: D0.reg.publicKey, legs: [{ feed: rk(), idx: 0 }] })], [],
+        LERR.badRegistry, "Unverify under cfg A of a verified record with cfg D0's registry: refused (1096)"); } }
 
   // ---------------- allowEntry (RegisterFeed :2171): a zero allowlist entry must not match a zero (System-owned) feed owner
   await simRow("GB.register.zero-entry-not-allowed", [registerFeed(LP, { cfg: D0.kp.publicKey, registry: D0.reg.publicKey, protocolOwner: protocolOwner.publicKey, feed: funder.publicKey, feedType: 1, shard: 0, bump: 0 })], [protocolOwner],

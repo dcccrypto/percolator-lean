@@ -30,6 +30,8 @@ while IFS=$'\t' read -r id op fn line text cls sha ev; do
     *) bad "$id has class '$cls' (SURVIVED or missing)";;
   esac
 done < <(grep -v '^#' $TABLE)
+# r1 finding 4: 007IF (dripPay num == 0 forced not taken) makes the statement of THEOREM 16a false, not only its proof (defs copied from the mutant)
+lake env lean ci/launcher-mutant-007IF-stmt.lean > /tmp/lm-007if.txt 2>&1 || bad "007IF statement counterexample does not check: $(head -2 /tmp/lm-007if.txt)"
 echo "launcher mutants: $n sites, $k killed, $((n-k)) equivalent; table bound to Launcher.lean ${LSHA:0:12} and head ELF ${ESHA:0:8}"
 if [ -z "${NOBUILD:-}" ] && [ $fail = 0 ]; then
   S=${MUT_SAMPLE:-24}; step=$(( n / S )); [ $step -ge 1 ] || step=1; [ -n "${MUT_ALL:-}" ] && step=1

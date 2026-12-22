@@ -51,15 +51,17 @@ type W = Partial<{
   feedOwner: PublicKey; feedLen: number; disc: Buffer; ver: number; fidZero: boolean; badKey: boolean; bump: number; shard: number;
   // registry
   count: number; entStatus: number; entType: number; entFeedAcc: PublicKey; entFeedId: Buffer; entShard: number; planted: boolean;
+  // r1 finding 3 call sites: cfg account owner, cfg.feedRegistry pointing elsewhere
+  cfgOwner: PublicKey; cfgRegKey: PublicKey;
 }>;
 /** plant cfg + registry + feed; returns the keys and the PDA feed key / bump used */
 async function world(o: W) {
   const cfgK = Keypair.generate().publicKey, regK = Keypair.generate().publicKey;
   const cb = Buffer.alloc(Number(LAUNCHER_CFG_SIZE_V7));
   cb.writeUInt32LE(0x46434c50, 0); cb[4] = LAUNCHER_VERSION;
-  ownerKp.publicKey.toBuffer().copy(cb, 104); FEED_OWNER.toBuffer().copy(cb, 248); regK.toBuffer().copy(cb, 472);
+  ownerKp.publicKey.toBuffer().copy(cb, 104); FEED_OWNER.toBuffer().copy(cb, 248); (o.cfgRegKey ?? regK).toBuffer().copy(cb, 472);
   if (!o.pushZero) PUSH_PROG.toBuffer().copy(cb, 504);
-  await setRaw(cfgK, LP, cb);
+  await setRaw(cfgK, o.cfgOwner ?? LP, cb);
   const fid = o.fidZero ? Buffer.alloc(32) : crypto.randomBytes(32);
   const shard = o.shard ?? 0;
   const [pda, pdaBump] = derivePushFeed(o.pushZero ? SYS : PUSH_PROG, shard, fid);
@@ -126,6 +128,8 @@ async function main() {
   await retRow("GF1.ret.owner-wrong-key", "a stranger signs", L.notAuthorized, { ownerKeySigner: strangerKp });
   await retRow("GF1.ret.index-out-of-range", "idx 0 with count 0 (entry 0 is planted live beyond the count)", L.badRegistry, { count: 0 });
   await retRow("GF1.ret.already-retired", "entry 0 already status 2", L.badRegistry, { entStatus: 2 });
+  await retRow("GF1.ret.cfg-not-launcher-owned", "cfg bytes (owner = signer, feedRegistry = the registry) in an account the System program owns: checkCfg refuses", "IllegalOwner", { cfgOwner: SYS });
+  await retRow("GF1.ret.registry-not-cfgs", "a launcher registry (back-pointer to this cfg) that is not cfg.feedRegistry: checkRegistry refuses", L.badRegistry, { cfgRegKey: stranger });
 
   // ---------------- RefreshFeed (Op 8)
   await refRow("GF1.ref.control-valid", "refresh retired entry 0 against its live push feed", null);
@@ -142,6 +146,8 @@ async function main() {
   await refRow("GF1.ref.feed-id-differs-from-entry", "feed id differs from entry.feedId", L.badRegistry, { entFeedId: crypto.randomBytes(32) });
   await refRow("GF1.ref.push-program-unset", "cfg.pythPushProg all zero (feed key is the PDA under the zero program)", L.notPushFeed, { pushZero: true });
   await refRow("GF1.ref.wrong-bump", "bump byte is not the PDA's bump", L.notPushFeed, { bump: 0 });
+  await refRow("GF1.ref.registry-not-cfgs", "a launcher registry (back-pointer to this cfg) that is not cfg.feedRegistry: checkRegistry refuses", L.badRegistry, { cfgRegKey: stranger });
+  await refRow("GF1.ref.cfg-not-launcher-owned", "cfg bytes (owner = signer, feedRegistry = a launcher registry) in an account the System program owns: checkCfg refuses", "IllegalOwner", { cfgOwner: SYS });
 
   const failed = rows.filter((x) => !x.ok).length;
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify(rows, null, 1));
