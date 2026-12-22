@@ -118,3 +118,15 @@ test("getSignatureStatuses polls of the same signature inside 1.2 s are one upst
   for (let i = 0; i < 3; i++) await g.submit("pusher", "getSignatureStatuses", [["sig1"]]);
   assert.equal(calls.length, 1);
 });
+
+test("an upstream that drops withContext on getProgramAccounts (bare array) is skipped for those calls: the client gets {context,value} from the next upstream", async () => {
+  const hosts = []; const { g } = mk(async (u, b) => { hosts.push(u); if (b.method !== "getProgramAccounts") return ok(1); return ok(u.includes("second") ? [{ pubkey: "A" }] : { context: { slot: 7 }, value: [{ pubkey: "A" }] }); },
+    { upstreams: ["https://primary.example;rate=50", "https://second.example;rate=50;labels=monitor"], rate: 50, burst: 50, methodRate: 50 });
+  const r = await g.submit("monitor", "getProgramAccounts", ["P", { withContext: true, encoding: "base64" }]);
+  assert.deepEqual(r.result, { context: { slot: 7 }, value: [{ pubkey: "A" }] });
+  const before = hosts.filter((h) => h.includes("second")).length;
+  await g.submit("monitor", "getProgramAccounts", ["P", { withContext: true, encoding: "base64", commitment: "confirmed" }]);
+  assert.equal(hosts.filter((h) => h.includes("second")).length, before, "the secondary is not asked again for withContext gPA");
+  const bare = await g.submit("monitor", "getProgramAccounts", ["P", { encoding: "base64" }]);
+  assert.ok(bare.result, "a call without withContext may still use any upstream");
+});

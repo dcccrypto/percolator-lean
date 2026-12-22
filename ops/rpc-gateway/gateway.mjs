@@ -66,7 +66,7 @@ export function makeGateway(opts = {}) {
     for (const b of u.perM.values()) b.n = Math.min(b.cap, b.n + dt * b.rate);
   };
   const bucket = (u, m) => { let b = u.perM.get(m); if (!b) { const rate = Math.min(u.rate, cfg.methodRateOverride[m] ?? cfg.methodRate); b = { n: Math.max(1, Math.min(rate, 3)), cap: Math.max(1, Math.min(rate * 2, 5)), rate }; u.perM.set(m, b); } return b; };
-  const allowed = (u, q) => cfg.now() >= u.downUntil && cfg.now() >= u.pauseUntil && (!u.labels || u.labels.has(q.label)) && (!u.methods || u.methods.has(q.method)) && !(q.method === "sendTransaction" && u !== ups[0] && !u.methods?.has("sendTransaction")) && !q.tried?.has(u);
+  const allowed = (u, q) => cfg.now() >= u.downUntil && cfg.now() >= u.pauseUntil && (!u.labels || u.labels.has(q.label)) && (!u.methods || u.methods.has(q.method)) && !(q.method === "sendTransaction" && u !== ups[0] && !u.methods?.has("sendTransaction")) && !q.tried?.has(u) && !(u.noGpaCtx && q.method === "getProgramAccounts" && q.params?.[1]?.withContext);
   const mprio = (m) => (m === "getSlot" || m === "getGenesisHash" || m === "getBlockHeight" || m === "getVersion" ? -20 : m === "sendTransaction" ? 0 : m === "simulateTransaction" || m === "getSignatureStatuses" || m === "getLatestBlockhash" ? 1 : m === "getProgramAccounts" ? 4 : 2);
   const score = (q) => (mprio(q.method) < -10 ? mprio(q.method) : (cfg.labelPrio[q.label] ?? 5) * 10 + mprio(q.method)) - (cfg.now() - q.at) / 2000;
 
@@ -102,6 +102,8 @@ export function makeGateway(opts = {}) {
       if (res.status >= 500) { st.upstreamErr++; u.downUntil = cfg.now() + 3000; u.why = `HTTP ${res.status}`; requeue(q, u); return; }
       u.backoffMs = u.backoffMs > 400 ? u.backoffMs / 2 : 0;
       let j; try { j = JSON.parse(res.text); } catch { st.upstreamErr++; q.done({ error: { code: -32603, message: "rpc-gateway: upstream sent invalid JSON" } }); return; }
+      // a proxy that drops `withContext` answers getProgramAccounts with a bare array: clients that asked for {context,value} would crash on it (monitor 22 Dec). Never use that upstream for such calls again; retry on another.
+      if (q.method === "getProgramAccounts" && q.params?.[1]?.withContext && Array.isArray(j.result)) { u.noGpaCtx = true; cfg.log(`upstream ${hostOf(u.url)} ignores withContext on getProgramAccounts: not used for those calls`); requeue(q, u); return; }
       q.done(j.error ? { error: j.error } : { result: j.result });
     } finally { inflight--; pump(); }
   };
