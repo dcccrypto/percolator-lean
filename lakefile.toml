@@ -4,8 +4,8 @@ defaultTargets = ["Percolator"]
 
 [[require]]
 name = "lean-svm"
-# pinned to f0de151 (lean-svm main; own worktree ../lean-svm-f0de151). REQUIRED since percolator-lean d5d3ee75: Liveness/HandlerFramesB use LeanSVM.Verify.ProRata (singleLegClose_*, activeLegs_winddown_bounded_termination), absent in 2d4ad2f (upstream docs still say 2d4ad2f)
-path = "../lean-svm-f0de151"
+git = "https://github.com/aeyakovenko/lean-svm.git"
+rev = "2db81bbf025d35e0640716f55885bee1deaff9a3"
 
 [[lean_lib]]
 name = "Percolator"

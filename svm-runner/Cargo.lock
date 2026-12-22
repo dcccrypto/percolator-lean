@@ -3590,16 +3590,19 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 name = "svm-runner"
 version = "0.1.0"
 dependencies = [
+ "agave-feature-set",
  "litesvm",
  "sha2 0.10.9",
  "solana-account",
  "solana-address 2.7.0",
  "solana-clock 3.2.1",
  "solana-instruction 3.5.1",
+ "solana-instruction-error",
  "solana-keypair",
  "solana-message",
  "solana-signer",
  "solana-transaction",
+ "solana-transaction-error",
 ]
 
 [[package]]

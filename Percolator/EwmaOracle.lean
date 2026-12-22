@@ -33,7 +33,7 @@
           `StartWindDown → ForceClosePair → ResolveMarket` settles all positions at `settledPrice`
           after `mkt.maxStaleness + 1` slots.
 -/
-import LeanSVM
+import LeanSVM.Math
 import Percolator.Layout
 import Percolator.OracleAdapter
 
@@ -72,10 +72,10 @@ namespace EErr
   def notTerminalMode : UInt64 := 706
 end EErr
 
-/-! ### Exact Zero-Copy Byte Layout: `EwmaOracleCfg` (368 bytes, 0 admin/owner/pause keys!) -/
+/-! ### Exact Zero-Copy Byte Layout: `EwmaOracleCfg` (376 bytes, 0 admin/owner/pause keys!) -/
 
 namespace EwoOff
-  def size             : UInt64 := 368
+  def size             : UInt64 := 376
   def magic            : UInt64 := 0   -- u32 ("EWAO")
   def state            : UInt64 := 4   -- u8  (0=LIVE, 1=SETTLING, 2=TERMINATED)
   def pdaBump          : UInt64 := 5   -- u8
@@ -83,7 +83,8 @@ namespace EwoOff
   def settleFeedKind   : UInt64 := 7   -- u8  (0=Custom, 1=PythV2, 2=Chainlink, 3=Switchboard)
   def flags            : UInt64 := 8   -- u8  (bit 0 = pinLiveFid, bit 1 = pinSettleFid)
   def mode             : UInt64 := 9   -- u8  (0=MODE_AFTER_HOURS, 1=MODE_TERMINAL; IMMUTABLE!)
-  -- bytes 10..15: zero padding
+  def ahBandBps        : UInt64 := 10  -- u16 immutable optional after-hours ±band around lastLivePrice (0=off)
+  -- bytes 12..15: zero padding
   def percProg         : UInt64 := 16  -- Pubkey (32B immutable)
   def market           : UInt64 := 48  -- Pubkey (32B immutable)
   def liveFeed         : UInt64 := 80  -- Pubkey (32B immutable)
@@ -105,15 +106,19 @@ namespace EwoOff
   def settledPrice     : UInt64 := 344 -- u64 (0 while LIVE; latched once in TriggerSettle)
   def lastCrankSlot    : UInt64 := 352 -- u64
   def decaySlots       : UInt64 := 360 -- u64 (cached immutable from mkt.fundingCfg >>> 48)
+  def lastLivePrice    : UInt64 := 368 -- u64 (last fresh live feed price, initialized to initMark)
 end EwoOff
 
 theorem ewmaOracle_layout_sizes_valid :
-    EwoOff.decaySlots + 8 == EwoOff.size ∧
+    EwoOff.lastLivePrice + 8 == EwoOff.size ∧
     EwoOff.size % 8 == 0 ∧
+    EwoOff.ahBandBps % 2 == 0 ∧
+    EwoOff.ahBandBps + 2 <= EwoOff.percProg ∧
     EwoOff.percProg % 8 == 0 ∧
     EwoOff.ewmaPrice % 8 == 0 ∧
     EwoOff.settledPrice % 8 == 0 ∧
-    EwoOff.lastCrankSlot % 8 == 0 := by
+    EwoOff.lastCrankSlot % 8 == 0 ∧
+    EwoOff.lastLivePrice % 8 == 0 := by
   decide
 
 /-! ### Pure Step & Birth-Check Specifications (shared by runtime & formal proofs!) -/
@@ -143,6 +148,23 @@ theorem ewmaOracle_layout_sizes_valid :
     let d := curMark - target
     let s := if d < maxStep then d else maxStep
     curMark - s
+
+/-- Pure clamp of an after-hours candidate mark against `lastLive ± bandDelta` (intersected with
+    `[BPS_DEN, MAX_PRICE]`). When `ahBandBps == 0` or `lastLive == 0`, returns `cand` unchanged.
+    Once `curMark` reaches the boundary in the push direction, returns `curMark` so `handleCrank`
+    rejects the no-op (`OErr.feedStale`) without refreshing `lastOracleSlot`. -/
+@[inline] def clampAfterHoursBandU64
+    (curMark cand lastLive bandDelta : UInt64) (ahBandBps : UInt16) (premUp : Bool) : UInt64 :=
+  if ahBandBps == 0 || lastLive == 0 then cand
+  else
+    let bandLo := if lastLive > bandDelta + BPS_DEN then lastLive - bandDelta else BPS_DEN
+    let bandHi := if lastLive <= MAX_PRICE - bandDelta then lastLive + bandDelta else MAX_PRICE
+    if premUp then
+      if curMark >= bandHi then curMark
+      else if cand <= bandHi then cand else bandHi
+    else
+      if curMark <= bandLo then curMark
+      else if cand >= bandLo then cand else bandLo
 
 /-! ### Cryptographic PDA Verification & CPI Helpers -/
 
@@ -212,14 +234,14 @@ theorem ewmaOracle_layout_sizes_valid :
 
 /-- Op 0 (`InitEwmaOracle`): Zero-key initialization binding `(mode, percProg, market, liveFeed[, settleFeed])`.
     Accounts (5 or 6):
-      `0. cfg (W, S)` — fresh `368 B` account (`magic == 0`, zeroed via `zeroWords`)
+      `0. cfg (W, S)` — fresh `376 B` account (`magic == 0`, zeroed via `zeroWords`)
       `1. ewoPda (R)` — non-signer SHA-256 PDA `["ewo", cfg.key, pdaBump]` matching `mkt.oracleAuth`
       `2. percProg (R, executable)` — Percolator core program ID (`!= progId`)
       `3. mkt (R)` — active Percolator `Market` (`fundingCfg != 0`, `rawMaxMove >= 2`, `markPrice >= BPS_DEN`)
       `4. liveFeed (R)` — immutable live oracle feed account (`Custom` / `PythV2` / `Chainlink` / `Switchboard`)
       `5. settleFeed (R, optional)` — immutable terminating settlement feed (defaults to `liveFeed` if `n == 5`)
     Instruction data (`>= 72 B`, optional `+32 B` `liveFeedId` @ 72, optional `+32 B` `settleFeedId` @ 104):
-      `[0:op, 1:pdaBump, 2:mode, 3:feedKind, 4:settleFeedKind, 5..7:pad,
+      `[0:op, 1:pdaBump, 2:mode, 3:feedKind, 4:settleFeedKind, 5..7:ahBandBps(u16, 0=off), 7:pad,
         8..16:maxFeedAge, 16..24:maxConfBps, 24..32:markHorizonSlots, 32..40:expirySlot,
         40..48:minSettlePrice, 48..56:maxSettlePrice, 56..64:settleMaxAge, 64..72:settleMaxConfBps]` -/
 def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
@@ -249,6 +271,7 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
   let mode             ← loadU8  ix.ptr 2
   let feedKind         ← loadU8  ix.ptr 3
   let settleFeedKind   ← loadU8  ix.ptr 4
+  let ahBandBps        ← loadU16 ix.ptr 5
   let maxFeedAge       ← loadU64 ix.ptr 8
   let maxConfBps       ← loadU64 ix.ptr 16
   let markHorizonSlots ← loadU64 ix.ptr 24
@@ -257,6 +280,10 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
   let maxSettlePrice   ← loadU64 ix.ptr 48
   let settleMaxAge     ← loadU64 ix.ptr 56
   let settleMaxConfBps ← loadU64 ix.ptr 64
+  -- Grok R18 M2: cap ages at `OracleAdapter`'s `MAX_ORACLE_STALENESS` (blocks `u64::MAX` forever-fresh).
+  SolanaM.require (maxFeedAge <= 9000) PErr.invalidParams
+  SolanaM.require (settleMaxAge <= 9000) PErr.invalidParams
+  SolanaM.require (ahBandBps.toUInt64 <= BPS_DEN) PErr.invalidParams
 
   -- Verify `ewoPda` is non-signer SHA-256 PDA `["ewo", cfg.key, pdaBump]`!
   verifyEwoPda cfg ewoPda pdaBump progId
@@ -328,6 +355,7 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
   storeU8  d EwoOff.settleFeedKind   settleFeedKind
   storeU8  d EwoOff.flags            flags
   storeU8  d EwoOff.mode             mode
+  storeU16 d EwoOff.ahBandBps        ahBandBps
   pubkeyCopy (d + EwoOff.percProg)        (AccountView.keyPtr percProg)
   pubkeyCopy (d + EwoOff.market)          (AccountView.keyPtr mkt)
   pubkeyCopy (d + EwoOff.liveFeed)        (AccountView.keyPtr liveFeed)
@@ -346,6 +374,7 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
   storeU64 d EwoOff.settledPrice     0
   storeU64 d EwoOff.lastCrankSlot    curSlot
   storeU64 d EwoOff.decaySlots       decaySlots
+  storeU64 d EwoOff.lastLivePrice    initMark
 
 /-- Op 1 (`Crank`, 100% permissionless):
     - `STATE_TERMINATED (2)`: unconditionally fails `EErr.terminated` (zero further `UpdateOracle` CPIs!).
@@ -422,7 +451,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
         let flooredP := if rawP < BPS_DEN then BPS_DEN else rawP
         pure (computeSettleStepU64 curMark flooredP maxAllowed isEmpty)
       else if isEmpty then
-        pure curMark
+        SolanaM.fail OErr.feedStale
       else do
         -- After-hours EWMA takeover from `mkt.premiumEwma`!
         let premBiased ← loadU64 mData MktOff.premiumEwma
@@ -440,14 +469,28 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
           let step1    ← mulDiv64 curMark premClamped POS_SCALE
           let rawNudge ← mulDiv64 step1 dt horizon
           let nudge    := if rawNudge < maxAllowed then rawNudge else maxAllowed
-          if premUp then
-            let up := curMark + nudge
-            pure (if up <= MAX_PRICE then up else MAX_PRICE)
+          let cand     := if premUp then
+              let up := curMark + nudge
+              if up <= MAX_PRICE then up else MAX_PRICE
+            else
+              if curMark > nudge + BPS_DEN then curMark - nudge else BPS_DEN
+          let ahBandBps ← loadU16 d EwoOff.ahBandBps
+          if ahBandBps == 0 then
+            pure cand
           else
-            pure (if curMark > nudge + BPS_DEN then curMark - nudge else BPS_DEN)
+            let lastLive ← loadU64 d EwoOff.lastLivePrice
+            let bandDelta ← mulDiv64 lastLive ahBandBps.toUInt64 BPS_DEN
+            pure (clampAfterHoursBandU64 curMark cand lastLive bandDelta ahBandBps premUp)
+    -- C-1 fix: a dead / wide-conf feed with a zero-drift step must NOT CPI a no-op `UpdateOracle`
+    -- (it would refresh `lastOracleSlot` forever and permanently block `Op 14 StartWindDown`).
+    if !(rawP > 0 && liveConfOk) && !isEmpty then
+      SolanaM.require (nextMark != curMark) OErr.feedStale
     cpiUpdateOracle cfg mkt ewoPda percProg nextMark bump
     storeU64 d EwoOff.ewmaPrice     nextMark
     storeU64 d EwoOff.lastCrankSlot curSlot
+    if rawP > 0 && liveConfOk then
+      let flooredP := if rawP < BPS_DEN then BPS_DEN else rawP
+      storeU64 d EwoOff.lastLivePrice flooredP
 
 /-- Op 2 (`TriggerSettle`, 100% permissionless in `MODE_TERMINAL` once settlement feed finalizes):
     - In `MODE_AFTER_HOURS (0)`: unconditionally fails `EErr.notTerminalMode` (never terminates!).
@@ -481,6 +524,8 @@ def handleTriggerSettle (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
+  -- F2: only an ACTIVE market may latch settlement (blocks `WINDDOWN` / `RESOLVED`).
+  SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) PErr.invalidStatus
 
   let (curSlot, curTs) ← getClockSlotAndTs
   let expirySlot ← loadU64 d EwoOff.expirySlot
@@ -488,7 +533,13 @@ def handleTriggerSettle (input : Ptr) : SolanaM Unit := do
 
   let sFeedKind  ← loadU8  d EwoOff.settleFeedKind
   let flags      ← loadU8  d EwoOff.flags
-  let sMaxAge    ← loadU64 d EwoOff.settleMaxAge
+  let sMaxAgeCfg ← loadU64 d EwoOff.settleMaxAge
+  let maxFeedAge ← loadU64 d EwoOff.maxFeedAge
+  let liveKind   ← loadU8  d EwoOff.feedKind
+  -- F1: when both feeds share a kind (same age unit) freshness is bounded by BOTH `settleMaxAge`
+  -- and `maxFeedAge`; across kinds (Pyth seconds vs Chainlink/Switchboard slots) `min` would mix
+  -- units, so the settle feed uses its own `settleMaxAge` only (#56 #17).
+  let sMaxAge    := if sFeedKind != liveKind || sMaxAgeCfg < maxFeedAge then sMaxAgeCfg else maxFeedAge
   let sMaxConf   ← loadU64 d EwoOff.settleMaxConfBps
   let (sPrice, sConf) ← parseOracleFeed settleFeed
     (d + EwoOff.settleFeed) (d + EwoOff.settleFeedOwner) (d + EwoOff.settleFeedId)
@@ -507,6 +558,12 @@ def handleTriggerSettle (input : Ptr) : SolanaM Unit := do
       loadU64 sfData (entryOff + ChainlinkOff.entrySlot)
     else loadU64 sfData SwitchboardOff.resSlot
   SolanaM.require (pubSlot >= expirySlot) EErr.notExpired
+  -- #50 #1: `postedSlot` is keeper-chosen, so also bound the Pyth `publishTime` age by the slots
+  -- elapsed since expiry (<= 3 slots/s): the quote was published at/after `expirySlot`.
+  -- (A future-dated `publishTime` within the parser's 30s tolerance is age 0.)
+  if sFeedKind == FEED_PYTH_V2 then
+    let pubTime ← loadU64 sfData PythOff.publishTime
+    SolanaM.require (pubTime > curTs || curTs - pubTime <= (curSlot - expirySlot) / 3) EErr.notExpired
   let maxSC ← mulDiv64 sPrice sMaxConf BPS_DEN
   SolanaM.require (sConf <= maxSC) OErr.feedWideConf
 
