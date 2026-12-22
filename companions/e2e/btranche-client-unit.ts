@@ -216,7 +216,7 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom") && !all.includes("by up to one InsuranceModule share's value")
     && all.includes("Exit refusals that move no value: the payout is worth less than one InsuranceModule pool share (1077;") && all.includes("the ticket is early (1071) or expired (1080)")
     && all.includes("Core refuses to close a market that has a nonzero buffer"),
-    `buffer ${B}, pool shares ${T}, debit ${d}: burns ${ims}, pays ${paid}, short ${d - paid} > ${B}/${T} = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and the re-created market`); }
+    `buffer ${B}, pool shares ${T}, debit ${d}: burns ${ims}, pays ${paid}, short ${d - paid} > ${B}/${T} = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and that Core keeps a funded market open`); }
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
