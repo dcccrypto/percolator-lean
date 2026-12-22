@@ -1,6 +1,6 @@
 #!/bin/bash
 # Kill check of ONE BufferTranche mutant ELF against the on-chain suites (add-on checklist item 4). Local simnet only (surfpool 1.10.0).
-# Usage: run-btranche-mutant.sh <out-dir> <mutant-id> <mutant.so> <port> <suite>...        suite = main | f3 .. f10
+# Usage: run-btranche-mutant.sh <out-dir> <mutant-id> <mutant.so> <port> <suite>...        suite = main | f3 .. f11
 # Runs the suites in the order given and stops at the FIRST suite with a failing row (a kill), and inside a suite at the FIRST `FAIL` row
 # (the simnet is stopped as soon as the row is printed). Result line in <out-dir>/<mutant-id>.result:
 #   "<id>: KILLED <suite> <first failing row> | elf <sha256>"   or   "<id>: SURVIVED all <n> suites | elf <sha256>"   or   "<id>: ERROR <why>"
@@ -18,7 +18,7 @@ export LIVE_NET=mainnet
 sha=$(shasum -a 256 "$SO" | cut -d' ' -f1)
 n=0
 for S in "$@"; do
-  case $S in main) T=btranche-e2e;; f[3-9]|f10) T=btranche-findings${S#f}-e2e;; *) echo "$ID: ERROR bad suite $S" | tee "$OUT/$ID.result"; exit 2;; esac
+  case $S in main) T=btranche-e2e;; f[3-9]|f10|f11) T=btranche-findings${S#f}-e2e;; *) echo "$ID: ERROR bad suite $S" | tee "$OUT/$ID.result"; exit 2;; esac
   n=$((n+1)); nm=$ID-$S; so_out="$OUT/$nm.stdout"; : > "$so_out"
   ( cd "$C/e2e" && exec env RPC_PORT=$PORT BT_ABI=7 TEST=$T.ts LAUNCHER_SO=$LSO BT_EXTRA="fakelauncher=$LSO fakeim=$IMSO feed_relay=$FR" BTRANCHE_SO=$SO ./e2e-btranche.sh "mut-$nm" > "$so_out" 2>&1 ) &
   pid=$!
