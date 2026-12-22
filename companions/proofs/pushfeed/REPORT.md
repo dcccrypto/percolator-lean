@@ -5,7 +5,7 @@ on the lead's instruction; not edited by me). Model: `Companions/PushFeedModel.l
 Proofs: `Companions/PushFeedVerify.lean` (one file, 5473 lines, 0 `sorry`).
 
 Evidence for every PROVEN line below:
-- `cd companions && /Users/khubair/leanmig/lanes/pushfeed-build/bin/pflean.sh Companions/PushFeedVerify.lean` → exit 0, no
+- `cd companions && lake env lean Companions/PushFeedVerify.lean` → exit 0, no
   errors. The only output is the nine `#eval` lines of the concrete-run witnesses.
 - `#print axioms` was run on every top theorem in a scratch copy. Each output is quoted below, and none lists `sorryAx`.
   Only propext, Classical.choice and Quot.sound appear.
@@ -705,4 +705,4 @@ theorem aggregateFeed_frame (sd fd nowSlot nowTs : UInt64) {r : UInt64} {s t : S
 
 Ran 22 Dec 2026 on this branch, exit 0 (`lake build` "Build completed successfully (499 jobs)"; pflean exit 0; REPORT present;
 no `sorry` in Companions/PushFeedVerify*.lean, which is now only PushFeedVerify.lean):
-`cd companions && PATH=$HOME/.elan/bin:$PATH lake build Companions.PushFeed Companions.PushFeedModel && /Users/khubair/leanmig/lanes/pushfeed-build/bin/pflean.sh Companions/PushFeedVerify.lean && test -f proofs/pushfeed/REPORT.md && ! grep -n "sorry" Companions/PushFeedVerify*.lean`
+`cd companions && PATH=$HOME/.elan/bin:$PATH lake build Companions.PushFeed Companions.PushFeedModel && lake env lean Companions/PushFeedVerify.lean && test -f proofs/pushfeed/REPORT.md && ! grep -n "sorry" Companions/PushFeedVerify*.lean`
