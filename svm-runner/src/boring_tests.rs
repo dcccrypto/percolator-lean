@@ -14661,7 +14661,10 @@ pub fn test_96_vault_dust_pending_permissionless_settle_reopens_amm(
     };
     // Not matured yet: the permissionless path is closed before `withdrawUnlockSlot` (514).
     let early = settle(&e, bob.pubkey(), bob_rec, bob_tok);
-    send_err_custom(&mut e.svm, early, &keeper, &[&keeper], 514, "Op 9 before the unlock slot");
+    // Asserted after the symptom below, so a vault without Op 9 still runs through the pinned-exit state.
+    e.svm.expire_blockhash();
+    let early_tx = Transaction::new(&[&keeper], Message::new(&[early], Some(&keeper.pubkey())), e.svm.latest_blockhash());
+    let early_res = format!("{:?}", e.svm.send_transaction(early_tx).map(|_| ()).map_err(|f| f.err));
 
     // ---- Unwind: the taker closes all 100 units against the reduce-only AMM, then the cooldown elapses ----
     crank(&mut e, 1);
@@ -14684,6 +14687,8 @@ pub fn test_96_vault_dust_pending_permissionless_settle_reopens_amm(
     send_err_custom(&mut e.svm, op8(), &e.payer, &[&e.payer], 515, "Bob's dust share blocks Op 8");
     let ix_long = trade(&e, 0, 10);
     send_err_custom(&mut e.svm, ix_long, &e.payer, &[&e.payer, &taker.kp], 600, "AMM is reduce-only while the exit is armed");
+    println!("       [t96] SYMPTOM: Alice paid, only Bob's 1 share queued: Op 8 -> 515, new long -> 600");
+    assert!(early_res.contains("Custom(514)"), "Op 9 before the unlock slot must fail 514, got: {early_res}");
 
     // The keeper cannot redirect the payout: `destTok.owner` must be the receipt owner (111), and the
     // `owner` account must be the receipt owner (111). A foreign mint is rejected too (112).
