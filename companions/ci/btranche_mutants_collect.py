@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Merge a sweep into ci/btranche-mutants-result.tsv (the committed result that ci/check_btranche_mutants.py checks).
-Usage: btranche_mutants_collect.py <out-dir> <runs-dir> [refine.tsv] > ci/btranche-mutants-result.tsv
+Usage: btranche_mutants_collect.py <out-dir[,out-dir]> <runs-dir[,runs-dir]> [refine.tsv] > ci/btranche-mutants-result.tsv
   <out-dir>/build.tsv   builder statuses (ci/btranche_mutants_build.py)
   <runs-dirs>/<id>.result  the per-stage per-mutant result of the staged sweep (each stage dir is seeded with the kills of the stages before it, so the
                         last stage dir holds, per mutant, the first kill or the survival of the whole chain: main, f10, f11, f3..f9)
@@ -14,9 +14,10 @@ if len(sys.argv) > 3:
         f = l.rstrip('\n').split('\t')
         if len(f) >= 2: refine[f[0]] = (f[1], f[2] if len(f) > 2 else '')
 rows = []
-for l in open(f'{out}/build.tsv'):
-    f = l.rstrip('\n').split('\t')
-    rows.append((f[0], f[1], f[2] if len(f) > 2 else ''))
+for od in out.split(','):   # <out-dir> may be a comma list of build dirs (the first 467 mutants, then the ones appended after council round 1)
+    for l in open(f'{od}/build.tsv'):
+        f = l.rstrip('\n').split('\t')
+        rows.append((f[0], f[1], f[2] if len(f) > 2 else ''))
 res = {}
 for mid, st, det in rows:
     if st != 'ELF':

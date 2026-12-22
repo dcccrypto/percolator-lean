@@ -319,8 +319,9 @@ async function main() {
   });
 
   // ================= W3 [forged] liveness reads of the pinned pool / market (956, 961, 963 in liveNav; 1129, 1131 in marketGate)
-  // No instruction of any program gives the pinned Core market another owner or marketId, or an IM pool 0 shares while a receipt holds some;
-  // the bytes are written with surfnet_setAccount and restored after each row. NAV 0 on Sync = the books take a total loss (sv = jv = 0).
+  // The bytes are written with surfnet_setAccount and restored after each row. Reachability (second reviewer, review-new/REVIEW.md): an IM pool with 0 shares
+  // while a receipt holds some (M544) cannot happen (IM moves pool and receipt shares together, no pool close); a pinned Core market with another owner or marketId
+  // (M545 M548 M563 M566) CAN: Core closes a RESOLVED market with buffer 0 and anyone can re-create the account at the same key (launcher-findings12 case I2). NAV 0 on Sync = the books take a total loss (sv = jv = 0).
   await guard("W3", async () => {
     const b = await booksOf(envA);
     if (b.V !== b.led.sv + b.led.jv || b.led.sv === 0n) throw new Error(`tranche A books ${showL(b.led)} != NAV ${b.V}`);

@@ -10,11 +10,11 @@ M642K65200d	KILLED	W1.19th-duplicates-18th	real	1477f38a7fdd75df47d5e3e8860874c7
 M469Q97483c	KILLED	W1.token-prog-system	real	a21cbec650e21fdbe38106e45f3cfb34dfb6d2026e75381d4160799ffff628d0
 M679Rb7fb3c	KILLED	W2.cushion-floor-plus-1	real	f87b13117251af7c8bffce47e4d8939821d7ab7a597cfc947ccc630ebf2ed205
 M468Q27f967	KILLED	W2.deposit-token-prog-system	real	9889d4c01f51ccd9bb36ec0c1e17c0b4b73f782ec8b41117cc1c6276980d2889
-M544K586713	KILLED	W3.nav-pool-zero-shares.nav-0	forged	7ab51576249363a02b1f781635de0ca335422a976c045405259294c13ed75127
-M545K732283	KILLED	W3.nav-market-foreign-owner.nav-0	forged	6c3919e0170f8ca0d2e91a308748c34aa520142e93fcb2aad60bc71b7d8daca6
-M548K1ff8ed	KILLED	W3.nav-market-other-id.nav-0	forged	449d17818a277317f82872f50930431727cdf2e91cc3831905b29e97b36fbe58
-M563K40114a	KILLED	W3.gate-market-foreign-owner	forged	b364dbfe4cdf4503be4202dc3fe5a2b8d89d47b76c2cbc7157f4c8e7001e646e
-M566Kcfa3f4	KILLED	W3.gate-market-other-id	forged	d40c21c664fe297e427501f3acf5a6d1f4f552bdc911a49db12b9a5ce06411d3
+M544K586713	KILLED	W3.nav-pool-zero-shares.nav-0	forged: unreachable on a real cluster (IM moves pool and receipt shares together and has no pool close), so equivalent there	7ab51576249363a02b1f781635de0ca335422a976c045405259294c13ed75127
+M545K732283	KILLED	W3.nav-market-foreign-owner.nav-0	reachable (a Core market that is closed and re-created at the same key, or re-owned, by real instructions; the row writes the bytes directly)	6c3919e0170f8ca0d2e91a308748c34aa520142e93fcb2aad60bc71b7d8daca6
+M548K1ff8ed	KILLED	W3.nav-market-other-id.nav-0	reachable (a Core market that is closed and re-created at the same key, or re-owned, by real instructions; the row writes the bytes directly)	449d17818a277317f82872f50930431727cdf2e91cc3831905b29e97b36fbe58
+M563K40114a	KILLED	W3.gate-market-foreign-owner	reachable (a Core market that is closed and re-created at the same key, or re-owned, by real instructions; the row writes the bytes directly)	b364dbfe4cdf4503be4202dc3fe5a2b8d89d47b76c2cbc7157f4c8e7001e646e
+M566Kcfa3f4	KILLED	W3.gate-market-other-id	reachable (a Core market that is closed and re-created at the same key, or re-owned, by real instructions; the row writes the bytes directly)	d40c21c664fe297e427501f3acf5a6d1f4f552bdc911a49db12b9a5ce06411d3
 M678Rb1cc79	KILLED	W4.gain-split-floor.sv	real	974bb17f5f21327fbe00cafdbd44bc93751943ca2f50015286f5fbfb2d519e6f
 M690R4e1b08	KILLED	W5.guard-ceil-over	real	1e590db752de4580b42b2b3a8435fec0f40fb0b05f5ce133694f11533ecc3faf
 M687Rfca045	KILLED	W6.staging-donation.payout	real	94fa44429954ba8bd414f0263d947267c7ddb3f19f860e2800f9f77fe3e4745a
