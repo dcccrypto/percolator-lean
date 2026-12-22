@@ -138,3 +138,30 @@ test("a relay market that is NOT in the keeper's served file is PAUSED: one WARN
   assert.ok((await run(f)).includes(relayStale), "served: judged as before");
   fs.writeFileSync(f, "not json"); assert.ok((await run(f)).includes(relayStale), "unreadable file: judged as before");
 });
+
+test("a NON-relay market listed in the paused file is PAUSED too: no CRIT, no STATE_REDUCE_ONLY, one WARN PRICE_PAUSED_UNSERVED; unlisted stale markets still CRIT + REDUCE_ONLY; unreadable file = judged", async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const { rpc, ids } = healthyStack(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), "paused-"));
+  setAge(rpc, ids, "M2", 700); // M2 is the non-relay market in healthyStack
+  const f = path.join(dir, "paused.txt"), run = async (pausedFile) => ({ fr: codes(await checkFreshness(mkctx(rpc, manifestFor(), pausedFile ? { pausedFile } : {}))), st: codes(await checkState(mkctx(rpc, manifestFor(), pausedFile ? { pausedFile } : {}))) });
+  const base = await run();
+  assert.ok(base.fr.includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"), base.fr.join());
+  assert.ok(base.st.includes("WARN:STATE_REDUCE_ONLY:dex/market-2"), base.st.join());
+  fs.writeFileSync(f, `# paused by choice\n${ids.M2}\n`);
+  const p = await run(f);
+  assert.ok(!p.fr.some((c) => c.startsWith("CRIT:") && c.includes("market-2")), p.fr.join());
+  assert.ok(p.fr.some((c) => c.includes("WARN:PRICE_PAUSED_UNSERVED")), p.fr.join());
+  assert.ok(!p.st.some((c) => c.includes("STATE_REDUCE_ONLY") && c.includes("market-2")), p.st.join());
+  fs.writeFileSync(f, JSON.stringify([ids.M2])); assert.ok(!(await run(f)).fr.some((c) => c.startsWith("CRIT:") && c.includes("market-2")), "JSON array form");
+  fs.writeFileSync(f, `${ids.M1}\n`); assert.ok((await run(f)).fr.includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"), "other market listed: M2 judged");
+  assert.ok((await run(path.join(dir, "missing"))).st.includes("WARN:STATE_REDUCE_ONLY:dex/market-2"), "unreadable file: judged");
+});
+
+test("PYTH_POSTED_FUTURE is judged against the slot the feed was READ at when the Clock (read once at the start of a long pass) is older: a posting made during the pass is not future; a real future posting still warns", async () => {
+  const { rpc } = healthyStack(); const f = key("pyth-feed-longpass");
+  const cfg = manifestFor({ pythFeeds: { BTC: { pda: f, owner: "PythRecv", feedId: "00" } } });
+  const run = async (ahead) => { const ctx = mkctx(rpc, cfg); await ctx.clock(); rpc.tick(1500n); rpc.set(f, pythBytes({ publishTime: rpc.ts - 5n, postedSlot: rpc.slot + BigInt(ahead) }), "PythRecv"); return (await checkFreshness(ctx)).filter((r) => r.subject === "pyth-BTC").map((r) => r.code); };
+  assert.ok(!(await run(0)).includes("PYTH_POSTED_FUTURE"), "posted at the read slot, 1500 slots after the Clock: not future");
+  assert.ok(!(await run(25)).includes("PYTH_POSTED_FUTURE"));
+  assert.ok((await run(26)).includes("PYTH_POSTED_FUTURE"), "more than tolerance ahead of the READ slot still warns");
+});
