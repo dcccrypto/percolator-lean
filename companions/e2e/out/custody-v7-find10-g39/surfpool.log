@@ -1,0 +1,41 @@
+Dec 20 22:03:00.596 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 20 22:03:00.602 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 20 22:03:00.664 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 20 22:03:00.664 [32mINFO[0m Continuing with simnet startup...
+Dec 20 22:03:00.664 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 20 22:03:00.664 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 20 22:03:00.664 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 20 22:03:16.371 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd not found, creating a new account from default values
+Dec 20 22:03:16.371 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:18.938 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:19.450 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy not found, creating a new account from default values
+Dec 20 22:03:19.450 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:22.019 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:24.579 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:25.595 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:26.613 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:27.629 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:36.240 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:36.241 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:39.240 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:39.241 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:42.248 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:42.249 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:45.253 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:45.254 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:48.252 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:48.253 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:51.255 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:51.256 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:54.260 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:54.261 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:03:57.263 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:03:57.264 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:04:00.266 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:04:00.267 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:04:03.273 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:04:03.274 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:04:06.282 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:04:06.283 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.
+Dec 20 22:04:09.289 [32mINFO[0m Account BHQYnwgc83LJ141vNSKpoEswpk2AC9SrxGLSjkC2HACd updated.
+Dec 20 22:04:09.290 [32mINFO[0m Account ABHmMwCL1rqouQRwKXJQMMeEV7AJCx2Ex2ombiz6Nhoy updated.

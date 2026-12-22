@@ -1,146 +1,27 @@
-cm_nofeecap (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 16 ok / 3 failed
-    FAIL F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU:
-    FAIL F1d.buyer-priority-within-agreed-cap: buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): de
-    FAIL F1g.price-without-limit-uses-default-limit: CU price 1e9 micro-lamports and no limit (default 200k CU per
-cm_nopayerdecl (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the sel
-cm_cbany (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL F1f.deprecated-request-units-fee-flagged: ComputeBudget RequestUnitsDeprecated (additional fee 100,000,00
-cm_anyata (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 17 ok / 2 failed
-    FAIL F2a.buyer-funded-seller-atas-flagged: 3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys
-    FAIL F2c.buyer-ata-of-another-mint-flagged: ATA create for wallet = buyer but mint = USDC (not the NFT mint): 
-cm_nodelegate (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL F3a.delegate-spend-of-payment-source-flagged: [payment 10, SPL transfer 500 by the seller as delegate of 
-cm_nomark (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL K1c.client-flags-mark-and-bound-mismatch: honest -> []; wrong committed mark -> []; bigger maxMarkMove ->
-cm_nobacking (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> []
-cm_cbaccts (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W1.computebudget-with-accounts-flagged: []
-cm_cbtwice (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL W2a.second-cu-limit-flagged: []
-    FAIL W2b.second-cu-price-flagged: []
-cm_ata2 (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W3.second-own-ata-flagged: []
-cm_nodesttok (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W4.instruction-naming-destTok-flagged: []
-cm_nobackflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL C10.verifyPosition-flags-fronting-off-claims: []
-    FAIL W5.backing-flag (= C10): verifyPosition coverage flag, see C10
-cm_nounbacked (unit6) | unit6: CUSTODY CLIENT6 UNIT: 3 FAILED
-    FAIL C9.unbackedClaims-counts-fronting-off-claim: posPnl 100 on a maxFrontBps-0 market with I_m 1000: unbacked
-    FAIL C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps
-    FAIL W6.unbackedClaims (= C9): see C9
-cm_noclamp (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W7.cu-limit-clamped-to-1.4M: limit 2,000,000 x 1 lamport/CU, cap 10000 + 1.4M: [the buyer is the fee paye
-cm_nosignerflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL S1.pad-signers-buyer-pays-flag-signer-and-fee: [the buyer is the fee payer and the fee can reach 25000 la
-    FAIL S2.undeclared-signer-seller-pays-flagged: []
-cm_nsigcap (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer 7LAwqCgyMPwXdx5yg9aNZpYUC9BjtKBpnKCanNafrEjD is no
-cm_noavailcap (unit6) | unit6: CUSTODY CLIENT6 UNIT: 8 FAILED
-    FAIL C1.fronting-off-insurance-backs-nothing: market {"bps":0,"R":"0","I":"1000","P":"100"}: covered true, Cor
-    FAIL C3.half-cap-not-enough: market {"bps":5000,"R":"0","I":"100","P":"100"}: covered true, Core pays now fals
-    FAIL C5.already-fronted-reduces-cap: market {"bps":5000,"R":"0","I":"100","P":"30","F":"60"}: covered true, Co
-    FAIL C9.unbackedClaims-counts-fronting-off-claim: posPnl 100 on a maxFrontBps-0 market with I_m 1000: unbacked
-    FAIL C10.verifyPosition-flags-fronting-off-claims: [leg 0: PnL claim 100 is not in capital yet; Core would pay
-    FAIL C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps
-    FAIL W5.backing-flag (= C10): verifyPosition coverage flag, see C10
-    FAIL W6.unbackedClaims (= C9): see C9
-cm_nogiftpay (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL N2.gift-transfer-with-payment-flagged: [payment, gift Op 7], the buyer's expectation is itself giftCommit
-    FAIL N3.gift-with-extra-signer-payment-flagged: [SystemProgram.transfer(extra signer -> seller, 1 SOL), gift O
-cm_nolazyclaim (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps
-    FAIL C14.lazy-loss-burns-posPnl-first-then-covered: posPnl 100, lazy loss 50, R_m 50, P+ 100: covered false, u
-cm_nogiftother (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL N3.gift-with-extra-signer-payment-flagged: [SystemProgram.transfer(extra signer -> seller, 1 SOL), gift O
-cm_noracyflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL C11.verifyPosition-covered-claim-not-in-capital-flagged-racy: []
-cm_nogift (findings6) | CUSTODY FINDINGS6 E2E: 23 ok / 2 failed
-    FAIL G1.gift-lands-after-outsider-deposit: transferNow (client gift = false), then an outsider deposits 1 unit
-    FAIL G1b.gift-of-leg-position-lands-after-outsider-refresh: transferNow on a 1-leg position, then an outsider 
-cm_nofeecap (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 16 ok / 3 failed
-    FAIL F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU:
-    FAIL F1d.buyer-priority-within-agreed-cap: buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): de
-    FAIL F1g.price-without-limit-uses-default-limit: CU price 1e9 micro-lamports and no limit (default 200k CU per
-cm_nopayerdecl (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the sel
-cm_cbany (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL F1f.deprecated-request-units-fee-flagged: ComputeBudget RequestUnitsDeprecated (additional fee 100,000,00
-cm_anyata (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 17 ok / 2 failed
-    FAIL F2a.buyer-funded-seller-atas-flagged: 3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys
-    FAIL F2c.buyer-ata-of-another-mint-flagged: ATA create for wallet = buyer but mint = USDC (not the NFT mint): 
-cm_nodelegate (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL F3a.delegate-spend-of-payment-source-flagged: [payment 10, SPL transfer 500 by the seller as delegate of 
-cm_nomark (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL K1c.client-flags-mark-and-bound-mismatch: honest -> []; wrong committed mark -> []; bigger maxMarkMove ->
-cm_nobacking (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> []
-cm_cbaccts (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W1.computebudget-with-accounts-flagged: []
-cm_cbtwice (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL W2a.second-cu-limit-flagged: []
-    FAIL W2b.second-cu-price-flagged: []
-cm_ata2 (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W3.second-own-ata-flagged: []
-cm_nodesttok (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W4.instruction-naming-destTok-flagged: []
-cm_nobackflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL C10.verifyPosition-flags-fronting-off-claims: []
-    FAIL W5.backing-flag (= C10): verifyPosition coverage flag, see C10
-cm_nounbacked (unit6) | unit6: CUSTODY CLIENT6 UNIT: 3 FAILED
-    FAIL C9.unbackedClaims-counts-fronting-off-claim: posPnl 100 on a maxFrontBps-0 market with I_m 1000: unbacked
-    FAIL C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps
-    FAIL W6.unbackedClaims (= C9): see C9
-cm_noclamp (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL W7.cu-limit-clamped-to-1.4M: limit 2,000,000 x 1 lamport/CU, cap 10000 + 1.4M: [the buyer is the fee paye
-cm_nosignerflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL S1.pad-signers-buyer-pays-flag-signer-and-fee: [the buyer is the fee payer and the fee can reach 25000 la
-    FAIL S2.undeclared-signer-seller-pays-flagged: []
-cm_nsigcap (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer 7ojVAuqoFhNQHQknjQg5wdnqVhMyapnrc8hnwPRncDpV is no
-cm_noavailcap (unit6) | unit6: CUSTODY CLIENT6 UNIT: 8 FAILED
-    FAIL C1.fronting-off-insurance-backs-nothing: market {"bps":0,"R":"0","I":"1000","P":"100"}: covered true, Cor
-    FAIL C3.half-cap-not-enough: market {"bps":5000,"R":"0","I":"100","P":"100"}: covered true, Core pays now fals
-    FAIL C5.already-fronted-reduces-cap: market {"bps":5000,"R":"0","I":"100","P":"30","F":"60"}: covered true, Co
-    FAIL C9.unbackedClaims-counts-fronting-off-claim: posPnl 100 on a maxFrontBps-0 market with I_m 1000: unbacked
-    FAIL C10.verifyPosition-flags-fronting-off-claims: [leg 0: PnL claim 100 is not in capital yet; Core would pay
-    FAIL C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps
-    FAIL W5.backing-flag (= C10): verifyPosition coverage flag, see C10
-    FAIL W6.unbackedClaims (= C9): see C9
-cm_nogiftpay (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL N2.gift-transfer-with-payment-flagged: [payment, gift Op 7], the buyer's expectation is itself giftCommit
-    FAIL N3.gift-with-extra-signer-payment-flagged: [SystemProgram.transfer(extra signer -> seller, 1 SOL), gift O
-cm_nolazyclaim (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
-    FAIL C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps
-    FAIL C14.lazy-loss-burns-posPnl-first-then-covered: posPnl 100, lazy loss 50, R_m 50, P+ 100: covered false, u
-cm_nogiftother (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL N3.gift-with-extra-signer-payment-flagged: [SystemProgram.transfer(extra signer -> seller, 1 SOL), gift O
-cm_noracyflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL C11.verifyPosition-covered-claim-not-in-capital-flagged-racy: []
-cm_nogift (findings6) | CUSTODY FINDINGS6 E2E: 23 ok / 2 failed
-    FAIL G1.gift-lands-after-outsider-deposit: transferNow (client gift = false), then an outsider deposits 1 unit
-    FAIL G1b.gift-of-leg-position-lands-after-outsider-refresh: transferNow on a 1-leg position, then an outsider 
-cm_nofeecap (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 16 ok / 6 failed
+# cmutants 2026-12-20 (lane addon-custody-pass, r18 head 369d4e65) client 1f4f903905cc0801 ELF df831cf62c188196; earlier runs: git history of this file
+cm_nofeecap (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 17 ok / 9 failed
     FAIL F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU:
     FAIL F1d.buyer-priority-within-agreed-cap: buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): de
     FAIL F1g.price-without-limit-uses-default-limit: CU price 1e9 micro-lamports and no limit (default 200k CU per
     FAIL F1h.client-fee-equals-validator-fee-A-price-heap-loaded-pay-op7: A [price 1e6, heap, loadedSize, SPL pay,
     FAIL F1i.client-fee-equals-validator-fee-B-price-7-rounds-up: B [price 7, SPL pay, Op 7] (no limit; priority r
     FAIL F1j.client-fee-equals-validator-fee-C-limit-300000: C [limit 300000, price 1e6, heap, SPL pay, Op 7]: cli
-cm_nopayerdecl (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 21 ok / 1 failed
+    FAIL F1k.client-fee-equals-validator-fee-D-ed25519-secp256k1-precompiles: D [price 1e6, ed25519 1 sig, secp256
+    FAIL F1l.client-fee-equals-validator-fee-E-ed25519-two-signatures-in-one-instruction: E [price 1e6, ed25519 da
+    FAIL F1m.client-fee-equals-validator-fee-F-ten-byte-cu-price-counted: F [10-byte SetComputeUnitPrice 1e6, SPL 
+cm_nopayerdecl (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 25 ok / 1 failed
     FAIL F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the sel
-cm_cbany (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 21 ok / 1 failed
+cm_cbany (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 24 ok / 2 failed
     FAIL F1f.deprecated-request-units-fee-flagged: ComputeBudget RequestUnitsDeprecated (additional fee 100,000,00
-cm_anyata (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 20 ok / 2 failed
+    FAIL F1n.invalid-heap-flagged-not-landed-buyer-pays-nothing: [heap 1000, price 1e6, SPL pay, Op 7]: client -> 
+cm_anyata (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 24 ok / 2 failed
     FAIL F2a.buyer-funded-seller-atas-flagged: 3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys
     FAIL F2c.buyer-ata-of-another-mint-flagged: ATA create for wallet = buyer but mint = USDC (not the NFT mint): 
-cm_nodelegate (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 21 ok / 1 failed
+cm_nodelegate (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 25 ok / 1 failed
     FAIL F3a.delegate-spend-of-payment-source-flagged: [payment 10, SPL transfer 500 by the seller as delegate of 
-cm_nomark (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 21 ok / 1 failed
+cm_nomark (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 25 ok / 1 failed
     FAIL K1c.client-flags-mark-and-bound-mismatch: honest -> []; wrong committed mark -> []; bigger maxMarkMove ->
-cm_nobacking (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 21 ok / 1 failed
+cm_nobacking (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 25 ok / 1 failed
     FAIL B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> []
 cm_nogift (findings6) | CUSTODY FINDINGS6 E2E: 23 ok / 2 failed
     FAIL G1.gift-lands-after-outsider-deposit: transferNow (client gift = false), then an outsider deposits 1 unit

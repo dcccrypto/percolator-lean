@@ -1,0 +1,14 @@
+# mutant 193GD: GD handleInitRoot line 784
+usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
+	[-e pattern] [-f file] [--binary-files=value] [--color=when]
+	[--context[=num]] [--directories=action] [--label] [--line-buffered]
+	[--null] [pattern] [file ...]
+# mutant 193GD: 
+# source sha256 61a511f37f4dbdc2430baf0cc2446d16605d43d7620eaeb88eeb544c07c9455a
+# lake build Companions.Variants.Pf.Gm193GD
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (497 jobs).
+# lean-svm build Companions.Variants.Pf.Gm193GD ... --certify (exit code below)
+compile error (Companions.Variants.Pf193GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf193GD.entrypoint': Companions.Variants.Pf193GD.dispatch: Companions.Variants.Pf193GD.handleInitRoot: Companions.Variants.Pf193GD.rootSystemCpi: unsafe syscall sol_invoke_signed_c: LeanSVM.Compiler.SpillVal.unknown, 16 bytes
+# exit 1

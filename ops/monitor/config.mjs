@@ -8,6 +8,8 @@ export const DEFAULTS = {
   priceWarnFrac: 0.5, priceCritFrac: 0.9,       // oracle age vs market maxStaleness
   sourceWarnFrac: 0.5, sourceCritFrac: 0.9,     // relay source age vs relay maxSourceAge
   pythWarnSec: 120, pythCritSec: 300,           // manifest push feeds (publishTime vs clock)
+  newMarketGraceSlots: 750,                      // a market first seen ACTIVE has this many slots (~5 min) to get its first crank before PRICE_STALE_PAST_MAX / PRICE_AGE_CRIT (soak 22 Dec: markets 87 and 89 were activated minutes after creation, the keeper admitted and cranked them within 2 min, and CRIT fired for opens nobody could have made)
+  pythFutureSlots: 25,                           // PYTH_POSTED_FUTURE only when postedSlot is more than this many slots ahead of the Clock slot read (a pusher on a node ahead of the monitor's node is 2-4 slots ahead all day: soak 22 Dec, 13 false alerts)
   keeperFileWarnSec: 60, keeperFileCritSec: 120,
   keeperOkWarnSec: 120, keeperOkCritSec: 300,   // age of the last successful crank
   keeperErrWarn: 3, keeperErrCrit: 10,
@@ -15,6 +17,7 @@ export const DEFAULTS = {
   indexerPassWarnSec: 120, indexerPassCritSec: 300, indexerLagWarnSlots: 300, indexerLagCritSlots: 1500,
   snapshotLagSlots: 30,                          // accounts read more than this many slots behind the Clock slot = a lagging node (RPC_STALE_READ, CONS_STALE_SNAPSHOT)
   clockLagSec: 120,                              // |wall clock - cluster Clock sysvar| above this = a stuck/lagging RPC node (RPC_CLOCK_LAG)
+  consConfirmWarnSec: 900, consConfirmCritSec: 3600, // CONS_NOT_CONFIRMED: no COMPLETE (portfolio-sum) conservation pass for this Dex for this long
   deepEvery: 1,                                  // run the O(portfolios) conservation sum every Nth pass
   integrityRefetchSec: 3600,                     // re-hash the ELF at least this often even if ProgramData did not change
 };

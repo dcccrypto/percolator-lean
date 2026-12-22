@@ -334,3 +334,19 @@ test("N6: README, RB-3, RB-4 and ALERTS.md no longer claim that a halt makes the
   assert.match(rb4, /what the operator must do in that window|In that window/i);
   assert.match(al, /stdout is a log/); assert.match(rb6, /does not yet|marks .* chain checks|treated as unknown/i);
 });
+
+test("an answer with neither result nor error is a failed read (retried on the next endpoint), never data", async () => {
+  const seen = [];
+  const fetch = async (url, init) => {
+    const { method } = JSON.parse(init.body); seen.push(`${new URL(url).host}:${method}`);
+    if (method === "getGenesisHash") return { ok: true, status: 200, json: async () => ({ jsonrpc: "2.0", id: 1, result: "GENESIS" }) };
+    if (url.includes("empty")) return { ok: true, status: 200, json: async () => ({ jsonrpc: "2.0", id: 1 }) };
+    return { ok: true, status: 200, json: async () => ({ jsonrpc: "2.0", id: 1, result: { context: { slot: 9 }, value: [] } }) };
+  };
+  const c = new RpcClient(["https://empty.example", "https://ok.example"], { fetch, retries: 0, backoffMs: 0, expectGenesis: "GENESIS" });
+  const r = await c.getProgramAccounts("PROG");
+  assert.deepEqual(r.accounts, []); assert.equal(r.slot, 9n);
+  assert.ok(seen.includes("empty.example:getProgramAccounts") && seen.includes("ok.example:getProgramAccounts"), seen.join());
+  const only = new RpcClient(["https://empty.example"], { fetch, retries: 0, backoffMs: 0, expectGenesis: "GENESIS" });
+  await assert.rejects(only.getProgramAccounts("PROG"), /answer without a result/);
+});

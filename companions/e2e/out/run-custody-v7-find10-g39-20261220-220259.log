@@ -1,0 +1,25 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[22:02:59 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/custody-v7-find10-g39, /Users/khubair/leanmig/keys/custody-local-v7-find10-g39)
+[22:03:00 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[22:03:00 +1s]     custody ELF: df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01    56952 B (/Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/build/position_custody.so)
+[22:03:00 +1s]     test file: efdda79ce7ebdc6ee1bf2aedebdd0278577f275dc9f13675107aa8046d94165f custody-findings10-e2e.ts; client: 1f4f903905cc080122409fc7dd57eaebf5ea91262296b12fed2419f6c290945d client/custody.ts 
+[22:03:00 +1s]     client used: 1f4f903905cc080122409fc7dd57eaebf5ea91262296b12fed2419f6c290945d client/custody.ts
+[22:03:00 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :27510
+[22:03:01 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[22:03:35 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/custody-v7-find10-g39/manifest.json
+[22:03:35 +36s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[22:03:41 +42s] [4] deploy OUR PositionCustody companion next to it
+[22:03:44 +45s]     custody program 6G7o6PXJjj8K2WLF7t7sk1TY8V71ydYy5zr3tf5bYU9K: 
+[22:03:44 +45s] [5] custody-findings10-e2e.ts (custody e2e)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+custody findings10 e2e: core 3mC66UJxt4DfEfXTKdiJkU472MUb9jaRpp8PqQNfYnsq custody 6G7o6PXJjj8K2WLF7t7sk1TY8V71ydYy5zr3tf5bYU9K client ../client/custody.js
+ok   RZ1.unbacked-claim-paid-below-face-at-resolution: long's capital + locked margin 208000000; mark 86914460 after 40 steps (0 refused); X refresh LANDED: posPnl 261710800, covered false (R_m 0, P+ 261710800), unbackedClaims (face) 261710800; sale (maxValueDrop 0) LANDED, buyer holds 1; Liquidate(long, mode 0) LANDED: status 0 -> 1, buffer 0 -> 0, R_m 208000000, P+ 261710800; ClearDeadLeg(X) LANDED: capital + locked margin +0 (WINDDOWN: no PnL paid), posPnl 261710800; ResolveMarket LANDED: 208000000/261710800; ClaimResolved(X) LANDED: capital + locked margin +208000000 = floor(261710800 * 208000000 / 261710800) true; face 261710800 - paid = 53710800
+
+CUSTODY FINDINGS10 E2E: 1 ok / 0 failed
+[22:04:09 +70s] CUSTODY E2E (v7-find10-g39): GREEN in 70s; evidence /Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/custody-v7-find10-g39; log /Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/run-custody-v7-find10-g39-20261220-220259.log

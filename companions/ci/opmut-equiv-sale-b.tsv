@@ -1,0 +1,5 @@
+op0835	checkSaleTransaction	455	lit 1->2	1 => 2	the first -1 of the sentinel [-1,-1,-1] becomes -2: src is still < 0, so `src >= 0` (line 456) is false and the && chain short-circuits before dst/auth are read; src, dst, auth are used nowhere else (lines 455-457), so the paid flag and every result are unchanged
+op0836	checkSaleTransaction	455	lit 1->0	1 => 0	dst sentinel -1 becomes -0 on line 455: src stays -1 so `src >= 0` (line 456) is false and key(dst) is never evaluated; dst is used only at line 456 (after that guard), so no result changes
+op0837	checkSaleTransaction	455	lit 1->2	1 => 2	dst sentinel -1 becomes -2 on line 455: dst is read only at line 456 after `src >= 0`, which is false for the sentinel src -1; no result changes
+op0838	checkSaleTransaction	455	lit 1->0	1 => 0	auth sentinel -1 becomes -0 on line 455: auth is read only at line 456 after `src >= 0` and key(dst) checks, and src stays -1 so the chain stops at `src >= 0`; no result changes
+op0839	checkSaleTransaction	455	lit 1->2	1 => 2	auth sentinel -1 becomes -2 on line 455: auth is read only at line 456 behind `src >= 0`, false for the sentinel src -1; no result changes

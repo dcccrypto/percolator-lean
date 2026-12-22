@@ -112,3 +112,13 @@ test("an RPC failure is CRIT CONS_READ_ERROR, never silently OK", async () => {
   const rs = await run(rpc); assert.deepEqual(codes(rs), ["CRIT:CONS_READ_ERROR"]); void orig;
 });
 void MINT;
+
+test("CONS_NOT_CONFIRMED: no COMPLETE (portfolio-sum) pass for 15 min is a WARN, 60 min a CRIT, by its own code; a deep pass resets it; skip passes (deepEvery) do not", async () => {
+  const { rpc } = healthyStack(); const state = {}, T0 = 1_000_000_000_000, min = 60_000;
+  const at = (m, o = {}) => run(rpc, state, { now: T0 + m * min, ...o }).then(codes);
+  assert.ok(!(await at(0)).some((c) => c.includes("CONS_NOT_CONFIRMED")), "first deep pass: confirmed");
+  assert.ok(!(await at(14, { deepEvery: 5 })).some((c) => c.includes("CONS_NOT_CONFIRMED")), "14 min: inside the limit"); // pass 2 of deepEvery 5 = skip pass
+  assert.ok((await at(16, { deepEvery: 5 })).includes("WARN:CONS_NOT_CONFIRMED"), "16 min since the last complete pass, skip passes only");
+  assert.ok((await at(61, { deepEvery: 5 })).includes("CRIT:CONS_NOT_CONFIRMED"), "61 min");
+  assert.ok(!(await at(62)).some((c) => c.includes("CONS_NOT_CONFIRMED")), "a deep pass confirms again");
+});

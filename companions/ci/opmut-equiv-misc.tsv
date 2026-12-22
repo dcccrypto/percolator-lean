@@ -1,0 +1,4 @@
+op0527	agaveFee	346	rel >->>=	> => >=	limit > 1_400_000n vs >=: at limit == 1_400_000n the clamp assigns the same value 1_400_000n, and for limit > 1_400_000n both clamp; no input changes limit or anything after it (line 346).
+op0547	agaveFee	348	rel >->>=	> => >=	prio > U64_MAX vs >=: at prio == U64_MAX the clamp assigns U64_MAX, the value it already has; every other prio takes the same branch in both (line 348).
+op0555	agaveFee	350	rel >->>=	> => >=	fee > U64_MAX vs >=: at fee == U64_MAX the clamp assigns U64_MAX, the value it already has; every other fee takes the same branch in both (line 350).
+op0528	agaveFee	346	lit 1_400_000n->1399999n	1_400_000n => 1399999n	Only the comparison literal changes (assignment stays 1_400_000n): limit is a bigint, so limit > 1399999n is limit >= 1_400_000n; limit == 1_400_000n is assigned 1_400_000n (unchanged) and every larger limit clamps as before; smaller limits take neither branch (line 346).

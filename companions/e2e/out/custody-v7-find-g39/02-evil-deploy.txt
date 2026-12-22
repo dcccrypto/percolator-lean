@@ -1,0 +1,16 @@
+==================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================
+happy erase lion true state ladder peace live cause swing scan fit
+==================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================
+solana program close 7sT9NiUB24TiNgoJ73sB1K6jc38QpzV8FfKqLqCruEBc
+==================================================================
+Program Id: E7UCaPU6TTB3so3GbZhpYkGkcSAL7AsCemfgYUw8fG7N
+
+Signature: 5bNEY7eWjECyGm1aR2XbLA9xxXG7abmNV9NJzhqDKXmTtQvFNib7VkVeDRGhxVScnfCnnKFzYEF7U7L9q1kGdoYQ
+

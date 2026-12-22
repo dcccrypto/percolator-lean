@@ -77,7 +77,7 @@ export function agaveRef(nSig: number, ixs: RefIx[], cbOverride?: { lim: bigint 
   const a = out(lim ?? def(false)), b = lim === null ? out(def(true)) : a;
   return { ...a, feeMax: a.fee > b.fee ? a.fee : b.fee, amb, pre };
 }
-/** the guard decision the buyer-side check must reach when the buyer pays the fee and no ComputeBudget instruction is itself flagged:
+/** the guard decision the buyer-side check must reach when the buyer pays the fee (whatever else it flags):
  *  "unknown" (fee not fixed by the message), "flag" (fee above the cap), or "ok" (no fee problem) */
 export function refGuard(r: Ref, cap: bigint): "unknown" | "flag" | "ok" | "agave-rejects" {
   if ("rej" in r) return "agave-rejects";

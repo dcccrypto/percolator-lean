@@ -1,5 +1,5 @@
 # RB-2 Stale or dead price feed
-**Alerts:** `PRICE_AGE_WARN/CRIT`, `PRICE_STALE_PAST_MAX`, `RELAY_SOURCE_*`, `PYTH_*`, `STATE_REDUCE_ONLY`. **Who:** on call; Decider if a market passes `maxStaleness`.
+**Alerts:** `PRICE_PAUSED_UNSERVED` (markets the keeper does not serve on purpose: raise `LEAN_DISCOVER_MAX` only if the RPC budget allows; see the rpc-gateway stats), `PRICE_NEW_MARKET_UNSERVED` (a market first seen ACTIVE: ~5 min for its first crank; if it is still uncranked after that the normal CRIT fires: check the keeper admitted it, `run/admitted.json` and `last-discover.txt`), `PRICE_AGE_WARN/CRIT`, `PRICE_STALE_PAST_MAX`, `RELAY_SOURCE_*`, `PYTH_*`, `STATE_REDUCE_ONLY`. **Who:** on call; Decider if a market passes `maxStaleness`.
 
 **Protocol guarantees (hold with no operator action)**
 - Oracle age > `maxStaleness`: opens (mode 0), liquidations and hand-offs are refused (`oracleStale` 106); **closes (mode 1 reduce) still work**; `Op 14 StartWindDown` is permissionless and moves the market to WIND-DOWN (`105 oracleNotStale` if called too early). PRODUCT.md section 3, spec "Purpose".
@@ -19,3 +19,6 @@
 7. After recovery, check `state`: `STATE_REDUCE_ONLY` gone, and `mon --checks conservation` OK.
 
 **Done when:** all `PRICE_*`/`RELAY_SOURCE_*`/`PYTH_*` alerts RESOLVED, or the market is in RB-5.
+
+## Relay markets: where the price age normally sits (22 Dec soak finding)
+A FeedRelay market with an unchanged price is refreshed only at the program's hold horizon (`holdSlots(maxStaleness)`: 50% of maxStaleness at 600, 80% at 1500), so its age legitimately reaches that horizon. A move of 5 bps or more is cranked at once. `PRICE_AGE_CRIT` (90%) on many relay markets at the same time therefore means the keeper's tick is slow, not that the feed is down: check `KEEPER_CODE_DEGRADED` / RB-1 "slow tick" first, then the pushers (`RELAY_SOURCE_*`).
