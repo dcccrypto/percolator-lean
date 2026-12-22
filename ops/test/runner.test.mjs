@@ -84,3 +84,10 @@ test("CLI: exit 0 healthy / 2 on a conservation break; json output; state file; 
   r = await run(); assert.equal(r.status, 2); const rep = JSON.parse(r.stdout); assert.ok(rep.results.some((x) => x.code === "CONS_SUM" && x.severity === "CRIT"));
   r = await spawnAsync(process.execPath, [new URL("../monitor/check.mjs", import.meta.url).pathname, "--once"]); assert.equal(r.status, 64);
 });
+
+test("heartbeat: unfinishedChecks lists every requested check that is not in rep.ran (threw, stale snapshot or incomplete read)", async () => {
+  const { unfinishedChecks } = await import("../monitor/check.mjs");
+  assert.deepEqual(unfinishedChecks({ ran: ["freshness", "state", "monitor", "config"] }, ["freshness", "state", "conservation"]), ["conservation"]);
+  assert.deepEqual(unfinishedChecks({ ran: ["conservation"] }, ["conservation"]), []);
+  assert.deepEqual(unfinishedChecks({}, ["state"]), ["state"]);
+});
