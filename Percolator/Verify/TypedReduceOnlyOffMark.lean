@@ -570,13 +570,14 @@ theorem pick_red_pos {β : Type} {rem other oi raw red full c : UInt64} {k : UIn
           pure red
       k v) : SolanaM β) s = .ok r t := by
   simp only [Bool.true_and, decide_eq_true_eq, h0, ↓reduceIte]
-  refine (bind_ok_iff ..).mpr ⟨red, u, (bind_ok_iff ..).mpr ⟨c, u, hcap, ?_⟩, hk⟩
+  refine (bind_ok_iff ..).mpr ⟨c, u, hcap, ?_⟩
   by_cases ho : other > 0
   · simp only [ho, ↓reduceIte]
-    exact (bind_ok_iff ..).mpr ⟨(), u, (require_ok_iff ..).mpr ⟨decide_eq_true hc, rfl⟩, rfl⟩
+    exact (bind_ok_iff ..).mpr ⟨(), u, (require_ok_iff ..).mpr ⟨decide_eq_true hc, rfl⟩,
+      (bind_ok_iff ..).mpr ⟨red, u, rfl, hk⟩⟩
   · have hc0 : (c == 0) = false := beq_eq_false_iff_ne.mpr (UInt64.pos_iff_ne_zero.mp hc)
     simp only [ho, hc0, Bool.false_eq_true, ↓reduceIte]
-    rfl
+    exact (bind_ok_iff ..).mpr ⟨red, u, rfl, hk⟩
 
 /-- No-ADL selection step: with `oi = raw` the remainder's close cap is the remainder itself. -/
 private theorem bilateral_pick_step {rem other oi raw qty full : UInt64} {s s' : SvmState}

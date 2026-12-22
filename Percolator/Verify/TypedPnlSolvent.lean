@@ -3,7 +3,7 @@ import LeanSVM.Verify.HandlerAuto
 import Percolator.Verify.TypedChainComposition
 import Percolator.Verify.TypedKernelSpecs
 import Percolator.Verify.TypedAdlSafety
-import Percolator.Verify.TypedKernelInvPfl
+import Percolator.Verify.ConjAssumption
 def Percolator.Verify.PureChainInvariants.sumBy (f : α → Nat) (xs : List α) := (xs.map f).sum
 
 namespace Percolator.Verify.TypedPnlSolvent
@@ -561,6 +561,14 @@ theorem active_closeLong_readback {p rawClose : UInt64} {s t : SvmState} (hp : S
               omega
     exact deriveAdl_respects_raw hsp hOiLe' derive
 
+private theorem closeCap_frame {rawB oi raw r : UInt64} {s t : SvmState} (lo : 8 ≤ s.stackSp.toNat)
+    (hi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+    (h : legCloseCap rawB oi raw s = .ok r t) : SymExec.SymFrame (fun _ => False) s t ∧ StackStep s t 8 := by
+  have room : StackRoom s 8 := ⟨lo, hi⟩
+  svm_symexec +split h using [legCloseCap]
+  all_goals apply AccountFrameAuto.StepFrame.iff_symFrame.mp
+  all_goals first | exact .of_eq hpost _ _ | svm_step_compose
+
 /-- The two `deriveAdlU64` calls that follow the guards of `bilateralReduceCore`. -/
 private theorem checked_adl_tail {oiL oiS rL rS : UInt64} {k : UInt64 → UInt64 → SolanaM Unit}
     {u t : SvmState} (room : StackRoom u 16) (hL : oiL ≤ rL) (hS : oiS ≤ rS)
@@ -594,7 +602,7 @@ theorem bilateralReduceCore_checked_sides {m p q : Ptr} {i j qty redL redS slot 
       (pre.rawBasisLong - redL').toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧
       (pre.rawBasisShort - redS').toNat * b.toNat ≤ oiS.toNat * ADL_ONE.toNat := by
   unfold bilateralReduceCore at run
-  svm_symexec +split run using [TypedKernelInvPfl.closeCap_frame]
+  svm_symexec +split run using [closeCap_frame]
   all_goals
     obtain ⟨a, b, sa, sb, hL, hS, dL, dS, bL, bS⟩ := checked_adl_tail
       (by first
