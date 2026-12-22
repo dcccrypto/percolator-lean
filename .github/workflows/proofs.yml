@@ -1,0 +1,24 @@
+name: backport-proofs
+on:
+  push:
+    branches: ['ci/proofs-**']
+permissions:
+  contents: read
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LEAN_NUM_THREADS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Build the proof files the backport affects
+        run: |
+          rc=0; lake build $(cat .github/proof-modules.txt) > /tmp/p.log 2>&1 || rc=$?
+          grep -E "^✖|^error|sorryAx|Build completed" /tmp/p.log | sort -u | cut -c1-220 | head -120
+          exit $rc
