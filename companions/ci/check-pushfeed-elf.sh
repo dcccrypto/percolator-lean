@@ -24,6 +24,7 @@ st = {}
 for r in tab:
     if r[4] not in ('KILLED', 'EQUIVALENT', 'ELF-FAIL'): sys.exit('FAIL: %s has status %s' % (r[0], r[4]))
     if r[4] == 'KILLED' and r[5] in ('', '-'): sys.exit('FAIL: %s KILLED without a killer test' % r[0])
+    if r[4] == 'ELF-FAIL' and not re.search(r'certif|violation|error', r[5], re.I): sys.exit('FAIL: %s ELF-FAIL without the compiler refusal text' % r[0])
     st[r[4]] = st.get(r[4], 0) + 1
 args = open('proofs/pushfeed/MUTANTS-batch1.md').read() + open('proofs/pushfeed/MUTANTS-batch2.md').read()
 eq = set()

@@ -12,7 +12,7 @@
  * Env: RPC_FILE (file whose first url is used; never printed) or SOLANA_RPC_URL, STACK_MANIFEST (public stack manifest, default the soak's),
  *      FUNDER (key file, devnet test key; pays rent, mints test USDC), KEYS_DIR (creator + per-market keys, created 0600, never printed),
  *      SDK_SRC (percolator-sdk-lean entry, read only), MARGIN_SLOTS (75), FUND_USDC (10: test USDC deposited once into the creator portfolio, 0 = skip),
- *      MAX_MOVE_BPS (50), MAX_STALENESS (600), MAX_OI_USD (100000).
+ *      MAX_MOVE_BPS (20), MAX_STALENESS (600), MAX_OI_USD (100000).
  * OUT: {network, creator, creatorPortfolio, markets: {feed: {market, record, adapterCfg, bufPool, marketId, setAddress, feedAddress, terms, sigs, crank}}}.
  */
 import fs from "node:fs";
@@ -32,7 +32,7 @@ const KEYS = process.env.KEYS_DIR ?? `${HOME}/leanmig/keys/devnet-companions/pus
 const FUNDER_FILE = process.env.FUNDER ?? `${HOME}/leanmig/keys/devnet-funder.json`;
 const MARGIN = BigInt(process.env.MARGIN_SLOTS ?? "75");
 const FUND_USDC = BigInt(process.env.FUND_USDC ?? "10");
-const MAX_MOVE = BigInt(process.env.MAX_MOVE_BPS ?? "50"), MAX_STALE = BigInt(process.env.MAX_STALENESS ?? "600"), MAX_OI_USD = BigInt(process.env.MAX_OI_USD ?? "100000");
+const MAX_MOVE = BigInt(process.env.MAX_MOVE_BPS ?? "20"), MAX_STALE = BigInt(process.env.MAX_STALENESS ?? "600"), MAX_OI_USD = BigInt(process.env.MAX_OI_USD ?? "100000");
 const U = 1_000_000n;
 const ADAPTER_CFG_SIZE = 312, FEED_TYPE_CUSTOM = 0;
 

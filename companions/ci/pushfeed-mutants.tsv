@@ -67,7 +67,7 @@
 064IT	IT	minLoop	444	KILLED	pushfeed_q7_counting_age
 065IF	IF	minLoop	444	KILLED	pushfeed_s4_adapter_end_to_end
 066CMP	CMP	minLoop	444	EQUIVALENT	-
-067GD	GD	aggregateFeed	454	ELF-FAIL	-
+067GD	GD	aggregateFeed	454	ELF-FAIL	compile error (Companions.Variants.Pf067GD.entrypoint): [lean-svm] Strict lowering certification failed for Companions.Variants.Pf067GD.entrypoint: replayed lowering certificate rejected
 068CMP	CMP	aggregateFeed	454	KILLED	pushfeed_ms_m7_injected_k
 069GD	GD	aggregateFeed	458	KILLED	pushfeed_ms_m7_injected_k
 070GD	GD	aggregateFeed	459	EQUIVALENT	-
@@ -99,7 +99,7 @@
 096CMP	CMP	skipCode	486	KILLED	pushfeed_q7_q8_entry_skips
 097IT	IT	skipCode	487	KILLED	pushfeed_q13_band_edge_conf
 098IF	IF	skipCode	487	KILLED	pushfeed_set_policy_close_feed
-099GD	GD	postOne	492	ELF-FAIL	-
+099GD	GD	postOne	492	ELF-FAIL	compile error (Companions.Variants.Pf099GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf099GD.entrypoint': Companions.Variants.Pf099GD.dispatch: Companions.Variants.Pf099GD.handlePo
 100GD	GD	postOne	493	KILLED	pushfeed_q9_q19_whole_tx_failures
 101IT	IT	postOne	508	KILLED	pushfeed_q13_band_edge_conf
 102IF	IF	postOne	508	KILLED	pushfeed_set_policy_close_feed
@@ -161,7 +161,7 @@
 158GD	GD	postChain	658	EQUIVALENT	-
 159GD	GD	postChain	662	KILLED	pushfeed_ms2_u1_post_batch_sweep
 160GD	GD	postChain	663	EQUIVALENT	-
-161GD	GD	handlePost	675	ELF-FAIL	-
+161GD	GD	handlePost	675	ELF-FAIL	compile error (Companions.Variants.Pf161GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf161GD.entrypoint': Companions.Variants.Pf161GD.dispatch: Companions.Variants.Pf161GD.handlePo
 162GD	GD	handlePost	678	KILLED	pushfeed_q9_q19_whole_tx_failures
 163GD	GD	handlePost	679	KILLED	pushfeed_ms2_a2_post_declared_count
 164GD	GD	handlePost	680	KILLED	pushfeed_q9_q19_whole_tx_failures
@@ -193,7 +193,7 @@
 190IT	IT	rootSystemCpi	760	KILLED	pushfeed_init_root
 191IF	IF	rootSystemCpi	760	EQUIVALENT	-
 192GD	GD	rootSystemCpi	762	EQUIVALENT	-
-193GD	GD	handleInitRoot	784	ELF-FAIL	-
+193GD	GD	handleInitRoot	784	ELF-FAIL	compile error (Companions.Variants.Pf193GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf193GD.entrypoint': Companions.Variants.Pf193GD.dispatch: Companions.Variants.Pf193GD.handleIn
 194GD	GD	handleInitRoot	789	EQUIVALENT	-
 195GD	GD	handleInitRoot	789	KILLED	pushfeed_ms2_d1_duplicate_accounts
 196GD	GD	handleInitRoot	789	KILLED	pushfeed_ms2_d1_duplicate_accounts
@@ -213,7 +213,7 @@
 210GD	GD	handleInitRoot	809	KILLED	pushfeed_ms2_r1_prefunded_wrong_size
 211GD	GD	initKeysLoop	822	KILLED	pushfeed_init_set_feed
 212GD	GD	initKeysLoop	823	KILLED	pushfeed_init_set_feed
-213GD	GD	handleInitSet	839	ELF-FAIL	-
+213GD	GD	handleInitSet	839	ELF-FAIL	compile error (Companions.Variants.Pf213GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf213GD.entrypoint': Companions.Variants.Pf213GD.dispatch: Companions.Variants.Pf213GD.handleIn
 214GD	GD	handleInitSet	842	EQUIVALENT	-
 215GD	GD	handleInitSet	842	KILLED	pushfeed_ms2_d1_duplicate_accounts
 216GD	GD	handleInitSet	842	KILLED	pushfeed_ms2_d1_duplicate_accounts
@@ -227,7 +227,7 @@
 224GD	GD	handleInitSet	853	KILLED	pushfeed_auth_sweep
 225GD	GD	handleInitSet	855	KILLED	pushfeed_init_set_feed
 226GD	GD	handleInitSet	857	KILLED	pushfeed_init_set_feed
-227GD	GD	handleInitFeed	874	ELF-FAIL	-
+227GD	GD	handleInitFeed	874	ELF-FAIL	compile error (Companions.Variants.Pf227GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf227GD.entrypoint': Companions.Variants.Pf227GD.dispatch: Companions.Variants.Pf227GD.handleIn
 228GD	GD	handleInitFeed	878	EQUIVALENT	-
 229GD	GD	handleInitFeed	878	KILLED	pushfeed_ms2_d1_duplicate_accounts
 230GD	GD	handleInitFeed	878	KILLED	pushfeed_ms2_d1_duplicate_accounts
@@ -294,7 +294,7 @@
 291GD	GD	handleApply	1007	KILLED	pushfeed_q6_window_q14_q15
 292GD	GD	handleApply	1015	KILLED	pushfeed_ms2_i1_injected_state
 293GD	GD	handleApply	1018	KILLED	pushfeed_set_params_lower_k
-294GD	GD	handleApply	1024	ELF-FAIL	-
+294GD	GD	handleApply	1024	ELF-FAIL	compile error (Companions.Variants.Pf294GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf294GD.entrypoint': Companions.Variants.Pf294GD.dispatch: Companions.Variants.Pf294GD.handleAp
 295GD	GD	handleApply	1028	EQUIVALENT	-
 296GD	GD	handleApply	1028	KILLED	pushfeed_ms2_d1_duplicate_accounts
 297GD	GD	handleApply	1028	KILLED	pushfeed_ms2_d1_duplicate_accounts
@@ -348,7 +348,7 @@
 345GD	GD	handleRevertTighten	1149	KILLED	pushfeed_auth_sweep
 346GD	GD	handleRevertTighten	1152	KILLED	pushfeed_ms2_i1_injected_state
 347GD	GD	handleRevertTighten	1153	KILLED	pushfeed_q17_tighten_revert
-348GD	GD	pauseOne	1160	ELF-FAIL	-
+348GD	GD	pauseOne	1160	ELF-FAIL	compile error (Companions.Variants.Pf348GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf348GD.entrypoint': Companions.Variants.Pf348GD.dispatch: Companions.Variants.Pf348GD.handleSe
 349GD	GD	pauseOne	1161	KILLED	pushfeed_auth_sweep
 350GD	GD	pauseOne	1162	KILLED	pushfeed_ms2_p1_pause_forged_feed
 351GD	GD	pauseOne	1163	KILLED	pushfeed_ms2_p1_pause_forged_feed
@@ -383,7 +383,7 @@
 380GD	GD	pauseChain	1248	KILLED	pushfeed_q11_q16_pause
 381GD	GD	pauseChain	1251	KILLED	pushfeed_ms2_u2_pause_batch_sweep
 382GD	GD	pauseChain	1254	KILLED	pushfeed_ms2_u2_pause_batch_sweep
-383GD	GD	handleSetPause	1264	ELF-FAIL	-
+383GD	GD	handleSetPause	1264	ELF-FAIL	compile error (Companions.Variants.Pf383GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf383GD.entrypoint': Companions.Variants.Pf383GD.dispatch: Companions.Variants.Pf383GD.handleSe
 384GD	GD	handleSetPause	1266	EQUIVALENT	-
 385GD	GD	handleSetPause	1266	KILLED	pushfeed_ms2_d1_duplicate_accounts
 386GD	GD	handleSetPause	1268	KILLED	pushfeed_auth_sweep

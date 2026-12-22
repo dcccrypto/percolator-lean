@@ -37,7 +37,9 @@ So every model theorem below holds for the record the program writes. That cover
    PROVEN: `agg_price_posted`.
 5. **Confidence.** The written conf satisfies `conf·1e8 ≤ confCap·(1e4 + band)·price`. With relay `maxConfBps ≥ 101`, the relay's
    wide-conf check never fires on a written record. PROVEN: `agg_conf_bound`, `agg_conf_passes_relay`.
-6. **publishSlot.** It never goes backwards and never passes the current slot. PROVEN: `agg_slot_mono`.
+6. **publishSlot.** Between two aggregations with no pause in between it never goes backwards, and it never passes the current slot.
+   PROVEN: `agg_slot_mono` (one aggregation step). A pause writes 0 (claim 13), and the first record after an unpause can carry a lower slot
+   than the last record before the pause.
 7. **Only live keys count.** A post counts only if its key is live, active, and of the current generation. Removing a key stops
    its posts counting at once. PROVEN: `removed_key_ignored`, `countsU_eq`. TESTED: Q4, S3.
 8. **Who may post.** A successful Post means:
@@ -56,7 +58,8 @@ So every model theorem below holds for the record the program writes. That cover
 11. **Immediate tightening.** These act at once:
     - RemoveKey (admin or guardian);
     - Tighten (admin; every parameter tighter, `k ≤ nLive − 1`);
-    - RevertTighten (guardian);
+    - RevertTighten (guardian). This one loosens: it puts back the parameters from before the admin's last Tighten at once (known
+      limits 9 and 10);
     - pause.
     TESTED: Q4, Q11, Q16, Q17.
 12. **Key invariants.** Every handler that writes keys or `k` keeps the live keys pairwise distinct and `2k > nLive`.
@@ -73,8 +76,10 @@ So every model theorem below holds for the record the program writes. That cover
 
 ## Not claimed (see the known-limits doc)
 
-- Anything when a majority of keys is compromised. Then the price is the attacker's, bounded downstream by the relay EWMA and Core's clamp.
+- Anything when `k` or more keys are compromised. Then the price is the attacker's, bounded downstream only by each market's own clamp
+  (`maxMoveBps`, set at market creation; known limit 3) and, on the relay route, the relay EWMA.
 - Liveness when the pushers or the RPC are down. The feed goes stale.
-- Batches over 26 entries on the wire. The program allows 28, and the pusher splits batches by transaction size.
+- Every batch size on the wire. The program allows 28 entries; whether 28 fit depends on the transaction shape (known limit 12), and the
+  pusher splits batches by transaction size.
 - Cross-handler invariants, e.g. "nLive = live count" over any sequence of calls (UNRESOLVED in the proof report). The S3 differential
   run checks them on 300 random sequences: 11,913 steps, 0 mismatches.
