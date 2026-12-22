@@ -32,6 +32,9 @@ jobs:
       - name: "Unit tests (fake chain data, every check OK / WARN / CRIT, alert routing, halt tool guards)"
         working-directory: ops
         run: npm test
+      - name: "rpc-gateway tests (kept out of npm test: they take ~10 s and the mutation gate re-runs npm test per mutant)"
+        working-directory: ops
+        run: npm run test:gateway
       - name: Mutation gate (every mutant must be killed)
         working-directory: ops
         run: npm run mutants
