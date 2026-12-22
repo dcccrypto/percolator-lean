@@ -34,6 +34,7 @@ for suite, path in stages:
             m = re.match(r'FATAL after (\S+)', d)
             row = m.group(1) if m else d
             row = row.rstrip(':')
+            if re.match(r'(FR-CAP(?:60)?|FALL\d*)\.', row): continue   # timing-class rows are flaky under campaign load (they 'killed' mutants whose ELF is byte-identical to the head): never a kill
             kills.setdefault(f[0], {}).setdefault(s, row)
 for suite, path in batch:
     for l in open(path):

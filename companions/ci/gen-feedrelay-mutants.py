@@ -17,6 +17,14 @@ Operators, one mutant per site (a site = one occurrence on one line):
   NEG   `!x` -> `x` (a leading `!` on an identifier / paren)
   ARI   one + <-> -   (surrounded by spaces; money and index arithmetic)
   CST   one numeric literal n -> n+1 in a `def NAME : UIntN := n` constant
+Operators added after the first review of PR #27 showed lines without a row (appended after the older ones: the ids of the 821 first mutants do not change):
+  GRD   a stand-alone call `checkCfg ..`, `checkSourceIdentity ..`, `checkSystemProg ..`, `Mod.checkX ..` (not a `let`) -> `pure ()`  (the whole check is skipped)
+  MIN   `min` <-> `max`
+  MDC   `mulDiv64` <-> `mulDiv64Ceil`                           (rounding direction)
+  DRP   `checkedAdd64 a b` -> `pure a` (the increment is lost);  `checkedSub64 a b E` -> `checkedSub64 b a E` (operands swapped)
+  MUL   ` * ` -> ` + `
+  BIT   `&&&` <-> `|||`                                         (field masks)
+  SHF   `>>> N` -> `>>> N+16` (or N-16): the packed config reads the neighbouring field
 
 Usage:
   gen-feedrelay-mutants.py list  [FILE]             print the manifest (id, line, op, before, after) as TSV
@@ -86,6 +94,30 @@ def mask(code):
     return STR.sub(lambda m: '"' + ' ' * (len(m.group(0)) - 2) + '"', code)
 
 
+def args_of(part, start):
+    """whitespace-separated arguments after `start` up to an unmatched ')' or the end of the line: [(begin, end)]"""
+    out, k, n = [], start, len(part)
+    while k < n:
+        while k < n and part[k] == ' ':
+            k += 1
+        if k >= n or part[k] == ')':
+            break
+        s0, depth = k, 0
+        while k < n:
+            c = part[k]
+            if c == '(':
+                depth += 1
+            elif c == ')':
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c == ' ' and depth == 0:
+                break
+            k += 1
+        out.append((s0, k))
+    return out
+
+
 def sites(lines):
     out = []
     for i, code in exec_lines(lines):
@@ -108,6 +140,26 @@ def sites(lines):
             out.append((i, 'NEG', mm.start(), mm.end(), '!', ''))
         for mm in ARI_RE.finditer(m):
             out.append((i, 'ARI', mm.start(1), mm.end(1), mm.group(1), SWAP[mm.group(1)]))
+        st = s.strip()
+        if re.match(r'^(?:[A-Za-z]\w*\.)*(?:check)\w*\s+\S', st) and not st.startswith(('def', '@[', 'let', 'return')) and not st.endswith(':= do'):
+            out.append((i, 'GRD', 0, len(code), st, ''))
+        for mm in re.finditer(r'\b(min|max)\b', m):
+            out.append((i, 'MIN', mm.start(), mm.end(), mm.group(1), 'max' if mm.group(1) == 'min' else 'min'))
+        for mm in re.finditer(r'\bmulDiv64(Ceil)?\b', m):
+            out.append((i, 'MDC', mm.start(), mm.end(), mm.group(0), 'mulDiv64' if mm.group(1) else 'mulDiv64Ceil'))
+        for mm in re.finditer(r'\bchecked(Add|Sub)64\b', m):
+            av = args_of(m, mm.end())
+            if mm.group(1) == 'Add' and len(av) >= 2:
+                out.append((i, 'DRP', mm.start(), av[1][1], code[mm.start():av[1][1]], 'pure ' + code[av[0][0]:av[0][1]]))
+            elif mm.group(1) == 'Sub' and len(av) >= 3:
+                out.append((i, 'DRP', av[0][0], av[1][1], code[av[0][0]:av[1][1]], code[av[1][0]:av[1][1]] + ' ' + code[av[0][0]:av[0][1]]))
+        for mm in re.finditer(r'(?<=[\w\)\]]) \* (?=[\w\(])', m):
+            out.append((i, 'MUL', mm.start() + 1, mm.start() + 2, '*', '+'))
+        for mm in re.finditer(r'&&&|\|\|\|', m):
+            out.append((i, 'BIT', mm.start(), mm.end(), mm.group(0), '|||' if mm.group(0) == '&&&' else '&&&'))
+        for mm in re.finditer(r'>>> (\d+)', m):
+            n = int(mm.group(1))
+            out.append((i, 'SHF', mm.start(1), mm.end(1), mm.group(1), str(n + 16 if n < 48 else n - 16)))
         mm = CST_RE.match(code)
         if mm:
             lit = mm.group(2); n = int(lit.replace('_', ''), 0)
@@ -119,7 +171,7 @@ def sites(lines):
 def apply(lines, site, ns):
     i, op, a, b, before, after = site
     t = list(lines)
-    if op == 'REQ':
+    if op in ('REQ', 'GRD'):
         indent = re.match(r'\s*', t[i]).group(0)
         t[i] = indent + 'pure ()  -- mutant REQ: guard removed'
     else:
