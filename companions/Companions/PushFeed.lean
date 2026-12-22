@@ -382,11 +382,9 @@ def collectLoop (sd fd prices confs slots : Ptr) (nowSlot nowTs i nF : UInt64) :
       storeU64 prices (nF * 8) price
       storeU64 confs (nF * 8) conf
       storeU64 slots (nF * 8) postSlot
-      collectLoop sd fd prices confs slots nowSlot nowTs (i + 1) (nF + 1)
-    else
-      collectLoop sd fd prices confs slots nowSlot nowTs (i + 1) nF
+    collectLoop sd fd prices confs slots nowSlot nowTs (i + 1) (if ok then nF + 1 else nF)
 termination_by (KEYS_MAX - i).toNat
-decreasing_by all_goals exact loop_dec i KEYS_MAX h
+decreasing_by exact loop_dec i KEYS_MAX h
 
 /-- Agreement set A (model `A`): copy `confs[j]`, `slots[j]` of every `j < n` with `withinU band m prices[j]` to `aConfs`, `aSlots`;
     returns `|A|`. -/
@@ -395,14 +393,13 @@ def bandLoop (prices confs slots aConfs aSlots : Ptr) (n m band i nA : UInt64) :
     return nA
   else
     let x ← loadU64 prices (i * 8)
-    if withinU band m x then
+    let inBand := withinU band m x
+    if inBand then
       storeU64 aConfs (nA * 8) (← loadU64 confs (i * 8))
       storeU64 aSlots (nA * 8) (← loadU64 slots (i * 8))
-      bandLoop prices confs slots aConfs aSlots n m band (i + 1) (nA + 1)
-    else
-      bandLoop prices confs slots aConfs aSlots n m band (i + 1) nA
+    bandLoop prices confs slots aConfs aSlots n m band (i + 1) (if inBand then nA + 1 else nA)
 termination_by (n - i).toNat
-decreasing_by all_goals exact loop_dec i n h
+decreasing_by exact loop_dec i n h
 
 /-- Least of `arr[i..n)` and `best` (model `minOf`). -/
 def minLoop (arr : Ptr) (n i best : UInt64) : SolanaM UInt64 := do
