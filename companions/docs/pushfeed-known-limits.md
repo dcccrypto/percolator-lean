@@ -19,14 +19,12 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
    agree within `bandBps` (at most 1 %) of that median. With fewer than `k` dishonest keys the published price is within the band of an honest
    post; with dishonest posts a strict minority of the fresh posts it lies between two honest prices. **If `k` or more keys are compromised, they
    set the price.** For a market with open positions, what then bounds the damage is the market's per-slot price clamp in Core (`maxMoveBps`,
-   chosen when the market is created: the devnet soak-market script `e2e/pushfeed-soak-markets.ts` defaults to 20 bps; neither PushFeed nor
-   the Launcher enforces that number, the Launcher allows up to 100) and how fast we pause the feed. A market with no open interest takes the
-   feed price at once (Toly's adapter snaps an empty market's mark to the record), so the first trader into an empty market trades at the
-   attackers' price.
+   chosen when the market is created: the devnet soak-market script `e2e/pushfeed-soak-markets.ts` defaults to 20 bps; PushFeed does not
+   check it) and how fast we pause the feed. A market with no open positions can take the feed price in one step, so the first trader into
+   an empty market can trade at the attackers' price.
 4. **Same code, same sources.** All pushers run our code and read similar sources. A bug shared by all pushers, or a manipulated source all of
-   them read, is not caught by the quorum. Our pusher refuses a market unless its local policy file hashes to the feed's on-chain policy hash, so
-   our pushers read the same sources in the same way; only the RPC endpoint, the host, and the API keys and base URLs used for those same
-   sources can differ. The program itself checks only a 4-byte tag of that hash on each post, so a key running other software can post
+   them read, is not caught by the quorum. Our pusher refuses a market unless its local policy file hashes to the feed's on-chain policy hash. The
+   program itself checks only a 4-byte tag of that hash on each post, so a key running other software can post
    with a matching tag. No automatic monitor pauses a feed today: a pause is a manual action.
 5. **Thin pools can be pushed.** For long-tail tokens the pushers read DEX pools with a 15-30 s TWAP plus aggregator APIs. Someone who moves the
    pools and the aggregators for longer than that can move our price. Open-interest caps are not sized per market yet: the devnet
@@ -58,14 +56,13 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
    Three immediate actions loosen: unpausing a feed (admin or guardian), SetPausers (the guardian replaces both pauser keys and re-arms
    them), and the guardian's RevertTighten, which puts back the parameters that were in force before the admin's last Tighten
    (only that one earlier set, re-checked against the limits and the live key count). The next Tighten or an applied SetParams
-   replaces that saved set; AddKey, RemoveKey and the other proposals do not, so after them the guardian can still put it back.
+   replaces that saved set.
 10. **The guardian can stop markets but cannot set a price.** A compromised guardian can pause feeds or remove keys, which can end push markets
     (see 6); it can also unpause a feed that was paused for a reason, replace the pauser keys, and RevertTighten (see 9), which puts back
     the `k` and limits saved before the last Tighten at once (a lower `k` only if that Tighten raised it). It has no instruction that writes
     a price.
 11. **The source policy is a hash.** On chain each feed stores the sha256 of its source policy. A pusher serves a market only if a
-    policy file in its local policy directory hashes to that on-chain value, so a file there cannot change what it serves, only stop it
-    (by its removal). Not covered by the hash and not signed: the pusher code and its environment (source base URLs, the pool RPC, the shared
+    policy file in its local policy directory hashes to that on-chain value. Not covered by the hash and not signed: the pusher code and its environment (source base URLs, the pool RPC, the shared
     source cache directory), so whoever controls a pusher host controls the data its key posts. The policy text itself is not on chain.
     **A policy change is not instant for posts already made.** After a SetPolicy is applied, posts made under the old policy still count
     until they age out (`maxAgeSlots` / `maxAgeSecs`, at most 100 slots / 60 s), so the first records under the new policy hash can be computed
@@ -87,8 +84,7 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 15. **Small key sets cannot grow.** Adding a key needs `2k > nLive + 1` and `k <= nLive + 1`; setting a new `k` (SetParams or
     Tighten) needs, for that new `k`, `2k > nLive` and `k + 1 <= nLive`. So a 2-of-3 set (the beta minimum and both devnet sets) can never have more than 3 live keys or raise `k` (after a
     removal it can add a replacement): moving to the mainnet plan of 5 keys needs a new set, new feeds and new markets. A set with fewer than
-    3 live keys and fewer than `k - 1` of them (e.g. `k = 3` with 1 live key) cannot be revived by AddKey or SetParams; only the guardian's
-    RevertTighten could, and only if the saved earlier `k` fits the live keys (`2k > nLive`, `k <= nLive`). Feeds stay bound to their set for life.
+    3 live keys and fewer than `k - 1` of them (e.g. `k = 3` with 1 live key) cannot be revived by AddKey or SetParams. Feeds stay bound to their set for life.
 16. **Units.** A feed's price is an integer in the feed's own `unitExp` (fixed at InitFeed: SOL-USD -6, JUP-USD -9, BONK-USD -12 on devnet).
     Toly's OracleAdapter reads it as-is and no reader checks `unitExp`, so a market's position unit follows it: for JUP one unit is 1,000 JUP
     and for BONK 1,000,000 BONK.

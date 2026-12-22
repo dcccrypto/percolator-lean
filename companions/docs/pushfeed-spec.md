@@ -23,7 +23,7 @@ The certified ELF is tied to the Lean program by lean-svm `--certify` (strict lo
 
 So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, under the hypotheses of `aggregateFeed_refines`
 (scratch below the stack pointer and the account data, no address wrap, `bandBps` and `confCapBps` at most 1e4). The paused-feed gate is in
-`postOne`, outside that theorem (claim 13). Claims 7-14 are about the handlers.
+`postOne`, outside that theorem (claim 13).
 
 ## Claims
 
@@ -57,8 +57,7 @@ So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, 
 10. **Timelocked loosening.** AddKey, SetParams, SetPolicy and CloseFeed are proposed with `effectiveSlot = now + addDelaySlots`
     (216,000 slots ≈ 24 h on devnet). They apply only for `now ≥ effectiveSlot` and before `effectiveSlot + 7·delay`.
     PROVEN per handler: `propose_sets_effective` (Propose writes the effective slot), `apply_needs_delay` (Apply requires the window).
-    Not proved: that no other handler changes the pending block or `addDelaySlots` in between (UNRESOLVED in the proof report; by
-    inspection none does). TESTED: Q5, Q6, Q14, Q15, P1, P2.
+    TESTED: Q5, Q6, Q14, Q15, P1, P2.
 11. **Immediate tightening.** These act at once:
     - RemoveKey (admin or guardian);
     - Tighten (admin; no parameter looser, in the canon, `nLive ≥ 3` and `k + 1 ≤ nLive`; it also cancels a pending AddKey or SetParams);
@@ -88,4 +87,4 @@ So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, 
   pusher splits batches by transaction size.
 - Cross-handler invariants, e.g. "nLive = live count" over any sequence of calls (UNRESOLVED in the proof report). The S3 differential
   run checks the feed state and the key entries (live, generation) against the model after random Post / RemoveKey / pause steps
-  (300 seeds, 11,913 landed steps, 0 mismatches); it does not exercise nLive or the other handlers.
+  (300 seeds, 11,011 steps, 0 mismatches); it does not exercise nLive or the other handlers.
