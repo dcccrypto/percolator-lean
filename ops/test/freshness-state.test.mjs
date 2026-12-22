@@ -100,3 +100,22 @@ test("PYTH_POSTED_FUTURE: a posting 2-4 slots ahead of the Clock slot read is no
   assert.ok(!(await at(0)).includes("PYTH_POSTED_FUTURE")); assert.ok(!(await at(4)).includes("PYTH_POSTED_FUTURE")); assert.ok(!(await at(25)).includes("PYTH_POSTED_FUTURE"));
   assert.ok((await at(26)).includes("PYTH_POSTED_FUTURE")); assert.ok((await at(5000)).includes("PYTH_POSTED_FUTURE"));
 });
+
+test("a NEW market (first seen on a warm state) that is already stale is WARN PRICE_NEW_MARKET_UNSERVED for the grace window, then the normal CRIT; a cold state gives no grace", async () => {
+  const { rpc, ids } = healthyStack();
+  const state = {};
+  const run = async () => codes(await checkFreshness(makeCtx({ rpc, cfg: manifestFor(), state, opts: {} })));
+  await run(); // warm the state: both markets known and fresh
+  // forget when the markets were first seen: the next pass sees them as new on a warm state
+  for (const k of Object.keys(state.freshness.born)) delete state.freshness.born[k];
+  setAge(rpc, ids, "M2", 700);
+  const first = await run();
+  assert.ok(first.includes("WARN:PRICE_NEW_MARKET_UNSERVED:dex/market-2"), first.join());
+  assert.ok(!first.some((c) => c.includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2")));
+  rpc.slot += 751n; setAge(rpc, ids, "M2", 700);
+  const later = await run();
+  assert.ok(later.includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"), later.join());
+  // cold state: no grace
+  const cold = codes(await checkFreshness(makeCtx({ rpc, cfg: manifestFor(), state: {}, opts: {} })));
+  assert.ok(cold.includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"), cold.join());
+});

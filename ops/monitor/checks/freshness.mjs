@@ -29,7 +29,7 @@ export async function checkFreshness(ctx) {
   // A market that was ACTIVE on the previous pass and is now missing from getProgramAccounts (filtered out, dropped by the node, closed) was not
   // evaluated: its price alerts must stay as they are, not RESOLVE. Needs the state file; a WARN PRICE_MARKET_VANISHED says what happened.
   out.notEvaluated = [];
-  const seenState = ((ctx.state.freshness ??= {}).seen ??= {}), srcState = (ctx.state.freshness.src ??= {}); // srcState: market -> the source subject its relay reads
+  const seenState = ((ctx.state.freshness ??= {}).seen ??= {}), bornState = (ctx.state.freshness.born ??= {}), srcState = (ctx.state.freshness.src ??= {}); // srcState: market -> the source subject its relay reads
   for (const { label, dex } of ctx.cfg.dexes) {
     const { markets } = await ctx.markets(dex);
     let fresh = 0, considered = 0;
@@ -39,6 +39,10 @@ export async function checkFreshness(ctx) {
       considered++;
       const subject = `${label}/market-${m.marketId}`;
       nowSeen[m.pubkey] = subject;
+      // a market first seen ACTIVE on a warm state file is NEW (just activated, its oracle slot is the creation slot): until the keeper's first crank lands it is expected to be stale,
+      // for newMarketGraceSlots only. (A cold state file gives no grace: nothing is known about the market's age.)
+      if (!(m.pubkey in bornState)) bornState[m.pubkey] = Object.keys(prevSeen).length ? String(clock.slot) : "0";
+      const young = bornState[m.pubkey] !== "0" && clock.slot - BigInt(bornState[m.pubkey]) < BigInt(th.newMarketGraceSlots);
       const ms = m.maxStaleness, age = clock.slot > m.lastOracleSlot ? clock.slot - m.lastOracleSlot : 0n;
       const relay = relays.byMarket.get(m.pubkey) ?? null;
       if (relay) srcState[m.pubkey] = sourceSubject(relay.sourceAccount); else delete srcState[m.pubkey];
@@ -47,7 +51,8 @@ export async function checkFreshness(ctx) {
       const pct = Number((age * 1000n) / ms) / 10;
       let warnSlots = BigInt(Math.floor(Number(ms) * th.priceWarnFrac));
       if (relay) { const hb = holdSlots(ms) + ms / 20n; if (hb > warnSlots) warnSlots = hb; }
-      if (age > ms) out.push(crit(C, "PRICE_STALE_PAST_MAX", subject, `oracle age ${age} slots > maxStaleness ${ms} (${pct}%): opens refused, Op 14 StartWindDown is permissionless now`, data));
+      if (young && (age > ms || frac(age, ms, th.priceCritFrac))) out.push(warn(C, "PRICE_NEW_MARKET_UNSERVED", subject, `new market (first seen ${clock.slot - BigInt(bornState[m.pubkey])} slots ago): oracle age ${age} slots is ${pct}% of maxStaleness ${ms} and no crank has landed yet; becomes CRIT if still uncranked after ${th.newMarketGraceSlots} slots`, data));
+      else if (age > ms) out.push(crit(C, "PRICE_STALE_PAST_MAX", subject, `oracle age ${age} slots > maxStaleness ${ms} (${pct}%): opens refused, Op 14 StartWindDown is permissionless now`, data));
       else if (frac(age, ms, th.priceCritFrac)) out.push(crit(C, "PRICE_AGE_CRIT", subject, `oracle age ${age} slots is ${pct}% of maxStaleness ${ms}`, data));
       else if (age >= warnSlots) out.push(warn(C, "PRICE_AGE_WARN", subject, `oracle age ${age} slots is ${pct}% of maxStaleness ${ms} (warn from ${warnSlots}${relay ? ", relay heartbeat horizon included" : ""})`, data));
       else fresh++;
