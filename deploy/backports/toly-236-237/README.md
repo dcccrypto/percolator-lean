@@ -23,7 +23,10 @@ opposite trade. A partial close that leaves such a remainder still fails 103.
 rebuilds both ELFs from source, checks both hashes, and requires fail on release / pass on backport. CI runs the same script.
 
 **To adopt**
-- Proofs: not ported. Toly re-proved this kernel on his later tree; the a653dcf proof files that name `bilateralReduceCore` need the same work.
+- Proofs: not ported, and the change breaks some. Of the 28 a653dcf proof files that name `bilateralReduceCore`, at least
+  `TypedPnlSolvent` (line 581) and `TypedKernelInvPfl` (line 360) stop building; files that import them were not reached
+  (https://github.com/dcccrypto/percolator-lean/actions/runs/50989271152). Port Toly's later proofs or repair these before adopting.
+- Keeper: this does not clear a leg that the ADL itself left with close cap 0. That still needs Op 13, which our keeper never sends.
 - RiskController copies this kernel on chain (`RiskController.lean` `simM1`) and in its proofs (`RiskControllerExitV8.lean` `m1`). Its copy
   keeps the old refusal, so it stays stricter than Core. Rerun the RC v8 e2e on the new Core before adopting; update the copy later.
 - The Core hash is pinned in `release.json`, `companions/ci/check-elf.sh` and the e2e runners (`git grep a79323f1`).
