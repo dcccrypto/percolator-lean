@@ -487,6 +487,8 @@ Companions/BufferTrancheRefine.lean	doc	PLAIN	model `settle` (theorems 1-6 of Bu
 Companions/BufferTrancheRefine.lean	doc	PLAIN	`claim + v` and `jclaim + v` below 2^64 (the theorem's premises; the runtime accepts a slightly wider set, docs/btranche-design.md section 8.3 R5-5d).
 Companions/BufferTrancheRefine.lean	doc	PLAIN	Not part of the ELF.
 Companions/BufferTrancheRefine.lean	doc	PLAIN	`gainSplitU_refines`: the statement is the signature below.
+Companions/BufferTrancheRefine.lean	doc	PLAIN	`clamp_le_eq_lt`: the statement is the signature below.
+Companions/BufferTrancheRefine.lean	doc	PLAIN	`sub_gt_eq_ge`: the statement is the signature below.
 client/btranche.ts	cmt	PLAIN	Client for Companions.BufferTranche (percolator_buffer_tranche.so): instruction builders, account parsers and a
 client/btranche.ts	cmt	PLAIN	BigInt mirror of the proven ledger model (`settle`, `seniorRedeem`, ...). Account orders and layouts mirror
 client/btranche.ts	cmt	PLAIN	Companions/BufferTranche.lean (CfgOff, RecOff, handler docstrings). The tranche sits ABOVE Toly's InsuranceModule

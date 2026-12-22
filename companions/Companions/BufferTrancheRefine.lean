@@ -113,9 +113,7 @@ theorem gainSplitU_refines (hs : Bool) (sv claim jv jclaim v g sg : UInt64)
     · rw [hA _ _ (by omega), a2, hrs]; omega
     · rw [hA _ _ (by omega), hrs]
 
-/-! Equivalence of the equal-value boundary mutants of the pure ledger functions (add-on checklist item 4, ci/btranche-mutants-equiv.tsv):
-    the generator flips `<=` to `<` in a clamp and `>` to `>=` in a guarded difference; at the boundary both sides return the same value.
-    These two theorems are about `UInt64` in general, so they cover every such site (lossSplitU `dj`, gainRemU/gainSplitU `r1` `r2` `jdef` `deficit`). -/
+/-- `clamp_le_eq_lt`: the statement is the signature below. -/
 theorem clamp_le_eq_lt (a b : UInt64) : (if a ≤ b then a else b) = (if a < b then a else b) := by
   by_cases h : a < b
   · simp [h, UInt64.le_of_lt h]
@@ -124,6 +122,7 @@ theorem clamp_le_eq_lt (a b : UInt64) : (if a ≤ b then a else b) = (if a < b t
       simp [this]
     · simp [h, h2]
 
+/-- `sub_gt_eq_ge`: the statement is the signature below. -/
 theorem sub_gt_eq_ge (a b : UInt64) : (if a > b then a - b else 0) = (if a ≥ b then a - b else 0) := by
   by_cases h : a > b
   · simp [h, UInt64.le_of_lt h]
