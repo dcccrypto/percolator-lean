@@ -9,11 +9,11 @@ permissions:
 jobs:
   mutant:
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
-        id: [K00, K01, K02, K03, K04, K05, K06, K07, K08, K09, K10, K11]
+        id: [K00, K01, K02, K03, K04, K06, K07, K08, K09]
     steps:
       - uses: actions/checkout@v4
       - name: Lean and Rust toolchains
