@@ -1,0 +1,31 @@
+# Mutants of the #236/#237 kernel change (bilateralReduceCore) against the whole boring suite. Throwaway branch, never merged.
+name: mutants-236
+on:
+  push:
+    branches: [ci/mutants-236]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mutant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        id: [K00, K01, K02, K03, K04, K05, K06, K07, K08, K09, K10, K11]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lean and Rust toolchains
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          rustup toolchain install 1.98.1 --profile minimal
+      - name: Mutant
+        run: ci/mutants/run.sh ${{ matrix.id }} | tee mutant-${{ matrix.id }}.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutant-${{ matrix.id }}
+          path: |
+            mutant-${{ matrix.id }}.log
+            results.txt
