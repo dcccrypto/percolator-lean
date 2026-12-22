@@ -1,0 +1,14 @@
+# mutant 383GD: GD handleSetPause line 1264
+usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
+	[-e pattern] [-f file] [--binary-files=value] [--color=when]
+	[--context[=num]] [--directories=action] [--label] [--line-buffered]
+	[--null] [pattern] [file ...]
+# mutant 383GD: 
+# source sha256 7e767f17eae32530f22c2d40890dcb6c7f3df2efe4c8b8b01623c50dff0d4712
+# lake build Companions.Variants.Pf.Gm383GD
+info: LeanSVM/Compiler/StrictElfDischargeCursor.lean:447:0: [Hygiene & Axiom Audit PASSED] 133 theorems under `LeanSVM.Compiler.StrictElfDischargeCursor.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [496/497] Built Companions.Variants.Pf.Gm383GD (4.4s)
+Build completed successfully (497 jobs).
+# lean-svm build Companions.Variants.Pf.Gm383GD ... --certify (exit code below)
+compile error (Companions.Variants.Pf383GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf383GD.entrypoint': Companions.Variants.Pf383GD.dispatch: Companions.Variants.Pf383GD.handleSetPause: Companions.Variants.Pf383GD.pauseChain: Companions.Variants.Pf383GD.pauseOne: unsafe destination:   store.LeanSVM.SBPF.MemSize.b1 [v33 + 0], v2, LeanSVM.Compiler.SpillVal.unknown
+# exit 1

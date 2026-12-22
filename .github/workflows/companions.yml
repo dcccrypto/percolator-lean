@@ -163,6 +163,16 @@ jobs:
       - name: FeedRelay long-run funding sim
         working-directory: companions
         run: lake env lean --run tests/FeedRelayFundingSim.lean both
+  pushfeed:
+    needs: pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pin
+      - name: PushFeed ELF certified + hash (= devnet + harness ELF) + mutant table covers every generated site
+        working-directory: companions
+        run: ./ci/check-pushfeed-elf.sh
   btranche-custody:
     needs: pin
     runs-on: ubuntu-latest

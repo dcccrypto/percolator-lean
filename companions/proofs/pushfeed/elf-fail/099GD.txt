@@ -1,0 +1,14 @@
+# mutant 099GD: GD postOne line 492
+usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
+	[-e pattern] [-f file] [--binary-files=value] [--color=when]
+	[--context[=num]] [--directories=action] [--label] [--line-buffered]
+	[--null] [pattern] [file ...]
+# mutant 099GD: 
+# source sha256 b03103959a145c33beffa70b68aaffb35b70c7246a9c1e0b665d543c5b442e5d
+# lake build Companions.Variants.Pf.Gm099GD
+info: LeanSVM/Compiler/StrictElfDischargeCursor.lean:447:0: [Hygiene & Axiom Audit PASSED] 133 theorems under `LeanSVM.Compiler.StrictElfDischargeCursor.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [496/497] Built Companions.Variants.Pf.Gm099GD (4.2s)
+Build completed successfully (497 jobs).
+# lean-svm build Companions.Variants.Pf.Gm099GD ... --certify (exit code below)
+compile error (Companions.Variants.Pf099GD.entrypoint): TraceSpillSafe violation in 'Companions.Variants.Pf099GD.entrypoint': Companions.Variants.Pf099GD.dispatch: Companions.Variants.Pf099GD.handlePost: Companions.Variants.Pf099GD.postChain: Companions.Variants.Pf099GD.postOne: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v33 + 0], v20, LeanSVM.Compiler.SpillVal.unknown
+# exit 1
