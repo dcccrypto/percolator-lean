@@ -39,10 +39,10 @@ if run "$OUT/release.log"; then echo "FAIL: $TEST passes on the release ELF"; ex
 for re in "$FAIL_RE" "${SYMPTOM_RE:-$FAIL_RE}"; do
   grep -qE "$re" "$OUT/release.log" || { tail -40 "$OUT/release.log"; echo "FAIL: release run did not show /$re/"; exit 1; }
 done
-grep -qE "test result: FAILED. 0 passed; 1 failed" "$OUT/release.log" || { tail "$OUT/release.log"; exit 1; }
+grep -qE "test result: FAILED. 0 passed; ${NTESTS:-1} failed" "$OUT/release.log" || { tail "$OUT/release.log"; exit 1; }
 echo "release ELF:  $TEST FAILS as expected: $(grep -oE "$FAIL_RE" "$OUT/release.log" | head -1)"
 cp "$OUT/fixed-$ELF" "build/$ELF"
 run "$OUT/backport.log" || { tail -40 "$OUT/backport.log"; echo "FAIL: $TEST fails on the backport ELF"; exit 1; }
-grep -qE "test result: ok. 1 passed; 0 failed" "$OUT/backport.log" || { echo "FAIL: no test ran"; exit 1; }
+grep -qE "test result: ok. ${NTESTS:-1} passed; 0 failed" "$OUT/backport.log" || { echo "FAIL: no test ran"; exit 1; }
 echo "backport ELF: $TEST passes"
 echo "PASS $ID"
