@@ -51,9 +51,10 @@ export async function checkFreshness(ctx) {
       const pct = Number((age * 1000n) / ms) / 10;
       let warnSlots = BigInt(Math.floor(Number(ms) * th.priceWarnFrac));
       if (relay) { const hb = holdSlots(ms) + ms / 20n; if (hb > warnSlots) warnSlots = hb; }
-      if (young && (age > ms || frac(age, ms, th.priceCritFrac))) out.push(warn(C, "PRICE_NEW_MARKET_UNSERVED", subject, `new market (first seen ${clock.slot - BigInt(bornState[m.pubkey])} slots ago): oracle age ${age} slots is ${pct}% of maxStaleness ${ms} and no crank has landed yet; becomes CRIT if still uncranked after ${th.newMarketGraceSlots} slots`, data));
+      const critAge = frac(age, ms, th.priceCritFrac);
+      if (young && (age > ms || critAge)) out.push(warn(C, "PRICE_NEW_MARKET_UNSERVED", subject, `new market (first seen ${clock.slot - BigInt(bornState[m.pubkey])} slots ago): oracle age ${age} slots is ${pct}% of maxStaleness ${ms} and no crank has landed yet; becomes CRIT if still uncranked after ${th.newMarketGraceSlots} slots`, data));
       else if (age > ms) out.push(crit(C, "PRICE_STALE_PAST_MAX", subject, `oracle age ${age} slots > maxStaleness ${ms} (${pct}%): opens refused, Op 14 StartWindDown is permissionless now`, data));
-      else if (frac(age, ms, th.priceCritFrac)) out.push(crit(C, "PRICE_AGE_CRIT", subject, `oracle age ${age} slots is ${pct}% of maxStaleness ${ms}`, data));
+      else if (critAge) out.push(crit(C, "PRICE_AGE_CRIT", subject, `oracle age ${age} slots is ${pct}% of maxStaleness ${ms}`, data));
       else if (age >= warnSlots) out.push(warn(C, "PRICE_AGE_WARN", subject, `oracle age ${age} slots is ${pct}% of maxStaleness ${ms} (warn from ${warnSlots}${relay ? ", relay heartbeat horizon included" : ""})`, data));
       else fresh++;
       if (relay && !relayChecked.has(relay.pubkey)) { relayChecked.add(relay.pubkey); relayRes.push(...(await relaySource(ctx, relay, subject, clock))); }
