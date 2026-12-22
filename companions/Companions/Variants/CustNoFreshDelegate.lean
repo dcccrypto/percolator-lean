@@ -13,7 +13,7 @@
   - The owner-gated Core ops compare the signer key with `portfolio.owner`: Op 7 `VaultOps.lean:71`, Op 11
     `TradeAndLiqOps.lean:145-146`, Op 19 `SimpleOps.lean:327`, Op 22 `SimpleOps.lean:358`, Op 23 `TradeAndLiqOps.lean:687`.
     Custody signs for the PDA with `invoke_signed`.
-  - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no owner signature in Core
+  - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no portfolio-owner signature in Core
     (`Core/VaultOps.lean:36-57`, `TypedAccounts.lean:70-82`, `:120-127`, `:143-164`, `:178-185`), and custody does not proxy them (spec: Outside calls).
 
   Instructions (1-byte opcode). Theorems for the holder check on ops 1-5 and 7 (PositionCustodyVerify):
@@ -156,7 +156,8 @@ theorem custody_layout_sizes_valid :
   its token-owner equals the signer key, amount == 1, state == Frozen. Custody freezes the NFT account at Open and after
   each Op 7 (spec: Frozen NFT). -/
 
-def holderGate (mintEq ownerEq : Bool) (amount : UInt64) (state : UInt8) : Bool :=
+-- repin: @[inline] so lean-svm's strict replay certifies the call site (an attribute change: body and proofs unchanged)
+@[inline] def holderGate (mintEq ownerEq : Bool) (amount : UInt64) (state : UInt8) : Bool :=
   mintEq && ownerEq && amount == 1 && state == 2
 
 /-- **THEOREM 1 (`holderGate_iff`)**: the gate holds iff the four conditions of N1 hold (statement below). -/
@@ -392,6 +393,189 @@ decreasing_by
   let rc ← sysInvokeSignedC buf infos nAccs signersArr 1
   SolanaM.require (rc == 0) rc
 
+-- repin: lean-svm's strict replay (cursor-scratch policy) rejects `sol_memcpy_` nodes, so the variable-length copy of the
+-- caller's instruction data into the CPI data buffer is written as guarded byte copies at constant offsets: byte q of the
+-- source is copied iff `len > q`, so bytes [0, len) are copied (what `memcpy dst src len` did), and the bytes past `len`
+-- are neither read nor written. cpiTrade passes len = ixLen - 2 (its entry check caps ixLen at 25, so len 23 is the top value); cpiTwm passes
+-- len = ixLen - 1 (capped at 152, top value 151).
+def copyIxData23 (dst src : Ptr) (len : UInt64) : SolanaM Unit := do
+  if len > 0 then storeU8 dst 0 (← loadU8 src 0)
+  if len > 1 then storeU8 dst 1 (← loadU8 src 1)
+  if len > 2 then storeU8 dst 2 (← loadU8 src 2)
+  if len > 3 then storeU8 dst 3 (← loadU8 src 3)
+  if len > 4 then storeU8 dst 4 (← loadU8 src 4)
+  if len > 5 then storeU8 dst 5 (← loadU8 src 5)
+  if len > 6 then storeU8 dst 6 (← loadU8 src 6)
+  if len > 7 then storeU8 dst 7 (← loadU8 src 7)
+  if len > 8 then storeU8 dst 8 (← loadU8 src 8)
+  if len > 9 then storeU8 dst 9 (← loadU8 src 9)
+  if len > 10 then storeU8 dst 10 (← loadU8 src 10)
+  if len > 11 then storeU8 dst 11 (← loadU8 src 11)
+  if len > 12 then storeU8 dst 12 (← loadU8 src 12)
+  if len > 13 then storeU8 dst 13 (← loadU8 src 13)
+  if len > 14 then storeU8 dst 14 (← loadU8 src 14)
+  if len > 15 then storeU8 dst 15 (← loadU8 src 15)
+  if len > 16 then storeU8 dst 16 (← loadU8 src 16)
+  if len > 17 then storeU8 dst 17 (← loadU8 src 17)
+  if len > 18 then storeU8 dst 18 (← loadU8 src 18)
+  if len > 19 then storeU8 dst 19 (← loadU8 src 19)
+  if len > 20 then storeU8 dst 20 (← loadU8 src 20)
+  if len > 21 then storeU8 dst 21 (← loadU8 src 21)
+  if len > 22 then storeU8 dst 22 (← loadU8 src 22)
+
+def copyIxData151 (dst src : Ptr) (len : UInt64) : SolanaM Unit := do
+  if len > 0 then storeU8 dst 0 (← loadU8 src 0)
+  if len > 1 then storeU8 dst 1 (← loadU8 src 1)
+  if len > 2 then storeU8 dst 2 (← loadU8 src 2)
+  if len > 3 then storeU8 dst 3 (← loadU8 src 3)
+  if len > 4 then storeU8 dst 4 (← loadU8 src 4)
+  if len > 5 then storeU8 dst 5 (← loadU8 src 5)
+  if len > 6 then storeU8 dst 6 (← loadU8 src 6)
+  if len > 7 then storeU8 dst 7 (← loadU8 src 7)
+  if len > 8 then storeU8 dst 8 (← loadU8 src 8)
+  if len > 9 then storeU8 dst 9 (← loadU8 src 9)
+  if len > 10 then storeU8 dst 10 (← loadU8 src 10)
+  if len > 11 then storeU8 dst 11 (← loadU8 src 11)
+  if len > 12 then storeU8 dst 12 (← loadU8 src 12)
+  if len > 13 then storeU8 dst 13 (← loadU8 src 13)
+  if len > 14 then storeU8 dst 14 (← loadU8 src 14)
+  if len > 15 then storeU8 dst 15 (← loadU8 src 15)
+  if len > 16 then storeU8 dst 16 (← loadU8 src 16)
+  if len > 17 then storeU8 dst 17 (← loadU8 src 17)
+  if len > 18 then storeU8 dst 18 (← loadU8 src 18)
+  if len > 19 then storeU8 dst 19 (← loadU8 src 19)
+  if len > 20 then storeU8 dst 20 (← loadU8 src 20)
+  if len > 21 then storeU8 dst 21 (← loadU8 src 21)
+  if len > 22 then storeU8 dst 22 (← loadU8 src 22)
+  if len > 23 then storeU8 dst 23 (← loadU8 src 23)
+  if len > 24 then storeU8 dst 24 (← loadU8 src 24)
+  if len > 25 then storeU8 dst 25 (← loadU8 src 25)
+  if len > 26 then storeU8 dst 26 (← loadU8 src 26)
+  if len > 27 then storeU8 dst 27 (← loadU8 src 27)
+  if len > 28 then storeU8 dst 28 (← loadU8 src 28)
+  if len > 29 then storeU8 dst 29 (← loadU8 src 29)
+  if len > 30 then storeU8 dst 30 (← loadU8 src 30)
+  if len > 31 then storeU8 dst 31 (← loadU8 src 31)
+  if len > 32 then storeU8 dst 32 (← loadU8 src 32)
+  if len > 33 then storeU8 dst 33 (← loadU8 src 33)
+  if len > 34 then storeU8 dst 34 (← loadU8 src 34)
+  if len > 35 then storeU8 dst 35 (← loadU8 src 35)
+  if len > 36 then storeU8 dst 36 (← loadU8 src 36)
+  if len > 37 then storeU8 dst 37 (← loadU8 src 37)
+  if len > 38 then storeU8 dst 38 (← loadU8 src 38)
+  if len > 39 then storeU8 dst 39 (← loadU8 src 39)
+  if len > 40 then storeU8 dst 40 (← loadU8 src 40)
+  if len > 41 then storeU8 dst 41 (← loadU8 src 41)
+  if len > 42 then storeU8 dst 42 (← loadU8 src 42)
+  if len > 43 then storeU8 dst 43 (← loadU8 src 43)
+  if len > 44 then storeU8 dst 44 (← loadU8 src 44)
+  if len > 45 then storeU8 dst 45 (← loadU8 src 45)
+  if len > 46 then storeU8 dst 46 (← loadU8 src 46)
+  if len > 47 then storeU8 dst 47 (← loadU8 src 47)
+  if len > 48 then storeU8 dst 48 (← loadU8 src 48)
+  if len > 49 then storeU8 dst 49 (← loadU8 src 49)
+  if len > 50 then storeU8 dst 50 (← loadU8 src 50)
+  if len > 51 then storeU8 dst 51 (← loadU8 src 51)
+  if len > 52 then storeU8 dst 52 (← loadU8 src 52)
+  if len > 53 then storeU8 dst 53 (← loadU8 src 53)
+  if len > 54 then storeU8 dst 54 (← loadU8 src 54)
+  if len > 55 then storeU8 dst 55 (← loadU8 src 55)
+  if len > 56 then storeU8 dst 56 (← loadU8 src 56)
+  if len > 57 then storeU8 dst 57 (← loadU8 src 57)
+  if len > 58 then storeU8 dst 58 (← loadU8 src 58)
+  if len > 59 then storeU8 dst 59 (← loadU8 src 59)
+  if len > 60 then storeU8 dst 60 (← loadU8 src 60)
+  if len > 61 then storeU8 dst 61 (← loadU8 src 61)
+  if len > 62 then storeU8 dst 62 (← loadU8 src 62)
+  if len > 63 then storeU8 dst 63 (← loadU8 src 63)
+  if len > 64 then storeU8 dst 64 (← loadU8 src 64)
+  if len > 65 then storeU8 dst 65 (← loadU8 src 65)
+  if len > 66 then storeU8 dst 66 (← loadU8 src 66)
+  if len > 67 then storeU8 dst 67 (← loadU8 src 67)
+  if len > 68 then storeU8 dst 68 (← loadU8 src 68)
+  if len > 69 then storeU8 dst 69 (← loadU8 src 69)
+  if len > 70 then storeU8 dst 70 (← loadU8 src 70)
+  if len > 71 then storeU8 dst 71 (← loadU8 src 71)
+  if len > 72 then storeU8 dst 72 (← loadU8 src 72)
+  if len > 73 then storeU8 dst 73 (← loadU8 src 73)
+  if len > 74 then storeU8 dst 74 (← loadU8 src 74)
+  if len > 75 then storeU8 dst 75 (← loadU8 src 75)
+  if len > 76 then storeU8 dst 76 (← loadU8 src 76)
+  if len > 77 then storeU8 dst 77 (← loadU8 src 77)
+  if len > 78 then storeU8 dst 78 (← loadU8 src 78)
+  if len > 79 then storeU8 dst 79 (← loadU8 src 79)
+  if len > 80 then storeU8 dst 80 (← loadU8 src 80)
+  if len > 81 then storeU8 dst 81 (← loadU8 src 81)
+  if len > 82 then storeU8 dst 82 (← loadU8 src 82)
+  if len > 83 then storeU8 dst 83 (← loadU8 src 83)
+  if len > 84 then storeU8 dst 84 (← loadU8 src 84)
+  if len > 85 then storeU8 dst 85 (← loadU8 src 85)
+  if len > 86 then storeU8 dst 86 (← loadU8 src 86)
+  if len > 87 then storeU8 dst 87 (← loadU8 src 87)
+  if len > 88 then storeU8 dst 88 (← loadU8 src 88)
+  if len > 89 then storeU8 dst 89 (← loadU8 src 89)
+  if len > 90 then storeU8 dst 90 (← loadU8 src 90)
+  if len > 91 then storeU8 dst 91 (← loadU8 src 91)
+  if len > 92 then storeU8 dst 92 (← loadU8 src 92)
+  if len > 93 then storeU8 dst 93 (← loadU8 src 93)
+  if len > 94 then storeU8 dst 94 (← loadU8 src 94)
+  if len > 95 then storeU8 dst 95 (← loadU8 src 95)
+  if len > 96 then storeU8 dst 96 (← loadU8 src 96)
+  if len > 97 then storeU8 dst 97 (← loadU8 src 97)
+  if len > 98 then storeU8 dst 98 (← loadU8 src 98)
+  if len > 99 then storeU8 dst 99 (← loadU8 src 99)
+  if len > 100 then storeU8 dst 100 (← loadU8 src 100)
+  if len > 101 then storeU8 dst 101 (← loadU8 src 101)
+  if len > 102 then storeU8 dst 102 (← loadU8 src 102)
+  if len > 103 then storeU8 dst 103 (← loadU8 src 103)
+  if len > 104 then storeU8 dst 104 (← loadU8 src 104)
+  if len > 105 then storeU8 dst 105 (← loadU8 src 105)
+  if len > 106 then storeU8 dst 106 (← loadU8 src 106)
+  if len > 107 then storeU8 dst 107 (← loadU8 src 107)
+  if len > 108 then storeU8 dst 108 (← loadU8 src 108)
+  if len > 109 then storeU8 dst 109 (← loadU8 src 109)
+  if len > 110 then storeU8 dst 110 (← loadU8 src 110)
+  if len > 111 then storeU8 dst 111 (← loadU8 src 111)
+  if len > 112 then storeU8 dst 112 (← loadU8 src 112)
+  if len > 113 then storeU8 dst 113 (← loadU8 src 113)
+  if len > 114 then storeU8 dst 114 (← loadU8 src 114)
+  if len > 115 then storeU8 dst 115 (← loadU8 src 115)
+  if len > 116 then storeU8 dst 116 (← loadU8 src 116)
+  if len > 117 then storeU8 dst 117 (← loadU8 src 117)
+  if len > 118 then storeU8 dst 118 (← loadU8 src 118)
+  if len > 119 then storeU8 dst 119 (← loadU8 src 119)
+  if len > 120 then storeU8 dst 120 (← loadU8 src 120)
+  if len > 121 then storeU8 dst 121 (← loadU8 src 121)
+  if len > 122 then storeU8 dst 122 (← loadU8 src 122)
+  if len > 123 then storeU8 dst 123 (← loadU8 src 123)
+  if len > 124 then storeU8 dst 124 (← loadU8 src 124)
+  if len > 125 then storeU8 dst 125 (← loadU8 src 125)
+  if len > 126 then storeU8 dst 126 (← loadU8 src 126)
+  if len > 127 then storeU8 dst 127 (← loadU8 src 127)
+  if len > 128 then storeU8 dst 128 (← loadU8 src 128)
+  if len > 129 then storeU8 dst 129 (← loadU8 src 129)
+  if len > 130 then storeU8 dst 130 (← loadU8 src 130)
+  if len > 131 then storeU8 dst 131 (← loadU8 src 131)
+  if len > 132 then storeU8 dst 132 (← loadU8 src 132)
+  if len > 133 then storeU8 dst 133 (← loadU8 src 133)
+  if len > 134 then storeU8 dst 134 (← loadU8 src 134)
+  if len > 135 then storeU8 dst 135 (← loadU8 src 135)
+  if len > 136 then storeU8 dst 136 (← loadU8 src 136)
+  if len > 137 then storeU8 dst 137 (← loadU8 src 137)
+  if len > 138 then storeU8 dst 138 (← loadU8 src 138)
+  if len > 139 then storeU8 dst 139 (← loadU8 src 139)
+  if len > 140 then storeU8 dst 140 (← loadU8 src 140)
+  if len > 141 then storeU8 dst 141 (← loadU8 src 141)
+  if len > 142 then storeU8 dst 142 (← loadU8 src 142)
+  if len > 143 then storeU8 dst 143 (← loadU8 src 143)
+  if len > 144 then storeU8 dst 144 (← loadU8 src 144)
+  if len > 145 then storeU8 dst 145 (← loadU8 src 145)
+  if len > 146 then storeU8 dst 146 (← loadU8 src 146)
+  if len > 147 then storeU8 dst 147 (← loadU8 src 147)
+  if len > 148 then storeU8 dst 148 (← loadU8 src 148)
+  if len > 149 then storeU8 dst 149 (← loadU8 src 149)
+  if len > 150 then storeU8 dst 150 (← loadU8 src 150)
+
 /-- Core Op 11 `Trade` `[dex(W), mkt(W), pflL(W), ownerL(S), pflS(W), ownerS(S), +markets]` with the custody portfolio
     on the LONG side (`custLong`) or the SHORT side; `pflA/ownA` fill Core's L slots and `pflB/ownB` its S slots, so the
     caller passes `(custPfl, custPda, otherPfl, otherOwner)` for long and `(otherPfl, otherOwner, custPfl, custPda)`
@@ -406,7 +590,7 @@ decreasing_by
   let data  := buf + 1624
   let sbuf  := buf + 1648
   storeU8 data 0 IxOp.trade
-  memcpy (data + 1) (ixPtr + 2) (ixLen - 2)
+  copyIxData23 (data + 1) (ixPtr + 2) (ixLen - 2) -- repin: was memcpy (data + 1) (ixPtr + 2) (ixLen - 2)
   writeMeta metas        dex  1 0
   writeMeta (metas + 16) mkt  1 0
   writeMeta (metas + 32) pflA 1 0
@@ -439,7 +623,7 @@ decreasing_by
   let data  := buf + 1624
   let sbuf  := buf + 1776
   storeU8 data 0 IxOp.tradeWithMatcher
-  memcpy (data + 1) (ixPtr + 1) (ixLen - 1)
+  copyIxData151 (data + 1) (ixPtr + 1) (ixLen - 1) -- repin: was memcpy (data + 1) (ixPtr + 1) (ixLen - 1)
   writeMeta metas        dex         1 0
   writeMeta (metas + 16) custPfl     1 0
   writeMeta (metas + 32) custPda     0 1
@@ -602,10 +786,41 @@ def writeCfgSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (rc == 0) rc
 
 /-- The 32 bytes at an UNALIGNED `p` equal the key at `q` (copied to an aligned stack slot first). -/
+-- repin: lean-svm's strict replay rejects the memcpy-to-stack + pubkeyEq form; the same 32-byte comparison as byte loads
+-- (no alignment needed, no memory written; early exit as `key4Eq`).
 @[noinline] def keyAtEq (p q : Ptr) : SolanaM Bool := do
-  let buf ← stackAlloc 32
-  memcpy buf p 32
-  pubkeyEq buf q
+  if (← loadU8 p 0) != (← loadU8 q 0) then return false
+  if (← loadU8 p 1) != (← loadU8 q 1) then return false
+  if (← loadU8 p 2) != (← loadU8 q 2) then return false
+  if (← loadU8 p 3) != (← loadU8 q 3) then return false
+  if (← loadU8 p 4) != (← loadU8 q 4) then return false
+  if (← loadU8 p 5) != (← loadU8 q 5) then return false
+  if (← loadU8 p 6) != (← loadU8 q 6) then return false
+  if (← loadU8 p 7) != (← loadU8 q 7) then return false
+  if (← loadU8 p 8) != (← loadU8 q 8) then return false
+  if (← loadU8 p 9) != (← loadU8 q 9) then return false
+  if (← loadU8 p 10) != (← loadU8 q 10) then return false
+  if (← loadU8 p 11) != (← loadU8 q 11) then return false
+  if (← loadU8 p 12) != (← loadU8 q 12) then return false
+  if (← loadU8 p 13) != (← loadU8 q 13) then return false
+  if (← loadU8 p 14) != (← loadU8 q 14) then return false
+  if (← loadU8 p 15) != (← loadU8 q 15) then return false
+  if (← loadU8 p 16) != (← loadU8 q 16) then return false
+  if (← loadU8 p 17) != (← loadU8 q 17) then return false
+  if (← loadU8 p 18) != (← loadU8 q 18) then return false
+  if (← loadU8 p 19) != (← loadU8 q 19) then return false
+  if (← loadU8 p 20) != (← loadU8 q 20) then return false
+  if (← loadU8 p 21) != (← loadU8 q 21) then return false
+  if (← loadU8 p 22) != (← loadU8 q 22) then return false
+  if (← loadU8 p 23) != (← loadU8 q 23) then return false
+  if (← loadU8 p 24) != (← loadU8 q 24) then return false
+  if (← loadU8 p 25) != (← loadU8 q 25) then return false
+  if (← loadU8 p 26) != (← loadU8 q 26) then return false
+  if (← loadU8 p 27) != (← loadU8 q 27) then return false
+  if (← loadU8 p 28) != (← loadU8 q 28) then return false
+  if (← loadU8 p 29) != (← loadU8 q 29) then return false
+  if (← loadU8 p 30) != (← loadU8 q 30) then return false
+  return (← loadU8 p 31) == (← loadU8 q 31)
 
 /-- The four LE words at `k` are `BPFLoaderUpgradeab1e11111111111111111111111`. -/
 def keyIsUpgradeableLoader (k : Ptr) : SolanaM Bool := do
@@ -626,6 +841,22 @@ def keyIsUpgradeableLoader (k : Ptr) : SolanaM Bool := do
   SolanaM.require (rc == 0) CErr.badCfg
   SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr cfg)) CErr.badCfg
   loadU8 bumpOut 0
+
+-- repin: lean-svm's strict replay rejects UInt8 operations (`==`, `.toNat`, xor, ...) on a UInt8 RETURNED by a noinline
+-- function, so the InitConfig bump comparison moves into this variant of `requireCanonicalCfg` (same checks, same order,
+-- same error code `CErr.badCfg`; the comparison `canonical bump == ix bump` runs right after the same two checks).
+@[noinline] def requireCanonicalCfgBump (cfg : AccountView) (progId : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 72
+  let seedsArr := buf + 8
+  let addrOut  := buf + 24
+  let bumpOut  := buf + 56
+  storeU32 buf 0 TAG_CCFG
+  storeU64 seedsArr 0 buf
+  storeU64 seedsArr 8 4
+  let rc ← tryFindProgramAddress seedsArr 1 progId addrOut bumpOut
+  SolanaM.require (rc == 0) CErr.badCfg
+  SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr cfg)) CErr.badCfg
+  SolanaM.require ((← loadU8 bumpOut 0) == bump) CErr.badCfg
 
 /-- The initialised custody config (v2): owned by this program, 80 B, magic "PCCF", at the canonical PDA address. Lookalike
     configs: spec: Accounts. -/
@@ -793,18 +1024,21 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   requireNonDup otherOwner
   let side ← loadU8 ix.ptr 1
   SolanaM.require (side <= 1) CErr.badSide
+  let sideW := side.toUInt64 -- repin: widen before the `if` joins (strict replay rejects UInt8.toUInt64 on a join-carried UInt8)
   SolanaM.require (← AccountView.isSigner otherOwner) Err.missingRequiredSignature
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch
   requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch
   let trailStart ← if n > 10 then AccountView.nextCursor otherOwner else pure 0
-  if side == 0 then
-    cpiTrade percProg dex mkt custPfl custPda otherPfl otherOwner ix.ptr ix.len trailStart (n - 10)
-      (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
-  else
-    cpiTrade percProg dex mkt otherPfl otherOwner custPfl custPda ix.ptr ix.len trailStart (n - 10)
-      (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
-  log64 EVT_TRADE side.toUInt64 0 0 0
+  -- repin: one call site (was an if/else with two cpiTrade calls whose two inlined stackAlloc sites strict replay's layout check rejects)
+  let custLong := side == 0
+  let pflA := if custLong then custPfl else otherPfl
+  let ownA := if custLong then custPda else otherOwner
+  let pflB := if custLong then otherPfl else custPfl
+  let ownB := if custLong then otherOwner else custPda
+  cpiTrade percProg dex mkt pflA ownA pflB ownB ix.ptr ix.len trailStart (n - 10)
+    (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
+  log64 EVT_TRADE sideW 0 0 0
 
 /-- Op 3 (`TradeWithMatcher`): the custody portfolio is the taker against an LP portfolio's bound matcher.
     Accounts (10 + ≤8): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
@@ -936,7 +1170,7 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
   let bump ← loadU8 ix.ptr 1
   -- v3: the key is compared with the canonical PDA and the ix bump with the canonical bump
-  SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg
+  requireCanonicalCfgBump cfg progId bump -- repin: was `SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg`
   let curLam ← AccountView.lamports cfg
   if curLam < CFG_RENT then
     systemTransfer sysProg authority cfg (CFG_RENT - curLam)
@@ -1055,6 +1289,23 @@ def mulHi64 (a b : UInt64) : UInt64 :=
   let mid := (p0 >>> 32) + (p1 &&& m) + (p2 &&& m)
   p3 + (p1 >>> 32) + (p2 >>> 32) + (mid >>> 32)
 
+-- repin: lean-svm's strict replay does not certify `mulDiv64Ceil` when `mulDiv64` (and its `stackAlloc`) is inlined into it,
+-- which happens when `mulDiv64Ceil` is the sole user of `mulDiv64` in the program (as here). `mulDiv64C` is the library
+-- `mulDiv64` behind a `@[noinline]` boundary and `mulDiv64CeilC` is the body of `LeanSVM.Math.mulDiv64Ceil` copied
+-- line for line with that one call replaced by `mulDiv64C` (same value, same error codes, same order).
+@[noinline] def mulDiv64C (a b denom : UInt64) : SolanaM UInt64 := mulDiv64 a b denom
+def mulDiv64CeilC (a b denom : UInt64) : SolanaM UInt64 := do
+  SolanaM.require (denom != 0) Err.arithmeticOverflow
+  if a == 0 || b == 0 then
+    return 0
+  let q ← mulDiv64C a b denom
+  if (a ||| b) <= 0xFFFFFFFF then
+    if (a * b) % denom == 0 then return q
+    else checkedAdd64 q 1
+  else
+    if q * denom == a * b then return q
+    else checkedAdd64 q 1
+
 /-- v5: one active leg's value check. `mkt` is checked to be the leg's own Core market (key == `leg.market`, owner
     `percProg`, 464 B, magic) (996); its status against the committed status byte (997); v6: its markPrice against
     `maxMarkMove` (`acc + 16`) around the committed mark (`checkMarkBound`, 997). If the leg-side K index fell below the
@@ -1081,7 +1332,7 @@ def mulHi64 (a b : UInt64) : UInt64 :=
   if kNow < kc then
     let rb ← loadU64 lp LegOff.rawBasis
     -- v7 (council lean-custody-r6 #5): saturate instead of failing with a generic overflow error
-    let l ← if mulHi64 rb (kc - kNow) < POS_SCALE * K_SCALE - 1 then mulDiv64Ceil rb (kc - kNow) (POS_SCALE * K_SCALE) else pure U64_MAX
+    let l ← if mulHi64 rb (kc - kNow) < POS_SCALE * K_SCALE - 1 then mulDiv64CeilC rb (kc - kNow) (POS_SCALE * K_SCALE) else pure U64_MAX -- repin: was mulDiv64Ceil
     storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)
   storeU64 acc 0 (j + 1)
 

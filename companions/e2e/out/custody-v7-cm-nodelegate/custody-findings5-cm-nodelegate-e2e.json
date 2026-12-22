@@ -1,11 +1,11 @@
 {
  "abi": 6,
- "custody": "AmD1oWkWVXJ2otufQ6xFkD7PkKzopH9GnAhHBKRhb1b5",
+ "custody": "pNHCPjThGJYBk1haEVNmYtxs3SLAjancoUja4b5G5CX",
  "rows": [
   {
    "id": "F1a.buyer-fee-payer-huge-priority-flagged",
    "ok": true,
-   "detail": "fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [the buyer is the fee payer and the fee can reach 100010000 lamports (2 transaction signatures + 0 precompile signatures + priority 100000000 = compute unit price 71428571 micro-lamports x 1400000 CU), more than the 10000 accepted], wire bytes -> 1 problem(s)"
+   "detail": "fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [the buyer is the fee payer and the fee can reach 100010000 lamports (5000 lamports x (2 transaction signatures + 0 precompile signatures) + priority 100000000, priority = ceil(71428571 micro-lamports x 1400000 CU / 1e6); Agave caps each part and the total at 2^64-1), more than the 10000 accepted], wire bytes -> 1 problem(s)"
   },
   {
    "id": "F1b.seller-fee-payer-priority-ok",
@@ -20,7 +20,7 @@
   {
    "id": "F1d.buyer-priority-within-agreed-cap",
    "ok": true,
-   "detail": "buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): default cap -> [the buyer is the fee payer and the fee can reach 12000 lamports (2 transaction signatures + 0 precompile signatures + priority 2000 = compute unit price 10000 micro-lamports x 200000 CU), more than the 10000 accepted]; maxFeeLamports 12000 -> []"
+   "detail": "buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): default cap -> [the buyer is the fee payer and the fee can reach 12000 lamports (5000 lamports x (2 transaction signatures + 0 precompile signatures) + priority 2000, priority = ceil(10000 micro-lamports x 200000 CU / 1e6); Agave caps each part and the total at 2^64-1), more than the 10000 accepted]; maxFeeLamports 12000 -> []"
   },
   {
    "id": "F1e.transaction-without-fee-payer-refused",
@@ -30,12 +30,12 @@
   {
    "id": "F1f.deprecated-request-units-fee-flagged",
    "ok": true,
-   "detail": "ComputeBudget RequestUnitsDeprecated (additional fee 100,000,000 lamports): client -> [instruction 0: ComputeBudget instruction 0 (9 B) is not one of the four known ones]"
+   "detail": "ComputeBudget RequestUnitsDeprecated (additional fee 100,000,000 lamports): client -> [Agave rejects this transaction before it charges a fee, so the sale cannot land: instruction 0: ComputeBudget instruction 0 is not one of the four known ones]"
   },
   {
    "id": "F1g.price-without-limit-uses-default-limit",
    "ok": true,
-   "detail": "CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> [the buyer is the fee payer and the fee can reach 403010000 lamports (2 transaction signatures + 0 precompile signatures + priority 403000000 = compute unit price 1000000000 micro-lamports x 403000 CU), more than the 10000 accepted]"
+   "detail": "CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> [the buyer is the fee payer and the fee can reach 403010000 lamports (5000 lamports x (2 transaction signatures + 0 precompile signatures) + priority 403000000, priority = ceil(1000000000 micro-lamports x 403000 CU / 1e6); Agave caps each part and the total at 2^64-1), more than the 10000 accepted]"
   },
   {
    "id": "F1h.client-fee-equals-validator-fee-A-price-heap-loaded-pay-op7",
@@ -51,6 +51,26 @@
    "id": "F1j.client-fee-equals-validator-fee-C-limit-300000",
    "ok": true,
    "detail": "C [limit 300000, price 1e6, heap, SPL pay, Op 7]: client says the fee can reach 310000; the validator charged 310000"
+  },
+  {
+   "id": "F1k.client-fee-equals-validator-fee-D-ed25519-secp256k1-precompiles",
+   "ok": true,
+   "detail": "D [price 1e6, ed25519 1 sig, secp256k1 1 sig, SPL pay, Op 7] (no limit): client says the fee can reach 429000; the validator charged 429000 (meta.err null; buyer SOL -429000)"
+  },
+  {
+   "id": "F1l.client-fee-equals-validator-fee-E-ed25519-two-signatures-in-one-instruction",
+   "ok": true,
+   "detail": "E [price 1e6, ed25519 data[0] = 2, SPL pay, Op 7] (no limit): client says the fee can reach 426000; the validator charged 426000 (meta.err null; buyer SOL -426000)"
+  },
+  {
+   "id": "F1m.client-fee-equals-validator-fee-F-ten-byte-cu-price-counted",
+   "ok": true,
+   "detail": "F [10-byte SetComputeUnitPrice 1e6, SPL pay, Op 7] (no limit; the client flags the form and counts its price): client says the fee can reach 413000; the validator charged 413000 (meta.err null; buyer SOL -413000)"
+  },
+  {
+   "id": "F1n.invalid-heap-flagged-not-landed-buyer-pays-nothing",
+   "ok": true,
+   "detail": "[heap 1000, price 1e6, SPL pay, Op 7]: client -> [Agave rejects this transaction before it charges a fee, so the sale cannot land: RequestHeapFrame 1000 B (Agave takes 32 KiB to 256 KiB in steps of 1 KiB)]; simnet: fee null (not found), buyer SOL -0"
   },
   {
    "id": "F2a.buyer-funded-seller-atas-flagged",
@@ -75,7 +95,7 @@
   {
    "id": "F3a.delegate-spend-of-payment-source-flagged",
    "ok": false,
-   "detail": "[payment 10, SPL transfer 500 by the seller as delegate of the buyer's account, Op 7]: client -> []; sent: LANDED, buyer USDC 960000000 -> 450000000 (paid 510000000 for an agreed 10)"
+   "detail": "[payment 10, SPL transfer 500 by the seller as delegate of the buyer's account, Op 7]: client -> []; sent: LANDED, buyer USDC 930000000 -> 420000000 (paid 510000000 for an agreed 10)"
   },
   {
    "id": "K1a.k-neutral-mark-step-beyond-bound-refused",
@@ -105,7 +125,7 @@
   {
    "id": "B1.insurance-authority-seller-flagged",
    "ok": true,
-   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market CWZFfDQ4kmwtLVtympAcNraK5Wyf2uK74eWK8YeqcmTm's insurance authority (spec: R-4)]"
+   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 7o3D8LMJj1JLh3v2gScG3K4hqzqEk3F161iBEmXiL11z's insurance authority (spec: R-4)]"
   },
   {
    "id": "B2.snapshot-reports-backing",
@@ -113,6 +133,6 @@
    "detail": "legs[0].backing R_m 0 I_m 0 P+ 0 covered true insuranceAuth = seller true; unbackedClaims 0"
   }
  ],
- "passed": 21,
+ "passed": 25,
  "failed": 1
 }

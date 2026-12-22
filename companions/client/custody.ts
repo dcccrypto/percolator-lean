@@ -141,12 +141,13 @@ export interface LegView { slot: number; market: PublicKey; side: number; rawBas
   lastRefreshSlot: bigint; k: bigint; status: number; markPrice: bigint; lastOracleSlot: bigint; oracleAuth: PublicKey;
   /** lazy PnL since the leg's last settle: floor(rawBasis * (K - entryK) / 1e10) if K rose, -ceil(..) if it fell (Core settleAndRefreshLeg) */
   lazyPnl: bigint;
-  /** what backs the market's PnL claims (council lean-custody-r5 finding 3; r6 #2: `marketBacking`, a line-by-line mirror of Core
-   *  `realizeWinnerPnl`). The backing is not in the sale commitment (spec: Pending claims, R-4). */
+  /** what backs the market's PnL claims (council lean-custody-r5 finding 3; r6 #2: `marketBacking` reads the market inputs of Core
+   *  `realizeWinnerPnl`; Core's decision for this leg is mirrored by `legRefreshOutcome` / `corePaysNow`, which set `covered` here).
+   *  The backing is not in the sale commitment (spec: Pending claims, R-4). */
   backing: MarketBacking & { claimAfterRefresh: bigint } }
 /** Core's realisation rule for one market's PnL claims (Percolator/Core/Kernels.lean `realizeWinnerPnl`, pin d8dee78), from the 464 B
  *  market account, as computed here: `covered` is true when the market is active and `R_m >= P+_m`, or `maxFrontBps > 0` and
- *  `R_m + availIns >= P+_m`, where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
+ *  `R_m + availIns >= P+_m` with that sum not past 2^64-1 (Core adds them with checkedAdd64, which errors), where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
  *  `capIns = floor((I_m + insFronted, saturating at 2^64-1) * maxFrontBps / 10000)`. `covered` is about claims in P+_m now (true
  *  when `P+_m = 0`); a leg's lazy gain / loss changes P+_m first, so for a leg use `LegView.backing.covered` (= `legRefreshOutcome`).
  *  A non-active market defers payouts to ResolveMarket / ClaimResolved (`deferred`). Rows and the mirror check:
@@ -218,7 +219,8 @@ export function legViews(d: Buffer, markets: Map<string, Buffer>): LegView[] {
 }
 /** Position value (council lean-custody-r4 finding 4): free capital + totalLockedMm + the legs' stored posPnl + the legs' LAZY
  *  K-delta PnL since their last settle (lastRefreshSlot), floored at 0. An estimate of what a refresh of the legs would settle the
- *  book to (rounding aside). A PnL claim is counted at face: how Core pays it is in spec: Claim payout (see `unbackedClaims`). */
+ *  book to; it ignores rounding, gain saturation and Core's per-leg loss rule (a leg's loss reaches capital and that leg's lockedMm,
+ *  not another leg's lockedMm: Core/Kernels.lean:755-781 at d8dee78), so with a leg in shortfall it is below Core's figure. A PnL claim is counted at face: how Core pays it is in spec: Claim payout (see `unbackedClaims`). */
 export function positionValue(d: Buffer, legs: LegView[]): bigint {
   const v = d.readBigUInt64LE(88) + d.readBigUInt64LE(16) + legs.reduce((a, l) => a + l.posPnl + l.lazyPnl, 0n);
   return v > 0n ? v : 0n;
@@ -232,7 +234,8 @@ export function unbackedClaims(legs: LegView[]): bigint {
   return legs.reduce((a, l) => (l.backing.covered ? a : a + l.backing.claimAfterRefresh), 0n);
 }
 
-/** The position state right now, at `confirmed`, read in ONE RPC call (the portfolio and its leg markets, same slot): the raw 976
+/** The position state right now, at `confirmed` (after reading the record and the portfolio, the portfolio and its leg markets are read again in one
+ *  RPC call, same slot; the values come from that call): the raw 976
  *  portfolio bytes (decode them with Toly's `parsePortfolio`), their commitment hash, the context slot, the legs with their market
  *  K / status / mark / oracle authority, and `value` (`positionValue`, including the lazy K-delta PnL). */
 export async function snapshotPosition(conn: Connection, program: PublicKey, rec: PublicKey) {
@@ -246,7 +249,7 @@ export async function snapshotPosition(conn: Connection, program: PublicKey, rec
   const pi = all.value[0]; if (!pi || pi.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
   const data = Buffer.from(pi.data as Buffer);
   const mm = new Map<string, Buffer>(); mkts.forEach((m, i) => { const a = all.value[i + 1]; if (a) mm.set(m.toBase58(), Buffer.from(a.data as Buffer)); });
-  const legs = legViews(data, mm);   // throws if the legs changed between the two reads (re-run)
+  const legs = legViews(data, mm);   // throws if a leg's market was not in the second read (the legs changed between the reads: re-run)
   const capital = data.readBigUInt64LE(88), totalLockedMm = data.readBigUInt64LE(16);
   return { rec: cr, portfolio: cr.portfolio, data, snapshot: portfolioSnapshot(cr.portfolio, data), slot: BigInt(all.context.slot),
     capital, totalLockedMm, bookCollateral: capital + totalLockedMm, totalMm: data.readBigUInt64LE(96), totalIm: data.readBigUInt64LE(104),
@@ -351,15 +354,16 @@ export function agaveFee(progs: PublicKey[], cbLimit: bigint | null, cbPrice: bi
  *  list of problems; an empty list means these checks found no problem. It reads the COMPILED MESSAGE (what the buyer's signature
  *  covers): signers come from the message header, so an instruction that names the buyer without marking it a signer still counts
  *  (the runtime gives it the buyer's signature).
- *  If the seller adds "create the buyer's own NFT ATA", the buyer pays that account's rent (~0.002 SOL; the account holds the NFT
- *  and its rent returns when the buyer closes it). It does NOT revoke delegations the buyer granted EARLIER on other token
+ *  If the transaction creates the buyer's own NFT ATA, the funder of that instruction (its account 0, a signer; not checked here) pays
+ *  that account's rent (~0.002 SOL; the account holds the NFT and its rent returns when the buyer closes it). It does NOT revoke delegations the buyer granted EARLIER on other token
  *  accounts (residual R5-3); check your approvals. It makes no chain reads, so it checks no oracle or other authority: run
  *  `verifyPosition` with `seller` and `trustedOracleAuths` for that (spec: Disclosed residuals, R-4 and R-7).
  *  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags: a `Transaction` object
  *  without its fee payer and blockhash, address lookup tables, a durable nonce; a signer other than the holder, the buyer and
- *  `extraSigners`; a buyer fee above `maxFeeLamports` (base fee incl. precompile signatures + priority fee as `agaveFee` computes it; a Vote-program instruction without a limit is flagged); ComputeBudget instructions other than the four known ones; a custody
+ *  `extraSigners`; a buyer fee above `maxFeeLamports` (base fee incl. precompile signatures + priority fee as `agaveFee` computes it; a Vote-program instruction without a limit is flagged; the ComputeBudget values are read as Agave reads them, flagged forms included); a ComputeBudget instruction with accounts or with more bytes than its form; ComputeBudget data that Agave rejects before charging a fee (unknown, empty, short or duplicate instruction, heap size outside 32-256 KiB or not a multiple of 1 KiB, loaded-accounts limit 0: Agave does not land such a sale); a custody
  *  instruction count other than 1, an Op 7 that is not last, for another `rec` or `destTok`, with destOwner other than the buyer,
- *  without the Instructions sysvar or the committed leg markets, or with data that differs from the buyer's `commit`; a payment other
+ *  without the Instructions sysvar or the committed leg markets, or whose snapshot or legs (count, K, status, mark, market) differ from the buyer's `commit`, or whose deadline, maxValueDrop or
+ *  maxMarkMove is above it (a lower one is not flagged); a payment other
  *  than the agreed `payment`; an ATA instruction naming the buyer other than the buyer's own NFT ATA create; another instruction
  *  that references the buyer's key, the buyer's payment source token account or `destTok`, an unknown program. Rows by topic: spec:
  *  Client sale check.
@@ -416,7 +420,8 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     if (expected.some((e) => e.equals(keys[i]))) nExpected++;
     else bad.push(`signer ${keys[i].toBase58()} is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer ${LAMPORTS_PER_SIGNATURE} lamports and gets its own instructions)`);
   }
-  let paid = false, ataCreates = 0, cbLimit: bigint | null = null, cbPrice: bigint | null = null;
+  let paid = false, ataCreates = 0, cbLimit: bigint | null = null, cbPrice: bigint | null = null, cbHeap: bigint | null = null, cbLoaded: bigint | null = null;
+  const cbRej: string[] = [];   // ComputeBudget data Agave rejects before charging a fee
   const payer = keys[0];
   const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === "spl" ? [expect.payment.source] : [])];
   const nftMintKey = op7 && op7.ix.acc.length > 6 ? key(op7.ix.acc[6]) : null;
@@ -430,12 +435,19 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     const p = ix.prog, a = ix.acc;
     const touchesBuyer = a.some((j) => buyerAccts.some((b) => key(j).equals(b)));
     if (p.equals(ComputeBudgetProgram.programId)) {
-      const d = ix.data, disc = d[0];
-      if (a.length !== 0) { bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }
-      if (disc === 2 && d.length === 5) { if (cbLimit !== null) bad.push(`instruction ${i}: a second SetComputeUnitLimit`); cbLimit = BigInt(d.readUInt32LE(1)); return; }
-      if (disc === 3 && d.length === 9) { if (cbPrice !== null) bad.push(`instruction ${i}: a second SetComputeUnitPrice`); cbPrice = d.readBigUInt64LE(1); return; }
-      if ((disc === 1 || disc === 4) && d.length === 5) return;   // RequestHeapFrame / SetLoadedAccountsDataSizeLimit: no lamport cost
-      bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not one of the four known ones`); return;
+      // Values are read the way Agave reads them (compute_budget_instruction_details.rs:60-98: borsh, trailing bytes allowed; empty, unknown,
+      // short or duplicate data makes Agave reject the transaction before it charges a fee), so the fee figure below is Agave's, also for a form that is flagged.
+      const d = ix.data, disc = d[0], need = disc === 3 ? 9 : 5;
+      if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);
+      if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push(`instruction ${i}: ComputeBudget ${d.length ? `instruction ${disc} is not one of the four known ones` : "instruction with no data"}`); return; }
+      if (d.length < need) { cbRej.push(`instruction ${i}: ComputeBudget instruction ${disc} has ${d.length} B, it needs ${need}`); return; }
+      if (d.length > need) bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not in its ${need}-byte form (Agave reads the first ${need} bytes)`);
+      const v = disc === 3 ? d.readBigUInt64LE(1) : BigInt(d.readUInt32LE(1));
+      const name = ["", "RequestHeapFrame", "SetComputeUnitLimit", "SetComputeUnitPrice", "SetLoadedAccountsDataSizeLimit"][disc];
+      const seen = disc === 1 ? cbHeap : disc === 2 ? cbLimit : disc === 3 ? cbPrice : cbLoaded;
+      if (seen !== null) { cbRej.push(`instruction ${i}: a second ${name}`); return; }
+      if (disc === 1) cbHeap = v; else if (disc === 2) cbLimit = v; else if (disc === 3) cbPrice = v; else cbLoaded = v;
+      return;
     }
     const pay = expect.payment;
     if (pay?.kind === "spl" && (p.equals(TOKEN_PROGRAM) || p.equals(TOKEN_2022)) && !paid) {
@@ -455,12 +467,17 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     if (touchesBuyer) { bad.push(`instruction ${i} (${p.toBase58()}) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment`); return; }
     if (!p.equals(SystemProgram.programId) && !p.equals(TOKEN_PROGRAM) && !p.equals(TOKEN_2022)) bad.push(`instruction ${i} calls an unknown program ${p.toBase58()}`);
   });
+  // heap size and loaded-accounts limit Agave rejects (compute_budget_instruction_details.rs:105-145)
+  if (cbHeap !== null && !(cbHeap >= 32_768n && cbHeap <= 262_144n && cbHeap % 1024n === 0n)) cbRej.push(`RequestHeapFrame ${cbHeap} B (Agave takes 32 KiB to 256 KiB in steps of 1 KiB)`);
+  if (cbLoaded === 0n) cbRej.push("SetLoadedAccountsDataSizeLimit 0");
+  if (cbRej.length) bad.push(`Agave rejects this transaction before it charges a fee, so the sale cannot land: ${cbRej.join("; ")}`);
   // fee (council lean-custody-r5 veto A2): if the buyer is the fee payer, base fee + priority fee is compared with what they accept
-  if (payer.equals(expect.buyer)) {
+  // (not when Agave rejects the transaction: then no fee is charged)
+  if (payer.equals(expect.buyer) && !cbRej.length) {
     const cap = expect.maxFeeLamports ?? LAMPORTS_PER_SIGNATURE * BigInt(nExpected);
     const af = agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig, ixs.map((x) => x.data));
     if (!af) bad.push("the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate; or an unreadable precompile signature count)");
-    else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} transaction signatures + ${af.preSigs} precompile signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted`);
+    else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${LAMPORTS_PER_SIGNATURE} lamports x (${nSig} transaction signatures + ${af.preSigs} precompile signatures) + priority ${af.prio}, priority = ceil(${cbPrice ?? 0n} micro-lamports x ${af.limit} CU / 1e6); Agave caps each part and the total at 2^64-1), more than the ${cap} accepted`);
   }
   if (expect.payment && !paid) bad.push("the agreed payment is not in the transaction");
   // council lean-custody-r6 self-attack (runs 1 and 2): the program skips the snapshot and value checks for a gift-mode Op 7, so
@@ -485,7 +502,7 @@ export async function readPositionState(conn: Connection, program: PublicKey, re
 /** Buyer-side check before paying for a position NFT (council lean-custody-r1 finding 2). Returns the problems found. It checks:
  *  record owned by this custody program; its Core program id and Dex equal the custody config pins and the caller's own expected
  *  values; the portfolio is that Core's, owned by the custody PDA, with a zero matcher binding; the NFT mint has supply 1, mint
- *  authority None, freeze authority = custody PDA; the seller's token account (if given) holds it frozen; and (v4) if `snapshot`
+ *  authority None, freeze authority = custody PDA; `sellerTok` (if given) has 165 B of data naming the NFT mint, amount 1 and state Frozen (its program owner and token owner are not checked); and (v4) if `snapshot`
  *  is given, the portfolio bytes still hash to it. v5: with `seller` / `trustedOracleAuths`, it flags leg markets whose oracle
  *  authority is the seller or an untrusted key. v6: the same for each market's insurance / buffer authority, and a leg PnL claim
  *  that is not in capital yet. Rows: spec: Client sale check, Pending claims, Disclosed residuals. The face value of the position (what that means:
@@ -530,7 +547,7 @@ export async function verifyPosition(conn: Connection, program: PublicKey, rec: 
       const bk = marketBacking(m);
       const side = d[o + 1], kNow = m.readBigUInt64LE(side === 1 ? 256 : 264);
       const lo = legRefreshOutcome(side, d.readBigUInt64LE(o + 48), d.readBigUInt64LE(o + 56), kNow, d.readBigUInt64LE(o + 64), m);
-      if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh); how Core pays it from here: spec: Claim payout`);
+      if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (${bk.realizedPool + bk.availIns > U64_MAX ? `R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} passes 2^64-1, and Core's checkedAdd64 of the two makes this leg's refresh fail` : `R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh`}); how Core pays it from here: spec: Claim payout`);
       // self-attack run 2 (BROKE-A; council lean-custody-r7 #2, r8 #4): "paid now" is about the market state read here (spec: Pending claims).
       else if (lo.paidNow && lo.claim > 0n && !bk.deferred) bad.push(`leg ${slot}: PnL claim ${lo.claim} is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot`);
     } }
@@ -588,7 +605,7 @@ export function setMatcher(program: PublicKey, h: Holder, a: { portfolio: Public
   });
 }
 
-/** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no owner signature, so an outsider's 1-unit deposit
+/** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no portfolio-owner signature, so an outsider's 1-unit deposit
  *  before the holder's [withdraw(capital), close] makes Close fail 119 (council lean-custody-r7 #1). What was measured, the cost
  *  and the residual: spec: Close. */
 export function close(program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; tokenProgram: PublicKey }) {

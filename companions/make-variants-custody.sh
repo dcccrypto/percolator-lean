@@ -81,7 +81,7 @@ variant('CustNoUpgAuth', [("  SolanaM.require (← keyAtEq (pdData + 13) (Accoun
 # v3 mutants (council lean-custody-r2 fixes)
 variant('CustNoDestSigner', [("  SolanaM.require (← AccountView.isSigner destOwner) Err.missingRequiredSignature\n","  -- (mutant: destOwner need not sign)\n")])
 variant('CustNoDestOwnerKey', [("  requireKeyEq (AccountView.dataPtr destTok + 32) (AccountView.keyPtr destOwner) CErr.badTokenAcct\n","  -- (mutant: destOwner not tied to destTok)\n")])
-variant('CustNoInitCanon', [("  SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg\n","  -- (mutant: InitConfig takes any bump)\n")])
+variant('CustNoInitCanon', [("  requireCanonicalCfgBump cfg progId bump -- repin: was `SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg`\n","  -- (mutant: InitConfig takes any bump)\n")])
 variant('CustNoOpenCanon', [("  let _ ← requireCanonicalCfg cfg progId\n","  -- (mutant: cfg address not checked at Open)\n")])
 variant('CustNoCfgChecks', [("  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) CErr.badCfg\n  SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) CErr.badCfg\n  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CCFG) CErr.badCfg\n","  -- (mutant: cfg owner / size / magic not checked)\n")])
 variant('CustNoFreshDelegate', [("  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None\n","  SolanaM.require ((← loadU8 tData 129) == 0) CErr.badTokenAcct -- (mutant: delegate allowed)\n")])
@@ -110,8 +110,8 @@ variant('CustGiftNoMm', [(GM, "  len == XFER_BASE_LEN && s0 == 0 && s1 == 0 && s
 variant('CustGiftNoZero', [(GM, "  len == XFER_BASE_LEN && maxDrop == U64_MAX && maxMark == U64_MAX -- (mutant: snapshot need not be zero)\n")])
 variant('CustGiftNoLen', [(GM, "  s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && maxDrop == U64_MAX && maxMark == U64_MAX -- (mutant: any length)\n")])
 variant('CustNoGift', [("  if (← isGift ix) then return\n", "  -- (mutant: no gift mode)\n")])
-variant('CustNoSatMul', [("    let l ← if mulHi64 rb (kc - kNow) < POS_SCALE * K_SCALE - 1 then mulDiv64Ceil rb (kc - kNow) (POS_SCALE * K_SCALE) else pure U64_MAX\n",
-  "    let l ← mulDiv64Ceil rb (kc - kNow) (POS_SCALE * K_SCALE) -- (mutant: per-leg cost not saturated)\n")])
+variant('CustNoSatMul', [("    let l ← if mulHi64 rb (kc - kNow) < POS_SCALE * K_SCALE - 1 then mulDiv64CeilC rb (kc - kNow) (POS_SCALE * K_SCALE) else pure U64_MAX -- repin: was mulDiv64Ceil\n",
+  "    let l ← mulDiv64CeilC rb (kc - kNow) (POS_SCALE * K_SCALE) -- (mutant: per-leg cost not saturated)\n")])
 variant('CustNoSatAdd', [("    storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)\n", "    storeU64 acc 8 (← checkedAdd64 (← loadU64 acc 8) l) -- (mutant: sum not saturated)\n")])
 variant('CustNoCloseTok', [("  cpiCloseTokAcct tokProg holderTok holder holder\n","  -- (mutant: NFT token account not closed)\n")])
 variant('CustNoCloseThaw', [("  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump\n  tokenBurn tokProg holderTok nftMint holder 1\n","  tokenBurn tokProg holderTok nftMint holder 1\n")])
