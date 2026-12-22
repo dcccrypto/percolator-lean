@@ -1,0 +1,31 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[02:44:43 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/bf2-f8-1, /Users/khubair/leanmig/keys/companions-local-bf2-f8-1)
+[02:44:44 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (a653dcf) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 2b4c1e5a6cffe486… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38280 B sha256 90d26feb8c8fe1aa… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 6602dad35552568a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 763e3465f58fa70b… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63288 B sha256 593c60c71659f3d5… == certified manifest (abi.ts LEAN_CODE)
+[02:44:44 +1s]     launcher ELF: c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5    76048 B (/Users/khubair/leanmig/lanes/launcher-bumpfix/percolator_launcher_c0377405.so)
+[02:44:44 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :27421
+[02:44:46 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[02:45:20 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/bf2-f8-1/manifest.json
+[02:45:20 +37s] [4] deploy OUR launcher companion next to it
+[02:45:22 +39s]     launcher program HCca2tg8Z6JCrrEBZKA6caqmXVFSpbkXZVvCJB7P7E9P: 
+[02:45:22 +39s] [5] launcher-findings8-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+launcher r8 findings e2e (revised ELF, mock Pyth bytes at the real SOL / BTC push PDAs): core EbPYVfKHziaZeGZENyvJV9GApr1Cb4iStWN6vXaUkWUC launcher HCca2tg8Z6JCrrEBZKA6caqmXVFSpbkXZVvCJB7P7E9P
+ok   B1.mv100-feed-74pct-stripped: verified mv-100 market (ok -> 1), OI (ok); feed 55000000 -> 14300000: cranks ok,ok; mark 53905500 = 27696 bps of the feed off (age 1): stranger Op 9 extended ok -> verified 0 (want ok, 0: more than 200 bps of the source); isOurMarket ours false (want false) mark 53905500 and source price 14300000 fail markBandOk
+ok   B2.mv20-feed-12pct-stripped: verified mv-20 market (ok -> 1), OI (ok); feed 55000000 -> 48400000: cranks ok,ok,ok; mark 54670660 = 1295 bps of the feed off (age 1): stranger Op 9 extended ok -> verified 0 (want ok, 0: more than 200 bps of the source); isOurMarket ours false (want false) mark 54670660 and source price 48400000 fail markBandOk
+ok   B3.mv10-feed-7pct-stripped: verified mv-10 market (ok -> 1), OI (ok); feed 55000000 -> 51150000: cranks ok,ok,ok; mark 54835165 = 720 bps of the feed off (age 1): stranger Op 9 extended ok -> verified 0 (want ok, 0: more than 200 bps of the source); isOurMarket ours false (want false) mark 54835165 and source price 51150000 fail markBandOk
+ok   B4.mv100-feed+70pct-mark-below-stripped: verified mv-100 market (ok -> 1), OI (ok); feed 55000000 -> 93500000: cranks ok,ok; mark 56105500 = 3999 bps of the feed off (age 1): stranger Op 9 extended ok -> verified 0 (want ok, 0: more than 200 bps of the source); isOurMarket ours false (want false) mark 56105500 and source price 93500000 fail markBandOk
+ok   B5.mv10-just-outside-band-stripped: verified mv-10 market (ok -> 1), OI (ok); feed 55000000 -> 53570000: cranks ok; mark 54945000 = 256 bps of the feed off (age 1): stranger Op 9 extended ok -> verified 0 (want ok, 0: more than 200 bps of the source); isOurMarket ours false (want false) mark 54945000 and source price 53570000 fail markBandOk
+ok   C1.mv10-inside-band-kept: control: verified mv-10 market (ok -> 1), OI (ok); feed 55000000 -> 54175000: cranks ok; mark 54945000 = 142 bps of the feed off (age 1): stranger Op 9 extended refused 1097 -> verified 1 (want 1097, 1: inside 200 bps); isOurMarket ours true (want true) 
+ok   C2.fresh-label-not-strippable: control (THEOREM 30): mv 100, OI (ok), feed +0.9% (mark 55000000 = 89 bps off, inside one step): [Activate, Op 9 extended] in one tx refused 1097 (want 1097: never strippable in its own slot); Activate alone ok -> 1; Op 9 extended after refused 1097 -> 1
+ok   K0.fresh-leg-ours: control: verified (ok), fresh in-band leg: ours true 
+ok   K1.stale-leg-not-ours: the leg's publishTime is 120 s old (maxFeedAge 60): isOurMarket ours false (want false) oracle price not obtained (leg 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE fails the freshness clause (publishTime 1797907423, now 1797907543, max age 60 s, postedSlot 264, slot 265)): distance to the source not checked; chain: Op 9 extended refused 1097 -> verified 1 (the chain cannot read a stale leg; its age rule applies)
+ok   K2.wide-conf-leg-not-ours: the leg's confidence is 80 bps of the price (maxConfBps 50): isOurMarket ours false (want false) oracle price not obtained (leg 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE confidence 440000 wider than 50 bps of 55000000): distance to the source not checked
+ok   K3.forged-leg-not-ours: a forged leg (another key with the same bytes): ours false oracle price not obtained (leg a3juSvgaY1j77q3rsBg3pNc1adQStiFHdtujmRf4nCt is not the pinned feed 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE): distance to the source not checked; the real key under another owner: ours false (want false, false) oracle price not obtained (leg 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE owner EdcyAjWTqBwDG8VCc9ZaJ1PA8g1LTCKf8hJ4u8kii6ee is not the pinned owner): distance to the source not checked
+
+LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed
+[02:45:43 +60s] LAUNCHER E2E (bf2-f8-1): GREEN in 60s; evidence /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/bf2-f8-1; log /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/run-bf2-f8-1-20261222-024443.log
