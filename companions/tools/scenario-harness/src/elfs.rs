@@ -91,13 +91,34 @@ fn index() -> &'static HashMap<String, PathBuf> {
     })
 }
 
+/// Test-only: `SCENARIO_ELF_OVERRIDE=name=path[,name=path]` makes [`load`] use that file for `name` whatever its hash (mutant kill
+/// runs, ci/run-pushfeed-mutants.py). Unset (or no entry for `name`) changes nothing.
+pub fn override_path(name: &str) -> Option<PathBuf> {
+    let v = std::env::var("SCENARIO_ELF_OVERRIDE").ok()?;
+    v.split(',').filter_map(|kv| kv.split_once('=')).find(|(n, p)| n.trim() == name && !p.trim().is_empty()).map(|(_, p)| PathBuf::from(p.trim()))
+}
+
+/// What the trace records for a loaded ELF: `sha256 xxxxxxxx` for a certified one, `override name=path sha256 <full hash>` for an overridden one.
+pub fn describe(name: &str) -> String {
+    match override_path(name) {
+        Some(p) => format!("override {name}={} sha256 {}", p.display(), sha256_hex(&std::fs::read(&p).unwrap_or_default())),
+        None => format!("sha256 {}", &entry(name).sha256[..8]),
+    }
+}
+
 /// True when the ELF `name` can be found. Scenarios call this to report BLOCKED instead of a false PASS.
 pub fn available(name: &str) -> bool {
+    if override_path(name).is_some() {
+        return true;
+    }
     index().contains_key(&entry(name).sha256)
 }
 
 /// The certified bytes of `name`, verified against the table. Panics (fail closed) when absent.
 pub fn load(name: &str) -> Vec<u8> {
+    if let Some(p) = override_path(name) {
+        return std::fs::read(&p).unwrap_or_else(|e| panic!("SCENARIO_ELF_OVERRIDE {name}={}: {e}", p.display()));
+    }
     let e = entry(name);
     let p = index().get(&e.sha256).unwrap_or_else(|| {
         panic!(
@@ -112,6 +133,9 @@ pub fn load(name: &str) -> Vec<u8> {
 }
 
 pub fn path_of(name: &str) -> Option<PathBuf> {
+    if let Some(p) = override_path(name) {
+        return Some(p);
+    }
     index().get(&entry(name).sha256).cloned()
 }
 
