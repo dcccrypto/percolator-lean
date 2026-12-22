@@ -41,3 +41,31 @@ bf2-f3-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf c037740537d0
   bf2-f3-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings3-e2e.ts c88074359daee1b4
 bf2-f12-2: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf c037740537d0181c | rows failed: 
   bf2-f12-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings12-e2e.ts 5f3d234c6d2d415c
+bf2-l-2: exit 0 | LAUNCHER E2E: 121 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-l-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-e2e.ts 18ae54d98ac40516
+bf2-f3-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f3-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings3-e2e.ts c88074359daee1b4
+bf2-f5-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f5-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings5-e2e.ts 006b1d983f327d3e
+bf2-f7-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f7-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings7-e2e.ts 7d624354f5f5c0c9
+bf2-f4-2: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f4-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings4-e2e.ts 49b1113ad3df92ea
+bf2-f6-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f6-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings6-e2e.ts 30f4c95be54a7c77
+bf2-f8-2: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f8-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings8-e2e.ts 5fafcab2fb92d5c9
+bf2-f11-2: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f11-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings11-e2e.ts a5202bb936f44653
+bf2-g-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-g-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c betagate 5ea86b11c0533dda relay - | test betagate-e2e.ts f294c5350d8161e0
+bf2-r-2: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf c037740537d0181c | relay a9397645897d08c0 | rows failed: 
+  bf2-r-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay a9397645897d08c0 | test launcher-relay-e2e.fr6.ts 53fe3f7668a6e3ad
+bf2-ri-2: exit 0 | LAUNCHER+RC INIT-AUTH E2E: 12 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-ri-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c risk 4ca9d0616778e9b7 relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+bf2-ri-1b: exit 0 | LAUNCHER+RC INIT-AUTH E2E: 12 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-ri-1b bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c risk 4ca9d0616778e9b7 relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+bf2-f12cm-red-noident: exit 1 | LAUNCHER FINDINGS12 E2E: 11 ok / 6 failed | elf c037740537d0181c | rows failed: I2.recreated-same-dex-our-pda-stripped I3.recreated-fresh-dex-same-id-stripped I4.oracleauth-moved-stripped I5.recreated-wallet-oracle-stripped X1.legacy-bump0-fails-closed-then-reactivates X5.lookalike-foreign-owner-strips 
+  bf2-f12cm-red-noident bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings12-cm-noident-e2e.ts 378bc43b271093c8
+bf2-fl-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-fl-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-funding-longrun-e2e.ts e250c41139192755

@@ -34,3 +34,8 @@ F4: vault totalShares 20000001, seed receipt 19999000 -> dead 1001
 ok   F4.bind-after-donation: bind a vault with 1001 dead shares (1 atom donated before the seed deposit): refused with 1098 (want 1098)
 ok   F4.no-drip-into-dead-shares: the vault cannot be bound, so no LP drip can land in its dead shares
 ok   F6.terminal-dead-vault-releases-lp: Resolved, bound vault with dead shares only: held 640000 of rewardAccrued 640000 -> protocol +640000 (want >= held), held 0, rewardAccrued 0 (want 0: Core can close the market) 
+ok   F5.gap-skim-bounded: idle gap 1212 >= 1200 slots, bucket 640000: one deposit + Distribute paid the vault 80000 (1250 bps of the bucket; want <= 1250); mal holds 90% of the shares
+ok   F5.rest-streams-later: held after 560000 (want >= 7/8 of 640000): the rest drips to whoever holds shares over the next calls
+
+LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed
+[03:59:35 +354s] LAUNCHER E2E (bf2-f3-2): GREEN in 354s; evidence /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/bf2-f3-2; log /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/run-bf2-f3-2-20261222-035341.log
