@@ -102,6 +102,8 @@ export function makeGateway(opts = {}) {
       if (res.status >= 500) { st.upstreamErr++; u.downUntil = cfg.now() + 3000; u.why = `HTTP ${res.status}`; requeue(q, u); return; }
       u.backoffMs = u.backoffMs > 400 ? u.backoffMs / 2 : 0;
       let j; try { j = JSON.parse(res.text); } catch { st.upstreamErr++; q.done({ error: { code: -32603, message: "rpc-gateway: upstream sent invalid JSON" } }); return; }
+      // an answer with neither result nor error (a proxy's own error body, an empty 200) must never reach a client as a success: it would crash `r.value.map` in the monitor (22 Dec 11:05Z). Treat it as an upstream failure and retry elsewhere.
+      if (j === null || typeof j !== "object" || (j.result === undefined && !j.error)) { st.upstreamErr++; u.downUntil = cfg.now() + 3000; u.why = "answer without result or error"; cfg.log(`upstream ${hostOf(u.url)} sent an answer without result or error (${res.text.slice(0, 80).replace(/[\r\n]+/g, " ")}); down 3 s`); requeue(q, u); return; }
       // a proxy that drops `withContext` answers getProgramAccounts with a bare array: clients that asked for {context,value} would crash on it (monitor 22 Dec). Never use that upstream for such calls again; retry on another.
       if (q.method === "getProgramAccounts" && q.params?.[1]?.withContext && Array.isArray(j.result)) { u.noGpaCtx = true; cfg.log(`upstream ${hostOf(u.url)} ignores withContext on getProgramAccounts: not used for those calls`); requeue(q, u); return; }
       q.done(j.error ? { error: j.error } : { result: j.result });

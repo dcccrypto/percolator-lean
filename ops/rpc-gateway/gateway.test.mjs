@@ -130,3 +130,11 @@ test("an upstream that drops withContext on getProgramAccounts (bare array) is s
   const bare = await g.submit("monitor", "getProgramAccounts", ["P", { encoding: "base64" }]);
   assert.ok(bare.result, "a call without withContext may still use any upstream");
 });
+
+test("an upstream answer with neither result nor error is retried on the next upstream, never passed on as a success", async () => {
+  const hosts = []; const { g } = mk(async (u) => { hosts.push(u); return u.includes("first") ? { status: 200, text: JSON.stringify({ jsonrpc: "2.0", id: 1 }) } : ok({ context: { slot: 3 }, value: [] }); },
+    { upstreams: ["https://first.example;rate=50", "https://second.example;rate=50"], rate: 50, burst: 50, methodRate: 50 });
+  const r = await g.submit("monitor", "getProgramAccounts", ["P", { withContext: true }]);
+  assert.deepEqual(r.result, { context: { slot: 3 }, value: [] });
+  assert.ok(hosts.includes("https://first.example") && hosts.includes("https://second.example"));
+});
