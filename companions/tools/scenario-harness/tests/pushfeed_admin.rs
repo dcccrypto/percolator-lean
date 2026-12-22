@@ -284,6 +284,26 @@ fn pushfeed_set_params_lower_k() {
         sc.w.set_slot(5_000 + 2 * D);
         let r = s.send_anyone(&mut sc.w, ix_apply_set(s.prog, set.set));
         sc.expect_err("P2b Apply -> 1308 (keysOk re-checked)", r, Some(pferr::BAD_KEYS));
+        // the InitSet / Tighten liveness margin holds for SetParams too: k = nLive (5) is refused at Apply
+        let r = s.send_admin(&mut sc.w, ix_cancel_set(s.prog, set.set, s.admin.pubkey()));
+        landed(sc, "P2c admin cancels the k 2 change", r);
+        let st = s.set_state(&sc.w, &set.set);
+        sc.expect_eq("P2c Cancel zeroed the whole pending block (kind, idx, propose, effective, payload)",
+            (st.p_kind, st.p_idx, st.p_propose, st.p_effective, st.p_payload.iter().all(|b| *b == 0)), (0, 0, 0, 0, true));
+        let r = s.send_admin(&mut sc.w, ix_propose_set_params(s.prog, set.set, s.admin.pubkey(), &Params::with_k(5)));
+        landed(sc, "P2d Propose SetParams(k 5) with nLive 5 lands", r);
+        sc.w.set_slot(5_000 + 4 * D);
+        let r = s.send_anyone(&mut sc.w, ix_apply_set(s.prog, set.set));
+        sc.expect_err("P2e Apply k = nLive -> 1308 (k <= nLive - 1)", r, Some(pferr::BAD_KEYS));
+        let r = s.send_admin(&mut sc.w, ix_cancel_set(s.prog, set.set, s.admin.pubkey()));
+        landed(sc, "P2f cancel", r);
+        let r = s.send_admin(&mut sc.w, ix_propose_set_params(s.prog, set.set, s.admin.pubkey(), &Params::with_k(4)));
+        landed(sc, "P2g Propose SetParams(k 4 = nLive - 1)", r);
+        sc.w.set_slot(5_000 + 6 * D);
+        let r = s.send_anyone(&mut sc.w, ix_apply_set(s.prog, set.set));
+        landed(sc, "P2h Apply k = nLive - 1 lands", r);
+        let st = s.set_state(&sc.w, &set.set);
+        sc.expect_eq("P2h k 4 in force, pending block zero", (st.params.k, st.p_kind, st.p_propose, st.p_effective, st.p_payload.iter().all(|b| *b == 0)), (4, 0, 0, 0, true));
     });
 }
 

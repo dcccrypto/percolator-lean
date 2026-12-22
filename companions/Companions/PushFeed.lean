@@ -32,6 +32,10 @@ def MAGIC_CLOSED : UInt32 := 0x44534c43 -- "CLSD" (tombstone of a closed feed: T
 def PF_VERSION : UInt8 := 1
 
 def KEYS_MAX : UInt64 := 8
+/-- Pending-change blocks, cleared as a whole by Apply / Cancel / Tighten: set bytes 104..176 (kind, idx, propose, effective,
+    payload), feed bytes 440..496 (kind, propose, effective, policy). -/
+def PENDING_SET_WORDS : UInt64 := 9
+def PENDING_FEED_WORDS : UInt64 := 7
 
 -- Canon, the same for every cluster (devnet soaks the ELF that ships).
 def K_MIN            : UInt64 := 2
@@ -214,6 +218,11 @@ theorem layout_sizes_valid :
 theorem layout_custom_compatible :
     OracleAdapter.FeedOff.magic = 0 ∧ OracleAdapter.FeedOff.price = 8 ∧ OracleAdapter.FeedOff.conf = 16 ∧
     OracleAdapter.FeedOff.publishSlot = 24 ∧ OracleAdapter.FeedOff.size = 32 ∧ OracleAdapter.FEED_CUSTOM = 0 := by decide
+
+/-- The pending blocks cleared by Apply / Cancel / Tighten are exactly kind..payload (set) and kind..policy (feed), 8-aligned. -/
+theorem layout_pending_blocks :
+    SetOff.pKind % 8 = 0 ∧ SetOff.pKind + 8 * PENDING_SET_WORDS = SetOff.pPayload + ParOff.size ∧
+    FeedOff.pKind % 8 = 0 ∧ FeedOff.pKind + 8 * PENDING_FEED_WORDS = FeedOff.pPolicy + 32 := by decide
 
 /-! ### Pure parts (UInt64), linked to the Nat model in Companions.PushFeedVerify -/
 
@@ -781,6 +790,7 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   requireUpgradeAuthority progAcc pdata auth progId
   SolanaM.require (!(← keyIsZero (ix.ptr + RootIx.admin))) PFErr.badParams
   SolanaM.require (!(← keyIsZero (ix.ptr + RootIx.guardian))) PFErr.badParams
+  SolanaM.require (!(← pubkeyEq (ix.ptr + RootIx.pauser0) (ix.ptr + RootIx.pauser1))) PFErr.badParams
   let d ← loadU64 ix.ptr RootIx.addDelaySlots
   SolanaM.require (d >= DELAY_MIN && d <= DELAY_MAX) PFErr.badParams
   let bumpW ← rootCanonBump progId (AccountView.keyPtr root)
@@ -968,7 +978,7 @@ def handlePropose (input : Ptr) : SolanaM Unit := do
     Set: accounts (2) `0. set (W)`, `1. root`; data `[5, 0]`.
       AddKey: the index is still not live and the key still not a live key, and `2k > nLive + 1` (PF15); the key goes live at once
       with `gen + 1`. SetParams: params replace the current ones and `prev` (so RevertTighten cannot go back past them);
-      `keysOk k nLive`.
+      `keysOk k nLive` and `k ≤ nLive − 1` (the InitSet / Tighten liveness margin). The whole pending block is zeroed.
     Feed: accounts (4) `0. feed (W)`, `1. set`, `2. root`, `3. recipient (W)`; data `[5, 1]`.
       SetPolicy: the policy hash changes. CloseFeed: the record is tombstoned (magic "CLSD", so Toly's parser refuses it) and its
       lamports go to `recipient`, which must be the root's admin. -/
@@ -1003,10 +1013,12 @@ def handleApply (input : Ptr) : SolanaM Unit := do
     else
       let par := sd + SetOff.pPayload
       requireCanon par
-      SolanaM.require (keysOk (← loadU64 par ParOff.k) nLive) PFErr.badKeys
+      -- same liveness margin as InitSet / Tighten: one pusher down must not stop the feed
+      let k' ← loadU64 par ParOff.k
+      SolanaM.require (keysOk k' nLive && k' + 1 <= nLive) PFErr.badKeys
       copyParams (sd + SetOff.params) par
       copyParams (sd + SetOff.prev) par
-    storeU8 sd SetOff.pKind 0
+    zeroWords sd SetOff.pKind PENDING_SET_WORDS
     log64 EVT_APPLY kind.toUInt64 nowSlot 0 0
   else
     SolanaM.require (n >= 4) Err.notEnoughAccountKeys
@@ -1023,7 +1035,7 @@ def handleApply (input : Ptr) : SolanaM Unit := do
     requireApplicable g (← loadU64 fd FeedOff.pEffective) nowSlot
     if kind == Kind.setPolicy then
       pubkeyCopy (fd + FeedOff.policyHash) (fd + FeedOff.pPolicy)
-      storeU8 fd FeedOff.pKind 0
+      zeroWords fd FeedOff.pKind PENDING_FEED_WORDS
       log64 EVT_APPLY kind.toUInt64 nowSlot 1 0
     else
       requireKeyEq (AccountView.keyPtr recip) (g + RootOff.admin) PFErr.badRecipient
@@ -1035,7 +1047,7 @@ def handleApply (input : Ptr) : SolanaM Unit := do
       storeU32 fd OracleAdapter.FeedOff.magic MAGIC_CLOSED
       log64 EVT_APPLY kind.toUInt64 nowSlot 1 lam
 
-/-- Op 6 (`Cancel`): the admin or the guardian clears a pending change.
+/-- Op 6 (`Cancel`): the admin or the guardian clears a pending change (the whole pending block is zeroed).
     Set: accounts (3) `0. set (W)`, `1. root`, `2. signer (S)`; data `[6, 0]`.
     Feed: accounts (4) `0. feed (W)`, `1. set`, `2. root`, `3. signer (S)`; data `[6, 1]`. -/
 def handleCancel (input : Ptr) : SolanaM Unit := do
@@ -1051,7 +1063,7 @@ def handleCancel (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isWritable tgt) Err.invalidAccountData
     let sd ← checkSet tgt progId
     SolanaM.require ((← loadU8 sd SetOff.pKind) != 0) PFErr.noPending
-    storeU8 sd SetOff.pKind 0
+    zeroWords sd SetOff.pKind PENDING_SET_WORDS
     log64 EVT_CANCEL 0 0 0 0
   else
     SolanaM.require (n >= 4) Err.notEnoughAccountKeys
@@ -1065,7 +1077,7 @@ def handleCancel (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isWritable tgt) Err.invalidAccountData
     let fd ← checkFeed tgt set progId
     SolanaM.require ((← loadU8 fd FeedOff.pKind) != 0) PFErr.noPending
-    storeU8 fd FeedOff.pKind 0
+    zeroWords fd FeedOff.pKind PENDING_FEED_WORDS
     log64 EVT_CANCEL 1 0 0 0
 
 /-! ### Immediate, trust-tightening changes -/
@@ -1121,7 +1133,7 @@ def handleTighten (input : Ptr) : SolanaM Unit := do
   SolanaM.require (nLive >= N_MIN && k + 1 <= nLive) PFErr.badKeys
   copyParams (sd + SetOff.prev) cur
   copyParams cur par
-  storeU8 sd SetOff.pKind 0
+  zeroWords sd SetOff.pKind PENDING_SET_WORDS
   log64 EVT_TIGHTEN k 0 0 0
 
 /-- Op 9 (`RevertTighten`): the guardian restores `prev` at once; the canon and `keysOk k nLive` are re-checked.
@@ -1277,7 +1289,7 @@ def handleSetPause (input : Ptr) : SolanaM Unit := do
   pauseChain n signer progId on
   log64 EVT_PAUSE on.toUInt64 (n - 2) 0 0
 
-/-- Op 11 (`SetPausers`): the guardian replaces both pauser keys and re-arms both.
+/-- Op 11 (`SetPausers`): the guardian replaces both pauser keys (distinct) and re-arms both.
     Accounts (2): `0. root (W)`, `1. guardian (S)`. Data (72 B): `[11, pad×7, pauser0, pauser1]`. -/
 def handleSetPausers (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
@@ -1287,6 +1299,8 @@ def handleSetPausers (input : Ptr) : SolanaM Unit := do
   let g ← checkRoot root progId
   requireGuardian g gu
   SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
+  -- two distinct pausers (one key must not hold two one-shot pauses)
+  SolanaM.require (!(← pubkeyEq (ix.ptr + 8) (ix.ptr + 40))) PFErr.badParams
   pubkeyCopy (g + RootOff.pauser0) (ix.ptr + 8)
   pubkeyCopy (g + RootOff.pauser1) (ix.ptr + 40)
   storeU8 g RootOff.armed0 1

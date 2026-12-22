@@ -46,6 +46,9 @@ fn pushfeed_init_root() {
         let ix = ix_init_root(prog, ua.pubkey(), adm, gu, p0, p1, DELAY_MAX + 1);
         let r = s.send_signed(&mut sc.w, ix, &ua);
         sc.expect_err("R0h addDelaySlots 2,160,001 -> 1307", r, Some(pferr::BAD_PARAMS));
+        let ix = ix_init_root(prog, ua.pubkey(), adm, gu, p0, p0, DELAY_MIN);
+        let r = s.send_signed(&mut sc.w, ix, &ua);
+        sc.expect_err("R0i pauser0 = pauser1 -> 1307", r, Some(pferr::BAD_PARAMS));
         let fake_root = Keypair::new().pubkey();
         let ix = ix_init_root_at(prog, fake_root, ua.pubkey(), true, prog, pd, adm, gu, p0, p1, DELAY_MIN);
         let r = s.send_signed(&mut sc.w, ix, &ua);

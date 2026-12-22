@@ -89,6 +89,8 @@ fn pushfeed_q11_q16_pause() {
         let (q0, q1) = (Keypair::new(), Keypair::new());
         let r = s.send_admin(&mut sc.w, ix_set_pausers(s.prog, s.admin.pubkey(), q0.pubkey(), q1.pubkey()));
         sc.expect_err("Q16i admin SetPausers -> notGuardian 1305", r, Some(pferr::NOT_GUARDIAN));
+        let r = s.send_guardian(&mut sc.w, ix_set_pausers(s.prog, s.guardian.pubkey(), q0.pubkey(), q0.pubkey()));
+        sc.expect_err("Q16i2 guardian SetPausers with pauser0 = pauser1 -> badParams 1307", r, Some(pferr::BAD_PARAMS));
         let r = s.send_guardian(&mut sc.w, ix_set_pausers(s.prog, s.guardian.pubkey(), q0.pubkey(), q1.pubkey()));
         if let Some(t) = landed(sc, "Q16j guardian replaces both pausers", r) {
             sc.expect_eq("Q16j EVT_PAUSERS", log64s(&t.logs).into_iter().filter(|e| e[0] == evt::PAUSERS).count(), 1);

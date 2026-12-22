@@ -114,7 +114,9 @@ fn pushfeed_auth_sweep() {
         let after = snap(sc);
         let fd: Vec<usize> = (0..FEED_SIZE).filter(|&i| after.2[i] != before.2[i]).collect();
         sc.expect_eq("O9b after Propose+Cancel only the feed changed (root and sets identical)", (after.0 == before.0, after.1 == before.1, after.3 == before.3, after.4 == before.4), (true, true, true, true));
-        sc.expect_eq("O9c Cancel cleared the feed pending kind (other pending words may keep history)", s.feed_state(&sc.w, &f).p_kind, 0);
+        let fs = s.feed_state(&sc.w, &f);
+        sc.expect_eq("O9c Cancel zeroed the whole feed pending block (kind, propose, effective, policy)", (fs.p_kind, fs.p_propose, fs.p_effective, fs.p_policy), (0, 0, 0, [0u8; 32]));
+        sc.expect("O9d the only feed bytes changed by Propose+Cancel are none (the pending block is back to zero)", fd.is_empty(), format!("{fd:?}"));
         sc.note(format!("O9 feed bytes changed by Propose+Cancel: {fd:?}"));
 
         // the pauser's one shot is rolled back when its call fails

@@ -16,4 +16,4 @@ earn_tranche	1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f	89
 betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	certified	READINESS C-BETAGATE
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
 risk_controller_optb	4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca	101368	draft	RC option B, PR #31 (draft, awaits Khubair); not certified for release
-pushfeed	25caedb92aa00de2e312ab2ae01438ece9371beee9ef4aeafaf7c273ce15e5ce	48248	draft	PushFeed v1 (pushfeed-build lane), lead ee11ed706
+pushfeed	0dff700fcac870c62403f3ec684cdc33cb249c7f55b1e9ff18b47acc6585bb33	48536	draft	PushFeed v1.1 (pushfeed-build lane): SetParams k <= nLive-1, distinct pausers, pending blocks zeroed
