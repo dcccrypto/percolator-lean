@@ -23,7 +23,7 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
    check it) and how fast we pause the feed. A market with no open positions can take the feed price in one step, so the first trader into
    an empty market can trade at the attackers' price.
 4. **Same code, same sources.** All pushers run our code and read similar sources. A bug shared by all pushers, or a manipulated source all of
-   them read, is not caught by the quorum. Our pusher refuses a market unless its local policy file hashes to the feed's on-chain policy hash. The
+   them read, is not caught by the quorum. Our pusher refuses a market unless a policy file it read at start-up hashes to the feed's on-chain policy hash. The
    program itself checks only a 4-byte tag of that hash on each post, so a key running other software can post
    with a matching tag. No automatic monitor pauses a feed today: a pause is a manual action.
 5. **Thin pools can be pushed.** For long-tail tokens the pushers read DEX pools with a 15-30 s TWAP plus aggregator APIs. Someone who moves the
@@ -61,8 +61,8 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
     (see 6); it can also unpause a feed that was paused for a reason, replace the pauser keys, and RevertTighten (see 9), which puts back
     the `k` and limits saved before the last Tighten at once (a lower `k` only if that Tighten raised it). It has no instruction that writes
     a price.
-11. **The source policy is a hash.** On chain each feed stores the sha256 of its source policy. A pusher serves a market only if a
-    policy file in its local policy directory hashes to that on-chain value. Not covered by the hash and not signed: the pusher code and its environment (source base URLs, the pool RPC, the shared
+11. **The source policy is a hash.** On chain each feed stores the sha256 of its source policy. A pusher reads its local policy directory once, at
+    start-up, and serves a market only if one of those files hashes to that on-chain value. Not covered by the hash and not signed: the pusher code and its environment (source base URLs, the pool RPC, the shared
     source cache directory), so whoever controls a pusher host controls the data its key posts. The policy text itself is not on chain.
     **A policy change is not instant for posts already made.** After a SetPolicy is applied, posts made under the old policy still count
     until they age out (`maxAgeSlots` / `maxAgeSecs`, at most 100 slots / 60 s), so the first records under the new policy hash can be computed
