@@ -15,6 +15,8 @@ HOME = os.path.expanduser('~')
 PIN = os.environ.get('PIN_DIR', HOME + '/leanmig/src/percolator-lean-a653dcf')
 WORK = os.environ.get('WORK', HOME + '/leanmig/lanes/checklist-feedrelay/mut')
 JOBS = int(os.environ.get('JOBS', '4'))
+SUITES = (os.environ.get('SUITES') or 'main,long,atk').split(',')   # e2e stages to run, in order (a stage runs only for survivors of the one before)
+E2E_RES = os.environ.get('E2E_RESULTS')   # e2e verdicts go here instead of results.tsv (a separate file per screening stage)
 SLOT = os.environ.get('SLOT_MS', '100')
 PORT0 = int(os.environ.get('PORT_BASE', '19800'))
 LSB = PIN + '/.lake/packages/lean-svm/.lake/build/bin/lean-svm'
@@ -27,7 +29,7 @@ os.makedirs(WORK, exist_ok=True)
 
 def record(*cols):
     with lock:
-        with open(WORK + '/results.tsv', 'a') as f:
+        with open((E2E_RES if E2E_RES and str(cols[1]).startswith('e2e') else WORK + '/results.tsv'), 'a') as f:
             f.write('\t'.join(str(c) for c in cols) + '\n')
 
 
@@ -111,7 +113,10 @@ def kill_tree(p, port):
     time.sleep(2)
     try: os.killpg(p.pid, signal.SIGKILL)
     except Exception: pass
-    subprocess.run(['pkill', '-9', '-f', f'surfpool start.*-p {port}'], capture_output=True)
+    # by PID only (no pkill): the simnet listening on this port
+    for q in subprocess.run(['pgrep', '-f', rf'surfpool start.* -p {port}( |$)'], capture_output=True, text=True).stdout.split():
+        try: os.kill(int(q), signal.SIGKILL)
+        except Exception: pass
 
 
 def run_suite(mid, test, slot, tag):
@@ -151,7 +156,9 @@ def run_suite(mid, test, slot, tag):
 def do_e2e(mid, slot):
     if not os.path.exists(f'{WORK}/fm_{mid}.so'):
         return
-    for test, tag in (('feedrelay-e2e.ts', 'main'), ('feedrelay-longrun-e2e.ts', 'long'), ('feedrelay-atk-r8-e2e.ts', 'atk')):
+    ALL = {'main': 'feedrelay-e2e.ts', 'long': 'feedrelay-longrun-e2e.ts', 'atk': 'feedrelay-atk-r8-e2e.ts', 'id': 'feedrelay-identity-e2e.ts'}
+    for tag in SUITES:
+        test = ALL[tag]
         for attempt in (1, 2):
             v = run_suite(mid, test, slot, tag)
             if v[0] != 'INFRA': break
@@ -166,12 +173,14 @@ def main():
     byid = {r[0]: r for r in rows}
     spans = theorem_spans(C + '/Companions/FeedRelay.lean')
     done = set()
-    if os.path.exists(WORK + '/results.tsv'):
-        for l in open(WORK + '/results.tsv'):
+    rf = (E2E_RES if (cmd == 'e2e' and E2E_RES) else WORK + '/results.tsv')
+    if os.path.exists(rf):
+        for l in open(rf):
             c = l.rstrip('\n').split('\t')
-            if c[1] == cmd or (cmd == 'e2e' and c[1].startswith('e2e') and c[2] in ('KILLED',)):
+            if cmd == 'e2e' and not c[1].startswith('e2e'): continue
+            if c[1] == cmd or (cmd == 'e2e' and c[2] in ('KILLED',)):
                 done.add(c[0])
-            if cmd == 'e2e' and c[1].startswith('e2e') and c[2] == 'SURVIVED' and c[1] == 'e2e-atk': done.add(c[0])
+            if cmd == 'e2e' and c[2] == 'SURVIVED' and c[1] == 'e2e-' + SUITES[-1]: done.add(c[0])
     todo = [i for i in ids if i in byid and i not in done]
     if cmd == 'build':
         with cf.ThreadPoolExecutor(JOBS) as ex:

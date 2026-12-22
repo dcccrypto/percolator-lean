@@ -17,7 +17,7 @@ FEED_RELAY_SO=${FEED_RELAY_SO:-$C/build/percolator_feed_relay.so}
 AGAVE=$REAL_HOME/leanmig/tools/agave-4.4.2-dl/solana-release/bin; SURF=$REAL_HOME/leanmig/tools/surfpool-1.10.0/surfpool
 mkdir -p $C/e2e/out; LOG=$C/e2e/out/run-feedrelay-$LABEL-$(date +%Y%m%d-%H%M%S).log; exec > >(tee -a $LOG) 2>&1
 T0=$(date +%s); say() { echo "[$(date -u +%T) +$(( $(date +%s)-T0 ))s] $*"; }
-cleanup() { pkill -f "surfpool start.*-p $RPC_PORT" 2>/dev/null; sleep 1; pkill -9 -f "surfpool start.*-p $RPC_PORT" 2>/dev/null; true; }
+cleanup() { for p in $(pgrep -f "surfpool start.* -p $RPC_PORT( |\$)"); do kill "$p" 2>/dev/null; done; sleep 1; for p in $(pgrep -f "surfpool start.* -p $RPC_PORT( |\$)"); do kill -9 "$p" 2>/dev/null; done; true; }
 fail() { say "FEEDRELAY E2E ($LABEL) FAILED: $*"; cleanup; exit 1; }
 trap cleanup EXIT
 $REAL_HOME/leanmig/e2e/e2e-setup.sh || fail "setup (Toly CLI worktree + local.patch)"
