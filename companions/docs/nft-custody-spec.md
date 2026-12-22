@@ -200,7 +200,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   unit suites and the ELF of its GREEN run; `ci/check-custody-elf.sh` compares them with the head files.
 
 ## K-dependencies
-- K4: custody companions are upgradeable under a Squads timelock in beta (reversible). PRODUCT §2 recommends freezing custody
+- K4: custody companions are upgradeable. On devnet the upgrade authority is one wallet key (no multisig, no delay); a Squads timelock is intended for beta and is not in place. PRODUCT §2 recommends freezing custody
   programs; Khubair decides. Exit: see Withdraw and Close in Claims.
 
 ## Changelog

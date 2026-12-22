@@ -748,7 +748,7 @@ docs/nft-custody-spec.md	198	catalogue (the rows its source file defines).
 docs/nft-custody-spec.md	199	- Each run's `custody-elf.sha256` names the ELF, the suite file and the client source, and each unit log names the client, the
 docs/nft-custody-spec.md	200	unit suites and the ELF of its GREEN run; `ci/check-custody-elf.sh` compares them with the head files.
 docs/nft-custody-spec.md	202	## K-dependencies
-docs/nft-custody-spec.md	203	- K4: custody companions are upgradeable under a Squads timelock in beta (reversible). PRODUCT §2 recommends freezing custody
+docs/nft-custody-spec.md	203	- K4: custody companions are upgradeable. On devnet the upgrade authority is one wallet key (no multisig, no delay); a Squads timelock is intended for beta and is not in place. PRODUCT §2 recommends freezing custody
 docs/nft-custody-spec.md	204	programs; Khubair decides. Exit: see Withdraw and Close in Claims.
 docs/nft-custody-spec.md	206	## Changelog
 docs/nft-custody-spec.md	207	- v1 (14 Dec): Open / Withdraw / Trade / TWM / SetMatcher / Close behind the holder gate. Council r1 FAIL: a seller's matcher binding
