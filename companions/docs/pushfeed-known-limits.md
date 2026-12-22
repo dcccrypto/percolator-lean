@@ -62,7 +62,7 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
     the `k` and limits saved before the last Tighten at once (a lower `k` only if that Tighten raised it). It has no instruction that writes
     a price.
 11. **The source policy is a hash.** On chain each feed stores the sha256 of its source policy. A pusher reads its local policy directory once, at
-    start-up, and serves a market only if one of those files hashes to that on-chain value. Not covered by the hash and not signed: the pusher code and its environment (source base URLs, the pool RPC, the shared
+    start-up, and serves a market only if one of those files hashes to that on-chain value; editing or removing a file takes effect only after a restart. Not covered by the hash and not signed: the pusher code and its environment (source base URLs, the pool RPC, the shared
     source cache directory), so whoever controls a pusher host controls the data its key posts. The policy text itself is not on chain.
     **A policy change is not instant for posts already made.** After a SetPolicy is applied, posts made under the old policy still count
     until they age out (`maxAgeSlots` / `maxAgeSecs`, at most 100 slots / 60 s), so the first records under the new policy hash can be computed
