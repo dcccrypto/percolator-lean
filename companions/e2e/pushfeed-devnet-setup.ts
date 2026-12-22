@@ -3,12 +3,14 @@
  * deploy, upgrade authority = the funder). Devnet only: refuses any RPC whose genesis is not devnet's.
  *
  * Env: SOLANA_RPC_URL, PUSHFEED_ID, FUNDER (key file; = upgrade authority, pays), KEYS_DIR (admin.json, guardian.json, pauser0.json, pauser1.json,
- *      pusher-<i>.json are created here if missing; never printed), MARKETS (json file: [{name, set, unitExp, policyHash (hex)}]),
+ *      pusher-<i>.json, feed-<market>.json are created here if missing; never printed),
+ *      MARKETS (json file: [{name, set, policyTemplate (path to a pusher policy without "feed")}]), POLICY_OUT (dir: final pusher policies),
  *      SETS (json file: {<name>: {k, maxAgeSlots, maxAgeSecs, maxFutureSecs, bandBps, confCapBps, pushers: [i, ...]}}), OUT (manifest json).
  * Output OUT: {program, root, admin, guardian, pausers, sets: {name: {address, pushers: [pubkey]}}, feeds: {market: {address, set, policyHash}}}.
  */
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import * as pf from "../client/pushfeed.js";
 
@@ -23,6 +25,12 @@ function keyFile(name: string): Keypair {
   if (!fs.existsSync(f)) { const k = Keypair.generate(); fs.writeFileSync(f, JSON.stringify(Array.from(k.secretKey)), { mode: 0o600 }); }
   return loadKey(f);
 }
+/** RFC 8785 JCS for JSON without floats: sorted keys (UTF-16 order = JS sort), no whitespace, ECMAScript number/string serialisation. */
+export const jcs = (v: any): string =>
+  Array.isArray(v) ? `[${v.map(jcs).join(",")}]`
+  : v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${jcs(v[k])}`).join(",")}}`
+  : JSON.stringify(v);
+export const policyHash = (policy: any): Buffer => crypto.createHash("sha256").update(Buffer.from(jcs(policy), "utf8")).digest();
 const send = (ixs: any[], signers: Keypair[]) => sendAndConfirmTransaction(conn, new Transaction().add(...ixs), signers, { commitment: "confirmed" });
 
 async function main() {
@@ -60,16 +68,27 @@ async function main() {
     console.log(`set ${name} ${set.publicKey.toBase58()} (${pushers.length} keys, k=${s.k})`);
   }
   const markets = JSON.parse(fs.readFileSync(need("MARKETS"), "utf8"));
+  const polOut = need("POLICY_OUT");
+  fs.mkdirSync(polOut, { recursive: true });
   for (const m of markets) {
     if (out.feeds[m.name]) continue;
     const setPk = new PublicKey(out.sets[m.set].address);
-    const feed = Keypair.generate();
-    const lam = await conn.getMinimumBalanceForRentExemption(pf.FEED_SIZE);
-    await send([
-      SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: feed.publicKey, lamports: lam, space: pf.FEED_SIZE, programId: PROG }),
-      pf.initFeed(PROG, { feed: feed.publicKey, set: setPk, admin: admin.publicKey, unitExp: m.unitExp ?? -6, policyHash: Buffer.from(m.policyHash, "hex") }),
-    ], [funder, feed, admin]);
-    out.feeds[m.name] = { address: feed.publicKey.toBase58(), set: m.set, policyHash: m.policyHash };
+    // the feed address is part of the policy, so the keypair comes first, then the hash (kept in KEYS_DIR: a rerun reuses it)
+    const feed = keyFile(`feed-${m.name}`);
+    const policy = { ...JSON.parse(fs.readFileSync(m.policyTemplate, "utf8")), feed: feed.publicKey.toBase58() };
+    if (policy.market !== m.name) throw new Error(`policy ${m.policyTemplate}: market ${policy.market} != ${m.name}`);
+    const h = policyHash(policy);
+    if (!(await conn.getAccountInfo(feed.publicKey))) {
+      const lam = await conn.getMinimumBalanceForRentExemption(pf.FEED_SIZE);
+      await send([
+        SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: feed.publicKey, lamports: lam, space: pf.FEED_SIZE, programId: PROG }),
+        pf.initFeed(PROG, { feed: feed.publicKey, set: setPk, admin: admin.publicKey, unitExp: policy.unitExp ?? -6, policyHash: h }),
+      ], [funder, feed, admin]);
+    }
+    const onchain = pf.parseFeed(Buffer.from((await conn.getAccountInfo(feed.publicKey))!.data));
+    if (Buffer.compare(Buffer.from(onchain.policyHash), h) !== 0) throw new Error(`feed ${m.name}: on-chain policyHash differs from the policy (rerun with the original template)`);
+    fs.writeFileSync(path.join(polOut, `${m.name}.json`), JSON.stringify(policy, null, 2));
+    out.feeds[m.name] = { address: feed.publicKey.toBase58(), set: m.set, policyHash: h.toString("hex") };
     fs.writeFileSync(outF, JSON.stringify(out, null, 2));
     console.log(`feed ${m.name} ${feed.publicKey.toBase58()}`);
   }
