@@ -8,6 +8,7 @@ export const DEFAULTS = {
   priceWarnFrac: 0.5, priceCritFrac: 0.9,       // oracle age vs market maxStaleness
   sourceWarnFrac: 0.5, sourceCritFrac: 0.9,     // relay source age vs relay maxSourceAge
   pythWarnSec: 120, pythCritSec: 300,           // manifest push feeds (publishTime vs clock)
+  pythFutureSlots: 25,                           // PYTH_POSTED_FUTURE only when postedSlot is more than this many slots ahead of the Clock slot read (a pusher on a node ahead of the monitor's node is 2-4 slots ahead all day: soak 22 Dec, 13 false alerts)
   keeperFileWarnSec: 60, keeperFileCritSec: 120,
   keeperOkWarnSec: 120, keeperOkCritSec: 300,   // age of the last successful crank
   keeperErrWarn: 3, keeperErrCrit: 10,

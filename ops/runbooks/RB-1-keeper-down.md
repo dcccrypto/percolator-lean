@@ -13,3 +13,6 @@
 7. Monitor itself silent (no heartbeat)? The dead man's switch paged you: check the monitor host, `launchctl list | grep percolator.monitor` / `systemctl status percolator-monitor.timer`, the state file path, disk space. Until it runs again nobody is watching: run `mon` by hand every 5 minutes.
 
 **Done when:** `mon` shows no `KEEPER_*`/`FEEPAYER_*` WARN/CRIT for 10 minutes and RESOLVED notifications arrived.
+
+## Slow tick vs failing tick (22 Dec soak finding)
+`KEEPER_CODE_DEGRADED` with "tick slow: running Ns" is not an outage: the tick is progressing but RPC calls are paced (relay: one `getSignatureStatuses` per crank). Check `delayed N (S s)` in the keeper's `health code` log line. If the primary is a keyed provider, make sure `LEAN_RPC_HOST_SCALE=<host>=<factor>` raises the pacer's free-tier limits for it; otherwise 40+ relay markets cannot all be cranked inside 60 s. `KEEPER_CODE_DOWN` ("ticks failing (N in a row)" or "no tick completed for N s") is the real outage: go to step 1.

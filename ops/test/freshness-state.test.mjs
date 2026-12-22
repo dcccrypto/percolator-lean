@@ -92,3 +92,11 @@ test("wind-down and reduce-only visibility; resolved is only counted", async () 
   const r2 = await checkState(mkctx(rpc));
   assert.deepEqual(r2.map((r) => r.code), ["STATE_OI", "STATE_SUMMARY"]); assert.equal(r2[1].data.resolved, 1);
 });
+
+test("PYTH_POSTED_FUTURE: a posting 2-4 slots ahead of the Clock slot read is node skew (no alert); more than pythFutureSlots ahead warns", async () => {
+  const { rpc } = healthyStack(); const f = key("pyth-feed-future");
+  const cfg = manifestFor({ pythFeeds: { BTC: { pda: f, owner: "PythRecv", feedId: "00" } } });
+  const at = async (ahead) => { rpc.set(f, pythBytes({ publishTime: rpc.ts - 5n, postedSlot: rpc.slot + BigInt(ahead) }), "PythRecv"); return (await checkFreshness(mkctx(rpc, cfg))).filter((r) => r.subject === "pyth-BTC").map((r) => r.code); };
+  assert.ok(!(await at(0)).includes("PYTH_POSTED_FUTURE")); assert.ok(!(await at(4)).includes("PYTH_POSTED_FUTURE")); assert.ok(!(await at(25)).includes("PYTH_POSTED_FUTURE"));
+  assert.ok((await at(26)).includes("PYTH_POSTED_FUTURE")); assert.ok((await at(5000)).includes("PYTH_POSTED_FUTURE"));
+});
