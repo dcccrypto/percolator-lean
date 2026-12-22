@@ -8,21 +8,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("identical in-flight reads are coalesced into ONE upstream call, and a short TTL serves the next ones", async () => {
   const { g, calls } = mk(async () => { await sleep(30); return ok({ v: 1 }); });
-  const rs = await Promise.all(Array.from({ length: 10 }, () => g.submit("keeper", "getAccountInfo", ["A", { commitment: "confirmed" }])));
+  const rs = await Promise.all(Array.from({ length: 10 }, () => g.submit("keeper", "getBalance", ["A", { commitment: "confirmed" }])));
   assert.equal(calls.length, 1); assert.ok(rs.every((r) => r.result.v === 1));
-  await g.submit("keeper", "getAccountInfo", ["A", { commitment: "confirmed" }]);
+  await g.submit("keeper", "getBalance", ["A", { commitment: "confirmed" }]);
   assert.equal(calls.length, 1, "TTL hit");
-  await sleep(700); await g.submit("keeper", "getAccountInfo", ["A", { commitment: "confirmed" }]);
+  await sleep(700); await g.submit("keeper", "getBalance", ["A", { commitment: "confirmed" }]);
   assert.equal(calls.length, 2, "TTL expired");
   const s = g.stats(); assert.equal(s.coalesced, 9); assert.ok(s.cacheHits >= 1);
 });
 
 test("sendTransaction is never cached or coalesced and clears the account caches (read-after-write)", async () => {
   const { g, calls } = mk(async (_u, b) => ok(b.method === "sendTransaction" ? "sig" : { v: calls.length }));
-  await g.submit("keeper", "getAccountInfo", ["A"]); await g.submit("keeper", "getAccountInfo", ["A"]); assert.equal(calls.length, 1);
+  await g.submit("keeper", "getBalance", ["A"]); await g.submit("keeper", "getBalance", ["A"]); assert.equal(calls.length, 1);
   await g.submit("keeper", "sendTransaction", ["tx"]); await g.submit("keeper", "sendTransaction", ["tx"]);
   assert.equal(calls.filter((c) => c.method === "sendTransaction").length, 2);
-  await g.submit("keeper", "getAccountInfo", ["A"]); assert.equal(calls.filter((c) => c.method === "getAccountInfo").length, 2, "cache cleared by the send");
+  await g.submit("keeper", "getBalance", ["A"]); assert.equal(calls.filter((c) => c.method === "getBalance").length, 2, "cache cleared by the send");
 });
 
 test("the budget caps the upstream rate: 30 distinct calls at 20 req/s take about 1+ s, never a burst above the bucket", async () => {
@@ -92,4 +92,29 @@ test("per-upstream budgets add up: two upstreams at 10 req/s each carry 40 reads
   const { g } = mk(async () => ok(1), { upstreams: ["https://a.example;rate=10", "https://b.example;rate=10;labels=bot"], rate: 10, burst: 3, methodRate: 100 });
   const t0 = Date.now(); await Promise.all(Array.from({ length: 40 }, (_, i) => g.submit("bot", "getBalance", ["Z" + i])));
   const dt = Date.now() - t0; assert.ok(dt < 3300 && dt > 1200, `took ${dt} ms`);
+});
+
+test("getAccountInfo calls within the batch window become ONE getMultipleAccounts upstream; each caller gets its own account back", async () => {
+  const { g, calls } = mk(async (_u, b) => ok(b.method === "getMultipleAccounts" ? { context: { slot: 5 }, value: b.params[0].map((k) => ({ lamports: k.length })) } : null), { batchMs: 30 });
+  const rs = await Promise.all(["A", "BB", "CCC", "A"].map((k) => g.submit("keeper", "getAccountInfo", [k, { encoding: "base64", commitment: "confirmed" }])));
+  assert.equal(calls.length, 1); assert.equal(calls[0].method, "getMultipleAccounts"); assert.deepEqual(calls[0].params[0], ["A", "BB", "CCC"]);
+  assert.deepEqual(rs.map((r) => r.result.value.lamports), [1, 2, 3, 1]); assert.equal(rs[0].result.context.slot, 5);
+  const other = await g.submit("keeper", "getAccountInfo", ["Z", { encoding: "base64", dataSlice: { offset: 0, length: 8 } }]);
+  assert.equal(calls.at(-1).params[1].dataSlice.length, 8, "different options never share a batch");
+  assert.ok(other.result.value);
+});
+
+test("a missing account in a batch is null for that caller only; an upstream error reaches every caller", async () => {
+  let fail = false; const { g } = mk(async (_u, b) => (fail ? { status: 200, text: JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "bad" } }) } : ok({ context: { slot: 1 }, value: b.params[0].map((k) => (k === "gone" ? null : { lamports: 1 })) })), { batchMs: 20 });
+  const [a, b] = await Promise.all([g.submit("keeper", "getAccountInfo", ["here"]), g.submit("keeper", "getAccountInfo", ["gone"])]);
+  assert.ok(a.result.value); assert.equal(b.result.value, null);
+  fail = true; await new Promise((r) => setTimeout(r, 700));
+  const [c, d] = await Promise.all([g.submit("keeper", "getAccountInfo", ["x1"]), g.submit("keeper", "getAccountInfo", ["x2"])]);
+  assert.equal(c.error.code, -32602); assert.equal(d.error.code, -32602);
+});
+
+test("getSignatureStatuses polls of the same signature inside 1.2 s are one upstream call", async () => {
+  const { g, calls } = mk(async () => ok({ context: { slot: 1 }, value: [null] }));
+  for (let i = 0; i < 3; i++) await g.submit("pusher", "getSignatureStatuses", [["sig1"]]);
+  assert.equal(calls.length, 1);
 });

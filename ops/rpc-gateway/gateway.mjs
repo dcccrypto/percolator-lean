@@ -27,12 +27,13 @@ export function makeGateway(opts = {}) {
     maxSockets: opts.maxSockets ?? num("GW_SOCKETS", 3),
     deadlineMs: opts.deadlineMs ?? num("GW_DEADLINE_MS", 40_000),
     upstreamTimeoutMs: opts.upstreamTimeoutMs ?? num("GW_UPSTREAM_TIMEOUT_MS", 12_000),
-    ttl: { getLatestBlockhash: 1500, getSlot: 1000, getBlockHeight: 800, getGenesisHash: 3_600_000, getVersion: 3_600_000, getBlockTime: 600_000, getMinimumBalanceForRentExemption: 600_000, getEpochInfo: 5000,
+    ttl: { getLatestBlockhash: 1500, getSlot: 1000, getSignatureStatuses: 1200, getBlockHeight: 800, getGenesisHash: 3_600_000, getVersion: 3_600_000, getBlockTime: 600_000, getMinimumBalanceForRentExemption: 600_000, getEpochInfo: 5000,
       getAccountInfo: 600, getMultipleAccounts: 600, getBalance: 600, getTokenAccountBalance: 1000, getProgramAccounts: 20_000, getRecentPrioritizationFees: 5000, getRecentPerformanceSamples: 30_000, getFeeForMessage: 5000,
       ...(opts.ttl ?? {}) },
     labelPrio: { keeper: 1, rc: 1, relay: 1, pusher: 0, pusherb: 2, monitor: 2, indexer: 3, sampler: 3, bot: 4, ...(opts.labelPrio ?? {}) },
     methodRateOverride: { getProgramAccounts: 0.3, ...(opts.methodRateOverride ?? {}) },
     now: opts.now ?? Date.now, log: opts.log ?? ((l) => console.log(`${new Date().toISOString()} ${l}`)),
+    batchMs: opts.batchMs ?? num("GW_BATCH_MS", 40),
     request: opts.request, // test seam: async (upstreamUrl, bodyString) => { status, text }
   };
   const mkUp = (spec, keyed = false) => {
@@ -44,7 +45,7 @@ export function makeGateway(opts = {}) {
   let ups = cfg.upstreams.map((u) => mkUp(u));
   if (cfg.upstreamFile && fs.existsSync(cfg.upstreamFile)) for (const u of fs.readFileSync(cfg.upstreamFile, "utf8").trim().split(/[\s,]+/).filter(Boolean)) ups.push(mkUp(u + ";rate=1", true));
   const agent = new https.Agent({ keepAlive: true, maxSockets: cfg.maxSockets, maxFreeSockets: cfg.maxSockets, keepAliveMsecs: 30_000 });
-  const st = { startedAt: new Date(cfg.now()).toISOString(), upstreamCalls: 0, upstream429: 0, upstreamErr: 0, socketsOpened: 0, cacheHits: 0, coalesced: 0, sent: 0, expired: 0, pausedMs: 0, byLabel: {}, win: [] };
+  const st = { startedAt: new Date(cfg.now()).toISOString(), upstreamCalls: 0, upstream429: 0, upstreamErr: 0, socketsOpened: 0, cacheHits: 0, coalesced: 0, sent: 0, expired: 0, pausedMs: 0, batched: 0, byLabel: {}, win: [] };
   const win = (label, method, kind) => { st.win.push([cfg.now(), label, method, kind]); };
   const cache = new Map(), inflightKeys = new Map(), queue = [];
   let inflight = 0, timer = null;
@@ -118,8 +119,25 @@ export function makeGateway(opts = {}) {
       if (method === "sendTransaction" && v.result !== undefined) { st.sent++; for (const k of [...cache.keys()]) if (/^[SP](getAccountInfo|getMultipleAccounts|getProgramAccounts|getBalance|getTokenAccountBalance)/.test(k)) cache.delete(k); }
       resolve(v);
     };
+    // getAccountInfo calls that arrive within batchMs with the same options are ONE getMultipleAccounts upstream (the keepers read the accounts of a market one by one)
+    if (method === "getAccountInfo" && typeof params?.[0] === "string" && cfg.batchMs > 0) {
+      const bk = grp + JSON.stringify(params[1] ?? null); let b = abatch.get(bk);
+      if (!b) { b = { items: [], label: lab, opts: params[1] ?? null }; abatch.set(bk, b); setTimeout(() => flushBatch(bk), cfg.batchMs); }
+      b.items.push({ pk: params[0], done }); if (labScore(lab) < labScore(b.label)) b.label = lab;
+      if (b.items.length >= 100) flushBatch(bk);
+      return;
+    }
     queue.push({ label: lab, method, params: params ?? [], at: t, deadline: t + cfg.deadlineMs, done }); pump();
   });
+  const abatch = new Map();
+  const labScore = (l) => cfg.labelPrio[l] ?? 5;
+  const flushBatch = (bk) => {
+    const b = abatch.get(bk); if (!b) return; abatch.delete(bk);
+    const pks = [...new Set(b.items.map((i) => i.pk))], t = cfg.now(); st.batched += b.items.length;
+    queue.push({ label: b.label, method: "getMultipleAccounts", params: b.opts ? [pks, b.opts] : [pks], at: t, deadline: t + cfg.deadlineMs, done: (v) => {
+      for (const i of b.items) i.done(v.error ? v : { result: { context: v.result.context, value: v.result.value[pks.indexOf(i.pk)] ?? null } });
+    } }); pump();
+  };
   const handle = async (label, body) => {
     const one = async (r) => { const v = await submit(label, r.method, r.params); return v.error ? { jsonrpc: "2.0", id: r.id ?? null, error: v.error } : { jsonrpc: "2.0", id: r.id ?? null, result: v.result }; };
     return Array.isArray(body) ? Promise.all(body.map(one)) : one(body);
