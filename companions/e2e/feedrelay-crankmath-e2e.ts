@@ -11,6 +11,9 @@
  */
 import fs from "node:fs";
 import crypto from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction,
   sendAndConfirmTransaction, SYSVAR_CLOCK_PUBKEY,
@@ -145,7 +148,93 @@ async function main() {
   }
   for (const r of ROWS.filter((x) => !x.travel)) await runRow(r);
   for (const t of ["past-720k", "tag-wrap", "plus-2^41"] as const) for (const r of ROWS.filter((x) => x.travel === t)) await runRow(r);
+  await fakeCoreRows();
 }
+
+/**
+ * CM.fake-core-huge-mark-*: a relay bound to a FAKE Core (targets L2576CMP1, L2576IFT1). InitRelay copies any percProg (FeedRelay.lean 2310)
+ * and Crank checks only market owner == cfg.percProg, so an attacker's program (here Toly's d8dee78 noop.so, which accepts any instruction)
+ * can own a market whose markPrice is above Core's MAX_PRICE. setAccount stands in for that program writing its own market account.
+ * State: empty market, maxFund8hBps 65535 (maxFundE6 6553500), markPrice 281478880800599000, dt >= 720000 (dtCap 720000). The head's
+ * pNext (dtNext 720000) fits u64; the mutants' dtNext 720001 makes mulDiv64 overflow (ArithmeticOverflow, no CPI, nothing written).
+ * Runs last (after the travel rows, clock >= 720005). Source of the state: review-fr2 REVIEW.md / sim/l2576.ts.
+ */
+async function fakeCoreRows() {
+  const FUND = 65_535n << 32n;
+  const fakeMarket = (pda: PublicKey, mark: bigint, last: bigint) => {
+    const m = Buffer.alloc(MARKET_SIZE);
+    m.writeUInt32LE(0x50544B4D, 0); m[4] = 0; m.writeBigUInt64LE(7n, 8); pda.toBuffer().copy(m, 48);
+    m.writeBigUInt64LE(mark, MK.markPrice); m.writeBigUInt64LE(last, MK.lastSlot); m.writeBigUInt64LE(600n, MK.maxStal); m.writeBigUInt64LE(50n, MK.maxMove);
+    m.writeBigUInt64LE(FUND, MK.fundingCfg); m.writeBigUInt64LE(0n, MK.prem);
+    return m;
+  };
+  // deploy the fake Core (noop.so) under a fresh program id
+  const noopSo = `${process.env.BUILD_DIR ?? `${process.env.HOME}/leanmig/src/percolator-lean-d8dee78/build`}/noop.so`;
+  const cli = process.env.SOLANA_CLI ?? `${process.env.HOME}/leanmig/e2e/solana-cli.sh`;
+  const fk = Keypair.generate(), FAKE = fk.publicKey, dir = fs.mkdtempSync(path.join(os.tmpdir(), "cm-fake-core-")), kp = path.join(dir, "fake-core.json");
+  let deployed = "";
+  try {
+    fs.writeFileSync(kp, JSON.stringify(Array.from(fk.secretKey)), { mode: 0o600 });
+    execFileSync(cli, ["program", "deploy", noopSo, "--program-id", kp, "-u", RPC, "-k", `${process.env.HOME}/.config/solana/id.json`], { stdio: "pipe", timeout: 180_000 });
+  } catch (e: any) { deployed = String(e?.stderr ?? e?.message ?? e).slice(-200); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const C2 = Keypair.generate(), [PDA2, BUMP2] = deriveRelayPda(RP, C2.publicKey), M2 = Keypair.generate().publicKey;
+  let init = "";
+  if (!deployed) try {
+    const ck = await clockNow();
+    await setAcct(M2, fakeMarket(PDA2, 100_000_000n, ck.slot), FAKE, 10_000_000);
+    await writeSrc(100_000_000n, ck.slot, ck.ts);
+    await send([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: C2.publicKey, lamports: await conn.getMinimumBalanceForRentExemption(RELAY_CFG_SIZE), space: RELAY_CFG_SIZE, programId: RP }),
+      initRelay(RP, { cfg: C2.publicKey, percolator: FAKE, source: SRC, guardian: guardian.publicKey, feedOrMarket: M2,
+        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: 60n, maxConfBps: 50n, feedId: FEED_ID, pdaBump: BUMP2, multBps: 10_000n, minFundDt: 1n, rootIdx: 0 } })], [C2]);
+  } catch (e: any) { init = String(e?.message ?? e).slice(0, 200); }
+  const cfgF = !deployed && !init ? parseRelayCfg((await acct(C2.publicKey)).data as Buffer) : null;
+  const worldOk = !!cfgF && cfgF.mode === 1 && cfgF.market.equals(M2) && cfgF.crankCount === 0n && cfgF.ewmaPrice === 0n;
+  if (!check("CM.fake-core-huge-mark-world", worldOk, `noop.so deployed as fake Core ${FAKE.toBase58()}, InitRelay mode 1 with percProg = fake Core on a market it owns: ${
+    deployed ? `deploy failed: ${deployed}` : init ? `InitRelay failed: ${init}` : worldOk ? "accepted, market pinned, crankCount 0" : "cfg not as expected"}`)) return;
+  const cTplF = Buffer.from((await acct(C2.publicKey)).data);
+  const ixF = crankIx(RP, { cfg: C2.publicKey, market: M2, source: SRC, relayPda: PDA2, percolator: FAKE });
+  const HUGE = 281_478_880_800_599_000n;
+  const fRows: { id: string; mark: bigint; dt: bigint; why: string; mutFail: boolean }[] = [
+    { id: "CM.fake-core-huge-mark-control", mark: 100_000_000n, dt: 720_005n, mutFail: false, why: "control: fake Core, markPrice 1e8, dt 720005 (all ELFs crank)" },
+    { id: "CM.fake-core-huge-mark-dt-720005", mark: HUGE, dt: 720_005n, mutFail: true, why: "fake Core, markPrice 281478880800599000, maxFund8hBps 65535, dt 720005 (dtCap 720000): head pNext fits, dtNext 720001 overflows" },
+    { id: "CM.fake-core-huge-mark-dt-720000", mark: HUGE, dt: 720_000n, mutFail: true, why: "same at dt exactly 720000" },
+  ];
+  const cfgBase = { ...BASE_CFG_F };
+  for (const r of fRows) {
+    await rpc("surfnet_pauseClock", []);
+    let res: Awaited<ReturnType<typeof sim>> | null = null, slot = 0n, mk: any = null, thrown = "";
+    try {
+      let ck = await clockNow();
+      if (ck.slot < 1_000_000n) { await rpc("surfnet_timeTravel", [{ absoluteSlot: 1_000_000 }]); ck = await clockNow(); }
+      slot = ck.slot;
+      await writeSrc(100_000_000n, ck.slot, ck.ts);
+      await setAcct(M2, fakeMarket(PDA2, r.mark, slot - r.dt), FAKE, 10_000_000);
+      await setAcct(C2.publicKey, cTplF, RP, (await acct(C2.publicKey)).lamports);
+      mk = { markPrice: r.mark, lastSlot: slot - r.dt, oiL: 0n, oiS: 0n, rL: 0n, rS: 0n, maxMove: 50n, fundingCfg: FUND, prem: 0n, maxStal: 600n };
+      res = await sim([ixF], [C2.publicKey, M2]);
+    } catch (e: any) { thrown = String(e?.message ?? e).slice(0, 200); }
+    finally { await rpc("surfnet_resumeClock", []); }
+    if (!res || !mk) { check(r.id, false, `${r.why}: ${thrown || "no simulation"}`); continue; }
+    const h = mirror(cfgBase, mk, 100_000_000n, slot);
+    const mc = mirror(cfgBase, mk, 100_000_000n, slot, "L2576CMP1"), mi = mirror(cfgBase, mk, 100_000_000n, slot, "L2576IFT1");
+    const design = h.kind === "crank" && (r.mutFail ? mc.kind === "fail" && mi.kind === "fail" : mc.kind === "crank" && mi.kind === "crank");
+    const cpi = res.logs.some((l) => l.startsWith(`Program ${FAKE.toBase58()} invoke [2]`)), ev = events(res.logs);
+    const cp = res.post[0] ? parseRelayCfg(res.post[0]) : null, mp = res.post[1];
+    // head's exact result: success, one CPI into the fake Core, EVT_CRANK (np 1e8 = empty-market snap to the source, sign 0, fundE6 0, count 1),
+    // cfg words written (crankCount 1, fundCarry 0, carrySign 0, cumFundE6 0; EWMA off), market untouched (noop writes nothing)
+    const ok = res.err === "ok" && cpi && ev.length === 1 && !!cp && !!mp && h.kind === "crank"
+      && ev[0][0] === 123n && ev[0][1] === 100_000_000n && ev[0][2] === 0n && ev[0][3] === 0n && ev[0][4] === 1n
+      && ev[0][1] === h.np && ev[0][2] === BigInt(h.fundSign) && ev[0][3] === h.fundE6 && ev[0][4] === h.cnt
+      && cp.crankCount === 1n && cp.fundCarry === h.carry && cp.carrySign === h.carrySign && cp.cumFundE6 === h.cumFund
+      && cp.ewmaPrice === 0n && cp.ewmaTag === 0
+      && mp.readBigUInt64LE(MK.markPrice) === r.mark && mp.readBigUInt64LE(MK.lastSlot) === slot - r.dt;
+    const got = res.err !== "ok" ? `error ${res.err}` : !cp || !mp ? "no post-state"
+      : `${ev.length} events [${ev[0]?.join(",")}] cpi ${cpi} cnt ${cp.crankCount} carry ${cp.fundCarry} sign ${cp.carrySign} cum ${cp.cumFundE6} ewma ${cp.ewmaPrice} tag ${cp.ewmaTag} | mark ${mp.readBigUInt64LE(MK.markPrice)}`;
+    check(r.id, ok && design, `${r.why} @slot ${slot}: want ${show(h)}${design ? "" : ` (ROW DESIGN: mirror L2576CMP1 ${mc.kind}, L2576IFT1 ${mi.kind})`}; got ${got}${ok ? "" : " | " + res.logs.filter((l) => /failed|error|overflow/i.test(l)).slice(-2).join(" | ")}`);
+  }
+}
+const BASE_CFG_F = { alpha: 0n, maxDev: 0n, ewma: 0n, tag: 0n, mult: 10_000n, minFundDt: 1n, crankCount: 0n, cumFund: 0n, carry: 0n, carrySign: 0 };
 
 main().then(() => {
   const bad = rows.filter((r) => !r.ok).length;
