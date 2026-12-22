@@ -528,6 +528,90 @@ private theorem bilateral_remCap_step {rem oi raw qty : UInt64} {s s' : SvmState
       exact legCloseCap_eq_ok _ _ hoiPos s) (bind_step (guard (decide_eq_true h0)) hK)
   · simpa only [h0, ↓reduceIte] using hK
 
+/-- Forward step over one effective-reduction selection of `bilateralReduceCore`
+    (`requirePosRemEff = true`, #236/#237) when the remainder `rem` is zero: it returns `red`. -/
+theorem pick_red_zero {β : Type} {rem other oi raw red full : UInt64} {k : UInt64 → SolanaM β}
+    {s t : SvmState} {r : β} (h0 : ¬ rem > 0) (hk : k red s = .ok r t) :
+    ((do
+      let v ←
+        if true && rem > 0 then
+          let cap ← legCloseCap rem oi raw
+          if other > 0 then
+            SolanaM.require (cap > 0) PErr.invalidParams
+            pure red
+          else if cap == 0 then
+            pure full
+          else
+            pure red
+        else
+          pure red
+      k v) : SolanaM β) s = .ok r t := by
+  simp only [Bool.true_and, decide_eq_true_eq, h0, ↓reduceIte]
+  exact (bind_ok_iff ..).mpr ⟨red, s, rfl, hk⟩
+
+/-- Forward step over one effective-reduction selection of `bilateralReduceCore`
+    (`requirePosRemEff = true`, #236/#237) when the remainder keeps a positive close cap:
+    it returns the requested `red`. -/
+theorem pick_red_pos {β : Type} {rem other oi raw red full c : UInt64} {k : UInt64 → SolanaM β}
+    {s u t : SvmState} {r : β} (h0 : rem > 0) (hcap : legCloseCap rem oi raw s = .ok c u) (hc : 0 < c)
+    (hk : k red u = .ok r t) :
+    ((do
+      let v ←
+        if true && rem > 0 then
+          let cap ← legCloseCap rem oi raw
+          if other > 0 then
+            SolanaM.require (cap > 0) PErr.invalidParams
+            pure red
+          else if cap == 0 then
+            pure full
+          else
+            pure red
+        else
+          pure red
+      k v) : SolanaM β) s = .ok r t := by
+  simp only [Bool.true_and, decide_eq_true_eq, h0, ↓reduceIte]
+  refine (bind_ok_iff ..).mpr ⟨red, u, (bind_ok_iff ..).mpr ⟨c, u, hcap, ?_⟩, hk⟩
+  by_cases ho : other > 0
+  · simp only [ho, ↓reduceIte]
+    exact (bind_ok_iff ..).mpr ⟨(), u, (require_ok_iff ..).mpr ⟨decide_eq_true hc, rfl⟩, rfl⟩
+  · have hc0 : (c == 0) = false := beq_eq_false_iff_ne.mpr (UInt64.pos_iff_ne_zero.mp hc)
+    simp only [ho, hc0, Bool.false_eq_true, ↓reduceIte]
+    rfl
+
+/-- No-ADL selection step: with `oi = raw` the remainder's close cap is the remainder itself. -/
+private theorem bilateral_pick_step {rem other oi raw qty full : UInt64} {s s' : SvmState}
+    (hle : qty ≤ rem) (hOiEq : oi - qty = raw - qty) (hqRaw : qty ≤ raw)
+    (hNoAdl : oi = raw) (hMkt : rem ≤ oi)
+    {K : UInt64 → SolanaM Unit} (hK : K qty s = .ok () s') :
+    ((do
+      let v ←
+        if true && rem - qty > 0 then
+          let cap ← legCloseCap (rem - qty) (oi - qty) (raw - qty)
+          if other > 0 then
+            SolanaM.require (cap > 0) PErr.invalidParams
+            pure qty
+          else if cap == 0 then
+            pure full
+          else
+            pure qty
+        else
+          pure qty
+      K v) : SolanaM Unit) s = .ok () s' := by
+  by_cases h0 : rem - qty > 0
+  · have h0n : 0 < (rem - qty).toNat := UInt64.lt_iff_toNat_lt.mp h0
+    have hoiPos : 0 < (raw - qty).toNat := by
+      have := UInt64.le_iff_toNat_le.mp hle
+      have := UInt64.le_iff_toNat_le.mp hMkt
+      rw [hNoAdl] at this
+      rw [MathAuto.toNat_sub_eq (UInt64.le_iff_toNat_le.mp hle)] at h0n
+      rw [MathAuto.toNat_sub_eq (UInt64.le_iff_toNat_le.mp hqRaw)]
+      omega
+    have hcap : legCloseCap (rem - qty) (oi - qty) (raw - qty) s = .ok (rem - qty) s := by
+      rw [hOiEq]
+      exact legCloseCap_eq_ok _ _ hoiPos s
+    exact pick_red_pos h0 hcap h0 hK
+  · exact pick_red_zero h0 hK
+
 /-- `bilateralReduceCore` forward existence (with `requirePosRemEff = true`) when no ADL is active
     (`oiLong = rawBasisLong`, `oiShort = rawBasisShort`) and `0 < qty ≤ min rLegL rLegS`. -/
 theorem bilateralReduceCore_noAdl_exists {d m pL pS : Ptr} (qf : QuadFrame d m pL pS)
@@ -595,8 +679,9 @@ theorem bilateralReduceCore_noAdl_exists {d m pL pS : Ptr} (qf : QuadFrame d m p
   have hReq1 : (decide (qty ≤ M.oiLong) && decide (qty ≤ M.oiShort) && decide (qty > 0) && decide (qty > 0) &&
       decide (M.rawBasisLong ≥ qty) && decide (M.rawBasisShort ≥ qty)) = true := by
     simp [hqMktL, hqMktS, hqRawL, hqRawS, hqU]
-  have hReq2 : (decide (LL.rawBasis ≥ qty) && decide (LS.rawBasis ≥ qty)) = true := by
-    simp [hleL, hleS]
+  have hReq2 : (decide (LL.rawBasis ≥ qty) && decide (LS.rawBasis ≥ qty) &&
+      decide (M.rawBasisLong ≥ LL.rawBasis) && decide (M.rawBasisShort ≥ LS.rawBasis)) = true := by
+    simp [hleL, hleS, hNoAdlL ▸ hMktL, hNoAdlS ▸ hMktS]
   have hOiEqL : M.oiLong - qty = M.rawBasisLong - qty := by rw [hNoAdlL]
   have hOiEqS : M.oiShort - qty = M.rawBasisShort - qty := by rw [hNoAdlS]
   have hReq3 : (decide (M.oiLong - qty ≤ M.rawBasisLong - qty) &&
@@ -688,16 +773,16 @@ theorem bilateralReduceCore_noAdl_exists {d m pL pS : Ptr} (qf : QuadFrame d m p
       debitLegRaw m pS slotS qty curSlot : SolanaM Unit) s = .ok () s8 :=
     bind_step hs1 (bind_step hs2 (bind_step hs3 (bind_step hs4
       (bind_step hs5 (bind_step hs6 (bind_step hDebL hDebS))))))
-  have hStepCapS := bilateral_remCap_step hleS hOiEqS hqRawS hNoAdlS hMktS hTail
   have run : bilateralReduceCore m pL pS slotL slotS qty qty qty curSlot true s = .ok () s8 := by
     unfold bilateralReduceCore
     refine bind_step (fieldRun Market.oiLong cL.rm) (bind_step (fieldRun Market.oiShort cL.rm) ?_)
     refine bind_step (fieldRun Market.rawBasisLong cL.rm) (bind_step (fieldRun Market.rawBasisShort cL.rm) ?_)
     refine bind_step (guard hReq1)
       (bind_step (fieldRun Leg.rawBasis cL.rl) (bind_step (fieldRun Leg.rawBasis cS.rl) ?_))
-    refine bind_step (guard hReq2) (bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS ?_)))
-    simp only [↓reduceIte]
-    exact bilateral_remCap_step hleL hOiEqL hqRawL hNoAdlL hMktL hStepCapS
+    refine bind_step (guard hReq2) (bind_step (guard hReq3) ?_)
+    refine bilateral_pick_step hleL hOiEqL hqRawL hNoAdlL hMktL ?_
+    refine bilateral_pick_step hleS hOiEqS hqRawS hNoAdlS hMktS ?_
+    exact bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS hTail))
   have hNML_w : UInt64.ofNat (newMarginNat (debitedLeg LL qty)
       (debitedMkt (baseRedMkt M qty) LL qty) M.mmBps) = nML :=
     UInt64.toNat_inj.mp (by rw [← show (baseRedMkt M qty).mmBps = M.mmBps from rfl, ← hnML, UInt64.ofNat_toNat])
