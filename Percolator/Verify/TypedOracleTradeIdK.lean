@@ -190,6 +190,24 @@ theorem applyExecSpread_oracle_idk {d m fL fS : Ptr} (pfL : PFrame d m fL) (pfS 
     repeat ikO2s
   · omega
 
+/-- `IdK` for `bilateralReduceCore` from `IdK` of its straight-line write tail: the guard prefix
+    (`TypedKernelInvPfl.reduction_prefix`) only touches the stack. -/
+theorem bilateralReduceCore_idk_of_tail {R : Ptr → Prop} {Q : SvmState → SvmState → Prop} (c : Cl R Q)
+    {m p q i j qty x y slot : UInt64} {req : Bool}
+    (tail : ∀ oiL oiS rL rS adlL adlS x' y' : UInt64,
+      IdK Q 80 (TypedKernelInvPfl.reductionTail m p q i j x' y' slot oiL oiS rL rS adlL adlS)) :
+    IdK Q 112 (bilateralReduceCore m p q i j qty x y slot req) := by
+  unfold IdK at *
+  intro s a s' hr hok
+  have room : StackRoom s 112 := hr (by decide)
+  obtain ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, -, -, ht, -⟩ :=
+    TypedKernelInvPfl.reduction_prefix (room.mono (by decide)) hok
+  cases a
+  obtain ⟨st2, q2⟩ := tail oiL oiS rL rS adlL adlS x' y' u () s'
+    (fun _ => fr.room_after (need := 80) room) ht
+  refine ⟨(fr.stack.trans st2).mono (by decide), c.trans (c.ofMem fun z hz => ?_) q2⟩
+  exact (fr.to_memStackOr room.2) z fun hs => hs.elim (fun hlt => absurd (c.nstack z hz) (by omega)) id
+
 theorem bilateralReduceCore_oracle_idk {d m fL fS : Ptr}
     (pfL : PFrame d m fL) (pfS : PFrame d m fS)
     {slotL slotS : UInt64} (hiL : slotL.toNat < 8) (hiS : slotS.toNat < 8)
@@ -197,14 +215,16 @@ theorem bilateralReduceCore_oracle_idk {d m fL fS : Ptr}
     IdK (QOracle m) 128 (bilateralReduceCore m fL fS slotL slotS qty redL redS curSlot reqPos) := by
   have c := clOracle pfL.vm
   apply IdK.mono
-  · unfold bilateralReduceCore Market.get_oiLong Market.get_oiShort Market.get_rawBasisLong
-      Market.get_rawBasisShort Leg.get_rawBasis deriveAdlU64 legCloseCap
-      Market.set_oiLong Market.set_oiShort Market.set_rawBasisLong Market.set_rawBasisShort
-      Market.set_adlLong Market.set_adlShort
-    repeat (first
-      | with_reducible exact debit_oracle_idk pfL hiL
-      | with_reducible exact debit_oracle_idk pfS hiS
-      | ikO2s)
+  · refine bilateralReduceCore_idk_of_tail c fun _ _ _ _ _ _ _ _ => ?_
+    apply IdK.mono
+    · unfold TypedKernelInvPfl.reductionTail
+        Market.set_oiLong Market.set_oiShort Market.set_rawBasisLong Market.set_rawBasisShort
+        Market.set_adlLong Market.set_adlShort
+      repeat (first
+        | with_reducible exact debit_oracle_idk pfL hiL
+        | with_reducible exact debit_oracle_idk pfS hiS
+        | ikO2s)
+    · omega
   · omega
 
 theorem adlActive_oracle_idk {d m p : Ptr} (pf : PFrame d m p)

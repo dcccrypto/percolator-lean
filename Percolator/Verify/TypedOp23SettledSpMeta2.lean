@@ -157,11 +157,37 @@ private theorem spMeta_sideCapAndRedU64 (a b c d : UInt64) :
     | with_reducible apply spMeta_mulDiv64
     | with_reducible apply spMeta_mulDiv64Ceil
 
-private theorem spMeta_bilateralReduceCore (m pL pS sL sS q rL rS cs : UInt64) (ab : Bool) :
-    PresSpMeta (bilateralReduceCore m pL pS sL sS q rL rS cs ab) := by
-  unfold bilateralReduceCore deriveAdlU64 debitLegRaw
+/-- The straight-line write tail of `bilateralReduceCore` (`TypedKernelInvPfl.reductionTail`). -/
+private theorem spMeta_reductionTail (m p q i j x y slot oiL oiS rL rS adlL adlS : UInt64) :
+    PresSpMeta (TypedKernelInvPfl.reductionTail m p q i j x y slot oiL oiS rL rS adlL adlS) := by
+  unfold TypedKernelInvPfl.reductionTail debitLegRaw
   repeat
     first
+    | with_reducible apply PresSpMeta.bind
+    | with_reducible apply psm_ite
+    | intro _
+    | with_reducible apply spMeta_legCloseCap
+    | with_reducible apply spMeta_syncLegMargins
+    | with_reducible apply spMeta_mulDiv64
+    | with_reducible apply spMeta_checkedSub64
+    | with_reducible apply PresSpMeta.pure
+    | with_reducible apply PresSpMeta.solPure
+    | with_reducible apply PresSpMeta.req
+    | apply spMeta_addU64At
+    | apply spMeta_subU64At
+    | apply spMeta_loadU8
+    | apply spMeta_loadU64
+    | apply spMeta_storeU8
+    | apply spMeta_storeU64
+
+private theorem spMeta_bilateralReduceCore (m pL pS sL sS q rL rS cs : UInt64) (ab : Bool) :
+    PresSpMeta (bilateralReduceCore m pL pS sL sS q rL rS cs ab) := by
+  unfold bilateralReduceCore
+  simp only [← TypedKernelInvPfl.reductionTail.eq_def]
+  unfold deriveAdlU64
+  repeat
+    first
+    | with_reducible apply spMeta_reductionTail
     | with_reducible apply PresSpMeta.bind
     | with_reducible apply psm_ite
     | intro _
