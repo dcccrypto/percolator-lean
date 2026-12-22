@@ -1309,10 +1309,10 @@ index 07a0dc67..04e6c6de 100644
  Remaining boundaries include deployed-byte identity/freeze checks, complete compiled governance escrow payment, the unconditional whole-trace PnL-solvency claim, general unwind/exit progress without supplied liquidity, and chain-wide no-saturation guarantees without raw-basis and keeper-rate hypotheses. The proof catalog's historical counts and gap descriptions may lag the newer declaration links above.
  
 diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
-index a2bdf487..5bc926d9 100644
+index a2bdf487..1aaa9fc7 100644
 --- a/svm-runner/src/boring_tests.rs
 +++ b/svm-runner/src/boring_tests.rs
-@@ -14506,6 +14506,229 @@ pub fn test_69_vault_amm_cooldown_and_reward_counters(
+@@ -14506,6 +14506,333 @@ pub fn test_69_vault_amm_cooldown_and_reward_counters(
      println!("       [t69] OracleAmm: cooldown/startSlot/minEquity/spoof-proof counters (decay>0 AND decay==0)/exit freeze/auto-pause/cancel PASSED");
  }
  
@@ -1443,7 +1443,8 @@ index a2bdf487..5bc926d9 100644
 +    let req = |owner: Address, rec: Address, shares: u64| -> Instruction {
 +        ix_request_withdraw_pv(pv_prog, pv_vault, rec, owner, pv_pfl, e.prog_id, shares, &[m])
 +    };
-+    send_ok(&mut e.svm, req(bob.pubkey(), bob_rec, 1), &e.payer, &[&e.payer, &bob]);
++    send_ok(&mut e.svm, ix_request_withdraw_pv(pv_prog, pv_vault, bob_rec, bob.pubkey(), pv_pfl, e.prog_id, 1, &[m]),
++        &e.payer, &[&e.payer, &bob]);
 +    let alice_req = alice_sh / 10 * 6;
 +    send_ok(&mut e.svm, req(alice.pubkey(), alice_rec, alice_req), &e.payer, &[&e.payer, &alice]);
 +    assert_eq!(read_u64(&e.svm, &pv_vault, PV_TOTAL_PENDING_SHARES), alice_req + 1);
@@ -1506,6 +1507,13 @@ index a2bdf487..5bc926d9 100644
 +    send_err_custom(&mut e.svm, steal, &keeper, &[&keeper], 111, "Op 9 payout to the keeper");
 +    let steal2 = settle(&e, keeper.pubkey(), bob_rec, keeper_tok);
 +    send_err_custom(&mut e.svm, steal2, &keeper, &[&keeper], 111, "Op 9 with a foreign owner account");
++    // M05: wrong `owner` wallet (keeper) paired with Bob's VALID quote token account `bob_tok` -> 111.
++    // `destTok.owner == receipt.owner` holds here, so only the `receipt.owner == owner` guard rejects it.
++    let wrong_wallet = settle(&e, keeper.pubkey(), bob_rec, bob_tok);
++    send_err_custom(&mut e.svm, wrong_wallet, &keeper, &[&keeper], 111, "Op 9 wrong owner wallet with valid destTok (M05)");
++    // Missing/uninitialized payout account fails 505 (`VErr.feeTokBad`), not 111/112.
++    let missing_dest = settle(&e, bob.pubkey(), bob_rec, Address::new_unique());
++    send_err_custom(&mut e.svm, missing_dest, &keeper, &[&keeper], 505, "Op 9 missing payout account");
 +    let other_mint = Address::new_unique();
 +    let bob_other_tok = create_tok_acc(&mut e.svm, &other_mint, &bob.pubkey(), 0);
 +    let wrong_mint = settle(&e, bob.pubkey(), bob_rec, bob_other_tok);
@@ -1535,14 +1543,110 @@ index a2bdf487..5bc926d9 100644
 +    crank(&mut e, 1);
 +    let ix_long2 = trade(&e, 0, 10);
 +    send_ok(&mut e.svm, ix_long2, &e.payer, &[&e.payer, &taker.kp]);
-+    println!("       [t96] #194: Alice paid {}, keeper settled Bob's dust share (paid {} to Bob), Op 8 reopened the AMM",
-+        alice_paid, bob_paid);
++
++    // ---- Guard coverage for Op 9 (M07 same-slot NAV guard with open legs, M06 lockup, M10 receipt.vault,
++    //      M09 exit-cap payout limit, and M05 full-receipt rent refund to owner) ----
++    // M07: `pv_vault` has lockup 0 and open legs (`totalIm > 0`). Bob queues 1 share, waits for unlock, then
++    // tops up in the same slot -> lockup 0 passes, unlock passes, ONLY the same-slot guard rejects with 501.
++    refresh(&mut e, pv_pfl);
++    assert!(read_u64(&e.svm, &pv_pfl, 104) > 0, "pv_vault carries open-leg IM for M07");
++    send_ok(&mut e.svm, ix_request_withdraw_pv(pv_prog, pv_vault, bob_rec, bob.pubkey(), pv_pfl, e.prog_id, 1, &[m]),
++        &e.payer, &[&e.payer, &bob]);
++    let unlock2 = read_u64(&e.svm, &bob_rec, PVR_WITHDRAW_UNLOCK_SLOT);
++    while e.slot < unlock2 { crank(&mut e, 2); }
++    crank(&mut e, 1);
++    refresh(&mut e, pv_pfl);
++    let bob_top_tok = create_tok_acc(&mut e.svm, &e.mint, &bob.pubkey(), POS_SCALE);
++    let ix_topup = ix_deposit_pv_open(pv_prog, pv_vault, bob_rec, bob.pubkey(), bob_top_tok, e.dex, pv_pfl,
++        e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, POS_SCALE, &[m], pv_amm, &[feed]);
++    send_ok(&mut e.svm, ix_topup, &e.payer, &[&e.payer, &bob]);
++    let same_slot = settle(&e, bob.pubkey(), bob_rec, bob_tok);
++    send_err_custom(&mut e.svm, same_slot, &keeper, &[&keeper], 501, "Op 9 same-slot deposit with open legs (M07)");
++    // Next slot: same-slot guard passes and Op 9 succeeds with open legs.
++    crank(&mut e, 1);
++    refresh(&mut e, pv_pfl);
++    let ok_open = settle(&e, bob.pubkey(), bob_rec, bob_tok);
++    send_ok(&mut e.svm, ok_open, &keeper, &[&keeper]);
++    assert_eq!(read_u64(&e.svm, &pv_vault, PV_TOTAL_PENDING_SHARES), 0);
++
++    // Second vault (`lockup = 20`, `delay = 5`, flat) for M06, M10, M09, and full-receipt rent refund.
++    let carol = Keypair::new();
++    let dave = Keypair::new();
++    for kp in [&carol, &dave] { e.svm.airdrop(&kp.pubkey(), 1_000_000_000).unwrap(); }
++    let pv_vault2_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_SIZE);
++    let pv_vault2 = pv_vault2_kp.pubkey();
++    let (pv_pda2, pv_bump2) = Address::find_program_address(&[b"pvlt", pv_vault2.as_ref()], &pv_prog);
++    let pv_pfl2 = create_prog_acc(&mut e.svm, &e.prog_id, PFL_SIZE);
++    e.portfolios.push(pv_pfl2);
++    let pv_fee_tok2 = create_tok_acc(&mut e.svm, &e.mint, &pv_pda2, 0);
++    let carol_tok = create_tok_acc(&mut e.svm, &e.mint, &carol.pubkey(), 1_000 * POS_SCALE);
++    let dave_tok = create_tok_acc(&mut e.svm, &e.mint, &dave.pubkey(), 1_000 * POS_SCALE);
++    let carol_rec_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
++    let dave_rec_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
++    let (carol_rec, dave_rec) = (carol_rec_kp.pubkey(), dave_rec_kp.pubkey());
++    let mut init2 = ix_init_pv_vault(pv_prog, pv_vault2, e.payer.pubkey(), e.dex, pv_pfl2, pv_pda2, pv_fee_tok2,
++        e.prog_id, amm_prog, pv_bump2, 20, 0, POS_SCALE, &[m_id]);
++    init2.data.extend_from_slice(&5u64.to_le_bytes());
++    send_ok(&mut e.svm, init2, &e.payer, &[&e.payer, &pv_vault2_kp]);
++    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv_mkts(pv_prog, pv_vault2, carol_rec, carol.pubkey(), carol_tok,
++        e.dex, pv_pfl2, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 1_000 * POS_SCALE, &[])),
++        &e.payer, &[&e.payer, &carol, &carol_rec_kp]);
++    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv_mkts(pv_prog, pv_vault2, dave_rec, dave.pubkey(), dave_tok,
++        e.dex, pv_pfl2, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 1_000 * POS_SCALE, &[])),
++        &e.payer, &[&e.payer, &dave, &dave_rec_kp]);
++    let carol_sh = read_u64(&e.svm, &carol_rec, PVR_SHARES);
++    send_ok(&mut e.svm, ix_request_withdraw_pv(pv_prog, pv_vault2, carol_rec, carol.pubkey(), pv_pfl2, e.prog_id, carol_sh, &[]),
++        &e.payer, &[&e.payer, &carol]);
++    let settle2 = |e: &BoringEnv, owner: Address, rec: Address, dest: Address| -> Instruction {
++        let mut ix = ix_withdraw_pv_mkts(pv_prog, pv_vault2, rec, owner, dest, e.dex, pv_pfl2, pv_pda2,
++            e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 0, &[]);
++        ix.accounts[2].is_signer = false;
++        ix.data = vec![9];
++        ix
++    };
++    // M06: advance 6 slots -> past 5-slot withdrawDelaySlots, still inside 20-slot lockupSlots (flat vault -> M07 does not fire).
++    crank(&mut e, 6);
++    let s2_lockup = settle2(&e, carol.pubkey(), carol_rec, carol_tok);
++    send_err_custom(&mut e.svm, s2_lockup, &keeper, &[&keeper], 501,
++        "Op 9 inside lockupSlots after withdrawDelaySlots elapsed (M06)");
++    // Advance past lockup too.
++    crank(&mut e, 20);
++    // M10: pass vault2's receipt (`carol_rec`) to Op 9 targeting `pv_vault` -> 506 (`VErr.vaultMismatch`).
++    refresh(&mut e, pv_pfl);
++    let wrong_vault = settle(&e, carol.pubkey(), carol_rec, carol_tok);
++    send_err_custom(&mut e.svm, wrong_vault, &keeper, &[&keeper], 506, "Op 9 foreign-vault receipt (M10)");
++    // M05 on a full-receipt close: keeper wallet + Carol's valid token account -> 111.
++    let s2_wrong_wallet = settle2(&e, keeper.pubkey(), carol_rec, carol_tok);
++    send_err_custom(&mut e.svm, s2_wrong_wallet, &keeper, &[&keeper], 111,
++        "Op 9 wrong owner wallet on full receipt close (M05)");
++    // M09: raise vault2 NAV by +50% after Carol's request -> Op 9 must cap payout at `exitCapPayout < live`.
++    let gift2 = read_u64(&e.svm, &pv_pfl2, 88) / 2;
++    let gift_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), gift2);
++    send_ok(&mut e.svm, ix_deposit_collateral(e.prog_id, e.dex, pv_pfl2, keeper.pubkey(), gift_tok,
++        e.mint, e.dex_vault, TOKEN_PROGRAM_ID, gift2), &keeper, &[&keeper]);
++    let carol_cap = read_u64(&e.svm, &carol_rec, PVR_EXIT_CAP_PAYOUT);
++    let carol_live = (carol_sh as u128 * read_u64(&e.svm, &pv_pfl2, 88) as u128
++        / read_u64(&e.svm, &pv_vault2, PV_TOTAL_SHARES) as u128) as u64;
++    assert!(carol_live > carol_cap, "vault2 NAV gain must push live payout above exitCapPayout for M09");
++    let c_tok0 = token_amount(&e.svm, &carol_tok);
++    let c_lam0 = e.svm.get_account(&carol.pubkey()).unwrap().lamports;
++    let c_rec_lam0 = e.svm.get_account(&carol_rec).unwrap().lamports;
++    assert!(c_rec_lam0 > 0);
++    let s2_ok = settle2(&e, carol.pubkey(), carol_rec, carol_tok);
++    send_ok(&mut e.svm, s2_ok, &keeper, &[&keeper]);
++    let carol_paid = token_amount(&e.svm, &carol_tok) - c_tok0;
++    assert_eq!(carol_paid, carol_cap, "Op 9 exit-cap limit caps payout after NAV gain (M09)");
++    assert_eq!(e.svm.get_account(&carol.pubkey()).unwrap().lamports, c_lam0 + c_rec_lam0,
++        "full Op 9 settle refunds closed receipt rent to receipt owner");
++    assert_eq!(e.svm.get_account(&carol_rec).map(|a| a.lamports).unwrap_or(0), 0, "emptied receipt is closed");
++    println!("       [t96] #194: Alice paid {}, keeper settled Bob's dust share (paid {} to Bob), Op 8 reopened the AMM; guards M05/M06/M07/M09/M10 + 505 + rent refund PASSED (carol cap {} < live {})",
++        alice_paid, bob_paid, carol_cap, carol_live);
 +}
 +
  /// 74. Issue #52 #1/#2 + Issue #56 #1/#2/#13a clean-room regressions (vault same-slot gate, 20% IM cap on
  ///     WithdrawVault, stale traded-leg bypass removal, sub-bps vol storage, calm-drift re-sync).
  ///     (#56 #3b is asserted in test 39 / Atk 6b; #13b ceil spreads and #16 clamp are covered by the Lean proofs.)
-@@ -19662,6 +19885,14 @@ mod tests {
+@@ -19662,6 +19989,14 @@ mod tests {
          test_69_vault_amm_cooldown_and_reward_counters(&e, &adp, &pv, &oamm);
      }
      #[test]
