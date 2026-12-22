@@ -24,13 +24,15 @@ asserted after the 515 / 600 symptom, so the release run shows the bug and not j
 
 rebuilds both ELFs from source, checks both hashes, and requires fail on release / pass on backport. CI runs the same script.
 
-**Known limits** (user docs: these are Toly's design, kept as pinned)
-- Anyone can settle a matured request at the vault's current NAV. A holder who queued and waits cannot keep the request open past its unlock slot; the payout is `min(live value, the exit cap snapshot)`.
-- A queued request can still be kept alive: a top-up on the receipt re-locks it (`lastDepositSlot`), and Op 6 + Op 5 re-queues it with a fresh timer. Each costs the holder gas and a share. So Op 9 closes the "never comes back" case, not the "keeps coming back" case. Filed upstream as percolator-lean #367. This backport does not reject deposits onto a receipt with a queued withdrawal: that closes only the top-up half (a re-queue is as cheap), and it would change the vault ELF away from Toly's pinned `abffc019` and its proofs.
-- Op 9 pays only to a token account owned by the request owner in the vault's quote mint. If that account does not exist or is closed, Op 9 fails (111/112) and the request stays; the owner (or anyone, by creating the owner's ATA) can fix it.
+**Known limits** (Toly's design, kept as pinned; the vault ELF is exactly his `abffc019`)
+- Anyone can settle a matured request at the vault's current NAV, at a slot of their choosing. A holder cannot defer it past its unlock slot.
+- The payout is `min(live value, the exit cap taken at request time)`, always. On a vault with `withdrawDelaySlots > 0` that is also what Op 3 pays for a queued request. On a vault with `withdrawDelaySlots = 0`, Op 3 pays the live value but Op 9 pays the capped value: a NAV rise after the request goes to the remaining holders, and a caller who can move NAV in the same transaction (a large deposit) can profit from that. Do not rely on Op 9 for delay-0 vaults. On 22 Dec all 10 vaults of our devnet vault program have a delay of 6 or 30 slots, none 0. Our keeper skips delay-0 vaults.
+- A queued request can still be kept alive, at the cost of transaction fees only: a top-up of the receipt re-locks it (`lastDepositSlot`, only when the vault has `lockupSlots > 0`; our 10 devnet vaults have lockup 0), and Op 6 + Op 5 re-queue it with a fresh timer (only when `withdrawDelaySlots > 0`). So Op 9 closes the "never comes back" case, not the "keeps coming back" case. Filed upstream as percolator-lean #367. This backport does not reject deposits onto a receipt with a queued withdrawal: it would close only the top-up half, the re-queue is as cheap, our own EarnTranche deposits onto a receipt while an exit batch is open, and the change would move the vault ELF away from Toly's pinned `abffc019` and its proofs.
+- Op 9 pays only to a token account owned by the request owner in the vault's quote mint. A wrong owner fails 111, a wrong mint 112, a missing or closed payout account fails 505 and the request stays queued; the owner, or anyone creating the owner's token account, can fix that.
 - A vault that still has open positions needs the market accounts appended (as Op 3 does); our keeper settles flat vaults only.
+- The owner wallet account (account 2) only receives the rent refund of an emptied receipt. The program checks it equals the receipt owner (`PErr.ownerMismatch`); no test covers that check on its own.
 
 **To adopt**
 - percolator-lean#47 updates `release.json` and every place that pinned 593c60c7.
-- The program grows by 5,832 bytes: a devnet upgrade needs `solana program extend` first (steps in the release PR's UPGRADE.md).
+- The program grows by 5,832 bytes: a devnet upgrade needs `solana program extend` first (steps in `deploy/UPGRADE-devnet-bp1222.md`, added by #47).
 - The keeper sends Op 9 for matured requests, then Op 8 when `matcherCtx` is configured (percolator-oracle-keeper#573, off by default).
