@@ -30,7 +30,7 @@ export function makeGateway(opts = {}) {
     ttl: { getLatestBlockhash: 1500, getSlot: 1000, getSignatureStatuses: 1200, getBlockHeight: 800, getGenesisHash: 3_600_000, getVersion: 3_600_000, getBlockTime: 600_000, getMinimumBalanceForRentExemption: 600_000, getEpochInfo: 5000,
       getAccountInfo: 600, getMultipleAccounts: 600, getBalance: 600, getTokenAccountBalance: 1000, getProgramAccounts: 20_000, getRecentPrioritizationFees: 5000, getRecentPerformanceSamples: 30_000, getFeeForMessage: 5000,
       ...(opts.ttl ?? {}) },
-    labelPrio: { keeper: 1, rc: 1, relay: 1, pusher: 0, pusherb: 2, monitor: 2, indexer: 3, sampler: 3, bot: 4, ...(opts.labelPrio ?? {}) },
+    labelPrio: { keeper: 1, rc: 1, relay: 1, pusher: 0, pusherb: 2, monitor: 2, indexer: 1, sampler: 3, bot: 4, ...(opts.labelPrio ?? {}) },
     methodRateOverride: { getProgramAccounts: 0.3, ...(opts.methodRateOverride ?? {}) },
     now: opts.now ?? Date.now, log: opts.log ?? ((l) => console.log(`${new Date().toISOString()} ${l}`)),
     batchMs: opts.batchMs ?? num("GW_BATCH_MS", 40),

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeGateway } from "../rpc-gateway/gateway.mjs";
+import { makeGateway } from "./gateway.mjs";
 
 const ok = (result) => ({ status: 200, text: JSON.stringify({ jsonrpc: "2.0", id: 1, result }) });
 const mk = (handler, o = {}) => { const calls = []; const g = makeGateway({ rate: 50, burst: 50, methodRate: 50, log: () => {}, request: async (url, body) => { const b = JSON.parse(body); calls.push({ url, ...b }); return handler(url, b, calls.length); }, ...o }); return { g, calls }; };
