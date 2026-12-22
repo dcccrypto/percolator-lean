@@ -4,7 +4,7 @@
  * Launcher (LaunchMarket, oracle class 0 = Toly OracleAdapter), Toly InitAdapter on the feed (feed type 0 = Custom FEED record, no feed-id pin),
  * an InsuranceModule buffer pool, then one adapter Crank; shows Core's mark and lastOracleSlot before and after, next to the feed price.
  * The current Launcher refuses Custom feeds at Activate, so the markets stay un-activated (record.verified 0, "unverified"): expected for Phase A.
- * Adapter terms follow the feed's set on chain: maxFeedAge (slots) = set.maxAgeSlots + MARGIN_SLOTS, maxConfBps = set.confCapBps (conf <= price * confCapBps / 1e4).
+ * Adapter terms follow the feed's set on chain: maxFeedAge (slots) = set.maxAgeSlots + MARGIN_SLOTS, maxConfBps = ceil(confCapBps * (1e4 + bandBps) / 1e4) (PF13: a written record can carry conf = confCap*(1+band) of its price; tests/pushfeed_adapter.rs Q13: 101 lands, 100 does not at confCap 100 / band 100).
  * The Core price units are the feed's own units (feed unitExp: SOL -6, JUP -9, BONK -12 = one market base unit is 1e0 / 1e3 / 1e6 tokens); no rescaling.
  *
  * Usage: tsx e2e/pushfeed-soak-markets.ts PUSHFEED_MANIFEST OUT [FEED ...]          create what is missing, crank once, write OUT
@@ -138,7 +138,7 @@ async function feedAndTerms(name: string) {
   const set = pf.parseSet(Buffer.from(si!.data));
   const slot = BigInt(await conn.getSlot("confirmed"));
   const age = slot - feed.publishSlot;
-  const terms = { maxFeedAgeSlots: set.params.maxAgeSlots + MARGIN, maxConfBps: set.params.confCapBps, setMaxAgeSlots: set.params.maxAgeSlots, setConfCapBps: set.params.confCapBps };
+  const terms = { maxFeedAgeSlots: set.params.maxAgeSlots + MARGIN, maxConfBps: (set.params.confCapBps * (10_000n + set.params.bandBps) + 9_999n) / 10_000n, setBandBps: set.params.bandBps, setMaxAgeSlots: set.params.maxAgeSlots, setConfCapBps: set.params.confCapBps };
   return { feed, terms, slot, age, address: new PublicKey(f.address) };
 }
 async function freshFeed(name: string) {
@@ -241,6 +241,13 @@ async function main() {
   const out = loadOut();
   out.network = "devnet"; out.pushfeedProgram = PF_PROG.toBase58(); out.dex = DEX.toBase58(); out.oracleAdapter = OA.toBase58(); out.core = P.toBase58(); out.launcherCfg = LCFG.toBase58();
   console.log(`rpc hosts ${URLS.map((u) => { try { return new URL(u).host; } catch { return "?"; } }).join(",")} mode ${MODE} feeds ${names.join(",")}`);
+  // stale feeds first: no market is created on a feed whose record is older than its set's maxAgeSlots (3 reads per feed, nothing spent)
+  if (MODE === "create") {
+    for (const n of [...names]) {
+      try { await freshFeed(n); } catch (e: any) { console.error(`SKIP ${n}: ${String(e?.message ?? e).slice(0, 200)}`); names.splice(names.indexOf(n), 1); process.exitCode = 1; }
+    }
+    if (!names.length) { console.error("no fresh feed: nothing created"); return; }
+  }
   const creator = MODE === "create" ? await ensureCreator(out, funder, names.length) : funder;
   if (MODE === "create") await ensureFunds(out, funder, creator);
   for (const n of names) {
