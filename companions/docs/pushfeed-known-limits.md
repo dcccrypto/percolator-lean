@@ -45,3 +45,13 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
     (see 6). It has no instruction that writes a price.
 11. **The source policy is a hash.** On chain each feed stores the sha256 of its source policy; pushers serve only policies on their signed
     allowlist. The policy text itself is not on chain.
+
+## Wire and readers
+
+12. **At most 26 feeds per Post on the wire.** The program accepts up to 28 entries, but a v0 transaction with 26 entries and both
+    compute-budget instructions is already 1,216 of the 1,232 bytes. The pusher splits batches by measured size.
+13. **A paused feed reads as "no price" only to careful readers.** Pause writes price 0 and publish slot 0. Toly's parser refuses the
+    record unless a reader asks for stale data (`allowStale`); then it gets `(0, 0)` and must treat that as no price.
+14. **A closed feed's address can be reused.** CloseFeed moves all lamports out, so the account disappears. Whoever holds the feed
+    keypair could create a new feed at the same address under another set. FeedRelay and the Launcher record the set at
+    registration and refuse a feed whose set changed.
