@@ -79,10 +79,10 @@ index d6d0ae993..acc88ee23 100644
  /-- Shared core bilateral trade execution (used identically by `Trade` and CPI-Out `TradeWithMatcher`).
      Takes 5 pointer args (`argsPtr` = `[mktKeyPtr:u64, mode:u64, qty:u64, execPrice:u64]`) so both
 diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
-index a2bdf4878..6ca68558a 100644
+index a2bdf4878..7e1bddc13 100644
 --- a/svm-runner/src/boring_tests.rs
 +++ b/svm-runner/src/boring_tests.rs
-@@ -19463,6 +19463,186 @@ pub fn test_96_issue192_cap0_dust_clear_at_max_oi(elf: &[u8]) {
+@@ -19463,6 +19463,267 @@ pub fn test_96_issue192_cap0_dust_clear_at_max_oi(elf: &[u8]) {
      println!("       [t96] Issue #192 cap-0 dust ClearDeadLeg on ACTIVE market at maxOi PASSED!");
  }
  
@@ -184,6 +184,87 @@ index a2bdf4878..6ca68558a 100644
 +    println!("       [t97] Issues #236 & #237 ADL 0-cap auto-clear + immediate opposite fill PASSED!");
 +}
 +
++/// Shared witness for the #236/#237 follow-up tests (percolator-lean#45 council LOW notes): the exact test_97 state.
++///   Long side: oi=4, raw=4, taker_l holds 1, other_l holds 3.   Short side: oi=4, raw=6 (after the 2-atom bankrupt-long ADL), s_lp holds 3, s_other holds 3.
++/// Returns (market, taker_l, other_l, s_lp, s_other).
++fn adl_witness_236(e: &mut BoringEnv) -> (Address, Trader, Trader, Trader, Trader) {
++    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++    send_ok(
++        &mut e.svm,
++        ix_create_market_full_ins(
++            e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
++            1_000 * POS_SCALE, 1000, 500, 100, 0, 75, 100, 10, 50, 10,
++            None, 0, None, None,
++        ),
++        &e.payer,
++        &[&e.payer, &e.admin],
++    );
++    e.markets.push(mkt);
++    e.deposit_buffer(mkt, 10 * POS_SCALE);
++    let bk_l = e.create_trader(100 * POS_SCALE, 250);
++    let taker_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let other_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let s_lp = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    let s_other = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
++    e.trade(mkt, &bk_l, &s_lp, 0, 2);
++    e.trade(mkt, &taker_l, &s_lp, 0, 1);
++    e.trade(mkt, &other_l, &s_other, 0, 3);
++    let keeper = Keypair::new();
++    e.svm.airdrop(&keeper.pubkey(), 1_000_000_000).unwrap();
++    let keeper_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), 0);
++    e.update_oracle(mkt, 800 * POS_SCALE, 0, 0);
++    send_ok(
++        &mut e.svm,
++        ix_liquidate(e.prog_id, e.dex, mkt, bk_l.pfl, keeper_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID),
++        &e.payer,
++        &[&e.payer],
++    );
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 6);
++    (mkt, taker_l, other_l, s_lp, s_other)
++}
++
++/// Effective size of a leg: floor(leg raw * market oi / market raw), the quantity the ADL ratio gives that holder.
++fn eff_short_236(e: &BoringEnv, mkt: Address, t: &Trader) -> u64 {
++    let (_, raw) = find_leg(e, t.pfl, mkt);
++    raw * read_u64(&e.svm, &mkt, MKT_OI_SHORT) / read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT)
++}
++
++/// #45 council LOW 3: the holder who is NOT cleared sees its effective size rise when the dead remainder is cleared. State it and bound it.
++/// Before the close: s_other holds raw 3 of short raw 6 with oi 4 => effective 2. After taker_l's full close against s_lp (which clears s_lp's
++/// cap-0 remainder): short oi 3, raw 3 => effective 3. The rise is 1 atom, below the 2 atoms of dust cleared from s_lp.
++pub fn test_97c_issue236_other_holder_effective_size(elf: &[u8]) {
++    let mut e = BoringEnv::new(elf);
++    let (mkt, taker_l, _other_l, s_lp, s_other) = adl_witness_236(&mut e);
++    let before = eff_short_236(&e, mkt, &s_other);
++    assert_eq!(before, 2, "s_other effective size before the close");
++    e.trade(mkt, &taker_l, &s_lp, 1, 1);
++    assert_eq!(find_leg(&e, s_lp.pfl, mkt), (0, 0), "s_lp cleared");
++    assert_eq!(find_leg(&e, s_other.pfl, mkt), (2, 3), "s_other raw basis and side untouched");
++    let after = eff_short_236(&e, mkt, &s_other);
++    assert_eq!(after, 3, "s_other effective size after the close");
++    assert!(after - before < 2, "the rise is bounded by the cleared dust (< 2 atoms)");
++    // oi still equals the sum of effective sizes on the short side: only s_other is left.
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), after);
++    e.check("t97c-other-holder-effective-size");
++}
++
++/// #45 council LOW 1: mode 4 (atomic net/flip) after the clear. s_lp is short raw 3 = effective 2 (oi 4, raw 6). s_lp buys 2 in mode 4 from taker_l
++/// (long 1): step 1 closes taker_l's 1 against s_lp and clears s_lp's other dead atom, the remaining 1 is opened fresh, so s_lp ends LONG 1, not flat,
++/// and taker_l ends SHORT 1. The drift is under 2 atoms (the cleared dust). Pinned here as the known limit; release refuses this trade with 103.
++pub fn test_97d_issue236_mode4_one_atom_overshoot(elf: &[u8]) {
++    let mut e = BoringEnv::new(elf);
++    let (mkt, taker_l, _other_l, s_lp, _s_other) = adl_witness_236(&mut e);
++    e.trade(mkt, &s_lp, &taker_l, 4, 2);
++    assert_eq!(find_leg(&e, taker_l.pfl, mkt), (2, 1), "taker_l flipped to SHORT 1");
++    assert_eq!(find_leg(&e, s_lp.pfl, mkt), (1, 1), "s_lp ends LONG 1 (one atom over its effective short of 2): known limit");
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 4);
++    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 4);
++    e.check("t97d-mode4-one-atom-overshoot");
++}
++
 +/// Mirror of test 97 with the sides swapped (percolator-lean#45, builder test): a bankrupt SHORT is liquidated, the ADL hits the LONG side,
 +/// the full close of a short taker leaves the long counterparty `lp_l` a 0-cap residual that must be auto-cleared in the same instruction.
 +///   Short side: oi=4, raw=4, taker holds 1, other_s holds 3.   Long side: oi=4, raw=6 (after the 2-atom bankrupt-short ADL), lp_l holds 3, l_other holds 3.
@@ -269,7 +350,7 @@ index a2bdf4878..6ca68558a 100644
  #[cfg(test)]
  mod tests {
      use super::*;
-@@ -20020,4 +20200,16 @@ mod tests {
+@@ -20020,4 +20281,28 @@ mod tests {
          let e = load_elf("percolator.so");
          test_96_issue192_cap0_dust_clear_at_max_oi(&e);
      }
@@ -284,5 +365,17 @@ index a2bdf4878..6ca68558a 100644
 +    fn boring_97b_issue236_mirror_long_counterparty_dust_full_close() {
 +        let e = load_elf("percolator.so");
 +        test_97b_issue236_mirror_long_counterparty_dust_full_close(&e);
++    }
++
++    #[test]
++    fn boring_97c_issue236_other_holder_effective_size() {
++        let e = load_elf("percolator.so");
++        test_97c_issue236_other_holder_effective_size(&e);
++    }
++
++    #[test]
++    fn boring_97d_issue236_mode4_one_atom_overshoot() {
++        let e = load_elf("percolator.so");
++        test_97d_issue236_mode4_one_atom_overshoot(&e);
 +    }
  }

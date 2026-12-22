@@ -7,8 +7,8 @@ runs:
       shell: bash
       run: |
         git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-        git -C src/percolator-lean-a653dcf fetch -q origin ed2b5a78aeb0744be9ccccd3add23c7f99dfe021
-        git -C src/percolator-lean-a653dcf checkout -q ed2b5a78aeb0744be9ccccd3add23c7f99dfe021
+        git -C src/percolator-lean-a653dcf fetch -q origin fa4e408f4080d8bf5b60dc08fa56a2ba7065af17
+        git -C src/percolator-lean-a653dcf checkout -q fa4e408f4080d8bf5b60dc08fa56a2ba7065af17
         git -C src/percolator-lean-a653dcf log --oneline -1
     - name: Lean toolchain (elan)
       shell: bash
@@ -21,7 +21,7 @@ runs:
         path: |
           ~/.elan
           src/percolator-lean-a653dcf/.lake
-        key: pin-bp1222-${{ hashFiles('companions/lean-toolchain') }}-v1
+        key: pin-core236-${{ hashFiles('companions/lean-toolchain', 'deploy/release.json') }}-v1
     - name: Build the pinned Toly modules + lean-svm compiler
       shell: bash
       working-directory: src/percolator-lean-a653dcf
