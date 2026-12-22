@@ -49,7 +49,7 @@ for i, (st, det) in res.items():
     cnt[base] += 1
     if base not in ('KILLED', 'PROOF-KILLED', 'SAME-AS-HEAD', 'DUP-OF', 'REJECTED', 'SURVIVED'):
         bad.append(f'{i}: unknown status {st}')
-    if base == 'KILLED' and not re.match(r'^(main|f[3-9]) \S+', det):
+    if base == 'KILLED' and not re.match(r'^(main|f[3-9]|f10|f11|refine) \S+', det):
         bad.append(f'{i}: KILLED without "<suite> <row>": {det[:60]!r}')
     if base == 'DUP-OF':
         tgt = st.split(':', 1)[1]
