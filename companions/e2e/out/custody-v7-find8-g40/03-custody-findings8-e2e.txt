@@ -1,0 +1,24 @@
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+custody findings8 e2e: core HY1Mx5jnC8cDrebksUva8VGVwZLKjZPVLCARfKnUbKZW custody 5rnVn16iokcmJyutbZKjpctKBbWsTufsmXxc5KpX1Fqr client ../client/custody.js
+ok   RS1.each-leg-under-sum-over-refused-997: 2 legs, costs 1001, 1501 (each <= maxValueDrop 1501), sum 2502 > 1501: refused 997 (want 997)
+ok   RS2.sum-minus-1-refused-997: maxValueDrop = sum - 1 = 2501: refused 997
+ok   RS3.second-leg-alone-over-refused-997: K-drop only on leg 2 (cost 1501), maxValueDrop 1500: refused 997
+ok   RS4.second-leg-mark-1001-refused-997: leg 2 committed mark = market mark + 1001, maxMarkMove 1000: refused 997
+ok   RS4d.second-leg-mark-minus-1001-refused-997: leg 2 committed mark = market mark - 1001, maxMarkMove 1000: refused 997
+ok   RS5.second-leg-status-refused-997: leg 2 committed status flipped: refused 997
+ok   RS6.control-sum-equal-and-mark-1000-lands: maxValueDrop = sum 2502, leg 2 committed mark = market mark + 1000: LANDED
+ok   RS7.k-rise-on-leg-2-does-not-offset-leg-1-drop-refused-997: leg 1 K-drop cost 1001, leg 2 K rise worth 2000000 atoms, maxValueDrop 1000: refused 997 (want 997)
+ok   RS6d.control-sum-equal-and-mark-minus-1000-lands: maxValueDrop = sum 2502, leg 2 committed mark = market mark - 1000: LANDED
+ok   ATK8a.holder-pays-fee-per-griefed-close: 3 griefed [Withdraw(seen), Close] sent by the holder as fee payer (skipPreflight): {"InstructionError":[1,{"Custom":119}]}/fee 5000; {"InstructionError":[1,{"Custom":119}]}/fee 5000; {"InstructionError":[1,{"Custom":119}]}/fee 5000; holder SOL spent on reverted txs 15000 lamports; griefer spent 3 units (+ its own fees); final exact retry "no-meta" fee 5000; holder lamports delta over all (including the returned rent) 4277675; holder token delta 100000003 (own 100000000 + griefer's 3)
+ok   ATK8b.no-withdraw-all-amount: [Withdraw(2^64-1), Close]: refused 108; [Withdraw(0), Close]: refused 103; record open true (asserted: 108, 103, record still open)
+ok   PT1a.covered-claim-paid-by-buyers-first-refresh-when-nothing-moves: step LANDED, loser refresh LANDED: lazy gain 10000000, covered true, flagged not-in-capital true; sale LANDED; buyer's first refresh LANDED: capital +10500000, posPnl left 0
+ok   PT1b.k-rise-on-bought-leg-leaves-claim-pending: same setup, covered true at the snapshot (lazy gain 10000000); K rise on the bought leg (price step LANDED); sale (maxValueDrop 0) LANDED; buyer's first refresh LANDED: capital +1000000, claim left pending 20000000
+ok   PT2a.fronted-claim-paid-by-buyers-first-refresh-when-nothing-moves: fronting on (maxFrontBps 10000), I_m 1000000000, R_m 0: lazy gain 10000000, covered true, flagged true; sale LANDED; buyer's first refresh LANDED: capital +10500000, posPnl left 0
+ok   PT2b.withdraw-insurance-on-fronting-on-market-leaves-claim-pending: same setup, covered true at the snapshot; insurance authority withdraws I_m 1000000000 (LANDED); sale (maxValueDrop 0) LANDED; buyer's first refresh LANDED: capital +500000, claim left pending 10000000
+ok   PT3.other-winners-fresh-gain-refresh-leaves-claim-pending: X covered true at the snapshot (lazy gain 10000000, R_m 10000000); Y (another winner, fresh lazy gain) refreshes first: LANDED, Y posPnl left 0; sale (maxValueDrop 0) LANDED; buyer's first refresh of X LANDED: capital +500000, claim left pending 10000000
+ok   TR1.trade-9-trailing-refused-987: custody Trade with 9 trailing accounts: refused 987 (want 987); with 8: LANDED (custody cap passed; Core decides)
+ok   TR1c.core-alone-trade-9-trailing-lands: plain Core Trade (Op 11) by the owner with the same 9 trailing accounts: LANDED
+ok   TR2.trade-with-matcher-9-trailing-refused-987: custody TradeWithMatcher with 9 trailing accounts: refused 987 (want 987); with 8: refused Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: Provided owner is n (custody cap passed; Core decides)
+ok   TR3.withdraw-9-trailing-refused-987: custody Withdraw with 9 trailing accounts: refused 987 (want 987); with 8: refused 122 (custody cap passed; Core decides)
+
+CUSTODY FINDINGS8 E2E: 20 ok / 0 failed

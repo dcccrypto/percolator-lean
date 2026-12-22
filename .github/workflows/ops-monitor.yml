@@ -1,0 +1,40 @@
+# ops/ monitoring + alert routing + halt tooling: unit tests with fake chain data and the mutation gate. No dependencies to install.
+# The drills (ops/drills) need a local validator and the e2e stack: they are not run here.
+name: ops-monitor
+on:
+  pull_request:
+    paths:
+      - "ops/**"
+      - ".github/workflows/ops-monitor.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check every module
+        working-directory: ops
+        run: |
+          set -e
+          for f in $(git ls-files '*.mjs'); do node --check "$f"; done
+      - name: No secrets or keyed urls in ops/
+        run: |
+          if git grep -nE 'api-key=[A-Za-z0-9]{8,}|bot[0-9]{6,}:[A-Za-z0-9_-]{20,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|\[[0-9]{1,3}(,[0-9]{1,3}){63}\]' -- ops .github/workflows/ops-monitor.yml; then echo "secret-looking text found"; exit 1; fi
+      - name: "Unit tests (fake chain data, every check OK / WARN / CRIT, alert routing, halt tool guards)"
+        working-directory: ops
+        run: npm test
+      - name: "rpc-gateway tests (kept out of npm test: they take ~10 s and the mutation gate re-runs npm test per mutant)"
+        working-directory: ops
+        run: npm run test:gateway
+      - name: Mutation gate (every mutant must be killed)
+        working-directory: ops
+        run: npm run mutants

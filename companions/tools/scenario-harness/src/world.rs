@@ -248,7 +248,7 @@ impl World {
     pub fn load_at(&mut self, elf: &str, id: Address) {
         let bytes = elfs::load(elf);
         self.svm.add_program(id, &bytes).unwrap_or_else(|e| panic!("load {elf}: {e:?}"));
-        self.note(format!("loaded {elf} sha256 {} at {id}", &elfs::entry(elf).sha256[..8]));
+        self.note(format!("loaded {elf} {} at {id}", elfs::describe(elf)));
     }
 
     /// A program-owned data account of `size` zero bytes, funded for rent.

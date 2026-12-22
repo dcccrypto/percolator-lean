@@ -1,0 +1,35 @@
+[2026-12-20--22-05-23 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-20--22-05-23 ERROR surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-20--22-05-23 INFO parity_ws] Listening for new connections on 127.0.0.1:27481.
+[2026-12-20--22-05-23 WARN surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-20--22-05-23 INFO surfpool::cli::simnet] Continuing with simnet startup...
+[2026-12-20--22-05-23 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-20--22-05-23 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-20--22-05-23 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-20--22-05-38 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:53982.
+[2026-12-20--22-05-39 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 not found, creating a new account from default values
+[2026-12-20--22-05-39 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-05-41 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-05-42 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 not found, creating a new account from default values
+[2026-12-20--22-05-42 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-05-44 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-05-47 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-05-48 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-05-49 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-05-50 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-05-59 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-05-59 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-06-02 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-06-02 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-06-05 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-06-05 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-06-07 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:54338.
+[2026-12-20--22-06-08 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-06-08 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-06-09 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+[2026-12-20--22-06-10 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+[2026-12-20--22-06-10 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+[2026-12-20--22-06-10 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+[2026-12-20--22-06-11 INFO surfpool::cli::simnet] Account 27TwCVC9fKuPB5xJLrpkeq5WJWoEyxgPYGeTLWz67Rq2 updated.
+[2026-12-20--22-06-11 INFO surfpool::cli::simnet] Account DdGAyD9crfWFDENPYsE3fQ958kTqe1qJMPxyeeNJKRp9 updated.
+[2026-12-20--22-06-11 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77

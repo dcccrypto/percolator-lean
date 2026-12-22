@@ -1,4 +1,4 @@
-updated: 2026-12-19 (v7.9, after council lean-custody-r16; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+updated: 2026-12-21 (v7.13, checklist lane; v7.12 was after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -10,8 +10,8 @@ sections of "Claims" and "Disclosed residuals". Each other copy (comments in `Po
 and `client/custody.ts`, client reason and advisory strings, e2e headers, row labels and printed details, `ci/custody-claims.tsv`,
 other docs) is a pointer of the form `spec: <Section>` or a theorem or row name, or it states just what one row measured. The
 Lean files keep theorem statements (the kernel checks them) and descriptions of the code. `ci/check-custody-single-source.sh`
-greps the custody text outside this file for the key phrases of six sections (Claim payout, Close, Exit limit, Priced sale,
-Reachability, Pending claims) and of the residual lists (R-4, R-7), checks the `spec:` pointers, and refuses
+greps the custody text outside this file for the key phrases of five sections (Claim payout, Close, Exit limit, Priced sale,
+Pending claims), of the phrase class Reachability (reachable, hand-built) and of the residual lists (R-4, R-7), checks the `spec:` pointers, and refuses
 two known overstatements (a sale-check authority claim, a failed-sale cite) and two stale Core cites. The other sections are kept single-source by
 review.
 
@@ -88,13 +88,13 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   PDA or by a program id was refused (find2:D0, find2:D1); a `destTok` with a delegate or a close authority was
   refused (find2:D4, find2:D5; Open's openerTok with a delegate: find2:D6). Data lengths refused 987: 5 B (find2:G4), 1 B (find2:G2b), the v4 41 B form (find4:M4b),
   the v5 58 B form (find5:K1d).
-- **Outside calls.** Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved claims (Op 17) take no owner signature
-  in Core (Core/VaultOps.lean:36-57; Percolator/TypedAccounts.lean:70-82 Op 6, :120-127 Op 10, :143-164 Op 12/13, :178-185 Op 17), and custody does not proxy them. An outsider's Deposit landed on a
+- **Outside calls.** Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved claims (Op 17) take no signature of the
+  portfolio owner in Core (a Deposit is signed by the depositor's token authority) (Core/VaultOps.lean:36-57; Percolator/TypedAccounts.lean:70-82 Op 6, :120-127 Op 10, :143-164 Op 12/13, :178-185 Op 17), and custody does not proxy them. An outsider's Deposit landed on a
   custody portfolio (find6:E1, find7:AT1a), and so did a keeper refresh (find6:G1b).
 - **Withdraw.** Trailing accounts: see Trailing accounts. A holder's Withdraw landed after an outsider's 1-unit deposit
   (find6:E1, find7:AT1d).
 - **Close.** An outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] made Close fail 119 four times, and
-  each transaction was refused at preflight and not submitted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
+  each transaction was refused at preflight and not submitted (find7:AT1a). Three griefed attempts sent with skipPreflight (one signature, no priority fee) cost the holder 15000 lamports in base fees (find8:ATK8a).
   Withdraw(2^64-1) was refused 108 and Withdraw(0) refused 103 (find8:ATK8b). A retry with the re-read capital landed, and the holder
   received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119 (find7:AT1c). A griefer who
   deposits 1 unit before each retry can delay Close and the rent refund for as long as they keep doing it (find7:AT1a: 4 in a
@@ -103,13 +103,17 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - **Gift.** Op 7 in gift mode (57 B, zero snapshot, both bounds 2^64-1) landed after an outsider's deposit (find6:G1) and after an
   outsider's refresh of a leg (find6:G1b). The deadline 994 (find6:G6) and last-instruction 995 (find6:G7) checks applied. Refused 993
   as not a gift: a zero snapshot with maxMarkMove 0 (find6:G3a) or maxValueDrop 0 (find6:G3b), with a leg commitment (find6:G5), and a real
-  snapshot with both bounds 2^64-1 (find6:G4).
+  snapshot with both bounds 2^64-1 after an outsider's deposit changed the bytes (find6:G4).
 - **Priced sale (disclosed liveness cost R-1).** It can be made to fail. A write to the portfolio between the snapshot and the
   landing gave 993 (find2:G1, find2:G5a, find2:G5b, find3:V1, find3:V2, find6:G2); a mark 1001 from the committed one
   with maxMarkMove 1000 gave 997 (find6:Ku1, find6:Kd1); a status change 997 (find4:M5, find8:RS5). An outsider's
   1-unit Deposit (find6:G2) failed a sale (see Outside calls). A keeper refresh changed the bytes (find6:G1b); find3:E4 asserts 993 when it changed them and a landed sale when not, so it does not show a refresh failing a sale. Both rows send with preflight on,
-  so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row on this route that measures fees (it sends
-  with skipPreflight). No row measures the griefer's cost on this route. After a failed sale the seller still held the NFT
+  so the refused transaction was not submitted and no fee is claimed. No row on this route measures the fee of a failed sale (find8:ATK8a
+  measures the holder's fee on the Close route, sent with skipPreflight). If the buyer is the fee payer and the seller sends the co-signed sale
+  with skipPreflight after the bytes changed, the failed transaction still charges the buyer its fee, which the fee flag holds to `maxFeeLamports`
+  (default: 5000 lamports per expected signer; spec: Client sale check). No row measures the griefer's cost on this route. The seller can also build a
+  sale the client returns [] for that fails at landing with the bytes unchanged: a SetComputeUnitLimit of 0, or a loaded-accounts limit of 1 byte (unit6:Q4
+  passes such a loaded-accounts limit, unit6:K5 a limit of 0). Agave can still charge the fee for it, and the same bound holds: the fee flag holds it to `maxFeeLamports`. No simnet row sends it. After a failed sale the seller still held the NFT
   (find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council
   lean-custody-r3 veto class).
 - **Sale commitment checks.** Refused 995: an instruction after Op 7 (find3:W4), a wrapper that CPIs Op 7 (find4:W5, find4:W5b), a
@@ -150,7 +154,8 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - **Claim payout (Core d8dee78, not custody).** `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
   that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl when
   P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it
-  pending (Core/Kernels.lean:625-628, :654-687); a later loss on the open leg burns its posPnl first (Core/Kernels.lean:760-764).
+  pending (Core/Kernels.lean:625-628, :654-687); if R_m plus that insurance passes 2^64-1, Core's checkedAdd64 (Core/Kernels.lean:627) makes the
+  refresh fail (`verifyPosition` names this case, unit6:C16); a later loss on the open leg burns its posPnl first (Core/Kernels.lean:760-764).
   In WINDDOWN a refresh pays 0 (Core/Kernels.lean:660-661). ResolveMarket sets resolvedNum = min(R_m, P+_m) and
   resolvedDen = P+_m (Core/SimpleOps.lean:299-303); ClaimResolved pays floor(posPnl * resolvedNum / resolvedDen) and zeroes
   the rest (Core/TradeAndLiqOps.lean:448-460). Row: find10:RZ1, a claim that unbackedClaims counted at face was paid below that
@@ -163,10 +168,11 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - **Client coverage mirror.** `marketBacking` / `legRefreshOutcome` were compared with an independent Kernels.lean mirror on 300,000
   states: 0 disagreements (`logs/custody-coverage-diff-head.log`). Rows: find6:P1, find6:P2, unit6:C1-C14.
 - **Client sale check.** `checkSaleTransaction` returns a list of problems. Rows by topic: signers (find6:S1, unit6:S1-S5), fee
-  payer and fee cap (find5:F1a-F1j, unit5:U1-U8, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b), the custody
+  payer and fee cap (find5:F1a-F1m, unit5:U1-U6, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b, unit6:Q1-Q4b, find5:F1n), the custody
   Op 7 and the buyer's commitment (find3:W1-W3, find2:G0, find5:K1c, unit5:U19), the buyer's own NFT ATA create (find5:F2a-F2e,
   unit5:U10-U15, unit6:W3), other instructions naming buyer accounts (find5:F3a, unit5:U16, unit6:W4), a gift-mode Op 7 with a
-  payment or other instructions (unit6:N2-N4, find6:G9). It does not revoke delegations the buyer granted earlier on other
+  payment or other instructions (unit6:N2-N4, find6:G9). An ed25519, secp256k1, secp256r1, BPF-loader or Vote instruction is flagged as an
+  unknown program, so for such a transaction the fee work sets the number in a list that is already not empty. It does not revoke delegations the buyer granted earlier on other
   accounts (residual R5-3).
 
 ## Disclosed residuals (v7.6)
@@ -194,7 +200,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   unit suites and the ELF of its GREEN run; `ci/check-custody-elf.sh` compares them with the head files.
 
 ## K-dependencies
-- K4: custody companions are upgradeable under a Squads timelock in beta (reversible). PRODUCT §2 recommends freezing custody
+- K4: custody companions are upgradeable. On devnet the upgrade authority is one wallet key (no multisig, no delay); a Squads timelock is intended for beta and is not in place. PRODUCT §2 recommends freezing custody
   programs; Khubair decides. Exit: see Withdraw and Close in Claims.
 
 ## Changelog
@@ -215,7 +221,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   point to their Claims; the Core theorem `uncovered_settlement_counterexample_proRata_bridge` is described as covering one
   hand-built witness state; Close-grief cost matches find8:ATK8a; the Priced-sale text says no fee is claimed for the preflight rows
   (find3:E4, find6:G2). No program or wire change.
-- v7.7 (r14): the buyer fee bound equals Agave's: with no SetComputeUnitLimit the limit counts 3000 CU per builtin instruction
+- v7.7 (r14): the default compute-unit limit of the buyer fee bound follows Agave's: with no SetComputeUnitLimit the limit counts 3000 CU per builtin instruction
   (ComputeBudget included) and 200000 per other instruction (agave v4.4.2; rows unit6:F1-F8, find5:F1h-F1j); a Vote-program instruction
   without a limit is flagged. Face-value qualifier on the `verifyPosition` docstring; the Remedy sentence scoped to the flag a
   refresh fixes; the `trustedOracleAuths` cites point at unit6:T1; the header names the ELF df831cf6, which differs from
@@ -225,8 +231,9 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   supplied; the total saturates at u64. Rows unit6:G1-G9 (precompile fee, saturation), unit6:H1-H3 (Token-2022 counts as a non-builtin, 200000 CU),
   unit6:J1-J4 (round-up with an explicit limit). The pins paragraph above names d8dee78 (evidence) and a653dcf (cite checks). No program or wire change.
   Rows that fail on the 44c061c8 client (the client before v7.8; the head unit6, measured by ci/check-custody-red-list.sh against e2e/legacy/custody-44c061c8.ts and the committed log ci/custody-red-44c061c8-unit6.log):
-  unit6:G1 unit6:G2 unit6:G3 unit6:G4 unit6:G5 unit6:G7 unit6:G8 unit6:G9 unit6:G10 unit6:G11 unit6:G12 unit6:G17 unit6:G17b unit6:G19 unit6:K6 unit6:K7.
-  The other unit6 rows pass on it: they pin behaviour that was already right there and kill the client mutants named in each row's comment.
+  unit6:G1 unit6:G2 unit6:G3 unit6:G4 unit6:G5 unit6:G7 unit6:G8 unit6:G9 unit6:G10 unit6:G11 unit6:G12 unit6:G17 unit6:G17b unit6:G19 unit6:K6 unit6:K7
+  unit6:Q1 unit6:Q1b unit6:Q1c unit6:Q1d unit6:Q3 unit6:Q3b unit6:Q3c unit6:Q3d unit6:Q3e unit6:Q3f unit6:Q3g unit6:Q3h unit6:Q3i unit6:Q3j unit6:Q3k unit6:C16 (the Q rows and unit6:C16 since v7.11).
+  The other unit6 rows pass on it.
 - v7.9 (r16): the rows unit6:G10-G19 pin the builtin set (secp256r1 is not a builtin; secp256k1, ed25519 and the loaders are), the one-byte precompile
   count and the u64 saturation of the priority part; unit6:T1e-T1g cover the buffer-authority half of the `trustedOracleAuths` check (unit6:T1a-T1d cover the oracle and
   insurance halves); unit6:V1 shows that a v1 message is refused. The fee flag names the transaction signatures and the precompile signatures separately. `agaveFee`
@@ -235,7 +242,37 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - v7.10 (r18): the fee code is held by a differential fuzz against an independent Agave v4.4.2 reference (e2e/custody-fee-fuzz.ts, e2e/custody-agave-ref.ts;
   ci/check-custody-fee-fuzz.sh: 100000 mixes per level on a fixed seed and on a printed random seed) and the client mutants of make-client-mutants-custody.sh run against unit5, unit6 and the fuzz
   (ci/check-custody-mutants.sh): a mutant that survives them fails CI. Rows unit6:K1-K8 name the r17 mutants xSIGNLIM, xSIGNPRICE, xCAPSLACK, xFIRSTBYTE and xLIM0 (and xPRE7BIT, x1B, nogift) and
-  unit6:Q1-Q3 the client behaviour stated here; unit5 now reads CUSTODY_CLIENT (before, a mutant run of unit5 tested the head client). When a ComputeBudget instruction is itself flagged
-  (for example a 10-byte SetComputeUnitPrice), the fee figure of the fee flag omits it; the flag list is then non-empty, so there is no buyer path. A heap size outside 32 KiB..256 KiB or not a multiple of 1024,
-  and a SetLoadedAccountsDataSizeLimit of 0, are not flagged: Agave rejects such a transaction before it charges a fee
-  (compute_budget_instruction_details.rs:105-145). The list of rows that fail on 44c061c8 is measured (ci/check-custody-red-list.sh). No program or wire change.
+  unit6:Q1-Q3 pinned the ComputeBudget behaviour of that client (replaced in v7.11); unit5 now reads CUSTODY_CLIENT (before, a mutant run of unit5 tested the head client).
+  The list of rows that fail on 44c061c8 is measured (ci/check-custody-red-list.sh). No program or wire change.
+- v7.11 (lane addon-custody-pass; council r17 notes 4-6): `checkSaleTransaction` reads ComputeBudget values as Agave reads them (borsh, trailing bytes allowed;
+  compute_budget_instruction_details.rs:60-98). A form it flags (with accounts, or longer than its fixed size) still counts, and the fee figure of the fee flag counts
+  it as Agave does (unit6:Q1-Q1d; find5:F1m on the simnet; the fuzz compares the figure with the reference in such mixes). Until v7.11 such a flagged instruction was left out of the figure. ComputeBudget data that
+  Agave rejects before it charges a fee (an unknown, empty, short or duplicate instruction; a heap size outside 32 KiB..256 KiB or not a multiple of 1024; a
+  SetLoadedAccountsDataSizeLimit of 0: compute_budget_instruction_details.rs:105-145) is flagged as a transaction Agave does not land, with no fee figure (unit6:Q3-Q3k;
+  unit6:Q4 and unit6:Q4b: the accepted edges are not flagged; find5:F1n: the simnet does not land it and the buyer's SOL balance does not change). The fuzz now checks the figure in mixes
+  with a flagged form and requires that flag in each mix the reference rejects. unit6:V1 refuses a well-formed v0 message whose version byte is set to 1, and unit6:V1b judges the
+  same bytes as v0. find5:F1k and find5:F1l compare the client's figure with the fee the simnet charged for ed25519 and secp256k1 precompile instructions (two signatures
+  in one ed25519 instruction in find5:F1l); no simnet row sends a secp256r1 instruction (its feature srremy31J5Y25FrAApwVb9kZcfXbusYMMsvTK9aWv5q is active on mainnet), so its count rests on the Agave source (signature_details.rs:112-122) and
+  the fuzz. `verifyPosition`'s "would not pay" flag names the case where R_m plus the insurance Core may front passes 2^64-1 (Core's refresh then
+  fails; unit6:C16). Wording made exact (independent wording audit): the fee flag shows its arithmetic (lamports per signature x signatures +
+  priority, priority = ceil(price x limit / 1e6)); the rent of the buyer's NFT ATA is paid by that instruction's funder; the commitment fields
+  flagged; what `verifyPosition` checks of `sellerTok`; the `positionValue` estimate; the Close-grief fee figure; the failed-sale fee for a buyer
+  fee payer (Priced sale); the cites of find6:G4, unit5 and the coverage-mirror log (re-run on the head client). The Lean edits are comments.
+  No program or wire change.
+- v7.12 (lane addon-custody-pass; councils r18, r19): the fuzz gains level C, a fixed enumeration of ComputeBudget inputs compared with the
+  reference: each data length of each known instruction from 1 B to LMAX (v7.13: 1232 B for the sale shapes),
+  each length to LMAX for the unknown discriminants 0, 5 and 255 and each discriminant 0-255 at chosen lengths; each heap value within
+  1100 B of 32 KiB and of 256 KiB and each multiple of 256 to 512 KiB; loaded limits at each power of two +-1; limit, price and duplicate
+  edges; each rejected form next to a long form and an account. Per input, landed or not, it checks the rejected flag, the fee figure and
+  that the flag set is exact. Limit: level C covers the ComputeBudget rule; the signer, payment and ATA rules are outside it and rest on unit rows and the
+  pool-based fuzz levels A and B. The mutation gate adds the r18 and r19 council mutants and generated operator mutants of the
+  ComputeBudget code (cbop*; three equivalent edits are listed in make-client-mutants-custody.sh), and requires the fuzz itself to kill the
+  council mutants and cbop19. The coverage-mirror log is checked in CI against the head client. Priced sale names the seller-built sale that
+  fails at landing. No client, program or wire change.
+- v7.13 (lane checklist-custody; add-on checklist of 21 Dec 2026, items 4 and 6): fuzz level C sweeps the ComputeBudget data lengths 1 to
+  LMAX = 1232 B, the packet limit, a constant of the protocol and not a number derived from a sale shape (v7.12 took 496 B from one shape; the
+  shapes with a SOL payment, no payment or a non-signing holder fit 526, 575 and 639 B). The priced sweep and the unknown discriminants use the same
+  bound, and a rejected ComputeBudget instruction that carries an account is in the sets. The client mutants are generated from the source:
+  `ci/gen-custody-opmutants.mjs` (the branch conditions, relational, logical and arithmetic operators, literals and `!` of the client's
+  money-path functions) next to the cbop family, and `ci/gen-custody-guard-mutants.py` (the guards of the program). Plain-words known limits for users:
+  `docs/custody-known-limits.md`. No client, program or wire change.

@@ -1,0 +1,183 @@
+{
+ "net": "devnet",
+ "rpcHost": "<keyed-devnet-rpc>",
+ "checks": [
+  {
+   "id": "1.feed-registered",
+   "ok": true,
+   "detail": "feed 4cSM2e6r is relay-root entry 1 and launcher-registry entry 0"
+  },
+  {
+   "id": "1.market-live",
+   "ok": true,
+   "detail": "market id 60 Active, maxStaleness 300, relay cfg v3 halt 0, guardian = launcher protocolOwner Dz4QBmPY"
+  },
+  {
+   "id": "2.deposits",
+   "ok": true,
+   "detail": "alice and bob each hold 20000000 atoms of capital"
+  },
+  {
+   "id": "3.open",
+   "ok": true,
+   "detail": "market OI long 200 short 200 == 200 at mark 45928069234"
+  },
+  {
+   "id": "4.monitor-clean",
+   "ok": true,
+   "detail": "exit 2, worst CRIT (devnet has old stale markets: judged on conservation, integrity and our market only)"
+  },
+  {
+   "id": "4.conservation-numbers",
+   "ok": true,
+   "detail": "CONS_OK: V 213045108768 = C 212381880015 + I 0 + R 6259830 + F 106966923 + B 550002000, SPL 213045108768"
+  },
+  {
+   "id": "5.halt-wrong-signer-refused",
+   "ok": true,
+   "detail": "a key that is not the guardian is refused before anything is sent (exit 3)"
+  },
+  {
+   "id": "5.halt-dry-run",
+   "ok": true,
+   "detail": "default is a dry run: simulation only (exit 0)"
+  },
+  {
+   "id": "5.halt-dry-run-sent-nothing",
+   "ok": true,
+   "detail": "relay cfg halt is still 0 after the dry run"
+  },
+  {
+   "id": "5.halt-cluster-guard",
+   "ok": true,
+   "detail": "--cluster mainnet-beta against this RPC is refused (exit 3): REFUSED: --cluster mainnet-beta but the RPC's genesis hash is EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG (devnet): wro"
+  },
+  {
+   "id": "5.halt-sent",
+   "ok": true,
+   "detail": "SetHalt(1) sent by the guardian and verified on chain (exit 0)"
+  },
+  {
+   "id": "5.relay-halted",
+   "ok": true,
+   "detail": "relay cfg halt = 1 at slot 535434195 (halt sent at ~slot 535434184)"
+  },
+  {
+   "id": "6.crank-refused-961",
+   "ok": true,
+   "detail": "a crank on the halted relay fails on chain with 961 (feedRelay.halted); the relay never lands a price while halted"
+  },
+  {
+   "id": "6.monitor-relay-halted",
+   "ok": true,
+   "detail": "monitor: RELAY_HALTED CRIT (exit 2): FeedRelay 3rT3gbHVgywowjUvUkg1hxLJj6TdM9Tuoax7s8uv9bkH is HALTED (halt=1, guardian Dz4QBmPYAJ3bzF6cXoDrYWobGU8"
+  },
+  {
+   "id": "6.monitor-ack",
+   "ok": true,
+   "detail": "acknowledged halt is WARN (a known, tracked state), not an unexplained CRIT"
+  },
+  {
+   "id": "6.conservation-ok-after-halt",
+   "ok": true,
+   "detail": "conservation still OK after the halt: halting touches no funds"
+  },
+  {
+   "id": "7.monitor-PRICE_AGE_WARN",
+   "ok": true,
+   "detail": "at age 192/300: oracle age 177 slots is 59% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)"
+  },
+  {
+   "id": "7.monitor-PRICE_AGE_CRIT",
+   "ok": true,
+   "detail": "at age 299/300: oracle age 284 slots is 94.6% of maxStaleness 300"
+  },
+  {
+   "id": "7.monitor-stale-past-max",
+   "ok": true,
+   "detail": "PRICE_STALE_PAST_MAX CRIT + STATE_REDUCE_ONLY WARN: oracle age 308 slots >= maxStaleness 300 (102.6%): opens refused, Op 14 StartWindDown is permissionless now"
+  },
+  {
+   "id": "7.open-refused-106",
+   "ok": true,
+   "detail": "a new open on the stale market fails on chain with 106 (oracleStale) [oracleStale]"
+  },
+  {
+   "id": "7.close-works-while-stale",
+   "ok": true,
+   "detail": "a mode-1 close of 50 on the stale market lands: OI 150/150 (reduce-only works, protocol guarantee)"
+  },
+  {
+   "id": "7.conservation-ok-stale",
+   "ok": true,
+   "detail": "conservation OK while reduce-only and after the close"
+  },
+  {
+   "id": "8.winddown",
+   "ok": true,
+   "detail": "Op 14 landed (53mDhaYXiATw): market WindDown; the instruction has 1 account and no signer"
+  },
+  {
+   "id": "8.monitor-winddown",
+   "ok": true,
+   "detail": "monitor: STATE_WINDDOWN WARN: market 60 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)"
+  },
+  {
+   "id": "8.conservation-ok-winddown",
+   "ok": true,
+   "detail": "conservation OK in wind-down (one-sided OI allowed while legs are cleared)"
+  },
+  {
+   "id": "9.oi-zero",
+   "ok": true,
+   "detail": "after Op 13 on both legs: OI 0/0, active legs 0"
+  },
+  {
+   "id": "9.resolved",
+   "ok": true,
+   "detail": "market Resolved (resolvedNum 0 / resolvedDen 0)"
+  },
+  {
+   "id": "9.conservation-ok-resolved",
+   "ok": true,
+   "detail": "conservation OK after resolve and claims"
+  },
+  {
+   "id": "9.withdraw.alice",
+   "ok": true,
+   "detail": "alice withdrew 19990814 atoms == capital 19990814; token balance 19990814 of deposited 20000000"
+  },
+  {
+   "id": "9.withdraw.bob",
+   "ok": true,
+   "detail": "bob withdrew 19990814 atoms == capital 19990814; token balance 19990814 of deposited 20000000"
+  },
+  {
+   "id": "9.final-conservation",
+   "ok": true,
+   "detail": "final: C+I+R+F+B = V = 213005127140 <= SPL 213005127140 (surplus 0); 60 markets, 143 portfolios [slot 535434567]"
+  },
+  {
+   "id": "9.unhalt",
+   "ok": true,
+   "detail": "SetHalt(0) through the tool (exit 0); relay cfg halt = 0"
+  },
+  {
+   "id": "9.monitor-no-halt-after-unhalt",
+   "ok": true,
+   "detail": "no RELAY_HALTED result for the drill market after the unhalt"
+  },
+  {
+   "id": "9.users-made-whole",
+   "ok": true,
+   "detail": "alice + bob hold 39981628 atoms of the 40000000 deposited (the difference is trade/close fees: 18372)"
+  }
+ ],
+ "passed": 34,
+ "failed": 0,
+ "txCount": 21,
+ "keeperCranks": {
+  "landed": 1,
+  "failed": 0
+ }
+}

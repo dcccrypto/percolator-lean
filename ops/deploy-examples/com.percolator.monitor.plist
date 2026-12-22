@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd: one pass per minute. Install: cp to ~/Library/LaunchAgents/, edit the paths, then
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.percolator.monitor.plist
+     Secrets are NOT in this file: EnvironmentVariables only names the *_FILE paths. launchd does not stack runs of the same job. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.percolator.monitor</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/OPERATOR/percolator-lean/ops/monitor/check.mjs</string>
+    <string>--manifest</string><string>/Users/OPERATOR/percolator-monitor/release-manifest.json</string>
+    <string>--once</string><string>--alerts</string>
+    <string>--state-file</string><string>/Users/OPERATOR/percolator-monitor/state.json</string>
+    <string>--heartbeat-file</string><string>/Users/OPERATOR/percolator-monitor/heartbeat.json</string>
+    <string>--indexer</string><string>http://127.0.0.1:8791</string>
+    <string>--keeper-health-file</string><string>/Users/OPERATOR/percolator-keeper/run/health-relay.json</string>
+    <string>--deep-every</string><string>5</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>MONITOR_RPC_URL_FILE</key><string>/Users/OPERATOR/percolator-monitor/rpc.urls</string>
+    <key>ALERT_TELEGRAM_TOKEN_FILE</key><string>/Users/OPERATOR/percolator-monitor/telegram.token</string>
+    <key>ALERT_TELEGRAM_CHAT_ID</key><string>CHAT_ID</string>
+    <key>ALERT_HEARTBEAT_URL_FILE</key><string>/Users/OPERATOR/percolator-monitor/heartbeat.url</string>
+    <key>KEEPER_FEE_PAYER</key><string>FEE_PAYER_PUBKEY</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartInterval</key><integer>60</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/Users/OPERATOR/percolator-monitor/monitor.log</string>
+  <key>StandardErrorPath</key><string>/Users/OPERATOR/percolator-monitor/monitor.err</string>
+  <key>ProcessType</key><string>Background</string>
+  <key>Nice</key><integer>10</integer>
+</dict>
+</plist>

@@ -1,0 +1,60 @@
+worst=CRIT OK 9 WARN 27 CRIT 25 slot 535428984 exit 2
+OK   CONS_OK                  dex:HewiCeFz  C+I+R+F+B = V = 213005108768 <= SPL 213005108768 (surplus 0); 58 markets, 141 portfolios [slot 535428987]
+OK   CONS_OK                  dex-gated:Cj49smWc  C+I+R+F+B = V = 7475002049 <= SPL 7475002049 (surplus 0); 9 markets, 4 portfolios [slot 535428989]
+CRIT PRICE_STALE_PAST_MAX     dex/market-1  oracle age 40275 slots >= maxStaleness 1500 (2685%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-2  oracle age 40317 slots >= maxStaleness 1500 (2687.8%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-3  oracle age 38695 slots >= maxStaleness 1500 (2579.6%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-4  oracle age 38517 slots >= maxStaleness 1500 (2567.8%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-5  oracle age 38686 slots >= maxStaleness 1500 (2579%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-6  oracle age 37164 slots >= maxStaleness 1500 (2477.6%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-7  oracle age 36920 slots >= maxStaleness 1500 (2461.3%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-8  oracle age 36936 slots >= maxStaleness 1500 (2462.4%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-9  oracle age 37114 slots >= maxStaleness 1500 (2474.2%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-10  oracle age 1469224 slots >= maxStaleness 1500 (97948.2%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-16  oracle age 1331349 slots >= maxStaleness 9000 (14792.7%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-17  oracle age 1328289 slots >= maxStaleness 9000 (14758.7%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-18  oracle age 1261957 slots >= maxStaleness 9000 (14021.7%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-52  oracle age 38231 slots >= maxStaleness 1500 (2548.7%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex/market-57  oracle age 36709 slots >= maxStaleness 1500 (2447.2%): opens refused, Op 14 StartWindDown is permissionless now
+OK   PRICE_OK                 dex  41/56 active markets inside the price age thresholds (slot 535428984)
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-1  oracle age 1331814 slots >= maxStaleness 600 (221969%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-2  oracle age 1331744 slots >= maxStaleness 800 (166468%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-3  oracle age 1331667 slots >= maxStaleness 600 (221944.5%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-4  oracle age 1328704 slots >= maxStaleness 600 (221450.6%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-5  oracle age 1328636 slots >= maxStaleness 800 (166079.5%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-6  oracle age 1328557 slots >= maxStaleness 600 (221426.1%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-7  oracle age 1262355 slots >= maxStaleness 600 (210392.5%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-8  oracle age 1262287 slots >= maxStaleness 800 (157785.8%): opens refused, Op 14 StartWindDown is permissionless now
+CRIT PRICE_STALE_PAST_MAX     dex-gated/market-9  oracle age 1262209 slots >= maxStaleness 600 (210368.1%): opens refused, Op 14 StartWindDown is permissionless now
+OK   PRICE_OK                 dex-gated  0/9 active markets inside the price age thresholds (slot 535428984)
+WARN RELAY_SOURCE_AGE_WARN    source-4cSM2e6r  source age 35s is 58.3% of maxSourceAge 60s [50 relays share this source; e.g. dex/market-1, dex/market-2, dex/market-3]
+CRIT PYTH_STALE_CRIT          pyth-ETH  ETH publishTime is 487347s old (crit at 300s)
+WARN STATE_REDUCE_ONLY        dex/market-1  ACTIVE market with oracle age 40275 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-2  ACTIVE market with oracle age 40317 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-3  ACTIVE market with oracle age 38695 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-4  ACTIVE market with oracle age 38517 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-5  ACTIVE market with oracle age 38686 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-6  ACTIVE market with oracle age 37164 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-7  ACTIVE market with oracle age 36920 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-8  ACTIVE market with oracle age 36936 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-9  ACTIVE market with oracle age 37114 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-10  ACTIVE market with oracle age 1469224 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-16  ACTIVE market with oracle age 1331349 > maxStaleness 9000: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-17  ACTIVE market with oracle age 1328289 > maxStaleness 9000: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-18  ACTIVE market with oracle age 1261957 > maxStaleness 9000: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_WINDDOWN           dex/market-38  market 38 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)
+WARN STATE_WINDDOWN           dex/market-40  market 40 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)
+WARN STATE_REDUCE_ONLY        dex/market-52  ACTIVE market with oracle age 38231 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex/market-57  ACTIVE market with oracle age 36709 > maxStaleness 1500: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+OK   STATE_SUMMARY            dex  58 markets: 56 active, 0 resolved, 0 tombstoned, 2 other (slot 535428984)
+WARN STATE_REDUCE_ONLY        dex-gated/market-1  ACTIVE market with oracle age 1331814 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-2  ACTIVE market with oracle age 1331744 > maxStaleness 800: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-3  ACTIVE market with oracle age 1331667 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-4  ACTIVE market with oracle age 1328704 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-5  ACTIVE market with oracle age 1328636 > maxStaleness 800: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-6  ACTIVE market with oracle age 1328557 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-7  ACTIVE market with oracle age 1262355 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-8  ACTIVE market with oracle age 1262287 > maxStaleness 800: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+WARN STATE_REDUCE_ONLY        dex-gated/market-9  ACTIVE market with oracle age 1262209 > maxStaleness 600: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+OK   STATE_SUMMARY            dex-gated  9 markets: 9 active, 0 resolved, 0 tombstoned, 0 other (slot 535428984)
+OK   INTEG_SUMMARY            programs  15/15 programs match the manifest (hash and upgrade authority)

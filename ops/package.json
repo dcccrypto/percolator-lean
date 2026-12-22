@@ -1,0 +1,14 @@
+{
+  "name": "percolator-lean-ops",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only monitoring, alert routing, halt tooling and runbooks for the Lean beta. No runtime dependencies.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test --test-force-exit test/*.test.mjs",
+    "test:gateway": "node --test --test-force-exit rpc-gateway/gateway.test.mjs",
+    "mutants": "node test/mutants.mjs",
+    "check": "node monitor/check.mjs"
+  }
+}

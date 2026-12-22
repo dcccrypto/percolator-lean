@@ -1,0 +1,1038 @@
+diff --git a/AUDIT_CORE.md b/AUDIT_CORE.md
+index bb8ea969a..4110da75b 100644
+--- a/AUDIT_CORE.md
++++ b/AUDIT_CORE.md
+@@ -165,8 +165,8 @@ Every internal helper of the typed core maps to compiled-execution specification
+ | `settleFirewallLoss` | [`Kernels.lean#L760` (`settleFirewallLoss`)](Percolator/Core/Kernels.lean#L760) | [`TypedKernelSpecs.lean#L1421` (`settleFirewallLoss_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1421), [`AbstractBufferShortfallKernels.lean#L112` (`compiled_bankruptcy_firewall_buffer_charge_exact`)](Percolator/Verify/AbstractBufferShortfallKernels.lean#L112) |
+ | `settleAndRefreshLeg` | [`Kernels.lean#L793` (`settleAndRefreshLeg`)](Percolator/Core/Kernels.lean#L793) | [`TypedKernelSpecs.lean#L1621` (`settleAndRefreshLeg_core`)](Percolator/Verify/TypedKernelSpecs.lean#L1621), [`TypedKernelInvMkt.lean#L180` (`settleAndRefreshLeg_preserves_inv`)](Percolator/Verify/TypedKernelInvMkt.lean#L180) |
+ | `applyExecSpread`, `creditTradeFee`, `creditLegRaw`, `debitLegRaw`, `sideCapAndRedU64` | [`Kernels.lean#L830` (`applyExecSpread`)](Percolator/Core/Kernels.lean#L830) | [`TypedTradeWire3.lean#L1281` (`spread_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L1281), [`TypedTradeWire3.lean#L1186` (`fee_flow`)](Percolator/Verify/TypedTradeWire3.lean#L1186), [`TypedKernelInvPfl.lean#L253` (`creditLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L253), [`TypedKernelInvPfl.lean#L257` (`debitLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L257), [`AbstractCensorshipBounds.lean#L234` (`sideCapAndRedU64_spec`)](Percolator/Verify/AbstractCensorshipBounds.lean#L234) |
+-| `bilateralReduceCore` | [`Kernels.lean#L900` (`bilateralReduceCore`)](Percolator/Core/Kernels.lean#L900) | [`TypedKernelInvPfl.lean#L368` (`bilateralReduceCore_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L368) |
+-| `tradeCore` (`@[noinline]`), `legCloseCapU64`, `tradeNettedCore` (`@[noinline]`) | [`Kernels.lean#L939` (`tradeCore`)](Percolator/Core/Kernels.lean#L939) | [`TypedTradeWire3.lean#L1458` (`tradeCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1458), [`TypedTradeWire3.lean#L232` (`legCloseCapU64_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L232), [`TypedTradeWire3.lean#L1511` (`tradeNettedCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1511) |
++| `bilateralReduceCore` | [`Kernels.lean#L904` (`bilateralReduceCore`)](Percolator/Core/Kernels.lean#L904) | [`TypedKernelInvPfl.lean#L391` (`bilateralReduceCore_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L391) |
++| `tradeCore` (`@[noinline]`), `legCloseCapU64`, `tradeNettedCore` (`@[noinline]`) | [`Kernels.lean#L965` (`tradeCore`)](Percolator/Core/Kernels.lean#L965) | [`TypedTradeWire3.lean#L1458` (`tradeCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1458), [`TypedTradeWire3.lean#L232` (`legCloseCapU64_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L232), [`TypedTradeWire3.lean#L1511` (`tradeNettedCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1511) |
+ | `applySidePay` | [`SimpleOps.lean#L152` (`applySidePay`)](Percolator/Core/SimpleOps.lean#L152) | [`TypedAdlSafety.lean#L83` (`applySidePay_usd_roundtrip_bleed_bound`)](Percolator/Verify/TypedAdlSafety.lean#L83) |
+ | `validateMatcherHeader`, `validateMatcherLeg`, `cpiCallMatcher` | [`TradeAndLiqOps.lean#L470` (`validateMatcherHeader`)](Percolator/Core/TradeAndLiqOps.lean#L470) | [`TypedTradeWire3.lean#L3035` (`handleTradeWithMatcher_pres`)](Percolator/Verify/TypedTradeWire3.lean#L3035) |
+ | `checkDistinctMarketIdLoop`, `prepMatcherOffersLoop`, `settleMatcherOffersLoop` | [`TradeAndLiqOps.lean#L518` (`checkDistinctMarketIdLoop`)](Percolator/Core/TradeAndLiqOps.lean#L518) | [`TypedTradeWire3.lean#L2051` (`prepMatcherOffersLoop_spec`)](Percolator/Verify/TypedTradeWire3.lean#L2051), [`TypedTradeAndLiqSpecs.lean#L487` (`settleMatcherOffersLoop_spec`)](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L487), [`TypedTradeWire3.lean#L2252` (`settleMatcherOffersLoop_spec_full`)](Percolator/Verify/TypedTradeWire3.lean#L2252) |
+diff --git a/INVARIANTS.md b/INVARIANTS.md
+index 7a1998034..f63d8681d 100644
+--- a/INVARIANTS.md
++++ b/INVARIANTS.md
+@@ -114,7 +114,7 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
+ | 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge ≤ 10 % of honest charge at `fundE6 = 1`, ≤ `eff/10⁷` settlement units per update; post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L275), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L214), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L260), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L234) | C / D | | `boring_52`, `boring_62` |
+ | 11 | **`ADL_MIN = 1_000_000` wind-down branch** (`TradeAndLiqOps.lean` L346–360): a bankruptcy that would shrink a side past 1000:1, or take all matched OI while same-side legs remain (`eff == minOi && sameSideRem > 0`), switches mode-0 liquidation to `STATUS_WINDDOWN` and closes only the bankrupt leg. | [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) (the branch preserves `MktGlobalInv`, authorities, conservation, `PflMmExact`) | D | Compiled mode-0 `handleLiquidate` either winds down (closing only the liquidated leg) or keeps the `ADL_MIN` healthy-leg invariant: [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L939) (not guarded: the opposite side when the liquidated side is fully drained, `eff = minOi ∧ sameSideRem = 0`). The exact trigger predicate is part of that dichotomy, not a stand-alone ⇒ statement. `boring_62` covers a >1000:1 breach preserving the healthy same-side leg; no test found for the `eff == minOi` sub-case. | `boring_62` |
+ | 12 | **Waterfall & buffer:** loss order own-profit → free collateral → own `lockedMm` → buffer `min(sf, buffer)` → wind-down on empty buffer; insurance repaid senior; insurance never pays bad debt directly. | kernel specs in `TypedKernelSpecs` (`settleFirewallLoss_spec`, `writeOffShortfall_spec`, `creditMarketFromLoser_spec`, `realizeFrontedPnl_spec`, `realizeWinnerPnl_spec`), frames [`TypedKernelInvMkt.settleAndRefreshLeg_preserves_inv`](Percolator/Verify/TypedKernelInvMkt.lean#L180), [`TypedKernelInvMkt.creditMarketFromLoser_preserves_mktInv`](Percolator/Verify/TypedKernelInvMkt.lean#L16), exact compiled charge & 21-opcode trace conservation [`AbstractBufferShortfallKernels.compiled_bankruptcy_settle_buffer_charge_exact`](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`AbstractBufferShortfall.compiled_core21_nonbankrupt_ops_never_charge_buffer`](Percolator/Verify/AbstractBufferShortfall.lean#L132), [`AbstractBufferShortfall.compiled_takeover_counter_frame`](Percolator/Verify/AbstractBufferShortfall.lean#L147), [`AbstractBufferShortfall.compiled_core21_buffer_shortfall_trace_conservation`](Percolator/Verify/AbstractBufferShortfall.lean#L227), [`AbstractBufferShortfall.cross_bankruptcy_sibling_lockedMm_isolated_and_order_witness`](Percolator/Verify/AbstractBufferShortfall.lean#L57) | A / D | Whole-trace `MarketPnlSolvent` is **not** proven: [`TypedPnlSolvent.settled_positive_pnl_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L105), [`TypedPnlSolvent.uncovered_settlement_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L383), [`TypedPnlSolvent.winddown_close_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L413). Kernel preservation under premises: [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283). | `boring_45`–`49`, `boring_55` |
+-| 13 | **Per-leg `lockedMm` isolation:** margin sync on one leg leaves other legs' `lockedMm` unchanged. | [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L418) | D | | `boring_50` |
++| 13 | **Per-leg `lockedMm` isolation:** margin sync on one leg leaves other legs' `lockedMm` unchanged. | [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L441) | D | | `boring_50` |
+ | 14 | **Cross-market isolation** of a market `m1` and a victim portfolio under hostile dispatch and external steps, relative to an `AccDb`/`M2Op` model. | [`TypedProofBAndD.typed_proofB_cross_market_isolation`](Percolator/Verify/TypedProofBAndD.lean#L112) | C | Byte-to-model link (`hLink`), model solvency and `foldApply` success are hypotheses; the model is not the whole program. | `boring_50` |
+ | 15 | **Liquidation:** flat-capped fee `min(maxFee, freeCap + lockedMm)` with exact SPL transfer; every active non-flat leg refreshed in the current slot (`checkAllLegsFreshLoop`) before fee/takeover. | [`TypedTradeAndLiqSpecs.handleLiquidate_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L233), [`TypedTradeAndLiqSpecs.checkAllLegsFreshLoop_snapshot`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L123), [`TypedLiqPhases.liqFeeBlock_spec`](Percolator/Verify/TypedLiqPhases.lean#L237), [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L668), [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L974) | D | Below-maintenance trigger and exact fee: [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L668); healthy victims rejected: [`TypedCoreExactRules.handleLiquidate_rejects_healthy_victim`](Percolator/Verify/TypedCoreExactRules.lean#L739); sibling freshness from the pre-state: [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L974). | `boring_57` |
+ | 16 | **Trade:** both owners sign and portfolios differ; opening IM checks after crediting both legs; matcher quote bounds and signed `limitPrice`. | [`TypedTradeAndLiqSpecs.handleTrade_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183), [`TypedTradeAndLiqSpecs.tradeCore_openImChecks`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L152), [`TypedTradeAndLiqSpecs.handleTradeWithMatcher_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L509), [`TypedTradeAndLiqSpecs.matcherLeg_valid`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L29) | D | Per-handler, not whole-trace. Mode-0 open-arm spread band `imBps − mmBps`: [`TypedCoreExactRules.applyExecSpread_clamp_band`](Percolator/Verify/TypedCoreExactRules.lean#L1124), [`TypedCoreExactRules.tradeCore_mode0_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1203), [`TypedCoreExactRules.handleTrade_open_arm_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1228); exact fee formula [`TypedCoreExactRules.computeMarginReq_exact`](Percolator/Verify/TypedCoreExactRules.lean#L1113); Op 23 binds `limitPrice`/`buy`: [`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1079). On Op 23, `limitPrice ≠ 0` sets `allowWideClose = 1`, intentionally disabling the `imBps − mmBps` band on reduce-only closes (`boring_54`) in favor of the taker's signed `limitPrice`; mode-1 band (when `allowWideClose = 0`) and end-to-end trade-fee charge remain Core code + `boring_53`/`boring_54`. Ordering/MEV not covered. | `boring_53`, `boring_54` |
+diff --git a/PROOFS.md b/PROOFS.md
+index 02927cd51..9a36742b8 100644
+--- a/PROOFS.md
++++ b/PROOFS.md
+@@ -139,7 +139,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+ - [`TypedProofBAndD`](Percolator/Verify/TypedProofBAndD.lean): [`TypedProofBAndD.typed_proofB_cross_market_isolation`](Percolator/Verify/TypedProofBAndD.lean#L112) — over a `TypedChainTrace` parameterised by a market `m1` and a victim portfolio `user`, those accounts' bodies stay consistent with an `AccDb`/`M2Op` model that folds a list of market-2 operations: `m1`'s insurance, realized pool, buffer and phase and the user's free and locked margin are unchanged, and `Core.dispatch` success implies `entrypoint` success. Hypotheses: the byte-to-model link `hLink`, the model's `solvent`, and `foldApply` success. [`TypedProofBAndD.typed_proofD_calleeLinked_cash_floor`](Percolator/Verify/TypedProofBAndD.lean#L274) and [`TypedProofBAndD.typed_proofD_late_depositor_ins5000_floor`](Percolator/Verify/TypedProofBAndD.lean#L297) — pure `LpPool`/`LpTrace` model results (cash floor, late-depositor floor) conjoined with the proven `CalleeHardening` conclusion (`calleeLinkFacts`); not a composition of compiled Core with the compiled module.
+ - [`TypedAdlSafety`](Percolator/Verify/TypedAdlSafety.lean) (pure-`Nat` mirrors of the compiled kernels, plus Tier-D refinements): [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185), [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), and the compiled refinements [`TypedAdlSafety.effQtyCeil_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L204), [`TypedAdlSafety.winnerGainK_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L213), [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220).
+ - [`AbstractCensorshipBounds`](Percolator/Verify/AbstractCensorshipBounds.lean): §6.2 and [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L275) (§6.1).
+-- [`TypedPnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean): [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283), [`TypedPnlSolvent.kernel_trade_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L318), [`TypedPnlSolvent.kernel_liq_and_clear_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L342), [`TypedPnlSolvent.settleAndRefreshLeg_preserves_of_covered_posting`](Percolator/Verify/TypedPnlSolvent.lean#L463), [`TypedPnlSolvent.oracle_price_and_funding_preserve_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L203), [`TypedPnlSolvent.typed_chain_bounty_not_claimable_maxFront5000`](Percolator/Verify/TypedPnlSolvent.lean#L588) — each takes the named solvency/coverage premises; none is a whole-trace invariant.
++- [`TypedPnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean): [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283), [`TypedPnlSolvent.kernel_trade_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L318), [`TypedPnlSolvent.kernel_liq_and_clear_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L342), [`TypedPnlSolvent.settleAndRefreshLeg_preserves_of_covered_posting`](Percolator/Verify/TypedPnlSolvent.lean#L463), [`TypedPnlSolvent.oracle_price_and_funding_preserve_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L203), [`TypedPnlSolvent.typed_chain_bounty_not_claimable_maxFront5000`](Percolator/Verify/TypedPnlSolvent.lean#L617) — each takes the named solvency/coverage premises; none is a whole-trace invariant.
+ 
+ ### 5.4 Tier D — compiled handler and companion specs
+ 
+@@ -156,7 +156,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+ - Successful `EwmaOracle.TriggerSettle` requires `STATUS_ACTIVE`. For Pyth V2 it checks `publishTime`
+   against the clock's Unix timestamp, with past age capped by `min(settleMaxAge, maxFeedAge)` and
+   up to 30 seconds of future skew. [Settle guards (`ewmaOracle_triggerSettle_requires_active_and_fresh_pyth`)](Percolator/Verify/TypedCompanionFixes.lean#L240)
+-- Kernels (namespace `Percolator.Core.Kernels.Specs`): `creditMarketFromLoser_spec`, `realizeFrontedPnl_spec`, `realizeWinnerPnl_spec`, `writeOffShortfall_spec`, `settleFirewallLoss_spec`, `settleAndRefreshLeg_spec`, `syncLegMargins_spec`, `verifyLegFreshAgainstMkt_spec` (all in [`TypedKernelSpecs`](Percolator/Verify/TypedKernelSpecs.lean)), and the invariant frames [`TypedKernelInvMkt.settleAndRefreshLeg_preserves_inv`](Percolator/Verify/TypedKernelInvMkt.lean#L180), [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L418), [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147).
++- Kernels (namespace `Percolator.Core.Kernels.Specs`): `creditMarketFromLoser_spec`, `realizeFrontedPnl_spec`, `realizeWinnerPnl_spec`, `writeOffShortfall_spec`, `settleFirewallLoss_spec`, `settleAndRefreshLeg_spec`, `syncLegMargins_spec`, `verifyLegFreshAgainstMkt_spec` (all in [`TypedKernelSpecs`](Percolator/Verify/TypedKernelSpecs.lean)), and the invariant frames [`TypedKernelInvMkt.settleAndRefreshLeg_preserves_inv`](Percolator/Verify/TypedKernelInvMkt.lean#L180), [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L441), [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147).
+ - `InsuranceModule`: [`TypedModuleMathAndIns.insModule_init_pins_authorities`](Percolator/Verify/TypedModuleMathAndIns.lean#L351), [`TypedModuleMathAndIns.insModule_deposit_fresh_receipt_requires_signer`](Percolator/Verify/TypedModuleMathAndIns.lean#L435), [`TypedModuleMathAndIns.insModule_deposit_share_mint`](Percolator/Verify/TypedModuleMathAndIns.lean#L448), [`TypedModuleMathAndIns.insModule_withdraw_share_burn`](Percolator/Verify/TypedModuleMathAndIns.lean#L472), [`TypedModuleMathAndIns.first_ins_deposit_locks_donation`](Percolator/Verify/TypedModuleMathAndIns.lean#L50), [`TypedModuleMathAndIns.insModule_compiled_late_deposit_cash_floor`](Percolator/Verify/TypedModuleMathAndIns.lean#L507) (compiled `handleDeposit` → `InsPoolTrace`, assuming `CoreInsDepositCpiContract`), [`TypedModuleMathAndIns.insModule_late_depositor_unconditional_cash_floor`](Percolator/Verify/TypedModuleMathAndIns.lean#L127), [`TypedInsuranceSpecs.withdraw_cash_only_preserves_both`](Percolator/Verify/TypedInsuranceSpecs.lean#L189), [`TypedInsuranceSpecs.compiled_requestWithdraw_locks_timer`](Percolator/Verify/TypedInsuranceSpecs.lean#L1582), [`TypedInsuranceSpecs.compiled_cancelWithdraw_resets_start_slot`](Percolator/Verify/TypedInsuranceSpecs.lean#L1634), [`TypedInsuranceSpecs.compiled_withdraw_timer_gate`](Percolator/Verify/TypedInsuranceSpecs.lean#L1525), [`TypedInsuranceSpecs.compiled_withdraw_exact_payout`](Percolator/Verify/TypedInsuranceSpecs.lean#L1530), [`TypedInsuranceSpecs.withdraw_exact_payout_nonzero`](Percolator/Verify/TypedInsuranceSpecs.lean#L1544), [`TypedInsuranceSpecs.combinedInsTrace_refines_insPoolTrace`](Percolator/Verify/TypedInsuranceSpecs.lean#L1820).
+ - Other companion specs cover matcher blackout and quote checks, LimitMatcher ownership, trigger price
+   and OCO sync, and vault NAV bounds.
+diff --git a/Percolator/Verify/AbstractMode4BothImModes.lean b/Percolator/Verify/AbstractMode4BothImModes.lean
+index 1d3744c49..f0d2e0540 100644
+--- a/Percolator/Verify/AbstractMode4BothImModes.lean
++++ b/Percolator/Verify/AbstractMode4BothImModes.lean
+@@ -80,12 +80,10 @@ private theorem bilat_aux {Q : CoreQ} (qf : Q.QF) {slotL slotS qty redL redS cur
+     SymExec.SymFrame Q.W s t ∧ StackStep s t 112 ∧
+       ((Leg.read s (legPtrAt (Q.p true) slotL)).active ≠ 0 →
+         (Leg.read s (legPtrAt (Q.p false) slotS)).active ≠ 0 → NiQ Q true s t) := by
+-  have hLe : redL ≤ (Leg.read s (legPtrAt (Q.p true) slotL)).rawBasis ∧
+-      redS ≤ (Leg.read s (legPtrAt (Q.p false) slotS)).rawBasis := by
+-    unfold bilateralReduceCore at h
+-    svm_symexec h 11
+-    exact ⟨hreq_1.1, hreq_1.2⟩
+-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, rest⟩ := TypedKernelInvPfl.reduction_prefix ⟨by omega, hHi⟩ h
++  obtain ⟨u, _, _, _, _, _, _, redL', redS', fr, _, _, rest, facts⟩ :=
++    TypedKernelInvPfl.reduction_prefix ⟨by omega, hHi⟩ h
++  have hLe : redL' ≤ (Leg.read s (legPtrAt (Q.p true) slotL)).rawBasis ∧
++      redS' ≤ (Leg.read s (legPtrAt (Q.p false) slotS)).rawBasis := ⟨facts.x_le_leg, facts.y_le_leg⟩
+   have hPre := pure_of_symFrame qf hHi fr.toSymFrame
+   have hNi0 : NiQ Q true s u := NiQ.of_symFrame_r fr.toSymFrame qf hHi
+   have hRmU := fr.stack.room_after (need := 80) ⟨hlo, hHi⟩
+diff --git a/Percolator/Verify/AbstractWindDownBookTradeCore1C.lean b/Percolator/Verify/AbstractWindDownBookTradeCore1C.lean
+index 379ced718..9d6f8501e 100644
+--- a/Percolator/Verify/AbstractWindDownBookTradeCore1C.lean
++++ b/Percolator/Verify/AbstractWindDownBookTradeCore1C.lean
+@@ -100,7 +100,7 @@ theorem close_book {d m pL pS args : Ptr} {mk : Pubkey} {s s' : SvmState}
+   have r4 := stSC2.room_after (need := 872) r3a
+   have bSC := bSC1.trans bSC2
+   obtain ⟨_, s5, hBil, h⟩ := (bind_ok_iff ..).mp h
+-  obtain ⟨stB, hdB, hmidB, hstB, hpoolB, hpnlB, hrlB, hrsB, hactB, hothBL, hothBS,
++  obtain ⟨redL', redS', -, -, stB, hdB, hmidB, hstB, hpoolB, hpnlB, hrlB, hrsB, hactB, hothBL, hothBS,
+       hBLAct, hBLMkt, hBLMid, hBLPnl, hBLSide, hBLRaw, hBLLock,
+       hBSAct, hBSMkt, hBSMid, hBSPnl, hBSSide, hBSRaw, hBSLock⟩ :=
+     bilateralReduceCore_book qf hiL hiS (r4.mono (by decide)) hBil
+diff --git a/Percolator/Verify/AbstractWindDownBookTradeCore1M.lean b/Percolator/Verify/AbstractWindDownBookTradeCore1M.lean
+index 301689235..db0fd5c1a 100644
+--- a/Percolator/Verify/AbstractWindDownBookTradeCore1M.lean
++++ b/Percolator/Verify/AbstractWindDownBookTradeCore1M.lean
+@@ -47,74 +47,63 @@ theorem optIm_cont {d m pL pS freshCtx cur execPrice markP : Ptr} {k : SolanaM U
+   · exact ⟨s, StackStep.refl _ _, BookReadPres.refl d m pL pS s, h1⟩
+ 
+ /-- `bilateralReduceCore` decrements `rawBasisLong/Short`, `activeLegs` (per flattened leg),
+-    and both legs' `rawBasis`, leaving `Dex`, `totalPosPnl`, `realizedPool`, and other legs unchanged. -/
++    and both legs' `rawBasis` by the effective reductions `redL'`/`redS'` (#236/#237: the requested
++    `redL`/`redS`, or the whole leg `rawBasis` of a 0-cap remainder), leaving `Dex`, `totalPosPnl`,
++    `realizedPool`, and other legs unchanged. -/
+ theorem bilateralReduceCore_book {d m pL pS iL iS qty redL redS cur : Ptr} {s s' : SvmState}
+     (qf : QuadFrame d m pL pS) (hiL : iL.toNat < 8) (hiS : iS.toNat < 8) (room : StackRoom s 112)
+     (h : bilateralReduceCore m pL pS iL iS qty redL redS cur true s = .ok () s') :
+-    StackStep s s' 112 ∧ Dex.read s' d = Dex.read s d ∧
+-    (Market.read s' m).marketId = (Market.read s m).marketId ∧
+-    (Market.read s' m).status = (Market.read s m).status ∧
+-    (Market.read s' m).realizedPool = (Market.read s m).realizedPool ∧
+-    (Market.read s' m).totalPosPnl = (Market.read s m).totalPosPnl ∧
+-    (Market.read s' m).rawBasisLong.toNat + redL.toNat = (Market.read s m).rawBasisLong.toNat ∧
+-    (Market.read s' m).rawBasisShort.toNat + redS.toNat = (Market.read s m).rawBasisShort.toNat ∧
+-    (Market.read s' m).activeLegs.toNat +
+-      (if (Leg.read s (legPtrAt pL iL)).rawBasis = redL then 1 else 0) +
+-      (if (Leg.read s (legPtrAt pS iS)).rawBasis = redS then 1 else 0) =
+-      (Market.read s m).activeLegs.toNat ∧
+-    (∀ j : UInt64, j.toNat < 8 → j ≠ iL → Leg.read s' (legPtrAt pL j) = Leg.read s (legPtrAt pL j)) ∧
+-    (∀ j : UInt64, j.toNat < 8 → j ≠ iS → Leg.read s' (legPtrAt pS j) = Leg.read s (legPtrAt pS j)) ∧
+-    (Leg.read s' (legPtrAt pL iL)).active = (Leg.read s (legPtrAt pL iL)).active ∧
+-    (Leg.read s' (legPtrAt pL iL)).market = (Leg.read s (legPtrAt pL iL)).market ∧
+-    (Leg.read s' (legPtrAt pL iL)).marketId = (Leg.read s (legPtrAt pL iL)).marketId ∧
+-    (Leg.read s' (legPtrAt pL iL)).posPnl = (Leg.read s (legPtrAt pL iL)).posPnl ∧
+-    (Leg.read s' (legPtrAt pL iL)).side =
+-      (if (Leg.read s (legPtrAt pL iL)).rawBasis = redL then SIDE_FLAT else (Leg.read s (legPtrAt pL iL)).side) ∧
+-    (Leg.read s' (legPtrAt pL iL)).rawBasis.toNat + redL.toNat = (Leg.read s (legPtrAt pL iL)).rawBasis.toNat ∧
+-    ((Leg.read s (legPtrAt pL iL)).rawBasis = redL → (Leg.read s' (legPtrAt pL iL)).lockedMm = 0) ∧
+-    (Leg.read s' (legPtrAt pS iS)).active = (Leg.read s (legPtrAt pS iS)).active ∧
+-    (Leg.read s' (legPtrAt pS iS)).market = (Leg.read s (legPtrAt pS iS)).market ∧
+-    (Leg.read s' (legPtrAt pS iS)).marketId = (Leg.read s (legPtrAt pS iS)).marketId ∧
+-    (Leg.read s' (legPtrAt pS iS)).posPnl = (Leg.read s (legPtrAt pS iS)).posPnl ∧
+-    (Leg.read s' (legPtrAt pS iS)).side =
+-      (if (Leg.read s (legPtrAt pS iS)).rawBasis = redS then SIDE_FLAT else (Leg.read s (legPtrAt pS iS)).side) ∧
+-    (Leg.read s' (legPtrAt pS iS)).rawBasis.toNat + redS.toNat = (Leg.read s (legPtrAt pS iS)).rawBasis.toNat ∧
+-    ((Leg.read s (legPtrAt pS iS)).rawBasis = redS → (Leg.read s' (legPtrAt pS iS)).lockedMm = 0) := by
+-  unfold bilateralReduceCore at h
+-  obtain ⟨oiL, _, h⟩ := SvmPeel.bind_pureM_ok h
+-  obtain ⟨oiS, _, h⟩ := SvmPeel.bind_pureM_ok h
+-  obtain ⟨rMktL, hRML, h⟩ := SvmPeel.bind_pureM_ok h
+-  have hRMLEq : (Market.read s m).rawBasisLong = rMktL := ((loadU64_ok_iff ..).mp hRML).1.symm
+-  obtain ⟨rMktS, hRMS, h⟩ := SvmPeel.bind_pureM_ok h
+-  have hRMSEq : (Market.read s m).rawBasisShort = rMktS := ((loadU64_ok_iff ..).mp hRMS).1.symm
+-  obtain ⟨hReq1, h⟩ := SvmPeel.bind_require_ok h
+-  obtain ⟨rLegL, hRLL, h⟩ := SvmPeel.bind_pureM_ok h
+-  have hRLLEq : (Leg.read s (legPtrAt pL iL)).rawBasis = rLegL := ((loadU64_ok_iff ..).mp hRLL).1.symm
+-  obtain ⟨rLegS, hRLS, h⟩ := SvmPeel.bind_pureM_ok h
+-  have hRLSEq : (Leg.read s (legPtrAt pS iS)).rawBasis = rLegS := ((loadU64_ok_iff ..).mp hRLS).1.symm
+-  obtain ⟨hReq2, h⟩ := SvmPeel.bind_require_ok h
+-  simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le] at hReq1 hReq2
+-  have hLeML : redL.toNat ≤ rMktL.toNat := hReq1.1.2
+-  have hLeMS : redS.toNat ≤ rMktS.toNat := hReq1.2
+-  have hLeLL : redL.toNat ≤ rLegL.toNat := hReq2.1
+-  have hLeLS : redS.toNat ≤ rLegS.toNat := hReq2.2
+-  obtain ⟨_, h⟩ := SvmPeel.bind_require_ok h
+-  obtain ⟨adlL', s1, hA1, h⟩ := (bind_ok_iff ..).mp h
+-  obtain ⟨fA1, stA1, _⟩ := deriveAdl_frame (Nat.le_trans (by decide) room.1) room.2 hA1
+-  have bA1 := BookReadPres.of_stack qf (fA1.to_memStackOr room.2)
+-  have r1 := stA1.room_after (need := 104) room
+-  obtain ⟨adlS', s2, hA2, h⟩ := (bind_ok_iff ..).mp h
+-  obtain ⟨fA2, stA2, _⟩ := deriveAdl_frame (Nat.le_trans (by decide) r1.1) r1.2 hA2
+-  have bA2 := BookReadPres.of_stack qf (fA2.to_memStackOr r1.2)
+-  have r2 := stA2.room_after (need := 96) r1
+-  obtain ⟨s3, stC1, bC1, hdC1, h⟩ := optCloseCap_cont qf (r2.mono (by decide)) h
+-  have r3 := stC1.room_after (need := 88) r2
+-  obtain ⟨s4, stC2, bC2, hdC2, h⟩ := optCloseCap_cont qf (r3.mono (by decide)) h
+-  have r4 := stC2.room_after (need := 80) r3
+-  have bPre := ((bA1.trans bA2).trans bC1).trans bC2
+-  have hdPre : Dex.read s4 d = Dex.read s d :=
+-    hdC2.trans (hdC1.trans ((Dex.read_eq_of_memStackOr qf.pfL.vd (fA2.to_memStackOr r1.2) fun _ _ => id).trans
+-      (Dex.read_eq_of_memStackOr qf.pfL.vd (fA1.to_memStackOr room.2) fun _ _ => id)))
++    ∃ redL' redS' : Ptr,
++      (redL' = redL ∨ redL' = (Leg.read s (legPtrAt pL iL)).rawBasis) ∧
++      (redS' = redS ∨ redS' = (Leg.read s (legPtrAt pS iS)).rawBasis) ∧
++  StackStep s s' 112 ∧ Dex.read s' d = Dex.read s d ∧
++      (Market.read s' m).marketId = (Market.read s m).marketId ∧
++      (Market.read s' m).status = (Market.read s m).status ∧
++      (Market.read s' m).realizedPool = (Market.read s m).realizedPool ∧
++      (Market.read s' m).totalPosPnl = (Market.read s m).totalPosPnl ∧
++      (Market.read s' m).rawBasisLong.toNat + redL'.toNat = (Market.read s m).rawBasisLong.toNat ∧
++      (Market.read s' m).rawBasisShort.toNat + redS'.toNat = (Market.read s m).rawBasisShort.toNat ∧
++      (Market.read s' m).activeLegs.toNat +
++        (if (Leg.read s (legPtrAt pL iL)).rawBasis = redL' then 1 else 0) +
++        (if (Leg.read s (legPtrAt pS iS)).rawBasis = redS' then 1 else 0) =
++        (Market.read s m).activeLegs.toNat ∧
++      (∀ j : UInt64, j.toNat < 8 → j ≠ iL → Leg.read s' (legPtrAt pL j) = Leg.read s (legPtrAt pL j)) ∧
++      (∀ j : UInt64, j.toNat < 8 → j ≠ iS → Leg.read s' (legPtrAt pS j) = Leg.read s (legPtrAt pS j)) ∧
++      (Leg.read s' (legPtrAt pL iL)).active = (Leg.read s (legPtrAt pL iL)).active ∧
++      (Leg.read s' (legPtrAt pL iL)).market = (Leg.read s (legPtrAt pL iL)).market ∧
++      (Leg.read s' (legPtrAt pL iL)).marketId = (Leg.read s (legPtrAt pL iL)).marketId ∧
++      (Leg.read s' (legPtrAt pL iL)).posPnl = (Leg.read s (legPtrAt pL iL)).posPnl ∧
++      (Leg.read s' (legPtrAt pL iL)).side =
++        (if (Leg.read s (legPtrAt pL iL)).rawBasis = redL' then SIDE_FLAT else (Leg.read s (legPtrAt pL iL)).side) ∧
++      (Leg.read s' (legPtrAt pL iL)).rawBasis.toNat + redL'.toNat = (Leg.read s (legPtrAt pL iL)).rawBasis.toNat ∧
++      ((Leg.read s (legPtrAt pL iL)).rawBasis = redL' → (Leg.read s' (legPtrAt pL iL)).lockedMm = 0) ∧
++      (Leg.read s' (legPtrAt pS iS)).active = (Leg.read s (legPtrAt pS iS)).active ∧
++      (Leg.read s' (legPtrAt pS iS)).market = (Leg.read s (legPtrAt pS iS)).market ∧
++      (Leg.read s' (legPtrAt pS iS)).marketId = (Leg.read s (legPtrAt pS iS)).marketId ∧
++      (Leg.read s' (legPtrAt pS iS)).posPnl = (Leg.read s (legPtrAt pS iS)).posPnl ∧
++      (Leg.read s' (legPtrAt pS iS)).side =
++        (if (Leg.read s (legPtrAt pS iS)).rawBasis = redS' then SIDE_FLAT else (Leg.read s (legPtrAt pS iS)).side) ∧
++      (Leg.read s' (legPtrAt pS iS)).rawBasis.toNat + redS'.toNat = (Leg.read s (legPtrAt pS iS)).rawBasis.toNat ∧
++      ((Leg.read s (legPtrAt pS iS)).rawBasis = redS' → (Leg.read s' (legPtrAt pS iS)).lockedMm = 0)
++  := by
++  obtain ⟨u, _, _, _, _, adlL', adlS', redL', redS', fr, -, -, h, facts⟩ :=
++    TypedKernelInvPfl.reduction_prefix (room.mono (by decide)) h
++  have hcL := facts.x_cases
++  have hcS := facts.y_cases
++  have hLeML : redL'.toNat ≤ (s.readU64 (m + Market.rawBasisLongOff)).toNat :=
++    UInt64.le_iff_toNat_le.mp facts.x_le_mkt
++  have hLeMS : redS'.toNat ≤ (s.readU64 (m + Market.rawBasisShortOff)).toNat :=
++    UInt64.le_iff_toNat_le.mp facts.y_le_mkt
++  have hLeLL : redL'.toNat ≤ (Leg.read s (legPtrAt pL iL)).rawBasis.toNat :=
++    UInt64.le_iff_toNat_le.mp facts.x_le_leg
++  have hLeLS : redS'.toNat ≤ (Leg.read s (legPtrAt pS iS)).rawBasis.toNat :=
++    UInt64.le_iff_toNat_le.mp facts.y_le_leg
++  obtain ⟨rfl, rfl, rfl, rfl, -, -, -, -, -, -, -, -⟩ := facts
++  have memPre := fr.to_memStackOr room.2
++  have bPre := BookReadPres.of_stack qf memPre
++  have hdPre : Dex.read u d = Dex.read s d := Dex.read_eq_of_memStackOr qf.pfL.vd memPre fun _ _ => id
++  have r4 : StackRoom u 80 := fr.room_after (need := 80) room
++  unfold TypedKernelInvPfl.reductionTail at h
+   obtain ⟨_, s5a, h1, h⟩ := (bind_ok_iff ..).mp h
+   obtain ⟨_, s5b, h2, h⟩ := (bind_ok_iff ..).mp h
+   obtain ⟨_, s5c, h3, h⟩ := (bind_ok_iff ..).mp h
+@@ -122,42 +111,46 @@ theorem bilateralReduceCore_book {d m pL pS iL iS qty redL redS cur : Ptr} {s s'
+   obtain ⟨_, s5e, h5, h⟩ := (bind_ok_iff ..).mp h
+   obtain ⟨_, s5, h6, h⟩ := (bind_ok_iff ..).mp h
+   have hMw : (do
+-      Market.set_oiLong m (oiL - qty)
+-      Market.set_oiShort m (oiS - qty)
+-      Market.set_rawBasisLong m (rMktL - redL)
+-      Market.set_rawBasisShort m (rMktS - redS)
++      Market.set_oiLong m (s.readU64 (m + Market.oiLongOff) - qty)
++      Market.set_oiShort m (s.readU64 (m + Market.oiShortOff) - qty)
++      Market.set_rawBasisLong m (s.readU64 (m + Market.rawBasisLongOff) - redL')
++      Market.set_rawBasisShort m (s.readU64 (m + Market.rawBasisShortOff) - redS')
+       Market.set_adlLong m adlL'
+-      Market.set_adlShort m adlS' : SolanaM Unit) s4 = .ok () s5 := by
++      Market.set_adlShort m adlS' : SolanaM Unit) u = .ok () s5 := by
+     simp only [bind_ok_iff]
+     exact ⟨(), s5a, h1, (), s5b, h2, (), s5c, h3, (), s5d, h4, (), s5e, h5, h6⟩
+   obtain ⟨stM, hdM, hmM, hlM1, hlM2⟩ := mktWrite_book qf r4.2 hMw
+   have r5 := stM.room_after (need := 80) r4
+   obtain ⟨_, s6, hDL, hDS⟩ := (bind_ok_iff ..).mp h
+-  have hLeLL5 : redL.toNat ≤ (Leg.read s5 (legPtrAt pL iL)).rawBasis.toNat := by
+-    rw [hlM1 iL hiL, bPre.legs1 iL hiL, hRLLEq]
++  have hLeLL5 : redL'.toNat ≤ (Leg.read s5 (legPtrAt pL iL)).rawBasis.toNat := by
++    rw [hlM1 iL hiL, bPre.legs1 iL hiL]
+     exact hLeLL
+   obtain ⟨dLd, dLmid, dLst, dLpool, dLrl, dLrs, dLpnl, dLact, dLlact, dLlmkt, dLlmid, dLlpnl, dLlside,
+       dLlraw, dLllock, dLoth⟩ := debitLegRaw_book qf.pfL hiL (r5.mono (by decide)) hLeLL5 hDL
+   obtain ⟨stDL, hDLo⟩ := quad_rawLeg_other (side := none) qf hiL (r5.mono (by decide)) hDL
+   have r6 := stDL.room_after (need := 40) r5
+-  have hLeLS6 : redS.toNat ≤ (Leg.read s6 (legPtrAt pS iS)).rawBasis.toNat := by
+-    rw [hDLo iS hiS, hlM2 iS hiS, bPre.legs2 iS hiS, hRLSEq]
++  have hLeLS6 : redS'.toNat ≤ (Leg.read s6 (legPtrAt pS iS)).rawBasis.toNat := by
++    rw [hDLo iS hiS, hlM2 iS hiS, bPre.legs2 iS hiS]
+     exact hLeLS
+   obtain ⟨dSd, dSmid, dSst, dSpool, dSrl, dSrs, dSpnl, dSact, dSlact, dSlmkt, dSlmid, dSlpnl, dSlside,
+       dSlraw, dSllock, dSoth⟩ := debitLegRaw_book qf.pfS hiS r6 hLeLS6 hDS
+   obtain ⟨stDS, hDSo⟩ := quad_rawLeg_other (side := none) qf.swap hiS r6 hDS
+-  refine ⟨((((((stA1.trans stA2).trans stC1).trans stC2).trans stM).trans stDL).trans stDS).mono (by decide),
++  refine ⟨redL', redS', hcL, hcS, (((fr.stack.trans stM).trans stDL).trans stDS).mono (by decide),
+     dSd.trans (dLd.trans (hdM.trans hdPre)),
+     dSmid.trans (dLmid.trans ((congrArg Market.marketId hmM).trans bPre.mid)),
+     dSst.trans (dLst.trans ((congrArg Market.status hmM).trans bPre.status)),
+     dSpool.trans (dLpool.trans ((congrArg Market.realizedPool hmM).trans bPre.pool)),
+     dSpnl.trans (dLpnl.trans ((congrArg Market.totalPosPnl hmM).trans bPre.pnl)),
+     by
+-      rw [dSrl, dLrl, hmM, hRMLEq]
++      rw [dSrl, dLrl, hmM]
++      change (s.readU64 (m + Market.rawBasisLongOff) - redL').toNat + redL'.toNat =
++        (s.readU64 (m + Market.rawBasisLongOff)).toNat
+       rw [u64_sub_toNat hLeML]
+       omega,
+     by
+-      rw [dSrs, dLrs, hmM, hRMSEq]
++      rw [dSrs, dLrs, hmM]
++      change (s.readU64 (m + Market.rawBasisShortOff) - redS').toNat + redS'.toNat =
++        (s.readU64 (m + Market.rawBasisShortOff)).toNat
+       rw [u64_sub_toNat hLeMS]
+       omega,
+     by
+@@ -173,7 +166,7 @@ theorem bilateralReduceCore_book {d m pL pS iL iS qty redL redS cur : Ptr} {s s'
+     by rw [hDSo iL hiL, dLlpnl, hlM1 iL hiL, bPre.legs1 iL hiL],
+     by rw [hDSo iL hiL, dLlside, hlM1 iL hiL, bPre.legs1 iL hiL],
+     by
+-      rw [hDSo iL hiL, dLlraw, hlM1 iL hiL, bPre.legs1 iL hiL, hRLLEq]
++      rw [hDSo iL hiL, dLlraw, hlM1 iL hiL, bPre.legs1 iL hiL]
+       omega,
+     fun he => by
+       rw [hDSo iL hiL]
+@@ -186,7 +179,7 @@ theorem bilateralReduceCore_book {d m pL pS iL iS qty redL redS cur : Ptr} {s s'
+     by rw [dSlpnl, hDLo iS hiS, hlM2 iS hiS, bPre.legs2 iS hiS],
+     by rw [dSlside, hDLo iS hiS, hlM2 iS hiS, bPre.legs2 iS hiS],
+     by
+-      rw [dSlraw, hDLo iS hiS, hlM2 iS hiS, bPre.legs2 iS hiS, hRLSEq]
++      rw [dSlraw, hDLo iS hiS, hlM2 iS hiS, bPre.legs2 iS hiS]
+       omega,
+     fun he => dSllock (by
+       rw [hDLo iS hiS, hlM2 iS hiS, bPre.legs2 iS hiS]
+diff --git a/Percolator/Verify/AbstractWindDownBookTradeFrame.lean b/Percolator/Verify/AbstractWindDownBookTradeFrame.lean
+index e42f69f01..834780fe3 100644
+--- a/Percolator/Verify/AbstractWindDownBookTradeFrame.lean
++++ b/Percolator/Verify/AbstractWindDownBookTradeFrame.lean
+@@ -135,7 +135,7 @@ private theorem bilat_f {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (hi
+     (lo : 112 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
+     SymExec.SymFrame (QW Q) s s' ∧ StackStep s s' 112 := by
+-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
++  obtain ⟨u, _, _, _, _, _, _, _, _, fr, _, _, tail, -⟩ :=
+     TypedKernelInvPfl.reduction_prefix (⟨by omega, hHi⟩ : StackRoom s 32) h
+   obtain ⟨t1, fm1, st1, rest⟩ := mktW_f qf tail
+   obtain ⟨_, t2, d1, d2⟩ := (bind_ok_iff ..).mp rest
+diff --git a/Percolator/Verify/ConjAssumption.lean b/Percolator/Verify/ConjAssumption.lean
+new file mode 100644
+index 000000000..70f022e39
+--- /dev/null
++++ b/Percolator/Verify/ConjAssumption.lean
+@@ -0,0 +1,37 @@
++/-
++  Percolator.Verify.ConjAssumption
++  `conj_assumption`: close a goal with a conjunct of a local hypothesis, whatever the
++  conjunction nesting (used on `svm_symexec` guard facts, whose `&&` chains vary per branch).
++-/
++import Lean
++
++namespace Percolator.Verify.ConjAssumption
++
++open Lean Meta Elab Tactic in
++/-- Search the conjuncts of a hypothesis (up to depth `fuel`) for one defeq to `goal`. -/
++def conjFind : Nat → Expr → Expr → Expr → MetaM (Option Expr)
++  | 0, _, _, _ => return none
++  | fuel + 1, goal, pf, ty => do
++    let ty ← whnfR (← instantiateMVars ty)
++    if ← isDefEq ty goal then return some pf
++    if ty.isAppOfArity ``And 2 then
++      let a := ty.appFn!.appArg!
++      let b := ty.appArg!
++      if let some r ← conjFind fuel goal (mkApp3 (mkConst ``And.left) a b pf) a then
++        return some r
++      return ← conjFind fuel goal (mkApp3 (mkConst ``And.right) a b pf) b
++    return none
++
++open Lean Meta Elab Tactic in
++/-- Close the goal with a conjunct of a local hypothesis, whatever the conjunction nesting. -/
++elab "conj_assumption" : tactic => withMainContext do
++  let goal ← instantiateMVars (← getMainTarget)
++  for d in ← getLCtx do
++    if d.isImplementationDetail then continue
++    unless ← isProp d.type do continue
++    if let some pf ← conjFind 12 goal d.toExpr d.type then
++      closeMainGoal `conj_assumption pf
++      return
++  throwError "conj_assumption: no conjunct matches {goal}"
++
++end Percolator.Verify.ConjAssumption
+diff --git a/Percolator/Verify/TypedAdlBilateralReduce.lean b/Percolator/Verify/TypedAdlBilateralReduce.lean
+index a76a95101..d8bce7a8f 100644
+--- a/Percolator/Verify/TypedAdlBilateralReduce.lean
++++ b/Percolator/Verify/TypedAdlBilateralReduce.lean
+@@ -56,6 +56,31 @@ private theorem remCap_cont {rem oi raw : UInt64} {s t u : SvmState} {rest : Sol
+     cases h1
+     exact h2
+ 
++/-- Post-ADL effective-reduction selection step (#236/#237): a remainder with a positive close cap
++    keeps the requested reduction `red`. -/
++private theorem pick_step (rem other oi raw red full : UInt64) (s : SvmState) (hadl : oi ≤ raw)
++    (hPos : rem > 0 → 0 < (legCloseCapVal rem oi raw).toNat) (room : StackRoom s 8) :
++    ∃ t, StackStep s t 8 ∧ MemStackOr s t (fun _ => False) ∧
++      ∀ {k : UInt64 → SolanaM Unit} {u : SvmState}, k red t = .ok () u →
++      ((do
++        let v ←
++          if true && rem > 0 then
++            let cap ← legCloseCap rem oi raw
++            if other > 0 then
++              SolanaM.require (cap > 0) PErr.invalidParams
++              pure red
++            else if cap == 0 then
++              pure full
++            else
++              pure red
++          else
++            pure red
++        k v) : SolanaM Unit) s = .ok () u := by
++  by_cases h0 : rem > 0
++  · obtain ⟨t, hcap, hst, hmem, _, _⟩ := legCloseCap_adl_ok rem oi raw s hadl room
++    exact ⟨t, hst, hmem, fun hk => pick_red_pos h0 hcap (UInt64.lt_iff_toNat_lt.mpr (hPos h0)) hk⟩
++  · exact ⟨s, step_zero, MemStackOr.refl _ _, fun hk => pick_red_zero h0 hk⟩
++
+ private theorem word_of_nat {x : UInt64} {n : Nat} (h : x.toNat = n) : x = UInt64.ofNat n := by
+   rw [← h]
+   exact UInt64.ofNat_toNat.symm
+@@ -135,24 +160,25 @@ theorem bilateralReduceCore_adl_exists {d m pL pS : Ptr} (qf : QuadFrame d m pL
+   have hReq1 : (decide (qty ≤ M.oiLong) && decide (qty ≤ M.oiShort) && decide (redL > 0) &&
+       decide (redS > 0) && decide (M.rawBasisLong ≥ redL) && decide (M.rawBasisShort ≥ redS)) = true := by
+     simp [hqOiL, hqOiS, UInt64.lt_iff_toNat_lt, hRedLPos, hRedSPos, hRedLMkt, hRedSMkt]
+-  have hReq2 : (decide (LL.rawBasis ≥ redL) && decide (LS.rawBasis ≥ redS)) = true := by
+-    simp [hRedLLeg, hRedSLeg]
++  have hReq2 : (decide (LL.rawBasis ≥ redL) && decide (LS.rawBasis ≥ redS) &&
++      decide (M.rawBasisLong ≥ LL.rawBasis) && decide (M.rawBasisShort ≥ LS.rawBasis)) = true := by
++    simp [hRedLLeg, hRedSLeg, hMktL, hMktS]
+   have hReq3 : (decide (M.oiLong - qty ≤ M.rawBasisLong - redL) &&
+       decide (M.oiShort - qty ≤ M.rawBasisShort - redS)) = true := by
+     simp [hPostAdlL, hPostAdlS]
+-  obtain ⟨sA, hAdlL, spA, mA, _, _⟩ :=
+-    deriveAdlU64_adl_ok (M.oiLong - qty) (M.rawBasisLong - redL) s hPostAdlL (room.mono (by omega))
++  obtain ⟨sA, spA, mA, hPickL⟩ :=
++    pick_step (LL.rawBasis - redL) (LS.rawBasis - redS) (M.oiLong - qty) (M.rawBasisLong - redL) redL
++      LL.rawBasis s hPostAdlL hRemL (room.mono (by omega))
+   have roomA : StackRoom sA 104 := spA.room_after room
+-  obtain ⟨sB, hAdlS, spB, mB, _, _⟩ :=
+-    deriveAdlU64_adl_ok (M.oiShort - qty) (M.rawBasisShort - redS) sA hPostAdlS (roomA.mono (by omega))
++  obtain ⟨sB, spB, mB, hPickS⟩ :=
++    pick_step (LS.rawBasis - redS) (LL.rawBasis - redL) (M.oiShort - qty) (M.rawBasisShort - redS) redS
++      LS.rawBasis sA hPostAdlS hRemS (roomA.mono (by omega))
+   have roomB : StackRoom sB 96 := spB.room_after roomA
+-  obtain ⟨sC, hRCapL, spC, mC⟩ :=
+-    remCap_step (LL.rawBasis - redL) (M.oiLong - qty) (M.rawBasisLong - redL) sB hPostAdlL hRemL
+-      (roomB.mono (by omega))
++  obtain ⟨sC, hAdlL, spC, mC, _, _⟩ :=
++    deriveAdlU64_adl_ok (M.oiLong - qty) (M.rawBasisLong - redL) sB hPostAdlL (roomB.mono (by omega))
+   have roomC : StackRoom sC 88 := spC.room_after roomB
+-  obtain ⟨sD, hRCapS, spD, mD⟩ :=
+-    remCap_step (LS.rawBasis - redS) (M.oiShort - qty) (M.rawBasisShort - redS) sC hPostAdlS hRemS
+-      (roomC.mono (by omega))
++  obtain ⟨sD, hAdlS, spD, mD, _, _⟩ :=
++    deriveAdlU64_adl_ok (M.oiShort - qty) (M.rawBasisShort - redS) sC hPostAdlS (roomC.mono (by omega))
+   have roomD : StackRoom sD 80 := spD.room_after roomC
+   have sp0D : StackStep s sD 32 := ((spA.trans spB).trans spC).trans spD
+   have m0D : MemStackOr s sD (fun _ => False) := ((mA.trans_same mB).trans_same mC).trans_same mD
+@@ -275,10 +301,11 @@ theorem bilateralReduceCore_adl_exists {d m pL pS : Ptr} (qf : QuadFrame d m pL
+       (bind_step (fieldRun Market.rawBasisLong cL.rm) (bind_step (fieldRun Market.rawBasisShort cL.rm)
+       (bind_step (guard hReq1) (bind_step (fieldRun Leg.rawBasis cL.rl)
+       (bind_step (fieldRun Leg.rawBasis cS.rl) (bind_step (guard hReq2)
+-      (bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS ?_))))))))))
+-    simp only [↓reduceIte]
+-    exact remCap_cont hRCapL (remCap_cont hRCapS (bind_step hs1 (bind_step hs2 (bind_step hs3
+-      (bind_step hs4 (bind_step hs5 (bind_step hs6 (bind_step hDebL hDebS))))))))
++      (bind_step (guard hReq3) ?_))))))))
++    refine hPickL ?_
++    refine hPickS ?_
++    exact bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS (bind_step hs1 (bind_step hs2
++      (bind_step hs3 (bind_step hs4 (bind_step hs5 (bind_step hs6 (bind_step hDebL hDebS)))))))))
+   · refine ⟨c8L_mid.rd, c8L_mid.rm, ?_, ?_, MemStackOr.refl _ _⟩
+     · simpa only [reducedHdrAdl, hnML', hnIL'] using c8L_mid.rh
+     · simpa only [reducedLegAdl, hnML', hnIL', hOrM1] using c8L_mid.rl
+diff --git a/Percolator/Verify/TypedCoreLiveOpsDischarge.lean b/Percolator/Verify/TypedCoreLiveOpsDischarge.lean
+index 9347ade92..b55deb385 100644
+--- a/Percolator/Verify/TypedCoreLiveOpsDischarge.lean
++++ b/Percolator/Verify/TypedCoreLiveOpsDischarge.lean
+@@ -1560,7 +1560,7 @@ private theorem bilat_rule {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (
+     (lo : 112 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
+     MathSpecs.StackStep s s' 112 ∧ Md s s' Q.d Q.m := by
+-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
++  obtain ⟨u, _, _, _, _, _, _, _, _, fr, _, _, tail, -⟩ :=
+     TypedKernelInvPfl.reduction_prefix (⟨by omega, hHi⟩ : MathSpecs.StackRoom s 32) h
+   unfold TypedKernelInvPfl.reductionTail at tail
+   obtain ⟨t1, st1, md1, rest⟩ := mktWrite_rule qf tail
+diff --git a/Percolator/Verify/TypedKernelInvPfl.lean b/Percolator/Verify/TypedKernelInvPfl.lean
+index bd325ba87..8141237e8 100644
+--- a/Percolator/Verify/TypedKernelInvPfl.lean
++++ b/Percolator/Verify/TypedKernelInvPfl.lean
+@@ -5,6 +5,7 @@
+   and `legSumRead_eq_chainLegSum` bridging `SvmState` leg sums to `TypedChainComposition.PflMmExact`.
+ -/
+ import Percolator.Verify.TypedKernelSpecs
++import Percolator.Verify.ConjAssumption
+ 
+ namespace Percolator.Verify.TypedKernelInvPfl
+ 
+@@ -357,19 +358,41 @@ def reductionTail (m p q i j x y slot oiL oiS rL rS adlL adlS : UInt64) : Solana
+   debitLegRaw m p i x slot
+   debitLegRaw m q j y slot
+ 
++/-- What the guards of `bilateralReduceCore` establish about the market writes and the effective
++    reductions `x'`/`y'` it debits (#236/#237): `x'` is the requested `x`, or the whole leg
++    `rawBasis` when the counterparty closes in full and this remainder has `legCloseCap = 0`. -/
++structure ReductionFacts (s : SvmState) (m p q i j qty x y x' y' oiL oiS rL rS : UInt64) : Prop where
++  oiL_eq : oiL = s.readU64 (m + Market.oiLongOff) - qty
++  oiS_eq : oiS = s.readU64 (m + Market.oiShortOff) - qty
++  rL_eq : rL = s.readU64 (m + Market.rawBasisLongOff) - x'
++  rS_eq : rS = s.readU64 (m + Market.rawBasisShortOff) - y'
++  oiL_le : oiL ≤ rL
++  oiS_le : oiS ≤ rS
++  x_cases : x' = x ∨ x' = s.readU64 (legPtrAt p i + Leg.rawBasisOff)
++  y_cases : y' = y ∨ y' = s.readU64 (legPtrAt q j + Leg.rawBasisOff)
++  x_le_leg : x' ≤ s.readU64 (legPtrAt p i + Leg.rawBasisOff)
++  y_le_leg : y' ≤ s.readU64 (legPtrAt q j + Leg.rawBasisOff)
++  x_le_mkt : x' ≤ s.readU64 (m + Market.rawBasisLongOff)
++  y_le_mkt : y' ≤ s.readU64 (m + Market.rawBasisShortOff)
++
+ theorem reduction_prefix {m p q i j qty x y slot : UInt64} {req : Bool} {s t : SvmState} (room : StackRoom s 32)
+     (run : bilateralReduceCore m p q i j qty x y slot req s = .ok () t) :
+-    ∃ u oiL oiS rL rS adlL adlS, AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
+-      adlL ≤ ADL_ONE ∧ adlS ≤ ADL_ONE ∧ reductionTail m p q i j x y slot oiL oiS rL rS adlL adlS u = .ok () t := by
++    ∃ u oiL oiS rL rS adlL adlS x' y', AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
++      adlL ≤ ADL_ONE ∧ adlS ≤ ADL_ONE ∧ reductionTail m p q i j x' y' slot oiL oiS rL rS adlL adlS u = .ok () t ∧
++      ReductionFacts s m p q i j qty x y x' y' oiL oiS rL rS := by
+   unfold bilateralReduceCore at run
+   simp only [← reductionTail.eq_def] at run
+   svm_symexec +split run using [deriveAdl_frame, closeCap_frame]
+-  all_goals exact ⟨_, _, _, _, _, _, _, by svm_step_compose, by assumption, by assumption, run⟩
++  all_goals exact ⟨_, _, _, _, _, _, _, _, _, by svm_step_compose, by assumption, by assumption, run,
++    ⟨by rfl, by rfl, by rfl, by rfl, by conj_assumption, by conj_assumption,
++     by first | exact Or.inl rfl | exact Or.inr rfl, by first | exact Or.inl rfl | exact Or.inr rfl,
++     by first | conj_assumption | exact UInt64.le_refl _, by first | conj_assumption | exact UInt64.le_refl _,
++     by conj_assumption, by conj_assumption⟩⟩
+ theorem bilateralReduceCore_preserves_inv {d m pL pS : Ptr} (pfL : PFrame d m pL) (pfS : PFrame d m pS)
+     (hLS : spansDisjoint pL PflOff.size pS PflOff.size) {slotL slotS : UInt64} (hiL : slotL.toNat < 8)
+     (hiS : slotS.toNat < 8) {qty redL redS cur : UInt64} {req : Bool} (s s' : SvmState) (hSp : StackRoom s 112)
+     (h : bilateralReduceCore m pL pS slotL slotS qty redL redS cur req s = .ok () s') : BilatInv d m pL pS s s' := by
+-  obtain ⟨u, _, _, _, _, _, _, fr, long, short, tail⟩ := reduction_prefix (hSp.mono (by decide)) h
++  obtain ⟨u, _, _, _, _, _, _, _, _, fr, long, short, tail, -⟩ := reduction_prefix (hSp.mono (by decide)) h
+   exact reduceTail_of_ctx pfL pfS hLS hiL hiS s u s' (Ctx.init.stackOnly (pfL.leg hiL) (fr.to_memStackOr hSp.2))
+     (fr.stack.room_after hSp) ⟨long, short⟩ tail
+ 
+diff --git a/Percolator/Verify/TypedMarketSumsT3.lean b/Percolator/Verify/TypedMarketSumsT3.lean
+index 76ca117a9..d858f7614 100644
+--- a/Percolator/Verify/TypedMarketSumsT3.lean
++++ b/Percolator/Verify/TypedMarketSumsT3.lean
+@@ -210,7 +210,7 @@ private theorem bilat_rule {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (
+     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
+     StackStep s s' 112 ∧ Md s s' Q.d Q.m := by
+   refine Md.of_pair ?_
+-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
++  obtain ⟨u, _, _, _, _, _, _, _, _, fr, _, _, tail, -⟩ :=
+     TypedKernelInvPfl.reduction_prefix (⟨by omega, hHi⟩ : StackRoom s 32) h
+   unfold TypedKernelInvPfl.reductionTail at tail
+   obtain ⟨t1, st1, md1, rest⟩ := mktWrite_rule qf tail
+diff --git a/Percolator/Verify/TypedOiLeRawTradeRules.lean b/Percolator/Verify/TypedOiLeRawTradeRules.lean
+index ee6062438..c7c57ccd9 100644
+--- a/Percolator/Verify/TypedOiLeRawTradeRules.lean
++++ b/Percolator/Verify/TypedOiLeRawTradeRules.lean
+@@ -152,19 +152,18 @@ theorem mktWrite_oi_rule {β : Type} {oiL oiS rL rS adlL adlS : UInt64} {k : Sol
+ 
+ private theorem reduction_prefix_oi {m p q i j qty x y slot : UInt64} {req : Bool} {s t : SvmState}
+     (room : StackRoom s 32) (run : bilateralReduceCore m p q i j qty x y slot req s = .ok () t) :
+-    ∃ u oiL oiS rL rS adlL adlS, AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
++    ∃ u oiL oiS rL rS adlL adlS x' y', AccountFrameAuto.StepFrame (fun _ => False) 32 s u ∧
+       oiL ≤ rL ∧ oiS ≤ rS ∧
+-      TypedKernelInvPfl.reductionTail m p q i j x y slot oiL oiS rL rS adlL adlS u = .ok () t := by
+-  unfold bilateralReduceCore at run
+-  simp only [← TypedKernelInvPfl.reductionTail.eq_def] at run
+-  svm_symexec +split run using [deriveAdl_frame, closeCap_frame]
+-  all_goals exact ⟨_, _, _, _, _, _, _, by svm_step_compose, hreq_2.1, hreq_2.2, run⟩
++      TypedKernelInvPfl.reductionTail m p q i j x' y' slot oiL oiS rL rS adlL adlS u = .ok () t := by
++  obtain ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, -, -, tail, facts⟩ :=
++    TypedKernelInvPfl.reduction_prefix room run
++  exact ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, facts.oiL_le, facts.oiS_le, tail⟩
+ 
+ theorem bilat_oi_rule {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (hi : i.toNat < 8) (hj : j.toNat < 8)
+     (lo : 112 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
+     StackStep s s' 112 ∧ OiStep s s' Q.m := by
+-  obtain ⟨u, _, _, _, _, _, _, fr, hL, hS, tail⟩ :=
++  obtain ⟨u, _, _, _, _, _, _, _, _, fr, hL, hS, tail⟩ :=
+     reduction_prefix_oi (⟨by omega, hHi⟩ : StackRoom s 32) h
+   unfold TypedKernelInvPfl.reductionTail at tail
+   obtain ⟨t1, st1, mk1, rest⟩ := mktWrite_oi_rule qf tail
+diff --git a/Percolator/Verify/TypedOp23SettledSpMeta2.lean b/Percolator/Verify/TypedOp23SettledSpMeta2.lean
+index 935605d7e..d77be5127 100644
+--- a/Percolator/Verify/TypedOp23SettledSpMeta2.lean
++++ b/Percolator/Verify/TypedOp23SettledSpMeta2.lean
+@@ -157,11 +157,37 @@ private theorem spMeta_sideCapAndRedU64 (a b c d : UInt64) :
+     | with_reducible apply spMeta_mulDiv64
+     | with_reducible apply spMeta_mulDiv64Ceil
+ 
++/-- The straight-line write tail of `bilateralReduceCore` (`TypedKernelInvPfl.reductionTail`). -/
++private theorem spMeta_reductionTail (m p q i j x y slot oiL oiS rL rS adlL adlS : UInt64) :
++    PresSpMeta (TypedKernelInvPfl.reductionTail m p q i j x y slot oiL oiS rL rS adlL adlS) := by
++  unfold TypedKernelInvPfl.reductionTail debitLegRaw
++  repeat
++    first
++    | with_reducible apply PresSpMeta.bind
++    | with_reducible apply psm_ite
++    | intro _
++    | with_reducible apply spMeta_legCloseCap
++    | with_reducible apply spMeta_syncLegMargins
++    | with_reducible apply spMeta_mulDiv64
++    | with_reducible apply spMeta_checkedSub64
++    | with_reducible apply PresSpMeta.pure
++    | with_reducible apply PresSpMeta.solPure
++    | with_reducible apply PresSpMeta.req
++    | apply spMeta_addU64At
++    | apply spMeta_subU64At
++    | apply spMeta_loadU8
++    | apply spMeta_loadU64
++    | apply spMeta_storeU8
++    | apply spMeta_storeU64
++
+ private theorem spMeta_bilateralReduceCore (m pL pS sL sS q rL rS cs : UInt64) (ab : Bool) :
+     PresSpMeta (bilateralReduceCore m pL pS sL sS q rL rS cs ab) := by
+-  unfold bilateralReduceCore deriveAdlU64 debitLegRaw
++  unfold bilateralReduceCore
++  simp only [← TypedKernelInvPfl.reductionTail.eq_def]
++  unfold deriveAdlU64
+   repeat
+     first
++    | with_reducible apply spMeta_reductionTail
+     | with_reducible apply PresSpMeta.bind
+     | with_reducible apply psm_ite
+     | intro _
+diff --git a/Percolator/Verify/TypedOpenStepTradeCore.lean b/Percolator/Verify/TypedOpenStepTradeCore.lean
+index e131ae20d..b6a1c213c 100644
+--- a/Percolator/Verify/TypedOpenStepTradeCore.lean
++++ b/Percolator/Verify/TypedOpenStepTradeCore.lean
+@@ -103,7 +103,7 @@ theorem bilateralReduceCore_equity {d m fL fS : Ptr} (qf : QuadFrame d m fL fS)
+     MktPriceBpsKEq (Market.read s' m) (Market.read s m) ∧
+     MemStackOr s s' (QuadWall d m fL fS) ∧ StackStep s s' 112 ∧
+     DebitLegPost s s' fL slotL ∧ DebitLegPost s s' fS slotS := by
+-  obtain ⟨u, oiL', oiS', rL', rS', adlL', adlS', fr, _, _, rest⟩ :=
++  obtain ⟨u, oiL', oiS', rL', rS', adlL', adlS', redL', redS', fr, _, _, rest, -⟩ :=
+     TypedKernelInvPfl.reduction_prefix (hSp.mono (by decide)) h
+   have hPreMem : MemStackOr s u (fun _ => False) := fr.toSymFrame.to_memStackOr hSp.2
+   have hL0 := equity_eq_of_memStackOr qf.pfL.vp hiL hPreMem (fun _ _ b => b)
+@@ -148,7 +148,7 @@ theorem bilateralReduceCore_equity {d m fL fS : Ptr} (qf : QuadFrame d m fL fS)
+   obtain ⟨hEqL7, hLgL7, _, hMkt7, _⟩ := debitLegRaw_equity qf.pfL hiL (hRm6.mono (by omega)) hDebL
+   obtain ⟨hMidM7, hMidL7, hEkL7, hFlL7, hSdL7⟩ := debitLegRaw_fields qf.pfL hiL (hRm6.mono (by omega)) hDebL
+   obtain ⟨_, hPrL, _, hAL7, hOL7, hMemL, hSpL, _⟩ :=
+-    debitLegRaw_pres qf.pfL hiL redL cur hActL6 (hRm6.mono (by omega)) hDebL
++    debitLegRaw_pres qf.pfL hiL redL' cur hActL6 (hRm6.mono (by omega)) hDebL
+   have hWL : MemStackOr u6 u7 (MktPflWall m fL) := hMemL.to_memStackOr hRm6.2
+   have hS7 := equity_eq_of_memStackOr qf.pfS.vp hiS hWL fun _ hx hw =>
+     hw.elim (not_inSpan_of_spansDisjoint qf.pfS.mp hx) (not_inSpan_of_spansDisjoint qf.disjLS hx)
+@@ -158,7 +158,7 @@ theorem bilateralReduceCore_equity {d m fL fS : Ptr} (qf : QuadFrame d m fL fS)
+     exact hActS
+   obtain ⟨hEqS8, hLgS8, _, hMkt8, _⟩ := debitLegRaw_equity qf.pfS hiS hRm7 hDebS
+   obtain ⟨hMidM8, hMidS8, hEkS8, hFlS8, hSdS8⟩ := debitLegRaw_fields qf.pfS hiS hRm7 hDebS
+-  obtain ⟨_, hPrS, _, hAS8, hOS8, hMemS, hSpS, _⟩ := debitLegRaw_pres qf.pfS hiS redS cur hActS7 hRm7 hDebS
++  obtain ⟨_, hPrS, _, hAS8, hOS8, hMemS, hSpS, _⟩ := debitLegRaw_pres qf.pfS hiS redS' cur hActS7 hRm7 hDebS
+   have hWS : MemStackOr u7 s' (MktPflWall m fS) := hMemS.to_memStackOr hRm7.2
+   have hL8 := equity_eq_of_memStackOr qf.pfL.vp hiL hWS fun _ hx hw =>
+     hw.elim (not_inSpan_of_spansDisjoint qf.pfL.mp hx)
+diff --git a/Percolator/Verify/TypedOracleTradeIdK.lean b/Percolator/Verify/TypedOracleTradeIdK.lean
+index 8d658fae5..19c86c9ef 100644
+--- a/Percolator/Verify/TypedOracleTradeIdK.lean
++++ b/Percolator/Verify/TypedOracleTradeIdK.lean
+@@ -190,6 +190,24 @@ theorem applyExecSpread_oracle_idk {d m fL fS : Ptr} (pfL : PFrame d m fL) (pfS
+     repeat ikO2s
+   · omega
+ 
++/-- `IdK` for `bilateralReduceCore` from `IdK` of its straight-line write tail: the guard prefix
++    (`TypedKernelInvPfl.reduction_prefix`) only touches the stack. -/
++theorem bilateralReduceCore_idk_of_tail {R : Ptr → Prop} {Q : SvmState → SvmState → Prop} (c : Cl R Q)
++    {m p q i j qty x y slot : UInt64} {req : Bool}
++    (tail : ∀ oiL oiS rL rS adlL adlS x' y' : UInt64,
++      IdK Q 80 (TypedKernelInvPfl.reductionTail m p q i j x' y' slot oiL oiS rL rS adlL adlS)) :
++    IdK Q 112 (bilateralReduceCore m p q i j qty x y slot req) := by
++  unfold IdK at *
++  intro s a s' hr hok
++  have room : StackRoom s 112 := hr (by decide)
++  obtain ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, -, -, ht, -⟩ :=
++    TypedKernelInvPfl.reduction_prefix (room.mono (by decide)) hok
++  cases a
++  obtain ⟨st2, q2⟩ := tail oiL oiS rL rS adlL adlS x' y' u () s'
++    (fun _ => fr.room_after (need := 80) room) ht
++  refine ⟨(fr.stack.trans st2).mono (by decide), c.trans (c.ofMem fun z hz => ?_) q2⟩
++  exact (fr.to_memStackOr room.2) z fun hs => hs.elim (fun hlt => absurd (c.nstack z hz) (by omega)) id
++
+ theorem bilateralReduceCore_oracle_idk {d m fL fS : Ptr}
+     (pfL : PFrame d m fL) (pfS : PFrame d m fS)
+     {slotL slotS : UInt64} (hiL : slotL.toNat < 8) (hiS : slotS.toNat < 8)
+@@ -197,14 +215,16 @@ theorem bilateralReduceCore_oracle_idk {d m fL fS : Ptr}
+     IdK (QOracle m) 128 (bilateralReduceCore m fL fS slotL slotS qty redL redS curSlot reqPos) := by
+   have c := clOracle pfL.vm
+   apply IdK.mono
+-  · unfold bilateralReduceCore Market.get_oiLong Market.get_oiShort Market.get_rawBasisLong
+-      Market.get_rawBasisShort Leg.get_rawBasis deriveAdlU64 legCloseCap
+-      Market.set_oiLong Market.set_oiShort Market.set_rawBasisLong Market.set_rawBasisShort
+-      Market.set_adlLong Market.set_adlShort
+-    repeat (first
+-      | with_reducible exact debit_oracle_idk pfL hiL
+-      | with_reducible exact debit_oracle_idk pfS hiS
+-      | ikO2s)
++  · refine bilateralReduceCore_idk_of_tail c fun _ _ _ _ _ _ _ _ => ?_
++    apply IdK.mono
++    · unfold TypedKernelInvPfl.reductionTail
++        Market.set_oiLong Market.set_oiShort Market.set_rawBasisLong Market.set_rawBasisShort
++        Market.set_adlLong Market.set_adlShort
++      repeat (first
++        | with_reducible exact debit_oracle_idk pfL hiL
++        | with_reducible exact debit_oracle_idk pfS hiS
++        | ikO2s)
++    · omega
+   · omega
+ 
+ theorem adlActive_oracle_idk {d m p : Ptr} (pf : PFrame d m p)
+diff --git a/Percolator/Verify/TypedPnlSolvent.lean b/Percolator/Verify/TypedPnlSolvent.lean
+index 19681b0c8..a144ca98c 100644
+--- a/Percolator/Verify/TypedPnlSolvent.lean
++++ b/Percolator/Verify/TypedPnlSolvent.lean
+@@ -3,6 +3,7 @@ import LeanSVM.Verify.HandlerAuto
+ import Percolator.Verify.TypedChainComposition
+ import Percolator.Verify.TypedKernelSpecs
+ import Percolator.Verify.TypedAdlSafety
++import Percolator.Verify.ConjAssumption
+ def Percolator.Verify.PureChainInvariants.sumBy (f : α → Nat) (xs : List α) := (xs.map f).sum
+ 
+ namespace Percolator.Verify.TypedPnlSolvent
+@@ -560,30 +561,58 @@ theorem active_closeLong_readback {p rawClose : UInt64} {s t : SvmState} (hp : S
+               omega
+     exact deriveAdl_respects_raw hsp hOiLe' derive
+ 
++private theorem closeCap_frame {rawB oi raw r : UInt64} {s t : SvmState} (lo : 8 ≤ s.stackSp.toNat)
++    (hi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
++    (h : legCloseCap rawB oi raw s = .ok r t) : SymExec.SymFrame (fun _ => False) s t ∧ StackStep s t 8 := by
++  have room : StackRoom s 8 := ⟨lo, hi⟩
++  svm_symexec +split h using [legCloseCap]
++  all_goals apply AccountFrameAuto.StepFrame.iff_symFrame.mp
++  all_goals first | exact .of_eq hpost _ _ | svm_step_compose
++
++/-- The two `deriveAdlU64` calls that follow the guards of `bilateralReduceCore`. -/
++private theorem checked_adl_tail {oiL oiS rL rS : UInt64} {k : UInt64 → UInt64 → SolanaM Unit}
++    {u t : SvmState} (room : StackRoom u 16) (hL : oiL ≤ rL) (hS : oiS ≤ rS)
++    (run : (deriveAdlU64 oiL rL >>= fun a => deriveAdlU64 oiS rS >>= fun b => k a b) u = .ok () t) :
++    ∃ (a b : UInt64) (sa sb : SvmState), oiL.toNat ≤ rL.toNat ∧ oiS.toNat ≤ rS.toNat ∧
++      deriveAdlU64 oiL rL u = .ok a sa ∧ deriveAdlU64 oiS rS sa = .ok b sb ∧
++      rL.toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧ rS.toNat * b.toNat ≤ oiS.toNat * ADL_ONE.toNat := by
++  obtain ⟨a, sa, deriveL, run⟩ := (bind_ok_iff _ _ _ _ _).mp run
++  obtain ⟨b, sb, deriveS, _⟩ := (bind_ok_iff _ _ _ _ _).mp run
++  have spL := room.mono (by decide : 8 ≤ 16)
++  have spS := (deriveAdlU64_spec spL deriveL).2.2.1.room_after room
++  exact ⟨a, b, sa, sb, UInt64.le_iff_toNat_le.mp hL, UInt64.le_iff_toNat_le.mp hS, deriveL, deriveS,
++    deriveAdl_respects_raw spL (UInt64.le_iff_toNat_le.mp hL) deriveL,
++    deriveAdl_respects_raw spS (UInt64.le_iff_toNat_le.mp hS) deriveS⟩
++
++/-- Checked sides of `bilateralReduceCore` over the effective reductions `redL'`/`redS'` it debits
++    (#236/#237: the requested `redL`/`redS`, or the whole leg `rawBasis` of a 0-cap remainder). -/
+ theorem bilateralReduceCore_checked_sides {m p q : Ptr} {i j qty redL redS slot : UInt64}
+-    {s t : SvmState} {requirePosRemEff : Bool} (sp : StackRoom s 16)
++    {s t : SvmState} {requirePosRemEff : Bool} (sp : StackRoom s 32)
+     (run : bilateralReduceCore m p q i j qty redL redS slot requirePosRemEff s = .ok () t) :
+     let pre := Market.read s m
+     let oiL := pre.oiLong - qty
+     let oiS := pre.oiShort - qty
+-    let rawL := pre.rawBasisLong - redL
+-    let rawS := pre.rawBasisShort - redS
+-    (pre.oiLong = pre.oiShort → oiL = oiS) ∧ oiL.toNat ≤ rawL.toNat ∧ oiS.toNat ≤ rawS.toNat ∧
+-    ∃ (a b : UInt64) (sa sb : SvmState),
+-      deriveAdlU64 oiL rawL s = .ok a sa ∧ deriveAdlU64 oiS rawS sa = .ok b sb ∧
+-      rawL.toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧
+-      rawS.toNat * b.toNat ≤ oiS.toNat * ADL_ONE.toNat := by
+-  unfold bilateralReduceCore Market.get_oiLong Market.get_oiShort Market.get_rawBasisLong
+-    Market.get_rawBasisShort Leg.get_rawBasis at run
+-  svm_peel_fast run
+-  have bounds : (Market.read s m).oiLong - qty ≤ (Market.read s m).rawBasisLong - redL ∧
+-      (Market.read s m).oiShort - qty ≤ (Market.read s m).rawBasisShort - redS := by assumption
+-  obtain ⟨a, sa, deriveL, run⟩ := (bind_ok_iff _ _ _ _ _).mp run
+-  obtain ⟨b, sb, deriveS, _⟩ := (bind_ok_iff _ _ _ _ _).mp run
+-  have spL := sp.mono (by decide : 8 ≤ 16)
+-  have spS := (deriveAdlU64_spec spL deriveL).2.2.1.room_after sp
+-  exact ⟨fun he => congrArg (· - qty) he, bounds.1, bounds.2, a, b, sa, sb, deriveL, deriveS,
+-    deriveAdl_respects_raw spL bounds.1 deriveL, deriveAdl_respects_raw spS bounds.2 deriveS⟩
++    ∃ (redL' redS' a b : UInt64) (s₀ sa sb : SvmState),
++      (redL' = redL ∨ redL' = (Leg.read s (legPtrAt p i)).rawBasis) ∧
++      (redS' = redS ∨ redS' = (Leg.read s (legPtrAt q j)).rawBasis) ∧
++      (pre.oiLong = pre.oiShort → oiL = oiS) ∧
++      oiL.toNat ≤ (pre.rawBasisLong - redL).toNat ∧ oiS.toNat ≤ (pre.rawBasisShort - redS).toNat ∧
++      oiL.toNat ≤ (pre.rawBasisLong - redL').toNat ∧ oiS.toNat ≤ (pre.rawBasisShort - redS').toNat ∧
++      deriveAdlU64 oiL (pre.rawBasisLong - redL') s₀ = .ok a sa ∧
++      deriveAdlU64 oiS (pre.rawBasisShort - redS') sa = .ok b sb ∧
++      (pre.rawBasisLong - redL').toNat * a.toNat ≤ oiL.toNat * ADL_ONE.toNat ∧
++      (pre.rawBasisShort - redS').toNat * b.toNat ≤ oiS.toNat * ADL_ONE.toNat := by
++  unfold bilateralReduceCore at run
++  svm_symexec +split run using [closeCap_frame]
++  all_goals
++    obtain ⟨a, b, sa, sb, hL, hS, dL, dS, bL, bS⟩ := checked_adl_tail
++      (by first
++        | exact MathSpecs.StackStep.room_after (need := 16) (sp.mono (by decide)) hstack
++        | exact sp.mono (by decide)) (by conj_assumption) (by conj_assumption) run
++    exact ⟨_, _, a, b, _, sa, sb, by first | exact Or.inl rfl | exact Or.inr rfl,
++      by first | exact Or.inl rfl | exact Or.inr rfl, fun he => congrArg (· - qty) he,
++      UInt64.le_iff_toNat_le.mp (by conj_assumption), UInt64.le_iff_toNat_le.mp (by conj_assumption),
++      hL, hS, dL, dS, bL, bS⟩
+ 
+ theorem typed_chain_bounty_not_claimable_maxFront5000
+     {prog dex key : Pubkey} {db : AccountDb} {keys : List Pubkey} {a : ChainAcct}
+diff --git a/Percolator/Verify/TypedPoolBucketTradeRules.lean b/Percolator/Verify/TypedPoolBucketTradeRules.lean
+index 9672c2cc6..e8d92d211 100644
+--- a/Percolator/Verify/TypedPoolBucketTradeRules.lean
++++ b/Percolator/Verify/TypedPoolBucketTradeRules.lean
+@@ -252,7 +252,7 @@ theorem bilat_rule {i j qty x y cur : UInt64} {req : Bool} (qf : Q.QF) (hi : i.t
+     (h : bilateralReduceCore Q.m (Q.p b) (Q.p !b) i j qty x y cur req s = .ok () s') :
+     StackStep s s' 112 ∧ Bd s s' Q.d Q.m := by
+   refine Bd.of_pair ?_
+-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
++  obtain ⟨u, _, _, _, _, _, _, _, _, fr, _, _, tail, -⟩ :=
+     TypedKernelInvPfl.reduction_prefix (⟨by omega, hHi⟩ : StackRoom s 32) h
+   unfold TypedKernelInvPfl.reductionTail at tail
+   obtain ⟨t1, st1, bd1, rest⟩ := mktWrite_rule qf tail
+diff --git a/Percolator/Verify/TypedReduceOnlyOffMark.lean b/Percolator/Verify/TypedReduceOnlyOffMark.lean
+index a7bf82e70..fb43536bd 100644
+--- a/Percolator/Verify/TypedReduceOnlyOffMark.lean
++++ b/Percolator/Verify/TypedReduceOnlyOffMark.lean
+@@ -528,6 +528,91 @@ private theorem bilateral_remCap_step {rem oi raw qty : UInt64} {s s' : SvmState
+       exact legCloseCap_eq_ok _ _ hoiPos s) (bind_step (guard (decide_eq_true h0)) hK)
+   · simpa only [h0, ↓reduceIte] using hK
+ 
++/-- Forward step over one effective-reduction selection of `bilateralReduceCore`
++    (`requirePosRemEff = true`, #236/#237) when the remainder `rem` is zero: it returns `red`. -/
++theorem pick_red_zero {β : Type} {rem other oi raw red full : UInt64} {k : UInt64 → SolanaM β}
++    {s t : SvmState} {r : β} (h0 : ¬ rem > 0) (hk : k red s = .ok r t) :
++    ((do
++      let v ←
++        if true && rem > 0 then
++          let cap ← legCloseCap rem oi raw
++          if other > 0 then
++            SolanaM.require (cap > 0) PErr.invalidParams
++            pure red
++          else if cap == 0 then
++            pure full
++          else
++            pure red
++        else
++          pure red
++      k v) : SolanaM β) s = .ok r t := by
++  simp only [Bool.true_and, decide_eq_true_eq, h0, ↓reduceIte]
++  exact (bind_ok_iff ..).mpr ⟨red, s, rfl, hk⟩
++
++/-- Forward step over one effective-reduction selection of `bilateralReduceCore`
++    (`requirePosRemEff = true`, #236/#237) when the remainder keeps a positive close cap:
++    it returns the requested `red`. -/
++theorem pick_red_pos {β : Type} {rem other oi raw red full c : UInt64} {k : UInt64 → SolanaM β}
++    {s u t : SvmState} {r : β} (h0 : rem > 0) (hcap : legCloseCap rem oi raw s = .ok c u) (hc : 0 < c)
++    (hk : k red u = .ok r t) :
++    ((do
++      let v ←
++        if true && rem > 0 then
++          let cap ← legCloseCap rem oi raw
++          if other > 0 then
++            SolanaM.require (cap > 0) PErr.invalidParams
++            pure red
++          else if cap == 0 then
++            pure full
++          else
++            pure red
++        else
++          pure red
++      k v) : SolanaM β) s = .ok r t := by
++  simp only [Bool.true_and, decide_eq_true_eq, h0, ↓reduceIte]
++  refine (bind_ok_iff ..).mpr ⟨c, u, hcap, ?_⟩
++  by_cases ho : other > 0
++  · simp only [ho, ↓reduceIte]
++    exact (bind_ok_iff ..).mpr ⟨(), u, (require_ok_iff ..).mpr ⟨decide_eq_true hc, rfl⟩,
++      (bind_ok_iff ..).mpr ⟨red, u, rfl, hk⟩⟩
++  · have hc0 : (c == 0) = false := beq_eq_false_iff_ne.mpr (UInt64.pos_iff_ne_zero.mp hc)
++    simp only [ho, hc0, Bool.false_eq_true, ↓reduceIte]
++    exact (bind_ok_iff ..).mpr ⟨red, u, rfl, hk⟩
++
++/-- No-ADL selection step: with `oi = raw` the remainder's close cap is the remainder itself. -/
++private theorem bilateral_pick_step {rem other oi raw qty full : UInt64} {s s' : SvmState}
++    (hle : qty ≤ rem) (hOiEq : oi - qty = raw - qty) (hqRaw : qty ≤ raw)
++    (hNoAdl : oi = raw) (hMkt : rem ≤ oi)
++    {K : UInt64 → SolanaM Unit} (hK : K qty s = .ok () s') :
++    ((do
++      let v ←
++        if true && rem - qty > 0 then
++          let cap ← legCloseCap (rem - qty) (oi - qty) (raw - qty)
++          if other > 0 then
++            SolanaM.require (cap > 0) PErr.invalidParams
++            pure qty
++          else if cap == 0 then
++            pure full
++          else
++            pure qty
++        else
++          pure qty
++      K v) : SolanaM Unit) s = .ok () s' := by
++  by_cases h0 : rem - qty > 0
++  · have h0n : 0 < (rem - qty).toNat := UInt64.lt_iff_toNat_lt.mp h0
++    have hoiPos : 0 < (raw - qty).toNat := by
++      have := UInt64.le_iff_toNat_le.mp hle
++      have := UInt64.le_iff_toNat_le.mp hMkt
++      rw [hNoAdl] at this
++      rw [MathAuto.toNat_sub_eq (UInt64.le_iff_toNat_le.mp hle)] at h0n
++      rw [MathAuto.toNat_sub_eq (UInt64.le_iff_toNat_le.mp hqRaw)]
++      omega
++    have hcap : legCloseCap (rem - qty) (oi - qty) (raw - qty) s = .ok (rem - qty) s := by
++      rw [hOiEq]
++      exact legCloseCap_eq_ok _ _ hoiPos s
++    exact pick_red_pos h0 hcap h0 hK
++  · exact pick_red_zero h0 hK
++
+ /-- `bilateralReduceCore` forward existence (with `requirePosRemEff = true`) when no ADL is active
+     (`oiLong = rawBasisLong`, `oiShort = rawBasisShort`) and `0 < qty ≤ min rLegL rLegS`. -/
+ theorem bilateralReduceCore_noAdl_exists {d m pL pS : Ptr} (qf : QuadFrame d m pL pS)
+@@ -595,8 +680,9 @@ theorem bilateralReduceCore_noAdl_exists {d m pL pS : Ptr} (qf : QuadFrame d m p
+   have hReq1 : (decide (qty ≤ M.oiLong) && decide (qty ≤ M.oiShort) && decide (qty > 0) && decide (qty > 0) &&
+       decide (M.rawBasisLong ≥ qty) && decide (M.rawBasisShort ≥ qty)) = true := by
+     simp [hqMktL, hqMktS, hqRawL, hqRawS, hqU]
+-  have hReq2 : (decide (LL.rawBasis ≥ qty) && decide (LS.rawBasis ≥ qty)) = true := by
+-    simp [hleL, hleS]
++  have hReq2 : (decide (LL.rawBasis ≥ qty) && decide (LS.rawBasis ≥ qty) &&
++      decide (M.rawBasisLong ≥ LL.rawBasis) && decide (M.rawBasisShort ≥ LS.rawBasis)) = true := by
++    simp [hleL, hleS, hNoAdlL ▸ hMktL, hNoAdlS ▸ hMktS]
+   have hOiEqL : M.oiLong - qty = M.rawBasisLong - qty := by rw [hNoAdlL]
+   have hOiEqS : M.oiShort - qty = M.rawBasisShort - qty := by rw [hNoAdlS]
+   have hReq3 : (decide (M.oiLong - qty ≤ M.rawBasisLong - qty) &&
+@@ -688,16 +774,16 @@ theorem bilateralReduceCore_noAdl_exists {d m pL pS : Ptr} (qf : QuadFrame d m p
+       debitLegRaw m pS slotS qty curSlot : SolanaM Unit) s = .ok () s8 :=
+     bind_step hs1 (bind_step hs2 (bind_step hs3 (bind_step hs4
+       (bind_step hs5 (bind_step hs6 (bind_step hDebL hDebS))))))
+-  have hStepCapS := bilateral_remCap_step hleS hOiEqS hqRawS hNoAdlS hMktS hTail
+   have run : bilateralReduceCore m pL pS slotL slotS qty qty qty curSlot true s = .ok () s8 := by
+     unfold bilateralReduceCore
+     refine bind_step (fieldRun Market.oiLong cL.rm) (bind_step (fieldRun Market.oiShort cL.rm) ?_)
+     refine bind_step (fieldRun Market.rawBasisLong cL.rm) (bind_step (fieldRun Market.rawBasisShort cL.rm) ?_)
+     refine bind_step (guard hReq1)
+       (bind_step (fieldRun Leg.rawBasis cL.rl) (bind_step (fieldRun Leg.rawBasis cS.rl) ?_))
+-    refine bind_step (guard hReq2) (bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS ?_)))
+-    simp only [↓reduceIte]
+-    exact bilateral_remCap_step hleL hOiEqL hqRawL hNoAdlL hMktL hStepCapS
++    refine bind_step (guard hReq2) (bind_step (guard hReq3) ?_)
++    refine bilateral_pick_step hleL hOiEqL hqRawL hNoAdlL hMktL ?_
++    refine bilateral_pick_step hleS hOiEqS hqRawS hNoAdlS hMktS ?_
++    exact bind_step (guard hReq3) (bind_step hAdlL (bind_step hAdlS hTail))
+   have hNML_w : UInt64.ofNat (newMarginNat (debitedLeg LL qty)
+       (debitedMkt (baseRedMkt M qty) LL qty) M.mmBps) = nML :=
+     UInt64.toNat_inj.mp (by rw [← show (baseRedMkt M qty).mmBps = M.mmBps from rfl, ← hnML, UInt64.ofNat_toNat])
+diff --git a/Percolator/Verify/TypedResolveDebtTradeCoreC0.lean b/Percolator/Verify/TypedResolveDebtTradeCoreC0.lean
+index 982c8ff2e..20fa0380e 100644
+--- a/Percolator/Verify/TypedResolveDebtTradeCoreC0.lean
++++ b/Percolator/Verify/TypedResolveDebtTradeCoreC0.lean
+@@ -28,7 +28,7 @@ theorem bilat_mk_pres {d m pL pS : Ptr} {slotL slotS qty redL redS cur : UInt64}
+   have hSt : StackStep s t 112 :=
+     (TypedPoolBucketTradeRules.bilat_rule (Q := ⟨d, m, fun b => cond b pL pS⟩) (b := true)
+       qf hiL hiS room.1 hHi h).1
+-  obtain ⟨u, _, _, _, _, _, _, fr, _, _, tail⟩ :=
++  obtain ⟨u, _, _, _, _, _, _, redL', redS', fr, _, _, tail, facts⟩ :=
+     TypedKernelInvPfl.reduction_prefix ⟨by
+       have := room.1
+       omega, hHi⟩ h
+@@ -49,11 +49,11 @@ theorem bilat_mk_pres {d m pL pS : Ptr} {slotL slotS qty redL redS cur : UInt64}
+     by
+       rw [hSp1]
+       exact hHiU⟩
+-  have hLeL : redL.toNat ≤ (Leg.read s1 (legPtrAt pL slotL)).rawBasis.toNat := by
++  have hLeL : redL'.toNat ≤ (Leg.read s1 (legPtrAt pL slotL)).rawBasis.toNat := by
+     rw [hL01 slotL hiL, hL0 slotL hiL]
+-    exact hLeL0
+-  have hDL := debitLegRaw_debt qf.pfL hiL redL cur hRoom1 hLeL hDbL
+-  have hPresL := debitLegRaw_pres qf.pfL hiL redL cur
++    exact UInt64.le_iff_toNat_le.mp facts.x_le_leg
++  have hDL := debitLegRaw_debt qf.pfL hiL redL' cur hRoom1 hLeL hDbL
++  have hPresL := debitLegRaw_pres qf.pfL hiL redL' cur
+     (by
+       rw [hL01 slotL hiL, hL0 slotL hiL]
+       exact hActL) hRoom1 hDbL
+@@ -67,11 +67,11 @@ theorem bilat_mk_pres {d m pL pS : Ptr} {slotL slotS qty redL redS cur : UInt64}
+     legs_eq_of_memStackOr_avoid qf.pfS (hPresL.2.2.2.2.2.1.to_memStackOr hRoom1.2)
+       (fun x hx hp => hx.elim (fun hm => not_inSpan_of_spansDisjoint qf.pfS.mp hp hm)
+         (fun hl => not_inSpan_of_spansDisjoint qf.disjLS hp hl)) slotS hiS
+-  have hLeS : redS.toNat ≤ (Leg.read s2 (legPtrAt pS slotS)).rawBasis.toNat := by
++  have hLeS : redS'.toNat ≤ (Leg.read s2 (legPtrAt pS slotS)).rawBasis.toNat := by
+     rw [hS12, hS01 slotS hiS, hS0 slotS hiS]
+-    exact hLeS0
+-  have hDS := debitLegRaw_debt qf.pfS hiS redS cur hRoom2 hLeS hDbS
+-  have hPresS := debitLegRaw_pres qf.pfS hiS redS cur
++    exact UInt64.le_iff_toNat_le.mp facts.y_le_leg
++  have hDS := debitLegRaw_debt qf.pfS hiS redS' cur hRoom2 hLeS hDbS
++  have hPresS := debitLegRaw_pres qf.pfS hiS redS' cur
+     (by
+       rw [hS12, hS01 slotS hiS, hS0 slotS hiS]
+       exact hActS) hRoom2 hDbS
+diff --git a/Percolator/Verify/TypedResolveDebtTradeRulesE.lean b/Percolator/Verify/TypedResolveDebtTradeRulesE.lean
+index 30fbc1476..fed3d5498 100644
+--- a/Percolator/Verify/TypedResolveDebtTradeRulesE.lean
++++ b/Percolator/Verify/TypedResolveDebtTradeRulesE.lean
+@@ -43,23 +43,21 @@ theorem mktWrite6_debt {d m pL pS : Ptr} {oiL oiS rL rS adlL adlS : UInt64} {α
+ 
+ private theorem bilat_prefix {m pL pS slotL slotS qty redL redS cur : UInt64} {req : Bool} {s t : SvmState}
+     (room : StackRoom s 32) (h : bilateralReduceCore m pL pS slotL slotS qty redL redS cur req s = .ok () t) :
+-    ∃ u adlL' adlS',
++    ∃ u adlL' adlS' redL' redS',
+       SymExec.SymFrame (fun _ => False) s u ∧ StackStep s u 32 ∧
+-      (s.readU64 (m + Market.rawBasisLongOff) ≥ redL ∧ s.readU64 (m + Market.rawBasisShortOff) ≥ redS) ∧
+-      (s.readU64 (legPtrAt pL slotL + Leg.rawBasisOff) ≥ redL ∧
+-        s.readU64 (legPtrAt pS slotS + Leg.rawBasisOff) ≥ redS) ∧
+-      (s.readU64 (m + Market.oiLongOff) - qty ≤ s.readU64 (m + Market.rawBasisLongOff) - redL ∧
+-        s.readU64 (m + Market.oiShortOff) - qty ≤ s.readU64 (m + Market.rawBasisShortOff) - redS) ∧
+-      TypedKernelInvPfl.reductionTail m pL pS slotL slotS redL redS cur
++      (s.readU64 (m + Market.rawBasisLongOff) ≥ redL' ∧ s.readU64 (m + Market.rawBasisShortOff) ≥ redS') ∧
++      (s.readU64 (legPtrAt pL slotL + Leg.rawBasisOff) ≥ redL' ∧
++        s.readU64 (legPtrAt pS slotS + Leg.rawBasisOff) ≥ redS') ∧
++      (s.readU64 (m + Market.oiLongOff) - qty ≤ s.readU64 (m + Market.rawBasisLongOff) - redL' ∧
++        s.readU64 (m + Market.oiShortOff) - qty ≤ s.readU64 (m + Market.rawBasisShortOff) - redS') ∧
++      TypedKernelInvPfl.reductionTail m pL pS slotL slotS redL' redS' cur
+         (s.readU64 (m + Market.oiLongOff) - qty) (s.readU64 (m + Market.oiShortOff) - qty)
+-        (s.readU64 (m + Market.rawBasisLongOff) - redL) (s.readU64 (m + Market.rawBasisShortOff) - redS)
++        (s.readU64 (m + Market.rawBasisLongOff) - redL') (s.readU64 (m + Market.rawBasisShortOff) - redS')
+         adlL' adlS' u = .ok () t := by
+-  have hHi := room.2
+-  unfold bilateralReduceCore at h
+-  simp only [← TypedKernelInvPfl.reductionTail.eq_def] at h
+-  svm_symexec +split h using [deriveAdl_frame, TypedKernelInvPfl.closeCap_frame]
+-  all_goals exact ⟨_, _, _, hframe, KernelSpecs.stackStep_mono hstack (by omega),
+-    ⟨hreq.1.2, hreq.2⟩, hreq_1, hreq_2, h⟩
++  obtain ⟨u, oiL, oiS, rL, rS, adlL, adlS, x', y', fr, -, -, tail, facts⟩ :=
++    TypedKernelInvPfl.reduction_prefix room h
++  obtain ⟨rfl, rfl, rfl, rfl, hL, hS, -, -, hlL, hlS, hmL, hmS⟩ := facts
++  exact ⟨u, adlL, adlS, x', y', fr.toSymFrame, fr.stack, ⟨hmL, hmS⟩, ⟨hlL, hlS⟩, ⟨hL, hS⟩, tail⟩
+ 
+ theorem bilat_debt_step {pid : Pubkey} {c : AccountDb} {mk : Pubkey} {d m pL pS : Ptr}
+     {slotL slotS qty redL redS cur : UInt64} {req : Bool} {s t : SvmState}
+@@ -78,7 +76,7 @@ theorem bilat_debt_step {pid : Pubkey} {c : AccountDb} {mk : Pubkey} {d m pL pS
+     (h : bilateralReduceCore m pL pS slotL slotS qty redL redS cur req s = .ok () t) :
+     StackStep s t 112 ∧ TradeDebtStep pid c mk m pL pS s t := by
+   have hHi := room.2
+-  obtain ⟨u, adlL', adlS', fr0, st0, hGeM, hGeLeg, hOiLe, tail⟩ :=
++  obtain ⟨u, adlL', adlS', redL', redS', fr0, st0, hGeM, hGeLeg, hOiLe, tail⟩ :=
+     bilat_prefix ⟨by
+       have := room.1
+       omega, hHi⟩ h
+@@ -107,14 +105,14 @@ theorem bilat_debt_step {pid : Pubkey} {c : AccountDb} {mk : Pubkey} {d m pL pS
+       rw [hM0]
+       have hGe := UInt64.le_iff_toNat_le.mp hGeM.1
+       rw [u64_sub_toNat_noWrap hGe]
+-      change (s.readU64 (m + Market.rawBasisLongOff)).toNat - redL.toNat + redL.toNat =
++      change (s.readU64 (m + Market.rawBasisLongOff)).toNat - redL'.toNat + redL'.toNat =
+         (s.readU64 (m + Market.rawBasisLongOff)).toNat
+       omega)
+     (by
+       rw [hM0]
+       have hGe := UInt64.le_iff_toNat_le.mp hGeM.2
+       rw [u64_sub_toNat_noWrap hGe]
+-      change (s.readU64 (m + Market.rawBasisShortOff)).toNat - redS.toNat + redS.toNat =
++      change (s.readU64 (m + Market.rawBasisShortOff)).toNat - redS'.toNat + redS'.toNat =
+         (s.readU64 (m + Market.rawBasisShortOff)).toNat
+       omega)
+     (UInt64.le_iff_toNat_le.mp hOiLe.1) (UInt64.le_iff_toNat_le.mp hOiLe.2)
+diff --git a/Percolator/Verify/TypedTradeWire3.lean b/Percolator/Verify/TypedTradeWire3.lean
+index fede37b31..b4b2f8bb4 100644
+--- a/Percolator/Verify/TypedTradeWire3.lean
++++ b/Percolator/Verify/TypedTradeWire3.lean
+@@ -1318,7 +1318,7 @@ private theorem bilat_qrule {slotL slotS qty redL redS cur : UInt64} {reqPos : B
+     (SymExec.SymFrame Q.W s s' ∧ StackStep s s' 112 ∧ QR Q s s' ∧ AK Q s s') ∧
+       TradeCreditFlow Q.d (Q.p true) (Q.p false) s s' 0 := by
+   have room : StackRoom s 112 := ⟨hlo, hHi⟩
+-  obtain ⟨u, _, _, _, _, _, _, fr, long, short, rest⟩ := TypedKernelInvPfl.reduction_prefix (room.mono (by decide)) h
++  obtain ⟨u, _, _, _, _, _, _, _, _, fr, long, short, rest, -⟩ := TypedKernelInvPfl.reduction_prefix (room.mono (by decide)) h
+   have before := fr.toSymFrame
+   have available := fr.stack.room_after (need := 80) room
+   unfold TypedKernelInvPfl.reductionTail at rest

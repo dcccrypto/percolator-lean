@@ -1,0 +1,99 @@
+stack-up rc=0 log=/var/folders/jx/x5bpc0ys1l1705wq3lgl_l_h0000gn/T//lean-drill.ykw98n/stack-up.log
+ok   pyth.ETH.price: PriceUpdateV2 Full, price $3500
+check-stack: PASS
+[07:32:16] stack-up local: OK (log /var/folders/jx/x5bpc0ys1l1705wq3lgl_l_h0000gn/T//lean-drill.ykw98n/out/stack-up-20261221-073148.log)
+DRILL_HOME=/var/folders/jx/x5bpc0ys1l1705wq3lgl_l_h0000gn/T//lean-drill.ykw98n
+[07:32:20] drill start: NET=local rpc 127.0.0.1:28899 core eBTHQrMi launcher FJGKovXD relay CxWUsNJD feed SOL maxStaleness 300
+[07:32:20] funder 8Kx31qJB balance 9998.469 SOL
+[07:32:20] === 1. market (Launcher, FeedRelay class)
+[07:32:20] ok   1.feed-registered: feed 7UVimffx is relay-root entry 0 and launcher-registry entry 0
+[07:32:20] ok   1.market-live: market id 1 Active, maxStaleness 300, relay cfg v3 halt 0, guardian = launcher protocolOwner D3jXZHN3
+[07:32:20] === 2. participants
+[07:32:22] ok   2.deposits: alice and bob each hold 2000000000 atoms of capital
+[07:32:22] === 3. crank + open a bilateral position (alice long, bob short)
+[07:32:23] ok   3.open: market OI long 10000000 short 10000000 == 10000000 at mark 150000000
+[07:32:23] === 4. monitor baseline
+[07:32:26] monitor[baseline-all-ok] exit 0: worst=OK OK 7 WARN 0 CRIT 0 slot 173 exit 0
+[07:32:26] ok   4.monitor-clean: exit 0, worst OK
+[07:32:26] ok   4.monitor-exit-0: monitor exit code 0 (0 = every check OK)
+[07:32:26] ok   4.conservation-numbers: CONS_OK: V 4000000000 = C 3997000000 + I 0 + R 0 + F 3000000 + B 0, SPL 4000000000
+[07:32:26] === 5. HALT via ops/tools/halt-relay.mjs
+[07:32:26] ok   5.halt-wrong-signer-refused: a key that is not the guardian is refused before anything is sent (exit 3)
+[07:32:26] ok   5.halt-dry-run: default is a dry run: simulation only (exit 0)
+[07:32:26] ok   5.halt-dry-run-sent-nothing: relay cfg halt is still 0 after the dry run
+[07:32:26] ok   5.halt-cluster-guard: --cluster mainnet-beta against this RPC is refused (exit 3): REFUSED: --cluster mainnet-beta but the RPC's genesis hash is CAqsd6aCSQrFmkcL8d7q3qGVqXajuHy2ZqcuF68HyXcZ (localnet): w
+[07:32:27] ok   5.halt-sent: SetHalt(1) sent by the guardian and verified on chain (exit 0)
+[07:32:27] ok   5.relay-halted: relay cfg halt = 1 at slot 178 (halt sent at ~slot 173)
+[07:32:27] === 6. crank refused; monitor flips
+[07:32:28] ok   6.crank-refused-961: a crank on the halted relay fails on chain with 961 (feedRelay.halted); the relay never lands a price while halted
+[07:32:28] monitor[after-halt] exit 2: worst=CRIT OK 7 WARN 0 CRIT 1 slot 180 exit 2
+[07:32:28] ok   6.monitor-relay-halted: monitor: RELAY_HALTED CRIT (exit 2): FeedRelay FZSWu8ddN71gyRjKPEppDaACByNYD9d3RaViR2q1eZa is HALTED (halt=1, guardian D3jXZHN3yf7qWX5CKqwe5Hb8zf2J
+[07:32:28] monitor[after-halt-acked] exit 1: worst=WARN OK 7 WARN 1 CRIT 0 slot 180 exit 1
+[07:32:28] ok   6.monitor-ack: acknowledged halt is WARN (a known, tracked state), not an unexplained CRIT
+[07:32:28] ok   6.conservation-ok-after-halt: conservation still OK after the halt: halting touches no funds
+[07:32:28]    oracle age at halt +0: 19 slots of 300
+[07:32:28] === 7. maxStaleness lapses
+[07:33:07] monitor[stale-warn] exit 1: worst=WARN OK 7 WARN 2 CRIT 0 slot 337 exit 1
+[07:33:07] ok   7.monitor-PRICE_AGE_WARN: at age 176/300: oracle age 176 slots is 58.6% of maxStaleness 300 (warn from 165, relay heartbeat horizon included)
+[07:33:34] monitor[stale-crit] exit 2: worst=CRIT OK 7 WARN 1 CRIT 1 slot 446 exit 2
+[07:33:34] ok   7.monitor-PRICE_AGE_CRIT: at age 285/300: oracle age 285 slots is 95% of maxStaleness 300
+[07:33:39] monitor[stale-past-max] exit 2: worst=CRIT OK 7 WARN 2 CRIT 1 slot 464 exit 2
+[07:33:39] ok   7.monitor-stale-past-max: PRICE_STALE_PAST_MAX CRIT + STATE_REDUCE_ONLY WARN: oracle age 303 slots >= maxStaleness 300 (101%): opens refused, Op 14 StartWindDown is permissionless now
+[07:33:39] ok   7.open-refused-106: a new open on the stale market fails on chain with 106 (oracleStale) [oracleStale]
+[07:33:39] ok   7.close-works-while-stale: a mode-1 close of 2500000 on the stale market lands: OI 7500000/7500000 (reduce-only works, protocol guarantee)
+[07:33:39] monitor[stale-after-close] exit 2: worst=CRIT OK 7 WARN 2 CRIT 1 slot 467 exit 2
+[07:33:39] ok   7.conservation-ok-stale: conservation OK while reduce-only and after the close
+[07:33:39] === 8. Op 14 StartWindDown by a stranger
+[07:33:40] ok   8.winddown: Op 14 landed (2JUXvksQvub3): market WindDown; the instruction has 1 account and no signer
+[07:33:40] monitor[winddown] exit 1: worst=WARN OK 6 WARN 2 CRIT 0 slot 468 exit 1
+[07:33:40] ok   8.monitor-winddown: monitor: STATE_WINDDOWN WARN: market 1 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)
+[07:33:40] ok   8.conservation-ok-winddown: conservation OK in wind-down (one-sided OI allowed while legs are cleared)
+[07:33:40] === 9. users exit: Op 13 clear legs, Op 16 resolve, Op 17 claim, withdraw
+[07:33:40] ok   9.oi-zero: after Op 13 on both legs: OI 0/0, active legs 0
+[07:33:40] ok   9.resolved: market Resolved (resolvedNum 0 / resolvedDen 0)
+[07:33:40]    alice: claimResolved: legNotFound
+[07:33:40]    bob: claimResolved: legNotFound
+[07:33:40] monitor[resolved] exit 1: worst=WARN OK 6 WARN 1 CRIT 0 slot 471 exit 1
+[07:33:40] ok   9.conservation-ok-resolved: conservation OK after resolve and claims
+[07:33:41] ok   9.withdraw.alice: alice withdrew 1998500000 atoms == capital 1998500000; token balance 1998500000 of deposited 2000000000
+[07:33:41] ok   9.withdraw.bob: bob withdrew 1998500000 atoms == capital 1998500000; token balance 1998500000 of deposited 2000000000
+[07:33:41]    equity (capital+locked) before exits 1998500000/1998500000, after 0/0
+[07:33:41] monitor[final] exit 2: worst=CRIT OK 6 WARN 0 CRIT 1 slot 473 exit 2
+[07:33:41] ok   9.final-conservation: final: C+I+R+F+B = V = 3000000 <= SPL 3000000 (surplus 0); 1 markets, 2 portfolios [slot 472]
+[07:33:42] ok   9.unhalt: SetHalt(0) through the tool (exit 0); relay cfg halt = 0
+[07:33:42] monitor[after-unhalt] exit 0: worst=OK OK 6 WARN 0 CRIT 0 slot 478 exit 0
+[07:33:42] ok   9.monitor-no-halt-after-unhalt: no RELAY_HALTED result for the drill market after the unhalt
+[07:33:42] ok   9.users-made-whole: alice + bob hold 3997000000 atoms of the 4000000000 deposited (the difference is trade/close fees: 3000000)
+[07:33:42] === 10. fault injection (local validator account overrides)
+[07:33:43] monitor[fault-baseline] exit 0: worst=OK OK 2 WARN 0 CRIT 0 slot 482 exit 0
+[07:33:43] ok   10.baseline: baseline before faults: exit 0
+[07:33:43] monitor[fault-dex-vaultBalance+7] exit 2: worst=CRIT OK 1 WARN 0 CRIT 2 slot 482 exit 2
+[07:33:43] ok   10.dex-vaultBalance+7: CONS_SUM CRIT (monitor exit 2): C + I + R + F + B = 4000000 but V = 4000007 (delta -7): C 1000000 I 0 R 0 F 3000000 B 0 [slot 481]
+[07:33:43] monitor[fault-dex-vaultBalance+7-restored] exit 0: worst=OK OK 2 WARN 0 CRIT 0 slot 483 exit 0
+[07:33:43] ok   10.dex-vaultBalance+7.restored: after restoring the bytes: monitor exit 0
+[07:33:47] monitor[fault-dex-totalCapital-1] exit 2: worst=CRIT OK 1 WARN 0 CRIT 2 slot 483 exit 2
+[07:33:47] ok   10.dex-totalCapital-1: CONS_SUM CRIT (monitor exit 2): C + I + R + F + B = 3999999 but V = 4000000 (delta -1): C 999999 I 0 R 0 F 3000000 B 0 [slot 494]
+[07:33:47] monitor[fault-dex-totalCapital-1-restored] exit 0: worst=OK OK 2 WARN 0 CRIT 0 slot 496 exit 0
+[07:33:47] ok   10.dex-totalCapital-1.restored: after restoring the bytes: monitor exit 0
+[07:33:47] monitor[fault-vault-token-minus-1] exit 2: worst=CRIT OK 1 WARN 0 CRIT 1 slot 496 exit 2
+[07:33:47] ok   10.vault-token-minus-1: CONS_VAULT_SHORT CRIT (monitor exit 2): SPL vault holds 3999999 but V = 4000000: the vault is SHORT by 1 [slot 495]
+[07:33:47] monitor[fault-vault-token-minus-1-restored] exit 0: worst=OK OK 2 WARN 0 CRIT 0 slot 497 exit 0
+[07:33:47] ok   10.vault-token-minus-1.restored: after restoring the bytes: monitor exit 0
+[07:33:50] monitor[fault-market-insurance+5] exit 2: worst=CRIT OK 1 WARN 0 CRIT 1 slot 497 exit 2
+[07:33:50] ok   10.market-insurance+5: CONS_MARKET_SUM CRIT (monitor exit 2): sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 508]
+[07:33:50] monitor[fault-market-insurance+5-restored] exit 0: worst=OK OK 2 WARN 0 CRIT 0 slot 510 exit 0
+[07:33:50] ok   10.market-insurance+5.restored: after restoring the bytes: monitor exit 0
+[07:33:53] monitor[fault-portfolio-capital+9] exit 2: worst=CRIT OK 1 WARN 0 CRIT 1 slot 510 exit 2
+[07:33:53] ok   10.portfolio-capital+9: CONS_CAPITAL_SUM CRIT (monitor exit 2): sum over 3 portfolios of capital + lockedMm = 1000009 but Dex.totalCapital (C) = 1000000 (delta 9) [slot 521]
+[07:33:53] monitor[fault-portfolio-capital+9-restored] exit 0: worst=OK OK 2 WARN 0 CRIT 0 slot 523 exit 0
+[07:33:53] ok   10.portfolio-capital+9.restored: after restoring the bytes: monitor exit 0
+[07:33:54] monitor[fault-launcher-elf-bitflip] exit 2: worst=CRIT OK 2 WARN 0 CRIT 1 slot 523 exit 2
+[07:33:54] ok   10.launcher-elf-bitflip: INTEG_HASH_MISMATCH CRIT (monitor exit 2): launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 96)
+[07:33:54] monitor[fault-launcher-elf-bitflip-restored] exit 0: worst=OK OK 2 WARN 0 CRIT 0 slot 524 exit 0
+[07:33:54] ok   10.launcher-elf-bitflip.restored: after restoring the bytes: monitor exit 0
+[07:33:54] monitor[fault-keeper-file-stale] exit 2: worst=CRIT OK 0 WARN 0 CRIT 2 slot 524 exit 2
+[07:33:54] ok   10.keeper-file-stale: KEEPER_FILE_STALE CRIT: health file is 400s old (crit at 120s): the keeper is down or hung (RB-1)
+[07:33:54] DRILL local: 49 ok / 0 FAILED, 23 txs
+drill rc=0 evidence=/Users/khubair/leanmig/lanes/mainnet-readiness/wt/monitor/ops/drills/evidence/local
+stopped surfpool pid 63640
+keys deleted
