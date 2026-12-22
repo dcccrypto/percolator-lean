@@ -19561,6 +19561,88 @@ pub fn test_97_issue236_adl_counterparty_dust_full_close(elf: &[u8]) {
     println!("       [t97] Issues #236 & #237 ADL 0-cap auto-clear + immediate opposite fill PASSED!");
 }
 
+/// Mirror of test 97 with the sides swapped (percolator-lean#45, builder test): a bankrupt SHORT is liquidated, the ADL hits the LONG side,
+/// the full close of a short taker leaves the long counterparty `lp_l` a 0-cap residual that must be auto-cleared in the same instruction.
+///   Short side: oi=4, raw=4, taker holds 1, other_s holds 3.   Long side: oi=4, raw=6 (after the 2-atom bankrupt-short ADL), lp_l holds 3, l_other holds 3.
+/// `taker_s` full-closes qty=1 against `lp_l`: lp_l's ceiling reduction is ceil(1*6/4)=2, rem'=1 with oi'=3, raw'=4, legCloseCap(1,3,4)=0.
+pub fn test_97b_issue236_mirror_long_counterparty_dust_full_close(elf: &[u8]) {
+    let mut e = BoringEnv::new(elf);
+    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+    let min_mm = 10u64;
+    let max_oi = 100u64;
+    send_ok(
+        &mut e.svm,
+        ix_create_market_full_ins(
+            e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+            1_000 * POS_SCALE, 1000, 500, 100, 0, 75, max_oi, 10, 50, min_mm,
+            None, 0, None, None,
+        ),
+        &e.payer,
+        &[&e.payer, &e.admin],
+    );
+    e.markets.push(mkt);
+    e.deposit_buffer(mkt, 10 * POS_SCALE);
+
+    // 2-atom short at $1,000: a rise to $1,200 is a 400 loss (> capital 250): `bk_s` is bankrupt and the exact 6->4 ADL falls on the LONG side.
+    let bk_s = e.create_trader(100 * POS_SCALE, 250);
+    let taker_s = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
+    let other_s = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
+    let lp_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
+    let l_other = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
+    let fresh_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
+
+    e.trade(mkt, &lp_l, &bk_s, 0, 2);
+    e.trade(mkt, &lp_l, &taker_s, 0, 1);
+    e.trade(mkt, &l_other, &other_s, 0, 3);
+    assert_eq!(find_leg(&e, bk_s.pfl, mkt), (2, 2));
+    assert_eq!(find_leg(&e, taker_s.pfl, mkt), (2, 1));
+    assert_eq!(find_leg(&e, other_s.pfl, mkt), (2, 3));
+    assert_eq!(find_leg(&e, lp_l.pfl, mkt), (1, 3));
+    assert_eq!(find_leg(&e, l_other.pfl, mkt), (1, 3));
+
+    let keeper = Keypair::new();
+    e.svm.airdrop(&keeper.pubkey(), 1_000_000_000).unwrap();
+    let keeper_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), 0);
+    e.update_oracle(mkt, 1_200 * POS_SCALE, 0, 0);
+    send_ok(
+        &mut e.svm,
+        ix_liquidate(e.prog_id, e.dex, mkt, bk_s.pfl, keeper_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID),
+        &e.payer,
+        &[&e.payer],
+    );
+    assert_eq!(read_u8(&e.svm, &mkt, MKT_STATUS), 0, "Market stays STATUS_ACTIVE");
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 4);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 4);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 4);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 6);
+
+    // Partial reduce on both sides leaving 0-cap dust on lp_l is still rejected with 103.
+    send_err_custom(
+        &mut e.svm,
+        ix_trade(e.prog_id, e.dex, mkt, lp_l.pfl, lp_l.kp.pubkey(), other_s.pfl, other_s.kp.pubkey(), 1, 1),
+        &e.payer,
+        &[&e.payer, &lp_l.kp, &other_s.kp],
+        103,
+        "partial reduce creating 0-cap dust on the LONG counterparty still rejected with 103",
+    );
+
+    // taker_s full-closes against lp_l: succeeds AND auto-clears lp_l's 0-cap residual in the same instruction.
+    e.trade(mkt, &lp_l, &taker_s, 1, 1);
+    assert_eq!(find_leg(&e, taker_s.pfl, mkt), (0, 0), "taker_s fully closed and freed");
+    assert_eq!(find_leg(&e, lp_l.pfl, mkt), (0, 0), "lp_l 0-cap dust auto-cleared and freed in the same ix (#237, long side)");
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 3);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 3);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 3);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 3);
+
+    // lp_l's slot is free: an opposite fill (lp_l going SHORT) succeeds without Op 13.
+    e.withdraw_all(&taker_s);
+    e.trade(mkt, &fresh_l, &lp_l, 0, 1);
+    assert_eq!(find_leg(&e, lp_l.pfl, mkt), (2, 1), "lp_l immediately opened the opposite SHORT without Op 13");
+    e.check("t97b-issue236-237-mirror-long-counterparty-dust-auto-clear");
+    println!("       [t97b] mirror: long counterparty 0-cap auto-clear + immediate opposite fill PASSED!");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -20123,5 +20205,11 @@ mod tests {
     fn boring_97_issue236_adl_counterparty_dust_full_close() {
         let e = load_elf("percolator.so");
         test_97_issue236_adl_counterparty_dust_full_close(&e);
+    }
+
+    #[test]
+    fn boring_97b_issue236_mirror_long_counterparty_dust_full_close() {
+        let e = load_elf("percolator.so");
+        test_97b_issue236_mirror_long_counterparty_dust_full_close(&e);
     }
 }
