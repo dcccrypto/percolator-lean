@@ -185,6 +185,39 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"),
     `dead shares only: sv 0 jv 0 -> re-seed ${a.reseed}, ${a.refusal}; sv 0 jv 0.2 -> re-seed ${b.reseed}, ${b.refusal ?? "lands"} ${b.shares}; sv 400 atoms claim 1000 -> re-seed ${c.reseed}, ${c.refusal ?? "lands"} ${c.shares} shares (priced at sv / 1000)`); }
 
+{ // r16d (council lean-checklist-buffertranche-r1 F4): the live value of the receipt is floor(receipt shares * buffer / pool shares), so it is 0 at a buffer of 1 atom
+  // with no direct depositor (the pool's 1000 dead shares count) while the market stays ACTIVE; the disclosure must not say the buffer is then empty
+  const all = stakerQuoteOf(cfgKey, view({ sv: 0n, claim: 0n, jv: 0n, seniorShares: 5_000n, V: 0n }), []).disclosure.join(" ");
+  const nav = (rec: bigint, buffer: bigint, tot: bigint) => (rec * buffer) / tot;
+  const rec = 1_000_000n, tot = rec + 1_000n;
+  check("u28.wiped-zero-is-not-empty-buffer", nav(rec, 1n, tot) === 0n && nav(rec, 0n, tot) === 0n && nav(rec, 3n, tot) === 2n
+    && all.includes("so it is 0 for an empty buffer and also for a buffer of a few atoms: the pool's shares include the 1000 dead shares")
+    && all.includes("with a nonzero buffer the market stays ACTIVE and the tranche's own rules refuse the deposit (1075)")
+    && !all.includes("unless direct InsuranceModule shares far outweigh") && !all.includes("the market's buffer is then empty"),
+    `receipt 1000000 of 1001000 pool shares: buffer 1 -> live value ${nav(rec, 1n, tot)}, buffer 3 -> ${nav(rec, 3n, tot)}; the disclosure says value 0 is an empty buffer or a few atoms, and the market stays ACTIVE when the buffer is nonzero`); }
+{ // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 shown, 15 once settled); the deposit stays refused (1085) against the settled junior
+  const sv = 100_000_000n, jv = 40_000_000n;
+  const qs = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv }), []), qu = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv, V: 115_000_000n }), []);
+  const us = qu.disclosure.join(" "), ss = qs.disclosure.join(" ");
+  let thrownMsg = ""; try { stakerDeposit(env, qu, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n }); } catch (e) { thrownMsg = String((e as Error).message); }
+  const built = stakerDeposit(env, qs, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n });
+  check("u29.stale-books-disclosure", qu.books.L.jv === 15_000_000n && qu.books.L.sv === sv && qu.minJunior === jv
+    && us.includes("These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle")
+    && us.includes(`The stored books do not match the buffer now: the live value of the tranche's InsuranceModule receipt is ${U(115_000_000n)} against ${U(sv + jv)} stored. Settled to the live value, the junior would be ${U(15_000_000n)} and the senior value ${U(sv)}`)
+    && us.includes("has fallen below 40.000000 (minJunior), measured after the ledger settles the buffer's charged loss")
+    && !ss.includes("The stored books do not match the buffer now") && ss.includes("These are the values the tranche has stored")
+    && built.ix.data.readBigUInt64LE(17) === jv,
+    `stored sv ${U(sv)} jv ${U(jv)}, live value ${U(115_000_000n)}: settled jv ${U(qu.books.L.jv)}; the disclosure says so (a synced view has no such line); minJunior stays ${U(qu.minJunior)} (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: ${thrownMsg ? "throws" : "builds"})`); }
+{ // r16d (F7 + F3 + F6): an ordinary staker's exit is capped at the claim share at request; payouts round down by less than one IM share plus 1 atom; the client shows limits 7, 10, 11
+  const all = stakerQuoteOf(cfgKey, view(), []).disclosure.join(" ");
+  const B = 5n, T = 3n, d = 3n, ims = (d * T) / B, paid = (ims * B) / T;   // buffer 5, pool shares 3, ledger debit 3: 1 share burned, 1 paid, short 2 against 5/3
+  check("u30.exit-cap-rounding-and-limits-text", d - paid === 2n && (d - paid) * T > B && (d - paid - 1n) * T < B
+    && all.includes("Your exit pays the smaller of the value of your shares when it lands and your claim share when you requested it (the cap): a gain that lands after your request does not raise the payout")
+    && all.includes("a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom") && !all.includes("by up to one InsuranceModule share's value")
+    && all.includes("Exit refusals that move no value: the payout is worth less than one InsuranceModule pool share (1077;") && all.includes("the ticket is early (1071) or expired (1080)")
+    && all.includes("Core refuses to close a market that has a nonzero buffer"),
+    `buffer ${B}, pool shares ${T}, debit ${d}: burns ${ims}, pays ${paid}, short ${d - paid} > ${B}/${T} = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and the re-created market`); }
+
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
 process.exit(failed ? 1 : 0);

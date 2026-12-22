@@ -23,6 +23,13 @@ created with allowFreeze 1: the issuer powers above
 created with allowFreeze 0: Core admits a quote mint with no freeze authority
 a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp
 sets minShares from a live quote
+These are the values the tranche has stored
+the smaller of the value of your shares when it lands and your claim share when you requested it
+Exit refusals that move no value
+less than one InsuranceModule share's value plus 1 atom
+Core refuses to close a market that has a nonzero buffer
+also for a buffer of a few atoms
+The stored books do not match the buffer now
 # the design record is not locked; these texts of the STAKER-RISK list and the no-real-staker sequence must still be present in it
 design: A move or burn out of the dex vault is a loss of value, not a refusal.
 design: X8 the tranche's staging account freeze

@@ -89,12 +89,12 @@ const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
 type VO = { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; allowFreeze?: number | null; decimals?: number | null; exitMode?: bigint;
-  gate?: number; foreignShares?: bigint; seniorGainBps?: bigint };
+  gate?: number; foreignShares?: bigint; seniorGainBps?: bigint; V?: bigint };
 function view(o: VO = {}) {
   const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
     exitDelay: D, exitWindow: W, exitMode: o.exitMode ?? 0n, juniorMinBps: 2000n, seniorGainBps: o.seniorGainBps ?? 8000n } as any;
   cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = cfg.jv;
-  return { cfg, V: cfg.sv + cfg.jv, foreignShares: o.foreignShares ?? 7n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
+  return { cfg, V: o.V ?? cfg.sv + cfg.jv, foreignShares: o.foreignShares ?? 7n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
 const quote = (o: VO) => stakerQuoteOf(cfgKey, view(o), []);
 const NOTICE = { jPending: 9_999_000n, jUnlock: 1_090n };
@@ -114,6 +114,8 @@ const variants = (o: VO): [string, VO][] => {
 };
 const add = (name: string, o: VO) => { for (const [suf, ov] of variants(o)) { const q = quote(ov); sc[name + suf] = { lines: q.disclosure, version: q.version, af: o.allowFreeze, notice: (o.jPending ?? 0n) > 0n, base: name, o: ov }; } };
 add("v7-af1", { allowFreeze: 1 });
+// r16d (council lean-checklist-buffertranche-r1 F5): books that differ from the buffer (a charged loss of 25 no operation has settled); named v7x so the v7 deposit-word model (V = sv + jv) skips it
+add("v7x-unsynced", { allowFreeze: 1, V: 115_000_000n });
 add("v7-af0", { allowFreeze: 0 });
 add("v7-af-unread", { allowFreeze: undefined });
 add("v7-af-null", { allowFreeze: null });
@@ -183,13 +185,18 @@ const ALL_V7 = new Set(["on a dex created with allowFreeze 1", "the quote-token 
   "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)", "Direct InsuranceModule",
   "goes to the creator once the market is final", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)",
   "a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp", "sets minShares from a live quote",
+  "These are the values the tranche has stored", "the smaller of the value of your shares when it lands and your claim share when you requested it", "Exit refusals that move no value",
+  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer", "also for a buffer of a few atoms",
   "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
   "is also refused (1069) when the junior that stays would be less than", "the 1081 refusal ends once the senior value is back at the claim, and the 1069 refusal once the junior that stays is at least", "Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final", "the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"]);
 // entries that hold for every version of the cfg, so for the v4 - v6 scenarios as well
 const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)", "Core charges to the buffer is taken from the junior first",
   "not a promise that no staker loses anything", "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)",
-  "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms"]);
+  "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
+  "These are the values the tranche has stored", "the smaller of the value of your shares when it lands and your claim share when you requested it", "Exit refusals that move no value",
+  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer"]);
 const SPECIAL: Record<string, { in: string[]; notIn: string[] }> = {
+  "The stored books do not match the buffer now": { in: Object.keys(sc).filter((s) => sc[s].base === "v7x-unsynced"), notIn: Object.keys(sc).filter((s) => sc[s].base !== "v7x-unsynced") },
   "created with allowFreeze 1: the issuer powers above": { in: v7.filter((s) => sc[s].af === 1), notIn: v7.filter((s) => sc[s].af !== 1) },
   "created with allowFreeze 0: Core admits a quote mint with no freeze authority": { in: v7.filter((s) => sc[s].af === 0), notIn: v7.filter((s) => sc[s].af !== 0) },
   "the last to withdraw from that vault": { in: v7.filter((s) => sc[s].af === 1), notIn: [] },

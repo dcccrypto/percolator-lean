@@ -1498,7 +1498,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   return credit
 
 /-- Burn the IM shares worth `outVal` and pay what IM actually paid to the payee account. IM rounds the payout down, so the
-    user may get less than `outVal`, by up to the value of one IM pool share, `buffer / totalShares` (the difference stays in the pool for the others). Returns the cash paid. -/
+    user may get less than `outVal`, by less than the value of one IM pool share plus 1 atom (`buffer / totalShares + 1`; the difference stays in the pool for the others). Returns the cash paid. -/
 @[noinline] def exitIm (accs : Ptr) (outVal : UInt64) : SolanaM UInt64 := do
   if outVal == 0 then return 0
   let cfg        ← loadU64 accs 0
