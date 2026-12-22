@@ -897,10 +897,7 @@ def sideCapAndRedU64 (oiSide rMktSide rLeg qty : UInt64) : SolanaM UInt64 := do
   SolanaM.require (red > 0 && rLeg >= red && rMktSide >= red) PErr.invalidParams
   return red
 
-/-- Shared bilateral OI + rawBasis + derived-ADL reduction for `tradeCore` (`mode = 1`).
-    When `requirePosRemEff = true` and one side closes in full leaving the counterparty with
-    a 0-cap residual (`legCloseCap rem' oi' rMkt' == 0`), auto-clears that dead residual in
-    the same instruction (Op 13 ACTIVE-path accounting) so `freeLegIfEmpty` frees the slot (#237). -/
+/-- Shared bilateral OI + rawBasis + derived-ADL reduction for `tradeCore` (`mode = 1`). -/
 def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS curSlot : UInt64)
     (requirePosRemEff : Bool) : SolanaM Unit := do
   let oiL ← Market.get_oiLong mData
@@ -913,51 +910,29 @@ def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS c
   let lpS := legPtrAt fSData slotS
   let rLegL ← Leg.get_rawBasis lpL
   let rLegS ← Leg.get_rawBasis lpS
-  SolanaM.require (rLegL >= redL && rLegS >= redS && rMktL >= rLegL && rMktS >= rLegS) PErr.invalidParams
+  SolanaM.require (rLegL >= redL && rLegS >= redS) PErr.invalidParams
   let oiL' := oiL - qty
   let oiS' := oiS - qty
-  let rMktL0 := rMktL - redL
-  let rMktS0 := rMktS - redS
-  SolanaM.require (oiL' <= rMktL0 && oiS' <= rMktS0) PErr.invalidParams
-  let rLegL' := rLegL - redL
-  let rLegS' := rLegS - redS
-  let redL' ←
-    if requirePosRemEff && rLegL' > 0 then
-      let capL ← legCloseCap rLegL' oiL' rMktL0
-      if rLegS' > 0 then
-        SolanaM.require (capL > 0) PErr.invalidParams
-        pure redL
-      else if capL == 0 then
-        pure rLegL
-      else
-        pure redL
-    else
-      pure redL
-  let redS' ←
-    if requirePosRemEff && rLegS' > 0 then
-      let capS ← legCloseCap rLegS' oiS' rMktS0
-      if rLegL' > 0 then
-        SolanaM.require (capS > 0) PErr.invalidParams
-        pure redS
-      else if capS == 0 then
-        pure rLegS
-      else
-        pure redS
-    else
-      pure redS
-  let rMktL' := rMktL - redL'
-  let rMktS' := rMktS - redS'
+  let rMktL' := rMktL - redL
+  let rMktS' := rMktS - redS
   SolanaM.require (oiL' <= rMktL' && oiS' <= rMktS') PErr.invalidParams
   let adlL' ← deriveAdlU64 oiL' rMktL'
   let adlS' ← deriveAdlU64 oiS' rMktS'
+  if requirePosRemEff then
+    let rLegL' := rLegL - redL
+    let rLegS' := rLegS - redS
+    if rLegL' > 0 then
+      SolanaM.require ((← legCloseCap rLegL' oiL' rMktL') > 0) PErr.invalidParams
+    if rLegS' > 0 then
+      SolanaM.require ((← legCloseCap rLegS' oiS' rMktS') > 0) PErr.invalidParams
   Market.set_oiLong mData oiL'
   Market.set_oiShort mData oiS'
   Market.set_rawBasisLong mData rMktL'
   Market.set_rawBasisShort mData rMktS'
   Market.set_adlLong mData adlL'
   Market.set_adlShort mData adlS'
-  debitLegRaw mData fLData slotL redL' curSlot
-  debitLegRaw mData fSData slotS redS' curSlot
+  debitLegRaw mData fLData slotL redL curSlot
+  debitLegRaw mData fSData slotS redS curSlot
 
 /-- Shared core bilateral trade execution (used identically by `Trade` and CPI-Out `TradeWithMatcher`).
     Takes 5 pointer args (`argsPtr` = `[mktKeyPtr:u64, mode:u64, qty:u64, execPrice:u64]`) so both
