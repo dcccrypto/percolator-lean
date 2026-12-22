@@ -1,5 +1,5 @@
 # RB-6 RPC provider outage / failover
-**Alerts:** `RPC_UNREACHABLE`, `RPC_FAILOVER`, `RPC_CLOCK_LAG`, `RPC_WRONG_CLUSTER`, `CONS_READ_ERROR`, `KEEPER_ERRORS_*` with RPC errors, `INDEXER_*` with RPC errors. **Who:** on call.
+**Alerts:** `RPC_UNREACHABLE`, `RPC_FAILOVER`, `RPC_CLOCK_LAG`, `RPC_WRONG_CLUSTER`, `CONS_READ_ERROR`, `CONS_NOT_CONFIRMED`, `KEEPER_ERRORS_*` with RPC errors, `INDEXER_*` with RPC errors. **Who:** on call.
 
 **Protocol guarantee:** the chain does not depend on any RPC provider. An outage blinds the monitor, keeper and indexer, not the protocol. Users on another provider (or their own node) are unaffected.
 **Operator action:** restore sight and cranking; never act on a CRIT that only one provider reports.

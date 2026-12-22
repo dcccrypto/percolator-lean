@@ -34,6 +34,14 @@ export async function checkConservation(ctx) {
   for (const { label, dex } of ctx.cfg.dexes) {
     try { const r = await oneDex(ctx, label, dex); out.push(...r); out.notEvaluated.push(...(r.notEvaluated ?? [])); }
     catch (e) { out.push(crit(C, "CONS_READ_ERROR", `${label}:${dex.slice(0, 8)}`, `could not complete the conservation check: ${e.message}`, { dex, incomplete: true })); }
+    // a COMPLETE pass (portfolio sum included) is what confirms conservation: say how long ago the last one was, by its own code (22 Dec: passes reported ok while it had not completed for hours)
+    const subj = `${label}:${dex.slice(0, 8)}`, now = ctx.opts?.now ?? Date.now(), st = state(ctx), seen = ((st.deepOkAt ??= {}), (st.firstSeenAt ??= {}));
+    st.firstSeenAt[subj] ??= now;
+    if (out.some((r) => r.code === "CONS_OK" && r.subject === subj && r.data?.deep)) st.deepOkAt[subj] = now;
+    void seen;
+    const since = (now - (st.deepOkAt[subj] ?? st.firstSeenAt[subj])) / 1000, th = ctx.cfg.thresholds;
+    if (since > th.consConfirmCritSec) out.push(crit(C, "CONS_NOT_CONFIRMED", subj, `no complete conservation pass (portfolio sum) for ${Math.round(since / 60)} min (limit ${th.consConfirmCritSec / 60} min): the vault/portfolio sum is unconfirmed`, { dex, sinceSec: Math.round(since) }));
+    else if (since > th.consConfirmWarnSec) out.push(warn(C, "CONS_NOT_CONFIRMED", subj, `no complete conservation pass (portfolio sum) for ${Math.round(since / 60)} min (limit ${th.consConfirmWarnSec / 60} min)`, { dex, sinceSec: Math.round(since) }));
   }
   if (!ctx.cfg.dexes.length) out.push(warn(C, "CONS_NO_DEX", "manifest", "manifest names no Dex: conservation was not checked"));
   return out;
