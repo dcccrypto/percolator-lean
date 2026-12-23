@@ -1,0 +1,492 @@
+diff --git a/AUDIT_CORE.md b/AUDIT_CORE.md
+index 40248f184..ef48196fa 100644
+--- a/AUDIT_CORE.md
++++ b/AUDIT_CORE.md
+@@ -164,7 +164,7 @@ Every internal helper of the typed core maps to compiled-execution specification
+ | `writeOffShortfall` | [`Kernels.lean#L697` (`writeOffShortfall`)](Percolator/Core/Kernels.lean#L697) | [`TypedKernelSpecs.lean#L1038` (`writeOffShortfall_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1038), [`AbstractBufferShortfallKernels.lean#L255` (`compiled_bankruptcy_settle_buffer_charge_exact`)](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`AbstractBufferShortfall.lean#L227` (`compiled_core21_buffer_shortfall_trace_conservation`)](Percolator/Verify/AbstractBufferShortfall.lean#L227) |
+ | `settleFirewallLoss` | [`Kernels.lean#L760` (`settleFirewallLoss`)](Percolator/Core/Kernels.lean#L760) | [`TypedKernelSpecs.lean#L1421` (`settleFirewallLoss_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1421), [`AbstractBufferShortfallKernels.lean#L112` (`compiled_bankruptcy_firewall_buffer_charge_exact`)](Percolator/Verify/AbstractBufferShortfallKernels.lean#L112) |
+ | `settleAndRefreshLeg` | [`Kernels.lean#L793` (`settleAndRefreshLeg`)](Percolator/Core/Kernels.lean#L793) | [`TypedKernelSpecs.lean#L1621` (`settleAndRefreshLeg_core`)](Percolator/Verify/TypedKernelSpecs.lean#L1621), [`TypedKernelInvMkt.lean#L180` (`settleAndRefreshLeg_preserves_inv`)](Percolator/Verify/TypedKernelInvMkt.lean#L180) |
+-| `applyExecSpread`, `creditTradeFee`, `creditLegRaw`, `debitLegRaw`, `sideCapAndRedU64` | [`Kernels.lean#L830` (`applyExecSpread`)](Percolator/Core/Kernels.lean#L830) | [`TypedTradeWire3.lean#L1281` (`spread_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L1281), [`TypedTradeWire3.lean#L1186` (`fee_flow`)](Percolator/Verify/TypedTradeWire3.lean#L1186), [`TypedKernelInvPfl.lean#L253` (`creditLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L253), [`TypedKernelInvPfl.lean#L257` (`debitLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L257), [`AbstractCensorshipBounds.lean#L234` (`sideCapAndRedU64_spec`)](Percolator/Verify/AbstractCensorshipBounds.lean#L234) |
++| `applyExecSpread`, `creditTradeFee`, `creditLegRaw`, `debitLegRaw`, `sideCapAndRedU64` | [`Kernels.lean#L830` (`applyExecSpread`)](Percolator/Core/Kernels.lean#L830) | [`TypedTradeWire3.lean#L1281` (`spread_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L1281), [`TypedTradeWire3.lean#L1186` (`fee_flow`)](Percolator/Verify/TypedTradeWire3.lean#L1186), [`TypedKernelInvPfl.lean#L253` (`creditLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L253), [`TypedKernelInvPfl.lean#L257` (`debitLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L257), [`AbstractCensorshipBounds.lean#L244` (`sideCapAndRedU64_spec`)](Percolator/Verify/AbstractCensorshipBounds.lean#L244) |
+ | `bilateralReduceCore` | [`Kernels.lean#L904` (`bilateralReduceCore`)](Percolator/Core/Kernels.lean#L904) | [`TypedKernelInvPfl.lean#L391` (`bilateralReduceCore_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L391) |
+ | `tradeCore` (`@[noinline]`), `legCloseCapU64`, `tradeNettedCore` (`@[noinline]`) | [`Kernels.lean#L965` (`tradeCore`)](Percolator/Core/Kernels.lean#L965) | [`TypedTradeWire3.lean#L1458` (`tradeCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1458), [`TypedTradeWire3.lean#L232` (`legCloseCapU64_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L232), [`TypedTradeWire3.lean#L1511` (`tradeNettedCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1511) |
+ | `applySidePay` | [`SimpleOps.lean#L152` (`applySidePay`)](Percolator/Core/SimpleOps.lean#L152) | [`TypedAdlSafety.lean#L83` (`applySidePay_usd_roundtrip_bleed_bound`)](Percolator/Verify/TypedAdlSafety.lean#L83) |
+diff --git a/INVARIANTS.md b/INVARIANTS.md
+index f1f42fce1..9dd9db89e 100644
+--- a/INVARIANTS.md
++++ b/INVARIANTS.md
+@@ -108,10 +108,10 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
+ | 4 | **Frozen authorities:** `Dex.quoteMint`, `vaultPda`; per-market `oracleAuth`, `insuranceAuth`, `bufferAuth`, `rewardRecipient` never change (or the market is retired). | `w.Frozen` (= `AuthFrozen`) in [`TypedComposition.programAgaveTrace_preserves_globalInv`](Percolator/Verify/TypedComposition.lean#L51) | A | Program bytecode immutability is not modeled. | — |
+ | 5 | **Frozen market rules (F-03):** the 10 fields `imBps, mmBps, liqFeeBps, tradeFeeBps, maxMoveBps, maxOi, minMm, fundingCfg, maxStaleness, maxFrontBps` never change across all 21 live opcodes (or the market is retired). 21 live opcodes `0,2,4–14,16,17,19,21–25`; the rest rejected. | [`TypedFrozenAndGenesis.market_rules_frozen_trace_unconditional`](Percolator/Verify/TypedFrozenAndGenesis.lean#L151), [`TypedFrozenAndGenesis.live_code_iff_not_dead`](Percolator/Verify/TypedFrozenAndGenesis.lean#L23), [`TypedFrozenAndGenesis.all_opcodes_dispatched_and_covered`](Percolator/Verify/TypedFrozenAndGenesis.lean#L29) | A | — | — |
+ | 6 | **Genesis is reachable (F-02, non-vacuity):** from a clean pre-genesis chain, one `Op 0` step establishes `w.Inv`; all later traces preserve it. | [`TypedGenesisReachable.genesis_initDex_establishes_globalInv`](Percolator/Verify/TypedGenesisReachable.lean#L222), [`TypedGenesisReachable.from_genesis_initDex_agaveTrace_preserves_globalInv`](Percolator/Verify/TypedGenesisReachable.lean#L434) (symbolic, no `decide +kernel`), [`TypedWindDownAndLiveness.initDex_requires_preallocated_account`](Percolator/Verify/TypedWindDownAndLiveness.lean#L584) | A | `Op 0` needs a preallocated Dex account. | — |
+-| 7 | **Oracle authority & clamp:** only the stored `oracleAuth` (signing) may update, on an active market with a strictly newer slot; price change ≤ `markPrice·eff/10⁴`; `dt = 1` halves `maxMoveBps` only when `maxMoveBps > 1`, `dt ≥ 2` allows the full value (censorship bounds cover price loss only, not funding; the compiled-handler link now binds `mkt` via `UpdateOracleAccs.unpack`); buffers/insurance/authorities untouched. | [`TypedSimpleSpecs.handleUpdateOracle_spec`](Percolator/Verify/TypedSimpleSpecs.lean#L439), [`TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36), [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L181) | D / C | [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `\|Δprice\| + fundE6` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the exact birth-frozen rate / 720,000-slot (80h) cap `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. Core uses one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, then takes the minimum with the remaining move budget. It also proves empty-market snap and the exact `kLong`/`kShort` update. Caveat: funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). A hostile creator's oracle can still move at the clamp speed. | — |
+-| 8 | **Censorship survival** (`mm = 1000`, `liqFee = 50`, window starting at gap ≥ 2): safe for **K = 71** at `m = 25`, **89** at `m = 20`, **149** at `m = 12`, **224** at `m = 8`; each tight — a legal schedule breaks it at `K + 1` (72/90/150/225). | [`AbstractCensorshipBounds.censorship_schedule_m25_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L138), [`AbstractCensorshipBounds.censorship_schedule_m20_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L139), [`AbstractCensorshipBounds.censorship_schedule_m12_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L140), [`AbstractCensorshipBounds.censorship_schedule_m8_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L141), `_tight` variants, generic [`AbstractCensorshipBounds.window_survival`](Percolator/Verify/AbstractCensorshipBounds.lean#L123) | C | Tight only for these parameters; other `(m, mm, liq)` need the generic theorem. `decide +kernel` side conditions. | — |
++| 7 | **Oracle authority & clamp:** only the stored `oracleAuth` (signing) may update, on an active market with a strictly newer slot; price change ≤ `⌊markPrice·maxMoveBps/moveDen⌋`; `moveDen = 2·10⁴` at `dt = 1` when `maxMoveBps > 1` (half of the full step), else `10⁴` (censorship bounds cover price loss only, not funding; the compiled-handler link now binds `mkt` via `UpdateOracleAccs.unpack`); buffers/insurance/authorities untouched. | [`TypedSimpleSpecs.handleUpdateOracle_spec`](Percolator/Verify/TypedSimpleSpecs.lean#L439), [`TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36), [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L191) | D / C | [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `\|Δprice\| + fundE6` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the exact birth-frozen rate / 720,000-slot (80h) cap `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. Core uses one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, then takes the minimum with the remaining move budget. It also proves empty-market snap and the exact `kLong`/`kShort` update. Caveat: funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). A hostile creator's oracle can still move at the clamp speed. | — |
++| 8 | **Censorship survival** (`mm = 1000`, `liqFee = 50`, window starting at gap ≥ 2): safe for **K = 71** at `m = 25`, **89** at `m = 20`, **149** at `m = 12`, **224** at `m = 8`; each tight — a legal schedule breaks it at `K + 1` (72/90/150/225). | [`AbstractCensorshipBounds.censorship_schedule_m25_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L141), [`AbstractCensorshipBounds.censorship_schedule_m20_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L142), [`AbstractCensorshipBounds.censorship_schedule_m12_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L143), [`AbstractCensorshipBounds.censorship_schedule_m8_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L144), `_tight` variants, generic [`AbstractCensorshipBounds.window_survival`](Percolator/Verify/AbstractCensorshipBounds.lean#L126) | C | Tight only for these parameters; other `(m, mm, liq)` need the generic theorem. `decide +kernel` side conditions. | — |
+ | 9 | **Margin firewall, 5 moves:** given `maxMoveBps ≤ 1500` and `k5MoveBps ≤ mmBps` (enforced by `handleCreateMarket`, `SimpleOps.lean` L102–106), a leg's `lockedMm` covers its ceil-rounded loss over any 5 clamped price+funding moves, on unreduced and reduced (`raw ≤ 1000·oi`) sides, zero `hHead`. | [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185) | C | Pure-`Nat` formulas; tied to compiled kernels by [`TypedAdlSafety.effQtyCeil_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L204), [`TypedAdlSafety.winnerGainK_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L213), [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220). No single chain theorem. | `boring_50`, `boring_51`, `boring_62` |
+-| 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge < 1 k-unit per raw per update, and ≤ 10 % of the honest charge once `dK ≥ K_SCALE`; splitting an interval into `n` updates changes funding by at most `n` k-units (`fundingK_crank_spacing`); post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L298), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L214), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L260), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L234) | C / D | | `boring_52`, `boring_62` |
++| 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge < 1 k-unit per raw per update, and ≤ 10 % of the honest charge once `dK ≥ K_SCALE`; at a fixed price and rate, splitting an interval into `n` equal updates lowers the funding cap by at most `n` k-units and never raises it (`fundingK_crank_spacing`; the rate cap only, not the adapter's own `fundingBpsPerStep` limit); post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L308), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L224), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L270), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L244) | C / D | | `boring_52`, `boring_62` |
+ | 11 | **`ADL_MIN = 1_000_000` wind-down branch** (`TradeAndLiqOps.lean` L346–360): a bankruptcy that would shrink a side past 1000:1, or take all matched OI while same-side legs remain (`eff == minOi && sameSideRem > 0`), switches mode-0 liquidation to `STATUS_WINDDOWN` and closes only the bankrupt leg. | [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) (the branch preserves `MktGlobalInv`, authorities, conservation, `PflMmExact`) | D | Compiled mode-0 `handleLiquidate` either winds down (closing only the liquidated leg) or keeps the `ADL_MIN` healthy-leg invariant: [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947) (not guarded: the opposite side when the liquidated side is fully drained, `eff = minOi ∧ sameSideRem = 0`). The exact trigger predicate is part of that dichotomy, not a stand-alone ⇒ statement. `boring_62` covers a >1000:1 breach preserving the healthy same-side leg; no test found for the `eff == minOi` sub-case. | `boring_62` |
+ | 12 | **Waterfall & buffer:** loss order own-profit → free collateral → own `lockedMm` → buffer `min(sf, buffer)` → wind-down on empty buffer; insurance repaid senior; insurance never pays bad debt directly. | kernel specs in `TypedKernelSpecs` (`settleFirewallLoss_spec`, `writeOffShortfall_spec`, `creditMarketFromLoser_spec`, `realizeFrontedPnl_spec`, `realizeWinnerPnl_spec`), frames [`TypedKernelInvMkt.settleAndRefreshLeg_preserves_inv`](Percolator/Verify/TypedKernelInvMkt.lean#L180), [`TypedKernelInvMkt.creditMarketFromLoser_preserves_mktInv`](Percolator/Verify/TypedKernelInvMkt.lean#L16), exact compiled charge & 21-opcode trace conservation [`AbstractBufferShortfallKernels.compiled_bankruptcy_settle_buffer_charge_exact`](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`AbstractBufferShortfall.compiled_core21_nonbankrupt_ops_never_charge_buffer`](Percolator/Verify/AbstractBufferShortfall.lean#L132), [`AbstractBufferShortfall.compiled_takeover_counter_frame`](Percolator/Verify/AbstractBufferShortfall.lean#L147), [`AbstractBufferShortfall.compiled_core21_buffer_shortfall_trace_conservation`](Percolator/Verify/AbstractBufferShortfall.lean#L227), [`AbstractBufferShortfall.cross_bankruptcy_sibling_lockedMm_isolated_and_order_witness`](Percolator/Verify/AbstractBufferShortfall.lean#L57) | A / D | Whole-trace `MarketPnlSolvent` is **not** proven: [`TypedPnlSolvent.settled_positive_pnl_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L105), [`TypedPnlSolvent.uncovered_settlement_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L383), [`TypedPnlSolvent.winddown_close_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L413). Kernel preservation under premises: [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283). | `boring_45`–`49`, `boring_55` |
+ | 13 | **Per-leg `lockedMm` isolation:** margin sync on one leg leaves other legs' `lockedMm` unchanged. | [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L441) | D | | `boring_50` |
+@@ -164,7 +164,7 @@ Each companion is a standalone zero-key sBPF program; the specs are compiled-han
+ 
+ | Program | Invariant | Theorem |
+ |---|---|---|
+-| `OracleAdapter` | Init pins feed type, program, market and optional feed id (`nextCursor`-bound), caps `maxFeedAge ≤ MAX_ORACLE_STALENESS` (`boring_66`), and rejects 60B+ PythV2 init with zero `feedId` (`OErr.badFeedId`); crank checks pinned program, market and feed id (`nextCursor`-bound) before the update CPI. Hybrid horizon and base clock are **helper-level only** (`prepareHybridBase`; not linked to `lastOracleSlot` or `Op 14`). | [`TypedOracleAdapterSpecs.oracleAdapter_init_pins_feed_and_market`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L172), [`TypedOracleAdapterSpecs.oracleAdapter_crank_respects_pin_and_auth`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L92), [`TypedOracleAdapterSpecs.oracleAdapter_init_pythV2_rejects_zero_feedId`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L208), [`TypedOracleAdapterSpecs.oracleAdapter_init_maxFeedAge_capped`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L219), [`TypedCompanionFixes.oracleAdapter_hybrid_ah_horizon_bounded`](Percolator/Verify/TypedCompanionFixes.lean#L106), [`TypedCompanionFixes.oracleAdapter_carry_preserves_base_clock`](Percolator/Verify/TypedCompanionFixes.lean#L126) |
++| `OracleAdapter` | Init pins feed type, program, market and optional feed id (`nextCursor`-bound), caps `maxFeedAge ≤ MAX_ORACLE_STALENESS` (`boring_66`), and rejects 60B+ PythV2 init with zero `feedId` (`OErr.badFeedId`); crank checks pinned program, market and feed id (`nextCursor`-bound) before the update CPI. Hybrid horizon and base clock are **helper-level only** (`prepareHybridBase`; not linked to `lastOracleSlot` or `Op 14`). | [`TypedOracleAdapterSpecs.oracleAdapter_init_pins_feed_and_market`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L169), [`TypedOracleAdapterSpecs.oracleAdapter_crank_respects_pin_and_auth`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L89), [`TypedOracleAdapterSpecs.oracleAdapter_init_pythV2_rejects_zero_feedId`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L205), [`TypedOracleAdapterSpecs.oracleAdapter_init_maxFeedAge_capped`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L216), [`TypedCompanionFixes.oracleAdapter_hybrid_ah_horizon_bounded`](Percolator/Verify/TypedCompanionFixes.lean#L106), [`TypedCompanionFixes.oracleAdapter_carry_preserves_base_clock`](Percolator/Verify/TypedCompanionFixes.lean#L126) |
+ | `EwmaOracle` | Init authority pins, crank price/horizon checks, and settle guards. | [Specs](#ewmaoracle) |
+ | `Matcher` | Config needs authority; caller checks, return header and per-leg fill/spread bounds (it does not read `limitPrice`). There is **no caller check** in `Matcher`, and the notional-weighted discount theorem is a pure arithmetic mirror (the scan's sum-of-`cappedFill·mark` meaning is unproved) | [`TypedMatcherSpecs.matcher_config_requires_authority`](Percolator/Verify/TypedMatcherSpecs.lean#L28), [`TypedMatcherSpecs.matcher_match_return_header_and_bounds`](Percolator/Verify/TypedMatcherSpecs.lean#L262), [`TypedCompanionFixes.matcher_notional_weighted_discount_bound`](Percolator/Verify/TypedCompanionFixes.lean#L18), [`AbstractCompanionMatchers.matcher_match_binds_allowed_and_notional_spread`](Percolator/Verify/AbstractCompanionMatchers.lean#L60) |
+ | `LimitMatcher` | Place needs owner signer; fill checks `lpPfl` and caller; trigger price sound; `CrankTrailing` requires `STATUS_ACTIVE` (`boring_66`). OCO sibling clearing is **helper-level only** (`limitMatcher_oco_sync_reduces_sibling`); `limitMatcher_oco_fill_cancels_sibling` only shows an inactive slot makes `tryFillOrderSlot` a no-op and is **not** evidence of sibling clearing; `InitBook` has no theorem | [`TypedCompanionSuite.limitMatcher_place_requires_owner_signer`](Percolator/Verify/TypedCompanionSuite.lean#L56), [`TypedCompanionSuite.limitMatcher_match_checks_lpPfl_and_caller`](Percolator/Verify/TypedCompanionSuite.lean#L102), [`TypedCompanionSuite.limitMatcher_trigger_price_sound`](Percolator/Verify/TypedCompanionSuite.lean#L148), [`TypedCompanionFixes.limitMatcher_crankTrailing_requires_active`](Percolator/Verify/TypedCompanionFixes.lean#L211), [`AbstractCompanionOco.limitMatcher_oco_sync_reduces_sibling`](Percolator/Verify/AbstractCompanionOco.lean#L183) |
+diff --git a/PROOFS.md b/PROOFS.md
+index 7559124d0..61d96b8f3 100644
+--- a/PROOFS.md
++++ b/PROOFS.md
+@@ -77,7 +77,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+ | **Solvency kernels** | [`TypedPnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean) | C | Kernel-level `MarketPnlSolvent` preservation under stated premises, **plus three counterexample theorems** (§8). |
+ | **Isolation & insurance linkage** | [`TypedProofBAndD`](Percolator/Verify/TypedProofBAndD.lean), [`TypedModuleMathAndIns`](Percolator/Verify/TypedModuleMathAndIns.lean), [`TypedInsuranceSpecs`](Percolator/Verify/TypedInsuranceSpecs.lean), [`AbstractInsSlippageAndNoSat`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean) | C / D | Read-only cross-market isolation model; `InsuranceModule` share math, cash floor, truncation bound; `NoSatLoss` arithmetic. |
+ | **Wind-down & liveness** | [`TypedWindDownAndLiveness`](Percolator/Verify/TypedWindDownAndLiveness.lean), [`TypedWindDownTrace`](Percolator/Verify/TypedWindDownTrace.lean), [`TypedOutageExit`](Percolator/Verify/TypedOutageExit.lean), [`TypedGeneralLiveness`](Percolator/Verify/TypedGeneralLiveness.lean), [`TypedMultiMarketOutageExit`](Percolator/Verify/TypedMultiMarketOutageExit.lean) | B | Constructive `Op 14/13/16/17/10/7` steps and exit traces. |
+-| **Companions** | [TypedOracleAdapterSpecs (`oracleAdapter_init_pythV2_rejects_zero_feedId`)](Percolator/Verify/TypedOracleAdapterSpecs.lean#L208), [`TypedOracleAmmSpecs`](Percolator/Verify/TypedOracleAmmSpecs.lean), [`TypedMatcherSpecs`](Percolator/Verify/TypedMatcherSpecs.lean), [`TypedRewardModuleSpecs`](Percolator/Verify/TypedRewardModuleSpecs.lean), [`TypedEwmaAndOcoSpecs`](Percolator/Verify/TypedEwmaAndOcoSpecs.lean), [`TypedCompanionSuite`](Percolator/Verify/TypedCompanionSuite.lean), [`TypedCompanionFixes`](Percolator/Verify/TypedCompanionFixes.lean), [`AbstractCompanionOco`](Percolator/Verify/AbstractCompanionOco.lean), [`AbstractCompanionLimitRetrace`](Percolator/Verify/AbstractCompanionLimitRetrace.lean), [`AbstractCompanionEwmaCrank`](Percolator/Verify/AbstractCompanionEwmaCrank.lean), [`AbstractCompanionEwmaState`](Percolator/Verify/AbstractCompanionEwmaState.lean), [`AbstractCompanionMatchers`](Percolator/Verify/AbstractCompanionMatchers.lean) | D | Compiled specs for `OracleAdapter`, `OracleAmmMatcher`, `Matcher`, `LimitMatcher`, `RewardModule`, `EwmaOracle`, `PercolatorVault`, `InsuranceModule`. |
++| **Companions** | [TypedOracleAdapterSpecs (`oracleAdapter_init_pythV2_rejects_zero_feedId`)](Percolator/Verify/TypedOracleAdapterSpecs.lean#L205), [`TypedOracleAmmSpecs`](Percolator/Verify/TypedOracleAmmSpecs.lean), [`TypedMatcherSpecs`](Percolator/Verify/TypedMatcherSpecs.lean), [`TypedRewardModuleSpecs`](Percolator/Verify/TypedRewardModuleSpecs.lean), [`TypedEwmaAndOcoSpecs`](Percolator/Verify/TypedEwmaAndOcoSpecs.lean), [`TypedCompanionSuite`](Percolator/Verify/TypedCompanionSuite.lean), [`TypedCompanionFixes`](Percolator/Verify/TypedCompanionFixes.lean), [`AbstractCompanionOco`](Percolator/Verify/AbstractCompanionOco.lean), [`AbstractCompanionLimitRetrace`](Percolator/Verify/AbstractCompanionLimitRetrace.lean), [`AbstractCompanionEwmaCrank`](Percolator/Verify/AbstractCompanionEwmaCrank.lean), [`AbstractCompanionEwmaState`](Percolator/Verify/AbstractCompanionEwmaState.lean), [`AbstractCompanionMatchers`](Percolator/Verify/AbstractCompanionMatchers.lean) | D | Compiled specs for `OracleAdapter`, `OracleAmmMatcher`, `Matcher`, `LimitMatcher`, `RewardModule`, `EwmaOracle`, `PercolatorVault`, `InsuranceModule`. |
+ | **Pure models** | [`PureTradeCore`](Percolator/Verify/PureTradeCore.lean) | E | Minimal pure-`Nat` margin-stage model for reduce-only admission (legacy pure-model kernel, chain, and wind-down files superseded by [`AbstractCore21TierA`](Percolator/Verify/AbstractCore21TierA.lean) and [`TypedKernelInvPfl`](Percolator/Verify/TypedKernelInvPfl.lean)). |
+ | **Tier-A unified & hygiene** | [`AbstractCore21TierA`](Percolator/Verify/AbstractCore21TierA.lean), [`TypedHygieneCheck`](Percolator/Verify/TypedHygieneCheck.lean) | A / — | Unified 21-opcode Tier-A custody, frozen-rules & outflow characterization; build-time audit. |
+ 
+@@ -138,7 +138,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+ - [`AbstractInsSlippageAndNoSat`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean): [`AbstractInsSlippageAndNoSat.ins_deposit_exact_truncation_floor`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L46), [`AbstractInsSlippageAndNoSat.noSatLoss_of_maxRaw_and_priceDrift`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L169), [`AbstractInsSlippageAndNoSat.noSatLoss_maxRaw_priceDrift_iff`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L172), [`AbstractInsSlippageAndNoSat.noSatLoss_adl_oiDrift_iff`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L178), [`AbstractInsSlippageAndNoSat.noSatLoss_concrete_bounds`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L186) — see §6.3 and §6.6. These are `Nat` arithmetic plus one compiled `mulDiv64CeilSat` spec; they are **not** chain theorems.
+ - [`TypedProofBAndD`](Percolator/Verify/TypedProofBAndD.lean): [`TypedProofBAndD.typed_proofB_cross_market_isolation`](Percolator/Verify/TypedProofBAndD.lean#L112) — over a `TypedChainTrace` parameterised by a market `m1` and a victim portfolio `user`, those accounts' bodies stay consistent with an `AccDb`/`M2Op` model that folds a list of market-2 operations: `m1`'s insurance, realized pool, buffer and phase and the user's free and locked margin are unchanged, and `Core.dispatch` success implies `entrypoint` success. Hypotheses: the byte-to-model link `hLink`, the model's `solvent`, and `foldApply` success. [`TypedProofBAndD.typed_proofD_calleeLinked_cash_floor`](Percolator/Verify/TypedProofBAndD.lean#L274) and [`TypedProofBAndD.typed_proofD_late_depositor_ins5000_floor`](Percolator/Verify/TypedProofBAndD.lean#L297) — pure `LpPool`/`LpTrace` model results (cash floor, late-depositor floor) conjoined with the proven `CalleeHardening` conclusion (`calleeLinkFacts`); not a composition of compiled Core with the compiled module.
+ - [`TypedAdlSafety`](Percolator/Verify/TypedAdlSafety.lean) (pure-`Nat` mirrors of the compiled kernels, plus Tier-D refinements): [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185), [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), and the compiled refinements [`TypedAdlSafety.effQtyCeil_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L204), [`TypedAdlSafety.winnerGainK_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L213), [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220).
+-- [`AbstractCensorshipBounds`](Percolator/Verify/AbstractCensorshipBounds.lean): §6.2 and [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L298) (§6.1).
++- [`AbstractCensorshipBounds`](Percolator/Verify/AbstractCensorshipBounds.lean): §6.2 and [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L308) (§6.1).
+ - [`TypedPnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean): [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283), [`TypedPnlSolvent.kernel_trade_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L318), [`TypedPnlSolvent.kernel_liq_and_clear_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L342), [`TypedPnlSolvent.settleAndRefreshLeg_preserves_of_covered_posting`](Percolator/Verify/TypedPnlSolvent.lean#L463), [`TypedPnlSolvent.oracle_price_and_funding_preserve_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L203), [`TypedPnlSolvent.typed_chain_bounty_not_claimable_maxFront5000`](Percolator/Verify/TypedPnlSolvent.lean#L617) — each takes the named solvency/coverage premises; none is a whole-trace invariant.
+ 
+ ### 5.4 Tier D — compiled handler and companion specs
+@@ -182,27 +182,27 @@ The former pure-model kernel, trade-batch, chain, and liquidation/wind-down proo
+ 
+ ### 6.1 Post-ADL margin, the `ADL_MIN` floor and the 5-move firewall (#42 / #45 / #46)
+ 
+-- **Floor.** `ADL_MIN = 1_000_000` against `ADL_ONE = 10⁹` (a 1000:1 raw-to-effective ratio). In `handleLiquidate` mode 0, if closing the bankrupt leg would leave a same-side residual that is wiped to zero effective OI (`eff == minOi && sameSideRem > 0`) or would push a remaining side's derived ADL index into `(0, ADL_MIN)`, the market is switched to `STATUS_WINDDOWN` in the same transaction and **only the bankrupt leg is closed** (`closeSingleLegSide`); healthy same-side legs are not wiped. ([`TradeAndLiqOps.lean`](Percolator/Core/TradeAndLiqOps.lean) L340–360.) **Proof status:** [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) proves this branch preserves `MktGlobalInv`, market authorities, bucket conservation and the victim's `PflMmExact`; [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L214), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L260) and [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L234) prove `ADL_MIN` preservation of the compiled `postAdlRawAddU64` / `sideCapAndRedU64`. **Compiled #46 theorem:** [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947) — for a successful mode-0 `handleLiquidate`, either `WdArm` (`STATUS_WINDDOWN`, only the liquidated leg closed, `rawBasis` of that side dropped by exactly `rawClose`, opposite side untouched) or `ActArm` (status unchanged and the liquidated side satisfies the `ADL_MIN` healthy-leg invariant; if any liquidated-side `rawBasis` remains, both sides do). Scope: the opposite side is not guarded when the liquidation drains the liquidated side completely (`eff = minOi ∧ sameSideRem = 0`; the designed full-ADL path to a dead leg cleared by Op 13), and the tail-entry `STATUS_ACTIVE` plus `StackRoom sFee 128` are premises because the fee CPI is opaque. `boring_62` (F-04 scenario) exercises a >1000:1 breach flipping the market to wind-down while preserving the healthy same-side leg.
++- **Floor.** `ADL_MIN = 1_000_000` against `ADL_ONE = 10⁹` (a 1000:1 raw-to-effective ratio). In `handleLiquidate` mode 0, if closing the bankrupt leg would leave a same-side residual that is wiped to zero effective OI (`eff == minOi && sameSideRem > 0`) or would push a remaining side's derived ADL index into `(0, ADL_MIN)`, the market is switched to `STATUS_WINDDOWN` in the same transaction and **only the bankrupt leg is closed** (`closeSingleLegSide`); healthy same-side legs are not wiped. ([`TradeAndLiqOps.lean`](Percolator/Core/TradeAndLiqOps.lean) L340–360.) **Proof status:** [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) proves this branch preserves `MktGlobalInv`, market authorities, bucket conservation and the victim's `PflMmExact`; [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L224), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L270) and [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L244) prove `ADL_MIN` preservation of the compiled `postAdlRawAddU64` / `sideCapAndRedU64`. **Compiled #46 theorem:** [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947) — for a successful mode-0 `handleLiquidate`, either `WdArm` (`STATUS_WINDDOWN`, only the liquidated leg closed, `rawBasis` of that side dropped by exactly `rawClose`, opposite side untouched) or `ActArm` (status unchanged and the liquidated side satisfies the `ADL_MIN` healthy-leg invariant; if any liquidated-side `rawBasis` remains, both sides do). Scope: the opposite side is not guarded when the liquidation drains the liquidated side completely (`eff = minOi ∧ sameSideRem = 0`; the designed full-ADL path to a dead leg cleared by Op 13), and the tail-entry `STATUS_ACTIVE` plus `StackRoom sFee 128` are premises because the fee CPI is opaque. `boring_62` (F-04 scenario) exercises a >1000:1 breach flipping the market to wind-down while preserving the healthy same-side leg.
+ - **Creation-time rules.** `handleCreateMarket` rejects markets unless `liqFeeBps ≤ mmBps`, `maxMoveBps ≤ 1500`, `k5MoveBps + liqAtP5 ≤ mmBps` and `mmBps + maxMoveBps ≤ imBps` ([`SimpleOps.lean`](Percolator/Core/SimpleOps.lean) L102–106). In `TypedAdlSafety.lean`, `reduced_adl_five_move_keeper_firewall_zero_hHead` takes `maxMoveBps ≤ 1500` and `k5MoveBps ≤ mmBps` (it has no `liqFeeBps` parameter), while the neighboring `reduced_adl_five_move_keeper_firewall_unconditional` takes `liqFeeBps` and `k5MoveBps + liqAtP5 ≤ mmBps`. The compiled birth rules are now a theorem: [`TypedCoreExactRules.handleCreateMarket_birth_rules`](Percolator/Verify/TypedCoreExactRules.lean#L281) — a successful `handleCreateMarket` writes every risk parameter equal to its instruction byte, satisfies all of the checks above plus `tradeFeeBps ≤ 1000`, `0 < maxOi ≤ MAX_OI`, `minMm > 0`, `maxFrontBps ≤ 10⁴`, and starts at `ADL_ONE` / `STATUS_ACTIVE` with zero OI, raw basis, PnL, insurance, fronted and buffer (premise: `SpanValid` of the market data).
+ - **Margin.** `computeMarginWithAdlFloor` adds `adlDustMargin = ⌈eff / 2_000_000⌉` on ADL-reduced sides (`oi < raw`), and the effective quantity uses `effQtyCeil`. [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220) shows the ceiling covers the true notional.
+ - **Round-trip bleed.** One combined net `applySidePay` per oracle update. [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83) / [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79): loser loss and winner gain differ by at most one k-unit per raw; zero on an unreduced side (`oi = raw`).
+ - **5-move firewall.** [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185): for `0 < oi ≤ raw ≤ 1000·oi`, `maxMoveBps ≤ 1500`, a market whose rules satisfy `k5MoveBps(maxMoveBps) ≤ mmBps`, and any five consecutive clamped moves (price **plus** funding charge bounded per step, K dropping by at most the loser formula), the leg's locked maintenance margin covers the ceil-rounded loss — with **no** head-room hypothesis, **no** price floor beyond `p0` being the step-0 price, and **no** lower bound on `liqFeeBps`. This is a pure-`Nat` theorem about the formulas; the compiled kernels are tied to it only through the Tier-D refinements listed in §5.3.
+-- **Funding overcharge.** [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L298): with `ADL_MIN ≤ ADL_ONE·oi/raw` (i.e. `raw ≤ 1000·oi`), the compiled `mulDiv64Ceil` loser charge `r` never undercharges, overcharges the exact rational by strictly less than one k-unit, **exceeds** the honest charge `q = ⌊oi·dK/raw⌋` by at most **10 %** once `dK ≥ K_SCALE` (`10·r ≤ 11·q`; below that only the one-k-unit bound holds), and costs a leg `rawB` at most `eff / 10⁷` extra settlement units per update. `fundingK_crank_spacing`: `n` updates of `d` slots charge at most `n` k-units less than one update of `n·d` slots, and never more (fixed price and rate).
++- **Funding overcharge.** [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L308): with `ADL_MIN ≤ ADL_ONE·oi/raw` (i.e. `raw ≤ 1000·oi`), the compiled `mulDiv64Ceil` loser charge `r` never undercharges, overcharges the exact rational by strictly less than one k-unit, **exceeds** the honest charge `q = ⌊oi·dK/raw⌋` by at most **10 %** once `dK ≥ K_SCALE` (`10·r ≤ 11·q`; below that only the one-k-unit bound holds), and costs a leg `rawB` at most `eff / 10⁷` extra settlement units per update. `fundingK_crank_spacing`: `n` updates of `d` slots charge at most `n` k-units less than one update of `n·d` slots, and never more (fixed price and rate).
+ 
+ ### 6.2 Oracle-censorship survival: exact `dt ≥ 1` bounds (#44 Finding 3)
+ 
+-The compiled speed limit is `effMaxMove = if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove`. **`dt = 1` halves `maxMoveBps`; any `dt ≥ 2` allows the full `maxMoveBps`.** The bounds below model *every* legal schedule (arbitrary slots, arbitrary prices respecting the clamp), not just `dt = 1`; the dynamic programs `Nb`/`Lo` find the worst compounded ratio over all gap patterns. [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L181) ties the model to the compiled handler (statement now binds `mkt` via `UpdateOracleAccs.unpack input s = .ok (mkt, oracleAuth, ix, progId) s`). The model covers **price loss plus liquidation fee only; funding is excluded** (it shares the same per-update budget). `dt = 1` halves `maxMoveBps` only when `maxMoveBps > 1`.
++The compiled speed limit is `⌊oldPrice · maxMoveBps / moveDen⌋` with `moveDen = if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN`. **`dt = 1` allows half of the full step (`⌊full / 2⌋`, also for an odd `maxMoveBps`); any `dt ≥ 2` allows the full step.** The bounds below model *every* legal schedule (arbitrary slots, arbitrary prices respecting the clamp), not just `dt = 1`; the dynamic programs `Nb`/`Lo` find the worst compounded ratio over all gap patterns. [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L191) ties the model to the compiled handler (statement now binds `mkt` via `UpdateOracleAccs.unpack input s = .ok (mkt, oracleAuth, ix, progId) s`). The model covers **price loss plus liquidation fee only; funding is excluded** (it shares the same per-update budget). `dt = 1` halves the step only when `maxMoveBps > 1`. The model counts moves in half basis points (`M = 20,000`), so `m = 25` is exact at 12.5 bps.
+ 
+ For `mmBps = 1000` and `liqFeeBps = 50`, a position that was healthy at the window start (maintenance margin at entry price `p`, liquidation fee at exit price `q`) ends a window of `K` slots (starting at `last + 2 ≤ t`) with **loss plus liquidation fee ≤ its starting equity** — i.e. no bad debt (`qty·|p − q|/PS + liqFee ≤ eq₀`); it does not say the position cannot be liquidated. The exact maxima:
+ 
+ | `maxMoveBps` `m` | proven-safe `K` (slots) | Safe theorem | Tightness (explicit legal schedule that breaks at `K + 1`) |
+ |---:|---:|---|---|
+-| 25 | **71** | [`AbstractCensorshipBounds.censorship_schedule_m25_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L138) | [`AbstractCensorshipBounds.censorship_schedule_m25_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L170) (`K + 1 = 72`) |
+-| 20 | **89** | [`AbstractCensorshipBounds.censorship_schedule_m20_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L139) | [`AbstractCensorshipBounds.censorship_schedule_m20_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L171) (`90`) |
+-| 12 | **149** | [`AbstractCensorshipBounds.censorship_schedule_m12_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L140) | [`AbstractCensorshipBounds.censorship_schedule_m12_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L172) (`150`) |
+-| 8 | **224** | [`AbstractCensorshipBounds.censorship_schedule_m8_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L141) | [`AbstractCensorshipBounds.censorship_schedule_m8_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L173) (`225`) |
++| 25 | **71** | [`AbstractCensorshipBounds.censorship_schedule_m25_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L141) | [`AbstractCensorshipBounds.censorship_schedule_m25_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L173) (`K + 1 = 72`) |
++| 20 | **89** | [`AbstractCensorshipBounds.censorship_schedule_m20_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L142) | [`AbstractCensorshipBounds.censorship_schedule_m20_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L174) (`90`) |
++| 12 | **149** | [`AbstractCensorshipBounds.censorship_schedule_m12_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L143) | [`AbstractCensorshipBounds.censorship_schedule_m12_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L175) (`150`) |
++| 8 | **224** | [`AbstractCensorshipBounds.censorship_schedule_m8_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L144) | [`AbstractCensorshipBounds.censorship_schedule_m8_tight`](Percolator/Verify/AbstractCensorshipBounds.lean#L176) (`225`) |
+ 
+-The generic statement is [`AbstractCensorshipBounds.window_survival`](Percolator/Verify/AbstractCensorshipBounds.lean#L123). "Tight" means tight **at these parameters** (`mm = 1000`, `liq = 50`, the DP in `Nb`/`Lo`); the side conditions are discharged with `decide +kernel` (§3). Earlier documentation quoted `K = 72/90/145/200`; those numbers are superseded.
++The generic statement is [`AbstractCensorshipBounds.window_survival`](Percolator/Verify/AbstractCensorshipBounds.lean#L126). "Tight" means tight **at these parameters** (`mm = 1000`, `liq = 50`, the DP in `Nb`/`Lo`); the side conditions are discharged with `decide +kernel` (§3). Earlier documentation quoted `K = 72/90/145/200`; those numbers are superseded.
+ 
+ ### 6.3 `InsuranceModule`: what a liquidity provider does and does not get (#44 Finding 2)
+ 
+diff --git a/Percolator/Verify/AbstractCensorshipBounds.lean b/Percolator/Verify/AbstractCensorshipBounds.lean
+index 0093d9136..e360df9a9 100644
+--- a/Percolator/Verify/AbstractCensorshipBounds.lean
++++ b/Percolator/Verify/AbstractCensorshipBounds.lean
+@@ -9,17 +9,20 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.MathAuto Per
+ open Percolator.Verify.TypedAdlSafety
+ def D : Nat := 10000
+ theorem D_pos : 0 < D := by decide
+-def effMove (m cur last : Nat) : Nat := if cur = last + 1 ∧ 1 < m then m / 2 else m
++/-- Moves are counted in half basis points: a full step is `2 * m` of `M`, the step one slot after the last update is `m` of `M`. -/
++def M : Nat := 20000
++theorem M_pos : 0 < M := by decide
++def effMove (m cur last : Nat) : Nat := if cur = last + 1 ∧ 1 < m then m else 2 * m
+ def absd (p q : Nat) : Nat := if q ≥ p then q - p else p - q
+-def Within (p q e : Nat) : Prop := absd p q ≤ p * e / D
+-private theorem stepRatio {p q e : Nat} (h : Within p q e) : p * (D - e) ≤ q * D ∧ q * D ≤ p * (D + e) := by
+-  have b := (Nat.le_div_iff_mul_le D_pos).mp h
++def Within (p q e : Nat) : Prop := absd p q ≤ p * e / M
++private theorem stepRatio {p q e : Nat} (h : Within p q e) : p * (M - e) ≤ q * M ∧ q * M ≤ p * (M + e) := by
++  have b := (Nat.le_div_iff_mul_le M_pos).mp h
+   rw [Nat.mul_sub, Nat.mul_add]
+   by_cases hle : q ≥ p
+-  · have := Nat.mul_le_mul_right D hle
++  · have := Nat.mul_le_mul_right M hle
+     simp only [absd, hle, ↓reduceIte, Nat.sub_mul] at b
+     omega
+-  · have := Nat.mul_le_mul_right D (show q ≤ p by omega)
++  · have := Nat.mul_le_mul_right M (show q ≤ p by omega)
+     simp only [absd, hle, ↓reduceIte, Nat.sub_mul] at b
+     omega
+ inductive Reach (m E : Nat) : Nat → Nat → Nat → Prop
+@@ -29,30 +32,30 @@ def LegalWindow (m last t K p q : Nat) : Prop :=
+   q = p ∨ ∃ s₀ p₁, t ≤ s₀ ∧ s₀ < t + K ∧ Within p p₁ (effMove m s₀ last) ∧ Reach m (t + K - 1) s₀ p₁ q
+ def hMove (m : Nat) : Nat := effMove m 1 0
+ theorem effMove_dt1 (m s : Nat) : effMove m (s + 1) s = hMove m := by simp [hMove, effMove]
+-theorem effMove_ge2 (m s s' : Nat) (h : s + 2 ≤ s') : effMove m s' s = m := by simp [effMove, show s' ≠ s + 1 by omega]
++theorem effMove_ge2 (m s s' : Nat) (h : s + 2 ≤ s') : effMove m s' s = 2 * m := by simp [effMove, show s' ≠ s + 1 by omega]
+ def pairN (m : Nat) : Nat → Nat × Nat
+-  | 0 => (1, D + hMove m) | r + 1 => ((pairN m r).2, max ((pairN m r).2 * (D + hMove m)) ((pairN m r).1 * (D + m) * D))
++  | 0 => (1, M + hMove m) | r + 1 => ((pairN m r).2, max ((pairN m r).2 * (M + hMove m)) ((pairN m r).1 * (M + 2 * m) * M))
+ def Nb (m r : Nat) : Nat := (pairN m r).1
+ def pairL (m : Nat) : Nat → Nat × Nat
+-  | 0 => (1, D - hMove m) | r + 1 => ((pairL m r).2, min ((pairL m r).2 * (D - hMove m)) ((pairL m r).1 * (D - m) * D))
++  | 0 => (1, M - hMove m) | r + 1 => ((pairL m r).2, min ((pairL m r).2 * (M - hMove m)) ((pairL m r).1 * (M - 2 * m) * M))
+ def Lo (m r : Nat) : Nat := (pairL m r).1
+-private theorem Nb_step1 (m : Nat) : ∀ r, Nb m r * (D + hMove m) ≤ Nb m (r + 1)
++private theorem Nb_step1 (m : Nat) : ∀ r, Nb m r * (M + hMove m) ≤ Nb m (r + 1)
+   | 0 => Nat.le_of_eq (Nat.one_mul _) | _ + 1 => Nat.le_max_left ..
+-private theorem Lo_step1 (m : Nat) : ∀ r, Lo m (r + 1) ≤ Lo m r * (D - hMove m)
++private theorem Lo_step1 (m : Nat) : ∀ r, Lo m (r + 1) ≤ Lo m r * (M - hMove m)
+   | 0 => Nat.le_of_eq (Nat.one_mul _).symm | _ + 1 => Nat.min_le_left ..
+ private theorem composeRatio {a b c x y z w : Nat} (ab : a * x ≤ b * y) (bc : b * z ≤ c * w) :
+     a * (x * z) ≤ c * (y * w) :=
+   Nat.le_trans (by simpa [Nat.mul_assoc] using Nat.mul_le_mul_right z ab)
+     (by simpa [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using Nat.mul_le_mul_right y bc)
+-private def Band (m r p q : Nat) := p * Lo m r ≤ q * D ^ r ∧ q * D ^ r ≤ p * Nb m r
++private def Band (m r p q : Nat) := p * Lo m r ≤ q * M ^ r ∧ q * M ^ r ≤ p * Nb m r
+ private theorem padBand {m r p q : Nat} (b : Band m r p q) : ∀ k, Band m (r + k) p q
+   | 0 => b
+   | k + 1 => by
+     have ih := padBand b k
+     rw [Band, Nat.add_succ, Nat.pow_succ, ← Nat.mul_assoc]
+     exact ⟨Nat.le_trans (Nat.mul_le_mul_left p (Lo_step1 m _))
+-        (by simpa only [← Nat.mul_assoc] using Nat.mul_le_mul ih.1 (Nat.sub_le D (hMove m))),
+-      Nat.le_trans (Nat.mul_le_mul ih.2 (Nat.le_add_right D (hMove m)))
++        (by simpa only [← Nat.mul_assoc] using Nat.mul_le_mul ih.1 (Nat.sub_le M (hMove m))),
++      Nat.le_trans (Nat.mul_le_mul ih.2 (Nat.le_add_right M (hMove m)))
+         (by simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left p (Nb_step1 m _))⟩
+ private theorem reachBand {m E s p q : Nat} (run : Reach m E s p q) {r : Nat} (hr : E = s + r) : Band m r p q := by
+   induction run generalizing r with
+@@ -71,12 +74,12 @@ private theorem reachBand {m E s p q : Nat} (run : Reach m E s p q) {r : Nat} (h
+       rw [show r = E - s' + (r - (E - s') - 2) + 2 by omega]
+       exact ⟨Nat.le_trans (Nat.mul_le_mul_left p (Nat.min_le_right ..))
+           (by simpa [Lo, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using
+-            Nat.mul_le_mul_right D (composeRatio (stepRatio hw).1 pad.1)),
++            Nat.mul_le_mul_right M (composeRatio (stepRatio hw).1 pad.1)),
+         Nat.le_trans (by simpa [Nb, Nat.pow_succ, Nat.mul_assoc] using
+-            Nat.mul_le_mul_right D (composeRatio pad.2 (stepRatio hw).2))
++            Nat.mul_le_mul_right M (composeRatio pad.2 (stepRatio hw).2))
+           (Nat.mul_le_mul_left p (Nat.le_max_right ..))⟩
+ private theorem windowBand {m last t K p q : Nat} (hl : last + 2 ≤ t) (hK : 1 ≤ K) (hw : LegalWindow m last t K p q) :
+-    p * ((D - m) * Lo m (K - 1)) ≤ q * D ^ K ∧ q * D ^ K ≤ p * ((D + m) * Nb m (K - 1)) := by
++    p * ((M - 2 * m) * Lo m (K - 1)) ≤ q * M ^ K ∧ q * M ^ K ≤ p * ((M + 2 * m) * Nb m (K - 1)) := by
+   obtain ⟨k, rfl⟩ : ∃ k, K = k + 1 := ⟨K - 1, by omega⟩
+   simp only [Nat.add_sub_cancel, Nat.pow_succ]
+   obtain ⟨start, price, _, _, first, rest⟩ := Or.elim (Or.symm hw) id fun same =>
+@@ -84,7 +87,7 @@ private theorem windowBand {m last t K p q : Nat} (hl : last + 2 ≤ t) (hK : 1
+   rw [effMove_ge2 m last start (by omega)] at first
+   have step := padBand (reachBand rest (r := t + k - start) (by omega)) (k - (t + k - start))
+   rw [show t + k - start + (k - (t + k - start)) = k by omega] at step
+-  exact ⟨by simpa only [Nat.mul_comm D] using composeRatio (stepRatio first).1 step.1,
++  exact ⟨by simpa only [Nat.mul_comm M] using composeRatio (stepRatio first).1 step.1,
+     by simpa only [Nat.mul_comm (Nb m k)] using composeRatio step.2 (stepRatio first).2⟩
+ theorem ratio_preserved_close (a b oi rm qq rr : Nat) (hoi : 0 < oi)
+     (h0 : a * rm ≤ b * oi) (hc : oi * rr ≤ qq * rm) : a * rr ≤ b * qq := by
+@@ -122,15 +125,15 @@ theorem surv_arith {PS qty p q eq₀ liqFee mm liq X R Lw : Nat}
+   omega
+ theorem window_survival {m last t K p q qty PS eq₀ liqFee mm liq : Nat}
+     (_hm : m ≤ D) (hPS : 0 < PS) (hmm : mm ≤ D) (hliq : liq ≤ D) (hl : last + 2 ≤ t) (hK : 1 ≤ K)
+-    (hW : LegalWindow m last t K p q) (hUp : (D + m) * Nb m (K - 1) * (D + liq) ≤ D ^ K * (D + mm))
+-    (hDn : D ^ K * (D - mm) ≤ (D - m) * Lo m (K - 1) * (D - liq))
++    (hW : LegalWindow m last t K p q) (hUp : (M + 2 * m) * Nb m (K - 1) * (D + liq) ≤ M ^ K * (D + mm))
++    (hDn : M ^ K * (D - mm) ≤ (M - 2 * m) * Lo m (K - 1) * (D - liq))
+     (hMm : ceilDivN (qty * p) PS * mm / D ≤ eq₀) (hFee : liqFee ≤ (qty * q / PS * liq) / D) :
+     qty * absd p q / PS + liqFee ≤ eq₀ :=
+-  surv_arith (R := (D + m) * Nb m (K - 1)) (Lw := (D - m) * Lo m (K - 1)) hPS
+-    (Nat.pow_pos D_pos) hmm hliq (windowBand hl hK hW).2 (windowBand hl hK hW).1 hUp hDn hMm hFee
++  surv_arith (R := (M + 2 * m) * Nb m (K - 1)) (Lw := (M - 2 * m) * Lo m (K - 1)) hPS
++    (Nat.pow_pos M_pos) hmm hliq (windowBand hl hK hW).2 (windowBand hl hK hW).1 hUp hDn hMm hFee
+ private theorem okS (m K : Nat)
+-    (b : m ≤ D ∧ 1 ≤ K ∧ (D + m) * Nb m (K - 1) * (D + 50) ≤ D ^ K * (D + 1000) ∧
+-      D ^ K * (D - 1000) ≤ (D - m) * Lo m (K - 1) * (D - 50))
++    (b : m ≤ D ∧ 1 ≤ K ∧ (M + 2 * m) * Nb m (K - 1) * (D + 50) ≤ M ^ K * (D + 1000) ∧
++      M ^ K * (D - 1000) ≤ (M - 2 * m) * Lo m (K - 1) * (D - 50))
+     {last t p q qty PS eq₀ liqFee : Nat} (hPS : 0 < PS) (hl : last + 2 ≤ t) (hW : LegalWindow m last t K p q)
+     (hMm : ceilDivN (qty * p) PS * 1000 / D ≤ eq₀) (hFee : liqFee ≤ (qty * q / PS * 50) / D) :
+     qty * absd p q / PS + liqFee ≤ eq₀ :=
+@@ -139,11 +142,11 @@ theorem censorship_schedule_m25_exact : type_of% (@okS 25 71 (by decide +kernel)
+ theorem censorship_schedule_m20_exact : type_of% (@okS 20 89 (by decide +kernel)) := @okS 20 89 (by decide +kernel)
+ theorem censorship_schedule_m12_exact : type_of% (@okS 12 149 (by decide +kernel)) := @okS 12 149 (by decide +kernel)
+ theorem censorship_schedule_m8_exact : type_of% (@okS 8 224 (by decide +kernel)) := @okS 8 224 (by decide +kernel)
+-theorem dp_eq_closed_form : Nb 25 70 = ((D + 25) * D) ^ 35 ∧ Nb 25 71 = ((D + 25) * D) ^ 35 * (D + 12) ∧
+-    Nb 20 88 = (D + 10) ^ 88 ∧ Nb 12 148 = (D + 6) ^ 148 ∧ Nb 8 223 = (D + 4) ^ 223 :=
++theorem dp_eq_closed_form : Nb 25 70 = (M + 25) ^ 70 ∧ Nb 25 71 = (M + 25) ^ 71 ∧
++    Nb 20 88 = (M + 20) ^ 88 ∧ Nb 12 148 = (M + 12) ^ 148 ∧ Nb 8 223 = (M + 8) ^ 223 :=
+   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+ def climbE (m g : Nat) : Nat := effMove m g 0
+-def climb (m : Nat) : List Nat → Nat → Nat | [], p => p | g :: gs, p => climb m gs (p + p * climbE m g / D)
++def climb (m : Nat) : List Nat → Nat → Nat | [], p => p | g :: gs, p => climb m gs (p + p * climbE m g / M)
+ theorem reach_climb (m E : Nat) : ∀ (gs : List Nat) (s p : Nat), (∀ g ∈ gs, 1 ≤ g) →
+     s + gs.sum ≤ E → Reach m E s p (climb m gs p)
+   | [] , s, p, _, _ => Reach.done s p
+@@ -154,7 +157,7 @@ theorem reach_climb (m E : Nat) : ∀ (gs : List Nat) (s p : Nat), (∀ g ∈ gs
+       (reach_climb m E gs (s + g) _ (fun x hx => hg x (List.mem_cons_of_mem _ hx)) (by omega))
+ theorem window_of_climb {m last t K p : Nat} (gs : List Nat) (hgs : ∀ g ∈ gs, 1 ≤ g)
+     (hsum : gs.sum + 1 ≤ K) (hl : last + 2 ≤ t) : LegalWindow m last t K p (climb m (2 :: gs) p) :=
+-  Or.inr ⟨t, p + p * climbE m 2 / D, Nat.le_refl _, by omega,
++  Or.inr ⟨t, p + p * climbE m 2 / M, Nat.le_refl _, by omega,
+     by simp [climbE, effMove, show ¬ (t = last + 1 ∧ 1 < m) by omega, Within, absd],
+     reach_climb m (t + K - 1) gs t _ hgs (by omega)⟩
+ private theorem brk (m K : Nat) (gs : List Nat)
+@@ -171,11 +174,18 @@ theorem censorship_schedule_m25_tight : type_of% (brk 25 72 (List.replicate 35 2
+ theorem censorship_schedule_m20_tight : type_of% (brk 20 90 (List.replicate 89 1)) := brk 20 90 _
+ theorem censorship_schedule_m12_tight : type_of% (brk 12 150 (List.replicate 149 1)) := brk 12 150 _
+ theorem censorship_schedule_m8_tight : type_of% (brk 8 225 (List.replicate 224 1)) := brk 8 225 _
+-theorem effU64_toNat (slot l m eff : UInt64) (hlt : l < slot)
+-    (hEff : eff = if (slot == l + 1) = true ∧ m > 1 then m >>> 1 else m) :
+-    eff.toNat = effMove m.toNat slot.toNat l.toNat := by
+-  simp only [hEff, effMove, beq_iff_eq, ← UInt64.toNat_inj, UInt64.lt_iff_toNat_lt,
+-    LoopAuto.idx_succ_toNat hlt, UInt64.reduceToNat, UInt64ArithAuto.toNat_ite, UInt64ArithAuto.toNat_shiftRight]
++/-- The compiled limit `⌊p * m / den⌋` (`den` = 20,000 one slot after the last update, else 10,000) is the model's step. -/
++theorem effU64_div (p slot l m den : UInt64) (hlt : l < slot)
++    (hDen : den = if (slot == l + 1) = true ∧ m > 1 then 2 * BPS_DEN else BPS_DEN) :
++    p.toNat * m.toNat / den.toNat = p.toNat * effMove m.toNat slot.toNat l.toNat / M := by
++  have h1 : slot = l + 1 ↔ slot.toNat = l.toNat + 1 := by
++    rw [← UInt64.toNat_inj, LoopAuto.idx_succ_toNat hlt]
++  have h2 : m > 1 ↔ 1 < m.toNat := UInt64.lt_iff_toNat_lt
++  simp only [effMove, beq_iff_eq, h1, h2] at hDen ⊢
++  split at hDen <;> rename_i h <;> rw [hDen]
++  · rw [if_pos h]; rfl
++  · rw [if_neg h, Nat.mul_left_comm]
++    exact (Nat.mul_div_mul_left (p.toNat * m.toNat) 10000 (by decide : 0 < 2)).symm
+ abbrev NonEmptyMkt (m : Market) : Prop := ¬ (m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0)
+ open Percolator.TypedAccounts in
+ theorem compiled_handleUpdateOracle_effMaxMove_matches (input : Ptr) (s s' : SvmState)
+@@ -190,9 +200,9 @@ theorem compiled_handleUpdateOracle_effMaxMove_matches (input : Ptr) (s s' : Svm
+   obtain ⟨mkt, oracleAuth, ix, progId, hUnpack, _, _, hspec⟩ :=
+     TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp input s s' hLo hHi hNe h
+   refine ⟨mkt, oracleAuth, ix, progId, hUnpack, fun hv => ?_⟩
+-  obtain ⟨_, _, hLast, hGt, hMark, _, _, _, hEff, hClamp, -⟩ := hspec hv
++  obtain ⟨_, _, hLast, hGt, hMark, _, _, hEff, hClamp, -⟩ := hspec hv
+   refine ⟨UInt64.lt_iff_toNat_lt.mp hGt, hLast, fun hne => ?_⟩
+-  rw [Within, ← effU64_toNat _ _ _ _ hGt hEff, hMark]
++  rw [Within, ← effU64_div _ _ _ _ _ hGt hEff, hMark]
+   change MathSpecs.natAbsDiff _ _ ≤ _
+   rw [← UInt64ArithAuto.raw_absDiff]
+   exact hClamp.resolve_left hne
+diff --git a/Percolator/Verify/AbstractWinnerPayoutStageA.lean b/Percolator/Verify/AbstractWinnerPayoutStageA.lean
+index 7cb144bfe..e3fd0b14c 100644
+--- a/Percolator/Verify/AbstractWinnerPayoutStageA.lean
++++ b/Percolator/Verify/AbstractWinnerPayoutStageA.lean
+@@ -41,10 +41,10 @@ private theorem wM2_oracle_facts :
+     wM2Rec.lastOracleSlot < 2 ∧ wM2Rec.markPrice < 1020 ∧ (1020 : UInt64) ≤ MAX_PRICE ∧
+     (0 < wM2Rec.oiLong.toNat ∧ wM2Rec.oiLong = wM2Rec.rawBasisLong) ∧
+     (0 < wM2Rec.oiShort.toNat ∧ wM2Rec.oiShort = wM2Rec.rawBasisShort) ∧ wM2Rec.fundingCfg = 0 ∧
+-    (let effMax := if (2 : UInt64) == wM2Rec.lastOracleSlot + 1 && wM2Rec.maxMoveBps > 1
+-       then wM2Rec.maxMoveBps >>> 1 else wM2Rec.maxMoveBps
+-     wM2Rec.markPrice.toNat * effMax.toNat / BPS_DEN.toNat < 2 ^ 64 ∧
+-     (1020 - wM2Rec.markPrice).toNat ≤ wM2Rec.markPrice.toNat * effMax.toNat / BPS_DEN.toNat) ∧
++    (let moveDen := if (2 : UInt64) == wM2Rec.lastOracleSlot + 1 && wM2Rec.maxMoveBps > 1
++       then 2 * BPS_DEN else BPS_DEN
++     wM2Rec.markPrice.toNat * wM2Rec.maxMoveBps.toNat / moveDen.toNat < 2 ^ 64 ∧
++     (1020 - wM2Rec.markPrice).toNat ≤ wM2Rec.markPrice.toNat * wM2Rec.maxMoveBps.toNat / moveDen.toNat) ∧
+     (let maxOi := if wM2Rec.oiLong > wM2Rec.oiShort then wM2Rec.oiLong else wM2Rec.oiShort
+      (maxOi.toNat * 1020 + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤ MAX_MKT_NOTIONAL.toNat) ∧
+     (let diff := 1020 - wM2Rec.markPrice
+diff --git a/Percolator/Verify/TypedCertifiedCore.lean b/Percolator/Verify/TypedCertifiedCore.lean
+index 660e5381d..77b8e15f8 100644
+--- a/Percolator/Verify/TypedCertifiedCore.lean
++++ b/Percolator/Verify/TypedCertifiedCore.lean
+@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.Verify.TypedCertifiedElfBridge
+ open Percolator.Verify.TypedChainComposition Percolator.Verify.TypedToken2022Guard
+-def expectedElfSize : Nat := 114152
++def expectedElfSize : Nat := 114136
+ def expectedSha256Hex : String :=
+-  "8fa48c8a23afeb8f1c03f97b0b822387bc10f19c85d6aa1e74ba862e708836ae"
++  "bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     Percolator.Core.entrypoint input s = (0, post) ↔
+       Percolator.Core.dispatch input s = .ok () post :=
+diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
+index 6808f4920..4bfe3a707 100644
+--- a/Percolator/Verify/TypedCertifiedIndex.lean
++++ b/Percolator/Verify/TypedCertifiedIndex.lean
+@@ -90,13 +90,13 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+ 
+ /-- Pinned lowercase FIPS 180-4 SHA-256 hex digest (`expectedSha256Hex`) for each target. -/
+ def CertifiedTarget.expectedDigest : CertifiedTarget → String
+-  | .core => "8fa48c8a23afeb8f1c03f97b0b822387bc10f19c85d6aa1e74ba862e708836ae"
++  | .core => "bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc"
+   | .percolatorVault => "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
+   | .insuranceModule => "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164"
+   | .rewardModule => "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097"
+   | .governanceModule => "3fafe1206ad823152c1b6c02e26ac04c38ac6281ef17f78a57b72397faa3fe9b"
+   | .incentivesModule => "36c38222afeb5c38f306da7b2a212e22a8621beafdab2c2583535d5f9a721cbe"
+-  | .oracleAdapter => "791b36e49e22e7e845ad153aae36fd7bb6344dbaa3a35b14e54274c165730248"
++  | .oracleAdapter => "aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8"
+   | .oracleAmmMatcher => "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc"
+   | .ewmaOracle => "11bcb45e44836b54aeb7c9ddb47ee4d000dfdfd3f1e0450f1dfadce233a64f5e"
+   | .matcher => "54e478a0a3c63238912ce51a9230a515c4d947a391a7354afe4b3e6d4afe994f"
+diff --git a/Percolator/Verify/TypedCertifiedOracleAdapter.lean b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
+index 7daec1723..a5a283d85 100644
+--- a/Percolator/Verify/TypedCertifiedOracleAdapter.lean
++++ b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
+@@ -15,9 +15,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.OracleAdapter
+ open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAdapterSpecs
+-def expectedElfSize : Nat := 25272
++def expectedElfSize : Nat := 25368
+ def expectedSha256Hex : String :=
+-  "791b36e49e22e7e845ad153aae36fd7bb6344dbaa3a35b14e54274c165730248"
++  "aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     OracleAdapter.entrypoint input s = (0, post) ↔ OracleAdapter.dispatch input s = .ok () post :=
+   runEntry_ok_iff
+diff --git a/Percolator/Verify/TypedCoreExactRules.lean b/Percolator/Verify/TypedCoreExactRules.lean
+index a75c971bc..2e9d5708d 100644
+--- a/Percolator/Verify/TypedCoreExactRules.lean
++++ b/Percolator/Verify/TypedCoreExactRules.lean
+@@ -423,9 +423,9 @@ def OracleRules (s : SvmState) (ix : LeanSVM.ByteSlice) (pre post : Market) : Pr
+   pre.lastOracleSlot < s.slot ∧ 0 < price.toNat ∧ price ≤ MAX_PRICE ∧
+     post.markPrice = price ∧ post.lastOracleSlot = s.slot ∧
+     (empty → sign = 0 ∧ funding = 0) ∧ (pre.fundingCfg = 0 → sign = 0 ∧ funding = 0) ∧
+-    (diff.toNat * K_SCALE.toNat < 2 ^ 64 ∧ (¬ empty → diff.toNat * K_SCALE.toNat + funding.toNat ≤ pre.markPrice.toNat *
+-      (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1 then pre.maxMoveBps >>> 1
+-        else pre.maxMoveBps).toNat / BPS_DEN.toNat * K_SCALE.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1))) ∧
++    (diff.toNat * K_SCALE.toNat < 2 ^ 64 ∧ (¬ empty → diff.toNat * K_SCALE.toNat + funding.toNat ≤ pre.markPrice.toNat * pre.maxMoveBps.toNat /
++      (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1 then 2 * BPS_DEN
++        else BPS_DEN).toNat * K_SCALE.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1))) ∧
+     (¬ empty ∧ pre.fundingCfg ≠ 0 → funding.toNat ≤ fundingRateCap) ∧
+     KUpdate pre net.1 net.2 post.kLong post.kShort ∧
+     { post with
+diff --git a/Percolator/Verify/TypedOracleAdapterSpecs.lean b/Percolator/Verify/TypedOracleAdapterSpecs.lean
+index c3ce5f338..be3004238 100644
+--- a/Percolator/Verify/TypedOracleAdapterSpecs.lean
++++ b/Percolator/Verify/TypedOracleAdapterSpecs.lean
+@@ -42,14 +42,14 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
+         let mData := dataPtr mkt
+         let pre := Market.read s mData
+         let post := Market.read s' mData
+-        ∃ newPrice eff, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
+-          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧ eff ≤ pre.maxMoveBps ∧
+-          eff = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
+-                 then pre.maxMoveBps >>> 1 else pre.maxMoveBps) ∧
++        ∃ newPrice moveDen, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
++          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧
++          moveDen = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
++                 then 2 * BPS_DEN else BPS_DEN) ∧
+           ((pre.oiLong = 0 ∧ pre.oiShort = 0 ∧ pre.rawBasisLong = 0 ∧ pre.rawBasisShort = 0) ∨
+             (let diff := if newPrice ≥ pre.markPrice then newPrice - pre.markPrice
+                          else pre.markPrice - newPrice
+-             diff.toNat ≤ (pre.markPrice.toNat * eff.toNat) / BPS_DEN.toNat)) ∧
++             diff.toNat ≤ (pre.markPrice.toNat * pre.maxMoveBps.toNat) / moveDen.toNat)) ∧
+           post.realizedPool = pre.realizedPool ∧ post.insurance = pre.insurance ∧ post.totalPosPnl = pre.totalPosPnl ∧
+           post.buffer = pre.buffer ∧ post.rewardAccrued = pre.rewardAccrued ∧ post.insFronted = pre.insFronted ∧
+           post.oracleAuth = pre.oracleAuth ∧ post.dex = pre.dex ∧ post.insuranceAuth = pre.insuranceAuth ∧
+@@ -74,10 +74,7 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
+     all_goals first
+       | exact post_of_frame ‹_› ‹_› hframe hv ha hHi
+       | exact post_of_frame ‹_› ‹_› (hframe.weaken fun _ => Or.imp_left (Or.imp_left (Or.imp_left Or.inl))) hv ha hHi
+-  refine ⟨s₂.readU64 (ix.ptr + 1), _, g.2.1.trans hsl, hgt, g.1, hreq_2.1, hreq_2.2, ?_, rfl, ?_, g.2.2⟩
+-  · split
+-    · exact UInt64.le_iff_toNat_le.mpr ((UInt64ArithAuto.toNat_shiftRight ..).symm ▸ Nat.div_le_self ..)
+-    · exact UInt64.le_refl _
++  refine ⟨s₂.readU64 (ix.ptr + 1), _, g.2.1.trans hsl, hgt, g.1, hreq_2.1, hreq_2.2, rfl, ?_, g.2.2⟩
+   rcases (DoStep.do_ite_ok_iff ..).mp h with ⟨hE, -⟩ | ⟨-, h⟩
+   · left
+     rw [← hp]
+diff --git a/Percolator/Verify/TypedOracleChain.lean b/Percolator/Verify/TypedOracleChain.lean
+index 27b8f7ac5..67431b608 100644
+--- a/Percolator/Verify/TypedOracleChain.lean
++++ b/Percolator/Verify/TypedOracleChain.lean
+@@ -58,10 +58,10 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
+       (Market.readBytes m.data).oiShort = (Market.readBytes m.data).rawBasisShort)
+     (noFund : (Market.readBytes m.data).fundingCfg = 0)
+     (clampOk : let M := Market.readBytes m.data
+-      let effMax := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
+-        then M.maxMoveBps >>> 1 else M.maxMoveBps
+-      M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat < 2 ^ 64 ∧
+-      (newPrice - M.markPrice).toNat ≤ M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat)
++      let moveDen := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
++        then 2 * BPS_DEN else BPS_DEN
++      M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat < 2 ^ 64 ∧
++      (newPrice - M.markPrice).toNat ≤ M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat)
+     (notOk : let M := Market.readBytes m.data
+       let maxOi := if M.oiLong > M.oiShort then M.oiLong else M.oiShort
+       (maxOi.toNat * newPrice.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤ MAX_MKT_NOTIONAL.toNat)
+@@ -116,10 +116,10 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
+   have hNotEmpty : (M.oiLong == 0 && M.oiShort == 0 && M.rawBasisLong == 0 && M.rawBasisShort == 0) = false := by
+     have hNz : M.oiLong ≠ 0 := fun h => Nat.lt_irrefl 0 (by simpa [M, h] using balL.1)
+     simp [hNz]
+-  let effMax := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
+-    then M.maxMoveBps >>> 1 else M.maxMoveBps
++  let moveDen := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
++    then 2 * BPS_DEN else BPS_DEN
+   obtain ⟨maxAll, s1, hMaxRun, hMaxVal, -, hMaxSt, hMaxMem, -⟩ := mulDiv64_succeeds_full
+-    M.markPrice effMax BPS_DEN clk (by decide) clampOk.1 ⟨hClkSp ▸ by decide, hClkSp ▸ by decide⟩
++    M.markPrice M.maxMoveBps moveDen clk (by dsimp only [moveDen]; split <;> decide) clampOk.1 ⟨hClkSp ▸ by decide, hClkSp ▸ by decide⟩
+   have hFr1 : MemStackOr clk s1 (fun _ => False) := memStackOr_false_of_stack hMaxMem
+   have hDiffLe : diff ≤ maxAll := UInt64.le_iff_toNat_le.mpr (hMaxVal.symm ▸ clampOk.2)
+   let maxOi := if M.oiLong > M.oiShort then M.oiLong else M.oiShort
+diff --git a/Percolator/Verify/TypedSimpleSpecs.lean b/Percolator/Verify/TypedSimpleSpecs.lean
+index 4e0b73724..26ade6712 100644
+--- a/Percolator/Verify/TypedSimpleSpecs.lean
++++ b/Percolator/Verify/TypedSimpleSpecs.lean
+@@ -373,7 +373,7 @@ private theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
+     all_goals exact hframe.weaken fun _ => Or.symm
+   · svm_symexec +split run using [winnerGainK]
+     all_goals exact hframe
+-set_option maxHeartbeats 400000 in
++set_option maxHeartbeats 800000 in
+ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas signers ix)
+     (run : handleUpdateOracle ACC_MEM_LO (serializeTx c metas signers ix p) = .ok () t) :
+     (∃ b : Lifecycle.UpdateOracleAccs.Bundle c metas signers ix p, ∃ old, c.accts b.mktKey = some old ∧
+@@ -384,11 +384,11 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
+           let price := clockState.readU64 (afterAccsPtr ACC_MEM_LO b.tx.specs + 8 + 1)
+           let oldPrice := before.markPrice
+           let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
+-          let limit := if c.slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
+-            then before.maxMoveBps >>> 1 else before.maxMoveBps
++          let moveDen := if c.slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
++            then 2 * BPS_DEN else BPS_DEN
+           0 < price ∧ price ≤ MAX_PRICE ∧ (¬ (before.oiLong = 0 ∧ before.oiShort = 0 ∧
+               before.rawBasisLong = 0 ∧ before.rawBasisShort = 0) →
+-            distance.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat)) ∧
++            distance.toNat ≤ oldPrice.toNat * before.maxMoveBps.toNat / moveDen.toNat)) ∧
+     (∀ b : Lifecycle.UpdateOracleAccs.Bundle c metas signers ix p, ∀ old, c.accts b.mktKey = some old →
+       old.owner = p ∧ old.data.size = Market.size.toNat ∧ byteArrayReadU32 old.data 0 = MAGIC_MARKET ∧
+       metaIsWritable metas b.mktKey = true ∧ SpanValid b.mktData Market.size ∧
+diff --git a/Percolator/Verify/TypedWinnerPayoutSetup.lean b/Percolator/Verify/TypedWinnerPayoutSetup.lean
+index 743128b92..e950e081a 100644
+--- a/Percolator/Verify/TypedWinnerPayoutSetup.lean
++++ b/Percolator/Verify/TypedWinnerPayoutSetup.lean
+@@ -204,10 +204,10 @@ structure WinnerStoryPre (K : WinnerStoryKeys) (c0 : Chain)
+       { PortfolioHeader.readBytes fW0.data with capital := principal }
+       (PortfolioHeader.readBytes fS0.data) qty c0.slot
+   oracleClamp : let M := Market.readBytes m0.data
+-    let effMax := if c0.slot + 1 == M.lastOracleSlot + 1 && M.maxMoveBps > 1
+-      then M.maxMoveBps >>> 1 else M.maxMoveBps
+-    M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat < 2 ^ 64 ∧
+-    (p1 - M.markPrice).toNat ≤ M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat ∧
++    let moveDen := if c0.slot + 1 == M.lastOracleSlot + 1 && M.maxMoveBps > 1
++      then 2 * BPS_DEN else BPS_DEN
++    M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat < 2 ^ 64 ∧
++    (p1 - M.markPrice).toNat ≤ M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat ∧
+     (qty.toNat * p1.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤ MAX_MKT_NOTIONAL.toNat
+   oracleK : let M := Market.readBytes m0.data
+     let diff := p1 - M.markPrice
+diff --git a/README.md b/README.md
+index 1428c9c1e..f27460dff 100644
+--- a/README.md
++++ b/README.md
+@@ -177,7 +177,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** Consecutive slots halve movement limits above one basis point; a gap permits the full limit. An empty market with no remaining position basis can reset price with zero funding. Reduced positions can incur bounded rounding costs.
+ 
+-**Proofs:** [Oracle authority](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36) · [Combined clamp and reset](Percolator/Verify/TypedCoreExactRules.lean#L490) · [Conditional rounding bound](Percolator/Verify/AbstractCensorshipBounds.lean#L298).
++**Proofs:** [Oracle authority](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36) · [Combined clamp and reset](Percolator/Verify/TypedCoreExactRules.lean#L490) · [Conditional rounding bound](Percolator/Verify/AbstractCensorshipBounds.lean#L308).
+ 
+ ### 6. When can I be liquidated?
+ 
