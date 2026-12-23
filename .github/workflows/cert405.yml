@@ -1,0 +1,31 @@
+name: cert405
+on:
+  push:
+    branches: ['ci/fix405-cert']
+permissions:
+  contents: read
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LEAN_NUM_THREADS: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        m:
+          - TypedCertifiedIndex TypedCertifiedCore TypedCertifiedOracleAdapter
+          - TypedOracleAdapterSpecs AbstractCensorshipBounds TypedSimpleSpecs
+          - TypedCoreExactRules TypedOracleChain TypedWinnerPayoutSetup AbstractWinnerPayoutStageA
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - run: |
+          set -o pipefail
+          python3 -B scripts/check_certified_artifacts.py | tail -1
+          lake build $(for x in ${{ matrix.m }}; do echo Percolator.Verify.$x; done) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Audit PASSED|Build completed" | cut -c1-300
+      - if: failure()
+        run: grep -A60 -E "^error|^✖" /tmp/p.log | head -400
