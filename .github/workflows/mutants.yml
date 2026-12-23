@@ -1,7 +1,7 @@
 name: fix405-mutants
 on:
   push:
-    branches: ['ci/fix405-mutants']
+    branches: ['ci/fix405-mutants2']
 permissions:
   contents: read
 jobs:
@@ -11,11 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ids: ['H1 H2 H3', 'H4 H5 H6', 'B1 B2 B3', 'B4 B5']
+        ids: ['B6']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: e91ab3d0a832b562d8a6035b36968928a045c3ab, path: core }
+        with: { ref: f4bb29cdc960db75582bbc96b04a277dac86659a, path: core }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"

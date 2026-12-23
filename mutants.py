@@ -13,6 +13,7 @@ M = {
  'B3': (A, 'if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN', 'if curSlot == lastSlot + 1 && rawMaxMove > 1 then 3 * BPS_DEN else BPS_DEN', 'adapter: a third of the step'),
  'B4': (A, 'SolanaM.require (feedPrice == oldP || maxAllowed != 0) PErr.oracleClamp', 'SolanaM.require (feedPrice == oldP || maxAllowed == maxAllowed) PErr.oracleClamp', 'adapter: a crank without room renews the slot (the stuck mark)'),
  'B5': (A, 'SolanaM.require (feedPrice == oldP || maxAllowed != 0) PErr.oracleClamp', 'SolanaM.require (maxAllowed != 0) PErr.oracleClamp', 'adapter: an unchanged price is refused when there is no room'),
+ "B6": (A, "let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen", "let maxAllowed ← mulDiv64 oldP rawMaxMove (2 * moveDen)", "adapter: half the allowed step everywhere (council #406 F5)"),
 }
 def line(d, i):
     f, a, b, _ = M[i]; s = open(f"{d}/{f}", encoding="utf-8").read(); assert s.count(a) == 1, (i, s.count(a)); return s, s[:s.index(a)].count("\n") + 1
