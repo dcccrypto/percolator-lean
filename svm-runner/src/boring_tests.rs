@@ -10837,7 +10837,8 @@ pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_el
                 let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
                 send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
                 let step = old - read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
-                assert!(step <= old * max_move / (10_000 * (3 - every)), "never more than half (one slot) or the full step (two slots)");
+                let most = old * max_move / (10_000 * (3 - every)); // half (one slot) or the full step (two slots)
+                assert_eq!(step, most.min(old - 900 * POS_SCALE), "maxMove {max_move}: the adapter moves by exactly the allowed step");
                 assert!(e.slot - start < 5_000);
             }
             slots[i] = e.slot - start;
