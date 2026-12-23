@@ -10800,7 +10800,7 @@ fn adapter_405(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, max_move: u64,
     }, &e.payer, &[&e.payer, &adp_kp]);
     let alice = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
     let bob = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
-    e.trade(mkt, &alice, &bob, 0, qty);
+    if qty > 0 { e.trade(mkt, &alice, &bob, 0, qty); }
     let crank = Instruction {
         program_id: adp_prog,
         accounts: vec![
@@ -10823,7 +10823,7 @@ fn feed_405(e: &mut BoringEnv, feed: &Address, price: u64) {
 
 /// percolator-lean#405: on back-to-back slots the step is half of the full step, also when `maxMoveBps` is odd (half of 5 bps was 2 bps).
 pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_elf: &[u8]) {
-    for max_move in [2u64, 3, 4, 5, 7] {
+    for max_move in [1u64, 2, 3, 4, 5, 7] {
         let mut slots = [0u64; 2];
         for (i, every) in [1u64, 2].into_iter().enumerate() {
             let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_000 * POS_SCALE, max_move, 9_000, POS_SCALE);
@@ -10837,14 +10837,15 @@ pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_el
                 let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
                 send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
                 let step = old - read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
-                let most = old * max_move / (10_000 * (3 - every)); // half (one slot) or the full step (two slots)
+                let most = old * max_move / (10_000 * if max_move > 1 { 3 - every } else { 1 }); // half (one slot) or the full step (two slots); 1 bps is never halved
                 assert_eq!(step, most.min(old - 900 * POS_SCALE), "maxMove {max_move}: the adapter moves by exactly the allowed step");
                 assert!(e.slot - start < 5_000);
             }
             slots[i] = e.slot - start;
         }
         println!("       [t405] maxMove {max_move} bps, feed -10%: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
-        assert!(slots[0].abs_diff(slots[1]) <= 2, "#405: maxMove {max_move}: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
+        let fair = if max_move > 1 { slots[0] } else { 2 * slots[0] };
+        assert!(fair.abs_diff(slots[1]) <= 2, "#405: maxMove {max_move}: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
     }
 }
 
@@ -10920,6 +10921,14 @@ pub fn test_405b_crank_without_room_is_refused(elf: &[u8], oracle_adapter_elf: &
             send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
         }
         assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), 3_000 - i / 2);
+    }
+    // An empty market has no limit: it takes the feed price at once, also where no step fits, one slot or more after the last update.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_500, 5, 200, 0);
+    for (gap, price) in [(2u64, 3_000u64), (1, 1_400), (1, 3_100), (5, 90)] {
+        e.advance_slot(gap);
+        feed_405(&mut e, &feed, price);
+        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (price, e.slot), "an empty market takes the feed price");
     }
 }
 
