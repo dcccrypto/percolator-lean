@@ -1,4 +1,5 @@
 //! EarnTranche E6: vault Op 9 (SettleMaturedWithdrawVault, upstream 14c4c52 and later) on a launched Earn batch, sent by a stranger.
+//! Since v7 this can only happen on a tranche made before it, on a vault with a withdraw delay (legacy_bed); see e7 for the rest.
 //! Real programs on both sides (the older e2e used a fixture for the settle).
 use scenario_harness::addons::earn::*;
 use scenario_harness::core::*;
@@ -33,7 +34,7 @@ fn stray(e: &EarnStack, w: &mut World) -> Address {
 }
 /// Both holders ask to exit everything they can; the batch is launched and matured.
 fn matured(sc: &mut Scenario) -> (Bed, TicketH, TicketH, u64) {
-    let b = standard_bed(&mut sc.w);
+    let b = legacy_bed(&mut sc.w);
     sc.w.warp(1);
     let s = sc.w.tok_balance(&b.sam.s_tok);
     let j = sc.w.tok_balance(&b.jane.j_tok);
@@ -70,7 +71,7 @@ fn addon_earn_e6a_settle_to_the_cash_account_pays_everyone() {
         sc.w.warp(1);
         let tom = b.e.holder(&mut sc.w, "tom", 100);
         let r = b.e.deposit(&mut sc.w, &tom, CLASS_JUNIOR, 10_000_000, 0);
-        sc.expect_ok("Earn works on: a new deposit lands", r);
+        sc.expect("no new deposit on a vault with a queue (1116)", code(&r) == Some(1116), format!("{:?}", code(&r)));
         sc.expect("Core invariants clean", sc.w.invariant_violations().is_empty(), format!("{:?}", sc.w.invariant_violations()));
     });
 }
@@ -182,7 +183,9 @@ fn give(sc: &mut Scenario, u: UserId, to: Address, amt: u64) {
 /// turn cash that batch 1 missed into their own.
 fn mal_takes_batch_2(sc: &mut Scenario, b: &mut Bed, mal: &Holder, strays: &[Address]) {
     sc.w.warp(1);
+    b.e.set_delay(&mut sc.w, 0); // v7 takes no deposit on a vault with a delay: mal is let in here to keep the attack going
     b.e.deposit(&mut sc.w, mal, CLASS_JUNIOR, 100_000_000, 0).unwrap_or_else(|f| panic!("mal deposit: {f}"));
+    b.e.set_delay(&mut sc.w, 6);
     sc.w.warp(1);
     let j = sc.w.tok_balance(&mal.j_tok);
     let tm = b.e.request_exit(&mut sc.w, mal, CLASS_JUNIOR, j).unwrap_or_else(|f| panic!("mal req: {f}"));
@@ -258,10 +261,11 @@ cap! {
 fn storm(sc: &mut Scenario, seed: u64) {
     let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     let mut rnd = move |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x % n };
-    let mut b = standard_bed(&mut sc.w);
+    let mut b = standard_bed(&mut sc.w); // the delay comes after the deposits
     let mal = b.e.holder(&mut sc.w, "mal", 2_000);
     let mal0 = sc.w.wallet_usdc(mal.u);
     b.e.deposit(&mut sc.w, &mal, CLASS_JUNIOR, 10_000_000 + rnd(90_000_000), 0).unwrap_or_else(|f| panic!("mal: {f}"));
+    b.e.set_delay(&mut sc.w, 6);
     sc.w.warp(1);
     let (s, j, m) = (sc.w.tok_balance(&b.sam.s_tok), sc.w.tok_balance(&b.jane.j_tok), sc.w.tok_balance(&mal.j_tok));
     let mut open = vec![

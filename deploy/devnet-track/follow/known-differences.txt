@@ -1,0 +1,7 @@
+# reviewed 23 Dec 2026 (track-programs-r4, EXPECTED): action, old result, new result, what differs
+buffer junior deposit	ok	ok	state differs: watched #1 words [0]
+buffer senior deposit (new receipt)	ok	ok	state differs: watched #1 words [0]
+earn junior deposit	ok	(2, Custom(1116))	state differs: watched #0 words [328, 360, 368, 376, 600, 720]
+earn senior deposit	ok	(2, Custom(1116))	state differs: watched #0 words [320, 352, 360, 368, 376, 600, 720]
+insurance deposit into old receipt	ok	ok	state differs: watched #0 words [0]
+vault deposit (exit queued before the upgrade)	ok	(0, Custom(515))	state differs: watched #0 words [72, 80, 104, 136, 144]

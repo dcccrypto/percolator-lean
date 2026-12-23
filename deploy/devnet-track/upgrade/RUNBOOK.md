@@ -11,6 +11,11 @@ Do not start before "Ready when" is all true.
 - [ ] the lite councils named in RESULT.md passed
 - [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to `fd0d63f3` (#587)
 - [ ] keeper, indexer, SDK and app changes are deployed on devnet, still with `coreRules` = `leg-v1`. They work with the old and the new programs.
+- [ ] the keeper's Earn sweep job (#584, `LEAN_EARN=1`) is on. It protects the tranches from before the upgrade
+
+## Which program set
+- `plan.tsv` (default): upstream `7c96c4eb` without #342, the set the councils looked at.
+- `PLAN=$PWD/plan-d1e5f8ae.tsv`: the same with the reward module of upstream `d1e5f8ae`, the only one of our programs that changed there. Rehearsed the same way. Use it once percolator-lean#58 is moved to that source; until then it is the first follow-up upgrade. Set `PLAN` for every step, the rollback too, and give `flip-manifest.py` the same file.
 
 ## Run
 ```
@@ -19,7 +24,7 @@ export KEY=<devnet authority keypair file> WORK=$PWD/run-devnet
 ./upgrade.sh check          # read-only
 ./upgrade.sh prepare        # writes all buffers, and the buffers for the vault's way back; live programs keep running; can be repeated after a stop
 ```
-Stop keeper, both pushers and the soak bot (`launchctl bootout gui/$UID/com.percolator.lean-{keeper,pusher,pusher-b,soakbot}-devnet`). Then:
+Stop keeper, both pushers and the soak bot (`launchctl bootout gui/$UID/com.percolator.lean-{keeper,pusher,pusher-b,soakbot}-devnet`). If a second keeper for user-token markets runs by then (`launchctl list | grep lean-`), stop it too; it reads the same stack manifest. Then:
 ```
 SERVICES_STOPPED=yes ./upgrade.sh cutover   # users see errors on vault calls between the two vault steps
 ./upgrade.sh verify
@@ -30,7 +35,12 @@ Then switch the services over:
 M=~/leanmig/svc/lean-devnet/stack-manifest.public.json; cp $M $M.pre-track
 python3 flip-manifest.py $M.pre-track plan.tsv 424a3a0 b235c69 portfolio-v1 $M   # checks every id and old hash first
 ```
-Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview, start the services again, and watch keeper health for 15 minutes.
+Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview (if the deployment manifest the app reads has a `coreRules` key, change it in the same step: the app stops when the two differ), start the services again, and watch keeper health for 15 minutes.
+
+Make an Earn tranche that takes deposits. The ones from before the upgrade are closed for deposits (error 1116); their holders can still get out:
+```
+CLUSTER=devnet RPC_URL=http://127.0.0.1:8821/pusher MANIFEST=$M node new-earn-tranche.mjs   # needs KEY and 2 USDC of the devnet mint in its account
+```
 
 Tell the follow job what devnet runs now:
 ```
@@ -38,7 +48,7 @@ mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-final/*.so ~/lea
 ```
 
 ## Stop and go back
-A stopped step can be run again; it continues. To go back to the old programs:
+A stopped step can be run again; it continues. It first finds out what became of the last transaction, which can take up to two minutes. To go back to the old programs:
 ```
 ./upgrade.sh rollback-prepare
 SERVICES_STOPPED=yes ./upgrade.sh rollback
@@ -46,15 +56,19 @@ SERVICES_STOPPED=yes ./upgrade.sh rollback
 ```
 Then `cp $M.pre-track $M`, app preview back to `leg-v1`, start the services, and move `~/leanmig/follow-toly/deployed` away if you made it. 
 
-The script stops when it cannot read a program or a vault size. It never guesses. Run the step again.
+The script never uses an answer from before its own last transaction. When it cannot get a fresh one for 5 minutes it stops and changes nothing more. Run the step again.
 
 | It says | Why | Do |
 |---|---|---|
-| vaults already use the new fields, some are ours | an AMM exit was armed on the new vault program | go forward: `prepare`, then `cutover` |
-| vaults already use the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`: their vault then does not work until the next upgrade |
-| the new vault program is live again | an exit was armed in the middle of the rollback | go forward: `prepare`, then `cutover` |
-| a vault has an AMM exit running on the old program | the upgrade would forget it | finish or cancel that exit first |
+| run cutover again / run rollback again | the RPC gave no answer, or a transaction did not land | run the same step again; vault calls fail until it is through |
+| the RPC failed N writes so far, still trying | the RPC returns errors | nothing: it tries for up to an hour (`BUF_MAX`), what is written stays |
+| no end after 300 s, stopped: ... write-buffer | the Solana CLI hung after a lost answer | nothing: the script tries again and keeps what is written. `WRITE_MAX=600` for a slow line |
+| a vault uses the new fields, some are ours | an AMM exit was armed on the new vault program | go forward: `prepare`, then `cutover` |
+| a vault uses the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`, also for `verify-old`: their vault then does not work until the next upgrade |
+| one of our vaults has an AMM exit running on the old program | the upgrade would forget it | finish or cancel that exit first |
+| the old vault program is live again, the programs before it in the plan are new | an exit was started just before vault calls stopped | `rollback-prepare`, `rollback`, finish or cancel that exit, start again with `prepare` |
 | the live program is neither ... | somebody deployed another program | find out who, then make a new plan |
+| another step is running | two copies of the script | wait for the first one |
 
 ## Money
 The authority needs about 3 SOL free while the buffers exist. It gets the buffer rent back at cutover. About 0.2 SOL stays in the longer programs and vaults.

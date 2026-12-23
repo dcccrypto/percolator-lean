@@ -152,6 +152,17 @@ fn main() {
             Box::new(move |w, _| { w.svm.set_account(rc, Account { lamports: 10_000_000, data: vec![0; 136], owner: im, executable: false, rent_epoch: u64::MAX }).unwrap(); let t = w.tok(&mint, &o, 5_000_000); (0, vec![deal(1, 5_000_000, t)]) }),
             Box::new(move |w, _| { let n = u(&w.data(&rc), 8); let mut da = vec![4u8]; da.extend(n.to_le_bytes()); (0, vec![Instruction { program_id: im, data: da, accounts: vec![r_(k, false), w_(rc, false), r_(o, true), r_(mkt, false)] }]) }),
             Box::new(move |w, pay| { let n = u(&w.data(&rc), 8); let t = w.tok(&mint, &o, 0); pay.push(t); (delay + 1, vec![deal(2, n, t)]) })], 2)); }
+    // the insurance and vault receipts that exist now, with everything they hold
+    for (k, _, _, p, d) in &snap { let k = *k; if p != "insurance_module" || d.len() != 136 || u(d, 0) as u32 == 0 || u(d, 8) == 0 { continue; } let (pool, own, sh) = (pk(d, 16), pk(d, 48), u(d, 8)); let pd = &by[&pool]; let (dex, mkt, mint) = (pk(pd, 56), pk(pd, 88), pk(pd, 120)); let (_, dv) = dexinfo(&dex); let delay = u(pd, 152).max(u(pd, 8));
+        let wd = move |wait: u64| -> Step { Box::new(move |w, pay| { let t = w.tok(&mint, &own, 0); pay.push(t); let mut da = vec![2u8]; da.extend(sh.to_le_bytes()); (wait, vec![Instruction { program_id: im, data: da, accounts: vec![w_(pool, false), w_(k, false), r_(own, true), w_(dex, false), w_(mkt, false), w_(t, false), r_(mint, false), w_(dv, false), r_(TOKEN_PROGRAM_ID, false), r_(core, false)] }]) }) };
+        let req: Step = Box::new(move |_, _| { let mut da = vec![4u8]; da.extend(sh.to_le_bytes()); (0, vec![Instruction { program_id: im, data: da, accounts: vec![r_(pool, false), w_(k, false), r_(own, true), r_(mkt, false)] }]) });
+        scripts.push((format!("INS receipt {k} withdraw now"), vec![wd(0)], 0)); scripts.push((format!("INS receipt {k} request, withdraw"), vec![req, wd(delay + 1)], 1)); }
+    for (k, _, _, p, d) in &snap { let k = *k; if p != "percolator_vault" || d.len() != 152 || u(d, 0) as u32 == 0 || u(d, 72) + u(d, 88) == 0 { continue; } let (vault, own, sh, pend) = (pk(d, 8), pk(d, 40), u(d, 72), u(d, 88)); let vd = &by[&vault]; let (dex, pfl, delay) = (pk(vd, 40), pk(vd, 72), u(vd, 264)); let (mint, dv) = dexinfo(&dex); let va = earn::derive_vault_authority(&pv, &vault).0;
+        let wd = move |n: u64, wait: u64| -> Step { Box::new(move |w, pay| { let t = w.tok(&mint, &own, 0); pay.push(t); let mut da = vec![3u8]; da.extend(n.to_le_bytes()); (wait, vec![Instruction { program_id: pv, data: da, accounts: vec![w_(vault, false), w_(k, false), w_(own, true), w_(t, false), w_(dex, false), w_(pfl, false), r_(va, false), r_(mint, false), w_(dv, false), r_(TOKEN_PROGRAM_ID, false), r_(core, false)] }]) }) };
+        let req = move |n: u64| -> Step { Box::new(move |_, _| { let mut da = vec![5u8]; da.extend(n.to_le_bytes()); (0, vec![Instruction { program_id: pv, data: da, accounts: vec![w_(vault, false), w_(k, false), r_(own, true), r_(pfl, false), r_(core, false)] }]) }) };
+        let can = move || -> Step { Box::new(move |_, _| (0, vec![Instruction { program_id: pv, data: vec![6], accounts: vec![w_(vault, false), w_(k, false), r_(own, true)] }])) };
+        if pend > 0 { scripts.push((format!("VAULT receipt {k} complete the queued {pend}"), vec![wd(pend, delay + 1)], 0)); scripts.push((format!("VAULT receipt {k} cancel the queued exit, request, withdraw"), vec![can(), req(pend), wd(pend, delay + 1)], 2)); }
+        else { let n = sh / 10; scripts.push((format!("VAULT receipt {k} request, withdraw {n}"), vec![req(n), wd(n, delay + 1)], 1)); scripts.push((format!("VAULT receipt {k} request, cancel, request, withdraw all"), vec![req(n), can(), req(sh), wd(sh, delay + 1)], 3)); } }
     // a real long and a real short of every market trade a little more with each other, trade it back, and the long takes money out
     let legs = |d: &[u8]| -> Vec<(Address, u8)> { (0..MAX_LEGS).filter(|i| { let b = LEG_HEADER + i * LEG_STRIDE; d[b] != 0 && d[b + 1] != 0 }).map(|i| (pk(d, LEG_HEADER + i * LEG_STRIDE + 16), d[LEG_HEADER + i * LEG_STRIDE + LEG_SIDE])).collect() };
     let mut watch: HashMap<String, Vec<Address>> = HashMap::new();
@@ -183,13 +194,15 @@ fn main() {
         for (n, st, sp) in &scripts { if n.starts_with("Earn ticket 2EcQ") && n.ends_with("complete") && !n.contains("launch") { println!("arm race: {n} with the migrator left at the vault id: {}", { let mut q = vec![]; let (_, i) = st[0](&mut w, &mut q); let _ = sp; format!("{:?}", w.send(&i)) }); } } }
     // in the middle of the vault step only the migrator is there: kept out, every vault call fails by design
     let (mut diff, mut paid) = (0, 0);
+    // Earn v7 takes no deposit into a tranche whose vault has a withdraw delay. Only that result of only that script is not a difference
+    let mut closed = 0; let shut = |n: &str, r: &str| n.starts_with("Earn new senior in ") && r == "(2, Custom(1116)) paid 0";
     for (n, st, split) in &scripts { let base = run(n, &worlds[0], st, *split, None); println!("\n{n}\n   old: {base}");
         let mut last = base.clone(); for k in 1..=full { let r = run(n, &worlds[k], st, *split, None); if r != last { println!("   from stage {k} ({}): {r}", order[k - 1]); last = r; } }
         if !base.contains("Custom") && !base.contains("paid 0") { paid += 1; }
-        println!("   all new: {last}{}", if last == base { "  = old" } else { diff += 1; "  DIFFERS" });
-        if *split > 0 { // begun on old, upgrade in between, finished on new; and begun on new, rolled back, finished on old
-            let up = run(n, &worlds[0], st, *split, Some(&|w: &mut W| for x in order { set(w, x, true) })); println!("   begun old, finished new: {up}{}", if up == base { "  = old" } else { diff += 1; "  DIFFERS" });
-            let back = run(n, &worlds[full], st, *split, Some(&|w: &mut W| for x in order.iter().rev() { set(w, x, false) })); println!("   begun new, rolled back, finished old: {back}{}", if back == base { "  = old" } else { diff += 1; "  DIFFERS" }); } }
-    println!("\nscripts {}, of which {paid} pay out on the old programs; differences {diff}", scripts.len());
+        println!("   all new: {last}{}", if last == base { "  = old" } else if shut(n, &last) { closed += 1; "  closed on purpose (1116)" } else { diff += 1; "  DIFFERS" });
+        { // begun on old, upgrade in between, finished on new; and begun on new, rolled back, finished on old
+            if *split > 0 { let up = run(n, &worlds[0], st, *split, Some(&|w: &mut W| for x in order { set(w, x, true) })); println!("   begun old, finished new: {up}{}", if up == base { "  = old" } else if shut(n, &up) { closed += 1; "  closed on purpose (1116)" } else { diff += 1; "  DIFFERS" }); }
+            let back = run(n, &worlds[full], st, *split, Some(&|w: &mut W| for x in order.iter().rev() { set(w, x, false) })); println!("   begun new, rolled back, finished old: {back}{}", if back == base { "  = old" } else if shut(n, &back) { closed += 1; "  closed on purpose (1116)" } else { diff += 1; "  DIFFERS" }); } }
+    println!("\nscripts {}, of which {paid} pay out on the old programs; Earn deposits closed on purpose {closed}; differences {diff}", scripts.len());
     std::process::exit(if diff == 0 && paid > 0 { 0 } else { 1 });
 }

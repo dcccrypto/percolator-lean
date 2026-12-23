@@ -16,22 +16,28 @@ exec 9> "$O/lock"; /usr/bin/python3 -c 'import fcntl;fcntl.flock(9,fcntl.LOCK_EX
 BASE=$(cat "$O/base") || { echo "no $O/base (upstream revision of the devnet track)"; exit 2; }
 ev() { orch-inbox emit "$1" follow-toly "$2" "$3" > /dev/null; }
 git -C $D/src/toly fetch -q origin main || { ev follow-toly-fail attention "follow-toly: fetch failed"; exit 2; }
-H=$(git -C $D/src/toly rev-parse origin/main); S=${H:0:8}; W=$O/$S; mkdir -p "$W"; echo "$(date -u +%FT%TZ) base ${BASE:0:8} main $S" | tee -a "$O/history.log"
+H=$(git -C $D/src/toly rev-parse "${REV:-origin/main}^{commit}") || { echo "unknown revision ${REV:-origin/main}"; exit 2; }; S=${H:0:8}; W=$O/$S; mkdir -p "$W"; echo "$(date -u +%FT%TZ) base ${BASE:0:8} main $S" | tee -a "$O/history.log"
 fail() { ev "follow-toly-$S" attention "follow-toly $S stopped at stage $1: $2 (log $W/$1.log)"; echo "FAIL $1: $2"; exit 1; }
 stage() { local n=$1; shift; [ -f "$W/ok.$n" ] && return 0; echo "$(date -u +%T) $n"; "$@" > "$W/$n.log" 2>&1 || fail "$n" "$(tail -1 "$W/$n.log" | cut -c1-160)"; touch "$W/ok.$n"; }
 # the issues that decide the single pre-mainnet re-pin (#384, #389), our removed feature (#380, #381) and the other money bugs
-for i in 380 381 384 389 391 398; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state,title -q '"#\(.number) \(.state) \(.title)"'; done > "$O/issues.new" 2>/dev/null
-if [ "$(wc -l < "$O/issues.new")" -eq 6 ]; then
+for i in 380 381 384 388 389 391 398 404 405 406; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state,title -q '"#\(.number) \(.state) \(.title)"'; done > "$O/issues.new" 2>/dev/null
+if [ "$(wc -l < "$O/issues.new")" -eq 10 ]; then
   [ -f "$O/issues" ] && c=$(diff "$O/issues" "$O/issues.new" | grep '^>' | cut -c3-140) && [ -n "$c" ] && ev follow-toly-issue attention "upstream issue state changed: $(echo "$c" | paste -sd';' -). When #384 and #389 are both closed: pick the pre-mainnet pin (RESULT.md, section Pre-mainnet re-pin)"
   mv "$O/issues.new" "$O/issues"; fi
 python3 $B/follow-pins.py $D/src/toly $BASE $H > "$W/pins.txt"; r=$?; tail -1 "$W/pins.txt"
 [ $r = 2 ] && fail pins "cannot read his certified index"
 [ $r = 0 ] && [ "${1:-}" != --force ] && { echo "$H" > "$O/checked"; exit 0; }
+# his main moves every hour: an earlier run whose six programs are the same bytes is finished instead of starting over
+ours() { grep '^DEPLOYED' "$1" | sort; }
+if [ ! -f "$W/ok.elfs" ] && [ "${1:-}" != --force ]; then for p in $(ls -t "$O"/*/ok.elfs 2>/dev/null); do q=${p%/ok.elfs}
+  [ -f "$q/pins.txt" ] && [ -n "$(ours "$W/pins.txt")" ] && [ "$(ours "$q/pins.txt")" = "$(ours "$W/pins.txt")" ] || continue
+  N=$S; W=$q; S=${q##*/}; H=$(git -C $D/src/toly rev-parse "$S"); echo "same program bytes as $S: continuing that run (main is $N)"; break; done; fi
 [ -f "$W/PROPOSAL.md" ] && { echo "proposal exists: $W/PROPOSAL.md"; exit 0; }
 T=$D/w/follow-$S; OPEN=$(for i in 380 381; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state -q '"#\(.number) \(.state)"'; done | paste -sd' ' -)
 tree() { set -e; [ -d "$T" ] || git -C $D/src/toly worktree add -q --detach "$T" $H; cd "$T"; git reset -q --hard $H; git apply --3way $D/patches/no342-src.patch; python3 $B/track-core.py "$T"; git add -A; git -c user.name=dcccrypto -c user.email=noreply@github.com commit -qm "Track: upstream $S without #342"; }
 elfs() { heavy run --name follow-elfs --mem 12 -- $B/track-build.sh "$T" elfs 5 || true; local x; x=$(cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build 2>&1); python3 $B/pin-core.py "$T" "$T/build/percolator.so" || return 1; (cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build) || { echo "a pin other than Core differs"; return 1; }; git -C "$T" -c user.name=dcccrypto -c user.email=noreply@github.com commit -qam "Pin Core"; }
-addons() { TREE="$T" heavy run --name follow-addons --mem 12 -- $B/build-comp.sh certify | tee "$W/addons.txt"; [ "$(grep -c 'CERTIFY .* exit=0' "$W/addons.txt")" = 9 ] || { echo "not 9 of 9 add-ons certified"; return 1; }; mkdir -p "$W/elfs"; cp "$T"/build/*.so $D/w/comp/companions/build/*.so $D/w/comp/companions/earn-tranche/build/earn_tranche.so "$W/elfs/"; }
+addons() { local K=$D/w/followcomp-$S; [ -d "$K" ] || { cp -Rc $D/w/comp "$K"; rm "$K/.git"; }; ln -sfn "$T" "$K/src/percolator-lean-a653dcf"   # a private clone on his new tree
+  COMP="$K" CLOG="$W" heavy run --name follow-addons --mem 12 -- $B/build-comp.sh certify | tee "$W/addons.txt"; [ "$(grep -c 'CERTIFY .* exit=0' "$W/addons.txt")" = 9 ] || { echo "not 9 of 9 add-ons certified"; return 1; }; mkdir -p "$W/elfs"; cp "$T"/build/*.so $K/companions/build/*.so $K/companions/earn-tranche/build/earn_tranche.so "$W/elfs/"; }
 tests() { $B/follow-tests.sh "$T" "$W"; }
 replay() { $B/follow-replay.sh "$W"; }
 proofs() { $B/follow-proofs.sh "$T" "$S"; }

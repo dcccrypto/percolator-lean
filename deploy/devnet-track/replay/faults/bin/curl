@@ -1,2 +1,0 @@
-#!/bin/bash
-echo '{"jsonrpc":"2.0","result":"LOCALSIM","id":1}'
