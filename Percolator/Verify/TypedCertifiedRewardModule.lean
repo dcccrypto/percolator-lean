@@ -18,7 +18,7 @@ open Percolator Percolator.RewardModule Percolator.Verify.TypedCertifiedElfBridg
 open Percolator.Verify.TypedRewardClaimTail Percolator.Verify.TypedRewardClaimExists
 def expectedElfSize : Nat := 38280
 def expectedSha256Hex : String :=
-  "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097"
+  "3ca1aa91110c7b2dd7bbaa2d0a4308213eeb59b08ce7e378085be9f376612ce8"
 theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
     RewardModule.entrypoint input s = (0, post) ↔ RewardModule.dispatch input s = .ok () post :=
   runEntry_ok_iff
