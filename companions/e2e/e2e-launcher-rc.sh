@@ -19,8 +19,8 @@ export RPC_PORT=${RPC_PORT:-19711} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 # Core mix (as e2e/v8/e2e-risk-v8.sh): a653dcf percolator.so + the five d8dee78 ELFs, pins file = abi.ts with the percolator line replaced
 if [ -z "${PINS_ABI:-}" ]; then   # e2e-on-core.sh sets BUILD_DIR / PINS_ABI for a whole six-ELF set; else this mix
-CORE_DIR=${CORE_DIR:-$REAL_HOME/leanmig/src/percolator-lean-bp1222/build}; OLD_DIR=$REAL_HOME/leanmig/src/percolator-lean-d8dee78/build   # must hold the Core ELF with sha256 $CORE_SHA (fails closed otherwise)
-CORE_SHA=19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568; CORE_LEN=114000; CORE_TAG=bp1222; CORE_LABEL=bp1222
+CORE_DIR=${CORE_DIR:-$REAL_HOME/leanmig/src/percolator-lean-bp1223/build}; OLD_DIR=$REAL_HOME/leanmig/src/percolator-lean-d8dee78/build   # must hold the Core ELF with sha256 $CORE_SHA (fails closed otherwise)
+CORE_SHA=8fa48c8a23afeb8f1c03f97b0b822387bc10f19c85d6aa1e74ba862e708836ae; CORE_LEN=114152; CORE_TAG=bp1223; CORE_LABEL=bp1223
 MIX=$C/e2e/out/build-$CORE_TAG-lrc-$LABEL; rm -rf $MIX; mkdir -p $MIX
 for p in percolator oracle_adapter reward_module insurance_module oracle_amm_matcher percolator_vault; do cp $OLD_DIR/$p.so $MIX/; done
 cp $CORE_DIR/percolator.so $MIX/percolator.so

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run a companion e2e harness beside another certified build of Toly's six Lean ELFs (default: the a653dcf pin, the set devnet ran until 22 Dec 21:18Z; devnet now runs the Core of release.json, 19499573: pass CORE_SRC).
+# Run a companion e2e harness beside another certified build of Toly's six Lean ELFs (default: the a653dcf pin, the set devnet ran until 22 Dec 21:18Z; devnet runs 19499573 since then; release.json carries 8fa48c8a: pass CORE_SRC).
 # Usage: [CORE_SRC=<percolator-lean git checkout with build/>] ./e2e-on-core.sh <harness.sh> [label]   (harness env as usual)
 # The Core set is named by CORE_SRC's commit (git rev-parse --short=7 HEAD), written into the `since` field of the six lines; the harness
 # prints that name at step [1] (e2e/core-label.sh) and make-pins.mjs writes it as the pins file's rev. The run stops if CORE_SRC is not a

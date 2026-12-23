@@ -1,0 +1,649 @@
+diff --git a/ARCHITECTURE.md b/ARCHITECTURE.md
+index f5bbe5983..47aee91bb 100644
+--- a/ARCHITECTURE.md
++++ b/ARCHITECTURE.md
+@@ -41,7 +41,7 @@ Technical reference for `percolator-lean` (the shared [`Percolator/Layout.lean`]
+ | Category | Constants |
+ |---|---|
+ | **Fixed-Point & Caps** | `POS_SCALE = 1_000_000` (10⁶), `ADL_ONE = 1_000_000_000` (10⁹), `BPS_DEN = 10_000`, `K_ZERO = 0x4000000000000000` (2⁶²), `PREM_ZERO = 0x4000000000000000` (2⁶²), `MAX_PRICE = 1_000_000_000_000`, `MAX_OI = 10_000_000_000_000`, `MAX_MKT_NOTIONAL = 100_000_000_000_000_000`, `MAX_RAW = 10_000_000_000_000_000` |
+-| **Windows & Limits** | `MAX_LEGS = 8`, `MIN_EXIT_WINDOW = 10`, `MAX_EXIT_WINDOW = 216_000` (~24h), `MAX_STALENESS = 9_000` (~1h), `SLOTS_PER_8H = 72_000`, `MAX_FUND_8H_BPS = 1_000`, `MAX_FUND_DEADBAND_E6 = 50_000`, `MAX_PREM_WEIGHT_E6 = 250_000` |
++| **Windows & Limits** | `MAX_LEGS = 8`, `MIN_EXIT_WINDOW = 10`, `MAX_EXIT_WINDOW = 216_000` (~24h), `MAX_STALENESS = 9_000` (~1h), `SLOTS_PER_8H = 72_000`, `FUND_DEN_K = 7_200_000`, `MAX_FUND_8H_BPS = 1_000`, `MAX_FUND_DEADBAND_E6 = 50_000`, `MAX_PREM_WEIGHT_E6 = 250_000` |
+ | **Account Magics (u32 LE)** | `MAGIC_DEX = 0x58454450` (`"PDEX"`), `MAGIC_MARKET = 0x50544B4D` (`"MKTP"`), `MAGIC_PORTFOLIO = 0x4F4C4650` (`"PFLO"`), `MAGIC_CLOSED = 0x44454144` (`"DEAD"`), `MAGIC_MRET = 0x5445524D` (`"MRET"`) |
+ | **PDA Seed & Token Program** | `TAG_DEX_VAULT = 0x746C7664` (`"dvlt"`), pinned classic SPL Token ID (`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` via `SPL_TOK_W0..W3`) |
+ | **Market Status (`u8`)** | `STATUS_ACTIVE = 0`, `STATUS_WINDDOWN = 1`, `STATUS_RESOLVED = 2`, `STATUS_TOMBSTONED = 3` |
+@@ -51,7 +51,7 @@ Technical reference for `percolator-lean` (the shared [`Percolator/Layout.lean`]
+ 
+ ## 2. Core Account Layouts & Byte Offsets (`Percolator/Layout.lean`)
+ 
+-All core structs are declared with `svm_struct` in [`Percolator/Layout.lean`](Percolator/Layout.lean) (`Dex` [`#L112` (`Dex`)](Percolator/Layout.lean#L112), `Market` [`#L131` (`Market`)](Percolator/Layout.lean#L131), `PortfolioHeader` [`#L178` (`PortfolioHeader`)](Percolator/Layout.lean#L178), `Leg` [`#L191` (`Leg`)](Percolator/Layout.lean#L191)), are 8-byte aligned, and are checked at compile time by [`Percolator.layout_sizes_valid`](Percolator/Layout.lean#L401). Fields marked *(reserved)* below keep their offsets in the layout but are never written by the typed core.
++All core structs are declared with `svm_struct` in [`Percolator/Layout.lean`](Percolator/Layout.lean) (`Dex` [`#L113` (`Dex`)](Percolator/Layout.lean#L113), `Market` [`#L132` (`Market`)](Percolator/Layout.lean#L132), `PortfolioHeader` [`#L179` (`PortfolioHeader`)](Percolator/Layout.lean#L179), `Leg` [`#L192` (`Leg`)](Percolator/Layout.lean#L192)), are 8-byte aligned, and are checked at compile time by [`Percolator.layout_sizes_valid`](Percolator/Layout.lean#L402). Fields marked *(reserved)* below keep their offsets in the layout but are never written by the typed core.
+ 
+ ### `Dex` — `136` bytes (`DexOff`, magic `"PDEX"`)
+ 
+@@ -118,7 +118,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer,
+ | `296` | 8 | `u64` | `minMm` | Mandatory nonzero per-leg MM floor (`> 0`) |
+ | `304` | 8 | `u64` | `rewardAccrued` | `F_m` (trade fees claimable only by `rewardRecipient`) |
+ | `312` | 32 | `Pubkey` | `rewardRecipient` | Immutable reward authority (nonzero required if `tradeFeeBps > 0`) |
+-| `344` | 8 | `u64` | `fundingCfg` | Immutable packed `baseIntE6:u16 \| deadbandE6:u16<<16 \| maxFund8hBps:u16<<32 \| decaySlots:u16<<48` (`decaySlots` in bits 48–63; `maxFund8hBps` caps the external `(fundSign, fundE6)` hook; `0` = funding off) |
++| `344` | 8 | `u64` | `fundingCfg` | Immutable packed `baseIntE6:u16 \| deadbandE6:u16<<16 \| maxFund8hBps:u16<<32 \| decaySlots:u16<<48` (`decaySlots` in bits 48–63; `maxFund8hBps` caps the external `(fundSign, fundK)` hook; `fundK` is in `K` units, 1/10,000 price atom; `0` = funding off) |
+ | `352` | 8 | `u64` | `premiumEwma` | Active; biased by `PREM_ZERO`: signed E6 perp-vs-spot premium EWMA (`100` = 1 bps) |
+ | `360` | 8 | `u64` | `insFronted` | USDC currently fronted from `insurance` into winner `capital` |
+ | `368` | 32 | `Pubkey` | `insuranceAuth` | Immutable authority allowed to withdraw unencumbered `I_m` (`0` = donate-only) |
+@@ -182,7 +182,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer,
+ |---:|---|---|---|
+ | `0` | `initDex` | `admin` signer; `vaultPda` writable non-signer | Initializes `Dex` (`136 B`) and `DexVault` PDA (`["dvlt", dex]`), rejects disallowed Token-2022 extensions, verifies quote mint & SPL Token / System programs. |
+ | `2` | `createMarket` | Permissionless | Creates `Market` (`464 B`) with immutable risk/fee params (`maxFrontBps ≤ 10,000`, `minMm > 0`, `K+1=5` solvency envelope, `MAX_MKT_NOTIONAL`, `rewardRecipient ≠ 0` if `tradeFeeBps > 0`, optional `insuranceAuth`, optional `bufferAuth`, external funding cap `maxFund8hBps`). |
+-| `4` | `updateOracle` | `oracleAuth` signer | Enforces `curSlot > lastOracleSlot`; empty markets snap directly with zero funding; non-empty markets clamp `diff + fundE6 ≤ maxAllowed` and external `(fundSign, fundE6)` to birth-frozen `maxFund8hBps` & `dtCap`, updating `kLong`/`kShort`. |
++| `4` | `updateOracle` | `oracleAuth` signer | Enforces `curSlot > lastOracleSlot`; empty markets snap directly with zero funding; non-empty markets clamp `diff·K_SCALE + fundK ≤ maxAllowed·K_SCALE` and external `(fundSign, fundK)` (`fundK` at ix+10, in `K` units = 1/10,000 price atom, so short intervals do not round to 0) to birth-frozen `maxFund8hBps` & `dtCap`, updating `kLong`/`kShort`. |
+ | `5` | `initPortfolio` | `owner` signer | Allocates & zeroes `Portfolio` (`976 B`). |
+ | `6` | `depositCollateral` | `owner` (or depositor) token authority | Transfers quote SPL tokens into `vaultPda`, increments `pfl.capital`, `Dex.totalCapital`, `Dex.vaultBalance`. |
+ | `7` | `withdrawCollateral` | `pfl.owner` signer | Enforces same-slot coherent leg freshness across all active legs and `freeCap' + totalLockedMm ≥ totalIm`; transfers SPL tokens from `vaultPda`. |
+diff --git a/AUDIT_CORE.md b/AUDIT_CORE.md
+index 4110da75b..a219c983e 100644
+--- a/AUDIT_CORE.md
++++ b/AUDIT_CORE.md
+@@ -25,12 +25,12 @@ Assuming trust in the Lean 4 kernel, the pinned `lean-svm` world model (`24dcb46
+ ## 2. `Layout.lean` Struct-by-Struct Map
+ 
+ 
+-All four on-chain account structures are zero-copy fixed-size byte buffers declared with `svm_struct` in [`Layout.lean`](Percolator/Layout.lean), validated at compile time by [`layout_sizes_valid`](Percolator/Layout.lean#L401) (`by decide`), and tied to the typed offsets by the `*_offsets_rfl` theorems.
++All four on-chain account structures are zero-copy fixed-size byte buffers declared with `svm_struct` in [`Layout.lean`](Percolator/Layout.lean), validated at compile time by [`layout_sizes_valid`](Percolator/Layout.lean#L402) (`by decide`), and tied to the typed offsets by the `*_offsets_rfl` theorems.
+ 
+ > **Precision Note:** Each `Portfolio` (`976` B) consists of a `144`-byte header plus `8` (`MAX_LEGS`) × `104`-byte `Leg` slots (`PflOff.legStride = 104`, `144 + 8 × 104 = 976`, `LegOff.lockedMm (96) + 8 = 104`).
+ 
+ ### 2.1 `Dex` (`DexOff`, `136` B, magic `"PDEX"` `0x58454450`, version `2`)
+-* [`Layout.lean#L112-L127` (`Dex`)](Percolator/Layout.lean#L112-L127) (`svm_struct Dex`) · ABI parity: [`dex_offsets_rfl`](Percolator/Layout.lean#L338) (`rfl`)
++* [`Layout.lean#L112-L127` (`Dex`)](Percolator/Layout.lean#L112-L127) (`svm_struct Dex`) · ABI parity: [`dex_offsets_rfl`](Percolator/Layout.lean#L339) (`rfl`)
+ * Invariants: 5-bucket `C + I + R + F + B = V ≤ vaultTok.splAmount` is carried by [`TypedChainGlobalInvAt`](Percolator/Verify/TypedChainComposition.lean#L268) and proved chain-wide by [`TypedComposition.vault_never_insolvent`](Percolator/Verify/TypedComposition.lean#L64); birth-frozen `quoteMint` / `vaultPda` are covered by [`AuthFrozen`](Percolator/Verify/TypedChainComposition.lean#L283).
+ 
+ | Offset | Size | Field | Description |
+@@ -52,7 +52,7 @@ All four on-chain account structures are zero-copy fixed-size byte buffers decla
+ | `128` | `8` | `totalBuffer` | `B_tot` — sum of market `buffer` (`C+I+R+F+B = V`) |
+ 
+ ### 2.2 `Market` (`MktOff`, `464` B, magic `"MKTP"` `0x50544B4D`)
+-* [`Layout.lean#L131-L175` (`Market`)](Percolator/Layout.lean#L131-L175) (`svm_struct Market`) · ABI parity: [`market_offsets_rfl`](Percolator/Layout.lean#L350) (`rfl`, alias `market_abi`)
++* [`Layout.lean#L131-L175` (`Market`)](Percolator/Layout.lean#L131-L175) (`svm_struct Market`) · ABI parity: [`market_offsets_rfl`](Percolator/Layout.lean#L351) (`rfl`, alias `market_abi`)
+ * Invariants: [`MktGlobalInv`](Percolator/Verify/TypedChainComposition.lean#L239) (ADL indices `≤ ADL_ONE`, `maxFrontBps ≤ 10_000`, PotMutex `realizedPool = 0 ∨ insFronted = 0`, front-counter identity); birth-frozen rule fields via [`mktFrozenFields`](Percolator/Verify/TypedChainComposition.lean#L265) / [`AuthFrozen`](Percolator/Verify/TypedChainComposition.lean#L283) and [`TypedFrozenAndGenesis.market_rules_frozen_trace_unconditional`](Percolator/Verify/TypedFrozenAndGenesis.lean#L151); per-kernel frames in [`TypedKernelInvMkt`](Percolator/Verify/TypedKernelInvMkt.lean).
+ 
+ | Offset | Size | Field | Description |
+@@ -103,7 +103,7 @@ All four on-chain account structures are zero-copy fixed-size byte buffers decla
+ | `456` | `8` | `cumBadDebtPaid` | Monotonic counter of bad debt paid from `buffer` |
+ 
+ ### 2.3 `Portfolio` Header (`PflOff`, `144` B header + `8 × 104` B legs = `976` B, `"PFLO"` `0x4F4C4650`)
+-* [`Layout.lean#L178-L188` (`PortfolioHeader`)](Percolator/Layout.lean#L178-L188) (`svm_struct PortfolioHeader`), [`portfolioLayout`](Percolator/Layout.lean#L207) · ABI parity: [`portfolio_offsets_rfl`](Percolator/Layout.lean#L378) (`rfl`, alias `portfolio_abi`), [`portfolioLayout_totalSize`](Percolator/Layout.lean#L397)
++* [`Layout.lean#L178-L188` (`PortfolioHeader`)](Percolator/Layout.lean#L178-L188) (`svm_struct PortfolioHeader`), [`portfolioLayout`](Percolator/Layout.lean#L208) · ABI parity: [`portfolio_offsets_rfl`](Percolator/Layout.lean#L379) (`rfl`, alias `portfolio_abi`), [`portfolioLayout_totalSize`](Percolator/Layout.lean#L398)
+ * Invariants: [`PflMmExact`](Percolator/Verify/TypedChainComposition.lean#L233) (`totalLockedMm`, `totalMm`, `totalIm` equal the per-leg sums) and the `lockedMm` frame [`syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29).
+ 
+ | Offset | Size | Field | Description |
+@@ -120,7 +120,7 @@ All four on-chain account structures are zero-copy fixed-size byte buffers decla
+ | `112` | `32` | `matcherCtx` | Optional CPI-out matcher context (`0` = disabled) |
+ 
+ ### 2.4 `Leg` (`LegOff`, `104` B = `PflOff.legStride`, 8 slots at `144 + i * 104`)
+-* [`Layout.lean#L191-L204` (`Leg`)](Percolator/Layout.lean#L191-L204) (`svm_struct Leg`) · sizes: [`layout_sizes_valid`](Percolator/Layout.lean#L401) (`by decide`)
++* [`Layout.lean#L191-L204` (`Leg`)](Percolator/Layout.lean#L191-L204) (`svm_struct Leg`) · sizes: [`layout_sizes_valid`](Percolator/Layout.lean#L402) (`by decide`)
+ * Invariants: per-leg `lockedMm` firewall and leg-slot frames in [`TypedKernelInvPfl`](Percolator/Verify/TypedKernelInvPfl.lean) (`creditLegRaw_preserves_inv` [`#L253` (`creditLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L253), `debitLegRaw_preserves_inv` [`#L257` (`debitLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L257)).
+ 
+ | Offset | Size | Field | Description |
+@@ -214,7 +214,7 @@ Every internal helper of the typed core maps to compiled-execution specification
+ 
+ Wind-down and liveness theorems for Ops 13/14/16/17/7 are in [`TypedWindDownAndLiveness`](Percolator/Verify/TypedWindDownAndLiveness.lean), [`TypedWindDownTrace`](Percolator/Verify/TypedWindDownTrace.lean), [`TypedOutageExit`](Percolator/Verify/TypedOutageExit.lean), [`TypedMultiMarketOutageExit`](Percolator/Verify/TypedMultiMarketOutageExit.lean), [`TypedGeneralLiveness`](Percolator/Verify/TypedGeneralLiveness.lean), and [`AbstractWindDownGenesisFull`](Percolator/Verify/AbstractWindDownGenesisFull.lean) (where [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) requires an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise rather than being unconditional across arbitrary 64-bit margin overflows); liquidation in `TypedLiq*`; census/ADL bounds in [`AbstractCensorshipBounds`](Percolator/Verify/AbstractCensorshipBounds.lean) and [`TypedAdlSafety`](Percolator/Verify/TypedAdlSafety.lean).
+ 
+-**Exact-rule theorems (`TypedCoreExactRules`, Tier D on the compiled handlers):** Op 2 birth rules [`TypedCoreExactRules.handleCreateMarket_birth_rules`](Percolator/Verify/TypedCoreExactRules.lean#L281); Op 4 funding cap, empty-market snap and `k` update [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `|Δprice| + fundE6` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the birth-frozen `maxFund8hBps` rate with elapsed slots capped at 720,000 (80h): `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. Core performs one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, then takes the minimum with the remaining move budget, so the single-fraction bound follows. Funding is forced to 0 only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0; Op 12 trigger and exact fee [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L668), healthy-victim rejection [`TypedCoreExactRules.handleLiquidate_rejects_healthy_victim`](Percolator/Verify/TypedCoreExactRules.lean#L739), sibling freshness [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L974); mode-0 #46 `ADL_MIN` / wind-down [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L939); `applySidePay` roundtrip/reduced bounds [`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip`](Percolator/Verify/TypedCoreExactRules.lean#L140), [`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip_short`](Percolator/Verify/TypedCoreExactRules.lean#L169), [`TypedCoreExactRules.compiled_applySidePay_reduced_bound`](Percolator/Verify/TypedCoreExactRules.lean#L155), [`TypedCoreExactRules.compiled_applySidePay_reduced_bound_short`](Percolator/Verify/TypedCoreExactRules.lean#L184); Op 11 open-arm spread band [`TypedCoreExactRules.handleTrade_open_arm_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1228) (via [`TypedCoreExactRules.tradeCore_mode0_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1203), [`TypedCoreExactRules.applyExecSpread_clamp_band`](Percolator/Verify/TypedCoreExactRules.lean#L1124)), fee formula [`TypedCoreExactRules.computeMarginReq_exact`](Percolator/Verify/TypedCoreExactRules.lean#L1113); Op 23 [`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1079). Honest scope: the spread band is proved for the mode-0 open arm only; the mode-1 / Op 23 spread band and the end-to-end trade-fee charge remain kernel/test coverage.
++**Exact-rule theorems (`TypedCoreExactRules`, Tier D on the compiled handlers):** Op 2 birth rules [`TypedCoreExactRules.handleCreateMarket_birth_rules`](Percolator/Verify/TypedCoreExactRules.lean#L281); Op 4 funding cap, empty-market snap and `k` update [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `|Δprice|·K_SCALE + fundK` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the birth-frozen `maxFund8hBps` rate with elapsed slots capped at 720,000 (80h): `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / 7200000`. Core performs one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / 7_200_000`, then takes the minimum with the remaining move budget, so the single-fraction bound follows. Funding is forced to 0 only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0; Op 12 trigger and exact fee [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L676), healthy-victim rejection [`TypedCoreExactRules.handleLiquidate_rejects_healthy_victim`](Percolator/Verify/TypedCoreExactRules.lean#L747), sibling freshness [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L982); mode-0 #46 `ADL_MIN` / wind-down [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947); `applySidePay` roundtrip/reduced bounds [`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip`](Percolator/Verify/TypedCoreExactRules.lean#L140), [`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip_short`](Percolator/Verify/TypedCoreExactRules.lean#L169), [`TypedCoreExactRules.compiled_applySidePay_reduced_bound`](Percolator/Verify/TypedCoreExactRules.lean#L155), [`TypedCoreExactRules.compiled_applySidePay_reduced_bound_short`](Percolator/Verify/TypedCoreExactRules.lean#L184); Op 11 open-arm spread band [`TypedCoreExactRules.handleTrade_open_arm_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1236) (via [`TypedCoreExactRules.tradeCore_mode0_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1211), [`TypedCoreExactRules.applyExecSpread_clamp_band`](Percolator/Verify/TypedCoreExactRules.lean#L1132)), fee formula [`TypedCoreExactRules.computeMarginReq_exact`](Percolator/Verify/TypedCoreExactRules.lean#L1121); Op 23 [`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1087). Honest scope: the spread band is proved for the mode-0 open arm only; the mode-1 / Op 23 spread band and the end-to-end trade-fee charge remain kernel/test coverage.
+ 
+ **LiteSVM column:** runtime coverage lives in [`svm-runner/src/main.rs`](svm-runner/src/main.rs) (17 suites) and [`svm-runner/src/boring_tests.rs`](svm-runner/src/boring_tests.rs) (67 `#[test]` functions, counted from source, not re-run for this document).
+ 
+diff --git a/INVARIANTS.md b/INVARIANTS.md
+index f63d8681d..f1f42fce1 100644
+--- a/INVARIANTS.md
++++ b/INVARIANTS.md
+@@ -108,16 +108,16 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
+ | 4 | **Frozen authorities:** `Dex.quoteMint`, `vaultPda`; per-market `oracleAuth`, `insuranceAuth`, `bufferAuth`, `rewardRecipient` never change (or the market is retired). | `w.Frozen` (= `AuthFrozen`) in [`TypedComposition.programAgaveTrace_preserves_globalInv`](Percolator/Verify/TypedComposition.lean#L51) | A | Program bytecode immutability is not modeled. | — |
+ | 5 | **Frozen market rules (F-03):** the 10 fields `imBps, mmBps, liqFeeBps, tradeFeeBps, maxMoveBps, maxOi, minMm, fundingCfg, maxStaleness, maxFrontBps` never change across all 21 live opcodes (or the market is retired). 21 live opcodes `0,2,4–14,16,17,19,21–25`; the rest rejected. | [`TypedFrozenAndGenesis.market_rules_frozen_trace_unconditional`](Percolator/Verify/TypedFrozenAndGenesis.lean#L151), [`TypedFrozenAndGenesis.live_code_iff_not_dead`](Percolator/Verify/TypedFrozenAndGenesis.lean#L23), [`TypedFrozenAndGenesis.all_opcodes_dispatched_and_covered`](Percolator/Verify/TypedFrozenAndGenesis.lean#L29) | A | — | — |
+ | 6 | **Genesis is reachable (F-02, non-vacuity):** from a clean pre-genesis chain, one `Op 0` step establishes `w.Inv`; all later traces preserve it. | [`TypedGenesisReachable.genesis_initDex_establishes_globalInv`](Percolator/Verify/TypedGenesisReachable.lean#L222), [`TypedGenesisReachable.from_genesis_initDex_agaveTrace_preserves_globalInv`](Percolator/Verify/TypedGenesisReachable.lean#L434) (symbolic, no `decide +kernel`), [`TypedWindDownAndLiveness.initDex_requires_preallocated_account`](Percolator/Verify/TypedWindDownAndLiveness.lean#L584) | A | `Op 0` needs a preallocated Dex account. | — |
+-| 7 | **Oracle authority & clamp:** only the stored `oracleAuth` (signing) may update, on an active market with a strictly newer slot; price change ≤ `markPrice·eff/10⁴`; `dt = 1` halves `maxMoveBps` only when `maxMoveBps > 1`, `dt ≥ 2` allows the full value (censorship bounds cover price loss only, not funding; the compiled-handler link now binds `mkt` via `UpdateOracleAccs.unpack`); buffers/insurance/authorities untouched. | [`TypedSimpleSpecs.handleUpdateOracle_spec`](Percolator/Verify/TypedSimpleSpecs.lean#L438), [`TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36), [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L181) | D / C | [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `\|Δprice\| + fundE6` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the exact birth-frozen rate / 720,000-slot (80h) cap `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. Core uses one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, then takes the minimum with the remaining move budget. It also proves empty-market snap and the exact `kLong`/`kShort` update. Caveat: funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). A hostile creator's oracle can still move at the clamp speed. | — |
++| 7 | **Oracle authority & clamp:** only the stored `oracleAuth` (signing) may update, on an active market with a strictly newer slot; price change ≤ `markPrice·eff/10⁴`; `dt = 1` halves `maxMoveBps` only when `maxMoveBps > 1`, `dt ≥ 2` allows the full value (censorship bounds cover price loss only, not funding; the compiled-handler link now binds `mkt` via `UpdateOracleAccs.unpack`); buffers/insurance/authorities untouched. | [`TypedSimpleSpecs.handleUpdateOracle_spec`](Percolator/Verify/TypedSimpleSpecs.lean#L439), [`TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36), [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L181) | D / C | [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `\|Δprice\| + fundE6` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the exact birth-frozen rate / 720,000-slot (80h) cap `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. Core uses one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, then takes the minimum with the remaining move budget. It also proves empty-market snap and the exact `kLong`/`kShort` update. Caveat: funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). A hostile creator's oracle can still move at the clamp speed. | — |
+ | 8 | **Censorship survival** (`mm = 1000`, `liqFee = 50`, window starting at gap ≥ 2): safe for **K = 71** at `m = 25`, **89** at `m = 20`, **149** at `m = 12`, **224** at `m = 8`; each tight — a legal schedule breaks it at `K + 1` (72/90/150/225). | [`AbstractCensorshipBounds.censorship_schedule_m25_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L138), [`AbstractCensorshipBounds.censorship_schedule_m20_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L139), [`AbstractCensorshipBounds.censorship_schedule_m12_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L140), [`AbstractCensorshipBounds.censorship_schedule_m8_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L141), `_tight` variants, generic [`AbstractCensorshipBounds.window_survival`](Percolator/Verify/AbstractCensorshipBounds.lean#L123) | C | Tight only for these parameters; other `(m, mm, liq)` need the generic theorem. `decide +kernel` side conditions. | — |
+ | 9 | **Margin firewall, 5 moves:** given `maxMoveBps ≤ 1500` and `k5MoveBps ≤ mmBps` (enforced by `handleCreateMarket`, `SimpleOps.lean` L102–106), a leg's `lockedMm` covers its ceil-rounded loss over any 5 clamped price+funding moves, on unreduced and reduced (`raw ≤ 1000·oi`) sides, zero `hHead`. | [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185) | C | Pure-`Nat` formulas; tied to compiled kernels by [`TypedAdlSafety.effQtyCeil_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L204), [`TypedAdlSafety.winnerGainK_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L213), [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220). No single chain theorem. | `boring_50`, `boring_51`, `boring_62` |
+-| 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge ≤ 10 % of honest charge at `fundE6 = 1`, ≤ `eff/10⁷` settlement units per update; post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L275), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L214), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L260), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L234) | C / D | | `boring_52`, `boring_62` |
+-| 11 | **`ADL_MIN = 1_000_000` wind-down branch** (`TradeAndLiqOps.lean` L346–360): a bankruptcy that would shrink a side past 1000:1, or take all matched OI while same-side legs remain (`eff == minOi && sameSideRem > 0`), switches mode-0 liquidation to `STATUS_WINDDOWN` and closes only the bankrupt leg. | [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) (the branch preserves `MktGlobalInv`, authorities, conservation, `PflMmExact`) | D | Compiled mode-0 `handleLiquidate` either winds down (closing only the liquidated leg) or keeps the `ADL_MIN` healthy-leg invariant: [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L939) (not guarded: the opposite side when the liquidated side is fully drained, `eff = minOi ∧ sameSideRem = 0`). The exact trigger predicate is part of that dichotomy, not a stand-alone ⇒ statement. `boring_62` covers a >1000:1 breach preserving the healthy same-side leg; no test found for the `eff == minOi` sub-case. | `boring_62` |
++| 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge < 1 k-unit per raw per update, and ≤ 10 % of the honest charge once `dK ≥ K_SCALE`; splitting an interval into `n` updates changes funding by at most `n` k-units (`fundingK_crank_spacing`); post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L298), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L214), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L260), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L234) | C / D | | `boring_52`, `boring_62` |
++| 11 | **`ADL_MIN = 1_000_000` wind-down branch** (`TradeAndLiqOps.lean` L346–360): a bankruptcy that would shrink a side past 1000:1, or take all matched OI while same-side legs remain (`eff == minOi && sameSideRem > 0`), switches mode-0 liquidation to `STATUS_WINDDOWN` and closes only the bankrupt leg. | [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) (the branch preserves `MktGlobalInv`, authorities, conservation, `PflMmExact`) | D | Compiled mode-0 `handleLiquidate` either winds down (closing only the liquidated leg) or keeps the `ADL_MIN` healthy-leg invariant: [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947) (not guarded: the opposite side when the liquidated side is fully drained, `eff = minOi ∧ sameSideRem = 0`). The exact trigger predicate is part of that dichotomy, not a stand-alone ⇒ statement. `boring_62` covers a >1000:1 breach preserving the healthy same-side leg; no test found for the `eff == minOi` sub-case. | `boring_62` |
+ | 12 | **Waterfall & buffer:** loss order own-profit → free collateral → own `lockedMm` → buffer `min(sf, buffer)` → wind-down on empty buffer; insurance repaid senior; insurance never pays bad debt directly. | kernel specs in `TypedKernelSpecs` (`settleFirewallLoss_spec`, `writeOffShortfall_spec`, `creditMarketFromLoser_spec`, `realizeFrontedPnl_spec`, `realizeWinnerPnl_spec`), frames [`TypedKernelInvMkt.settleAndRefreshLeg_preserves_inv`](Percolator/Verify/TypedKernelInvMkt.lean#L180), [`TypedKernelInvMkt.creditMarketFromLoser_preserves_mktInv`](Percolator/Verify/TypedKernelInvMkt.lean#L16), exact compiled charge & 21-opcode trace conservation [`AbstractBufferShortfallKernels.compiled_bankruptcy_settle_buffer_charge_exact`](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`AbstractBufferShortfall.compiled_core21_nonbankrupt_ops_never_charge_buffer`](Percolator/Verify/AbstractBufferShortfall.lean#L132), [`AbstractBufferShortfall.compiled_takeover_counter_frame`](Percolator/Verify/AbstractBufferShortfall.lean#L147), [`AbstractBufferShortfall.compiled_core21_buffer_shortfall_trace_conservation`](Percolator/Verify/AbstractBufferShortfall.lean#L227), [`AbstractBufferShortfall.cross_bankruptcy_sibling_lockedMm_isolated_and_order_witness`](Percolator/Verify/AbstractBufferShortfall.lean#L57) | A / D | Whole-trace `MarketPnlSolvent` is **not** proven: [`TypedPnlSolvent.settled_positive_pnl_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L105), [`TypedPnlSolvent.uncovered_settlement_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L383), [`TypedPnlSolvent.winddown_close_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L413). Kernel preservation under premises: [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283). | `boring_45`–`49`, `boring_55` |
+ | 13 | **Per-leg `lockedMm` isolation:** margin sync on one leg leaves other legs' `lockedMm` unchanged. | [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L441) | D | | `boring_50` |
+ | 14 | **Cross-market isolation** of a market `m1` and a victim portfolio under hostile dispatch and external steps, relative to an `AccDb`/`M2Op` model. | [`TypedProofBAndD.typed_proofB_cross_market_isolation`](Percolator/Verify/TypedProofBAndD.lean#L112) | C | Byte-to-model link (`hLink`), model solvency and `foldApply` success are hypotheses; the model is not the whole program. | `boring_50` |
+-| 15 | **Liquidation:** flat-capped fee `min(maxFee, freeCap + lockedMm)` with exact SPL transfer; every active non-flat leg refreshed in the current slot (`checkAllLegsFreshLoop`) before fee/takeover. | [`TypedTradeAndLiqSpecs.handleLiquidate_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L233), [`TypedTradeAndLiqSpecs.checkAllLegsFreshLoop_snapshot`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L123), [`TypedLiqPhases.liqFeeBlock_spec`](Percolator/Verify/TypedLiqPhases.lean#L237), [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L668), [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L974) | D | Below-maintenance trigger and exact fee: [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L668); healthy victims rejected: [`TypedCoreExactRules.handleLiquidate_rejects_healthy_victim`](Percolator/Verify/TypedCoreExactRules.lean#L739); sibling freshness from the pre-state: [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L974). | `boring_57` |
+-| 16 | **Trade:** both owners sign and portfolios differ; opening IM checks after crediting both legs; matcher quote bounds and signed `limitPrice`. | [`TypedTradeAndLiqSpecs.handleTrade_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183), [`TypedTradeAndLiqSpecs.tradeCore_openImChecks`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L152), [`TypedTradeAndLiqSpecs.handleTradeWithMatcher_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L509), [`TypedTradeAndLiqSpecs.matcherLeg_valid`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L29) | D | Per-handler, not whole-trace. Mode-0 open-arm spread band `imBps − mmBps`: [`TypedCoreExactRules.applyExecSpread_clamp_band`](Percolator/Verify/TypedCoreExactRules.lean#L1124), [`TypedCoreExactRules.tradeCore_mode0_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1203), [`TypedCoreExactRules.handleTrade_open_arm_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1228); exact fee formula [`TypedCoreExactRules.computeMarginReq_exact`](Percolator/Verify/TypedCoreExactRules.lean#L1113); Op 23 binds `limitPrice`/`buy`: [`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1079). On Op 23, `limitPrice ≠ 0` sets `allowWideClose = 1`, intentionally disabling the `imBps − mmBps` band on reduce-only closes (`boring_54`) in favor of the taker's signed `limitPrice`; mode-1 band (when `allowWideClose = 0`) and end-to-end trade-fee charge remain Core code + `boring_53`/`boring_54`. Ordering/MEV not covered. | `boring_53`, `boring_54` |
++| 15 | **Liquidation:** flat-capped fee `min(maxFee, freeCap + lockedMm)` with exact SPL transfer; every active non-flat leg refreshed in the current slot (`checkAllLegsFreshLoop`) before fee/takeover. | [`TypedTradeAndLiqSpecs.handleLiquidate_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L233), [`TypedTradeAndLiqSpecs.checkAllLegsFreshLoop_snapshot`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L123), [`TypedLiqPhases.liqFeeBlock_spec`](Percolator/Verify/TypedLiqPhases.lean#L237), [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L676), [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L982) | D | Below-maintenance trigger and exact fee: [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L676); healthy victims rejected: [`TypedCoreExactRules.handleLiquidate_rejects_healthy_victim`](Percolator/Verify/TypedCoreExactRules.lean#L747); sibling freshness from the pre-state: [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L982). | `boring_57` |
++| 16 | **Trade:** both owners sign and portfolios differ; opening IM checks after crediting both legs; matcher quote bounds and signed `limitPrice`. | [`TypedTradeAndLiqSpecs.handleTrade_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183), [`TypedTradeAndLiqSpecs.tradeCore_openImChecks`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L152), [`TypedTradeAndLiqSpecs.handleTradeWithMatcher_spec`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L509), [`TypedTradeAndLiqSpecs.matcherLeg_valid`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L29) | D | Per-handler, not whole-trace. Mode-0 open-arm spread band `imBps − mmBps`: [`TypedCoreExactRules.applyExecSpread_clamp_band`](Percolator/Verify/TypedCoreExactRules.lean#L1132), [`TypedCoreExactRules.tradeCore_mode0_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1211), [`TypedCoreExactRules.handleTrade_open_arm_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1236); exact fee formula [`TypedCoreExactRules.computeMarginReq_exact`](Percolator/Verify/TypedCoreExactRules.lean#L1121); Op 23 binds `limitPrice`/`buy`: [`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1087). On Op 23, `limitPrice ≠ 0` sets `allowWideClose = 1`, intentionally disabling the `imBps − mmBps` band on reduce-only closes (`boring_54`) in favor of the taker's signed `limitPrice`; mode-1 band (when `allowWideClose = 0`) and end-to-end trade-fee charge remain Core code + `boring_53`/`boring_54`. Ordering/MEV not covered. | `boring_53`, `boring_54` |
+ | 17 | **Wind-down exit.** Only `Op 7` needs the owner. | [Witnesses][exits] | B | See below. | [Tests][bo] |
+ | 18 | **Insurance — dead shares, signer, pricing, queued exit:** first deposit `> 1_000`, locks dead shares and donation; fresh receipt needs a signer; mint/burn at combined NAV; `cooldownSlots` and `withdrawDelaySlots` are bounded by `1_512_000` and the nonzero delay is bound into PDA seeds; `RequestWithdraw` (Op 4) and `CancelWithdraw` (Op 5) are owner-signed and do not burn shares. | [`TypedModuleMathAndIns.first_ins_deposit_locks_donation`](Percolator/Verify/TypedModuleMathAndIns.lean#L50), [`TypedModuleMathAndIns.insModule_deposit_fresh_receipt_requires_signer`](Percolator/Verify/TypedModuleMathAndIns.lean#L435), [`TypedModuleMathAndIns.insModule_init_pins_authorities`](Percolator/Verify/TypedModuleMathAndIns.lean#L351), [`TypedModuleMathAndIns.insModule_deposit_share_mint`](Percolator/Verify/TypedModuleMathAndIns.lean#L448), [`TypedModuleMathAndIns.insModule_withdraw_share_burn`](Percolator/Verify/TypedModuleMathAndIns.lean#L472), [`TypedInsuranceSpecs.compiled_withdraw_exact_payout`](Percolator/Verify/TypedInsuranceSpecs.lean#L1530), [`TypedInsuranceSpecs.compiled_requestWithdraw_locks_timer`](Percolator/Verify/TypedInsuranceSpecs.lean#L1582), [`compiled_cancelWithdraw_resets_start_slot`](Percolator/Verify/TypedInsuranceSpecs.lean#L1634) | D | | `boring_59`–`61`, `boring_63`, `boring_68` |
+ | 19 | **Insurance — cash-only redemption floor:** for subsequent deposits (`S > 0`), same-state cash-only redemption value after an accepted deposit ≥ `(10⁴ − maxFrontBps)/10⁴` of it, minus the truncation term (when `withdrawDelaySlots = 0`; the independent `cooldownSlots` deposit lock is still checked on withdrawal). | [`TypedModuleMathAndIns.insModule_compiled_late_deposit_cash_floor`](Percolator/Verify/TypedModuleMathAndIns.lean#L507), [`TypedProofBAndD.typed_proofD_calleeLinked_cash_floor`](Percolator/Verify/TypedProofBAndD.lean#L274) (pure `LpPool`/`LpTrace` model), [`AbstractInsSlippageAndNoSat.ins_deposit_exact_truncation_floor`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L46) | D / C | Chain-level [`TypedChainComposition.typedChainTrace_late_depositor_ins_floor`](Percolator/Verify/TypedChainComposition.lean#L789) needs `HandlerInsDeposit` (undischarged). Bounds redemption value for `S > 0`, not immediate withdrawal eligibility when `cooldownSlots > 0` or `withdrawDelaySlots > 0`. | `boring_68` |
+diff --git a/PROOFS.md b/PROOFS.md
+index 9a36742b8..7559124d0 100644
+--- a/PROOFS.md
++++ b/PROOFS.md
+@@ -138,7 +138,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+ - [`AbstractInsSlippageAndNoSat`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean): [`AbstractInsSlippageAndNoSat.ins_deposit_exact_truncation_floor`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L46), [`AbstractInsSlippageAndNoSat.noSatLoss_of_maxRaw_and_priceDrift`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L169), [`AbstractInsSlippageAndNoSat.noSatLoss_maxRaw_priceDrift_iff`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L172), [`AbstractInsSlippageAndNoSat.noSatLoss_adl_oiDrift_iff`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L178), [`AbstractInsSlippageAndNoSat.noSatLoss_concrete_bounds`](Percolator/Verify/AbstractInsSlippageAndNoSat.lean#L186) — see §6.3 and §6.6. These are `Nat` arithmetic plus one compiled `mulDiv64CeilSat` spec; they are **not** chain theorems.
+ - [`TypedProofBAndD`](Percolator/Verify/TypedProofBAndD.lean): [`TypedProofBAndD.typed_proofB_cross_market_isolation`](Percolator/Verify/TypedProofBAndD.lean#L112) — over a `TypedChainTrace` parameterised by a market `m1` and a victim portfolio `user`, those accounts' bodies stay consistent with an `AccDb`/`M2Op` model that folds a list of market-2 operations: `m1`'s insurance, realized pool, buffer and phase and the user's free and locked margin are unchanged, and `Core.dispatch` success implies `entrypoint` success. Hypotheses: the byte-to-model link `hLink`, the model's `solvent`, and `foldApply` success. [`TypedProofBAndD.typed_proofD_calleeLinked_cash_floor`](Percolator/Verify/TypedProofBAndD.lean#L274) and [`TypedProofBAndD.typed_proofD_late_depositor_ins5000_floor`](Percolator/Verify/TypedProofBAndD.lean#L297) — pure `LpPool`/`LpTrace` model results (cash floor, late-depositor floor) conjoined with the proven `CalleeHardening` conclusion (`calleeLinkFacts`); not a composition of compiled Core with the compiled module.
+ - [`TypedAdlSafety`](Percolator/Verify/TypedAdlSafety.lean) (pure-`Nat` mirrors of the compiled kernels, plus Tier-D refinements): [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185), [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), and the compiled refinements [`TypedAdlSafety.effQtyCeil_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L204), [`TypedAdlSafety.winnerGainK_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L213), [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220).
+-- [`AbstractCensorshipBounds`](Percolator/Verify/AbstractCensorshipBounds.lean): §6.2 and [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L275) (§6.1).
++- [`AbstractCensorshipBounds`](Percolator/Verify/AbstractCensorshipBounds.lean): §6.2 and [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L298) (§6.1).
+ - [`TypedPnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean): [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283), [`TypedPnlSolvent.kernel_trade_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L318), [`TypedPnlSolvent.kernel_liq_and_clear_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L342), [`TypedPnlSolvent.settleAndRefreshLeg_preserves_of_covered_posting`](Percolator/Verify/TypedPnlSolvent.lean#L463), [`TypedPnlSolvent.oracle_price_and_funding_preserve_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L203), [`TypedPnlSolvent.typed_chain_bounty_not_claimable_maxFront5000`](Percolator/Verify/TypedPnlSolvent.lean#L617) — each takes the named solvency/coverage premises; none is a whole-trace invariant.
+ 
+ ### 5.4 Tier D — compiled handler and companion specs
+@@ -174,7 +174,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+ 
+ ### 5.5 Tier E — pure models
+ 
+-The former pure-model kernel, trade-batch, chain, and liquidation/wind-down proofs have been superseded by compiled-bytecode theorems in [`AbstractCore21TierA.compiled_core21_trace_tierA`](Percolator/Verify/AbstractCore21TierA.lean#L77), [`AbstractCore21TierA.compiled_core21_step_frozen_and_outflow`](Percolator/Verify/AbstractCore21TierA.lean#L86), [`AbstractCore21TierA.core21_tierA_witness_inv`](Percolator/Verify/AbstractCore21TierA.lean#L140), [`AbstractBufferShortfall.compiled_core21_buffer_shortfall_trace_conservation`](Percolator/Verify/AbstractBufferShortfall.lean#L227), [`AbstractBufferShortfall.compiled_core21_nonbankrupt_ops_never_charge_buffer`](Percolator/Verify/AbstractBufferShortfall.lean#L132), [`AbstractBufferShortfall.compiled_takeover_counter_frame`](Percolator/Verify/AbstractBufferShortfall.lean#L147), [`AbstractBufferShortfallKernels.compiled_bankruptcy_settle_buffer_charge_exact`](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedTradeAndLiqSpecs.tradeCore_openImChecks`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L152), [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L974), and [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L668). [`PureTradeCore`](Percolator/Verify/PureTradeCore.lean) remains only as the minimal pure-`Nat` margin-stage model imported by [`TypedReduceOnlyAdmission`](Percolator/Verify/TypedReduceOnlyAdmission.lean).
++The former pure-model kernel, trade-batch, chain, and liquidation/wind-down proofs have been superseded by compiled-bytecode theorems in [`AbstractCore21TierA.compiled_core21_trace_tierA`](Percolator/Verify/AbstractCore21TierA.lean#L77), [`AbstractCore21TierA.compiled_core21_step_frozen_and_outflow`](Percolator/Verify/AbstractCore21TierA.lean#L86), [`AbstractCore21TierA.core21_tierA_witness_inv`](Percolator/Verify/AbstractCore21TierA.lean#L140), [`AbstractBufferShortfall.compiled_core21_buffer_shortfall_trace_conservation`](Percolator/Verify/AbstractBufferShortfall.lean#L227), [`AbstractBufferShortfall.compiled_core21_nonbankrupt_ops_never_charge_buffer`](Percolator/Verify/AbstractBufferShortfall.lean#L132), [`AbstractBufferShortfall.compiled_takeover_counter_frame`](Percolator/Verify/AbstractBufferShortfall.lean#L147), [`AbstractBufferShortfallKernels.compiled_bankruptcy_settle_buffer_charge_exact`](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedTradeAndLiqSpecs.tradeCore_openImChecks`](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L152), [`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L982), and [`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L676). [`PureTradeCore`](Percolator/Verify/PureTradeCore.lean) remains only as the minimal pure-`Nat` margin-stage model imported by [`TypedReduceOnlyAdmission`](Percolator/Verify/TypedReduceOnlyAdmission.lean).
+ 
+ ---
+ 
+@@ -182,12 +182,12 @@ The former pure-model kernel, trade-batch, chain, and liquidation/wind-down proo
+ 
+ ### 6.1 Post-ADL margin, the `ADL_MIN` floor and the 5-move firewall (#42 / #45 / #46)
+ 
+-- **Floor.** `ADL_MIN = 1_000_000` against `ADL_ONE = 10⁹` (a 1000:1 raw-to-effective ratio). In `handleLiquidate` mode 0, if closing the bankrupt leg would leave a same-side residual that is wiped to zero effective OI (`eff == minOi && sameSideRem > 0`) or would push a remaining side's derived ADL index into `(0, ADL_MIN)`, the market is switched to `STATUS_WINDDOWN` in the same transaction and **only the bankrupt leg is closed** (`closeSingleLegSide`); healthy same-side legs are not wiped. ([`TradeAndLiqOps.lean`](Percolator/Core/TradeAndLiqOps.lean) L340–360.) **Proof status:** [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) proves this branch preserves `MktGlobalInv`, market authorities, bucket conservation and the victim's `PflMmExact`; [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L214), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L260) and [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L234) prove `ADL_MIN` preservation of the compiled `postAdlRawAddU64` / `sideCapAndRedU64`. **Compiled #46 theorem:** [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L939) — for a successful mode-0 `handleLiquidate`, either `WdArm` (`STATUS_WINDDOWN`, only the liquidated leg closed, `rawBasis` of that side dropped by exactly `rawClose`, opposite side untouched) or `ActArm` (status unchanged and the liquidated side satisfies the `ADL_MIN` healthy-leg invariant; if any liquidated-side `rawBasis` remains, both sides do). Scope: the opposite side is not guarded when the liquidation drains the liquidated side completely (`eff = minOi ∧ sameSideRem = 0`; the designed full-ADL path to a dead leg cleared by Op 13), and the tail-entry `STATUS_ACTIVE` plus `StackRoom sFee 128` are premises because the fee CPI is opaque. `boring_62` (F-04 scenario) exercises a >1000:1 breach flipping the market to wind-down while preserving the healthy same-side leg.
++- **Floor.** `ADL_MIN = 1_000_000` against `ADL_ONE = 10⁹` (a 1000:1 raw-to-effective ratio). In `handleLiquidate` mode 0, if closing the bankrupt leg would leave a same-side residual that is wiped to zero effective OI (`eff == minOi && sameSideRem > 0`) or would push a remaining side's derived ADL index into `(0, ADL_MIN)`, the market is switched to `STATUS_WINDDOWN` in the same transaction and **only the bankrupt leg is closed** (`closeSingleLegSide`); healthy same-side legs are not wiped. ([`TradeAndLiqOps.lean`](Percolator/Core/TradeAndLiqOps.lean) L340–360.) **Proof status:** [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) proves this branch preserves `MktGlobalInv`, market authorities, bucket conservation and the victim's `PflMmExact`; [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L214), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L260) and [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L234) prove `ADL_MIN` preservation of the compiled `postAdlRawAddU64` / `sideCapAndRedU64`. **Compiled #46 theorem:** [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947) — for a successful mode-0 `handleLiquidate`, either `WdArm` (`STATUS_WINDDOWN`, only the liquidated leg closed, `rawBasis` of that side dropped by exactly `rawClose`, opposite side untouched) or `ActArm` (status unchanged and the liquidated side satisfies the `ADL_MIN` healthy-leg invariant; if any liquidated-side `rawBasis` remains, both sides do). Scope: the opposite side is not guarded when the liquidation drains the liquidated side completely (`eff = minOi ∧ sameSideRem = 0`; the designed full-ADL path to a dead leg cleared by Op 13), and the tail-entry `STATUS_ACTIVE` plus `StackRoom sFee 128` are premises because the fee CPI is opaque. `boring_62` (F-04 scenario) exercises a >1000:1 breach flipping the market to wind-down while preserving the healthy same-side leg.
+ - **Creation-time rules.** `handleCreateMarket` rejects markets unless `liqFeeBps ≤ mmBps`, `maxMoveBps ≤ 1500`, `k5MoveBps + liqAtP5 ≤ mmBps` and `mmBps + maxMoveBps ≤ imBps` ([`SimpleOps.lean`](Percolator/Core/SimpleOps.lean) L102–106). In `TypedAdlSafety.lean`, `reduced_adl_five_move_keeper_firewall_zero_hHead` takes `maxMoveBps ≤ 1500` and `k5MoveBps ≤ mmBps` (it has no `liqFeeBps` parameter), while the neighboring `reduced_adl_five_move_keeper_firewall_unconditional` takes `liqFeeBps` and `k5MoveBps + liqAtP5 ≤ mmBps`. The compiled birth rules are now a theorem: [`TypedCoreExactRules.handleCreateMarket_birth_rules`](Percolator/Verify/TypedCoreExactRules.lean#L281) — a successful `handleCreateMarket` writes every risk parameter equal to its instruction byte, satisfies all of the checks above plus `tradeFeeBps ≤ 1000`, `0 < maxOi ≤ MAX_OI`, `minMm > 0`, `maxFrontBps ≤ 10⁴`, and starts at `ADL_ONE` / `STATUS_ACTIVE` with zero OI, raw basis, PnL, insurance, fronted and buffer (premise: `SpanValid` of the market data).
+ - **Margin.** `computeMarginWithAdlFloor` adds `adlDustMargin = ⌈eff / 2_000_000⌉` on ADL-reduced sides (`oi < raw`), and the effective quantity uses `effQtyCeil`. [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220) shows the ceiling covers the true notional.
+ - **Round-trip bleed.** One combined net `applySidePay` per oracle update. [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83) / [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79): loser loss and winner gain differ by at most one k-unit per raw; zero on an unreduced side (`oi = raw`).
+ - **5-move firewall.** [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185): for `0 < oi ≤ raw ≤ 1000·oi`, `maxMoveBps ≤ 1500`, a market whose rules satisfy `k5MoveBps(maxMoveBps) ≤ mmBps`, and any five consecutive clamped moves (price **plus** funding charge bounded per step, K dropping by at most the loser formula), the leg's locked maintenance margin covers the ceil-rounded loss — with **no** head-room hypothesis, **no** price floor beyond `p0` being the step-0 price, and **no** lower bound on `liqFeeBps`. This is a pure-`Nat` theorem about the formulas; the compiled kernels are tied to it only through the Tier-D refinements listed in §5.3.
+-- **Funding overcharge.** [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L275): with `ADL_MIN ≤ ADL_ONE·oi/raw` (i.e. `raw ≤ 1000·oi`) and `fundE6 ≥ 1`, the compiled `mulDiv64Ceil` loser charge `r` never undercharges, overcharges the exact rational by strictly less than one k-unit, **exceeds** the honest charge `q = ⌊oi·dK/raw⌋` at the same funding amount (`fundE6 ≥ 1`) by at most **10 %** (total `r` is at most **110 %** of `q`: `10·r ≤ 11·q`), and costs a leg `rawB` at most `eff / 10⁷` extra settlement units per update.
++- **Funding overcharge.** [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L298): with `ADL_MIN ≤ ADL_ONE·oi/raw` (i.e. `raw ≤ 1000·oi`), the compiled `mulDiv64Ceil` loser charge `r` never undercharges, overcharges the exact rational by strictly less than one k-unit, **exceeds** the honest charge `q = ⌊oi·dK/raw⌋` by at most **10 %** once `dK ≥ K_SCALE` (`10·r ≤ 11·q`; below that only the one-k-unit bound holds), and costs a leg `rawB` at most `eff / 10⁷` extra settlement units per update. `fundingK_crank_spacing`: `n` updates of `d` slots charge at most `n` k-units less than one update of `n·d` slots, and never more (fixed price and rate).
+ 
+ ### 6.2 Oracle-censorship survival: exact `dt ≥ 1` bounds (#44 Finding 3)
+ 
+@@ -318,8 +318,8 @@ Freezing changes the vault's state from initialized to frozen and blocks SPL tra
+ - **`HandlerKRate` / `HandlerInsDeposit`** are never discharged (no theorem outside `TypedChainComposition` mentions them).
+ - **Honest-keeper end-to-end** ("an honest keeper means zero bad debt and zero LP loss") is supported by the Tier-C pieces (§6.1 firewall, kernel specs) and by tests `boring_50`, `boring_51`, but there is no single chain theorem.
+ - **Per-account idle-balance monotonicity** and the exact "six events without your signature" list are not whole-trace theorems; Tier A gives conservation and outflow authorization, Tier D gives per-handler signer checks.
+-- **Now proved in `TypedCoreExactRules` (Tier D, compiled code):** creation-time birth rules ([`TypedCoreExactRules.handleCreateMarket_birth_rules`](Percolator/Verify/TypedCoreExactRules.lean#L281)); the compiled oracle result ([`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490)) proves both the combined `|Δprice| + fundE6` clamp and the exact birth-frozen `maxFund8hBps` / 720,000-slot (80h) cap. For `¬empty ∧ fundingCfg ≠ 0` it states `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. The compiled order is one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, followed by the minimum with the remaining move budget, so the single-fraction bound follows. It also proves empty-market snap and the exact `kLong`/`kShort` update; funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). The below-maintenance liquidation trigger and exact fee ([`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L668)), rejection of healthy victims ([`TypedCoreExactRules.handleLiquidate_rejects_healthy_victim`](Percolator/Verify/TypedCoreExactRules.lean#L739)), Op 12 sibling freshness ([`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L974)); the #46 `ADL_MIN` / wind-down dichotomy ([`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L939)); the compiled `applySidePay` unreduced roundtrip ([`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip`](Percolator/Verify/TypedCoreExactRules.lean#L140), [`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip_short`](Percolator/Verify/TypedCoreExactRules.lean#L169)) and reduced-side bounds ([`TypedCoreExactRules.compiled_applySidePay_reduced_bound`](Percolator/Verify/TypedCoreExactRules.lean#L155), [`TypedCoreExactRules.compiled_applySidePay_reduced_bound_short`](Percolator/Verify/TypedCoreExactRules.lean#L184)); the mode-0 open-arm spread band ([`TypedCoreExactRules.applyExecSpread_clamp_band`](Percolator/Verify/TypedCoreExactRules.lean#L1124), [`TypedCoreExactRules.tradeCore_mode0_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1203), [`TypedCoreExactRules.handleTrade_open_arm_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1228)), exact trade fee ([`TypedCoreExactRules.computeMarginReq_exact`](Percolator/Verify/TypedCoreExactRules.lean#L1113)) and Op 23 `limit`/`buy` binding ([`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1079)).
+-- **Still kernel/test coverage only:** the mode-1 and Op 23 spread band, the end-to-end trade-fee charge, and a whole-trace "ADL only on bankruptcy" statement (a Core guard, exercised by tests). The signed `limitPrice` bound per handler is `matcherLeg_valid` / [`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1079), not a whole-trace statement.
++- **Now proved in `TypedCoreExactRules` (Tier D, compiled code):** creation-time birth rules ([`TypedCoreExactRules.handleCreateMarket_birth_rules`](Percolator/Verify/TypedCoreExactRules.lean#L281)); the compiled oracle result ([`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490)) proves both the combined `|Δprice|·K_SCALE + fundK` clamp and the exact birth-frozen `maxFund8hBps` / 720,000-slot (80h) cap. For `¬empty ∧ fundingCfg ≠ 0` it states `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / 7200000`. The compiled order is one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / 7_200_000`, followed by the minimum with the remaining move budget, so the single-fraction bound follows. It also proves empty-market snap and the exact `kLong`/`kShort` update; funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). The below-maintenance liquidation trigger and exact fee ([`TypedCoreExactRules.handleLiquidate_trigger_and_exact_fee`](Percolator/Verify/TypedCoreExactRules.lean#L676)), rejection of healthy victims ([`TypedCoreExactRules.handleLiquidate_rejects_healthy_victim`](Percolator/Verify/TypedCoreExactRules.lean#L747)), Op 12 sibling freshness ([`TypedCoreExactRules.op12_anti_selective_sibling_fresh`](Percolator/Verify/TypedCoreExactRules.lean#L982)); the #46 `ADL_MIN` / wind-down dichotomy ([`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947)); the compiled `applySidePay` unreduced roundtrip ([`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip`](Percolator/Verify/TypedCoreExactRules.lean#L140), [`TypedCoreExactRules.compiled_applySidePay_unreduced_roundtrip_short`](Percolator/Verify/TypedCoreExactRules.lean#L169)) and reduced-side bounds ([`TypedCoreExactRules.compiled_applySidePay_reduced_bound`](Percolator/Verify/TypedCoreExactRules.lean#L155), [`TypedCoreExactRules.compiled_applySidePay_reduced_bound_short`](Percolator/Verify/TypedCoreExactRules.lean#L184)); the mode-0 open-arm spread band ([`TypedCoreExactRules.applyExecSpread_clamp_band`](Percolator/Verify/TypedCoreExactRules.lean#L1132), [`TypedCoreExactRules.tradeCore_mode0_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1211), [`TypedCoreExactRules.handleTrade_open_arm_spread_band`](Percolator/Verify/TypedCoreExactRules.lean#L1236)), exact trade fee ([`TypedCoreExactRules.computeMarginReq_exact`](Percolator/Verify/TypedCoreExactRules.lean#L1121)) and Op 23 `limit`/`buy` binding ([`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1087)).
++- **Still kernel/test coverage only:** the mode-1 and Op 23 spread band, the end-to-end trade-fee charge, and a whole-trace "ADL only on bankruptcy" statement (a Core guard, exercised by tests). The signed `limitPrice` bound per handler is `matcherLeg_valid` / [`TypedCoreExactRules.handleTradeWithMatcher_binds_limit_and_buy`](Percolator/Verify/TypedCoreExactRules.lean#L1087), not a whole-trace statement.
+ 
+ ---
+ 
+diff --git a/Percolator/Verify/AbstractCensorshipBounds.lean b/Percolator/Verify/AbstractCensorshipBounds.lean
+index a5183e68e..0093d9136 100644
+--- a/Percolator/Verify/AbstractCensorshipBounds.lean
++++ b/Percolator/Verify/AbstractCensorshipBounds.lean
+@@ -272,25 +272,47 @@ theorem postAdl_close_preserves_adl_min {oi raw rLeg qty red : UInt64} {s s' : S
+   exact Nat.pos_of_ne_zero fun h1 => by
+     simp [h1, ADL_MIN] at h0
+     omega
+-theorem active_funding_overcharge_bounded {oi raw fundE6 dK r : UInt64} {s s' : SvmState}
+-    (hSp : StackRoom s 8) (hdK : dK.toNat = fundE6.toNat * K_SCALE.toNat)
++/-- Funding of one interval in K units at a fixed price and rate (`den = FUND_DEN_K`). -/
++def fundingK (price rate slots den : Nat) : Nat := price * (rate * slots) / den
++
++/-- Cranking an interval in two parts instead of one never pays more and loses at most one K unit. -/
++theorem fundingK_split (price rate d₁ d₂ den : Nat) (hd : 0 < den) :
++    fundingK price rate d₁ den + fundingK price rate d₂ den ≤ fundingK price rate (d₁ + d₂) den ∧
++    fundingK price rate (d₁ + d₂) den ≤ fundingK price rate d₁ den + fundingK price rate d₂ den + 1 := by
++  unfold fundingK
++  rw [Nat.mul_add, Nat.mul_add, Nat.add_div hd]
++  split <;> omega
++
++/-- `n` cranks of `d` slots each against one crank of `n * d` slots: at most one K unit apart per update. -/
++theorem fundingK_crank_spacing (price rate d den : Nat) (hd : 0 < den) :
++    ∀ n, n * fundingK price rate d den ≤ fundingK price rate (n * d) den ∧
++      fundingK price rate (n * d) den ≤ n * fundingK price rate d den + n
++  | 0 => by simp [fundingK]
++  | n + 1 => by
++      have ih := fundingK_crank_spacing price rate d den hd n
++      have h := fundingK_split price rate (n * d) d den hd
++      rw [Nat.succ_mul, Nat.succ_mul]
++      omega
++/-- A side debit of `dK` K units on a side cut by ADL: the loser pays at most one K unit per raw unit too much, for
++    every `dK`. From one whole price atom (`K_SCALE ≤ dK`) on that is at most 10% of the honest charge. -/
++theorem active_funding_overcharge_bounded {oi raw dK r : UInt64} {s s' : SvmState}
++    (hSp : StackRoom s 8)
+     (h : Math.mulDiv64Ceil oi dK raw s = .ok r s')
+     (hraw : 0 < raw.toNat) (hadl : ADL_MIN.toNat ≤ ADL_ONE.toNat * oi.toNat / raw.toNat)
+-    (hf : 1 ≤ fundE6.toNat) (rawB : Nat) :
++    (rawB : Nat) :
+     oi.toNat * dK.toNat ≤ r.toNat * raw.toNat ∧ r.toNat ≤ oi.toNat * dK.toNat / raw.toNat + 1 ∧
+-    10 * fundE6.toNat ≤ oi.toNat * dK.toNat / raw.toNat ∧ 10 * r.toNat ≤ 11 * (oi.toNat * dK.toNat / raw.toNat) ∧
++    (K_SCALE.toNat ≤ dK.toNat → 10 * r.toNat ≤ 11 * (oi.toNat * dK.toNat / raw.toNat)) ∧
+     rawB * (r.toNat - oi.toNat * dK.toNat / raw.toNat) ≤ rawB ∧
+     rawB * (r.toNat - oi.toNat * dK.toNat / raw.toNat) / (POS_SCALE.toNat * K_SCALE.toNat)
+       ≤ effQtyCeilNat rawB oi.toNat raw.toNat / 10000000 := by
+   obtain ⟨_, _, _, hge, hc2, hc1, _⟩ := UInt64ArithAuto.mulDiv64Ceil_nat hSp.1 h
+   have hr1000 := raw_le_thousand_oi_of_adl_min _ _ hraw hadl
+-  have hid : 10 * fundE6.toNat ≤ oi.toNat * dK.toNat / raw.toNat := (Nat.le_div_iff_mul_le hraw).mpr
+-    (Nat.le_trans (Nat.mul_le_mul_left _ hr1000) (Nat.le_of_eq (by
+-      rw [hdK, show K_SCALE.toNat = 10000 from rfl]
+-      ac_rfl)))
++  have hid (hd : K_SCALE.toNat ≤ dK.toNat) : 10 ≤ oi.toNat * dK.toNat / raw.toNat :=
++    (Nat.le_div_iff_mul_le hraw).mpr (Nat.le_trans (Nat.mul_le_mul_left _ hr1000) (Nat.le_trans
++      (Nat.le_of_eq (by rw [show K_SCALE.toNat = 10000 from rfl]; omega)) (Nat.mul_le_mul_left oi.toNat hd)))
+   have hB : rawB * (r.toNat - oi.toNat * dK.toNat / raw.toNat) ≤ rawB := by
+     simpa using Nat.mul_le_mul_left rawB (by omega : r.toNat - oi.toNat * dK.toNat / raw.toNat ≤ 1)
+-  refine ⟨hc1, hc2, hid, by omega, hB, ?_⟩
++  refine ⟨hc1, hc2, fun hd => by have := hid hd; omega, hB, ?_⟩
+   rw [show POS_SCALE.toNat * K_SCALE.toNat = 1000 * 10000000 by decide,
+     ← Nat.mul_div_mul_left (effQtyCeilNat rawB oi.toNat raw.toNat) 10000000 (by decide : 0 < 1000)]
+   exact Nat.div_le_div_right (Nat.le_trans hB (rawB_le_thousand_eff rawB oi.toNat raw.toNat hraw hr1000))
+diff --git a/Percolator/Verify/TypedCertifiedCore.lean b/Percolator/Verify/TypedCertifiedCore.lean
+index 0aed21fd3..660e5381d 100644
+--- a/Percolator/Verify/TypedCertifiedCore.lean
++++ b/Percolator/Verify/TypedCertifiedCore.lean
+@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.Verify.TypedCertifiedElfBridge
+ open Percolator.Verify.TypedChainComposition Percolator.Verify.TypedToken2022Guard
+-def expectedElfSize : Nat := 114000
++def expectedElfSize : Nat := 114152
+ def expectedSha256Hex : String :=
+-  "19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568"
++  "8fa48c8a23afeb8f1c03f97b0b822387bc10f19c85d6aa1e74ba862e708836ae"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     Percolator.Core.entrypoint input s = (0, post) ↔
+       Percolator.Core.dispatch input s = .ok () post :=
+diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
+index 80e11ae67..6808f4920 100644
+--- a/Percolator/Verify/TypedCertifiedIndex.lean
++++ b/Percolator/Verify/TypedCertifiedIndex.lean
+@@ -75,13 +75,13 @@ def CertifiedTarget.entry : CertifiedTarget → String
+ 
+ /-- Pinned ELF byte size (`expectedElfSize`) for each certified target. -/
+ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+-  | .core => 114000
++  | .core => 114152
+   | .percolatorVault => 63288
+   | .insuranceModule => 28056
+   | .rewardModule => 38280
+   | .governanceModule => 24912
+   | .incentivesModule => 38760
+-  | .oracleAdapter => 25152
++  | .oracleAdapter => 25272
+   | .oracleAmmMatcher => 35472
+   | .ewmaOracle => 27008
+   | .matcher => 12256
+@@ -90,13 +90,13 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+ 
+ /-- Pinned lowercase FIPS 180-4 SHA-256 hex digest (`expectedSha256Hex`) for each target. -/
+ def CertifiedTarget.expectedDigest : CertifiedTarget → String
+-  | .core => "19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568"
++  | .core => "8fa48c8a23afeb8f1c03f97b0b822387bc10f19c85d6aa1e74ba862e708836ae"
+   | .percolatorVault => "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
+   | .insuranceModule => "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164"
+   | .rewardModule => "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097"
+   | .governanceModule => "3fafe1206ad823152c1b6c02e26ac04c38ac6281ef17f78a57b72397faa3fe9b"
+   | .incentivesModule => "36c38222afeb5c38f306da7b2a212e22a8621beafdab2c2583535d5f9a721cbe"
+-  | .oracleAdapter => "2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182"
++  | .oracleAdapter => "791b36e49e22e7e845ad153aae36fd7bb6344dbaa3a35b14e54274c165730248"
+   | .oracleAmmMatcher => "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc"
+   | .ewmaOracle => "11bcb45e44836b54aeb7c9ddb47ee4d000dfdfd3f1e0450f1dfadce233a64f5e"
+   | .matcher => "54e478a0a3c63238912ce51a9230a515c4d947a391a7354afe4b3e6d4afe994f"
+diff --git a/Percolator/Verify/TypedCertifiedOracleAdapter.lean b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
+index 610f78764..7daec1723 100644
+--- a/Percolator/Verify/TypedCertifiedOracleAdapter.lean
++++ b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
+@@ -15,9 +15,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.OracleAdapter
+ open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAdapterSpecs
+-def expectedElfSize : Nat := 25152
++def expectedElfSize : Nat := 25272
+ def expectedSha256Hex : String :=
+-  "2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182"
++  "791b36e49e22e7e845ad153aae36fd7bb6344dbaa3a35b14e54274c165730248"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     OracleAdapter.entrypoint input s = (0, post) ↔ OracleAdapter.dispatch input s = .ok () post :=
+   runEntry_ok_iff
+diff --git a/Percolator/Verify/TypedCoreExactRules.lean b/Percolator/Verify/TypedCoreExactRules.lean
+index f721fc331..a75c971bc 100644
+--- a/Percolator/Verify/TypedCoreExactRules.lean
++++ b/Percolator/Verify/TypedCoreExactRules.lean
+@@ -21,7 +21,7 @@ set_option hygiene false in
+ local macro "peel " h:ident " with " v:rcasesPat st:rcasesPat run:rcasesPat : tactic =>
+   `(tactic| obtain ⟨$v, $st, $run, $h⟩ := (bind_ok_iff ..).mp $h)
+ /-! ## Section F-11: exact `applySidePay` -/
+-/-- Exact winner credit in k-units for `deltaK`: `⌊oiW·deltaK / rW⌋` unless `rW = 0 ∨ rW ≤ oiW`. -/
++/-- Exact winner credit in k-units for `deltaK` (K units): `⌊oiW·deltaK / rW⌋` unless `rW = 0 ∨ rW ≤ oiW`. -/
+ def gainK (oiW rW dK : Nat) : Nat := if rW = 0 ∨ rW ≤ oiW then dK else oiW * dK / rW
+ /-- Exact loser debit in k-units for `deltaK`: `⌈oiL·deltaK / rL⌉` unless `rL = 0`. -/
+ def lossK (oiL rL dK : Nat) : Nat := if rL = 0 then dK else (oiL * dK + rL - 1) / rL
+@@ -54,7 +54,7 @@ set_option hygiene false in
+ local macro "SidePayFacts " kw:ident kl:ident ow:ident ol:ident rw:ident rl:ident restored:term : term =>
+   `(let pre := Market.read s mData
+     let post := Market.read s' mData
+-    let dK := delta.toNat * K_SCALE.toNat
++    let dK := delta.toNat
+     dK < 2 ^ 64 ∧ (post.$kw).toNat = (pre.$kw).toNat + gainK (pre.$ow).toNat (pre.$rw).toNat dK ∧
+     (pre.$kw).toNat + gainK (pre.$ow).toNat (pre.$rw).toNat dK < 2 ^ 64 ∧
+     (post.$kl).toNat = (pre.$kl).toNat - lossK (pre.$ol).toNat (pre.$rl).toNat dK ∧
+@@ -96,8 +96,8 @@ private theorem sidePayExact (winLong : Bool) (h : applySidePay mData winLong de
+     have hSp' := congrArg UInt64.toNat (Percolator.Core.Kernels.Specs.kSubU64At_sp hSub)
+     rw [hR3, hA2] at hSubEq hSubLe
+     simp only at hSubEq hSubLe
+-    simp only [Bool.false_eq_true, ↓reduceIte, hmul_1] at hGv hLv
+-    refine ⟨hmul, ?_, ?_, ?_, ?_, ?_, by omega, by omega⟩
++    simp only [Bool.false_eq_true, ↓reduceIte] at hGv hLv
++    refine ⟨UInt64.toNat_lt _, ?_, ?_, ?_, ?_, ?_, by omega, by omega⟩
+     · simp only [hSubEq, MathAuto.toNat_add_eq hAddLt, hGv]
+     · rwa [← hGv]
+     · simp only [hSubEq, MathAuto.toNat_sub_eq hSubLe, hLv]
+@@ -158,7 +158,7 @@ theorem compiled_applySidePay_reduced_bound (mData delta : UInt64) (s sC sD : Sv
+     (hRed : (Market.read s mData).oiLong.toNat ≤ (Market.read s mData).rawBasisLong.toNat)
+     (hCredit : applySidePay mData true delta s = .ok () sC) (hDebit : applySidePay mData false delta s = .ok () sD) :
+     RoundingBounds((Market.read s mData).oiLong.toNat, (Market.read s mData).rawBasisLong.toNat,
+-      delta.toNat * K_SCALE.toNat, (Market.read s mData).kLong.toNat,
++      delta.toNat, (Market.read s mData).kLong.toNat,
+       (Market.read sC mData).kLong.toNat, (Market.read sD mData).kLong.toNat) := by
+   obtain ⟨-, hKC, -, -, -, -, -, -⟩ := applySidePay_long_exact mData delta s sC hv hLo hHi hZ hCredit
+   obtain ⟨-, -, -, hKD, hLeD, -, -, -⟩ := applySidePay_short_exact mData delta s sD hv hLo hHi hZ hDebit
+@@ -187,7 +187,7 @@ theorem compiled_applySidePay_reduced_bound_short (mData delta : UInt64) (s sC s
+     (hRed : (Market.read s mData).oiShort.toNat ≤ (Market.read s mData).rawBasisShort.toNat)
+     (hCredit : applySidePay mData false delta s = .ok () sC) (hDebit : applySidePay mData true delta s = .ok () sD) :
+     RoundingBounds((Market.read s mData).oiShort.toNat, (Market.read s mData).rawBasisShort.toNat,
+-      delta.toNat * K_SCALE.toNat, (Market.read s mData).kShort.toNat,
++      delta.toNat, (Market.read s mData).kShort.toNat,
+       (Market.read sC mData).kShort.toNat, (Market.read sD mData).kShort.toNat) := by
+   obtain ⟨-, hKC, -, -, -, -, -, -⟩ := applySidePay_short_exact mData delta s sC hv hLo hHi hZ hCredit
+   obtain ⟨-, -, -, hKD, hLeD, -, -, -⟩ := applySidePay_long_exact mData delta s sD hv hLo hHi hZ hDebit
+@@ -313,32 +313,32 @@ theorem handleCreateMarket_birth_rules (input : Ptr) (s s' : SvmState)
+   and_intros
+   all_goals first | rfl | assumption | omega
+ /-! ## Section F-09b: `handleUpdateOracle` funding, snap and `k` direction -/
+-/-- The compiled `(netLong, netDelta)` of `handleUpdateOracle` (price move combined with funding). -/
+-def oracleNet (newPrice oldPrice diff : UInt64) (fundSign : UInt8) (fundE6 : UInt64) : Bool × UInt64 :=
++/-- The compiled `(netLong, netDelta)` of `handleUpdateOracle` (price move combined with funding), in K units. -/
++def oracleNet (newPrice oldPrice diffK : UInt64) (fundSign : UInt8) (fundK : UInt64) : Bool × UInt64 :=
+   if newPrice > oldPrice then
+-    if fundE6 == 0 then (true, diff)
+-    else if fundSign != 0 then (true, diff + fundE6)
+-    else if diff >= fundE6 then (true, diff - fundE6)
+-    else (false, fundE6 - diff)
++    if fundK == 0 then (true, diffK)
++    else if fundSign != 0 then (true, diffK + fundK)
++    else if diffK >= fundK then (true, diffK - fundK)
++    else (false, fundK - diffK)
+   else if oldPrice > newPrice then
+-    if fundE6 == 0 then (false, diff)
+-    else if fundSign == 0 then (false, diff + fundE6)
+-    else if diff >= fundE6 then (false, diff - fundE6)
+-    else (true, fundE6 - diff)
++    if fundK == 0 then (false, diffK)
++    else if fundSign == 0 then (false, diffK + fundK)
++    else if diffK >= fundK then (false, diffK - fundK)
++    else (true, fundK - diffK)
+   else
+-    (fundSign != 0, fundE6)
++    (fundSign != 0, fundK)
+ /-- Exact `kLong`/`kShort` effect of the single combined `applySidePay` call of `handleUpdateOracle`:
+ nothing moves when `netDelta = 0` and otherwise the net winner side gains `gainK` and the loser side
+ is debited `lossK`. -/
+ def KUpdate (pre : Market) (netLong : Bool) (netDelta kL kS : UInt64) : Prop :=
+   (netDelta = 0 → kL = pre.kLong ∧ kS = pre.kShort) ∧ (netDelta ≠ 0 → netLong = true → kL.toNat = pre.kLong.toNat +
+-        gainK pre.oiLong.toNat pre.rawBasisLong.toNat (netDelta.toNat * K_SCALE.toNat) ∧
+-      kS.toNat = pre.kShort.toNat - lossK pre.oiShort.toNat pre.rawBasisShort.toNat (netDelta.toNat * K_SCALE.toNat) ∧
+-      lossK pre.oiShort.toNat pre.rawBasisShort.toNat (netDelta.toNat * K_SCALE.toNat) ≤ pre.kShort.toNat) ∧
++        gainK pre.oiLong.toNat pre.rawBasisLong.toNat netDelta.toNat ∧
++      kS.toNat = pre.kShort.toNat - lossK pre.oiShort.toNat pre.rawBasisShort.toNat netDelta.toNat ∧
++      lossK pre.oiShort.toNat pre.rawBasisShort.toNat netDelta.toNat ≤ pre.kShort.toNat) ∧
+   (netDelta ≠ 0 → netLong = false → kS.toNat = pre.kShort.toNat +
+-        gainK pre.oiShort.toNat pre.rawBasisShort.toNat (netDelta.toNat * K_SCALE.toNat) ∧
+-      kL.toNat = pre.kLong.toNat - lossK pre.oiLong.toNat pre.rawBasisLong.toNat (netDelta.toNat * K_SCALE.toNat) ∧
+-      lossK pre.oiLong.toNat pre.rawBasisLong.toNat (netDelta.toNat * K_SCALE.toNat) ≤ pre.kLong.toNat)
++        gainK pre.oiShort.toNat pre.rawBasisShort.toNat netDelta.toNat ∧
++      kL.toNat = pre.kLong.toNat - lossK pre.oiLong.toNat pre.rawBasisLong.toNat netDelta.toNat ∧
++      lossK pre.oiLong.toNat pre.rawBasisLong.toNat netDelta.toNat ≤ pre.kLong.toNat)
+ private def orcPrice (mData : Ptr) (newPrice oldPrice diff : UInt64) (fundSign : UInt8)
+     (fundE6 curSlot dt : UInt64) (empty : Bool) : SolanaM Unit := do
+   let (netLong, netDelta) : Bool × UInt64 := oracleNet newPrice oldPrice diff fundSign fundE6
+@@ -412,20 +412,20 @@ def OracleRules (s : SvmState) (ix : LeanSVM.ByteSlice) (pre post : Market) : Pr
+   let funding := s.readU64 (ix.ptr + 10)
+   let diff := if price ≥ pre.markPrice then price - pre.markPrice else pre.markPrice - price
+   let empty := pre.oiLong = 0 ∧ pre.oiShort = 0 ∧ pre.rawBasisLong = 0 ∧ pre.rawBasisShort = 0
+-  let net := oracleNet price pre.markPrice diff sign funding
++  let net := oracleNet price pre.markPrice (diff * K_SCALE) sign funding
+   let premium := oraclePremium
+     (pre.oiLong == 0 && pre.oiShort == 0 && pre.rawBasisLong == 0 && pre.rawBasisShort == 0)
+     pre.fundingCfg (s.slot - pre.lastOracleSlot) pre.premiumEwma
+   let fundingRateCap := pre.markPrice.toNat *
+       (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 *
+         min (s.slot - pre.lastOracleSlot).toNat 720000) /
+-      (POS_SCALE.toNat * SLOTS_PER_8H.toNat)
++      FUND_DEN_K.toNat
+   pre.lastOracleSlot < s.slot ∧ 0 < price.toNat ∧ price ≤ MAX_PRICE ∧
+     post.markPrice = price ∧ post.lastOracleSlot = s.slot ∧
+     (empty → sign = 0 ∧ funding = 0) ∧ (pre.fundingCfg = 0 → sign = 0 ∧ funding = 0) ∧
+-    (¬ empty → diff.toNat + funding.toNat ≤ pre.markPrice.toNat *
++    (diff.toNat * K_SCALE.toNat < 2 ^ 64 ∧ (¬ empty → diff.toNat * K_SCALE.toNat + funding.toNat ≤ pre.markPrice.toNat *
+       (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1 then pre.maxMoveBps >>> 1
+-        else pre.maxMoveBps).toNat / BPS_DEN.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1)) ∧
++        else pre.maxMoveBps).toNat / BPS_DEN.toNat * K_SCALE.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1))) ∧
+     (¬ empty ∧ pre.fundingCfg ≠ 0 → funding.toNat ≤ fundingRateCap) ∧
+     KUpdate pre net.1 net.2 post.kLong post.kShort ∧
+     { post with
+@@ -470,10 +470,10 @@ private theorem ite_lt_le_right (a b : UInt64) : (if a < b then a else b) ≤ b
+ private theorem oracle_rate_bound {cfg dt maxFundDelta remBudget fund oldPrice : UInt64}
+     (hRate : maxFundDelta.toNat = oldPrice.toNat *
+       (((cfg >>> 32) &&& 0xFFFF) * 100 * if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10).toNat /
+-      (POS_SCALE * SLOTS_PER_8H).toNat)
++      FUND_DEN_K.toNat)
+     (hLe : fund ≤ if maxFundDelta < remBudget then maxFundDelta else remBudget) :
+     fund.toNat ≤ oldPrice.toNat * (((cfg >>> 32) &&& 0xFFFF).toNat * 100 * min dt.toNat 720000) /
+-      (POS_SCALE.toNat * SLOTS_PER_8H.toNat) := by
++      FUND_DEN_K.toNat := by
+   have hdt : (if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10).toNat ≤ 720000 :=
+     fundingDtCap_toNat dt ▸ Nat.min_le_right _ _
+   have hL : (if maxFundDelta < remBudget then maxFundDelta else remBudget) ≤ maxFundDelta := by
+@@ -485,7 +485,7 @@ private theorem oracle_rate_bound {cfg dt maxFundDelta remBudget fund oldPrice :
+   exact hf
+ 
+ /-- **F-09 (oracle funding & snap).** A successful compiled `handleUpdateOracle` caps price move plus
+-funding by the clamp, forces zero funding when funding is disabled or the market is empty, snaps the
++funding (in K units) by the clamp, forces zero funding when funding is disabled or the market is empty, snaps the
+ mark to `newPrice`, and moves `kLong`/`kShort` exactly as the single combined `applySidePay` does. -/
+ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
+     (hLo : 400 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat) (hNe : s.stackSp - 40 ≠ 0)
+@@ -513,7 +513,7 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
+     obtain ⟨kL, kS, hP, hK⟩ := ca_join _ _ _ _ _ _ _ _ _ _ _ _ _ hv (by omega) (by omega) h
+     rw [hP]
+     exact ⟨hreq_2, UInt64.lt_iff_toNat_lt.mp hreq_3.1, hreq_3.2, rfl, rfl, fun _ => hz, fun _ => hz,
+-      fun hn => absurd ⟨hE.1.1.1, hE.1.1.2, hE.1.2, hE.2⟩ hn,
++      ⟨hmul, fun hn => absurd ⟨hE.1.1.1, hE.1.1.2, hE.1.2, hE.2⟩ hn⟩,
+       fun hr => absurd ⟨hE.1.1.1, hE.1.1.2, hE.1.2, hE.2⟩ hr.1, hK, rfl⟩
+   · generalize joinEq : (if (if (_ : UInt64) > _ then _ else _) > (0 : UInt64) then _ else _ : SolanaM Unit) = tail at h
+     simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at hE
+@@ -523,6 +523,7 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
+     let price := s₁.readU64 (ix.ptr + 1)
+     let diff := if price ≥ pre.markPrice then price - pre.markPrice else pre.markPrice - price
+     have hHi1 : s₁.stackSp.toNat ≤ STACK_MEM_HI.toNat := by omega
++    have hdiffK : diff.toNat * K_SCALE.toNat < 2 ^ 64 := hmul
+     svm_symexec +split h
+     all_goals
+       unfold MathSpecs.StackStep at hstack
+@@ -533,15 +534,21 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
+       rw [hP]
+       have hd := UInt64.le_iff_toNat_le.mp hreq
+       change diff.toNat ≤ maxAllowed.toNat at hd
+-      have hcap : (s₁.readU64 (ix.ptr + 10)).toNat ≤ maxAllowed.toNat - diff.toNat := by
++      have hdK : diff.toNat * K_SCALE.toNat ≤ maxAllowed.toNat * K_SCALE.toNat := Nat.mul_le_mul_right _ hd
++      have hcap : (s₁.readU64 (ix.ptr + 10)).toNat ≤
++          maxAllowed.toNat * K_SCALE.toNat - diff.toNat * K_SCALE.toNat := by
+         first
+         | simp only [hreq_1.2, UInt64.toNat_zero, Nat.zero_le]
+-        | rw [← MathAuto.toNat_sub_eq hd]
++        | have hma : (maxAllowed * K_SCALE).toNat = maxAllowed.toNat * K_SCALE.toNat :=
++            MathAuto.toNat_mul_eq hmul_1
++          have hmd : (diff * K_SCALE).toNat = diff.toNat * K_SCALE.toNat := MathAuto.toNat_mul_eq hdiffK
++          have hdK' : (diff * K_SCALE).toNat ≤ (maxAllowed * K_SCALE).toNat := by rw [hma, hmd]; exact hdK
++          rw [← hma, ← hmd, ← MathAuto.toNat_sub_eq hdK']
+           exact UInt64.le_iff_toNat_le.mp (UInt64.le_trans hreq_1.2 (ite_lt_le_right ..))
+       rw [show s₁.readU64 (mkt.dataPtr + Market.maxMoveBpsOff) = pre.maxMoveBps from rfl] at hmulDiv_2
+       simp only [beq_iff_eq] at hmulDiv_2 ⊢
+       refine ⟨hreq_2, UInt64.lt_iff_toNat_lt.mp hreq_3.1, hreq_3.2, trivial, trivial, fun hz => (hE hz).elim,
+-        ?_, fun _ => ⟨?_, ?_⟩, ?_, hK, rfl⟩
++        ?_, ⟨hdiffK, fun _ => ⟨?_, ?_⟩⟩, ?_, hK, rfl⟩
+       all_goals first
+         | exact fun _ => hreq_1
+         | exact fun h0 => absurd (hF.trans h0) hc
+@@ -551,8 +558,9 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
+             have hcfg : s₁₁.readU64 (mkt.dataPtr + Market.fundingCfgOff) = pre.fundingCfg := hF
+             rw [hcfg] at hmulDiv_2_1
+             exact oracle_rate_bound hmulDiv_2_1 hreq_1.2
+-        | change diff.toNat + _ ≤ _
+-          exact Nat.le_trans (by omega : diff.toNat + _ ≤ maxAllowed.toNat) (Nat.le_of_eq hmulDiv_2)
++        | change diff.toNat * K_SCALE.toNat + _ ≤ _
++          exact Nat.le_trans (by omega : diff.toNat * K_SCALE.toNat + _ ≤ maxAllowed.toNat * K_SCALE.toNat)
++            (Nat.le_of_eq (congrArg (· * K_SCALE.toNat) hmulDiv_2))
+         | exact fun _ => by
+             have hfund : (s₁.readU64 (ix.ptr + 10)).toNat = 0 := by
+               first
+diff --git a/Percolator/Verify/TypedOracleChain.lean b/Percolator/Verify/TypedOracleChain.lean
+index 9c6d644d9..27b8f7ac5 100644
+--- a/Percolator/Verify/TypedOracleChain.lean
++++ b/Percolator/Verify/TypedOracleChain.lean
+@@ -30,7 +30,7 @@ def updateOracleIx (newPrice : UInt64) : ByteArray :=
+     byteArrayReadU64 (updateOracleIx newPrice) 1 = newPrice := withdrawIx_amount newPrice
+ @[simp] theorem updateOracleIx_fundSign (newPrice : UInt64) :
+     byteArrayRead (updateOracleIx newPrice) 9 = 0 := rfl
+-@[simp] theorem updateOracleIx_fundE6 (newPrice : UInt64) :
++@[simp] theorem updateOracleIx_fundK (newPrice : UInt64) :
+     byteArrayReadU64 (updateOracleIx newPrice) 10 = 0 := withdrawIx_amount 0
+ /-- Canonical Op 4 account list `[mkt, oracleAuth]`. -/
+ def updateOracleMetas (mktKey authKey : Pubkey) : List TxAccMeta :=
+@@ -187,14 +187,14 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
+       { M with kLong := M.kLong + deltaK, kShort := M.kShort - deltaK,
+                markPrice := newPrice, lastOracleSlot := c.slot } := by
+     rw [rt, r7, r6, r5, hM_s4, hLossEq]
+-  have hDiffNe : diff ≠ 0 := fun h => by
+-    simp [h] at hDiffPos
+-  have hSidePay : Core.SimpleOps.applySidePay (b.dataPtr 0) true diff s2 = .ok () s5 := by
++  have hDeltaPos : 0 < deltaK.toNat := hDeltaKVal ▸ Nat.mul_pos hDiffPos (by decide)
++  have hDeltaNe : deltaK ≠ 0 := fun h => by
++    simp [h] at hDeltaPos
++  have hSidePay : Core.SimpleOps.applySidePay (b.dataPtr 0) true deltaK s2 = .ok () s5 := by
+     unfold Core.SimpleOps.applySidePay Core.SimpleOps.winnerGainK
+-    rw [ite_eq_right (by simp [hDiffNe])]
++    rw [ite_eq_right (by simp [hDeltaNe])]
+     refine bind_step (fieldRun Market.oiLong hM_s2) (bind_step (fieldRun Market.rawBasisLong hM_s2)
+       (bind_step (fieldRun Market.oiShort hM_s2) (bind_step (fieldRun Market.rawBasisShort hM_s2) ?_)))
+-    refine bind_step (checkedMul64_succeeds diff K_SCALE s2 kFits.1) ?_
+     have hGeL : M.oiLong ≥ M.rawBasisLong := by
+       have hEqL : M.oiLong = M.rawBasisLong := balL.2
+       rw [hEqL]
+@@ -231,14 +231,16 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
+     have hIxF : loadU64 (ixSlice b).ptr 10 clk = .ok 0 clk := by
+       have hU := hClkFr.readU64_outside hIxSp (off := 10) (by decide) (by simp)
+       exact (loadU64_ok_iff ..).mpr
+-        ⟨(hU.trans ((readIxWord b 10 (by simp)).trans (updateOracleIx_fundE6 newPrice))).symm, rfl⟩
++        ⟨(hU.trans ((readIxWord b 10 (by simp)).trans (updateOracleIx_fundK newPrice))).symm, rfl⟩
+     refine bind_step hIxP (bind_step hIxS (bind_step hIxF ?_))
+     refine bind_step (guard (by simp [UInt64.lt_iff_toNat_lt, hPricePos, priceCap])) ?_
+-    refine bind_step (fieldRun Market.markPrice hM_clk) (bind_step (fieldRun Market.oiLong hM_clk)
++    have hGe : newPrice ≥ M.markPrice := UInt64.le_of_lt priceUp
++    refine bind_step (fieldRun Market.markPrice hM_clk) ?_
++    simp only [hGe, ↓reduceIte]
++    refine bind_step (checkedMul64_succeeds diff K_SCALE clk kFits.1) (bind_step (fieldRun Market.oiLong hM_clk)
+       (bind_step (fieldRun Market.oiShort hM_clk) (bind_step (fieldRun Market.rawBasisLong hM_clk)
+         (bind_step (fieldRun Market.rawBasisShort hM_clk) ?_))))
+-    have hGe : newPrice ≥ M.markPrice := UInt64.le_of_lt priceUp
+-    simp only [hGe, ↓reduceIte, hNotEmpty, Bool.false_eq_true]
++    simp only [hNotEmpty, Bool.false_eq_true, ↓reduceIte]
+     refine bind_step (fieldRun Market.maxMoveBps hM_clk) (bind_step hMaxRun
+       (bind_step (guard (decide_eq_true hDiffLe)) (bind_step (fieldRun Market.fundingCfg
+         ((Market.read_eq_of_memStackOr mSpan hFr1 (by simp)).trans hM_clk)) ?_)))
+@@ -247,9 +249,9 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
+     rw [ite_eq_left hMaxOiPos]
+     refine bind_step hNotRun (bind_step (guard (decide_eq_true hNotLe)) ?_)
+     have hUp : newPrice > M.markPrice := priceUp
+-    have hDiffGt : diff > 0 := UInt64.lt_iff_toNat_lt.mpr hDiffPos
++    have hDeltaGt : deltaK > 0 := UInt64.lt_iff_toNat_lt.mpr hDeltaPos
+     simp only [hUp, beq_self_eq_true, ↓reduceIte]
+-    rw [ite_eq_left hDiffGt]
++    rw [ite_eq_left hDeltaGt]
+     have hM_s5 : Market.read s5 (b.dataPtr 0) = { M with kLong := M.kLong + deltaK, kShort := M.kShort - deltaK } := by
+       rw [r5, hM_s4, hLossEq]
+     have hPremEq : Core.SimpleOps.oraclePremium false 0 (c.slot - M.lastOracleSlot) M.premiumEwma = M.premiumEwma := by
+diff --git a/Percolator/Verify/TypedResolveFrontedDebt.lean b/Percolator/Verify/TypedResolveFrontedDebt.lean
+index c0d4330b8..2241b685b 100644
+--- a/Percolator/Verify/TypedResolveFrontedDebt.lean
++++ b/Percolator/Verify/TypedResolveFrontedDebt.lean
+@@ -968,7 +968,7 @@ theorem compiled_updateOracle_preserves_debt {input : Ptr} {s t : SvmState}
+   let price := s.readU64 (ix.ptr + 1)
+   let pre := Market.read s acct.dataPtr
+   let diff := if price ≥ pre.markPrice then price - pre.markPrice else pre.markPrice - price
+-  let n := TypedCoreExactRules.oracleNet price pre.markPrice diff
++  let n := TypedCoreExactRules.oracleNet price pre.markPrice (diff * K_SCALE)
+     (s.readU8 (ix.ptr + 9)) (s.readU64 (ix.ptr + 10))
+   change TypedCoreExactRules.KUpdate pre n.1 n.2 _ _ at marks
+   rcases marks with ⟨zero, long, short⟩
+@@ -980,7 +980,7 @@ theorem compiled_updateOracle_preserves_debt {input : Ptr} {s t : SvmState}
+   · cases hd : n.1
+     · obtain ⟨hs, hl, bound⟩ := short hz hd
+       have rounded := Int.ofNat_le.mpr (debt_oracle_rounding
+-        (Market.read s acct.dataPtr).oiShort.toNat _ _ (n.2.toNat * K_SCALE.toNat)
++        (Market.read s acct.dataPtr).oiShort.toNat _ _ n.2.toNat
+         shortBound (balanced ▸ longBound))
+       dsimp only [pre] at hs hl bound
+       rw [hs, hl, Int.ofNat_sub bound]
+@@ -989,7 +989,7 @@ theorem compiled_updateOracle_preserves_debt {input : Ptr} {s t : SvmState}
+       omega
+     · obtain ⟨hl, hs, bound⟩ := long hz hd
+       have rounded := Int.ofNat_le.mpr (debt_oracle_rounding
+-        (Market.read s acct.dataPtr).oiLong.toNat _ _ (n.2.toNat * K_SCALE.toNat)
++        (Market.read s acct.dataPtr).oiLong.toNat _ _ n.2.toNat
+         longBound (balanced.symm ▸ shortBound))
+       dsimp only [pre] at hs hl bound
+       rw [hl, hs, Int.ofNat_sub bound]
+diff --git a/Percolator/Verify/TypedSimpleSpecs.lean b/Percolator/Verify/TypedSimpleSpecs.lean
+index 834e825dd..4e0b73724 100644
+--- a/Percolator/Verify/TypedSimpleSpecs.lean
++++ b/Percolator/Verify/TypedSimpleSpecs.lean
+@@ -373,6 +373,7 @@ private theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
+     all_goals exact hframe.weaken fun _ => Or.symm
+   · svm_symexec +split run using [winnerGainK]
+     all_goals exact hframe
++set_option maxHeartbeats 400000 in
+ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas signers ix)
+     (run : handleUpdateOracle ACC_MEM_LO (serializeTx c metas signers ix p) = .ok () t) :
+     (∃ b : Lifecycle.UpdateOracleAccs.Bundle c metas signers ix p, ∃ old, c.accts b.mktKey = some old ∧
+diff --git a/README.md b/README.md
+index 07a0dc676..1428c9c1e 100644
+--- a/README.md
++++ b/README.md
+@@ -153,7 +153,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** A delegated matcher can fill its authorized portfolio without another LP signature. Settlement, liquidation, ADL and wind-down have separate rules.
+ 
+-**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1304) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L541).
++**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1304) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L542).
+ 
+ ### 3. Can the market maker change my terms?
+ 
+@@ -169,7 +169,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** Zero sets no matcher price limit. A signed limit can allow a wider reducing close. End-to-end fee debits and every opening/reducing branch do not all share one proof.
+ 
+-**Proofs:** [Opening spread](Percolator/Verify/TypedCoreExactRules.lean#L1228) · [Signed fields](Percolator/Verify/TypedCoreExactRules.lean#L1079) · [Quote validation](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L29) · [Fee/margin calculation](Percolator/Verify/TypedCoreExactRules.lean#L1113).
++**Proofs:** [Opening spread](Percolator/Verify/TypedCoreExactRules.lean#L1236) · [Signed fields](Percolator/Verify/TypedCoreExactRules.lean#L1087) · [Quote validation](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L29) · [Fee/margin calculation](Percolator/Verify/TypedCoreExactRules.lean#L1121).
+ 
+ ### 5. How fast can prices and funding change?
+ 
+@@ -177,7 +177,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** Consecutive slots halve movement limits above one basis point; a gap permits the full limit. An empty market with no remaining position basis can reset price with zero funding. Reduced positions can incur bounded rounding costs.
+ 
+-**Proofs:** [Oracle authority](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36) · [Combined clamp and reset](Percolator/Verify/TypedCoreExactRules.lean#L490) · [Conditional rounding bound](Percolator/Verify/AbstractCensorshipBounds.lean#L275).
++**Proofs:** [Oracle authority](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36) · [Combined clamp and reset](Percolator/Verify/TypedCoreExactRules.lean#L490) · [Conditional rounding bound](Percolator/Verify/AbstractCensorshipBounds.lean#L298).
+ 
+ ### 6. When can I be liquidated?
+ 
+@@ -185,7 +185,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** Constructive multi-leg liquidation requires coherent, synced portfolio accounting and the stated per-leg accounts, bounds, fees and funded keeper resources. It selects bankruptcy mode for positive bad debt and takeover mode otherwise.
+ 
+-**Proofs:** [Trigger and fee](Percolator/Verify/TypedCoreExactRules.lean#L668) · [Position freshness](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L123) · [Multi-leg execution (#103)](Percolator/Verify/TypedLiqMultiLegComplete.lean#L643) · [Concrete instantiation](Percolator/Verify/TypedLiqMultiLegComplete.lean#L1177).
++**Proofs:** [Trigger and fee](Percolator/Verify/TypedCoreExactRules.lean#L676) · [Position freshness](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L123) · [Multi-leg execution (#103)](Percolator/Verify/TypedLiqMultiLegComplete.lean#L643) · [Concrete instantiation](Percolator/Verify/TypedLiqMultiLegComplete.lean#L1177).
+ 
+ ### 7. Can one market consume my other positions' margin?
+ 
