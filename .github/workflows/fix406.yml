@@ -1,0 +1,59 @@
+# Temporary: official build + full test suite on the old and fixed Core commits of both lines, and the FeedRelay ELF + its proofs.
+name: fix406-builds
+on:
+  push:
+    branches: ['ci/fix406-builds']
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: release-old, rev: fa4e408f4080d8bf5b60dc08fa56a2ba7065af17 }
+          - { name: release-fixed, rev: d9ccd4c09cf5d26036a17483fc52fc8c3a316303 }
+          - { name: track-old, rev: 424a3a0ececb3d2c810ae1d92e612e1a817d8d6f }
+          - { name: track-fixed, rev: 931133847f3874305dad908944d59b2f43af113c }
+    name: suite ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.rev }}' }
+      - name: Toolchains, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: scripts/build-and-test.sh
+        run: CERTIFY_JOBS=2 bash scripts/build-and-test.sh 2>&1 | tee /tmp/log.txt
+      - if: always()
+        run: sha256sum build/*.so; grep -E '^test ' /tmp/log.txt | sort > /tmp/tests.txt; grep -E '^test result' /tmp/log.txt; wc -l /tmp/tests.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'suite-${{ matrix.name }}', path: "/tmp/log.txt\n/tmp/tests.txt\nbuild/*.so" }
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: b20900a6ab1805a78dd9d4fc6521134eebcb692e }
+      - name: Core pin + toolchain
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"; export PATH=$HOME/.elan/bin:$PATH
+          git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
+          cd src/percolator-lean-a653dcf; git fetch -q origin d9ccd4c09cf5d26036a17483fc52fc8c3a316303; git checkout -q d9ccd4c09cf5d26036a17483fc52fc8c3a316303
+          lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault
+          lake build lean-svm:lean-svm
+      - name: FeedRelay ELF
+        run: PIN_DIR=$PWD/src/percolator-lean-a653dcf companions/build-feedrelay.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: relay, path: companions/build/percolator_feed_relay.so }
+      - name: FeedRelay proofs
+        working-directory: companions
+        run: |
+          lake build Companions.FeedRelayVerify
+          printf 'import Companions.FeedRelayVerify\nopen Companions Companions.FeedRelay\n#print axioms relay_fundK_le_core_cap\n' > /tmp/A.lean; lake env lean /tmp/A.lean
