@@ -76,7 +76,7 @@ structure St where
   srcBpSum : Nat
   maxGap : Nat
   ageOver : Nat        -- slots whose mark age exceeded the launcher's relay limit ms − ms/16
-  farHold : Nat        -- holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold
+  farHold : Nat        -- holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold and the hold of a slot whose step is 0
   farTrk : Nat := 0    -- bounded far tracking holds that fired
   hzOver : Nat
   -- theorem oracles: instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run so far; each prints where its hypotheses stop holding
@@ -228,9 +228,9 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let distS := if target ≥ oldP then target - oldP else oldP - target
   let hS := (oldP * 5 + 9999) / 10000
   let farSpec := halved && trackLim && decide (2 * maxAllowed < maxFull) && decide (maxAllowed < hS) && decide (hS + maxFull < distS)
-  let far := !(decide (distS < hS) || farSpec)
+  let far := !(decide (distS < hS) || farSpec || (halved && maxAllowed == 0))
   let refused := if r8 then holdsR9 (u dt) (u s.minFundDt) (u holdDt) (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
-    else crankHoldsU (u dt) (u s.minFundDt) (u holdDt) near (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
+    else (halved && maxAllowed == 0) || crankHoldsU (u dt) (u s.minFundDt) (u holdDt) near (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
   -- per-slot GSlot terms at this slot's pre-crank mark: fF = maxFull, fH = Core's dt = 1 half clamp, hd = H, rmF = min(fF, H), lr = min(H, fF/2)
   let fH := oldP * s.maxMove / 20000
   let rmF := min maxFull hS

@@ -246,6 +246,7 @@ Companions/FeedRelay.lean	PLAIN	1	(same shape as `OracleAdapter.writeOracPdaSeed
 Companions/FeedRelay.lean	PLAIN	1	PH1 for the oracleAuth class
 Companions/FeedRelay.lean	PLAIN	1	a market that is not ACTIVE (Core Op 14 WINDDOWN, ...): the crank is a hold (success, no CPI, nothing written, EVT_HOLD with target 0
 Companions/FeedRelay.lean	PLAIN	1	and the status; e2e FR-NA1)
+Companions/FeedRelay.lean	PLAIN	1	no room in this slot: hold (e2e FR-HD6)
 Companions/FeedRelay.lean	PLAIN	1	funding inputs: Core's premium EWMA (read before the CPI), the relay's rate, amount, direction
 Companions/FeedRelay.lean	PLAIN	1	gate: `gateRefusesU` (L1 `gateRefusesU_eq`). A refused crank is a hold (no Core call; e2e `*.holds-write-only-ewma`).
 Companions/FeedRelay.lean	PLAIN	1	dt = 0: `crank_same_slot_held`. dt ≥ 1: `crankHoldsU` (L6 `crankHoldsU_eq`; G15 `crankHolds_near`, spec §Theorems G15);
@@ -292,7 +293,7 @@ tests/FeedRelayFundingSim.lean	PLAIN	1	unpaid units (carried or dropped) at cut 
 tests/FeedRelayFundingSim.lean	PLAIN	1	max |mark − target| after a slot (atoms)
 tests/FeedRelayFundingSim.lean	PLAIN	1	running max of the target's per-slot move (from slot 2)
 tests/FeedRelayFundingSim.lean	PLAIN	1	slots whose mark age exceeded the launcher's relay limit ms − ms/16
-tests/FeedRelayFundingSim.lean	PLAIN	1	holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold
+tests/FeedRelayFundingSim.lean	PLAIN	1	holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold and the hold of a slot whose step is 0
 tests/FeedRelayFundingSim.lean	PLAIN	1	bounded far tracking holds that fired
 tests/FeedRelayFundingSim.lean	PLAIN	1	theorem oracles: instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run so far; each prints where its hypotheses stop holding
 tests/FeedRelayFundingSim.lean	PLAIN	1	running max |x_t − x_{t−1}|, x_0 = p0 (the theorems' `v`; gChain from xPrev = p0)

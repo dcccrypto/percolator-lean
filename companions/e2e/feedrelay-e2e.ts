@@ -447,7 +447,7 @@ async function main() {
     const halvedHeld = a.dt === 1n && a.maxMove > 1n && !a.empty && a.dt < holdDt && ((pCap < rem ? pCap : rem) < need || trackLim);
     // fix round 9 (council r9 #1): the hold-distance rule (G15, spec §Theorems G15), mirrored: the target < ceil(5 bp) from the mark
     const nearHd = (a.dist ?? a.diff) < (a.oldP * 5n + 9_999n) / 10_000n || farTrack(a.oldP, (a.dist ?? a.diff), maxAllowed, (a.oldP * a.maxMove) / 10_000n, a.dt === 1n && a.maxMove > 1n && !a.empty, trackLim);   // fix round 9b: + the bounded far tracking hold
-    const held = nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld);
+    const held = (a.dt === 1n && a.maxMove > 1n && maxAllowed === 0n) || (nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld));   // #405: a half step of 0 units is held (FR-HD6)
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt];
   }
   const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
@@ -851,6 +851,40 @@ async function main() {
       }
     }
     check(`${id}.${wantHeld ? "halved-far-tracking-held" : "halved-far-source-lands"}`, ok, seen || `no crank ran at dt = 1 in ${seq} sequences`);
+  }
+  // FR-HD6 (upstream issue #405): very low prices. At 3000 units and maxMove 5 the full step is 1 unit and the half step 0. A dt = 1 crank with the source
+  // far away is HELD: it succeeds, blends the source price and leaves the market and the crank count alone; the next slot's crank moves the mark by 1.
+  // FR-HD7: at 1500 units the full step is 0 too. A dt >= 2 crank with the source elsewhere fails with 104, so Core's last-update slot is not renewed.
+  for (const [id, price] of [["FR-HD6", 3_000n], ["FR-HD7", 1_500n]] as const) {
+    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, alpha: 5_000n, initPrice: price, srcPrice: price, maxStaleness: 300n, maxMove: 5n });
+    await send(m.ixs, m.signers); await send([crankR(m)], []);
+    const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
+    const far = price * 2n;
+    if (id === "FR-HD7") {
+      await writeSource(m.srcK.publicKey, far);
+      const b0 = await acct(m.MKT); await waitUntilSlot(parseMarket(b0).lastOracleSlot + 3n);
+      for (let t = 0; t < 3; t++) { await expectFail(`${id}.no-step-refused-${t}`, [crankR(m)], [], 104, `mark ${price}, source ${far}, maxMove 5: the full step is 0`); await sleep(900); }
+      check(`${id}.market-untouched`, Buffer.compare(await acct(m.MKT), b0) === 0, "the market account is byte-identical: Core's last-update slot was not renewed");
+      continue;
+    }
+    let seen = "", ok = false, seq = 0;
+    for (; seq < 30 && !seen; seq++) {
+      await writeSource(m.srcK.publicKey, far); await crankLand(m, [], [], 400, () => writeSource(m.srcK.publicKey, far));
+      const b0 = await acct(m.MKT), p0 = parseMarket(b0), c0 = parseRelayCfg(await acct(m.CFG));
+      await writeSource(m.srcK.publicKey, far + 1_000n);   // the blend must move in the held slot
+      for (let t = 0; t < 40 && !seen; t++) {
+        const tc = await tryCrank(m);
+        if (tc.r === "same-slot") { await sleep(5); continue; } if (tc.r === "stale") break;
+        const hl = tc.logs.map((l) => /Program log: 0x7f, (.*)$/.exec(l)).find((x) => x), hv = hl ? hl[1].split(", ").map((x) => BigInt(x.trim())) : [];
+        if (tc.r === "held" && hv.length === 4 && hv[1] === 0n) continue;   // the landing's own slot (dt = 0): held, try again
+        if ((tc.r === "held" ? (hv[1] ?? -1n) : parseMarket(await acct(m.MKT)).lastOracleSlot - p0.lastOracleSlot) !== 1n) break;   // the slot passed: restart the sequence
+        const c1 = parseRelayCfg(await acct(m.CFG)), same = Buffer.compare(await acct(m.MKT), b0) === 0;
+        await crankLand(m); const p2 = parseMarket(await acct(m.MKT));
+        ok = tc.r === "held" && same && c1.crankCount === c0.crankCount && c1.ewmaPrice !== c0.ewmaPrice && p2.markPrice === p0.markPrice + 1n;
+        seen = `dt 1 crank at mark ${p0.markPrice}, half step 0: ${tc.r}, market ${same ? "unchanged" : "CHANGED"}, source blend ${c0.ewmaPrice} -> ${c1.ewmaPrice}; the next landing moved the mark ${p0.markPrice} -> ${p2.markPrice} (want +1)`;
+      }
+    }
+    check(`${id}.zero-half-step-held`, ok, seen || `no crank ran at dt = 1 in ${seq} sequences`);
   }
   // ===== fix round 5 (council lean-feedrelay-r5) =====================================================================================
   // VER1 (r5 #6): RELAY_VERSION is 3. A cfg an earlier build created (version 2: it may name Chainlink / Switchboard) is never served. (r4 ELF: version 2 accepted.)
