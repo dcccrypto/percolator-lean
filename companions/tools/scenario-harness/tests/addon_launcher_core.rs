@@ -1,4 +1,4 @@
-//! Launcher (certified ELF `launcher` c0377405, v10) on real Core: scenarios L1 (launch), L2 (fee split), L3 (refusals), L4 (no creator lever).
+//! Launcher (certified ELF `launcher` c913a539, v10) on real Core: scenarios L1 (launch), L2 (fee split), L3 (refusals), L4 (no creator lever).
 //!
 //! Oracle class 0 (Toly OracleAdapter). The launched market's oracle authority is the adapter cfg's PDA; these scenarios do not
 //! need the adapter cfg to exist (LaunchMarket only pins the PDA); the Activate flow (L5) is in `addon_launcher_activate.rs`.

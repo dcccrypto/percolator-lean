@@ -1,4 +1,4 @@
-client: ../client/custody.js sha256 1f4f903905cc080122409fc7dd57eaebf5ea91262296b12fed2419f6c290945d; unit5 ac6d69008098bbdc7758c4ffeb096bb3a68213b3c57ab99db1206e66f30a092a; unit6 18726f969f4fbd0c5193a9166dc4f4df3e45d5c457ca645711c70b34e1fef026; elf df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01
+client: ../client/custody.js sha256 1f4f903905cc080122409fc7dd57eaebf5ea91262296b12fed2419f6c290945d; unit5 ac6d69008098bbdc7758c4ffeb096bb3a68213b3c57ab99db1206e66f30a092a; unit6 18726f969f4fbd0c5193a9166dc4f4df3e45d5c457ca645711c70b34e1fef026; elf 52588f108716d20681d8519ba2d5cc5c64e572ab9aa06557dccf444bf9582908
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
 ok   U0.honest: []
 ok   U1.buyer-fee-payer-base-fee-ok: []

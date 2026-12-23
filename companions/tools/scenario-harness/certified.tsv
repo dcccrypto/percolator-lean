@@ -1,19 +1,19 @@
 # name	sha256	bytes	tier	source (what certified it); tier draft = not released, never required (scenarios that need it report BLOCKED when absent)
-# Core: percolator-lean release-src/core-relfix-405-1223 (Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #408) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
-core_percolator	4458ccbe3888d4b69f3735aa85ff8b90bd0f18ec7c37a161d80bf17cde29d52b	114360	certified	Core bp1223 TypedCertifiedIndex (a653dcf + #236/#237 + our #405, #406, #389/#404, #408)
+# Core: percolator-lean release-src/core-236-1222 (Toly a653dcf + #236/#237) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
+core_percolator	19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568	114000	certified	Core bp1222 TypedCertifiedIndex (a653dcf + #236/#237)
 core_percolator_vault	593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066	63288	certified	Core a653dcf TypedCertifiedIndex (vault unchanged in the Core-only set)
 core_insurance_module	6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164	28056	certified	Core a653dcf TypedCertifiedIndex
-core_reward_module	3ca1aa91110c7b2dd7bbaa2d0a4308213eeb59b08ce7e378085be9f376612ce8	38280	certified	Core bp1223 TypedCertifiedIndex (our #408)
-core_oracle_adapter	aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8	25368	certified	Core bp1223 TypedCertifiedIndex (our #405, #406, #389/#404, #408)
+core_reward_module	90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097	38280	certified	Core a653dcf TypedCertifiedIndex
+core_oracle_adapter	2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182	25152	certified	Core a653dcf TypedCertifiedIndex
 core_oracle_amm_matcher	763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc	35472	certified	Core a653dcf TypedCertifiedIndex
 # Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
-launcher	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	76048	certified	READINESS C-LAUNCHER (PR #26)
-feed_relay	833cf95063454b00921e4c69677c3dc5a2b32fae3d73a9a1cd779e46eff45aaf	53088	certified	READINESS C-FEEDRELAY (PR #27) + #406 funding unit, #405 half step
-buffer_tranche	b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602	65816	certified	READINESS C-BTRANCHE v7 (PR #29)
-position_custody	df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01	56952	certified	READINESS C-CUSTODY (PR #28)
-long_tail_vault	ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790	50008	certified	READINESS C-LTV (pins the OLD RC id; not accepted)
-earn_tranche	1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f	89032	certified	READINESS C-EARN
-betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	certified	READINESS C-BETAGATE
+launcher	c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997	76928	certified	READINESS C-LAUNCHER (PR #26) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+feed_relay	ed6bd92690fe74f9c327df7bc9dd1ff42ee455dfa1005c3c8b0434d5b236789c	53152	certified	READINESS C-FEEDRELAY (PR #27) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+buffer_tranche	cf83108268221bd3b49aa9da711090c5c9527a879afa7a5f7e695ffb5a1d7f76	66392	certified	READINESS C-BTRANCHE v7 (PR #29) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+position_custody	52588f108716d20681d8519ba2d5cc5c64e572ab9aa06557dccf444bf9582908	57320	certified	READINESS C-CUSTODY (PR #28) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+long_tail_vault	1ffababe3ddeea87a7462bebc11b40f90e2ad663cea4d455e6f87ea467bfaac7	51640	certified	READINESS C-LTV (pins the OLD RC id; not accepted) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+earn_tranche	6058e9e3a8cd547eec2769e6ff1360a8649c6ea94922601441e241d7e8cdc9bc	89592	certified	READINESS C-EARN | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+betagate	7b42609cb05f61c587876a0716b24faf1bab3c257a32e17e99225e18cfc36665	15776	certified	READINESS C-BETAGATE | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
-risk_controller_optb	4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca	101368	draft	RC option B, PR #31 (draft, awaits Khubair); not certified for release
+risk_controller_optb	7f27a44c09ddf98b0d951d7db52fe402673e56df52c2e3e2dd7b8d1adb9460fa	101928	certified	RC option B (the release risk_controller, deploy/release.json); #392 requireFunded
 pushfeed	0dff700fcac870c62403f3ec684cdc33cb249c7f55b1e9ff18b47acc6585bb33	48536	draft	PushFeed v1.1 (pushfeed-build lane): SetParams k <= nLive-1, distinct pausers, pending blocks zeroed

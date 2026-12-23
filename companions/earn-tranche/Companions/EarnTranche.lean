@@ -2126,7 +2126,7 @@ def cpiPvAny (pvProg tail : AccountView) (cnt : UInt64) (op : UInt8) (a1 a2 : UI
     requireKeyEq (AccountView.keyPtr shareMint) (cData + CfgOff.juniorMint) TErr.mintMismatch
     resyncSupply shareMint cData CfgOff.juniorShares CfgOff.juniorDead CfgOff.pendJ (← loadU64 cData CfgOff.jBack)
 /-! ### Instructions -/
-
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
 /-- Op 0 (`InitTranche`): one-shot immutable configuration. Accounts (13):
     `0. cfg (W,S)` fresh 768 B owned by this program, `1. percProg`, `2. dex`, `3. quoteMint`, `4. pvProg`,
     `5. pvVault` (Toly's PercolatorVault, owned by `pvProg`), `6. pvReceipt` (fresh 152 B owned by `pvProg`,
@@ -2161,7 +2161,7 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded cfg; SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   -- program ids: Toly's Core and PercolatorVault as pinned by the upgrade authority (council r1 #6)
   checkPins pins percProg pvProg progId
   -- Core Dex
@@ -2179,7 +2179,7 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (AccountView.keyPtr pvProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen receipt) == PercolatorVault.PvRecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr receipt) 0) == 0) Err.accountAlreadyInitialized
-  -- parameters
+  requireFunded receipt; requireFunded vault; requireFunded pfl; -- parameters
   let bump ← loadU8 ix.ptr 1
   let targetBps ← loadU64 ix.ptr 8
   let minBps ← loadU64 ix.ptr 16
@@ -2336,7 +2336,7 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   checkTok userTok (AccountView.keyPtr mint) (AccountView.keyPtr user) TErr.badDestination
   PercolatorVault.checkSplTokenProg tokProg
   classMint cData cls shareMint
-  let vData := AccountView.dataPtr vault
+  requireFunded receipt; let vData := AccountView.dataPtr vault
   let rData := AccountView.dataPtr receipt
   let pData := AccountView.dataPtr vaultPfl
   let slot ← getSlot
@@ -2479,7 +2479,7 @@ def handleRequestExit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable ticket) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr ticket) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen ticket) == TktOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr ticket) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded ticket; SolanaM.require ((← loadU32 (AccountView.dataPtr ticket) 0) == 0) Err.accountAlreadyInitialized
   let cls ← loadU8 ix.ptr 1
   classOk cls
   let shares ← loadU64 ix.ptr 8
