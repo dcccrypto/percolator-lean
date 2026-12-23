@@ -8,7 +8,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  g1:
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        p: [p2a, p2b, p3a, p3b, p4a, p4b, p5a, p5b, p6a, p6b]
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
@@ -24,255 +28,23 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g1
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-${{ matrix.p }}
           restore-keys: |
-            lake-${{ github.ref_name }}-${{ github.sha }}-g0
             lake-${{ github.ref_name }}-
-      - name: Build group g1
+      - name: Build ${{ matrix.p }}
         timeout-minutes: 320
         run: |
           (while sleep 600; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs)"; done) &
           set +e
-          lake build $(grep -v '^#' .github/proof-groups/g1.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
+          lake build $(grep -v '^#' .github/proof-groups/${{ matrix.p }}.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
           rc=${PIPESTATUS[0]}
           set -e
           grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
           echo "rc=$rc"
           exit $rc
-      - name: Save build cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g1
       - name: Upload log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-g1
-          path: /tmp/p.log
-  g2:
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    needs: g1
-    if: ${{ !cancelled() }}
-    env:
-      LEAN_NUM_THREADS: 2
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain, swap
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - name: Restore build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g2
-          restore-keys: |
-            lake-${{ github.ref_name }}-${{ github.sha }}-g1
-            lake-${{ github.ref_name }}-
-      - name: Build group g2
-        timeout-minutes: 320
-        run: |
-          (while sleep 600; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs)"; done) &
-          set +e
-          lake build $(grep -v '^#' .github/proof-groups/g2.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
-          rc=${PIPESTATUS[0]}
-          set -e
-          grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
-          echo "rc=$rc"
-          exit $rc
-      - name: Save build cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g2
-      - name: Upload log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log-g2
-          path: /tmp/p.log
-  g3:
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    needs: g2
-    if: ${{ !cancelled() }}
-    env:
-      LEAN_NUM_THREADS: 2
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain, swap
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - name: Restore build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g3
-          restore-keys: |
-            lake-${{ github.ref_name }}-${{ github.sha }}-g2
-            lake-${{ github.ref_name }}-
-      - name: Build group g3
-        timeout-minutes: 320
-        run: |
-          (while sleep 600; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs)"; done) &
-          set +e
-          lake build $(grep -v '^#' .github/proof-groups/g3.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
-          rc=${PIPESTATUS[0]}
-          set -e
-          grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
-          echo "rc=$rc"
-          exit $rc
-      - name: Save build cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g3
-      - name: Upload log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log-g3
-          path: /tmp/p.log
-  g4:
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    needs: g3
-    if: ${{ !cancelled() }}
-    env:
-      LEAN_NUM_THREADS: 2
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain, swap
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - name: Restore build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g4
-          restore-keys: |
-            lake-${{ github.ref_name }}-${{ github.sha }}-g3
-            lake-${{ github.ref_name }}-
-      - name: Build group g4
-        timeout-minutes: 320
-        run: |
-          (while sleep 600; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs)"; done) &
-          set +e
-          lake build $(grep -v '^#' .github/proof-groups/g4.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
-          rc=${PIPESTATUS[0]}
-          set -e
-          grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
-          echo "rc=$rc"
-          exit $rc
-      - name: Save build cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g4
-      - name: Upload log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log-g4
-          path: /tmp/p.log
-  g5:
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    needs: g4
-    if: ${{ !cancelled() }}
-    env:
-      LEAN_NUM_THREADS: 2
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain, swap
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - name: Restore build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g5
-          restore-keys: |
-            lake-${{ github.ref_name }}-${{ github.sha }}-g4
-            lake-${{ github.ref_name }}-
-      - name: Build group g5
-        timeout-minutes: 320
-        run: |
-          (while sleep 600; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs)"; done) &
-          set +e
-          lake build $(grep -v '^#' .github/proof-groups/g5.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
-          rc=${PIPESTATUS[0]}
-          set -e
-          grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
-          echo "rc=$rc"
-          exit $rc
-      - name: Save build cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g5
-      - name: Upload log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log-g5
-          path: /tmp/p.log
-  g6:
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    needs: g5
-    if: ${{ !cancelled() }}
-    env:
-      LEAN_NUM_THREADS: 2
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain, swap
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - name: Restore build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g6
-          restore-keys: |
-            lake-${{ github.ref_name }}-${{ github.sha }}-g5
-            lake-${{ github.ref_name }}-
-      - name: Build group g6
-        timeout-minutes: 320
-        run: |
-          (while sleep 600; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs)"; done) &
-          set +e
-          lake build $(grep -v '^#' .github/proof-groups/g6.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
-          rc=${PIPESTATUS[0]}
-          set -e
-          grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
-          echo "rc=$rc"
-          exit $rc
-      - name: Save build cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-g6
-      - name: Upload log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log-g6
+          name: build-log-${{ matrix.p }}
           path: /tmp/p.log
