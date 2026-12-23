@@ -1,4 +1,4 @@
-//! EarnTranche (certified ELF `earn_tranche`, 1798d50e, v6f) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
+//! EarnTranche (certified ELF `earn_tranche`, 6188202f, v6f) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
 //! (certified `core_percolator_vault`, Core a653dcf) builders the tranche forwards (Toly's `pvInitVault` / `pvDeposit` /
 //! `pvRequestWithdraw` / `pvWithdraw`, `percolator-cli/src/lean/percolator-vault.ts`), state parsers, the pure model of
 //! `Companions/EarnTranche.lean`, and [`EarnStack`], which deploys a flat PV vault + a senior/junior tranche on a [`World`].
@@ -94,7 +94,7 @@ pub fn set_upgrade_authority(w: &mut World, prog: &Address, authority: &Address)
 }
 
 // ---- PercolatorVault (PV) ------------------------------------------------------------------------------------------
-pub const PV_VAULT_SIZE: usize = 304;
+pub const PV_VAULT_SIZE: usize = 320;
 pub const PV_RECEIPT_SIZE: usize = 152;
 pub const PV_AUTH_SEED: &[u8] = b"pvlt";
 pub const PV_TOTAL_SHARES: usize = 152;

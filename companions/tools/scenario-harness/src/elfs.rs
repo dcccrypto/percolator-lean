@@ -163,15 +163,15 @@ mod tests {
     }
 
     #[test]
-    fn core_hashes_are_the_bp1222_certified_index() {
-        // READINESS.md C-CORE (TypedCertifiedIndex.lean at a653dcf): the 8-hex prefixes
+    fn core_hashes_are_the_track_certified_index() {
+        // TypedCertifiedIndex.lean at release-src/track-7c96c4eb (deploy/core-certified-track.txt): the 8-hex prefixes
         for (n, p) in [
-            ("core_percolator", "19499573"),
-            ("core_percolator_vault", "593c60c7"),
-            ("core_insurance_module", "6602dad3"),
-            ("core_reward_module", "90d26feb"),
-            ("core_oracle_adapter", "2b4c1e5a"),
-            ("core_oracle_amm_matcher", "763e3465"),
+            ("core_percolator", "41ffc0b7"),
+            ("core_percolator_vault", "f0e07408"),
+            ("core_insurance_module", "da656a1c"),
+            ("core_reward_module", "cc861695"),
+            ("core_oracle_adapter", "c86e8108"),
+            ("core_oracle_amm_matcher", "76754973"),
         ] {
             assert!(entry(n).sha256.starts_with(p), "{n}");
         }

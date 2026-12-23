@@ -1,19 +1,19 @@
 # name	sha256	bytes	tier	source (what certified it); tier draft = not released, never required (scenarios that need it report BLOCKED when absent)
-# Core: percolator-lean release-src/core-236-1222 (Toly a653dcf + #236/#237) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
-core_percolator	19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568	114000	certified	Core bp1222 TypedCertifiedIndex (a653dcf + #236/#237)
-core_percolator_vault	593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066	63288	certified	Core a653dcf TypedCertifiedIndex (vault unchanged in the Core-only set)
-core_insurance_module	6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164	28056	certified	Core a653dcf TypedCertifiedIndex
-core_reward_module	90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097	38280	certified	Core a653dcf TypedCertifiedIndex
-core_oracle_adapter	2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182	25152	certified	Core a653dcf TypedCertifiedIndex
-core_oracle_amm_matcher	763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc	35472	certified	Core a653dcf TypedCertifiedIndex
-# Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
-launcher	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	76048	certified	READINESS C-LAUNCHER (PR #26)
-feed_relay	a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462	52848	certified	READINESS C-FEEDRELAY (PR #27)
-buffer_tranche	b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602	65816	certified	READINESS C-BTRANCHE v7 (PR #29)
-position_custody	df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01	56952	certified	READINESS C-CUSTODY (PR #28)
-long_tail_vault	ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790	50008	certified	READINESS C-LTV (pins the OLD RC id; not accepted)
-earn_tranche	1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f	89032	certified	READINESS C-EARN
+# Core: percolator-lean release-src/track-7c96c4eb (upstream 7c96c4eb without #342) + lean-svm b235c69, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean at that pin
+core_percolator	41ffc0b7bd73ed50d3fc9e6e409c050a6f9741c4065bbeeaa378592ed393f56a	134688	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+core_percolator_vault	f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9	74480	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+core_insurance_module	da656a1c37731cb10324aaf9ec57f46e4b375f66c96f60e2ddf6b5a65bafec38	32464	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+core_reward_module	cc861695513c5fe6db1a8be2cd844d9c61c6bb6108f7b8d6e084f3f02080bb16	38136	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+core_oracle_adapter	c86e8108f329b395f124828ca8a4887acbfb5085268b4c1a89dbef6a3eb256e9	25216	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+core_oracle_amm_matcher	767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636	35928	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+# Add-ons: built on the devnet track pin; hashes as in companions/ci/*-elf-hashes.txt (deploy/devnet-track.json)
+launcher	54dc2c1758ae0cd185bc79b738fa3b83b5990d5a40b4363a9816d85528bba3db	75968	certified	devnet track build (ci hash file)
+feed_relay	de405f612a6289f8cbf04708e50277a48784d4407e2d69609d5bf8ea14f5a25a	52768	certified	devnet track build (ci hash file)
+buffer_tranche	20d943cb0ae2bd6f830fdbf05ed25a1df1d24f8b4f776014a0aa9c2234919a58	65744	certified	devnet track build (ci hash file)
+position_custody	807a3a04b8aac30bc5eb15eaec9b96a6498482c0aa14aa8373301b727411ffb5	56872	certified	devnet track build (ci hash file)
+long_tail_vault	1121e1ba52e5aaef6b2867f8faed4c0d23487d44f0d81d30c4db4c173ccdd426	51000	certified	devnet track build (ci hash file)
+earn_tranche	6188202f7c523594abc77569566c106772261b6296980d30ff769ebca2fd37a4	89024	certified	devnet track build (ci hash file)
 betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	certified	READINESS C-BETAGATE
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
-risk_controller_optb	4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca	101368	draft	RC option B, PR #31 (draft, awaits Khubair); not certified for release
+risk_controller_optb	8fdb0a2378c2c46f31ff233725cdcb6f0798f862c85a2dcaee6e5c6835914cd0	101272	draft	devnet track build (draft, not committed: RC option B)
 pushfeed	0dff700fcac870c62403f3ec684cdc33cb249c7f55b1e9ff18b47acc6585bb33	48536	draft	PushFeed v1.1 (pushfeed-build lane): SetParams k <= nLive-1, distinct pausers, pending blocks zeroed

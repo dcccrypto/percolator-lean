@@ -1,4 +1,4 @@
-//! BufferTranche v7 (certified ELF `buffer_tranche` b12eb1bc) driver: wire builders mirroring `client/btranche.ts`, state
+//! BufferTranche v7 (certified ELF `buffer_tranche` 20d943cb) driver: wire builders mirroring `client/btranche.ts`, state
 //! parsers, a Rust mirror of the proven ledger model (`settle`, `seniorMint`, `seniorExit`), and [`BtStack`], which deploys
 //! the whole stack the tranche needs on a [`World`]: Launcher (real ELF) -> launched Core market whose bufferAuth is
 //! the InsuranceModule kind-1 pool (real ELF), priced by the OracleAdapter (real ELF) from a mock Pyth push feed, then the
@@ -510,6 +510,7 @@ pub fn ix_ins_init_pool(im: Address, payer: Address, market: Address, dex: Addre
 pub fn ix_ins_deposit(im: Address, pool: Address, receipt: Address, fresh: bool, owner: Address, dex: Address, market: Address, source_tok: Address, mint: Address, vault: Address, perc: Address, amount: u64) -> Instruction {
     let mut d = vec![1u8];
     d.extend_from_slice(&amount.to_le_bytes());
+    d.extend_from_slice(&0u64.to_le_bytes()); // minShares
     Instruction {
         program_id: im,
         data: d,
