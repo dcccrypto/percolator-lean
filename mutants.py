@@ -11,9 +11,15 @@ M = {
  'B1': (A, 'if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN\n  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen', 'BPS_DEN\n  let maxAllowed ← mulDiv64 oldP (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove) moveDen', 'adapter halves whole bps again (the defect)'),
  'B2': (A, 'if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN', 'BPS_DEN', 'adapter: no half step'),
  'B3': (A, 'if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN', 'if curSlot == lastSlot + 1 && rawMaxMove > 1 then 3 * BPS_DEN else BPS_DEN', 'adapter: a third of the step'),
- 'B4': (A, 'SolanaM.require (feedPrice == oldP || maxAllowed != 0) PErr.oracleClamp', 'SolanaM.require (feedPrice == oldP || maxAllowed == maxAllowed) PErr.oracleClamp', 'adapter: a crank without room renews the slot (the stuck mark)'),
- 'B5': (A, 'SolanaM.require (feedPrice == oldP || maxAllowed != 0) PErr.oracleClamp', 'SolanaM.require (maxAllowed != 0) PErr.oracleClamp', 'adapter: an unchanged price is refused when there is no room'),
+ 'B4': (A, 'SolanaM.require (feedPrice == oldP || maxAllowed != 0 || !refusesStuck oldP rawMaxMove maxStale) PErr.oracleClamp', 'SolanaM.require (feedPrice == oldP || maxAllowed == maxAllowed || !refusesStuck oldP rawMaxMove maxStale) PErr.oracleClamp', 'adapter: a crank without room renews the slot (the stuck mark)'),
+ 'B5': (A, 'SolanaM.require (feedPrice == oldP || maxAllowed != 0 || !refusesStuck oldP rawMaxMove maxStale) PErr.oracleClamp', 'SolanaM.require (maxAllowed != 0 || !refusesStuck oldP rawMaxMove maxStale) PErr.oracleClamp', 'adapter: an unchanged price is refused when there is no room'),
  "B6": (A, "let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen", "let maxAllowed ← mulDiv64 oldP rawMaxMove (2 * moveDen)", "adapter: half the allowed step everywhere (council #406 F5)"),
+ "S1": (A, "maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN", "maxStale >= 2", "adapter: every frozen mark is refused (council #405 F1)"),
+ "S2": (A, "maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN", "(oldP + 1) * rawMaxMove >= BPS_DEN", "adapter: refused also with maxStaleness 1"),
+ "S3": (A, "maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN", "maxStale >= 2 && oldP * rawMaxMove >= BPS_DEN", "adapter: the first frozen price is confirmed (the stuck mark)"),
+ "S4": (A, "maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN", "maxStale >= 2 && (oldP + 1) * rawMaxMove > BPS_DEN", "adapter: exact boundary lost"),
+ "S5": (A, "maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN", "maxStale >= 2 && (oldP + 2) * rawMaxMove >= BPS_DEN", "adapter: two frozen prices refused"),
+ "S6": (A, "isEmpty (← loadU64 mData MktOff.maxStaleness)", "isEmpty", "adapter: staleness limit not read"),
 }
 def line(d, i):
     f, a, b, _ = M[i]; s = open(f"{d}/{f}", encoding="utf-8").read(); assert s.count(a) == 1, (i, s.count(a)); return s, s[:s.index(a)].count("\n") + 1
