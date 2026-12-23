@@ -634,9 +634,11 @@ theorem stranger_pays_cap (snap : Bool) (live capLim live' : Nat) (h : strangerM
 /-- **CompleteExit's payout gate (v6d; PORT-B + self-attack 2 dust freeze)**: a burn must pay at least 1 atom, EXCEPT a
     whole dust ticket under PV's snapshot cap (`capLim = 0`): PV pays it 0 at any later price (PV:894-905), and PV
     burns zero-payout dust (Issue #59, PV:1342-1345), so anyone may burn it for 0. Without this a 1-share ticket
-    (`capLim = 0`) after a gain (`live > exitCap`) could neither be completed (1016) nor closed (1115): the batch stayed open (rows DF1-DF4, RED on v6c). -/
+    (`capLim = 0`) after a gain (`live > exitCap`) could neither be completed (1016) nor closed (1115): the batch stayed open (rows DF1-DF4, RED on v6c).
+    v8 (council track-programs-r3, Risk): the same without a PV delay, where the cap is the live value: after a loss a whole ticket worth
+    0 atoms can be closed for 0. Only by its owner (`strangerMayPay` is false there): the value may come back. -/
 def completeGate (snap : Bool) (live capLim : Nat) (full : Bool) : Bool :=
-  decide (0 < min live capLim) || (snap && decide (capLim = 0) && full)
+  decide (0 < min live capLim) || (decide (capLim = 0) && full)
 
 /-- **No frozen batch (v6d)**: with PV's snapshot cap on (`snap`), for an open queue `pend` with payout cap `exitCap`,
     EITHER CloseBatch's forfeit guard passes (`floor(pend*cap/T) ≤ exitCap`, no 1115), OR every ticket (`0 < x ≤ pend`)
@@ -1752,7 +1754,7 @@ theorem strangerMayPayU_spec (snap : Bool) (live capLim : UInt64) :
 
 /-- `completeGate` on `UInt64` (the handler's gate, `completeGateU_spec`). -/
 @[inline] def completeGateU (snap : Bool) (live capLim : UInt64) (full : Bool) : Bool :=
-  (if live < capLim then live else capLim) > 0 || (snap && capLim == 0 && full)
+  (if live < capLim then live else capLim) > 0 || (capLim == 0 && full)
 
 theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
     completeGateU snap live capLim full = completeGate snap live.toNat capLim.toNat full := by
@@ -2968,7 +2970,7 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let reqV ← loadU64 t TktOff.claim
   if !(strangerMayPayU snap live capLim) then
     SolanaM.require (← AccountView.isSigner wallet) Err.missingRequiredSignature
-  -- v6d (`completeGate`, `batch_resolvable`): at least 1 atom, except a whole dust ticket under PV's cap (paid 0)
+  -- v6d / v8 (`completeGate`, `batch_resolvable`): at least 1 atom, except a whole ticket that is worth 0 (paid 0)
   SolanaM.require (completeGateU snap live capLim (x == b)) TErr.exitTooSmall
   -- an owner partial must leave a remainder worth at least 1 atom (no stuck dust ticket)
   SolanaM.require (x == b || (← mulDiv64 (b - x) cap totSh) > 0) TErr.exitTooSmall

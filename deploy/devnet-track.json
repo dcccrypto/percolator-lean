@@ -343,8 +343,8 @@
         "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
       },
       "elf": "earn_tranche.so",
-      "sha256": "1be50cdf8a7846d3ac860be2d11f513580796807bb2f28be6ea7909db363a3de",
-      "len": 90056,
+      "sha256": "51aae865cd7ace784c330edd6aea408b1110d7525624899d49c8ec2e690253f3",
+      "len": 90040,
       "hashFile": "companions/earn-tranche/ci/elf-hashes.txt",
       "hashFileEntry": "build/earn_tranche.so",
       "devnetId": "6EHdZbHXRmsY8tpoYfLga7QX58Py3kgVn3SNm3qE63DK",
