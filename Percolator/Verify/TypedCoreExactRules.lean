@@ -513,7 +513,7 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
     obtain ⟨kL, kS, hP, hK⟩ := ca_join _ _ _ _ _ _ _ _ _ _ _ _ _ hv (by omega) (by omega) h
     rw [hP]
     exact ⟨hreq_2, UInt64.lt_iff_toNat_lt.mp hreq_3.1, hreq_3.2, rfl, rfl, fun _ => hz, fun _ => hz,
-      fun hn => absurd ⟨hE.1.1.1, hE.1.1.2, hE.1.2, hE.2⟩ hn,
+      ⟨hmul, fun hn => absurd ⟨hE.1.1.1, hE.1.1.2, hE.1.2, hE.2⟩ hn⟩,
       fun hr => absurd ⟨hE.1.1.1, hE.1.1.2, hE.1.2, hE.2⟩ hr.1, hK, rfl⟩
   · generalize joinEq : (if (if (_ : UInt64) > _ then _ else _) > (0 : UInt64) then _ else _ : SolanaM Unit) = tail at h
     simp only [Bool.and_eq_true, beq_iff_eq, and_assoc] at hE
@@ -523,6 +523,7 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
     let price := s₁.readU64 (ix.ptr + 1)
     let diff := if price ≥ pre.markPrice then price - pre.markPrice else pre.markPrice - price
     have hHi1 : s₁.stackSp.toNat ≤ STACK_MEM_HI.toNat := by omega
+    have hdiffK : diff.toNat * K_SCALE.toNat < 2 ^ 64 := hmul
     svm_symexec +split h
     all_goals
       unfold MathSpecs.StackStep at hstack
@@ -533,15 +534,21 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
       rw [hP]
       have hd := UInt64.le_iff_toNat_le.mp hreq
       change diff.toNat ≤ maxAllowed.toNat at hd
-      have hcap : (s₁.readU64 (ix.ptr + 10)).toNat ≤ maxAllowed.toNat - diff.toNat := by
+      have hdK : diff.toNat * K_SCALE.toNat ≤ maxAllowed.toNat * K_SCALE.toNat := Nat.mul_le_mul_right _ hd
+      have hcap : (s₁.readU64 (ix.ptr + 10)).toNat ≤
+          maxAllowed.toNat * K_SCALE.toNat - diff.toNat * K_SCALE.toNat := by
         first
         | simp only [hreq_1.2, UInt64.toNat_zero, Nat.zero_le]
-        | rw [← MathAuto.toNat_sub_eq hd]
+        | have hma : (maxAllowed * K_SCALE).toNat = maxAllowed.toNat * K_SCALE.toNat :=
+            MathAuto.toNat_mul_eq hmul_1
+          have hmd : (diff * K_SCALE).toNat = diff.toNat * K_SCALE.toNat := MathAuto.toNat_mul_eq hdiffK
+          have hdK' : (diff * K_SCALE).toNat ≤ (maxAllowed * K_SCALE).toNat := by rw [hma, hmd]; exact hdK
+          rw [← hma, ← hmd, ← MathAuto.toNat_sub_eq hdK']
           exact UInt64.le_iff_toNat_le.mp (UInt64.le_trans hreq_1.2 (ite_lt_le_right ..))
       rw [show s₁.readU64 (mkt.dataPtr + Market.maxMoveBpsOff) = pre.maxMoveBps from rfl] at hmulDiv_2
       simp only [beq_iff_eq] at hmulDiv_2 ⊢
       refine ⟨hreq_2, UInt64.lt_iff_toNat_lt.mp hreq_3.1, hreq_3.2, trivial, trivial, fun hz => (hE hz).elim,
-        ?_, fun _ => ⟨?_, ?_⟩, ?_, hK, rfl⟩
+        ?_, ⟨hdiffK, fun _ => ⟨?_, ?_⟩⟩, ?_, hK, rfl⟩
       all_goals first
         | exact fun _ => hreq_1
         | exact fun h0 => absurd (hF.trans h0) hc
@@ -551,8 +558,9 @@ theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
             have hcfg : s₁₁.readU64 (mkt.dataPtr + Market.fundingCfgOff) = pre.fundingCfg := hF
             rw [hcfg] at hmulDiv_2_1
             exact oracle_rate_bound hmulDiv_2_1 hreq_1.2
-        | change diff.toNat + _ ≤ _
-          exact Nat.le_trans (by omega : diff.toNat + _ ≤ maxAllowed.toNat) (Nat.le_of_eq hmulDiv_2)
+        | change diff.toNat * K_SCALE.toNat + _ ≤ _
+          exact Nat.le_trans (by omega : diff.toNat * K_SCALE.toNat + _ ≤ maxAllowed.toNat * K_SCALE.toNat)
+            (Nat.le_of_eq (congrArg (· * K_SCALE.toNat) hmulDiv_2))
         | exact fun _ => by
             have hfund : (s₁.readU64 (ix.ptr + 10)).toNat = 0 := by
               first
