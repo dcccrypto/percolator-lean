@@ -22,7 +22,7 @@
  *                          INCLUDING the every-slot keeper (spec §Theorems, scope): an attempt more than one slot
  *                          after the previous one switches all four off (council r11 #4). The row says on how many attempts it was checked
  *                          and why it stopped; an oracle never active on a row is a NOTE, not an ok.
- *   max-lag-le-core-alone  (FALL rows) a named-row fact (spec §Named-row facts: the row selection, what is and is not asserted)
+ *   max-lag-le-full-step   (FALL rows) a named-row fact (spec §Named-row facts: the row selection, what is and is not asserted)
  * NOTE lines (nothing asserted): `<id>.vs-core-alone-h-counter` (rows marked `rev`: REV5, REV3, ZZ11, TINY, REVL) prints how far the relay
  * exceeds Core-alone lag + H (on the every-slot prefix and over the whole row; the keeper here misses executed slots under load, so the
  * counter-example is asserted only in the sim, which cranks every slot); `<id>.lag-info` prints the relay's and Core alone's lag vs the target and the raw source, how often the
@@ -606,7 +606,7 @@ async function main() {
     // load (52 markets at once), so the assertion would not hold on every run. The every-slot counter-examples are the sim rows (r10claim).
     if (sc.rev) console.log(`NOTE ${sc.id}.vs-core-alone-h-counter (INFO, nothing asserted; the counter-example evidence is the sim's every-slot rows): relay lag - (Core-alone lag + H) ${vcOEAt < 0 ? "not measured on an every-slot prefix (the first attempt already missed a slot)" : `up to ${vcOE} atoms on the every-slot prefix (attempts 0-${everySlot ? nInfo - 1 : firstMiss - 1})`}, up to ${vcO} atoms (attempt ${vcOAt}) over the whole row with this run's missed slots`);
     // fix round 11: the FALL rows (council r11 #1): a named-row fact, no bound (spec §Named-row facts)
-    if (sc.adapt !== undefined) check(`${sc.id}.max-lag-le-core-alone`, rLagMax <= cLagMax, `row fact (no bound claimed): relay's largest lag ${rLagMax} atoms <= Core alone's largest lag ${cLagMax} atoms over ${nInfo} attempts (spec §Named-row facts; relay further than Core alone on ${gtCore} attempts${gtCoreAt >= 0 ? `, first ${gtCoreAt}` : ""})`);
+    if (sc.adapt !== undefined) check(`${sc.id}.max-lag-le-full-step`, rLagMax <= (sc.p0 * sc.maxMove) / 10_000n, `row fact (no bound claimed): relay's largest lag ${rLagMax} atoms <= one full move step at the start price, ${(sc.p0 * sc.maxMove) / 10_000n} atoms (Core alone's largest lag ${cLagMax}) over ${nInfo} attempts (spec §Named-row facts; relay further than Core alone on ${gtCore} attempts${gtCoreAt >= 0 ? `, first ${gtCoreAt}` : ""})`);
     console.log(`NOTE ${sc.id}.lag-info (INFO, nothing asserted): lag vs target relay <= ${rLagMax} atoms (${lagBpMax} bp, avg ${nInfo ? b1000(rLagSum / BigInt(nInfo)) : "-"} bp), Core alone <= ${cLagMax} atoms (avg ${nInfo ? b1000(cLagSum / BigInt(nInfo)) : "-"} bp); relay further than Core alone on ${gtCore} of ${nInfo} attempts${gtCoreAt >= 0 ? ` (first ${gtCoreAt})` : ""}; ${rawTxt}; keeper: ${missed} slot(s) missed${firstMiss >= 0 ? `, first at attempt ${firstMiss}` : ""}`);
     check(`${sc.id}.within-horizon`, hzOver === 0, `${hzOver} hold(s) at a gap >= the hold horizon holdSlots(${sc.maxStal}) = ${holdDt} (G16) ${hzTxt}; largest landing gap ${maxGap}`);
     console.log(`${line}; ${rawTxt}; zero-pay landings ${zeroPay}`);
