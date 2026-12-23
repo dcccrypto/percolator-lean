@@ -665,7 +665,7 @@ def handleInitReward (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == RewOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized; SolanaM.require ((← AccountView.lamports cfg) != 0) Err.accountNotRentExempt
 
   -- Resolve possible Solana ABI duplicate accounts when `targetTokProg == quoteTokProg` (idx 8)
   -- or `targetMint == quoteMint` (idx 6) — Solana deduplicates identical pubkeys to 8-byte markers!
@@ -856,7 +856,7 @@ def handleStartEpoch (input : Ptr) : SolanaM Unit := do
   checkRewardCfg cfg progId
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr epochAcc) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen epochAcc) == EpochOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr epochAcc) 0) == 0) Err.accountAlreadyInitialized
+  SolanaM.require ((← loadU32 (AccountView.dataPtr epochAcc) 0) == 0) Err.accountAlreadyInitialized; SolanaM.require ((← AccountView.lamports epochAcc) != 0) Err.accountNotRentExempt
 
   let cData := AccountView.dataPtr cfg
   SolanaM.require ((← loadU64 cData RewOff.activeQuote) == 0) RErr.epochActive
@@ -953,7 +953,7 @@ def handleSubmitBid (input : Ptr) : SolanaM Unit := do
 
   -- Validate or fresh-initialize `BidReceipt` (zero-init on first use!)
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr bidReceipt) progId) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen bidReceipt) == BidOff.size) Err.invalidAccountData
+  SolanaM.require ((← AccountView.dataLen bidReceipt) == BidOff.size) Err.invalidAccountData; SolanaM.require ((← AccountView.lamports bidReceipt) != 0) Err.accountNotRentExempt
   let rData := AccountView.dataPtr bidReceipt
   let epId ← loadU64 eData EpochOff.epochId
   let rMagic ← loadU32 rData BidOff.magic

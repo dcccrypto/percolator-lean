@@ -723,7 +723,7 @@ def initAmmMarketsLoop (d ixPtr percProgKey : Ptr) (curAcc : AccountView) (idx n
     SolanaM.require (← pubkeyEq (aData + AdpOff.market) (AccountView.keyPtr mktAcc)) AErr.marketMismatch
     SolanaM.require (feedType == (← loadU8 aData AdpOff.feedType)) OErr.feedMismatch
     SolanaM.require (← pubkeyEq (AccountView.keyPtr curAcc) (aData + AdpOff.feedAccount)) OErr.feedMismatch
-    SolanaM.require (← pubkeyEq (AccountView.ownerPtr curAcc) (aData + AdpOff.feedOwner)) OErr.feedMismatch
+    SolanaM.require (← pubkeyEq (AccountView.ownerPtr curAcc) (aData + AdpOff.feedOwner)) OErr.feedMismatch; SolanaM.require ((← AccountView.lamports curAcc) != 0) Err.accountNotRentExempt
     let adpFlags ← loadU8 aData AdpOff.flags
     if (adpFlags &&& FLAG_PIN_FID) != 0 then
       SolanaM.require ((flags &&& 1) != 0) OErr.badFeedId
@@ -801,7 +801,7 @@ def handleInitOracleAmm (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable ctx) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr ctx) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen ctx) == AmmOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr ctx) 0) == 0) Err.accountAlreadyInitialized
+  SolanaM.require ((← loadU32 (AccountView.dataPtr ctx) 0) == 0) Err.accountAlreadyInitialized; SolanaM.require ((← AccountView.lamports ctx) != 0) Err.accountNotRentExempt
   SolanaM.require (!(← ammPubkeyIsZero (AccountView.keyPtr lpPflAcc))) PErr.invalidParams
   SolanaM.require (← AccountView.isExecutable percProg) PErr.invalidParams
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) PErr.invalidParams

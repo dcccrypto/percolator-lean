@@ -549,7 +549,7 @@ def handleDepositK (kind : UInt8) (input : Ptr) : SolanaM Unit := do
   let nav ← depositNav kind mData
 
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) progId) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen receipt) == InsRecOff.size) Err.invalidAccountData
+  SolanaM.require ((← AccountView.dataLen receipt) == InsRecOff.size) Err.invalidAccountData; SolanaM.require ((← AccountView.lamports receipt) != 0) Err.accountNotRentExempt
   let rData := AccountView.dataPtr receipt
 
   -- Mint shares at combined NAV `I + F`, permanently locking `DEAD_INS_SHARES` (and any

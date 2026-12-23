@@ -1104,7 +1104,7 @@ def handleInitVault (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable vault) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr vault) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen vault) == PvOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr vault) 0) == 0) Err.accountAlreadyInitialized
+  SolanaM.require ((← loadU32 (AccountView.dataPtr vault) 0) == 0) Err.accountAlreadyInitialized; SolanaM.require ((← AccountView.lamports vault) != 0) Err.accountNotRentExempt
 
   let pdaBump     ← loadU8  ix.ptr 1
   let nAllowed8   ← loadU8  ix.ptr 2
@@ -1211,7 +1211,7 @@ def handleSetVaultMatcher (input : Ptr) : SolanaM Unit := do
   let vCount  := (← loadU8 vData PvOff.allowedCount).toUInt64
   SolanaM.require (mcCount >= 1 && mcCount <= MAX_LEGS && vCount >= 1 && vCount <= MAX_LEGS) VErr.marketNotAllowed
   checkSubsetMarketsLoop vData (mcData + OracleAmmMatcher.AmmOff.allowedMarkets) vCount 0 mcCount
-  checkAmmNoCustomFeedLoop mcData 0 mcCount
+  checkAmmNoCustomFeedLoop mcData 0 mcCount; SolanaM.require ((← AccountView.lamports mc) != 0) Err.accountNotRentExempt
   let baseSp  ← loadU64 mcData OracleAmmMatcher.AmmOff.baseSpreadBps
   let confM   ← loadU64 mcData OracleAmmMatcher.AmmOff.confMultBps
   let maxUtil ← loadU64 mcData OracleAmmMatcher.AmmOff.maxUtilBps
@@ -1272,7 +1272,7 @@ def handleDepositVault (input : Ptr) : SolanaM Unit := do
   SolanaM.require (amount > 0) PErr.invalidParams
 
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) progId) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen receipt) == PvRecOff.size) Err.invalidAccountData
+  SolanaM.require ((← AccountView.dataLen receipt) == PvRecOff.size) Err.invalidAccountData; SolanaM.require ((← AccountView.lamports receipt) != 0) Err.accountNotRentExempt
   let rData := AccountView.dataPtr receipt
   let rMagic ← loadU32 rData PvRecOff.magic
   if rMagic == 0 then

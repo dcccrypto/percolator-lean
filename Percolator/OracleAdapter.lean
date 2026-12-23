@@ -561,7 +561,7 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) progId) Err.illegalOwner
   let adpLen ← AccountView.dataLen adp
   SolanaM.require (validAdapterSize adpLen) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr adp) 0) == 0) Err.accountAlreadyInitialized
+  SolanaM.require ((← loadU32 (AccountView.dataPtr adp) 0) == 0) Err.accountAlreadyInitialized; SolanaM.require ((← AccountView.lamports adp) != 0) Err.accountNotRentExempt; SolanaM.require ((← AccountView.lamports feed) != 0) Err.accountNotRentExempt
   -- Verify `mkt` is a genuine active/winddown Percolator market owned by `percProg` with nonzero `oracleAuth`
   -- (`adp` MUST sign to block 2-tx mempool front-running hijack; zero persistent adapter admin!).
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
@@ -600,7 +600,7 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
   if n >= 6 then
     SolanaM.require (qFeedType <= FEED_SWITCHBOARD) OErr.badFeedFormat
     let qFeed ← AccountView.nextCursor feed
-    SolanaM.require ((← rawLoadU8 qFeed) == ABI.nonDupMarker) PErr.aliasedAccounts
+    SolanaM.require ((← rawLoadU8 qFeed) == ABI.nonDupMarker) PErr.aliasedAccounts; SolanaM.require ((← AccountView.lamports qFeed) != 0) Err.accountNotRentExempt
     pubkeyCopy (aData + AdpOff.quoteFeed)      (AccountView.keyPtr qFeed)
     pubkeyCopy (aData + AdpOff.quoteFeedOwner) (AccountView.ownerPtr qFeed)
     flags := flags ||| FLAG_HAS_QUOTE

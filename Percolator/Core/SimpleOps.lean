@@ -15,7 +15,7 @@ open Percolator.TypedAccounts
     (size : UInt64) : SolanaM Unit := do
   AccountView.requireWritable acc
   checkOwned acc progId size
-  checkUninitErr acc
+  checkUninitErr acc; SolanaM.require ((← AccountView.lamports acc) != 0) Err.accountNotRentExempt
 
 /-- Initialize the DEX and create its SPL Token vault (op 0). -/
 def handleInitDex (input : Ptr) : SolanaM Unit := do
