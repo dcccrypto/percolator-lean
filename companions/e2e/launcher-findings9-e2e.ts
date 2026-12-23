@@ -1,4 +1,6 @@
 /**
+ * SUPERSEDED by launcher-findings11-e2e.ts (owner decision PROD-009, grace limit `graceAgeU`): the edges below are an older rule; this suite
+ * is not run on the pinned ELF (ci/elf-hashes.txt) and has no line in e2e/out/launcher-r17-summary.txt. Kept as the record of round r9.
  * Council lean-launcher-r9 finding rows (launcher v10 r9 revision, adapter class; chain rows only), runnable on the r9-reviewed ELF (10bd10b8,
  * expected RED on the U rows marked [RED]) and on the revised ELF (default: GREEN). Every row asserts the SAFE behaviour. The launcher cfg has
  * NO FeedRelay program (adapter class standing alone). Relay rows: relay suite (RD0, RU*); BufferTranche rows: btranche-findings8-e2e.ts.

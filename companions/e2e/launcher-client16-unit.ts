@@ -1,6 +1,6 @@
 /**
- * Client unit rows (lane lean-launcher-fix16, council lean-launcher-r16 notes 2, 3, 6): the REASON string each client path returns is pinned
- * to the clause that returned it. Synthetic accounts, no chain, no ELF. Usage: tsx e2e/launcher-client16-unit.ts (exit 0 = all rows ok)
+ * Client unit rows (lane lean-launcher-fix16, council lean-launcher-r16 notes 2, 3, 6): the reason string of the paths of rows S0-S3,
+ * L0-L4 and R0-R4 is pinned to the clause that returned it; other client strings have no row here. Synthetic accounts, no chain, no ELF. Usage: tsx e2e/launcher-client16-unit.ts (exit 0 = all rows ok)
  * This file asserts what the strings say; the rules they refer to are stated once, in Launcher.lean.
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
@@ -35,7 +35,7 @@ check("L2.old-print-names-freshness-clause", has(old, /fails the freshness claus
 check("L3.posted-slot-ahead-names-freshness-clause", has(ahead, /fails the freshness clause/), `postedSlot ahead of the slot: "${ahead}"`);
 check("L4.short-data-names-the-read", has(leg(Buffer.alloc(100)), /fails the Full PriceUpdateV2 read \(data under 133 bytes, discriminator, or verification level not Full\)/), `100-byte account: "${leg(Buffer.alloc(100))}"`);
 
-// ---- relay / adapter cfg: short cfg, not-Pyth and halt are three different messages; missing input is not "unreadable"
+// ---- relay / adapter cfg: short-or-not-Pyth cfg (one message) and halt are two different messages; missing input is not "unreadable"
 const rcfg = Buffer.alloc(352); rcfg[5] = 1; key.toBuffer().copy(rcfg, 72); owner.toBuffer().copy(rcfg, 104); fid.copy(rcfg, 136); rcfg.writeBigUInt64LE(60n, 200); rcfg.writeBigUInt64LE(50n, 208);
 const feeds = [{ key, owner, data: px(curTs, curSlot - 1n) }];
 check("R0.relay-readable", oracleSpotChecked(1, rcfg, feeds, curTs, curSlot) === 100_000_000n, `relay cfg, fresh source: ${oracleSpotChecked(1, rcfg, feeds, curTs, curSlot)} (want 100000000)`);

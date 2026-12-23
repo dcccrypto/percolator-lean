@@ -1,0 +1,61 @@
+# Launcher r17 evidence (lane addon-launcher-pass, 20 Dec 2026): every Launcher suite on the pinned ELF f8089e568cbbdde6 (ci/elf-hashes.txt), x2.
+# Cluster: surfpool 1.10.0 with the live mainnet feature set: e2e/e2e-launcher.sh / e2e-feedrelay.sh / e2e-betagate.sh / e2e-launcher-rc.sh pass $(tools/live-svm/features/surfpool-flags.sh mainnet)
+#   (tools/live-svm/features/mainnet.txt sha256 4408379b0375e6ff, 258 active gates incl. SIMD-0460 and direct mapping); each run log prints 'live mainnet feature set'.
+# Relay ELF = ci/feedrelay-elf-hashes.txt, BetaGate ELF = ci/betagate-elf-hashes.txt, RC ELF = ci/risk-elf-hashes.txt (lp20-ri: Core mix of e2e/e2e-launcher-rc.sh, its hash-gate.txt).
+# launcher-findings4 row P0.devnet-ETH-push-feed reads the LIVE devnet Pyth ETH push feed (age <= 3600 s): it was last published 451,904 s before run 1 (Pyth devnet), the 28 other rows pass.
+# launcher-findings9/10 are superseded by findings11 and not run. lp20-f12cm-red-noident = client mutant cl_noident (RED control, its 6 named rows fail).
+lp20-f4-green-1: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf f8089e568cbbdde6 | rows failed: P0.devnet-ETH-push-feed 
+  lp20-f4-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings4-e2e.ts 49b1113ad3df92ea
+lp20-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f5-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings5-e2e.ts 006b1d983f327d3e
+lp20-f7-green-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f7-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings7-e2e.ts 7d624354f5f5c0c9
+lp20-l-green-1: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-l-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-e2e.ts 7c3015bebb6aac14
+lp20-f8-green-1: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f8-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings8-e2e.ts 5fafcab2fb92d5c9
+lp20-f6-green-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f6-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings6-e2e.ts 30f4c95be54a7c77
+lp20-f11-green-1: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f11-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings11-e2e.ts a5202bb936f44653
+lp20-f3-green-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f3-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings3-e2e.ts c88074359daee1b4
+lp20-g-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-g-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 betagate 5ea86b11c0533dda relay - | test betagate-e2e.ts 58f3f140bf6e2732
+lp20-f12-green-1: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f12-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings12-e2e.ts ea21d3f067afbdec
+lp20-ri-green-1: exit 0 | LAUNCHER+RC INIT-AUTH E2E: 12 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-ri-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 risk 54f02ed6ec83bae1 core-mix see out/lp20-ri-green-1/hash-gate.txt relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+lp20-r-green-1: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf f8089e568cbbdde6 | relay a9397645897d08c0 | rows failed: 
+  lp20-r-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay a9397645897d08c0 | test launcher-relay-e2e.fr6.ts 5c3359092c886925
+lp20-l-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-l-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-e2e.ts 7c3015bebb6aac14
+lp20-f4-green-2: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf f8089e568cbbdde6 | rows failed: P0.devnet-ETH-push-feed 
+  lp20-f4-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings4-e2e.ts 49b1113ad3df92ea
+lp20-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f5-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings5-e2e.ts 006b1d983f327d3e
+lp20-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f3-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings3-e2e.ts c88074359daee1b4
+lp20-f7-green-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f7-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings7-e2e.ts 7d624354f5f5c0c9
+lp20-f6-green-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f6-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings6-e2e.ts 30f4c95be54a7c77
+lp20-f8-green-2: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f8-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings8-e2e.ts 5fafcab2fb92d5c9
+lp20-f11-green-2: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f11-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings11-e2e.ts a5202bb936f44653
+lp20-f12-green-2: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-f12-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings12-e2e.ts ea21d3f067afbdec
+lp20-fl-green-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-fl-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-funding-longrun-e2e.ts e250c41139192755
+lp20-g-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-g-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 betagate 5ea86b11c0533dda relay - | test betagate-e2e.ts 58f3f140bf6e2732
+lp20-ri-green-2: exit 0 | LAUNCHER+RC INIT-AUTH E2E: 12 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-ri-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 risk 54f02ed6ec83bae1 core-mix see out/lp20-ri-green-2/hash-gate.txt relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+lp20-f12cm-red-noident: exit 1 | LAUNCHER FINDINGS12 E2E: 11 ok / 6 failed | elf f8089e568cbbdde6 | rows failed: I2.recreated-same-dex-our-pda-stripped I3.recreated-fresh-dex-same-id-stripped I4.oracleauth-moved-stripped I5.recreated-wallet-oracle-stripped X1.legacy-bump0-fails-closed-then-reactivates X5.lookalike-foreign-owner-strips 
+  lp20-f12cm-red-noident bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings12-cm-noident-e2e.ts 2bf8f4b482aa9685
+lp20-r-green-2: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf f8089e568cbbdde6 | relay a9397645897d08c0 | rows failed: 
+  lp20-r-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay a9397645897d08c0 | test launcher-relay-e2e.fr6.ts 5c3359092c886925
+lp20-fl-green-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  lp20-fl-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-funding-longrun-e2e.ts e250c41139192755
+batch lv.jobs done 2026-12-20T22:07:13Z

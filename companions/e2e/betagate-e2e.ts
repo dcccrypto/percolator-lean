@@ -1,6 +1,6 @@
 /**
  * L2 e2e (BetaGate): our BetaGate companion + the launcher WITH the gate hook (Variants/GateLauncher) next to Toly's deployed Lean stack
- * (UNMODIFIED Core d8dee78) on a local surfpool simnet. Uses Toly's percolator-cli builders/parsers for every Core instruction.
+ * (UNMODIFIED, certified six ELFs: d8dee78 by default, the a653dcf set via e2e/e2e-on-core.sh; each run log names its set) on a local surfpool simnet. Uses Toly's percolator-cli builders/parsers for every Core instruction.
  *
  * Env: SOLANA_RPC_URL, V2_MANIFEST (Toly deploy manifest), BETAGATE_ID, LAUNCHER_ID, HOME (isolated; funder = $HOME/.config/solana/id.json),
  *      OUT_JSON (results file). Exit 1 on any failed assertion.
@@ -85,10 +85,10 @@ async function main() {
   // ---------------- C0: Core ELF on chain == Toly's certified bytes (no Core change)
   {
     const prog = await acct(P); const pd = new PublicKey(prog.subarray(4, 36)); const pdd = await acct(pd);
-    const want = LEAN_CODE.percolator; const elf = pdd.subarray(45, 45 + want.len);
+    const want = (process.env.UB_PINS ? JSON.parse(fs.readFileSync(process.env.UB_PINS, "utf8")).code.percolator : LEAN_CODE.percolator) as { len: number; sha256: string }; const elf = pdd.subarray(45, 45 + want.len);
     const sha = crypto.createHash("sha256").update(elf).digest("hex");
     const tailZero = pdd.subarray(45 + want.len).every((x) => x === 0);
-    check("C0.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (abi.ts LEAN_CODE, rev d8dee78); tail zero ${tailZero}`);
+    check("C0.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (the run's hash-gated pins file, Core ${process.env.CORE_LABEL ?? "d8dee78"}); tail zero ${tailZero}`);
   }
   const dex0 = await conservation("C1.conservation-start");
 

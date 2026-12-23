@@ -1,6 +1,6 @@
 #!/bin/bash
 # CI (lane lean-launcher-fix14, council lean-launcher-r14 G4/G7): the launcher claim check (header of ci/launcher_claims.py), its negative tests,
-# and (lane lean-launcher-fix16, council lean-launcher-r16 G7) the single-source grep over the tree.
+# and (lane lean-launcher-fix16, council lean-launcher-r16 G7) the single-source grep over its scoped files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -I ci/launcher_claims.py check

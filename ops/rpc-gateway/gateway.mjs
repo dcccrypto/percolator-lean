@@ -13,6 +13,9 @@ import https from "node:https";
 import fs from "node:fs";
 
 const env = process.env, num = (n, d) => (env[n] !== undefined && env[n] !== "" ? Number(env[n]) : d);
+// u64 values above 2^53 (rentEpoch 18446744073709551615, lamports, slots) must reach the client digit for digit: a plain JSON.parse + stringify turns them into 1.8446744073709552e19 (solana CLI fails on it; 22 Dec 10:14Z).
+// The reviver sees the source text of every number: any number whose shortest JS rendering differs from its source is kept as raw JSON text.
+const keepBigNumbers = (_k, v, ctx) => (typeof v === "number" && ctx?.source !== undefined && String(v) !== ctx.source ? JSON.rawJSON(ctx.source) : v);
 export function makeGateway(opts = {}) {
   const cfg = {
     port: opts.port ?? num("GW_PORT", 8798),
@@ -101,7 +104,7 @@ export function makeGateway(opts = {}) {
       }
       if (res.status >= 500) { st.upstreamErr++; u.downUntil = cfg.now() + 3000; u.why = `HTTP ${res.status}`; requeue(q, u); return; }
       u.backoffMs = u.backoffMs > 400 ? u.backoffMs / 2 : 0;
-      let j; try { j = JSON.parse(res.text); } catch { st.upstreamErr++; q.done({ error: { code: -32603, message: "rpc-gateway: upstream sent invalid JSON" } }); return; }
+      let j; try { j = JSON.parse(res.text, keepBigNumbers); } catch { st.upstreamErr++; q.done({ error: { code: -32603, message: "rpc-gateway: upstream sent invalid JSON" } }); return; }
       // an answer with neither result nor error (a proxy's own error body, an empty 200) must never reach a client as a success: it would crash `r.value.map` in the monitor (22 Dec 11:05Z). Treat it as an upstream failure and retry elsewhere.
       if (j === null || typeof j !== "object" || (j.result === undefined && !j.error)) { st.upstreamErr++; u.downUntil = cfg.now() + 3000; u.why = "answer without result or error"; cfg.log(`upstream ${hostOf(u.url)} sent an answer without result or error (${res.text.slice(0, 80).replace(/[\r\n]+/g, " ")}); down 3 s`); requeue(q, u); return; }
       // a proxy that drops `withContext` answers getProgramAccounts with a bare array: clients that asked for {context,value} would crash on it (monitor 22 Dec). Never use that upstream for such calls again; retry on another.

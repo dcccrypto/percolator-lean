@@ -41,6 +41,9 @@ export const CHECKS = { conservation: checkConservation, freshness: checkFreshne
  *   - the RPC itself is untrustworthy this pass (RPC_CLOCK_LAG: stuck node; wrong cluster on the active host): NO chain check counts as ran;
  *   - a check skipped part of its work (conservation portfolio sum on a --deep-every skip pass): it returns `rs.notEvaluated` = [{ code, subject }]
  *     and the report carries them as `notEvaluated` so the router leaves exactly those alerts alone. */
+/** the requested checks that did NOT finish this pass (threw, read a stale/blind snapshot, or reported an incomplete read): the heartbeat must not say ok for them */
+export const unfinishedChecks = (rep, names) => names.filter((n) => !(rep.ran ?? []).includes(n));
+
 export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Object.keys(CHECKS), log = () => {} }) {
   const ctx = makeCtx({ rpc, cfg, opts, state, log });
   const results = [], ran = [], notEvaluated = [], f0 = rpc.stats.failovers;
@@ -219,6 +222,8 @@ async function main() {
     let rep, okRun = true;
     try { rep = await runChecks({ rpc, cfg, opts, state, names }); }
     catch (e) { okRun = false; rep = { at: new Date().toISOString(), worst: "CRIT", counts: { OK: 0, WARN: 0, CRIT: 1 }, rpcHost: rpc.activeHost, rpcCalls: rpc.stats.calls, slot: null, results: [crit("monitor", "MONITOR_FAILED", "monitor", e.message)] }; }
+    // the heartbeat says ok only when EVERY requested check finished (22 Dec: passes reported ok:true while conservation had thrown or never completed)
+    { const missing = unfinishedChecks(rep, names); if (okRun && missing.length) { console.error(`heartbeat: check(s) did not finish: ${missing.join(", ")}`); okRun = false; } }
     if (router) {
       try {
         await router.process(rep.results, Date.now(), { ran: rep.ran ?? [], notEvaluated: rep.notEvaluated ?? [] });

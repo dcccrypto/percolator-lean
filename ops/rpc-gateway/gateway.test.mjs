@@ -138,3 +138,16 @@ test("an upstream answer with neither result nor error is retried on the next up
   assert.deepEqual(r.result, { context: { slot: 3 }, value: [] });
   assert.ok(hosts.includes("https://first.example") && hosts.includes("https://second.example"));
 });
+
+test("u64 above 2^53 reaches the client digit for digit (plain result and the getAccountInfo -> getMultipleAccounts batch path)", async () => {
+  const BIG = "18446744073709551615", LAM = "9007199254740993";
+  const raw = (result) => ({ status: 200, text: `{"jsonrpc":"2.0","result":${result},"id":1}` });
+  const { g } = mk(async (_u, b) => b.method === "getMultipleAccounts"
+    ? raw(`{"context":{"slot":5},"value":[{"lamports":${LAM},"rentEpoch":${BIG},"owner":"O","data":["","base64"],"executable":false}]}`)
+    : raw(`{"context":{"slot":5},"value":{"lamports":${LAM},"rentEpoch":${BIG}}}`));
+  const one = await g.handle("keeper", { jsonrpc: "2.0", id: 1, method: "getBalance", params: ["A"] });
+  const s1 = JSON.stringify(one); assert.ok(s1.includes(`"rentEpoch":${BIG}`) && s1.includes(`"lamports":${LAM}`), s1);
+  const two = await g.handle("keeper", { jsonrpc: "2.0", id: 2, method: "getAccountInfo", params: ["Z", { encoding: "base64" }] });
+  const s2 = JSON.stringify(two); assert.ok(s2.includes(`"rentEpoch":${BIG}`) && s2.includes(`"lamports":${LAM}`), s2);
+  assert.ok(JSON.stringify({ x: JSON.parse('{"a":1.5,"b":42,"c":-7}', (k, v, c) => (typeof v === "number" && String(v) !== c.source ? JSON.rawJSON(c.source) : v)) }) === '{"x":{"a":1.5,"b":42,"c":-7}}', "ordinary numbers unchanged");
+});

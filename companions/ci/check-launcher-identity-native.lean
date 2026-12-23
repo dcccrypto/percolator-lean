@@ -157,7 +157,7 @@ def cases : List Case :=
     let p := s!"class{cls} "
     let notFalse := fun (nm : String) =>
       let g := vn cls .none
-      -- r13 self-attack C-weak-case: pinned to 913 (`badAdapter` / `badRelay`, Launcher.lean:409/:417), the revert on the junk oracle
+      -- r13 self-attack C-weak-case: pinned to 913 (`badAdapter` / `badRelay`, Launcher.lean `LErr`), the revert on the junk oracle
       -- accounts, so the intact case must pass the identity AND reach the oracle check (was: anything but 7000)
       { name := p ++ nm, ok := g == 913, got := s!"code={g}", want := "913 (passes the identity, refused at the oracle accounts)" : Case }
     [ eq (p ++ "verifiedNow dex mismatch: false, no oracle read") (toString (vn cls .dex)) "7000",

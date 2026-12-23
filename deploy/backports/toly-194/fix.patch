@@ -1,0 +1,1663 @@
+diff --git a/ARCHITECTURE.md b/ARCHITECTURE.md
+index f5bbe598..d95ebd51 100644
+--- a/ARCHITECTURE.md
++++ b/ARCHITECTURE.md
+@@ -220,7 +220,7 @@ All 8 production companion programs live in `Percolator/*.lean`, compile to stan
+ | **Limit Matcher** (`limit_matcher.so`) | [`Percolator.LimitMatcher`](Percolator/LimitMatcher.lean) | `BookOff` (`"MRET"`, `896 B`, `8 × 80 B` slots) | Zero-custody 8-slot personal orderbook supporting GTC/GTD, Post-Only, FOK, Reduce-Only, Price-Improve, Stop-Loss, Take-Profit, Trailing Stop, TWAP, and OCO links; authenticates top-level `TradeWithMatcher` via `Sysvar1nstructions`. Ops: `0 InitBook`, `1 PlaceOrder`, `2 FillOrders`, `3 CancelOrder`, `4 CancelAll`, `5 CrankTrailing`. |
+ | **Oracle AMM Matcher** (`oracle_amm_matcher.so`) | [`Percolator.OracleAmmMatcher`](Percolator/OracleAmmMatcher.lean) | `AmmOff` (`"MRET"`, `1,856 B`, `8 × 184 B` slots, pre-set `cooldownSlots` + exit queue + reward counters + `minEquity`) | Zero-owner multi-market (`1..8`) adaptive GLFT + cross-asset correlated-beta + VPIN/volatility EWMA oracle-pinned AMM matcher for `TradeWithMatcher` and `PercolatorVault`. Always-on inventory-reducing quotes. Risk-increasing fills must keep `lpPfl.totalIm + max(ceil(fillNotional·imBps/10⁴), minMm) ≤ equity/10` (`AErr.imCapExceeded = 609`; per-slot `imBps` u16 @6 and `minMm` u64 @176 pinned from `Market.imBps` / `Market.minMm` at Init, #59). `lastAmmInv`/`lastAmmSide` are persisted on every authenticated fill for ANY `ewmaDecaySlots` (including legacy `0`), so reward counters (`totalFillCount`, `totalVolumeQty/Notional`, `cumActiveSlots`, `minEquity`) accrue once per real inventory change and cannot be spoofed by repeated unchanged quotes. Ops: `0 InitOracleAmm`, `2 OracleAmmQuote`, `3 RequestAmmExit`, `4 CancelAmmExit`. |
+ | **Insurance Module** (`insurance_module.so`) | [`Percolator.InsuranceModule`](Percolator/InsuranceModule.lean) | `InsPoolOff` (`"INSP"`, `168 B`), `InsRecOff` (`"INSR"`, `136 B`) | Zero-key insurance (`poolKind = 0`, Core Op 8/9) and buffer (`poolKind = 1`, Core Op 24/25) LP share pool bound to `PDA([tag, mkt, cooldownSlots_le])` (with `tag = "ins_pool"` or `"buf_pool"`, always including `cooldownSlots_le` even when `0`, and appending `withdrawDelaySlots_le` as a 4th seed when `withdrawDelaySlots > 0`; both little-endian `u64`). Locks `DEAD_INS_SHARES = 1_000`, prices insurance deposits at combined `I + F`, and pays unblocked cash-only pro-rata `⌊b · I / S⌋` withdrawals (with optional deposit cooldown and queued withdrawal delay). Ops: `0 InitPool`, `1 Deposit`, `2 Withdraw`, `3 CloseReceipt`, `4 RequestWithdraw`, `5 CancelWithdraw`. |
+-| **Percolator Vault** (`percolator_vault.so`) | [`Percolator.PercolatorVault`](Percolator/PercolatorVault.lean) | `PvOff` (`"PVLT"`, `304 B`, pre-set `withdrawDelaySlots` + `totalDeposited`/takeover counters; `296 totalPendingShares (u64)`), `VaultReceipt` (`"PVLR"`, `152 B`; `80 lastDepositSlot`, `88 pendingWithdrawShares`, `96 withdrawUnlockSlot`, `104 startSlot`, `112 withdrawRequestSlot`, `120 exitCapPayout`, `128 minShares`, `136 cumShareSlots`, `144 lastAccrualSlot`) | Zero-strategist liquidity and takeover-liquidation vault owning a core `Portfolio` via `["pvlt", vault]` PDA, locking `DEAD_PV_SHARES = 1_000`, and auto-compounding liquidation fees. Hysteresis band (#59): takeovers must leave `totalIm ≤ equity/10`, a paying `WithdrawVault` must leave `totalIm ≤ equity/5`, and zero-payout dust burns skip that gate (`VErr.imCapExceeded = 510`). Fresh deposits require the receipt signature. Existing receipts require the bound depositor’s signature. Bounty hardening: `InitVault` rejects a `vaultFeeTok` with an SPL `delegate` (@72) or `close_authority` (@128) (`VErr.feeTokBad = 505`); `SetVaultMatcher` requires `ammCtx.lpPfl == vault.vaultPortfolio` (`VErr.pflMismatch = 504`); `VaultTakeoverLiquidate` measures the REALIZED core fee (`min(maxFee, victim.availCap)`) and the victim's raw close, and requires `realizedFee >= ceil(takenQty * gap / POS_SCALE)` (`VErr.takeoverFeeShort = 516`). Ops: `0 InitVault`, `1 SetVaultMatcher`, `2 DepositVault`, `3 WithdrawVault`, `4 VaultTakeoverLiquidate`, `5 RequestWithdrawVault`, `6 CancelWithdrawVault`, `7 RequestVaultAmmExit`, `8 CancelVaultAmmExit`. |
++| **Percolator Vault** (`percolator_vault.so`) | [`Percolator.PercolatorVault`](Percolator/PercolatorVault.lean) | `PvOff` (`"PVLT"`, `304 B`, pre-set `withdrawDelaySlots` + `totalDeposited`/takeover counters; `296 totalPendingShares (u64)`), `VaultReceipt` (`"PVLR"`, `152 B`; `80 lastDepositSlot`, `88 pendingWithdrawShares`, `96 withdrawUnlockSlot`, `104 startSlot`, `112 withdrawRequestSlot`, `120 exitCapPayout`, `128 minShares`, `136 cumShareSlots`, `144 lastAccrualSlot`) | Zero-strategist liquidity and takeover-liquidation vault owning a core `Portfolio` via `["pvlt", vault]` PDA, locking `DEAD_PV_SHARES = 1_000`, and auto-compounding liquidation fees. Hysteresis band (#59): takeovers must leave `totalIm ≤ equity/10`, a paying `WithdrawVault` must leave `totalIm ≤ equity/5`, and zero-payout dust burns skip that gate (`VErr.imCapExceeded = 510`). Fresh deposits require the receipt signature. Existing receipts require the bound depositor’s signature. Bounty hardening: `InitVault` rejects a `vaultFeeTok` with an SPL `delegate` (@72) or `close_authority` (@128) (`VErr.feeTokBad = 505`); `SetVaultMatcher` requires `ammCtx.lpPfl == vault.vaultPortfolio` (`VErr.pflMismatch = 504`); `VaultTakeoverLiquidate` measures the REALIZED core fee (`min(maxFee, victim.availCap)`) and the victim's raw close, and requires `realizedFee >= ceil(takenQty * gap / POS_SCALE)` (`VErr.takeoverFeeShort = 516`). Ops: `0 InitVault`, `1 SetVaultMatcher`, `2 DepositVault`, `3 WithdrawVault`, `4 VaultTakeoverLiquidate`, `5 RequestWithdrawVault`, `6 CancelWithdrawVault`, `7 RequestVaultAmmExit`, `8 CancelVaultAmmExit`, `9 SettleMaturedWithdrawVault` (#194: permissionless settle of a MATURED queued request, burning the whole request and paying only an SPL account whose `owner` is `receipt.owner` and whose `mint` is `dex.quoteMint`, so an abandoned dust request cannot pin `totalPendingShares > 0` and block Op 8 forever). |
+ | **Reward Module** (`reward_module.so`) | [`Percolator.RewardModule`](Percolator/RewardModule.lean) | `RewOff` (`"REWM"`, `400 B`), `EpochOff` (`"EPCH"`, `112 B`; `claimedBids` @ 104, fresh-deployment layout), `BidOff` (`"BIDR"`, `120 B`) | Permissionless **`xy = k` virtual-reserve uniform-price batch buy-and-burn** auction module (the only `xy=k` mechanism in the suite): pulls `Market.rewardAccrued` via `Op 21 ClaimReward` (`["rewm", cfg]` PDA) and burns or dead-sinks committed SPL/Token-2022/wSOL bids. Ops: `0 InitReward`, `1 StartEpoch`, `2 SubmitBid`, `3 SettleEpoch`, `4 ClaimQuote`. |
+ 
+ *(Note: `Percolator.EvilMatcher` → `build/evil_matcher.so` is a test-only adversarial CPI program used exclusively by the LiteSVM test harness.)*
+diff --git a/PROOFS.md b/PROOFS.md
+index 02927cd5..fb3a1689 100644
+--- a/PROOFS.md
++++ b/PROOFS.md
+@@ -158,6 +158,17 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+   up to 30 seconds of future skew. [Settle guards (`ewmaOracle_triggerSettle_requires_active_and_fresh_pyth`)](Percolator/Verify/TypedCompanionFixes.lean#L240)
+ - Kernels (namespace `Percolator.Core.Kernels.Specs`): `creditMarketFromLoser_spec`, `realizeFrontedPnl_spec`, `realizeWinnerPnl_spec`, `writeOffShortfall_spec`, `settleFirewallLoss_spec`, `settleAndRefreshLeg_spec`, `syncLegMargins_spec`, `verifyLegFreshAgainstMkt_spec` (all in [`TypedKernelSpecs`](Percolator/Verify/TypedKernelSpecs.lean)), and the invariant frames [`TypedKernelInvMkt.settleAndRefreshLeg_preserves_inv`](Percolator/Verify/TypedKernelInvMkt.lean#L180), [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L418), [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147).
+ - `InsuranceModule`: [`TypedModuleMathAndIns.insModule_init_pins_authorities`](Percolator/Verify/TypedModuleMathAndIns.lean#L351), [`TypedModuleMathAndIns.insModule_deposit_fresh_receipt_requires_signer`](Percolator/Verify/TypedModuleMathAndIns.lean#L435), [`TypedModuleMathAndIns.insModule_deposit_share_mint`](Percolator/Verify/TypedModuleMathAndIns.lean#L448), [`TypedModuleMathAndIns.insModule_withdraw_share_burn`](Percolator/Verify/TypedModuleMathAndIns.lean#L472), [`TypedModuleMathAndIns.first_ins_deposit_locks_donation`](Percolator/Verify/TypedModuleMathAndIns.lean#L50), [`TypedModuleMathAndIns.insModule_compiled_late_deposit_cash_floor`](Percolator/Verify/TypedModuleMathAndIns.lean#L507) (compiled `handleDeposit` → `InsPoolTrace`, assuming `CoreInsDepositCpiContract`), [`TypedModuleMathAndIns.insModule_late_depositor_unconditional_cash_floor`](Percolator/Verify/TypedModuleMathAndIns.lean#L127), [`TypedInsuranceSpecs.withdraw_cash_only_preserves_both`](Percolator/Verify/TypedInsuranceSpecs.lean#L189), [`TypedInsuranceSpecs.compiled_requestWithdraw_locks_timer`](Percolator/Verify/TypedInsuranceSpecs.lean#L1582), [`TypedInsuranceSpecs.compiled_cancelWithdraw_resets_start_slot`](Percolator/Verify/TypedInsuranceSpecs.lean#L1634), [`TypedInsuranceSpecs.compiled_withdraw_timer_gate`](Percolator/Verify/TypedInsuranceSpecs.lean#L1525), [`TypedInsuranceSpecs.compiled_withdraw_exact_payout`](Percolator/Verify/TypedInsuranceSpecs.lean#L1530), [`TypedInsuranceSpecs.withdraw_exact_payout_nonzero`](Percolator/Verify/TypedInsuranceSpecs.lean#L1544), [`TypedInsuranceSpecs.combinedInsTrace_refines_insPoolTrace`](Percolator/Verify/TypedInsuranceSpecs.lean#L1820).
++- Vault Op 9 `SettleMaturedWithdrawVault` (#194, permissionless settle of a matured queued withdrawal):
++  [`AbstractVaultDustSettleGuard.compiled_settle_pays_request_owner`](Percolator/Verify/AbstractVaultDustSettleGuard.lean#L41) (payout account owner is
++  `receipt.owner`, mint is `dex.quoteMint`, no signature consulted),
++  [`AbstractVaultDustSettleGuard.compiled_settle_payout`](Percolator/Verify/AbstractVaultDustSettleGuard.lean#L134) (whole-request burn, payout at most the
++  live pro-rata NAV and at most `exitCapPayout`, final `/ 5` exit gate),
++  [`AbstractVaultDustSettleAccounting.compiled_settle_matured_accounting`](Percolator/Verify/AbstractVaultDustSettleAccounting.lean#L71) (request present, past
++  `withdrawUnlockSlot`, underflow-free `totalPendingShares` decrement),
++  [`AbstractVaultDustSettleWitness.concrete_dust_blocks_op8_then_settle_reopens`](Percolator/Verify/AbstractVaultDustSettleWitness.lean#L156) (kernel-evaluated
++  Op 8 `515`, then Op 9, then Op 8 success),
++  [`AbstractVaultDustSettleWitness.concrete_settle_rejects_early_and_foreign_payee`](Percolator/Verify/AbstractVaultDustSettleWitness.lean#L192) and
++  [`AbstractVaultDustSettleWitness.op8_still_rejects_while_any_request_queued`](Percolator/Verify/AbstractVaultDustSettleWitness.lean#L202) (#189 guard).
+ - Other companion specs cover matcher blackout and quote checks, LimitMatcher ownership, trigger price
+   and OCO sync, and vault NAV bounds.
+   [AMM blackout (`oracleAmm_blackout_fail_closed`)](Percolator/Verify/TypedCompanionSuite.lean#L697),
+@@ -315,6 +326,12 @@ Freezing changes the vault's state from initialized to frozen and blocks SPL tra
+ 
+ - **`MarketPnlSolvent` is not a whole-trace invariant.** [`TypedPnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean) proves kernel preservation under premises and *refutes* the unconditional versions: [`TypedPnlSolvent.settled_positive_pnl_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L105) (a fully settled market can hold a claim backed only by the realized pool), [`TypedPnlSolvent.uncovered_settlement_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L383) (a successful bankrupt `settleAndRefreshLeg` can consume unrealized-loss backing and enter wind-down while leaving `MarketPnlSolvent` false) and [`TypedPnlSolvent.winddown_close_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L413) (a wind-down single-side close can unbalance `oiLong ≠ oiShort`). Consequently "full pot at any refreshed snapshot" is not claimed.
+ - **Partial-ADL dust legs (fixed by `#192`).** A mode-0 liquidation that stays `STATUS_ACTIVE` subtracts `eff` from both OIs but `rawClose` from the liquidated side only; the opposite side's `oi/raw` falls, and any opposite leg with `rawLeg · oi < raw` gets `legCloseCap = 0` while `effQtyCeil ≥ 1`. While `mode = 1` (and modes 2–3) cannot close a sub-1-lot leg, permissionless `Op 13` (`ClearDeadLeg`) clears cap-0 dust legs on `STATUS_ACTIVE` markets even when `sideOi > 0` (including back at `maxOi`), preserving `sideOi`, subtracting `rawLeg` from `sideRaw`, releasing `lockedMm` (`minMm`) to `capital`, and raising any remaining bystander's ceiling effective qty by at most `1` atom ([`AbstractCoreDustClear.handleClearDeadLeg_active_dust_ok`](Percolator/Verify/AbstractCoreDustClear.lean#L137)).
++- **Vault Op 9 is outside the compiled vault trace theorems.** The share-ledger step relation
++  (`VaultCompiledStepNoSelf.execute`) and the same-slot pool step (`PoolFlowStep.vaultExecute`) carry
++  `noSettle : byteArrayRead ix 0 ≠ 9`, and the non-liquidity lemmas take `byteArrayRead ix 0 ≠ 9`. Op 9 is a
++  withdrawal, and its chain-level ledger and same-slot refinement is not proved. Its handler-level accounting
++  is in `AbstractVaultDustSettle*` (§5.4). Receipt non-interference statements that assume the owner's
++  signature for Op 3 do not cover Op 9, which by design changes a matured receipt without that signature.
+ - **`HandlerKRate` / `HandlerInsDeposit`** are never discharged (no theorem outside `TypedChainComposition` mentions them).
+ - **Honest-keeper end-to-end** ("an honest keeper means zero bad debt and zero LP loss") is supported by the Tier-C pieces (§6.1 firewall, kernel specs) and by tests `boring_50`, `boring_51`, but there is no single chain theorem.
+ - **Per-account idle-balance monotonicity** and the exact "six events without your signature" list are not whole-trace theorems; Tier A gives conservation and outflow authorization, Tier D gives per-handler signer checks.
+diff --git a/Percolator.lean b/Percolator.lean
+index 19de124b..800c07f1 100644
+--- a/Percolator.lean
++++ b/Percolator.lean
+@@ -133,6 +133,9 @@ import Percolator.Verify.AbstractVaultDepositCpi
+ import Percolator.Verify.AbstractVaultDepositWitness
+ import Percolator.Verify.AbstractVaultCancelUnlockedGuard
+ import Percolator.Verify.AbstractVaultCancelPendingGuard
++import Percolator.Verify.AbstractVaultDustSettleGuard
++import Percolator.Verify.AbstractVaultDustSettleAccounting
++import Percolator.Verify.AbstractVaultDustSettleWitness
+ import Percolator.Verify.TypedLiqMultiLegComplete
+ import Percolator.Verify.TypedRewardSettleAndTrace
+ import Percolator.Verify.TypedCorePoolNavComplete
+diff --git a/Percolator/PercolatorVault.lean b/Percolator/PercolatorVault.lean
+index a9261056..d35997b0 100644
+--- a/Percolator/PercolatorVault.lean
++++ b/Percolator/PercolatorVault.lean
+@@ -1723,6 +1723,8 @@ def handleRequestVaultAmmExit (input : Ptr) : SolanaM Unit := do
+     allowed ONLY when `totalPendingShares == 0` (pending withdrawal owners clear their
+     own request with Op 6 first before anyone can cancel the AMM exit, preventing
+     same-tx deposit + cancel + trade starvation across the exit window; Issue #189).
++    Issue #194: a matured request whose owner never returns is settled by any keeper with Op 9
++    (`SettleMaturedWithdrawVault`, paid to the owner), so this gate cannot be pinned shut by dust.
+     Validates accounts identically to Op 7 (matcher isolation, `vaultPfl` ownership).
+     Vault PDA signed CPI to `matcherProg` Op 4 (`CancelAmmExit`).
+     Accounts (5): `0. vault (R)`, `1. vaultPfl (R)`, `2. vaultAuthPda`,
+@@ -1763,6 +1765,124 @@ def handleCancelVaultAmmExit (input : Ptr) : SolanaM Unit := do
+   cpiVaultAmmExit matcherProg ammCtx vaultPfl vaultAuthPda
+     (AccountView.keyPtr vault) bump 4
+ 
++/-- Op 9 (`SettleMaturedWithdrawVault`, Issue #194): PERMISSIONLESS settlement of a MATURED queued
++    withdrawal. A departed LP whose dust request stays queued forever would otherwise pin
++    `totalPendingShares > 0`, so Op 8 (`CancelVaultAmmExit`, Issue #189) could never reopen the AMM.
++    Any keeper may burn exactly the receipt's `pendingWithdrawShares` once `curSlot >= withdrawUnlockSlot`.
++    - No signature is needed, and nothing is paid to the caller: `destTok` must be an initialized SPL token
++      account whose `owner` field equals `receipt.owner` and whose `mint` equals the pinned `dex.quoteMint`.
++    - `owner` (account 2) must be the receipt owner's wallet (writable): an emptied receipt refunds rent there.
++    - The burn amount is NOT caller-chosen (`burnSh = receipt.pendingWithdrawShares`), and the queue gate
++      `pvExitCapLimit` runs UNCONDITIONALLY, so the payout is `min(livePayout, exitCapPayout)` as in Op 3's
++      queued path. On a `withdrawDelaySlots == 0` vault this is stricter than Op 3, which pays `livePayout`.
++    - Lockup, same-slot NAV guard, live NAV, spot alignment, dead-share reserve, share burn,
++      `totalPendingShares` decrement, Core payout CPI and the `/ 5` exit gate are identical to Op 3.
++    Accounts (11+): identical to Op 3 except `2. owner (W)` does not sign.
++    Ix data (`>= 1` B): `[9]`. -/
++def handleSettleMaturedWithdrawVault (input : Ptr) : SolanaM Unit := do
++  let (n, vault, ix, progId) ← parseIxOnly input
++  SolanaM.require (n >= 11 && ix.len >= 1) Err.invalidInstructionData
++  let receipt      ← AccountView.nextCursor vault
++  let owner        ← AccountView.nextCursor receipt
++  let destTok      ← AccountView.nextCursor owner
++  let dex          ← AccountView.nextCursor destTok
++  let vaultPfl     ← AccountView.nextCursor dex
++  let vaultAuthPda ← AccountView.nextCursor vaultPfl
++  let mint         ← AccountView.nextCursor vaultAuthPda
++  let dexVault     ← AccountView.nextCursor mint
++  let tokProg      ← AccountView.nextCursor dexVault
++  let percProg     ← AccountView.nextCursor tokProg
++
++  requireNonDup vault
++  requireNonDup receipt
++  requireNonDup owner
++  requireNonDup destTok
++  requireNonDup dex
++  requireNonDup vaultPfl
++  requireNonDup vaultAuthPda
++  requireNonDup mint
++  requireNonDup dexVault
++  requireNonDup tokProg
++  requireNonDup percProg
++  SolanaM.require (← AccountView.isWritable vault) Err.invalidAccountData
++  SolanaM.require (← AccountView.isWritable receipt) Err.invalidAccountData
++  SolanaM.require (← AccountView.isWritable owner) Err.invalidAccountData
++  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr receipt) (AccountView.keyPtr owner))) PErr.aliasedAccounts
++  checkPvVault vault progId
++  let vData := AccountView.dataPtr vault
++  SolanaM.require (← pubkeyEq (AccountView.keyPtr percProg) (vData + PvOff.percProg)) VErr.progMismatch
++  SolanaM.require (← pubkeyEq (AccountView.keyPtr dex)      (vData + PvOff.dex))      PErr.dexMismatch
++  checkSplTokenProg tokProg
++
++  SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) progId) Err.illegalOwner
++  SolanaM.require ((← AccountView.dataLen receipt) == PvRecOff.size) Err.invalidAccountData
++  let rData := AccountView.dataPtr receipt
++  SolanaM.require ((← loadU32 rData PvRecOff.magic) == MAGIC_PVREC) PErr.invalidMagic
++  SolanaM.require (← pubkeyEq (rData + PvRecOff.vault) (AccountView.keyPtr vault)) VErr.vaultMismatch
++  SolanaM.require (← pubkeyEq (rData + PvRecOff.owner) (AccountView.keyPtr owner)) PErr.ownerMismatch
++
++  -- Issue #194: the payout account is pinned to the REQUEST OWNER (never the caller) and to the vault's
++  -- collateral mint (`dex.quoteMint`, `dex` itself pinned by `vault.dex` above).
++  checkSplTokenOwnerPtr (AccountView.ownerPtr destTok)
++  SolanaM.require ((← AccountView.dataLen destTok) >= 165) VErr.feeTokBad
++  let dtData := AccountView.dataPtr destTok
++  SolanaM.require ((← loadU8 dtData 108) == 1) VErr.feeTokBad
++  SolanaM.require (← pubkeyEq (dtData + 32) (rData + PvRecOff.owner)) PErr.ownerMismatch
++  SolanaM.require (← pubkeyEq dtData (AccountView.dataPtr dex + DexOff.quoteMint)) PErr.mintMismatch
++
++  let curSlot ← getClockSlot
++  let unlockSlot ← checkedAdd64 (← loadU64 rData PvRecOff.lastDepositSlot) (← loadU64 vData PvOff.lockupSlots)
++  SolanaM.require (curSlot >= unlockSlot) VErr.lockupActive
++  let preIm ← loadU64 (AccountView.dataPtr vaultPfl) PflOff.totalIm
++  SolanaM.require (preIm == 0 || curSlot > (← loadU64 rData PvRecOff.lastDepositSlot)) VErr.lockupActive
++
++  -- The whole matured request is settled: a present request (`> 0`) past its unlock slot.
++  let burnSh ← loadU64 rData PvRecOff.pendingWithdrawShares
++  SolanaM.require (burnSh > 0) VErr.withdrawNotRequested
++  SolanaM.require (curSlot >= (← loadU64 rData PvRecOff.withdrawUnlockSlot)) VErr.withdrawTimerActive
++  let curPend ← loadU64 vData PvOff.totalPendingShares
++  let newPend ← checkedSub64 curPend burnSh
++  storeU64 vData PvOff.totalPendingShares newPend
++
++  let nMkts ← pvDepositMktCount vData vaultPfl (n - 1)
++  let mktStart ← if n > 11 then AccountView.nextCursor percProg else pure 0
++  let mCtx ← stackAlloc 24
++  storeU64 mCtx 0  mktStart
++  storeU64 mCtx 8  (AccountView.keyPtr percProg)
++  storeU64 mCtx 16 nMkts
++  let loadedCount ← loadU64 mCtx 16
++  SolanaM.require (preIm == 0 || loadedCount <= MAX_LEGS) Err.invalidInstructionData
++  let nMkts := if preIm == 0 then n - 11 else loadedCount
++  SolanaM.require (n >= 11 + nMkts) Err.notEnoughAccountKeys
++  let (cap, _) ← loadFreshPvNav vData vaultPfl percProg mCtx curSlot
++  pvCheckDepositSpotAligned vData vaultPfl percProg mCtx true
++  let curSh  ← loadU64 rData PvRecOff.shares
++  let totSh  ← loadU64 vData PvOff.totalShares
++  SolanaM.require (burnSh <= curSh && curSh <= totSh &&
++                   totSh - burnSh >= DEAD_PV_SHARES) PErr.insufficientFunds
++
++  let livePayout ← if cap == 0 then pure 0 else mulDiv64 burnSh cap totSh
++  let payout ← pvExitCapLimit rData burnSh livePayout curSlot
++  accruePvReceipt rData curSlot
++
++  -- Checks-Effects-Interactions: burn shares & auto-close empty receipt BEFORE CPI!
++  storeU64 vData PvOff.totalShares (totSh - burnSh)
++  pvApplyWithdrawReceipt receipt owner (curSh - burnSh) burnSh
++
++  if payout > 0 then
++    let accs7 ← stackAlloc 56
++    storeU64 accs7 0  dex
++    storeU64 accs7 8  vaultPfl
++    storeU64 accs7 16 vaultAuthPda
++    storeU64 accs7 24 destTok
++    storeU64 accs7 32 mint
++    storeU64 accs7 40 dexVault
++    storeU64 accs7 48 tokProg
++    let bump ← loadU8 vData PvOff.pdaBump
++    cpiVaultTransfer7 percProg accs7 IxOp.withdrawCollateral payout (AccountView.keyPtr vault) bump 1 mktStart nMkts
++
++  pvRequireExitGate (AccountView.dataPtr vaultPfl) payout
++
+ def dispatch (input : Ptr) : SolanaM Unit := do
+   let (_, _, ix, _) ← parseIxOnly input
+   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
+@@ -1776,6 +1896,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
+   else if op == 6 then handleCancelWithdrawVault input
+   else if op == 7 then handleRequestVaultAmmExit input
+   else if op == 8 then handleCancelVaultAmmExit input
++  else if op == 9 then handleSettleMaturedWithdrawVault input
+   else SolanaM.fail PErr.invalidInstruction
+ 
+ def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
+diff --git a/Percolator/Verify/AbstractSameSlotPool.lean b/Percolator/Verify/AbstractSameSlotPool.lean
+index 9dc04dc1..ba409ae3 100644
+--- a/Percolator/Verify/AbstractSameSlotPool.lean
++++ b/Percolator/Verify/AbstractSameSlotPool.lean
+@@ -97,11 +97,12 @@ theorem poolLedger_step {p : Pool} {c d : Chain} {f : Flow} (inv : PoolLedger p
+     (h : PoolFlowStep p c d f) (ht : (timing p c).protectedPool) : PoolLedger p d := by
+   cases h with
+   | insExecute kindOk _ _ _ _ _ bounds env _ => exact (ins_dispatch_step kindOk ht bounds env inv).2.1
+-  | vaultExecute kindOk c metas signers ix hCpi bounds env =>
++  | vaultExecute kindOk c metas signers ix hCpi bounds env noSettle =>
+       simp only [PoolLedger, kindOk] at inv ⊢
+       obtain ⟨keys, dead, hInv⟩ := inv
+       obtain ⟨keys', dead', hInv', _, _⟩ := vault_compiled_step_preserves
+-        (TypedShareLedgerVaultWithdrawFinal.VaultCompiledStepNoSelf.execute c metas signers ix hCpi bounds env) hInv
++        (TypedShareLedgerVaultWithdrawFinal.VaultCompiledStepNoSelf.execute c metas signers ix hCpi bounds env
++          noSettle) hInv
+       exact ⟨keys', dead', hInv'⟩
+   | external ext different _ _ _ run _ =>
+       have hpd := external_pool_data inv different run
+@@ -117,7 +118,8 @@ theorem timing_step {p : Pool} {c d : Chain} {f : Flow} (inv : PoolLedger p c)
+     (h : PoolFlowStep p c d f) (ht : (timing p c).protectedPool) : timing p d = timing p c := by
+   cases h with
+   | insExecute kindOk _ _ _ _ _ bounds env _ => exact (ins_dispatch_step kindOk ht bounds env inv).1
+-  | vaultExecute kindOk _ _ _ _ _ bounds env => exact (vault_dispatch_step kindOk bounds env ht inv).1
++  | vaultExecute kindOk _ _ _ _ _ bounds env noSettle =>
++      exact (vault_dispatch_step kindOk bounds env noSettle ht inv).1
+   | external ext different _ _ _ run _ =>
+       have hpd := external_pool_data inv different run
+       unfold timing
+@@ -129,7 +131,8 @@ theorem rights_step {p : Pool} {c d : Chain} {f : Flow} (inv : PoolLedger p c) (
+     rights p d r + (if f.receipt = r then f.burn else 0) ≤ rights p c r := by
+   cases h with
+   | insExecute kindOk _ _ _ _ _ bounds env _ => exact (ins_dispatch_step kindOk ht bounds env inv).2.2 r
+-  | vaultExecute kindOk _ _ _ _ _ bounds env => exact (vault_dispatch_step kindOk bounds env ht inv).2 r
++  | vaultExecute kindOk _ _ _ _ _ bounds env noSettle =>
++      exact (vault_dispatch_step kindOk bounds env noSettle ht inv).2 r
+   | external ext different _ _ _ run sameSlot =>
+       simp only [ite_self, Nat.add_zero]
+       unfold rights
+diff --git a/Percolator/Verify/AbstractSameSlotPoolVaultNonLiq.lean b/Percolator/Verify/AbstractSameSlotPoolVaultNonLiq.lean
+index a7aea916..9f0d252d 100644
+--- a/Percolator/Verify/AbstractSameSlotPoolVaultNonLiq.lean
++++ b/Percolator/Verify/AbstractSameSlotPoolVaultNonLiq.lean
+@@ -130,7 +130,8 @@ theorem vault_nonliq_step {p : Pool} {c : Chain} {metas : List TxAccMeta} {signe
+     {ix : ByteArray} {hCpi : VerifyCpiHandler} (hk : p.kind = .vault)
+     (bounds : AgaveTxBounds c metas signers ix)
+     (env : CpiAgaveTxStrict p.program (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi)
+-    (inv : PoolLedger p c) (hnonliq : ix.size = 0 ∨ (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3)) :
++    (inv : PoolLedger p c) (hnonliq : ix.size = 0 ∨
++      (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 9)) :
+     let post := executeChainTxnWithCpi c p.program PercolatorVault.dispatch metas signers ix hCpi
+     let f := vaultStepFlow p c metas signers ix hCpi
+     timing p post = timing p c ∧
+@@ -142,7 +143,7 @@ theorem vault_nonliq_step {p : Pool} {c : Chain} {metas : List TxAccMeta} {signe
+     | ok _ _ =>
+         by_cases hcond : 0 < ix.size ∧ (metas[0]?).map TxAccMeta.key = some p.key ∧
+             (metas[2]?).map TxAccMeta.key = some p.owner
+-        · rcases hnonliq with hz | ⟨hn2, hn3⟩
++        · rcases hnonliq with hz | ⟨hn2, hn3, _⟩
+           · omega
+           · simp only [hcond, and_self, ite_true, hn2, hn3, ite_false]
+         · simp only [hcond, ite_false]
+@@ -185,13 +186,14 @@ theorem vault_nonliq_step {p : Pool} {c : Chain} {metas : List TxAccMeta} {signe
+       · exact amm_exit_from_split hk bounds env.1 inv (by decide)
+           (amm_exit_split_can (by decide : 49 ≤ STACK_MEM_HI.toNat)
+             (vault_dispatch_cancel_amm_exit_run parsed (h8 ▸ read0) run))
+-      have unsupported : 9 ≤ (byteArrayRead ix 0).toNat := by
++      have unsupported : 10 ≤ (byteArrayRead ix 0).toNat := by
+         have ne (v : UInt8) (n : Nat) (hvn : v.toNat = n) (hv : byteArrayRead ix 0 ≠ v) :
+             (byteArrayRead ix 0).toNat ≠ n := fun h => hv (UInt8.toNat_inj.mp (h.trans hvn.symm))
+         have := ne 0 0 rfl h0
+         have := ne 1 1 rfl h1
+         have := ne 2 2 rfl allowed.1
+-        have := ne 3 3 rfl allowed.2
++        have := ne 3 3 rfl allowed.2.1
++        have := ne 9 9 rfl allowed.2.2
+         have := ne 4 4 rfl h4
+         have := ne 5 5 rfl h5
+         have := ne 6 6 rfl h6
+diff --git a/Percolator/Verify/AbstractSameSlotPoolVaultWithdraw.lean b/Percolator/Verify/AbstractSameSlotPoolVaultWithdraw.lean
+index dc95503f..3ed5b032 100644
+--- a/Percolator/Verify/AbstractSameSlotPoolVaultWithdraw.lean
++++ b/Percolator/Verify/AbstractSameSlotPoolVaultWithdraw.lean
+@@ -234,6 +234,7 @@ theorem vault_dispatch_step {p : Pool} {c : Chain} {metas : List TxAccMeta}
+     {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     (hk : p.kind = .vault) (bounds : AgaveTxBounds c metas signers ix)
+     (env : CpiAgaveTxStrict p.program (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi)
++    (noSettle : byteArrayRead ix 0 ≠ 9)
+     (prot : (timing p c).protectedPool) (inv : PoolLedger p c) :
+     let post := executeChainTxnWithCpi c p.program PercolatorVault.dispatch metas signers ix hCpi
+     let fl := vaultStepFlow p c metas signers ix hCpi
+@@ -256,7 +257,7 @@ theorem vault_dispatch_step {p : Pool} {c : Chain} {metas : List TxAccMeta}
+         exact hdep.2 r⟩
+     · by_cases h3 : byteArrayRead ix 0 = 3
+       · exact vault_withdraw_step hk bounds env hne h3 inv
+-      · exact vault_nonliq_step hk bounds env inv (Or.inr ⟨h2, h3⟩)
++      · exact vault_nonliq_step hk bounds env inv (Or.inr ⟨h2, h3, noSettle⟩)
+   · exact vault_nonliq_step hk bounds env inv (Or.inl (by omega))
+ 
+ end Percolator.Verify.AbstractSameSlotPoolVaultWithdraw
+diff --git a/Percolator/Verify/AbstractVaultDustSettleAccounting.lean b/Percolator/Verify/AbstractVaultDustSettleAccounting.lean
+new file mode 100644
+index 00000000..4ca7bf28
+--- /dev/null
++++ b/Percolator/Verify/AbstractVaultDustSettleAccounting.lean
+@@ -0,0 +1,100 @@
++import Percolator.Verify.AbstractVaultDustSettleGuard
++
++/-!
++Issue #194 (`handleSettleMaturedWithdrawVault`, Op 9): maturity and queue accounting of every successful
++permissionless settle, composed with the payout side (`AbstractVaultDustSettleGuard.compiled_settle_payout`).
++
++* `compiled_settle_matured_accounting`: the request exists (`pendingWithdrawShares > 0`), the clock is past
++  `withdrawUnlockSlot`, the receipt lockup holds, and `totalPendingShares` is rewritten to
++  `total - pending` without underflow (the WHOLE request, never a caller-chosen amount). The run then
++  loads the live NAV and continues with `settleAfterNav`, whose payout is `min(live, exitCapPayout)` and
++  whose final state satisfies the `/ 5` exit gate.
++-/
++
++open LeanSVM.AccountView (dataPtr keyPtr ownerPtr nextCursor)
++open LeanSVM LeanSVM.Verify LeanSVM.Verify.SymExec LeanSVM.Verify.DoStep
++open Percolator Percolator.PercolatorVault Percolator.Verify.TypedVaultAmmRewards
++open Percolator.Verify.AbstractVaultDustSettleGuard
++
++namespace Percolator.Verify.AbstractVaultDustSettleAccounting
++
++/-- Maturity and queue accounting of Op 9 at the clock state `sC`: a present request past its unlock slot,
++    the receipt lockup, and an underflow-free rewrite of `totalPendingShares` to `total - pending` (`sW`). -/
++def SettleMatured (vault receipt : AccountView) (curSlot : UInt64) (sC sW : SvmState) : Prop :=
++  0 < (sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares)).toNat ∧
++  sC.readU64 (dataPtr receipt + PvRecOff.withdrawUnlockSlot) ≤ curSlot ∧
++  (sC.readU64 (dataPtr receipt + PvRecOff.lastDepositSlot)).toNat +
++    (sC.readU64 (dataPtr vault + PvOff.lockupSlots)).toNat ≤ curSlot.toNat ∧
++  (sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares)).toNat ≤
++    (sC.readU64 (dataPtr vault + PvOff.totalPendingShares)).toNat ∧
++  sW = sC.writeU64 (dataPtr vault + PvOff.totalPendingShares)
++    (sC.readU64 (dataPtr vault + PvOff.totalPendingShares) -
++      sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares))
++
++/-- The stored `totalPendingShares` is exactly `total - pending` as natural numbers (no wraparound). -/
++theorem SettleMatured.pending_decrement {vault receipt : AccountView} {curSlot : UInt64} {sC sW : SvmState}
++    (h : SettleMatured vault receipt curSlot sC sW) :
++    (sC.readU64 (dataPtr vault + PvOff.totalPendingShares) -
++      sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares)).toNat =
++    (sC.readU64 (dataPtr vault + PvOff.totalPendingShares)).toNat -
++      (sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares)).toNat ∧
++    (sC.readU64 (dataPtr vault + PvOff.totalPendingShares) -
++      sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares)).toNat <
++    (sC.readU64 (dataPtr vault + PvOff.totalPendingShares)).toNat := by
++  obtain ⟨pos, _, _, le, _⟩ := h
++  have eq := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr le)
++  exact ⟨eq, by omega⟩
++
++/-- Full accounting conclusion of a successful Op 9 run. -/
++def SettleAccounting (input : Ptr) (s t : SvmState) : Prop :=
++  ∃ (n : UInt64) (ix : LeanSVM.ByteSlice) (progId : Ptr) (a : SettleAccs) (curSlot : UInt64) (sC : SvmState),
++    Input.parseIxOnly input s = .ok (n, a.vault, ix, progId) s ∧
++    nextCursor a.vault s = .ok a.receipt s ∧ nextCursor a.receipt s = .ok a.owner s ∧
++    nextCursor a.owner s = .ok a.destTok s ∧
++    PercolatorVault.getClockSlot s = .ok curSlot sC ∧
++    (24 ≤ sC.stackSp.toNat → ∃ (sW : SvmState), SettleMatured a.vault a.receipt curSlot sC sW ∧
++      ∃ (mCtx : Ptr) (pre navOut : SvmState) (cap nav : UInt64),
++        loadFreshPvNav (dataPtr a.vault) a.vaultPfl a.percProg mCtx curSlot 0 pre = .ok (cap, nav) navOut ∧
++        ∃ aligned,
++          pvCheckDepositSpotAligned (dataPtr a.vault) a.vaultPfl a.percProg mCtx true navOut = .ok () aligned ∧
++          (8 ≤ aligned.stackSp.toNat → SettlePayout a cap
++            (sC.readU64 (dataPtr a.receipt + PvRecOff.pendingWithdrawShares)) curSlot aligned t))
++
++private instance (vData : Ptr) (vaultPfl : AccountView) (n : UInt64) :
++    SvmPeel.PureOp (pvDepositMktCount vData vaultPfl n) := by
++  unfold pvDepositMktCount
++  infer_instance
++
++/-- **Op 9 accounting (Issue #194)**: every successful permissionless settle is matured, removes exactly the
++    whole request from `totalPendingShares`, pays `min(live pro-rata NAV, exitCapPayout)` and ends inside
++    the `/ 5` exit gate. -/
++theorem compiled_settle_matured_accounting {input : Ptr} {s t : SvmState}
++    (h : handleSettleMaturedWithdrawVault input s = .ok () t) : SettleAccounting input s t := by
++  unfold handleSettleMaturedWithdrawVault at h
++  svm_symexec +split h using [checkPvVault, PercolatorVault.requireNonDup, checkSplTokenProg, checkSplTokenOwnerPtr]
++  all_goals
++    obtain ⟨curSlot, sC, hClk, h⟩ := (bind_ok_iff ..).mp h
++    refine ⟨n, ix, progId,
++      ⟨vault, receipt, owner, destTok, dex, vaultPfl, vaultAuthPda, mint, dexVault, tokProg, percProg⟩,
++      curSlot, sC, hparse, hcursor, hcursor_1, hcursor_2, hClk, fun hroom1 => ?_⟩
++    svm_symexec h 4
++    have hLock : (sC.readU64 (dataPtr receipt + PvRecOff.lastDepositSlot)).toNat +
++        (sC.readU64 (vault.dataPtr + PvOff.lockupSlots)).toNat ≤ curSlot.toNat := by
++      svm_u64_arith
++    svm_symexec +split h
++  all_goals
++    obtain ⟨⟨cap, nav⟩, navOut, hNav, h⟩ := (bind_ok_iff ..).mp h
++    have hTail : settleAfterNav
++        ⟨vault, receipt, owner, destTok, dex, vaultPfl, vaultAuthPda, mint, dexVault, tokProg, percProg⟩
++        mCtx (sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares)) curSlot cap _ _ navOut =
++        .ok () t := h
++    have hPos : 0 < (sC.readU64 (dataPtr receipt + PvRecOff.pendingWithdrawShares)).toNat := by
++      have h0 := UInt64.lt_iff_toNat_lt.mp hreq_33
++      rwa [UInt64.toNat_zero] at h0
++    exact ⟨_, ⟨hPos, hreq_34, hLock, hsub, hsC₁⟩, mCtx, _, navOut, cap, nav, hNav, compiled_settle_payout hTail⟩
++
++end Percolator.Verify.AbstractVaultDustSettleAccounting
++
++open Lean Elab Command in
++#eval show CommandElabM Unit from liftTermElabM do
++  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractVaultDustSettleAccounting."
+diff --git a/Percolator/Verify/AbstractVaultDustSettleGuard.lean b/Percolator/Verify/AbstractVaultDustSettleGuard.lean
+new file mode 100644
+index 00000000..ebe9dfef
+--- /dev/null
++++ b/Percolator/Verify/AbstractVaultDustSettleGuard.lean
+@@ -0,0 +1,164 @@
++import Percolator.Verify.TypedVaultAmmRewards
++
++/-!
++Issue #194 (`handleSettleMaturedWithdrawVault`, Op 9): universal safety of the PERMISSIONLESS settlement of a
++matured queued withdrawal, read off every successful compiled run.
++
++* `compiled_settle_pays_request_owner`: the payout token account is an initialized SPL account whose `owner`
++  field is `receipt.owner` and whose `mint` is the pinned `dex.quoteMint`. The `owner` account is the receipt
++  owner's wallet and `dex` is the vault's pinned Dex. No signature is consulted anywhere in the handler.
++* `compiled_settle_payout`: after the live NAV load, the payout side of Op 9 (`settleAfterNav`) burns the whole
++  request, pays `min(live pro-rata NAV, exitCapPayout)` through the UNCONDITIONAL `pvExitCapLimit` queue gate
++  and ends inside the `/ 5` exit gate (`SettleExitGate`) on the final state.
++Maturity and the `totalPendingShares` decrement are in `AbstractVaultDustSettleAccounting`.
++-/
++
++open LeanSVM.AccountView (dataPtr keyPtr ownerPtr nextCursor)
++open LeanSVM LeanSVM.Verify LeanSVM.Verify.SymExec LeanSVM.Verify.DoStep
++open Percolator Percolator.PercolatorVault Percolator.Verify.TypedVaultAmmRewards
++
++namespace Percolator.Verify.AbstractVaultDustSettleGuard
++
++/-- The four leading accounts of Op 9 after `vault`: `receipt`, `owner`, `destTok`, `dex`. -/
++def SettleAccounts (input : Ptr) (s : SvmState) (n : UInt64) (vault : AccountView) (ix : LeanSVM.ByteSlice)
++    (progId : Ptr) (receipt owner destTok dex : AccountView) : Prop :=
++  Input.parseIxOnly input s = .ok (n, vault, ix, progId) s ∧
++  nextCursor vault s = .ok receipt s ∧ nextCursor receipt s = .ok owner s ∧
++  nextCursor owner s = .ok destTok s ∧ nextCursor destTok s = .ok dex s
++
++/-- Payout destination pin of Op 9: paid strictly to the request owner in the vault's collateral mint. -/
++def SettlePaysOwner (s : SvmState) (vault receipt owner destTok dex : AccountView) : Prop :=
++  readPubkey s (dataPtr destTok + 32) = readPubkey s (dataPtr receipt + PvRecOff.owner) ∧
++  readPubkey s (dataPtr destTok) = readPubkey s (dataPtr dex + DexOff.quoteMint) ∧
++  s.readU8 (dataPtr destTok + 108) = 1 ∧
++  readPubkey s (dataPtr receipt + PvRecOff.owner) = readPubkey s (keyPtr owner) ∧
++  readPubkey s (dataPtr receipt + PvRecOff.vault) = readPubkey s (keyPtr vault) ∧
++  readPubkey s (keyPtr dex) = readPubkey s (dataPtr vault + PvOff.dex)
++
++/-- **Op 9 pays strictly the request owner (Issue #194)**: every successful permissionless settle has
++    `destTok.owner = receipt.owner`, `destTok.mint = dex.quoteMint` on the vault's pinned `dex`, an
++    initialized `destTok`, and the `owner` account equal to the receipt owner (rent refund target). -/
++theorem compiled_settle_pays_request_owner {input : Ptr} {s t : SvmState}
++    (h : handleSettleMaturedWithdrawVault input s = .ok () t) :
++    ∃ (n : UInt64) (vault : AccountView) (ix : LeanSVM.ByteSlice) (progId : Ptr)
++      (receipt owner destTok dex : AccountView),
++      SettleAccounts input s n vault ix progId receipt owner destTok dex ∧
++      SettlePaysOwner s vault receipt owner destTok dex := by
++  unfold handleSettleMaturedWithdrawVault at h
++  svm_symexec h using [checkPvVault, PercolatorVault.requireNonDup, checkSplTokenProg, checkSplTokenOwnerPtr]
++  exact ⟨n, vault, ix, progId, receipt, owner, destTok, dex, ⟨hparse, hcursor, hcursor_1, hcursor_2, hcursor_3⟩,
++    hreq_29, hreq_30, hreq_28, hreq_25, hreq_24, hreq_20⟩
++
++/-- `WithdrawVault`'s `/ 5` exit gate as enforced on the final state of Op 9 (zero-payout burns are exempt). -/
++def SettleExitGate (f : Ptr) (payout : UInt64) (t : SvmState) : Prop :=
++  payout = 0 ∨ t.readU64 (f + PflOff.totalIm) = 0 ∨
++    t.readU64 (f + PflOff.totalIm) ≤
++      (t.readU64 (f + PflOff.capital) + t.readU64 (f + PflOff.totalLockedMm)) / 5
++
++/-- The exit gate is a pure check: it leaves the state unchanged and establishes `SettleExitGate`. -/
++theorem compiled_settle_exit_gate {f : Ptr} {payout : UInt64} {sG t : SvmState}
++    (h : pvRequireExitGate f payout sG = .ok () t) : t = sG ∧ SettleExitGate f payout t := by
++  unfold pvRequireExitGate at h
++  svm_symexec h
++  subst hpost
++  refine ⟨rfl, ?_⟩
++  rcases hreq with (hz | hi) | hle
++  · exact Or.inl hz
++  · exact Or.inr (Or.inl hi)
++  · exact Or.inr (Or.inr hle)
++
++/-- The eleven fixed accounts of Op 9 (same order as Op 3). -/
++structure SettleAccs where
++  vault : AccountView
++  receipt : AccountView
++  owner : AccountView
++  destTok : AccountView
++  dex : AccountView
++  vaultPfl : AccountView
++  vaultAuthPda : AccountView
++  mint : AccountView
++  dexVault : AccountView
++  tokProg : AccountView
++  percProg : AccountView
++
++/-- Op 9 after the live NAV load: spot alignment, burn bounds, live payout, queue gate, share burn, receipt
++    update, optional Core payout CPI and the exit gate. `pend` is the whole queued request. -/
++def settleAfterNav (a : SettleAccs) (mCtx : Ptr) (pend curSlot cap mktStart nMkts : UInt64) : SolanaM Unit := do
++  let vData := dataPtr a.vault
++  let rData := dataPtr a.receipt
++  pvCheckDepositSpotAligned vData a.vaultPfl a.percProg mCtx true
++  let curSh ← loadU64 rData PvRecOff.shares
++  let totSh ← loadU64 vData PvOff.totalShares
++  SolanaM.require (pend <= curSh && curSh <= totSh && totSh - pend >= DEAD_PV_SHARES) PErr.insufficientFunds
++  let livePayout ← if cap == 0 then pure 0 else LeanSVM.Math.mulDiv64 pend cap totSh
++  let payout ← pvExitCapLimit rData pend livePayout curSlot
++  accruePvReceipt rData curSlot
++  storeU64 vData PvOff.totalShares (totSh - pend)
++  pvApplyWithdrawReceipt a.receipt a.owner (curSh - pend) pend
++  if payout > 0 then
++    let accs7 ← stackAlloc 56
++    storeU64 accs7 0  a.dex
++    storeU64 accs7 8  a.vaultPfl
++    storeU64 accs7 16 a.vaultAuthPda
++    storeU64 accs7 24 a.destTok
++    storeU64 accs7 32 a.mint
++    storeU64 accs7 40 a.dexVault
++    storeU64 accs7 48 a.tokProg
++    let bump ← loadU8 vData PvOff.pdaBump
++    cpiVaultTransfer7 a.percProg accs7 IxOp.withdrawCollateral payout (keyPtr a.vault) bump 1 mktStart nMkts
++  pvRequireExitGate (dataPtr a.vaultPfl) payout
++
++/-- Payout side of Op 9: burn bounds, live pro-rata NAV, the UNCONDITIONAL `pvExitCapLimit` queue gate run
++    at state `sA` (`payout ≤ live` and `payout ≤ floor(pend * exitCapPayout / pending)`), receipt burn, and
++    the final exit gate. -/
++def SettlePayout (a : SettleAccs) (cap pend curSlot : UInt64) (aligned t : SvmState) : Prop :=
++  ∃ (livePayout payout : UInt64) (sA sB sPre sPost sG : SvmState),
++    pend ≤ aligned.readU64 (dataPtr a.receipt + PvRecOff.shares) ∧
++    aligned.readU64 (dataPtr a.receipt + PvRecOff.shares) ≤
++      aligned.readU64 (dataPtr a.vault + PvOff.totalShares) ∧
++    DEAD_PV_SHARES ≤ aligned.readU64 (dataPtr a.vault + PvOff.totalShares) - pend ∧
++    (cap = 0 → livePayout = 0) ∧
++    (cap ≠ 0 → livePayout.toNat =
++      pend.toNat * cap.toNat / (aligned.readU64 (dataPtr a.vault + PvOff.totalShares)).toNat) ∧
++    pvExitCapLimit (dataPtr a.receipt) pend livePayout curSlot sA = .ok payout sB ∧
++    (MathSpecs.StackRoom sA 8 → payout ≤ livePayout ∧
++      payout.toNat ≤ pend.toNat * (sA.readU64 (dataPtr a.receipt + PvRecOff.exitCapPayout)).toNat /
++        (sA.readU64 (dataPtr a.receipt + PvRecOff.pendingWithdrawShares)).toNat) ∧
++    pvApplyWithdrawReceipt a.receipt a.owner
++      (aligned.readU64 (dataPtr a.receipt + PvRecOff.shares) - pend) pend sPre = .ok () sPost ∧
++    pvRequireExitGate (dataPtr a.vaultPfl) payout sG = .ok () t ∧ t = sG ∧
++    SettleExitGate (dataPtr a.vaultPfl) payout t
++
++/-- **Op 9 payout (Issue #194)**: the settle tail burns exactly `pend`, pays at most the live pro-rata NAV and
++    at most the request-time `exitCapPayout`, and its final state satisfies the `/ 5` exit gate. -/
++theorem compiled_settle_payout {a : SettleAccs} {mCtx : Ptr} {pend curSlot cap mktStart nMkts : UInt64}
++    {navOut t : SvmState} (h : settleAfterNav a mCtx pend curSlot cap mktStart nMkts navOut = .ok () t) :
++    ∃ aligned, pvCheckDepositSpotAligned (dataPtr a.vault) a.vaultPfl a.percProg mCtx true navOut = .ok () aligned ∧
++      (8 ≤ aligned.stackSp.toNat → SettlePayout a cap pend curSlot aligned t) := by
++  obtain ⟨vault, receipt, owner, destTok, dex, vaultPfl, vaultAuthPda, mint, dexVault, tokProg, percProg⟩ := a
++  unfold settleAfterNav at h
++  dsimp only at h ⊢
++  obtain ⟨⟨⟩, aligned, hSpot, h⟩ := (bind_ok_iff ..).mp h
++  refine ⟨aligned, hSpot, fun hroom2 => ?_⟩
++  svm_symexec +split h
++  all_goals
++    obtain ⟨payout, sB, hQ, h⟩ := (bind_ok_iff ..).mp h
++    svm_symexec h using [accruePvReceipt]
++    obtain ⟨_, sPost, hApp, h⟩ := (bind_ok_iff ..).mp h
++    have hG : ∃ sG, pvRequireExitGate (dataPtr vaultPfl) payout sG = .ok () t := by
++      split at h
++      · iterate 10 obtain ⟨_, _, _, h⟩ := (bind_ok_iff ..).mp h
++        exact ⟨_, h⟩
++      · exact ⟨sPost, h⟩
++    obtain ⟨sG, hGate⟩ := hG
++    obtain ⟨⟨burnLe, sharesLe⟩, reserve⟩ := ‹(_ ≤ _ ∧ _ ≤ _) ∧ _ - _ ≥ DEAD_PV_SHARES›
++    refine ⟨_, payout, _, sB, _, sPost, sG, burnLe, sharesLe, reserve, fun hz => ?_, fun hne => ?_, hQ,
++      fun room => (compiled_pv_exitCap_gate_and_cap room hQ).2.2.2, hApp, hGate,
++      (compiled_settle_exit_gate hGate).1, (compiled_settle_exit_gate hGate).2⟩
++  all_goals first | rfl | exact absurd hz ‹¬cap = 0› | exact absurd ‹cap = 0› hne | assumption
++
++end Percolator.Verify.AbstractVaultDustSettleGuard
++
++open Lean Elab Command in
++#eval show CommandElabM Unit from liftTermElabM do
++  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractVaultDustSettleGuard."
+diff --git a/Percolator/Verify/AbstractVaultDustSettleWitness.lean b/Percolator/Verify/AbstractVaultDustSettleWitness.lean
+new file mode 100644
+index 00000000..928e111d
+--- /dev/null
++++ b/Percolator/Verify/AbstractVaultDustSettleWitness.lean
+@@ -0,0 +1,222 @@
++import Percolator.Verify.AbstractVaultCancelPendingGuard
++
++/-!
++Issue #194 concrete compiled witness (`PercolatorVault.dispatch`, Op 9 then Op 8) on a flat vault with
++`totalShares = 1500`, realized equity `2000` and ONE queued dust share whose owner (`pk 403`) never signs.
++
++* `concrete_dust_blocks_op8_then_settle_reopens`: while the dust share is queued Op 8 fails `515` (the
++  Issue #189 guard). The keeper's Op 9 (NO account signs) succeeds at `slot = 10 = withdrawUnlockSlot`, sends
++  the `1` unit payout through the Core withdrawal CPI, burns the share and leaves `totalPendingShares = 0`.
++  Op 8 on the resulting vault and portfolio values then succeeds and clears the armed AMM exit.
++* `concrete_settle_rejects_early_and_foreign_payee`: one slot before the unlock slot Op 9 fails `514`, with a
++  payout token account owned by anyone else it fails `111`, and without a queued request it fails `512`.
++* `op8_still_rejects_while_any_request_queued`: the universal Issue #189 guard over the new `dispatch`.
++The vault has `withdrawDelaySlots = 0`, so the maturity gate shown here is the unconditional Op 9 gate.
++-/
++
++open LeanSVM LeanSVM.AccountView LeanSVM.Verify
++open Percolator Percolator.PercolatorVault Percolator.OracleAmmMatcher
++open Percolator.Verify.AbstractVaultCancelUnlockedGuard
++
++namespace Percolator.Verify.AbstractVaultDustSettleWitness
++
++private def slotStride (dlen : UInt64) : UInt64 := (dlen + ABI.accStrideRoundAdd) &&& ABI.align8Mask
++private inductive WordTree where | empty | node (off : Nat) (val : UInt64) (lo hi : WordTree)
++private def WordTree.lookup : WordTree → Nat → UInt64
++  | .empty, _ => 0
++  | .node off val lo hi, a => if a < off then lo.lookup a else if a = off then val else hi.lookup a
++private def WordTree.insert : WordTree → Nat → UInt64 → WordTree
++  | .empty, a, v => .node a v .empty .empty
++  | .node off val lo hi, a, v =>
++    if a < off then .node off val (lo.insert a v) hi
++    else if a = off then .node off v lo hi else .node off val lo (hi.insert a v)
++private def treeMem (t : WordTree) (addr : Ptr) : UInt8 :=
++  if addr.toNat < ACC_MEM_LO.toNat then 0
++  else LeanSVM.Verify.u64Byte (t.lookup ((addr.toNat - ACC_MEM_LO.toNat) / 8)) ((addr.toNat - ACC_MEM_LO.toNat) % 8)
++private def tPut64 (t : WordTree) (p v : UInt64) : WordTree := t.insert ((p.toNat - ACC_MEM_LO.toNat) / 8) v
++private def tPutPub (t : WordTree) (p : Ptr) (k : LeanSVM.Verify.Pubkey) : WordTree :=
++  tPut64 (tPut64 (tPut64 (tPut64 t p k.w0) (p + 8) k.w1) (p + 16) k.w2) (p + 24) k.w3
++private def tPutHdr (t : WordTree) (slot : Ptr) (wr sg : UInt8)
++    (key own : LeanSVM.Verify.Pubkey) (dlen : UInt64) : WordTree :=
++  let w0 := ABI.nonDupMarker.toUInt64 ||| (sg.toUInt64 <<< 8) ||| (wr.toUInt64 <<< 16)
++  tPut64 (tPutPub (tPutPub (tPut64 t slot w0) (slot + 8) key) (slot + 40) own) (slot + 80) dlen
++private def tPutList (t : WordTree) (ps : List (Ptr × UInt64)) : WordTree :=
++  ps.foldl (fun acc kv => tPut64 acc kv.1 kv.2) t
++private def pk (n : UInt64) : LeanSVM.Verify.Pubkey := ⟨n, 0, 0, 0⟩
++private def kAuth : LeanSVM.Verify.Pubkey :=
++  ⟨13172416110784217661, 17147057411228562355, 16368728175085738031, 4405839489221343403⟩
++private def accPtrs (p : Ptr) : List UInt64 → List Ptr
++  | [] => []
++  | d :: ds => p :: accPtrs (p + slotStride d) ds
++
++/-- Op 9 account slots: `vault`, `receipt`, `owner`, `destTok`, `dex`, `vaultPfl`, `vaultAuthPda`, `mint`,
++    `dexVault`, `tokProg`, `percProg`. -/
++def settleAccs : List Ptr :=
++  accPtrs (ACC_MEM_LO + 8) [PvOff.size, PvRecOff.size, 0, 165, DexOff.size, PflOff.size, 0, 82, 165, 0, 0]
++
++/-- Flat vault (`totalShares = 1500`, equity `1000 + 1000`), receipt of `pk 403` holding `400` shares with
++    `pend` queued (unlock slot `10`, `exitCapPayout = 1`), and a payout token account owned by `payee`. -/
++private def settleTree (pend : UInt64) (payee : LeanSVM.Verify.Pubkey) : WordTree :=
++  let a := settleAccs
++  let ix := a[10]! + slotStride 0
++  let dV := a[0]! + 88
++  let mw := MAGIC_PVAULT.toUInt64 ||| ((254 : UInt64) <<< 32) ||| ((1 : UInt64) <<< 40)
++  let t := tPutPub (tPutPub (tPutPub (tPutHdr (tPut64 .empty ACC_MEM_LO 11) a[0]! 1 0 (pk 401) (pk 404) PvOff.size)
++    (dV + PvOff.percProg) (pk 409)) (dV + PvOff.dex) (pk 411)) (dV + PvOff.vaultPortfolio) (pk 405)
++  let d1 := a[1]! + 88
++  let t := tPutPub (tPutPub (tPutHdr t a[1]! 1 0 (pk 402) (pk 404) PvRecOff.size)
++    (d1 + PvRecOff.vault) (pk 401)) (d1 + PvRecOff.owner) (pk 403)
++  let d3 := a[3]! + 88
++  let t := tPutPub (tPutPub (tPutHdr (tPutHdr t a[2]! 1 0 (pk 403) (pk 404) 0)
++    a[3]! 1 0 (pk 415) LeanSVM.Verify.splTokenProgId 165) d3 (pk 413)) (d3 + 32) payee
++  let t := tPutPub (tPutHdr t a[4]! 1 0 (pk 411) (pk 409) DexOff.size) (a[4]! + 88 + DexOff.quoteMint) (pk 413)
++  let dP := a[5]! + 88
++  let t := tPutPub (tPutPub (tPutHdr t a[5]! 1 0 (pk 405) (pk 409) PflOff.size)
++    (dP + PflOff.dex) (pk 411)) (dP + PflOff.owner) kAuth
++  let t := tPutHdr (tPutHdr (tPutHdr (tPutHdr (tPutHdr t a[6]! 0 0 kAuth (pk 404) 0)
++    a[7]! 0 0 (pk 413) LeanSVM.Verify.splTokenProgId 82) a[8]! 1 0 (pk 414) LeanSVM.Verify.splTokenProgId 165)
++    a[9]! 0 0 LeanSVM.Verify.splTokenProgId (pk 404) 0) a[10]! 0 0 (pk 409) (pk 404) 0
++  tPutList (tPutPub t (ix + 16) (pk 404)) [(dV + PvOff.magic, mw), (dV + PvOff.totalShares, 1500),
++    (dV + PvOff.totalPendingShares, pend), (d1 + PvRecOff.magic, MAGIC_PVREC.toUInt64),
++    (d1 + PvRecOff.shares, 400), (d1 + PvRecOff.pendingWithdrawShares, pend),
++    (d1 + PvRecOff.withdrawUnlockSlot, 10), (d1 + PvRecOff.exitCapPayout, 1),
++    (d3 + 64, 5000), (d3 + 104, (1 : UInt64) <<< 32), (dP + PflOff.magic, MAGIC_PORTFOLIO.toUInt64),
++    (dP + PflOff.capital, 1000), (dP + PflOff.totalLockedMm, 1000), (ix, 8), (ix + 8, 9)]
++
++/-- Core `WithdrawCollateral` model: debit `vaultPfl.capital` by the instruction amount. It FAILS unless
++    the payout account handed to Core (CPI account 3) is exactly the Op 9 `destTok` slot and CPI account 1
++    is the `vaultPfl` slot, so a successful run routes the payout to the validated owner token account. -/
++private def payOwnerCpi (mem : Ptr → UInt8) (inv : CpiInvocation) : UInt64 × (Ptr → UInt8) :=
++  match inv.infos[1]?, inv.infos[3]? with
++  | some p, some d =>
++    if p.dataPtr == settleAccs[5]! + 88 && d.dataPtr == settleAccs[3]! + 88 then
++      (0, memWriteU64 mem (p.dataPtr + PflOff.capital)
++        (memReadU64 mem (p.dataPtr + PflOff.capital) - memReadU64 mem (inv.dataPtr + 1)))
++    else (1, mem)
++  | _, _ => (1, mem)
++
++/-- Keeper-sent Op 9 state: NO account is a signer. `pend` queued shares, payout account owned by `payee`. -/
++def settleState (slot : UInt64 := 10) (payee : UInt64 := 403) (pend : UInt64 := 1) : SvmState :=
++  { mem := treeMem (settleTree pend (pk payee)), slot := slot,
++    callerProgramId := LeanSVM.Verify.pubkeyToBytes (pk 404),
++    callerSlotPrivileges := pinCpiCallerSlots fun p =>
++      ((settleAccs.zip [(false, true), (false, true), (false, true), (false, true), (false, true),
++        (false, true), (false, false), (false, false), (false, true), (false, false),
++        (false, false)]).map fun (q, f) => (q + 72, f)).lookup p,
++    cpiHandler := payOwnerCpi }
++
++private theorem settle_vault_ok :
++    (match PercolatorVault.dispatch ACC_MEM_LO settleState with
++     | .err _ _ => false
++     | .ok () p => p.readU64 (settleAccs[0]! + 88 + PvOff.totalShares) == 1499 &&
++       p.readU64 (settleAccs[0]! + 88 + PvOff.totalPendingShares) == 0 &&
++       p.readU64 (settleAccs[5]! + 88 + PflOff.capital) == 999 &&
++       p.readU64 (settleAccs[5]! + 88 + PflOff.totalLockedMm) == 1000) = true := by decide +kernel
++private theorem settle_receipt_ok :
++    (match PercolatorVault.dispatch ACC_MEM_LO settleState with
++     | .err _ _ => false
++     | .ok () p => p.readU64 (settleAccs[1]! + 88 + PvRecOff.shares) == 399 &&
++       p.readU64 (settleAccs[1]! + 88 + PvRecOff.pendingWithdrawShares) == 0) = true := by decide +kernel
++private theorem settle_early_rejects :
++    (match PercolatorVault.dispatch ACC_MEM_LO (settleState 9) with
++     | .err c _ => c == VErr.withdrawTimerActive | .ok _ _ => false) = true := by decide +kernel
++private theorem settle_foreign_payee_rejects :
++    (match PercolatorVault.dispatch ACC_MEM_LO (settleState 10 499) with
++     | .err c _ => c == PErr.ownerMismatch | .ok _ _ => false) = true := by decide +kernel
++private theorem settle_no_request_rejects :
++    (match PercolatorVault.dispatch ACC_MEM_LO (settleState 10 403 0) with
++     | .err c _ => c == VErr.withdrawNotRequested | .ok _ _ => false) = true := by decide +kernel
++private theorem op8_dust_blocked :
++    (match PercolatorVault.dispatch ACC_MEM_LO (op8State 1500 1 1000 1000) with
++     | .err c _ => c == VErr.withdrawAlreadyPending | .ok _ _ => false) = true := by decide +kernel
++private theorem op8_reopened :
++    (match PercolatorVault.dispatch ACC_MEM_LO (op8State 1499 0 999 1000) with
++     | .ok () p => p.readU64 (op8Accs[4]! + 88 + AmmOff.exitRequestSlot) == 0 &&
++       p.readU64 (op8Accs[4]! + 88 + AmmOff.exitUnlockSlot) == 0
++     | .err _ _ => false) = true := by decide +kernel
++
++private theorem err_of_check {s : SvmState} {e : UInt64}
++    (h : (match PercolatorVault.dispatch ACC_MEM_LO s with
++      | .err c _ => c == e | .ok _ _ => false) = true) :
++    ∃ errSt, PercolatorVault.dispatch ACC_MEM_LO s = .err e errSt := by
++  cases hr : PercolatorVault.dispatch ACC_MEM_LO s with
++  | ok _ _ => simp [hr] at h
++  | err c errSt =>
++    simp only [hr, beq_iff_eq] at h
++    exact ⟨errSt, congrArg (fun x => SvmStep.err x errSt) h⟩
++
++/-- **Concrete reopen witness (Issue #194)**:
++    1. With the dust share queued (`totalPendingShares = 1`), Op 8 fails `515` (Issue #189 guard intact).
++    2. Op 9, sent by a keeper with NO signing account at `slot = 10 = withdrawUnlockSlot`, succeeds: it burns
++       the share (`1500 -> 1499`, receipt `400 -> 399`), clears the queue (`totalPendingShares = 0`, receipt
++       pending `0`) and debits exactly the `1` unit payout from `vaultPfl.capital` (`1000 -> 999`). The
++       Core CPI model rejects any payout account other than the validated `destTok` slot, so success
++       also shows the payout is routed to the owner-pinned token account.
++    3. Op 8 on those post-settle vault and portfolio values succeeds and clears the armed AMM exit. -/
++theorem concrete_dust_blocks_op8_then_settle_reopens :
++    (∃ errSt, PercolatorVault.dispatch ACC_MEM_LO (op8State 1500 1 1000 1000) =
++      .err VErr.withdrawAlreadyPending errSt) ∧
++    (∃ post, PercolatorVault.dispatch ACC_MEM_LO settleState = .ok () post ∧
++      let totSh := post.readU64 (settleAccs[0]! + 88 + PvOff.totalShares)
++      let pend := post.readU64 (settleAccs[0]! + 88 + PvOff.totalPendingShares)
++      let cap := post.readU64 (settleAccs[5]! + 88 + PflOff.capital)
++      let lockMm := post.readU64 (settleAccs[5]! + 88 + PflOff.totalLockedMm)
++      totSh = 1499 ∧ pend = 0 ∧ cap = 999 ∧ lockMm = 1000 ∧
++      post.readU64 (settleAccs[1]! + 88 + PvRecOff.shares) = 399 ∧
++      post.readU64 (settleAccs[1]! + 88 + PvRecOff.pendingWithdrawShares) = 0 ∧
++      ∃ reopened, PercolatorVault.dispatch ACC_MEM_LO (op8State totSh pend cap lockMm) = .ok () reopened ∧
++        reopened.readU64 (op8Accs[4]! + 88 + AmmOff.exitRequestSlot) = 0 ∧
++        reopened.readU64 (op8Accs[4]! + 88 + AmmOff.exitUnlockSlot) = 0) := by
++  refine ⟨err_of_check op8_dust_blocked, ?_⟩
++  have h1 := settle_vault_ok
++  have h2 := settle_receipt_ok
++  cases hr : PercolatorVault.dispatch ACC_MEM_LO settleState with
++  | err _ _ => simp [hr] at h1
++  | ok u post =>
++    cases u
++    simp only [hr, Bool.and_eq_true, beq_iff_eq] at h1 h2
++    obtain ⟨⟨⟨hSh, hPend⟩, hCap⟩, hMm⟩ := h1
++    refine ⟨post, rfl, hSh, hPend, hCap, hMm, h2.1, h2.2, ?_⟩
++    rw [hSh, hPend, hCap, hMm]
++    have h3 := op8_reopened
++    cases hr3 : PercolatorVault.dispatch ACC_MEM_LO (op8State 1499 0 999 1000) with
++    | err _ _ => simp [hr3] at h3
++    | ok u3 reopened =>
++      cases u3
++      simp only [hr3, Bool.and_eq_true, beq_iff_eq] at h3
++      exact ⟨reopened, rfl, h3.1, h3.2⟩
++
++/-- **Concrete Op 9 guards (Issue #194)**: one slot before `withdrawUnlockSlot` the settle fails `514`, a
++    payout token account owned by anyone but the receipt owner fails `111`, and a receipt with no queued
++    request fails `512`. -/
++theorem concrete_settle_rejects_early_and_foreign_payee :
++    (∃ errSt, PercolatorVault.dispatch ACC_MEM_LO (settleState 9) = .err VErr.withdrawTimerActive errSt) ∧
++    (∃ errSt, PercolatorVault.dispatch ACC_MEM_LO (settleState 10 499) = .err PErr.ownerMismatch errSt) ∧
++    (∃ errSt, PercolatorVault.dispatch ACC_MEM_LO (settleState 10 403 0) =
++      .err VErr.withdrawNotRequested errSt) :=
++  ⟨err_of_check settle_early_rejects, err_of_check settle_foreign_payee_rejects,
++    err_of_check settle_no_request_rejects⟩
++
++/-- **Issue #189 guard through the ten-opcode dispatch**: Op 8 still returns `515` whenever any request is
++    queued, for every slot and every balance (re-export of the universal guard over the new `dispatch`). -/
++theorem op8_still_rejects_while_any_request_queued {input : Ptr} {s : SvmState}
++    {n : UInt64} {ix : LeanSVM.ByteSlice} {progId : Ptr}
++    {vault vaultPfl vaultAuthPda matcherProg ammCtx : AccountView}
++    (hParse : Input.parseIxOnly input s = .ok (n, vault, ix, progId) s)
++    (hIxLen : 1 ≤ ix.len.toNat) (hOp : s.readU8 ix.ptr = 8)
++    (hCursors : AccountView.nextCursor vault s = .ok vaultPfl s ∧
++      AccountView.nextCursor vaultPfl s = .ok vaultAuthPda s ∧
++      AccountView.nextCursor vaultAuthPda s = .ok matcherProg s ∧
++      AccountView.nextCursor matcherProg s = .ok ammCtx s)
++    (hValid : AbstractVaultCancelPendingGuard.Op8ValidAccounts n s vault vaultPfl vaultAuthPda matcherProg
++      ammCtx progId)
++    (hPend : 0 < (s.readU64 (dataPtr vault + PvOff.totalPendingShares)).toNat) :
++    PercolatorVault.dispatch input s = .err VErr.withdrawAlreadyPending s :=
++  AbstractVaultCancelPendingGuard.compiled_cancelVaultAmmExit_rejects_while_pending hParse hIxLen hOp hCursors
++    hValid hPend
++
++end Percolator.Verify.AbstractVaultDustSettleWitness
++
++open Lean Elab Command in
++#eval show CommandElabM Unit from liftTermElabM do
++  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractVaultDustSettleWitness."
+diff --git a/Percolator/Verify/AbstractVaultQueueLiveQueueOp.lean b/Percolator/Verify/AbstractVaultQueueLiveQueueOp.lean
+index 52ebdf7d..c15d577b 100644
+--- a/Percolator/Verify/AbstractVaultQueueLiveQueueOp.lean
++++ b/Percolator/Verify/AbstractVaultQueueLiveQueueOp.lean
+@@ -76,7 +76,7 @@ theorem vault_request_preserves_pin {cfg : VaultLpConfig} {c : Chain} {metas : L
+ theorem vault_queue_dispatch_preserves_bound {cfg : VaultLpConfig} {c : Chain}
+     {metas : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     (bounds : AgaveTxBounds c metas sg ix)
+-    (opKind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 9 ≤ byteArrayRead ix 0)
++    (opKind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 10 ≤ byteArrayRead ix 0)
+     (hLive : VaultLiveBound cfg c) :
+     let c' := executeChainTxnWithCpi c cfg.vaultProgId PercolatorVault.dispatch metas sg ix hCpi
+     VaultLiveBound cfg c' ∧ vaultTotalShares c' cfg.vaultKey = vaultTotalShares c cfg.vaultKey ∧
+diff --git a/Percolator/Verify/AbstractVaultQueueLiveStep.lean b/Percolator/Verify/AbstractVaultQueueLiveStep.lean
+index cc5f218c..a552430e 100644
+--- a/Percolator/Verify/AbstractVaultQueueLiveStep.lean
++++ b/Percolator/Verify/AbstractVaultQueueLiveStep.lean
+@@ -44,7 +44,7 @@ inductive CompiledVaultLiveQueueStep (cfg : VaultLpConfig) (rKey lpOwner : Pubke
+           (calleeLinkedProgramCpiHandler cfg.w.progId Core.dispatch defaultCpiHandler) linked) 0
+   | vaultQueueOp {c : Chain} (metas : List TxAccMeta) (sg : List Pubkey) (ix : ByteArray)
+       (hCpi : VerifyCpiHandler) (bounds : AgaveTxBounds c metas sg ix)
+-      (kind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 9 ≤ byteArrayRead ix 0)
++      (kind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨ 10 ≤ byteArrayRead ix 0)
+       (hRecRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ rKey) :
+       CompiledVaultLiveQueueStep cfg rKey lpOwner c
+         (executeChainTxnWithCpi c cfg.vaultProgId PercolatorVault.dispatch metas sg ix hCpi) 0
+diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
+index 5ad509d3..dc813189 100644
+--- a/Percolator/Verify/TypedCertifiedIndex.lean
++++ b/Percolator/Verify/TypedCertifiedIndex.lean
+@@ -76,7 +76,7 @@ def CertifiedTarget.entry : CertifiedTarget → String
+ /-- Pinned ELF byte size (`expectedElfSize`) for each certified target. -/
+ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+   | .core => 113664
+-  | .percolatorVault => 63288
++  | .percolatorVault => 69120
+   | .insuranceModule => 28056
+   | .rewardModule => 38280
+   | .governanceModule => 24912
+@@ -91,7 +91,7 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+ /-- Pinned lowercase FIPS 180-4 SHA-256 hex digest (`expectedSha256Hex`) for each target. -/
+ def CertifiedTarget.expectedDigest : CertifiedTarget → String
+   | .core => "a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26"
+-  | .percolatorVault => "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
++  | .percolatorVault => "abffc0196a2bdc86a626a7eb5907c8e02cafad9fe3747482a328303d870ec4e2"
+   | .insuranceModule => "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164"
+   | .rewardModule => "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097"
+   | .governanceModule => "3fafe1206ad823152c1b6c02e26ac04c38ac6281ef17f78a57b72397faa3fe9b"
+diff --git a/Percolator/Verify/TypedCertifiedPercolatorVault.lean b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
+index b8c0c0a6..b40a12e2 100644
+--- a/Percolator/Verify/TypedCertifiedPercolatorVault.lean
++++ b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
+@@ -18,9 +18,9 @@ open Percolator Percolator.PercolatorVault Percolator.Verify.TypedCertifiedElfBr
+ open Percolator.Verify.TypedVaultWithdrawFull Percolator.Verify.TypedVaultWithdrawFinal
+ open Percolator.Verify.TypedVaultWithdrawExists Percolator.Verify.TypedVaultWithdrawCpi
+ open Percolator.Verify.TypedReduceOnlyForward Percolator.Verify.TypedReduceOnlyForwardStep
+-def expectedElfSize : Nat := 63288
++def expectedElfSize : Nat := 69120
+ def expectedSha256Hex : String :=
+-  "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
++  "abffc0196a2bdc86a626a7eb5907c8e02cafad9fe3747482a328303d870ec4e2"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     PercolatorVault.entrypoint input s = (0, post) ↔
+       PercolatorVault.dispatch input s = .ok () post :=
+@@ -37,6 +37,7 @@ theorem dispatch_eq_of_opcode {op : UInt8} {input : Ptr} {s : SvmState}
+        else if op == 6 then handleCancelWithdrawVault input
+        else if op == 7 then handleRequestVaultAmmExit input
+        else if op == 8 then handleCancelVaultAmmExit input
++       else if op == 9 then handleSettleMaturedWithdrawVault input
+        else SolanaM.fail PErr.invalidInstruction) s := by
+   obtain ⟨_, _, _, _, hP, hR, hL⟩ := opcode_prefix_ok hOp
+   unfold PercolatorVault.dispatch
+@@ -109,12 +110,12 @@ theorem certified_percolatorVault_withdraw_delayed_exists
+     simpa using hRun
+   exact ⟨post, entry_ok_iff.mpr hDisp, checked_cursor_refines_dispatch_ok art obs hDisp, hPost⟩
+ 
+-/-- Unknown opcodes (`op ≥ 9`) halt with `PErr.invalidInstruction` (`≠ 0`) on the checked ELF. -/
++/-- Unknown opcodes (`op ≥ 10`) halt with `PErr.invalidInstruction` (`≠ 0`) on the checked ELF. -/
+ theorem certified_percolatorVault_unknown_opcode_rejects
+     (art : CheckedArtifact expectedElfSize expectedSha256Hex)
+     {lowerPriv : Input → Ptr → Prop} {op : UInt8} {x : Input} {s : SvmState}
+     (obs : CheckedCursorRuntimeObligations art PercolatorVault.dispatch lowerPriv x s)
+-    (hOp : OpcodeInput op x.ptr s) (hGe : 9 ≤ op.toNat) :
++    (hOp : OpcodeInput op x.ptr s) (hGe : 10 ≤ op.toNat) :
+     CheckedCursorMachineOutcome art x PErr.invalidInstruction s ∧ PErr.invalidInstruction ≠ 0 := by
+   have hErr : PercolatorVault.dispatch x.ptr s = .err PErr.invalidInstruction s := by
+     rw [dispatch_eq_of_opcode hOp]
+@@ -122,7 +123,7 @@ theorem certified_percolatorVault_unknown_opcode_rejects
+       op_ne_of_lt_le hGe (k := 2) (by decide), op_ne_of_lt_le hGe (k := 3) (by decide),
+       op_ne_of_lt_le hGe (k := 4) (by decide), op_ne_of_lt_le hGe (k := 5) (by decide),
+       op_ne_of_lt_le hGe (k := 6) (by decide), op_ne_of_lt_le hGe (k := 7) (by decide),
+-      op_ne_of_lt_le hGe (k := 8) (by decide), SolanaM.fail]
++      op_ne_of_lt_le hGe (k := 8) (by decide), op_ne_of_lt_le hGe (k := 9) (by decide), SolanaM.fail]
+   exact checked_cursor_refines_err_nonzero art obs hErr (by decide)
+ 
+ /-- Persistent `Chain` commit lift for any succeeding `PercolatorVault.dispatch` transaction. -/
+diff --git a/Percolator/Verify/TypedEntrypointDispatch.lean b/Percolator/Verify/TypedEntrypointDispatch.lean
+index 91d0be2e..c989db15 100644
+--- a/Percolator/Verify/TypedEntrypointDispatch.lean
++++ b/Percolator/Verify/TypedEntrypointDispatch.lean
+@@ -73,7 +73,8 @@ def BinaryEntrypoint.routes : BinaryEntrypoint → List (UInt8 × (Ptr → Solan
+       (5, PercolatorVault.handleRequestWithdrawVault),
+       (6, PercolatorVault.handleCancelWithdrawVault),
+       (7, PercolatorVault.handleRequestVaultAmmExit),
+-      (8, PercolatorVault.handleCancelVaultAmmExit)]
++      (8, PercolatorVault.handleCancelVaultAmmExit),
++      (9, PercolatorVault.handleSettleMaturedWithdrawVault)]
+ 
+ def route : List (UInt8 × (Ptr → SolanaM Unit)) → UInt8 → Ptr → SolanaM Unit
+   | [], _, _ => SolanaM.fail PErr.invalidInstruction
+diff --git a/Percolator/Verify/TypedHygieneCheck.lean b/Percolator/Verify/TypedHygieneCheck.lean
+index a019ec9b..800669d3 100644
+--- a/Percolator/Verify/TypedHygieneCheck.lean
++++ b/Percolator/Verify/TypedHygieneCheck.lean
+@@ -212,6 +212,9 @@ import Percolator.Verify.AbstractVaultDepositCpi
+ import Percolator.Verify.AbstractVaultDepositWitness
+ import Percolator.Verify.AbstractVaultCancelUnlockedGuard
+ import Percolator.Verify.AbstractVaultCancelPendingGuard
++import Percolator.Verify.AbstractVaultDustSettleGuard
++import Percolator.Verify.AbstractVaultDustSettleAccounting
++import Percolator.Verify.AbstractVaultDustSettleWitness
+ import Percolator.Verify.TypedShareLedgerInsWithdraw
+ import Percolator.Verify.TypedShareLedgerVaultDeposit
+ import Percolator.Verify.TypedShareLedgerVaultTakeoverCommit
+diff --git a/Percolator/Verify/TypedSameSlotPoolTrace.lean b/Percolator/Verify/TypedSameSlotPoolTrace.lean
+index 57af811e..97605b2b 100644
+--- a/Percolator/Verify/TypedSameSlotPoolTrace.lean
++++ b/Percolator/Verify/TypedSameSlotPoolTrace.lean
+@@ -113,7 +113,8 @@ inductive PoolFlowStep (p : Pool) : Chain → Chain → Flow → Prop where
+       (ix : ByteArray) (hCpi : VerifyCpiHandler)
+       (bounds : AgaveTxBounds c metas signers ix)
+       (env : CpiAgaveTxStrict p.program
+-        (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi) :
++        (txSlotLayout c metas signers ix p.program hCpi bounds) hCpi)
++      (noSettle : byteArrayRead ix 0 ≠ 9) :
+       PoolFlowStep p c
+         (executeChainTxnWithCpi c p.program PercolatorVault.dispatch metas signers ix hCpi)
+         (vaultStepFlow p c metas signers ix hCpi)
+@@ -139,7 +140,7 @@ theorem PoolFlowStep.slot_eq {p : Pool} {c d : Chain} {f : Flow}
+       dsimp only
+       cases InsuranceModule.dispatch ACC_MEM_LO (serializeTxWithCpi c metas signers ix p.program hCpi)
+       all_goals rfl
+-  | vaultExecute _ c metas signers ix hCpi _ _ =>
++  | vaultExecute _ c metas signers ix hCpi _ _ _ =>
+       unfold executeChainTxnWithCpi
+       dsimp only
+       cases PercolatorVault.dispatch ACC_MEM_LO (serializeTxWithCpi c metas signers ix p.program hCpi)
+@@ -172,7 +173,7 @@ theorem PoolFlowStep.burn_zero_payout_zero {p : Pool} {c d : Chain} {f : Flow}
+   cases step with
+   | insExecute _ c metas signers ix hCpi _ _ _ =>
+       exact stepFlow_burn_zero (fun h => insWithdrawPayout_burn_zero h) hb
+-  | vaultExecute _ c metas signers ix hCpi _ _ =>
++  | vaultExecute _ c metas signers ix hCpi _ _ _ =>
+       exact stepFlow_burn_zero (fun h => vaultWithdrawPayout_burn_zero h) hb
+   | external _ _ _ _ _ _ _ => rfl
+   | frame _ _ => rfl
+@@ -183,7 +184,7 @@ theorem PoolFlowStep.toInsStep {p : Pool} {c d : Chain} {f : Flow}
+   cases step with
+   | insExecute _ c metas signers ix hCpi bounds env td =>
+       exact .execute c metas signers ix hCpi bounds env td
+-  | vaultExecute hvk _ _ _ _ _ _ _ =>
++  | vaultExecute hvk _ _ _ _ _ _ _ _ =>
+       rcases hk with h | h
+       · rw [h] at hvk
+         cases hvk
+@@ -202,8 +203,8 @@ theorem PoolFlowStep.toVaultStep {p : Pool} {c d : Chain} {f : Flow}
+         cases hk
+       · rw [h] at hk
+         cases hk
+-  | vaultExecute _ c metas signers ix hCpi bounds env =>
+-      exact .execute c metas signers ix hCpi bounds env
++  | vaultExecute _ c metas signers ix hCpi bounds env noSettle =>
++      exact .execute c metas signers ix hCpi bounds env noSettle
+   | external ext diff io ip as' run _ => exact .external ext diff io ip as' run
+   | frame accounts _ => exact .frame accounts
+ 
+diff --git a/Percolator/Verify/TypedShareLedgerVault.lean b/Percolator/Verify/TypedShareLedgerVault.lean
+index 9ee41fa2..2afae4eb 100644
+--- a/Percolator/Verify/TypedShareLedgerVault.lean
++++ b/Percolator/Verify/TypedShareLedgerVault.lean
+@@ -169,11 +169,11 @@ theorem vault_reverted_step_preserves_share_ledger
+ theorem vault_dispatch_unsupported {input : Ptr} {s : SvmState}
+     {n : UInt64} {first : AccountView} {ix : LeanSVM.ByteSlice} {pid : Ptr}
+     (parsed : Input.parseIxOnly input s = .ok (n, first, ix, pid) s)
+-    (unsupported : 9 ≤ (s.readU8 ix.ptr).toNat) :
++    (unsupported : 10 ≤ (s.readU8 ix.ptr).toNat) :
+     ∃ error, PercolatorVault.dispatch input s = .err error s := by
+   unfold PercolatorVault.dispatch
+   by_cases enough : ix.len ≥ 1
+-  · have neOp (v : UInt8) (hv : v.toNat < 9) : (s.readU8 ix.ptr == v) = false :=
++  · have neOp (v : UInt8) (hv : v.toNat < 10) : (s.readU8 ix.ptr == v) = false :=
+       beq_eq_false_iff_ne.mpr fun eq => by
+         rw [eq] at unsupported
+         omega
+@@ -182,7 +182,7 @@ theorem vault_dispatch_unsupported {input : Ptr} {s : SvmState}
+         ite_true, SolanaM.pure, loadU8, rawLoadU8, u64_add_0,
+         neOp 0 (by decide), neOp 1 (by decide), neOp 2 (by decide), neOp 3 (by decide),
+         neOp 4 (by decide), neOp 5 (by decide), neOp 6 (by decide), neOp 7 (by decide),
+-        neOp 8 (by decide), Bool.false_eq_true, ite_false, SolanaM.fail]⟩
++        neOp 8 (by decide), neOp 9 (by decide), Bool.false_eq_true, ite_false, SolanaM.fail]⟩
+   · exact ⟨Err.invalidInstructionData, by
+       simp only [Bind.bind, SolanaM.bind, parsed, SolanaM.require, enough, decide_false,
+         Bool.false_eq_true, ite_false, SolanaM.fail]⟩
+@@ -201,7 +201,7 @@ theorem vault_dispatch_short {input : Ptr} {s : SvmState}
+ theorem vault_compiled_invalid_eq {progId : Pubkey} {c : Chain}
+     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     (bounds : AgaveTxBounds c metas signers ix)
+-    (invalid : ix.size = 0 ∨ 9 ≤ (byteArrayRead ix 0).toNat) :
++    (invalid : ix.size = 0 ∨ 10 ≤ (byteArrayRead ix 0).toNat) :
+     executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi = c := by
+   have parsed := (serializeTxWithCpi_valid_input_of_bounds c metas signers ix progId hCpi bounds).parseIxOnly_valid
+   have revertZero (h : ix.size = 0) :
+@@ -215,9 +215,9 @@ theorem vault_compiled_invalid_eq {progId : Pubkey} {c : Chain}
+     · exact revertZero short
+     · have read := ChainLiveness.serializeTx_ix_readU8 c metas signers ix progId bounds 0 (by omega)
+       simp only [show UInt64.ofNat 0 = 0 from rfl, u64_add_0] at read
+-      have op : 9 ≤ ((serializeTxWithCpi c metas signers ix progId hCpi).readU8
++      have op : 10 ≤ ((serializeTxWithCpi c metas signers ix progId hCpi).readU8
+           (afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8)).toNat := by
+-        change 9 ≤ ((serializeTx c metas signers ix progId).readU8 _).toNat
++        change 10 ≤ ((serializeTx c metas signers ix progId).readU8 _).toNat
+         rw [read]
+         exact unsupported
+       obtain ⟨_, run⟩ := vault_dispatch_unsupported parsed op
+@@ -228,7 +228,7 @@ theorem vault_compiled_invalid_preserves_share_ledger
+     {progId vault : Pubkey} {c : Chain} {keys : List Pubkey} {dead : Nat}
+     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     (bounds : AgaveTxBounds c metas signers ix)
+-    (invalid : ix.size = 0 ∨ 9 ≤ (byteArrayRead ix 0).toNat)
++    (invalid : ix.size = 0 ∨ 10 ≤ (byteArrayRead ix 0).toNat)
+     (inv : VaultShareLedgerInv progId vault keys dead c) :
+     ∃ keys' dead', VaultShareLedgerInv progId vault keys' dead'
+       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) ∧
+@@ -698,6 +698,7 @@ private theorem vault_dispatch_after_parse {input : Ptr} {s t : SvmState}
+     else if op == 6 then handleCancelWithdrawVault input s = .ok () t
+     else if op == 7 then handleRequestVaultAmmExit input s = .ok () t
+     else if op == 8 then handleCancelVaultAmmExit input s = .ok () t
++    else if op == 9 then handleSettleMaturedWithdrawVault input s = .ok () t
+     else False) := by
+   unfold PercolatorVault.dispatch at run
+   obtain ⟨v, u, head, tail⟩ := (bind_ok_iff ..).mp run
+@@ -755,6 +756,14 @@ theorem vault_dispatch_request_amm_exit_run {input : Ptr} {s t : SvmState}
+     handleRequestVaultAmmExit input s = .ok () t := by
+   simpa [opcode] using vault_dispatch_after_parse parsed run
+ 
++/-- Successful opcode 9 dispatch reaches exactly the permissionless settle handler (Issue #194). -/
++theorem vault_dispatch_settle_run {input : Ptr} {s t : SvmState}
++    {n : UInt64} {first : AccountView} {ix : LeanSVM.ByteSlice} {pid : Ptr}
++    (parsed : Input.parseIxOnly input s = .ok (n, first, ix, pid) s)
++    (opcode : s.readU8 ix.ptr = 9) (run : PercolatorVault.dispatch input s = .ok () t) :
++    handleSettleMaturedWithdrawVault input s = .ok () t := by
++  simpa [opcode] using vault_dispatch_after_parse parsed run
++
+ /-- Successful opcode 8 dispatch reaches exactly its vault handler. -/
+ theorem vault_dispatch_cancel_amm_exit_run {input : Ptr} {s t : SvmState}
+     {n : UInt64} {first : AccountView} {ix : LeanSVM.ByteSlice} {pid : Ptr}
+@@ -818,7 +827,7 @@ theorem vault_compiled_cancel_or_invalid_preserves_share_ledger
+     {progId vault : Pubkey} {c : Chain} {keys : List Pubkey} {dead : Nat}
+     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     (bounds : AgaveTxBounds c metas signers ix)
+-    (opcode : ix.size = 0 ∨ byteArrayRead ix 0 = 6 ∨ 9 ≤ (byteArrayRead ix 0).toNat)
++    (opcode : ix.size = 0 ∨ byteArrayRead ix 0 = 6 ∨ 10 ≤ (byteArrayRead ix 0).toNat)
+     (inv : VaultShareLedgerInv progId vault keys dead c) :
+     ∃ keys' dead', VaultShareLedgerInv progId vault keys' dead'
+       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) ∧
+@@ -1859,7 +1868,7 @@ theorem vault_compiled_queue_or_invalid_preserves_share_ledger
+     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     (bounds : AgaveTxBounds c metas signers ix)
+     (opcode : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨
+-      9 ≤ (byteArrayRead ix 0).toNat)
++      10 ≤ (byteArrayRead ix 0).toNat)
+     (inv : VaultShareLedgerInv progId vault keys dead c) :
+     ∃ keys' dead', VaultShareLedgerInv progId vault keys' dead'
+       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) ∧
+@@ -2369,7 +2378,8 @@ theorem vault_compiled_nontrading_preserves {progId vault : Pubkey} {c : Chain}
+     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     {keys : List Pubkey} {dead : Nat}
+     (bounds : AgaveTxBounds c metas signers ix) (env : CpiAgaveStrict progId hCpi)
+-    (opcode : ix.size = 0 ∨ (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 4))
++    (opcode : ix.size = 0 ∨ (byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 4 ∧
++      byteArrayRead ix 0 ≠ 9))
+     (inv : VaultShareLedgerInv progId vault keys dead c) :
+     VaultShareLedgerInv progId vault keys dead
+       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) := by
+@@ -2396,7 +2406,8 @@ theorem vault_compiled_nontrading_preserves {progId vault : Pubkey} {c : Chain}
+   have := hne 1 rfl matcher
+   have := hne 2 rfl allowed.1
+   have := hne 3 rfl allowed.2.1
+-  have := hne 4 rfl allowed.2.2
++  have := hne 4 rfl allowed.2.2.1
++  have := hne 9 rfl allowed.2.2.2
+   have := hne 5 rfl request
+   have := hne 6 rfl cancel
+   have := hne 7 rfl ammRequest
+diff --git a/Percolator/Verify/TypedShareLedgerVaultTakeover.lean b/Percolator/Verify/TypedShareLedgerVaultTakeover.lean
+index 7ef39554..eddf7bc5 100644
+--- a/Percolator/Verify/TypedShareLedgerVaultTakeover.lean
++++ b/Percolator/Verify/TypedShareLedgerVaultTakeover.lean
+@@ -1701,7 +1701,7 @@ theorem vault_compiled_nonliquidity_preserves_of_takeover {progId vault : Pubkey
+     (takeover : ∀ t, handleVaultTakeoverLiquidate ACC_MEM_LO
+       (serializeTxWithCpi c metas signers ix progId hCpi) = .ok () t →
+       VaultShareLedgerInv progId vault keys dead (commitTx c metas signers t))
+-    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3)
++    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 9)
+     (inv : VaultShareLedgerInv progId vault keys dead c) :
+     VaultShareLedgerInv progId vault keys dead
+       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) := by
+@@ -1722,7 +1722,7 @@ theorem vault_compiled_nonliquidity_preserves_of_takeover {progId vault : Pubkey
+     | ok result t =>
+       cases result
+       exact takeover t (vault_dispatch_takeover_run parsed read run)
+-  · exact vault_compiled_nontrading_preserves bounds env (Or.inr ⟨opcode.1, opcode.2, op4⟩) inv
++  · exact vault_compiled_nontrading_preserves bounds env (Or.inr ⟨opcode.1, opcode.2.1, op4, opcode.2.2⟩) inv
+ 
+ end Percolator.Verify.TypedShareLedgerVaultTakeover
+ 
+diff --git a/Percolator/Verify/TypedShareLedgerVaultTakeoverCommit.lean b/Percolator/Verify/TypedShareLedgerVaultTakeoverCommit.lean
+index 26be4e54..87012d6e 100644
+--- a/Percolator/Verify/TypedShareLedgerVaultTakeoverCommit.lean
++++ b/Percolator/Verify/TypedShareLedgerVaultTakeoverCommit.lean
+@@ -1538,13 +1538,14 @@ theorem vault_compiled_takeover_liq_preserves {progId vault : Pubkey} {c : Chain
+     cases result
+     exact takeover_handler_commit_preserves bounds env (vault_dispatch_takeover_run parsed read run) inv
+ 
+-/-- Every vault opcode other than deposit and withdrawal preserves the exact committed share ledger. -/
++/-- Every vault opcode other than deposit, withdrawal and the Op 9 permissionless settle (a withdrawal,
++    Issue #194) preserves the exact committed share ledger. -/
+ theorem vault_compiled_nonliquidity_preserves {progId vault : Pubkey} {c : Chain}
+     {metas : List TxAccMeta} {signers : List Pubkey} {ix : ByteArray} {hCpi : VerifyCpiHandler}
+     {keys : List Pubkey} {dead : Nat}
+     (bounds : AgaveTxBounds c metas signers ix)
+     (env : CpiAgaveTxStrict progId (txSlotLayout c metas signers ix progId hCpi bounds) hCpi)
+-    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3)
++    (opcode : byteArrayRead ix 0 ≠ 2 ∧ byteArrayRead ix 0 ≠ 3 ∧ byteArrayRead ix 0 ≠ 9)
+     (inv : VaultShareLedgerInv progId vault keys dead c) :
+     VaultShareLedgerInv progId vault keys dead
+       (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi) :=
+diff --git a/Percolator/Verify/TypedShareLedgerVaultTrace.lean b/Percolator/Verify/TypedShareLedgerVaultTrace.lean
+index c39297a6..9ee0612d 100644
+--- a/Percolator/Verify/TypedShareLedgerVaultTrace.lean
++++ b/Percolator/Verify/TypedShareLedgerVaultTrace.lean
+@@ -1348,7 +1348,8 @@ private theorem liquidity_ix_nonempty {ix : ByteArray} {op : UInt8}
+     rw [bytes] at opcode
+     exact False.elim (positive opcode.symm)
+ 
+-/-- Every opcode, external instruction and account frame preserves the exact ledger equations. -/
++/-- Every step of the relation (opcodes 0 to 8, external instruction, account frame) preserves the exact
++    ledger equations. Op 9 is excluded by the `noSettle` field of the step relation (Issue #194). -/
+ theorem vault_compiled_step_preserves {progId vault : Pubkey} {c0 c1 : Chain}
+     {keys : List Pubkey} {dead : Nat}
+     (step : TypedShareLedgerVaultWithdrawFinal.VaultCompiledStepNoSelf progId c0 c1)
+@@ -1357,7 +1358,7 @@ theorem vault_compiled_step_preserves {progId vault : Pubkey} {c0 c1 : Chain}
+       vaultPendingSum c1 keys' = vaultTotalPendingShares c1 vault ∧
+       VaultDeadEvolution vault c0 dead dead' := by
+   cases step with
+-  | execute metas signers ix hCpi bounds env =>
++  | execute metas signers ix hCpi bounds env noSettle =>
+     by_cases deposit : byteArrayRead ix 0 = 2
+     · obtain ⟨ks, d, ledger, stable, _, _⟩ := vault_compiled_deposit_preserves bounds env.1
+         (liquidity_ix_nonempty (by decide) deposit) deposit inv
+@@ -1366,7 +1367,7 @@ theorem vault_compiled_step_preserves {progId vault : Pubkey} {c0 c1 : Chain}
+       · obtain ⟨ks, ledger⟩ := vault_compiled_withdraw_preserves bounds env
+           (liquidity_ix_nonempty (by decide) withdraw) withdraw inv
+         exact ⟨ks, dead, ledger, ledger.totalPendingShares_eq.symm, Or.inl rfl⟩
+-      · have ledger := vault_compiled_nonliquidity_preserves bounds env ⟨deposit, withdraw⟩ inv
++      · have ledger := vault_compiled_nonliquidity_preserves bounds env ⟨deposit, withdraw, noSettle⟩ inv
+         exact ⟨keys, dead, ledger, ledger.totalPendingShares_eq.symm, Or.inl rfl⟩
+   | external ext different isOffCurve isProgPda allowedSigners run =>
+     have ledger := vault_external_preserves different run inv
+diff --git a/Percolator/Verify/TypedShareLedgerVaultWithdrawFinal.lean b/Percolator/Verify/TypedShareLedgerVaultWithdrawFinal.lean
+index 7d69f2a5..0af9b8e1 100644
+--- a/Percolator/Verify/TypedShareLedgerVaultWithdrawFinal.lean
++++ b/Percolator/Verify/TypedShareLedgerVaultWithdrawFinal.lean
+@@ -433,11 +433,14 @@ theorem withdraw_pos_payout_preserves {progId vault : Pubkey} {c : Chain}
+   exact withdraw_payment_preserves_shared b nd bindings handler unlinked room hi trailing
+     trailLength trailPath trailSlots entryLengths pflSize env ledger frame positive run
+ 
+-/-- Compiled vault steps carry the immutable transaction layout used by every accepted CPI. -/
++/-- Compiled vault steps carry the immutable transaction layout used by every accepted CPI.
++    `noSettle` keeps Op 9 (`SettleMaturedWithdrawVault`, Issue #194) outside this relation: its chain-level
++    share-ledger refinement is not proved here (its handler-level accounting is in `AbstractVaultDustSettle*`). -/
+ inductive VaultCompiledStepNoSelf (progId : Pubkey) : Chain → Chain → Prop where
+   | execute (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
+       (ix : ByteArray) (hCpi : VerifyCpiHandler) (bounds : AgaveTxBounds c metas signers ix)
+-      (env : CpiAgaveTxStrict progId (txSlotLayout c metas signers ix progId hCpi bounds) hCpi) :
++      (env : CpiAgaveTxStrict progId (txSlotLayout c metas signers ix progId hCpi bounds) hCpi)
++      (noSettle : byteArrayRead ix 0 ≠ 9) :
+       VaultCompiledStepNoSelf progId c
+         (executeChainTxnWithCpi c progId PercolatorVault.dispatch metas signers ix hCpi)
+   | external {c c' : Chain} (ext : Pubkey) (different : ext ≠ progId)
+@@ -578,7 +581,7 @@ theorem vault_compiled_trace_witness :
+     (by decide +kernel) witnessInitialLedger
+   have trace : VaultCompiledTraceNoSelf (witnessKey 404) witnessBefore witnessAfter :=
+     .snoc (.refl _) (.execute _ witnessMetas [witnessKey 403] witnessIx defaultCpiHandler
+-      witnessBounds witnessEnvironment)
++      witnessBounds witnessEnvironment (by decide +kernel))
+   refine ⟨witnessKey 404, witnessKey 401, witnessBefore, witnessAfter, [witnessKey 402],
+     trace, Ne.symm witnessChanged, witnessInitialLedger, ledger, ?_, ?_⟩
+   · decide +kernel
+diff --git a/Percolator/Verify/TypedVaultLpReceiptNi.lean b/Percolator/Verify/TypedVaultLpReceiptNi.lean
+index 811dbad9..f92ff4aa 100644
+--- a/Percolator/Verify/TypedVaultLpReceiptNi.lean
++++ b/Percolator/Verify/TypedVaultLpReceiptNi.lean
+@@ -255,7 +255,8 @@ theorem vault_compiled_step_preserves_ledger_and_readonly_receipt
+     (hInv : VaultShareLedgerInv vaultProgId vaultKey keys dead c)
+     (hRec : ProtectedVaultReceipt vaultProgId vaultKey otherRecKey lpOwner c)
+     (hLk : c.accts otherRecKey = some a)
+-    (hRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ otherRecKey) :
++    (hRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ otherRecKey)
++    (noSettle : byteArrayRead ix 0 ≠ 9) :
+     let c' := executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi
+     (∃ keys' dead', VaultShareLedgerInv vaultProgId vaultKey keys' dead' c' ∧
+       vaultPendingSum c' keys' = vaultTotalPendingShares c' vaultKey ∧
+@@ -264,7 +265,7 @@ theorem vault_compiled_step_preserves_ledger_and_readonly_receipt
+     ProtectedVaultReceipt vaultProgId vaultKey otherRecKey lpOwner c' ∧
+     vaultSharesOf c' otherRecKey = vaultSharesOf c otherRecKey ∧
+     vaultPendingOf c' otherRecKey = vaultPendingOf c otherRecKey := by
+-  have hLed := vault_compiled_step_preserves (.execute c metas sg ix hCpi bounds env) hInv
++  have hLed := vault_compiled_step_preserves (.execute c metas sg ix hCpi bounds env noSettle) hInv
+   have hUnch : (executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi).accts
+       otherRecKey = some a := by
+     unfold executeChainTxnWithCpi
+diff --git a/Percolator/Verify/TypedVaultQueueNiSteps.lean b/Percolator/Verify/TypedVaultQueueNiSteps.lean
+index a6fd9720..6824e2f1 100644
+--- a/Percolator/Verify/TypedVaultQueueNiSteps.lean
++++ b/Percolator/Verify/TypedVaultQueueNiSteps.lean
+@@ -177,7 +177,7 @@ theorem vault_queue_dispatch_preserves {vaultProgId percProgId vault vaultPfl :
+     {hCpi : VerifyCpiHandler} (hNe : percProgId ≠ vaultProgId)
+     (bounds : AgaveTxBounds c metas sg ix)
+     (opKind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨
+-      9 ≤ (byteArrayRead ix 0).toNat)
++      10 ≤ (byteArrayRead ix 0).toNat)
+     (live : VaultLive vaultProgId percProgId vault vaultPfl c) :
+     let c' := executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi
+     VaultLive vaultProgId percProgId vault vaultPfl c' ∧
+diff --git a/Percolator/Verify/TypedVaultQueueNiTrace.lean b/Percolator/Verify/TypedVaultQueueNiTrace.lean
+index 98486a99..9a5505e7 100644
+--- a/Percolator/Verify/TypedVaultQueueNiTrace.lean
++++ b/Percolator/Verify/TypedVaultQueueNiTrace.lean
+@@ -57,7 +57,7 @@ inductive CompiledVaultQueueStep (vaultProgId percProgId vault vaultPfl rKey : P
+       (hCpi : VerifyCpiHandler) (hDisj : percProgId ≠ vaultProgId)
+       (bounds : AgaveTxBounds c metas sg ix)
+       (kind : ix.size = 0 ∨ byteArrayRead ix 0 = 5 ∨ byteArrayRead ix 0 = 6 ∨
+-        9 ≤ byteArrayRead ix 0)
++        10 ≤ byteArrayRead ix 0)
+       (hRecRO : ∀ m ∈ metas, m.isWritable = true → m.key ≠ rKey) :
+       CompiledVaultQueueStep vaultProgId percProgId vault vaultPfl rKey c
+         (executeChainTxnWithCpi c vaultProgId PercolatorVault.dispatch metas sg ix hCpi)
+diff --git a/README.md b/README.md
+index 07a0dc67..04e6c6de 100644
+--- a/README.md
++++ b/README.md
+@@ -87,7 +87,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Worst case:** A bug in `percolator_vault.so` can lose or lock pooled capital across vaults governed by this program ID or misallocate their shares. Runtime ownership and PDA signing strictly isolate it from unrelated traders' Core portfolios, independent insurance pools, governance escrow and incentives mint authority; the implemented handler checks also bind each vault to its own PDA portfolio. Its own Core deposits also depend on Core.
+ 
+-**Proof boundary:** [Vault authority binding](Percolator/Verify/TypedCompanionSuite.lean#L723) · [Pinned AMM portfolio](Percolator/Verify/TypedVaultAmmRewards.lean#L358) · [Fee account has no delegate/close authority](Percolator/Verify/TypedVaultAmmRewards.lean#L370) · [Compiled share/pending ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) · [Linked Core withdrawal](Percolator/Verify/TypedVaultCpiDischarge.lean#L937). These last two results retain their deployment/CPI and state premises.
++**Proof boundary:** [Vault authority binding](Percolator/Verify/TypedCompanionSuite.lean#L723) · [Pinned AMM portfolio](Percolator/Verify/TypedVaultAmmRewards.lean#L358) · [Fee account has no delegate/close authority](Percolator/Verify/TypedVaultAmmRewards.lean#L370) · [Compiled share/pending ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1380) · [Linked Core withdrawal](Percolator/Verify/TypedVaultCpiDischarge.lean#L937). These last two results retain their deployment/CPI and state premises.
+ 
+ ### 8. Insurance and buffer pools — `insurance_module.so`
+ 
+@@ -279,11 +279,11 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ ### 15c. Can someone reset my withdrawal queue or invent shares?
+ 
+-**Promise:** Covered insurance/vault dispatch histories preserve share ledgers, pending-share totals and the permanent dead-share contribution after bootstrap. Queue-changing owner operations require signatures.
++**Promise:** Covered insurance/vault dispatch histories preserve share ledgers, pending-share totals and the permanent dead-share contribution after bootstrap. Queue-changing owner operations require signatures, with one exception: once a vault withdrawal request has matured, anyone may settle it with vault Op 9 (#194), which burns the whole request and pays only a token account owned by the receipt owner.
+ 
+-**Limits:** The queue noninterference theorem protects a non-writable receipt and has its own permitted-other-activity arithmetic conditions. Ledger traces require the strict modeled CPI/deployment environment, including no successful self invocation. Neither result promises a fixed cash payout through trading losses.
++**Limits:** The queue noninterference theorem protects a non-writable receipt and has its own permitted-other-activity arithmetic conditions. Ledger traces require the strict modeled CPI/deployment environment, including no successful self invocation. Neither result promises a fixed cash payout through trading losses. The vault dispatch-ledger trace covers opcodes 0 to 8. Op 9 steps are excluded from it and have handler-level proofs only, and a matured request can be settled at a time its owner did not choose.
+ 
+-**Proofs:** [Matured queue protection (#111)](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) · [Insurance dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) · [Vault dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) · [Dead shares remain fixed](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1394).
++**Proofs:** [Matured queue protection (#111)](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) · [Insurance dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) · [Vault dispatch ledger (#112)](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1380) · [Dead shares remain fixed](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1395).
+ 
+ ## Incentives and voting
+ 
+@@ -321,7 +321,7 @@ Core and the supported companion paths accept the covered Token-2022 KYC stablec
+ - [AbstractToken2022VaultOps: exact collateral deposit](Percolator/Verify/AbstractToken2022VaultOps.lean#L17), [exact collateral withdrawal](Percolator/Verify/AbstractToken2022VaultOps.lean#L166) and [AbstractToken2022OpLiqFee: exact liquidation fee](Percolator/Verify/AbstractToken2022OpLiqFee.lean#L215) cover the Core operations under their stated CPI/account premises.
+ - [TypedToken2022Vault: committed transfer](Percolator/Verify/TypedToken2022Vault.lean#L2133) and [PDA-signed committed transfer](Percolator/Verify/TypedToken2022Vault.lean#L2156) connect token effects to account bytes.
+ - [AbstractToken2022Chain: Core preservation](Percolator/Verify/AbstractToken2022Chain.lean#L44), [scoped history preservation](Percolator/Verify/AbstractToken2022Chain.lean#L199) and [issuer-scope boundary](Percolator/Verify/AbstractToken2022Scope.lean#L56) state the chain guarantees. [Genesis/thaw/Core witness](Percolator/Verify/AbstractToken2022Witness.lean#L211) supplies non-vacuity evidence.
+-- [boring_93_token2022_kyc_stable_collateral](svm-runner/src/boring_tests.rs#L19725) exercises the real KYC configuration across Core, Vault, Insurance, Reward and AMM paths in LiteSVM; [the scenario](svm-runner/src/boring_tests.rs#L18838) includes rejection of transfer-fee collateral. A test is execution evidence, not a Lean theorem.
++- [boring_93_token2022_kyc_stable_collateral](svm-runner/src/boring_tests.rs#L20099) exercises the real KYC configuration across Core, Vault, Insurance, Reward and AMM paths in LiteSVM; [the scenario](svm-runner/src/boring_tests.rs#L19063) includes rejection of transfer-fee collateral. A test is execution evidence, not a Lean theorem.
+ 
+ ## Certification & TCB Boundary
+ 
+@@ -382,10 +382,11 @@ The newly closed user-story obligations #100–#104, #106, #108, #112 and #114/#
+ | #109 | [Multi-DEX flat exit](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) retains the covered DEX set and seed-domain assumptions. |
+ | #110 | [Live multi-leg cash withdrawal](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1132) requires freshness, solvency and token-account conditions. |
+ | #111 | [Matured queue protection](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) requires receipt non-writability and permitted other-activity premises. |
+-| #112 | [Insurance ledger](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) and [vault ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) cover compiled traces in their strict CPI/deployment environment. |
++| #112 | [Insurance ledger](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) and [vault ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1380) cover compiled traces in their strict CPI/deployment environment. |
+ | #113 | [Withdrawal price authentication](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L246) and [diverged-price rejection](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L609) establish the stated guard behavior. |
+ | #114 / #115 | [Delayed request/dispatch composition](Percolator/Verify/AbstractVaultOpenCompose.lean#L155), [full open-leg payment fixture](Percolator/Verify/AbstractVaultOpenDelayedFinal.lean#L227) and [mixed live/terminal alignment](Percolator/Verify/TypedVaultSpotAlignedSufficiency.lean#L676) retain feed, timer, cash and exit-gate conditions. |
+ | #168 | [Multi-leg fronted winner partial withdrawal (long 3-tx Op 23→Op 10→Op 7)](Percolator/Verify/AbstractWinnerFrontedMultiLegChain.lean#L29), [direct Op 23→Op 7 chain (both sides)](Percolator/Verify/AbstractWinnerFrontedDirectChain.lean#L186), [2-leg long-taker witness](Percolator/Verify/AbstractWinnerFrontedMultiLegWitness.lean#L173) and [2-leg short-taker witness](Percolator/Verify/AbstractWinnerFrontedShortWitness.lean#L173) generalize #162 to open sibling legs, both taker directions, and arbitrary partial withdrawals passing the remaining-legs IM gate. |
++| #194 | Vault Op 9 `SettleMaturedWithdrawVault`: [payout pinned to the request owner](Percolator/Verify/AbstractVaultDustSettleGuard.lean#L41), [maturity, whole-request pending-share decrement and exit gate](Percolator/Verify/AbstractVaultDustSettleAccounting.lean#L71), [concrete dust-settle then Op 8 reopen](Percolator/Verify/AbstractVaultDustSettleWitness.lean#L156) and the unchanged [#189 guard](Percolator/Verify/AbstractVaultDustSettleWitness.lean#L202). The compiled share-ledger and same-slot pool trace theorems exclude Op 9 steps (see the [proof catalog](PROOFS.md#8-known-gaps-and-counterexamples-so-they-are-not-relied-on)). |
+ 
+ Remaining boundaries include deployed-byte identity/freeze checks, complete compiled governance escrow payment, the unconditional whole-trace PnL-solvency claim, general unwind/exit progress without supplied liquidity, and chain-wide no-saturation guarantees without raw-basis and keeper-rate hypotheses. The proof catalog's historical counts and gap descriptions may lag the newer declaration links above.
+ 
+diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
+index a2bdf487..1aaa9fc7 100644
+--- a/svm-runner/src/boring_tests.rs
++++ b/svm-runner/src/boring_tests.rs
+@@ -14506,6 +14506,333 @@ pub fn test_69_vault_amm_cooldown_and_reward_counters(
+     println!("       [t69] OracleAmm: cooldown/startSlot/minEquity/spoof-proof counters (decay>0 AND decay==0)/exit freeze/auto-pause/cancel PASSED");
+ }
+ 
++/// Issue #194: a departed LP's matured dust request can no longer pin `totalPendingShares > 0` forever.
++/// Op 9 (`SettleMaturedWithdrawVault`) lets any keeper settle it (paid to the owner), after which Op 8 reopens
++/// the AMM. The #189 guard is unchanged: Op 8 still fails `515` while any request is queued.
++pub fn test_96_vault_dust_pending_permissionless_settle_reopens_amm(
++    elf: &[u8],
++    adapter_elf: &[u8],
++    pv_elf: &[u8],
++    oracle_amm_elf: &[u8],
++) {
++    let mut e = BoringEnv::new(elf);
++    let adp_prog = Address::new_unique();
++    let pv_prog = Address::new_unique();
++    let amm_prog = Address::new_unique();
++    e.svm.add_program(adp_prog, adapter_elf).unwrap();
++    e.svm.add_program(pv_prog, pv_elf).unwrap();
++    e.svm.add_program(amm_prog, oracle_amm_elf).unwrap();
++
++    // ---- Market + Pyth V2 feed + OracleAdapter (same shape as test 69) ----
++    let pyth_prog_id = Address::from_str_const("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
++    let fid = [0x96u8; 32];
++    let mut clk: Clock = e.svm.get_sysvar();
++    if clk.unix_timestamp < 1_760_000_000 { clk.unix_timestamp = 1_760_000_000; e.svm.set_sysvar(&clk); }
++    let make_p = |price_e6: u64, ts: i64, sl: u64| -> Vec<u8> {
++        let mut d = vec![0u8; 133];
++        d[0..8].copy_from_slice(&[34, 241, 35, 99, 157, 126, 244, 205]);
++        d[40] = 1; d[41..73].copy_from_slice(&fid);
++        d[73..81].copy_from_slice(&(price_e6 as i64).to_le_bytes());
++        d[81..89].copy_from_slice(&50_000u64.to_le_bytes());
++        d[89..93].copy_from_slice(&(-6i32).to_le_bytes());
++        d[93..101].copy_from_slice(&ts.to_le_bytes());
++        d[125..133].copy_from_slice(&sl.to_le_bytes());
++        d
++    };
++    let adp_kp = create_prog_acc_kp(&mut e.svm, &adp_prog, ADP_SIZE);
++    let adp = adp_kp.pubkey();
++    let (orac_pda, orac_bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
++    let feed = create_prog_acc(&mut e.svm, &pyth_prog_id, 133);
++    e.svm.set_account(feed, Account { lamports: 10_000_000, data: make_p(100 * POS_SCALE, clk.unix_timestamp, e.slot),
++        owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
++    let m = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++    let cm = ix_create_market(e.prog_id, e.dex, m, e.mint, orac_pda, e.admin.pubkey(), 100 * POS_SCALE, 10, 500, 1000,
++        500, 50, 0, 75, 1_000_000 * POS_SCALE);
++    send_ok(&mut e.svm, cm, &e.payer, &[&e.payer, &e.admin]);
++    e.markets.push(m);
++    let m_id = read_u64(&e.svm, &m, 8);
++    let mut ia = vec![0u8; 60];
++    ia[0] = 0; ia[1] = orac_bump; ia[2] = 1;
++    ia[4..12].copy_from_slice(&60u64.to_le_bytes());
++    ia[12..20].copy_from_slice(&100u64.to_le_bytes());
++    ia[28..60].copy_from_slice(&fid);
++    send_ok(&mut e.svm, Instruction { program_id: adp_prog, accounts: vec![
++        AccountMeta::new(adp, true), AccountMeta::new_readonly(e.admin.pubkey(), false),
++        AccountMeta::new_readonly(e.prog_id, false), AccountMeta::new_readonly(m, false),
++        AccountMeta::new_readonly(feed, false),
++    ], data: ia }, &e.payer, &[&e.payer, &adp_kp]);
++    // One oracle step at spot $100: advance `by` slots, republish the feed, crank the adapter into `m`.
++    let crank = |e: &mut BoringEnv, by: u64| {
++        e.advance_slot(by);
++        let clk: Clock = e.svm.get_sysvar();
++        e.svm.set_account(feed, Account { lamports: 10_000_000, data: make_p(100 * POS_SCALE, clk.unix_timestamp, clk.slot),
++            owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
++        send_ok(&mut e.svm, Instruction { program_id: adp_prog, accounts: vec![
++            AccountMeta::new_readonly(adp, false), AccountMeta::new(m, false),
++            AccountMeta::new_readonly(feed, false), AccountMeta::new_readonly(orac_pda, false),
++            AccountMeta::new_readonly(e.prog_id, false),
++        ], data: vec![1] }, &e.payer, &[&e.payer]);
++    };
++
++    // ---- Vault: Alice ($10k) + Bob ($1), 40-slot queued-withdrawal cooldown ----
++    const DELAY: u64 = 40;
++    let alice = Keypair::new();
++    let bob = Keypair::new();
++    let keeper = Keypair::new();
++    for kp in [&alice, &bob, &keeper] { e.svm.airdrop(&kp.pubkey(), 1_000_000_000).unwrap(); }
++    let pv_vault_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_SIZE);
++    let pv_vault = pv_vault_kp.pubkey();
++    let (pv_pda, pv_bump) = Address::find_program_address(&[b"pvlt", pv_vault.as_ref()], &pv_prog);
++    let pv_pfl = create_prog_acc(&mut e.svm, &e.prog_id, PFL_SIZE);
++    e.portfolios.push(pv_pfl);
++    let pv_fee_tok = create_tok_acc(&mut e.svm, &e.mint, &pv_pda, 0);
++    let alice_tok = create_tok_acc(&mut e.svm, &e.mint, &alice.pubkey(), 10_000 * POS_SCALE);
++    let bob_tok = create_tok_acc(&mut e.svm, &e.mint, &bob.pubkey(), POS_SCALE);
++    let keeper_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), 0);
++    let alice_rec_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
++    let bob_rec_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
++    let (alice_rec, bob_rec) = (alice_rec_kp.pubkey(), bob_rec_kp.pubkey());
++    let mut init = ix_init_pv_vault(pv_prog, pv_vault, e.payer.pubkey(), e.dex, pv_pfl, pv_pda, pv_fee_tok,
++        e.prog_id, amm_prog, pv_bump, 0, 20_000 * POS_SCALE, POS_SCALE, &[m_id]);
++    init.data.extend_from_slice(&DELAY.to_le_bytes());
++    send_ok(&mut e.svm, init, &e.payer, &[&e.payer, &pv_vault_kp]);
++    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv_mkts(pv_prog, pv_vault, alice_rec, alice.pubkey(), alice_tok,
++        e.dex, pv_pfl, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 10_000 * POS_SCALE, &[])),
++        &e.payer, &[&e.payer, &alice, &alice_rec_kp]);
++    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv_mkts(pv_prog, pv_vault, bob_rec, bob.pubkey(), bob_tok,
++        e.dex, pv_pfl, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, POS_SCALE, &[])),
++        &e.payer, &[&e.payer, &bob, &bob_rec_kp]);
++    let alice_sh = read_u64(&e.svm, &alice_rec, PVR_SHARES);
++    let bob_sh = read_u64(&e.svm, &bob_rec, PVR_SHARES);
++    assert_eq!((alice_sh, bob_sh), (10_000 * POS_SCALE - 1_000, POS_SCALE));
++
++    // ---- Vault-owned OracleAmm, then a taker opens 100 units long => the AMM is SHORT 100 units ----
++    let pv_amm_kp = create_prog_acc_kp(&mut e.svm, &amm_prog, ORACLE_AMM_SIZE);
++    let pv_amm = pv_amm_kp.pubkey();
++    send_ok(&mut e.svm, ix_init_oracle_amm(amm_prog, pv_amm, pv_pfl, e.prog_id, feed, m, adp, 0, 1, m_id, 5, 2, 7, 5,
++        10_000, 200 * POS_SCALE, 200 * POS_SCALE, 20_000, 60, 100, Some(fid)), &e.payer, &[&e.payer, &pv_amm_kp]);
++    send_ok(&mut e.svm, ix_set_pv_matcher(pv_prog, pv_vault, e.payer.pubkey(), pv_pfl, pv_pda, e.prog_id, Some(pv_amm), None),
++        &e.payer, &[&e.payer, &pv_vault_kp]);
++    let taker = e.create_trader(20_000 * POS_SCALE, 10_000 * POS_SCALE);
++    // `mode` 0 opens a long (limit above spot). `mode` 1 is the long taker's reduce-only close (limit below
++    // spot), served by the AMM's always-on reducing quote.
++    let trade = |e: &BoringEnv, mode: u8, units: u64| -> Instruction {
++        ix_trade_with_matcher(e.prog_id, e.dex, m, taker.pfl, taker.kp.pubkey(), pv_pfl, amm_prog, pv_amm, Some(feed), mode,
++            true, units * POS_SCALE, if mode == 0 { 102 * POS_SCALE } else { 98 * POS_SCALE })
++    };
++    let refresh = |e: &mut BoringEnv, pfl: Address| {
++        send_ok(&mut e.svm, ix_refresh_leg(e.prog_id, e.dex, m, pfl, false), &e.payer, &[&e.payer]);
++    };
++    crank(&mut e, 1);
++    let ix_open = trade(&e, 0, 100);
++    send_ok(&mut e.svm, ix_open, &e.payer, &[&e.payer, &taker.kp]);
++    refresh(&mut e, pv_pfl);
++    assert!(read_u64(&e.svm, &pv_pfl, 104) > 0, "vault portfolio carries IM for the 100-unit short");
++
++    // ---- Bob queues 1 dust share and never acts again. Alice queues 60% and arms the AMM exit ----
++    let req = |owner: Address, rec: Address, shares: u64| -> Instruction {
++        ix_request_withdraw_pv(pv_prog, pv_vault, rec, owner, pv_pfl, e.prog_id, shares, &[m])
++    };
++    send_ok(&mut e.svm, ix_request_withdraw_pv(pv_prog, pv_vault, bob_rec, bob.pubkey(), pv_pfl, e.prog_id, 1, &[m]),
++        &e.payer, &[&e.payer, &bob]);
++    let alice_req = alice_sh / 10 * 6;
++    send_ok(&mut e.svm, req(alice.pubkey(), alice_rec, alice_req), &e.payer, &[&e.payer, &alice]);
++    assert_eq!(read_u64(&e.svm, &pv_vault, PV_TOTAL_PENDING_SHARES), alice_req + 1);
++    let unlock = read_u64(&e.svm, &bob_rec, PVR_WITHDRAW_UNLOCK_SLOT);
++    let op7 = ix_request_vault_amm_exit(pv_prog, pv_vault, pv_pfl, pv_pda, amm_prog, pv_amm);
++    let op8 = || ix_cancel_vault_amm_exit(pv_prog, pv_vault, pv_pfl, pv_pda, amm_prog, pv_amm);
++    send_ok(&mut e.svm, op7, &e.payer, &[&e.payer]);
++    assert!(read_u64(&e.svm, &pv_amm, AMM_EXIT_REQUEST_SLOT) > 0, "Op 7 armed the AMM exit");
++    // #189 regression: Op 8 fails while Alice's (and Bob's) request is queued.
++    send_err_custom(&mut e.svm, op8(), &e.payer, &[&e.payer], 515, "#189: Op 8 fails while Alice's request is queued");
++
++    // Op 9 account list == Op 3 account list, but NOBODY signs for the receipt owner.
++    let settle = |e: &BoringEnv, owner: Address, rec: Address, dest: Address| -> Instruction {
++        let open = read_u64(&e.svm, &pv_pfl, 104) != 0;
++        let mut ix = if open {
++            ix_withdraw_pv_open(pv_prog, pv_vault, rec, owner, dest, e.dex, pv_pfl, pv_pda, e.mint, e.dex_vault,
++                TOKEN_PROGRAM_ID, e.prog_id, 0, &[m], pv_amm, &[feed])
++        } else {
++            ix_withdraw_pv_mkts(pv_prog, pv_vault, rec, owner, dest, e.dex, pv_pfl, pv_pda, e.mint, e.dex_vault,
++                TOKEN_PROGRAM_ID, e.prog_id, 0, &[])
++        };
++        ix.accounts[2].is_signer = false;
++        ix.data = vec![9];
++        ix
++    };
++    // Not matured yet: the permissionless path is closed before `withdrawUnlockSlot` (514).
++    let early = settle(&e, bob.pubkey(), bob_rec, bob_tok);
++    // Asserted after the symptom below, so a vault without Op 9 still runs through the pinned-exit state.
++    e.svm.expire_blockhash();
++    let early_tx = Transaction::new(&[&keeper], Message::new(&[early], Some(&keeper.pubkey())), e.svm.latest_blockhash());
++    let early_res = format!("{:?}", e.svm.send_transaction(early_tx).map(|_| ()).map_err(|f| f.err));
++
++    // ---- Unwind: the taker closes all 100 units against the reduce-only AMM, then the cooldown elapses ----
++    crank(&mut e, 1);
++    refresh(&mut e, pv_pfl);
++    let ix_close = trade(&e, 1, 100);
++    send_ok(&mut e.svm, ix_close, &e.payer, &[&e.payer, &taker.kp]);
++    while e.slot < unlock { crank(&mut e, 2); }
++    crank(&mut e, 1);
++    assert_eq!(read_u64(&e.svm, &pv_pfl, 104), 0, "vault portfolio is flat after the unwind");
++
++    // Alice is paid through the normal signed Op 3.
++    let a0 = token_amount(&e.svm, &alice_tok);
++    send_ok(&mut e.svm, ix_withdraw_pv_mkts(pv_prog, pv_vault, alice_rec, alice.pubkey(), alice_tok, e.dex, pv_pfl, pv_pda,
++        e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, alice_req, &[]), &e.payer, &[&e.payer, &alice]);
++    let alice_paid = token_amount(&e.svm, &alice_tok) - a0;
++    assert!(alice_paid > 0);
++    assert_eq!(read_u64(&e.svm, &pv_vault, PV_TOTAL_PENDING_SHARES), 1, "only Bob's dust share is still queued");
++
++    // #194 symptom: Bob's 1 share blocks Op 8 (515) and the AMM stays reduce-only (new long -> 600).
++    send_err_custom(&mut e.svm, op8(), &e.payer, &[&e.payer], 515, "Bob's dust share blocks Op 8");
++    let ix_long = trade(&e, 0, 10);
++    send_err_custom(&mut e.svm, ix_long, &e.payer, &[&e.payer, &taker.kp], 600, "AMM is reduce-only while the exit is armed");
++    println!("       [t96] SYMPTOM: Alice paid, only Bob's 1 share queued: Op 8 -> 515, new long -> 600");
++    assert!(early_res.contains("Custom(514)"), "Op 9 before the unlock slot must fail 514, got: {early_res}");
++
++    // The keeper cannot redirect the payout: `destTok.owner` must be the receipt owner (111), and the
++    // `owner` account must be the receipt owner (111). A foreign mint is rejected too (112).
++    let steal = settle(&e, bob.pubkey(), bob_rec, keeper_tok);
++    send_err_custom(&mut e.svm, steal, &keeper, &[&keeper], 111, "Op 9 payout to the keeper");
++    let steal2 = settle(&e, keeper.pubkey(), bob_rec, keeper_tok);
++    send_err_custom(&mut e.svm, steal2, &keeper, &[&keeper], 111, "Op 9 with a foreign owner account");
++    // M05: wrong `owner` wallet (keeper) paired with Bob's VALID quote token account `bob_tok` -> 111.
++    // `destTok.owner == receipt.owner` holds here, so only the `receipt.owner == owner` guard rejects it.
++    let wrong_wallet = settle(&e, keeper.pubkey(), bob_rec, bob_tok);
++    send_err_custom(&mut e.svm, wrong_wallet, &keeper, &[&keeper], 111, "Op 9 wrong owner wallet with valid destTok (M05)");
++    // Missing/uninitialized payout account fails 505 (`VErr.feeTokBad`), not 111/112.
++    let missing_dest = settle(&e, bob.pubkey(), bob_rec, Address::new_unique());
++    send_err_custom(&mut e.svm, missing_dest, &keeper, &[&keeper], 505, "Op 9 missing payout account");
++    let other_mint = Address::new_unique();
++    let bob_other_tok = create_tok_acc(&mut e.svm, &other_mint, &bob.pubkey(), 0);
++    let wrong_mint = settle(&e, bob.pubkey(), bob_rec, bob_other_tok);
++    send_err_custom(&mut e.svm, wrong_mint, &keeper, &[&keeper], 112, "Op 9 payout in a foreign mint");
++    // Alice has no queued request left: nothing to settle (512).
++    let none = settle(&e, alice.pubkey(), alice_rec, alice_tok);
++    send_err_custom(&mut e.svm, none, &keeper, &[&keeper], 512, "Op 9 without a queued request");
++
++    // ---- Fix: the keeper settles Bob's matured share. Bob signs nothing and is paid on HIS token account ----
++    let (b0, k0) = (token_amount(&e.svm, &bob_tok), token_amount(&e.svm, &keeper_tok));
++    let cap = read_u64(&e.svm, &bob_rec, PVR_EXIT_CAP_PAYOUT);
++    let tot_sh0 = read_u64(&e.svm, &pv_vault, PV_TOTAL_SHARES);
++    let ok = settle(&e, bob.pubkey(), bob_rec, bob_tok);
++    assert!(ok.accounts.iter().all(|a| !a.is_signer), "Op 9 carries no account signature");
++    send_ok(&mut e.svm, ok, &keeper, &[&keeper]);
++    let bob_paid = token_amount(&e.svm, &bob_tok) - b0;
++    assert_eq!(bob_paid, cap, "Bob is paid min(live, exitCapPayout) on his own token account");
++    assert_eq!(token_amount(&e.svm, &keeper_tok), k0, "the keeper receives nothing");
++    assert_eq!(read_u64(&e.svm, &bob_rec, PVR_SHARES), bob_sh - 1);
++    assert_eq!(read_u64(&e.svm, &bob_rec, PVR_PENDING_WITHDRAW_SHARES), 0);
++    assert_eq!(read_u64(&e.svm, &pv_vault, PV_TOTAL_SHARES), tot_sh0 - 1);
++    assert_eq!(read_u64(&e.svm, &pv_vault, PV_TOTAL_PENDING_SHARES), 0);
++
++    // Op 8 now succeeds and a fresh 10-unit long is admitted.
++    send_ok(&mut e.svm, op8(), &e.payer, &[&e.payer]);
++    assert_eq!(read_u64(&e.svm, &pv_amm, AMM_EXIT_REQUEST_SLOT), 0, "Op 8 cleared the AMM exit");
++    crank(&mut e, 1);
++    let ix_long2 = trade(&e, 0, 10);
++    send_ok(&mut e.svm, ix_long2, &e.payer, &[&e.payer, &taker.kp]);
++
++    // ---- Guard coverage for Op 9 (M07 same-slot NAV guard with open legs, M06 lockup, M10 receipt.vault,
++    //      M09 exit-cap payout limit, and M05 full-receipt rent refund to owner) ----
++    // M07: `pv_vault` has lockup 0 and open legs (`totalIm > 0`). Bob queues 1 share, waits for unlock, then
++    // tops up in the same slot -> lockup 0 passes, unlock passes, ONLY the same-slot guard rejects with 501.
++    refresh(&mut e, pv_pfl);
++    assert!(read_u64(&e.svm, &pv_pfl, 104) > 0, "pv_vault carries open-leg IM for M07");
++    send_ok(&mut e.svm, ix_request_withdraw_pv(pv_prog, pv_vault, bob_rec, bob.pubkey(), pv_pfl, e.prog_id, 1, &[m]),
++        &e.payer, &[&e.payer, &bob]);
++    let unlock2 = read_u64(&e.svm, &bob_rec, PVR_WITHDRAW_UNLOCK_SLOT);
++    while e.slot < unlock2 { crank(&mut e, 2); }
++    crank(&mut e, 1);
++    refresh(&mut e, pv_pfl);
++    let bob_top_tok = create_tok_acc(&mut e.svm, &e.mint, &bob.pubkey(), POS_SCALE);
++    let ix_topup = ix_deposit_pv_open(pv_prog, pv_vault, bob_rec, bob.pubkey(), bob_top_tok, e.dex, pv_pfl,
++        e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, POS_SCALE, &[m], pv_amm, &[feed]);
++    send_ok(&mut e.svm, ix_topup, &e.payer, &[&e.payer, &bob]);
++    let same_slot = settle(&e, bob.pubkey(), bob_rec, bob_tok);
++    send_err_custom(&mut e.svm, same_slot, &keeper, &[&keeper], 501, "Op 9 same-slot deposit with open legs (M07)");
++    // Next slot: same-slot guard passes and Op 9 succeeds with open legs.
++    crank(&mut e, 1);
++    refresh(&mut e, pv_pfl);
++    let ok_open = settle(&e, bob.pubkey(), bob_rec, bob_tok);
++    send_ok(&mut e.svm, ok_open, &keeper, &[&keeper]);
++    assert_eq!(read_u64(&e.svm, &pv_vault, PV_TOTAL_PENDING_SHARES), 0);
++
++    // Second vault (`lockup = 20`, `delay = 5`, flat) for M06, M10, M09, and full-receipt rent refund.
++    let carol = Keypair::new();
++    let dave = Keypair::new();
++    for kp in [&carol, &dave] { e.svm.airdrop(&kp.pubkey(), 1_000_000_000).unwrap(); }
++    let pv_vault2_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_SIZE);
++    let pv_vault2 = pv_vault2_kp.pubkey();
++    let (pv_pda2, pv_bump2) = Address::find_program_address(&[b"pvlt", pv_vault2.as_ref()], &pv_prog);
++    let pv_pfl2 = create_prog_acc(&mut e.svm, &e.prog_id, PFL_SIZE);
++    e.portfolios.push(pv_pfl2);
++    let pv_fee_tok2 = create_tok_acc(&mut e.svm, &e.mint, &pv_pda2, 0);
++    let carol_tok = create_tok_acc(&mut e.svm, &e.mint, &carol.pubkey(), 1_000 * POS_SCALE);
++    let dave_tok = create_tok_acc(&mut e.svm, &e.mint, &dave.pubkey(), 1_000 * POS_SCALE);
++    let carol_rec_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
++    let dave_rec_kp = create_prog_acc_kp(&mut e.svm, &pv_prog, PV_REC_SIZE);
++    let (carol_rec, dave_rec) = (carol_rec_kp.pubkey(), dave_rec_kp.pubkey());
++    let mut init2 = ix_init_pv_vault(pv_prog, pv_vault2, e.payer.pubkey(), e.dex, pv_pfl2, pv_pda2, pv_fee_tok2,
++        e.prog_id, amm_prog, pv_bump2, 20, 0, POS_SCALE, &[m_id]);
++    init2.data.extend_from_slice(&5u64.to_le_bytes());
++    send_ok(&mut e.svm, init2, &e.payer, &[&e.payer, &pv_vault2_kp]);
++    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv_mkts(pv_prog, pv_vault2, carol_rec, carol.pubkey(), carol_tok,
++        e.dex, pv_pfl2, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 1_000 * POS_SCALE, &[])),
++        &e.payer, &[&e.payer, &carol, &carol_rec_kp]);
++    send_ok(&mut e.svm, with_fresh_pv_receipt(ix_deposit_pv_mkts(pv_prog, pv_vault2, dave_rec, dave.pubkey(), dave_tok,
++        e.dex, pv_pfl2, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 1_000 * POS_SCALE, &[])),
++        &e.payer, &[&e.payer, &dave, &dave_rec_kp]);
++    let carol_sh = read_u64(&e.svm, &carol_rec, PVR_SHARES);
++    send_ok(&mut e.svm, ix_request_withdraw_pv(pv_prog, pv_vault2, carol_rec, carol.pubkey(), pv_pfl2, e.prog_id, carol_sh, &[]),
++        &e.payer, &[&e.payer, &carol]);
++    let settle2 = |e: &BoringEnv, owner: Address, rec: Address, dest: Address| -> Instruction {
++        let mut ix = ix_withdraw_pv_mkts(pv_prog, pv_vault2, rec, owner, dest, e.dex, pv_pfl2, pv_pda2,
++            e.mint, e.dex_vault, TOKEN_PROGRAM_ID, e.prog_id, 0, &[]);
++        ix.accounts[2].is_signer = false;
++        ix.data = vec![9];
++        ix
++    };
++    // M06: advance 6 slots -> past 5-slot withdrawDelaySlots, still inside 20-slot lockupSlots (flat vault -> M07 does not fire).
++    crank(&mut e, 6);
++    let s2_lockup = settle2(&e, carol.pubkey(), carol_rec, carol_tok);
++    send_err_custom(&mut e.svm, s2_lockup, &keeper, &[&keeper], 501,
++        "Op 9 inside lockupSlots after withdrawDelaySlots elapsed (M06)");
++    // Advance past lockup too.
++    crank(&mut e, 20);
++    // M10: pass vault2's receipt (`carol_rec`) to Op 9 targeting `pv_vault` -> 506 (`VErr.vaultMismatch`).
++    refresh(&mut e, pv_pfl);
++    let wrong_vault = settle(&e, carol.pubkey(), carol_rec, carol_tok);
++    send_err_custom(&mut e.svm, wrong_vault, &keeper, &[&keeper], 506, "Op 9 foreign-vault receipt (M10)");
++    // M05 on a full-receipt close: keeper wallet + Carol's valid token account -> 111.
++    let s2_wrong_wallet = settle2(&e, keeper.pubkey(), carol_rec, carol_tok);
++    send_err_custom(&mut e.svm, s2_wrong_wallet, &keeper, &[&keeper], 111,
++        "Op 9 wrong owner wallet on full receipt close (M05)");
++    // M09: raise vault2 NAV by +50% after Carol's request -> Op 9 must cap payout at `exitCapPayout < live`.
++    let gift2 = read_u64(&e.svm, &pv_pfl2, 88) / 2;
++    let gift_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), gift2);
++    send_ok(&mut e.svm, ix_deposit_collateral(e.prog_id, e.dex, pv_pfl2, keeper.pubkey(), gift_tok,
++        e.mint, e.dex_vault, TOKEN_PROGRAM_ID, gift2), &keeper, &[&keeper]);
++    let carol_cap = read_u64(&e.svm, &carol_rec, PVR_EXIT_CAP_PAYOUT);
++    let carol_live = (carol_sh as u128 * read_u64(&e.svm, &pv_pfl2, 88) as u128
++        / read_u64(&e.svm, &pv_vault2, PV_TOTAL_SHARES) as u128) as u64;
++    assert!(carol_live > carol_cap, "vault2 NAV gain must push live payout above exitCapPayout for M09");
++    let c_tok0 = token_amount(&e.svm, &carol_tok);
++    let c_lam0 = e.svm.get_account(&carol.pubkey()).unwrap().lamports;
++    let c_rec_lam0 = e.svm.get_account(&carol_rec).unwrap().lamports;
++    assert!(c_rec_lam0 > 0);
++    let s2_ok = settle2(&e, carol.pubkey(), carol_rec, carol_tok);
++    send_ok(&mut e.svm, s2_ok, &keeper, &[&keeper]);
++    let carol_paid = token_amount(&e.svm, &carol_tok) - c_tok0;
++    assert_eq!(carol_paid, carol_cap, "Op 9 exit-cap limit caps payout after NAV gain (M09)");
++    assert_eq!(e.svm.get_account(&carol.pubkey()).unwrap().lamports, c_lam0 + c_rec_lam0,
++        "full Op 9 settle refunds closed receipt rent to receipt owner");
++    assert_eq!(e.svm.get_account(&carol_rec).map(|a| a.lamports).unwrap_or(0), 0, "emptied receipt is closed");
++    println!("       [t96] #194: Alice paid {}, keeper settled Bob's dust share (paid {} to Bob), Op 8 reopened the AMM; guards M05/M06/M07/M09/M10 + 505 + rent refund PASSED (carol cap {} < live {})",
++        alice_paid, bob_paid, carol_cap, carol_live);
++}
++
+ /// 74. Issue #52 #1/#2 + Issue #56 #1/#2/#13a clean-room regressions (vault same-slot gate, 20% IM cap on
+ ///     WithdrawVault, stale traded-leg bypass removal, sub-bps vol storage, calm-drift re-sync).
+ ///     (#56 #3b is asserted in test 39 / Atk 6b; #13b ceil spreads and #16 clamp are covered by the Lean proofs.)
+@@ -19662,6 +19989,14 @@ mod tests {
+         test_69_vault_amm_cooldown_and_reward_counters(&e, &adp, &pv, &oamm);
+     }
+     #[test]
++    fn boring_96_vault_dust_pending_permissionless_settle_reopens_amm() {
++        let e = load_elf("percolator.so");
++        let adp = load_elf("oracle_adapter.so");
++        let pv = load_elf("percolator_vault.so");
++        let oamm = load_elf("oracle_amm_matcher.so");
++        test_96_vault_dust_pending_permissionless_settle_reopens_amm(&e, &adp, &pv, &oamm);
++    }
++    #[test]
+     fn boring_74_vault_amm_52_56_fixes() {
+         let e = load_elf("percolator.so");
+         let adp = load_elf("oracle_adapter.so");
