@@ -104,7 +104,7 @@ The tests are the e2e rows of `e2e/feedrelay-e2e.ts` (main), `e2e/feedrelay-long
 
 ## Premium funding: FundingRelay mode (mode 1) [V = verified at d8dee78]
 
-Premium-based funding instead of the OracleAdapter's flat `fundingBpsPerStep`. Toly's Core (at the pins above) needs no change.
+Premium-based funding with a multiplier, a carry and a hold gate. Toly's Core (at the pins above) needs no change. Since the fix for percolator-lean#412 the release oracle_adapter also charges the trade premium (`premiumFunding`, multiplier 1, no carry); before, it charged a flat `fundingBpsPerStep` in the direction of the last price difference.
 
 ### What Core already gives [V]
 - Op 4 `UpdateOracle` (SO:179-258): the market's birth-set `oracleAuth` signs `(newPrice u64@1, fundSign u8@9, fund u64@10)`. At d8dee78 `fund` is in whole price units (`fundE6`); at the release pin (`release-src/core-406-1223`, upstream issue #406) it is in K units, 1/10,000 price unit (`fundK`), so the relay sends `fundE6 * K_SCALE` (`checkedMul64`, FR:2426). The bullets below state the d8dee78 rule in price units; at the release pin the same rule holds in K units, and `relay_fundK_le_core_cap` (FeedRelayVerify.lean) proves that an amount within the price-unit cap is within the K-unit cap.
@@ -602,12 +602,12 @@ A row is true as stated or it is deleted. `e2e/feedrelay-*.ts` are not in this s
 
 ### Conflict with Toly's AMM liquidity [V]
 - `OracleAmmMatcher` pins `mkt.oracleAuth` to the OracleAdapter PDA by sha256 (OAM:540-566, :719-724). `PercolatorVault` builds on OAM slots and rejects Custom feeds (PV:530, 583, 820).
-- So a **relay-as-oracleAuth market cannot use Toly's AMM, nor an Earn vault whose matcher is that AMM** (another matcher: §Known conflict). On launcher markets, premium funding and Toly's AMM liquidity are mutually exclusive per market.
+- So a **relay-as-oracleAuth market cannot use Toly's AMM, nor an Earn vault whose matcher is that AMM** (another matcher: §Known conflict). On launcher markets, the relay's premium funding and Toly's AMM liquidity are mutually exclusive per market.
 - **Reversible default (keeps current product behaviour where it exists):**
-  - majors with Toly AMM/Earn use the OracleAdapter class (flat `fundingBpsPerStep`, clamped by `fundCap` and 0 when the mark equals the adapter's feed price (OA:669); funding sign follows the mark-vs-spot gap, so it already acts as a crude premium);
+  - majors with Toly AMM/Earn use the OracleAdapter class (at the release pin: funding from the same trade premium for every slot since the last update, `fundingBpsPerStep` above 0 turns it on);
   - long-tail / own-maker launcher markets use the relay class with premium funding.
 - **dep K5 (new sub-item K5b)**: whether majors should give up Toly AMM for premium funding.
-- An upstream OracleAdapter premium mode would allow both. That is Toly's repo: draft only, Needs Khubair.
+- Our release oracle_adapter has a premium mode since percolator-lean#412, so a market with Toly's AMM gets premium funding too. Upstream does not have it.
 
 ### Funding model theorems F1-F5 (carry-free model; no lemma links it to the code)
 The theorems below are about the pure `Nat` model `relayRate`, `relayFund` (definitions verbatim below); `relayFund`'s `capCore` is a free parameter, so F1 bounds the model's payment by whatever cap is passed, not by Core's cap. The model has NO stored carry, NO netting of an accrual against a carry, NO premium averaging and NO reserve. No lemma links it to `handleCrank`. They state nothing about what the relay sends on chain; that is the Funding amount and Carry text above. Link lemmas (`fundSplitU_eq`, `gateRefusesU_eq`, `pricePlanU_eq`, `ewmaBlendU64_eq`, ...) relate runtime pieces to models, each under its own hypotheses (§Theorems scope).

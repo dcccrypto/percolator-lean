@@ -5,23 +5,20 @@ In the cases below that choice changes what it pays. Missing funding is money th
 All numbers are for SOL at $58, a funding cap of 5 bps per 8 hours, over 1,800 slots (about 12 minutes). They are pinned by
 `tools/scenario-harness/tests/funding_spacing_limits.rs`.
 
-1. **Noisy feeds on an oracle_adapter market.** The adapter takes the direction of each charge from the last price difference. When the feed jumps around,
-   charges in both directions cancel, and frequent cranks cancel more. SOL falls 580 price units a slot; the longs owe the cap (7,250,000 K units):
-
-   | noise per slot | cranked every slot | cranked every 30 slots |
-   |---|---|---|
-   | none | 99% | 99% |
-   | 0.1 bp | 99% | 99% |
-   | 0.5 bp | 20% | 93% |
-   | 2 bp | 5% | 32% |
-
-2. **A feed that publishes less often than the market is cranked.** The adapter charges only when the feed price differs from the mark. If the feed publishes
-   every 30 slots and cranks run every slot, about 1/30 of the funding is charged.
-3. **A FeedRelay market whose source moves faster than the per-update price limit.** The price uses the whole limit and nothing is left for funding. With the source
+1. **Premium decay, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark. Core rounds the stored premium down on every price
+   update, so with `decaySlots` above 0 each update takes off at least one unit (a millionth of the price), however short the gap. With `decaySlots` 9,000, a premium of 500 units is
+   gone after 500 updates in a row, and is still 442 after 900 slots with an update every 60 slots. Whoever owes funding can crank every slot to lower it. **Use `decaySlots` 0 on
+   oracle_adapter markets:** then the premium changes only with fills, and crank timing does not matter. A crank that the relay holds is not an update.
+   (Computed from `oraclePremium` in Core; the relay side is not pinned by a test.)
+2. **A market with no fills away from the mark pays no funding** beyond the base rate (`fundingCfg` bits 0-15). Fills at the mark, or without a trading fee, leave the premium as it is.
+3. **A long wait at a high cap, on oracle_adapter markets.** One update pays at most half of the largest price step; what is due beyond that is lost. That needs a wait of more than
+   36,000 x `maxMoveBps` / (cap in bps per 8 h) slots without any crank: 36,000 slots (4 hours) at 5 and 5, 720 slots at the launcher's extremes (2 and 100). Anyone can crank earlier.
+   Below a largest step of 2 price units there is no room for funding at all ($0.004 at 5 bps).
+4. **A FeedRelay market whose source moves faster than the per-update price limit.** The price uses the whole limit and nothing is left for funding. With the source
    jumping 6 bp between cranks (limit 100 bps), every-slot cranks pay 0 of 725 units and cranks every 30 slots pay 720. With a steady source they pay 720 and 712.
-4. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
-5. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
-6. **Premium funding on a FeedRelay market** (`mult` above 0). Core rounds the stored premium down on every price update, so each update takes off at least one unit
-   (a millionth of the price), however short the gap. With `decaySlots` 9,000, a premium of 500 units is gone after 500 updates in a row, and is still 442 after
-   900 slots with an update every 60 slots. Updates in every slot therefore lower premium funding. A crank that the relay holds is not an update.
-   (Computed from `oraclePremium` in Core, not pinned by a test.) The oracle_adapter does not use the premium.
+5. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
+6. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
+
+Fixed on oracle_adapter markets (percolator-lean#412): the adapter used to take the direction of each charge from the last price difference and to charge nothing at an unchanged price.
+On a noisy feed the charges cancelled (2 bp of noise: 5% of the cap cranked every slot, 32% every 30 slots), an extra crank before a price change erased the wait, and the last
+tick chose the payer. Now it charges the premium rate for every slot since the last update, before it moves the price.

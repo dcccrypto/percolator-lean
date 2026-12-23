@@ -20,7 +20,7 @@ fn write_feed(sc: &mut Scenario, feed: Address, price: u64) {
     sc.w.svm.set_account(feed, a).unwrap();
 }
 
-/// K units the longs pay over `SLOTS` slots on an oracle_adapter market at $58, cap 5 bps per 8 h. The feed falls 580 price units a slot plus
+/// K units the longs pay over `SLOTS` slots on an oracle_adapter market at $58, cap 5 bps per 8 h, trade premium +900 (above the cap). The feed falls 580 price units a slot plus
 /// uniform noise of up to `noise` units either way; the crank runs every `every` slots.
 fn adapter_paid(sc: &mut Scenario, noise: u64, every: u64, seed: u64) -> i128 {
     let (oa, cfg, feed) = (sc.w.load("core_oracle_adapter"), Keypair::new(), Keypair::new().pubkey());
@@ -39,6 +39,9 @@ fn adapter_paid(sc: &mut Scenario, noise: u64, every: u64, seed: u64) -> i128 {
     sc.w.deposit(a, 50_000).unwrap();
     sc.w.deposit(b, 50_000).unwrap();
     sc.w.trade(m, a, b, TRADE_OPEN, 10 * POS_SCALE).unwrap();
+    let mut acc = sc.w.svm.get_account(&mkt).unwrap();
+    acc.data[352..360].copy_from_slice(&((1u64 << 62) + 900).to_le_bytes()); // Market.premiumEwma, as fills would leave it
+    sc.w.svm.set_account(mkt, acc).unwrap();
     let (k0, p0) = (sc.w.mkt_u64(m, MKT_K_LONG) as i64 as i128, sc.w.mkt_u64(m, MKT_MARK_PRICE) as i128);
     let (mut r, mut f) = (Rng(seed), SOL);
     for i in 1..=SLOTS {
@@ -53,15 +56,15 @@ fn adapter_paid(sc: &mut Scenario, noise: u64, every: u64, seed: u64) -> i128 {
     moved - (sc.w.mkt_u64(m, MKT_K_LONG) as i64 as i128 - k0)
 }
 
-/// Limit 1. The adapter takes the direction from the last price difference, so on a noisy feed charges cancel, more with frequent cranks.
+/// Was a limit until percolator-lean#412: noise on the feed made charges cancel, more with frequent cranks. Now it changes nothing.
 #[test]
-fn limit_adapter_noisy_feed() {
-    run("limit-adapter-noisy-feed", file!(), Expect::Pass, &["core_percolator", "core_oracle_adapter"], |sc| {
+fn adapter_noisy_feed_pays_in_full() {
+    run("adapter-noisy-feed", file!(), Expect::Pass, &["core_percolator", "core_oracle_adapter"], |sc| {
         let cap = SOL as i128 * 5 * SLOTS as i128 / 72_000;
-        for (noise, want) in [(0u64, (7_183_887i128, 7_185_810i128)), (580, (7_174_917, 7_186_813)), (2_900, (1_453_788, 6_763_181)), (11_600, (383_615, 2_334_937))] {
+        for (noise, want) in [(0u64, (7_183_887i128, 7_185_810i128)), (580, (7_184_910, 7_186_813)), (2_900, (7_180_183, 7_182_123)), (11_600, (7_187_318, 7_189_327))] {
             let paid = |sc: &mut Scenario, every| (1..=4).map(|s| adapter_paid(sc, noise, every, s)).sum::<i128>() / 4;
             let got = (paid(sc, 1), paid(sc, 30));
-            println!("[limit 1] noise {noise}: longs pay {} K ({}% of the cap) cranked every slot, {} K ({}%) every 30 slots", got.0, got.0 * 100 / cap, got.1, got.1 * 100 / cap);
+            println!("[noise] {noise}: longs pay {} K ({}% of the cap) cranked every slot, {} K ({}%) every 30 slots", got.0, got.0 * 100 / cap, got.1, got.1 * 100 / cap);
             sc.expect_eq(&format!("noise {noise}: (every slot, every 30 slots)"), got, want);
         }
     });
