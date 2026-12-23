@@ -1,7 +1,7 @@
 name: fix405-relay
 on:
   push:
-    branches: ['ci/fix405-relay']
+    branches: ['ci/fix405-relay2']
 permissions:
   contents: read
 jobs:
@@ -10,13 +10,13 @@ jobs:
     timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 5f3d9be79bda79b5cf1240e5a9859b734718542b }
+        with: { ref: 303bbaa02369c844f080a3c3e2437cdeacb5a515 }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
           git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-          cd src/percolator-lean-a653dcf && git fetch -q origin c81aef006bdeb7b0054f3e63e0184729612b291f && git checkout -q c81aef006bdeb7b0054f3e63e0184729612b291f
+          cd src/percolator-lean-a653dcf && git fetch -q origin cd7c945bbed3524973c9ff49e7185271e2076577 && git checkout -q cd7c945bbed3524973c9ff49e7185271e2076577
           mkdir -p $HOME/leanmig/src && ln -s $PWD $HOME/leanmig/src/percolator-lean-a653dcf
       - run: |
           cd src/percolator-lean-a653dcf
@@ -27,9 +27,12 @@ jobs:
       - run: cd companions && lake build Companions.FeedRelayVerify 2>&1 | tail -30
       - run: |
           cd companions; ./make-variants-feedrelay.sh NoFar FarNoGain FarNoCost NoRoom 2>&1 | grep -vE "^ *[⚠ℹ✔]" | tail -30
-          python3 -I -B ci/gen-feedrelay-mutants.py one L2549MUL1 Companions/FeedRelay.lean > Companions/Variants/FML2549MUL1.lean
-          lake build Companions.Variants.FML2549MUL1 | tail -3
-          D=$HOME/leanmig/src/percolator-lean-a653dcf; LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" $D/.lake/packages/lean-svm/.lake/build/bin/lean-svm build Companions.Variants.FML2549MUL1 Companions.Variants.FML2549MUL1.entrypoint -o build/fm_L2549MUL1.so | tail -3
+          D=$HOME/leanmig/src/percolator-lean-a653dcf
+          for x in L2549MUL1 L2550IFF1 L2550IFT1 L2550CMP1 L2550LOG1 L2550MDC1; do
+            python3 -I -B ci/gen-feedrelay-mutants.py one $x Companions/FeedRelay.lean > Companions/Variants/FM$x.lean
+            lake build Companions.Variants.FM$x | tail -3
+            LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" $D/.lake/packages/lean-svm/.lake/build/bin/lean-svm build Companions.Variants.FM$x Companions.Variants.FM$x.entrypoint -o build/fm_$x.so | tail -3
+          done
           shasum -a 256 Companions/Variants/FR*.lean > build/variant-src.txt
       - if: always()
         uses: actions/upload-artifact@v4
