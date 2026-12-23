@@ -1091,7 +1091,7 @@ theorem handleDepositVault_spot_no_dilution
       have hReceipt : depositReceiptBranch vault receipt depositor
           (s.readU32 (dataPtr receipt + PvRecOff.magic)) s = .ok () s := by
         simp only [depositReceiptBranch, existing, Bool.false_eq_true, ↓reduceIte]
-        simp [bind_ok_iff, require_ok_iff, pubkeyEq_ok_iff, hreq_22, hreq_23, hreq_24]
+        simp [bind_ok_iff, require_ok_iff, pubkeyEq_ok_iff, hreq_23, hreq_24, hreq_25]
       let ready := s
   all_goals
     obtain ⟨minOut, hOpt, h⟩ := (do_bind_pure_ok_iff (by
