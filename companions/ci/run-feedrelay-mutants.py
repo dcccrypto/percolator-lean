@@ -156,7 +156,7 @@ def run_suite(mid, test, slot, tag):
 def do_e2e(mid, slot):
     if not os.path.exists(f'{WORK}/fm_{mid}.so'):
         return
-    ALL = {'main': 'feedrelay-e2e.ts', 'long': 'feedrelay-longrun-e2e.ts', 'atk': 'feedrelay-atk-r8-e2e.ts', 'id': 'feedrelay-identity-e2e.ts', 'cm': 'feedrelay-crankmath-e2e.ts', 'ex': 'feedrelay-extra-e2e.ts'}
+    ALL = {'main': 'feedrelay-e2e.ts', 'long': 'feedrelay-longrun-e2e.ts', 'atk': 'feedrelay-atk-r8-e2e.ts', 'id': 'feedrelay-identity-e2e.ts', 'cm': 'feedrelay-crankmath-e2e.ts', 'ex': 'feedrelay-extra-e2e.ts', 'gd': 'feedrelay-guards-e2e.ts'}
     for tag in SUITES:
         test = ALL[tag]
         for attempt in (1, 2):
