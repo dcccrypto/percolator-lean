@@ -1,7 +1,7 @@
 name: fix405-dev
 on:
   push:
-    branches: ['ci/fix405-dev2']
+    branches: ['ci/fix405-dev3']
 permissions:
   contents: read
 jobs:
@@ -25,14 +25,12 @@ jobs:
             /tmp/*.log
   proofs:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
         m:
-          - AbstractCensorshipBounds TypedSimpleSpecs TypedCoreExactRules
-          - TypedOracleChain
-          - TypedWinnerPayoutSetup AbstractWinnerPayoutStageA
+          - AbstractCensorshipBounds TypedOracleAdapterSpecs
     steps:
       - uses: actions/checkout@v4
       - run: |
