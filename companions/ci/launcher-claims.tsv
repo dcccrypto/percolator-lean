@@ -1,191 +1,196 @@
 file	line	status	evidence	words	text
-Companions/Launcher.lean	110	section	-	-	/-! ## Canonical oracle terms -/
-Companions/Launcher.lean	123	section	-	-	/-! ## Canonical mark terms -/
-Companions/Launcher.lean	248	section	-	-	/-! ## Fee split model -/
-Companions/Launcher.lean	379	section	-	-	/-! ## Distribute plan -/
-Companions/Launcher.lean	677	section	-	-	/-! ## Runtime helpers -/
-Companions/Launcher.lean	678	section	-	-	/-! ## Mark state -/
-Companions/Launcher.lean	703	section	-	-	/-! ## Reading classes -/
-Companions/Launcher.lean	1312	section	-	-	/-! ## Market identity -/
-Companions/Launcher.lean	1893	section	-	-	/-! ## Instructions -/
-Companions/Launcher.lean	2249	section	-	-	/-! ## Oracle reading by class -/
+Companions/Launcher.lean	114	section	-	-	/-! ## Canonical oracle terms -/
+Companions/Launcher.lean	127	section	-	-	/-! ## Canonical mark terms -/
+Companions/Launcher.lean	252	section	-	-	/-! ## Fee split model -/
+Companions/Launcher.lean	383	section	-	-	/-! ## Distribute plan -/
+Companions/Launcher.lean	686	section	-	-	/-! ## Runtime helpers -/
+Companions/Launcher.lean	687	section	-	-	/-! ## Mark state -/
+Companions/Launcher.lean	712	section	-	-	/-! ## Reading classes -/
+Companions/Launcher.lean	1321	section	-	-	/-! ## Market identity -/
+Companions/Launcher.lean	1912	section	-	-	/-! ## Instructions -/
+Companions/Launcher.lean	2268	section	-	-	/-! ## Oracle reading by class -/
 Companions/Launcher.lean	2	header	-	-	Companions.Launcher
-Companions/Launcher.lean	3	header	-	-	Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (`percolator-lean` d8dee78), in the style
+Companions/Launcher.lean	3	header	-	-	Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (pin `percolator-lean` a653dcf), in the style
 Companions/Launcher.lean	4	header	-	-	of his companions (`RewardModule`, `InsuranceModule`, `EwmaOracle`).
 Companions/Launcher.lean	6	header	-	-	Instructions (1-byte opcode, `dispatch` at the end of this file): 0 `InitLauncher`, 1 `LaunchMarket`, 2 `Distribute`,
 Companions/Launcher.lean	7	header	-	-	3 `Activate`, 4 `BindVault`, 5 `RegisterFeed`, 6 `RetireFeed`, 7 `Unverify`, 8 `RefreshFeed`, 9 `UnverifyMark`. Each is a
 Companions/Launcher.lean	8	header	client/launcher.ts	-	`handle*` function below. Account lists and instruction data: the builders in client/launcher.ts.
-Companions/Launcher.lean	10	header	-	-	Core facts the design uses (d8dee78, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
+Companions/Launcher.lean	10	header	-	-	Core facts the design uses (a653dcf, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
 Companions/Launcher.lean	11	header	-	-	trade fees are credited to `Market.rewardAccrued` (Core/Kernels.lean:857-860); Op 21 `ClaimReward` is signed by
-Companions/Launcher.lean	12	header	-	-	`rewardRecipient` (Core/VaultOps.lean:243-272). `LaunchMarket` sets `rewardRecipient` to the PDA `["lspl", record, bump]` of
-Companions/Launcher.lean	13	header	-	-	this program, and `Distribute` splits `rewardAccrued` with the `plan*` functions.
-Companions/Launcher.lean	15	header	-	-	Reading this file (lane lean-launcher-fix16):
-Companions/Launcher.lean	16	header	-	-	- The claims of this file are its theorem statements. A theorem's docstring is its label: `THEOREM <id>` or `Lemma`, the name,
-Companions/Launcher.lean	17	header	-	-	and a MODEL-LEVEL tag where it applies. The kernel checks the statements; CI builds the module (`lake build Companions`,
-Companions/Launcher.lean	18	header	ci/axioms.sh	-	refusing `sorry`) and runs ci/axioms.sh (standard axioms).
-Companions/Launcher.lean	19	header	ci/launcher_claims.py	-	- MODEL-LEVEL: a tag that ci/launcher_claims.py computes from the call graph; its docstring (item 2) is the rule. Handlers here:
-Companions/Launcher.lean	20	header	-	-	`entrypoint`, and each launcher function named `Launcher.<name>`, or reached through `open Companions.Launcher`, in a file of the
-Companions/Launcher.lean	21	header	ci/launcher_claims.py	-	list OTHER in ci/launcher_claims.py (the checker computes the set). Untagged
-Companions/Launcher.lean	22	header	-	-	theorems include some that name Nat / Int / Prop definitions or structures that no handler reaches; the tag does not mark those.
-Companions/Launcher.lean	23	header	-	-	- The other comments in this file are layout tags (`-- u64`, `-- Pubkey`), magic-string decodes, one `Op N` line per
-Companions/Launcher.lean	24	header	-	-	handler and ten section titles (`! ## Title `). A section title is a Lean command: deleting one changed the ELF hash
-Companions/Launcher.lean	25	header	ci/launcher_claims.py e2e/out/launcher-r14-moddoc-elf.txt	-	in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI and writes
-Companions/Launcher.lean	26	header	ci/launcher-claims.tsv	-	ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
-Companions/Launcher.lean	27	header	e2e/launcher-*-e2e.ts e2e/launcher-e2e.ts	-	- Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts). Their
-Companions/Launcher.lean	28	header	ci/elf-hashes.txt e2e/out/launcher-r*-summary.txt	-	run results are the lines of e2e/out/launcher-r*-summary.txt; the pinned ELF is ci/elf-hashes.txt; each line names its own ELF
-Companions/Launcher.lean	29	header	ci/check-launcher-identity-native.lean	-	where the harness printed one. The native identity cases (ci/check-launcher-identity-native.lean) and their mutants run in CI
-Companions/Launcher.lean	30	header	ci/check-identity-mutants.sh ci/check-launcher-client-mutants.sh	-	(ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
-Companions/Launcher.lean	31	header	e2e/launcher-client16-unit.ts	-	the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
-Companions/Launcher.lean	32	header	e2e/out/launcher-r16-summary.txt	-	e2e/out/launcher-r16-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
-Companions/Launcher.lean	33	header	-	-	native cases and no e2e row; the chain's size and magic conjuncts have native cases and no mutant, and
-Companions/Launcher.lean	34	header	-	-	the client has mutants cl_nosize and cl_nomagic (make-client-mutants-launcher.sh).
-Companions/Launcher.lean	35	header	-	-	- The design history (v2-v10, council rounds r1-r16): the git log of this file.
-client/launcher.ts	108	reason	-	-	initLauncher: feedOwners length above 3
-client/launcher.ts	167	reason	-	-	activate v7: 1 or 2 legs
-client/launcher.ts	245	reason	-	-	leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}
-client/launcher.ts	246	reason	-	-	leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner
-client/launcher.ts	248	reason	-	-	leg ${f.key.toBase58()} fails the Full PriceUpdateV2 read (data under 133 bytes, discriminator, or verification level not Full)
-client/launcher.ts	249	reason	-	-	leg ${f.key.toBase58()} has another feed id
-client/launcher.ts	251	reason	-	-	leg ${f.key.toBase58()} price <= 0
-client/launcher.ts	253	reason	-	-	leg ${f.key.toBase58()} fails the freshness clause (publishTime ${pub}, now ${curTs}, max age ${maxAge} s, postedSlot ${posted}, slot ${curSlot})
-client/launcher.ts	255	reason	-	-	bad exponent
-client/launcher.ts	258	reason	-	-	bad exponent
-client/launcher.ts	259	reason	-	-	leg ${f.key.toBase58()} price ${pE6} outside (0, MAX_PRICE]
-client/launcher.ts	260	reason	-	-	leg ${f.key.toBase58()} confidence ${cE6} wider than ${maxConfBps} bps of ${pE6}
-client/launcher.ts	268	reason	-	-	relay cfg is under 216 bytes or its source type is not Pyth
-client/launcher.ts	269	reason	-	-	relay halt byte is nonzero (FeedRelay CfgOff.halt @7)
-client/launcher.ts	270	reason	-	-	relay source account not supplied
-client/launcher.ts	275	reason	-	-	adapter cfg is under 312 bytes
-client/launcher.ts	277	reason	-	-	adapter base leg is not Pyth
-client/launcher.ts	278	reason	-	-	adapter base feed account not supplied
-client/launcher.ts	281	reason	-	-	adapter quote leg is not Pyth
-client/launcher.ts	282	reason	-	-	adapter quote feed account not supplied
-client/launcher.ts	286	reason	-	-	ratio ${r} outside (0, MAX_PRICE]
-client/launcher.ts	308	reason	-	-	Core market status ${status} is not ACTIVE
-client/launcher.ts	309	reason	-	-	mark age ${age} slots exceeds the markAgeLimit ${lim}
-client/launcher.ts	310	reason	-	-	mark ${mark} above CANON_LIVE.maxMark ${CANON_LIVE.maxMark}
-client/launcher.ts	311	reason	-	-	maxMoveBps ${maxMoveBps} above canonical
-client/launcher.ts	312	reason	-	-	clamp-resolution headroom: Core's halved step is below 2
-client/launcher.ts	320	reason	-	-	not a FeedRegistry
-client/launcher.ts	333	reason	-	-	not a LauncherCfg
-client/launcher.ts	342	reason	-	-	not a MarketRecord
-client/launcher.ts	353	rows	f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5	-	* e2e f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5.
-client/launcher.ts	370	reason	-	-	record not owned by our launcher program
-client/launcher.ts	371	reason	-	-	not a v6+ record
-client/launcher.ts	372	reason	-	-	not a MarketRecord
-client/launcher.ts	373	reason	-	-	cfg is not a canonical launcher cfg
-client/launcher.ts	374	reason	-	-	record is for another market
-client/launcher.ts	376	reason	-	-	record.verified is not 1 or 2
-client/launcher.ts	377	reason	-	-	registry or oracle cfg not supplied: leg liveness not checked
-client/launcher.ts	378	reason	-	-	not a FeedRegistry
-client/launcher.ts	379	reason	-	-	registry belongs to another cfg
-client/launcher.ts	385	reason	-	-	leg ${leg.toBase58()} is not a live Pyth entry of the registry
-client/launcher.ts	387	reason	-	-	market data not supplied: mark state not checked
-client/launcher.ts	389	reason	-	-	market data is shorter than 168 bytes or lacks the MKTP magic
-client/launcher.ts	392	reason	-	-	current slot not supplied: mark age not checked
-client/launcher.ts	396	reason	-	-	live feed accounts (key, owner, data) or curTs not supplied: distance to the source not checked
-client/launcher.ts	398	reason	-	-	oracle price not obtained (${spot}): distance to the source not checked
-client/launcher.ts	400	reason	-	-	mark ${mark} and source price ${spot} fail markBandOk
-client/launcher.ts	411	rows	f12:X1	-	* passing, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
-client/launcher.ts	414	reason	-	-	identity not checked: market owner or launcher cfg not supplied
-client/launcher.ts	415	reason	-	-	identity not checked: the supplied launcher cfg does not parse
-client/launcher.ts	416	reason	-	-	identity mismatch: the market account owner differs from cfg.percolator
-client/launcher.ts	417	reason	-	-	identity mismatch: the market account size or magic differs from a Core market
-client/launcher.ts	418	reason	-	-	identity mismatch: the market is on another dex
-client/launcher.ts	419	reason	-	-	identity mismatch: the market marketId ${u64(m, 8)} differs from the recorded ${rec.marketId}
-client/launcher.ts	424	reason	-	-	identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump ${rec.oracleBump}] of the class program, or that PDA does not exist
-Companions/Launcher.lean	241	theorem	thm:launcher_layout_sizes_valid	lemma	theorem launcher_layout_sizes_valid : CfgOff.lpDripSlots + 8 ≤ CfgOff.feedRegistry ∧ CfgOff.pythPushProg + 32 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧ RegOff.entries + REG_MAX * EntOff.size = RegOff.size ∧ EntOff.regSlot + 8 = EntOff.size ∧ EntOff.size % 8 == 0 ∧ RecOff.lastLpSlot + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧ LaunchIx.oracleCfg + 32 = LaunchIx.size
-Companions/Launcher.lean	254	theorem-MODEL-LEVEL:names-no-reached-function	thm:split_conserves	THEOREM 1	theorem split_conserves (avail bps : Nat) (hbps : bps ≤ 10_000) : protocolShareNat avail bps ≤ avail ∧ protocolShareNat avail bps + creatorShareNat avail bps = avail
-Companions/Launcher.lean	265	theorem-MODEL-LEVEL:names-no-reached-function	thm:protocol_share_exact	THEOREM 2	theorem protocol_share_exact (avail bps : Nat) : protocolShareNat avail bps * 10_000 ≤ avail * bps ∧ avail * bps < (protocolShareNat avail bps + 1) * 10_000
-Companions/Launcher.lean	275	theorem-MODEL-LEVEL:names-no-reached-function	thm:creator_share_floor	THEOREM 3	theorem creator_share_floor (avail bps : Nat) (hbps : bps ≤ 10_000) : creatorShareNat avail bps * 10_000 ≥ avail * (10_000 - bps)
-Companions/Launcher.lean	286	theorem-MODEL-LEVEL:names-no-reached-function	thm:sum_floor_div_le	lemma	private theorem sum_floor_div_le (D : Nat) (xs : List Nat) : (xs.map (fun x => x / D)).sum ≤ xs.sum / D
-Companions/Launcher.lean	304	theorem-MODEL-LEVEL:names-no-reached-function	thm:sum_map_mul	lemma	private theorem sum_map_mul (bps : Nat) (xs : List Nat) : (xs.map (fun a => a * bps)).sum = xs.sum * bps
-Companions/Launcher.lean	311	theorem-MODEL-LEVEL:names-no-reached-function	thm:split_additive_bound	THEOREM 4	theorem split_additive_bound (bps : Nat) (xs : List Nat) : (xs.map (fun a => protocolShareNat a bps)).sum ≤ protocolShareNat xs.sum bps
-Companions/Launcher.lean	327	theorem-MODEL-LEVEL:names-no-reached-function	thm:split3_conserves	THEOREM 5	theorem split3_conserves (avail pb bb : Nat) (h : pb + bb ≤ 10_000) : protocolShareNat avail pb + bufferShareNat avail bb ≤ avail ∧ protocolShareNat avail pb + bufferShareNat avail bb + creatorShare3Nat avail pb bb = avail
-Companions/Launcher.lean	344	theorem-MODEL-LEVEL:names-no-reached-function	thm:split3_extends_v1	THEOREM 6	theorem split3_extends_v1 (avail pb : Nat) : bufferShareNat avail 0 = 0 ∧ creatorShare3Nat avail pb 0 = creatorShareNat avail pb
-Companions/Launcher.lean	354	theorem-MODEL-LEVEL:names-no-reached-function	thm:split4_conserves	THEOREM 7	theorem split4_conserves (avail pb bb lb : Nat) (h : pb + bb + lb ≤ 10_000) : protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb ≤ avail ∧ protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb + creatorShare4Nat avail pb bb lb = avail
-Companions/Launcher.lean	375	theorem-MODEL-LEVEL:names-no-reached-function	thm:split4_extends_split3	THEOREM 8	theorem split4_extends_split3 (avail pb bb : Nat) : lpShareNat avail 0 = 0 ∧ creatorShare4Nat avail pb bb 0 = creatorShare3Nat avail pb bb
-Companions/Launcher.lean	400	theorem	thm:bpsShare_toNat	lemma	theorem bpsShare_toNat (a bps : UInt64) (h : bps.toNat ≤ 10000) : (bpsShare a bps).toNat = a.toNat * bps.toNat / 10000
-Companions/Launcher.lean	446	theorem	thm:dripShare_toNat	lemma	theorem dripShare_toNat (x num den : UInt64) (h : DripOk num den) : (dripShare x num den).toNat = x.toNat * num.toNat / den.toNat
-Companions/Launcher.lean	495	theorem	thm:planCreator_toNat	lemma	theorem planCreator_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) : (planCreator a pb bb lb).toNat = a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 - a.toNat * lb.toNat / 10000 ∧ a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 + a.toNat * lb.toNat / 10000 ≤ a.toNat
-Companions/Launcher.lean	516	theorem	thm:lpBucket_toNat	lemma	theorem lpBucket_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) : (lpBucket a held lb).toNat = held.toNat + a.toNat * lb.toNat / 10000
-Companions/Launcher.lean	525	theorem	thm:drip_le	lemma	theorem drip_le (x num den : UInt64) (hd : DripOk num den) : (dripShare x num den).toNat ≤ x.toNat ∧ (x - dripShare x num den).toNat = x.toNat - (dripShare x num den).toNat
-Companions/Launcher.lean	537	theorem	thm:dripPay_le	lemma	theorem dripPay_le (x num den : UInt64) (hd : DripOk num den) : (dripPay x num den).toNat ≤ x.toNat ∧ (x - dripPay x num den).toNat = x.toNat - (dripPay x num den).toNat
-Companions/Launcher.lean	550	theorem	thm:dripPay_bound	lemma	theorem dripPay_bound (x num den : UInt64) (hd : DripOk num den) : (dripPay x num den).toNat * den.toNat ≤ x.toNat * num.toNat ∨ (dripPay x num den = x ∧ x.toNat ≤ den.toNat)
-Companions/Launcher.lean	561	theorem	thm:plan_conserves	THEOREM 9	theorem plan_conserves (a held pb bb lb : UInt64) (bufOk toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) : (planProtocol a pb bb bufOk).toNat + (planBuffer a bb bufOk).toNat + (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat + (planCreator a pb bb lb).toNat + (planHeld a held lb toProto lpOk num den).toNat = a.toNat + held.toNat
-Companions/Launcher.lean	580	theorem	thm:plan_creator_independent	THEOREM 10	theorem plan_creator_independent (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) : (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat
-Companions/Launcher.lean	586	theorem	thm:plan_lp_kept	THEOREM 11	theorem plan_lp_kept (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) : (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat + (planHeld a held lb toProto lpOk num den).toNat = held.toNat + lpShareNat a.toNat lb.toNat ∧ (toProto = true → planHeld a held lb toProto lpOk num den = 0)
-Companions/Launcher.lean	600	theorem	thm:plan_drip_bound	THEOREM 12	theorem plan_drip_bound (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) : (planLpPay a held lb toProto lpOk num den).toNat * den.toNat ≤ (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat ∨ (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat
-Companions/Launcher.lean	613	theorem	thm:plan_drip_capped	THEOREM 15	theorem plan_drip_capped (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) (hcap : num.toNat * 8 ≤ den.toNat) : (planLpPay a held lb toProto lpOk num den).toNat * 8 ≤ held.toNat + a.toNat * lb.toNat / 10000 ∨ (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat
-Companions/Launcher.lean	631	theorem	thm:plan_dust_drains	THEOREM 16	theorem plan_dust_drains (a held pb bb lb num den : UInt64) (h : PlanOk a held pb bb lb) (hn : 0 < num.toNat) (hx : held.toNat + a.toNat * lb.toNat / 10000 ≤ den.toNat) : planHeld a held lb false true num den = 0
-Companions/Launcher.lean	643	theorem	thm:plan_drip_full	THEOREM 13	theorem plan_drip_full (a held pb bb lb den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk den den) : planHeld a held lb false true den den = 0 ∧ (planLpPay a held lb false true den den).toNat = held.toNat + a.toNat * lb.toNat / 10000
-Companions/Launcher.lean	666	theorem	thm:plan_extends_split4	THEOREM 14	theorem plan_extends_split4 (a pb bb lb den : UInt64) (h : PlanOk a 0 pb bb lb) (hd : DripOk den den) : (planProtocol a pb bb true).toNat = protocolShareNat a.toNat pb.toNat ∧ (planBuffer a bb true).toNat = bufferShareNat a.toNat bb.toNat ∧ (planLpPay a 0 lb false true den den).toNat = lpShareNat a.toNat lb.toNat ∧ (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat
-Companions/Launcher.lean	682	theorem-MODEL-LEVEL:names-no-reached-function	thm:mark_synced_bounds	THEOREM 17	theorem mark_synced_bounds (p t mv : Nat) (h : withinStepNat p t mv) : p * (10_000 - mv) ≤ t * 10_000 ∧ t * 10_000 ≤ p * (10_000 + mv)
-Companions/Launcher.lean	756	theorem	thm:pow10Loop_one_zero	lemma	theorem pow10Loop_one_zero : OracleAdapter.pow10Loop 1 0 = 1
-Companions/Launcher.lean	759	theorem-MODEL-LEVEL:pythScaleRawSpec	thm:pythScaleRawU_eq_spec	lemma	theorem pythScaleRawU_eq_spec (a c : UInt64) (e : UInt32) : pythScaleRawU a c e = pythScaleRawSpec a c e
-Companions/Launcher.lean	802	theorem	thm:ewmaTermsU_spec	lemma	theorem ewmaTermsU_spec (alpha maxDev mv : UInt64) (hm : mv.toNat ≤ 10_000) (h : ewmaTermsU alpha maxDev mv = true) (ha : alpha ≠ 0) : 5_000 ≤ alpha.toNat ∧ alpha.toNat ≤ 10_000 ∧ (maxDev.toNat = 0 ∨ mv.toNat * 10_000 ≤ alpha.toNat * maxDev.toNat)
-Companions/Launcher.lean	826	theorem	thm:stepU_toNat	lemma	theorem stepU_toNat (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : (stepU p mv).toNat = p.toNat * mv.toNat / 10_000
-Companions/Launcher.lean	837	theorem	thm:withinStepU_iff	lemma	theorem withinStepU_iff (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : withinStepU p t mv = true ↔ withinStepNat p.toNat t.toNat mv.toNat
-Companions/Launcher.lean	850	theorem-MODEL-LEVEL:resolvedU	thm:resolvedU_iff	lemma	theorem resolvedU_iff (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : resolvedU p mv = true ↔ 10_000 ≤ p.toNat * (mv.toNat / 2)
-Companions/Launcher.lean	862	theorem	thm:headroomU_iff	lemma	theorem headroomU_iff (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : headroomU p mv = true ↔ 20_000 ≤ p.toNat * (mv.toNat / 2)
-Companions/Launcher.lean	874	theorem-MODEL-LEVEL:resolvedU	thm:headroomU_resolved	lemma	theorem headroomU_resolved (p mv : UInt64) (h : headroomU p mv = true) : resolvedU p mv = true
-Companions/Launcher.lean	883	theorem-MODEL-LEVEL:names-no-reached-function	thm:headroom_keeps_resolution	THEOREM 22	theorem headroom_keeps_resolution (p q h : Nat) (hh : 20_000 ≤ p * h) (hq : p ≤ 2 * q) : 10_000 ≤ q * h
-Companions/Launcher.lean	888	theorem	thm:markAgeU_toNat	lemma	theorem markAgeU_toNat (c l : UInt64) : (markAgeU c l).toNat = c.toNat - l.toNat
-Companions/Launcher.lean	896	theorem	thm:activate_checks_live	THEOREM 23	theorem activate_checks_live (st : UInt8) (p mv age lim : UInt64) (hs : st = STATUS_ACTIVE) (hp : p ≤ CANON_MAX_MARK) (hm : mv ≤ CANON_MAX_MOVE_BPS) (ha : age ≤ lim) (hh : headroomU p mv = true) : markLiveU st p mv age lim = true
-Companions/Launcher.lean	902	theorem	thm:stale_not_live	THEOREM 24	theorem stale_not_live (st : UInt8) (p mv age lim : UInt64) (ha : lim < age) : markLiveU st p mv age lim = false
-Companions/Launcher.lean	908	theorem	thm:ceiling_not_live	THEOREM 25	theorem ceiling_not_live (st : UInt8) (p mv age lim : UInt64) (hp : CANON_MAX_MARK < p) : markLiveU st p mv age lim = false
-Companions/Launcher.lean	914	theorem-MODEL-LEVEL:names-no-reached-function	thm:relay_age_window	THEOREM 26	theorem relay_age_window (ms fdt : Nat) (h1 : 300 ≤ ms) (h2 : ms ≤ 1_500) (hf : 2 * fdt ≤ ms) : FeedRelay.holdDtNat ms + 18 ≤ ms - ms / 16 ∧ ms - ms / 16 + 18 ≤ ms ∧ fdt < ms - ms / 16
-Companions/Launcher.lean	921	theorem	thm:markAgeLimitU_cases	lemma	theorem markAgeLimitU_cases (cls : UInt8) (ms : UInt64) : markAgeLimitU cls ms = (if cls = 1 then ms - (ms >>> 4) else CANON_MAX_MARK_AGE)
-Companions/Launcher.lean	926	theorem-MODEL-LEVEL:names-no-reached-function	thm:synced_crank_lands_on_feed	THEOREM 18	theorem synced_crank_lands_on_feed (p t mv : Nat) (ht : 1 ≤ t) (h : withinStepNat p t mv) : (OracleAdapter.clampedStepNat p t mv).1 = t
-Companions/Launcher.lean	937	theorem-MODEL-LEVEL:names-no-reached-function	thm:resolved_crank_moves	THEOREM 19	theorem resolved_crank_moves (p t eff : Nat) (hr : 10_000 ≤ p * eff) (hne : t ≠ p) (ht : 1 ≤ t) : (if t ≥ p then p < (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 ≤ t else t ≤ (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 < p)
-Companions/Launcher.lean	953	theorem-MODEL-LEVEL:names-no-reached-function	thm:ewmaBlendU64_toNat	THEOREM 20	theorem ewmaBlendU64_toNat (prev spot a : UInt64) (hp : prev.toNat ≤ 1_000_000_000_000) (hs : spot.toNat ≤ 1_000_000_000_000) (ha : a.toNat ≤ 10_000) : (OracleAdapter.ewmaBlendU64 prev spot a).toNat = ewmaCeilNat prev.toNat spot.toNat a.toNat
-Companions/Launcher.lean	1036	theorem	thm:markBandU_iff	lemma	theorem markBandU_iff (p t : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000) : markBandU p t = true ↔ distN p.toNat t.toNat * 10_000 ≤ 200 * t.toNat
-Companions/Launcher.lean	1058	theorem-MODEL-LEVEL:names-no-reached-function	thm:band_bounds	THEOREM 29	theorem band_bounds (p t : Nat) (h : distN p t * 10_000 ≤ 200 * t) : t * 9_800 ≤ p * 10_000 ∧ p * 10_000 ≤ t * 10_200
-Companions/Launcher.lean	1064	theorem-MODEL-LEVEL:names-no-reached-function	thm:within_step_band	THEOREM 30	theorem within_step_band (p t mv : Nat) (hm : mv ≤ 100) (h : withinStepNat p t mv) : distN p t * 10_000 ≤ 200 * t
-Companions/Launcher.lean	1075	theorem	thm:withinStepU_band	THEOREM 30u	theorem withinStepU_band (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 100) (h : withinStepU p t mv = true) : markBandU p t = true
-Companions/Launcher.lean	1081	theorem	thm:unverify_unreadable_strips	THEOREM 31	theorem unverify_unreadable_strips (p t : UInt64) : unverifyDecideU true READ_UNREADABLE p t = UM_STRIP_UNREADABLE
-Companions/Launcher.lean	1085	theorem	thm:unverify_gap_keeps	THEOREM 32	theorem unverify_gap_keeps (p t : UInt64) : unverifyDecideU true READ_GAP p t = UM_KEEP
-Companions/Launcher.lean	1089	theorem	thm:unverify_readable_band_iff	THEOREM 33	theorem unverify_readable_band_iff (p t : UInt64) : unverifyDecideU true READ_OK p t ≠ UM_KEEP ↔ markBandU p t = false
-Companions/Launcher.lean	1094	theorem	thm:unverify_keep_readable_bounds	THEOREM 33n	theorem unverify_keep_readable_bounds (p t : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000) (h : unverifyDecideU true READ_OK p t = UM_KEEP) : t.toNat * 9_800 ≤ p.toNat * 10_000 ∧ p.toNat * 10_000 ≤ t.toNat * 10_200
-Companions/Launcher.lean	1104	theorem	thm:verified_now_not_strippable	THEOREM 34	theorem verified_now_not_strippable (live : Bool) (k : UInt8) (p t : UInt64) (h : verifiedRuleU live k p t = true) : unverifyDecideU live k p t = UM_KEEP
-Companions/Launcher.lean	1112	theorem	thm:verified_now_needs_readable	THEOREM 34b	theorem verified_now_needs_readable (live : Bool) (k : UInt8) (p t : UInt64) (h : k ≠ READ_OK) : verifiedRuleU live k p t = false
-Companions/Launcher.lean	1116	theorem	thm:print_class_spec	THEOREM 35	theorem print_class_spec (o f g : Bool) : (printClassU o f g = READ_UNREADABLE ↔ o = true) ∧ (printClassU o f g = READ_OK ↔ o = false ∧ f = true ∧ g = true) ∧ (printClassU o f g = READ_GAP ↔ o = false ∧ (f = false ∨ g = false))
-Companions/Launcher.lean	1123	theorem	thm:past_grace_iff	THEOREM 36	theorem past_grace_iff (c p g : UInt64) : pastGraceU c p g = true ↔ p.toNat ≤ c.toNat ∧ g.toNat < c.toNat - p.toNat
-Companions/Launcher.lean	1140	theorem	thm:grace_edges	lemma	theorem grace_edges : pastGraceU 1000 821 (graceAgeU 60) = false ∧ pastGraceU 1000 820 (graceAgeU 60) = false ∧ pastGraceU 1000 819 (graceAgeU 60) = true ∧ pastGraceU 1000 1031 (graceAgeU 60) = false
-Companions/Launcher.lean	1144	theorem	thm:pyth_scale_range	THEOREM 37	theorem pyth_scale_range (a c : UInt64) (e : UInt32) (h : (pythScaleU a c e).1 = true) : 0 < (pythScaleU a c e).2.1.toNat ∧ (pythScaleU a c e).2.1.toNat ≤ 1_000_000_000_000
-Companions/Launcher.lean	1153	theorem	thm:unverify_strip_prod009	THEOREM 38	theorem unverify_strip_prod009 (o f g : Bool) (p t : UInt64) : unverifyDecideU true (printClassU o f g) p t ≠ UM_KEEP ↔ (o = true ∨ (f = true ∧ g = true ∧ markBandU p t = false))
-Companions/Launcher.lean	1159	theorem	thm:worst_unreadable_iff	THEOREM 38b	theorem worst_unreadable_iff (a b : UInt8) (ha : a ≤ READ_UNREADABLE) (hb : b ≤ READ_UNREADABLE) : worstU a b = READ_UNREADABLE ↔ (a = READ_UNREADABLE ∨ b = READ_UNREADABLE)
-Companions/Launcher.lean	1178	theorem	thm:markLiveU_mono	lemma	theorem markLiveU_mono (st : UInt8) (p mv age lim lim' : UInt64) (hl : lim ≤ lim') (h : markLiveU st p mv age lim = true) : markLiveU st p mv age lim' = true
-Companions/Launcher.lean	1186	theorem	thm:op9_age_limit_ge	lemma	theorem op9_age_limit_ge (cls : UInt8) (ms : UInt64) : markAgeLimitU cls ms ≤ unverifyAgeLimitU cls ms
-Companions/Launcher.lean	1195	theorem	thm:op9_age_canonical	lemma	theorem op9_age_canonical (ms : UInt64) : unverifyAgeLimitU 0 ms = 316
-Companions/Launcher.lean	1199	theorem	thm:op9_relay_limits	lemma	theorem op9_relay_limits : unverifyAgeLimitU 1 300 = 579 ∧ unverifyAgeLimitU 1 600 = 841 ∧ unverifyAgeLimitU 1 1500 = 1629 ∧ FeedRelay.holdDtOf 300 = 263 ∧ FeedRelay.holdDtOf 600 = 525 ∧ FeedRelay.holdDtOf 1500 = 1313 ∧ markAgeLimitU 1 300 = 282 ∧ markAgeLimitU 1 600 = 563 ∧ markAgeLimitU 1 1500 = 1407
-Companions/Launcher.lean	1204	theorem	thm:holdDtOf_toNat	lemma	theorem holdDtOf_toNat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (FeedRelay.holdDtOf ms).toNat = ms.toNat - ms.toNat / 8
-Companions/Launcher.lean	1214	theorem	thm:holdDtOf_eq_nat	lemma	theorem holdDtOf_eq_nat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (FeedRelay.holdDtOf ms).toNat = FeedRelay.holdDtNat ms.toNat
-Companions/Launcher.lean	1219	theorem	thm:relay_hold_horizon_open	THEOREM 39d	theorem relay_hold_horizon_open (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (minFundDt dt : Nat) (hf : 2 * minFundDt ≤ ms.toNat) (hdt : (holdHorizonU 1 ms).toNat ≤ dt) (pu ha tl ft ow owW : Bool) (pc rb nd ch fe : Nat) : 0 < dt ∧ FeedRelay.gateRefuses dt minFundDt (FeedRelay.holdDtNat ms.toNat) pu ha tl ft ow owW pc rb nd ch fe = false
-Companions/Launcher.lean	1230	theorem	thm:markAgeLimitU_relay_toNat	lemma	theorem markAgeLimitU_relay_toNat (ms : UInt64) : (markAgeLimitU 1 ms).toNat = ms.toNat - ms.toNat / 16
-Companions/Launcher.lean	1237	theorem	thm:holdHorizon_toNat	lemma	theorem holdHorizon_toNat (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (holdHorizonU cls ms).toNat = if cls = 1 then ms.toNat - ms.toNat / 8 else 0
-Companions/Launcher.lean	1245	theorem	thm:op9_limit_canonical	lemma	theorem op9_limit_canonical (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (unverifyAgeLimitU cls ms).toNat = (holdHorizonU cls ms).toNat + 316
-Companions/Launcher.lean	1266	theorem	thm:verified_now_not_strippable_ages	THEOREM 34c	theorem verified_now_not_strippable_ages (st : UInt8) (p mv age : UInt64) (cls : UInt8) (ms : UInt64) (k : UInt8) (t : UInt64) (h : verifiedRuleU (markLiveU st p mv age (markAgeLimitU cls ms)) k p t = true) : unverifyDecideU (markLiveU st p mv age (unverifyAgeLimitU cls ms)) k p t = UM_KEEP
-Companions/Launcher.lean	1275	theorem	thm:grace_canonical	lemma	theorem grace_canonical : graceAgeU CANON_MAX_AGE_SECS = 180 ∧ CANON_GRACE_SECS = 120 ∧ CANON_GRACE_SLOTS = 316
-Companions/Launcher.lean	1278	theorem-MODEL-LEVEL:names-no-reached-function	thm:account_grace_no_readable	THEOREM 39a	theorem account_grace_no_readable (posted : List Nat) (cur now m G : Nat) (hnew : ∀ p ∈ posted, p ≤ cur) (hgrace : m + G < now - cur) : ∀ p ∈ posted, ∀ t, now - G ≤ t → ¬ t ≤ p + m
-Companions/Launcher.lean	1285	theorem-MODEL-LEVEL:names-no-reached-function	thm:state_grace_no_readable	THEOREM 39b	theorem state_grace_no_readable (readable : Nat → Prop) (last now hold G : Nat) (honest : ∀ s, last + hold ≤ s → s ≤ now → readable s → s ≤ last) (hage : hold + G < now - last) : ∀ s, now - G ≤ s → s ≤ now → ¬ readable s
-Companions/Launcher.lean	1293	theorem-MODEL-LEVEL:names-no-reached-function	thm:grace_slots_secs	THEOREM 39c	theorem grace_slots_secs (tsMs : Nat → Nat) (hslot : ∀ a b, a ≤ b → tsMs a + 380 * (b - a) ≤ tsMs b) (now s : Nat) (hs : s ≤ now) (hw : tsMs now ≤ tsMs s + 120_000) : now - CANON_GRACE_SLOTS.toNat ≤ s
-Companions/Launcher.lean	1300	theorem	thm:op9_state_strip_120s	THEOREM 39	theorem op9_state_strip_120s (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (readable : Nat → Prop) (tsMs : Nat → Nat) (last now : Nat) (hslot : ∀ a b, a ≤ b → tsMs a + 380 * (b - a) ≤ tsMs b) (honest : ∀ s, last + (holdHorizonU cls ms).toNat ≤ s → s ≤ now → readable s → s ≤ last) (hage : (unverifyAgeLimitU cls ms).toNat < now - last) : ∀ s, s ≤ now → tsMs now ≤ tsMs s + 120_000 → ¬ readable s
-Companions/Launcher.lean	1314	theorem	thm:identity_iff	THEOREM 40	theorem identity_iff (ex dx mi oa : Bool) : identityU ex dx mi oa = true ↔ ex = true ∧ dx = true ∧ mi = true ∧ oa = true
-Companions/Launcher.lean	1318	theorem-MODEL-LEVEL:UM_STRIP_IDENTITY,op9DecideU,op9ShortDecideU	thm:op9_identity_strips	THEOREM 40a	theorem op9_identity_strips (live : Bool) (k : UInt8) (p t : UInt64) : op9DecideU false live k p t = UM_STRIP_IDENTITY ∧ op9ShortDecideU false live = UM_STRIP_IDENTITY ∧ UM_STRIP_IDENTITY ≠ UM_KEEP
-Companions/Launcher.lean	1323	theorem-MODEL-LEVEL:op9DecideU,op9ShortDecideU	thm:op9_identity_conservative	THEOREM 40b	theorem op9_identity_conservative (live : Bool) (k : UInt8) (p t : UInt64) : op9DecideU true live k p t = unverifyDecideU live k p t ∧ (op9ShortDecideU true live = UM_KEEP ↔ live = true)
-Companions/Launcher.lean	1328	theorem-MODEL-LEVEL:verifiedNowRuleU	thm:verified_now_identity	THEOREM 40c	theorem verified_now_identity (live : Bool) (k : UInt8) (p t : UInt64) : verifiedNowRuleU false live k p t = false ∧ verifiedNowRuleU true live k p t = verifiedRuleU live k p t
-Companions/Launcher.lean	1333	theorem-MODEL-LEVEL:op9DecideU,verifiedNowRuleU	thm:verified_now_identity_not_strippable	THEOREM 40d	theorem verified_now_identity_not_strippable (ident : Bool) (st : UInt8) (p mv age : UInt64) (cls : UInt8) (ms : UInt64) (k : UInt8) (t : UInt64) (h : verifiedNowRuleU ident (markLiveU st p mv age (markAgeLimitU cls ms)) k p t = true) : op9DecideU ident (markLiveU st p mv age (unverifyAgeLimitU cls ms)) k p t = UM_KEEP
-Companions/Launcher.lean	1341	theorem-MODEL-LEVEL:names-no-reached-function	thm:dex_ids_distinct	THEOREM 40e	theorem dex_ids_distinct (start i j : Nat) (h : i ≠ j) : start + i ≠ start + j
-Companions/Launcher.lean	1344	theorem	thm:adapter_grace_in_winddown	THEOREM 41	theorem adapter_grace_in_winddown (ms : UInt64) (h : launchStaleOkU 0 ms = true) : (unverifyAgeLimitU 0 ms).toNat ≤ ms.toNat
-Companions/Launcher.lean	1351	theorem	thm:launch_stale_edges	THEOREM 41a	theorem launch_stale_edges : launchStaleOkU 0 315 = false ∧ launchStaleOkU 0 316 = true ∧ launchStaleOkU 1 300 = true
-Companions/Launcher.lean	1354	theorem	thm:relay_limit_above_ms	THEOREM 41b	theorem relay_limit_above_ms (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : ms.toNat < (unverifyAgeLimitU 1 ms).toNat
-Companions/Launcher.lean	1361	theorem-MODEL-LEVEL:activateOkU	thm:activate_grant_identity	THEOREM 40f	theorem activate_grant_identity (ident : Bool) (cls : UInt8) (ms : UInt64) (h : activateOkU ident cls ms = true) : ident = true ∧ (cls = 0 → CANON_GRACE_SLOTS ≤ ms)
-Companions/Launcher.lean	1371	theorem-MODEL-LEVEL:UM_STRIP_IDENTITY,activateOkU,op9DecideU,op9ShortDecideU	thm:activate_then_op9_no_identity_strip	THEOREM 40g	theorem activate_then_op9_no_identity_strip (ident : Bool) (cls : UInt8) (ms : UInt64) (live : Bool) (k : UInt8) (p t : UInt64) (h : activateOkU ident cls ms = true) : op9DecideU ident live k p t = unverifyDecideU live k p t ∧ op9ShortDecideU ident live ≠ UM_STRIP_IDENTITY
-Companions/Launcher.lean	1381	theorem-MODEL-LEVEL:names-no-reached-function	thm:ewma_synced_fixed	THEOREM 28	theorem ewma_synced_fixed (p a d : Nat) : ewmaClampNat p p d = p ∧ ewmaCeilNat p p a = p
-Companions/Launcher.lean	1393	theorem-MODEL-LEVEL:names-no-reached-function	thm:ceil_half	lemma	theorem ceil_half (x a : Nat) (ha : 5_000 ≤ a) : x ≤ 2 * ((x * a + 9_999) / 10_000)
-Companions/Launcher.lean	1401	theorem-MODEL-LEVEL:names-no-reached-function	thm:blend_half	lemma	theorem blend_half (prev c a : Nat) (hp : 1 ≤ prev) (ha : 5_000 ≤ a) : 2 * distN (ewmaCeilNat prev c a) c ≤ distN prev c ∧ distN (ewmaCeilNat prev c a) c + distN prev (ewmaCeilNat prev c a) = distN prev c
-Companions/Launcher.lean	1419	theorem-MODEL-LEVEL:names-no-reached-function	thm:blend_reach	lemma	theorem blend_reach (prev c a k C : Nat) (ha2 : a ≤ 10_000) (hC : distN prev c = C) (hk : k ≤ C * a) : k / 10_000 ≤ distN prev (ewmaCeilNat prev c a)
-Companions/Launcher.lean	1442	theorem-MODEL-LEVEL:names-no-reached-function	thm:clamp_up_step	lemma	theorem clamp_up_step (prev raw C n f : Nat) (hup : raw > prev) (hcl : raw - prev > C) (hb : distN n (prev + C) + distN prev n = distN prev (prev + C)) (hr : f ≤ distN prev n) : distN n raw + f ≤ distN prev raw
-Companions/Launcher.lean	1450	theorem-MODEL-LEVEL:names-no-reached-function	thm:clamp_down_step	lemma	theorem clamp_down_step (prev raw C n f : Nat) (hdn : ¬ raw > prev) (hcl : prev - raw > C) (hpc : prev > C) (hb : distN n (prev - C) + distN prev n = distN prev (prev - C)) (hr : f ≤ distN prev n) : distN n raw + f ≤ distN prev raw
-Companions/Launcher.lean	1458	theorem-MODEL-LEVEL:names-no-reached-function	thm:ewma_canon_tracks	THEOREM 21	theorem ewma_canon_tracks (prev raw a d mv : Nat) (hp : 1 ≤ prev) (ha : 5_000 ≤ a) (ha2 : a ≤ 10_000) (hd : d = 0 ∨ mv * 10_000 ≤ a * d) : 2 * distN (ewmaCeilNat prev (ewmaClampNat prev raw d) a) raw ≤ distN prev raw ∨ distN (ewmaCeilNat prev (ewmaClampNat prev raw d) a) raw + prev * mv / 10_000 ≤ distN prev raw
+Companions/Launcher.lean	12	header	-	-	`rewardRecipient` (Core/VaultOps.lean:243-272); Core also credits it with resolved dust and orphan insurance (Core/Kernels.lean:120-145).
+Companions/Launcher.lean	13	header	-	-	`LaunchMarket` sets `rewardRecipient` to the canonical PDA `["lspl", record]` of this program (the address and bump
+Companions/Launcher.lean	14	header	-	-	`sol_try_find_program_address` returns, a point off the ed25519 curve: theorems `LauncherVerify.verifySplitPda_ok`, `verifyCanonicalPda2_offCurve`),
+Companions/Launcher.lean	15	header	-	-	and `Distribute` splits `rewardAccrued` with the `plan*` functions.
+Companions/Launcher.lean	17	header	-	-	Reading this file (lane lean-launcher-fix16):
+Companions/Launcher.lean	18	header	-	-	- The claims of this file are its theorem statements. A theorem's docstring is its label: `THEOREM <id>` or `Lemma`, the name,
+Companions/Launcher.lean	19	header	-	-	and a MODEL-LEVEL tag where it applies. The kernel checks the statements; CI builds the module (`lake build Companions`,
+Companions/Launcher.lean	20	header	ci/axioms.sh	-	refusing `sorry`) and runs ci/axioms.sh (standard axioms).
+Companions/Launcher.lean	21	header	ci/launcher_claims.py	-	- MODEL-LEVEL: a tag that ci/launcher_claims.py computes from the call graph; its docstring (item 2) is the rule. Handlers here:
+Companions/Launcher.lean	22	header	-	-	`entrypoint`, and each launcher function named `Launcher.<name>`, or reached through `open Companions.Launcher`, in a file of the
+Companions/Launcher.lean	23	header	ci/launcher_claims.py	-	list OTHER in ci/launcher_claims.py (the checker computes the set). Untagged
+Companions/Launcher.lean	24	header	-	-	theorems include some that name Nat / Int / Prop definitions or structures that no handler reaches; the tag does not mark those.
+Companions/Launcher.lean	25	header	-	-	- The other comments in this file are layout tags (`-- u64`, `-- Pubkey`), magic-string decodes, one `Op N` line per
+Companions/Launcher.lean	26	header	-	-	handler and ten section titles (`! ## Title `). A section title is a Lean command: deleting one changed the ELF hash
+Companions/Launcher.lean	27	header	ci/launcher_claims.py e2e/out/launcher-r14-moddoc-elf.txt	-	in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI; its `gen` mode writes
+Companions/Launcher.lean	28	header	ci/launcher-claims.tsv	-	ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
+Companions/Launcher.lean	29	header	e2e/launcher-*-e2e.ts e2e/launcher-e2e.ts	-	- Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts).
+Companions/Launcher.lean	30	header	ci/elf-hashes.txt e2e/e2e-on-core.sh	-	Their runs on the pinned ELF (ci/elf-hashes.txt), beside Toly's six certified ELFs of the pin a653dcf (e2e/e2e-on-core.sh) on the
+Companions/Launcher.lean	31	header	e2e/out/launcher-r20-summary.txt	-	live mainnet feature set (tools/live-svm/features), are the lines of e2e/out/launcher-r20-summary.txt; each line names its ELFs and
+Companions/Launcher.lean	32	header	-	-	test file. launcher-findings9-e2e.ts and launcher-findings10-e2e.ts
+Companions/Launcher.lean	33	header	ci/check-launcher-identity-native.lean	-	are superseded by launcher-findings11-e2e.ts and are not run; row P0 of launcher-findings4-e2e.ts reads the live devnet Pyth feeds. The native identity cases (ci/check-launcher-identity-native.lean) and their mutants run in CI
+Companions/Launcher.lean	34	header	ci/check-identity-mutants.sh ci/check-launcher-client-mutants.sh	-	(ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
+Companions/Launcher.lean	35	header	e2e/launcher-client16-unit.ts	-	the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
+Companions/Launcher.lean	36	header	e2e/out/launcher-r20-summary.txt	-	e2e/out/launcher-r20-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
+Companions/Launcher.lean	37	header	ci/launcher-mutants.tsv	-	native cases and no e2e row. The sites of this file in the generated mutant table (ci/launcher-mutants.tsv) are listed with a kill class: a
+Companions/Launcher.lean	38	header	ci/launcher-mutants-equivalent.tsv	-	proof, the compiler or a named e2e row, or a written equivalence argument (ci/launcher-mutants-equivalent.tsv). Client mutants are separate.
+Companions/Launcher.lean	39	header	-	-	- The design history (v2-v10, council rounds r1-r17, release round r18): the git log of this file.
+client/launcher.ts	109	reason	-	-	initLauncher: feedOwners length above 3
+client/launcher.ts	168	reason	-	-	activate v7: 1 or 2 legs
+client/launcher.ts	247	reason	-	-	leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}
+client/launcher.ts	248	reason	-	-	leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner
+client/launcher.ts	250	reason	-	-	leg ${f.key.toBase58()} fails the Full PriceUpdateV2 read (data under 133 bytes, discriminator, or verification level not Full)
+client/launcher.ts	251	reason	-	-	leg ${f.key.toBase58()} has another feed id
+client/launcher.ts	253	reason	-	-	leg ${f.key.toBase58()} price <= 0
+client/launcher.ts	255	reason	-	-	leg ${f.key.toBase58()} fails the freshness clause (publishTime ${pub}, now ${curTs}, max age ${maxAge} s, postedSlot ${posted}, slot ${curSlot})
+client/launcher.ts	257	reason	-	-	bad exponent
+client/launcher.ts	260	reason	-	-	bad exponent
+client/launcher.ts	261	reason	-	-	leg ${f.key.toBase58()} price ${pE6} outside (0, MAX_PRICE]
+client/launcher.ts	262	reason	-	-	leg ${f.key.toBase58()} confidence ${cE6} wider than ${maxConfBps} bps of ${pE6}
+client/launcher.ts	272	reason	-	-	relay cfg is under 216 bytes or its source type is not Pyth
+client/launcher.ts	273	reason	-	-	relay halt byte is nonzero (FeedRelay CfgOff.halt @7)
+client/launcher.ts	274	reason	-	-	relay source account not supplied
+client/launcher.ts	279	reason	-	-	adapter cfg is under 312 bytes
+client/launcher.ts	281	reason	-	-	adapter base leg is not Pyth
+client/launcher.ts	282	reason	-	-	adapter base feed account not supplied
+client/launcher.ts	285	reason	-	-	adapter quote leg is not Pyth
+client/launcher.ts	286	reason	-	-	adapter quote feed account not supplied
+client/launcher.ts	290	reason	-	-	ratio ${r} outside (0, MAX_PRICE]
+client/launcher.ts	313	reason	-	-	Core market status ${status} is not ACTIVE
+client/launcher.ts	314	reason	-	-	mark age ${age} slots exceeds the markAgeLimit ${lim}
+client/launcher.ts	315	reason	-	-	mark ${mark} above CANON_LIVE.maxMark ${CANON_LIVE.maxMark}
+client/launcher.ts	316	reason	-	-	maxMoveBps ${maxMoveBps} above canonical
+client/launcher.ts	317	reason	-	-	clamp-resolution headroom: Core's halved step is below 2
+client/launcher.ts	325	reason	-	-	not a FeedRegistry
+client/launcher.ts	338	reason	-	-	not a LauncherCfg
+client/launcher.ts	347	reason	-	-	not a MarketRecord
+client/launcher.ts	358	rows	f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5	-	* e2e f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5.
+client/launcher.ts	375	reason	-	-	record not owned by our launcher program
+client/launcher.ts	376	reason	-	-	not a v6+ record
+client/launcher.ts	377	reason	-	-	not a MarketRecord
+client/launcher.ts	378	reason	-	-	cfg is not a canonical launcher cfg
+client/launcher.ts	379	reason	-	-	record is for another market
+client/launcher.ts	381	reason	-	-	record.verified is not 1 or 2
+client/launcher.ts	382	reason	-	-	registry or oracle cfg not supplied: leg liveness not checked
+client/launcher.ts	383	reason	-	-	not a FeedRegistry
+client/launcher.ts	384	reason	-	-	registry belongs to another cfg
+client/launcher.ts	390	reason	-	-	leg ${leg.toBase58()} is not a live Pyth entry of the registry
+client/launcher.ts	392	reason	-	-	market data not supplied: mark state not checked
+client/launcher.ts	394	reason	-	-	market data is shorter than 168 bytes or lacks the MKTP magic
+client/launcher.ts	397	reason	-	-	current slot not supplied: mark age not checked
+client/launcher.ts	401	reason	-	-	live feed accounts (key, owner, data) or curTs not supplied: distance to the source not checked
+client/launcher.ts	403	reason	-	-	oracle price not obtained (${spot}): distance to the source not checked
+client/launcher.ts	405	reason	-	-	mark ${mark} and source price ${spot} fail markBandOk
+client/launcher.ts	416	rows	f12:X1	-	* passing and the oracle PDA's bump not 0, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
+client/launcher.ts	419	reason	-	-	identity not checked: market owner or launcher cfg not supplied
+client/launcher.ts	420	reason	-	-	identity not checked: the supplied launcher cfg does not parse
+client/launcher.ts	421	reason	-	-	identity mismatch: the market account owner differs from cfg.percolator
+client/launcher.ts	422	reason	-	-	identity mismatch: the market account size or magic differs from a Core market
+client/launcher.ts	423	reason	-	-	identity mismatch: the market is on another dex
+client/launcher.ts	424	reason	-	-	identity mismatch: the market marketId ${u64(m, 8)} differs from the recorded ${rec.marketId}
+client/launcher.ts	429	reason	-	-	identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump ${rec.oracleBump}] of the class program, or that PDA does not exist
+Companions/Launcher.lean	245	theorem	thm:launcher_layout_sizes_valid	lemma	theorem launcher_layout_sizes_valid : CfgOff.lpDripSlots + 8 ≤ CfgOff.feedRegistry ∧ CfgOff.pythPushProg + 32 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧ RegOff.entries + REG_MAX * EntOff.size = RegOff.size ∧ EntOff.regSlot + 8 = EntOff.size ∧ EntOff.size % 8 == 0 ∧ RecOff.lastLpSlot + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧ LaunchIx.oracleCfg + 32 = LaunchIx.size
+Companions/Launcher.lean	258	theorem-MODEL-LEVEL:names-no-reached-function	thm:split_conserves	THEOREM 1	theorem split_conserves (avail bps : Nat) (hbps : bps ≤ 10_000) : protocolShareNat avail bps ≤ avail ∧ protocolShareNat avail bps + creatorShareNat avail bps = avail
+Companions/Launcher.lean	269	theorem-MODEL-LEVEL:names-no-reached-function	thm:protocol_share_exact	THEOREM 2	theorem protocol_share_exact (avail bps : Nat) : protocolShareNat avail bps * 10_000 ≤ avail * bps ∧ avail * bps < (protocolShareNat avail bps + 1) * 10_000
+Companions/Launcher.lean	279	theorem-MODEL-LEVEL:names-no-reached-function	thm:creator_share_floor	THEOREM 3	theorem creator_share_floor (avail bps : Nat) (hbps : bps ≤ 10_000) : creatorShareNat avail bps * 10_000 ≥ avail * (10_000 - bps)
+Companions/Launcher.lean	290	theorem-MODEL-LEVEL:names-no-reached-function	thm:sum_floor_div_le	lemma	private theorem sum_floor_div_le (D : Nat) (xs : List Nat) : (xs.map (fun x => x / D)).sum ≤ xs.sum / D
+Companions/Launcher.lean	308	theorem-MODEL-LEVEL:names-no-reached-function	thm:sum_map_mul	lemma	private theorem sum_map_mul (bps : Nat) (xs : List Nat) : (xs.map (fun a => a * bps)).sum = xs.sum * bps
+Companions/Launcher.lean	315	theorem-MODEL-LEVEL:names-no-reached-function	thm:split_additive_bound	THEOREM 4	theorem split_additive_bound (bps : Nat) (xs : List Nat) : (xs.map (fun a => protocolShareNat a bps)).sum ≤ protocolShareNat xs.sum bps
+Companions/Launcher.lean	331	theorem-MODEL-LEVEL:names-no-reached-function	thm:split3_conserves	THEOREM 5	theorem split3_conserves (avail pb bb : Nat) (h : pb + bb ≤ 10_000) : protocolShareNat avail pb + bufferShareNat avail bb ≤ avail ∧ protocolShareNat avail pb + bufferShareNat avail bb + creatorShare3Nat avail pb bb = avail
+Companions/Launcher.lean	348	theorem-MODEL-LEVEL:names-no-reached-function	thm:split3_extends_v1	THEOREM 6	theorem split3_extends_v1 (avail pb : Nat) : bufferShareNat avail 0 = 0 ∧ creatorShare3Nat avail pb 0 = creatorShareNat avail pb
+Companions/Launcher.lean	358	theorem-MODEL-LEVEL:names-no-reached-function	thm:split4_conserves	THEOREM 7	theorem split4_conserves (avail pb bb lb : Nat) (h : pb + bb + lb ≤ 10_000) : protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb ≤ avail ∧ protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb + creatorShare4Nat avail pb bb lb = avail
+Companions/Launcher.lean	379	theorem-MODEL-LEVEL:names-no-reached-function	thm:split4_extends_split3	THEOREM 8	theorem split4_extends_split3 (avail pb bb : Nat) : lpShareNat avail 0 = 0 ∧ creatorShare4Nat avail pb bb 0 = creatorShare3Nat avail pb bb
+Companions/Launcher.lean	404	theorem	thm:bpsShare_toNat	lemma	theorem bpsShare_toNat (a bps : UInt64) (h : bps.toNat ≤ 10000) : (bpsShare a bps).toNat = a.toNat * bps.toNat / 10000
+Companions/Launcher.lean	450	theorem	thm:dripShare_toNat	lemma	theorem dripShare_toNat (x num den : UInt64) (h : DripOk num den) : (dripShare x num den).toNat = x.toNat * num.toNat / den.toNat
+Companions/Launcher.lean	499	theorem	thm:planCreator_toNat	lemma	theorem planCreator_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) : (planCreator a pb bb lb).toNat = a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 - a.toNat * lb.toNat / 10000 ∧ a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 + a.toNat * lb.toNat / 10000 ≤ a.toNat
+Companions/Launcher.lean	520	theorem	thm:lpBucket_toNat	lemma	theorem lpBucket_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) : (lpBucket a held lb).toNat = held.toNat + a.toNat * lb.toNat / 10000
+Companions/Launcher.lean	529	theorem	thm:drip_le	lemma	theorem drip_le (x num den : UInt64) (hd : DripOk num den) : (dripShare x num den).toNat ≤ x.toNat ∧ (x - dripShare x num den).toNat = x.toNat - (dripShare x num den).toNat
+Companions/Launcher.lean	541	theorem	thm:dripPay_le	lemma	theorem dripPay_le (x num den : UInt64) (hd : DripOk num den) : (dripPay x num den).toNat ≤ x.toNat ∧ (x - dripPay x num den).toNat = x.toNat - (dripPay x num den).toNat
+Companions/Launcher.lean	554	theorem	thm:dripPay_bound	lemma	theorem dripPay_bound (x num den : UInt64) (hd : DripOk num den) : (dripPay x num den).toNat * den.toNat ≤ x.toNat * num.toNat ∨ (dripPay x num den = x ∧ x.toNat ≤ den.toNat)
+Companions/Launcher.lean	565	theorem	thm:plan_conserves	THEOREM 9	theorem plan_conserves (a held pb bb lb : UInt64) (bufOk toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) : (planProtocol a pb bb bufOk).toNat + (planBuffer a bb bufOk).toNat + (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat + (planCreator a pb bb lb).toNat + (planHeld a held lb toProto lpOk num den).toNat = a.toNat + held.toNat
+Companions/Launcher.lean	584	theorem	thm:plan_creator_independent	THEOREM 10	theorem plan_creator_independent (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) : (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat
+Companions/Launcher.lean	590	theorem	thm:plan_lp_kept	THEOREM 11	theorem plan_lp_kept (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) : (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat + (planHeld a held lb toProto lpOk num den).toNat = held.toNat + lpShareNat a.toNat lb.toNat ∧ (toProto = true → planHeld a held lb toProto lpOk num den = 0)
+Companions/Launcher.lean	604	theorem	thm:plan_drip_bound	THEOREM 12	theorem plan_drip_bound (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) : (planLpPay a held lb toProto lpOk num den).toNat * den.toNat ≤ (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat ∨ (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat
+Companions/Launcher.lean	617	theorem	thm:plan_drip_capped	THEOREM 15	theorem plan_drip_capped (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk num den) (hcap : num.toNat * 8 ≤ den.toNat) : (planLpPay a held lb toProto lpOk num den).toNat * 8 ≤ held.toNat + a.toNat * lb.toNat / 10000 ∨ (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat
+Companions/Launcher.lean	635	theorem	thm:plan_dust_drains	THEOREM 16	theorem plan_dust_drains (a held pb bb lb num den : UInt64) (h : PlanOk a held pb bb lb) (hn : 0 < num.toNat) (hx : held.toNat + a.toNat * lb.toNat / 10000 ≤ den.toNat) : planHeld a held lb false true num den = 0
+Companions/Launcher.lean	647	theorem	thm:plan_no_elapsed_no_drip	THEOREM 16a	theorem plan_no_elapsed_no_drip (a held lb den : UInt64) : planLpPay a held lb false true 0 den = 0 ∧ planHeld a held lb false true 0 den = lpBucket a held lb
+Companions/Launcher.lean	652	theorem	thm:plan_drip_full	THEOREM 13	theorem plan_drip_full (a held pb bb lb den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk den den) : planHeld a held lb false true den den = 0 ∧ (planLpPay a held lb false true den den).toNat = held.toNat + a.toNat * lb.toNat / 10000
+Companions/Launcher.lean	675	theorem	thm:plan_extends_split4	THEOREM 14	theorem plan_extends_split4 (a pb bb lb den : UInt64) (h : PlanOk a 0 pb bb lb) (hd : DripOk den den) : (planProtocol a pb bb true).toNat = protocolShareNat a.toNat pb.toNat ∧ (planBuffer a bb true).toNat = bufferShareNat a.toNat bb.toNat ∧ (planLpPay a 0 lb false true den den).toNat = lpShareNat a.toNat lb.toNat ∧ (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat
+Companions/Launcher.lean	691	theorem-MODEL-LEVEL:names-no-reached-function	thm:mark_synced_bounds	THEOREM 17	theorem mark_synced_bounds (p t mv : Nat) (h : withinStepNat p t mv) : p * (10_000 - mv) ≤ t * 10_000 ∧ t * 10_000 ≤ p * (10_000 + mv)
+Companions/Launcher.lean	765	theorem	thm:pow10Loop_one_zero	lemma	theorem pow10Loop_one_zero : OracleAdapter.pow10Loop 1 0 = 1
+Companions/Launcher.lean	768	theorem-MODEL-LEVEL:pythScaleRawSpec	thm:pythScaleRawU_eq_spec	lemma	theorem pythScaleRawU_eq_spec (a c : UInt64) (e : UInt32) : pythScaleRawU a c e = pythScaleRawSpec a c e
+Companions/Launcher.lean	811	theorem	thm:ewmaTermsU_spec	lemma	theorem ewmaTermsU_spec (alpha maxDev mv : UInt64) (hm : mv.toNat ≤ 10_000) (h : ewmaTermsU alpha maxDev mv = true) (ha : alpha ≠ 0) : 5_000 ≤ alpha.toNat ∧ alpha.toNat ≤ 10_000 ∧ (maxDev.toNat = 0 ∨ mv.toNat * 10_000 ≤ alpha.toNat * maxDev.toNat)
+Companions/Launcher.lean	835	theorem	thm:stepU_toNat	lemma	theorem stepU_toNat (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : (stepU p mv).toNat = p.toNat * mv.toNat / 10_000
+Companions/Launcher.lean	846	theorem	thm:withinStepU_iff	lemma	theorem withinStepU_iff (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : withinStepU p t mv = true ↔ withinStepNat p.toNat t.toNat mv.toNat
+Companions/Launcher.lean	859	theorem-MODEL-LEVEL:resolvedU	thm:resolvedU_iff	lemma	theorem resolvedU_iff (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : resolvedU p mv = true ↔ 10_000 ≤ p.toNat * (mv.toNat / 2)
+Companions/Launcher.lean	871	theorem	thm:headroomU_iff	lemma	theorem headroomU_iff (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) : headroomU p mv = true ↔ 20_000 ≤ p.toNat * (mv.toNat / 2)
+Companions/Launcher.lean	883	theorem-MODEL-LEVEL:resolvedU	thm:headroomU_resolved	lemma	theorem headroomU_resolved (p mv : UInt64) (h : headroomU p mv = true) : resolvedU p mv = true
+Companions/Launcher.lean	892	theorem-MODEL-LEVEL:names-no-reached-function	thm:headroom_keeps_resolution	THEOREM 22	theorem headroom_keeps_resolution (p q h : Nat) (hh : 20_000 ≤ p * h) (hq : p ≤ 2 * q) : 10_000 ≤ q * h
+Companions/Launcher.lean	897	theorem	thm:markAgeU_toNat	lemma	theorem markAgeU_toNat (c l : UInt64) : (markAgeU c l).toNat = c.toNat - l.toNat
+Companions/Launcher.lean	905	theorem	thm:activate_checks_live	THEOREM 23	theorem activate_checks_live (st : UInt8) (p mv age lim : UInt64) (hs : st = STATUS_ACTIVE) (hp : p ≤ CANON_MAX_MARK) (hm : mv ≤ CANON_MAX_MOVE_BPS) (ha : age ≤ lim) (hh : headroomU p mv = true) : markLiveU st p mv age lim = true
+Companions/Launcher.lean	911	theorem	thm:stale_not_live	THEOREM 24	theorem stale_not_live (st : UInt8) (p mv age lim : UInt64) (ha : lim < age) : markLiveU st p mv age lim = false
+Companions/Launcher.lean	917	theorem	thm:ceiling_not_live	THEOREM 25	theorem ceiling_not_live (st : UInt8) (p mv age lim : UInt64) (hp : CANON_MAX_MARK < p) : markLiveU st p mv age lim = false
+Companions/Launcher.lean	923	theorem-MODEL-LEVEL:names-no-reached-function	thm:relay_age_window	THEOREM 26	theorem relay_age_window (ms fdt : Nat) (h1 : 300 ≤ ms) (h2 : ms ≤ 1_500) (hf : 2 * fdt ≤ ms) : FeedRelay.holdDtNat ms + 18 ≤ ms - ms / 16 ∧ ms - ms / 16 + 18 ≤ ms ∧ fdt < ms - ms / 16
+Companions/Launcher.lean	930	theorem	thm:markAgeLimitU_cases	lemma	theorem markAgeLimitU_cases (cls : UInt8) (ms : UInt64) : markAgeLimitU cls ms = (if cls = 1 then ms - (ms >>> 4) else CANON_MAX_MARK_AGE)
+Companions/Launcher.lean	935	theorem-MODEL-LEVEL:names-no-reached-function	thm:synced_crank_lands_on_feed	THEOREM 18	theorem synced_crank_lands_on_feed (p t mv : Nat) (ht : 1 ≤ t) (h : withinStepNat p t mv) : (OracleAdapter.clampedStepNat p t mv).1 = t
+Companions/Launcher.lean	946	theorem-MODEL-LEVEL:names-no-reached-function	thm:resolved_crank_moves	THEOREM 19	theorem resolved_crank_moves (p t eff : Nat) (hr : 10_000 ≤ p * eff) (hne : t ≠ p) (ht : 1 ≤ t) : (if t ≥ p then p < (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 ≤ t else t ≤ (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 < p)
+Companions/Launcher.lean	962	theorem-MODEL-LEVEL:names-no-reached-function	thm:ewmaBlendU64_toNat	THEOREM 20	theorem ewmaBlendU64_toNat (prev spot a : UInt64) (hp : prev.toNat ≤ 1_000_000_000_000) (hs : spot.toNat ≤ 1_000_000_000_000) (ha : a.toNat ≤ 10_000) : (OracleAdapter.ewmaBlendU64 prev spot a).toNat = ewmaCeilNat prev.toNat spot.toNat a.toNat
+Companions/Launcher.lean	1045	theorem	thm:markBandU_iff	lemma	theorem markBandU_iff (p t : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000) : markBandU p t = true ↔ distN p.toNat t.toNat * 10_000 ≤ 200 * t.toNat
+Companions/Launcher.lean	1067	theorem-MODEL-LEVEL:names-no-reached-function	thm:band_bounds	THEOREM 29	theorem band_bounds (p t : Nat) (h : distN p t * 10_000 ≤ 200 * t) : t * 9_800 ≤ p * 10_000 ∧ p * 10_000 ≤ t * 10_200
+Companions/Launcher.lean	1073	theorem-MODEL-LEVEL:names-no-reached-function	thm:within_step_band	THEOREM 30	theorem within_step_band (p t mv : Nat) (hm : mv ≤ 100) (h : withinStepNat p t mv) : distN p t * 10_000 ≤ 200 * t
+Companions/Launcher.lean	1084	theorem	thm:withinStepU_band	THEOREM 30u	theorem withinStepU_band (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 100) (h : withinStepU p t mv = true) : markBandU p t = true
+Companions/Launcher.lean	1090	theorem	thm:unverify_unreadable_strips	THEOREM 31	theorem unverify_unreadable_strips (p t : UInt64) : unverifyDecideU true READ_UNREADABLE p t = UM_STRIP_UNREADABLE
+Companions/Launcher.lean	1094	theorem	thm:unverify_gap_keeps	THEOREM 32	theorem unverify_gap_keeps (p t : UInt64) : unverifyDecideU true READ_GAP p t = UM_KEEP
+Companions/Launcher.lean	1098	theorem	thm:unverify_readable_band_iff	THEOREM 33	theorem unverify_readable_band_iff (p t : UInt64) : unverifyDecideU true READ_OK p t ≠ UM_KEEP ↔ markBandU p t = false
+Companions/Launcher.lean	1103	theorem	thm:unverify_keep_readable_bounds	THEOREM 33n	theorem unverify_keep_readable_bounds (p t : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000) (h : unverifyDecideU true READ_OK p t = UM_KEEP) : t.toNat * 9_800 ≤ p.toNat * 10_000 ∧ p.toNat * 10_000 ≤ t.toNat * 10_200
+Companions/Launcher.lean	1113	theorem	thm:verified_now_not_strippable	THEOREM 34	theorem verified_now_not_strippable (live : Bool) (k : UInt8) (p t : UInt64) (h : verifiedRuleU live k p t = true) : unverifyDecideU live k p t = UM_KEEP
+Companions/Launcher.lean	1121	theorem	thm:verified_now_needs_readable	THEOREM 34b	theorem verified_now_needs_readable (live : Bool) (k : UInt8) (p t : UInt64) (h : k ≠ READ_OK) : verifiedRuleU live k p t = false
+Companions/Launcher.lean	1125	theorem	thm:print_class_spec	THEOREM 35	theorem print_class_spec (o f g : Bool) : (printClassU o f g = READ_UNREADABLE ↔ o = true) ∧ (printClassU o f g = READ_OK ↔ o = false ∧ f = true ∧ g = true) ∧ (printClassU o f g = READ_GAP ↔ o = false ∧ (f = false ∨ g = false))
+Companions/Launcher.lean	1132	theorem	thm:past_grace_iff	THEOREM 36	theorem past_grace_iff (c p g : UInt64) : pastGraceU c p g = true ↔ p.toNat ≤ c.toNat ∧ g.toNat < c.toNat - p.toNat
+Companions/Launcher.lean	1149	theorem	thm:grace_edges	lemma	theorem grace_edges : pastGraceU 1000 821 (graceAgeU 60) = false ∧ pastGraceU 1000 820 (graceAgeU 60) = false ∧ pastGraceU 1000 819 (graceAgeU 60) = true ∧ pastGraceU 1000 1031 (graceAgeU 60) = false
+Companions/Launcher.lean	1153	theorem	thm:pyth_scale_range	THEOREM 37	theorem pyth_scale_range (a c : UInt64) (e : UInt32) (h : (pythScaleU a c e).1 = true) : 0 < (pythScaleU a c e).2.1.toNat ∧ (pythScaleU a c e).2.1.toNat ≤ 1_000_000_000_000
+Companions/Launcher.lean	1162	theorem	thm:unverify_strip_prod009	THEOREM 38	theorem unverify_strip_prod009 (o f g : Bool) (p t : UInt64) : unverifyDecideU true (printClassU o f g) p t ≠ UM_KEEP ↔ (o = true ∨ (f = true ∧ g = true ∧ markBandU p t = false))
+Companions/Launcher.lean	1168	theorem	thm:worst_unreadable_iff	THEOREM 38b	theorem worst_unreadable_iff (a b : UInt8) (ha : a ≤ READ_UNREADABLE) (hb : b ≤ READ_UNREADABLE) : worstU a b = READ_UNREADABLE ↔ (a = READ_UNREADABLE ∨ b = READ_UNREADABLE)
+Companions/Launcher.lean	1187	theorem	thm:markLiveU_mono	lemma	theorem markLiveU_mono (st : UInt8) (p mv age lim lim' : UInt64) (hl : lim ≤ lim') (h : markLiveU st p mv age lim = true) : markLiveU st p mv age lim' = true
+Companions/Launcher.lean	1195	theorem	thm:op9_age_limit_ge	lemma	theorem op9_age_limit_ge (cls : UInt8) (ms : UInt64) : markAgeLimitU cls ms ≤ unverifyAgeLimitU cls ms
+Companions/Launcher.lean	1204	theorem	thm:op9_age_canonical	lemma	theorem op9_age_canonical (ms : UInt64) : unverifyAgeLimitU 0 ms = 316
+Companions/Launcher.lean	1208	theorem	thm:op9_relay_limits	lemma	theorem op9_relay_limits : unverifyAgeLimitU 1 300 = 579 ∧ unverifyAgeLimitU 1 600 = 841 ∧ unverifyAgeLimitU 1 1500 = 1629 ∧ FeedRelay.holdDtOf 300 = 263 ∧ FeedRelay.holdDtOf 600 = 525 ∧ FeedRelay.holdDtOf 1500 = 1313 ∧ markAgeLimitU 1 300 = 282 ∧ markAgeLimitU 1 600 = 563 ∧ markAgeLimitU 1 1500 = 1407
+Companions/Launcher.lean	1213	theorem	thm:holdDtOf_toNat	lemma	theorem holdDtOf_toNat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (FeedRelay.holdDtOf ms).toNat = ms.toNat - ms.toNat / 8
+Companions/Launcher.lean	1223	theorem	thm:holdDtOf_eq_nat	lemma	theorem holdDtOf_eq_nat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (FeedRelay.holdDtOf ms).toNat = FeedRelay.holdDtNat ms.toNat
+Companions/Launcher.lean	1228	theorem	thm:relay_hold_horizon_open	THEOREM 39d	theorem relay_hold_horizon_open (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (minFundDt dt : Nat) (hf : 2 * minFundDt ≤ ms.toNat) (hdt : (holdHorizonU 1 ms).toNat ≤ dt) (pu ha tl ft ow owW : Bool) (pc rb nd ch fe : Nat) : 0 < dt ∧ FeedRelay.gateRefuses dt minFundDt (FeedRelay.holdDtNat ms.toNat) pu ha tl ft ow owW pc rb nd ch fe = false
+Companions/Launcher.lean	1239	theorem	thm:markAgeLimitU_relay_toNat	lemma	theorem markAgeLimitU_relay_toNat (ms : UInt64) : (markAgeLimitU 1 ms).toNat = ms.toNat - ms.toNat / 16
+Companions/Launcher.lean	1246	theorem	thm:holdHorizon_toNat	lemma	theorem holdHorizon_toNat (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (holdHorizonU cls ms).toNat = if cls = 1 then ms.toNat - ms.toNat / 8 else 0
+Companions/Launcher.lean	1254	theorem	thm:op9_limit_canonical	lemma	theorem op9_limit_canonical (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : (unverifyAgeLimitU cls ms).toNat = (holdHorizonU cls ms).toNat + 316
+Companions/Launcher.lean	1275	theorem	thm:verified_now_not_strippable_ages	THEOREM 34c	theorem verified_now_not_strippable_ages (st : UInt8) (p mv age : UInt64) (cls : UInt8) (ms : UInt64) (k : UInt8) (t : UInt64) (h : verifiedRuleU (markLiveU st p mv age (markAgeLimitU cls ms)) k p t = true) : unverifyDecideU (markLiveU st p mv age (unverifyAgeLimitU cls ms)) k p t = UM_KEEP
+Companions/Launcher.lean	1284	theorem	thm:grace_canonical	lemma	theorem grace_canonical : graceAgeU CANON_MAX_AGE_SECS = 180 ∧ CANON_GRACE_SECS = 120 ∧ CANON_GRACE_SLOTS = 316
+Companions/Launcher.lean	1287	theorem-MODEL-LEVEL:names-no-reached-function	thm:account_grace_no_readable	THEOREM 39a	theorem account_grace_no_readable (posted : List Nat) (cur now m G : Nat) (hnew : ∀ p ∈ posted, p ≤ cur) (hgrace : m + G < now - cur) : ∀ p ∈ posted, ∀ t, now - G ≤ t → ¬ t ≤ p + m
+Companions/Launcher.lean	1294	theorem-MODEL-LEVEL:names-no-reached-function	thm:state_grace_no_readable	THEOREM 39b	theorem state_grace_no_readable (readable : Nat → Prop) (last now hold G : Nat) (honest : ∀ s, last + hold ≤ s → s ≤ now → readable s → s ≤ last) (hage : hold + G < now - last) : ∀ s, now - G ≤ s → s ≤ now → ¬ readable s
+Companions/Launcher.lean	1302	theorem-MODEL-LEVEL:names-no-reached-function	thm:grace_slots_secs	THEOREM 39c	theorem grace_slots_secs (tsMs : Nat → Nat) (hslot : ∀ a b, a ≤ b → tsMs a + 380 * (b - a) ≤ tsMs b) (now s : Nat) (hs : s ≤ now) (hw : tsMs now ≤ tsMs s + 120_000) : now - CANON_GRACE_SLOTS.toNat ≤ s
+Companions/Launcher.lean	1309	theorem	thm:op9_state_strip_120s	THEOREM 39	theorem op9_state_strip_120s (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (readable : Nat → Prop) (tsMs : Nat → Nat) (last now : Nat) (hslot : ∀ a b, a ≤ b → tsMs a + 380 * (b - a) ≤ tsMs b) (honest : ∀ s, last + (holdHorizonU cls ms).toNat ≤ s → s ≤ now → readable s → s ≤ last) (hage : (unverifyAgeLimitU cls ms).toNat < now - last) : ∀ s, s ≤ now → tsMs now ≤ tsMs s + 120_000 → ¬ readable s
+Companions/Launcher.lean	1323	theorem	thm:identity_iff	THEOREM 40	theorem identity_iff (ex dx mi oa : Bool) : identityU ex dx mi oa = true ↔ ex = true ∧ dx = true ∧ mi = true ∧ oa = true
+Companions/Launcher.lean	1327	theorem-MODEL-LEVEL:UM_STRIP_IDENTITY,op9DecideU,op9ShortDecideU	thm:op9_identity_strips	THEOREM 40a	theorem op9_identity_strips (live : Bool) (k : UInt8) (p t : UInt64) : op9DecideU false live k p t = UM_STRIP_IDENTITY ∧ op9ShortDecideU false live = UM_STRIP_IDENTITY ∧ UM_STRIP_IDENTITY ≠ UM_KEEP
+Companions/Launcher.lean	1332	theorem-MODEL-LEVEL:op9DecideU,op9ShortDecideU	thm:op9_identity_conservative	THEOREM 40b	theorem op9_identity_conservative (live : Bool) (k : UInt8) (p t : UInt64) : op9DecideU true live k p t = unverifyDecideU live k p t ∧ (op9ShortDecideU true live = UM_KEEP ↔ live = true)
+Companions/Launcher.lean	1337	theorem-MODEL-LEVEL:verifiedNowRuleU	thm:verified_now_identity	THEOREM 40c	theorem verified_now_identity (live : Bool) (k : UInt8) (p t : UInt64) : verifiedNowRuleU false live k p t = false ∧ verifiedNowRuleU true live k p t = verifiedRuleU live k p t
+Companions/Launcher.lean	1342	theorem-MODEL-LEVEL:op9DecideU,verifiedNowRuleU	thm:verified_now_identity_not_strippable	THEOREM 40d	theorem verified_now_identity_not_strippable (ident : Bool) (st : UInt8) (p mv age : UInt64) (cls : UInt8) (ms : UInt64) (k : UInt8) (t : UInt64) (h : verifiedNowRuleU ident (markLiveU st p mv age (markAgeLimitU cls ms)) k p t = true) : op9DecideU ident (markLiveU st p mv age (unverifyAgeLimitU cls ms)) k p t = UM_KEEP
+Companions/Launcher.lean	1350	theorem-MODEL-LEVEL:names-no-reached-function	thm:dex_ids_distinct	THEOREM 40e	theorem dex_ids_distinct (start i j : Nat) (h : i ≠ j) : start + i ≠ start + j
+Companions/Launcher.lean	1353	theorem	thm:adapter_grace_in_winddown	THEOREM 41	theorem adapter_grace_in_winddown (ms : UInt64) (h : launchStaleOkU 0 ms = true) : (unverifyAgeLimitU 0 ms).toNat ≤ ms.toNat
+Companions/Launcher.lean	1360	theorem	thm:launch_stale_edges	THEOREM 41a	theorem launch_stale_edges : launchStaleOkU 0 315 = false ∧ launchStaleOkU 0 316 = true ∧ launchStaleOkU 1 300 = true
+Companions/Launcher.lean	1363	theorem	thm:relay_limit_above_ms	THEOREM 41b	theorem relay_limit_above_ms (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) : ms.toNat < (unverifyAgeLimitU 1 ms).toNat
+Companions/Launcher.lean	1370	theorem-MODEL-LEVEL:activateOkU	thm:activate_grant_identity	THEOREM 40f	theorem activate_grant_identity (ident : Bool) (cls : UInt8) (ms : UInt64) (h : activateOkU ident cls ms = true) : ident = true ∧ (cls = 0 → CANON_GRACE_SLOTS ≤ ms)
+Companions/Launcher.lean	1380	theorem-MODEL-LEVEL:UM_STRIP_IDENTITY,activateOkU,op9DecideU,op9ShortDecideU	thm:activate_then_op9_no_identity_strip	THEOREM 40g	theorem activate_then_op9_no_identity_strip (ident : Bool) (cls : UInt8) (ms : UInt64) (live : Bool) (k : UInt8) (p t : UInt64) (h : activateOkU ident cls ms = true) : op9DecideU ident live k p t = unverifyDecideU live k p t ∧ op9ShortDecideU ident live ≠ UM_STRIP_IDENTITY
+Companions/Launcher.lean	1390	theorem-MODEL-LEVEL:names-no-reached-function	thm:ewma_synced_fixed	THEOREM 28	theorem ewma_synced_fixed (p a d : Nat) : ewmaClampNat p p d = p ∧ ewmaCeilNat p p a = p
+Companions/Launcher.lean	1402	theorem-MODEL-LEVEL:names-no-reached-function	thm:ceil_half	lemma	theorem ceil_half (x a : Nat) (ha : 5_000 ≤ a) : x ≤ 2 * ((x * a + 9_999) / 10_000)
+Companions/Launcher.lean	1410	theorem-MODEL-LEVEL:names-no-reached-function	thm:blend_half	lemma	theorem blend_half (prev c a : Nat) (hp : 1 ≤ prev) (ha : 5_000 ≤ a) : 2 * distN (ewmaCeilNat prev c a) c ≤ distN prev c ∧ distN (ewmaCeilNat prev c a) c + distN prev (ewmaCeilNat prev c a) = distN prev c
+Companions/Launcher.lean	1428	theorem-MODEL-LEVEL:names-no-reached-function	thm:blend_reach	lemma	theorem blend_reach (prev c a k C : Nat) (ha2 : a ≤ 10_000) (hC : distN prev c = C) (hk : k ≤ C * a) : k / 10_000 ≤ distN prev (ewmaCeilNat prev c a)
+Companions/Launcher.lean	1451	theorem-MODEL-LEVEL:names-no-reached-function	thm:clamp_up_step	lemma	theorem clamp_up_step (prev raw C n f : Nat) (hup : raw > prev) (hcl : raw - prev > C) (hb : distN n (prev + C) + distN prev n = distN prev (prev + C)) (hr : f ≤ distN prev n) : distN n raw + f ≤ distN prev raw
+Companions/Launcher.lean	1459	theorem-MODEL-LEVEL:names-no-reached-function	thm:clamp_down_step	lemma	theorem clamp_down_step (prev raw C n f : Nat) (hdn : ¬ raw > prev) (hcl : prev - raw > C) (hpc : prev > C) (hb : distN n (prev - C) + distN prev n = distN prev (prev - C)) (hr : f ≤ distN prev n) : distN n raw + f ≤ distN prev raw
+Companions/Launcher.lean	1467	theorem-MODEL-LEVEL:names-no-reached-function	thm:ewma_canon_tracks	THEOREM 21	theorem ewma_canon_tracks (prev raw a d mv : Nat) (hp : 1 ≤ prev) (ha : 5_000 ≤ a) (ha2 : a ≤ 10_000) (hd : d = 0 ∨ mv * 10_000 ≤ a * d) : 2 * distN (ewmaCeilNat prev (ewmaClampNat prev raw d) a) raw ≤ distN prev raw ∨ distN (ewmaCeilNat prev (ewmaClampNat prev raw d) a) raw + prev * mv / 10_000 ≤ distN prev raw

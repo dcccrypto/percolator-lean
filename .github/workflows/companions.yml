@@ -1,6 +1,6 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
 # Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
-# against Toly's Core pin a653dcf + lean-svm 24dcb46 (aeyakovenko/percolator-lean, read-only), checks that every theorem uses
+# against the release Core pin bp1222 (Toly a653dcf + #236/#237, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
 name: companions
@@ -42,13 +42,25 @@ jobs:
       - name: BufferTranche mutant table (add-on checklist item 4; manifest == generator output, every mutant killed or argued equivalent; no Lean build)
         working-directory: companions
         run: python3 -I ci/check_btranche_mutants.py
-      - name: FeedRelay prose lock (every comment line and 3+ word string registered by exact text) + negative tests (no Lean build)
+      - name: FeedRelay prose lock (every comment line and string literal registered by exact text; invisible characters refused; TS lexer == TypeScript scanner) + negative tests (no Lean build)
         working-directory: companions
         run: |
           python3 -I -B ci/check-funding-claims.py
           python3 -I -B ci/check-funding-claims.py counts
           python3 -I -B ci/check-funding-claims.py strip-check
+          python3 -I -B ci/check-funding-claims.py crosscheck
+          python3 -I -B ci/probe-checker.py
+          python3 -I -B ci/test-checker-mutants.py
+          python3 -I -B ci/repros-r17-r18.py
+          python3 -I -B ci/test-feedrelay-evidence.py
           python3 -I -B ci/test-funding-claims.py
+          python3 -I -B ci/check-feedrelay-mutants.py
+      - name: FeedRelay spec reader == GitHub's cmark-gfm on a generated Markdown corpus (markdown-it pinned in package-lock.json, cmarkgfm pinned in ci/requirements-md-oracle.txt)
+        working-directory: companions
+        run: |
+          python3 -m venv /tmp/mdvenv
+          /tmp/mdvenv/bin/pip install --quiet -r ci/requirements-md-oracle.txt
+          /tmp/mdvenv/bin/python3 -I -B ci/test-md-oracle.py
       - name: Custody node dependencies (pinned web3.js / spl-token / tsx)
         working-directory: companions
         run: ./ci/node-deps.sh
@@ -133,11 +145,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
-      - name: Deploy release.json agrees with the REAL Core pin (TypedCertifiedIndex at a653dcf; pin HEAD must be coreRev and the tree clean)
+      - name: Deploy release.json agrees with the REAL Core pin (TypedCertifiedIndex at the bp1222 pin; pin HEAD must be coreRev and the tree clean)
         run: node deploy/check-release.mjs --pin-dir src/percolator-lean-a653dcf
       - name: Launcher ELF certified + hash + claim check
         working-directory: companions
         run: ./ci/check-elf.sh
+      - name: Launcher mutant table (automatic site list, every mutant killed or argued equivalent, sample rebuilt) + negative tests
+        working-directory: companions
+        run: |
+          ./ci/check-launcher-mutants.sh
+          ./ci/test-launcher-mutants.sh
       - name: LongTailVault ELF certified + hash
         working-directory: companions
         run: ./ci/check-ltv-elf.sh
@@ -148,6 +165,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned node packages (typescript, which the evidence check uses to read each e2e test's imports with the real TypeScript pre-processor)
+        working-directory: companions
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: FeedRelay ELF certified + hash
         working-directory: companions
         run: ./ci/check-feedrelay-elf.sh
@@ -166,6 +189,14 @@ jobs:
       - name: FeedRelay long-run funding sim
         working-directory: companions
         run: lake env lean --run tests/FeedRelayFundingSim.lean both
+      - name: FeedRelay Lean reader == Lean's own parser (the 4 scoped Lean files, and a generated corpus of comment / string edge cases)
+        working-directory: companions
+        run: |
+          python3 -I -B ci/check-funding-claims.py leancross
+          python3 -I -B ci/test-lean-corpus.py
+      - name: FeedRelay T1H counter-example (tests/FeedRelaySA11.lean, kernel-checked by elaboration)
+        working-directory: companions
+        run: lake env lean tests/FeedRelaySA11.lean
   pushfeed:
     needs: pin
     runs-on: ubuntu-latest

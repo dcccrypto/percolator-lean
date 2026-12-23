@@ -1,6 +1,7 @@
 #!/bin/bash
 # Test-only CLIENT mutants of client/launcher.ts `marketIdentity` / `isOurMarket` (council lean-launcher-r13 G3: "the client marketIdentity has
-# no mutant"; lane lean-launcher-fix13). Each removes ONE identity conjunct and must turn its NAMED rows RED. Never shipped.
+# no mutant"; lane lean-launcher-fix13). Each weakens ONE identity input (a removed conjunct, a wrong
+# bump, one class tag for both classes, or missing inputs read as intact) and must turn its NAMED rows RED. Never shipped.
 # Writes client/launcher_mut_<name>.ts and the suite importing it: e2e/launcher-client12-cm-<name>-unit.ts (no cluster) or, for cl_noident,
 # e2e/launcher-findings12-cm-<name>-e2e.ts (isOurMarket on a live cluster). Run: ./make-client-mutants-launcher.sh [run]
 #  cl_noowner    owner == cfg.percolator not checked             -> U1.0.owner U1.1.owner
@@ -8,11 +9,11 @@
 #  cl_nomagic    magic "MKTP" not checked                        -> U1.0.magic U1.1.magic
 #  cl_nodex      dex == cfg.dex not checked                      -> U1.0.dex U1.1.dex
 #  cl_nomarketid marketId == record.marketId not checked         -> U1.0.marketId U1.1.marketId
-#  cl_noauth     oracleAuth == the recorded PDA not checked      -> U1.0.oracleAuth U1.1.oracleAuth (+ bump, class)
+#  cl_noauth     oracleAuth == the recorded PDA not checked      -> U1.0.oracleAuth U1.1.oracleAuth
 #  cl_nobump     the canonical bump instead of record.oracleBump -> U1.0.bump U1.1.bump
 #  cl_noclass    the adapter tag / program for both classes      -> U0.1.intact
 #  cl_noinputs   missing owner / cfg treated as intact           -> U1.0.no-owner U1.0.no-cfg U1.1.no-owner U1.1.no-cfg
-#  cl_noident    isOurMarket does not call marketIdentity        -> findings12 I2 I3 (re-created live markets: ours must be false)
+#  cl_noident    isOurMarket does not call marketIdentity        -> findings12 I2 I3 I4 I5 X1 X5 (ours must be false on each)
 set -euo pipefail; cd "$(dirname "$0")"
 python3 - <<'PY'
 src=open('client/launcher.ts').read()

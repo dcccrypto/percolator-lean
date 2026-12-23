@@ -1,0 +1,33 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[02:56:43 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/bf2-ri-1, /Users/khubair/leanmig/keys/companions-local-bf2-ri-1)
+[02:56:44 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (a653dcf) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 2b4c1e5a6cffe486… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38280 B sha256 90d26feb8c8fe1aa… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 6602dad35552568a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 763e3465f58fa70b… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63288 B sha256 593c60c71659f3d5… == certified manifest (abi.ts LEAN_CODE)
+[02:56:44 +1s]     launcher ELF: c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5    76048 B (/Users/khubair/leanmig/lanes/launcher-bumpfix/percolator_launcher_c0377405.so)
+[02:56:44 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :27411
+[02:56:45 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[02:57:19 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/bf2-ri-1/manifest.json
+[02:57:19 +36s] [4] deploy OUR launcher companion next to it
+[02:57:22 +39s]     launcher program BxLM2A68iGpQjNgiMSkohRRsrQHHBsU2abEwi88wYqNQ: 
+[02:57:24 +41s]     extra program risk = 4MNgctwZgob61KiB1pSJmmwZDtW6ioAJD1MST6snhSDh (54f02ed6ec83bae1…)
+[02:57:24 +41s] [5] launcher-rc-init-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+launcher+rc init-auth e2e: RPC http://127.0.0.1:27411 core FEBT3J4vPi6UKB8TX4WFjy86z8yprA21HJSWuBBLDmNB launcher BxLM2A68iGpQjNgiMSkohRRsrQHHBsU2abEwi88wYqNQ risk 4MNgctwZgob61KiB1pSJmmwZDtW6ioAJD1MST6snhSDh
+FAIL C0.risk-hash: on-chain RiskController sha256 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f != pinned 4ca9d0616778e9b7…
+ok   LA.launch-birth: M1 2AVceS8P…: rewardRecipient == split PDA of R1 J346xNW3…, record.creator == creator
+ok   T1.stranger-with-creators-record: a stranger passes the creator's genuine Launcher record: refused with 1039 (want 1039)
+ok   T2.stranger-own-record-on-victim-market: a stranger passes THEIR OWN genuine record (their own market) against the creator's market: refused with 1039 (want 1039)
+ok   T2b.creator-with-strangers-record: the creator passes the stranger's record against the creator's market: refused with 1039 (want 1039)
+ok   T5.stranger-no-record: a stranger passes no record: refused with 1039 (want 1039)
+ok   T5b.creator-no-record: the creator signs but passes no record (the recipient is the split PDA, not the payer): refused with 1039 (want 1039)
+ok   T4.creator-lands: the creator InitRisks the launched market with the record: landed
+ok   T4b.cfg-bound: cfg bound to M1, Core, dex; lpAuth as given
+ok   T7b.initrx-permissionless: anyone (no signer but the fee payer) runs InitRx on the creator's cfg (documented: permissionless, receiver is an rcPda-owned fresh Core portfolio): landed
+ok   T4c.stranger-own-market-lands: the stranger InitRisks THEIR OWN launched market with their own record: landed
+ok   T7.creator-second-cfg: the creator InitRisks the same market again (allowed: the RC does not enforce one cfg per market): landed
+
+LAUNCHER+RC INIT-AUTH E2E: 11 ok / 1 failed
+[02:57:26 +43s] LAUNCHER E2E (bf2-ri-1): RED in 43s; evidence /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/bf2-ri-1; log /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/run-bf2-ri-1-20261222-025643.log

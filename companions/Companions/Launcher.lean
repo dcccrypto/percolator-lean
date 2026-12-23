@@ -1,16 +1,18 @@
 /-
   Companions.Launcher
-  Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (`percolator-lean` d8dee78), in the style
+  Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (pin `percolator-lean` a653dcf), in the style
   of his companions (`RewardModule`, `InsuranceModule`, `EwmaOracle`).
 
   Instructions (1-byte opcode, `dispatch` at the end of this file): 0 `InitLauncher`, 1 `LaunchMarket`, 2 `Distribute`,
   3 `Activate`, 4 `BindVault`, 5 `RegisterFeed`, 6 `RetireFeed`, 7 `Unverify`, 8 `RefreshFeed`, 9 `UnverifyMark`. Each is a
   `handle*` function below. Account lists and instruction data: the builders in client/launcher.ts.
 
-  Core facts the design uses (d8dee78, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
+  Core facts the design uses (a653dcf, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
   trade fees are credited to `Market.rewardAccrued` (Core/Kernels.lean:857-860); Op 21 `ClaimReward` is signed by
-  `rewardRecipient` (Core/VaultOps.lean:243-272). `LaunchMarket` sets `rewardRecipient` to the PDA `["lspl", record, bump]` of
-  this program, and `Distribute` splits `rewardAccrued` with the `plan*` functions.
+  `rewardRecipient` (Core/VaultOps.lean:243-272); Core also credits it with resolved dust and orphan insurance (Core/Kernels.lean:120-145).
+  `LaunchMarket` sets `rewardRecipient` to the canonical PDA `["lspl", record]` of this program (the address and bump
+  `sol_try_find_program_address` returns, a point off the ed25519 curve: theorems `LauncherVerify.verifySplitPda_ok`, `verifyCanonicalPda2_offCurve`),
+  and `Distribute` splits `rewardAccrued` with the `plan*` functions.
 
   Reading this file (lane lean-launcher-fix16):
   - The claims of this file are its theorem statements. A theorem's docstring is its label: `THEOREM <id>` or `Lemma`, the name,
@@ -22,17 +24,19 @@
     theorems include some that name Nat / Int / Prop definitions or structures that no handler reaches; the tag does not mark those.
   - The other comments in this file are layout tags (`-- u64`, `-- Pubkey`), magic-string decodes, one `Op N` line per
     handler and ten section titles (`/-! ## Title -/`). A section title is a Lean command: deleting one changed the ELF hash
-    in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI and writes
+    in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI; its `gen` mode writes
     ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
-  - Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts). Their
-    run results are the lines of e2e/out/launcher-r*-summary.txt; the pinned ELF is ci/elf-hashes.txt; each line names its own ELF
-    where the harness printed one. The native identity cases (ci/check-launcher-identity-native.lean) and their mutants run in CI
+  - Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts).
+    Their runs on the pinned ELF (ci/elf-hashes.txt), beside Toly's six certified ELFs of the pin a653dcf (e2e/e2e-on-core.sh) on the
+    live mainnet feature set (tools/live-svm/features), are the lines of e2e/out/launcher-r20-summary.txt; each line names its ELFs and
+    test file. launcher-findings9-e2e.ts and launcher-findings10-e2e.ts
+    are superseded by launcher-findings11-e2e.ts and are not run; row P0 of launcher-findings4-e2e.ts reads the live devnet Pyth feeds. The native identity cases (ci/check-launcher-identity-native.lean) and their mutants run in CI
     (ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
     the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
-    e2e/out/launcher-r16-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
-    native cases and no e2e row; the chain's size and magic conjuncts have native cases and no mutant, and
-    the client has mutants cl_nosize and cl_nomagic (make-client-mutants-launcher.sh).
-  - The design history (v2-v10, council rounds r1-r16): the git log of this file.
+    e2e/out/launcher-r20-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
+    native cases and no e2e row. The sites of this file in the generated mutant table (ci/launcher-mutants.tsv) are listed with a kill class: a
+    proof, the compiler or a named e2e row, or a written equivalence argument (ci/launcher-mutants-equivalent.tsv). Client mutants are separate.
+  - The design history (v2-v10, council rounds r1-r17, release round r18): the git log of this file.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -638,6 +642,11 @@ theorem plan_dust_drains (a held pb bb lb num den : UInt64) (h : PlanOk a held p
     · have := (beq_iff_eq.mp hq); subst this; simp at hn
   have hle : lpBucket a held lb ≤ den := UInt64.le_iff_toNat_le.mpr (by rw [hbk]; exact hx)
   simp only [planHeld, Bool.false_eq_true, ite_false, ite_true, dripPay, hne, hle, UInt64.sub_self]
+
+/-- THEOREM 16a (`plan_no_elapsed_no_drip`). -/
+theorem plan_no_elapsed_no_drip (a held lb den : UInt64) :
+    planLpPay a held lb false true 0 den = 0 ∧ planHeld a held lb false true 0 den = lpBucket a held lb := by
+  simp [planLpPay, planHeld, dripPay]
 
 /-- THEOREM 13 (`plan_drip_full`). -/
 theorem plan_drip_full (a held pb bb lb den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk den den) :
@@ -1563,40 +1572,50 @@ def writeSplitSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   if rc != 0 then return false
   return (if (← pubkeyEq outPtr expectPtr) then (1 : UInt64) else 0) == 1
 
+@[inline] def derivePdaL (tag : UInt32) (k1 k2 : Ptr) (k2Len : UInt64) (progId : Ptr) (err : UInt64) : SolanaM Ptr := do
+  let buf ← stackAlloc 104
+  storeU32 buf 0 tag
+  storeU64 buf 8 buf
+  storeU64 buf 16 4
+  storeU64 buf 24 k1
+  storeU64 buf 32 32
+  storeU64 buf 40 k2
+  storeU64 buf 48 k2Len
+  storeU64 buf 56 (buf + 4)
+  storeU64 buf 64 1
+  let rc ← tryFindProgramAddress (buf + 8) 3 progId (buf + 72) (buf + 4)
+  SolanaM.require (rc == 0) err
+  return buf
+
+@[noinline] def verifyCanonicalPda2 (tag : UInt32) (keyPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr)
+    (err : UInt64) : SolanaM Unit := do
+  let buf ← derivePdaL tag keyPtr keyPtr 0 progPtr err
+  SolanaM.require (← pubkeyEq (buf + 72) expectPtr) err
+  SolanaM.require ((← loadU8 buf 4) == bump) err
+
 def verifySplitPda (mrec splitPda : AccountView) (bump : UInt8) (progId : Ptr) :
     SolanaM Unit := do
   SolanaM.require (!(← AccountView.isSigner splitPda)) LErr.badSplitPda
-  verifyPda3 TAG_SPLIT (AccountView.keyPtr mrec) bump progId (AccountView.keyPtr splitPda) LErr.badSplitPda
+  verifyCanonicalPda2 TAG_SPLIT (AccountView.keyPtr mrec) bump progId (AccountView.keyPtr splitPda) LErr.badSplitPda
 
 @[noinline] def verifyBufPoolPda (mktKeyPtr : Ptr) (cooldown delay : UInt64) (bump : UInt8)
     (imProgPtr expectPtr : Ptr) : SolanaM Unit := do
-  let buf ← stackAlloc 208
+  let buf ← stackAlloc 128
+  let seeds := buf + 24
+  let addr  := buf + 88
+  let bOut  := buf + 120
   storeU64 buf 0  InsuranceModule.TAG_BUF_POOL
   storeU64 buf 8  cooldown
   storeU64 buf 16 delay
-  storeU8  buf 24 bump
-  storeU64 buf 32 0x446d6172676f7250  -- "ProgramD"
-  storeU64 buf 40 0x6441646576697265  -- "erivedAd"
-  storeU32 buf 48 0x73657264  -- "dres"
-  storeU8  buf 52 0x73  -- "s"
-  let vec := buf + 56
-  storeU64 vec 0  buf;        storeU64 vec 8  8
-  storeU64 vec 16 mktKeyPtr;  storeU64 vec 24 32
-  storeU64 vec 32 (buf + 8);  storeU64 vec 40 8
-  let outPtr := buf + 168
-  let rc ← if delay > 0 then do
-      storeU64 vec 48 (buf + 16); storeU64 vec 56 8
-      storeU64 vec 64 (buf + 24); storeU64 vec 72 1
-      storeU64 vec 80 imProgPtr;  storeU64 vec 88 32
-      storeU64 vec 96 (buf + 32); storeU64 vec 104 21
-      sysSha256 vec 7 outPtr
-    else do
-      storeU64 vec 48 (buf + 24); storeU64 vec 56 1
-      storeU64 vec 64 imProgPtr;  storeU64 vec 72 32
-      storeU64 vec 80 (buf + 32); storeU64 vec 88 21
-      sysSha256 vec 6 outPtr
-  SolanaM.require (rc == 0) Err.invalidAccountData
-  SolanaM.require (← pubkeyEq outPtr expectPtr) LErr.badBufferAuth
+  storeU64 seeds 0  buf;        storeU64 seeds 8  8
+  storeU64 seeds 16 mktKeyPtr;  storeU64 seeds 24 32
+  storeU64 seeds 32 (buf + 8);  storeU64 seeds 40 8
+  storeU64 seeds 48 (buf + 16); storeU64 seeds 56 8
+  let nSeeds : UInt64 := if delay > 0 then 4 else 3
+  let rc ← tryFindProgramAddress seeds nSeeds imProgPtr addr bOut
+  SolanaM.require (rc == 0) LErr.badBufferAuth
+  SolanaM.require (← pubkeyEq addr expectPtr) LErr.badBufferAuth
+  SolanaM.require ((← loadU8 bOut 0) == bump) LErr.badBufferAuth
 
 @[noinline] def verifyPushPda (shard : UInt16) (fidPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr) : SolanaM Unit := do
   let buf ← stackAlloc 160
@@ -2016,12 +2035,12 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← keyIsZero (ix.ptr + LaunchIx.oracleCfg))) LErr.badAdapter
   SolanaM.require (launchStaleOkU oClass (← loadU64 ix.ptr LaunchIx.maxStaleness)) LErr.markTerms
   if oClass == 0 then
-    verifyPda3 OracleAdapter.TAG_ORAC_AUTH (ix.ptr + LaunchIx.oracleCfg) oBump
+    verifyCanonicalPda2 OracleAdapter.TAG_ORAC_AUTH (ix.ptr + LaunchIx.oracleCfg) oBump
       (cData + CfgOff.oracleAdapterProg) (AccountView.keyPtr oracleAuth) LErr.badAdapter
   else
     SolanaM.require (oClass == 1) LErr.badAdapter
     SolanaM.require (!(← keyIsZero (cData + CfgOff.feedRelayProg))) LErr.badAdapter
-    verifyPda3 FeedRelay.TAG_FRLY (ix.ptr + LaunchIx.oracleCfg) oBump
+    verifyCanonicalPda2 FeedRelay.TAG_FRLY (ix.ptr + LaunchIx.oracleCfg) oBump
       (cData + CfgOff.feedRelayProg) (AccountView.keyPtr oracleAuth) LErr.badAdapter
 
   cpiCreateMarket percProg dex mkt mint oracleAuth splitPda ix.ptr

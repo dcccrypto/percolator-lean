@@ -1,0 +1,8 @@
+test b0b88fe7f3c0062488d8216e69e629db7d6fc56920d84e58756042a0636b8120 feedrelay-atk-r8-e2e.ts
+test c68b3ea4f54bd9a7ced52c56fb752cccb76bee7a47be3fbfacb65c7c8dbe6122 ../../work/percolator-cli-local/scripts/_r9-liq9-mock.ts
+test f9dfd679b7f48aace3543aa5a9e702e056b574e1378d1012aa770c45d769b8a4 ../../work/percolator-cli-local/src/lean/abi.ts
+test 9b7b129524cca075f77214d88cc3232229e9dbe51a7ffc1ba97bf745cee87423 ../../work/percolator-cli-local/src/lean/constants.ts
+test fe2d3c01b9ca81e9d743dc4f32cd1ddd9863b41295c07d3e79ade6522deb32cc ../../work/percolator-cli-local/src/lean/instructions.ts
+test fddaa9af24710c952608bc25798282169450de1986f2da8e352b5c775373683b ../../work/percolator-cli-local/src/lean/parsers.ts
+test 6c272837e3af183fdfc706e0370a477505936997614e630f555d2c7d10e1ac8c ../../work/percolator-cli-local/src/lean/pyth.ts
+test 98c2cca4761ce6ed852a0065ec77672da7501a943452a336ecd458ac3ad8cb43 ../client/feedrelay.ts

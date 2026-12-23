@@ -5,7 +5,7 @@ Read time about 10 minutes. This runbook is the human side of `deploy/`. The too
 ## 0. What must be decided before anyone starts (owner: Khubair)
 
 1. **Release set.** `inReleaseSet` and `pendingDecision` in `deploy/release.json`. The RC decision (LongTailVault / RiskController LP-anchor A/B/C) decides whether `long_tail_vault` and `risk_controller` ship. `plan.mjs --final-plan` refuses while a `pendingDecision` is set.
-2. **Which Core.** `release.json` carries Core `a653dcf` (percolator `a79323f1`, 113,664 B = what devnet runs). Toly's `abi.ts` still lists the older `d8dee78` Core. Confirm `a653dcf` is the mainnet Core.
+2. **Which Core.** `release.json` carries the Core-only set `bp1222` = Toly `a653dcf` + backport #236/#237 (percolator `19499573`, 114,000 B; the vault stays `593c60c7`, 63,288 B; Toly #194 / vault Op 9 is not in the set). Devnet runs the new Core (percolator `19499573`) since 22 Dec 21:18Z (`deploy/UPGRADE-devnet-bp1222.md`). Toly's `abi.ts` still lists the older `d8dee78` Core. Confirm `bp1222` is the mainnet Core.
 3. **Authority per program**: burn, Squads, or a named key, and the timelock (24h vs >= 72h), signer set and threshold. See the PROPOSAL table in `PLAN.md` (also summarised in the report). Recommendation: one Squads v4 multisig, 2-of-3 or more on separate hardware, timelock >= 72h, burn nothing on day one, burn Core and funds-holding companions after a fixed soak and the external audit.
 4. **Squads vault addresses.** The authority must be the Squads **vault PDA**, not the multisig account (check the vault address in the Squads UI, send nothing to the multisig address). Until known they are `UNSET` and the final plan is refused.
 5. **Budget.** The plan prints net SOL and the balance the deployer needs. The mainnet Rent parameters can differ from the offline default; the final numbers come from `--rent-source rpc`.
@@ -18,7 +18,7 @@ Read time about 10 minutes. This runbook is the human side of `deploy/`. The too
 | Reviewer (second person) | reads PLAN.md and every verify output; confirms hashes against the repo, the vault address against Squads; is the only one who says "burn" | nothing |
 | Squads signers | later upgrades only | their hardware wallets |
 
-The deployer key is the upgrade authority from the deploy tx until the authority step of that program, a few seconds to a minute per program. Fund it with the plan's requirement plus a little, nothing more. Move the leftover back afterwards and discard the key.
+The deployer key is the upgrade authority from the first deploy tx until the authority steps, which run after the inits (about 20 minutes on devnet). Fund it with the plan's requirement plus a little, nothing more. Move the leftover back afterwards and discard the key.
 
 ## 2. T-1 day: freeze
 
@@ -39,7 +39,20 @@ The deployer key is the upgrade authority from the deploy tx until the authority
 
 ## 4. Execution
 
-Order: smallest program as canary, then the rest one at a time (the plan fixes it). For each program the plan has six steps; do not skip, reorder or batch them:
+**Initialise before step 5.** `PLAN.md` prints steps 5 and 6 right after each deploy. Do not run them there. Run steps 1 to 4 for every program, then the one-shot inits below, then steps 5 and 6 for every program. These inits need the live upgrade authority as signer, so after a burn they can never run and after a hand-over only the Squads vault can sign them:
+
+| program | init | check |
+|---|---|---|
+| feed_relay | `InitRoot` (op 4) | upgrade authority signs |
+| launcher | `InitLauncher` (op 0) | `requireUpgradeAuthority`, else 919 |
+| position_custody | `InitConfig` | upgrade authority signs |
+| earn_tranche | `InitPins` | upgrade authority signs |
+| buffer_tranche | `InitPins` (op 11) | upgrade authority signs |
+
+* `protocolOwner` (Launcher) and `registrar` (FeedRelay) have no change instruction. On mainnet both must be a Squads vault from the first transaction. The same key is the halt guardian, so use a separate multisig without a timelock.
+* `InitDex` needs `allowFreeze = 1` for USDC (it has a freeze authority).
+
+Order: smallest program as canary, then the rest one at a time (the plan fixes it). For each program the plan has six steps; apart from holding back steps 5 and 6 as above, do not skip, reorder or batch them:
 
 1. `write-buffer`: uploads the ELF to a buffer you hold the key of.
 2. `verify-buffer`: dumps the buffer and checks its sha256 equals the certified hash. **Gate: mismatch = stop.**
@@ -48,7 +61,7 @@ Order: smallest program as canary, then the rest one at a time (the plan fixes i
 5. `authority`: burn (`--final`) or hand over to the Squads vault. Reviewer confirms out loud: program name, burn or vault address.
 6. `verify-authority`: authority is exactly the plan's value (None for burn). The command carries `--prior-authority <DEPLOYER_PUBKEY>`: right after the hand-over the `finalized` view lags by about 13 s and still shows the deployer, so a read that shows the deployer is waited out (up to 90 s). A read that shows any other key, or different bytes, is final at once. The reads are printed; a PASS needs two consecutive passing reads at slots newer than every failing read. Keep the printed reads (or `--json`) with the release record.
 
-The next program starts only after step 6 passed. After all programs: `post.1` (2-RPC verify of everything with `--expect-authority-from plan.json`), `post.2` (`solana program show` for each id), archive `plan.json`, the verify output, `ids.json`.
+The next program starts only after step 4 passed. Steps 5 and 6 start only after all inits are confirmed. After all programs: `post.1` (2-RPC verify of everything with `--expect-authority-from plan.json`), `post.2` (`solana program show` for each id), archive `plan.json`, the verify output, `ids.json`.
 
 The canary is a full dress rehearsal of the procedure on a real program. If anything in its six steps surprises you, stop; the cost so far is small and the program can be closed (the id is then lost) or left under the deployer for a retry.
 

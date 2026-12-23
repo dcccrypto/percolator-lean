@@ -5,17 +5,17 @@
  * U1n U6n A5n G0G1 G3 W1 S1b S1 (G2 / W2 / S2 run on their own markets). U1 / U6 / A5 now at 181 s (stripped on both ELFs). G0G1 / W1 at 179 / 180 s, G2 / W2 at 181 s, G3 121 s.
  * S0 200 / S1b 301 / S1 316 kept, S2 317 stripped. U5's forged / wrong-feed-id bytes are 200 s old (past the grace; fix10 126 s), so
  * a build that reads them strips (kills UrNoPin).
- * Council lean-launcher-r10 finding rows + owner decision PROD-009 (launcher v10 r10 revision, adapter class; chain rows only), runnable on the
- * r10-reviewed ELF (1aebb524, F10_REVIEWED=1: expected RED on the rows marked [RED]) and on the revised ELF (default: GREEN). Every row asserts
- * the SAFE behaviour. Supersedes launcher-findings9-e2e.ts: its rows U1 U2 U2c U3c U4c U5 U6 E1-E3 are carried unchanged; U3 / U4 / U7 are
- * inverted by PROD-009 (W0 / W3 / W4). Feeds: the real Pyth SOL / BTC push PDAs holding MOCK PriceUpdateV2 bytes (as findings6-9).
+ * The rows below are carried from findings10 (council lean-launcher-r10 finding rows + owner decision PROD-009; adapter class; chain rows
+ * only) at the r11 edges above; [RED] marks the rows that were RED on the r10-reviewed ELF 1aebb524. Every row asserts the SAFE behaviour.
+ * findings10 superseded launcher-findings9-e2e.ts: its rows U1 U2 U2c U3c U4c U5 U6 E1-E3 are carried (U1 / U6 at 181 s here); U3 / U4 / U7
+ * are inverted by PROD-009 (W0 / W3 / W4). Feeds: the real Pyth SOL / BTC push PDAs holding MOCK PriceUpdateV2 bytes (as findings6-9).
  * Exact-edge rows run at a FROZEN cluster clock (surfnet_pauseClock: the transaction executes at the frozen slot / unix time, and confirms
  * after surfnet_resumeClock); the mark-age rows use surfnet_timeTravel (absoluteSlot) at a frozen clock.
  *   A  (r10 #1): a fresh pinned print Toly's parser cannot scale is a BAD print, not a revert: A1 [RED] raw price 0, A2 [RED] raw price < 0,
  *        A2b [RED] raw < 0 at expo -18 (its u64 bits would scale into range: kills a missing sign check), A3 [RED] scales to 0 (expo -15), A4 [RED] single leg 2e12 E6 > MAX_PRICE, A6 [RED] quote leg raw 0: Op 9 refused stillValid (1097),
- *        label kept; A5 [RED] raw price 0 published 121 s ago: stripped (past the grace).
- *   G / W (PROD-009, exact edges at maxFeedAge 60, grace 120): G0/G1 a good print 119 / 120 s old kept, G2 121 s stripped; W0 [RED] one wide
- *        print (80 bps, maxConfBps 50) kept; W1 a wide print 120 s old kept, W2 121 s stripped; W3 [RED] ratio above MAX_PRICE (two fresh
+ *        label kept; A5 [RED] raw price 0 published 181 s ago: stripped (past the grace).
+ *   G / W (PROD-009, exact edges at maxFeedAge 60, grace limit `graceAgeU` 180 s): G0G1 a good print 179 / 180 s old kept, G2 181 s stripped,
+ *        G3 121 s kept; W0 [RED] one wide print (80 bps, maxConfBps 50) kept; W1 a wide print 179 / 180 s old kept, W2 181 s stripped; W3 [RED] ratio above MAX_PRICE (two fresh
  *        legs) kept; W4 [RED] quote leg wide kept; W5 [RED] a print 31 s / 1000 s ahead of the clock kept (Toly refuses it: a bad fresh print).
  *   C  (conf bound, inclusive; mark held 55,000,000, feed 56,500,000 = 265 bps off): C0 conf exactly the bound (282,500 E6): readable, the
  *        band strips; C1 [RED] conf 1 E6 unit over the bound: a bad print, kept.
