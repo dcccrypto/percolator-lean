@@ -148,8 +148,8 @@ export function holdHzn(ms: bigint): bigint {
 }
 export function crankStep(oldP: bigint, feed: bigint, rawMaxMove: bigint, cur: bigint, last: bigint, isEmpty: boolean): bigint {
   if (isEmpty) return feed;
-  const eff = cur === w(last + 1n) && rawMaxMove > 1n ? rawMaxMove >> 1n : rawMaxMove;
-  const a = mulDiv(oldP, eff, BPS);
+  const a = mulDiv(oldP, rawMaxMove, cur === w(last + 1n) && rawMaxMove > 1n ? 2n * BPS : BPS);
+  if (feed !== oldP && a === 0n) throw new Error("oracleClamp(no room)");
   if (feed >= oldP) { const raw = feed - oldP; return w(oldP + (raw < a ? raw : a)); }
   const raw = oldP - feed, s = raw < a ? raw : a; return oldP > s ? oldP - s : 1n;
 }
@@ -161,8 +161,7 @@ export function coreRefusal(mk: Mkt, cur: bigint, np: bigint, sign: number, fund
   const empty = mk.oiL === 0n && mk.oiS === 0n && mk.rL === 0n && mk.rS === 0n;
   if (empty) { if (!(sign === 0 && fundE6 === 0n)) return "oracleClamp(empty)"; }
   else {
-    const eff = cur === w(mk.lastSlot + 1n) && mk.maxMove > 1n ? mk.maxMove >> 1n : mk.maxMove;
-    const a = mulDiv(oldP, eff, BPS);
+    const a = mulDiv(oldP, mk.maxMove, cur === w(mk.lastSlot + 1n) && mk.maxMove > 1n ? 2n * BPS : BPS);
     if (diff > a) return "oracleClamp(move)";
     if (mk.fundingCfg === 0n) { if (!(sign === 0 && fundE6 === 0n)) return "oracleClamp(nofunding)"; }
     else {
@@ -189,8 +188,8 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
       : oiL === 0n && oiS === 0n && rL === 0n && rS === 0n;
     const dt = (m === "L2546IFT1" ? true : m === "L2546CMP1" ? cur >= last : cur > last) ? w(cur - last) : 0n;
     const halved = cur === w(last + 1n) && (m === "L2548CMP2" ? rawMaxMove >= 1n : rawMaxMove > 1n);
-    const effMaxMove = halved ? rawMaxMove >> 1n : rawMaxMove;
-    const maxAllowed = mulDiv(oldP, effMaxMove, BPS);
+    const moveDen = halved ? 2n * BPS : BPS;
+    const maxAllowed = mulDiv(oldP, rawMaxMove, moveDen);
     const mf = ((fc >> 32n) & 0xFFFFn) * 100n;
     const dtCap = (m === "L2552IFT1" ? true : m === "L2552CMP1" ? dt <= DT_MAX : dt < DT_MAX) ? dt : DT_MAX;
     const pCap = (m === "L2553IFF1" ? false : dtCap === 0n) ? 0n : mulDiv(oldP, w(mf * dtCap), FUND_DEN);

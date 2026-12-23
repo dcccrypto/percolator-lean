@@ -164,7 +164,7 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let rate := min rateS.natAbs maxFundE6
   let cTarget := smooth s.alpha s.maxDev st.cE raw
   let cHalved := s.maxMove > 1
-  let cMax := st.cP * (if cHalved then s.maxMove / 2 else s.maxMove) / 10000
+  let cMax := st.cP * s.maxMove / (if cHalved then 20000 else 10000)
   let cNp := clampStep st.cP cTarget cMax
   let cStep := dist cNp st.cP
   let cRem := cMax - cStep
@@ -193,8 +193,8 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let dt := t - st.last
   let oldP := st.oldP
   let halved := t == st.last + 1 && s.maxMove > 1
-  let eff := if halved then s.maxMove / 2 else s.maxMove
-  let maxAllowed := oldP * eff / 10000
+  let moveDen := if halved then 20000 else 10000
+  let maxAllowed := oldP * s.maxMove / moveDen
   let maxFull := oldP * s.maxMove / 10000
   let dtCap := min dt 720000
   let pCap := oldP * (maxFundE6 * dtCap) / DEN
@@ -232,7 +232,7 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let refused := if r8 then holdsR9 (u dt) (u s.minFundDt) (u holdDt) (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
     else crankHoldsU (u dt) (u s.minFundDt) (u holdDt) near (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
   -- per-slot GSlot terms at this slot's pre-crank mark: fF = maxFull, fH = Core's dt = 1 half clamp, hd = H, rmF = min(fF, H), lr = min(H, fF/2)
-  let fH := oldP * (s.maxMove / 2) / 10000
+  let fH := oldP * s.maxMove / 20000
   let rmF := min maxFull hS
   let lr := min hS (maxFull / 2)
   let vX := max st.vX (dist st.prevT target)            -- prevT = x_{t−1} (x_0 = p0)
