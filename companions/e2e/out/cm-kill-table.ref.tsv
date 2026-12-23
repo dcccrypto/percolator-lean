@@ -1,4 +1,0 @@
-head-plain	e2e-cm	GREEN	38 ok / 0 failed (e2e/e2e-feedrelay.sh TEST=feedrelay-crankmath-e2e.ts, fresh simnet :36710, ELF cbf405d5200d945d)
-L2458IFT1	e2e-cm	KILLED	CM.forged.prem-avg-dt-past-2^40	(ci/run-feedrelay-mutants.py e2e SUITES=cm, fresh simnet per mutant)
-L1608CST1	e2e-cm	KILLED	CM.carry-cap-at-max-units	(ci/run-feedrelay-mutants.py e2e SUITES=cm, fresh simnet per mutant)
-L2441CMP1	e2e-cm	KILLED	CM.forged.ewma-zero-tag-now	(ci/run-feedrelay-mutants.py e2e SUITES=cm, fresh simnet per mutant)

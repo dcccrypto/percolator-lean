@@ -1,0 +1,35 @@
+# Temporary: the proof files touched by the release fixes, in parallel, for quick feedback.
+name: relfix-devproofs
+on:
+  push:
+    branches: ['ci/relfix-devproofs']
+permissions:
+  contents: read
+concurrency:
+  group: relfix-devproofs
+  cancel-in-progress: true
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        t:
+          - TypedMultiMarketOutageExit TypedGeneralLiveness TypedMigrationBounty
+          - TypedLiqForwardHelpers TypedLiqMode1Helpers TypedLiqMode1Helpers2 TypedWindDownLosingLeg
+          - TypedWithdrawOpenMultiLeg AbstractVaultOpenMargin AbstractVaultOpenFresh
+          - TypedOp23SettledSpMeta2 TypedReduceOnlyMultiLegDispatch AbstractClearDeadLegFresh
+          - TypedLiqMultiLegExists TypedRewardModuleSpecs TypedRewardSettleAndTrace
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 3bfd5c03c3fb84ad8bb62a48c6e76bc3234d4e82 }
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Build
+        run: |
+          rc=0
+          for m in ${{ matrix.t }}; do echo "== $m"; lake build Percolator.Verify.$m > /tmp/$m.log 2>&1 || { rc=1; grep -A25 -E '^✖|^error' /tmp/$m.log | cut -c1-600 | head -120; }; grep -c "sorryAx" /tmp/$m.log; date -u +%H:%M; done
+          exit $rc

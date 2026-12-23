@@ -1,1 +1,0 @@
-# file<TAB>exact substring of an allowed line; one reason per entry on the line above. Nothing else is allowed.

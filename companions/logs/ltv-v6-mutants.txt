@@ -1,7 +1,0 @@
-# v6 mutants (lane lean-ltv-fix4): each built + CERTIFIED on the v6 head source (make-variants-ltv.sh), run on the head pins; KILLED = a NAMED row FAILs (wrong outcome), run not FATAL
-KILLED LtvRootLaneOk elf ae45beef5a5a4247 ltv-findings4-e2e.ts (test 97e95d75dfd2929d) by L1 L1s | LTV FINDINGS4 E2E: 26 ok / 2 failed
-KILLED LtvVaultLaneOk elf f8cabc1e8958616d ltv-findings4-e2e.ts (test 97e95d75dfd2929d) by L2 L2b L2c | LTV FINDINGS4 E2E: 25 ok / 3 failed
-KILLED LtvLaneConstOn elf c266796a37435e75 ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA1 SA2 SA3 | LTV SELFATTACK4 E2E: 14 ok / 5 failed
-KILLED LtvSrLaneOn elf 8684a27aba92787d ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA3 | LTV SELFATTACK4 E2E: 17 ok / 2 failed
-KILLED LtvJrLaneOn elf 8554961c298eb0a9 ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA2 | LTV SELFATTACK4 E2E: 17 ok / 2 failed
-KILLED LtvDepLaneOn elf 8855ced527419051 ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA1 | LTV SELFATTACK4 E2E: 18 ok / 1 failed

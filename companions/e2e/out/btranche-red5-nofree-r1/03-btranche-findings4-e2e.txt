@@ -1,9 +1,0 @@
-btranche FINDINGS-4 e2e (ABI 5): RPC http://127.0.0.1:19790 tranche 46Rt3TjqSLZb7GRiyrCv5JK49vrkr8gA9K88XBvbktck
-FAIL r4-2.free-without-staker: OPEN market (dust leg), no staker (seniorShares 0): the creator takes all of jv 39.999000: refused 1088, paid 0.000000
-ok   r4-2.locked-with-staker: alice deposits 100 (LANDED); OPEN market: JuniorWithdraw 5: refused 1088 (want 1088)
-FAIL r4-2.free-after-last-staker: alice leaves with the leg still open (LANDED, paid 99.999000); seniorShares 1000 (dead only): the creator takes jv 69.999000: refused 1088
-ok   r4-2.cons: sv 0.001000 + jv 69.999000 = 70.000000 vs live NAV 70.000000
-
-families: r4-2: 2/4 RED
-
-BTRANCHE FINDINGS-4 E2E (ABI 5): 2 ok / 2 failed

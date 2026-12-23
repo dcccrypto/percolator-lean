@@ -1,4 +1,0 @@
-{
-  "major":    {"k": 2, "maxAgeSlots": 75, "maxAgeSecs": 30, "maxFutureSecs": 10, "bandBps": 50,  "confCapBps": 50,  "pushers": [0, 1, 2]},
-  "longtail": {"k": 2, "maxAgeSlots": 75, "maxAgeSecs": 30, "maxFutureSecs": 10, "bandBps": 100, "confCapBps": 100, "pushers": [0, 1, 2]}
-}

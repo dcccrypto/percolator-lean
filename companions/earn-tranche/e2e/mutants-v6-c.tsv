@@ -1,2 +1,0 @@
-# mutant	test file	ONLY blocks (r5 suite)	row that must FAIL (regex on the row name)	what the mutant does
-claimprice	tranche-r5-e2e.ts	X6	^V6\.X6a\.	senior group launched at the claim while impaired (v6 prices at launch; r4 K has no impaired launch, X6a does)

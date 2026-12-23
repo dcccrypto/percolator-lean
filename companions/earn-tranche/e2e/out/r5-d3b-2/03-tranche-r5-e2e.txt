@@ -1,7 +1,0 @@
-r5 rows ELF_V 6 tranche 2RgUWDShvixmerq23dQs1YAe66QXBnq76bzDyFjtSpQf
-D3 control: Dan request ok launch ok Dan complete ok; dV Carol 39.999949 Bob 159.999434 Dan 0.000000 Eve 0.000000
-D3 attack: Dan request ok launch ok Eve deposits 300 junior mid-batch Dan complete ok; dV Carol 39.999949 Bob 159.999442 Dan 0.000000 Eve 0.000004
-ok   D3a.mid-batch-depositor-takes-none-of-the-forfeit: Carol control 39.999949 attack 39.999949 (diff 0.000000); Bob control 159.999434 attack 159.999442 (diff 0.000008) tol 0.000020
-ok   D3b.depositor-minted-on-what-she-paid-with-outside-pv-lp: Olga PV deposit ok; Dan request ok; launch ok; Eve paid 300000000 atoms, minted 230769153 junior shares = 299999999 atoms at the pre-deposit junior price (<= paid + 2); deltas (incl. her pro-rata part of the outside LP's forfeit, kept by the class): Carol 0.000000, Bob 2.490096, Dan 0.000000, Eve 1.436601, Olga 0.000000
-
-ELF_V 6: 2 ok, 0 failed

@@ -1,6 +1,0 @@
-lf7-green-1: exit 0 | LAUNCHER E2E: 108 ok / 0 failed | elf 25030cc405a204e9 | rows failed: 
-lf7-green-2: exit 0 | LAUNCHER E2E: 108 ok / 0 failed | elf 25030cc405a204e9 | rows failed: 
-lf7-f3-red-v6: exit 1 | LAUNCHER R3 FINDINGS E2E: 3 ok / 16 failed | elf 803e4ea9884eed52 | rows failed: F1.chainlink-creator-feed F1.switchboard-creator-feed F1.chainlink-creator-quote-leg F2.pyth-keypair-feed F2.register-keypair-refused F3.staleness-9000 F3.staleness-100 F3.max-move-0 F3.max-move-101 F3.funding-cap-101 F3.fund-step-6 F4.bind-after-donation F4.no-drip-into-dead-shares F6.terminal-dead-vault-releases-lp F5.gap-skim-bounded F5.rest-streams-later 
-lf7-f3-green-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 25030cc405a204e9 | rows failed: 
-lf7-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 25030cc405a204e9 | rows failed: 
-batch done 2026-12-15T00:15:11Z

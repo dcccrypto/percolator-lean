@@ -1,6 +1,0 @@
-r5 rows ELF_V 6 tranche 3d1UVJ62HUPLaRc2iiKWu7Da4eXtDHnaFQhH9zG1PtkR
-ok   V6.EX1.expiry-close-refused-while-forfeit: launch landed; close at expiry with a 10% gain past the snapshot: 1115
-FAIL V6.EX2.stranger-pays-at-the-cap-in-parts: stranger partial MissingRequiredSignature, rest landed; Alice paid 400000000
-ok   V6.EX3.close-lands-classes-keep-the-forfeit: close landed; Carol 0.000000, Bob 0.000000
-
-ELF_V 6: 2 ok, 1 failed

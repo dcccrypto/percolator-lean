@@ -1,8 +1,0 @@
-btranche FINDINGS-5 e2e (ABI 6): RPC http://127.0.0.1:20040 tranche 6AHaReJdLwp5yoTzcwqcNLpoCJ1Q7WSER4MpKUrbXcjH
-ok   r5-2.late-request-out-first: notice 6 at 239 (usable from 339 = +100, want +2*exitDelay+2*exitWindow = 100); Bob requests 21 slots later (> exitWindow 10), unlock 300; creator cut at slot 289: refused 1084, took 0.000000; Bob completes LANDED at 301
-FAIL r5-2.notice-expires: inside the window (from 339): JuniorWithdraw 2: LANDED; after slot 389 (= jUnlock + exitDelay + exitWindow), the 4 left on the notice (jPending 0.000000): LANDED (want 1084)
-ok   r5-2.cons: sv 100.000000 + jv 33.999000 = 133.999000 vs live NAV 133.999000
-
-families: r5-2: 2/3 RED
-
-BTRANCHE FINDINGS-5 E2E (ABI 6): 2 ok / 1 failed

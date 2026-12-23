@@ -1,5 +1,0 @@
-custody findings6 e2e: core BtR5vo9wYMYWCZ1KmL9ccQq8choZ12Qx2BCLDgLc7aPc custody DiBoCwLUd3AE9Ui7k2JtoLLoJiyAnEeLtwJnXcruzcfy client ./legacy/custody-v6.js
-FAIL G1.gift-lands-after-outsider-deposit: transferNow (client gift = false), then an outsider deposits 1 unit (portfolio bytes changed true): refused 993
-FATAL unknown signer: 7F7jiDsXaJ4SaYDnQUvcwUchTALtiRHaur1HEVCAkH8u 
-
-CUSTODY FINDINGS6 E2E: 0 ok / 2 failed (fatal)

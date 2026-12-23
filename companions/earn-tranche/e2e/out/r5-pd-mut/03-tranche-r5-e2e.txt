@@ -1,5 +1,0 @@
-r5 rows ELF_V 6 tranche 71uMZzvbEeWNBmzkrraYgoL8hzgAxfvW3ZX6MnoVUjM2
-FAIL PD1.owner-partial-may-not-leave-a-dust-ticket: launch landed materialize landed pvShares 111111111; partial leaving 1 share (worth 0 at a PV price < 1): landed
-FAIL PD2.partial-leaving-a-worthwhile-rest-lands: partial leaving 2 shares: 1016 rest 1
-
-ELF_V 6: 0 ok, 2 failed

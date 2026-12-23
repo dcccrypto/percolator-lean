@@ -1,6 +1,0 @@
-lf14d-lr-urhaltlast: exit 1 | LAUNCHER-RELAY E2E: 63 ok / 1 failed | elf f7d1cd6f1f8f3059 | rows failed: RD0c.halted-relay-partial-verified-source-stripped 
-lf14d-lr-rev: exit 1 | LAUNCHER-RELAY E2E: 58 ok / 6 failed | elf 1aebb5241c21f240 | rows failed: RD0b.halted-relay-unparseable-source-stripped RD0c.halted-relay-partial-verified-source-stripped RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RV1.activate-relay-cfg-version-2-refused RV1c.activate-relay-cfg-version-3-ok 
-lf14d-lr-new: exit 0 | LAUNCHER-RELAY E2E: 64 ok / 0 failed | elf 7028afb35ff0c589 | rows failed: 
-lf14d-rt1-umdevr7: exit 1 | LAUNCHER-RELAY E2E: 63 ok / 1 failed | elf 43ff060743c0376c | rows failed: RT1.relay-lag-past-band-unverified 
-lf14d-rt1-rev: exit 1 | LAUNCHER-RELAY E2E: 58 ok / 6 failed | elf 1aebb5241c21f240 | rows failed: RD0b.halted-relay-unparseable-source-stripped RD0c.halted-relay-partial-verified-source-stripped RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RV1.activate-relay-cfg-version-2-refused RV1c.activate-relay-cfg-version-3-ok 
-lf14d-rt1-new: exit 0 | LAUNCHER-RELAY E2E: 64 ok / 0 failed | elf 7028afb35ff0c589 | rows failed: 

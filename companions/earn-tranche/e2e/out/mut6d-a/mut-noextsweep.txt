@@ -1,7 +1,0 @@
-r5 rows ELF_V 6 tranche 8zvAMUhKPB9fzi5rG1RwqXqLfu4nw4TkpXndyXMj7rEg
-ok   V6.N3.materialize-unlaunched-refused: materialize before launch: 1101
-FAIL V6.N5.sweep-without-settle-refused: sweep: landed
-ok   V6.N4.sweep-from-cash-account-refused: sweep cashTok -> cashTok: 109 (aliased accounts)
-ok   V6.N6.claim-without-settle-refused: launch landed; claim: 1113
-
-ELF_V 6: 3 ok, 1 failed

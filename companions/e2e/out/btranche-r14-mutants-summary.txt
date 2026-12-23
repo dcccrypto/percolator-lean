@@ -1,5 +1,0 @@
-head: b12eb1bc82e6719a
-noguard: exit 1 | BTRANCHE FINDINGS-9 E2E (ABI 7): 15 ok / 4 failed | elf 79b14d1bdf06bcbe | rows failed: D1.inflation-refused D1.victim-funds-intact D1.boundary-over-refused D1.boundary-stage2-refused
-tol0: exit 1 | BTRANCHE FINDINGS-9 E2E (ABI 7): 18 ok / 1 failed | elf cce5048da5311dc6 | rows failed: D1.boundary-under-lands
-tol10: exit 1 | BTRANCHE FINDINGS-9 E2E (ABI 7): 17 ok / 2 failed | elf 491dcc9ee64db5ff | rows failed: D1.boundary-over-refused D1.boundary-stage2-refused
-nostage2: exit 1 | BTRANCHE FINDINGS-9 E2E (ABI 7): 18 ok / 1 failed | elf e8edc3eaa6ad62bb | rows failed: D1.boundary-stage2-refused

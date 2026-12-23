@@ -1,9 +1,0 @@
-
-Program Id: ELSn3t5badMariYPY9TLsKzTtEiu65EyvhCBxZNAyeDT
-Owner: BPFLoaderUpgradeab1e11111111111111111111111
-ProgramData Address: 7v4SBkhvw7todTKBHkKDTyT6s54B24n5Fjj5Efua76dz
-Authority: D7nJbvUtW5hpWkUHY2qf4Xb69WLG72bUkoNjparfeYMm
-Last Deployed In Slot: 535996482
-Data Length: 114000 (0x1bd50) bytes
-Balance: 0.293995475 SOL
-

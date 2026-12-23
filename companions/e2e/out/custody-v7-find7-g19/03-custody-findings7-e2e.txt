@@ -1,7 +1,0 @@
-custody findings7 e2e: core JB8xdQQGAQayNWNNNgDtY6L4BHoteai861PG2Yu8fJNB custody 7P7NRH5Vj7mQKLDKRa9oja6qTjJ48YKJHaVP3G5v4CbX client ../client/custody.js
-ok   AT1a.close-griefed-by-outsider-1-unit-deposit: outsider deposits 1 unit before each of the holder's [Withdraw(capital seen), Close]: codes [119, 119, 119, 119] (want 119 x4; -1 = landed); record still open true
-ok   AT1b.close-lands-with-exact-capital-holder-gets-all-units: holder re-reads capital 100000004 and retries [Withdraw(100000004), Close]: LANDED; record closed true; holder received 100000004 (own 100000000 + griefer's 4)
-ok   AT1c.core-alone-same-grief-same-code: plain Core portfolio: outsider deposits 1; owner [Withdraw 100 USDC, CloseAccount]: refused 119 (account still open true); exact retry [Withdraw(100000001), CloseAccount]: LANDED; owner received 100000001
-ok   AT1d.withdraw-alone-lands-after-outsider-deposit: outsider deposits 1; holder Withdraw(100 USDC) alone: LANDED; capital left 1; [Withdraw(1), Close]: LANDED; holder received 100000001
-
-CUSTODY FINDINGS7 E2E: 4 ok / 0 failed

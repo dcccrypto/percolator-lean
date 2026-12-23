@@ -1,8 +1,0 @@
-# f9 (btranche-findings9-e2e.ts ba8d6c878804956f854c3af9fe1fde2ff5b4d43acc2705f6800c1dc393ac83e5, the file of the GREEN r16b summary) on the r12 ELF 220b441f (ABI 6): RED, 5 of 5 rows. Run 21 Dec 2026 (lane addon-buffertranche-pass r16b) through the heavy queue: e2e/run-btranche-r13.sh <out> c16red <elf> 6 f9; raw run in e2e/out/btranche-r16b-f9red-run/.
-# ELF sha256 220b441fdd29c890b218e6496fd70d48a48857d375efc2d4cd43242cbfd3e304 (the CI-certified r12 build). Supersedes e2e/out/btranche-r16-f9-red-r12elf.txt.
-FAIL D1.inflation-refused: victim deposits 1990 USDC (minShares 0) at 1037.924148 USDC per share: LANDED (want 1090); minted 1 share(s) worth 1038.873376 for 1990.000000 paid: LOSS 951.126624 USDC (RED on the r12 ELF)
-FAIL D1.victim-funds-intact: victim paid 1990.000000; senior shares 1002 -> 1003 (the deposit landed: 951.126624 USDC went to the earlier share holders)
-FAIL D1.cfg-version: cfg.version 6 (want 7: the byte verifyTranche requires; the program does not read it, so it does not show which program runs)
-FAIL D1.boundary-over-refused: deposit 8000799 atoms (rounding loss 1.011 bp > 1 bp): LANDED (want 1090); paid 8000799; minted 7992 shares (RED on the r12 ELF)
-FAIL D1.boundary-stage2-refused: deposit 2008 atoms (loss 0.5 atoms > 1 bp of the credit = 0.2008 atoms, first require passes): LANDED (want 1090); paid 2008; minted 1825 shares (the second require is missing)
-c16red-f9: exit 1 | BTRANCHE FINDINGS-9 E2E (ABI 6): 14 ok / 5 failed | elf 220b441fdd29c890b218e6496fd70d48a48857d375efc2d4cd43242cbfd3e304 | rows failed: D1.inflation-refused D1.victim-funds-intact D1.cfg-version D1.boundary-over-refused D1.boundary-stage2-refused

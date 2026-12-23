@@ -1,3 +1,0 @@
-red-stub rc=1
-red-noskip rc=1
-green-2 rc=0

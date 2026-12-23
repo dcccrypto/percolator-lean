@@ -1,6 +1,0 @@
-worst=WARN OK 8 WARN 1 CRIT 0 slot 191 exit 1
-OK   CONS_OK                  dex:2Zvdtrtc  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 190]
-OK   PRICE_OK                 dex  1/1 active markets inside the price age thresholds (slot 191)
-WARN RELAY_HALTED_ACKED       dex/market-1  FeedRelay JCqYM7FiW3ymm7oXENwD48kNnqBz9B3dEL1Ub98rb9EH is HALTED (halt=1, guardian AJPsqNjVkfWB1Fr6s2VPCHnvnWbSnn77BdpwSYhjWVYB): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]
-OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 191)
-OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

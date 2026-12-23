@@ -1,3 +1,0 @@
-== nojrnet 2292a6bde650d1b9 | BTRANCHE FINDINGS-2 E2E (ABI 3): 23 ok / 2 failed
-    FAIL A.fresh-junior-request-refused: creator JuniorRequest 7.000000 under a pending loss 79.000000 > junior 39.999000: LANDED (want 1076 or 1069 at request, not only at completion)
-    FAIL R2.fresh-junior-request-refused: creator JuniorRequest 19.998999 after mark 113: LANDED (want 1076 or 1069 at request)

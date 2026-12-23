@@ -1,8 +1,0 @@
-# f12 kill evidence (btranche-findings12-e2e.ts, sha256 e82f88cd5a6b). Local surfpool simnet, port 36700, env of e2e/run-btranche-mutant.sh.
-# head ELF b12eb1bc82e6 (certified, ci/btranche-elf-hashes.txt): f12 10 ok / 0 failed.
-# BtNoCap built from this head source by the council recipe (risk-evidence/build_nocap.py; edit make-variants-btranche-v2.sh:22), ELF b64c189a2a71 (= council build); not committed.
-# Generated mutants on line 1976 (if live <= cap), from ci/btranche-mutants.tsv: M535J34d675 (condition negated), KILLED by main X6.alice-exit-capped, and M660K643818 (<= -> <), SURVIVED and argued equivalent in ci/btranche-mutants-equiv.tsv. They were not run against f12 for this file; the rows below are hand-made builds.
-# <= -> < on line 1976 (the same flip as M660K643818): equal-value at live == cap (both arms give live == cap), not observable; Z2 shows the boundary pays live == cap.
-id	result	first_failing_row	detail
-BtNoCap	KILLED	Z1.paid-cap	pays live 40.266560 instead of cap 20.000000; also FAIL Z1.ledger-after, Z1.stayers-keep-gain (7 ok / 3 failed)
-le-to-lt-1976	EQUIVALENT	-	live == cap: same value on both arms (not a kill)

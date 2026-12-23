@@ -1,4 +1,0 @@
-run1 GREEN 42/0
-run2 GREEN 42/0
-red-nogate RED 17/4f (A2,B1 RED; U1 differs; FATAL cascade)
-red-ratchetjump RED 39/3f (K0 RED; A3,I3 cascade)

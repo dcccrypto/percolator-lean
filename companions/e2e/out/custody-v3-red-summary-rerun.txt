@@ -1,4 +1,0 @@
-nocfgchecks 5b7759df45773447 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v3): 30 ok / 3 failed
-    FAIL C6.canonical-cfg-wrong-magic-refused: the canonical cfg address holding a wrong magic: LANDED (want 991)
-    FAIL C7.canonical-cfg-wrong-size-refused: the canonical cfg address holding 72 bytes: LANDED (want 991)
-    FAIL C8.canonical-cfg-wrong-owner-refused: the canonical cfg address owned by the System program: LANDED (want
