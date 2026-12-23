@@ -1,6 +1,0 @@
-# the r14 e2e/btranche-client-unit.ts run against the 888b40be client/: rows u21-u24 fail there (they pass on the r14 client)
-FAIL u21.v6-cfg-text-exact: a v6 cfg says that the program does not read the version byte (no claim about the program's guard) and fails closed on the verification problem
-FAIL u22.no-zero-minShares-unless-passed: open deficit (sv 900 < claim 1000): refusal deficit-open, stakerDeposit without minShares throws, with minShares 5 the word is 5; 21 deposits built over the grid, 10 with a zero minShares word
-FAIL u23.threshold-and-liveness-text: credit * ss >= 10000 * sv: 14709 cases, 0 refused; below it 3025 pass and 16423 are refused (so the old sentence was false); liveness and rounding disclosed
-FAIL u24.wiped-out-price-line: Share price: 1 atom per share (first deposit). A deposit of 1.000000 would be refused now (wiped-out).
-BTRANCHE CLIENT UNIT: 20 ok / 4 failed

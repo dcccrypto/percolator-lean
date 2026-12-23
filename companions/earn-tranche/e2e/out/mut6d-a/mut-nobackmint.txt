@@ -1,8 +1,0 @@
-r5 rows ELF_V 6 tranche 7UeCTXQCEh335Ya6Grstr61PmuUqqSL17HGTuycoA82Z
-ok   V6.X5a.junior-group-launches-the-cover-room: launch landed pendJ 0 launched 79998359 of 199999000 back 120000641 tktPv 44443443
-ok   V6.X5e.complete-before-the-rest-is-minted-refused: complete before op 11: 1111
-FAIL V6.X5b.rest-minted-back-exactly: materialize landed; Bob got back 0 shares (owed 120000641); ticket PV shares 44443443
-FAIL V6.X5c.partial-launch-moves-no-value: launch: Carol 0.000000, Bob -0.000001; materialize: Carol 0.000000, Bob -60.000202
-ok   V6.X5d.launched-part-exit-lands: complete landed paid 39999098
-
-ELF_V 6: 3 ok, 2 failed

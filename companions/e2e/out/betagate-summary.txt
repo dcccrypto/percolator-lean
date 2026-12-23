@@ -1,9 +1,0 @@
-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | rows failed: 
-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | rows failed: 
-red-stub: exit 1 | BETAGATE E2E: 46 ok / 25 failed | rows failed: R1.no-permit R1b.foreign-permit L2.permitted-launch L3.cap-maxOi L3.cap-imBps L3.cap-maxMoveBps L3.cap-maxStaleness L3.cap-tradeFeeBps L3.counter-unchanged L3.at-caps-allowed L4.market-limit L4.counter-at-limit R2.revoked-launch F1.forged-caller-wallet-signer F2.pda-not-signer F3.foreign-record F4.counter-unchanged S2.new-cap-applies S2.limit-raised O2.open-launch-without-permit O3.caps-still-enforced-when-open O3b.fee-cap-when-open O3c.open-ignores-revocation O4.closed-again Z7.permitted-launch-after-renounce 
-red-nocaps: exit 1 | BETAGATE E2E: 22 ok / 7 failed (fatal) | rows failed: L3.cap-maxOi L3.cap-imBps L3.cap-maxMoveBps L3.cap-maxStaleness L3.cap-tradeFeeBps L3.counter-unchanged 
-red-nopermit: exit 1 | BETAGATE E2E: 60 ok / 11 failed | rows failed: R1.no-permit R1b.foreign-permit L2.permitted-launch L4.market-limit L4.counter-at-limit R2.revoked-launch F4.counter-unchanged S2.limit-raised O2.open-launch-without-permit O3c.open-ignores-revocation O4.closed-again 
-red-noauth: exit 1 | BETAGATE E2E: 9 ok / 3 failed (fatal) | rows failed: G2.grant-by-non-authority G2.grant-underfunded-rent 
-red-norenounce: exit 1 | BETAGATE E2E: 60 ok / 8 failed (fatal) | rows failed: Z1.renounced Z2.setcaps-after-renounce Z3.setopen-after-renounce Z4.grant-after-renounce Z5.revoke-after-renounce Z5b.renounce-twice Z6.frozen-bytes 
-red-nosig: exit 1 | BETAGATE E2E: 69 ok / 2 failed | rows failed: F1.forged-caller-wallet-signer F2.pda-not-signer 
-red-launcher-nopin: exit 1 | BETAGATE E2E: 69 ok / 2 failed | rows failed: H1.substituted-gate-cfg O2.open-launch-without-permit 

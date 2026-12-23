@@ -1,7 +1,0 @@
-Dec 16 08:20:12.222 [32mINFO[0m Binding studio server to 127.0.0.1:18488
-Dec 16 08:20:12.227 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
-Dec 16 08:20:12.296 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
-Dec 16 08:20:12.296 [32mINFO[0m Continuing with simnet startup...
-Dec 16 08:20:12.296 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
-Dec 16 08:20:12.296 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
-Dec 16 08:20:12.296 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000

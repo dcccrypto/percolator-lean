@@ -1,5 +1,0 @@
-identity rule text checks OK: accepted types (Pyth only), Pyth registration checks, push-PDA derivation
-FAIL identity rule: missing relay RegisterSource guard: SolanaM.require (relayAcceptsType ftype) RErr.notPinnable
-FAIL identity rule: missing relay InitRelay guard: SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable
-FAIL identity rule: Pyth registration checks differ
---- launcher

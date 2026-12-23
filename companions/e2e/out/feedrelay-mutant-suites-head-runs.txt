@@ -1,5 +1,0 @@
-# Head runs of the suites that kill FeedRelay mutants, on the certified ELF (sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462), local surfpool 1.10.0 with the mainnet feature set; builder runs, CI does not run them.
-feedrelay-identity-e2e.ts (test sha256 a458eabfc085dd40): FEEDRELAY E2E: 135 ok / 0 failed
-feedrelay-crankmath-e2e.ts (test sha256 491d0877f0f1cc00): FEEDRELAY E2E: 42 ok / 0 failed
-feedrelay-extra-e2e.ts (test sha256 66524c884ec3828c): FEEDRELAY E2E: 25 ok / 0 failed
-feedrelay-guards-e2e.ts (test sha256 4f80141994dcc52d): FEEDRELAY E2E: 60 ok / 0 failed

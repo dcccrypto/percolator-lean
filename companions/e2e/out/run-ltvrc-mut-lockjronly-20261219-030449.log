@@ -1,2 +1,0 @@
-setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[03:04:49 +0s] LTV-RCV8 E2E (mut-lockjronly) FAILED: missing mut-lockjronly.so

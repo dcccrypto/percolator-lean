@@ -1,8 +1,0 @@
-base rc 0
-base btranche 741c73103388e8194a85c292868895ae0ac03505a23d56fbfb147ed05549e5c0 pin 741c73103388e8194a85c292868895ae0ac03505a23d56fbfb147ed05549e5c0 SAME certified 1
-v6 rc 0
-r8 rc 0
-r9 rc 0
-r10 rc 0
-r12 rc 0
-REBUILD-DONE 18:25:55

@@ -1,4 +1,0 @@
-r5 rows ELF_V 6 tranche CKL9QPUSu5uyGdNoo8emxoco5GgaCc8fbNieArdhcdX9
-FAIL V6.N8.bump-exact-with-a-small-live-senior: ss 0 sd 0 C 0 hw 0 -> 0; bump 0 want 0
-
-ELF_V 6: 0 ok, 1 failed

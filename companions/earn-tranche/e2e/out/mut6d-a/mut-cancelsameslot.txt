@@ -1,4 +1,0 @@
-r5 rows ELF_V 6 tranche AgdVDZnidjgqeRfKzpu8zdixKPHZecKq5e1es7HX36SW
-FAIL TA1.no-zero-latency-class-exit-and-reentry: create+RequestExit+CancelExit in ONE tx LANDED; Alice senior shares 800000000 -> 800000000
-
-ELF_V 6: 0 ok, 1 failed

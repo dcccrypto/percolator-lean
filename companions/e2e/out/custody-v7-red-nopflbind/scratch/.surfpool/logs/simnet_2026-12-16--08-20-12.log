@@ -1,8 +1,0 @@
-[2026-12-16--08-20-12 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
-[2026-12-16--08-20-12 ERROR surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
-[2026-12-16--08-20-12 INFO parity_ws] Listening for new connections on 127.0.0.1:26201.
-[2026-12-16--08-20-12 WARN surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
-[2026-12-16--08-20-12 INFO surfpool::cli::simnet] Continuing with simnet startup...
-[2026-12-16--08-20-12 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
-[2026-12-16--08-20-12 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
-[2026-12-16--08-20-12 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000

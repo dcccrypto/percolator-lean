@@ -1,2 +1,0 @@
-'Companions.StakeBufferModel.queued_exit_loss_exact' depends on axioms: [propext]
-axioms OK: 282 theorems, standard axioms only

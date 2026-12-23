@@ -1,6 +1,0 @@
-== v5main (btranche-e2e) | BTRANCHE E2E: 110 ok / 0 failed
-== f3-v5 (btranche-findings3-e2e) | BTRANCHE FINDINGS-3 E2E (ABI 5): 30 ok / 0 failed
-    families: r1-1: 4/4 green; r1-2: 2/2 green; r1-3: 2/2 green; r1-4: 2/2 green; r2-1: 7/7 green; r3-1: 5/5 green; r3-2: 1/1 green; v4W: 4/4 green; v4L: 3/3 green
-== f4-v5 (btranche-findings4-e2e) | BTRANCHE FINDINGS-4 E2E (ABI 5): 23 ok / 0 failed
-    families: r4-1: 3/3 green; r4-2: 4/4 green; r4-5: 10/10 green; r4-3: 1/1 green; r4-7: 2/2 green; O13: 3/3 green
-ELFs: v5 f12380198a2e514b v4 b7757af452af0f07 launcher 462da63d48b4904d

@@ -1,0 +1,40 @@
+# Temporary: one mutated program file per changed expression of the release fixes. The files are tested with svm-runner (rf_ tests).
+name: relfix-mutants
+on:
+  push:
+    branches: ['ci/relfix-mutants']
+permissions:
+  contents: read
+jobs:
+  mutant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: M1-guard-on-every-path, file: Percolator/Core/Kernels.lean, sed: 's/  if locked then if /  if /', mod: Percolator.Core.Dispatch, entry: Percolator.Core.entrypoint, so: percolator }
+          - { id: M2-also-in-wind-down, file: Percolator/Core/Kernels.lean, sed: 's/  if locked then if .* then checkOracleFresh/  if locked then checkOracleFresh/', mod: Percolator.Core.Dispatch, entry: Percolator.Core.entrypoint, so: percolator }
+          - { id: M3-only-in-wind-down, file: Percolator/Core/Kernels.lean, sed: '/  if locked then if/s/STATUS_ACTIVE/STATUS_WINDDOWN/', mod: Percolator.Core.Dispatch, entry: Percolator.Core.entrypoint, so: percolator }
+          - { id: M4-rate-floor-2, file: Percolator/RewardModule.lean, sed: '/def MIN_RATE_E6/s/:= 1 /:= 2 /', mod: Percolator.RewardModule, entry: Percolator.RewardModule.entrypoint, so: reward_module }
+          - { id: M5-rate-floor-0, file: Percolator/RewardModule.lean, sed: '/def MIN_RATE_E6/s/:= 1 /:= 0 /', mod: Percolator.RewardModule, entry: Percolator.RewardModule.entrypoint, so: reward_module }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 3bfd5c03c3fb84ad8bb62a48c6e76bc3234d4e82 }
+      - name: Mutate
+        run: |
+          cp ${{ matrix.file }} /tmp/orig
+          sed -i '${{ matrix.sed }}' ${{ matrix.file }}
+          diff /tmp/orig ${{ matrix.file }} | tee /tmp/mutant.diff || true
+          [ "$(grep -c '^>' /tmp/mutant.diff)" = 1 ]
+      - name: Build
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH=$HOME/.elan/bin:$PATH
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+          lake build ${{ matrix.mod }} lean-svm:lean-svm
+          D=.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$D/lib/lean:.lake/build/lib/lean; mkdir -p build
+          $D/bin/lean-svm build ${{ matrix.mod }} ${{ matrix.entry }} -o build/${{ matrix.so }}.so
+          sha256sum build/*.so; cp /tmp/mutant.diff build/
+      - uses: actions/upload-artifact@v4
+        with: { name: '${{ matrix.id }}', path: build/ }

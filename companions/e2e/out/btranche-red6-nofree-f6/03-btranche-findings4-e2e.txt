@@ -1,8 +1,0 @@
-btranche FINDINGS-4 e2e (ABI 6): RPC http://127.0.0.1:20030 tranche 4ARdMVfjeWPc2BZreUCe8CPBCwtz612D65hLrLBsmv11
-FAIL r4-2.free-without-staker: OPEN market (dust leg), no staker (seniorShares 0): the creator takes all of jv 39.999000 after a matured notice (v6): refused 1088, paid 0.000000
-FAIL r4-2.locked-with-staker: alice deposits 100 (refused 1086); OPEN market: JuniorWithdraw 5: refused 1088 (want 1088)
-FAIL r4-2.fatal: Cannot read properties of undefined (reading 'readBigUInt64LE') 
-
-families: r4-2: 0/3 RED
-
-BTRANCHE FINDINGS-4 E2E (ABI 6): 0 ok / 3 failed

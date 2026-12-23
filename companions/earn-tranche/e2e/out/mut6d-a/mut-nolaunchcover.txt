@@ -1,7 +1,0 @@
-r5 rows ELF_V 6 tranche Cze9cr4w3fC9WLzWw8i6rtvjETjKAw2BgJSZhvT8LXvh
-ok   V6.X4a.junior-request-breaking-cover-refused: request 3/4 of the junior class: 1007
-ok   V6.X4b.junior-cancel-before-a-skip-refused: request landed; cancel 1108
-FAIL V6.X4c.launch-skips-uncovered-juniors: launch landed pendJ 0 tktPv 85713571 jSkipSeq 0
-FAIL V6.X4d.skipped-junior-may-cancel-exactly: cancel 1108; Bob junior shares 199999000 (had 399998000); Carol 0.000000, Bob 0.000000
-
-ELF_V 6: 2 ok, 2 failed

@@ -1,5 +1,0 @@
-upospnl	tranche-r6-e2e.ts	LP1|LP2	^LP(1b|2a)\.	posPnl gate removed: Sync(spot) with posPnl > 0 lands in any slot at any PV delay
-posnosnap	tranche-r6-e2e.ts	LP2	^LP2a\.	posPnl gate exception at PV delay 0 too (R5-gain back)
-posanyslot	tranche-r6-e2e.ts	LP1	^LP1b\.	posPnl gate exception in every window slot, not only the last
-posnohealthy	tranche-r6-e2e.ts	LP3	^LP3d\.	posPnl exception without nav >= claim: seniors priced as impaired while the posPnl covers the claim (self-attack v6e A1)
-posnorecheck	tranche-r6-e2e.ts	LP3	^LP3b\.	LaunchBatch does not re-check nav >= claim on an asymmetric spot sync of the same slot

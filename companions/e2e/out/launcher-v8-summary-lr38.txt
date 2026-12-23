@@ -1,3 +1,0 @@
-lf8-lr38-green-2: exit 0 | LAUNCHER-RELAY E2E: 38 ok / 0 failed | elf c2946546b3a9cee6 | rows failed: 
-lf8-lr38-green-1: exit 0 | LAUNCHER-RELAY E2E: 38 ok / 0 failed | elf c2946546b3a9cee6 | rows failed: 
-lf8-lr38-red-v7: exit 1 | LAUNCHER-RELAY E2E: 37 ok / 1 failed | elf 25030cc405a204e9 | rows failed: MR1.relay-mark-off-source 

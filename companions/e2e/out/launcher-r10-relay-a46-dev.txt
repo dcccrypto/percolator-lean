@@ -1,4 +1,0 @@
-lf14a-bt8-new: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 0 failed | elf 34eaafd46fc08d77 | rows failed: 
-lf14a-bt8-rev: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | elf 67504d9e07b2519a | rows failed: BT16.unscalable-leg-init-refused-bad-record 
-lf14a-lr-rev: exit 1 | LAUNCHER-RELAY E2E: 58 ok / 6 failed | elf 1aebb5241c21f240 | rows failed: RD0b.halted-relay-unparseable-source-stripped RD0c.halted-relay-partial-verified-source-stripped RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RV1.activate-relay-cfg-version-2-refused RV1c.activate-relay-cfg-version-3-ok 
-lf14a-lr-new: exit 0 | LAUNCHER-RELAY E2E: 64 ok / 0 failed | elf 7028afb35ff0c589 | rows failed: 

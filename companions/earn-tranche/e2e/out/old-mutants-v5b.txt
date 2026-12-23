@@ -1,7 +1,0 @@
-nocover: 74 ok, 5 FAIL: D0.senior-first-no-junior-cover D2.claim-equals-deposit D3.senior-over-subscription W2.cover-after-loss G5.cancel-under-deposit-rules 
-fullbump: 78 ok, 1 FAIL: E1.gain-bumps-senior-claim-prorata 
-nodelay: 37 ok, 1 FAIL: F2.complete-before-unlock 
-nogate: 31 ok, 7 FAIL: F2.deposit-at-maturity-refused F2.complete-after-stranger-deposit F2.exit-time-bounded F2.second-exit-after-redeposit F2.third-exit F2.batch-drained F2.close-then-deposit 
-exactsupply: 32 ok, 6 FAIL: F1.junior-exit-after-burn F1.junior-deposit-after-burn F1.senior-exit-after-burn F1.burn-is-donation F1.cancel-after-burn F1.ledger-after-cancel 
-nopins: 37 ok, 1 FAIL: F6.init-over-unpinned-pv-refused 
-noeligible: 37 ok, 1 FAIL: F2.late-ticket-not-eligible 

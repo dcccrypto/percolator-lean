@@ -1,5 +1,0 @@
-custody findings6 e2e: core c8u3G1SZNid6JRbyo8riKYb78U8Agp2T9WmH9Q1xc3o custody A6fak1M3ChHxHixvu2NgQaQztQyvi8Ck6kgLvUNnzGDY client ../client/custody.js
-ok   G1.gift-lands-after-outsider-deposit: transferNow (client gift = true), then an outsider deposits 1 unit (portfolio bytes changed true): LANDED
-FATAL unknown signer: CgE1LSbVbF9Y36e6HYbXXrpd9oVC5cUcvYSUHYFrw9Jh 
-
-CUSTODY FINDINGS6 E2E: 1 ok / 1 failed (fatal)
