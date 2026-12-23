@@ -52,7 +52,7 @@ The deployer key is the upgrade authority from the first deploy tx until the aut
 * `protocolOwner` (Launcher) and `registrar` (FeedRelay) have no change instruction. On mainnet both must be a Squads vault from the first transaction. The same key is the halt guardian, so use a separate multisig without a timelock.
 * `InitDex` needs `allowFreeze = 1` for USDC (it has a freeze authority).
 
-Order: smallest program as canary, then the rest one at a time (the plan fixes it). For each program the plan has six steps; apart from holding back steps 5 and 6 as above, do not skip, reorder or batch them:
+Order for a first deploy: smallest program as canary, then the rest one at a time (the plan fixes it). Upgrading a live Core to `bp1223` is different: percolator first, then oracle_adapter and feed_relay straight after (`deploy/backports/ours-406/README.md`, Upgrade order). For each program the plan has six steps; apart from holding back steps 5 and 6 as above, do not skip, reorder or batch them:
 
 1. `write-buffer`: uploads the ELF to a buffer you hold the key of.
 2. `verify-buffer`: dumps the buffer and checks its sha256 equals the certified hash. **Gate: mismatch = stop.**

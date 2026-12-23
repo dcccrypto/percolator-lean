@@ -19,13 +19,15 @@ Cranking is permissionless, so the side that owes can switch funding off. Below 
 | percolator_feed_relay.so | a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 | 52848 | e7564567da68cecbbedb8e7f3450c697e8c6953966724e82249b1282ac06ab76 | 52976 |
 
 **Upgrade order.** The three programs go out together. On a live deployment: percolator first, then oracle_adapter and feed_relay.
-In between, an old sender on the new Core pays 1/10,000 of the funding (no wrong direction, nothing refused). The other order makes the new senders' cranks fail with 104.
+In between, an old sender on the new Core pays 1/10,000 of the funding (no wrong direction, nothing refused). The other order makes the new senders' funded cranks fail with 104, and so does rolling back Core alone. If that lasts longer than the market's
+`maxStaleness` (1,500 slots, about 10 minutes, in our test) any trader can start the wind-down. Keep the gap between the three upgrades short: funding skipped by an old sender in between is not caught up later.
 Anything else that signs Op 4 with nonzero funding must multiply by 10,000. No account layout changes.
 
 **Tests** (`verify.sh`, filter `boring_406`; both fail on the old ELFs and pass on the new ones):
 - `boring_406_funding_does_not_depend_on_crank_spacing`: adapter + Core at $5, $58 (up and down), $100, $1,371; 1,800 slots cranked every slot and every 30 slots.
   The two totals differ by at most 1 K unit per update plus the price-path term, and the every-slot total is above 99% of the cap.
 - `boring_406b_clamp_in_k_units`: one K unit over the rate cap, `u64::MAX`, funding at the largest move, and the net of price move and funding.
+- `core_nets_price_and_funding_in_k_units` (scenario harness, `core_funding_units.rs`): price up, down and flat with longs or shorts paying, funding smaller and larger than the move, exact K moves on both sides, and one K unit over the cap refused.
 
     deploy/backports/ours-406/verify.sh /path/to/clone
 
@@ -37,6 +39,7 @@ at a fixed price and rate, n updates of d slots charge at most n K units less th
 The whole library is built by the `proofs` workflow on branch `ci/proofs-bp406-full`; the run link is in the PR.
 
 **Known limits**
+- One K unit is still a floor. At 5 bps per 8 h, one slot of funding rounds to 0 below $0.0144 (it was $144), and 1 bps does below $0.072. At $1 every-slot cranks charge 99.3% of the cap, at $0.028 78%.
 - The adapter charges funding only when the feed price differs from the mark. If the feed publishes every 30 slots and cranks run every slot, the mark reaches
   the feed at once and the other 29 cranks charge nothing: $0.04 instead of $1.25 at $58 in our replay. This is not rounding and the old set has it too.
   With a feed that moves every slot the total is within 1% of the cap.
