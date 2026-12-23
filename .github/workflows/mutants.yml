@@ -2,7 +2,7 @@
 name: relfix-mutants
 on:
   push:
-    branches: ['ci/relfix-mutants']
+    branches: ['ci/relfix-mutants5']
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
           - { id: M5-rate-floor-0, file: Percolator/RewardModule.lean, sed: '/def MIN_RATE_E6/s/:= 1 /:= 0 /', mod: Percolator.RewardModule, entry: Percolator.RewardModule.entrypoint, so: reward_module }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 505b3bd018a15c483b8c9703f45e361edb1b50ab }
+        with: { ref: d47639182aa8197152959d5101743f9a3a9630a6 }
       - name: Mutate
         run: |
           cp ${{ matrix.file }} /tmp/orig
@@ -31,7 +31,7 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           export PATH=$HOME/.elan/bin:$PATH
-          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+          sudo fallocate -l 24G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3
           lake build ${{ matrix.mod }} lean-svm:lean-svm
           D=.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$D/lib/lean:.lake/build/lib/lean; mkdir -p build
           $D/bin/lean-svm build ${{ matrix.mod }} ${{ matrix.entry }} -o build/${{ matrix.so }}.so
