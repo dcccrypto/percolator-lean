@@ -4,5 +4,5 @@
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-feed-relay a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462    52848 /Users/khubair/leanmig/lanes/feedrelay-checker/wt/companions/build/percolator_feed_relay.so
+feed-relay 38fb0d8827ba2b301eb6ce40ce97d764aae26eeb0d84669713c13ab78860d6f6    53152 /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_feed_relay.so
 feature set (live mainnet): flags sha256 0c93193e5008405c452718ed0fc7f61d068f7be49620db667b85a57e196ebabb (516 words); 2 in-repo files + 6 external modules bound in evidence-manifest.json

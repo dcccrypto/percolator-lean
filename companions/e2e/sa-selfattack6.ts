@@ -146,7 +146,7 @@ async function main() {
 
   // ===== R-O1: gift clears the old holder's matcher binding
   try {
-    const pos = await plainPos(); const bobTok = await nftDest(pos, bob.publicKey); const ctx = Keypair.generate().publicKey;
+    const pos = await plainPos(); const bobTok = await nftDest(pos, bob.publicKey); const ctx = Keypair.generate().publicKey; await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: ctx, lamports: await rent(0) })], []);  // #392: ctx must exist
     const es = await attempt([H6.setMatcher(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, matcherCtx: ctx })], [alice]);
     const bound = !(await acct(pos.pfl)).subarray(112, 144).every((x) => x === 0);
     const e = await attempt([gift(pos, bobTok, (await slotNow()) + 150n)], [alice, bob]); const cleared = (await acct(pos.pfl)).subarray(112, 144).every((x) => x === 0);

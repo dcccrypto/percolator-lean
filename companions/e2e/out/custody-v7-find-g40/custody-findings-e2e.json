@@ -1,6 +1,6 @@
 {
  "abi": 2,
- "custody": "EB7mw4aDkGEC4XoN6wH6rjFA8EAbexWkkXh6D7GrA4Na",
+ "custody": "BQkQtoERaVZA8aBrhsMugA7tLCQqddcifnPsGQWdgneC",
  "rows": [
   {
    "id": "F1.0-seller-bound-evil-matcher",
@@ -60,7 +60,7 @@
   {
    "id": "F2e.client-rejects-wrong-expectation",
    "ok": true,
-   "detail": "verifyPosition(genuine record, buyer expects another Core): record Core 35nubi4iLLsKjqLX9DUtm9Cz9uGKbkXobYHSYzRiLqZw is not the expected Core"
+   "detail": "verifyPosition(genuine record, buyer expects another Core): record Core CRGnLFDADj5whe6T6yNuTzQoTTVHuDzo3ThwPTcyoS3o is not the expected Core"
   },
   {
    "id": "F3a.burn-outside-close-refused",

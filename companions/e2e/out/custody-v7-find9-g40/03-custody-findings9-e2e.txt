@@ -1,5 +1,5 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-custody findings9 e2e: core CqXfsXeuhkBw9aMEEv1SXFKhmQJAqvm5Vjujvu3qCzHX custody BYkBRGYf6DMekWtzw8JegWt6wEaRDAfnwUh14KWmLi8q client ../client/custody.js
+custody findings9 e2e: core 88wQ9mh2zUehkyhFQyzLQjt3gdDbuaWqxUovmd9YPWRg custody 66eA1GbSrx85SPvWfNrD88TUMFmYXq8SMn2QaehrKWMP client ../client/custody.js
 ok   LG0.setup-8-active-legs-in-slots-0-7: active legs 8, slots [0,1,2,3,4,5,6,7]
 ok   LG1.slot7-k-drop-alone-refused-997: slot 7 K-drop cost 1701, maxValueDrop 1700, other legs at the snapshot: refused 997 (want 997)
 ok   LG2.slot7-committed-mark-plus-1001-refused-997: slot 7 committed mark = market mark + 1001, maxMarkMove 1000: refused 997

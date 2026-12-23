@@ -74,6 +74,7 @@ async function bindRow(id: string, why: string, want: number | string | null, o:
   const sb = Buffer.alloc(o.seedSize ?? PVREC_SIZE); sb.writeUInt32LE(o.seedMagic ?? MAGIC_PVREC, 0); (o.seedVault ?? pvK).toBuffer().copy(sb, 8);
   sb.writeBigUInt64LE(o.seedShares ?? (total - DEAD), 72);
   await setRaw(seedK, o.seedOwner ?? PVP, sb);
+  await setRaw(pflK, SystemProgram.programId, Buffer.alloc(0)); // #392: BindVault refuses a 0-lamport lpPortfolio (AccountNotRentExempt); plant it funded, as the live portfolio is
   const binder = o.binderKp ?? ownerKp;
   const keys = [r(cfgK), o.recWritable === false ? r(recK) : w(recK), r(o.mktKey ?? mktK), r(pvK), r(pflK), r(binder.publicKey, o.binderSigner !== false), r(seedK)].slice(0, o.nAccts ?? 7);
   await simRow(id, new TransactionInstruction({ programId: LP, keys, data: Buffer.from([4]) }), o.binderSigner === false ? [] : [binder], want, why);
