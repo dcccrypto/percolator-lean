@@ -3,7 +3,7 @@
 # r18 (council r17 #7): `strip` blanks comment characters to spaces instead of deleting them (line breaks and columns kept). The Lean hashes do not change; client/feedrelay.ts is re-pinned to the new strip of its 8e5c4965 source (equal to this branch's file), tests/FeedRelayFundingSim.lean to the new strip of this branch's file (string-literal diff only).
 # 23 Dec 2026 (upstream issue #406): FeedRelay.lean re-pinned after one code line (FR:2426 sends `fundE6 * K_SCALE`, Core's funding field is in K units); FeedRelayVerify.lean re-pinned after `relay_fundK_le_core_cap` was added. The other 3 hashes are unchanged.
 da39670d924dfc0275e00433903228ccc780a554cbf16cba3fc1eed14df6d7d4  Companions/FeedRelay.lean
-23ef6c24f3fdc95d918b5667d6d9620dd08816b386ed8a37958dd50d80ea0c61  Companions/FeedRelayVerify.lean
+8c44ff32d1c66b0eb5a7fd931245c354b5c2351df1fe429142cb2e446ac144bd  Companions/FeedRelayVerify.lean
 72e6a1476b2f548ac6a79efe71778c6b94fd57d49065bf67d6d696d757d81d0c  tests/FeedRelayFundingSim.lean
 2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean
 cfefceed3fc0673b981e5ed12a30cdeaab0824dcfb527e1ee3e62dfddc1b17ff  client/feedrelay.ts
