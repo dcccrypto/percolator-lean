@@ -1,0 +1,19 @@
+name: earn-v9-build
+on: { push: { branches: [ci/earn-v9-elf] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pin
+      - name: theorems + certified ELF
+        working-directory: companions/earn-tranche
+        run: |
+          export PATH=$HOME/.elan/bin:$PATH PIN_DIR=$(cd ../../src/percolator-lean-a653dcf && pwd)
+          lake build Companions.EarnTranche 2>&1 | tee build.log; grep -q "declaration uses 'sorry'" build.log && exit 1
+          ./build.sh earn_tranche 2>&1 | tee cert.log; shasum -a 256 build/earn_tranche.so | tee sha.txt; ./ci/axioms.sh 2>&1 | tee axioms.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: earn-v9, path: "companions/earn-tranche/build/earn_tranche.so\ncompanions/earn-tranche/*.log\ncompanions/earn-tranche/sha.txt" }

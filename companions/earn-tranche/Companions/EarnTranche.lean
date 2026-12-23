@@ -1862,15 +1862,19 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
 
 /-- How long the cash of a settled batch may stay away before the claims go ahead without it: a day of 400 ms slots. -/
 def EXT_SWEEP_SLOTS : UInt64 := 216_000
+/-- The same when less than half of what is owed came: a week. Then most of the money is probably in an account nobody swept yet. -/
+def EXT_LONG_SLOTS : UInt64 := 1_512_000
 
 /-- May ANYBODY close the tickets of a settled batch? PV Op 9 pays the whole queue into one account, and the sender picks
     which one (any quote account of the tranche PDA), so a stranger may close a ticket only when
     - what the batch still owes is in the pinned `cashTok`, up to 1/10_000 (PV's rounding), or
-    - a whole day has passed, in which anybody could `Sweep` the money in.
+    - a whole day has passed, in which anybody could `Sweep` the money in, and at least half of it came, or
+    - a week has passed (v9, council track-programs-r4: after one day without a sweep a stranger could close every ticket for 0).
     The owner of a ticket may take less, earlier, with a signature (`ClaimSettled`).
     Council track-programs-r1: with a wider gap a stranger pays the gap's other side and keeps the difference. -/
 @[inline] def extFinal (cash cap slot seen short : UInt64) : Bool :=
-  cash >= cap - cap / 10_000 || (slot > short && slot > seen && slot - seen > EXT_SWEEP_SLOTS)
+  cash >= cap - cap / 10_000 ||
+    (slot > short && slot > seen && slot - seen > EXT_SWEEP_SLOTS && (cash >= cap / 2 || slot - seen > EXT_LONG_SLOTS))
 
 /-- **E12**: within a day of the settle, a stranger can close tickets only on at least 9_999/10_000 of what is owed. -/
 theorem extFinal_cash (cash cap slot seen short : UInt64) (h : extFinal cash cap slot seen short = true)
@@ -1880,8 +1884,25 @@ theorem extFinal_cash (cash cap slot seen short : UInt64) (h : extFinal cash cap
   have hle : cap / 10_000 ≤ cap := by rw [UInt64.le_iff_toNat_le, hd]; omega
   have hs : (cap - cap / 10_000).toNat = cap.toNat - cap.toNat / 10_000 := by rw [UInt64.toNat_sub_of_le _ _ hle, hd]
   simp only [extFinal, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, gt_iff_lt] at h
-  rcases h with h | ⟨⟨_, hgt⟩, h⟩
+  rcases h with h | ⟨⟨⟨_, hgt⟩, h⟩, _⟩
   · rw [UInt64.le_iff_toNat_le, hs] at h; exact h
+  · exfalso
+    rw [UInt64.lt_iff_toNat_lt] at hgt h
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)] at h
+    omega
+
+/-- **E12b** (v9): within a week of the settle, a stranger can close tickets only on at least half of what is owed. -/
+theorem extFinal_half (cash cap slot seen short : UInt64) (h : extFinal cash cap slot seen short = true)
+    (hweek : slot.toNat ≤ seen.toNat + EXT_LONG_SLOTS.toNat) :
+    cap.toNat / 2 ≤ cash.toNat := by
+  have hd : (cap / 10_000).toNat = cap.toNat / 10_000 := by simp [UInt64.toNat_div]
+  have h2 : (cap / 2).toNat = cap.toNat / 2 := by simp [UInt64.toNat_div]
+  have hle : cap / 10_000 ≤ cap := by rw [UInt64.le_iff_toNat_le, hd]; omega
+  have hs : (cap - cap / 10_000).toNat = cap.toNat - cap.toNat / 10_000 := by rw [UInt64.toNat_sub_of_le _ _ hle, hd]
+  simp only [extFinal, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, gt_iff_lt] at h
+  rcases h with h | ⟨⟨⟨_, hgt⟩, _⟩, h | h⟩
+  · rw [UInt64.le_iff_toNat_le, hs] at h; omega
+  · rw [UInt64.le_iff_toNat_le, h2] at h; exact h
   · exfalso
     rw [UInt64.lt_iff_toNat_lt] at hgt h
     rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)] at h
