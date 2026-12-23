@@ -15,9 +15,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
 open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
 open Percolator Percolator.OracleAdapter
 open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAdapterSpecs
-def expectedElfSize : Nat := 25448
+def expectedElfSize : Nat := 26584
 def expectedSha256Hex : String :=
-  "daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba"
+  "f29c8f2fedc7a9039900d7edbeadeeed4dcadfcac6819c0822c30925780ddcd7"
 theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
     OracleAdapter.entrypoint input s = (0, post) ↔ OracleAdapter.dispatch input s = .ok () post :=
   runEntry_ok_iff
