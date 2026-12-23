@@ -153,7 +153,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** A delegated matcher can fill its authorized portfolio without another LP signature. Settlement, liquidation, ADL and wind-down have separate rules.
 
-**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1304) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L542).
+**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1306) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L542).
 
 ### 3. Can the market maker change my terms?
 
@@ -193,7 +193,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** All shared cash can be lost, leaving another position without a cushion. Separate portfolios separate cash budgets. The five-move bound is conditional arithmetic tied to compiled kernels, not a whole-chain “honest keeper implies zero bad debt” theorem.
 
-**Proofs:** [Loss order](Percolator/Verify/TypedKernelSpecs.lean#L1406) · [Other positions](Percolator/Verify/TypedKernelSpecs.lean#L1223) · [Creation limits](Percolator/Verify/TypedMarketCreateRules.lean#L61) · [Five-move bound](Percolator/Verify/TypedAdlSafety.lean#L185).
+**Proofs:** [Loss order](Percolator/Verify/TypedKernelSpecs.lean#L1443) · [Other positions](Percolator/Verify/TypedKernelSpecs.lean#L1260) · [Creation limits](Percolator/Verify/TypedMarketCreateRules.lean#L61) · [Five-move bound](Percolator/Verify/TypedAdlSafety.lean#L185).
 
 ### 8. When do I receive trading profits?
 
@@ -201,7 +201,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** Refreshing does not guarantee payment. Extreme gains can reach integer limits. After wind-down, a shortage can reduce unpaid claims using one fixed ratio with downward rounding. Whole-trace `MarketPnlSolvent` is not proved; the repository contains counterexamples to its unconditional form.
 
-**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L977) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1439) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L360) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
+**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L1014) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1476) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L360) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
 
 ### 9. Can my position be automatically reduced?
 
@@ -223,9 +223,9 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Promise:** From a funded, flat portfolio with no required or locked margin and no matcher delegation, other users cannot lower your starting cash. One signed withdrawal returns all current cash to your specified token account.
 
-**Limits:** Open positions require the relevant cash, margin and same-slot freshness checks. The open multi-leg witness covers its stated live-market conditions. The genesis-based flat theorem uses SPL Token v1; Token-2022 has separate coverage below.
+**Limits:** Open positions require the relevant cash, margin and same-slot freshness checks. While the price of any active market you hold a position in is older than that market's `maxStaleness`, no cash that counts as margin can leave (withdrawal, close at another price that you pay for, new position, hand-off, takeover). Closing at the market's own price still works, and anyone may then start the wind-down, after which withdrawal works again. The open multi-leg witness covers its stated live-market conditions. The genesis-based flat theorem uses SPL Token v1; Token-2022 has separate coverage below.
 
-**Proofs:** [Capital protection](Percolator/Verify/TypedCoreOwnerScopedNi.lean#L135) · [Full genesis-based exit (#100)](Percolator/Verify/TypedGenesisFlatExit.lean#L95) · [Covered multiple exchanges (#109)](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) · [Stale-price withdrawal](Percolator/Verify/TypedGeneralLiveness.lean#L808) · [Open multi-leg withdrawal (#110)](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1132).
+**Proofs:** [Capital protection](Percolator/Verify/TypedCoreOwnerScopedNi.lean#L135) · [Full genesis-based exit (#100)](Percolator/Verify/TypedGenesisFlatExit.lean#L95) · [Covered multiple exchanges (#109)](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) · [Stale-price withdrawal](Percolator/Verify/TypedGeneralLiveness.lean#L812) · [Open multi-leg withdrawal (#110)](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1135).
 
 ## Liquidity providers and rewards
 
@@ -251,7 +251,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** Bad debt consumes buffer cash; an empty buffer can trigger wind-down. Pool shares do not prevent loss. Timing and Core transfer checks still apply.
 
-**Proofs:** [Bad-debt charge](Percolator/Verify/TypedKernelSpecs.lean#L1038) · [Exact bankruptcy charge](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255) · [21-opcode shortfall conservation](Percolator/Verify/AbstractBufferShortfall.lean#L227) · [Direct withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1109) · [Payment existence](Percolator/Verify/TypedInsWithdrawPayment.lean#L353) · [Share burn](Percolator/Verify/TypedCorePoolNavComplete.lean#L1455) · [Buffer loss accounting](Percolator/Verify/TypedCorePoolNavComplete.lean#L1396).
+**Proofs:** [Bad-debt charge](Percolator/Verify/TypedKernelSpecs.lean#L1075) · [Exact bankruptcy charge](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255) · [21-opcode shortfall conservation](Percolator/Verify/AbstractBufferShortfall.lean#L227) · [Direct withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1109) · [Payment existence](Percolator/Verify/TypedInsWithdrawPayment.lean#L353) · [Share burn](Percolator/Verify/TypedCorePoolNavComplete.lean#L1455) · [Buffer loss accounting](Percolator/Verify/TypedCorePoolNavComplete.lean#L1396).
 
 ### 14b. Can I collect auction proceeds?
 
@@ -380,7 +380,7 @@ The newly closed user-story obligations #100–#104, #106, #108, #112 and #114/#
 | #107 | [All-live-op insurance/buffer laws](Percolator/Verify/TypedCoreLiveOpsDischarge.lean#L2842) and [pool interleavings](Percolator/Verify/TypedCorePoolNavComplete.lean#L1396) account for real buffer losses and fronting write-offs. |
 | #108 | [Final deposit NAV](Percolator/Verify/TypedVaultDepositNavPost.lean#L1482) and [open-position witness](Percolator/Verify/AbstractVaultDepositWitness.lean#L254) connect Core credit to share-price bounds. |
 | #109 | [Multi-DEX flat exit](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) retains the covered DEX set and seed-domain assumptions. |
-| #110 | [Live multi-leg cash withdrawal](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1132) requires freshness, solvency and token-account conditions. |
+| #110 | [Live multi-leg cash withdrawal](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1135) requires freshness, solvency and token-account conditions. |
 | #111 | [Matured queue protection](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) requires receipt non-writability and permitted other-activity premises. |
 | #112 | [Insurance ledger](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) and [vault ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) cover compiled traces in their strict CPI/deployment environment. |
 | #113 | [Withdrawal price authentication](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L246) and [diverged-price rejection](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L609) establish the stated guard behavior. |

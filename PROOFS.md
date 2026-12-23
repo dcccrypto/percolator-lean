@@ -116,12 +116,12 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
 - `TypedGeneralLiveness` gives a chain-level live-OI `Op 13` witness for a non-losing leg in
   `STATUS_WINDDOWN` with a stale oracle, and a final `Op 17` dust sweep when `posPnl = totalPosPnl` and
   `insuranceAuth` and `bufferAuth` are both nonzero. Its stale-oracle `Op 7` spec is Tier D and takes
-  the open sibling leg's market as a trailing account.
+  the open sibling leg's winding-down market as a trailing account.
   [`op13_clearDeadLeg_winddown_nonzero_oi`](Percolator/Verify/TypedGeneralLiveness.lean#L691),
   [`op17_claimResolved_final_sweep`](Percolator/Verify/TypedGeneralLiveness.lean#L490),
-  [`op7_withdraw_open_leg_stale_oracle`](Percolator/Verify/TypedGeneralLiveness.lean#L808)
+  [`op7_withdraw_open_leg_stale_oracle`](Percolator/Verify/TypedGeneralLiveness.lean#L812)
 - The two-market exit witness is described in §6.4.
-  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L850)
+  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L853)
 - The composed genesis-to-exit wind-down theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) drains all open legs (non-losing, solvent-losing, bankrupt) and resolves/claims flat claimants from `CleanGenesis + InitDexStep + VaultScopedTrace`, conditioned on `ChainDataBounded`, `STATUS_WINDDOWN`, and an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise (ensuring `u64` margin sums fit on open portfolios holding legs on that market, rather than claiming unconditional exit across arbitrary margin overflows).
 - The building blocks include `Op 16` resolution with `totalPosPnl ≠ 0`, which leaves the Dex bytes
   unchanged, and `Op 17` claiming with `posPnl.toNat < totalPosPnl.toNat`.
@@ -235,11 +235,12 @@ The generic statement is [`AbstractCensorshipBounds.window_survival`](Percolator
   dead legs. The sibling is settled (`entryK = kSide`, `posPnl = 0`) on a zero-OI side. The winding-down
   market has zero OI on both sides, one active leg, the user's raw basis equal to the whole side,
   zero opposite-side raw basis, and `totalPosPnl ≠ 0`. The freed lock covers `minMm` (`lockOk`), all other
-  legs are flat (`otherFlat`), the withdrawal fits capital and initial margin, and the owner signs.
-  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L850)
-- The handler-level stale-oracle withdrawal spec takes the sibling market as a trailing account. The
+  legs are flat (`otherFlat`), the withdrawal fits capital and initial margin, and the owner signs. The sibling's
+  price is no older than its `maxStaleness`, or the sibling is winding down (`YoungPrice`).
+  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L853)
+- The handler-level stale-oracle withdrawal spec takes the sibling market, which is winding down, as a trailing account. The
   separate wind-down reachability theorem starts with a Dex and reaches `Op 14` on an empty market.
-  [Stale-oracle withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L808),
+  [Stale-oracle withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L812),
   [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
 - **Not proven:** a general theorem that every wind-down state admits an exit in `≤ activeLegs₀ + 4` transactions without margin-fit bounds. What exists is the witness family above and the composed genesis-to-exit theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) (which takes an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise). Exit assumes block inclusion.
 
@@ -347,10 +348,10 @@ lake build Percolator.Verify.TypedHygieneCheck   # proofs and namespace audit on
 [t22-3]: Percolator/Verify/TypedSimpleSpecs.lean#L438
   "TypedSimpleSpecs.handleUpdateOracle_spec"
 
-[t22-4]: Percolator/Verify/TypedVaultSpecs.lean#L1214
+[t22-4]: Percolator/Verify/TypedVaultSpecs.lean#L1216
   "TypedVaultSpecs.handleDepositCollateral_spec"
 
-[t22-5]: Percolator/Verify/TypedVaultSpecs.lean#L1319
+[t22-5]: Percolator/Verify/TypedVaultSpecs.lean#L1321
   "TypedVaultSpecs.handleWithdrawCollateral_spec"
 
 [t22-6]: Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183

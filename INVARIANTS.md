@@ -139,17 +139,20 @@ The `Op 14/10/13/16/17` steps take no signer. The exit witnesses assume block in
   [two-portfolio exit (`constructive_outage_exit_two_portfolio_full`)](Percolator/Verify/TypedOutageExit.lean#L594),
   [constructive withdrawal (`op7_withdraw_constructive`)](Percolator/Verify/TypedOutageExit.lean#L156)
 - The live-OI `Op 13` witness assumes a non-losing leg and a stale oracle. The stale-oracle `Op 7` result
-  is a handler-level spec. The separate final `Op 17` sweep witness assumes `posPnl = totalPosPnl` and nonzero
+  is a handler-level spec for a leg whose market is winding down; in a `STATUS_ACTIVE` market every initial-margin
+  check needs a price no older than `maxStaleness`
+  ([`requireYoungPrice_ok_iff`](Percolator/Verify/TypedKernelSpecs.lean#L814)). The separate final `Op 17` sweep witness assumes `posPnl = totalPosPnl` and nonzero
   `insuranceAuth` and `bufferAuth`. For a zero authority, orphan funds go to `rewardAccrued` if
   `rewardRecipient ≠ 0` or remain locked in that bucket (`boring_49`).
   [`Op 13` close (`op13_clearDeadLeg_winddown_nonzero_oi`)](Percolator/Verify/TypedGeneralLiveness.lean#L691),
-  [`Op 7` withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L808),
+  [`Op 7` withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L812),
   [`Op 17` final sweep (`op17_claimResolved_final_sweep`)](Percolator/Verify/TypedGeneralLiveness.lean#L490)
 - The two-market exit refreshes the sibling with `Op 10`. `TwoMktHyps` requires two zero-effective-exposure
   dead legs, with a settled sibling on a zero-OI side and a winding-down market with zero OI on both sides,
   one active leg, the user's raw basis equal to the whole side, zero opposite-side raw basis, and
-  `totalPosPnl ≠ 0`. It also requires `lockOk` and `otherFlat`.
-  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L850)
+  `totalPosPnl ≠ 0`. It also requires `lockOk`, `otherFlat` and a sibling price no older than `maxStaleness`
+  unless the sibling is winding down.
+  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L853)
 - The separate wind-down reachability theorem starts with a Dex and reaches `Op 14` on an empty market.
   [Wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
 - The composed genesis-to-exit wind-down theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) drains open legs across non-losing, solvent-losing, and bankrupt classes and resolves/claims flat claimants, conditioned on `CleanGenesis`, `InitDexStep`, `VaultScopedTrace`, `ChainDataBounded`, `STATUS_WINDDOWN`, and an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise (ensuring `u64` margin sums fit on portfolios with open legs on that market, rather than claiming unconditional exit across arbitrary margin overflows).
