@@ -332,9 +332,9 @@ theorem parseOracleFeed_pyth_ok {feed : AccountView}
 /-! ### 2. `crankStepPriceU64` Exact Binding & Direction Bounds -/
 
 theorem computeCrankStep_price_eq
-    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot np fK : UInt64}
+    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot maxStale np fK : UInt64}
     {fSign : UInt8} {isEmpty : Bool} {s u : SvmState}
-    (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty s =
+    (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty maxStale s =
       .ok (np, fSign, fK) u) :
     u = s ∧
     let moveDen :=

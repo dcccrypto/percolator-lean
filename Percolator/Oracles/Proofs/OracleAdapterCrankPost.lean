@@ -632,8 +632,9 @@ private theorem crankCorePost_eq_seq
       let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
       let mktFundCfg ← loadU64 mData MktOff.fundingCfg
       let rawFundBps ← loadU64 (dataPtr adp) AdpOff.fundingBpsPerStep
+      let maxStale ← loadU64 mData MktOff.maxStaleness
       let (newP, fundSign,
-          fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+          fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale
       invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
       commitBasePublication (dataPtr adp) newBaseId curSlot) := by
   unfold crankCorePost
@@ -931,6 +932,8 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
         cases hL8
         obtain ⟨rawFundBps, _, hL9, hPost⟩ := step_bind hPost
         cases hL9
+        obtain ⟨maxStale, _, hL10, hPost⟩ := step_bind hPost
+        cases hL10
         obtain ⟨⟨newP, fundSign, fundK⟩, sStep, hStep, hPost⟩ := step_bind hPost
         dsimp only at hPost
         obtain ⟨hSStep, hEmpStep, hLoadStep⟩ := oa_computeCrankStep_ok_facts hStep
