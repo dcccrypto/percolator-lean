@@ -111,6 +111,7 @@ private theorem handleSubmitBid_link_eq {a : Pubkey} {L : RewardDbLayout} {coreP
       exact ((u64_eq_abv (V t c 2 + ABI.accDataLenOffset) (by omega) (by omega) hSlotProps.2.2).symm.trans
         hRd1).trans hEqL
     exact slot_size_eq hb (by omega) hnd2 hRL0
+  iterate 2 peel1_link
   refine step_pure' (SwapCpiFree.loadU64 _ _) (PureM.loadU64 _ _) fun epId _ => ?_
   refine step_pure' (SwapCpiFree.loadU32 _ _) (PureM.loadU32 _ _) fun rMagic _ => ?_
   let tail : SolanaM Unit := do
