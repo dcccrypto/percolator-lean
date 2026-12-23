@@ -6,12 +6,75 @@ on:
 permissions:
   contents: read
 jobs:
+  elf-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '6b5bdf9167ba8172becfea07746af0a10dd639c2' }
+      - name: Toolchains, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Build and certify one program file
+        run: |
+          set -o pipefail
+          lake build Percolator.Core.Dispatch lean-svm:lean-svm
+          D=.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$D/lib/lean:.lake/build/lib/lean; mkdir -p build
+          grep -E '^build (Percolator|Examples)' scripts/build-and-test.sh | grep -F 'build/percolator.so' | xargs -L 1 bash -c '.lake/packages/lean-svm/.lake/build/bin/lean-svm "$@" && echo "certified $5"' _
+          sha256sum build/*.so; wc -c build/*.so
+      - uses: actions/upload-artifact@v4
+        with: { name: elf-core, path: 'build/*.so' }
+  elf-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '6b5bdf9167ba8172becfea07746af0a10dd639c2' }
+      - name: Toolchains, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Build and certify one program file
+        run: |
+          set -o pipefail
+          lake build Percolator.OracleAdapter lean-svm:lean-svm
+          D=.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$D/lib/lean:.lake/build/lib/lean; mkdir -p build
+          grep -E '^build (Percolator|Examples)' scripts/build-and-test.sh | grep -F 'build/oracle_adapter.so' | xargs -L 1 bash -c '.lake/packages/lean-svm/.lake/build/bin/lean-svm "$@" && echo "certified $5"' _
+          sha256sum build/*.so; wc -c build/*.so
+      - uses: actions/upload-artifact@v4
+        with: { name: elf-adapter, path: 'build/*.so' }
+  elf-reward:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '6b5bdf9167ba8172becfea07746af0a10dd639c2' }
+      - name: Toolchains, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Build and certify one program file
+        run: |
+          set -o pipefail
+          lake build Percolator.RewardModule lean-svm:lean-svm
+          D=.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$D/lib/lean:.lake/build/lib/lean; mkdir -p build
+          grep -E '^build (Percolator|Examples)' scripts/build-and-test.sh | grep -F 'build/reward_module.so' | xargs -L 1 bash -c '.lake/packages/lean-svm/.lake/build/bin/lean-svm "$@" && echo "certified $5"' _
+          sha256sum build/*.so; wc -c build/*.so
+      - uses: actions/upload-artifact@v4
+        with: { name: elf-reward, path: 'build/*.so' }
   suite:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '71700c08eee502c7dd1a2867cd77d0de2bac12f8' }
+        with: { ref: '6b5bdf9167ba8172becfea07746af0a10dd639c2' }
       - name: Toolchains, swap
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
