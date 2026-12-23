@@ -5,16 +5,72 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: p4a-${{ github.ref }}
+  group: whole-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   part:
     strategy:
       fail-fast: false
       matrix:
-        p: [p4ax, p4ay, p4az]
+        include:
+          - { n: dw, p: "dw", t: 1 }
+          - { n: small, p: "qp2b qp4ax qp4ay", t: 2 }
+          - { n: q4lsm, p: "qp4b lsm", t: 2 }
+          - { n: q3a, p: "qp3a", t: 2 }
+          - { n: q5, p: "qp5a qp5b", t: 2 }
+          - { n: q6a, p: "qp6a", t: 2 }
+          - { n: govssp, p: "gov ssp", t: 2 }
+          - { n: vlp, p: "vlp", t: 2 }
+          - { n: sovmisc, p: "sov misc", t: 2 }
+          - { n: auth, p: "auth", t: 2 }
+          - { n: ins, p: "ins", t: 2 }
+          - { n: op23, p: "op23g op23k", t: 1 }
+    name: part (${{ matrix.n }})
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 350
+    env:
+      LEAN_NUM_THREADS: ${{ matrix.t }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          df -h / /mnt | cat
+          sudo fallocate -l 40G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3 || true
+          free -g
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-x
+          restore-keys: |
+            lake-${{ github.ref_name }}-
+      - name: Build
+        timeout-minutes: 330
+        run: |
+          touch /tmp/stamp; sleep 2
+          (while sleep 300; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs) $(ps -eo rss,etimes,args --sort=-rss | awk '/lean .*\.lean/{printf "%dMB %ds %s; ",$1/1024,$2,$4; if(++n==2)exit}' | grep -oE '[0-9]+MB [0-9]+s|[A-Za-z0-9]+\.lean' | xargs)"; done) &
+          set +e
+          T=""; for g in ${{ matrix.p }}; do T="$T $(grep -v '^#' .github/proof-groups/s-$g.txt | xargs)"; done
+          lake build $T 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|Built .* \(([0-9]+m|[0-9]{2,}s)"
+          rc=${PIPESTATUS[0]}
+          grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          find .lake/build -type f -newer /tmp/stamp > /tmp/new.txt; wc -l < /tmp/new.txt; tar -I 'zstd -3 -T2' -cf /tmp/part.tzst -T /tmp/new.txt; ls -la /tmp/part.tzst
+          echo "rc=$rc"; exit $rc
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.n }}
+          retention-days: 2
+          compression-level: 0
+          path: |
+            /tmp/part.tzst
+            /tmp/p.log
+  whole:
+    needs: part
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
     env:
       LEAN_NUM_THREADS: 2
     steps:
@@ -23,28 +79,24 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - name: Restore build cache
-        uses: actions/cache/restore@v4
+          sudo fallocate -l 30G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3 || true
+      - uses: actions/cache/restore@v4
         with:
           path: .lake
-          key: lake-${{ github.ref_name }}-${{ github.sha }}-${{ matrix.p }}
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-x
           restore-keys: |
             lake-${{ github.ref_name }}-
-      - name: Build ${{ matrix.p }}
-        timeout-minutes: 320
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/parts }
+      - name: Whole library
+        timeout-minutes: 330
         run: |
-          (while sleep 600; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "mem used "$3" avail "$7} NR==3{print "swap used "$3}' | xargs)"; done) &
-          set +e
-          lake build $(grep -v '^#' .github/proof-groups/${{ matrix.p }}.txt | xargs) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|^⣿|✔ \[[0-9]+/[0-9]+\] Built .* \(([0-9]+m|[3-9][0-9]s)"
-          rc=${PIPESTATUS[0]}
-          set -e
-          grep -E "^✖|^error|sorryAx" /tmp/p.log | sort -u | cut -c1-300 | head -200
-          echo "rc=$rc"
-          exit $rc
-      - name: Upload log
-        if: always()
+          for f in /tmp/parts/*/part.tzst; do tar -I zstd -xf $f; done
+          git status --short | head; git log -1 --format=%H
+          set +e; lake build Percolator 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed|Built .*(Hygiene|\([0-9]{2,}s)"
+          rc=${PIPESTATUS[0]}; grep -c "Built" /tmp/p.log; echo "rc=$rc"; exit $rc
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-${{ matrix.p }}
+          name: whole-log
           path: /tmp/p.log
