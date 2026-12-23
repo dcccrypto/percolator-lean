@@ -170,7 +170,7 @@ mod tests {
             ("core_percolator_vault", "593c60c7"),
             ("core_insurance_module", "6602dad3"),
             ("core_reward_module", "90d26feb"),
-            ("core_oracle_adapter", "daac91ea"),
+            ("core_oracle_adapter", "f29c8f2f"),
             ("core_oracle_amm_matcher", "763e3465"),
         ] {
             assert!(entry(n).sha256.starts_with(p), "{n}");

@@ -42,15 +42,10 @@ The whole library is built by the `proofs` workflow on branch `ci/proofs-bp406-f
 
 **Known limits**
 - One K unit is still a floor. At 5 bps per 8 h, one slot of funding rounds to 0 below $0.0144 (it was $144), and 1 bps does below $0.072. At $1 every-slot cranks charge 99.3% of the cap, at $0.028 78%.
-- The adapter charges funding only when the feed price differs from the mark. If the feed publishes every 30 slots and cranks run every slot, the mark reaches
-  the feed at once and the other 29 cranks charge nothing: $0.04 instead of $1.25 at $58 in our replay. This is not rounding and the old set has it too.
-  With a feed that moves the same way every slot the total is within 1% of the cap.
-- The adapter takes the funding direction from the last price difference. On a noisy feed charges in both directions cancel, and frequent cranks cancel more, so
-  the side that owes can still lower its funding by cranking often. At $58, falling, with 0.5 bp of noise a slot: 20% of the cap cranked every slot, 93% every 30 slots
-  (2 bp: 5% and 32%). The old set charged 0 every slot in all these cases.
+- The adapter charged funding only when the feed price differed from the mark, and took the direction from the last price difference, so crank timing still mattered. Fixed after this change: `../ours-412`.
 - FeedRelay: while the source moves faster than the per-update limit, every-slot cranks use the whole limit for the price and pay 0 of 725 units; every 30
   slots pays 720. Same as before this change.
-- The two limits above are pinned by `companions/tools/scenario-harness/tests/funding_spacing_limits.rs` and written up for users in `companions/docs/funding-known-limits.md`.
+- The limit above is pinned by `companions/tools/scenario-harness/tests/funding_spacing_limits.rs` and written up for users in `companions/docs/funding-known-limits.md`.
 - A settlement can cost each side up to 1 price atom of rounding, now also for whole-unit sizes. It is never paid short: the difference stays in the pool.
 - Funding uses the mark at the start of each update, so spacing still matters by the price move inside the gap.
 - A price move that uses the whole per-update limit leaves no room for funding, as before.
