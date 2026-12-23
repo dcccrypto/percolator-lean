@@ -2493,8 +2493,8 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU8 pData InsuranceModule.InsPoolOff.poolKind) == 1) LErr.badBufferAuth
   requireKeyEq (pData + InsuranceModule.InsPoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
   SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.marketId) == marketId) LErr.badBufferAuth
-
-  requireFunded mkt; requireFunded adp; requireFunded bufPool; storeU8 rData RecOff.oracleBump (← loadU8 (AccountView.dataPtr adp)
+  requireFunded mkt; requireFunded adp; requireFunded bufPool
+  storeU8 rData RecOff.oracleBump (← loadU8 (AccountView.dataPtr adp)
     (if isRelay then FeedRelay.CfgOff.pdaBump else OracleAdapter.AdpOff.pdaBump))
   SolanaM.require (← instanceBound cData rData mData) LErr.mktMismatch
   storeU8 rData RecOff.verified (if isRelay then 2 else 1)

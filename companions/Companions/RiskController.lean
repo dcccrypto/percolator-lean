@@ -1402,7 +1402,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr rcfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen rcfg) == CfgOff.size) Err.invalidAccountData
-  requireFunded rcfg; SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized
+  SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) RErr.progMismatch
   -- percProg must at least be a program; WHICH Core it is cannot be fixed on-chain (deployments differ), so
@@ -1414,7 +1414,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 (AccountView.dataPtr dex) 0) == MAGIC_DEX) PErr.invalidMagic
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen mkt) == Market.size) Err.invalidAccountData
-  requireFunded mkt; let mData := AccountView.dataPtr mkt
+  requireFunded rcfg; requireFunded mkt; let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData 0) == MAGIC_MARKET) PErr.invalidMagic
   requireKeyEq (mData + Market.dexOff) (AccountView.keyPtr dex) RErr.bindMismatch
   -- v8c (M4b): WHO may bind an RC to this market. The payer (a signer, above) must control the market's immutable
@@ -2278,8 +2278,8 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   verifyPda3 TAG_RC (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump) progId (AccountView.keyPtr rcPda) RErr.badPda
   SolanaM.require (← AccountView.isSigner takerOwner) Err.missingRequiredSignature
   requireKeyEq (AccountView.ownerPtr takerPfl) (cData + CfgOff.percProg) RErr.progMismatch
-  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData; requireFunded takerPfl
-  let takerBuys ← loadU8 ix.ptr 1
+  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData
+  requireFunded takerPfl; let takerBuys ← loadU8 ix.ptr 1
   SolanaM.require (takerBuys <= 1) RErr.badParams
   let flags ← loadU8 ix.ptr 3
   SolanaM.require (flagsOk flags) RErr.badParams
@@ -2611,8 +2611,8 @@ def handleInitRec (input : Ptr) : SolanaM Unit := do
   checkCfg rcfg progId
   let cData := AccountView.dataPtr rcfg
   requireKeyEq (AccountView.ownerPtr takerPfl) (cData + CfgOff.percProg) RErr.progMismatch
-  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData; requireFunded takerPfl
-  let cfgKey := AccountView.keyPtr rcfg
+  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData
+  requireFunded takerPfl; let cfgKey := AccountView.keyPtr rcfg
   let pflKey := AccountView.keyPtr takerPfl
   if (← pubkeyEq (AccountView.ownerPtr rec) progId) then
     checkRec rec cfgKey pflKey progId
@@ -2725,7 +2725,7 @@ def handleSplit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isSigner holderOwner) Err.missingRequiredSignature
   requireKeyEq (AccountView.ownerPtr holderPfl) (cData + CfgOff.percProg) RErr.progMismatch
   SolanaM.require ((← AccountView.dataLen holderPfl) == PflOff.size) Err.invalidAccountData
-  let cfgKey := AccountView.keyPtr rcfg
+  requireFunded holderPfl; let cfgKey := AccountView.keyPtr rcfg
   checkRec holderRec cfgKey (AccountView.keyPtr holderPfl) progId
   let rData := AccountView.dataPtr holderRec
   let rL := (← loadU8 rData RecOff.isLong) == 1
