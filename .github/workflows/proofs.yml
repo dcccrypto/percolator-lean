@@ -4,9 +4,10 @@ on:
     branches: ['ci/proofs-rel392']
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: whole-${{ github.ref }}
-  cancel-in-progress: true
+  group: whole-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   elf:
     if: ${{ contains(github.event.head_commit.message, '[elf]') }}
@@ -95,6 +96,15 @@ jobs:
           key: b-${{ github.sha }}
           restore-keys: |
             b-
+      - name: Take the finished files of the long module from the run in .github/dw-from.txt (lake rebuilds them if an input differs)
+        if: ${{ matrix.n == 'dw' }}
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          r=$(cat .github/dw-from.txt); mkdir -p /tmp/dw; [ -n "$r" ] || exit 0
+          for i in $(seq 1 300); do
+            c=$(gh run view $r -R ${{ github.repository }} --json jobs -q '.jobs[]|select(.name=="part (dw)")|.status+" "+(.conclusion//"")')
+            echo "$(date -u +%H:%M) $c"; case "$c" in "completed success") gh run download $r -R ${{ github.repository }} -n part-dw -D /tmp/dw && tar -I zstd -xf /tmp/dw/part.tzst; break;; completed*) break;; esac; sleep 60
+          done
       - name: Build
         timeout-minutes: 330
         run: |
