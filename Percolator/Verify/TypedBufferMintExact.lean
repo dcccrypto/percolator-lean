@@ -244,7 +244,7 @@ theorem compiled_bufferDeposit_pricing_and_cpi {input : Ptr} {s s' : SvmState}
   rw [← mintTail] at hK
   dsimp only at hK
   svm_symexec hK
-  obtain ⟨hPrice, hst2, hcp2, hFr2⟩ := buffer_price_dispatch room8 (UInt64.le_iff_toNat_le.mp hreq_23)
+  obtain ⟨hPrice, hst2, hcp2, hFr2⟩ := buffer_price_dispatch room8 (UInt64.le_iff_toNat_le.mp hreq_24)
     (by simpa only [bind_assoc] using hPr)
   have hIx9 : 9 ≤ ix.len.toNat := hreq.2.elim (fun h9 => h9 ▸ by decide)
     (fun h17 => Nat.le_trans (by decide) (UInt64.le_iff_toNat_le.mp h17))

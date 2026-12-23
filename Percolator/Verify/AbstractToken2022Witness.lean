@@ -50,7 +50,7 @@ def genesis : Chain := commitTx chain metas [payerKey] genesisPost
 def portfolioKey : Pubkey := ⟨99, 0, 0, 0⟩
 def freezeKey : Pubkey := ⟨44, 0, 0, 0⟩
 def portfolioAccount : ChainAcct :=
-  { key := portfolioKey, owner := concreteTypedWorld.progId, lamports := 0,
+  { key := portfolioKey, owner := concreteTypedWorld.progId, lamports := 1,
     data := ⟨Array.replicate portfolioLayout.totalSize.toNat 0⟩ }
 def prepared : Chain := replaceAccount genesis portfolioAccount
 def thawed : Chain := replaceAccount prepared
@@ -134,6 +134,7 @@ private theorem portfolio_bounds : AgaveTxBounds thawed portfolioMetas [freezeKe
 private theorem initPortfolio_exists {c metas signers ix pid hCpi} (b : TxSlotBundle c metas signers ix pid 3)
     (nd : ∀ i, b.nonDup i = true) (dex : IsDexAcct pid (b.acct 0)) (owner : (b.acct 1).owner = pid)
     (size : (b.acct 1).data.size = PflOff.size.toNat) (magic : byteArrayReadU32 (b.acct 1).data 0 = 0)
+    (funded : (b.acct 1).lamports ≠ 0)
     (writable : metaIsWritable metas (b.key 1) = true) (signer : b.key 2 ∈ signers) :
     ∃ t, Core.SimpleOps.handleInitPortfolio ACC_MEM_LO (b.sPreCpi hCpi) = .ok () t := by
   let s := b.sPreCpi hCpi
@@ -155,6 +156,13 @@ private theorem initPortfolio_exists {c metas signers ix pid hCpi} (b : TxSlotBu
       simp only [s, b.sPreCpi_readU32 hCpi]
       exact (by simpa only [UInt64.add_zero, UInt64.toNat_zero, Fin.eta] using (facts i).readU32 0 sz :
         b.sPre.readU32 (AccountView.dataPtr (b.slotPtr i.val)) = byteArrayReadU32 (b.acct i).data 0).trans hm)).run
+  have lamRun : AccountView.lamports (b.slotPtr 1) s = .ok (b.acct 1).lamports s := by
+    rw [← (facts 1).lamports]
+    rfl
+  have fundRun : SolanaM.require ((b.acct 1).lamports != 0) Err.accountNotRentExempt s = .ok () s := by
+    unfold SolanaM.require
+    rw [bne_iff_ne.mpr funded]
+    rfl
   obtain ⟨⟨⟩, t0, zero, _⟩ := (ExecAuto.exec_zeroWords (b.dataPtr 1) 0 (PflOff.size >>> 3) s (by
     have fit := (facts 1).fits
     change (b.slotPtr 1).toNat + 88 + (b.acct 1).data.size + ABI.maxPermittedDataIncrease.toNat < 2 ^ 64 at fit
@@ -178,7 +186,8 @@ private theorem initPortfolio_exists {c metas signers ix pid hCpi} (b : TxSlotBu
       (bind_ok_iff ..).mpr ⟨(), s,
         (bind_ok_iff ..).mpr ⟨(), s, (requireWritable_ok_iff ..).mpr ⟨(facts 1).writable.mpr writable, rfl⟩,
           (bind_ok_iff ..).mpr ⟨(), s, ownRun 1 PflOff.size owner size,
-            magicRun 1 (size ▸ by decide) 0 magic Err.accountAlreadyInitialized⟩⟩,
+            (bind_ok_iff ..).mpr ⟨(), s, magicRun 1 (size ▸ by decide) 0 magic Err.accountAlreadyInitialized,
+              (bind_ok_iff ..).mpr ⟨_, s, lamRun, fundRun⟩⟩⟩⟩,
         (bind_ok_iff ..).mpr ⟨(), t0, zero, (bind_ok_iff ..).mpr ⟨(), _, rfl,
           (bind_ok_iff ..).mpr ⟨(), _, rfl, rfl⟩⟩⟩⟩⟩⟩⟩
 def portfolioResult : SvmStep Unit := Core.dispatch ACC_MEM_LO (serializeTxWithCpi thawed portfolioMetas [freezeKey]
@@ -196,7 +205,7 @@ private theorem portfolio_executes : portfolioResult = .ok () portfolioPost := b
   have pf : b.acct 1 = portfolioAccount := thawed_portfolio
   obtain ⟨t, run⟩ := initPortfolio_exists (hCpi := token2022CpiHandler) b (fun _ => rfl) typed (pf ▸ rfl)
     (pf ▸ by simp [portfolioAccount, ByteArray.size, Array.size_replicate, portfolioLayout_totalSize])
-    (pf ▸ by decide +kernel) (by decide) (by decide)
+    (pf ▸ by decide +kernel) (pf ▸ by decide) (by decide) (by decide)
   exact @result_state_run portfolioResult initial
     ⟨t, (dispatch_op IxOp.initPortfolio portfolio_bounds (by decide) (by decide)).trans run⟩
 private theorem portfolio_present :
