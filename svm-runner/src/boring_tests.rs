@@ -20449,3 +20449,7 @@ mod tests {
         test_97d_issue236_mode4_one_atom_overshoot(&e);
     }
 }
+
+#[cfg(test)]
+#[path = "release_fixes_tests.rs"]
+mod release_fixes_tests;

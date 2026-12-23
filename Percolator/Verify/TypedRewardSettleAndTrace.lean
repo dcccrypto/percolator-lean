@@ -98,7 +98,7 @@ theorem nextReserveRate_succeeds (prevRate Q B Bvirt : UInt64) (s : SvmState)
     ∃ r t, nextReserveRateU64 prevRate Q B Bvirt s = .ok r t ∧
       r.toNat = nextReserveRateNat prevRate.toNat Q.toNat B.toNat Bvirt.toNat ∧
       Fr s t 8 ∧ TailMeta s t := by
-  have hMin : MIN_RATE_E6.toNat = 1_000 := rfl
+  have hMin : MIN_RATE_E6.toNat = 1 := rfl
   have hMax : MAX_RATE_E6.toNat = 1_000_000_000_000 := rfl
   have hPure : Fr s s 8 ∧ TailMeta s s := ⟨Fr.refl s 8, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   have hCond1 : (B ≥ Bvirt && B > 0 && Q > 0) = true ↔ B.toNat ≥ Bvirt.toNat ∧ B.toNat > 0 ∧ Q.toNat > 0 := by

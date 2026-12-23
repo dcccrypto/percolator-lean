@@ -160,11 +160,11 @@ def nextReserveRateNat (prevRate Q B Bvirt : Nat) : Nat :=
   let upCap := min 1_000_000_000_000 (prevRate * 2)
   if B ≥ Bvirt ∧ B > 0 ∧ Q > 0 then
     let clearedRate := (B * 1_000_000) / Q
-    min upCap (max 1_000 clearedRate)
+    min upCap (max 1 clearedRate)
   else if B > 0 ∧ B * 4 ≥ Bvirt then
-    min 1_000_000_000_000 (max 1_000 prevRate)
+    min 1_000_000_000_000 (max 1 prevRate)
   else
-    max 1_000 (prevRate / 2)
+    max 1 (prevRate / 2)
 
 /-- **THEOREM 1 (`epochQuotePaid_le_pot` & Exact Rollover Conservation)**:
     Across EVERY `Q, B, B_virt`: `quotePaid ≤ Q` and `quotePaid + rollover = Q` (zero quote lost!). -/
@@ -267,23 +267,23 @@ theorem spam_bid_monotone_of_pos (Q b B Bvirt Δb : Nat) (hpos : B + Bvirt > 0) 
 
 /-- **THEOREM 6 (`reserveRate_halves_on_empty_epoch` — Closes Gap R3 & `#111`)**:
     On an empty epoch (`B = 0`, 0 quote spent), `nextReserveRateNat` halves `prevRate` down toward
-    `MIN_RATE_E6 = 1_000` (so a 1000x token pump never permanently freezes rewards, yet rate never hits `1`!). -/
+    `MIN_RATE_E6 = 1` (so a token pump never permanently freezes rewards, yet the rate never hits `0`). -/
 theorem reserveRate_halves_on_empty_epoch (prevRate Q Bvirt : Nat) :
-    nextReserveRateNat prevRate Q 0 Bvirt = max 1_000 (prevRate / 2) ∧
-    1_000 ≤ nextReserveRateNat prevRate Q 0 Bvirt := by
+    nextReserveRateNat prevRate Q 0 Bvirt = max 1 (prevRate / 2) ∧
+    1 ≤ nextReserveRateNat prevRate Q 0 Bvirt := by
   unfold nextReserveRateNat
   dsimp only
   have h1 : ¬ (0 ≥ Bvirt ∧ 0 > 0 ∧ Q > 0) := by omega
   have h2 : ¬ (0 > 0 ∧ 0 * 4 ≥ Bvirt) := by omega
   rw [ite_eq_right_of_eq_false _ _ (eq_false h1), ite_eq_right_of_eq_false _ _ (eq_false h2)]
-  exact ⟨rfl, Nat.le_max_left 1_000 _⟩
+  exact ⟨rfl, Nat.le_max_left 1 _⟩
 
 /-- **THEOREM 6b (`reserveRate_dust_bid_cannot_freeze`)**:
     A dust bid (`B * 4 < B_virt`, e.g. a 1-atom grief bid on an inflated epoch) can NEVER freeze
     `reserveRateE6` decay — it STILL halves `prevRate` down toward `MIN_RATE_E6`! -/
 theorem reserveRate_dust_bid_cannot_freeze (prevRate Q B Bvirt : Nat)
     (hdust : B * 4 < Bvirt) :
-    nextReserveRateNat prevRate Q B Bvirt = max 1_000 (prevRate / 2) := by
+    nextReserveRateNat prevRate Q B Bvirt = max 1 (prevRate / 2) := by
   unfold nextReserveRateNat
   dsimp only
   have h1 : ¬ (B ≥ Bvirt ∧ B > 0 ∧ Q > 0) := by omega
@@ -294,8 +294,8 @@ theorem reserveRate_dust_bid_cannot_freeze (prevRate Q B Bvirt : Nat)
     Across EVERY epoch (`Q, B, B_virt`), `nextReserveRateNat` stays inside `[MIN_RATE_E6, min(MAX_RATE_E6, 2 * prevRate)]` —
     blocking uncapped single-epoch upward ratchets to `MAX_RATE_E6`! -/
 theorem reserveRate_ratchet_bounded_2x (prevRate Q B Bvirt : Nat)
-    (hlo : 1_000 ≤ prevRate) (hhi : prevRate ≤ 1_000_000_000_000) :
-    1_000 ≤ nextReserveRateNat prevRate Q B Bvirt ∧
+    (hlo : 1 ≤ prevRate) (hhi : prevRate ≤ 1_000_000_000_000) :
+    1 ≤ nextReserveRateNat prevRate Q B Bvirt ∧
     nextReserveRateNat prevRate Q B Bvirt ≤ min 1_000_000_000_000 (prevRate * 2) := by
   unfold nextReserveRateNat
   dsimp only
@@ -317,7 +317,7 @@ theorem reserveRate_non_decreasing_on_healthy_epoch (prevRate Q B Bvirt : Nat)
     Nat.le_trans hbv (Nat.mul_le_mul_right 1_000_000 hge)
   have hdiv : prevRate ≤ (B * 1_000_000) / Q :=
     (Nat.le_div_iff_mul_le hQ).mpr (by rw [Nat.mul_comm]; exact hmul)
-  exact Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨hhi, by omega⟩, Nat.le_trans hdiv (Nat.le_max_right 1_000 _)⟩
+  exact Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨hhi, by omega⟩, Nat.le_trans hdiv (Nat.le_max_right 1 _)⟩
 
 /-- **THEOREM 7 (`feeSplit_exact_conservation`)**:
     Core trade-fee split (`rewFee = floor(fee2 * rewBps / 10000)`, `insFee = fee2 - rewFee`)

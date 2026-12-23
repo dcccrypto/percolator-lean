@@ -180,7 +180,7 @@ theorem rewardModule_nextReserveRate_virtZero_ok (prevRate Q B : UInt64) (s : Sv
     ∃ r s', nextReserveRateU64 prevRate Q B 0 s = .ok r s' ∧
       MIN_RATE_E6 ≤ r ∧ r ≤ MAX_RATE_E6 := by
   unfold nextReserveRateU64
-  have hMin : MIN_RATE_E6.toNat = 1_000 := rfl
+  have hMin : MIN_RATE_E6.toNat = 1 := rfl
   have hMax : MAX_RATE_E6.toNat = 1_000_000_000_000 := rfl
   have hHalf : (MAX_RATE_E6 >>> 1).toNat = 500_000_000_000 := by decide
   have hPos : POS_SCALE.toNat = 1_000_000 := rfl

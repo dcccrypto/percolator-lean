@@ -4668,11 +4668,11 @@ fn main() {
             prog_id, r_dex, sp_mkt, mint, r_orc.pubkey(), sp_creator.pubkey(),
             100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE, 1, sp_pda,
         ), &payer, &[&payer, &sp_creator]);
-        // #111: `initReserveRateE6 = 1 < MIN_RATE_E6 (1_000)` MUST be rejected (`Custom(103)`)!
+        // #111, upstream #408: `initReserveRateE6 = 0 < MIN_RATE_E6 (1)` MUST be rejected (`Custom(103)`)!
         send_err_custom(&mut svm, ix_init_reward(
             rew_prog, sp_cfg, sp_creator.pubkey(), prog_id, r_dex, sp_mkt, sp_pda,
             mint, sp_q_vault, TOKEN_PROGRAM_ID, sp_t_mint, sp_t_escrow, TOKEN_PROGRAM_ID, None,
-            sp_bump, 0, 32, 100, 1,
+            sp_bump, 0, 32, 100, 0,
         ), &payer, &[&payer, &sp_cfg_kp], 103, "#111: InitReward rejects initReserveRateE6 < MIN_RATE_E6");
         // minBatchQuote = 100, initReserveRateE6 = 1_000 -> 200 * 1_000 = 200_000 < 1_000_000 -> virtBids ceils to 1!
         send_ok(&mut svm, ix_init_reward(

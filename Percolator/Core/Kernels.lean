@@ -285,11 +285,11 @@ def computeMarginWithAdlFloor (effQty oi raw markPrice bps floor : UInt64) : Sol
   let r  ← checkedAdd64 r0 (adlDustMargin effQty oi raw)
   return if r < floor then floor else r
 
+/-- Initial-margin paths (`locked`) need a price no older than `maxStaleness` while the market is ACTIVE (upstream #389, #404). -/
+def requireYoungPrice (mData : Ptr) (curSlot : UInt64) (locked : Bool) : SolanaM Unit := do
+  if locked then if (← Market.get_status mData) == STATUS_ACTIVE then checkOracleFresh mData curSlot
 /-- Live same-slot 5-dimension coherent verification of open leg `lp` against its real `Market` account `mkt`:
-    - Normal leg (`bankruptMark == 0` or `requireLocked == true`): enforces `bankruptMark == 0`,
-      exact `leg.entryK == mkt.kSide` (price & funding), `(mkt.lastOracleSlot != curSlot || leg.postOracle == 1)`
-      (same-slot pre-oracle staleness & zero-`dK` cancellation), AND live ADL/margin coherence
-      (`leg.cachedMm == computeMarginWithFloor(effQtyCeil rawB oiSide rawSide, markP, mmBps, minMm)`),
+    - Normal leg (`bankruptMark == 0` or `requireLocked == true`): enforces `bankruptMark == 0`, exact `leg.entryK == mkt.kSide` (price & funding), `(mkt.lastOracleSlot != curSlot || leg.postOracle == 1)` (same-slot pre-oracle staleness & zero-`dK` cancellation), `requireYoungPrice`, AND live ADL/margin coherence (`leg.cachedMm == computeMarginWithFloor(effQtyCeil rawB oiSide rawSide, markP, mmBps, minMm)`),
       plus, when `requireLocked`, the same exact live coherence for `leg.cachedIm` at `imBps` (`#56 #9`).
     - Bankrupt-probed leg (`bankruptMark == 1`, allowed ONLY in `Liquidate` when `requireLocked == false`):
       re-verifies LIVE against `mkt` that `leg.entryK > mkt.kSide` and `loss > posPnl + freeCap + lockedMm`,
@@ -308,7 +308,7 @@ def verifyLegFreshAgainstMkt (pflData lp mkt progId curSlot : UInt64) (requireLo
     SolanaM.require (entryK == kSide) PErr.stalePortfolioLeg
     let lastOrac ← Market.get_lastOracleSlot mData
     SolanaM.require (lastOrac != curSlot || (← Leg.get_postOracle lp) == 1) PErr.stalePortfolioLeg
-    let rawB    ← Leg.get_rawBasis lp
+    requireYoungPrice mData curSlot requireLocked; let rawB ← Leg.get_rawBasis lp
     let isLong  := side == SIDE_LONG
     let oiSide  ← loadU64 mData (if isLong then Market.oiLongOff else Market.oiShortOff)
     let rawSide ← loadU64 mData (if isLong then Market.rawBasisLongOff else Market.rawBasisShortOff)
@@ -320,9 +320,9 @@ def verifyLegFreshAgainstMkt (pflData lp mkt progId curSlot : UInt64) (requireLo
     let expMm0  ← computeMarginWithAdlFloor effRaw oiSide rawSide markP mmBps minMm
     let expMm   := if rawB > 0 && expMm0 < minMm then minMm else expMm0
     SolanaM.require ((← Leg.get_cachedMm lp) == expMm) PErr.stalePortfolioLeg
-    -- IM paths (`requireLocked`): an ACTIVE market needs a price within its `maxStaleness` (upstream #389, #404), and `cachedIm` is pinned to the live formula (#56 #9).
+    -- #56 #9: IM paths (`requireLocked`) also pin `cachedIm` to the exact live `syncLegMargins` formula, so a
+    -- same-slot partial-ADL snap that raises `expIm` while `expMm` stays at `minMm` cannot pass with stale `totalIm`.
     if requireLocked then
-      if (← Market.get_status mData) == STATUS_ACTIVE then checkOracleFresh mData curSlot
       let expIm0 ← computeMarginWithAdlFloor effRaw oiSide rawSide markP imBps minMm
       let expIm  := if rawB > 0 && expIm0 < minMm then minMm else expIm0
       SolanaM.require ((← Leg.get_cachedIm lp) == expIm) PErr.stalePortfolioLeg
