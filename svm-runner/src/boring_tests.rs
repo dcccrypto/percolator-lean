@@ -20629,3 +20629,7 @@ mod tests {
 #[cfg(test)]
 #[path = "release_fixes_tests.rs"]
 mod release_fixes_tests;
+
+#[cfg(test)]
+#[path = "unfunded_tests.rs"]
+mod unfunded_tests;

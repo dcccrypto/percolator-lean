@@ -197,13 +197,13 @@ theorem oracleAmm_init_pins_lpPfl_and_authorities {input : Ptr} {s s' : SvmState
   iterate 5 (obtain ⟨_, _, _, h⟩ := (bind_ok_iff ..).mp h)
   obtain ⟨_, _, hCopyLp, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, _, hCopyPerc, h⟩ := (bind_ok_iff ..).mp h
-  have hlt := UInt64.lt_of_lt_of_le (by decide : (0 : UInt64) < 1) hreq_10.1.2
+  have hlt := UInt64.lt_of_lt_of_le (by decide : (0 : UInt64) < 1) hreq_11.1.2
   refine ⟨ctx, lpPflAcc, percProg, progId, _, _, _, _, _, _, _, _, _, _, _, _, _,
     by simp [AccountView.isSigner, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_2],
-    ⟨nz, hNz, by simpa using hreq_7⟩,
-    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_8],
-    ⟨false, (pubkeyEq_ok_iff ..).mpr ⟨by simp [hreq_9], rfl⟩, rfl⟩,
-    by simpa [Bool.and_eq_true] using hreq_10, by simpa [Bool.and_eq_true] using hreq_12,
+    ⟨nz, hNz, by simpa using hreq_8⟩,
+    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_9],
+    ⟨false, (pubkeyEq_ok_iff ..).mpr ⟨by simp [hreq_10], rfl⟩, rfl⟩,
+    by simpa [Bool.and_eq_true] using hreq_11, by simpa [Bool.and_eq_true] using hreq_13,
     dataPtr ctx, rfl, ⟨sMag, (storeU32_ok_iff ..).mp hMagic ▸ readU32_writeU32_same ..⟩,
     ⟨_, _, hCopyLp⟩, ⟨_, _, hCopyPerc⟩, ?_⟩
   unfold initAmmMarketsLoop at h

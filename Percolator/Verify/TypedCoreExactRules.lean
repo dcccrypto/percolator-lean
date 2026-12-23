@@ -303,10 +303,10 @@ theorem handleCreateMarket_birth_rules (input : Ptr) (s s' : SvmState)
   rw [tailRead, readMarket]
   have hB10000 : BPS_DEN.toNat = 10000 := rfl
   simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt16.toNat_toUInt64, UInt64.reduceToNat, hB10000]
-    at hreq_1 hreq_2 hreq_3 hreq_4 hreq_5 hreq_6 hreq_7 hreq_8
+    at hreq_2 hreq_3 hreq_4 hreq_5 hreq_6 hreq_7 hreq_8 hreq_9
   have hk5 := k5_toNat (s.readU64 (ix.ptr + 41)) (by omega)
   have hlq := liq_toNat (s.readU64 (ix.ptr + 41)) (s.readU64 (ix.ptr + 25)) (by omega) (by omega)
-  rw [MathAuto.toNat_add_eq hadd, MathAuto.toNat_add_eq hadd_1, hk5, hlq] at hreq_7
+  rw [MathAuto.toNat_add_eq hadd, MathAuto.toNat_add_eq hadd_1, hk5, hlq] at hreq_8
   have hTrade : 0 < (s.readU64 (ix.ptr + 33)).toNat → 113 ≤ ix.len.toNat := fun hpos => by
     simpa [UInt64.le_iff_toNat_le] using (require_ok_iff ..).mp (hTr (UInt64.lt_iff_toNat_lt.mpr hpos)).1
   dsimp only [BirthRules]
