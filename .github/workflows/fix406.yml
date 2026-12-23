@@ -13,10 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: release-old, rev: fa4e408f4080d8bf5b60dc08fa56a2ba7065af17 }
-          - { name: release-fixed, rev: d9ccd4c09cf5d26036a17483fc52fc8c3a316303 }
-          - { name: track-old, rev: 424a3a0ececb3d2c810ae1d92e612e1a817d8d6f }
-          - { name: track-fixed, rev: 931133847f3874305dad908944d59b2f43af113c }
+          - { name: release-fixed, rev: 7a88c17d3c9a73d498b9f86172da1b379db49fba }
+          - { name: track-fixed, rev: b6b202672d0a8e05ff6e2d6753b417957ff4d4c1 }
     name: suite ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -34,26 +32,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'suite-${{ matrix.name }}', path: "/tmp/log.txt\n/tmp/tests.txt\nbuild/*.so" }
-  relay:
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-      - uses: actions/checkout@v4
-        with: { ref: b20900a6ab1805a78dd9d4fc6521134eebcb692e }
-      - name: Core pin + toolchain
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"; export PATH=$HOME/.elan/bin:$PATH
-          git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-          cd src/percolator-lean-a653dcf; git fetch -q origin d9ccd4c09cf5d26036a17483fc52fc8c3a316303; git checkout -q d9ccd4c09cf5d26036a17483fc52fc8c3a316303
-          lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault
-          lake build lean-svm:lean-svm
-      - name: FeedRelay ELF
-        run: PIN_DIR=$PWD/src/percolator-lean-a653dcf companions/build-feedrelay.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: relay, path: companions/build/percolator_feed_relay.so }
-      - name: FeedRelay proofs
-        working-directory: companions
-        run: |
-          lake build Companions.FeedRelayVerify
-          printf 'import Companions.FeedRelayVerify\nopen Companions Companions.FeedRelay\n#print axioms relay_fundK_le_core_cap\n' > /tmp/A.lean; lake env lean /tmp/A.lean
