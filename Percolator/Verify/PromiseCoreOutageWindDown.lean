@@ -222,8 +222,8 @@ theorem pro_rata_claims_fit_pool (num den : Nat) (claims : List Nat) (hd : 0 < d
 
 open AbstractCensorshipBounds TypedAdlSafety
 private theorem k4_band : ∀ m, m ≤ 200 →
-    (D + m) * Nb m (4 - 1) * (D + 50) ≤ D ^ 4 * (D + 1000) ∧
-    D ^ 4 * (D - 1000) ≤ (D - m) * Lo m (4 - 1) * (D - 50) := by decide +kernel
+    (M + 2 * m) * Nb m (4 - 1) * (D + 50) ≤ M ^ 4 * (D + 1000) ∧
+    M ^ 4 * (D - 1000) ≤ (M - 2 * m) * Lo m (4 - 1) * (D - 50) := by decide +kernel
 /-- **Censorship window.** `p -> q` is any legal oracle path over a `K = 4` slot window after a gap
     (`LegalWindow`, each update clamped by the compiled `effMove` rule). A position with `1000` bps
     maintenance margin at `p` covers its loss plus the `50` bps fee at `q` (`window_survival`). -/
