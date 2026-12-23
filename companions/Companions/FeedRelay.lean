@@ -2245,13 +2245,7 @@ decreasing_by
   omega
 
 /-! ### Instructions -/
-
-/-- #392 (a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
-    transaction, while its effect stays): a caller-supplied record must hold lamports before any store or bind.
-    `lamports > 0` is enough, the runtime refuses a data account below the rent-exempt minimum. -/
-def requireFunded (a : AccountView) : SolanaM Unit := do
-  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
-
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
 /-- Op 0 (`InitRelay`). Accounts (6):
     `0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
     feed account), `3. guardian`,
@@ -2273,8 +2267,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
-  requireFunded cfg
-  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == 0) Err.accountAlreadyInitialized
+  requireFunded cfg; SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == 0) Err.accountAlreadyInitialized
   let sourceType    ← loadU8  ix.ptr InitIx.sourceType
   let mode          ← loadU8  ix.ptr InitIx.mode
   let pdaBump       ← loadU8  ix.ptr InitIx.pdaBump
@@ -2323,8 +2316,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) progId) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen feed) == OracleAdapter.FeedOff.size) Err.invalidAccountData
-    requireFunded feed
-    SolanaM.require ((← loadU32 (AccountView.dataPtr feed) OracleAdapter.FeedOff.magic) == 0)
+    requireFunded feed; SolanaM.require ((← loadU32 (AccountView.dataPtr feed) OracleAdapter.FeedOff.magic) == 0)
       Err.accountAlreadyInitialized
     let fData := AccountView.dataPtr feed
     zeroWords fData 0 (OracleAdapter.FeedOff.size >>> 3)
@@ -2334,8 +2326,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     let mkt := slot4
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
-    requireFunded mkt
-    let mData := AccountView.dataPtr mkt
+    requireFunded mkt; let mData := AccountView.dataPtr mkt
     SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
     SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) RErr.notActive
     verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) pdaBump progId (mData + MktOff.oracleAuth) RErr.badPda

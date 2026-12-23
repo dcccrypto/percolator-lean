@@ -262,12 +262,6 @@ theorem count_within_limit (launched maxMk : UInt64) (h : launched < maxMk) :
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
-/-- #392 (a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
-    transaction, while its effect stays): a caller-supplied record must hold lamports before any store or bind.
-    `lamports > 0` is enough, the runtime refuses a data account below the rent-exempt minimum. -/
-def requireFunded (a : AccountView) : SolanaM Unit := do
-  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
-
 def getSlot : SolanaM UInt64 := do
   let buf ← stackAlloc 40
   let rc ← sysGetClock buf
@@ -391,7 +385,7 @@ def writeCaps (cData ixPtr : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.maxTradeFeeBps fee
 
 /-! ### Instructions -/
-
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
 /-- Op 0 (`InitGate`): one-shot. Accounts (4): `0. cfg (W, S)` fresh 192 B owned by this program,
     `1. authority` (nonzero; Squads vault PDA), `2. launcherProg`, `3. percProg`.
     Ix data (64 B): `[0, pad×7, maxOiCap, minImBps, maxMoveBpsCap, maxStalenessCap, maxMarketsPerCreator,
@@ -407,8 +401,7 @@ def handleInitGate (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
-  requireFunded cfg
-  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded cfg; SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   -- the authority must be a real key (all zero = renounced; a gate born renounced would be unusable)
   SolanaM.require (!(← keyIsZero (AccountView.keyPtr authority))) GErr.badParams
   let open_ ← loadU8 ix.ptr CapIx.open_

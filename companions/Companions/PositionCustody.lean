@@ -206,12 +206,6 @@ theorem n1_gate_blocks (m o : Bool) (a : UInt64) (s : UInt8) (h : a ≠ 1) :
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
-/-- #392 (a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
-    transaction, while its effect stays): a caller-supplied record must hold lamports before any store or bind.
-    `lamports > 0` is enough, the runtime refuses a data account below the rent-exempt minimum. -/
-def requireFunded (a : AccountView) : SolanaM Unit := do
-  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
-
 def getSlot : SolanaM UInt64 := do
   let buf ← stackAlloc 40
   let rc ← sysGetClock buf
@@ -908,7 +902,7 @@ def checkFinalNftMint (mint openerTok custPda : AccountView) : SolanaM Unit := d
   SolanaM.require (← keyAtEq (m + 50) (AccountView.keyPtr custPda)) CErr.birthMismatch
   let t := AccountView.dataPtr openerTok
   SolanaM.require ((← loadU64 t 64) == 1 && (← loadU8 t 108) == TOK_FROZEN) CErr.birthMismatch
-
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
 /-- Op 0 (`Open`): bind a freshly created Core portfolio to a PDA owner, mint the position NFT to the opener and set the
     supply to 1. Accounts (10): `0. crec (W,S)` fresh 144 B owned by this program, `1. opener (S)`, `2. percProg`,
     `3. custPda`, `4. dex (W)`, `5. portfolio (W)` fresh Core-owned account, `6. nftMint (W)` classic SPL mint (decimals 0,
@@ -936,8 +930,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable crec) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr crec) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen crec) == RecOff.size) Err.invalidAccountData
-  requireFunded crec
-  SolanaM.require ((← loadU32 (AccountView.dataPtr crec) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded crec; SolanaM.require ((← loadU32 (AccountView.dataPtr crec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner opener) Err.missingRequiredSignature
   -- Core: v2 compares percProg and dex with the singleton cfg (Toly's certified Core on this cluster, our canonical Dex).
   -- Another Core is refused 980 and a foreign Dex 981 (council lean-custody-r1 finding 2; spec: Open checks).
@@ -958,8 +951,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.dataPtr openerTok + 32) (AccountView.keyPtr opener) CErr.badTokenAcct
 
   -- 1. Core Op 5: custPda becomes the portfolio owner (Core checks the portfolio is fresh, Core-owned, right size).
-  requireFunded portfolio   -- #392: a 0-lamport portfolio is deleted after this tx, the funds and the NFT stay frozen behind crec
-  cpiInitPortfolio percProg dex portfolio custPda (AccountView.keyPtr crec) bump
+  requireFunded portfolio; cpiInitPortfolio percProg dex portfolio custPda (AccountView.keyPtr crec) bump
   let fData := AccountView.dataPtr portfolio
   SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) CErr.birthMismatch
   requireKeyEq (fData + PflOff.owner) (AccountView.keyPtr custPda) CErr.birthMismatch
@@ -1092,8 +1084,7 @@ def handleSetMatcher (input : Ptr) : SolanaM Unit := do
   if doBind then
     let matcherCtx ← AccountView.nextCursor pfl
     requireNonDup matcherCtx
-    requireFunded matcherCtx   -- #392: the bound context must still exist after this tx
-    cpiBindMatcher percProg pfl custPda matcherCtx (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
+    requireFunded matcherCtx; cpiBindMatcher percProg pfl custPda matcherCtx (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   else
     cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   log64 EVT_SETMATCH (if doBind then 1 else 0) 0 0 0
