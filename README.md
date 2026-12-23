@@ -169,7 +169,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** Zero sets no matcher price limit. A signed limit can allow a wider reducing close. End-to-end fee debits and every opening/reducing branch do not all share one proof.
 
-**Proofs:** [Opening spread](Percolator/Verify/TypedCoreExactRules.lean#L1228) · [Signed fields](Percolator/Verify/TypedCoreExactRules.lean#L1079) · [Quote validation](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L29) · [Fee/margin calculation](Percolator/Verify/TypedCoreExactRules.lean#L1113).
+**Proofs:** [Opening spread](Percolator/Verify/TypedCoreExactRules.lean#L1236) · [Signed fields](Percolator/Verify/TypedCoreExactRules.lean#L1087) · [Quote validation](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L29) · [Fee/margin calculation](Percolator/Verify/TypedCoreExactRules.lean#L1121).
 
 ### 5. How fast can prices and funding change?
 
@@ -185,7 +185,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** Constructive multi-leg liquidation requires coherent, synced portfolio accounting and the stated per-leg accounts, bounds, fees and funded keeper resources. It selects bankruptcy mode for positive bad debt and takeover mode otherwise.
 
-**Proofs:** [Trigger and fee](Percolator/Verify/TypedCoreExactRules.lean#L668) · [Position freshness](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L123) · [Multi-leg execution (#103)](Percolator/Verify/TypedLiqMultiLegComplete.lean#L643) · [Concrete instantiation](Percolator/Verify/TypedLiqMultiLegComplete.lean#L1177).
+**Proofs:** [Trigger and fee](Percolator/Verify/TypedCoreExactRules.lean#L676) · [Position freshness](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L123) · [Multi-leg execution (#103)](Percolator/Verify/TypedLiqMultiLegComplete.lean#L643) · [Concrete instantiation](Percolator/Verify/TypedLiqMultiLegComplete.lean#L1177).
 
 ### 7. Can one market consume my other positions' margin?
 
