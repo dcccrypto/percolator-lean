@@ -45,6 +45,7 @@ structure BidFreshPre (s : SvmState)
   epCfg : readPubkey s (ep.dataPtr + EpochOff.cfg) = accKey s cfg
   rcOwn : accOwner s rc = readPubkey s progId
   rcLen : s.readU64 (rc + ABI.accDataLenOffset) = BidOff.size
+  rcFunded : s.readU64 (rc + ABI.accLamportsOffset) ≠ 0
   rcMagic0 : s.readU32 (rc.dataPtr + BidOff.magic) = 0
   actPos : 0 < (s.readU64 (cfg.dataPtr + RewOff.activeQuote)).toNat
   epAct : accKey s ep = readPubkey s (cfg.dataPtr + RewOff.activeEpochAcc)

@@ -217,7 +217,7 @@ theorem initDex_commit_spl {progId : Pubkey} {c : AccountDb} {metas : List TxAcc
   obtain ⟨_, _, hRun⟩ := bind_pureM_ok (PureM.isSigner _) hRun
   replace hRun := (SvmPeel.bind_require_ok hRun).2
   obtain ⟨_, hFD, hRun⟩ := bind_pureM_ok (PureM.bind (PureM.requireWritable _) fun _ =>
-    PureM.bind (pureOwnedCM _ _ _) fun _ => pureUninitCM _ _) hRun
+    PureM.bind (pureOwnedCM _ _ _) fun _ => PureM.bind (pureUninitCM _ _) fun _ => PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) hRun
   obtain ⟨-, hWrtD, old, hd, hDOwn, sd, hMag0, vd⟩ := fresh_slot b.tx (nd 0) (by decide) hFD
   replace vd : SpanValid (AccountView.dataPtr (b.tx.slotPtr 0)) Dex.size := vd
   obtain ⟨⟨⟩, _, hCT, hRun⟩ := (bind_ok_iff ..).mp hRun

@@ -276,19 +276,19 @@ theorem op2_pre {a e r : Pubkey} {L : RewardDbLayout} {c d : AccountDb}
     have hSz2K : (dbData c (t.metas[2]'j2).key).size = 120 := k2 ▸ sz2
     have hCfgEq : dbPubkey c r BidOff.cfg = L.cfgKey :=
       (k2 ▸ z_slot_pk (off := BidOff.cfg) hb j2 nd2 (hSz2K.symm ▸ by decide)
-        (by decide) hZMem).symm.trans (hreq_23.trans ((z_slot_key hb j0 nd0 hZMem).trans k0))
+        (by decide) hZMem).symm.trans (hreq_24.trans ((z_slot_key hb j0 nd0 hZMem).trans k0))
     have hEpEq : dbPubkey c r BidOff.epochAcc = e :=
       (k2 ▸ z_slot_pk (off := BidOff.epochAcc) hb j2 nd2 (hSz2K.symm ▸ by decide)
-        (by decide) hZMem).symm.trans (hreq_24.trans ((z_slot_key hb j1 nd1 hZMem).trans k1))
+        (by decide) hZMem).symm.trans (hreq_25.trans ((z_slot_key hb j1 nd1 hZMem).trans k1))
     have hIdEq : dbWord c r BidOff.epochId = dbWord c e EpochOff.epochId :=
       (k2 ▸ z_slot_u64 (off := BidOff.epochId) hb j2 nd2 (hSz2K.symm ▸ by decide)
-        hZMem).symm.trans (hreq_26.trans hEpIdZ)
+        hZMem).symm.trans (hreq_27.trans hEpIdZ)
     have hAmtZ : z.readU64 ((V t c 2).dataPtr + BidOff.amount) = dbWord c r BidOff.amount :=
       k2 ▸ z_slot_u64 (off := BidOff.amount) hb j2 nd2 (hSz2K.symm ▸ by decide) hZMem
     exact ⟨z, hl, k0, k1, k2, k5, k7, k4ne5, hnd, sig3, w1, w2, sz0, sz1, sz2, own2, hZRoom,
-      hZHand, hZPriv, fun x hx _ => hZMem x hx, Or.inr ⟨own2, hRcMgZ.symm.trans hreq_22, hCfgEq, hEpEq,
-      hIdEq⟩, hreq_22, hreq_23.trans ((z_slot_key hb j0 nd0 hZMem).trans k0),
-      hreq_24.trans ((z_slot_key hb j1 nd1 hZMem).trans k1), hreq_26.trans hEpIdZ,
+      hZHand, hZPriv, fun x hx _ => hZMem x hx, Or.inr ⟨own2, hRcMgZ.symm.trans hreq_23, hCfgEq, hEpEq,
+      hIdEq⟩, hreq_23, hreq_24.trans ((z_slot_key hb j0 nd0 hZMem).trans k0),
+      hreq_25.trans ((z_slot_key hb j1 nd1 hZMem).trans k1), hreq_27.trans hEpIdZ,
       by rw [ite_eq_right hMgNe0, hAmtZ], ⟨_, hEpIdZ ▸ hg⟩⟩
 
 end Percolator.Verify.TypedRewardDbOp2Pre

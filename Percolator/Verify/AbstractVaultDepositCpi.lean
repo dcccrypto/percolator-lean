@@ -71,7 +71,7 @@ def preHdr : SolanaM (UInt64 × UInt32) := do
   let amount ← loadU64 17180008016 1
   SolanaM.require (amount > 0) PErr.invalidParams
   SolanaM.require (← pubkeyEq receipt.ownerPtr 17180008025) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen receipt) == PvRecOff.size) Err.invalidAccountData
+  SolanaM.require ((← AccountView.dataLen receipt) == PvRecOff.size) Err.invalidAccountData; SolanaM.require ((← AccountView.lamports receipt) != 0) Err.accountNotRentExempt
   pure (amount, ← loadU32 receipt.dataPtr PvRecOff.magic)
 
 theorem preHdr_ok : preHdr s0 = .ok (1000, MAGIC_PVREC) s0 := by

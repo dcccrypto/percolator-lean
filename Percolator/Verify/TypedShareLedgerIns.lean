@@ -388,7 +388,7 @@ theorem ins_deposit_split {input : Ptr} {s t : SvmState}
       hreq_1, hreq_2, hreq_3, hreq_8, hreq_9, hreq_10⟩,
     kind, minShares, nav, navState, minted, newTotal, priced, ?_⟩
   refine mk_split4 peek minEq hreq_11 navRun hreq_21 hreq_22
-    (by simpa only [bind_assoc] using priceRun) hreq_23 ?_
+    (by simpa only [bind_assoc] using priceRun) hreq_24 ?_
   cases hc : priced.readU32 ((AccountView.dataPtr receipt) + InsRecOff.magic) == 0
   · simp only [hc, Bool.false_eq_true, ite_false] at run ⊢
     simpa only [bind_assoc, pure_bind] using run

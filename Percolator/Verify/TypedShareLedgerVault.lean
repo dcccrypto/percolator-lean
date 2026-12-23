@@ -2060,7 +2060,7 @@ private theorem vault_init_split {input : Ptr} {s t : SvmState}
   obtain ⟨⟨⟩, u, fill, cpi⟩ := (bind_ok_iff ..).mp joined
   exact ⟨vault, _payer, dex, vaultPfl, vaultAuthPda, vaultFeeTok, percProg, allowedMatcherProg,
     ix, progId, delay, u, hparse, hreq_2, hreq_3, hreq_4, by simpa only [u64_add_0] using hreq_5,
-    hreq_6.1.2, fill, cpi⟩
+    hreq_7.1.2, fill, cpi⟩
 
 private theorem vault_copy_frame (d src : Ptr) (i n : UInt64) (bound : n ≤ MAX_LEGS)
     (valid : SpanValid d 64) : ∀ s t,

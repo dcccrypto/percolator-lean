@@ -237,7 +237,7 @@ theorem genesis_initDex_establishes_globalInv (w : TypedWorld) {c0 c1 : Chain}
   obtain ⟨_, _, hRun⟩ := bind_pureM_ok (PureM.isSigner _) hRun
   replace hRun := (SvmPeel.bind_require_ok hRun).2
   obtain ⟨_, hFD, hRun⟩ := bind_pureM_ok (PureM.bind (PureM.requireWritable _) fun _ =>
-    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => TypedSimpleWire.pureUninitCM _ _) hRun
+    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => PureM.bind (TypedSimpleWire.pureUninitCM _ _) fun _ => PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) hRun
   obtain ⟨-, hWrtD, oldD, hd, hDOwn, sd, -, vd⟩ := TypedSimpleWire.fresh_slot b.tx (nd 0) (by decide)
     (pre_ok (TypedSimpleWire.cpiFree_checkFresh _ _ _) hFD)
   replace vd : SpanValid (AccountView.dataPtr (b.tx.slotPtr 0)) Dex.size := vd
@@ -782,7 +782,7 @@ theorem genesis_initDex_token2022_establishes_globalInv (w : TypedWorld) {c0 c1 
   obtain ⟨_, _, hRun⟩ := bind_pureM_ok (PureM.isSigner _) hRun
   replace hRun := (SvmPeel.bind_require_ok hRun).2
   obtain ⟨_, hFD, hRun⟩ := bind_pureM_ok (PureM.bind (PureM.requireWritable _) fun _ =>
-    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => TypedSimpleWire.pureUninitCM _ _) hRun
+    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => PureM.bind (TypedSimpleWire.pureUninitCM _ _) fun _ => PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) hRun
   obtain ⟨-, hWrtD, oldD, hd, hDOwn, sd, -, vd⟩ := TypedSimpleWire.fresh_slot b.tx (nd 0) (by decide)
     (pre_ok (TypedSimpleWire.cpiFree_checkFresh _ _ _) hFD)
   replace vd : SpanValid (AccountView.dataPtr (b.tx.slotPtr 0)) Dex.size := vd

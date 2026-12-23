@@ -161,6 +161,11 @@ theorem wBid_pre :
         rw [wDb2_bidRec, hPid]
         rfl)
       rcLen := hI2.2.2.2.2.2.2.1.trans (congrArg UInt64.ofNat hS2)
+      rcFunded := by
+        refine fun h => absurd (hI2.2.2.2.2.2.1.symm.trans h) ?_
+        change (wDb2.acctOrEmpty wBidRec).lamports ≠ 0
+        rw [wDb2_bidRec]
+        decide
       rcMagic0 := by
         dsimp only [wBidS0, wBidSlot]
         rw [txSlot_u32 (L := wLayout2) wBid_bounds (j := 2) (by decide) (wBid_nd (by decide))
