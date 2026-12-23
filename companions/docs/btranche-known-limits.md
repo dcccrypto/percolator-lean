@@ -1,10 +1,11 @@
 # BufferTranche: known limits, for stakers and creators
 
 Read this before you deposit or create a tranche. It lists what BufferTranche does not do. Each line points to the section of
-`docs/btranche-design.md` that states the rule exactly (the design record is the source; this page repeats nothing it does not
-say). The client states limits 1 to 11 in the staker disclosure (`trancheDisclosure`) before it builds a deposit, without the section
-numbers and test rows given here; items 12 to 14 describe what the evidence covers and are not client lines. Each sentence of limits 1
-to 11 and of the disclosure is listed in `ci/btranche-sentences.tsv` with the property that checks it, or as a code read.
+`docs/btranche-design.md` that states the rule exactly (the design record is the source; this page repeats nothing it does not say). The
+client states limits 1 to 11 in the staker disclosure (`trancheDisclosure`) before it builds a deposit, without the section numbers, the
+test rows and the InitTranche note of limit 8; items 12 to 14 describe what the evidence covers and are not client lines. Each sentence of
+limits 1 to 11 and of the disclosure is listed in `ci/btranche-sentences.tsv` with what stands behind it: a property that is enumerated, a
+code read, or a note that it is a printed number, a pointer or a list of test rows.
 
 ## Your money
 
@@ -12,34 +13,36 @@ to 11 and of the disclosure is listed in `ci/btranche-sentences.tsv` with the pr
    That is an accounting order. A loss larger than the junior is shared by the senior shares, yours included, and you can lose value.
    (Section 6.3; client disclosure.)
 2. **Exits are not instant, and you are exposed while you wait.** A staker requests an exit, waits `exitDelay` slots, then has
-   `exitWindow` slots to complete it. A loss charged between request and completion comes out of the junior first, and the senior
-   shares, yours included, share the part the junior does not cover. A staker who exits before such a charge lands escapes up to
-   their pro-rata share of that part plus 1 atom, and what they escape falls on the stayers. The bound and a worked example are in section 6.3. **If you miss the window** the
-   ticket expires (1080) and you keep the shares: you make a new request, which sets a new cap, and wait a full `exitDelay` again
-   (section 8.3, R6-4). **Your exit is capped**: it pays the smaller of the value of your shares when it lands and your claim share
-   when you requested it, less the payout rounding of limit 10. The value of your shares is their pro-rata part of the senior value
-   after the program settles the buffer; your claim share is their pro-rata part of the senior claim (the senior value plus the part
-   of a senior loss that gains have not restored). Both are rounded down to the atom. If the value is above the cap, the difference
-   stays in the senior value. (Section 6.3, `senior_exit_capped`.)
-3. **A loss that Core has not charged yet is not in the price you pay.** A deposit is priced at the value Core has charged. If a
-   loss is already visible but not charged, you share it with the stakers already in; the junior takes it first, and anything above
-   the junior is spread over all senior shares, yours included. The junior and senior values the client prints are the values the
-   tranche has stored: they predate a loss that Core has charged and no operation has settled yet (for example junior 40 shown,
-   15 once a charged loss of 25 is settled), the deposit is checked against the settled junior (1085), and the client adds a line
-   with the settled values when the stored books differ from the buffer. A deposit, an exit request, an exit completion, a junior
-   withdrawal and a sync settle the books when they land. (Section 8.1, "Deposit pricing".)
+   `exitWindow` slots to complete it. A loss charged between request and completion comes out of the junior first, and the senior shares,
+   yours included, share the part the junior does not cover. A staker whose exit completes before such a charge escapes at most their
+   pro-rata share of that part plus 1 atom, both taken as if they had stayed (and before the payout rounding). The bound and a worked
+   example are in section 6.3. **If you miss the window** the ticket expires (1080) and you keep the shares: you make a new request, which
+   sets a new cap, and wait a full `exitDelay` again (section 8.3, R6-4). **Your exit is capped**: it pays the smaller of two amounts,
+   each rounded down to the atom, less the payout rounding of limit 10. The first is `x * sv / seniorShares` after the settle when the
+   exit lands; the second, the cap, is `x * claim / seniorShares` after the settle of your request. `x` is the shares in your ticket, `sv`
+   the recorded senior value, `claim` the recorded senior claim, and `seniorShares` includes the 1000 dead shares. The program stores the
+   cap in your receipt (`capVal`) and `claim` in the tranche account: read them there, do not work them out from past losses and gains.
+   (Section 6.3, `senior_exit_capped`.)
+3. **A loss that Core has not charged yet is not in the price you pay.** A deposit that is not a re-seed is priced at the value Core has
+   charged (the recorded senior value divided by the senior shares, after the settle). If a loss is already visible but not charged, you
+   share it with the stakers already in; the junior takes it first, and anything above the junior is spread over all senior shares, yours
+   included. The junior and senior values the client prints are the values the tranche has stored: they predate a loss that Core has
+   charged and no operation has settled yet (for example junior 40 shown, 15 once a charged loss of 25 is settled), the deposit is checked
+   against the settled junior (1085), and the client adds a line with the settled values when the stored books differ from the buffer. A
+   deposit, an exit request, an exit completion, a junior withdrawal and a sync settle the books when they land. (Section 8.1, "Deposit
+   pricing".)
 4. **The deposit price rule can refuse you; a refusal moves no value.** A deposit that is not a re-seed is refused (1090) when its shares would be
    worth more than 1 bp (0.01%) less than the amount credited, and when it would mint 0 shares (1074). A donation to the buffer
-   raises the share price, so small deposits can be refused while the price stays high. Up to 1 bp of the credit (plus 1 atom)
+   can raise the share price, so small deposits can be refused while the price stays high. Up to 1 bp of the credit (plus 1 atom)
    stays in the senior value and is shared pro rata. (Section 8.1, D1.) A re-seed costs the 1000 atoms of the dead shares.
-5. **Some states refuse staker deposits.** 1075: the senior value is 0 while real stakers hold shares. The senior value is 0 after a
-   loss that leaves the tranche's receipt with a live value of 0, that is while the receipt's shares times the buffer are below the
-   pool's shares: an empty buffer, a buffer of 1 atom, and a larger buffer when the receipt is a small part of the pool. 1081: real
-   stakers hold shares, the senior value is above 0 and part of a senior loss is not restored. 1069: the junior that stays is below
-   `juniorMinBps` of the senior value after your deposit. 1085: the junior that stays is below the `minJunior` you were shown. 1086:
-   an announced junior release is usable. A market that Core has wound down refuses deposits with 101 and cannot be re-opened. If more
-   than one rule applies, the code is that of the rule checked first. A refusal moves no value. (Section 8.1, Re-seed, Re-opening,
-   Wiped class, Last exit; section 7.1.)
+5. **Some states refuse staker deposits.** 1075: real stakers hold shares (`seniorShares` is above the 1000 dead shares) and the recorded
+   senior value (`sv`) is 0 after the settle. The senior value is 0 after a loss that leaves the tranche's receipt with a live value of 0,
+   that is while the receipt's shares times the buffer are below the pool's shares: an empty buffer, a buffer of 1 atom, and a larger
+   buffer when the receipt is a small part of the pool. 1081: real stakers hold shares and the recorded senior value, after the settle, is
+   above 0 and below the recorded senior claim (`claim`). 1069: the junior that stays is below `juniorMinBps` of the senior value after
+   your deposit. 1085: the junior that stays is below the `minJunior` you were shown. 1086: an announced junior release is usable. A
+   market that Core has wound down refuses deposits with 101 and cannot be re-opened. If more than one rule applies, the code is that of
+   the rule checked first. A refusal moves no value. (Section 8.1, Re-seed, Re-opening, Wiped class, Last exit; section 7.1.)
 6. **The creator's junior can stay locked.** While real stakers are in, a single open position (anyone's, any size) plus a fresh
    oracle can keep the junior locked for the market's life. A release needs a notice and is limited as section 6.2 and the
    JUNIOR-RELEASE rule in section 7.1 say; on a final market the creator can release at once.
@@ -49,17 +52,18 @@ to 11 and of the disclosure is listed in `ci/btranche-sentences.tsv` with the pr
 7. **Exit refusals that move no value:** the amount of limit 2 is at least 1 atom but worth less than one pool share (1077; anyone can
    raise that floor with a donation), the ticket is early (1071) or expired (1080), the pool or Core refuse the withdraw, the token
    program refuses the transfer, or a settle gain would wrap past 2^64 - 1. Your shares and the books stay as they were.
-   **An amount of 0 is not refused:** unless another item of that list stops it, the exit lands, burns the shares in the ticket and
-   pays 0. The amount is 0 when the senior value is 0 after the settle (an empty buffer or a closed market gives that) and when
-   either part rounds down to 0. An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding. The burned shares
-   take no part in what the buffer receives later. A completion sets no minimum payout, so a loss that is charged first
-   can make the amount 0. If the value of your shares or the cap is 0, cancel the request or let the ticket expire, and you keep the
-   shares. On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0) and tools/live-svm/tests/btranche_reaped.rs
-   `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals: btranche-findings11 Y4.dust-exit (1077), Y3.complete-over-shares and Y3.complete-over-ss (class limits),
-   Y4.settle-wrap (the `claim` wrap), on forged books; the others are a code read (section 8.1, X1-X10).
-8. **Issuer powers on a dex created with `allowFreeze == 1`** (USDC is one such mint): the token issuer can freeze the dex vault,
-   your token account or the tranche's staging account, which blocks exits, and a Token-2022 issuer or its permanent delegate can
-   move or burn tokens outside this program. InitTranche does not check `allowFreeze`; check the dex and the mint yourself.
+   **An amount of 0 is not refused:** a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is
+   0 when one of the two amounts of limit 2 rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land,
+   burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion
+   sets no minimum payout, so a loss that is charged first can make the amount 0. If one of the two amounts is 0, cancel the request or
+   let the ticket expire, and you keep the shares. On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0) and
+   tools/live-svm/tests/btranche_reaped.rs `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals:
+   btranche-findings11 Y4.dust-exit (1077, on the creator's withdrawal, which pays through the same `exitIm`), Y3.complete-over-shares and
+   Y3.complete-over-ss (class limits), Y4.settle-wrap (the `claim` wrap, in a sync), each on account data the test wrote; the others are a
+   code read (section 8.1, X1-X10).
+8. **Issuer powers on a dex created with `allowFreeze == 1`** (USDC is one such mint): the token issuer can freeze the dex vault, your
+   token account or the tranche's staging account, which blocks exits that pay more than 0, and a Token-2022 issuer or its permanent
+   delegate can move or burn tokens outside this program. InitTranche does not check `allowFreeze`; check the dex and the mint yourself.
 9. **Upgrade authorities are a trust dependency.** BufferTranche is upgradeable, and the tranche PDA owns the tranche's single
    InsuranceModule receipt, so whoever holds BufferTranche's upgrade authority can deploy code that takes the stakers' value and the
    junior together. The InsuranceModule and Core upgrade authorities are a trust dependency too, if they are upgradeable. The client's
@@ -77,9 +81,9 @@ to 11 and of the disclosure is listed in `ci/btranche-sentences.tsv` with the pr
     ELF and checks the committed results, and does not run the on-chain suites itself. (Section 8.3, R6-3.)
 13. The 64-bit deposit price guard is tested (a model check and on-chain rows), not proven. No on-chain row drives its 128-bit
     branches. The client quote does not model the u64 overflow refusals; the program refuses those and no value moves.
-14. The refusal 1075 has an on-chain row on forged books (btranche-findings11 Y4.wiped-out); a real wipe of an ACTIVE market with a
-    nonzero buffer is covered by the client mirror (u26), not by an on-chain row. The last-exit cases have on-chain rows:
-    btranche-findings13 W10.dead-share-deficit and W10.newcomer-after-deficit-exits (real path: each staker leaves during a senior
-    deficit, then a newcomer's deposit lands) and W7.reseed-dead-shares-at-0 (a re-seed at senior value 0, on patched books); the
-    client mirror is u27. X1-X11 are a code read, except the rows named in section 8.1 and above (btranche-findings11: 1077, class
-    limits, the `claim` wrap; btranche-findings13 W9: the payout rounding).
+14. The refusal 1075 has an on-chain row on books the test wrote (btranche-findings11 Y4.wiped-out); a real wipe of an ACTIVE market with
+    a nonzero buffer is covered by the client mirror (u26), not by an on-chain row. The last-exit cases have on-chain rows:
+    btranche-findings13 W10.dead-share-deficit and W10.newcomer-after-deficit-exits (real path: each staker leaves while the recorded
+    claim is above the senior value, then a newcomer's deposit lands) and W7.reseed-dead-shares-at-0 (a re-seed at senior value 0, on
+    books the test wrote); the client mirror is u27. X1-X11 are a code read, except the rows named in section 8.1 and above
+    (btranche-findings11: 1077, class limits, the `claim` wrap; btranche-findings13 W9: the payout rounding).

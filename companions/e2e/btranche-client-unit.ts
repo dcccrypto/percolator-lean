@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { run, pins, sentencesOf, limitsOf, settlingOps, PROPS, WRONG } from "./btranche-sentence-model.js";
+import { run, pins, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
 import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, BERR, BT_VERSION, type TrEnv } from "../client/btranche.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
@@ -134,12 +134,12 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const a = { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 50_000_000n };
   const qd = stakerQuoteOf(cfgKey, view({ sv: 900_000_000n, claim: 1_000_000_000n, seniorShares: 1_000_000_000n }), []);
   const mq = mintQuote(qd.books, a.amount); const withMs = stakerDeposit(env, qd, { ...a, minShares: 5n });
-  let built = 0, zero = 0;
+  let built = 0, zero = 0, why = ""; try { stakerDeposit(env, qd, a); } catch (e) { why = String((e as Error).message); }
   for (const [sv, claim, ss] of [[900_000_000n, 1_000_000_000n, 1_000_000_000n], [1_000_000_000n, 1_000_000_000n, 1_000_000_000n], [1_000_000_000n, 1_000_000_000n, 1_001n], [5n, 5n, 1_001n], [0n, 0n, 1_000n], [0n, 0n, 1_001n], [2_000_000_000n, 2_500_000_000n, 1_000_000_000n]] as bigint[][])
     for (const amount of [1n, 999n, 1_000n, 1_001n, 50_000_000n]) {
       try { const sd = stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv, claim, seniorShares: ss }), []), { ...a, amount }); built++; if (sd.ix.data.readBigUInt64LE(9) === 0n) zero++; } catch { /* refused by the client */ }
     }
-  check("u22.no-zero-minShares-unless-passed", mq.refusal === "deficit-open" && mq.shares === 0n && thrown(() => stakerDeposit(env, qd, a)) && withMs.ix.data.readBigUInt64LE(9) === 5n && built > 0 && zero === 0,
+  check("u22.no-zero-minShares-unless-passed", mq.refusal === "deficit-open" && mq.shares === 0n && thrown(() => stakerDeposit(env, qd, a)) && why.includes("the recorded senior claim is above the senior value while real stakers hold shares") && withMs.ix.data.readBigUInt64LE(9) === 5n && built > 0 && zero === 0,
     `open deficit (sv 900 < claim 1000): refusal ${mq.refusal}, stakerDeposit without minShares throws, with minShares 5 the word is ${withMs.ix.data.readBigUInt64LE(9)}; ${built} deposits built over the grid, ${zero} with a zero minShares word`); }
 { // r14 (pre-review v7 LOW-2, LOW-4): the exact refusal condition, the threshold of 10000 times the share price, and the liveness disclosure
   const all = stakerQuoteOf(cfgKey, view(), []).disclosure.join("\n");
@@ -174,9 +174,9 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   let thrown = ""; try { stakerDeposit(env, g6.q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 100_000n }); } catch (e) { thrown = String((e as Error).message); }
   check("u26.reopen-needs-claim-and-cushion", w0.refusal === "wiped-out" && g0.m.refusal === "deficit-open" && g6.m.refusal === "junior-cushion" && g6.q.books.L.sv === 1_000_000n && g6.q.books.L.jv === 0n
     && g9.m.refusal === null && g9.q.books.L.jv === 300_000n && g9.m.shares === 100_000n && thrown.includes("junior-cushion")
-    && all.includes("the 1081 refusal ends once the senior value is back at the claim, and the 1069 refusal once the junior that stays is at least")
-    && all.includes("Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final") && all.includes("(1075)"),
-    `after a loss beyond the junior (sv 0.4 of claim 1.0, jv 0): sv 0 -> ${w0.refusal}; gain 0 -> ${g0.m.refusal}; gain 0.6 (sv back at claim, jv ${g6.q.books.L.jv}) -> ${g6.m.refusal} (stakerDeposit throws: ${thrown ? "yes" : "NO"}); gain 0.9 (jv ${g9.q.books.L.jv}) -> ${g9.m.refusal ?? "lands"} (${g9.m.shares} shares); the disclosure states both premises`); }
+    && all.includes("with 1075 when the recorded senior value is 0 after the settle, and with 1081 when it is above 0 and below the recorded senior claim") && all.includes("is also refused (1069) when the junior that stays would be less than")
+    && all.includes("Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final"),
+    `after a loss beyond the junior (sv 0.4 of claim 1.0, jv 0): sv 0 -> ${w0.refusal}; gain 0 -> ${g0.m.refusal}; gain 0.6 (sv back at claim, jv ${g6.q.books.L.jv}) -> ${g6.m.refusal} (stakerDeposit throws: ${thrown ? "yes" : "NO"}); gain 0.9 (jv ${g9.q.books.L.jv}) -> ${g9.m.refusal ?? "lands"} (${g9.m.shares} shares); the disclosure states the 1075, 1081 and 1069 conditions on the recorded fields`); }
 { // r16c (council r15 finding 1 + NOTE 4): after the last real staker exits only the 1000 dead shares are left: a re-seed if sv is 0 (and the cushion
   // still applies), else priced at the dead shares' value (the deficit is forgiven), not a re-seed
   const q = (o: object) => stakerQuoteOf(cfgKey, view({ seniorShares: 1_000n, ...o }), []);
@@ -184,7 +184,7 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const c = mintQuote(q({ sv: 400n, claim: 1_000n, jv: 5_000_000n }).books, 500_000n);
   const all = q({ sv: 0n, jv: 0n }).disclosure.join(" ");
   check("u27.last-exit-reseed-or-priced", a.reseed && a.refusal === "junior-cushion" && b.reseed && b.refusal === null && b.shares === 499_000n && !c.reseed && c.refusal === null && c.shares === 1_250_000n
-    && all.includes("the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"),
+    && all.includes("When no real staker holds shares, neither of the two applies: the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares."),
     `dead shares only: sv 0 jv 0 -> re-seed ${a.reseed}, ${a.refusal}; sv 0 jv 0.2 -> re-seed ${b.reseed}, ${b.refusal ?? "lands"} ${b.shares}; sv 400 atoms claim 1000 -> re-seed ${c.reseed}, ${c.refusal ?? "lands"} ${c.shares} shares (priced at sv / 1000)`); }
 
 { // r16d (council lean-checklist-buffertranche-r1 F4), r16e: the live value of the receipt is floor(receipt shares * buffer / pool shares): 0 for an empty buffer, for a buffer of
@@ -194,7 +194,7 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const rec = 1_000_000n, tot = rec + 1_000n;
   check("u28.wiped-zero-is-not-empty-buffer", nav(rec, 1n, tot) === 0n && nav(rec, 0n, tot) === 0n && nav(rec, 2n, tot) === 1n && nav(1n, 1_000n, 1_001n) === 0n && nav(1n, 1_001n, 1_001n) === 1n
     && all.includes("so it is 0 while the receipt's shares times the buffer are below the pool's shares: for an empty buffer, for a buffer of 1 atom, and for a larger buffer when the receipt is a small part of the pool")
-    && all.includes("on a market that is still ACTIVE the tranche's own rules refuse the deposit (1075)")
+    && all.includes("a charge that leaves a nonzero buffer does not by itself cause that step")
     && !all.includes("a few atoms") && !all.includes("the market's buffer is then empty"),
     `receipt 1000000 of 1001000 pool shares: buffer 1 -> live value ${nav(rec, 1n, tot)}, buffer 2 -> ${nav(rec, 2n, tot)}; receipt 1 of 1001: buffer 1000 -> ${nav(1n, 1_000n, 1_001n)}, buffer 1001 -> ${nav(1n, 1_001n, 1_001n)}; the disclosure states the formula`); }
 { // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 shown, 15 once settled); the deposit stays refused (1085) against the settled junior
@@ -214,7 +214,8 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const all = stakerQuoteOf(cfgKey, view(), []).disclosure.join(" ");
   const B = 5n, T = 3n, d = 3n, ims = (d * T) / B, paid = (ims * B) / T;   // buffer 5, pool shares 3, ledger debit 3: 1 share burned, 1 paid, short 2 against 5/3
   check("u30.exit-cap-rounding-and-limits-text", d - paid === 2n && (d - paid) * T > B && (d - paid - 1n) * T < B
-    && all.includes("Your exit pays the smaller of the value of your shares when it lands and your claim share when you requested it (the cap), less the payout rounding stated below.")
+    && all.includes("Your exit pays the smaller of two amounts, each rounded down to the atom, less the payout rounding stated below.") && all.includes("times the recorded senior value (sv) divided by the senior shares") && all.includes("times the recorded senior claim (claim) divided by the senior shares, after the settle of that request")
+    && stakerQuoteOf(cfgKey, view({ sv: 60_000_000n, claim: 70_000_000n }), []).disclosure.join(" ").includes(`senior (stakers) value ${U(60_000_000n)}, recorded senior claim ${U(70_000_000n)}.`)
     && all.includes("a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom") && !all.includes("by up to one InsuranceModule share's value")
     && all.includes("Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share (1077;") && all.includes("An amount of 0 is not one of those refusals") && all.includes("the ticket is early (1071) or expired (1080)")
     && all.includes("Core refuses to close a market that has a nonzero buffer"),
@@ -232,15 +233,15 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const prop = (id: string, ids: string[], need: string[]) => { const bad = ids.filter((p) => !t[p] || t[p].bad > 0 || t[p].n === 0), gone = need.filter((x) => !text.client.includes(x));
     check(id, bad.length === 0 && gone.length === 0, `${ids.map((p) => `${p} ${t[p]?.n ?? "?"}`).join(", ")} states, ${bad.length} properties contradicted${bad.length ? `: ${bad[0]} ${t[bad[0]]?.first}` : ""}${gone.length ? `; not shown: ${gone[0]}` : ""}`); };
   prop("u31.exit-amount-cap-refusal-rounding", ["exit-amount", "exit-cap", "exit-refusals", "exit-rounding", "charge-residual", "charge-example", "settle-overflow"],
-    ["the smaller of the value of your shares when it lands and your claim share when you requested it", "is at least 1 atom but worth less than one InsuranceModule pool share (1077;", "If the value is above the cap, the difference stays in the senior value."]);
+    ["the smaller of two amounts, each rounded down to the atom", "is at least 1 atom but worth less than one InsuranceModule pool share (1077;", "both taken as if they had stayed"]);
   prop("u32.payout-0-lands-and-burns", ["exit-zero-lands", "exit-one-atom", "burned-shares-out"],
-    ["the exit lands, burns the shares in the ticket and pays 0", "An amount of 1 atom can also land, burn the shares and pay 0", "The burned shares take no part in what the buffer receives later."]);
+    ["a completion that lands with an amount of 0 burns the shares in the ticket and pays 0", "An amount of 1 atom can also land, burn the shares and pay 0", "The burned shares take no part in what the buffer receives later."]);
   // the enumeration must be able to fail: each wrong sentence is contradicted by a state, and its text is in neither the client nor the page
-  { const held = Object.keys(WRONG).filter((w) => t[w].bad === 0), back = Object.keys(WRONG).filter((w) => WRONG[w].old && (text.client.includes(WRONG[w].old) || flat(md).includes(WRONG[w].old)));
+  { const held = Object.keys(WRONG).filter((w) => t[w].bad === 0), back = Object.keys(WRONG).filter((w) => [WRONG[w].old].flat().some((o) => o && (text.client.includes(o) || flat(md).includes(o))));
     check("u33.wrong-sentences-refuted-and-gone", held.length === 0 && back.length === 0, `${Object.keys(WRONG).length} wrong sentences: ${held.length} not contradicted${held.length ? ` (${held.join()})` : ""}, ${back.length} still in the client or the page${back.length ? ` (${back.join()})` : ""}`); }
-  prop("u34.live-value-0", ["nav-zero", "loss-junior-first", "gain-split"], ["it is 0 while the receipt's shares times the buffer are below the pool's shares"]);
+  prop("u34.live-value-0", ["nav-zero", "loss-junior-first", "gain-split", "gain-price"], ["it is 0 while the receipt's shares times the buffer are below the pool's shares"]);
   prop("u35.deposit-rules", ["dep-price", "dep-threshold", "dep-reseed", "dep-deficit", "dep-wiped", "dep-cushion", "dep-minjunior", "dep-release", "dep-inactive", "dep-first-code", "dep-credit", "last-exit"],
-    ["While real stakers hold shares and part of a senior loss is not restored, a deposit is refused (1081, or 1075 when the senior value is 0).", "the error code is that of the rule the program checks first"]);
+    ["a deposit is refused with 1075 when the recorded senior value is 0 after the settle, and with 1081 when it is above 0 and below the recorded senior claim.", "the error code is that of the rule the program checks first"]);
   prop("u36.windows-settle-ops-junior", ["exit-window", "settle-ops", "junior-locked", "junior-final", "junior-notice"],
     ["If you miss that window the ticket expires (1080) and you keep the shares", "a deposit, an exit request, an exit completion, a junior withdrawal or a sync"]);
   // no sentence without a row, no row without a sentence, no property without a sentence
@@ -256,13 +257,18 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
       ["Y4.dust-exit", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-shares", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-ss", "e2e/btranche-findings11-e2e.ts"], ["Y4.settle-wrap", "e2e/btranche-findings11-e2e.ts"], ["Y4.wiped-out", "e2e/btranche-findings11-e2e.ts"], ["closed_market_complete_exit_then_close_receipt", "tools/live-svm/tests/btranche_reaped.rs"]];
     const src = new Map([...new Set(cited.map((c) => c[1]))].map((f) => [f, read(f)])), named = [...md.matchAll(/\b[WYZX]\d+\.[a-z0-9-]+/g)].map((m) => m[0]);
     const noRow = cited.filter(([r, f]) => !md.includes(r) || !(f.endsWith(".rs") ? src.get(f)!.includes(`fn ${r}(`) : src.get(f)!.includes(`"${r}"`))).map((c) => c[0]), unknown = named.filter((n) => !cited.some((c) => c[0] === n));
-    const both: [number, string, string][] = [[1, "takes a loss that Core charges", "a loss that Core charges to the buffer is taken from the junior first"], [2, "a new request, which sets a new cap, and wait a full `exitDelay` again", "to exit you make a new request, which sets a new cap, and wait 40 slots again"], [3, "A deposit is priced at the value Core has charged", "A deposit is priced at the value Core has charged"],
-      [4, "is refused (1090)", "is refused (1090)"], [5, "1081: real stakers hold shares", "While real stakers hold shares and part of a senior loss is not restored"], [6, "single open position", "single open position"], [7, "An amount of 0 is not refused", "An amount of 0 is not one of those refusals"], [8, "allowFreeze == 1", "allowFreeze 1"],
+    const both: [number, string, string][] = [[1, "takes a loss that Core charges", "a loss that Core charges to the buffer is taken from the junior first"], [2, "a new request, which sets a new cap, and wait a full `exitDelay` again", "to exit you make a new request, which sets a new cap, and wait 40 slots again"], [3, "A deposit that is not a re-seed is priced at the value Core has charged", "A deposit that is not a re-seed is priced at the value Core has charged"],
+      [4, "is refused (1090)", "is refused (1090)"], [5, "1081: real stakers hold shares and the recorded senior value, after the settle, is above 0 and below the recorded senior claim", "with 1081 when it is above 0 and below the recorded senior claim"], [6, "single open position", "single open position"], [7, "An amount of 0 is not refused", "An amount of 0 is not one of those refusals"], [8, "allowFreeze == 1", "allowFreeze 1"],
       [9, "takes the stakers' value and the junior together", "can take the stakers' value and the junior together"], [10, "less than one InsuranceModule share's value plus 1 atom", "less than one InsuranceModule share's value plus 1 atom"], [11, "can make later payouts revert while its buffer is nonzero", "can make later payouts revert while its buffer is nonzero"]];
     const off = both.filter(([n, a, b]) => !flat(limits.get(n) ?? "").includes(a) || !text.client.includes(b)).map((x) => x[0]);
     check("u38.cited-rows-exist-and-limits-match", noRow.length === 0 && unknown.length === 0 && off.length === 0 && limits.size === 11, `${cited.length} cited rows, missing ${noRow.length}${noRow.length ? ` (${noRow.join()})` : ""}, cited but not listed here ${unknown.length}${unknown.length ? ` (${unknown.join()})` : ""}; limits 1 to ${limits.size} stated in both texts, off: ${off.length ? off.join() : "none"}`); }
   { const p = pins(), wrong = p.filter((x) => !x.ok), ops = settlingOps(lean);
-    check("u39.model-matches-on-chain-rows", p.length === 12 && wrong.length === 0 && ops.settles.length === 6, `${p.length} groups of on-chain rows reproduced by the model, ${wrong.length} off${wrong.length ? `: ${wrong[0].row} ${wrong[0].got}` : ""}; settling handlers in the Lean source: ${ops.settles.join(", ")}`); } }
+    check("u39.model-matches-on-chain-rows", p.length === 13 && wrong.length === 0 && ops.settles.length === 6, `${p.length} groups of numbers reproduced by the model (12 from on-chain rows, 1 from the council's separate model), ${wrong.length} off${wrong.length ? `: ${wrong[0].row} ${wrong[0].got}` : ""}; settling handlers in the Lean source: ${ops.settles.join(", ")}`); }
+  // r16f (council lean-checklist-buffertranche-r3 finding 1): the past of a field. The states come from sequences of operations, exits among them; the user text names the recorded field and
+  // the condition, and carries no word that tells its past (the wording guard is a guard on words; what is true is the enumeration's part)
+  { const f = finding1(), told = [...shown, ...listed].filter((x) => /\brestor|\bunrestor|\bdeficit|\bback at\b/i.test(x)), byHist = ["w-claim", "w-1081-loss", "w-1081-ends", "w-stayers", "w-escape-part", "w-price"].filter((w) => !t[w].first.includes('"history"'));
+    check("u40.histories-with-exits", HIST.small > 10_000 && HIST.real > 1_000 && HIST.exits > 1_000 && HIST.alone > 100 && t.reader.n > 1_000 && t.reader.bad === 0 && byHist.length === 0 && f.cap === 50_000_000n && f.bySentence === 69_999_151n && told.length === 0,
+      `${HIST.small} states of short histories and ${HIST.real} of seeded ones with the program's constants (${HIST.exits} after an exit, ${HIST.alone} after a last exit); with no exit in the past claim = value + unrestored loss in ${t.reader.n - t.reader.bad} of ${t.reader.n} states, over all histories it fails in ${t["w-claim"].bad} of ${t["w-claim"].n}, first: ${t["w-claim"].first}; the council's case [${f.history}]: cap ${U(f.cap)}, ${U(f.bySentence)} by the old sentence; sentences that tell a field's past: ${told.length}${told.length ? ` (${told[0].slice(0, 160)})` : ""}`); } }
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);

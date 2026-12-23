@@ -9,6 +9,10 @@
  * checks, Core and the token program.
  * The enumeration uses small numbers and DEAD = 1 dead share in both pools (the program has 1000; the code compares and subtracts the constant
  * and does nothing else with it). Books are every (sv <= claim, jv <= jclaim) in the box, a superset of the reachable ones.
+ * r16f (council lean-checklist-buffertranche-r3 finding 1): a box of books has no past, so it cannot refute a sentence that explains a field by its past
+ * ("the claim is the senior value plus the unrestored loss"). `histories` therefore runs SEQUENCES of operations (deposits, requests, CompleteExit, the last
+ * exit, deposits with just the dead shares left, charges, gains, syncs, direct InsuranceModule deposits and withdrawals, the final market) and checks the money
+ * sentences on each state it reaches. It keeps the reader's own account of past losses and gains (`U`) beside the ledger, and never derives one from the other.
  */
 export interface Books { sv: bigint; claim: bigint; jv: bigint; jclaim: bigint; ss: bigint }
 export interface Pool { r: bigint; T: bigint; B: bigint; live: boolean; active: boolean }   // r: the tranche's InsuranceModule shares, T: all of them, B: Market.buffer
@@ -117,24 +121,25 @@ const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i)
 /** what each property id of ci/btranche-sentences.tsv says; `run` fills one tally per id */
 export const PROPS: Record<string, string> = {
   "exit-amount": "the ledger debit of a landed exit is the smaller of floor(x * settled senior value / senior shares) and the cap; the rest of the value stays in the senior value",
-  "exit-cap": "the cap of a request is floor(x * settled senior claim / senior shares), and the claim is the senior value plus the unrestored loss",
+  "exit-cap": "the cap of a request is floor(x * recorded senior claim / senior shares), both read after the settle of the request; it is stored in the ticket and a later completion uses the stored one",
   "exit-rounding": "debit - paid is at least 0 and strictly below buffer / pool shares + 1; the buffer falls by the paid amount",
   "exit-refusals": "inside the window a completion refuses for its amount (1077) exactly when the debit is at least 1 atom and below one pool share's value",
   "exit-zero-lands": "a debit of 0 lands inside the window, burns the ticket's shares, pays 0 and leaves the pool as it was; NAV 0 gives a debit of 0",
   "exit-one-atom": "a landed exit with a debit above 0 pays 0 for a debit of 1 atom and for no other debit",
   "exit-window": "a completion lands from unlock to unlock + W (1071 before, 1080 after); after a miss a new request lands, sets a new cap, and matures D slots later; the shares are kept",
   "burned-shares-out": "after a landed exit the receipt holds the ticket's shares no more, and a later gain is split over the shares that are left",
-  "charge-residual": "leaving before a charge c escapes 0 when c <= junior and at most x * (c - junior) / shares + 1 atom otherwise",
+  "charge-residual": "leaving before a charge escapes (in the ledger debit) 0 when c <= junior and at most x * (c - junior) / shares + 1 atom otherwise, c = the part of the charge the tranche bears if the leaver stays",
   "charge-example": "stakers 50 + 50, junior 20, loss 60: an exit of the first before the charge pays 50 and leaves 10 to the second; a charge first leaves 30 to each",
   "loss-junior-first": "a loss comes out of the junior first; a loss that reaches the senior value leaves the junior at 0",
-  "gain-split": "with real stakers a gain restores the senior deficit, then the junior deficit, then splits floor(rest * g / 10000) to the senior shares; with none it goes to the junior",
+  "gain-split": "with real stakers a gain goes to the senior value up to the recorded senior claim, then to the junior up to its recorded claim, then floor(rest * g / 10000) to the senior shares and what is left to the junior; with none it goes to the junior",
+  "gain-price": "a gain leaves the senior value per share as it was or raises it, and both happen",
   "settle-overflow": "a completion is refused by the settle when, and just when, a gain would take the senior or the junior claim past the largest value of the field",
   "nav-zero": "the receipt's live value is 0 exactly while receipt shares * buffer < pool shares; so for a buffer of 0 and of 1 atom",
   "settle-ops": "the handlers that settle the books are DepositSenior, DepositJunior, Sync, RequestExit, CompleteExit and JuniorWithdraw (read from the Lean source)",
   "dep-price": "a landed deposit that is not a re-seed passes the 1 bp rule and mints at least 1 share; one that fails it is refused; its value is within 1 bp and 1 atom",
   "dep-threshold": "a credit of at least 10000 times the share price is not refused by the 1 bp rule; below that some deposits pass and some are refused",
   "dep-reseed": "a re-seed is a deposit at senior value 0 with no real staker; it mints credit - dead shares",
-  "dep-deficit": "with real stakers and claim above the senior value a deposit is refused, 1075 at senior value 0 and else 1081; 1081 comes in no other state",
+  "dep-deficit": "with real stakers and the recorded claim above the senior value after the settle a deposit is refused, 1075 at senior value 0 and else 1081; 1081 comes in no other state",
   "dep-wiped": "with real stakers and senior value 0 a deposit is refused, and 1075 comes in no other state",
   "dep-cushion": "a deposit that would leave the junior that stays below juniorMinBps of the senior value after it is refused",
   "dep-minjunior": "a deposit is refused when the settled junior that stays is below its minJunior",
@@ -148,7 +153,13 @@ export const PROPS: Record<string, string> = {
   "junior-notice": "on a market that is not final a junior withdrawal needs a usable notice that covers it",
 };
 /** wrong sentences (the texts the councils refuted, or a deliberately wrong one): the enumeration must contradict each of them */
-export const WRONG: Record<string, { text: string; old: string }> = {
+export const WRONG: Record<string, { text: string; old: string | string[] }> = {
+  "w-claim": { text: "the recorded senior claim is the senior value plus the part of past senior losses that gains have not restored", old: "the senior value plus the part of a senior loss that gains have not restored" },
+  "w-1081-loss": { text: "while real stakers hold shares and part of a past senior loss is not restored, a deposit is refused", old: "part of a senior loss is not restored" },
+  "w-1081-ends": { text: "a 1081 refusal lasts until a gain brings the senior value back to the claim", old: "the 1081 refusal ends once the senior value is back at the claim" },
+  "w-stayers": { text: "what a leaver escapes falls on the shares that stay", old: "falls on the stayers" },
+  "w-escape-part": { text: "a leaver escapes at most their pro-rata share of the excess, plus 1 atom, with the excess as it is after they left", old: ["the leaver escapes at most their pro-rata share of the excess plus 1 atom", "escapes up to their pro-rata share of that part plus 1 atom,"] },
+  "w-price": { text: "a donation raises the senior value per share", old: "raises the share price" },
   "w-gain": { text: "a gain that lands after the request does not raise the payout", old: "a gain that lands after your request does not raise the payout" },
   "w-loss": { text: "a loss charged before the exit lands lowers the payout", old: "a loss charged before it lands lowers it" },
   "w-dust": { text: "an amount below one pool share is refused and the shares stay", old: "the payout is worth less than one InsuranceModule pool share" },
@@ -180,7 +191,7 @@ export function settlingOps(lean: string): { settles: string[]; not: string[] } 
 }
 
 export function run(lean: string): Record<string, Tally> {
-  const t: Record<string, Tally> = {}; for (const k of [...Object.keys(PROPS), ...Object.keys(WRONG)]) t[k] = { n: 0, bad: 0, first: "" };
+  const t: Record<string, Tally> = {}; for (const k of [...Object.keys(PROPS), ...Object.keys(WRONG), "reader"]) t[k] = { n: 0, bad: 0, first: "" };
   const say = (id: string, holds: boolean, ctx: () => unknown) => { const x = t[id]; x.n++; if (!holds && x.bad++ === 0) x.first = show(ctx()); };
   const dead = 1n, W = 2n, books: Omit<Books, "ss">[] = [];
   for (const sv of range(0, 3)) for (const d of range(0, 2)) for (const jv of range(0, 2)) for (const jd of range(0, 1)) books.push({ sv, claim: sv + d, jv, jclaim: jv + jd });
@@ -193,7 +204,6 @@ export function run(lean: string): Record<string, Tally> {
     for (const p0 of pools) for (const B of range(0, 6)) {
       const p = { ...p0, B }, V = (p.r * B) / p.T, s = settleTo(b, V, e)!;
       const seniorValue = V < b.sv + b.jv ? min(b.sv, V) : s.sv;   // loss: junior first, so the senior value is what fits in V
-      say("exit-cap", s.claim >= s.sv && s.claim - s.sv === (V <= b.sv + b.jv ? b.claim - seniorValue : max(b.claim - b.sv - (V - b.sv - b.jv), 0n)), () => ({ b, p, s }));
       for (let x = 1n; x <= real; x++) for (const cap of range(0, 3)) {
         const c = completeExit(b, p, { shares: real, x, unlock: 5n, cap }, 6n, W, e), ctx = () => ({ b, p, x, cap, g, c });
         const value = (x * seniorValue) / b.ss, amount = min(value, cap), belowShare = amount * p.T < B;   // amount < B / T
@@ -295,6 +305,7 @@ export function run(lean: string): Record<string, Tally> {
     say("dep-price", r.lands ? r.credit === a && !worthLess && m > 0n && a - (r.minted * sv) / ss <= (a + 9_999n) / 10_000n : m === 0n ? r.code === 1074 : r.code === 1090 && worthLess, ctx);
     if (a * ss >= 10_000n * sv) say("dep-threshold", r.lands, ctx); else if (m > 0n) below[r.lands ? 0 : 1]++; }
   say("dep-threshold", below[0] > 0 && below[1] > 0, () => below);
+  histories(say); say("gain-price", t["w-price"].bad > 0 && t["w-price"].bad < t["w-price"].n, () => "a gain always or never raises the price");
   for (const T of range(2, 14)) for (let r = 1n; r < T; r++) for (const B of range(1, 14)) for (const a of range(1, 14)) { const m = (a * T) / B; if (m === 0n) continue;
     const credit = nav({ r: r + m, T: T + m, B: B + a, live: true, active: true }) - nav({ r, T, B, live: true, active: true }); say("dep-credit", credit <= a && (a - credit) * T < B + T, () => ({ r, T, B, a, credit })); }
 
@@ -312,6 +323,94 @@ export function run(lean: string): Record<string, Tally> {
   return t;
 }
 
+// ------------------------------------------------------------------ histories: sequences of operations from the first deposit on (r16f)
+/** cap[i]: the cap by the sentence's formula, worked out at the request of staker i and kept here, not read back from the ticket.
+ *  F: the direct InsuranceModule shares. U: past senior losses less what gains restored, as a reader of the event history would count it (from the settles, not from `claim`). */
+export interface Hist { b: Books; p: Pool; t: Ticket[]; cap: bigint[]; F: bigint; U: bigint; final: boolean; exits: number; alone: boolean; path: string }
+export type Op = [kind: "chg" | "gain" | "sync" | "dep" | "jun" | "req" | "comp" | "in" | "out" | "final" | "jw", n?: bigint, who?: number];
+const NONE: Ticket = { shares: 0n, x: 0n, unlock: 0n, cap: 0n };
+export const birth = (): Hist => ({ b: { sv: 0n, claim: 0n, jv: 0n, jclaim: 0n, ss: 0n }, p: { r: 0n, T: 0n, B: 0n, live: true, active: true }, t: [NONE, NONE, NONE], cap: [0n, 0n, 0n], F: 0n, U: 0n, final: false, exits: 0, alone: false, path: "" });
+/** the reader's account over one settle to V: a loss adds the part the junior did not cover, a gain with real stakers takes off what it restores */
+const reader = (U: bigint, b: Books, V: bigint, e: Env) => { const tot = b.sv + b.jv; return V < tot ? U + max(tot - V - b.jv, 0n) : b.ss > e.dead ? max(U - (V - tot), 0n) : U; };
+/** a deposit into the InsuranceModule pool: the shares minted, or null when it is refused */
+const imIn = (p: Pool, a: bigint, e: Env): { m: bigint; p: Pool } | null => { if (!p.active) return null; if (p.T === 0n) return a <= e.dead ? null : { m: a - e.dead, p: { ...p, T: p.B + a, B: p.B + a } };
+  const m = p.B === 0n ? 0n : (a * p.T) / p.B; return m === 0n ? null : { m, p: { ...p, T: p.T + m, B: p.B + a } }; };
+const MIN_BPS = 1_000n, HW = 2n;
+/** one operation; null when the program (or Core, or the InsuranceModule) refuses it. Slots are left out: a ticket is completed inside its window (exit-window covers the slots). */
+export function step(h: Hist, [kind, n = 0n, who = 0]: Op, e: Env): Hist | null {
+  const { b, p } = h, V = nav(p), path = `${h.path} ${kind}${kind === "dep" || kind === "req" || kind === "comp" ? "ABC"[who] : ""}${n ? ":" + n : ""}`.trim(), set = <T>(a: T[], v: T) => a.map((x, i) => (i === who ? v : x));
+  if (kind === "chg") return h.final || n > p.B || p.B === 0n ? null : { ...h, p: { ...p, B: p.B - n, active: p.active && p.B > n }, path };
+  if (kind === "gain") return h.final || p.T === 0n ? null : { ...h, p: { ...p, B: p.B + n }, path };
+  if (kind === "final") return h.final ? null : { ...h, p: { ...p, active: false }, final: true, path };
+  if (kind === "in") { const d = imIn(p, n, e); return d && { ...h, p: d.p, F: h.F + d.m, path }; }
+  if (kind === "out") { const m = min(n, h.F), paid = p.T === 0n ? 0n : (m * p.B) / p.T; return m === 0n ? null : { ...h, p: { ...p, T: p.T - m, B: p.B - paid }, F: h.F - m, path }; }
+  const s = settleTo(b, V, e); if (!s) return null; const U = reader(h.U, b, V, e), at = { ...h, b: s, U, path };
+  if (kind === "sync") return at;
+  if (kind === "jun") { const d = imIn(p, n, e); if (!d) return null; const q = { ...d.p, r: p.r + d.m }, credit = nav(q) - V; return credit <= 0n ? null : { ...at, p: q, b: { ...s, jv: s.jv + credit, jclaim: max(s.jclaim, s.jv + credit) } }; }
+  if (kind === "dep") { const d = depositSenior(b, p, { amount: n, minShares: 0n, minJunior: 0n, jPending: 0n, usable: false, minBps: MIN_BPS }, e); return !d.lands ? null : { ...at, b: d.after, p: d.p, t: set(h.t, { ...h.t[who], shares: h.t[who].shares + d.minted }), alone: h.alone }; }
+  if (kind === "req") { const o = h.t[who], x = n ? min(n, o.shares) : o.shares; if (x === 0n || o.x > 0n) return null; const r = requestExit(b, p, o, x, 0n, 0n, HW, e); return !r.lands ? null : { ...at, t: set(h.t, r.t), cap: set(h.cap, (x * s.claim) / s.ss) }; }
+  if (kind === "comp") { const c = completeExit(b, p, h.t[who], 0n, HW, e); if (!c.lands) return null;
+    return { ...at, b: c.after, p: c.p, t: set(h.t, { ...NONE, shares: c.shares }), cap: set(h.cap, 0n), U: c.after.ss > e.dead ? max(U - (c.after.sv + c.after.jv - (s.sv - c.out + s.jv)), 0n) : U, exits: h.exits + 1, alone: h.alone || c.after.ss <= e.dead }; }
+  const j = juniorWithdraw(s, "final", n || s.jv + (s.ss > e.dead ? 0n : s.sv), { jPending: 0n, usable: false }, MIN_BPS, e); if (!h.final || "code" in j) return null;   // jw: the creator on a final market
+  const im = exitIm(p, n || s.jv + (s.ss > e.dead ? 0n : s.sv)); if ("code" in im) return null; const a = settleTo(j.books, nav(im.p), e); return a && { ...at, b: a, p: im.p, U: reader(U, j.books, nav(im.p), e) };
+}
+type Say = (id: string, holds: boolean, ctx: () => unknown) => void;
+/** the money sentences on one reached state. The spec side uses the recorded fields the sentences name, and `cap`, `U` and `F` of the history. */
+function sentencesHold(h: Hist, e: Env, probe: bigint[], say: Say) {
+  const { b, p } = h, V = nav(p), s = settleTo(b, V, e); if (!s) return; const real = s.ss > e.dead, U = reader(h.U, b, V, e), ctx = (x: object = {}) => () => ({ history: h.path, settled: s, U, ...x });
+  if (s.ss > 0n) say("w-claim", s.claim === s.sv + U, ctx({ byTheSentence: s.sv + U }));
+  if (h.exits === 0 && !h.alone) say("reader", s.claim === s.sv + U, ctx());   // the reader's account itself is right: with no exit in the past the two agree
+  // deposits, in the sentence's order: 1075 / 1081 on the recorded fields, a re-seed or the dead shares' price with no real staker
+  if (p.active && s.ss > 0n) for (const a of probe) { const d = depositSenior(b, p, { amount: a, minShares: 0n, minJunior: 0n, jPending: 0n, usable: false, minBps: MIN_BPS }, e), code = d.lands ? 0 : d.code, c = ctx({ deposit: a, d });
+    const im = imIn(p, a, e), credit = im ? nav({ ...im.p, r: p.r + im.m }) - V : 0n; if (credit <= 0n) continue;
+    say("dep-deficit", (code === 1081) === (real && s.sv > 0n && s.sv < s.claim), c); say("dep-wiped", (code === 1075) === (real && s.sv === 0n), c);
+    if (real && U > 0n) say("w-1081-loss", !d.lands, c);
+    if (!real) say("last-exit", code !== 1075 && code !== 1081 && (!d.lands || (d.reseed === (s.sv === 0n) && d.minted === (d.reseed ? credit - e.dead : (credit * s.ss) / s.sv))), c); }
+  // gains
+  for (const g of probe) { const a = settleTo(s, V + g, e); if (!a) continue; const c = ctx({ gain: g, a }), toS = real ? min(g, max(s.claim - s.sv, 0n)) : 0n, toJ = real ? min(g - toS, max(s.jclaim - s.jv, 0n)) : 0n, rest = real ? g - toS - toJ : 0n, sg = (rest * e.g) / 10_000n;
+    say("gain-split", a.sv === s.sv + toS + sg && a.jv === s.jv + g - toS - sg, c); if (s.ss > 0n) { say("gain-price", a.sv >= s.sv, c); say("w-price", a.sv > s.sv, c); } }
+  // exits: a new request, the ticket a staker holds, and the residual of a charge
+  h.t.forEach((t, i) => {
+    if (t.shares > 0n && t.x === 0n) { const r = requestExit(b, p, t, t.shares, 0n, 0n, HW, e); say("exit-cap", r.lands && r.t.cap * s.ss <= t.shares * s.claim && (r.t.cap + 1n) * s.ss > t.shares * s.claim, ctx({ r })); }
+    if (t.x === 0n) return;
+    const c = completeExit(b, p, t, 0n, HW, e), value = (t.x * s.sv) / s.ss, amount = min(value, h.cap[i]), k = ctx({ staker: "ABC"[i], x: t.x, cap: h.cap[i], value, c });
+    say("exit-cap", t.cap === h.cap[i], k); say("exit-refusals", c.lands ? amount === 0n || amount * p.T >= p.B : c.code === 1077 && amount > 0n && amount * p.T < p.B, k);
+    if (!c.lands) return;
+    say("exit-amount", c.out === amount && c.after.sv >= s.sv - amount, k); say("exit-rounding", c.paid <= amount && (amount === 0n || (amount - c.paid) * p.T < p.B + p.T), k);
+    if (amount === 0n) say("exit-zero-lands", c.paid === 0n && c.shares === t.shares - t.x, k);
+    if (real && s.sv > 0n && s.sv < s.claim && c.p.active && c.after.sv > 0n) say("w-1081-ends", c.after.ss > e.dead && c.after.sv < c.after.claim, k);
+    for (const q of probe) { if (q > p.B || h.final) continue; const V2 = nav({ ...p, B: p.B - q }), part = s.sv + s.jv - V2, a = settleTo(s, V2, e)!, esc = amount - min((t.x * a.sv) / s.ss, h.cap[i]);
+      if (part < 0n) continue; const kk = ctx({ staker: "ABC"[i], x: t.x, charge: q, part, esc });
+      say("charge-residual", part <= s.jv ? esc === 0n : esc >= 0n && esc <= (t.x * (part - s.jv)) / s.ss + 1n, kk);
+      if (q > c.p.B || part <= s.jv) continue; const left = settleTo(c.after, nav({ ...c.p, B: c.p.B - q }), e)!, rest = max(c.after.sv - left.sv, 0n);
+      say("w-escape-part", esc <= (t.x * rest) / s.ss + 1n, kk); if (c.after.ss > e.dead) say("w-stayers", ((s.ss - t.x) * a.sv) / s.ss - left.sv >= esc - 2n, kk); }
+  });
+}
+/** Every history up to `depth` operations after three openings, small numbers and 1 dead share; then seeded random ones with the program's constants. Returns the counts row u40 prints. */
+export const HIST = { small: 0, real: 0, exits: 0, alone: 0 };
+export function histories(say: Say, depth = 5) {
+  Object.assign(HIST, { small: 0, real: 0, exits: 0, alone: 0 }); const count = (h: Hist) => { if (h.exits) HIST.exits++; if (h.alone) HIST.alone++; };
+  const e: Env = { g: 5_000n, dead: 1n, max: U64 }, go = (ops: Op[], env: Env) => ops.reduce<Hist>((h, o) => { const n = step(h, o, env); if (!n) throw new Error(`opening refused: ${h.path} ${o}`); return n; }, birth());
+  const OPS: Op[] = [["chg", 4n], ["chg", 9n], ["gain", 3n], ["gain", 9n], ["sync"], ["req", 0n, 0], ["req", 2n, 1], ["comp", 0n, 0], ["comp", 0n, 1], ["dep", 3n, 2], ["jun", 4n], ["in", 5n], ["out", 5n], ["final"], ["jw"]];
+  const seen = new Set<string>(), key = (h: Hist) => [h.b.sv, h.b.claim, h.b.jv, h.b.jclaim, h.b.ss, h.p.r, h.p.T, h.p.B, h.p.active, h.F, h.U, h.final, h.exits > 0, h.alone, ...h.t.flatMap((t) => [t.shares, t.x, t.cap])].join();
+  let level: Hist[] = [go([["jun", 5n], ["dep", 5n, 0], ["dep", 4n, 1]], e), go([["in", 7n], ["jun", 4n], ["dep", 5n, 0], ["dep", 4n, 1]], e), go([["jun", 3n], ["dep", 5n, 0]], e)];
+  for (let d = 0; d <= depth; d++) { const next: Hist[] = [];
+    for (const h of level) { HIST.small++; count(h); sentencesHold(h, e, [1n, 4n, 9n], say); if (d < depth) for (const o of OPS) { const n = step(h, o, e); if (!n) continue; const k = key(n); if (!seen.has(k)) { seen.add(k); next.push(n); } } }
+    level = next; }
+  // the program's constants: 1000 dead shares, 6 decimals, 14 operations each; a fixed seed, so a run repeats
+  let seed = 20261223n; const rnd = (n: number) => { seed = (seed * 6364136223846793005n + 1442695040888963407n) & U64; return Number((seed >> 33n) % BigInt(n)); }, M = 1_000_000n, amt = () => BigInt(1 + rnd(60)) * M + BigInt(rnd(1000));
+  for (let i = 0; i < 700; i++) { const env: Env = { ...REAL, g: [0n, 2_000n, 8_000n, 10_000n][rnd(4)] };
+    let h = go([...(rnd(2) ? [["in", amt()] as Op] : []), ["jun", 40n * M + amt()], ["dep", 10n * M + amt(), 0], ["dep", 10n * M + amt(), 1]], env);
+    for (let j = 0; j < 14; j++) { const w = rnd(3), o: Op = ([["chg", amt()], ["chg", amt() * 2n], ["gain", amt()], ["sync"], ["req", 0n, w], ["req", amt(), w], ["comp", 0n, w], ["comp", 0n, rnd(3)], ["dep", amt(), w], ["jun", amt()], ["in", amt()], ["out", amt()], ["comp", 0n, w], [rnd(8) ? "sync" : "final"], ["jw"]] as Op[])[rnd(15)];
+      const n = step(h, o, env); if (!n) continue; h = n; HIST.real++; count(h); sentencesHold(h, env, [1n, 1_234_567n, 45n * M], say); } }
+}
+/** the council's case (r3 finding 1): stakers 50 + 50, junior 20, a charge of 60, A exits, B requests, a gain of 70, B completes. By the old sentence B's cap would be `bySentence`. */
+export function finding1() {
+  const M = 1_000_000n, play = (h: Hist, ...ops: Op[]) => ops.reduce((x, o) => step(x, o, REAL)!, h);
+  const a = play(birth(), ["jun", 20n * M + 1_000n], ["dep", 50n * M + 1_000n, 0], ["dep", 50n * M, 1], ["chg", 60n * M], ["req", 0n, 0], ["comp", 0n, 0]), r = play(a, ["req", 0n, 1]), g = play(r, ["gain", 70n * M]), c = completeExit(g.b, g.p, g.t[1], 0n, HW, REAL);
+  return { history: r.path, sv: a.b.sv, claim: a.b.claim, U: a.U, cap: r.t[1].cap, bySentence: (r.t[1].x * (r.b.sv + r.U)) / r.b.ss, paid: c.lands ? c.paid : -1n };
+}
+
 // ------------------------------------------------------------------ pins: numbers printed by on-chain rows (atoms, 6 decimals)
 const at1 = (V: bigint): Pool => ({ r: V, T: V + 1_000n, B: V + 1_000n, live: true, active: true });   // a pool at share price 1 with NAV V
 export function pins(): { row: string; ok: boolean; got: string }[] {
@@ -319,6 +418,7 @@ export function pins(): { row: string; ok: boolean; got: string }[] {
   const S = (sv: bigint, claim: bigint, jv: bigint, jclaim: bigint, ss = 100_000_000n): Books => ({ sv, claim, jv, jclaim, ss });
   { const a = settleTo(S(175_999_920n, 175_999_920n, 43_998_980n, 43_998_980n), 210_998_945n, REAL)!, b = settleTo(a, 131_999_340n, REAL)!;
     pin("btranche-e2e L1.junior-first, L2.junior-wiped-then-senior", a.sv === 175_999_920n && a.jv === 34_999_025n && b.sv === 131_999_340n && b.jv === 0n && b.claim === 175_999_920n, { a, b }); }
+  // the row prints the ledger amounts; its log does not print the pool numbers used here (r, T, B)
   { const b = S(60_999_564n, 100_000_000n, 100_000_000n, 100_000_000n), p: Pool = { r: 369_507_196n, T: 369_508_196n, B: 161_000_000n, live: true, active: true }, x = 99_999_000n;
     const r = requestExit(b, p, { shares: x, x: 0n, unlock: 0n, cap: 0n }, x, 0n, 40n, 10n, REAL), c = r.lands ? completeExit(b, { ...p, B: p.B + 40_000_436n }, r.t, 40n, 10n, REAL) : null;
     pin("btranche-findings3 r1-3.restoration-while-pending-reaches-leaver", (x * b.sv) / b.ss === 60_998_954n && c !== null && c.lands && c.paid === 99_998_999n, { r, c }); }
@@ -336,6 +436,8 @@ export function pins(): { row: string; ok: boolean; got: string }[] {
     const w = [depositSenior(S(707n, 1_000n, 44_999_000n, 44_999_000n, 1_000n), at1(44_999_707n), { ...d, amount: 2_000_000n }, REAL), depositSenior(S(0n, 0n, 44_999_000n, 44_999_000n, 1_000n), at1(44_999_000n), { ...d, amount: 2_000_000n }, REAL), depositSenior(S(0n, 1_000_000n, 44_999_000n, 44_999_000n, 2_000n), at1(44_999_000n), { ...d, amount: 1_000_000n }, REAL)];
     pin("btranche-findings13 W10.newcomer-after-deficit-exits, W7.reseed-dead-shares-at-0", w[0].lands && !w[0].reseed && w[1].lands && w[1].reseed && w[1].minted === 1_999_000n, w); }
   { const a = settleTo(S(0n, 100_000_000n, 0n, 40_000_000n), 49_999_642n, REAL)!; pin("btranche-findings3 r16w.donation-does-not-reopen", a.sv === 49_999_642n && a.jv === 0n, a); }
+  { const f = finding1();   // numbers of the council's Risk seat, a separate Python model (council lean-checklist-buffertranche-r3, seats/risk-evidence/t1.log, case C1)
+    pin("Risk seat model, C1 (off chain)", f.sv === 30_001_051n && f.claim === 50_001_000n && f.U === 39_999_500n && f.cap === 50_000_000n && f.bySentence === 69_999_151n && f.paid === 49_999_999n, f); }
   for (const [row, c, fair, esc] of [["r2-1A", 79_000_000n, 45_374_625n, 14_625_375n], ["r3-1", 129_999_350n, 26_249_868n, 33_750_132n]] as [string, bigint, bigint, bigint][]) {
     const jv = 39_999_000n, ss = 160_000_000n, x = 60_000_000n, a = settleTo({ sv: ss, claim: ss, jv, jclaim: jv, ss }, ss + jv - c, REAL)!, f = (x * a.sv) / ss;
     pin(`btranche-findings3 ${row}.v5-staker-residual-within-bound`, f === fair && x - f === esc && esc <= (x * (c - jv)) / ss + 1n, { f, esc: x - f }); }
