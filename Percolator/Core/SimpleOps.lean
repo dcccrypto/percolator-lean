@@ -209,9 +209,9 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
     SolanaM.require (fundSign == 0 && fundK == 0) PErr.oracleClamp
   else
     let rawMaxMove ← Market.get_maxMoveBps mData
-    let effMaxMove :=
-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
-    let maxAllowed ← mulDiv64 oldPrice effMaxMove BPS_DEN
+    let moveDen := -- one slot after the last update: half of the full step
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+    let maxAllowed ← mulDiv64 oldPrice rawMaxMove moveDen
     SolanaM.require (diff <= maxAllowed) PErr.oracleClamp
 
     let fundingCfg ← Market.get_fundingCfg mData

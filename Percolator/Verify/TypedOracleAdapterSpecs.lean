@@ -42,14 +42,14 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
         let mData := dataPtr mkt
         let pre := Market.read s mData
         let post := Market.read s' mData
-        ∃ newPrice eff, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
-          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧ eff ≤ pre.maxMoveBps ∧
-          eff = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
-                 then pre.maxMoveBps >>> 1 else pre.maxMoveBps) ∧
+        ∃ newPrice moveDen, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
+          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧
+          moveDen = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
+                 then 2 * BPS_DEN else BPS_DEN) ∧
           ((pre.oiLong = 0 ∧ pre.oiShort = 0 ∧ pre.rawBasisLong = 0 ∧ pre.rawBasisShort = 0) ∨
             (let diff := if newPrice ≥ pre.markPrice then newPrice - pre.markPrice
                          else pre.markPrice - newPrice
-             diff.toNat ≤ (pre.markPrice.toNat * eff.toNat) / BPS_DEN.toNat)) ∧
+             diff.toNat ≤ (pre.markPrice.toNat * pre.maxMoveBps.toNat) / moveDen.toNat)) ∧
           post.realizedPool = pre.realizedPool ∧ post.insurance = pre.insurance ∧ post.totalPosPnl = pre.totalPosPnl ∧
           post.buffer = pre.buffer ∧ post.rewardAccrued = pre.rewardAccrued ∧ post.insFronted = pre.insFronted ∧
           post.oracleAuth = pre.oracleAuth ∧ post.dex = pre.dex ∧ post.insuranceAuth = pre.insuranceAuth ∧
@@ -74,10 +74,7 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
     all_goals first
       | exact post_of_frame ‹_› ‹_› hframe hv ha hHi
       | exact post_of_frame ‹_› ‹_› (hframe.weaken fun _ => Or.imp_left (Or.imp_left (Or.imp_left Or.inl))) hv ha hHi
-  refine ⟨s₂.readU64 (ix.ptr + 1), _, g.2.1.trans hsl, hgt, g.1, hreq_2.1, hreq_2.2, ?_, rfl, ?_, g.2.2⟩
-  · split
-    · exact UInt64.le_iff_toNat_le.mpr ((UInt64ArithAuto.toNat_shiftRight ..).symm ▸ Nat.div_le_self ..)
-    · exact UInt64.le_refl _
+  refine ⟨s₂.readU64 (ix.ptr + 1), _, g.2.1.trans hsl, hgt, g.1, hreq_2.1, hreq_2.2, rfl, ?_, g.2.2⟩
   rcases (DoStep.do_ite_ok_iff ..).mp h with ⟨hE, -⟩ | ⟨-, h⟩
   · left
     rw [← hp]

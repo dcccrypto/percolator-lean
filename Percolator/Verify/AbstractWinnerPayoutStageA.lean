@@ -41,10 +41,10 @@ private theorem wM2_oracle_facts :
     wM2Rec.lastOracleSlot < 2 ∧ wM2Rec.markPrice < 1020 ∧ (1020 : UInt64) ≤ MAX_PRICE ∧
     (0 < wM2Rec.oiLong.toNat ∧ wM2Rec.oiLong = wM2Rec.rawBasisLong) ∧
     (0 < wM2Rec.oiShort.toNat ∧ wM2Rec.oiShort = wM2Rec.rawBasisShort) ∧ wM2Rec.fundingCfg = 0 ∧
-    (let effMax := if (2 : UInt64) == wM2Rec.lastOracleSlot + 1 && wM2Rec.maxMoveBps > 1
-       then wM2Rec.maxMoveBps >>> 1 else wM2Rec.maxMoveBps
-     wM2Rec.markPrice.toNat * effMax.toNat / BPS_DEN.toNat < 2 ^ 64 ∧
-     (1020 - wM2Rec.markPrice).toNat ≤ wM2Rec.markPrice.toNat * effMax.toNat / BPS_DEN.toNat) ∧
+    (let moveDen := if (2 : UInt64) == wM2Rec.lastOracleSlot + 1 && wM2Rec.maxMoveBps > 1
+       then 2 * BPS_DEN else BPS_DEN
+     wM2Rec.markPrice.toNat * wM2Rec.maxMoveBps.toNat / moveDen.toNat < 2 ^ 64 ∧
+     (1020 - wM2Rec.markPrice).toNat ≤ wM2Rec.markPrice.toNat * wM2Rec.maxMoveBps.toNat / moveDen.toNat) ∧
     (let maxOi := if wM2Rec.oiLong > wM2Rec.oiShort then wM2Rec.oiLong else wM2Rec.oiShort
      (maxOi.toNat * 1020 + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤ MAX_MKT_NOTIONAL.toNat) ∧
     (let diff := 1020 - wM2Rec.markPrice
