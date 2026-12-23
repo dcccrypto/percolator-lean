@@ -30,7 +30,7 @@ theorem op5_initPortfolio_constructive (c : Chain) (pid dexKey pflKey ownerKey :
     (downer : d.owner = pid) (fowner : f.owner = pid)
     (dsize : d.data.size = Dex.size.toNat) (fsize : f.data.size = portfolioLayout.totalSize.toNat)
     (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX)
-    (fresh : byteArrayReadU32 f.data 0 = 0)
+    (fresh : byteArrayReadU32 f.data 0 = 0) (funded : f.lamports ≠ 0)
     (bounds : AgaveTxBounds c (initPflMetasOf dexKey pflKey ownerKey) [ownerKey] initPflIxOf) :
     let metas := initPflMetasOf dexKey pflKey ownerKey
     ∃ t, Core.dispatch ACC_MEM_LO (serializeTx c metas [ownerKey] initPflIxOf pid) = .ok () t ∧
@@ -62,8 +62,8 @@ theorem op5_initPortfolio_constructive (c : Chain) (pid dexKey pflKey ownerKey :
     unfold Lifecycle.InitPortfolioAccs.unpack
     exact bind_step h3 (bind_step hSig rfl)
   have omD := owned_magic b (i := ⟨0, by decide⟩) (nd _) hd downer dsize (by decide) dmagic (err := PErr.invalidMagic)
-  have omF := owned_magic b (i := ⟨1, by decide⟩) (nd _) hf fowner fsize (by decide) fresh
-    (err := Err.accountAlreadyInitialized)
+  have omF := owned_fresh_funded b (i := ⟨1, by decide⟩) (nd _) hf fowner fsize (by decide) fresh
+    funded
   have hPflSz : PflOff.size = portfolioLayout.totalSize := by decide
   obtain ⟨⟨⟩, s1, zc, -, -⟩ := fwd_zeroWords (b.dataPtr 1) 0 (PflOff.size >>> 3) b.sPre (hPflSz ▸ hvf.2)
   obtain ⟨w1, -, -, -, h8, h16, h32, h64, hKey⟩ :=
