@@ -155,7 +155,7 @@ private def depTree : WordTree :=
     ds[6]! 0 0 (pk 413) LeanSVM.Verify.splTokenProgId 82) ds[7]! 1 0 (pk 414) LeanSVM.Verify.splTokenProgId 165)
     ds[8]! 0 0 LeanSVM.Verify.splTokenProgId (pk 404) 0) ds[9]! 0 0 (pk 409) (pk 404) 0
   tPutList (tPutPub t (dix + 32) (pk 404)) [(d1 + PvRecOff.magic, MAGIC_PVREC.toUInt64),
-    (d1 + PvRecOff.shares, 400), (ds[3]! + 152, 5000), (dix, 24),
+    (d1 + PvRecOff.shares, 400), (ds[1]! + 72, 1), (ds[3]! + 152, 5000), (dix, 24),
     (dix + 8, (2 : UInt64) ||| ((1000 : UInt64) <<< 8)), (dix + 16, (1000 : UInt64) >>> 56)]
 private def op8Tree (totSh pend cap lockMm : UInt64) : WordTree :=
   let ix := op8Accs[4]! + slotStride AmmOff.size

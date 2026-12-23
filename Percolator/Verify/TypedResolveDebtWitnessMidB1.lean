@@ -227,7 +227,7 @@ theorem wSetup_to_c4 :
     wBounds hDb3 (by decide) (by decide) (by decide)
   obtain ⟨t4, hDisp4, ⟨fW4, hfW4, hfW4O, hfW4S, hfW4H, hfW4L⟩, hCl4⟩ :=
     op5_initPortfolio_constructive c3 wPid wDex wPflW wOwnerW d3 _ (by decide) hd3 hFW3
-      hd3O rfl (hd3S.trans hd2S) Array.size_replicate hd3M (zeros_u32_zero _) hB4
+      hd3O rfl (hd3S.trans hd2S) Array.size_replicate hd3M (zeros_u32_zero _) (by decide) hB4
   let c4 := commitTx c3 (initPflMetasOf wDex wPflW wOwnerW) [wOwnerW] t4
   have hT4 := wStep_append hT3.1 rfl rfl
     (wLiveStep (o := .initPortfolio) hB4 (by decide) (by decide) (by decide) (fun h => by cases h) hDisp4)

@@ -1160,6 +1160,23 @@ set_option hygiene false in
 local macro "mset " f:ident v:term:max : tactic => do
   let rd := Lean.mkIdent (`Market ++ Lean.Name.mkSimple ("read_after_set_" ++ f.getId.toString))
   `(tactic| have I := mw (fun r => {r with $f:ident := $v}) I hvm (by decide) ($rd _ $v _ _ hvm rfl))
+/-- The checks on a new record succeed on a funded, owned account with zero magic (#392). -/
+theorem owned_fresh_funded {c metas sg ix pid n} (b : TxSlotBundle c metas sg ix pid n) {i : Fin n}
+    (nd : b.nonDup i = true) {a : ChainAcct} {size : UInt64} (ha : c.accts (b.key i) = some a) (ho : a.owner = pid)
+    (hs : a.data.size = size.toNat) (fit : 4 ≤ size.toNat) (hm : byteArrayReadU32 a.data 0 = 0)
+    (funded : a.lamports ≠ 0) :
+    (checkOwned (b.slotPtr i.val) b.progIdPtr size >>= fun _ => checkUninitErr (b.slotPtr i.val) >>= fun _ =>
+      AccountView.lamports (b.slotPtr i.val) >>= fun lam =>
+      SolanaM.require (lam != 0) Err.accountNotRentExempt) b.sPre = .ok () b.sPre := by
+  obtain ⟨sf, ae⟩ : _ ∧ _ := ⟨ConstructiveChainAuto.slotFacts b i.isLt nd, slot_acct b ha⟩
+  have mag := sf.readU32 0 (ae ▸ hs ▸ fit)
+  rw [UInt64.toNat_zero, ae, hm] at mag
+  have lam : AccountView.lamports (b.slotPtr i.val) b.sPre = .ok a.lamports b.sPre := by
+    rw [← ae, ← sf.lamports]; rfl
+  exact bind_step (fwd_checkOwned _ _ _ _ (sf.owner.trans (ae ▸ ho) |>.trans b.lift_progId.symm)
+    (sf.dataLen.trans (by rw [ae, hs, UInt64.ofNat_toNat]))).run (bind_step
+    (fwd_checkMagic _ _ _ _ (by simpa only [u64_add_0, TxSlotBundle.dataPtr] using mag)).run
+    (bind_step lam (guard (bne_iff_ne.mpr funded))))
 def cmMetas (dexKey mktKey mintKey oracleKey : Pubkey) : List TxAccMeta :=
   mkMetas [(dexKey, true), (mktKey, true), (mintKey, false), (oracleKey, false)]
 /-- Validity of the CreateMarket parameters, mirroring the handler guards (trade fee 0,
@@ -1179,7 +1196,7 @@ theorem op2_initMarket_constructive
     (downer : d.owner = pid) (mowner : m.owner = pid)
     (dsize : d.data.size = Dex.size.toNat) (msize : m.data.size = Market.size.toNat)
     (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX)
-    (fresh : byteArrayReadU32 m.data 0 = 0)
+    (fresh : byteArrayReadU32 m.data 0 = 0) (funded : m.lamports ≠ 0)
     (quote : (Dex.readBytes d.data).quoteMint = mintKey)
     (room : (Dex.readBytes d.data).nextMarketId.toNat + 1 < 2 ^ 64)
     (ix : ByteArray) (isz : 81 ≤ ix.size) (isz' : ix.size < 113)
@@ -1221,8 +1238,8 @@ theorem op2_initMarket_constructive
   have ms := Nat.le_of_eq msize.symm
   have preD := Dex.readBytes_eq_read_pre b (nd 0) szLe
   have omD := owned_magic b (i := ⟨0, by decide⟩) (nd _) hd downer dsize (by decide) dmagic (err := PErr.invalidMagic)
-  have omM := owned_magic b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
-    (err := Err.accountAlreadyInitialized)
+  have omM := owned_fresh_funded b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
+    funded
   have hvd : SpanValid (b.dataPtr 0) Dex.size := by simpa [dsize] using (b.slot_spanValid (nd 0)).1
   have hvm : SpanValid (b.dataPtr 1) Market.size := by simpa [msize] using (b.slot_spanValid (nd 1)).1
   have hdm := b.lift_disj_data (i := 0) (j := 1) (by decide) (nd 0) (nd 1) szLe ms
@@ -1349,7 +1366,7 @@ theorem dex_to_windDown_reachable
     (downer : d.owner = pid) (mowner : m.owner = pid)
     (dsize : d.data.size = Dex.size.toNat) (msize : m.data.size = Market.size.toNat)
     (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX)
-    (fresh : byteArrayReadU32 m.data 0 = 0)
+    (fresh : byteArrayReadU32 m.data 0 = 0) (funded : m.lamports ≠ 0)
     (quote : (Dex.readBytes d.data).quoteMint = mintKey)
     (room : (Dex.readBytes d.data).nextMarketId.toNat + 1 < 2 ^ 64)
     (ix : ByteArray) (isz : 81 ≤ ix.size) (isz' : ix.size < 113)
@@ -1383,7 +1400,7 @@ theorem dex_to_windDown_reachable
         (Market.readBytes a'.data).dex = dexKey := by
   obtain ⟨t, hdisp, ⟨d', m', hd', hm', _, _, mown, msz, _, mRead⟩, _⟩ :=
     op2_initMarket_constructive c pid dexKey mktKey mintKey oracleKey d m distinct hd hm downer
-      mowner dsize msize dmagic fresh quote room ix isz isz' op initPrice imBps mmBps liqFeeBps
+      mowner dsize msize dmagic fresh funded quote room ix isz isz' op initPrice imBps mmBps liqFeeBps
       maxMoveBps maxOi maxStaleness minMm r1 r9 r17 r25 r33 r41 r49 r65 r73 params bounds
   simp only [TypedChainComposition.entrypoint_of_dispatch_ok hdisp]
   have hlast : (Market.readBytes m'.data).lastOracleSlot.toNat + (Market.readBytes m'.data).maxStaleness.toNat <

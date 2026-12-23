@@ -153,7 +153,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** A delegated matcher can fill its authorized portfolio without another LP signature. Settlement, liquidation, ADL and wind-down have separate rules.
 
-**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1306) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L542).
+**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1306) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L545).
 
 ### 3. Can the market maker change my terms?
 
@@ -201,7 +201,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
 
 **Limits:** Refreshing does not guarantee payment. Extreme gains can reach integer limits. After wind-down, a shortage can reduce unpaid claims using one fixed ratio with downward rounding. Whole-trace `MarketPnlSolvent` is not proved; the repository contains counterexamples to its unconditional form.
 
-**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L1014) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1476) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L360) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
+**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L1014) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1476) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L363) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
 
 ### 9. Can my position be automatically reduced?
 

@@ -49,7 +49,7 @@ theorem wSetup_to_c7 :
     wBounds s4.db (by decide) (by decide) (by decide)
   obtain ⟨t5, hDisp5, ⟨fL5, hfL5, hfL5O, hfL5S, hfL5H, hfL5L⟩, hCl5⟩ :=
     op5_initPortfolio_constructive c4 wPid wDex wPflL wOwnerL d4 _ (by decide) hd4 hFL4
-      hd4O rfl hd4S Array.size_replicate hd4M (zeros_u32_zero _) hB5
+      hd4O rfl hd4S Array.size_replicate hd4M (zeros_u32_zero _) (by decide) hB5
   let c5 := commitTx c4 (initPflMetasOf wDex wPflL wOwnerL) [wOwnerL] t5
   have hT5 := wStep_append hTr4 rfl rfl
     (wLiveStep (o := .initPortfolio) hB5 (by decide) (by decide) (by decide) (fun h => by cases h) hDisp5)
