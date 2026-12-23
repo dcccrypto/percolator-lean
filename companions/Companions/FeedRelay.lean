@@ -2547,7 +2547,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
 
   let halved := curSlot == lastSlot + 1 && rawMaxMove > 1
   let moveDen := if halved then 2 * BPS_DEN else BPS_DEN
-  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen; if halved && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
+  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
   let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
   let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
   let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)

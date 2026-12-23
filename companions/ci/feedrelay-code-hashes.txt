@@ -3,7 +3,7 @@
 # r18 (council r17 #7): `strip` blanks comment characters to spaces instead of deleting them (line breaks and columns kept). The Lean hashes do not change; client/feedrelay.ts is re-pinned to the new strip of its 8e5c4965 source (equal to this branch's file), tests/FeedRelayFundingSim.lean to the new strip of this branch's file (string-literal diff only).
 # 23 Dec 2026 (upstream issue #406): FeedRelay.lean re-pinned after one code line (FR:2426 sends `fundE6 * K_SCALE`, Core's funding field is in K units); FeedRelayVerify.lean re-pinned after `relay_fundK_le_core_cap` was added. The other 3 hashes are unchanged.
 # 23 Dec 2026 (upstream issue #405): FeedRelay.lean re-pinned after two code lines (FR:2549-2550: the back-to-back step is `mulDiv64 oldP rawMaxMove moveDen`, half of the full step, as in Core; a back-to-back crank whose step is 0 is a hold); tests/FeedRelayFundingSim.lean re-pinned after the same change to its model of the step (3 lines), the removal of 12 rows from the counter-example list (2 CTRL mm3 rows deleted; ZZ and REV-L run as ordinary rows) the same zero-step hold, and the FALL assertion (largest lag against one full move step instead of against Core alone).
-3ddb13e3be511cf872e86598d65ec7abff5d2789d5669863c040a53f3d875512  Companions/FeedRelay.lean
+a0541ea3d2356f1949d8b5591fcad77f5f8611e50f96d149b61f5d7848785c81  Companions/FeedRelay.lean
 8c44ff32d1c66b0eb5a7fd931245c354b5c2351df1fe429142cb2e446ac144bd  Companions/FeedRelayVerify.lean
 91a4568c949dc90b5860f40dd0516de1043c0bd9416b31c862ba1ef7f0491017  tests/FeedRelayFundingSim.lean
 2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean

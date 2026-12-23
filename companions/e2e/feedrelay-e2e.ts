@@ -447,7 +447,7 @@ async function main() {
     const halvedHeld = a.dt === 1n && a.maxMove > 1n && !a.empty && a.dt < holdDt && ((pCap < rem ? pCap : rem) < need || trackLim);
     // fix round 9 (council r9 #1): the hold-distance rule (G15, spec §Theorems G15), mirrored: the target < ceil(5 bp) from the mark
     const nearHd = (a.dist ?? a.diff) < (a.oldP * 5n + 9_999n) / 10_000n || farTrack(a.oldP, (a.dist ?? a.diff), maxAllowed, (a.oldP * a.maxMove) / 10_000n, a.dt === 1n && a.maxMove > 1n && !a.empty, trackLim);   // fix round 9b: + the bounded far tracking hold
-    const held = (a.dt === 1n && a.maxMove > 1n && maxAllowed === 0n) || (nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld));   // #405: a half step of 0 units is held (FR-HD6)
+    const held = (a.dt === 1n && a.maxMove > 1n && !a.empty && maxAllowed === 0n) || (nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld));   // #405: a half step of 0 units is held (FR-HD6)
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt];
   }
   const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
@@ -885,6 +885,27 @@ async function main() {
       }
     }
     check(`${id}.zero-half-step-held`, ok, seen || `no crank ran at dt = 1 in ${seq} sequences`);
+  }
+  // FR-HD8 (upstream issue #405): an EMPTY market has no price limit, so a dt = 1 crank lands and takes the source price also where the half step is 0.
+  {
+    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, initPrice: 3_000n, srcPrice: 3_000n, maxStaleness: 300n, maxMove: 5n });
+    await send(m.ixs, m.signers);
+    let seen = "", ok = false, seq = 0;
+    for (; seq < 30 && !seen; seq++) {
+      await writeSource(m.srcK.publicKey, 3_000n); await crankLand(m, [], [], 400, () => writeSource(m.srcK.publicKey, 3_000n));
+      const p0 = parseMarket(await acct(m.MKT)); await writeSource(m.srcK.publicKey, 3_060n);
+      for (let t = 0; t < 40 && !seen; t++) {
+        const tc = await tryCrank(m);
+        if (tc.r === "same-slot") { await sleep(5); continue; } if (tc.r === "stale") break;
+        const hl = tc.logs.map((l) => /Program log: 0x7f, (.*)$/.exec(l)).find((x) => x), hv = hl ? hl[1].split(", ").map((x) => BigInt(x.trim())) : [];
+        if (tc.r === "held" && hv.length === 4 && hv[1] === 0n) continue;
+        const p1 = parseMarket(await acct(m.MKT)), dt = tc.r === "held" ? (hv[1] ?? -1n) : p1.lastOracleSlot - p0.lastOracleSlot;
+        if (dt !== 1n) break;
+        ok = tc.r === "landed" && p1.markPrice === 3_060n;
+        seen = `dt 1 crank on an empty market at mark ${p0.markPrice}, source 3060, half step 0: ${tc.r}, mark ${p1.markPrice} (want landed, 3060)`;
+      }
+    }
+    check("FR-HD8.empty-market-takes-source", ok, seen || `no crank ran at dt = 1 in ${seq} sequences`);
   }
   // ===== fix round 5 (council lean-feedrelay-r5) =====================================================================================
   // VER1 (r5 #6): RELAY_VERSION is 3. A cfg an earlier build created (version 2: it may name Chainlink / Switchboard) is never served. (r4 ELF: version 2 accepted.)
