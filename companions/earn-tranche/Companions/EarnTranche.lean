@@ -1,5 +1,5 @@
 /-
-  Companions.EarnTranche (v5: council lean-earn-r4, a change of approach; v4 = lean-earn-r3, v3 = r2, v2 = r1)
+  Companions.EarnTranche (v7: no PV queue, `requireNoQueue`; v5: council lean-earn-r4, a change of approach; v4 = lean-earn-r3, v3 = r2, v2 = r1)
   Senior/junior Earn tranches with fungible SPL share mints over Toly's UNMODIFIED
   `Percolator.PercolatorVault` (percolator-lean d8dee78 + lean-svm 4adb202), written in the style of
   his companions (zero admin after init, client pre-created program-owned accounts that sign their own
@@ -1383,6 +1383,7 @@ namespace TErr
   def notExt         : UInt64 := 1113 -- v6: ClaimSettled with no settled batch, Sweep with no OPEN (not final) one
   def notAligned     : UInt64 := 1114 -- v6: LaunchBatch without a spot-aligned Sync in the same slot (v6b: Sync(spot) needs posPnl = 0; v6f: LaunchBatch too, every slot)
   def forfeitOpen    : UInt64 := 1115 -- v6: CloseBatch at expiry while the open queue forfeits to the classes
+  def queuedVault    : UInt64 := 1116 -- the PV vault has a withdraw queue, which anybody can settle (upstream Op 9)
 end TErr
 
 /-! #### `TrancheCfg` (768 B), `ExitTicket` (128 B), `Pins` (72 B) -/
@@ -1843,6 +1844,14 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
       log64 EVT_SETTLED q (← loadU64 cData CfgOff.extOpen) (← loadU64 cData CfgOff.extCap) slot
       pure true
 
+/-- v7 (council track-programs-r2): a tranche takes money only on a PV vault WITHOUT a withdraw delay. With a delay the
+    launched batch waits in PV's queue, and upstream Op 9 lets anybody settle a matured queue at the moment they pick
+    (below the leavers' value while part of it is posPnl): the leavers lose what the others keep. Without a delay nothing is ever queued in
+    PV (`handleLaunchBatch`), so there is nothing to settle; the wait is this program's own `withdrawDelay`. A tranche
+    that already sits on a vault with a delay can still pay its exits, with that risk, but takes no deposit. -/
+@[noinline] def requireNoQueue (vData : Ptr) : SolanaM Unit := do
+  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) == 0) TErr.queuedVault
+
 /-- After a CPI that changes the receipt: record its state as the expected one. -/
 @[noinline] def recordPvState (cData rData : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.recExp   (← loadU64 rData PercolatorVault.PvRecOff.shares)
@@ -2182,7 +2191,7 @@ def cpiPvAny (pvProg tail : AccountView) (cnt : UInt64) (op : UInt8) (a1 a2 : UI
     `12. cashTok` (v6: a classic SPL quote account owned by the PDA, no delegate, no close authority, not native; the
     pinned account settled-by-others cash is collected in).
     Ix data (56 B): `[0, bump, pad×6, seniorTargetBps, juniorMinBps, withdrawDelay, exitWindow, launchEvery, launchWindow]`.
-    Floors: `withdrawDelay >= PV delay`, `withdrawDelay > PV lockup` (every batch leaves a deposit window),
+    The PV vault must have no withdraw delay (1116, `requireNoQueue`). Floors: `withdrawDelay >= PV delay`, `withdrawDelay > PV lockup` (every batch leaves a deposit window),
     `1 <= exitWindow <= withdrawDelay`, `1 <= launchWindow < launchEvery` (v6, r5 LOW: a window equal to the period
     would let a launch happen at any slot). -/
 def handleInitTranche (input : Ptr) : SolanaM Unit := do
@@ -2218,6 +2227,7 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   -- the PV vault: Toly's, owned by pvProg, bound to this Core and dex
   PercolatorVault.checkPvVault vault (AccountView.keyPtr pvProg)
   let vData := AccountView.dataPtr vault
+  requireNoQueue vData
   requireKeyEq (vData + PercolatorVault.PvOff.percProg) (AccountView.keyPtr percProg) TErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.dex) (AccountView.keyPtr dex) TErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) (AccountView.keyPtr pfl) TErr.pvMismatch
@@ -2387,6 +2397,7 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   let pData := AccountView.dataPtr vaultPfl
   let slot ← getSlot
   let _r ← checkPvState cData rData slot
+  requireNoQueue vData
   -- the deposit gate (theorem `deposit_gate_keeps_lockup`)
   if (← loadU64 cData CfgOff.batchActive) == 1 then
     let lockup ← loadU64 vData PercolatorVault.PvOff.lockupSlots
@@ -2800,9 +2811,11 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   let u23 := if u2 > u3 then u2 else u3
   let unlock := if u1 > u23 then u1 else u23
   let bump ← loadU8 cData CfgOff.pdaBump
-  cpiPvAny pvProg vault (n - 4) 5 tkt 0 (AccountView.keyPtr cfg) bump
+  -- v7: no PV request on a vault without a delay, so its queue stays empty; the batch is kept here
+  if pvDelay > 0 then
+    cpiPvAny pvProg vault (n - 4) 5 tkt 0 (AccountView.keyPtr cfg) bump
   recordPvState cData rData
-  SolanaM.require ((← loadU64 cData CfgOff.pvQueued) == tkt) TErr.pvStateMismatch
+  SolanaM.require ((← loadU64 cData CfgOff.pvQueued) == (if pvDelay > 0 then tkt else 0)) TErr.pvStateMismatch
   let open_ ← loadU64 cData CfgOff.launchedOpen
   storeU64 cData CfgOff.batchActive 1
   storeU64 cData CfgOff.batchLaunchSeq (← loadU64 cData CfgOff.ticketSeq)
@@ -2859,7 +2872,8 @@ def handleCloseBatch (input : Ptr) : SolanaM Unit := do
     let live ← mulDiv64 pend cap (← loadU64 vData PercolatorVault.PvOff.totalShares)
     SolanaM.require ((← loadU64 rData PercolatorVault.PvRecOff.exitCapPayout) >= live) TErr.forfeitOpen
   let bump ← loadU8 cData CfgOff.pdaBump
-  cpiPv pvProg vault 3 6 0 0 (AccountView.keyPtr cfg) bump
+  if pend > 0 || (← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) > 0 then
+    cpiPv pvProg vault 3 6 0 0 (AccountView.keyPtr cfg) bump
   recordPvState cData (AccountView.dataPtr receipt)
   storeU64 cData CfgOff.batchActive 0
   storeU64 cData CfgOff.batchEligible 0
@@ -2877,7 +2891,9 @@ def handleCloseBatch (input : Ptr) : SolanaM Unit := do
     Accounts (>= 16): `0. cfg (W)`, `1. ticket (W)`, `2. ownerWallet (W)` (rent refund; the ticket owner; signer when
     required), `3. shareMint` (the ticket's class), `4. pvProg`, then the PV withdraw list (Toly's `pvWithdraw`): `vault,
     receipt, tranchePda (owner, W), destTok (W; token owner = ticket owner), dex, vaultPfl, vaultAuth, mint, dexVault,
-    tokProg, percProg, legs / ammCtx / feeds`. Ix data: `[4]` or `[4, maxShares:u64]` (0 = the whole ticket). -/
+    tokProg, percProg, legs / ammCtx / feeds`. Ix data: `[4]`, `[4, maxShares:u64]` (0 = the whole ticket)
+    or `[4, maxShares:u64, minOut:u64]` (v7: 1009 when less would be paid).
+    On a PV vault without a delay (v7, the only kind that takes deposits) PV pays the live value and the owner always signs. -/
 def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 16 && ix.len >= 1) Err.invalidInstructionData
@@ -2944,7 +2960,7 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let pend ← loadU64 rData PercolatorVault.PvRecOff.pendingWithdrawShares
   let exitCap ← loadU64 rData PercolatorVault.PvRecOff.exitCapPayout
   let snap := (← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) > 0
-  SolanaM.require (pend > 0 && x <= pend) TErr.queueShort
+  SolanaM.require (!snap || (pend > 0 && x <= pend)) TErr.queueShort
   -- PV's payout for the burn (`pvPayNat`), the same formula PV applies in this transaction
   let live ← mulDiv64 x cap totSh
   let capLim ← if snap then mulDiv64 x exitCap pend else pure live
@@ -2963,6 +2979,8 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let paid := (← tokAmount destTok) - preDest
   -- exactly PV's payout for the ticket's own shares
   SolanaM.require (paid == expected) TErr.navMismatch
+  let minOut ← if ix.len >= 17 then loadU64 ix.ptr 9 else pure 0
+  SolanaM.require (paid >= minOut) TErr.slippage
   recordPvState cData rData
   storeU64 cData CfgOff.tktPv (← checkedSub64 (← loadU64 cData CfgOff.tktPv) x)
   storeU64 t TktOff.pvShares (b - x)
