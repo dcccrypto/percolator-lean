@@ -5,7 +5,7 @@ L1604BIT3	1604	BIT	|||	&&&	a5dfd14cf68bfe96	KILLED	ex:EX.guardian-one-word-2	kil
 L1606CMP1	1606	CMP	>=	>	6c3121be5683d5ad	KILLED	id:ID.relay-init-mode1	killed by the id run
 L1606CMP2	1606	CMP	<=	<	79052b860c79e70f	KILLED	id:ID.init1-min-fund-dt-half-staleness	killed by the id run
 L1606LOG1	1606	LOG	&&	||	ac7a8cd7c08e02ba	KILLED	id:ID.init1-min-fund-dt-0	killed by the id run
-L1606SHF1	1606	SHF	1	17	3741b8e9c0f70a04	KILLED	main:U4.conservation-end	killed by the main run
+L1606SHF1	1606	SHF	1	17	3741b8e9c0f70a04	KILLED	main:U4.conservation-end	killed by the main run: fatal simulation failure (no FAIL row); U4.conservation-end is the last row that passed before it
 L1608CST1	1608	CST	0x8000000	0x8000001	22dd2ea17935f614	KILLED	cm:CM.carry-cap-at-max-units	killed by the cm run
 L1610MUL1	1610	MUL	*	+	8fe6f2e397fce6ea	KERNEL	-	theorem at line 1656: Tactic `decide` proved that the proposition
 L1615CST1	1615	CST	256	257	6c79a48f36c0bd8d	KERNEL	-	theorem at line 1642: Type mismatch
@@ -264,7 +264,7 @@ L2118REQ1	2118	REQ	SolanaM.require (idx < (← loadU64 g RootOff.count)) RErr.no
 L2118CMP1	2118	CMP	<	<=	e4b712b48293bc69	KILLED	id:ID.init-root-idx-at-count	killed by the id run
 L2119ARI1	2119	ARI	+	-	9f4ebc910f0164d7	KILLED	id:ID.relay-init-R0	killed by the id run
 L2119ARI2	2119	ARI	+	-	938d3141fcc3abfe	KILLED	id:ID.relay-init-R1	killed by the id run
-L2119MUL1	2119	MUL	*	+	ca7c36fc7e399b9d	KILLED	main:F1.feed-not-ours	killed by the main run
+L2119MUL1	2119	MUL	*	+	ca7c36fc7e399b9d	KILLED	main:F1.feed-not-ours	killed by the main run: fatal simulation failure (no FAIL row); F1.feed-not-ours is the last row that passed before it
 L2120ARI1	2120	ARI	+	-	f5237ed9dce457f8	KILLED	id:ID.relay-init-R0	killed by the id run
 L2121ARI1	2121	ARI	+	-	a677c87f991a461e	EQUIVALENT	-	no-op: EntOff.feedAccount = 0, so `e + EntOff.feedAccount` -> `e - EntOff.feedAccount` is the same address (ELF sha256 6ac8fe…: same as the unmutated build up to reordering of independent instructions)
 L2121ARI2	2121	ARI	+	-	992f2734ced38ef9	KILLED	id:ID.relay-init-R0	killed by the id run
@@ -395,7 +395,7 @@ L2289REQ1	2289	REQ	SolanaM.require (multBps <= 100 * BPS_DEN && minFundDt <= 72	
 L2289CMP1	2289	CMP	<=	<	7755586fd9d305ea	KILLED	id:ID.init-boundaries-land	killed by the id run
 L2289CMP2	2289	CMP	<=	<	f5b9b61c9859ce0a	KILLED	id:ID.init-boundaries-land	killed by the id run
 L2289LOG1	2289	LOG	&&	||	7d5f48c7c18bd5ec	KILLED	id:ID.init-mult-1000001	killed by the id run
-L2289MUL1	2289	MUL	*	+	4db87b52e635dd81	KILLED	main:FR-I1.market-not-bound-to-pda	killed by the main run
+L2289MUL1	2289	MUL	*	+	4db87b52e635dd81	KILLED	main:FR-I1.market-not-bound-to-pda	killed by the main run: fatal simulation failure (no FAIL row); FR-I1.market-not-bound-to-pda is the last row that passed before it
 L2290NEG1	2290	NEG	!	(deleted)	967598256236453c	KILLED	id:ID.relay-init-R0	killed by the id run
 L2290ARI1	2290	ARI	+	-	64be282450f6e6ab	KILLED	id:ID.relay-init-R0	killed by the id run
 L2291REQ1	2291	REQ	SolanaM.require (sourceType != OracleAdapter.FEED_PYTH_V2 ||	(deleted)	f901fba6be4aa542	KILLED	id:ID.init-pyth-no-feed-id	killed by the id run
@@ -465,15 +465,15 @@ L2374REQ1	2374	REQ	SolanaM.require (c <= maxC) RErr.wideConf	(deleted)	c358e247c
 L2374CMP1	2374	CMP	<=	<	1afef00407d5c4b8	KILLED	id:ID.push-conf-at-limit	killed by the id run
 L2379DRP1	2379	DRP	checkedAdd64 (← loadU64 cData CfgOff.pushCount) 1	pure (← loadU64 cData CfgOff.pushCount)	3b7b0f87a761fd74	KILLED	main:P1.push-writes-source-exactly	killed by the main run
 L2387REQ1	2387	REQ	SolanaM.require (n >= 2 && ix.len >= 2) Err.invalidInstructi	(deleted)	6e091df9e19349ce	KILLED	id:ID.halt-ix-too-short	killed by the id run
-L2387CMP1	2387	CMP	>=	>	1e3c8b2358083d27	KILLED	id:ID.push-source-feed-id-changed	killed by the id run
-L2387CMP2	2387	CMP	>=	>	ecac09cb1a39216d	KILLED	id:ID.push-source-feed-id-changed	killed by the id run
+L2387CMP1	2387	CMP	>=	>	1e3c8b2358083d27	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
+L2387CMP2	2387	CMP	>=	>	ecac09cb1a39216d	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
 L2387LOG1	2387	LOG	&&	||	21808c5d3890e6c8	KILLED	id:ID.halt-ix-too-short	killed by the id run
 L2390REQ1	2390	REQ	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAc	(deleted)	a4f77cb81effe504	KILLED	id:ID.halt-cfg-readonly	killed by the id run
 L2391GRD1	2391	GRD	checkCfg cfg progId	(deleted)	6642bb8120a923e1	KILLED	id:ID.halt-cfg-foreign-owner	killed by the id run
 L2393REQ1	2393	REQ	SolanaM.require (← AccountView.isSigner guardian) Err.missin	(deleted)	2e4b0da8847855ac	KILLED	id:ID.halt-guardian-not-signer	killed by the id run
-L2394ARI1	2394	ARI	+	-	95ad8df015ae5639	KILLED	id:ID.push-source-feed-id-changed	killed by the id run
+L2394ARI1	2394	ARI	+	-	95ad8df015ae5639	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
 L2396REQ1	2396	REQ	SolanaM.require (h <= 1) RErr.badParams	(deleted)	9352c5c8e2c8ae6b	KILLED	id:ID.halt-value-2	killed by the id run
-L2396CMP1	2396	CMP	<=	<	38b7c450fbd6fff1	KILLED	id:ID.push-source-feed-id-changed	killed by the id run
+L2396CMP1	2396	CMP	<=	<	38b7c450fbd6fff1	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
 L2405ARI1	2405	ARI	+	-	f9cfe7d4b4826552	KILLED	id:ID.crank-baseline	killed by the id run
 L2406ARI1	2406	ARI	+	-	2cbd1163296396b3	INVALID	-	lean-svm: s each outlined call its own (reused) frame, so such an access may hit a different stack slot (keep stack accesses at compiler-boundable offsets inside their stackAlloc buffer, or remove @[noinline]) 
 L2411ARI1	2411	ARI	+	-	094a70a6caf84e01	KILLED	id:ID.crank-baseline	killed by the id run
@@ -490,15 +490,15 @@ L2438IFT1	2438	IFT	alphaBps == 0	true	e7eef820e78f2f74	KILLED	main:FR-EW1.halved
 L2438CMP1	2438	CMP	==	!=	5a077c858cbeba15	KILLED	main:FR-U1.too-soon-held	killed by the main run
 L2440ARI1	2440	ARI	+	-	758447d33135b323	KILLED	main:FR-EW1.halved-tracking-held	killed by the main run
 L2441IFF1	2441	IFF	prevEwma > 0 && (← loadU32 cData CfgOff.ewmaTag) == tag	false	dbc87306d61ef207	KILLED	cm:CM.ewma-same-slot-reuse	killed by the cm run
-L2441IFT1	2441	IFT	prevEwma > 0 && (← loadU32 cData CfgOff.ewmaTag) == tag	true	b1721129c04eda2c	KILLED	main:FR-HT1.conservation	killed by the main run
+L2441IFT1	2441	IFT	prevEwma > 0 && (← loadU32 cData CfgOff.ewmaTag) == tag	true	b1721129c04eda2c	KILLED	main:FR-HT1.conservation	killed by the main run: fatal simulation failure (no FAIL row); FR-HT1.conservation is the last row that passed before it
 L2441CMP1	2441	CMP	>	>=	31237f55006ae855	KILLED	cm:CM.forged.ewma-zero-tag-now	killed by the cm run
 L2441CMP2	2441	CMP	==	!=	d4f926b182607d77	KILLED	main:FR-EW1.halved-tracking-held	killed by the main run
 L2441LOG1	2441	LOG	&&	||	23e11e3afa8b1aa3	KILLED	main:FR-EW1.halved-tracking-held	killed by the main run
 L2443IFF1	2443	IFF	maxDevBps > 0 && prevEwma > 0	false	17a0c4152e333f9b	KILLED	main:FR-E1.outlier-clamp	killed by the main run
-L2443IFT1	2443	IFT	maxDevBps > 0 && prevEwma > 0	true	f00ad5ca61bd2412	KILLED	main:FR-HT1.conservation	killed by the main run
+L2443IFT1	2443	IFT	maxDevBps > 0 && prevEwma > 0	true	f00ad5ca61bd2412	KILLED	main:FR-HT1.conservation	killed by the main run: fatal simulation failure (no FAIL row); FR-HT1.conservation is the last row that passed before it
 L2443CMP1	2443	CMP	>	>=	7379e61c6a17f8f6	KILLED	cm:CM.ewma-maxdev-0-no-clamp	killed by the cm run
-L2443CMP2	2443	CMP	>	>=	92ea3ec106859eb8	KILLED	main:FR-HT1.conservation	killed by the main run
-L2443LOG1	2443	LOG	&&	||	f7c47fa5eacaa170	KILLED	main:FR-HT1.conservation	killed by the main run
+L2443CMP2	2443	CMP	>	>=	92ea3ec106859eb8	KILLED	main:FR-HT1.conservation	killed by the main run: fatal simulation failure (no FAIL row); FR-HT1.conservation is the last row that passed before it
+L2443LOG1	2443	LOG	&&	||	f7c47fa5eacaa170	KILLED	main:FR-HT1.conservation	killed by the main run: fatal simulation failure (no FAIL row); FR-HT1.conservation is the last row that passed before it
 L2444MDC1	2444	MDC	mulDiv64Ceil	mulDiv64	f94eb692a58524ef	KILLED	ex:EX.ewma-clamp-ceil-inexact	killed by the ex run
 L2445IFF1	2445	IFF	rawP > prevEwma	false	75f8a258651581ce	KILLED	main:FR-EW1.halved-tracking-held	killed by the main run
 L2445IFT1	2445	IFT	rawP > prevEwma	true	ca87e725ab523986	KILLED	cm:CM.ewma-clamp-down	killed by the cm run
@@ -540,7 +540,7 @@ L2465BIT1	2465	BIT	&&&	|||	ff6b133dabd185e5	KILLED	main:FR-S1.M1-size-exact	kill
 L2465SHF1	2465	SHF	16	32	72556654798fdb91	KILLED	main:FR-C2.budget-reserved	killed by the main run
 L2466BIT1	2466	BIT	&&&	|||	c693745f8f54c942	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run
 L2467MUL1	2467	MUL	*	+	138a04325b1a7daf	KILLED	main:FR-C1.K0-carry-exact	killed by the main run
-L2467BIT1	2467	BIT	&&&	|||	b302aac5c4584d47	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run
+L2467BIT1	2467	BIT	&&&	|||	b302aac5c4584d47	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run: fatal simulation failure (no FAIL row); FR-C1.Z1-empty-no-funding is the last row that passed before it
 L2467SHF1	2467	SHF	32	48	8259d1280705eb83	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
 L2468CMP1	2468	CMP	>=	>	5a5f9601d529290d	EQUIVALENT	-	`stored >= PREM_ZERO` -> `>` differs only at stored == PREM_ZERO: premAbs = 0 either way, premAvg = 0 (avgPremU64 returns p0 = 0 or mulDiv64 0 _ _ = 0), mag = 0; head (0, min(0 + base, cap)), mutant takes `base >= 0` -> (0, min(base - 0, cap)): same
 L2469IFF1	2469	IFF	premPos	false	962a62ac705bdb0f	KILLED	main:FR-S1.M1-size-exact	killed by the main run
@@ -558,7 +558,7 @@ L2472IFF1	2472	IFF	premPos	false	1a8aeda47f7d3de0	KILLED	main:FR-S1.M1-size-exac
 L2472IFT1	2472	IFT	premPos	true	7b86044b7782864e	KILLED	main:FR-S2.M1-size-exact	killed by the main run
 L2473ARI1	2473	ARI	+	-	90b4b005a3f454cc	KILLED	main:FR-B1.base-interest	killed by the main run
 L2474IFF1	2474	IFF	r < cap	false	f216d3a0fbab81d3	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run
-L2474IFT1	2474	IFT	r < cap	true	68fdd22992ded849	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run
+L2474IFT1	2474	IFT	r < cap	true	68fdd22992ded849	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run: fatal simulation failure (no FAIL row); FR-C1.Z1-empty-no-funding is the last row that passed before it
 L2474CMP1	2474	CMP	<	<=	b91c3d8cbb941ad1	EQUIVALENT	-	cap `r < cap` -> `<=` differs only at r == cap: same value (positive-premium branch)
 L2475IFF1	2475	IFF	base >= mag	false	42512e5bbb8abf44	KILLED	cm:CM.rate-neg-base-covers	killed by the cm run
 L2475IFT1	2475	IFT	base >= mag	true	5b8de66cc3711a14	KILLED	main:FR-S2.M1-size-exact	killed by the main run
@@ -648,19 +648,19 @@ L2543LOG3	2543	LOG	&&	||	6aecd393d29f8ef4	KILLED	cm:CM.forged.isempty-short-basi
 L2546IFF1	2546	IFF	curSlot > lastSlot	false	109917ccab8dd82a	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run
 L2546IFT1	2546	IFT	curSlot > lastSlot	true	74241bb2be36ff08	KILLED	cm:CM.forged.last-oracle-slot-ahead	killed by the cm run
 L2546CMP1	2546	CMP	>	>=	a1123eb861776b54	EQUIVALENT	-	`curSlot > lastSlot` -> `>=` differs only at curSlot == lastSlot, where curSlot - lastSlot = 0 = the else value
-L2546ARI1	2546	ARI	-	+	2deb572021e28109	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run
+L2546ARI1	2546	ARI	-	+	2deb572021e28109	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run: fatal simulation failure (no FAIL row); FR-NO1.flat-nothing-owed-lands is the last row that passed before it
 L2548CMP1	2548	CMP	==	!=	1091c3db1558aec6	KILLED	main:FR-C2.budget-reserved	killed by the main run
 L2548CMP2	2548	CMP	>	>=	06ff126802da640a	KILLED	cm:CM.forged.max-move-1-next-slot	killed by the cm run
 L2548LOG1	2548	LOG	&&	||	0320244ca0a65aaf	KILLED	main:FR-C2.budget-reserved	killed by the main run
-L2548ARI1	2548	ARI	+	-	9dd989a9fbd7ef1f	KILLED	main:FR-SS2.bundled-user-tx-survives	killed by the main run
-L2549IFF1	2549	IFF	halved	false	83c65ddfcb214238	KILLED	main:FR-SS2.bundled-user-tx-survives	killed by the main run
+L2548ARI1	2548	ARI	+	-	9dd989a9fbd7ef1f	KILLED	main:FR-SS2.bundled-user-tx-survives	killed by the main run: fatal simulation failure (no FAIL row); FR-SS2.bundled-user-tx-survives is the last row that passed before it
+L2549IFF1	2549	IFF	halved	false	83c65ddfcb214238	KILLED	main:FR-SS2.bundled-user-tx-survives	killed by the main run: fatal simulation failure (no FAIL row); FR-SS2.bundled-user-tx-survives is the last row that passed before it
 L2549IFT1	2549	IFT	halved	true	32434883ac60eeb9	KILLED	main:FR-C2.budget-reserved	killed by the main run
 L2549SHF1	2549	SHF	1	17	45a755f11beaccfe	KILLED	main:FR-HH2.halved-landing-adds-no-whole-unit	killed by the main run
-L2550MDC1	2550	MDC	mulDiv64	mulDiv64Ceil	c683ed60384c0eee	KILLED	main:FR-SS2.bundled-user-tx-survives	killed by the main run
+L2550MDC1	2550	MDC	mulDiv64	mulDiv64Ceil	c683ed60384c0eee	KILLED	main:FR-SS2.bundled-user-tx-survives	killed by the main run: fatal simulation failure (no FAIL row); FR-SS2.bundled-user-tx-survives is the last row that passed before it
 L2551MUL1	2551	MUL	*	+	b237179aae13336d	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
-L2551BIT1	2551	BIT	&&&	|||	393cc4611976bc6d	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run
+L2551BIT1	2551	BIT	&&&	|||	393cc4611976bc6d	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run: fatal simulation failure (no FAIL row); FR-C1.Z1-empty-no-funding is the last row that passed before it
 L2551SHF1	2551	SHF	32	48	2873f91b5dad0f08	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
-L2552IFF1	2552	IFF	dt < SLOTS_PER_8H * 10	false	61cad1f332beb833	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run
+L2552IFF1	2552	IFF	dt < SLOTS_PER_8H * 10	false	61cad1f332beb833	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run: fatal simulation failure (no FAIL row); FR-NO1.flat-nothing-owed-lands is the last row that passed before it
 L2552IFT1	2552	IFT	dt < SLOTS_PER_8H * 10	true	422057eb6ddd50dd	KILLED	cm:CM.dt-past-ten-8h-windows	killed by the cm run
 L2552CMP1	2552	CMP	<	<=	b807678c42a38055	EQUIVALENT	-	dtCap `dt < 720000` -> `<=` differs only at dt == 720000: same value
 L2552MUL1	2552	MUL	*	+	b7700cb209d71c0c	KILLED	ex:EX.dt-100k-funding-window	killed by the ex run
@@ -668,9 +668,9 @@ L2552MUL2	2552	MUL	*	+	5b79839543a34a52	KILLED	cm:CM.dt-past-ten-8h-windows	kill
 L2553IFF1	2553	IFF	dtCap == 0	false	659e8472156ba54c	EQUIVALENT	-	pCap `if dtCap == 0 then 0` -> always mulDiv64: with dtCap == 0 the factor maxFundE6 * 0 is 0 and LeanSVM mulDiv64 returns 0 for a zero factor (denominator POS_SCALE * SLOTS_PER_8H is a nonzero constant, so its require passes)
 L2553IFT1	2553	IFT	dtCap == 0	true	68a38ac9ea826d38	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
 L2553CMP1	2553	CMP	==	!=	435a0d08657c5c5b	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
-L2553MDC1	2553	MDC	mulDiv64	mulDiv64Ceil	89b6795e0488407f	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run
+L2553MDC1	2553	MDC	mulDiv64	mulDiv64Ceil	89b6795e0488407f	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run: fatal simulation failure (no FAIL row); FR-C1.Z1-empty-no-funding is the last row that passed before it
 L2553MUL1	2553	MUL	*	+	99bb4a390ac77700	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
-L2553MUL2	2553	MUL	*	+	add0ee939f4f6229	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run
+L2553MUL2	2553	MUL	*	+	add0ee939f4f6229	KILLED	main:FR-C1.Z1-empty-no-funding	killed by the main run: fatal simulation failure (no FAIL row); FR-C1.Z1-empty-no-funding is the last row that passed before it
 L2556IFF1	2556	IFF	holdDt < SLOTS_PER_8H * 10	false	744d9d5fd3efe8ab	KILLED	main:FR-B0R.every-crank-exact	killed by the main run
 L2556IFT1	2556	IFT	holdDt < SLOTS_PER_8H * 10	true	c65a6e0626fd829f	KILLED	cm:CM.forged.staleness-over-dt-cap	killed by the cm run
 L2556CMP1	2556	CMP	<	<=	f7f9f90914fdbc8f	EQUIVALENT	-	holdCap `holdDt < 720000` -> `<=` differs only at holdDt == 720000: same value
@@ -691,7 +691,7 @@ L2564CMP1	2564	CMP	!=	==	f17d671affe5387f	KILLED	main:FR-NO2.flat-paying-crank-l
 L2564CMP2	2564	CMP	!=	==	cc839f8ea10f694c	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
 L2564LOG1	2564	LOG	&&	||	803f3c5aa9166dc6	KILLED	main:FR-NO2.Z1-empty-crank-lands	killed by the main run
 L2564LOG2	2564	LOG	&&	||	171d0d6c812ca555	KILLED	main:FR-NO2.Z1-empty-crank-lands	killed by the main run
-L2565MUL1	2565	MUL	*	+	e97cbf24a7383d25	KILLED	main:FR-S1.premium-built	killed by the main run
+L2565MUL1	2565	MUL	*	+	e97cbf24a7383d25	KILLED	main:FR-S1.premium-built	killed by the main run: fatal simulation failure (no FAIL row); FR-S1.premium-built is the last row that passed before it
 L2566IFF1	2566	IFF	accrues	false	a2d23c4563c8f3c6	KILLED	main:FR-S1.M1-size-exact	killed by the main run
 L2566IFT1	2566	IFT	accrues	true	88eb5c7f734a565d	KILLED	main:FR-NO2.Z1-empty-crank-lands	killed by the main run
 L2566MDC1	2566	MDC	mulDiv64	mulDiv64Ceil	bdfa617701ed4f80	KILLED	main:FR-NO3.moving-zero-pay-crank-lands	killed by the main run
@@ -727,7 +727,7 @@ L2581ARI1	2581	ARI	-	+	5a3dbcc6ac9a2963	KILLED	main:FR-RB1.crank-within-core-cap
 L2582IFF1	2582	IFF	remBudget == 0	false	ebb4311aae9373b0	EQUIVALENT	-	maxFundDelta `if remBudget == 0 then 0` -> always pCap: at remBudget == 0, fundCap = (if pCap < 0 then pCap else 0) = 0 = min(0, 0)
 L2582IFT1	2582	IFT	remBudget == 0	true	335753fc02551f5d	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
 L2582CMP1	2582	CMP	==	!=	e4be404e8e895202	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
-L2583IFF1	2583	IFF	maxFundDelta < remBudget	false	c9bda11ad03f75e8	KILLED	main:FR-HH1.halved-landing-adds-no-whole-unit	killed by the main run
+L2583IFF1	2583	IFF	maxFundDelta < remBudget	false	c9bda11ad03f75e8	KILLED	main:FR-HH1.halved-landing-adds-no-whole-unit	killed by the main run: fatal simulation failure (no FAIL row); FR-HH1.halved-landing-adds-no-whole-unit is the last row that passed before it
 L2583IFT1	2583	IFT	maxFundDelta < remBudget	true	79a780e793f7cf85	KILLED	main:FR-RB2.crank-within-core-cap	killed by the main run
 L2583CMP1	2583	CMP	<	<=	aac021dace0d9077	EQUIVALENT	-	fundCap `maxFundDelta < remBudget` -> `<=` differs only at equality: same value
 L2585IFF1	2585	IFF	active	false	a3e6105ad89adb20	KILLED	main:FR-S1.K0-carry-exact	killed by the main run
@@ -751,7 +751,7 @@ L2595CMP1	2595	CMP	==	!=	a126c951ff430001	KILLED	main:FR-NO3.moving-zero-pay-cra
 L2595CMP2	2595	CMP	!=	==	d3c576b82c5c4d29	KILLED	main:FR-NO1.flat-nothing-owed-lands	killed by the main run
 L2595LOG1	2595	LOG	&&	||	61669373a5964e56	KILLED	main:FR-U1.too-soon-held	killed by the main run
 L2595NEG1	2595	NEG	!	(deleted)	984689d217454080	KILLED	main:FR-U1.too-soon-held	killed by the main run
-L2600DRP1	2600	DRP	checkedAdd64 (← loadU64 cData CfgOff.crankCount) 1	pure (← loadU64 cData CfgOff.crankCount)	a3cc706358f43b2b	KILLED	main:U4.conservation-end	killed by the main run
+L2600DRP1	2600	DRP	checkedAdd64 (← loadU64 cData CfgOff.crankCount) 1	pure (← loadU64 cData CfgOff.crankCount)	a3cc706358f43b2b	KILLED	main:U4.conservation-end	killed by the main run: fatal simulation failure (no FAIL row); U4.conservation-end is the last row that passed before it
 L2603IFF1	2603	IFF	active	false	c4110cdaf49e96ff	KILLED	main:FR-K2.carry-direction	killed by the main run
 L2603IFT1	2603	IFT	active	true	b9f7a1b32e037ced	KILLED	cm:CM.empty-market-carry-sign-cleared	killed by the cm run
 L2604DRP1	2604	DRP	checkedAdd64 (← loadU64 cData CfgOff.cumFundE6) fundE6	pure (← loadU64 cData CfgOff.cumFundE6)	7f3b7748b507a7e7	KILLED	main:FR-NO2.flat-paying-crank-lands	killed by the main run
@@ -814,7 +814,7 @@ L2696REQ1	2696	REQ	SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) (g 
 L2696ARI1	2696	ARI	+	-	ac2da84300ae2b21	KILLED	id:ID.reg-keypair-pyth	killed by the id run
 L2697ARI1	2697	ARI	+	-	4327f683ae65bfbf	INVALID	-	lean-svm: .FML2697ARI1.dispatch: Companions.Variants.FML2697ARI1.handleRegisterSource: LeanSVM.CPI.zeroWords: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v8 + 0], v6, LeanSVM.Compiler.SpillVal.unknown 
 L2697ARI2	2697	ARI	+	-	66c8dc41688837f3	INVALID	-	lean-svm: .FML2697ARI2.dispatch: Companions.Variants.FML2697ARI2.handleRegisterSource: LeanSVM.CPI.zeroWords: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v8 + 0], v6, LeanSVM.Compiler.SpillVal.unknown 
-L2697MUL1	2697	MUL	*	+	98e5bc621c99b4e0	KILLED	main:F1.feed-not-ours	killed by the main run
+L2697MUL1	2697	MUL	*	+	98e5bc621c99b4e0	KILLED	main:F1.feed-not-ours	killed by the main run: fatal simulation failure (no FAIL row); F1.feed-not-ours is the last row that passed before it
 L2698SHF1	2698	SHF	3	19	9e5ee470f6da5304	KILLED	ex:EX.forged.register-dirty-entry-zeroed	killed by the ex run
 L2699ARI1	2699	ARI	+	-	65c88f74a41e3904	EQUIVALENT	-	no-op: EntOff.feedAccount = 0, so `e + EntOff.feedAccount` -> `e - EntOff.feedAccount` is the same address (ELF sha256 equal to other no-op mutants)
 L2700ARI1	2700	ARI	+	-	34706bacbdc5a7ca	KILLED	id:ID.register-src0	killed by the id run
@@ -857,7 +857,7 @@ L2723ARI1	2723	ARI	+	-	aefad049a84a2bbb	EQUIVALENT	-	unreachable: the Chainlink 
 L2723ARI2	2723	ARI	+	-	b0f3a793328f6e25	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
 L2724ARI1	2724	ARI	+	-	7b6ddd0a22f8780a	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
 L2724ARI2	2724	ARI	+	-	d7d21a651d40bbc3	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
-L2728ARI1	2728	ARI	+	-	4ea2258323743b97	KILLED	id:ID.reg-keypair-pyth	killed by the id run
+L2728ARI1	2728	ARI	+	-	4ea2258323743b97	KILLED	id:ID.reg-keypair-pyth	killed by the id-batch run (batch driver table; the runner has no row yet)
 L2736REQ1	2736	REQ	SolanaM.require (n >= 2 && ix.len >= 2) Err.invalidInstructi	(deleted)	f9500a2e089ed1b1	KILLED	id:ID.retire-ix-too-short	killed by the id run
 L2736CMP1	2736	CMP	>=	>	547bbadd5a03c86a	KILLED	id:ID.retire-root-readonly	killed by the id run
 L2736CMP2	2736	CMP	>=	>	fef4bd9fc1cc2adf	KILLED	id:ID.retire-root-readonly	killed by the id run
@@ -880,7 +880,7 @@ L2754CMP1	2754	CMP	==	!=	9704470eb0f7ad55	KILLED	id:ID.root-fresh-path	killed by
 L2755IFF1	2755	IFF	op == 1	false	865753c96d73730d	KILLED	id:ID.push-entry0	killed by the id run
 L2755IFT1	2755	IFT	op == 1	true	974f62994542be69	KILLED	id:ID.root-fresh-path	killed by the id run
 L2755CMP1	2755	CMP	==	!=	1d4d192e858b2c6c	KILLED	id:ID.root-fresh-path	killed by the id run
-L2756IFF1	2756	IFF	op == 2	false	4deb6d9694ea898c	KILLED	id:ID.push-source-feed-id-changed	killed by the id run
+L2756IFF1	2756	IFF	op == 2	false	4deb6d9694ea898c	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
 L2756IFT1	2756	IFT	op == 2	true	05737dfeb5170c12	KILLED	id:ID.root-fresh-path	killed by the id run
 L2756CMP1	2756	CMP	==	!=	5a79f8124bea1307	KILLED	id:ID.root-fresh-path	killed by the id run
 L2757IFF1	2757	IFF	op == 3	false	ce0b18dca76ce502	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run

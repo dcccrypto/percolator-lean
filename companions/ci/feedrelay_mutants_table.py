@@ -21,7 +21,9 @@ build = {}
 for l in open(mut + '/results.tsv'):
     f = l.rstrip('\n').split('\t')
     if len(f) >= 3 and f[1] == 'build': build[f[0]] = (f[2], f[3] if len(f) > 3 else '')
-kills = {}; surv = {}   # id -> {suite: (row)}
+kills = {}; surv = {}   # id -> {suite: row}
+fatal = set()           # (id, suite) whose kill is a fatal simulation failure: `row` is then the last row that PASSED before it
+named = {}              # (id, suite) -> a real FAIL row, when some run of that suite has one
 def fam(row): return row
 for suite, path in stages:
     if not os.path.exists(path): continue   # a stage that has not run yet
@@ -35,6 +37,8 @@ for suite, path in stages:
             row = m.group(1) if m else d
             row = row.rstrip(':')
             if re.match(r'(FR-CAP(?:60)?|FR-HZ\d+|FALL\d*)\.', row): continue   # timing-class rows are flaky under campaign load (they 'killed' mutants whose ELF is byte-identical to the head; FR-HZ0 asserts a landing gap of 11..13 slots): never a kill
+            if not m: named.setdefault((f[0], s), row)
+            elif s not in kills.get(f[0], {}): fatal.add((f[0], s))
             kills.setdefault(f[0], {}).setdefault(s, row)
 for suite, path in batch:
     for l in open(path):
@@ -55,10 +59,12 @@ for r in rows:
     elif st == 'INVALID': out.append(r + ['INVALID', '-', det or 'does not build'])
     elif st == 'BUILT':
         k = kills.get(mid, {})
-        s = next((x for x in order if x in k), None)
+        # a suite with a FAIL row is preferred over one that only failed fatally
+        s = next((x for x in order if x in k and ((mid, x) not in fatal or (mid, x) in named)), None) or next((x for x in order if x in k), None)
         if s:
-            row = k[s]; suite = s.replace('-batch', '')
-            out.append(r + ['KILLED', f'{suite}:{row}', f'killed by the {s} run' + (' (batch driver table; the runner has no row yet)' if s.endswith('-batch') else '')])
+            row = named.get((mid, s), k[s]); suite = s.replace('-batch', '')
+            why = f'killed by the {s} run' if (mid, s) not in fatal or (mid, s) in named else f'killed by the {s} run: fatal simulation failure (no FAIL row); {row} is the last row that passed before it'
+            out.append(r + ['KILLED', f'{suite}:{row}', why + (' (batch driver table; the runner has no row yet)' if s.endswith('-batch') else '')])
         elif mid in eq: out.append(r + ['EQUIVALENT', '-', eq[mid]])
         else: out.append(r + ['UNKNOWN', '-', 'no result'])
     else: out.append(r + ['UNKNOWN', '-', 'no build row'])
