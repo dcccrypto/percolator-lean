@@ -30,7 +30,7 @@ fi
 out=$(node_modules/.bin/tsx e2e/btranche-client-unit.ts 2>&1) || { echo "$out"; echo "FAIL: btranche client unit test"; exit 1; }
 echo "$out" | tail -4
 grep -qE "^BTRANCHE CLIENT UNIT: [0-9]+ ok / 0 failed" <<< "$out" || { echo "FAIL: no GREEN summary line"; exit 1; }
-for r in u13 u15 u16 u19 u21 u22 u23 u24 u25 u26 u27 u28 u29 u30; do grep -q "^ok   $r\." <<< "$out" || { echo "FAIL: row $r did not run green"; exit 1; }; done
+for r in u13 u15 u16 u19 u21 u22 u23 u24 u25 u26 u27 u28 u29 u30 u31 u32 u33 u34 u35 u36 u37 u38 u39; do grep -q "^ok   $r\." <<< "$out" || { echo "FAIL: row $r did not run green"; exit 1; }; done
 rout=$(node_modules/.bin/tsx e2e/btranche-render-unit.ts 2>&1) || { echo "$rout"; echo "FAIL: btranche render unit test"; exit 1; }
 echo "$rout" | tail -9 | cut -c1-260
 grep -qE "^BTRANCHE RENDER UNIT: 8 ok / 0 failed" <<< "$rout" || { echo "FAIL: no GREEN render summary line (want 8 rows)"; exit 1; }
@@ -75,4 +75,27 @@ probe P2 "r3 r4"   # Direct InsuranceModule line dropped and the r11 headline pu
 probe P3 "r4"      # allowFreeze issuer-powers line dropped when the gate is OPEN
 probe P5 "r7"      # minShares 0 on slots above 10^8
 probe P6 "r7"      # minJunior 0 on slots above 10^8
+# r16e (council lean-checklist-buffertranche-r2): the rows u31-u39 must be able to fail. A wrong sentence put back into a temp copy of the client or the page, and a
+# temp copy of the model (e2e/btranche-sentence-model.ts) that computes an exit or a deposit wrongly, must each turn the named rows red.
+cp e2e/btranche-client-unit.ts e2e/btranche-sentence-model.ts e2e/btranche-findings11-e2e.ts e2e/btranche-findings13-e2e.ts "$T/companions/e2e/"; cp ci/btranche-sentences.tsv "$T/companions/ci/"
+mkdir -p "$T/companions/Companions" "$T/companions/tools/live-svm/tests"; cp Companions/BufferTranche.lean "$T/companions/Companions/"; cp tools/live-svm/tests/btranche_reaped.rs "$T/companions/tools/live-svm/tests/"
+unit_neg() {  # $1 name, $2 file, $3 text to replace (once), $4 the wrong text, $5 rows that must fail
+  cp client/btranche.ts "$T/companions/client/"; cp docs/btranche-known-limits.md "$T/companions/docs/"; cp e2e/btranche-sentence-model.ts "$T/companions/e2e/"
+  A="$3" B="$4" python3 -I - "$T/companions/$2" <<'EOP'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); a = os.environ["A"]
+if s.count(a) != 1: sys.exit(f"unit_neg: {s.count(a)} matches of {a!r}")
+open(p, "w", encoding="utf-8").write(s.replace(a, os.environ["B"]))
+EOP
+  local o; o=$(cd "$T/companions" && node_modules/.bin/tsx e2e/btranche-client-unit.ts 2>&1) && { echo "FAIL: $1 was NOT caught by the client unit test"; exit 1; }
+  for r in $5; do grep -q "^FAIL $r\." <<< "$o" || { echo "$o" | tail -12 | cut -c1-300; echo "FAIL: $1: row $r did not fail"; exit 1; }; done
+  echo "killed: $1 (failed rows: $(echo "$o" | grep -o '^FAIL u[0-9]*' | cut -c6- | tr '\n' ' '))"
+}
+M=e2e/btranche-sentence-model.ts
+unit_neg "wrong text: a later gain does not raise the payout" client/btranche.ts "If the value is above the cap, the difference stays in the senior value." "a gain that lands after your request does not raise the payout." "u31 u33 u37"
+unit_neg "wrong text: the page calls a payout of 0 a refusal" docs/btranche-known-limits.md "**An amount of 0 is not refused:**" "**An amount of 0 is refused:**" "u37 u38"
+unit_neg "wrong model: a debit of 0 is refused" $M "if (out === 0n) return { paid: 0n, p, ims: 0n };" "if (out === 0n) return { code: 1077 };" "u31 u32 u39"
+unit_neg "wrong model: the live value rounds up" $M "(p.r * p.B) / p.T);" "(p.r * p.B + p.T - 1n) / p.T);" "u34"
+unit_neg "wrong model: a ticket never expires" $M "if (now > t.unlock + W) return no(1080);" "" "u36 u39"
+unit_neg "wrong model: a usable release blocks no deposit" $M "if (d.jPending > 0n && d.usable) return no(1086);" "" "u35"
 echo "OK: BufferTranche client unit test GREEN (stubbed percolator-cli decoders: $made)"

@@ -15,8 +15,9 @@
  *   W8  market B, real Core bad debt (two liquidations as main L1 / L2): a senior deficit, the junior refilled to its claim, then a gain
  *       smaller than the deficit (1012); an exit of 1 atom that IM pays 0 for (1528, and 1460 on that path); every real staker leaves
  *       while the deficit is open, then a newcomer deposits (1784)
- * Rows marked [forged] need an account state no instruction of any program can produce (bytes written with surfnet_setAccount, restored after
- * the row); [books] marks a ledger state that real activity reaches but this suite does not build (said in the row). Every other row runs on
+ * Rows marked [forged] run on bytes written with surfnet_setAccount and restored after the row. In W3 the states of M545, M548, M563 and M566
+ * (another owner or another marketId at the pinned address) can also come from a market that is closed and its address used again; the state
+ * of M544 (a pool without shares while the receipt holds some) comes from no instruction. The W3 comment below gives the reason for each; [books] marks a ledger state that real activity reaches but this suite does not build (said in the row). Every other row runs on
  * real cluster state; the only cheatcodes are the mock Pyth feed and pausing the clock.
  * Env: as btranche-findings11-e2e.ts (BT_ABI=7, run by e2e-btranche.sh with TEST=btranche-findings13-e2e.ts); F13_ONLY (comma list of
  * families: debugging only, later families need the earlier ones' state).

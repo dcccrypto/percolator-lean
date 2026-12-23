@@ -1,0 +1,153 @@
+# Every sentence of the version 7 staker disclosure (client/btranche.ts trancheDisclosure) and of limits 1 to 11 (docs/btranche-known-limits.md), and what checks it.
+# Columns: source (client|limits) TAB checks TAB sentence (whitespace collapsed, bold dropped). Row u37 of e2e/btranche-client-unit.ts refuses a sentence without a row and a row without a sentence.
+# checks: property ids of PROPS in e2e/btranche-sentence-model.ts (enumerated over small states by row u31-u36), then after "; " or alone:
+#   "code-read: <where>" (read, not enumerated: no test fails if it is wrong), "display: <what>" (a number or a label, no claim), "pointer" (a reference), "rows" (test rows, row u38).
+# The property ids are assigned by hand: a changed sentence needs its row read again against the property text. Versions 4 to 6 of the disclosure are not listed.
+client	display: decimals	Amounts below are in quote-token units (6 decimals, as Core stored them for this dex).
+client	display: stored books	Creator first-loss junior:
+client	display: stored books	39.999000 (stays after announced releases:
+client	display: stored books	39.999000); senior (stakers) value 100.000000.
+client	settle-ops,loss-junior-first	These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle (or a gain) is not in them until a deposit, an exit request, an exit completion, a junior withdrawal or a sync lands and settles it (the ledger takes a loss from the junior first; scope: docs/btranche-design.md section 8.1, STAKER-RISK), so the junior and the senior value can be lower than shown.
+client	loss-junior-first	First loss means the ledger's order for a loss that Core charges to the buffer; it is not protection against the issuer powers of docs/btranche-design.md section 8.1 (STAKER-RISK).
+client	dep-minjunior,loss-junior-first	Your deposit is refused (1085) if the junior that stays has fallen below 39.999000 (minJunior), measured after the ledger settles the buffer's charged loss.
+client	pointer	What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
+client	junior-locked	While real stakers are in, the junior is locked on a market with any open position:
+client	junior-locked; code-read: marketGate (design 7.1): one open position and a fresh oracle is OPEN	ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life.
+client	loss-junior-first	In the ledger, a loss that Core charges to the buffer is taken from the junior first; that is a statement about Core's accounting, not a promise that no staker loses anything: the issuer powers and the staging-account freeze of docs/btranche-design.md section 8.1 (STAKER-RISK) are outside it.
+client	pointer	Other cases: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
+client	exit-window	Your exit: request, wait 40 slots, complete within 10 slots.
+client	exit-window	If you miss that window the ticket expires (1080) and you keep the shares: to exit you make a new request, which sets a new cap, and wait 40 slots again, with the shares exposed to losses in that time.
+client	exit-refusals,exit-window; code-read: design 8.1 X4-X7 (token program, issuer)	A completion can be refused or reverted, and on a dex created with allowFreeze 1 the quote-token issuer can freeze or move the tokens, which can be a loss as well as a delay.
+client	code-read: design 8.1 STAKER-RISK, every payout passes the staging account	A freeze of the tranche's staging account (the account the payouts of this tranche pass through) blocks its exits and its junior withdrawals.
+client	pointer	What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
+client	exit-amount,exit-cap,exit-rounding	Your exit pays the smaller of the value of your shares when it lands and your claim share when you requested it (the cap), less the payout rounding stated below.
+client	exit-amount,exit-cap	The value of your shares is their pro-rata part of the senior value after the program settles the buffer; your claim share is their pro-rata part of the senior claim, which is the senior value plus the part of a senior loss that gains have not restored.
+client	exit-amount,exit-cap	Both parts are rounded down to the atom.
+client	exit-amount	If the value is above the cap, the difference stays in the senior value.
+client	exit-refusals,exit-window,settle-overflow; code-read: design 8.1 X1-X10	Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share (1077; a donation to the buffer by a third party can raise that floor), the ticket is early (1071) or expired (1080), the pool or Core refuses the withdraw, the token program refuses the transfer, or a settle gain would take a claim past 2^64 - 1.
+client	code-read: a failed instruction changes no account	Your shares and the books stay as they were.
+client	exit-zero-lands	An amount of 0 is not one of those refusals: unless another item of that list stops it, the exit lands, burns the shares in the ticket and pays 0.
+client	exit-zero-lands,nav-zero	The amount is 0 when the senior value is 0 after the settle (an empty buffer or a closed market gives that) and when either part rounds down to 0.
+client	exit-one-atom	An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding.
+client	burned-shares-out	The burned shares take no part in what the buffer receives later.
+client	exit-amount,exit-zero-lands; code-read: handleCompleteExit, instruction data is the op byte only	A completion sets no minimum payout, so a loss that is charged first can make the amount 0.
+client	exit-zero-lands,exit-window; code-read: handleCancelExit clears the ticket and keeps the shares	Check the value of your shares and the cap before you send it: if one of them is 0, cancel the request or let the ticket expire, and you keep the shares.
+client	exit-amount,charge-residual	Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge after that is not yours.
+client	charge-residual,loss-junior-first	A loss LARGER than the junior at the time of the charge (39.999000 if the announced releases are used) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything.
+client	charge-example	Example: stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).
+client	dep-price,dep-reseed; code-read: liveNav reads the charged buffer	A deposit is priced at the value Core has charged.
+client	loss-junior-first	A loss already visible on chain that Core has not yet charged is not in the price: when Core charges it, the ledger takes it from the junior first (scope: docs/btranche-design.md section 8.1, STAKER-RISK) and spreads the part the junior does not cover over the senior shares, yours included.
+client	dep-price	Deposit price rule (version 7): a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited, and when it mints 0 shares (1074).
+client	dep-reseed,last-exit	A re-seed is the first deposit, or a deposit when the senior value is 0 and no real staker holds shares; it is priced at 1 atom per share and costs the 1000 atoms of the dead shares.
+client	dep-price,junior-final	Up to that 1 bp of the credit (plus 1 atom) stays in the senior value, which the senior shares after your deposit share pro rata: your new shares get back their part of it, and the rest goes to the holders before your deposit (the dead shares, whose value goes to the creator at FINAL once no real staker is left, and earlier stakers).
+client	dep-threshold	A credit of at least 10000 times the share price passes this rule; with a smaller one the deposit passes or is refused, depending on how its share count rounds.
+client	dep-price; code-read: a donation raises the buffer and mints no shares	A donation to the market's buffer, from a third party or the creator, raises the share price, and on a quote mint with few decimals 10000 atoms can be a large amount of tokens, so small deposits can be refused for as long as the price stays high; a refusal moves no value.
+client	dep-credit	The InsuranceModule leg rounds down too: up to one InsuranceModule share's value of the amount, give or take 1 atom, can stay in the pool, and the 1 bp rule is measured after that.
+client	dep-cushion	A deposit, a re-seed included, is also refused (1069) when the junior that stays would be less than 20% (juniorMinBps 2000) of the senior value after it.
+client	loss-junior-first	The ledger takes a loss from the junior first (scope: docs/btranche-design.md section 8.1, STAKER-RISK), so a loss that reaches the senior value leaves the junior at 0.
+client	dep-deficit,dep-wiped	While real stakers hold shares and part of a senior loss is not restored, a deposit is refused (1081, or 1075 when the senior value is 0).
+client	gain-split,dep-deficit,dep-cushion	A later gain to the buffer (a Core gain, or a donation from a third party or the creator) that settles while they hold shares restores the senior value to the stakers' claim first and the junior after it: the 1081 refusal ends once the senior value is back at the claim, and the 1069 refusal once the junior that stays is at least 20% of the senior value after the deposit (the creator can also add junior).
+client	dep-wiped	When the senior value is 0 and stakers still hold shares, a deposit is refused (1075).
+client	nav-zero,loss-junior-first	The senior value is 0 after a loss that leaves the tranche's InsuranceModule receipt with a live value of 0.
+client	nav-zero	That value is the receipt's shares times the buffer divided by the pool's shares, rounded down, so it is 0 while the receipt's shares times the buffer are below the pool's shares: for an empty buffer, for a buffer of 1 atom, and for a larger buffer when the receipt is a small part of the pool (the pool's shares include the 1000 dead shares and the direct InsuranceModule shares, if there are some).
+client	dep-inactive,dep-wiped; code-read: design 8.1 Wiped class (Core wind-down at buffer 0)	Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final, and the InsuranceModule refuses deposits on a market that is not ACTIVE (101); a charge that leaves a nonzero buffer does not by itself cause that step, and on a market that is still ACTIVE the tranche's own rules refuse the deposit (1075).
+client	last-exit	When the last real staker exits, the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares.
+client	dep-first-code	If more than one rule refuses a deposit, the error code is that of the rule the program checks first.
+client	code-read: client/btranche.ts stakerDeposit, rows u20-u22 of the client unit test	The staker path sets minShares from a live quote (0.5% slippage by default) and prints the share price.
+client	gain-split	Gains: while a real staker holds shares, the senior shares get 80% (seniorGainBps 8000) of a gain above the deficits, rounded down to the atom, and the creator gets the rest.
+client	dep-reseed,gain-split,junior-final	The depositor of a re-seed (the first deposit, or one when the senior value is 0 and no real staker holds shares) pays 1000 atoms to 1000 dead shares: they share in senior gains like other shares while a real staker holds shares, a gain that lands with just the dead shares goes to the creator, and the creator gets their value when the market is final and no real staker is left.
+client	pointer	Program upgrade authority:
+client	code-read: design 8.1 X9	BufferTranche is upgradeable and the tranche PDA owns the tranche's single InsuranceModule receipt, so its upgrade authority can take the stakers' value and the junior together; the InsuranceModule and Core upgrade authorities are a trust dependency if upgradeable. verifyTranche does not check them. docs/btranche-design.md section 8.1 (STAKER-RISK, X9).
+client	exit-rounding	Payout rounding: a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom (the buffer divided by the pool's shares, plus 1 atom); the difference stays in the buffer for the other holders.
+client	dep-credit	The same rounding applies to the credit of a deposit.
+client	nav-zero; code-read: design 8.1 X3	Core refuses to close a market that has a nonzero buffer, so the stakers' value is 0 when one is closed; a market re-created on another dex can make later payouts revert while its buffer is nonzero (docs/btranche-design.md section 8.1, EXIT-LIVENESS, X3).
+client	code-read: InsuranceModule kind-0 receipts have no delay, V counts the tranche receipt only	Direct InsuranceModule depositors on this pool (7 shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never counted in the junior.
+client	display: no notice	No junior release announced.
+client	junior-notice,dep-release; code-read: noticeUnlockOf and noticeExpiryOf, rows u5 and u11 of the client unit test	On a market that is not final, a notice, once posted, can be used only from 100 slots after the notice (so you can request your exit at any of the 50 slots after it and still have your whole exit window first) and for 50 slots after that; no staker deposit lands while it is usable (1086).
+client	junior-final	On a final market the creator can take the junior in one step, with no notice.
+client	exit-amount,gain-split,junior-final	If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final and no real staker is left.
+client	code-read: design 8.1 STAKER-RISK (allowFreeze)	This tranche's dex was created with allowFreeze 1: the issuer powers above (freeze, move or burn, and a freeze of the staging account) apply to it; a move or burn out of the dex vault does not pass the ledger and is borne by the last to withdraw from that vault.
+client	display: settled books	The stored books do not match the buffer now: the live value of the tranche's InsuranceModule receipt is 115.000000 against 139.999000 stored.
+client	settle-ops,loss-junior-first,dep-minjunior	Settled to the live value, the junior would be 15.000000 and the senior value 100.000000; a deposit, an exit request, an exit completion, a junior withdrawal or a sync settles them when it lands, and a deposit is checked against the settled junior.
+client	display: stored books	30.000000); senior (stakers) value 100.000000.
+client	dep-minjunior,loss-junior-first	Your deposit is refused (1085) if the junior that stays has fallen below 30.000000 (minJunior), measured after the ledger settles the buffer's charged loss.
+client	charge-residual,loss-junior-first	A loss LARGER than the junior at the time of the charge (30.000000 if the announced releases are used) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything.
+client	display: notice	Announced junior release:
+client	junior-notice; code-read: handleDepositSenior takes jPending off the junior before the 1069 and 1085 checks	9.999000, usable only from slot 1090 to slot 1140 (now 1100); it is not counted in the junior that stays.
+client	dep-release	No staker deposit lands while it is usable (1086) - staker deposits are refused NOW, try after slot 1140.
+client	pointer	Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
+client	code-read: design 8.1 STAKER-RISK (allowFreeze)	This tranche's dex was created with allowFreeze 0:
+client	code-read: design 8.1 STAKER-RISK (allowFreeze)	Core admits a quote mint with no freeze authority for it, so the issuer powers above are not expected to apply; check the quote mint yourself.
+client	junior-notice; code-read: handleDepositSenior takes jPending off the junior before the 1069 and 1085 checks	9.999000, usable only from slot 1090 to slot 1140 (now 1141) - EXPIRED, it is not usable now; it is not counted in the junior that stays.
+client	dep-release	No staker deposit lands while it is usable (1086).
+client	display: decimals	Amounts below are raw token atoms: the quote mint's decimals could not be read.
+client	display: stored books	39999000 atoms (stays after announced releases:
+client	display: stored books	39999000 atoms); senior (stakers) value 100000000 atoms.
+client	dep-minjunior,loss-junior-first	Your deposit is refused (1085) if the junior that stays has fallen below 39999000 atoms (minJunior), measured after the ledger settles the buffer's charged loss.
+client	charge-residual,loss-junior-first	A loss LARGER than the junior at the time of the charge (39999000 atoms if the announced releases are used) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything.
+client	display: allowFreeze unread	The dex's allowFreeze byte could not be read: assume the issuer powers above apply.
+limits	loss-junior-first	It is not insurance.
+limits	loss-junior-first	The ledger takes a loss that Core charges to the market's buffer from the creator's junior first.
+limits	loss-junior-first	That is an accounting order.
+limits	loss-junior-first	A loss larger than the junior is shared by the senior shares, yours included, and you can lose value.
+limits	pointer	(Section 6.3; client disclosure.)
+limits	exit-window,exit-amount	Exits are not instant, and you are exposed while you wait.
+limits	exit-window	A staker requests an exit, waits `exitDelay` slots, then has `exitWindow` slots to complete it.
+limits	loss-junior-first,exit-amount	A loss charged between request and completion comes out of the junior first, and the senior shares, yours included, share the part the junior does not cover.
+limits	charge-residual	A staker who exits before such a charge lands escapes up to their pro-rata share of that part plus 1 atom, and what they escape falls on the stayers.
+limits	pointer	The bound and a worked example are in section 6.3.
+limits	exit-window	If you miss the window the ticket expires (1080) and you keep the shares: you make a new request, which sets a new cap, and wait a full `exitDelay` again (section 8.3, R6-4).
+limits	exit-amount,exit-cap,exit-rounding	Your exit is capped: it pays the smaller of the value of your shares when it lands and your claim share when you requested it, less the payout rounding of limit 10.
+limits	exit-amount,exit-cap	The value of your shares is their pro-rata part of the senior value after the program settles the buffer; your claim share is their pro-rata part of the senior claim (the senior value plus the part of a senior loss that gains have not restored).
+limits	exit-amount,exit-cap	Both are rounded down to the atom.
+limits	exit-amount	If the value is above the cap, the difference stays in the senior value.
+limits	pointer	(Section 6.3, `senior_exit_capped`.)
+limits	dep-price; code-read: liveNav reads the charged buffer	A loss that Core has not charged yet is not in the price you pay.
+limits	dep-price,dep-reseed; code-read: liveNav reads the charged buffer	A deposit is priced at the value Core has charged.
+limits	loss-junior-first	If a loss is already visible but not charged, you share it with the stakers already in; the junior takes it first, and anything above the junior is spread over all senior shares, yours included.
+limits	settle-ops,loss-junior-first,dep-minjunior	The junior and senior values the client prints are the values the tranche has stored: they predate a loss that Core has charged and no operation has settled yet (for example junior 40 shown, 15 once a charged loss of 25 is settled), the deposit is checked against the settled junior (1085), and the client adds a line with the settled values when the stored books differ from the buffer.
+limits	settle-ops	A deposit, an exit request, an exit completion, a junior withdrawal and a sync settle the books when they land.
+limits	pointer	(Section 8.1, "Deposit pricing".)
+limits	dep-price; code-read: a failed instruction changes no account	The deposit price rule can refuse you; a refusal moves no value.
+limits	dep-price	A deposit that is not a re-seed is refused (1090) when its shares would be worth more than 1 bp (0.01%) less than the amount credited, and when it would mint 0 shares (1074).
+limits	dep-price; code-read: a donation raises the buffer and mints no shares	A donation to the buffer raises the share price, so small deposits can be refused while the price stays high.
+limits	dep-price	Up to 1 bp of the credit (plus 1 atom) stays in the senior value and is shared pro rata.
+limits	pointer	(Section 8.1, D1.)
+limits	dep-reseed	A re-seed costs the 1000 atoms of the dead shares.
+limits	dep-deficit,dep-wiped,dep-cushion,dep-minjunior,dep-release	Some states refuse staker deposits.
+limits	dep-wiped	1075: the senior value is 0 while real stakers hold shares.
+limits	nav-zero,loss-junior-first	The senior value is 0 after a loss that leaves the tranche's receipt with a live value of 0, that is while the receipt's shares times the buffer are below the pool's shares: an empty buffer, a buffer of 1 atom, and a larger buffer when the receipt is a small part of the pool.
+limits	dep-deficit	1081: real stakers hold shares, the senior value is above 0 and part of a senior loss is not restored.
+limits	dep-cushion	1069: the junior that stays is below `juniorMinBps` of the senior value after your deposit.
+limits	dep-minjunior	1085: the junior that stays is below the `minJunior` you were shown.
+limits	dep-release	1086: an announced junior release is usable.
+limits	dep-inactive; code-read: design 8.1 Wiped class (the wind-down is final)	A market that Core has wound down refuses deposits with 101 and cannot be re-opened.
+limits	dep-first-code	If more than one rule applies, the code is that of the rule checked first.
+limits	code-read: a failed instruction changes no account	A refusal moves no value.
+limits	pointer	(Section 8.1, Re-seed, Re-opening, Wiped class, Last exit; section 7.1.)
+limits	junior-locked	The creator's junior can stay locked.
+limits	junior-locked; code-read: marketGate (design 7.1): one open position and a fresh oracle is OPEN	While real stakers are in, a single open position (anyone's, any size) plus a fresh oracle can keep the junior locked for the market's life.
+limits	junior-notice,junior-final	A release needs a notice and is limited as section 6.2 and the JUNIOR-RELEASE rule in section 7.1 say; on a final market the creator can release at once.
+limits	exit-refusals,exit-window,settle-overflow; code-read: design 8.1 X1-X10	Exit refusals that move no value: the amount of limit 2 is at least 1 atom but worth less than one pool share (1077; anyone can raise that floor with a donation), the ticket is early (1071) or expired (1080), the pool or Core refuse the withdraw, the token program refuses the transfer, or a settle gain would wrap past 2^64 - 1.
+limits	code-read: a failed instruction changes no account	Your shares and the books stay as they were.
+limits	exit-zero-lands	An amount of 0 is not refused: unless another item of that list stops it, the exit lands, burns the shares in the ticket and pays 0.
+limits	exit-zero-lands,nav-zero	The amount is 0 when the senior value is 0 after the settle (an empty buffer or a closed market gives that) and when either part rounds down to 0.
+limits	exit-one-atom	An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding.
+limits	burned-shares-out	The burned shares take no part in what the buffer receives later.
+limits	exit-amount,exit-zero-lands; code-read: handleCompleteExit, instruction data is the op byte only	A completion sets no minimum payout, so a loss that is charged first can make the amount 0.
+limits	exit-zero-lands,exit-window; code-read: handleCancelExit clears the ticket and keeps the shares	If the value of your shares or the cap is 0, cancel the request or let the ticket expire, and you keep the shares.
+limits	rows	On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0) and tools/live-svm/tests/btranche_reaped.rs `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals: btranche-findings11 Y4.dust-exit (1077), Y3.complete-over-shares and Y3.complete-over-ss (class limits), Y4.settle-wrap (the `claim` wrap), on forged books; the others are a code read (section 8.1, X1-X10).
+limits	code-read: design 8.1 STAKER-RISK (allowFreeze)	Issuer powers on a dex created with `allowFreeze == 1` (USDC is one such mint): the token issuer can freeze the dex vault, your token account or the tranche's staging account, which blocks exits, and a Token-2022 issuer or its permanent delegate can move or burn tokens outside this program.
+limits	code-read: handleInit reads no allowFreeze	InitTranche does not check `allowFreeze`; check the dex and the mint yourself.
+limits	code-read: design 8.1 X9	Upgrade authorities are a trust dependency.
+limits	code-read: design 8.1 X9	BufferTranche is upgradeable, and the tranche PDA owns the tranche's single InsuranceModule receipt, so whoever holds BufferTranche's upgrade authority can deploy code that takes the stakers' value and the junior together.
+limits	code-read: design 8.1 X9	The InsuranceModule and Core upgrade authorities are a trust dependency too, if they are upgradeable.
+limits	code-read: client/btranche.ts verifyTranche	The client's `verifyTranche` does not check them.
+limits	exit-rounding	Payout rounding.
+limits	exit-rounding	A payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom (strictly below `buffer / total shares + 1`); the difference stays in the buffer.
+limits	exit-rounding	Example: buffer 5, pool shares 3, a debit of 3 burns 1 share and pays 1, so it is short by 2 against 5/3 = 1.667.
+limits	dep-credit	The same rounding applies to the credit on a deposit.
+limits	pointer	(Section 8.1, X11.)
+limits	code-read: design 8.1 X3	The market can be re-created on another dex.
+limits	nav-zero; code-read: design 8.1 X3	Core closes a market only with buffer 0, so stakers' value is 0 at that point; a re-created market on another dex can make later payouts revert while its buffer is nonzero.
+limits	pointer	(X3.)

@@ -28,7 +28,11 @@ the smaller of the value of your shares when it lands and your claim share when 
 Exit refusals that move no value
 less than one InsuranceModule share's value plus 1 atom
 Core refuses to close a market that has a nonzero buffer
-also for a buffer of a few atoms
+for a buffer of 1 atom
+If you miss that window the ticket expires (1080) and you keep the shares
+An amount of 0 is not one of those refusals
+burns the shares in the ticket and pays 0
+While real stakers hold shares and part of a senior loss is not restored
 The stored books do not match the buffer now
 # the design record is not locked; these texts of the STAKER-RISK list and the no-real-staker sequence must still be present in it
 design: A move or burn out of the dex vault is a loss of value, not a refusal.

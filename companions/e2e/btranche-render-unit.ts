@@ -186,7 +186,8 @@ const ALL_V7 = new Set(["on a dex created with allowFreeze 1", "the quote-token 
   "goes to the creator once the market is final", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)",
   "a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp", "sets minShares from a live quote",
   "These are the values the tranche has stored", "the smaller of the value of your shares when it lands and your claim share when you requested it", "Exit refusals that move no value",
-  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer", "also for a buffer of a few atoms",
+  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer", "for a buffer of 1 atom", "If you miss that window the ticket expires (1080) and you keep the shares", "An amount of 0 is not one of those refusals",
+  "burns the shares in the ticket and pays 0", "While real stakers hold shares and part of a senior loss is not restored",
   "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
   "is also refused (1069) when the junior that stays would be less than", "the 1081 refusal ends once the senior value is back at the claim, and the 1069 refusal once the junior that stays is at least", "Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final", "the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"]);
 // entries that hold for every version of the cfg, so for the v4 - v6 scenarios as well
@@ -194,7 +195,7 @@ const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced r
   "not a promise that no staker loses anything", "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)",
   "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
   "These are the values the tranche has stored", "the smaller of the value of your shares when it lands and your claim share when you requested it", "Exit refusals that move no value",
-  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer"]);
+  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer", "An amount of 0 is not one of those refusals", "burns the shares in the ticket and pays 0"]);
 const SPECIAL: Record<string, { in: string[]; notIn: string[] }> = {
   "The stored books do not match the buffer now": { in: Object.keys(sc).filter((s) => sc[s].base === "v7x-unsynced"), notIn: Object.keys(sc).filter((s) => sc[s].base !== "v7x-unsynced") },
   "created with allowFreeze 1: the issuer powers above": { in: v7.filter((s) => sc[s].af === 1), notIn: v7.filter((s) => sc[s].af !== 1) },
