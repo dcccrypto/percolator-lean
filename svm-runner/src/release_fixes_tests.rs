@@ -306,6 +306,30 @@ fn rf_408_quiet_time_then_market_price() {
     assert_eq!(up, 2, "one good epoch at most doubles the rate");
 }
 
+/// Somebody else's old price does not protect a bankrupt position: Vera is bankrupt in B and also long in A, whose price is too old.
+/// The liquidation checks that A is refreshed, but not how old A's price is.
+#[test]
+fn rf_389_bankrupt_position_can_go_at_an_old_price() {
+    let mut o = old_price(1);
+    let (a, b) = (o.a, o.b);
+    let vera = o.e.create_trader(560 * D, 560 * D);
+    let dave = o.e.create_trader(100_000 * D, 100_000 * D);
+    o.e.trade(a, &vera, &dave, 0, D);
+    o.e.touch_oracle(b);
+    for (m, t) in [(a, &vera), (a, &dave)] { o.e.refresh(m, t); }
+    let ix = o.trade_ix(b, &vera, &dave, 0, 45 * D, 0);
+    send(&mut o.e, &[ix], &[&me_of(&vera), &me_of(&dave)]).expect("Vera opens in B");
+    o.e.update_oracle(b, 85 * D, 0, 0);
+    o.e.touch_oracle(a);
+    o.e.advance_slot(50);
+    o.e.touch_oracle(b);
+    assert_eq!(o.e.slot - read_u64(&o.e.svm, &a, MKT_LAST_ORACLE_SLOT), 51);
+    let lq = with_trailing_markets(ix_liquidate_ext(o.e.prog_id, o.e.dex, b, vera.pfl, o.alice.tok, o.e.mint, o.e.dex_vault, TOKEN_PROGRAM_ID,
+        0, 0, None), &[a]);
+    let ra = o.refresh_ix(a, vera.pfl);
+    send(&mut o.e, &[ra, lq], &[]).expect("mode 0 liquidation in B while A's price is old");
+}
+
 /// The matcher route (Op 23): Alice is long 40 in B, Bob bids $0.50 for them. Her close pays him $3,980, which he can give back later.
 #[test]
 fn rf_404_no_matcher_exit_at_an_old_price() {
