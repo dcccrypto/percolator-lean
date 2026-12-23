@@ -1,4 +1,4 @@
-//! BufferTranche v7 (certified ELF `buffer_tranche` 770d0b1a) driver: wire builders mirroring `client/btranche.ts`, state
+//! BufferTranche v7 (certified ELF `buffer_tranche` cf831082) driver: wire builders mirroring `client/btranche.ts`, state
 //! parsers, a Rust mirror of the proven ledger model (`settle`, `seniorMint`, `seniorExit`), and [`BtStack`], which deploys
 //! the whole stack the tranche needs on a [`World`]: Launcher (real ELF) -> launched Core market whose bufferAuth is
 //! the InsuranceModule kind-1 pool (real ELF), priced by the OracleAdapter (real ELF) from a mock Pyth push feed, then the

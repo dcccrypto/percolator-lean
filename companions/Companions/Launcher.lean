@@ -2531,7 +2531,7 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
 
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr pv) (cData + CfgOff.vaultProg)) LErr.badVault
   SolanaM.require ((← AccountView.dataLen pv) == PercolatorVault.PvOff.size) LErr.badVault
-  requireFunded pv; requireFunded lpPfl; requireFunded seedRec; let vData := AccountView.dataPtr pv
+  requireFunded pv; let vData := AccountView.dataPtr pv
   SolanaM.require ((← loadU32 vData PercolatorVault.PvOff.magic) == PercolatorVault.MAGIC_PVAULT) LErr.badVault
   requireKeyEq (vData + PercolatorVault.PvOff.percProg) (cData + CfgOff.percProg) LErr.badVault
   requireKeyEq (vData + PercolatorVault.PvOff.dex) (cData + CfgOff.dex) LErr.badVault
@@ -2559,7 +2559,7 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
   let owned ← checkedAdd64 (← loadU64 sData PercolatorVault.PvRecOff.shares) PercolatorVault.DEAD_PV_SHARES
   SolanaM.require (owned == (← loadU64 vData PercolatorVault.PvOff.totalShares)) LErr.deadShares
 
-  pubkeyCopy (rData + RecOff.lpPortfolio) (AccountView.keyPtr lpPfl)
+  requireFunded lpPfl; requireFunded seedRec; pubkeyCopy (rData + RecOff.lpPortfolio) (AccountView.keyPtr lpPfl)
   storeU64 rData RecOff.lastLpSlot (← getSlot)
   log64 EVT_BIND_VAULT marketId 0 0 0
 

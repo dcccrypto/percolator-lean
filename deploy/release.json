@@ -207,7 +207,7 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "percolator_launcher.so",
-      "sha256": "cb113fb254e42830353dc5d2e01a44a8c149cbec82bdff0a597e8ebfd7f99abb",
+      "sha256": "c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997",
       "len": 76928,
       "hashFile": "companions/ci/elf-hashes.txt",
       "hashFileEntry": "build/percolator_launcher.so",
@@ -271,7 +271,7 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "percolator_buffer_tranche_v6.so",
-      "sha256": "770d0b1ac3f6ab0f9b248c66c498f3ad0abd46ad024ced093699a94c06f23f6d",
+      "sha256": "cf83108268221bd3b49aa9da711090c5c9527a879afa7a5f7e695ffb5a1d7f76",
       "len": 66392,
       "hashFile": "companions/ci/btranche-elf-hashes.txt",
       "hashFileEntry": "build/percolator_buffer_tranche_v6.so",
@@ -368,8 +368,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "earn_tranche.so",
-      "sha256": "535859e7bb4af47b943c8afbfdcf94fc321b1898f44b79cad24a9203803239dd",
-      "len": 89512,
+      "sha256": "6058e9e3a8cd547eec2769e6ff1360a8649c6ea94922601441e241d7e8cdc9bc",
+      "len": 89592,
       "hashFile": "companions/earn-tranche/ci/elf-hashes.txt",
       "hashFileEntry": "build/earn_tranche.so",
       "devnetId": "6EHdZbHXRmsY8tpoYfLga7QX58Py3kgVn3SNm3qE63DK",
@@ -430,8 +430,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "risk_controller.so",
-      "sha256": "39b530a4b5dcedfc287b60f6441216da6768b6fc65cf86ed0e3e1ef7101a6682",
-      "len": 101824,
+      "sha256": "7f27a44c09ddf98b0d951d7db52fe402673e56df52c2e3e2dd7b8d1adb9460fa",
+      "len": 101928,
       "hashFile": "companions/ci/risk-elf-hashes.txt",
       "hashFileEntry": "build/risk_controller.so",
       "devnetId": "EMEGnvmgdGtX4hLdcrnNdGd7VaPBi9r7u567iwpz4gYq",

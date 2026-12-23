@@ -2336,7 +2336,7 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   checkTok userTok (AccountView.keyPtr mint) (AccountView.keyPtr user) TErr.badDestination
   PercolatorVault.checkSplTokenProg tokProg
   classMint cData cls shareMint
-  let vData := AccountView.dataPtr vault
+  requireFunded receipt; let vData := AccountView.dataPtr vault
   let rData := AccountView.dataPtr receipt
   let pData := AccountView.dataPtr vaultPfl
   let slot ← getSlot

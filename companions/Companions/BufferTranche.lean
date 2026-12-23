@@ -1762,14 +1762,14 @@ def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← A
   SolanaM.require (← AccountView.isWritable rec_) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr rec_) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen rec_) == RecOff.size) Err.invalidAccountData
-  requireFunded rec_; let rData := AccountView.dataPtr rec_
+  let rData := AccountView.dataPtr rec_
   let fresh := (← loadU32 rData RecOff.magic) == 0
   if fresh then
     SolanaM.require (← AccountView.isSigner rec_) Err.missingRequiredSignature
   else
     checkRecv rec_ cfg progId
     requireKeyEq (rData + RecOff.owner) (AccountView.keyPtr owner) BErr.notOwner
-  let amount    ← loadU64 ix.ptr 1
+  requireFunded rec_; let amount    ← loadU64 ix.ptr 1
   let minShares ← loadU64 ix.ptr 9
   let credit ← depositIm accs amount
   let cData := AccountView.dataPtr cfg

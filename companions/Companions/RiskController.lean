@@ -2278,7 +2278,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   verifyPda3 TAG_RC (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump) progId (AccountView.keyPtr rcPda) RErr.badPda
   SolanaM.require (← AccountView.isSigner takerOwner) Err.missingRequiredSignature
   requireKeyEq (AccountView.ownerPtr takerPfl) (cData + CfgOff.percProg) RErr.progMismatch
-  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData
+  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData; requireFunded takerPfl
   let takerBuys ← loadU8 ix.ptr 1
   SolanaM.require (takerBuys <= 1) RErr.badParams
   let flags ← loadU8 ix.ptr 3
@@ -2611,7 +2611,7 @@ def handleInitRec (input : Ptr) : SolanaM Unit := do
   checkCfg rcfg progId
   let cData := AccountView.dataPtr rcfg
   requireKeyEq (AccountView.ownerPtr takerPfl) (cData + CfgOff.percProg) RErr.progMismatch
-  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData
+  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData; requireFunded takerPfl
   let cfgKey := AccountView.keyPtr rcfg
   let pflKey := AccountView.keyPtr takerPfl
   if (← pubkeyEq (AccountView.ownerPtr rec) progId) then
