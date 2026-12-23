@@ -3,13 +3,16 @@
  * each asserting the EXACT error of the head build, so an ELF with that one guard removed fails the row (it lands, or refuses with another code).
  * Every handler first has a `*-baseline` row: the same instruction with the right accounts succeeds, so the refusal comes from the changed input alone.
  *
- * Rows are simulated (sigVerify off, nothing committed) except the world setup. A duplicate account is the same account meta repeated in the
+ * Rows are simulated (sigVerify off, nothing committed) except the world setup and the last section (GD.recreate.*: committed transactions). A duplicate account is the same account meta repeated in the
  * instruction: the runtime then writes an 8-byte stub [index of the first use, 0 x7] in place of the account record, and `requireNonDup` refuses it
  * with 109. Without the guard the handler reads key / owner / data from the bytes AFTER the stub (the next record, or the instruction data).
  * Row names:
  *   GD.dup-<op>-<account>   that account aliases an earlier one
  *   GD.dup-*-forged-root    the same, with a relay root laid out in the instruction data: the source is RETIRED in the real root (977) and live in the forged one
  *   GD.<what>               wrong account or signer any caller can send
+ *   GD.recreate.<what>      spec Known limits "Re-created market (mode 1)": a market closed and re-created at the same key, id and oracleAuth on
+ *                           another Dex, and the carry the relay still holds. Real Core, relay and SPL instructions; only the mock Pyth source
+ *                           account is written directly
  *   GD.forged.<what>        a market whose oracleAuth is not the relay PDA, set here with surfnet_setAccount. The name is historical: real Core
  *                           instructions reach it (resolve and close the market, create it again at the same key on a second Dex with the
  *                           same id and another oracleAuth; needs the market keypair)
@@ -24,8 +27,12 @@ import {
   Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction,
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
-import { createMarket, initDex } from "../../work/percolator-cli-local/src/lean/instructions.js";
-import { DEX_SIZE, MARKET_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
+import { createAccount as createTokAccount, mintTo } from "@solana/spl-token";
+import {
+  createMarket, initDex, deriveDexVault, initPortfolio, depositCollateral, trade, refreshLeg, startWindDown, resolveMarket, claimResolved, closeAccount,
+} from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
+import { DEX_SIZE, MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
 import { MOCK_PYTH, mockPythBytes, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import {
@@ -135,6 +142,26 @@ function forgedRootData(op: number, src: Src) {
   d.writeUInt32LE(0x54525246, g); d.writeBigUInt64LE(1n, g + 8);
   src.publicKey.toBuffer().copy(d, e); MOCK_PYTH.toBuffer().copy(d, e + 32); FEED_ID.copy(d, e + 64); d[e + 160] = SOURCE_PYTH_V2; d[e + 161] = 1;
   return d;
+}
+
+// ------------------------------------------------------------------ re-created market (spec Known limits; §Lean design "re-created market")
+const FD = 72_000_000_000n;   // POS_SCALE * SLOTS_PER_8H: `fundCarry / FD` is the carry in whole price units
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const minB = (a: bigint, b: bigint) => (a < b ? a : b), maxB = (a: bigint, b: bigint) => (a > b ? a : b);
+/** fundingCfg: base rate (E6 per 8 h) in bits 0..15, maxFund8hBps in bits 32..47. */
+const funding = (base: bigint, capBps: bigint) => base | (capBps << 32n);
+const marketAt = async (k: PublicKey) => parseMarket((await acct(k)).data as Buffer);
+const cfgAt = async (k: PublicKey) => parseRelayCfg((await acct(k)).data as Buffer);
+/** The documented bound, from the market as it was before the landing and the two slots / marks on chain: Core's funding cap for that landing
+ *  (SO:221-229), the relay's carry limit there (pCap at the hold horizon, FeedRelay `carryMaxW`), plus one price unit. */
+function carryBound(pre: ReturnType<typeof parseMarket>, post: ReturnType<typeof parseMarket>) {
+  const oldP = pre.markPrice, dt = post.lastOracleSlot - pre.lastOracleSlot, mf = BigInt(pre.maxFund8hBps) * 100n, ms = pre.maxStaleness;
+  const maxAllowed = (oldP * (dt === 1n && pre.maxMoveBps > 1n ? pre.maxMoveBps / 2n : pre.maxMoveBps)) / 10_000n;
+  const step = post.markPrice > oldP ? post.markPrice - oldP : oldP - post.markPrice, remBudget = maxAllowed > step ? maxAllowed - step : 0n;
+  const fundCap = minB((oldP * mf * minB(dt, 720_000n)) / FD, remBudget);
+  const hold = ms - maxB(maxB(1n, ms / 8n), minB(ms / 2n, 300n));
+  const carryMaxW = minB((oldP * mf * minB(hold, 720_000n)) / FD, 0x8000000n);
+  return { dt, fundCap, carryMaxW, bound: fundCap + carryMaxW + 1n };
 }
 
 async function main() {
@@ -258,6 +285,99 @@ async function main() {
   await expectSim("GD.dup-push-forged-root", alias([pushIx()], 3, 2, forgedRootData(1, srcA)), ALIASED, "[L2353DUP4] Push on relay A with the root slot repeating the source and a forged root in the instruction data");
   await expectSim("GD.crank-retired", [crankIx()], RERR.sourceRetired, "Crank on relay C with the real root", { core: false });
   await expectSim("GD.dup-crank-forged-root", alias([crankIx()], 5, 4, forgedRootData(3, srcA)), ALIASED, "[L2503DUP2] Crank on relay C with the root slot repeating the Percolator program and a forged root in the instruction data", { core: false });
+
+  // =============================== Known limit "Re-created market (mode 1)". Committed transactions. Written directly: the mock Pyth source only.
+  const DEP = 200_000_000n, QTY = 10_000_000n, DIRECT = "; written directly: the mock Pyth source only";
+  const mkDex = async () => { const d = Keypair.generate();
+    await send([await createIx(d.publicKey, P, DEX_SIZE), initDex(P, { dex: d.publicKey, admin: funder.publicKey, mint: MINT, decimals: 6 })], [d]); return d.publicKey; };
+  const D1 = await mkDex(), D2 = await mkDex();
+  /** two funded portfolios on `dex` (long, short). */
+  const traders = async (dex: PublicKey) => {
+    const V = { dex, mint: MINT, vault: deriveDexVault(P, dex)[0] };
+    return Promise.all([0, 1].map(async () => {
+      const owner = Keypair.generate(), pfl = Keypair.generate();
+      const tok = await createTokAccount(conn, funder, MINT, owner.publicKey, Keypair.generate(), { commitment: "confirmed" });
+      await mintTo(conn, funder, MINT, tok, funder, DEP, [], { commitment: "confirmed" });
+      await send([await createIx(pfl.publicKey, P, PORTFOLIO_SIZE), initPortfolio(P, { dex, portfolio: pfl.publicKey, owner: owner.publicKey })], [pfl, owner]);
+      await send([depositCollateral(P, V, { portfolio: pfl.publicKey, depositor: owner.publicKey, sourceToken: tok, amount: DEP })], [owner]);
+      return { owner, pfl: pfl.publicKey };
+    }));
+  };
+  type Pair = Awaited<ReturnType<typeof traders>>;
+  const tradeBoth = (dex: PublicKey, market: PublicKey, [l, s]: Pair, mode: number) =>
+    send([trade(P, { dex, market, longPortfolio: l.pfl, longOwner: l.owner.publicKey, shortPortfolio: s.pfl, shortOwner: s.owner.publicKey, mode, qty: QTY })], [l.owner, s.owner]);
+  const pflAt = async (k: PublicKey) => parsePortfolio((await acct(k)).data as Buffer);
+  const equity = async (k: PublicKey) => { const p = await pflAt(k); return p.capital + p.totalLockedMm + p.legs.reduce((a, l) => a + l.posPnl, 0n); };
+  /** send `crankTx` until it lands (crankCount moves; a held crank is not a landing), with the cfg and market on both sides of the landing. */
+  const land = async (C: PublicKey, M: PublicKey, crankTx: TransactionInstruction, price: bigint) => {
+    for (let k = 0; k < 20; k++) {
+      await sleep(1_000); await writeSrc(srcB.publicKey, { priceE6: price });
+      const c0 = await cfgAt(C), pre = await marketAt(M);
+      await send([crankTx]);
+      const c1 = await cfgAt(C), post = await marketAt(M);
+      if (c1.crankCount === c0.crankCount + 1n) return { c0, c1, pre, post };
+    }
+    throw new Error("world: the crank never landed");
+  };
+  /** A mode 1 relay on a Dex 1 market builds a carry with real positions; the market is wound down, resolved, closed, and created again at the same
+   *  key on Dex 2 with the same oracleAuth and other terms (funding base 0, cap 0.1% per 8 h). */
+  const recreated = async (tag: string) => {
+    const C = Keypair.generate(), M = Keypair.generate(), [pda, bump] = deriveRelayPda(RP, C.publicKey), market = M.publicKey;
+    const create = async (dex: PublicKey, maxStaleness: bigint, fundingCfg: bigint) =>
+      send([await createIx(market, P, MARKET_SIZE), createMarket(P, { dex, market, mint: MINT, oracleAuth: pda, params: { ...MARKET_PARAMS, maxStaleness, fundingCfg } })], [M]);
+    const pair = await traders(D1);
+    await create(D1, 100n, funding(60_000n, 1_000n));
+    await send([await createIx(C.publicKey, RP, RELAY_CFG_SIZE), relayIx(C.publicKey, market, srcB, { mode: 1, pdaBump: bump })], [C]);
+    const crankTx = crank(RP, { cfg: C.publicKey, market, source: srcB.publicKey, relayPda: pda, percolator: P });
+    await tradeBoth(D1, market, pair, TRADE_MODE.OPEN);
+    await sleep(8_000);
+    await land(C.publicKey, market, crankTx, 103_000_000n);   // source 3% above the mark: the step takes the whole move budget, the funding is carried
+    await tradeBoth(D1, market, pair, TRADE_MODE.CLOSE);
+    const id = (await marketAt(market)).marketId, before = Buffer.from((await acct(C.publicKey)).data);
+    for (let k = 0; ; k++) {   // anyone may wind down once the mark is older than maxStaleness (100 slots)
+      await sleep(2_000);
+      try { await send([startWindDown(P, { market })]); break; } catch (e) { if (k > 60) throw e; }
+    }
+    await send([resolveMarket(P, { dex: D1, market })]);
+    for (const t of pair) if ((await pflAt(t.pfl)).legs.some((l) => l.market.equals(market))) await send([claimResolved(P, { dex: D1, market, portfolio: t.pfl })]);
+    await send([closeAccount(P, { account: market, authority: funder.publicKey, destination: funder.publicKey })]);
+    must(`GD.recreate.closed-${tag}`, (await conn.getAccountInfo(market, "confirmed")) === null, `[${tag}] real StartWindDown, ResolveMarket and CloseAccount: the Dex 1 market is gone`);
+    await create(D2, 200n, funding(0n, 10n));
+    return { C: C.publicKey, market, pda, id, before, crankTx };
+  };
+
+  {
+    const A = await recreated("A"), c = await cfgAt(A.C), m = await marketAt(A.market), now = Buffer.from((await acct(A.C)).data);
+    check("GD.recreate.carry-survives", now.equals(A.before) && c.fundCarry >= FD && m.dex.equals(D2) && m.marketId === A.id && m.marketId === c.marketId && m.oracleAuth.equals(A.pda),
+      `re-created at the same key on Dex 2 (real CreateMarket; same marketId ${m.marketId} and oracleAuth, other maxStaleness and fundingCfg): relay cfg ${now.equals(A.before) ? "byte for byte unchanged" : "CHANGED"}, carry ${c.fundCarry / FD} whole units, sign ${c.carrySign}${DIRECT}`);
+    const e = await land(A.C, A.market, A.crankTx, 100_000_000n);
+    const empty = e.pre.oiLong + e.pre.oiShort + e.pre.rawBasisLong + e.pre.rawBasisShort === 0n;
+    const pair = await traders(D2);
+    await tradeBoth(D2, A.market, pair, TRADE_MODE.OPEN);
+    await sleep(4_000);
+    const f = await land(A.C, A.market, A.crankTx, 100_000_000n);
+    for (const t of pair) await send([refreshLeg(P, { dex: D2, market: A.market, portfolio: t.pfl })]);
+    const eq = [await equity(pair[0].pfl), await equity(pair[1].pfl)], sent = f.c1.cumFundE6 - e.c0.cumFundE6;
+    check("GD.recreate.empty-crank-clears", empty && e.c0.fundCarry >= FD && e.c1.fundCarry === 0n && e.c1.cumFundE6 === e.c0.cumFundE6 && f.c1.fundCarry === 0n && sent === 0n && eq[0] === DEP && eq[1] === DEP,
+      `a crank on the still-empty new market lands and stores carry ${e.c1.fundCarry} (was ${e.c0.fundCarry / FD} whole units), sends ${e.c1.cumFundE6 - e.c0.cumFundE6}; positions opened after it are charged ${sent} by the next landing (equity ${eq[0]} / ${eq[1]}, deposit ${DEP})${DIRECT}`);
+  }
+  {
+    const B = await recreated("B"), pair = await traders(D2);
+    await tradeBoth(D2, B.market, pair, TRADE_MODE.OPEN);   // positions on the new market BEFORE any crank of it
+    const first = await land(B.C, B.market, B.crankTx, 100_000_000n), b = carryBound(first.pre, first.post);
+    const owed = first.c0.fundCarry / FD, sent1 = first.c1.cumFundE6 - first.c0.cumFundE6, kept = first.c1.fundCarry / FD, side = first.c0.carrySign;
+    must("GD.recreate.carry-exceeds-bound", owed > b.bound && first.c0.fundCarry === parseRelayCfg(B.before).fundCarry,
+      `the old carry (${owed} whole units) is above the bound on the new market (${b.bound} = funding cap ${b.fundCap} at dt ${b.dt} + carry limit ${b.carryMaxW} + 1), so the next row can fail`);
+    check("GD.recreate.first-landing-bounded", sent1 > 0n && sent1 <= b.fundCap && kept <= b.carryMaxW && sent1 <= b.bound && sent1 === b.fundCap && first.c1.fundCarry === b.carryMaxW * FD + (first.c0.fundCarry % FD),
+      `first landing with positions: sent ${sent1} == Core's cap ${b.fundCap} (bound ${b.bound}), keeps ${kept} == carry limit ${b.carryMaxW} whole units plus the fraction, ${owed - sent1 - kept} dropped${DIRECT}`);
+    let c = first.c1, n = 1, moved = first.post.markPrice !== first.pre.markPrice;
+    while (c.fundCarry >= FD && n < 40) { await sleep(3_000); const x = await land(B.C, B.market, B.crankTx, 100_000_000n); c = x.c1; n++; moved ||= x.post.markPrice !== first.pre.markPrice; }
+    for (const t of pair) await send([refreshLeg(P, { dex: D2, market: B.market, portfolio: t.pfl })]);
+    const total = c.cumFundE6 - first.c0.cumFundE6, amt = (QTY * total) / 1_000_000n;
+    const payer = await equity(pair[side].pfl), payee = await equity(pair[1 - side].pfl);
+    check("GD.recreate.charge-on-positions-bounded", !moved && c.fundCarry < FD && total === sent1 + kept && total <= b.bound && total > 0n && payer === DEP - amt && payee === DEP + amt,
+      `${n} landings until the old carry is spent: ${total} units per base unit in all (<= ${b.bound}), mark unchanged; on ${QTY} base units the ${side === 0 ? "long" : "short"} paid ${DEP - payer} and the other side got ${payee - DEP} (want ${amt} each)${DIRECT}`);
+  }
 }
 
 main().then(() => {
