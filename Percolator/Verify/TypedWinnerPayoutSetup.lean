@@ -204,10 +204,10 @@ structure WinnerStoryPre (K : WinnerStoryKeys) (c0 : Chain)
       { PortfolioHeader.readBytes fW0.data with capital := principal }
       (PortfolioHeader.readBytes fS0.data) qty c0.slot
   oracleClamp : let M := Market.readBytes m0.data
-    let effMax := if c0.slot + 1 == M.lastOracleSlot + 1 && M.maxMoveBps > 1
-      then M.maxMoveBps >>> 1 else M.maxMoveBps
-    M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat < 2 ^ 64 ∧
-    (p1 - M.markPrice).toNat ≤ M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat ∧
+    let moveDen := if c0.slot + 1 == M.lastOracleSlot + 1 && M.maxMoveBps > 1
+      then 2 * BPS_DEN else BPS_DEN
+    M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat < 2 ^ 64 ∧
+    (p1 - M.markPrice).toNat ≤ M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat ∧
     (qty.toNat * p1.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤ MAX_MKT_NOTIONAL.toNat
   oracleK : let M := Market.readBytes m0.data
     let diff := p1 - M.markPrice

@@ -373,7 +373,7 @@ private theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
     all_goals exact hframe.weaken fun _ => Or.symm
   · svm_symexec +split run using [winnerGainK]
     all_goals exact hframe
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 800000 in
 theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas signers ix)
     (run : handleUpdateOracle ACC_MEM_LO (serializeTx c metas signers ix p) = .ok () t) :
     (∃ b : Lifecycle.UpdateOracleAccs.Bundle c metas signers ix p, ∃ old, c.accts b.mktKey = some old ∧
@@ -384,11 +384,11 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
           let price := clockState.readU64 (afterAccsPtr ACC_MEM_LO b.tx.specs + 8 + 1)
           let oldPrice := before.markPrice
           let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
-          let limit := if c.slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
-            then before.maxMoveBps >>> 1 else before.maxMoveBps
+          let moveDen := if c.slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
+            then 2 * BPS_DEN else BPS_DEN
           0 < price ∧ price ≤ MAX_PRICE ∧ (¬ (before.oiLong = 0 ∧ before.oiShort = 0 ∧
               before.rawBasisLong = 0 ∧ before.rawBasisShort = 0) →
-            distance.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat)) ∧
+            distance.toNat ≤ oldPrice.toNat * before.maxMoveBps.toNat / moveDen.toNat)) ∧
     (∀ b : Lifecycle.UpdateOracleAccs.Bundle c metas signers ix p, ∀ old, c.accts b.mktKey = some old →
       old.owner = p ∧ old.data.size = Market.size.toNat ∧ byteArrayReadU32 old.data 0 = MAGIC_MARKET ∧
       metaIsWritable metas b.mktKey = true ∧ SpanValid b.mktData Market.size ∧

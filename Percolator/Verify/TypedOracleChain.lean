@@ -58,10 +58,10 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
       (Market.readBytes m.data).oiShort = (Market.readBytes m.data).rawBasisShort)
     (noFund : (Market.readBytes m.data).fundingCfg = 0)
     (clampOk : let M := Market.readBytes m.data
-      let effMax := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
-        then M.maxMoveBps >>> 1 else M.maxMoveBps
-      M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat < 2 ^ 64 ∧
-      (newPrice - M.markPrice).toNat ≤ M.markPrice.toNat * effMax.toNat / BPS_DEN.toNat)
+      let moveDen := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
+        then 2 * BPS_DEN else BPS_DEN
+      M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat < 2 ^ 64 ∧
+      (newPrice - M.markPrice).toNat ≤ M.markPrice.toNat * M.maxMoveBps.toNat / moveDen.toNat)
     (notOk : let M := Market.readBytes m.data
       let maxOi := if M.oiLong > M.oiShort then M.oiLong else M.oiShort
       (maxOi.toNat * newPrice.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤ MAX_MKT_NOTIONAL.toNat)
@@ -116,10 +116,10 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
   have hNotEmpty : (M.oiLong == 0 && M.oiShort == 0 && M.rawBasisLong == 0 && M.rawBasisShort == 0) = false := by
     have hNz : M.oiLong ≠ 0 := fun h => Nat.lt_irrefl 0 (by simpa [M, h] using balL.1)
     simp [hNz]
-  let effMax := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
-    then M.maxMoveBps >>> 1 else M.maxMoveBps
+  let moveDen := if c.slot == M.lastOracleSlot + 1 && M.maxMoveBps > 1
+    then 2 * BPS_DEN else BPS_DEN
   obtain ⟨maxAll, s1, hMaxRun, hMaxVal, -, hMaxSt, hMaxMem, -⟩ := mulDiv64_succeeds_full
-    M.markPrice effMax BPS_DEN clk (by decide) clampOk.1 ⟨hClkSp ▸ by decide, hClkSp ▸ by decide⟩
+    M.markPrice M.maxMoveBps moveDen clk (by dsimp only [moveDen]; split <;> decide) clampOk.1 ⟨hClkSp ▸ by decide, hClkSp ▸ by decide⟩
   have hFr1 : MemStackOr clk s1 (fun _ => False) := memStackOr_false_of_stack hMaxMem
   have hDiffLe : diff ≤ maxAll := UInt64.le_iff_toNat_le.mpr (hMaxVal.symm ▸ clampOk.2)
   let maxOi := if M.oiLong > M.oiShort then M.oiLong else M.oiShort

@@ -423,9 +423,9 @@ def OracleRules (s : SvmState) (ix : LeanSVM.ByteSlice) (pre post : Market) : Pr
   pre.lastOracleSlot < s.slot ∧ 0 < price.toNat ∧ price ≤ MAX_PRICE ∧
     post.markPrice = price ∧ post.lastOracleSlot = s.slot ∧
     (empty → sign = 0 ∧ funding = 0) ∧ (pre.fundingCfg = 0 → sign = 0 ∧ funding = 0) ∧
-    (diff.toNat * K_SCALE.toNat < 2 ^ 64 ∧ (¬ empty → diff.toNat * K_SCALE.toNat + funding.toNat ≤ pre.markPrice.toNat *
-      (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1 then pre.maxMoveBps >>> 1
-        else pre.maxMoveBps).toNat / BPS_DEN.toNat * K_SCALE.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1))) ∧
+    (diff.toNat * K_SCALE.toNat < 2 ^ 64 ∧ (¬ empty → diff.toNat * K_SCALE.toNat + funding.toNat ≤ pre.markPrice.toNat * pre.maxMoveBps.toNat /
+      (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1 then 2 * BPS_DEN
+        else BPS_DEN).toNat * K_SCALE.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1))) ∧
     (¬ empty ∧ pre.fundingCfg ≠ 0 → funding.toNat ≤ fundingRateCap) ∧
     KUpdate pre net.1 net.2 post.kLong post.kShort ∧
     { post with
