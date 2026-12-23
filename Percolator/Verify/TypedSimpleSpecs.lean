@@ -33,10 +33,10 @@ theorem freshChecked (b : TxSlotBundle c m sg ix p k) {i : Fin k} (nd : b.nonDup
       SpanValid (b.dataPtr i.val) size := by
   obtain ⟨writable, h⟩ := bind_checkWritable_ok h
   obtain ⟨⟨owner, len⟩, h⟩ := bind_checkOwned_ok h
-  obtain ⟨⟨⟩, _, h, funded⟩ := (bind_ok_iff ..).mp h
-  obtain rfl := pureM_checkUninitErr _ _ _ _ _ h
+  obtain ⟨⟨⟩, _, uninit, funded⟩ := (bind_ok_iff ..).mp h
+  obtain rfl := pureM_checkUninitErr _ _ _ _ _ uninit
   obtain rfl := (PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) _ _ _ funded
-  have check := bind_checkUninitErr_ok (f := fun _ => pure ()) (r := ()) ((bind_ok_iff ..).mpr ⟨(), _, h, rfl⟩)
+  have check := bind_checkUninitErr_ok (f := fun _ => pure ()) (r := ()) ((bind_ok_iff ..).mpr ⟨(), _, uninit, rfl⟩)
   obtain ⟨a, ha, ho, hs, hm, hv⟩ := b.unpack_owned_magic_slot_of_agree (s := b.sPreCpi hCpi) nd min4
     (fun _ _ => rfl) (owner.trans b.lift_progId) len check.1
   exact ⟨rfl, (ConstructiveChainAuto.slotFacts b i.isLt nd).writable.mp writable, a, ha, ho, hs, hm, hv⟩

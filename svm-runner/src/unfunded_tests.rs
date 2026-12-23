@@ -239,6 +239,56 @@ fn oracle_adapter_and_amm_context_need_lamports() {
 }
 
 
+/// Price feeds: an adapter pins the owner of its feed accounts, and the AMM context checks its feed against the adapter. A feed
+/// without lamports can come back at the same address with another owner.
+#[test]
+fn feeds_need_lamports() {
+    let mut e = env();
+    let adapter_program = add(&mut e, "oracle_adapter.so");
+    let amm = add(&mut e, "oracle_amm_matcher.so");
+    let (core, dex, mint) = (e.prog_id, e.dex, e.mint);
+    let admin = e.admin.insecure_clone();
+    let feed = pyth_feed(&mut e);
+    let feed_owner = e.svm.get_account(&feed).unwrap().owner;
+    let (adapter, ghost) = (create_prog_acc_kp(&mut e.svm, &adapter_program, ADP_SIZE), Keypair::new());
+    let (oracle, bump) = Address::find_program_address(&[b"orac", adapter.pubkey().as_ref()], &adapter_program);
+    let market = create_prog_acc(&mut e.svm, &core, MKT_SIZE);
+    let create = ix_create_market(core, dex, market, mint, oracle, admin.pubkey(),
+        100 * POS_SCALE, 10, 500, 1000, 600, 50, 0, 100, 1_000_000 * POS_SCALE);
+    send_ok(&mut e.svm, create, &e.payer, &[&e.payer, &admin]);
+    let market_id = read_u64(&e.svm, &market, MKT_MARKET_ID);
+    let init = |feeds: &[Address]| {
+        let mut data = vec![0u8; 60];
+        (data[1], data[2], data[3]) = (bump, 1, 1);
+        data[4..12].copy_from_slice(&60u64.to_le_bytes());
+        data[12..20].copy_from_slice(&100u64.to_le_bytes());
+        data[28..60].copy_from_slice(&FEED_ID);
+        let mut accounts = vec![AccountMeta::new(adapter.pubkey(), true)];
+        accounts.extend([admin.pubkey(), core, market].iter().chain(feeds).map(|k| AccountMeta::new_readonly(*k, false)));
+        Instruction::new_with_bytes(adapter_program, &data, accounts)
+    };
+    let refused = Err("InstructionError(2, AccountNotRentExempt)".to_string());
+    let [allocate, assign] = blank_unfunded(ghost.pubkey(), feed_owner, 133);
+    for feeds in [vec![ghost.pubkey()], vec![feed, ghost.pubkey()]] {
+        let attack = [allocate.clone(), assign.clone(), init(&feeds)];
+        assert_eq!(send_all(&mut e.svm, &attack, &e.payer, &[&e.payer, &ghost, &adapter]), refused, "{} feeds", feeds.len());
+    }
+
+    // The adapter pins `ghost` while it is funded; then the account is gone and comes back without lamports.
+    let funded = e.svm.get_account(&feed).unwrap();
+    e.svm.set_account(ghost.pubkey(), funded).unwrap();
+    send_all(&mut e.svm, &[init(&[ghost.pubkey()])], &e.payer, &[&e.payer, &adapter]).unwrap();
+    let portfolio = create_prog_acc(&mut e.svm, &core, PFL_SIZE);
+    let ctx = create_prog_acc_kp(&mut e.svm, &amm, ORACLE_AMM_SIZE);
+    let bind = ix_init_oracle_amm(amm, ctx.pubkey(), portfolio, core, ghost.pubkey(), market, adapter.pubkey(), 0, 1, market_id,
+        10, 5, 15, 5, 10_000, 20 * POS_SCALE, 20 * POS_SCALE, 20_000, 60, 100, Some(FEED_ID));
+    let funded = e.svm.get_account(&ghost.pubkey()).unwrap();
+    e.svm.set_account(ghost.pubkey(), Account { lamports: 0, data: vec![], owner: SYSTEM_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+    assert_eq!(send_all(&mut e.svm, &[allocate, assign, bind.clone()], &e.payer, &[&e.payer, &ghost, &ctx]), refused, "AMM feed");
+    e.svm.set_account(ghost.pubkey(), funded).unwrap();
+    send_all(&mut e.svm, &[bind], &e.payer, &[&e.payer, &ctx]).unwrap();
+}
+
 /// W (honest, long 100) wins against L (honest, short 100) when the price rises 15%. In the same market an attacker holds R long
 /// `dust` against `C`: C is a ghost portfolio (gone after the tx, `ghost=true`) or a funded trader (control). R's gain is booked as
 /// owed but C's loss never reaches the pool. Returns (the attacker's transaction, W capital before and after, W's unpaid gain plus the pool shortfall, ResolveMarket).
