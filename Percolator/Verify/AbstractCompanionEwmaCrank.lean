@@ -140,8 +140,8 @@ theorem ewmaOracle_crank_binds_horizon_and_cpi_price
     let move := clockState.readU64 (m + maxMoveBps)
     let empty := clockState.readU64 (m + oiLong) == 0 && clockState.readU64 (m + oiShort) == 0 &&
     clockState.readU64 (m + rawBasisLong) == 0 && clockState.readU64 (m + rawBasisShort) == 0
-    mulDiv64 mark move (if now == last + 1 && move > 1 then 2 * BPS_DEN else BPS_DEN)
-    clockState = .ok maxStep boundState ∧
+    mulDiv64 mark (if now == last + 1 && move > 1 then move >>> 1 else move)
+    BPS_DEN clockState = .ok maxStep boundState ∧
     (if s.readU8 (d + state) == STATE_SETTLING then
     CrankReturn cfg mkt pda prog next now (boundState.readU8 (d + pdaBump)) none boundState t ∧
     next = computeSettleStepU64 mark (boundState.readU64 (d + settledPrice)) maxStep empty else
