@@ -1,25 +1,28 @@
-heavy: queued bt-d16g-f4 (prio 4, 3 GB); 4 running, 18/32 GB in use
+heavy: queued beta-d23-f4 (prio 8, 6 GB); 2 running, 18/32 GB in use
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[10:31:01 +1s] [0] clean state (/Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f4, /Users/khubair/leanmig/keys/companions-local-btranche-d16g-f4)
-[10:31:02 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[17:11:23 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f4, /Users/khubair/leanmig/keys/companions-local-btranche-d23-f4)
+[17:11:24 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[10:31:03 +3s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
-[10:31:03 +3s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :33130
-[10:31:04 +4s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[10:31:47 +47s]     deploy exit 0 in 43s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f4/manifest.json
-[10:31:47 +47s] [4] deploy OUR launcher companion next to it
-[10:31:50 +50s]     launcher program 6iEPgZrztaGP7BD9KXAgATmWrmaS7BvYnFQj8QXjAdFC: 
-[10:31:53 +53s]     extra program btranche = 2Wj4YzJoKKB7Q85iYnJ18YqXGdNtohtNrcxnh3hyBCmv (b12eb1bc82e6719a…)
-[10:31:56 +56s]     extra program fakelauncher = 35yWKdpU6LAwBKPhm6z7jYRkaNsDZ81ckjgs8QrextG3 (f8089e568cbbdde6…)
-[10:31:59 +59s]     extra program fakeim = 6CcnmDhtRRjiJ1WXaySLY8eNZTVR8Q1ECC27BErQfTwi (2281aecb52b3ed9a…)
-[10:32:01 +61s]     extra program feed_relay = FT3xPq361XyRRVYNsYs74rQhsNaHTxWEJzk2y8MRbc19 (a9397645897d08c0…)
-[10:32:01 +61s] [5] btranche-findings4-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
-btranche FINDINGS-4 e2e (ABI 7): RPC http://127.0.0.1:33130 tranche 2Wj4YzJoKKB7Q85iYnJ18YqXGdNtohtNrcxnh3hyBCmv
+[17:11:24 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[17:11:24 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22230
+[17:11:26 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[17:12:06 +43s]     deploy exit 0 in 40s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f4/manifest.json
+[17:12:06 +43s] [4] deploy OUR launcher companion next to it
+[17:12:09 +46s]     launcher program HrRYi6tvPx4xALshVH4Aopp47sidVAuTvRfQE1RmiLbg: 
+[17:12:12 +49s]     extra program btranche = AGLCNSP5YhEiJG94YV1AkrxiSgCzD7JVRCyy4xSbLWnN (cf83108268221bd3…)
+[17:12:15 +52s]     extra program fakelauncher = 6V3ASUbwbYzYTh2aYJisxEV9CCEUxMaUfD3yB5zrZes5 (c913a53930d32951…)
+[17:12:17 +54s]     extra program fakeim = HRqEBFbuYTWdcrG2XZruPm7brBrRdX1K45wKF9XL3DoN (2281aecb52b3ed9a…)
+[17:12:20 +57s]     extra program feed_relay = 2S8gD8T3ddM4CFTT7SX2yVmE3aN8DfyPgUbEvq5bt9an (ed6bd92690fe74f9…)
+[17:12:20 +57s] [5] btranche-findings4-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-4 e2e (ABI 7): RPC http://127.0.0.1:22230 tranche AGLCNSP5YhEiJG94YV1AkrxiSgCzD7JVRCyy4xSbLWnN
 ok   r4-1.strict-init-refused: InitTranche with exitMode 1 (strict): refused 1068 (want 1068: v5 has no strict mode)
 ok   r4-1.exit-with-griefer-leg: dust leg parked (oi 10000/10000, activeLegs 2, gate 0, oracle fresh): every accepted cfg must let alice out. live cfg: request LANDED, complete LANDED, paid 99.999000 vs value 99.999000
 ok   r4-1.cons: sv 0.001000 + jv 39.999000 = 40.000000 vs live NAV 40.000000
@@ -28,11 +31,11 @@ ok   r4-2.locked-with-staker: alice deposits 100 (LANDED); OPEN market: JuniorWi
 ok   r4-2.free-after-last-staker: alice leaves with the leg still open (LANDED, paid 99.999000); seniorShares 1000 (dead only): the creator takes jv 30.000000: LANDED
 ok   r4-2.cons: sv 0.001000 + jv 0.000000 = 0.001000 vs live NAV 0.001000
 ok   r4-5.instant-cut-refused: flat market, stakers in: JuniorWithdraw 10 with no notice: refused 1084 (want 1084), took 0.000000
-ok   r4-5.notice-recorded: JuniorNotice 10: LANDED; jPending 10.000000, usable from slot 745 (notice at ~645 + 2*exitDelay 40 + exitWindow 10)
-ok   r4-5.notice-not-matured: JuniorWithdraw 10 before slot 745: refused 1084 (want 1084)
+ok   r4-5.notice-recorded: JuniorNotice 10: LANDED; jPending 10.000000, usable from slot 731 (notice at ~631 + 2*exitDelay 40 + exitWindow 10)
+ok   r4-5.notice-not-matured: JuniorWithdraw 10 before slot 731: refused 1084 (want 1084)
 ok   r4-5.deposit-vs-kept: carol deposits 60 during the notice: kept junior 29.999000 vs 20% of 160.000000: refused 1069 (want 1069; the announced 10 does not count)
 ok   r4-5.min-junior: carol deposits 5 asking minJunior 29.999001: refused 1085 (want 1085); asking 29.999000: LANDED
-ok   r4-5.staker-out-before-cut: alice requested at the notice (LANDED), completed LANDED at slot 687 <= notice usable slot 745
+ok   r4-5.staker-out-before-cut: alice requested at the notice (LANDED), completed LANDED at slot 673 <= notice usable slot 731
 ok   r4-5.amount-above-notice: matured notice of 10; JuniorWithdraw 15: refused 1084 (want 1084)
 ok   r4-5.noticed-cut-lands: JuniorWithdraw 10 after the notice: LANDED, paid 10.000000; jPending 0.000000; jv 29.999000 >= 20% of senior 95.000100
 ok   r4-5.cut-keeps-cushion: matured notice 11.998980 (1.0 past the cushion of jv 29.999000 vs senior 95.000100): refused 1069 (want 1069)
@@ -66,4 +69,4 @@ ok   O13.cons: sv 160.000000 + jv 34.999000 = 194.999000 vs live NAV 194.999000
 families: r4-1: 3/3 green; r4-2: 4/4 green; r4-5: 10/10 green; r4-3: 1/1 green; r4-7: 2/2 green; O13: 3/3 green
 
 BTRANCHE FINDINGS-4 E2E (ABI 7): 23 ok / 0 failed
-[10:37:13 +373s] LAUNCHER E2E (btranche-d16g-f4): GREEN in 373s; evidence /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f4; log /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/run-btranche-d16g-f4-20261223-103100.log
+[17:17:31 +368s] LAUNCHER E2E (btranche-d23-f4): GREEN in 368s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f4; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d23-f4-20261223-171123.log

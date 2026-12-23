@@ -1,24 +1,25 @@
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[10:35:36 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-mut-head-f10-f10, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f10-f10)
-[10:35:37 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[18:09:41 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10old-f10, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f10old-f10)
+[18:09:42 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[10:35:37 +1s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
-[10:35:37 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :33400
-[10:35:38 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[10:36:17 +41s]     deploy exit 0 in 39s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-mut-head-f10-f10/manifest.json
-[10:36:17 +41s] [4] deploy OUR launcher companion next to it
-[10:36:20 +44s]     launcher program ArEigfZbfmBEZwn82kDQFKmS3XY4emtZWtynvG6mHuPy: 
-[10:36:22 +46s]     extra program btranche = 4BVF71oGWeJc9SuKLKYiotbe1gHC9LBuGXAqdzBExyiM (b12eb1bc82e6719a…)
-[10:36:24 +48s]     extra program fakelauncher = BAwSinENesLoFRFUGHUWDAeq3n1G67Fc6PS14zgH47ys (f8089e568cbbdde6…)
-[10:36:26 +50s]     extra program fakeim = 5Zf99Qj3LftSq52RNFyoBiAQ3LudfdeWEfvoXPicHnpM (2281aecb52b3ed9a…)
-[10:36:29 +53s]     extra program feed_relay = Gq3oFrgy2gcV3CgFnRieP3rb5r1XMJ6zTxfNgytzRWXR (a9397645897d08c0…)
-[10:36:29 +53s] [5] btranche-findings10-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
-btranche FINDINGS-10 e2e (ABI 7): RPC http://127.0.0.1:33400 tranche 4BVF71oGWeJc9SuKLKYiotbe1gHC9LBuGXAqdzBExyiM
+[18:09:42 +1s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
+[18:09:42 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22350
+[18:09:44 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[18:10:24 +43s]     deploy exit 0 in 40s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10old-f10/manifest.json
+[18:10:24 +43s] [4] deploy OUR launcher companion next to it
+[18:10:26 +45s]     launcher program 3imiRgwTfjpkLCpLgJ3Dd7NjCZ7w8ZFi4VhrQNmYUVoM: 
+[18:10:29 +48s]     extra program btranche = 4bX6Mdkkmvd1sGbEaUytRcYxx9XTtbiwpBrkLDEGSAUq (cf83108268221bd3…)
+[18:10:32 +51s]     extra program fakelauncher = 7S6E4K8PAmbSgnuqRtKZ8TYvPRQHwdVzbznajRt6P3xC (f8089e568cbbdde6…)
+[18:10:34 +53s]     extra program fakeim = 6yBeaUCAcoFSfDZewHnFKGG9U6YzvMaAKPSzBxuabyoA (2281aecb52b3ed9a…)
+[18:10:36 +55s]     extra program feed_relay = 5ZuKmx1Lh7XZvkdiaog39ThscXjQFvoxuC6NA3GVG8KS (ed6bd92690fe74f9…)
+[18:10:36 +55s] [5] btranche-findings10-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-10 e2e (ABI 7): RPC http://127.0.0.1:22350 tranche 4bX6Mdkkmvd1sGbEaUytRcYxx9XTtbiwpBrkLDEGSAUq
 ok   X0.baseline: the valid InitPins: LANDS (want LANDS)
 ok   X0.short-data: ix data [11] without the bump {M417}: InvalidInstructionData (want InvalidInstructionData)
 ok   X0.short-accounts: 7 accounts (no system program) {M417}: InvalidInstructionData (want InvalidInstructionData)
@@ -34,13 +35,13 @@ ok   X0.not-authority: a stranger signs as authority {M437}: Custom:1082 (want C
 ok   X0.perc-not-exec: percProg = the mint (not executable) {M441}: Custom:1060 (want Custom:1060)
 ok   X0.im-not-exec: imProg = the mint (not executable) {M442}: Custom:1060 (want Custom:1060)
 ok   X0.lp-not-exec: launcherProg = the mint (not executable) {M443}: Custom:1060 (want Custom:1060)
-ok   X0.bump-noncanonical: bump 252 (canonical 253) {M448}: Custom:1083 (want Custom:1083)
+ok   X0.bump-noncanonical: bump 254 (canonical 255) {M448}: Custom:1083 (want Custom:1083)
 ok   X0.pins-noncanonical: pins = a fresh non-canonical address {M090}: Custom:1083 (want Custom:1083)
 ok   X0.pins-signer: the pins PDA carries the signer flag [sig-off] {M422}: Custom:1083 (want Custom:1083)
 ok   X0.pins-has-data: the canonical pins address holds 8 bytes (system-owned) {M445}: AccountAlreadyInitialized (want AccountAlreadyInitialized)
 ok   X0.pins-foreign: the canonical pins address is empty but owned by another program {M446}: AccountAlreadyInitialized (want AccountAlreadyInitialized)
 ok   X0.pins-created: InitPins landed after the rows (pins 104 B)
-world: market 2LRDChiMM6jygwYnFEsEK6TjYsjcLa58SFggGwB34qXt tranche 9HxGBiBZ7QFroC47DQx7KyHXHxmKDP9SCZLVZDUn9Ytt alice ticket unlock 358, junior notice usable from 509
+world: market D9vkUCfamK7dSDkWLQUDY5W8LdAD8gf7WWjKPwVLmjnR tranche 4AJgF2PK7ck7P5cFK8dCoEZiEpKGJHRAGaAxZVkZGbRB alice ticket unlock 374, junior notice usable from 525
 ok   X1.baseline: a valid InitTranche on the launched market (second tranche): LANDS (want LANDS)
 ok   X1.short-data: 55 B ix data {M149}: InvalidInstructionData (want InvalidInstructionData)
 ok   X1.exit-mode-1: exitMode 1 {M150}: Custom:1068 (want Custom:1068)
@@ -97,7 +98,7 @@ ok   X1.pda-signer: tranchePda carries the signer flag [sig-off] {M205}: Custom:
 ok   X1.percprog-other: percProg = the oracle adapter program {M099}: Custom:1060 (want Custom:1060)
 ok   X1.improg-other: imProg = another deployed program {M100}: Custom:1060 (want Custom:1060)
 ok   X1.lprog-other: launcherProg = another deployed program {M101}: Custom:1060 (want Custom:1060)
-ok   X1.pool-noncanonical: a launched market whose buffer pool is at bump 250 (canonical 254) {M093 M203}: Custom:1065 (want Custom:1065)
+ok   X1.pool-noncanonical: a launched market whose buffer pool is at bump 254 (canonical 255) {M093 M203}: Custom:1065 (want Custom:1065)
 ok   X1.not-verified-now: oracle 5% off the mark {M202}: Custom:1066 (want Custom:1066)
 ok   X9.baseline: the creator's notice: LANDS (want LANDS)
 ok   X9.cfg-foreign: cfg copy owned by another program {M007 M394}: IllegalOwner (want IllegalOwner)
@@ -218,4 +219,4 @@ ok   X14.immutable-program: InitPins by the former upgrade authority after the p
 families: X0: 21/21 green; X1: 58/58 green; X2: 8/8 green; X3: 15/15 green; X4: 8/8 green; X5: 22/22 green; X6: 16/16 green; X7: 10/10 green; X8: 8/8 green; X9: 9/9 green; X10: 9/9 green; X12: 3/3 green; X13: 5/5 green; X14: 1/1 green
 
 BTRANCHE FINDINGS-10 E2E (ABI 7): 193 ok / 0 failed
-[10:36:36 +60s] LAUNCHER E2E (btranche-mut-head-f10-f10): GREEN in 60s; evidence /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-mut-head-f10-f10; log /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/run-btranche-mut-head-f10-f10-20261223-103536.log
+[18:10:48 +67s] LAUNCHER E2E (btranche-mut-head-f10old-f10): GREEN in 67s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10old-f10; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f10old-f10-20261223-180941.log

@@ -1,32 +1,38 @@
-heavy: queued bt-d16g-main (prio 4, 3 GB); 4 running, 24/32 GB in use
+heavy: queued beta-d23-main (prio 8, 6 GB); 2 running, 18/32 GB in use
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[10:26:39 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-main, /Users/khubair/leanmig/keys/companions-local-btranche-d16g-main)
-[10:26:41 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[17:00:08 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-main, /Users/khubair/leanmig/keys/companions-local-btranche-d23-main)
+[17:00:09 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[10:26:41 +2s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
-[10:26:41 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :33110
-[10:26:42 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[10:27:27 +48s]     deploy exit 0 in 45s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-main/manifest.json
-[10:27:27 +48s] [4] deploy OUR launcher companion next to it
-[10:27:30 +51s]     launcher program 3RD6R6FUTpa87hMC4Nedn2oM9qCedS4BvZHqSeaFnfFP: 
-[10:27:33 +54s]     extra program btranche = 3J5nJ189VkmPE9ZyDYBMoyS83Rou6aXgJgF9UPUHkDjM (b12eb1bc82e6719a…)
-[10:27:35 +56s]     extra program fakelauncher = DEXz7skPvn4wYMvN4m1QboV7yYfw3WfBQhKCAJgxgYfL (f8089e568cbbdde6…)
-[10:27:38 +59s]     extra program fakeim = 2QUnrLRm4si9LBS7T5jtyyYqZBxWjt1TjCqVAuWmFYfn (2281aecb52b3ed9a…)
-[10:27:40 +61s]     extra program feed_relay = 67VEJQ4AYCSay68pxTPmMLn712EQd8aKAPWXLCg3Egmc (a9397645897d08c0…)
-[10:27:40 +61s] [5] btranche-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
-btranche e2e: RPC http://127.0.0.1:33110 core 9Vjw772sVn26ruCAKE4AkhEZmGrjVLnc9RhFp8Dqu6pq IM 9ofNqsrHhuE7d6kD4gczoiRf1urCHwgauhUQpNL2hPtd launcher 3RD6R6FUTpa87hMC4Nedn2oM9qCedS4BvZHqSeaFnfFP tranche 3J5nJ189VkmPE9ZyDYBMoyS83Rou6aXgJgF9UPUHkDjM
+[17:00:09 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[17:00:09 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22210
+[17:00:11 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[17:00:48 +40s]     deploy exit 0 in 37s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-main/manifest.json
+[17:00:48 +40s] [4] deploy OUR launcher companion next to it
+[17:00:50 +42s]     launcher program 3viDj5cPZsVizauhT9pKKKE7vBkvFKbk9B6YkdM3GYLw: 
+[17:00:53 +45s]     extra program btranche = ABdBPG7fY4a39JgcHHeZBMGnq11vsMawpBbKcw43RGd7 (cf83108268221bd3…)
+[17:00:55 +47s]     extra program fakelauncher = 4ZjRHSRoA3eXZupUusNMYnhjfkMmNXdT4c8pLRuijPm8 (c913a53930d32951…)
+[17:00:57 +49s]     extra program fakeim = 7p5dK5PYhfvArZqEbA98zZWd7YHH3BuJr5Dz7ziGu61s (2281aecb52b3ed9a…)
+[17:00:59 +51s]     extra program feed_relay = 225ZaAs4NsfBrQvYurNCw8NrJg9b9Vqwp7BUABSLthga (ed6bd92690fe74f9…)
+[17:00:59 +51s] [5] btranche-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche e2e: RPC http://127.0.0.1:22210 core zzg4WKWAVY5nNcrWD9PKnYAWe8fzq4eJJURFKgDzD8e IM 4xRezA3h2udoXRXrcDhTjyWZhQ44pwSuTWsdQr6j9cgA launcher 3viDj5cPZsVizauhT9pKKKE7vBkvFKbk9B6YkdM3GYLw tranche ABdBPG7fY4a39JgcHHeZBMGnq11vsMawpBbKcw43RGd7
 ok   C0.core-hash: on-chain core sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)
 ok   C0.im-hash: on-chain im sha256(28056 B) 2281aecb52b3ed9a… == certified 2281aecb52b3ed9a… (abi.ts LEAN_CODE, rev d8dee78)
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (B=40000000)
-ok   M0.launched: market 24va8vNm… id 3: record verified 1 creator HTPNkcyj…, bufferAuth = IM kind-1 pool 7MkoVFvX… cooldown 0 delay 0
+ok   M0.launched: market 7oAkqdhg… id 3: record verified 1 creator 33uuGJtK…, bufferAuth = IM kind-1 pool 5Ew3Fbff… cooldown 0 delay 0
 ok   P0.pins-not-upgrade-authority: a stranger tries to pin the program ids: refused with 1082 (want 1082)
 ok   P0.pins-not-a-program: IM slot = a wallet, not an executable program: refused with 1060 (want 1060)
-ok   P1.pins: pins PDA 4ckri9oe…: Core 9Vjw772s…, IM 9ofNqsrH…, launcher 3RD6R6FU… (upgrade authority signed)
+ok   P1.pins: pins PDA Ej7syoaj…: Core zzg4WKWA…, IM 4xRezA3h…, launcher 3viDj5cP… (upgrade authority signed)
 ok   P2.pins-once: a second InitPins (re-pin to another IM): refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
 ok   B0.staging-not-tranche-owned: staging token account owned by another PDA (staging was made for a different cfg): refused with 1063 (want 1063)
@@ -45,7 +51,7 @@ ok   B0.floor-window-0: exitWindow 0: refused with 1068 (want 1068)
 ok   B0.floor-window-wide: exitWindow 11 > exitDelay 40 / 4: refused with 1068 (want 1068)
 ok   B0.unpinned-im: imProg = another program (Toly's oracle adapter) instead of the pinned IM: refused with 1060 (want 1060)
 ok   B0.unpinned-launcher: launcherProg = another program (Toly's vault) instead of the pinned launcher: refused with 1060 (want 1060)
-ok   B1.init: tranche 7ut2DeBt… v7 pinned: market, IM pool, creator HTPNkcyj… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, exitMode 0 (live), window 10; ledger empty
+ok   B1.init: tranche CMysKbHK… v7 pinned: market, IM pool, creator 33uuGJtK… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, exitMode 0 (live), window 10; ledger empty
 ok   B1.client-verify: client verifyTranche: genuine -> []; against a wrong expected IM -> [pins.imProg != expected; cfg.imProg != expected]
 ok   B1.reinit-refused: second InitTranche on the same cfg: refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
@@ -107,11 +113,11 @@ ok   X0.complete-nothing-pending: CompleteExit without a ticket: refused with 10
 ok   X1.request-too-many: more shares than alice owns: refused with 1076 (want 1076)
 ok   X1.request-wrong-owner: bob requests on alice's receipt: refused with 1070 (want 1070)
 ok   X1.request-foreign-pool: request with another market's pool (the snapshot must use the pinned NAV): refused with 1061 (want 1061)
-ok   X2.ticket-open: alice ticket for 99999000 shares, cap = claim share at request 109.998850 (model 109.998850; value 85.623715, senior deficit 39.000605), unlock slot 442 (~ request 402 + 40); shares NOT burned (99999000): still exposed
+ok   X2.ticket-open: alice ticket for 99999000 shares, cap = claim share at request 109.998850 (model 109.998850; value 85.623715, senior deficit 39.000605), unlock slot 403 (~ request 363 + 40); shares NOT burned (99999000): still exposed
 ok   X3.second-ticket: one live ticket per receipt: refused with 1072 (want 1072)
 ok   X4.complete-before-delay: ticket not matured: refused with 1071 (want 1071)
-ok   X4.held-ticket-expired: ticket matured at slot 442 and was held past the 10-slot window (now 454): refused with 1080 (want 1080)
-ok   X4.expired-ticket-replaced: a new request replaces the expired ticket and needs the full delay again (unlock 495, now 455)
+ok   X4.held-ticket-expired: ticket matured at slot 403 and was held past the 10-slot window (now 415): refused with 1080 (want 1080)
+ok   X4.expired-ticket-replaced: a new request replaces the expired ticket and needs the full delay again (unlock 456, now 416)
 ok   X5.cancel: CancelExit clears the ticket and its value snapshot
 ok   X5b.client-refuses-payout-0: ticket of 2 share(s): completeExit throws "completeExit: not sent, the payout would be 0. On the chain state just read this exit would burn the shares in your ticket (2) and pay 0 (ledger amount 1 atoms). Cancel the request or let the ticket expire: you keep the shares."; cancelled, alice keeps 99999000 shares
 ok   X5b.client-builds-when-it-pays: ticket of 3 shares: the payout is 1 atom(s), completeExit returns the instruction
@@ -131,7 +137,7 @@ ok   K3.market-flat: ClearDeadLeg(carol): oi 0/0 rawBasis 0/0 activeLegs 0: gate
 ok   K4.junior-withdraw-wrong-owner: flat market, no notice: a stranger signing as the junior owner is refused (v6: the notice check comes first): refused with 1084 (want 1084)
 ok   K4.v5-no-notice: flat market, bob in: even the excess 18.799580 above the cushion needs a matured JuniorNotice: refused with 1084 (want 1084)
 ok   K4.v5-notice-stranger: only the junior owner can post a notice: refused with 1067 (want 1067)
-ok   K4.v5-notice: JuniorNotice 31.999794: usable from slot 613 (= notice ~512 + 2*exitDelay 40 + 2*exitWindow 10): a staker who requests within exitDelay + exitWindow slots can complete first
+ok   K4.v5-notice: JuniorNotice 31.999794: usable from slot 568 (= notice ~467 + 2*exitDelay 40 + 2*exitWindow 10): a staker who requests within exitDelay + exitWindow slots can complete first
 ok   K4.v5-notice-not-matured: before jUnlock: refused with 1084 (want 1084)
 ok   K4.junior-withdraw-breaks-cushion: flat market: the whole junior 31.999794 while bob (sv 66.001070) is in: the cushion stays: refused with 1069 (want 1069)
 ok   K4.junior-withdraw-more-than-jv: more than the junior value (and than the notice): refused with 1084 (want 1084)
@@ -158,4 +164,4 @@ ok   X13.conservation: SPL 3077002485 == V 3077002485 == C+I+R+F+B 3077002485 (B
 ok   Z.final: whole run: SPL vault 3077002485 == Dex V 3077002485
 
 BTRANCHE E2E: 115 ok / 0 failed
-[10:29:47 +188s] LAUNCHER E2E (btranche-d16g-main): GREEN in 188s; evidence /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-main; log /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/run-btranche-d16g-main-20261223-102639.log
+[17:03:04 +176s] LAUNCHER E2E (btranche-d23-main): GREEN in 176s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-main; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d23-main-20261223-170008.log

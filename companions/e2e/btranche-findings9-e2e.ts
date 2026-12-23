@@ -14,6 +14,8 @@
  *  D1.boundary-*       a price of about 1000 atoms per share: a deposit whose rounding loss is just under 1 bp lands, just over is refused 1090.
  *  D1.stage2-*         a price of about 1.1 atoms per share: a deposit that only the second `require` of requirePriceGuard refuses (mutant Bt13NoStage2 lands it).
  *  D1.client-*         the staker path quotes the share price and refuses the inflated deposit before sending it.
+ *  G392.*              #392 (a record bound from an account with 0 lamports is deleted at the end of the transaction, the effect stays): InitTranche with a ghost cfg or a ghost IM
+ *                      receipt and DepositSenior with a ghost fresh receipt (System Allocate + Assign in the same transaction) are refused AccountNotRentExempt, each with a funded control that lands.
  * Env: as btranche-findings5-e2e.ts (BT_ABI=7); F9_ONLY (comma list of families: mutant runs).
  */
 import fs from "node:fs";
@@ -364,9 +366,64 @@ async function main() {
     cons("D1.stage2-cons", await w.snap());
   });
 
+  // ================= G392 (#392, add-on fix: a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
+  // transaction while its effect stays). A ghost = System Allocate + Assign in the SAME transaction, never funded. The program must refuse it with the
+  // builtin InstructionError AccountNotRentExempt at the BufferTranche instruction (not a custom code: simErr reads the simulated error), and each
+  // refused case has a control: the same instruction with the account funded lands. InitTranche `pool`, `mkt`, `mrec` are third-party records whose data
+  // the earlier checks read (IM pool / Core market / launcher record): a ghost cannot carry it, so they have no row here.
+  await guard("G392", async () => {
+    const NRE = (idx: number) => JSON.stringify({ InstructionError: [idx, "AccountNotRentExempt"] });
+    const ghostIx = (k: PublicKey, space: number, owner: PublicKey) => [SystemProgram.allocate({ accountPubkey: k, space }), SystemProgram.assign({ accountPubkey: k, programId: owner })];
+    const simErr = async (ixs: TransactionInstruction[], s: Keypair[]) => {
+      const r = await conn.simulateTransaction(new Transaction().add(...ixs), [funder, ...s.filter((k) => !k.publicKey.equals(funder.publicKey))]);
+      return r.value.err === null ? null : JSON.stringify(r.value.err);
+    };
+    /** InitTranche on a fresh launched market with the cfg and / or the IM receipt a ghost (the other one funded in an earlier transaction) */
+    const initCase = async (ghost: "cfg" | "imRec" | "none") => {
+      const creator = Keypair.generate(); await sendRaw([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: creator.publicKey, lamports: 50_000_000 })], []);
+      const L = await launch(LP, IM, lcfg, creator);
+      const cfgK = Keypair.generate(), imK = Keypair.generate();
+      const [PDA] = deriveTranchePda(BT, cfgK.publicKey); const staging = await tokFor(PDA);
+      const mk = async (kp: Keypair, size: number, owner: PublicKey, isGhost: boolean) => {
+        if (isGhost) return ghostIx(kp.publicKey, size, owner);
+        await sendRaw([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: kp.publicKey, lamports: await rentFor(size), space: size, programId: owner })], [kp]);
+        return [] as TransactionInstruction[];
+      };
+      const pre = [...(await mk(cfgK, CFG_SIZE, BT, ghost === "cfg")), ...(await mk(imK, MODULE_INS_RECEIPT_SIZE, IM, ghost === "imRec"))];
+      const ixs = [...pre, await initIx({ prog: BT, cfg: cfgK.publicKey, percProg: P, imProg: IM, pool: L.pool, market: L.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec,
+        juniorOwner: creator.publicKey, staging, imReceipt: imK.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })];
+      const signers = [cfgK, imK, creator];
+      const err = await simErr(ixs, signers); const code = await attemptRaw(ixs, signers);
+      const cfgAcc = await conn.getAccountInfo(cfgK.publicKey, "confirmed");
+      return { err, code, idx: pre.length, cfgAcc, cfgMagic: cfgAcc ? cfgAcc.data.readUInt32LE(0) : 0 };
+    };
+    for (const [g, name] of [["cfg", "cfg"], ["imRec", "imrec"]] as const) {
+      const x = await initCase(g);
+      check(`G392.init-ghost-${name}-refused`, x.err === NRE(x.idx) && x.code !== null && x.cfgMagic === 0,
+        `InitTranche with a ghost ${g}: simulated ${x.err ?? "would land"} (want ${NRE(x.idx)}); sent: ${show(x.code)}; cfg account after: ${x.cfgAcc ? `exists, magic ${x.cfgMagic}` : "absent"} (want unwritten: absent or magic 0)`);
+      const c = await initCase("none");
+      check(`G392.init-ghost-${name}-control`, c.err === null && c.code === null && c.cfgMagic !== 0,
+        `the same InitTranche with both accounts funded: simulated ${c.err ?? "ok"}, sent ${show(c.code)}; cfg magic ${c.cfgMagic} (want landed, written)`);
+    }
+    // DepositSenior: a fresh receipt that is a ghost (the depositor signs the deposit and the receipt)
+    const w = await world("g392", lcfg, { noAlice: true });
+    const gk = Keypair.generate();
+    const dep = (rec: PublicKey) => depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: rec, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 100_000_000n });
+    const gIxs = [...ghostIx(gk.publicKey, REC_SIZE, BT), dep(gk.publicKey)];
+    const s0 = await w.snap(); const t0 = await tokBal(w.tok.alice);
+    const gErr = await simErr(gIxs, [gk, w.alice]); const gCode = await attemptRaw(gIxs, [gk, w.alice]);
+    const s1 = await w.snap(); const t1 = await tokBal(w.tok.alice);
+    check("G392.deposit-ghost-receipt-refused", gErr === NRE(2) && gCode !== null && s1.cfg.sv === s0.cfg.sv && t1 === t0 && (await conn.getAccountInfo(gk.publicKey, "confirmed")) === null,
+      `DepositSenior with a ghost fresh receipt: simulated ${gErr ?? "would land"} (want ${NRE(2)}); sent: ${show(gCode)}; senior value ${U(s0.cfg.sv)} -> ${U(s1.cfg.sv)}, depositor wallet ${U(t0)} -> ${U(t1)}`);
+    const cCode = await attemptRaw([w.recA.ix, dep(w.recA.kp.publicKey)], [w.recA.kp, w.alice]);
+    const s2 = await w.snap();
+    check("G392.deposit-ghost-receipt-control", cCode === null && s2.cfg.sv > s1.cfg.sv && recOf(await acct(w.recA.kp.publicKey)).shares > 0n,
+      `the same DepositSenior with a funded fresh receipt: ${show(cCode)}; senior value ${U(s1.cfg.sv)} -> ${U(s2.cfg.sv)}, receipt shares ${cCode === null ? recOf(await acct(w.recA.kp.publicKey)).shares : 0n}`);
+  });
+
   const failed = rows.filter((x) => !x.ok).length;
   const fam = (p: string) => { const rs = rows.filter((x) => x.id.startsWith(p)); return `${p}: ${rs.filter((x) => x.ok).length}/${rs.length}${rs.some((x) => !x.ok) ? " RED" : " green"}`; };
-  const summary = ["D1"].filter((p) => rows.some((x) => x.id.startsWith(p))).map(fam).join("; ");
+  const summary = ["D1", "G392"].filter((p) => rows.some((x) => x.id.startsWith(p))).map(fam).join("; ");
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify({ abi: ABI, tranche: BT.toBase58(), rows, passed: rows.length - failed, failed, summary }, null, 1));
   console.log(`\nfamilies: ${summary}`);
   console.log(`\nBTRANCHE FINDINGS-9 E2E (ABI ${ABI}): ${rows.length - failed} ok / ${failed} failed`);

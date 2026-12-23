@@ -1,37 +1,41 @@
-heavy: queued bt-d16g-f3 (prio 4, 3 GB); 4 running, 24/32 GB in use
+heavy: queued beta-d23-f3 (prio 8, 6 GB); 2 running, 18/32 GB in use
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[10:27:27 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f3, /Users/khubair/leanmig/keys/companions-local-btranche-d16g-f3)
-[10:27:29 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[17:03:06 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f3, /Users/khubair/leanmig/keys/companions-local-btranche-d23-f3)
+[17:03:07 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[10:27:29 +2s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
-[10:27:29 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :33120
-[10:27:30 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[10:28:08 +41s]     deploy exit 0 in 38s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f3/manifest.json
-[10:28:08 +41s] [4] deploy OUR launcher companion next to it
-[10:28:10 +43s]     launcher program xEYaK1kwH7gbKAfogpi5fBUYQ1NJ34AJRkMoDFwCZmc: 
-[10:28:12 +45s]     extra program btranche = AxiYw5oB3qrBbr65CoQQemqrLcULqMqimgJmqemypkhE (b12eb1bc82e6719a…)
-[10:28:15 +48s]     extra program fakelauncher = CRCNsK29AbbyppAcBzoSt4oQj2TakpXegbesiiKioz4J (f8089e568cbbdde6…)
-[10:28:17 +50s]     extra program fakeim = GWoQ8ZoKkHVBXpJSbECJWhEzyiEANJbmRUFocYWucm9j (2281aecb52b3ed9a…)
-[10:28:19 +52s]     extra program feed_relay = 2mqWeyFSqDEjfFRks1RrC99GYc4f5pfagbVMQu8ExbFF (a9397645897d08c0…)
-[10:28:19 +52s] [5] btranche-findings3-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
-btranche FINDINGS-3 e2e (ABI 7): RPC http://127.0.0.1:33120 tranche AxiYw5oB3qrBbr65CoQQemqrLcULqMqimgJmqemypkhE fake launcher CRCNsK29AbbyppAcBzoSt4oQj2TakpXegbesiiKioz4J fake IM GWoQ8ZoKkHVBXpJSbECJWhEzyiEANJbmRUFocYWucm9j
-ok   r1-1.junior-not-paid-ahead-of-visible-loss: JuniorWithdraw 19.998999 with positions open (before the loss: refused 1088) and after the loss became visible at slot 311: refused 1088: creator took 0.000000
+[17:03:07 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[17:03:07 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22220
+[17:03:08 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[17:03:45 +39s]     deploy exit 0 in 37s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f3/manifest.json
+[17:03:45 +39s] [4] deploy OUR launcher companion next to it
+[17:03:47 +41s]     launcher program BGV8JfkPVmKvWkawXVYMFDagoF9PJ4RMTPMFX1Ft3F5F: 
+[17:03:50 +44s]     extra program btranche = kMq88Zz8JnBamPwgkBrUP6xSmCmCnkuBomHYy6XPqPM (cf83108268221bd3…)
+[17:03:52 +46s]     extra program fakelauncher = HkvsLe5kpqQDFTXaDuvVAS2w8q3UF8cJsWrd8D5XBsqJ (c913a53930d32951…)
+[17:03:55 +49s]     extra program fakeim = 4H2YbivBDorSQRNWaT7AAE3P6U18CxamanGeXrsJ5srx (2281aecb52b3ed9a…)
+[17:03:58 +52s]     extra program feed_relay = a7XW7ZZgCcoFpKDdNw5Mf7PozbtVyzANtYAyp585pVh (ed6bd92690fe74f9…)
+[17:03:58 +52s] [5] btranche-findings3-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-3 e2e (ABI 7): RPC http://127.0.0.1:22220 tranche kMq88Zz8JnBamPwgkBrUP6xSmCmCnkuBomHYy6XPqPM fake launcher HkvsLe5kpqQDFTXaDuvVAS2w8q3UF8cJsWrd8D5XBsqJ fake IM 4H2YbivBDorSQRNWaT7AAE3P6U18CxamanGeXrsJ5srx
+ok   r1-1.junior-not-paid-ahead-of-visible-loss: JuniorWithdraw 19.998999 with positions open (before the loss: refused 1088) and after the loss became visible at slot 322: refused 1088: creator took 0.000000
 ok   r1-1.refused-1088: both attempts refused with 1088/1088 (want 1088: open positions, Core can still charge)
 ok   r1-1.seniors-untouched-by-bad-debt-below-junior: Core charged 29.000000 (< junior 39.999000); senior 100.000000 -> 100.000000 (loss 0.000000); junior 10.999207
 ok   r1-1.cons: sv 100.000000 + jv 10.999207 = 110.999207 vs live NAV 110.999207
-ok   r1-2.held-senior-ticket-cannot-fire: bob's ticket matured at slot 379, held; bad debt visible since slot 461; CompleteExit refused 1080: bob took 0.000000
+ok   r1-2.held-senior-ticket-cannot-fire: bob's ticket matured at slot 389, held; bad debt visible since slot 471; CompleteExit refused 1080: bob took 0.000000
 ok   r1-2.senior-loss-shared-pro-rata: bad debt 79.000000 > junior 39.999000: alice 99.999000 -> 75.623865 (lost 24.375135, pro-rata share 24.375381)
 ok   r1-3.newcomer-cannot-capture-restoration: senior deficit 39.000436 open, cushion jv 100.000000; erin deposits 10: refused 1081 (want exactly 1081); erin's gain from the restoration 0.000000
 ok   r1-3.restoration-while-pending-reaches-leaver: alice requested at 60.998954 during a 39.000436 deficit, restored while pending (her share 39.000045); CompleteExit LANDED, paid 99.998999
 ok   r1-4.cfg-over-fake-im-and-launcher-refused: InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment: refused 1060 (want 1060)
-ok   r1-4.pins-singleton: mallory InitPins refused 1082; upgrade authority InitPins on non-canonical bump 248 with FAKE IM/launcher refused 1083
+ok   r1-4.pins-singleton: mallory InitPins refused 1082; upgrade authority InitPins on non-canonical bump 254 with FAKE IM/launcher refused 1083
 ok   r2-1A.cons-after-liq: sv 60.999564 + jv 0.000000 = 60.999564 vs live NAV 60.999564
-ok   r2-1A.fresh-junior-exit-takes-nothing: loss visible at slot 703; creator asks 7.0: refused 1088/refused 1088, took 0.000000
+ok   r2-1A.fresh-junior-exit-takes-nothing: loss visible at slot 713; creator asks 7.0: refused 1088/refused 1088, took 0.000000
 ok   r2-1A.v5-staker-residual-within-bound: RESIDUAL (v5 live, disclosed): bob requested after the loss, CompleteExit before Core's 79.000000 charge LANDED, paid 60.000000 vs charge-first fair 45.374625: escaped 14.625375 <= bound 14.625376
 ok   r2-1A.alice-loss-pro-rata: v5: + bob's escaped 14.625375 (<= bound 14.625376); alice 99.999000 -> 60.998954: lost 39.000046 vs fair pro-rata 24.375381
 ok   r2-1R2.fresh-junior-exit-after-visible-loss: creator asks 19.998999 after mark 113: refused 1088/refused 1088, took 0.000000
@@ -63,4 +67,4 @@ ok   r16w.cons: sv 49.999642 + jv 0.000000 = 49.999642 vs live NAV 49.999642
 families: r1-1: 4/4 green; r1-2: 2/2 green; r1-3: 2/2 green; r1-4: 2/2 green; r2-1: 7/7 green; r3-1: 5/5 green; r3-2: 1/1 green; v4W: 4/4 green; v4L: 3/3 green; r16r: 4/4 green; r16w: 4/4 green
 
 BTRANCHE FINDINGS-3 E2E (ABI 7): 38 ok / 0 failed
-[10:35:40 +493s] LAUNCHER E2E (btranche-d16g-f3): GREEN in 493s; evidence /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f3; log /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/run-btranche-d16g-f3-20261223-102727.log
+[17:11:20 +494s] LAUNCHER E2E (btranche-d23-f3): GREEN in 494s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f3; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d23-f3-20261223-170306.log

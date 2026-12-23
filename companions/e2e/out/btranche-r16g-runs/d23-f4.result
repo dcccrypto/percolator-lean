@@ -1,0 +1,1 @@
+d23-f4: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 7): 23 ok / 0 failed | test btranche-findings4-e2e.ts aa8d7865efd51193651bcc09ef6923900005ee614d594890eb6711a294bdd004 | client 01b6089b65273d7744cdef48f32778092a4a95bcf461dd585f4c1448e8f567da | elf cf83108268221bd3b49aa9da711090c5c9527a879afa7a5f7e695ffb5a1d7f76 | rows failed: 
