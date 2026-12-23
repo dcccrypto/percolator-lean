@@ -325,6 +325,7 @@ Companions/BufferTranche.lean	doc	PLAIN	0 cfg, 1 staging, 2 tranchePda, 3 imRec,
 Companions/BufferTranche.lean	doc	PLAIN	12 payTok (deposit: the payer's source token account; exit: the payee's destination), 13 owner (used by deposits).
 Companions/BufferTranche.lean	doc	PLAIN	Outlined 10-account PDA-signed CPI into Toly's InsuranceModule `Deposit` (op 1):
 Companions/BufferTranche.lean	doc	PLAIN	`[pool(w), imRec(w,s?), tranchePda(s), dex(w), mkt(w), staging(w), mint, dexVault(w), tokProg, percProg]`.
+Companions/BufferTranche.lean	doc	PLAIN	minShares: this program checks what it was minted itself
 Companions/BufferTranche.lean	doc	PLAIN	Outlined 10-account PDA-signed CPI into IM `Withdraw` (op 2): burns `burn` shares of the tranche's receipt and pays
 Companions/BufferTranche.lean	doc	PLAIN	the cash to the staging account:
 Companions/BufferTranche.lean	doc	PLAIN	`[pool(w), imRec(w), tranchePda(s), dex(w), mkt(w), staging(w), mint, dexVault(w), tokProg, percProg]`.
