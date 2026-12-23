@@ -1,0 +1,24 @@
+name: fix406-mutants
+on:
+  push:
+    branches: ['ci/fix406-mutants']
+permissions:
+  contents: read
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        ids: ['C1 C2 C3 C4', 'C5 C6 C7 C8', 'C9 C10 C11 C12', 'C13 A1 A2', 'A3 A4 A5']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: 9dda19960098add3a7999f207378189c8bad921f, path: core }
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - run: bash run.sh core ${{ matrix.ids }} 2>&1 | tee /tmp/m-out.txt
