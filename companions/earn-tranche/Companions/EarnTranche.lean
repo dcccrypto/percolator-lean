@@ -637,7 +637,7 @@ theorem stranger_pays_cap (snap : Bool) (live capLim live' : Nat) (h : strangerM
     (`capLim = 0`) after a gain (`live > exitCap`) could neither be completed (1016) nor closed (1115): the batch stayed open (rows DF1-DF4, RED on v6c).
     v8 (council track-programs-r3, Risk): the same without a PV delay, where the cap is the live value: after a loss a whole ticket worth
     0 atoms can be closed for 0. Only by its owner (`strangerMayPay` is false there): the value may come back. -/
-def completeGate (snap : Bool) (live capLim : Nat) (full : Bool) : Bool :=
+def completeGate (_snap : Bool) (live capLim : Nat) (full : Bool) : Bool :=
   decide (0 < min live capLim) || (decide (capLim = 0) && full)
 
 /-- **No frozen batch (v6d)**: with PV's snapshot cap on (`snap`), for an open queue `pend` with payout cap `exitCap`,
@@ -1753,7 +1753,7 @@ theorem strangerMayPayU_spec (snap : Bool) (live capLim : UInt64) :
   simp only [h1]
 
 /-- `completeGate` on `UInt64` (the handler's gate, `completeGateU_spec`). -/
-@[inline] def completeGateU (snap : Bool) (live capLim : UInt64) (full : Bool) : Bool :=
+@[inline] def completeGateU (_snap : Bool) (live capLim : UInt64) (full : Bool) : Bool :=
   (if live < capLim then live else capLim) > 0 || (capLim == 0 && full)
 
 theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
