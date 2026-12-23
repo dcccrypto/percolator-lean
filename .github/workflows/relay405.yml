@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 60972e1088c2af3ae6a53333feca75912d8f9196 }
+        with: { ref: 372992dbf68c6a8f599c786d88fa6aa36051806c }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
