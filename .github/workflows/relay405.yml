@@ -1,7 +1,7 @@
 name: fix405-relay
 on:
   push:
-    branches: ['ci/fix405-relay3']
+    branches: ['ci/fix405-relay4']
 permissions:
   contents: read
 jobs:
@@ -10,13 +10,13 @@ jobs:
     timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 372992dbf68c6a8f599c786d88fa6aa36051806c }
+        with: { ref: 66e5ac8c81a48a2e818e7d63823e5d57c51d8cd4 }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
           git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-          cd src/percolator-lean-a653dcf && git fetch -q origin e7fbf836889bf72a10b53882d0a16e59de79e339 && git checkout -q e7fbf836889bf72a10b53882d0a16e59de79e339
+          cd src/percolator-lean-a653dcf && git fetch -q origin 8708aa0b97440791a63c38b6588ade717faa8f7f && git checkout -q 8708aa0b97440791a63c38b6588ade717faa8f7f
           mkdir -p $HOME/leanmig/src && ln -s $PWD $HOME/leanmig/src/percolator-lean-a653dcf
       - run: |
           cd src/percolator-lean-a653dcf
@@ -28,11 +28,6 @@ jobs:
       - run: |
           cd companions; ./make-variants-feedrelay.sh NoFar FarNoGain FarNoCost NoRoom 2>&1 | grep -vE "^ *[⚠ℹ✔]" | tail -30
           D=$HOME/leanmig/src/percolator-lean-a653dcf
-          for x in L2549MUL1 L2550IFF1 L2550IFT1 L2550CMP1 L2550LOG1 L2550LOG2 L2550NEG1 L2550MDC1; do
-            python3 -I -B ci/gen-feedrelay-mutants.py one $x Companions/FeedRelay.lean > Companions/Variants/FM$x.lean
-            lake build Companions.Variants.FM$x | tail -3
-            LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" $D/.lake/packages/lean-svm/.lake/build/bin/lean-svm build Companions.Variants.FM$x Companions.Variants.FM$x.entrypoint -o build/fm_$x.so | tail -3
-          done
           shasum -a 256 Companions/Variants/FR*.lean > build/variant-src.txt
       - if: always()
         uses: actions/upload-artifact@v4
