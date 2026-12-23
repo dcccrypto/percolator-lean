@@ -1,0 +1,57 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[23:42:40 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/lp21-f11-green-1, /Users/khubair/leanmig/keys/companions-local-lp21-f11-green-1)
+[23:42:42 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (a653dcf) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 2b4c1e5a6cffe486… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38280 B sha256 90d26feb8c8fe1aa… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 6602dad35552568a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 763e3465f58fa70b… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63288 B sha256 593c60c71659f3d5… == certified manifest (abi.ts LEAN_CODE)
+[23:42:42 +2s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/lanes/addon-launcher-pass/elf/percolator_launcher_f8089e56.so)
+[23:42:42 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :27311
+[23:42:43 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[23:43:19 +39s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/lp21-f11-green-1/manifest.json
+[23:43:19 +39s] [4] deploy OUR launcher companion next to it
+[23:43:21 +41s]     launcher program J6HwxdGrGy4nBsSaUoXdKaUKb7a75YrF5C7wHf3AVivc: 
+[23:43:21 +41s] [5] launcher-findings11-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+launcher r11 findings e2e (revised ELF, mock Pyth bytes at the real SOL / BTC push PDAs): core AcUypq5qzoCcu7H5yERqCvQw4aZVzEQU64jUeRHnRAQQ launcher J6HwxdGrGy4nBsSaUoXdKaUKb7a75YrF5C7wHf3AVivc
+ok   U1n.leg-126s-inside-grace-kept: control: verified SOL market (ok -> 1), mark 55000000; the leg's publishTime is 126 s old (readable until 60 s: no readable price for 66 s, inside the 120 s grace): stranger Op 9 extended refused 1097 -> verified 1 (want refused 1097, 1)
+ok   U1.leg-181s-beyond-grace-stripped: verified SOL market (ok -> 1), mark 55000000; the leg's publishTime is 181 s old (maxFeedAge 60 + grace 120) (mark age 1 <= 150): stranger Op 9 extended ok -> verified 0 (want ok, 0: unreadable)
+ok   U2.gap-under-grace-kept: control: verified SOL market (ok -> 1), mark 55000000; a plain gap, price unchanged: stranger Op 9 extended at 66 s: refused 1097 -> 1 (age 1); 115 s: refused 1097 -> 1 (age 1) (want refused, 1); fresh again: refused 1097 -> 1 (want 1097, 1)
+ok   U2c.gap-66s-price-off-band-kept: control: verified SOL market (ok -> 1), mark 55000000; a 66 s gap whose last price 52,000,000 is 545 bps off the mark (not readable now: the band waits for a fresh price or the grace): stranger Op 9 extended refused 1097 -> verified 1 (want refused, 1)
+ok   U3c.conf-at-bound-kept: control: verified SOL market (ok -> 1), mark 55000000; confidence exactly 50 bps (the bound, inclusive), fresh, in band: stranger Op 9 extended refused 1097 -> verified 1 (want refused 1097, 1)
+ok   U4c.ratio-readable-in-band-kept: control: verified BTC/SOL ratio market (ok -> 1), mark 1818181818; both legs fresh, ratio unchanged: stranger Op 9 extended refused 1097 -> verified 1 (want refused 1097, 1)
+ok   U5.forged-or-wrong-feed-id-stale-leg-refused: control: verified SOL market (ok -> 1), mark 55000000; a forged leg (another key, Pyth bytes 200 s old): stranger Op 9 extended refused 302 -> 1; the pinned key holding 200 s old bytes of ANOTHER feed id: refused 305 -> 1 (want refused, 1 both: identity before freshness)
+ok   U6n.ratio-quote-leg-126s-kept: control: verified BTC/SOL ratio market (ok -> 1), mark 1818181818; BTC (base) fresh, SOL (quote) 126 s old (inside the grace): stranger Op 9 extended refused 1097 -> verified 1 (want refused 1097, 1)
+ok   U6.ratio-quote-leg-181s-stripped: verified BTC/SOL ratio market (ok -> 1), mark 1818181818; BTC (base) fresh, SOL (quote) 181 s old (mark age 1 <= 150): stranger Op 9 extended ok -> verified 0 (want ok, 0: unreadable)
+ok   U5b.forged-key-raw-0-old-refused: control: verified SOL market (ok -> 1), mark 55000000; a forged leg account holding a raw-0 print 200 s old: stranger Op 9 extended refused 302 -> 1 (want refused, 1)
+ok   A1.raw-price-0-fresh-kept: control: verified SOL market (ok -> 1), mark 55000000; raw price 0, fresh (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   A2.raw-price-negative-fresh-kept: control: verified SOL market (ok -> 1), mark 55000000; raw price -5.5e9 (i64 < 0), fresh (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   A2b.raw-price-negative-expo-18-fresh-kept: control: verified SOL market (ok -> 1), mark 55000000; raw price -5.5e9 (i64 < 0) at expo -18: as a u64 it would scale to 18,446,744 E6, inside (0, MAX_PRICE]; fresh (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   A3.price-scales-to-0-fresh-kept: control: verified SOL market (ok -> 1), mark 55000000; raw price 5 at expo -15 (scales to 0 E6), fresh (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   A4.leg-above-max-price-fresh-kept: control: verified SOL market (ok -> 1), mark 55000000; single leg 2e12 E6 > MAX_PRICE 1e12, fresh (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   A5n.raw-price-0-121s-kept: control: verified SOL market (ok -> 1), mark 55000000; raw price 0 published 121 s ago (r10 grace + 1 s; r11: inside maxFeedAge + 120 s) (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   A5.raw-price-0-181s-stripped: verified SOL market (ok -> 1), mark 55000000; raw price 0 published 181 s ago (past the grace) (mark age 1): stranger Op 9 ok -> verified 0 (want ok, 0)
+ok   A6.quote-leg-raw-0-fresh-kept: control: verified BTC/SOL ratio market (ok -> 1), mark 1818181818; BTC (base) fresh, SOL (quote) raw price 0, fresh (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   G0G1.good-print-179s-180s-kept: control: verified SOL market (ok -> 1), mark 55000000; a good print (price unchanged, 4 bps) exactly N s old at execution (maxFeedAge 60 + grace 120 = 180): 179 s: refused 1097 -> 1; 180 s: refused 1097 -> 1 (want 1097, 1 both)
+ok   G2.good-print-181s-stripped: verified SOL market (ok -> 1), mark 55000000; a good print 181 s old (one second past the grace) (mark age 1): stranger Op 9 ok -> verified 0 (want ok, 0)
+ok   G3.good-print-121s-kept: control: verified SOL market (ok -> 1), mark 55000000; a good print 121 s old (the r10 strip edge; a readable price existed 61 s ago) (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   W0.one-wide-print-fresh-kept: control: verified SOL market (ok -> 1), mark 55000000; one fresh print with confidence 80 bps (maxConfBps 50) (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   W1.wide-print-179s-180s-kept: control: verified SOL market (ok -> 1), mark 55000000; a wide print (80 bps) exactly N s old: 179 s: refused 1097 -> 1; 180 s: refused 1097 -> 1 (want 1097, 1 both)
+ok   W2.wide-print-181s-stripped: verified SOL market (ok -> 1), mark 55000000; a wide print 181 s old (no print of any kind for 181 s: no readable price for more than 120 s) (mark age 1): stranger Op 9 ok -> verified 0 (want ok, 0)
+ok   W3.ratio-above-max-price-fresh-kept: control: verified BTC/SOL ratio market (ok -> 1), mark 1818181818; SOL (quote) at $0.05, BTC fresh: base / quote = 2e12 E6 > MAX_PRICE, both legs fresh and tight (a bad ratio print) (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   W4.quote-leg-wide-fresh-kept: control: verified BTC/SOL ratio market (ok -> 1), mark 1818181818; BTC (base) fresh and tight, SOL (quote) fresh with confidence 80 bps (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   W5.future-print-kept: control: verified SOL market (ok -> 1), mark 55000000; a print published ahead of the cluster clock (Toly's test refuses > 30 s ahead; never past the grace): 31 s ahead: refused 1097 -> 1; 1000 s ahead: refused 1097 -> 1 (want 1097, 1 both)
+ok   C0.conf-exactly-bound-readable-band-strips: verified SOL market (ok -> 1), mark 55000000; feed 56,500,000 with conf exactly 50 bps (282,500 E6, raw 28,250,000): readable, the mark is 265 bps off (mark age 1): stranger Op 9 ok -> verified 0 (want ok, 0)
+ok   C1.conf-1-unit-over-bound-kept: control: verified SOL market (ok -> 1), mark 55000000; feed 56,500,000 with conf 282,501 E6 (raw 28,250,001, 1 unit over the bound): a bad print, the band does not apply (mark age 1): stranger Op 9 refused 1097 -> verified 1 (want refused 1097, 1)
+ok   E1.band-edges-exactly-200bps-kept: control: verified SOL market (ok -> 1), mark 55000000; feed at the edges |mark - feed| * 1e4 <= 200 * feed: 56122448 (199 bps floor): refused 1097 -> 1; 53921569 (199 bps floor): refused 1097 -> 1 (want 1097, 1 both)
+ok   E2.band-1-unit-above-edge-stripped: verified SOL market (ok -> 1), mark 55000000; feed 56122449 (1 unit past the 200 bps edge; mark 55000000 below the feed): stranger Op 9 extended ok -> verified 0 (want ok, 0)
+ok   E3.band-1-unit-below-edge-stripped: verified SOL market (ok -> 1), mark 55000000; feed 53921568 (1 unit past the 200 bps edge; mark 55000000 above the feed): stranger Op 9 extended ok -> verified 0 (want ok, 0)
+ok   S3.crank-refuses-wide-print: control: verified SOL market (ok -> 1), mark 55000000; a fresh wide print (80 bps): Toly's Crank refused 301 (want refused feedWideConf), lastOracleSlot unchanged
+ok   S0.bad-run-mark-age-200-kept: control: verified SOL market (ok -> 1), mark 55000000; wide prints since, the mark stopped; at mark age 200: stranger Op 9 short refused 1097, extended (age 200) refused 1097 -> verified 1 (want 1097 both, 1: inside Op 9's 316-slot limit)
+ok   S1b.bad-run-mark-age-301-kept: control: verified SOL market (ok -> 1), mark 55000000; wide prints, mark age exactly 301 (the r10 strip edge): stranger Op 9 extended refused 1097 -> verified 1 (want 1097, 1)
+ok   S1.bad-run-mark-age-316-kept: control: verified SOL market (ok -> 1), mark 55000000; wide prints, mark age exactly 316: stranger Op 9 extended refused 1097 -> verified 1 (want 1097, 1)
+ok   S2.bad-run-mark-age-317-stripped: verified SOL market (ok -> 1), mark 55000000; wide prints since Activate, mark age exactly 317: stranger Op 9 extended ok -> verified 0 (want ok, 0; limit: Launcher.lean unverifyAgeLimitU)
+
+LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed
+[23:43:53 +73s] LAUNCHER E2E (lp21-f11-green-1): GREEN in 73s; evidence /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/lp21-f11-green-1; log /Users/khubair/leanmig/lanes/addon-launcher-pass/wt/companions/e2e/out/run-lp21-f11-green-1-20261220-234240.log

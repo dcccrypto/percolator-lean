@@ -1,0 +1,71 @@
+# Launcher r20 evidence (lane launcher-bumpfix, 22 Dec 2026; council lean-checklist-launcher-r1 fix): each suite listed below x2 (L, F3-F8, F11, F12, R, FL, G, RI) on the pinned Launcher ELF c037740537d0181c (ci/elf-hashes.txt), each on a fresh simnet (addon-launcher-pass/run-one.sh). Not in this file: the alias suite and the guard suites GA..GF2, whose HEAD runs are the before/after controls of the quiet mutant re-run (e2e/out/launcher-mutants-summary.txt),
+# beside Toly's six Lean ELFs at the pin a653dcf, the set deployed on devnet. Each ELF's sha256 and size are those of Percolator/Verify/TypedCertified<Program>.lean at a653dcf:
+#   percolator a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26 113664 B
+#   oracle_adapter 2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182 25152 B
+#   reward_module 90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097 38280 B
+#   insurance_module 6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164 28056 B
+#   oracle_amm_matcher 763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc 35472 B
+#   percolator_vault 593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066 63288 B
+# Harness: e2e/e2e-on-core.sh <harness> (abi copy from those files; step [1] of each run log hash-gates the six, 'Toly's 6 ELFs (a653dcf)'; C0 rows compare the deployed Core with it).
+# Cluster: surfpool 1.10.0 with the live mainnet feature set ($(tools/live-svm/features/surfpool-flags.sh mainnet); tools/live-svm/features/mainnet.txt sha256 4408379b0375e6ff, 258 active gates incl. SIMD-0460 and direct mapping); each run log prints 'live mainnet feature set'.
+# Relay ELF = ci/feedrelay-elf-hashes.txt, BetaGate ELF = ci/betagate-elf-hashes.txt, RC ELF = ci/risk-elf-hashes.txt. Bind lines: core / im / oa = the a653dcf ELFs above.
+# launcher-findings4 row P0.devnet-ETH-push-feed reads the LIVE devnet Pyth ETH push feed (age <= 3600 s); it passed in both runs here.
+# launcher-findings9/10 are superseded by findings11 and not run. bf2-f12cm-red-noident = client mutant cl_noident (RED control, its 6 named rows fail).
+# Run logs: e2e/out/run-*bf2-*.log; row outputs: e2e/out/bf2-*.stdout. bf2-ri-1 ran with the older RC ELF 54f02ed6 (harness pin; row C0.risk-hash red as it should be);
+# bf2-ri-1b / bf2-ri-2 use the RC ELF pinned in ci/risk-elf-hashes.txt (4ca9d061). bf2-f12cm-red-noident = client mutant cl_noident (RED control).
+bf2-f5-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f5-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings5-e2e.ts 006b1d983f327d3e
+bf2-f7-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f7-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings7-e2e.ts 7d624354f5f5c0c9
+bf2-f4-1: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f4-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings4-e2e.ts 49b1113ad3df92ea
+bf2-f6-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f6-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings6-e2e.ts 30f4c95be54a7c77
+bf2-f8-1: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f8-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings8-e2e.ts 5fafcab2fb92d5c9
+bf2-f11-1: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f11-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings11-e2e.ts a5202bb936f44653
+bf2-f12-1: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f12-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings12-e2e.ts 5f3d234c6d2d415c
+bf2-r-1: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf c037740537d0181c | relay a9397645897d08c0 | rows failed: 
+  bf2-r-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay a9397645897d08c0 | test launcher-relay-e2e.fr6.ts 53fe3f7668a6e3ad
+bf2-fl-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-fl-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-funding-longrun-e2e.ts e250c41139192755
+bf2-g-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-g-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c betagate 5ea86b11c0533dda relay - | test betagate-e2e.ts f294c5350d8161e0
+bf2-ri-1: exit 1 | LAUNCHER+RC INIT-AUTH E2E: 11 ok / 1 failed | elf c037740537d0181c | rows failed: C0.risk-hash 
+  bf2-ri-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c risk 54f02ed6ec83bae1 relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+bf2-l-1: exit 0 | LAUNCHER E2E: 121 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-l-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-e2e.ts 18ae54d98ac40516
+bf2-f3-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f3-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings3-e2e.ts c88074359daee1b4
+bf2-f12-2: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f12-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings12-e2e.ts 5f3d234c6d2d415c
+bf2-l-2: exit 0 | LAUNCHER E2E: 121 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-l-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-e2e.ts 18ae54d98ac40516
+bf2-f3-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f3-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings3-e2e.ts c88074359daee1b4
+bf2-f5-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f5-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings5-e2e.ts 006b1d983f327d3e
+bf2-f7-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f7-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings7-e2e.ts 7d624354f5f5c0c9
+bf2-f4-2: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f4-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings4-e2e.ts 49b1113ad3df92ea
+bf2-f6-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f6-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings6-e2e.ts 30f4c95be54a7c77
+bf2-f8-2: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f8-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings8-e2e.ts 5fafcab2fb92d5c9
+bf2-f11-2: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-f11-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings11-e2e.ts a5202bb936f44653
+bf2-g-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-g-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c betagate 5ea86b11c0533dda relay - | test betagate-e2e.ts f294c5350d8161e0
+bf2-r-2: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf c037740537d0181c | relay a9397645897d08c0 | rows failed: 
+  bf2-r-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay a9397645897d08c0 | test launcher-relay-e2e.fr6.ts 53fe3f7668a6e3ad
+bf2-ri-2: exit 0 | LAUNCHER+RC INIT-AUTH E2E: 12 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-ri-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c risk 4ca9d0616778e9b7 relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+bf2-ri-1b: exit 0 | LAUNCHER+RC INIT-AUTH E2E: 12 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-ri-1b bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c risk 4ca9d0616778e9b7 relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+bf2-f12cm-red-noident: exit 1 | LAUNCHER FINDINGS12 E2E: 11 ok / 6 failed | elf c037740537d0181c | rows failed: I2.recreated-same-dex-our-pda-stripped I3.recreated-fresh-dex-same-id-stripped I4.oracleauth-moved-stripped I5.recreated-wallet-oracle-stripped X1.legacy-bump0-fails-closed-then-reactivates X5.lookalike-foreign-owner-strips 
+  bf2-f12cm-red-noident bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-findings12-cm-noident-e2e.ts 378bc43b271093c8
+bf2-fl-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf c037740537d0181c | rows failed: 
+  bf2-fl-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c037740537d0181c relay - | test launcher-funding-longrun-e2e.ts e250c41139192755

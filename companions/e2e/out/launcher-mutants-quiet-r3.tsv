@@ -1,0 +1,565 @@
+# quiet re-run (round 3): simnet run, tag, mutant id (table id; old id in brackets), suite file, result, every failing row, ok count, ELF sha256, seconds
+p1	pre-A	HEAD	launcher-alias-e2e.ts	GREEN		72	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+p1	p1	173GD [172GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-percProg	71	e72bf51243aec2f8221ab1d648127e6c9a619bc187b1404c778488e5606f0f53	3
+p1	p1	174GD [173GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-dex	71	d14710e431d59583325c40b64912741793b6bb3a0a60ace813e16f742432e41f	4
+p1	p1	175GD [174GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-protocolOwner	71	0810ab98600abc06a7a7f27c8107160e9a46b649d4d775b74b76e42e12e54ce8	3
+p1	p1	176GD [175GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-imProg	71	01a20b020c6c9df21e4f47ea9ff4a83091605affd274410e3cf8fccd1fc5cd9c	3
+p1	p1	177GD [176GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-oaProg	71	f0db7056809699352747f28806b36288bab0dd7d27d6810073ae664a04ea465a	3
+p1	p1	178GD [177GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-pvProg	71	4f2c16d1a7ca4576e307368cd06dd4cdbe0990a359bf45052c5401a08d9e790d	3
+p1	p1	179GD [178GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-launcherProg	71	c937abcb489239cb7c58b079d9289a64a44ad927e447fb2c5c36c156fb28656d	3
+p1	p1	180GD [179GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-programData	71	b6dc901615988d9a715d21381564cca3393c9c420889023591778d384749edaa	4
+p1	p1	181GD [180GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-authority	71	ff1ebc46b836a037b1e3f10efe80b4cda7e65530a7d39bcbbefbc88c06854d58	4
+p1	p1	182GD [181GD]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-registry	71	1e68976e2d9589cbb37e45e9c5a5c04405d6a172ce480007d3a569164a6e4043	4
+p1	p1	208GD [207GD]	launcher-alias-e2e.ts	FAIL	A1.LaunchMarket.dup-creator	71	d5540da56552c6e91fbabe2339e731c356698208b1ecea4aa5bd1951b5b3b7ab	3
+p1	p1	209GD [208GD]	launcher-alias-e2e.ts	FAIL	A1.LaunchMarket.dup-percProg	71	469c4a2508ba9d7c9bb9ac25f6152dd2817ceb8f365bc486059e6a687b92e0c7	3
+p1	p1	214GD [213GD]	launcher-alias-e2e.ts	FAIL	A1.LaunchMarket.dup-splitPda	71	be1caf8bca3e6512417496aab99d249ae9fa2d064ad2d5e7f67b7388549f85d7	4
+p1	p1	257GD [256GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-mrec	71	b7f6d89247d97a97754855c013e76914657ecf888bd8da0fc4ebf0ca829b1ba0	4
+p1	p1	258GD [257GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-percProg	71	d4d6779fd130a9bf1a5780019f18cc69f53ed81e893854af651fdfb70c5bd248	4
+p1	p1	259GD [258GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-dex	71	f383685b5a1bcf650ed6b1d61a1fd2ae2ba45eebd334028c586bb9d611a7d869	3
+p1	p1	260GD [259GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-mkt	71	06974b5cb1f013e0728399cd27a9f44f7a78d43df8e5fa1edf59841ea0edfb7b	3
+p1	p1	261GD [260GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-splitPda	71	d687d79e145d88ff659de52e13af234ac491e4be5476a4b9c408c80a8e7a5c0e	5
+p1	p1	262GD [261GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-mint	71	bd48fa6d44b044e1a9b54aa03d874110833522e752985f782a37c7166dcd8c21	3
+p1	p1	263GD [262GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-dexVault	71	314858880cc16b9bd05cb9a39fbc9f2d58681b1f738dddc9feda7ec366182676	3
+p1	p1	264GD [263GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-protocolTok	71	0e0591a85bba62dab3c5c1d8881d66e71c2c656a57f13bcf8bd4de03d05f32e8	3
+p1	p1	265GD [264GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-creatorTok	71	6914187d5f02ed2c9ca78a000514552544f9fbf221c1a5e649bacf812e7ca785	3
+p1	p1	266GD [265GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-tokProg	71	177eba47be76ae06ba4231c18d898de534dec90cefda5f8671645eb01d6eb16b	3
+p1	p1	267GD [266GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-bufTok	71	00568bda9a06cf89cc90ae942f9af664bf49437def91462df96aaf6f7d20b1ee	3
+p1	p1	268GD [267GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-lpPfl	71	c93d2324912ababf196ba1e08756987996cc13e596b43fe22abbb92407ed059e	4
+p1	p1	269GD [268GD]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-pvVault	71	58dc87a6f7db2620dd88acc45dba35950bc27f5dbc9d6c1a02ddf0e67b913c58	3
+p1	p1	413IF [409IF]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-qFeed	71	68fec5ff8d2bcea23162cd5041d1481084c26131ef469bdf0f96b77969292abc	4
+p1	p1	415GD [411GD]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-mrec	71	58d060cb6dd53c94a1654e72d1d18f9c347732ca56efd5b0cf8e1941579f4749	3
+p1	p1	416GD [412GD]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-mkt	71	2c7e201bcd22e4ddbea8dbbd63214263b0f270ad586ac6ebc912067cbac5ee2b	4
+p1	p1	417GD [413GD]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-adp	71	b7aa577b4c871084734989397bf84e0a33d5549873972c3fa7268d6350c7722b	4
+p1	p1	418GD [414GD]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-bufPool	71	2987cb54522c1bc9f30a25369b01ced1117955da878f1055ffa9850f740dea96	4
+p1	p1	419GD [415GD]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-reg	71	a70823e8e0891cdb61b58af2248c911294ada66a172a3f72daff626d95e0531d	4
+p1	p1	420GD [416GD]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-bFeed	71	ff2bb13f8fae8a8fe43af5376007b60a42e1a8b347a6b6797e45341378b18240	4
+p1	p1	421GD [417GD]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-qFeed	71	700923711439a621a2390a62f8532c64ae18dddd3734060bf3f461cba4fc978d	3
+p1	p1	455GD [451GD]	launcher-alias-e2e.ts	FAIL	A4.BindVault.dup-mrec	71	6036c06a971d8d973ad8cb3033a1d4ecb08445c2921e59b4ce2a7b31b459157b	4
+p1	p1	456GD [452GD]	launcher-alias-e2e.ts	FAIL	A4.BindVault.dup-mkt	71	d88f6e59f8224abba94af209f56e0e63dc7d600dd567ca7ede68134c4e62d7d0	3
+p1	p1	457GD [453GD]	launcher-alias-e2e.ts	FAIL	A4.BindVault.dup-pv	71	d6f20339006536e521bd577afcb32d65b984aa000a1e90ca0732597e60b17f2d	4
+p1	p1	458GD [454GD]	launcher-alias-e2e.ts	FAIL	A4.BindVault.dup-lpPfl	71	b6e4eb6b7ccf0b99572c326123f59e6b4cfc87b0d0631e3627e955bdfa53033e	3
+p1	p1	459GD [455GD]	launcher-alias-e2e.ts	FAIL	A4.BindVault.dup-binder	71	dd8cc6138b5fd4f3affa8eabc030bc10532b246c97f4be728809a1aced1f53eb	3
+p1	p1	460GD [456GD]	launcher-alias-e2e.ts	FAIL	A4.BindVault.dup-seedRec	71	317745297502443eb9c20c3a412047f9cf7741e7c22f924648803dd1ec0d39eb	3
+p1	p1	505GD [501GD]	launcher-alias-e2e.ts	FAIL	A5.RegisterFeed.dup-reg	71	78e27ec2a68c5d0bfbc19b50daca83666b6ec8ad15c636d0923e17760e565c48	4
+p1	p1	506GD [502GD]	launcher-alias-e2e.ts	FAIL	A5.RegisterFeed.dup-owner	71	e0b77d5016b6ba2c914c22eb739cc2bf905fff0bfa989d65281b239eb42ce4d9	3
+p1	p1	507GD [503GD]	launcher-alias-e2e.ts	FAIL	A5.RegisterFeed.dup-feed	71	2b34f3757c47ff7e96d9f849d33fa5b666fb31d62a8df3a047f5a7607f93dcaa	3
+p1	p1	535GD [531GD]	launcher-alias-e2e.ts	FAIL	A6.RetireFeed.dup-reg	71	a72001693d920b31c8e763350a2a6b3527a6624895d77a73a2001eafba77a3a8	3
+p1	p1	536GD [532GD]	launcher-alias-e2e.ts	FAIL	A6.RetireFeed.dup-owner	71	f60b6d21bc49916dbb5256ae1121640724201e1458d49ef9e30738d11bc0d85c	3
+p1	p1	546IF [542IF]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-f1	71	42c01526fb0d9399aded7c9c75c1001ce4a8f5497701b3c9768219371a6569c1	3
+p1	p1	548GD [544GD]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-mrec	71	ae75dba495639ec115f51c931e1c90f466bd641f0c169969628ac6d8ad049730	3
+p1	p1	549GD [545GD]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-adp	71	55db24403e3d9c45f38540c3b2a635686107725f81f1e45fe818fbfa21fc3bed	3
+p1	p1	550GD [546GD]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-reg	71	cb2c9b5fc3ab4a4c0e02b63d2f888489ceef8c58bcad7cfad8a5010f231a8e94	3
+p1	p1	551GD [547GD]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-f0	71	376f44f497711e93fab46ff17e1337bd5f6dcc3532c50dde204e717a5f135f29	3
+p1	p1	552GD [548GD]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-f1	71	3e9146c02248c2f2fc343e81842307ae9591c6f173c01a06431f187577bbef5d	3
+p1	p1	572IF [568IF]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-f1	71	86672a203f8768c8920accbbaed6719b77994c8e16118a4b2df207d2e2836a6a	3
+p1	p1	574IF [570IF]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	70	8861c1f41d3aa376acab75f8da7acc9ef84dfb55a6291d3a6b2faebc53f624cd	4
+p1	p1	576IF [572IF]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-f1	71	aa2d6422c51a92cbe5946d4ada8a89efd1c5ac6c2965a053e892d1f03d735776	3
+p1	p1	578GD [574GD]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-mrec	71	f4fe5a47b803c0b2f39d30336c53167149d3c006c7487ed401e53f8e96c8ae85	3
+p1	p1	579GD [575GD]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-mkt	71	e029624a9236a02de4fa1a4a98b2e30fbc2ab36ed402e9ec36d9387147dae8b9	3
+p1	p1	581IF [577IF]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	69	465c8d6c8614aa76c99332e1153a87aa248572096f174624021f6486bfcb1938	3
+p1	p1	600GD [593GD]	launcher-alias-e2e.ts	FAIL	A8.RefreshFeed.dup-reg	71	5105015a5f931ae1f0ac8a2e83bfa4cb5e4e3284c5cebaf5a7146cd0ef3f6f33	3
+p1	p1	601GD [594GD]	launcher-alias-e2e.ts	FAIL	A8.RefreshFeed.dup-owner	71	f6bef78bc7b8aab283fb5f9795bee80b389e5ace423857202106ecc7c5fbe8ef	3
+p1	p1	602GD [595GD]	launcher-alias-e2e.ts	FAIL	A8.RefreshFeed.dup-feed	71	ffae18e571c8b67804c342d9b1d3c0fdeec0d3442f2da065300c234690a4e950	3
+p1	p1	619IT [612IT]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-mrec A2.Distribute.dup-percProg A2.Distribute.dup-dex A2.Distribute.dup-mkt A2.Distribute.dup-splitPda A2.Distribute.dup-mint A2.Distribute.dup-dexVault A2.Distribute.dup-protocolTok A2.Distribute.dup-creatorTok A2.Distribute.dup-tokProg A2.Distribute.dup-bufTok A2.Distribute.dup-lpPfl A2.Distribute.dup-pvVault A3.Activate.dup-mrec A3.Activate.dup-mkt A3.Activate.dup-adp A3.Activate.dup-bufPool A3.Activate.dup-reg A3.Activate.dup-bFeed A3.Activate.dup-qFeed A4.BindVault.dup-mrec A4.BindVault.dup-mkt A4.BindVault.dup-pv A4.BindVault.dup-lpPfl A4.BindVault.dup-binder A4.BindVault.dup-seedRec A5.RegisterFeed.dup-reg A5.RegisterFeed.dup-owner A5.RegisterFeed.dup-feed A6.RetireFeed.dup-reg A6.RetireFeed.dup-owner A7.Unverify.dup-mrec A7.Unverify.dup-adp A7.Unverify.dup-reg A7.Unverify.dup-f0 A7.Unverify.dup-f1 A8.RefreshFeed.dup-reg A8.RefreshFeed.dup-owner A8.RefreshFeed.dup-feed A9.UnverifyMark.dup-mrec A9.UnverifyMark.dup-mkt A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	28	b51f4ea90dfe1f2fa74df567cc455df34584a62b987af75a20fba93d6d12d080	3
+p1	p1	620IF [613IF]	launcher-alias-e2e.ts	FAIL	A0.InitLauncher.dup-percProg A0.InitLauncher.dup-dex A0.InitLauncher.dup-protocolOwner A0.InitLauncher.dup-imProg A0.InitLauncher.dup-oaProg A0.InitLauncher.dup-pvProg A0.InitLauncher.dup-launcherProg A0.InitLauncher.dup-programData A0.InitLauncher.dup-authority A0.InitLauncher.dup-registry	62	d4e15168d2e60a89ac47393012a51d9f55ead9298f31b0e1b98479fcb3c7ebea	4
+p1	p1	621IT [614IT]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-mrec A2.Distribute.dup-percProg A2.Distribute.dup-dex A2.Distribute.dup-mkt A2.Distribute.dup-splitPda A2.Distribute.dup-mint A2.Distribute.dup-dexVault A2.Distribute.dup-protocolTok A2.Distribute.dup-creatorTok A2.Distribute.dup-tokProg A2.Distribute.dup-bufTok A2.Distribute.dup-lpPfl A2.Distribute.dup-pvVault A3.Activate.dup-mrec A3.Activate.dup-mkt A3.Activate.dup-adp A3.Activate.dup-bufPool A3.Activate.dup-reg A3.Activate.dup-bFeed A3.Activate.dup-qFeed A4.BindVault.dup-mrec A4.BindVault.dup-mkt A4.BindVault.dup-pv A4.BindVault.dup-lpPfl A4.BindVault.dup-binder A4.BindVault.dup-seedRec A5.RegisterFeed.dup-reg A5.RegisterFeed.dup-owner A5.RegisterFeed.dup-feed A6.RetireFeed.dup-reg A6.RetireFeed.dup-owner A7.Unverify.dup-mrec A7.Unverify.dup-adp A7.Unverify.dup-reg A7.Unverify.dup-f0 A7.Unverify.dup-f1 A8.RefreshFeed.dup-reg A8.RefreshFeed.dup-owner A8.RefreshFeed.dup-feed A9.UnverifyMark.dup-mrec A9.UnverifyMark.dup-mkt A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	28	a25561c80ad2b2068a466fb24e6c36cb3db367e646e05e4a769a59d4cbcb45e8	4
+p1	p1	622IF [615IF]	launcher-alias-e2e.ts	FAIL	A1.LaunchMarket.dup-mrec A1.LaunchMarket.dup-creator A1.LaunchMarket.dup-percProg A1.LaunchMarket.dup-dex A1.LaunchMarket.dup-mkt A1.LaunchMarket.dup-mint A1.LaunchMarket.dup-oracleAuth A1.LaunchMarket.dup-splitPda	64	20cb7b93845cfc0ad3d9d70624652d4f3020ef814249b677f20aa201d5b8efb1	3
+p1	p1	623IT [616IT]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-mrec A3.Activate.dup-mkt A3.Activate.dup-adp A3.Activate.dup-bufPool A3.Activate.dup-reg A3.Activate.dup-bFeed A3.Activate.dup-qFeed A4.BindVault.dup-mrec A4.BindVault.dup-mkt A4.BindVault.dup-pv A4.BindVault.dup-lpPfl A4.BindVault.dup-binder A4.BindVault.dup-seedRec A5.RegisterFeed.dup-reg A5.RegisterFeed.dup-owner A5.RegisterFeed.dup-feed A6.RetireFeed.dup-reg A6.RetireFeed.dup-owner A7.Unverify.dup-mrec A7.Unverify.dup-adp A7.Unverify.dup-reg A7.Unverify.dup-f0 A7.Unverify.dup-f1 A8.RefreshFeed.dup-reg A8.RefreshFeed.dup-owner A8.RefreshFeed.dup-feed A9.UnverifyMark.dup-mrec A9.UnverifyMark.dup-mkt A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	41	402e9918b8ab74fb9bf1014671c6c1b5e8b9a2e066c95491fd4bc5fc5f2c6f16	4
+p1	p1	624IF [617IF]	launcher-alias-e2e.ts	FAIL	A2.Distribute.dup-mrec A2.Distribute.dup-percProg A2.Distribute.dup-dex A2.Distribute.dup-mkt A2.Distribute.dup-splitPda A2.Distribute.dup-mint A2.Distribute.dup-dexVault A2.Distribute.dup-protocolTok A2.Distribute.dup-creatorTok A2.Distribute.dup-tokProg A2.Distribute.dup-bufTok A2.Distribute.dup-lpPfl A2.Distribute.dup-pvVault	59	2cb98f78b56785d210441234d76a0706b64e66399656185d54b529640e0ac937	3
+p1	p1	625IT [618IT]	launcher-alias-e2e.ts	FAIL	A5.RegisterFeed.dup-reg A5.RegisterFeed.dup-owner A5.RegisterFeed.dup-feed A6.RetireFeed.dup-reg A6.RetireFeed.dup-owner A7.Unverify.dup-mrec A7.Unverify.dup-adp A7.Unverify.dup-reg A7.Unverify.dup-f0 A7.Unverify.dup-f1 A8.RefreshFeed.dup-reg A8.RefreshFeed.dup-owner A8.RefreshFeed.dup-feed A9.UnverifyMark.dup-mrec A9.UnverifyMark.dup-mkt A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	54	c14b8419d0a431f48ca167a7bc3af237b94ede11b9f2cb3230646652e39de203	4
+p1	p1	626IF [619IF]	launcher-alias-e2e.ts	FAIL	A3.Activate.dup-mrec A3.Activate.dup-mkt A3.Activate.dup-adp A3.Activate.dup-bufPool A3.Activate.dup-reg A3.Activate.dup-bFeed A3.Activate.dup-qFeed	65	10ca5b30eccbfeb48e4596e8fe33227aa2963fe31fcdd0270bd98192ac9b18a3	3
+p1	p1	627IT [620IT]	launcher-alias-e2e.ts	FAIL	A5.RegisterFeed.dup-reg A5.RegisterFeed.dup-owner A5.RegisterFeed.dup-feed A6.RetireFeed.dup-reg A6.RetireFeed.dup-owner A7.Unverify.dup-mrec A7.Unverify.dup-adp A7.Unverify.dup-reg A7.Unverify.dup-f0 A7.Unverify.dup-f1 A8.RefreshFeed.dup-reg A8.RefreshFeed.dup-owner A8.RefreshFeed.dup-feed A9.UnverifyMark.dup-mrec A9.UnverifyMark.dup-mkt A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	54	33dc55e61b962526e0bcfa4c53b6a03b57fe8ca78f0b08829e9aa5c50e4c09c2	3
+p1	p1	628IF [621IF]	launcher-alias-e2e.ts	FAIL	A4.BindVault.dup-mrec A4.BindVault.dup-mkt A4.BindVault.dup-pv A4.BindVault.dup-lpPfl A4.BindVault.dup-binder A4.BindVault.dup-seedRec	66	37fd5940c7d79f63afe7f2c4c38af391b04e49748846239972da34f1217760b5	4
+p1	p1	629IT [622IT]	launcher-alias-e2e.ts	FAIL	A6.RetireFeed.dup-reg A6.RetireFeed.dup-owner A7.Unverify.dup-f0 A7.Unverify.dup-f1 A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	66	d0ad73fcfa135eae0f08f4953830cfd4530140f1f2e468eab0bbdf7579788125	4
+p1	p1	630IF [623IF]	launcher-alias-e2e.ts	FAIL	A5.RegisterFeed.dup-reg A5.RegisterFeed.dup-owner A5.RegisterFeed.dup-feed	69	ab6c504fe54db5b5a4a8a46376d68645c4d3e0d45d694864ca2f87fd51ba4289	3
+p1	p1	631IT [624IT]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-reg A7.Unverify.dup-f0 A7.Unverify.dup-f1 A8.RefreshFeed.dup-feed A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	65	71412e1a5f8126487770134e33b5fbe3b3ea586ff0ecd54c44fbf3c1bc625ce5	3
+p1	p1	632IF [625IF]	launcher-alias-e2e.ts	FAIL	A6.RetireFeed.dup-reg A6.RetireFeed.dup-owner	70	e7f079eaefde6c4931755d6c39ebfeba0a798af25f0c6cd71744cc1c72a0f27b	3
+p1	p1	633IT [626IT]	launcher-alias-e2e.ts	FAIL	A8.RefreshFeed.dup-reg A8.RefreshFeed.dup-owner A8.RefreshFeed.dup-feed	69	cca9915f4fea89799f9ba6f67dd785b7c70f8ce59ebd43bcaa350455b2cb5a9c	4
+p1	p1	634IF [627IF]	launcher-alias-e2e.ts	FAIL	A7.Unverify.dup-mrec A7.Unverify.dup-adp A7.Unverify.dup-reg A7.Unverify.dup-f0 A7.Unverify.dup-f1	67	467d0e39619dee6820e319a890a058b5044c5853164a1480d38a0497ee77a2d8	4
+p1	p1	635IT [628IT]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	70	e42f479864e5116545254ccd1df80de2e603a9bdb758cd232e040d4ae9464a91	3
+p1	p1	636IF [629IF]	launcher-alias-e2e.ts	FAIL	A8.RefreshFeed.dup-reg A8.RefreshFeed.dup-owner A8.RefreshFeed.dup-feed	69	ca87df65cc01491acc79ce767772b7359672d82294b11b6e8f289bc06a0352cb	4
+p1	p1	638IF [631IF]	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-mrec A9.UnverifyMark.dup-mkt A9.UnverifyMark.dup-oc A9.UnverifyMark.dup-f0 A9.UnverifyMark.dup-f1	67	c7f01173d14c017c1d835c7b3a0209608a99c9f8df78677bd0c4b29a72ff8956	3
+p1	post-A	HEAD	launcher-alias-e2e.ts	GREEN		72	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	3
+p1	pre-GA	HEAD	launcher-guards-GA-e2e.ts	GREEN		53	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+p1	p1	095GD [094GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.authority-not-signer	52	f103c53acd80ecf7529e49d0a7ea53e98561e1434fea2dfe73c71bde069e45dc	3
+p1	p1	096GD [095GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.progacc-key-not-progid	52	099d1dac56a0621134f548863e3dd3cd873c1c81a0dc36a6a23ed6f959ab71c9	4
+p1	p1	100GD [099GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.programdata-key-mismatch	52	2e2926065e8225ac269e8510426d1db166aa2aad3502282bbd8419fef0a52f89	3
+p1	p1	101GD [100GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.programdata-wrong-owner	52	d2d5dcf52b6b91d709a5dbab815bf9f80a56f82ead82ec4f14bf1ee730f9a808	4
+p1	p1	102GD [101GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.programdata-too-short	52	5f8a3a69f6f56c3b740c37b338e2f1d5ededd4f745593fd473808f7ece68f951	5
+p1	p1	103GD [102GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.programdata-wrong-tag	52	396d33b818801418a9937c7ccda976aeb79d34233a757acd58a3f9f7e2019c1e	3
+p1	p1	104GD [103GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.programdata-authority-none	52	a21f7d2fbfdc8dc58cf62a40199d95e6499d03afe5034e7f79faca6eccc1f05f	3
+p1	p1	106GD [105GD]	launcher-guards-GA-e2e.ts	FAIL	GA.cfg.wrong-owner	52	1ba14e7279084b250bb08b7dbea9d9abe944167c980de7e3f46d4d976b788a4d	3
+p1	p1	107GD [106GD]	launcher-guards-GA-e2e.ts	FAIL	GA.cfg.wrong-size	52	b80c89c9716016e09ffc1873b6e45ebbaff14298f0eb66bd5bbe1bd9782c1667	3
+p1	p1	108GD [107GD]	launcher-guards-GA-e2e.ts	FAIL	GA.cfg.bad-magic	52	a7772b59f836a5903066e6260b3f8b9c1fd8b7e62c4e0da435def241209761a9	4
+p1	p1	109GD [108GD]	launcher-guards-GA-e2e.ts	FAIL	GA.cfg.bad-version	52	bba13fed9793508e17d894fb62d6579a69d7bca82a5facf374139d2ddbace5be	3
+p1	p1	110GD [109GD]	launcher-guards-GA-e2e.ts	FAIL	GA.rec.wrong-owner	52	ca015953c2fdef2a4a60d510609266d36bb0e3af138a47c2854da34230c8a953	3
+p1	p1	111GD [110GD]	launcher-guards-GA-e2e.ts	FAIL	GA.rec.wrong-size	52	e4dc4fc362906837bfe79e289b7de64381901e559a1427ec09fea94e2d5c9906	4
+p1	p1	112GD [111GD]	launcher-guards-GA-e2e.ts	FAIL	GA.rec.bad-magic	52	1dc5e861c27787235e686ccc7b56dfdbfc69d7e0e3dc04de6fec2abdf57d65db	3
+p1	p1	113GD [112GD]	launcher-guards-GA-e2e.ts	FAIL	GA.rec.cfg-mismatch	52	066a8f34c6fb86ff4dfd20f2c9a448aabe0980a00805d68499fa0bd5ae19fdec	3
+p1	p1	114GD [113GD]	launcher-guards-GA-e2e.ts	FAIL	GA.reg.key-not-cfg-registry	52	1c68fa0d6011454aad124cb6679f1a1d977581695aa21477395280428d042972	4
+p1	p1	115GD [114GD]	launcher-guards-GA-e2e.ts	FAIL	GA.reg.wrong-owner	52	df147b4eb565b7fa32ae540a796de7a5974ab4fcd0fa66c62d03e7b8cbe5bbb0	4
+p1	p1	116GD [115GD]	launcher-guards-GA-e2e.ts	FAIL	GA.reg.wrong-size	52	7d852473095ff738f4b66915b74b2e3b0aa149d367e6fefb8b2f347c45c8e5c4	3
+p1	p1	117GD [116GD]	launcher-guards-GA-e2e.ts	FAIL	GA.reg.bad-magic	52	09bfe0c687a35f37fe213b309ad99d48316af2b1af83a5249eb29cb21ea960f6	3
+p1	p1	118GD [117GD]	launcher-guards-GA-e2e.ts	FAIL	GA.reg.cfg-mismatch	52	355f7d392c1f9f6e449466852480f7f846972cb04b4817bd28817cc260325c43	3
+p1	p1	148GD [147GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.dex-wrong-owner	52	d7116f4741f823bca40c61bf284a0bc4df9816877a9814e951b348f1739b194c	3
+p1	p1	149GD [148GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.dex-wrong-size	52	faee2726e79ec2bf33c7818d3180fdb130919661b1434196d50548115cb80ac7	3
+p1	p1	150GD [149GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.dex-bad-magic	52	a4e878ed1898663ada0726728d8816572130f33a0d152b503fbbeba3a151a238	3
+p1	p1	183GD [182GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.cfg-not-signer	52	8744b13c60fa77cdd7674027536dec4158484d68cfd1a873dbecfadbb8780c65	3
+p1	p1	184GD [183GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.cfg-not-writable	52	6d93b69893d8270dfdd7e6bb83425f61d466c928f1cc152a2d3c7f77feef1fb7	3
+p1	p1	185GD [184GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.cfg-wrong-owner	52	f35e0f486b5ba95035a8ece7720ced36ab1fc056640351bbfe09efadeeb561a7	3
+p1	p1	186GD [185GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.cfg-wrong-size	52	c15dcf534a3687febdf283334b70a6a52f5bb0f94623082cb0840ccf3343696b	3
+p1	p1	187GD [186GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.cfg-already-initialized	52	1fc1cbf3e98797fd54cca16ff4e70383013b93913eb7a154bab6b71bfca041eb	3
+p1	p1	188GD [187GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.registry-not-signer	52	b6dd17c31de4dae078ec02d58cf3e17f14ee2fdd0ad3832e64ad0a81f9b2e12e	3
+p1	p1	189GD [188GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.registry-not-writable	52	dc491083f0fc3da712ff564d71ea810e95e27a95b3e5193bc756b17a4e9be681	3
+p1	p1	190GD [189GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.registry-wrong-owner	52	11632d478110630904c02d0f34df855b0e8ab340a1a9d7b1abdd104af6d29b3c	3
+p1	p1	191GD [190GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.registry-wrong-size	52	89d49826759ad233ab29675b54125863f483f6938a77550a732fc5df8e38b18c	3
+p1	p1	192GD [191GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.registry-already-initialized	52	1372602b7b42c3eff3f1481e86c32f438fb7629ce508abd60602381e391ccc02	3
+p1	p1	193GD [192GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.upgrade-auth.authority-not-signer GA.init.upgrade-auth.stranger-authority GA.init.upgrade-auth.progacc-key-not-progid GA.init.upgrade-auth.programdata-key-mismatch GA.init.upgrade-auth.programdata-wrong-owner GA.init.upgrade-auth.programdata-too-short GA.init.upgrade-auth.programdata-wrong-tag GA.init.upgrade-auth.programdata-authority-none	45	fa323caa3c10151ce74f4f8c3faf2f4508d39c4a7a8cdccd970a7cee37345d6a	3
+p1	p1	194GD [193GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.dex-wrong-owner GA.init.dex-wrong-size GA.init.dex-bad-magic	50	877eafe460160d407073e2eec6ca78026306f7061c8e8f476e603f985819e987	3
+p1	p1	195GD [194GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.percprog-not-executable	52	52046de02f54a479d8a5bd5180b79e33de96a067102766677249bfd9a0859a66	3
+p1	p1	196GD [195GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.improg-not-executable	52	a6d77e512c316fd93de50a007edfa7f166ed008057e7b79c944f5126f969c3ff	3
+p1	p1	197GD [196GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.oaprog-not-executable	52	d57f07277c90e43b62705eec5300eb6b0bf7c92579d25b71ef4dc4ec2741e05a	3
+p1	p1	198GD [197GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.pvprog-not-executable	52	f446b38d54d9306dc4cbe8e2e91ed5479717f9af07fd9eb04d1188c1454571e0	3
+p1	p1	199GD [198GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.protocol-owner-zero	52	bf1ac8ac2640f9f9b0d1f1ef9ca80ef16703c82d12bd9a6425fd5cb12c04e582	3
+p1	p1	200GD [199GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.bps-protocol-plus-buffer-over GA.init.bps-lp-over	51	097557ff4f124af3aeae900b64b5e8b6b8f4b92274942dd9f1a5e7291f4db2c3	4
+p1	p1	201GD [200GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.min-trade-fee-zero GA.init.min-trade-fee-over-1000	51	5158e080f4c337f9f1c67cd23d412caa05fcbdc524da8b79f08b4bbbce4885c7	3
+p1	p1	202GD [201GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.buf-cooldown-over-max GA.init.buf-delay-over-max	51	831a1db1480e991284337643755e6260c96c81c0de42076c4081719803fe7ca5	3
+p1	p1	203GD [202GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.lp-lockup-below-floor	52	2a638075224ddb732ec10c8275fb077683c4314030641e88b6cd123e570623d2	3
+p1	p1	204GD [203GD]	launcher-guards-GA-e2e.ts	FAIL	GA.init.drip-below-8-lockups GA.init.drip-over-max	51	ed1313e12951c0a41444a3a41a72f82396644216581f11ddcaa0ed844409404d	3
+p1	p1	509GD [505GD]	launcher-guards-GA-e2e.ts	FAIL	GA.cfg.wrong-owner GA.cfg.wrong-size GA.cfg.bad-magic GA.cfg.bad-version	49	737554c28f31d091b3caed83a63d3b701e035658ec972071786b650e666f99af	3
+p1	p1	512GD [508GD]	launcher-guards-GA-e2e.ts	FAIL	GA.reg.key-not-cfg-registry GA.reg.wrong-owner GA.reg.wrong-size GA.reg.bad-magic GA.reg.cfg-mismatch	48	86a2b427b4b454fcb5e3b8bd17f97d548075488da22f9840502622c42a703c28	3
+p1	p1	555GD [551GD]	launcher-guards-GA-e2e.ts	FAIL	GA.rec.wrong-owner GA.rec.wrong-size GA.rec.bad-magic GA.rec.cfg-mismatch	49	9a3c6ed9e0647163b30ede7f776070c1f07fbeab448472182e7a3d0f0260081a	3
+p1	post-GA	HEAD	launcher-guards-GA-e2e.ts	GREEN		53	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	3
+p1	pre-GB	HEAD	launcher-guards-GB-e2e.ts	GREEN		51	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+p1	p1	080IT [079IT]	launcher-guards-GB-e2e.ts	FAIL	GB.unverifymark.oracle-auth-unbound-strips	50	c365afabff527f4925ae1caa17c6a82d138d48e9cc0b51cdc35f0a1c36465af2	3
+p1	p1	085GD [084GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.split-pda-signer	50	7db1eeb0e91a131c921e1f9036ad1d7157d1272221137b2bc34bc0e7bc1a857d	3
+p1	p1	087IT [086IT]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.delay0-pool-ok GB.launch.buffer-delay0-ok	49	c6fb66b318ac4ede1566bb3a0207bfbb3a3a31bb184facbd3facbdfb49119294	4
+p1	p1	094GD [093GD]	launcher-guards-GB-e2e.ts	FAIL	GB.register.zero-entry-not-allowed	50	fd0d0d24220a4d71c210f216def5bc7c441f9c9b4a38d85456a1cf7c94123656	3
+p1	p1	151GD [150GD]	launcher-guards-GB-e2e.ts	FAIL	GB.dist.market-wrong-owner	50	0ee4cecd2be87b987eee21742e3441bcfa2b3d903d1c164c44503b57b75c5db7	4
+p1	p1	152GD [151GD]	launcher-guards-GB-e2e.ts	FAIL	GB.dist.market-wrong-size	50	6f7353161b5d322ce01234b6bb902405b8ac42127983632ebc3ccc3cb4085a06	4
+p1	p1	153GD [152GD]	launcher-guards-GB-e2e.ts	FAIL	GB.dist.market-wrong-magic	50	a5ed845255e6b6a9b8d26e51b4c6533626f96b2c8eede714669c063c93c28fc9	3
+p1	p1	215GD [214GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.cfg-readonly	50	f0b56847d08083dafc56700909498fbf994e036bc50f978f418b4e79998b244e	4
+p1	p1	217GD [216GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.rec-not-signer	50	912de98bf27da2ee8321148ceada8cf0eda18b17c247987d8612aab9e6f3a5f4	3
+p1	p1	218GD [217GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.rec-readonly	50	bc751ca0a5bca4915c9bed0a78ae43c4db08c9d43db35ef13d3b681a9aef95a5	4
+p1	p1	219GD [218GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.rec-wrong-owner	50	8544311603dfef9ebd165bb35d06515ae1d361533fc8e0525a3f6c09ad87e07c	3
+p1	p1	220GD [219GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.rec-wrong-size	50	77e0cad42183ff14c23ba58b7badcddb4ccfb9baec3469c63bd1c26ba8a6783f	3
+p1	p1	221GD [220GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.rec-already-initialized	50	dd836a78f43934cf7ef7d20c534ce61db59bed2ea98a9cff7d02849fde50d28b	4
+p1	p1	222GD [221GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.creator-not-signer	50	a42db72d84ca1b0690859cd89958855f60dd028588997496d8c04fffa2bcd7da	4
+p1	p1	223GD [222GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.prog-mismatch	50	8994d7e964f0dd7fa113966f9f1501faf8ea66173a77c26408adcb9cc6008eba	3
+p1	p1	224GD [223GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.dex-mismatch	50	cf3e8f333e10bf1c3628db2d7a001ec7d8f4bbc43b5a7330f8b958e1ed742bfd	4
+p1	p1	225GD [224GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.mint-mismatch	50	e091d8943908e6d26c8bb14eb203f5a33a6e3b8bf04046a7ad6e07b291a0dace	3
+p1	p1	228GD [227GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.split-pda-foreign GB.launch.split-pda-signer	49	9e4fc43787123a18511765edd1531c4f00485108a717440872a92d96fb473e24	4
+p1	p1	229GD [228GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.fee-below-floor	50	9a5072d60e6e488b5e3530b657d60ae7dd6631136061d13ae5ce834bc29ce97f	3
+p1	p1	230GD [229GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.insurance-auth-set	50	1afc1829040cc4f75b6b9255d9e669985b8a0967364fbac73f2615f0a4a2a976	4
+p1	p1	231GD [230GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.buffer-auth-foreign GB.launch.buffer-delay0-with-delay-seed	49	4a11082875529a26a9168cd360880c91453b0d45a699a491b17afaf50f7297fc	4
+p1	p1	232GD [231GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.oracle-cfg-zero	50	46cc27b7cfba70e949e9b4eda3ef2b2b4553f0618fc7d31fc46b30e755851abc	4
+p1	p1	233GD [232GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.class0-stale-below-grace	50	3b11773e82d50095eb4945cc78c92a264a95f3490bcb375ef6ae671e13535c8f	4
+p1	p1	234IT [233IT]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.class1-relay-ok	50	ddc650cda7b813839f5d9359afc46694c56258e2f500896f42cd953f9fa8b94a	4
+p1	p1	235IF [234IF]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.control-ok GB.launch.delay0-pool-ok GB.launch.buffer-delay0-ok GB.launch.gate-cfg-not-pinned GB.launch.gate-prog-not-owner GB.launch.gate-prog-dup GB.launch.gate-cfg-dup GB.launch.gate-permit-dup GB.launch.gate-accounts-missing	24	49d6ffeef54728f42be3ed2df7bfc1ac76d68149fe524abcf1784ccae84aa266	3
+p1	p1	237GD [236GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.class2-refused	50	1fdff8e10eeabbf40e2520f9a41f07c4ba4a177c2572c88adad3fb4900f042de	3
+p1	p1	238GD [237GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.class1-no-relay-prog	50	e3b23b3530a98ef2d213b9561273cf88cad2406d00e500cd8fd07dc03214f06d	3
+p1	p1	239GD [238GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.class1-oracle-auth-foreign	50	1cdc9baf56ef0c7a247f1db1c467133b8635742840a133b29ee84bb9c2291370	4
+p1	p1	247IT [246IT]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.control-ok GB.launch.delay0-pool-ok GB.launch.buffer-delay0-ok GB.launch.class1-relay-ok	29	48cfe9ee46e6b0c583f2048274410bc54a4e6b79592fed18ffe53fc647f31c6b	3
+p1	p1	248IF [247IF]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.gate-cfg-not-pinned GB.launch.gate-prog-not-owner GB.launch.gate-prog-dup GB.launch.gate-cfg-dup GB.launch.gate-permit-dup GB.launch.gate-accounts-missing	45	a89e8682e81c42d3e23e7f6303e573080b8fff2126c7aa76429b36384afa0f99	3
+p1	p1	250GD [249GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.gate-prog-dup	50	878178a1089fb54adf15f1110f19156e37385af0988b89da140d548c8306ddfe	3
+p1	p1	251GD [250GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.gate-cfg-dup	50	17b78abfb767db3f332e122420efd503f81f08d428a2fadabcb9cb6e9a7de345	3
+p1	p1	252GD [251GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.gate-permit-dup	50	51e3c43d7046c7d61889ab9d2456048c0e1f281965370ac0e991a6621b1e9812	4
+p1	p1	253GD [252GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.gate-cfg-not-pinned	50	2cd2015da3343d92c9f304bdc99eccbcec8e8dfe9ab3f9b7030cccb1a38b7ddf	4
+p1	p1	254GD [253GD]	launcher-guards-GB-e2e.ts	FAIL	GB.launch.gate-prog-not-owner	50	3ccdff065b535a7e2bca2b354b9eaa85e15a420f294b6e7d1c8d6fb2b68e91cf	3
+p1	p1	271GD [270GD]	launcher-guards-GB-e2e.ts	FAIL	GB.dist.cfg-old-version	50	52acc0954eb3077556f0cb934152d1b082981feecbcdce048b912c26bec940e5	3
+p1	p1	272GD [271GD]	launcher-guards-GB-e2e.ts	FAIL	GB.dist.record-of-other-cfg	50	4a5781487a0cc88a8e4c1b1a9eeb59464a7501294d2079ba2f55fc4c787dbece	3
+p1	p1	277GD [276GD]	launcher-guards-GB-e2e.ts	FAIL	GB.dist.market-wrong-owner GB.dist.market-wrong-size GB.dist.market-wrong-magic	48	7a4d4b00860ee15582588176dcbedb4a743b34f226899fcb40e1ef0ddb254a49	4
+p1	p1	423GD [419GD]	launcher-guards-GB-e2e.ts	FAIL	GB.activate.cfg-old-version	50	2ea2ddd2588f684aad212330d953fdcf8fd2d67eb119a9a0fee4588dce792380	3
+p1	p1	424GD [420GD]	launcher-guards-GB-e2e.ts	FAIL	GB.activate.record-of-other-cfg	50	ed4670e93369df161b0111d6b5c89c5d5f769c9931a7a9c6f6dbb8de3311e1a1	3
+p1	p1	433GD [429GD]	launcher-guards-GB-e2e.ts	FAIL	GB.activate.registry-not-cfgs	50	cf8908ca07fc3eedac0007e69e177790a106fa5d71cd23d085c6ef9572dcc23e	3
+p1	p1	463GD [459GD]	launcher-guards-GB-e2e.ts	FAIL	GB.bindvault.record-of-other-cfg	50	b58b519632ff68b1365a5be4716e86d96794ce1e05aed1a11cc94c0ae7ae077b	4
+p1	p1	554GD [550GD]	launcher-guards-GB-e2e.ts	FAIL	GB.unverify.cfg-old-version	50	b165154e7f113c5eb2237e70ef58913dcff7d893d48f4195a0e401fd6eb2179d	3
+p1	p1	558GD [554GD]	launcher-guards-GB-e2e.ts	FAIL	GB.unverify.registry-not-cfgs	50	76682c826900ad9cfe4dc60aa25e9e7e96fe05390ba0f7eb9ce02a91260b614e	4
+p1	p1	586GD [579GD]	launcher-guards-GB-e2e.ts	FAIL	GB.unverifymark.cfg-old-version	50	623e945302e656f7ed7216be05f5384d640830f9716d7f3fdbaaedbce9f8f675	4
+p1	p1	587GD [580GD]	launcher-guards-GB-e2e.ts	FAIL	GB.unverifymark.foreign-cfg	50	fdb58ab86a40fb9b88f14e37a46aaf271a1b7bbc53f6be563fdeb32661851dec	3
+p1	p1	462GD [458GD]	launcher-guards-GB-e2e.ts	FAIL	GB.bindvault.cfg-old-version	50	55d3d0576ae0be8eeeefa43d20dc2fe4e5501f29a6a0a058999fdc0fce595f7c	4
+p1	post-GB	HEAD	launcher-guards-GB-e2e.ts	GREEN		51	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	3
+p1	pre-GC	HEAD	launcher-guards-GC-e2e.ts	GREEN		91	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	5
+p1	p1	154GD [153GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dest.owner-program	90	35846d5c0ad4f23425bc56db28deef1dc5c5bd3d032486af7c7d362386f6246c	5
+p1	p1	155GD [154GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dest.short	90	efec098b5572bf78ca9bdff30e7c617e4367e87da7132d25becfe05424f7ca47	5
+p1	p1	156GD [155GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dest.mint	90	66b4311512d7b025e404657d2afad2121cdaf8f87346a49b674fbbaeafbe5f90	6
+p1	p1	157GD [156GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dest.owner	90	d6656382f309ebd8b189806b710f73e2b50664e211285228595440df3d107b63	6
+p1	p1	158GD [157GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dest.uninitialized GC.dest.frozen	89	c08e0b84bbdaa033d84bcf4e21e5f8e2966c76bf58b745ba29122e86669c2519	7
+p1	p1	159GD [158GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.lp-portfolio-wrong	90	685e4db436f932a12b84493702654e22161af750f60dd062b040f21a3b068aef	6
+p1	p1	160GD [159GD]	launcher-guards-GC-e2e.ts	FAIL	GC.vault.owner	90	f568c8599f19eac793f6e1d6561ea1806d0f7f51b4e2fdf541baa7f2246e75ed	6
+p1	p1	161GD [160GD]	launcher-guards-GC-e2e.ts	FAIL	GC.vault.size	90	2fb247fe28bb0bfb5652f88c00f8998b9413a09eae71acedc68bbf8be863e9b7	6
+p1	p1	162GD [161GD]	launcher-guards-GC-e2e.ts	FAIL	GC.vault.magic	90	5ec8518864fe9963addacd4ccb8b6f03d2de76aebd16f7a2f35fc37703d8b8e4	6
+p1	p1	163GD [162GD]	launcher-guards-GC-e2e.ts	FAIL	GC.vault.portfolio GC.vault.not-bound-vault	89	a52b40022675b3ca575ebe0bea6bc9672a19f3fc0d9369aaee9dfdd761140922	6
+p1	p1	164IT [163IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.vault-below-live.lp GC.dist.vault-below-live.state GC.dist.resolved-dead-vault.proto GC.dist.resolved-dead-vault.lp GC.dist.resolved-dead-vault.state	86	d41da2d59bec2bbcd5b8d81df18e90f575e8e47f57265dcddcc4b0598ae8fea9	6
+p1	p1	165IF [164IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live.lp GC.dist.live.state GC.dist.dt-small.lp GC.dist.dt-small.state GC.dist.dt-mid.lp GC.dist.dt-mid.state GC.dist.w-below-cap.lp GC.dist.w-below-cap.state GC.dist.future-last.state GC.dist.vault-at-live.lp GC.dist.vault-at-live.state GC.cpi.deposit-collateral-fails	79	aec699a77b7f7c1dd8aebdd04b84ac9b4e32fe9af27befb965e32c232afdbb3e	8
+p1	p1	270GD [269GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.mrec-readonly	90	eda5c4a9424a41482fe64cf6a498eb23775503163dfbbfbd2ff83a309a6b94a0	6
+p1	p1	273GD [272GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.perc-prog	90	c7d2f8f1bc37767a911d1c6f702438f0c05551964222968bfb19f19c5dd7348d	7
+p1	p1	274GD [273GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.dex	90	58d68439e9b427ad0f300867f72926e66e746c925803e50994d6cede0869e9e9	6
+p1	p1	275GD [274GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.mint	90	2b0eb69ccf7ee69ba723daf3a8e00e28437fa72eb6b065d1c8de4fbd7841e6c8	6
+p1	p1	276GD [275GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.mkt-key	90	da59903550584e7e3914c48fc01816ad8df41e978f5848845dc0e39c77ac1d89	6
+p1	p1	278GD [277GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.mkt-id	90	2ac3c770785bc560b9b30234e99d95ffd4a3ee4f65f52bc986bf732016d144e0	8
+p1	p1	279GD [278GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.reward-recipient	90	9661473785e4d0617febd00b4aac5c637462eddffd79344240ae25d2ceafc284	8
+p1	p1	285GD [283GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.bps-protocol-over GC.dist.bps-buffer-over GC.dist.bps-lp-over GC.dist.bps-sum-over	87	3254dbc3fb550ce524997c41abcba8345a759a273e597e051dfc22a807ce87ee	7
+p1	p1	286IT [284IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.unbound.proto GC.dist.unbound.buffer GC.dist.unbound.lp GC.dist.unbound.creator GC.dist.unbound.state GC.dist.dust.proto GC.dist.dust.buffer GC.dist.dust.lp GC.dist.dust.creator GC.dist.dust.state GC.dist.creator-zero.proto GC.dist.creator-zero.buffer GC.dist.creator-zero.lp GC.dist.creator-zero.creator GC.dist.creator-zero.state GC.dist.nothing-accrued	75	0bf2305545711b6a4eda378a4b57deacb80e471e194d0930ea56a06f203472ba	6
+p1	p1	287IF [285IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live-drip-capped GC.dist.live.state GC.dist.dt-small.state GC.dist.dt-mid.numerator GC.dist.dt-mid.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.state GC.dist.vault-below-live.state GC.dist.vault-at-live.state GC.dist.resolved-dead-vault.state GC.dist.lp-portfolio-wrong GC.vault.owner GC.vault.size GC.vault.magic GC.vault.portfolio GC.vault.not-bound-vault GC.cpi.deposit-collateral-fails	74	05ae6e352aa8a6a59b5222c29f15587297e139c86249ee7758ceab86fb4b6775	7
+p1	p1	288GD [286GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.drip-zero GC.dist.drip-over-max	89	77d9455f42aaa990342f88e07d7d6a844f85f5da6bad30a98dd75b87bf48fb86	8
+p1	p1	289IT [287IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.future-last.lp GC.dist.future-last.state	89	daa53b2c6181fe0ba86923ddb6ade86e88d90b9f1be0b68ac98fcc4a8cee7860	8
+p1	p1	290IF [288IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live-drip-capped GC.dist.live.state GC.dist.dt-small.state GC.dist.dt-mid.numerator GC.dist.dt-mid.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.state GC.dist.vault-at-live.state GC.cpi.deposit-collateral-fails	82	17bb24b89242433ee2d9041b7c7a3d40643fda861a96853ddbc55d7c485277ec	9
+p1	p1	291IT [289IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.w-below-cap.numerator GC.dist.w-below-cap.proto GC.dist.w-below-cap.buffer GC.dist.w-below-cap.lp GC.dist.w-below-cap.creator GC.dist.w-below-cap.state	85	68f0b01922a54a894f80161643e0321fdbbd35555eaa6b30f485ca36c751fdd7	8
+p1	p1	292IF [290IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.dt-small.lp GC.dist.dt-small.state GC.dist.future-last.lp GC.dist.future-last.state	87	93ee019f8e0db3f2fdb2276f2d049fdc2512e15e6f75afc9cd3a15670e63132c	8
+p1	p1	293IT [291IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live.lp GC.dist.live.state GC.dist.dt-mid.lp GC.dist.dt-mid.state GC.dist.vault-at-live.lp GC.dist.vault-at-live.state	85	208c9160e1742bd18ee015017f0cc8582a11d59f503fe2583b475a6fc254f421	7
+p1	p1	294IF [292IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.dt-small.lp GC.dist.dt-small.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.proto GC.dist.w-below-cap.buffer GC.dist.w-below-cap.lp GC.dist.w-below-cap.creator GC.dist.w-below-cap.state GC.dist.future-last.lp GC.dist.future-last.state	81	1b736ae766a4cc797593b9b6a48219a77ccbdb073b3387ea4c8470675414745f	8
+p1	p1	295GD [293GD]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.nothing-accrued	90	bee1b239cf7327613f6f18984e0a21d4014f5a30c9a26507979b0d01d1442d14	9
+p1	p1	296IT [294IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.dust.proto GC.dist.dust.buffer GC.dist.dust.lp GC.dist.dust.creator GC.dist.dust.state	86	03e1216ec55be7579d52f1aac8c2bbf97c4c27702c1efe53f9dcaa8532cacf22	9
+p1	p1	297IF [295IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live-drip-capped GC.dist.live.proto GC.dist.live.buffer GC.dist.live.lp GC.dist.live.creator GC.dist.live.state GC.dist.dt-small.numerator GC.dist.dt-small.proto GC.dist.dt-small.buffer GC.dist.dt-small.lp GC.dist.dt-small.creator GC.dist.dt-small.state GC.dist.dt-mid.numerator GC.dist.dt-mid.proto GC.dist.dt-mid.buffer GC.dist.dt-mid.lp GC.dist.dt-mid.creator GC.dist.dt-mid.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.proto GC.dist.w-below-cap.buffer GC.dist.w-below-cap.lp GC.dist.w-below-cap.creator GC.dist.w-below-cap.state GC.dist.future-last.proto GC.dist.future-last.buffer GC.dist.future-last.lp GC.dist.future-last.creator GC.dist.future-last.state GC.dist.vault-below-live.proto GC.dist.vault-below-live.buffer GC.dist.vault-below-live.lp GC.dist.vault-below-live.creator GC.dist.vault-below-live.state GC.dist.vault-at-live.proto GC.dist.vault-at-live.buffer GC.dist.vault-at-live.lp GC.dist.vault-at-live.creator GC.dist.vault-at-live.state GC.dist.unbound.proto GC.dist.unbound.buffer GC.dist.unbound.lp GC.dist.unbound.creator GC.dist.unbound.state GC.dist.creator-zero.proto GC.dist.creator-zero.buffer GC.dist.creator-zero.lp GC.dist.creator-zero.creator GC.dist.creator-zero.state GC.dist.resolved-dead-vault.proto GC.dist.resolved-dead-vault.buffer GC.dist.resolved-dead-vault.lp GC.dist.resolved-dead-vault.creator GC.dist.resolved-dead-vault.state	37	bdc0072eeb56bd35216cdae1a153b96f3d7ccdb7594b18593abb620075e09394	7
+p1	p1	298IT [296IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.dust.proto GC.dist.dust.buffer GC.dist.dust.lp GC.dist.dust.creator GC.dist.dust.state GC.dist.resolved-dead-vault.proto GC.dist.resolved-dead-vault.buffer GC.dist.resolved-dead-vault.lp GC.dist.resolved-dead-vault.creator GC.dist.resolved-dead-vault.state	81	fe7022991af919313a839904959a1005e13288b1c8071d88d798f10017222ba6	7
+p1	p1	299IF [297IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live-drip-capped GC.dist.live.proto GC.dist.live.buffer GC.dist.live.lp GC.dist.live.creator GC.dist.live.state GC.dist.dt-small.numerator GC.dist.dt-small.proto GC.dist.dt-small.buffer GC.dist.dt-small.lp GC.dist.dt-small.creator GC.dist.dt-small.state GC.dist.dt-mid.numerator GC.dist.dt-mid.proto GC.dist.dt-mid.buffer GC.dist.dt-mid.lp GC.dist.dt-mid.creator GC.dist.dt-mid.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.proto GC.dist.w-below-cap.buffer GC.dist.w-below-cap.lp GC.dist.w-below-cap.creator GC.dist.w-below-cap.state GC.dist.future-last.proto GC.dist.future-last.buffer GC.dist.future-last.lp GC.dist.future-last.creator GC.dist.future-last.state GC.dist.vault-below-live.proto GC.dist.vault-below-live.buffer GC.dist.vault-below-live.lp GC.dist.vault-below-live.creator GC.dist.vault-below-live.state GC.dist.vault-at-live.proto GC.dist.vault-at-live.buffer GC.dist.vault-at-live.lp GC.dist.vault-at-live.creator GC.dist.vault-at-live.state GC.dist.unbound.proto GC.dist.unbound.buffer GC.dist.unbound.lp GC.dist.unbound.creator GC.dist.unbound.state GC.dist.creator-zero.proto GC.dist.creator-zero.buffer GC.dist.creator-zero.lp GC.dist.creator-zero.creator GC.dist.creator-zero.state	42	d9951478bb23eef7f1d86fcdca4d78b4fcba39b5129dbf44d9e9b03bbbab93a9	7
+p1	p1	300IT [298IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.future-last.proto GC.dist.future-last.buffer GC.dist.future-last.lp GC.dist.future-last.creator GC.dist.future-last.state GC.dist.vault-below-live.proto GC.dist.vault-below-live.buffer GC.dist.vault-below-live.lp GC.dist.vault-below-live.creator GC.dist.vault-below-live.state GC.dist.unbound.proto GC.dist.unbound.buffer GC.dist.unbound.lp GC.dist.unbound.creator GC.dist.unbound.state GC.dist.dust.proto GC.dist.dust.buffer GC.dist.dust.lp GC.dist.dust.creator GC.dist.dust.state GC.dist.creator-zero.proto GC.dist.creator-zero.buffer GC.dist.creator-zero.lp GC.dist.creator-zero.creator GC.dist.creator-zero.state GC.dist.resolved-dead-vault.proto GC.dist.resolved-dead-vault.buffer GC.dist.resolved-dead-vault.lp GC.dist.resolved-dead-vault.creator GC.dist.resolved-dead-vault.state	61	1b5ce205e69d9a1a4f7469bc6869b15b4b19f6f68f06c49ca7b26a5df7dd8688	8
+p1	p1	301IF [299IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live-drip-capped GC.dist.live.proto GC.dist.live.buffer GC.dist.live.lp GC.dist.live.creator GC.dist.live.state GC.dist.dt-small.numerator GC.dist.dt-small.proto GC.dist.dt-small.buffer GC.dist.dt-small.lp GC.dist.dt-small.creator GC.dist.dt-small.state GC.dist.dt-mid.numerator GC.dist.dt-mid.proto GC.dist.dt-mid.buffer GC.dist.dt-mid.lp GC.dist.dt-mid.creator GC.dist.dt-mid.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.proto GC.dist.w-below-cap.buffer GC.dist.w-below-cap.lp GC.dist.w-below-cap.creator GC.dist.w-below-cap.state GC.dist.vault-at-live.proto GC.dist.vault-at-live.buffer GC.dist.vault-at-live.lp GC.dist.vault-at-live.creator GC.dist.vault-at-live.state	62	922da8e49e3b75f08e00b4b2f5946a941b4bdd7b1c99686e3bfabd3ed490c1db	6
+p1	p1	302IT [300IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.creator-zero.proto GC.dist.creator-zero.buffer GC.dist.creator-zero.lp GC.dist.creator-zero.creator GC.dist.creator-zero.state	86	e69ef7eb105e099ccc5166746945f2ab6c9a05966a45093baac7c66d5f9d8af6	10
+p1	p1	303IF [301IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live-drip-capped GC.dist.live.proto GC.dist.live.buffer GC.dist.live.lp GC.dist.live.creator GC.dist.live.state GC.dist.dt-small.numerator GC.dist.dt-small.proto GC.dist.dt-small.buffer GC.dist.dt-small.lp GC.dist.dt-small.creator GC.dist.dt-small.state GC.dist.dt-mid.numerator GC.dist.dt-mid.proto GC.dist.dt-mid.buffer GC.dist.dt-mid.lp GC.dist.dt-mid.creator GC.dist.dt-mid.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.proto GC.dist.w-below-cap.buffer GC.dist.w-below-cap.lp GC.dist.w-below-cap.creator GC.dist.w-below-cap.state GC.dist.future-last.proto GC.dist.future-last.buffer GC.dist.future-last.lp GC.dist.future-last.creator GC.dist.future-last.state GC.dist.vault-below-live.proto GC.dist.vault-below-live.buffer GC.dist.vault-below-live.lp GC.dist.vault-below-live.creator GC.dist.vault-below-live.state GC.dist.vault-at-live.proto GC.dist.vault-at-live.buffer GC.dist.vault-at-live.lp GC.dist.vault-at-live.creator GC.dist.vault-at-live.state GC.dist.unbound.proto GC.dist.unbound.buffer GC.dist.unbound.lp GC.dist.unbound.creator GC.dist.unbound.state GC.dist.dust.proto GC.dist.dust.buffer GC.dist.dust.lp GC.dist.dust.creator GC.dist.dust.state GC.dist.resolved-dead-vault.proto GC.dist.resolved-dead-vault.buffer GC.dist.resolved-dead-vault.lp GC.dist.resolved-dead-vault.creator GC.dist.resolved-dead-vault.state	37	9b419e61611e46f719c699d91af36f227c0b667f1ecbd7e231c03db310df774a	8
+p1	p1	305IT [303IT]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.future-last.state GC.dist.unbound.state GC.dist.dust.state GC.dist.creator-zero.state	87	eac7ee37c45458b254dde25321e4fa52a03115218df10789158aeaf404112429	8
+p1	p1	306IF [304IF]	launcher-guards-GC-e2e.ts	FAIL	GC.dist.live-drip-capped GC.dist.live.lp GC.dist.live.state GC.dist.dt-small.lp GC.dist.dt-small.state GC.dist.dt-mid.numerator GC.dist.dt-mid.lp GC.dist.dt-mid.state GC.dist.w-below-cap.numerator GC.dist.w-below-cap.lp GC.dist.w-below-cap.state GC.dist.vault-below-live.state GC.dist.vault-at-live.lp GC.dist.vault-at-live.state GC.dist.resolved-dead-vault.state	76	af1fe0e79f17c8aa58f295c9d116f150a7b538ff529f382104d9ea3c888b6088	7
+p1	post-GC	HEAD	launcher-guards-GC-e2e.ts	GREEN		91	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	7
+p1	pre-GD1	HEAD	launcher-guards-GD1-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	6
+p1	p1	121GD [120GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.reg.dup-at-0 GD1.reg.dup-at-2	44	8350291d890b718dd36360a53c321d54f6da4ffbac6e75748fc0a610f252b63e	8
+p1	p1	123GD [122GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.owner	45	083250151b2625198c7ec76da4ac5b758b07dbc01b44734af73747e606f0e8b8	7
+p1	p1	124IT [123IT]	launcher-guards-GD1-e2e.ts	FAIL	GD1.uv.live-chainlink GD1.uv.live-switchboard GD1.ctl.sb-disc	43	9d37d02746d179a1e556f1bbf7ba5e4c59c7662c810590f721b13a627bc273a0	5
+p1	p1	125IF [124IF]	launcher-guards-GD1-e2e.ts	FAIL	GD1.uv.live-pyth GD1.act.control GD1.sync.mark-above-max-price GD1.sync.mark-off-step GD1.sync.resolution GD1.sync.headroom-max-mark GD1.sync.stale-mark GD1.sync.ewma-seeded-off-feed GD1.spot.conf-wide GD1.ewma.alpha-1bps	36	c57d7e35a96cdc00ac53665f63a0318446837c6b36f4b5e74f9e3676f0f5666a	6
+p1	p1	126GD [125GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.pyth-short	45	030c692be258646f9d461a901c5b3557570f9a0f6759123086367fb61e67114d	6
+p1	p1	127GD [126GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.pyth-disc	45	9d8ff8eab87d9fe3df75a4f7c90a59630cf0c9e90ad06e98146518cf8fedfb33	5
+p1	p1	128GD [127GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.pyth-feed-id	45	fb01535c0f51e82d85c6cbeb8959006cb43aaa4aeca5299bd5905c0fcbdde68b	6
+p1	p1	129IT [128IT]	launcher-guards-GD1-e2e.ts	FAIL	GD1.uv.live-switchboard	45	750f55fb0de1801a5de754dca4d5268f63eaf90db2c179a0e669abca90bf95b0	5
+p1	p1	130IF [129IF]	launcher-guards-GD1-e2e.ts	FAIL	GD1.uv.live-chainlink	45	4734a498a0338023c313c6983f22a08f39912f4e0afd328b1d384abb26cee697	8
+p1	p1	131GD [130GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.chainlink-short	45	789f38c29358b3d5a9c224a42b5da607e2143a8c87b4bbf9457f3c4263d07522	7
+p1	p1	132GD [131GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.chainlink-disc	45	37f87b3fb82d8926fb69299948419f75c4f29fdd62a3546410aac4e83aa6456d	5
+p1	p1	133GD [132GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.chainlink-owner	45	034b0aa353971199bc096823a5533212c17a32ced8b40a753342832e024484ca	5
+p1	p1	134GD [133GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.chainlink-writer	45	afed85dd245e9f309bb0216ec7b3085907f0032d811fb87d62181130573eca48	5
+p1	p1	135GD [134GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.sb-short	45	48fd9b090ce2b0c4cb624d903e8a1f66db393217ba470150a894f0354ec028bd	4
+p1	p1	136GD [135GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.sb-disc	45	eb10e9442b91d1e589a0c7fde55b56edf68568893c538f3223eb251592573f61	5
+p1	p1	137GD [136GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.sb-authority	45	cfa38ec867df95c47b2e30bd9b6c30286d82664eb074c897339fbfc4e6a20fa9	5
+p1	p1	138GD [137GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ctl.sb-feed-hash	45	a5951ba07c940ef5c090b6eb6261b6821c5c3554b1c337921feb76514b164227	6
+p1	p1	139GD [138GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.idx-at-count	45	58726be54326a9b44a695909158142afd3f6800abd3b6fc2961275fc5ac354b0	7
+p1	p1	140GD [139GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.entry-feed-account	45	987a6e891c38d6323a8c83ea14aff139d0cd99cf7278899ac55f12b07aac1e67	4
+p1	p1	141GD [140GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.entry-feed-owner	45	e419394008bc9990f8e8dcec466779e172285a19b44b97dfc181bd4e6b8b30f1	4
+p1	p1	142GD [141GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.entry-feed-type	45	7da229748f1f897fa387e2ba2acbbeac79ce6ca4a96e4c14eff56e592cb4b79a	4
+p1	p1	143IT [142IT]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.chainlink-no-feed-id-check	45	82dda3267f7105832a9fb043d61edf39e6e03395eb99419e5e1808d985bbae34	4
+p1	p1	144IF [143IF]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.pyth-feed-id	45	a1b69c8174e0aa002bc7cf05a934162fbe2336b8780b745a44d56204b66b3902	4
+p1	p1	145GD [144GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.pyth-feed-id	45	a1b69c8174e0aa002bc7cf05a934162fbe2336b8780b745a44d56204b66b3902	3
+p1	p1	146GD [145GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.passed-feed-key	45	a928fe6005e53b13d38307ab1d0d79bf152d9c625c61dce2ecf1a57683c3d8c5	4
+p1	p1	147GD [146GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.chainlink-no-feed-id-check GD1.leg.retired GD1.leg.registry-entry-retired	43	2d972804a7cdcb96a4a850ebe10546dcf8431bc25619ea89d627ef451cec5c4f	4
+p1	p1	308GD [306GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.type-unknown	45	4ed6b9804463c461f419bc09541aeefe90ca832ba19bcb742afb96fd20240d77	6
+p1	p1	309GD [307GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.type-chainlink	45	3d6c2014dbd7176763baaf0ef1168a0407ce0ab868aad699ac20b9e646b426bb	7
+p1	p1	310GD [308GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.owner-not-allowlisted	45	ec6950683c95576a0fb39cba6846bfd9398e29dda235d44d5ba26720fa46f3ea	6
+p1	p1	312IF [310IF]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.pyth-unpinned-flag GD1.leg.pyth-pinned-zero-id	44	8426d5fa216d1c12e5d062376bc0bc6968eeda166154ccbfce4e05f039848cd6	6
+p1	p1	313GD [311GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.pyth-unpinned-flag GD1.leg.pyth-pinned-zero-id	44	8426d5fa216d1c12e5d062376bc0bc6968eeda166154ccbfce4e05f039848cd6	5
+p1	p1	314GD [312GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.leg.registry-entry-retired	45	fdc053f8dec1a152893ea53d4a873469426255e2cfc32df126d08213d193493d	5
+p1	p1	315GD [313GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.sync.mark-above-max-price	45	36619c4f947ad11ba310542ba27901d7ab9d4a2e52f84f134c45599ec002c023	5
+p1	p1	316GD [314GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.sync.mark-off-step	45	c3d747c1c4501634ace9263122d394f3119b611279aa18ee42330097d4f1867e	5
+p1	p1	317GD [315GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.sync.resolution	45	cc82b790c695dfc1f0eb2a16b141ae681054b77dc9d253d456534052f1883fe1	9
+p1	p1	318GD [316GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.sync.headroom-max-mark	45	c53844547026cd1ded99354e3f2c190e750cf72c680dd8fc2eeba4549563f080	6
+p1	p1	319GD [317GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.sync.stale-mark	45	b815087b145de9f81cfe758de7f1bffa0dc2d5698b2d9e1f2ed0d2801e8ea9f6	5
+p1	p1	320IT [318IT]	launcher-guards-GD1-e2e.ts	FAIL	GD1.act.control	45	3c579ac90f926b8ad6b374d61696a0b85ebb64bf65e41fd603478f688f4204c7	6
+p1	p1	321IF [319IF]	launcher-guards-GD1-e2e.ts	FAIL	GD1.sync.ewma-seeded-off-feed	45	1f91d3e7ce63992c654ae0ecd5ae0425ee848d986f07016578fb4a6667660950	4
+p1	p1	322GD [320GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.sync.ewma-seeded-off-feed	45	1f91d3e7ce63992c654ae0ecd5ae0425ee848d986f07016578fb4a6667660950	5
+p1	p1	323GD [321GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.spot.conf-wide	45	e443a0e970fdeba85132e5afa49158f50efe5560bc243ec1735bf12be4b449b3	5
+p1	p1	324GD [322GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.terms.staleness-high	45	f4a2b1b4d3e127ee3a876dfebe82f14570eb8267bec74b2cf31a6646196ccc5e	5
+p1	p1	325GD [323GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.terms.move-high GD1.terms.move-low	44	fbeedb5f98e86ca9fe3663110781559df56c65ba9c0db1fafa35611a7ac40218	4
+p1	p1	326GD [324GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.terms.funding-high	45	93abe9baf03500e821ccfb8392d7f904de6f0e12ac48cf65b33644979525f34f	7
+p1	p1	328IF [326IF]	launcher-guards-GD1-e2e.ts	FAIL	GD1.act.control GD1.sync.mark-above-max-price GD1.sync.mark-off-step GD1.sync.resolution GD1.sync.headroom-max-mark GD1.sync.stale-mark GD1.sync.ewma-seeded-off-feed GD1.spot.conf-wide	38	32ece0341f002c11b5ac7100e046953efc5e79f78af45a7b1cb1dd02ed8b2dfa	4
+p1	p1	329GD [327GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.ewma.alpha-1bps	45	e51e820ce04f835aafc773889adbf457f88cdb6c2e822a7368f26039d931b8d7	4
+p1	post-GD1	HEAD	launcher-guards-GD1-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+p1	pre-GD2	HEAD	launcher-guards-GD2-e2e.ts	GREEN		32	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	5
+p1	p1	330IT [328IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.act.single-leg	31	aae7d7ed8f065cefa50cc5c0269ea095e762ac85e676269df5412098a0b6916f	4
+p1	p1	331IF [329IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.act.quote	31	03fc16bf9d49bb10c3a01cf8f8dc8e94bf01cd1d54ef8054bc83cdec392f8dcc	4
+p1	p1	332GD [330GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.act.quote-ratio-zero	31	530fcdff37dbd23c12c6fca91c35a243e3d0cb8df1135f487611e9213743a2fe	3
+p1	p1	333GD [331GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.not-pinnable	31	27f5ab7116b539f25d4752dc5dac5088976b8c21cd4a44622fc5d837279a0d9a	3
+p1	p1	334GD [332GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.feed-mismatch	31	f3ca6d3ae0bc90b43d249a795406045df161a041b624ac1720cba49e04add2d3	4
+p1	p1	335GD [333GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.owner	31	2d615653085a3f3b164754a49358e0bb447b74294e39f8aebf345596c70c0214	6
+p1	p1	336GD [334GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.short	31	75ebc51c525fb9f6238ef3e0a749440835c6b65f21883e7627b7350e203ac8ef	5
+p1	p1	337GD [335GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.disc	31	19869c2fd1be9ee1a67a71b38267d12d4f179aa44ef1ce9b65b8edbad92f6254	3
+p1	p1	338GD [336GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.ver	31	cfa5b4c0b325c9169e6d52f8de0cd1f849220115d7d5ed948e876ebfdf02530c	3
+p1	p1	339IT [337IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.fid-unpinned-ok	31	56d1fab47d2750c551d108ec5bd9c2ae3924d5f9defb5af92681fbd3156056b1	4
+p1	p1	340IF [338IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.fid-pinned	31	bf4e17fa1c392245f249fbcb45614ad9327b54e6bd88c502d04e7db0e3f76bda	4
+p1	p1	341GD [339GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.fid-pinned	31	bf4e17fa1c392245f249fbcb45614ad9327b54e6bd88c502d04e7db0e3f76bda	5
+p1	p1	342IT [340IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.scale-fail-conf	31	2836b01241bbe2220ebccfed530e5fd136d110da1cff2b009db12d56b1be1f10	4
+p1	p1	343IF [341IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.good-out-of-band GD2.leg.old-good GD2.quote.out-of-band	29	3d5ab85908548b6ac687a478f89f43e7179f2a1d8ce80f8a9919d137a59291e0	5
+p1	p1	344IT [342IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.leg.old-wide-conf	31	eb23730ed2da3ec7e94bc9dd918dca34c829902ed387d71cfbcca7cbc8a5ad0b	4
+p1	p1	345IF [343IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-keep GD2.op9.relay-keep GD2.op9.quote-keep GD2.leg.fid-unpinned-ok GD2.leg.good-out-of-band GD2.leg.old-good GD2.quote.ratio-over-max GD2.quote.out-of-band	24	f8c16b21c6314ba832433c26259ab42f76c5f269917d3d189ed56f3828190fe0	5
+p1	p1	346IT [344IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.quote-keep GD2.quote.leg-unreadable GD2.quote.ratio-over-max GD2.quote.out-of-band	28	bf3e4f1b21bf8fc5c6e2b151b2feb81a0ef426a4c7047337df59357e39298349	6
+p1	p1	347IF [345IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-keep GD2.leg.fid-unpinned-ok GD2.leg.good-out-of-band GD2.leg.wide-conf-gap GD2.leg.old-good GD2.leg.old-wide-conf GD2.leg.scale-fail-conf	25	e97f212e43a85a95dbdbce9a003a94c0310c54bd95985d977fb43004736b9ee5	5
+p1	p1	348IT [346IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.quote-keep GD2.quote.ratio-over-max GD2.quote.out-of-band	29	c238914a6089a3052c1051ea583686d420adc3ccb54b214624f00c84cd2517b7	5
+p1	p1	349IF [347IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.quote.leg-unreadable	31	bd97e8dce9afe016cde7c8c088c25ff6b98ff742dcca35e98bc7a6fdfe9c9437	5
+p1	p1	350IT [348IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.quote.out-of-band	31	b8ec1d26eb5da882ee5c6591efa77f074e6ce9142f72d1e65a120a76ee836329	4
+p1	p1	351IF [349IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.quote.ratio-over-max	31	8017cb180039c5c9e4ba1adfe2ccd2f7a218e37b139df44cee38866ad76eaa50	4
+p1	p1	352IT [350IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.relay-keep	31	5a746acf5478268da331030669b83b04733dc3dc9e3d8ebaf70af1a42e32254a	5
+p1	p1	353IF [351IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.relay-halt	31	638d719363386046789c673ee47f58175aa1b8d66132ea62675088bbd108152a	4
+p1	p1	354GD [352GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-owner	31	3f67651a32d2e7c8d4a592aea58ffcc2fdc01ab7d3b00b7ff86a3c6d7433d538	5
+p1	p1	355GD [353GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-size	31	ab4b6ce69bb5e78b4e8aff601678254971d3072c25ac3efd01aa479cf668dce7	5
+p1	p1	356GD [354GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-no-f1	31	8937edc5aa690c4ff00c0973b7aafb460763dd72492ec5246645019cc0e7c90f	5
+p1	p1	357GD [355GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.relay-owner	31	f438a03eb6a964cd29030ce5801f5b031784b23e2dd193c6e02ca5eab5606357	4
+p1	p1	358GD [356GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.relay-size	31	9f62a6fb4cb85e309460447577b7d7c634e6c8802157ff628ed2f1ede9d481df	5
+p1	p1	359GD [357GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-key	31	1c0629c6949ee7f4a55dc3625339b50f1c5a6d90bcbd246ba23ba77a60b77146	5
+p1	p1	360IT [358IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-keep GD2.op9.quote-keep GD2.op9.adapter-no-f1 GD2.leg.not-pinnable GD2.leg.feed-mismatch GD2.leg.owner GD2.leg.short GD2.leg.disc GD2.leg.ver GD2.leg.fid-pinned GD2.leg.fid-unpinned-ok GD2.leg.good-out-of-band GD2.leg.wide-conf-gap GD2.leg.old-good GD2.leg.old-wide-conf GD2.leg.scale-fail-conf GD2.quote.leg-unreadable GD2.quote.ratio-over-max GD2.quote.out-of-band	13	4bf545f644b6d6d7f4b870942081f384e0938c2de02bf9572232cecd03a93628	5
+p1	p1	361IF [359IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.relay-keep GD2.op9.relay-halt	30	4e8df3feb4a59ebf4d6eb002440cbe8f1096703c125f79ee331af0b4c1238eed	4
+p1	p1	362IT [360IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-keep GD2.op9.quote-keep GD2.op9.adapter-key GD2.op9.adapter-owner GD2.op9.adapter-size GD2.op9.adapter-no-f1 GD2.leg.not-pinnable GD2.leg.feed-mismatch GD2.leg.owner GD2.leg.short GD2.leg.disc GD2.leg.ver GD2.leg.fid-pinned GD2.leg.fid-unpinned-ok GD2.leg.good-out-of-band GD2.leg.wide-conf-gap GD2.leg.old-good GD2.leg.old-wide-conf GD2.leg.scale-fail-conf GD2.quote.leg-unreadable GD2.quote.ratio-over-max GD2.quote.out-of-band GD2.act.single-leg GD2.act.quote	8	be4df4d0e7ab7fb46803625a002b9197ef2b75647079eee3d7c6d88d8c7008cb	5
+p1	p1	363IF [361IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.relay-keep GD2.op9.relay-owner GD2.op9.relay-size GD2.op9.relay-halt	28	90eeadebcc74f3b395a166e7b39133e05f89d0ab5e4d0bc89324b0db8b8bdf65	4
+p1	p1	364IT [362IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.dex-differs	31	b219975bc60b1a2a65850435f56a9b9abe3504b411f0b2e48cdb8bccfeea909e	6
+p1	p1	365IF [363IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-keep GD2.op9.relay-keep GD2.op9.quote-keep GD2.op9.adapter-key GD2.op9.adapter-owner GD2.op9.adapter-size GD2.op9.adapter-no-f1 GD2.op9.relay-owner GD2.op9.relay-size GD2.op9.relay-halt GD2.leg.not-pinnable GD2.leg.feed-mismatch GD2.leg.owner GD2.leg.short GD2.leg.disc GD2.leg.ver GD2.leg.fid-pinned GD2.leg.fid-unpinned-ok GD2.leg.good-out-of-band GD2.leg.wide-conf-gap GD2.leg.old-good GD2.leg.old-wide-conf GD2.leg.scale-fail-conf GD2.quote.leg-unreadable GD2.quote.ratio-over-max GD2.quote.out-of-band GD2.act.single-leg GD2.act.quote	4	2b171ae77a3b5f608fd6a8730c29cd6aac6a6e362524d20d820d9e09cbb6b267	5
+p1	p1	366GD [364GD]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.market-owner	31	493806f42589b6dc6f9b35ffb4d124f4b052c1d8b4fa5a169f394441ff9f401d	5
+p1	p1	369IT [367IT]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.dex-differs	31	f6fc144ad79505527e3af63115babc9357c35d9109814b0cf26f137ac2f7d614	5
+p1	p1	370IF [368IF]	launcher-guards-GD2-e2e.ts	FAIL	GD2.op9.adapter-keep GD2.op9.relay-keep GD2.op9.quote-keep GD2.op9.adapter-key GD2.op9.adapter-owner GD2.op9.adapter-size GD2.op9.adapter-no-f1 GD2.op9.relay-owner GD2.op9.relay-size GD2.op9.relay-halt GD2.leg.not-pinnable GD2.leg.feed-mismatch GD2.leg.owner GD2.leg.short GD2.leg.disc GD2.leg.ver GD2.leg.fid-pinned GD2.leg.fid-unpinned-ok GD2.leg.good-out-of-band GD2.leg.wide-conf-gap GD2.leg.old-good GD2.leg.old-wide-conf GD2.leg.scale-fail-conf GD2.quote.leg-unreadable GD2.quote.ratio-over-max GD2.quote.out-of-band	6	b4c8572a019af0e6e383690bede4417068c3828113caa3fda136dd67f42c2848	5
+p1	post-GD2	HEAD	launcher-guards-GD2-e2e.ts	GREEN		32	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+p1	pre-GD3	HEAD	launcher-guards-GD3-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	5
+p1	p1	078GD [077GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.pda GD3.rly.pda	44	c97e4fa3ef63be10b45a0021d5c00e5050f839278eb0d3b16d4ad899da6fc4f7	5
+p1	p1	371GD [369GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.owner	45	c55d43f0342798a1f77f6db95944e0563bdd3a014d354178b2035c5bd0a92921	7
+p1	p1	372GD [370GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.size	45	b6d6152b82a2b1c54b598d7c60c49915da27e232c4a13c72d5ddb36b9ac8f137	7
+p1	p1	373GD [371GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.magic	45	ff6c3f01b4f9d8be8ad2d7bade5a5e2e21a18b3aeb137e6fdc69ea63e7884db3	5
+p1	p1	374GD [372GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.market	45	93a6f0094f78e95ea47644c1440caa2dd20840ccaa38d96144df5df7c47ae0e7	4
+p1	p1	375GD [373GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.percprog	45	84986601e744e7fd40ff6562100d273f319653668e21fea4fdaddf39e7a93f58	6
+p1	p1	376GD [374GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.pda	45	5f870c1eabc892cbfedf3737a808b980dcd095b7b19240eafefaf5e2418f356c	6
+p1	p1	378IT [376IT]	launcher-guards-GD3-e2e.ts	FAIL	GD3.ctl.adapter GD3.adp.noquote-skips-leg GD3.adp.maxage GD3.adp.conf-low GD3.adp.conf-high GD3.adp.hybrid GD3.adp.ewma-alpha GD3.adp.funding-step GD3.adp.alpha0-ignores-ewma GD3.adp.alpha-checks-ewma GD3.adp.alpha-ewma-equal-ok	35	04a58a5c2acdf373841c9f77c8351e386b800d5541434faffb28253678fed09a	3
+p1	p1	379IF [377IF]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.quote-leg-checked GD3.adp.quote-leg-unregistered	44	de99b740dbdc413eac8e0e1d8641c886bd999696b1c72ece5293358185968707	5
+p1	p1	380GD [378GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.quote-leg-checked GD3.adp.quote-leg-unregistered	44	de99b740dbdc413eac8e0e1d8641c886bd999696b1c72ece5293358185968707	3
+p1	p1	381GD [379GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.maxage	45	84910991a6ebd3a065acbe0f855e272568b8a24a42dd9f220c600d755640a935	5
+p1	p1	382GD [380GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.conf-low GD3.adp.conf-high	44	1273e16858bc725c8a6f259b1337fae6bf3d6d7dfdfc4905ad815d7d0a242813	4
+p1	p1	383GD [381GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.hybrid	45	690364978419b840522ac0d989f68c0d1ce9550c482a399dae306408f1a61945	4
+p1	p1	384GD [382GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.ewma-alpha	45	cb5c2c1ed69971f391d13fa4923bd37119d6f9dfa93bd0ccecc477e92592c60c	4
+p1	p1	385GD [383GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.funding-step	45	5efb4c9499fa96c4bb542b4dbd9b5cbea8cda8112d283a679ada8bfb5a014658	4
+p1	p1	389GD [385GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.owner	45	6816e32bb5ba4ff219a43e45c17468badddf4acbc44a97431ce9cf5c017fbae5	5
+p1	p1	390GD [386GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.size	45	ba178542122ca757981cedb6258f5714db9b4117c4279401966706f9c175e129	4
+p1	p1	391GD [387GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.magic	45	5a916bddefeb97db03edc9c9bc9a485337fe29d64d5a47d6b44cf6625f8272f1	5
+p1	p1	392GD [388GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.version	45	799e92842a5edefd243b9cee5045cc19b825b42649faa81cb1800708e886d5e0	6
+p1	p1	393GD [389GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.mode	45	e279b37d6f57b5ba2f5014d7e98964ffcbd923cc598930fda6eec17d45ee2fe7	8
+p1	p1	394GD [390GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.market	45	0e55abb7eee48189c5b3c3def5b294e8f1c71c60818ad609c02e838a6c489830	6
+p1	p1	395GD [391GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.marketid	45	60b304fb688f5e8af3ba9b913c50292ec070b2e99640f979e1279b470b2bb765	5
+p1	p1	396GD [392GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.percprog	45	da78a68a2907e49bffb37cc46c52cb173dd18a2ee195867bb7d1a797803a88d7	6
+p1	p1	397GD [393GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.guardian	45	878cf40a45fb97784bb5d89121c5ae1b6bbc72ea050239d6a6c5796e7d88f6d9	6
+p1	p1	398GD [394GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.pda	45	571a520160ba0bae3119a7f67271ed07d56474699face1a9ec113fd1dfcab116	6
+p1	p1	399GD [395GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.source-owner	45	0a8519f8c2e95ba3377c34b2ecc5aaac7fc86ec778d5cbd52c4a8f5408f43fe9	8
+p1	p1	400GD [396GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.type-chainlink GD3.rly.type-custom	44	3012515a551298fb7295f89119cc94170d5eaf03138fbdfafa16240495beba2e	5
+p1	p1	401GD [397GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.type-switchboard	45	7e5be6b9b206593337e118322125300f4ed9860396c4c7b430d6be148c1c62ca	5
+p1	p1	402GD [398GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.feedid-zero	45	836c17798f4b998ed8993fd0c5c95efd485c45c0231d02d42642485be6c987a7	6
+p1	p1	403GD [399GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.not-registered	45	dacb00d79cec5bb41912855aef6c7e4678395d202bc1a289283a592d3afa97ff	6
+p1	p1	404GD [400GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.maxage	45	bec07e9faf63f15334b547c2a0f7c588b259c35742a634626d2cfd5acf42733a	6
+p1	p1	405GD [401GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.conf-low GD3.rly.conf-high	44	cac1834dba7281502add3916a863215d0f0c49d482d40815d112a5b60d1f61d7	6
+p1	p1	406GD [402GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.ewma-alpha	45	7d0a0fff4472df7d7d10b196e3f7c0c3b7c006165b00cc7b7e3af12c1271c1ed	5
+p1	p1	407GD [403GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.mult-low GD3.rly.mult-high	44	19ef2750cc8a667613ca05f19069d9e2cf430115894cd220526b093375a799d5	7
+p1	p1	408GD [404GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.fdt-zero	45	bc5230140a7041b556d140f0cb2888eb6b24df8f828523756f9f3bcb6657bc96	6
+p1	p1	409GD [405GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.fdt-vs-staleness	45	adc833b184d7dc272661bfa85848eec02e13a75ef8f4b231ad10feeecd58b01f	4
+p1	post-GD3	HEAD	launcher-guards-GD3-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	6
+p1	pre-GE1	HEAD	launcher-guards-GE1-e2e.ts	GREEN		21	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	5
+p1	p1	412IT [408IT]	launcher-guards-GE1-e2e.ts	FAIL	GE1.ok.adapter GE1.ok.relay GE1.rec-readonly GE1.already-active GE1.mkt-key GE1.mkt-owner GE1.mkt-size GE1.mkt-magic GE1.mkt-id GE1.mkt-not-active GE1.adapter-key GE1.stale-grace GE1.pool-key GE1.pool-owner GE1.pool-size GE1.pool-magic GE1.pool-kind GE1.pool-market GE1.pool-market-id GE1.mkt-dex	1	17f2175dbb9bf6f926a2142250d3dd745a404190d35bc4cfab959b7664dd26c4	5
+p1	p1	422GD [418GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.rec-readonly	20	e4347696d569af21144515f7e331340bbd752333605f80e2c15745efc1ef6b1f	5
+p1	p1	425GD [421GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.already-active	20	6ce14551b57a94c2357253357e7e79f40357788416c245d2ef9401ba6dc542be	5
+p1	p1	426GD [422GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.mkt-key	20	47d1a2b989eed448ce2b5452bcc7e3f67fd418bc04b6246050003a4d348d0554	6
+p1	p1	427GD [423GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.mkt-owner	20	87ab75a6a99ec39fb637dfb86f3f393732ba74066e33b87b77c07648aeeaaf36	7
+p1	p1	428GD [424GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.mkt-size	20	a267840af2ac51376fb6a5456e5f0670c14711401f400c2f14d8cbf9aec36826	5
+p1	p1	429GD [425GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.mkt-magic	20	8c1fcd7ec86c682315099081103da4f86e2c1bb9142257aac60ccf50abfcca3a	4
+p1	p1	430GD [426GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.mkt-id	20	2a81625fde6561e15b9b7105330403e4acc0dc657a29e300ab489f818f43cdab	5
+p1	p1	431GD [427GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.mkt-not-active	20	28a17993d00d9a738b6d4db7a137622add78e3d1b9d08cb5a67ad59367bb5d6c	5
+p1	p1	432GD [428GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.adapter-key	20	6a27519cd5aa29fe5ac307c5ff55ad9024b6eb3b75a70e502e7c6603147c05da	5
+p1	p1	435GD [431GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.stale-grace	20	ffe46f8f0f055640276496f34bc8031b8b896d7ca89aea3dd11b2a104dd13ffb	6
+p1	p1	436IT [432IT]	launcher-guards-GE1-e2e.ts	FAIL	GE1.ok.adapter GE1.pool-key GE1.pool-owner GE1.pool-size GE1.pool-magic GE1.pool-kind GE1.pool-market GE1.pool-market-id GE1.mkt-dex	12	6db6ffeb93184cb8376d434bb6c825293a7237b1db93309152e009bb1b2b51ab	5
+p1	p1	437IF [433IF]	launcher-guards-GE1-e2e.ts	FAIL	GE1.ok.relay	20	c7168401262a215fc835daf19918e70eb9b400b58420ff2d669a20ea03b1c711	7
+p1	p1	440GD [436GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.pool-key	20	77515f935c88faa7b1f7a706907d179b17faa695f8baea70629a21f161092623	6
+p1	p1	441GD [437GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.pool-owner	20	10295e41b75d4d5e0092c26fa1a062ec438632d19e68436b0e37956ef4b3aaec	5
+p1	p1	442GD [438GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.pool-size	20	344b1a24e1cd38e192e48d4104d05b41c893dbd795932d69e7c7fa843ac12ddb	6
+p1	p1	443GD [439GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.pool-magic	20	c0716de00030003ddb210347ff843ac4ab0aca8f790d0b26d423693d6c78f87f	6
+p1	p1	444GD [440GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.pool-kind	20	1c9c56ec7806febbfcca91f4f6403ba5eaa958f6a6393b402b07a6c3958572d5	5
+p1	p1	445GD [441GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.pool-market	20	5611ea2734b24d0003d96d399d4cc711480440f4eedca2cc12cbc2b389bc8b38	6
+p1	p1	446GD [442GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.pool-market-id	20	207ecc939cfaa890a3b2a5a970a507217577ba7ed4ed47a0816b5ae21eee7be3	5
+p1	p1	447IT [443IT]	launcher-guards-GE1-e2e.ts	FAIL	GE1.ok.adapter	20	d4044689516e45d142549e4df31bbcc3b2d981ca5466eb2825025a193f375195	7
+p1	p1	448IF [444IF]	launcher-guards-GE1-e2e.ts	FAIL	GE1.ok.relay	20	4d189d4d26c1e5737475d4189e5c9a660dfae9d9044588439d5faf0c67f65f5e	5
+p1	p1	449GD [445GD]	launcher-guards-GE1-e2e.ts	FAIL	GE1.mkt-dex	20	0cd27b82d1743a18f52817740d498b6d9b20c59ae361683ac9c9c6d4655c58d9	4
+p1	p1	450IT [446IT]	launcher-guards-GE1-e2e.ts	FAIL	GE1.ok.adapter	20	2f29846fe3dee00e52bf6ee7f685664e15ca0518e596fcf1de647448a73b4935	4
+p1	p1	451IF [447IF]	launcher-guards-GE1-e2e.ts	FAIL	GE1.ok.relay	20	9e6cf62ab88c398f2caa5410197abd61e344be0f4d916ce5785b269428113bc2	5
+p1	post-GE1	HEAD	launcher-guards-GE1-e2e.ts	GREEN		21	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+p1	pre-GE2	HEAD	launcher-guards-GE2-e2e.ts	GREEN		42	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	3
+p1	p1	453GD [449GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.six-accounts	41	94919a04ec5b81e4a11c0b11d8d2cc3a2c16bfa7b799d7f15395abac4becaa99	2
+p1	p1	461GD [457GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.record-not-writable	41	1349ef974b9122053856272648520645f40431653ac37fdd77966f0b75f631fd	2
+p1	p1	464GD [460GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.binder-not-signer	41	ce9b8a046bcbfea4d370eefabf708248064cd1b4ca5d7d38ed099f165d7fc2a7	2
+p1	p1	465GD [461GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.binder-not-owner	41	b70ed759a2163a3909b059be98d703dc34d31ed5be10084c4bc3ba175b860bee	3
+p1	p1	466GD [462GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.already-bound	41	17d22d4afd4c3d2426293af2bba3c07507f0545c280b7ab5acfd2103953aef68	4
+p1	p1	467GD [463GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.mkt-key-not-record-market	41	d13366a89187eec7bef36c50c5d665b2f3b221e04b7cf60c10afadd9b6675074	3
+p1	p1	468GD [464GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.mkt-wrong-owner	41	91fe2dcbc9b7a3ac24b7ce5667243349cd09d2f155ac367fba3464c9af5b7443	3
+p1	p1	469GD [465GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.mkt-wrong-size	41	b31d7db3be3b18a4b44bf5996d0d1cdf8e187495089e5b9e841e947e821a8f80	3
+p1	p1	470GD [466GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.mkt-bad-magic	41	eca61ef3196f8add58a1d6c22d0b75dc5d4fe00f1a532999229725947c9e24df	3
+p1	p1	471GD [467GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.mkt-id-differs-from-record	41	dc9f01d297d19111ffe48f141feb8f15e63989b237422108cd0dfa5a320646ad	3
+p1	p1	472GD [468GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-wrong-owner	41	e6974e26f1d9dd52d5b7a3b1ad86d6a390ad7114c8452c0b2d7c163f234c9400	3
+p1	p1	473GD [469GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-wrong-size	41	1a3c11ebf5c366966f79408f55d695e2fc6afb4ca8d6e80a81bd05b597a2b3aa	3
+p1	p1	474GD [470GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-bad-magic	41	c356b486ef9edb81312d8fcf1b086bf0ac5646433e9a208691a8da4c8a688e0c	3
+p1	p1	475GD [471GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-percprog-mismatch	41	7c4b11d94098f3cd5a2178a6c4108b33a0190fc1f71999ea52de00b4295f0ab7	3
+p1	p1	476GD [472GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-dex-mismatch	41	3da043eafda5e46630ba054d53cc801996e8473d79d174bcca41e7a3dc2e5fe6	3
+p1	p1	477GD [473GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-portfolio-mismatch	41	33fc1edf00c4d7a23562a51d0e75d03198aa82ea92ac037e83c60f8983014421	3
+p1	p1	478GD [474GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-deposit-cap-set	41	8e502f76a0913c72c57bffa3ccefb4acb4405d9a6a26f3c3fccd0fc01390518e	3
+p1	p1	479GD [475GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.pv-lockup-below-min	41	b5f792cdcad56930bb319006fd86240bbc74ada49693217df607287ba7781958	4
+p1	p1	480IT [476IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.count-zero	41	75bead5fce0e448b24c54e38f8fe7b174702121f110d4fe663aefe80aa47f721	3
+p1	p1	481IF [477IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.control-valid GE2.allow.slot0-live GE2.vault-empty GE2.seed-wrong-owner GE2.seed-wrong-size GE2.seed-bad-magic GE2.seed-other-vault GE2.seed-shares-mismatch	34	d0a9fea6bf4d323f5af18cdadbdf3758172536977261fd4d57fada63ece3c7ff	3
+p1	p1	482IT [478IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot1-stale	41	fde2485972f67a007bab511df73155506e31972677508b232ff7a674df8ba1be	3
+p1	p1	483IF [479IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot1-live	41	a019e0f777ecca968dd157b4e1c773eac46ba06b10ed2e87e700fcc44dd09b62	3
+p1	p1	484IT [480IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot2-stale	41	22371e39bd37e3d5f1dfd6086bf6a2babe978d5650aa6ce4337814841b813f3e	3
+p1	p1	485IF [481IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot2-live	41	61ff124b04119c5eb092940648aa5e6d1a5e503fb16ad8653ee963ee84d55a0c	3
+p1	p1	486IT [482IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot3-stale	41	2448156ef320485f8743d9f8481f95ef6f80d551e9573d475378b94916cadf2c	3
+p1	p1	487IF [483IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot3-live	41	a0f2755b5a5a037914ffa7da3999ab75d5511fad49a46943c47b8d4f5b1b44bd	3
+p1	p1	488IT [484IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot4-stale	41	03af5c5f0a34a539b2d7d10adc22eba7d69c66760bcdd0daf42086ca18986e42	2
+p1	p1	489IF [485IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot4-live	41	62f5dd40e3278212762b5e10b161cbbce9465c88cd84f75eea16de2d40f756d5	2
+p1	p1	490IT [486IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot5-stale	41	56abc9adadccfa712dbd00f5560288478021a12ad25cf39b3f72b273d2d26b72	2
+p1	p1	491IF [487IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot5-live	41	422ce16632a505319513ba719cbfaeeafc35331d766657becc1a8e918a5b7985	4
+p1	p1	492IT [488IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot6-stale	41	2c689028c00530afb436e6feef6864e427ea22948e82087f857e1b81b320e92c	3
+p1	p1	493IF [489IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot6-live	41	78fcf5d529d619c7421c0fc865459ed9e0bd06f52219f843a92d207d2c64f04c	2
+p1	p1	494IT [490IT]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot7-stale	41	85dee2f88bad237955407f7aa7553ac1c6e6d003824cf9240c5ceed9e85d6b1d	3
+p1	p1	495IF [491IF]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.slot7-live	41	12a14d7b8a84b87b8a08ee778d86e6f049d5e19b7205bd28f8557bf122cdc9b4	3
+p1	p1	496GD [492GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.allow.none-match GE2.allow.count-zero GE2.allow.slot1-stale GE2.allow.slot2-stale GE2.allow.slot3-stale GE2.allow.slot4-stale GE2.allow.slot5-stale GE2.allow.slot6-stale GE2.allow.slot7-stale	33	737e8a8d50b1d4960d82f8e7ba2295f4736164a53f8af9e134e4ad8930d4f74d	3
+p1	p1	497GD [493GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.vault-empty	41	759719d64b73a80d8a397910436f6e929989f6f85e503cf7fe9cd0e583a13210	3
+p1	p1	498GD [494GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.seed-wrong-owner	41	67b836ec73a243a2176956458a3326c886f4189e91eab18a46ca3c9f33db6223	3
+p1	p1	499GD [495GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.seed-wrong-size	41	b4139c2f8125ccbe7386953f4d3143f35b001add6a1242b989dffe2e174d690f	2
+p1	p1	500GD [496GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.seed-bad-magic	41	df4a6eac77dfd04d4cb1b7fc8b93c9a66acd6c775f180e0790b200a28a2982cb	3
+p1	p1	501GD [497GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.seed-other-vault	41	c4a0cb1ab7e1619230f1620b066f9e9b2fc920e99861fdbfb5b913d19b2df054	3
+p1	p1	502GD [498GD]	launcher-guards-GE2-e2e.ts	FAIL	GE2.seed-shares-mismatch	41	dedfbfb3bd381b9251a7c38e3013e7e3a10740b397e39faf44c0e12f8bef780a	3
+p1	post-GE2	HEAD	launcher-guards-GE2-e2e.ts	GREEN		42	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	3
+p1	pre-GF1	HEAD	launcher-guards-GF1-e2e.ts	GREEN		38	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	3
+p1	p1	508GD [504GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.registry-not-writable	37	5d42168c12feb1997b7f96fc3cc698d6d6d8fba075e0e9db061a2e296114b8b0	3
+p1	p1	510GD [506GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.owner-not-signer	37	8cc4fef0127927d07b5d6a9856b4030ffcbd8360eb63d2ccb6009831ce8ca627	3
+p1	p1	511GD [507GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.owner-wrong-key	37	70b26d71e79cee3e0562c49c70f8c24804b2968f204187a45b810d81a0ad5041	3
+p1	p1	515GD [511GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.feed-type-unknown	37	40e5f872fcf676b6a415f7d92065879250acabc5e1e6ac070b74d430ae544d83	3
+p1	p1	516GD [512GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.feed-type-chainlink-not-pinnable	37	c959db56e1e65095b185aa86eae82215dadf837269121c4039189a2dfb477b0f	2
+p1	p1	517GD [513GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.feed-owner-not-allowlisted	37	8511defd289e940fe188c1a4f27a92bbe6f818572d87ab6ef7a3525603fe1abb	3
+p1	p1	519IF [515IF]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.control-valid GF1.reg.push-program-unset GF1.reg.not-push-pda GF1.reg.wrong-bump	34	3f50cfb68c8356f3282f9a3308eac6a573fb1b2b45a40454175a9fd95dda4751	3
+p1	p1	520GD [516GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.pyth-data-too-short	37	9449fb465697acbfe0c1509d024a765c4389f8f046c30dbaad11401a5fa428f5	3
+p1	p1	521GD [517GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.pyth-wrong-discriminator	37	01927639ddb029352cf414352adb04dfd4d1950c7213aa26271b086d3efde83b	4
+p1	p1	522GD [518GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.pyth-not-full-verification	37	6719992fbe34152bdb4aa3c9c813cf89f8eb5fde73ce4c1ec4f28354490ad644	4
+p1	p1	523GD [519GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.pyth-zero-feed-id	37	4d69c1c0e95d5cbf58dc5d4ca9e90d3b72603d525556e425a5d84ba8fb5e7168	3
+p1	p1	524GD [520GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.push-program-unset	37	c336bf7db4930a0885b1e25112e99802e4cb6a89c6f60695fdaa64e31c08c8dd	3
+p1	p1	525GD [521GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.reg.not-push-pda GF1.reg.wrong-bump	36	9ea6bf44c523d1076e26eedfc5ad15ccf02f46fd7fd0b841183411c41f0934e5	3
+p1	p1	537GD [533GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ret.registry-not-writable	37	74fd76bf2b773e77789ff17e9320a5d88452763b687803a816d665cc5fb51d96	3
+p1	p1	538GD [534GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ret.cfg-not-launcher-owned	37	9cb8f2f29fd125ad5f63633927a1d4b6a9deb0c537ae42f6e110cc75f7f16ea4	3
+p1	p1	539GD [535GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ret.owner-not-signer	37	5d68a841dd09447809604d88a06aadc67bb47a0df978872becdac82c53358c1e	3
+p1	p1	540GD [536GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ret.owner-wrong-key	37	f06244b02173b7dea3316df8fed790e09e71abc3d3ad800f499c1c4457b7e6c8	3
+p1	p1	541GD [537GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ret.registry-not-cfgs	37	6b170ea282a81bebfe6ad858019e2a7b4b30037f63832440026abc0fb2c25da5	3
+p1	p1	542GD [538GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ret.index-out-of-range	37	b5856ca6b995a544166ccd666a95e7033f0a7e92da7f1ab023cc7040bbb77c51	3
+p1	p1	543GD [539GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ret.already-retired	37	16b0d057d84c4d6292250d65135cea1515fb4046bba9e500f2574cdc23a53cf8	3
+p1	p1	603GD [596GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.registry-not-writable	37	993016c05f546c750141b98e67dae50e0ae9129cadd7b689348811e8672cdef0	3
+p1	p1	604GD [597GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.cfg-not-launcher-owned	37	fc5549835f9ac8ecf78c2b31763770ba24dc367deb9b5e3543f41a3884e09ff0	3
+p1	p1	605GD [598GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.owner-not-signer	37	c999cfec3841504f9b1f6d16a65be674462938a03b13cfea54725e433db5f68e	3
+p1	p1	606GD [599GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.owner-wrong-key	37	43f2a789bbb0780b489eaeee1fd7b8dcbd4c63fb31cf6e15663b75b633535029	3
+p1	p1	607GD [600GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.registry-not-cfgs	37	91a95e090d80773acafa8522a58f68e5f78c28fd65ebe7ee71b399d6b5ffeb4e	4
+p1	p1	608GD [601GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.index-out-of-range	37	1cb81c5a1c8baeb1cde03ca41b7a2a5e5a5d386f58a808e867aae78acfead9da	3
+p1	p1	609GD [602GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.feed-not-entry-account	37	4d821ba5a3a3b283fe3a4c6d7d6f24690b0614aaf587d811d2f4757e72000dc2	3
+p1	p1	610GD [603GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.entry-not-pyth	37	07385c64ae99a14b3139b4a55aa815993235a231564c68f1a6f0602b013d3878	3
+p1	p1	611GD [604GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.feed-owner-not-allowlisted	37	ec13a410fa73f511b77f7d67f73a744fa3eead5c09882d5fff4a0cd858312a87	3
+p1	p1	612GD [605GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.pyth-data-too-short	37	38770c04d42310e598d255816ef6f1608ce331b64acb5f4809e4afdd97233dad	3
+p1	p1	613GD [606GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.pyth-wrong-discriminator	37	11376ef4b477f2bb4b0d5934efa3f3b487e0449dfbf347fd6853e6dff709636e	3
+p1	p1	614GD [607GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.pyth-not-full-verification	37	4fb5f6d0d43d45f822d4de73a728740c38aa92c7731c26f25c1dc01653b5b309	3
+p1	p1	615GD [608GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.feed-id-differs-from-entry	37	f33aaf844a9b0cf7cda14078ceb9137336626b76b2c25d4454cb7cf7a6a5b9cb	3
+p1	p1	616GD [609GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.push-program-unset	37	a52277bc2bf4b1deb2d99f6298f7c9d2c9f002c30210fb1820e9e0ed2e2231b4	4
+p1	p1	617GD [610GD]	launcher-guards-GF1-e2e.ts	FAIL	GF1.ref.wrong-bump	37	cde6fdc1fee67ad4ba746adf09d3f56a68d61d290dc7b6c7450d4475a438c467	3
+p1	post-GF1	HEAD	launcher-guards-GF1-e2e.ts	GREEN		38	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	3
+p1	pre-GF2	HEAD	launcher-guards-GF2-e2e.ts	GREEN		28	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	5
+p1	p1	545IT [541IT]	launcher-guards-GF2-e2e.ts	FAIL	UV.adapter-retired-n5 UV.relay-retired-n5 UV.adapter-retired-class0-owner UV.record-readonly UV.record-already-unverified UV.adapter-key-not-record-adapter UV.relay-owner-wrong UV.relay-size-wrong UV.adapter-owner-wrong UV.adapter-size-short UV.base-live-no-quote-flag UV.relay-all-live	16	0b1d9244bc73c59828e9dcdc7accf9268b14a5cbe67e3ba6949f536e6da90b4e	5
+p1	p1	553GD [549GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.record-readonly	27	ef7279c2db39b0a0f31175618f7e5f599d38ff05b17d9060e8adb5e576dba69f	3
+p1	p1	556GD [552GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.record-already-unverified	27	b4398e7c5fb29ed1fc91307a51434232eac01842c3087806cd357ada447cac31	3
+p1	p1	557GD [553GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.adapter-key-not-record-adapter	27	c7181bbc298b8ceeb45ee35453abc81593a517db90082d701945d593a31ffa36	3
+p1	p1	559IT [555IT]	launcher-guards-GF2-e2e.ts	FAIL	UV.adapter-retired-n5 UV.adapter-retired-class0-owner UV.quote-retired-base-live UV.base-live-no-quote-flag UV.base-live-no-quote-flag-n6 UV.all-live-with-quote	22	b58545e8f1a30fe8b3392af3d5fe78ce73d0bc632cd0ff8dc71e38ba2879273c	5
+p1	p1	560IF [556IF]	launcher-guards-GF2-e2e.ts	FAIL	UV.relay-retired-n5 UV.relay-owner-wrong UV.relay-all-live	25	9493916cd49757f80bc8696f81107304d8ea1d894a36cce37c9c7545a1b22fc7	4
+p1	p1	561GD [557GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.relay-owner-wrong	27	e4c5a31629fc9847fe0f28eecf83b43c8b3219bf51ff1fd2a625753c43052997	4
+p1	p1	562GD [558GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.relay-size-wrong	27	3f083bf9b1ad9d07d0350442c9ce70650c84ffbc858d740397f87510bcf98333	5
+p1	p1	563GD [559GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.adapter-owner-wrong	27	e94e82878e2bba746dbc42f48ff0c3dcc9f92b91c774b7c613516281998477e2	4
+p1	p1	564GD [560GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.adapter-size-short	27	b876849a5ef4284108a8e90dabb94c30c94f13671d0b8423017c4310dca7fbf4	7
+p1	p1	565IT [561IT]	launcher-guards-GF2-e2e.ts	FAIL	UV.quote-retired-base-live	27	b56f9c64793f706fea8e78d8091398ad356dd9ec171b9d9e94c654e042805580	8
+p1	p1	566IF [562IF]	launcher-guards-GF2-e2e.ts	FAIL	UV.adapter-retired-n5 UV.adapter-retired-class0-owner	26	20d8780627839e421efa0c8ab5c49b2fc541f3314ddd41a09278c4a0e37a657b	6
+p1	p1	567IT [563IT]	launcher-guards-GF2-e2e.ts	FAIL	UV.base-live-no-quote-flag UV.base-live-no-quote-flag-n6	26	3cc48aa2e35dbacdd62b0651179bae1dc7d67f1a7bca2a46f607f69952d2278c	6
+p1	p1	568IF [564IF]	launcher-guards-GF2-e2e.ts	FAIL	UV.quote-retired-base-live	27	b0bdfde764797cd796eca2089ff36d7551a09d971565f2cfa6d58a197445d8ef	5
+p1	p1	569GD [565GD]	launcher-guards-GF2-e2e.ts	FAIL	UV.base-live-no-quote-flag UV.base-live-no-quote-flag-n6 UV.all-live-with-quote UV.relay-all-live	24	5e7985db96c9bc4687811d1f6e565445aabffedf9bdb5da478c085c0f1d797be	5
+p1	p1	575IT [571IT]	launcher-guards-GF2-e2e.ts	FAIL	UM.ext-in-band-keeps UM.ext-out-of-band-strips UM.ext-unreadable-strips UM.ext-not-live-strips	24	f90d18d766394cd49563a826909a7288148a5d3a8342d25d38afebb2f95f9d2b	5
+p1	p1	585GD [578GD]	launcher-guards-GF2-e2e.ts	FAIL	UM.record-readonly	27	a0ca475acb4431f85b6e27747d087775a1b34a16197e6f6600ed370df7cf9b32	6
+p1	p1	588GD [581GD]	launcher-guards-GF2-e2e.ts	FAIL	UM.record-already-unverified	27	a26a34dca193ecb5d3561a3cd2aaa7ae2b4db8094615c1bdeb490ed4e2abb8c8	5
+p1	p1	589GD [582GD]	launcher-guards-GF2-e2e.ts	FAIL	UM.market-key-not-record-market	27	af5023f79f83283c265d5d7c3012751bc721d7924acafaf928604e240250b408	8
+p1	p1	590IT [583IT]	launcher-guards-GF2-e2e.ts	FAIL	UM.short-bound-live UM.ext-in-band-keeps UM.ext-out-of-band-strips UM.ext-unreadable-strips UM.ext-not-live-strips	23	efe81be212cc167f18092aa5281cde692f981e975eb2558b8692cc8dac488874	6
+p1	p1	591IF [584IF]	launcher-guards-GF2-e2e.ts	FAIL	UM.short-unbound-dex	27	c290366a50974105cb8ce8ff30e0a13ebf7798cd07a24bb9e09e3868b681b9e0	5
+p1	p1	592IT [585IT]	launcher-guards-GF2-e2e.ts	FAIL	UM.short-bound-live UM.short-not-live UM.ext-not-live-strips	25	e184c183db9ade9704472da6206cc0ac2bf0d40e6649acb89a5eb6bfd6a6128c	6
+p1	p1	593IF [586IF]	launcher-guards-GF2-e2e.ts	FAIL	UM.ext-out-of-band-strips UM.ext-unreadable-strips	26	bb365d71a20d96269d60f7786aa9ea5e192dac183e77fc4dcb38ceb207fd529f	6
+p1	p1	594GD [587GD]	launcher-guards-GF2-e2e.ts	FAIL	UM.ext-in-band-keeps	27	82ecebdcf511fe1c9812719ec32a3dc2e126d7b8e79c6168b50c66c2abd4f0cb	5
+p1	p1	595IT [588IT]	launcher-guards-GF2-e2e.ts	FAIL	UM.ext-out-of-band-strips	27	525846fec626926607d0275a94e741a098ef1cc88a3fd1a15fc4c710d2a7901b	6
+p1	p1	596IF [589IF]	launcher-guards-GF2-e2e.ts	FAIL	UM.ext-unreadable-strips	27	eb6510590a0c87ad73292ba761c54536e8d23300994adb0fc523de38fc86bc88	5
+p1	p1	597GD [590GD]	launcher-guards-GF2-e2e.ts	FAIL	UM.short-bound-live	27	4429b4f1f062425709f76cb25ed40fa3ac89eba0d629c4fc2794fb2492f24527	5
+p1	p1	618GD [611GD]	launcher-guards-GF2-e2e.ts	FAIL	DP.empty-instruction-data	27	25319677c539ca09e76acbf0e00de26c814fd45cf105b31d7561bea5908674da	5
+p1	p1	637IT [630IT]	launcher-guards-GF2-e2e.ts	FAIL	DP.op-10-unknown DP.op-255-unknown	26	30c51c6983a85f5a2db087bb6a830ac4a3f4c5c643a88d57f1ffed14baed5a3b	7
+p1	post-GF2	HEAD	launcher-guards-GF2-e2e.ts	GREEN		28	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	6
+qGx	pre-GBn	HEAD	launcher-guards-GB-e2e.ts	GREEN		51	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	7
+qGx	new	281GD (new site)	launcher-guards-GB-e2e.ts	FAIL	GB.dist.market-ok-reaches-token-prog	50	2636a5890995d455123b05c2d3fa32e0aff6f90013526606df58d3567e70a8cb	5
+qGx	post-GBn	HEAD	launcher-guards-GB-e2e.ts	GREEN		51	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+qGx	pre-GD3n	HEAD	launcher-guards-GD3-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+qGx	new	387IT (new site)	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.alpha0-ignores-ewma	45	b4620d524756f2b5908b7cc6123d4bcf01300b40c5935f59664b4461b5b65fb2	3
+qGx	new	388IF (new site)	launcher-guards-GD3-e2e.ts	FAIL	GD3.adp.alpha-checks-ewma	45	e4e70df38b6b4a98ad71babb54283ca9b23f1682665437a5d6df8b1abdf93838	3
+qGx	post-GD3n	HEAD	launcher-guards-GD3-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+qGx	pre-GD1h	HEAD	launcher-guards-GD1-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+qGx	hunt	434GD [430GD]	launcher-guards-GD1-e2e.ts	FAIL	GD1.terms.staleness-high GD1.terms.move-high GD1.terms.move-low GD1.terms.funding-high	42	5354e546c29c30d5e56f784eed757a8736de21abfc9fd19d38f94f819b063f6b	3
+qGx	post-GD1h	HEAD	launcher-guards-GD1-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	6
+qGx	pre-GD3h	HEAD	launcher-guards-GD3-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+qGx	hunt	438GD [434GD]	launcher-guards-GD3-e2e.ts	FAIL	GD3.rly.owner GD3.rly.size GD3.rly.magic GD3.rly.version GD3.rly.mode GD3.rly.market GD3.rly.marketid GD3.rly.percprog GD3.rly.guardian GD3.rly.pda GD3.rly.source-owner GD3.rly.type-chainlink GD3.rly.type-custom GD3.rly.type-switchboard GD3.rly.feedid-zero GD3.rly.not-registered GD3.rly.maxage GD3.rly.conf-low GD3.rly.conf-high GD3.rly.ewma-alpha GD3.rly.mult-low GD3.rly.mult-high GD3.rly.fdt-zero GD3.rly.fdt-high GD3.rly.fdt-vs-staleness	21	84e54c29d21e46e1a949f9ca9b30b3f10464e2f1436f6b690012f3dcfebb30ee	4
+qGx	post-GD3h	HEAD	launcher-guards-GD3-e2e.ts	GREEN		46	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+qLa	pre-qLa	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	192
+qLa	L1	083GD [082GD]	launcher-e2e.ts	FAIL	L1.oracle-auth-wallet L1.oracle-auth-other-cfg L1.cfg-count	118	57c29790d5c2c9d521807390fb07495f6206f04d1122a107e03c93e8ff138154	190
+qLa	L1	084GD [083GD]	launcher-e2e.ts	FAIL	L1.split-bump-byte-mismatch L1.oracle-bump-byte-mismatch L1.cfg-count	118	45ec26567ab1f7d8d7012c02aee781299f053992b73cee6cfe573943481123b3	191
+qLa	L1	086GD [085GD]	launcher-e2e.ts	FAIL	L1.foreign-split-pda L1.split-pda-oncurve L1.split-pda-noncanonical L1.split-bump-byte-mismatch L1.cfg-count	116	68a0da6f74649a6bf3fd4af67330ede3f85d15624172006529b059d9f5f4caf5	191
+qLa	L1	088IF [087IF]	launcher-e2e.ts	FAIL	L1.oracle-auth-oncurve L1.oracle-auth-noncanonical L1.oracle-bump-byte-mismatch L1.core-validates-params L1.oracle-auth-wallet L1.oracle-auth-other-cfg L1.relay-class-off	29	5af82851e0c13dc95155a486a34ab3d138fe10895626c32974c60e0853bc8f8b	4
+qLa	L1	090GD [089GD]	launcher-e2e.ts	FAIL	L1.foreign-buffer-auth L1.buffer-pool-wrong-delay L1.insurance-pool-as-buffer L1.cfg-count	117	3a544ca432201bfe7f34a630b6008761197b7991bc5b5320f37e1aae093247d9	193
+qLa	L1	091GD [090GD]	launcher-e2e.ts	FAIL	L1.buffer-bump-byte-mismatch L1.cfg-count	119	12da4228dbf56f0d0c991decf58ec7976dd5bcfcc56c82a5b8011a1a4282c3cc	193
+qLa	L1	093GD [092GD]	launcher-e2e.ts	FAIL	FR2.pyth-keypair-account FR3.push-feeds-registered A0.pool-not-created	41	5a376f38de4d5c9968d7cb0095b4c5fef30580532e7bcc8e1e7418857ed3dcc2	4
+qLa	L1	105GD [104GD]	launcher-e2e.ts	FAIL	L0.init-by-stranger	120	89a3e19cdabae65bc74b919e70b8bb0377f11b51419543841db10fd34f1e107f	190
+qLa	L1	122GD [121GD]	launcher-e2e.ts	FAIL	U7.reregister-retired	120	8ae877c4828986c645db72c5031a4c97e59f6946478b8b7b613e96a2c1d5462f	190
+qLa	L1	216GD [215GD]	launcher-e2e.ts	FAIL	L0.old-version-cfg-refused	120	30a210cdd2b9c8ed499903b5346a6e677621c50c99b4af3c6d337e76c2f465f3	190
+qLa	L1	236GD [235GD]	launcher-e2e.ts	FAIL	L1.oracle-auth-oncurve L1.oracle-auth-noncanonical L1.oracle-bump-byte-mismatch L1.oracle-auth-wallet L1.oracle-auth-other-cfg L1.cfg-count	115	92d3db2bbfbacdf11a8cfaa5515510ff494e610e45a64aaec673216ab1566d28	192
+qLa	post-qLa	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	190
+qLb	pre-qLb	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	191
+qLb	L1	282GD [280GD]	launcher-e2e.ts	FAIL	D1.protocol-slot-wrong-owner E1.creator-gets-only-its-share E1.lp-leg-held-in-core Z.fees-conserved	117	652322acad1cce1923a43bcd59574d808712c049c3cfab3fb2ad918af89e039a	190
+qLb	L1	283GD [281GD]	launcher-e2e.ts	FAIL	D1.creator-slot-wrong-owner E1.creator-gets-only-its-share E1.lp-leg-held-in-core Z.fees-conserved	117	166acc635add804b0495ed82f7fee5516dec3ca5ddb327f54088c229d2fe658c	190
+qLb	L1	284GD [282GD]	launcher-e2e.ts	FAIL	D1.buffer-transit-wrong-owner	120	ba97db2cc3e53bd095356cc9c9f388b2b7c8141795ba730de4529c7993815632	190
+qLb	L1	377GD [375GD]	launcher-e2e.ts	FAIL	A4.feed-owner-not-allowed O3.base-pyth-unpinned O4.base-custom-type U1b.legacy-chainlink-entry-not-verifiable U6.activate-retired U11.reactivate-after-refresh	115	ba18b6058391dfedf844ede91417aa8189ba78218facf45310f698e511930ebe	192
+qLb	L1	386GD [384GD]	launcher-e2e.ts	FAIL	O7.ewma-seeded-by-creator	120	f199d96f2ecdbec788e39d441027bd7be92ba4385b8b9f17ad7d6e7a56b39b9b	192
+qLb	L1	410GD [406GD]	launcher-e2e.ts	GREEN		121	bbfbedc2f97f400c2afedf40a53d05a6c3f93ded935a39e300032bf4066e8b17	190
+qLb	L1	434GD [430GD]	launcher-e2e.ts	GREEN		121	5354e546c29c30d5e56f784eed757a8736de21abfc9fd19d38f94f819b063f6b	190
+qLb	L1	438GD [434GD]	launcher-e2e.ts	GREEN		121	84e54c29d21e46e1a949f9ca9b30b3f10464e2f1436f6b690012f3dcfebb30ee	190
+qLb	L1	439GD [435GD]	launcher-e2e.ts	FAIL	A4.feed-owner-not-allowed O1.quote-leg-creator-custom-feed O2.quote-leg-pyth-unpinned O3.base-pyth-unpinned O4.base-custom-type O5.feed-age-9000s O6.conf-5000bps O7.ewma-seeded-by-creator O8.ewma-alpha-1bps O9.hybrid-after-hours U1b.legacy-chainlink-entry-not-verifiable U6.activate-retired U11.reactivate-after-refresh	108	b767d1e52a1c722e12c3b731c67933e3f8b8c02df46b2bca9dc07c65c3d0f60f	193
+qLb	L1	462GD [458GD]	launcher-e2e.ts	GREEN		121	55d3d0576ae0be8eeeefa43d20dc2fe4e5501f29a6a0a058999fdc0fce595f7c	190
+qLb	L1	514GD [510GD]	launcher-e2e.ts	FAIL	FR4.duplicate U7.reregister-retired	119	e318f1ca96375e836b756c43adeb8ff749eb0e61f47707ce49b716d6b991a455	190
+qLb	post-qLb	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	191
+qLc1	pre-qLc1	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	193
+qLc1	L2	282GD [280GD]	launcher-e2e.ts	FAIL	D1.protocol-slot-wrong-owner E1.creator-gets-only-its-share E1.lp-leg-held-in-core Z.fees-conserved	117	652322acad1cce1923a43bcd59574d808712c049c3cfab3fb2ad918af89e039a	191
+qLc1	L2	283GD [281GD]	launcher-e2e.ts	FAIL	D1.creator-slot-wrong-owner E1.creator-gets-only-its-share E1.lp-leg-held-in-core Z.fees-conserved	117	166acc635add804b0495ed82f7fee5516dec3ca5ddb327f54088c229d2fe658c	190
+qLc1	L2	284GD [282GD]	launcher-e2e.ts	FAIL	D1.buffer-transit-wrong-owner	120	ba97db2cc3e53bd095356cc9c9f388b2b7c8141795ba730de4529c7993815632	190
+qLc1	L2	377GD [375GD]	launcher-e2e.ts	FAIL	A4.feed-owner-not-allowed O3.base-pyth-unpinned O4.base-custom-type U1b.legacy-chainlink-entry-not-verifiable U6.activate-retired U11.reactivate-after-refresh	115	ba18b6058391dfedf844ede91417aa8189ba78218facf45310f698e511930ebe	190
+qLc1	L2	386GD [384GD]	launcher-e2e.ts	FAIL	O7.ewma-seeded-by-creator	120	f199d96f2ecdbec788e39d441027bd7be92ba4385b8b9f17ad7d6e7a56b39b9b	190
+qLc1	L2	410GD [406GD]	launcher-e2e.ts	GREEN		121	bbfbedc2f97f400c2afedf40a53d05a6c3f93ded935a39e300032bf4066e8b17	191
+qLc1	post-qLc1	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	190
+qLc2	pre-qLc2	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	192
+qLc2	L2	434GD [430GD]	launcher-e2e.ts	GREEN		121	5354e546c29c30d5e56f784eed757a8736de21abfc9fd19d38f94f819b063f6b	190
+qLc2	L2	438GD [434GD]	launcher-e2e.ts	GREEN		121	84e54c29d21e46e1a949f9ca9b30b3f10464e2f1436f6b690012f3dcfebb30ee	190
+qLc2	L2	439GD [435GD]	launcher-e2e.ts	FAIL	A4.feed-owner-not-allowed O1.quote-leg-creator-custom-feed O2.quote-leg-pyth-unpinned O3.base-pyth-unpinned O4.base-custom-type O5.feed-age-9000s O6.conf-5000bps O7.ewma-seeded-by-creator O8.ewma-alpha-1bps O9.hybrid-after-hours U1b.legacy-chainlink-entry-not-verifiable U6.activate-retired U11.reactivate-after-refresh	108	b767d1e52a1c722e12c3b731c67933e3f8b8c02df46b2bca9dc07c65c3d0f60f	193
+qLc2	L2	462GD [458GD]	launcher-e2e.ts	GREEN		121	55d3d0576ae0be8eeeefa43d20dc2fe4e5501f29a6a0a058999fdc0fce595f7c	190
+qLc2	L2	514GD [510GD]	launcher-e2e.ts	FAIL	FR4.duplicate U7.reregister-retired	119	e318f1ca96375e836b756c43adeb8ff749eb0e61f47707ce49b716d6b991a455	190
+qLc2	post-qLc2	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	190
+qLd1	pre-qLd1	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	192
+qLd1	L2	083GD [082GD]	launcher-e2e.ts	FAIL	L1.oracle-auth-wallet L1.oracle-auth-other-cfg L1.cfg-count	118	57c29790d5c2c9d521807390fb07495f6206f04d1122a107e03c93e8ff138154	191
+qLd1	L2	084GD [083GD]	launcher-e2e.ts	FAIL	L1.split-bump-byte-mismatch L1.oracle-bump-byte-mismatch L1.cfg-count	118	45ec26567ab1f7d8d7012c02aee781299f053992b73cee6cfe573943481123b3	190
+qLd1	L2	086GD [085GD]	launcher-e2e.ts	FAIL	L1.foreign-split-pda L1.split-pda-oncurve L1.split-pda-noncanonical L1.split-bump-byte-mismatch L1.cfg-count	116	68a0da6f74649a6bf3fd4af67330ede3f85d15624172006529b059d9f5f4caf5	191
+qLd1	L2	088IF [087IF]	launcher-e2e.ts	FAIL	L1.oracle-auth-oncurve L1.oracle-auth-noncanonical L1.oracle-bump-byte-mismatch L1.buffer-pool-wrong-delay L1.core-validates-params L1.oracle-auth-wallet L1.oracle-auth-other-cfg L1.relay-class-off	28	5af82851e0c13dc95155a486a34ab3d138fe10895626c32974c60e0853bc8f8b	3
+qLd1	L2	090GD [089GD]	launcher-e2e.ts	FAIL	L1.foreign-buffer-auth L1.buffer-pool-wrong-delay L1.insurance-pool-as-buffer L1.cfg-count	117	3a544ca432201bfe7f34a630b6008761197b7991bc5b5320f37e1aae093247d9	191
+qLd1	L2	091GD [090GD]	launcher-e2e.ts	FAIL	L1.buffer-bump-byte-mismatch L1.cfg-count	119	12da4228dbf56f0d0c991decf58ec7976dd5bcfcc56c82a5b8011a1a4282c3cc	190
+qLd1	post-qLd1	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	190
+qLd2	pre-qLd2	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	191
+qLd2	L2	093GD [092GD]	launcher-e2e.ts	FAIL	FR2.pyth-keypair-account FR3.push-feeds-registered A0.pool-not-created	41	5a376f38de4d5c9968d7cb0095b4c5fef30580532e7bcc8e1e7418857ed3dcc2	5
+qLd2	L2	105GD [104GD]	launcher-e2e.ts	FAIL	L0.init-by-stranger	120	89a3e19cdabae65bc74b919e70b8bb0377f11b51419543841db10fd34f1e107f	191
+qLd2	L2	122GD [121GD]	launcher-e2e.ts	FAIL	U7.reregister-retired	120	8ae877c4828986c645db72c5031a4c97e59f6946478b8b7b613e96a2c1d5462f	190
+qLd2	L2	216GD [215GD]	launcher-e2e.ts	FAIL	L0.old-version-cfg-refused	120	30a210cdd2b9c8ed499903b5346a6e677621c50c99b4af3c6d337e76c2f465f3	190
+qLd2	L2	236GD [235GD]	launcher-e2e.ts	FAIL	L1.oracle-auth-oncurve L1.oracle-auth-noncanonical L1.oracle-bump-byte-mismatch L1.oracle-auth-wallet L1.oracle-auth-other-cfg L1.cfg-count	115	92d3db2bbfbacdf11a8cfaa5515510ff494e610e45a64aaec673216ab1566d28	192
+qLd2	post-qLd2	HEAD	launcher-e2e.ts	GREEN		121	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	190
+qM	pre-qM	HEAD	launcher-alias-e2e.ts	GREEN		72	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	2
+qM	new	582GD (new site)	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-oc	71	5a5c75c29eb94884fb0a04c936921082d134a5d2ade9c019455a76daff242c7d	2
+qM	new	583GD (new site)	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-f0	71	814c027102cc0a756be496a4f9774834f752b590116eb66244c669a697f97a9a	2
+qM	new	584GD (new site)	launcher-alias-e2e.ts	FAIL	A9.UnverifyMark.dup-f1	71	d4f433accae6336792b82bb600cdbe9e4b7825d56df0e9b4b9441647a946f549	4
+qM	post-qM	HEAD	launcher-alias-e2e.ts	GREEN		72	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	4
+relay	R HEAD exit 0 ELF c037740537d0181c LAUNCHER-RELAY E2E: 77 ok / 0 failed FAIL:
+relay	R 410GD [406GD]-1 exit 1 ELF bbfbedc2f97f400c LAUNCHER-RELAY E2E: 75 ok / 2 failed FAIL: MR1.relay-mark-off-source MR2.relay-no-clamp-resolution
+relay	R 410GD [406GD]-2 exit 1 ELF bbfbedc2f97f400c LAUNCHER-RELAY E2E: 75 ok / 2 failed FAIL: MR1.relay-mark-off-source MR2.relay-no-clamp-resolution

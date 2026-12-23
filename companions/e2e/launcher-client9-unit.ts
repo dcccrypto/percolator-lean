@@ -1,6 +1,7 @@
 /**
- * Client unit rows (lane lean-launcher-fix9, council lean-launcher-r9 #4): `oracleSpotChecked` / `isOurMarket` for a HALTED relay cfg (FeedRelay
- * CfgOff.halt @7 = 1) with a fresh in-band source: the revised client answers unreadable (mirrors the chain's `relayRead`); the r9-reviewed
+ * Client unit rows (lane lean-launcher-fix9, council lean-launcher-r9 #4): `oracleSpotChecked` for a HALTED relay cfg (FeedRelay
+ * CfgOff.halt @7 = 1) with a fresh in-band source: the revised client returns a string, the halt-byte message (as Launcher.lean
+ * `relayReadInto` reads a halted relay as unreadable); the r9-reviewed
  * client (e2e/legacy/launcher-client-r9.ts) returned the price. CLIENT rows only: no chain, no ELF. Usage: tsx launcher-client9-unit.ts [r9]
  */
 import { Keypair, PublicKey } from "@solana/web3.js";

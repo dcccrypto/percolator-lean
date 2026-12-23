@@ -1,4 +1,6 @@
 /**
+ * SUPERSEDED by launcher-findings11-e2e.ts (owner decision PROD-009, grace limit `graceAgeU`): the edges below are an older rule; this suite
+ * is not run on the pinned ELF (ci/elf-hashes.txt) and has no line in e2e/out/launcher-r17-summary.txt. Kept as the record of round r10.
  * Council lean-launcher-r10 finding rows + owner decision PROD-009 (launcher v10 r10 revision, adapter class; chain rows only), runnable on the
  * r10-reviewed ELF (1aebb524, F10_REVIEWED=1: expected RED on the rows marked [RED]) and on the revised ELF (default: GREEN). Every row asserts
  * the SAFE behaviour. Supersedes launcher-findings9-e2e.ts: its rows U1 U2 U2c U3c U4c U5 U6 E1-E3 are carried unchanged; U3 / U4 / U7 are
