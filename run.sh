@@ -23,7 +23,12 @@ for i in "$@"; do
   if ! lake build $mod >/tmp/m/$i.lake 2>&1; then echo "MUTANT $L NOT BUILT: $(grep -m1 error /tmp/m/$i.lake)"; rc=1; git checkout -q .; continue; fi
   rm build/$o.so; LEAN_PATH="$LSV/.lake/build/lib/lean:.lake/build/lib/lean" $LSV/.lake/build/bin/lean-svm build $mod $e -o build/$o.so >/tmp/m/$i.elf 2>&1 || { echo "MUTANT $L NOT COMPILED"; tail -5 /tmp/m/$i.elf; rc=1; git checkout -q .; continue; }
   h=$(sha256sum build/$o.so | cut -c1-64); r=$(tests $i); why /tmp/m/$i.test >/tmp/m/$i.why
-  if [ -s /tmp/m/$i.why ]; then while IFS=$'\t' read -r t m; do echo "MUTANT $i $f KILLED by $t: $m"; done </tmp/m/$i.why; echo "MUTANT $L elf $h | $r"; else echo "MUTANT $L SURVIVED elf $h | $r"; fi
+  if [ -s /tmp/m/$i.why ]; then while IFS=$'\t' read -r t m; do echo "MUTANT $i $f KILLED by $t: $m"; done </tmp/m/$i.why; echo "MUTANT $L elf $h | $r"; else echo "MUTANT $L SURVIVED the svm-runner suite, elf $h | $r"; fi
+  if [ -n "${HARNESS:-}" ] && [ $o = percolator ]; then
+    ( cd $HARNESS && SCENARIO_TRACE=1 SCENARIO_ELF_OVERRIDE=core_percolator=$PWD0/build/percolator.so cargo test --release --test core_funding_units -- --nocapture ) >/tmp/m/$i.h 2>&1
+    if grep -q "^VERDICT core-funding-k-units FAIL" /tmp/m/$i.h; then echo "MUTANT $i $f KILLED by core_nets_price_and_funding_in_k_units: $(grep -m1 ' FAIL ' /tmp/m/$i.h | cut -c1-240)"
+    else echo "MUTANT $i SURVIVED core_nets_price_and_funding_in_k_units: $(grep -m1 VERDICT /tmp/m/$i.h; tail -2 /tmp/m/$i.h)"; fi
+  fi
   git checkout -q .
 done
 exit $rc
