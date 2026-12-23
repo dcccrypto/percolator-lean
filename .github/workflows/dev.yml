@@ -1,12 +1,12 @@
 # Temporary: the proof files touched by the release fixes, in parallel, for quick feedback.
-name: relfix-devproofs
+name: relfix-rewardproofs
 on:
   push:
-    branches: ['ci/relfix-devproofs']
+    branches: ['ci/relfix-rewardproofs']
 permissions:
   contents: read
 concurrency:
-  group: relfix-devproofs-2
+  group: relfix-rewardproofs
   cancel-in-progress: true
 jobs:
   proofs:
@@ -15,16 +15,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: [TypedGeneralLiveness, TypedMigrationBounty, TypedLiqMode1Helpers, TypedLiqMode1Helpers2, TypedWindDownLosingLeg, AbstractVaultOpenMargin, AbstractVaultOpenFresh, TypedReduceOnlyMultiLegDispatch, AbstractClearDeadLegFresh, TypedRewardModuleSpecs, TypedRewardSettleAndTrace]
+        i: [0, 1, 2, 3]
+        include:
+          - { i: 0, t: "Percolator.Verify.AbstractResolveAndRewardWitnesses Percolator.Verify.AbstractRewardAccountBurnSettle Percolator.Verify.AbstractRewardAccountDbWitness Percolator.Verify.AbstractRewardAccountNativeStage Percolator.Verify.AbstractRewardAccountOpStart Percolator.Verify.AbstractRewardAccountWitnesses Percolator.Verify.AbstractRewardOpenCpiEq Percolator.Verify.AbstractRewardOpenDefs Percolator.Verify.AbstractRewardOpenOp1Prefix Percolator.Verify.AbstractRewardOpenOp4 Percolator.Verify.AbstractRewardOpenTrace Percolator.Verify.AbstractRewardOpenWitnessBidFwd Percolator.Verify.AbstractRewardOpenWitnessBidTx Percolator.Verify.AbstractRewardOpenWitnessClaimQSpl Percolator.Verify.AbstractRewardOpenWitnessCpi Percolator.Verify.AbstractRewardOpenWitnessCpiLift Percolator.Verify.AbstractRewardOpenWitnessData Percolator.Verify.AbstractRewardOpenWitnessPost3B Percolator.Verify.AbstractRewardOpenWitnessSettleBurnCov Percolator.Verify.AbstractRewardOpenWitnessSettlePre Percolator.Verify.AbstractRewardOpenWitnessStartDisp Percolator.Verify.AbstractRewardOpenWitnessStartStep Percolator.Verify.AbstractTokenOwnerPinReward Percolator.Verify.TypedRewardBurnPre Percolator.Verify.TypedRewardClaimTail Percolator.Verify.TypedRewardDbEntry Percolator.Verify.TypedRewardDbOp1Pres Percolator.Verify.TypedRewardDbOp2Obs Percolator.Verify.TypedRewardDbOp3Burn Percolator.Verify.TypedRewardDbOp3Pre Percolator.Verify.TypedRewardDbOp4Acc Percolator.Verify.TypedRewardDbOp4Frame Percolator.Verify.TypedRewardDbOp4Tail Percolator.Verify.TypedRewardExitLiveness Percolator.Verify.TypedRewardSinkBounds Percolator.Verify.TypedRewardSinkPre Percolator.Verify.TypedVaultAmmRewards" }
+          - { i: 1, t: "Percolator.Verify.AbstractResolveRewardReachable Percolator.Verify.AbstractRewardAccountComplete Percolator.Verify.AbstractRewardAccountLiveness Percolator.Verify.AbstractRewardAccountOpBid Percolator.Verify.AbstractRewardAccountReadback Percolator.Verify.AbstractRewardOpenCommitClaim Percolator.Verify.AbstractRewardOpenCpiEq2 Percolator.Verify.AbstractRewardOpenForeign Percolator.Verify.AbstractRewardOpenOp1Slots Percolator.Verify.AbstractRewardOpenOp4Tail Percolator.Verify.AbstractRewardOpenWitnessBid Percolator.Verify.AbstractRewardOpenWitnessBidInst Percolator.Verify.AbstractRewardOpenWitnessClaimQExec Percolator.Verify.AbstractRewardOpenWitnessClaimQTx Percolator.Verify.AbstractRewardOpenWitnessCpiBase Percolator.Verify.AbstractRewardOpenWitnessCpiMarshal Percolator.Verify.AbstractRewardOpenWitnessFixture Percolator.Verify.AbstractRewardOpenWitnessPost5 Percolator.Verify.AbstractRewardOpenWitnessSettleBurnExec Percolator.Verify.AbstractRewardOpenWitnessSettleTx Percolator.Verify.AbstractRewardOpenWitnessStartExec Percolator.Verify.AbstractRewardOpenWitnessStartTx Percolator.Verify.TypedCertifiedRewardModule Percolator.Verify.TypedRewardBurnStage Percolator.Verify.TypedRewardCompiledTrace Percolator.Verify.TypedRewardDbFrame Percolator.Verify.TypedRewardDbOp1Tail Percolator.Verify.TypedRewardDbOp2Pre Percolator.Verify.TypedRewardDbOp3Exec Percolator.Verify.TypedRewardDbOp3Pres Percolator.Verify.TypedRewardDbOp4Close Percolator.Verify.TypedRewardDbOp4PayBranch Percolator.Verify.TypedRewardDbOp4Xfer Percolator.Verify.TypedRewardFullTrace Percolator.Verify.TypedRewardSinkCover Percolator.Verify.TypedRewardSinkSbuf" }
+          - { i: 2, t: "Percolator.Verify.AbstractResolveRewardSinkFixture Percolator.Verify.AbstractRewardAccountCpiInputs Percolator.Verify.AbstractRewardAccountNativePost Percolator.Verify.AbstractRewardAccountOpClaim Percolator.Verify.AbstractRewardAccountTrace Percolator.Verify.AbstractRewardOpenCoreHelpers Percolator.Verify.AbstractRewardOpenCpiFrame Percolator.Verify.AbstractRewardOpenKeySafe Percolator.Verify.AbstractRewardOpenOp2 Percolator.Verify.AbstractRewardOpenOpHelpers Percolator.Verify.AbstractRewardOpenWitnessBidDisp Percolator.Verify.AbstractRewardOpenWitnessBidPost Percolator.Verify.AbstractRewardOpenWitnessClaimQGuards Percolator.Verify.AbstractRewardOpenWitnessCore Percolator.Verify.AbstractRewardOpenWitnessCpiDispatch Percolator.Verify.AbstractRewardOpenWitnessCpiMeta Percolator.Verify.AbstractRewardOpenWitnessFull Percolator.Verify.AbstractRewardOpenWitnessPost6 Percolator.Verify.AbstractRewardOpenWitnessSettleBurnStep Percolator.Verify.AbstractRewardOpenWitnessStart Percolator.Verify.AbstractRewardOpenWitnessStartInst Percolator.Verify.AbstractRewardOpenWitnessTrade Percolator.Verify.TypedRewardBurnFields Percolator.Verify.TypedRewardBurnWire Percolator.Verify.TypedRewardDbBurnInv Percolator.Verify.TypedRewardDbLocal Percolator.Verify.TypedRewardDbOp2Exec Percolator.Verify.TypedRewardDbOp2Pres Percolator.Verify.TypedRewardDbOp3Frame Percolator.Verify.TypedRewardDbOp3Sink Percolator.Verify.TypedRewardDbOp4Dust Percolator.Verify.TypedRewardDbOp4Pre Percolator.Verify.TypedRewardDbSlotHelpers Percolator.Verify.TypedRewardModuleSpecs Percolator.Verify.TypedRewardSinkFields Percolator.Verify.TypedRewardSinkWire" }
+          - { i: 3, t: "Percolator.Verify.AbstractResolveRewardSinkStage Percolator.Verify.AbstractRewardAccountDb Percolator.Verify.AbstractRewardAccountNativeSettle Percolator.Verify.AbstractRewardAccountOpSettle Percolator.Verify.AbstractRewardAccountVerifiedTrace Percolator.Verify.AbstractRewardOpenCoreVm Percolator.Verify.AbstractRewardOpenCpiWriteback Percolator.Verify.AbstractRewardOpenOp1Mask Percolator.Verify.AbstractRewardOpenOp3 Percolator.Verify.AbstractRewardOpenStrip Percolator.Verify.AbstractRewardOpenWitnessBidExec Percolator.Verify.AbstractRewardOpenWitnessBidPre Percolator.Verify.AbstractRewardOpenWitnessClaimQPre Percolator.Verify.AbstractRewardOpenWitnessCoreSpl Percolator.Verify.AbstractRewardOpenWitnessCpiGeom Percolator.Verify.AbstractRewardOpenWitnessCpiStage Percolator.Verify.AbstractRewardOpenWitnessPost3 Percolator.Verify.AbstractRewardOpenWitnessSettleBurn Percolator.Verify.AbstractRewardOpenWitnessSettleGuards Percolator.Verify.AbstractRewardOpenWitnessStartClaim Percolator.Verify.AbstractRewardOpenWitnessStartPre Percolator.Verify.AbstractRewardOpenWitnessTxUtil Percolator.Verify.TypedRewardBurnLens Percolator.Verify.TypedRewardClaimExists Percolator.Verify.TypedRewardDbCpiInv Percolator.Verify.TypedRewardDbOp1Exec Percolator.Verify.TypedRewardDbOp2Frame Percolator.Verify.TypedRewardDbOp2Tail Percolator.Verify.TypedRewardDbOp3Mid Percolator.Verify.TypedRewardDbOp3Tail Percolator.Verify.TypedRewardDbOp4Exec Percolator.Verify.TypedRewardDbOp4Pres Percolator.Verify.TypedRewardDbStartSkip Percolator.Verify.TypedRewardSettleAndTrace Percolator.Verify.TypedRewardSinkLens Percolator.Verify.TypedRewardTraceInv" }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 1befce0231bad5fa65fb08b48c9528298fa23c74 }
+        with: { ref: 27593e9ea0cb82cef00b7b4d861d3fa40fc60ae5 }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
       - name: Build
+        shell: bash
         run: |
-          rc=0
-          for m in ${{ matrix.t }}; do echo "== $m"; lake build Percolator.Verify.$m > /tmp/$m.log 2>&1 || { rc=1; grep -A25 -E '^✖|^error' /tmp/$m.log | cut -c1-600 | head -120; }; echo "sorryAx: $(grep -c sorryAx /tmp/$m.log || true)"; tail -2 /tmp/$m.log; date -u +%H:%M; done
-          exit $rc
+          set +e
+          lake build ${{ matrix.t }} > /tmp/p.log 2>&1; rc=$?
+          grep -A8 -E '^✖|^error' /tmp/p.log | cut -c1-500 | head -150; tail -1 /tmp/p.log; exit $rc
