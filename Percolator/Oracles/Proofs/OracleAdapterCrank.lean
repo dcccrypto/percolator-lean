@@ -1061,11 +1061,11 @@ theorem oa_computeCrankStep_ok_facts
     s' = s ∧
     (isEmpty = true → newP = feedPrice ∧ fundK = 0) ∧
     (isEmpty = false → 1 ≤ oldP →
-      let effMaxMove :=
-        if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
-      oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
+      let moveDen :=
+        if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+      oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
       let diff := if newP ≥ oldP then newP.toNat - oldP.toNat else oldP.toNat - newP.toNat
-      diff * K_SCALE.toNat + fundK.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat * K_SCALE.toNat) := by
+      diff * K_SCALE.toNat + fundK.toNat ≤ oldP.toNat * rawMaxMove.toNat / moveDen.toNat * K_SCALE.toNat) := by
   unfold computeCrankStep at h
   cases isEmpty with
   | true =>
@@ -1074,11 +1074,12 @@ theorem oa_computeCrankStep_ok_facts
     exact ⟨rfl, fun _ => ⟨rfl, rfl⟩, fun hf => Bool.noConfusion hf⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
-    let effMaxMove :=
-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+    let moveDen :=
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
     obtain ⟨maxAllowed, s1, hMul, h⟩ := step_bind h
     obtain ⟨_, hMaxNat, hS1Eq⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp hMul
     subst s1
+    obtain ⟨_, h⟩ := SvmPeel.bind_require_ok h
     let pair :=
       if feedPrice >= oldP then
         let raw := feedPrice - oldP

@@ -337,19 +337,20 @@ theorem computeCrankStep_price_eq
     (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty s =
       .ok (np, fSign, fK) u) :
     u = s ∧
-    let effMaxMove :=
-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+    let moveDen :=
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
     np = crankStepPriceU64 oldP feedPrice
-      (UInt64.ofNat (oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat)) isEmpty := by
+      (UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat)) isEmpty := by
   unfold computeCrankStep at h
   cases isEmpty
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨maxAllowed, s1, hMul, h⟩ := SymExec.step_bind h
     obtain ⟨_, hMa, hS1⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp hMul
     subst s1
+    obtain ⟨_, h⟩ := SvmPeel.bind_require_ok h
     have hMaEq : maxAllowed = UInt64.ofNat
-        (oldP.toNat * (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-          BPS_DEN.toNat) :=
+        (oldP.toNat * rawMaxMove.toNat /
+          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat) :=
       UInt64.toNat_inj.mp (by
         rw [hMa, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (hMa ▸ maxAllowed.toNat_lt)])
     have hRes : ∀ {remBudget : UInt64} {np0 : UInt64},

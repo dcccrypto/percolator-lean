@@ -12,7 +12,7 @@ Kernel-pure proof of `AdapterCrankGuardAndClamp` directly over REAL compiled
 - Non-hybrid Custom feed freshness/price/confidence bounds,
 - Hybrid After-Hours (`FLAG_HYBRID_AH`) 328B publication-monotonicity or
   `mkt.maxStaleness` carry-horizon enforcement,
-- Loaded-market step+funding clamp (`diff * K_SCALE + cpiFundK ≤ ⌊oldP * effMaxMove / 10000⌋ * K_SCALE`),
+- Loaded-market step+funding clamp (`diff * K_SCALE + cpiFundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`),
   empty-market zero-funding snap, and single-leg Custom EWMA convexity.
 -/
 namespace Percolator.Oracles.Proofs
@@ -1201,10 +1201,10 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
             0 < rawBaseP → rawBaseP ≤ MAX_PRICE →
             AdapterSingleLegBound (readAdapter (c.acctOrEmpty adp.key).data)
               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.markPrice.toNat)
+              (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat)
               (if c.slot == byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.lastOracleSlot.toNat + 1 &&
                   byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat > 1
-               then byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat >>> 1
-               else byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat)
+               then 2 * BPS_DEN else BPS_DEN)
               rawBaseP (post.readU64 (inv.dataPtr + 1))
               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiLong.toNat == 0 &&
                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiShort.toNat == 0 &&

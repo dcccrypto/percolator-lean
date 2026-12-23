@@ -2245,13 +2245,13 @@ def OracleBudget (before : Market) (slot : UInt64) (ix : ByteArray) : Prop :=
   let price := byteArrayReadU64 ix 1
   let oldPrice := before.markPrice
   let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
-  let limit := if slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
-    then before.maxMoveBps >>> 1 else before.maxMoveBps
+  let moveDen := if slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
+    then 2 * BPS_DEN else BPS_DEN
   let sign := byteArrayRead ix 9
   let fund := byteArrayReadU64 ix 10
   ((before.oiLong = 0 ∧ before.oiShort = 0 ∧ before.rawBasisLong = 0 ∧ before.rawBasisShort = 0) ∧
     sign = 0 ∧ fund = 0 ∨
-   sign ≤ 1 ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat * K_SCALE.toNat ∧
+   sign ≤ 1 ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * before.maxMoveBps.toNat / moveDen.toNat * K_SCALE.toNat ∧
    fund.toNat ≤ fundingLimit oldPrice before.fundingCfg (slot - before.lastOracleSlot))
 
 private theorem scalar_bind_ok {α β : Type} {a : Query.Scalar α} {f : α → Query.Scalar β} {r : β}

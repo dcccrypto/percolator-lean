@@ -49,12 +49,12 @@ def oracleUpdateBudget (m0 : Market) (slot : UInt64) (ix : ByteArray) : Prop :=
   let price := byteArrayReadU64 ix 1
   let oldPrice := m0.markPrice
   let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
-  let limit := if slot == m0.lastOracleSlot + 1 && m0.maxMoveBps > 1 then m0.maxMoveBps >>> 1 else m0.maxMoveBps
+  let moveDen := if slot == m0.lastOracleSlot + 1 && m0.maxMoveBps > 1 then 2 * BPS_DEN else BPS_DEN
   let sign := byteArrayRead ix 9
   let fund := byteArrayReadU64 ix 10
   let isEmpty := m0.oiLong = 0 ∧ m0.oiShort = 0 ∧ m0.rawBasisLong = 0 ∧ m0.rawBasisShort = 0
   (isEmpty ∧ sign = 0 ∧ fund = 0) ∨
-  (¬ isEmpty ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat * K_SCALE.toNat ∧
+  (¬ isEmpty ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * m0.maxMoveBps.toNat / moveDen.toNat * K_SCALE.toNat ∧
     ((m0.fundingCfg = 0 ∧ sign = 0 ∧ fund = 0) ∨
      (m0.fundingCfg ≠ 0 ∧ sign ≤ 1 ∧
       fund.toNat ≤ oracleFundingCap oldPrice m0.fundingCfg (slot - m0.lastOracleSlot))))

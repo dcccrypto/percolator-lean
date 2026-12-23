@@ -174,16 +174,16 @@ theorem adapterSingleLegBound_of_step
       feedPrice = ewmaBlendU64 a0.ewmaPrice
         (ewmaClampFeedU64 a0.ewmaPrice feedP a0.ewmaMaxDevBps) a0.ewmaAlphaBps)
     (hFPos : 0 < feedP) (hFMax : feedP ≤ MAX_PRICE) :
-    let effMaxMove :=
-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
-    AdapterSingleLegBound a0 oldP effMaxMove feedP newP isEmpty := by
+    let moveDen :=
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+    AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP newP isEmpty := by
   have hStepEq := (computeCrankStep_price_eq hStep).2
   dsimp only [AdapterSingleLegBound] at hStepEq ⊢
   refine ⟨fun hAlpha0 => ?_, fun hAlphaPos => ?_⟩
   · have hEq : newP = crankStepPriceU64 oldP feedP
         (UInt64.ofNat (oldP.toNat *
-          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-          BPS_DEN.toNat)) isEmpty := by
+          rawMaxMove.toNat /
+          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat)) isEmpty := by
       rw [← hPass hAlpha0]
       exact hStepEq
     refine ⟨hEq, fun hOld1 hNW => ?_⟩
@@ -196,8 +196,8 @@ theorem adapterSingleLegBound_of_step
         (ewmaBlendU64 a0.ewmaPrice (ewmaClampFeedU64 a0.ewmaPrice feedP a0.ewmaMaxDevBps)
           a0.ewmaAlphaBps)
         (UInt64.ofNat (oldP.toNat *
-          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-          BPS_DEN.toNat)) isEmpty := by
+          rawMaxMove.toNat /
+          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat)) isEmpty := by
       rw [← hBlEq]
       exact hStepEq
     refine ⟨hEq, fun hPrev0 => ?_, fun hPrevPos hPrevMax => ?_⟩
@@ -211,8 +211,8 @@ theorem adapterSingleLegBound_of_step
         simp
       have hEq0 : newP = crankStepPriceU64 oldP feedP
           (UInt64.ofNat (oldP.toNat *
-            (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-            BPS_DEN.toNat)) isEmpty := by
+            rawMaxMove.toNat /
+            (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat)) isEmpty := by
         rw [hEq, hB0]
       refine ⟨hB0, hEq0, fun hOld1 hNW => ?_⟩
       rw [hEq0]

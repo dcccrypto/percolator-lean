@@ -41,8 +41,8 @@ def oracleCompute : OracleRead → UInt64 → Scalar (UInt64 × UInt64 × UInt64
     let diffK ← checkedMul diff K_SCALE Err.arithmeticOverflow
     let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
     condScalar isEmpty (Scalar.require (fSign == 0 && fK == 0) PErr.oracleClamp) do
-      let effMax := if curS == lastS + 1 && rawMax > 1 then rawMax >>> 1 else rawMax
-      let maxA ← Scalar.mulDiv oldP effMax BPS_DEN
+      let moveDen := if curS == lastS + 1 && rawMax > 1 then 2 * BPS_DEN else BPS_DEN -- one slot after the last update: half of the full step
+      let maxA ← Scalar.mulDiv oldP rawMax moveDen
       Scalar.require (diff <= maxA) PErr.oracleClamp
       condScalar (fCfg == 0) (Scalar.require (fSign == 0 && fK == 0) PErr.oracleClamp) do
         let maxK ← checkedMul maxA K_SCALE Err.arithmeticOverflow

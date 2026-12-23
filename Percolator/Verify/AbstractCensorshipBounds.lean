@@ -10,17 +10,20 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.MathAuto Per
 open Percolator.Verify.TypedAdlSafety
 def D : Nat := 10000
 theorem D_pos : 0 < D := by decide
-def effMove (m cur last : Nat) : Nat := if cur = last + 1 ∧ 1 < m then m / 2 else m
+/-- Moves are counted in half basis points: a full step is `2 * m` of `M`, the step one slot after the last update is `m` of `M`. -/
+def M : Nat := 20000
+theorem M_pos : 0 < M := by decide
+def effMove (m cur last : Nat) : Nat := if cur = last + 1 ∧ 1 < m then m else 2 * m
 def absd (p q : Nat) : Nat := if q ≥ p then q - p else p - q
-def Within (p q e : Nat) : Prop := absd p q ≤ p * e / D
-private theorem stepRatio {p q e : Nat} (h : Within p q e) : p * (D - e) ≤ q * D ∧ q * D ≤ p * (D + e) := by
-  have b := (Nat.le_div_iff_mul_le D_pos).mp h
+def Within (p q e : Nat) : Prop := absd p q ≤ p * e / M
+private theorem stepRatio {p q e : Nat} (h : Within p q e) : p * (M - e) ≤ q * M ∧ q * M ≤ p * (M + e) := by
+  have b := (Nat.le_div_iff_mul_le M_pos).mp h
   rw [Nat.mul_sub, Nat.mul_add]
   by_cases hle : q ≥ p
-  · have := Nat.mul_le_mul_right D hle
+  · have := Nat.mul_le_mul_right M hle
     simp only [absd, hle, ↓reduceIte, Nat.sub_mul] at b
     omega
-  · have := Nat.mul_le_mul_right D (show q ≤ p by omega)
+  · have := Nat.mul_le_mul_right M (show q ≤ p by omega)
     simp only [absd, hle, ↓reduceIte, Nat.sub_mul] at b
     omega
 inductive Reach (m E : Nat) : Nat → Nat → Nat → Prop
@@ -30,30 +33,30 @@ def LegalWindow (m last t K p q : Nat) : Prop :=
   q = p ∨ ∃ s₀ p₁, t ≤ s₀ ∧ s₀ < t + K ∧ Within p p₁ (effMove m s₀ last) ∧ Reach m (t + K - 1) s₀ p₁ q
 def hMove (m : Nat) : Nat := effMove m 1 0
 theorem effMove_dt1 (m s : Nat) : effMove m (s + 1) s = hMove m := by simp [hMove, effMove]
-theorem effMove_ge2 (m s s' : Nat) (h : s + 2 ≤ s') : effMove m s' s = m := by simp [effMove, show s' ≠ s + 1 by omega]
+theorem effMove_ge2 (m s s' : Nat) (h : s + 2 ≤ s') : effMove m s' s = 2 * m := by simp [effMove, show s' ≠ s + 1 by omega]
 def pairN (m : Nat) : Nat → Nat × Nat
-  | 0 => (1, D + hMove m) | r + 1 => ((pairN m r).2, max ((pairN m r).2 * (D + hMove m)) ((pairN m r).1 * (D + m) * D))
+  | 0 => (1, M + hMove m) | r + 1 => ((pairN m r).2, max ((pairN m r).2 * (M + hMove m)) ((pairN m r).1 * (M + 2 * m) * M))
 def Nb (m r : Nat) : Nat := (pairN m r).1
 def pairL (m : Nat) : Nat → Nat × Nat
-  | 0 => (1, D - hMove m) | r + 1 => ((pairL m r).2, min ((pairL m r).2 * (D - hMove m)) ((pairL m r).1 * (D - m) * D))
+  | 0 => (1, M - hMove m) | r + 1 => ((pairL m r).2, min ((pairL m r).2 * (M - hMove m)) ((pairL m r).1 * (M - 2 * m) * M))
 def Lo (m r : Nat) : Nat := (pairL m r).1
-private theorem Nb_step1 (m : Nat) : ∀ r, Nb m r * (D + hMove m) ≤ Nb m (r + 1)
+private theorem Nb_step1 (m : Nat) : ∀ r, Nb m r * (M + hMove m) ≤ Nb m (r + 1)
   | 0 => Nat.le_of_eq (Nat.one_mul _) | _ + 1 => Nat.le_max_left ..
-private theorem Lo_step1 (m : Nat) : ∀ r, Lo m (r + 1) ≤ Lo m r * (D - hMove m)
+private theorem Lo_step1 (m : Nat) : ∀ r, Lo m (r + 1) ≤ Lo m r * (M - hMove m)
   | 0 => Nat.le_of_eq (Nat.one_mul _).symm | _ + 1 => Nat.min_le_left ..
 private theorem composeRatio {a b c x y z w : Nat} (ab : a * x ≤ b * y) (bc : b * z ≤ c * w) :
     a * (x * z) ≤ c * (y * w) :=
   Nat.le_trans (by simpa [Nat.mul_assoc] using Nat.mul_le_mul_right z ab)
     (by simpa [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using Nat.mul_le_mul_right y bc)
-private def Band (m r p q : Nat) := p * Lo m r ≤ q * D ^ r ∧ q * D ^ r ≤ p * Nb m r
+private def Band (m r p q : Nat) := p * Lo m r ≤ q * M ^ r ∧ q * M ^ r ≤ p * Nb m r
 private theorem padBand {m r p q : Nat} (b : Band m r p q) : ∀ k, Band m (r + k) p q
   | 0 => b
   | k + 1 => by
     have ih := padBand b k
     rw [Band, Nat.add_succ, Nat.pow_succ, ← Nat.mul_assoc]
     exact ⟨Nat.le_trans (Nat.mul_le_mul_left p (Lo_step1 m _))
-        (by simpa only [← Nat.mul_assoc] using Nat.mul_le_mul ih.1 (Nat.sub_le D (hMove m))),
-      Nat.le_trans (Nat.mul_le_mul ih.2 (Nat.le_add_right D (hMove m)))
+        (by simpa only [← Nat.mul_assoc] using Nat.mul_le_mul ih.1 (Nat.sub_le M (hMove m))),
+      Nat.le_trans (Nat.mul_le_mul ih.2 (Nat.le_add_right M (hMove m)))
         (by simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left p (Nb_step1 m _))⟩
 private theorem reachBand {m E s p q : Nat} (run : Reach m E s p q) {r : Nat} (hr : E = s + r) : Band m r p q := by
   induction run generalizing r with
@@ -72,12 +75,12 @@ private theorem reachBand {m E s p q : Nat} (run : Reach m E s p q) {r : Nat} (h
       rw [show r = E - s' + (r - (E - s') - 2) + 2 by omega]
       exact ⟨Nat.le_trans (Nat.mul_le_mul_left p (Nat.min_le_right ..))
           (by simpa [Lo, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using
-            Nat.mul_le_mul_right D (composeRatio (stepRatio hw).1 pad.1)),
+            Nat.mul_le_mul_right M (composeRatio (stepRatio hw).1 pad.1)),
         Nat.le_trans (by simpa [Nb, Nat.pow_succ, Nat.mul_assoc] using
-            Nat.mul_le_mul_right D (composeRatio pad.2 (stepRatio hw).2))
+            Nat.mul_le_mul_right M (composeRatio pad.2 (stepRatio hw).2))
           (Nat.mul_le_mul_left p (Nat.le_max_right ..))⟩
 private theorem windowBand {m last t K p q : Nat} (hl : last + 2 ≤ t) (hK : 1 ≤ K) (hw : LegalWindow m last t K p q) :
-    p * ((D - m) * Lo m (K - 1)) ≤ q * D ^ K ∧ q * D ^ K ≤ p * ((D + m) * Nb m (K - 1)) := by
+    p * ((M - 2 * m) * Lo m (K - 1)) ≤ q * M ^ K ∧ q * M ^ K ≤ p * ((M + 2 * m) * Nb m (K - 1)) := by
   obtain ⟨k, rfl⟩ : ∃ k, K = k + 1 := ⟨K - 1, by omega⟩
   simp only [Nat.add_sub_cancel, Nat.pow_succ]
   obtain ⟨start, price, _, _, first, rest⟩ := Or.elim (Or.symm hw) id fun same =>
@@ -85,7 +88,7 @@ private theorem windowBand {m last t K p q : Nat} (hl : last + 2 ≤ t) (hK : 1 
   rw [effMove_ge2 m last start (by omega)] at first
   have step := padBand (reachBand rest (r := t + k - start) (by omega)) (k - (t + k - start))
   rw [show t + k - start + (k - (t + k - start)) = k by omega] at step
-  exact ⟨by simpa only [Nat.mul_comm D] using composeRatio (stepRatio first).1 step.1,
+  exact ⟨by simpa only [Nat.mul_comm M] using composeRatio (stepRatio first).1 step.1,
     by simpa only [Nat.mul_comm (Nb m k)] using composeRatio step.2 (stepRatio first).2⟩
 theorem ratio_preserved_close (a b oi rm qq rr : Nat) (hoi : 0 < oi)
     (h0 : a * rm ≤ b * oi) (hc : oi * rr ≤ qq * rm) : a * rr ≤ b * qq := by
@@ -123,15 +126,15 @@ theorem surv_arith {PS qty p q eq₀ liqFee mm liq X R Lw : Nat}
   omega
 theorem window_survival {m last t K p q qty PS eq₀ liqFee mm liq : Nat}
     (_hm : m ≤ D) (hPS : 0 < PS) (hmm : mm ≤ D) (hliq : liq ≤ D) (hl : last + 2 ≤ t) (hK : 1 ≤ K)
-    (hW : LegalWindow m last t K p q) (hUp : (D + m) * Nb m (K - 1) * (D + liq) ≤ D ^ K * (D + mm))
-    (hDn : D ^ K * (D - mm) ≤ (D - m) * Lo m (K - 1) * (D - liq))
+    (hW : LegalWindow m last t K p q) (hUp : (M + 2 * m) * Nb m (K - 1) * (D + liq) ≤ M ^ K * (D + mm))
+    (hDn : M ^ K * (D - mm) ≤ (M - 2 * m) * Lo m (K - 1) * (D - liq))
     (hMm : ceilDivN (qty * p) PS * mm / D ≤ eq₀) (hFee : liqFee ≤ (qty * q / PS * liq) / D) :
     qty * absd p q / PS + liqFee ≤ eq₀ :=
-  surv_arith (R := (D + m) * Nb m (K - 1)) (Lw := (D - m) * Lo m (K - 1)) hPS
-    (Nat.pow_pos D_pos) hmm hliq (windowBand hl hK hW).2 (windowBand hl hK hW).1 hUp hDn hMm hFee
+  surv_arith (R := (M + 2 * m) * Nb m (K - 1)) (Lw := (M - 2 * m) * Lo m (K - 1)) hPS
+    (Nat.pow_pos M_pos) hmm hliq (windowBand hl hK hW).2 (windowBand hl hK hW).1 hUp hDn hMm hFee
 private theorem okS (m K : Nat)
-    (b : m ≤ D ∧ 1 ≤ K ∧ (D + m) * Nb m (K - 1) * (D + 50) ≤ D ^ K * (D + 1000) ∧
-      D ^ K * (D - 1000) ≤ (D - m) * Lo m (K - 1) * (D - 50))
+    (b : m ≤ D ∧ 1 ≤ K ∧ (M + 2 * m) * Nb m (K - 1) * (D + 50) ≤ M ^ K * (D + 1000) ∧
+      M ^ K * (D - 1000) ≤ (M - 2 * m) * Lo m (K - 1) * (D - 50))
     {last t p q qty PS eq₀ liqFee : Nat} (hPS : 0 < PS) (hl : last + 2 ≤ t) (hW : LegalWindow m last t K p q)
     (hMm : ceilDivN (qty * p) PS * 1000 / D ≤ eq₀) (hFee : liqFee ≤ (qty * q / PS * 50) / D) :
     qty * absd p q / PS + liqFee ≤ eq₀ :=
@@ -140,11 +143,11 @@ theorem censorship_schedule_m25_exact : type_of% (@okS 25 71 (by decide +kernel)
 theorem censorship_schedule_m20_exact : type_of% (@okS 20 89 (by decide +kernel)) := @okS 20 89 (by decide +kernel)
 theorem censorship_schedule_m12_exact : type_of% (@okS 12 149 (by decide +kernel)) := @okS 12 149 (by decide +kernel)
 theorem censorship_schedule_m8_exact : type_of% (@okS 8 224 (by decide +kernel)) := @okS 8 224 (by decide +kernel)
-theorem dp_eq_closed_form : Nb 25 70 = ((D + 25) * D) ^ 35 ∧ Nb 25 71 = ((D + 25) * D) ^ 35 * (D + 12) ∧
-    Nb 20 88 = (D + 10) ^ 88 ∧ Nb 12 148 = (D + 6) ^ 148 ∧ Nb 8 223 = (D + 4) ^ 223 :=
+theorem dp_eq_closed_form : Nb 25 70 = (M + 25) ^ 70 ∧ Nb 25 71 = (M + 25) ^ 71 ∧
+    Nb 20 88 = (M + 20) ^ 88 ∧ Nb 12 148 = (M + 12) ^ 148 ∧ Nb 8 223 = (M + 8) ^ 223 :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 def climbE (m g : Nat) : Nat := effMove m g 0
-def climb (m : Nat) : List Nat → Nat → Nat | [], p => p | g :: gs, p => climb m gs (p + p * climbE m g / D)
+def climb (m : Nat) : List Nat → Nat → Nat | [], p => p | g :: gs, p => climb m gs (p + p * climbE m g / M)
 theorem reach_climb (m E : Nat) : ∀ (gs : List Nat) (s p : Nat), (∀ g ∈ gs, 1 ≤ g) →
     s + gs.sum ≤ E → Reach m E s p (climb m gs p)
   | [] , s, p, _, _ => Reach.done s p
@@ -155,7 +158,7 @@ theorem reach_climb (m E : Nat) : ∀ (gs : List Nat) (s p : Nat), (∀ g ∈ gs
       (reach_climb m E gs (s + g) _ (fun x hx => hg x (List.mem_cons_of_mem _ hx)) (by omega))
 theorem window_of_climb {m last t K p : Nat} (gs : List Nat) (hgs : ∀ g ∈ gs, 1 ≤ g)
     (hsum : gs.sum + 1 ≤ K) (hl : last + 2 ≤ t) : LegalWindow m last t K p (climb m (2 :: gs) p) :=
-  Or.inr ⟨t, p + p * climbE m 2 / D, Nat.le_refl _, by omega,
+  Or.inr ⟨t, p + p * climbE m 2 / M, Nat.le_refl _, by omega,
     by simp [climbE, effMove, show ¬ (t = last + 1 ∧ 1 < m) by omega, Within, absd],
     reach_climb m (t + K - 1) gs t _ hgs (by omega)⟩
 private theorem brk (m K : Nat) (gs : List Nat)
@@ -172,11 +175,18 @@ theorem censorship_schedule_m25_tight : type_of% (brk 25 72 (List.replicate 35 2
 theorem censorship_schedule_m20_tight : type_of% (brk 20 90 (List.replicate 89 1)) := brk 20 90 _
 theorem censorship_schedule_m12_tight : type_of% (brk 12 150 (List.replicate 149 1)) := brk 12 150 _
 theorem censorship_schedule_m8_tight : type_of% (brk 8 225 (List.replicate 224 1)) := brk 8 225 _
-theorem effU64_toNat (slot l m eff : UInt64) (hlt : l < slot)
-    (hEff : eff = if (slot == l + 1) = true ∧ m > 1 then m >>> 1 else m) :
-    eff.toNat = effMove m.toNat slot.toNat l.toNat := by
-  simp only [hEff, effMove, beq_iff_eq, ← UInt64.toNat_inj, UInt64.lt_iff_toNat_lt,
-    LoopAuto.idx_succ_toNat hlt, UInt64.reduceToNat, UInt64ArithAuto.toNat_ite, UInt64ArithAuto.toNat_shiftRight]
+/-- The compiled limit `⌊p * m / den⌋` (`den` = 20,000 one slot after the last update, else 10,000) is the model's step. -/
+theorem effU64_div (p slot l m den : UInt64) (hlt : l < slot)
+    (hDen : den = if (slot == l + 1) = true ∧ m > 1 then 2 * BPS_DEN else BPS_DEN) :
+    p.toNat * m.toNat / den.toNat = p.toNat * effMove m.toNat slot.toNat l.toNat / M := by
+  have h1 : slot = l + 1 ↔ slot.toNat = l.toNat + 1 := by
+    rw [← UInt64.toNat_inj, LoopAuto.idx_succ_toNat hlt]
+  have h2 : m > 1 ↔ 1 < m.toNat := UInt64.lt_iff_toNat_lt
+  simp only [effMove, beq_iff_eq, h1, h2] at hDen ⊢
+  split at hDen <;> rename_i h <;> rw [hDen]
+  · rw [if_pos h]; rfl
+  · rw [if_neg h, Nat.mul_left_comm]
+    exact (Nat.mul_div_mul_left (p.toNat * m.toNat) 10000 (by decide : 0 < 2)).symm
 abbrev NonEmptyMkt (m : Market) : Prop := ¬ (m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0)
 open Percolator.TypedAccounts in
 theorem compiled_handleUpdateOracle_effMaxMove_matches (input : Ptr) (s s' : SvmState)
@@ -191,9 +201,9 @@ theorem compiled_handleUpdateOracle_effMaxMove_matches (input : Ptr) (s s' : Svm
   obtain ⟨mkt, oracleAuth, ix, progId, hUnpack, _, _, hspec⟩ :=
     TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp input s s' hLo hHi hNe h
   refine ⟨mkt, oracleAuth, ix, progId, hUnpack, fun hv => ?_⟩
-  obtain ⟨_, _, hLast, hGt, hMark, _, _, _, hEff, hClamp, -⟩ := hspec hv
+  obtain ⟨_, _, hLast, hGt, hMark, _, _, hEff, hClamp, -⟩ := hspec hv
   refine ⟨UInt64.lt_iff_toNat_lt.mp hGt, hLast, fun hne => ?_⟩
-  rw [Within, ← effU64_toNat _ _ _ _ hGt hEff, hMark]
+  rw [Within, ← effU64_div _ _ _ _ _ hGt hEff, hMark]
   change MathSpecs.natAbsDiff _ _ ≤ _
   rw [← UInt64ArithAuto.raw_absDiff]
   exact hClamp.resolve_left hne

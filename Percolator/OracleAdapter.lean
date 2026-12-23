@@ -576,17 +576,17 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
 /-- Exact runtime oracle crank step computation (shared by `handleCrank` and directly verified
     on `SvmState` against `Program.handleUpdateOracle` in `Refinement.lean` — zero copy-paste drift!):
     - Empty market (`isEmpty = true`): 1-slot instant snap `(feedPrice, 0, 0)`.
-    - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (`rawMaxMove >>> 1`) + clamped
+    - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (half of the full step) + clamped
       step + residual bounded premium funding, in K units like Core's op 4
-      (`diff * K_SCALE + fundK ≤ ⌊oldP * effMaxMove / 10000⌋ * K_SCALE`). -/
+      (`diff * K_SCALE + fundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`). -/
 @[inline] def computeCrankStep
     (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) :
     SolanaM (UInt64 × UInt8 × UInt64) := do
   if isEmpty then
     return (feedPrice, 0, 0)
-  let effMaxMove :=
-    if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
-  let maxAllowed ← mulDiv64 oldP effMaxMove BPS_DEN
+  let moveDen := if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen
+  SolanaM.require (feedPrice == oldP || maxAllowed != 0) PErr.oracleClamp -- a crank that cannot move the mark must not renew its slot
   let (np, step) : UInt64 × UInt64 :=
     if feedPrice >= oldP then
       let raw := feedPrice - oldP
