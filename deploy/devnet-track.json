@@ -1,0 +1,421 @@
+{
+  "schema": "percolator-lean-release/1",
+  "description": "DEVNET TRACK manifest (same shape as release.json). Core = release-src/track-7c96c4eb (upstream 7c96c4eb without #342). Never a mainnet release input.",
+  "coreRev": "424a3a0ececb3d2c810ae1d92e612e1a817d8d6f",
+  "leanSvmRev": "b235c69b3359414ac408eecc217d630ed10cfce1",
+  "loader": "BPFLoaderUpgradeab1e11111111111111111111111",
+  "coreHashSource": "percolator-lean release-src/track-7c96c4eb (424a3a0e) Percolator/Verify/TypedCertifiedIndex.lean (snapshot: deploy/core-certified-track.txt)",
+  "devnetManifest": "~/leanmig/svc/lean-devnet/stack-manifest.public.json",
+  "programs": [
+    {
+      "name": "percolator",
+      "role": "core",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "lean-svm",
+        "module": "Percolator.Core.Dispatch",
+        "entrypoint": "Percolator.Core.entrypoint",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
+        "ciCheck": null
+      },
+      "elf": "percolator.so",
+      "sha256": "41ffc0b7bd73ed50d3fc9e6e409c050a6f9741c4065bbeeaa378592ed393f56a",
+      "len": 134688,
+      "hashFile": "deploy/core-certified-track.txt",
+      "hashFileEntry": "percolator.so",
+      "devnetId": "ELSn3t5badMariYPY9TLsKzTtEiu65EyvhCBxZNAyeDT",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "oracle_adapter",
+      "role": "core",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "lean-svm",
+        "module": "Percolator.OracleAdapter",
+        "entrypoint": "Percolator.OracleAdapter.entrypoint",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
+        "ciCheck": null
+      },
+      "elf": "oracle_adapter.so",
+      "sha256": "c86e8108f329b395f124828ca8a4887acbfb5085268b4c1a89dbef6a3eb256e9",
+      "len": 25216,
+      "hashFile": "deploy/core-certified-track.txt",
+      "hashFileEntry": "oracle_adapter.so",
+      "devnetId": "CdMvnHBwjEsmRNTJoNqq4txLGkLKUfWXuK9qSgCZ5NMa",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "reward_module",
+      "role": "core",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "lean-svm",
+        "module": "Percolator.RewardModule",
+        "entrypoint": "Percolator.RewardModule.entrypoint",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
+        "ciCheck": null
+      },
+      "elf": "reward_module.so",
+      "sha256": "cc861695513c5fe6db1a8be2cd844d9c61c6bb6108f7b8d6e084f3f02080bb16",
+      "len": 38136,
+      "hashFile": "deploy/core-certified-track.txt",
+      "hashFileEntry": "reward_module.so",
+      "devnetId": "7tayXVJQLWK4Rx3H6Y5Z6yG8ndKHZ9YnBvsUfK1TLUrg",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "insurance_module",
+      "role": "core",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "lean-svm",
+        "module": "Percolator.InsuranceModule",
+        "entrypoint": "Percolator.InsuranceModule.entrypoint",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
+        "ciCheck": null
+      },
+      "elf": "insurance_module.so",
+      "sha256": "da656a1c37731cb10324aaf9ec57f46e4b375f66c96f60e2ddf6b5a65bafec38",
+      "len": 32464,
+      "hashFile": "deploy/core-certified-track.txt",
+      "hashFileEntry": "insurance_module.so",
+      "devnetId": "2A8UFukf12jpqD3SSrxSLmtVD4tLrKriSirho9XcKGCY",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "oracle_amm_matcher",
+      "role": "core",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "lean-svm",
+        "module": "Percolator.OracleAmmMatcher",
+        "entrypoint": "Percolator.OracleAmmMatcher.entrypoint",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
+        "ciCheck": null
+      },
+      "elf": "oracle_amm_matcher.so",
+      "sha256": "767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636",
+      "len": 35928,
+      "hashFile": "deploy/core-certified-track.txt",
+      "hashFileEntry": "oracle_amm_matcher.so",
+      "devnetId": "ETWjNLCCfc6XNJYHrdbRwZ1Ds43tMdTseA5GkRfbHJjf",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "percolator_vault",
+      "role": "core",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "lean-svm",
+        "module": "Percolator.PercolatorVault",
+        "entrypoint": "Percolator.PercolatorVault.entrypoint",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
+        "ciCheck": null
+      },
+      "elf": "percolator_vault.so",
+      "sha256": "f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9",
+      "len": 74480,
+      "hashFile": "deploy/core-certified-track.txt",
+      "hashFileEntry": "percolator_vault.so",
+      "devnetId": "9WMBu7CpDBv6bAnDjzJPH6p5kEiQTgqffZfDUcrpkuDC",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "launcher",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/build.sh",
+          "percolator_launcher"
+        ],
+        "ciCheck": "companions/ci/check-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "percolator_launcher.so",
+      "sha256": "54dc2c1758ae0cd185bc79b738fa3b83b5990d5a40b4363a9816d85528bba3db",
+      "len": 75968,
+      "hashFile": "companions/ci/elf-hashes.txt",
+      "hashFileEntry": "build/percolator_launcher.so",
+      "devnetId": "H6i59rTwGHj4sSWnSar18K79X2ag5xhD5o6Q9X2sS7bN",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "feed_relay",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/build-feedrelay.sh"
+        ],
+        "ciCheck": "companions/ci/check-feedrelay-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "percolator_feed_relay.so",
+      "sha256": "de405f612a6289f8cbf04708e50277a48784d4407e2d69609d5bf8ea14f5a25a",
+      "len": 52768,
+      "hashFile": "companions/ci/feedrelay-elf-hashes.txt",
+      "hashFileEntry": "build/percolator_feed_relay.so",
+      "devnetId": "4DYXnrWiFhCf6Xj85yf94HHXZMc5TxEFbdvGJLLnrtfH",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "buffer_tranche",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/build-btranche.sh",
+          "Companions.BufferTranche",
+          "percolator_buffer_tranche_v6"
+        ],
+        "ciCheck": "companions/ci/check-btranche-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "percolator_buffer_tranche_v6.so",
+      "sha256": "20d943cb0ae2bd6f830fdbf05ed25a1df1d24f8b4f776014a0aa9c2234919a58",
+      "len": 65744,
+      "hashFile": "companions/ci/btranche-elf-hashes.txt",
+      "hashFileEntry": "build/percolator_buffer_tranche_v6.so",
+      "devnetId": "DXaUdvt3ZHoVyRqaTx5aGkERYLX1VNqPNSdG8k1pfyiv",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "position_custody",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/build-custody.sh"
+        ],
+        "ciCheck": "companions/ci/check-custody-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "position_custody.so",
+      "sha256": "807a3a04b8aac30bc5eb15eaec9b96a6498482c0aa14aa8373301b727411ffb5",
+      "len": 56872,
+      "hashFile": "companions/ci/custody-elf-hashes.txt",
+      "hashFileEntry": "build/position_custody.so",
+      "devnetId": "7a2PbGDsqo3YUEbQ28E69SmrRK4cqpkQy8zzNt47tnjc",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "long_tail_vault",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/build-ltv.sh"
+        ],
+        "ciCheck": "companions/ci/check-ltv-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "long_tail_vault.so",
+      "sha256": "1121e1ba52e5aaef6b2867f8faed4c0d23487d44f0d81d30c4db4c173ccdd426",
+      "len": 51000,
+      "hashFile": "companions/ci/ltv-elf-hashes.txt",
+      "hashFileEntry": "build/long_tail_vault.so",
+      "devnetId": null,
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "earn_tranche",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/earn-tranche/build.sh",
+          "earn_tranche"
+        ],
+        "ciCheck": "companions/earn-tranche/ci/check-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "earn_tranche.so",
+      "sha256": "6188202f7c523594abc77569566c106772261b6296980d30ff769ebca2fd37a4",
+      "len": 89024,
+      "hashFile": "companions/earn-tranche/ci/elf-hashes.txt",
+      "hashFileEntry": "build/earn_tranche.so",
+      "devnetId": "6EHdZbHXRmsY8tpoYfLga7QX58Py3kgVn3SNm3qE63DK",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "betagate",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/build-betagate.sh"
+        ],
+        "ciCheck": "companions/ci/check-betagate-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "percolator_betagate.so",
+      "sha256": "5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2",
+      "len": 15664,
+      "hashFile": "companions/ci/betagate-elf-hashes.txt",
+      "hashFileEntry": "build/percolator_betagate.so",
+      "devnetId": "5gn5Y8GrYwh8mQmZTJhiSvWV2TLscNDMLf3sJFxppTnz",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    },
+    {
+      "name": "risk_controller",
+      "role": "addon",
+      "inReleaseSet": true,
+      "source": {
+        "kind": "companion",
+        "build": [
+          "companions/build-risk.sh"
+        ],
+        "ciCheck": "companions/ci/check-risk-elf.sh",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+      },
+      "elf": "risk_controller.so",
+      "sha256": "8fdb0a2378c2c46f31ff233725cdcb6f0798f862c85a2dcaee6e5c6835914cd0",
+      "len": 101272,
+      "hashFile": "companions/ci/risk-elf-hashes.txt",
+      "hashFileEntry": "build/risk_controller.so",
+      "devnetId": "EMEGnvmgdGtX4hLdcrnNdGd7VaPBi9r7u567iwpz4gYq",
+      "authority": {
+        "policy": "UNSET",
+        "timelockHours": null
+      },
+      "recommendedAuthority": {
+        "policy": "squads:UNSET",
+        "timelockHours": 72
+      },
+      "maxLenFactor": 1,
+      "localHints": []
+    }
+  ]
+}

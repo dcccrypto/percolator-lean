@@ -1,6 +1,7 @@
 # Mainnet deploy tooling (dry-run only). GitHub-hosted runner, no Lean build, no network beyond checkout/setup-node, zero npm deps.
 # Gates: node tests, release.json vs the repo's certified hash files, hand mutants of the deploy tools, draft plan smoke.
-# The Core hashes are anchored to the real pin (TypedCertifiedIndex at the bp1222 pin) by the `launcher` job of companions.yml (check-release --pin-dir).
+# Devnet track branch: the checked manifest is deploy/devnet-track.json; its Core hashes are anchored to the real pin (TypedCertifiedIndex at the track pin)
+# by the `launcher` job of companions.yml (check-release --pin-dir). release.json (mainnet) is locked byte for byte by deploy/test/release.test.mjs.
 name: deploy-tools
 on:
   pull_request:
@@ -27,8 +28,8 @@ jobs:
           node-version: 22
       - name: node tests (rent math, tx counts, plan, release checker, verifier vs mock RPC)
         run: node --test deploy/test/*.test.mjs
-      - name: release.json agrees with the certified hash files
-        run: node deploy/check-release.mjs
+      - name: devnet-track.json agrees with the certified hash files
+        run: node deploy/check-release.mjs --release deploy/devnet-track.json
       - name: mutation check (every hand mutant must be killed)
         run: deploy/test/mutants.sh
       - name: draft plan smoke (all clusters, offline) and final-plan refusal

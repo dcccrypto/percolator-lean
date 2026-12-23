@@ -12,12 +12,12 @@ const D = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const run = (script, args, opts = {}) => spawnSync('node', [join(D, script), ...args], { encoding: 'utf8', ...opts });
 const tmp = () => mkdtempSync(join(tmpdir(), 'deploytest-'));
 
-test('check-release CLI: real release.json passes (exit 0)', () => {
-  const r = run('check-release.mjs', []); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /OK \(14 programs/);
+test('check-release CLI: real devnet-track.json passes (exit 0)', () => {
+  const r = run('check-release.mjs', ['--release', join(D, 'devnet-track.json')]); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /OK \(14 programs/);
 });
 test('check-release CLI: drifted copy fails (exit 1), unreadable fails (exit 2)', () => {
   const t = tmp();
-  const rel = JSON.parse(readFileSync(join(D, 'release.json'), 'utf8')); rel.programs[0].sha256 = '0'.repeat(64);
+  const rel = JSON.parse(readFileSync(join(D, 'devnet-track.json'), 'utf8')); rel.programs[0].sha256 = '0'.repeat(64);
   writeFileSync(join(t, 'r.json'), JSON.stringify(rel));
   const r = run('check-release.mjs', ['--release', join(t, 'r.json')]); assert.equal(r.status, 1); assert.match(r.stderr, /DRIFT/);
   assert.equal(run('check-release.mjs', ['--release', join(t, 'nope.json')]).status, 2);

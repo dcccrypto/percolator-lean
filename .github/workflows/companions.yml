@@ -1,6 +1,6 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
 # Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
-# against the release Core pin bp1222 (Toly a653dcf + #236/#237, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
+# against the DEVNET TRACK Core pin (release-src/track-7c96c4eb = upstream 7c96c4eb without #342, dcccrypto/percolator-lean) + lean-svm b235c69, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
 name: companions
@@ -130,17 +130,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
-      - name: Deploy release.json agrees with the REAL Core pin (TypedCertifiedIndex at the bp1222 pin; pin HEAD must be coreRev and the tree clean)
-        run: node deploy/check-release.mjs --pin-dir src/percolator-lean-a653dcf
+      - name: Deploy devnet-track.json agrees with the REAL Core pin (TypedCertifiedIndex at the track pin; pin HEAD must be coreRev and the tree clean)
+        run: node deploy/check-release.mjs --release deploy/devnet-track.json --pin-dir src/percolator-lean-a653dcf
       - name: Launcher ELF certified + hash + claim check
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: ./ci/check-elf.sh
       - name: Launcher mutant table (automatic site list, every mutant killed or argued equivalent, sample rebuilt) + negative tests
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: |
           ./ci/check-launcher-mutants.sh
           ./ci/test-launcher-mutants.sh
       - name: LongTailVault ELF certified + hash
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: ./ci/check-ltv-elf.sh
   feedrelay:
@@ -154,18 +157,22 @@ jobs:
         working-directory: companions
         run: ./ci/check-feedrelay-elf.sh
       - name: Build the modules the identity-rule and sim checks import
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: lake build Companions.Launcher Companions.FeedRelay Companions.FeedRelayVerify Companions.LongTailVault
       - name: Identity rule (kernel + live-call term check + native execution)
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: ./ci/check-identity-rule.sh
       - name: Identity-rule mutants are killed
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: |
           GEN_ONLY=1 ./make-variants-feedrelay.sh
           GEN_ONLY=1 ./make-variants-ltv.sh
           ./ci/check-identity-mutants.sh
       - name: FeedRelay long-run funding sim
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: lake env lean --run tests/FeedRelayFundingSim.lean both
   pushfeed:
@@ -189,9 +196,11 @@ jobs:
         working-directory: companions
         run: ./ci/check-btranche-elf.sh
       - name: PositionCustody ELF certified + hash + arithmetic sim
+        if: ${{ !cancelled() }}
         working-directory: companions
         run: ./ci/check-custody-elf.sh
       - name: Live cluster feature set (LiteSVM with the pinned mainnet/devnet gates) + BufferTranche closed-market regression
+        if: ${{ !cancelled() }}
         working-directory: companions/tools/live-svm
         run: BT_SO=../../build/percolator_buffer_tranche_v6.so cargo test --release --locked
   risk:
