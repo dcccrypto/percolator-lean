@@ -837,23 +837,23 @@ pub fn test_boring_funding_rate_longs_pay_shorts_and_reverse(elf: &[u8]) {
     assert_eq!(a_cap_after_open - a_cap_pos, 5_000, "fundSign=0 must make Long (Alice) pay exact 5_000");
     assert_eq!(b_cap_pos - b_cap_after_open, 5_000, "fundSign=0 must make Short (Bob) receive exact 5_000");
 
-    // fundSign = 1, fundK = 27_777_777 (exact cap!) over dt = 200: 4 units x 2_777.7777 atoms = 11_111.11.
-    // Rounded once, when each side settles: Short (Bob) pays 11_112, Long (Alice) gets 11_111.
+    // fundSign = 1, fundK = 27_770_000 (2_777 atoms) over dt = 200 -> Short (Bob) pays Long (Alice) exact 4 * 2_777!
+    // (`test_406b_clamp_in_k_units` covers a payment at the exact cap.)
     e.trade_ext(btc, &alice, &bob, 0, 2 * POS_SCALE, 100 * POS_SCALE);
     let a_cap_pre_neg = e.capital(&alice);
     let b_cap_pre_neg = e.capital(&bob);
     e.advance_slot(200);
     send_ok(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 1, 27_777_777),
+        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 1, 27_770_000),
         &e.payer, &[&e.payer, &e.oracle],
     );
     send_ok(&mut e.svm, ix_refresh_leg(e.prog_id, e.dex, btc, bob.pfl, false), &e.payer, &[&e.payer]);
     send_ok(&mut e.svm, ix_refresh_leg(e.prog_id, e.dex, btc, alice.pfl, false), &e.payer, &[&e.payer]);
     let a_cap_neg = e.capital(&alice);
     let b_cap_neg = e.capital(&bob);
-    assert_eq!(b_cap_pre_neg - b_cap_neg, 11_112, "fundSign=1 must make Short (Bob) pay 4 * 2_777.7777, rounded up");
-    assert_eq!(a_cap_neg - a_cap_pre_neg, 11_111, "fundSign=1 must make Long (Alice) receive 4 * 2_777.7777, rounded down");
+    assert_eq!(b_cap_pre_neg - b_cap_neg, 4 * 2_777, "fundSign=1 must make Short (Bob) pay exact 4 * 2_777");
+    assert_eq!(a_cap_neg - a_cap_pre_neg, 4 * 2_777, "fundSign=1 must make Long (Alice) receive exact 4 * 2_777");
 
     // Close all 4 BTC and withdraw all -> exact conservation!
     e.trade(btc, &alice, &bob, 1, 4 * POS_SCALE);
