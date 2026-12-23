@@ -1257,7 +1257,7 @@ pub fn test_boring_withdraw_margin_checks_and_freshness(elf: &[u8]) {
     e.check("t11-final");
 }
 
-/// `#342`: the funded pro-rata share of a fresh sibling gain counts for opening-trade IM, never for withdrawals.
+/// Track rule (`#342` taken out, see TRACK.md): a sibling gain, funded or not, counts neither for opening-trade IM nor for withdrawals.
 pub fn test_boring_funded_sibling_gain_trade_credit(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
     let btc = e.create_market(100 * POS_SCALE, 10, 1000, 500, 100, 0, 400);
@@ -1312,16 +1312,14 @@ pub fn test_boring_funded_sibling_gain_trade_credit(elf: &[u8]) {
     withdraw_4_fails(&mut e, "#342 funded sibling gain is never withdrawable");
     // +2 BTC needs IM $45: more than $30 + $10 funded, less than $30 + $20 face value.
     buy_fails(&mut e, 2 * POS_SCALE, "#342 only the funded pro-rata share is credited");
-    // +1 BTC needs IM $36 <= $30 + $10.
-    let ix = open_btc(&e, POS_SCALE);
-    send_ok(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp]);
-    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 36 * POS_SCALE);
+    // +1 BTC needs IM $36 against $30 of real money: refused although $10 of the gain is funded.
+    buy_fails(&mut e, POS_SCALE, "track: a funded sibling gain gives no opening margin");
+    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 27 * POS_SCALE);
     assert_eq!(e.capital(&t), 30 * POS_SCALE);
-    withdraw_4_fails(&mut e, "#342 nothing withdrawable after a credited trade");
-    e.check("t342-credited-open");
+    e.check("t342-no-credit");
 }
 
-/// `#342`: a funded gain on a flat sibling leg stops counting once that market's oracle goes stale.
+/// Track rule (`#342` taken out): a funded gain on a flat sibling leg never counts, stale or fresh.
 pub fn test_boring_stale_sibling_gain_not_credited(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
     let btc = e.create_market(100 * POS_SCALE, 10, 1000, 500, 100, 0, 400);
@@ -1365,7 +1363,7 @@ pub fn test_boring_stale_sibling_gain_not_credited(elf: &[u8]) {
     let ix = open_btc(&e, 3 * POS_SCALE);
     send_err_custom(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp], 107, "#342 stale sibling gain");
 
-    // Same state with a fresh ETH oracle: the trade passes.
+    // Same state with a fresh ETH oracle: still refused.
     e.touch_oracle(eth);
     e.touch_oracle(btc);
     e.refresh(btc, &mm);
@@ -1374,10 +1372,13 @@ pub fn test_boring_stale_sibling_gain_not_credited(elf: &[u8]) {
     let ix = open_btc(&e, 4 * POS_SCALE);
     send_err_custom(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp], 107, "#342 fresh gain credit is pro-rata");
     let ix = open_btc(&e, 3 * POS_SCALE);
+    send_err_custom(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp], 107, "track: fresh funded gain gives no opening margin");
+    // $30 covers IM $27: +2 BTC passes.
+    let ix = open_btc(&e, 2 * POS_SCALE);
     send_ok(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp]);
-    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 36 * POS_SCALE);
+    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 27 * POS_SCALE);
     assert_eq!(e.capital(&t), 30 * POS_SCALE);
-    e.check("t342-stale-then-fresh");
+    e.check("t342-no-credit-fresh");
 }
 
 /// 12. Boring external `matcher.so` CPI-Out PropAMM single-signer fills (two takers + direct EOA LP withdrawal).

@@ -1013,7 +1013,8 @@ private theorem twm_quotes_and_im_of_mid {c : Chain} {ms : List TxAccMeta} {sg :
          sC.readU64 (b.dataPtr 5 + UInt64.ofNat (24 + 16 * j))⟩
       matcherQuoteValid maxQty limitPrice (takerIsBuyingOf mode takerIsLong) q) ∧
     ((matcherOfferAt ix (k.toNat - 1)).1 = 0 →
-      TradeImOk sPost (b.dataPtr 1) ∧ TradeImOk sPost (b.dataPtr 3)) ∧
+      pflImOk (PortfolioHeader.read sPost (b.dataPtr 1)) ∧
+      pflImOk (PortfolioHeader.read sPost (b.dataPtr 3))) ∧
     (∀ x : Ptr, inSpan (b.dataPtr 5) (UInt64.ofNat (16 + 16 * k.toNat)) x → sPost.mem x = sC.mem x) := by
   obtain ⟨pidPtr, after, trail, tail⟩ := M.run
   obtain ⟨g0, g1, g2, g3, g4⟩ := M.geo
@@ -1154,8 +1155,10 @@ private theorem twm_quotes_and_im_of_mid {c : Chain} {ms : List TxAccMeta} {sg :
     have hDm := hDisjIx _ _ _ oM
     exact ⟨not_tradeW_of_disj M.dex.valid oM.valid M.tko.valid M.lpo.valid hD0 hDm hD1 hD3 hx,
       not_tradeW_of_disj M.dex.valid oM.valid M.lpo.valid M.tko.valid hD0 hDm hD3 hD1 hx⟩
-  have hVtk : SpanValid (b.dataPtr 1) PflOff.size := M.tko.valid
-  have hVlp : SpanValid (b.dataPtr 3) PflOff.size := M.lpo.valid
+  have hVtk : SpanValid (b.dataPtr 1) PortfolioHeader.size :=
+    ⟨M.tko.valid.1, Nat.lt_of_le_of_lt (Nat.add_le_add_left (by decide) _) M.tko.valid.2⟩
+  have hVlp : SpanValid (b.dataPtr 3) PortfolioHeader.size :=
+    ⟨M.lpo.valid.1, Nat.lt_of_le_of_lt (Nat.add_le_add_left (by decide) _) M.lpo.valid.2⟩
   have hValAcc : SpanValid (b.dataPtr 0) Dex.size ∧ SpanValid (b.dataPtr 1) PflOff.size ∧
       SpanValid (b.dataPtr 3) PflOff.size ∧
       ∀ j : UInt64, j < k → SpanValid (AccountView.dataPtr (sC.readU64 (mktArr + j * 8))) Market.size :=
@@ -1243,23 +1246,17 @@ theorem tradeWithMatcherAuthSolvencyAndFrame_proved : TradeWithMatcherAuthSolven
     simp only [DslLedger.sumKeys, hLd', hOld0, Nat.add_zero]
     exact hSum
   have hPflIm : (matcherOfferAt ix ((byteArrayRead ix 1).toNat - 1)).1 = 0 →
-      pflTradeImOk ((commitTx c ms' sg sPost).acctOrEmpty takerPfl.key).data ∧
-      pflTradeImOk ((commitTx c ms' sg sPost).acctOrEmpty lpPfl.key).data := by
+      pflImOk (PortfolioHeader.readBytes ((commitTx c ms' sg sPost).acctOrEmpty takerPfl.key).data) ∧
+      pflImOk (PortfolioHeader.readBytes ((commitTx c ms' sg sPost).acctOrEmpty lpPfl.key).data) := by
     intro hLast0
-    have im := hImPost (M.hkByte ▸ hLast0)
-    have kT : (fullB S pid).key ⟨1, by simp⟩ = takerPfl.key := rfl
-    have kL : (fullB S pid).key ⟨3, by simp⟩ = lpPfl.key := rfl
-    have hT : PortfolioHeader.readBytes ((commitTx c ms' sg sPost).acctOrEmpty ((fullB S pid).key ⟨1, by simp⟩)).data =
+    have hPostT : PortfolioHeader.readBytes ((commitTx c ms' sg sPost).acctOrEmpty takerPfl.key).data =
         PortfolioHeader.read sPost ((fullB S pid).dataPtr 1) :=
       rb1.readStruct (svm_codec PortfolioHeader) (Nat.le_trans (by decide) (Nat.le_of_eq M.tko.len.symm))
-    have hL : PortfolioHeader.readBytes ((commitTx c ms' sg sPost).acctOrEmpty ((fullB S pid).key ⟨3, by simp⟩)).data =
+    have hPostL : PortfolioHeader.readBytes ((commitTx c ms' sg sPost).acctOrEmpty lpPfl.key).data =
         PortfolioHeader.read sPost ((fullB S pid).dataPtr 3) :=
       rb3.readStruct (svm_codec PortfolioHeader) (Nat.le_trans (by decide) (Nat.le_of_eq M.lpo.len.symm))
-    have gT := readLegBytes_eq_read_post (fullB S pid) rb1 M.tko.old M.tko.len
-    have gL := readLegBytes_eq_read_post (fullB S pid) rb3 M.lpo.old M.lpo.len
-    rw [kT] at hT gT
-    rw [kL] at hL gL
-    exact ⟨pflTradeImOk_of_post hT gT im.1, pflTradeImOk_of_post hL gL im.2⟩
+    rw [hPostT, hPostL]
+    exact hImPost (M.hkByte ▸ hLast0)
   have hMcPost : ∀ mc', (commitTx c ms' sg sPost).accts matcherCtx.key = some mc' →
       16 + 16 * (byteArrayRead ix 1).toNat ≤ mc'.data.size →
       matcherHeaderValid (MatcherRetHeader.readBytes mc'.data)

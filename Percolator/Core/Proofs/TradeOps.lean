@@ -514,8 +514,9 @@ private theorem trade_extract {c : Chain} {ms : List TxAccMeta} {sg : List Pubke
       byteArrayRead ix 1 ≤ 4 ∧ 0 < byteArrayReadU64 ix 2 ∧
       (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0) ≤ MAX_PRICE ∧
       (byteArrayRead ix 1 = 0 →
-        memOpenGuards c.slot (Market.readBytes m.data)
-          (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0) sPost (b.dataPtr 2) (b.dataPtr 4)) ∧
+        tradeOpenGuards c.slot (Market.readBytes m.data)
+          (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0)
+          (PortfolioHeader.read sPost (b.dataPtr 2)) (PortfolioHeader.read sPost (b.dataPtr 4))) ∧
       MemStackOr b.sPre sPost (b.inDirtyDataSlots [0, 1, 2, 4]) ∧
       TR ⟨b.dataPtr 0, b.dataPtr 1, fun x => cond x (b.dataPtr 2) (b.dataPtr 4)⟩ b.sPre sPost := by
   have hv := serializeTxWithCpi_valid_input_of_bounds c ms sg ix pid defaultCpiHandler hB
@@ -657,8 +658,9 @@ private theorem trade_extract {c : Chain} {ms : List TxAccMeta} {sg : List Pubke
           tradeNettedCore (b.dataPtr 0) (b.dataPtr 1) (b.dataPtr 2) (b.dataPtr 4) args sK = .ok () sPost)) :
       byteArrayRead ix 1 ≤ 4 ∧ 0 < byteArrayReadU64 ix 2 ∧
       (byteArrayRead ix 1 = 0 →
-        memOpenGuards c.slot (Market.readBytes m.data)
-          (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0) sPost (b.dataPtr 2) (b.dataPtr 4)) ∧
+        tradeOpenGuards c.slot (Market.readBytes m.data)
+          (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0)
+          (PortfolioHeader.read sPost (b.dataPtr 2)) (PortfolioHeader.read sPost (b.dataPtr 4))) ∧
       MemStackOr b.sPre sPost (b.inDirtyDataSlots [0, 1, 2, 4]) ∧
         TR ⟨b.dataPtr 0, b.dataPtr 1, fun x => cond x (b.dataPtr 2) (b.dataPtr 4)⟩ b.sPre sPost := by
     have still : MemStackOr b.sPre sK fun _ => False := fun x hx =>
@@ -668,8 +670,9 @@ private theorem trade_extract {c : Chain} {ms : List TxAccMeta} {sg : List Pubke
     obtain ⟨hMdLe, hQtyP, hGuards, core, ft⟩ :
         byteArrayRead ix 1 ≤ 4 ∧ 0 < byteArrayReadU64 ix 2 ∧
         (byteArrayRead ix 1 = 0 →
-          memOpenGuards c.slot (Market.readBytes m.data)
-          (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0) sPost (b.dataPtr 2) (b.dataPtr 4)) ∧
+          tradeOpenGuards c.slot (Market.readBytes m.data)
+            (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0)
+            (PortfolioHeader.read sPost (b.dataPtr 2)) (PortfolioHeader.read sPost (b.dataPtr 4))) ∧
         TR ⟨b.dataPtr 0, b.dataPtr 1, fun x => cond x (b.dataPtr 2) (b.dataPtr 4)⟩ sK sPost ∧
         SymFrame (TradeW SolventW (b.dataPtr 0) (b.dataPtr 1) (b.dataPtr 2) (b.dataPtr 4)) sK sPost :=
       run.elim
@@ -863,17 +866,11 @@ theorem tradeAuthSolvencyAndFrame_proved : TradeAuthSolvencyAndFrame := by
     exact pflExact_congr (fun j hj => readLegBytes_eq_read_post b rb4 hpS spS j hj) (hPpS.locks hPreEx)
   have hGuardsPost : byteArrayRead ix 1 = 0 →
       tradeOpenGuards c.slot (Market.readBytes (c.acctOrEmpty mkt.key).data)
-        (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0) pL'.data pS'.data := by
+        (if 18 ≤ ix.size then byteArrayReadU64 ix 10 else 0)
+        (PortfolioHeader.readBytes pL'.data) (PortfolioHeader.readBytes pS'.data) := by
     intro hm0
-    obtain ⟨g1, g2, g3, g4, g5⟩ := hGuards hm0
-    rw [hM0]
-    have kL : b.key 2 = pflL.key := rfl
-    have kS : b.key 4 = pflS.key := rfl
-    have hLegsL := readLegBytes_eq_read_post b rb2 hpL spL
-    have hLegsS := readLegBytes_eq_read_post b rb4 hpS spS
-    rw [kL] at hLegsL
-    rw [kS] at hLegsS
-    exact ⟨g1, g2, g3, pflTradeImOk_of_post hPLPost hLegsL g4, pflTradeImOk_of_post hPSPost hLegsS g5⟩
+    rw [hM0, hPLPost, hPSPost]
+    exact hGuards hm0
   exact ⟨dex, mkt, pflL, ownerL, pflS, ownerS, rest, d', m', pL', pS', rfl,
     hIx10, hNe24, hM0 ▸ hMDex, hPL0 ▸ hPLDex, hPS0 ▸ hPSDex,
     hPL0 ▸ hPLOwn, hSigL, hPS0 ▸ hPSOwn, hSigS,

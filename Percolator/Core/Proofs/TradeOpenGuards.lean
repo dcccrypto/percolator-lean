@@ -7,7 +7,7 @@ import Percolator.Verify.PromiseCoreWaveHandlersTradeCore
 Compact helper lemmas for Op 10 (`RefreshLeg`) and Op 11 (`Trade`):
 - `getClockSlot_slot_res`: `Kernels.getClockSlot` returns `s.slot` and preserves `slot`.
 - `applyExecSpread_clamp_ok`: `applyExecSpread` with `clampSpread = true` enforces `imBps - mmBps`.
-- `tradeCore_mode_qty_openGuards`: `mode ≤ 4`, `0 < qty`, and `memOpenGuards` on `mode = 0`.
+- `tradeCore_mode_qty_openGuards`: `mode ≤ 4`, `0 < qty`, and full `tradeOpenGuards` on `mode = 0`.
 - `tradeNettedCore_qty_pos`: `0 < qty` on `mode = 4`.
 - `serializeTx_ix_u64` & `args_block_readback`: instruction-data and stack-staged `TradeArgs` readback.
 -/
@@ -28,7 +28,7 @@ open Percolator.Verify.PromiseCoreWaveHandlersTradeCore
 open Percolator.Verify.PromiseCoreKernelFootprints
   (getClockSlot_foot findOrAllocLegSlot_foot settleAndRefreshLeg_foot applyExecSpread_foot
    postAdlRawAddU64_foot deriveAdlU64_foot legCloseCap_foot computeMarginReq_foot
-   creditTradeFee_foot updatePremiumEwma_foot creditLegRaw_foot requireTradeIm_foot
+   creditTradeFee_foot updatePremiumEwma_foot creditLegRaw_foot requirePortfolioIm_foot
    AcctB CoreW TradeW SolventW)
 
 private theorem writeU64_mem_ne (s : SvmState) (p v x : UInt64)
@@ -260,7 +260,12 @@ private theorem tradeCore_open_im {d m pL pS args : Ptr} {s sPost : SvmState}
     (hSp : 2048 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (hm0 : s.readU8 (args + TradeArgs.modeOff) = 0)
     (h : tradeCore d m pL pS args s = .ok () sPost) :
-    TradeImOk sPost pL ∧ TradeImOk sPost pS := by
+    (PortfolioHeader.read sPost pL).totalIm.toNat ≤
+      (PortfolioHeader.read sPost pL).capital.toNat +
+        (PortfolioHeader.read sPost pL).totalLockedMm.toNat ∧
+    (PortfolioHeader.read sPost pS).totalIm.toNat ≤
+      (PortfolioHeader.read sPost pS).capital.toNat +
+        (PortfolioHeader.read sPost pS).totalLockedMm.toNat := by
   unfold tradeCore at h
   svm_symexec +split h using [getClockSlot_foot, checkOracleFresh, findOrAllocLegSlot_foot,
     @settleAndRefreshLeg_foot, @applyExecSpread_foot, postAdlRawAddU64_foot, deriveAdlU64_foot,
@@ -271,22 +276,13 @@ private theorem tradeCore_open_im {d m pL pS args : Ptr} {s sPost : SvmState}
        exact absurd hc (by decide))
     | (peel h with ⟨⟩ sMid hImL
        simp only [StackStep] at hstack
-       obtain ⟨_, hSpL⟩ := requireTradeIm_foot (by omega) hImL
+       obtain ⟨_, hSpL⟩ := requirePortfolioIm_foot (by omega) hImL
        simp only [StackStep] at hSpL
-       have hImLOk := (requireTradeIm_header hImL).2
-       have hImSOk := (requireTradeIm_header h).2
-       have hImLPost := tradeIm_after_tradeCheck ⟨(qf.f false).vp, (qf.f true).vp, qf.pq false⟩
+       have hImLOk := (requirePortfolioIm_header hImL).2
+       have hImSOk := (requirePortfolioIm_header h).2
+       have hImLPost := im_after_check ⟨(qf.f false).vp, (qf.f true).vp, qf.pq false⟩
          h ⟨by omega, by omega⟩ hImLOk
        exact ⟨hImLPost, hImSOk⟩)
-
-/-- Memory-level form of `Audit.tradeOpenGuards` (the IM bounds are `TradeImOk` on the post state). -/
-def memOpenGuards (slot : UInt64) (m0 : Market) (execPrice : UInt64) (s : SvmState) (pL pS : Ptr) : Prop :=
-  m0.status = STATUS_ACTIVE ∧
-  mktOracleFresh m0 slot ∧
-  (execPrice = 0 ∨
-    (let diff := if execPrice > m0.markPrice then execPrice - m0.markPrice else m0.markPrice - execPrice
-     diff.toNat ≤ m0.markPrice.toNat * (m0.imBps - m0.mmBps).toNat / BPS_DEN.toNat)) ∧
-  TradeImOk s pL ∧ TradeImOk s pS
 
 theorem tradeCore_mode_qty_openGuards {d m pL pS args : Ptr} {s sPost : SvmState}
     (qf : QF ⟨d, m, fun x => cond x pL pS⟩)
@@ -295,7 +291,8 @@ theorem tradeCore_mode_qty_openGuards {d m pL pS args : Ptr} {s sPost : SvmState
     s.readU8 (args + TradeArgs.modeOff) ≤ 4 ∧
     0 < s.readU64 (args + TradeArgs.qtyOff) ∧
     (s.readU8 (args + TradeArgs.modeOff) = 0 →
-      memOpenGuards s.slot (Market.read s m) (s.readU64 (args + TradeArgs.execPriceOff)) sPost pL pS) := by
+      tradeOpenGuards s.slot (Market.read s m) (s.readU64 (args + TradeArgs.execPriceOff))
+        (PortfolioHeader.read sPost pL) (PortfolioHeader.read sPost pS)) := by
   have hOrig := h
   unfold tradeCore at h
   svm_symexec h 7

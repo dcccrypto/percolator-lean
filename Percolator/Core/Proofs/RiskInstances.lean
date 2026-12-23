@@ -649,7 +649,7 @@ theorem op7_open_im_gate_of_ok {c : Chain} {pid : Pubkey} {ms : List TxAccMeta} 
     exact hBound
 
 /-- Thin corollary from `tradeAuthSolvencyAndFrame_proved`: every passing Op 11 (`Trade`) mode 0
-    enforces `mktOracleFresh` and `pflTradeImOk` (`#342`) on both post-trade portfolios. -/
+    enforces `mktOracleFresh` and `PortfolioHeaderImOk` on both post-trade portfolios. -/
 theorem op11_mode0_im_gate_of_ok {c : Chain} {pid : Pubkey} {ms : List TxAccMeta} {sg : List Pubkey}
     {ix : ByteArray} (hB : AgaveTxBounds c ms sg ix) (hLive : Live c ms)
     (hPos : 0 < ix.size) (hOp : byteArrayRead ix 0 = IxOp.trade)
@@ -660,7 +660,8 @@ theorem op11_mode0_im_gate_of_ok {c : Chain} {pid : Pubkey} {ms : List TxAccMeta
       (runCore c pid ms sg ix).accts pflL.key = some pL' ∧
       (runCore c pid ms sg ix).accts pflS.key = some pS' ∧
       mktOracleFresh (Market.readBytes (c.acctOrEmpty mkt.key).data) c.slot ∧
-      pflTradeImOk pL'.data ∧ pflTradeImOk pS'.data := by
+      PortfolioHeaderImOk (PortfolioHeader.readBytes pL'.data) ∧
+      PortfolioHeaderImOk (PortfolioHeader.readBytes pS'.data) := by
   obtain ⟨dex, mkt, pflL, ownerL, pflS, ownerS, rest, _, m', pL', pS', hMs,
     _, _, _, _, _, _, _, _, _, _, _, _, _, hm', hpL', hpS', _, _, _, hOpen, _⟩ :=
     tradeAuthSolvencyAndFrame_proved c pid ms sg ix hB hLive hPos hOp hOk

@@ -34,9 +34,8 @@ private theorem mode_after_qty (s : SvmState) (sub : Ptr) (k : UInt8) (q : UInt6
     its own. The seller's inequality holds at `post`. The buyer's holds at `mid`, and at `post` too when the
     seller's check had its 320 bytes of stack at `mid`. -/
 def BothIm (buyer seller : Ptr) (post : SvmState) : Prop :=
-  ∃ (ctx slot marketId : UInt64) (mid : SvmState), TradeImOk mid buyer ∧
-    requireTradeIm seller ctx slot marketId mid = .ok () post ∧ TradeImOk post seller ∧
-    (StackRoom mid 320 → TradeImOk post buyer)
+  ∃ (ctx slot : UInt64) (mid : SvmState), ImOk mid buyer ∧ requirePortfolioIm seller ctx slot mid = .ok () post ∧
+    ImOk post seller ∧ (StackRoom mid 320 → ImOk post buyer)
 
 /-- **Compiled.** The open step of `tradeNettedCore` (stage mode `0` and the residual, then `tradeCore`). -/
 theorem nettedOpen_bothIm {d m buyer seller sub : Ptr} {rem : UInt64} {s post : SvmState} (pr : Pair seller buyer)
@@ -44,19 +43,18 @@ theorem nettedOpen_bothIm {d m buyer seller sub : Ptr} {rem : UInt64} {s post : 
       tradeCore d m buyer seller sub) s = .ok () post) : BothIm buyer seller post := by
   svm_symexec h 2
   have mode : s₂.readU8 (sub + TradeArgs.modeOff) = 0 := by rw [hs₂, hs₁, mode_after_qty]
-  obtain ⟨ctx, slot, marketId, _, mid, hL, hS⟩ := tradeCore_openImChecks mode h
-  have im := (requireTradeIm_header hL).2
-  exact ⟨ctx, slot, marketId, mid, im, hS, (requireTradeIm_header hS).2,
-    fun room => tradeIm_after_tradeCheck pr hS room im⟩
+  obtain ⟨ctx, slot, _, mid, hL, hS⟩ := tradeCore_openImChecks mode h
+  have im := (requirePortfolioIm_header hL).2
+  exact ⟨ctx, slot, mid, im, hS, (requirePortfolioIm_header hS).2, fun room => im_after_check pr hS room im⟩
 
 /-- The hand-off was the last step. The receiving portfolio `to` passed its IM check at `after`, and the handler
     freed `giver`'s slot `i` from `freed` to `post`. Either nothing ran in between and `to`'s inequality holds at
     `post`, or the IM check of `giver` ran (it paid a spread) and `to`'s inequality holds at `post` when that
     check had its 320 bytes of stack at `after`. -/
 def HandOffIm (to giver : Ptr) (post : SvmState) : Prop :=
-  ∃ (i : UInt64) (after freed : SvmState), TradeImOk after to ∧ freeLegIfEmpty giver i freed = .ok () post ∧
-    ((freed = after ∧ TradeImOk post to) ∨ ∃ ctx slot : UInt64,
-      requirePortfolioIm giver ctx slot after = .ok () freed ∧ (StackRoom after 320 → TradeImOk post to))
+  ∃ (i : UInt64) (after freed : SvmState), ImOk after to ∧ freeLegIfEmpty giver i freed = .ok () post ∧
+    ((freed = after ∧ ImOk post to) ∨ ∃ ctx slot : UInt64,
+      requirePortfolioIm giver ctx slot after = .ok () freed ∧ (StackRoom after 320 → ImOk post to))
 
 /-- **Compiled.** A hand-off step of `tradeNettedCore` (stage mode `2` or `3` and the quantity, then `tradeCore`). -/
 theorem nettedHandOff_im {d m giver to sub : Ptr} {k : UInt8} {q : UInt64} {s post : SvmState} (pr : Pair giver to)
@@ -65,12 +63,12 @@ theorem nettedHandOff_im {d m giver to sub : Ptr} {k : UInt8} {q : UInt64} {s po
   svm_symexec h 2
   have mode : s₂.readU8 (sub + TradeArgs.modeOff) = 2 ∨ s₂.readU8 (sub + TradeArgs.modeOff) = 3 := by
     rwa [hs₂, hs₁, mode_after_qty]
-  obtain ⟨ctx, slot, marketId, i, _, after, freed, hi, hTo, hGiver, hFree⟩ := tradeCore_handOffImCheck mode h
-  have im := (requireTradeIm_header hTo).2
+  obtain ⟨ctx, slot, i, _, after, freed, hi, hTo, hGiver, hFree⟩ := tradeCore_handOffImCheck mode h
+  have im := (requirePortfolioIm_header hTo).2
   refine ⟨i, after, freed, im, hFree, ?_⟩
   rcases hGiver with rfl | hGiver
-  · exact .inl ⟨rfl, tradeIm_after_free pr hi hFree im⟩
-  · exact .inr ⟨ctx, slot, hGiver, fun room => tradeIm_after_free pr hi hFree (tradeIm_after_check pr hGiver room im)⟩
+  · exact .inl ⟨rfl, im_after_free pr hi hFree im⟩
+  · exact .inr ⟨ctx, slot, hGiver, fun room => im_after_free pr hi hFree (im_after_check pr hGiver room im)⟩
 
 /-- Flip rule of a netted trade of `qty` on market id `mid` from `s` to `post`. `closeB`, `closeS` are the
     handler's entry probes, `netted` is the state after its close phase, `remS`, `remB` are its probes there.

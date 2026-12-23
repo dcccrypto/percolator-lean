@@ -317,21 +317,13 @@ theorem requirePortfolioIm_foot {p fc cur : UInt64} {s t : SvmState} (hr : 384 �
     (h : requirePortfolioIm p fc cur s = .ok () t) : SymFrame (fun _ => False) s t ∧ StackStep s t 384 := by
   foot_run h unfolding requirePortfolioIm using [checkAllLegsFreshLoop_foot]
 
-instance (p fc cur mid idx acc : UInt64) : PureOp (sumFundedPnlLoop p fc cur mid idx acc) :=
-  ⟨fun _ _ _ h => (AbstractTradeAndLiqSpecs.sumFundedPnlLoop_le h).1⟩
-
-theorem requireTradeIm_foot {p fc cur mid : UInt64} {s t : SvmState} (hr : 384 ≤ s.stackSp.toNat)
-    (h : requireTradeIm p fc cur mid s = .ok () t) : SymFrame (fun _ => False) s t ∧ StackStep s t 384 := by
-  foot_run h unfolding requireTradeIm using [checkAllLegsFreshLoop_foot]
-
 theorem tradeCore_foot {d m p q a : UInt64} {s t : SvmState} (hr : 2048 ≤ s.stackSp.toNat)
     (h : tradeCore d m p q a s = .ok () t) : SymFrame (TradeW SolventW d m p q) s t ∧ StackStep s t 2048 := by
   unfold tradeCore at h
   svm_symexec +split h using [getClockSlot_foot, checkOracleFresh, findOrAllocLegSlot_foot,
     @settleAndRefreshLeg_foot, @applyExecSpread_foot, postAdlRawAddU64_foot, deriveAdlU64_foot, legCloseCap_foot,
     computeMarginReq_foot, creditTradeFee_foot, updatePremiumEwma_foot, creditLegRaw_foot, debitLegRaw_foot,
-    requirePortfolioIm_foot, requireTradeIm_foot, sideCapAndRedU64_foot, bilateralReduceCore_foot,
-    freeLegIfEmpty_foot]
+    requirePortfolioIm_foot, sideCapAndRedU64_foot, bilateralReduceCore_foot, freeLegIfEmpty_foot]
   all_goals first | cases h | foot_done
 
 theorem tradeNettedCore_foot {d m p q a : UInt64} {s t : SvmState} (hr : 6400 ≤ s.stackSp.toNat)

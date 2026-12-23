@@ -276,21 +276,6 @@ theorem readLegBytes_eq_read_post {c : Chain} {ms : List TxAccMeta} {sg : List P
   rw [legAt_eq_readBytes_slice, legPtrAt_eq_add_off _ j hj]
   exact rb.readStructAt codec (144 + j * 104) hFit
 
-theorem pflTradeImOk_of_post {data : ByteArray} {sPost : SvmState} {p : Ptr}
-    (hHdr : PortfolioHeader.readBytes data = PortfolioHeader.read sPost p)
-    (hLegs : ∀ j : Nat, j < 8 → Impl.legAt data j = Leg.read sPost (legPtrAt p (UInt64.ofNat j)))
-    (im : TradeImOk sPost p) : pflTradeImOk data := by
-  have hGain : pflPendingGain data = pendingGain sPost p := by
-    unfold pflPendingGain pendingGain
-    refine congrArg List.sum (List.map_congr_left fun j hj => ?_)
-    unfold pendingGainAt
-    rw [hLegs j (List.mem_range.mp hj)]
-    rfl
-  unfold pflTradeImOk
-  rw [hGain]
-  simp only [hHdr]
-  exact im
-
 theorem commitTx_eq_of_inDirtyDataSlots {c : Chain} {ms : List TxAccMeta} {sg : List Pubkey}
     {ix : ByteArray} {pid : Pubkey} {n : Nat} {sPost : SvmState}
     (b : TxSlotBundle c ms sg ix pid n) {dirty : List Nat}
