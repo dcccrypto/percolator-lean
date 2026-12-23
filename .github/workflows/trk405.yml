@@ -1,7 +1,7 @@
-name: fix405-trk2
+name: fix405-trk3
 on:
   push:
-    branches: ['ci/fix405-trk2']
+    branches: ['ci/fix405-trk3']
 permissions:
   contents: read
 jobs:
@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         m:
-          - Verify.AbstractSimpleSpecs
+          - Oracles.Proofs.OracleAdapterCrankPost Oracles.Proofs.OracleAdapterCrankFrame Verify.AbstractCensorshipBounds
     steps:
       - uses: actions/checkout@v4
       - run: |
