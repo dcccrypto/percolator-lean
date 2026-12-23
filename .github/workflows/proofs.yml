@@ -1,0 +1,277 @@
+name: track-proofs
+on:
+  push:
+    branches: ['ci/track-proofs-**']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  g1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g1
+          restore-keys: |
+            lake-${{ github.ref_name }}-
+            lake-ci/track-proofs-
+      - name: Build group 1
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g1.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g1
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g1
+          path: /tmp/p.log
+  g2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g1
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g2
+          restore-keys: |
+            lake-${{ github.ref_name }}-${{ github.sha }}-g1
+            lake-${{ github.ref_name }}-
+            lake-ci/track-proofs-
+      - name: Build group 2
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g2.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g2
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g2
+          path: /tmp/p.log
+  g3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g2
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g3
+          restore-keys: |
+            lake-${{ github.ref_name }}-${{ github.sha }}-g2
+            lake-${{ github.ref_name }}-
+            lake-ci/track-proofs-
+      - name: Build group 3
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g3.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g3
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g3
+          path: /tmp/p.log
+  g4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g3
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g4
+          restore-keys: |
+            lake-${{ github.ref_name }}-${{ github.sha }}-g3
+            lake-${{ github.ref_name }}-
+            lake-ci/track-proofs-
+      - name: Build group 4
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g4.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g4
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g4
+          path: /tmp/p.log
+  g5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g4
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g5
+          restore-keys: |
+            lake-${{ github.ref_name }}-${{ github.sha }}-g4
+            lake-${{ github.ref_name }}-
+            lake-ci/track-proofs-
+      - name: Build group 5
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g5.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g5
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g5
+          path: /tmp/p.log
+  g6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g5
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Restore build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g6
+          restore-keys: |
+            lake-${{ github.ref_name }}-${{ github.sha }}-g5
+            lake-${{ github.ref_name }}-
+            lake-ci/track-proofs-
+      - name: Build group 6
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g6.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .lake
+          key: lake-${{ github.ref_name }}-${{ github.sha }}-g6
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g6
+          path: /tmp/p.log
