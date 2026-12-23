@@ -10,7 +10,9 @@
  *   GD.dup-<op>-<account>   that account aliases an earlier one
  *   GD.dup-*-forged-root    the same, with a relay root laid out in the instruction data: the source is RETIRED in the real root (977) and live in the forged one
  *   GD.<what>               wrong account or signer any caller can send
- *   GD.forged.<what>        needs Core market state no Core instruction writes (oracleAuth is written only by CreateMarket): surfnet_setAccount
+ *   GD.forged.<what>        a market whose oracleAuth is not the relay PDA, set here with surfnet_setAccount. The name is historical: real Core
+ *                           instructions reach it (resolve and close the market, create it again at the same key on a second Dex with the
+ *                           same id and another oracleAuth; needs the market keypair)
  * [<mutant id>] in a row's text is the mutant the row is for; the kills observed are in e2e/out/gd-kill-table.tsv, the mutants argued equivalent in
  * feedrelay-guards-equivalent.tsv.
  * Env: SOLANA_RPC_URL, V2_MANIFEST, FEED_RELAY_ID, FEED_RELAY_SO (optional: ELF hash row), HOME (funder = upgrade authority), OUT_JSON.

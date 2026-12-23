@@ -1,3 +1,4 @@
+L1597DUP1	1597	DUP	AccountView.requireNonDup acc PErr.aliasedAccounts	(deleted)	a3f9649d41c124ce	KILLED	gd:GD.dup-root-authority	killed by the gd run
 L1604CMP1	1604	CMP	==	!=	5813e1744cd7a2bb	KILLED	id:ID.root-fresh-path	killed by the id run
 L1604BIT1	1604	BIT	|||	&&&	cd902b3cd7bdd811	KILLED	ex:EX.guardian-one-word-0	killed by the ex run
 L1604BIT2	1604	BIT	|||	&&&	71f9eaaa3698eba5	KILLED	ex:EX.guardian-one-word-1	killed by the ex run
@@ -266,10 +267,13 @@ L2119ARI1	2119	ARI	+	-	9f4ebc910f0164d7	KILLED	id:ID.relay-init-R0	killed by the
 L2119ARI2	2119	ARI	+	-	938d3141fcc3abfe	KILLED	id:ID.relay-init-R1	killed by the id run
 L2119MUL1	2119	MUL	*	+	ca7c36fc7e399b9d	KILLED	main:F1.feed-not-ours	killed by the main run: fatal simulation failure (no FAIL row); F1.feed-not-ours is the last row that passed before it
 L2120ARI1	2120	ARI	+	-	f5237ed9dce457f8	KILLED	id:ID.relay-init-R0	killed by the id run
+L2120KEY1	2120	KEY	requireKeyEq (AccountView.keyPtr source) (cData + CfgOff.sou	(deleted)	dd7ff1ba4350072b	EQUIVALENT	-	the comparison at FR:2120 (source key == cfg.sourceAccount) is always true when it is reached. checkSourceIdentity has three callers, FR:2306 (InitRelay), FR:2371 (Push) and FR:2532 (Crank), and each has just run readSource with the same cData and source (FR:2303, 2370, 2531). readSource (FR:2009-2017) returns only through Toly's parseOracleFeed, whose first statement (Percolator/OracleAdapter.lean:410) is the same comparison, pubkeyEq(source key, cData + CfgOff.sourceAccount), and fails with 302 otherwise; allowStale does not skip it. Nothing between the two writes either operand: Push and Crank run no statement in between, InitRelay stores only the byte cfg.rootIdx (offset 346; sourceAccount is 72..104), and inside checkSourceIdentity only loads precede FR:2120 (checkRoot, idx < count). So a wrong source gets 302 from the parser on head and mutant alike, and 976 from this line is unreachable. Holds for forged cfg, source and root contents too.
 L2121ARI1	2121	ARI	+	-	a677c87f991a461e	EQUIVALENT	-	no-op: EntOff.feedAccount = 0, so `e + EntOff.feedAccount` -> `e - EntOff.feedAccount` is the same address (ELF sha256 6ac8fe…: same as the unmutated build up to reordering of independent instructions)
 L2121ARI2	2121	ARI	+	-	992f2734ced38ef9	KILLED	id:ID.relay-init-R0	killed by the id run
+L2121KEY1	2121	KEY	requireKeyEq (e + EntOff.feedAccount) (cData + CfgOff.source	(deleted)	ac60a43d52098275	KILLED	gd:GD.init-other-entry	killed by the gd run
 L2122ARI1	2122	ARI	+	-	1732a98239180f2a	KILLED	id:ID.relay-init-R0	killed by the id run
 L2122ARI2	2122	ARI	+	-	a7f26fdfa1ab894b	KILLED	id:ID.relay-init-R0	killed by the id run
+L2122KEY1	2122	KEY	requireKeyEq (e + EntOff.feedOwner) (cData + CfgOff.sourceOw	(deleted)	72203732546b71fe	KILLED	gd:GD.init-source-owner-changed	killed by the gd run
 L2125REQ1	2125	REQ	SolanaM.require (relayAcceptsType st) RErr.notPinnable	(deleted)	75d57556c467da17	EQUIVALENT	-	checkSourceIdentity relayAcceptsType (FR:2125): every caller (InitRelay FR:2284, Push FR:2359, Crank FR:2509) already refused a cfg type != Pyth before calling it
 L2126REQ1	2126	REQ	SolanaM.require ((← loadU8 e EntOff.feedType) == st) RErr.no	(deleted)	97ca748872659be4	EQUIVALENT	-	entry type pin (FR:2126): RegisterSource stores only Pyth entries (FR:2694 refuses others) and the cfg type is Pyth (FR:2125); for an entry of another type written by an older build, FR:2128 refuses with the same 976 (its feed id is zero, the cfg feed id is not)
 L2126CMP1	2126	CMP	==	!=	d476d8f8e0fd5f82	KILLED	id:ID.relay-init-R0	killed by the id run
@@ -278,6 +282,7 @@ L2127IFT1	2127	IFT	st == OracleAdapter.FEED_PYTH_V2	true	d0a1bb989403dc43	EQUIVA
 L2127CMP1	2127	CMP	==	!=	68c3b0bc0c1de475	KILLED	id:ID.init-feed-id-not-the-registered-one	killed by the id run
 L2128ARI1	2128	ARI	+	-	8712c16f46f80349	KILLED	id:ID.relay-init-R0	killed by the id run
 L2128ARI2	2128	ARI	+	-	8258ea43fbb7894d	KILLED	id:ID.relay-init-R0	killed by the id run
+L2128KEY1	2128	KEY	requireKeyEq (e + EntOff.feedId) (cData + CfgOff.sourceFeedI	(deleted)	f63ac1169f7db14b	KILLED	gd:GD.init-other-feed-id	killed by the gd run
 L2129REQ1	2129	REQ	SolanaM.require ((← loadU8 e EntOff.status) == 1) RErr.sourc	(deleted)	fad260fff1253ce2	KILLED	id:ID.push-retired-source	killed by the id run
 L2129CMP1	2129	CMP	==	!=	a9bdd3a879377195	KILLED	id:ID.relay-init-R0	killed by the id run
 L2130REQ1	2130	REQ	SolanaM.require ((← ctlState source st e) == 0) RErr.sourceD	(deleted)	001318396d4f17ac	EQUIVALENT	-	ctlState returns 0 whenever FR:2130 is reached: each of its Pyth tests (owner, length, discriminator, feed id) is implied by checks that ran before it (see L2092IFF1, L2096IFF1, L2097IFF1, L2098IFF1)
@@ -365,6 +370,12 @@ L2258REQ1	2258	REQ	SolanaM.require (n >= 6 && ix.len >= InitIx.size) Err.invali	
 L2258CMP1	2258	CMP	>=	>	b15384cc21d310c7	KILLED	id:ID.relay-init-R0	killed by the id run
 L2258CMP2	2258	CMP	>=	>	a9052045c37730b0	KILLED	id:ID.relay-init-R0	killed by the id run
 L2258LOG1	2258	LOG	&&	||	e69b59904b4bfe41	INVALID	-	lean-svm: iants.FML2258LOG1.dispatch: Companions.Variants.FML2258LOG1.handleInitRelay: LeanSVM.CPI.zeroWords: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v8 + 0], v6, LeanSVM.Compiler.SpillVal.unknown 
+L2264DUP1	2264	DUP	requireNonDup cfg	pure ()	26943025ad4c6f8d	EQUIVALENT	-	`cfg` is account 0 of InitRelay, and account 0 is never a duplicate, so requireNonDup always passes. The runtime marks an account as a duplicate only when an EARLIER account of the same instruction has the same key: it records for each key the first index that uses it (agave 4.3.2 program-runtime invoke_context.rs:566-580, top level; :358-407, CPI), is_instruction_account_duplicate returns None when that first index is the account's own index (transaction-context instruction.rs:167-183), and the serializer then writes 0xFF, the marker the guard asks for (serialization.rs:264-274, 559-560). For index 0 the first index is always 0. The byte read is really account 0's marker because FR:2258 (n >= 6) runs first and refuses a call without accounts.
+L2264DUP2	2264	DUP	requireNonDup percProg	pure ()	9f54c3a187cb298d	KILLED	gd:GD.dup-init-percolator	killed by the gd run
+L2264DUP3	2264	DUP	requireNonDup source	pure ()	7950111d3b8bc5b9	KILLED	gd:GD.dup-init-source	killed by the gd run
+L2264DUP4	2264	DUP	requireNonDup guardian	pure ()	08916b53fb4e0ad7	KILLED	gd:GD.dup-init-guardian	killed by the gd run
+L2265DUP1	2265	DUP	requireNonDup slot4	pure ()	303f5924006e8a1b	KILLED	gd:GD.dup-init-feed	killed by the gd run
+L2265DUP2	2265	DUP	requireNonDup root	pure ()	71f0582751477b51	KILLED	gd:GD.dup-init-root	killed by the gd run
 L2266REQ1	2266	REQ	SolanaM.require (← AccountView.isSigner cfg) Err.missingRequ	(deleted)	4d8b76daf2a35fda	KILLED	id:ID.init-cfg-not-signer	killed by the id run
 L2267REQ1	2267	REQ	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAc	(deleted)	71a724bd89ed6555	KILLED	id:ID.init-cfg-readonly	killed by the id run
 L2268REQ1	2268	REQ	SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progI	(deleted)	56a5b427d1c3d52e	KILLED	id:ID.init-cfg-not-relay-owned	killed by the id run
@@ -437,12 +448,17 @@ L2330CMP1	2330	CMP	==	!=	fbccd2bddae912e7	KILLED	id:ID.relay-init-mode1	killed b
 L2331REQ1	2331	REQ	SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_AC	(deleted)	6fd93b1993cdb343	KILLED	id:ID.forged.init1-market-not-active	killed by the id run
 L2331CMP1	2331	CMP	==	!=	919490935f0dcbf2	KILLED	id:ID.relay-init-mode1	killed by the id run
 L2332ARI1	2332	ARI	+	-	163e07f1da87f066	KILLED	id:ID.relay-init-mode1	killed by the id run
+L2332PDA1	2332	PDA	verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) pdaBump progId 	(deleted)	b7492b9e8e52e94e	KILLED	gd:GD.init1-not-the-oracle-auth	killed by the gd run
 L2333REQ1	2333	REQ	SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktO	(deleted)	eea6764aea9fbcc1	KILLED	id:ID.init1-min-fund-dt-0	killed by the id run
 L2334REQ1	2334	REQ	SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) >= 2) R	(deleted)	debbeebfd109f772	KILLED	id:ID.init1-max-move-1	killed by the id run
 L2334CMP1	2334	CMP	>=	>	a5ec7f197f41f161	KILLED	id:ID.init1-min-bounds-land	killed by the id run
 L2335ARI1	2335	ARI	+	-	1eedaea86a80ed9d	INVALID	-	lean-svm: Variants.FML2335ARI1.dispatch: Companions.Variants.FML2335ARI1.handleInitRelay: LeanSVM.pubkeyCopy: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v0 + 0], v2, LeanSVM.Compiler.SpillVal.unknown 
 L2349REQ1	2349	REQ	SolanaM.require (n >= 4) Err.notEnoughAccountKeys	(deleted)	56118a03794317c1	INVALID	-	lean-svm: rypoint': Companions.Variants.FML2349REQ1.dispatch: Companions.Variants.FML2349REQ1.handlePush: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v596 + 0], v101, LeanSVM.Compiler.SpillVal.unknown 
 L2349CMP1	2349	CMP	>=	>	5cd4f9c5db58f4b6	KILLED	id:ID.push-entry0	killed by the id run
+L2353DUP1	2353	DUP	requireNonDup cfg	pure ()	e44f5d0f6d82faea	EQUIVALENT	-	`cfg` is account 0 of Push, and account 0 is never a duplicate, so requireNonDup always passes. The runtime marks an account as a duplicate only when an EARLIER account of the same instruction has the same key: it records for each key the first index that uses it (agave 4.3.2 program-runtime invoke_context.rs:566-580, top level; :358-407, CPI), is_instruction_account_duplicate returns None when that first index is the account's own index (transaction-context instruction.rs:167-183), and the serializer then writes 0xFF, the marker the guard asks for (serialization.rs:264-274, 559-560). For index 0 the first index is always 0. The byte read is really account 0's marker because FR:2349 (n >= 4) runs first and refuses a call without accounts.
+L2353DUP2	2353	DUP	requireNonDup feed	pure ()	9a85df15aefbc4a3	KILLED	gd:GD.dup-push-feed	killed by the gd run
+L2353DUP3	2353	DUP	requireNonDup source	pure ()	e37e2e06c66014dc	KILLED	gd:GD.dup-push-source	killed by the gd run
+L2353DUP4	2353	DUP	requireNonDup root	pure ()	aed582cbff6a81ca	KILLED	gd:GD.dup-push-forged-root	killed by the gd run
 L2354REQ1	2354	REQ	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAc	(deleted)	409823d077900b25	KILLED	id:ID.push-cfg-readonly	killed by the id run
 L2355REQ1	2355	REQ	SolanaM.require (← AccountView.isWritable feed) Err.invalidA	(deleted)	2e1b73e3913d6b41	KILLED	id:ID.push-feed-readonly	killed by the id run
 L2356GRD1	2356	GRD	checkCfg cfg progId	(deleted)	b8e3b4145b255c92	KILLED	main:VER1.v2-cfg-refused	killed by the main run
@@ -452,6 +468,7 @@ L2360CMP1	2360	CMP	==	!=	9b4a23ff2ad0f539	KILLED	id:ID.push-entry0	killed by the
 L2362REQ1	2362	REQ	SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.hal	(deleted)	8ed9e08c0089d00f	KILLED	id:ID.push-halted	killed by the id run
 L2362CMP1	2362	CMP	==	!=	c8c7a80482309b2d	KILLED	id:ID.push-entry0	killed by the id run
 L2363ARI1	2363	ARI	+	-	5ee28cd1f853bcb3	KILLED	id:ID.push-entry0	killed by the id run
+L2363KEY1	2363	KEY	requireKeyEq (AccountView.keyPtr feed) (cData + CfgOff.feed)	(deleted)	eb0510d78eeb1b43	KILLED	gd:GD.push-other-relays-feed	killed by the gd run
 L2364REQ1	2364	REQ	SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) prog	(deleted)	dc59369b5ff3a3c5	KILLED	id:ID.forged.push-feed-foreign-owner	killed by the id run
 L2365REQ1	2365	REQ	SolanaM.require ((← AccountView.dataLen feed) == OracleAdapt	(deleted)	b0af1839c14516ef	KILLED	id:ID.forged.push-feed-wrong-size	killed by the id run
 L2365CMP1	2365	CMP	==	!=	69c9536f14e32834	KILLED	id:ID.push-entry0	killed by the id run
@@ -468,10 +485,13 @@ L2387REQ1	2387	REQ	SolanaM.require (n >= 2 && ix.len >= 2) Err.invalidInstructi	
 L2387CMP1	2387	CMP	>=	>	1e3c8b2358083d27	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
 L2387CMP2	2387	CMP	>=	>	ecac09cb1a39216d	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
 L2387LOG1	2387	LOG	&&	||	21808c5d3890e6c8	KILLED	id:ID.halt-ix-too-short	killed by the id run
+L2389DUP1	2389	DUP	requireNonDup cfg	pure ()	56e4d7482ba774f9	EQUIVALENT	-	`cfg` is account 0 of SetHalt, and account 0 is never a duplicate, so requireNonDup always passes. The runtime marks an account as a duplicate only when an EARLIER account of the same instruction has the same key: it records for each key the first index that uses it (agave 4.3.2 program-runtime invoke_context.rs:566-580, top level; :358-407, CPI), is_instruction_account_duplicate returns None when that first index is the account's own index (transaction-context instruction.rs:167-183), and the serializer then writes 0xFF, the marker the guard asks for (serialization.rs:264-274, 559-560). For index 0 the first index is always 0. The byte read is really account 0's marker because FR:2387 (n >= 2) runs first and refuses a call without accounts.
+L2389DUP2	2389	DUP	requireNonDup guardian	pure ()	af6214d6a39457fa	KILLED	gd:GD.dup-halt-guardian	killed by the gd run
 L2390REQ1	2390	REQ	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAc	(deleted)	a4f77cb81effe504	KILLED	id:ID.halt-cfg-readonly	killed by the id run
 L2391GRD1	2391	GRD	checkCfg cfg progId	(deleted)	6642bb8120a923e1	KILLED	id:ID.halt-cfg-foreign-owner	killed by the id run
 L2393REQ1	2393	REQ	SolanaM.require (← AccountView.isSigner guardian) Err.missin	(deleted)	2e4b0da8847855ac	KILLED	id:ID.halt-guardian-not-signer	killed by the id run
 L2394ARI1	2394	ARI	+	-	95ad8df015ae5639	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
+L2394KEY1	2394	KEY	requireKeyEq (AccountView.keyPtr guardian) (cData + CfgOff.g	(deleted)	f80b0aba2ca85335	KILLED	gd:GD.halt-stranger	killed by the gd run
 L2396REQ1	2396	REQ	SolanaM.require (h <= 1) RErr.badParams	(deleted)	9352c5c8e2c8ae6b	KILLED	id:ID.halt-value-2	killed by the id run
 L2396CMP1	2396	CMP	<=	<	38b7c450fbd6fff1	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
 L2405ARI1	2405	ARI	+	-	f9cfe7d4b4826552	KILLED	id:ID.crank-baseline	killed by the id run
@@ -609,6 +629,12 @@ L2492ARI5	2492	ARI	+	-	35c38847a6060593	KILLED	cm:CM.carry-lt-frac-gt	killed by 
 L2492ARI6	2492	ARI	-	+	f22754833576b8c1	KILLED	cm:CM.carry-lt-frac-gt	killed by the cm run
 L2496REQ1	2496	REQ	SolanaM.require (n >= 6) Err.notEnoughAccountKeys	(deleted)	6f92948c2690fead	INVALID	-	lean-svm: nts.FML2496REQ1.dispatch: Companions.Variants.FML2496REQ1.handleCrank: Companions.Variants.FML2496REQ1.cpiUpdateOracle: unsafe syscall sol_invoke_signed_c: LeanSVM.Compiler.SpillVal.unknown, 16 bytes 
 L2496CMP1	2496	CMP	>=	>	bee5c97fd3a9c2e1	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
+L2502DUP1	2502	DUP	requireNonDup cfg	pure ()	d87c794c90df7fa8	EQUIVALENT	-	`cfg` is account 0 of Crank, and account 0 is never a duplicate, so requireNonDup always passes. The runtime marks an account as a duplicate only when an EARLIER account of the same instruction has the same key: it records for each key the first index that uses it (agave 4.3.2 program-runtime invoke_context.rs:566-580, top level; :358-407, CPI), is_instruction_account_duplicate returns None when that first index is the account's own index (transaction-context instruction.rs:167-183), and the serializer then writes 0xFF, the marker the guard asks for (serialization.rs:264-274, 559-560). For index 0 the first index is always 0. The byte read is really account 0's marker because FR:2496 (n >= 6) runs first and refuses a call without accounts.
+L2502DUP2	2502	DUP	requireNonDup mkt	pure ()	a3847c0e5a623b70	KILLED	gd:GD.dup-crank-market	killed by the gd run
+L2502DUP3	2502	DUP	requireNonDup source	pure ()	f8282ead70ed59d8	KILLED	gd:GD.dup-crank-source	killed by the gd run
+L2502DUP4	2502	DUP	requireNonDup relayPda	pure ()	de8440df8f141b87	KILLED	gd:GD.dup-crank-relay-pda	killed by the gd run
+L2503DUP1	2503	DUP	requireNonDup percProg	pure ()	aeb055c0980f66e4	KILLED	gd:GD.dup-crank-percolator	killed by the gd run
+L2503DUP2	2503	DUP	requireNonDup root	pure ()	85a2d1a2e1e5ca5c	KILLED	gd:GD.dup-crank-forged-root	killed by the gd run
 L2504REQ1	2504	REQ	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAc	(deleted)	6f6b8383b763f3ff	KILLED	id:ID.crank-cfg-readonly	killed by the id run
 L2505REQ1	2505	REQ	SolanaM.require (← AccountView.isWritable mkt) Err.invalidAc	(deleted)	98af2df1304738aa	KILLED	id:ID.crank-market-readonly	killed by the id run
 L2506GRD1	2506	GRD	checkCfg cfg progId	(deleted)	b64b4f346d2c545c	KILLED	ex:EX.crank-uninitialised-cfg	killed by the ex run
@@ -618,7 +644,9 @@ L2510CMP1	2510	CMP	==	!=	93a2948ae3d5fad5	KILLED	id:ID.crank-wound-down-market-h
 L2511REQ1	2511	REQ	SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.hal	(deleted)	3fc3053499bb6689	KILLED	id:ID.crank-halted	killed by the id run
 L2511CMP1	2511	CMP	==	!=	f747af3905377052	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
 L2512ARI1	2512	ARI	+	-	8e0e37a6b3ef79b7	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
+L2512KEY1	2512	KEY	requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.p	(deleted)	66e79873e3340b5e	KILLED	gd:GD.crank-other-program	killed by the gd run
 L2513ARI1	2513	ARI	+	-	4e094d201932bbdd	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
+L2513KEY1	2513	KEY	requireKeyEq (AccountView.keyPtr mkt) (cData + CfgOff.market	(deleted)	3807775f253380d8	KILLED	gd:GD.crank-second-dex-market	killed by the gd run
 L2514REQ1	2514	REQ	SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (Acco	(deleted)	ce85beb0bae5bd9f	KILLED	id:ID.forged.crank-market-foreign-owner	killed by the id run
 L2515REQ1	2515	REQ	SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size)	(deleted)	6f6d969a04b8c876	KILLED	id:ID.forged.crank-market-wrong-size	killed by the id run
 L2515CMP1	2515	CMP	==	!=	91ecb51136e40643	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
@@ -628,7 +656,9 @@ L2518REQ1	2518	REQ	SolanaM.require ((← loadU64 mData MktOff.marketId) == (← 
 L2518CMP1	2518	CMP	==	!=	9e3e1c5e88288a03	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
 L2519REQ1	2519	REQ	SolanaM.require (!(← AccountView.isSigner relayPda)) RErr.ba	(deleted)	6429c821b9ba1310	EQUIVALENT	-	FR:2519 refuses a signing relayPda with badPda 967 and FR:2520 verifyPda3 would refuse it with the same code; verifyPda3 does not test off-curve and the bump is caller-chosen, so the argument is: a signer flag on that account needs the key's secret or a CPI signature by this program (a FeedRelay self-CPI), and the relay never CPIs into itself (its CPIs carry 2 accounts, Crank needs 6 distinct), so the guard cannot fire on a real transaction
 L2519NEG1	2519	NEG	!	(deleted)	726d0ca8f011d644	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
+L2520PDA1	2520	PDA	verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) (← loadU8 cData	(deleted)	73a53ab568129237	KILLED	gd:GD.forged.crank-relay-pda-is-only-the-oracle-auth	killed by the gd run
 L2522ARI1	2522	ARI	+	-	ddbc3ee60fcccda6	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
+L2522KEY1	2522	KEY	requireKeyEq (mData + MktOff.oracleAuth) (AccountView.keyPtr	(deleted)	2a728808a2226bc9	KILLED	gd:GD.forged.crank-relay-pda-is-not-the-oracle-auth	killed by the gd run
 L2526IFF1	2526	IFF	status != STATUS_ACTIVE	false	30239c10b29fa943	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
 L2526IFT1	2526	IFT	status != STATUS_ACTIVE	true	6d84265ae3a254f4	KILLED	id:ID.crank-wide-conf	killed by the id run
 L2526CMP1	2526	CMP	!=	==	7fc8851b536c539b	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run
@@ -770,6 +800,12 @@ L2639REQ1	2639	REQ	SolanaM.require (n >= 5 && ix.len >= RootIx.size) Err.invali	
 L2639CMP1	2639	CMP	>=	>	3253a702a2ecd51d	KILLED	id:ID.root-fresh-path	killed by the id run
 L2639CMP2	2639	CMP	>=	>	839d1538e33b5577	KILLED	id:ID.root-fresh-path	killed by the id run
 L2639LOG1	2639	LOG	&&	||	683c27808f98cebc	INVALID	-	lean-svm: ts.FML2639LOG1.dispatch: Companions.Variants.FML2639LOG1.handleInitRoot: Companions.Variants.FML2639LOG1.rootSystemCpi: unsafe syscall sol_invoke_signed_c: LeanSVM.Compiler.SpillVal.unknown, 16 bytes 
+L2644DUP1	2644	DUP	requireNonDup root	pure ()	b56af54f1ef8b957	EQUIVALENT	-	`root` is account 0 of InitRoot, and account 0 is never a duplicate, so requireNonDup always passes. The runtime marks an account as a duplicate only when an EARLIER account of the same instruction has the same key: it records for each key the first index that uses it (agave 4.3.2 program-runtime invoke_context.rs:566-580, top level; :358-407, CPI), is_instruction_account_duplicate returns None when that first index is the account's own index (transaction-context instruction.rs:167-183), and the serializer then writes 0xFF, the marker the guard asks for (serialization.rs:264-274, 559-560). For index 0 the first index is always 0. The byte read is really account 0's marker because FR:2639 (n >= 5) runs first and refuses a call without accounts.
+L2644DUP2	2644	DUP	requireNonDup auth	pure ()	82ec91d9cf89ad2b	KILLED	gd:GD.dup-root-authority	killed by the gd run
+L2644DUP3	2644	DUP	requireNonDup sysProg	pure ()	9fae36cd25666266	KILLED	gd:GD.dup-root-system-program	killed by the gd run
+L2644DUP4	2644	DUP	requireNonDup progAcc	pure ()	bdd879c0a763400e	KILLED	gd:GD.dup-root-program	killed by the gd run
+L2644DUP5	2644	DUP	requireNonDup pdata	pure ()	bc30548ef5d54f06	KILLED	gd:GD.dup-root-programdata	killed by the gd run
+L2645PDA1	2645	PDA	requireUpgradeAuthority progAcc pdata auth progId	(deleted)	dba71c4aa69d2bc1	KILLED	gd:GD.root-stranger	killed by the gd run
 L2647REQ1	2647	REQ	SolanaM.require (!(← keyIsZero (ix.ptr + RootIx.registrar)))	(deleted)	388249da99524fd8	KILLED	id:ID.root-zero-registrar	killed by the id run
 L2647NEG1	2647	NEG	!	(deleted)	d478ef81f1f77f89	KILLED	id:ID.root-fresh-path	killed by the id run
 L2647ARI1	2647	ARI	+	-	0024f98b209617ba	KILLED	id:ID.root-zero-registrar	killed by the id run
@@ -790,9 +826,13 @@ L2675REQ1	2675	REQ	SolanaM.require (n >= 3 && ix.len >= 5) Err.invalidInstructi	
 L2675CMP1	2675	CMP	>=	>	d5c3a7749cd2d0b4	KILLED	id:ID.reg-root-readonly	killed by the id run
 L2675CMP2	2675	CMP	>=	>	3d16023fd3263ec5	KILLED	id:ID.reg-root-readonly	killed by the id run
 L2675LOG1	2675	LOG	&&	||	0a01eed98873c689	KILLED	id:ID.reg-ix-too-short	killed by the id run
+L2678DUP1	2678	DUP	requireNonDup root	pure ()	591dfa174e8455f0	EQUIVALENT	-	`root` is account 0 of RegisterSource, and account 0 is never a duplicate, so requireNonDup always passes. The runtime marks an account as a duplicate only when an EARLIER account of the same instruction has the same key: it records for each key the first index that uses it (agave 4.3.2 program-runtime invoke_context.rs:566-580, top level; :358-407, CPI), is_instruction_account_duplicate returns None when that first index is the account's own index (transaction-context instruction.rs:167-183), and the serializer then writes 0xFF, the marker the guard asks for (serialization.rs:264-274, 559-560). For index 0 the first index is always 0. The byte read is really account 0's marker because FR:2675 (n >= 3) runs first and refuses a call without accounts.
+L2678DUP2	2678	DUP	requireNonDup registrar	pure ()	d97cd3e0d7f7dca9	KILLED	gd:GD.dup-reg-registrar	killed by the gd run
+L2678DUP3	2678	DUP	requireNonDup feed	pure ()	710e272f0987d30a	KILLED	gd:GD.dup-reg-source	killed by the gd run
 L2679REQ1	2679	REQ	SolanaM.require (← AccountView.isWritable root) Err.invalidA	(deleted)	73ee3e7359e814dd	KILLED	id:ID.reg-root-readonly	killed by the id run
 L2681REQ1	2681	REQ	SolanaM.require (← AccountView.isSigner registrar) RErr.notR	(deleted)	fcd8fec1260fa686	KILLED	id:ID.reg-registrar-not-signer	killed by the id run
 L2682ARI1	2682	ARI	+	-	4948a50bc1f24c88	KILLED	id:ID.reg-unknown-type	killed by the id run
+L2682KEY1	2682	KEY	requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.reg	(deleted)	3c443e356eecc204	KILLED	gd:GD.reg-stranger	killed by the gd run
 L2684REQ1	2684	REQ	SolanaM.require (count < ROOT_MAX) RErr.badRoot	(deleted)	af34e185f65ac4cc	INVALID	-	lean-svm: .FML2684REQ1.dispatch: Companions.Variants.FML2684REQ1.handleRegisterSource: LeanSVM.CPI.zeroWords: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v8 + 0], v6, LeanSVM.Compiler.SpillVal.unknown 
 L2684CMP1	2684	CMP	<	<=	dd3b4a251e43d30a	KILLED	id:ID.reg-root-full	killed by the id run
 L2688IFF1	2688	IFF	ftype == OracleAdapter.FEED_PYTH_V2	false	7f69963bd9768839	KILLED	id:ID.reg-wrong-owner	killed by the id run
@@ -807,9 +847,9 @@ L2690CMP1	2690	CMP	==	!=	4d3486962cf5dad5	KILLED	id:ID.reg-unknown-type	killed b
 L2692REQ1	2692	REQ	SolanaM.require (ownerOff != 0) RErr.badParams	(deleted)	44663101b2afab04	KILLED	id:ID.reg-unknown-type	killed by the id run
 L2692CMP1	2692	CMP	!=	==	6bb5144f8ac23d4e	KILLED	id:ID.reg-unknown-type	killed by the id run
 L2694REQ1	2694	REQ	SolanaM.require (relayAcceptsType ftype) RErr.notPinnable	(deleted)	089b3b7771b320b2	KILLED	id:ID.reg-chainlink	killed by the id run
-L2695REQ1	2695	REQ	SolanaM.require (!(← keyIsZero (g + ownerOff))) RErr.badRoot	(deleted)	93c52d3f3218be6c	EQUIVALENT	-	with ownerPyth set the test passes on head too; with ownerPyth zero, FR:2696 then needs a System-owned source and System-owned data is at most an 80-byte durable-nonce state, below PythOff.minSize (133), so FR:2705 refuses with the same badRoot 975 (ARI1 reads the root key at g-80, never zero, = test removed)
+L2695REQ1	2695	REQ	SolanaM.require (!(← keyIsZero (g + ownerOff))) RErr.badRoot	(deleted)	93c52d3f3218be6c	EQUIVALENT	-	with ownerPyth set the test passes on head too; with ownerPyth zero, FR:2696 then needs a System-owned source and System-owned data is either all zero (any length) or an 80-byte durable-nonce state (not all zero), so FR:2704 (length below PythOff.minSize 133) or FR:2705 (zero data is not DISC_PYTH_V2) refuses with the same badRoot 975 (ARI1 reads the root key at g-80, never zero, = test removed)
 L2695NEG1	2695	NEG	!	(deleted)	a07b882e8d690184	KILLED	id:ID.reg-keypair-pyth	killed by the id run
-L2695ARI1	2695	ARI	+	-	5166c4f2a605fcaa	EQUIVALENT	-	with ownerPyth set the test passes on head too; with ownerPyth zero, FR:2696 then needs a System-owned source and System-owned data is all zero, so FR:2705 refuses with the same badRoot 975 (ARI1 reads the root key at g-80, never zero, = test removed)
+L2695ARI1	2695	ARI	+	-	5166c4f2a605fcaa	EQUIVALENT	-	with ownerPyth set the test passes on head too; with ownerPyth zero, FR:2696 then needs a System-owned source and System-owned data is either all zero (any length) or an 80-byte durable-nonce state (not all zero), so FR:2704 (length below PythOff.minSize 133) or FR:2705 (zero data is not DISC_PYTH_V2) refuses with the same badRoot 975 (ARI1 reads the root key at g-80, never zero, = test removed)
 L2696REQ1	2696	REQ	SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) (g +	(deleted)	928684bb8565952b	KILLED	id:ID.reg-wrong-owner	killed by the id run
 L2696ARI1	2696	ARI	+	-	ac2da84300ae2b21	KILLED	id:ID.reg-keypair-pyth	killed by the id run
 L2697ARI1	2697	ARI	+	-	4327f683ae65bfbf	INVALID	-	lean-svm: .FML2697ARI1.dispatch: Companions.Variants.FML2697ARI1.handleRegisterSource: LeanSVM.CPI.zeroWords: unsafe destination:   store.LeanSVM.SBPF.MemSize.b8 [v8 + 0], v6, LeanSVM.Compiler.SpillVal.unknown 
@@ -834,6 +874,7 @@ L2709REQ1	2709	REQ	SolanaM.require (!(← keyIsZero (g + RootOff.pythPushProg)))
 L2709NEG1	2709	NEG	!	(deleted)	53c52afd05c505f8	KILLED	id:ID.register-src0	killed by the id run
 L2709ARI1	2709	ARI	+	-	00042989af981019	KILLED	id:ID.forged.reg-push-program-zero	killed by the id run
 L2711ARI1	2711	ARI	+	-	86642a52674c71b5	KILLED	id:ID.register-src0	killed by the id run
+L2711PDA1	2711	PDA	verifyPushPda shard fid (← loadU8 ix.ptr 4) (g + RootOff.pyt	(deleted)	8dc5899c27d8e283	KILLED	gd:GD.reg-keypair-pyth	killed by the gd run
 L2712ARI1	2712	ARI	+	-	904a80b4b11c5012	KILLED	id:ID.register-src0	killed by the id run
 L2714IFF1	2714	IFF	ftype == OracleAdapter.FEED_CHAINLINK	false	8786aa4014830e61	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
 L2714IFT1	2714	IFT	ftype == OracleAdapter.FEED_CHAINLINK	true	3aba4a4c241c0d20	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
@@ -862,9 +903,12 @@ L2736REQ1	2736	REQ	SolanaM.require (n >= 2 && ix.len >= 2) Err.invalidInstructi	
 L2736CMP1	2736	CMP	>=	>	547bbadd5a03c86a	KILLED	id:ID.retire-root-readonly	killed by the id run
 L2736CMP2	2736	CMP	>=	>	fef4bd9fc1cc2adf	KILLED	id:ID.retire-root-readonly	killed by the id run
 L2736LOG1	2736	LOG	&&	||	b36c08821d414994	KILLED	id:ID.retire-ix-too-short	killed by the id run
+L2738DUP1	2738	DUP	requireNonDup root	pure ()	bb7296444115904a	EQUIVALENT	-	`root` is account 0 of RetireSource, and account 0 is never a duplicate, so requireNonDup always passes. The runtime marks an account as a duplicate only when an EARLIER account of the same instruction has the same key: it records for each key the first index that uses it (agave 4.3.2 program-runtime invoke_context.rs:566-580, top level; :358-407, CPI), is_instruction_account_duplicate returns None when that first index is the account's own index (transaction-context instruction.rs:167-183), and the serializer then writes 0xFF, the marker the guard asks for (serialization.rs:264-274, 559-560). For index 0 the first index is always 0. The byte read is really account 0's marker because FR:2736 (n >= 2) runs first and refuses a call without accounts.
+L2738DUP2	2738	DUP	requireNonDup registrar	pure ()	f064fb432382087e	KILLED	gd:GD.dup-retire-registrar	killed by the gd run
 L2739REQ1	2739	REQ	SolanaM.require (← AccountView.isWritable root) Err.invalidA	(deleted)	8a62ceacea3da299	KILLED	id:ID.retire-root-readonly	killed by the id run
 L2741REQ1	2741	REQ	SolanaM.require (← AccountView.isSigner registrar) RErr.notR	(deleted)	25a3eaf92c7142df	KILLED	id:ID.retire-registrar-not-signer	killed by the id run
 L2742ARI1	2742	ARI	+	-	a519e65153ca5e13	KILLED	id:ID.retire-idx-255	killed by the id run
+L2742KEY1	2742	KEY	requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.reg	(deleted)	f188c2632e1c501b	KILLED	gd:GD.retire-stranger	killed by the gd run
 L2744REQ1	2744	REQ	SolanaM.require (idx < (← loadU64 g RootOff.count)) RErr.bad	(deleted)	e8af94db6575193e	KILLED	id:ID.retire-idx-255	killed by the id run
 L2744CMP1	2744	CMP	<	<=	ab90d8e7ecc31c37	KILLED	id:ID.retire-idx-at-count	killed by the id run
 L2745ARI1	2745	ARI	+	-	a1ace9ec46334ae4	INVALID	-	lean-svm: t': Companions.Variants.FML2745ARI1.dispatch: Companions.Variants.FML2745ARI1.handleRetireSource: unsafe destination:   store.LeanSVM.SBPF.MemSize.b1 [v53 + 0], v58, LeanSVM.Compiler.SpillVal.unknown 
