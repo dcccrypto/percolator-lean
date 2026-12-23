@@ -51,7 +51,7 @@ Technical reference for `percolator-lean` (the shared [`Percolator/Layout.lean`]
 
 ## 2. Core Account Layouts & Byte Offsets (`Percolator/Layout.lean`)
 
-All core structs are declared with `svm_struct` in [`Percolator/Layout.lean`](Percolator/Layout.lean) (`Dex` [`#L113` (`Dex`)](Percolator/Layout.lean#L113), `Market` [`#L132` (`Market`)](Percolator/Layout.lean#L132), `PortfolioHeader` [`#L179` (`PortfolioHeader`)](Percolator/Layout.lean#L179), `Leg` [`#L192` (`Leg`)](Percolator/Layout.lean#L192)), are 8-byte aligned, and are checked at compile time by [`Percolator.layout_sizes_valid`](Percolator/Layout.lean#L402). Fields marked *(reserved)* below keep their offsets in the layout but are never written by the typed core.
+All core structs are declared with `svm_struct` in [`Percolator/Layout.lean`](Percolator/Layout.lean) (`Dex` [`#L112` (`Dex`)](Percolator/Layout.lean#L112), `Market` [`#L131` (`Market`)](Percolator/Layout.lean#L131), `PortfolioHeader` [`#L178` (`PortfolioHeader`)](Percolator/Layout.lean#L178), `Leg` [`#L191` (`Leg`)](Percolator/Layout.lean#L191)), are 8-byte aligned, and are checked at compile time by [`Percolator.layout_sizes_valid`](Percolator/Layout.lean#L401). Fields marked *(reserved)* below keep their offsets in the layout but are never written by the typed core.
 
 ### `Dex` — `136` bytes (`DexOff`, magic `"PDEX"`)
 

@@ -167,8 +167,7 @@ def clampedStepNat (oldP targetP maxMoveBps : Nat) : Nat × Nat :=
     let step := min (oldP - targetP) maxAllowed
     if oldP > step then (oldP - step, step) else (1, oldP - 1)
 
-/-- Funding of one crank in K units (`K_SCALE = 10_000` per price atom). -/
-def clampedFundingNat (oldP step maxMoveBps fundBps : Nat) : Nat :=
+def clampedFundingNat (oldP step maxMoveBps fundBps : Nat) : Nat := -- in K units (10_000 per price atom)
   let maxAllowed := (oldP * maxMoveBps) / 10_000
   let remBudgetK := (maxAllowed - step) * 10_000
   min (oldP * fundBps) remBudgetK
@@ -648,8 +647,7 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
     on `SvmState` against `Program.handleUpdateOracle` in `Refinement.lean` — zero copy-paste drift!):
     - Empty market (`isEmpty = true`): 1-slot instant snap `(feedPrice, 0, 0)`.
     - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (`rawMaxMove >>> 1`) + clamped
-      step + residual bounded premium funding, in K units like Core's op 4
-      (`diff * K_SCALE + fundK ≤ ⌊oldP * effMaxMove / 10000⌋ * K_SCALE`). -/
+      step + residual bounded premium funding (`diff * K_SCALE + fundK ≤ ⌊oldP * effMaxMove / 10000⌋ * K_SCALE`, K units as in Core). -/
 @[inline] def computeCrankStep
     (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) :
     SolanaM (UInt64 × UInt8 × UInt64) := do
@@ -675,8 +673,7 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
       let maxFundDelta ←
         if dtCap == 0 then pure 0
         else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN_K
-      let remBudgetK ← checkedMul64 remBudget K_SCALE
-      let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
+      let remBudgetK ← checkedMul64 remBudget K_SCALE; let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
       let rawF ← mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
       let f := if rawF < fundCap then rawF else fundCap
       if f == 0 then pure (0, 0)
