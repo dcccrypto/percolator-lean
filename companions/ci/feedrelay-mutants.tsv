@@ -465,15 +465,15 @@ L2374REQ1	2374	REQ	SolanaM.require (c <= maxC) RErr.wideConf	(deleted)	c358e247c
 L2374CMP1	2374	CMP	<=	<	1afef00407d5c4b8	KILLED	id:ID.push-conf-at-limit	killed by the id run
 L2379DRP1	2379	DRP	checkedAdd64 (← loadU64 cData CfgOff.pushCount) 1	pure (← loadU64 cData CfgOff.pushCount)	3b7b0f87a761fd74	KILLED	main:P1.push-writes-source-exactly	killed by the main run
 L2387REQ1	2387	REQ	SolanaM.require (n >= 2 && ix.len >= 2) Err.invalidInstructi	(deleted)	6e091df9e19349ce	KILLED	id:ID.halt-ix-too-short	killed by the id run
-L2387CMP1	2387	CMP	>=	>	1e3c8b2358083d27	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
-L2387CMP2	2387	CMP	>=	>	ecac09cb1a39216d	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
+L2387CMP1	2387	CMP	>=	>	1e3c8b2358083d27	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
+L2387CMP2	2387	CMP	>=	>	ecac09cb1a39216d	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
 L2387LOG1	2387	LOG	&&	||	21808c5d3890e6c8	KILLED	id:ID.halt-ix-too-short	killed by the id run
 L2390REQ1	2390	REQ	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAc	(deleted)	a4f77cb81effe504	KILLED	id:ID.halt-cfg-readonly	killed by the id run
 L2391GRD1	2391	GRD	checkCfg cfg progId	(deleted)	6642bb8120a923e1	KILLED	id:ID.halt-cfg-foreign-owner	killed by the id run
 L2393REQ1	2393	REQ	SolanaM.require (← AccountView.isSigner guardian) Err.missin	(deleted)	2e4b0da8847855ac	KILLED	id:ID.halt-guardian-not-signer	killed by the id run
-L2394ARI1	2394	ARI	+	-	95ad8df015ae5639	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
+L2394ARI1	2394	ARI	+	-	95ad8df015ae5639	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
 L2396REQ1	2396	REQ	SolanaM.require (h <= 1) RErr.badParams	(deleted)	9352c5c8e2c8ae6b	KILLED	id:ID.halt-value-2	killed by the id run
-L2396CMP1	2396	CMP	<=	<	38b7c450fbd6fff1	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
+L2396CMP1	2396	CMP	<=	<	38b7c450fbd6fff1	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
 L2405ARI1	2405	ARI	+	-	f9cfe7d4b4826552	KILLED	id:ID.crank-baseline	killed by the id run
 L2406ARI1	2406	ARI	+	-	2cbd1163296396b3	INVALID	-	lean-svm: s each outlined call its own (reused) frame, so such an access may hit a different stack slot (keep stack accesses at compiler-boundable offsets inside their stackAlloc buffer, or remove @[noinline]) 
 L2411ARI1	2411	ARI	+	-	094a70a6caf84e01	KILLED	id:ID.crank-baseline	killed by the id run
@@ -857,7 +857,7 @@ L2723ARI1	2723	ARI	+	-	aefad049a84a2bbb	EQUIVALENT	-	unreachable: the Chainlink 
 L2723ARI2	2723	ARI	+	-	b0f3a793328f6e25	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
 L2724ARI1	2724	ARI	+	-	7b6ddd0a22f8780a	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
 L2724ARI2	2724	ARI	+	-	d7d21a651d40bbc3	EQUIVALENT	-	unreachable: the Chainlink / Switchboard branches of RegisterSource (FR:2714-2724) run only for ftype != Pyth, refused earlier at FR:2694 (notPinnable)
-L2728ARI1	2728	ARI	+	-	4ea2258323743b97	KILLED	id:ID.reg-keypair-pyth	killed by the id-batch run (batch driver table; the runner has no row yet)
+L2728ARI1	2728	ARI	+	-	4ea2258323743b97	KILLED	id:ID.reg-keypair-pyth	killed by the id run: fatal simulation failure (no FAIL row); ID.reg-keypair-pyth is the last row that passed before it
 L2736REQ1	2736	REQ	SolanaM.require (n >= 2 && ix.len >= 2) Err.invalidInstructi	(deleted)	f9500a2e089ed1b1	KILLED	id:ID.retire-ix-too-short	killed by the id run
 L2736CMP1	2736	CMP	>=	>	547bbadd5a03c86a	KILLED	id:ID.retire-root-readonly	killed by the id run
 L2736CMP2	2736	CMP	>=	>	fef4bd9fc1cc2adf	KILLED	id:ID.retire-root-readonly	killed by the id run
@@ -880,7 +880,7 @@ L2754CMP1	2754	CMP	==	!=	9704470eb0f7ad55	KILLED	id:ID.root-fresh-path	killed by
 L2755IFF1	2755	IFF	op == 1	false	865753c96d73730d	KILLED	id:ID.push-entry0	killed by the id run
 L2755IFT1	2755	IFT	op == 1	true	974f62994542be69	KILLED	id:ID.root-fresh-path	killed by the id run
 L2755CMP1	2755	CMP	==	!=	1d4d192e858b2c6c	KILLED	id:ID.root-fresh-path	killed by the id run
-L2756IFF1	2756	IFF	op == 2	false	4deb6d9694ea898c	KILLED	id:ID.push-source-feed-id-changed	killed by the id-batch run (batch driver table; the runner has no row yet)
+L2756IFF1	2756	IFF	op == 2	false	4deb6d9694ea898c	KILLED	id:ID.push-source-feed-id-changed	killed by the id run: fatal simulation failure (no FAIL row); ID.push-source-feed-id-changed is the last row that passed before it
 L2756IFT1	2756	IFT	op == 2	true	05737dfeb5170c12	KILLED	id:ID.root-fresh-path	killed by the id run
 L2756CMP1	2756	CMP	==	!=	5a79f8124bea1307	KILLED	id:ID.root-fresh-path	killed by the id run
 L2757IFF1	2757	IFF	op == 3	false	ce0b18dca76ce502	KILLED	id:ID.crank-wound-down-market-holds	killed by the id run

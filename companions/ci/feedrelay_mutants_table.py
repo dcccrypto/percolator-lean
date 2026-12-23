@@ -45,6 +45,7 @@ for suite, path in batch:
         f = l.rstrip('\n').split('\t')
         if len(f) >= 3 and f[1] == 'KILLED':
             m = re.match(r'FATAL after (\S+)', f[2])
+            if m: fatal.add((f[0], suite + '-batch'))
             kills.setdefault(f[0], {}).setdefault(suite + '-batch', m.group(1) if m else f[2])
 eq = {}
 for p in equiv:
