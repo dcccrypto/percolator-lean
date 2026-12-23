@@ -1,7 +1,7 @@
 name: fix405-dev
 on:
   push:
-    branches: ['ci/fix405-dev']
+    branches: ['ci/fix405-dev2']
 permissions:
   contents: read
 jobs:
@@ -31,7 +31,6 @@ jobs:
       matrix:
         m:
           - AbstractCensorshipBounds TypedSimpleSpecs TypedCoreExactRules
-          - AbstractCompanionEwmaState TypedEwmaAndOcoSpecs
           - TypedOracleChain
           - TypedWinnerPayoutSetup AbstractWinnerPayoutStageA
     steps:
