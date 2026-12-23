@@ -23,6 +23,37 @@ svm_accounts VaultTransferAccs (dupErr := PErr.aliasedAccounts) where
   | vaultPda  : readOnly
   | tokProg   : readOnly
 
+/-- Upstream #389: every open leg whose market is still ACTIVE needs a price no older than that market's `maxStaleness`.
+    Runs after `checkAllLegsFreshLoop`, which has already found and validated each leg's market in the trailing accounts. A market
+    in wind-down has a fixed price, so its age does not count. -/
+def requireYoungPricesLoop (pflData trailStart trailCnt curSlot idx : UInt64) : SolanaM Unit := do
+  if h : idx >= MAX_LEGS then
+    return ()
+  else
+    let lp := Kernels.legPtrAt pflData idx
+    if (← Leg.get_active lp) != 0 then
+      if (← Leg.get_side lp) != SIDE_FLAT then
+        let mkt ← Kernels.findMktInTrailLoop trailStart (lp + Leg.marketOff) trailCnt
+        SolanaM.require (mkt != 0) PErr.stalePortfolioLeg
+        let mData := AccountView.dataPtr mkt
+        if (← Market.get_status mData) == STATUS_ACTIVE then
+          Kernels.checkOracleFresh mData curSlot
+    requireYoungPricesLoop pflData trailStart trailCnt curSlot (idx + 1)
+termination_by (MAX_LEGS - idx).toNat
+decreasing_by
+  have hlt : idx.toNat < MAX_LEGS.toNat := by
+    have : ¬ (idx >= MAX_LEGS) := h
+    exact Nat.lt_of_not_ge (fun hge => this (UInt64.le_iff_toNat_le.mpr hge))
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hmax : MAX_LEGS.toNat = 8 := rfl
+  have hadd : (idx + 1).toNat = idx.toNat + 1 := by
+    rw [UInt64.toNat_add, h1]
+    exact Nat.mod_eq_of_lt (by omega)
+  change (MAX_LEGS - (idx + 1)).toNat < (MAX_LEGS - idx).toNat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)),
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
+  omega
+
 /-- The reward instruction places the mint and vault before the destination. -/
 svm_accounts RewardTransferAccs (dupErr := PErr.aliasedAccounts) where
   | dex      : readOnly
@@ -86,6 +117,7 @@ def handleWithdrawCollateral (input : Ptr) : SolanaM Unit := do
   Kernels.FreshCtx.set_trailStart freshCtx (if trailCnt > 0 then trailStart else 0)
   Kernels.FreshCtx.set_trailCnt freshCtx trailCnt
   checkAllLegsFreshLoop fData freshCtx curSlot 0 true
+  requireYoungPricesLoop fData trailStart trailCnt curSlot 0
 
   let freeCap ← PortfolioHeader.get_capital fData
   let remFree ← checkedSub64 freeCap amount PErr.insufficientFunds
