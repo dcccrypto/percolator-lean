@@ -718,6 +718,12 @@ theorem fee_ceil_split (a b d : Nat) : (a + d - 1) / d + (b + d - 1) / d ≤ (a 
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
+/-- #392 (a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
+    transaction, while its effect stays): a caller-supplied record must hold lamports before any store or bind.
+    `lamports > 0` is enough, the runtime refuses a data account below the rent-exempt minimum. -/
+def requireFunded (a : AccountView) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 def writeRcSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let seedsArr   := sbuf + 8
   let signersArr := sbuf + 56
@@ -1402,6 +1408,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr rcfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen rcfg) == CfgOff.size) Err.invalidAccountData
+  requireFunded rcfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) RErr.progMismatch
@@ -1414,6 +1421,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 (AccountView.dataPtr dex) 0) == MAGIC_DEX) PErr.invalidMagic
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen mkt) == Market.size) Err.invalidAccountData
+  requireFunded mkt
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData 0) == MAGIC_MARKET) PErr.invalidMagic
   requireKeyEq (mData + Market.dexOff) (AccountView.keyPtr dex) RErr.bindMismatch
@@ -1452,7 +1460,8 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (padOk pad) RErr.badParams
   -- a zero LP authority would lock the LP capital for good (council lean-risk-r1 #5)
   SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
-  -- LP portfolio: Core Op 5 with owner = rcPda
+  -- LP portfolio: Core Op 5 with owner = rcPda (#392: the account must hold lamports before Core initialises it and its key is bound)
+  requireFunded lpPfl
   cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) bump
   let fData := AccountView.dataPtr lpPfl
   SolanaM.require ((← loadU32 fData 0) == MAGIC_PORTFOLIO) RErr.birthMismatch
@@ -2670,6 +2679,7 @@ def handleInitRx (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← pubkeyEq key (cData + CfgOff.lpPfl))) RErr.rxMismatch
   SolanaM.require (!(← pubkeyEq key (cData + CfgOff.rxLong))) RErr.rxMismatch
   SolanaM.require (!(← pubkeyEq key (cData + CfgOff.rxShort))) RErr.rxMismatch
+  requireFunded rx   -- #392: a 0-lamport rx is deleted after this tx while cfg keeps its key (every Trade then refuses, 1021)
   cpiInitPortfolio percProg dex rx rcPda (AccountView.keyPtr rcfg) bump
   let fData := AccountView.dataPtr rx
   SolanaM.require ((← loadU32 fData 0) == MAGIC_PORTFOLIO) RErr.birthMismatch

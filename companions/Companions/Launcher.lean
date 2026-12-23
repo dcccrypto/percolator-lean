@@ -1910,6 +1910,12 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
   SolanaM.require (rc == 0) rc
 
 /-! ## Instructions -/
+/-- #392 (a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
+    transaction, while its effect stays): a caller-supplied record must hold lamports before any store or bind.
+    `lamports > 0` is enough, the runtime refuses a data account below the rent-exempt minimum. -/
+def requireFunded (a : AccountView) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 /-- Op 0 (`InitLauncher`). -/
 def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -1931,11 +1937,13 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  requireFunded cfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner registry) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable registry) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr registry) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen registry) == RegOff.size) Err.invalidAccountData
+  requireFunded registry
   SolanaM.require ((← loadU32 (AccountView.dataPtr registry) 0) == 0) Err.accountAlreadyInitialized
   requireUpgradeAuthority launcherProg programData authority progId
   checkCoreDex dex percProg
@@ -2012,6 +2020,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mrec) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen mrec) == RecOff.size) Err.invalidAccountData
+  requireFunded mrec
   SolanaM.require ((← loadU32 (AccountView.dataPtr mrec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner creator) Err.missingRequiredSignature
 
@@ -2021,6 +2030,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr mint) (cData + CfgOff.quoteMint) LErr.mintMismatch
   checkCoreDex dex percProg
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
+  requireFunded mkt
 
   let bump ← loadU8 ix.ptr LaunchIx.bump
   verifySplitPda mrec splitPda bump progId
@@ -2494,6 +2504,8 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   requireKeyEq (pData + InsuranceModule.InsPoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
   SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.marketId) == marketId) LErr.badBufferAuth
 
+  -- #392: the market, the adapter / relay cfg and the buffer pool must hold lamports before `verified` is set over them
+  requireFunded mkt; requireFunded adp; requireFunded bufPool
   storeU8 rData RecOff.oracleBump (← loadU8 (AccountView.dataPtr adp)
     (if isRelay then FeedRelay.CfgOff.pdaBump else OracleAdapter.AdpOff.pdaBump))
   SolanaM.require (← instanceBound cData rData mData) LErr.mktMismatch
@@ -2531,6 +2543,9 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
 
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr pv) (cData + CfgOff.vaultProg)) LErr.badVault
   SolanaM.require ((← AccountView.dataLen pv) == PercolatorVault.PvOff.size) LErr.badVault
+  requireFunded pv
+  requireFunded lpPfl
+  requireFunded seedRec
   let vData := AccountView.dataPtr pv
   SolanaM.require ((← loadU32 vData PercolatorVault.PvOff.magic) == PercolatorVault.MAGIC_PVAULT) LErr.badVault
   requireKeyEq (vData + PercolatorVault.PvOff.percProg) (cData + CfgOff.percProg) LErr.badVault

@@ -20,7 +20,8 @@ fn custody_p2_transfer_new_owner_old_owner() {
         let (ak, ck) = (sc.w.key(alice), sc.w.key(carol));
 
         // alice binds a matcher context while she holds the NFT; the transfer must clear it
-        let ctx = Keypair::new().pubkey();
+        // funded (#392: the custody refuses to bind a 0-lamport / nonexistent context)
+        let ctx = sc.w.alloc(&Keypair::new().pubkey(), 64);
         let h = st.holder_of(&sc.w, &p0, alice);
         let r = sc.w.send_users(&[ix_set_matcher(st.prog, &h, p0.pfl, Some(ctx))], &[alice]);
         sc.expect_ok("alice (holder) binds a matcher ctx", r);

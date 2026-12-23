@@ -206,6 +206,12 @@ theorem n1_gate_blocks (m o : Bool) (a : UInt64) (s : UInt8) (h : a ≠ 1) :
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
+/-- #392 (a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
+    transaction, while its effect stays): a caller-supplied record must hold lamports before any store or bind.
+    `lamports > 0` is enough, the runtime refuses a data account below the rent-exempt minimum. -/
+def requireFunded (a : AccountView) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 def getSlot : SolanaM UInt64 := do
   let buf ← stackAlloc 40
   let rc ← sysGetClock buf
@@ -930,6 +936,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable crec) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr crec) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen crec) == RecOff.size) Err.invalidAccountData
+  requireFunded crec
   SolanaM.require ((← loadU32 (AccountView.dataPtr crec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner opener) Err.missingRequiredSignature
   -- Core: v2 compares percProg and dex with the singleton cfg (Toly's certified Core on this cluster, our canonical Dex).
@@ -951,6 +958,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.dataPtr openerTok + 32) (AccountView.keyPtr opener) CErr.badTokenAcct
 
   -- 1. Core Op 5: custPda becomes the portfolio owner (Core checks the portfolio is fresh, Core-owned, right size).
+  requireFunded portfolio   -- #392: a 0-lamport portfolio is deleted after this tx, the funds and the NFT stay frozen behind crec
   cpiInitPortfolio percProg dex portfolio custPda (AccountView.keyPtr crec) bump
   let fData := AccountView.dataPtr portfolio
   SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) CErr.birthMismatch
@@ -1084,6 +1092,7 @@ def handleSetMatcher (input : Ptr) : SolanaM Unit := do
   if doBind then
     let matcherCtx ← AccountView.nextCursor pfl
     requireNonDup matcherCtx
+    requireFunded matcherCtx   -- #392: the bound context must still exist after this tx
     cpiBindMatcher percProg pfl custPda matcherCtx (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   else
     cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)

@@ -1,7 +1,7 @@
 //! Smoke tests of the RiskController driver (`addons::risk`) on LiteSVM with the live mainnet feature set: Core + RC.
 //! One #[test] per certified RC ELF.
 //!   v8c  (risk_controller_v8c, 54f02ed6): init, LP deposit, hedged alice/bob open + close through the RC, LP withdraw.
-//!   optB (risk_controller_optb, 4ca9d061): the same, plus the option-B lock: LP withdraw with a holder record open is refused,
+//!   optB (risk_controller_optb, 39b530a4): the same, plus the option-B lock: LP withdraw with a holder record open is refused,
 //!        and the three escapes that let the LP out (holders close, SyncRec of a stale record, WINDDOWN).
 //! Standard book of rc-optb-e2e.ts (variant S): im 30% / mm 15%, fee 10 bps, spread 20, LP 20,000 USDC, hedged pair of 20 units.
 use scenario_harness::addons::risk::*;

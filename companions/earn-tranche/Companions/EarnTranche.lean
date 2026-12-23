@@ -1495,6 +1495,12 @@ theorem tranche_layout_sizes_valid :
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
+/-- #392 (a record written or bound from an account with 0 lamports is deleted by the runtime at the end of the
+    transaction, while its effect stays): a caller-supplied record must hold lamports before any store or bind.
+    `lamports > 0` is enough, the runtime refuses a data account below the rent-exempt minimum. -/
+def requireFunded (a : AccountView) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 def getSlot : SolanaM UInt64 := do
   let buf ← stackAlloc 40
   let rc ← sysGetClock buf
@@ -2161,6 +2167,7 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  requireFunded cfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   -- program ids: Toly's Core and PercolatorVault as pinned by the upgrade authority (council r1 #6)
   checkPins pins percProg pvProg progId
@@ -2179,6 +2186,8 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (AccountView.keyPtr pvProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen receipt) == PercolatorVault.PvRecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr receipt) 0) == 0) Err.accountAlreadyInitialized
+  -- #392: the PV receipt, vault and vault portfolio are third-party records whose addresses are bound below
+  requireFunded receipt; requireFunded vault; requireFunded pfl
   -- parameters
   let bump ← loadU8 ix.ptr 1
   let targetBps ← loadU64 ix.ptr 8
@@ -2479,6 +2488,7 @@ def handleRequestExit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable ticket) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr ticket) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen ticket) == TktOff.size) Err.invalidAccountData
+  requireFunded ticket
   SolanaM.require ((← loadU32 (AccountView.dataPtr ticket) 0) == 0) Err.accountAlreadyInitialized
   let cls ← loadU8 ix.ptr 1
   classOk cls

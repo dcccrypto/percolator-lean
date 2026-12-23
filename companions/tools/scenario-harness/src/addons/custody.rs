@@ -1,4 +1,4 @@
-//! PositionCustody (certified ELF `position_custody`, df831cf6) driver: wire builders mirroring `client/custody.ts`,
+//! PositionCustody (certified ELF `position_custody`, 52588f10) driver: wire builders mirroring `client/custody.ts`,
 //! parsers, the sale commitment, and [`CustodyStack`], which deploys the program on a [`World`] (upgrade authority, InitConfig)
 //! and opens / drives / sells custody positions.
 //!
