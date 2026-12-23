@@ -25,6 +25,10 @@ Operators added after the first review of PR #27 showed lines without a row (app
   MUL   ` * ` -> ` + `
   BIT   `&&&` <-> `|||`                                         (field masks)
   SHF   `>>> N` -> `>>> N+16` (or N-16): the packed config reads the neighbouring field
+Operators added after council r1 of the checklist review found guard helpers without a "guard removed" mutant (the ids of all earlier mutants do not change):
+  KEY   a `requireKeyEq ..` statement -> `pure ()`                               (the key is not compared)
+  DUP   one `requireNonDup x` call -> `pure ()` (and the body of the helper itself)  (that account may alias an earlier one)
+  PDA   a `verifyPda3 ..` / `verifyPushPda ..` / `requireUpgradeAuthority ..` statement, continuation lines included -> `pure ()`
 
 Usage:
   gen-feedrelay-mutants.py list  [FILE]             print the manifest (id, line, op, before, after) as TSV
@@ -160,6 +164,19 @@ def sites(lines):
         for mm in re.finditer(r'>>> (\d+)', m):
             n = int(mm.group(1))
             out.append((i, 'SHF', mm.start(1), mm.end(1), mm.group(1), str(n + 16 if n < 48 else n - 16)))
+        ind = len(code) - len(code.lstrip())
+        if st.startswith('requireKeyEq '):
+            out.append((i, 'KEY', 0, len(code), st, ''))
+        if st.startswith('AccountView.requireNonDup '):
+            out.append((i, 'DUP', 0, len(code), st, ''))
+        for mm in re.finditer(r'(?<![\w.])requireNonDup (\w+)', m):
+            if not st.startswith('def '):
+                out.append((i, 'DUP', mm.start(), mm.end(), mm.group(0), 'pure ()'))
+        if re.match(r'(?:verifyPda3|verifyPushPda|requireUpgradeAuthority)\s', st):
+            k = i + 1
+            while k < len(lines) and lines[k].strip() and len(lines[k]) - len(lines[k].lstrip()) > ind:
+                k += 1
+            out.append((i, 'PDA', k - i - 1, len(code), st, ''))
         mm = CST_RE.match(code)
         if mm:
             lit = mm.group(2); n = int(lit.replace('_', ''), 0)
@@ -171,7 +188,10 @@ def sites(lines):
 def apply(lines, site, ns):
     i, op, a, b, before, after = site
     t = list(lines)
-    if op in ('REQ', 'GRD'):
+    whole = op in ('REQ', 'GRD', 'KEY', 'PDA') or (op == 'DUP' and after == '')
+    if whole:
+        for k in range(i + 1, i + 1 + (a if op == 'PDA' else 0)):
+            t[k] = ''
         indent = re.match(r'\s*', t[i]).group(0)
         t[i] = indent + 'pure ()  -- mutant REQ: guard removed'
     else:
