@@ -34,8 +34,8 @@ private def rDb (ph : Nat) : AccountDb :=
       { key := k
         owner := if k = rK 8 ∨ k = rK 4 ∨ k = rK 5 ∨ k = rK 11 then splTokenProgId else Pubkey.zero
         lamports := 0
-        data := if k = rK 1 then (if ph = 0 then rCfg 2 0 0 10 0 else if ph = 1 then rCfg 2 1000 0 0 10
-            else rCfg 7 1000 1 10 0) else if k = rK 2 then (if ph = 0 then rEp 0 0 else rEp 1 0)
+        data := if k = rK 1 then (if ph = 0 then rCfg 2 0 0 10 0 else if ph = 1 then rCfg 2 1 0 0 10
+            else rCfg 7 1 1 10 0) else if k = rK 2 then (if ph = 0 then rEp 0 0 else rEp 1 0)
           else if k = rK 7 then (if ph = 2 then rEp 0 1 else baOfPieces [.zeros 112])
           else if k = rK 8 then rTok 11 10 else if k = rK 4 then rTok 5 0
           else if k = rK 5 ∨ k = rK 11 then baOfPieces [.zeros 45, .u8 1, .zeros 36] else ByteArray.empty }

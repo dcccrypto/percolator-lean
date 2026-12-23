@@ -86,8 +86,8 @@ private def witDb (ph : Nat) : AccountDb :=
   { accts := fun k => some
       { key := k, owner := if k = wK 8 ∨ k = wK 4 ∨ k = wK 11 then splTokenProgId else Pubkey.zero
         lamports := 0
-        data := if k = wK 1 then (if ph = 0 then witCfg 2 0 0 10 0 else if ph = 1 then witCfg 2 1000 0 0 10
-            else witCfg 7 1000 1 10 0) else if k = wK 2 then (if ph = 0 then witEp 0 0 else witEp 1 0)
+        data := if k = wK 1 then (if ph = 0 then witCfg 2 0 0 10 0 else if ph = 1 then witCfg 2 1 0 0 10
+            else witCfg 7 1 1 10 0) else if k = wK 2 then (if ph = 0 then witEp 0 0 else witEp 1 0)
           else if k = wK 7 then (if ph = 2 then witEp 0 1 else baOfPieces [.zeros 112])
           else if k = wK 8 then baOfPieces [.zeros 64, .word 10, .zeros 93] else ByteArray.empty }
     keysConsistent := fun _ _ h => congrArg ChainAcct.key (Option.some.inj h).symm }
