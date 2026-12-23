@@ -238,7 +238,7 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "percolator_feed_relay.so",
-      "sha256": "ed6bd92690fe74f9c327df7bc9dd1ff42ee455dfa1005c3c8b0434d5b236789c",
+      "sha256": "38fb0d8827ba2b301eb6ce40ce97d764aae26eeb0d84669713c13ab78860d6f6",
       "len": 53152,
       "hashFile": "companions/ci/feedrelay-elf-hashes.txt",
       "hashFileEntry": "build/percolator_feed_relay.so",

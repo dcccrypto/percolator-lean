@@ -2267,8 +2267,8 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
-  requireFunded cfg; SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == 0) Err.accountAlreadyInitialized
-  let sourceType    ← loadU8  ix.ptr InitIx.sourceType
+  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == 0) Err.accountAlreadyInitialized
+  requireFunded cfg; let sourceType    ← loadU8  ix.ptr InitIx.sourceType
   let mode          ← loadU8  ix.ptr InitIx.mode
   let pdaBump       ← loadU8  ix.ptr InitIx.pdaBump
   let maxSourceAge  ← loadU64 ix.ptr InitIx.maxSourceAge
@@ -2316,9 +2316,9 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) progId) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen feed) == OracleAdapter.FeedOff.size) Err.invalidAccountData
-    requireFunded feed; SolanaM.require ((← loadU32 (AccountView.dataPtr feed) OracleAdapter.FeedOff.magic) == 0)
+    SolanaM.require ((← loadU32 (AccountView.dataPtr feed) OracleAdapter.FeedOff.magic) == 0)
       Err.accountAlreadyInitialized
-    let fData := AccountView.dataPtr feed
+    requireFunded feed; let fData := AccountView.dataPtr feed
     zeroWords fData 0 (OracleAdapter.FeedOff.size >>> 3)
     storeU32 fData OracleAdapter.FeedOff.magic OracleAdapter.MAGIC_FEED
     pubkeyCopy (cData + CfgOff.feed) (AccountView.keyPtr feed)
