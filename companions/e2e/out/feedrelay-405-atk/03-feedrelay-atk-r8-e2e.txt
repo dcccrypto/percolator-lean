@@ -1,10 +1,10 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-feedrelay e2e: RPC http://127.0.0.1:19801 core Eo6ve5jSEuEHuAYb1wr6fEZw4Q2GpxmVau3nqWGxexk2 dex 9V9fx7ufNWPkCcziGyBCkBEbT1TiqHraTCqStg86JXXD adapter 7dYQfXPmrjjKqxvLQWP5asEYEatDroWugRi1rKobnV7D relay EwnsXmuU6LEmSnoEFbF3wijMKwfKqrMh23eChR8YGRf1
-ok   C0.core-hash: on-chain Core programdata sha256(114136 B) bad1b7b1a9904ba5… == certified bad1b7b1a9904ba5… (pins file, Core e7fbf83); tail zero true
-ok   C0.relay-elf-hash: relay ELF under test sha256 833cf95063454b00921e4c69677c3dc5a2b32fae3d73a9a1cd779e46eff45aaf (53088 B, /Users/khubair/leanmig/lanes/fix406-1223/int2/companions/build/percolator_feed_relay.so); on-chain programdata ==
+feedrelay e2e: RPC http://127.0.0.1:19801 core 5Pqe3KG4hoWhVv6ztHjeWU2GegmLvoj2feVEVzxduXWv dex C3BMLM5maStCUCkw5GdEQuegbZSgEyRngfppWxL1dzAQ adapter A4sioqRTSADXJgE9T5oKmfSxsS4GTdvxbq3FnzGDRAhV relay 5eo4gvFu4kART8afTc3cNymTHvaduMZhaWA2UfuN6rXQ
+ok   C0.core-hash: on-chain Core programdata sha256(114136 B) bad1b7b1a9904ba5… == certified bad1b7b1a9904ba5… (pins file, Core daa0a5c); tail zero true
+ok   C0.relay-elf-hash: relay ELF under test sha256 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 (53128 B, /Users/khubair/leanmig/lanes/fix406-1223/int2/companions/build/percolator_feed_relay.so); on-chain programdata ==
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
 ok   ID0.init-root-not-upgrade-authority: a stranger signs InitRoot as 'authority' (would make the stranger the registrar of every source): refused with 980 (want 980)
-ok   ID0.init-root: InitRoot by the upgrade authority landed: root HQcPUnmtPtNFoFTb15feXFmiSD9L8W6SYGMQo814wv2C owner EwnsXmuU…, registrar / push program / per-type owners pinned, 0 entries
+ok   ID0.init-root: InitRoot by the upgrade authority landed: root BaA7odBEXmKpMh7SRh7SJ5vVHX9mVMBWZkmSbzwDfRgV owner 5eo4gvFu…, registrar / push program / per-type owners pinned, 0 entries
 ok   ID0.init-root-twice: a second InitRoot (root is final): refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
 ok   F1.bad-source-type: sourceType 4 is not an oracle type (1 Pyth, 2 Chainlink, 3 Switchboard): refused with 963 (want 963)
@@ -13,7 +13,7 @@ ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
 ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 2: Provided owner is not allowed: 7 log messages:
 P (want any)
-ok   F2.init: cfg AL3BfuGAk6CuePU5hupEQu1wDuP5ZYp7Gog4qmgfYTGY feed GCifcnytTaaTgpnj5sKHUCsZwMZrkH8rwmuJaKyNHNuz: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
+ok   F2.init: cfg Fv3zBnabR9prEu1J6wj9eRsWuubm5Qzmc8oGAp8Z2kX feed 4AHhy94sKse13GmogRHFtsG28dsGhixBakD8g5gcCQQC: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
 ok   F2.reinit-refused: second InitRelay refused; cfg unchanged
 ok   ID1.register-not-registrar: a stranger registers a fresh, valid push-oracle source: refused with 974 (want 974)
 ok   ID2.pyth-keypair-not-registrable: RegisterSource of a Pyth account that is not the push-oracle PDA of its feed id: refused with 979 (want 979)
@@ -34,7 +34,7 @@ ok   ID5.retire: registrar retired entry 1 (Pyth): landed
 ok   ID5.push-after-retire: Push on a retired source: refused with 977 (want 977)
 ok   ID5.re-register-refused: registering the retired account again (retirement is final): refused with 975 (want 975)
 ok   ID6.fake-root-refused: Push with a client-made program-owned account as the root: refused with 975 (want 975)
-ok   F3.adapter-pins-our-feed: adapter 5eBZshNKaEbgGxbhFbAG27yTQaFnFXK6xzQ76BU2gfkR: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
+ok   F3.adapter-pins-our-feed: adapter 63WxWrn4UfBCnJXaMGS8GJiTtJmr5nZMjZpaCEXUwFWt: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
 ok   F3.crank-before-push: adapter crank on a FEED nobody has pushed yet: refused with 300 (want any)
 ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 210; pushCount 1
 ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 211
