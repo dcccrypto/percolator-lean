@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: relfix-devproofs
+  group: relfix-devproofs-2
   cancel-in-progress: true
 jobs:
   proofs:
@@ -15,15 +15,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t:
-          - TypedMultiMarketOutageExit TypedGeneralLiveness TypedMigrationBounty
-          - TypedLiqForwardHelpers TypedLiqMode1Helpers TypedLiqMode1Helpers2 TypedWindDownLosingLeg
-          - TypedWithdrawOpenMultiLeg AbstractVaultOpenMargin AbstractVaultOpenFresh
-          - TypedOp23SettledSpMeta2 TypedReduceOnlyMultiLegDispatch AbstractClearDeadLegFresh
-          - TypedLiqMultiLegExists TypedRewardModuleSpecs TypedRewardSettleAndTrace
+        t: [TypedGeneralLiveness, TypedMigrationBounty, TypedLiqMode1Helpers, TypedLiqMode1Helpers2, TypedWindDownLosingLeg, AbstractVaultOpenMargin, AbstractVaultOpenFresh, TypedReduceOnlyMultiLegDispatch, AbstractClearDeadLegFresh, TypedRewardModuleSpecs, TypedRewardSettleAndTrace]
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 3bfd5c03c3fb84ad8bb62a48c6e76bc3234d4e82 }
+        with: { ref: 1befce0231bad5fa65fb08b48c9528298fa23c74 }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
@@ -31,5 +26,5 @@ jobs:
       - name: Build
         run: |
           rc=0
-          for m in ${{ matrix.t }}; do echo "== $m"; lake build Percolator.Verify.$m > /tmp/$m.log 2>&1 || { rc=1; grep -A25 -E '^✖|^error' /tmp/$m.log | cut -c1-600 | head -120; }; grep -c "sorryAx" /tmp/$m.log; date -u +%H:%M; done
+          for m in ${{ matrix.t }}; do echo "== $m"; lake build Percolator.Verify.$m > /tmp/$m.log 2>&1 || { rc=1; grep -A25 -E '^✖|^error' /tmp/$m.log | cut -c1-600 | head -120; }; echo "sorryAx: $(grep -c sorryAx /tmp/$m.log || true)"; tail -2 /tmp/$m.log; date -u +%H:%M; done
           exit $rc
