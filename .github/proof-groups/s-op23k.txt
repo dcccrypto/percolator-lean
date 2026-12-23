@@ -1,0 +1,11 @@
+Percolator.Verify.AbstractOp23CloseShortCor
+Percolator.Verify.TypedOp23SettledCloseLongCor
+Percolator.Verify.TypedOp23SettledCloseShortCor
+Percolator.Verify.TypedOp23SettledWitness
+Percolator.Verify.TypedOp23SettledWitnessHyps
+Percolator.Verify.TypedOp23SettledWitnessK2
+Percolator.Verify.TypedOp23SettledWitnessK2Fix
+Percolator.Verify.TypedOp23SettledWitnessK2Hyps
+Percolator.Verify.TypedOp23SettledWitnessK2Lock
+Percolator.Verify.TypedOp23SettledWitnessK2Offer
+Percolator.Verify.TypedOp23SettledWitnessK2Vals
