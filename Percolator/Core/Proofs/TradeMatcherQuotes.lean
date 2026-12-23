@@ -18,7 +18,7 @@ open Percolator.Core.Kernels Percolator.Core.TradeAndLiqOps
 open Percolator.Verify.AbstractTradeAndLiqSpecs
 open Percolator.Verify.PromiseCoreKernelFootprints
   (getClockSlot_foot tradeCore_foot tradeNettedCore_foot TradeW SolventW
-   cell_toNat wspan_range requireTradeIm_foot
+   cell_toNat wspan_range requirePortfolioIm_foot
    findOrAllocLegSlot_foot settleAndRefreshLeg_foot applyExecSpread_foot postAdlRawAddU64_foot
    deriveAdlU64_foot legCloseCap_foot computeMarginReq_foot creditTradeFee_foot updatePremiumEwma_foot
    creditLegRaw_foot debitLegRaw_foot sideCapAndRedU64_foot bilateralReduceCore_foot freeLegIfEmpty_foot)
@@ -51,23 +51,27 @@ private theorem u64_mc_off8 (i : UInt64) (hi : i.toNat < 8) :
     Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
   omega)
 
-private theorem pflIm_across_im {p : Ptr} {sMid post : SvmState} (hVp : SpanValid p PflOff.size)
-    (hSp : sMid.stackSp.toNat ≤ STACK_MEM_HI.toNat) (hF : SymFrame (fun _ => False) sMid post)
-    (hIm : TradeImOk sMid p) : TradeImOk post p :=
-  tradeImOk_of_agree hVp (fun x hx => by
+private theorem pflIm_across_im {p : Ptr} {sMid post : SvmState}
+    (hVp : SpanValid p PortfolioHeader.size) (hSp : sMid.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+    (hF : SymFrame (fun _ => False) sMid post) (hIm : pflImOk (PortfolioHeader.read sMid p)) :
+    pflImOk (PortfolioHeader.read post p) := by
+  have hEq : PortfolioHeader.read post p = PortfolioHeader.read sMid p := by
+    apply PortfolioHeader.read_eq_of_mem_agree hVp
+    intro x hx
     have hLo : STACK_MEM_HI.toNat ≤ x.toNat := Nat.le_trans hVp.1 hx.1
-    exact hF.mem x (fun hn => hn.elim (fun hlt => absurd hlt (by omega)) id)) hIm
+    exact (hF.mem x (fun hn => hn.elim (fun hlt => absurd hlt (by omega)) id)).symm
+  exact hEq ▸ hIm
 
 theorem tradeCore_open_im {d m p q a : UInt64} {s post : SvmState}
     (hr : 2048 ≤ s.stackSp.toNat) (hSp : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
-    (hVp : SpanValid p PflOff.size) (hMode : s.readU8 (a + TradeArgs.modeOff) = 0)
+    (hVp : SpanValid p PortfolioHeader.size) (hMode : s.readU8 (a + TradeArgs.modeOff) = 0)
     (h : tradeCore d m p q a s = .ok () post) :
-    TradeImOk post p ∧ TradeImOk post q := by
+    pflImOk (PortfolioHeader.read post p) ∧ pflImOk (PortfolioHeader.read post q) := by
   unfold tradeCore at h
   svm_symexec +split h using [getClockSlot_foot, checkOracleFresh, findOrAllocLegSlot_foot,
     @settleAndRefreshLeg_foot, @applyExecSpread_foot, postAdlRawAddU64_foot, deriveAdlU64_foot, legCloseCap_foot,
     computeMarginReq_foot, creditTradeFee_foot, updatePremiumEwma_foot, creditLegRaw_foot, debitLegRaw_foot,
-    requireTradeIm_foot, sideCapAndRedU64_foot, bilateralReduceCore_foot, freeLegIfEmpty_foot]
+    requirePortfolioIm_foot, sideCapAndRedU64_foot, bilateralReduceCore_foot, freeLegIfEmpty_foot]
   all_goals first
     | cases h
     | (exfalso
@@ -78,9 +82,9 @@ theorem tradeCore_open_im {d m p q a : UInt64} {s post : SvmState}
          | exact hc_3 hMode
          | omega)
     | (refine ⟨pflIm_across_im hVp (by svm_frame_arith)
-        (requireTradeIm_foot (by svm_frame_arith) hrequireTradeIm_1).1
-        (requireTradeIm_header hrequireTradeIm).2,
-        (requireTradeIm_header hrequireTradeIm_1).2⟩)
+        (requirePortfolioIm_foot (by svm_frame_arith) hrequirePortfolioIm_1).1
+        (requirePortfolioIm_header hrequirePortfolioIm).2,
+        (requirePortfolioIm_header hrequirePortfolioIm_1).2⟩)
 
 theorem twm_ix_readU64 {c : Chain} {ms : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} {pid : Pubkey}
     (hB : AgaveTxBounds c ms sg ix) {off : Nat} (hFit : off + 8 ≤ ix.size) :
@@ -197,7 +201,7 @@ theorem settle_quotes_and_im {d tk lp mc ixPtr mktArr argsBuf ctxBuf k : UInt64}
     (hIxNoW : ∀ m : Ptr, (∃ j : UInt64, j < k ∧ m = AccountView.dataPtr (s0.readU64 (mktArr + j * 8))) →
       ∀ x, inSpan ixPtr (UInt64.ofNat ix.size) x →
         ¬ TradeW SolventW d m tk lp x ∧ ¬ TradeW SolventW d m lp tk x)
-    (hVtk : SpanValid tk PflOff.size) (hVlp : SpanValid lp PflOff.size)
+    (hVtk : SpanValid tk PortfolioHeader.size) (hVlp : SpanValid lp PortfolioHeader.size)
     (hVmc : SpanValid mc (UInt64.ofNat (16 + 16 * k.toNat)))
     (hVix : SpanValid ixPtr (UInt64.ofNat ix.size)) (hIxLt : ix.size < 2 ^ 64)
     (hIxRead : ∀ n, n < ix.size → s0.mem (ixPtr + UInt64.ofNat n) = byteArrayRead ix n)
@@ -220,7 +224,7 @@ theorem settle_quotes_and_im {d tk lp mc ixPtr mktArr argsBuf ctxBuf k : UInt64}
         ⟨s0.readU64 (mc + UInt64.ofNat (16 + 16 * j)), s0.readU64 (mc + UInt64.ofNat (24 + 16 * j))⟩
       matcherQuoteValid maxQty limitPrice (takerIsBuyingOf mode takerIsLong) q) ∧
     (i.toNat < k.toNat → (matcherOfferAt ix (k.toNat - 1)).1 = 0 →
-      TradeImOk post tk ∧ TradeImOk post lp) ∧
+      pflImOk (PortfolioHeader.read post tk) ∧ pflImOk (PortfolioHeader.read post lp)) ∧
     (∀ x, inSpan mc (UInt64.ofNat (16 + 16 * k.toNat)) x → post.mem x = s0.mem x) := by
   have k8 : k.toNat ≤ 8 := UInt64.le_iff_toNat_le.mp hk
   have hHi64 : STACK_MEM_HI.toNat < 2 ^ 64 := by decide
@@ -398,7 +402,7 @@ theorem settle_quotes_and_im {d tk lp mc ixPtr mktArr argsBuf ctxBuf k : UInt64}
             ⟨s0.readU64 (mc + UInt64.ofNat (16 + 16 * j)), s0.readU64 (mc + UInt64.ofNat (24 + 16 * j))⟩
           matcherQuoteValid maxQty limitPrice (takerIsBuyingOf mode takerIsLong) q) ∧
         (i.toNat + 1 < k.toNat → (matcherOfferAt ix (k.toNat - 1)).1 = 0 →
-          TradeImOk post tk ∧ TradeImOk post lp) ∧
+          pflImOk (PortfolioHeader.read post tk) ∧ pflImOk (PortfolioHeader.read post lp)) ∧
         (∀ x, inSpan mc (UInt64.ofNat (16 + 16 * k.toNat)) x → post.mem x = s0.mem x) := by
       intro sAfter hFC hStC hNext
       have hInMem (x : Ptr) (hx : argsBuf.toNat + 32 ≤ x.toNat) (hxMc : ¬ TradeW SolventW d

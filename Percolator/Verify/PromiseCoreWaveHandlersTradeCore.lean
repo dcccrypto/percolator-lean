@@ -549,8 +549,7 @@ local macro "mode_run" : tactic => `(tactic| (
   unfold tradeCore at h
   svm_symexec +split h using [clock_rule, checkOracleFresh, findLegLoop_spec, alloc_rule, settle_rule, spread_rule,
     postAdlRawAddU64_foot, deriveAdl_frame, legCloseCap_foot, computeMarginReq_foot, fee_rule, premium_rule,
-    credit_rule, debit_rule, requirePortfolioIm_foot, requireTradeIm_foot, sideCapAndRedU64_foot, bilat_rule,
-    free_rule]
+    credit_rule, debit_rule, requirePortfolioIm_foot, sideCapAndRedU64_foot, bilat_rule, free_rule]
   all_goals first
     | tr_done
     | act_done
