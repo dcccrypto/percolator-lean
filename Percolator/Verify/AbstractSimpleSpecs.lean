@@ -2231,8 +2231,9 @@ private theorem withinBudget {q diff qK diffK fund delta : UInt64} {bound : Nat}
     (limit : delta.toNat ≤ bound) :
     diff.toNat * K_SCALE.toNat + fund.toNat ≤ q.toNat * K_SCALE.toNat ∧ fund.toNat ≤ bound := by
   rw [← hq, ← hd]
-  replace dist : diffK ≤ qK := UInt64.le_iff_toNat_le.mpr
-    (hq ▸ hd ▸ Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp dist))
+  replace dist : diffK ≤ qK := UInt64.le_iff_toNat_le.mpr (by
+    rw [hq, hd]
+    exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp dist))
   have sub := UInt64.toNat_sub_of_le _ _ dist
   simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le] at cap dist
   split at cap
@@ -2426,7 +2427,7 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
             refine Or.inr ⟨?_, ?_, ?_⟩
             · rw [hZF.1]
               decide
-            · rw [hZF.2]
+            · rw [hZF.2, UInt64.toNat_zero, Nat.add_zero]
               exact Nat.mul_le_mul_right _ (Nat.le_trans (UInt64.le_iff_toNat_le.mp hDist') (Nat.le_of_eq hVal))
             · rw [hZF.2]
               exact Nat.zero_le _
