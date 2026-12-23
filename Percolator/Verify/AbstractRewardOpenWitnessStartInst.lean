@@ -200,6 +200,11 @@ theorem wStart_pre :
         rw [wDb1_ep]
         rfl
       epLen := hLen1
+      epFunded := by
+        rw [wS0_readU64, (wSlot_info (j := 1) (by decide)).2.2.2.2.2.1]
+        change (wDb1.acctOrEmpty wEpKey).lamports ≠ 0
+        rw [wDb1_ep]
+        decide
       epMagic0 := wSlot_fU32 (j := 1) (by decide) hD1 0 (by decide) 0 (by decide)
       cfgAct0 := wSlot_fU64 (j := 0) (by decide) hD0 RewOff.activeQuote (by decide) 0 (by decide)
       cfgProg := (wSlot_key (j := 9) (by decide)).trans

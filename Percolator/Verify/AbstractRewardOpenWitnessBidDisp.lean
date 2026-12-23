@@ -133,6 +133,7 @@ theorem bid_handle_ok {s s1 s2 s3 sPost : SvmState}
     (hAmt1 : s1.readU64 (ix.ptr + 1) = amount)
     (hRcOwn1 : accOwner s1 rc = readPubkey s1 progId)
     (hRcLen1 : s1.readU64 (rc + ABI.accDataLenOffset) = BidOff.size)
+    (hRcLam1 : s1.readU64 (rc + ABI.accLamportsOffset) ≠ 0)
     (hEpId1 : s1.readU64 (ep.dataPtr + EpochOff.epochId) = epId)
     (hRcMag1 : s1.readU32 (rc.dataPtr + BidOff.magic) = 0)
     (hRcSig1 : s1.mem (rc + ABI.accIsSignerOffset) ≠ 0)
@@ -193,7 +194,8 @@ theorem bid_handle_ok {s s1 s2 s3 sPost : SvmState}
     refine step_ok (ok_u64 hAmt1)
       (step_ok (ok_req (decide_eq_true (UInt64.lt_iff_toNat_lt.mpr H.amtPos)))
       (step_ok (ok_pkeq hRcOwn1) (step_ok rfl (step_ok (ok_len hRcLen1) (step_ok rfl
-      (step_ok (ok_u64 hEpId1) (step_ok (ok_u32 hRcMag1) ?_)))))))
+      (step_ok (ok_u64 rfl) (step_ok (ok_req (bne_iff_ne.mpr hRcLam1))
+      (step_ok (ok_u64 hEpId1) (step_ok (ok_u32 hRcMag1) ?_)))))))))
     have hTail : (do
         let preBal ← loadU64 esc.dataPtr 64
         let tDec ← loadU8 cfg.dataPtr RewOff.targetDecimals

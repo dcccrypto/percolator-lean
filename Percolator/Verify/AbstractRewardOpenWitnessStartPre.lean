@@ -222,6 +222,7 @@ structure StartLinkedPre (s : SvmState)
   cfgMagic : s.readU32 (cfg.dataPtr + RewOff.magic) = MAGIC_REWARD
   epOwn : accOwner s ep = readPubkey s progId
   epLen : s.readU64 (ep + ABI.accDataLenOffset) = EpochOff.size
+  epFunded : s.readU64 (ep + ABI.accLamportsOffset) ≠ 0
   epMagic0 : s.readU32 (ep.dataPtr + 0) = 0
   cfgAct0 : s.readU64 (cfg.dataPtr + RewOff.activeQuote) = 0
   cfgProg : accKey s prog = readPubkey s (cfg.dataPtr + RewOff.percProg)

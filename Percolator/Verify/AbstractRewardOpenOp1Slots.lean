@@ -243,7 +243,7 @@ theorem linkedStartPrefix {s t : SvmState} {cfg : AccountView}
     rintro v (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
     all_goals assumption
   have hDestKey : accKey s quoteVault = readPubkey s (cfg.dataPtr + RewOff.quoteVault) :=
-    hreq_14
+    hreq_15
   rcases (do_ite_ok_iff ..).mp h with ⟨_, h⟩ | ⟨_, h⟩
   · svm_symexec h
     rcases (do_ite_ok_iff ..).mp h with ⟨_, h⟩ | ⟨_, h⟩

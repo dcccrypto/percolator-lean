@@ -187,6 +187,13 @@ theorem bid_dispatch_fresh_exists {s : SvmState}
     have h80 : ABI.accDataLenOffset.toNat = 80 := rfl
     have hL : (rc + ABI.accDataLenOffset).toNat = rc.toNat + 80 := u64_add_toNat_noWrap (by omega)
     exact (ag1_u64 (by omega) (by omega)).trans H.rcLen
+  have hRcLam1 : s1.readU64 (rc + ABI.accLamportsOffset) ≠ 0 := by
+    have h1 := H.rcMem.1
+    have h2 := H.rcMem.2
+    have h72 : ABI.accLamportsOffset.toNat = 72 := rfl
+    have hL : (rc + ABI.accLamportsOffset).toNat = rc.toNat + 72 := u64_add_toNat_noWrap (by omega)
+    rw [ag1_u64 (by omega) (by omega)]
+    exact H.rcFunded
   have hEpId1 : s1.readU64 (ep.dataPtr + EpochOff.epochId) = epId := by
     have hF := H.epV.field_noWrap (off := EpochOff.epochId) (w := 8) (by decide)
     exact ag1_u64 (Nat.le_trans (span_lo H.epV) (by omega)) hF.2.1
@@ -222,7 +229,7 @@ theorem bid_dispatch_fresh_exists {s : SvmState}
     ((agK esc H.escMem).trans (H.cfgEsc.trans (hCfgPk1 _ (by decide)).symm))
     ((agK tm H.tmMem).trans (H.cfgTm.trans (hCfgPk1 _ (by decide)).symm))
     ((agK tp H.tpMem).trans (H.cfgTp.trans (hCfgPk1 _ (by decide)).symm))
-    hNe1 hAmt1 hRcOwn1 hRcLen1 hEpId1 hRcMag1 hRcSig1 hFresh hEsc2 hDec2 hExec3.run
+    hNe1 hAmt1 hRcOwn1 hRcLen1 hRcLam1 hEpId1 hRcMag1 hRcSig1 hFresh hEsc2 hDec2 hExec3.run
     hEsc3 hTot3 rfl hVirt3 hAmt3 hAddVirt hLog
 
 end Percolator.Verify.AbstractRewardOpenWitnessBidFwd

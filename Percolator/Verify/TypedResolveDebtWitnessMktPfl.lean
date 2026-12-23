@@ -56,7 +56,7 @@ theorem op2_createMarket_front_constructive
     (hd : c.accts dexKey = some d) (hm : c.accts mktKey = some m)
     (downer : d.owner = pid) (mowner : m.owner = pid)
     (dsize : d.data.size = Dex.size.toNat) (msize : m.data.size = Market.size.toNat)
-    (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX) (fresh : byteArrayReadU32 m.data 0 = 0)
+    (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX) (fresh : byteArrayReadU32 m.data 0 = 0) (funded : m.lamports ≠ 0)
     (quote : (Dex.readBytes d.data).quoteMint = mintKey)
     (room : (Dex.readBytes d.data).nextMarketId.toNat + 1 < 2 ^ 64)
     (ix : ByteArray) (isz : ix.size = 123) (op : byteArrayRead ix 0 = IxOp.createMarket)
@@ -100,8 +100,8 @@ theorem op2_createMarket_front_constructive
   have ms := Nat.le_of_eq msize.symm
   have preD := Dex.readBytes_eq_read_pre b (nd 0) szLe
   have omD := owned_magic b (i := ⟨0, by decide⟩) (nd _) hd downer dsize (by decide) dmagic (err := PErr.invalidMagic)
-  have omM := owned_magic b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
-    (err := Err.accountAlreadyInitialized)
+  have omM := owned_fresh_funded b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
+    funded
   have hvd : SpanValid (b.dataPtr 0) Dex.size := by simpa [dsize] using (b.slot_spanValid (nd 0)).1
   have hvm : SpanValid (b.dataPtr 1) Market.size := by simpa [msize] using (b.slot_spanValid (nd 1)).1
   have hdm := b.lift_disj_data (i := 0) (j := 1) (by decide) (nd 0) (nd 1) szLe ms

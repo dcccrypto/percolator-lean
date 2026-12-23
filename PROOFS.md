@@ -130,7 +130,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
   [`Op 10` probe bankrupt (`op10_probeBankrupt_constructive`)](Percolator/Verify/TypedWindDownAndLiveness.lean#L474),
   [`Op 17` claim (`op17_claimResolved_constructive`)](Percolator/Verify/TypedWindDownAndLiveness.lean#L691),
   [`Op 13` clear dead leg (`op13_clearDeadLeg_constructive`)](Percolator/Verify/TypedWindDownTrace.lean#L1037),
-  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
+  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1362)
 
 ### 5.3 Tier C — conditional theorems and explicit bounds
 
@@ -241,7 +241,7 @@ The generic statement is [`AbstractCensorshipBounds.window_survival`](Percolator
 - The handler-level stale-oracle withdrawal spec takes the sibling market, which is winding down, as a trailing account. The
   separate wind-down reachability theorem starts with a Dex and reaches `Op 14` on an empty market.
   [Stale-oracle withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L812),
-  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
+  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1362)
 - **Not proven:** a general theorem that every wind-down state admits an exit in `≤ activeLegs₀ + 4` transactions without margin-fit bounds. What exists is the witness family above and the composed genesis-to-exit theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) (which takes an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise). Exit assumes block inclusion.
 
 ### 6.5 Genesis and frozen rules
@@ -339,13 +339,13 @@ Counts below are **definitions in the source tree**; this documentation pass did
 lake build Percolator.Verify.TypedHygieneCheck   # proofs and namespace audit only
 ```
 
-[t22-1]: Percolator/Verify/TypedSimpleSpecs.lean#L776
+[t22-1]: Percolator/Verify/TypedSimpleSpecs.lean#L779
   "TypedSimpleSpecs.handleInitDex_spec"
 
-[t22-2]: Percolator/Verify/TypedSimpleSpecs.lean#L886
+[t22-2]: Percolator/Verify/TypedSimpleSpecs.lean#L889
   "TypedSimpleSpecs.handleCreateMarket_spec"
 
-[t22-3]: Percolator/Verify/TypedSimpleSpecs.lean#L438
+[t22-3]: Percolator/Verify/TypedSimpleSpecs.lean#L441
   "TypedSimpleSpecs.handleUpdateOracle_spec"
 
 [t22-4]: Percolator/Verify/TypedVaultSpecs.lean#L1216
@@ -381,10 +381,10 @@ lake build Percolator.Verify.TypedHygieneCheck   # proofs and namespace audit on
 [t22-14]: Percolator/Verify/TypedTradeAndLiqSpecs.lean#L286
   "TypedTradeAndLiqSpecs.handleClaimResolved_spec"
 
-[t22-15]: Percolator/Verify/TypedSimpleSpecs.lean#L360
+[t22-15]: Percolator/Verify/TypedSimpleSpecs.lean#L363
   "TypedSimpleSpecs.handleResolveMarket_spec"
 
-[t22-16]: Percolator/Verify/TypedSimpleSpecs.lean#L138
+[t22-16]: Percolator/Verify/TypedSimpleSpecs.lean#L141
   "TypedSimpleSpecs.handleStartWindDown_spec"
 
 [t22-17]: Percolator/Verify/TypedCompanionSuite.lean#L1057

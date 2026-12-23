@@ -609,7 +609,7 @@ theorem cpiFree_unpack_initDex (i : Ptr) : CpiHandlerFree (Lifecycle.InitDexAccs
 theorem cpiFree_requireWritable (a : AccountView) : CpiHandlerFree (AccountView.requireWritable a) := by
   prove_cpi_free
 theorem cpiFree_checkFresh (a : AccountView) (p n : UInt64) : CpiHandlerFree (AccountView.requireWritable a
-    >>= fun _ => checkOwned a p n >>= fun _ => checkUninitErr a) := by
+    >>= fun _ => checkOwned a p n >>= fun _ => checkUninitErr a >>= fun _ => AccountView.lamports a >>= fun lam => SolanaM.require (lam != 0) Err.accountNotRentExempt) := by
   prove_cpi_free
 private theorem fresh_vault_dirty {w : TypedWorld} {c post : AccountDb} {key : Pubkey} {token : ChainAcct}
     (oldEmpty : ∀ a, c.accts key = some a → a.data.size = 0)

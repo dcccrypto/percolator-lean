@@ -127,7 +127,7 @@ theorem wSetup_to_c4 :
     decide
   obtain ⟨t2, hDisp2, ⟨d2, m2, hd2, hm2, hd2O, hd2S, hm2O, hm2S, hd2R, hm2R⟩, hCl2⟩ :=
     op2_createMarket_front_constructive c1 wPid wDex wMkt wMint wOracle d1 _
-      (by decide) hd1 hM1 hd1O rfl hd1S Array.size_replicate hd1M (zeros_u32_zero _) hd1QM hRoom1
+      (by decide) hd1 hM1 hd1O rfl hd1S Array.size_replicate hd1M (zeros_u32_zero _) (by decide) hd1QM hRoom1
       wCreateMktIx (by decide +kernel) (by decide +kernel) 1000 7200 6200 0 1000 10_000_000 100 1 5000 (by decide)
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)

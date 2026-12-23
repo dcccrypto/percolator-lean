@@ -90,8 +90,8 @@ private theorem init_parsed_authority {input : Ptr} {s post : SvmState}
   exact ⟨n, ctx, lpPflAcc, percProg, ix, progId, hparse, hcursor, hcursor_1,
     by simp [AccountView.isSigner, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_2],
     by simp [AccountView.isWritable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_3],
-    ⟨nz, hNz, by simpa using hreq_7⟩,
-    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_8]⟩
+    ⟨nz, hNz, by simpa using hreq_8⟩,
+    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_9]⟩
 
 /-- Headline certified-ELF dispatcher authorization theorem for `OracleAmmMatcher.entrypoint`. -/
 theorem certified_oracleAmm_config_requires_authority

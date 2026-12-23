@@ -34,6 +34,12 @@ private theorem ok_len {s : SvmState} {a : AccountView} {v : UInt64}
   change SvmStep.ok (s.readU64 (a + ABI.accDataLenOffset)) s = .ok v s
   rw [h]
 
+private theorem ok_req {s : SvmState} {b : Bool} {e : UInt64} (h : b = true) :
+    SolanaM.require b e s = .ok () s := by
+  unfold SolanaM.require
+  rw [h]
+  rfl
+
 theorem startEpoch_disp_of_seq {s sMid t sPost : SvmState}
     {cfg ep dex mkt auth mint vault qVault tok prog : AccountView}
     {ix : LeanSVM.ByteSlice} {progId : Ptr}
@@ -139,6 +145,8 @@ theorem startEpoch_disp_of_seq {s sMid t sPost : SvmState}
     (bind_ok_iff ..).mpr ⟨(), s, rfl,
     (bind_ok_iff ..).mpr ⟨0, s, ok_u32 H.epMagic0,
     (bind_ok_iff ..).mpr ⟨(), s, rfl,
+    (bind_ok_iff ..).mpr ⟨s.readU64 (ep + ABI.accLamportsOffset), s, rfl,
+    (bind_ok_iff ..).mpr ⟨(), s, ok_req (bne_iff_ne.mpr H.epFunded),
     (bind_ok_iff ..).mpr ⟨0, s, ok_u64 H.cfgAct0,
     (bind_ok_iff ..).mpr ⟨(), s, rfl,
     (bind_ok_iff ..).mpr ⟨true, s, hPkEq prog.keyPtr (cfg.dataPtr + RewOff.percProg) H.cfgProg,
@@ -157,7 +165,7 @@ theorem startEpoch_disp_of_seq {s sMid t sPost : SvmState}
     (bind_ok_iff ..).mpr ⟨(), s,
       hReqK qVault.ownerPtr tok.keyPtr PErr.invalidTokenProg
         (H.claimPre.destOwn.trans H.claimPre.tokKey.symm),
-      ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+      ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
   rw [bind_ok_iff]
   refine ⟨true, s, hPkEq mkt.ownerPtr prog.keyPtr H.claimPre.mktOwn, ?_⟩
   rw [bind_ok_iff]
