@@ -1,7 +1,7 @@
-name: fix405-dev
+name: fix412-dev
 on:
   push:
-    branches: ['ci/fix405-dev3']
+    branches: ['ci/fix412-dev']
 permissions:
   contents: read
 jobs:
