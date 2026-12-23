@@ -4,7 +4,9 @@ All programs keep their ids. The 10 vault accounts grow from 304 to 320 bytes in
 Do not start before "Ready when" is all true.
 
 ## Ready when
-- [ ] `upgrade/plan.tsv` was made from the final certified ELFs (`make-plan.py`), and RESULT.md lists the same hashes
+- [ ] `plan.tsv` was made from the final certified ELFs, and RESULT.md lists the same hashes. The copy in git has no file paths and is for reading only. Make a runnable one with
+      `python3 make-plan.py <stack manifest> <dir with today's devnet ELFs> <dir with the new ELFs> <vault_grow.so> plan.tsv`
+- [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it
 - [ ] proofs are green in CI for the track commit named in RESULT.md
 - [ ] the lite councils named in RESULT.md passed
 - [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to `fd0d63f3` (#587)
@@ -15,12 +17,13 @@ Do not start before "Ready when" is all true.
 cd /Users/khubair/leanmig/lanes/repin-latest-1223/upgrade
 export KEY=<devnet authority keypair file> WORK=$PWD/run-devnet
 ./upgrade.sh check          # read-only
-./upgrade.sh prepare        # writes all buffers; live programs keep running; can be repeated after a stop
+./upgrade.sh prepare        # writes all buffers, and the buffers for the vault's way back; live programs keep running; can be repeated after a stop
 ```
 Stop keeper, both pushers and the soak bot (`launchctl bootout gui/$UID/com.percolator.lean-{keeper,pusher,pusher-b,soakbot}-devnet`). Then:
 ```
 SERVICES_STOPPED=yes ./upgrade.sh cutover   # users see errors on vault calls between the two vault steps
 ./upgrade.sh verify
+./upgrade.sh rollback-prepare   # now, not when it is needed: a later rollback then takes one step
 ```
 Then switch the services over:
 ```
@@ -31,7 +34,7 @@ Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview, start the se
 
 Tell the follow job what devnet runs now:
 ```
-mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-final/*.so ~/leanmig/follow-toly/deployed/
+mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-final/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
 ```
 
 ## Stop and go back
@@ -39,9 +42,19 @@ A stopped step can be run again; it continues. To go back to the old programs:
 ```
 ./upgrade.sh rollback-prepare
 SERVICES_STOPPED=yes ./upgrade.sh rollback
+./upgrade.sh verify-old
 ```
-Then `cp $M.pre-track $M`, app preview back to `leg-v1`, start the services, and move `~/leanmig/follow-toly/deployed` away if you made it. The rollback refuses before changing anything if a vault already uses the new
-fields (an AMM exit was armed on the new vault program). In that case fix forward.
+Then `cp $M.pre-track $M`, app preview back to `leg-v1`, start the services, and move `~/leanmig/follow-toly/deployed` away if you made it. 
+
+The script stops when it cannot read a program or a vault size. It never guesses. Run the step again.
+
+| It says | Why | Do |
+|---|---|---|
+| vaults already use the new fields, some are ours | an AMM exit was armed on the new vault program | go forward: `prepare`, then `cutover` |
+| vaults already use the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`: their vault then does not work until the next upgrade |
+| the new vault program is live again | an exit was armed in the middle of the rollback | go forward: `prepare`, then `cutover` |
+| a vault has an AMM exit running on the old program | the upgrade would forget it | finish or cancel that exit first |
+| the live program is neither ... | somebody deployed another program | find out who, then make a new plan |
 
 ## Money
-The authority needs about 2.5 SOL free while the buffers exist. It gets the buffer rent back at cutover. About 0.2 SOL stays in the longer programs and vaults.
+The authority needs about 3 SOL free while the buffers exist. It gets the buffer rent back at cutover. About 0.2 SOL stays in the longer programs and vaults.

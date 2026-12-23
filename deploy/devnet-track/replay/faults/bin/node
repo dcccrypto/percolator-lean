@@ -1,0 +1,11 @@
+#!/bin/bash
+# fake vault-migrate.mjs OP VID; only the live migrator can change sizes
+is_mig() { [ "$(head -c 3 $SIM/live/VID)" = mig ]; }; z=$(cat $SIM/vsize)
+case $2 in
+grow) [ $z = 320 ] && exit 0; is_mig || exit 1; echo 320 > $SIM/vsize; echo grew;;
+shrink) [ $z = 304 ] && exit 0; [ "$(cat $SIM/armed 2>/dev/null)" = 0 ] && { echo "STOP: a vault already uses the new fields"; exit 3; }; is_mig || exit 1; echo 304 > $SIM/vsize; echo shrunk;;
+can-shrink) if [ -f $SIM/armed ]; then k=$(cat $SIM/armed); [ $k = 0 ] && { echo "STOP: 1 vaults already use the new fields"; exit 3; }; echo $((k-1)) > $SIM/armed; fi; echo "vaults can shrink";;   # armed = N: an exit is armed after N more checks
+expect) [ $z = $4 ] || { echo "STOP: vaults are not $4 B"; exit 1; };;
+armed) [ "$4" = AMM ] || { echo "no matcher id"; exit 1; }; [ -f $SIM/oldexit ] && exit 5; exit 0;;
+status) if [ $z = 304 ]; then echo "vaults: 10 (10 at 304 B, 0 at 320 B)"; else echo "vaults: 10 (0 at 304 B, 10 at 320 B)"; fi;;
+esac

@@ -15,13 +15,14 @@ import os; import base64; S=json.load(open(os.environ.get('SNAP') or D+'/rehears
 for k,x in S.items(): json.dump({'pubkey':k,'account':{'lamports':x['lamports'],'data':[x['data'],'base64'],'owner':x['owner'],'executable':False,'rentEpoch':18446744073709551615}},open(f'{D}/rehearsal/local/accounts/{k}.json','w'))
 P
 $D/migrate/vault-grow/build.sh $R/mig > $R/mig/build.log 2>&1 || { tail $R/mig/build.log; exit 1; }
-OLD_ELFS=$(cd "$D" && cd "${OLD_ELFS:-w/seq/harness/elfs}" && pwd); export PLAN=$R/plan.tsv; python3 $D/upgrade/make-plan.py ~/leanmig/svc/lean-devnet/stack-manifest.public.json $OLD_ELFS ${NEW_ELFS:-$D/rehearsal/elfs-track} $([ "${NOMIG:-0}" = 0 ] && echo $R/mig/out/vault_grow.so || echo none) $PLAN > /dev/null || exit 1
+OLD_ELFS=$(cd "$D" && cd "${OLD_ELFS:-w/seq/harness/elfs}" && pwd); rm -rf "$R/new"; mkdir -p "$R/new"; cp "${NEW_ELFS:-$D/rehearsal/elfs-final}"/*.so "$R/new/"   # a private copy: the set may be rebuilt meanwhile
+export PLAN=$R/plan.tsv; python3 $D/upgrade/make-plan.py ~/leanmig/svc/lean-devnet/stack-manifest.public.json $OLD_ELFS $R/new $([ "${NOMIG:-0}" = 0 ] && echo $R/mig/out/vault_grow.so || echo none) $PLAN > /dev/null || exit 1
 P=(); while IFS=$'\t' read -r n id os oz ns nz f; do case $n in \#*) continue;; esac; case " ${P[*]:-} " in *" $id "*) continue;; esac; for o in $OLD_ELFS/*.so; do [ "$(shasum -a 256 $o | cut -c1-64)" = $os ] && { P+=(--upgradeable-program $id $o $A); break; }; done; done < $PLAN
 $B/solana-test-validator --ledger $R/ledger --rpc-port $PORT --faucet-port 19900 --gossip-port 18001 --dynamic-port-range 18002-18040 --mint $A --account-dir $R/accounts "${P[@]}" --quiet > $R/validator.log 2>&1 & V=$!
 trap 'kill $V 2>/dev/null; wait $V 2>/dev/null' EXIT
 export RPC_URL=http://127.0.0.1:$PORT KEY=$R/auth.json WORK=$R/work CLUSTER=local
 for i in $(seq 60); do curl -s --max-time 1 $RPC_URL -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getSlot"}' | grep -q '"result":[1-9]' && break; kill -0 $V 2>/dev/null || { tail -5 $R/validator.log; exit 1; }; sleep 0.5; done
 U=$D/upgrade/upgrade.sh; st() { local want=$1; shift; local t=$(date +%s); "$@" > $R/step.log 2>&1; local r=$?; [ $r = $want ] && x=PASS || { x=FAIL; F=1; }; echo "$x [$(($(date +%s)-t))s] rc=$r ${SERVICES_STOPPED:+(services stopped) }${@: -1}: $(tail -1 $R/step.log | cut -c1-170)"; [ $x = PASS ] || tail -12 $R/step.log; }
-F=0; st 0 $U check; st 2 $U verify; st 2 $U cutover; st 0 $U prepare; st 0 $U prepare; export SERVICES_STOPPED=yes; st 0 $U cutover; grep -E "cutover done|vaults|tx " $R/work/run.log | tail -4 | cut -c1-120; st 0 $U verify; st 0 $U cutover
-st 0 $U rollback-prepare; st 0 $U rollback; st 2 $U verify; st 0 $U check; st 0 $U prepare; st 0 $U cutover; st 0 $U verify
+F=0; st 0 $U check; st 0 $U verify-old; st 2 $U verify; st 2 $U cutover; st 0 $U prepare; st 0 $U prepare; export SERVICES_STOPPED=yes; st 0 $U cutover; grep -E "cutover done|vaults|tx " $R/work/run.log | tail -4 | cut -c1-120; st 0 $U verify; st 2 $U verify-old; st 0 $U cutover
+st 0 $U rollback-prepare; st 0 $U rollback; st 0 $U verify-old; st 2 $U verify; st 0 $U check; st 0 $U prepare; st 0 $U cutover; st 0 $U verify
 echo "failures: $F"; exit $F
