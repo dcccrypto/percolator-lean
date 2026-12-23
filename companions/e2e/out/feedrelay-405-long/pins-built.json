@@ -1,0 +1,35 @@
+{
+ "rev": "e7fbf83",
+ "code": {
+  "percolator": {
+   "len": 114136,
+   "sha256": "bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc",
+   "since": "e7fbf83"
+  },
+  "oracle_adapter": {
+   "len": 25368,
+   "sha256": "aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8",
+   "since": "e7fbf83"
+  },
+  "reward_module": {
+   "len": 38280,
+   "sha256": "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097",
+   "since": "e7fbf83"
+  },
+  "insurance_module": {
+   "len": 28056,
+   "sha256": "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164",
+   "since": "e7fbf83"
+  },
+  "oracle_amm_matcher": {
+   "len": 35472,
+   "sha256": "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc",
+   "since": "e7fbf83"
+  },
+  "percolator_vault": {
+   "len": 63288,
+   "sha256": "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066",
+   "since": "e7fbf83"
+  }
+ }
+}
