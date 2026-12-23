@@ -11060,6 +11060,45 @@ pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_el
     }
 }
 
+/// #405: Core's own limit, to the atom. One slot after the last update: `floor(mark * maxMove / 20000)` (1 bps is not halved); later: the full step.
+pub fn test_405c_core_limit_is_exact(elf: &[u8]) {
+    for max_move in [1u64, 2, 3, 5, 7, 99] {
+        let mut e = BoringEnv::new(elf);
+        let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+        let price = 123_456_789u64;
+        send_ok(
+            &mut e.svm,
+            ix_create_market_with_reward(
+                e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+                price, 10, 3000, pack_funding_cfg(0, 0, 5, 0),
+                1000, 600, 50, 0, max_move, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
+            ),
+            &e.payer, &[&e.payer, &e.admin],
+        );
+        e.markets.push(mkt);
+        let alice = e.create_trader(20_000 * POS_SCALE, 10_000 * POS_SCALE);
+        let bob = e.create_trader(20_000 * POS_SCALE, 10_000 * POS_SCALE);
+        e.trade_ext(mkt, &alice, &bob, 0, POS_SCALE, price);
+        let (auth, prog) = (e.oracle.pubkey(), e.prog_id);
+        let up = |p: u64| ix_update_oracle(prog, mkt, auth, p, 0, 0);
+        e.advance_slot(2);
+        send_ok(&mut e.svm, up(price), &e.payer, &[&e.payer, &e.oracle]);
+        for (gap, rise) in [(1u64, false), (2, false), (1, true), (2, true), (1, true), (3, false)] {
+            e.advance_slot(gap);
+            let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
+            let den = if gap == 1 && max_move > 1 { 20_000 } else { 10_000 };
+            let most = (old as u128 * max_move as u128 / den) as u64;
+            let to = |d: u64| if rise { old + d } else { old - d };
+            send_err_custom(&mut e.svm, up(to(most + 1)), &e.payer, &[&e.payer, &e.oracle], 104, "#405: one atom over the step");
+            send_ok(&mut e.svm, up(to(most)), &e.payer, &[&e.payer, &e.oracle]);
+            assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), to(most), "maxMove {max_move}, {gap} slot(s)");
+        }
+        e.refresh(mkt, &alice);
+        e.refresh(mkt, &bob);
+        e.check("t405c");
+    }
+}
+
 /// #405: a crank that should move the mark but has no room to (`floor(mark * step) = 0`) is refused, so the price goes stale and the market
 /// can be wound down. It used to store the old mark as a fresh price.
 pub fn test_405b_crank_without_room_is_refused(elf: &[u8], oracle_adapter_elf: &[u8]) {
@@ -21311,6 +21350,7 @@ mod tests {
     #[test] fn boring_55_issue24_resolve_market_zeroes_ins_fronted_with_nonzero_pos_pnl() { let e = load_elf("percolator.so"); test_55_issue24_resolve_market_zeroes_ins_fronted_with_nonzero_pos_pnl(&e); }
     #[test] fn boring_56_issue25_oracle_adapter_funding_gate_and_clamp() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_56_issue25_oracle_adapter_funding_gate_and_clamp(&e, &adp); }
     #[test] fn boring_405_half_step_is_half_of_the_full_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405_half_step_is_half_of_the_full_step(&e, &adp); }
+    #[test] fn boring_405c_core_limit_is_exact() { test_405c_core_limit_is_exact(&load_elf("percolator.so")); }
     #[test] fn boring_405b_crank_without_room_is_refused() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405b_crank_without_room_is_refused(&e, &adp); }
     #[test] fn boring_406_funding_does_not_depend_on_crank_spacing() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_406_funding_does_not_depend_on_crank_spacing(&e, &adp); }
     #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }

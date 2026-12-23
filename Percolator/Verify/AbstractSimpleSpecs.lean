@@ -2414,11 +2414,11 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
           obtain ⟨_, hDistReq, hS3⟩ := scalar_bind_ok hS3
           have hDist' := of_decide_eq_true (scalar_req_ok hDistReq)
           have hVal : maxA.toNat =
-              (Market.readBytes old.data).markPrice.toNat *
+              (Market.readBytes old.data).markPrice.toNat * (Market.readBytes old.data).maxMoveBps.toNat /
               (if c.slot == (Market.readBytes old.data).lastOracleSlot + 1 &&
                   (Market.readBytes old.data).maxMoveBps > 1
-                then (Market.readBytes old.data).maxMoveBps >>> 1
-                else (Market.readBytes old.data).maxMoveBps).toNat / BPS_DEN.toNat := by
+                then 2 * BPS_DEN
+                else BPS_DEN).toNat := by
             rw [hMaxA, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hLt]
             rfl
           rcases cond_eval_ok hS3 with ⟨_, hS3⟩ | ⟨_, hS3⟩
