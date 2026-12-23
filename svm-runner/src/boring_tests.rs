@@ -11013,7 +11013,7 @@ fn adapter_405(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, max_move: u64,
     }, &e.payer, &[&e.payer, &adp_kp]);
     let alice = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
     let bob = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
-    e.trade(mkt, &alice, &bob, 0, qty);
+    if qty > 0 { e.trade(mkt, &alice, &bob, 0, qty); }
     let crank = Instruction {
         program_id: adp_prog,
         accounts: vec![
@@ -11036,7 +11036,7 @@ fn feed_405(e: &mut BoringEnv, feed: &Address, price: u64) {
 
 /// percolator-lean#405: on back-to-back slots the step is half of the full step, also when `maxMoveBps` is odd (half of 5 bps was 2 bps).
 pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_elf: &[u8]) {
-    for max_move in [2u64, 3, 4, 5, 7] {
+    for max_move in [1u64, 2, 3, 4, 5, 7] {
         let mut slots = [0u64; 2];
         for (i, every) in [1u64, 2].into_iter().enumerate() {
             let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_000 * POS_SCALE, max_move, 9_000, POS_SCALE);
@@ -11050,13 +11050,15 @@ pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_el
                 let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
                 send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
                 let step = old - read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
-                assert!(step <= old * max_move / (10_000 * (3 - every)), "never more than half (one slot) or the full step (two slots)");
+                let most = old * max_move / (10_000 * if max_move > 1 { 3 - every } else { 1 }); // half (one slot) or the full step (two slots); 1 bps is never halved
+                assert_eq!(step, most.min(old - 900 * POS_SCALE), "maxMove {max_move}: the adapter moves by exactly the allowed step");
                 assert!(e.slot - start < 5_000);
             }
             slots[i] = e.slot - start;
         }
         println!("       [t405] maxMove {max_move} bps, feed -10%: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
-        assert!(slots[0].abs_diff(slots[1]) <= 2, "#405: maxMove {max_move}: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
+        let fair = if max_move > 1 { slots[0] } else { 2 * slots[0] };
+        assert!(fair.abs_diff(slots[1]) <= 2, "#405: maxMove {max_move}: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
     }
 }
 
@@ -11099,25 +11101,28 @@ pub fn test_405c_core_limit_is_exact(elf: &[u8]) {
     }
 }
 
-/// #405: a crank that should move the mark but has no room to (`floor(mark * step) = 0`) is refused, so the price goes stale and the market
-/// can be wound down. It used to store the old mark as a fresh price.
+/// #405: a crank that should move the mark but has no room to (`floor(mark * step) = 0`) is refused, so the price goes stale and the holders
+/// can leave through the wind-down; one slot later the full step may fit.
 pub fn test_405b_crank_without_room_is_refused(elf: &[u8], oracle_adapter_elf: &[u8]) {
     let last = |e: &BoringEnv, mkt: &Address| read_u64(&e.svm, mkt, MKT_LAST_ORACLE_SLOT);
-    // $0.0015 at 5 bps: a full step is 0.75 of a price unit, no crank can ever move it.
-    let (mut e, mkt, feed, crank, alice) = adapter_405(elf, oracle_adapter_elf, 1_500, 5, 200, 1_000_000 * POS_SCALE);
+    // 5 bps: from $0.002 the full step is 1 unit. The price halves with positions open: the mark goes to $0.001999 and stops there,
+    // because a full step is now 0.9995 of a unit.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 2_000, 5, 200, 1_000_000 * POS_SCALE);
+    e.advance_slot(2);
+    feed_405(&mut e, &feed, 1_000);
+    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
     e.advance_slot(1);
-    feed_405(&mut e, &feed, 1_500);
+    feed_405(&mut e, &feed, 1_999);
     send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]); // feed == mark: nothing to move, the price is confirmed
     let seen = last(&e, &mkt);
     for i in 0..21 {
         e.advance_slot(if i < 5 { 1 } else { 13 });
-        feed_405(&mut e, &feed, 3_000);
+        feed_405(&mut e, &feed, if i % 2 == 0 { 1_000 } else { 3_000 });
         send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: the feed moved, the mark cannot");
-        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (1_500, seen));
+        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (1_999, seen));
     }
     let wind = ix_start_wind_down(e.prog_id, mkt, e.payer.pubkey());
     send_ok(&mut e.svm, wind, &e.payer, &[&e.payer]);
-    let _ = alice;
     // $0.003: a full step is 1 unit, half a step is 0. Cranks one slot apart are refused and do not use up the slot, so the next one moves the mark.
     let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 3_000, 5, 200, 1_000_000 * POS_SCALE);
     e.advance_slot(2);
@@ -11132,6 +11137,72 @@ pub fn test_405b_crank_without_room_is_refused(elf: &[u8], oracle_adapter_elf: &
             send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
         }
         assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), 3_000 - i / 2);
+    }
+    // An empty market has no limit: it takes the feed price at once, also where no step fits, one slot or more after the last update.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_500, 5, 200, 0);
+    for (gap, price) in [(2u64, 3_000u64), (1, 1_400), (1, 3_100), (5, 90)] {
+        e.advance_slot(gap);
+        feed_405(&mut e, &feed, price);
+        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (price, e.slot), "an empty market takes the feed price");
+    }
+}
+
+/// #405: refusing must not let an outsider end a market that works. While the market was empty it took every feed price, so its mark can be
+/// one that no step can move. An outsider then opens a dust position against himself; a keeper cranks every slot. The price must stay fresh.
+pub fn test_empty_market_survives_dust_405(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    // (price, maxMove, maxStaleness): no step fits; the same at 100 bps; only a full step fits; the same where one missed slot is stale.
+    for (price, max_move, stale) in [(1_500u64, 5u64, 200u64), (90, 100, 200), (3_000, 5, 200), (3_000, 5, 1)] {
+        let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, max_move, stale, 0);
+        for i in 0..5 {
+            e.advance_slot(1);
+            feed_405(&mut e, &feed, price + i % 2);
+            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        }
+        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price);
+        let (x, y) = (e.create_trader(1_000_000, 1_000_000), e.create_trader(1_000_000, 1_000_000));
+        e.trade(mkt, &x, &y, 0, 1_000);
+        let wind = ix_start_wind_down(e.prog_id, mkt, e.payer.pubkey());
+        for _ in 0..stale + 5 {
+            e.advance_slot(1);
+            feed_405(&mut e, &feed, price * 2);
+            // The outsider is first in the slot, the keeper second (it may be refused where only half a step is 0).
+            send_err_custom(&mut e.svm, wind.clone(), &e.payer, &[&e.payer], 105, "#405: a dust position must not end the market");
+            e.svm.expire_blockhash();
+            let msg = Message::new(&[crank.clone()], Some(&e.payer.pubkey()));
+            let _ = e.svm.send_transaction(Transaction::new(&[&e.payer], msg, e.svm.latest_blockhash()));
+        }
+        e.trade(mkt, &x, &y, 1, 1_000);
+        e.withdraw_all(&x);
+        e.withdraw_all(&y);
+        e.advance_slot(1);
+        feed_405(&mut e, &feed, price * 2);
+        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "the market is empty again and takes the feed price");
+    }
+}
+
+/// #405: the refusal is for exactly one frozen price, the first below the smallest full step. At every lower one the crank confirms the mark.
+pub fn test_405d_refused_at_one_price_only(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    for max_move in [1u64, 3, 5, 7, 100] {
+        let first = (10_000 + max_move - 1) / max_move - 1;
+        for price in [first + 1, first, first - 1, first / 2] {
+            let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, max_move, 200, POS_SCALE);
+            for (gap, up) in [(2u64, true), (1, false), (7, true)] {
+                e.advance_slot(gap);
+                let (mark, seen) = (read_u64(&e.svm, &mkt, MKT_MARK_PRICE), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT));
+                feed_405(&mut e, &feed, if up { price * 3 } else { price / 3 + 1 });
+                let half = gap == 1 && max_move > 1;
+                let step = mark * max_move / if half { 20_000 } else { 10_000 };
+                if step == 0 && (mark + 1) * max_move >= 10_000 {
+                    send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: no room");
+                    assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT)), (mark, seen));
+                } else {
+                    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+                    assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE).abs_diff(mark), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT)), (step, e.slot));
+                }
+            }
+        }
     }
 }
 
@@ -21352,6 +21423,8 @@ mod tests {
     #[test] fn boring_405_half_step_is_half_of_the_full_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405_half_step_is_half_of_the_full_step(&e, &adp); }
     #[test] fn boring_405c_core_limit_is_exact() { test_405c_core_limit_is_exact(&load_elf("percolator.so")); }
     #[test] fn boring_405b_crank_without_room_is_refused() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405b_crank_without_room_is_refused(&e, &adp); }
+    #[test] fn boring_empty_market_survives_dust_405() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_empty_market_survives_dust_405(&e, &adp); }
+    #[test] fn boring_405d_refused_at_one_price_only() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405d_refused_at_one_price_only(&e, &adp); }
     #[test] fn boring_406_funding_does_not_depend_on_crank_spacing() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_406_funding_does_not_depend_on_crank_spacing(&e, &adp); }
     #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }
     #[test] fn boring_57_issue25_clear_dead_leg_blocks_selective_bankruptcy() { let e = load_elf("percolator.so"); test_57_issue25_clear_dead_leg_blocks_selective_bankruptcy(&e); }

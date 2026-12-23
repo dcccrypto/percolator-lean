@@ -237,8 +237,9 @@ def crankCorePost
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
+  let maxStale ← loadU64 mData MktOff.maxStaleness
   let (newP, fundSign,
-      fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+      fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
   commitBasePublication aData newBaseId curSlot
 
@@ -1054,9 +1055,9 @@ private theorem oa_computeCrankStep_fund_block
     exact ⟨rfl, rfl, Nat.zero_le _⟩
 
 theorem oa_computeCrankStep_ok_facts
-    {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot : UInt64} {isEmpty : Bool}
+    {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot maxStale : UInt64} {isEmpty : Bool}
     {newP : UInt64} {fundSign : UInt8} {fundK : UInt64} {s s' : SvmState}
-    (h : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty s =
+    (h : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale s =
       .ok (newP, fundSign, fundK) s') :
     s' = s ∧
     (isEmpty = true → newP = feedPrice ∧ fundK = 0) ∧

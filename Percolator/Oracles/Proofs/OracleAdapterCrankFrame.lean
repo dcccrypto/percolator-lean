@@ -165,10 +165,10 @@ theorem ewmaClampFeedU64_bounds (prevEwma feedP maxDevBps : UInt64) :
   · omega
 
 theorem adapterSingleLegBound_of_step
-    {a0 : AdapterView} {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot
+    {a0 : AdapterView} {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot maxStale
       newP fundK feedP : UInt64} {fundSign : UInt8} {isEmpty : Bool} {s s' : SvmState}
     (hStep : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg
-      curSlot lastSlot isEmpty s = .ok (newP, fundSign, fundK) s')
+      curSlot lastSlot isEmpty maxStale s = .ok (newP, fundSign, fundK) s')
     (hPass : a0.ewmaAlphaBps = 0 → feedPrice = feedP)
     (hEwma : 0 < a0.ewmaAlphaBps →
       feedPrice = ewmaBlendU64 a0.ewmaPrice

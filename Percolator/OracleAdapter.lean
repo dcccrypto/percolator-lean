@@ -573,6 +573,14 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
     ((Percolator.Oracle.Impl.initStage (initPrefix n)).run (Pure.pure 0)
         (LeanSVM.Verify.Query.Cursor.fixed (fun _ => adp) ix progId))
 
+/-- A crank that has somewhere to go but no room to move is refused, so it does not renew the last-update slot, in two cases:
+    only the half step is 0 (the next slot's crank moves the mark), or the mark is the first price below the smallest full step.
+    That is the only such price a mark can fall to while positions are open (`stuck_price_is_first_below`), so their holders get the wind-down.
+    At lower prices the positions were opened on a mark that could not move: the crank confirms it as before, otherwise one dust position
+    could end an empty market. `maxStale < 2`: the next slot's crank could come too late, so nothing is refused. -/
+@[inline] def refusesStuck (oldP rawMaxMove maxStale : UInt64) : Bool :=
+  maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN
+
 /-- Exact runtime oracle crank step computation (shared by `handleCrank` and directly verified
     on `SvmState` against `Program.handleUpdateOracle` in `Refinement.lean` — zero copy-paste drift!):
     - Empty market (`isEmpty = true`): 1-slot instant snap `(feedPrice, 0, 0)`.
@@ -580,13 +588,13 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
       step + residual bounded premium funding, in K units like Core's op 4
       (`diff * K_SCALE + fundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`). -/
 @[inline] def computeCrankStep
-    (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) :
+    (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) (maxStale : UInt64 := 2) :
     SolanaM (UInt64 × UInt8 × UInt64) := do
   if isEmpty then
     return (feedPrice, 0, 0)
   let moveDen := if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
   let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen
-  SolanaM.require (feedPrice == oldP || maxAllowed != 0) PErr.oracleClamp -- a crank that cannot move the mark must not renew its slot
+  SolanaM.require (feedPrice == oldP || maxAllowed != 0 || !refusesStuck oldP rawMaxMove maxStale) PErr.oracleClamp
   let (np, step) : UInt64 × UInt64 :=
     if feedPrice >= oldP then
       let raw := feedPrice - oldP
@@ -784,7 +792,8 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
-  let (newP, fundSign, fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+  let maxStale ← loadU64 mData MktOff.maxStaleness
+  let (newP, fundSign, fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale
 
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
   done (newBaseId, curSlot)

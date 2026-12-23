@@ -327,5 +327,31 @@ theorem active_funding_overcharge_bounded {oi raw dK r : UInt64} {s s' : SvmStat
   rw [show POS_SCALE.toNat * K_SCALE.toNat = 1000 * 10000000 by decide,
     ← Nat.mul_div_mul_left (effQtyCeilNat rawB oi.toNat raw.toNat) 10000000 (by decide : 0 < 1000)]
   exact Nat.div_le_div_right (Nat.le_trans hB (rawB_le_thousand_eff rawB oi.toNat raw.toNat hraw hr1000))
+/-- With positions open the mark moves by at most one full step. From a price where a full step is at least one unit it can therefore only reach
+    a price where the next unit up has a full step again: the first price below the floor is the only frozen one it can get to. -/
+theorem stuck_price_is_first_below (p m s : Nat) (hm : m ≤ 10_000) (hp : 10_000 ≤ p * m) (hs : s ≤ p * m / 10_000) :
+    10_000 ≤ (p - s + 1) * m := by
+  have h1 : s * 10_000 ≤ p * m := Nat.le_trans (Nat.mul_le_mul_right _ hs) (Nat.div_mul_le_self ..)
+  have h2 : s ≤ p := by have := Nat.mul_le_mul_left p hm; omega
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h2
+  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hm
+  rw [Nat.add_sub_cancel_left]
+  have e1 : (s + d) * m = s * m + d * m := Nat.add_mul ..
+  have e2 : s * 10_000 = s * m + s * k := by rw [hk, Nat.mul_add]
+  have e3 : (d + 1) * m = d * m + m := Nat.succ_mul ..
+  rcases Nat.eq_zero_or_pos s with rfl | h0
+  · omega
+  · have : k ≤ s * k := Nat.le_mul_of_pos_left _ h0
+    omega
+/-- `refusesStuck` in `Nat`: with a staleness limit of two slots or more it holds exactly where the next unit up has a full step. -/
+theorem refusesStuck_iff (p m ms : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : m.toNat ≤ 10_000) :
+    Percolator.OracleAdapter.refusesStuck p m ms = true ↔ 2 ≤ ms.toNat ∧ 10_000 ≤ (p.toNat + 1) * m.toNat := by
+  have h1 : (p + 1).toNat = p.toNat + 1 := by rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt (by change p.toNat + 1 < _; omega)
+  have h2 : ((p + 1) * m).toNat = (p.toNat + 1) * m.toNat := by
+    rw [UInt64.toNat_mul, h1]
+    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.succ_le_succ hp) hm) (by decide))
+  unfold Percolator.OracleAdapter.refusesStuck
+  rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, ge_iff_le, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le, h2]
+  exact Iff.rfl
 end Percolator.Verify.AbstractCensorshipBounds
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCensorshipBounds."
