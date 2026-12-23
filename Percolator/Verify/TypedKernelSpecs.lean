@@ -806,11 +806,46 @@ private theorem mkt_side_eq (m : Ptr) (s : SvmState) (sd : UInt8) :
   unfold kSideOf
   cases sd == SIDE_LONG
   all_goals exact ⟨rfl, rfl, rfl⟩
+/-- Upstream #389, #404: the price of an ACTIVE market is no older than the market's own `maxStaleness`.
+A market that winds down has a fixed price, so its age does not count. -/
+def YoungPrice (M : Market) (cur : UInt64) : Prop :=
+  M.status = STATUS_ACTIVE → (if cur ≥ M.lastOracleSlot then cur - M.lastOracleSlot else 0) ≤ M.maxStaleness
+/-- The price-age check only reads, and it passes exactly on a young price (or when the path is not locked). -/
+theorem requireYoungPrice_ok_iff (m cur : UInt64) (rl : Bool) (s t : SvmState) :
+    requireYoungPrice m cur rl s = .ok () t ↔ t = s ∧ (rl = true → YoungPrice (Market.read s m) cur) := by
+  cases rl
+  · exact (pure_ok_iff ..).trans ⟨fun h => ⟨h.2, fun e => Bool.noConfusion e⟩, fun h => ⟨rfl, h.1⟩⟩
+  · by_cases ha : (Market.read s m).status = STATUS_ACTIVE
+    · have run : requireYoungPrice m cur true s = checkOracleFresh m cur s := by
+        change (if ((Market.read s m).status == STATUS_ACTIVE) = true then checkOracleFresh m cur else (pure () : SolanaM Unit)) s = _
+        rw [ite_eq_left (beq_iff_eq.mpr ha)]
+      rw [run]
+      refine Iff.trans (require_ok_iff (decide ((if cur ≥ (Market.read s m).lastOracleSlot then
+        cur - (Market.read s m).lastOracleSlot else 0) ≤ (Market.read s m).maxStaleness)) PErr.oracleStale () s t) ?_
+      rw [decide_eq_true_iff]
+      exact ⟨fun h => ⟨h.2, fun _ _ => h.1⟩, fun h => ⟨h.2 rfl ha, h.1⟩⟩
+    · have run : requireYoungPrice m cur true s = (pure () : SolanaM Unit) s := by
+        change (if ((Market.read s m).status == STATUS_ACTIVE) = true then checkOracleFresh m cur else (pure () : SolanaM Unit)) s = _
+        rw [ite_eq_right (fun e => ha (beq_iff_eq.mp e))]
+      rw [run]
+      exact (pure_ok_iff ..).trans ⟨fun h => ⟨h.2, fun _ e => absurd e ha⟩, fun h => ⟨rfl, h.1⟩⟩
+theorem requireYoungPrice_pure (m cur : UInt64) (rl : Bool) : PureM (requireYoungPrice m cur rl) :=
+  fun s _ t h => ((requireYoungPrice_ok_iff m cur rl s t).mp h).1
+instance instRequireYoungPrice (m cur : UInt64) (rl : Bool) : PureOp (requireYoungPrice m cur rl) :=
+  ⟨requireYoungPrice_pure m cur rl⟩
+theorem requireYoungPrice_run {m cur : UInt64} {rl : Bool} {s : SvmState}
+    (h : rl = true → YoungPrice (Market.read s m) cur) : requireYoungPrice m cur rl s = .ok () s :=
+  (requireYoungPrice_ok_iff m cur rl s s).mpr ⟨rfl, h⟩
+@[svm_symexec_rule] theorem step_requireYoungPrice {β : Type} {m cur : UInt64} {rl : Bool} {f : Unit → SolanaM β} {r : β}
+    {s s' : SvmState} (h : (requireYoungPrice m cur rl >>= f) s = .ok r s') :
+    (rl = true → YoungPrice (Market.read s m) cur) ∧ f () s = .ok r s' := by
+  obtain ⟨_, h1, h2⟩ := bind_pureM_ok h
+  exact ⟨((requireYoungPrice_ok_iff m cur rl s s).mp h1).2, h2⟩
 theorem verifyLegFreshAgainstMkt_spec (pfl lp mkt progId cur : UInt64) (rl : Bool) (s s' : SvmState)
     (h : verifyLegFreshAgainstMkt pfl lp mkt progId cur rl s = .ok () s') :
     let M := Market.read s (AccountView.dataPtr mkt)
     let L := Leg.read s lp
-    (L.bankruptMark = 0 ∧ L.entryK = kSideOf M L.side ∧ (M.lastOracleSlot ≠ cur ∨ L.postOracle = 1) ∧
+    (L.bankruptMark = 0 ∧ L.entryK = kSideOf M L.side ∧ (M.lastOracleSlot ≠ cur ∨ L.postOracle = 1) ∧ (rl = true → YoungPrice M cur) ∧
       let oiSide := if L.side == SIDE_LONG then M.oiLong else M.oiShort
       let rawSide := if L.side == SIDE_LONG then M.rawBasisLong else M.rawBasisShort
       ∃ s1 effRaw s2 expMm0, effQtyCeil L.rawBasis oiSide rawSide s = .ok effRaw s1 ∧
@@ -828,11 +863,13 @@ theorem verifyLegFreshAgainstMkt_spec (pfl lp mkt progId cur : UInt64) (rl : Boo
   unfold verifyLegFreshAgainstMkt at h
   svm_peel_branches h
   · rw [hkEq] at hreq_3
+    obtain ⟨hYoung, h⟩ := step_requireYoungPrice h
+    svm_peel_body h
     rw [hoi, hrw] at h
     bdn eff sA hA
     bdn e0 sB hB
     svm_peel_body h
-    refine Or.inl ⟨hreq_2, hreq_3, by simpa [bne_iff_ne] using hreq_4,
+    refine Or.inl ⟨hreq_2, hreq_3, by simpa [bne_iff_ne] using hreq_4, hYoung,
       sA, eff, sB, e0, hA, hB, by assumption, fun hrl => ?_⟩
     rw [ite_eq_left hrl] at h
     bdn i0 sC hC

@@ -206,20 +206,22 @@ private theorem FreshFrame.trans {n m : Nat} {s t u : SvmState}
     (h : FreshFrame n s t) (g : FreshFrame m t u) : FreshFrame (n + m) s u :=
   ⟨h.stack.trans g.stack, g.cpi.trans h.cpi, g.caller.trans h.caller,
     g.priv.trans h.priv, fun x hx => (g.above x (Nat.le_trans h.stack.2 hx)).trans (h.above x hx)⟩
-/-- A checked open leg agrees with the live market's funding index and oracle slot. -/
+/-- A checked open leg agrees with the live market's funding index and oracle slot, and an ACTIVE market's price is
+no older than `maxStaleness`. -/
 def LiveLeg (l : Leg) (m : Market) (slot : UInt64) : Prop := m.magic = MAGIC_MARKET ∧ l.bankruptMark = 0 ∧
-  l.entryK = (if l.side == SIDE_LONG then m.kLong else m.kShort) ∧ (m.lastOracleSlot ≠ slot ∨ l.postOracle = 1)
+  l.entryK = (if l.side == SIDE_LONG then m.kLong else m.kShort) ∧ (m.lastOracleSlot ≠ slot ∨ l.postOracle = 1) ∧
+  Percolator.Core.Kernels.Specs.YoungPrice m slot
 private theorem live_leg {f lp m pidPtr cur : Ptr} {s t : SvmState} (room : StackRoom s 40)
     (h : verifyLegFreshAgainstMkt f lp m pidPtr cur true s = .ok () t) :
     FreshFrame 40 s t ∧ accOwner s m = readPubkey s pidPtr ∧ s.readU64 (m + ABI.accDataLenOffset) = Market.size ∧
     LiveLeg (Leg.read s lp) (Market.read s (AccountView.dataPtr m)) cur := by
   have guards := Percolator.Core.Kernels.Specs.verifyLegFreshAgainstMkt_spec f lp m pidPtr cur true s t h
-  obtain ⟨bank, funding, oracle, _⟩ := guards.resolve_right fun bad => Bool.noConfusion bad.2.1
+  obtain ⟨bank, funding, oracle, young, _⟩ := guards.resolve_right fun bad => Bool.noConfusion bad.2.1
   obtain ⟨cpi, caller, priv⟩ := liveLegRt f lp m pidPtr cur s () t h
   unfold verifyLegFreshAgainstMkt at h
   svm_symexec +split h using [effQtyCeil, Percolator.Core.Kernels.Specs.margin_frame]
   all_goals exact ⟨⟨hstack.mono (by decide), cpi, caller, priv,
-    fun x hx => hframe.mem x (not_or.mpr ⟨Nat.not_lt.mpr hx, id⟩)⟩, hkey, hreq, hreq_1, bank, funding, oracle⟩
+    fun x hx => hframe.mem x (not_or.mpr ⟨Nat.not_lt.mpr hx, id⟩)⟩, hkey, hreq, hreq_1, bank, funding, oracle, young rfl⟩
 private structure TrailContext (s : SvmState) (ctx pidPtr start count : Ptr) : Prop where
   owner : s.readU64 (ctx + 0) = pidPtr
   noArray : s.readU64 (ctx + 16) = 0

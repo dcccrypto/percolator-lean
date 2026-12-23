@@ -243,6 +243,7 @@ set_option hygiene false in
 local macro "live_steps" : tactic => `(tactic| repeat' first
   | exact guard ci
   | exact guard cm
+  | refine bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => young)) ?_
   | refine bind_step (guard (by first | assumption | rfl)) ?_
   | refine bind_step (fieldRun Leg.cachedMm lb) ?_
   | refine bind_step (fieldRun Leg.cachedIm le) ?_
@@ -268,7 +269,8 @@ private theorem liveAgainst_exists {p lp mkt pid slot : Ptr} {s : SvmState}
       (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).mmBps)
     (fits : LiveMarginFits (Leg.read s lp) (Market.read s (AccountView.dataPtr mkt))) (room : StackRoom s 40)
     (imEq : (Leg.read s lp).cachedIm.toNat = newMarginNat (Leg.read s lp)
-      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps) :
+      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps)
+    (young : Core.Kernels.Specs.YoungPrice (Market.read s (AccountView.dataPtr mkt)) slot) :
     ∃ t, verifyLegFreshAgainstMkt p lp mkt pid slot true s = .ok () t ∧ StepOK s t 40 ∧ Plain s t := by
   let L := Leg.read s lp
   let M := Market.read s (AccountView.dataPtr mkt)
@@ -394,7 +396,7 @@ private theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64}
     have skip := finish t (StepOK.refl _ _) (Plain.refl _)
     rw [Core.Kernels.checkAllLegsFreshLoop, dite_eq_right hj]
     rcases hLeg t high j hj8 with hFlat | hFlat | ⟨mkt, M, hFind, hmNe, hM, _, hOwn, hSz, hMag,
-      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, _, _⟩
+      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, hAge, _⟩
     · obtain ⟨u, run, ou, pu⟩ := skip
       refine ⟨u, bind_step rfl ?_, ou, pu⟩
       change t.readU8 _ = 0 at hFlat
@@ -416,6 +418,7 @@ private theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64}
           rw [hM]
           exact (Bool.or_eq_true _ _).mpr (hOra.imp bne_iff_ne.mpr beq_iff_eq.mpr))
         (by simpa [hM] using hCm) (by simpa [hM] using hFits) roomT (by simpa [hM] using hCi)
+        (hM ▸ fun _ => hAge)
       have verify : Core.Kernels.verifyLegMktFresh p (Core.Kernels.legPtrAt p j) ctx slot true t = .ok () v := by
         unfold Core.Kernels.verifyLegMktFresh Core.Kernels.FreshCtx.get_progId
           Core.Kernels.FreshCtx.get_mktArr Core.Kernels.FreshCtx.get_nArr

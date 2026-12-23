@@ -763,7 +763,8 @@ theorem vlfam_total (pflData lp mkt progId curSlot : UInt64) {s : SvmState} {L :
     (hs : L.side ≠ SIDE_FLAT) (hr : 0 < L.rawBasis.toNat) (hbk : L.bankruptMark = 0) (hK : L.entryK = kSideOf L M)
     (hStale : M.lastOracleSlot ≠ curSlot) (hCm : L.cachedMm.toNat = newMarginNat L M M.mmBps)
     (hCi : L.cachedIm.toNat = newMarginNat L M M.imBps) (hSp : MathSpecs.StackRoom s 40) (hE1 : notionalOf L M < 2 ^ 64)
-    (hQm : reqOf L M M.mmBps < 2 ^ 64) (hDm : reqOf L M M.mmBps + dustOf L M < 2 ^ 64) :
+    (hQm : reqOf L M M.mmBps < 2 ^ 64) (hDm : reqOf L M M.mmBps + dustOf L M < 2 ^ 64)
+    (hYoung : Core.Kernels.Specs.YoungPrice M curSlot) :
     ∃ s', Core.Kernels.verifyLegFreshAgainstMkt pflData lp mkt progId curSlot true s = .ok () s' ∧
       StepOK s s' 40 ∧ CeilMeta s s' := by
   have di := marginReq_dust_le_newMargin L M M.imBps
@@ -787,6 +788,7 @@ theorem vlfam_total (pflData lp mkt progId curSlot : UInt64) {s : SvmState} {L :
   refine bind_step ((requireKeyEq_ok_iff ..).mpr ⟨hOwn, rfl⟩) ?_
   repeat' first
     | exact guard imOk
+    | refine bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => hYoung)) ?_
     | refine bind_step (guard (by first | assumption | exact beq_iff_eq.mpr ‹_›)) ?_
     | refine bind_step (fieldRun Leg.cachedMm hLB) ?_
     | refine bind_step (fieldRun Leg.cachedIm hLC) ?_
@@ -805,6 +807,8 @@ local notation "trailMarket" => Market.read s (dataPtr trailStart)
 local notation "capitalAt" st:arg => SvmState.readU64 st (dataPtr pfl + PflOff.capital)
 local notation "lockedCapital" => UInt64.toNat (SvmState.readU64 s (dataPtr pfl + PflOff.totalLockedMm))
 local notation "accountLen" a:arg => SvmState.readU64 s (a + ABI.accDataLenOffset)
+/-- Once the leg's market is winding down, a withdrawal works however old that market's price is.
+(In an ACTIVE market it needs a price no older than `maxStaleness`: #389, #404.) -/
 theorem op7_withdraw_open_leg_stale_oracle
     (hParse : parseStrict7Trail input PErr.aliasedAccounts s =
       .ok (dex, pfl, owner, destTok, mint, vaultPda, tokProg, trailStart, 1, ix, progId) s)
@@ -859,6 +863,7 @@ theorem op7_withdraw_open_leg_stale_oracle
     (hTrKey : accKey s trailStart = readPubkey s (legPtrAt (dataPtr pfl) jA + Leg.marketOff))
     (hTrOwn : accOwner s trailStart = readPubkey s progId) (hTrLen : accountLen trailStart = Market.size)
     (hTrMagic : (trailMarket).magic = MAGIC_MARKET)
+    (hWindDown : (trailMarket).status = STATUS_WINDDOWN)
     (hStale : (trailMarket).lastOracleSlot.toNat + (trailMarket).maxStaleness.toNat < s.slot.toNat)
     (hEntryK : (legAt jA).entryK = kSideOf (legAt jA) trailMarket)
     (hCachedMm : (legAt jA).cachedMm.toNat = newMarginNat (legAt jA) trailMarket (trailMarket).mmBps)
@@ -912,6 +917,7 @@ theorem op7_withdraw_open_leg_stale_oracle
     (legPtrAt (dataPtr pfl) jA) trailStart progId s.slot (hLegSpan jA hjA) (hLegEq jA hjA)
     hMktEq (owner.trans (hTrOwn.trans (op7_readPubkey_of_eqHi hFcHiEq hProgHi hProgNW).symm)) (len.trans hTrLen)
     hTrMagic hOpen hRawPos hBkZero hEntryK hStaleNe hCachedMm hCachedIm (hSpFc5.mono (by omega)) hE1 hQm hDm
+    (fun h => absurd (hWindDown.symm.trans h) (by decide))
   have hND := (hFcHiEq _ hTrHi).trans hTrND
   have hKey := key.trans (hTrKey.trans legKey.symm)
   have hVer : Core.Kernels.verifyLegMktFresh (dataPtr pfl) (legPtrAt (dataPtr pfl) jA) freshCtx s.slot true sFc5 =

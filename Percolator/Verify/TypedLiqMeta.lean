@@ -153,7 +153,7 @@ theorem mp_cafl (p c cs : UInt64) (rl : Bool) :
   | case2 idx _ hrec =>
     rw [checkAllLegsFreshLoop]
     unfold verifyLegMktFresh FreshCtx.get_progId FreshCtx.get_mktArr FreshCtx.get_nArr FreshCtx.get_trailStart
-      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireKeyEq pubkeyEq mulDiv64CeilSat
+      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireYoungPrice checkOracleFresh requireKeyEq pubkeyEq mulDiv64CeilSat
     ikunf
     repeat' meta_rule
 private theorem pp_trail (c k n : Ptr) : PrivPres (findMktInTrailLoop c k n) :=
@@ -203,7 +203,7 @@ theorem pp_cafl (p c cs : UInt64) (rl : Bool) :
   | case2 idx _ hrec =>
     rw [checkAllLegsFreshLoop]
     unfold verifyLegMktFresh FreshCtx.get_progId FreshCtx.get_mktArr FreshCtx.get_nArr FreshCtx.get_trailStart
-      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireKeyEq pubkeyEq mulDiv64CeilSat
+      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireYoungPrice checkOracleFresh requireKeyEq pubkeyEq mulDiv64CeilSat
     ikunf
     repeat' priv_rule
 structure MPq (s s' : SvmState) : Prop where

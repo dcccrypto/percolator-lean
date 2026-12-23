@@ -510,7 +510,8 @@ private theorem freshLoop_open {p ctx progId mkt slot i0 : UInt64} {s : SvmState
       L.cachedMm.toNat ≤ L.lockedMm.toNat ∧ L.cachedMm = M.minMm ∧ L.cachedIm = M.minMm ∧
       L.entryK = (if L.side = SIDE_LONG then M.kLong else M.kShort) ∧
       (M.lastOracleSlot ≠ slot ∨ L.postOracle = 1) ∧ 0 < L.rawBasis.toNat ∧
-      (if L.side = SIDE_LONG then M.oiLong else M.oiShort) = 0) :
+      (if L.side = SIDE_LONG then M.oiLong else M.oiShort) = 0)
+    (young : Core.Kernels.Specs.YoungPrice M slot) :
     Core.Kernels.checkAllLegsFreshLoop p ctx slot 0 true s = .ok () s := by
   subst hL hM
   obtain ⟨act, side, fresh, hbk, lk, hcm, hci, hk, horac, hr, hoi⟩ := hOpen
@@ -543,9 +544,9 @@ private theorem freshLoop_open {p ctx progId mkt slot i0 : UInt64} {s : SvmState
     refine bind_step (guard (beq_iff_eq.mpr hbk)) (bind_step (guard (beq_iff_eq.mpr hk))
       (bind_step rfl (bind_step rfl (bind_step (guard ((Bool.or_eq_true _ _).mpr
         (horac.imp bne_iff_ne.mpr beq_iff_eq.mpr)))
-      (bind_step rfl (bind_step (load_sideSel s _ _ Market.oiLongOff Market.oiShortOff _ _ rfl rfl)
+      (bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => young)) (bind_step rfl (bind_step (load_sideSel s _ _ Market.oiLongOff Market.oiShortOff _ _ rfl rfl)
       (bind_step (load_sideSel s _ _ Market.rawBasisLongOff Market.rawBasisShortOff _ _ rfl rfl)
-      (bind_step rfl (bind_step rfl (bind_step rfl (bind_step rfl ?_)))))))))))
+      (bind_step rfl (bind_step rfl (bind_step rfl (bind_step rfl ?_))))))))))))
     have hoi' : (if s.readU8 (Core.Kernels.legPtrAt p i0 + Leg.sideOff) = SIDE_LONG then
         s.readU64 (AccountView.dataPtr mkt + Market.oiLongOff)
       else s.readU64 (AccountView.dataPtr mkt + Market.oiShortOff)) = 0 := hoi
@@ -602,7 +603,8 @@ theorem op7_withdraw_open_constructive (c : Chain) (pid dexKey pflKey ownerKey d
     l.active ≠ 0 ∧ l.side ≠ SIDE_FLAT ∧ l.market = mktKey ∧ l.lastRefreshSlot = c.slot ∧ l.bankruptMark = 0 ∧
     l.cachedMm.toNat ≤ l.lockedMm.toNat ∧ l.cachedMm = M.minMm ∧ l.cachedIm = M.minMm ∧ l.entryK = (if l.side =
     SIDE_LONG then M.kLong else M.kShort) ∧ (M.lastOracleSlot ≠ c.slot ∨ l.postOracle = 1) ∧ 0 < l.rawBasis.toNat ∧ (if
-    l.side = SIDE_LONG then M.oiLong else M.oiShort) = 0) (capGe : amount.toNat ≤ (PortfolioHeader.readBytes
+    l.side = SIDE_LONG then M.oiLong else M.oiShort) = 0) (young : Core.Kernels.Specs.YoungPrice (Market.readBytes
+    m1.data) c.slot) (capGe : amount.toNat ≤ (PortfolioHeader.readBytes
     f.data).capital.toNat) (noOv : ((PortfolioHeader.readBytes f.data).capital.toNat - amount.toNat) +
     (PortfolioHeader.readBytes f.data).totalLockedMm.toNat < 2 ^ 64) (imOk : (PortfolioHeader.readBytes
     f.data).totalIm.toNat ≤ ((PortfolioHeader.readBytes f.data).capital.toNat - amount.toNat) +
@@ -755,7 +757,7 @@ theorem op7_withdraw_open_constructive (c : Chain) (pid dexKey pflKey ownerKey d
       (hdr.dataLen.trans ((fF 7).dataLen.trans (congrArg _ m1sz))) m1magic
       ⟨openLeg.1, openLeg.2.1, openLeg.2.2.2.1, openLeg.2.2.2.2.1, openLeg.2.2.2.2.2.1,
         openLeg.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.2.1,
-        openLeg.2.2.2.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.2.2.2⟩
+        openLeg.2.2.2.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.2.2.2⟩ young
   obtain ⟨t, run, capOut, totalOut, vaultOut, srcOut, dstOut, frame⟩ := core
   have disp : Core.dispatch ACC_MEM_LO b.sPre = .ok () t := by
     refine (route_serialized bounds (by omega)).trans ?_
@@ -815,7 +817,8 @@ variable {isOffCurve : IsOffCurvePda} {isProgPda allowedSigners allowedInboundPd
   {matcherIxGuard : ByteArray → Prop}
 
 /-- Byte-level hypotheses on the two markets and the user's two-leg portfolio (`m0` at `idx0`, sibling `m1` at
-    `idx1`). -/
+    `idx1`). The sibling's price is no older than its `maxStaleness`, or the sibling is winding down
+    (Op 14 winds down any market whose price has gone old). -/
 def TwoMktHyps (slot : UInt64) (mktKey sibKey : Pubkey) (mD sD fD : ByteArray) (idx0 idx1 amount : UInt64) : Prop :=
   let M := Market.readBytes mD
   let S := Market.readBytes sD
@@ -833,7 +836,7 @@ def TwoMktHyps (slot : UInt64) (mktKey sibKey : Pubkey) (mD sD fD : ByteArray) (
   ((if H.totalMm ≥ l0.cachedMm then H.totalMm - l0.cachedMm else 0).toNat + M.minMm.toNat < 2 ^ 64 ∧ (if H.totalIm ≥
     l0.cachedIm then H.totalIm - l0.cachedIm else 0).toNat + M.minMm.toNat < 2 ^ 64 ∧ l0.lockedMm.toNat ≤
     H.totalLockedMm.toNat ∧ H.capital.toNat + H.totalLockedMm.toNat < 2 ^ 64) ∧ (S.status = STATUS_ACTIVE ∨ S.status =
-    STATUS_WINDDOWN) ∧ idx1.toNat < 8 ∧ idx1 ≠ idx0 ∧ (∀ j < idx1.toNat, j ≠ idx0.toNat →
+    STATUS_WINDDOWN) ∧ Core.Kernels.Specs.YoungPrice S slot ∧ idx1.toNat < 8 ∧ idx1 ≠ idx0 ∧ (∀ j < idx1.toNat, j ≠ idx0.toNat →
     (portfolioLayout.readSlotBytes fD j).active = 0 ∨ (portfolioLayout.readSlotBytes fD j).marketId ≠ S.marketId) ∧
   (l1.active ≠ 0 ∧ l1.marketId = S.marketId ∧ l1.market = sibKey ∧ l1.side ≠ SIDE_FLAT ∧ 0 < l1.rawBasis.toNat) ∧
   (l1.entryK = (if l1.side = SIDE_LONG then S.kLong else S.kShort) ∧ l1.posPnl = 0) ∧ ((if l1.side = SIDE_LONG then
@@ -884,7 +887,7 @@ theorem multiMarket_withdraw_stale_sibling_ok (c : Chain) (pid dexKey mktKey sib
   unfold TwoMktHyps at hyp
   dsimp only at hyp
   obtain ⟨active, stale, idx0Lt, first0, target0, settled0, ol, os, rbEq, rbOther, legsOne, pnl, ⟨mmFits0, imFits0,
-    lockFits0, capFits0⟩, sbLive, idx1Lt, ne01, first1, target1, settled1, zeroOi1, ⟨mmFits1, imFits1, lockFits1,
+    lockFits0, capFits0⟩, sbLive, sbYoung, idx1Lt, ne01, first1, target1, settled1, zeroOi1, ⟨mmFits1, imFits1, lockFits1,
     capFits1⟩, lockOk, otherFlat, capGe, noOv, imOk⟩ := hyp
   obtain ⟨⟨hdm, hdp, hmf, hds, hms, hsf⟩, dne, mne, vne, kne⟩ : (dexKey ≠ mktKey ∧ dexKey ≠ pflKey ∧ mktKey ≠ pflKey ∧
       dexKey ≠ sibKey ∧ mktKey ≠ sibKey ∧ sibKey ≠ pflKey) ∧ (destKey ≠ dexKey ∧ destKey ≠ mktKey ∧ destKey ≠ sibKey ∧
@@ -955,7 +958,7 @@ theorem multiMarket_withdraw_stale_sibling_ok (c : Chain) (pid dexKey mktKey sib
         · have hne0 : j.toNat ≠ idx0.toNat := fun e => hj0 (UInt64.toNat_inj.mp e)
           rw [ro4 j.toNat hj hne', ro3 j.toNat hj hne0]
           exact otherFlat j.toNat hj hne0 hne')
-      (rl4' ▸ rsb4 ▸ hop) (rh4' ▸ capGe) (rh4' ▸ noOv) (rh4' ▸ imOk) totCapGe vaultBalGe splOwn splSz mintInit mintDec
+      (rl4' ▸ rsb4 ▸ hop) (rsb4 ▸ sl3 ▸ sbYoung) (rh4' ▸ capGe) (rh4' ▸ noOv) (rh4' ▸ imOk) totCapGe vaultBalGe splOwn splSz mintInit mintDec
       vaultSt destSt vaultMint destMint vaultNN destNN vaultAuth splBal splNoOv pda offCurve
   exact ⟨c3, c4, t, tr3, .single (agaveStep_of_dispatch_ok bounds refreshRun (by simp)), sl3,
     ⟨f4, hf4, rl4', by rw [rl4'], rl4' ▸ hop.1, rl4' ▸ hop.2.1⟩, hOk,
@@ -974,8 +977,8 @@ def sparseBytes (n : Nat) (cells : List (Nat × UInt8)) : ByteArray :=
 def witM0 : ByteArray := sparseBytes 464 [(0, 77), (1, 75), (2, 84), (3, 80), (8, 1), (16, 9), (88, 10), (112, 100),
   (192, 7), (224, 5), (256, 50), (288, 1), (296, 3)]
 
-/-- Sibling market `m1` (`marketId = 2`), 464 bytes. -/
-def witM1 : ByteArray := sparseBytes 464 [(0, 77), (1, 75), (2, 84), (3, 80), (8, 2), (16, 9), (88, 20), (112, 100),
+/-- Sibling market `m1` (`marketId = 2`, winding down), 464 bytes. -/
+def witM1 : ByteArray := sparseBytes 464 [(0, 77), (1, 75), (2, 84), (3, 80), (4, 1), (8, 2), (16, 9), (88, 20), (112, 100),
   (224, 9), (256, 60), (288, 1), (296, 4)]
 
 /-- User's 976-byte two-market portfolio. -/
@@ -1005,6 +1008,6 @@ theorem twoMarket_witness : TwoMktHyps 1000 witKeyM0 witKeyM1 witM0 witM1 witP 0
   unfold TwoMktHyps
   dsimp only
   repeat' refine And.intro ?_ ?_
-  all_goals decide +kernel
+  all_goals first | decide +kernel | exact fun h => absurd h (by decide +kernel)
 
 end Percolator.Verify.TypedMultiMarketOutageExit

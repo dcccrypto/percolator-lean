@@ -150,6 +150,7 @@ set_option hygiene false in
 local macro "live_steps" : tactic => `(tactic| repeat' first
   | exact guard ci
   | exact guard cm
+  | refine bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => young)) ?_
   | refine bind_step (guard (by first | assumption | rfl)) ?_
   | refine bind_step (fieldRun Leg.cachedMm lb) ?_
   | refine bind_step (fieldRun Leg.cachedIm le) ?_
@@ -174,7 +175,8 @@ theorem liveAgainst_exists {p lp mkt pid slot : Ptr} {s : SvmState}
       (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).mmBps)
     (fits : LiveMarginFits (Leg.read s lp) (Market.read s (AccountView.dataPtr mkt))) (room : StackRoom s 40)
     (imEq : (Leg.read s lp).cachedIm.toNat = newMarginNat (Leg.read s lp)
-      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps) :
+      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps)
+    (young : Core.Kernels.Specs.YoungPrice (Market.read s (AccountView.dataPtr mkt)) slot) :
     ∃ t, Core.Kernels.verifyLegFreshAgainstMkt p lp mkt pid slot true s = .ok () t ∧ StepOK s t 40 := by
   let L := Leg.read s lp
   let M := Market.read s (AccountView.dataPtr mkt)

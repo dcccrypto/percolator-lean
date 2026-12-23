@@ -218,7 +218,7 @@ private theorem spMeta_applyExecSpread (m pL pS q px : UInt64) (cl : Bool) :
 
 private theorem spMeta_verifyLegMktFresh (p lp fc cs : UInt64) (rl : Bool) :
     PresSpMeta (verifyLegMktFresh p lp fc cs rl) := by
-  unfold verifyLegMktFresh verifyLegFreshAgainstMkt
+  unfold verifyLegMktFresh verifyLegFreshAgainstMkt requireYoungPrice checkOracleFresh
   repeat
     first
     | spmeta_struct

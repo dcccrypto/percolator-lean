@@ -269,6 +269,7 @@ theorem verifyLegFreshAgainstMkt_locked_exists {p lp mkt pid slot : Ptr} {s : Sv
   repeat' first
     | exact guard ci
     | exact guard cm
+    | refine bind_step (requireYoungPrice_run (fun _ _ => h.oracleFresh)) ?_
     | refine bind_step (guard (by first | assumption | rfl)) ?_
     | refine bind_step (fieldRun Leg.cachedMm lb) ?_
     | refine bind_step (fieldRun Leg.cachedIm le) ?_
@@ -281,6 +282,7 @@ theorem verifyLegFreshAgainstMkt_locked_exists {p lp mkt pid slot : Ptr} {s : Sv
   repeat' first
     | exact guard ci
     | exact guard cm
+    | refine bind_step (requireYoungPrice_run (fun _ _ => h.oracleFresh)) ?_
     | refine bind_step (guard (by first | assumption | rfl)) ?_
     | refine bind_step (fieldRun Leg.cachedMm lb) ?_
     | refine bind_step (fieldRun Leg.cachedIm le) ?_

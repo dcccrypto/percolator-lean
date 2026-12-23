@@ -605,6 +605,7 @@ theorem verifyLegFreshAgainstMkt_live_exists {p lp mkt pid slot : Ptr} {s : SvmS
   have size := beq_iff_eq.mpr h.size
   have post := h.postOracle
   repeat' first
+    | refine bind_step (requireYoungPrice_run (fun e => Bool.noConfusion e)) ?_
     | refine bind_step (guard (by first | assumption | rfl)) ?_
     | refine bind_step (by first | exact k | exact oi | exact raw | exact effRun | exact mmRun) ?_
     | refine bind_step (a := s.readU64 _) (t := s) rfl ?_
@@ -613,6 +614,7 @@ theorem verifyLegFreshAgainstMkt_live_exists {p lp mkt pid slot : Ptr} {s : SvmS
     | (simp only [bk, Bool.true_or, Bool.false_eq_true, ↓reduceIte]
        repeat' first
          | exact guard cm
+         | refine bind_step (requireYoungPrice_run (fun e => Bool.noConfusion e)) ?_
          | refine bind_step (guard (by first | assumption | rfl)) ?_
          | refine bind_step (fieldRun Leg.cachedMm lb) ?_
          | refine bind_step (by first | exact k | exact oi | exact raw | exact effRun | exact mmRun) ?_

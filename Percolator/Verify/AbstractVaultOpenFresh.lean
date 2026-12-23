@@ -100,7 +100,7 @@ theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64} {s : Sv
     have skip := finish t (AccountFrameAuto.StepFrame.refl _ _ _) rfl
     rw [Core.Kernels.checkAllLegsFreshLoop, dite_eq_right hj]
     rcases hLeg t high j hj8 with hFlat | hFlat | ⟨mkt, M, hFind, hmNe, hM, hKey, hOwn, hSz, hMag,
-      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, _, _⟩
+      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, hAge, _⟩
     · obtain ⟨u, run, fu, eu⟩ := skip
       refine ⟨u, bind_step rfl ?_, fu, eu⟩
       change t.readU8 _ = 0 at hFlat
@@ -121,6 +121,7 @@ theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64} {s : Sv
         (by rw [hM]
             exact (Bool.or_eq_true _ _).mpr (hOra.imp bne_iff_ne.mpr beq_iff_eq.mpr))
         (by simpa [hM] using hCm) (by simpa [hM] using hFits) roomT (by simpa [hM] using hCi)
+        (hM ▸ fun _ => hAge)
       have verify : Core.Kernels.verifyLegMktFresh p (Core.Kernels.legPtrAt p j) ctx slot true t = .ok () v := by
         unfold Core.Kernels.verifyLegMktFresh Core.Kernels.FreshCtx.get_progId
           Core.Kernels.FreshCtx.get_mktArr Core.Kernels.FreshCtx.get_nArr

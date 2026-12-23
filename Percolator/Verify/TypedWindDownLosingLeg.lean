@@ -1092,7 +1092,8 @@ theorem verifyLegFreshAgainstMkt_solvent_exists (pflData lp mkt progId curSlot :
     (Bool.or_eq_true _ _).mpr (hOrac.elim (Or.inl ∘ bne_iff_ne.mpr) (Or.inr ∘ beq_iff_eq.mpr))
   exact bind_step (guard (beq_iff_eq.mpr hbk)) (bind_step (guard (beq_iff_eq.mpr hK))
     (bind_step (fieldRun Market.lastOracleSlot hM) (bind_step (fieldRun Leg.postOracle hL)
-      (bind_step (guard hOrB) (bind_step (fieldRun Leg.rawBasis hL)
+      (bind_step (guard hOrB) (bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun e => Bool.noConfusion e))
+        (bind_step (fieldRun Leg.rawBasis hL)
         (bind_step (load_sideSel s (AccountView.dataPtr mkt) L.side Market.oiLongOff Market.oiShortOff
             M.oiLong M.oiShort (congrArg Market.oiLong hM) (congrArg Market.oiShort hM))
           (bind_step (load_sideSel s (AccountView.dataPtr mkt) L.side Market.rawBasisLongOff Market.rawBasisShortOff
@@ -1100,7 +1101,7 @@ theorem verifyLegFreshAgainstMkt_solvent_exists (pflData lp mkt progId curSlot :
             (bind_step (fieldRun Market.markPrice hM) (bind_step (fieldRun Market.mmBps hM)
               (bind_step (fieldRun Market.minMm hM) (bind_step (fieldRun Market.imBps hM)
                 (bind_step hEffRun (bind_step hCmRun (bind_step (fieldRun Leg.cachedMm hLC)
-                  (bind_step (guard mmOk) rfl)))))))))))))))
+                  (bind_step (guard mmOk) rfl))))))))))))))))
 
 /-- `verifyLegFreshAgainstMkt` with `requireLocked = false` succeeds for a bankrupt-marked leg
     (`bk ≠ 0`, `entryK > kSide`, `loss > posPnl + capital + lockedMm`). -/
