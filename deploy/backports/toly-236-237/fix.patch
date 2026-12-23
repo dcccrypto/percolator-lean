@@ -245,7 +245,7 @@ index a2bdf4878..7e1bddc13 100644
 +    assert_eq!(find_leg(&e, s_other.pfl, mkt), (2, 3), "s_other raw basis and side untouched");
 +    let after = eff_short_236(&e, mkt, &s_other);
 +    assert_eq!(after, 3, "s_other effective size after the close");
-+    assert!(after - before < 2, "the rise is bounded by the cleared dust (< 2 atoms)");
++    assert!(after - before < 2, "s_other rises 2 -> 3 in this setup; pins this case only, not a general bound (README Known limits)");
 +    // oi still equals the sum of effective sizes on the short side: only s_other is left.
 +    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), after);
 +    e.check("t97c-other-holder-effective-size");
@@ -253,7 +253,7 @@ index a2bdf4878..7e1bddc13 100644
 +
 +/// #45 council LOW 1: mode 4 (atomic net/flip) after the clear. s_lp is short raw 3 = effective 2 (oi 4, raw 6). s_lp buys 2 in mode 4 from taker_l
 +/// (long 1): step 1 closes taker_l's 1 against s_lp and clears s_lp's other dead atom, the remaining 1 is opened fresh, so s_lp ends LONG 1, not flat,
-+/// and taker_l ends SHORT 1. The drift is under 2 atoms (the cleared dust). Pinned here as the known limit; release refuses this trade with 103.
++/// and taker_l ends SHORT 1. The drift is one atom in this setup (not a general bound; README Known limits). Pinned here as the known limit; release refuses this trade with 103.
 +pub fn test_97d_issue236_mode4_one_atom_overshoot(elf: &[u8]) {
 +    let mut e = BoringEnv::new(elf);
 +    let (mkt, taker_l, _other_l, s_lp, _s_other) = adl_witness_236(&mut e);

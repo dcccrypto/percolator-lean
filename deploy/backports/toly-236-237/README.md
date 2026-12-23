@@ -40,3 +40,5 @@ No new axiom, sorry, admit or native_decide. The whole library (`lake build Perc
 - This does not clear a leg that the ADL itself left with close cap 0 on its own. Op 13 does, and a653dcf already accepts it with cap 0 on an active market (`Kernels.lean:498-500`).
 - RiskController copies this kernel on chain (`RiskController.lean` `simM1`) and in its proofs (`RiskControllerExitV8.lean` `m1`). Its copy keeps the old refusal, so it stays stricter than Core. The RC v8 e2e ran on both the release Core and this Core: 212/0 exits and 74/0 main on each. No scenario has an RC-held leg as the counterparty that gets auto-cleared (untested).
 - The program grows by 336 bytes; the devnet upgrade that was run (with its log) is in `deploy/UPGRADE-devnet-bp1222.md`.
+
+Note on the two test comments: `fix.patch` was corrected (the `boring_97c` assert message and the `boring_97d` doc comment no longer say "< 2 atoms"). The same two lines in the pin tree `release-src/core-236-1222` @ `fa4e408f4` (`svm-runner/src/boring_tests.rs`) still read "< 2 atoms": they are test text, no program byte depends on them, and changing the pin tree would move `coreRev`.
