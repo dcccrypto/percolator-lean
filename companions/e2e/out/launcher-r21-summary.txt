@@ -1,0 +1,57 @@
+# Launcher r21 evidence (lane addons-392-1223, 23 Dec 2026; #392 fix: requireFunded on the records the Launcher binds or writes) on the Launcher ELF c913a53930d32951 (ci/elf-hashes.txt): L, F3-F8, F11, F12 (x3), FL, R, G, RI each on a fresh simnet (lane tooling launcher-run/run-one.sh),
+# beside Toly's six Lean ELFs at the pin a653dcf (core / im / oa in the bind lines: the a653dcf ELFs). Relay ELF ed6bd92690fe74f9 (R), BetaGate ELF 7b42609c (G), RC ELF 7f27a44c (RI, see the risk hash in its bind line) from addons-392-1223/elfs-new/SHA256SUMS.
+# The alias suite A (launcher-alias-e2e.ts) and the guard suites GA..GF2 ran once each on ONE dev simnet (one run at a time, slot > 1100 first; e2e/run-launcher-dev-simnet-r21.sh + launcher-run/dev-suites.sh, e2e/dev-run.sh deploys the ELF at a fresh id). Their ok counts equal the HEAD controls of e2e/out/launcher-mutants-summary.txt: A 72, GA 53, GB 51, GC 91, GD1 46, GD2 32, GD3 46, GE1 21, GE2 42, GF1 38, GF2 28.
+# Fixture change: e2e/launcher-guards-GE2-e2e.ts bindRow plants the lpPortfolio key (pflK) with lamports (BindVault now refuses a 0-lamport lpPortfolio). launcher-e2e.ts is unchanged (its V0 rows expect errors that fire before the new check).
+# Run logs: e2e/out/run-r21-*.log; row outputs: e2e/out/r21-*.stdout (guard/alias runs: stdout only). Simnet ports 23011 23021 23031 (fresh), 23041 (dev).
+r21-l-1: exit 0 | LAUNCHER E2E: 121 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-l-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-e2e.ts 18ae54d98ac40516
+r21-f3-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f3-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings3-e2e.ts c88074359daee1b4
+r21-f4-1: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f4-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings4-e2e.ts 49b1113ad3df92ea
+r21-f5-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f5-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings5-e2e.ts 006b1d983f327d3e
+r21-f6-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f6-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings6-e2e.ts 30f4c95be54a7c77
+r21-f7-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f7-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings7-e2e.ts 7d624354f5f5c0c9
+r21-f8-1: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f8-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings8-e2e.ts 5fafcab2fb92d5c9
+r21-f11-1: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f11-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings11-e2e.ts a5202bb936f44653
+r21-f12-1: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f12-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings12-e2e.ts 5f3d234c6d2d415c
+r21-f12-2: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f12-2 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings12-e2e.ts 5f3d234c6d2d415c
+r21-f12-3: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-f12-3 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-findings12-e2e.ts 5f3d234c6d2d415c
+r21-fl-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-fl-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-funding-longrun-e2e.ts e250c41139192755
+r21-r-1: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf c913a53930d32951 | relay ed6bd92690fe74f9 | rows failed: 
+  r21-r-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay ed6bd92690fe74f9 | test launcher-relay-e2e.fr6.ts 53fe3f7668a6e3ad
+r21-g-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-g-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 betagate 7b42609c relay - | test betagate-e2e.ts f294c5350d8161e0
+r21-ri-1: exit 0 | LAUNCHER+RC INIT-AUTH E2E: 12 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-ri-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 risk 7f27a44c09ddf98b relay - | test launcher-rc-init-e2e.ts ed1f78b635d1fc5d
+r21-alias-1: exit 0 | LAUNCHER ALIAS E2E: 72 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-alias-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-alias-e2e.ts 0391e65a55756b63
+r21-guards-GA-1: exit 0 | LAUNCHER GA E2E: 53 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GA-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GA-e2e.ts b2a2d44c3898e9b2
+r21-guards-GB-1: exit 0 | LAUNCHER GUARDS GB E2E: 51 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GB-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GB-e2e.ts bfbfe4201a2a2ccf
+r21-guards-GC-1: exit 0 | LAUNCHER GC E2E: 91 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GC-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GC-e2e.ts eb6d39d67580a33e
+r21-guards-GD1-1: exit 0 | LAUNCHER GD1 E2E: 46 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GD1-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GD1-e2e.ts f919012e81a3e36e
+r21-guards-GD2-1: exit 0 | LAUNCHER GD2 E2E: 32 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GD2-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GD2-e2e.ts 776ca9579bcf1477
+r21-guards-GD3-1: exit 0 | LAUNCHER GD3 E2E: 46 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GD3-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GD3-e2e.ts dc84755fe305ea57
+r21-guards-GE1-1: exit 0 | LAUNCHER GE1 E2E: 21 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GE1-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GE1-e2e.ts 2c36758476b28bd8
+r21-guards-GE2-1: exit 0 | LAUNCHER GE2 E2E: 42 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GE2-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GE2-e2e.ts f48b33107e013284
+r21-guards-GF1-1: exit 0 | LAUNCHER GF1 E2E: 38 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GF1-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GF1-e2e.ts b578a2fd794f4728
+r21-guards-GF2-1: exit 0 | LAUNCHER GF2 E2E: 28 ok / 0 failed | elf c913a53930d32951 | rows failed: 
+  r21-guards-GF2-1 bind: core a79323f143268571 im 6602dad35552568a oa 2b4c1e5a6cffe486 | component c913a53930d32951 relay - | test launcher-guards-GF2-e2e.ts 2e03110f2f42cb84
