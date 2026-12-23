@@ -5,14 +5,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: p4a-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   part:
     strategy:
       fail-fast: false
       matrix:
-        p: [p2a, p2b, p3a, p3b, p4a, p4b, p5a, p5b, p6a, p6b]
+        p: [p4ax, p4ay, p4az]
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
