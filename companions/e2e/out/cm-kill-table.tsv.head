@@ -1,0 +1,6 @@
+head-plain-1	SURVIVED	38 ok / 0 failed	cbf405d5200d945d	plain non-certify head build (runner build path)
+head-build-1	SURVIVED	38 ok / 0 failed	a9397645897d08c0	build/percolator_feed_relay.so
+head-plain-2	SURVIVED	38 ok / 0 failed	cbf405d5200d945d	plain non-certify head build (runner build path)
+head-build-2	SURVIVED	38 ok / 0 failed	a9397645897d08c0	build/percolator_feed_relay.so
+head-plain-3	SURVIVED	42 ok / 0 failed	cbf405d5200d945d	plain non-certify head build (runner build path), with CM.fake-core-huge-mark-* rows
+head-build-3	SURVIVED	42 ok / 0 failed	a9397645897d08c0	build/percolator_feed_relay.so, with CM.fake-core-huge-mark-* rows

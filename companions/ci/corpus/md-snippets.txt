@@ -1,0 +1,687 @@
+<!-- ZZ-claim hidden
+## HIDDEN
+-->
+=====
+<!-- ## HIDDEN -->
+=====
+Text before <!-- ZZ-claim inline --> text after.
+=====
+<!--
+```lean
+## HIDDEN
+```
+-->
+=====
+<!-- one -->  ZZ-claim after same line
+=====
+<!---- ZZ-claim dashes --->
+=====
+<!--> ZZ-claim -->
+=====
+<!-- unclosed ZZ-claim
+
+after
+## HIDDEN
+=====
+- <!--
+  ## HIDDEN
+  -->
+=====
+<div>
+ZZ-claim in div
+</div>
+=====
+<div>
+## HIDDEN
+</div>
+=====
+<div>ZZ-claim</div> trailing
+=====
+<details>
+
+## HIDDEN
+
+</details>
+=====
+Para with <span>ZZ-claim</span> inline.
+=====
+line one<br>ZZ-claim<br/>line three
+=====
+<script>ZZ-claim</script>
+=====
+<div class="x">
+
+## HIDDEN
+
+ZZ-claim paragraph
+=====
+<table>
+<tr><td>ZZ-claim</td></tr>
+</table>
+=====
+Inline <![CDATA[ZZ-claim]]> here
+=====
+<?php ZZ-claim ?>
+=====
+Inline <?xml ZZ-claim?> pi
+=====
+<style>
+p { color: red }  ZZ-claim
+</style>
+=====
+<textarea>
+## HIDDEN
+</textarea>
+=====
+<pre>
+ZZ-claim    spaced
+</pre>
+=====
+<img src="x" alt="## HIDDEN">
+=====
+<kbd>ZZ-claim</kbd> and <sup>1</sup>
+=====
+<iframe src="x">
+ZZ-claim
+</iframe>
+=====
+<p>ZZ-claim</p>
+## HIDDEN
+=====
+ <div>
+ZZ-claim
+</div>
+=====
+<!-- ZZ-claim -->
+# HIDDEN
+=====
+<div markdown="1">
+## HIDDEN
+</div>
+=====
+<span hidden>ZZ-claim</span>
+=====
+<details open>
+<summary>
+
+## HIDDEN
+
+</summary>
+</details>
+=====
+````lean
+ZZ-claim
+````
+=====
+~~~lean4
+## HIDDEN
+~~~
+=====
+`````lean
+```
+## HIDDEN
+`````
+=====
+``` lean
+## HIDDEN
+```
+=====
+```Lean
+## HIDDEN
+```
+=====
+```lean {.x}
+## HIDDEN
+```
+=====
+```lean
+ZZ-claim
+
+## HIDDEN
+=====
+ ```lean
+## HIDDEN
+ ```
+=====
+  ```lean
+## HIDDEN
+  ```
+=====
+    ```lean
+    ## HIDDEN
+    ```
+=====
+- ```lean
+  ## HIDDEN
+  ```
+=====
+1. ```lean
+   ## HIDDEN
+   ```
+=====
+> ```lean
+> ## HIDDEN
+> ```
+=====
+> - ```lean
+>   ## HIDDEN
+>   ```
+=====
+- > ```lean
+  > ## HIDDEN
+  > ```
+=====
+```lean
+## HIDDEN
+````
+=====
+````lean
+## HIDDEN
+```
+ZZ-claim
+=====
+```lean
+## HIDDEN
+~~~
+=====
+``` lean `x`
+## HIDDEN
+=====
+~~~ lean ~~~
+## HIDDEN
+=====
+```lean
+
+## HIDDEN
+
+```
+=====
+- item
+
+  ```lean
+  ## HIDDEN
+  ```
+=====
+1) ```lean
+   ## HIDDEN
+   ```
+=====
+- ```lean
+## HIDDEN
+ZZ-claim
+=====
+   ```lean
+## HIDDEN
+   ```
+=====
+Paragraph text.
+    ## HIDDEN
+    ZZ-claim
+=====
+Paragraph.
+
+    ## HIDDEN
+=====
+| a | b |
+|---|---|
+| 1 | 2 |
+    ## HIDDEN
+=====
+- item
+
+      ## HIDDEN
+=====
+1. item
+
+       ZZ-claim
+=====
+    ## HIDDEN
+    ZZ-claim
+
+text
+=====
+    <!-- ZZ-claim
+    -->
+=====
+    ```lean
+    ## HIDDEN
+    ```
+=====
+> ZZ-claim line one
+## HIDDEN
+=====
+> para
+continued ZZ-claim
+=====
+> # Heading
+> ## HIDDEN
+=====
+> > ## HIDDEN
+=====
+> ZZ-claim
+>
+> ## HIDDEN
+=====
+>     ## HIDDEN
+=====
+> ```lean
+> ## HIDDEN
+=====
+# ZZ-claim h1
+=====
+## HIDDEN
+=====
+#### HIDDEN ####
+=====
+###### HIDDEN
+=====
+####### ZZ-claim
+=====
+#HIDDEN ZZ-claim
+=====
+\#\# HIDDEN
+=====
+  ## HIDDEN
+=====
+    ## HIDDEN
+=====
+## HIDDEN ##
+=====
+## HIDDEN #
+=====
+## HIDDEN \#
+=====
+##
+ZZ-claim
+=====
+# ZZ-claim *emph*
+=====
+## `# HIDDEN`
+=====
+ZZ-claim title
+===
+=====
+ZZ-claim title
+---
+=====
+## HIDDEN
+===
+=====
+text
+- - -
+=====
+text
+***
+=====
+text
+* * *
+=====
+ZZ-claim
+- - -
+=====
+text
+  ---
+=====
+text
+---
+## HIDDEN
+=====
+> quote ZZ-claim
+---
+=====
+- item ZZ-claim
+---
+=====
+ZZ-claim
+-=-
+=====
+***
+## HIDDEN
+***
+=====
+***bold*** ZZ-claim
+=====
+- - - ZZ-claim
+=====
+_ _ _ _
+=====
+*  *  *
+=====
+    ***
+=====
+- ## HIDDEN
+=====
+* ZZ-claim
++ ZZ-claim
+=====
+1) first
+2) ## HIDDEN
+=====
+- item one
+- item two
+
+  - nested ## HIDDEN
+=====
+- loose one
+
+- loose two ZZ-claim
+=====
+3. three
+4. four ZZ-claim
+=====
+0. zero ZZ-claim
+=====
+- [ ] todo ZZ-claim
+- [x] done ## HIDDEN
+=====
+1. [ ] ordered task
+=====
+- item
+continued ZZ-claim
+=====
+-ZZ-claim no space
+=====
+10. ten
+11. ZZ-claim
+=====
+1.ZZ-claim no space
+=====
+- a
+  ## HIDDEN
+=====
++ ZZ-claim plus
+  + nested plus
+    + deeper ## HIDDEN
+=====
+[x]: http://a "t"
+
+See [x] and ZZ-claim
+=====
+[x]: <http://a b> 'title'
+
+[ZZ-claim][x]
+=====
+[x]: http://a
+  "multi line title"
+ZZ-claim
+=====
+[ZZ-claim]
+=====
+[a](b "ZZ-claim")
+=====
+[link](<a b> "## HIDDEN")
+=====
+<http://ZZ-claim.example>
+=====
+<https://x.y/## HIDDEN>
+=====
+www.ZZ-claim.com/a*b*
+=====
+email ZZ-claim@example.com
+=====
+<ZZ-claim@example.com>
+=====
+[ZZ-claim]( <b> )
+=====
+&#35;&#35; HIDDEN
+=====
+&amp;ZZ-claim &lt;b&gt;
+=====
+&nbsp;## HIDDEN
+=====
+&NotAnEntity; ZZ-claim
+=====
+&#0; ZZ-claim null
+=====
+&#x110000; ZZ-claim
+=====
+\*ZZ-claim\*
+=====
+\| a \| b \|
+ZZ-claim
+=====
+\# HIDDEN
+=====
+\> ZZ-claim quote
+=====
+\- ZZ-claim dash
+=====
+\\## HIDDEN
+=====
+\<!-- ZZ-claim -->
+=====
+\[ZZ-claim\]\(x\)
+=====
+ZZ-claim line\
+## HIDDEN
+=====
+ZZ-claim one
+two
+=====
+ZZ-claim
+next
+=====
+**ZZ-claim** and __ZZ-claim__
+=====
+~~ZZ-claim~~ and ~ZZ-claim~
+=====
+***bold ZZ-claim***
+=====
+a*b*c ZZ-claim
+=====
+_ZZ-claim_x
+=====
+* ZZ-claim not emphasis *
+=====
+`` `ZZ-claim` ``
+=====
+``` ZZ-claim ```
+=====
+` ZZ-claim `
+=====
+`` ` ZZ-claim ` ``
+=====
+`<!-- ZZ-claim -->`
+=====
+`## HIDDEN` inline
+=====
+| a | b |
+|:---|:---:|---:|
+| ZZ-claim | ## HIDDEN |
+| x | y |
+=====
+| a | b |
+|---|---|
+| ZZ-claim \| x | y |
+=====
+| a | b |
+|---|---|
+| `a|b` | ZZ-claim |
+=====
+| a | b |
+|---|---|
+| ZZ-claim | HIDDEN | extra | more |
+=====
+a | b
+--|--
+ZZ-claim | HIDDEN
+=====
+| a | b |
+|---|---|
+| 1 | 2 |
+
+ZZ-claim | x
+=====
+| a | b |
+|---|---|
+| <!-- ZZ-claim | x |
+| --> | y |
+=====
+| a | b |
+|---|---|
+| **ZZ-claim** | ## HIDDEN |
+=====
+| a | b |
+|---|---|
+|||
+| ZZ-claim | 1 |
+=====
+| a |
+| --- |
+| ZZ-claim |
+=====
+| a | b |
+| - | - |
+| ZZ-claim | 1 |
+=====
+| a | b |
+|---|---|
+> | ZZ-claim | 1 |
+=====
+| a | b |
+|---|---|
+| ZZ-claim | 1 |
+## HIDDEN
+=====
+| a | b |
+|---|
+| ZZ-claim | `\|` ZZ-claim |
+=====
+| a | b |
+|---|---|
+| `ZZ-claim \| ## HIDDEN` | x |
+=====
+| a | b |
+| :-: | --: |
+| ZZ-claim | ## HIDDEN |
+=====
+Text[^1] ZZ-claim.
+
+[^1]: ## HIDDEN
+=====
+Text[^note]
+
+[^note]: ZZ-claim
+    continued
+=====
+Text[^missing] ZZ-claim
+=====
+[^a]: ZZ-claim
+
+    ```lean
+    ## HIDDEN
+    ```
+=====
+$ZZ-claim$ and $$ ## HIDDEN $$
+=====
+Price is $5 and $10 ZZ-claim
+=====
+\$ZZ-claim\$
+=====
++++
+ZZ-claim
++++
+=====
+| not a table ZZ-claim
+  -- also no
+=====
+|ZZ-claim| single line no delimiter
+=====
+| ZZ-claim |
++ item after
+=====
+::: note
+ZZ-claim
+:::
+=====
+{% raw %} ZZ-claim {% endraw %}
+=====
+[[ZZ-claim]]
+=====
+<<< ZZ-claim >>>
+=====
+@ZZ-claim mention
+=====
+> - ```lean
+>   ## HIDDEN
+>   ```
+=====
+- <!-- ZZ-claim
+  -->
+  ## HIDDEN
+=====
+> <details>
+> <summary>ZZ-claim</summary>
+> ## HIDDEN
+> </details>
+=====
+- [ ] task
+  ```lean
+  ## HIDDEN
+  ```
+=====
+> | a | b |
+> |---|---|
+> | `## HIDDEN` | 1 |
+=====
+1. ## HIDDEN
+2. ```
+   ZZ-claim
+=====
+- item
+  <div>
+  ## HIDDEN
+  </div>
+=====
+   1. ```lean
+      ## HIDDEN
+      ```
+=====
+- a
+
+  ```
+  ZZ-claim
+  ```
+
+- b
+=====
+> ```
+> ## HIDDEN
+text ZZ-claim
+> ```
+=====
+    - ## HIDDEN
+=====
+  - ```lean
+    ## HIDDEN
+  ```
+=====
+1. one
+
+   ~~~lean
+   ## HIDDEN
+   ~~~
+=====
+text
+<!--
+
+## HIDDEN
+
+-->
+=====
+[link ZZ-claim](http://a) <!-- ## HIDDEN -->
+=====
+`code <!-- ZZ-claim -->` plain <!-- ## HIDDEN -->
+=====
+<a name="x"></a>
+## HIDDEN
+=====
+<details>
+
+```lean
+## HIDDEN
+```
+
+</details>
+=====
+a \t b ZZ-claim
