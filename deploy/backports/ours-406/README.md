@@ -44,7 +44,14 @@ The whole library is built by the `proofs` workflow on branch `ci/proofs-bp406-f
 - One K unit is still a floor. At 5 bps per 8 h, one slot of funding rounds to 0 below $0.0144 (it was $144), and 1 bps does below $0.072. At $1 every-slot cranks charge 99.3% of the cap, at $0.028 78%.
 - The adapter charges funding only when the feed price differs from the mark. If the feed publishes every 30 slots and cranks run every slot, the mark reaches
   the feed at once and the other 29 cranks charge nothing: $0.04 instead of $1.25 at $58 in our replay. This is not rounding and the old set has it too.
-  With a feed that moves every slot the total is within 1% of the cap.
+  With a feed that moves the same way every slot the total is within 1% of the cap.
+- The adapter takes the funding direction from the last price difference. On a feed that jumps around, charges in both directions cancel, and the more
+  often it is cranked the more they cancel. Measured at $58 and 5 bps per 8 h, with a feed that falls 580 price units a slot: with 0.5 bp of noise longs pay 19% of the
+  cap cranked every slot and 93% cranked every 30 slots; with 2 bp of noise 5% and 34%. So the side that owes can still lower its funding by cranking often.
+  The old set charged 0 at every slot in all these cases.
+- The FeedRelay keeps its whole-unit carry. While the source moves faster than the per-update limit (6 bp a slot at $58 in our test) every-slot cranks use the
+  whole limit for the price and pay 0 of 725 units; cranks every 30 slots pay 720. Same as before this change.
+- A settlement can cost each side up to 1 price atom of rounding, now also for whole-unit sizes. It is never paid short: the difference stays in the pool.
 - Funding uses the mark at the start of each update, so spacing still matters by the price move inside the gap.
 - A price move that uses the whole per-update limit leaves no room for funding, as before.
 - `companions/ci/feedrelay-mutants.tsv`: its source hashes were regenerated for the one changed relay line (same 941 sites, same results). The kill runs were made on the relay before this change and were not repeated. The changed line has its own test: `feedrelay_funding_reaches_core_in_k_units` (scenario harness) fails with the old relay on the new Core.
