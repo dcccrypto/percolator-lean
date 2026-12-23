@@ -129,7 +129,7 @@ theorem reward_init_ownerPin {input : Ptr} {s t : SvmState}
   exact ⟨n, cfg, mktAdmin, percProg, dex, mkt, rewAuthPda, quoteMint, quoteVault, quoteTokProg,
     targetMint, targetEscrow, targetTokProg, ix, progId, hparse, hcursor, hcursor_1, hcursor_2, hcursor_3,
     hcursor_4, hcursor_5, hcursor_6, hcursor_7, hcursor_8, hcursor_9, hcursor_10,
-    ⟨hreq_8.symm, hreq_8.trans qvO.symm⟩, hreq_10.symm, hreq_10.trans tvO.symm⟩
+    ⟨hreq_9.symm, hreq_9.trans qvO.symm⟩, hreq_11.symm, hreq_11.trans tvO.symm⟩
 
 def rewardInitTargets (input : Ptr) : SolanaM (AccountView × AccountView × AccountView) := do
   let (_, cfg, _, _) ← parseIxOnly input

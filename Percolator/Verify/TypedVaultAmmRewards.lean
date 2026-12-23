@@ -377,7 +377,7 @@ theorem compiled_pv_initVault_forbids_feeTok_delegate_and_close_auth {input : Pt
   unfold handleInitVault at h
   svm_symexec +split h using [checkSplTokenOwnerPtr, OracleAmmMatcher.ammOptIxU64]
   all_goals exact ⟨vault, _payer, dex, vaultPfl, vaultAuthPda, vaultFeeTok, percProg, allowedMatcherProg, ix,
-    progId, hparse, hreq_16, hreq_17.2, hreq_19, hreq_20.1, hreq_20.2⟩
+    progId, hparse, hreq_17, hreq_18.2, hreq_20, hreq_21.1, hreq_21.2⟩
 open Percolator.OracleAmmMatcher
 theorem compiled_amm_reward_counters_spoof_proof_and_capped {d : Ptr} {authMag feedP lpEquity curSlot : UInt64} {s s' :
   SvmState} (hv : SpanValid d AmmOff.size) (hroom : MathSpecs.StackRoom s 8) (h : updateAmmRewardCounters d authMag

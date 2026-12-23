@@ -85,7 +85,7 @@ private def witEp (s : UInt8) (id : UInt64) : ByteArray :=
 private def witDb (ph : Nat) : AccountDb :=
   { accts := fun k => some
       { key := k, owner := if k = wK 8 ∨ k = wK 4 ∨ k = wK 11 then splTokenProgId else Pubkey.zero
-        lamports := 0
+        lamports := 1
         data := if k = wK 1 then (if ph = 0 then witCfg 2 0 0 10 0 else if ph = 1 then witCfg 2 1 0 0 10
             else witCfg 7 1 1 10 0) else if k = wK 2 then (if ph = 0 then witEp 0 0 else witEp 1 0)
           else if k = wK 7 then (if ph = 2 then witEp 0 1 else baOfPieces [.zeros 112])
@@ -172,7 +172,7 @@ private def ceRec : ByteArray :=
 private def ceDb : AccountDb :=
   { accts := fun k => some
       { key := k, owner := if k = wK 4 ∨ k = wK 5 ∨ k = wK 7 ∨ k = wK 8 then splTokenProgId else Pubkey.zero
-        lamports := 0
+        lamports := 1
         data := if k = wK 1 then ceCfg
           else if k = wK 2 then baOfPieces [.u32 MAGIC_EPOCH, .zeros 4, .pub (wK 1), .zeros 8,
             .word 10, .zeros 8, .word 1, .zeros 16, .word 1, .zeros 16]

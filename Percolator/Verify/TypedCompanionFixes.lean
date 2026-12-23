@@ -308,7 +308,7 @@ theorem percolatorVault_initVault_enforces_minDeposit_le_depositCap {input : Ptr
   all_goals
     refine ⟨vault, _payer, dex, vaultPfl, vaultAuthPda, vaultFeeTok, percProg, allowedMatcherProg, ix, progId,
       hparse, ?_⟩
-    rcases hreq_7.2 with hCap | hLe
+    rcases hreq_8.2 with hCap | hLe
     · exact Or.inl hCap
     · exact Or.inr hLe
 /-- Issue #98 Item 5a: `DepositVault` requires `ix.len = 9 ∨ 17 ≤ ix.len.toNat`. -/

@@ -893,7 +893,7 @@ private theorem depositK_run {k : UInt8} {input : Ptr} {s s' : SvmState} (hSp : 
         afterMint (minted, newTotal) u = .ok () s' := by
     have room := hSt1.room_after (need := 8) hSp
     svm_symexec +split h
-    · have ha := UInt64.lt_iff_toNat_lt.mp hreq_23
+    · have ha := UInt64.lt_iff_toNat_lt.mp hreq_24
       have hm := u64_sub_toNat_noWrap (Nat.le_of_lt ha)
       refine ⟨_, _, s1, StackStep.refl _ _, ⟨rfl, rfl⟩, SymExec.SymFrame.refl _ _,
         Or.inl ⟨congrArg UInt64.toNat hc, ha, hm, u64_add_toNat_noWrap hadd, ?_⟩,
@@ -905,7 +905,7 @@ private theorem depositK_run {k : UInt8} {input : Ptr} {s s' : SvmState} (hSp : 
       exact ⟨_, _, s1₁, step, ⟨(mulDiv64_preservesMeta _ _ _ _ _ _ hmulDiv).2.2.2.2.2.2.2,
         LinkPres.mulDiv _ _ _ _ _ _ hmulDiv⟩,
         SymExec.SymFrame.of_mulDiv64 room.1 hmulDiv,
-        Or.inr ⟨Nat.pos_of_ne_zero fun hz => hc (UInt64.toNat_inj.mp hz), hn, UInt64.lt_iff_toNat_lt.mp hreq_24, hm,
+        Or.inr ⟨Nat.pos_of_ne_zero fun hz => hc (UInt64.toNat_inj.mp hz), hn, UInt64.lt_iff_toNat_lt.mp hreq_25, hm,
           u64_add_toNat_noWrap hadd⟩, (u64_add_toNat_noWrap hadd).symm ▸ Nat.le_add_right _ _, h⟩
   rw [← mintTail] at h
   svm_symexec h
@@ -916,8 +916,8 @@ private theorem depositK_run {k : UInt8} {input : Ptr} {s s' : SvmState} (hSp : 
     (fun h17 => Nat.le_trans (by decide) (UInt64.le_iff_toNat_le.mp h17))
   have hMinFloor : 17 ≤ ix.len.toNat → (s.readU64 (ix.ptr + 9)).toNat ≤ minted.toNat := by
     intro hLen
-    rw [ite_eq_left (UInt64.le_iff_toNat_le.mpr (show (17 : UInt64).toNat ≤ _ from hLen))] at hreq_23
-    exact UInt64.le_iff_toNat_le.mp hreq_23
+    rw [ite_eq_left (UInt64.le_iff_toNat_le.mpr (show (17 : UInt64).toNat ≤ _ from hLen))] at hreq_24
+    exact UInt64.le_iff_toNat_le.mp hreq_24
   refine ⟨n, pool, receipt, owner, dex, mkt, srcTok, mint, vaultPda, tokProg, percProg, ix, progId, hparse,
     UInt64.le_iff_toNat_le.mp hreq.1, hIx9, hcursor, hcursor_1, hcursor_2, hcursor_3, hcursor_4, hcursor_5,
     hcursor_6, hcursor_7, hcursor_8, hreq_3, hreq_8, hreq_10, hreq_12, hreq_14, hreq_16, hreq_18, hreq_20,
