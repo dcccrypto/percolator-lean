@@ -1,0 +1,34 @@
+# Temporary: official build and full test suite on the release-fixes source.
+name: relfix-suites
+on:
+  push:
+    branches: ['ci/relfix-suites']
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '71700c08eee502c7dd1a2867cd77d0de2bac12f8' }
+      - name: Toolchains, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Build and certify the program files
+        run: |
+          set -o pipefail
+          lake build Percolator.Core.Dispatch Percolator.RewardModule Percolator.Matcher Percolator.OracleAdapter Percolator.InsuranceModule Percolator.PercolatorVault Percolator.EvilMatcher Percolator.LimitMatcher Percolator.OracleAmmMatcher Percolator.EwmaOracle Percolator.GovernanceModule Percolator.IncentivesModule Examples.Noop lean-svm:lean-svm
+          D=.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$D/lib/lean:.lake/build/lib/lean; mkdir -p build
+          grep -E '^build (Percolator|Examples)' scripts/build-and-test.sh | xargs -P 2 -L 1 bash -c '.lake/packages/lean-svm/.lake/build/bin/lean-svm "$@" && echo "certified $5"' _
+          sha256sum build/*.so; wc -c build/*.so
+      - uses: actions/upload-artifact@v4
+        with: { name: elfs, path: 'build/*.so' }
+      - name: Tests
+        run: |
+          set -o pipefail
+          cargo run --manifest-path svm-runner/Cargo.toml --release -- build/percolator.so build/matcher.so build/oracle_adapter.so build/reward_module.so build/evil_matcher.so build/percolator_vault.so build/limit_matcher.so build/oracle_amm_matcher.so build/ewma_oracle.so build/insurance_module.so 2>&1 | tail -40
+          cargo test --manifest-path svm-runner/Cargo.toml --release --no-fail-fast 2>&1 | tee /tmp/log.txt | grep -E "^test |^test result|panicked"
