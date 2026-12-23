@@ -148,13 +148,13 @@ def handleCreateMarket (input : Ptr) : SolanaM Unit := do
 @[inline] def winnerGainK (oiW rW deltaK : UInt64) : SolanaM UInt64 := do
   if rW == 0 || oiW >= rW then return deltaK else mulDiv64 oiW deltaK rW
 
-/-- Pay `deltaK` K units (`K_SCALE` per price atom) from the losing side to the winning side. -/
 def applySidePay (mData : Ptr) (winLong : Bool) (deltaK : UInt64) : SolanaM Unit := do
   if deltaK == 0 then return ()
   let oiW ← if winLong then Market.get_oiLong mData else Market.get_oiShort mData
   let rW ← if winLong then Market.get_rawBasisLong mData else Market.get_rawBasisShort mData
   let oiL ← if winLong then Market.get_oiShort mData else Market.get_oiLong mData
   let rL ← if winLong then Market.get_rawBasisShort mData else Market.get_rawBasisLong mData
+  -- `deltaK` is in K units (`K_SCALE` per price atom)
   let gain ← winnerGainK oiW rW deltaK
   if winLong then
     let _ ← Market.add_kLong mData gain
@@ -175,9 +175,7 @@ def applySidePay (mData : Ptr) (winLong : Bool) (deltaK : UInt64) : SolanaM Unit
   else if stored >= PREM_ZERO then PREM_ZERO + (stored - PREM_ZERO) * (slots - dt) / slots
   else PREM_ZERO - (PREM_ZERO - stored) * (slots - dt) / slots
 
-/-- Apply a price and funding update from the market oracle (op 4). `fundK` (`ix[10..18]`) is in K units
-    (`K_SCALE = 10_000` per price atom): funding is rounded once, below 1/10,000 of an atom per update, so it
-    does not depend on how often the market is cranked. -/
+/-- Apply a price and funding update from the market oracle (op 4). `fundK` is in K units (`K_SCALE` per price atom), so rounding does not depend on crank spacing. -/
 def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   let (mkt, oracleAuth, ix, progId) ← Lifecycle.UpdateOracleAccs.unpack input
   SolanaM.require (ix.len >= 18) Err.invalidInstructionData
@@ -199,8 +197,7 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   SolanaM.require (newPrice > 0 && newPrice <= MAX_PRICE) PErr.invalidParams
 
   let oldPrice ← Market.get_markPrice mData
-  let diff := if newPrice >= oldPrice then newPrice - oldPrice else oldPrice - newPrice
-  let diffK ← checkedMul64 diff K_SCALE
+  let diff := if newPrice >= oldPrice then newPrice - oldPrice else oldPrice - newPrice; let diffK ← checkedMul64 diff K_SCALE
   let oiL ← Market.get_oiLong mData
   let oiS ← Market.get_oiShort mData
   let rL  ← Market.get_rawBasisLong mData
@@ -222,8 +219,7 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
       SolanaM.require (fundSign == 0 && fundK == 0) PErr.oracleClamp
     else
       let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
-      let maxAllowedK ← checkedMul64 maxAllowed K_SCALE
-      let remBudget := maxAllowedK - diffK
+      let maxAllowedK ← checkedMul64 maxAllowed K_SCALE; let remBudget := maxAllowedK - diffK
       let dt := curSlot - lastSlot
       let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
       let maxFundDelta ←
