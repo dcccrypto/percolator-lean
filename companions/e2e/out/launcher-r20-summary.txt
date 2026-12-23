@@ -1,4 +1,4 @@
-# Launcher r20 evidence (lane launcher-bumpfix, 22 Dec 2026; council lean-checklist-launcher-r1 fix): every Launcher suite x2 on the pinned Launcher ELF c037740537d0181c (ci/elf-hashes.txt), each on a fresh simnet (addon-launcher-pass/run-one.sh),
+# Launcher r20 evidence (lane launcher-bumpfix, 22 Dec 2026; council lean-checklist-launcher-r1 fix): each suite listed below x2 (L, F3-F8, F11, F12, R, FL, G, RI) on the pinned Launcher ELF c037740537d0181c (ci/elf-hashes.txt), each on a fresh simnet (addon-launcher-pass/run-one.sh). Not in this file: the alias suite and the guard suites GA..GF2, whose HEAD runs are the before/after controls of the quiet mutant re-run (e2e/out/launcher-mutants-summary.txt),
 # beside Toly's six Lean ELFs at the pin a653dcf, the set deployed on devnet. Each ELF's sha256 and size are those of Percolator/Verify/TypedCertified<Program>.lean at a653dcf:
 #   percolator a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26 113664 B
 #   oracle_adapter 2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182 25152 B

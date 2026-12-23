@@ -211,6 +211,10 @@ async function main() {
       const recD0 = await cloneRec(mkt, (b) => { D0.kp.publicKey.toBuffer().copy(b, RO.cfg); });
       await simRow("GB.bindvault.record-of-other-cfg", [bindVault(LP, { cfg: A.kp.publicKey, record: recD0, market: mkt, vault: rk(), vaultPortfolio: rk(), protocolOwner: protocolOwner.publicKey, seedReceipt: rk() })], [],
         LERR.cfgMismatch, "record bound to cfg D0 passed with cfg A: refused (904)");
+      // checkCfg at BindVault (council r2 finding A): an earlier-version cfg with a record bound to it, signed by the protocol owner, is refused 1092
+      const recOv = await cloneRec(mkt, (b) => { oc.toBuffer().copy(b, RO.cfg); });
+      await simRow("GB.bindvault.cfg-old-version", [bindVault(LP, { cfg: oc, record: recOv, market: mkt, vault: rk(), vaultPortfolio: rk(), protocolOwner: protocolOwner.publicKey, seedReceipt: rk() })], [protocolOwner],
+        LERR.badVersion, `BindVault with a version-${cb[4]} cfg and a record bound to it, signed by the protocol owner: refused (1092)`);
       // checkRec / checkRegistry at Activate and checkCfg / checkRegistry at Unverify (r1 finding 3 call sites)
       const recA0 = await cloneRec(mkt, (b) => { D0.kp.publicKey.toBuffer().copy(b, RO.cfg); b[RO.rec] = 0; });
       await simRow("GB.activate.record-of-other-cfg", [activate(LP, { cfg: A.kp.publicKey, record: recA0, market: mkt, adapterCfg: real.adp, bufPool: rk(), registry: rk(), legs: [{ feed: rk(), idx: 0 }] })], [],

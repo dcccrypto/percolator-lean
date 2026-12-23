@@ -3,11 +3,12 @@
 #  1. ci/gen_launcher_mutants.py lists the mutation sites of the head file; the list must equal the first five columns of ci/launcher-mutants.tsv
 #     (a guard or branch added or moved without a row fails here) and the table is bound to the sha256 of Launcher.lean.
 #  2. every row has a kill class: KILLED-SUITE (an e2e suite failed a named row on the mutant ELF), KILLED-PROOF (Lean refused the module: a theorem of
-#     the file fails), KILLED-COMPILER (the certifying compiler refused it), EQUIVALENT-ELF (the mutant ELF is byte-identical to the head ELF) or
+#     the file fails), KILLED-COMPILER (the program code itself is refused: Lean fails to elaborate a program def, or the certifying compiler refuses the ELF), EQUIVALENT-ELF (the mutant ELF is byte-identical to the head ELF) or
 #     EQUIVALENT-ARG (a written reason in ci/launcher-mutants-equivalent.tsv). SURVIVED, or a missing class, fails.
 #  3. MUT_SAMPLE rows (default 24, spread over the table; MUT_ALL=1 for all) are rebuilt here and must give the table's ELF sha256 / outcome.
 # The e2e kills (KILLED-SUITE) are produced by e2e/run-launcher-mutants-e2e.py on the mutant ELFs (needs surfpool: not run in CI); the table keeps
-# the suite and the first failing rows, and e2e/out/launcher-mutants-summary.txt the full run lines.
+# the suite and one row that fails on the mutant and is green on the head ELF before and after it on the same simnet; every run line with all its
+# failing rows is in e2e/out/launcher-mutants-quiet-r3.tsv, the counts per suite in e2e/out/launcher-mutants-summary.txt.
 # Usage: ./ci/check-launcher-mutants.sh   (TABLE=<tsv> EQUIV=<tsv> for the negative tests; NOBUILD=1 skips step 3)
 set -uo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
@@ -41,7 +42,7 @@ if [ -z "${NOBUILD:-}" ] && [ $fail = 0 ]; then
     m=$((m+1)); want=$(awk -F'\t' -v i="$id" '$1==i{print $6 "\t" $7}' <(grep -v '^#' $TABLE)); wc=${want%%$'\t'*}; ws=${want##*$'\t'}
     case "$st" in DIFF) { [ "$wc" = KILLED-SUITE ] || [ "$wc" = EQUIVALENT-ARG ]; } && [ "$ws" = "$sha" ] || bad "$id rebuilt: DIFF $sha, table $wc $ws";;
       IDENTICAL) [ "$wc" = EQUIVALENT-ELF ] || [ "$wc" = EQUIVALENT-ARG ] || bad "$id rebuilt: ELF identical to head, table says $wc";;
-      BUILD-FAIL) [ "$wc" = KILLED-PROOF ] || bad "$id rebuilt: Lean refuses it, table says $wc";;
+      BUILD-FAIL) [ "$wc" = KILLED-PROOF ] || [ "$wc" = KILLED-COMPILER ] || bad "$id rebuilt: Lean refuses it, table says $wc";;
       ELF-FAIL) [ "$wc" = KILLED-COMPILER ] || bad "$id rebuilt: compiler refuses it, table says $wc";; esac
   done < /tmp/lm-rebuilt.tsv
   echo "rebuilt $m sampled mutants: outcome and ELF sha256 equal the table"

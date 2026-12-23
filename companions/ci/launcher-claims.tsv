@@ -35,12 +35,12 @@ Companions/Launcher.lean	27	header	ci/launcher_claims.py e2e/out/launcher-r14-mo
 Companions/Launcher.lean	28	header	ci/launcher-claims.tsv	-	ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
 Companions/Launcher.lean	29	header	e2e/launcher-*-e2e.ts e2e/launcher-e2e.ts	-	- Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts).
 Companions/Launcher.lean	30	header	ci/elf-hashes.txt e2e/e2e-on-core.sh	-	Their runs on the pinned ELF (ci/elf-hashes.txt), beside Toly's six certified ELFs of the pin a653dcf (e2e/e2e-on-core.sh) on the
-Companions/Launcher.lean	31	header	e2e/out/launcher-r18-summary.txt	-	live mainnet feature set (tools/live-svm/features), are the lines of e2e/out/launcher-r18-summary.txt; each line names its ELFs and
+Companions/Launcher.lean	31	header	e2e/out/launcher-r20-summary.txt	-	live mainnet feature set (tools/live-svm/features), are the lines of e2e/out/launcher-r20-summary.txt; each line names its ELFs and
 Companions/Launcher.lean	32	header	-	-	test file. launcher-findings9-e2e.ts and launcher-findings10-e2e.ts
 Companions/Launcher.lean	33	header	ci/check-launcher-identity-native.lean	-	are superseded by launcher-findings11-e2e.ts and are not run; row P0 of launcher-findings4-e2e.ts reads the live devnet Pyth feeds. The native identity cases (ci/check-launcher-identity-native.lean) and their mutants run in CI
 Companions/Launcher.lean	34	header	ci/check-identity-mutants.sh ci/check-launcher-client-mutants.sh	-	(ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
 Companions/Launcher.lean	35	header	e2e/launcher-client16-unit.ts	-	the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
-Companions/Launcher.lean	36	header	e2e/out/launcher-r18-summary.txt	-	e2e/out/launcher-r18-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
+Companions/Launcher.lean	36	header	e2e/out/launcher-r20-summary.txt	-	e2e/out/launcher-r20-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
 Companions/Launcher.lean	37	header	ci/launcher-mutants.tsv	-	native cases and no e2e row. The sites of this file in the generated mutant table (ci/launcher-mutants.tsv) are listed with a kill class: a
 Companions/Launcher.lean	38	header	ci/launcher-mutants-equivalent.tsv	-	proof, the compiler or a named e2e row, or a written equivalence argument (ci/launcher-mutants-equivalent.tsv). Client mutants are separate.
 Companions/Launcher.lean	39	header	-	-	- The design history (v2-v10, council rounds r1-r17, release round r18): the git log of this file.

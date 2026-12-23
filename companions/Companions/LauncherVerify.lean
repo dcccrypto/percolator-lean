@@ -232,7 +232,7 @@ theorem verifyCanonicalPda2_offCurve {tag : UInt32} {keyPtr progPtr expectPtr er
   exact ⟨hd, hoff, h1, hcan⟩
 
 /-- THEOREM LV3 `verifySplitPda_ok` (veto A6, the split PDA): when `verifySplitPda record split bump prog` returns (LaunchMarket
-    :2009, before Core CreateMarket stores `rewardRecipient = split`), `split` is not a signer and its key is the canonical PDA
+    :2026, before Core CreateMarket stores `rewardRecipient = split`), `split` is not a signer and its key is the canonical PDA
     `["lspl", record]` of this program with bump `bump`, the byte LaunchMarket stores in `RecOff.splitBump` and `Distribute` signs
     with (`writeSplitSeeds`). -/
 theorem verifySplitPda_ok {mrec splitPda : AccountView} {bump : UInt8} {progId : Ptr} {s t : SvmState}

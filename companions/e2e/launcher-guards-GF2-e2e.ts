@@ -5,6 +5,7 @@
  * market copy whose oracleAuth is the real sha256 PDA of the record's oracle cfg. A row violates exactly one guard / flips one branch and asserts the
  * guard's own error (custom code, or the built-in InstructionError name), or success, or (for the Op 9 decision rows) the EVT_UNVERIFY code logged.
  * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON).
+ * Mutant ids in the comments below are those of the first table (council r1 head 295e5bb0); the current ids are in ci/launcher-mutants.tsv.
  */
 import fs from "node:fs";
 import { createHash } from "node:crypto";
