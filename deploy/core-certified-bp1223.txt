@@ -1,4 +1,4 @@
-# Snapshot of percolator-lean release-src/core-406-1223 (d9ccd4c09) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backport #236/#237 (Core kernel) + our #406 fix (funding in K units: Core and the oracle adapter). The vault is unchanged (no #194).
+# Snapshot of percolator-lean release-src/core-406-1223 (7a88c17d3) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backport #236/#237 (Core kernel) + our #406 fix (funding in K units: Core and the oracle adapter). The vault is unchanged (no #194).
 # percolator.so and oracle_adapter.so differ from Toly's a653dcf index (a79323f1, 2b4c1e5a); the other four rows are his.
 # Columns: sha256  size-bytes  elf-file  lean-entrypoint
 # check-release.mjs --pin-dir <tree> re-derives this table from the Lean source and fails on any difference.
