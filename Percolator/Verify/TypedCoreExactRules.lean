@@ -21,7 +21,7 @@ set_option hygiene false in
 local macro "peel " h:ident " with " v:rcasesPat st:rcasesPat run:rcasesPat : tactic =>
   `(tactic| obtain ⟨$v, $st, $run, $h⟩ := (bind_ok_iff ..).mp $h)
 /-! ## Section F-11: exact `applySidePay` -/
-/-- Exact winner credit in k-units for `deltaK`: `⌊oiW·deltaK / rW⌋` unless `rW = 0 ∨ rW ≤ oiW`. -/
+/-- Exact winner credit in k-units for `deltaK` (K units): `⌊oiW·deltaK / rW⌋` unless `rW = 0 ∨ rW ≤ oiW`. -/
 def gainK (oiW rW dK : Nat) : Nat := if rW = 0 ∨ rW ≤ oiW then dK else oiW * dK / rW
 /-- Exact loser debit in k-units for `deltaK`: `⌈oiL·deltaK / rL⌉` unless `rL = 0`. -/
 def lossK (oiL rL dK : Nat) : Nat := if rL = 0 then dK else (oiL * dK + rL - 1) / rL
@@ -54,7 +54,7 @@ set_option hygiene false in
 local macro "SidePayFacts " kw:ident kl:ident ow:ident ol:ident rw:ident rl:ident restored:term : term =>
   `(let pre := Market.read s mData
     let post := Market.read s' mData
-    let dK := delta.toNat * K_SCALE.toNat
+    let dK := delta.toNat
     dK < 2 ^ 64 ∧ (post.$kw).toNat = (pre.$kw).toNat + gainK (pre.$ow).toNat (pre.$rw).toNat dK ∧
     (pre.$kw).toNat + gainK (pre.$ow).toNat (pre.$rw).toNat dK < 2 ^ 64 ∧
     (post.$kl).toNat = (pre.$kl).toNat - lossK (pre.$ol).toNat (pre.$rl).toNat dK ∧
@@ -96,8 +96,8 @@ private theorem sidePayExact (winLong : Bool) (h : applySidePay mData winLong de
     have hSp' := congrArg UInt64.toNat (Percolator.Core.Kernels.Specs.kSubU64At_sp hSub)
     rw [hR3, hA2] at hSubEq hSubLe
     simp only at hSubEq hSubLe
-    simp only [Bool.false_eq_true, ↓reduceIte, hmul_1] at hGv hLv
-    refine ⟨hmul, ?_, ?_, ?_, ?_, ?_, by omega, by omega⟩
+    simp only [Bool.false_eq_true, ↓reduceIte] at hGv hLv
+    refine ⟨UInt64.toNat_lt _, ?_, ?_, ?_, ?_, ?_, by omega, by omega⟩
     · simp only [hSubEq, MathAuto.toNat_add_eq hAddLt, hGv]
     · rwa [← hGv]
     · simp only [hSubEq, MathAuto.toNat_sub_eq hSubLe, hLv]
@@ -158,7 +158,7 @@ theorem compiled_applySidePay_reduced_bound (mData delta : UInt64) (s sC sD : Sv
     (hRed : (Market.read s mData).oiLong.toNat ≤ (Market.read s mData).rawBasisLong.toNat)
     (hCredit : applySidePay mData true delta s = .ok () sC) (hDebit : applySidePay mData false delta s = .ok () sD) :
     RoundingBounds((Market.read s mData).oiLong.toNat, (Market.read s mData).rawBasisLong.toNat,
-      delta.toNat * K_SCALE.toNat, (Market.read s mData).kLong.toNat,
+      delta.toNat, (Market.read s mData).kLong.toNat,
       (Market.read sC mData).kLong.toNat, (Market.read sD mData).kLong.toNat) := by
   obtain ⟨-, hKC, -, -, -, -, -, -⟩ := applySidePay_long_exact mData delta s sC hv hLo hHi hZ hCredit
   obtain ⟨-, -, -, hKD, hLeD, -, -, -⟩ := applySidePay_short_exact mData delta s sD hv hLo hHi hZ hDebit
@@ -187,7 +187,7 @@ theorem compiled_applySidePay_reduced_bound_short (mData delta : UInt64) (s sC s
     (hRed : (Market.read s mData).oiShort.toNat ≤ (Market.read s mData).rawBasisShort.toNat)
     (hCredit : applySidePay mData false delta s = .ok () sC) (hDebit : applySidePay mData true delta s = .ok () sD) :
     RoundingBounds((Market.read s mData).oiShort.toNat, (Market.read s mData).rawBasisShort.toNat,
-      delta.toNat * K_SCALE.toNat, (Market.read s mData).kShort.toNat,
+      delta.toNat, (Market.read s mData).kShort.toNat,
       (Market.read sC mData).kShort.toNat, (Market.read sD mData).kShort.toNat) := by
   obtain ⟨-, hKC, -, -, -, -, -, -⟩ := applySidePay_short_exact mData delta s sC hv hLo hHi hZ hCredit
   obtain ⟨-, -, -, hKD, hLeD, -, -, -⟩ := applySidePay_long_exact mData delta s sD hv hLo hHi hZ hDebit
@@ -313,32 +313,32 @@ theorem handleCreateMarket_birth_rules (input : Ptr) (s s' : SvmState)
   and_intros
   all_goals first | rfl | assumption | omega
 /-! ## Section F-09b: `handleUpdateOracle` funding, snap and `k` direction -/
-/-- The compiled `(netLong, netDelta)` of `handleUpdateOracle` (price move combined with funding). -/
-def oracleNet (newPrice oldPrice diff : UInt64) (fundSign : UInt8) (fundE6 : UInt64) : Bool × UInt64 :=
+/-- The compiled `(netLong, netDelta)` of `handleUpdateOracle` (price move combined with funding), in K units. -/
+def oracleNet (newPrice oldPrice diffK : UInt64) (fundSign : UInt8) (fundK : UInt64) : Bool × UInt64 :=
   if newPrice > oldPrice then
-    if fundE6 == 0 then (true, diff)
-    else if fundSign != 0 then (true, diff + fundE6)
-    else if diff >= fundE6 then (true, diff - fundE6)
-    else (false, fundE6 - diff)
+    if fundK == 0 then (true, diffK)
+    else if fundSign != 0 then (true, diffK + fundK)
+    else if diffK >= fundK then (true, diffK - fundK)
+    else (false, fundK - diffK)
   else if oldPrice > newPrice then
-    if fundE6 == 0 then (false, diff)
-    else if fundSign == 0 then (false, diff + fundE6)
-    else if diff >= fundE6 then (false, diff - fundE6)
-    else (true, fundE6 - diff)
+    if fundK == 0 then (false, diffK)
+    else if fundSign == 0 then (false, diffK + fundK)
+    else if diffK >= fundK then (false, diffK - fundK)
+    else (true, fundK - diffK)
   else
-    (fundSign != 0, fundE6)
+    (fundSign != 0, fundK)
 /-- Exact `kLong`/`kShort` effect of the single combined `applySidePay` call of `handleUpdateOracle`:
 nothing moves when `netDelta = 0` and otherwise the net winner side gains `gainK` and the loser side
 is debited `lossK`. -/
 def KUpdate (pre : Market) (netLong : Bool) (netDelta kL kS : UInt64) : Prop :=
   (netDelta = 0 → kL = pre.kLong ∧ kS = pre.kShort) ∧ (netDelta ≠ 0 → netLong = true → kL.toNat = pre.kLong.toNat +
-        gainK pre.oiLong.toNat pre.rawBasisLong.toNat (netDelta.toNat * K_SCALE.toNat) ∧
-      kS.toNat = pre.kShort.toNat - lossK pre.oiShort.toNat pre.rawBasisShort.toNat (netDelta.toNat * K_SCALE.toNat) ∧
-      lossK pre.oiShort.toNat pre.rawBasisShort.toNat (netDelta.toNat * K_SCALE.toNat) ≤ pre.kShort.toNat) ∧
+        gainK pre.oiLong.toNat pre.rawBasisLong.toNat netDelta.toNat ∧
+      kS.toNat = pre.kShort.toNat - lossK pre.oiShort.toNat pre.rawBasisShort.toNat netDelta.toNat ∧
+      lossK pre.oiShort.toNat pre.rawBasisShort.toNat netDelta.toNat ≤ pre.kShort.toNat) ∧
   (netDelta ≠ 0 → netLong = false → kS.toNat = pre.kShort.toNat +
-        gainK pre.oiShort.toNat pre.rawBasisShort.toNat (netDelta.toNat * K_SCALE.toNat) ∧
-      kL.toNat = pre.kLong.toNat - lossK pre.oiLong.toNat pre.rawBasisLong.toNat (netDelta.toNat * K_SCALE.toNat) ∧
-      lossK pre.oiLong.toNat pre.rawBasisLong.toNat (netDelta.toNat * K_SCALE.toNat) ≤ pre.kLong.toNat)
+        gainK pre.oiShort.toNat pre.rawBasisShort.toNat netDelta.toNat ∧
+      kL.toNat = pre.kLong.toNat - lossK pre.oiLong.toNat pre.rawBasisLong.toNat netDelta.toNat ∧
+      lossK pre.oiLong.toNat pre.rawBasisLong.toNat netDelta.toNat ≤ pre.kLong.toNat)
 private def orcPrice (mData : Ptr) (newPrice oldPrice diff : UInt64) (fundSign : UInt8)
     (fundE6 curSlot dt : UInt64) (empty : Bool) : SolanaM Unit := do
   let (netLong, netDelta) : Bool × UInt64 := oracleNet newPrice oldPrice diff fundSign fundE6
@@ -412,20 +412,20 @@ def OracleRules (s : SvmState) (ix : LeanSVM.ByteSlice) (pre post : Market) : Pr
   let funding := s.readU64 (ix.ptr + 10)
   let diff := if price ≥ pre.markPrice then price - pre.markPrice else pre.markPrice - price
   let empty := pre.oiLong = 0 ∧ pre.oiShort = 0 ∧ pre.rawBasisLong = 0 ∧ pre.rawBasisShort = 0
-  let net := oracleNet price pre.markPrice diff sign funding
+  let net := oracleNet price pre.markPrice (diff * K_SCALE) sign funding
   let premium := oraclePremium
     (pre.oiLong == 0 && pre.oiShort == 0 && pre.rawBasisLong == 0 && pre.rawBasisShort == 0)
     pre.fundingCfg (s.slot - pre.lastOracleSlot) pre.premiumEwma
   let fundingRateCap := pre.markPrice.toNat *
       (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 *
         min (s.slot - pre.lastOracleSlot).toNat 720000) /
-      (POS_SCALE.toNat * SLOTS_PER_8H.toNat)
+      FUND_DEN_K.toNat
   pre.lastOracleSlot < s.slot ∧ 0 < price.toNat ∧ price ≤ MAX_PRICE ∧
     post.markPrice = price ∧ post.lastOracleSlot = s.slot ∧
     (empty → sign = 0 ∧ funding = 0) ∧ (pre.fundingCfg = 0 → sign = 0 ∧ funding = 0) ∧
-    (¬ empty → diff.toNat + funding.toNat ≤ pre.markPrice.toNat *
+    (diff.toNat * K_SCALE.toNat < 2 ^ 64 ∧ (¬ empty → diff.toNat * K_SCALE.toNat + funding.toNat ≤ pre.markPrice.toNat *
       (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1 then pre.maxMoveBps >>> 1
-        else pre.maxMoveBps).toNat / BPS_DEN.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1)) ∧
+        else pre.maxMoveBps).toNat / BPS_DEN.toNat * K_SCALE.toNat ∧ (pre.fundingCfg ≠ 0 → sign ≤ 1))) ∧
     (¬ empty ∧ pre.fundingCfg ≠ 0 → funding.toNat ≤ fundingRateCap) ∧
     KUpdate pre net.1 net.2 post.kLong post.kShort ∧
     { post with
@@ -470,10 +470,10 @@ private theorem ite_lt_le_right (a b : UInt64) : (if a < b then a else b) ≤ b 
 private theorem oracle_rate_bound {cfg dt maxFundDelta remBudget fund oldPrice : UInt64}
     (hRate : maxFundDelta.toNat = oldPrice.toNat *
       (((cfg >>> 32) &&& 0xFFFF) * 100 * if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10).toNat /
-      (POS_SCALE * SLOTS_PER_8H).toNat)
+      FUND_DEN_K.toNat)
     (hLe : fund ≤ if maxFundDelta < remBudget then maxFundDelta else remBudget) :
     fund.toNat ≤ oldPrice.toNat * (((cfg >>> 32) &&& 0xFFFF).toNat * 100 * min dt.toNat 720000) /
-      (POS_SCALE.toNat * SLOTS_PER_8H.toNat) := by
+      FUND_DEN_K.toNat := by
   have hdt : (if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10).toNat ≤ 720000 :=
     fundingDtCap_toNat dt ▸ Nat.min_le_right _ _
   have hL : (if maxFundDelta < remBudget then maxFundDelta else remBudget) ≤ maxFundDelta := by
@@ -485,7 +485,7 @@ private theorem oracle_rate_bound {cfg dt maxFundDelta remBudget fund oldPrice :
   exact hf
 
 /-- **F-09 (oracle funding & snap).** A successful compiled `handleUpdateOracle` caps price move plus
-funding by the clamp, forces zero funding when funding is disabled or the market is empty, snaps the
+funding (in K units) by the clamp, forces zero funding when funding is disabled or the market is empty, snaps the
 mark to `newPrice`, and moves `kLong`/`kShort` exactly as the single combined `applySidePay` does. -/
 theorem handleUpdateOracle_funding_and_snap (input : Ptr) (s s' : SvmState)
     (hLo : 400 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat) (hNe : s.stackSp - 40 ≠ 0)

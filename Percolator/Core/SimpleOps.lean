@@ -148,13 +148,13 @@ def handleCreateMarket (input : Ptr) : SolanaM Unit := do
 @[inline] def winnerGainK (oiW rW deltaK : UInt64) : SolanaM UInt64 := do
   if rW == 0 || oiW >= rW then return deltaK else mulDiv64 oiW deltaK rW
 
-def applySidePay (mData : Ptr) (winLong : Bool) (delta : UInt64) : SolanaM Unit := do
-  if delta == 0 then return ()
+/-- Pay `deltaK` K units (`K_SCALE` per price atom) from the losing side to the winning side. -/
+def applySidePay (mData : Ptr) (winLong : Bool) (deltaK : UInt64) : SolanaM Unit := do
+  if deltaK == 0 then return ()
   let oiW ← if winLong then Market.get_oiLong mData else Market.get_oiShort mData
   let rW ← if winLong then Market.get_rawBasisLong mData else Market.get_rawBasisShort mData
   let oiL ← if winLong then Market.get_oiShort mData else Market.get_oiLong mData
   let rL ← if winLong then Market.get_rawBasisShort mData else Market.get_rawBasisLong mData
-  let deltaK ← checkedMul64 delta K_SCALE
   let gain ← winnerGainK oiW rW deltaK
   if winLong then
     let _ ← Market.add_kLong mData gain
@@ -175,7 +175,9 @@ def applySidePay (mData : Ptr) (winLong : Bool) (delta : UInt64) : SolanaM Unit 
   else if stored >= PREM_ZERO then PREM_ZERO + (stored - PREM_ZERO) * (slots - dt) / slots
   else PREM_ZERO - (PREM_ZERO - stored) * (slots - dt) / slots
 
-/-- Apply a price and funding update from the market oracle (op 4). -/
+/-- Apply a price and funding update from the market oracle (op 4). `fundK` (`ix[10..18]`) is in K units
+    (`K_SCALE = 10_000` per price atom): funding is rounded once, below 1/10,000 of an atom per update, so it
+    does not depend on how often the market is cranked. -/
 def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   let (mkt, oracleAuth, ix, progId) ← Lifecycle.UpdateOracleAccs.unpack input
   SolanaM.require (ix.len >= 18) Err.invalidInstructionData
@@ -193,11 +195,12 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
 
   let newPrice ← loadU64 ix.ptr 1
   let fundSign ← loadU8  ix.ptr 9
-  let fundE6   ← loadU64 ix.ptr 10
+  let fundK    ← loadU64 ix.ptr 10
   SolanaM.require (newPrice > 0 && newPrice <= MAX_PRICE) PErr.invalidParams
 
   let oldPrice ← Market.get_markPrice mData
   let diff := if newPrice >= oldPrice then newPrice - oldPrice else oldPrice - newPrice
+  let diffK ← checkedMul64 diff K_SCALE
   let oiL ← Market.get_oiLong mData
   let oiS ← Market.get_oiShort mData
   let rL  ← Market.get_rawBasisLong mData
@@ -205,8 +208,8 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
   if isEmpty then
     -- Empty market fast-snap: once all positions have closed out (`OI == 0 ∧ rawBasis == 0`),
-    -- snap `markPrice` directly to live spot in 1 slot (requiring `fundSign == 0 && fundE6 == 0`).
-    SolanaM.require (fundSign == 0 && fundE6 == 0) PErr.oracleClamp
+    -- snap `markPrice` directly to live spot in 1 slot (requiring `fundSign == 0 && fundK == 0`).
+    SolanaM.require (fundSign == 0 && fundK == 0) PErr.oracleClamp
   else
     let rawMaxMove ← Market.get_maxMoveBps mData
     let effMaxMove :=
@@ -216,17 +219,18 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
 
     let fundingCfg ← Market.get_fundingCfg mData
     if fundingCfg == 0 then
-      SolanaM.require (fundSign == 0 && fundE6 == 0) PErr.oracleClamp
+      SolanaM.require (fundSign == 0 && fundK == 0) PErr.oracleClamp
     else
       let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
-      let remBudget := maxAllowed - diff
+      let maxAllowedK ← checkedMul64 maxAllowed K_SCALE
+      let remBudget := maxAllowedK - diffK
       let dt := curSlot - lastSlot
       let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
       let maxFundDelta ←
         if dtCap == 0 || remBudget == 0 then pure 0
-        else mulDiv64 oldPrice (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
+        else mulDiv64 oldPrice (maxFundE6 * dtCap) FUND_DEN_K
       let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-      SolanaM.require (fundSign <= 1 && fundE6 <= fundCap) PErr.oracleClamp
+      SolanaM.require (fundSign <= 1 && fundK <= fundCap) PErr.oracleClamp
 
   let maxOiCur := if oiL > oiS then oiL else oiS
   if maxOiCur > 0 then
@@ -237,17 +241,17 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   -- opposing-direction round-trip bleed while saving CU!
   let (netLong, netDelta) : Bool × UInt64 :=
     if newPrice > oldPrice then
-      if fundE6 == 0 then (true, diff)
-      else if fundSign != 0 then (true, diff + fundE6)
-      else if diff >= fundE6 then (true, diff - fundE6)
-      else (false, fundE6 - diff)
+      if fundK == 0 then (true, diffK)
+      else if fundSign != 0 then (true, diffK + fundK)
+      else if diffK >= fundK then (true, diffK - fundK)
+      else (false, fundK - diffK)
     else if oldPrice > newPrice then
-      if fundE6 == 0 then (false, diff)
-      else if fundSign == 0 then (false, diff + fundE6)
-      else if diff >= fundE6 then (false, diff - fundE6)
-      else (true, fundE6 - diff)
+      if fundK == 0 then (false, diffK)
+      else if fundSign == 0 then (false, diffK + fundK)
+      else if diffK >= fundK then (false, diffK - fundK)
+      else (true, fundK - diffK)
     else
-      (fundSign != 0, fundE6)
+      (fundSign != 0, fundK)
   if netDelta > 0 then
     applySidePay mData netLong netDelta
 

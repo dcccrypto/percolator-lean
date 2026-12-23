@@ -41,7 +41,7 @@ Technical reference for `percolator-lean` (the shared [`Percolator/Layout.lean`]
 | Category | Constants |
 |---|---|
 | **Fixed-Point & Caps** | `POS_SCALE = 1_000_000` (10⁶), `ADL_ONE = 1_000_000_000` (10⁹), `BPS_DEN = 10_000`, `K_ZERO = 0x4000000000000000` (2⁶²), `PREM_ZERO = 0x4000000000000000` (2⁶²), `MAX_PRICE = 1_000_000_000_000`, `MAX_OI = 10_000_000_000_000`, `MAX_MKT_NOTIONAL = 100_000_000_000_000_000`, `MAX_RAW = 10_000_000_000_000_000` |
-| **Windows & Limits** | `MAX_LEGS = 8`, `MIN_EXIT_WINDOW = 10`, `MAX_EXIT_WINDOW = 216_000` (~24h), `MAX_STALENESS = 9_000` (~1h), `SLOTS_PER_8H = 72_000`, `MAX_FUND_8H_BPS = 1_000`, `MAX_FUND_DEADBAND_E6 = 50_000`, `MAX_PREM_WEIGHT_E6 = 250_000` |
+| **Windows & Limits** | `MAX_LEGS = 8`, `MIN_EXIT_WINDOW = 10`, `MAX_EXIT_WINDOW = 216_000` (~24h), `MAX_STALENESS = 9_000` (~1h), `SLOTS_PER_8H = 72_000`, `FUND_DEN_K = 7_200_000`, `MAX_FUND_8H_BPS = 1_000`, `MAX_FUND_DEADBAND_E6 = 50_000`, `MAX_PREM_WEIGHT_E6 = 250_000` |
 | **Account Magics (u32 LE)** | `MAGIC_DEX = 0x58454450` (`"PDEX"`), `MAGIC_MARKET = 0x50544B4D` (`"MKTP"`), `MAGIC_PORTFOLIO = 0x4F4C4650` (`"PFLO"`), `MAGIC_CLOSED = 0x44454144` (`"DEAD"`), `MAGIC_MRET = 0x5445524D` (`"MRET"`) |
 | **PDA Seed & Token Program** | `TAG_DEX_VAULT = 0x746C7664` (`"dvlt"`), pinned classic SPL Token ID (`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` via `SPL_TOK_W0..W3`) |
 | **Market Status (`u8`)** | `STATUS_ACTIVE = 0`, `STATUS_WINDDOWN = 1`, `STATUS_RESOLVED = 2`, `STATUS_TOMBSTONED = 3` |
@@ -51,7 +51,7 @@ Technical reference for `percolator-lean` (the shared [`Percolator/Layout.lean`]
 
 ## 2. Core Account Layouts & Byte Offsets (`Percolator/Layout.lean`)
 
-All core structs are declared with `svm_struct` in [`Percolator/Layout.lean`](Percolator/Layout.lean) (`Dex` [`#L112` (`Dex`)](Percolator/Layout.lean#L112), `Market` [`#L131` (`Market`)](Percolator/Layout.lean#L131), `PortfolioHeader` [`#L178` (`PortfolioHeader`)](Percolator/Layout.lean#L178), `Leg` [`#L191` (`Leg`)](Percolator/Layout.lean#L191)), are 8-byte aligned, and are checked at compile time by [`Percolator.layout_sizes_valid`](Percolator/Layout.lean#L401). Fields marked *(reserved)* below keep their offsets in the layout but are never written by the typed core.
+All core structs are declared with `svm_struct` in [`Percolator/Layout.lean`](Percolator/Layout.lean) (`Dex` [`#L113` (`Dex`)](Percolator/Layout.lean#L113), `Market` [`#L132` (`Market`)](Percolator/Layout.lean#L132), `PortfolioHeader` [`#L179` (`PortfolioHeader`)](Percolator/Layout.lean#L179), `Leg` [`#L192` (`Leg`)](Percolator/Layout.lean#L192)), are 8-byte aligned, and are checked at compile time by [`Percolator.layout_sizes_valid`](Percolator/Layout.lean#L402). Fields marked *(reserved)* below keep their offsets in the layout but are never written by the typed core.
 
 ### `Dex` — `136` bytes (`DexOff`, magic `"PDEX"`)
 
@@ -118,7 +118,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer, 
 | `296` | 8 | `u64` | `minMm` | Mandatory nonzero per-leg MM floor (`> 0`) |
 | `304` | 8 | `u64` | `rewardAccrued` | `F_m` (trade fees claimable only by `rewardRecipient`) |
 | `312` | 32 | `Pubkey` | `rewardRecipient` | Immutable reward authority (nonzero required if `tradeFeeBps > 0`) |
-| `344` | 8 | `u64` | `fundingCfg` | Immutable packed `baseIntE6:u16 \| deadbandE6:u16<<16 \| maxFund8hBps:u16<<32 \| decaySlots:u16<<48` (`decaySlots` in bits 48–63; `maxFund8hBps` caps the external `(fundSign, fundE6)` hook; `0` = funding off) |
+| `344` | 8 | `u64` | `fundingCfg` | Immutable packed `baseIntE6:u16 \| deadbandE6:u16<<16 \| maxFund8hBps:u16<<32 \| decaySlots:u16<<48` (`decaySlots` in bits 48–63; `maxFund8hBps` caps the external `(fundSign, fundK)` hook; `fundK` is in `K` units, 1/10,000 price atom; `0` = funding off) |
 | `352` | 8 | `u64` | `premiumEwma` | Active; biased by `PREM_ZERO`: signed E6 perp-vs-spot premium EWMA (`100` = 1 bps) |
 | `360` | 8 | `u64` | `insFronted` | USDC currently fronted from `insurance` into winner `capital` |
 | `368` | 32 | `Pubkey` | `insuranceAuth` | Immutable authority allowed to withdraw unencumbered `I_m` (`0` = donate-only) |
@@ -182,7 +182,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer, 
 |---:|---|---|---|
 | `0` | `initDex` | `admin` signer; `vaultPda` writable non-signer | Initializes `Dex` (`136 B`) and `DexVault` PDA (`["dvlt", dex]`), rejects disallowed Token-2022 extensions, verifies quote mint & SPL Token / System programs. |
 | `2` | `createMarket` | Permissionless | Creates `Market` (`464 B`) with immutable risk/fee params (`maxFrontBps ≤ 10,000`, `minMm > 0`, `K+1=5` solvency envelope, `MAX_MKT_NOTIONAL`, `rewardRecipient ≠ 0` if `tradeFeeBps > 0`, optional `insuranceAuth`, optional `bufferAuth`, external funding cap `maxFund8hBps`). |
-| `4` | `updateOracle` | `oracleAuth` signer | Enforces `curSlot > lastOracleSlot`; empty markets snap directly with zero funding; non-empty markets clamp `diff + fundE6 ≤ maxAllowed` and external `(fundSign, fundE6)` to birth-frozen `maxFund8hBps` & `dtCap`, updating `kLong`/`kShort`. |
+| `4` | `updateOracle` | `oracleAuth` signer | Enforces `curSlot > lastOracleSlot`; empty markets snap directly with zero funding; non-empty markets clamp `diff·K_SCALE + fundK ≤ maxAllowed·K_SCALE` and external `(fundSign, fundK)` (`fundK` at ix+10, in `K` units = 1/10,000 price atom, so short intervals do not round to 0) to birth-frozen `maxFund8hBps` & `dtCap`, updating `kLong`/`kShort`. |
 | `5` | `initPortfolio` | `owner` signer | Allocates & zeroes `Portfolio` (`976 B`). |
 | `6` | `depositCollateral` | `owner` (or depositor) token authority | Transfers quote SPL tokens into `vaultPda`, increments `pfl.capital`, `Dex.totalCapital`, `Dex.vaultBalance`. |
 | `7` | `withdrawCollateral` | `pfl.owner` signer | Enforces same-slot coherent leg freshness across all active legs and `freeCap' + totalLockedMm ≥ totalIm`; transfers SPL tokens from `vaultPda`. |

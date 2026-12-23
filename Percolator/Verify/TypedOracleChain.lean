@@ -30,7 +30,7 @@ def updateOracleIx (newPrice : UInt64) : ByteArray :=
     byteArrayReadU64 (updateOracleIx newPrice) 1 = newPrice := withdrawIx_amount newPrice
 @[simp] theorem updateOracleIx_fundSign (newPrice : UInt64) :
     byteArrayRead (updateOracleIx newPrice) 9 = 0 := rfl
-@[simp] theorem updateOracleIx_fundE6 (newPrice : UInt64) :
+@[simp] theorem updateOracleIx_fundK (newPrice : UInt64) :
     byteArrayReadU64 (updateOracleIx newPrice) 10 = 0 := withdrawIx_amount 0
 /-- Canonical Op 4 account list `[mkt, oracleAuth]`. -/
 def updateOracleMetas (mktKey authKey : Pubkey) : List TxAccMeta :=
@@ -187,14 +187,14 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
       { M with kLong := M.kLong + deltaK, kShort := M.kShort - deltaK,
                markPrice := newPrice, lastOracleSlot := c.slot } := by
     rw [rt, r7, r6, r5, hM_s4, hLossEq]
-  have hDiffNe : diff ≠ 0 := fun h => by
-    simp [h] at hDiffPos
-  have hSidePay : Core.SimpleOps.applySidePay (b.dataPtr 0) true diff s2 = .ok () s5 := by
+  have hDeltaPos : 0 < deltaK.toNat := hDeltaKVal ▸ Nat.mul_pos hDiffPos (by decide)
+  have hDeltaNe : deltaK ≠ 0 := fun h => by
+    simp [h] at hDeltaPos
+  have hSidePay : Core.SimpleOps.applySidePay (b.dataPtr 0) true deltaK s2 = .ok () s5 := by
     unfold Core.SimpleOps.applySidePay Core.SimpleOps.winnerGainK
-    rw [ite_eq_right (by simp [hDiffNe])]
+    rw [ite_eq_right (by simp [hDeltaNe])]
     refine bind_step (fieldRun Market.oiLong hM_s2) (bind_step (fieldRun Market.rawBasisLong hM_s2)
       (bind_step (fieldRun Market.oiShort hM_s2) (bind_step (fieldRun Market.rawBasisShort hM_s2) ?_)))
-    refine bind_step (checkedMul64_succeeds diff K_SCALE s2 kFits.1) ?_
     have hGeL : M.oiLong ≥ M.rawBasisLong := by
       have hEqL : M.oiLong = M.rawBasisLong := balL.2
       rw [hEqL]
@@ -231,14 +231,16 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
     have hIxF : loadU64 (ixSlice b).ptr 10 clk = .ok 0 clk := by
       have hU := hClkFr.readU64_outside hIxSp (off := 10) (by decide) (by simp)
       exact (loadU64_ok_iff ..).mpr
-        ⟨(hU.trans ((readIxWord b 10 (by simp)).trans (updateOracleIx_fundE6 newPrice))).symm, rfl⟩
+        ⟨(hU.trans ((readIxWord b 10 (by simp)).trans (updateOracleIx_fundK newPrice))).symm, rfl⟩
     refine bind_step hIxP (bind_step hIxS (bind_step hIxF ?_))
     refine bind_step (guard (by simp [UInt64.lt_iff_toNat_lt, hPricePos, priceCap])) ?_
-    refine bind_step (fieldRun Market.markPrice hM_clk) (bind_step (fieldRun Market.oiLong hM_clk)
+    have hGe : newPrice ≥ M.markPrice := UInt64.le_of_lt priceUp
+    refine bind_step (fieldRun Market.markPrice hM_clk) ?_
+    simp only [hGe, ↓reduceIte]
+    refine bind_step (checkedMul64_succeeds diff K_SCALE clk kFits.1) (bind_step (fieldRun Market.oiLong hM_clk)
       (bind_step (fieldRun Market.oiShort hM_clk) (bind_step (fieldRun Market.rawBasisLong hM_clk)
         (bind_step (fieldRun Market.rawBasisShort hM_clk) ?_))))
-    have hGe : newPrice ≥ M.markPrice := UInt64.le_of_lt priceUp
-    simp only [hGe, ↓reduceIte, hNotEmpty, Bool.false_eq_true]
+    simp only [hNotEmpty, Bool.false_eq_true, ↓reduceIte]
     refine bind_step (fieldRun Market.maxMoveBps hM_clk) (bind_step hMaxRun
       (bind_step (guard (decide_eq_true hDiffLe)) (bind_step (fieldRun Market.fundingCfg
         ((Market.read_eq_of_memStackOr mSpan hFr1 (by simp)).trans hM_clk)) ?_)))
@@ -247,9 +249,9 @@ theorem op4_updateOracle_up_constructive (c : Chain) (pid mktKey authKey : Pubke
     rw [ite_eq_left hMaxOiPos]
     refine bind_step hNotRun (bind_step (guard (decide_eq_true hNotLe)) ?_)
     have hUp : newPrice > M.markPrice := priceUp
-    have hDiffGt : diff > 0 := UInt64.lt_iff_toNat_lt.mpr hDiffPos
+    have hDeltaGt : deltaK > 0 := UInt64.lt_iff_toNat_lt.mpr hDeltaPos
     simp only [hUp, beq_self_eq_true, ↓reduceIte]
-    rw [ite_eq_left hDiffGt]
+    rw [ite_eq_left hDeltaGt]
     have hM_s5 : Market.read s5 (b.dataPtr 0) = { M with kLong := M.kLong + deltaK, kShort := M.kShort - deltaK } := by
       rw [r5, hM_s4, hLossEq]
     have hPremEq : Core.SimpleOps.oraclePremium false 0 (c.slot - M.lastOracleSlot) M.premiumEwma = M.premiumEwma := by

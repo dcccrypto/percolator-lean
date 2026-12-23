@@ -968,7 +968,7 @@ theorem compiled_updateOracle_preserves_debt {input : Ptr} {s t : SvmState}
   let price := s.readU64 (ix.ptr + 1)
   let pre := Market.read s acct.dataPtr
   let diff := if price ≥ pre.markPrice then price - pre.markPrice else pre.markPrice - price
-  let n := TypedCoreExactRules.oracleNet price pre.markPrice diff
+  let n := TypedCoreExactRules.oracleNet price pre.markPrice (diff * K_SCALE)
     (s.readU8 (ix.ptr + 9)) (s.readU64 (ix.ptr + 10))
   change TypedCoreExactRules.KUpdate pre n.1 n.2 _ _ at marks
   rcases marks with ⟨zero, long, short⟩
@@ -980,7 +980,7 @@ theorem compiled_updateOracle_preserves_debt {input : Ptr} {s t : SvmState}
   · cases hd : n.1
     · obtain ⟨hs, hl, bound⟩ := short hz hd
       have rounded := Int.ofNat_le.mpr (debt_oracle_rounding
-        (Market.read s acct.dataPtr).oiShort.toNat _ _ (n.2.toNat * K_SCALE.toNat)
+        (Market.read s acct.dataPtr).oiShort.toNat _ _ n.2.toNat
         shortBound (balanced ▸ longBound))
       dsimp only [pre] at hs hl bound
       rw [hs, hl, Int.ofNat_sub bound]
@@ -989,7 +989,7 @@ theorem compiled_updateOracle_preserves_debt {input : Ptr} {s t : SvmState}
       omega
     · obtain ⟨hl, hs, bound⟩ := long hz hd
       have rounded := Int.ofNat_le.mpr (debt_oracle_rounding
-        (Market.read s acct.dataPtr).oiLong.toNat _ _ (n.2.toNat * K_SCALE.toNat)
+        (Market.read s acct.dataPtr).oiLong.toNat _ _ n.2.toNat
         longBound (balanced.symm ▸ shortBound))
       dsimp only [pre] at hs hl bound
       rw [hl, hs, Int.ofNat_sub bound]

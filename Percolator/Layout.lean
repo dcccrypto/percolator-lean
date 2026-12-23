@@ -32,6 +32,7 @@ def MAX_EXIT_WINDOW  : UInt64 := 216_000            -- maximum wind-down exit wi
 def MAX_STALENESS    : UInt64 := 9_000              -- maximum oracle staleness (~1h at 400ms/slot)
 def MAX_LEGS         : UInt64 := 8                  -- max cross-margin legs per Portfolio
 def SLOTS_PER_8H          : UInt64 := 72_000        -- 8 hours at 400ms/slot (Percolator funding normalization window)
+def FUND_DEN_K            : UInt64 := 7_200_000     -- `POS_SCALE * SLOTS_PER_8H / K_SCALE`: funding is counted in K units (1/10,000 price atom)
 def PREM_ZERO             : UInt64 := 0x4000000000000000 -- 2^62 biased zero for signed E6 perp premium (100 = 1 bps = 0.01%)
 def MAX_FUND_8H_BPS       : UInt64 := 1_000         -- hard cap on maxFunding8hBps (±10% per 8h)
 def MAX_FUND_DEADBAND_E6  : UInt64 := 50_000        -- hard cap on deadbandE6 (±5%)
@@ -447,7 +448,7 @@ end IxOp
     constants are retained for backward reference only. Companion modules
     (e.g. `InsuranceModule`) emit their own tags.
     Legacy format: `sol_log_64_(tag, arg1, arg2, arg3, arg4)`
-    - `1` (`oracle`)       : `(1, marketId, newPrice, fundSign, fundE6)`
+    - `1` (`oracle`)       : `(1, marketId, newPrice, fundSign, fundK)`
     - `2` (`trade`)        : `(2, (marketId << 8) | mode, qty, execPrice, markPrice)`
     - `3` (`liquidate`)    : `(3, (marketId << 8) | mode, rawClose, liqFee, shortfall)`
     - `4` (`deposit`)      : `(4, portfolioId, amount, newCapital, 0)`
