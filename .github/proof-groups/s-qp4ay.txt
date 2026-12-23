@@ -1,0 +1,5 @@
+Percolator.Verify.TypedOracleIdK
+Percolator.Verify.TypedOracleTradeIdK
+Percolator.Verify.TypedOracleFieldFrame
+Percolator.Verify.TypedOracleFieldFrameTrade
+Percolator.Verify.AbstractOracleFieldFrameFinal
