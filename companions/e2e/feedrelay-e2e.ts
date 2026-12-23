@@ -851,12 +851,13 @@ async function main() {
       }
     }
     check(`${id}.${wantHeld ? "halved-far-tracking-held" : "halved-far-source-lands"}`, ok, seen || `no crank ran at dt = 1 in ${seq} sequences`);
-    spareSrc.push(m.srcK);   // finished: FR-HD6 / FR-HD7 / FR-HD8 reuse it
+    spareSrc.push(m.srcK);   // finished: FR-HD6 / FR-HD7 / FR-HD8 / FR-HD9 reuse it
   }
   // FR-HD6 (upstream issue #405): very low prices. At 3000 units and maxMove 5 the full step is 1 unit and the half step 0. A dt = 1 crank with the source
   // far away is HELD: it succeeds, blends the source price and leaves the market and the crank count alone; the next slot's crank moves the mark by 1.
-  // FR-HD7: at 1500 units the full step is 0 too. A dt >= 2 crank with the source elsewhere fails with 104, so Core's last-update slot is not renewed.
-  for (const [id, price] of [["FR-HD6", 3_000n], ["FR-HD7", 1_500n]] as const) {
+  // FR-HD7: at 1999 units, the first price where the full step is 0 too, a dt >= 2 crank with the source elsewhere fails with 104, so Core's last-update slot is not renewed.
+  // FR-HD9: at 1500 units the positions were opened on a mark that cannot move. The crank confirms the mark, so a dust position cannot end the market.
+  for (const [id, price] of [["FR-HD6", 3_000n], ["FR-HD7", 1_999n], ["FR-HD9", 1_500n]] as const) {
     const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, alpha: 5_000n, initPrice: price, srcPrice: price, maxStaleness: 300n, maxMove: 5n, reuse: true });
     await send(m.ixs, m.signers); await send([crankR(m)], []);
     const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
@@ -866,6 +867,14 @@ async function main() {
       const b0 = await acct(m.MKT); await waitUntilSlot(parseMarket(b0).lastOracleSlot + 3n);
       for (let t = 0; t < 3; t++) { await expectFail(`${id}.no-step-refused-${t}`, [crankR(m)], [], 104, `mark ${price}, source ${far}, maxMove 5: the full step is 0`); await sleep(900); }
       check(`${id}.market-untouched`, Buffer.compare(await acct(m.MKT), b0) === 0, "the market account is byte-identical: Core's last-update slot was not renewed");
+      continue;
+    }
+    if (id === "FR-HD9") {
+      await writeSource(m.srcK.publicKey, far);
+      const p0 = parseMarket(await acct(m.MKT)); await waitUntilSlot(p0.lastOracleSlot + 3n);
+      await crankLand(m, [], [], 400, () => writeSource(m.srcK.publicKey, far)); const p1 = parseMarket(await acct(m.MKT));
+      check(`${id}.low-mark-confirmed`, p1.markPrice === price && p1.lastOracleSlot > p0.lastOracleSlot && p1.lastOracleSlot - p0.lastOracleSlot < 300n,
+        `mark ${p0.markPrice} -> ${p1.markPrice}, source ${far}: confirmed ${p1.lastOracleSlot - p0.lastOracleSlot} slots after the last update (stale after 300)`);
       continue;
     }
     let seen = "", ok = false, seq = 0;

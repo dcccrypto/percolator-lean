@@ -7,7 +7,7 @@
  *   D  ETH FLAT at 4.99e11 (flat price near the cap)                       maxMoveBps 100  fund 5  cap 100
  *   E  SOL                                  maxMoveBps 2    fundingBpsPerStep 5   Core cap 100         (moves exceed the halved clamp)
  * Measured from each crank's CPI into Core UpdateOracle (newPrice, fundSign, fundE6), replayed against an independent TS port of Toly's
- * OracleAdapter.computeCrankStep (OracleAdapter.lean:651-684) from the market's own previous mark and slot. Asserts:
+ * OracleAdapter.computeCrankStep (OracleAdapter.lean:659-692) from the market's own previous mark and slot. Asserts:
  *   F1  every crank's (newPrice, fundSign, fundE6) == the formula (gap 0) and Core's final mark == the replayed mark;
  *   F2  cumulative funding paid == cumulative formula (gap 0 E6 units);
  *   F3  the stated bound: paid <= the continuous Core cap-rate formula sum(oldP * cap * dt / (1e4 * 72000)), and cap formula - paid
@@ -71,7 +71,7 @@ async function setPx(f: Feed, priceE6: bigint, slotTs?: { slot: bigint; ts: bigi
   const { slot, ts } = slotTs ?? (await clockNow()); f.px = priceE6;
   await setRawAccount(f.key, PYTH_RECEIVER, mockPythBytes({ authority: f.key, feedId: f.feedId.toString("hex"), priceE6, confE6: (priceE6 * 4n) / 10_000n, publishTime: ts, postedSlot: slot > 0n ? slot - 1n : 0n }));
 }
-/** independent TS port of Toly's OracleAdapter.computeCrankStep (OracleAdapter.lean:651-684) on a non-empty market */
+/** independent TS port of Toly's OracleAdapter.computeCrankStep (OracleAdapter.lean:659-692) on a non-empty market */
 function crankStep(oldP: bigint, feed: bigint, mv: bigint, fundBps: bigint, fcfg: bigint, cur: bigint, last: bigint): [bigint, number, bigint, number] {
   const eff = cur === last + 1n && mv > 1n ? mv >> 1n : mv;
   const maxAllowed = (oldP * eff) / 10_000n;

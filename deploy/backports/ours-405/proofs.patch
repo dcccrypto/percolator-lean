@@ -1,5 +1,5 @@
 diff --git a/AUDIT_CORE.md b/AUDIT_CORE.md
-index 40248f184..ef48196fa 100644
+index 40248f184..b04708aaa 100644
 --- a/AUDIT_CORE.md
 +++ b/AUDIT_CORE.md
 @@ -164,7 +164,7 @@ Every internal helper of the typed core maps to compiled-execution specification
@@ -11,10 +11,42 @@ index 40248f184..ef48196fa 100644
  | `bilateralReduceCore` | [`Kernels.lean#L904` (`bilateralReduceCore`)](Percolator/Core/Kernels.lean#L904) | [`TypedKernelInvPfl.lean#L391` (`bilateralReduceCore_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L391) |
  | `tradeCore` (`@[noinline]`), `legCloseCapU64`, `tradeNettedCore` (`@[noinline]`) | [`Kernels.lean#L965` (`tradeCore`)](Percolator/Core/Kernels.lean#L965) | [`TypedTradeWire3.lean#L1458` (`tradeCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1458), [`TypedTradeWire3.lean#L232` (`legCloseCapU64_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L232), [`TypedTradeWire3.lean#L1511` (`tradeNettedCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1511) |
  | `applySidePay` | [`SimpleOps.lean#L152` (`applySidePay`)](Percolator/Core/SimpleOps.lean#L152) | [`TypedAdlSafety.lean#L83` (`applySidePay_usd_roundtrip_bleed_bound`)](Percolator/Verify/TypedAdlSafety.lean#L83) |
+@@ -267,13 +267,13 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`113,664` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `Core` | `percolator.so` (`114,136` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+ | `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,152` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 diff --git a/INVARIANTS.md b/INVARIANTS.md
-index f1f42fce1..9dd9db89e 100644
+index f1f42fce1..3031bd938 100644
 --- a/INVARIANTS.md
 +++ b/INVARIANTS.md
+@@ -83,13 +83,13 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`113,664` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `Core` | `percolator.so` (`114,136` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+ | `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,152` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 @@ -108,10 +108,10 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
  | 4 | **Frozen authorities:** `Dex.quoteMint`, `vaultPda`; per-market `oracleAuth`, `insuranceAuth`, `bufferAuth`, `rewardRecipient` never change (or the market is retired). | `w.Frozen` (= `AuthFrozen`) in [`TypedComposition.programAgaveTrace_preserves_globalInv`](Percolator/Verify/TypedComposition.lean#L51) | A | Program bytecode immutability is not modeled. | — |
  | 5 | **Frozen market rules (F-03):** the 10 fields `imBps, mmBps, liqFeeBps, tradeFeeBps, maxMoveBps, maxOi, minMm, fundingCfg, maxStaleness, maxFrontBps` never change across all 21 live opcodes (or the market is retired). 21 live opcodes `0,2,4–14,16,17,19,21–25`; the rest rejected. | [`TypedFrozenAndGenesis.market_rules_frozen_trace_unconditional`](Percolator/Verify/TypedFrozenAndGenesis.lean#L151), [`TypedFrozenAndGenesis.live_code_iff_not_dead`](Percolator/Verify/TypedFrozenAndGenesis.lean#L23), [`TypedFrozenAndGenesis.all_opcodes_dispatched_and_covered`](Percolator/Verify/TypedFrozenAndGenesis.lean#L29) | A | — | — |
@@ -39,7 +71,7 @@ index f1f42fce1..9dd9db89e 100644
  | `Matcher` | Config needs authority; caller checks, return header and per-leg fill/spread bounds (it does not read `limitPrice`). There is **no caller check** in `Matcher`, and the notional-weighted discount theorem is a pure arithmetic mirror (the scan's sum-of-`cappedFill·mark` meaning is unproved) | [`TypedMatcherSpecs.matcher_config_requires_authority`](Percolator/Verify/TypedMatcherSpecs.lean#L28), [`TypedMatcherSpecs.matcher_match_return_header_and_bounds`](Percolator/Verify/TypedMatcherSpecs.lean#L262), [`TypedCompanionFixes.matcher_notional_weighted_discount_bound`](Percolator/Verify/TypedCompanionFixes.lean#L18), [`AbstractCompanionMatchers.matcher_match_binds_allowed_and_notional_spread`](Percolator/Verify/AbstractCompanionMatchers.lean#L60) |
  | `LimitMatcher` | Place needs owner signer; fill checks `lpPfl` and caller; trigger price sound; `CrankTrailing` requires `STATUS_ACTIVE` (`boring_66`). OCO sibling clearing is **helper-level only** (`limitMatcher_oco_sync_reduces_sibling`); `limitMatcher_oco_fill_cancels_sibling` only shows an inactive slot makes `tryFillOrderSlot` a no-op and is **not** evidence of sibling clearing; `InitBook` has no theorem | [`TypedCompanionSuite.limitMatcher_place_requires_owner_signer`](Percolator/Verify/TypedCompanionSuite.lean#L56), [`TypedCompanionSuite.limitMatcher_match_checks_lpPfl_and_caller`](Percolator/Verify/TypedCompanionSuite.lean#L102), [`TypedCompanionSuite.limitMatcher_trigger_price_sound`](Percolator/Verify/TypedCompanionSuite.lean#L148), [`TypedCompanionFixes.limitMatcher_crankTrailing_requires_active`](Percolator/Verify/TypedCompanionFixes.lean#L211), [`AbstractCompanionOco.limitMatcher_oco_sync_reduces_sibling`](Percolator/Verify/AbstractCompanionOco.lean#L183) |
 diff --git a/PROOFS.md b/PROOFS.md
-index 7559124d0..61d96b8f3 100644
+index 7559124d0..66718761c 100644
 --- a/PROOFS.md
 +++ b/PROOFS.md
 @@ -77,7 +77,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
@@ -96,8 +128,24 @@ index 7559124d0..61d96b8f3 100644
  
  ### 6.3 `InsuranceModule`: what a liquidity provider does and does not get (#44 Finding 2)
  
+@@ -296,13 +296,13 @@ Freezing changes the vault's state from initialized to frozen and blocks SPL tra
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`113,664` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `Core` | `percolator.so` (`114,136` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+ | `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,152` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 diff --git a/Percolator/Verify/AbstractCensorshipBounds.lean b/Percolator/Verify/AbstractCensorshipBounds.lean
-index 0093d9136..e360df9a9 100644
+index 0093d9136..15651b3d6 100644
 --- a/Percolator/Verify/AbstractCensorshipBounds.lean
 +++ b/Percolator/Verify/AbstractCensorshipBounds.lean
 @@ -9,17 +9,20 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.MathAuto Per
@@ -273,6 +321,38 @@ index 0093d9136..e360df9a9 100644
    change MathSpecs.natAbsDiff _ _ ≤ _
    rw [← UInt64ArithAuto.raw_absDiff]
    exact hClamp.resolve_left hne
+@@ -316,5 +326,31 @@ theorem active_funding_overcharge_bounded {oi raw dK r : UInt64} {s s' : SvmStat
+   rw [show POS_SCALE.toNat * K_SCALE.toNat = 1000 * 10000000 by decide,
+     ← Nat.mul_div_mul_left (effQtyCeilNat rawB oi.toNat raw.toNat) 10000000 (by decide : 0 < 1000)]
+   exact Nat.div_le_div_right (Nat.le_trans hB (rawB_le_thousand_eff rawB oi.toNat raw.toNat hraw hr1000))
++/-- With positions open the mark moves by at most one full step. From a price where a full step is at least one unit it can therefore only reach
++    a price where the next unit up has a full step again: the first price below the floor is the only frozen one it can get to. -/
++theorem stuck_price_is_first_below (p m s : Nat) (hm : m ≤ 10_000) (hp : 10_000 ≤ p * m) (hs : s ≤ p * m / 10_000) :
++    10_000 ≤ (p - s + 1) * m := by
++  have h1 : s * 10_000 ≤ p * m := Nat.le_trans (Nat.mul_le_mul_right _ hs) (Nat.div_mul_le_self ..)
++  have h2 : s ≤ p := by have := Nat.mul_le_mul_left p hm; omega
++  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h2
++  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hm
++  rw [Nat.add_sub_cancel_left]
++  have e1 : (s + d) * m = s * m + d * m := Nat.add_mul ..
++  have e2 : s * 10_000 = s * m + s * k := by rw [hk, Nat.mul_add]
++  have e3 : (d + 1) * m = d * m + m := Nat.succ_mul ..
++  rcases Nat.eq_zero_or_pos s with rfl | h0
++  · omega
++  · have : k ≤ s * k := Nat.le_mul_of_pos_left _ h0
++    omega
++/-- `refusesStuck` in `Nat`: with a staleness limit of two slots or more it holds exactly where the next unit up has a full step. -/
++theorem refusesStuck_iff (p m ms : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : m.toNat ≤ 10_000) :
++    Percolator.OracleAdapter.refusesStuck p m ms = true ↔ 2 ≤ ms.toNat ∧ 10_000 ≤ (p.toNat + 1) * m.toNat := by
++  have h1 : (p + 1).toNat = p.toNat + 1 := by rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt (by change p.toNat + 1 < _; omega)
++  have h2 : ((p + 1) * m).toNat = (p.toNat + 1) * m.toNat := by
++    rw [UInt64.toNat_mul, h1]
++    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.succ_le_succ hp) hm) (by decide))
++  unfold Percolator.OracleAdapter.refusesStuck
++  rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, ge_iff_le, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le, h2]
++  exact Iff.rfl
+ end Percolator.Verify.AbstractCensorshipBounds
+ #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCensorshipBounds."
 diff --git a/Percolator/Verify/AbstractWinnerPayoutStageA.lean b/Percolator/Verify/AbstractWinnerPayoutStageA.lean
 index 7cb144bfe..e3fd0b14c 100644
 --- a/Percolator/Verify/AbstractWinnerPayoutStageA.lean
@@ -309,7 +389,7 @@ index 660e5381d..77b8e15f8 100644
      Percolator.Core.entrypoint input s = (0, post) ↔
        Percolator.Core.dispatch input s = .ok () post :=
 diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
-index 6808f4920..080f0cec3 100644
+index 6808f4920..1d7e2318f 100644
 --- a/Percolator/Verify/TypedCertifiedIndex.lean
 +++ b/Percolator/Verify/TypedCertifiedIndex.lean
 @@ -75,13 +75,13 @@ def CertifiedTarget.entry : CertifiedTarget → String
@@ -324,7 +404,7 @@ index 6808f4920..080f0cec3 100644
    | .governanceModule => 24912
    | .incentivesModule => 38760
 -  | .oracleAdapter => 25272
-+  | .oracleAdapter => 25368
++  | .oracleAdapter => 25448
    | .oracleAmmMatcher => 35472
    | .ewmaOracle => 27008
    | .matcher => 12256
@@ -340,12 +420,12 @@ index 6808f4920..080f0cec3 100644
    | .governanceModule => "3fafe1206ad823152c1b6c02e26ac04c38ac6281ef17f78a57b72397faa3fe9b"
    | .incentivesModule => "36c38222afeb5c38f306da7b2a212e22a8621beafdab2c2583535d5f9a721cbe"
 -  | .oracleAdapter => "791b36e49e22e7e845ad153aae36fd7bb6344dbaa3a35b14e54274c165730248"
-+  | .oracleAdapter => "aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8"
++  | .oracleAdapter => "daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba"
    | .oracleAmmMatcher => "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc"
    | .ewmaOracle => "11bcb45e44836b54aeb7c9ddb47ee4d000dfdfd3f1e0450f1dfadce233a64f5e"
    | .matcher => "54e478a0a3c63238912ce51a9230a515c4d947a391a7354afe4b3e6d4afe994f"
 diff --git a/Percolator/Verify/TypedCertifiedOracleAdapter.lean b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
-index 7daec1723..a5a283d85 100644
+index 7daec1723..7fb02b267 100644
 --- a/Percolator/Verify/TypedCertifiedOracleAdapter.lean
 +++ b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
 @@ -15,9 +15,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
@@ -353,10 +433,10 @@ index 7daec1723..a5a283d85 100644
  open Percolator Percolator.OracleAdapter
  open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAdapterSpecs
 -def expectedElfSize : Nat := 25272
-+def expectedElfSize : Nat := 25368
++def expectedElfSize : Nat := 25448
  def expectedSha256Hex : String :=
 -  "791b36e49e22e7e845ad153aae36fd7bb6344dbaa3a35b14e54274c165730248"
-+  "aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8"
++  "daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba"
  theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
      OracleAdapter.entrypoint input s = (0, post) ↔ OracleAdapter.dispatch input s = .ok () post :=
    runEntry_ok_iff
@@ -494,7 +574,7 @@ index 743128b92..e950e081a 100644
    oracleK : let M := Market.readBytes m0.data
      let diff := p1 - M.markPrice
 diff --git a/README.md b/README.md
-index 1428c9c1e..f27460dff 100644
+index 1428c9c1e..6f8208454 100644
 --- a/README.md
 +++ b/README.md
 @@ -177,7 +177,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
@@ -506,3 +586,19 @@ index 1428c9c1e..f27460dff 100644
  
  ### 6. When can I be liquidated?
  
+@@ -347,13 +347,13 @@ The table and boundary list below separate what the Lean kernel checks today fro
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`113,664` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `Core` | `percolator.so` (`114,136` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+ | `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,152` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |

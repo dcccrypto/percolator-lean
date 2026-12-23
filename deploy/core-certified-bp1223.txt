@@ -1,4 +1,4 @@
-# Snapshot of percolator-lean release-src/core-406-1223 (58a18b9fb) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backport #236/#237 (Core kernel) + our #406 and #405 fixes (funding in K units: Core and the oracle adapter). The vault is unchanged (no #194).
+# Snapshot of percolator-lean release-src/core-406-1223 (daa0a5c2d) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backport #236/#237 (Core kernel) + our #406 and #405 fixes (funding in K units: Core and the oracle adapter). The vault is unchanged (no #194).
 # percolator.so and oracle_adapter.so differ from Toly's a653dcf index (a79323f1, 2b4c1e5a); the other four rows are his.
 # Columns: sha256  size-bytes  elf-file  lean-entrypoint
 # check-release.mjs --pin-dir <tree> re-derives this table from the Lean source and fails on any difference.
@@ -6,5 +6,5 @@ bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc  114136  percol
 593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066  63288  percolator_vault.so  Percolator.PercolatorVault.entrypoint
 6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164  28056  insurance_module.so  Percolator.InsuranceModule.entrypoint
 90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097  38280  reward_module.so  Percolator.RewardModule.entrypoint
-aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8  25368  oracle_adapter.so  Percolator.OracleAdapter.entrypoint
+daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba  25448  oracle_adapter.so  Percolator.OracleAdapter.entrypoint
 763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc  35472  oracle_amm_matcher.so  Percolator.OracleAmmMatcher.entrypoint
