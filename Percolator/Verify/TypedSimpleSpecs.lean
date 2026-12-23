@@ -373,7 +373,7 @@ private theorem sidePay_writes {m delta : UInt64} {side : Bool} {s t : SvmState}
     all_goals exact hframe.weaken fun _ => Or.symm
   · svm_symexec +split run using [winnerGainK]
     all_goals exact hframe
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 800000 in
 theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas signers ix)
     (run : handleUpdateOracle ACC_MEM_LO (serializeTx c metas signers ix p) = .ok () t) :
     (∃ b : Lifecycle.UpdateOracleAccs.Bundle c metas signers ix p, ∃ old, c.accts b.mktKey = some old ∧

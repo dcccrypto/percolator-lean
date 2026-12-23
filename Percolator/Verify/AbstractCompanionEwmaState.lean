@@ -72,8 +72,8 @@ theorem ewmaOracle_crank_preserves_band_from_input {input : Ptr} {s t : SvmState
     let move := clockState.readU64 (m + maxMoveBps)
     let empty := clockState.readU64 (m + oiLong) == 0 && clockState.readU64 (m + oiShort) == 0 &&
       clockState.readU64 (m + rawBasisLong) == 0 && clockState.readU64 (m + rawBasisShort) == 0
-    mulDiv64 mark move (if now == last + 1 && move > 1 then 2 * BPS_DEN else BPS_DEN)
-      clockState = .ok maxStep boundState ∧
+    mulDiv64 mark (if now == last + 1 && move > 1 then move >>> 1 else move)
+      BPS_DEN clockState = .ok maxStep boundState ∧
     cpiUpdateOracle cfg mkt pda prog next (boundState.readU8 (d + pdaBump)) beforeCpi = .ok () afterCpi ∧
     (∀ x : UInt64, STACK_MEM_HI.toNat ≤ x.toNat → beforeCpi.mem x = s.mem x) ∧
     if s.readU8 (d + state) == STATE_SETTLING then

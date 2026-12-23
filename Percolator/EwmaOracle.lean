@@ -422,8 +422,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let rL         ← loadU64 mData MktOff.rawBasisLong
   let rS         ← loadU64 mData MktOff.rawBasisShort
   let isEmpty    := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
-  let moveDen := if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
-  let maxAllowed ← mulDiv64 curMark rawMaxMove moveDen
+  let effMaxMove := if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+  let maxAllowed ← mulDiv64 curMark effMaxMove BPS_DEN
   let bump       ← loadU8 d EwoOff.pdaBump
 
   if st == STATE_SETTLING then

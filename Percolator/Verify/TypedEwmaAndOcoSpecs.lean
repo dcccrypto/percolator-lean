@@ -125,9 +125,9 @@ private abbrev CrankOut (s s' : SvmState) (cfg mkt live ewo perc : AccountView) 
     let rawMax := sClk.readU64 (m + MktOff.maxMoveBps)
     let isEmpty := sClk.readU64 (m + MktOff.oiLong) == 0 && sClk.readU64 (m + MktOff.oiShort) == 0 &&
       sClk.readU64 (m + MktOff.rawBasisLong) == 0 && sClk.readU64 (m + MktOff.rawBasisShort) == 0
-    let moveDen := if (curSlot == lastSlot + 1 && decide (rawMax > 1)) = true then 2 * BPS_DEN else BPS_DEN
-    mulDiv64 curMark rawMax moveDen sClk = .ok maxAllowed sMd ∧
-    (8 ≤ sClk.stackSp.toNat → maxAllowed.toNat = curMark.toNat * rawMax.toNat / moveDen.toNat) ∧
+    let eff := if (curSlot == lastSlot + 1 && decide (rawMax > 1)) = true then rawMax >>> 1 else rawMax
+    mulDiv64 curMark eff BPS_DEN sClk = .ok maxAllowed sMd ∧
+    (8 ≤ sClk.stackSp.toNat → maxAllowed.toNat = curMark.toNat * eff.toNat / BPS_DEN.toNat) ∧
     PriceStep curMark nextMark maxAllowed isEmpty ∧
     cpiUpdateOracle cfg mkt ewo perc nextMark (sMd.readU8 (d + EwoOff.pdaBump)) sB = .ok () sC ∧
     Readback s' sC d nextMark curSlot ∧ ((st == STATE_SETTLING) = true ∧ sB = sMd ∧
