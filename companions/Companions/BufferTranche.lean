@@ -1347,14 +1347,15 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let tokProg    ← loadU64 accs 72
   let imProg     ← loadU64 accs 80
   let percProg   ← loadU64 accs 88
-  let buf ← stackAlloc 848
+  let buf ← stackAlloc 856
   let metas := buf + 40
   let infos := buf + 200
   let data  := buf + 760
-  let sbuf  := buf + 776
+  let sbuf  := buf + 784
   let rsig : UInt8 := if (← AccountView.isSigner imRec) then 1 else 0
   storeU8  data 0 1
   storeU64 data 1 amount
+  storeU64 data 9 0  -- minShares: this program checks what it was minted itself
   writeMeta metas         pool       1 0
   writeMeta (metas + 16)  imRec      1 rsig
   writeMeta (metas + 32)  tranchePda 0 1
@@ -1375,7 +1376,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   writeAccountInfo (infos + 392)  dexVault
   writeAccountInfo (infos + 448)  tokProg
   writeAccountInfo (infos + 504)  percProg
-  writeInstruction buf (AccountView.keyPtr imProg) metas 10 data 9
+  writeInstruction buf (AccountView.keyPtr imProg) metas 10 data 17
   let signersArr ← writeTrSeeds sbuf (AccountView.keyPtr cfg) bump
   let rc ← sysInvokeSignedC buf infos 10 signersArr 1
   SolanaM.require (rc == 0) rc

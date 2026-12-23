@@ -3,19 +3,18 @@
   Invariant: every PDA LaunchMarket fixes for a later `invoke_signed` (the split PDA this program signs Distribute with, and the
   OracleAdapter / FeedRelay oracleAuth) is the CANONICAL program address of its seeds: the address and bump
   `sol_try_find_program_address` returns, so its hash is OFF the ed25519 curve and the runtime accepts the seeds when signing.
-  Style of `Companions/BufferTrancheVerify.lean`; the stack-buffer lemmas are Toly's (a653dcf Percolator/Verify/TypedGovPdaBuf.lean),
+  Style of `Companions/BufferTrancheVerify.lean`; the stack-buffer lemmas are Toly's (vendored in Companions/Vendor/PdaBuf.lean),
   which apply because `derivePdaL` makes the same writes as Core's `GovernanceModule.derivePda`.
   Not part of the ELF (the entrypoint is `Companions.Launcher.entrypoint`).
 -/
 import Companions.Launcher
-import Percolator.Verify.TypedGovPdaBuf
+import Companions.Vendor.PdaBuf
 
 namespace Companions.Launcher.Verify
 
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.ConstructiveAuto
 open LeanSVM.Verify.FrameAuto Percolator
-open Percolator.Verify.TypedGovUnlockLayout Percolator.Verify.TypedGovUnlockPrims
-open Percolator.Verify.TypedGovPdaBuf
+open Companions.Vendor.PdaBuf
 open Companions.Launcher
 
 /-- A deterministic first step: the rest of the bind chain runs from its state. -/

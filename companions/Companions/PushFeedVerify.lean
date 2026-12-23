@@ -3631,7 +3631,7 @@ theorem setPause_core {input : Ptr} {s t : SvmState} (h : handleSetPause input s
     simpa using hsig1
   have hb : (2 + BATCH_MAX : UInt64).toNat = 30 := rfl
   simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le, hb] at hn
-  have hon' : s.readU8 (ix.ptr + 1) ≤ 1 := by simpa using hon
+  have hon' : s.readU8 (ix.ptr + 1) ≤ 1 := of_decide_eq_true hon
   obtain ⟨eA, -⟩ := (pubkeyEq_ok_iff ..).mp hA
   obtain ⟨eG, -⟩ := (pubkeyEq_ok_iff ..).mp hG
   obtain ⟨rfl, -⟩ := (pubkeyEq_ok_iff ..).mp hP0
@@ -3645,7 +3645,8 @@ theorem setPause_core {input : Ptr} {s t : SvmState} (h : handleSetPause input s
       cases hp0 : (decide (readPubkey s (AccountView.keyPtr signer) =
           readPubkey s (AccountView.dataPtr root + RootOff.pauser0)) && s.readU8 (AccountView.dataPtr root + RootOff.armed0) == 1)
       · have nP0 : ¬ (readPubkey s (AccountView.keyPtr signer) = readPubkey s (AccountView.dataPtr root + RootOff.pauser0) ∧
-            s.readU8 (AccountView.dataPtr root + RootOff.armed0) = 1) := fun ⟨e1, e2⟩ => by simp [e1, e2] at hp0
+            s.readU8 (AccountView.dataPtr root + RootOff.armed0) = 1) := fun ⟨e1, e2⟩ =>
+          Bool.false_ne_true (hp0.symm.trans ((Bool.and_eq_true _ _).mpr ⟨decide_eq_true e1, beq_iff_eq.mpr e2⟩))
         cases hp1 : (decide (readPubkey s (AccountView.keyPtr signer) =
             readPubkey s (AccountView.dataPtr root + RootOff.pauser1)) && s.readU8 (AccountView.dataPtr root + RootOff.armed1) == 1)
         · simp only [hp0, hp1, Bool.false_eq_true, ↓reduceIte] at h16
