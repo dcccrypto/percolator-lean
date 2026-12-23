@@ -344,7 +344,7 @@ def AdapterCrankGuardAndClamp : Prop :=
       let mData := (c.acctOrEmpty mkt.key).data
       let fData := (c.acctOrEmpty feed.key).data
       let cpiNewP := post.readU64 (inv.dataPtr + 1)
-      let cpiFundE6 := post.readU64 (inv.dataPtr + 10)
+      let cpiFundK := post.readU64 (inv.dataPtr + 10)
       let oldP := byteArrayReadU64 mData MktOff.markPrice.toNat
       let lastSlot := byteArrayReadU64 mData MktOff.lastOracleSlot.toNat
       let rawMaxMove := byteArrayReadU64 mData MktOff.maxMoveBps.toNat
@@ -392,11 +392,11 @@ def AdapterCrankGuardAndClamp : Prop :=
           0 < a0.ewmaPrice))) ∧
       UpdateOracleCpiBound post inv percProg.key mkt.key oracPda.key adp.key
         [0x6F, 0x72, 0x61, 0x63] a0.pdaBump ∧
-      (isEmpty = true → cpiFundE6 = 0) ∧
+      (isEmpty = true → cpiFundK = 0) ∧
       (isEmpty = false → 1 ≤ oldP →
         oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
         let diff := if cpiNewP ≥ oldP then cpiNewP.toNat - oldP.toNat else oldP.toNat - cpiNewP.toNat
-        diff + cpiFundE6.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat) ∧
+        diff * K_SCALE.toNat + cpiFundK.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat * K_SCALE.toNat) ∧
       (AdapterLive c ms →
         ∃ a', (commitTx c ms sg post).accts adp.key = some a' ∧
           let v' := readAdapter a'.data

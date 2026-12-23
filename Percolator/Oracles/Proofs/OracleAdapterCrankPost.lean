@@ -7,12 +7,12 @@ import Percolator.Oracles.Proofs.OracleAdapterCrankFrame
 Kernel-pure proof of `AdapterCrankGuardAndClamp` directly over REAL compiled
 `Percolator.OracleAdapter.dispatch`, tying the ACTUAL `UpdateOracle` CPI payload
 (`post.cpiTrace = [inv]`, `cpiNewP = post.readU64 (inv.dataPtr + 1)`,
-`cpiFundE6 = post.readU64 (inv.dataPtr + 10)`) to:
+`cpiFundK = post.readU64 (inv.dataPtr + 10)`) to:
 - Adapter/program/market/feed/owner/Pyth-`feedId` and `MAGIC_MARKET` pinning,
 - Non-hybrid Custom feed freshness/price/confidence bounds,
 - Hybrid After-Hours (`FLAG_HYBRID_AH`) 328B publication-monotonicity or
   `mkt.maxStaleness` carry-horizon enforcement,
-- Loaded-market step+funding clamp (`diff + cpiFundE6 ≤ ⌊oldP * effMaxMove / 10000⌋`),
+- Loaded-market step+funding clamp (`diff * K_SCALE + cpiFundK ≤ ⌊oldP * effMaxMove / 10000⌋ * K_SCALE`),
   empty-market zero-funding snap, and single-leg Custom EWMA convexity.
 -/
 namespace Percolator.Oracles.Proofs
@@ -633,15 +633,15 @@ private theorem crankCorePost_eq_seq
       let mktFundCfg ← loadU64 mData MktOff.fundingCfg
       let rawFundBps ← loadU64 (dataPtr adp) AdpOff.fundingBpsPerStep
       let (newP, fundSign,
-          fundE6) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
-      invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundE6
+          fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+      invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
       commitBasePublication (dataPtr adp) newBaseId curSlot) := by
   unfold crankCorePost
   dsimp only
   simp only [oa_bind_assoc, oa_pure_bind, oa_ite_bind]
 
 /-- **Promise 3 (`AdapterCrankGuardAndClamp`)**: directly ties `post.cpiTrace = [inv]`,
-    the actual CPI payload `(cpiNewP, cpiFundE6)`, Hybrid AH horizon enforcement, loaded-market
+    the actual CPI payload `(cpiNewP, cpiFundK)`, Hybrid AH horizon enforcement, loaded-market
     clamp, empty-market snap, and single-leg Custom EWMA convexity to `adapterDispatchWith`! -/
 theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
   intro c pid ms sg ix cpiH post hB hPos hOp1 hOk
@@ -931,7 +931,7 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
         cases hL8
         obtain ⟨rawFundBps, _, hL9, hPost⟩ := step_bind hPost
         cases hL9
-        obtain ⟨⟨newP, fundSign, fundE6⟩, sStep, hStep, hPost⟩ := step_bind hPost
+        obtain ⟨⟨newP, fundSign, fundK⟩, sStep, hStep, hPost⟩ := step_bind hPost
         dsimp only at hPost
         obtain ⟨hSStep, hEmpStep, hLoadStep⟩ := oa_computeCrankStep_ok_facts hStep
         subst sStep

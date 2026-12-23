@@ -332,10 +332,10 @@ theorem parseOracleFeed_pyth_ok {feed : AccountView}
 /-! ### 2. `crankStepPriceU64` Exact Binding & Direction Bounds -/
 
 theorem computeCrankStep_price_eq
-    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot np fE6 : UInt64}
+    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot np fK : UInt64}
     {fSign : UInt8} {isEmpty : Bool} {s u : SvmState}
     (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty s =
-      .ok (np, fSign, fE6) u) :
+      .ok (np, fSign, fK) u) :
     u = s ∧
     let effMaxMove :=
       if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
@@ -354,22 +354,23 @@ theorem computeCrankStep_price_eq
         rw [hMa, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (hMa ▸ maxAllowed.toNat_lt)])
     have hRes : ∀ {remBudget : UInt64} {np0 : UInt64},
         (do
-          let (fSign, fE6) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
+          let (fSign, fK) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
               let maxFundE6 := ((mktFundCfg >>> 32) &&& 0xFFFF) * 100
               let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
               let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
               let maxFundDelta ←
                 if dtCap == 0 then pure 0
-                else LeanSVM.Math.mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
-              let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-              let rawF ← LeanSVM.Math.mulDiv64 oldP fundBps BPS_DEN
+                else LeanSVM.Math.mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN_K
+              let remBudgetK ← checkedMul64 remBudget K_SCALE
+              let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
+              let rawF ← LeanSVM.Math.mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
               let f := if rawF < fundCap then rawF else fundCap
               if f == 0 then pure (0, 0)
               else
                 let sign : UInt8 := if oldP > feedPrice then 0 else 1
                 pure (sign, f)
             else pure (0, 0)
-          return (np0, fSign, fE6)) s = .ok (np, fSign, fE6) u →
+          return (np0, fSign, fK)) s = .ok (np, fSign, fK) u →
         u = s ∧ np = np0 := by
       intro remBudget np0 hF
       dsimp only at hF
@@ -380,27 +381,31 @@ theorem computeCrankStep_price_eq
         let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
         have hTail : ∀ (maxFD : UInt64),
             (do
-              let fundCap := if maxFD < remBudget then maxFD else remBudget
-              let rawF ← LeanSVM.Math.mulDiv64 oldP fundBps BPS_DEN
+              let remBudgetK ← checkedMul64 remBudget K_SCALE
+              let fundCap := if maxFD < remBudgetK then maxFD else remBudgetK
+              let rawF ← LeanSVM.Math.mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
               let f := if rawF < fundCap then rawF else fundCap
-              let (fSign, fE6) ← if f == 0 then pure ((0 : UInt8), (0 : UInt64))
+              let (fSign, fK) ← if f == 0 then pure ((0 : UInt8), (0 : UInt64))
                 else pure ((if oldP > feedPrice then (0 : UInt8) else (1 : UInt8)), f)
-              return (np0, fSign, fE6)) s = .ok (np, fSign, fE6) u →
+              return (np0, fSign, fK)) s = .ok (np, fSign, fK) u →
             u = s ∧ np = np0 := by
           intro maxFD hT
+          obtain ⟨remK, sK, hRK, hT⟩ := SymExec.step_bind hT
+          obtain ⟨_, _, _, hSK⟩ := (checkedMul64_ok_iff ..).mp hRK
+          subst sK
           obtain ⟨rawF, s3, h2, hT⟩ := SymExec.step_bind hT
           obtain ⟨_, _, hS3⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h2
           subst s3
-          by_cases hf0 : ((if rawF < (if maxFD < remBudget then maxFD else remBudget)
-              then rawF else (if maxFD < remBudget then maxFD else remBudget)) == 0) = true
+          by_cases hf0 : ((if rawF < (if maxFD < remK then maxFD else remK)
+              then rawF else (if maxFD < remK then maxFD else remK)) == 0) = true
           · simp only [hf0, ↓reduceIte] at hT
             obtain ⟨⟨_, _⟩, s4, h3, h4⟩ := SymExec.step_bind hT
             obtain ⟨_, hS4⟩ := (pure_ok_iff ..).mp h3
             subst s4
             obtain ⟨hP, hU⟩ := (pure_ok_iff ..).mp h4
             exact ⟨hU, congrArg Prod.fst hP⟩
-          · have hf0' : ((if rawF < (if maxFD < remBudget then maxFD else remBudget)
-                then rawF else (if maxFD < remBudget then maxFD else remBudget)) == 0) = false :=
+          · have hf0' : ((if rawF < (if maxFD < remK then maxFD else remK)
+                then rawF else (if maxFD < remK then maxFD else remK)) == 0) = false :=
               Bool.eq_false_iff.mpr hf0
             simp only [hf0', Bool.false_eq_true, ↓reduceIte] at hT
             obtain ⟨⟨_, _⟩, s4, h3, h4⟩ := SymExec.step_bind hT

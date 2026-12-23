@@ -238,8 +238,8 @@ def crankCorePost
   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
   let (newP, fundSign,
-      fundE6) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
-  invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundE6
+      fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+  invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
   commitBasePublication aData newBaseId curSlot
 
 private theorem solanaM_bind_assoc {α β γ : Type} (m : SolanaM α) (f : α → SolanaM β)
@@ -935,30 +935,32 @@ theorem adapterCrankRejectsStaleOrBadFeed_proved : AdapterCrankRejectsStaleOrBad
   exact ⟨⟨e, t, hErr, hTr⟩, exec_err_accts hDef⟩
 
 private theorem oa_computeCrankStep_fund_block
-    {oldP feedPrice fundBps mktFundCfg curSlot lastSlot np remBudget newP fundE6 : UInt64}
+    {oldP feedPrice fundBps mktFundCfg curSlot lastSlot np remBudget newP fundK : UInt64}
     {fundSign : UInt8} {s s' : SvmState}
     (h : ((do
-      let (fSign, fE6) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
+      let (fSign, fK) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
           let maxFundE6 := ((mktFundCfg >>> 32) &&& 0xFFFF) * 100
           let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
           let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
           let maxFundDelta ←
             if dtCap == 0 then pure 0
-            else mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
-          let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-          let rawF ← mulDiv64 oldP fundBps BPS_DEN
+            else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN_K
+          let remBudgetK ← checkedMul64 remBudget K_SCALE
+          let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
+          let rawF ← mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
           let f := if rawF < fundCap then rawF else fundCap
           if f == 0 then pure ((0 : UInt8), (0 : UInt64))
           else
             let sign : UInt8 := if oldP > feedPrice then 0 else 1
             pure (sign, f)
         else pure ((0 : UInt8), (0 : UInt64))
-      return (np, fSign, fE6)) : SolanaM (UInt64 × UInt8 × UInt64)) s = .ok (newP, fundSign, fundE6) s') :
-    s' = s ∧ newP = np ∧ fundE6.toNat ≤ remBudget.toNat := by
+      return (np, fSign, fK)) : SolanaM (UInt64 × UInt8 × UInt64)) s = .ok (newP, fundSign, fundK) s') :
+    s' = s ∧ newP = np ∧ fundK.toNat ≤ remBudget.toNat * K_SCALE.toNat := by
   have hTail : ∀ (maxFundDelta : UInt64),
-      ((let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-        do
-        let rawF ← mulDiv64 oldP fundBps BPS_DEN
+      ((do
+        let remBudgetK ← checkedMul64 remBudget K_SCALE
+        let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
+        let rawF ← mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
         let f := if rawF < fundCap then rawF else fundCap
         if (f == 0) = true then do
           let __x ← pure ((0 : UInt8), (0 : UInt64))
@@ -968,15 +970,18 @@ private theorem oa_computeCrankStep_fund_block
           do
           let __x ← pure (sign, f)
           pure (np, __x.1, __x.2)) : SolanaM (UInt64 × UInt8 × UInt64)) s =
-        .ok (newP, fundSign, fundE6) s' →
-      s' = s ∧ newP = np ∧ fundE6.toNat ≤ remBudget.toNat := by
+        .ok (newP, fundSign, fundK) s' →
+      s' = s ∧ newP = np ∧ fundK.toNat ≤ remBudget.toNat * K_SCALE.toNat := by
     intro maxFundDelta hR
+    obtain ⟨remK, sK, hRK, hR⟩ := step_bind hR
+    obtain ⟨_, hRemK, _, hSK⟩ := (checkedMul64_ok_iff ..).mp hRK
+    subst sK
     obtain ⟨rawF, sB, hRF, hR⟩ := step_bind hR
     have hSB : sB = s := ((LeanSVM.Math.mulDiv64_ok_iff ..).mp hRF).2.2
     subst sB
-    let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
+    let fundCap := if maxFundDelta < remK then maxFundDelta else remK
     let f := if rawF < fundCap then rawF else fundCap
-    have hFCLe : fundCap.toNat ≤ remBudget.toNat := by
+    have hFCLe : fundCap.toNat ≤ remK.toNat := by
       dsimp only [fundCap]
       split
       · rename_i hLt
@@ -997,7 +1002,7 @@ private theorem oa_computeCrankStep_fund_block
           do
           let __x ← pure (sign, f)
           pure (np, __x.1, __x.2)) : SolanaM (UInt64 × UInt8 × UInt64)) s =
-        .ok (newP, fundSign, fundE6) s' at hR
+        .ok (newP, fundSign, fundK) s' at hR
       rw [ite_eq_left_of_eq_true _ _ (eq_true hF0)] at hR
       obtain ⟨⟨_, _⟩, _, hP, hRet⟩ := step_bind hR
       simp only [Pure.pure, SolanaM.pure] at hP hRet
@@ -1012,7 +1017,7 @@ private theorem oa_computeCrankStep_fund_block
           do
           let __x ← pure (sign, f)
           pure (np, __x.1, __x.2)) : SolanaM (UInt64 × UInt8 × UInt64)) s =
-        .ok (newP, fundSign, fundE6) s' at hR
+        .ok (newP, fundSign, fundK) s' at hR
       rw [ite_eq_right_of_eq_false _ _ (eq_false hF0)] at hR
       obtain ⟨⟨_, _⟩, _, hP, hRet⟩ := step_bind hR
       simp only [Pure.pure, SolanaM.pure] at hP hRet
@@ -1050,17 +1055,17 @@ private theorem oa_computeCrankStep_fund_block
 
 theorem oa_computeCrankStep_ok_facts
     {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot : UInt64} {isEmpty : Bool}
-    {newP : UInt64} {fundSign : UInt8} {fundE6 : UInt64} {s s' : SvmState}
+    {newP : UInt64} {fundSign : UInt8} {fundK : UInt64} {s s' : SvmState}
     (h : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty s =
-      .ok (newP, fundSign, fundE6) s') :
+      .ok (newP, fundSign, fundK) s') :
     s' = s ∧
-    (isEmpty = true → newP = feedPrice ∧ fundE6 = 0) ∧
+    (isEmpty = true → newP = feedPrice ∧ fundK = 0) ∧
     (isEmpty = false → 1 ≤ oldP →
       let effMaxMove :=
         if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
       oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
       let diff := if newP ≥ oldP then newP.toNat - oldP.toNat else oldP.toNat - newP.toNat
-      diff + fundE6.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat) := by
+      diff * K_SCALE.toNat + fundK.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat * K_SCALE.toNat) := by
   unfold computeCrankStep at h
   cases isEmpty with
   | true =>
@@ -1168,6 +1173,10 @@ theorem oa_computeCrankStep_ok_facts
       dsimp only [remBudget]
       rw [ite_eq_left_of_eq_true _ _ (eq_true hGeM),
         UInt64.toNat_sub_of_le (a := maxAllowed) (b := pair.2) hGeM]
+    have hRemK : remBudget.toNat * K_SCALE.toNat =
+        maxAllowed.toNat * K_SCALE.toNat - pair.2.toNat * K_SCALE.toNat := by rw [hRemNat, Nat.sub_mul]
+    have hDiffK : pair.2.toNat * K_SCALE.toNat ≤ maxAllowed.toNat * K_SCALE.toNat :=
+      Nat.mul_le_mul_right _ hStepAndDiff.1
     rw [hNewEq, hStepAndDiff.2, ← hMaxNat]
     omega
 

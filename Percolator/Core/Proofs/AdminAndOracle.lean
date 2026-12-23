@@ -946,8 +946,8 @@ private theorem oracle_tail_readback {c : Chain} {metas : List TxAccMeta} {signe
         | true => rfl
       obtain ⟨_, _, hCmp⟩ := hBind hCmp
       obtain ⟨_, _, hCmp⟩ := hBind hCmp
-      obtain ⟨_, hS3, hCmp⟩ := hBind hCmp
       obtain ⟨_, _, hCmp⟩ := hBind hCmp
+      obtain ⟨_, hS3, hCmp⟩ := hBind hCmp
       obtain ⟨_, _, hCmp⟩ := hBind hCmp
       obtain ⟨_, _, hCmp⟩ := hBind hCmp
       obtain ⟨_, _, hCmp⟩ := hBind hCmp

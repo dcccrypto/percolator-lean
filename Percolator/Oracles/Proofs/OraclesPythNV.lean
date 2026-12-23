@@ -5,7 +5,7 @@ import Percolator.Oracles.Abi.OracleAdapter
 # Percolator.Oracles.Proofs.OraclesPythNV
 
 Kernel-checked non-vacuity witnesses (`*NV`) for Pyth V2 `expo = -8`, pinned `feedId`,
-loaded-market (`oiLong ≠ 0`, `fundingCfg ≠ 0`, `0 < cpiFundE6`), and Hybrid After-Hours
+loaded-market (`oiLong ≠ 0`, `fundingCfg ≠ 0`, `0 < cpiFundK`), and Hybrid After-Hours
 328-byte fresh + carry-forward crank paths over REAL compiled `OracleAdapter.dispatch`.
 -/
 namespace Percolator.Oracles.Proofs

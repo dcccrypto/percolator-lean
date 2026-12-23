@@ -247,7 +247,7 @@ private theorem writeEwoPdaSeeds_ok {sbuf keyP signersArr : Ptr} {bump : UInt8} 
     omega
 
 private theorem updateOracleCpi_post_bound
-    {mkt pda percProg seedAcct : AccountView} {buf newP fundE6 : UInt64} {fundSign bump : UInt8}
+    {mkt pda percProg seedAcct : AccountView} {buf newP fundK : UInt64} {fundSign bump : UInt8}
     {tagBytes : List UInt8} {inv : CpiInvocation} {s s1 s2 s3 s7 u : SvmState}
     (hBufHi : buf.toNat + 280 ≤ ACC_MEM_LO.toNat)
     (hMktNW : mkt.toNat + 88 + (s.readU64 (mkt + ABI.accDataLenOffset)).toNat +
@@ -274,7 +274,7 @@ private theorem updateOracleCpi_post_bound
     (hOp1 : s1.readU8 (buf + 184) = IxOp.updateOracle)
     (hNP1 : s1.readU64 (buf + 184 + 1) = newP)
     (hFS1 : s1.readU8 (buf + 184 + 9) = fundSign)
-    (hFE1 : s1.readU64 (buf + 184 + 10) = fundE6)
+    (hFE1 : s1.readU64 (buf + 184 + 10) = fundK)
     (hM0K : s2.readU64 (buf + 40) = keyPtr mkt)
     (hM0W : s2.readU8 (buf + 40 + 8) = 1) (hM0S : s2.readU8 (buf + 40 + 9) = 0)
     (hM1K : s3.readU64 (buf + 56) = keyPtr pda)
@@ -293,7 +293,7 @@ private theorem updateOracleCpi_post_bound
       (readPubkey s (keyPtr pda)) (readPubkey s (keyPtr seedAcct)) tagBytes bump ∧
     u.readU64 (inv.dataPtr + 1) = newP ∧
     u.readU8 (inv.dataPtr + 9) = fundSign ∧
-    u.readU64 (inv.dataPtr + 10) = fundE6 := by
+    u.readU64 (inv.dataPtr + 10) = fundK := by
   have hAccBound : ACC_MEM_LO.toNat ≤ 2 ^ 64 := by decide
   have h1 : (1 : UInt64).toNat = 1 := rfl
   have h4 : (4 : UInt64).toNat = 4 := rfl
@@ -464,7 +464,7 @@ private theorem updateOracleCpi_post_bound
       rw [u64_add_toNat_noWrap (a := buf + 184) (b := 9) (by omega), hB184, h9]
     exact (hUStack (buf + 184 + 9) (by omega) (by omega)).trans
       ((hS7Pay (buf + 184 + 9) (by omega) (by omega)).trans hFS1)
-  have hU_fe : u.readU64 (inv.dataPtr + 10) = fundE6 := by
+  have hU_fe : u.readU64 (inv.dataPtr + 10) = fundK := by
     rw [hInvDP]
     have h194 : (buf + 184 + 10).toNat = buf.toNat + 194 := by
       rw [u64_add_toNat_noWrap (a := buf + 184) (b := 10) (by omega), hB184, h10]
@@ -477,7 +477,7 @@ private theorem updateOracleCpi_post_bound
     hU_np, hU_fs, hU_fe⟩
 
 theorem updateOracleCpi_full_bound
-    {mkt pda percProg seedAcct : AccountView} {newP fundE6 : UInt64} {fundSign bump : UInt8}
+    {mkt pda percProg seedAcct : AccountView} {newP fundK : UInt64} {fundSign bump : UInt8}
     {tagBytes : List UInt8} {seedsFn : Ptr → SolanaM Ptr} {s u : SvmState}
     (hSpLo : 280 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (hTr0 : s.cpiTrace = [])
@@ -525,7 +525,7 @@ theorem updateOracleCpi_full_bound
       storeU8 data 0 IxOp.updateOracle
       storeU64 data 1 newP
       storeU8 data 9 fundSign
-      storeU64 data 10 fundE6
+      storeU64 data 10 fundK
       CPI.writeMeta metas mkt 1 0
       CPI.writeMeta (metas + 16) pda 0 1
       CPI.writeAccountInfo infos mkt
@@ -548,7 +548,7 @@ theorem updateOracleCpi_full_bound
           (readPubkey s (keyPtr pda)) (readPubkey s (keyPtr seedAcct)) tagBytes bump ∧
         post.readU64 (inv.dataPtr + 1) = newP ∧
         post.readU8 (inv.dataPtr + 9) = fundSign ∧
-        post.readU64 (inv.dataPtr + 10) = fundE6) ∧
+        post.readU64 (inv.dataPtr + 10) = fundK) ∧
       inv.dataPtr = (s.stackSp - 280) + 184 ∧
       (s.stackSp - 280).toNat + 280 ≤ ACC_MEM_LO.toNat ∧
       (∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat →
@@ -586,7 +586,7 @@ theorem updateOracleCpi_full_bound
       storeU8 (buf + 184) 0 IxOp.updateOracle
       storeU64 (buf + 184) 1 newP
       storeU8 (buf + 184) 9 fundSign
-      storeU64 (buf + 184) 10 fundE6) >>= fun _ =>
+      storeU64 (buf + 184) 10 fundK) >>= fun _ =>
     CPI.writeMeta (buf + 40) mkt 1 0 >>= fun _ =>
     CPI.writeMeta ((buf + 40) + 16) pda 0 1 >>= fun _ =>
     CPI.writeAccountInfo (buf + 72) mkt >>= fun _ =>
@@ -807,7 +807,7 @@ theorem updateOracleCpi_full_bound
     hSdPtr hSdCnt hSd0P hSd0L hSd0B hSd1P hSd1L hSd2P hSd2B hSd2L
 
 theorem oa_invokeOracleUpdate_bound
-    {adp mkt oracPda percProg : AccountView} {newP fundE6 : UInt64} {fundSign : UInt8}
+    {adp mkt oracPda percProg : AccountView} {newP fundK : UInt64} {fundSign : UInt8}
     {s u : SvmState}
     (hSpLo : 280 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (hTr0 : s.cpiTrace = [])
@@ -827,7 +827,7 @@ theorem oa_invokeOracleUpdate_bound
       ¬ (mkt.toNat + 40 ≤ x.toNat ∧ x.toNat < mkt.toNat + 88 +
         (s.readU64 (mkt + ABI.accDataLenOffset)).toNat + MAX_PERMITTED_DATA_INCREASE.toNat))
     (hKeyNe : readPubkey s (keyPtr oracPda) ≠ readPubkey s (keyPtr mkt))
-    (hOk : invokeOracleUpdate adp mkt oracPda percProg newP fundSign fundE6 s = .ok () u) :
+    (hOk : invokeOracleUpdate adp mkt oracPda percProg newP fundSign fundK s = .ok () u) :
     ∃ inv,
       (∀ post : SvmState,
         post.cpiTrace = u.cpiTrace →
@@ -843,7 +843,7 @@ theorem oa_invokeOracleUpdate_bound
           [0x6F, 0x72, 0x61, 0x63] (s.readU8 (dataPtr adp + AdpOff.pdaBump)) ∧
         post.readU64 (inv.dataPtr + 1) = newP ∧
         post.readU8 (inv.dataPtr + 9) = fundSign ∧
-        post.readU64 (inv.dataPtr + 10) = fundE6) ∧
+        post.readU64 (inv.dataPtr + 10) = fundK) ∧
       inv.dataPtr = (s.stackSp - 280) + 184 ∧
       (s.stackSp - 280).toNat + 280 ≤ ACC_MEM_LO.toNat ∧
       (∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat →

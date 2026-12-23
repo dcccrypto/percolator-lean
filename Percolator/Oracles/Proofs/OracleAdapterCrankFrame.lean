@@ -166,9 +166,9 @@ theorem ewmaClampFeedU64_bounds (prevEwma feedP maxDevBps : UInt64) :
 
 theorem adapterSingleLegBound_of_step
     {a0 : AdapterView} {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot
-      newP fundE6 feedP : UInt64} {fundSign : UInt8} {isEmpty : Bool} {s s' : SvmState}
+      newP fundK feedP : UInt64} {fundSign : UInt8} {isEmpty : Bool} {s s' : SvmState}
     (hStep : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg
-      curSlot lastSlot isEmpty s = .ok (newP, fundSign, fundE6) s')
+      curSlot lastSlot isEmpty s = .ok (newP, fundSign, fundK) s')
     (hPass : a0.ewmaAlphaBps = 0 → feedPrice = feedP)
     (hEwma : 0 < a0.ewmaAlphaBps →
       feedPrice = ewmaBlendU64 a0.ewmaPrice

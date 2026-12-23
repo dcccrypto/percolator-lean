@@ -187,9 +187,9 @@ private theorem getClockSlot_ok (s s1 : SvmState) (curS : UInt64)
         · simp only [WSpan] at hW ⊢
           rcases hW with h0 | (((h1 | h2) | h3) | h4)
           all_goals omega
-private theorem oracleCompute_ok {newP fE6 lastS oldP rawMax fCfg oiL oiS rL rS kL kS prem curS : UInt64}
+private theorem oracleCompute_ok {newP fK lastS oldP rawMax fCfg oiL oiS rL rS kL kS prem curS : UInt64}
     {fSign : UInt8} {out : UInt64 × UInt64 × UInt64}
-    (hEv : (Impl.oracleCompute ((newP, fSign, fE6), (lastS, oldP, rawMax, fCfg),
+    (hEv : (Impl.oracleCompute ((newP, fSign, fK), (lastS, oldP, rawMax, fCfg),
       (oiL, oiS, rL, rS), (kL, kS, prem)) curS).eval = .ok out) :
     lastS < curS ∧ 0 < newP ∧ newP ≤ MAX_PRICE ∧
     ((oiL = 0 ∧ oiS = 0 ∧ rL = 0 ∧ rS = 0) ∨
@@ -199,6 +199,7 @@ private theorem oracleCompute_ok {newP fE6 lastS oldP rawMax fCfg oiL oiS rL rS 
   unfold Impl.oracleCompute at hEv
   obtain ⟨_, hGt, hEv⟩ := scalar_bind_ok hEv
   obtain ⟨_, hRange, hEv⟩ := scalar_bind_ok hEv
+  obtain ⟨_, _, hEv⟩ := scalar_bind_ok hEv
   obtain ⟨_, hClamp, _⟩ := scalar_bind_ok hEv
   have hGt' : lastS < curS := of_decide_eq_true (scalar_req_ok hGt)
   have hRange' := (Bool.and_eq_true _ _).mp (scalar_req_ok hRange)

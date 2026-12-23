@@ -273,25 +273,47 @@ theorem postAdl_close_preserves_adl_min {oi raw rLeg qty red : UInt64} {s s' : S
   exact Nat.pos_of_ne_zero fun h1 => by
     simp [h1, ADL_MIN] at h0
     omega
-theorem active_funding_overcharge_bounded {oi raw fundE6 dK r : UInt64} {s s' : SvmState}
-    (hSp : StackRoom s 8) (hdK : dK.toNat = fundE6.toNat * K_SCALE.toNat)
+/-- Funding of one interval in K units at a fixed price and rate (`den = FUND_DEN_K`). -/
+def fundingK (price rate slots den : Nat) : Nat := price * (rate * slots) / den
+
+/-- Cranking an interval in two parts instead of one never pays more and loses at most one K unit. -/
+theorem fundingK_split (price rate d₁ d₂ den : Nat) (hd : 0 < den) :
+    fundingK price rate d₁ den + fundingK price rate d₂ den ≤ fundingK price rate (d₁ + d₂) den ∧
+    fundingK price rate (d₁ + d₂) den ≤ fundingK price rate d₁ den + fundingK price rate d₂ den + 1 := by
+  unfold fundingK
+  rw [Nat.mul_add, Nat.mul_add, Nat.add_div hd]
+  split <;> omega
+
+/-- `n` cranks of `d` slots each against one crank of `n * d` slots: at most one K unit apart per update. -/
+theorem fundingK_crank_spacing (price rate d den : Nat) (hd : 0 < den) :
+    ∀ n, n * fundingK price rate d den ≤ fundingK price rate (n * d) den ∧
+      fundingK price rate (n * d) den ≤ n * fundingK price rate d den + n
+  | 0 => by simp [fundingK]
+  | n + 1 => by
+      have ih := fundingK_crank_spacing price rate d den hd n
+      have h := fundingK_split price rate (n * d) d den hd
+      rw [Nat.succ_mul, Nat.succ_mul]
+      omega
+/-- A side debit of `dK` K units on a side cut by ADL: the loser pays at most one K unit per raw unit too much, for
+    every `dK`. From one whole price atom (`K_SCALE ≤ dK`) on that is at most 10% of the honest charge. -/
+theorem active_funding_overcharge_bounded {oi raw dK r : UInt64} {s s' : SvmState}
+    (hSp : StackRoom s 8)
     (h : Math.mulDiv64Ceil oi dK raw s = .ok r s')
     (hraw : 0 < raw.toNat) (hadl : ADL_MIN.toNat ≤ ADL_ONE.toNat * oi.toNat / raw.toNat)
-    (hf : 1 ≤ fundE6.toNat) (rawB : Nat) :
+    (rawB : Nat) :
     oi.toNat * dK.toNat ≤ r.toNat * raw.toNat ∧ r.toNat ≤ oi.toNat * dK.toNat / raw.toNat + 1 ∧
-    10 * fundE6.toNat ≤ oi.toNat * dK.toNat / raw.toNat ∧ 10 * r.toNat ≤ 11 * (oi.toNat * dK.toNat / raw.toNat) ∧
+    (K_SCALE.toNat ≤ dK.toNat → 10 * r.toNat ≤ 11 * (oi.toNat * dK.toNat / raw.toNat)) ∧
     rawB * (r.toNat - oi.toNat * dK.toNat / raw.toNat) ≤ rawB ∧
     rawB * (r.toNat - oi.toNat * dK.toNat / raw.toNat) / (POS_SCALE.toNat * K_SCALE.toNat)
       ≤ effQtyCeilNat rawB oi.toNat raw.toNat / 10000000 := by
   obtain ⟨_, _, _, hge, hc2, hc1, _⟩ := UInt64ArithAuto.mulDiv64Ceil_nat hSp.1 h
   have hr1000 := raw_le_thousand_oi_of_adl_min _ _ hraw hadl
-  have hid : 10 * fundE6.toNat ≤ oi.toNat * dK.toNat / raw.toNat := (Nat.le_div_iff_mul_le hraw).mpr
-    (Nat.le_trans (Nat.mul_le_mul_left _ hr1000) (Nat.le_of_eq (by
-      rw [hdK, show K_SCALE.toNat = 10000 from rfl]
-      ac_rfl)))
+  have hid (hd : K_SCALE.toNat ≤ dK.toNat) : 10 ≤ oi.toNat * dK.toNat / raw.toNat :=
+    (Nat.le_div_iff_mul_le hraw).mpr (Nat.le_trans (Nat.mul_le_mul_left _ hr1000) (Nat.le_trans
+      (Nat.le_of_eq (by rw [show K_SCALE.toNat = 10000 from rfl]; omega)) (Nat.mul_le_mul_left oi.toNat hd)))
   have hB : rawB * (r.toNat - oi.toNat * dK.toNat / raw.toNat) ≤ rawB := by
     simpa using Nat.mul_le_mul_left rawB (by omega : r.toNat - oi.toNat * dK.toNat / raw.toNat ≤ 1)
-  refine ⟨hc1, hc2, hid, by omega, hB, ?_⟩
+  refine ⟨hc1, hc2, fun hd => by have := hid hd; omega, hB, ?_⟩
   rw [show POS_SCALE.toNat * K_SCALE.toNat = 1000 * 10000000 by decide,
     ← Nat.mul_div_mul_left (effQtyCeilNat rawB oi.toNat raw.toNat) 10000000 (by decide : 0 < 1000)]
   exact Nat.div_le_div_right (Nat.le_trans hB (rawB_le_thousand_eff rawB oi.toNat raw.toNat hraw hr1000))
