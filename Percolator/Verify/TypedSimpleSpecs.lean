@@ -27,12 +27,15 @@ theorem clock {s t : SvmState} {slot : UInt64} (hLo : 41 ≤ s.stackSp.toNat)
 theorem freshChecked (b : TxSlotBundle c m sg ix p k) {i : Fin k} (nd : b.nonDup i = true) {hCpi : VerifyCpiHandler}
     {size : UInt64} (min4 : 4 ≤ size.toNat) {err : UInt64} {t : SvmState} (h : (AccountView.requireWritable
     (b.slotPtr i.val) >>= fun _ => checkOwned (b.slotPtr i.val) b.progIdPtr size >>= fun _ => checkUninitErr
-    (b.slotPtr i.val) err) (b.sPreCpi hCpi) = .ok () t) : t = b.sPreCpi hCpi ∧ metaIsWritable m (b.key i) = true ∧
+    (b.slotPtr i.val) err >>= fun _ => AccountView.lamports (b.slotPtr i.val) >>= fun lam =>
+    SolanaM.require (lam != 0) Err.accountNotRentExempt) (b.sPreCpi hCpi) = .ok () t) : t = b.sPreCpi hCpi ∧ metaIsWritable m (b.key i) = true ∧
     ∃ a, c.accts (b.key i) = some a ∧ a.owner = p ∧ a.data.size = size.toNat ∧ byteArrayReadU32 a.data 0 = 0 ∧
       SpanValid (b.dataPtr i.val) size := by
   obtain ⟨writable, h⟩ := bind_checkWritable_ok h
   obtain ⟨⟨owner, len⟩, h⟩ := bind_checkOwned_ok h
+  obtain ⟨⟨⟩, _, h, funded⟩ := (bind_ok_iff ..).mp h
   obtain rfl := pureM_checkUninitErr _ _ _ _ _ h
+  obtain rfl := (PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) _ _ _ funded
   have check := bind_checkUninitErr_ok (f := fun _ => pure ()) (r := ()) ((bind_ok_iff ..).mpr ⟨(), _, h, rfl⟩)
   obtain ⟨a, ha, ho, hs, hm, hv⟩ := b.unpack_owned_magic_slot_of_agree (s := b.sPreCpi hCpi) nd min4
     (fun _ _ => rfl) (owner.trans b.lift_progId) len check.1
