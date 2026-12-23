@@ -15,5 +15,5 @@ long_tail_vault	1ffababe3ddeea87a7462bebc11b40f90e2ad663cea4d455e6f87ea467bfaac7
 earn_tranche	535859e7bb4af47b943c8afbfdcf94fc321b1898f44b79cad24a9203803239dd	89512	certified	READINESS C-EARN | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 betagate	7b42609cb05f61c587876a0716b24faf1bab3c257a32e17e99225e18cfc36665	15776	certified	READINESS C-BETAGATE | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
-risk_controller_optb	39b530a4b5dcedfc287b60f6441216da6768b6fc65cf86ed0e3e1ef7101a6682	101824	certified	RC option B, PR #31 (draft, awaits Khubair); not certified for release | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+risk_controller_optb	39b530a4b5dcedfc287b60f6441216da6768b6fc65cf86ed0e3e1ef7101a6682	101824	certified	RC option B (the release risk_controller, deploy/release.json); #392 requireFunded
 pushfeed	0dff700fcac870c62403f3ec684cdc33cb249c7f55b1e9ff18b47acc6585bb33	48536	draft	PushFeed v1.1 (pushfeed-build lane): SetParams k <= nLive-1, distinct pausers, pending blocks zeroed
