@@ -1,0 +1,56 @@
+client: client/btranche.ts 01b6089b65273d7744cdef48f32778092a4a95bcf461dd585f4c1448e8f567da
+ok   u1.quote-binds-minJunior: jv 39.999 - announced 9.999 -> minJunior 30.000000; ix 25 B, word 17 = 30.000000
+ok   u2.disclosure-live-numbers: announced-release line: Announced junior release: 9.999000, usable only from slot 1090 to slot 1140 (now 1000); it is not counted in the junior that stays. No staker deposit lands while it is usable (1086). Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). On a final market the creator can take the junior in one step, with no notice.
+ok   u3.disclosure-returned-with-ix: stakerDeposit returns the lines it was bound to, and in mintLines the share price and minted value lines
+ok   u4.expired-notice-shown: a notice past jUnlock + exitDelay + exitWindow is shown as expired
+ok   u5.no-notice-terms: no notice: the reaction window and use window are stated
+ok   u6.raw-needs-minJunior: depositSenior without minJunior throws; explicit 0n is allowed (test setups)
+ok   u7.problems-refused: a quote with verification problems cannot build a deposit
+ok   u8.other-cfg-refused: a quote for another tranche cannot build a deposit
+ok   u9.empty-disclosure-refused: a quote without a disclosure cannot build a deposit
+ok   u10.withdrawable-v6: [0, 30, 0, 0, 20, 40, 40] (want 0, 30, 0, 0, 20, 40 | v5 40)
+ok   u11.notice-slots: v6 unlock 100 + 2*40 + 2*10 = 200 (v5 150); expiry 240
+ok   u12.release-window-blocks-deposit: in window: blocked true; before maturity: false; after expiry (1000 + 50): false
+ok   u13.issuer-powers-by-allowFreeze: allowFreeze 1 / 0 / unread each shown as applying / not expected / assume applying; staging freeze and the junior-first scope are in the text
+ok   u14.decimals-of-the-quote-mint: 9, 0, 6 decimals and unread decimals each print the junior in the mint's own units
+ok   u15.scope-items-in-staker-text: pricing rule, gain split, upgrade authority, dead shares, final-market scope, vault-burn bearer, junior at the time of the charge
+ok   u16.minShares-from-live-quote: price 1.0, deposit 60: minShares word 59700000 (= 60 less 0.5%), quoted shares 60000000
+ok   u17.slippage-and-minShares-overridable: slippage 100 bps -> 59.4; explicit minShares 7 passes through; slippage 10000 is refused
+ok   u18.price-and-minted-value-shown: the staker path prints the share price, the shares, their value, minShares, and the 1 bp rule
+ok   u19.inflated-price-refused-before-sending: ss 1001, sv 1000, deposit 1990: 1 shares worth 999000999 atoms (loss 990999001): price-guard; stakerDeposit throws
+ok   u20.client-guard-equals-spec: 1372 refusing and 0 mismatching cases over the grid; error code 1090
+ok   u21.v6-cfg-text-exact: a v6 cfg says that the program does not read the version byte (no claim about the program's guard) and fails closed on the verification problem
+ok   u22.no-zero-minShares-unless-passed: open deficit (sv 900 < claim 1000): refusal deficit-open, stakerDeposit without minShares throws, with minShares 5 the word is 5; 6 deposits built over the grid, 0 with a zero minShares word
+ok   u23.threshold-and-liveness-text: credit * ss >= 10000 * sv: 14709 cases, 0 refused; below it 3025 pass and 16423 are refused (so the old sentence was false); liveness and rounding disclosed
+ok   u24.wiped-out-price-line: Share price: n/a (no senior value is left). A deposit of 1.000000 would be refused now (wiped-out).
+ok   u25.raw-needs-minShares: depositSenior without minShares: depositSenior: minShares is required (use quoteStakerDeposit -> stakerDeposit); explicit 0n -> word 9 = 0, 7n -> 7
+ok   u26.reopen-needs-claim-and-cushion: after a loss beyond the junior (sv 0.4 of claim 1.0, jv 0): sv 0 -> wiped-out; gain 0 -> deficit-open; gain 0.6 (sv back at claim, jv 0) -> junior-cushion (stakerDeposit throws: yes); gain 0.9 (jv 300000) -> lands (100000 shares); the disclosure states the 1075, 1081 and 1069 conditions on the recorded fields
+ok   u27.last-exit-reseed-or-priced: dead shares only: sv 0 jv 0 -> re-seed true, junior-cushion; sv 0 jv 0.2 -> re-seed true, lands 499000; sv 400 atoms claim 1000 -> re-seed false, lands 1250000 shares (priced at sv / 1000)
+ok   u28.wiped-zero-is-not-empty-buffer: receipt 1000000 of 1001000 pool shares: buffer 1 -> live value 0, buffer 2 -> 1; receipt 1 of 1001: buffer 1000 -> 0, buffer 1001 -> 1; the disclosure states the formula
+ok   u29.stale-books-disclosure: stored sv 100.000000 jv 40.000000, live value 115.000000: settled jv 15.000000; the disclosure says so (a synced view has no such line); minJunior stays 40.000000 (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: throws)
+ok   u30.exit-cap-rounding-and-limits-text: buffer 5, pool shares 3, debit 3: burns 1, pays 1, short 2 > 5/3 = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and that Core keeps a funded market open
+ok   u31.exit-amount-cap-refusal-rounding: exit-amount 253262, exit-cap 132370, exit-refusals 271441, exit-rounding 259642, charge-residual 74465, charge-example 1, settle-overflow 7800 states, 0 properties contradicted
+ok   u32.payout-0-lands-and-burns: exit-zero-lands 305434, exit-one-atom 14557, burned-shares-out 224916 states, 0 properties contradicted
+ok   u33.wrong-sentences-refuted-and-gone: 17 wrong sentences: 0 not contradicted, 0 still in the client or the page
+ok   u34.live-value-0: nav-zero 13534, loss-junior-first 4620, gain-split 184179, gain-price 178996 states, 0 properties contradicted
+ok   u35.deposit-rules: dep-price 6481, dep-threshold 181, dep-reseed 7672, dep-deficit 245151, dep-wiped 243993, dep-cushion 179102, dep-minjunior 66744, dep-release 38880, dep-inactive 19440, dep-first-code 174960, dep-credit 17362, last-exit 49176 states, 0 properties contradicted
+ok   u36.windows-settle-ops-junior: exit-window 300, settle-ops 1, junior-locked 1728, junior-final 3456, junior-notice 6048 states, 0 properties contradicted
+ok   u37.every-sentence-has-a-check: 84 disclosure and 67 limits sentences, 108 of 151 rows name a property (the rest: code read, display or pointer); without a row 0, stale 0, malformed 0, idle properties 0
+ok   u38.cited-rows-exist-and-limits-match: 11 cited rows, missing 0, cited but not listed here 0; limits 1 to 11 stated in both texts, off: none
+ok   u39.model-matches-on-chain-rows: 13 groups of numbers reproduced by the model (12 from on-chain rows, 1 from the council's separate model), 0 off; settling handlers in the Lean source: CompleteExit, DepositJunior, DepositSenior, JuniorWithdraw, RequestExit, Sync
+ok   u40.histories-with-exits: 53410 states of short histories and 6255 of seeded ones with the program's constants (7508 after an exit, 827 after a last exit); with no exit in the past claim = value + unrestored loss in 52157 of 52157 states, over all histories it fails in 847 of 59665, first: {"history":"jun:5 depA:5 depB:4 chg:9 reqA compA","settled":{"sv":4,"claim":5,"jv":0,"jclaim":4,"ss":5},"U":4,"byTheSentence":8}; the council's case [jun:20001000 depA:50001000 depB:50000000 chg:60000000 reqA compA reqB]: cap 50.000000, 69.999151 by the old sentence; sentences that tell a field's past: 0
+ok   u41.client-refuses-payout-0: tickets of the histories: 1762 with a ledger amount of 0, 2018 with 1 atom that the pool rounds to 0, 355 below one pool share (1077): each one throws; 7689 that pay 1 atom and 16877 that pay more are built; junior withdrawals: 48592 pay 0 and throw, 86217 pay and are built; wrong 0
+ok   u42.payout-boundary: payout and result (x = refused, ok = built): 1 / 2 shares at a price of 0.75 0x / 1ok; on the books of W9 2 / 3 shares 0x / 1ok; cap 0 / 1 0x / 1ok; stored books with an emptied buffer 0x, closed market 0x; junior of 1 / 2 atoms on W9 refused / built; the message: completeExit: not sent, the payout would be 0. On the chain state just read this exit would burn the shares in your ticket (1) and pay 0 (ledger amount 0 atoms). Cancel the request or let the ticket expire: you keep the shares.
+ok   u43.no-instruction-without-the-chain-state: 5 of 5 calls without a readable state are refused
+
+BTRANCHE CLIENT UNIT: 43 ok / 0 failed
+ok   r0.literals-registered: 48 text literals in fmtUnits, trancheDisclosure, mintLines, depositSenior, stakerDeposit; 0 are not a str row of ci/btranche-prose.tsv
+ok   r1.mintLines-refusals-reached: mintLines scenarios reach the five refusals, the reseed line and the plain line
+ok   r2.error-texts-reached: 10 thrown texts of stakerDeposit / depositSenior
+ok   r3.every-rendered-line-is-registered: 77295 rendered lines (4131 disclosure scenarios = 17 base x 243 grid, 8 mintLines cases, 10 errors); 0 match no registered literal
+ok   r4.required-entries-are-shown: 47 client entries of ci/btranche-required.txt, each in the rendered output of its scenarios; not shown: none; shown the wrong way round: none; no scenario registered for: none
+ok   r5.design-entries-listed: 9 entries cannot be reached from an exported client function (they are text of docs/btranche-design.md, rule 5 of the lock checks them there); all present in the doc: true
+ok   r6.every-disclosure-literal-rendered: 33 literals of trancheDisclosure, mintLines; never rendered by any scenario: none
+ok   r7.deposit-words-match-model: 8262 staker-path deposits over the v7 grid and 7 branch books (1944 built, 6318 refused by the model; branches priced 1620, priced-refused 2187, reseed 243, below-dead 243, wiped 243, deficit 243, forgiven 81, cushion 3321); 0 differ from the model
+
+BTRANCHE RENDER UNIT: 8 ok / 0 failed

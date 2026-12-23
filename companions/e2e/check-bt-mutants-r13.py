@@ -5,6 +5,7 @@
 #  - be a different ELF from the head,
 #  - fail ALL its named f9 rows as assertions (a "D1.fatal" row alone, or before the named rows, does not count),
 #  - and no other row than the named ones and the cascade (D1.fatal, D1.cons, D1.boundary-cons) may fail.
+# r16 (council r13 stated limit): + Bt13NoStage1 (the first require removed), killed on D1.boundary-over-refused and D1.inflation-refused; D1.boundary-stage2-refused stays green.
 # r14 (pre-review v7 MED-2): + Bt13NoStage2 (the second require removed), killed on D1.boundary-stage2-refused; NoGuard and Tol10 land that deposit too.
 # Usage: check-bt-mutants-r13.py <summary>
 import re, sys
@@ -13,6 +14,7 @@ EXP = {
   'tol10':   {'D1.boundary-over-refused', 'D1.boundary-stage2-refused'},                                                       # 10 bp tolerance: a loss of 1.011 bp lands
   'tol0':    {'D1.boundary-under-lands'},                                                        # zero tolerance: a loss of 0.934 bp is refused
   'nostage2': {'D1.boundary-stage2-refused'},                                                    # the second require removed: a deposit that only it refuses lands (r14)
+  'nostage1': {'D1.inflation-refused', 'D1.victim-funds-intact', 'D1.boundary-over-refused'},   # the first require removed: qa > credit/10000 wraps the second require's bound, the deposit lands (r16)
 }
 runs, head = {}, None
 for l in open(sys.argv[1]):

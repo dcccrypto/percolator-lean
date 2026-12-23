@@ -1117,7 +1117,7 @@ theorem gInv_to_gInv2 (B v xPrev : Nat) (s : Nat × Nat) (hi : gInv B v xPrev s)
 theorem moveToward_ne (m x r : Nat) (hr : 0 < r) (hd : r ≤ distNat m x) : moveToward m x r ≠ m := by
   unfold moveToward distNat at *; split <;> split at hd <;> omega
 
-/-- G15 `gHeld_near` (run model): the statement is the signature below. -/
+/-- `gHeld_near` (run model): the statement is the signature below. -/
 theorem gHeld_near (s : Nat × Nat) (sl : GSlot) (h : gHeld s sl = true) :
     distNat s.1 sl.x < sl.hd ∨ (s.2 = 0 ∧ sl.hd + sl.fF < distNat s.1 sl.x) := by
   unfold gHeld at h; simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
@@ -1611,7 +1611,7 @@ def FUND_DEN : UInt64 := POS_SCALE * SLOTS_PER_8H
 
 /-! ### The runtime gate and funding split as pure functions -/
 
-/-- The crank gate over `UInt64` (`handleCrank` refuses with `tooSoon` when this is true). -/
+/-- The whole-unit constant of the crank gate `gateRefusesU` (its term `pCap < HOLD_UNITS`). -/
 def HOLD_UNITS : UInt64 := 256
 
 def gateRefusesU (dt minFundDt holdDt : UInt64) (priceUnchanged halved trackLim fits owes owesW : Bool) (pCap remBudget need capHold fundE6 : UInt64) : Bool :=

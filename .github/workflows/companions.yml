@@ -39,13 +39,28 @@ jobs:
           ./ci/check-ltv-claims.sh
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
-      - name: FeedRelay prose lock (every comment line and 3+ word string registered by exact text) + negative tests (no Lean build)
+      - name: BufferTranche mutant table (add-on checklist item 4; manifest == generator output, every mutant killed or argued equivalent; no Lean build)
+        working-directory: companions
+        run: python3 -I ci/check_btranche_mutants.py
+      - name: FeedRelay prose lock (every comment line and string literal registered by exact text; invisible characters refused; TS lexer == TypeScript scanner) + negative tests (no Lean build)
         working-directory: companions
         run: |
           python3 -I -B ci/check-funding-claims.py
           python3 -I -B ci/check-funding-claims.py counts
           python3 -I -B ci/check-funding-claims.py strip-check
+          python3 -I -B ci/check-funding-claims.py crosscheck
+          python3 -I -B ci/probe-checker.py
+          python3 -I -B ci/test-checker-mutants.py
+          python3 -I -B ci/repros-r17-r18.py
+          python3 -I -B ci/test-feedrelay-evidence.py
           python3 -I -B ci/test-funding-claims.py
+          python3 -I -B ci/check-feedrelay-mutants.py
+      - name: FeedRelay spec reader == GitHub's cmark-gfm on a generated Markdown corpus (markdown-it pinned in package-lock.json, cmarkgfm pinned in ci/requirements-md-oracle.txt)
+        working-directory: companions
+        run: |
+          python3 -m venv /tmp/mdvenv
+          /tmp/mdvenv/bin/pip install --quiet -r ci/requirements-md-oracle.txt
+          /tmp/mdvenv/bin/python3 -I -B ci/test-md-oracle.py
       - name: Custody node dependencies (pinned web3.js / spl-token / tsx)
         working-directory: companions
         run: ./ci/node-deps.sh
@@ -93,13 +108,13 @@ jobs:
         run: FAMILY=op SHARD_I=${{ matrix.shard }} SHARD_N=4 MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
   btranche-client-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text; r0-r6 render check of every rendered line and REQUIRED entry, with the P1 mutants on a temp copy)
+      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text; u25 raw minShares; r0-r7 render check of every rendered line, REQUIRED entry and the staker deposit words over a scenario grid, with the P1 mutants and the r16 probes P2/P3/P5/P6 on a temp copy)
         working-directory: companions
         run: ./ci/check-btranche-client-unit.sh
   pin:
@@ -150,6 +165,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned node packages (typescript, which the evidence check uses to read each e2e test's imports with the real TypeScript pre-processor)
+        working-directory: companions
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: FeedRelay ELF certified + hash
         working-directory: companions
         run: ./ci/check-feedrelay-elf.sh
@@ -168,6 +189,14 @@ jobs:
       - name: FeedRelay long-run funding sim
         working-directory: companions
         run: lake env lean --run tests/FeedRelayFundingSim.lean both
+      - name: FeedRelay Lean reader == Lean's own parser (the 4 scoped Lean files, and a generated corpus of comment / string edge cases)
+        working-directory: companions
+        run: |
+          python3 -I -B ci/check-funding-claims.py leancross
+          python3 -I -B ci/test-lean-corpus.py
+      - name: FeedRelay T1H counter-example (tests/FeedRelaySA11.lean, kernel-checked by elaboration)
+        working-directory: companions
+        run: lake env lean tests/FeedRelaySA11.lean
   pushfeed:
     needs: pin
     runs-on: ubuntu-latest

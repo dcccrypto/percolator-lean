@@ -1,0 +1,28 @@
+heavy: queued bt-d16g-f6 (prio 4, 3 GB); 4 running, 14/32 GB in use
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[10:38:33 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f6, /Users/khubair/leanmig/keys/companions-local-btranche-d16g-f6)
+[10:38:35 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[10:38:35 +2s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
+[10:38:35 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :33150
+[10:38:36 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[10:39:11 +38s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f6/manifest.json
+[10:39:11 +38s] [4] deploy OUR launcher companion next to it
+[10:39:14 +41s]     launcher program EqeUsNmnjsXyWDJnTHmEQMUPybmZfBCqyUmg3sZZgBmt: 
+[10:39:16 +43s]     extra program btranche = FT65LqroqdQLWZNm8PXtpJsJdD8z2FkMVxZ78zCezDPY (b12eb1bc82e6719a…)
+[10:39:19 +46s]     extra program fakelauncher = DwzUZz6QPAw6Y8S18G63ZoN7eSFj3VPYc6eW9GzWWp2z (f8089e568cbbdde6…)
+[10:39:21 +48s]     extra program fakeim = 3Kvxug9vD5C4RLThg7G9UAAhxcD1merejBCGegM288bt (2281aecb52b3ed9a…)
+[10:39:24 +51s]     extra program feed_relay = CikqewJNXydE83EPTYMYkREVXNKPRpEwdDUake7XrTQd (a9397645897d08c0…)
+[10:39:24 +51s] [5] btranche-findings6-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-6 e2e (ABI 7): RPC http://127.0.0.1:33150 tranche FT65LqroqdQLWZNm8PXtpJsJdD8z2FkMVxZ78zCezDPY
+ok   BT0.fresh-verified-market-takes-init: fresh verified market (record byte 1): InitTranche LANDED (want LANDED)
+ok   BT1.stale-mark-verified-byte-refused: record byte 1 (nobody sent Op 9), mark age 152 (limit 150n in this row): InitTranche refused 1066 (want refused 1066)
+ok   BT2.relabel-then-init-lands: stranger Op 9 LANDED -> byte 0; [crank, Activate] LANDED; InitTranche LANDED (want LANDED)
+
+BTRANCHE FINDINGS-6 E2E (ABI 7): 3 ok / 0 failed
+[10:40:48 +135s] LAUNCHER E2E (btranche-d16g-f6): GREEN in 135s; evidence /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-d16g-f6; log /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/run-btranche-d16g-f6-20261223-103833.log

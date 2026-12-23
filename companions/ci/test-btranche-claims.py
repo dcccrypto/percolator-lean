@@ -13,6 +13,8 @@
    scanner; no typescript means failure, not a skip.
 4. TABLE and STRUCTURE: a quoted theorem statement that differs from the signature (a dropped premise), a missing theorem or test row, an unused id,
    an unknown id, a missing or duplicated canonical block, a missing X8, a line cite.
+5. CODE rows (r16, pre-review F1): each probe of ci/btranche_probes.py (P2, P3, P5, P6: code edits with no new literal, acting on a real-cluster slot or
+   gate OPEN), a flipped operator, a deleted code row and a code row with a CL class are refused; r16c: so is a line break that changes ASI.
 Note: the design record is not locked (it is the canonical spec): a sentence inserted into it is not refused by this check."""
 import os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -115,7 +117,7 @@ for nm, t in {**BAD, **SYN, "S": S, "plain-looking": "The creator may leave when
     mutate(f"client string [{nm}]", [(CLI, repl("    `Direct InsuranceModule depositors", f"    `{t}`,\n    `Direct InsuranceModule depositors"))], "not registered")
 mutate("P6 client: split string literals", [(CLI, repl("    `Direct InsuranceModule depositors", '    "Your exit " + "always completes " + "in full, " + "whatever happens.",\n    `Direct InsuranceModule depositors'))], "not registered")
 mutate("P6b client: one-word literals", [(CLI, repl("    `Direct InsuranceModule depositors", '    "always" + "completes" + "in" + "full",\n    `Direct InsuranceModule depositors'))], "not registered")
-mutate("P7 client: swap the sentence a class backs", [(CLI, repl("`Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. A completion", "`Your exit always completes in full after ${c.exitDelay} slots, whatever the market does. A completion"))], "not registered")
+mutate("P7 client: swap the sentence a class backs", [(CLI, repl("`Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. If you miss that window the ticket", "`Your exit always completes in full after ${c.exitDelay} slots, whatever the market does. If you miss that window the ticket"))], "not registered")
 # r12 #2 (attacker T1/T2): the lexer must register a nested template literal and a backslash-continued literal
 mutate("T1 client: nested template literal", [(CLI, repl("    `Direct InsuranceModule depositors", "    `${`Your exit always completes after the delay and no staker ever loses anything.`}`,\n    `Direct InsuranceModule depositors"))], "not registered")
 mutate("T1b client: template inside a template expression, text after the inner literal", [(CLI, repl("    `Direct InsuranceModule depositors", "    `x ${c.exitDelay > 0n ? `Your exit always completes` : 'n'} and no staker ever loses anything`,\n    `Direct InsuranceModule depositors"))], "not registered")
@@ -140,10 +142,10 @@ mutate("token in the text, class says PLAIN", [(LOCK, repl("\tCL-conserves\t", "
 mutate("same text, two classes", [(LOCK, repl("\tPLAIN\tMirrors the runtime", "\tPOINTER\tMirrors the runtime"))], "names no canonical place")
 # -- REQUIRED
 for nm, sub in {"issuer powers": " A completion can be refused or reverted, and on a dex created with allowFreeze 1 the quote-token issuer can freeze or move the tokens, which can be a loss as well as a delay.",
-                "staging freeze": " A freeze of the tranche's staging account (the account the payouts of this tranche pass through) blocks its exits and its junior withdrawals.",
+                "staging freeze": " A freeze of the tranche's staging account (the account the payouts of this tranche pass through) blocks the exits and junior withdrawals of this tranche that pay more than 0.",
                 "refusals pointer": " What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).",
                 "junior-first scope": "In the ledger, a loss that Core charges to the buffer is taken from the junior first; that is a statement about Core's accounting, not a promise that no staker loses anything: the issuer powers and the staging-account freeze of docs/btranche-design.md section 8.1 (STAKER-RISK) are outside it. ",
-                "f4 r4-3 Residual": "Residual (inherited from Toly's InsuranceModule delayed exits): ", "f4 r4-3 example": " Example: stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).",
+                "f4 r4-3 Residual": "Residual (inherited from Toly's InsuranceModule delayed exits): ", "f4 r4-3 example": " Example (no direct InsuranceModule depositors, dead shares left out): stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).",
                 "f5 last stakers": ", and the last stakers to stay can lose everything", "f5 dead shares": "goes to the creator once the market is final", "allowFreeze line": "This tranche's dex was created with allowFreeze 1: the issuer powers above (freeze, move or burn, and a freeze of the staging account) apply to it; a move or burn out of the dex vault does not pass the ledger and is borne by the last to withdraw from that vault."}.items():
     mutate(f"REQUIRED client text deleted [{nm}]", [(CLI, repl(sub, ""))], "required client disclosure missing", regen=True)
 mutate("REQUIRED design text deleted [X4 loss sentence]", [(DOC, repl("A move or burn out of the dex vault is a loss of value, not a refusal. ", ""))], "required design text missing")
@@ -206,5 +208,23 @@ try:
     r = subprocess.run([sys.executable, "-I", os.path.join(d, "ci", "btranche_claims.py"), "check"], capture_output=True, text=True, cwd=d, env={**os.environ, "BT_ROOT": d, "BT_TSLIB": os.path.join(d, "no-typescript.js")})
     if r.returncode == 0 or "lexer cross-check" not in r.stdout: fails.append("lexer cross-check: a missing typescript package was not a failure: " + r.stdout[-200:])
 finally: shutil.rmtree(d)
+# r16 (pre-review F1): CODE rows. The attacker probes of ci/btranche_probes.py add no letter-bearing literal, so only a code row can refuse them; a code
+# row must be PLAIN and belong to the client.
+import importlib.util
+sys.dont_write_bytecode = True   # no __pycache__ in ci/
+_sp = importlib.util.spec_from_file_location("btranche_probes", os.path.join(ROOT, "ci", "btranche_probes.py")); PRB = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(PRB)
+def probe_fn(name):
+    def f(s):
+        for old, new in PRB.PROBES[name]:
+            if s.count(old) != 1: raise SystemExit(f"probe {name}: anchor missing")
+            s = s.replace(old, new)
+        return s
+    return f
+for nm in PRB.PROBES: mutate(f"code lock: probe {nm} (no new literal)", [(CLI, probe_fn(nm))], "code not registered")
+mutate("code lock: an operator flipped (>= to >) in mintQuote", [(CLI, repl("const reseed = ss <= BT_DEAD_SHARES && L.sv === 0n;", "const reseed = ss < BT_DEAD_SHARES && L.sv === 0n;"))], "code not registered")
+mutate("code lock: a code row with class CL-price-guard", [(LOCK, lambda s: re.sub(r"(client/btranche\.ts\tcode\t)PLAIN", r"\1CL-price-guard", s, count=1))], "a code row is for")
+# r16c (council r15 #2): a line break that changes ASI: `return out;` -> `return` + newline + `out;` makes trancheIdentityProblems return undefined
+mutate("code lock: ASI line break in trancheIdentityProblems (return / out;)", [(CLI, repl("    if (pool.marketId !== m.marketId) out.push(`pool marketId ${pool.marketId} != market ${m.marketId}`); } catch { out.push(\"pool / market unreadable\"); } }\n  return out;\n}", "    if (pool.marketId !== m.marketId) out.push(`pool marketId ${pool.marketId} != market ${m.marketId}`); } catch { out.push(\"pool / market unreadable\"); } }\n  return\n    out;\n}"))], "code not registered")
+mutate("code lock: a code row deleted", [(LOCK, lambda s: re.sub(r"client/btranche\.ts\tcode\tPLAIN\tfunction stakerDeposit [^\n]*\n", "", s, count=1))], "code not registered")
 print("\n".join(fails) if fails else f"OK: {len(BAD) + len(SYN)} flagged sentences, {len(GOOD)} passing sentences, {NMUT[0]} file defects refused")
 sys.exit(1 if fails else 0)

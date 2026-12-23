@@ -138,8 +138,8 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: L.pool, dex: DEX, market: L.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   await send([depositJunior(env, { owner: creator.publicKey, sourceToken: tok.creator, amount: o.junior ?? 40_000_000n, imReceiptSigner: true })], [creator, imRec.kp]);
   const recA = await newProgAcct(BT, REC_SIZE), recB = await newProgAcct(BT, REC_SIZE);
-  if (!o.noAlice) await send([recA.ix, depositSenior(env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
-  if (o.bob) await send([recB.ix, depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
+  if (!o.noAlice) await send([recA.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
+  if (o.bob) await send([recB.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
   const snap = async () => {
     const cfg = cfgOf(await acct(env.cfg)); const pool = parseInsPool(await acct(L.pool)); const mkt = parseMarket(await acct(L.mkt));
     const r = parseModuleInsReceipt(await acct(imRec.kp.publicKey));
@@ -173,7 +173,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
   /** creator junior exit of `amount` now: one JuniorWithdraw */
   const juniorOut = async (amount: bigint) => {
     const t0 = await tokBal(tok.creator);
-    const c = await attempt([juniorWithdraw(env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
+    const c = await attempt([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
   };
   const gate = async () => V4 ? (await readTranche(conn, env.cfg)).gate : -1;
   return { tag, L, env, creator, alice, bob, carol, dave, erin, zed, tok, recA, recB, imRec, snap, openShort, crank, pushPrice, liquidateDave, clearCarol, windDown, resolve, juniorOut, gate,
@@ -188,13 +188,13 @@ async function seniorOut(w: W, who: "alice" | "bob", shares: bigint) {
   if (req !== null) return { req, done: -3 as number | null, paid: 0n };
   await waitSlot(recOf(await acct(rec.kp.publicKey)).unlock);
   const t0 = await tokBal(tok);
-  const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
+  const done = await attempt([await completeExit(conn, w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { req, done, paid: (await tokBal(tok)) - t0 };
 }
 async function completeNow(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB, kp = who === "alice" ? w.alice : w.bob, tok = who === "alice" ? w.tok.alice : w.tok.bob;
   const t0 = await tokBal(tok);
-  const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
+  const done = await attempt([await completeExit(conn, w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
 /** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
@@ -236,7 +236,7 @@ const EXPECT = { percProg: P, imProg: IM, launcherProg: LP };
 /** a staker deposit through the client staker path; on a cfg the client flags (v5) it falls back to the raw 25 B form with the same
  *  minJunior, so the chain behaviour is compared like for like */
 function stakerIx(env: TrEnv, q: Awaited<ReturnType<typeof quoteStakerDeposit>>, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint }) {
-  return q.problems.length || q.depositsBlocked ? depositSenior(env, { ...a, minJunior: q.minJunior }) : stakerDeposit(env, q, a).ix;
+  return q.problems.length || q.depositsBlocked ? depositSenior(env, { ...a, minShares: a.minShares ?? 0n, minJunior: q.minJunior }) : stakerDeposit(env, q, a).ix;
 }
 const ix17 = (ix: TransactionInstruction) => new TransactionInstruction({ programId: ix.programId, keys: ix.keys, data: ix.data.subarray(0, 17) });
 
@@ -266,7 +266,7 @@ async function main() {
     const w = await world("d1a", lcfg, { noAlice: true, junior: 250_000n * USDC, minDeposit: 1_001n, mint: { creator: 300_000n * USDC, zed: 1_400_000n * USDC, bob: 4_000n * USDC, erin: 10n * USDC } });
     // the attacker's own first deposit: 1002 atoms = credit 1002, 1000 dead shares + 2 real ones (price 1, `reseed`)
     const recA = await newProgAcct(BT, REC_SIZE);
-    const dA = await attempt([recA.ix, depositSenior(w.env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 1_002n })], [recA.kp, w.alice]);
+    const dA = await attempt([recA.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 1_002n })], [recA.kp, w.alice]);
     const sA = await w.snap(); const shA = dA === null ? recOf(await acct(recA.kp.publicKey)).shares : 0n;
     check("D1.first-deposit", dA === null && shA === sA.cfg.sv - 1_000n && sA.cfg.seniorShares === sA.cfg.sv && shA >= 1n,
       `first deposit 1002 atoms (reseed, price 1, no guard): ${show(dA)}; ${shA} real share(s) + 1000 dead, sv ${sA.cfg.sv} ss ${sA.cfg.seniorShares} (want shares = sv - 1000)`);
@@ -320,7 +320,7 @@ async function main() {
   await guard("D1", async () => {
     const w = await world("d1d", lcfg, { noAlice: true, junior: 5_000n * USDC, minDeposit: 1_000_000n, mint: { creator: 4_000n * USDC, zed: 2_000n * USDC, bob: 3_000n * USDC, erin: 3_000n * USDC } });
     const recA = await newProgAcct(BT, REC_SIZE);
-    await send([recA.ix, depositSenior(w.env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 1_500_000n })], [recA.kp, w.alice]);
+    await send([recA.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 1_500_000n })], [recA.kp, w.alice]);
     await donate(w, 1_875n * USDC);
     const s0 = await w.snap(); const ss = s0.cfg.seniorShares, sv = s0.cfg.sv;
     // scan credits for the closest passing / refusing amounts around 1 bp; each outcome must be the same for credit - 3 .. credit (the IM leg rounds the credit down by an atom or two)
@@ -347,7 +347,7 @@ async function main() {
   await guard("D1", async () => {
     const w = await world("d1e", lcfg, { noAlice: true, junior: 5_000n * USDC, minDeposit: 1_000n, mint: { creator: 4_000n * USDC } });
     const recA = await newProgAcct(BT, REC_SIZE);
-    await send([recA.ix, depositSenior(w.env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 1_000_000n })], [recA.kp, w.alice]);
+    await send([recA.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 1_000_000n })], [recA.kp, w.alice]);
     const s0 = await w.snap(); await donate(w, 100_000n);
     const s1 = await w.snap(); const gain = s1.cfg.sv - s0.cfg.sv;
     const need = (s1.cfg.seniorShares * 1_100n) / 1_000n - s1.cfg.sv;
