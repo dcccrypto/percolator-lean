@@ -1,7 +1,7 @@
 #!/bin/bash
 # CI: rebuild + certify the launcher ELF with Toly's recipe (build.sh, lean-svm --certify) and compare its sha256 with
 # ci/elf-hashes.txt (the ELF the e2e evidence was produced with). Optional: CORE=1 also re-emits the Core ELF from the
-# pin (release-src/core-relfix-405-1223 = Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #408) and checks it against the hash certified in TypedCertifiedIndex.lean at that pin (4458ccbe..., 114,360 B), the same value as
+# pin (release-src/core-relfix-392-1223 = Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #392, #408) and checks it against the hash certified in TypedCertifiedIndex.lean at that pin (fd9db8c6..., 114,528 B), the same value as
 # deploy/release.json. Toly's abi.ts LEAN_CODE.percolator (113,544 B) is a different Core build and is NOT what this checks.
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
@@ -14,7 +14,7 @@ if [ "${CORE:-0}" = 1 ]; then
   D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; mkdir -p build; O=$PWD/build/core_percolator.so
   ( cd $D && LEAN_PATH=".lake/packages/lean-svm/.lake/build/lib/lean:.lake/build/lib/lean" \
       .lake/packages/lean-svm/.lake/build/bin/lean-svm build Percolator.Core.Dispatch Percolator.Core.entrypoint -o $O --certify ) | tail -3
-  echo "4458ccbe3888d4b69f3735aa85ff8b90bd0f18ec7c37a161d80bf17cde29d52b  $O" | shasum -a 256 -c
-  test "$(wc -c < "$O" | tr -d ' ')" = 114360
-  echo "Core ELF == bp1223 TypedCertifiedIndex certified (114,360 B, 4458ccbe)"
+  echo "fd9db8c63d8214c68efbeb9ab075af6703a406ba996c17badff74a5b386b9516  $O" | shasum -a 256 -c
+  test "$(wc -c < "$O" | tr -d ' ')" = 114528
+  echo "Core ELF == bp1223 TypedCertifiedIndex certified (114,528 B, fd9db8c6)"
 fi

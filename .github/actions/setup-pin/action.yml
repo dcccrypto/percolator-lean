@@ -1,5 +1,5 @@
 name: setup-pin
-description: Release Core pin release-src/core-relfix-405-1223 (Toly a653dcf program code + backport #236/#237 and our #405, #406, #389/#404 and #408 fixes; clone of dcccrypto/percolator-lean at the SHA in deploy/release.json coreRev) + lean-svm 24dcb46, Lean toolchain, build cache, Core modules the companions import. The directory keeps the name src/percolator-lean-a653dcf so the lakefiles and variants need no edit.
+description: Release Core pin release-src/core-relfix-392-1223 (Toly a653dcf program code + backport #236/#237 and our #405, #406, #389/#404, #392 and #408 fixes; clone of dcccrypto/percolator-lean at the SHA in deploy/release.json coreRev) + lean-svm 24dcb46, Lean toolchain, build cache, Core modules the companions import. The directory keeps the name src/percolator-lean-a653dcf so the lakefiles and variants need no edit.
 runs:
   using: composite
   steps:
@@ -7,8 +7,8 @@ runs:
       shell: bash
       run: |
         git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-        git -C src/percolator-lean-a653dcf fetch -q origin 505b3bd018a15c483b8c9703f45e361edb1b50ab
-        git -C src/percolator-lean-a653dcf checkout -q 505b3bd018a15c483b8c9703f45e361edb1b50ab
+        git -C src/percolator-lean-a653dcf fetch -q origin d47639182aa8197152959d5101743f9a3a9630a6
+        git -C src/percolator-lean-a653dcf checkout -q d47639182aa8197152959d5101743f9a3a9630a6
         git -C src/percolator-lean-a653dcf log --oneline -1
     - name: Lean toolchain (elan)
       shell: bash
