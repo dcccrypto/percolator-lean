@@ -1,5 +1,5 @@
 /**
- * L2 e2e: our FeedRelay companion next to Toly's deployed Lean stack (UNMODIFIED Core d8dee78) on a local surfpool simnet.
+ * L2 e2e: our FeedRelay companion next to Toly's deployed Lean stack (d8dee78 by default, or the certified set of e2e-on-core.sh) on a local surfpool simnet.
  * Spec: ~/orch-lab/kb/lean/specs/feed-relay.md (test plan + premium funding table).
  * Uses Toly's percolator-cli builders/parsers for every Core / OracleAdapter instruction.
  *
@@ -132,10 +132,10 @@ async function main() {
   // ---------------- C0: Core ELF on chain == Toly's certified mainnet bytes (no Core change)
   {
     const prog = await acct(P); const pd = new PublicKey(prog.subarray(4, 36)); const pdd = await acct(pd);
-    const want = LEAN_CODE.percolator; const elf = pdd.subarray(45, 45 + want.len);
+    const want = (process.env.UB_PINS ? JSON.parse(fs.readFileSync(process.env.UB_PINS, "utf8")).code.percolator : LEAN_CODE.percolator) as { len: number; sha256: string }; const elf = pdd.subarray(45, 45 + want.len);
     const sha = crypto.createHash("sha256").update(elf).digest("hex");
     const tailZero = pdd.subarray(45 + want.len).every((x) => x === 0);
-    check("C0.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (abi.ts LEAN_CODE, rev d8dee78); tail zero ${tailZero}`);
+    check("C0.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (pins file, Core ${process.env.CORE_LABEL ?? "abi.ts LEAN_CODE"}); tail zero ${tailZero}`);
   }
   // C0b (council r2 #4): the relay ELF on chain == the file under test; its sha256 is printed in every e2e log
   if (process.env.FEED_RELAY_SO) {
