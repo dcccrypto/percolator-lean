@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
 open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
 open Percolator Percolator.InsuranceModule Percolator.Verify.TypedCertifiedElfBridge
 open Percolator.Verify.TypedInsWithdrawExists Percolator.Verify.TypedInsWithdrawPayment
-def expectedElfSize : Nat := 28056
+def expectedElfSize : Nat := 28112
 def expectedSha256Hex : String :=
-  "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164"
+  "44cb24e7cdbf745e4bbe122c37ececf4c3fe41ad632b106c4b6af5bb799750b9"
 theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
     InsuranceModule.entrypoint input s = (0, post) ↔
       InsuranceModule.dispatch input s = .ok () post :=
