@@ -1807,7 +1807,7 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
 
 /-- v6 (council r5 #2, upstream Op 9): the receipt must be in the state this program left it in (`recExp` shares,
     `pvQueued` queued). The one other state reachable is upstream `SettleMaturedWithdrawVault` (14c4c52, permissionless):
-    it burns the WHOLE queue and pays at most `min(live, exitCap)` (read from upstream source 14c4c52, ASSUMED: the e2e fixture reproduces it, no real upstream run) to some quote account owned by the tranche PDA. That
+    it burns the WHOLE queue and pays at most `min(live, exitCap)` (TESTED on the real program: deploy/devnet-track/replay/addon_earn_e6_outside_settle.rs) to some quote account owned by the tranche PDA. That
     is reconciled: the launched tickets become claims on that cash (`extActive = 1`; `Sweep` moves stray PDA-owned
     cash into the pinned `cashTok`; `ClaimSettled` pays each ticket its pro-rata share once final), no class pays or
     receives anything (`anc_settle_le`). Any other deviation fails closed (1109). Returns `true` when it reconciled. -/
@@ -1849,8 +1849,36 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
   storeU64 cData CfgOff.pvQueued (← loadU64 rData PercolatorVault.PvRecOff.pendingWithdrawShares)
   storeU64 cData CfgOff.exitCapExp (← loadU64 rData PercolatorVault.PvRecOff.exitCapPayout)
 
-/-- Credit what arrived in the pinned `cashTok` to the settled batch, and finalise it once PV's snapshot is in or the
-    sweep window (`withdrawDelay + exitWindow` slots after the settle is seen) is over. -/
+/-- How long the cash of a settled batch may stay away before the claims go ahead without it: a day of 400 ms slots. -/
+def EXT_SWEEP_SLOTS : UInt64 := 216_000
+
+/-- May the claims on a settled batch start? PV Op 9 pays the whole queue into ONE account, and the sender picks which one
+    (any quote account of the tranche PDA). So after a settle the pinned `cashTok` has all of it or none of it.
+    - all of PV's snapshot is in: yes;
+    - the short window is over and at least 9/10 of it is in (PV pays less than the snapshot in a dip): yes;
+    - less than that: only after a whole day, in which anybody can `Sweep` the money in. Before (v6f) the short window
+      alone was enough: a stranger could settle into a new account, wait it out and claim every ticket at 0. -/
+@[inline] def extFinal (cash cap slot seen short : UInt64) : Bool :=
+  cash >= cap || (slot > short && cash >= cap - cap / 10) || (slot > short && slot > seen && slot - seen > EXT_SWEEP_SLOTS)
+
+/-- **E12**: within a day of the settle, claims start only on at least 9/10 of what PV owed. -/
+theorem extFinal_cash (cash cap slot seen short : UInt64) (h : extFinal cash cap slot seen short = true)
+    (hday : slot.toNat ≤ seen.toNat + EXT_SWEEP_SLOTS.toNat) :
+    cap.toNat - cap.toNat / 10 ≤ cash.toNat := by
+  have hd : (cap / 10).toNat = cap.toNat / 10 := by simp [UInt64.toNat_div]
+  have hle : cap / 10 ≤ cap := by rw [UInt64.le_iff_toNat_le, hd]; omega
+  have hs : (cap - cap / 10).toNat = cap.toNat - cap.toNat / 10 := by rw [UInt64.toNat_sub_of_le _ _ hle, hd]
+  simp only [extFinal, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, gt_iff_lt] at h
+  rcases h with (h | ⟨_, h⟩) | ⟨⟨_, hgt⟩, h⟩
+  · rw [UInt64.le_iff_toNat_le] at h; omega
+  · rw [UInt64.le_iff_toNat_le, hs] at h; exact h
+  · exfalso
+    rw [UInt64.lt_iff_toNat_lt] at hgt h
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)] at h
+    omega
+
+/-- Credit what arrived in the pinned `cashTok` to the settled batch, and finalise it when `extFinal` says so (the short
+    window is `withdrawDelay + exitWindow` slots after the settle is seen). -/
 @[noinline] def creditCash (cData : Ptr) (cashTok : AccountView) (slot : UInt64) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr cashTok) (cData + CfgOff.cashTok) TErr.badDestination
   let bal ← tokAmount cashTok
@@ -1861,7 +1889,7 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
   if (← loadU64 cData CfgOff.extActive) == 1 then
     let deadline ← checkedAdd64 (← checkedAdd64 (← loadU64 cData CfgOff.extSlot) (← loadU64 cData CfgOff.withdrawDelay))
       (← loadU64 cData CfgOff.exitWindow)
-    if (← loadU64 cData CfgOff.extCash) >= (← loadU64 cData CfgOff.extCap) || slot > deadline then
+    if extFinal (← loadU64 cData CfgOff.extCash) (← loadU64 cData CfgOff.extCap) slot (← loadU64 cData CfgOff.extSlot) deadline then
       storeU64 cData CfgOff.extActive 2
 
 /-- Class pick: 0 = senior, 1 = junior (any other byte is refused). -/
@@ -2935,7 +2963,7 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   if x == b then closeTicket cData ticket wallet true
 
 /-- Op 9 (`ClaimSettled`): permissionless. After an external settle of the queue (upstream Op 9, `checkPvState`) and
-    once it is final (PV's snapshot fully in `cashTok`, or the sweep window over), pays a launched ticket its
+    once it is final (`extFinal`: enough of PV's snapshot is in `cashTok`, or a day is over), pays a launched ticket its
     pro-rata share of the settled cash, `floor(x * cashRem / sharesRem)` (the last ticket takes the rest, `matU`),
     to the owner's quote account, and closes it. Accounts (8): `0. cfg (W)`, `1. ticket (W)`, `2. ownerWallet (W)`
     (rent), `3. destTok (W; token owner = ticket owner)`, `4. cashTok (W)`, `5. tranchePda`, `6. tokProg`,
