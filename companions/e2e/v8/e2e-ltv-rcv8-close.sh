@@ -7,8 +7,8 @@ set -uo pipefail
 export REAL_HOME=$HOME
 C=${C:-$(cd "$(dirname "$0")/../.." && pwd)}; LABEL=${1:-ltvrcv8}
 R=$HOME
-CORE_DIR=${CORE_DIR:-$R/leanmig/src/percolator-lean-a653dcf/build}; OLD_DIR=$R/leanmig/src/percolator-lean-d8dee78/build
-export CORE_SHA=${CORE_SHA:-a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26} CORE_LEN=${CORE_LEN:-113664} CORE_LABEL=${CORE_LABEL:-a653dcf}
+CORE_DIR=${CORE_DIR:-$R/leanmig/src/percolator-lean-bp1222/build}; OLD_DIR=$R/leanmig/src/percolator-lean-d8dee78/build
+export CORE_SHA=${CORE_SHA:-19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568} CORE_LEN=${CORE_LEN:-114000} CORE_LABEL=${CORE_LABEL:-bp1222}
 MIX=$C/e2e/out/build-$CORE_LABEL${MIX_TAG:-}; rm -rf $MIX; mkdir -p $MIX
 for p in percolator oracle_adapter reward_module insurance_module oracle_amm_matcher percolator_vault; do cp $OLD_DIR/$p.so $MIX/; done
 cp $CORE_DIR/percolator.so $MIX/percolator.so

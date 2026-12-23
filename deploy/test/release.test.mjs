@@ -124,7 +124,7 @@ test('check-release CLI --pin-dir: refuses a pin that is not a clean checkout of
     assert.equal(spawnSync('node', [resolve(ROOT, 'deploy/check-release.mjs'), '--pin-git-only'], { encoding: 'utf8' }).status, 2);
   } finally { rmSync(t, { recursive: true }); }
 });
-test('companions/ci/check-elf.sh CORE=1 pins the same Core hash and size as release.json (a653dcf TypedCertifiedIndex)', () => {
+test('companions/ci/check-elf.sh CORE=1 pins the same Core hash and size as release.json (bp1222 TypedCertifiedIndex)', () => {
   const sh = readFileSync(resolve(ROOT, 'companions/ci/check-elf.sh'), 'utf8');
   const core = JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8')).programs.find((p) => p.name === 'percolator');
   assert.ok(sh.includes(`echo "${core.sha256}  $O" | shasum -a 256 -c`), 'hash line');

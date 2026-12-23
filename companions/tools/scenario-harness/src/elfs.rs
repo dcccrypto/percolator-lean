@@ -163,10 +163,10 @@ mod tests {
     }
 
     #[test]
-    fn core_hashes_are_the_a653dcf_certified_index() {
+    fn core_hashes_are_the_bp1222_certified_index() {
         // READINESS.md C-CORE (TypedCertifiedIndex.lean at a653dcf): the 8-hex prefixes
         for (n, p) in [
-            ("core_percolator", "a79323f1"),
+            ("core_percolator", "19499573"),
             ("core_percolator_vault", "593c60c7"),
             ("core_insurance_module", "6602dad3"),
             ("core_reward_module", "90d26feb"),
