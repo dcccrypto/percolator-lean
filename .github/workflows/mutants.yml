@@ -1,8 +1,8 @@
-# Temporary: one mutated program file per changed expression of the release fixes. The files are tested with svm-runner (rf_ tests).
+# Temporary: the release programs of the #392 fix with one lamports check removed. Tested with svm-runner (unfunded_tests).
 name: relfix-mutants
 on:
   push:
-    branches: ['ci/relfix-mutants5']
+    branches: ['ci/relfix-mutants6']
 permissions:
   contents: read
 jobs:
@@ -11,20 +11,22 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         include:
-          - { id: M1-guard-on-every-path, file: Percolator/Core/Kernels.lean, sed: 's/  if locked then if /  if /', mod: Percolator.Core.Dispatch, entry: Percolator.Core.entrypoint, so: percolator }
-          - { id: M2-also-in-wind-down, file: Percolator/Core/Kernels.lean, sed: 's/  if locked then if .* then checkOracleFresh/  if locked then checkOracleFresh/', mod: Percolator.Core.Dispatch, entry: Percolator.Core.entrypoint, so: percolator }
-          - { id: M3-only-in-wind-down, file: Percolator/Core/Kernels.lean, sed: '/  if locked then if/s/STATUS_ACTIVE/STATUS_WINDDOWN/', mod: Percolator.Core.Dispatch, entry: Percolator.Core.entrypoint, so: percolator }
-          - { id: M4-rate-floor-2, file: Percolator/RewardModule.lean, sed: '/def MIN_RATE_E6/s/:= 1 /:= 2 /', mod: Percolator.RewardModule, entry: Percolator.RewardModule.entrypoint, so: reward_module }
-          - { id: M5-rate-floor-0, file: Percolator/RewardModule.lean, sed: '/def MIN_RATE_E6/s/:= 1 /:= 0 /', mod: Percolator.RewardModule, entry: Percolator.RewardModule.entrypoint, so: reward_module }
+          - { id: M13-no-check-adp, acc: adp, file: Percolator/OracleAdapter.lean, mod: Percolator.OracleAdapter, entry: Percolator.OracleAdapter.entrypoint, so: oracle_adapter }
+          - { id: M14-no-check-feed, acc: feed, file: Percolator/OracleAdapter.lean, mod: Percolator.OracleAdapter, entry: Percolator.OracleAdapter.entrypoint, so: oracle_adapter }
+          - { id: M15-no-check-qFeed, acc: qFeed, file: Percolator/OracleAdapter.lean, mod: Percolator.OracleAdapter, entry: Percolator.OracleAdapter.entrypoint, so: oracle_adapter }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: d47639182aa8197152959d5101743f9a3a9630a6 }
+        with: { ref: 6780773e74e9c122e443a62122c50f070069c235 }
       - name: Mutate
         run: |
           cp ${{ matrix.file }} /tmp/orig
-          sed -i '${{ matrix.sed }}' ${{ matrix.file }}
+          python3 - <<'PY'
+          f='${{ matrix.file }}'; s=open(f).read(); c='; SolanaM.require ((← AccountView.lamports ${{ matrix.acc }}) != 0) Err.accountNotRentExempt'
+          assert s.count(c)==1; open(f,'w').write(s.replace(c,''))
+          PY
           diff /tmp/orig ${{ matrix.file }} | tee /tmp/mutant.diff || true
           [ "$(grep -c '^>' /tmp/mutant.diff)" = 1 ]
       - name: Build
@@ -32,9 +34,9 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           export PATH=$HOME/.elan/bin:$PATH
           sudo fallocate -l 24G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3
-          lake build ${{ matrix.mod }} lean-svm:lean-svm
+          lake build ${{ matrix.mod }} lean-svm:lean-svm | tail -3
           D=.lake/packages/lean-svm/.lake/build; export LEAN_PATH=$D/lib/lean:.lake/build/lib/lean; mkdir -p build
-          $D/bin/lean-svm build ${{ matrix.mod }} ${{ matrix.entry }} -o build/${{ matrix.so }}.so
+          $D/bin/lean-svm build ${{ matrix.mod }} ${{ matrix.entry }} -o build/${{ matrix.so }}.so | tail -3
           sha256sum build/*.so; cp /tmp/mutant.diff build/
       - uses: actions/upload-artifact@v4
         with: { name: '${{ matrix.id }}', path: build/ }
