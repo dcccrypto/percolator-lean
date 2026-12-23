@@ -143,10 +143,14 @@ export function materialize(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKe
   return new TransactionInstruction({ programId: tp, data: Buffer.from([11]), keys: [w(a.cfg), w(a.ticket), w(a.ownerWallet), ...extra] });
 }
 
-/** op 9 (permissionless): pay a launched ticket its share of a batch settled by others (upstream Op 9). */
-export function claimSettled(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; ownerWallet: PublicKey; destTok: PublicKey; cashTok: PublicKey; pda: PublicKey; quoteMint: PublicKey }) {
-  return new TransactionInstruction({ programId: tp, data: Buffer.from([9]), keys: [
-    w(a.cfg), w(a.ticket), w(a.ownerWallet), w(a.destTok), w(a.cashTok), r(a.pda), r(TOKEN_PROGRAM_ID), r(a.quoteMint)] });
+/** op 9: pay a launched ticket its share of a batch settled by others (upstream Op 9). Anybody may send it once at least
+ *  9_999/10_000 of what is owed is in cashTok, or a day (216_000 slots) after the settle was seen (else 1112). Before that only
+ *  the owner may: pass `minOut` (1009 below it) and let the owner sign. The owner then gives up what has not arrived yet. */
+export function claimSettled(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; ownerWallet: PublicKey; destTok: PublicKey; cashTok: PublicKey; pda: PublicKey; quoteMint: PublicKey; minOut?: bigint }) {
+  const d = Buffer.alloc(a.minOut !== undefined ? 9 : 1); d.writeUInt8(9, 0);
+  if (a.minOut !== undefined) d.writeBigUInt64LE(a.minOut, 1);
+  return new TransactionInstruction({ programId: tp, data: d, keys: [
+    w(a.cfg), w(a.ticket), w(a.ownerWallet, a.minOut !== undefined), w(a.destTok), w(a.cashTok), r(a.pda), r(TOKEN_PROGRAM_ID), r(a.quoteMint)] });
 }
 
 /** op 10 (permissionless): move a stray PDA-owned quote account's balance into the pinned cashTok. */

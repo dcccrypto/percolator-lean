@@ -1449,8 +1449,8 @@ namespace CfgOff
   def extOpen         : UInt64 := 632 -- u64 tickets of the settled batch not yet claimed
   def extSharesRem    : UInt64 := 640 -- u64 their PV shares
   def extCash         : UInt64 := 648 -- u64 cash credited to the settled batch
-  def extCashRem      : UInt64 := 656 -- u64 credited cash not yet claimed (= cashTok balance while settled)
-  def extCap          : UInt64 := 664 -- u64 PV's snapshot for the settled queue (the most it pays)
+  def extCashRem      : UInt64 := 656 -- u64 credited cash not yet claimed (<= extCap, <= the cashTok balance)
+  def extCap          : UInt64 := 664 -- u64 what the settled batch still owes: PV's snapshot, less the parts of the closed tickets
   def extSlot         : UInt64 := 672 -- u64 slot the settle was seen
   def jSkipSeq        : UInt64 := 680 -- u64 junior tickets with ticketNo <= this were skipped by a launch (cover)
   def cashTok         : UInt64 := 688 -- Pubkey: the PDA's pinned quote account
@@ -1852,44 +1852,62 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
 /-- How long the cash of a settled batch may stay away before the claims go ahead without it: a day of 400 ms slots. -/
 def EXT_SWEEP_SLOTS : UInt64 := 216_000
 
-/-- May the claims on a settled batch start? PV Op 9 pays the whole queue into ONE account, and the sender picks which one
-    (any quote account of the tranche PDA). So after a settle the pinned `cashTok` has all of it or none of it.
-    - all of PV's snapshot is in: yes;
-    - the short window is over and at least 9/10 of it is in (PV pays less than the snapshot in a dip): yes;
-    - less than that: only after a whole day, in which anybody can `Sweep` the money in. Before (v6f) the short window
-      alone was enough: a stranger could settle into a new account, wait it out and claim every ticket at 0. -/
+/-- May ANYBODY close the tickets of a settled batch? PV Op 9 pays the whole queue into one account, and the sender picks
+    which one (any quote account of the tranche PDA), so a stranger may close a ticket only when
+    - what the batch still owes is in the pinned `cashTok`, up to 1/10_000 (PV's rounding), or
+    - a whole day has passed, in which anybody could `Sweep` the money in.
+    The owner of a ticket may take less, earlier, with a signature (`ClaimSettled`).
+    Council track-programs-r1: with a wider gap a stranger pays the gap's other side and keeps the difference. -/
 @[inline] def extFinal (cash cap slot seen short : UInt64) : Bool :=
-  cash >= cap || (slot > short && cash >= cap - cap / 10) || (slot > short && slot > seen && slot - seen > EXT_SWEEP_SLOTS)
+  cash >= cap - cap / 10_000 || (slot > short && slot > seen && slot - seen > EXT_SWEEP_SLOTS)
 
-/-- **E12**: within a day of the settle, claims start only on at least 9/10 of what PV owed. -/
+/-- **E12**: within a day of the settle, a stranger can close tickets only on at least 9_999/10_000 of what is owed. -/
 theorem extFinal_cash (cash cap slot seen short : UInt64) (h : extFinal cash cap slot seen short = true)
     (hday : slot.toNat ≤ seen.toNat + EXT_SWEEP_SLOTS.toNat) :
-    cap.toNat - cap.toNat / 10 ≤ cash.toNat := by
-  have hd : (cap / 10).toNat = cap.toNat / 10 := by simp [UInt64.toNat_div]
-  have hle : cap / 10 ≤ cap := by rw [UInt64.le_iff_toNat_le, hd]; omega
-  have hs : (cap - cap / 10).toNat = cap.toNat - cap.toNat / 10 := by rw [UInt64.toNat_sub_of_le _ _ hle, hd]
+    cap.toNat - cap.toNat / 10_000 ≤ cash.toNat := by
+  have hd : (cap / 10_000).toNat = cap.toNat / 10_000 := by simp [UInt64.toNat_div]
+  have hle : cap / 10_000 ≤ cap := by rw [UInt64.le_iff_toNat_le, hd]; omega
+  have hs : (cap - cap / 10_000).toNat = cap.toNat - cap.toNat / 10_000 := by rw [UInt64.toNat_sub_of_le _ _ hle, hd]
   simp only [extFinal, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, gt_iff_lt] at h
-  rcases h with (h | ⟨_, h⟩) | ⟨⟨_, hgt⟩, h⟩
-  · rw [UInt64.le_iff_toNat_le] at h; omega
+  rcases h with h | ⟨⟨_, hgt⟩, h⟩
   · rw [UInt64.le_iff_toNat_le, hs] at h; exact h
   · exfalso
     rw [UInt64.lt_iff_toNat_lt] at hgt h
     rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)] at h
     omega
 
-/-- Credit what arrived in the pinned `cashTok` to the settled batch, and finalise it when `extFinal` says so (the short
-    window is `withdrawDelay + exitWindow` slots after the settle is seen). -/
+/-- **E13**: a claim of `x` of the `S` open PV shares takes the same part of the cash `K` and of what is owed `C`. It never
+    pays more than its part of what is owed, and the cash that stays never exceeds what stays owed. So money that comes in
+    late, from any batch, can never give a ticket more than PV's snapshot for its own shares. -/
+theorem claim_keeps_cap (x S K C : Nat) (hS : 0 < S) (hx : x ≤ S) (hK : K ≤ C) :
+    x * K / S ≤ x * C / S ∧ K - x * K / S ≤ C - x * C / S := by
+  have h1 : x * K / S ≤ x * C / S := Nat.div_le_div_right (Nat.mul_le_mul_left x hK)
+  have h2 : x * C ≤ x * K + S * (C - K) := by
+    have e : x * C = x * K + x * (C - K) := by rw [← Nat.mul_add]; congr 1; omega
+    have l : x * (C - K) ≤ S * (C - K) := Nat.mul_le_mul_right _ hx
+    omega
+  have h3 : x * C / S ≤ x * K / S + (C - K) := by
+    calc x * C / S ≤ (x * K + S * (C - K)) / S := Nat.div_le_div_right h2
+      _ = x * K / S + (C - K) := Nat.add_mul_div_left _ _ hS
+  have h4 : x * K / S ≤ K := Nat.div_le_of_le_mul (Nat.mul_le_mul_right K hx)
+  exact ⟨h1, by omega⟩
+
+/-- Credit what arrived in the pinned `cashTok` to the settled batch, never more than the batch still owes (`extCap`; what is
+    over stays in the account), and let everybody claim when `extFinal` says so. The short window is
+    `withdrawDelay + exitWindow` slots after the settle is seen. -/
 @[noinline] def creditCash (cData : Ptr) (cashTok : AccountView) (slot : UInt64) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr cashTok) (cData + CfgOff.cashTok) TErr.badDestination
   let bal ← tokAmount cashTok
   let rem ← loadU64 cData CfgOff.extCashRem
-  if bal > rem then
-    storeU64 cData CfgOff.extCash (← checkedAdd64 (← loadU64 cData CfgOff.extCash) (bal - rem))
-    storeU64 cData CfgOff.extCashRem bal
+  let cap ← loadU64 cData CfgOff.extCap
+  let top := if bal > cap then cap else bal
+  if top > rem then
+    storeU64 cData CfgOff.extCash (← checkedAdd64 (← loadU64 cData CfgOff.extCash) (top - rem))
+    storeU64 cData CfgOff.extCashRem top
   if (← loadU64 cData CfgOff.extActive) == 1 then
     let deadline ← checkedAdd64 (← checkedAdd64 (← loadU64 cData CfgOff.extSlot) (← loadU64 cData CfgOff.withdrawDelay))
       (← loadU64 cData CfgOff.exitWindow)
-    if extFinal (← loadU64 cData CfgOff.extCash) (← loadU64 cData CfgOff.extCap) slot (← loadU64 cData CfgOff.extSlot) deadline then
+    if extFinal (← loadU64 cData CfgOff.extCashRem) cap slot (← loadU64 cData CfgOff.extSlot) deadline then
       storeU64 cData CfgOff.extActive 2
 
 /-- Class pick: 0 = senior, 1 = junior (any other byte is refused). -/
@@ -2962,14 +2980,14 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   log64 EVT_COMPLETE (← loadU64 t TktOff.ticketNo) x paid (b - x)
   if x == b then closeTicket cData ticket wallet true
 
-/-- Op 9 (`ClaimSettled`): permissionless. After an external settle of the queue (upstream Op 9, `checkPvState`) and
-    once it is final (`extFinal`: enough of PV's snapshot is in `cashTok`, or a day is over), pays a launched ticket its
+/-- Op 9 (`ClaimSettled`): after an external settle of the queue (upstream Op 9, `checkPvState`). Anybody may send it once
+    the batch is final (`extFinal`); before that only the ticket's owner, who signs and names a minimum. Pays a launched ticket its
     pro-rata share of the settled cash, `floor(x * cashRem / sharesRem)` (the last ticket takes the rest, `matU`),
     to the owner's quote account, and closes it. Accounts (8): `0. cfg (W)`, `1. ticket (W)`, `2. ownerWallet (W)`
     (rent), `3. destTok (W; token owner = ticket owner)`, `4. cashTok (W)`, `5. tranchePda`, `6. tokProg`,
-    `7. quoteMint`. Ix data: `[9]`. -/
+    `7. quoteMint`. Ix data: `[9]` or `[9, minOut:u64]` (needed when the owner claims early). -/
 def handleClaimSettled (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, _, progId) ← parseIxOnly input
+  let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 8) Err.notEnoughAccountKeys
   let ticket  ← AccountView.nextCursor cfg
   let wallet  ← AccountView.nextCursor ticket
@@ -2995,7 +3013,9 @@ def handleClaimSettled (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 cData CfgOff.extActive) != 0) TErr.notExt
   let slot ← getSlot
   creditCash cData cashTok slot
-  SolanaM.require ((← loadU64 cData CfgOff.extActive) == 2) TErr.extNotFinal
+  if (← loadU64 cData CfgOff.extActive) != 2 then
+    SolanaM.require ((← AccountView.isSigner wallet) && ix.len >= 9) TErr.extNotFinal
+  let minOut ← if ix.len >= 9 then loadU64 ix.ptr 1 else pure 0
   SolanaM.require (← isLaunched cData t) TErr.notEligible
   if (← loadU8 t TktOff.state) == 0 then materialize cData t
   -- v6b: a partially launched junior ticket is materialised by op 11 first (its rest is minted back there)
@@ -3005,6 +3025,11 @@ def handleClaimSettled (input : Ptr) : SolanaM Unit := do
   let remCash ← loadU64 cData CfgOff.extCashRem
   SolanaM.require (x <= remSh) TErr.ticketMismatch
   let pay ← if remSh == 0 then pure remCash else matU x remSh remCash
+  SolanaM.require (pay >= minOut) TErr.slippage
+  -- the ticket's part of what is owed leaves with it, so late cash can never pay it to somebody else (`claim_keeps_cap`)
+  let owed ← loadU64 cData CfgOff.extCap
+  let part ← if remSh == 0 then pure owed else matU x remSh owed
+  storeU64 cData CfgOff.extCap (← checkedSub64 owed part)
   let bump ← loadU8 cData CfgOff.pdaBump
   if pay > 0 then
     tokenTransferCheckedSigned tokProg cashTok mint destTok pda pay
@@ -3019,8 +3044,7 @@ def handleClaimSettled (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.extOpen left
   if left == 0 then storeU64 cData CfgOff.extActive 0
 
-/-- Op 10 (`Sweep`): permissionless, while a settled batch is open and not yet final (1113 after: claims may already
-    be paid). Upstream Op 9 may pay the settle to ANY quote
+/-- Op 10 (`Sweep`): permissionless, while a settled batch has open tickets (1113 after). Upstream Op 9 may pay the settle to ANY quote
     account whose token owner is the tranche PDA: `Sweep` moves all of it into the pinned
     `cashTok` (`srcTok = cashTok` is refused as aliased, 109) and credits it to the settled batch. Accounts (7): `0. cfg (W)`, `1. receipt`, `2. srcTok (W; quote, token
     owner = PDA)`, `3. cashTok (W)`, `4. tranchePda`, `5. tokProg`, `6. quoteMint`. Ix data: `[10]`. -/
@@ -3046,9 +3070,8 @@ def handleSweep (input : Ptr) : SolanaM Unit := do
   checkTok srcTok (AccountView.keyPtr mint) (AccountView.keyPtr pda) TErr.badDestination
   let slot ← getSlot
   let _r ← checkPvState cData (AccountView.dataPtr receipt) slot
-  -- only while the settled batch is OPEN: once final (claims may have been paid), late cash would go to the tickets
-  -- not yet claimed only, so a sweep after the deadline is refused (self-attack: claim others at 0, then sweep)
-  SolanaM.require ((← loadU64 cData CfgOff.extActive) == 1) TErr.notExt
+  -- also after the day: the tickets still open get their own part, and no ticket gets the part of a closed one
+  SolanaM.require ((← loadU64 cData CfgOff.extActive) != 0) TErr.notExt
   let amt ← tokAmount srcTok
   let bump ← loadU8 cData CfgOff.pdaBump
   if amt > 0 then
