@@ -35,7 +35,7 @@ import { MARKET_RECORD_SIZE, deriveSplitPda, launchMarket, LaunchParams } from "
 import { pushFeedOf, initLauncherV7, activateV7, V7_MAX_STALENESS, V7_MAX_FEED_AGE, V7_MAX_CONF_BPS } from "./btranche-world.js";
 import {
   BERR, deriveTranchePda, derivePinsPda, programDataOf, initTranche, trancheVerifyAccounts, depositSenior, depositJunior, sync,
-  requestExit, cancelExit, completeExit, juniorWithdraw, initPins, settle, hasRealSenior, type TrEnv, type TrParams, type Led,
+  requestExit, cancelExit, completeExit, completeExitUnsafe, juniorWithdraw, initPins, settle, hasRealSenior, type TrEnv, type TrParams, type Led,
 } from "../client/btranche.js";
 
 const ABI = Number(process.env.BT_ABI ?? "7");
@@ -334,7 +334,7 @@ async function main() {
     await withPatch([mktOwner], () => srow("W3.nav-market-foreign-owner", "[forged] the pinned market's bytes owned by another program: Sync", sync(envA), [], [envA.cfg], [zero("M545")]));
     await withPatch([mktId], () => srow("W3.nav-market-other-id", "[forged] the pinned market's marketId + 1: Sync", sync(envA), [], [envA.cfg], [zero("M548")]));
     // the gate: FLAT (live, no position) needs a notice; FINAL does not, and then the Sync of the withdrawal reads NAV 0, so 1 USDC > jv 0
-    const jw = juniorWithdraw(envA, { owner: creator.publicKey, destToken: tok.creator, amount: 1_000_000n });
+    const jw = await juniorWithdraw(conn, envA, { owner: creator.publicKey, destToken: tok.creator, amount: 1_000_000n });
     await row("W3.gate-flat-needs-notice", "", "creator withdraws 1 USDC with no notice on the live flat market A", jw, [creator], C(BERR.noticeRequired));
     await withPatch([mktOwner], () => row("W3.gate-market-foreign-owner", "M563", "[forged] market owned by another program: FINAL (no notice), NAV 0, 1 USDC > jv", jw, [creator], C(BERR.insufficient)));
     await withPatch([mktId], () => row("W3.gate-market-other-id", "M566", "[forged] market marketId + 1: FINAL (no notice), NAV 0, 1 USDC > jv", jw, [creator], C(BERR.insufficient)));
@@ -400,7 +400,7 @@ async function main() {
       const live = (x * st.sv) / s.ss, out = live < cap ? live : cap, ims = (out * s.T) / s.B, paid = (ims * s.B) / s.T;
       const bob0 = tokAmt(await acct(tok.bob));
       await srow("W6.staging-donation", `7 atoms sent to the staging account; bob completes ${x} shares at slot ${now} (out ${out}, IM burns ${ims} shares, pays ${paid})`,
-        completeExit(envA, { receipt: RB, owner: bob.publicKey, destToken: tok.bob }), [bob], [tok.bob, stagingA], [
+        await completeExit(conn, envA, { receipt: RB, owner: bob.publicKey, destToken: tok.bob }), [bob], [tok.bob, stagingA], [
           ["payout", "M687", ([t]) => [paid > 0n && tokAmt(t) - bob0 === paid, `bob +${tokAmt(t) - bob0} (want IM's payout ${paid}, without the 7 donated atoms)`]],
           ["staging-kept", "M687", ([, sg]) => [tokAmt(sg) === 7n, `staging ${tokAmt(sg)} after the exit (want 7)`]]]);
     });
@@ -493,11 +493,14 @@ async function main() {
       const s = await booksOf(e), st = settle(hasRealSenior(s.ss), G_BPS, s.led, s.V);
       const live = (x * st.sv) / s.ss, out = live < cap ? live : cap, ims = (out * s.T) / s.B, paid = (ims * s.B) / s.T;
       check("W9.exit-model", out >= 1n && ims >= 1n && paid === 0n, `slot ${now}: bob's ticket of ${x} shares is worth ${out} atom(s) (cap ${cap}); IM burns ${ims} share(s) at B/T ${s.B}/${s.T} and pays ${paid}`);
-      await row("W9.exit-pays-0", "", "bob completes it (destination: his own token account)", completeExit(e, { receipt: RB, owner: bob.publicKey, destToken: tok.bob }), [bob], null);
+      let said = ""; try { await completeExit(conn, e, { receipt: RB, owner: bob.publicKey, destToken: tok.bob }); } catch (x: any) { said = `${x?.message ?? x}`; }
+      check("W9.client-refuses", said.includes("the payout would be 0"), `the app client on this ticket: ${said || "built the instruction"}`);
+      // the unguarded builder, on purpose: what the program does with it
+      await row("W9.exit-pays-0", "", "bob completes it (destination: his own token account)", completeExitUnsafe(e, { receipt: RB, owner: bob.publicKey, destToken: tok.bob }), [bob], null);
       await row("W9.exit-pays-0-dest-other-mint", "M628", "the same exit to a token account of another mint (nothing is transferred, so it is not touched)",
-        completeExit(e, { receipt: RB, owner: bob.publicKey, destToken: other }), [bob], null);
+        completeExitUnsafe(e, { receipt: RB, owner: bob.publicKey, destToken: other }), [bob], null);
       await row("W9.exit-pays-0-token-prog-system", "M468", "the same exit with the token program slot = the system program",
-        completeExit({ ...e, tokenProgram: SYSTEM }, { receipt: RB, owner: bob.publicKey, destToken: tok.bob }), [bob], C(PERR.invalidTokenProg));
+        completeExitUnsafe({ ...e, tokenProgram: SYSTEM }, { receipt: RB, owner: bob.publicKey, destToken: tok.bob }), [bob], C(PERR.invalidTokenProg));
     });
   });
 
@@ -511,7 +514,7 @@ async function main() {
       requestExit(e, { receipt: RB, owner: bob.publicKey, shares: xb })], [alice, bob]);
     const ua = u64(await acct(RA), RO.unlock), ub = u64(await acct(RB), RO.unlock);
     await waitSlot(ua > ub ? ua : ub);
-    await sendRaw([completeExit(e, { receipt: RA, owner: alice.publicKey, destToken: tok.alice }), completeExit(e, { receipt: RB, owner: bob.publicKey, destToken: tok.bob })], [alice, bob]);
+    await sendRaw([await completeExit(conn, e, { receipt: RA, owner: alice.publicKey, destToken: tok.alice }), await completeExit(conn, e, { receipt: RB, owner: bob.publicKey, destToken: tok.bob })], [alice, bob]);
     const b = await booksOf(e);
     check("W10.dead-share-deficit", b.ss === 1000n && b.led.sv > 0n && b.led.claim > b.led.sv && b.V === b.led.sv + b.led.jv,
       `alice (${xa}) and bob (${xb}) exited during the deficit: seniorShares ${b.ss} (the dead shares), ${showL(b.led)}`);

@@ -429,7 +429,7 @@ async function main() {
   });
 
   // ================= X7 CompleteExit (Op 5) before alice's ticket matures (the head refuses the valid call 1071). keys: 0 cfg 1 rec 2 owner(s) 3 destTok 4 staging 5 pda 6 imRec 7 pool 8 dex 9 mkt 10 mint 11 dexVault 12 tokProg 13 imProg 14 percProg
-  const ceIx = completeExit(env, { receipt: RA, owner: alice.publicKey, destToken: tok.alice });
+  const ceIx = await completeExit(conn, env, { receipt: RA, owner: alice.publicKey, destToken: tok.alice });
   await guard("X7", async () => {
     await row("X7.not-matured", "", "alice completes before the unlock", ceIx, [alice], C(BERR.timerActive));
     await row("X7.short-accounts", "M337", "14 accounts", dropLast(ceIx), [alice], E.keys);
@@ -444,7 +444,7 @@ async function main() {
   });
 
   // ================= X8 JuniorWithdraw (Op 7) while the notice is not yet usable (the head refuses the valid call 1084). keys: 0 cfg 1 owner(s) 2 destTok 3 staging 4 pda 5 imRec 6 pool 7 dex 8 mkt 9 mint 10 dexVault 11 tokProg 12 imProg 13 percProg
-  const jwIx = juniorWithdraw(env, { owner: creator.publicKey, destToken: tok.creator, amount: 1_000_000n });
+  const jwIx = await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount: 1_000_000n });
   await guard("X8", async () => {
     await row("X8.notice-not-usable", "", "the creator withdraws before the notice matures", jwIx, [creator], C(BERR.noticeRequired));
     await row("X8.short-data", "M367", "8 B ix data", trunc(jwIx, 8), [creator], E.ixData);

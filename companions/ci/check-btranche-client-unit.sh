@@ -30,7 +30,7 @@ fi
 out=$(node_modules/.bin/tsx e2e/btranche-client-unit.ts 2>&1) || { echo "$out"; echo "FAIL: btranche client unit test"; exit 1; }
 echo "$out" | tail -4
 grep -qE "^BTRANCHE CLIENT UNIT: [0-9]+ ok / 0 failed" <<< "$out" || { echo "FAIL: no GREEN summary line"; exit 1; }
-for r in u13 u15 u16 u19 u21 u22 u23 u24 u25 u26 u27 u28 u29 u30 u31 u32 u33 u34 u35 u36 u37 u38 u39 u40; do grep -q "^ok   $r\." <<< "$out" || { echo "FAIL: row $r did not run green"; exit 1; }; done
+for r in u13 u15 u16 u19 u21 u22 u23 u24 u25 u26 u27 u28 u29 u30 u31 u32 u33 u34 u35 u36 u37 u38 u39 u40 u41 u42 u43; do grep -q "^ok   $r\." <<< "$out" || { echo "FAIL: row $r did not run green"; exit 1; }; done
 rout=$(node_modules/.bin/tsx e2e/btranche-render-unit.ts 2>&1) || { echo "$rout"; echo "FAIL: btranche render unit test"; exit 1; }
 echo "$rout" | tail -9 | cut -c1-260
 grep -qE "^BTRANCHE RENDER UNIT: 8 ok / 0 failed" <<< "$rout" || { echo "FAIL: no GREEN render summary line (want 8 rows)"; exit 1; }
@@ -75,7 +75,7 @@ probe P2 "r3 r4"   # Direct InsuranceModule line dropped and the r11 headline pu
 probe P3 "r4"      # allowFreeze issuer-powers line dropped when the gate is OPEN
 probe P5 "r7"      # minShares 0 on slots above 10^8
 probe P6 "r7"      # minJunior 0 on slots above 10^8
-# r16e, r16f (councils lean-checklist-buffertranche-r2 and -r3): the rows u31-u40 must be able to fail. A wrong sentence put back into a temp copy of the client or the page, and a
+# r16e, r16f (councils lean-checklist-buffertranche-r2 and -r3): the rows u31-u42 must be able to fail. A wrong sentence put back into a temp copy of the client or the page, and a
 # temp copy of the model (e2e/btranche-sentence-model.ts) that computes an exit or a deposit wrongly, must each turn the named rows red.
 cp e2e/btranche-client-unit.ts e2e/btranche-sentence-model.ts e2e/btranche-findings11-e2e.ts e2e/btranche-findings13-e2e.ts "$T/companions/e2e/"; cp ci/btranche-sentences.tsv "$T/companions/ci/"
 mkdir -p "$T/companions/Companions" "$T/companions/tools/live-svm/tests"; cp Companions/BufferTranche.lean "$T/companions/Companions/"; cp tools/live-svm/tests/btranche_reaped.rs "$T/companions/tools/live-svm/tests/"
@@ -96,6 +96,13 @@ unit_neg "wrong text: a later gain does not raise the payout" client/btranche.ts
 unit_neg "wrong text: the claim defined by past losses (r3 finding 1)" client/btranche.ts "read them there, do not work them out from past losses and gains." "claim is the senior value plus the part of a senior loss that gains have not restored." "u33 u37 u40"
 unit_neg "wrong text: 1081 explained by a past loss (r3 finding 1)" docs/btranche-known-limits.md "above 0 and below the recorded senior claim (\`claim\`)." "above 0 and part of a senior loss is not restored." "u33 u37 u38 u40"
 unit_neg "wrong text: the page calls a payout of 0 a refusal" docs/btranche-known-limits.md "**An amount of 0 is not refused:**" "**An amount of 0 is refused:**" "u37 u38"
+# the payout check of the app builders (row u41, u42): without it, and with each way of working out the payout wrongly, the rows go red
+unit_neg "guard off: a completion that pays 0 is built" client/btranche.ts "if (payout.paid === 0n) throw new Error(payout.debit" "if (false) throw new Error(payout.debit" "u41 u42"
+unit_neg "guard off: a junior withdrawal that pays 0 is built" client/btranche.ts "if (payout.paid === 0n) throw new Error(\`juniorWithdraw" "if (false) throw new Error(\`juniorWithdraw" "u41 u42"
+unit_neg "guard looks at the ledger amount, not at what the pool pays" client/btranche.ts "if (payout.paid === 0n) throw new Error(payout.debit" "if (payout.debit === 0n) throw new Error(payout.debit" "u41 u42"
+unit_neg "guard also refuses a payout of 1 atom" client/btranche.ts "if (payout.paid === 0n) throw new Error(payout.debit" "if (payout.paid <= 1n) throw new Error(payout.debit" "u41 u42"
+unit_neg "guard reads the stored books, not the settled ones" client/btranche.ts "const L = settle(s.hasSenior, s.gBps, s.led, liveNavOf(s.imShares, s.buffer, s.totalShares));" "const L = s.led;" "u41"
+unit_neg "guard ignores the cap" client/btranche.ts "L.sv, L.claim, t.capVal)[0]" "L.sv, L.claim, 2n ** 64n)[0]" "u41 u42"
 unit_neg "wrong model: a debit of 0 is refused" $M "if (out === 0n) return { paid: 0n, p, ims: 0n };" "if (out === 0n) return { code: 1077 };" "u31 u32 u39"
 unit_neg "wrong model: an exit leaves the recorded claim as it was" $M "claim: max(s.claim - cOut, sv) };" "claim: max(s.claim, sv) };" "u39 u40"
 unit_neg "wrong model: the live value rounds up" $M "(p.r * p.B) / p.T);" "(p.r * p.B + p.T - 1n) / p.T);" "u34"

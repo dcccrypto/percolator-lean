@@ -1,6 +1,6 @@
 # Every sentence of the version 7 staker disclosure (client/btranche.ts trancheDisclosure) and of limits 1 to 11 (docs/btranche-known-limits.md), and what checks it.
 # Columns: source (client|limits) TAB checks TAB sentence (whitespace collapsed, bold dropped). Row u37 of e2e/btranche-client-unit.ts refuses a sentence without a row and a row without a sentence.
-# checks: property ids of PROPS in e2e/btranche-sentence-model.ts (enumerated over small states and over histories of operations by rows u31-u36 and u40), then after "; " or alone:
+# checks: property ids of PROPS in e2e/btranche-sentence-model.ts (enumerated over small states and over histories of operations by rows u31-u36, u40 and u41), then after "; " or alone:
 #   "code-read: <where>" (read, not enumerated: no test fails if it is wrong), "display: <what>" (a number or a label, no claim), "pointer" (a reference), "rows" (test rows, row u38).
 # The property ids are assigned by hand: a changed sentence needs its row read again against the property text. Versions 4 to 6 of the disclosure are not listed.
 client	display: decimals	Amounts below are in quote-token units (6 decimals, as Core stored them for this dex).
@@ -31,7 +31,9 @@ client	exit-zero-lands,exit-amount,nav-zero	The amount is 0 when one of the two 
 client	exit-one-atom	An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding.
 client	burned-shares-out	The burned shares take no part in what the buffer receives later.
 client	exit-amount,exit-zero-lands; code-read: handleCompleteExit, instruction data is the op byte only	A completion sets no minimum payout, so a loss that is charged first can make the amount 0.
-client	exit-zero-lands,exit-window; code-read: handleCancelExit clears the ticket and keeps the shares	Check both amounts before you send it: if one of them is 0, cancel the request or let the ticket expire, and you keep the shares.
+client	client-guard; code-read: completeExit and juniorWithdraw of client/btranche.ts read the state in one call	This client works out the payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that would pay 0; a junior withdrawal gets the same check.
+client	exit-amount,exit-zero-lands; code-read: the program has no minimum payout word, other clients are not ours	The check does not see a loss or another change that lands after that read, and another client may not make it.
+client	exit-zero-lands,exit-window; code-read: handleCancelExit clears the ticket and keeps the shares	If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.
 client	exit-amount,charge-residual	Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge that lands after it does not change what you were paid.
 client	loss-junior-first	When the tranche's part of a charge is LARGER than the junior at the time of the charge (stored now, less the announced releases:
 client	loss-junior-first	39.999000), the senior value pays the rest.
@@ -134,8 +136,10 @@ limits	exit-zero-lands,exit-amount,nav-zero	The amount is 0 when one of the two 
 limits	exit-one-atom	An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding.
 limits	burned-shares-out	The burned shares take no part in what the buffer receives later.
 limits	exit-amount,exit-zero-lands; code-read: handleCompleteExit, instruction data is the op byte only	A completion sets no minimum payout, so a loss that is charged first can make the amount 0.
-limits	exit-zero-lands,exit-window; code-read: handleCancelExit clears the ticket and keeps the shares	If one of the two amounts is 0, cancel the request or let the ticket expire, and you keep the shares.
-limits	rows	On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0) and tools/live-svm/tests/btranche_reaped.rs `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals: btranche-findings11 Y4.dust-exit (1077, on the creator's withdrawal, which pays through the same `exitIm`), Y3.complete-over-shares and Y3.complete-over-ss (class limits), Y4.settle-wrap (the `claim` wrap, in a sync), each on account data the test wrote; the others are a code read (section 8.1, X1-X10).
+limits	client-guard; code-read: completeExit and juniorWithdraw of client/btranche.ts read the state in one call	The app client (`client/btranche.ts`) works out the payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that would pay 0; a junior withdrawal gets the same check.
+limits	exit-amount,exit-zero-lands; code-read: the program has no minimum payout word, other clients are not ours	The check does not see a loss or another change that lands after that read, and another client may not make it.
+limits	exit-zero-lands,exit-window; code-read: handleCancelExit clears the ticket and keeps the shares	If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.
+limits	rows	On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0; the app client refuses the same ticket, W9.client-refuses) and tools/live-svm/tests/btranche_reaped.rs `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals: btranche-findings11 Y4.dust-exit (1077, on the creator's withdrawal, which pays through the same `exitIm`), Y3.complete-over-shares and Y3.complete-over-ss (class limits), Y4.settle-wrap (the `claim` wrap, in a sync), each on account data the test wrote; the others are a code read (section 8.1, X1-X10).
 limits	code-read: design 8.1 STAKER-RISK (allowFreeze)	Issuer powers on a dex created with `allowFreeze == 1` (USDC is one such mint): the token issuer can freeze the dex vault, your token account or the tranche's staging account, which blocks exits that pay more than 0, and a Token-2022 issuer or its permanent delegate can move or burn tokens outside this program.
 limits	code-read: handleInit reads no allowFreeze	InitTranche does not check `allowFreeze`; check the dex and the mint yourself.
 limits	code-read: design 8.1 X9	Upgrade authorities are a trust dependency.

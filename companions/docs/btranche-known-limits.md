@@ -55,8 +55,11 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
    **An amount of 0 is not refused:** a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is
    0 when one of the two amounts of limit 2 rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land,
    burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion
-   sets no minimum payout, so a loss that is charged first can make the amount 0. If one of the two amounts is 0, cancel the request or
-   let the ticket expire, and you keep the shares. On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0) and
+   sets no minimum payout, so a loss that is charged first can make the amount 0. The app client (`client/btranche.ts`) works out the
+   payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that
+   would pay 0; a junior withdrawal gets the same check. The check does not see a loss or another change that lands after that read, and
+   another client may not make it. If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.
+   On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0; the app client refuses the same ticket, W9.client-refuses) and
    tools/live-svm/tests/btranche_reaped.rs `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals:
    btranche-findings11 Y4.dust-exit (1077, on the creator's withdrawal, which pays through the same `exitIm`), Y3.complete-over-shares and
    Y3.complete-over-ss (class limits), Y4.settle-wrap (the `claim` wrap, in a sync), each on account data the test wrote; the others are a

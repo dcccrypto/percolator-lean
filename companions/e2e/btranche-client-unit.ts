@@ -6,8 +6,8 @@
  */
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { run, pins, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, BERR, BT_VERSION, type TrEnv } from "../client/btranche.js";
+import { run, pins, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState } from "../client/btranche.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -221,9 +221,28 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("Core refuses to close a market that has a nonzero buffer"),
     `buffer ${B}, pool shares ${T}, debit ${d}: burns ${ims}, pays ${paid}, short ${d - paid} > ${B}/${T} = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and that Core keeps a funded market open`); }
 
+// ---- the client's payout check (PR #29): an exit or a junior withdrawal that would pay 0 is not built. `G` counts what the client did on the states of the histories against the model's payout.
+const G = { zero: 0, zeroRound: 0, dust: 0, one: 0, more: 0, jZero: 0, jPay: 0, bad: 0, first: "" };
+const ce = { receipt: k(), owner: k(), destToken: k() }, jo = { owner: k(), destToken: k() };
+const stateOf = (b: { sv: bigint; claim: bigint; jv: bigint; jclaim: bigint; ss: bigint }, p: { r: bigint; T: bigint; B: bigint; live: boolean }, g: bigint, dead: bigint): PayoutState =>
+  ({ led: { sv: b.sv, claim: b.claim, jv: b.jv, jclaim: b.jclaim }, hasSenior: b.ss > dead, seniorShares: b.ss, gBps: g, imShares: p.r, totalShares: p.T, buffer: p.live ? p.B : 0n });
+const msgOf = (f: () => unknown) => { try { f(); return ""; } catch (e: any) { return `${e?.message ?? e}`; } };
+const refusal = "not sent, the payout would be 0";
+const guardOn = (h: Parameters<NonNullable<Parameters<typeof run>[1]>>[0], e: Parameters<NonNullable<Parameters<typeof run>[1]>>[1]) => {
+  const st = stateOf(h.b, h.p, e.g, e.dead), miss = (why: string, x: object) => { if (G.bad++ === 0) G.first = `${why} ${JSON.stringify({ history: h.path, ...x }, (_, v) => (typeof v === "bigint" ? Number(v) : v))}`; };
+  for (const t of h.t) { if (t.x === 0n) continue; const m = modelExit(h.b, h.p, t, 0n, 2n, e); if (!m.lands && m.code !== 1077) continue;
+    const paid = m.lands ? m.paid : 0n, said = msgOf(() => completeExitOn(st, { pending: t.x, capVal: t.cap }, env, ce));
+    if (paid === 0n) { if (!m.lands) G.dust++; else if (m.out === 0n) G.zero++; else G.zeroRound++; } else if (paid === 1n) G.one++; else G.more++;
+    if (paid === 0n ? !said.includes(refusal) : said !== "") miss(paid === 0n ? "a payout of 0 was built" : "a paying exit was refused", { t, paid, said });
+    else if (paid > 0n && exitPayout(st, { pending: t.x, capVal: t.cap }).paid !== paid) miss("the quote is off", { t, paid }); }
+  const s = settleTo(h.b, nav(h.p), e); if (!s) return;
+  for (const amount of [1n, 2n, s.jv]) { if (amount === 0n || amount > s.jv) continue; const im = exitIm(h.p, amount); if ("code" in im && im.code !== 1077) continue;
+    const paid = "code" in im ? 0n : im.paid, said = msgOf(() => juniorWithdrawOn(st, env, { ...jo, amount })); if (paid === 0n) G.jZero++; else G.jPay++;
+    if (paid === 0n ? !said.includes(refusal) : said !== "") miss("junior", { amount, paid, said }); } };
+
 // ---- r16e (council lean-checklist-buffertranche-r2): each user sentence against an integer model of the program over small states (e2e/btranche-sentence-model.ts), not one state
 { const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8"), flat = (x: string) => x.replace(/\*\*/g, "").replace(/\s+/g, " ");
-  const lean = read("Companions/BufferTranche.lean"), md = read("docs/btranche-known-limits.md"), t = run(lean), limits = limitsOf(md);
+  const lean = read("Companions/BufferTranche.lean"), md = read("docs/btranche-known-limits.md"), t = run(lean, guardOn), limits = limitsOf(md);
   const at = (o: object) => trancheDisclosure({ ...view(o), foreignShares: 7n });
   const views = [at({ allowFreeze: 1 }), at({ allowFreeze: 1, V: 115_000_000n }), at({ allowFreeze: 0, jPending: 9_999_000n, jUnlock: 1_090n, now: 1_100n }), at({ allowFreeze: 0, jPending: 9_999_000n, jUnlock: 1_090n, now: 1_141n }), at({ decimals: null })];
   const shown = new Set(views.flat().flatMap(sentencesOf)), listed = new Set([...limits.values()].flatMap(sentencesOf));
@@ -235,7 +254,7 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   prop("u31.exit-amount-cap-refusal-rounding", ["exit-amount", "exit-cap", "exit-refusals", "exit-rounding", "charge-residual", "charge-example", "settle-overflow"],
     ["the smaller of two amounts, each rounded down to the atom", "is at least 1 atom but worth less than one InsuranceModule pool share (1077;", "both taken as if they had stayed"]);
   prop("u32.payout-0-lands-and-burns", ["exit-zero-lands", "exit-one-atom", "burned-shares-out"],
-    ["a completion that lands with an amount of 0 burns the shares in the ticket and pays 0", "An amount of 1 atom can also land, burn the shares and pay 0", "The burned shares take no part in what the buffer receives later."]);
+    ["a completion that lands with an amount of 0 burns the shares in the ticket and pays 0", "An amount of 1 atom can also land, burn the shares and pay 0", "The burned shares take no part in what the buffer receives later.", "refuses to build a completion that would pay 0"]);
   // the enumeration must be able to fail: each wrong sentence is contradicted by a state, and its text is in neither the client nor the page
   { const held = Object.keys(WRONG).filter((w) => t[w].bad === 0), back = Object.keys(WRONG).filter((w) => [WRONG[w].old].flat().some((o) => o && (text.client.includes(o) || flat(md).includes(o))));
     check("u33.wrong-sentences-refuted-and-gone", held.length === 0 && back.length === 0, `${Object.keys(WRONG).length} wrong sentences: ${held.length} not contradicted${held.length ? ` (${held.join()})` : ""}, ${back.length} still in the client or the page${back.length ? ` (${back.join()})` : ""}`); }
@@ -253,7 +272,7 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     check("u37.every-sentence-has-a-check", missing.length + stale.length + badRow.length + idle.length === 0 && shown.size > 70 && listed.size > 50,
       `${shown.size} disclosure and ${listed.size} limits sentences, ${modelled} of ${table.length} rows name a property (the rest: code read, display or pointer); without a row ${missing.length}, stale ${stale.length}, malformed ${badRow.length}, idle properties ${idle.length}${[...missing, ...stale, ...badRow.map((r) => r[1]), ...idle].slice(0, 2).map((x) => ` | ${x}`).join("")}`); }
   // the test rows the page cites exist, and limits 1 to 11 have their sentence in the client too
-  { const cited: [string, string][] = [["W9.exit-pays-0", "e2e/btranche-findings13-e2e.ts"], ["W10.dead-share-deficit", "e2e/btranche-findings13-e2e.ts"], ["W10.newcomer-after-deficit-exits", "e2e/btranche-findings13-e2e.ts"], ["W7.reseed-dead-shares-at-0", "e2e/btranche-findings13-e2e.ts"],
+  { const cited: [string, string][] = [["W9.exit-pays-0", "e2e/btranche-findings13-e2e.ts"], ["W9.client-refuses", "e2e/btranche-findings13-e2e.ts"], ["W10.dead-share-deficit", "e2e/btranche-findings13-e2e.ts"], ["W10.newcomer-after-deficit-exits", "e2e/btranche-findings13-e2e.ts"], ["W7.reseed-dead-shares-at-0", "e2e/btranche-findings13-e2e.ts"],
       ["Y4.dust-exit", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-shares", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-ss", "e2e/btranche-findings11-e2e.ts"], ["Y4.settle-wrap", "e2e/btranche-findings11-e2e.ts"], ["Y4.wiped-out", "e2e/btranche-findings11-e2e.ts"], ["closed_market_complete_exit_then_close_receipt", "tools/live-svm/tests/btranche_reaped.rs"]];
     const src = new Map([...new Set(cited.map((c) => c[1]))].map((f) => [f, read(f)])), named = [...md.matchAll(/\b[WYZX]\d+\.[a-z0-9-]+/g)].map((m) => m[0]);
     const noRow = cited.filter(([r, f]) => !md.includes(r) || !(f.endsWith(".rs") ? src.get(f)!.includes(`fn ${r}(`) : src.get(f)!.includes(`"${r}"`))).map((c) => c[0]), unknown = named.filter((n) => !cited.some((c) => c[0] === n));
@@ -270,6 +289,28 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     check("u40.histories-with-exits", HIST.small > 10_000 && HIST.real > 1_000 && HIST.exits > 1_000 && HIST.alone > 100 && t.reader.n > 1_000 && t.reader.bad === 0 && byHist.length === 0 && f.cap === 50_000_000n && f.bySentence === 69_999_151n && told.length === 0,
       `${HIST.small} states of short histories and ${HIST.real} of seeded ones with the program's constants (${HIST.exits} after an exit, ${HIST.alone} after a last exit); with no exit in the past claim = value + unrestored loss in ${t.reader.n - t.reader.bad} of ${t.reader.n} states, over all histories it fails in ${t["w-claim"].bad} of ${t["w-claim"].n}, first: ${t["w-claim"].first}; the council's case [${f.history}]: cap ${U(f.cap)}, ${U(f.bySentence)} by the old sentence; sentences that tell a field's past: ${told.length}${told.length ? ` (${told[0].slice(0, 160)})` : ""}`); } }
 
-const failed = rows.filter((x) => !x.ok).length;
-console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
-process.exit(failed ? 1 : 0);
+// u41: over the histories the client refuses the exits whose model payout is 0 and builds the ones that pay (the sentence "This client works out the payout ..." rests on it)
+check("u41.client-refuses-payout-0", G.bad === 0 && G.zero > 100 && G.zeroRound > 100 && G.one > 100 && G.more > 1_000 && G.jZero > 100 && G.jPay > 1_000,
+  `tickets of the histories: ${G.zero} with a ledger amount of 0, ${G.zeroRound} with 1 atom that the pool rounds to 0, ${G.dust} below one pool share (1077): each one throws; ${G.one} that pay 1 atom and ${G.more} that pay more are built; junior withdrawals: ${G.jZero} pay 0 and throw, ${G.jPay} pay and are built; wrong ${G.bad}${G.bad ? `, first: ${G.first}` : ""}`);
+{ // u42: the boundary with the program's constants, on both ways to 0 (the ledger amount, the pool's rounding), and the stale-books case
+  const M = 1_000_000n, lossy = stateOf({ sv: 75n * M, claim: 100n * M, jv: 0n, jclaim: 40n * M, ss: 100n * M }, { r: 75n * M, T: 75n * M + 1_000n, B: 75n * M + 1_000n, live: true }, 8000n, 1000n);
+  const w9 = stateOf({ sv: 112_999_437n, claim: 160_000_000n, jv: 44_998_999n, jclaim: 44_998_999n, ss: 160_000_000n }, { r: 280_354_357n, T: 280_355_357n, B: 157_999_000n, live: true }, 8000n, 1000n);   // books of the on-chain row W9.exit-pays-0
+  const go = (s: PayoutState, x: bigint, cap = x) => { const said = msgOf(() => completeExitOn(s, { pending: x, capVal: cap }, env, ce)); return `${exitPayout(s, { pending: x, capVal: cap }).paid}${said.includes(refusal) ? "x" : said ? "?" : "ok"}`; };
+  const emptied = { ...lossy, buffer: 0n }, closed = stateOf({ sv: 100n, claim: 100n, jv: 40n, jclaim: 40n, ss: 1_100n }, { r: 500n, T: 500n, B: 140n, live: false }, 8000n, 1000n);
+  const got = { ledger: [go(lossy, 1n), go(lossy, 2n)], rounding: [go(w9, 2n), go(w9, 3n)], cap: [go(lossy, 50n * M, 0n), go(lossy, 50n * M, 1n)], emptied: go(emptied, 50n * M), closed: go(closed, 100n) };
+  const raw = completeExitUnsafe(env, ce); let ix: typeof raw | null = null; try { ix = completeExitOn(lossy, { pending: 2n, capVal: 2n }, env, ce).ix; } catch { /* the row fails below */ }
+  const same = ix !== null && ix.data.equals(raw.data) && ix.data[0] === BIX.CompleteExit && ix.keys.length === raw.keys.length && ix.keys.every((x, i) => x.pubkey.equals(raw.keys[i].pubkey) && x.isSigner === raw.keys[i].isSigner && x.isWritable === raw.keys[i].isWritable);
+  const j = [1n, 2n].map((amount) => msgOf(() => juniorWithdrawOn(w9, env, { ...jo, amount })).includes(refusal)), said = msgOf(() => completeExitOn(lossy, { pending: 1n, capVal: 1n }, env, ce));
+  check("u42.payout-boundary", got.ledger.join() === "0x,1ok" && got.rounding[0] === "0x" && got.rounding[1].endsWith("ok") && got.cap.join() === "0x,1ok" && got.emptied === "0x" && got.closed === "0x" && same && j[0] && !j[1]
+    && said.includes("Cancel the request or let the ticket expire: you keep the shares.") && msgOf(() => completeExitOn(lossy, { pending: 0n, capVal: 0n }, env, ce)).includes("no exit request"),
+    `payout and result (x = refused, ok = built): 1 / 2 shares at a price of 0.75 ${got.ledger.join(" / ")}; on the books of W9 2 / 3 shares ${got.rounding.join(" / ")}; cap 0 / 1 ${got.cap.join(" / ")}; stored books with an emptied buffer ${got.emptied}, closed market ${got.closed}; junior of 1 / 2 atoms on W9 ${j.map((x) => (x ? "refused" : "built")).join(" / ")}; the message: ${said}`); }
+async function u43() { // u43: the app builders read the chain themselves and return no instruction without it: the old call form, a missing account and a cfg that is not one all fail
+  const fails = async (f: () => Promise<unknown>) => { try { await f(); return false; } catch { return true; } }, conn = (r: unknown[]) => ({ getMultipleAccountsInfo: async () => r }) as any, junk = { owner: k(), data: Buffer.alloc(8) };
+  const r = [await fails(() => (completeExit as any)(env, ce)), await fails(() => (juniorWithdraw as any)(env, { ...jo, amount: 5n })), await fails(() => completeExit(conn([null, null, null, null, null]), env, ce)), await fails(() => completeExit(conn([junk, junk, junk, junk, junk]), env, ce)), await fails(() => juniorWithdraw(conn([junk, junk, junk, junk]), env, { ...jo, amount: 5n }))];
+  check("u43.no-instruction-without-the-chain-state", r.every(Boolean) && juniorWithdrawUnsafe(env, { ...jo, amount: 5n }).data.readBigUInt64LE(1) === 5n, `${r.filter(Boolean).length} of ${r.length} calls without a readable state are refused`); }
+
+u43().then(() => {
+  const failed = rows.filter((x) => !x.ok).length;
+  console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}, (e) => { console.log(`FAIL u43.fatal: ${e?.message ?? e}`); process.exit(1); });

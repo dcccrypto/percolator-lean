@@ -150,16 +150,21 @@ export function requestExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey;
 }
 export const cancelExit = (prog: PublicKey, cfg: PublicKey, a: { receipt: PublicKey; owner: PublicKey }) =>
   new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.CancelExit]), keys: [r(cfg), w(a.receipt), r(a.owner, true)] });
+export interface CompleteExitArgs { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }
 /** v5: CompleteExit reads no market gate (v4 strict cfgs refused it with 1089 while the market was OPEN). What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS). */
-export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }) {
+/** Op 5 CompleteExit, unguarded: this builder does not look at the payout, and a completion with a payout of 0 burns the ticket's shares.
+ *  For tests of the program. Apps use `completeExit`. */
+export function completeExitUnsafe(e: TrEnv, a: CompleteExitArgs) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
+export interface JuniorWithdrawArgs { owner: PublicKey; destToken: PublicKey; amount: bigint }
 /** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. Which markets and amounts it accepts, and the error codes:
  *  docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
   *  Errors from this handler: 1084 noticeRequired, 1088 juniorLocked, 1069 ratioBreached; the payout is made by the exit path, so the refusals and
  *  issuer powers of docs/btranche-design.md section 8.1 (EXIT-LIVENESS) also apply. */
-export function juniorWithdraw(e: TrEnv, a: { owner: PublicKey; destToken: PublicKey; amount: bigint }) {
+/** Op 7, unguarded: this builder does not look at the payout. For tests of the program. Apps use `juniorWithdraw`. */
+export function juniorWithdrawUnsafe(e: TrEnv, a: JuniorWithdrawArgs) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorWithdraw, 0); d.writeBigUInt64LE(a.amount, 1);
   return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
@@ -302,6 +307,72 @@ export function juniorWithdrawable(gate: number, jv: bigint, sv: bigint, seniorS
 /** the live NAV the program reads: floor(receiptShares * Market.buffer / pool.totalShares) */
 export const liveNavOf = (recShares: bigint, buffer: bigint, totSh: bigint) => (totSh === 0n || recShares === 0n ? 0n : (recShares * buffer) / totSh);
 
+/** What `exitIm` pays for a ledger debit: IM shares burned = floor(debit * totalShares / buffer), then the InsuranceModule pays
+ *  floor(ims * buffer / totalShares). A debit of 0 lands and pays 0; a debit above 0 with `ims` 0 is refused (1077). */
+export function imPayout(debit: bigint, totalShares: bigint, buffer: bigint): { ims: bigint; paid: bigint } {
+  if (debit === 0n || buffer === 0n || totalShares === 0n) return { ims: 0n, paid: 0n };
+  const ims = (debit * totalShares) / buffer;
+  return { ims, paid: (ims * buffer) / totalShares };
+}
+/** The chain state a payout is worked out from. `buffer` is 0 when the market is not the pool's live Core market (`liveNav`). */
+export interface PayoutState { led: Led; hasSenior: boolean; seniorShares: bigint; gBps: bigint; imShares: bigint; totalShares: bigint; buffer: bigint }
+export interface Payout { debit: bigint; ims: bigint; paid: bigint }
+/** CompleteExit on this state (`handleCompleteExit`): settle to the live NAV, debit = the smaller of the live value and the cap, then `imPayout` */
+export function exitPayout(s: PayoutState, t: { pending: bigint; capVal: bigint }): Payout {
+  const L = settle(s.hasSenior, s.gBps, s.led, liveNavOf(s.imShares, s.buffer, s.totalShares));
+  const debit = s.seniorShares === 0n ? 0n : seniorExit(t.pending, s.seniorShares, L.sv, L.claim, t.capVal)[0];
+  return { debit, ...imPayout(debit, s.totalShares, s.buffer) };
+}
+/** JuniorWithdraw on this state (`handleJuniorWithdraw`): the debit is the amount asked for (the program refuses more than the settled junior, 1076) */
+export const juniorPayout = (s: PayoutState, amount: bigint): Payout => ({ debit: amount, ...imPayout(amount, s.totalShares, s.buffer) });
+/** `completeExit` on a state already read. Throws when the payout on that state is 0. */
+export function completeExitOn(s: PayoutState, t: { pending: bigint; capVal: bigint }, e: TrEnv, a: CompleteExitArgs): { ix: TransactionInstruction; payout: Payout } {
+  if (t.pending === 0n) throw new Error("completeExit: this receipt has no exit request to pay out");
+  const payout = exitPayout(s, t);
+  if (payout.paid === 0n) throw new Error(payout.debit > 0n && payout.ims === 0n
+    ? `completeExit: not sent, the payout would be 0. The exit is worth ${payout.debit} atoms now, less than one InsuranceModule pool share, and the program refuses that (1077). Cancel the request or let the ticket expire: you keep the shares.`
+    : `completeExit: not sent, the payout would be 0. On the chain state just read this exit would burn the shares in your ticket (${t.pending}) and pay 0 (ledger amount ${payout.debit} atoms). Cancel the request or let the ticket expire: you keep the shares.`);
+  return { ix: completeExitUnsafe(e, a), payout };
+}
+/** `juniorWithdraw` on a state already read. Throws when the payout on that state is 0. */
+export function juniorWithdrawOn(s: PayoutState, e: TrEnv, a: JuniorWithdrawArgs): { ix: TransactionInstruction; payout: Payout } {
+  const payout = juniorPayout(s, a.amount);
+  if (payout.paid === 0n) throw new Error(`juniorWithdraw: not sent, the payout would be 0. On the chain state just read a withdrawal of ${a.amount} atoms pays 0 after the payout rounding. Ask for a larger amount, or keep the junior in the tranche.`);
+  return { ix: juniorWithdrawUnsafe(e, a), payout };
+}
+/** the pool's live Core market, or null: owned by the pool's Core, a Market, the pool's marketId (the test of `liveNav`, `marketGate` and the InsuranceModule) */
+function liveMarketOf(mi: { owner: PublicKey; data: Uint8Array } | null, pool: ReturnType<typeof parseInsPool>): ReturnType<typeof parseMarket> | null {
+  try { if (mi && mi.owner.equals(pool.percolatorProgram)) { const m = parseMarket(Buffer.from(mi.data)); return m.marketId === pool.marketId ? m : null; } } catch { return null; }
+  return null;
+}
+/** Read the payout state in one RPC call (so from one slot), and `receipt` with it. Throws when an account is missing or is not the cfg's own. */
+async function readPayoutState(conn: Connection, e: TrEnv, receipt?: PublicKey): Promise<{ s: PayoutState; rec: ReturnType<typeof parseTrReceipt> | null }> {
+  const [ci, pi, mi, ii, ri] = await conn.getMultipleAccountsInfo([e.cfg, e.pool, e.market, e.imReceipt, ...(receipt ? [receipt] : [])], "confirmed");
+  if (!ci || !pi || !ii) throw new Error("payout check: the tranche cfg, its pool or its InsuranceModule receipt is missing");
+  const c = parseTrCfg(Buffer.from(ci.data));
+  if (!c.pool.equals(e.pool) || !c.market.equals(e.market) || !c.imReceipt.equals(e.imReceipt)) throw new Error("payout check: the pool, market or InsuranceModule receipt is not the one in the tranche cfg");
+  const pool = parseInsPool(Buffer.from(pi.data)), m = liveMarketOf(mi, pool), ib = Buffer.from(ii.data);
+  const s: PayoutState = { led: { sv: c.sv, claim: c.claim, jv: c.jv, jclaim: c.jclaim }, hasSenior: hasRealSenior(c.seniorShares), seniorShares: c.seniorShares, gBps: c.seniorGainBps,
+    imShares: ib.readUInt32LE(0) !== 0 ? parseModuleInsReceipt(ib).shares : 0n, totalShares: pool.totalShares, buffer: m ? m.buffer : 0n };
+  if (!receipt) return { s, rec: null };
+  if (!ri) throw new Error("payout check: the staker receipt is missing");
+  const rec = parseTrReceipt(Buffer.from(ri.data));
+  if (!rec.cfg.equals(e.cfg)) throw new Error("payout check: the receipt is for another tranche");
+  return { s, rec };
+}
+/** Op 5 CompleteExit for apps: reads the chain, works out the payout as the program does (settle, cap, InsuranceModule rounding) and throws when it is 0.
+ *  LIMITS: it speaks for the state read here. A change that lands between this read and the completion (a charge, or an earlier instruction of the same
+ *  transaction) can still make the payout 0, because the program has no minimum payout; so build it right before sending. Another client may not check.
+ *  Ticket slots, freezes and the other refusals are left to the program: docs/btranche-design.md section 8.1 (EXIT-LIVENESS). */
+export async function completeExit(conn: Connection, e: TrEnv, a: CompleteExitArgs): Promise<TransactionInstruction> {
+  const { s, rec } = await readPayoutState(conn, e, a.receipt);
+  return completeExitOn(s, rec!, e, a).ix;
+}
+/** Op 7 JuniorWithdraw for apps: the same check as `completeExit`, with the same limits. */
+export async function juniorWithdraw(conn: Connection, e: TrEnv, a: JuniorWithdrawArgs): Promise<TransactionInstruction> {
+  return juniorWithdrawOn((await readPayoutState(conn, e)).s, e, a).ix;
+}
+
 /** read-only view: cfg + the live NAV from IM + Core, and whether the books are in sync with it */
 export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   const cfgI = await conn.getAccountInfo(cfgKey, "confirmed"); if (!cfgI) throw new Error("tranche cfg missing");
@@ -356,7 +427,7 @@ export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): s
                 : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. If you miss that window you make a new request and wait ${c.exitDelay} slots again.`,
     `Your exit pays the smaller of two amounts, each rounded down to the atom, less the payout rounding stated below. The first is the value when it lands: the shares in your ticket times the recorded senior value (sv) divided by the senior shares, after the program settles the buffer (the senior shares include the 1000 dead shares). The second is the cap, fixed when you requested: the same shares times the recorded senior claim (claim) divided by the senior shares, after the settle of that request. The program stores the cap in your receipt (capVal) and claim in the tranche account: read them there, do not work them out from past losses and gains.`,
     `Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share (1077; a donation to the buffer by a third party can raise that floor), the ticket is early (1071) or expired (1080), the pool or Core refuses the withdraw, the token program refuses the transfer, or a settle gain would take a claim past 2^64 - 1. Your shares and the books stay as they were.`,
-    `An amount of 0 is not one of those refusals: a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is 0 when one of the two amounts rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion sets no minimum payout, so a loss that is charged first can make the amount 0. Check both amounts before you send it: if one of them is 0, cancel the request or let the ticket expire, and you keep the shares.`,
+    `An amount of 0 is not one of those refusals: a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is 0 when one of the two amounts rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion sets no minimum payout, so a loss that is charged first can make the amount 0. This client works out the payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that would pay 0; a junior withdrawal gets the same check. The check does not see a loss or another change that lands after that read, and another client may not make it. If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.`,
     `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge that lands after it does not change what you were paid. When the tranche's part of a charge is LARGER than the junior at the time of the charge (stored now, less the announced releases: ${U(kept)}), the senior value pays the rest. A staker whose exit completes before such a charge escapes at most their pro-rata share of that rest plus 1 atom, both taken as if they had stayed (and before the payout rounding), and the last stakers to stay can lose everything. Example (no direct InsuranceModule depositors, dead shares left out): stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
     `A deposit that is not a re-seed is priced at the value Core has charged: the recorded senior value divided by the senior shares, after the program settles the buffer. A loss already visible on chain that Core has not yet charged is not in the price: when Core charges it, the ledger takes it from the junior first (scope: docs/btranche-design.md section 8.1, STAKER-RISK) and spreads the part the junior does not cover over the senior shares, yours included.`,
     v7

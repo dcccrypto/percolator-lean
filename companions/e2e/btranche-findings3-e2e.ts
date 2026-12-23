@@ -181,7 +181,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
   /** creator junior exit of `amount` now: v4 one JuniorWithdraw; v1-v3 JuniorRequest, wait to its unlock, JuniorComplete */
   const juniorOut = async (amount: bigint, o2: { requested?: boolean } = {}) => {
     const t0 = await tokBal(tok.creator);
-    if (V4) { const c = await attempt([juniorWithdraw(env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { req: c, done: c, paid: (await tokBal(tok.creator)) - t0 }; }
+    if (V4) { const c = await attempt([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { req: c, done: c, paid: (await tokBal(tok.creator)) - t0 }; }
     const req = o2.requested ? null : await attempt([jreqIx(env, { owner: creator.publicKey, amount })], [creator]);
     let done: number | null = -3;
     if (req === null) { await waitSlot(cfgOf(await acct(env.cfg)).jUnlock); done = await attempt([juniorCompleteV3(env, { owner: creator.publicKey, destToken: tok.creator })], [creator]); }
@@ -200,13 +200,13 @@ async function seniorOut(w: W, who: "alice" | "bob", shares: bigint) {
   if (req !== null) return { req, done: -3 as number | null, paid: 0n };
   await waitSlot(recOf(await acct(rec.kp.publicKey)).unlock);
   const t0 = await tokBal(tok);
-  const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
+  const done = await attempt([await completeExit(conn, w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { req, done, paid: (await tokBal(tok)) - t0 };
 }
 async function completeNow(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB, kp = who === "alice" ? w.alice : w.bob, tok = who === "alice" ? w.tok.alice : w.tok.bob;
   const t0 = await tokBal(tok);
-  const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
+  const done = await attempt([await completeExit(conn, w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
 /** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
@@ -239,7 +239,7 @@ async function main() {
     let pre: number | null = null;
     if (!V4) { pre = await attempt([jreqIx(w.env, { owner: w.creator.publicKey, amount: ask })], [w.creator]);
       if (pre === null) await waitSlot(cfgOf(await acct(w.env.cfg)).jUnlock + (ABI === 1 ? 2n : PARAMS.exitWindow + 2n)); }   // matured and held
-    else pre = await attempt([juniorWithdraw(w.env, { owner: w.creator.publicKey, destToken: w.tok.creator, amount: ask })], [w.creator]);
+    else pre = await attempt([await juniorWithdraw(conn, w.env, { owner: w.creator.publicKey, destToken: w.tok.creator, amount: ask })], [w.creator]);
     const vis = await w.pushPrice(113_000_000n);
     const o = V4 ? await w.juniorOut(ask) : await (async () => { const t0 = await tokBal(w.tok.creator);
       const done = pre === null ? await attempt([juniorCompleteV3(w.env, { owner: w.creator.publicKey, destToken: w.tok.creator })], [w.creator]) : -3; return { req: pre, done, paid: (await tokBal(w.tok.creator)) - t0 }; })();
@@ -430,7 +430,7 @@ async function main() {
     const o = await seniorOut(w, "alice", ra.shares);
     check("r3-2.exit-completes-with-50-open-portfolios", m.activeLegs >= 50n && o.req === null && o.done === null && o.paid > 0n,
       `activeLegs ${m.activeLegs}; alice RequestExit ${show(o.req)}, CompleteExit ${show(o.done)}${ABI === 3 ? " (the v3 client appends the whole sweep: the tx is too large)" : ""}, paid ${U(o.paid)}`);
-    if (ABI === 3 && o.done !== null) { const c = await attemptRaw([completeExit(w.env, { receipt: w.recA.kp.publicKey, owner: w.alice.publicKey, destToken: w.tok.alice })], [w.alice]);
+    if (ABI === 3 && o.done !== null) { const c = await attemptRaw([await completeExit(conn, w.env, { receipt: w.recA.kp.publicKey, owner: w.alice.publicKey, destToken: w.tok.alice })], [w.alice]);
       console.log(`  r3-2: CompleteExit without the sweep on e7d25e30: ${show(c)} (${BERR3.sweepIncomplete} = sweepIncomplete)`); }
   });
 

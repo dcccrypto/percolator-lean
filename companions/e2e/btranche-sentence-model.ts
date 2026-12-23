@@ -1,7 +1,7 @@
 /**
  * Integer model of the BufferTranche arithmetic, and the properties that the user sentences of client/btranche.ts (`trancheDisclosure`) and
  * docs/btranche-known-limits.md state (council lean-checklist-buffertranche-r2: sentences written from one state were false in another one).
- * Used by rows u31-u39 of e2e/btranche-client-unit.ts; ci/btranche-sentences.tsv maps each sentence to the property ids below.
+ * Used by rows u31-u41 of e2e/btranche-client-unit.ts; ci/btranche-sentences.tsv maps each sentence to the property ids below.
  *
  * The model is written from Companions/BufferTranche.lean (applySettle, exitIm, handleCompleteExit, handleRequestExit, handleDepositSenior,
  * handleJuniorWithdraw) and the InsuranceModule kind-1 deposit / withdraw, checks in program order. It does not import the client. It is a hand
@@ -148,6 +148,7 @@ export const PROPS: Record<string, string> = {
   "dep-first-code": "the code of a refused deposit is one of the rules that apply to it",
   "dep-credit": "the credit is at most the amount and short of it by less than buffer / pool shares + 1",
   "last-exit": "with just the dead shares left a deposit is a re-seed at senior value 0 and else is priced at the dead shares' value, not refused 1081 or 1075",
+  "client-guard": "the app client's builders (completeExit, juniorWithdraw) return an instruction for a ticket or an amount whose payout in this model is above 0, and throw for one whose payout is 0 or that the program refuses with 1077 (filled by row u41, which runs the client on the states of the histories)",
   "junior-locked": "with real stakers and the gate OPEN a junior withdrawal is refused",
   "junior-final": "on a final market the junior leaves with no notice; with no real staker left the dead shares' value goes with it",
   "junior-notice": "on a market that is not final a junior withdrawal needs a usable notice that covers it",
@@ -190,7 +191,9 @@ export function settlingOps(lean: string): { settles: string[]; not: string[] } 
   return { settles: out.settles.sort(), not: out.not.sort() };
 }
 
-export function run(lean: string): Record<string, Tally> {
+/** `visit` sees each state of the histories (row u41 runs the client on them; this file does not import the client) */
+export type Visit = (h: Hist, e: Env) => void;
+export function run(lean: string, visit: Visit = () => {}): Record<string, Tally> {
   const t: Record<string, Tally> = {}; for (const k of [...Object.keys(PROPS), ...Object.keys(WRONG), "reader"]) t[k] = { n: 0, bad: 0, first: "" };
   const say = (id: string, holds: boolean, ctx: () => unknown) => { const x = t[id]; x.n++; if (!holds && x.bad++ === 0) x.first = show(ctx()); };
   const dead = 1n, W = 2n, books: Omit<Books, "ss">[] = [];
@@ -305,7 +308,7 @@ export function run(lean: string): Record<string, Tally> {
     say("dep-price", r.lands ? r.credit === a && !worthLess && m > 0n && a - (r.minted * sv) / ss <= (a + 9_999n) / 10_000n : m === 0n ? r.code === 1074 : r.code === 1090 && worthLess, ctx);
     if (a * ss >= 10_000n * sv) say("dep-threshold", r.lands, ctx); else if (m > 0n) below[r.lands ? 0 : 1]++; }
   say("dep-threshold", below[0] > 0 && below[1] > 0, () => below);
-  histories(say); say("gain-price", t["w-price"].bad > 0 && t["w-price"].bad < t["w-price"].n, () => "a gain always or never raises the price");
+  histories(say, visit); say("gain-price", t["w-price"].bad > 0 && t["w-price"].bad < t["w-price"].n, () => "a gain always or never raises the price");
   for (const T of range(2, 14)) for (let r = 1n; r < T; r++) for (const B of range(1, 14)) for (const a of range(1, 14)) { const m = (a * T) / B; if (m === 0n) continue;
     const credit = nav({ r: r + m, T: T + m, B: B + a, live: true, active: true }) - nav({ r, T, B, live: true, active: true }); say("dep-credit", credit <= a && (a - credit) * T < B + T, () => ({ r, T, B, a, credit })); }
 
@@ -388,21 +391,21 @@ function sentencesHold(h: Hist, e: Env, probe: bigint[], say: Say) {
 }
 /** Every history up to `depth` operations after three openings, small numbers and 1 dead share; then seeded random ones with the program's constants. Returns the counts row u40 prints. */
 export const HIST = { small: 0, real: 0, exits: 0, alone: 0 };
-export function histories(say: Say, depth = 5) {
+export function histories(say: Say, visit: Visit, depth = 5) {
   Object.assign(HIST, { small: 0, real: 0, exits: 0, alone: 0 }); const count = (h: Hist) => { if (h.exits) HIST.exits++; if (h.alone) HIST.alone++; };
   const e: Env = { g: 5_000n, dead: 1n, max: U64 }, go = (ops: Op[], env: Env) => ops.reduce<Hist>((h, o) => { const n = step(h, o, env); if (!n) throw new Error(`opening refused: ${h.path} ${o}`); return n; }, birth());
   const OPS: Op[] = [["chg", 4n], ["chg", 9n], ["gain", 3n], ["gain", 9n], ["sync"], ["req", 0n, 0], ["req", 2n, 1], ["comp", 0n, 0], ["comp", 0n, 1], ["dep", 3n, 2], ["jun", 4n], ["in", 5n], ["out", 5n], ["final"], ["jw"]];
   const seen = new Set<string>(), key = (h: Hist) => [h.b.sv, h.b.claim, h.b.jv, h.b.jclaim, h.b.ss, h.p.r, h.p.T, h.p.B, h.p.active, h.F, h.U, h.final, h.exits > 0, h.alone, ...h.t.flatMap((t) => [t.shares, t.x, t.cap])].join();
   let level: Hist[] = [go([["jun", 5n], ["dep", 5n, 0], ["dep", 4n, 1]], e), go([["in", 7n], ["jun", 4n], ["dep", 5n, 0], ["dep", 4n, 1]], e), go([["jun", 3n], ["dep", 5n, 0]], e)];
   for (let d = 0; d <= depth; d++) { const next: Hist[] = [];
-    for (const h of level) { HIST.small++; count(h); sentencesHold(h, e, [1n, 4n, 9n], say); if (d < depth) for (const o of OPS) { const n = step(h, o, e); if (!n) continue; const k = key(n); if (!seen.has(k)) { seen.add(k); next.push(n); } } }
+    for (const h of level) { HIST.small++; count(h); visit(h, e); sentencesHold(h, e, [1n, 4n, 9n], say); if (d < depth) for (const o of OPS) { const n = step(h, o, e); if (!n) continue; const k = key(n); if (!seen.has(k)) { seen.add(k); next.push(n); } } }
     level = next; }
   // the program's constants: 1000 dead shares, 6 decimals, 14 operations each; a fixed seed, so a run repeats
   let seed = 20261223n; const rnd = (n: number) => { seed = (seed * 6364136223846793005n + 1442695040888963407n) & U64; return Number((seed >> 33n) % BigInt(n)); }, M = 1_000_000n, amt = () => BigInt(1 + rnd(60)) * M + BigInt(rnd(1000));
   for (let i = 0; i < 700; i++) { const env: Env = { ...REAL, g: [0n, 2_000n, 8_000n, 10_000n][rnd(4)] };
     let h = go([...(rnd(2) ? [["in", amt()] as Op] : []), ["jun", 40n * M + amt()], ["dep", 10n * M + amt(), 0], ["dep", 10n * M + amt(), 1]], env);
     for (let j = 0; j < 14; j++) { const w = rnd(3), o: Op = ([["chg", amt()], ["chg", amt() * 2n], ["gain", amt()], ["sync"], ["req", 0n, w], ["req", amt(), w], ["comp", 0n, w], ["comp", 0n, rnd(3)], ["dep", amt(), w], ["jun", amt()], ["in", amt()], ["out", amt()], ["comp", 0n, w], [rnd(8) ? "sync" : "final"], ["jw"]] as Op[])[rnd(15)];
-      const n = step(h, o, env); if (!n) continue; h = n; HIST.real++; count(h); sentencesHold(h, env, [1n, 1_234_567n, 45n * M], say); } }
+      const n = step(h, o, env); if (!n) continue; h = n; HIST.real++; count(h); visit(h, env); sentencesHold(h, env, [1n, 1_234_567n, 45n * M], say); } }
 }
 /** the council's case (r3 finding 1): stakers 50 + 50, junior 20, a charge of 60, A exits, B requests, a gain of 70, B completes. By the old sentence B's cap would be `bySentence`. */
 export function finding1() {

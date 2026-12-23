@@ -33,9 +33,9 @@ import {
 import { MOCK_PUSH, pushFeedOf, initLauncherV7, activateV7, V7_MAX_STALENESS, V7_MAX_FEED_AGE, V7_MAX_CONF_BPS } from "./btranche-world.js";
 import {
   BT_CFG_SIZE, BT_REC_SIZE, BT_DEAD_SHARES, BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, cancelExit,
-  completeExit, juniorWithdraw, juniorNotice, GATE, closeReceipt, parseTrCfg, parseTrReceipt, settle, seniorMint, seniorRedeem, claimOut,
+  completeExit, completeExitUnsafe, juniorWithdraw, juniorWithdrawUnsafe, juniorNotice, GATE, closeReceipt, parseTrCfg, parseTrReceipt, settle, seniorMint, seniorRedeem, claimOut,
   liveNavOf, type TrEnv, type Led, initPins, derivePinsPda, parsePins, seniorExit, juniorExit, hasRealSenior, verifyTranche, readTranche,
-  quoteStakerDeposit, stakerDeposit, juniorKept,
+  quoteStakerDeposit, stakerDeposit, juniorKept, exitPayout, type PayoutState,
 } from "../client/btranche.js";
 import { trancheVerifyAccounts } from "../client/btranche.js";
 
@@ -374,7 +374,7 @@ async function main() {
 
   // ---------------- X: exit tickets (v2: settled at request, value snapshot, expiry window)
   const st0 = await snap(); const ra0 = parseTrReceipt(await acct(recA.kp.publicKey)); void st0;
-  await expectFail("X0.complete-nothing-pending", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.nothingPending, "CompleteExit without a ticket");
+  await expectFail("X0.complete-nothing-pending", [completeExitUnsafe(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.nothingPending, "CompleteExit without a ticket");
   await expectFail("X1.request-too-many", [requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares + 1n })], [alice], BERR.insufficient, "more shares than alice owns");
   await expectFail("X1.request-wrong-owner", [requestExit(env, { receipt: recA.kp.publicKey, owner: bob.publicKey, shares: 1n })], [bob], BERR.notOwner, "bob requests on alice's receipt");
   await expectFail("X1.request-foreign-pool", [requestExit({ ...env, pool: L2.pool }, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.pinMismatch, "request with another market's pool (the snapshot must use the pinned NAV)");
@@ -384,16 +384,27 @@ async function main() {
     check("X2.ticket-open", ra1.pending === ra0.shares && ra1.shares === ra0.shares && ra1.capVal === capExp && ra1.unlock >= reqSlot - 3n + PARAMS.exitDelay && ra1.unlock <= reqSlot + PARAMS.exitDelay + 40n,
       `alice ticket for ${ra1.pending} shares, cap = claim share at request ${U(ra1.capVal)} (model ${U(capExp)}; value ${U(seniorRedeem(ra0.shares, c1.seniorShares, c1.sv))}, senior deficit ${U(c1.claim - c1.sv)}), unlock slot ${ra1.unlock} (~ request ${reqSlot} + ${PARAMS.exitDelay}); shares NOT burned (${ra1.shares}): still exposed`); }
   await expectFail("X3.second-ticket", [requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.exitPending, "one live ticket per receipt");
-  await expectFail("X4.complete-before-delay", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.timerActive, "ticket not matured");
+  await expectFail("X4.complete-before-delay", [await completeExit(conn, env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.timerActive, "ticket not matured");
   // v2 (council r1 #2): a matured ticket cannot be held as a standing option
   await waitSlot(ra1.unlock + PARAMS.exitWindow + 2n);
-  await expectFail("X4.held-ticket-expired", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.ticketExpired,
+  await expectFail("X4.held-ticket-expired", [await completeExit(conn, env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.ticketExpired,
     `ticket matured at slot ${ra1.unlock} and was held past the ${PARAMS.exitWindow}-slot window (now ${await slotNow()})`);
   await send([requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1_000_000n })], [alice]);
   { const rr = parseTrReceipt(await acct(recA.kp.publicKey)), now = await slotNow();
     check("X4.expired-ticket-replaced", rr.pending === 1_000_000n && rr.unlock + 3n >= now + PARAMS.exitDelay, `a new request replaces the expired ticket and needs the full delay again (unlock ${rr.unlock}, now ${now})`); }
   await send([cancelExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey })], [alice]);
   { const rr = parseTrReceipt(await acct(recA.kp.publicKey)); check("X5.cancel", rr.pending === 0n && rr.capVal === 0n, "CancelExit clears the ticket and its value snapshot"); }
+  // the client's payout check on the chain state (no program change): a ticket that would pay 0 is not built, the next larger one that pays is; the refused ticket is cancelled and alice keeps her shares
+  { const s1 = await snap(), st: PayoutState = { led: s1.led, hasSenior: hasRealSenior(s1.cfg.seniorShares), seniorShares: s1.cfg.seniorShares, gBps: 8000n, imShares: s1.rec!.shares, totalShares: s1.pool.totalShares, buffer: s1.mkt.buffer };
+    const paidFor = (x: bigint) => exitPayout(st, { pending: x, capVal: claimOut(x, s1.cfg.seniorShares, s1.cfg.claim) }).paid;
+    let x1 = 1n; while (paidFor(x1) === 0n && x1 < 1_000n) x1++;
+    const ticket = async (x: bigint) => { await send([requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: x })], [alice]);
+      let msg = ""; try { await completeExit(conn, env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok }); } catch (e: any) { msg = `${e?.message ?? e}`; }
+      await send([cancelExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey })], [alice]); return msg; };
+    const no = await ticket(x1 - 1n), yes = await ticket(x1), kept = parseTrReceipt(await acct(recA.kp.publicKey));
+    check("X5b.client-refuses-payout-0", x1 > 1n && paidFor(x1 - 1n) === 0n && no.includes("the payout would be 0") && kept.shares === ra0.shares && kept.pending === 0n,
+      `ticket of ${x1 - 1n} share(s): completeExit throws "${no}"; cancelled, alice keeps ${kept.shares} shares`);
+    check("X5b.client-builds-when-it-pays", paidFor(x1) >= 1n && yes === "", `ticket of ${x1} shares: the payout is ${paidFor(x1)} atom(s), completeExit returns the instruction${yes ? ` (threw: ${yes})` : ""}`); }
   await send([requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
   const pend = parseTrReceipt(await acct(recA.kp.publicKey));
   // a gain while the ticket is pending: alice does not get it (her exit is capped at the value at request); the stayers do
@@ -404,7 +415,7 @@ async function main() {
     const live = seniorRedeem(x, pre.cfg.seniorShares, settled.sv);
     const [outVal, sv2, cl2] = seniorExit(x, pre.cfg.seniorShares, settled.sv, settled.claim, pend.capVal);
     const ims = (outVal * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
-    await send([completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice]);
+    await send([await completeExit(conn, env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice]);
     const post = await snap(); const paid = (await tokBal(aliceTok)) - preAliceTok;
     check("X6.alice-exit-capped", outVal === (live < pend.capVal ? live : pend.capVal) && outVal <= pend.capVal && paid === imPay && paid <= outVal && parseTrReceipt(await acct(recA.kp.publicKey)).shares === 0n && post.stagingBal === 0n,
       `alice redeemed ${x} shares: live value ${U(live)} (with the 3.0 donation that arrived while she was pending: it restores the deficit her shares carried) vs cap = claim share at request ${U(pend.capVal)}; paid min = ${U(outVal)} -> IM paid ${U(paid)} (model ${U(imPay)}); never above the claim at request (v3, r2 #6)`);
@@ -427,21 +438,21 @@ async function main() {
   // v4: the junior is a bond while Core can still charge the buffer (gateCode, theorems gate_open_iff / junior_withdraw_gated)
   { const m = parseMarket(await acct(MKT)); const t = await readTranche(conn, env.cfg);
     check("K2.market-open", t.gate === GATE.open && t.juniorWithdrawable === 0n, `after both liquidations: oiLong ${m.oiLong} oiShort ${m.oiShort} rawBasisLong ${m.rawBasisLong} rawBasisShort ${m.rawBasisShort} activeLegs ${m.activeLegs}, status ${m.statusName}: gate OPEN (carol's long leg can still be charged), client withdrawable ${t.juniorWithdrawable}`); }
-  await expectFail("K2.junior-withdraw-open-refused", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.juniorLocked,
+  await expectFail("K2.junior-withdraw-open-refused", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.juniorLocked,
     "the creator takes 1.0 of the junior while a leg of the market is still open (refused before any write)");
-  await expectFail("K2.junior-withdraw-open-stranger", [juniorWithdraw(env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], BERR.juniorLocked, "a stranger: the gate runs first");
-  await expectFail("K2.junior-withdraw-foreign-flat-market", [juniorWithdraw({ ...env, market: L2.mkt }, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.pinMismatch,
+  await expectFail("K2.junior-withdraw-open-stranger", [await juniorWithdraw(conn, env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], BERR.juniorLocked, "a stranger: the gate runs first");
+  await expectFail("K2.junior-withdraw-foreign-flat-market", [juniorWithdrawUnsafe({ ...env, market: L2.mkt }, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.pinMismatch,
     "the creator passes another launched market that IS flat (never traded) in the market slot to dodge the gate: the gate reads only the cfg's own market");
-  await expectFail("K2.junior-withdraw-foreign-pool", [juniorWithdraw({ ...env, pool: L2.pool }, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.pinMismatch, "another market's IM pool in the pool slot");
+  await expectFail("K2.junior-withdraw-foreign-pool", [juniorWithdrawUnsafe({ ...env, pool: L2.pool }, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.pinMismatch, "another market's IM pool in the pool slot");
   // ClearDeadLeg (permissionless, Core) closes carol's dead long leg: the market is now flat, nothing left that Core could charge
   await send([clearDeadLeg(P, { dex: DEX, market: MKT, portfolio: pCarol.kp.publicKey })], []);
   { const m = parseMarket(await acct(MKT)); const t = await readTranche(conn, env.cfg);
     check("K3.market-flat", t.gate === GATE.flat && (V5 ? t.juniorWithdrawable === 0n : t.juniorWithdrawable > 0n && t.juniorWithdrawable < jv1),
       `ClearDeadLeg(carol): oi ${m.oiLong}/${m.oiShort} rawBasis ${m.rawBasisLong}/${m.rawBasisShort} activeLegs ${m.activeLegs}: gate FLAT; client withdrawable ${U(t.juniorWithdrawable)} of jv ${U(jv1)} (keeps 20% of sv ${U(sv1)})`); }
-  await expectFail("K4.junior-withdraw-wrong-owner", [juniorWithdraw(env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], V6 ? BERR.noticeRequired : BERR.notJuniorOwner, V6 ? "flat market, no notice: a stranger signing as the junior owner is refused (v6: the notice check comes first)" : "flat market: a stranger signs as the junior owner");
+  await expectFail("K4.junior-withdraw-wrong-owner", [await juniorWithdraw(conn, env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], V6 ? BERR.noticeRequired : BERR.notJuniorOwner, V6 ? "flat market, no notice: a stranger signing as the junior owner is refused (v6: the notice check comes first)" : "flat market: a stranger signs as the junior owner");
   const keep = (sv1 * 2000n + 9_999n) / 10_000n, amt = jv1 > keep ? jv1 - keep : 0n;
   if (V5) { // council r4-5: the notice rows (design section 7.1 and 7.2)
-    await expectFail("K4.v5-no-notice", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator], BERR.noticeRequired,
+    await expectFail("K4.v5-no-notice", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator], BERR.noticeRequired,
       `flat market, bob in: even the excess ${U(amt)} above the cushion needs a matured JuniorNotice`);
     await expectFail("K4.v5-notice-stranger", [juniorNotice(BT, env.cfg, { owner: stranger.publicKey, amount: jv1 })], [stranger], BERR.notJuniorOwner, "only the junior owner can post a notice");
     const s0 = await slotNow(); await send([juniorNotice(BT, env.cfg, { owner: creator.publicKey, amount: jv1 })], [creator]);
@@ -449,17 +460,17 @@ async function main() {
     const wait = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
     check("K4.v5-notice", c.jPending === jv1 && c.jUnlock >= s0 + wait && c.jUnlock <= s0 + wait + 40n,
       `JuniorNotice ${U(jv1)}: usable from slot ${c.jUnlock} (= notice ~${s0} + ${V6 ? "2*" : ""}exitDelay ${PARAMS.exitDelay} + ${V6 ? "2*" : ""}exitWindow ${PARAMS.exitWindow}): a staker who requests within exitDelay + exitWindow slots can complete first`);
-    await expectFail("K4.v5-notice-not-matured", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator], BERR.noticeRequired, "before jUnlock");
+    await expectFail("K4.v5-notice-not-matured", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator], BERR.noticeRequired, "before jUnlock");
     await waitSlot(c.jUnlock); }
-  await expectFail("K4.junior-withdraw-breaks-cushion", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 })], [creator], BERR.ratioBreached,
+  await expectFail("K4.junior-withdraw-breaks-cushion", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 })], [creator], BERR.ratioBreached,
     `flat market: the whole junior ${U(jv1)} while bob (sv ${U(sv1)}) is in: the cushion stays`);
-  await expectFail("K4.junior-withdraw-more-than-jv", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 + 1n })], [creator], V6 ? BERR.noticeRequired : BERR.insufficient, V6 ? "more than the junior value (and than the notice)" : "more than the junior value");
-  if (V6) await expectFail("K4.v6-wrong-owner-with-notice", [juniorWithdraw(env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "matured notice: a stranger signing as the junior owner");
-  await expectFail("K4.junior-withdraw-zero", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: 0n })], [creator], BERR.badParams, "amount 0");
+  await expectFail("K4.junior-withdraw-more-than-jv", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 + 1n })], [creator], V6 ? BERR.noticeRequired : BERR.insufficient, V6 ? "more than the junior value (and than the notice)" : "more than the junior value");
+  if (V6) await expectFail("K4.v6-wrong-owner-with-notice", [await juniorWithdraw(conn, env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "matured notice: a stranger signing as the junior owner");
+  await expectFail("K4.junior-withdraw-zero", [juniorWithdrawUnsafe(env, { owner: creator.publicKey, destToken: creatorTok, amount: 0n })], [creator], BERR.badParams, "amount 0");
   check("K5.partial-amount", amt > 0n && amt === (await readTranche(conn, env.cfg)).juniorWithdrawable, `junior ${U(jv1)} may take ${U(amt)} and keep ${U(keep)} (= ceil(20% of senior ${U(sv1)}))`);
   { const pre = await snap(), tokPre = await tokBal(creatorTok);
     const ims = (amt * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
-    await send([juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator]);
+    await send([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator]);
     const post = await snap(), paid = (await tokBal(creatorTok)) - tokPre;
     const [, jv2, jc2] = juniorExit(amt, pre.cfg.jv, pre.cfg.jclaim, V5 ? 5 : 4);
     const expJ = settle(hasRealSenior(pre.cfg.seniorShares), 8000n, { sv: pre.cfg.sv, claim: pre.cfg.claim, jv: jv2, jclaim: jc2 }, post.V);
@@ -478,7 +489,7 @@ async function main() {
     const tq = { dex: DEX, market: MKT, longPortfolio: pG.kp.publicKey, longOwner: gina.publicKey, shortPortfolio: pH.kp.publicKey, shortOwner: hank.publicKey, qty: 1_000_000n };
     await send([trade(P, { ...tq, mode: TRADE_MODE.OPEN })], [gina, hank]);
     check("K7a.reopened", (await readTranche(conn, env.cfg)).gate === GATE.open, "gina long 1 / hank short 1: gate OPEN again");
-    await expectFail("K7a.reopened-junior-locked", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.juniorLocked, "a position is open again: the junior is locked again");
+    await expectFail("K7a.reopened-junior-locked", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.juniorLocked, "a position is open again: the junior is locked again");
     await send([tradeClose(P, tq)], [gina, hank]);
     const m = parseMarket(await acct(MKT));
     check("K7b.closed-flat-again", (await readTranche(conn, env.cfg)).gate === GATE.flat, `both close: oi ${m.oiLong}/${m.oiShort} rawBasis ${m.rawBasisLong}/${m.rawBasisShort} activeLegs ${m.activeLegs}: gate FLAT`); }
@@ -487,7 +498,7 @@ async function main() {
   const rb0 = parseTrReceipt(await acct(recB.kp.publicKey));
   await send([requestExit(env, { receipt: recB.kp.publicKey, owner: bob.publicKey, shares: rb0.shares })], [bob]);
   await waitSlot(parseTrReceipt(await acct(recB.kp.publicKey)).unlock);
-  { const preBobTok = await tokBal(bobTok); await send([completeExit(env, { receipt: recB.kp.publicKey, owner: bob.publicKey, destToken: bobTok })], [bob]);
+  { const preBobTok = await tokBal(bobTok); await send([await completeExit(conn, env, { receipt: recB.kp.publicKey, owner: bob.publicKey, destToken: bobTok })], [bob]);
     const post = await snap(); const paid = (await tokBal(bobTok)) - preBobTok;
     check("X9.bob-exit", paid > 0n && post.cfg.seniorShares === BT_DEAD_SHARES && parseTrReceipt(await acct(recB.kp.publicKey)).shares === 0n, `bob redeemed ${rb0.shares} shares for ${U(paid)}; only the ${BT_DEAD_SHARES} dead shares remain (senior value ${post.cfg.sv} atoms)`); }
   await send([closeReceipt(BT, { receipt: recB.kp.publicKey, owner: bob.publicKey })], [bob]);
@@ -502,11 +513,11 @@ async function main() {
       `donation ${U(don)} (junior deficit ${U(jdef)} + 2.0) with only the dead shares left: junior +${U(post.cfg.jv - pre.cfg.jv)} (all of the NAV gain ${U(post.V - pre.V)}), dead-share sv unchanged ${post.cfg.sv}`); }
   if (V6) { // v6 (council r5 VETO): no real staker, flat market: the junior still leaves only through a matured notice
     const amt0 = (await snap()).cfg.jv;
-    await expectFail("X12.v6-no-notice", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt0 })], [creator], BERR.noticeRequired, "no real staker: an un-announced release is refused (v5 let it land at once)");
+    await expectFail("X12.v6-no-notice", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: amt0 })], [creator], BERR.noticeRequired, "no real staker: an un-announced release is refused (v5 let it land at once)");
     await send([juniorNotice(BT, env.cfg, { owner: creator.publicKey, amount: amt0 })], [creator]);
     await waitSlot(parseTrCfg(await acct(env.cfg)).jUnlock); }
   { const pre = await snap(), amt2 = pre.cfg.jv;
-    const tokPre = await tokBal(creatorTok); await send([juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt2 })], [creator]);
+    const tokPre = await tokBal(creatorTok); await send([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: amt2 })], [creator]);
     const post = await snap(), paid = (await tokBal(creatorTok)) - tokPre;
     check("X12.junior-leaves", paid > 0n && paid <= amt2 && amt2 - paid <= 2n * (pre.mkt.buffer / pre.pool.totalShares + 1n) && post.cfg.jv <= 2n * (pre.mkt.buffer / pre.pool.totalShares + 1n),
       `flat market, no real seniors left: the creator takes the whole junior in one JuniorWithdraw${V6 ? " (after its matured notice)" : ""}: asked ${U(amt2)}, paid ${U(paid)}; jv now ${post.cfg.jv} atoms (IM rounding dust), dead-share sv ${post.cfg.sv}`); }

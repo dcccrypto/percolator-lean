@@ -148,7 +148,7 @@ async function main() {
     const rel = live > t.capVal ? "above" : live === t.capVal ? "equal" : "below";
     check(`${tag}.live-${expectRel}-cap`, rel === expectRel && imPay === outVal,
       `at completion the settle gives ${showL(settled)} (NAV ${U(pre.V)}): live = x * sv / ss = ${U(live)} vs cap ${U(t.capVal)} -> ${rel}; model pays ${U(outVal)}, IM leg exact (${U(imPay)})`);
-    await sendRaw([completeExit(env, { receipt: rec_, owner: who.publicKey, destToken: destTok })], [who]);
+    await sendRaw([await completeExit(conn, env, { receipt: rec_, owner: who.publicKey, destToken: destTok })], [who]);
     const post = await snap(), paid = (await tokBal(destTok)) - preTok, recPost = parseTrReceipt(await acct(rec_));
     const want = expectRel === "above" ? t.capVal : live;
     check(`${tag}.paid-${expectRel === "above" ? "cap" : "live"}`, paid === want && outVal === want && want === (live < t.capVal ? live : t.capVal),

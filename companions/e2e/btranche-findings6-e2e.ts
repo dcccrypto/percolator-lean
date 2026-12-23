@@ -163,7 +163,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
   /** creator junior exit of `amount` now: one JuniorWithdraw */
   const juniorOut = async (amount: bigint) => {
     const t0 = await tokBal(tok.creator);
-    const c = await attempt([juniorWithdraw(env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
+    const c = await attempt([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
   };
   const gate = async () => V4 ? (await readTranche(conn, env.cfg)).gate : -1;
   return { tag, L, env, creator, alice, bob, carol, dave, erin, zed, tok, recA, recB, imRec, snap, openShort, crank, pushPrice, liquidateDave, clearCarol, windDown, resolve, juniorOut, gate,
@@ -178,13 +178,13 @@ async function seniorOut(w: W, who: "alice" | "bob", shares: bigint) {
   if (req !== null) return { req, done: -3 as number | null, paid: 0n };
   await waitSlot(recOf(await acct(rec.kp.publicKey)).unlock);
   const t0 = await tokBal(tok);
-  const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
+  const done = await attempt([await completeExit(conn, w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { req, done, paid: (await tokBal(tok)) - t0 };
 }
 async function completeNow(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB, kp = who === "alice" ? w.alice : w.bob, tok = who === "alice" ? w.tok.alice : w.tok.bob;
   const t0 = await tokBal(tok);
-  const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
+  const done = await attempt([await completeExit(conn, w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
 /** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */

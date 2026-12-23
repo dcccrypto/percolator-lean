@@ -31,7 +31,7 @@ import { MARKET_RECORD_SIZE, deriveSplitPda, launchMarket, LaunchParams } from "
 import { pushFeedOf, initLauncherV7, activateV7, V7_MAX_STALENESS, V7_MAX_FEED_AGE, V7_MAX_CONF_BPS } from "./btranche-world.js";
 import {
   BERR, deriveTranchePda, derivePinsPda, initTranche, trancheVerifyAccounts, depositSenior, depositJunior, sync,
-  requestExit, cancelExit, completeExit, juniorWithdraw, juniorNotice, closeReceipt, initPins, type TrEnv, type TrParams,
+  requestExit, cancelExit, completeExit, completeExitUnsafe, juniorWithdraw, juniorWithdrawUnsafe, juniorNotice, closeReceipt, initPins, type TrEnv, type TrParams,
 } from "../client/btranche.js";
 
 const ABI = Number(process.env.BT_ABI ?? "7");
@@ -257,7 +257,7 @@ async function main() {
   // ================= Y2 W2 before its first senior (jPending = jUnlock = 0, seniorShares = 0; now <= D + W)
   await guard("Y2", async () => {
     // 1158 `ju > 0`: with no notice (jp = ju = 0) an amount-0 withdrawal is refused there; `ju >= 0` passes 1158 and 1160 (now - 0 <= D + W) and stops at 2063
-    await row("Y2.withdraw-0-no-notice", "M069", "W2 creator withdraws 0 with no notice", juniorWithdraw(env2, { owner: creator.publicKey, destToken: tok.creator, amount: 0n }), [creator], C(BERR.noticeRequired));
+    await row("Y2.withdraw-0-no-notice", "M069", "W2 creator withdraws 0 with no notice", juniorWithdrawUnsafe(env2, { owner: creator.publicKey, destToken: tok.creator, amount: 0n }), [creator], C(BERR.noticeRequired));
     // 1787 re-seed `credit > DEAD_SHARES` at equality: a first deposit whose credit is exactly 1000 (pool price 1)
     let f = await freshRec();
     await row("Y2.reseed-credit-1000", "M268 M269", "W2 first senior deposit of 1000 atoms (credit = DEAD_SHARES)",
@@ -303,7 +303,7 @@ async function main() {
       const fake = (f: Parameters<typeof recFull>[2]) => forge(BT, recFull(env.cfg, bob.publicKey, f));
       await row("Y3.request-all-ss", "M318", `[forged] bob's receipt holds all ${ss} senior shares; he requests all`, requestExit(env, { receipt: await fake({ shares: ss }), owner: bob.publicKey, shares: ss }), [bob], null);
       await row("Y3.request-over-ss", "M319", "[forged] receipt holds seniorShares + 1; request all", requestExit(env, { receipt: await fake({ shares: ss + 1n }), owner: bob.publicKey, shares: ss + 1n }), [bob], C(BERR.birthMismatch));
-      const ce = async (f: Parameters<typeof recFull>[2]) => completeExit(env, { receipt: await fake({ unlock: N0, capVal: 1n, ...f }), owner: bob.publicKey, destToken: tok.bob });
+      const ce = async (f: Parameters<typeof recFull>[2]) => completeExitUnsafe(env, { receipt: await fake({ unlock: N0, capVal: 1n, ...f }), owner: bob.publicKey, destToken: tok.bob });
       await row("Y3.complete-over-shares", "M348", "[forged] live ticket of 1 USDC on a receipt with 0 shares", await ce({ shares: 0n, pending: 1_000_000n, capVal: 1_000_000n }), [bob], C(BERR.insufficient));
       await row("Y3.complete-all-ss", "M349", "[forged] live ticket for all seniorShares (cap 1 atom)", await ce({ shares: ss, pending: ss }), [bob], null);
       await row("Y3.complete-over-ss", "M350", "[forged] live ticket for seniorShares + 1", await ce({ shares: ss + 1n, pending: ss + 1n }), [bob], C(BERR.birthMismatch));
@@ -325,7 +325,7 @@ async function main() {
       const v = s0.v, R = s0.R, T = s0.T;
       const CFG2 = env2.cfg, MKT2 = env2.market;
       const dz = (amount: bigint) => depositSenior(env2, { receipt: RZ2, freshReceipt: false, owner: zed.publicKey, sourceToken: tok.zed, amount, minShares: 0n, minJunior: 0n });
-      const jw = (amount: bigint) => juniorWithdraw(env2, { owner: creator.publicKey, destToken: tok.creator, amount });
+      const jw = (amount: bigint) => juniorWithdrawUnsafe(env2, { owner: creator.publicKey, destToken: tok.creator, amount });
       const atCfg = (s: CfgSet, fn: () => Promise<void>, mkt?: (b: Buffer) => Buffer) => withPatch([{ key: CFG2, f: cfgWith(s) }, ...(mkt ? [{ key: MKT2, f: mkt }] : [])], fn);
 
       // 1055 the settle wrap guard [forged: seniorGainBps > 10000 is refused by checkInitParams]: a 1 USDC gain whose senior part wraps `claim + sg`
@@ -399,8 +399,8 @@ async function main() {
       }
       throw new Error(`clock did not reach ${target}`);
     };
-    const ceA = completeExit(env, { receipt: RA, owner: alice.publicKey, destToken: tok.alice });
-    const jwM = (amount: bigint) => juniorWithdraw(env, { owner: creator.publicKey, destToken: tok.creator, amount });
+    const ceA = await completeExit(conn, env, { receipt: RA, owner: alice.publicKey, destToken: tok.alice });
+    const jwM = (amount: bigint) => juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount });
     const depB = depositSenior(env, { receipt: RB, freshReceipt: false, owner: bob.publicKey, sourceToken: tok.bob, amount: 1_000_000n, minShares: 0n, minJunior: 0n });
     await guard("Y5", async () => {
       await travel(UA);
@@ -412,16 +412,16 @@ async function main() {
       await row("Y5.ticket-at-window-end", "M083", `alice completes at slot ${UA + W} = unlock + exitWindow`, ceA, [alice], null);
       await row("Y5.request-at-window-end", "M086", "alice requests a new exit at unlock + exitWindow (her ticket is still live)", requestExit(env, { receipt: RA, owner: alice.publicKey, shares: 1_000_000n }), [alice], C(BERR.exitPending));
       await travel(JU);
-      await row("Y5.notice-at-unlock", "M072", `the creator withdraws the announced 1 USDC at slot ${JU} = jUnlock`, jwM(1_000_000n), [creator], null);
-      await srow("Y5.notice-used-up", "the creator withdraws the whole notice at jUnlock", jwM(1_000_000n), [creator], [env.cfg], [
+      await row("Y5.notice-at-unlock", "M072", `the creator withdraws the announced 1 USDC at slot ${JU} = jUnlock`, await jwM(1_000_000n), [creator], null);
+      await srow("Y5.notice-used-up", "the creator withdraws the whole notice at jUnlock", await jwM(1_000_000n), [creator], [env.cfg], [
         ["jpending", "M384", ([c]) => [u64(c, CO.jPending) === 0n, `jPending ${u64(c, CO.jPending)} (want 0)`]],
         ["junlock", "M385", ([c]) => [u64(c, CO.jUnlock) === 0n, `jUnlock ${u64(c, CO.jUnlock)} (want 0)`]]]);
       await row("Y5.deposit-at-release-start", "M077 M080 M286 M076", "bob deposits 1 USDC at jUnlock (release usable)", depB, [bob], C(BERR.releaseWindow));
       await travel(JU + D + W);
-      await row("Y5.notice-at-window-end", "M073", `the creator withdraws at slot ${JU + D + W} = jUnlock + exitDelay + exitWindow`, jwM(1_000_000n), [creator], null);
+      await row("Y5.notice-at-window-end", "M073", `the creator withdraws at slot ${JU + D + W} = jUnlock + exitDelay + exitWindow`, await jwM(1_000_000n), [creator], null);
       await row("Y5.deposit-at-release-end", "M078", "bob deposits at jUnlock + exitDelay + exitWindow", depB, [bob], C(BERR.releaseWindow));
       await travel(JU + D + W + 1n);
-      await row("Y5.notice-expired", "M074", "the creator withdraws one slot after the notice expired", jwM(1_000_000n), [creator], C(BERR.noticeRequired));
+      await row("Y5.notice-expired", "M074", "the creator withdraws one slot after the notice expired", await jwM(1_000_000n), [creator], C(BERR.noticeRequired));
       await row("Y5.deposit-after-release", "M079", "bob deposits one slot after the release window", depB, [bob], null);
     });
   } finally { await rpc("surfnet_resumeClock", []); }
