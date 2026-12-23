@@ -1,6 +1,6 @@
 {
  "abi": 5,
- "custody": "BnVxgrzyfZx6s9ByAD6iAtKKNzWXsFnQcofYzu1eC52o",
+ "custody": "BjRd7UpkYpkMtTBvUZuhafXFBxHBPk7RhPDLCTGhUD9",
  "rows": [
   {
    "id": "W5.wrapper-cpi-op7-then-withdraw-refused",
@@ -20,7 +20,7 @@
   {
    "id": "M0.client-flags-seller-oracle-authority",
    "ok": true,
-   "detail": "verifyPosition before agreeing -> [leg 0: the seller is market 7GErMQvXqai2DFWQs1c8ewyp2v9Q9voFyy9R7ugSieU2's oracle authority (spec: R-7)]"
+   "detail": "verifyPosition before agreeing -> [leg 0: the seller is market AkHvAQ5yBERaWndkHxjM25tCoCtUg2pYgVYDVzaJaY6K's oracle authority (spec: R-7)]"
   },
   {
    "id": "M1.seller-oracle-move-refused",

@@ -1,5 +1,5 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-custody findings8 e2e: core HY1Mx5jnC8cDrebksUva8VGVwZLKjZPVLCARfKnUbKZW custody 5rnVn16iokcmJyutbZKjpctKBbWsTufsmXxc5KpX1Fqr client ../client/custody.js
+custody findings8 e2e: core DSuQQa25ouW54ddRbhJYZnobkfRGjJxc8MoViF4QHEQ1 custody ACjVYmT24Zms4xWHE2UC4zARRPkYETeBNMHk6JBra3LL client ../client/custody.js
 ok   RS1.each-leg-under-sum-over-refused-997: 2 legs, costs 1001, 1501 (each <= maxValueDrop 1501), sum 2502 > 1501: refused 997 (want 997)
 ok   RS2.sum-minus-1-refused-997: maxValueDrop = sum - 1 = 2501: refused 997
 ok   RS3.second-leg-alone-over-refused-997: K-drop only on leg 2 (cost 1501), maxValueDrop 1500: refused 997
