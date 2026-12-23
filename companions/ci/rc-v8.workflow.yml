@@ -1,5 +1,5 @@
 # RiskController v8 CI (dcccrypto/percolator-lean, branch feat/rc-v8; companions/ only, never main).
-# The RC alone, pinned to the release Core bp1223 (dcccrypto/percolator-lean release-src/core-406-1223 = Toly a653dcf + #236/#237 + our #406; a653dcf is round-15 mainnet bytes, includes the
+# The RC alone, pinned to the release Core bp1223 (dcccrypto/percolator-lean release-src/core-relfix-405-1223 = Toly a653dcf + #236/#237 + our #406, #389/#404, #408; a653dcf is round-15 mainnet bytes, includes the
 # #192 fix 6ad27d5). Other companions stay on d8dee78 on feat/companions-1216 and are not built here.
 # Checks: RC modules build with no sorry; every RC theorem (incl. ExitV8.solo_exit_v8) uses only standard axioms; the vendored
 # PureTradeCore (d8dee78) and the a653dcf Kernels.lean the ExitV8 transcription cites are byte-pinned; the council model grids;
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      PIN_REV: 58a18b9fb272fdb3a2b7ee167e6639537302adb9
+      PIN_REV: 505b3bd018a15c483b8c9703f45e361edb1b50ab
     steps:
       - uses: actions/checkout@v4
       - name: Release Core pin bp1223 (read-only clone; dir name kept as a653dcf)

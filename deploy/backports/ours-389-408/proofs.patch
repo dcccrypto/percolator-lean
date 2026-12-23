@@ -1,0 +1,795 @@
+diff --git a/ARCHITECTURE.md b/ARCHITECTURE.md
+index 38b4268ca..b974666f0 100644
+--- a/ARCHITECTURE.md
++++ b/ARCHITECTURE.md
+@@ -185,7 +185,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, bad-debt buffer,
+ | `4` | `updateOracle` | `oracleAuth` signer | Enforces `curSlot > lastOracleSlot`; empty markets snap directly with zero funding; non-empty markets clamp `diff·K_SCALE + fundK ≤ maxAllowed·K_SCALE` and external `(fundSign, fundK)` (`fundK` at ix+10, in `K` units = 1/10,000 price atom, so short intervals do not round to 0) to birth-frozen `maxFund8hBps` & `dtCap`, updating `kLong`/`kShort`. |
+ | `5` | `initPortfolio` | `owner` signer | Allocates & zeroes `Portfolio` (`976 B`). |
+ | `6` | `depositCollateral` | `owner` (or depositor) token authority | Transfers quote SPL tokens into `vaultPda`, increments `pfl.capital`, `Dex.totalCapital`, `Dex.vaultBalance`. |
+-| `7` | `withdrawCollateral` | `pfl.owner` signer | Enforces same-slot coherent leg freshness across all active legs and `freeCap' + totalLockedMm ≥ totalIm`; transfers SPL tokens from `vaultPda`. |
++| `7` | `withdrawCollateral` | `pfl.owner` signer | Enforces same-slot coherent leg freshness across all active legs, a price no older than `maxStaleness` in every `STATUS_ACTIVE` market of those legs (`106`), and `freeCap' + totalLockedMm ≥ totalIm`; transfers SPL tokens from `vaultPda`. |
+ | `8` | `depositInsurance` | `depositor` token authority | Permissionless transfer into `Mkt.insurance` at any time (including while `insFronted > 0`). |
+ | `9` | `withdrawInsurance` | `Mkt.insuranceAuth` signer | Withdraws up to unencumbered `Mkt.insurance` at any time (fails if `insuranceAuth == 0`). |
+ | `10` | `refreshLeg` | Permissionless (`optFlag ∈ {0, 2}`) | `optFlag = 0`: settles PnL (`allowBankrupt = false`, fails `107 insufficientMargin` on shortfall), repays `insFronted` senior on losses, realizes `posPnl` (fronted up to `maxFrontBps` while `STATUS_ACTIVE`), syncs `lockedMm` firewall. `optFlag = 2` (`probeBankrupt`): verifies `loss > posPnl + freeCap + lockedMm` without mutating balances/`entryK` and stamps `(bankruptMark = 1, lastRefreshSlot = curSlot)` so multi-bankrupt-leg portfolios never deadlock `Op 12 Liquidate` or `Op 13 ClearDeadLeg`. |
+diff --git a/AUDIT_CORE.md b/AUDIT_CORE.md
+index ef48196fa..7d946acca 100644
+--- a/AUDIT_CORE.md
++++ b/AUDIT_CORE.md
+@@ -151,19 +151,19 @@ Every internal helper of the typed core maps to compiled-execution specification
+ | `pubkeyIsZero`, `checkTokenProg`, `checkSysProg`, `checkDexVaultAndMint`, `loadOptU8`, `loadOptU64`, `checkFundingCfg`, `getClockSlot`, `zeroWordsLoop`, `checkOracleFresh` | [`Kernels.lean#L48` (`pubkeyIsZero`)](Percolator/Core/Kernels.lean#L48) | [`TypedGeneralLiveness.lean#L17` (`pubkeyIsZero_eq`)](Percolator/Verify/TypedGeneralLiveness.lean#L17), [`TypedLiqMode1.lean#L64` (`loadOptU8_pure`)](Percolator/Verify/TypedLiqMode1.lean#L64), [`TypedKernelSpecs.lean#L693` (`zeroWordsLoop_eq`)](Percolator/Verify/TypedKernelSpecs.lean#L693), [`TypedTradeWire3.lean#L237` (`checkOracleFresh_pure`)](Percolator/Verify/TypedTradeWire3.lean#L237) |
+ | `sweepResolvedDust` | [`Kernels.lean#L120` (`sweepResolvedDust`)](Percolator/Core/Kernels.lean#L120) | [`TypedKernelInvMkt.lean#L150` (`sweepResolvedDust_preserves_inv`)](Percolator/Verify/TypedKernelInvMkt.lean#L150) |
+ | `legPtrAt`, `findLegLoop`, `findEmptySlotLoop` | [`Kernels.lean#L164` (`legPtrAt`)](Percolator/Core/Kernels.lean#L164) | [`TypedKernelSpecs.lean#L247` (`legPtrAt_eq`)](Percolator/Verify/TypedKernelSpecs.lean#L247), [`TypedKernelSpecs.lean#L645` (`findLegLoop_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L645), [`TypedKernelSpecs.lean#L656` (`findEmptySlotLoop_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L656) |
+-| `mulDiv64CeilSat`, `mulDiv64Sat`, `satAddGain`, `creditSatGain` | [`Kernels.lean#L226` (`mulDiv64CeilSat`)](Percolator/Core/Kernels.lean#L226) | [`TypedKernelSpecs.lean#L404` (`mulDiv64CeilSat_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L404), [`TypedKernelSpecs.lean#L384` (`mulDiv64Sat_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L384), [`TypedKernelSpecs.lean#L1431` (`satAddGain_toNat`)](Percolator/Verify/TypedKernelSpecs.lean#L1431), [`TypedKernelSpecs.lean#L1439` (`creditSatGain_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1439) |
++| `mulDiv64CeilSat`, `mulDiv64Sat`, `satAddGain`, `creditSatGain` | [`Kernels.lean#L226` (`mulDiv64CeilSat`)](Percolator/Core/Kernels.lean#L226) | [`TypedKernelSpecs.lean#L404` (`mulDiv64CeilSat_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L404), [`TypedKernelSpecs.lean#L384` (`mulDiv64Sat_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L384), [`TypedKernelSpecs.lean#L1468` (`satAddGain_toNat`)](Percolator/Verify/TypedKernelSpecs.lean#L1468), [`TypedKernelSpecs.lean#L1476` (`creditSatGain_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1476) |
+ | `effQtyCeil`, `legCloseCap`, `adlDustMargin` | [`Kernels.lean#L238` (`effQtyCeil`)](Percolator/Core/Kernels.lean#L238) | [`TypedKernelSpecs.lean#L572` (`effQtyCeil_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L572), [`TypedKernelSpecs.lean#L577` (`legCloseCap_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L577), [`TypedKernelSpecs.lean#L455` (`adlDustMargin_toNat`)](Percolator/Verify/TypedKernelSpecs.lean#L455) |
+ | `computeMarginReq`, `computeMarginWithFloor`, `computeMarginWithAdlFloor` | [`Kernels.lean#L273` (`computeMarginReq`)](Percolator/Core/Kernels.lean#L273) | [`TypedKernelSpecs.lean#L430` (`computeMarginReq_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L430), [`TypedKernelSpecs.lean#L441` (`computeMarginWithFloor_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L441), [`TypedKernelSpecs.lean#L462` (`computeMarginWithAdlFloor_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L462) |
+-| `verifyLegFreshAgainstMkt`, `findMktInArrLoop`, `findMktInTrailLoop`, `verifyLegMktFresh`, `checkAllLegsFreshLoop`, `requirePortfolioIm` | [`Kernels.lean#L297` (`verifyLegFreshAgainstMkt`)](Percolator/Core/Kernels.lean#L297) | [`TypedKernelSpecs.lean#L809` (`verifyLegFreshAgainstMkt_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L809), [`TypedTradeAndLiqSpecs.lean#L40` (`findMktInArrLoop_pure`)](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L40), [`TypedTradeAndLiqSpecs.lean#L49` (`findMktInTrailLoop_readback`)](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L49), [`TypedTradeAndLiqSpecs.lean#L75` (`verifyLegMktFresh_spec`)](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L75), [`TypedKernelSpecs.lean#L780` (`checkAllLegsFreshLoop_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L780), [`TypedLiqMode1.lean#L39` (`requirePortfolioIm_stack`)](Percolator/Verify/TypedLiqMode1.lean#L39) |
++| `verifyLegFreshAgainstMkt`, `findMktInArrLoop`, `findMktInTrailLoop`, `verifyLegMktFresh`, `checkAllLegsFreshLoop`, `requirePortfolioIm` | [`Kernels.lean#L297` (`verifyLegFreshAgainstMkt`)](Percolator/Core/Kernels.lean#L297) | [`TypedKernelSpecs.lean#L844` (`verifyLegFreshAgainstMkt_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L844), [`TypedTradeAndLiqSpecs.lean#L40` (`findMktInArrLoop_pure`)](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L40), [`TypedTradeAndLiqSpecs.lean#L49` (`findMktInTrailLoop_readback`)](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L49), [`TypedTradeAndLiqSpecs.lean#L75` (`verifyLegMktFresh_spec`)](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L75), [`TypedKernelSpecs.lean#L780` (`checkAllLegsFreshLoop_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L780), [`TypedLiqMode1.lean#L39` (`requirePortfolioIm_stack`)](Percolator/Verify/TypedLiqMode1.lean#L39) |
+ | `findOrAllocLegSlot`, `freeLegIfEmpty`, `checkAllLegsFlatLoop` | [`Kernels.lean#L425` (`findOrAllocLegSlot`)](Percolator/Core/Kernels.lean#L425) | [`TypedTradeWire3.lean#L356` (`findOrAllocLegSlot_pres`)](Percolator/Verify/TypedTradeWire3.lean#L356), [`TypedKernelSpecs.lean#L743` (`freeLegIfEmpty_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L743), [`TypedKernelSpecs.lean#L667` (`checkAllLegsFlatLoop_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L667) |
+ | `deriveAdlU64`, `proportionalRawRedU64`, `postAdlRawAddU64`, `proportionalOiForRawU64`, `legEffectiveQty` | [`Kernels.lean#L485` (`deriveAdlU64`)](Percolator/Core/Kernels.lean#L485) | [`TypedKernelSpecs.lean#L472` (`deriveAdlU64_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L472), [`TypedKernelSpecs.lean#L514` (`proportionalRawRedU64_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L514), [`TypedKernelSpecs.lean#L525` (`postAdlRawAddU64_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L525), [`TypedKernelSpecs.lean#L520` (`proportionalOiForRawU64_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L520), [`TypedKernelSpecs.lean#L591` (`legEffectiveQty_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L591) |
+ | `closeSingleLegSide` | [`Kernels.lean#L495` (`closeSingleLegSide`)](Percolator/Core/Kernels.lean#L495) | [`TypedKernelInvMkt.lean#L112` (`closeSingleLegSide_preserves_inv`)](Percolator/Verify/TypedKernelInvMkt.lean#L112), [`TypedKernelInvMkt.lean#L112` (`closeSingleLegSide_preserves_inv`)](Percolator/Verify/TypedKernelInvMkt.lean#L112) |
+-| `syncLegMargins` | [`Kernels.lean#L559` (`syncLegMargins`)](Percolator/Core/Kernels.lean#L559) | [`TypedKernelSpecs.lean#L1109` (`syncLegMargins_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1109), [`TypedKernelInvPfl.lean#L29` (`syncLegMargins_preserves_lockedMm`)](Percolator/Verify/TypedKernelInvPfl.lean#L29) |
++| `syncLegMargins` | [`Kernels.lean#L559` (`syncLegMargins`)](Percolator/Core/Kernels.lean#L559) | [`TypedKernelSpecs.lean#L1146` (`syncLegMargins_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1146), [`TypedKernelInvPfl.lean#L29` (`syncLegMargins_preserves_lockedMm`)](Percolator/Verify/TypedKernelInvPfl.lean#L29) |
+ | `creditMarketFromLoser` | [`Kernels.lean#L611` (`creditMarketFromLoser`)](Percolator/Core/Kernels.lean#L611) | [`TypedKernelSpecs.lean#L325` (`creditMarketFromLoser_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L325), [`TypedKernelInvMkt.lean#L16` (`creditMarketFromLoser_preserves_mktInv`)](Percolator/Verify/TypedKernelInvMkt.lean#L16) |
+-| `realizeFrontedPnl`, `realizeWinnerPnl` | [`Kernels.lean#L625` (`realizeFrontedPnl`)](Percolator/Core/Kernels.lean#L625) | [`TypedKernelSpecs.lean#L908` (`realizeFrontedPnl_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L908), [`TypedKernelSpecs.lean#L977` (`realizeWinnerPnl_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L977) |
+-| `writeOffShortfall` | [`Kernels.lean#L697` (`writeOffShortfall`)](Percolator/Core/Kernels.lean#L697) | [`TypedKernelSpecs.lean#L1038` (`writeOffShortfall_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1038), [`AbstractBufferShortfallKernels.lean#L255` (`compiled_bankruptcy_settle_buffer_charge_exact`)](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`AbstractBufferShortfall.lean#L227` (`compiled_core21_buffer_shortfall_trace_conservation`)](Percolator/Verify/AbstractBufferShortfall.lean#L227) |
+-| `settleFirewallLoss` | [`Kernels.lean#L760` (`settleFirewallLoss`)](Percolator/Core/Kernels.lean#L760) | [`TypedKernelSpecs.lean#L1421` (`settleFirewallLoss_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1421), [`AbstractBufferShortfallKernels.lean#L112` (`compiled_bankruptcy_firewall_buffer_charge_exact`)](Percolator/Verify/AbstractBufferShortfallKernels.lean#L112) |
+-| `settleAndRefreshLeg` | [`Kernels.lean#L793` (`settleAndRefreshLeg`)](Percolator/Core/Kernels.lean#L793) | [`TypedKernelSpecs.lean#L1621` (`settleAndRefreshLeg_core`)](Percolator/Verify/TypedKernelSpecs.lean#L1621), [`TypedKernelInvMkt.lean#L180` (`settleAndRefreshLeg_preserves_inv`)](Percolator/Verify/TypedKernelInvMkt.lean#L180) |
++| `realizeFrontedPnl`, `realizeWinnerPnl` | [`Kernels.lean#L625` (`realizeFrontedPnl`)](Percolator/Core/Kernels.lean#L625) | [`TypedKernelSpecs.lean#L945` (`realizeFrontedPnl_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L945), [`TypedKernelSpecs.lean#L1014` (`realizeWinnerPnl_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1014) |
++| `writeOffShortfall` | [`Kernels.lean#L697` (`writeOffShortfall`)](Percolator/Core/Kernels.lean#L697) | [`TypedKernelSpecs.lean#L1075` (`writeOffShortfall_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1075), [`AbstractBufferShortfallKernels.lean#L255` (`compiled_bankruptcy_settle_buffer_charge_exact`)](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`AbstractBufferShortfall.lean#L227` (`compiled_core21_buffer_shortfall_trace_conservation`)](Percolator/Verify/AbstractBufferShortfall.lean#L227) |
++| `settleFirewallLoss` | [`Kernels.lean#L760` (`settleFirewallLoss`)](Percolator/Core/Kernels.lean#L760) | [`TypedKernelSpecs.lean#L1458` (`settleFirewallLoss_spec`)](Percolator/Verify/TypedKernelSpecs.lean#L1458), [`AbstractBufferShortfallKernels.lean#L112` (`compiled_bankruptcy_firewall_buffer_charge_exact`)](Percolator/Verify/AbstractBufferShortfallKernels.lean#L112) |
++| `settleAndRefreshLeg` | [`Kernels.lean#L793` (`settleAndRefreshLeg`)](Percolator/Core/Kernels.lean#L793) | [`TypedKernelSpecs.lean#L1658` (`settleAndRefreshLeg_core`)](Percolator/Verify/TypedKernelSpecs.lean#L1658), [`TypedKernelInvMkt.lean#L180` (`settleAndRefreshLeg_preserves_inv`)](Percolator/Verify/TypedKernelInvMkt.lean#L180) |
+ | `applyExecSpread`, `creditTradeFee`, `creditLegRaw`, `debitLegRaw`, `sideCapAndRedU64` | [`Kernels.lean#L830` (`applyExecSpread`)](Percolator/Core/Kernels.lean#L830) | [`TypedTradeWire3.lean#L1281` (`spread_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L1281), [`TypedTradeWire3.lean#L1186` (`fee_flow`)](Percolator/Verify/TypedTradeWire3.lean#L1186), [`TypedKernelInvPfl.lean#L253` (`creditLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L253), [`TypedKernelInvPfl.lean#L257` (`debitLegRaw_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L257), [`AbstractCensorshipBounds.lean#L244` (`sideCapAndRedU64_spec`)](Percolator/Verify/AbstractCensorshipBounds.lean#L244) |
+ | `bilateralReduceCore` | [`Kernels.lean#L904` (`bilateralReduceCore`)](Percolator/Core/Kernels.lean#L904) | [`TypedKernelInvPfl.lean#L391` (`bilateralReduceCore_preserves_inv`)](Percolator/Verify/TypedKernelInvPfl.lean#L391) |
+ | `tradeCore` (`@[noinline]`), `legCloseCapU64`, `tradeNettedCore` (`@[noinline]`) | [`Kernels.lean#L965` (`tradeCore`)](Percolator/Core/Kernels.lean#L965) | [`TypedTradeWire3.lean#L1458` (`tradeCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1458), [`TypedTradeWire3.lean#L232` (`legCloseCapU64_qrule`)](Percolator/Verify/TypedTradeWire3.lean#L232), [`TypedTradeWire3.lean#L1511` (`tradeNettedCore_spec`)](Percolator/Verify/TypedTradeWire3.lean#L1511) |
+@@ -322,8 +322,8 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ [t22-14]: Percolator/Verify/TypedVaultWire.lean#L266
+   "TypedVaultWire.lean#L266 (vaultOpsPres)"
+ 
+-[t22-15]: Percolator/Verify/TypedVaultSpecs.lean#L1214
+-  "TypedVaultSpecs.lean#L1214 (handleDepositCollateral_spec)"
++[t22-15]: Percolator/Verify/TypedVaultSpecs.lean#L1216
++  "TypedVaultSpecs.lean#L1216 (handleDepositCollateral_spec)"
+ 
+ [t22-16]: Percolator/Core/VaultOps.lean#L59
+   "VaultOps.lean#L59 (handleWithdrawCollateral)"
+@@ -331,8 +331,8 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ [t22-17]: Percolator/Verify/TypedVaultWire.lean#L266
+   "TypedVaultWire.lean#L266 (vaultOpsPres)"
+ 
+-[t22-18]: Percolator/Verify/TypedVaultSpecs.lean#L1319
+-  "TypedVaultSpecs.lean#L1319 (handleWithdrawCollateral_spec)"
++[t22-18]: Percolator/Verify/TypedVaultSpecs.lean#L1321
++  "TypedVaultSpecs.lean#L1321 (handleWithdrawCollateral_spec)"
+ 
+ [t22-19]: Percolator/Core/VaultOps.lean#L108
+   "VaultOps.lean#L108 (handleDepositInsurance)"
+@@ -340,8 +340,8 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ [t22-20]: Percolator/Verify/TypedVaultWire.lean#L266
+   "TypedVaultWire.lean#L266 (vaultOpsPres)"
+ 
+-[t22-21]: Percolator/Verify/TypedVaultSpecs.lean#L1098
+-  "TypedVaultSpecs.lean#L1098 (handleDepositInsurance_gen_noWrap)"
++[t22-21]: Percolator/Verify/TypedVaultSpecs.lean#L1100
++  "TypedVaultSpecs.lean#L1100 (handleDepositInsurance_gen_noWrap)"
+ 
+ [t22-22]: Percolator/Core/VaultOps.lean#L140
+   "VaultOps.lean#L140 (handleWithdrawInsurance)"
+@@ -349,8 +349,8 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ [t22-23]: Percolator/Verify/TypedVaultWire.lean#L266
+   "TypedVaultWire.lean#L266 (vaultOpsPres)"
+ 
+-[t22-24]: Percolator/Verify/TypedVaultSpecs.lean#L1103
+-  "TypedVaultSpecs.lean#L1103 (handleWithdrawInsurance_gen)"
++[t22-24]: Percolator/Verify/TypedVaultSpecs.lean#L1105
++  "TypedVaultSpecs.lean#L1105 (handleWithdrawInsurance_gen)"
+ 
+ [t22-25]: Percolator/Core/SimpleOps.lean#L273
+   "SimpleOps.lean#L273 (handleStartWindDown)"
+@@ -385,8 +385,8 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ [t22-35]: Percolator/Verify/TypedVaultWire.lean#L266
+   "TypedVaultWire.lean#L266 (vaultOpsPres)"
+ 
+-[t22-36]: Percolator/Verify/TypedVaultSpecs.lean#L1128
+-  "TypedVaultSpecs.lean#L1128 (handleClaimReward_complete)"
++[t22-36]: Percolator/Verify/TypedVaultSpecs.lean#L1130
++  "TypedVaultSpecs.lean#L1130 (handleClaimReward_complete)"
+ 
+ [t22-37]: Percolator/Core/SimpleOps.lean#L354
+   "SimpleOps.lean#L354 (handleSetPortfolioMatcher)"
+@@ -403,8 +403,8 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ [t22-41]: Percolator/Verify/TypedVaultWire.lean#L266
+   "TypedVaultWire.lean#L266 (vaultOpsPres)"
+ 
+-[t22-42]: Percolator/Verify/TypedVaultSpecs.lean#L1113
+-  "TypedVaultSpecs.lean#L1113 (handleDepositBuffer_gen)"
++[t22-42]: Percolator/Verify/TypedVaultSpecs.lean#L1115
++  "TypedVaultSpecs.lean#L1115 (handleDepositBuffer_gen)"
+ 
+ [t22-43]: Percolator/Core/VaultOps.lean#L208
+   "VaultOps.lean#L208 (handleWithdrawBuffer)"
+@@ -412,5 +412,5 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ [t22-44]: Percolator/Verify/TypedVaultWire.lean#L266
+   "TypedVaultWire.lean#L266 (vaultOpsPres)"
+ 
+-[t22-45]: Percolator/Verify/TypedVaultSpecs.lean#L1124
+-  "TypedVaultSpecs.lean#L1124 (handleWithdrawBuffer_gen)"
++[t22-45]: Percolator/Verify/TypedVaultSpecs.lean#L1126
++  "TypedVaultSpecs.lean#L1126 (handleWithdrawBuffer_gen)"
+diff --git a/INVARIANTS.md b/INVARIANTS.md
+index 9dd9db89e..cfa1411fe 100644
+--- a/INVARIANTS.md
++++ b/INVARIANTS.md
+@@ -139,17 +139,20 @@ The `Op 14/10/13/16/17` steps take no signer. The exit witnesses assume block in
+   [two-portfolio exit (`constructive_outage_exit_two_portfolio_full`)](Percolator/Verify/TypedOutageExit.lean#L594),
+   [constructive withdrawal (`op7_withdraw_constructive`)](Percolator/Verify/TypedOutageExit.lean#L156)
+ - The live-OI `Op 13` witness assumes a non-losing leg and a stale oracle. The stale-oracle `Op 7` result
+-  is a handler-level spec. The separate final `Op 17` sweep witness assumes `posPnl = totalPosPnl` and nonzero
++  is a handler-level spec for a leg whose market is winding down; in a `STATUS_ACTIVE` market every initial-margin
++  check needs a price no older than `maxStaleness`
++  ([`requireYoungPrice_ok_iff`](Percolator/Verify/TypedKernelSpecs.lean#L814)). The separate final `Op 17` sweep witness assumes `posPnl = totalPosPnl` and nonzero
+   `insuranceAuth` and `bufferAuth`. For a zero authority, orphan funds go to `rewardAccrued` if
+   `rewardRecipient ≠ 0` or remain locked in that bucket (`boring_49`).
+   [`Op 13` close (`op13_clearDeadLeg_winddown_nonzero_oi`)](Percolator/Verify/TypedGeneralLiveness.lean#L691),
+-  [`Op 7` withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L808),
++  [`Op 7` withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L812),
+   [`Op 17` final sweep (`op17_claimResolved_final_sweep`)](Percolator/Verify/TypedGeneralLiveness.lean#L490)
+ - The two-market exit refreshes the sibling with `Op 10`. `TwoMktHyps` requires two zero-effective-exposure
+   dead legs, with a settled sibling on a zero-OI side and a winding-down market with zero OI on both sides,
+   one active leg, the user's raw basis equal to the whole side, zero opposite-side raw basis, and
+-  `totalPosPnl ≠ 0`. It also requires `lockOk` and `otherFlat`.
+-  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L850)
++  `totalPosPnl ≠ 0`. It also requires `lockOk`, `otherFlat` and a sibling price no older than `maxStaleness`
++  unless the sibling is winding down.
++  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L853)
+ - The separate wind-down reachability theorem starts with a Dex and reaches `Op 14` on an empty market.
+   [Wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
+ - The composed genesis-to-exit wind-down theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) drains open legs across non-losing, solvent-losing, and bankrupt classes and resolves/claims flat claimants, conditioned on `CleanGenesis`, `InitDexStep`, `VaultScopedTrace`, `ChainDataBounded`, `STATUS_WINDDOWN`, and an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise (ensuring `u64` margin sums fit on portfolios with open legs on that market, rather than claiming unconditional exit across arbitrary margin overflows).
+diff --git a/PROOFS.md b/PROOFS.md
+index 61d96b8f3..3fb78c1a1 100644
+--- a/PROOFS.md
++++ b/PROOFS.md
+@@ -116,12 +116,12 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+ - `TypedGeneralLiveness` gives a chain-level live-OI `Op 13` witness for a non-losing leg in
+   `STATUS_WINDDOWN` with a stale oracle, and a final `Op 17` dust sweep when `posPnl = totalPosPnl` and
+   `insuranceAuth` and `bufferAuth` are both nonzero. Its stale-oracle `Op 7` spec is Tier D and takes
+-  the open sibling leg's market as a trailing account.
++  the open sibling leg's winding-down market as a trailing account.
+   [`op13_clearDeadLeg_winddown_nonzero_oi`](Percolator/Verify/TypedGeneralLiveness.lean#L691),
+   [`op17_claimResolved_final_sweep`](Percolator/Verify/TypedGeneralLiveness.lean#L490),
+-  [`op7_withdraw_open_leg_stale_oracle`](Percolator/Verify/TypedGeneralLiveness.lean#L808)
++  [`op7_withdraw_open_leg_stale_oracle`](Percolator/Verify/TypedGeneralLiveness.lean#L812)
+ - The two-market exit witness is described in §6.4.
+-  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L850)
++  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L853)
+ - The composed genesis-to-exit wind-down theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) drains all open legs (non-losing, solvent-losing, bankrupt) and resolves/claims flat claimants from `CleanGenesis + InitDexStep + VaultScopedTrace`, conditioned on `ChainDataBounded`, `STATUS_WINDDOWN`, and an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise (ensuring `u64` margin sums fit on open portfolios holding legs on that market, rather than claiming unconditional exit across arbitrary margin overflows).
+ - The building blocks include `Op 16` resolution with `totalPosPnl ≠ 0`, which leaves the Dex bytes
+   unchanged, and `Op 17` claiming with `posPnl.toNat < totalPosPnl.toNat`.
+@@ -235,11 +235,12 @@ The generic statement is [`AbstractCensorshipBounds.window_survival`](Percolator
+   dead legs. The sibling is settled (`entryK = kSide`, `posPnl = 0`) on a zero-OI side. The winding-down
+   market has zero OI on both sides, one active leg, the user's raw basis equal to the whole side,
+   zero opposite-side raw basis, and `totalPosPnl ≠ 0`. The freed lock covers `minMm` (`lockOk`), all other
+-  legs are flat (`otherFlat`), the withdrawal fits capital and initial margin, and the owner signs.
+-  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L850)
+-- The handler-level stale-oracle withdrawal spec takes the sibling market as a trailing account. The
++  legs are flat (`otherFlat`), the withdrawal fits capital and initial margin, and the owner signs. The sibling's
++  price is no older than its `maxStaleness`, or the sibling is winding down (`YoungPrice`).
++  [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L853)
++- The handler-level stale-oracle withdrawal spec takes the sibling market, which is winding down, as a trailing account. The
+   separate wind-down reachability theorem starts with a Dex and reaches `Op 14` on an empty market.
+-  [Stale-oracle withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L808),
++  [Stale-oracle withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L812),
+   [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
+ - **Not proven:** a general theorem that every wind-down state admits an exit in `≤ activeLegs₀ + 4` transactions without margin-fit bounds. What exists is the witness family above and the composed genesis-to-exit theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) (which takes an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise). Exit assumes block inclusion.
+ 
+@@ -347,10 +348,10 @@ lake build Percolator.Verify.TypedHygieneCheck   # proofs and namespace audit on
+ [t22-3]: Percolator/Verify/TypedSimpleSpecs.lean#L438
+   "TypedSimpleSpecs.handleUpdateOracle_spec"
+ 
+-[t22-4]: Percolator/Verify/TypedVaultSpecs.lean#L1214
++[t22-4]: Percolator/Verify/TypedVaultSpecs.lean#L1216
+   "TypedVaultSpecs.handleDepositCollateral_spec"
+ 
+-[t22-5]: Percolator/Verify/TypedVaultSpecs.lean#L1319
++[t22-5]: Percolator/Verify/TypedVaultSpecs.lean#L1321
+   "TypedVaultSpecs.handleWithdrawCollateral_spec"
+ 
+ [t22-6]: Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183
+diff --git a/Percolator/Verify/AbstractRewardAccountDbWitness.lean b/Percolator/Verify/AbstractRewardAccountDbWitness.lean
+index 84589e467..431cec030 100644
+--- a/Percolator/Verify/AbstractRewardAccountDbWitness.lean
++++ b/Percolator/Verify/AbstractRewardAccountDbWitness.lean
+@@ -34,8 +34,8 @@ private def rDb (ph : Nat) : AccountDb :=
+       { key := k
+         owner := if k = rK 8 ∨ k = rK 4 ∨ k = rK 5 ∨ k = rK 11 then splTokenProgId else Pubkey.zero
+         lamports := 0
+-        data := if k = rK 1 then (if ph = 0 then rCfg 2 0 0 10 0 else if ph = 1 then rCfg 2 1000 0 0 10
+-            else rCfg 7 1000 1 10 0) else if k = rK 2 then (if ph = 0 then rEp 0 0 else rEp 1 0)
++        data := if k = rK 1 then (if ph = 0 then rCfg 2 0 0 10 0 else if ph = 1 then rCfg 2 1 0 0 10
++            else rCfg 7 1 1 10 0) else if k = rK 2 then (if ph = 0 then rEp 0 0 else rEp 1 0)
+           else if k = rK 7 then (if ph = 2 then rEp 0 1 else baOfPieces [.zeros 112])
+           else if k = rK 8 then rTok 11 10 else if k = rK 4 then rTok 5 0
+           else if k = rK 5 ∨ k = rK 11 then baOfPieces [.zeros 45, .u8 1, .zeros 36] else ByteArray.empty }
+diff --git a/Percolator/Verify/AbstractRewardAccountWitnesses.lean b/Percolator/Verify/AbstractRewardAccountWitnesses.lean
+index 7d1b3eb64..6de9a5078 100644
+--- a/Percolator/Verify/AbstractRewardAccountWitnesses.lean
++++ b/Percolator/Verify/AbstractRewardAccountWitnesses.lean
+@@ -86,8 +86,8 @@ private def witDb (ph : Nat) : AccountDb :=
+   { accts := fun k => some
+       { key := k, owner := if k = wK 8 ∨ k = wK 4 ∨ k = wK 11 then splTokenProgId else Pubkey.zero
+         lamports := 0
+-        data := if k = wK 1 then (if ph = 0 then witCfg 2 0 0 10 0 else if ph = 1 then witCfg 2 1000 0 0 10
+-            else witCfg 7 1000 1 10 0) else if k = wK 2 then (if ph = 0 then witEp 0 0 else witEp 1 0)
++        data := if k = wK 1 then (if ph = 0 then witCfg 2 0 0 10 0 else if ph = 1 then witCfg 2 1 0 0 10
++            else witCfg 7 1 1 10 0) else if k = wK 2 then (if ph = 0 then witEp 0 0 else witEp 1 0)
+           else if k = wK 7 then (if ph = 2 then witEp 0 1 else baOfPieces [.zeros 112])
+           else if k = wK 8 then baOfPieces [.zeros 64, .word 10, .zeros 93] else ByteArray.empty }
+     keysConsistent := fun _ _ h => congrArg ChainAcct.key (Option.some.inj h).symm }
+diff --git a/Percolator/Verify/AbstractVaultOpenFresh.lean b/Percolator/Verify/AbstractVaultOpenFresh.lean
+index b20f579d4..de425342f 100644
+--- a/Percolator/Verify/AbstractVaultOpenFresh.lean
++++ b/Percolator/Verify/AbstractVaultOpenFresh.lean
+@@ -100,7 +100,7 @@ theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64} {s : Sv
+     have skip := finish t (AccountFrameAuto.StepFrame.refl _ _ _) rfl
+     rw [Core.Kernels.checkAllLegsFreshLoop, dite_eq_right hj]
+     rcases hLeg t high j hj8 with hFlat | hFlat | ⟨mkt, M, hFind, hmNe, hM, hKey, hOwn, hSz, hMag,
+-      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, _, _⟩
++      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, hAge, _⟩
+     · obtain ⟨u, run, fu, eu⟩ := skip
+       refine ⟨u, bind_step rfl ?_, fu, eu⟩
+       change t.readU8 _ = 0 at hFlat
+@@ -121,6 +121,7 @@ theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64} {s : Sv
+         (by rw [hM]
+             exact (Bool.or_eq_true _ _).mpr (hOra.imp bne_iff_ne.mpr beq_iff_eq.mpr))
+         (by simpa [hM] using hCm) (by simpa [hM] using hFits) roomT (by simpa [hM] using hCi)
++        (hM ▸ fun _ => hAge)
+       have verify : Core.Kernels.verifyLegMktFresh p (Core.Kernels.legPtrAt p j) ctx slot true t = .ok () v := by
+         unfold Core.Kernels.verifyLegMktFresh Core.Kernels.FreshCtx.get_progId
+           Core.Kernels.FreshCtx.get_mktArr Core.Kernels.FreshCtx.get_nArr
+diff --git a/Percolator/Verify/AbstractVaultOpenMargin.lean b/Percolator/Verify/AbstractVaultOpenMargin.lean
+index bea72ee42..e39256b41 100644
+--- a/Percolator/Verify/AbstractVaultOpenMargin.lean
++++ b/Percolator/Verify/AbstractVaultOpenMargin.lean
+@@ -150,6 +150,7 @@ set_option hygiene false in
+ local macro "live_steps" : tactic => `(tactic| repeat' first
+   | exact guard ci
+   | exact guard cm
++  | refine bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => young)) ?_
+   | refine bind_step (guard (by first | assumption | rfl)) ?_
+   | refine bind_step (fieldRun Leg.cachedMm lb) ?_
+   | refine bind_step (fieldRun Leg.cachedIm le) ?_
+@@ -174,7 +175,8 @@ theorem liveAgainst_exists {p lp mkt pid slot : Ptr} {s : SvmState}
+       (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).mmBps)
+     (fits : LiveMarginFits (Leg.read s lp) (Market.read s (AccountView.dataPtr mkt))) (room : StackRoom s 40)
+     (imEq : (Leg.read s lp).cachedIm.toNat = newMarginNat (Leg.read s lp)
+-      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps) :
++      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps)
++    (young : Core.Kernels.Specs.YoungPrice (Market.read s (AccountView.dataPtr mkt)) slot) :
+     ∃ t, Core.Kernels.verifyLegFreshAgainstMkt p lp mkt pid slot true s = .ok () t ∧ StepOK s t 40 := by
+   let L := Leg.read s lp
+   let M := Market.read s (AccountView.dataPtr mkt)
+diff --git a/Percolator/Verify/TypedCertifiedCore.lean b/Percolator/Verify/TypedCertifiedCore.lean
+index 77b8e15f8..cad51c87d 100644
+--- a/Percolator/Verify/TypedCertifiedCore.lean
++++ b/Percolator/Verify/TypedCertifiedCore.lean
+@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.Verify.TypedCertifiedElfBridge
+ open Percolator.Verify.TypedChainComposition Percolator.Verify.TypedToken2022Guard
+-def expectedElfSize : Nat := 114136
++def expectedElfSize : Nat := 114360
+ def expectedSha256Hex : String :=
+-  "bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc"
++  "4458ccbe3888d4b69f3735aa85ff8b90bd0f18ec7c37a161d80bf17cde29d52b"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     Percolator.Core.entrypoint input s = (0, post) ↔
+       Percolator.Core.dispatch input s = .ok () post :=
+diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
+index 080f0cec3..9151d0ba3 100644
+--- a/Percolator/Verify/TypedCertifiedIndex.lean
++++ b/Percolator/Verify/TypedCertifiedIndex.lean
+@@ -75,7 +75,7 @@ def CertifiedTarget.entry : CertifiedTarget → String
+ 
+ /-- Pinned ELF byte size (`expectedElfSize`) for each certified target. -/
+ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+-  | .core => 114136
++  | .core => 114360
+   | .percolatorVault => 63288
+   | .insuranceModule => 28056
+   | .rewardModule => 38280
+@@ -90,10 +90,10 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+ 
+ /-- Pinned lowercase FIPS 180-4 SHA-256 hex digest (`expectedSha256Hex`) for each target. -/
+ def CertifiedTarget.expectedDigest : CertifiedTarget → String
+-  | .core => "bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc"
++  | .core => "4458ccbe3888d4b69f3735aa85ff8b90bd0f18ec7c37a161d80bf17cde29d52b"
+   | .percolatorVault => "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
+   | .insuranceModule => "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164"
+-  | .rewardModule => "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097"
++  | .rewardModule => "3ca1aa91110c7b2dd7bbaa2d0a4308213eeb59b08ce7e378085be9f376612ce8"
+   | .governanceModule => "3fafe1206ad823152c1b6c02e26ac04c38ac6281ef17f78a57b72397faa3fe9b"
+   | .incentivesModule => "36c38222afeb5c38f306da7b2a212e22a8621beafdab2c2583535d5f9a721cbe"
+   | .oracleAdapter => "aafd256a1419ae02597bf884c3bbd37f8e1f70ac0a121e25a7169457549051a8"
+diff --git a/Percolator/Verify/TypedCertifiedRewardModule.lean b/Percolator/Verify/TypedCertifiedRewardModule.lean
+index 37e02121e..dc772444e 100644
+--- a/Percolator/Verify/TypedCertifiedRewardModule.lean
++++ b/Percolator/Verify/TypedCertifiedRewardModule.lean
+@@ -18,7 +18,7 @@ open Percolator Percolator.RewardModule Percolator.Verify.TypedCertifiedElfBridg
+ open Percolator.Verify.TypedRewardClaimTail Percolator.Verify.TypedRewardClaimExists
+ def expectedElfSize : Nat := 38280
+ def expectedSha256Hex : String :=
+-  "90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097"
++  "3ca1aa91110c7b2dd7bbaa2d0a4308213eeb59b08ce7e378085be9f376612ce8"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     RewardModule.entrypoint input s = (0, post) ↔ RewardModule.dispatch input s = .ok () post :=
+   runEntry_ok_iff
+diff --git a/Percolator/Verify/TypedGeneralLiveness.lean b/Percolator/Verify/TypedGeneralLiveness.lean
+index 8ded3f301..81ab735a3 100644
+--- a/Percolator/Verify/TypedGeneralLiveness.lean
++++ b/Percolator/Verify/TypedGeneralLiveness.lean
+@@ -763,7 +763,8 @@ theorem vlfam_total (pflData lp mkt progId curSlot : UInt64) {s : SvmState} {L :
+     (hs : L.side ≠ SIDE_FLAT) (hr : 0 < L.rawBasis.toNat) (hbk : L.bankruptMark = 0) (hK : L.entryK = kSideOf L M)
+     (hStale : M.lastOracleSlot ≠ curSlot) (hCm : L.cachedMm.toNat = newMarginNat L M M.mmBps)
+     (hCi : L.cachedIm.toNat = newMarginNat L M M.imBps) (hSp : MathSpecs.StackRoom s 40) (hE1 : notionalOf L M < 2 ^ 64)
+-    (hQm : reqOf L M M.mmBps < 2 ^ 64) (hDm : reqOf L M M.mmBps + dustOf L M < 2 ^ 64) :
++    (hQm : reqOf L M M.mmBps < 2 ^ 64) (hDm : reqOf L M M.mmBps + dustOf L M < 2 ^ 64)
++    (hYoung : Core.Kernels.Specs.YoungPrice M curSlot) :
+     ∃ s', Core.Kernels.verifyLegFreshAgainstMkt pflData lp mkt progId curSlot true s = .ok () s' ∧
+       StepOK s s' 40 ∧ CeilMeta s s' := by
+   have di := marginReq_dust_le_newMargin L M M.imBps
+@@ -787,6 +788,7 @@ theorem vlfam_total (pflData lp mkt progId curSlot : UInt64) {s : SvmState} {L :
+   refine bind_step ((requireKeyEq_ok_iff ..).mpr ⟨hOwn, rfl⟩) ?_
+   repeat' first
+     | exact guard imOk
++    | refine bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => hYoung)) ?_
+     | refine bind_step (guard (by first | assumption | exact beq_iff_eq.mpr ‹_›)) ?_
+     | refine bind_step (fieldRun Leg.cachedMm hLB) ?_
+     | refine bind_step (fieldRun Leg.cachedIm hLC) ?_
+@@ -805,6 +807,8 @@ local notation "trailMarket" => Market.read s (dataPtr trailStart)
+ local notation "capitalAt" st:arg => SvmState.readU64 st (dataPtr pfl + PflOff.capital)
+ local notation "lockedCapital" => UInt64.toNat (SvmState.readU64 s (dataPtr pfl + PflOff.totalLockedMm))
+ local notation "accountLen" a:arg => SvmState.readU64 s (a + ABI.accDataLenOffset)
++/-- Once the leg's market is winding down, a withdrawal works however old that market's price is.
++(In an ACTIVE market it needs a price no older than `maxStaleness`: #389, #404.) -/
+ theorem op7_withdraw_open_leg_stale_oracle
+     (hParse : parseStrict7Trail input PErr.aliasedAccounts s =
+       .ok (dex, pfl, owner, destTok, mint, vaultPda, tokProg, trailStart, 1, ix, progId) s)
+@@ -859,6 +863,7 @@ theorem op7_withdraw_open_leg_stale_oracle
+     (hTrKey : accKey s trailStart = readPubkey s (legPtrAt (dataPtr pfl) jA + Leg.marketOff))
+     (hTrOwn : accOwner s trailStart = readPubkey s progId) (hTrLen : accountLen trailStart = Market.size)
+     (hTrMagic : (trailMarket).magic = MAGIC_MARKET)
++    (hWindDown : (trailMarket).status = STATUS_WINDDOWN)
+     (hStale : (trailMarket).lastOracleSlot.toNat + (trailMarket).maxStaleness.toNat < s.slot.toNat)
+     (hEntryK : (legAt jA).entryK = kSideOf (legAt jA) trailMarket)
+     (hCachedMm : (legAt jA).cachedMm.toNat = newMarginNat (legAt jA) trailMarket (trailMarket).mmBps)
+@@ -912,6 +917,7 @@ theorem op7_withdraw_open_leg_stale_oracle
+     (legPtrAt (dataPtr pfl) jA) trailStart progId s.slot (hLegSpan jA hjA) (hLegEq jA hjA)
+     hMktEq (owner.trans (hTrOwn.trans (op7_readPubkey_of_eqHi hFcHiEq hProgHi hProgNW).symm)) (len.trans hTrLen)
+     hTrMagic hOpen hRawPos hBkZero hEntryK hStaleNe hCachedMm hCachedIm (hSpFc5.mono (by omega)) hE1 hQm hDm
++    (fun h => absurd (hWindDown.symm.trans h) (by decide))
+   have hND := (hFcHiEq _ hTrHi).trans hTrND
+   have hKey := key.trans (hTrKey.trans legKey.symm)
+   have hVer : Core.Kernels.verifyLegMktFresh (dataPtr pfl) (legPtrAt (dataPtr pfl) jA) freshCtx s.slot true sFc5 =
+diff --git a/Percolator/Verify/TypedKernelSpecs.lean b/Percolator/Verify/TypedKernelSpecs.lean
+index 0f5107464..daac23e6c 100644
+--- a/Percolator/Verify/TypedKernelSpecs.lean
++++ b/Percolator/Verify/TypedKernelSpecs.lean
+@@ -806,11 +806,46 @@ private theorem mkt_side_eq (m : Ptr) (s : SvmState) (sd : UInt8) :
+   unfold kSideOf
+   cases sd == SIDE_LONG
+   all_goals exact ⟨rfl, rfl, rfl⟩
++/-- Upstream #389, #404: the price of an ACTIVE market is no older than the market's own `maxStaleness`.
++A market that winds down has a fixed price, so its age does not count. -/
++def YoungPrice (M : Market) (cur : UInt64) : Prop :=
++  M.status = STATUS_ACTIVE → (if cur ≥ M.lastOracleSlot then cur - M.lastOracleSlot else 0) ≤ M.maxStaleness
++/-- The price-age check only reads, and it passes exactly on a young price (or when the path is not locked). -/
++theorem requireYoungPrice_ok_iff (m cur : UInt64) (rl : Bool) (s t : SvmState) :
++    requireYoungPrice m cur rl s = .ok () t ↔ t = s ∧ (rl = true → YoungPrice (Market.read s m) cur) := by
++  cases rl
++  · exact (pure_ok_iff ..).trans ⟨fun h => ⟨h.2, fun e => Bool.noConfusion e⟩, fun h => ⟨rfl, h.1⟩⟩
++  · by_cases ha : (Market.read s m).status = STATUS_ACTIVE
++    · have run : requireYoungPrice m cur true s = checkOracleFresh m cur s := by
++        change (if ((Market.read s m).status == STATUS_ACTIVE) = true then checkOracleFresh m cur else (pure () : SolanaM Unit)) s = _
++        rw [ite_eq_left (beq_iff_eq.mpr ha)]
++      rw [run]
++      refine Iff.trans (require_ok_iff (decide ((if cur ≥ (Market.read s m).lastOracleSlot then
++        cur - (Market.read s m).lastOracleSlot else 0) ≤ (Market.read s m).maxStaleness)) PErr.oracleStale () s t) ?_
++      rw [decide_eq_true_iff]
++      exact ⟨fun h => ⟨h.2, fun _ _ => h.1⟩, fun h => ⟨h.2 rfl ha, h.1⟩⟩
++    · have run : requireYoungPrice m cur true s = (pure () : SolanaM Unit) s := by
++        change (if ((Market.read s m).status == STATUS_ACTIVE) = true then checkOracleFresh m cur else (pure () : SolanaM Unit)) s = _
++        rw [ite_eq_right (fun e => ha (beq_iff_eq.mp e))]
++      rw [run]
++      exact (pure_ok_iff ..).trans ⟨fun h => ⟨h.2, fun _ e => absurd e ha⟩, fun h => ⟨rfl, h.1⟩⟩
++theorem requireYoungPrice_pure (m cur : UInt64) (rl : Bool) : PureM (requireYoungPrice m cur rl) :=
++  fun s _ t h => ((requireYoungPrice_ok_iff m cur rl s t).mp h).1
++instance instRequireYoungPrice (m cur : UInt64) (rl : Bool) : PureOp (requireYoungPrice m cur rl) :=
++  ⟨requireYoungPrice_pure m cur rl⟩
++theorem requireYoungPrice_run {m cur : UInt64} {rl : Bool} {s : SvmState}
++    (h : rl = true → YoungPrice (Market.read s m) cur) : requireYoungPrice m cur rl s = .ok () s :=
++  (requireYoungPrice_ok_iff m cur rl s s).mpr ⟨rfl, h⟩
++@[svm_symexec_rule] theorem step_requireYoungPrice {β : Type} {m cur : UInt64} {rl : Bool} {f : Unit → SolanaM β} {r : β}
++    {s s' : SvmState} (h : (requireYoungPrice m cur rl >>= f) s = .ok r s') :
++    (rl = true → YoungPrice (Market.read s m) cur) ∧ f () s = .ok r s' := by
++  obtain ⟨_, h1, h2⟩ := bind_pureM_ok h
++  exact ⟨((requireYoungPrice_ok_iff m cur rl s s).mp h1).2, h2⟩
+ theorem verifyLegFreshAgainstMkt_spec (pfl lp mkt progId cur : UInt64) (rl : Bool) (s s' : SvmState)
+     (h : verifyLegFreshAgainstMkt pfl lp mkt progId cur rl s = .ok () s') :
+     let M := Market.read s (AccountView.dataPtr mkt)
+     let L := Leg.read s lp
+-    (L.bankruptMark = 0 ∧ L.entryK = kSideOf M L.side ∧ (M.lastOracleSlot ≠ cur ∨ L.postOracle = 1) ∧
++    (L.bankruptMark = 0 ∧ L.entryK = kSideOf M L.side ∧ (M.lastOracleSlot ≠ cur ∨ L.postOracle = 1) ∧ (rl = true → YoungPrice M cur) ∧
+       let oiSide := if L.side == SIDE_LONG then M.oiLong else M.oiShort
+       let rawSide := if L.side == SIDE_LONG then M.rawBasisLong else M.rawBasisShort
+       ∃ s1 effRaw s2 expMm0, effQtyCeil L.rawBasis oiSide rawSide s = .ok effRaw s1 ∧
+@@ -828,11 +863,13 @@ theorem verifyLegFreshAgainstMkt_spec (pfl lp mkt progId cur : UInt64) (rl : Boo
+   unfold verifyLegFreshAgainstMkt at h
+   svm_peel_branches h
+   · rw [hkEq] at hreq_3
++    obtain ⟨hYoung, h⟩ := step_requireYoungPrice h
++    svm_peel_body h
+     rw [hoi, hrw] at h
+     bdn eff sA hA
+     bdn e0 sB hB
+     svm_peel_body h
+-    refine Or.inl ⟨hreq_2, hreq_3, by simpa [bne_iff_ne] using hreq_4,
++    refine Or.inl ⟨hreq_2, hreq_3, by simpa [bne_iff_ne] using hreq_4, hYoung,
+       sA, eff, sB, e0, hA, hB, by assumption, fun hrl => ?_⟩
+     rw [ite_eq_left hrl] at h
+     bdn i0 sC hC
+diff --git a/Percolator/Verify/TypedLiqForwardHelpers.lean b/Percolator/Verify/TypedLiqForwardHelpers.lean
+index 168f201f8..1bcb8420a 100644
+--- a/Percolator/Verify/TypedLiqForwardHelpers.lean
++++ b/Percolator/Verify/TypedLiqForwardHelpers.lean
+@@ -605,6 +605,7 @@ theorem verifyLegFreshAgainstMkt_live_exists {p lp mkt pid slot : Ptr} {s : SvmS
+   have size := beq_iff_eq.mpr h.size
+   have post := h.postOracle
+   repeat' first
++    | refine bind_step (requireYoungPrice_run (fun e => Bool.noConfusion e)) ?_
+     | refine bind_step (guard (by first | assumption | rfl)) ?_
+     | refine bind_step (by first | exact k | exact oi | exact raw | exact effRun | exact mmRun) ?_
+     | refine bind_step (a := s.readU64 _) (t := s) rfl ?_
+@@ -613,6 +614,7 @@ theorem verifyLegFreshAgainstMkt_live_exists {p lp mkt pid slot : Ptr} {s : SvmS
+     | (simp only [bk, Bool.true_or, Bool.false_eq_true, ↓reduceIte]
+        repeat' first
+          | exact guard cm
++         | refine bind_step (requireYoungPrice_run (fun e => Bool.noConfusion e)) ?_
+          | refine bind_step (guard (by first | assumption | rfl)) ?_
+          | refine bind_step (fieldRun Leg.cachedMm lb) ?_
+          | refine bind_step (by first | exact k | exact oi | exact raw | exact effRun | exact mmRun) ?_
+diff --git a/Percolator/Verify/TypedLiqMeta.lean b/Percolator/Verify/TypedLiqMeta.lean
+index 566f4c294..d23015e7d 100644
+--- a/Percolator/Verify/TypedLiqMeta.lean
++++ b/Percolator/Verify/TypedLiqMeta.lean
+@@ -153,7 +153,7 @@ theorem mp_cafl (p c cs : UInt64) (rl : Bool) :
+   | case2 idx _ hrec =>
+     rw [checkAllLegsFreshLoop]
+     unfold verifyLegMktFresh FreshCtx.get_progId FreshCtx.get_mktArr FreshCtx.get_nArr FreshCtx.get_trailStart
+-      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireKeyEq pubkeyEq mulDiv64CeilSat
++      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireYoungPrice checkOracleFresh requireKeyEq pubkeyEq mulDiv64CeilSat
+     ikunf
+     repeat' meta_rule
+ private theorem pp_trail (c k n : Ptr) : PrivPres (findMktInTrailLoop c k n) :=
+@@ -203,7 +203,7 @@ theorem pp_cafl (p c cs : UInt64) (rl : Bool) :
+   | case2 idx _ hrec =>
+     rw [checkAllLegsFreshLoop]
+     unfold verifyLegMktFresh FreshCtx.get_progId FreshCtx.get_mktArr FreshCtx.get_nArr FreshCtx.get_trailStart
+-      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireKeyEq pubkeyEq mulDiv64CeilSat
++      FreshCtx.get_trailCnt verifyLegFreshAgainstMkt requireYoungPrice checkOracleFresh requireKeyEq pubkeyEq mulDiv64CeilSat
+     ikunf
+     repeat' priv_rule
+ structure MPq (s s' : SvmState) : Prop where
+diff --git a/Percolator/Verify/TypedLiqMode1Helpers.lean b/Percolator/Verify/TypedLiqMode1Helpers.lean
+index 0e60b6177..cd90c3b2c 100644
+--- a/Percolator/Verify/TypedLiqMode1Helpers.lean
++++ b/Percolator/Verify/TypedLiqMode1Helpers.lean
+@@ -269,6 +269,7 @@ theorem verifyLegFreshAgainstMkt_locked_exists {p lp mkt pid slot : Ptr} {s : Sv
+   repeat' first
+     | exact guard ci
+     | exact guard cm
++    | refine bind_step (requireYoungPrice_run (fun _ _ => h.oracleFresh)) ?_
+     | refine bind_step (guard (by first | assumption | rfl)) ?_
+     | refine bind_step (fieldRun Leg.cachedMm lb) ?_
+     | refine bind_step (fieldRun Leg.cachedIm le) ?_
+@@ -281,6 +282,7 @@ theorem verifyLegFreshAgainstMkt_locked_exists {p lp mkt pid slot : Ptr} {s : Sv
+   repeat' first
+     | exact guard ci
+     | exact guard cm
++    | refine bind_step (requireYoungPrice_run (fun _ _ => h.oracleFresh)) ?_
+     | refine bind_step (guard (by first | assumption | rfl)) ?_
+     | refine bind_step (fieldRun Leg.cachedMm lb) ?_
+     | refine bind_step (fieldRun Leg.cachedIm le) ?_
+diff --git a/Percolator/Verify/TypedMultiMarketOutageExit.lean b/Percolator/Verify/TypedMultiMarketOutageExit.lean
+index b0d87a48b..3ad520201 100644
+--- a/Percolator/Verify/TypedMultiMarketOutageExit.lean
++++ b/Percolator/Verify/TypedMultiMarketOutageExit.lean
+@@ -510,7 +510,8 @@ private theorem freshLoop_open {p ctx progId mkt slot i0 : UInt64} {s : SvmState
+       L.cachedMm.toNat ≤ L.lockedMm.toNat ∧ L.cachedMm = M.minMm ∧ L.cachedIm = M.minMm ∧
+       L.entryK = (if L.side = SIDE_LONG then M.kLong else M.kShort) ∧
+       (M.lastOracleSlot ≠ slot ∨ L.postOracle = 1) ∧ 0 < L.rawBasis.toNat ∧
+-      (if L.side = SIDE_LONG then M.oiLong else M.oiShort) = 0) :
++      (if L.side = SIDE_LONG then M.oiLong else M.oiShort) = 0)
++    (young : Core.Kernels.Specs.YoungPrice M slot) :
+     Core.Kernels.checkAllLegsFreshLoop p ctx slot 0 true s = .ok () s := by
+   subst hL hM
+   obtain ⟨act, side, fresh, hbk, lk, hcm, hci, hk, horac, hr, hoi⟩ := hOpen
+@@ -543,9 +544,9 @@ private theorem freshLoop_open {p ctx progId mkt slot i0 : UInt64} {s : SvmState
+     refine bind_step (guard (beq_iff_eq.mpr hbk)) (bind_step (guard (beq_iff_eq.mpr hk))
+       (bind_step rfl (bind_step rfl (bind_step (guard ((Bool.or_eq_true _ _).mpr
+         (horac.imp bne_iff_ne.mpr beq_iff_eq.mpr)))
+-      (bind_step rfl (bind_step (load_sideSel s _ _ Market.oiLongOff Market.oiShortOff _ _ rfl rfl)
++      (bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => young)) (bind_step rfl (bind_step (load_sideSel s _ _ Market.oiLongOff Market.oiShortOff _ _ rfl rfl)
+       (bind_step (load_sideSel s _ _ Market.rawBasisLongOff Market.rawBasisShortOff _ _ rfl rfl)
+-      (bind_step rfl (bind_step rfl (bind_step rfl (bind_step rfl ?_)))))))))))
++      (bind_step rfl (bind_step rfl (bind_step rfl (bind_step rfl ?_))))))))))))
+     have hoi' : (if s.readU8 (Core.Kernels.legPtrAt p i0 + Leg.sideOff) = SIDE_LONG then
+         s.readU64 (AccountView.dataPtr mkt + Market.oiLongOff)
+       else s.readU64 (AccountView.dataPtr mkt + Market.oiShortOff)) = 0 := hoi
+@@ -602,7 +603,8 @@ theorem op7_withdraw_open_constructive (c : Chain) (pid dexKey pflKey ownerKey d
+     l.active ≠ 0 ∧ l.side ≠ SIDE_FLAT ∧ l.market = mktKey ∧ l.lastRefreshSlot = c.slot ∧ l.bankruptMark = 0 ∧
+     l.cachedMm.toNat ≤ l.lockedMm.toNat ∧ l.cachedMm = M.minMm ∧ l.cachedIm = M.minMm ∧ l.entryK = (if l.side =
+     SIDE_LONG then M.kLong else M.kShort) ∧ (M.lastOracleSlot ≠ c.slot ∨ l.postOracle = 1) ∧ 0 < l.rawBasis.toNat ∧ (if
+-    l.side = SIDE_LONG then M.oiLong else M.oiShort) = 0) (capGe : amount.toNat ≤ (PortfolioHeader.readBytes
++    l.side = SIDE_LONG then M.oiLong else M.oiShort) = 0) (young : Core.Kernels.Specs.YoungPrice (Market.readBytes
++    m1.data) c.slot) (capGe : amount.toNat ≤ (PortfolioHeader.readBytes
+     f.data).capital.toNat) (noOv : ((PortfolioHeader.readBytes f.data).capital.toNat - amount.toNat) +
+     (PortfolioHeader.readBytes f.data).totalLockedMm.toNat < 2 ^ 64) (imOk : (PortfolioHeader.readBytes
+     f.data).totalIm.toNat ≤ ((PortfolioHeader.readBytes f.data).capital.toNat - amount.toNat) +
+@@ -755,7 +757,7 @@ theorem op7_withdraw_open_constructive (c : Chain) (pid dexKey pflKey ownerKey d
+       (hdr.dataLen.trans ((fF 7).dataLen.trans (congrArg _ m1sz))) m1magic
+       ⟨openLeg.1, openLeg.2.1, openLeg.2.2.2.1, openLeg.2.2.2.2.1, openLeg.2.2.2.2.2.1,
+         openLeg.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.2.1,
+-        openLeg.2.2.2.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.2.2.2⟩
++        openLeg.2.2.2.2.2.2.2.2.2.2.1, openLeg.2.2.2.2.2.2.2.2.2.2.2⟩ young
+   obtain ⟨t, run, capOut, totalOut, vaultOut, srcOut, dstOut, frame⟩ := core
+   have disp : Core.dispatch ACC_MEM_LO b.sPre = .ok () t := by
+     refine (route_serialized bounds (by omega)).trans ?_
+@@ -815,7 +817,8 @@ variable {isOffCurve : IsOffCurvePda} {isProgPda allowedSigners allowedInboundPd
+   {matcherIxGuard : ByteArray → Prop}
+ 
+ /-- Byte-level hypotheses on the two markets and the user's two-leg portfolio (`m0` at `idx0`, sibling `m1` at
+-    `idx1`). -/
++    `idx1`). The sibling's price is no older than its `maxStaleness`, or the sibling is winding down
++    (Op 14 winds down any market whose price has gone old). -/
+ def TwoMktHyps (slot : UInt64) (mktKey sibKey : Pubkey) (mD sD fD : ByteArray) (idx0 idx1 amount : UInt64) : Prop :=
+   let M := Market.readBytes mD
+   let S := Market.readBytes sD
+@@ -833,7 +836,7 @@ def TwoMktHyps (slot : UInt64) (mktKey sibKey : Pubkey) (mD sD fD : ByteArray) (
+   ((if H.totalMm ≥ l0.cachedMm then H.totalMm - l0.cachedMm else 0).toNat + M.minMm.toNat < 2 ^ 64 ∧ (if H.totalIm ≥
+     l0.cachedIm then H.totalIm - l0.cachedIm else 0).toNat + M.minMm.toNat < 2 ^ 64 ∧ l0.lockedMm.toNat ≤
+     H.totalLockedMm.toNat ∧ H.capital.toNat + H.totalLockedMm.toNat < 2 ^ 64) ∧ (S.status = STATUS_ACTIVE ∨ S.status =
+-    STATUS_WINDDOWN) ∧ idx1.toNat < 8 ∧ idx1 ≠ idx0 ∧ (∀ j < idx1.toNat, j ≠ idx0.toNat →
++    STATUS_WINDDOWN) ∧ Core.Kernels.Specs.YoungPrice S slot ∧ idx1.toNat < 8 ∧ idx1 ≠ idx0 ∧ (∀ j < idx1.toNat, j ≠ idx0.toNat →
+     (portfolioLayout.readSlotBytes fD j).active = 0 ∨ (portfolioLayout.readSlotBytes fD j).marketId ≠ S.marketId) ∧
+   (l1.active ≠ 0 ∧ l1.marketId = S.marketId ∧ l1.market = sibKey ∧ l1.side ≠ SIDE_FLAT ∧ 0 < l1.rawBasis.toNat) ∧
+   (l1.entryK = (if l1.side = SIDE_LONG then S.kLong else S.kShort) ∧ l1.posPnl = 0) ∧ ((if l1.side = SIDE_LONG then
+@@ -884,7 +887,7 @@ theorem multiMarket_withdraw_stale_sibling_ok (c : Chain) (pid dexKey mktKey sib
+   unfold TwoMktHyps at hyp
+   dsimp only at hyp
+   obtain ⟨active, stale, idx0Lt, first0, target0, settled0, ol, os, rbEq, rbOther, legsOne, pnl, ⟨mmFits0, imFits0,
+-    lockFits0, capFits0⟩, sbLive, idx1Lt, ne01, first1, target1, settled1, zeroOi1, ⟨mmFits1, imFits1, lockFits1,
++    lockFits0, capFits0⟩, sbLive, sbYoung, idx1Lt, ne01, first1, target1, settled1, zeroOi1, ⟨mmFits1, imFits1, lockFits1,
+     capFits1⟩, lockOk, otherFlat, capGe, noOv, imOk⟩ := hyp
+   obtain ⟨⟨hdm, hdp, hmf, hds, hms, hsf⟩, dne, mne, vne, kne⟩ : (dexKey ≠ mktKey ∧ dexKey ≠ pflKey ∧ mktKey ≠ pflKey ∧
+       dexKey ≠ sibKey ∧ mktKey ≠ sibKey ∧ sibKey ≠ pflKey) ∧ (destKey ≠ dexKey ∧ destKey ≠ mktKey ∧ destKey ≠ sibKey ∧
+@@ -955,7 +958,7 @@ theorem multiMarket_withdraw_stale_sibling_ok (c : Chain) (pid dexKey mktKey sib
+         · have hne0 : j.toNat ≠ idx0.toNat := fun e => hj0 (UInt64.toNat_inj.mp e)
+           rw [ro4 j.toNat hj hne', ro3 j.toNat hj hne0]
+           exact otherFlat j.toNat hj hne0 hne')
+-      (rl4' ▸ rsb4 ▸ hop) (rh4' ▸ capGe) (rh4' ▸ noOv) (rh4' ▸ imOk) totCapGe vaultBalGe splOwn splSz mintInit mintDec
++      (rl4' ▸ rsb4 ▸ hop) (rsb4 ▸ sl3 ▸ sbYoung) (rh4' ▸ capGe) (rh4' ▸ noOv) (rh4' ▸ imOk) totCapGe vaultBalGe splOwn splSz mintInit mintDec
+       vaultSt destSt vaultMint destMint vaultNN destNN vaultAuth splBal splNoOv pda offCurve
+   exact ⟨c3, c4, t, tr3, .single (agaveStep_of_dispatch_ok bounds refreshRun (by simp)), sl3,
+     ⟨f4, hf4, rl4', by rw [rl4'], rl4' ▸ hop.1, rl4' ▸ hop.2.1⟩, hOk,
+@@ -974,8 +977,8 @@ def sparseBytes (n : Nat) (cells : List (Nat × UInt8)) : ByteArray :=
+ def witM0 : ByteArray := sparseBytes 464 [(0, 77), (1, 75), (2, 84), (3, 80), (8, 1), (16, 9), (88, 10), (112, 100),
+   (192, 7), (224, 5), (256, 50), (288, 1), (296, 3)]
+ 
+-/-- Sibling market `m1` (`marketId = 2`), 464 bytes. -/
+-def witM1 : ByteArray := sparseBytes 464 [(0, 77), (1, 75), (2, 84), (3, 80), (8, 2), (16, 9), (88, 20), (112, 100),
++/-- Sibling market `m1` (`marketId = 2`, winding down), 464 bytes. -/
++def witM1 : ByteArray := sparseBytes 464 [(0, 77), (1, 75), (2, 84), (3, 80), (4, 1), (8, 2), (16, 9), (88, 20), (112, 100),
+   (224, 9), (256, 60), (288, 1), (296, 4)]
+ 
+ /-- User's 976-byte two-market portfolio. -/
+@@ -1005,6 +1008,6 @@ theorem twoMarket_witness : TwoMktHyps 1000 witKeyM0 witKeyM1 witM0 witM1 witP 0
+   unfold TwoMktHyps
+   dsimp only
+   repeat' refine And.intro ?_ ?_
+-  all_goals decide +kernel
++  all_goals first | decide +kernel | exact fun h => absurd h (by decide +kernel)
+ 
+ end Percolator.Verify.TypedMultiMarketOutageExit
+diff --git a/Percolator/Verify/TypedOp23SettledSpMeta2.lean b/Percolator/Verify/TypedOp23SettledSpMeta2.lean
+index d77be5127..d0f098c41 100644
+--- a/Percolator/Verify/TypedOp23SettledSpMeta2.lean
++++ b/Percolator/Verify/TypedOp23SettledSpMeta2.lean
+@@ -218,7 +218,7 @@ private theorem spMeta_applyExecSpread (m pL pS q px : UInt64) (cl : Bool) :
+ 
+ private theorem spMeta_verifyLegMktFresh (p lp fc cs : UInt64) (rl : Bool) :
+     PresSpMeta (verifyLegMktFresh p lp fc cs rl) := by
+-  unfold verifyLegMktFresh verifyLegFreshAgainstMkt
++  unfold verifyLegMktFresh verifyLegFreshAgainstMkt requireYoungPrice checkOracleFresh
+   repeat
+     first
+     | spmeta_struct
+diff --git a/Percolator/Verify/TypedRewardModuleSpecs.lean b/Percolator/Verify/TypedRewardModuleSpecs.lean
+index e8be8608e..c607cf301 100644
+--- a/Percolator/Verify/TypedRewardModuleSpecs.lean
++++ b/Percolator/Verify/TypedRewardModuleSpecs.lean
+@@ -180,7 +180,7 @@ theorem rewardModule_nextReserveRate_virtZero_ok (prevRate Q B : UInt64) (s : Sv
+     ∃ r s', nextReserveRateU64 prevRate Q B 0 s = .ok r s' ∧
+       MIN_RATE_E6 ≤ r ∧ r ≤ MAX_RATE_E6 := by
+   unfold nextReserveRateU64
+-  have hMin : MIN_RATE_E6.toNat = 1_000 := rfl
++  have hMin : MIN_RATE_E6.toNat = 1 := rfl
+   have hMax : MAX_RATE_E6.toNat = 1_000_000_000_000 := rfl
+   have hHalf : (MAX_RATE_E6 >>> 1).toNat = 500_000_000_000 := by decide
+   have hPos : POS_SCALE.toNat = 1_000_000 := rfl
+diff --git a/Percolator/Verify/TypedRewardSettleAndTrace.lean b/Percolator/Verify/TypedRewardSettleAndTrace.lean
+index 97d12aa97..03f1d1160 100644
+--- a/Percolator/Verify/TypedRewardSettleAndTrace.lean
++++ b/Percolator/Verify/TypedRewardSettleAndTrace.lean
+@@ -98,7 +98,7 @@ theorem nextReserveRate_succeeds (prevRate Q B Bvirt : UInt64) (s : SvmState)
+     ∃ r t, nextReserveRateU64 prevRate Q B Bvirt s = .ok r t ∧
+       r.toNat = nextReserveRateNat prevRate.toNat Q.toNat B.toNat Bvirt.toNat ∧
+       Fr s t 8 ∧ TailMeta s t := by
+-  have hMin : MIN_RATE_E6.toNat = 1_000 := rfl
++  have hMin : MIN_RATE_E6.toNat = 1 := rfl
+   have hMax : MAX_RATE_E6.toNat = 1_000_000_000_000 := rfl
+   have hPure : Fr s s 8 ∧ TailMeta s s := ⟨Fr.refl s 8, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+   have hCond1 : (B ≥ Bvirt && B > 0 && Q > 0) = true ↔ B.toNat ≥ Bvirt.toNat ∧ B.toNat > 0 ∧ Q.toNat > 0 := by
+diff --git a/Percolator/Verify/TypedVaultSpecs.lean b/Percolator/Verify/TypedVaultSpecs.lean
+index 108840697..500c23698 100644
+--- a/Percolator/Verify/TypedVaultSpecs.lean
++++ b/Percolator/Verify/TypedVaultSpecs.lean
+@@ -206,20 +206,22 @@ private theorem FreshFrame.trans {n m : Nat} {s t u : SvmState}
+     (h : FreshFrame n s t) (g : FreshFrame m t u) : FreshFrame (n + m) s u :=
+   ⟨h.stack.trans g.stack, g.cpi.trans h.cpi, g.caller.trans h.caller,
+     g.priv.trans h.priv, fun x hx => (g.above x (Nat.le_trans h.stack.2 hx)).trans (h.above x hx)⟩
+-/-- A checked open leg agrees with the live market's funding index and oracle slot. -/
++/-- A checked open leg agrees with the live market's funding index and oracle slot, and an ACTIVE market's price is
++no older than `maxStaleness`. -/
+ def LiveLeg (l : Leg) (m : Market) (slot : UInt64) : Prop := m.magic = MAGIC_MARKET ∧ l.bankruptMark = 0 ∧
+-  l.entryK = (if l.side == SIDE_LONG then m.kLong else m.kShort) ∧ (m.lastOracleSlot ≠ slot ∨ l.postOracle = 1)
++  l.entryK = (if l.side == SIDE_LONG then m.kLong else m.kShort) ∧ (m.lastOracleSlot ≠ slot ∨ l.postOracle = 1) ∧
++  Percolator.Core.Kernels.Specs.YoungPrice m slot
+ private theorem live_leg {f lp m pidPtr cur : Ptr} {s t : SvmState} (room : StackRoom s 40)
+     (h : verifyLegFreshAgainstMkt f lp m pidPtr cur true s = .ok () t) :
+     FreshFrame 40 s t ∧ accOwner s m = readPubkey s pidPtr ∧ s.readU64 (m + ABI.accDataLenOffset) = Market.size ∧
+     LiveLeg (Leg.read s lp) (Market.read s (AccountView.dataPtr m)) cur := by
+   have guards := Percolator.Core.Kernels.Specs.verifyLegFreshAgainstMkt_spec f lp m pidPtr cur true s t h
+-  obtain ⟨bank, funding, oracle, _⟩ := guards.resolve_right fun bad => Bool.noConfusion bad.2.1
++  obtain ⟨bank, funding, oracle, young, _⟩ := guards.resolve_right fun bad => Bool.noConfusion bad.2.1
+   obtain ⟨cpi, caller, priv⟩ := liveLegRt f lp m pidPtr cur s () t h
+   unfold verifyLegFreshAgainstMkt at h
+   svm_symexec +split h using [effQtyCeil, Percolator.Core.Kernels.Specs.margin_frame]
+   all_goals exact ⟨⟨hstack.mono (by decide), cpi, caller, priv,
+-    fun x hx => hframe.mem x (not_or.mpr ⟨Nat.not_lt.mpr hx, id⟩)⟩, hkey, hreq, hreq_1, bank, funding, oracle⟩
++    fun x hx => hframe.mem x (not_or.mpr ⟨Nat.not_lt.mpr hx, id⟩)⟩, hkey, hreq, hreq_1, bank, funding, oracle, young rfl⟩
+ private structure TrailContext (s : SvmState) (ctx pidPtr start count : Ptr) : Prop where
+   owner : s.readU64 (ctx + 0) = pidPtr
+   noArray : s.readU64 (ctx + 16) = 0
+diff --git a/Percolator/Verify/TypedWindDownLosingLeg.lean b/Percolator/Verify/TypedWindDownLosingLeg.lean
+index 27ed937a4..7c1b5d064 100644
+--- a/Percolator/Verify/TypedWindDownLosingLeg.lean
++++ b/Percolator/Verify/TypedWindDownLosingLeg.lean
+@@ -1092,7 +1092,8 @@ theorem verifyLegFreshAgainstMkt_solvent_exists (pflData lp mkt progId curSlot :
+     (Bool.or_eq_true _ _).mpr (hOrac.elim (Or.inl ∘ bne_iff_ne.mpr) (Or.inr ∘ beq_iff_eq.mpr))
+   exact bind_step (guard (beq_iff_eq.mpr hbk)) (bind_step (guard (beq_iff_eq.mpr hK))
+     (bind_step (fieldRun Market.lastOracleSlot hM) (bind_step (fieldRun Leg.postOracle hL)
+-      (bind_step (guard hOrB) (bind_step (fieldRun Leg.rawBasis hL)
++      (bind_step (guard hOrB) (bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun e => Bool.noConfusion e))
++        (bind_step (fieldRun Leg.rawBasis hL)
+         (bind_step (load_sideSel s (AccountView.dataPtr mkt) L.side Market.oiLongOff Market.oiShortOff
+             M.oiLong M.oiShort (congrArg Market.oiLong hM) (congrArg Market.oiShort hM))
+           (bind_step (load_sideSel s (AccountView.dataPtr mkt) L.side Market.rawBasisLongOff Market.rawBasisShortOff
+@@ -1100,7 +1101,7 @@ theorem verifyLegFreshAgainstMkt_solvent_exists (pflData lp mkt progId curSlot :
+             (bind_step (fieldRun Market.markPrice hM) (bind_step (fieldRun Market.mmBps hM)
+               (bind_step (fieldRun Market.minMm hM) (bind_step (fieldRun Market.imBps hM)
+                 (bind_step hEffRun (bind_step hCmRun (bind_step (fieldRun Leg.cachedMm hLC)
+-                  (bind_step (guard mmOk) rfl)))))))))))))))
++                  (bind_step (guard mmOk) rfl))))))))))))))))
+ 
+ /-- `verifyLegFreshAgainstMkt` with `requireLocked = false` succeeds for a bankrupt-marked leg
+     (`bk ≠ 0`, `entryK > kSide`, `loss > posPnl + capital + lockedMm`). -/
+diff --git a/Percolator/Verify/TypedWithdrawOpenMultiLeg.lean b/Percolator/Verify/TypedWithdrawOpenMultiLeg.lean
+index 24ff2a5fd..b0414bee5 100644
+--- a/Percolator/Verify/TypedWithdrawOpenMultiLeg.lean
++++ b/Percolator/Verify/TypedWithdrawOpenMultiLeg.lean
+@@ -243,6 +243,7 @@ set_option hygiene false in
+ local macro "live_steps" : tactic => `(tactic| repeat' first
+   | exact guard ci
+   | exact guard cm
++  | refine bind_step (Core.Kernels.Specs.requireYoungPrice_run (fun _ => young)) ?_
+   | refine bind_step (guard (by first | assumption | rfl)) ?_
+   | refine bind_step (fieldRun Leg.cachedMm lb) ?_
+   | refine bind_step (fieldRun Leg.cachedIm le) ?_
+@@ -268,7 +269,8 @@ private theorem liveAgainst_exists {p lp mkt pid slot : Ptr} {s : SvmState}
+       (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).mmBps)
+     (fits : LiveMarginFits (Leg.read s lp) (Market.read s (AccountView.dataPtr mkt))) (room : StackRoom s 40)
+     (imEq : (Leg.read s lp).cachedIm.toNat = newMarginNat (Leg.read s lp)
+-      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps) :
++      (Market.read s (AccountView.dataPtr mkt)) (Market.read s (AccountView.dataPtr mkt)).imBps)
++    (young : Core.Kernels.Specs.YoungPrice (Market.read s (AccountView.dataPtr mkt)) slot) :
+     ∃ t, verifyLegFreshAgainstMkt p lp mkt pid slot true s = .ok () t ∧ StepOK s t 40 ∧ Plain s t := by
+   let L := Leg.read s lp
+   let M := Market.read s (AccountView.dataPtr mkt)
+@@ -394,7 +396,7 @@ private theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64}
+     have skip := finish t (StepOK.refl _ _) (Plain.refl _)
+     rw [Core.Kernels.checkAllLegsFreshLoop, dite_eq_right hj]
+     rcases hLeg t high j hj8 with hFlat | hFlat | ⟨mkt, M, hFind, hmNe, hM, _, hOwn, hSz, hMag,
+-      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, _, _⟩
++      hAct, hSide, hFresh, hBk, hLock, hCm, hCi, hK, hOra, hRaw, hFits, hAge, _⟩
+     · obtain ⟨u, run, ou, pu⟩ := skip
+       refine ⟨u, bind_step rfl ?_, ou, pu⟩
+       change t.readU8 _ = 0 at hFlat
+@@ -416,6 +418,7 @@ private theorem freshLoop_multi {p ctx progId trailStart trailCnt slot : UInt64}
+           rw [hM]
+           exact (Bool.or_eq_true _ _).mpr (hOra.imp bne_iff_ne.mpr beq_iff_eq.mpr))
+         (by simpa [hM] using hCm) (by simpa [hM] using hFits) roomT (by simpa [hM] using hCi)
++        (hM ▸ fun _ => hAge)
+       have verify : Core.Kernels.verifyLegMktFresh p (Core.Kernels.legPtrAt p j) ctx slot true t = .ok () v := by
+         unfold Core.Kernels.verifyLegMktFresh Core.Kernels.FreshCtx.get_progId
+           Core.Kernels.FreshCtx.get_mktArr Core.Kernels.FreshCtx.get_nArr
+diff --git a/README.md b/README.md
+index f27460dff..51ed61c60 100644
+--- a/README.md
++++ b/README.md
+@@ -153,7 +153,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** A delegated matcher can fill its authorized portfolio without another LP signature. Settlement, liquidation, ADL and wind-down have separate rules.
+ 
+-**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1304) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L542).
++**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1306) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L542).
+ 
+ ### 3. Can the market maker change my terms?
+ 
+@@ -193,7 +193,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** All shared cash can be lost, leaving another position without a cushion. Separate portfolios separate cash budgets. The five-move bound is conditional arithmetic tied to compiled kernels, not a whole-chain “honest keeper implies zero bad debt” theorem.
+ 
+-**Proofs:** [Loss order](Percolator/Verify/TypedKernelSpecs.lean#L1406) · [Other positions](Percolator/Verify/TypedKernelSpecs.lean#L1223) · [Creation limits](Percolator/Verify/TypedMarketCreateRules.lean#L61) · [Five-move bound](Percolator/Verify/TypedAdlSafety.lean#L185).
++**Proofs:** [Loss order](Percolator/Verify/TypedKernelSpecs.lean#L1443) · [Other positions](Percolator/Verify/TypedKernelSpecs.lean#L1260) · [Creation limits](Percolator/Verify/TypedMarketCreateRules.lean#L61) · [Five-move bound](Percolator/Verify/TypedAdlSafety.lean#L185).
+ 
+ ### 8. When do I receive trading profits?
+ 
+@@ -201,7 +201,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** Refreshing does not guarantee payment. Extreme gains can reach integer limits. After wind-down, a shortage can reduce unpaid claims using one fixed ratio with downward rounding. Whole-trace `MarketPnlSolvent` is not proved; the repository contains counterexamples to its unconditional form.
+ 
+-**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L977) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1439) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L360) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
++**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L1014) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1476) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L360) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
+ 
+ ### 9. Can my position be automatically reduced?
+ 
+@@ -223,9 +223,9 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Promise:** From a funded, flat portfolio with no required or locked margin and no matcher delegation, other users cannot lower your starting cash. One signed withdrawal returns all current cash to your specified token account.
+ 
+-**Limits:** Open positions require the relevant cash, margin and same-slot freshness checks. The open multi-leg witness covers its stated live-market conditions. The genesis-based flat theorem uses SPL Token v1; Token-2022 has separate coverage below.
++**Limits:** Open positions require the relevant cash, margin and same-slot freshness checks. While the price of any active market you hold a position in is older than that market's `maxStaleness`, no cash that counts as margin can leave (withdrawal, close at another price that you pay for, new position, hand-off, takeover). Closing at the market's own price still works, and anyone may then start the wind-down, after which withdrawal works again. The open multi-leg witness covers its stated live-market conditions. The genesis-based flat theorem uses SPL Token v1; Token-2022 has separate coverage below.
+ 
+-**Proofs:** [Capital protection](Percolator/Verify/TypedCoreOwnerScopedNi.lean#L135) · [Full genesis-based exit (#100)](Percolator/Verify/TypedGenesisFlatExit.lean#L95) · [Covered multiple exchanges (#109)](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) · [Stale-price withdrawal](Percolator/Verify/TypedGeneralLiveness.lean#L808) · [Open multi-leg withdrawal (#110)](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1132).
++**Proofs:** [Capital protection](Percolator/Verify/TypedCoreOwnerScopedNi.lean#L135) · [Full genesis-based exit (#100)](Percolator/Verify/TypedGenesisFlatExit.lean#L95) · [Covered multiple exchanges (#109)](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) · [Stale-price withdrawal](Percolator/Verify/TypedGeneralLiveness.lean#L812) · [Open multi-leg withdrawal (#110)](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1135).
+ 
+ ## Liquidity providers and rewards
+ 
+@@ -251,7 +251,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** Bad debt consumes buffer cash; an empty buffer can trigger wind-down. Pool shares do not prevent loss. Timing and Core transfer checks still apply.
+ 
+-**Proofs:** [Bad-debt charge](Percolator/Verify/TypedKernelSpecs.lean#L1038) · [Exact bankruptcy charge](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255) · [21-opcode shortfall conservation](Percolator/Verify/AbstractBufferShortfall.lean#L227) · [Direct withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1109) · [Payment existence](Percolator/Verify/TypedInsWithdrawPayment.lean#L353) · [Share burn](Percolator/Verify/TypedCorePoolNavComplete.lean#L1455) · [Buffer loss accounting](Percolator/Verify/TypedCorePoolNavComplete.lean#L1396).
++**Proofs:** [Bad-debt charge](Percolator/Verify/TypedKernelSpecs.lean#L1075) · [Exact bankruptcy charge](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255) · [21-opcode shortfall conservation](Percolator/Verify/AbstractBufferShortfall.lean#L227) · [Direct withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1109) · [Payment existence](Percolator/Verify/TypedInsWithdrawPayment.lean#L353) · [Share burn](Percolator/Verify/TypedCorePoolNavComplete.lean#L1455) · [Buffer loss accounting](Percolator/Verify/TypedCorePoolNavComplete.lean#L1396).
+ 
+ ### 14b. Can I collect auction proceeds?
+ 
+@@ -380,7 +380,7 @@ The newly closed user-story obligations #100–#104, #106, #108, #112 and #114/#
+ | #107 | [All-live-op insurance/buffer laws](Percolator/Verify/TypedCoreLiveOpsDischarge.lean#L2842) and [pool interleavings](Percolator/Verify/TypedCorePoolNavComplete.lean#L1396) account for real buffer losses and fronting write-offs. |
+ | #108 | [Final deposit NAV](Percolator/Verify/TypedVaultDepositNavPost.lean#L1482) and [open-position witness](Percolator/Verify/AbstractVaultDepositWitness.lean#L254) connect Core credit to share-price bounds. |
+ | #109 | [Multi-DEX flat exit](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) retains the covered DEX set and seed-domain assumptions. |
+-| #110 | [Live multi-leg cash withdrawal](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1132) requires freshness, solvency and token-account conditions. |
++| #110 | [Live multi-leg cash withdrawal](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1135) requires freshness, solvency and token-account conditions. |
+ | #111 | [Matured queue protection](Percolator/Verify/TypedWithdrawQueueNiAgave.lean#L235) requires receipt non-writability and permitted other-activity premises. |
+ | #112 | [Insurance ledger](Percolator/Verify/TypedShareLedgerInsWithdraw.lean#L1214) and [vault ledger](Percolator/Verify/TypedShareLedgerVaultTrace.lean#L1379) cover compiled traces in their strict CPI/deployment environment. |
+ | #113 | [Withdrawal price authentication](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L246) and [diverged-price rejection](Percolator/Verify/TypedVaultWithdrawSpotSafety.lean#L609) establish the stated guard behavior. |
