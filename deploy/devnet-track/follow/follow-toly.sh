@@ -16,12 +16,20 @@ exec 9> "$O/lock"; /usr/bin/python3 -c 'import fcntl;fcntl.flock(9,fcntl.LOCK_EX
 BASE=$(cat "$O/base") || { echo "no $O/base (upstream revision of the devnet track)"; exit 2; }
 ev() { orch-inbox emit "$1" follow-toly "$2" "$3" > /dev/null; }
 git -C $D/src/toly fetch -q origin main || { ev follow-toly-fail attention "follow-toly: fetch failed"; exit 2; }
-H=$(git -C $D/src/toly rev-parse "${REV:-origin/main}^{commit}") || { echo "unknown revision ${REV:-origin/main}"; exit 2; }; S=${H:0:8}; W=$O/$S; mkdir -p "$W"; echo "$(date -u +%FT%TZ) base ${BASE:0:8} main $S" | tee -a "$O/history.log"
+H=$(git -C $D/src/toly rev-parse "${REV:-origin/main}^{commit}") || { echo "unknown revision ${REV:-origin/main}"; exit 2; }
+# On 23 Dec 2026 he took the vault and OracleAmm out of main "until after the port" (#409). While they are missing we build his last main that has both, and compare only the pins of a newer main.
+# A change there of one of our other programs is an event: it then needs the old vault and OracleAmm built on his new tree, which a person has to start.
+if ! git -C $D/src/toly cat-file -e "$H:Percolator/PercolatorVault.lean" 2>/dev/null; then
+  F=$(git -C $D/src/toly log -1 --format=%H "$H" -- Percolator/PercolatorVault.lean) && F=$(git -C $D/src/toly rev-parse "$F^") || { ev follow-toly-fail attention "follow-toly: cannot find his last main with the vault"; exit 2; }
+  python3 $B/follow-pins.py $D/src/toly $F $H --removed-ok > "$O/newer.txt"; n=$?
+  if [ $n != 0 ] && ! cmp -s "$O/newer.txt" "$O/newer.sent"; then ev follow-toly-newer attention "his main ${H:0:8} has no vault and OracleAmm, and changed other programs of ours since ${F:0:8}: $(grep -E '^DEPLOYED|cannot' "$O/newer.txt" | paste -sd';' -)"; cp "$O/newer.txt" "$O/newer.sent"; fi
+  echo "main ${H:0:8} has no vault; building ${F:0:8} ($(tail -1 "$O/newer.txt"))"; H=$F; fi
+S=${H:0:8}; W=$O/$S; mkdir -p "$W"; echo "$(date -u +%FT%TZ) base ${BASE:0:8} main $S" | tee -a "$O/history.log"
 fail() { ev "follow-toly-$S" attention "follow-toly $S stopped at stage $1: $2 (log $W/$1.log)"; echo "FAIL $1: $2"; exit 1; }
 stage() { local n=$1; shift; [ -f "$W/ok.$n" ] && return 0; echo "$(date -u +%T) $n"; "$@" > "$W/$n.log" 2>&1 || fail "$n" "$(tail -1 "$W/$n.log" | cut -c1-160)"; touch "$W/ok.$n"; }
 # the issues that decide the single pre-mainnet re-pin (#384, #389), our removed feature (#380, #381) and the other money bugs
-for i in 380 381 384 388 389 391 398 404 405 406; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state,title -q '"#\(.number) \(.state) \(.title)"'; done > "$O/issues.new" 2>/dev/null
-if [ "$(wc -l < "$O/issues.new")" -eq 10 ]; then
+for i in 380 381 384 388 389 391 397 398 404 405 406 408 410; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state,title -q '"#\(.number) \(.state) \(.title)"'; done > "$O/issues.new" 2>/dev/null
+if [ "$(wc -l < "$O/issues.new")" -eq 13 ]; then
   [ -f "$O/issues" ] && c=$(diff "$O/issues" "$O/issues.new" | grep '^>' | cut -c3-140) && [ -n "$c" ] && ev follow-toly-issue attention "upstream issue state changed: $(echo "$c" | paste -sd';' -). When #384 and #389 are both closed: pick the pre-mainnet pin (RESULT.md, section Pre-mainnet re-pin)"
   mv "$O/issues.new" "$O/issues"; fi
 python3 $B/follow-pins.py $D/src/toly $BASE $H > "$W/pins.txt"; r=$?; tail -1 "$W/pins.txt"
@@ -44,6 +52,7 @@ proofs() { $B/follow-proofs.sh "$T" "$S"; }
 stage tree tree; stage elfs elfs; stage addons addons; stage tests tests; stage proofs proofs; stage replay replay
 python3 $B/abi-diff.py $D/src/toly $BASE $H > "$W/abi.txt"; a=$?
 { echo "# Devnet upgrade proposal: upstream $S"; echo; echo "Base ${BASE:0:8}. Upstream #342 is taken out ($OPEN; if both are closed, check the fix and drop patches/no342-src.patch)."; echo; echo '```'; cat "$W/pins.txt"; echo '```'
+  git -C $D/src/toly cat-file -e "origin/main:Percolator/PercolatorVault.lean" 2>/dev/null || { echo; echo "His main has no vault and OracleAmm at the moment (#409); this is his last main with both. His main since then: $(tail -1 "$O/newer.txt")."; }
   echo; [ $a = 0 ] && echo "ABI: no change. In-place upgrade, clients unchanged." || { echo "ABI: CHANGED. A person must read this list before the upgrade (layouts need a migration, clients may need a release):"; echo '```'; head -60 "$W/abi.txt"; echo '```'; }
   echo; echo "Tests:"; cat "$W/summary.txt"; echo; echo "Proofs: https://github.com/dcccrypto/percolator-lean/actions?query=branch%3Aci%2Ftrack-proofs-$S (must be green)"
   echo; echo "Run: see $D/upgrade/RUNBOOK.md with PLAN=$W/plan.tsv. After the upgrade: echo $H > $O/base"; } > "$W/PROPOSAL.md"

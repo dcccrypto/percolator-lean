@@ -14,8 +14,7 @@ Do not start before "Ready when" is all true.
 - [ ] the keeper's Earn sweep job (#584, `LEAN_EARN=1`) is on. It protects the tranches from before the upgrade
 
 ## Which program set
-- `plan.tsv` (default): upstream `7c96c4eb` without #342, the set the councils looked at.
-- `PLAN=$PWD/plan-d1e5f8ae.tsv`: the same with the reward module of upstream `d1e5f8ae`, the only one of our programs that changed there. Rehearsed the same way. Use it once percolator-lean#58 is moved to that source; until then it is the first follow-up upgrade. Set `PLAN` for every step, the rollback too, and give `flip-manifest.py` the same file.
+`plan.tsv`: upstream `7c96c4eb` without #342, the set the councils looked at. (The reward module of `d1e5f8ae` is not needed any more: his later commits went back to the bytes we have.)
 
 ## Run
 ```
@@ -39,8 +38,10 @@ Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview (if the deplo
 
 Make an Earn tranche that takes deposits. The ones from before the upgrade are closed for deposits (error 1116); their holders can still get out:
 ```
+shasum -a 256 new-earn-tranche.mjs   # must be 5aabaf1799fab1df1ff316366d2b1eb8b472d1e3542900834d87b9579becdae8; made from the reviewed new-earn-tranche.mts by bin/bundle-tranche.sh
 CLUSTER=devnet RPC_URL=http://127.0.0.1:8821/pusher MANIFEST=$M node new-earn-tranche.mjs   # needs KEY and 2 USDC of the devnet mint in its account
 ```
+Add the `vault` it prints as a new line to `vaults.txt`: the script then treats that vault as ours.
 
 Tell the follow job what devnet runs now:
 ```
@@ -48,7 +49,9 @@ mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-final/*.so ~/lea
 ```
 
 ## Stop and go back
-A stopped step can be run again; it continues. It first finds out what became of the last transaction, which can take up to two minutes. To go back to the old programs:
+A stopped step can be run again; it continues. You can also turn round at any point, from a cutover to a rollback or back. Stop a step with Ctrl-C or `kill <pid>`; what it leaves behind sends nothing more once the next step runs. It first finds out what became of the last transaction, which can take up to two minutes. To go back to the old programs:
+
+First look at the Earn tranches made after the upgrade. A batch of theirs that is launched but not paid out cannot be completed (1106) or cancelled (1108) on the old programs. Let it finish and its owners collect before the rollback. If that cannot wait, no money is lost, but each owner has to start again: wait for the unlock and the exit window, `CloseBatch`, `Materialize` each ticket, launch again, complete. Going forward to the new programs before the batch is closed also pays in full. Deposits and tickets that are not launched survive a rollback.
 ```
 ./upgrade.sh rollback-prepare
 SERVICES_STOPPED=yes ./upgrade.sh rollback
@@ -63,6 +66,8 @@ The script never uses an answer from before its own last transaction. When it ca
 | run cutover again / run rollback again | the RPC gave no answer, or a transaction did not land | run the same step again; vault calls fail until it is through |
 | the RPC failed N writes so far, still trying | the RPC returns errors | nothing: it tries for up to an hour (`BUF_MAX`), what is written stays |
 | no end after 300 s, stopped: ... write-buffer | the Solana CLI hung after a lost answer | nothing: the script tries again and keeps what is written. `WRITE_MAX=600` for a slow line |
+| not everything this step needs is there. Nothing was changed | a buffer is missing | run the prepare step (`prepare`, or `rollback-prepare` for the way back), then the step again |
+| vault sizes are not confirmed | a vault has another length than this point needs | run the same step again. If it then asks for a buffer: its prepare step, then the step |
 | a vault uses the new fields, some are ours | an AMM exit was armed on the new vault program | go forward: `prepare`, then `cutover` |
 | a vault uses the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`, also for `verify-old`: their vault then does not work until the next upgrade |
 | one of our vaults has an AMM exit running on the old program | the upgrade would forget it | finish or cancel that exit first |
