@@ -75,13 +75,13 @@ def CertifiedTarget.entry : CertifiedTarget → String
 
 /-- Pinned ELF byte size (`expectedElfSize`) for each certified target. -/
 def CertifiedTarget.expectedSize : CertifiedTarget → Nat
-  | .core => 114152
+  | .core => 114136
   | .percolatorVault => 63288
   | .insuranceModule => 28056
   | .rewardModule => 38280
   | .governanceModule => 24912
   | .incentivesModule => 38760
-  | .oracleAdapter => 25272
+  | .oracleAdapter => 25368
   | .oracleAmmMatcher => 35472
   | .ewmaOracle => 27008
   | .matcher => 12256
