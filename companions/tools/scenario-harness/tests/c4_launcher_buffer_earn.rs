@@ -41,7 +41,7 @@ fn c4_launcher_buffer_earn() {
         ok!(sc, "BT bob senior 60", st.deposit_senior(&mut sc.w, bob, &rec_b, true, 60 * USDC, 0, kept));
 
         // EarnTranche on the same launched market
-        let mut e = EarnStack::deploy_on(&mut sc.w, InitParams::default(), 6, m);
+        let mut e = EarnStack::deploy_on(&mut sc.w, InitParams::default(), 0, m);
         let jane = e.holder(&mut sc.w, "jane", 1_000);
         let sam = e.holder(&mut sc.w, "sam", 1_000);
         let cp = sc.w.user("cp", 1_000);

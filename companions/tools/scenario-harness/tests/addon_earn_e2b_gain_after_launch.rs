@@ -9,7 +9,7 @@ const NEEDS: &[&str] = &["core_percolator", "core_percolator_vault", "core_oracl
 #[test]
 fn addon_earn_e2b_gain_after_launch() {
     run("addon-earn-e2b-gain-after-launch", file!(), Expect::Pass, NEEDS, |sc| {
-        let b = standard_bed(&mut sc.w);
+        let b = legacy_bed(&mut sc.w);
         let e = &b.e;
         let sam_sh = sc.w.tok_balance(&b.sam.s_tok);
         let w0 = sc.w.wallet_usdc(b.sam.u);

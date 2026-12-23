@@ -37,7 +37,7 @@ fn set_im(w: &mut World, pfl: &Address, im: u64, ctx: Option<&Address>) {
 #[test]
 fn addon_earn_e5d_pv_exit_gate() {
     run("addon-earn-e5d-pv-exit-gate", file!(), Expect::Pass, NEEDS, |sc| {
-        let b = standard_bed(&mut sc.w);
+        let b = legacy_bed(&mut sc.w);
         let e = &b.e;
         let sam_sh = sc.w.tok_balance(&b.sam.s_tok);
         // the market the vault serves goes into wind-down: PV's withdraw spot rule skips a wind-down market's feed

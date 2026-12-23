@@ -34,6 +34,8 @@ impl Scenario {
     pub fn w_mut(&mut self) -> &mut World {
         &mut self.w
     }
+    /// A second world beside the one of `run` (for with/without comparisons).
+    pub fn fresh(id: &'static str) -> Scenario { Scenario { id, w: World::new(), results: vec![] } }
     pub fn expect(&mut self, name: &str, ok: bool, detail: impl Into<String>) {
         let d = detail.into();
         self.w.note(format!("{} {}: {}", if ok { "ok  " } else { "FAIL" }, name, d));

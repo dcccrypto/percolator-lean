@@ -13,7 +13,7 @@ const NEEDS: &[&str] = &["core_percolator", "core_percolator_vault", "core_oracl
 #[test]
 fn addon_earn_e1_init_deposits() {
     run("addon-earn-e1-init-deposits", file!(), Expect::Pass, NEEDS, |sc| {
-        let mut e = EarnStack::deploy(&mut sc.w, InitParams::default(), 6, MarketParams::default());
+        let mut e = EarnStack::deploy(&mut sc.w, InitParams::default(), 0, MarketParams::default());
         let tok_before_holders = e.total_tokens(&sc.w);
 
         // ---- init state

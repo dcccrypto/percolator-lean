@@ -14,7 +14,7 @@ fn price_not_lower(a_val: u64, a_tot: u64, b_val: u64, b_tot: u64) -> bool {
 }
 
 fn gain_bed(sc: &mut scenario_harness::scenario::Scenario) -> Bed {
-    let b = standard_bed(&mut sc.w);
+    let b = legacy_bed(&mut sc.w);
     b.e.gain(&mut sc.w, b.cp, 30_000_000);
     sc.w.warp(1);
     b.e.sync(&mut sc.w, false).unwrap();
@@ -35,7 +35,7 @@ fn addon_earn_e4a_tiny_deposits_round_down() {
                 let h = b.e.holder(&mut sc.w, &format!("t{i}_{x}"), 10);
                 let s0 = b.e.snap(&sc.w);
                 sc.w.warp(1);
-                let r = b.e.deposit(&mut sc.w, &h, cls, x, 0);
+                let r = b.e.deposit_legacy(&mut sc.w, &h, cls, x, 0);
                 let s1 = b.e.snap(&sc.w);
                 let m = sc.w.tok_balance(&h.tok_of(cls));
                 match r {
@@ -75,7 +75,7 @@ fn addon_earn_e4b_round_trip_never_profits() {
                 let h = b.e.holder(&mut sc.w, &format!("rt{cls}_{x}"), 100);
                 let w0 = sc.w.wallet_usdc(h.u);
                 sc.w.warp(1);
-                if b.e.deposit(&mut sc.w, &h, cls, x, 0).is_err() {
+                if b.e.deposit_legacy(&mut sc.w, &h, cls, x, 0).is_err() {
                     report.push((cls, x, "deposit refused".to_string()));
                     continue;
                 }
@@ -190,7 +190,7 @@ fn addon_earn_e4d_group_pro_rata() {
         let mut b = gain_bed(sc);
         let tok0 = b.e.total_tokens(&sc.w);
         let tom = b.e.holder(&mut sc.w, "tom", 1_000);
-        let r = b.e.deposit(&mut sc.w, &tom, CLASS_SENIOR, 50_000_000, 0);
+        let r = b.e.deposit_legacy(&mut sc.w, &tom, CLASS_SENIOR, 50_000_000, 0);
         sc.expect_ok("tom deposits 50 into the senior at the gain price", r);
         let e = &b.e;
         let (s_sam, s_tom) = (sc.w.tok_balance(&b.sam.s_tok), sc.w.tok_balance(&tom.s_tok));

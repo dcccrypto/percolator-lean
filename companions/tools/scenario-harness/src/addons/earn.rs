@@ -1,4 +1,4 @@
-//! EarnTranche (certified ELF `earn_tranche`, 6188202f, v6f) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
+//! EarnTranche (certified ELF `earn_tranche`, 1be50cdf, v6f) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
 //! (certified `core_percolator_vault`, Core a653dcf) builders the tranche forwards (Toly's `pvInitVault` / `pvDeposit` /
 //! `pvRequestWithdraw` / `pvWithdraw`, `percolator-cli/src/lean/percolator-vault.ts`), state parsers, the pure model of
 //! `Companions/EarnTranche.lean`, and [`EarnStack`], which deploys a flat PV vault + a senior/junior tranche on a [`World`].
@@ -861,6 +861,21 @@ impl EarnStack {
         w.send_as(&[ix], &[])
     }
 
+    /// A deposit into a legacy bed: v7 refuses it (1116), so the delay is lifted for this one transaction.
+    pub fn deposit_legacy(&mut self, w: &mut World, h: &Holder, cls: u8, amount: u64, min_out: u64) -> Result<Sent, Fail> {
+        let d = self.snap(w).pv_delay;
+        self.set_delay(w, 0);
+        let r = self.deposit(w, h, cls, amount, min_out);
+        self.set_delay(w, d);
+        r
+    }
+    /// Write the vault's withdraw delay (no program can change it after InitVault).
+    pub fn set_delay(&self, w: &mut World, d: u64) {
+        let mut a: Account = w.svm.get_account(&self.vault).unwrap().into();
+        a.data[PV_WITHDRAW_DELAY..PV_WITHDRAW_DELAY + 8].copy_from_slice(&d.to_le_bytes());
+        w.svm.set_account(self.vault, a).unwrap();
+    }
+
     // ---- time ---------------------------------------------------------------------------------------------------
     /// Move the clock to the first slot of the next launch window that has at least `room` slots left (stays when the
     /// current slot already qualifies). Returns the slot.
@@ -925,8 +940,14 @@ pub struct Bed {
     pub sam: Holder,
     pub cp: UserId,
 }
+/// A tranche from before v7: its vault has a withdraw delay, so its batches wait in the vault's queue (v7 refuses to make one).
+pub fn legacy_bed(w: &mut World) -> Bed {
+    let b = standard_bed(w);
+    b.e.set_delay(w, 6);
+    b
+}
 pub fn standard_bed(w: &mut World) -> Bed {
-    let mut e = EarnStack::deploy(w, InitParams::default(), 6, MarketParams::default());
+    let mut e = EarnStack::deploy(w, InitParams::default(), 0, MarketParams::default());
     let jane = e.holder(w, "jane", 1_000);
     let sam = e.holder(w, "sam", 1_000);
     let cp = w.user("cp", 1_000);

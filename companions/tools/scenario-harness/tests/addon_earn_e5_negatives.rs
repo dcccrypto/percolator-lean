@@ -50,8 +50,9 @@ fn addon_earn_e5a_init_gates() {
         // ---- InitTranche
         let m = sc.w.market(MarketParams::default());
         let mid = sc.w.markets[m.0].id;
-        let (vault, vpfl, _, _) = make_pv_vault(&mut sc.w, &pv, &matcher, mid, 0, 6);
-        let (vault2, vpfl2, _, _) = make_pv_vault(&mut sc.w, &pv2, &matcher, mid, 0, 6);
+        let (vault, vpfl, _, _) = make_pv_vault(&mut sc.w, &pv, &matcher, mid, 0, 0);
+        let (vq, vqpfl, _, _) = make_pv_vault(&mut sc.w, &pv, &matcher, mid, 0, 6);
+        let (vault2, vpfl2, _, _) = make_pv_vault(&mut sc.w, &pv2, &matcher, mid, 0, 0);
         let pins_addr = derive_pins(&tp).0;
         let qm = sc.w.mint;
         // the cfg account signs InitTranche: every attempt uses a fresh keypair-addressed account
@@ -74,7 +75,7 @@ fn addon_earn_e5a_init_gates() {
         for (name, p) in [
             ("seniorTargetBps above 1e4", InitParams { senior_target_bps: 10_001, ..good.clone() }),
             ("juniorMinBps above 1e4", InitParams { junior_min_bps: 10_001, ..good.clone() }),
-            ("withdrawDelay below the PV withdraw delay (5 < 6)", InitParams { withdraw_delay: 5, exit_window: 5, ..good.clone() }),
+            ("withdrawDelay not above the vault's lockup (0)", InitParams { withdraw_delay: 0, exit_window: 1, ..good.clone() }),
             ("exitWindow 0", InitParams { exit_window: 0, ..good.clone() }),
             ("exitWindow above withdrawDelay", InitParams { exit_window: 7, ..good.clone() }),
             ("launchWindow 0", InitParams { launch_window: 0, ..good.clone() }),
@@ -83,6 +84,8 @@ fn addon_earn_e5a_init_gates() {
             let r = attempt(sc, &p, v1, false, false, false);
             sc.expect_err(&format!("InitTranche: {name} (badParams 1005)"), r, Some(terr::BAD_PARAMS));
         }
+        let r = attempt(sc, &good, (vq, vqpfl, pv), false, false, false);
+        sc.expect_err("InitTranche on a vault with a withdraw queue (queuedVault 1116)", r, Some(1116));
         let r = attempt(sc, &good, (vault2, vpfl2, pv2), false, false, false);
         sc.expect_err("InitTranche on a PV that is not the pinned one, same ELF other id (badPins 1103)", r, Some(terr::BAD_PINS));
         let r = attempt(sc, &good, v1, true, false, false);
@@ -105,7 +108,7 @@ fn addon_earn_e5a_init_gates() {
 #[test]
 fn addon_earn_e5b_cover_boundary() {
     run("addon-earn-e5b-cover-boundary", file!(), Expect::Pass, NEEDS, |sc| {
-        let mut e = EarnStack::deploy(&mut sc.w, InitParams::default(), 6, MarketParams::default());
+        let mut e = EarnStack::deploy(&mut sc.w, InitParams::default(), 0, MarketParams::default());
         let whale = e.holder(&mut sc.w, "whale", 5_000);
         let jane = e.holder(&mut sc.w, "jane", 1_000);
         let r = e.deposit(&mut sc.w, &whale, CLASS_SENIOR, 100_000_000, 0);
@@ -137,7 +140,7 @@ fn addon_earn_e5b_cover_boundary() {
 #[test]
 fn addon_earn_e5c_live_exit_refusals() {
     run("addon-earn-e5c-live-exit-refusals", file!(), Expect::Pass, NEEDS, |sc| {
-        let b = standard_bed(&mut sc.w);
+        let b = legacy_bed(&mut sc.w);
         let e = &b.e;
         let (jane, sam) = (b.jane, b.sam);
         let sam_sh = sc.w.tok_balance(&sam.s_tok);
@@ -148,7 +151,7 @@ fn addon_earn_e5c_live_exit_refusals() {
 
         // ---- Deposit
         let mut b = b;
-        let r = b.e.deposit(&mut sc.w, &sam, CLASS_SENIOR, 0, 0);
+        let r = b.e.deposit_legacy(&mut sc.w, &sam, CLASS_SENIOR, 0, 0);
         sc.expect_err("Deposit of 0 (badParams 1005)", r, Some(terr::BAD_PARAMS));
         let e = &b.e;
         let mut ixs = e.deposit_ixs(&sc.w, &sam, CLASS_SENIOR, 1_000_000, 0);
@@ -164,7 +167,9 @@ fn addon_earn_e5c_live_exit_refusals() {
         let r = sc.w.send_as(&ixs, &[&sam_kp]);
         sc.expect_err("Deposit naming another program as PV (pvMismatch 1003)", r, Some(terr::PV_MISMATCH));
         let ixs = e.deposit_ixs(&sc.w, &sam, CLASS_SENIOR, 1_000_000, u64::MAX);
+        b.e.set_delay(&mut sc.w, 0); // v7 refuses a deposit on a vault with a delay first (1116)
         let r = sc.w.send_as(&ixs, &[&sam_kp]);
+        b.e.set_delay(&mut sc.w, 6);
         sc.expect_err("Deposit with minSharesOut above the mint (slippage 1009)", r, Some(terr::SLIPPAGE));
         // ---- Sync
         let mut ix = e.sync_ix(&sc.w, false);
@@ -236,7 +241,9 @@ fn addon_earn_e5c_live_exit_refusals() {
         sc.expect_err("CloseBatch while an eligible ticket is unpaid and the batch is not expired (batchOpen 1104)", r, Some(terr::BATCH_OPEN));
         e.to_unlock(&mut sc.w);
         let ixs = e.deposit_ixs(&sc.w, &sam, CLASS_SENIOR, 1_000_000, 0);
+        b.e.set_delay(&mut sc.w, 0); // v7 refuses a deposit on a vault with a delay first (1116)
         let r = sc.w.send_as(&ixs, &[&sam_kp]);
+        b.e.set_delay(&mut sc.w, 6);
         sc.expect_err("Deposit at the unlock slot of an open batch (depositWindow 1100)", r, Some(terr::DEPOSIT_WINDOW));
         let w0 = sc.w.wallet_usdc(sam.u);
         let r = e.complete(&mut sc.w, &ta, false, None);

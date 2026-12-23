@@ -13,7 +13,7 @@ const NEEDS: &[&str] = &["core_percolator", "core_percolator_vault", "core_oracl
 #[test]
 fn addon_earn_e2_waterfall_profit() {
     run("addon-earn-e2-waterfall-profit", file!(), Expect::Pass, NEEDS, |sc| {
-        let b = standard_bed(&mut sc.w);
+        let b = legacy_bed(&mut sc.w);
         let e = &b.e;
         let tok0 = e.total_tokens(&sc.w);
         let s0 = e.snap(&sc.w);
