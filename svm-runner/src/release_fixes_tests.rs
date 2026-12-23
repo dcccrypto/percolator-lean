@@ -305,3 +305,132 @@ fn rf_408_quiet_time_then_market_price() {
     let up = read_u64(&r.e.svm, &r.cfg, RATE);
     assert_eq!(up, 2, "one good epoch at most doubles the rate");
 }
+
+/// The matcher route (Op 23): Alice is long 40 in B, Bob bids $0.50 for them. Her close pays him $3,980, which he can give back later.
+#[test]
+fn rf_404_no_matcher_exit_at_an_old_price() {
+    for age in [50u64, 51] {
+        let mut o = old_price(1);
+        let (me, bob) = (o.alice.kp.insecure_clone(), o.bob.kp.insecure_clone());
+        let ixs = [o.refresh_ix(o.a, o.alice.pfl), o.refresh_ix(o.a, o.bob.pfl), o.trade_ix(o.b, &o.alice, &o.bob, 0, 40 * D, 0)];
+        send(&mut o.e, &ixs, &[&me, &bob]).expect("open 40 in B");
+        let lm = Address::new_unique();
+        o.e.svm.add_program(lm, &elf("limit_matcher.so")).unwrap();
+        let ck = create_prog_acc_kp(&mut o.e.svm, &lm, 896);
+        let ctx = ck.pubkey();
+        let init = Instruction { program_id: lm, accounts: vec![AccountMeta::new(ctx, true), AccountMeta::new_readonly(bob.pubkey(), true),
+            AccountMeta::new_readonly(o.e.prog_id, false), AccountMeta::new_readonly(o.e.dex, false)], data: vec![0u8] };
+        let mut bid = vec![1u8, 0, 0, 1, 0, 0xFF];
+        for x in [read_u64(&o.e.svm, &o.b, 8), D / 2, 0, 40 * D, 0, 0] { bid.extend_from_slice(&x.to_le_bytes()); }
+        let place = Instruction { program_id: lm, accounts: vec![AccountMeta::new(ctx, false), AccountMeta::new_readonly(bob.pubkey(), true)], data: bid };
+        let set = ix_set_portfolio_matcher(o.e.prog_id, o.bob.pfl, bob.pubkey(), Some(ctx));
+        send(&mut o.e, &[init, set, place], &[&bob, &ck]).expect("limit order");
+        let (a, b) = (o.a, o.b);
+        o.e.touch_oracle(a);
+        o.e.advance_slot(age - 1);
+        o.e.touch_oracle(b);
+        assert_eq!(o.e.slot - read_u64(&o.e.svm, &a, MKT_LAST_ORACLE_SLOT), age);
+        let sysvar = Address::from_str_const("Sysvar1nstructions1111111111111111111111111");
+        let fill = with_trailing_markets(ix_trade_with_matcher(o.e.prog_id, o.e.dex, b, o.alice.pfl, me.pubkey(), o.bob.pfl, lm, ctx, Some(sysvar),
+            4, false, 40 * D, D / 4), &[a]);
+        let before = o.e.capital(&o.alice);
+        let ra = o.refresh_ix(a, o.alice.pfl);
+        let r = send(&mut o.e, &[ra, fill], &[&me]);
+        println!("  A's price {age} slots old, limit 50: matcher close of 40 at $0.50 -> {r:?}, Alice paid ${}", (before - o.e.capital(&o.alice)) as f64 / 1e6);
+        if age == 50 { r.expect("control: works at a young price"); } else { assert!(stale(&r), "{r:?}"); }
+    }
+}
+
+struct Path { qa: u64, qb: u64, a_bps: i64, b_bps: i64, steps: u64, keeper: bool }
+
+/// #384 on a price path. Alice ($2,000) is long `qa` in A and `qb` in B; both prices go from $100 by `a_bps`, `b_bps` in equal steps. With `keeper`,
+/// our keeper refreshes the falling position first after every step and tries a takeover; the stranger always acts before it. At the end the stranger
+/// refreshes in the order they like and liquidates both. Returns the bad debt in A and B and whether both markets are still active.
+fn path_384(p: &Path, stranger_a_first: bool) -> (u64, bool) {
+    let mut e = BoringEnv::new(&elf("percolator.so"));
+    let ms = [e.create_market(100 * D, 50, 1000, 500, 0, 0, 100), e.create_market(100 * D, 50, 1000, 500, 0, 0, 100)];
+    let t = e.create_trader(2_000 * D, 2_000 * D);
+    let lp = e.create_trader(100_000 * D, 100_000 * D);
+    let liq = e.create_trader(50_000 * D, 50_000 * D);
+    e.trade(ms[0], &t, &lp, 0, p.qa * D);
+    e.refresh(ms[0], &t);
+    e.refresh(ms[0], &lp);
+    e.trade(ms[1], &t, &lp, 0, p.qb * D);
+    let (prog, dex, mint, vault) = (e.prog_id, e.dex, e.mint, e.dex_vault);
+    let rf = |i: usize, w: Address| ix_refresh_leg(prog, dex, ms[i], w, false);
+    let take = |i: usize, mode: u8, q: u64, w: Option<(Address, Address)>| with_trailing_markets(
+        ix_liquidate_ext(prog, dex, ms[i], t.pfl, liq.tok, mint, vault, TOKEN_PROGRAM_ID, mode, q, w), &[ms[1 - i]]);
+    let order = if stranger_a_first { [0, 1] } else { [1, 0] };
+    let loser_first = if p.a_bps < p.b_bps { [0, 1] } else { [1, 0] };
+    let lk = liq.kp.insecure_clone();
+    for i in 1..=p.steps as i64 {
+        for (m, bps) in [(ms[0], p.a_bps), (ms[1], p.b_bps)] { e.update_oracle(m, (100 * D as i64 + 10_000 * bps * i / p.steps as i64) as u64, 0, 0); }
+        e.touch_oracle(ms[0]);
+        if !p.keeper { continue; }
+        for m in order { let _ = send(&mut e, &[rf(m, t.pfl)], &[]); }
+        for m in loser_first { let _ = send(&mut e, &[rf(m, t.pfl)], &[]); }
+        for m in loser_first {
+            // the takeover account is refreshed in the same transaction when it already holds positions
+            for m2 in loser_first { let _ = send(&mut e, &[rf(m2, liq.pfl)], &[]); }
+            let _ = send(&mut e, &[take(m, 1, [p.qa, p.qb][m] * D, Some((liq.pfl, liq.kp.pubkey())))], &[&lk]);
+        }
+    }
+    for m in order { let _ = send(&mut e, &[rf(m, t.pfl)], &[]); }
+    for m in order { let _ = send(&mut e, &[take(m, 0, 0, None)], &[]); }
+    for m in order { for w in [t.pfl, liq.pfl, lp.pfl] { let _ = send(&mut e, &[rf(m, w)], &[]); } }
+    let bad = ms.iter().map(|m| read_u64(&e.svm, m, MKT_TOTAL_POS_PNL).saturating_sub(read_u64(&e.svm, m, MKT_REALIZED_POOL))).sum();
+    (bad, ms.iter().all(|m| read_u8(&e.svm, m, MKT_STATUS) == 0))
+}
+
+/// Known limit (#384, fixed upstream by one refresh for the whole portfolio): over a price gap in which nobody refreshes, the order decides.
+/// Mitigation: a keeper that refreshes the falling position and takes over at least every 2.5% of price move (half the maintenance margin).
+#[test]
+fn rf_384_known_limit_and_refresh_cadence() {
+    let p = |steps, keeper| Path { qa: 100, qb: 100, a_bps: 2_000, b_bps: -1_450, steps, keeper };
+    let gap = [path_384(&p(1, false), true), path_384(&p(1, false), false)];
+    println!("  +20% / -14.5% in one gap, no keeper: rising position first {:?}, falling position first {:?} (bad debt in millionths, both markets active)", gap[0], gap[1]);
+    assert_eq!(gap, [(50 * D, false), (0, true)], "the known limit as documented");
+    for steps in [2u64, 3, 4, 6, 15] {
+        println!("  same path, keeper every {:.1}%: {:?} / {:?}", 14.5 / steps as f64, path_384(&p(steps, true), true), path_384(&p(steps, true), false));
+    }
+    // 100 portfolios, moves of up to 30% each way, both orders
+    let (mut x, mut depends, mut bad_gap, mut bad) = (0x9E37_79B9_7F4A_7C15u64, 0, 0, Vec::new());
+    let mut rnd = |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x % n };
+    for i in 0..100 {
+        let (qa, qb, a_bps, b_bps) = (20 + rnd(80), 20 + rnd(80), rnd(6_000) as i64 - 3_000, -(rnd(3_000) as i64));
+        let steps = (a_bps.unsigned_abs().max(b_bps.unsigned_abs())).div_ceil(250).max(1);
+        let q = |keeper| Path { qa, qb, a_bps, b_bps, steps, keeper };
+        let g = [path_384(&q(false), true), path_384(&q(false), false)];
+        depends += (g[0] != g[1]) as u32;
+        bad_gap += (g[0].0.max(g[1].0) > 0) as u32;
+        for first in [true, false] {
+            let r = path_384(&q(true), first);
+            if r.0 > 0 || !r.1 { bad.push((i, qa, qb, a_bps, b_bps, first, r)); }
+        }
+    }
+    println!("  100 random portfolios: no keeper: bad debt in {bad_gap}, order decides in {depends}; keeper every 2.5%: bad debt in {}", bad.len());
+    assert!(bad.is_empty(), "bad debt although the keeper acted every 2.5%: {bad:?}");
+}
+
+/// Known limit (#387): a market whose price stays away longer than `maxStaleness` can be wound down by anyone, for good.
+/// Mitigation: one update from anybody who can read the feed (a second pusher) inside the window restarts the clock.
+#[test]
+fn rf_387_known_limit_and_second_pusher() {
+    for second_pusher in [false, true] {
+        let mut o = old_price(1);
+        o.e.touch_oracle(o.a);
+        // 4 windows of silence by the first pusher; the second one steps in when 80% of the window is gone
+        for _ in 0..if second_pusher { 4 } else { 0 } {
+            o.e.advance_slot(40);
+            let ix = ix_start_wind_down(o.e.prog_id, o.a, o.e.payer.pubkey());
+            let r = send(&mut o.e, &[ix], &[]);
+            assert!(matches!(&r, Err(x) if x.contains("Custom(105)")), "{r:?}");
+            o.e.touch_oracle(o.a);
+        }
+        o.e.advance_slot(if second_pusher { 50 } else { 51 });
+        let ix = ix_start_wind_down(o.e.prog_id, o.a, o.e.payer.pubkey());
+        let r = send(&mut o.e, &[ix], &[]);
+        println!("  second pusher {second_pusher}: wind-down by a stranger -> {r:?}");
+        assert_eq!(r.is_err(), second_pusher);
+    }
+}
