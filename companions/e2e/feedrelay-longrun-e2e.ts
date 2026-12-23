@@ -379,7 +379,7 @@ async function main() {
     let prevRaw = sc.p0 + 10n, ewmaBad = "", nEwma = 0, nEwmaBad = 0, rawBpMax = 0n, rawBpSum = 0n, nRaw = 0;
     let cEw = cB.ewmaPrice > 0n ? cB.ewmaPrice : pm.markPrice, cMark = pm.markPrice, cLast = pm.lastOracleSlot, cBpMax = 0n, cBpSum = 0n, cHPre = 0n;
     // fix round 9: holds far from the target, holds past the horizon
-    let nFarHold = 0, curI = 0, farHold = 0, farTxt = "", hzOver = 0, hzTxt = "", prevTryA = startSlot, gapA = 1n;
+    let nFarHold = 0, nNoRoom = 0, curI = 0, farHold = 0, farTxt = "", hzOver = 0, hzTxt = "", prevTryA = startSlot, gapA = 1n;
     let zeroPay = 0, zeroPayTxt = "", heldBad = "", nHoldExact = 0, nHoldBad = 0, holdExactBad = "";
     // fix round 11 (PROD-021): exact theorem instances (see thm below) and INFO accumulators
     const T = { vX: 0n, vR: 0n, mxRmF: 0n, mxLr: 0n, mxHd: 0n, mnFF: 1n << 120n, mnFH: 1n << 120n, mnHd: 1n << 120n, mnHC: 1n << 120n, mnCH: 1n << 120n };
@@ -512,8 +512,9 @@ async function main() {
             const dtH = BigInt(tx?.slot ?? 0) - pm.lastOracleSlot;
             // fix round 9 (G15 / G16): at its exact gap, a hold at dt >= 1 has the target < H away, and no hold is at or past the horizon
             const farT = dtH === 1n && farTrack(pm.markPrice, dist, (pm.markPrice * pm.maxMoveBps) / (pm.maxMoveBps > 1n ? 20_000n : 10_000n), maxFull, pm.maxMoveBps > 1n, true);
-            if (farT) nFarHold++;
-            if (dtH >= 1n && dist >= hcF && !farT) { farHold++; farTxt ||= `attempt ${i} slot ${tx?.slot}: held at dt ${dtH} with the target ${dist} atoms away >= H ${hcF}`; }
+            const noRoom = dtH === 1n && pm.maxMoveBps > 1n && (pm.markPrice * pm.maxMoveBps) / 20_000n === 0n;   // #405: the half step is 0 units (positions are open in every scenario)
+            if (farT) nFarHold++; else if (noRoom && dist >= hcF) nNoRoom++;
+            if (dtH >= 1n && dist >= hcF && !farT && !noRoom) { farHold++; farTxt ||= `attempt ${i} slot ${tx?.slot}: held at dt ${dtH} with the target ${dist} atoms away >= H ${hcF}`; }
             if (dtH >= holdDt) { hzOver++; hzTxt ||= `attempt ${i} slot ${tx?.slot}: held at gap ${dtH} >= horizon ${holdDt}`; }
             // fix round 8 (r8 #3, mutant dtnext0): the hold band at the hold's EXACT gap (its tx slot), from Core's terms alone (no formula mirror):
             // a hold at dt with 2 pCap(dt + 1) > the full clamp (the next slot would not fit) or pCap(dt) >= 256 is outside it
@@ -589,7 +590,7 @@ async function main() {
     check(`${sc.id}.holds-write-only-ewma`, heldBad === "", `${refused} holds: each succeeded and changed nothing but the EWMA + tag; Core not called ${heldBad}`);
     if (alpha > 0n) check(`${sc.id}.ewma-advances`, nEwma > 0 && nEwmaBad === 0, `alpha ${alpha} maxDev ${maxDev}: ${nEwma} crank attempts at new slots, ${nEwmaBad} where the stored EWMA != smoothSource(previous, source) or the slot tag did not move ${ewmaBad}`);
     const rawTxt = `raw-source lag <= ${b1000(rawBpMax)} bp (avg ${nRaw ? b1000(rawBpSum / BigInt(nRaw)) : "-"}), Core alone with the same EWMA <= ${b1000(cBpMax)} bp (avg ${nRaw ? b1000(cBpSum / BigInt(nRaw)) : "-"}); L = ${ewmaLagAtoms(alpha, T.vR)} atoms at v = ${T.vR}`;
-    check(`${sc.id}.no-far-hold`, farHold === 0, `${refused} holds; ${farHold} at dt >= 1 with the target H = ceil(5 bp of the mark) or more away (r9: one hold distance on every path, G15), other than ${nFarHold} bounded far tracking hold(s) (dt 1, beyond H + full clamp, odd maxMove <= 11: farTrackU) ${farTxt}`);
+    check(`${sc.id}.no-far-hold`, farHold === 0, `${refused} holds; ${farHold} at dt >= 1 with the target H = ceil(5 bp of the mark) or more away (r9: one hold distance on every path, G15), other than ${nFarHold} bounded far tracking hold(s) (dt 1, beyond H + full clamp, odd maxMove <= 11: farTrackU) and ${nNoRoom} hold(s) at dt 1 whose half step is 0 units ${farTxt}`);
     // fix round 11 (PROD-021): the theorem instances. A check row only where the oracle was active on at least one attempt; otherwise a
     // NOTE (not a check, nothing claimed for the row). max(lag - bound) <= 0 is the check; a positive value is a FAIL, never an ok.
     const orow = (o: ReturnType<typeof O>, thmName: string, what: string) => {

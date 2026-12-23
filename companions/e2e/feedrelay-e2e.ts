@@ -851,12 +851,13 @@ async function main() {
       }
     }
     check(`${id}.${wantHeld ? "halved-far-tracking-held" : "halved-far-source-lands"}`, ok, seen || `no crank ran at dt = 1 in ${seq} sequences`);
+    spareSrc.push(m.srcK);   // finished: FR-HD6 / FR-HD7 / FR-HD8 reuse it
   }
   // FR-HD6 (upstream issue #405): very low prices. At 3000 units and maxMove 5 the full step is 1 unit and the half step 0. A dt = 1 crank with the source
   // far away is HELD: it succeeds, blends the source price and leaves the market and the crank count alone; the next slot's crank moves the mark by 1.
   // FR-HD7: at 1500 units the full step is 0 too. A dt >= 2 crank with the source elsewhere fails with 104, so Core's last-update slot is not renewed.
   for (const [id, price] of [["FR-HD6", 3_000n], ["FR-HD7", 1_500n]] as const) {
-    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, alpha: 5_000n, initPrice: price, srcPrice: price, maxStaleness: 300n, maxMove: 5n });
+    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, alpha: 5_000n, initPrice: price, srcPrice: price, maxStaleness: 300n, maxMove: 5n, reuse: true });
     await send(m.ixs, m.signers); await send([crankR(m)], []);
     const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
     const far = price * 2n;
@@ -888,7 +889,7 @@ async function main() {
   }
   // FR-HD8 (upstream issue #405): an EMPTY market has no price limit, so a dt = 1 crank lands and takes the source price also where the half step is 0.
   {
-    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, initPrice: 3_000n, srcPrice: 3_000n, maxStaleness: 300n, maxMove: 5n });
+    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, initPrice: 3_000n, srcPrice: 3_000n, maxStaleness: 300n, maxMove: 5n, reuse: true });
     await send(m.ixs, m.signers);
     let seen = "", ok = false, seq = 0;
     for (; seq < 30 && !seen; seq++) {
