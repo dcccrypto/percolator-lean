@@ -20,7 +20,7 @@ jobs:
           - { id: M5-rate-floor-0, file: Percolator/RewardModule.lean, sed: '/def MIN_RATE_E6/s/:= 1 /:= 0 /', mod: Percolator.RewardModule, entry: Percolator.RewardModule.entrypoint, so: reward_module }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 3bfd5c03c3fb84ad8bb62a48c6e76bc3234d4e82 }
+        with: { ref: 505b3bd018a15c483b8c9703f45e361edb1b50ab }
       - name: Mutate
         run: |
           cp ${{ matrix.file }} /tmp/orig
