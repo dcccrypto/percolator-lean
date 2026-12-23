@@ -39,6 +39,9 @@ jobs:
           ./ci/check-ltv-claims.sh
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
+      - name: BufferTranche mutant table (add-on checklist item 4; manifest == generator output, every mutant killed or argued equivalent; no Lean build)
+        working-directory: companions
+        run: python3 -I ci/check_btranche_mutants.py
       - name: FeedRelay prose lock (every comment line and string literal registered by exact text; invisible characters refused; TS lexer == TypeScript scanner) + negative tests (no Lean build)
         working-directory: companions
         run: |
@@ -105,13 +108,13 @@ jobs:
         run: FAMILY=op SHARD_I=${{ matrix.shard }} SHARD_N=4 MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
   btranche-client-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text; r0-r6 render check of every rendered line and REQUIRED entry, with the P1 mutants on a temp copy)
+      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text; u25 raw minShares; r0-r7 render check of every rendered line, REQUIRED entry and the staker deposit words over a scenario grid, with the P1 mutants and the r16 probes P2/P3/P5/P6 on a temp copy)
         working-directory: companions
         run: ./ci/check-btranche-client-unit.sh
   pin:

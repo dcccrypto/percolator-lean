@@ -1708,7 +1708,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     (theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a
     `Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above
     2^32 - 1. That the `UInt64` code equals the model is TESTED, not proven (ci/check-btranche-guard-model.py, 100000 seeded random books plus boundary
-    neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (no mutant removes just that one; Bt13Tol10 loosens both), and
+    neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa > credit / 10000`), and
     D1.boundary-stage2-refused by the second alone (mutant Bt13NoStage2 lands it). A deposit that passes loses at most 1 bp of the credit plus one atom (`mint_guard_value_loss`) [CL-price-guard]. Not on the first-deposit path (`reseed`): there the price is 1 and the loss is the fixed dead shares. -/
 @[noinline] def requirePriceGuard (credit ss sv m : UInt64) : SolanaM Unit := do
   let r := credit * ss - m * sv

@@ -8,3 +8,4 @@ cd "$(dirname "$0")/.."
 python3 -I ci/btranche_claims.py check
 python3 -I ci/test-btranche-claims.py
 python3 -I ci/check-btranche-guard-model.py   # TESTED, not PROVEN: the UInt64 steps of requirePriceGuard against the exact model (r14, pre-review v7 MED-2)
+python3 -I ci/test-btranche-evidence.py   # r16b (council r14 #2): the evidence binding refuses 16-hex prefixes and summaries its raw results do not back
