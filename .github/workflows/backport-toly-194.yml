@@ -1,0 +1,25 @@
+# Rebuilds the release and backport ELFs from source; the regression test must fail on the release and pass on the backport.
+name: backport-toly-194
+on:
+  pull_request:
+    paths:
+      - 'deploy/backports/toly-194/**'
+      - '.github/workflows/backport-toly-194.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lean and Rust toolchains
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          rustup toolchain install 1.98.1 --profile minimal
+      - name: Rebuild, compare hashes, test on both ELFs
+        run: deploy/backports/toly-194/verify.sh "$RUNNER_TEMP/percolator-lean"
