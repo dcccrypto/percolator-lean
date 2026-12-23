@@ -1,0 +1,19 @@
+[package]
+name = "vault-grow"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "One-off DEVNET migration: vault accounts 304 -> 320 bytes (and back while the new fields are still zero)"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+pinocchio = "=0.9.3"
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+[workspace]

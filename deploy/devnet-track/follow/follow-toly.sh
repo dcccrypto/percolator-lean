@@ -1,0 +1,44 @@
+#!/bin/bash
+# follow-toly.sh [--force] : "his main moved" -> a tested devnet upgrade proposal. No model, no devnet writes, nothing posted upstream.
+#  1 pins     his certified hashes at main vs the revision our devnet track is built on. Same bytes for our six programs: done, no build.
+#  2 tree     worktree at his main, our #342 removal applied, strict tests written. A patch that no longer applies stops here.
+#  3 elfs     certified build; his own pins must match for every program except Core, then Core is pinned
+#  4 addons   our nine add-ons rebuilt and certified on that tree
+#  5 tests    his LiteSVM suite, our scenario harness, the 450-seed sequence harness, ABI diff
+#  6 replay   fresh devnet snapshot, before/after replay on real accounts, local upgrade + rollback rehearsal
+#  7 proofs   whole library on GitHub CI (branch ci/track-proofs-SHA); the proposal carries the link
+#  8 report   ~/leanmig/follow-toly/SHA/PROPOSAL.md + one inbox event for the orchestrator
+# Each stage leaves SHA/ok.N and is skipped when it exists, so a stopped run continues where it was. A failed stage sends one attention event.
+set -uo pipefail
+export PATH="$HOME/orch-lab/bin:$HOME/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+D=$(cd "$(dirname "$0")/.." && pwd); B=$D/bin; O=$HOME/leanmig/follow-toly; mkdir -p "$O"
+exec 9> "$O/lock"; /usr/bin/python3 -c 'import fcntl;fcntl.flock(9,fcntl.LOCK_EX|fcntl.LOCK_NB)' 2>/dev/null || { echo "another run is active"; exit 0; }
+BASE=$(cat "$O/base") || { echo "no $O/base (upstream revision of the devnet track)"; exit 2; }
+ev() { orch-inbox emit "$1" follow-toly "$2" "$3" > /dev/null; }
+git -C $D/src/toly fetch -q origin main || { ev follow-toly-fail attention "follow-toly: fetch failed"; exit 2; }
+H=$(git -C $D/src/toly rev-parse origin/main); S=${H:0:8}; W=$O/$S; mkdir -p "$W"; echo "$(date -u +%FT%TZ) base ${BASE:0:8} main $S" | tee -a "$O/history.log"
+fail() { ev "follow-toly-$S" attention "follow-toly $S stopped at stage $1: $2 (log $W/$1.log)"; echo "FAIL $1: $2"; exit 1; }
+stage() { local n=$1; shift; [ -f "$W/ok.$n" ] && return 0; echo "$(date -u +%T) $n"; "$@" > "$W/$n.log" 2>&1 || fail "$n" "$(tail -1 "$W/$n.log" | cut -c1-160)"; touch "$W/ok.$n"; }
+# the issues that decide the single pre-mainnet re-pin (#384, #389), our removed feature (#380, #381) and the other money bugs
+for i in 380 381 384 389 391 398; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state,title -q '"#\(.number) \(.state) \(.title)"'; done > "$O/issues.new" 2>/dev/null
+if [ "$(wc -l < "$O/issues.new")" -eq 6 ]; then
+  [ -f "$O/issues" ] && c=$(diff "$O/issues" "$O/issues.new" | grep '^>' | cut -c3-140) && [ -n "$c" ] && ev follow-toly-issue attention "upstream issue state changed: $(echo "$c" | paste -sd';' -). When #384 and #389 are both closed: pick the pre-mainnet pin (RESULT.md, section Pre-mainnet re-pin)"
+  mv "$O/issues.new" "$O/issues"; fi
+python3 $B/follow-pins.py $D/src/toly $BASE $H > "$W/pins.txt"; r=$?; tail -1 "$W/pins.txt"
+[ $r = 2 ] && fail pins "cannot read his certified index"
+[ $r = 0 ] && [ "${1:-}" != --force ] && { echo "$H" > "$O/checked"; exit 0; }
+[ -f "$W/PROPOSAL.md" ] && { echo "proposal exists: $W/PROPOSAL.md"; exit 0; }
+T=$D/w/follow-$S; OPEN=$(for i in 380 381; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state -q '"#\(.number) \(.state)"'; done | paste -sd' ' -)
+tree() { set -e; [ -d "$T" ] || git -C $D/src/toly worktree add -q --detach "$T" $H; cd "$T"; git reset -q --hard $H; git apply --3way $D/patches/no342-src.patch; python3 $B/track-core.py "$T"; git add -A; git -c user.name=dcccrypto -c user.email=noreply@github.com commit -qm "Track: upstream $S without #342"; }
+elfs() { heavy run --name follow-elfs --mem 12 -- $B/track-build.sh "$T" elfs 5 || true; local x; x=$(cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build 2>&1); python3 $B/pin-core.py "$T" "$T/build/percolator.so" || return 1; (cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build) || { echo "a pin other than Core differs"; return 1; }; git -C "$T" -c user.name=dcccrypto -c user.email=noreply@github.com commit -qam "Pin Core"; }
+addons() { TREE="$T" heavy run --name follow-addons --mem 12 -- $B/build-comp.sh certify | tee "$W/addons.txt"; [ "$(grep -c 'CERTIFY .* exit=0' "$W/addons.txt")" = 9 ] || { echo "not 9 of 9 add-ons certified"; return 1; }; mkdir -p "$W/elfs"; cp "$T"/build/*.so $D/w/comp/companions/build/*.so $D/w/comp/companions/earn-tranche/build/earn_tranche.so "$W/elfs/"; }
+tests() { $B/follow-tests.sh "$T" "$W"; }
+replay() { $B/follow-replay.sh "$W"; }
+proofs() { $B/follow-proofs.sh "$T" "$S"; }
+stage tree tree; stage elfs elfs; stage addons addons; stage tests tests; stage proofs proofs; stage replay replay
+python3 $B/abi-diff.py $D/src/toly $BASE $H > "$W/abi.txt"; a=$?
+{ echo "# Devnet upgrade proposal: upstream $S"; echo; echo "Base ${BASE:0:8}. Upstream #342 is taken out ($OPEN; if both are closed, check the fix and drop patches/no342-src.patch)."; echo; echo '```'; cat "$W/pins.txt"; echo '```'
+  echo; [ $a = 0 ] && echo "ABI: no change. In-place upgrade, clients unchanged." || { echo "ABI: CHANGED. A person must read this list before the upgrade (layouts need a migration, clients may need a release):"; echo '```'; head -60 "$W/abi.txt"; echo '```'; }
+  echo; echo "Tests:"; cat "$W/summary.txt"; echo; echo "Proofs: https://github.com/dcccrypto/percolator-lean/actions?query=branch%3Aci%2Ftrack-proofs-$S (must be green)"
+  echo; echo "Run: see $D/upgrade/RUNBOOK.md with PLAN=$W/plan.tsv. After the upgrade: echo $H > $O/base"; } > "$W/PROPOSAL.md"
+ev "follow-toly-$S" attention "devnet upgrade proposal ready for upstream $S: $W/PROPOSAL.md"; echo "proposal $W/PROPOSAL.md"
