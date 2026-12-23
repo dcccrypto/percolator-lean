@@ -234,7 +234,7 @@ index a2bdf4878..7e1bddc13 100644
 +
 +/// #45 council LOW 3: the holder who is NOT cleared sees its effective size rise when the dead remainder is cleared. State it and bound it.
 +/// Before the close: s_other holds raw 3 of short raw 6 with oi 4 => effective 2. After taker_l's full close against s_lp (which clears s_lp's
-+/// cap-0 remainder): short oi 3, raw 3 => effective 3. The rise is 1 atom, below the 2 atoms of dust cleared from s_lp.
++/// cap-0 remainder): short oi 3, raw 3 => effective 3. The rise is 1 atom in this setup; the cleared dust is not a bound on it (README Known limits).
 +pub fn test_97c_issue236_other_holder_effective_size(elf: &[u8]) {
 +    let mut e = BoringEnv::new(elf);
 +    let (mkt, taker_l, _other_l, s_lp, s_other) = adl_witness_236(&mut e);

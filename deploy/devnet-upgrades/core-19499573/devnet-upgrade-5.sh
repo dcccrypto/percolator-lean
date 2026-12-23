@@ -5,7 +5,7 @@
 # Phases: pre (checks + rollback dump) -> extend -> write (paced, health-guarded) -> verify-buffer -> upgrade -> post (dump + hash).
 # Env: PHASES="pre extend write verify upgrade post" (default all). Stops (exit 2) on a wrong hash, authority or cluster.
 # NOTE (copy in percolator-lean#47): identical to the script that ran at 21:18Z except the KEY path (placeholder) and these two NOTE lines. Original sha256 of the script that ran: e097a30d4722cdea78a94675efa6e83938a49a875e03f75fc108c4a909bb6aa8.
-# NOTE: the genesis, authority and old-hash checks are in phase `pre`. A run with PHASES=upgrade alone skips them and also the buffer check of phase `verify`. Use the default full run.
+# NOTE: the genesis, authority and old-hash checks are in phase `pre`. A phase list without `pre` skips them, one without `verify` skips the buffer-hash check, and phase `upgrade` counts any CLI output containing "signature" as sent. Use the default full run.
 # Never prints keys. Sends only through the local rpc-gateway (label "monitor" = low priority), never straight to a public node.
 set -uo pipefail
 NAME=$1 PID=$2 ELF=$3 NEWSHA=$4 OLDSHA=$5 EXT=$6 BUFKEY=$7
