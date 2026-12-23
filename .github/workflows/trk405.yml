@@ -1,0 +1,46 @@
+name: fix405-trk
+on:
+  push:
+    branches: ['ci/fix405-trk']
+permissions:
+  contents: read
+jobs:
+  elfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - run: bash ci-so/elfs.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elfs
+          path: |
+            build/*.so
+            /tmp/*.log
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        m:
+          - Verify.AbstractCensorshipBounds Verify.TypedOracleAdapterSpecs Verify.AbstractSimpleSpecs
+          - Core.Proofs.AdminAndOracle
+          - Oracles.Proofs.OracleAdapterCrankPost Oracles.Proofs.OraclesPyth Oracles.Audit.OracleAdapter
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - run: |
+          set -o pipefail
+          lake build $(for x in ${{ matrix.m }}; do echo Percolator.$x; done) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Build completed" | cut -c1-300
+      - if: always()
+        run: grep -A60 -E "^error|^✖" /tmp/p.log | head -400
