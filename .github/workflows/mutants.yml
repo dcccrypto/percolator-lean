@@ -11,14 +11,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ids: ['C1 C2 C3 C4', 'C5 C6 C7 C8', 'C9 C10 C11 C12', 'C13 A1 A2', 'A3 A4 A5']
+        ids: ['C6 C7', 'C8 C9', 'C10', 'C11 C12']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: { ref: 9dda19960098add3a7999f207378189c8bad921f, path: core }
+      - uses: actions/checkout@v4
+        with: { ref: 2065fdca349260f157c8273efb2db997069caffa, path: int }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
           sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - run: bash run.sh core ${{ matrix.ids }} 2>&1 | tee /tmp/m-out.txt
+      - env: { HARNESS: '${{ github.workspace }}/int/companions/tools/scenario-harness' }
+        run: bash run.sh core ${{ matrix.ids }} 2>&1 | tee /tmp/m-out.txt

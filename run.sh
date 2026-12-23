@@ -1,7 +1,7 @@
 #!/bin/bash
 # run.sh DIR ID... : control run on the unmodified set, then per mutant: apply, compile the one program, run the boring_ tests, name the killers.
 set -uo pipefail
-H=$(cd "$(dirname "$0")" && pwd); D=$1; shift; cd "$D"; LSV=.lake/packages/lean-svm; mkdir -p build /tmp/m; cp $H/so/*.so build/
+H=$(cd "$(dirname "$0")" && pwd); D=$1; shift; cd "$D"; PWD0=$PWD; LSV=.lake/packages/lean-svm; mkdir -p build /tmp/m; cp $H/so/*.so build/
 tests() { ( cd svm-runner && cargo test --release boring_ -- --test-threads 4 ) >/tmp/m/$1.test 2>&1; grep -E '^test result: .* (passed|failed)' /tmp/m/$1.test | grep -v ' 0 passed; 0 failed' ; }
 why() { python3 - "$1" <<'P'
 import re, sys
