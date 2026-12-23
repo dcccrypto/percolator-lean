@@ -458,3 +458,35 @@ fn rf_387_known_limit_and_second_pusher() {
         assert_eq!(r.is_err(), second_pusher);
     }
 }
+
+/// Known limit (#387): the exit check starts at the age at which anyone may start the wind-down. Alice does both in one transaction and leaves at the
+/// last price; the $70 price is then refused and Bob gets nothing. Bob is protected only if a price arrives before Alice acts.
+#[test]
+fn rf_387_known_limit_wind_down_before_the_withdrawal() {
+    let mut o = old_price(51);
+    let me = o.alice.kp.insecure_clone();
+    let ixs = [ix_start_wind_down(o.e.prog_id, o.a, o.e.payer.pubkey()), o.refresh_ix(o.a, o.alice.pfl), o.withdraw_ix(4_000 * D)];
+    send(&mut o.e, &ixs, &[&me]).expect("wind-down, refresh and withdraw in one transaction");
+    let (auth, ix) = (o.e.oracle.insecure_clone(), ix_update_oracle(o.e.prog_id, o.a, o.e.oracle.pubkey(), 70 * D, 0, 0));
+    let r = send(&mut o.e, &[ix], &[&auth]);
+    assert!(matches!(&r, Err(x) if x.contains("Custom(101)")), "no price after the wind-down: {r:?}");
+    o.e.refresh(o.a, &o.bob);
+    println!("  wind-down first: Alice took $4,000 out, Bob is paid ${:.2} of $3,000", o.e.capital(&o.bob).saturating_sub(100_000 * D) as f64 / 1e6);
+    assert_eq!(o.e.capital(&o.bob), 100_000 * D);
+    o.e.check("wind-down before the withdrawal");
+}
+
+/// Known limit (#408): the auction needs a second bidder. After quiet epochs a single bidder in the last slot gets the pot far under the market price.
+/// `rf_408_quiet_time_then_market_price` is the other half: one honest bidder and the price is fair again.
+#[test]
+fn rf_408_known_limit_single_bidder() {
+    let f = fair(9, 4_400); // sold by the old and the new program
+    let mut r = reward_market(9, 1_000_000).expect("InitReward");
+    for _ in 0..20 { epoch(&mut r, f, false); }
+    let (rate, pot) = (read_u64(&r.e.svm, &r.cfg, RATE), token_amount(&r.e.svm, &r.qv));
+    // this bidder pays about a quarter of the market price
+    let (paid, bid) = epoch(&mut r, f / 4, true);
+    let worth = bid as u128 * 1_000_000_000_000 / f;
+    println!("  one bidder after 20 quiet epochs: rate {rate}, pot ${:.2}, got ${:.2} for tokens worth ${:.2}", pot as f64 / 1e6, paid as f64 / 1e6, worth as f64 / 1e6);
+    assert!(paid > 3 * worth as u64);
+}
