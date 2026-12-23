@@ -1,7 +1,7 @@
-name: fix406-mutants
+name: fix405-mutants
 on:
   push:
-    branches: ['ci/fix406-mutants']
+    branches: ['ci/fix405-mutants']
 permissions:
   contents: read
 jobs:
@@ -11,17 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ids: ['C6 C7', 'C8 C9', 'C10', 'C11 C12']
+        ids: ['H1 H2 H3', 'H4 H5 H6', 'B1 B2 B3', 'B4 B5']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        with: { ref: 9dda19960098add3a7999f207378189c8bad921f, path: core }
-      - uses: actions/checkout@v4
-        with: { ref: 2065fdca349260f157c8273efb2db997069caffa, path: int }
+        with: { ref: e91ab3d0a832b562d8a6035b36968928a045c3ab, path: core }
       - run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
           sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
-      - env: { HARNESS: '${{ github.workspace }}/int/companions/tools/scenario-harness' }
-        run: bash run.sh core ${{ matrix.ids }} 2>&1 | tee /tmp/m-out.txt
+      - run: bash run.sh core ${{ matrix.ids }} 2>&1 | tee /tmp/m-out.txt
