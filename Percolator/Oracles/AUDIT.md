@@ -124,7 +124,7 @@ The complete transitive `Percolator.*` import closure of `Percolator.Oracles.Aud
 is built from the DSL handlers in `Percolator/Oracle/Impl/EwmaDsl.lean`.
 [`EwmaDslEq.lean`](Proofs/EwmaDslEq.lean) proves each handler equal, on every input and `SvmState`, to its
 straight-line load/store form, and the handler promises rewrite with those equalities. The pinned certified ELF artifacts in [`TypedCertifiedOracleAdapter.lean`](../Verify/TypedCertifiedOracleAdapter.lean) and [`TypedCertifiedEwmaOracle.lean`](../Verify/TypedCertifiedEwmaOracle.lean) are:
-- `build/oracle_adapter.so`: `25,416 B`, SHA-256 `8a7cec8008144d173d0ef6d84c1236818e25de760c5ee85577a6e7e8e43421d9`
+- `build/oracle_adapter.so`: `25,496 B`, SHA-256 `592fe3a7b2fe95539f3a6abbb42549403a2dce42f5a23186a33d8b730e89f40d`
 - `build/ewma_oracle.so`: `27,536 B`, SHA-256 `663523d5b0b81f6eff5dc932885dcfec6fe3580dde402be1536d10b9399d1649`
 
 *Deployment note:* These hashes pin the current repository source and certified artifacts on `main`. Historical devnet/mainnet deployments from earlier revisions (such as earlier r16 builds) may have different ELF bytes; always compare on-chain programdata SHA-256 against the exact pinned hashes above before relying on these proofs for a live deployment.
