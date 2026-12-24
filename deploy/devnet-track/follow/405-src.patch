@@ -1,0 +1,912 @@
+diff --git a/Percolator/Core/Audit/AdminAndOracle.lean b/Percolator/Core/Audit/AdminAndOracle.lean
+index ef2961f9a..e31456471 100644
+--- a/Percolator/Core/Audit/AdminAndOracle.lean
++++ b/Percolator/Core/Audit/AdminAndOracle.lean
+@@ -49,12 +49,12 @@ def oracleUpdateBudget (m0 : Market) (slot : UInt64) (ix : ByteArray) : Prop :=
+   let price := byteArrayReadU64 ix 1
+   let oldPrice := m0.markPrice
+   let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
+-  let limit := if slot == m0.lastOracleSlot + 1 && m0.maxMoveBps > 1 then m0.maxMoveBps >>> 1 else m0.maxMoveBps
++  let moveDen := if slot == m0.lastOracleSlot + 1 && m0.maxMoveBps > 1 then 2 * BPS_DEN else BPS_DEN
+   let sign := byteArrayRead ix 9
+   let fund := byteArrayReadU64 ix 10
+   let isEmpty := m0.oiLong = 0 ∧ m0.oiShort = 0 ∧ m0.rawBasisLong = 0 ∧ m0.rawBasisShort = 0
+   (isEmpty ∧ sign = 0 ∧ fund = 0) ∨
+-  (¬ isEmpty ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat * K_SCALE.toNat ∧
++  (¬ isEmpty ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * m0.maxMoveBps.toNat / moveDen.toNat * K_SCALE.toNat ∧
+     ((m0.fundingCfg = 0 ∧ sign = 0 ∧ fund = 0) ∨
+      (m0.fundingCfg ≠ 0 ∧ sign ≤ 1 ∧
+       fund.toNat ≤ oracleFundingCap oldPrice m0.fundingCfg (slot - m0.lastOracleSlot))))
+diff --git a/Percolator/Core/Impl/AdminOpsDsl.lean b/Percolator/Core/Impl/AdminOpsDsl.lean
+index 648c948e9..c81669c50 100644
+--- a/Percolator/Core/Impl/AdminOpsDsl.lean
++++ b/Percolator/Core/Impl/AdminOpsDsl.lean
+@@ -41,8 +41,8 @@ def oracleCompute : OracleRead → UInt64 → Scalar (UInt64 × UInt64 × UInt64
+     let diffK ← checkedMul diff K_SCALE Err.arithmeticOverflow
+     let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
+     condScalar isEmpty (Scalar.require (fSign == 0 && fK == 0) PErr.oracleClamp) do
+-      let effMax := if curS == lastS + 1 && rawMax > 1 then rawMax >>> 1 else rawMax
+-      let maxA ← Scalar.mulDiv oldP effMax BPS_DEN
++      let moveDen := if curS == lastS + 1 && rawMax > 1 then 2 * BPS_DEN else BPS_DEN -- one slot after the last update: half of the full step
++      let maxA ← Scalar.mulDiv oldP rawMax moveDen
+       Scalar.require (diff <= maxA) PErr.oracleClamp
+       condScalar (fCfg == 0) (Scalar.require (fSign == 0 && fK == 0) PErr.oracleClamp) do
+         let maxK ← checkedMul maxA K_SCALE Err.arithmeticOverflow
+diff --git a/Percolator/OracleAdapter.lean b/Percolator/OracleAdapter.lean
+index a2136e324..588f499a5 100644
+--- a/Percolator/OracleAdapter.lean
++++ b/Percolator/OracleAdapter.lean
+@@ -573,20 +573,28 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
+     ((Percolator.Oracle.Impl.initStage (initPrefix n)).run (Pure.pure 0)
+         (LeanSVM.Verify.Query.Cursor.fixed (fun _ => adp) ix progId))
+ 
++/-- A crank that has somewhere to go but no room to move is refused, so it does not renew the last-update slot, in two cases:
++    only the half step is 0 (the next slot's crank moves the mark), or the mark is the first price below the smallest full step.
++    That is the only such price a mark can fall to while positions are open (`stuck_price_is_first_below`), so their holders get the wind-down.
++    At lower prices the positions were opened on a mark that could not move: the crank confirms it as before, otherwise one dust position
++    could end an empty market. `maxStale < 2`: the next slot's crank could come too late, so nothing is refused. -/
++@[inline] def refusesStuck (oldP rawMaxMove maxStale : UInt64) : Bool :=
++  maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN
++
+ /-- Exact runtime oracle crank step computation (shared by `handleCrank` and directly verified
+     on `SvmState` against `Program.handleUpdateOracle` in `Refinement.lean` — zero copy-paste drift!):
+     - Empty market (`isEmpty = true`): 1-slot instant snap `(feedPrice, 0, 0)`.
+-    - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (`rawMaxMove >>> 1`) + clamped
++    - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (half of the full step) + clamped
+       step + residual bounded premium funding, in K units like Core's op 4
+-      (`diff * K_SCALE + fundK ≤ ⌊oldP * effMaxMove / 10000⌋ * K_SCALE`). -/
++      (`diff * K_SCALE + fundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`). -/
+ @[inline] def computeCrankStep
+-    (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) :
++    (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) (maxStale : UInt64 := 2) :
+     SolanaM (UInt64 × UInt8 × UInt64) := do
+   if isEmpty then
+     return (feedPrice, 0, 0)
+-  let effMaxMove :=
+-    if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+-  let maxAllowed ← mulDiv64 oldP effMaxMove BPS_DEN
++  let moveDen := if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
++  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen
++  SolanaM.require (feedPrice == oldP || maxAllowed != 0 || !refusesStuck oldP rawMaxMove maxStale) PErr.oracleClamp
+   let (np, step) : UInt64 × UInt64 :=
+     if feedPrice >= oldP then
+       let raw := feedPrice - oldP
+@@ -784,7 +792,8 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
+   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
+   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
+   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
+-  let (newP, fundSign, fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
++  let maxStale ← loadU64 mData MktOff.maxStaleness
++  let (newP, fundSign, fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale
+ 
+   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
+   done (newBaseId, curSlot)
+diff --git a/Percolator/Oracles/Audit/OracleAdapter.lean b/Percolator/Oracles/Audit/OracleAdapter.lean
+index 1d487a98d..1e82895ac 100644
+--- a/Percolator/Oracles/Audit/OracleAdapter.lean
++++ b/Percolator/Oracles/Audit/OracleAdapter.lean
+@@ -206,12 +206,12 @@ def ewmaClampFeedU64 (prevEwma feedP maxDevBps : UInt64) : UInt64 :=
+ /-- Single-leg non-hybrid price binding covering all 4 `(ewmaAlphaBps, ewmaPrice, ewmaMaxDevBps)`
+     configurations: pass-through (`alpha = 0`), initial EWMA seeding (`alpha > 0, prevEwma = 0`),
+     unclamped EWMA (`maxDevBps = 0`), and outlier-clamped EWMA (`maxDevBps > 0`). -/
+-def AdapterSingleLegBound (a0 : AdapterView) (oldP effMaxMove feedP cpiNewP : UInt64)
++def AdapterSingleLegBound (a0 : AdapterView) (oldP rawMaxMove moveDen feedP cpiNewP : UInt64)
+     (isEmpty : Bool) : Prop :=
+-  let maxAllowed := UInt64.ofNat (oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat)
++  let maxAllowed := UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat)
+   (a0.ewmaAlphaBps = 0 →
+     cpiNewP = crankStepPriceU64 oldP feedP maxAllowed isEmpty ∧
+-    (1 ≤ oldP → oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
++    (1 ≤ oldP → oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
+       min oldP.toNat feedP.toNat ≤ cpiNewP.toNat ∧
+       cpiNewP.toNat ≤ max oldP.toNat feedP.toNat)) ∧
+   (0 < a0.ewmaAlphaBps →
+@@ -221,7 +221,7 @@ def AdapterSingleLegBound (a0 : AdapterView) (oldP effMaxMove feedP cpiNewP : UI
+     (a0.ewmaPrice = 0 →
+       blended = feedP ∧
+       cpiNewP = crankStepPriceU64 oldP feedP maxAllowed isEmpty ∧
+-      (1 ≤ oldP → oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
++      (1 ≤ oldP → oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
+         min oldP.toNat feedP.toNat ≤ cpiNewP.toNat ∧
+         cpiNewP.toNat ≤ max oldP.toNat feedP.toNat)) ∧
+     (0 < a0.ewmaPrice → a0.ewmaPrice ≤ MAX_PRICE →
+@@ -348,8 +348,8 @@ def AdapterCrankGuardAndClamp : Prop :=
+       let oldP := byteArrayReadU64 mData MktOff.markPrice.toNat
+       let lastSlot := byteArrayReadU64 mData MktOff.lastOracleSlot.toNat
+       let rawMaxMove := byteArrayReadU64 mData MktOff.maxMoveBps.toNat
+-      let effMaxMove :=
+-        if c.slot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
++      let moveDen :=
++        if c.slot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+       let isEmpty :=
+         byteArrayReadU64 mData MktOff.oiLong.toNat == 0 &&
+         byteArrayReadU64 mData MktOff.oiShort.toNat == 0 &&
+@@ -372,12 +372,12 @@ def AdapterCrankGuardAndClamp : Prop :=
+           ∃ feedP feedC,
+             customValidQuote fData c.slot a0.maxFeedAge a0.maxConfBps feedP feedC ∧
+             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
+-              AdapterSingleLegBound a0 oldP effMaxMove feedP cpiNewP isEmpty)) ∧
++              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP isEmpty)) ∧
+         (a0.feedType = FEED_PYTH_V2 →
+           ∃ feedP feedC,
+             pythValidQuote fData c.slot c.unixTimestamp a0.maxFeedAge a0.maxConfBps feedP feedC ∧
+             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
+-              AdapterSingleLegBound a0 oldP effMaxMove feedP cpiNewP isEmpty))) ∧
++              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP isEmpty))) ∧
+       ((a0.flags &&& FLAG_HYBRID_AH) ≠ 0 →
+         (c.acctOrEmpty adp.key).data.size = AdpOff.hybridSize.toNat ∧
+         ((let pubId := readBasePubId fData a0.feedType
+@@ -394,9 +394,9 @@ def AdapterCrankGuardAndClamp : Prop :=
+         [0x6F, 0x72, 0x61, 0x63] a0.pdaBump ∧
+       (isEmpty = true → cpiFundK = 0) ∧
+       (isEmpty = false → 1 ≤ oldP →
+-        oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
++        oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
+         let diff := if cpiNewP ≥ oldP then cpiNewP.toNat - oldP.toNat else oldP.toNat - cpiNewP.toNat
+-        diff * K_SCALE.toNat + cpiFundK.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat * K_SCALE.toNat) ∧
++        diff * K_SCALE.toNat + cpiFundK.toNat ≤ oldP.toNat * rawMaxMove.toNat / moveDen.toNat * K_SCALE.toNat) ∧
+       (AdapterLive c ms →
+         ∃ a', (commitTx c ms sg post).accts adp.key = some a' ∧
+           let v' := readAdapter a'.data
+diff --git a/Percolator/Oracles/Proofs/OracleAdapterCrank.lean b/Percolator/Oracles/Proofs/OracleAdapterCrank.lean
+index 535814875..026751975 100644
+--- a/Percolator/Oracles/Proofs/OracleAdapterCrank.lean
++++ b/Percolator/Oracles/Proofs/OracleAdapterCrank.lean
+@@ -237,8 +237,9 @@ def crankCorePost
+   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
+   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
+   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
++  let maxStale ← loadU64 mData MktOff.maxStaleness
+   let (newP, fundSign,
+-      fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
++      fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale
+   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
+   commitBasePublication aData newBaseId curSlot
+ 
+@@ -1054,18 +1055,18 @@ private theorem oa_computeCrankStep_fund_block
+     exact ⟨rfl, rfl, Nat.zero_le _⟩
+ 
+ theorem oa_computeCrankStep_ok_facts
+-    {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot : UInt64} {isEmpty : Bool}
++    {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot maxStale : UInt64} {isEmpty : Bool}
+     {newP : UInt64} {fundSign : UInt8} {fundK : UInt64} {s s' : SvmState}
+-    (h : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty s =
++    (h : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale s =
+       .ok (newP, fundSign, fundK) s') :
+     s' = s ∧
+     (isEmpty = true → newP = feedPrice ∧ fundK = 0) ∧
+     (isEmpty = false → 1 ≤ oldP →
+-      let effMaxMove :=
+-        if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+-      oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
++      let moveDen :=
++        if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
++      oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
+       let diff := if newP ≥ oldP then newP.toNat - oldP.toNat else oldP.toNat - newP.toNat
+-      diff * K_SCALE.toNat + fundK.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat * K_SCALE.toNat) := by
++      diff * K_SCALE.toNat + fundK.toNat ≤ oldP.toNat * rawMaxMove.toNat / moveDen.toNat * K_SCALE.toNat) := by
+   unfold computeCrankStep at h
+   cases isEmpty with
+   | true =>
+@@ -1074,11 +1075,12 @@ theorem oa_computeCrankStep_ok_facts
+     exact ⟨rfl, fun _ => ⟨rfl, rfl⟩, fun hf => Bool.noConfusion hf⟩
+   | false =>
+     simp only [Bool.false_eq_true, ↓reduceIte] at h
+-    let effMaxMove :=
+-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
++    let moveDen :=
++      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+     obtain ⟨maxAllowed, s1, hMul, h⟩ := step_bind h
+     obtain ⟨_, hMaxNat, hS1Eq⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp hMul
+     subst s1
++    obtain ⟨_, h⟩ := SvmPeel.bind_require_ok h
+     let pair :=
+       if feedPrice >= oldP then
+         let raw := feedPrice - oldP
+diff --git a/Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean b/Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean
+index 0bdd93e70..07903cd63 100644
+--- a/Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean
++++ b/Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean
+@@ -165,25 +165,25 @@ theorem ewmaClampFeedU64_bounds (prevEwma feedP maxDevBps : UInt64) :
+   · omega
+ 
+ theorem adapterSingleLegBound_of_step
+-    {a0 : AdapterView} {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot
++    {a0 : AdapterView} {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot maxStale
+       newP fundK feedP : UInt64} {fundSign : UInt8} {isEmpty : Bool} {s s' : SvmState}
+     (hStep : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg
+-      curSlot lastSlot isEmpty s = .ok (newP, fundSign, fundK) s')
++      curSlot lastSlot isEmpty maxStale s = .ok (newP, fundSign, fundK) s')
+     (hPass : a0.ewmaAlphaBps = 0 → feedPrice = feedP)
+     (hEwma : 0 < a0.ewmaAlphaBps →
+       feedPrice = ewmaBlendU64 a0.ewmaPrice
+         (ewmaClampFeedU64 a0.ewmaPrice feedP a0.ewmaMaxDevBps) a0.ewmaAlphaBps)
+     (hFPos : 0 < feedP) (hFMax : feedP ≤ MAX_PRICE) :
+-    let effMaxMove :=
+-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+-    AdapterSingleLegBound a0 oldP effMaxMove feedP newP isEmpty := by
++    let moveDen :=
++      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
++    AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP newP isEmpty := by
+   have hStepEq := (computeCrankStep_price_eq hStep).2
+   dsimp only [AdapterSingleLegBound] at hStepEq ⊢
+   refine ⟨fun hAlpha0 => ?_, fun hAlphaPos => ?_⟩
+   · have hEq : newP = crankStepPriceU64 oldP feedP
+         (UInt64.ofNat (oldP.toNat *
+-          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
+-          BPS_DEN.toNat)) isEmpty := by
++          rawMaxMove.toNat /
++          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat)) isEmpty := by
+       rw [← hPass hAlpha0]
+       exact hStepEq
+     refine ⟨hEq, fun hOld1 hNW => ?_⟩
+@@ -196,8 +196,8 @@ theorem adapterSingleLegBound_of_step
+         (ewmaBlendU64 a0.ewmaPrice (ewmaClampFeedU64 a0.ewmaPrice feedP a0.ewmaMaxDevBps)
+           a0.ewmaAlphaBps)
+         (UInt64.ofNat (oldP.toNat *
+-          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
+-          BPS_DEN.toNat)) isEmpty := by
++          rawMaxMove.toNat /
++          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat)) isEmpty := by
+       rw [← hBlEq]
+       exact hStepEq
+     refine ⟨hEq, fun hPrev0 => ?_, fun hPrevPos hPrevMax => ?_⟩
+@@ -211,8 +211,8 @@ theorem adapterSingleLegBound_of_step
+         simp
+       have hEq0 : newP = crankStepPriceU64 oldP feedP
+           (UInt64.ofNat (oldP.toNat *
+-            (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
+-            BPS_DEN.toNat)) isEmpty := by
++            rawMaxMove.toNat /
++            (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat)) isEmpty := by
+         rw [hEq, hB0]
+       refine ⟨hB0, hEq0, fun hOld1 hNW => ?_⟩
+       rw [hEq0]
+diff --git a/Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean b/Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean
+index 98e0fc484..0372e5e22 100644
+--- a/Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean
++++ b/Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean
+@@ -12,7 +12,7 @@ Kernel-pure proof of `AdapterCrankGuardAndClamp` directly over REAL compiled
+ - Non-hybrid Custom feed freshness/price/confidence bounds,
+ - Hybrid After-Hours (`FLAG_HYBRID_AH`) 328B publication-monotonicity or
+   `mkt.maxStaleness` carry-horizon enforcement,
+-- Loaded-market step+funding clamp (`diff * K_SCALE + cpiFundK ≤ ⌊oldP * effMaxMove / 10000⌋ * K_SCALE`),
++- Loaded-market step+funding clamp (`diff * K_SCALE + cpiFundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`),
+   empty-market zero-funding snap, and single-leg Custom EWMA convexity.
+ -/
+ namespace Percolator.Oracles.Proofs
+@@ -632,8 +632,9 @@ private theorem crankCorePost_eq_seq
+       let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
+       let mktFundCfg ← loadU64 mData MktOff.fundingCfg
+       let rawFundBps ← loadU64 (dataPtr adp) AdpOff.fundingBpsPerStep
++      let maxStale ← loadU64 mData MktOff.maxStaleness
+       let (newP, fundSign,
+-          fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
++          fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale
+       invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
+       commitBasePublication (dataPtr adp) newBaseId curSlot) := by
+   unfold crankCorePost
+@@ -931,6 +932,8 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
+         cases hL8
+         obtain ⟨rawFundBps, _, hL9, hPost⟩ := step_bind hPost
+         cases hL9
++        obtain ⟨maxStale, _, hL10, hPost⟩ := step_bind hPost
++        cases hL10
+         obtain ⟨⟨newP, fundSign, fundK⟩, sStep, hStep, hPost⟩ := step_bind hPost
+         dsimp only at hPost
+         obtain ⟨hSStep, hEmpStep, hLoadStep⟩ := oa_computeCrankStep_ok_facts hStep
+@@ -1201,10 +1204,10 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
+             0 < rawBaseP → rawBaseP ≤ MAX_PRICE →
+             AdapterSingleLegBound (readAdapter (c.acctOrEmpty adp.key).data)
+               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.markPrice.toNat)
++              (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat)
+               (if c.slot == byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.lastOracleSlot.toNat + 1 &&
+                   byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat > 1
+-               then byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat >>> 1
+-               else byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat)
++               then 2 * BPS_DEN else BPS_DEN)
+               rawBaseP (post.readU64 (inv.dataPtr + 1))
+               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiLong.toNat == 0 &&
+                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiShort.toNat == 0 &&
+diff --git a/Percolator/Oracles/Proofs/OraclesPyth.lean b/Percolator/Oracles/Proofs/OraclesPyth.lean
+index 4cf0c2ddb..a4cc8f0a1 100644
+--- a/Percolator/Oracles/Proofs/OraclesPyth.lean
++++ b/Percolator/Oracles/Proofs/OraclesPyth.lean
+@@ -332,24 +332,25 @@ theorem parseOracleFeed_pyth_ok {feed : AccountView}
+ /-! ### 2. `crankStepPriceU64` Exact Binding & Direction Bounds -/
+ 
+ theorem computeCrankStep_price_eq
+-    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot np fK : UInt64}
++    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot maxStale np fK : UInt64}
+     {fSign : UInt8} {isEmpty : Bool} {s u : SvmState}
+-    (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty s =
++    (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty maxStale s =
+       .ok (np, fSign, fK) u) :
+     u = s ∧
+-    let effMaxMove :=
+-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
++    let moveDen :=
++      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+     np = crankStepPriceU64 oldP feedPrice
+-      (UInt64.ofNat (oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat)) isEmpty := by
++      (UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat)) isEmpty := by
+   unfold computeCrankStep at h
+   cases isEmpty
+   · simp only [Bool.false_eq_true, ↓reduceIte] at h
+     obtain ⟨maxAllowed, s1, hMul, h⟩ := SymExec.step_bind h
+     obtain ⟨_, hMa, hS1⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp hMul
+     subst s1
++    obtain ⟨_, h⟩ := SvmPeel.bind_require_ok h
+     have hMaEq : maxAllowed = UInt64.ofNat
+-        (oldP.toNat * (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
+-          BPS_DEN.toNat) :=
++        (oldP.toNat * rawMaxMove.toNat /
++          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat) :=
+       UInt64.toNat_inj.mp (by
+         rw [hMa, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (hMa ▸ maxAllowed.toNat_lt)])
+     have hRes : ∀ {remBudget : UInt64} {np0 : UInt64},
+diff --git a/Percolator/Verify/AbstractCensorshipBounds.lean b/Percolator/Verify/AbstractCensorshipBounds.lean
+index 132fe066c..13af7818a 100644
+--- a/Percolator/Verify/AbstractCensorshipBounds.lean
++++ b/Percolator/Verify/AbstractCensorshipBounds.lean
+@@ -10,17 +10,20 @@ open LeanSVM LeanSVM.Verify LeanSVM.Verify.MathSpecs LeanSVM.Verify.MathAuto Per
+ open Percolator.Verify.TypedAdlSafety
+ def D : Nat := 10000
+ theorem D_pos : 0 < D := by decide
+-def effMove (m cur last : Nat) : Nat := if cur = last + 1 ∧ 1 < m then m / 2 else m
++/-- Moves are counted in half basis points: a full step is `2 * m` of `M`, the step one slot after the last update is `m` of `M`. -/
++def M : Nat := 20000
++theorem M_pos : 0 < M := by decide
++def effMove (m cur last : Nat) : Nat := if cur = last + 1 ∧ 1 < m then m else 2 * m
+ def absd (p q : Nat) : Nat := if q ≥ p then q - p else p - q
+-def Within (p q e : Nat) : Prop := absd p q ≤ p * e / D
+-private theorem stepRatio {p q e : Nat} (h : Within p q e) : p * (D - e) ≤ q * D ∧ q * D ≤ p * (D + e) := by
+-  have b := (Nat.le_div_iff_mul_le D_pos).mp h
++def Within (p q e : Nat) : Prop := absd p q ≤ p * e / M
++private theorem stepRatio {p q e : Nat} (h : Within p q e) : p * (M - e) ≤ q * M ∧ q * M ≤ p * (M + e) := by
++  have b := (Nat.le_div_iff_mul_le M_pos).mp h
+   rw [Nat.mul_sub, Nat.mul_add]
+   by_cases hle : q ≥ p
+-  · have := Nat.mul_le_mul_right D hle
++  · have := Nat.mul_le_mul_right M hle
+     simp only [absd, hle, ↓reduceIte, Nat.sub_mul] at b
+     omega
+-  · have := Nat.mul_le_mul_right D (show q ≤ p by omega)
++  · have := Nat.mul_le_mul_right M (show q ≤ p by omega)
+     simp only [absd, hle, ↓reduceIte, Nat.sub_mul] at b
+     omega
+ inductive Reach (m E : Nat) : Nat → Nat → Nat → Prop
+@@ -30,30 +33,30 @@ def LegalWindow (m last t K p q : Nat) : Prop :=
+   q = p ∨ ∃ s₀ p₁, t ≤ s₀ ∧ s₀ < t + K ∧ Within p p₁ (effMove m s₀ last) ∧ Reach m (t + K - 1) s₀ p₁ q
+ def hMove (m : Nat) : Nat := effMove m 1 0
+ theorem effMove_dt1 (m s : Nat) : effMove m (s + 1) s = hMove m := by simp [hMove, effMove]
+-theorem effMove_ge2 (m s s' : Nat) (h : s + 2 ≤ s') : effMove m s' s = m := by simp [effMove, show s' ≠ s + 1 by omega]
++theorem effMove_ge2 (m s s' : Nat) (h : s + 2 ≤ s') : effMove m s' s = 2 * m := by simp [effMove, show s' ≠ s + 1 by omega]
+ def pairN (m : Nat) : Nat → Nat × Nat
+-  | 0 => (1, D + hMove m) | r + 1 => ((pairN m r).2, max ((pairN m r).2 * (D + hMove m)) ((pairN m r).1 * (D + m) * D))
++  | 0 => (1, M + hMove m) | r + 1 => ((pairN m r).2, max ((pairN m r).2 * (M + hMove m)) ((pairN m r).1 * (M + 2 * m) * M))
+ def Nb (m r : Nat) : Nat := (pairN m r).1
+ def pairL (m : Nat) : Nat → Nat × Nat
+-  | 0 => (1, D - hMove m) | r + 1 => ((pairL m r).2, min ((pairL m r).2 * (D - hMove m)) ((pairL m r).1 * (D - m) * D))
++  | 0 => (1, M - hMove m) | r + 1 => ((pairL m r).2, min ((pairL m r).2 * (M - hMove m)) ((pairL m r).1 * (M - 2 * m) * M))
+ def Lo (m r : Nat) : Nat := (pairL m r).1
+-private theorem Nb_step1 (m : Nat) : ∀ r, Nb m r * (D + hMove m) ≤ Nb m (r + 1)
++private theorem Nb_step1 (m : Nat) : ∀ r, Nb m r * (M + hMove m) ≤ Nb m (r + 1)
+   | 0 => Nat.le_of_eq (Nat.one_mul _) | _ + 1 => Nat.le_max_left ..
+-private theorem Lo_step1 (m : Nat) : ∀ r, Lo m (r + 1) ≤ Lo m r * (D - hMove m)
++private theorem Lo_step1 (m : Nat) : ∀ r, Lo m (r + 1) ≤ Lo m r * (M - hMove m)
+   | 0 => Nat.le_of_eq (Nat.one_mul _).symm | _ + 1 => Nat.min_le_left ..
+ private theorem composeRatio {a b c x y z w : Nat} (ab : a * x ≤ b * y) (bc : b * z ≤ c * w) :
+     a * (x * z) ≤ c * (y * w) :=
+   Nat.le_trans (by simpa [Nat.mul_assoc] using Nat.mul_le_mul_right z ab)
+     (by simpa [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using Nat.mul_le_mul_right y bc)
+-private def Band (m r p q : Nat) := p * Lo m r ≤ q * D ^ r ∧ q * D ^ r ≤ p * Nb m r
++private def Band (m r p q : Nat) := p * Lo m r ≤ q * M ^ r ∧ q * M ^ r ≤ p * Nb m r
+ private theorem padBand {m r p q : Nat} (b : Band m r p q) : ∀ k, Band m (r + k) p q
+   | 0 => b
+   | k + 1 => by
+     have ih := padBand b k
+     rw [Band, Nat.add_succ, Nat.pow_succ, ← Nat.mul_assoc]
+     exact ⟨Nat.le_trans (Nat.mul_le_mul_left p (Lo_step1 m _))
+-        (by simpa only [← Nat.mul_assoc] using Nat.mul_le_mul ih.1 (Nat.sub_le D (hMove m))),
+-      Nat.le_trans (Nat.mul_le_mul ih.2 (Nat.le_add_right D (hMove m)))
++        (by simpa only [← Nat.mul_assoc] using Nat.mul_le_mul ih.1 (Nat.sub_le M (hMove m))),
++      Nat.le_trans (Nat.mul_le_mul ih.2 (Nat.le_add_right M (hMove m)))
+         (by simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left p (Nb_step1 m _))⟩
+ private theorem reachBand {m E s p q : Nat} (run : Reach m E s p q) {r : Nat} (hr : E = s + r) : Band m r p q := by
+   induction run generalizing r with
+@@ -72,12 +75,12 @@ private theorem reachBand {m E s p q : Nat} (run : Reach m E s p q) {r : Nat} (h
+       rw [show r = E - s' + (r - (E - s') - 2) + 2 by omega]
+       exact ⟨Nat.le_trans (Nat.mul_le_mul_left p (Nat.min_le_right ..))
+           (by simpa [Lo, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using
+-            Nat.mul_le_mul_right D (composeRatio (stepRatio hw).1 pad.1)),
++            Nat.mul_le_mul_right M (composeRatio (stepRatio hw).1 pad.1)),
+         Nat.le_trans (by simpa [Nb, Nat.pow_succ, Nat.mul_assoc] using
+-            Nat.mul_le_mul_right D (composeRatio pad.2 (stepRatio hw).2))
++            Nat.mul_le_mul_right M (composeRatio pad.2 (stepRatio hw).2))
+           (Nat.mul_le_mul_left p (Nat.le_max_right ..))⟩
+ private theorem windowBand {m last t K p q : Nat} (hl : last + 2 ≤ t) (hK : 1 ≤ K) (hw : LegalWindow m last t K p q) :
+-    p * ((D - m) * Lo m (K - 1)) ≤ q * D ^ K ∧ q * D ^ K ≤ p * ((D + m) * Nb m (K - 1)) := by
++    p * ((M - 2 * m) * Lo m (K - 1)) ≤ q * M ^ K ∧ q * M ^ K ≤ p * ((M + 2 * m) * Nb m (K - 1)) := by
+   obtain ⟨k, rfl⟩ : ∃ k, K = k + 1 := ⟨K - 1, by omega⟩
+   simp only [Nat.add_sub_cancel, Nat.pow_succ]
+   obtain ⟨start, price, _, _, first, rest⟩ := Or.elim (Or.symm hw) id fun same =>
+@@ -85,7 +88,7 @@ private theorem windowBand {m last t K p q : Nat} (hl : last + 2 ≤ t) (hK : 1
+   rw [effMove_ge2 m last start (by omega)] at first
+   have step := padBand (reachBand rest (r := t + k - start) (by omega)) (k - (t + k - start))
+   rw [show t + k - start + (k - (t + k - start)) = k by omega] at step
+-  exact ⟨by simpa only [Nat.mul_comm D] using composeRatio (stepRatio first).1 step.1,
++  exact ⟨by simpa only [Nat.mul_comm M] using composeRatio (stepRatio first).1 step.1,
+     by simpa only [Nat.mul_comm (Nb m k)] using composeRatio step.2 (stepRatio first).2⟩
+ theorem ratio_preserved_close (a b oi rm qq rr : Nat) (hoi : 0 < oi)
+     (h0 : a * rm ≤ b * oi) (hc : oi * rr ≤ qq * rm) : a * rr ≤ b * qq := by
+@@ -123,15 +126,15 @@ theorem surv_arith {PS qty p q eq₀ liqFee mm liq X R Lw : Nat}
+   omega
+ theorem window_survival {m last t K p q qty PS eq₀ liqFee mm liq : Nat}
+     (_hm : m ≤ D) (hPS : 0 < PS) (hmm : mm ≤ D) (hliq : liq ≤ D) (hl : last + 2 ≤ t) (hK : 1 ≤ K)
+-    (hW : LegalWindow m last t K p q) (hUp : (D + m) * Nb m (K - 1) * (D + liq) ≤ D ^ K * (D + mm))
+-    (hDn : D ^ K * (D - mm) ≤ (D - m) * Lo m (K - 1) * (D - liq))
++    (hW : LegalWindow m last t K p q) (hUp : (M + 2 * m) * Nb m (K - 1) * (D + liq) ≤ M ^ K * (D + mm))
++    (hDn : M ^ K * (D - mm) ≤ (M - 2 * m) * Lo m (K - 1) * (D - liq))
+     (hMm : ceilDivN (qty * p) PS * mm / D ≤ eq₀) (hFee : liqFee ≤ (qty * q / PS * liq) / D) :
+     qty * absd p q / PS + liqFee ≤ eq₀ :=
+-  surv_arith (R := (D + m) * Nb m (K - 1)) (Lw := (D - m) * Lo m (K - 1)) hPS
+-    (Nat.pow_pos D_pos) hmm hliq (windowBand hl hK hW).2 (windowBand hl hK hW).1 hUp hDn hMm hFee
++  surv_arith (R := (M + 2 * m) * Nb m (K - 1)) (Lw := (M - 2 * m) * Lo m (K - 1)) hPS
++    (Nat.pow_pos M_pos) hmm hliq (windowBand hl hK hW).2 (windowBand hl hK hW).1 hUp hDn hMm hFee
+ private theorem okS (m K : Nat)
+-    (b : m ≤ D ∧ 1 ≤ K ∧ (D + m) * Nb m (K - 1) * (D + 50) ≤ D ^ K * (D + 1000) ∧
+-      D ^ K * (D - 1000) ≤ (D - m) * Lo m (K - 1) * (D - 50))
++    (b : m ≤ D ∧ 1 ≤ K ∧ (M + 2 * m) * Nb m (K - 1) * (D + 50) ≤ M ^ K * (D + 1000) ∧
++      M ^ K * (D - 1000) ≤ (M - 2 * m) * Lo m (K - 1) * (D - 50))
+     {last t p q qty PS eq₀ liqFee : Nat} (hPS : 0 < PS) (hl : last + 2 ≤ t) (hW : LegalWindow m last t K p q)
+     (hMm : ceilDivN (qty * p) PS * 1000 / D ≤ eq₀) (hFee : liqFee ≤ (qty * q / PS * 50) / D) :
+     qty * absd p q / PS + liqFee ≤ eq₀ :=
+@@ -140,11 +143,11 @@ theorem censorship_schedule_m25_exact : type_of% (@okS 25 71 (by decide +kernel)
+ theorem censorship_schedule_m20_exact : type_of% (@okS 20 89 (by decide +kernel)) := @okS 20 89 (by decide +kernel)
+ theorem censorship_schedule_m12_exact : type_of% (@okS 12 149 (by decide +kernel)) := @okS 12 149 (by decide +kernel)
+ theorem censorship_schedule_m8_exact : type_of% (@okS 8 224 (by decide +kernel)) := @okS 8 224 (by decide +kernel)
+-theorem dp_eq_closed_form : Nb 25 70 = ((D + 25) * D) ^ 35 ∧ Nb 25 71 = ((D + 25) * D) ^ 35 * (D + 12) ∧
+-    Nb 20 88 = (D + 10) ^ 88 ∧ Nb 12 148 = (D + 6) ^ 148 ∧ Nb 8 223 = (D + 4) ^ 223 :=
++theorem dp_eq_closed_form : Nb 25 70 = (M + 25) ^ 70 ∧ Nb 25 71 = (M + 25) ^ 71 ∧
++    Nb 20 88 = (M + 20) ^ 88 ∧ Nb 12 148 = (M + 12) ^ 148 ∧ Nb 8 223 = (M + 8) ^ 223 :=
+   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+ def climbE (m g : Nat) : Nat := effMove m g 0
+-def climb (m : Nat) : List Nat → Nat → Nat | [], p => p | g :: gs, p => climb m gs (p + p * climbE m g / D)
++def climb (m : Nat) : List Nat → Nat → Nat | [], p => p | g :: gs, p => climb m gs (p + p * climbE m g / M)
+ theorem reach_climb (m E : Nat) : ∀ (gs : List Nat) (s p : Nat), (∀ g ∈ gs, 1 ≤ g) →
+     s + gs.sum ≤ E → Reach m E s p (climb m gs p)
+   | [] , s, p, _, _ => Reach.done s p
+@@ -155,7 +158,7 @@ theorem reach_climb (m E : Nat) : ∀ (gs : List Nat) (s p : Nat), (∀ g ∈ gs
+       (reach_climb m E gs (s + g) _ (fun x hx => hg x (List.mem_cons_of_mem _ hx)) (by omega))
+ theorem window_of_climb {m last t K p : Nat} (gs : List Nat) (hgs : ∀ g ∈ gs, 1 ≤ g)
+     (hsum : gs.sum + 1 ≤ K) (hl : last + 2 ≤ t) : LegalWindow m last t K p (climb m (2 :: gs) p) :=
+-  Or.inr ⟨t, p + p * climbE m 2 / D, Nat.le_refl _, by omega,
++  Or.inr ⟨t, p + p * climbE m 2 / M, Nat.le_refl _, by omega,
+     by simp [climbE, effMove, show ¬ (t = last + 1 ∧ 1 < m) by omega, Within, absd],
+     reach_climb m (t + K - 1) gs t _ hgs (by omega)⟩
+ private theorem brk (m K : Nat) (gs : List Nat)
+@@ -172,11 +175,18 @@ theorem censorship_schedule_m25_tight : type_of% (brk 25 72 (List.replicate 35 2
+ theorem censorship_schedule_m20_tight : type_of% (brk 20 90 (List.replicate 89 1)) := brk 20 90 _
+ theorem censorship_schedule_m12_tight : type_of% (brk 12 150 (List.replicate 149 1)) := brk 12 150 _
+ theorem censorship_schedule_m8_tight : type_of% (brk 8 225 (List.replicate 224 1)) := brk 8 225 _
+-theorem effU64_toNat (slot l m eff : UInt64) (hlt : l < slot)
+-    (hEff : eff = if (slot == l + 1) = true ∧ m > 1 then m >>> 1 else m) :
+-    eff.toNat = effMove m.toNat slot.toNat l.toNat := by
+-  simp only [hEff, effMove, beq_iff_eq, ← UInt64.toNat_inj, UInt64.lt_iff_toNat_lt,
+-    LoopAuto.idx_succ_toNat hlt, UInt64.reduceToNat, UInt64ArithAuto.toNat_ite, UInt64ArithAuto.toNat_shiftRight]
++/-- The compiled limit `⌊p * m / den⌋` (`den` = 20,000 one slot after the last update, else 10,000) is the model's step. -/
++theorem effU64_div (p slot l m den : UInt64) (hlt : l < slot)
++    (hDen : den = if (slot == l + 1) = true ∧ m > 1 then 2 * BPS_DEN else BPS_DEN) :
++    p.toNat * m.toNat / den.toNat = p.toNat * effMove m.toNat slot.toNat l.toNat / M := by
++  have h1 : slot = l + 1 ↔ slot.toNat = l.toNat + 1 := by
++    rw [← UInt64.toNat_inj, LoopAuto.idx_succ_toNat hlt]
++  have h2 : m > 1 ↔ 1 < m.toNat := UInt64.lt_iff_toNat_lt
++  simp only [effMove, beq_iff_eq, h1, h2] at hDen ⊢
++  split at hDen <;> rename_i h <;> rw [hDen]
++  · rw [if_pos h]; rfl
++  · rw [if_neg h, Nat.mul_left_comm]
++    exact (Nat.mul_div_mul_left (p.toNat * m.toNat) 10000 (by decide : 0 < 2)).symm
+ abbrev NonEmptyMkt (m : Market) : Prop := ¬ (m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0)
+ open Percolator.TypedAccounts in
+ theorem compiled_handleUpdateOracle_effMaxMove_matches (input : Ptr) (s s' : SvmState)
+@@ -191,9 +201,9 @@ theorem compiled_handleUpdateOracle_effMaxMove_matches (input : Ptr) (s s' : Svm
+   obtain ⟨mkt, oracleAuth, ix, progId, hUnpack, _, _, hspec⟩ :=
+     TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp input s s' hLo hHi hNe h
+   refine ⟨mkt, oracleAuth, ix, progId, hUnpack, fun hv => ?_⟩
+-  obtain ⟨_, _, hLast, hGt, hMark, _, _, _, hEff, hClamp, -⟩ := hspec hv
++  obtain ⟨_, _, hLast, hGt, hMark, _, _, hEff, hClamp, -⟩ := hspec hv
+   refine ⟨UInt64.lt_iff_toNat_lt.mp hGt, hLast, fun hne => ?_⟩
+-  rw [Within, ← effU64_toNat _ _ _ _ hGt hEff, hMark]
++  rw [Within, ← effU64_div _ _ _ _ _ hGt hEff, hMark]
+   change MathSpecs.natAbsDiff _ _ ≤ _
+   rw [← UInt64ArithAuto.raw_absDiff]
+   exact hClamp.resolve_left hne
+@@ -317,5 +327,31 @@ theorem active_funding_overcharge_bounded {oi raw dK r : UInt64} {s s' : SvmStat
+   rw [show POS_SCALE.toNat * K_SCALE.toNat = 1000 * 10000000 by decide,
+     ← Nat.mul_div_mul_left (effQtyCeilNat rawB oi.toNat raw.toNat) 10000000 (by decide : 0 < 1000)]
+   exact Nat.div_le_div_right (Nat.le_trans hB (rawB_le_thousand_eff rawB oi.toNat raw.toNat hraw hr1000))
++/-- With positions open the mark moves by at most one full step. From a price where a full step is at least one unit it can therefore only reach
++    a price where the next unit up has a full step again: the first price below the floor is the only frozen one it can get to. -/
++theorem stuck_price_is_first_below (p m s : Nat) (hm : m ≤ 10_000) (hp : 10_000 ≤ p * m) (hs : s ≤ p * m / 10_000) :
++    10_000 ≤ (p - s + 1) * m := by
++  have h1 : s * 10_000 ≤ p * m := Nat.le_trans (Nat.mul_le_mul_right _ hs) (Nat.div_mul_le_self ..)
++  have h2 : s ≤ p := by have := Nat.mul_le_mul_left p hm; omega
++  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h2
++  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hm
++  rw [Nat.add_sub_cancel_left]
++  have e1 : (s + d) * m = s * m + d * m := Nat.add_mul ..
++  have e2 : s * 10_000 = s * m + s * k := by rw [hk, Nat.mul_add]
++  have e3 : (d + 1) * m = d * m + m := Nat.succ_mul ..
++  rcases Nat.eq_zero_or_pos s with rfl | h0
++  · omega
++  · have : k ≤ s * k := Nat.le_mul_of_pos_left _ h0
++    omega
++/-- `refusesStuck` in `Nat`: with a staleness limit of two slots or more it holds exactly where the next unit up has a full step. -/
++theorem refusesStuck_iff (p m ms : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : m.toNat ≤ 10_000) :
++    Percolator.OracleAdapter.refusesStuck p m ms = true ↔ 2 ≤ ms.toNat ∧ 10_000 ≤ (p.toNat + 1) * m.toNat := by
++  have h1 : (p + 1).toNat = p.toNat + 1 := by rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt (by change p.toNat + 1 < _; omega)
++  have h2 : ((p + 1) * m).toNat = (p.toNat + 1) * m.toNat := by
++    rw [UInt64.toNat_mul, h1]
++    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.succ_le_succ hp) hm) (by decide))
++  unfold Percolator.OracleAdapter.refusesStuck
++  rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, ge_iff_le, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le, h2]
++  exact Iff.rfl
+ end Percolator.Verify.AbstractCensorshipBounds
+ #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCensorshipBounds."
+diff --git a/Percolator/Verify/AbstractSimpleSpecs.lean b/Percolator/Verify/AbstractSimpleSpecs.lean
+index b5f68e81c..d52b85afe 100644
+--- a/Percolator/Verify/AbstractSimpleSpecs.lean
++++ b/Percolator/Verify/AbstractSimpleSpecs.lean
+@@ -2245,13 +2245,13 @@ def OracleBudget (before : Market) (slot : UInt64) (ix : ByteArray) : Prop :=
+   let price := byteArrayReadU64 ix 1
+   let oldPrice := before.markPrice
+   let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
+-  let limit := if slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
+-    then before.maxMoveBps >>> 1 else before.maxMoveBps
++  let moveDen := if slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
++    then 2 * BPS_DEN else BPS_DEN
+   let sign := byteArrayRead ix 9
+   let fund := byteArrayReadU64 ix 10
+   ((before.oiLong = 0 ∧ before.oiShort = 0 ∧ before.rawBasisLong = 0 ∧ before.rawBasisShort = 0) ∧
+     sign = 0 ∧ fund = 0 ∨
+-   sign ≤ 1 ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat * K_SCALE.toNat ∧
++   sign ≤ 1 ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * before.maxMoveBps.toNat / moveDen.toNat * K_SCALE.toNat ∧
+    fund.toNat ≤ fundingLimit oldPrice before.fundingCfg (slot - before.lastOracleSlot))
+ 
+ private theorem scalar_bind_ok {α β : Type} {a : Query.Scalar α} {f : α → Query.Scalar β} {r : β}
+@@ -2414,11 +2414,11 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
+           obtain ⟨_, hDistReq, hS3⟩ := scalar_bind_ok hS3
+           have hDist' := of_decide_eq_true (scalar_req_ok hDistReq)
+           have hVal : maxA.toNat =
+-              (Market.readBytes old.data).markPrice.toNat *
++              (Market.readBytes old.data).markPrice.toNat * (Market.readBytes old.data).maxMoveBps.toNat /
+               (if c.slot == (Market.readBytes old.data).lastOracleSlot + 1 &&
+                   (Market.readBytes old.data).maxMoveBps > 1
+-                then (Market.readBytes old.data).maxMoveBps >>> 1
+-                else (Market.readBytes old.data).maxMoveBps).toNat / BPS_DEN.toNat := by
++                then 2 * BPS_DEN
++                else BPS_DEN).toNat := by
+             rw [hMaxA, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hLt]
+             rfl
+           rcases cond_eval_ok hS3 with ⟨_, hS3⟩ | ⟨_, hS3⟩
+diff --git a/Percolator/Verify/PromiseCoreOutageWindDown.lean b/Percolator/Verify/PromiseCoreOutageWindDown.lean
+index c5f07705a..32062eec4 100644
+--- a/Percolator/Verify/PromiseCoreOutageWindDown.lean
++++ b/Percolator/Verify/PromiseCoreOutageWindDown.lean
+@@ -222,8 +222,8 @@ theorem pro_rata_claims_fit_pool (num den : Nat) (claims : List Nat) (hd : 0 < d
+ 
+ open AbstractCensorshipBounds TypedAdlSafety
+ private theorem k4_band : ∀ m, m ≤ 200 →
+-    (D + m) * Nb m (4 - 1) * (D + 50) ≤ D ^ 4 * (D + 1000) ∧
+-    D ^ 4 * (D - 1000) ≤ (D - m) * Lo m (4 - 1) * (D - 50) := by decide +kernel
++    (M + 2 * m) * Nb m (4 - 1) * (D + 50) ≤ M ^ 4 * (D + 1000) ∧
++    M ^ 4 * (D - 1000) ≤ (M - 2 * m) * Lo m (4 - 1) * (D - 50) := by decide +kernel
+ /-- **Censorship window.** `p -> q` is any legal oracle path over a `K = 4` slot window after a gap
+     (`LegalWindow`, each update clamped by the compiled `effMove` rule). A position with `1000` bps
+     maintenance margin at `p` covers its loss plus the `50` bps fee at `q` (`window_survival`). -/
+diff --git a/Percolator/Verify/TypedOracleAdapterSpecs.lean b/Percolator/Verify/TypedOracleAdapterSpecs.lean
+index 589f6e2d4..8fc79a2a6 100644
+--- a/Percolator/Verify/TypedOracleAdapterSpecs.lean
++++ b/Percolator/Verify/TypedOracleAdapterSpecs.lean
+@@ -193,9 +193,9 @@ private theorem oracleCompute_ok {newP fK lastS oldP rawMax fCfg oiL oiS rL rS k
+       (oiL, oiS, rL, rS), (kL, kS, prem)) curS).eval = .ok out) :
+     lastS < curS ∧ 0 < newP ∧ newP ≤ MAX_PRICE ∧
+     ((oiL = 0 ∧ oiS = 0 ∧ rL = 0 ∧ rS = 0) ∨
+-      let eff := if curS == lastS + 1 ∧ rawMax > 1 then rawMax >>> 1 else rawMax
++      let moveDen := if curS == lastS + 1 ∧ rawMax > 1 then 2 * BPS_DEN else BPS_DEN
+       let diff := if newP ≥ oldP then newP - oldP else oldP - newP
+-      diff.toNat ≤ oldP.toNat * eff.toNat / BPS_DEN.toNat) := by
++      diff.toNat ≤ oldP.toNat * rawMax.toNat / moveDen.toNat) := by
+   unfold Impl.oracleCompute at hEv
+   obtain ⟨_, hGt, hEv⟩ := scalar_bind_ok hEv
+   obtain ⟨_, hRange, hEv⟩ := scalar_bind_ok hEv
+@@ -229,14 +229,14 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
+         let mData := dataPtr mkt
+         let pre := Market.read s mData
+         let post := Market.read s' mData
+-        ∃ newPrice eff, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
+-          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧ eff ≤ pre.maxMoveBps ∧
+-          eff = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
+-                 then pre.maxMoveBps >>> 1 else pre.maxMoveBps) ∧
++        ∃ newPrice moveDen, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
++          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧
++          moveDen = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
++                 then 2 * BPS_DEN else BPS_DEN) ∧
+           ((pre.oiLong = 0 ∧ pre.oiShort = 0 ∧ pre.rawBasisLong = 0 ∧ pre.rawBasisShort = 0) ∨
+             (let diff := if newPrice ≥ pre.markPrice then newPrice - pre.markPrice
+                          else pre.markPrice - newPrice
+-             diff.toNat ≤ (pre.markPrice.toNat * eff.toNat) / BPS_DEN.toNat)) ∧
++             diff.toNat ≤ (pre.markPrice.toNat * pre.maxMoveBps.toNat) / moveDen.toNat)) ∧
+           post.realizedPool = pre.realizedPool ∧ post.insurance = pre.insurance ∧ post.totalPosPnl = pre.totalPosPnl ∧
+           post.buffer = pre.buffer ∧ post.rewardAccrued = pre.rewardAccrued ∧ post.insFronted = pre.insFronted ∧
+           post.oracleAuth = pre.oracleAuth ∧ post.dex = pre.dex ∧ post.insuranceAuth = pre.insuranceAuth ∧
+@@ -353,10 +353,7 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
+           (s.readU64 (ix.ptr + 1)) s.slot :=
+         post_of_frame rfl rfl rfl rfl hWs hFr1 hv haHi hHi
+       obtain ⟨hGt', hPos, hMax, hClamp⟩ := oracleCompute_ok hEv
+-      refine ⟨s.readU64 (ix.ptr + 1), _, g.2.1, hGt', g.1, hPos, hMax, ?_, rfl, hClamp, g.2.2⟩
+-      split
+-      · exact UInt64.le_iff_toNat_le.mpr ((UInt64ArithAuto.toNat_shiftRight ..).symm ▸ Nat.div_le_self ..)
+-      · exact UInt64.le_refl _
++      refine ⟨s.readU64 (ix.ptr + 1), _, g.2.1, hGt', g.1, hPos, hMax, rfl, hClamp, g.2.2⟩
+ theorem oracleAdapter_crank_respects_pin_and_auth (input : Ptr) (s s' : SvmState)
+     (h : handleCrank input s = .ok () s') :
+     ∃ n adp ix progId mkt feed orac perc aData curSlot curTs s1 feedType flags,
+diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
+index 2801866f5..cfee619e9 100644
+--- a/svm-runner/src/boring_tests.rs
++++ b/svm-runner/src/boring_tests.rs
+@@ -10972,6 +10972,240 @@ pub fn test_406_funding_does_not_depend_on_crank_spacing(elf: &[u8], oracle_adap
+     }
+ }
+ 
++/// #405: a market on oracle_adapter with a custom feed, one long and one short open. Returns (env, market, crank(feed price) -> result).
++fn adapter_405(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, max_move: u64, stale: u64, qty: u64) -> (BoringEnv, Address, Address, Instruction, Address) {
++    let mut e = BoringEnv::new(elf);
++    let adp_prog = Address::new_unique();
++    e.svm.add_program(adp_prog, oracle_adapter_elf).expect("load oracle_adapter.so");
++    let feed_owner = Address::new_unique();
++    let feed = create_prog_acc(&mut e.svm, &feed_owner, 32);
++    let mut clk = e.svm.get_sysvar::<Clock>();
++    clk.slot = clk.slot.max(1000);
++    clk.unix_timestamp = 1_750_000_000;
++    e.svm.set_sysvar(&clk);
++    e.slot = clk.slot;
++    let adp_kp = create_prog_acc_kp(&mut e.svm, &adp_prog, ADP_SIZE);
++    let adp = adp_kp.pubkey();
++    let (orac_pda, bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
++    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++    send_ok(
++        &mut e.svm,
++        ix_create_market_full(
++            e.prog_id, e.dex, mkt, e.mint, orac_pda, e.admin.pubkey(),
++            price, 1000, 600, 50, 0, max_move, 10_000_000 * POS_SCALE, 10, stale, 1, None, 0,
++        ),
++        &e.payer, &[&e.payer, &e.admin],
++    );
++    e.markets.push(mkt);
++    feed_405(&mut e, &feed, price);
++    let mut init = vec![0u8; 28];
++    init[1] = bump;
++    init[4..12].copy_from_slice(&stale.to_le_bytes());
++    init[12..20].copy_from_slice(&500u64.to_le_bytes());
++    send_ok(&mut e.svm, Instruction {
++        program_id: adp_prog,
++        accounts: vec![
++            AccountMeta::new(adp, true), AccountMeta::new_readonly(e.admin.pubkey(), false),
++            AccountMeta::new_readonly(e.prog_id, false), AccountMeta::new_readonly(mkt, false),
++            AccountMeta::new_readonly(feed, false),
++        ],
++        data: init,
++    }, &e.payer, &[&e.payer, &adp_kp]);
++    let alice = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
++    let bob = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
++    if qty > 0 { e.trade(mkt, &alice, &bob, 0, qty); }
++    let crank = Instruction {
++        program_id: adp_prog,
++        accounts: vec![
++            AccountMeta::new_readonly(adp, false), AccountMeta::new(mkt, false),
++            AccountMeta::new_readonly(feed, false), AccountMeta::new_readonly(orac_pda, false),
++            AccountMeta::new_readonly(e.prog_id, false),
++        ],
++        data: vec![1],
++    };
++    (e, mkt, feed, crank, alice.kp.pubkey())
++}
++
++fn feed_405(e: &mut BoringEnv, feed: &Address, price: u64) {
++    let mut acc = e.svm.get_account(feed).unwrap();
++    acc.data[0..4].copy_from_slice(&0x44454546u32.to_le_bytes()); // "FEED"
++    acc.data[8..16].copy_from_slice(&price.to_le_bytes());
++    acc.data[24..32].copy_from_slice(&e.slot.to_le_bytes());
++    e.svm.set_account(*feed, acc).unwrap();
++}
++
++/// percolator-lean#405: on back-to-back slots the step is half of the full step, also when `maxMoveBps` is odd (half of 5 bps was 2 bps).
++pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_elf: &[u8]) {
++    for max_move in [1u64, 2, 3, 4, 5, 7] {
++        let mut slots = [0u64; 2];
++        for (i, every) in [1u64, 2].into_iter().enumerate() {
++            let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_000 * POS_SCALE, max_move, 9_000, POS_SCALE);
++            e.advance_slot(2);
++            feed_405(&mut e, &feed, 1_000 * POS_SCALE);
++            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++            let start = e.slot;
++            while read_u64(&e.svm, &mkt, MKT_MARK_PRICE) != 900 * POS_SCALE {
++                e.advance_slot(every);
++                feed_405(&mut e, &feed, 900 * POS_SCALE);
++                let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
++                send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++                let step = old - read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
++                let most = old * max_move / (10_000 * if max_move > 1 { 3 - every } else { 1 }); // half (one slot) or the full step (two slots); 1 bps is never halved
++                assert_eq!(step, most.min(old - 900 * POS_SCALE), "maxMove {max_move}: the adapter moves by exactly the allowed step");
++                assert!(e.slot - start < 5_000);
++            }
++            slots[i] = e.slot - start;
++        }
++        println!("       [t405] maxMove {max_move} bps, feed -10%: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
++        let fair = if max_move > 1 { slots[0] } else { 2 * slots[0] };
++        assert!(fair.abs_diff(slots[1]) <= 2, "#405: maxMove {max_move}: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
++    }
++}
++
++/// #405: Core's own limit, to the atom. One slot after the last update: `floor(mark * maxMove / 20000)` (1 bps is not halved); later: the full step.
++pub fn test_405c_core_limit_is_exact(elf: &[u8]) {
++    for max_move in [1u64, 2, 3, 5, 7, 99] {
++        let mut e = BoringEnv::new(elf);
++        let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++        let price = 123_456_789u64;
++        send_ok(
++            &mut e.svm,
++            ix_create_market_with_reward(
++                e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
++                price, 10, 3000, pack_funding_cfg(0, 0, 5, 0),
++                1000, 600, 50, 0, max_move, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
++            ),
++            &e.payer, &[&e.payer, &e.admin],
++        );
++        e.markets.push(mkt);
++        let alice = e.create_trader(20_000 * POS_SCALE, 10_000 * POS_SCALE);
++        let bob = e.create_trader(20_000 * POS_SCALE, 10_000 * POS_SCALE);
++        e.trade_ext(mkt, &alice, &bob, 0, POS_SCALE, price);
++        let (auth, prog) = (e.oracle.pubkey(), e.prog_id);
++        let up = |p: u64| ix_update_oracle(prog, mkt, auth, p, 0, 0);
++        e.advance_slot(2);
++        send_ok(&mut e.svm, up(price), &e.payer, &[&e.payer, &e.oracle]);
++        for (gap, rise) in [(1u64, false), (2, false), (1, true), (2, true), (1, true), (3, false)] {
++            e.advance_slot(gap);
++            let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
++            let den = if gap == 1 && max_move > 1 { 20_000 } else { 10_000 };
++            let most = (old as u128 * max_move as u128 / den) as u64;
++            let to = |d: u64| if rise { old + d } else { old - d };
++            send_err_custom(&mut e.svm, up(to(most + 1)), &e.payer, &[&e.payer, &e.oracle], 104, "#405: one atom over the step");
++            send_ok(&mut e.svm, up(to(most)), &e.payer, &[&e.payer, &e.oracle]);
++            assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), to(most), "maxMove {max_move}, {gap} slot(s)");
++        }
++        e.refresh(mkt, &alice);
++        e.refresh(mkt, &bob);
++        e.check("t405c");
++    }
++}
++
++/// #405: a crank that should move the mark but has no room to (`floor(mark * step) = 0`) is refused, so the price goes stale and the holders
++/// can leave through the wind-down; one slot later the full step may fit.
++pub fn test_405b_crank_without_room_is_refused(elf: &[u8], oracle_adapter_elf: &[u8]) {
++    let last = |e: &BoringEnv, mkt: &Address| read_u64(&e.svm, mkt, MKT_LAST_ORACLE_SLOT);
++    // 5 bps: from $0.002 the full step is 1 unit. The price halves with positions open: the mark goes to $0.001999 and stops there,
++    // because a full step is now 0.9995 of a unit.
++    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 2_000, 5, 200, 1_000_000 * POS_SCALE);
++    e.advance_slot(2);
++    feed_405(&mut e, &feed, 1_000);
++    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++    e.advance_slot(1);
++    feed_405(&mut e, &feed, 1_999);
++    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]); // feed == mark: nothing to move, the price is confirmed
++    let seen = last(&e, &mkt);
++    for i in 0..21 {
++        e.advance_slot(if i < 5 { 1 } else { 13 });
++        feed_405(&mut e, &feed, if i % 2 == 0 { 1_000 } else { 3_000 });
++        send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: the feed moved, the mark cannot");
++        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (1_999, seen));
++    }
++    let wind = ix_start_wind_down(e.prog_id, mkt, e.payer.pubkey());
++    send_ok(&mut e.svm, wind, &e.payer, &[&e.payer]);
++    // $0.003: a full step is 1 unit, half a step is 0. Cranks one slot apart are refused and do not use up the slot, so the next one moves the mark.
++    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 3_000, 5, 200, 1_000_000 * POS_SCALE);
++    e.advance_slot(2);
++    feed_405(&mut e, &feed, 3_000);
++    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++    for i in 1..=20u64 {
++        e.advance_slot(1);
++        feed_405(&mut e, &feed, 2_000);
++        if i % 2 == 1 {
++            send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: no room one slot after the last update");
++        } else {
++            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++        }
++        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), 3_000 - i / 2);
++    }
++    // An empty market has no limit: it takes the feed price at once, also where no step fits, one slot or more after the last update.
++    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_500, 5, 200, 0);
++    for (gap, price) in [(2u64, 3_000u64), (1, 1_400), (1, 3_100), (5, 90)] {
++        e.advance_slot(gap);
++        feed_405(&mut e, &feed, price);
++        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (price, e.slot), "an empty market takes the feed price");
++    }
++}
++
++/// #405: refusing must not let an outsider end a market that works. While the market was empty it took every feed price, so its mark can be
++/// one that no step can move. An outsider then opens a dust position against himself; a keeper cranks every slot. The price must stay fresh.
++pub fn test_empty_market_survives_dust_405(elf: &[u8], oracle_adapter_elf: &[u8]) {
++    // (price, maxMove, maxStaleness): no step fits; the same at 100 bps; only a full step fits; the same where one missed slot is stale.
++    for (price, max_move, stale) in [(1_500u64, 5u64, 200u64), (90, 100, 200), (3_000, 5, 200), (3_000, 5, 1)] {
++        let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, max_move, stale, 0);
++        for i in 0..5 {
++            e.advance_slot(1);
++            feed_405(&mut e, &feed, price + i % 2);
++            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++        }
++        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price);
++        let (x, y) = (e.create_trader(1_000_000, 1_000_000), e.create_trader(1_000_000, 1_000_000));
++        e.trade(mkt, &x, &y, 0, 1_000);
++        let wind = ix_start_wind_down(e.prog_id, mkt, e.payer.pubkey());
++        for _ in 0..stale + 5 {
++            e.advance_slot(1);
++            feed_405(&mut e, &feed, price * 2);
++            // The outsider is first in the slot, the keeper second (it may be refused where only half a step is 0).
++            send_err_custom(&mut e.svm, wind.clone(), &e.payer, &[&e.payer], 105, "#405: a dust position must not end the market");
++            e.svm.expire_blockhash();
++            let msg = Message::new(&[crank.clone()], Some(&e.payer.pubkey()));
++            let _ = e.svm.send_transaction(Transaction::new(&[&e.payer], msg, e.svm.latest_blockhash()));
++        }
++        e.trade(mkt, &x, &y, 1, 1_000);
++        e.withdraw_all(&x);
++        e.withdraw_all(&y);
++        e.advance_slot(1);
++        feed_405(&mut e, &feed, price * 2);
++        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "the market is empty again and takes the feed price");
++    }
++}
++
++/// #405: the refusal is for exactly one frozen price, the first below the smallest full step. At every lower one the crank confirms the mark.
++pub fn test_405d_refused_at_one_price_only(elf: &[u8], oracle_adapter_elf: &[u8]) {
++    for max_move in [1u64, 3, 5, 7, 100] {
++        let first = (10_000 + max_move - 1) / max_move - 1;
++        for price in [first + 1, first, first - 1, first / 2] {
++            let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, max_move, 200, POS_SCALE);
++            for (gap, up) in [(2u64, true), (1, false), (7, true)] {
++                e.advance_slot(gap);
++                let (mark, seen) = (read_u64(&e.svm, &mkt, MKT_MARK_PRICE), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT));
++                feed_405(&mut e, &feed, if up { price * 3 } else { price / 3 + 1 });
++                let half = gap == 1 && max_move > 1;
++                let step = mark * max_move / if half { 20_000 } else { 10_000 };
++                if step == 0 && (mark + 1) * max_move >= 10_000 {
++                    send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: no room");
++                    assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT)), (mark, seen));
++                } else {
++                    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++                    assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE).abs_diff(mark), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT)), (step, e.slot));
++                }
++            }
++        }
++    }
++}
++
+ /// #406, the limits in K units: the clamp still covers price move plus funding, to the K unit, at a price where whole atoms gave 0.
+ pub fn test_406b_clamp_in_k_units(elf: &[u8]) {
+     let mut e = BoringEnv::new(elf);
+@@ -21186,6 +21420,11 @@ mod tests {
+     #[test] fn boring_54_amm_open_cap_decoupled_and_unbanded_reduce_only() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); let oamm = load_elf("oracle_amm_matcher.so"); test_54_amm_open_cap_decoupled_and_unbanded_reduce_only(&e, &adp, &oamm); }
+     #[test] fn boring_55_issue24_resolve_market_zeroes_ins_fronted_with_nonzero_pos_pnl() { let e = load_elf("percolator.so"); test_55_issue24_resolve_market_zeroes_ins_fronted_with_nonzero_pos_pnl(&e); }
+     #[test] fn boring_56_issue25_oracle_adapter_funding_gate_and_clamp() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_56_issue25_oracle_adapter_funding_gate_and_clamp(&e, &adp); }
++    #[test] fn boring_405_half_step_is_half_of_the_full_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405_half_step_is_half_of_the_full_step(&e, &adp); }
++    #[test] fn boring_405c_core_limit_is_exact() { test_405c_core_limit_is_exact(&load_elf("percolator.so")); }
++    #[test] fn boring_405b_crank_without_room_is_refused() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405b_crank_without_room_is_refused(&e, &adp); }
++    #[test] fn boring_empty_market_survives_dust_405() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_empty_market_survives_dust_405(&e, &adp); }
++    #[test] fn boring_405d_refused_at_one_price_only() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405d_refused_at_one_price_only(&e, &adp); }
+     #[test] fn boring_406_funding_does_not_depend_on_crank_spacing() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_406_funding_does_not_depend_on_crank_spacing(&e, &adp); }
+     #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }
+     #[test] fn boring_57_issue25_clear_dead_leg_blocks_selective_bankruptcy() { let e = load_elf("percolator.so"); test_57_issue25_clear_dead_leg_blocks_selective_bankruptcy(&e); }
