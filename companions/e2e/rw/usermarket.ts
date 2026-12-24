@@ -145,6 +145,14 @@ section("halt", () => {
   W.refused("H1.the-creator-cannot-halt", W.haltIx(cfg, true, u.l.creator.publicKey), [u.l.creator], F.notGuardian); W.must(W.haltIx(cfg, true, W.registrar.publicKey), [W.registrar]); no("H2.no-opening", W.open(u, a, true, U), E.feedGate);
   { const s = W.crankUser(u); eq("H2.no-crank", s.code, F.halted); } ok("H3.closing-works", W.close(u, a)); W.must(W.haltIx(cfg, false, W.registrar.publicKey), [W.registrar]); ok("H4.open-again", W.open(u, a, true, U)); check("H5.money", W.conserved());
 });
+section("spread", () => {
+  // the smallest spread of a pool in such a market; a pool on a Pyth feed keeps the old rule (opengate.ts and risk-main.ts make theirs with 20)
+  for (const x of [20n, 99n]) { let m = ""; try { start(50_000n * U, CAP, {}, { spreadBps: x }); } catch (e: any) { m = String(e.message); } check(`SP1.no-pool-with-a-spread-of-${x}`, m.startsWith(`refused with ${E.badParams}`), m.slice(0, 80) || "the pool was made"); }
+  const { W, u } = start(), C = u.l.creator, dials = (o = {}) => rc.setDials(W.rc, { cfg: u.rcfg, riskAuth: C.publicKey, market: W.mkt(u), ...W.dials(C.publicKey), ...o }), at = 264;
+  if (W.data(u.rcfg).readBigUInt64LE(at) !== 100n) throw new Error("offset");
+  ok("SP2.a-pool-with-100-sets-its-dials", W.send(dials({ kinkBps: 4000n }), [C]));
+  W.patch(u.rcfg, (b: Buffer) => b.writeBigUInt64LE(99n, at)); no("SP2.a-pool-from-before-the-rule-does-not", W.send(dials(), [C]), E.badParams); W.patch(u.rcfg, (b: Buffer) => b.writeBigUInt64LE(100n, at)); ok("SP2.back", W.send(dials(), [C]));
+});
 section("jumps", () => {
   // The price jumps by `j` thousandths and stays, ten times. Somebody opens as soon as he is let in, always towards the new price, and leaves when the
   // mark is there. J1: he acts on what the pushers have posted. The gate must leave him nothing: the pool would pay him jump after jump.
@@ -161,9 +169,9 @@ section("jumps", () => {
     check(`J.${j}-${lag}-${spread}.money`, W.conserved()); return { made: W.equity(a) - e0, let_in, size };
   };
   const say = (n: string, r: { made: bigint; let_in: number; size: bigint }) => { console.log(`${n}: let in ${r.let_in} of 10, made ${Number(r.made) / 1e6}, ${(Number(r.made * 1000n / r.size) / 100 * (r.let_in ? 10 / r.let_in : 0)).toFixed(2)} % of the order a time`); return r; };
-  for (const j of [5n, 10n, 30n, 60n]) { const r = say(`JUMP ${Number(j) / 10} %, posted at once`, play(j, 0, 20n)); check(`J1.nothing-to-win-after-a-jump-of-${j}-thousandths`, r.made <= 0n, `made ${r.made}`); }
+  for (const j of [5n, 10n, 30n, 60n]) { const r = say(`JUMP ${Number(j) / 10} %, posted at once`, play(j, 0, 100n)); check(`J1.nothing-to-win-after-a-jump-of-${j}-thousandths`, r.made <= 0n, `made ${r.made}`); }
   // J2: what no gate on the posted price can stop. The pushers post an average of about 25 s, and he watches the pools himself. Recorded, not refused.
-  for (const [j, s] of [[10n, 20n], [30n, 20n], [30n, 100n], [30n, 300n], [60n, 300n]]) { const r = say(`JUMP ${Number(j) / 10} %, known 25 s before the pushers, spread ${Number(s) / 100} %`, play(j, 62, s)); check(`J2.at-most-the-jump-${j}-${s}`, r.made <= (r.size * 10n * j) / 1000n, `made ${r.made}`); }
+  for (const [j, s] of [[10n, 100n], [30n, 100n], [30n, 300n], [60n, 100n], [60n, 300n]]) { const r = say(`JUMP ${Number(j) / 10} %, known 25 s before the pushers, spread ${Number(s) / 100} %`, play(j, 62, s)); check(`J2.at-most-the-jump-${j}-${s}`, r.made <= (r.size * 10n * j) / 1000n, `made ${r.made}`); }
 });
 
 // the client's own exit and trade builders (async: they read accounts)
@@ -177,10 +185,10 @@ async function clientBuilders() {
   let threw = ""; try { await trade(a, true, U, { feedProof: undefined }); } catch (e: any) { threw = e.message; } check("X1.an-order-without-the-price-accounts-is-not-built", /feedProof/.test(threw), threw);
   ok("X2.open-long", W.send(await trade(a, true, 100n * U), [a.kp])); ok("X2.open-short", W.send(await trade(b, false, 60n * U), [b.kp]));
   // the client's refusal text and the program agree at the edges of the age and of the distance
-  const says = (oi = 0n) => (() => { const x = W.feedOf(u.feed); return rc.openRefusal({ price: x.price, old: x.price !== 0n && W.slot - x.publishSlot > rc.FEED_AGE, halted: false, capUsd: x.capUsd }, W.mark(u), 20n, oi); })(), chain = () => W.send(W.checkIx(u));
+  const says = (oi = 0n) => (() => { const x = W.feedOf(u.feed); return rc.openRefusal({ price: x.price, old: x.price !== 0n && W.slot - x.publishSlot > rc.FEED_AGE, halted: false, capUsd: x.capUsd }, W.mark(u), 100n, oi); })(), chain = () => W.send(W.checkIx(u));
   eq("X3.cap-text", says(CAP + 1n), "cap"); W.wait(100 - Number(W.slot - W.feedOf(u.feed).publishSlot)); eq("X3.a-hundred-slots", says(), null); ok("X3.a-hundred-slots-chain", chain()); W.wait(1); eq("X3.one-more", says(), "old"); no("X3.one-more-chain", chain(), E.feedGate);
   { const x = await exit(a); check("X4.an-exit-without-a-price-asks-for-none", x.steps.map((s) => s.op).join() === "trade", x.desc.join("; ")); ok("X4.it-lands", W.send(x.ixs, [a.kp])); }
-  let edge = 0n; while (edge + 1n <= ((ONE + edge + 1n) * 20n) / 10_000n) edge++; // the mark M is the quorum price plus floor(0.2 % of M), the spread of this pool
+  let edge = 0n; while (edge + 1n <= ((ONE + edge + 1n) * 30n) / 10_000n) edge++; // the mark M is the quorum price plus floor(0.3 % of M): the gate never lets more through, whatever the spread
   for (const [id, d, far] of [["on-the-edge", edge, false], ["one-past-it", edge + 1n, true]] as [string, bigint, boolean][]) {
     W.all(u.feed, ONE); W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE + d, MktOff.markPrice)); eq(`X5.${id}`, says(), far ? "far" : null); const s = chain(); check(`X5.${id}-chain`, s.ok === !far, `${s.code}`); W.wait(1); }
   W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE, MktOff.markPrice)); W.all(u.feed, ONE);

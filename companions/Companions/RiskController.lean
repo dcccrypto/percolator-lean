@@ -1174,6 +1174,13 @@ def dialsOk (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UIn
   t0 >= 1 && t0 < t1 && t1 < t2 &&
   launch <= l1 && l1 <= l2 && l2 <= l3 && l3 <= lTier)
 
+/-- `maxMoveBps` of a market of a user (what it stands for: "The open gate" below). -/
+def USER_MOVE_BPS : UInt64 := 90
+/-- The smallest spread of a pool in such a market. Its price comes later and jumps more than that of a coin on a big exchange. -/
+def USER_MIN_SPREAD_BPS : UInt64 := 100
+@[noinline] def userSpread (mv spread : UInt64) : SolanaM Unit := do
+  if mv == USER_MOVE_BPS then SolanaM.require (spread >= USER_MIN_SPREAD_BPS) RErr.badParams
+
 /-- `tieOk` is exactly `λ·(im + fee) ≤ 1e8` on the naturals (no wrap). -/
 theorem tieOk_nat (lam im fee : UInt64) (h : tieOk lam im fee = true) :
     lam.toNat * (im.toNat + fee.toNat) ≤ 100000000 := by
@@ -1349,6 +1356,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let am ← loadU8 ix.ptr 3
   SolanaM.require (dialsOk lam kink util spread im mm (← loadU64 mData MktOff.tradeFeeBps) launch lTier t0 t1 t2 l1 l2 l3)
     RErr.badParams
+  userSpread (← loadU64 mData MktOff.maxMoveBps) spread
   SolanaM.require (ep >= 1 && ep <= 216000 && vm <= 1 && am <= 3) RErr.badParams
   let pad0 ← loadU64 ix.ptr 224
   let pad := if pad0 == 0 then PAD_DEFAULT else pad0
@@ -1725,7 +1733,6 @@ def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) == 0
     A market with `maxMoveBps = 90` is a market of a user on a PushFeed feed (Core never changes the number; FeedRelay gives such a source
     to exactly these markets). There the source is the pushers' price before its limit, and after the fill the open interest is worth no
     more than the feed's `capUsd`. -/
-def USER_MOVE_BPS : UInt64 := 90
 /-- The oldest price that lets somebody open: PushFeed counts slots, Pyth seconds. -/
 def FEED_AGE      : UInt64 := 100
 def PYTH_AGE_SECS : UInt64 := 40
@@ -2100,6 +2107,7 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   SolanaM.require (dialsOk lam kink util (← loadU64 cData CfgOff.spreadBps) (← loadU64 mData MktOff.imBps)
     (← loadU64 mData MktOff.mmBps) (← loadU64 mData MktOff.tradeFeeBps) (← loadU64 cData CfgOff.lLaunch) (← loadU64 cData CfgOff.lTier)
     t0 t1 t2 l1 l2 l3) RErr.badParams
+  userSpread (← loadU64 mData MktOff.maxMoveBps) (← loadU64 cData CfgOff.spreadBps)
   storeU64 cData CfgOff.lambdaBps lam
   storeU64 cData CfgOff.kinkBps kink
   storeU64 cData CfgOff.utilMaxBps util

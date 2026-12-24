@@ -41,7 +41,7 @@ export class UserWorld extends LauncherWorld {
     this.set(l.oracleCfg.publicKey, Buffer.alloc(RELAY_CFG_SIZE), this.relay); return l;
   }
   dials(auth: PublicKey, o: Partial<rc.Dials> = {}): rc.Dials {
-    return { lambdaBps: 10_000n, kinkBps: 5000n, utilMaxBps: 100n, spreadBps: 20n, lLaunch: 200n, thr: [5000n * U, 20_000n * U, 100_000n * U], lev: [300n, 400n, 500n], epochSlots: 100n, minAgeSlots: 0n, reportTtl: 216_000n, nFloorAtoms: 200n * U,
+    return { lambdaBps: 10_000n, kinkBps: 5000n, utilMaxBps: 100n, spreadBps: 100n, lLaunch: 200n, thr: [5000n * U, 20_000n * U, 100_000n * U], lev: [300n, 400n, 500n], epochSlots: 100n, minAgeSlots: 0n, reportTtl: 216_000n, nFloorAtoms: 200n * U,
       venueMode: 0, attMaxTier: 1, riskAuth: auth, lpAuth: auth, riskKey: auth, ...o };
   }
   rent(n: number) { return Number(this.svm.minimumBalanceForRentExemption(BigInt(n))); }

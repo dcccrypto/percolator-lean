@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutants of RiskController, LongTailVault, FeedRelay (source type 4) and PushFeed against the suites of this folder: each removes (or widens) one guard, and a NAMED row must
+"""Mutants of RiskController, LongTailVault, Launcher (pool waits, Distribute), FeedRelay (source type 4) and PushFeed against the suites of this folder: each removes (or widens) one guard, and a NAMED row must
 fail. Builds are uncertified and local only; nothing is written outside OUT_DIR (run.sh bundles into e2e/rw and removes it).
 Usage: mutants.py OUT_DIR [NAME ...]        all mutants, or the named ones; `control` = the unmodified programs built the same way,
                                            `published` = the published ELFs
@@ -8,11 +8,11 @@ Env: PIN_TREE (the Core tree the companions build against), CORE_SO, ELFS (publi
 import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); COMP = os.path.dirname(os.path.dirname(HERE))
-R, V, F, P = "RiskController", "LongTailVault", "FeedRelay", "PushFeed"
+R, V, F, P, L = "RiskController", "LongTailVault", "FeedRelay", "PushFeed", "Launcher"
 UM = "usermarket"  # the suite for markets on a pusher feed; it takes the add-ons from a folder (OURS_DIR)
 SUITES = {R: ["risk-main", "risk-exits", "risk-attacks", "risk-init-auth", "addon-392-risk"], V: ["ltv-main", "addon-392-ltv"]}
 SO = {R: ("RISK_SO", "risk_controller"), V: ("LTV_SO", "long_tail_vault")}
-FILE = {R: "risk_controller", V: "long_tail_vault", F: "feed_relay", P: "push_feed"}
+FILE = {R: "risk_controller", V: "long_tail_vault", F: "feed_relay", P: "push_feed", L: "launcher"}
 NOTHING = "  pure ()\n"
 M = []  # (name, program, old, new, rows expected to fail (prefixes), code the real program answers, what a missing guard allows)
 def m(*a): M.append(a)
@@ -116,6 +116,22 @@ g("og_feed_key", R, *drop("  requireKeyEq (AccountView.keyPtr feed) (rl + FeedRe
 g("og_spread_dial", R, "util <= 2000 && spread <= BPS_DEN &&", "util <= 2000 &&", ["NEG."], "1023", "a pool whose spread is minus one percent: it sells below the mark and buys above it")
 g("og_spread_old", R, "  SolanaM.require (spread <= BPS_DEN) RErr.feedGate", "  pure ()", ["EDGE.an-old-pool"], "1034", "the same for a pool made before the dial was bounded")
 
+# ---- the buffer pool of a launch (suite ../litesvm/poolwaits), and the smallest spread of a user market (suite usermarket) ----
+WAITS = "poolwaits"
+def w(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = WAITS
+w("pw_cooldown", L, *drop("  SolanaM.require (cooldown >= MIN_BUF_COOLDOWN) LErr.badParams"), ["PW1.launcher-with-waits-149-1500", "PW2.launch-on-an-old-cfg-149-1500"], "907", "a pool with no wait after the deposit")
+w("pw_delay", L, *drop("  SolanaM.require (delay >= MIN_BUF_DELAY) LErr.badParams"), ["PW1.launcher-with-waits-150-1499", "PW2.launch-on-an-old-cfg-150-1499"], "907", "a pool with no wait after the request: in and out around a payout or a loss")
+w("pw_init", L, *drop("  bufWaits bufCooldown bufDelay"), ["PW1."], "907", "a launcher whose launches are all refused")
+w("pw_launch", L, *drop("  bufWaits (← loadU64 cData CfgOff.bufCooldown) (← loadU64 cData CfgOff.bufDelay)"), ["PW2."], "907", "a launch on a launcher from before the rule makes a pool without waits")
+w("pw_pool_key", L, *drop("  requireKeyEq (AccountView.keyPtr pool) (mData + MktOff.bufferAuth) LErr.badBufferAuth"), ["PW10."], "911", "whoever calls decides with an account of his choice whether the pool is paid")
+w("pw_pool_owner", L, "  if (← pubkeyEq (AccountView.ownerPtr pool) (cData + CfgOff.insModuleProg)) then\n    SolanaM.require ((← AccountView.dataLen pool)", "  if true then\n    SolanaM.require ((← AccountView.dataLen pool)", ["PW3."], "lands", "no payout at all before the pool is made")
+w("pw_pool_size", L, *drop("    SolanaM.require ((← AccountView.dataLen pool) == PoolOff.size) LErr.badBufferAuth"), ["PW10.pool-of-another-size"], "911", "shares are read from an account that is no pool")
+w("pw_dead", L, "then return total - InsuranceModule.DEAD_INS_SHARES else return 0", "then return total else return total", ["PW5.the-locked-shares-earn-nothing"], "-", "fees go to the locked shares when everybody has left: nobody's, for good")
+w("pw_held", L, "  let bufOk := held != 0 && (st", "  let bufOk := held != 1 && (st", ["PW3.", "PW4.", "PW6."], "-", "fees paid before the first deposit belong to nobody, and the market cannot be closed")
+u("um_spread_init", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) spread"), ["SP1."], "1023", "a pool for a thin token at 20 bps: it pays for every late price")
+u("um_spread_dials", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) (← loadU64 cData CfgOff.spreadBps)"), ["SP2.a-pool-from-before"], "1023", "a pool from before the rule goes on as if there were none")
+u("um_spread_99", R, "SolanaM.require (spread >= USER_MIN_SPREAD_BPS)", "SolanaM.require (spread >= USER_MIN_SPREAD_BPS - 1)", ["SP1.no-pool-with-a-spread-of-99"], "1023", "one below the smallest")
+
 PIN = os.path.abspath(os.environ["PIN_TREE"]); SVM = PIN + "/.lake/packages/lean-svm/.lake/build"
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
 LIBS = [f"{SVM}/lib/lean", f"{PIN}/.lake/build/lib/lean", f"{COMP}/.lake/build/lib/lean"]
@@ -147,7 +163,8 @@ def user_suite(d, prog=None, so=None, UM=UM):
         if not f.endswith(".so"): continue
         if os.path.lexists(t): os.remove(t)
         os.symlink(so if prog and f == FILE[prog] + ".so" else os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
-    r = sh(["bash", f"{HERE}/run.sh", UM], CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours); open(f"{d}/{UM}.log", "w").write(r.stdout)
+    cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM == WAITS else ["bash", f"{HERE}/run.sh", UM]
+    r = sh(cmd, CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours); open(f"{d}/{UM}.log", "w").write(r.stdout)
     return {f"{UM}:{n}": x.strip()[:200] for n, x in re.findall(r"^FAIL ([^:\n]+):?(.*)$", r.stdout, re.M)}, ([] if re.search(r"\d+ ok / \d+ failed", r.stdout) else [UM])
 
 def suites(d, progs, elves):
@@ -163,7 +180,7 @@ def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); fails.update(f2); fails.update(f3); broken += b2 + b3
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:

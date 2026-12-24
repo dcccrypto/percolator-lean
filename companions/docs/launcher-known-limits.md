@@ -28,13 +28,21 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 5. **The split uses floor division.** The protocol and buffer shares are floored; the creator receives the remainder (`planCreator`, theorems
    `plan_conserves`, `plan_creator_independent`). A creator's share is therefore not exactly the percentage shown when the amount is small.
 6. **No longer applies** (the LP share). There is no LP share, LP bucket or `BindVault`; the bytes that held them are reserved and zero.
-7. **The buffer share can go to the protocol owner.** When the market's status is neither ACTIVE nor WINDDOWN, the buffer share is paid to the
-   protocol owner (`planProtocol`).
+7. **The buffer share can go to the protocol owner.** That is so when the market's status is neither ACTIVE nor WINDDOWN, and while nobody holds a share of the
+   market's insurance pool (no pool yet, no deposit yet, or everybody has left). Otherwise that money would belong to nobody, and the market could not be closed.
+   Money that somebody gives to the buffer directly, before the first deposit, does stay there for good; so do the first 1,000 atoms ($0.001) of the first deposit.
 8. **Anyone may call `Distribute`, and it pays all shares or none.** A stranger can pay for it; the destination accounts are checked, so the caller
    chooses the time, not the recipients. If one destination or the buffer deposit is refused, the fees stay in the market until a later call succeeds.
-   Whoever has money in the buffer pool at that moment gets the buffer share. When the cfg gives buffer pools no waiting times (cooldown 0 and delay
-   0, as on the devnet stack of 24 Dec 2026), a stranger can deposit, call `Distribute` and withdraw in one transaction, and take most of it
-   (BufferTranche limit 16). With a waiting time the withdrawal is refused (505), but BufferTranche then refuses the pool.
+   Whoever has a share of the insurance pool at that moment gets a part of it.
+   **The insurance pool has waiting times**: InitLauncher and LaunchMarket refuse fewer than 150 slots from the last deposit and fewer than 1,500 slots from the
+   request to the exit (907); on devnet the plan is 4,500, about 18 minutes. So nobody is in it for one transaction (rows `PW1`, `PW2`, `PW8`, `PW9` of `e2e/litesvm/poolwaits.ts`).
+   What the waits do not stop:
+   (a) somebody deposits while fees wait, calls `Distribute`, requests at once and leaves after the wait with his part of those fees; meanwhile a loss would hit him too.
+   The less often `Distribute` is called, the more there is to take.
+   (b) A request does not expire. Whoever has waited it out can leave at any moment, also just before a loss that he sees coming. While he waits he earns nothing: his payout is
+   capped at what the shares were worth when he asked.
+   (c) Markets made by a Launcher from before this rule keep their pool without waits.
+   BufferTranche needs a pool without waits, so it does not work with this Launcher; it is not part of the devnet launch, and neither is PositionCustody.
 
 ## What "verified" means
 
