@@ -238,7 +238,7 @@ fn limit_406_a_very_cheap_token_still_escapes_funding() {
 
 // ---- the OracleAdapter ----
 
-const ADAPTER_SIZE: usize = 432;
+const ADAPTER_SIZE: usize = 472;
 
 struct Adapter {
     program: Address,
@@ -599,10 +599,11 @@ fn limit_405_core_keeps_a_cheap_price_young_that_cannot_move() {
     w.trade(mkt, &ann, &bob, U).expect("and people still trade on it");
 }
 
-/// Adapter: a token falls from $0.01 to $0.001. The mark follows down to $0.001999, where 5 bps round to 0. From there
-/// every crank succeeds, sends the old mark, and keeps the market open for trades at twice the feed's price.
+/// Adapter, #405 fixed: a token falls from $0.01 to $0.001. The mark follows down to $0.001999, where 5 bps round to 0.
+/// From there a crank that cannot move the mark is refused, so the old price is not made fresh, and trades stop.
+/// Before the fix every such crank succeeded and people traded at twice the feed's price.
 #[test]
-fn limit_405_adapter_crank_succeeds_without_moving() {
+fn issue_405_adapter_refuses_a_crank_that_cannot_move() {
     let mut w = World::new();
     let terms = Terms { max_move_bps: LIVE_MOVE, ..w.terms() };
     let a = adapter_market(&mut w, 10_000, &terms);
@@ -616,14 +617,14 @@ fn limit_405_adapter_crank_succeeds_without_moving() {
         cranks += 1;
         assert!(cranks < 10_000);
     }
-    for _ in 0..100 {
-        w.wait(2);
-        assert_eq!(crank(&mut w, &a, 1_000).unwrap(), (1_999, 0, 0));
+    let last = w.of_market(a.mkt, "lastOracleSlot");
+    for _ in 0..20 {
+        w.wait(MAX_STALENESS / 10);
+        refused_with(crank(&mut w, &a, 1_000), "Custom(104)", "a crank that cannot move");
     }
-    assert_eq!(w.of_market(a.mkt, "lastOracleSlot"), get_slot(&w.svm), "young");
-    w.refused(w.market_ix(START_WIND_DOWN, a.mkt), &[], "the price is young");
-    w.trade(a.mkt, &ann, &bob, U).expect("a trade at $0.001999, while the feed says $0.001");
-    println!("  [adapter] mark stands at $0.001999 after {cranks} cranks, feed $0.001");
+    assert_eq!(w.of_market(a.mkt, "lastOracleSlot"), last, "the old price is not made young");
+    assert!(w.trade(a.mkt, &ann, &bob, U).is_err(), "no trade at $0.001999, while the feed says $0.001");
+    println!("  [adapter] mark $0.001999 after {cranks} cranks, then refused");
 }
 
 // ---- #412: the funding of the wait ----
