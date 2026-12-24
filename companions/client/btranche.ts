@@ -22,7 +22,7 @@
  * refused by the program (1077) and leaves the shares.
  */
 import { PublicKey, TransactionInstruction, AccountMeta, Connection } from "@solana/web3.js";
-import { MAGIC, MODULE_INS_RECEIPT_SIZE, parseInsPool, parseModuleInsReceipt, deriveInsPool, parseMarket, parseDex } from "../core2/index.js";
+import { MAGIC, MODULE_INS_RECEIPT_SIZE, parseInsPool, parseModuleInsReceipt, deriveInsPool, parseMarket, parseDex, readTogether } from "../core2/index.js";
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
@@ -417,14 +417,16 @@ export async function juniorWithdraw(conn: Connection, e: TrEnv, a: JuniorWithdr
   return juniorWithdrawOn((await readPayoutState(conn, e)).s, e, a).ix;
 }
 
-/** read-only view: cfg + the live NAV from IM + Core, and whether the books are in sync with it. With `prog` it throws when the cfg is not an account of
- *  that program; without it, compare `program` in the result yourself (`verifyTranche` checks it too) */
-export async function readTranche(conn: Connection, cfgKey: PublicKey, prog?: PublicKey) {
+/** read-only view: cfg + the live NAV from IM + Core, and whether the books are in sync with it, out of one read with the clock. Throws when the cfg is not
+ *  an account of the tranche program `prog` */
+export async function readTranche(conn: Connection, cfgKey: PublicKey, prog: PublicKey) {
+  if (!prog) throw new Error("readTranche: name the tranche program");
   const cfgI = await conn.getAccountInfo(cfgKey, "confirmed"); if (!cfgI) throw new Error("tranche cfg missing");
-  if (prog && !cfgI.owner.equals(prog)) throw new Error("tranche cfg: not an account of the tranche program");
+  if (!cfgI.owner.equals(prog)) throw new Error("tranche cfg: not an account of the tranche program");
   // the addresses in a cfg do not change; its books do. So they are read again with the pool: a deposit between two calls looked like a gain
   const at = parseTrCfg(Buffer.from(cfgI.data));
-  const [ci, pi, mi, ri, di] = await conn.getMultipleAccountsInfo([cfgKey, at.pool, at.market, at.imReceipt, at.dex], "confirmed");
+  const one = await readTogether(conn, [cfgKey, at.pool, at.market, at.imReceipt, at.dex]);
+  const [ci, pi, mi, ri, di] = [cfgKey, at.pool, at.market, at.imReceipt, at.dex].map((k) => one.account(k));
   if (!ci || !ci.owner.equals(cfgI.owner)) throw new Error("tranche cfg missing");
   const cfg = parseTrCfg(Buffer.from(ci.data));
   if (!pi || !pi.owner.equals(cfg.imProg)) throw new Error("the tranche's pool is missing, or not an account of its InsuranceModule");
@@ -441,7 +443,7 @@ export async function readTranche(conn: Connection, cfgKey: PublicKey, prog?: Pu
   // shares in the pool that are neither the tranche's nor IM's dead shares: direct IM stakers. They are NEVER counted in the
   // junior that stays (only jv is; theorem foreign_stakers_never_hurt: they can only add buffer while they stay) [CL-foreign].
   const foreignShares = sub0(pool.totalShares, (rec?.shares ?? 0n) + (pool.totalShares > 0n ? IM_DEAD_SHARES : 0n));
-  const now = BigInt(await conn.getSlot("confirmed"));
+  const now = one.slot;
   const poolState: PoolState = { imShares: rec?.shares ?? 0n, totalShares: pool.totalShares, buffer: live ? mkt!.buffer : 0n };
   return { program: cfgI.owner, cfg, pool, poolState, mkt, imReceipt: rec, decimals, V, inSync: cfg.sv + cfg.jv === V, foreignShares, gate, now, allowFreeze,
     ...juniorNow(cfg, settledOf(cfg, V), gate, now),   // a closed market: V is 0, as the program reads it

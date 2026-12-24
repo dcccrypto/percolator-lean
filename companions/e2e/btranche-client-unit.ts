@@ -5,7 +5,7 @@
  * docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). Run: $TSX e2e/btranche-client-unit.ts   (exit 0 = all rows ok)
  */
 import fs from "node:fs";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
 import { run, pins, depositSenior as modelDeposit, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
 import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BT_CFG_SIZE, readTranche, deriveTranchePda, STATUS_RESOLVED, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
 import { INS_POOL_SIZE, MAGIC, MARKET_SIZE, MktOff, MODULE_INS_RECEIPT_SIZE } from "../core2/index.js";
@@ -203,19 +203,19 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("a charge that leaves a nonzero buffer does not by itself cause that step")
     && !all.includes("a few atoms") && !all.includes("the market's buffer is then empty"),
     `receipt 1000000 of 1001000 pool shares: buffer 1 -> live value ${nav(rec, 1n, tot)}, buffer 2 -> ${nav(rec, 2n, tot)}; receipt 1 of 1001: buffer 1000 -> ${nav(1n, 1_000n, 1_001n)}, buffer 1001 -> ${nav(1n, 1_001n, 1_001n)}; the disclosure states the formula`); }
-{ // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 shown, 15 once settled); the deposit stays refused (1085) against the settled junior
+{ // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 shown, 15 once settled); the deposit names the settled junior
   const sv = 100_000_000n, jv = 40_000_000n;
   const qs = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv }), []), qu = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv, V: 115_000_000n }), []);
   const us = qu.disclosure.join(" "), ss = qs.disclosure.join(" ");
   let thrownMsg = ""; try { stakerDeposit(env, qu, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n }); } catch (e) { thrownMsg = String((e as Error).message); }
   const built = stakerDeposit(env, qs, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n });
-  check("u29.stale-books-disclosure", qu.books.L.jv === 15_000_000n && qu.books.L.sv === sv && qu.minJunior === jv
+  check("u29.stale-books-disclosure", qu.books.L.jv === 15_000_000n && qu.books.L.sv === sv && qu.minJunior === 15_000_000n && qs.minJunior === jv
     && us.includes("These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle")
     && us.includes(`The stored books do not match the buffer now: the live value of the tranche's InsuranceModule receipt is ${U(115_000_000n)} against ${U(sv + jv)} stored. Settled to the live value, the junior would be ${U(15_000_000n)} and the senior value ${U(sv)}`)
-    && us.includes("has fallen below 40.000000 (minJunior), measured after the ledger settles the buffer's charged loss")
+    && us.includes("has fallen below 15.000000 (minJunior), measured after the ledger settles the buffer's charged loss")
     && !ss.includes("The stored books do not match the buffer now") && ss.includes("These are the values the tranche has stored")
     && built.ix.data.readBigUInt64LE(17) === jv,
-    `stored sv ${U(sv)} jv ${U(jv)}, live value ${U(115_000_000n)}: settled jv ${U(qu.books.L.jv)}; the disclosure says so (a synced view has no such line); minJunior stays ${U(qu.minJunior)} (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: ${thrownMsg ? "throws" : "builds"})`); }
+    `stored sv ${U(sv)} jv ${U(jv)}, live value ${U(115_000_000n)}: settled jv ${U(qu.books.L.jv)}; the disclosure says so (a synced view has no such line); minJunior is the settled junior ${U(qu.minJunior)}, as the program compares it (stakerDeposit on the stale view: ${thrownMsg ? "throws" : "builds"})`); }
 { // r16d (F7 + F3 + F6): an ordinary staker's exit is capped at the claim share at request; payouts round down by less than one IM share plus 1 atom; the client shows limits 7, 10, 11
   const all = stakerQuoteOf(cfgKey, view(), []).disclosure.join(" ");
   const B = 5n, T = 3n, d = 3n, ims = (d * T) / B, paid = (ims * B) / T;   // buffer 5, pool shares 3, ledger debit 3: 1 share burned, 1 paid, short 2 against 5/3
@@ -338,13 +338,14 @@ async function u43() { // u43: the app builders read the chain themselves and re
     `a pool share worth 10000 atoms, 1% of the pool the tranche's: a deposit of 1.009999 would lose 0.98% and is not built (${why}); one of 10.009999 is quoted ${near.mint.shares} shares, ${near.mint.lossAtoms} atoms of rounding shown, minShares ${near.minShares}`); }
 
 // a market that is closed (no account at its address): the program settles to a live value of 0 before it pays the junior, so nothing of it can leave
+const clockAt = (slot: bigint) => { const b = Buffer.alloc(40); b.writeBigUInt64LE(slot, 0); return b; };
 async function u10c() {
   const cfgAt = k(), pool = k(), rec = k(), im = k(), c = Buffer.alloc(BT_CFG_SIZE), p = Buffer.alloc(INS_POOL_SIZE), r = Buffer.alloc(MODULE_INS_RECEIPT_SIZE);
   c.writeUInt32LE(0x46435442, 0); c[5] = BT_VERSION; p.writeUInt32LE(MAGIC.INS_POOL, 0); r.writeUInt32LE(MAGIC.INS_RECEIPT, 0);
   [k(), im, pool, k(), k(), k(), k(), k(), k(), k(), rec].forEach((x, i) => x.toBuffer().copy(c, 8 + 32 * i));
   for (const [o, v] of [[368, 2000n], [376, D], [456, W], [400, 60n], [408, 60n], [416, 40n], [424, 5_000n], [464, 40n]] as const) c.writeBigUInt64LE(v, o);   // sv, claim 60; jv, jclaim 40; 5,000 senior shares
-  const at = (x: PublicKey) => (x.equals(cfgAt) ? { data: c, owner: env.prog } : x.equals(pool) ? { data: p, owner: im } : x.equals(rec) ? { data: r, owner: im } : null);
-  const t = await readTranche({ getAccountInfo: async (x: PublicKey) => at(x), getMultipleAccountsInfo: async (xs: PublicKey[]) => xs.map(at), getSlot: async () => 1_000 } as any, cfgAt);
+  const at = (x: PublicKey) => (x.equals(SYSVAR_CLOCK_PUBKEY) ? { data: clockAt(1_000n), owner: k() } : x.equals(cfgAt) ? { data: c, owner: env.prog } : x.equals(pool) ? { data: p, owner: im } : x.equals(rec) ? { data: r, owner: im } : null);
+  const t = await readTranche({ getAccountInfo: async (x: PublicKey) => at(x), getMultipleAccountsInfo: async (xs: PublicKey[]) => xs.map(at), getSlot: async () => 1_000 } as any, cfgAt, env.prog);
   check("u10c.nothing-of-the-junior-leaves-a-closed-market", t.gate === GATE.final && t.V === 0n && t.juniorWithdrawable === 0n && t.juniorKept === 0n, `books 60/40, no market account: withdrawable ${t.juniorWithdrawable}, kept ${t.juniorKept} (want 0, 0)`);
 }
 
@@ -359,7 +360,7 @@ async function u10d() {
   m.writeUInt32LE(MAGIC.MARKET, 0); m.writeBigUInt64LE(7n, MktOff.marketId); dex.toBuffer().copy(m, MktOff.dex); m.writeBigUInt64LE(1_010_000_000n, MktOff.buffer);
   const receipt = (o: { pool?: PublicKey; owner?: PublicKey; size?: number; marker?: number } = {}) => { const r = Buffer.alloc(MODULE_INS_RECEIPT_SIZE); r.writeUInt32LE(o.marker ?? MAGIC.INS_RECEIPT, 0); r.writeBigUInt64LE(1_000_000_000n, 8); (o.pool ?? pool).toBuffer().copy(r, 16); (o.owner ?? pda).toBuffer().copy(r, 48); return r.subarray(0, o.size ?? r.length); };
   const read = async (r: Buffer, owner: PublicKey, cfgOwner = env.prog) => {
-    const at = (x: PublicKey) => (x.equals(cfgAt) ? { data: c, owner: cfgOwner } : x.equals(pool) ? { data: p, owner: im } : x.equals(recAt) ? { data: r, owner } : x.equals(market) ? { data: m, owner: core } : null);
+    const at = (x: PublicKey) => (x.equals(SYSVAR_CLOCK_PUBKEY) ? { data: clockAt(1_000n), owner: k() } : x.equals(cfgAt) ? { data: c, owner: cfgOwner } : x.equals(pool) ? { data: p, owner: im } : x.equals(recAt) ? { data: r, owner } : x.equals(market) ? { data: m, owner: core } : null);
     return readTranche({ getAccountInfo: async (x: PublicKey) => at(x), getMultipleAccountsInfo: async (xs: PublicKey[]) => xs.map(at), getSlot: async () => 1_000 } as any, cfgAt, env.prog); };
   const builds = (q: ReturnType<typeof stakerQuoteOf>) => { try { stakerDeposit({ ...env, cfg: cfgAt }, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount }); return true; } catch { return false; } };
   const own = await read(receipt(), im), ownBuilds = builds(stakerQuoteOf(cfgAt, own, []));

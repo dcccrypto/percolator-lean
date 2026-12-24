@@ -128,6 +128,8 @@ export const RERR = {
 /** Toly's OracleAdapter error codes (Oracle/Impl/Formats.lean); `parseOracleFeed` raises 300, 302, 304 and 305 (301 is the adapter crank's own, not raised through the relay). */
 export const OERR = { feedStale: 300, feedWideConf: 301, feedMismatch: 302, badFeedFormat: 304, badFeedId: 305 } as const;
 
+/** one instruction byte: a number outside 0..255 is an error, not its last eight bits */
+const u8 = (v: number, what: string): number => { if (!Number.isInteger(v) || v < 0 || v > 255) throw new Error(`${what} must be 0..255, got ${v}`); return v; };
 /** PDA `["frly", cfg]` of the relay program (mode 1: the market's oracleAuth). */
 export function deriveRelayPda(relayProgram: PublicKey, cfg: PublicKey): [PublicKey, number] {
   return PublicKey.findProgramAddressSync([RELAY_SEED, cfg.toBuffer()], relayProgram);
@@ -149,7 +151,7 @@ export function initRelay(rp: PublicKey, a: {
   d.writeUInt8(0, 0);
   d.writeUInt8(p.sourceType, 1);
   d.writeUInt8(p.mode, 2);
-  d.writeUInt8(p.pdaBump ?? 0, 3);
+  d.writeUInt8(p.pdaBump ?? (p.mode === 1 ? deriveRelayPda(rp, a.cfg)[1] : 0), 3);
   d.writeBigUInt64LE(p.maxSourceAge, 8);
   d.writeBigUInt64LE(p.maxConfBps, 16);
   if (p.feedId) { if (p.feedId.length !== 32) throw new Error("feedId must be 32 bytes"); p.feedId.copy(d, 24); }
@@ -159,7 +161,7 @@ export function initRelay(rp: PublicKey, a: {
   d.writeBigUInt64LE(p.minFundDt ?? DEFAULT_MIN_FUND_DT, 80);
   d.writeUInt8(p.rootIdx ?? 0, 88);
   return new TransactionInstruction({ programId: rp,
-    keys: [w(a.cfg, true), r(a.percolator), r(a.source), r(a.guardian), w(a.feedOrMarket, p.mode === 0), r(a.root ?? deriveRelayRoot(rp)[0])], data: d });
+    keys: [w(a.cfg, true), r(a.percolator), r(a.source), r(a.guardian), p.mode === 0 ? w(a.feedOrMarket, true) : r(a.feedOrMarket), r(a.root ?? deriveRelayRoot(rp)[0])], data: d });
 }
 
 /** Op 1 (mode 0, permissionless). v2: account 3 is the relay root. */
@@ -204,13 +206,14 @@ export function registerSource(rp: PublicKey, a: { registrar: PublicKey; source:
 
 /** Op 6 (RetireSource): the registrar retires root entry `idx` for good. */
 export function retireSource(rp: PublicKey, a: { registrar: PublicKey; idx: number; root?: PublicKey }) {
-  return new TransactionInstruction({ programId: rp, keys: [w(a.root ?? deriveRelayRoot(rp)[0]), r(a.registrar, true)], data: Buffer.from([6, a.idx]) });
+  return new TransactionInstruction({ programId: rp, keys: [w(a.root ?? deriveRelayRoot(rp)[0]), r(a.registrar, true)], data: Buffer.from([6, u8(a.idx, "retireSource: idx")]) });
 }
 
 /** Relay root (RootOff / EntOff in FeedRelay.lean). */
 export function parseRelayRoot(b: Buffer) {
   if (b.length !== ROOT_SIZE || b.readUInt32LE(0) !== 0x54525246) throw new Error("not a relay root");
   const count = Number(b.readBigUInt64LE(8));
+  if (count > ROOT_MAX) throw new Error(`not a relay root: it counts ${count} sources, at most ${ROOT_MAX} fit`);
   const entries = Array.from({ length: count }, (_, i) => { const e = 192 + i * 176;
     return { feedAccount: pk(b, e), feedOwner: pk(b, e + 32), feedId: b.subarray(e + 64, e + 96), ctl1: b.subarray(e + 96, e + 128), ctl2: b.subarray(e + 128, e + 160),
       feedType: b[e + 160], status: b[e + 161], shard: b.readUInt16LE(e + 162), regSlot: b.readBigUInt64LE(e + 168) }; });

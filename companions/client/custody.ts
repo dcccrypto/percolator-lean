@@ -7,7 +7,7 @@
 import { Connection, PublicKey, TransactionInstruction, AccountMeta, SystemProgram, Transaction, SYSVAR_INSTRUCTIONS_PUBKEY, ComputeBudgetProgram,
   VersionedTransaction, VersionedMessage, Message, MessageV0, Keypair } from "@solana/web3.js";
 import { sha256 } from "@noble/hashes/sha256";
-import { MktOff, PflOff, LegOff, PORTFOLIO_SIZE, PORTFOLIO_HEADER_SIZE, LEG_SIZE, MARKET_SIZE, MAX_LEGS, MAX_PASSED_MARKETS, STATUS, decodeMatcherOrders, type TradeOrder } from "../core2/index.js";
+import { MAGIC, MktOff, PflOff, LegOff, PORTFOLIO_SIZE, PORTFOLIO_HEADER_SIZE, LEG_SIZE, MARKET_SIZE, MAX_LEGS, MAX_PASSED_MARKETS, STATUS, decodeMatcherOrders, type TradeOrder } from "../core2/index.js";
 /** browser-safe little-endian u64 read (no Buffer BigInt method; keeps the app's vendoring rewrite from mangling `ix.data.readBigUInt64LE`). */
 const u64le = (b: Uint8Array, o: number): bigint => new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(o, true);
 
@@ -61,6 +61,8 @@ const prefix = (h: Holder, o: { recWritable?: boolean; holderWritable?: boolean;
   o.tokWritable ? w(h.holderTok) : r(h.holderTok),
   r(h.percolator), r(h.custodyPda),
 ];
+/** one instruction byte: a number outside 0..255 is an error, not its last eight bits */
+const u8 = (v: number, what: string): number => { if (!Number.isInteger(v) || v < 0 || v > 255) throw new Error(`${what} must be 0..255, got ${v}`); return v; };
 const u64 = (v: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; };
 
 /** Op 0. `rec` (144 B, owned by this program) and `portfolio` (904 B, owned by Core) are new zeroed accounts, and both sign. */
@@ -73,7 +75,7 @@ export function open(program: PublicKey, a: {
   openerSigns?: boolean; custodyPdaSigns?: boolean;
 }) {
   return new TransactionInstruction({
-    programId: program, data: Buffer.from([0, a.bump]),
+    programId: program, data: Buffer.from([0, u8(a.bump, "open: bump")]),
     keys: [w(a.rec, true), r(a.opener, a.openerSigns ?? true), r(a.percolator), r(a.custodyPda, a.custodyPdaSigns ?? false), r(a.dex), w(a.portfolio, true), w(a.nftMint), w(a.openerTok), r(a.tokenProgram),
       r(a.cfg ?? deriveCfgPda(program)[0])],
   });
@@ -83,7 +85,7 @@ export function open(program: PublicKey, a: {
 export function initConfig(program: PublicKey, a: { authority: PublicKey; percolator: PublicKey; dex: PublicKey; cfg?: PublicKey; bump?: number; programData?: PublicKey }) {
   const [cfg, bump] = a.cfg && a.bump !== undefined ? [a.cfg, a.bump] : deriveCfgPda(program);
   return new TransactionInstruction({
-    programId: program, data: Buffer.from([6, bump]),
+    programId: program, data: Buffer.from([6, u8(bump, "initConfig: bump")]),
     keys: [w(cfg), w(a.authority, true), r(program), r(a.programData ?? deriveProgramData(program)), r(a.percolator), r(a.dex), r(SystemProgram.programId)],
   });
 }
@@ -484,7 +486,10 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
 }
 
 /** active leg slots of a Core portfolio account (`active` is the first byte of a leg) */
-export const activeLegs = (d: Buffer): number => legsOf(d).length;
+export const activeLegs = (d: Buffer): number => {
+  if (d.length !== PORTFOLIO_SIZE || d.readUInt32LE(0) !== MAGIC.PORTFOLIO) throw new Error("not a Core portfolio");
+  return legsOf(d).length;
+};
 /** Header totals of the position (informational; the sale checks are the snapshot + value commitment, not these fields, and the commitment has limits: spec: Disclosed residuals, Pending claims). */
 export async function readPositionState(conn: Connection, program: PublicKey, rec: PublicKey): Promise<{ capital: bigint; totalLockedMm: bigint; totalIm: bigint; legCount: number }> {
   const s = await snapshotPosition(conn, program, rec);
@@ -577,6 +582,7 @@ export function withdraw(program: PublicKey, h: Holder, a: {
 export function trade(program: PublicKey, h: Holder, a: {
   dex: PublicKey; custodyPortfolio: PublicKey; otherPortfolio: PublicKey; otherOwner: PublicKey; side: 0 | 1; orders: readonly TradeOrder[];
 }) {
+  if (a.side !== 0 && a.side !== 1) throw new Error(`trade: side must be 0 (long) or 1 (short), got ${a.side}`);
   if (a.orders.length < 1 || a.orders.length > MAX_TRADE_MARKETS) throw new Error(`trade: 1 to ${MAX_TRADE_MARKETS} markets`); // (client check; code read)
   return new TransactionInstruction({
     programId: program,
@@ -590,6 +596,8 @@ export function trade(program: PublicKey, h: Holder, a: {
 export function twm(program: PublicKey, h: Holder, core: TransactionInstruction) {
   const k = core.keys, orders = decodeMatcherOrders(core);
   if (!orders || orders.length < 1) throw new Error("twm: expected a Core TradeWithMatcher instruction");
+  if (!core.programId.equals(h.percolator)) throw new Error("twm: the trade is for another program than the position's Core");
+  if (!k[2].pubkey.equals(h.custodyPda)) throw new Error("twm: the trade's taker is not this position");
   if (orders.length > MAX_TRADE_MARKETS) throw new Error(`twm: at most ${MAX_TRADE_MARKETS} markets`); // (client check; code read)
   return new TransactionInstruction({
     programId: program, data: Buffer.concat([Buffer.from([3]), core.data.subarray(1)]),

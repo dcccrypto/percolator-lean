@@ -267,7 +267,8 @@ export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: 
  *  whoever opened a record keeps the lock up until that record closes. Escapes: the holders close, anyone SyncRecs a record whose leg was moved away or liquidated, the market status is not ACTIVE (the older withdrawal checks still apply there),
  *  or the bound market is CLOSED. Every RC LP is affected while records are open and the market is ACTIVE (LpWithdraw), not only an LTV creator. What the lock costs an attacker, and the premises, are in docs/risk-spec-2.11.md "The LP lock while records are open". */
 export function lpWithdrawLocked(rcfg: Buffer, mktStatus: number): boolean {
-  return (rcfg.readBigUInt64LE(440) !== 0n || rcfg.readBigUInt64LE(448) !== 0n) && mktStatus === 0;
+  const c = parseRiskCfg(rcfg);
+  return (c.rcLong !== 0n || c.rcShort !== 0n) && mktStatus === 0;
 }
 
 export interface RiskCfg {
@@ -322,10 +323,12 @@ export const wOf = (lpLong: boolean, m: bigint, rcL: bigint, rcS: bigint) => {
 /** The RC's LP-side decision on every fill that is not a pure covered exit (Lean `wGateOk`): a hand-off may not grow W. */
 export const wGateOk = (wb: bigint, wa: bigint, n: bigint, active: boolean, handoff: boolean) => wa <= wb || (!handoff && active && wa <= n);
 /** A cfg is only as trustworthy as the Core it is bound to: callers MUST check it against their Core / market. */
-export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex?: PublicKey; market?: PublicKey }) {
+export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex: PublicKey; market: PublicKey; /** the number that the market has now: a closed market can be made again at its address, and its old cfg stays */ marketId: bigint }) {
+  if (!want.dex || !want.market || typeof want.marketId !== "bigint") throw new Error("assertCfgBound: name percolator, dex, market and marketId");
   if (!c.percolator.equals(want.percolator)) throw new Error(`RiskCfg bound to Core ${c.percolator.toBase58()}, expected ${want.percolator.toBase58()}`);
-  if (want.dex && !c.dex.equals(want.dex)) throw new Error(`RiskCfg bound to dex ${c.dex.toBase58()}`);
-  if (want.market && !c.market.equals(want.market)) throw new Error(`RiskCfg bound to market ${c.market.toBase58()}`);
+  if (!c.dex.equals(want.dex)) throw new Error(`RiskCfg bound to dex ${c.dex.toBase58()}`);
+  if (!c.market.equals(want.market)) throw new Error(`RiskCfg bound to market ${c.market.toBase58()}`);
+  if (c.marketId !== want.marketId) throw new Error(`RiskCfg is for market number ${c.marketId}, the market has ${want.marketId}: it was closed and made again`);
 }
 /**
  * The canonical cfg of a market (M4b): among `cands` (every account of the pinned RC program whose cfg.market is `want.market`; e.g.
@@ -335,7 +338,7 @@ export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex?: 
  * creator (`deriveRiskCfg`), so two should be impossible; if two are found anyway, refuse to trade.
  */
 export function pickCanonicalCfg(cands: { key: PublicKey; owner: PublicKey; data: Buffer }[],
-  want: { rcProgram: PublicKey; percolator: PublicKey; dex?: PublicKey; market: PublicKey }): { key: PublicKey; cfg: RiskCfg } {
+  want: { rcProgram: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; marketId: bigint }): { key: PublicKey; cfg: RiskCfg } {
   const ok: { key: PublicKey; cfg: RiskCfg }[] = [];
   for (const c of cands) {
     if (!c.owner.equals(want.rcProgram)) continue;

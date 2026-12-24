@@ -6,7 +6,7 @@
  * All programs are the real ELFs. Run: tsx e2e/litesvm/btranche-receipt.ts (CORE_DIR, OURS_DIR as in world.ts; BT_ELF = another tranche program).
  */
 import path from "node:path";
-import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
+import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, TransactionInstruction } from "@solana/web3.js";
 import { LauncherWorld, type Launch } from "./launcherworld.js";
 import { check, finish, OURS_DIR, TOKEN, U } from "./world.js";
 import * as LC from "../../client/launcher.js";
@@ -62,12 +62,13 @@ function round(id: string, before: Path) {
   console.log(`${id}: jclaim ${usd(c0.jclaim)} with jv ${usd(c0.jv)}; of the $30, seniors ${usd(r.gain)}, junior ${usd(r.junior)}; Alice put in $50 and her exit paid ${usd(r.paid)}; DepositSenior ${s.cu} CU`); return r;
 }
 
+const clockAccount = (slot: number) => { const data = Buffer.alloc(40); data.writeBigUInt64LE(BigInt(slot), 0); return { data, owner: PublicKey.default }; };
 /** the client's view of the same accounts (`readTranche`), to be compared with what the program's `Sync` booked. The accounts are copied now, the view is read at the end */
 const views: { id: string; jv: bigint; conn: any; cfg: PublicKey; prog: PublicKey }[] = [];
 const seen = (x: TrancheWorld, id: string) => {
   const c = x.books, at = new Map([x.cfg.publicKey, c.pool, c.market, c.imReceipt, c.dex].map((k) => { const a = x.get(k); return [k.toBase58(), a && { data: Buffer.from(a.data), owner: a.owner }] as const; })), slot = Number(x.slot);
   const get = (k: PublicKey) => at.get(k.toBase58()) ?? null;
-  views.push({ id, jv: c.jv, cfg: x.cfg.publicKey, prog: x.bt, conn: { getAccountInfo: async (k: PublicKey) => get(k), getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map(get), getSlot: async () => slot } });
+  views.push({ id, jv: c.jv, cfg: x.cfg.publicKey, prog: x.bt, conn: { getAccountInfo: async (k: PublicKey) => get(k), getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map((k) => (k.equals(SYSVAR_CLOCK_PUBKEY) ? clockAccount(slot) : get(k))), getSlot: async () => slot } });
 };
 const synced = (x: TrancheWorld, id: string, ixs: TransactionInstruction[], signers: Keypair[]) => { const s = x.send(ixs, signers); check(`${id}.sync-lands`, s.ok, `the transaction with Sync: ${s.code} (${s.bytes} bytes)`); seen(x, id); return s; };
 

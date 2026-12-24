@@ -51,6 +51,7 @@ export class World {
     const dex = Keypair.generate(); this.dex = dex.publicKey; this.vault = core.deriveDexVault(this.core, this.dex)[0];
     this.must(core.createDexIxs(this.core, { dex: this.dex, payer: this.payer.publicKey, mint: this.mint, lamports: this.rent(core.DEX_SIZE) }), [dex]);
     this.conn = {
+      getMultipleAccountsInfo: async (ks: PublicKey[]) => Promise.all(ks.map((k) => (this.conn as any).getAccountInfo(k))),
       getAccountInfo: async (k: PublicKey) => { const a = this.svm.getAccount(k.toBase58() as any) as any; return a.exists ? { data: Buffer.from(a.data), owner: new PublicKey(a.programAddress), lamports: Number(a.lamports), executable: a.executable } : null; },
       getSlot: async () => Number(this.now()),
     } as unknown as Reader;

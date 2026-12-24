@@ -26,8 +26,8 @@ await section("I0", () => {
   const p = w.pool(m, 0n, D), c = w.cfg(p), f = w.P(p.lpPortfolio);
   check("I1.init-birth", f.owner.equals(p.rcPda) && c.lpPortfolio.equals(p.lpPortfolio) && c.market.equals(m.key) && c.lTier === 2000n && c.ceilX100 === 200n && c.padBps === rc.PAD_DEFAULT && c.version === rc.RC_CFG_VERSION && c.bufferSeen === 0n && c.marketId === m.id);
   refused("I1.no-second-init", (() => { const t = w.initPool(m, D); return w.send(t.ixs, t.signers); })(), "AlreadyInitialized");
-  let foreign = false; try { rc.assertCfgBound(c, { percolator: w.rc }); } catch { foreign = true; }
-  rc.assertCfgBound(c, { percolator: w.core, dex: w.dex, market: m.key }); check("I1.client-checks-core-binding", foreign);
+  let foreign = false; try { rc.assertCfgBound(c, { percolator: w.rc, dex: w.dex, market: m.key, marketId: m.id }); } catch { foreign = true; }
+  rc.assertCfgBound(c, { percolator: w.core, dex: w.dex, market: m.key, marketId: m.id }); check("I1.client-checks-core-binding", foreign);
 });
 
 await section("LIMIT", async () => { // the client never leaves an opening order without a limit unless the caller says so

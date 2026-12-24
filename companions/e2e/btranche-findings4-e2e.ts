@@ -173,7 +173,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
     const t0 = await tokBal(tok.creator);
     const c = await attempt([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
   };
-  const gate = async () => V4 ? (await readTranche(conn, env.cfg)).gate : -1;
+  const gate = async () => V4 ? (await readTranche(conn, env.cfg, env.prog)).gate : -1;
   return { tag, L, env, creator, alice, bob, carol, dave, erin, zed, tok, recA, recB, imRec, snap, openShort, crank, pushPrice, liquidateDave, clearCarol, windDown, resolve, juniorOut, gate,
     pCarol: pCarol.kp.publicKey, pDave: pDave.kp.publicKey };
 }
@@ -324,7 +324,7 @@ async function main() {
 
   // ================= r4-3: the lock and the live residual are in client output
   await guard("r4-3", async () => {
-    const w = await world("r4-3", lcfg, { bob: true }); const t = await readTranche(conn, w.env.cfg); const lines = trancheDisclosure(t);
+    const w = await world("r4-3", lcfg, { bob: true }); const t = await readTranche(conn, w.env.cfg, w.env.prog); const lines = trancheDisclosure(t);
     const all = lines.join("\n");
     check("r4-3.client-discloses", ["whole life", "ANY single open position", "Residual", "A gets 50 (fair 30)", "B keeps 10 (fair 30)", "Direct InsuranceModule"].every((k) => all.includes(k)),
       `trancheDisclosure (client/btranche.ts) prints ${lines.length} lines: ${lines.map((x) => x.slice(0, 70)).join(" | ")}`);

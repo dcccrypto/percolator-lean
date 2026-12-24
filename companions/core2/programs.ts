@@ -93,8 +93,10 @@ export function adapterInit(adapter: PublicKey, a: {
     { u8: a.hybridAfterHours ? 1 : 0 }, { u64: a.ewmaAlphaBps ?? 0n }, { u64: a.ewmaMaxDevBps ?? 0n });
 }
 /** read one side's feed into the adapter. Anybody may call. */
-export const adapterRecord = (adapter: PublicKey, a: { cfg: PublicKey; feed: PublicKey; feedType: number; quote?: boolean }) =>
-  make(adapter, [w(a.cfg), r(a.feed)], { u8: ADAPTER_IX.Record }, { u8: a.feedType + (a.quote ? 4 : 0) });
+export const adapterRecord = (adapter: PublicKey, a: { cfg: PublicKey; feed: PublicKey; feedType: number; quote?: boolean }) => {
+  if (!Number.isInteger(a.feedType) || a.feedType < 0 || a.feedType > 3) throw new RangeError(`adapterRecord: feedType 0 to 3, got ${a.feedType}`);
+  return make(adapter, [w(a.cfg), r(a.feed)], { u8: ADAPTER_IX.Record }, { u8: a.feedType + (a.quote ? 4 : 0) });
+};
 /** price the market from what was recorded. Anybody may call. It reads no feed: record first. */
 export const adapterCrankRecorded = (adapter: PublicKey, a: { cfg: PublicKey; market: PublicKey; percolator: PublicKey }) =>
   make(adapter, [r(a.cfg), w(a.market), r(deriveOracleAuth(adapter, a.cfg)[0]), r(a.percolator)], { u8: ADAPTER_IX.Crank });
