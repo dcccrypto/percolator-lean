@@ -116,20 +116,20 @@ const XROWS: XRow[] = [
     why: "alpha 10000, maxDevBps 100, EWMA 100000001, source 1.1e8: outlier bound ceil(100000001*100/1e4) = 1000001 (floor 1000000): EWMA 101000002",
     cfg: { alpha: 10_000n, maxDev: 100n, ewma: 100_000_001n }, rawP: 110_000_000n },
   { id: "EX.prem-decay-floor-inexact", targets: ["L2460MDC1"], want: "crank",
-    why: "premium +50001, decay 100, dt 10: average floor(50001*190/200) = 47500 (ceil 47501): rate 47500, carry fraction 5.2e10",
+    why: "premium +50001, decay 100, dt 10: average floor(50001*190/200) = 47500 (ceil 47501): rate 47500, 6597222 K units and a carry fraction 1.6e6",
     mkt: { fundingCfg: packFunding({ maxFundBps: 1000n, decay: 100n }), prem: PZ + 50_001n } },
   { id: "EX.rate-mult-floor-inexact", targets: ["L2471MDC1"], want: "crank",
-    why: "multBps 15001, premium +12345: mag floor(12345*15001/1e4) = 18518 (ceil 18519): carry fraction 1.4e10",
+    why: "multBps 15001, premium +12345: mag floor(12345*15001/1e4) = 18518 (ceil 18519): 2571944 K units and a carry fraction",
     cfg: { mult: 15_001n }, mkt: { fundingCfg: FUND, prem: PZ + 12_345n } },
   { id: "EX.forged.hold-horizon-100k-carry-cap", targets: ["L2556MUL1"], want: "crank",
-    why: "[forged] maxStaleness 114286 (> Core MAX_STALENESS 9000; hold horizon 100001 < 720000), mark 1e6, maxFund8hBps 1, carry 5000 units: kept carry = capHold(100001) = 138 units",
-    cfg: { carry: 5_000n * F }, mkt: { markPrice: 1_000_000n, maxStal: 114_286n, fundingCfg: FUND1, prem: PZ + 100n }, rawP: 1_020_000n },
+    why: "[forged] maxStaleness 114286 (> Core MAX_STALENESS 9000; hold horizon 100001 < 720000), mark 1e6, maxFund8hBps 1, carry 5e7 K units: kept carry = capHold(100001) = 1388902 K units",
+    cfg: { carry: 50_000_000n * F }, mkt: { markPrice: 1_000_000n, maxStal: 114_286n, fundingCfg: FUND1, prem: PZ + 100n }, rawP: 1_020_000n },
   // forward clock jump (run last): dt in [72010, 720000)
   { id: "EX.dt-100k-funding-window", targets: ["L2552MUL1"], want: "crank", travel: true,
-    why: "dt 100000 (no Core update for ~11 h), mark 1e6, maxFund8hBps 1, premium +100: funding over 100000 slots = 138 = Core's cap at that dt",
+    why: "dt 100000 (no Core update for ~11 h), mark 1e6, maxFund8hBps 1, premium +100: funding over 100000 slots = 1388888 K units = Core's cap at that dt",
     dt: 100_000n, mkt: { markPrice: 1_000_000n, fundingCfg: FUND1, prem: PZ + 100n } },
-  { id: "EX.forged.fits-dt-72499", targets: ["L2576MUL1"], want: "crank", travel: true,
-    why: "[forged] maxStaleness 200000 (hold horizon 175000 > dt), mark 1440000, maxMoveBps 2 (maxFull/2 = 144), dt 72499: next-slot cap 145 > 144 (fits false): lands with funding 144",
+  { id: "EX.forged.fits-dt-72499", targets: [], want: "crank", travel: true,
+    why: "[forged] maxStaleness 200000 (hold horizon 175000 > dt), mark 1440000, maxMoveBps 2 (maxFull/2 = 144), dt 72499: the next-slot cap (1,450,000 K units = 145 price units) > 144 (fits false): lands, funding 1449981 owed (carry 1 K unit) cut to pCap 1449980, 1 K unit kept. L2576MUL1 is equivalent in K units (scratch fuzz: 0 of 1.5M boundary states differ)",
     dt: 72_499n, rawP: 1_440_100n, cfg: { carry: F - ((1_440_000n * 100n * 72_499n) % F), carrySign: 0 },
     mkt: { markPrice: 1_440_000n, maxMove: 2n, maxStal: 200_000n, fundingCfg: FUND1, prem: PZ + 100n } },
 ];
@@ -290,15 +290,15 @@ async function main() {
     if (h.kind === "fail") ok = R.err === "0:Custom(965)" && h.why === "wideConf 965" && !cpi && ev.length === 0;
     else if (R.err === "ok" && cp && mp && ev.length === 1) {
       const e = ev[0];
-      if (h.kind === "hold") ok = e[0] === 127n && !cpi && e[1] === h.target && e[2] === h.dt && e[3] === h.need && e[4] === h.fundE6 && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
-        && cp.crankCount === c.crankCount && cp.fundCarry === c.carry && cp.carrySign === c.carrySign && cp.cumFundE6 === c.cumFund
+      if (h.kind === "hold") ok = e[0] === 127n && !cpi && e[1] === h.target && e[2] === h.dt && e[3] === h.need && e[4] === h.fundK && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
+        && cp.crankCount === c.crankCount && cp.fundCarry === c.carry && cp.carrySign === c.carrySign && cp.cumFundK === c.cumFund
         && mp.readBigUInt64LE(MK.markPrice) === K.markPrice && mp.readBigUInt64LE(MK.lastSlot) === K.lastSlot;
-      if (h.kind === "crank") ok = e[0] === 123n && cpi && e[1] === h.np && e[2] === BigInt(h.fundSign) && e[3] === h.fundE6 && e[4] === h.cnt && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
-        && cp.crankCount === h.cnt && cp.fundCarry === h.carry && cp.carrySign === h.carrySign && cp.cumFundE6 === h.cumFund
+      if (h.kind === "crank") ok = e[0] === 123n && cpi && e[1] === h.np && e[2] === BigInt(h.fundSign) && e[3] === h.fundK && e[4] === h.cnt && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
+        && cp.crankCount === h.cnt && cp.fundCarry === h.carry && cp.carrySign === h.carrySign && cp.cumFundK === h.cumFund
         && mp.readBigUInt64LE(MK.markPrice) === h.np && mp.readBigUInt64LE(MK.lastSlot) === slot;
     }
     const got = R.err !== "ok" ? `error ${R.err}` : !cp || !mp ? "no post-state"
-      : `${ev.length === 1 ? (ev[0][0] === 123n ? "crank" : "hold") : `${ev.length} events`} [${ev[0]?.slice(1).join(",")}] cpi ${cpi} cfg ewma ${cp.ewmaPrice} tag ${cp.ewmaTag} cnt ${cp.crankCount} carry ${cp.fundCarry} sign ${cp.carrySign} cum ${cp.cumFundE6} | mark ${mp.readBigUInt64LE(MK.markPrice)} last ${mp.readBigUInt64LE(MK.lastSlot)}`;
+      : `${ev.length === 1 ? (ev[0][0] === 123n ? "crank" : "hold") : `${ev.length} events`} [${ev[0]?.slice(1).join(",")}] cpi ${cpi} cfg ewma ${cp.ewmaPrice} tag ${cp.ewmaTag} cnt ${cp.crankCount} carry ${cp.fundCarry} sign ${cp.carrySign} cum ${cp.cumFundK} | mark ${mp.readBigUInt64LE(MK.markPrice)} last ${mp.readBigUInt64LE(MK.lastSlot)}`;
     return check(r.id, ok && design, `${r.why}${r.targets.length ? ` (separates ${r.targets.join(" ")})` : ""} @slot ${slot}: want ${show(h)}${design ? "" : ` (ROW DESIGN: head ${h.kind} vs want ${r.want}, cm-mirror ${same ? "==" : "!="}, separated ${sep.join(" ") || "-"})`}; got ${got}${ok ? "" : " | " + tail(R.logs)}`);
   }
   for (const r of XROWS.filter((x) => !x.travel)) await runRow(r);

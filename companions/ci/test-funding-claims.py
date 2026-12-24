@@ -321,10 +321,10 @@ if e: bad.append(f"R15b-M5 regen on the unchanged tree fails: {e[:2]}")
 # MED-4 (c)/(d): allow-list rows
 def add_row(row):
     return spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n" + row + "\n\n### Conflict with Toly's AMM", 1))
-HGC = "growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1"
+HGC = "growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (ceilK (b / FUND_DEN_NAT)) (ceilK ((c + a) / FUND_DEN_NAT)) maxAllowed))) ≤ 1"
 HG = "| FC-4 | %s | thm:held_landing_grow | %s | `" + HGC + "` |"
-HA, HF = "(hab : a ≤ b)", "(hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed)"
-SA, SF = "a ≤ b", "2 * (b / FUND_DEN_NAT) ≤ maxAllowed"
+HA, HF = "(hab : a ≤ b)", "(hf : 2 * ceilK (b / FUND_DEN_NAT) ≤ maxAllowed)"
+SA, SF = "a ≤ b", "2 * ceilK (b / FUND_DEN_NAT) ≤ maxAllowed"
 must_fail("R15b-M4d m6 theorem row quotes only (hab) and adds a claim", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`, so every landing leaves at most 1 unit unpaid.", "`" + HA + "`; spec §Theorems R2"))), "every hypothesis")
 must_fail("R15b-M4d m6 sentence adds words around the conclusion", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "` and `" + SF + "`, then `" + HGC + "`, so every landing leaves at most 1 unit unpaid.", "`" + HA + "`; `" + HF + "`; spec §Theorems R2"))), "not the template")
 must_fail("R15b-M4d premises quote one of two hypotheses, sentence matches the partial set", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`.", "`" + HA + "`; spec §Theorems R2"))), "every hypothesis")

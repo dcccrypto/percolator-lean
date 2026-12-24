@@ -35,27 +35,41 @@ theorem nodistcap_equiv (fT : Bool → Bool → Bool) (hfT : ∀ t, fT false t =
       rw [e]
     · simp [crankHolds, hd]
 
-def K_SCALE_NAT : Nat := 10_000
-
 def coreFundCapK (oldP maxFundE6 dt remBudget : Nat) : Nat :=
   if min dt (SLOTS_8H_NAT * 10) = 0 ∨ remBudget = 0 then 0
-  else min (oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / Percolator.FUND_DEN_K.toNat) (remBudget * K_SCALE_NAT)
+  else min (oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / Percolator.FUND_DEN_K.toNat) (remBudget * Percolator.K_SCALE.toNat)
+
+/-- The cap the relay works with (`coreFundCap`) is Core's own cap in K units, not a rounding of it. -/
+theorem relay_cap_eq_core_cap (oldP maxFundE6 dt remBudget : Nat) :
+    coreFundCap oldP maxFundE6 dt remBudget = coreFundCapK oldP maxFundE6 dt remBudget := by
+  have hD : POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT = Percolator.FUND_DEN_K.toNat := by decide
+  have hK : K_SCALE_NAT = Percolator.K_SCALE.toNat := by decide
+  unfold coreFundCap coreMaxFundDelta coreFundCapK
+  rw [hD, hK]
+  by_cases hz : min dt (SLOTS_8H_NAT * 10) = 0 ∨ remBudget = 0
+  · rw [ite_eq_left hz, ite_eq_left hz, Nat.zero_min]
+  · rw [ite_eq_right hz, ite_eq_right hz]
 
 theorem relay_fundK_le_core_cap (oldP maxFundE6 dt remBudget f : Nat)
     (hf : f ≤ coreFundCap oldP maxFundE6 dt remBudget) :
-    f * K_SCALE_NAT ≤ coreFundCapK oldP maxFundE6 dt remBudget := by
-  have hD : POS_SCALE_NAT * SLOTS_8H_NAT = Percolator.FUND_DEN_K.toNat * K_SCALE_NAT := by decide
-  have hpos : 0 < Percolator.FUND_DEN_K.toNat := by decide
-  unfold coreFundCap coreMaxFundDelta at hf
-  unfold coreFundCapK
-  by_cases hz : min dt (SLOTS_8H_NAT * 10) = 0 ∨ remBudget = 0
-  · rw [ite_eq_left hz] at hf ⊢
-    rw [Nat.le_zero.mp hf, Nat.zero_mul]; exact Nat.le_refl 0
-  · rw [ite_eq_right hz] at hf ⊢
-    have h1 := Nat.le_trans hf (Nat.min_le_left _ _)
-    have h2 := Nat.le_trans hf (Nat.min_le_right _ _)
-    refine Nat.le_min.mpr ⟨?_, Nat.mul_le_mul_right _ h2⟩
-    rw [hD, ← Nat.div_div_eq_div_mul] at h1
-    exact Nat.le_trans (Nat.mul_le_mul_right _ h1) (Nat.div_mul_le_self _ _)
+    f ≤ coreFundCapK oldP maxFundE6 dt remBudget := Nat.le_trans hf (Nat.le_of_eq (relay_cap_eq_core_cap oldP maxFundE6 dt remBudget))
+
+/-- `unitsCeil` is `ceilK`: the runtime reserve is the model's. -/
+theorem unitsCeil_eq (k : UInt64) : (unitsCeil k).toNat = ceilK k.toNat := by
+  have hK : Percolator.K_SCALE.toNat = 10000 := by decide
+  have hlt := k.toNat_lt
+  unfold unitsCeil ceilK K_SCALE_NAT
+  by_cases h : k % Percolator.K_SCALE = 0
+  · have h' : k.toNat % 10000 = 0 := by rw [← hK, ← UInt64.toNat_mod, h]; rfl
+    simp only [h, beq_self_eq_true, ite_true, UInt64.add_zero, UInt64.toNat_div, hK]; omega
+  · have h' : k.toNat % 10000 ≠ 0 := fun h0 => h (UInt64.toNat_inj.mp (by rw [UInt64.toNat_mod, hK, h0]; rfl))
+    have hb : (k % Percolator.K_SCALE == 0) = false := by simpa using h
+    rw [hb, UInt64.toNat_add, UInt64.toNat_div, hK]
+    show (k.toNat / 10000 + 1) % 2 ^ 64 = _
+    rw [Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- `ceilK` against the amount it rounds: the statement is the signature below. -/
+theorem ceilK_covers (x : Nat) : x ≤ ceilK x * K_SCALE_NAT ∧ ceilK x * K_SCALE_NAT < x + K_SCALE_NAT := by
+  unfold ceilK K_SCALE_NAT; omega
 
 end Companions.FeedRelay
