@@ -3,7 +3,7 @@
 Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can trade and anyone can crank, so traders have some influence on funding.
 The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap.
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours. Whatever happens below, no side pays more than the cap.
-Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limits.rs`; the others are measured or computed and have no test of their own.
+Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (2, 3, 4, 5 and 7), in `tools/scenario-harness/tests/`. Limit 8 has no test of its own.
 
 1. **Traders can set the premium with their own fills, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark. Any fill that pays the trading fee counts,
    also one between two accounts of the same owner. One fill moves the premium by at most a quarter of the way to its own price (counted as at most `maxMoveBps` from the mark).

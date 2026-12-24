@@ -1,0 +1,167 @@
+//! The numbers of `companions/docs/funding-known-limits.md`, limits 2, 3, 4, 5 and 7, on an oracle_adapter market (release programs). Limits 1 and 6 are in
+//! `funding_spacing_limits.rs`. A change of any number here is a change of behaviour: update the document with it.
+use scenario_harness::addons::pushfeed::{derive_oracle_auth, ix_adapter_crank, ix_adapter_init};
+use scenario_harness::core::*;
+use scenario_harness::scenario::{run, Expect, Scenario};
+use scenario_harness::world::{MarketId, UserId};
+use solana_address::Address;
+use solana_keypair::Keypair;
+use solana_signer::Signer;
+
+const NEEDS: &[&str] = &["core_percolator", "core_oracle_adapter"];
+const SOL: u64 = 58_000_000;
+const PREM: usize = 352; // Market.premiumEwma
+
+struct Mk { m: MarketId, oa: Address, cfg: Address, feed: Address, price: u64 }
+
+fn pack(base: u64, dead: u64, cap: u64, decay: u64) -> u64 { base | dead << 16 | cap << 32 | decay << 48 }
+
+fn write_feed(sc: &mut Scenario, k: &Mk) {
+    let slot = sc.w.slot();
+    let mut a = sc.w.svm.get_account(&k.feed).unwrap();
+    a.data[0..4].copy_from_slice(&0x4445_4546u32.to_le_bytes()); // "FEED"
+    a.data[8..16].copy_from_slice(&k.price.to_le_bytes());
+    a.data[24..32].copy_from_slice(&slot.to_le_bytes());
+    sc.w.svm.set_account(k.feed, a).unwrap();
+}
+
+fn market(sc: &mut Scenario, price: u64, max_move: u64, fund: u64, fee: u64) -> Mk {
+    let (oa, cfg, feed) = (sc.w.load("core_oracle_adapter"), Keypair::new(), Keypair::new().pubkey());
+    sc.w.alloc_at(cfg.pubkey(), &oa, 312);
+    sc.w.alloc_at(feed, &Keypair::new().pubkey(), 32);
+    let (auth, _) = derive_oracle_auth(&oa, &cfg.pubkey());
+    let reward_recipient = if fee > 0 { Some(sc.w.payer.pubkey()) } else { None };
+    let m = sc.w.market_external(MarketParams { init_price: price, funding_cfg: fund, max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: max_move, max_staleness: 9_000,
+        trade_fee_bps: fee, reward_recipient, ..Default::default() }, auth);
+    let k = Mk { m, oa, cfg: cfg.pubkey(), feed, price };
+    write_feed(sc, &k);
+    let mut init = ix_adapter_init(oa, k.cfg, sc.w.payer.pubkey(), sc.w.core, sc.w.mkt(m), feed, 0, 9_000, 500);
+    init.data[20..28].copy_from_slice(&1u64.to_le_bytes()); // funding on
+    sc.w.send_as(&[init], &[&cfg]).unwrap();
+    k
+}
+
+fn user(sc: &mut Scenario, name: String) -> UserId {
+    let u = sc.w.user(&name, 100_000);
+    sc.w.deposit(u, 50_000).unwrap();
+    u
+}
+
+fn premium(sc: &Scenario, k: &Mk) -> i64 { sc.w.mkt_u64(k.m, PREM) as i64 - (1i64 << 62) }
+
+fn set_premium(sc: &mut Scenario, k: &Mk, p: i64) {
+    let mkt = sc.w.mkt(k.m);
+    let mut a = sc.w.svm.get_account(&mkt).unwrap();
+    a.data[PREM..PREM + 8].copy_from_slice(&((1i64 << 62) + p).to_le_bytes());
+    sc.w.svm.set_account(mkt, a).unwrap();
+}
+
+fn crank(sc: &mut Scenario, k: &Mk) {
+    write_feed(sc, k);
+    let ix = ix_adapter_crank(k.oa, k.cfg, sc.w.mkt(k.m), k.feed, sc.w.core);
+    sc.w.send_as(&[ix], &[]).unwrap();
+}
+
+/// What the longs pay in K units (1/10,000 price unit) over `slots` slots at an unchanged price, with a crank every `every` slots.
+fn paid(sc: &mut Scenario, price: u64, max_move: u64, fund: u64, prem: i64, slots: u64, every: u64) -> i64 {
+    let k = market(sc, price, max_move, fund, 0);
+    let n = format!("{}", k.m.0);
+    let (a, b) = (user(sc, format!("a{n}")), user(sc, format!("b{n}")));
+    sc.w.trade(k.m, a, b, TRADE_OPEN, POS_SCALE).unwrap();
+    set_premium(sc, &k, prem);
+    let k0 = sc.w.mkt_u64(k.m, MKT_K_LONG) as i64;
+    for _ in 0..slots / every {
+        sc.w.warp(every);
+        crank(sc, &k);
+    }
+    k0 - sc.w.mkt_u64(k.m, MKT_K_LONG) as i64
+}
+
+/// Limit 2. With `decaySlots` above 0, both very frequent cranks and very long waits lower the funding. With 0 the schedule does not matter.
+#[test]
+fn limit_2_premium_decay() {
+    run("limit-2-premium-decay", file!(), Expect::Pass, NEEDS, |sc| {
+        for (decay, want) in [(9_000u64, [25_393_255i64, 32_900_500, 18_125_000]), (0, [289_999_200, 290_000_000, 290_000_000])] {
+            let got = [60u64, 900, 9_000].map(|every| paid(sc, SOL, 100, pack(0, 0, 5, decay), 500, 72_000, every));
+            sc.expect_eq(&format!("decaySlots {decay}, premium 500, 8 hours: paid with a crank every 60, 900, 9,000 slots"), got, want);
+        }
+        let got = [1_000u64, 500, 60].map(|every| paid(sc, SOL, 100, pack(0, 200, 5, 1_000), 400, 1_000, every));
+        sc.expect_eq("deadband 200, premium 400, decaySlots 1,000: 1,000 slots in one wait, two, or every 60", got, [0, 402_777, 468_828]);
+        let k = market(sc, SOL, 100, pack(0, 0, 5, 9_000), 0);
+        let (a, b) = (user(sc, "da".into()), user(sc, "db".into()));
+        sc.w.trade(k.m, a, b, TRADE_OPEN, POS_SCALE).unwrap();
+        for (every, n, want) in [(60u64, 15u64, 442i64), (1, 499, 1), (1, 500, 0)] {
+            set_premium(sc, &k, 500);
+            for _ in 0..n { sc.w.warp(every); crank(sc, &k); }
+            sc.expect_eq(&format!("premium 500 after {n} updates, {every} slot(s) apart"), premium(sc, &k), want);
+        }
+    });
+}
+
+/// Limit 3. Which trades move the premium: 25% of the open interest changes hands, premium 500 before.
+#[test]
+fn limit_3_fills_at_the_mark() {
+    run("limit-3-fills-at-the-mark", file!(), Expect::Pass, NEEDS, |sc| {
+        for (fee, exec, want) in [(5u64, 0u64, 500i64), (5, SOL, 375), (0, SOL, 500), (0, SOL + 29_000, 500), (5, SOL + 29_000, 500), (5, SOL - 29_000, 250)] {
+            let k = market(sc, SOL, 5, pack(0, 0, 5, 0), fee);
+            let u = ["x", "h", "y"].map(|n| user(sc, format!("{n}{fee}{exec}")));
+            sc.w.trade(k.m, u[0], u[1], TRADE_OPEN, 100 * POS_SCALE).unwrap();
+            set_premium(sc, &k, 500);
+            let (x, y) = (&sc.w.users[u[0].0], &sc.w.users[u[2].0]);
+            let ix = ix_trade(sc.w.core, sc.w.dex, sc.w.mkt(k.m), x.pfl, x.kp.pubkey(), y.pfl, y.kp.pubkey(), 2, 25 * POS_SCALE, exec);
+            sc.w.send_users(&[ix], &[u[0], u[2]]).unwrap();
+            sc.expect_eq(&format!("fee {fee} bps, named price {exec}: premium after"), premium(sc, &k), want);
+        }
+        // nobody trades away from the mark: only the base rate is paid
+        let got = [0u64, 300].map(|base| paid(sc, SOL, 100, pack(base, 0, 5, 0), 0, 1_800, 30));
+        sc.expect_eq("premium 0, base rate 0 and 300: paid over 1,800 slots", got, [0, 4_350_000]);
+    });
+}
+
+/// Limit 4. An update charges the whole gap to whoever holds a position then. $100,000, cap 5 bps, the long owes for `gap` slots. In cents.
+#[test]
+fn limit_4_whole_gap_at_the_crank() {
+    run("limit-4-whole-gap", file!(), Expect::Pass, NEEDS, |sc| {
+        let q = 100_000 * POS_SCALE / 58;
+        for (gap, leave, prem, want) in [(1_500u64, false, 500i64, (-104i64, 104i64)), (1_500, false, -500, (104, -104)), (1_500, true, 500, (0, 0)), (30, false, 500, (-2, 2)), (30, false, -500, (2, -2))] {
+            let k = market(sc, SOL, 100, pack(0, 0, 5, 0), 0);
+            let u = ["a", "h", "c", "d"].map(|n| user(sc, format!("{n}{gap}{leave}{prem}")));
+            sc.w.trade(k.m, u[0], u[1], TRADE_OPEN, q).unwrap();
+            sc.w.trade(k.m, u[2], u[3], TRADE_OPEN, q).unwrap(); // the market stays open when the first pair closes
+            let worth = |sc: &mut Scenario, x: UserId| { let _ = sc.w.refresh_leg(k.m, x, false); (sc.w.equity_in_core(x) + sc.w.pos_pnl(x, k.m)) as i64 };
+            let v0 = [worth(sc, u[0]), worth(sc, u[1])];
+            sc.w.warp(gap);
+            set_premium(sc, &k, prem); // as the last fill before the crank leaves it
+            if leave { sc.w.trade(k.m, u[0], u[1], TRADE_CLOSE, q).unwrap(); }
+            crank(sc, &k);
+            let d = [worth(sc, u[0]) - v0[0], worth(sc, u[1]) - v0[1]].map(|v| (v as f64 / 1e4).round() as i64);
+            sc.expect_eq(&format!("gap {gap}, premium {prem} at the crank, closes before it: {leave}: (long, short) in cents"), (d[0], d[1]), want);
+        }
+    });
+}
+
+/// Limit 5. One update pays at most half of the largest price step, and nothing where that step is under 2 price units. Base rate at the cap of 100 bps, largest step 2 bps.
+#[test]
+fn limit_5_long_waits_and_no_room() {
+    run("limit-5-long-waits", file!(), Expect::Pass, NEEDS, |sc| {
+        let half = (SOL * 2 / 10_000 / 2 * 10_000) as i64;
+        let f = pack(10_000, 0, 100, 0);
+        let got = [719u64, 720, 1_440].map(|gap| paid(sc, SOL, 2, f, 0, gap, gap));
+        sc.expect_eq("one wait of 719, 720, 1,440 slots", got, [(SOL * 10_000 * 719 / 7_200_000) as i64, half, half]);
+        for (mark, want) in [(9_999u64, [0i64, 0]), (10_000, [0, 24_300]), (19_999, [0, 49_500]), (20_000, [48_600, 49_500])] {
+            let got = [1u64, 2].map(|every| paid(sc, mark, 2, f, 0, 1_800, every));
+            sc.expect_eq(&format!("mark {mark}, base rate: paid over 1,800 slots with a crank every slot, every second slot"), got, want);
+        }
+    });
+}
+
+/// Limit 7. A charge under 1/10,000 of a price unit rounds down to 0: at 5 bps per 8 h a crank in every slot pays nothing below $0.0144.
+#[test]
+fn limit_7_very_low_prices() {
+    run("limit-7-very-low-prices", file!(), Expect::Pass, NEEDS, |sc| {
+        for (mark, want) in [(14_399u64, 0i64), (14_400, 100), (28_799, 100), (28_800, 200)] {
+            let got = paid(sc, mark, 100, pack(0, 0, 5, 0), 500, 100, 1);
+            sc.expect_eq(&format!("mark {mark}: paid over 100 slots cranked in every slot"), got, want);
+        }
+    });
+}
