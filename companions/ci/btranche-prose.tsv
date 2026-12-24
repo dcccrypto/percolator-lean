@@ -659,6 +659,10 @@ client/btranche.ts	str	PLAIN	The dex's allowFreeze byte could not be read: assum
 client/btranche.ts	cmt	PLAIN	What a staker sees and signs against (v6 staker path). `minJunior` = the junior the disclosure states (`juniorKept`).
 client/btranche.ts	cmt	PLAIN	v6: an announced release is usable at the quote slot, so the program refuses deposits now (1086)
 client/btranche.ts	cmt	PLAIN	v7: the books a deposit is priced against (the ledger settled to the live NAV), for `mintQuote`
+client/btranche.ts	cmt	PLAIN	the ledger as the program settles it to the live NAV `V`, before it does anything else
+client/btranche.ts	cmt	PLAIN	what of the junior can leave now, and what stays after announced releases, on the books `L` (settled: a loss that Core has charged and the stored books do not show yet is off both)
+client/btranche.ts	str	PLAIN	jv
+client/btranche.ts	str	PLAIN	sv
 client/btranche.ts	cmt	PLAIN	the books a deposit is priced against: the ledger settled to the live NAV `V`, the junior that stays on those books for the cushion, and the pool
 client/btranche.ts	cmt	PLAIN	Pure part of the quote (unit-testable): from a `readTranche` view and the `verifyTranche` problems.
 client/btranche.ts	cmt	PLAIN	THE STAKER PATH, step 1: verify the tranche against the cluster pins and the ids the app expects, read it, and render the
@@ -818,11 +822,13 @@ client/btranche.ts	code	PLAIN	function liveMarketOf sha256:ca1cd1cf8fe0ae4e5c58b
 client/btranche.ts	code	PLAIN	function readPayoutState sha256:2e49ba1a92ae615d343571bfe4c8e77e25e60801d5cb5539ee8da3135ac6310e
 client/btranche.ts	code	PLAIN	function completeExit sha256:877df1ba5b7795f52a0bf5fde2e3653323e926ba473eaa8f3a7e0e9dbd4a6a84
 client/btranche.ts	code	PLAIN	function juniorWithdraw sha256:3fab6fd42720d14d03106790101a6ba3bcb36f922cc74099f14778168f3b6d6c
-client/btranche.ts	code	PLAIN	function readTranche sha256:5859732370a2845f1886ef6771222183a184a6b6efd267504b7cc09a4ef8ff09
+client/btranche.ts	code	PLAIN	function readTranche sha256:fb30b1b052493ea9a864c317feda3ab4b91f554e847407993701fc17a0f711dc
 client/btranche.ts	code	PLAIN	function fmtUnits sha256:6f7411e3b793bb88575459c83980d78782b089bf90e35d6e9bda5b2e885c9da0
 client/btranche.ts	code	PLAIN	function trancheDisclosure sha256:7374d6390c49d8234afa5ed7516cb44fd493f424badd22e8098750fa4f528dbd
 client/btranche.ts	code	PLAIN	interface StakerQuote sha256:2b38f7ea637fd89b6c247d59d16d6ff0984417fb38dfc30e6cfac843fb44bf3e
-client/btranche.ts	code	PLAIN	function booksOf sha256:1bb49417520e77f33533dd41705c88b3cd2be9646f5e035fd76cc532bd5cc697
+client/btranche.ts	code	PLAIN	const settledOf sha256:73c43f1f796bd8cb33bfe889f7e19b26cb5ee291cba6b0b46bd5a13a14beed5b
+client/btranche.ts	code	PLAIN	const juniorNow sha256:47868e3e2c994b9cd30bdc48c0ab842edaa0dec8c15b69079f473794a51b679e
+client/btranche.ts	code	PLAIN	function booksOf sha256:0eaa1561a949b1d956940d4d14d52bf8bf4d51a425aaa36ed62863e72f06889e
 client/btranche.ts	code	PLAIN	function stakerQuoteOf sha256:f64c7bcd762cdd516208ddfc7ef4dbf657bc9e94510b340cdb3eef0e13b50041
 client/btranche.ts	code	PLAIN	function quoteStakerDeposit sha256:2cb9c49c4623828453b97a8e808b9114c334e8e56c492e9590e4ac89f054c866
 client/btranche.ts	code	PLAIN	function mintLines sha256:b6f3def57f86706a98e177cbb6c42081f0e2eaea3113d6ee7991710973097b89
