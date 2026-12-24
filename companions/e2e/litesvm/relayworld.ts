@@ -9,8 +9,10 @@ export type Relay = { cfg: PublicKey; pda: PublicKey; market: PublicKey; src: So
 /** size of an OracleAdapter record: 472 bytes on the final Core text, 432 on the first one (rewrite/elfs-core-first) */
 export const ADAPTER_SIZE = Number(process.env.ADAPTER_SIZE ?? 472);
 
+export const pythIds: { push?: PublicKey; owner?: PublicKey } = {};
+
 export class RelayWorld extends World {
-  pushProg = Keypair.generate().publicKey; pythOwner = Keypair.generate().publicKey;
+  /** fresh keys; e2e/rw/fastlane-dump.ts puts the real Pyth programs here */ pushProg = pythIds.push ?? Keypair.generate().publicKey; pythOwner = pythIds.owner ?? Keypair.generate().publicKey;
   registrar = Keypair.generate(); guardian = Keypair.generate(); stranger = Keypair.generate();
   root = deriveRelayRoot(this.relay)[0]; sources: Source[] = [];
   constructor(o: { root?: boolean } = {}) {
@@ -20,8 +22,9 @@ export class RelayWorld extends World {
   }
   rootIx(authority = this.admin.publicKey, registrar = this.registrar.publicKey) { return initRoot(this.relay, { authority, registrar, pythPushProg: this.pushProg, ownerPyth: this.pythOwner }); }
   registerIx(s: Source, by = this.registrar.publicKey) { return registerSource(this.relay, { registrar: by, source: s.key, sourceType: SOURCE_PYTH_V2, shard: s.shard, bump: s.bump }); }
+  feedIdOf(tag: number) { return Buffer.alloc(32, tag); }
   unregistered(tag: number, price = 100_000_000n, shard = 0): Source {
-    const feedId = Buffer.alloc(32, tag), [key, bump] = derivePushFeed(this.pushProg, shard, feedId), s = { key, feedId, shard, bump, idx: -1 }; this.post(s, price); return s;
+    const feedId = this.feedIdOf(tag), [key, bump] = derivePushFeed(this.pushProg, shard, feedId), s = { key, feedId, shard, bump, idx: -1 }; this.post(s, price); return s;
   }
   source(tag: number, price = 100_000_000n, shard = 0): Source {
     const s = this.unregistered(tag, price, shard); this.must(this.registerIx(s), [this.registrar]); s.idx = this.sources.length; this.sources.push(s); return s;
