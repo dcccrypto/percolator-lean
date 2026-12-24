@@ -87,7 +87,13 @@ fn addon_earn_e3b_loss_exhausts_junior() {
         sc.w.warp(1);
         let jane_sh = sc.w.tok_balance(&b.jane.j_tok);
         let r = e.request_exit(&mut sc.w, &b.jane, CLASS_JUNIOR, jane_sh / 2);
-        sc.expect_err("a junior request with no junior value left is refused (coverViolated 1007)", r.map(|_| ()), Some(terr::COVER_VIOLATED));
+        let tj = sc.expect_ok("asking is free: a ticket that waits takes no cover (v10)", r).unwrap();
+        e.to_ripe(&mut sc.w, &tj);
+        let r = e.complete(&mut sc.w, &tj, true, None);
+        sc.expect_err("a junior with no value left cannot leave the seniors without cover (coverViolated 1007)", r, Some(terr::COVER_VIOLATED));
+        let r = e.cancel_exit(&mut sc.w, &tj);
+        sc.expect_ok("she takes the shares back", r);
+        sc.expect_eq("all of them", sc.w.tok_balance(&b.jane.j_tok), jane_sh);
 
         // ---- sam exits at the reduced price: v = floor(99_999_000 * 49_999_833 / 100e6) ; q = floor(v * 300e6 / 50e6) = 6v ; pays floor(q * 50e6 / 300e6)
         let sam_sh = sc.w.tok_balance(&b.sam.s_tok);
@@ -110,7 +116,7 @@ fn addon_earn_e3b_loss_exhausts_junior() {
 #[test]
 fn addon_earn_e3c_loss_after_launch() {
     run("addon-earn-e3c-loss-after-launch", file!(), Expect::Pass, NEEDS, |sc| {
-        let b = standard_bed(&mut sc.w);
+        let b = legacy_bed(&mut sc.w);
         let e = &b.e;
         let sam_sh = sc.w.tok_balance(&b.sam.s_tok);
         let w0 = sc.w.wallet_usdc(b.sam.u);

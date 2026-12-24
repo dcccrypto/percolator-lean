@@ -240,11 +240,12 @@ fn addon_earn_e5c_live_exit_refusals() {
         let r = e.close_batch(&mut sc.w);
         sc.expect_err("CloseBatch while an eligible ticket is unpaid and the batch is not expired (batchOpen 1104)", r, Some(terr::BATCH_OPEN));
         e.to_unlock(&mut sc.w);
+        e.to_outside_window(&mut sc.w);
         let ixs = e.deposit_ixs(&sc.w, &sam, CLASS_SENIOR, 1_000_000, 0);
         b.e.set_delay(&mut sc.w, 0); // v7 refuses a deposit on a vault with a delay first (1116)
         let r = sc.w.send_as(&ixs, &[&sam_kp]);
         b.e.set_delay(&mut sc.w, 6);
-        sc.expect_err("Deposit at the unlock slot of an open batch (depositWindow 1100)", r, Some(terr::DEPOSIT_WINDOW));
+        sc.expect_err("Deposit outside the first launchWindow slots of a cycle (depositWindow 1100)", r, Some(terr::DEPOSIT_WINDOW));
         let w0 = sc.w.wallet_usdc(sam.u);
         let r = e.complete(&mut sc.w, &ta, false, None);
         sc.expect_ok("a stranger completes A at the unlock", r);

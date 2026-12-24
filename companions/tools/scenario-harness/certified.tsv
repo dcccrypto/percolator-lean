@@ -12,7 +12,7 @@ feed_relay	de405f612a6289f8cbf04708e50277a48784d4407e2d69609d5bf8ea14f5a25a	5276
 buffer_tranche	20d943cb0ae2bd6f830fdbf05ed25a1df1d24f8b4f776014a0aa9c2234919a58	65744	certified	devnet track build (ci hash file)
 position_custody	807a3a04b8aac30bc5eb15eaec9b96a6498482c0aa14aa8373301b727411ffb5	56872	certified	devnet track build (ci hash file)
 long_tail_vault	1121e1ba52e5aaef6b2867f8faed4c0d23487d44f0d81d30c4db4c173ccdd426	51000	certified	devnet track build (ci hash file)
-earn_tranche	d8d72fa9247c26a59c071c2cbe737354ba68dc38ca52f0267e8d64889bcd30d8	90080	certified	devnet track build (ci hash file)
+earn_tranche	73bb884e1410cc154349c72f831bfb7037050fe869891e464183681773795716	95176	certified	devnet track build (ci hash file)
 betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	certified	READINESS C-BETAGATE
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
 risk_controller_optb	8fdb0a2378c2c46f31ff233725cdcb6f0798f862c85a2dcaee6e5c6835914cd0	101272	draft	devnet track build (draft, not committed: RC option B)

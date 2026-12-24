@@ -64,19 +64,18 @@ fn addon_earn_e7a_no_queue_nothing_to_settle() {
         let ts = b.e.request_exit(&mut sc.w, &b.sam, CLASS_SENIOR, s).unwrap();
         let tj = b.e.request_exit(&mut sc.w, &b.jane, CLASS_JUNIOR, j / 2).unwrap();
         sc.w.warp(1);
-        b.e.to_launch_window(&mut sc.w, 1);
         let r = b.e.launch(&mut sc.w);
-        sc.expect_ok("launch", r);
+        sc.expect("there is no batch to launch (1117)", code(&r) == Some(1117), format!("{:?}", code(&r)));
         sc.expect("nothing waits in the vault's queue", queue_empty(sc, &b.e), "");
         let r = b.e.complete(&mut sc.w, &ts, true, None);
         sc.expect("Earn's own wait holds (1012)", code(&r) == Some(1012), format!("{:?}", code(&r)));
         let l = stranger_tries(sc, &b.e, &[&ts, &tj], &[]);
-        sc.expect("a stranger can do nothing before the unlock", l.is_empty(), format!("{l:?}"));
-        b.e.to_unlock(&mut sc.w);
+        sc.expect("a stranger can do nothing before the wait is over", l.is_empty(), format!("{l:?}"));
+        b.e.to_ripe(&mut sc.w, &tj);
         let l = stranger_tries(sc, &b.e, &[&ts, &tj], &[]);
         sc.expect("a stranger can do nothing after it", l.is_empty(), format!("{l:?}"));
         let r = b.e.close_batch(&mut sc.w);
-        sc.expect("nobody closes the batch before its window is over (1104)", code(&r) == Some(1104), format!("{:?}", code(&r)));
+        sc.expect("nothing to close", r.is_err(), format!("{:?}", code(&r)));
         // the owner's minimum
         let mut ix = b.e.complete_ix(&sc.w, &ts, true, Some(0));
         ix.data.extend_from_slice(&200_000_000u64.to_le_bytes());
@@ -91,8 +90,6 @@ fn addon_earn_e7a_no_queue_nothing_to_settle() {
         sc.expect_ok("jane completes, signed", r);
         let (sam, jane) = (sc.w.wallet_usdc(b.sam.u) - s0, sc.w.wallet_usdc(b.jane.u) - j0);
         sc.expect("both get their value", sam >= 99_999_000 && jane >= 99_998_000 && sam <= 100_000_000 && jane <= 100_000_000, format!("{sam} {jane}"));
-        let r = b.e.close_batch(&mut sc.w);
-        sc.expect_ok("the batch closes", r);
         sc.expect("Core invariants clean", sc.w.invariant_violations().is_empty(), format!("{:?}", sc.w.invariant_violations()));
     });
 }
@@ -109,9 +106,7 @@ fn addon_earn_e7b_price_round_trip() {
         let j = sc.w.tok_balance(&b.jane.j_tok);
         let tj = b.e.request_exit(&mut sc.w, &b.jane, CLASS_JUNIOR, j).unwrap_or_else(|f| panic!("{f}"));
         sc.w.warp(1);
-        b.e.to_launch_window(&mut sc.w, 1);
-        b.e.launch(&mut sc.w).unwrap_or_else(|f| panic!("launch: {f}"));
-        b.e.to_unlock(&mut sc.w);
+        b.e.to_ripe(&mut sc.w, &tj);
         let m = b.e.market; let mk = sc.w.mkt(m); let vp = b.e.vault_pfl; let cp = sc.w.users[b.cp.0].pfl;
         let (va, ck) = (b.e.vault_auth, sc.w.key(b.cp)); let (core, dex) = (sc.w.core, sc.w.dex);
         let r = raw(sc, &[ix_trade(core, dex, mk, vp, va, cp, ck, 0, 9_000_000, 0)]);
@@ -165,6 +160,11 @@ fn addon_earn_e7d_no_new_tranche_on_a_vault_with_a_queue() {
     EarnStack::deploy(&mut w, InitParams::default(), 6, MarketParams::default());
 }
 
+/// The owner is paid, or (a junior whose shares are the seniors' cover) takes the shares back.
+fn finish(sc: &mut Scenario, e: &EarnStack, t: &TicketH) {
+    let r = e.complete(&mut sc.w, t, true, None);
+    if t.cls == CLASS_JUNIOR && code(&r) == Some(1007) { let r = e.cancel_exit(&mut sc.w, t); sc.expect_ok("a junior held by the cover cancels", r); } else { sc.expect_ok("an owner completes", r); }
+}
 /// The same random prices and exits with and without a stranger who tries everything; nobody's money may depend on the stranger.
 fn storm(sc: &mut Scenario, seed: u64, attack: bool) -> (u64, u64, u64) {
     let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
@@ -181,22 +181,19 @@ fn storm(sc: &mut Scenario, seed: u64, attack: bool) -> (u64, u64, u64) {
         let mut ts = vec![];
         for (h, c, n) in [(&b.sam, CLASS_SENIOR, part(s, ks)), (&b.jane, CLASS_JUNIOR, part(j, kj)), (&mal, CLASS_JUNIOR, part(m, km))] { if n > 0 { if let Ok(t) = b.e.request_exit(&mut sc.w, h, c, n) { ts.push(t); } } }
         sc.w.warp(1);
-        b.e.to_launch_window(&mut sc.w, 1);
-        b.e.launch(&mut sc.w).unwrap_or_else(|f| panic!("launch: {f}"));
         for step in 0..6 {
-            if step == 3 { b.e.to_unlock(&mut sc.w); }
+            if step == 3 { for t in &ts { b.e.to_ripe(&mut sc.w, t); } }
             let d = 1 + rnd(30_000_000);
             match rnd(3) { 0 if b.e.vault_cap(&sc.w) > 4 * d => b.e.loss(&mut sc.w, b.cp, d), 1 if sc.w.capital(b.cp) > 2 * d => b.e.gain(&mut sc.w, b.cp, d), _ => {} }
             if attack {
                 let r: Vec<&TicketH> = ts.iter().collect(); let l = stranger_tries(sc, &b.e, &r, &[]);
                 sc.expect("nothing the stranger sends lands", l.is_empty(), format!("seed {seed} step {step}: {l:?}"));
-                if !ts.is_empty() { let r = b.e.close_batch(&mut sc.w); sc.expect("no close while a ticket is open (1104)", code(&r) == Some(1104), format!("seed {seed}: {:?}", code(&r))); }
+                if !ts.is_empty() { let r = b.e.close_batch(&mut sc.w); sc.expect("nothing to close", r.is_err(), format!("seed {seed}: {:?}", code(&r))); }
                 sc.expect("the queue is empty", queue_empty(sc, &b.e), format!("seed {seed}"));
             }
-            if step >= 3 && !ts.is_empty() { let t = ts.remove(rnd(ts.len() as u64) as usize); let r = b.e.complete(&mut sc.w, &t, true, None); sc.expect_ok("an owner completes", r); }
+            if step >= 3 && !ts.is_empty() { let t = ts.remove(rnd(ts.len() as u64) as usize); finish(sc, &b.e, &t); }
         }
-        for t in ts.drain(..) { let r = b.e.complete(&mut sc.w, &t, true, None); sc.expect_ok("an owner completes", r); }
-        let r = b.e.close_batch(&mut sc.w); sc.expect_ok("the batch closes", r);
+        for t in ts.drain(..) { finish(sc, &b.e, &t); }
     }
     (sc.w.wallet_usdc(b.sam.u) - s0, sc.w.wallet_usdc(b.jane.u) - j0, sc.w.wallet_usdc(mal.u))
 }

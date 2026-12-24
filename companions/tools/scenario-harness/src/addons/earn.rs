@@ -1,4 +1,4 @@
-//! EarnTranche (certified ELF `earn_tranche`, d8d72fa9, v9) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
+//! EarnTranche (certified ELF `earn_tranche`, 73bb884e, v10) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
 //! (certified `core_percolator_vault`, Core a653dcf) builders the tranche forwards (Toly's `pvInitVault` / `pvDeposit` /
 //! `pvRequestWithdraw` / `pvWithdraw`, `percolator-cli/src/lean/percolator-vault.ts`), state parsers, the pure model of
 //! `Companions/EarnTranche.lean`, and [`EarnStack`], which deploys a flat PV vault + a senior/junior tranche on a [`World`].
@@ -71,6 +71,7 @@ pub mod terr {
     pub const GROUP_OPEN: u32 = 1111;
     pub const NOT_ALIGNED: u32 = 1114;
     pub const FORFEIT_OPEN: u32 = 1115;
+    pub const NO_BATCH: u32 = 1117;
 }
 /// Tranche delay not elapsed (`delayActive`, TErr 1012; the Lean doc and TS call it `delayActive`).
 pub const DELAY_ACTIVE: u32 = 1012;
@@ -694,6 +695,48 @@ impl EarnStack {
         EarnStack { tp, pv, matcher, pins, pda, pda_bump: bump, cfg, vault, vault_pfl, vault_auth, receipt, s_mint, j_mint, cash_tok, fee_tok, market, params, pv_delay, first: true, receipt_kp, cfg_kp }
     }
 
+    /// Like [`deploy_on`] using already-loaded program ids and a custom `pv_lockup` (e.g. 150 for Launcher::BindVault).
+    pub fn deploy_with_progs(w: &mut World, tp: Address, pv: Address, matcher: Address, params: InitParams, pv_lockup: u64, pv_delay: u64, market: MarketId) -> Self {
+        let admin = w.admin.insecure_clone();
+        set_upgrade_authority(w, &tp, &admin.pubkey());
+        let core = w.core;
+        let ix = ix_init_pins(tp, admin.pubkey(), core, pv);
+        w.send_as(&[ix], &[&admin]).unwrap_or_else(|e| panic!("InitPins: {e} {:?}", e.logs));
+        let pins = derive_pins(&tp).0;
+        let market_id = w.markets[market.0].id;
+        let (vault, vault_pfl, vault_auth, fee_tok) = make_pv_vault(w, &pv, &matcher, market_id, pv_lockup, pv_delay);
+        let mint = w.mint;
+        let cfg_kp = Keypair::new();
+        let cfg = cfg_kp.pubkey();
+        w.alloc_at(cfg, &tp, TRANCHE_CFG_SIZE);
+        let (pda, bump) = derive_tranche_pda(&tp, &cfg);
+        let mk = |w: &mut World| {
+            let m = Keypair::new().pubkey();
+            w.svm.set_account(m, Account { lamports: 10_000_000, data: spl_mint_data(6, &pda), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+            m
+        };
+        let s_mint = mk(w);
+        let j_mint = mk(w);
+        let cash_tok = Keypair::new().pubkey();
+        w.svm.set_account(cash_tok, Account { lamports: 10_000_000, data: spl_token_data(&mint, &pda, 0), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+        let receipt_kp = Keypair::new();
+        let receipt = receipt_kp.pubkey();
+        w.alloc_at(receipt, &pv, PV_RECEIPT_SIZE);
+        let ix = ix_init_tranche(tp, cfg, core, w.dex, mint, pv, vault, receipt, s_mint, j_mint, pda, bump, vault_pfl, pins, cash_tok, &params);
+        w.send_as(&[ix], &[&cfg_kp]).unwrap_or_else(|e| panic!("InitTranche: {e} {:?}", e.logs));
+        EarnStack { tp, pv, matcher, pins, pda, pda_bump: bump, cfg, vault, vault_pfl, vault_auth, receipt, s_mint, j_mint, cash_tok, fee_tok, market, params, pv_delay, first: true, receipt_kp, cfg_kp }
+    }
+
+    pub fn holder_for(&self, w: &mut World, u: UserId) -> Holder {
+        let owner = w.key(u);
+        let mk = |w: &mut World, mint: Address| {
+            let t = Keypair::new().pubkey();
+            w.svm.set_account(t, Account { lamports: 10_000_000, data: spl_token_data(&mint, &owner, 0), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+            t
+        };
+        Holder { u, s_tok: mk(w, self.s_mint), j_tok: mk(w, self.j_mint) }
+    }
+
     pub fn cfg_keypair(&self) -> &Keypair {
         &self.cfg_kp
     }
@@ -786,7 +829,13 @@ impl EarnStack {
         ix_deposit(self.tp, self.cfg, us.kp.pubkey(), us.tok, self.mint_of(cls), h.tok_of(cls), self.pv, self.pda, tail, cls, amount, min_out)
     }
     /// Deposit `amount` atoms into class `cls` (Approve + Deposit in one tx). The first deposit also signs for the PV receipt.
+    /// v10 takes deposits only in the first `launchWindow` slots of a cycle: the clock moves there first.
     pub fn deposit(&mut self, w: &mut World, h: &Holder, cls: u8, amount: u64, min_out: u64) -> Result<Sent, Fail> {
+        self.to_launch_window(w, 1);
+        self.deposit_here(w, h, cls, amount, min_out)
+    }
+    /// The same in the current slot, whichever it is.
+    pub fn deposit_here(&mut self, w: &mut World, h: &Holder, cls: u8, amount: u64, min_out: u64) -> Result<Sent, Fail> {
         let ixs = self.deposit_ixs(w, h, cls, amount, min_out);
         let user = w.users[h.u.0].kp.insecure_clone();
         let rk = self.receipt_kp.insecure_clone();
@@ -909,17 +958,35 @@ impl EarnStack {
         u
     }
 
+    /// v10: is the vault without a withdraw delay (every ticket is paid by itself)?
+    pub fn is_direct(&self, w: &World) -> bool {
+        w.read_u64(&self.vault, PV_WITHDRAW_DELAY) == 0
+    }
+    /// Move the clock to the first slot in which the ticket can be paid (its request + `withdrawDelay`).
+    pub fn to_ripe(&self, w: &mut World, t: &TicketH) -> u64 {
+        let u = self.ticket_state(w, &t.addr()).map_or(0, |k| k.request_slot + self.params.withdraw_delay);
+        if w.slot() < u {
+            w.set_slot(u);
+        }
+        u
+    }
+
     // ---- conveniences --------------------------------------------------------------------------------------------
     /// Sum of every quote token the scenario can see: all World wallets, the Dex vault, the tranche's cash account and the PV fee account.
     pub fn total_tokens(&self, w: &World) -> u64 {
         let wallets: u64 = w.users.iter().map(|u| w.tok_balance(&u.tok)).sum();
         wallets + w.tok_balance(&w.vault) + w.tok_balance(&self.cash_tok) + w.tok_balance(&self.fee_tok)
     }
-    /// Escrow-to-cash exit of ONE ticket: wait a slot, wait for the launch window, `[Sync(spot), LaunchBatch]`, wait for the
+    /// Escrow-to-cash exit of ONE ticket. On a vault without a delay: wait, CompleteExit signed by the owner. With one: wait a slot, wait for the launch window, `[Sync(spot), LaunchBatch]`, wait for the
     /// unlock, CompleteExit (a stranger first when PV pays the ticket's cap, else the owner signs), CloseBatch. Returns the
     /// atoms the owner's wallet gained.
     pub fn exit_cycle(&self, w: &mut World, t: &TicketH) -> Result<u64, Fail> {
         let before = w.wallet_usdc(t.holder.u);
+        if self.is_direct(w) {
+            self.to_ripe(w, t);
+            self.complete(w, t, true, None)?;
+            return Ok(w.wallet_usdc(t.holder.u) - before);
+        }
         w.warp(1);
         self.to_launch_window(w, 1);
         self.launch(w)?;

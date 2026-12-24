@@ -98,14 +98,14 @@ fn chain(sc: &mut Scenario, seed: u64, dips: bool, lapse: bool, delay: u64) {
                 2 => { let k = [e.cash_tok, *strays.last().unwrap_or(&e.cash_tok)][rnd(2) as usize]; let amt = [cap0 / 10 * 9, cap0 - cap0 / 10_000, 1 + rnd(cap0.max(1)), cap0 / 2][rnd(4) as usize].min(sc.w.wallet_usdc(hs[2].u) / 4); if amt > 0 { give(sc, hs[2].u, k, amt); donated += amt; } }
                 3 => if !strays.is_empty() { let k = strays[rnd(strays.len() as u64) as usize]; let i = sweep(&e, &sc.w, k); let _ = sc.w.send_as(&[i], &[]); },
                 4 => { let s = sc.w.slot() + 1 + rnd(40); sc.w.set_slot(s); }
-                5 => if lapse && rnd(3) == 0 { let s = sc.w.slot() + 216_050; sc.w.set_slot(s); day = true; lapsed = true; },
+                5 => if lapse && rnd(3) == 0 { let s = sc.w.slot() + 1_512_050; sc.w.set_slot(s); day = true; lapsed = true; },
                 _ => {
                     // an honest keeper sweeps everything, then waits the day only if the cash is short, then anybody closes
                     for k in &strays { if sc.w.tok_balance(k) > 0 { let i = sweep(&e, &sc.w, *k); if let Err(f) = sc.w.send_as(&[i], &[]) { sc.expect("a sweep works while a ticket is open", false, format!("{f}")); return; } } }
                     let i = claim(&e, &sc.w, &open[0].t, None);
                     let got = one(sc, &e, i, hs[open[0].h].u, &mut paid_all);
                     if let Some(g) = got { let t = open.remove(0); acct(sc, seed, batch, &t, g, day, &mut mal_got, &mut mal_fair, &mut honest_gap); }
-                    else { let s = sc.w.slot() + 216_050; sc.w.set_slot(s); if steps > 30 { sc.expect("a batch never stays blocked", false, format!("seed {seed} b{batch}")); return; } }
+                    else { let s = sc.w.slot() + 1_512_050; sc.w.set_slot(s); if steps > 30 { sc.expect("a batch never stays blocked", false, format!("seed {seed} b{batch}")); return; } }
                 }
             }
             for (i, own) in todo {

@@ -142,11 +142,11 @@ fn dip(sc: &mut Scenario, loss: u64) {
     let cash = sc.w.tok_balance(&b.e.cash_tok);
     sc.expect("the vault paid less than its snapshot", cash > 0 && cash < owed, format!("{cash} of {owed}"));
     let seen = sc.w.slot();
-    for at in [seen, seen + b.e.params.withdraw_delay + b.e.params.exit_window + 1, seen + 216_000] {
+    for at in [seen, seen + b.e.params.withdraw_delay + b.e.params.exit_window + 1, seen + 216_001, seen + 1_512_000] {
         sc.w.set_slot(at);
         let ix = ix_claim(&b.e, &sc.w, &ts);
         let r = sc.w.send_as(&[ix], &[]);
-        sc.expect("a stranger cannot close a ticket below what is owed for a day (1112)", code(&r) == Some(1112), format!("{:?}", code(&r)));
+        sc.expect("a stranger cannot close a ticket below what is owed for a week (1112)", code(&r) == Some(1112), format!("{:?}", code(&r)));
     }
     let s0 = sc.w.wallet_usdc(b.sam.u);
     let r = owner_claim(sc, &b, &ts, owed);
@@ -154,21 +154,21 @@ fn dip(sc: &mut Scenario, loss: u64) {
     let r = owner_claim(sc, &b, &ts, 1);
     sc.expect_ok("the owner takes less, signed, without the wait", r);
     let sam = sc.w.wallet_usdc(b.sam.u) - s0;
-    sc.w.set_slot(seen + 216_001);
+    sc.w.set_slot(seen + 1_512_001);
     let j0 = sc.w.wallet_usdc(b.jane.u);
     let ix = ix_claim(&b.e, &sc.w, &tj);
     let r = sc.w.send_as(&[ix], &[]);
-    sc.expect_ok("after the day anybody closes the rest", r);
+    sc.expect_ok("after the week anybody closes the rest", r);
     let paid = sam + sc.w.wallet_usdc(b.jane.u) - j0;
     sc.expect("the tickets get all the cash that came", paid == cash, format!("{paid} vs {cash}"));
     sc.expect("the batch is closed", b.e.cfg_state(&sc.w).open_tickets == 0, "");
 }
 #[test]
-fn addon_earn_e6d_small_dip_needs_the_owner_or_a_day() {
+fn addon_earn_e6d_small_dip_needs_the_owner_or_a_week() {
     run("addon-earn-e6d-small-dip", file!(), Expect::Pass, NEEDS, |sc| dip(sc, 15_000_000));
 }
 #[test]
-fn addon_earn_e6e_big_dip_needs_the_owner_or_a_day() {
+fn addon_earn_e6e_big_dip_needs_the_owner_or_a_week() {
     run("addon-earn-e6e-big-dip", file!(), Expect::Pass, NEEDS, |sc| dip(sc, 60_000_000));
 }
 
@@ -288,7 +288,7 @@ fn addon_earn_e6m_a_day_without_a_sweep_must_not_zero_the_batch() {
 }
 
 /// Random orders of everything a stranger can do to a settled batch (with a ticket of their own in it), then batch 2.
-/// Always: the stranger does not gain, nobody is paid more than their ticket is owed, and within a day nobody is paid less.
+/// Always: the stranger does not gain, nobody is paid more than their ticket is owed, and within a week nobody is paid less.
 fn storm(sc: &mut Scenario, seed: u64) {
     let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     let mut rnd = move |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x % n };
@@ -325,11 +325,11 @@ fn storm(sc: &mut Scenario, seed: u64) {
             2 => { let to = [b.e.cash_tok, strays[0], strays[1]][rnd(3) as usize]; let a = [owed / 10 * 9, owed / 100, owed - owed / 10_000, 1 + rnd(owed)][rnd(4) as usize].min(sc.w.wallet_usdc(mal.u) / 3); give(sc, mal.u, to, a); true }
             3 => { let k = strays[rnd(2) as usize]; let ix = ix_sweep(&b.e, &sc.w, k); sc.w.send_as(&[ix], &[]).is_ok() }
             4 => { if let Some(i) = open.iter().position(|t| t.holder.u == mal.u) { let t = open.remove(i); let r = owner_claim(sc, &b, &t, 0).is_ok(); if !r { open.insert(i, t); } r } else { false } }
-            _ => { let d = if rnd(3) == 0 { late = true; 216_001 } else { 1 + rnd(20) }; let to = sc.w.slot() + d; sc.w.set_slot(to); true }
+            _ => { let d = if rnd(3) == 0 { if rnd(2) == 0 { late = true; 1_512_001 } else { 216_001 } } else { 1 + rnd(20) }; let to = sc.w.slot() + d; sc.w.set_slot(to); true }
         };
         log.push((what, ok));
     }
-    late |= sc.w.slot() > seen + 216_000;
+    late |= sc.w.slot() > seen + 1_512_000;
     // the end: whatever is left is swept while a ticket is open, and anybody closes the tickets
     if !open.is_empty() {
         for k in strays { if sc.w.tok_balance(&k) > 0 { let ix = ix_sweep(&b.e, &sc.w, k); let r = sc.w.send_as(&[ix], &[]); sc.expect_ok("last sweep", r); } }
@@ -343,7 +343,7 @@ fn storm(sc: &mut Scenario, seed: u64) {
     sc.expect("the stranger gains nothing (2 units of rounding allowed)", gain <= 2, format!("seed {seed}: {gain}"));
     sc.expect("nobody is paid more than owed", sam <= 100_000_002 && jane <= 100_000_002, format!("seed {seed}: {sam} {jane}"));
     if week { sc.expect("within a week nobody is paid less than half", sam >= 49_990_000 && jane >= 49_990_000, format!("seed {seed}: {sam} {jane}")); }
-    if !late { sc.expect("within a day nobody is paid less", sam >= 99_989_000 && jane >= 99_989_000, format!("seed {seed}: {sam} {jane}")); }
+    if !late { sc.expect("within a week nobody is paid less", sam >= 99_989_000 && jane >= 99_989_000, format!("seed {seed}: {sam} {jane}")); }
 }
 #[test]
 fn addon_earn_e6z_storm() {

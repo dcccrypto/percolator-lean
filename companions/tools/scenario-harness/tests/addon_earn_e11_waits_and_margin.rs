@@ -58,6 +58,7 @@ fn victim_wait(sc: &mut Scenario, stranger: u8) -> u64 {
     let mut e = EarnStack::deploy(&mut sc.w, p, 0, MarketParams::default());
     let (jane, sam, mal) = (e.holder(&mut sc.w, "jane", 1_000), e.holder(&mut sc.w, "sam", 1_000), e.holder(&mut sc.w, "mal", 1_000));
     e.deposit(&mut sc.w, &jane, CLASS_JUNIOR, 200_000_000, 0).unwrap(); e.deposit(&mut sc.w, &sam, CLASS_SENIOR, 100_000_000, 0).unwrap(); e.deposit(&mut sc.w, &mal, CLASS_SENIOR, 10, 0).unwrap();
+    e.set_delay(&mut sc.w, 6); // batches are for tranches on a vault with a delay
     sc.w.warp(1); e.to_launch_window(&mut sc.w, 2);
     let m = (stranger > 0).then(|| { let m = e.request_exit(&mut sc.w, &mal, CLASS_SENIOR, 5).unwrap(); e.launch(&mut sc.w).unwrap_or_else(|f| panic!("{f}")); m });
     sc.w.warp(1);
