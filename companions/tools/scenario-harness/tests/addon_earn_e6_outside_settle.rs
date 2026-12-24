@@ -239,9 +239,9 @@ fn capture(sc: &mut Scenario, num: u64, den: u64, wait: u64) {
     let gain = sc.w.wallet_usdc(mal.u) as i64 - mal0 as i64;
     println!("E6 capture {num}/{den} wait {wait}: owed {owed} donated {don} sam {sam} jane {jane} first-claim-before-sweep {first} mal {gain}");
     sc.expect("a stranger gains nothing", gain <= 0, format!("{gain}"));
-    if wait == 0 {
+    if wait == 0 || !first {
         let min = owed - owed / 10_000 - 2;
-        sc.expect("within a day the users get what they are owed", sam + jane >= min && sam + jane <= owed, format!("{} of {owed}", sam + jane));
+        sc.expect("the users get what they are owed", sam + jane >= min && sam + jane <= owed, format!("{} of {owed}", sam + jane));
     } else {
         sc.expect("the ticket still open gets its own part, not the closed one's", sam + jane < owed && jane > 0, format!("{sam} {jane}"));
     }
@@ -254,6 +254,37 @@ cap! {
     addon_earn_e6i_donate_all "addon-earn-e6i-donate-all", 1, 1, 0;
     addon_earn_e6j_nobody_sweeps_for_a_day "addon-earn-e6j-no-sweep-day", 0, 1, 216_001;
     addon_earn_e6k_donate_half_and_wait_a_day "addon-earn-e6k-half-day", 1, 2, 216_001;
+    addon_earn_e6l_nobody_sweeps_for_a_week "addon-earn-e6l-no-sweep-week", 0, 1, 1_512_001;
+}
+
+/// Council track-programs-r4 (Attacker): settle to a stray account, one day without a sweep, then close every ticket for 0.
+/// v8 paid 0 and refused the sweep after it (1113). v9: a stranger waits a week when less than half of what is owed came.
+#[test]
+fn addon_earn_e6m_a_day_without_a_sweep_must_not_zero_the_batch() {
+    run("addon-earn-e6m-day-zero", file!(), Expect::Pass, NEEDS, |sc| {
+        let (b, ts, tj, owed) = matured(sc);
+        let k = stray(&b.e, &mut sc.w);
+        let ixs = [ix_settle(&b.e, &sc.w, k), b.e.sync_ix(&sc.w, false)];
+        let r = sc.w.send_as(&ixs, &[]);
+        sc.expect_ok("a stranger settles into a stray account", r);
+        let (seen, s0, j0) = (sc.w.slot(), sc.w.wallet_usdc(b.sam.u), sc.w.wallet_usdc(b.jane.u));
+        for at in [seen + 216_001, seen + 1_512_000] {
+            sc.w.set_slot(at);
+            for t in [&ts, &tj] {
+                let ix = ix_claim(&b.e, &sc.w, t);
+                let r = sc.w.send_as(&[ix], &[]);
+                println!("E6m claim by a stranger at +{}: {:?}", at - seen, code(&r));
+                sc.expect("a stranger cannot close a ticket for nothing (1112)", code(&r) == Some(1112), format!("{:?}", code(&r)));
+            }
+        }
+        let ix = ix_sweep(&b.e, &sc.w, k);
+        let r = sc.w.send_as(&[ix], &[]);
+        println!("E6m sweep: {:?}, left in the stray account {} of {owed}", code(&r), sc.w.tok_balance(&k));
+        sc.expect_ok("the sweep still works", r);
+        for t in [&ts, &tj] { let ix = ix_claim(&b.e, &sc.w, t); let r = sc.w.send_as(&[ix], &[]); sc.expect_ok("claim after the sweep", r); }
+        let paid = sc.w.wallet_usdc(b.sam.u) - s0 + sc.w.wallet_usdc(b.jane.u) - j0;
+        sc.expect("both tickets are paid what the vault owed", paid == owed && owed > 0, format!("{paid} vs {owed}"));
+    });
 }
 
 /// Random orders of everything a stranger can do to a settled batch (with a ticket of their own in it), then batch 2.
@@ -305,11 +336,13 @@ fn storm(sc: &mut Scenario, seed: u64) {
         for t in open.drain(..) { let ix = ix_claim(&b.e, &sc.w, &t); let r = sc.w.send_as(&[ix], &[]); sc.expect_ok("last claim", r); }
     }
     let (sam, jane) = (sc.w.wallet_usdc(b.sam.u) - s0, sc.w.wallet_usdc(b.jane.u) - j0);
+    let week = sc.w.slot() <= seen + 1_512_000;
     mal_takes_batch_2(sc, &mut b, &mal, &strays);
     let gain = sc.w.wallet_usdc(mal.u) as i64 - mal0 as i64;
     println!("E6 storm {seed}: owed {owed} sam {sam} jane {jane} mal {gain} late {late} {log:?}");
     sc.expect("the stranger gains nothing (2 units of rounding allowed)", gain <= 2, format!("seed {seed}: {gain}"));
     sc.expect("nobody is paid more than owed", sam <= 100_000_002 && jane <= 100_000_002, format!("seed {seed}: {sam} {jane}"));
+    if week { sc.expect("within a week nobody is paid less than half", sam >= 49_990_000 && jane >= 49_990_000, format!("seed {seed}: {sam} {jane}")); }
     if !late { sc.expect("within a day nobody is paid less", sam >= 99_989_000 && jane >= 99_989_000, format!("seed {seed}: {sam} {jane}")); }
 }
 #[test]
