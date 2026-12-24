@@ -40,9 +40,12 @@ const split = (f: bigint) => ({ p: (f * 3000n) / 10_000n, b: (f * 2000n) / 10_00
 {
   // no pool account yet
   W.post(A, P); const q = W.plan(A, 1); W.must([...W.accountIxs(q), W.launchIx(q)], W.signers(q)); W.markets.push(q.market.publicKey); W.set(q.oracleCfg.publicKey, Buffer.alloc(352), W.relay);
-  W.must(W.oracleIx(q), [q.oracleCfg]); W.wait(1); W.price(q, P); const f = fees(q), r = pay(q), s = split(f);
+  W.must(W.oracleIx(q), [q.oracleCfg]); W.wait(1); W.price(q, P); const f = fees(q);
+  try {
+  const r = pay(q), s = split(f);
   check("PW3.no-pool-yet", W.get(q.pool) === null && r.protocol === s.p + s.b && r.creator === f - s.p - s.b && r.buffer === 0n && W.conserved(), `${usd(f)}: protocol ${usd(r.protocol)}, creator ${usd(r.creator)}, ${r.cu} CU`);
   W.lamports(q.pool, 1_000_000); const f1 = fees(q), r1 = pay(q); check("PW3.lamports-on-the-address-are-no-pool", r1.buffer === 0n && r1.protocol === split(f1).p + split(f1).b);
+  } catch (e: any) { check("PW3.a-payout-without-a-pool-lands", false, String(e.message).slice(0, 80)); }
 }
 {
   W.post(A, P); const l = W.live(A, 1), a = W.owner(10_000n * U), b = W.owner(10_000n * U), f = fees(l, a, b), r = pay(l), s = split(f);
