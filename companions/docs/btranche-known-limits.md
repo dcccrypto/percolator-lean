@@ -77,6 +77,12 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
     (Section 8.1, X11.)
 11. **The market can be re-created on another dex.** Core closes a market only with buffer 0, so stakers' value is 0 at that point;
     a re-created market on another dex can make later payouts revert while its buffer is nonzero. (X3.)
+16. **Fee income can be taken by a stranger.** A tranche needs a buffer pool without waiting times, and anybody may deposit in that pool and call
+    the Launcher's `Distribute`. So a stranger can, in one transaction, put money in the pool, have the market's fees handed out, and leave with
+    most of the buffer's share of them. Measured with $500 in the tranche and $80 of fees for the buffer: a stranger with $5,000 gets $72.73, the
+    seniors $5.82 instead of $64.00; with $100,000 the stranger gets $79.60. What you deposited is not touched, and neither are fees handed out
+    before. Do not count on fee income. A pool with waiting times refuses this (505), but a tranche cannot use one. The three buffer pools of the
+    devnet stack of 24 Dec 2026 have no waiting times. (Launcher limit 8.)
 
 ## What the evidence covers (so you know what is checked)
 
