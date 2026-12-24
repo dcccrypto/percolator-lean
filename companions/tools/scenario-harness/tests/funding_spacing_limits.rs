@@ -11,6 +11,16 @@ use solana_signer::Signer;
 const SLOTS: u64 = 1_800;
 const SOL: u64 = 58_000_000;
 
+const DOC: &str = include_str!("../../../docs/funding-known-limits.md");
+
+/// The document states what was just measured: `text` is built from the measured numbers and must be in it word for word.
+fn doc_says(sc: &mut Scenario, text: &str) {
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    sc.expect(&format!("docs/funding-known-limits.md says: {text}"), flat(DOC).contains(&flat(text)), "looked up word for word");
+}
+
+fn dollars(v: f64) -> String { if (v - v.round()).abs() < 0.005 { format!("${}", v.round()) } else { format!("${v:.2}") } }
+
 fn write_feed(sc: &mut Scenario, feed: Address, price: u64) {
     let slot = sc.w.slot();
     let mut a = sc.w.svm.get_account(&feed).unwrap();
@@ -70,10 +80,11 @@ fn adapter_noisy_feed_pays_in_full() {
     });
 }
 
-/// Limit 6. A relay market whose source moves faster than the per-update limit: the price takes the whole limit and nothing is left for funding.
+/// Limit 6. A relay market whose source is more than 5 bp from the mark: the relay takes every crank without waiting for a whole price unit of funding, and in one slot at $58 less than one is due.
 #[test]
 fn limit_relay_fast_source() {
     run("limit-relay-fast-source", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        let mut paid = vec![];
         for (jump, every, want) in [(0u64, 1u64, 720u64), (0, 30, 712), (6, 1, 0), (6, 30, 720)] {
             let mp = MarketParams { init_price: SOL, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, ..Default::default() };
             let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
@@ -92,18 +103,48 @@ fn limit_relay_fast_source() {
             let got = fr.cfg_state(&sc.w).cum_fund_e6 - c0;
             println!("[limit 6] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 725 units");
             sc.expect_eq(&format!("jump {jump} bp, every {every}"), got, want);
+            paid.push(got);
         }
+        doc_says(sc, &format!("over 1,800 slots every-slot cranks pay {} of {} units and cranks every 30 slots pay {}. With a steady source they pay {} and {}.", paid[2], SOL * 5 * SLOTS / 10_000 / 72_000, paid[3], paid[0], paid[1]));
+    });
+}
+
+/// Limit 7 on a relay market with a steady source, cranked every slot: it waits for a whole price unit, but not longer than part of `maxStaleness`.
+#[test]
+fn limit_relay_low_prices() {
+    run("limit-relay-low-prices", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        let mut at = vec![];
+        for (stale, first) in [(300u64, 960_000u64), (600, 480_000), (1_500, 120_000)] {
+            let paid = [first - 1, first].map(|price| {
+                let mp = MarketParams { init_price: price, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, max_staleness: stale, ..Default::default() };
+                let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
+                let (a, b) = (sc.w.user(&format!("a{price}"), 100_000), sc.w.user(&format!("b{price}"), 100_000));
+                sc.w.deposit(a, 50_000).unwrap();
+                sc.w.deposit(b, 50_000).unwrap();
+                sc.w.trade(fr.market, a, b, TRADE_OPEN, POS_SCALE).unwrap();
+                let c0 = fr.cfg_state(&sc.w).cum_fund_e6;
+                for _ in 0..4 * stale {
+                    sc.w.warp(1);
+                    fr.set_feed_price(&mut sc.w, price, price / 2_500);
+                    fr.crank(&mut sc.w).unwrap();
+                }
+                fr.cfg_state(&sc.w).cum_fund_e6 - c0
+            });
+            sc.expect(&format!("maxStaleness {stale}: nothing at {} and something at {first}", first - 1), paid[0] == 0 && paid[1] > 0, format!("{paid:?}"));
+            at.push(format!("${:.2}", first as f64 / 1e6));
+        }
+        doc_says(sc, &format!("it charges nothing below {} at `maxStaleness` 300, {} at 600 and {} at 1,500 when it is cranked every slot", at[0], at[1], at[2]));
     });
 }
 
 /// Limit 1. Fills between two accounts of one owner move the trade premium for the price of the fee, and with `decaySlots` 0 it stays there.
 /// $58, largest step 100 bps, funding cap 5 bps per 8 h, fee 5 bps, $100,000 a side; the attacker is long and owes the cap. One own hand-off
 /// of 10% of the open interest, 1% below the mark, then 8 hours of cranks every 150 slots. With `decaySlots` 9,000 the premium fades instead.
-/// With a largest step of 5 bps it takes four hand-offs of 25%. The fees go to the market's `rewardRecipient`: when that is the attacker, the fills are free.
+/// With a largest step of 5 bps three hand-offs of 25% turn it and four take it to -181. The fees go to the market's `rewardRecipient`: when that is the attacker, the fills are free.
 #[test]
 fn limit_own_fills_set_the_premium() {
     run("limit-own-fills-premium", file!(), Expect::Pass, &["core_percolator", "core_oracle_adapter"], |sc| {
-        for (max_move, decay, fills, part, want) in [(100u64, 0u64, 1, 10u64, (-550i64, -550i64, 45_00, -50_00, 5_00)), (100, 9_000, 1, 10, (-550, 0, 72, -5_72, 5_00)), (5, 0, 4, 4, (-181, -181, -31_90, -18_10, 50_00))] {
+        for (max_move, decay, fills, part, want) in [(100u64, 0u64, 1, 10u64, (-550i64, -550i64, 45_00, -50_00, 5_00)), (100, 9_000, 1, 10, (-550, 0, 72, -5_72, 5_00)), (5, 0, 3, 4, (-76, -76, -29_90, -7_60, 37_50)), (5, 0, 4, 4, (-181, -181, -31_90, -18_10, 50_00)), (5, 0, 20, 4, (-494, -494, -200_60, -49_40, 250_00))] {
             let (oa, cfg, feed) = (sc.w.load("core_oracle_adapter"), Keypair::new(), Keypair::new().pubkey());
             sc.w.alloc_at(cfg.pubkey(), &oa, 312);
             sc.w.alloc_at(feed, &Keypair::new().pubkey(), 32);
@@ -115,7 +156,7 @@ fn limit_own_fills_set_the_premium() {
             let mut init = ix_adapter_init(oa, cfg.pubkey(), payer, core, mkt, feed, 0, 9_000, 500);
             init.data[20..28].copy_from_slice(&1u64.to_le_bytes());
             sc.w.send_as(&[init], &[&cfg]).unwrap();
-            let u = ["x", "y", "h"].map(|n| { let u = sc.w.user(&format!("{n}{max_move}-{decay}"), 100_000); sc.w.deposit(u, 50_000).unwrap(); u });
+            let u = ["x", "y", "h"].map(|n| { let u = sc.w.user(&format!("{n}{max_move}-{decay}-{fills}"), 100_000); sc.w.deposit(u, 50_000).unwrap(); u });
             let q = 100_000 * POS_SCALE / 58;
             sc.w.trade(m, u[0], u[2], TRADE_OPEN, q).unwrap();
             let mut acc = sc.w.svm.get_account(&mkt).unwrap();
@@ -126,10 +167,11 @@ fn limit_own_fills_set_the_premium() {
             let v0 = worth(sc);
             let fees0 = sc.w.mkt_u64(m, MKT_REWARD_ACCRUED);
             // Hand-off of a long (mode 2): x sells 10% (or 25%) of the open interest to y, both the attacker's.
-            for _ in 0..fills {
-                let (x, y) = (&sc.w.users[u[0].0], &sc.w.users[u[1].0]);
+            for i in 0..fills {
+                let (a, b) = if i / 4 % 2 == 0 { (u[0], u[1]) } else { (u[1], u[0]) }; // after four quarters the other account holds it all
+                let (x, y) = (&sc.w.users[a.0], &sc.w.users[b.0]);
                 let ix = ix_trade(core, sc.w.dex, mkt, x.pfl, x.kp.pubkey(), y.pfl, y.kp.pubkey(), 2, q / part + u64::from(part == 10), SOL - SOL / 100 * max_move / 100 - 1);
-                sc.w.send_users(&[ix], &[u[0], u[1]]).unwrap();
+                sc.w.send_users(&[ix], &[a, b]).unwrap();
             }
             let fees = sc.w.mkt_u64(m, MKT_REWARD_ACCRUED) - fees0;
             let after = prem(sc);
@@ -143,6 +185,16 @@ fn limit_own_fills_set_the_premium() {
             let (attacker, honest) = (v[0] + v[1] - v0[0] - v0[1], v[2] - v0[2]);
             println!("[limit 1] maxMoveBps {max_move}, decaySlots {decay}: {fills} own fill(s): premium 500 -> {after}, 8 h later {}; attacker {:+.2}, honest short {:+.2}; fees to the recipient {:.2}", prem(sc), attacker as f64 / 1e6, honest as f64 / 1e6, fees as f64 / 1e6);
             sc.expect_eq(&format!("max move {max_move}, decay {decay}: (premium after the fills, 8 h later, attacker in cents, honest in cents, fees in cents)"), (after, prem(sc), cents(attacker), cents(honest), cents(fees as i128)), want);
+            let [won, lost, fee, cap] = [attacker, -honest, fees as i128, 50_000_000].map(|v| v as f64 / 1e6);
+            doc_says(sc, &match (max_move, decay, fills) {
+                (100, 0, _) => format!("one own fill of 10% of the open interest costs {} and takes the premium from +500 to {after}. The trader gains {} after the fee; without the fill they pay {}. The other side pays {} instead of receiving {}.",
+                    dollars(fee), dollars(won), dollars(cap), dollars(lost), dollars(cap)),
+                (100, ..) => format!("the premium fades, the trader gains {} and the other side pays {}.", dollars(won), dollars(lost)),
+                (_, _, 3) => format!("three own fills of 25% ({} of fees) turn it,", dollars(fee)),
+                (_, _, 4) => format!("four ({}) take it to {after}. After four the trader is down {} after 8 hours (without the fills: {}) and in profit after about {:.0} hours", dollars(fee), dollars(-won), dollars(cap), 8.0 * fee / lost),
+                _ => format!("and with 20 such fills up {}.", dollars(won + fee)),
+            });
+            if fills == 4 { doc_says(sc, &format!("That party gets its own {} back in the last example: it is up {} after 8 hours", dollars(fee), dollars(won + fee))); }
         }
     });
 }

@@ -1,5 +1,5 @@
-//! The numbers of `companions/docs/funding-known-limits.md`, limits 2, 3, 4, 5, 7 and 9, on an oracle_adapter market (release programs). Limits 1 and 6 are in
-//! `funding_spacing_limits.rs`. A change of any number here is a change of behaviour: update the document with it.
+//! The numbers of `companions/docs/funding-known-limits.md`, limits 1 (one trade), 2, 3, 4, 5, 7, 8 and 9, on an oracle_adapter market (release programs). The rest of limit 1 and limit 6
+//! are in `funding_spacing_limits.rs`. The tests build the sentences and table lines with numbers from what they measure and look them up in the document (`doc_says`).
 use scenario_harness::addons::pushfeed::{derive_oracle_auth, ix_adapter_crank, ix_adapter_init};
 use scenario_harness::core::*;
 use scenario_harness::scenario::{run, Expect, Scenario};
@@ -11,6 +11,14 @@ use solana_signer::Signer;
 const NEEDS: &[&str] = &["core_percolator", "core_oracle_adapter"];
 const SOL: u64 = 58_000_000;
 const PREM: usize = 352; // Market.premiumEwma
+
+const DOC: &str = include_str!("../../../docs/funding-known-limits.md");
+
+/// The document states what was just measured: `text` is built from the measured numbers and must be in it word for word.
+fn doc_says(sc: &mut Scenario, text: &str) {
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    sc.expect(&format!("docs/funding-known-limits.md says: {text}"), flat(DOC).contains(&flat(text)), "looked up word for word");
+}
 
 struct Mk { m: MarketId, oa: Address, cfg: Address, feed: Address, price: u64 }
 
@@ -77,14 +85,36 @@ fn paid(sc: &mut Scenario, price: u64, max_move: u64, fund: u64, prem: i64, slot
     k0 - sc.w.mkt_u64(k.m, MKT_K_LONG) as i64
 }
 
+/// Limit 1. One trade that takes over a position and then opens a new one (mode 4, what the SDK sends) counts as two fills: 1 - (3/4)^2 = 7/16 of the way to its price.
+#[test]
+fn limit_1_one_trade_can_count_as_two_fills() {
+    run("limit-1-two-fills", file!(), Expect::Pass, NEEDS, |sc| {
+        for (qty, want) in [(100u64, -250i64), (140, -63), (40, -250)] {
+            let k = market(sc, SOL, 5, pack(0, 0, 5, 0), 5);
+            let u = ["l", "s", "c"].map(|n| user(sc, format!("{n}{qty}")));
+            sc.w.trade(k.m, u[0], u[1], TRADE_OPEN, 100 * POS_SCALE).unwrap();
+            set_premium(sc, &k, -500);
+            let (c, l) = (&sc.w.users[u[2].0], &sc.w.users[u[0].0]);
+            let ix = ix_trade(sc.w.core, sc.w.dex, sc.w.mkt(k.m), c.pfl, c.kp.pubkey(), l.pfl, l.kp.pubkey(), TRADE_NETTED, qty * POS_SCALE, SOL + 29_000);
+            sc.w.send_users(&[ix], &[u[2], u[0]]).unwrap();
+            sc.expect_eq(&format!("the long sells {qty} of its 100 to a new long, price +500: premium after, from -500"), premium(sc, &k), want);
+        }
+        doc_says(sc, "One fill moves the premium by at most a quarter of the way to its own price");
+        doc_says(sc, "counts as two fills: at most 7/16 of the way.");
+    });
+}
+
 /// Limit 2. With `decaySlots` above 0, both very frequent cranks and very long waits lower the funding. With 0 the schedule does not matter.
 #[test]
 fn limit_2_premium_decay() {
     run("limit-2-premium-decay", file!(), Expect::Pass, NEEDS, |sc| {
+        let mut fade = vec![];
         for (decay, want) in [(9_000u64, [25_393_255i64, 32_900_500, 18_125_000]), (0, [289_999_200, 290_000_000, 290_000_000])] {
             let got = [60u64, 900, 9_000].map(|every| paid(sc, SOL, 100, pack(0, 0, 5, decay), 500, 72_000, every));
             sc.expect_eq(&format!("decaySlots {decay}, premium 500, 8 hours: paid with a crank every 60, 900, 9,000 slots"), got, want);
+            fade.push(got);
         }
+        doc_says(sc, &format!("One update every 9,000 slots pays {:.0}% less than one every 900.", 100.0 - 100.0 * fade[0][2] as f64 / fade[0][1] as f64));
         let got = [1_000u64, 500, 60].map(|every| paid(sc, SOL, 100, pack(0, 200, 5, 1_000), 400, 1_000, every));
         sc.expect_eq("deadband 200, premium 400, decaySlots 1,000: 1,000 slots in one wait, two, or every 60", got, [0, 402_777, 468_828]);
         let k = market(sc, SOL, 100, pack(0, 0, 5, 9_000), 0);
@@ -94,7 +124,9 @@ fn limit_2_premium_decay() {
             set_premium(sc, &k, 500);
             for _ in 0..n { sc.w.warp(every); crank(sc, &k); }
             sc.expect_eq(&format!("premium 500 after {n} updates, {every} slot(s) apart"), premium(sc, &k), want);
+            if n == 15 { doc_says(sc, &format!("is still {} after 900 slots with an update every 60 slots", premium(sc, &k))); }
         }
+        doc_says(sc, "a premium of 500 units is gone after 500 updates in a row");
     });
 }
 
@@ -124,6 +156,7 @@ fn limit_4_whole_gap_at_the_crank() {
     run("limit-4-whole-gap", file!(), Expect::Pass, NEEDS, |sc| {
         let q = 100_000 * POS_SCALE / 58;
         for (gap, leave, prem, want) in [(1_500u64, false, 500i64, (-104i64, 104i64)), (1_500, false, -500, (104, -104)), (1_500, true, 500, (0, 0)), (30, false, 500, (-2, 2)), (30, false, -500, (2, -2))] {
+            if prem == 500 && !leave { doc_says(sc, &format!("{} slots {}", if gap == 30 { "30" } else { "over 1,500" }, if gap == 30 { format!("a fill can change at most ${:.2} on $100,000", (want.1 - want.0) as f64 / 100.0) } else { format!("${:.2} (from paying to receiving)", (want.1 - want.0) as f64 / 100.0) })); }
             let k = market(sc, SOL, 100, pack(0, 0, 5, 0), 0);
             let u = ["a", "h", "c", "d"].map(|n| user(sc, format!("{n}{gap}{leave}{prem}")));
             sc.w.trade(k.m, u[0], u[1], TRADE_OPEN, q).unwrap();
@@ -148,11 +181,20 @@ fn limit_5_long_waits_and_no_room() {
         let f = pack(10_000, 0, 100, 0);
         let got = [719u64, 720, 1_440].map(|gap| paid(sc, SOL, 2, f, 0, gap, gap));
         sc.expect_eq("one wait of 719, 720, 1,440 slots", got, [(SOL * 10_000 * 719 / 7_200_000) as i64, half, half]);
+        doc_says(sc, "720 slots at a step of 2 and a base rate of 100.");
+        // one update counts at most 720,000 slots: 80 hours at 1 bps per 8 h is 10 bps, far under half of the step
+        let got = [720_000u64, 1_440_000].map(|gap| paid(sc, SOL, 100, pack(100, 0, 1, 0), 0, gap, gap));
+        sc.expect_eq("base rate 1 bps per 8 h: one wait of 720,000 and of 1,440,000 slots", got, [(SOL * 10) as i64; 2]);
+        doc_says(sc, "An update also counts at most 720,000 slots (80 hours).");
         // half a step rounds down to a whole price unit: at 5 bps and a largest step of 5 bps the cut starts after 18,000 slots just below $0.008 and after 36,000 at $0.008
         for (mark, want) in [(7_999u64, [9_998i64, 10_000, 10_000]), (8_000, [10_000, 20_000, 20_000])] {
             let got = [18_000u64, 36_000, 45_000].map(|gap| paid(sc, mark, 5, pack(0, 0, 5, 0), 500, gap, gap));
             sc.expect_eq(&format!("mark {mark}: one wait of 18,000, 36,000, 45,000 slots"), got, want);
         }
+        doc_says(sc, "just below $0.008 after 18,000 slots, at $0.008 again after 36,000.");
+        let got = [3_999u64, 4_000].map(|mark| paid(sc, mark, 5, pack(0, 0, 5, 0), 500, 9_000, 9_000));
+        sc.expect_eq("largest step 5 bps, marks 3,999 and 4,000: one wait of 9,000 slots", got, [0, 2_500]);
+        doc_says(sc, "(below $0.004 at 5 bps, $0.01 at 2 bps)");
         for (mark, want) in [(9_999u64, [0i64, 0]), (10_000, [0, 24_300]), (19_999, [0, 49_500]), (20_000, [48_600, 49_500])] {
             let got = [1u64, 2].map(|every| paid(sc, mark, 2, f, 0, 1_800, every));
             sc.expect_eq(&format!("mark {mark}, base rate: paid over 1,800 slots with a crank every slot, every second slot"), got, want);
@@ -164,10 +206,33 @@ fn limit_5_long_waits_and_no_room() {
 #[test]
 fn limit_7_very_low_prices() {
     run("limit-7-very-low-prices", file!(), Expect::Pass, NEEDS, |sc| {
+        doc_says(sc, &format!("At 5 bps per 8 h an every-slot crank charges 0 below ${}.", 7_200_000.0 / 500.0 / 1e6));
         for (mark, want) in [(14_399u64, 0i64), (14_400, 100), (28_799, 100), (28_800, 200)] {
             let got = paid(sc, mark, 100, pack(0, 0, 5, 0), 500, 100, 1);
             sc.expect_eq(&format!("mark {mark}: paid over 100 slots cranked in every slot"), got, want);
         }
+    });
+}
+
+/// Limit 8. Each settlement rounds against the trader by up to one unit of the quote token: 1 SOL, settled after every one of 1,000 cranks.
+#[test]
+fn limit_8_settlement_rounding() {
+    run("limit-8-settlement-rounding", file!(), Expect::Pass, NEEDS, |sc| {
+        let k = market(sc, SOL, 100, pack(0, 0, 5, 0), 0);
+        let u = [user(sc, "l".into()), user(sc, "s".into())];
+        sc.w.trade(k.m, u[0], u[1], TRADE_OPEN, POS_SCALE).unwrap();
+        set_premium(sc, &k, 500);
+        let worth = |sc: &Scenario, x: UserId| (sc.w.equity_in_core(x) + sc.w.pos_pnl(x, k.m)) as i64;
+        let v0 = u.map(|x| worth(sc, x));
+        for _ in 0..1_000 {
+            sc.w.warp(1);
+            crank(sc, &k);
+            for x in u { sc.w.refresh_leg(k.m, x, false).unwrap(); }
+        }
+        let d = [worth(sc, u[0]) - v0[0], worth(sc, u[1]) - v0[1]];
+        let cap = SOL as f64 * 5e-4 * 1_000.0 / 72_000.0;
+        sc.expect_eq("1 SOL settled 1,000 times: (long, short) in quote units", (d[0], d[1]), (-1_000, 0));
+        doc_says(sc, &format!("1 SOL settled 1,000 times in 1,000 slots pays ${} where the cap is ${:.4}, and the other side gets nothing.", -d[0] as f64 / 1e6, cap / 1e6));
     });
 }
 
@@ -239,7 +304,7 @@ fn limit_9_uneven_sides() {
 
 /// Limit 9, the rest of its numbers (council round 2). In one update Core rounds the price move and the funding of a side together, so a moving price changes what a reduced side is charged.
 /// Per 900 slots, rate at the cap, a crank every slot, K units times open interest: (price, open interest, long and short paper units, jump in bp, longs pay, shorts get).
-/// The longs never pay more than what is due. Per update less than one K unit per paper unit of each reduced side and per unit of open interest is not charged, and as much again per paper unit of
+/// The longs never pay more than what is due. Per update less than one K unit per paper unit of each reduced side and two per unit of open interest is not charged, and one more per paper unit of
 /// the payer when the price moves; of what is charged, less than one per paper unit of the receiver and per unit of open interest stays in the pool.
 #[test]
 fn limit_9_deep_uneven_and_moving() {
@@ -251,6 +316,7 @@ fn limit_9_deep_uneven_and_moving() {
             (50_000, 10, 29, 11, 0, 26_100, 9_900), (45_000, 1_000_000, 2_990_000, 1_000_001, 0, 2_691_000_000, 900_000_900),
             (50_000, 10, 19, 10, 0, 17_100, 9_000), (50_000, 10, 19, 10, 6, 8_550, 9_000), (100_000, 10, 18, 10, 6, 48_600, 45_000), (1_000_000, 10, 19, 10, 6, 615_600, 612_000),
             (SOL, 10, 19, 10, 6, 36_252_000, 36_247_500), (1_000_000, 10, 10, 19, 6, 621_000, 624_150),
+            (57_500, 1_000, 1_510, 1_001, 0, 0, 0), // council round 3: more is lost here than one per paper unit and one per unit of open interest
         ] {
             let mut k = market(sc, price, 100, pack(0, 0, 5, 0), 0);
             set_premium(sc, &k, 500);
@@ -264,7 +330,7 @@ fn limit_9_deep_uneven_and_moving() {
             // what a side with `raw` paper units gains in one update that moves it by `x` K units: down is rounded up, up is rounded down
             let side = |raw: u64, x: i128| { let (o, r) = (oi as i128, raw as i128); if raw <= oi { x } else if x >= 0 { x * o / r } else { -((-x * o + r - 1) / r) } };
             let w = |sc: &Scenario, o: usize| sc.w.mkt_u64(k.m, o) as i64 as i128;
-            let (mut p, mut g, mut due, mut cut, mut kept, mut n) = (0i128, 0i128, 0i128, 0f64, 0f64, 0);
+            let (mut p, mut g, mut due, mut cut, mut kept, mut n) = (0i128, 0i128, 0f64, 0f64, 0f64, 0);
             let (l, s, o) = (rl as i128, rs as i128, oi as i128);
             for i in 0..900 {
                 let (p0, l0, s0) = (w(sc, MKT_MARK_PRICE), w(sc, MKT_K_LONG), w(sc, MKT_K_SHORT));
@@ -273,19 +339,68 @@ fn limit_9_deep_uneven_and_moving() {
                 crank(sc, &k);
                 let mv = (w(sc, MKT_MARK_PRICE) - p0) * 10_000;
                 let (dp, dg) = ((side(rl, mv) - (w(sc, MKT_K_LONG) - l0)) * l, ((w(sc, MKT_K_SHORT) - s0) - side(rs, -mv)) * s);
-                let d = p0 * 500 * o / 7_200_000;
+                let d = (p0 * 500 * o) as f64 / 7_200_000.0; // what is due, not rounded
                 let red = |r: i128| if r > o { r } else { 0 };
-                cut = cut.max((d - dp) as f64 / (red(l) * (1 + (mv != 0) as i128) + red(s) + o) as f64);
+                cut = cut.max((d - dp as f64) / (red(l) * (1 + (mv != 0) as i128) + red(s) + 2 * o) as f64);
                 kept = kept.max((dp - dg) as f64 / (s + o) as f64);
-                if dp > d || (dp > 0 && dg <= 0) { n += 1; }
+                if dp as f64 > d || (dp > 0 && dg <= 0) { n += 1; }
                 p += dp; g += dg; due += d;
             }
-            println!("limit 9 price {price}, {rl}:{rs} on {oi}, jump {jump} bp: longs pay {p}, shorts get {g}, due {due}: {:.1}%, {:.1}% of it arrives", p as f64 / due as f64 * 100.0, g as f64 / p as f64 * 100.0);
+            println!("limit 9 price {price}, {rl}:{rs} on {oi}, jump {jump} bp: longs pay {p}, shorts get {g}, due {due:.0}: {:.1}%, {:.1}% of it arrives", p as f64 / due * 100.0, g as f64 / p as f64 * 100.0);
             let name = format!("price {price}, {rl}:{rs} on {oi}, jump {jump} bp");
             sc.expect_eq(&format!("{name}: updates that charge more than is due, or for nothing"), n, 0);
             sc.expect(&format!("{name}: within the bounds of limit 9"), cut < 1.0 && kept < 1.0, format!("not charged {cut:.3}, kept {kept:.3} of the bound"));
             sc.expect_eq(&format!("{name}: longs pay, shorts get"), (p as i64, g as i64), (pay, get));
         }
+    });
+}
+
+/// Limit 9, the table of the document: rate at the cap of 5 bps, 900 slots. Each line is written here from the run and must be in the document. Shares are rounded down.
+#[test]
+fn limit_9_table() {
+    run("limit-9-table", file!(), Expect::Pass, NEEDS, |sc| {
+        sc.w.auto_check = false;
+        let mut missing = 0;
+        for (price, name, oi, rl, rs, pays, gets, every, jump) in [
+            (SOL, "$58", 1u64, 10u64, 1u64, "1/10", "whole", 1u64, 0u64), (SOL, "$58", 1, 1_000, 1, "1/1,000", "whole", 1, 0), (SOL, "$58", 1, 806, 1, "1/806", "whole", 1, 0),
+            (SOL, "$58", 1, 100, 100, "1/100", "1/100", 1, 0), (SOL, "$58", 1, 99, 100, "1/99", "1/100", 1, 0), (SOL, "$58", 1, 999, 1_000, "1/999", "1/1,000", 1, 0), (SOL, "$58", 10, 19, 10, "10/19", "whole", 1, 0),
+            (1_000_000, "$1", 10, 19, 10, "10/19", "whole", 1, 0), (1_000_000, "$1", 10, 10, 19, "whole", "10/19", 1, 0),
+            (890_000, "$0.89", 1, 10, 1, "1/10", "whole", 1, 0), (143_999, "$0.143999", 1, 10, 1, "1/10", "whole", 1, 0), (95_000, "$0.095", 10, 19, 33, "10/19", "10/33", 1, 0),
+            (50_000, "$0.05", 10, 19, 10, "10/19", "whole", 1, 0), (50_000, "$0.05", 10, 19, 10, "10/19", "whole", 1, 6), (50_000, "$0.05", 10, 29, 11, "10/29", "10/11", 1, 0),
+            (18_000, "$0.018", 10_000, 10_000, 10_000, "whole", "whole", 1, 0), (18_000, "$0.018", 10_000, 10_001, 10_000, "10,000/10,001", "whole", 1, 0),
+            (17_700, "$0.0177", 1, 10, 1, "1/10", "whole", 30, 0), (17_700, "$0.0177", 10, 19, 10, "10/19", "whole", 5, 0), (17_700, "$0.0177", 10, 10, 19, "whole", "10/19", 5, 0),
+            (17_700, "$0.0177", 10, 19, 10, "10/19", "whole", 30, 0), (17_700, "$0.0177", 10, 10, 19, "whole", "10/19", 30, 0),
+        ] {
+            let mut k = market(sc, price, 100, pack(0, 0, 5, 0), 0);
+            set_premium(sc, &k, 500);
+            let mkt = sc.w.mkt(k.m);
+            let mut a = sc.w.svm.get_account(&mkt).unwrap();
+            let unit = if oi > 1_000 { POS_SCALE / 1_000 } else { POS_SCALE };
+            for (off, v) in [(MKT_OI_LONG, oi), (MKT_OI_SHORT, oi), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
+                a.data[off..off + 8].copy_from_slice(&(v * unit).to_le_bytes());
+            }
+            sc.w.svm.set_account(mkt, a).unwrap();
+            // what a side with `raw` paper units gains from a price move of `x` K units alone: Core rounds it down per paper unit
+            let side = |raw: u64, x: i128| if raw <= oi { x * oi as i128 } else { (x * oi as i128).div_euclid(raw as i128) * raw as i128 };
+            let w = |sc: &Scenario, o: usize| sc.w.mkt_u64(k.m, o) as i64 as i128;
+            let (mut p, mut g, mut cap) = (0i128, 0i128, 0i128); // cap: times 7,200,000, not rounded
+            for i in 0..900 / every {
+                let (p0, l0, s0) = (w(sc, MKT_MARK_PRICE), w(sc, MKT_K_LONG), w(sc, MKT_K_SHORT));
+                k.price = if jump > 0 && i % 2 == 0 { price + price * jump / 10_000 } else { price };
+                sc.w.warp(every);
+                crank(sc, &k);
+                let mv = (w(sc, MKT_MARK_PRICE) - p0) * 10_000;
+                p += side(rl, mv) - (w(sc, MKT_K_LONG) - l0) * rl as i128;
+                g += (w(sc, MKT_K_SHORT) - s0) * rs as i128 - side(rs, -mv);
+                cap += p0 * 500 * oi as i128 * every as i128;
+            }
+            let share = |a: i128, b: i128| if b == 0 { "-".to_string() } else { format!("{}.{}%", a * 1_000 / b / 10, a * 1_000 / b % 10) };
+            let line = format!("| {name} | {pays} | {gets} | {every} | {} | {} | {} |", if jump > 0 { format!("{jump} bp") } else { "no".into() }, share(p * 7_200_000, cap), share(g, p));
+            println!("[limit 9 table] {line}");
+            missing += usize::from(!DOC.lines().any(|l| l.trim() == line));
+        }
+        sc.expect_eq("table lines that are not in the document", missing, 0);
+        sc.expect_eq("table lines in the document that no run gives", DOC.lines().filter(|l| l.trim().starts_with("| $") && l.matches('|').count() == 8).count(), 22);
     });
 }
 
