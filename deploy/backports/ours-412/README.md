@@ -7,7 +7,7 @@ of each charge from the difference between the feed and the mark, and charged no
 - on a noisy feed the charges cancel: at $58 with 2 bp of noise the total was 5% of the cap cranked every slot and 32% every 30 slots.
 
 **Fix** (`OracleAdapter.lean` only: `averagePremium`, `premiumFunding`, `crankStepAndFunding`).
-- The rate and the direction come from Core's trade premium (`Market.premiumEwma`), which only fills that pay a fee can move. Longs pay when fills are above the mark. This is the rule the FeedRelay already uses, at a multiplier of 1:
+- The rate and the direction come from Core's trade premium (`Market.premiumEwma`), which only fills that pay a trading fee can move. Longs pay when fills are above the mark. This is the rule the FeedRelay already uses, at a multiplier of 1:
   premium averaged over the wait, minus the deadband, plus the base rate, at most the cap per 8 h (all from `fundingCfg`).
 - Every slot since the last update is charged, also when the price did not change.
 - Funding is taken before the price step and gets at most half of the largest step. The price moves in the rest.
@@ -22,7 +22,8 @@ of each charge from the difference between the feed and the mark, and charged no
 
 **What operators and users will notice**
 - A market whose fills are all at the mark, or that has no trading fee, pays no funding beyond the base rate. Before, it paid whenever the price moved.
-- **Set `decaySlots` to 0 on oracle_adapter markets.** Core rounds the premium down on every update when `decaySlots` is above 0, so frequent cranks still lower it (Core, not the adapter).
+- **Traders can move the premium with their own fills, for the price of the fee.** Core and the FeedRelay already work this way; on oracle_adapter markets it is new. Keep the funding cap low (5 bps per 8 h) and `maxMoveBps` small.
+- `decaySlots` 0 is our choice with a low cap: crank timing then does not matter, but a premium stays until others trade against it. Above 0 it fades, but frequent cranks lower it (Core rounds it down on every update).
 - With funding due, a mark that chases a far feed moves by the largest step minus the funding.
 - The remaining limits are in `companions/docs/funding-known-limits.md`.
 

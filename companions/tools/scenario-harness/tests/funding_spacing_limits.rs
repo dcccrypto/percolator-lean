@@ -70,7 +70,7 @@ fn adapter_noisy_feed_pays_in_full() {
     });
 }
 
-/// Limit 2. A relay market whose source moves faster than the per-update limit: the price takes the whole limit and nothing is left for funding.
+/// Limit 6. A relay market whose source moves faster than the per-update limit: the price takes the whole limit and nothing is left for funding.
 #[test]
 fn limit_relay_fast_source() {
     run("limit-relay-fast-source", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
@@ -90,8 +90,54 @@ fn limit_relay_fast_source() {
                 fr.crank(&mut sc.w).unwrap();
             }
             let got = fr.cfg_state(&sc.w).cum_fund_e6 - c0;
-            println!("[limit 2] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 725 units");
+            println!("[limit 6] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 725 units");
             sc.expect_eq(&format!("jump {jump} bp, every {every}"), got, want);
+        }
+    });
+}
+
+/// Limit 1. Fills between two accounts of one owner move the trade premium for the price of the fee, and with `decaySlots` 0 it stays there.
+/// $58, largest step 100 bps, funding cap 5 bps per 8 h, fee 5 bps, $100,000 a side; the attacker is long and owes the cap. One own hand-off
+/// of 10% of the open interest, 1% below the mark, then 8 hours of cranks every 150 slots. With `decaySlots` 9,000 the premium fades instead.
+#[test]
+fn limit_own_fills_set_the_premium() {
+    run("limit-own-fills-premium", file!(), Expect::Pass, &["core_percolator", "core_oracle_adapter"], |sc| {
+        for (decay, want) in [(0u64, (-550i64, -550i64, 45_00, -50_00)), (9_000, (-550, 0, 72, -5_72))] {
+            let (oa, cfg, feed) = (sc.w.load("core_oracle_adapter"), Keypair::new(), Keypair::new().pubkey());
+            sc.w.alloc_at(cfg.pubkey(), &oa, 312);
+            sc.w.alloc_at(feed, &Keypair::new().pubkey(), 32);
+            write_feed(sc, feed, SOL);
+            let (auth, _) = derive_oracle_auth(&oa, &cfg.pubkey());
+            let m = sc.w.market_external(MarketParams { init_price: SOL, funding_cfg: 5 << 32 | decay << 48, max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600,
+                max_move_bps: 100, max_staleness: 9_000, trade_fee_bps: 5, reward_recipient: Some(sc.w.payer.pubkey()), ..Default::default() }, auth);
+            let (payer, core, mkt) = (sc.w.payer.pubkey(), sc.w.core, sc.w.mkt(m));
+            let mut init = ix_adapter_init(oa, cfg.pubkey(), payer, core, mkt, feed, 0, 9_000, 500);
+            init.data[20..28].copy_from_slice(&1u64.to_le_bytes());
+            sc.w.send_as(&[init], &[&cfg]).unwrap();
+            let u = ["x", "y", "h"].map(|n| { let u = sc.w.user(&format!("{n}{decay}"), 100_000); sc.w.deposit(u, 50_000).unwrap(); u });
+            let q = 100_000 * POS_SCALE / 58;
+            sc.w.trade(m, u[0], u[2], TRADE_OPEN, q).unwrap();
+            let mut acc = sc.w.svm.get_account(&mkt).unwrap();
+            acc.data[352..360].copy_from_slice(&((1u64 << 62) + 500).to_le_bytes());
+            sc.w.svm.set_account(mkt, acc).unwrap();
+            let prem = |sc: &Scenario| sc.w.mkt_u64(m, 352) as i64 - (1i64 << 62);
+            let worth = |sc: &mut Scenario| u.map(|u| { let _ = sc.w.refresh_leg(m, u, false); /* y has no position before the fill */ (sc.w.equity_in_core(u) + sc.w.pos_pnl(u, m)) as i128 });
+            let v0 = worth(sc);
+            // Hand-off of a long (mode 2): x sells 10% of the open interest to y, both the attacker's.
+            let (x, y) = (&sc.w.users[u[0].0], &sc.w.users[u[1].0]);
+            let ix = ix_trade(core, sc.w.dex, mkt, x.pfl, x.kp.pubkey(), y.pfl, y.kp.pubkey(), 2, q / 10 + 1, SOL - SOL / 100 - 1);
+            sc.w.send_users(&[ix], &[u[0], u[1]]).unwrap();
+            let after = prem(sc);
+            for _ in 0..72_000 / 150 {
+                sc.w.warp(150);
+                write_feed(sc, feed, SOL);
+                sc.w.send_as(&[ix_adapter_crank(oa, cfg.pubkey(), mkt, feed, core)], &[]).unwrap();
+            }
+            let v = worth(sc);
+            let cents = |v: i128| (v as f64 / 1e4).round() as i64;
+            let (attacker, honest) = (v[0] + v[1] - v0[0] - v0[1], v[2] - v0[2]);
+            println!("[limit 1] decaySlots {decay}: one own fill: premium 500 -> {after}, 8 h later {}; attacker {:+.2}, honest short {:+.2}", prem(sc), attacker as f64 / 1e6, honest as f64 / 1e6);
+            sc.expect_eq(&format!("decay {decay}: (premium after the fill, 8 h later, attacker in cents, honest in cents)"), (after, prem(sc), cents(attacker), cents(honest)), (want.0, want.1, want.2, want.3));
         }
     });
 }
