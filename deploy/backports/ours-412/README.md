@@ -36,7 +36,7 @@ of each charge from the difference between the feed and the mark, and charged no
 - `boring_412b_funding_before_the_price_step`: funding first, at most half of the step, the price in the rest.
 - `boring_412c_funding_edges`: less than a price unit of funding, a premium word that was never written, a wait of 20 funding periods, an empty market with a base rate.
 - `boring_412d_a_reduced_side_pays_no_rounding`: 21 cases of price, cut (1/1.9 to 1/1,000, either side or both) and crank spacing. Nobody pays more than the cap, and every charge reaches the other side.
-- Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`). `core_stuck_mark_refusal.rs` (the #405 low-price table) gives the same rows on this adapter.
+- Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`). `core_stuck_mark_refusal.rs` (the #405 low-price table) gives the same rows on this adapter. `funding_known_limits.rs`: the numbers of the limits, and `a_wiped_out_market_keeps_its_price` (open interest 0 with positions left on paper: the crank lands, nobody is charged).
 - Changed tests, each because of the new rule:
   - `boring_406` sets a trade premium, without which nothing is charged. The payer it expects now follows the premium, not the direction of the feed.
   - `boring_56`, part 2: the same premium. The expected mark goes from 102,100 to 101,101, because funding is served before the price step and leaves less room.
