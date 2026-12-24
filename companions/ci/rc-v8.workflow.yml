@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      PIN_REV: fbbf7977a75281413f741ac6dea4761f01131afb
+      PIN_REV: c257d0585c94a41475c64d0f6514d5b10b9c08b3
     steps:
       - uses: actions/checkout@v4
       - name: Release Core pin bp1223 (read-only clone; dir name kept as a653dcf)

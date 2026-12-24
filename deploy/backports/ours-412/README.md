@@ -16,7 +16,7 @@ of each charge from the difference between the feed and the mark, and charged no
 
 | | old | bytes | new | bytes |
 |---|---|---|---|---|
-| oracle_adapter.so | daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba | 25448 | f29c8f2fedc7a9039900d7edbeadeeed4dcadfcac6819c0822c30925780ddcd7 | 26584 |
+| oracle_adapter.so | daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba | 25448 | a44776f74701a10a917fe9678f3211b21f2b6481c1050d0a6942a9e3466fb9e0 | 26616 |
 
 "Old" is the set of `../ours-405`. percolator `bad1b7b1` and feed_relay `0aff61bf` do not change. No account layout change. The adapter can be upgraded alone, before or after a crank.
 
@@ -26,9 +26,10 @@ of each charge from the difference between the feed and the mark, and charged no
 - With funding due, a mark that chases a far feed moves by the largest step minus the funding.
 - The remaining limits are in `companions/docs/funding-known-limits.md`.
 
-**Tests** (`verify.sh`, filter `boring_412`; both fail on the old adapter and pass on the new one):
+**Tests** (`verify.sh`, filter `boring_412`; all three fail on the old adapter and pass on the new one):
 - `boring_412_crank_timing_does_not_change_funding`: the same price path and premium with different crank times gives the same payer and the same amount.
 - `boring_412b_funding_before_the_price_step`: funding first, at most half of the step, the price in the rest.
+- `boring_412c_funding_edges`: less than a price unit of funding, a premium word that was never written, a wait of 20 funding periods, an empty market with a base rate.
 - Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`).
 - Changed tests: `boring_406` and part 2 of `boring_56` now set a trade premium, because the adapter charges nothing without one.
 

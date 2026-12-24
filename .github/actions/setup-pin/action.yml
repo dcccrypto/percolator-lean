@@ -7,8 +7,8 @@ runs:
       shell: bash
       run: |
         git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-        git -C src/percolator-lean-a653dcf fetch -q origin fbbf7977a75281413f741ac6dea4761f01131afb
-        git -C src/percolator-lean-a653dcf checkout -q fbbf7977a75281413f741ac6dea4761f01131afb
+        git -C src/percolator-lean-a653dcf fetch -q origin c257d0585c94a41475c64d0f6514d5b10b9c08b3
+        git -C src/percolator-lean-a653dcf checkout -q c257d0585c94a41475c64d0f6514d5b10b9c08b3
         git -C src/percolator-lean-a653dcf log --oneline -1
     - name: Lean toolchain (elan)
       shell: bash

@@ -4,7 +4,7 @@ core_percolator	bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc
 core_percolator_vault	593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066	63288	certified	Core a653dcf TypedCertifiedIndex (vault unchanged in the Core-only set)
 core_insurance_module	6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164	28056	certified	Core a653dcf TypedCertifiedIndex
 core_reward_module	90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097	38280	certified	Core a653dcf TypedCertifiedIndex
-core_oracle_adapter	f29c8f2fedc7a9039900d7edbeadeeed4dcadfcac6819c0822c30925780ddcd7	26584	certified	Core bp1223 TypedCertifiedIndex (our #406, #405, #412)
+core_oracle_adapter	a44776f74701a10a917fe9678f3211b21f2b6481c1050d0a6942a9e3466fb9e0	26616	certified	Core bp1223 TypedCertifiedIndex (our #406, #405, #412)
 core_oracle_amm_matcher	763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc	35472	certified	Core a653dcf TypedCertifiedIndex
 # Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
 launcher	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	76048	certified	READINESS C-LAUNCHER (PR #26)
