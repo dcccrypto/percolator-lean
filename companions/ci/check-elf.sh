@@ -9,7 +9,7 @@ if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export P
 ./build.sh percolator_launcher | tee /tmp/elf-launcher.log
 grep -q "refinement   : CERTIFIED" /tmp/elf-launcher.log || { echo "FAIL: launcher ELF not CERTIFIED"; exit 1; }
 shasum -a 256 -c ci/elf-hashes.txt
-./ci/check-launcher-claims.sh   # launcher claim check (lane lean-launcher-fix14): property words, MODEL-LEVEL tags, cites
+[ -n "${DEVNET_TRACK:-}" ] && echo 'devnet track: the claim lines (they cite its runs and its Core source lines) belong to the release program and are checked on int/lean-1217, not here' || ./ci/check-launcher-claims.sh   # launcher claim check (lane lean-launcher-fix14): property words, MODEL-LEVEL tags, cites
 if [ "${CORE:-0}" = 1 ]; then
   D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; mkdir -p build; O=$PWD/build/core_percolator.so
   ( cd $D && LEAN_PATH=".lake/packages/lean-svm/.lake/build/lib/lean:.lake/build/lib/lean" \
