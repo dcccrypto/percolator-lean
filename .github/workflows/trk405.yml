@@ -1,0 +1,25 @@
+name: fix412-trk2
+on:
+  push:
+    branches: ['ci/fix412-trk2']
+permissions:
+  contents: read
+jobs:
+  elfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - run: bash ci-so/elfs.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elfs
+          path: |
+            build/*.so
+            /tmp/*.log
