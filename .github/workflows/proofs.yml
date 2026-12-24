@@ -1,7 +1,7 @@
 name: backport-proofs
 on:
   push:
-    branches: ['ci/proofs-rel392']
+    branches: ['ci/proofs-relfin']
 permissions:
   contents: read
   actions: read
