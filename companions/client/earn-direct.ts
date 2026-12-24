@@ -23,7 +23,7 @@ export const ED_MAGIC = { cfg: 0x54524445, ticket: 0x4b544445 } as const;
 export const DERR = {
   progMismatch: 1000, dexMismatch: 1001, mintMismatch: 1002, pvMismatch: 1003, badPda: 1004, badParams: 1005, impaired: 1006, coverViolated: 1007,
   sharesZero: 1008, slippage: 1009, ticketMismatch: 1011, delayActive: 1012, badDestination: 1013, navMismatch: 1015, exitTooSmall: 1016,
-  badTail: 1018, depositWindow: 1100, notUpgradeAuth: 1102, badPins: 1103, queuedVault: 1116, manyMarkets: 1118, belowMark: 1119,
+  badTail: 1018, depositWindow: 1100, notUpgradeAuth: 1102, badPins: 1103, queuedVault: 1116, manyMarkets: 1118, belowMark: 1119, matcherOpen: 1120,
 } as const;
 export const Class = { senior: 0, junior: 1 } as const;
 
@@ -59,7 +59,7 @@ export function edParamProblems(p: EdParams, lockupSlots: bigint): string[] {
   if (2n * (p.withdrawDelay + p.depositEvery) > p.juniorNotice || p.juniorNotice > 6_480_000n) out.push("the notice must be at least twice wait plus cycle, and at most 30 days");
   return out;
 }
-/** op 0. The vault must have withdraw delay 0 (1116) and at most 2 allowed markets (1118). `cfg` signs. */
+/** op 0. The vault must have withdraw delay 0 (1116), at most 2 allowed markets (1118) and a bound matcher (1120). `cfg` signs. */
 export function edInitTranche(tp: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; quoteMint: PublicKey; pvProgram: PublicKey; vault: PublicKey; receipt: PublicKey;
   seniorMint: PublicKey; juniorMint: PublicKey; vaultPfl: PublicKey } & EdParams) {
   const [pda, bump] = deriveEdPda(tp, a.cfg);
@@ -128,9 +128,9 @@ export function edValues(c: Pick<EdCfg, "seniorShares" | "juniorShares" | "senio
   const senior = min(nav, claim);
   return { nav, claim, senior, junior: nav - senior };
 }
-/** How many bps the vault's price has to rise before the seniors earn again: the least `maxBelowMarkBps` a senior deposit needs now. The first senior starts at today's price. */
-export function edBelowMarkBps(c: Pick<EdCfg, "seniorShares" | "seniorDead" | "markCap" | "markShares">, v: EdVault) {
-  if (c.seniorShares <= c.seniorDead || c.markShares === 0n || v.paidCapital === 0n) return 0n;
+/** How many bps the vault's price has to rise before the seniors earn again: the least `maxBelowMarkBps` a senior deposit needs now. A tranche that never had a senior has no mark. */
+export function edBelowMarkBps(c: Pick<EdCfg, "markCap" | "markShares">, v: EdVault) {
+  if (c.markShares === 0n || v.paidCapital === 0n) return 0n;
   const atMark = (v.totalShares * c.markCap) / c.markShares;
   return atMark <= v.paidCapital ? 0n : ((atMark - v.paidCapital) * 10_000n + v.paidCapital - 1n) / v.paidCapital;
 }

@@ -290,7 +290,7 @@ fn init_guards() {
             ("11 accounts", Accounts(11), IX), ("data cut short", Cut(55), IX),
             ("pins of another program", Foreign(11), "1103"), ("pins too long", Len(11, 80), "1103"), ("pins without their magic", Bytes(11, 0, vec![0]), "1103"), ("pins with another Core", Bytes(11, 8, vec![1; 32]), "1103"), ("pins with another vault program", Bytes(11, 40, vec![1; 32]), "1103"),
             ("dex of another program", Foreign(2), OWNER), ("dex too long", Len(2, 144), DATA), ("dex without its magic", Bytes(2, 0, vec![0]), MAGIC), ("another quote mint", Twin(3), "1002"),
-            ("vault of another program", Foreign(5), OWNER), ("vault with a delay", Bytes(5, PV_WITHDRAW_DELAY, u(1)), "1116"), ("vault with three markets", Bytes(5, 5, vec![3]), "1118"),
+            ("vault of another program", Foreign(5), OWNER), ("vault with a delay", Bytes(5, PV_WITHDRAW_DELAY, u(1)), "1116"), ("vault with three markets", Bytes(5, 5, vec![3]), "1118"), ("vault whose matcher is not bound", Bytes(10, 112, vec![0; 32]), "1120"),
             ("vault of another Core", Bytes(5, 8, vec![1; 32]), "1003"), ("vault of another dex", Bytes(5, 40, vec![1; 32]), "1003"), ("another portfolio", Twin(10), "1003"),
             ("receipt of another program", Foreign(6), OWNER), ("receipt too long", Len(6, 160), DATA), ("receipt in use", Bytes(6, 0, vec![1]), USED), ("another PDA", Twin(9), "1004"), ("another bump", Arg(1, vec![1]), "1004"),
         ]);
@@ -299,6 +299,35 @@ fn init_guards() {
                 ("share mint of another program", Foreign(i), "1002"), ("share mint too long", Len(i, 83), "1002"), ("share mint without authority", Bytes(i, 0, vec![0]), "1002"), ("share mint of somebody else", Bytes(i, 4, vec![1; 32]), "1002"),
                 ("share mint with supply", Bytes(i, 36, vec![1]), "1002"), ("share mint with other decimals", Bytes(i, 44, vec![7]), "1002"), ("share mint not initialised", Bytes(i, 45, vec![0]), "1002"), ("share mint with a freeze authority", Bytes(i, 46, vec![1]), "1002"),
             ]);
+        }
+    });
+}
+
+/// An exit worth one atom while a vault share is worth less than one: the vault burns the share, pays nothing and does not complain, so the program has to.
+#[test]
+fn an_exit_that_would_be_paid_nothing() {
+    run("ed-guards-nothing", file!(), Expect::Pass, NEW, |sc| {
+        let m = sc.w.market(MarketParams::default());
+        let d = DirectStack::deploy(&mut sc.w, DirectParams::default(), 0, &[m]);
+        let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
+        d.deposit(&mut sc.w, &jane, J, 1_000 * M).unwrap();
+        d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+        let cp = sc.w.user("cp", 100);
+        sc.w.deposit(cp, 50).unwrap();
+        let cpp = sc.w.users[cp.0].pfl;
+        d.move_value(&mut sc.w, &d.vault_pfl, &cpp, 800 * M); // a vault share is worth 0.6
+        for (h, cls) in [(&sam, S), (&jane, J)] {
+            let s = d.m(&sc.w);
+            let x = (1..100).find(|x| s.value(cls, *x) == 1).expect("an amount worth one atom");
+            sc.expect_eq("the vault would burn a share and pay 0", (s.t / s.cap, s.exit(cls, x).0), (1, 0));
+            let t = d.request(&mut sc.w, h, cls, x).unwrap();
+            d.to_ripe(&mut sc.w, &t);
+            let s = d.m(&sc.w);
+            let r = d.exit(&mut sc.w, &t, 0, 0, &[]);
+            sc.expect_err("refused", r, Some(terr::EXIT_TOO_SMALL));
+            sc.expect_eq("nothing changed", d.m(&sc.w), s);
+            let r = d.cancel(&mut sc.w, &t);
+            sc.expect("the shares can be taken back", r.is_ok(), why(&r));
         }
     });
 }

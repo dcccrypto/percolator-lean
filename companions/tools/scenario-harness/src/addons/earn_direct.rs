@@ -26,6 +26,7 @@ pub mod derr {
     pub const QUEUED_VAULT: u32 = 1116;
     pub const MANY_MARKETS: u32 = 1118;
     pub const BELOW_MARK: u32 = 1119;
+    pub const MATCHER_OPEN: u32 = 1120;
 }
 
 fn w_(a: Address, s: bool) -> AccountMeta {
@@ -128,14 +129,9 @@ impl M {
         let g = nav - hw;
         self.c + (g.min(g * self.c / hw) * self.bps / 10_000).min(nav.saturating_sub(self.c))
     }
-    /// The mark follows the vault's price up.
-    pub fn raise(mut self) -> M {
-        if self.nav() > self.hw() { self = self.fresh() }
-        self
-    }
-    /// The mark is the vault's price now.
-    pub fn fresh(self) -> M {
-        M { mc: self.cap, mt: self.t, ..self }
+    /// The mark follows the vault's price up while somebody has senior shares.
+    pub fn raise(self) -> M {
+        if self.s > self.sd && self.nav() > self.hw() { M { mc: self.cap, mt: self.t, ..self } } else { self }
     }
     pub fn sync(&self) -> M {
         M { c: self.claim(), ..self.clone() }.raise()
@@ -274,6 +270,12 @@ impl DirectStack {
     }
     /// The same with a config key and share mints of the maker's choice.
     pub fn prepare_as(w: &mut World, (tp, pv, matcher, pins): (Address, Address, Address, Address), params: DirectParams, (vault, vault_pfl, vault_auth, fee_tok): (Address, Address, Address, Address), markets: &[MarketId], cfg_kp: Keypair, (s_mint, j_mint): (Address, Address)) -> (Self, Instruction, Keypair) {
+        // the vault's matcher is bound before a tranche is made (1120); `Amm::new` puts the real one there
+        let mut p: Account = w.svm.get_account(&vault_pfl).expect("vault portfolio").into();
+        if p.data[112..144] == [0u8; 32] {
+            p.data[112..144].copy_from_slice(matcher.as_ref());
+            w.svm.set_account(vault_pfl, p).unwrap();
+        }
         let cfg = cfg_kp.pubkey();
         w.alloc_at(cfg, &tp, ED_CFG_SIZE);
         let (pda, bump) = Address::find_program_address(&[ED_SEED, cfg.as_ref()], &tp);

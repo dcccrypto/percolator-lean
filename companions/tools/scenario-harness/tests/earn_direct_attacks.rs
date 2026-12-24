@@ -1019,7 +1019,8 @@ fn m4_a_senior_knows_the_mark() {
         let ix = d.sync_ix(&sc.w, &[]);
         sc.w.send_as(&[ix], &[]).unwrap();
         sc.expect_eq("and gets nothing below the old price", d.m(&sc.w).c, c0);
-        // both seniors leave; Ann, who accepts no gap at all, starts at today's price
+        // both seniors leave: the mark stays, so Ann is told as well
+        let m0 = d.m(&sc.w);
         for h in [&sam, &mal] {
             let x = all(&sc.w, h, S);
             let t = d.request(&mut sc.w, h, S, x).unwrap();
@@ -1027,9 +1028,18 @@ fn m4_a_senior_knows_the_mark() {
             d.exit(&mut sc.w, &t, 0, 0, &[]).unwrap();
         }
         d.to_window(&mut sc.w);
+        let r = d.deposit_below(&mut sc.w, &ann, S, 100 * M, 0, &[], 100);
+        sc.expect_err("the next senior finds the old mark", r, Some(derr::BELOW_MARK));
+        // the price passes the mark while there is no senior: Ann starts at the price she pays, not at the mark
+        let cap = d.m(&sc.w).cap as u64;
+        d.move_value(&mut sc.w, &cpp, &d.vault_pfl, cap / 2);
+        let ix = d.sync_ix(&sc.w, &[]);
+        sc.w.send_as(&[ix], &[]).unwrap();
+        let s = d.m(&sc.w);
+        sc.expect("a price nobody was a senior at is no mark", (s.mc, s.mt) == (m0.mc, m0.mt) && s.nav() > s.hw(), format!("{s:?}"));
         let r = d.deposit_below(&mut sc.w, &ann, S, 100 * M, 0, &[], 0);
         let s = d.m(&sc.w);
-        sc.expect("the first senior starts afresh", r.is_ok() && (s.mc, s.mt) == (s.cap, s.t), format!("{} {s:?}", why(&r)));
+        sc.expect("Ann starts at today's price", r.is_ok() && (s.mc, s.mt) == (s.cap, s.t), format!("{} {s:?}", why(&r)));
         let cap = s.cap as u64;
         d.move_value(&mut sc.w, &cpp, &d.vault_pfl, cap / 10);
         let x = all(&sc.w, &ann, S);
@@ -1062,5 +1072,38 @@ fn m5_sync_after_every_atom() {
         }
         let (got, due) = (d.m(&sc.w).c - c0, gain / 2 * 3 / 10);
         sc.expect("at most two atoms a sync", gain > 1_000 && due.saturating_sub(got) <= 400, format!("due {due} got {got} of {gain}"));
+    });
+}
+
+/// The only senior leaves after a loss, paid in full because the juniors bear it, and comes back at the low price. The recovery belongs to the
+/// juniors first, whether Sam sat it out inside or outside. (Fails on 988751b6, a build that was never merged: Sam took 25 of Jane's 220 there.)
+#[test]
+fn m6_leaving_and_coming_back_buys_nothing() {
+    run("ed-m6-new", file!(), Expect::Pass, NEW, |sc| {
+        let story = |back: bool| {
+            let mut sc = Scenario::fresh("ed-m6");
+            let m = sc.w.market(MarketParams::default());
+            let d = DirectStack::deploy(&mut sc.w, DirectParams { senior_target_bps: 10_000, junior_min_bps: 100, ..DirectParams::default() }, 0, &[m]);
+            let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
+            let cp = sc.w.user("cp", 5_000);
+            sc.w.deposit(cp, 2_000).unwrap();
+            let cpp = sc.w.users[cp.0].pfl;
+            d.deposit(&mut sc.w, &jane, J, 1_000 * M).unwrap();
+            d.deposit(&mut sc.w, &sam, S, 100 * M).unwrap();
+            d.move_value(&mut sc.w, &d.vault_pfl, &cpp, 220 * M);
+            if back {
+                let x = all(&sc.w, &sam, S);
+                let t = d.request(&mut sc.w, &sam, S, x).unwrap();
+                d.to_ripe(&mut sc.w, &t);
+                let got = d.exit(&mut sc.w, &t, 0, 0, &[]).unwrap();
+                d.deposit(&mut sc.w, &sam, S, got).unwrap();
+            }
+            d.move_value(&mut sc.w, &cpp, &d.vault_pfl, 220 * M);
+            let s = d.m(&sc.w);
+            (s.sv() as i64, s.jv() as i64)
+        };
+        let (stays, back) = (story(false), story(true));
+        sc.expect("Sam has the same either way", (stays.0 - back.0).abs() < 5_000, format!("stays {stays:?} back {back:?}"));
+        sc.expect("and Jane is whole", back.1 > 999_990_000, format!("{back:?}"));
     });
 }

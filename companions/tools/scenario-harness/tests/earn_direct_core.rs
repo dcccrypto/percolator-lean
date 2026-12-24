@@ -411,16 +411,18 @@ impl Rng {
 struct Path { claim: f64, mark: f64, err: f64 }
 impl Path {
     fn new(m: &M_) -> Path { Path { claim: m.c as f64 / m.s as f64, mark: m.mc as f64 / m.mt as f64, err: 4.0 / m.s as f64 } }
-    fn step(&mut self, m0: &M_, m1: &M_, bps: u64, senior_in: bool, synced: bool) {
+    fn step(&mut self, m0: &M_, m1: &M_, bps: u64, synced: bool) {
         if !synced { return }
         let (p0, p1) = (m0.cap as f64 / m0.t as f64, m1.cap as f64 / m1.t as f64);
         if m0.s > m0.sd && p0 > self.mark {
             let k = 1.0 + (p0 / self.mark - 1.0) * bps as f64 / 10_000.0;
             (self.claim, self.err) = (self.claim * k, self.err * k);
         }
-        self.mark = self.mark.max(p0).max(p1);
+        // it rises only while somebody is a senior, before the action or after it
+        if m0.s > m0.sd { self.mark = self.mark.max(p0) }
+        if m1.s > m1.sd { self.mark = self.mark.max(p1) }
         self.err += 4.0 / m0.s.min(m1.s) as f64 + self.claim * 1e-12;
-        if m0.s <= m0.sd && senior_in { *self = Path { mark: p1, ..Path::new(m1) } } // nobody else is a senior: afresh
+        if m0.s <= m0.sd { *self = Path { mark: self.mark, ..Path::new(m1) } } // only dead shares so far: their claim is dust
     }
     fn fits(&self, m: &M_) -> bool { (m.c as f64 / m.s as f64 - self.claim).abs() <= self.err }
 }
@@ -465,9 +467,9 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
             0 | 1 => {
                 let a = 1 + g.below(400 * M);
                 let bal = all(&sc.w, &h, cls);
-                // a senior says how far below the mark the price may be; the first one starts at the price of the day
+                // a senior says how far below the mark the price may be
                 let below = [0, 100, ANY_MARK][g.below(3) as usize];
-                let (first, far) = (m0.s <= m0.sd, cls == S && m0.s > m0.sd && m0.sync().below() > below as u128);
+                let far = cls == S && m0.sync().below() > below as u128;
                 let r = d.deposit_below(&mut sc.w, &h, cls, a, 0, &tail, below);
                 sc.expect(&format!("{i} the mark is no further above the price than the senior accepts"), match &r { Ok(_) => !far, Err(f) => far || f.code != Some(derr::BELOW_MARK) }, format!("{r:?} below {} accepts {below}", m0.below()).chars().take(200).collect::<String>());
                 let r = r.map(|_| {
@@ -479,7 +481,7 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
                     sc.expect_eq(&format!("{i} minted"), (all(&sc.w, &h, cls) - bal) as u128, mint);
                     let mut w = M_ { r: m1.r, t: m1.t, cap: m1.cap, ..m0.sync() };
                     if cls == S { w.c += e; w.s += mint } else { w.j += mint }
-                    if cls == S && first { w.fresh() } else { w.raise() }
+                    w.raise()
                 });
                 (format!("deposit {cls} {a}"), Some(r))
             }
@@ -573,7 +575,7 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
         }
         sc.expect(&format!("{i} {name}: Inv"), m1.r <= m1.t && m1.t > 0 && 0 < m1.sd && m1.sd <= m1.s && 0 < m1.jd && m1.pj + m1.jd <= m1.j, format!("{m1:?}"));
         // the claim of a senior share follows the vault's price and nothing else (council earn-direct-1224-r1): `path` knows only the price
-        path.step(&m0, &m1, p.senior_target_bps, name.starts_with("deposit 0"), ["deposit", "exit", "sync"].iter().any(|n| name.starts_with(n)) && matches!(want, Some(Ok(_))));
+        path.step(&m0, &m1, p.senior_target_bps, ["deposit", "exit", "sync"].iter().any(|n| name.starts_with(n)) && matches!(want, Some(Ok(_))));
         sc.expect(&format!("{i} {name}: a senior share's claim is what the price path alone gives"), path.fits(&m1), format!("{path:?} {m1:?}"));
         sc.expect(&format!("{i} {name}: the claim is not above the mark (gain_by_price)"), m1.s <= m1.sd || m1.c <= m1.hw() + 2 * i as u128 + 2, format!("{m1:?}"));
         if !lost {

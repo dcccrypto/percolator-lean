@@ -13,7 +13,7 @@
   5. The program only knows tranches it made itself (own id, own magic): there is no older kind to serve.
   6. Every record holds lamports when it is written, so none can vanish and come back as something else (`requireFunded`, upstream #392).
   7. The high-water mark is a price of a vault share, not an amount of the tranche's money. Who comes or goes does not move it, so a junior who leaves
-     with a loss leaves nothing behind for the seniors to earn back (council earn-direct-1224-r1).
+     with a loss leaves nothing behind for the seniors to earn back (council earn-direct-1224-r1). It never falls.
 
   Proven in `EarnDirectModel` (whole numbers) and `EarnDirectVerify` (this file's `UInt64` arithmetic returns those numbers, and `exitPlan` cannot
   fail in a state that can be reached). Loads, stores, account checks and CPIs are linked by reading and by the scenario tests.
@@ -87,6 +87,7 @@ namespace DErr
   def queuedVault    : UInt64 := 1116 -- the vault has a withdraw delay
   def manyMarkets    : UInt64 := 1118 -- the vault may trade more than `MAX_MARKETS` markets
   def belowMark      : UInt64 := 1119 -- a senior deposit while the price is further below the mark than the depositor accepts
+  def matcherOpen    : UInt64 := 1120 -- the vault has no matcher yet: whoever holds its key could still choose one
 end DErr
 
 /-! #### `TrancheCfg` (448 B), `Ticket` (104 B), `Pins` (72 B) -/
@@ -280,11 +281,13 @@ def receiptShares (rData : Ptr) : SolanaM UInt64 := do
   if (← loadU32 rData PercolatorVault.PvRecOff.magic) != PercolatorVault.MAGIC_PVREC then return 0
   loadU64 rData PercolatorVault.PvRecOff.shares
 
-/-- The mark becomes the vault's price now, if that is higher: `R` of its `T` shares are worth `nav` now and less at the mark. -/
+/-- The mark becomes the vault's price now, if that is higher (`R` of its `T` shares are worth `nav` now and less at the mark) and somebody has senior
+    shares. It never falls: a senior who leaves after a loss and comes back finds the mark they left. -/
 @[noinline] def raiseMark (cData : Ptr) (R cap T nav : UInt64) : SolanaM Unit := do
-  if nav > (← satMulDiv R (← loadU64 cData CfgOff.markCap) (← loadU64 cData CfgOff.markShares)) then
-    storeU64 cData CfgOff.markCap cap
-    storeU64 cData CfgOff.markShares T
+  if (← loadU64 cData CfgOff.seniorShares) > (← loadU64 cData CfgOff.seniorDead) then
+    if nav > (← satMulDiv R (← loadU64 cData CfgOff.markCap) (← loadU64 cData CfgOff.markShares)) then
+      storeU64 cData CfgOff.markCap cap
+      storeU64 cData CfgOff.markShares T
 
 /-- Share out the gain and raise the mark. Returns the claim. -/
 @[noinline] def syncCfg (cData : Ptr) (R cap T nav : UInt64) : SolanaM UInt64 := do
@@ -480,7 +483,7 @@ def requireClassMint (cData : Ptr) (cls : UInt8) (mint : AccountView) : SolanaM 
     `6. pvReceipt` (fresh 152 B owned by `pvProg`; it signs its first deposit), `7. seniorMint`, `8. juniorMint` (fresh SPL mints,
     authority = the PDA, supply 0, no freeze authority, quote decimals), `9. tranchePda`, `10. pvPortfolio`, `11. pins`.
     Ix data (56 B): `[0, bump, pad×6, seniorTargetBps, juniorMinBps, withdrawDelay, juniorNotice, depositEvery, depositWindow]`.
-    Limits: the vault has no withdraw delay (1116) and at most 2 markets (1118);
+    Limits: the vault has no withdraw delay (1116), at most 2 markets (1118) and its matcher is bound (1120);
     `vault lockup < withdrawDelay ≤ 7 days`; `2 * (depositWindow + lockup) ≤ depositEvery ≤ 7 days`, so exits are open at least half of
     every cycle (`lock_over`, `open_soon`); `2 * (withdrawDelay + depositEvery) ≤ juniorNotice ≤ 30 days` (`seniors_first`). -/
 def handleInitTranche (input : Ptr) : SolanaM Unit := do
@@ -520,6 +523,8 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   requireKeyEq (vData + PercolatorVault.PvOff.percProg) (AccountView.keyPtr percProg) DErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.dex) (AccountView.keyPtr dex) DErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) (AccountView.keyPtr pfl) DErr.pvMismatch
+  -- the vault's key can bind its matcher once and never again: that has to be over before anybody pays in
+  SolanaM.require (!(← PercolatorVault.pvPubkeyIsZero (AccountView.dataPtr pfl + PflOff.matcherCtx))) DErr.matcherOpen
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (AccountView.keyPtr pvProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen receipt) == PercolatorVault.PvRecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr receipt) 0) == 0) Err.accountAlreadyInitialized
@@ -719,9 +724,8 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   let T ← loadU64 vData PercolatorVault.PvOff.totalShares
   let navPre ← navU R cap T
   let _ ← syncCfg cData R cap T navPre
-  -- the first senior (nobody else has senior shares) starts at today's price; everybody after joins the mark there is, and says how far below it
-  let first := cls == 0 && (← loadU64 cData CfgOff.seniorShares) <= (← loadU64 cData CfgOff.seniorDead)
-  if cls == 0 && !first then
+  -- a senior joins the mark there is, and says how far below it the price may be (a tranche that never had a senior has none)
+  if cls == 0 then
     SolanaM.require ((← satMulDiv T (← loadU64 cData CfgOff.markCap) (← loadU64 cData CfgOff.markShares)) <=
       (← satMulDiv cap (← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24)) BPS_DEN)) DErr.belowMark
   let bump ← loadU8 cData CfgOff.pdaBump
@@ -734,10 +738,7 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   let aEff := navPost - navPre
   let m ← applyDeposit cData cls navPre navPost aEff (if aEff < amount then aEff else amount)
   SolanaM.require (m >= minOut) DErr.slippage
-  if first then
-    storeU64 cData CfgOff.markCap cap'
-    storeU64 cData CfgOff.markShares T'
-  else raiseMark cData R' cap' T' navPost
+  raiseMark cData R' cap' T' navPost
   tokenMintToSigned tokProg shareMint userShareTok pda m TAG_CFG (AccountView.keyPtr cfg) bump
   storeU64 cData CfgOff.navLast navPost
   storeU64 cData CfgOff.lastSlot slot
