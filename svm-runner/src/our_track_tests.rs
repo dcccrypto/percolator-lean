@@ -1,11 +1,11 @@
-//! Our changes to upstream d0ff038d, and the older bugs that we want to see fixed, on the real virtual machine.
+//! Our change to upstream 78333d06, and the older bugs that we want to see fixed, on the real virtual machine.
 //!
-//! Our changes: (1) an unpaid gain counts 0 towards initial margin; (2) Op 4 funding is in index units, 1/10,000 of a
-//! price unit, in Core and (3) in the OracleAdapter.
+//! Our change: an unpaid gain counts 0 towards initial margin. Funding in 1/10,000 of a price unit (Op 4 and the
+//! OracleAdapter) was ours on d0ff038d and is upstream's own rule since then; the tests `funding_*` keep it.
 //!
-//! Every test runs on any set of programs in `build/`. The tests `funding_*` and `credit_*` fail on the programs of
-//! d0ff038d. The tests `issue_*` pass on both: the fixes are upstream's. The tests `limit_*` pass on both too, and a
-//! pass means that the limit is STILL THERE: they record it, they do not promise it.
+//! Every test runs on any set of programs in `build/`. The tests `credit_*` fail on the programs of 78333d06,
+//! `funding_*` on those of d0ff038d. The tests `issue_*` pass on both: the fixes are upstream's. The tests `limit_*`
+//! pass on both too, and a pass means that the limit is STILL THERE: they record it, they do not promise it.
 use super::*;
 use crate::amm::{buy, fill, fill_ix, prop_amm, sell};
 use crate::new_market::{market_at, market_without_price, Terms};
