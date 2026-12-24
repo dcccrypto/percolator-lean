@@ -103,7 +103,7 @@ fn carry_of_the_old_relay_survives_an_upgrade() {
 #[test]
 fn limit_7_rate_at_the_cap() {
     run("relay-limit-7", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
-        for (price, max_move, jump, every, want) in [(10_000u64, 100u64, 6u64, 1u64, 0i128), (28_000, 100, 6, 1, 9_000), (100_000, 100, 6, 1, 54_000), (1_000_000, 100, 6, 1, 621_000), (9_900, 2, 0, 2, 5_400)] {
+        for (price, max_move, jump, every, want) in [(10_000u64, 100u64, 6u64, 1u64, 0i128), (28_000, 100, 6, 1, 9_000), (100_000, 100, 6, 1, 54_000), (1_000_000, 100, 6, 1, 621_000), (9_900, 2, 0, 2, 5_400), (10_000, 2, 0, 2, 6_231)] {
             let name = format!("${} move {max_move} jump {jump} bp every {every}", price as f64 / 1e6);
             let mut fr = relay_with(sc, price, max_move, 300, &name);
             let p = paid(sc, &mut fr, jump, 9_000, every);
@@ -121,14 +121,92 @@ fn upgrade_cuts_at_most_one_price_unit() {
     run("relay-units-upgrade-low", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
         for (price, want) in [(10_000u64, 9_827i128), (100_000, 8_895)] {
             let mut fr = relay_with(sc, price, 100, 300, &format!("low{price}"));
-            let mut acc = sc.w.svm.get_account(&fr.cfg).unwrap();
-            acc.data[CARRY..CARRY + 8].copy_from_slice(&(9_930 * DEN as u64).to_le_bytes());
-            sc.w.svm.set_account(fr.cfg, acc).unwrap();
+            set_carry(sc, &fr, 9_930 * DEN as u64);
             let p = paid(sc, &mut fr, 0, 300, 10);
             let lost = (p.due - p.carry) / DEN - p.k;
             println!("[relay-units] upgrade at {price}: paid {} K, carry {} K, lost {lost} K", p.k, p.carry / DEN);
             sc.expect_eq(&format!("price {price}: lost of the old carry"), lost, want);
             sc.expect("less than one price unit", lost < 10_000, format!("{lost} K"));
+        }
+    });
+}
+
+fn set_carry(sc: &mut Scenario, fr: &FeedRelayStack, v: u64) {
+    let mut acc = sc.w.svm.get_account(&fr.cfg).unwrap();
+    acc.data[CARRY..CARRY + 8].copy_from_slice(&v.to_le_bytes());
+    sc.w.svm.set_account(fr.cfg, acc).unwrap();
+}
+
+/// $144 at 5 bps per 8 h: exactly one price unit of funding per slot. A crank after two slots keeps exactly two units of its price step for it, also when the carry is larger than the cap; one K unit more needs a third.
+#[test]
+fn the_reserve_is_the_funding_rounded_up() {
+    run("relay-units-reserve", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        for (price, carry, kept) in [(144_000_000u64, 0u64, 2u64), (144_000_000, 30_000, 2), (144_010_000, 0, 3), (143_999_999, 0, 2)] {
+            let mut fr = relay(sc, price, &format!("r{price}{carry}"));
+            set_carry(sc, &fr, carry * DEN as u64);
+            sc.w.warp(2);
+            let step = price * 100 / 10_000;
+            fr.set_feed_price(&mut sc.w, price + step, 0);
+            fr.crank(&mut sc.w).unwrap();
+            sc.expect_eq(&format!("price {price}, carry {carry} K: units of the step kept for funding"), price + step - fr.mark(&sc.w), kept);
+            sc.expect_eq("and paid", fr.cfg_state(&sc.w).cum_fund_k, price * 1_000 / 7_200_000);
+        }
+    });
+}
+
+/// A very high price and the largest cap: the carry stops at 2^27 price units, whatever is owed.
+#[test]
+fn the_carry_stops_at_its_limit() {
+    run("relay-units-carry-limit", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        let price = 600_000_000_000u64;
+        let mp = MarketParams { init_price: price, funding_cfg: 1_000 << 32, max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, max_staleness: 1_500, ..Default::default() };
+        let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
+        let (a, b) = (sc.w.user("ca", 100_000), sc.w.user("cb", 100_000));
+        sc.w.deposit(a, 50_000).unwrap();
+        sc.w.deposit(b, 50_000).unwrap();
+        sc.w.trade(fr.market, a, b, TRADE_OPEN, POS_SCALE / 100).unwrap();
+        let limit = (1u64 << 27) * 10_000 * DEN as u64;
+        for (carry, want) in [(limit, limit), (limit + 7, limit + 7), (limit + DEN as u64, limit), (limit + 9_999 * DEN as u64, limit)] {
+            set_carry(sc, &fr, carry);
+            sc.w.warp(10);
+            let far = fr.mark(&sc.w) * 3 / 2;
+            fr.set_feed_price(&mut sc.w, far, 0); // the price takes the whole step, nothing is paid
+            fr.crank(&mut sc.w).unwrap();
+            sc.expect_eq(&format!("carry {carry}: kept"), fr.cfg_state(&sc.w).fund_carry, want);
+        }
+    });
+}
+
+/// A negative premium: the shorts pay, and a market that empties afterwards still takes its cranks.
+#[test]
+fn shorts_pay_a_negative_premium() {
+    run("relay-units-shorts-pay", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        let mp = MarketParams { init_price: 58_000_000, funding_cfg: 5 << 32, max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, max_staleness: 1_500, ..Default::default() };
+        let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams { mult_bps: 10_000, ..Default::default() }, mp);
+        let m = fr.market;
+        let (a, b) = (sc.w.user("sa", 10_000), sc.w.user("sb", 10_000));
+        sc.w.deposit(a, 5_000).unwrap();
+        sc.w.deposit(b, 5_000).unwrap();
+        sc.w.trade(m, a, b, TRADE_OPEN, POS_SCALE).unwrap();
+        let mkt = sc.w.mkt(m);
+        let mut acc = sc.w.svm.get_account(&mkt).unwrap();
+        acc.data[352..360].copy_from_slice(&((1u64 << 62) - 800).to_le_bytes()); // premiumEwma, -8 bps
+        sc.w.svm.set_account(mkt, acc).unwrap();
+        let k = |sc: &Scenario| [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(m, o) as i64);
+        let k0 = k(sc);
+        for _ in 0..3 {
+            sc.w.warp(30);
+            fr.set_feed_price(&mut sc.w, 58_000_000, 0);
+            fr.crank(&mut sc.w).unwrap();
+        }
+        let k1 = k(sc);
+        sc.expect_eq("90 slots: (longs, shorts)", (k1[0] - k0[0], k1[1] - k0[1]), (362_499, -362_499));
+        sc.w.trade(m, a, b, TRADE_CLOSE, POS_SCALE).unwrap();
+        for p in [58_000_000u64, 60_000_000] {
+            sc.w.warp(30);
+            fr.set_feed_price(&mut sc.w, p, 0);
+            fr.crank(&mut sc.w).unwrap();
+            sc.expect_eq("the empty market takes the source price", fr.mark(&sc.w), p);
         }
     });
 }

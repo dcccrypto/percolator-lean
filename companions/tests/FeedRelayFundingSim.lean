@@ -57,9 +57,9 @@ structure St where
   grow : Nat
   maxGrow : Nat
   lossTrk : Nat
-  tinyLoss : Nat := 0  -- unpaid K units at landings whose largest step is below 2 price units: half of it is no whole unit, so nothing can be reserved
+  tinyLoss : Nat := 0  -- spec §Named-row facts, Cut landings
   tinyLand : Nat := 0
-  tinyOver : Nat := 0  -- of those, landings that lost more than the period's cap + 1
+  tinyOver : Nat := 0  -- spec §Named-row facts, Cut landings
   lossHb : Nat
   lossFit : Nat
   lossBig : Nat
@@ -447,7 +447,7 @@ def check (s : Scn) (r7 : Bool) (r10c : Bool := false) : St × Res :=
   let holdDt := (if r7 then holdDtOf (u s.maxStal) else holdHznOf (u s.maxStal)).toNat
   let signed := st.accr != st.accrS.natAbs
   let exact := signed || gap ≤ (st.grow : Int)
-  -- one K unit per landing wherever half of the step is a whole price unit; below that at most the period's cap
+  -- spec §Named-row facts, Cut landings
   let perLanding := st.maxGrow ≤ 1 && st.tinyOver == 0
   let kinds := st.lossOther == 0
   let noop := st.noopLand == 0

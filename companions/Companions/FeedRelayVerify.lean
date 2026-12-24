@@ -68,7 +68,7 @@ theorem unitsCeil_eq (k : UInt64) : (unitsCeil k).toNat = ceilK k.toNat := by
     show (k.toNat / 10000 + 1) % 2 ^ 64 = _
     rw [Nat.mod_eq_of_lt (by omega)]; omega
 
-/-- The reserve holds the funding it is for, and less than one price unit more. -/
+/-- `ceilK` against the amount it rounds: the statement is the signature below. -/
 theorem ceilK_covers (x : Nat) : x ≤ ceilK x * K_SCALE_NAT ∧ ceilK x * K_SCALE_NAT < x + K_SCALE_NAT := by
   unfold ceilK K_SCALE_NAT; omega
 
