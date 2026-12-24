@@ -143,8 +143,10 @@ Companions/EarnTranche.lean	626	new	row:tranche-r6-e2e.ts:LP1a.snapshot-last-win
 Companions/EarnTranche.lean	631	new	row:tranche-r7-e2e.ts:V4a.launch-alone-after-a-sym-spot-sync-refused-when-posPnl-appears row:tranche-r6-e2e.ts:LP3b.launch-rechecks-posPnl-after-a-spot-sync	[handler] posPnl that appears after a separate symmetric Sync(spot) in the same slot is refused too (A4)
 Companions/EarnTranche.lean	632	new	row:tranche-r6-e2e.ts:LP2a.no-snapshot-refused-early-and-last-window-slot row:tranche-r6-e2e.ts:LP2c.junior-may-not-cancel-without-a-skip	[handler; residual] no launch while posPnl is unrealised, with no time bound
 Companions/EarnTranche.lean	2688	new	row:tranche-r7-e2e.ts:V4a.launch-alone-after-a-sym-spot-sync-refused-when-posPnl-appears	[handler] v6f LaunchBatch posPnl re-check (A4)
-Companions/EarnTranche.lean	1296	kept	thm:direct_worth_le test:addon_earn_e13a	[model+handler] A direct exit takes at most the class value of its shares, whether the unpaid vault profit is ever paid or not.
-Companions/EarnTranche.lean	1305	kept	thm:direct_nav_drop_le test:addon_earn_e10	[model+handler] A direct exit lowers the pool NAV by at most that value.
-Companions/EarnTranche.lean	1325	kept	thm:direct_others_senior test:addon_earn_e10	[model] No other holder loses by a senior direct exit.
-Companions/EarnTranche.lean	1335	kept	thm:direct_others_junior test:addon_earn_e10	[model] No other holder loses by a junior direct exit.
-Companions/EarnTranche.lean	1345	kept	thm:deposit_never_blocks test:addon_earn_e13f	[model+handler] After the deposit window and the vault lockup, no deposit of the cycle holds up an exit.
+Companions/EarnTranche.lean	1331	kept	thm:direct_nav_drop_le test:addon_earn_e10	[model+handler] A direct exit lowers the pool NAV by at most that value.
+Companions/EarnTranche.lean	1368	kept	thm:direct_others_senior test:addon_earn_e10	[model] No other holder loses by a senior direct exit.
+Companions/EarnTranche.lean	1378	kept	thm:direct_others_junior test:addon_earn_e10	[model] No other holder loses by a junior direct exit.
+Companions/EarnTranche.lean	1388	kept	thm:deposit_never_blocks test:addon_earn_e13f	[model+handler] After the deposit window and the vault lockup, no deposit of the cycle holds up an exit.
+Companions/EarnTranche.lean	1298	kept	thm:direct_worth test:addon_earn_e14b	[model+handler] A direct exit pays the class value of its shares, less than it by at most the price of one vault share and one atom.
+Companions/EarnTranche.lean	1350	kept	thm:direct_burn_le test:addon_earn_e14z	[model] A leaver burns at most their part of the pool's vault shares.
+Companions/EarnTranche.lean	1322	kept	thm:launch_worth_le test:addon_earn_e14f	[model+handler] A ticket of an old tranche launched while the vault has unpaid profit is worth at most its class value, whether that profit is paid or not.

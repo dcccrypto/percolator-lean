@@ -1,5 +1,5 @@
 /-
-  Companions.EarnTranche (v10: on a vault without a withdraw delay, the only kind that takes deposits, every ticket is
+  Companions.EarnTranche (v11, v10: on a vault without a withdraw delay, the only kind that takes deposits, every ticket is
   paid by itself with its owner's signature, `directExit`: request, wait `withdrawDelay` slots, collect. No batch, and nobody
   else can start, price or delay an exit. All that is said below about launches, batches and settled queues is for the
   tranches that already sit on a vault with a delay, which can only pay out; v7: no PV queue, `requireNoQueue`; v5: council lean-earn-r4, a change of approach; v4 = lean-earn-r3, v3 = r2, v2 = r1)
@@ -1287,30 +1287,53 @@ theorem anc_ge_nav (snap : Bool) (R B cap T pend E : Nat) (hpT : pend < T) :
 
 /-! #### v10 (council track-programs-r5): exits without a batch, on a vault without a withdraw delay
 
-`q = floor(v * T / (cap + P))` PV shares pay for a class value `v`, where `P` is the vault's unpaid profit (`posPnl`). `P` may be
-paid a moment later or never (bad debt), and nobody can tell which: so the leaver takes no more than `v` in either case. -/
+`q = floor(v * T / cap)` PV shares pay for a class value `v`, as PV prices its own withdrawals: on the vault's paid capital `cap`.
+Profit the vault has not been paid (`posPnl`) counts for nobody until it is paid; who leaves gives up the part that belongs to
+the burned shares, to all who stay in the vault (v11, council track-programs-r6: v10 priced on `cap + posPnl` and paid a leaver
+less than the class value, so a senior lost what the juniors kept). -/
 
-def directQ (v T cap P : Nat) : Nat := v * T / (cap + P)
+def directQ (v T cap : Nat) : Nat := v * T / cap
 
-/-- **X1**: the burned PV shares are worth at most `v`, whether the vault's unpaid profit `P` is ever paid or not. -/
-theorem direct_worth_le (v T cap P : Nat) (hT : 0 < T) :
-    directQ v T cap P * cap / T ≤ v ∧ directQ v T cap P * (cap + P) / T ≤ v := by
-  have h : directQ v T cap P * (cap + P) ≤ v * T := Nat.div_mul_le_self _ _
-  have h2 : directQ v T cap P * (cap + P) / T ≤ v := by
-    calc directQ v T cap P * (cap + P) / T ≤ v * T / T := Nat.div_le_div_right h
+/-- **X1**: PV pays at most `v` for the burned shares, and less than `v` by at most the price of one PV share (and one atom). -/
+theorem direct_worth (v T cap : Nat) (hT : 0 < T) (hcap : 0 < cap) :
+    directQ v T cap * cap / T ≤ v ∧ v ≤ directQ v T cap * cap / T + cap / T + 1 := by
+  have h : directQ v T cap * cap ≤ v * T := Nat.div_mul_le_self _ _
+  have h1 : v * T < (directQ v T cap + 1) * cap := by
+    have := Nat.lt_div_mul_add (a := v * T) hcap
+    rw [Nat.add_mul, Nat.one_mul]; exact this
+  constructor
+  · calc directQ v T cap * cap / T ≤ v * T / T := Nat.div_le_div_right h
+      _ = v := Nat.mul_div_cancel _ hT
+  · rw [Nat.add_mul, Nat.one_mul] at h1
+    generalize directQ v T cap * cap = a at *
+    have ha := Nat.div_add_mod a T
+    have hc := Nat.div_add_mod cap T
+    have ra := Nat.mod_lt a hT
+    have rc := Nat.mod_lt cap hT
+    have : v * T < (a / T + cap / T + 2) * T := by
+      have e : (a / T + cap / T + 2) * T = T * (a / T) + T * (cap / T) + 2 * T := by
+        rw [Nat.add_mul, Nat.add_mul, Nat.mul_comm (a / T), Nat.mul_comm (cap / T)]
+      omega
+    have := Nat.lt_of_mul_lt_mul_right this
+    omega
+
+/-- **X6** (old tranches, a batch launched while the vault has unpaid profit `P`): priced on `cap + P`, the PV shares of a ticket
+    are worth at most its class value `v`, whether `P` is paid before the batch is or never. -/
+theorem launch_worth_le (v T cap P : Nat) (hT : 0 < T) :
+    pvSharesFor v T (cap + P) * cap / T ≤ v ∧ pvSharesFor v T (cap + P) * (cap + P) / T ≤ v := by
+  have h : pvSharesFor v T (cap + P) * (cap + P) ≤ v * T := Nat.div_mul_le_self _ _
+  have h2 : pvSharesFor v T (cap + P) * (cap + P) / T ≤ v := by
+    calc pvSharesFor v T (cap + P) * (cap + P) / T ≤ v * T / T := Nat.div_le_div_right h
       _ = v := Nat.mul_div_cancel _ hT
   exact ⟨Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))) h2, h2⟩
 
 /-- **X2**: a direct exit (burn `q`, PV pays `floor(q * cap / T)`) takes at most `v` out of the pool NAV. -/
-theorem direct_nav_drop_le (R v T cap P : Nat)
-    (hR : directQ v T cap P ≤ R) (hq : directQ v T cap P < T) :
+theorem direct_nav_drop_le (R v T cap : Nat) (hR : directQ v T cap ≤ R) (hq : directQ v T cap < T) :
     navNat R 0 cap T ≤
-      navNat (R - directQ v T cap P) 0 (cap - directQ v T cap P * cap / T) (T - directQ v T cap P) + v := by
+      navNat (R - directQ v T cap) 0 (cap - directQ v T cap * cap / T) (T - directQ v T cap) + v := by
   have hT : 0 < T := by omega
-  generalize hqe : directQ v T cap P = q at *
-  have hv : q * cap ≤ v * T := by
-    have h : q * (cap + P) ≤ v * T := by rw [← hqe]; exact Nat.div_mul_le_self _ _
-    exact Nat.le_trans (Nat.mul_le_mul_left _ (Nat.le_add_right _ _)) h
+  generalize hqe : directQ v T cap = q at *
+  have hv : q * cap ≤ v * T := by rw [← hqe]; exact Nat.div_mul_le_self _ _
   have h1 : navNat R 0 cap T ≤ navNat R q cap T + v := by
     unfold navNat
     have e : R * cap = (R - q) * cap + q * cap := by rw [← Nat.add_mul]; congr 1; omega
@@ -1320,6 +1343,26 @@ theorem direct_nav_drop_le (R v T cap P : Nat)
   have h2 := complete_nav_mono R q cap T q (q * cap / T) hT hq (Nat.le_refl _) hR (Nat.div_mul_le_self _ _)
   rw [Nat.sub_self] at h2
   omega
+
+/-- **X5**: whoever leaves with `s` of the `S` shares of a class burns at most `s / S` of the tranche's `R` PV shares. So the
+    juniors who stay have at least as many PV shares behind each of theirs after a junior left, and with them at least the same
+    part of what the vault is paid later. `v` is `floor(s * val / S)` with `val` at most the pool NAV. -/
+theorem direct_burn_le (s S val R T cap : Nat) (hT : 0 < T) (hcap : 0 < cap) (hval : val ≤ navNat R 0 cap T) :
+    directQ (s * val / S) T cap * S ≤ s * R := by
+  have h1 : directQ (s * val / S) T cap * cap ≤ s * val / S * T := Nat.div_mul_le_self _ _
+  have h2 : s * val / S * S ≤ s * val := Nat.div_mul_le_self _ _
+  have h3 : val * T ≤ R * cap := by
+    refine Nat.le_trans (Nat.mul_le_mul_right _ hval) ?_
+    unfold navNat; rw [Nat.sub_zero]; exact Nat.div_mul_le_self _ _
+  have _ := hT
+  apply Nat.le_of_mul_le_mul_right _ hcap
+  calc directQ (s * val / S) T cap * S * cap = directQ (s * val / S) T cap * cap * S := Nat.mul_right_comm _ _ _
+    _ ≤ s * val / S * T * S := Nat.mul_le_mul_right _ h1
+    _ = s * val / S * S * T := Nat.mul_right_comm _ _ _
+    _ ≤ s * val * T := Nat.mul_le_mul_right _ h2
+    _ = s * (val * T) := Nat.mul_assoc _ _ _
+    _ ≤ s * (R * cap) := Nat.mul_le_mul_left _ h3
+    _ = s * R * cap := (Nat.mul_assoc _ _ _).symm
 
 /-- **X3, senior**: when the pool NAV falls by at most the leaver's value, no other senior and no junior loses anything. -/
 theorem direct_others_senior (s S nav nav' C : Nat) (hs : s < S) (h : nav ≤ nav' + sExitVal s S nav C) :
@@ -2036,14 +2079,18 @@ def ceilBpsU (x bps : UInt64) : SolanaM UInt64 := mulDiv64Ceil x bps BPS_DEN
 
 /-- Fresh-legs scan of Toly's PV over the `nMkts` market accounts that follow `percProg` (PV:749; `mode` 2 = the
     same-slot oracle rule of `RequestWithdrawVault`, 0 = the `WithdrawVault` rule). Reverts on a stale leg. -/
-@[noinline] def freshNavSym (vData : Ptr) (vaultPfl percProg : AccountView) (nMkts slot : UInt64) (mode : UInt8) :
-    SolanaM Bool := do
+@[noinline] def freshNavPair (vData : Ptr) (vaultPfl percProg : AccountView) (nMkts slot : UInt64) (mode : UInt8) :
+    SolanaM (UInt64 × UInt64) := do
   let mktStart ← if nMkts > 0 then AccountView.nextCursor percProg else pure 0
   let mCtx ← stackAlloc 24
   storeU64 mCtx 0  mktStart
   storeU64 mCtx 8  (AccountView.keyPtr percProg)
   storeU64 mCtx 16 nMkts
-  let (totCap, navDep) ← PercolatorVault.loadFreshPvNav vData vaultPfl percProg mCtx slot mode
+  PercolatorVault.loadFreshPvNav vData vaultPfl percProg mCtx slot mode
+
+/-- `freshNavPair`: is there no profit the vault has not been paid (`cap + posPnl == cap`)? -/
+def freshNavSym (vData : Ptr) (vaultPfl percProg : AccountView) (nMkts slot : UInt64) (mode : UInt8) : SolanaM Bool := do
+  let (totCap, navDep) ← freshNavPair vData vaultPfl percProg nMkts slot mode
   pure (navDep == totCap)
 
 /-- The vault's capital and its capital plus unpaid profit (`cap`, `cap + P`), on fresh legs. The accounts after `percProg` are
@@ -2413,7 +2460,10 @@ def handleSync (input : Ptr) : SolanaM Unit := do
     let stuck ← loadU64 cData CfgOff.stuckSlot
     if sym then
       if stuck != 0 then storeU64 cData CfgOff.stuckSlot 0
-    else if stuck == 0 then storeU64 cData CfgOff.stuckSlot slot
+    else
+      -- v11: a look that is more than a day old proves nothing about the time since: the day starts again
+      let seen ← loadU64 cData CfgOff.spotSlot
+      if stuck == 0 || slot > seen && slot - seen > STUCK_SLOTS then storeU64 cData CfgOff.stuckSlot slot
     let mktStart ← if n > 7 then AccountView.nextCursor percProg else pure 0
     let mCtx ← stackAlloc 24
     storeU64 mCtx 0  mktStart
@@ -2748,7 +2798,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
 /-- Launch the senior group: `V = floor(pS * min(NAV, C) / S)` at the class price of this slot, in
     `Q = floor(V * T / cap)` PV shares of the launched tickets; the claim falls by its pro-rata part (`step6 .slaunch`,
     = the v5 request of the whole group: `launch_projects`, `slaunch_no_transfer`). Skipped when `Q = 0`. -/
-@[noinline] def launchSenior (cData : Ptr) (nav cap totSh : UInt64) : SolanaM (UInt64 × UInt64) := do
+@[noinline] def launchSenior (cData : Ptr) (nav price totSh : UInt64) : SolanaM (UInt64 × UInt64) := do
   let p ← loadU64 cData CfgOff.pendS
   if p == 0 then return (0, 0)
   let ss ← loadU64 cData CfgOff.seniorShares
@@ -2756,7 +2806,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
   SolanaM.require (p < ss) TErr.badParams
   let vs := if nav < claim then nav else claim
   let v ← mulDiv64 p vs ss
-  let q ← mulDiv64 v totSh cap
+  let q ← mulDiv64 v totSh price
   if q == 0 then return (0, 0)
   let c ← mulDiv64 p claim ss
   storeU64 cData CfgOff.seniorClaim (← checkedSub64 claim c)
@@ -2778,7 +2828,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
     shares (`jroom_le`), pro rata over the group's tickets; each ticket's rest is owed back to its holder (`jBack`, minted
     by op 11): `jcan (p - l)` then the full launch of `l` (`jpartial_projects`). No room (or 0 PV shares) = skip: the
     juniors stay escrowed and may cancel (`jSkipSeq`). -/
-@[noinline] def launchJunior (cData : Ptr) (nav cap totSh recSh : UInt64) : SolanaM (UInt64 × UInt64) := do
+@[noinline] def launchJunior (cData : Ptr) (nav cap price totSh recSh : UInt64) : SolanaM (UInt64 × UInt64) := do
   let p ← loadU64 cData CfgOff.pendJ
   if p == 0 then return (0, 0)
   let sj ← loadU64 cData CfgOff.juniorShares
@@ -2789,7 +2839,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
   let tkt0 ← loadU64 cData CfgOff.tktPv
   -- the whole group first
   let vF ← mulDiv64 p vj sj
-  let qF ← mulDiv64 vF totSh cap
+  let qF ← mulDiv64 vF totSh price
   let tF ← checkedAdd64 tkt0 qF
   let navF ← if qF > 0 && tF < recSh then navU recSh tF cap totSh else pure 0
   let fullOk := qF > 0 && tF < recSh && navF - (if navF < claim then navF else claim) >= need
@@ -2797,7 +2847,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
   let l ← if fullOk then pure p else if vj > need then mulDiv64 (vj - need) sj vj else pure 0
   let l := if l < p then l else p
   let v ← if fullOk then pure vF else mulDiv64 l vj sj
-  let q ← if fullOk then pure qF else mulDiv64 v totSh cap
+  let q ← if fullOk then pure qF else mulDiv64 v totSh price
   let tkt' ← checkedAdd64 tkt0 q
   let nav2 ← if q > 0 && tkt' < recSh then navU recSh tkt' cap totSh else pure 0
   let vj2 := nav2 - (if nav2 < claim then nav2 else claim)
@@ -2869,7 +2919,8 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   -- v6f (council r7 #7, A4): no unrealised posPnl at THIS instruction either, at every PV delay. Without it, posPnl
   -- that appears after a separate symmetric Sync(spot) in the same slot would be left out of the class price, which is
   -- the value move of both r7 vetoes (lanes/lean-earn-fix7/ROOTCAUSE.md). Markets: accounts 9.. (`n - 9`).
-  if !(← freshNavSym vData vaultPfl percProg (n - 9) slot 2) then
+  let (capNow, capPnl) ← freshNavPair vData vaultPfl percProg (n - 9) slot 2
+  if capNow != capPnl then
     let stuck ← loadU64 cData CfgOff.stuckSlot
     SolanaM.require (stuck > 0 && slot > stuck && slot - stuck > STUCK_SLOTS) TErr.notAligned
   -- the class prices of this slot (the PV request CPI below re-checks that the legs are fresh, mode 2)
@@ -2879,9 +2930,11 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   let cap ← checkedAdd64 (← loadU64 pData PflOff.capital) (← loadU64 pData PflOff.totalLockedMm)
   let recSh ← loadU64 rData PercolatorVault.PvRecOff.shares
   SolanaM.require (cap > 0 && totSh > 0 && recSh >= 2) TErr.lastPvShare
-  let (vS, _) ← launchSenior cData nav0 cap totSh
+  -- v11: with unpaid profit the PV shares are priced on `cap + posPnl`: it may be paid before the batch is, and must not go to the
+  -- leavers then (`launch_worth_le`, council track-programs-r6)
+  let (vS, _) ← launchSenior cData nav0 capPnl totSh
   let nav1 ← poolNav cData vData rData pData
-  let (vJ, _) ← launchJunior cData nav1 cap totSh recSh
+  let (vJ, _) ← launchJunior cData nav1 cap capPnl totSh recSh
   let tkt ← loadU64 cData CfgOff.tktPv
   if tkt == 0 then
     -- nothing to queue: only a junior group that waits for cover (its `jSkipSeq` is kept: those juniors may cancel)
@@ -2974,9 +3027,9 @@ def handleCloseBatch (input : Ptr) : SolanaM Unit := do
     owner may (signature), once `withdrawDelay` slots have passed since the request. Nobody else can start, price, hold up
     or finish it, and it holds up nobody else. The value of the tranche shares is the class value of this slot on the
     vault's capital, after `syncCfg`: senior `x * min(NAV, C) / S`, junior `x * (NAV - C) / Sj`. It is paid with
-    `directQ` PV shares in the same instruction: with unpaid vault profit `P` the leaver leaves that part behind (as with
-    PV's own withdrawal) and takes nothing from those who stay (`direct_worth_le`, `direct_nav_drop_le`,
-    `direct_others_senior`, `direct_others_junior`). A junior exit must leave the cover of the seniors (1007; ask for fewer
+    `directQ` PV shares in the same instruction, at the price PV pays any holder: nothing less than that value but rounding
+    (`direct_worth`), and nothing is taken from those who stay (`direct_nav_drop_le`, `direct_others_senior`,
+    `direct_others_junior`, `direct_burn_le`). A junior exit must leave the cover of the seniors (1007; ask for fewer
     shares then). `maxShares` counts tranche shares here. A whole ticket worth 0 may be closed for 0. -/
 @[noinline] def directExit (cData t : Ptr) (ticket wallet pvProg vault receipt destTok vaultPfl percProg : AccountView)
     (cfg : AccountView) (ixLen : UInt64) (ixPtr : Ptr) (n slot : UInt64) : SolanaM Unit := do
@@ -3001,10 +3054,10 @@ def handleCloseBatch (input : Ptr) : SolanaM Unit := do
   let vs := if nav < claim then nav else claim
   let v ← mulDiv64 x (if cls == 0 then vs else nav - vs) sh
   -- the PV shares that pay it
-  let (cap, capPnl) ← freshCapPnl vData vaultPfl percProg (n - 16) slot
+  let (cap, _) ← freshCapPnl vData vaultPfl percProg (n - 16) slot
   let totSh ← loadU64 vData PercolatorVault.PvOff.totalShares
   SolanaM.require (cap > 0 && totSh > 0) TErr.lastPvShare
-  let q ← mulDiv64 v totSh capPnl
+  let q ← mulDiv64 v totSh cap
   SolanaM.require (q < (← loadU64 rData PercolatorVault.PvRecOff.shares)) TErr.lastPvShare
   let expected ← mulDiv64 q cap totSh
   SolanaM.require (expected > 0 || x == b) TErr.exitTooSmall

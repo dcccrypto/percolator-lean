@@ -198,7 +198,8 @@ fn addon_earn_e13a_unpaid_profit_for_ever_holds_nobody() {
         let s0 = e.snap(&sc.w);
         let jp = pay(sc, &tj, None); let s1 = e.snap(&sc.w); let sp = pay(sc, &_ts, None); let s2 = e.snap(&sc.w);
         println!("E13a jane {jp:?} sam {sp:?} direct LP 25 shares {dlp}; senior {} -> {} junior {} -> {} -> {}", s0.senior_value(), s1.senior_value(), s0.junior_value(), s1.junior_value(), s2.junior_value());
-        sc.expect("jane is paid", jp.0 && jp.2 > 40_000_000, format!("{jp:?}")); sc.expect("sam is paid", sp.0 && sp.2 > 90_000_000, format!("{sp:?}"));
+        let (cj, cs) = ((j_bal / 4) as u128 * s0.junior_value() as u128 / s0.cfg.junior_shares as u128, s_bal as u128 * s1.senior_value() as u128 / s1.cfg.senior_shares as u128);
+        sc.expect("jane is paid the class value of the shares", jp.0 && jp.2 as u128 <= cj && jp.2 as u128 + 3 >= cj, format!("{jp:?} {cj}")); sc.expect("sam is paid the class value of the shares", sp.0 && sp.2 as u128 <= cs && sp.2 as u128 + 3 >= cs, format!("{sp:?} {cs}"));
         sc.expect("the seniors lose nothing by the junior who leaves", s1.senior_value() + 3 >= s0.senior_value(), "");
         sc.expect("the juniors who stay lose nothing by either", s1.junior_value() as u128 * s0.cfg.junior_shares as u128 + 3 * s0.cfg.junior_shares as u128 >= s0.junior_value() as u128 * s1.cfg.junior_shares as u128 && s2.junior_value() + 3 >= s1.junior_value(), "");
         let left = sc.w.tok_balance(&jane.j_tok) / 2; let t = e.request_exit(&mut sc.w, &jane, CLASS_JUNIOR, left).unwrap(); sc.w.warp(1);
