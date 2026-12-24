@@ -188,7 +188,7 @@ export function limitsOf(md: string): Map<number, string> {
 export function settlingOps(lean: string): { settles: string[]; not: string[] } {
   const code = lean.split("\n").filter((l) => !/^\s*--/.test(l)).join("\n"), out = { settles: [] as string[], not: [] as string[] };
   for (const m of code.matchAll(/^@\[noinline\] def handle(\w+) \(input : Ptr\)[^\n]*\n((?:[ \t]+[^\n]*\n|\n)*)/gm))
-    (/\b(syncNow|depositIm) (cData|accs)\b/.test(m[2]) ? out.settles : out.not).push(m[1]);
+    (/\b(syncNow|depositIm) (cfg|accs)\b/.test(m[2]) ? out.settles : out.not).push(m[1]);
   return { settles: out.settles.sort(), not: out.not.sort() };
 }
 
