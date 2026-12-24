@@ -12,13 +12,14 @@ of each charge from the difference between the feed and the mark, and charged no
 - Every slot since the last update is charged, also when the price did not change.
 - Funding is taken before the price step and gets at most half of the largest step. The price moves in the rest.
 - Where the largest step is under 2 price units ($0.004 at 5 bps) no funding is charged.
-- On a side cut by a bankruptcy (more raw basis than open interest) Core rounds a charge up per raw unit. The adapter sends the largest amount that is a whole number of K units per raw unit on both sides.
+- On a side cut by a bankruptcy (more raw basis than open interest) Core rounds a charge up per raw unit. The adapter first cuts the payer's charge to a whole number of K units per raw unit, then sends the least amount that gives the other side as much as that charge would.
+  So nobody pays more than what is due, and nothing is charged while the other side gets nothing. What Core's rounding keeps on the way (under one K unit per raw unit of the receiving side and update) stays in the pool: limit 9.
   Without this a side cut to 1/10 paid 8 times its cap at $0.0177, cranked every slot, and one cut to 1/100 64 times.
 - `fundingBpsPerStep` of the adapter is now only an on/off switch: 0 = no funding.
 
 | | old | bytes | new | bytes |
 |---|---|---|---|---|
-| oracle_adapter.so | 1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8 | 25632 | 3d0acdfbea0b1bf4a8f2da5174eced5e23540a73b822a7a6ef387208a705afd9 | 27728 |
+| oracle_adapter.so | 1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8 | 25632 | d07239a61450397417c2e2d40001b350d6a480763f386e5281a139ab1d64c99c | 27728 |
 
 "Old" is the set of `../ours-392-core`. percolator `fd9db8c6` and feed_relay `0aff61bf` do not change. No account layout change. The adapter can be upgraded alone, before or after a crank.
 
@@ -34,7 +35,7 @@ of each charge from the difference between the feed and the mark, and charged no
 - `boring_412_crank_timing_does_not_change_funding`: the same price path and premium with different crank times gives the same payer and the same amount.
 - `boring_412b_funding_before_the_price_step`: funding first, at most half of the step, the price in the rest.
 - `boring_412c_funding_edges`: less than a price unit of funding, a premium word that was never written, a wait of 20 funding periods, an empty market with a base rate.
-- `boring_412d_a_reduced_side_pays_no_rounding`: 18 cases of price, cut (1/3.3 to 1/1,000, either side or both) and crank spacing. Nobody pays more than the cap, and the other side gets it.
+- `boring_412d_a_reduced_side_pays_no_rounding`: 21 cases of price, cut (1/1.9 to 1/1,000, either side or both) and crank spacing. Nobody pays more than the cap, and every charge reaches the other side.
 - Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`). `core_stuck_mark_refusal.rs` (the #405 low-price table) gives the same rows on this adapter.
 - Changed tests, each because of the new rule:
   - `boring_406` sets a trade premium, without which nothing is charged. The payer it expects now follows the premium, not the direction of the feed.
@@ -47,4 +48,4 @@ of each charge from the difference between the feed and the mark, and charged no
 
 **Proofs** (`proofs.patch`, `AbstractCensorshipBounds.lean`): `funding_then_step_within_clamp` (funding plus price step never exceed Core's limit) and
 `split_wait_pays_the_same` (at one price and one rate, an extra crank inside a wait changes the total by at most the rounding; decay, a cut at half a step and a price that moves are outside it, see limits 2 and 5). They are about the arithmetic; the tests tie it to the program.
-`wholeNat_payer` (a cut side pays at most its share of the funding on top of any price move) and `wholeFunding_ok` (the program computes that amount). Proofs #1, #4 and #7 in `OracleAdapter.lean` are about the funding rule before this fix and say so.
+`wholeNat_payer` (a cut side pays at most its share of the funding on top of any price move), `wholeNat_reaches` (what is sent is worth at least one K unit per raw unit to the receiving side, or is 0) and `wholeFunding_ok` (the program computes that amount). Proofs #1, #4 and #7 in `OracleAdapter.lean` are about the funding rule before this fix and say so.

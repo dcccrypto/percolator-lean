@@ -39,7 +39,11 @@ The settlement example of limit 8 and limit 10 have no test of their own.
 8. **Settlement rounding.** Each settlement rounds against the trader, by up to one unit of the quote token ($0.000001): who pays is rounded up, who receives is rounded down, and the difference stays in the pool.
    Anyone can settle a position after every crank, so on a small one this adds up: 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Nobody gains from it.
 9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and Core rounds each update per paper unit.
-   - On oracle_adapter markets the adapter cuts the funding to what divides evenly, so no side pays more than its cap because of it and the other side gets what is paid. The cut part is lost: up to about 1/10,000 of a price unit per paper unit and update for each reduced side.
+   - On oracle_adapter markets no side pays more than what is due because of it, and nothing is charged while the other side gets nothing.
+   - Where the two sides do not divide evenly, the other side gets a little less than what is paid: the difference is up to about 1/10,000 of a price unit per paper unit of the receiving side (per unit of open interest if it is not reduced) and update. It stays in the pool.
+     At $58, rate at the cap, a crank every slot, the other side gets over 99.9% when one side is reduced; when both are, over 97% down to 1/100 and at worst 75% at 1/1,000.
+     Cheaper, on the oracle_adapter with one side reduced to 10/19: 99% at $1 with a crank every slot, 88% at $0.0177 with one every 5 slots, 99% with one every 30. With both sides reduced (10/19 and 10/33) 58% at $0.095 cranked every slot.
+   - oracle_adapter: the part it does not charge is lost, up to about 1/10,000 of a price unit per paper unit and update for each reduced side.
      It only matters for a cheap token cranked often. Reduced to 1/10 and cranked every slot at 5 bps: at $58 it pays 99.8% of the cap, at $0.89 97%, below $0.144 nothing. Cranked every 30 slots it pays 81% at $0.0177.
      Reduced to 1/1,000 (the most Core allows before it winds the market down) it pays 99% at $58. Whoever owes can crank every slot to pay less.
    - On FeedRelay markets the relay charges in whole price units and does not make this cut: a side reduced to 1/1,000 can pay up to 10% more than its funding, at 1/100 up to 1%.
