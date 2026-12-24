@@ -38,7 +38,7 @@ and down cancel; funding in one direction adds up. At the highest price (1,000,0
 def Price.new (d : Price) : UInt64 := byteArrayReadU64 d.ix 1
 /-- 0: the longs pay the funding. 1: the shorts pay it. -/
 def Price.side (d : Price) : UInt8 := byteArrayRead d.ix 9
-/-- Funding per coin (`POS_SCALE` contracts), in price units. -/
+/-- Funding per coin (`POS_SCALE` contracts), in index units: 10,000 of them (`K_SCALE`) are one unit of price. -/
 def Price.funding (d : Price) : Nat := (byteArrayReadU64 d.ix 10).toNat
 /-- Slots since the last price. -/
 def Price.dt (d : Price) : Nat := d.c.slot.toNat - d.mkt.before.lastOracleSlot.toNat
@@ -53,17 +53,17 @@ def Price.budget (d : Price) : Nat :=
   let m := d.mkt.before
   let step := if d.dt = 1 ∧ 1 < m.maxMoveBps then m.maxMoveBps.toNat / 2 else m.maxMoveBps.toNat
   m.markPrice.toNat * step / 10000
-/-- The most funding for the time that passed (at most ten times eight hours), at the market's rate. -/
+/-- The most funding for the time that passed (at most ten times eight hours), at the market's rate, in index units. -/
 def Price.fundingCap (d : Price) : Nat :=
   let rate := ((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF).toNat
-  d.mkt.before.markPrice.toNat * (rate * 100 * min d.dt (SLOTS_PER_8H.toNat * 10)) /
+  d.mkt.before.markPrice.toNat * (rate * 100 * min d.dt (SLOTS_PER_8H.toNat * 10) * K_SCALE.toNat) /
     (POS_SCALE.toNat * SLOTS_PER_8H.toNat)
 
-/-- What a long position of one coin wins (negative: loses): the price change, and the funding. -/
+/-- What a long position of one coin wins (negative: loses), in index units: the price change, and the funding. -/
 def Price.gain (d : Price) : Int :=
-  (d.new.toNat : Int) - d.mkt.before.markPrice.toNat + (if d.side = 0 then -(d.funding : Int) else d.funding)
-/-- The same in index units, without the sign. -/
-def Price.step (d : Price) : Nat := d.gain.natAbs * K_SCALE.toNat
+  ((d.new.toNat : Int) - d.mkt.before.markPrice.toNat) * K_SCALE.toNat + (if d.side = 0 then -(d.funding : Int) else d.funding)
+/-- The same without the sign. -/
+def Price.step (d : Price) : Nat := d.gain.natAbs
 /-- The winning side, `oi` contracts on `raw` units: rounded down, and never more than one full step per unit. -/
 def Price.up (d : Price) (oi raw : UInt64) : Nat :=
   if raw = 0 ∨ raw ≤ oi then d.step else oi.toNat * d.step / raw.toNat
@@ -96,7 +96,8 @@ def Price.Allowed (d : Price) : Prop :=
   (if d.empty then d.side = 0 ∧ d.funding = 0
    else Fits d.budget ∧ d.diff ≤ d.budget ∧
      (if m.fundingCfg = 0 then d.side = 0 ∧ d.funding = 0
-      else d.side.toNat ≤ 1 ∧ Fits d.fundingCap ∧ d.funding ≤ min d.fundingCap (d.budget - d.diff))) ∧
+      else d.side.toNat ≤ 1 ∧ Fits (d.budget * K_SCALE.toNat) ∧ Fits d.fundingCap ∧
+        d.funding ≤ min d.fundingCap ((d.budget - d.diff) * K_SCALE.toNat))) ∧
   -- the market does not grow past its size limit by the price alone
   (max m.oiLong.toNat m.oiShort.toNat * d.new.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤
     MAX_MKT_NOTIONAL.toNat ∧

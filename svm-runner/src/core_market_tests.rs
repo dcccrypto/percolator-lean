@@ -44,8 +44,9 @@ fn funding_goes_both_ways() {
     w.trade(without, &ann, &bob, U).unwrap();
     let admin = w.admin.insecure_clone();
     w.prices(&[]);
-    let most = 2_777; // for 200 slots, for one contract
-    for (side, money) in [(0, (100 * U - 2 * most, 100 * U + 2 * most)), (1, (100 * U, 100 * U))] {
+    let most = 27_777_777; // for 200 slots, for one coin, in index units (10,000 to a unit of price)
+    // what is paid rounds up and what is received rounds down, so both ways leave each one unit short
+    for (side, money) in [(0, (100 * U - 5_556, 100 * U + 5_555)), (1, (100 * U - 1, 100 * U - 1))] {
         w.wait(200);
         let price = |w: &World, mkt: Address, funding: u64| {
             ix_update_oracle(w.core, mkt, admin.pubkey(), PRICE, side, funding)
@@ -58,6 +59,32 @@ fn funding_goes_both_ways() {
         assert_eq!((w.money(&ann), w.money(&bob)), money);
         w.check();
     }
+}
+
+/// The smallest rate, on $100: the payer cranks every slot for 100 slots, and the receiver gets what one crank after
+/// 100 slots gives. A slot's funding is a small part of one unit of price.
+#[test]
+fn funding_cranked_every_slot() {
+    let mut w = World::new();
+    let terms = Terms { funding_cfg: 1 << 32, ..w.terms() };
+    let (often, once) = (w.market_with(&terms), w.market_with(&terms));
+    let (ann, bob) = (w.owner(100 * U), w.owner(100 * U));
+    let (cat, dan) = (w.owner(100 * U), w.owner(100 * U));
+    w.trade(often, &ann, &bob, 5 * U).unwrap();
+    w.trade(once, &cat, &dan, 5 * U).unwrap();
+    let admin = w.admin.insecure_clone();
+    w.prices(&[]);
+    let price = |w: &World, mkt: Address, funding: u64| ix_update_oracle(w.core, mkt, admin.pubkey(), PRICE, 0, funding);
+    let start = (w.money(&bob), w.money(&dan));
+    for _ in 0..100 {
+        w.wait(1);
+        w.send(price(&w, often, 1_388), &[&admin]).unwrap(); // all that one slot allows
+    }
+    w.send(price(&w, once, 138_888), &[&admin]).unwrap();
+    w.keeper();
+    // $0.0000139 a coin, 5 coins
+    assert_eq!((w.money(&bob) - start.0, w.money(&dan) - start.1), (69, 69));
+    w.check();
 }
 
 /// Insurance pays a winner before the loser has paid, up to half of it. What the loser and the buffer pay later goes to

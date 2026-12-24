@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace Percolator.Oracle
 
-open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query
+open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query LeanSVM.Verify.DslArith
 
 /-- The limits the adapter was set up with, and the market's staleness limit. -/
 structure CrankLimits where
@@ -104,9 +104,12 @@ the mark when that share of the mark rounds to 0. -/
         let dt := if slot > m.lastSlot then slot - m.lastSlot else 0
         let capped := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
         let delta ← Query.Scalar.ite (capped == 0) (Query.Scalar.pure 0)
-          (Query.Scalar.mulDiv m.mark (most * capped) (POS_SCALE * SLOTS_PER_8H))
-        let cap := if delta < left then delta else left
-        let raw ← Query.Scalar.mulDiv m.mark fundBps BPS_DEN
+          (Query.Scalar.mulDiv m.mark (most * capped * K_SCALE) (POS_SCALE * SLOTS_PER_8H))
+        -- funding goes to Core in index units, `K_SCALE` of them to a price unit
+        let room ← checkedMul left K_SCALE Err.arithmeticOverflow
+        let cap := if delta < room then delta else room
+        -- `fundBps` of the mark: basis points of a price unit are index units
+        let raw ← checkedMul m.mark fundBps Err.arithmeticOverflow
         let f := if raw < cap then raw else cap
         return ⟨mark, if f == 0 then 0 else if m.mark > target then 0 else 1, f⟩)
       (Query.Scalar.pure ⟨mark, 0, 0⟩)

@@ -32,14 +32,15 @@ theorem fall_trans (units : Nat) (a b c : UInt64) : fall units a c ≤ fall unit
 /-- The paying side of one update. -/
 theorem down_most (units oi raw price step gain : Nat) (part : units ≤ raw) (small : raw ≤ MAX_RAW.toNat)
     (notional : oi * price ≤ MAX_MKT_NOTIONAL.toNat * POS_SCALE.toNat) (limit : step ≤ 1500)
-    (within : gain ≤ price * step / 10000) :
-    units * ((oi * (gain * K_SCALE.toNat) + raw - 1) / raw) ≤ MOST := by
-  have first : units * ((oi * (gain * K_SCALE.toNat) + raw - 1) / raw) ≤ oi * (gain * K_SCALE.toNat) + raw - 1 :=
+    (within : gain ≤ price * step / 10000 * K_SCALE.toNat) :
+    units * ((oi * gain + raw - 1) / raw) ≤ MOST := by
+  have first : units * ((oi * gain + raw - 1) / raw) ≤ oi * gain + raw - 1 :=
     Nat.le_trans (Nat.mul_le_mul_right _ part) (Nat.mul_div_le _ _)
-  have moved : gain * 10000 ≤ price * 1500 :=
-    Nat.le_trans ((Nat.le_div_iff_mul_le (by decide)).mp within) (Nat.mul_le_mul_left _ limit)
-  have worth : oi * (gain * K_SCALE.toNat) ≤ oi * price * 1500 := by
-    rw [show K_SCALE.toNat = 10000 from rfl, Nat.mul_assoc]
+  have moved : gain ≤ price * 1500 := by
+    rw [show K_SCALE.toNat = 10000 from rfl] at within
+    exact Nat.le_trans within (Nat.le_trans (Nat.div_mul_le_self _ _) (Nat.mul_le_mul_left _ limit))
+  have worth : oi * gain ≤ oi * price * 1500 := by
+    rw [Nat.mul_assoc]
     exact Nat.mul_le_mul_left _ moved
   have all := Nat.le_trans worth (Nat.mul_le_mul_right 1500 notional)
   rw [show MAX_MKT_NOTIONAL.toNat * POS_SCALE.toNat * 1500 = 150000000000000000000000000 from by decide] at all
@@ -64,15 +65,19 @@ theorem price_fall (d : Price) (ok : d.ok) (limits : Limits d.mkt.before) (side 
     exact absurd part (Nat.not_le.mpr some)
   rw [ite_eq_right open_] at move
   obtain ⟨-, near, funding⟩ := move
-  have pays : d.diff + d.funding ≤ d.budget := by
+  have ten : K_SCALE.toNat = 10000 := rfl
+  have pays : d.diff * 10000 + d.funding ≤ d.budget * 10000 := by
+    rw [ten] at funding
     split at funding
-    · rw [funding.2]
-      exact near
-    · have := Nat.le_trans funding.2.2 (Nat.min_le_right _ _)
+    · have := funding.2
       omega
-  have gain : d.gain.natAbs ≤ d.budget := by
+    · have := Nat.le_trans funding.2.2.2 (Nat.min_le_right _ _)
+      omega
+  have gain : d.gain.natAbs ≤ d.budget * K_SCALE.toNat := by
+    rw [ten]
     refine Nat.le_trans ?_ pays
     unfold Price.gain Price.diff
+    rw [ten]
     split <;> omega
   obtain ⟨step, limit, budget⟩ : ∃ step, step ≤ 1500 ∧ d.budget = d.mkt.before.markPrice.toNat * step / 10000 := by
     have most : d.mkt.before.maxMoveBps.toNat ≤ 1500 := UInt64.le_iff_toNat_le.mp maxMove

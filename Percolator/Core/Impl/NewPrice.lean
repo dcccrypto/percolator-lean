@@ -53,10 +53,13 @@ structure Moved where
     let budget ← Scalar.mulDiv s.old step BPS_DEN
     Scalar.require (diff <= budget) PErr.oracleClamp
     condScalar (s.cfg == 0) (Scalar.require (s.side == 0 && s.funding == 0) PErr.oracleClamp) do
-      let left := budget - diff
+      -- funding is in index units, `K_SCALE` of them to a price unit
+      let most ← checkedMul budget K_SCALE Err.arithmeticOverflow
+      let left := most - diff * K_SCALE
       let dt := now - s.last
       let counted := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
-      let cap ← Scalar.mulDiv s.old (((s.cfg >>> 32) &&& 0xFFFF) * 100 * counted) (POS_SCALE * SLOTS_PER_8H)
+      let cap ← Scalar.mulDiv s.old (((s.cfg >>> 32) &&& 0xFFFF) * 100 * counted * K_SCALE)
+        (POS_SCALE * SLOTS_PER_8H)
       Scalar.require (s.side <= 1 && s.funding <= (if cap < left then cap else left)) PErr.oracleClamp
 
 /-- The index of a side that wins: rounded down, and never more than one full step per unit. -/
@@ -67,20 +70,21 @@ structure Moved where
 @[inline] def down (step oi raw : UInt64) : Query.Scalar UInt64 :=
   condScalar (raw == 0) (Scalar.pure step) (mulDivCeil oi step raw)
 
-/-- Op 4. `gain` is what a long position of one coin wins: the price change, and the funding. -/
+/-- Op 4. `step` is what a long position of one coin wins or loses, in index units: the price change, and the
+funding. -/
 @[inline] def move (s : Seen) (now : UInt64) : Query.Scalar Moved := do
   Scalar.require (now > s.last) PErr.oracleSameSlot
   Scalar.require (s.price > 0 && s.price <= MAX_PRICE) PErr.invalidParams
   let rises := s.price >= s.old
   let diff := if rises then s.price - s.old else s.old - s.price
   withinBudget s now diff
+  let moved ← checkedMul diff K_SCALE Err.arithmeticOverflow
   let largest := if s.oiLong > s.oiShort then s.oiLong else s.oiShort
   Scalar.require ((← mulDivCeil largest s.price POS_SCALE) <= MAX_MKT_NOTIONAL) PErr.oiLimitExceeded
   let shortsPay := s.side != 0
-  let longsWin := if rises == shortsPay then rises else if rises then diff >= s.funding else s.funding > diff
-  let gain := if rises == shortsPay then diff + s.funding
-    else if diff >= s.funding then diff - s.funding else s.funding - diff
-  let step ← checkedMul gain K_SCALE Err.arithmeticOverflow
+  let longsWin := if rises == shortsPay then rises else if rises then moved >= s.funding else s.funding > moved
+  let step := if rises == shortsPay then moved + s.funding
+    else if moved >= s.funding then moved - s.funding else s.funding - moved
   let premium := oraclePremiumPure s.empty s.cfg (now - s.last) s.premium
   condScalar longsWin
     (do

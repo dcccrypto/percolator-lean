@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Percolator.Oracles.Proofs.AdapterCrank
 
+open LeanSVM.Verify.DslArith
 open LeanSVM LeanSVM.Verify LeanSVM.Verify.Query Percolator Percolator.Oracle
 open Percolator.Oracles.Audit.AdapterRecord Percolator.Oracles.Audit.AdapterCrank
 
@@ -148,6 +149,19 @@ theorem seenGrows : SeenGrows := by
       have le : s.seen ≤ r.id := UInt64.not_lt.mp older
       split <;> exact le
 
+/-- A product that fits its word. -/
+theorem mul_fits {a b e : UInt64} (small : a.toNat * b.toNat < 2 ^ 64) : (checkedMul a b e).eval = .ok (a * b) := by
+  show (if _ then _ else _ : Except UInt64 UInt64) = _
+  rw [if_pos small]
+
+theorem mul_nat {a b e r : UInt64} (h : (checkedMul a b e).eval = .ok r) : r.toNat = a.toNat * b.toNat := by
+  change (if _ then _ else _ : Except UInt64 UInt64) = _ at h
+  split at h
+  · rename_i small
+    rw [← Except.ok.inj h, UInt64.toNat_mul]
+    exact Nat.mod_eq_of_lt small
+  · exact nomatch h
+
 /-- What the market's rate allows since the last update. -/
 theorem marketCap {m : CrankMarket} {slot delta : UInt64}
     (hd : (Scalar.ite
@@ -156,9 +170,9 @@ theorem marketCap {m : CrankMarket} {slot delta : UInt64}
         (Scalar.pure 0)
         (Scalar.mulDiv m.mark ((((m.fundCfg >>> 32) &&& 0xFFFF) * 100) *
           (if (if slot > m.lastSlot then slot - m.lastSlot else 0) < SLOTS_PER_8H * 10
-            then (if slot > m.lastSlot then slot - m.lastSlot else 0) else SLOTS_PER_8H * 10))
+            then (if slot > m.lastSlot then slot - m.lastSlot else 0) else SLOTS_PER_8H * 10) * K_SCALE)
           (POS_SCALE * SLOTS_PER_8H))).eval = .ok delta) :
-    delta.toNat = m.mark.toNat * (rateCap m * min (slot.toNat - m.lastSlot.toNat) 720000) /
+    delta.toNat = m.mark.toNat * (rateCap m * min (slot.toNat - m.lastSlot.toNat) 720000 * 10000) /
       72000000000 := by
   have most : (((m.fundCfg >>> 32) &&& 0xFFFF) * 100).toNat = rateCap m := by
     rw [UInt64.toNat_mul, UInt64.toNat_and, show (0xFFFF : UInt64).toNat = 2 ^ 16 - 1 by decide,
@@ -201,7 +215,9 @@ theorem marketCap {m : CrankMarket} {slot delta : UInt64}
       omega
     have prod : rate.toNat * capped.toNat ≤ 6553500 * 720000 :=
       Nat.mul_le_mul rateSmall (by omega)
-    rw [UInt64.toNat_mul, Nat.mod_eq_of_lt (by omega), most, span,
+    rw [UInt64.toNat_mul, UInt64.toNat_mul, show K_SCALE.toNat = 10000 from rfl,
+      Nat.mod_eq_of_lt (show rate.toNat * capped.toNat < 2 ^ 64 by omega),
+      Nat.mod_eq_of_lt (show rate.toNat * capped.toNat * 10000 < 2 ^ 64 by omega), most, span,
       show (POS_SCALE * SLOTS_PER_8H).toNat = 72000000000 by decide] at this
     exact this
   · rw [z] at hd
@@ -334,6 +350,7 @@ theorem steps : Steps := by
     simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at c
     obtain ⟨⟨⟨_, _⟩, ne⟩, _⟩ := c
     obtain ⟨delta, hd, h⟩ := Scalar.eval_ok_bind.mp h
+    obtain ⟨room, hroom, h⟩ := Scalar.eval_ok_bind.mp h
     obtain ⟨raw, hr, h⟩ := Scalar.eval_ok_bind.mp h
     have h := Scalar.eval_ok_pure.mp h
     subst h
@@ -346,17 +363,15 @@ theorem steps : Steps := by
       · rename_i ge
         rw [UInt64.not_lt, UInt64.le_iff_toNat_le] at ge
         omega
-    have amount : (if raw < (if delta < rest then delta else rest) then raw
-        else (if delta < rest then delta else rest)).toNat = funding m target fundBps slot := by
-      have r := mulDiv_ok hr
-      rw [bps] at r
-      rw [least, least, r, marketCap hd, left]
+    have amount : (if raw < (if delta < room then delta else room) then raw
+        else (if delta < room then delta else room)).toNat = funding m target fundBps slot := by
+      rw [least, least, mul_nat hr, marketCap hd, mul_nat hroom, left, show K_SCALE.toNat = 10000 from rfl]
       unfold funding
       rw [ite_eq_right ne]
       omega
     dsimp only
-    generalize (if raw < (if delta < rest then delta else rest) then raw
-        else (if delta < rest then delta else rest)) = f at amount ⊢
+    generalize (if raw < (if delta < room then delta else room) then raw
+        else (if delta < room then delta else room)) = f at amount ⊢
     refine ⟨next, amount, ?_⟩
     rw [← amount]
     by_cases z : f = 0
@@ -563,7 +578,17 @@ theorem step_fits (m : CrankMarket) (target fundBps slot : UInt64) (mark : m.mar
   generalize (if target ≥ m.mark then target - m.mark else m.mark - target) = gap
   generalize (if target ≥ m.mark then m.mark + (if gap < al then gap else al)
     else m.mark - (if gap < al then gap else al)) = next
-  generalize al - (if gap < al then gap else al) = left
+  have leftSmall : (al - (if gap < al then gap else al)).toNat ≤ 1000000000000 := by
+    have under : (if gap < al then gap else al) ≤ al := by
+      split
+      · exact UInt64.le_of_lt ‹_›
+      · exact UInt64.le_refl _
+    have most : al.toNat ≤ 1000000000000 := by
+      rw [hav, bps]
+      exact Nat.div_le_of_le_mul (Nat.le_trans (Nat.mul_le_mul mk eff) (by decide))
+    rw [UInt64.toNat_sub_of_le _ _ under]
+    omega
+  generalize al - (if gap < al then gap else al) = left at leftSmall ⊢
   cases (m.fundCfg != 0 && fundBps > 0 && target != m.mark && left > 0)
   · exact ⟨_, rfl⟩
   have most : (((m.fundCfg >>> 32) &&& 0xFFFF) * 100).toNat ≤ 6553500 := by
@@ -583,28 +608,31 @@ theorem step_fits (m : CrankMarket) (target fundBps slot : UInt64) (mark : m.mar
   generalize (if (if slot > m.lastSlot then slot - m.lastSlot else 0) < SLOTS_PER_8H * 10
     then (if slot > m.lastSlot then slot - m.lastSlot else 0) else SLOTS_PER_8H * 10) = capped' at capped ⊢
   have delta : ∃ delta, (Scalar.ite (capped' == 0) (Scalar.pure 0)
-      (Scalar.mulDiv m.mark (most' * capped') (POS_SCALE * SLOTS_PER_8H))).eval = .ok delta := by
+      (Scalar.mulDiv m.mark (most' * capped' * K_SCALE) (POS_SCALE * SLOTS_PER_8H))).eval = .ok delta := by
     cases (capped' == 0)
     rotate_left
     · exact ⟨0, rfl⟩
-    have prod : (most' * capped').toNat ≤ 6553500 * 720000 := by
-      rw [UInt64.toNat_mul]
-      exact Nat.le_trans (Nat.mod_le _ _) (Nat.mul_le_mul most capped)
-    obtain ⟨r, hr, _⟩ := mulDiv_fits (a := m.mark) (b := most' * capped') (d := POS_SCALE * SLOTS_PER_8H)
+    have prod : (most' * capped' * K_SCALE).toNat ≤ 6553500 * 720000 * 10000 := by
+      rw [UInt64.toNat_mul, UInt64.toNat_mul]
+      exact Nat.le_trans (Nat.mod_le _ _)
+        (Nat.mul_le_mul (Nat.le_trans (Nat.mod_le _ _) (Nat.mul_le_mul most capped)) (Nat.le_refl 10000))
+    obtain ⟨r, hr, _⟩ := mulDiv_fits (a := m.mark) (b := most' * capped' * K_SCALE) (d := POS_SCALE * SLOTS_PER_8H)
       (by decide) (by
         rw [show (POS_SCALE * SLOTS_PER_8H).toNat = 72000000000 by decide]
         have := Nat.mul_le_mul mk prod
         omega)
     exact ⟨r, hr⟩
   obtain ⟨delta, hd⟩ := delta
-  obtain ⟨raw, hraw, _⟩ := mulDiv_fits (a := m.mark) (b := fundBps) (d := BPS_DEN) (by decide) (by
-    rw [bps]
-    have := Nat.mul_le_mul mk rate
-    omega)
+  have room : (checkedMul left K_SCALE Err.arithmeticOverflow).eval = .ok (left * K_SCALE) :=
+    mul_fits (Nat.lt_of_le_of_lt (Nat.mul_le_mul leftSmall (Nat.le_refl 10000)) (by decide))
+  have raw : (checkedMul m.mark fundBps Err.arithmeticOverflow).eval = .ok (m.mark * fundBps) :=
+    mul_fits (Nat.lt_of_le_of_lt (Nat.mul_le_mul mk rate) (by decide))
   change ∃ u, (Scalar.bind _ _).eval = .ok u
   refine Exists.imp (fun u h => Scalar.eval_ok_bind.mpr ⟨_, hd, h⟩) ?_
   change ∃ u, (Scalar.bind _ _).eval = .ok u
-  refine Exists.imp (fun u h => Scalar.eval_ok_bind.mpr ⟨_, hraw, h⟩) ?_
+  refine Exists.imp (fun u h => Scalar.eval_ok_bind.mpr ⟨_, room, h⟩) ?_
+  change ∃ u, (Scalar.bind _ _).eval = .ok u
+  refine Exists.imp (fun u h => Scalar.eval_ok_bind.mpr ⟨_, raw, h⟩) ?_
   exact ⟨_, rfl⟩
 
 theorem base_ok {base : Side} {pyth : Bool} {a : Average} {lim : CrankLimits} {now : Now} {p : UInt64}
