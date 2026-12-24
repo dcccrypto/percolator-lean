@@ -1,10 +1,10 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-feedrelay e2e: RPC http://127.0.0.1:19641 core Anz8VeX6xY4hQbWVWpQm7ESNZygwu9pY5jLRb9Hc2ZUE dex FogqybJ7Vv3wxJDRDqkSsbyvuUkgb5JjoJ7fEEEfJBqi adapter F8iCcUJtfDQ8HrJFSxb8HrrZmDvm3zouNLiwNjgg5paG relay HwZyRZz4RG6Ts1DVhczu9qFWAuZ32QCKkN4ZxwHV68Aj
+feedrelay e2e: RPC http://127.0.0.1:19641 core EVPsC3D35AzRLgLUKNXuxfan7Z1kLGDW6FCEozP7xike dex 5R8sGESmQ9F49JGYHRnsCtaJBbdXGU3gFEc5xZnXKPQM adapter 6HwampwpwzqYRywdd5QMUWxSGe3a5qoe5JkKzW2tLFCn relay 93TNXzVLBQ1mLjWy6CMxG1PsDZrYsxrJLTcbNP5zqP2R
 ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
-ok   C0.relay-elf-hash: relay ELF under test sha256 38fb0d8827ba2b301eb6ce40ce97d764aae26eeb0d84669713c13ab78860d6f6 (53152 B, /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_feed_relay.so); on-chain programdata ==
+ok   C0.relay-elf-hash: relay ELF under test sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B, /Users/khubair/leanmig/lanes/feedrelay-checker/wt/companions/build/percolator_feed_relay.so); on-chain programdata ==
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
 ok   ID0.init-root-not-upgrade-authority: a stranger signs InitRoot as 'authority' (would make the stranger the registrar of every source): refused with 980 (want 980)
-ok   ID0.init-root: InitRoot by the upgrade authority landed: root EgJdDnG4KA7UQtsZFw9iQRSgTunv6wSCWrU51ppD96Tf owner HwZyRZz4…, registrar / push program / per-type owners pinned, 0 entries
+ok   ID0.init-root: InitRoot by the upgrade authority landed: root FeioXh5VG28iJ5XxyoYEMq6q4yGtakdpQZ9q6hW3gPfn owner 93TNXzVL…, registrar / push program / per-type owners pinned, 0 entries
 ok   ID0.init-root-twice: a second InitRoot (root is final): refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
 ok   F1.bad-source-type: sourceType 4 is not an oracle type (1 Pyth, 2 Chainlink, 3 Switchboard): refused with 963 (want 963)
@@ -13,7 +13,7 @@ ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
 ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 2: Provided owner is not allowed: 7 log messages:
 P (want any)
-ok   F2.init: cfg 91ho8LshZ3uUkFCdtQ2KxgqoFMJ2rgFZgLeMj5fZ4XmN feed BHN2oUV1YNr8SbXEVALvzHEAHqHSbbPoZGiaacYtJfYC: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
+ok   F2.init: cfg GyfSjSK6so2ZeCiyj5njTqkjq4DKaPTj32Q6qvXP1ptB feed zeBjyK83dqsTpNDwJRh5aqrnMowmbp284iKRWf7FwTb: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
 ok   F2.reinit-refused: second InitRelay refused; cfg unchanged
 ok   ID1.register-not-registrar: a stranger registers a fresh, valid push-oracle source: refused with 974 (want 974)
 ok   ID2.pyth-keypair-not-registrable: RegisterSource of a Pyth account that is not the push-oracle PDA of its feed id: refused with 979 (want 979)
@@ -35,10 +35,10 @@ ok   ID5.retire: registrar retired entry 1 (Pyth): landed
 ok   ID5.push-after-retire: Push on a retired source: refused with 977 (want 977)
 ok   ID5.re-register-refused: registering the retired account again (retirement is final): refused with 975 (want 975)
 ok   ID6.fake-root-refused: Push with a client-made program-owned account as the root: refused with 975 (want 975)
-ok   F3.adapter-pins-our-feed: adapter ExD25u3Stkxw1kEmSNRCduxJLyKsyJLLbmvRpHTHPTm2: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
+ok   F3.adapter-pins-our-feed: adapter 4Q5wGDS4HW47CHoWH5FbyxJZsdpMxrYL4hwcikLHGRAL: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
 ok   F3.crank-before-push: adapter crank on a FEED nobody has pushed yet: refused with 300 (want any)
-ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 225; pushCount 1
-ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 226
+ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 196; pushCount 1
+ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 197
 ok   P3.wrong-source-account: Push with a different Pyth account (price 150): Toly's parseOracleFeed pins the account key: refused with 302 (want 302)
 ok   P3.wrong-feed-account: Push writing another relay's FEED through this cfg: refused with 966 (want 966)
 ok   P3.init-wrong-feed-id: InitRelay pinning the BTC feed id on an account that carries the ETH feed id: refused with 305 (want 305)
@@ -68,15 +68,15 @@ ok   U4.conservation-end: SPL 3685000000 == V 3685000000 == C+I+R+F+B 3685000000
 ok   FR-NO1.flat-nothing-owed-lands: rate 0, carry 0, flat source, 11 slots after the last update: crank landed (want landed: nothing is owed, so the no-op hold does not apply), sent 0
 ok   FR-NO2.flat-paying-crank-lands: rate 0.95 cap, flat source, 11 slots after the last update: crank landed (want landed and paying: the no-op hold is only for a crank that pays 0), sent 145
 ok   FR-NO3.moving-zero-pay-crank-lands: $0.40 0.5%/8h, carry 0 (< 1 unit 72000000000), source +10 atoms (H 200): crank landed, dt 8, mark 400000 -> 400010, sent 0 (want landed, mark +10, sent 0: the no-op hold is only for a flat crank)
-ok   FR-S1.init-mode1: relay cfg BYay6Bts… mode 1 bound to market 3uetNCdw… (id 8); market.oracleAuth == PDA["frly", cfg] 9DdFxY4V…
+ok   FR-S1.init-mode1: relay cfg 4iEMf2Lk… mode 1 bound to market 99ibQZ9X… (id 8); market.oracleAuth == PDA["frly", cfg] EjQ644oQ…
 ok   FR-S1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
 ok   FR-S1.premium-built: open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 273 (E6, 100 = 1 bps)
-ok   FR-S1.M1-size-exact: dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium 273, mult 10000, carry in 21100000000); price unchanged 100000000; 0 held attempt(s) before it landed
-ok   FR-S1.K0-carry-exact: carry out 27700000000 == formula 27700000000; direction byte 0
+ok   FR-S1.M1-size-exact: dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium 273, mult 10000, carry in 34200000000); price unchanged 100000000; 0 held attempt(s) before it landed
+ok   FR-S1.K0-carry-exact: carry out 40800000000 == formula 40800000000; direction byte 0
 ok   FR-S1.S-sign-and-money: longs pay: Core K-index net funding -2 -> -12 (Δ -10, want -10); long equity -100, short equity +100 (qty 10000000: want ∓100 = qty·fundE6/1e6)
 ok   FR-S1.conserved-between-sides: long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it
 ok   FR-S1.conservation: SPL 7685000000 == V 7685000000 == C+I+R+F+B 7685000000
-ok   FR-S2.init-mode1: relay cfg 89TDXcRJ… mode 1 bound to market 85MFNmRq… (id 9); market.oracleAuth == PDA["frly", cfg] 7mxScbHY…
+ok   FR-S2.init-mode1: relay cfg 5QyQeUw8… mode 1 bound to market C4xmkhaN… (id 9); market.oracleAuth == PDA["frly", cfg] 6BwHWFtz…
 ok   FR-S2.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
 ok   FR-S2.premium-built: open 10000000 at exec 99960000 vs mark 100000000: Core premiumEwma -273 (E6, 100 = 1 bps)
 ok   FR-S2.M1-size-exact: dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium -273, mult 10000, carry in 34200000000); price unchanged 100000000; 0 held attempt(s) before it landed
@@ -84,7 +84,7 @@ ok   FR-S2.K0-carry-exact: carry out 40800000000 == formula 40800000000; directi
 ok   FR-S2.S-sign-and-money: shorts pay: Core K-index net funding 2 -> 12 (Δ 10, want 10); long equity +100, short equity -100 (qty 10000000: want ∓100 = qty·fundE6/1e6)
 ok   FR-S2.conserved-between-sides: long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it
 ok   FR-S2.conservation: SPL 8685000000 == V 8685000000 == C+I+R+F+B 8685000000
-ok   FR-D1.init-mode1: relay cfg DVVUAFt4… mode 1 bound to market 2AnBAGFy… (id 10); market.oracleAuth == PDA["frly", cfg] FUKS4YSW…
+ok   FR-D1.init-mode1: relay cfg 3YHnL8aS… mode 1 bound to market CpTCZcFb… (id 10); market.oracleAuth == PDA["frly", cfg] 76gsJDri…
 ok   FR-D1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
 ok   FR-D1.premium-built: open 10000000 at exec 100010000 vs mark 100000000: Core premiumEwma 67 (E6, 100 = 1 bps)
 ok   FR-D1.M1-size-exact: dt 42 slots: relay sent fundE6 0 == formula 0 (rate 0 E6/8h from premium 67, mult 10000, carry in 0); price unchanged 100000000; 0 held attempt(s) before it landed
@@ -93,7 +93,7 @@ ok   FR-D1.D1-no-funding: fundE6 0; Core net funding unchanged (0 -> 0); long/sh
 ok   FR-D1.conservation: SPL 9685000000 == V 9685000000 == C+I+R+F+B 9685000000
 ok   FR-B1.base-interest: premium 0, baseIntE6 50: dt 41, fundE6 2 == formula 2; longs paid (net funding Δ -2)
 ok   FR-H1.crank-halted: Crank while halted: no CPI, Core's mark is not touched: refused with 961 (want 961)
-ok   FR-H1.core-untouched: lastOracleSlot still 627
+ok   FR-H1.core-untouched: lastOracleSlot still 597
 ok   FR-H1.unhalt-resumes: after unhalt Crank lands again (0 no-op attempt(s) held first)
 ok   FR-R1.push-on-mode1: Push (mode-0 op) on a mode-1 cfg: refused with 970 (want 970)
 ok   FR-R2.crank-on-mode0: Crank on a mode-0 cfg: refused with 970 (want 970)
@@ -101,14 +101,14 @@ ok   FR-R3.wrong-relay-pda: Crank with a PDA derived from another cfg: refused w
 ok   FR-R4.wrong-market: Crank pointed at another market: refused with 969 (want 969)
 ok   FR-R5.non-guardian-halt-mode1: stranger halts the mode-1 relay: refused with 962 (want 962)
 ok   ID7.mode1-crank-after-retire: Crank after the registrar retired the source (entry 8; retire landed): refused with 977 (want 977)
-ok   ID7.core-untouched: lastOracleSlot still 630
+ok   ID7.core-untouched: lastOracleSlot still 600
 ok   ID7.mode1-fake-root: Crank with the FEED account passed as the root: refused with 975 (want 975)
 ok   FR-I1.market-not-bound-to-pda: market.oracleAuth is a foreign key, not PDA["frly", cfg]: refused with 967 (want 967)
-ok   FR-C1.init-mode1: relay cfg 5GbGWXXC… mode 1 bound to market C8w5mBBP… (id 12); market.oracleAuth == PDA["frly", cfg] BXopMpdv…
+ok   FR-C1.init-mode1: relay cfg 7HmgTjki… mode 1 bound to market FJE2Uh6d… (id 12); market.oracleAuth == PDA["frly", cfg] 6h8XmHs1…
 ok   FR-C1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
 ok   FR-C1.premium-built: open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 273 (E6, 100 = 1 bps)
-ok   FR-C1.M1-size-exact: dt 44 slots: relay sent fundE6 6 == formula 6 (rate 100 E6/8h from premium 273, mult 1000000, carry in 44000000000); price unchanged 100000000; 1 held attempt(s) before it landed
-ok   FR-C1.K0-carry-exact: carry out 52000000000 == formula 52000000000; direction byte 0
+ok   FR-C1.M1-size-exact: dt 44 slots: relay sent fundE6 6 == formula 6 (rate 100 E6/8h from premium 273, mult 1000000, carry in 54000000000); price unchanged 100000000; 1 held attempt(s) before it landed
+ok   FR-C1.K0-carry-exact: carry out 62000000000 == formula 62000000000; direction byte 0
 ok   FR-C1.S-sign-and-money: longs pay: Core K-index net funding -3 -> -9 (Δ -6, want -6); long equity -60, short equity +60 (qty 10000000: want ∓60 = qty·fundE6/1e6)
 ok   FR-C1.conserved-between-sides: long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it
 ok   FR-C1.conservation: SPL 11685000000 == V 11685000000 == C+I+R+F+B 11685000000
@@ -149,9 +149,9 @@ ok   RSV2.price-leaves-room: landed at dt 1 (1 tries, half clamp 20010): mark 10
 ok   RSV2.conservation: SPL 26685000000 == V 26685000000 == C+I+R+F+B 26685000000
 ok   RSV3.mark-keeps-moving: dt 301: Core's per-update cap 41805 > the whole clamp 20000, owed 27397 > half the clamp; the mark moved 10000 == maxAllowed - reserve 10000 (reserve capped at maxAllowed/2 = 10000) >= half the clamp 10000; fundE6 sent 10000 == 10000
 ok   RSV3.conservation: SPL 27685000000 == V 27685000000 == C+I+R+F+B 27685000000
-ok   FR-K1.per-slot-cranks-collect-formula: 87 slots of every-slot cranks (12 landed, 30 no-op attempts refused) at 100 E6/8h: collected 12 atoms/unit == floor(formula) 12; carry 6000000000 == formula remainder (the reviewed ELF collected 0)
+ok   FR-K1.per-slot-cranks-collect-formula: 88 slots of every-slot cranks (12 landed, 32 no-op attempts refused) at 100 E6/8h: collected 12 atoms/unit == floor(formula) 12; carry 16000000000 == formula remainder (the reviewed ELF collected 0)
 ok   FR-K1.chunked-collects-formula: one crank after 89 slots: collected 12 == floor(formula) 12; per-slot total == chunked total for equal spans
-ok   FR-CAD1.collects-formula: RISK-A $0.50 0.5%/8h cap 1%/8h: 12 cranks tried every 11 slot(s), minFundDt 10: 4 landed, 8 held, longest landed gap 34 slots; collected 4 == floor(formula over 124 slots) 4, carry 22006200000 == remainder 22006200000
+ok   FR-CAD1.collects-formula: RISK-A $0.50 0.5%/8h cap 1%/8h: 12 cranks tried every 11 slot(s), minFundDt 10: 4 landed, 8 held, longest landed gap 34 slots; collected 4 == floor(formula over 122 slots) 4, carry 17006100000 == remainder 17006100000
 ok   FR-CAD1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds 
 ok   FR-CAD1.conservation: SPL 30685000000 == V 30685000000 == C+I+R+F+B 30685000000
 ok   FR-CAD2.collects-formula: r1 example $5 at the 1%/8h cap: 24 cranks tried every 2 slot(s), minFundDt 1: 3 landed, 21 held, longest landed gap 36 slots; collected 31 == floor(formula over 46 slots) 31, carry 68004600000 == remainder 68004600000
@@ -201,13 +201,13 @@ ok   FR-H2.wind-down-not-yet: Op 14 before the oracle is maxStaleness 40 old: re
 ok   FR-H2.open-refused-stale: open on the stale mode-1 market (Core oracleStale 106): refused with 106 (want 106)
 ok   FR-H2.reduce-only-close-works: mode-1 close of 4_000_000 landed on the stale halted market: OI 6000000/6000000
 ok   FR-H2.wind-down-permissionless: Op 14 landed once age > maxStaleness: WindDown
-ok   FR-NA1.winddown-crank-holds-bundle-closes: bundled [crank, close 1_000_000] on the WindDown market: tx succeeded; EVT_HOLD 0x0, 0x0, 0x0, 0x1 (want target 0 + status != Active); OI 6000000 -> 5000000; oracle slot 3140 -> 3140; crankCount 2 -> 2
+ok   FR-NA1.winddown-crank-holds-bundle-closes: bundled [crank, close 1_000_000] on the WindDown market: tx succeeded; EVT_HOLD 0x0, 0x0, 0x0, 0x1 (want target 0 + status != Active); OI 6000000 -> 5000000; oracle slot 3109 -> 3109; crankCount 2 -> 2
 ok   FR-H2.conservation: SPL 42685000000 == V 42685000000 == C+I+R+F+B 42685000000
-ok   FR-L1.init-mode1: relay cfg FU8F9Goh… mode 1 bound to market HSPy3t57… (id 48); market.oracleAuth == PDA["frly", cfg] 3AehaKZx…
+ok   FR-L1.init-mode1: relay cfg A2PBFft4… mode 1 bound to market 38qfWzyM… (id 48); market.oracleAuth == PDA["frly", cfg] GNw9bTeE…
 ok   FR-L1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
-ok   FR-L1.premium-built: open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 214 (E6, 100 = 1 bps)
-ok   FR-L1.M1-size-exact: dt 42 slots: relay sent fundE6 4 == formula 4 (rate 76 E6/8h from premium 214, mult 10000, carry in 4200000000); price unchanged 100000000; 0 held attempt(s) before it landed
-ok   FR-L1.K0-carry-exact: carry out 35400000000 == formula 35400000000; direction byte 0
+ok   FR-L1.premium-built: open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 206 (E6, 100 = 1 bps)
+ok   FR-L1.M1-size-exact: dt 42 slots: relay sent fundE6 4 == formula 4 (rate 73 E6/8h from premium 206, mult 10000, carry in 24100000000); price unchanged 100000000; 0 held attempt(s) before it landed
+ok   FR-L1.K0-carry-exact: carry out 42700000000 == formula 42700000000; direction byte 0
 ok   FR-L1.S-sign-and-money: longs pay: Core K-index net funding -3 -> -7 (Δ -4, want -4); long equity -40, short equity +40 (qty 10000000: want ∓40 = qty·fundE6/1e6)
 ok   FR-L1.conserved-between-sides: long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it
 ok   FR-L1.conservation: SPL 43685000000 == V 43685000000 == C+I+R+F+B 43685000000
@@ -215,11 +215,11 @@ ok   FR-K2.carry-direction: 6 longs-pay and 5 shorts-pay cranks, every fundE6 / 
 ok   FR-K2.conservation: SPL 44685000000 == V 44685000000 == C+I+R+F+B 44685000000
 ok   FR-HT1.halved-tracking-held: held at dt 1 (target 100030000 is 30000 >= the half-clamp room 20000 away), market untouched; EWMA 0 -> 0 on the hold (want unchanged, alpha 0); landed at dt 2: mark 100000000 -> 100030000 (want 100030000: target 100030000, full clamp 50000)
 ok   FR-HT1.conservation: SPL 45685000000 == V 45685000000 == C+I+R+F+B 45685000000
-ok   FR-EW1.halved-tracking-held: held at dt 1 (target 100030000 is 30000 >= the half-clamp room 20000 away), market untouched; EWMA 100000000 -> 100030000 on the hold (want 100030000, tag 3399 == slot + 1); landed at dt 2: mark 100000000 -> 100045000 (want 100045000: target 100045000, full clamp 50000)
+ok   FR-EW1.halved-tracking-held: held at dt 1 (target 100030000 is 30000 >= the half-clamp room 20000 away), market untouched; EWMA 100000000 -> 100030000 on the hold (want 100030000, tag 3372 == slot + 1); landed at dt 2: mark 100000000 -> 100045000 (want 100045000: target 100045000, full clamp 50000)
 ok   FR-EW1.conservation: SPL 46685000000 == V 46685000000 == C+I+R+F+B 46685000000
 ok   FR-HT0.empty-snaps-at-dt1: empty market: landed at dt 1 and Core snapped the mark 100000000 -> 100300000 (want the source 100300000: an empty market is never held as halved)
 ok   FR-HT0.conservation: SPL 46685000000 == V 46685000000 == C+I+R+F+B 46685000000
-ok   FR-EW2.once-per-slot: [crank, crank] in one transaction: landed; crankCount +1 (want +1: the second is held), EWMA 100000000 -> 100020000 == one blend 100020000 (two would be 100030000), mark 100020000, tag 3413 == slot 3412 + 1
+ok   FR-EW2.once-per-slot: [crank, crank] in one transaction: landed; crankCount +1 (want +1: the second is held), EWMA 100000000 -> 100020000 == one blend 100020000 (two would be 100030000), mark 100020000, tag 3386 == slot 3385 + 1
 ok   FR-B2.cap0-noop-lands: capHold 0 (Core's cap over holdSlots 30 pays no unit), flat source, funding owed (fraction): crank landed at dt 7 in [minFundDt 5, holdSlots) (r7 ELF: held, tooSoon 971, until holdSlots)
 ok   FR-E1.ewma-smooths-source: source 104.00 -> EWMA 100000000 -> 102000000 (50% of the gap, Toly's ewmaBlendU64); empty market: Core snaps the mark to 102000000
 ok   FR-E1.outlier-clamp: source 130.00 (+27%): spike clamped by ewmaMaxDevBps 500 around the EWMA (102 -> 107.10), then blended 50%: EWMA 104550000 (want 104550000)

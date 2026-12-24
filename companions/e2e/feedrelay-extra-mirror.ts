@@ -57,7 +57,7 @@ export function crankX(c: Cfg, mk: Mkt, rawP: bigint, conf: bigint, maxConfBps: 
     const isEmpty = mk.oiL === 0n && mk.oiS === 0n && mk.rL === 0n && mk.rS === 0n;
     const dt = cur > last ? cur - last : 0n;
     const halved = cur === w(last + 1n) && rawMaxMove > 1n;
-    const maxAllowed = mulDiv(oldP, halved ? rawMaxMove >> 1n : rawMaxMove, BPS);
+    const maxAllowed = mulDiv(oldP, rawMaxMove, halved ? 2n * BPS : BPS);
     const mf = ((fc >> 32n) & 0xFFFFn) * 100n;
     const dtCap = dt < (m === "L2552MUL1" ? DT_MUT : DT_MAX) ? dt : DT_MAX;
     const pCap = dtCap === 0n ? 0n : mulDiv(oldP, w(mf * dtCap), FUND_DEN);

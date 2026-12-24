@@ -1,16 +1,16 @@
-===========================================================================
+==============================================================================
 Recover the intermediate account's ephemeral keypair file with
 `solana-keygen recover` and the following 12-word seed phrase:
-===========================================================================
-march taste crater occur pair frog crisp kidney glow return express special
-===========================================================================
+==============================================================================
+train maze glimpse leopard barrel day arrange have interest slush shrug meadow
+==============================================================================
 To resume a deploy, pass the recovered keypair as the
 [BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
 Or to recover the account's lamports, use:
-===========================================================================
-solana program close CFi3KH9APmUVq7rxX7UBjTTrRytcAJC6rVcA5TkKB5Hb
-===========================================================================
-Program Id: 2Eozjq12Asx4ZzP1gCmoxBdj2XsdeNS7mGioe9G8uKj4
+==============================================================================
+solana program close H7wqiuPiQ3RNbMZKi8KWguxTzS4D5SF7EriSRiFgznCH
+==============================================================================
+Program Id: 4JVPUVGwpkR4kaBEKEigJysm4j66bJvVxHauzFQp8FEW
 
-Signature: 5DcYoHujXJDd5v29ZsU4EBob36rT9GKmFXAvqBw2gbwkZK7bFhsZ4XBwrv9ojqpBExmXYFLCqo4QQ5MKVndzjpCC
+Signature: 2Wv5fRKNQuFD9M4pEePN8jxrQ3CdAJSWZNq3SWoEWdbdiDr1TwBBPJao2egmuSLSW9zY5r4L7wc84s9p2m9UnH3P
 

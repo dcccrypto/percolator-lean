@@ -21,3 +21,7 @@ All numbers are for SOL at $58, a funding cap of 5 bps per 8 hours, over 1,800 s
    jumping 6 bp between cranks (limit 100 bps), every-slot cranks pay 0 of 725 units and cranks every 30 slots pay 720. With a steady source they pay 720 and 712.
 4. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
 5. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
+6. **Premium funding on a FeedRelay market** (`mult` above 0). Core rounds the stored premium down on every price update, so each update takes off at least one unit
+   (a millionth of the price), however short the gap. With `decaySlots` 9,000, a premium of 500 units is gone after 500 updates in a row, and is still 442 after
+   900 slots with an update every 60 slots. Updates in every slot therefore lower premium funding. A crank that the relay holds is not an update.
+   (Computed from `oraclePremium` in Core, not pinned by a test.) The oracle_adapter does not use the premium.

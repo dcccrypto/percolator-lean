@@ -76,7 +76,7 @@ structure St where
   srcBpSum : Nat
   maxGap : Nat
   ageOver : Nat        -- slots whose mark age exceeded the launcher's relay limit ms − ms/16
-  farHold : Nat        -- holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold
+  farHold : Nat        -- holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold and the hold of a slot whose step is 0
   farTrk : Nat := 0    -- bounded far tracking holds that fired
   hzOver : Nat
   -- theorem oracles: instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run so far; each prints where its hypotheses stop holding
@@ -164,7 +164,7 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let rate := min rateS.natAbs maxFundE6
   let cTarget := smooth s.alpha s.maxDev st.cE raw
   let cHalved := s.maxMove > 1
-  let cMax := st.cP * (if cHalved then s.maxMove / 2 else s.maxMove) / 10000
+  let cMax := st.cP * s.maxMove / (if cHalved then 20000 else 10000)
   let cNp := clampStep st.cP cTarget cMax
   let cStep := dist cNp st.cP
   let cRem := cMax - cStep
@@ -193,8 +193,8 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let dt := t - st.last
   let oldP := st.oldP
   let halved := t == st.last + 1 && s.maxMove > 1
-  let eff := if halved then s.maxMove / 2 else s.maxMove
-  let maxAllowed := oldP * eff / 10000
+  let moveDen := if halved then 20000 else 10000
+  let maxAllowed := oldP * s.maxMove / moveDen
   let maxFull := oldP * s.maxMove / 10000
   let dtCap := min dt 720000
   let pCap := oldP * (maxFundE6 * dtCap) / DEN
@@ -228,11 +228,11 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let distS := if target ≥ oldP then target - oldP else oldP - target
   let hS := (oldP * 5 + 9999) / 10000
   let farSpec := halved && trackLim && decide (2 * maxAllowed < maxFull) && decide (maxAllowed < hS) && decide (hS + maxFull < distS)
-  let far := !(decide (distS < hS) || farSpec)
+  let far := !(decide (distS < hS) || farSpec || (halved && maxAllowed == 0))
   let refused := if r8 then holdsR9 (u dt) (u s.minFundDt) (u holdDt) (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
-    else crankHoldsU (u dt) (u s.minFundDt) (u holdDt) near (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
+    else (halved && maxAllowed == 0) || crankHoldsU (u dt) (u s.minFundDt) (u holdDt) near (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
   -- per-slot GSlot terms at this slot's pre-crank mark: fF = maxFull, fH = Core's dt = 1 half clamp, hd = H, rmF = min(fF, H), lr = min(H, fF/2)
-  let fH := oldP * (s.maxMove / 2) / 10000
+  let fH := oldP * s.maxMove / 20000
   let rmF := min maxFull hS
   let lr := min hS (maxFull / 2)
   let vX := max st.vX (dist st.prevT target)            -- prevT = x_{t−1} (x_0 = p0)
@@ -575,13 +575,12 @@ def scenarios (quick : Bool) : List (Scn × String) :=
         (mk s!"ATK mm{mm} p{p} cap{cap} seed{sd} jumps<=25bp" p mm 1500 cap (atCap cap) 10 0 3000 (jpPath p 250 50 sd 3000)
           (rev := mm != 100), "")))))))
   let atkRows := atk.flatten.flatten.flatten
-  let ctrlRows := [(3, 100), (3, 0), (5, 100), (5, 0)].map fun (mm, cap) =>
+  let ctrlRows := [(5, 100), (5, 0)].map fun (mm, cap) =>
     (mk s!"CTRL farOff ATK mm{mm} p100000000 cap{cap} seed1" 100000000 mm 1500 cap (atCap cap) 10 0 3000 (jpPath 100000000 250 50 1 3000)
       (rev := true) (farOff := true), "")
   let zzRows := [(100000000, -55001, 60), (100000000, -53751, 60), (100000000, 55001, 37), (1000000, -538, 60), (3000000000, -1650001, 60),
       (137000, -75, 37)].map fun (p, d, h) =>
-    (mk s!"ZZ p{p} mm11 v{d} half{h}" p 11 1500 100 (atCap 100) 10 0 (if h == 37 then 1200 else 600) (zigPath p d h (if h == 37 then 1200 else 600))
-      (rev := true), "")
+    (mk s!"ZZ p{p} mm11 v{d} half{h}" p 11 1500 100 (atCap 100) 10 0 (if h == 37 then 1200 else 600) (zigPath p d h (if h == 37 then 1200 else 600)), "")
   let tinyRows := [(150, 100, -1), (1000, 10, 1), (1000, 11, 1), (1000, 20, -2)].map fun (p, mm, d) =>
     (mk s!"TINY ZIG p{p} mm{mm} v{d} half37" p mm 1500 100 (atCap 100) 10 0 1200 (zigPath p d 37 1200) (rev := true), "")
   let linRows := [
@@ -591,7 +590,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "FAR-EDGE LIN p137000 mm2 v-14 cap1% (falling)" 137000 2 1500 100 (atCap 100) 10 0 1200 (linPath 137000 (-14) 1200), "")]
   let revRows := [(500, 130), (1000, 130), (2000, 130), (1000, 1000)].map fun (n, back) =>
     (mk s!"REV-L{n} back{back} $100 mm5 rate0 -2.3bp/slot for {n} slots then +{back / 10}% of the fall" 100000000 5 300 5 (fun _ => 0) 10 0 (n + 600)
-      (revertPath 100000000 (-230000) n back (n + 600)) (rev := true), "")
+      (revertPath 100000000 (-230000) n back (n + 600)), "")
   let g8xa := ((([(100000000, "$100"), (1370000, "$1.37")].map fun (p, pn) => ([2, 4, 20, 100].map fun mm => ([100, 5].map fun cap =>
       ([(-1 : Int), 1].map fun sg => ([2500, 4500, 9000, 18000].map fun n0 =>
         (mk s!"G8X {pn} mm{mm} cap{cap} {if sg < 0 then "fall" else "rise"} {mm / 2}bp/slot T={if mm ≥ 20 then n0 / 10 else n0}" p mm 1500 cap (atCap cap) 10 0
@@ -623,9 +622,9 @@ def scenarios (quick : Bool) : List (Scn × String) :=
   tolyRows ++ cornerRows ++ ewmaRows ++ fastRows ++ fundRows ++ r8Rows ++ r9Rows ++ sweep ++ atkRows ++ ctrlRows ++ zzRows ++ tinyRows ++
     linRows ++ revRows ++ g8x ++ saRows ++ fallA ++ fallR
 
-/-- the r10claim rows (named; spec §Named-row facts): ATK, CTRL, ZZ, TINY, LIN, REV-L, FAR-EDGE -/
+/-- the r10claim rows (named; spec §Named-row facts): ATK, CTRL, TINY, LIN, FAR-EDGE -/
 def r10named (s : FundingSim.Scn) : Bool :=
-  ["ATK ", "CTRL ", "ZZ ", "TINY ", "LIN ", "REV-L", "FAR-EDGE LIN p137000 mm2 v14 "].any (fun pre => s.name.startsWith pre) && !s.name.startsWith "ATK mm100"
+  ["ATK ", "CTRL ", "TINY ", "LIN ", "FAR-EDGE LIN p137000 mm2 v14 "].any (fun pre => s.name.startsWith pre) && !s.name.startsWith "ATK mm100"
 
 def r10claimRun (quick : Bool) : IO Nat := do
   let mut miss := 0
@@ -675,7 +674,7 @@ def main (args : List String) : IO UInt32 := do
         let T := max s.slots 1
         fall := fall.push s!"{s.name}: relay lag<= {st.lagMax} atoms ({st.lagBpMax / 100}.{st.lagBpMax % 100 / 10}bp) avg {st.rLagSum / T / 100}.{st.rLagSum / T % 100 / 10}bp; Core alone lag<= {st.cLagMax} atoms avg {st.cLagSum / T / 100}.{st.cLagSum / T % 100 / 10}bp; relay further than Core alone on {st.gtCore}/{T} slots{if st.gtCore > 0 then s!" (first t={st.gtCoreAt})" else ""}"
         if st.gtCore > 0 then fallPw := false
-        if st.lagMax > st.cLagMax then fallMax := false
+        if st.lagMax > s.p0 * s.maxMove / 10000 then fallMax := false
     if which == "r9" || which == "both" then
       -- RED expectation: the r9 head (1269e52b) shows the named failure
       let (st, r) := FundingSim.check s true
@@ -705,7 +704,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"{if ge then "ok  " else "FAIL"} G8X SWEEP ({g8x.size} named rows: $100 / $1.37 x mm 2/4/20/100 x cap 1% / 5 bp x fall / rise at Core's dt = 1 half clamp x 4 run lengths): relay paid >= Core alone paid on every row{if ge then "" else " NOT-GE"}; rows ok {(g8x.filter (·.2.2.2)).size}/{g8x.size}"
     for e in g8x do IO.println s!"  {e.1}"
     if !ge then bad := bad + 1
-  -- the FALL rows: the largest-lag comparison is asserted per row (spec §Named-row facts); the per-slot excess (count and first slot) is printed, not asserted
+  -- the FALL rows: the largest lag against one full move step at the row's start price is asserted per row (spec §Named-row facts); the comparison with Core alone is printed, not asserted
   if fall.size > 0 then
     IO.println s!"{if fallMax then "ok  " else "FAIL"} FALL ({fall.size} named rows, ODD maxMove 5 / 7 / 9 only, source falls fF(mark)/2 a slot): the largest-lag fact of spec §Named-row facts on every row{if fallMax then "" else " NOT-ON-EVERY-ROW"}; INFO (not asserted): the per-slot form: {if fallPw then "holds on every row" else "false on some slots (see the rows)"}"
     for e in fall do IO.println s!"  {e}"

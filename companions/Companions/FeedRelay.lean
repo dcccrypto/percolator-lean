@@ -2245,7 +2245,7 @@ decreasing_by
   omega
 
 /-! ### Instructions -/
-def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 /-- Op 0 (`InitRelay`). Accounts (6):
     `0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
     feed account), `3. guardian`,
@@ -2268,7 +2268,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == 0) Err.accountAlreadyInitialized
-  requireFunded cfg; let sourceType    ← loadU8  ix.ptr InitIx.sourceType
+  let sourceType    ← loadU8  ix.ptr InitIx.sourceType
   let mode          ← loadU8  ix.ptr InitIx.mode
   let pdaBump       ← loadU8  ix.ptr InitIx.pdaBump
   let maxSourceAge  ← loadU64 ix.ptr InitIx.maxSourceAge
@@ -2318,7 +2318,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     SolanaM.require ((← AccountView.dataLen feed) == OracleAdapter.FeedOff.size) Err.invalidAccountData
     SolanaM.require ((← loadU32 (AccountView.dataPtr feed) OracleAdapter.FeedOff.magic) == 0)
       Err.accountAlreadyInitialized
-    requireFunded feed; let fData := AccountView.dataPtr feed
+    let fData := AccountView.dataPtr feed
     zeroWords fData 0 (OracleAdapter.FeedOff.size >>> 3)
     storeU32 fData OracleAdapter.FeedOff.magic OracleAdapter.MAGIC_FEED
     pubkeyCopy (cData + CfgOff.feed) (AccountView.keyPtr feed)
@@ -2326,7 +2326,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     let mkt := slot4
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
-    requireFunded mkt; let mData := AccountView.dataPtr mkt
+    let mData := AccountView.dataPtr mkt
     SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
     SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) RErr.notActive
     verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) pdaBump progId (mData + MktOff.oracleAuth) RErr.badPda
@@ -2546,8 +2546,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
 
   let halved := curSlot == lastSlot + 1 && rawMaxMove > 1
-  let effMaxMove := if halved then rawMaxMove >>> 1 else rawMaxMove
-  let maxAllowed ← mulDiv64 oldP effMaxMove BPS_DEN
+  let moveDen := if halved then 2 * BPS_DEN else BPS_DEN
+  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
   let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
   let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
   let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
