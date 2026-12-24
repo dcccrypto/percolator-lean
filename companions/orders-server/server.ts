@@ -75,7 +75,7 @@ async function lead(id: string) {
   const j = jobs.get(id)!, m = j.m!, s = j.s!;
   for (const [b, pb] of j.prices) {
     if (b === me || j.sent || !m.answers.get(id)) continue; const pa = j.prices.get(me)!;
-    const f: Fill = { a: me, b, pa, pb, cap: m.cap, seen: slot, blockhash, refreshTrader: holds(s.portfolio), refreshPool: holds(m.pool.lpPortfolio) }, ask = `${id}/${me}/${b}`, tx = fillTx(m, keys, s, f); tx.sign([key]);
+    const f: Fill = { a: me, b, pa, pb, cap: m.cap, seen: slot, blockhash, refreshTrader: holds(s.portfolio), refreshPool: holds(m.pool.lpPortfolio) }, ask = `${id}/${me}/${b}`, tx = fillTx(m, keys, s, f); m.answers.sign(id); tx.sign([key]);
     const sig = await new Promise<Uint8Array | null>((ok) => { const t = setTimeout(() => ok(null), SIGN_MS); asks.set(ask, (x) => { clearTimeout(t); ok(x); }); tell(b, { t: "sign", ask, id, f: wire(f) }); }); asks.delete(ask); if (!sig || j.sent) continue;
     tx.addSignature(keys[b], sig); j.steps.signed = now(); const raw = Buffer.from(tx.serialize()).toString("base64"); j.sent = bs58.encode(tx.signatures[0]); bySig.set(j.sent, id);
     const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [raw, { encoding: "base64", skipPreflight: true, maxRetries: 0, preflightCommitment: "processed" }] });
