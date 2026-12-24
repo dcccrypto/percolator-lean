@@ -14,7 +14,7 @@ Do not start before "Ready when" is all true.
 - [ ] keeper, indexer, SDK and app changes are deployed on devnet, still with `coreRules` = `leg-v1`. They work with the old and the new programs.
 - [ ] the app has #4122 (Earn deposits closed on the upgraded programs)
 - [ ] every open market can take its next price step: `python3 mark-floor.py <the snapshot of today>` prints none in the refused band (the new oracle adapter and FeedRelay refuse a step for a mark just below one full step, 104). It also lists markets with funding and a side that a bankruptcy has reduced: crank those every 30 slots or more, not every slot, or the payer pays more than the cap
-- [ ] the keeper's Earn payout job (#584, `LEAN_EARN=1`) is on. It collects settled withdrawals of the Earn tranches
+- [ ] our own test holders have withdrawn from the Earn tranches and collected, or it is written down who has not ("Earn" below)
 
 ## Which program set
 `plan.tsv`: upstream `7c96c4eb` without #342 and with our funding fixes (#406, #405, #412), Core source `b59cff02` (`release-src/track-7c96c4eb-412`). The fixes change the unit of funding in Core, the oracle adapter and the FeedRelay together. While Core is new and the adapter or the FeedRelay is still old, cranks land and marks move, but almost no funding is charged (1/10,000 of it). The other way round, old Core with a new adapter or FeedRelay, every crank with funding is refused (104) and those markets go stale. So they are three rows in a row in the plan, Core first, and the rollback runs the plan backwards. A market that gets no crank for `maxStaleness` slots can be wound down by anybody: 1,500 slots (10 minutes) on most open markets, 600 (4 minutes) on `DRRvC5`. The whole cutover took 2 minutes in the rehearsal, with all services stopped, so start the pushers again as soon as `verify` is through. Never put the old Core back alone: use `rollback`.
@@ -22,9 +22,9 @@ Do not start before "Ready when" is all true.
 ## Earn
 Devnet keeps EarnTranche `1798d50e`. Withdrawals run on the new programs as before (115 instructions of real accounts, no difference), new tranches cannot be made (the vault has another size). It is NOT safe there: once a withdrawal batch is ripe anybody can end it at the vault and send its money to an account of the tranche that is not the one Earn pays from. If nobody brings the money over within the tranche's own waiting time (12 to 60 slots here, seconds), the same stranger can close the tickets for nothing. So:
 - the app takes no deposits (#4122) and tells holders to collect at once,
-- the payout job is on; it brings the money over, but it looks every 30 seconds, so a stranger who tries can be faster,
+- nobody does this for the holders: the keeper's payout job (percolator-oracle-keeper#584) is parked until there is a new Earn. By hand, for a batch that was ended but not yet closed: Sweep (op 10) from the account that got the money, then the app's collect button,
 - the program itself still accepts a deposit into an old tranche from somebody who builds the transaction by hand.
-Best before the cutover: our own test holders withdraw everything. A new Earn waits for the vault change upstream (#388). Test money only; nothing of this is on mainnet.
+So our own test holders withdraw before the cutover; what is left is at risk. A new Earn waits for the vault change upstream (#388). Test money only; nothing of this is on mainnet.
 
 ## Run
 ```
