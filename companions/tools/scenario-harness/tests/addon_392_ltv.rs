@@ -1,7 +1,7 @@
 //! #392 in OUR LongTailVault: `InitRoot` (Op 7) must refuse a `root` holding 0 lamports. A zero-lamport root is deleted at the end
 //! of the transaction while the upgrade authority can write another root at the same address (the pinned Core / RC / FeedRelay
 //! ids are what every vault trusts). Red-first: on the pre-fix ELF (`ad3be625`) the ghost root is accepted.
-//! InitVault (ghost `cfg`) and DepositSenior (ghost `holder`): see the report (UNBUILDABLE here).
+//! InitVault ghost `cfg` / relay: addon_392_ltv_relay.rs; ghost `rcfg` / `lpPfl` / `mkt` and DepositSenior ghost `holder`: addon_392_ltv_init.rs.
 mod ghost_common;
 use ghost_common::*;
 use scenario_harness::addons::feedrelay::{program_data_of, set_upgrade_authority};

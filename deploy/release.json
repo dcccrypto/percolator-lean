@@ -271,8 +271,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "percolator_buffer_tranche_v6.so",
-      "sha256": "cf83108268221bd3b49aa9da711090c5c9527a879afa7a5f7e695ffb5a1d7f76",
-      "len": 66392,
+      "sha256": "01a79588bece6815296d5636ac91bfd41313f94aad2055c387cd85f8e0e6cf28",
+      "len": 66448,
       "hashFile": "companions/ci/btranche-elf-hashes.txt",
       "hashFileEntry": "build/percolator_buffer_tranche_v6.so",
       "devnetId": "DXaUdvt3ZHoVyRqaTx5aGkERYLX1VNqPNSdG8k1pfyiv",

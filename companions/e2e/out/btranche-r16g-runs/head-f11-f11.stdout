@@ -1,31 +1,32 @@
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[17:14:25 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f11-f11, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f11-f11)
-[17:14:26 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[14:10:56 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f11-f11, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f11-f11)
+[14:10:57 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[17:14:26 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
-[17:14:26 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22320
-[17:14:28 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[17:15:09 +44s]     deploy exit 0 in 41s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f11-f11/manifest.json
-[17:15:09 +44s] [4] deploy OUR launcher companion next to it
-[17:15:12 +47s]     launcher program E8rqsszaCkDoFQVJiqHWFxb8aXeujQjK96CWTsG53djK: 
-[17:15:15 +50s]     extra program btranche = GE7zmrqWANTRDjcYQfegy4CrasVj8cJ39xhmdwVbHb3n (cf83108268221bd3…)
-[17:15:18 +53s]     extra program fakelauncher = A3v862H7XdtGYKHbPE9W9TJP46JbXHCcaxapAt24H3qW (c913a53930d32951…)
-[17:15:20 +55s]     extra program fakeim = 8zCidB6tzbCWUY9RENjejeWpUTSEb1pvEPwMeYX6ryV6 (2281aecb52b3ed9a…)
-[17:15:23 +58s]     extra program feed_relay = EtnHkit3t4QMv2YnbXpuZhEhAPS7YoXmVP2fZV2h5ghh (ed6bd92690fe74f9…)
-[17:15:23 +58s] [5] btranche-findings11-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[14:10:57 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[14:10:57 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :23000
+[14:10:58 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[14:11:32 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f11-f11/manifest.json
+[14:11:32 +36s] [4] deploy OUR launcher companion next to it
+[14:11:35 +39s]     launcher program 4zz2YrvmoXyzzHKCL3oiM9pfs6q71gqoXEELoAcDbDk2: 
+[14:11:37 +41s]     extra program btranche = AyP6V7XWNz5V5CzopHuWrqiBemPUArJfke5GDXNuLzp (01a79588bece6815…)
+[14:11:39 +43s]     extra program fakelauncher = 3AtFdVvKmmVyFB3JBwtM9deedMt19UoMP74jRBKWWdmM (c913a53930d32951…)
+[14:11:41 +45s]     extra program fakeim = CQNdNPHth1vMnxkjbfF6kNziWP7zR79trMx4GfqhTCJC (2281aecb52b3ed9a…)
+[14:11:44 +48s]     extra program feed_relay = 7J8hHSE4z8tErvhqR6VCTv6YmkTPWnNguKw7KdoGdKk6 (0aff61bffc5cc2e0…)
+[14:11:44 +48s] [5] btranche-findings11-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-11 e2e (ABI 7): RPC http://127.0.0.1:22320 tranche GE7zmrqWANTRDjcYQfegy4CrasVj8cJ39xhmdwVbHb3n
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-11 e2e (ABI 7): RPC http://127.0.0.1:23000 tranche AyP6V7XWNz5V5CzopHuWrqiBemPUArJfke5GDXNuLzp
 ok   Y1.baseline: a valid InitTranche (second tranche on the market): LANDS (want LANDS)
 ok   Y1.gain-bps-10000: seniorGainBps = BPS_DEN {M138}: LANDS (want LANDS)
 ok   Y1.min-bps-10000: juniorMinBps = BPS_DEN {M139}: LANDS (want LANDS)
 ok   Y1.delay-max: exitDelay = MAX_DELAY 1512000 {M140}: LANDS (want LANDS)
 ok   Y1.min-deposit-1: minDeposit = 1 {M141}: LANDS (want LANDS)
-ok   Y1.init-lastsync.stamp: InitTranche + a main-tranche JuniorNotice in one transaction {M234}: new cfg lastSync 294, slot 294
+ok   Y1.init-lastsync.stamp: InitTranche + a main-tranche JuniorNotice in one transaction {M234}: new cfg lastSync 237, slot 237
 ok   Y1.mrec-208: [forged] launcher-owned record copy cut to exactly 208 B {M194}: LANDS (want LANDS)
 ok   Y1.two-leg-19-accounts: [books] oracle cfg with FLAG_HAS_QUOTE, 19 accounts {M201}: Custom:1131 (want a launcher oracle refusal, not NotEnoughAccountKeys)
 ok   Y1.pins-foreign: [forged] canonical pins owned by another program {M094}: Custom:1083 (want Custom:1083)
@@ -36,9 +37,9 @@ ok   Y1.pins-launcher-self: [forged] pins name this program as launcher; lProg =
 ok   Y2.withdraw-0-no-notice: W2 creator withdraws 0 with no notice {M069}: Custom:1084 (want Custom:1084)
 ok   Y2.reseed-credit-1000: W2 first senior deposit of 1000 atoms (credit = DEAD_SHARES) {M268 M269}: Custom:1074 (want Custom:1074)
 ok   Y2.deposit-no-notice: W2 first senior deposit of 2 USDC, no notice {M076}: LANDS (want LANDS)
-world: main tranche 4NTspgjifpQMNDUwojUxeGYCy1rh7BJh8YgrwR8ZtvNv (ticket unlock 403, notice usable 554..679), W2 HYWbGeA8u2bdf53zMXfvsGHNazSyRAzWUxGCaA46vGrZ; paused at slot 305
-ok   Y3.sync-lastsync.stamp: Sync + JuniorNotice in one transaction {M064}: lastSync 305, slot 305
-ok   Y3.notice-reqslot.stamp: JuniorNotice {M400}: jReqSlot 305, slot 305
+world: main tranche 57ueFdoFYh3rj4VVDb4kP6trDUpdzAaMEq1tet73kV84 (ticket unlock 344, notice usable 495..620), W2 Ex7WDgTHAQnNUGhmaAX7SC4UpniNxUL5J4cNpk5ij4nb; paused at slot 246
+ok   Y3.sync-lastsync.stamp: Sync + JuniorNotice in one transaction {M064}: lastSync 246, slot 246
+ok   Y3.notice-reqslot.stamp: JuniorNotice {M400}: jReqSlot 246, slot 246
 ok   Y3.request-0: bob requests an exit of 0 shares {M313}: Custom:1068 (want Custom:1068)
 ok   Y3.cancel-nothing: bob cancels with no ticket {M331 M332}: Custom:1073 (want Custom:1073)
 ok   Y3.cancel-clears.unlock: alice cancels her ticket {M334}: receipt unlock 0 (want 0)
@@ -70,16 +71,16 @@ ok   Y4.final-fold.jclaim: [books] RESOLVED market, dead shares worth 1000, juni
 ok   Y4.withdraw-over-jv: [books] usable notice of 2^62: the creator withdraws jv + 1 = 29999001 {M380}: Custom:1076 (want Custom:1076)
 ok   Y4.withdraw-jv-store.jv: [books] Market.buffer = 2 x IM shares, senior deficit 10: the creator withdraws 3 {M387}: jv 59997997 (want 59997997)
 ok   Y4.withdraw-jv-store.sv: [books] Market.buffer = 2 x IM shares, senior deficit 10: the creator withdraws 3 {M387}: sv 10000001 (want 10000001)
-ok   Y5.ticket-at-unlock: alice completes at slot 403 = unlock {M081}: LANDS (want LANDS)
+ok   Y5.ticket-at-unlock: alice completes at slot 344 = unlock {M081}: LANDS (want LANDS)
 ok   Y5.complete-clears.unlock: alice completes at unlock {M356}: receipt unlock 0 (want 0)
 ok   Y5.complete-clears.capval: alice completes at unlock {M357}: receipt capVal 0 (want 0)
-ok   Y5.ticket-at-window-end: alice completes at slot 428 = unlock + exitWindow {M083}: LANDS (want LANDS)
+ok   Y5.ticket-at-window-end: alice completes at slot 369 = unlock + exitWindow {M083}: LANDS (want LANDS)
 ok   Y5.request-at-window-end: alice requests a new exit at unlock + exitWindow (her ticket is still live) {M086}: Custom:1072 (want Custom:1072)
-ok   Y5.notice-at-unlock: the creator withdraws the announced 1 USDC at slot 554 = jUnlock {M072}: LANDS (want LANDS)
+ok   Y5.notice-at-unlock: the creator withdraws the announced 1 USDC at slot 495 = jUnlock {M072}: LANDS (want LANDS)
 ok   Y5.notice-used-up.jpending: the creator withdraws the whole notice at jUnlock {M384}: jPending 0 (want 0)
 ok   Y5.notice-used-up.junlock: the creator withdraws the whole notice at jUnlock {M385}: jUnlock 0 (want 0)
 ok   Y5.deposit-at-release-start: bob deposits 1 USDC at jUnlock (release usable) {M077 M080 M286 M076}: Custom:1086 (want Custom:1086)
-ok   Y5.notice-at-window-end: the creator withdraws at slot 679 = jUnlock + exitDelay + exitWindow {M073}: LANDS (want LANDS)
+ok   Y5.notice-at-window-end: the creator withdraws at slot 620 = jUnlock + exitDelay + exitWindow {M073}: LANDS (want LANDS)
 ok   Y5.deposit-at-release-end: bob deposits at jUnlock + exitDelay + exitWindow {M078}: Custom:1086 (want Custom:1086)
 ok   Y5.notice-expired: the creator withdraws one slot after the notice expired {M074}: Custom:1084 (want Custom:1084)
 ok   Y5.deposit-after-release: bob deposits one slot after the release window {M079}: LANDS (want LANDS)
@@ -87,4 +88,4 @@ ok   Y5.deposit-after-release: bob deposits one slot after the release window {M
 families: Y1: 13/13 green; Y2: 3/3 green; Y3: 14/14 green; Y4: 18/18 green; Y5: 13/13 green
 
 BTRANCHE FINDINGS-11 E2E (ABI 7): 61 ok / 0 failed
-[17:15:36 +71s] LAUNCHER E2E (btranche-mut-head-f11-f11): GREEN in 71s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f11-f11; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f11-f11-20261223-171425.log
+[14:11:51 +55s] LAUNCHER E2E (btranche-mut-head-f11-f11): GREEN in 55s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f11-f11; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f11-f11-20261224-141056.log

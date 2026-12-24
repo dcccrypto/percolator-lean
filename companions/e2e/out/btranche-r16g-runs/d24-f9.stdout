@@ -1,26 +1,27 @@
-heavy: queued beta-d23-f9 (prio 8, 6 GB); 4 running, 30/32 GB in use
+heavy: queued beta-d24-f9 (prio 8, 6 GB); 4 running, 26/32 GB in use
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[18:29:38 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f9, /Users/khubair/leanmig/keys/companions-local-btranche-d23-f9)
-[18:29:39 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[14:08:13 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f9, /Users/khubair/leanmig/keys/companions-local-btranche-d24-f9)
+[14:08:14 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[18:29:39 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
-[18:29:39 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22280
-[18:29:40 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[18:30:14 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f9/manifest.json
-[18:30:14 +36s] [4] deploy OUR launcher companion next to it
-[18:30:17 +39s]     launcher program 8dW9adWzoaHr1okr51aGt6eFXoTKGdMzsQKhE74uTkDd: 
-[18:30:19 +41s]     extra program btranche = 4Tnrog1R6mUaTLXQjXWs4878icFMsUzh2rfNqcgFZUnF (cf83108268221bd3…)
-[18:30:21 +43s]     extra program fakelauncher = BNZ54tGvS1Zca8crbeCT21mUWxh7YKuUNEJZ2fQtv5HX (c913a53930d32951…)
-[18:30:23 +45s]     extra program fakeim = DspYuUkQxLwy8ZV2vrzc65sdqnCjdRzoGBXDiSvVXdtj (2281aecb52b3ed9a…)
-[18:30:25 +47s]     extra program feed_relay = 2Qd7ehQkyJZtkKj2QCUJ9oTm4Kqze2RuJwk2MA39S1N1 (ed6bd92690fe74f9…)
-[18:30:25 +47s] [5] btranche-findings9-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[14:08:14 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[14:08:14 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22630
+[14:08:15 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[14:08:50 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f9/manifest.json
+[14:08:50 +37s] [4] deploy OUR launcher companion next to it
+[14:08:52 +39s]     launcher program EKFx2zvktkBUHNXWukhywVN2SrrJmtoqsGFgCtfHBjoW: 
+[14:08:54 +41s]     extra program btranche = H71Y2gAFdjhgWx2ZZRuRTAzxfiZ6VvVjqny1Cra5XTMf (01a79588bece6815…)
+[14:08:56 +43s]     extra program fakelauncher = kgPXJj3vMi81t9kTv7eVUpMu2gGaFmEBGpaUVXFFX2s (c913a53930d32951…)
+[14:08:59 +46s]     extra program fakeim = 3aZifhTjdjmUkMxA3iv6EkWnAmjRxAF6BaVTrwNugw79 (2281aecb52b3ed9a…)
+[14:09:01 +48s]     extra program feed_relay = 9GuJ6rqPJ3mGJ2VGxzWTyazVDKHfMJEPQG4CweWmnrao (0aff61bffc5cc2e0…)
+[14:09:01 +48s] [5] btranche-findings9-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-9 e2e (ABI 7): RPC http://127.0.0.1:22280 tranche 4Tnrog1R6mUaTLXQjXWs4878icFMsUzh2rfNqcgFZUnF
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-9 e2e (ABI 7): RPC http://127.0.0.1:22630 tranche H71Y2gAFdjhgWx2ZZRuRTAzxfiZ6VvVjqny1Cra5XTMf
 ok   D1.first-deposit: first deposit 1002 atoms (reseed, price 1, no guard): LANDED; 2 real share(s) + 1000 dead, sv 1002 ss 1002 (want shares = sv - 1000)
 ok   D1.donation-raises-price: after a 1.3M donation: sv 1039999.996842 over 1002 shares = 1038 USDC per share, jv 509999.997960
 ok   D1.zero-shares: a 5 USDC deposit at ~1000 USDC per share mints 0 shares: refused 1074 (want 1074), paid 0.000000
@@ -50,4 +51,4 @@ ok   G392.deposit-ghost-receipt-control: the same DepositSenior with a funded fr
 families: D1: 19/19 green; G392: 6/6 green
 
 BTRANCHE FINDINGS-9 E2E (ABI 7): 25 ok / 0 failed
-[18:31:13 +95s] LAUNCHER E2E (btranche-d23-f9): GREEN in 95s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f9; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d23-f9-20261223-182938.log
+[14:09:49 +96s] LAUNCHER E2E (btranche-d24-f9): GREEN in 96s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f9; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d24-f9-20261224-140813.log

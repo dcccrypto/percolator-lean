@@ -1479,7 +1479,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let tokProg    ← loadU64 accs 72
   let srcTok     ← loadU64 accs 96
   let owner      ← loadU64 accs 104
-  let cData := AccountView.dataPtr cfg
+  let cData := AccountView.dataPtr cfg; SolanaM.require ((← AccountView.lamports imRec) != 0) Err.accountNotRentExempt
   SolanaM.require (amount >= (← loadU64 cData CfgOff.minDeposit)) BErr.belowMin
   SolanaM.require (← AccountView.isWritable srcTok) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable dexVault) Err.invalidAccountData

@@ -1,4 +1,4 @@
-updated: 2026-12-21 (v7.13, checklist lane; v7.12 was after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+updated: 2026-12-21 (v7.13, checklist lane; v7.12 was after council lean-custody-r19; ELF 52588f10 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf; df831cf6 before the #392 funded-account checks)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the

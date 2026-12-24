@@ -1,29 +1,27 @@
-heavy: queued beta-d23-f5 (prio 8, 6 GB); 4 running, 26/32 GB in use
-cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
-cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
-cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+heavy: queued beta-d24-f5 (prio 8, 6 GB); 4 running, 26/32 GB in use
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[18:04:33 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f5, /Users/khubair/leanmig/keys/companions-local-btranche-d23-f5)
-[18:04:34 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[14:08:50 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f5, /Users/khubair/leanmig/keys/companions-local-btranche-d24-f5)
+[14:08:51 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[18:04:34 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
-[18:04:34 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22240
-[18:04:35 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[18:05:11 +38s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f5/manifest.json
-[18:05:11 +38s] [4] deploy OUR launcher companion next to it
-[18:05:14 +41s]     launcher program 3H9dGn6WzLsZwnrzX7Jef8wzV9BKUHiN3Mi7AbaCHUFS: 
-[18:05:16 +43s]     extra program btranche = G7zZZ6hMQFczEtYAr7JerquRMf2wSJ8dudUTkrGJ9CbF (cf83108268221bd3…)
-[18:05:18 +45s]     extra program fakelauncher = 4puYJwSifpvxX6WPqdQZnQ4HGdUDhqQHdC2SmH1bDa3X (c913a53930d32951…)
-[18:05:21 +48s]     extra program fakeim = 8qdShMja7iEKWtvYn23uFvZQf6XKzqCwyorMSKDHPhN1 (2281aecb52b3ed9a…)
-[18:05:23 +50s]     extra program feed_relay = 7hkmUA8mCMVfnUgvdYMpBzpFpB2YY4JREGz1dDHKKHUX (ed6bd92690fe74f9…)
-[18:05:23 +50s] [5] btranche-findings5-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[14:08:51 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[14:08:51 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22530
+[14:08:52 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[14:09:27 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f5/manifest.json
+[14:09:27 +37s] [4] deploy OUR launcher companion next to it
+[14:09:29 +39s]     launcher program 4aJHnYYE7FvpTFke1tx8XBqLvoV2SbCTWV89u1PAMda1: 
+[14:09:32 +42s]     extra program btranche = GGDLuZ2ddn4fexorFmeVgNddFgyh3xUoBDS4Pb3njdtG (01a79588bece6815…)
+[14:09:34 +44s]     extra program fakelauncher = B5esHZ6TUBhajGz9Ti3yMBxjGtzE7ChWETekHa1uWaQ8 (c913a53930d32951…)
+[14:09:36 +46s]     extra program fakeim = HkV1r6UGsbVYEsLbvsXoMHQoD545viCvJE2R9GtksqJR (2281aecb52b3ed9a…)
+[14:09:38 +48s]     extra program feed_relay = EqBz3YSgNz4fU5bxWWmLErmkgyqJR71tiUREvJXCegSZ (0aff61bffc5cc2e0…)
+[14:09:38 +48s] [5] btranche-findings5-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-5 e2e (ABI 7): RPC http://127.0.0.1:22240 tranche G7zZZ6hMQFczEtYAr7JerquRMf2wSJ8dudUTkrGJ9CbF
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-5 e2e (ABI 7): RPC http://127.0.0.1:22530 tranche GGDLuZ2ddn4fexorFmeVgNddFgyh3xUoBDS4Pb3njdtG
 ok   r5-1.no-release-ahead-of-first-deposit: OPEN market, uncharged bankrupt short, no staker yet: creator JuniorWithdraw 27.499312 of the 39.999000 Bob was quoted: refused 1084, took 0.000000 (want 1084; rule: docs/btranche-design.md section 7.1)
 ok   r5-1.first-staker-protected: Bob's staker-path deposit 60 (minJunior 39.999000): LANDED; Core charged 29.000000 -> Bob 59.999000 -> 59.999000 (loss 0.000000; r5 Attacker on v5: 16.499); jv 10.999290
 ok   r5-1.cons: sv 60.000000 + jv 10.999290 = 70.999290 vs live NAV 70.999290
@@ -33,8 +31,8 @@ ok   r5-1.release-keeps-kept: the creator takes the announced 20 (LANDED, paid 2
 ok   r5-1.locked-once-staker-in: Bob is in, the market OPEN: JuniorWithdraw 1: refused 1088
 ok   r5-1n.cons: sv 60.000000 + jv 19.999000 = 79.999000 vs live NAV 79.999000
 ok   r5-1.legacy-17b-refused: DepositSenior without the minJunior word (17 B): refused -1 (want refused); with it (25 B): LANDED
-ok   r5-2.late-request-out-first: notice 6 at 491 (usable from 591 = +100, want +2*exitDelay+2*exitWindow = 100); Bob requests 21 slots later (> exitWindow 10), unlock 552; creator cut at slot 541: refused 1084, took 0.000000; Bob completes LANDED at 553
-ok   r5-2.notice-expires: inside the window (from 591): JuniorWithdraw 2: LANDED; after slot 641 (= jUnlock + exitDelay + exitWindow), the 4 left on the notice (jPending 4.000000): refused 1084 (want 1084)
+ok   r5-2.late-request-out-first: notice 6 at 482 (usable from 582 = +100, want +2*exitDelay+2*exitWindow = 100); Bob requests 21 slots later (> exitWindow 10), unlock 543; creator cut at slot 532: refused 1084, took 0.000000; Bob completes LANDED at 544
+ok   r5-2.notice-expires: inside the window (from 582): JuniorWithdraw 2: LANDED; after slot 632 (= jUnlock + exitDelay + exitWindow), the 4 left on the notice (jPending 4.000000): refused 1084 (want 1084)
 ok   r5-2.cons: sv 100.000000 + jv 37.999000 = 137.999000 vs live NAV 137.999000
 ok   r5-3.quote-shows-live-terms: quoteStakerDeposit: problems []; 19 lines; live numbers 5/5, terms 7/7; stakerDeposit ix 25 B, minJunior 39.999000 = kept on chain 39.999000
     | Amounts below are in quote-token units (6 decimals, as Core stored them for this dex).
@@ -56,10 +54,10 @@ ok   r5-3.quote-shows-live-terms: quoteStakerDeposit: problems []; 19 lines; liv
     | No junior release announced. On a market that is not final, a notice, once posted, can be used only from 100 slots after the notice (so you can request your exit at any of the 50 slots after it and still have your whole exit window first) and for 50 slots after that; no staker deposit lands while it is usable (1086). On a final market the creator can take the junior in one step, with no notice.
     | When the exit of the last real staker leaves senior value behind (a value above the cap, or rounding), it stays on the 1000 dead shares, and what is left of it goes to the creator once the market is final and no real staker is left.
     | This tranche's dex was created with allowFreeze 0: Core admits a quote mint with no freeze authority for it, so the issuer powers above are not expected to apply; check the quote mint yourself.
-ok   r5-3.deposit-bound-to-quote: old quote (kept 39.999000) after a 5.0 notice: refused 1085 (want 1085); new quote shows "Announced junior release: 5.000000, usable only from slot 768 to slot 818..": true; deposit at kept 34.999000: LANDED
+ok   r5-3.deposit-bound-to-quote: old quote (kept 39.999000) after a 5.0 notice: refused 1085 (want 1085); new quote shows "Announced junior release: 5.000000, usable only from slot 760 to slot 810..": true; deposit at kept 34.999000: LANDED
 ok   r5-3.fails-closed: depositSenior without minJunior throws: true; stakerDeposit with a problem quote: true; quote for another cfg: true; quote against a wrong expected IM: [pins.imProg != expected; cfg.imProg != expected] -> throws
 
 families: r5-1: 9/9 green; r5-2: 3/3 green; r5-3: 3/3 green
 
 BTRANCHE FINDINGS-5 E2E (ABI 7): 15 ok / 0 failed
-[18:07:14 +161s] LAUNCHER E2E (btranche-d23-f5): GREEN in 161s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f5; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d23-f5-20261223-180433.log
+[14:11:29 +159s] LAUNCHER E2E (btranche-d24-f5): GREEN in 159s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f5; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d24-f5-20261224-140850.log

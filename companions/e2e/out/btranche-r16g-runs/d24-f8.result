@@ -1,0 +1,1 @@
+d24-f8: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 7): 22 ok / 0 failed | test btranche-findings8-e2e.ts 3d9c789e37ec7d2804744534b0d369578288b2580127b540a7cf7207e0822734 | client 01b6089b65273d7744cdef48f32778092a4a95bcf461dd585f4c1448e8f567da | elf 01a79588bece6815296d5636ac91bfd41313f94aad2055c387cd85f8e0e6cf28 | rows failed: 

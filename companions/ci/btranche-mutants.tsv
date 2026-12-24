@@ -630,96 +630,97 @@ M629K9e1ec6	K	keyAtEq	1233	if (← loadU8 p 28) != (← loadU8 q 28) then return
 M630Kbf150e	K	keyAtEq	1234	if (← loadU8 p 29) != (← loadU8 q 29) then return false	if (← loadU8 p 29) == (← loadU8 q 29) then return false
 M631Ke63433	K	keyAtEq	1235	if (← loadU8 p 30) != (← loadU8 q 30) then return false	if (← loadU8 p 30) == (← loadU8 q 30) then return false
 M632Ka5264a	K	keyAtEq	1236	return (← loadU8 p 31) == (← loadU8 q 31)	return (← loadU8 p 31) != (← loadU8 q 31)
-M633Kdb9898	K	exitIm	1503	if outVal == 0 then return 0	if outVal != 0 then return 0
-M634K60ee09	K	exitIm	1528	if paid > 0 then	if paid >= 0 then
-M635Ka007b6	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps > MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
-M636Kcc2d18	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly > MIN_EXIT_DELAY && window >= 1 &&
-M637Kc4ebcc	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window > 1 &&
-M638K8137ee	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS || exitDly >= MIN_EXIT_DELAY && window >= 1 &&
-M639Kc83e97	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY || window >= 1 &&
-M640K95444d	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 ||
-M641Kc888e1	K	checkInitParams	1547	window <= (exitDly >>> 2)) BErr.badParams	window < (exitDly >>> 2)) BErr.badParams
-M642Kb33b9f	K	requireFunded	1552	`8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (== record.creator),	`8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (!= record.creator),
-M643Kd05864	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 < exitWindow <= exitDelay / 4`;
-M644K5a7fe6	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow < exitDelay / 4`;
-M645K9adf6b	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps > 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;
-M646Kb830cb	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay > 20`, `1 <= exitWindow <= exitDelay / 4`;
-M647Kdc4f8f	K	handleInit	1583	let f1         ← if n >= 19 then AccountView.nextCursor f0 else pure f0	let f1         ← if n > 19 then AccountView.nextCursor f0 else pure f0
-M648K65200d	K	handleInit	1589	if n >= 19 then requireNonDup f1	if n > 19 then requireNonDup f1
-M649K12300a	K	handleSync	1708	`m * sv * 10000 >= credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue	`m * sv * 10000 > credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue
-M650Ka95ee2	K	handleSync	1709	`r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 <= credit * ss`	`r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 < credit * ss`
-M651K4e1319	K	handleSync	1710	(theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a	(theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) < credit` (theorem `mint_guard_split_iff`, a
-M652Kbf7968	K	handleSync	1713	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa > credit / 10000`), and	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa >= credit / 10000`), and
-M653Kb632d9	K	requirePriceGuard	1723	shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.	shares are minted at the pre-deposit class price, and the cushion `jv * 10000 > juniorMinBps * (sv + credit)` is enforced.
-M654K1a8205	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss < 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
-M655K5c70aa	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv != 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
-M656Kc39a3c	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 || sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
-M657K3513d8	K	handleDepositSenior	1766	let fresh := (← loadU32 rData RecOff.magic) == 0	let fresh := (← loadU32 rData RecOff.magic) != 0
-M658Kd581ac	K	handleDepositSenior	1779	if ss == 0 then	if ss != 0 then
-M659K7354b4	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss < DEAD_SHARES && sv == 0
-M660K59aed1	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss <= DEAD_SHARES && sv != 0
-M661K22fe11	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss <= DEAD_SHARES || sv == 0
-M662Kaed065	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss < DEAD_SHARES && claim0 > sv then sv else claim0
-M663K3c4012	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss <= DEAD_SHARES || claim0 > sv then sv else claim0
-M664K5b34f9	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 >= sv then sv else claim0
-M665Kb4f972	K	finishJunior	1828	Accounts (14): `0. cfg (W)`, `1. owner (S)` (== cfg.juniorOwner), `2. srcTok (W)`, `3. staging (W)`, `4. tranchePda`,	Accounts (14): `0. cfg (W)`, `1. owner (S)` (!= cfg.juniorOwner), `2. srcTok (W)`, `3. staging (W)`, `4. tranchePda`,
-M666K643818	K	handleCompleteExit	1976	let outVal := if live <= cap then live else cap	let outVal := if live < cap then live else cap
-M667K377f5a	K	handleCompleteExit	1994	pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares <= DEAD_SHARES`: the	pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares < DEAD_SHARES`: the
-M668K713772	K	juniorGateChk	2005	if gate == GATE_OPEN then	if gate != GATE_OPEN then
-M669Kb6e0cf	K	handleJuniorWithdraw	2053	if gate != GATE_FINAL then requireNotice cData amount	if gate == GATE_FINAL then requireNotice cData amount
-M670K2d6e74	K	handleJuniorWithdraw	2065	let real := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES	let real := (← loadU64 cData CfgOff.seniorShares) >= DEAD_SHARES
-M671K4159fb	K	handleJuniorWithdraw	2066	if gate == GATE_FINAL && !real then	if gate != GATE_FINAL && !real then
-M672K9c14ff	K	handleJuniorWithdraw	2066	if gate == GATE_FINAL && !real then	if gate == GATE_FINAL || !real then
-M673K5a19f8	K	handleJuniorWithdraw	2077	if gate == GATE_FLAT && real then	if gate != GATE_FLAT && real then
-M674Kacc664	K	handleJuniorWithdraw	2077	if gate == GATE_FLAT && real then	if gate == GATE_FLAT || real then
-M675K9a47f6	K	handleJuniorWithdraw	2081	if amount >= jp then	if amount > jp then
-M676K3516a5	K	handleJuniorWithdraw	2089	let jcCut := if jcOut >= jclaim then 0 else jclaim - jcOut	let jcCut := if jcOut > jclaim then 0 else jclaim - jcOut
-M677K5308fb	K	handleJuniorWithdraw	2104	Accounts (2): `0. cfg (W)`, `1. owner (S)` (== cfg.juniorOwner). Ix data (9 B): `[8, amount]`. -/	Accounts (2): `0. cfg (W)`, `1. owner (S)` (!= cfg.juniorOwner). Ix data (9 B): `[8, amount]`. -/
-M678K3dac94	K	handleJuniorNotice	2121	let unlock ← if amount == 0 then pure 0 else	let unlock ← if amount != 0 then pure 0 else
-M679Ka5e5fc	K	handleInitPins	2198	if curLam < PINS_RENT then	if curLam <= PINS_RENT then
-M680Rb26a91	R	liveNav	965	mulDiv64 recSh (← loadU64 mData MktOff.buffer) totSh	mulDiv64Ceil recSh (← loadU64 mData MktOff.buffer) totSh
-M681R76ab37	R	gainRemU	1020	the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64`).	the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64Ceil`).
-M682R58fe63	R	applySettle	1044	let tot ← checkedAdd64 sv jv	let tot ← pure sv
-M683R77b026	R	applySettle	1044	let tot ← checkedAdd64 sv jv	let tot ← pure jv
-M684Rb1cc79	R	applySettle	1052	let sg ← mulDiv64 (gainRemU hs sv claim jv jclaim gain) (← loadU64 cData CfgOff.seniorGainBps) BPS_DEN	let sg ← mulDiv64Ceil (gainRemU hs sv claim jv jclaim gain) (← loadU64 cData CfgOff.seniorGainBps) BPS_DEN
-M685Rb7fb3c	R	requireRatio	1142	SolanaM.require (svAfter <= (← mulDiv64 jv 10_000 minBps)) BErr.ratioBreached	SolanaM.require (svAfter <= (← mulDiv64Ceil jv 10_000 minBps)) BErr.ratioBreached
-M686R0a7ccc	R	requireTicketLive	1178	SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired	SolanaM.require (now <= (← pure unlock)) BErr.ticketExpired
-M687R8f9f97	R	requireTicketLive	1178	SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired	SolanaM.require (now <= (← pure (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired
-M688R23eb31	R	requireNoLiveTicket	1183	SolanaM.require ((← getSlot) > (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending	SolanaM.require ((← getSlot) > (← pure unlock)) BErr.exitPending
-M689R146dfb	R	requireNoLiveTicket	1183	SolanaM.require ((← getSlot) > (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending	SolanaM.require ((← getSlot) > (← pure (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending
-M690R84e914	R	depositIm	1496	let credit ← checkedSub64 v1 v0 BErr.birthMismatch	let credit ← pure v1
-M691R225527	R	depositIm	1496	let credit ← checkedSub64 v1 v0 BErr.birthMismatch	let credit ← checkedSub64 v0 v1 BErr.birthMismatch
-M692R31558b	R	exitIm	1520	let ims ← mulDiv64 outVal totSh buffer	let ims ← mulDiv64Ceil outVal totSh buffer
-M693Rfca045	R	exitIm	1527	let paid ← checkedSub64 after before BErr.birthMismatch	let paid ← pure after
-M694R024f0d	R	exitIm	1527	let paid ← checkedSub64 after before BErr.birthMismatch	let paid ← checkedSub64 before after BErr.birthMismatch
-M695Rb4a12f	R	handleSync	1711	`Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above	`Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64` takes the 128-bit slow path when `r % ss` is above
-M696R4e1b08	R	requirePriceGuard	1719	let t ← mulDiv64Ceil (r % ss) 10000 ss	let t ← mulDiv64 (r % ss) 10000 ss
-M697R69f23c	R	handleDepositSenior	1795	let m ← mulDiv64 credit ss sv	let m ← mulDiv64Ceil credit ss sv
-M698Rcc8738	R	handleDepositSenior	1798	storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)	storeU64 cData CfgOff.seniorShares (← pure ss)
-M699R4ab2d7	R	handleDepositSenior	1798	storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)	storeU64 cData CfgOff.seniorShares (← pure m)
-M700R74704b	R	handleDepositSenior	1801	let sv' ← checkedAdd64 sv credit	let sv' ← pure sv
-M701R55e75d	R	handleDepositSenior	1801	let sv' ← checkedAdd64 sv credit	let sv' ← pure credit
-M702R0466e5	R	handleDepositSenior	1803	storeU64 cData CfgOff.claim (← checkedAdd64 claim credit)	storeU64 cData CfgOff.claim (← pure claim)
-M703R7424e6	R	handleDepositSenior	1803	storeU64 cData CfgOff.claim (← checkedAdd64 claim credit)	storeU64 cData CfgOff.claim (← pure credit)
-M704R847659	R	handleDepositSenior	1815	storeU64 rData RecOff.shares (← checkedAdd64 (← loadU64 rData RecOff.shares) minted)	storeU64 rData RecOff.shares (← pure (← loadU64 rData RecOff.shares))
-M705R853084	R	handleDepositSenior	1815	storeU64 rData RecOff.shares (← checkedAdd64 (← loadU64 rData RecOff.shares) minted)	storeU64 rData RecOff.shares (← pure minted)
-M706Ref5ad4	R	finishJunior	1821	let jv' ← checkedAdd64 (← loadU64 cData CfgOff.jv) credit	let jv' ← pure (← loadU64 cData CfgOff.jv)
-M707R489e3c	R	finishJunior	1821	let jv' ← checkedAdd64 (← loadU64 cData CfgOff.jv) credit	let jv' ← pure credit
-M708Rea7ba5	R	handleRequestExit	1899	let cap ← mulDiv64 shares (← loadU64 cData CfgOff.claim) ss	let cap ← mulDiv64Ceil shares (← loadU64 cData CfgOff.claim) ss
-M709Rb6ce6c	R	handleRequestExit	1900	let unlock ← checkedAdd64 (← getSlot) (← loadU64 cData CfgOff.exitDelay)	let unlock ← pure (← getSlot)
-M710Ra95cc0	R	handleRequestExit	1900	let unlock ← checkedAdd64 (← getSlot) (← loadU64 cData CfgOff.exitDelay)	let unlock ← pure (← loadU64 cData CfgOff.exitDelay)
-M711R13d7e2	R	handleCompleteExit	1974	let live ← mulDiv64 x sv ss	let live ← mulDiv64Ceil x sv ss
-M712R98babf	R	handleCompleteExit	1977	let cOut ← mulDiv64 x claim ss	let cOut ← mulDiv64Ceil x claim ss
-M713Rf877f7	R	handleJuniorWithdraw	2069	storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)	storeU64 cData CfgOff.jv (← pure (← loadU64 cData CfgOff.jv))
-M714R1a5dbc	R	handleJuniorWithdraw	2069	storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)	storeU64 cData CfgOff.jv (← pure sv0)
-M715Rc21d58	R	handleJuniorWithdraw	2070	storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)	storeU64 cData CfgOff.jclaim (← pure (← loadU64 cData CfgOff.jclaim))
-M716R2334d7	R	handleJuniorWithdraw	2070	storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)	storeU64 cData CfgOff.jclaim (← pure sv0)
-M717R06e6bd	R	handleJuniorWithdraw	2088	let jcOut ← mulDiv64Ceil amount jclaim jv	let jcOut ← mulDiv64 amount jclaim jv
-M718R071b5b	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	pure now
-M719Rf320a0	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	pure (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))
-M720R361318	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← pure (← checkedAdd64 d d))
-M721R36a140	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← pure (← checkedAdd64 w w))
-M722R9ff7d9	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← checkedAdd64 (← pure d) (← checkedAdd64 w w))
-M723Ra36762	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← pure w))
-M724R367d56	R	handleCloseReceipt	2143	AccountView.setLamports owner (← checkedAdd64 (← AccountView.lamports owner) recLam)	AccountView.setLamports owner (← pure (← AccountView.lamports owner))
-M725R2f53d0	R	handleCloseReceipt	2143	AccountView.setLamports owner (← checkedAdd64 (← AccountView.lamports owner) recLam)	AccountView.setLamports owner (← pure recLam)
+M633Kdeca94	K	depositIm	1482	let cData := AccountView.dataPtr cfg; SolanaM.require ((← AccountView.lamports imRec) != 0) Err.accountNotRentExempt	let cData := AccountView.dataPtr cfg; SolanaM.require ((← AccountView.lamports imRec) == 0) Err.accountNotRentExempt
+M634Kdb9898	K	exitIm	1503	if outVal == 0 then return 0	if outVal != 0 then return 0
+M635K60ee09	K	exitIm	1528	if paid > 0 then	if paid >= 0 then
+M636Ka007b6	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps > MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
+M637Kcc2d18	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly > MIN_EXIT_DELAY && window >= 1 &&
+M638Kc4ebcc	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window > 1 &&
+M639K8137ee	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS || exitDly >= MIN_EXIT_DELAY && window >= 1 &&
+M640Kc83e97	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY || window >= 1 &&
+M641K95444d	K	checkInitParams	1546	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&	SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 ||
+M642Kc888e1	K	checkInitParams	1547	window <= (exitDly >>> 2)) BErr.badParams	window < (exitDly >>> 2)) BErr.badParams
+M643Kb33b9f	K	requireFunded	1552	`8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (== record.creator),	`8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (!= record.creator),
+M644Kd05864	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 < exitWindow <= exitDelay / 4`;
+M645K5a7fe6	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow < exitDelay / 4`;
+M646K9adf6b	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps > 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;
+M647Kb830cb	K	requireFunded	1559	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;	Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay > 20`, `1 <= exitWindow <= exitDelay / 4`;
+M648Kdc4f8f	K	handleInit	1583	let f1         ← if n >= 19 then AccountView.nextCursor f0 else pure f0	let f1         ← if n > 19 then AccountView.nextCursor f0 else pure f0
+M649K65200d	K	handleInit	1589	if n >= 19 then requireNonDup f1	if n > 19 then requireNonDup f1
+M650K12300a	K	handleSync	1708	`m * sv * 10000 >= credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue	`m * sv * 10000 > credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue
+M651Ka95ee2	K	handleSync	1709	`r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 <= credit * ss`	`r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 < credit * ss`
+M652K4e1319	K	handleSync	1710	(theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a	(theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) < credit` (theorem `mint_guard_split_iff`, a
+M653Kbf7968	K	handleSync	1713	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa > credit / 10000`), and	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa >= credit / 10000`), and
+M654Kb632d9	K	requirePriceGuard	1723	shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.	shares are minted at the pre-deposit class price, and the cushion `jv * 10000 > juniorMinBps * (sv + credit)` is enforced.
+M655K1a8205	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss < 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
+M656K5c70aa	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv != 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
+M657Kc39a3c	K	requirePriceGuard	1727	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 || sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
+M658K3513d8	K	handleDepositSenior	1766	let fresh := (← loadU32 rData RecOff.magic) == 0	let fresh := (← loadU32 rData RecOff.magic) != 0
+M659Kd581ac	K	handleDepositSenior	1779	if ss == 0 then	if ss != 0 then
+M660K7354b4	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss < DEAD_SHARES && sv == 0
+M661K59aed1	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss <= DEAD_SHARES && sv != 0
+M662K22fe11	K	handleDepositSenior	1783	let reseed := ss <= DEAD_SHARES && sv == 0	let reseed := ss <= DEAD_SHARES || sv == 0
+M663Kaed065	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss < DEAD_SHARES && claim0 > sv then sv else claim0
+M664K3c4012	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss <= DEAD_SHARES || claim0 > sv then sv else claim0
+M665K5b34f9	K	handleDepositSenior	1784	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 > sv then sv else claim0	let claim := if reseed then 0 else if ss <= DEAD_SHARES && claim0 >= sv then sv else claim0
+M666Kb4f972	K	finishJunior	1828	Accounts (14): `0. cfg (W)`, `1. owner (S)` (== cfg.juniorOwner), `2. srcTok (W)`, `3. staging (W)`, `4. tranchePda`,	Accounts (14): `0. cfg (W)`, `1. owner (S)` (!= cfg.juniorOwner), `2. srcTok (W)`, `3. staging (W)`, `4. tranchePda`,
+M667K643818	K	handleCompleteExit	1976	let outVal := if live <= cap then live else cap	let outVal := if live < cap then live else cap
+M668K377f5a	K	handleCompleteExit	1994	pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares <= DEAD_SHARES`: the	pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares < DEAD_SHARES`: the
+M669K713772	K	juniorGateChk	2005	if gate == GATE_OPEN then	if gate != GATE_OPEN then
+M670Kb6e0cf	K	handleJuniorWithdraw	2053	if gate != GATE_FINAL then requireNotice cData amount	if gate == GATE_FINAL then requireNotice cData amount
+M671K2d6e74	K	handleJuniorWithdraw	2065	let real := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES	let real := (← loadU64 cData CfgOff.seniorShares) >= DEAD_SHARES
+M672K4159fb	K	handleJuniorWithdraw	2066	if gate == GATE_FINAL && !real then	if gate != GATE_FINAL && !real then
+M673K9c14ff	K	handleJuniorWithdraw	2066	if gate == GATE_FINAL && !real then	if gate == GATE_FINAL || !real then
+M674K5a19f8	K	handleJuniorWithdraw	2077	if gate == GATE_FLAT && real then	if gate != GATE_FLAT && real then
+M675Kacc664	K	handleJuniorWithdraw	2077	if gate == GATE_FLAT && real then	if gate == GATE_FLAT || real then
+M676K9a47f6	K	handleJuniorWithdraw	2081	if amount >= jp then	if amount > jp then
+M677K3516a5	K	handleJuniorWithdraw	2089	let jcCut := if jcOut >= jclaim then 0 else jclaim - jcOut	let jcCut := if jcOut > jclaim then 0 else jclaim - jcOut
+M678K5308fb	K	handleJuniorWithdraw	2104	Accounts (2): `0. cfg (W)`, `1. owner (S)` (== cfg.juniorOwner). Ix data (9 B): `[8, amount]`. -/	Accounts (2): `0. cfg (W)`, `1. owner (S)` (!= cfg.juniorOwner). Ix data (9 B): `[8, amount]`. -/
+M679K3dac94	K	handleJuniorNotice	2121	let unlock ← if amount == 0 then pure 0 else	let unlock ← if amount != 0 then pure 0 else
+M680Ka5e5fc	K	handleInitPins	2198	if curLam < PINS_RENT then	if curLam <= PINS_RENT then
+M681Rb26a91	R	liveNav	965	mulDiv64 recSh (← loadU64 mData MktOff.buffer) totSh	mulDiv64Ceil recSh (← loadU64 mData MktOff.buffer) totSh
+M682R76ab37	R	gainRemU	1020	the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64`).	the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64Ceil`).
+M683R58fe63	R	applySettle	1044	let tot ← checkedAdd64 sv jv	let tot ← pure sv
+M684R77b026	R	applySettle	1044	let tot ← checkedAdd64 sv jv	let tot ← pure jv
+M685Rb1cc79	R	applySettle	1052	let sg ← mulDiv64 (gainRemU hs sv claim jv jclaim gain) (← loadU64 cData CfgOff.seniorGainBps) BPS_DEN	let sg ← mulDiv64Ceil (gainRemU hs sv claim jv jclaim gain) (← loadU64 cData CfgOff.seniorGainBps) BPS_DEN
+M686Rb7fb3c	R	requireRatio	1142	SolanaM.require (svAfter <= (← mulDiv64 jv 10_000 minBps)) BErr.ratioBreached	SolanaM.require (svAfter <= (← mulDiv64Ceil jv 10_000 minBps)) BErr.ratioBreached
+M687R0a7ccc	R	requireTicketLive	1178	SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired	SolanaM.require (now <= (← pure unlock)) BErr.ticketExpired
+M688R8f9f97	R	requireTicketLive	1178	SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired	SolanaM.require (now <= (← pure (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired
+M689R23eb31	R	requireNoLiveTicket	1183	SolanaM.require ((← getSlot) > (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending	SolanaM.require ((← getSlot) > (← pure unlock)) BErr.exitPending
+M690R146dfb	R	requireNoLiveTicket	1183	SolanaM.require ((← getSlot) > (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending	SolanaM.require ((← getSlot) > (← pure (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending
+M691R84e914	R	depositIm	1496	let credit ← checkedSub64 v1 v0 BErr.birthMismatch	let credit ← pure v1
+M692R225527	R	depositIm	1496	let credit ← checkedSub64 v1 v0 BErr.birthMismatch	let credit ← checkedSub64 v0 v1 BErr.birthMismatch
+M693R31558b	R	exitIm	1520	let ims ← mulDiv64 outVal totSh buffer	let ims ← mulDiv64Ceil outVal totSh buffer
+M694Rfca045	R	exitIm	1527	let paid ← checkedSub64 after before BErr.birthMismatch	let paid ← pure after
+M695R024f0d	R	exitIm	1527	let paid ← checkedSub64 after before BErr.birthMismatch	let paid ← checkedSub64 before after BErr.birthMismatch
+M696Rb4a12f	R	handleSync	1711	`Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above	`Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64` takes the 128-bit slow path when `r % ss` is above
+M697R4e1b08	R	requirePriceGuard	1719	let t ← mulDiv64Ceil (r % ss) 10000 ss	let t ← mulDiv64 (r % ss) 10000 ss
+M698R69f23c	R	handleDepositSenior	1795	let m ← mulDiv64 credit ss sv	let m ← mulDiv64Ceil credit ss sv
+M699Rcc8738	R	handleDepositSenior	1798	storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)	storeU64 cData CfgOff.seniorShares (← pure ss)
+M700R4ab2d7	R	handleDepositSenior	1798	storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)	storeU64 cData CfgOff.seniorShares (← pure m)
+M701R74704b	R	handleDepositSenior	1801	let sv' ← checkedAdd64 sv credit	let sv' ← pure sv
+M702R55e75d	R	handleDepositSenior	1801	let sv' ← checkedAdd64 sv credit	let sv' ← pure credit
+M703R0466e5	R	handleDepositSenior	1803	storeU64 cData CfgOff.claim (← checkedAdd64 claim credit)	storeU64 cData CfgOff.claim (← pure claim)
+M704R7424e6	R	handleDepositSenior	1803	storeU64 cData CfgOff.claim (← checkedAdd64 claim credit)	storeU64 cData CfgOff.claim (← pure credit)
+M705R847659	R	handleDepositSenior	1815	storeU64 rData RecOff.shares (← checkedAdd64 (← loadU64 rData RecOff.shares) minted)	storeU64 rData RecOff.shares (← pure (← loadU64 rData RecOff.shares))
+M706R853084	R	handleDepositSenior	1815	storeU64 rData RecOff.shares (← checkedAdd64 (← loadU64 rData RecOff.shares) minted)	storeU64 rData RecOff.shares (← pure minted)
+M707Ref5ad4	R	finishJunior	1821	let jv' ← checkedAdd64 (← loadU64 cData CfgOff.jv) credit	let jv' ← pure (← loadU64 cData CfgOff.jv)
+M708R489e3c	R	finishJunior	1821	let jv' ← checkedAdd64 (← loadU64 cData CfgOff.jv) credit	let jv' ← pure credit
+M709Rea7ba5	R	handleRequestExit	1899	let cap ← mulDiv64 shares (← loadU64 cData CfgOff.claim) ss	let cap ← mulDiv64Ceil shares (← loadU64 cData CfgOff.claim) ss
+M710Rb6ce6c	R	handleRequestExit	1900	let unlock ← checkedAdd64 (← getSlot) (← loadU64 cData CfgOff.exitDelay)	let unlock ← pure (← getSlot)
+M711Ra95cc0	R	handleRequestExit	1900	let unlock ← checkedAdd64 (← getSlot) (← loadU64 cData CfgOff.exitDelay)	let unlock ← pure (← loadU64 cData CfgOff.exitDelay)
+M712R13d7e2	R	handleCompleteExit	1974	let live ← mulDiv64 x sv ss	let live ← mulDiv64Ceil x sv ss
+M713R98babf	R	handleCompleteExit	1977	let cOut ← mulDiv64 x claim ss	let cOut ← mulDiv64Ceil x claim ss
+M714Rf877f7	R	handleJuniorWithdraw	2069	storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)	storeU64 cData CfgOff.jv (← pure (← loadU64 cData CfgOff.jv))
+M715R1a5dbc	R	handleJuniorWithdraw	2069	storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)	storeU64 cData CfgOff.jv (← pure sv0)
+M716Rc21d58	R	handleJuniorWithdraw	2070	storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)	storeU64 cData CfgOff.jclaim (← pure (← loadU64 cData CfgOff.jclaim))
+M717R2334d7	R	handleJuniorWithdraw	2070	storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)	storeU64 cData CfgOff.jclaim (← pure sv0)
+M718R06e6bd	R	handleJuniorWithdraw	2088	let jcOut ← mulDiv64Ceil amount jclaim jv	let jcOut ← mulDiv64 amount jclaim jv
+M719R071b5b	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	pure now
+M720Rf320a0	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	pure (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))
+M721R361318	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← pure (← checkedAdd64 d d))
+M722R36a140	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← pure (← checkedAdd64 w w))
+M723R9ff7d9	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← checkedAdd64 (← pure d) (← checkedAdd64 w w))
+M724Ra36762	R	handleJuniorNotice	2122	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))	checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← pure w))
+M725R367d56	R	handleCloseReceipt	2143	AccountView.setLamports owner (← checkedAdd64 (← AccountView.lamports owner) recLam)	AccountView.setLamports owner (← pure (← AccountView.lamports owner))
+M726R2f53d0	R	handleCloseReceipt	2143	AccountView.setLamports owner (← checkedAdd64 (← AccountView.lamports owner) recLam)	AccountView.setLamports owner (← pure recLam)
