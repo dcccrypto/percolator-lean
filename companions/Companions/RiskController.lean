@@ -55,6 +55,7 @@ import LeanSVM
 import Percolator.Layout
 import Companions.CoreCompat
 import Companions.OldKernels
+import Companions.PdaAccounts
 
 namespace Companions.RiskController
 
@@ -63,6 +64,7 @@ open LeanSVM.Input
 open LeanSVM.Math
 open LeanSVM.CPI
 open Percolator
+open Companions.PdaAccounts
 
 def MAGIC_RCFG : UInt32 := 0x43524C50 -- "PLRC"
 def TAG_RC     : UInt32 := 0x63726c70 -- "plrc"
@@ -1236,64 +1238,6 @@ theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e
     verifyPda3 TAG_SPLIT (AccountView.keyPtr mrec) (← loadU8 rData MREC_BUMP) (AccountView.ownerPtr mrec)
       (AccountView.dataPtr mkt + MktOff.rewardRecipient) RErr.notAuthority
 
-/-! ### Accounts at addresses of this program
-
-Two kinds: `RiskCfg` at `["plrk", market, creator]` and `TakerRec` at `["plrt", rcfg, takerPfl]`. -/
-
-/-- A record that holds no lamports disappears at the end of the transaction, whatever is written into it (#392). -/
-def requireFunded (a : AccountView) : SolanaM Unit := do
-  SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
-
-/-- The canonical address of `[tag, k1, k2]` must be `expect`, else `err`; returns its bump. -/
-@[noinline] def canonBump (tag : UInt32) (k1 k2 progId expect : Ptr) (err : UInt64) : SolanaM UInt64 := do
-  let buf ← stackAlloc 104
-  storeU32 buf 0 tag
-  let seeds := buf + 8
-  storeU64 seeds 0  buf; storeU64 seeds 8  4
-  storeU64 seeds 16 k1;  storeU64 seeds 24 32
-  storeU64 seeds 32 k2;  storeU64 seeds 40 32
-  let out := buf + 56
-  let bumpPtr := buf + 88
-  let rc ← tryFindProgramAddress seeds 3 progId out bumpPtr
-  SolanaM.require (rc == 0) err
-  SolanaM.require (← pubkeyEq out expect) err
-  return (← loadU8 bumpPtr 0).toUInt64
-
-/-- One system CPI on the address `[tag, k1, k2, bump]`, which signs: `kind` 0 = CreateAccount of a `TakerRec` (`payer` pays `REC_RENT`),
-    8 = Allocate(`size`), 1 = Assign(this program). Only `kind` 0 uses `payer`. -/
-@[noinline] def pdaSystemCpi (sysProg payer acc : AccountView) (tag : UInt32) (k1 k2 progId : Ptr) (bump size kind : UInt64) :
-    SolanaM Unit := do
-  let buf ← stackAlloc 328
-  let metas := buf + 40
-  let infos := buf + 72
-  let data  := buf + 184
-  let sbuf  := buf + 240
-  let signersArr ← writePdaSigner4 sbuf tag k1 k2 bump.toUInt8
-  if kind == 0 then
-    storeU32 data 0 0
-    storeU64 data 4 REC_RENT
-    storeU64 data 12 size
-    pubkeyCopy (data + 20) progId
-    writeMeta metas        payer 1 1
-    writeMeta (metas + 16) acc   1 1
-    writeAccountInfo infos        payer
-    writeAccountInfo (infos + 56) acc
-    writeInstruction buf (AccountView.keyPtr sysProg) metas 2 data 52
-    let rc ← sysInvokeSignedC buf infos 2 signersArr 1
-    SolanaM.require (rc == 0) rc
-  else
-    if kind == 8 then
-      storeU32 data 0 8
-      storeU64 data 4 size
-    else
-      storeU32 data 0 1
-      pubkeyCopy (data + 4) progId
-    writeMeta metas acc 1 1
-    writeAccountInfo infos acc
-    writeInstruction buf (AccountView.keyPtr sysProg) metas 1 data (if kind == 8 then 12 else 36)
-    let rc ← sysInvokeSignedC buf infos 1 signersArr 1
-    SolanaM.require (rc == 0) rc
-
 /-! ### Handlers -/
 
 /-- Op 0 `InitRisk`. Data (232 bytes):
@@ -1922,7 +1866,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let tgt ← liveTarget cData mData c' now
   ratchetTouch cData tgt now
   if newBump != 256 then
-    pdaSystemCpi sysProg takerOwner takerRec TAG_REC cfgKey pflKey progId newBump RecOff.size 0
+    pdaSystemCpi sysProg takerOwner takerRec TAG_REC cfgKey pflKey progId newBump RecOff.size REC_RENT 0
     initRecData rData cfgKey pflKey newBump
   storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
   storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
@@ -2169,13 +2113,13 @@ def handleInitRec (input : Ptr) : SolanaM Unit := do
   let rData := AccountView.dataPtr rec
   if (← AccountView.lamports rec) == 0 then
     SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
-    pdaSystemCpi sysProg payer rec TAG_REC cfgKey pflKey progId bump RecOff.size 0
+    pdaSystemCpi sysProg payer rec TAG_REC cfgKey pflKey progId bump RecOff.size REC_RENT 0
     initRecData rData cfgKey pflKey bump
   else if (← AccountView.dataLen rec) == 0 then
-    pdaSystemCpi sysProg payer rec TAG_REC cfgKey pflKey progId bump RecOff.size 8
+    pdaSystemCpi sysProg payer rec TAG_REC cfgKey pflKey progId bump RecOff.size REC_RENT 8
   else
     SolanaM.require ((← AccountView.dataLen rec) == RecOff.size) RErr.recMismatch
-    pdaSystemCpi sysProg payer rec TAG_REC cfgKey pflKey progId bump RecOff.size 1
+    pdaSystemCpi sysProg payer rec TAG_REC cfgKey pflKey progId bump RecOff.size REC_RENT 1
     initRecData rData cfgKey pflKey bump
 
 /-- Op 8 `PrepareCfg` `[rcfg(W), mkt, creator, systemProgram]` (anybody): one step towards the empty account that InitRisk wants at
@@ -2189,16 +2133,7 @@ def handlePrepareCfg (input : Ptr) : SolanaM Unit := do
   let creator ← AccountView.nextCursor mkt
   let sysProg ← AccountView.nextCursor creator
   requireNonDup rcfg; requireNonDup mkt; requireNonDup creator; requireNonDup sysProg
-  let mKey := AccountView.keyPtr mkt
-  let pKey := AccountView.keyPtr creator
-  let bump ← canonBump TAG_CFG mKey pKey progId (AccountView.keyPtr rcfg) RErr.badPda
-  if (← pubkeyEq (AccountView.ownerPtr rcfg) progId) then return ()
-  checkSystemProg sysProg
-  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
-  if (← AccountView.dataLen rcfg) == 0 then
-    pdaSystemCpi sysProg creator rcfg TAG_CFG mKey pKey progId bump CfgOff.size 8
-  else
-    pdaSystemCpi sysProg creator rcfg TAG_CFG mKey pKey progId bump CfgOff.size 1
+  stepToEmpty sysProg rcfg TAG_CFG (AccountView.keyPtr mkt) (AccountView.keyPtr creator) progId CfgOff.size RErr.badPda
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
