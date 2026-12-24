@@ -74,7 +74,7 @@ export class World {
   hashes: Record<string, string> = {};
 
   constructor(o: { ours?: boolean } = {}) {
-    this.svm = LiteSVM.default().withFeatureSet(mainnetFeatures()).withBuiltins().withLamports(1_000_000_000_000_000n).withSysvars().withDefaultPrograms().withSigverify(true).withBlockhashCheck(true);
+    this.svm = LiteSVM.default().withFeatureSet(mainnetFeatures()).withBuiltins().withPrecompiles().withLamports(1_000_000_000_000_000n).withSysvars().withDefaultPrograms().withSigverify(true).withBlockhashCheck(true);
     this.clock(1_000n, 1_800_000_000n);
     for (const k of [this.payer, this.admin]) this.lamports(k.publicKey, 1_000_000_000_000);
     this.program(this.core, CORE_DIR, "percolator.so"); this.program(this.adapter, CORE_DIR, "oracle_adapter.so"); this.program(this.insurance, CORE_DIR, "insurance_module.so");
@@ -126,7 +126,12 @@ export class World {
     const failed = res instanceof FailedTransactionMetadata, meta = typeof res.meta === "function" ? res.meta() : res;
     return { ok: !failed, code: failed ? errorOf(res) : null, logs: meta.logs(), cu: meta.computeUnitsConsumed(), bytes, inner: () => meta.innerInstructions().flat().map((x: any) => x.instruction()) };
   }
-  send(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent { const t = this.tx([ixs].flat(), signers); return this.read(this.svm.sendTransaction(t.tx), t.bytes); }
+  /** Pools of the RiskController as an older program made them: they trade by its op 1. The program of today makes pools for priced orders (OrderWorld). */ oldPools = true;
+  send(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent {
+    const t = this.tx([ixs].flat(), signers), s = this.read(this.svm.sendTransaction(t.tx), t.bytes);
+    if (s.ok && this.oldPools) for (const i of [ixs].flat()) if (i.data[0] === 0 && i.data.length === 232 && this.data(i.keys[0].pubkey).readUInt32LE(0) === 0x43524c50) this.patch(i.keys[0].pubkey, (b) => { b[7] = 7; });
+    return s;
+  }
   must(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent {
     const s = this.send(ixs, signers); if (!s.ok) throw new Error(`refused with ${s.code}\n${s.logs.join("\n")}`); return s;
   }

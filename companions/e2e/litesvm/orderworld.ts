@@ -1,0 +1,74 @@
+/** The UserWorld with pools that open only by priced orders, on Pyth feeds and on feeds of our pushers, for orders.ts and orders-fuzz.ts. */
+import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
+import { UserWorld, type User } from "./userworld.js";
+import { GateWorld, MAX, type GPool } from "./gateworld.js";
+import { PORTFOLIO_SIZE, TOKEN, U, type Sent } from "./world.js";
+import * as ord from "../../client/orders.js";
+import * as rc from "../../client/risk.js";
+import * as core from "../../core2/index.js";
+
+export { MAX, type GPool };
+export type Seat = { kp: Keypair; key: Keypair; tok: PublicKey; pfl: PublicKey; seat: PublicKey; pool: GPool; /** its first order number */ first: bigint };
+export type Ask = { buys: boolean; qty: bigint; worst?: bigint; ro?: boolean; seq?: bigint; made?: bigint; last?: bigint; signer?: Keypair; seat?: PublicKey };
+export type Prices = { px: bigint | bigint[]; idx?: number[]; cap?: bigint; seen?: bigint; keys?: Keypair[]; set?: PublicKey; root?: PublicKey; relayCfg?: PublicKey };
+export const NO_CAP = 100_000_000_000_000n;
+
+export class OrderWorld extends UserWorld {
+  constructor() { super(); (this as any).tag = 0x20; this.oldPools = false; }
+  /** a pool on a Pyth feed, as GateWorld makes it, with its terms */
+  pyth(money = 20_000n * U, terms: any = {}, dials: any = {}, px = 100n * U, old = false): GPool {
+    this.oldPools = old; const p: GPool = GateWorld.prototype.pool_.call(this as any, money, terms, { lLaunch: 300n, lev: [500n, 700n, 1000n], ...dials }, px); this.oldPools = false; return p;
+  }
+  /** a pool of a user token on a feed of our pushers */
+  user(money = 20_000n * U, terms: any = {}, dials: any = {}, px = 100n * U, cap = 1_000_000n * U): GPool {
+    const f = this.newFeed(cap); this.all(f, px); const u: User = this.userMarket(f, money, terms, { spreadBps: 100n, ...dials }), p: GPool = { ...u, src: this.src(f) }; return p;
+  }
+  at(p: GPool): ord.Pool { return { program: this.rc, rcfg: p.rcfg, percolator: this.core, dex: this.dex, market: p.l.market.publicKey, lpPortfolio: p.lp, rcPda: p.rcPda }; }
+  markOf(p: GPool) { return this.of(p.l.market.publicKey, "markPrice"); }
+  held(k: PublicKey) { return core.marketsOf(core.parsePortfolio(this.data(k))); }
+  size(p: GPool, s: { pfl: PublicKey }) { const l = core.parsePortfolio(this.data(s.pfl)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n; }
+  refreshOf(k: PublicKey) { return core.refreshPortfolio(this.core, { dex: this.dex, portfolio: k, markets: this.held(k).map((m) => m.market) }); }
+  fresh_(p: GPool, s: Seat) { return [s.pfl, p.lp].filter((k) => this.held(k).length).map((k) => this.refreshOf(k)); }
+  /** settled money of a portfolio */
+  money(k: PublicKey) { if (this.held(k).length) this.must(this.refreshOf(k)); const x = core.parsePortfolio(this.data(k)); return x.capital + x.totalLockedMm; }
+  settle() { for (let i = 0; i < 3; i++) for (const k of this.portfolios) this.money(k); }
+  seatIxs(p: GPool, kp: Keypair, pfl: Keypair, key?: Keypair, keyEnd = MAX) {
+    const a = this.at(p); return [...ord.prepareSeatIxs(a, { wallet: kp.publicKey, payer: kp.publicKey, lamports: this.rent(ord.SEAT_SIZE) }),
+      core.createProgramAccount({ payer: kp.publicKey, account: pfl.publicKey, programId: this.core, space: PORTFOLIO_SIZE, lamports: this.rent(PORTFOLIO_SIZE) }),
+      ord.openSeat(a, { wallet: kp.publicKey, portfolio: pfl.publicKey, key: key?.publicKey, keyEnd: key ? keyEnd : 0n }), ord.seatRecord(a, { payer: kp.publicKey, portfolio: pfl.publicKey })];
+  }
+  sit(p: GPool, money: bigint, wallet = 0n, kp = Keypair.generate(), keyEnd = MAX): Seat {
+    this.lamports(kp.publicKey, 1_000_000_000); const pfl = Keypair.generate(), key = Keypair.generate(), tok = this.token(kp.publicKey, money + wallet);
+    this.must(this.seatIxs(p, kp, pfl, key, keyEnd), [kp, pfl]); this.portfolios.push(pfl.publicKey);
+    if (money) this.must(this.payIx(6, pfl.publicKey, kp.publicKey, tok, money), [kp]);
+    return { kp, key, tok, pfl: pfl.publicKey, seat: ord.deriveSeat(this.rc, p.rcfg, kp.publicKey)[0], pool: p, first: this.data(ord.deriveSeat(this.rc, p.rcfg, kp.publicKey)[0]).readBigUInt64LE(8) };
+  }
+  /** how many order numbers are used up */ used(s: Seat) { return this.seatOf(s).seq - s.first; }
+  seatOf(s: Seat) { return ord.parseSeat(this.data(s.seat)); }
+  order(s: Seat, a: Ask): ord.Order { return { seat: a.seat ?? s.seat, seq: a.seq ?? this.seatOf(s).seq, qty: a.qty, worst: a.worst ?? (a.buys ? 1_000_000_000_000n : 1n), buys: a.buys, reduceOnly: a.ro, madeSlot: a.made ?? this.slot, lastSlot: a.last ?? this.slot + 15n }; }
+  signed(s: Seat, a: Ask) { return ord.signOrderIx(a.signer ?? s.key, this.order(s, a)); }
+  fillIx(s: Seat, q: Prices) {
+    const p = s.pool, idx = q.idx ?? [0, 1], keys = q.keys ?? idx.map((i) => this.pushers[i] ?? this.pushers[0]), px = Array.isArray(q.px) ? q.px : idx.map(() => q.px as bigint);
+    return ord.fastFill(this.at(p), { seat: s.seat, portfolio: s.pfl, relayCfg: q.relayCfg ?? p.l.oracleCfg.publicKey, relayRoot: q.root ?? this.root, pusherSet: q.set ?? this.set_, quotes: idx.map((k, i) => ({ keyIdx: k, key: keys[i].publicKey, price: px[i] })), capUsd: q.cap ?? NO_CAP, seenSlot: q.seen ?? this.slot });
+  }
+  /** as the price servers send it: the first of them pays */
+  by(payer: Keypair, ixs: TransactionInstruction[], signers: Keypair[]): Sent { const was = this.payer; this.payer = payer; try { return this.send(ixs, signers); } finally { this.payer = was; } }
+  fast(s: Seat, a: Ask, q: Prices): Sent { const keys = q.keys ?? (q.idx ?? [0, 1]).map((i) => this.pushers[i]); return this.by(keys[0], [this.signed(s, a), ...this.fresh_(s.pool, s), this.fillIx(s, q)], keys); }
+  exit(s: Seat, px: bigint | bigint[]): Sent { return this.fast(s, { buys: this.size(s.pool, s) < 0n, qty: MAX, ro: true }, { px }); }
+  ask(s: Seat, o: { qty?: bigint; worst?: bigint; signer?: Keypair } = {}): Sent { const k = o.signer ?? s.key; return this.send(ord.askClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey, qty: o.qty ?? MAX, worst: o.worst }), [k]); }
+  settleAsk(s: Seat, price = s.pool.src.key): Sent { return this.send([...this.fresh_(s.pool, s), ord.settleClose(this.at(s.pool), { seat: s.seat, portfolio: s.pfl, relayCfg: s.pool.l.oracleCfg.publicKey, price })]); }
+  drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }
+  /** `s` takes over the position of `loser` */
+  takeOver(s: Seat, loser: PublicKey, qty: bigint, k = s.key): Sent { const p = s.pool; return this.send([...[loser, s.pfl].filter((x) => this.held(x).length).map((x) => this.refreshOf(x)), ord.seatTakeover(this.at(p), { seat: s.seat, portfolio: s.pfl, signer: k.publicKey, loser, qty })], [k]); }
+  leave(s: Seat, k = s.kp): Sent { return this.send(ord.closeSeat(this.at(s.pool), { wallet: s.kp.publicKey, portfolio: s.pfl }), [k]); }
+  recOf(p: GPool, pfl: PublicKey) { const b = this.data(rc.deriveTakerRec(this.rc, p.rcfg, pfl)[0]); return (b[5] === 1 ? 1n : -1n) * b.readBigUInt64LE(8); }
+  takeOut(s: Seat, amount: bigint, by = s.kp): Sent {
+    const ix = ord.seatWithdraw(this.at(s.pool), { wallet: s.kp.publicKey, portfolio: s.pfl, dest: s.tok, mint: this.mint, vault: this.vault, tokenProgram: TOKEN, amount }); if (!by.publicKey.equals(s.kp.publicKey)) ix.keys[2] = { ...ix.keys[2], pubkey: by.publicKey };
+    return this.send([...(this.held(s.pfl).length ? [this.refreshOf(s.pfl)] : []), ix], [by]);
+  }
+  /** a Pyth price account of the right feed that is not the push account, with chosen times */
+  pythAt(p: GPool, price: bigint, ts: bigint, prev = ts - 1n, conf = 0n): PublicKey {
+    const k = Keypair.generate().publicKey; this.set(k, this.data(p.src.key), this.pythOwner); this.patch(k, (b) => { b.writeBigInt64LE(price, 73); b.writeBigUInt64LE(conf, 81); b.writeBigInt64LE(ts, 93); b.writeBigInt64LE(prev, 101); b.writeBigUInt64LE(this.slot, 125); }); return k;
+  }
+  step(p: GPool, px: bigint, slots = 2): Sent { this.wait(slots); if (p.src.feedId.equals(this.set_.toBuffer())) this.all(p.src.key, px); else this.post(p.src, px); return this.send(this.priceIxs(p.l)); }
+}

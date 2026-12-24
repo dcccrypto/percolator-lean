@@ -1,0 +1,218 @@
+/**
+ * Priced orders (RiskController ops 10 to 19) on the real programs: the fast lane, the close without servers, forged input, and the twelve breaks of the
+ * second read of the locked-account design (gem-pool-order-read-1224, R1a to R11), each as the same user story against this design.
+ * ONLY=section,.. runs some of them.
+ */
+import { Ed25519Program, Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+// @ts-ignore a directory chosen by run.sh
+import { OrderWorld, MAX, NO_CAP, type GPool, type Seat } from "@litesvm/orderworld.js";
+// @ts-ignore
+import { check, finish, U, withKey, TOKEN } from "@litesvm/world.js";
+import * as ord from "../../client/orders.js";
+import * as rc from "../../client/risk.js";
+import * as fr from "../../client/feedrelay.js";
+import * as PF from "../../client/pushfeed.js";
+import * as core from "../../core2/index.js";
+
+const E = ord.OERR, ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), f = (x: bigint) => (Number(x) / 1e6).toFixed(2), D = (x: number) => BigInt(Math.round(x * 1e6));
+const section = (name: string, g: () => void) => { if (ONLY.length && !ONLY.includes(name)) return; try { g(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 1200)); } };
+const ok = (id: string, s: any, why = "") => check(id, s.ok, s.ok ? `${why} landed, ${s.cu} CU, ${s.bytes} B` : `${why} REFUSED ${s.code}\n${s.logs.slice(-6).join("\n")}`);
+const no = (id: string, s: any, code: number | string | null, why = "") => check(id, !s.ok && (code === null || s.code === code), `${why} ${s.ok ? "LANDED" : `refused ${s.code}`} (want ${code ?? "a refusal"})`);
+/** a pool with a small position on both sides, so that the mark moves by steps */
+const start = (o: { user?: boolean; money?: bigint; terms?: any; dials?: any } = {}) => {
+  const W = new OrderWorld(), p: GPool = o.user ? W.user(o.money, o.terms, o.dials) : W.pyth(o.money, o.terms, o.dials), z = [W.sit(p, 1000n * U), W.sit(p, 1000n * U)];
+  z.forEach((s: Seat, i: number) => { const r = W.fast(s, { buys: i === 0, qty: U }, { px: 100n * U }); if (!r.ok) throw new Error(`seed ${r.code}\n${r.logs.join("\n")}`); }); W.settle(); return { W, p, z };
+};
+const walk = (W: OrderWorld, p: GPool, px: bigint) => { let i = 0; for (; i < 2500 && W.markOf(p) !== px; i++) W.step(p, px); W.settle(); return i; };
+
+// ---- the life of a seat ----
+section("life", () => { for (const user of [false, true]) {
+  const { W, p } = start({ user }), t = user ? "user" : "pyth", kp = Keypair.generate(), pfl = Keypair.generate(), key = Keypair.generate(); W.lamports(kp.publicKey, 1_000_000_000);
+  const o = W.send(W.seatIxs(p, kp, pfl, key), [kp, pfl]); ok(`LIFE.${t}.open`, o); console.log(`${t}: seat ${o.bytes} B, ${o.cu} CU`);
+  const s = W.sit(p, 5_000n * U), m0 = W.money(s.pfl), l0 = W.money(p.lp), sp = user ? 1.01 : 1.002;
+  const a = W.fast(s, { buys: true, qty: 10n * U, worst: D(100 * sp) }, { px: 100n * U }); ok(`LIFE.${t}.long`, a, "a long at the exact worst price"); console.log(`${t}: open ${a.bytes} B, ${a.cu} CU`);
+  check(`LIFE.${t}.size`, W.size(p, s) === 10n * U); check(`LIFE.${t}.number-used`, W.used(s) === 1n);
+  W.settle(); const fee = m0 - W.money(s.pfl); check(`LIFE.${t}.costs-the-spread`, fee >= D(1000 * (sp - 1)) && fee <= D(1000 * (sp - 1) + 1.01), `cost ${f(fee)}`);
+  const c = W.exit(s, 100n * U); ok(`LIFE.${t}.close`, c); console.log(`${t}: close ${c.bytes} B, ${c.cu} CU`); check(`LIFE.${t}.flat`, W.size(p, s) === 0n);
+  W.settle(); const left = core.parsePortfolio(W.data(s.pfl)).capital; ok(`LIFE.${t}.all-out`, W.takeOut(s, left)); check(`LIFE.${t}.money`, W.balance(s.tok) === left && W.conserved(), `pool ${f(W.money(p.lp) - l0)}`);
+} });
+// ---- who may do what ----
+section("who", () => {
+  const { W, p } = start(), s = W.sit(p, 5_000n * U), x = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, q = { px: 100n * U };
+  no("WHO.stranger-signs", W.fast(s, { ...go, signer: Keypair.generate() }, q), E.notTrader); no("WHO.other-trader-signs", W.fast(s, { ...go, signer: x.key }, q), E.notTrader);
+  no("WHO.order-of-another-seat", W.fast(s, { ...go, seat: x.seat, signer: x.key }, q), E.badSeat); ok("WHO.owner-signs", W.fast(s, { ...go, signer: s.kp }, q));
+  no("WHO.key-cannot-withdraw", W.takeOut(s, U, s.key), E.notTrader); no("WHO.stranger-cannot-withdraw", W.takeOut(s, U, x.kp), E.notTrader);
+  const a = W.at(p), late = Keypair.generate(); ok("WHO.other-key", W.send(ord.setKey(a, { wallet: s.kp.publicKey, place: 0, key: late.publicKey, keyEnd: W.slot + 5n }), [s.kp]));
+  no("WHO.old-key-is-out", W.fast(s, go, q), E.notTrader); ok("WHO.new-key", W.fast(s, { ...go, signer: late }, q)); W.wait(6); no("WHO.key-ends", W.fast(s, { ...go, signer: late }, q), E.notTrader);
+  ok("WHO.no-key", W.send(ord.setKey(a, { wallet: s.kp.publicKey, place: 0 }), [s.kp])); no("WHO.none-is-nobody", W.fast(s, { ...go, signer: late }, q), E.notTrader);
+  const sk = ord.setKey(a, { wallet: s.kp.publicKey, place: 0, key: x.key.publicKey, keyEnd: MAX }); no("WHO.only-the-owner-sets-the-key", W.send(withKey(sk, 2, x.kp.publicKey), [x.kp]), E.notTrader);
+  // the portfolio of a seat does nothing in Core without this program
+  const thief = W.owner(100n * U); no("WHO.core-withdraw", W.send(W.payIx(7, s.pfl, s.kp.publicKey, s.tok, U), [s.kp]), null); no("WHO.core-trade", W.send(W.tradeIx(W.at(p).market, { kp: s.kp, tok: s.tok, pfl: s.pfl }, thief, U), [s.kp, thief.kp]), null);
+  const again = Keypair.generate(); no("WHO.no-second-opening", W.send([core.createProgramAccount({ payer: s.kp.publicKey, account: again.publicKey, programId: W.core, space: W.data(s.pfl).length, lamports: 50_000_000 }), ord.openSeat(a, { wallet: s.kp.publicKey, portfolio: again.publicKey })], [s.kp, again]), null);
+  no("WHO.portfolio-of-another", W.by(W.pushers[0], [W.signed(s, { ...go, signer: s.kp }), ...W.fresh_(p, s), W.fillIx({ ...s, pfl: x.pfl }, q)], W.pushers.slice(0, 2)), E.badSeat);
+});
+// ---- the order ----
+section("order", () => {
+  const { W, p } = start(), s = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, q = { px: 100n * U };
+  const o = W.order(s, go), ix = ord.signOrderIx(s.key, o); ok("ORD.once", W.by(W.pushers[0], [ix, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2))); no("ORD.not-twice", W.by(W.pushers[0], [ix, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), E.usedUp);
+  no("ORD.no-skipping", W.fast(s, { ...go, seq: W.seatOf(s).seq + 1n }, q), E.usedUp); no("ORD.over", W.fast(s, { ...go, last: W.slot - 1n }, q), E.expired); ok("ORD.in-its-last-slot", W.fast(s, { ...go, last: W.slot }, q));
+  no("ORD.price-from-before-the-order", W.fast(s, go, { ...q, seen: W.slot - 1n }), E.expired); no("ORD.price-from-the-future", W.fast(s, go, { ...q, seen: W.slot + 1n }), E.expired);
+  const made = W.slot; W.wait(11); no("ORD.old-price", W.fast(s, { ...go, made }, { ...q, seen: made }), E.expired); ok("ORD.price-in-time", W.fast(s, { ...go, made }, { ...q, seen: W.slot - 10n }));
+  no("ORD.worst-price", W.fast(s, { ...go, worst: D(100.2) - 1n }, q), E.worstPrice); no("ORD.worst-price-short", W.fast(W.sit(p, 5_000n * U), { buys: false, qty: U, worst: D(99.8) + 1n }, q), E.worstPrice);
+  no("ORD.other-program-at-0", W.by(W.pushers[0], [SystemProgram.transfer({ fromPubkey: W.pushers[0].publicKey, toPubkey: s.kp.publicKey, lamports: 1 }), ix, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), E.badOrder);
+  // the message is somewhere else: a signature over other bytes, with the order beside it
+  const real = W.order(s, { buys: true, qty: 5n * U }), msg = ord.orderMessage(real), evil = Keypair.generate(), junk = Buffer.alloc(88, 1), mine = Ed25519Program.createInstructionWithPrivateKey({ privateKey: evil.secretKey, message: junk });
+  const b = Buffer.concat([mine.data, junk]); msg.copy(b, 112); b.writeUInt16LE(200, 10); const far = Ed25519Program.createInstructionWithPrivateKey({ privateKey: evil.secretKey, message: junk }); far.data = b;
+  no("ORD.message-elsewhere", W.by(W.pushers[0], [far, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), null);
+  const bent = ord.signOrderIx(s.key, real); bent.data = Buffer.from(bent.data); bent.data[112 + 48] ^= 1; no("ORD.changed-after-signing", W.by(W.pushers[0], [bent, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), null);
+  const n = W.used(s); check("ORD.refusals-use-nothing-up", n === 3n, `number ${n}`);
+});
+// ---- the prices ----
+section("quotes", () => { for (const user of [false, true]) {
+  const { W, p } = start({ user }), t = user ? "user" : "pyth", s = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, px = 100n * U, k = W.pushers;
+  no(`QUO.${t}.one-key-twice`, W.fast(s, go, { px, idx: [0, 0] }), null); no(`QUO.${t}.wrong-order-of-keys`, W.fast(s, go, { px, idx: [1, 0] }), E.badQuote);
+  no(`QUO.${t}.not-the-key`, W.fast(s, go, { px, keys: [k[0], Keypair.generate()].map((x, i) => { if (i) W.lamports(x.publicKey, 1e9); return x; }) }), E.badQuote);
+  const ix = W.fillIx(s, { px }); ix.keys[14] = { ...ix.keys[14], isSigner: false }; no(`QUO.${t}.did-not-sign`, W.by(k[0], [W.signed(s, go), ...W.fresh_(p, s), ix], [k[0]]), E.badQuote);
+  const one = W.fillIx(s, { px }); one.keys = one.keys.slice(0, 14); no(`QUO.${t}.one-price`, W.by(k[0], [W.signed(s, go), ...W.fresh_(p, s), one], [k[0]]), null);
+  no(`QUO.${t}.apart`, W.fast(s, go, { px: [px, D(100.51)] }), E.apart); no(`QUO.${t}.zero`, W.fast(s, go, { px: [0n, 0n] }), E.badQuote);
+  const other = W.newSet([Keypair.generate(), Keypair.generate(), Keypair.generate()]); no(`QUO.${t}.other-set`, W.fast(s, go, { px, set: other }), E.badQuote);
+  if (!user) { const g = W.fresh(W.relay, W.data(W.root).length).publicKey; no(`QUO.${t}.other-root`, W.fast(s, go, { px, root: g }), E.badQuote); const p2 = W.pyth(); no(`QUO.${t}.relay-of-another-market`, W.fast(s, go, { px, relayCfg: p2.l.oracleCfg.publicKey }), 1033); }
+  // the worst of the two prices and the mark
+  const m0 = W.money(s.pfl); ok(`QUO.${t}.any-two`, W.fast(s, { ...go, qty: 10n * U }, { px: [px, D(100.15)], idx: [1, 2] })); W.settle(); const paid = m0 - W.money(s.pfl), sp = user ? 0.01 : 0.002; check(`QUO.${t}.buys-at-the-higher`, paid >= D(1001.5 * (1 + sp) - 1000), `paid ${f(paid)}`);
+  const m1 = W.money(s.pfl); ok(`QUO.${t}.close`, W.exit(s, [D(99.9), px])); W.settle(); const lost = m1 - W.money(s.pfl); check(`QUO.${t}.sells-at-the-lower`, lost >= D(1) && lost <= D(2.1), `lost ${f(lost)}`);
+  ok(`QUO.${t}.remove-key`, W.send(PF.removeKey(W.pf, { set: W.set_, signer: W.pfGuardian.publicKey, idx: 0 }), [W.pfGuardian])); no(`QUO.${t}.removed-key`, W.fast(s, go, { px }), E.badQuote); ok(`QUO.${t}.the-others-go-on`, W.fast(s, go, { px, idx: [1, 2] }));
+} });
+// ---- knowing the price earlier ----
+section("jump", () => { for (const user of [false, true]) for (const j of [2, 5, 10, 30, -2, -5, -10, -30]) {
+  const { W, p, z } = start({ user, terms: user ? {} : { maxMoveBps: 40n } }), t = `${user ? "user" : "pyth"}.${j}`, s = W.sit(p, 50_000n * U), a = W.sit(p, 50_000n * U), b = W.sit(p, 50_000n * U), px = BigInt(100 + j) * U, up = j > 0;
+  // b and a hold both sides since before the jump
+  ok(`JUMP.${t}.straddle`, W.fast(a, { buys: true, qty: 20n * U }, { px: 100n * U })); ok(`JUMP.${t}.straddle-2`, W.fast(b, { buys: false, qty: 20n * U }, { px: 100n * U })); W.settle();
+  const w = [s, a, b], m0 = w.reduce((x, y) => x + W.money(y.pfl), 0n), l0 = W.money(p.lp);
+  // the exchange has jumped, the chain does not know it: he orders in both directions and closes the losing side, on prices made after his order
+  const o1 = W.fast(s, { buys: up, qty: 20n * U }, { px }), o2 = o1.ok ? o1 : W.fast(s, { buys: !up, qty: 20n * U }, { px }), loser = up ? b : a, winner = up ? a : b; let closed = W.exit(loser, px).ok, n = 0;
+  check(`JUMP.${t}.no-opening-at-the-late-mark`, !o1.ok && !o2.ok);
+  for (; n < 2500 && W.markOf(p) !== px; n++) { W.step(p, px); if (!closed) closed = W.exit(loser, px).ok; if (n % 25 === 0) W.settle(); }
+  ok(`JUMP.${t}.winner-out`, W.exit(winner, px)); W.settle(); const won = w.reduce((x, y) => x + W.money(y.pfl), 0n) - m0, pool = W.money(p.lp) - l0; check(`JUMP.${t}.nothing-to-win`, won <= D(0.01), `traders ${f(won)}`); const fees = (3n * 20n * px) / 1000n; check(`JUMP.${t}.pool-loses-at-most-core-fees`, pool >= -fees, `pool ${f(pool)}, Core takes 0.1 % of each close, ${f(fees)}`); check(`JUMP.${t}.closed`, closed); check(`JUMP.${t}.money`, W.conserved()); void z;
+} });
+// ---- a close without our servers, Pyth ----
+section("ask", () => {
+  const { W, p } = start(), s = W.sit(p, 5_000n * U); ok("ASK.long", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U })); W.settle(); const way = () => W.settleAsk(s);
+  no("ASK.no-wish-no-fill", way(), E.busy); const early = W.signed(s, { buys: true, qty: U }); ok("ASK.asks", W.ask(s)); const t0 = W.ts;
+  no("ASK.stops-orders-on-their-way", W.by(W.pushers[0], [early, ...W.fresh_(p, s), W.fillIx(s, { px: 100n * U })], W.pushers.slice(0, 2)), E.busy); no("ASK.no-withdrawal-now", W.takeOut(s, U), E.busy); no("ASK.not-twice", W.ask(s), E.busy); no("ASK.not-dropped-at-once", W.drop(s), E.notYet);
+  W.wait(10); no("ASK.price-too-early", W.settleAsk(s, W.pythAt(p, 100n * U, t0 + 2n)), E.notYet); no("ASK.second-price", W.settleAsk(s, W.pythAt(p, 100n * U, t0 + 4n, t0 + 3n)), E.notYet);
+  const alien = W.pythAt(p, 100n * U, t0 + 3n); W.patch(alien, (b: Buffer) => b.fill(9, 41, 73)); no("ASK.other-feed", W.settleAsk(s, alien), null); const fake = W.pythAt(p, 100n * U, t0 + 3n); W.set(fake, W.data(fake), W.pushProg); no("ASK.other-owner", W.settleAsk(s, fake), null);
+  const m0 = W.money(s.pfl), good = W.pythAt(p, 99n * U, t0 + 3n), r = W.settleAsk(s, good); ok("ASK.filled-by-anybody", r); console.log(`fallback: settle ${r.bytes} B, ${r.cu} CU`); check("ASK.flat", W.size(p, s) === 0n && !W.seatOf(s).asked); W.settle(); check("ASK.at-the-price", m0 - W.money(s.pfl) >= D(10) && m0 - W.money(s.pfl) < D(10.1), `lost ${f(m0 - W.money(s.pfl))}`); no("ASK.once", W.settleAsk(s, good), E.busy);
+  // nobody comes: ten seconds, free, and he can ask again and trade again
+  ok("ASK.long-again", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U })); W.settle(); const m1 = W.money(s.pfl); ok("ASK.asks-again", W.ask(s, { signer: s.kp })); const t1 = W.ts; W.wait(25); no("ASK.still-asked", W.drop(s), E.notYet); W.wait(5); no("ASK.too-late", W.settleAsk(s, W.pythAt(p, 90n * U, t1 + 3n)), null); no("ASK.stranger-cannot-drop", W.drop(s, Keypair.generate()), null); ok("ASK.dropped", W.drop(s)); W.settle(); check("ASK.free", W.money(s.pfl) === m1);
+  ok("ASK.trades-again", W.fast(s, { buys: true, qty: U }, { px: 100n * U })); ok("ASK.withdraws-again", W.takeOut(s, U));
+  // a limit, a part, an unsure price
+  ok("ASK.with-a-limit", W.ask(s, { worst: D(99.5) })); let t = W.ts; W.wait(10); ok("ASK.limit-missed", W.settleAsk(s, W.pythAt(p, 99n * U, t + 3n))); check("ASK.limit-kept", W.size(p, s) === 11n * U && !W.seatOf(s).asked);
+  ok("ASK.a-part", W.ask(s, { qty: U })); t = W.ts; W.wait(10); W.settle(); const m2 = W.money(s.pfl); ok("ASK.unsure", W.settleAsk(s, W.pythAt(p, 100n * U, t + 3n, t + 2n, 3n * U))); W.settle(); check("ASK.unsure-at-its-worse-end", W.size(p, s) === 10n * U && m2 - W.money(s.pfl) >= D(3), `lost ${f(m2 - W.money(s.pfl))}`);
+  // nothing to close
+  const e = W.sit(p, 100n * U); ok("ASK.empty", W.ask(e)); t = W.ts; W.wait(10); ok("ASK.empty-ends", W.settleAsk(e, W.pythAt(p, 100n * U, t + 3n))); check("ASK.empty-free", !W.seatOf(e).asked && W.money(e.pfl) === 100n * U);
+});
+// ---- the same on a feed of our pushers ----
+section("askpush", () => {
+  const { W, p } = start({ user: true }), s = W.sit(p, 5_000n * U); ok("PSH.long", W.fast(s, { buys: true, qty: 5n * U }, { px: 100n * U })); W.settle(); ok("PSH.asks", W.ask(s)); W.wait(20); W.all(p.src.key, 100n * U); no("PSH.post-too-early", W.settleAsk(s), E.notYet); W.wait(5); W.all(p.src.key, 98n * U); W.wait(11); no("PSH.post-too-old", W.settleAsk(s), E.notYet);
+  W.all(p.src.key, 98n * U); const m0 = W.money(s.pfl); ok("PSH.filled", W.settleAsk(s)); W.settle(); const lost = m0 - W.money(s.pfl); check("PSH.at-the-post", W.size(p, s) === 0n && lost >= D(10) && lost < D(10.6), `lost ${f(lost)}`);
+});
+// ---- pools that an older program made, and pools of this one ----
+section("kinds", () => {
+  const W = new OrderWorld(), older = W.pyth(20_000n * U, {}, {}, 100n * U, true), p = W.pyth(), who = W.owner(5_000n * U), kp = Keypair.generate(), pf = Keypair.generate(); W.lamports(kp.publicKey, 1e9);
+  const trade = (q: GPool, o: any, buys: boolean, qty: bigint, ro = false) => { const P = W.at(q); return W.send([rc.feedCheck(W.rc, { cfg: q.rcfg, market: P.market, relayCfg: q.l.oracleCfg.publicKey, feed: q.src.key }), rc.trade(W.rc, { cfg: q.rcfg, percolator: W.core, dex: W.dex, market: P.market, marketId: q.id, lpPortfolio: q.lp, rcPda: q.rcPda, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, takerBuys: buys, qty, limitPx: ro ? undefined : rc.NO_LIMIT, held: W.held(o.pfl), reduceOnly: ro } as any)], [o.kp]); };
+  no("KIND.no-seat-in-an-old-pool", W.send(W.seatIxs(older, kp, pf), [kp, pf]), E.notOrders); ok("KIND.trade-in-an-old-pool", trade(older, who, true, 5n * U)); ok("KIND.and-out-of-it", trade(older, who, false, MAX, true));
+  no("KIND.no-trade-at-the-mark", trade(p, who, true, U), E.ordersOnly); const s = W.sit(p, 1_000n * U); ok("KIND.orders", W.fast(s, { buys: true, qty: U }, { px: 100n * U })); no("KIND.no-close-at-the-mark", trade(p, { kp: s.kp, pfl: s.pfl }, false, U, true), E.ordersOnly);
+});
+// ---- one wallet on many devices ----
+section("keys", () => {
+  const { W, p } = start(), s = W.sit(p, 5_000n * U), a = W.at(p), d = [s.key, ...[1, 2, 3].map(() => Keypair.generate())], go = { buys: true, qty: U }, q = { px: 100n * U }, put = (place: number, key?: PublicKey, keyEnd = MAX) => { const ix = ord.setKey(a, { wallet: s.kp.publicKey, place: Math.min(place, 3), key, keyEnd }); ix.data[1] = place; return W.send(ix, [s.kp]); };
+  for (const i of [1, 2, 3]) ok(`KEYS.device-${i}`, put(i, d[i].publicKey)); no("KEYS.four-are-the-most", put(4, d[1].publicKey), null); check("KEYS.list", W.seatOf(s).keys.length === 4 && W.seatOf(s).keys.every((x, i) => x.key.equals(d[i].publicKey)));
+  d.forEach((k, i) => { ok(`KEYS.${i}-trades`, W.fast(s, { ...go, signer: k }, q)); no(`KEYS.${i}-cannot-withdraw`, W.takeOut(s, U, k), E.notTrader); no(`KEYS.${i}-cannot-set-keys`, W.send(withKey(ord.setKey(a, { wallet: s.kp.publicKey, place: 0, key: k.publicKey, keyEnd: MAX }), 2, k.publicKey), [k]), E.notTrader); });
+  // two devices sign the same number: one fills, the other is told and signs again
+  const n = W.seatOf(s).seq, m0 = W.size(p, s); ok("KEYS.first-of-two", W.fast(s, { ...go, seq: n, signer: d[1] }, q)); no("KEYS.second-of-two", W.fast(s, { ...go, seq: n, signer: d[2] }, q), E.usedUp); check("KEYS.once", W.size(p, s) === m0 + U); ok("KEYS.next-number", W.fast(s, { ...go, seq: n + 1n, signer: d[2] }, q));
+  // a lost phone: the order that it signed before is dead too
+  const lost = W.signed(s, { ...go, signer: d[2] }); ok("KEYS.removed", put(2)); no("KEYS.its-order-is-dead", W.by(W.pushers[0], [lost, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), E.notTrader); no("KEYS.it-cannot-trade", W.fast(s, { ...go, signer: d[2] }, q), E.notTrader); no("KEYS.nor-ask", W.ask(s, { signer: d[2] }), E.notTrader); ok("KEYS.the-others-can", W.fast(s, { ...go, signer: d[3] }, q)); check("KEYS.three-left", W.seatOf(s).keys.length === 3);
+});
+// ---- a position without enough margin goes to another seat ----
+section("takeover", () => { for (const user of [false, true]) {
+  const { W, p } = start({ user, terms: user ? {} : { maxMoveBps: 40n }, dials: user ? { lLaunch: 300n } : {} }), t = `TAKE.${user ? "user" : "pyth"}`, s = W.sit(p, 1_050n * U), l = W.sit(p, 20_000n * U), x = W.sit(p, 1_000n * U), qty = 30n * U, sum = () => W.recOf(p, s.pfl) + W.recOf(p, l.pfl);
+  ok(`${t}.long`, W.fast(s, { buys: true, qty }, { px: 100n * U })); no(`${t}.healthy-is-safe`, W.takeOver(l, s.pfl, qty), null); walk(W, p, user ? D(72) : D(65.4)); no(`${t}.stranger-signs`, W.takeOver(l, s.pfl, qty, x.key), E.notTrader);
+  const g = W.takeOver(l, s.pfl, qty); ok(`${t}.taken`, g); console.log(`${t}: takeover ${g.bytes} B, ${g.cu} CU`); const got = W.size(p, l); check(`${t}.contracts`, got > 0n && got + W.size(p, s) === qty, f(got)); check(`${t}.the-record-comes-with-them`, W.recOf(p, l.pfl) === got && sum() === qty, `records ${f(W.recOf(p, s.pfl))} + ${f(W.recOf(p, l.pfl))}`);
+  // and so he gets out at the mark, without spread
+  W.settle(); const m = W.markOf(p), m0 = W.money(l.pfl); ok(`${t}.out`, W.exit(l, m)); W.settle(); const paid = m0 - W.money(l.pfl), fee = (got * m) / U / 1000n; check(`${t}.out-at-the-mark`, W.size(p, l) === 0n && paid <= fee + D(0.01), `paid ${f(paid)}, Core's fee ${f(fee)}`); check(`${t}.records-end`, W.recOf(p, l.pfl) === 0n && W.conserved());
+}
+  { // the taker has a position already: Core refuses the other side; on the same side the records add up and stay within the positions
+    const { W, p } = start({ terms: { maxMoveBps: 40n } }), s = W.sit(p, 1_050n * U), l = W.sit(p, 20_000n * U), c = W.sit(p, 20_000n * U); ok("TAKE.more.short", W.fast(c, { buys: false, qty: 10n * U }, { px: 100n * U })); ok("TAKE.more.own", W.fast(l, { buys: true, qty: 10n * U }, { px: 100n * U })); ok("TAKE.more.long", W.fast(s, { buys: true, qty: 30n * U }, { px: 100n * U })); walk(W, p, D(65.4));
+    no("TAKE.more.other-side", W.takeOver(c, s.pfl, 30n * U), 103); ok("TAKE.more.taken", W.takeOver(l, s.pfl, 30n * U)); const a = W.size(p, l), b = W.size(p, s), ra = W.recOf(p, l.pfl), rb = W.recOf(p, s.pfl); check("TAKE.more.contracts", a + b === 40n * U, `${f(a)} ${f(b)}`); check("TAKE.more.records", ra === a && rb === b, `${f(ra)} of ${f(a)}, ${f(rb)} of ${f(b)}`); ok("TAKE.more.out", W.exit(l, W.markOf(p))); check("TAKE.more.money", W.conserved());
+    const q = W.pyth(), y = W.sit(q, 1_000n * U); no("TAKE.other-pool", W.send(withKey(ord.seatTakeover(W.at(p), { seat: l.seat, portfolio: l.pfl, signer: l.key.publicKey, loser: y.pfl, qty: U }), 0, q.rcfg), [l.key]), null);
+  }
+});
+// ---- leaving: everything comes back ----
+section("leave", () => {
+  const { W, p } = start(), s = W.sit(p, 1_000n * U); ok("LEAVE.long", W.fast(s, { buys: true, qty: U }, { px: 100n * U })); no("LEAVE.not-with-a-position", W.leave(s), null); const replay = W.signed(s, { buys: true, qty: U, seq: W.seatOf(s).seq + 1n, last: W.slot + 1000n }); ok("LEAVE.close", W.exit(s, 100n * U)); W.settle(); no("LEAVE.not-with-money", W.leave(s), null); const was = W.seatOf(s).seq;
+  ok("LEAVE.money-out", W.takeOut(s, core.parsePortfolio(W.data(s.pfl)).capital)); no("LEAVE.only-the-owner", W.send(withKey(ord.closeSeat(W.at(p), { wallet: s.kp.publicKey, portfolio: s.pfl }), 2, s.key.publicKey), [s.key]), E.notTrader);
+  const rent = W.get(s.seat)!.lamports + W.get(s.pfl)!.lamports, l0 = W.get(s.kp.publicKey)!.lamports; ok("LEAVE.closed", W.leave(s)); check("LEAVE.rent-back", W.get(s.kp.publicKey)!.lamports - l0 === rent, `${rent} lamports`); check("LEAVE.gone", W.get(s.seat) === null && W.get(s.pfl) === null);
+  W.portfolios.splice(W.portfolios.findIndex((x: PublicKey) => x.equals(s.pfl)), 1); W.wait(1); const again = W.sit(p, 1_000n * U, 0n, s.kp); check("LEAVE.same-seat-new-numbers", again.seat.equals(s.seat) && W.seatOf(again).seq > was); no("LEAVE.an-old-order-stays-dead", W.by(W.pushers[0], [replay, ...W.fresh_(p, again), W.fillIx(again, { px: 100n * U })], W.pushers.slice(0, 2)), null); ok("LEAVE.trades-again", W.fast(again, { buys: true, qty: U }, { px: 100n * U }));
+});
+// ---- the twelve breaks ----
+section("breaks", () => {
+  { // R1a: money for a third of the position, the price jumps, he pays in and fills at the old price
+    const { W, p } = start(), s = W.sit(p, 1_200n * U, 50_000n * U), k = W.pushers.slice(0, 2), m0 = W.money(s.pfl), l0 = W.money(p.lp), ask = W.signed(s, { buys: true, qty: 100n * U }), fill = W.fillIx(s, { px: 100n * U }), r = W.by(k[0], [ask, ...W.fresh_(p, s), fill], k); no("R1a.keeper", r, 1025);
+    const mine = W.payIx(6, s.pfl, s.kp.publicKey, s.tok, 2_500n * U); let landed = true; try { landed = W.by(W.payer, [ask, mine, ...W.fresh_(p, s), fill], [s.kp]).ok; } catch { landed = false; } check("R1a.he-cannot-send-it-himself", !landed, "without the price keys' signatures over HIS transaction"); W.wait(11);
+    W.must(mine, [s.kp]); no("R1a.nor-later-with-old-prices", W.by(k[0], [ask, ...W.fresh_(p, s), { ...fill } as any], k), null, "after 11 slots"); void m0; check("R1a.pool", W.money(p.lp) === l0);
+  }
+  { // R1b: another market's price for the margin
+    const { W, p } = start(), q = W.pyth(20_000n * U, {}, {}, U), s = W.sit(p, 12n * U), ix = W.fillIx(s, { px: 100n * U }); ix.keys[3] = { ...ix.keys[3], pubkey: W.at(q).market }; no("R1b.other-market", W.by(W.pushers[0], [W.signed(s, { buys: true, qty: 100n * U }), ...W.fresh_(p, s), ix], W.pushers.slice(0, 2)), 1021); no("R1b.no-money", W.fast(s, { buys: true, qty: 100n * U }, { px: 100n * U }), null);
+  }
+  { // R2: the filler waits while the mark runs past the worst price
+    const { W, p } = start({ terms: { maxMoveBps: 40n } }), s = W.sit(p, 20_000n * U), made = W.slot, seen = W.slot, ask = W.signed(s, { buys: true, qty: 50n * U, worst: D(100.5), last: W.slot + 1000n }); for (let i = 0; i < 4; i++) W.step(p, 105n * U); no("R2.never-past-the-worst-price", W.by(W.pushers[0], [ask, ...W.fresh_(p, s), W.fillIx(s, { px: 100n * U, seen })], W.pushers.slice(0, 2)), null, `mark ${f(W.markOf(p))}`);
+    no("R2.nor-with-new-prices", W.by(W.pushers[0], [ask, ...W.fresh_(p, s), W.fillIx(s, { px: W.markOf(p) })], W.pushers.slice(0, 2)), E.worstPrice); void made;
+  }
+  { // R3: liquidated while he waits to get out: nothing owed, the rest is his
+    const { W, p } = start({ terms: { maxMoveBps: 40n } }), s = W.sit(p, 1_050n * U); ok("R3.long", W.fast(s, { buys: true, qty: 30n * U }, { px: 100n * U })); walk(W, p, D(65.4)); ok("R3.asks", W.ask(s)); const t = W.ts, liq = W.owner(20_000n * U);
+    ok("R3.taken-over", W.send([W.refreshOf(s.pfl), core.takeover(W.core, { dex: W.dex, loserPortfolio: s.pfl, takerPortfolio: liq.pfl, taker: liq.kp.publicKey, markets: [W.at(p).market], market: W.at(p).market, contracts: 30n * U })], [liq.kp])); W.wait(10); ok("R3.wish-ends", W.settleAsk(s, W.pythAt(p, D(65.4), t + 3n))); const left = W.money(s.pfl); check("R3.free-again", !W.seatOf(s).asked); if (left > 0n) ok("R3.takes-the-rest", W.takeOut(s, core.parsePortfolio(W.data(s.pfl)).capital)); console.log(`R3: ${f(left)} left and out`);
+  }
+  { // R4: below the initial margin, nobody fills in time: he asks again and gets out
+    const { W, p } = start(), s = W.sit(p, 1_050n * U); ok("R4.long", W.fast(s, { buys: true, qty: 30n * U }, { px: 100n * U })); walk(W, p, 71n * U); const m = W.money(s.pfl); ok("R4.asks", W.ask(s)); W.wait(30); ok("R4.drops", W.drop(s)); check("R4.free", W.money(s.pfl) === m); ok("R4.asks-again", W.ask(s)); const t = W.ts; W.wait(10); ok("R4.crank", W.send((W as any).priceIxs(p.l))); ok("R4.out", W.settleAsk(s, W.pythAt(p, 71n * U, t + 3n))); check("R4.flat", W.size(p, s) === 0n);
+    const s2 = W.sit(p, 1_050n * U); W.fast(s2, { buys: true, qty: 5n * U }, { px: 71n * U }); ok("R4.fast-close-too", W.exit(s2, D(70.9)));
+  }
+  { // R5: two orders for the last room
+    const { W, p } = start(), z = W.sit(p, 50_000n * U); for (let i = 0; i < 8; i++) ok(`R5.fill-${i}`, W.fast(z, { buys: true, qty: 20n * U }, { px: 100n * U })); const a = W.sit(p, 20_000n * U), b = W.sit(p, 20_000n * U), m = W.money(b.pfl); ok("R5.first", W.fast(a, { buys: true, qty: 20n * U }, { px: 100n * U })); no("R5.second", W.fast(b, { buys: true, qty: 20n * U }, { px: 100n * U }), null); check("R5.second-pays-nothing", W.money(b.pfl) === m && W.used(b) === 0n); ok("R5.second-goes-on", W.fast(b, { buys: false, qty: U }, { px: 100n * U })); ok("R5.withdraws", W.takeOut(b, U));
+  }
+  { // R6: a position in two markets, and money out while holding
+    const { W, p } = start(), q = W.pyth(), kp = Keypair.generate(), a = W.sit(p, 5_000n * U, 0n, kp), b = W.sit(q, 5_000n * U, 0n, kp); ok("R6.first", W.fast(a, { buys: true, qty: 10n * U }, { px: 100n * U })); ok("R6.second", W.fast(b, { buys: true, qty: 10n * U }, { px: 100n * U })); ok("R6.withdraw-while-holding", W.takeOut(a, 100n * U)); no("R6.not-the-margin", W.takeOut(a, 4_800n * U), null);
+    ok("R6.asks-in-one", W.ask(a)); ok("R6.the-other-is-free", W.exit(b, 100n * U));
+  }
+  { // R7: the guardian halts
+    const { W, p } = start(), s = W.sit(p, 5_000n * U); ok("R7.long", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U })); W.must(fr.setHalt(W.relay, { cfg: p.l.oracleCfg.publicKey, guardian: W.owner_.publicKey, halt: true }), [W.owner_]); no("R7.no-opening", W.fast(s, { buys: true, qty: U }, { px: 100n * U }), 1034); ok("R7.closing", W.exit(s, 100n * U));
+  }
+  { // R8: the crowd fee is the one of Trade
+    const cost = (orders: boolean) => { const W = new OrderWorld(), p = W.pyth(20_000n * U, {}, {}, 100n * U, !orders); const big = orders ? W.sit(p, 50_000n * U) : W.owner(50_000n * U), t = orders ? W.sit(p, 5_000n * U) : W.owner(5_000n * U), P = W.at(p);
+      const go = (o: any, q: bigint) => { const r = orders ? W.fast(o, { buys: true, qty: q }, { px: 100n * U }) : W.send([rc.feedCheck(W.rc, { cfg: p.rcfg, market: P.market, relayCfg: p.l.oracleCfg.publicKey, feed: p.src.key }), rc.trade(W.rc, { cfg: p.rcfg, percolator: W.core, dex: W.dex, market: P.market, marketId: p.id, lpPortfolio: p.lp, rcPda: p.rcPda, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, takerBuys: true, qty: q, limitPx: rc.NO_LIMIT, held: W.held(o.pfl) } as any)], [o.kp]); if (!r.ok) throw new Error(`${orders} ${r.code}`); };
+      for (let i = 0; i < 6; i++) go(big, 20n * U); W.settle(); const m = W.money(t.pfl); go(t, 10n * U); W.settle(); return m - W.money(t.pfl); };
+    const x = cost(true), y = cost(false); check("R8.same-fee", x === y && x > D(5), `${f(x)} and ${f(y)}`);
+  }
+  { // R9: reduce-only on the wrong side, or with no position
+    const { W, p } = start(), s = W.sit(p, 5_000n * U); no("R9.flat", W.fast(s, { buys: true, qty: U, ro: true }, { px: 100n * U }), 1023); ok("R9.long", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U })); no("R9.wrong-side", W.fast(s, { buys: true, qty: U, ro: true }, { px: 100n * U }), 1023); check("R9.nothing-owed", W.used(s) === 1n);
+  }
+  { // R10: tiny orders: the sender decides, nothing is on chain that somebody must work off
+    const { W, p } = start(), s = W.sit(p, 5_000n * U), r = W.fast(s, { buys: true, qty: 1n }, { px: 100n * U }); console.log(`R10: one atom ${r.ok ? "lands" : `refused ${r.code}`}; the servers have a smallest order`); check("R10.no-order-waits-on-chain", !W.seatOf(s).asked);
+  }
+  { // R11: at the edge of Core's band the mark moves on: the wish ends free of charge
+    const { W, p } = start({ terms: { maxMoveBps: 40n } }), a = W.sit(p, 20_000n * U), b = W.sit(p, 20_000n * U); ok("R11.long", W.fast(a, { buys: true, qty: 50n * U }, { px: 100n * U })); ok("R11.short", W.fast(b, { buys: false, qty: 50n * U }, { px: 100n * U })); ok("R11.asks", W.ask(a)); const t = W.ts; W.wait(8); W.step(p, 105n * U); W.settle(); const m = W.money(a.pfl); ok("R11.ends", W.settleAsk(a, W.pythAt(p, D(95.1), t + 3n))); check("R11.free", !W.seatOf(a).asked && W.money(a.pfl) === m && W.size(p, a) === 50n * U); no("R11.fast-lane-says-so", W.exit(a, D(95.1)), null); ok("R11.fast-lane-inside-the-band", W.exit(a, D(95.6)));
+  }
+});
+// ---- the signed limit on open interest ----
+section("cap", () => {
+  const { W, p } = start({ user: true }), s = W.sit(p, 50_000n * U), cap = 2_000n * U; ok("CAP.inside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap })); no("CAP.outside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap }), E.full); W.settle(); const m = W.money(s.pfl); ok("CAP.near", W.fast(s, { buys: true, qty: 8n * U }, { px: 100n * U, cap })); W.settle(); const paid = m - W.money(s.pfl);
+  const w = start({ user: true }), t = w.W.sit(w.p, 50_000n * U); ok("CAP.wide-1", w.W.fast(t, { buys: true, qty: 10n * U }, { px: 100n * U })); w.W.settle(); const m2 = w.W.money(t.pfl); ok("CAP.wide-2", w.W.fast(t, { buys: true, qty: 8n * U }, { px: 100n * U })); w.W.settle(); const wide = m2 - w.W.money(t.pfl); check("CAP.dearer-near-the-limit", paid > wide, `${f(paid)} near the limit, ${f(wide)} far from it`);
+  ok("CAP.a-close-needs-no-room", W.fast(s, { buys: false, qty: MAX, ro: true }, { px: 100n * U, cap: 0n }));
+});
+// ---- outside of the band, below margin ----
+section("margin", () => {
+  const { W, p, z } = start({ terms: { maxMoveBps: 40n } }), s = W.sit(p, 5_000n * U); ok("MAR.long", W.fast(s, { buys: true, qty: 50n * U }, { px: 100n * U })); W.settle(); const l0 = W.money(p.lp);
+  // a fall of 10 % that the mark does not show yet: the pool holds the other side, so he gets out at once, at the new price
+  ok("MAR.out-at-once-in-a-fall", W.exit(s, 90n * U)); W.settle(); check("MAR.pool-keeps-it", W.money(p.lp) - l0 >= D(499), `pool ${f(W.money(p.lp) - l0)}`); void z;
+});
+void TOKEN; void PublicKey; void NO_CAP;
+finish("orders");
