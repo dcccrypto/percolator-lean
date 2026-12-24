@@ -1293,7 +1293,7 @@ paid a moment later or never (bad debt), and nobody can tell which: so the leave
 def directQ (v T cap P : Nat) : Nat := v * T / (cap + P)
 
 /-- **X1**: the burned PV shares are worth at most `v`, whether the vault's unpaid profit `P` is ever paid or not. -/
-theorem direct_worth_le (v T cap P : Nat) (hT : 0 < T) (hcap : 0 < cap) :
+theorem direct_worth_le (v T cap P : Nat) (hT : 0 < T) :
     directQ v T cap P * cap / T ≤ v ∧ directQ v T cap P * (cap + P) / T ≤ v := by
   have h : directQ v T cap P * (cap + P) ≤ v * T := Nat.div_mul_le_self _ _
   have h2 : directQ v T cap P * (cap + P) / T ≤ v := by
@@ -1302,7 +1302,7 @@ theorem direct_worth_le (v T cap P : Nat) (hT : 0 < T) (hcap : 0 < cap) :
   exact ⟨Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))) h2, h2⟩
 
 /-- **X2**: a direct exit (burn `q`, PV pays `floor(q * cap / T)`) takes at most `v` out of the pool NAV. -/
-theorem direct_nav_drop_le (R v T cap P : Nat) (hcap : 0 < cap)
+theorem direct_nav_drop_le (R v T cap P : Nat)
     (hR : directQ v T cap P ≤ R) (hq : directQ v T cap P < T) :
     navNat R 0 cap T ≤
       navNat (R - directQ v T cap P) 0 (cap - directQ v T cap P * cap / T) (T - directQ v T cap P) + v := by
