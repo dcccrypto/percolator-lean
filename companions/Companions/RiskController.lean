@@ -57,6 +57,7 @@
 import LeanSVM
 import Percolator.Layout
 import Companions.FeedRelay
+import Companions.FastLane
 import Companions.PushFeed
 import Companions.CoreCompat
 import Companions.OldKernels
@@ -1990,6 +1991,19 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let most ← mulDiv64 raw (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN
   SolanaM.require (conf <= most) RErr.feedGate
 
+/-- FeedCheck, a source with a fast lane (docs/fast-lane.md): the relay's last fast price if it is newer than the Pyth price, and then at most `GATE_SLOTS` slots old;
+    0 if the Pyth price is the newer one. So the mark is compared with the newest price that the chain knows. -/
+@[noinline] def fastNow (rl feed : Ptr) (now : UInt64) : SolanaM UInt64 := do
+  let pub ← loadU64 feed OracleAdapter.PythOff.publishTime
+  let ms ← loadU64 rl FeedRelay.CfgOff.fastMs
+  if FastLane.pythNewerU pub ms then return 0
+  let slot ← loadU64 rl FeedRelay.CfgOff.fastSlot
+  SolanaM.require (slot <= now) RErr.feedGate
+  SolanaM.require (now - slot <= FastLane.GATE_SLOTS) RErr.feedGate
+  let px ← loadU64 rl FeedRelay.CfgOff.fastPx
+  SolanaM.require (px != 0) RErr.feedGate
+  return px
+
 /-- Op 9 `FeedCheck` `[rcfg(W), mkt, relayCfg, feed]` (anybody): checks the mark against the market's source and leaves the ticket for this slot.
     The market names the relay's address, which is made from the relay account's key and its owner program, and the relay account names the
     feed: so nobody can bring another feed. A market whose price does not come from a relay of this form gets no ticket. -/
@@ -2022,8 +2036,11 @@ def handleFeedCheck (input : Ptr) : SolanaM Unit := do
     else do
       SolanaM.require (srcType == OracleAdapter.FEED_PYTH_V2) RErr.feedProof
       let (p, c) ← FeedRelay.readSource rl feed true now ts
-      pythYoung rl (AccountView.dataPtr feed) p c ts
-      pure (p, 0)
+      let f ← fastNow rl (AccountView.dataPtr feed) now
+      if f == 0 then
+        pythYoung rl (AccountView.dataPtr feed) p c ts
+        pure (p, 0)
+      else pure (f, 0)
   let mark ← loadU64 mData MktOff.markPrice
   feedNumbers raw mark (← loadU64 cData CfgOff.spreadBps) now cap
   storeU64 cData CfgOff.lastTarget (ticket now (← loadU64 mData MktOff.lastOracleSlot) cap)

@@ -135,6 +135,7 @@ export const RERR = {
   // fix round 4 (Chainlink / Switchboard cannot be pinned: Pyth push feeds only, like launcher v8)
   notPinnable: 981,
   /** user markets (source type 4) */ userTerms: 982, oiCap: 983,
+  /** the fast lane (ops 8 and 9) */ older: 984, fastOff: 985, fastSigner: 986, fastSplit: 987, fastTime: 988,
 } as const;
 /** Toly's OracleAdapter error codes (Oracle/Impl/Formats.lean); `parseOracleFeed` raises 300, 302, 304 and 305 (301 is the adapter crank's own, not raised through the relay). */
 export const OERR = { feedStale: 300, feedWideConf: 301, feedMismatch: 302, badFeedFormat: 304, badFeedId: 305 } as const;
@@ -224,12 +225,41 @@ export function setPush(rp: PublicKey, a: { registrar: PublicKey; pushProg: Publ
   return new TransactionInstruction({ programId: rp, keys: [w(a.root ?? deriveRelayRoot(rp)[0]), r(a.registrar, true)], data: d });
 }
 
+/** Lean `Companions.FastLane`: the two signers agree within `agreeBps` of the lower price; their transaction lands within `slots` slots of the slot they saw;
+ *  the band round the Pyth price is at most `bandMaxBps`; a source time is at most `futureSecs` ahead of the chain's clock. */
+export const FAST = { agreeBps: 15n, slots: 12n, bandMaxBps: 200n, futureSecs: 30n, gateSlots: 25n } as const;
+/** Op 8 (FastCrank): two pushers of the source's fast set sign THIS transaction, each with its own price (1e-6 USD). Their mean, held within the band round the
+ *  Pyth account, is the price that the mark moves towards. `timeMs`: when the older of the two prices was seen (unix ms); `slot`: a recent slot. Mode 1.
+ *  With a PushFeed source (`SOURCE_PUSH`) the mark still follows the feed's limited price; the pair's price is kept in the cfg for a fill in the same transaction. */
+export function fastCrank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; set: PublicKey; root?: PublicKey;
+  signers: [{ key: PublicKey; idx: number; price: bigint }, { key: PublicKey; idx: number; price: bigint }]; slot: bigint; timeMs: bigint }) {
+  const [x, y] = a.signers, d = Buffer.alloc(40); d[0] = 8; d[1] = x.idx; d[2] = y.idx;
+  d.writeBigUInt64LE(a.slot, 8); d.writeBigUInt64LE(a.timeMs, 16); d.writeBigUInt64LE(x.price, 24); d.writeBigUInt64LE(y.price, 32);
+  return new TransactionInstruction({ programId: rp, data: d,
+    keys: [w(a.cfg), w(a.market), r(a.source), r(a.relayPda), r(a.percolator), r(a.root ?? deriveRelayRoot(rp)[0]), r(a.set), r(x.key, true), r(y.key, true)] });
+}
+/** Op 9 (SetFast): the registrar opens the fast lane of root entry `idx` for the pushers of `set` (a set of the root's PushFeed program), or shuts it (`bandBps` 0). At once, for every market on that source. */
+export function setFast(rp: PublicKey, a: { registrar: PublicKey; idx: number; set: PublicKey; bandBps: bigint; root?: PublicKey }) {
+  const d = Buffer.alloc(16); d[0] = 9; d[1] = a.idx; d.writeBigUInt64LE(a.bandBps, 8);
+  return new TransactionInstruction({ programId: rp, keys: [w(a.root ?? deriveRelayRoot(rp)[0]), r(a.registrar, true), r(a.set)], data: d });
+}
+/** Mirror of Lean `fastTargetU`: `null` when the program refuses the pair. */
+export function fastTarget(a: bigint, b: bigint, pyth: bigint, bandBps: bigint): bigint | null {
+  const lo = a < b ? a : b, hi = a < b ? b : a; if (lo === 0n || hi > 1_000_000_000_000n || (hi - lo) * 10_000n > lo * FAST.agreeBps) return null;
+  const mid = lo + (hi - lo) / 2n, d = (pyth * bandBps) / 10_000n; return mid > pyth + d ? pyth + d : mid < pyth - d ? pyth - d : mid;
+}
+
+/** Mirror of Lean `fastNow` (the pool's price check): the fast lane's price when it is newer than the Pyth account's, `null` when Pyth's own price counts. `old`: newer than Pyth, but more than 25 slots ago. */
+export function fastNow(c: { fastMs: bigint; fastPx: bigint; fastSlot: bigint }, pythPublishSecs: bigint, slot: bigint): { price: bigint; old: boolean } | null {
+  if (c.fastMs <= pythPublishSecs * 1000n) return null; const old = c.fastSlot > slot || slot - c.fastSlot > FAST.gateSlots; return { price: old ? 0n : c.fastPx, old };
+}
+
 /** Relay root (RootOff / EntOff in FeedRelay.lean). */
 export function parseRelayRoot(b: Buffer) {
   if (b.length !== ROOT_SIZE || b.readUInt32LE(0) !== 0x54525246) throw new Error("not a relay root");
   const count = Number(b.readBigUInt64LE(8));
   const entries = Array.from({ length: count }, (_, i) => { const e = 192 + i * 176;
-    return { feedAccount: pk(b, e), feedOwner: pk(b, e + 32), feedId: b.subarray(e + 64, e + 96), ctl1: b.subarray(e + 96, e + 128), ctl2: b.subarray(e + 128, e + 160),
+    return { feedAccount: pk(b, e), feedOwner: pk(b, e + 32), feedId: b.subarray(e + 64, e + 96), ctl1: b.subarray(e + 96, e + 128), ctl2: b.subarray(e + 128, e + 160), /** the fast lane: its pusher set and band; band 0 = shut */ fastSet: pk(b, e + 96), fastBandBps: u64(b, e + 128),
       feedType: b[e + 160], status: b[e + 161], shard: b.readUInt16LE(e + 162), regSlot: b.readBigUInt64LE(e + 168) }; });
   return { version: b[4], bump: b[5], count, registrar: pk(b, 16), pythPushProg: pk(b, 48), ownerPyth: pk(b, 80), ownerChainlink: pk(b, 112), ownerSwitchboard: pk(b, 144), /** the same bytes, as they are used */ pushProg: pk(b, 112), pushSet: pk(b, 144), entries };
 }
@@ -265,6 +295,7 @@ export const ewmaLagAtoms = (alphaBps: bigint, v: bigint): bigint => (alphaBps =
 export function parseRelayCfg(b: Buffer) {
   if (b.length !== RELAY_CFG_SIZE || b.readUInt32LE(0) !== 0x594c5246) throw new Error("not a RelayCfg");
   return { version: b[4], sourceType: b[5], mode: b[6], halt: b[7], percolator: pk(b, 8), feed: pk(b, 40),
+    /** mode 1, the fast lane: source time (unix ms), price and slot of the last fast crank (0 = none yet) */ fastMs: u64(b, 40), fastPx: u64(b, 48), fastSlot: u64(b, 56), /** the slot its signers had seen before they read it */ fastSeen: u64(b, 64),
     sourceAccount: pk(b, 72), sourceOwner: pk(b, 104), sourceFeedId: b.subarray(136, 168), guardian: pk(b, 168),
     maxSourceAge: u64(b, 200), maxConfBps: u64(b, 208), lastPushSlot: u64(b, 216), pushCount: u64(b, 224),
     market: pk(b, 232), marketId: u64(b, 264), pdaBump: b[272], ewmaAlphaBps: u64(b, 280), ewmaMaxDevBps: u64(b, 288),
