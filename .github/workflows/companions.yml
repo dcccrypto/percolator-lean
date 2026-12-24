@@ -243,6 +243,45 @@ jobs:
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
           NET=devnet e2e/rw/run.sh risk-fuzz ltv-fuzz > /tmp/fuzz.log 2>&1 && r=0 || r=$?; grep -E "FAIL|[0-9]+ ok" /tmp/fuzz.log | cut -c1-400 | tail -30; exit $r
 
+  # Cost table of every user and keeper action on the certified files (LiteSVM); fails when an action grows by more than 5 % against companions/bench/baseline.json
+  bench:
+    needs: [core, build]
+    if: ${{ !cancelled() && needs.core.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-elfs
+          path: core-elfs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: elf-*
+          path: addon-elfs
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Self-test of the 5 % check, then the check
+        working-directory: companions
+        env:
+          CORE_ELFS: ${{ github.workspace }}/core-elfs
+          ELFS: ${{ github.workspace }}/addon-elfs
+          BENCH_OUT: ${{ github.workspace }}/bench-out
+        run: |
+          bench/selftest.sh
+          bench/run.sh --check
+          cp "$BENCH_OUT/table.md" "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: bench-table
+          path: bench-out
+          if-no-files-found: ignore
+
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:
     needs: [core, build]
