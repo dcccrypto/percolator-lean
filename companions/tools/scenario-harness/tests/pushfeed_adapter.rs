@@ -20,8 +20,8 @@ fn post_at(sc: &mut Scenario, s: &PfStack, set: &PfSet, ki: usize, f: Address, p
 
 /// Core's clamp step (Toly `computeCrankStep`, funding 0) for a non-empty market.
 fn clamp_step(old: u64, target: u64, max_move: u64, cur: u64, last: u64) -> u64 {
-    let eff = if cur == last + 1 && max_move > 1 { max_move >> 1 } else { max_move };
-    let allowed = (old as u128 * eff as u128 / 10_000) as u64;
+    let den = if cur == last + 1 && max_move > 1 { 20_000 } else { 10_000 };
+    let allowed = (old as u128 * max_move as u128 / den) as u64;
     if target >= old { old + (target - old).min(allowed) } else { old - (old - target).min(allowed) }
 }
 

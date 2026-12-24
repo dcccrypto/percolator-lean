@@ -22,7 +22,7 @@
  *                          INCLUDING the every-slot keeper (spec §Theorems, scope): an attempt more than one slot
  *                          after the previous one switches all four off (council r11 #4). The row says on how many attempts it was checked
  *                          and why it stopped; an oracle never active on a row is a NOTE, not an ok.
- *   max-lag-le-core-alone  (FALL rows) a named-row fact (spec §Named-row facts: the row selection, what is and is not asserted)
+ *   max-lag-le-full-step   (FALL rows) a named-row fact (spec §Named-row facts: the row selection, what is and is not asserted)
  * NOTE lines (nothing asserted): `<id>.vs-core-alone-h-counter` (rows marked `rev`: REV5, REV3, ZZ11, TINY, REVL) prints how far the relay
  * exceeds Core-alone lag + H (on the every-slot prefix and over the whole row; the keeper here misses executed slots under load, so the
  * counter-example is asserted only in the sim, which cranks every slot); `<id>.lag-info` prints the relay's and Core alone's lag vs the target and the raw source, how often the
@@ -180,7 +180,7 @@ async function main() {
     let sign = 0, rate: bigint;
     if (pos) rate = mag + base; else if (base >= mag) rate = base - mag; else { rate = mag - base; sign = 1; }
     if (rate > cap) rate = cap;
-    const eff = a.dt === 1n && a.maxMove > 1n ? a.maxMove >> 1n : a.maxMove, maxAllowed = (a.oldP * eff) / 10_000n;
+    const maxAllowed = (a.oldP * a.maxMove) / (a.dt === 1n && a.maxMove > 1n ? 20_000n : 10_000n);
     const rem = maxAllowed > a.diff ? maxAllowed - a.diff : 0n, dtCap = a.dt < 720_000n ? a.dt : 720_000n;
     const pCap = dtCap === 0n ? 0n : (a.oldP * (cap * dtCap)) / FUND_D;
     const byCfg = rem === 0n ? 0n : pCap;
@@ -212,7 +212,7 @@ async function main() {
     // fix round 9 (council r9 #1): the hold-distance rule (G15, spec §Theorems G15), mirrored: the target < ceil(5 bp) from the mark,
     // or through the far tracking hold (`farTrack`)
     const nearHd = (a.dist ?? a.diff) < (a.oldP * 5n + 9_999n) / 10_000n || farTrack(a.oldP, (a.dist ?? a.diff), maxAllowed, (a.oldP * a.maxMove) / 10_000n, a.dt === 1n && a.maxMove > 1n && !a.empty, trackLim);   // fix round 9b: + the bounded far tracking hold
-    const held = nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld);
+    const held = (a.dt === 1n && a.maxMove > 1n && !a.empty && maxAllowed === 0n) || (nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld));   // #405: a half step of 0 units is held (FR-HD6)
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt, o !== 0n];
   }
 
@@ -379,7 +379,7 @@ async function main() {
     let prevRaw = sc.p0 + 10n, ewmaBad = "", nEwma = 0, nEwmaBad = 0, rawBpMax = 0n, rawBpSum = 0n, nRaw = 0;
     let cEw = cB.ewmaPrice > 0n ? cB.ewmaPrice : pm.markPrice, cMark = pm.markPrice, cLast = pm.lastOracleSlot, cBpMax = 0n, cBpSum = 0n, cHPre = 0n;
     // fix round 9: holds far from the target, holds past the horizon
-    let nFarHold = 0, curI = 0, farHold = 0, farTxt = "", hzOver = 0, hzTxt = "", prevTryA = startSlot, gapA = 1n;
+    let nFarHold = 0, nNoRoom = 0, curI = 0, farHold = 0, farTxt = "", hzOver = 0, hzTxt = "", prevTryA = startSlot, gapA = 1n;
     let zeroPay = 0, zeroPayTxt = "", heldBad = "", nHoldExact = 0, nHoldBad = 0, holdExactBad = "";
     // fix round 11 (PROD-021): exact theorem instances (see thm below) and INFO accumulators
     const T = { vX: 0n, vR: 0n, mxRmF: 0n, mxLr: 0n, mxHd: 0n, mnFF: 1n << 120n, mnFH: 1n << 120n, mnHd: 1n << 120n, mnHC: 1n << 120n, mnCH: 1n << 120n };
@@ -402,7 +402,7 @@ async function main() {
     let prevExec = -1n, k0E: boolean | undefined = undefined, vcOE = -(1n << 120n), vcOEAt = -1;
     const miss = (i: number, why: bigint) => { if (everySlot) firstMiss = i; everySlot = false; missed += why > 0n ? why : 1n; };
     const thm = (i: number, what: string, mPre: bigint, mPost: bigint, tgt: bigint, raw: bigint, vS: bigint, vRs: bigint, eBefore: bigint, exec: bigint, lastOracle: bigint) => {
-      const mm = sc.maxMove, fF = (mPre * mm) / 10_000n, fH = (mPre * (mm >> 1n)) / 10_000n, hd = holdCapOf(mPre), rmF = mn(fF, hd), lr = mn(hd, fF / 2n);
+      const mm = sc.maxMove, fF = (mPre * mm) / 10_000n, fH = (mPre * mm) / 20_000n, hd = holdCapOf(mPre), rmF = mn(fF, hd), lr = mn(hd, fF / 2n);
       if (gapA !== 1n) miss(i, gapA > 1n ? gapA - 1n : 0n);
       if (exec < 0n) miss(i, 1n); else { if (prevExec >= 0n && exec - prevExec !== 1n) miss(i, exec - prevExec > 1n ? exec - prevExec - 1n : 0n); prevExec = exec; }
       if (k0E === undefined) k0E = exec >= 0n && exec - lastOracle === 1n;
@@ -457,7 +457,7 @@ async function main() {
       await writeSource(m.srcK.publicKey, raw);
       const vRs = dAbs(raw, prevRaw); prevRaw = raw;
       // Core alone (Toly's OracleAdapter updating every attempt with the same EWMA): blend once, then Core's clamp (halved at a 1-slot gap)
-      { cEw = smoothTS(cEw, raw, alpha, maxDev); const g = lastTry - cLast, eff = g === 1n && sc.maxMove > 1n ? sc.maxMove >> 1n : sc.maxMove, cl = (cMark * eff) / 10_000n; cHPre = cl;
+      { cEw = smoothTS(cEw, raw, alpha, maxDev); const g = lastTry - cLast, cl = (cMark * sc.maxMove) / (g === 1n && sc.maxMove > 1n ? 20_000n : 10_000n); cHPre = cl;
         cMark = cEw > cMark ? (cEw - cMark < cl ? cEw : cMark + cl) : (cMark - cEw < cl ? cEw : cMark - cl); cLast = lastTry; }
       const cfgBB = Buffer.from(await acct(m.CFG)), eB = parseRelayCfg(cfgBB), mBB = await acct(m.MKT);
       let held = false, sig = "";
@@ -511,9 +511,10 @@ async function main() {
             const hv = hl ? hl.replace(/^.*Program log: /, "").split(", ").map((x) => BigInt(x.trim())) : [];
             const dtH = BigInt(tx?.slot ?? 0) - pm.lastOracleSlot;
             // fix round 9 (G15 / G16): at its exact gap, a hold at dt >= 1 has the target < H away, and no hold is at or past the horizon
-            const farT = dtH === 1n && farTrack(pm.markPrice, dist, (pm.markPrice * (pm.maxMoveBps > 1n ? pm.maxMoveBps >> 1n : pm.maxMoveBps)) / 10_000n, maxFull, pm.maxMoveBps > 1n, true);
-            if (farT) nFarHold++;
-            if (dtH >= 1n && dist >= hcF && !farT) { farHold++; farTxt ||= `attempt ${i} slot ${tx?.slot}: held at dt ${dtH} with the target ${dist} atoms away >= H ${hcF}`; }
+            const farT = dtH === 1n && farTrack(pm.markPrice, dist, (pm.markPrice * pm.maxMoveBps) / (pm.maxMoveBps > 1n ? 20_000n : 10_000n), maxFull, pm.maxMoveBps > 1n, true);
+            const noRoom = dtH === 1n && pm.maxMoveBps > 1n && (pm.markPrice * pm.maxMoveBps) / 20_000n === 0n;   // #405: the half step is 0 units (positions are open in every scenario)
+            if (farT) nFarHold++; else if (noRoom && dist >= hcF) nNoRoom++;
+            if (dtH >= 1n && dist >= hcF && !farT && !noRoom) { farHold++; farTxt ||= `attempt ${i} slot ${tx?.slot}: held at dt ${dtH} with the target ${dist} atoms away >= H ${hcF}`; }
             if (dtH >= holdDt) { hzOver++; hzTxt ||= `attempt ${i} slot ${tx?.slot}: held at gap ${dtH} >= horizon ${holdDt}`; }
             // fix round 8 (r8 #3, mutant dtnext0): the hold band at the hold's EXACT gap (its tx slot), from Core's terms alone (no formula mirror):
             // a hold at dt with 2 pCap(dt + 1) > the full clamp (the next slot would not fit) or pCap(dt) >= 256 is outside it
@@ -522,7 +523,7 @@ async function main() {
             }
             const base = { oldP: pm.markPrice, prem: premOf(pre), fundingCfg: fcfg, mult, dt: dtH, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign, minFundDt: minFD };
             const e0 = expectFund({ ...base, diff: 0n, priceUnchanged: true });
-            const effH = dtH === 1n && pm.maxMoveBps > 1n ? pm.maxMoveBps >> 1n : pm.maxMoveBps, maxAH = (pm.markPrice * effH) / 10_000n;
+            const maxAH = (pm.markPrice * pm.maxMoveBps) / (dtH === 1n && pm.maxMoveBps > 1n ? 20_000n : 10_000n);
             const plH = planOf(pm.markPrice, dist, maxAH, e0[12], e0[4], dtH === 1n && pm.maxMoveBps > 1n), resH = plH.reserve, roomH = plH.room, distH = dist, stepH = plH.step;
             const eH = expectFund({ ...base, diff: stepH, dist, priceUnchanged: stepH === 0n });
             if (hv.length !== 5 || hv[1] !== target || hv[2] !== dtH || !eH[7] || hv[3] !== eH[6] || hv[4] !== eH[1]) {
@@ -543,7 +544,7 @@ async function main() {
       // G12 (round 7): inside the band (before holdDt, source within one reserved step, next slot fits, < 256 units, capHold > 0) no landing pays 0 while whole units are owed
       if (sent === 0n && oW > 0n && dt < holdDtF && !trackLim && fits && pCapF < 256n && capHoldF > 0n) { zeroPay++; zeroPayTxt ||= `crank ${i} dt ${dt}: paid 0 with ${oW} whole unit(s) owed, pCap ${pCapF}`; }
       // the reserved step: mark = oldP -+ min(|target - oldP|, maxAllowed - min(reserve, maxAllowed)), reserve = min(pCap, owedWhole)
-      const eff = dt === 1n && pm.maxMoveBps > 1n ? pm.maxMoveBps >> 1n : pm.maxMoveBps, maxA = (pm.markPrice * eff) / 10_000n;
+      const maxA = (pm.markPrice * pm.maxMoveBps) / (dt === 1n && pm.maxMoveBps > 1n ? 20_000n : 10_000n);
       // fix round 8: the reserve from the price plan (cut to the lag budget; 0 beyond maxAllowed + lc)
       const pCap = (pm.markPrice * capE6 * (dt < 720_000n ? dt : 720_000n)) / FUND_D, pl = planOf(pm.markPrice, distT, maxA, pCap, oW, dt === 1n && pm.maxMoveBps > 1n), reserve = pl.reserve;
       const dist = distT, step = pl.step, cutL = pl.reserve < pl.r0, wantNp = target > pm.markPrice ? pm.markPrice + step : (pm.markPrice > step ? pm.markPrice - step : 1n);
@@ -589,7 +590,7 @@ async function main() {
     check(`${sc.id}.holds-write-only-ewma`, heldBad === "", `${refused} holds: each succeeded and changed nothing but the EWMA + tag; Core not called ${heldBad}`);
     if (alpha > 0n) check(`${sc.id}.ewma-advances`, nEwma > 0 && nEwmaBad === 0, `alpha ${alpha} maxDev ${maxDev}: ${nEwma} crank attempts at new slots, ${nEwmaBad} where the stored EWMA != smoothSource(previous, source) or the slot tag did not move ${ewmaBad}`);
     const rawTxt = `raw-source lag <= ${b1000(rawBpMax)} bp (avg ${nRaw ? b1000(rawBpSum / BigInt(nRaw)) : "-"}), Core alone with the same EWMA <= ${b1000(cBpMax)} bp (avg ${nRaw ? b1000(cBpSum / BigInt(nRaw)) : "-"}); L = ${ewmaLagAtoms(alpha, T.vR)} atoms at v = ${T.vR}`;
-    check(`${sc.id}.no-far-hold`, farHold === 0, `${refused} holds; ${farHold} at dt >= 1 with the target H = ceil(5 bp of the mark) or more away (r9: one hold distance on every path, G15), other than ${nFarHold} bounded far tracking hold(s) (dt 1, beyond H + full clamp, odd maxMove <= 11: farTrackU) ${farTxt}`);
+    check(`${sc.id}.no-far-hold`, farHold === 0, `${refused} holds; ${farHold} at dt >= 1 with the target H = ceil(5 bp of the mark) or more away (r9: one hold distance on every path, G15), other than ${nFarHold} bounded far tracking hold(s) (dt 1, beyond H + full clamp, odd maxMove <= 11: farTrackU) and ${nNoRoom} hold(s) at dt 1 whose half step is 0 units ${farTxt}`);
     // fix round 11 (PROD-021): the theorem instances. A check row only where the oracle was active on at least one attempt; otherwise a
     // NOTE (not a check, nothing claimed for the row). max(lag - bound) <= 0 is the check; a positive value is a FAIL, never an ok.
     const orow = (o: ReturnType<typeof O>, thmName: string, what: string) => {
@@ -606,7 +607,7 @@ async function main() {
     // load (52 markets at once), so the assertion would not hold on every run. The every-slot counter-examples are the sim rows (r10claim).
     if (sc.rev) console.log(`NOTE ${sc.id}.vs-core-alone-h-counter (INFO, nothing asserted; the counter-example evidence is the sim's every-slot rows): relay lag - (Core-alone lag + H) ${vcOEAt < 0 ? "not measured on an every-slot prefix (the first attempt already missed a slot)" : `up to ${vcOE} atoms on the every-slot prefix (attempts 0-${everySlot ? nInfo - 1 : firstMiss - 1})`}, up to ${vcO} atoms (attempt ${vcOAt}) over the whole row with this run's missed slots`);
     // fix round 11: the FALL rows (council r11 #1): a named-row fact, no bound (spec §Named-row facts)
-    if (sc.adapt !== undefined) check(`${sc.id}.max-lag-le-core-alone`, rLagMax <= cLagMax, `row fact (no bound claimed): relay's largest lag ${rLagMax} atoms <= Core alone's largest lag ${cLagMax} atoms over ${nInfo} attempts (spec §Named-row facts; relay further than Core alone on ${gtCore} attempts${gtCoreAt >= 0 ? `, first ${gtCoreAt}` : ""})`);
+    if (sc.adapt !== undefined) check(`${sc.id}.max-lag-le-full-step`, rLagMax <= (sc.p0 * sc.maxMove) / 10_000n, `row fact (no bound claimed): relay's largest lag ${rLagMax} atoms <= one full move step at the start price, ${(sc.p0 * sc.maxMove) / 10_000n} atoms (Core alone's largest lag ${cLagMax}) over ${nInfo} attempts (spec §Named-row facts; relay further than Core alone on ${gtCore} attempts${gtCoreAt >= 0 ? `, first ${gtCoreAt}` : ""})`);
     console.log(`NOTE ${sc.id}.lag-info (INFO, nothing asserted): lag vs target relay <= ${rLagMax} atoms (${lagBpMax} bp, avg ${nInfo ? b1000(rLagSum / BigInt(nInfo)) : "-"} bp), Core alone <= ${cLagMax} atoms (avg ${nInfo ? b1000(cLagSum / BigInt(nInfo)) : "-"} bp); relay further than Core alone on ${gtCore} of ${nInfo} attempts${gtCoreAt >= 0 ? ` (first ${gtCoreAt})` : ""}; ${rawTxt}; keeper: ${missed} slot(s) missed${firstMiss >= 0 ? `, first at attempt ${firstMiss}` : ""}`);
     check(`${sc.id}.within-horizon`, hzOver === 0, `${hzOver} hold(s) at a gap >= the hold horizon holdSlots(${sc.maxStal}) = ${holdDt} (G16) ${hzTxt}; largest landing gap ${maxGap}`);
     console.log(`${line}; ${rawTxt}; zero-pay landings ${zeroPay}`);

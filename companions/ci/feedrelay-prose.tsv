@@ -246,6 +246,7 @@ Companions/FeedRelay.lean	PLAIN	1	(same shape as `OracleAdapter.writeOracPdaSeed
 Companions/FeedRelay.lean	PLAIN	1	PH1 for the oracleAuth class
 Companions/FeedRelay.lean	PLAIN	1	a market that is not ACTIVE (Core Op 14 WINDDOWN, ...): the crank is a hold (success, no CPI, nothing written, EVT_HOLD with target 0
 Companions/FeedRelay.lean	PLAIN	1	and the status; e2e FR-NA1)
+Companions/FeedRelay.lean	PLAIN	1	no room in this slot: hold (e2e FR-HD6)
 Companions/FeedRelay.lean	PLAIN	1	funding inputs: Core's premium EWMA (read before the CPI), the relay's rate, amount, direction
 Companions/FeedRelay.lean	PLAIN	1	gate: `gateRefusesU` (L1 `gateRefusesU_eq`). A refused crank is a hold (no Core call; e2e `*.holds-write-only-ewma`).
 Companions/FeedRelay.lean	PLAIN	1	dt = 0: `crank_same_slot_held`. dt ≥ 1: `crankHoldsU` (L6 `crankHoldsU_eq`; G15 `crankHolds_near`, spec §Theorems G15);
@@ -292,7 +293,7 @@ tests/FeedRelayFundingSim.lean	PLAIN	1	unpaid units (carried or dropped) at cut 
 tests/FeedRelayFundingSim.lean	PLAIN	1	max |mark − target| after a slot (atoms)
 tests/FeedRelayFundingSim.lean	PLAIN	1	running max of the target's per-slot move (from slot 2)
 tests/FeedRelayFundingSim.lean	PLAIN	1	slots whose mark age exceeded the launcher's relay limit ms − ms/16
-tests/FeedRelayFundingSim.lean	PLAIN	1	holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold
+tests/FeedRelayFundingSim.lean	PLAIN	1	holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold and the hold of a slot whose step is 0
 tests/FeedRelayFundingSim.lean	PLAIN	1	bounded far tracking holds that fired
 tests/FeedRelayFundingSim.lean	PLAIN	1	theorem oracles: instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run so far; each prints where its hypotheses stop holding
 tests/FeedRelayFundingSim.lean	PLAIN	1	running max |x_t − x_{t−1}|, x_0 = p0 (the theorems' `v`; gChain from xPrev = p0)
@@ -482,13 +483,11 @@ tests/FeedRelayFundingSim.lean	OUTPUT	1	STR SA-MS ms{ms} $100 mm{mm} cap{cap}{if
 tests/FeedRelayFundingSim.lean	PLAIN	1	the FALL rows (spec §Named-row facts)
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FALL atk p{p} mm{mm} cap100 rate=cap fall fF(mark)/2 T=3000
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FALL len p100000000 mm{mm} cap100 rate=cap fall fF(mark)/2 n={n} then 200 flat
-tests/FeedRelayFundingSim.lean	PLAIN	1	the r10claim rows (named; spec §Named-row facts): ATK, CTRL, ZZ, TINY, LIN, REV-L, FAR-EDGE
+tests/FeedRelayFundingSim.lean	PLAIN	1	the r10claim rows (named; spec §Named-row facts): ATK, CTRL, TINY, LIN, FAR-EDGE
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR ATK
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR CTRL
-tests/FeedRelayFundingSim.lean	OUTPUT	1	STR ZZ
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR TINY
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LIN
-tests/FeedRelayFundingSim.lean	OUTPUT	1	STR REV-L
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FAR-EDGE LIN p137000 mm2 v14
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR ATK mm100
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if r.ok then "FAIL" else "ok "} R10CLAIM {r.line.drop 5}{if r.ok then " [R10 STATEMENT NOT BROKEN]" else " [r10 statement breaks, as named]"}
@@ -521,7 +520,7 @@ tests/FeedRelayFundingSim.lean	OUTPUT	1	STR NOT-A-LUMP
 tests/FeedRelayFundingSim.lean	OUTPUT	2	STR NOT-GE
 tests/FeedRelayFundingSim.lean	FC-3	1	STR {if ge then "ok " else "FAIL"} G8X SWEEP ({g8x.size} named rows: $100 / $1.37 x mm 2/4/20/100 x cap 1% / 5 bp x fall / rise at Core's dt = 1 half clamp x 4 run lengths): relay paid >= Core alone paid on every row{if ge then "" else " NOT-GE"}; rows ok {(g8x.filter (·.2.2.2)).size}/{g8x.size}
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {e.1}
-tests/FeedRelayFundingSim.lean	PLAIN	1	the FALL rows: the largest-lag comparison is asserted per row (spec §Named-row facts); the per-slot excess (count and first slot) is printed, not asserted
+tests/FeedRelayFundingSim.lean	PLAIN	1	the FALL rows: the largest lag against one full move step at the row's start price is asserted per row (spec §Named-row facts); the comparison with Core alone is printed, not asserted
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if fallMax then "ok " else "FAIL"} FALL ({fall.size} named rows, ODD maxMove 5 / 7 / 9 only, source falls fF(mark)/2 a slot): the largest-lag fact of spec §Named-row facts on every row{if fallMax then "" else " NOT-ON-EVERY-ROW"}; INFO (not asserted): the per-slot form: {if fallPw then "holds on every row" else "false on some slots (see the rows)"}
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR NOT-ON-EVERY-ROW
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR holds on every row

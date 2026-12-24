@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+strike popular unable abandon spoil fluid cabin manage father sponsor lawn group
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close F84ienQngQoTgwncAzsNDdn5zPGBSExMdArbVGqQyPtD
+================================================================================
+Program Id: 4mGSaWQkBSGjXNjcAYh1M7KESeEidRh5ururjvmraJhU
+
+Signature: 33Zo3jUhjhfVFNHyXPgzrQ5ztE3qfTDsjEkW5gACPfM49BpoDjM9fydg5ijYiKHsiAk3r7L1BH5Xya5Zs2dpZ4qC
+
