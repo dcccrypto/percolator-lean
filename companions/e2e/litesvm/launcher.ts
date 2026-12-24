@@ -69,7 +69,7 @@ const W = new LauncherWorld(), A = W.feed(0xb7), B = W.feed(0xc8);
   W.refused("L1.buffer-pool-wrong-delay", W.launchIx(l, { terms: { bufferAuth: LC.deriveBufferPool(W.insurance, l.market.publicKey, 100n, 51n)[0] } }), S, E.badBufferAuth);
   W.refused("L1.no-buffer-auth", W.launchIx(l, { terms: { bufferAuth: PublicKey.default } }), S, E.badBufferAuth);
   W.refused("L1.insurance-auth-set", W.launchIx(l, { terms: { insuranceAuth: l.creator.publicKey } }), S, E.badInsuranceAuth);
-  W.refused("L1.oracle-auth-wallet", W.launchIx(l, { oracleAuth: l.creator.publicKey }), S, E.badAdapter);
+  W.refused("L1.oracle-auth-wallet", W.launchIx(l, { oracleAuth: W.stranger.publicKey }), S, E.badAdapter);
   W.refused("L1.oracle-auth-other-cfg", W.launchIx(l, { oracleAuth: other.auth }), S, E.badAdapter);
   W.refused("L1.oracle-class-2", W.launchIx(l, { oracleClass: 2 as any }), S, E.badAdapter);
   W.refused("L1.oracle-of-the-other-class", W.launchIx(l, { oracleClass: 0 }), S, E.badAdapter);
@@ -125,7 +125,7 @@ let relayed: Launch;
   bad("RT.relay-mult-too-small", { multBps: 4_999n }, E.oracleTerms); bad("RT.relay-mult-too-large", { multBps: 20_001n }, E.oracleTerms); bad("RT.relay-slow-average", { ewmaAlphaBps: 4_999n }, E.oracleTerms);
   bad("MT.staleness-299", {}, E.markTerms, { maxStaleness: 299n }); bad("MT.staleness-1501", {}, E.markTerms, { maxStaleness: 1501n }); bad("MT.max-move-101", {}, E.markTerms, { maxMoveBps: 101n, mmBps: 700n, imBps: 1000n });
   bad("MT.funding-cap-101", {}, E.markTerms, { fundingCfg: packFunding({ max: 101n }) });
-  { W.post(B, 100_000n); const q = W.launch(B, 1, { maxMoveBps: 2n }); W.wait(1); W.price(q, 100_000n); W.refused("R1.no-room-for-a-step", W.activateIx(q), [], E.markResolution); W.post(B, P); }
+  { W.post(B, 15_000n); const q = W.launch(B, 1, { maxMoveBps: 2n }); W.wait(1); W.price(q, 15_000n); W.refused("R1.no-room-for-a-step", W.activateIx(q), [], E.markResolution); W.post(B, P); }
   { // a relay cfg for another market
     W.post(A, P); const x = W.launch(A, 1), y = W.launch(A, 1); W.wait(1); W.price(x, P); W.price(y, P); W.patch(x.oracleCfg.publicKey, (b) => W.data(y.oracleCfg.publicKey).copy(b, 232, 232, 272)); W.refused("A1.relay-bound-to-other-market", W.activateIx(x), [], E.badRelay); }
   { // the pool must exist

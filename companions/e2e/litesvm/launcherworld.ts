@@ -64,21 +64,21 @@ export class LauncherWorld extends RelayWorld {
     return l.cls === 1 ? [this.crankIx(this.relayOf(l))] : [this.recordIx(l.oracleCfg.publicKey, l.src.key, 1), ...(l.quote ? [this.recordIx(l.oracleCfg.publicKey, l.quote.src.key, 1, true)] : []), this.adapterCrankIx(l.oracleCfg.publicKey, l.market.publicKey)];
   }
   price(l: Launch, p: bigint) { this.post(l.src, p); return this.must(this.priceIxs(l)); }
-  legs(l: Launch) { return [{ feed: l.src.key, idx: l.idx }, ...(l.quote ? [{ feed: l.quote.src.key, idx: l.quote.idx }] : [])]; }
-  activateIx(l: Launch, o: Partial<Parameters<typeof LC.activate>[1]> = {}) { return LC.activate(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey, adapterCfg: l.oracleCfg.publicKey, bufPool: l.pool, registry: this.registry.publicKey, legs: this.legs(l), ...o }); }
+  feedLegs(l: Launch) { return [{ feed: l.src.key, idx: l.idx }, ...(l.quote ? [{ feed: l.quote.src.key, idx: l.quote.idx }] : [])]; }
+  activateIx(l: Launch, o: Partial<Parameters<typeof LC.activate>[1]> = {}) { return LC.activate(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey, adapterCfg: l.oracleCfg.publicKey, bufPool: l.pool, registry: this.registry.publicKey, legs: this.feedLegs(l), ...o }); }
   /** a launch with a price that is verified */
   live(src: Source, cls: 0 | 1, terms: Partial<LC.LaunchParams> = {}, p = 100_000_000n, o: any = {}): Launch { const l = this.launch(src, cls, terms, o); this.wait(1); this.price(l, p); this.must(this.activateIx(l)); return l; }
   rec(l: Launch) { return LC.parseMarketRecord(this.data(l.record.publicKey)); }
-  unverifyIx(l: Launch) { return LC.unverify(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, oracleCfg: l.oracleCfg.publicKey, registry: this.registry.publicKey, legs: this.legs(l) }); }
+  unverifyIx(l: Launch) { return LC.unverify(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, oracleCfg: l.oracleCfg.publicKey, registry: this.registry.publicKey, legs: this.feedLegs(l) }); }
   markShortIx(l: Launch) { return LC.unverifyMark(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey }); }
-  markIx(l: Launch) { return LC.unverifyMarkDeviation(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey, oracleCfg: l.oracleCfg.publicKey, feeds: this.legs(l).map((x) => x.feed) }); }
+  markIx(l: Launch) { return LC.unverifyMarkDeviation(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey, oracleCfg: l.oracleCfg.publicKey, feeds: this.feedLegs(l).map((x) => x.feed) }); }
   payees(l: Launch) { return { protocol: this.token(this.owner_.publicKey, 0n), creator: this.token(l.creator.publicKey, 0n), transit: this.token(l.split, 0n) }; }
   distributeIx(l: Launch, t: { protocol: PublicKey; creator: PublicKey; transit: PublicKey }) {
     return LC.distribute(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit });
   }
   /** the client's listing rule on what is on chain now */
   ours(l: Launch) {
-    const feeds = this.legs(l).map((x) => { const a = this.get(x.feed)!; return { key: x.feed, owner: a.owner, data: a.data }; }), m = this.get(l.market.publicKey);
+    const feeds = this.feedLegs(l).map((x) => { const a = this.get(x.feed)!; return { key: x.feed, owner: a.owner, data: a.data }; }), m = this.get(l.market.publicKey);
     return LC.isOurMarket({ recordOwner: this.get(l.record.publicKey)!.owner, recordData: this.data(l.record.publicKey), market: l.market.publicKey, launcherId: this.launcher, canonicalCfgs: [this.lcfg.publicKey], registryData: this.data(this.registry.publicKey), oracleCfgData: this.data(l.oracleCfg.publicKey),
       marketData: m?.data, marketOwner: m?.owner, cfgData: this.data(this.lcfg.publicKey), curSlot: this.slot, curTs: this.ts, feedAccounts: feeds });
   }

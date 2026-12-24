@@ -114,7 +114,8 @@ export class World {
   tx(ixs: TransactionInstruction[], signers: Keypair[] = []) {
     this.svm.expireBlockhash();
     const t = new Transaction({ feePayer: this.payer.publicKey, recentBlockhash: this.svm.latestBlockhash() as string }); t.add(...ixs);
-    const all = [this.payer, ...signers.filter((s, i) => signers.findIndex((x) => x.publicKey.equals(s.publicKey)) === i && !s.publicKey.equals(this.payer.publicKey))];
+    const needed = (s: Keypair) => ixs.some((x) => x.keys.some((k) => k.isSigner && k.pubkey.equals(s.publicKey)));
+    const all = [this.payer, ...signers.filter((s, i) => needed(s) && signers.findIndex((x) => x.publicKey.equals(s.publicKey)) === i && !s.publicKey.equals(this.payer.publicKey))];
     t.sign(...all);
     const messageBytes = new Uint8Array(t.serializeMessage()), signatures: Record<string, Uint8Array> = {};
     for (const s of t.signatures) signatures[s.publicKey.toBase58()] = new Uint8Array(s.signature!);

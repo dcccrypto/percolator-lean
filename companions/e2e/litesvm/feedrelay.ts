@@ -18,7 +18,7 @@ const uniq = (n: number) => new PublicKey(Buffer.alloc(32, n));
   W.refused("ID0.init-root-not-upgrade-authority", W.rootIx(W.stranger.publicKey, W.stranger.publicKey), [W.stranger], RERR.notUpgradeAuth);
   for (let i = 1; i < 5; i++) W.refused(`GD.dup-root-${i}`, alias(W.rootIx(), i, i - 1), [W.admin], ALIASED);
   // somebody sends lamports to the address first: Allocate, then Assign, and the root is the same
-  W.lamports(root, 1_000_000); W.must(W.rootIx(), [W.admin]); W.must(W.rootIx(), [W.admin]);
+  W.lamports(root, 100_000_000); W.must(W.rootIx(), [W.admin]); W.must(W.rootIx(), [W.admin]);
   const p = parseRelayRoot(W.data(root));
   check("ID0.init-root-prefunded", W.get(root)!.owner.equals(W.relay) && p.count === 0 && p.registrar.equals(W.registrar.publicKey) && p.pythPushProg.equals(W.pushProg));
   W.refused("ID0.init-root-twice", W.rootIx(), [W.admin], null);

@@ -59,7 +59,8 @@ one("FP.first-price-below-one-cent-refused", "fail", {}, 9_999n);
 one("FP.same-slot-as-the-market-held", "hold", { lastSlot: 1_000_000n }, 100_000_000n);
 one("HD.next-slot-without-room-held", "hold", { ...held, markPrice: 399n }, 500n);
 one("HD.full-step-without-room-refused", "fail", { ...held, markPrice: 199n, lastSlot: 999_990n }, 500n);
-one("HD.half-step-rounds-the-rate-down", "crank", { ...held, maxMove: 5n, markPrice: 100_000_000n }, 100_020_000n);
+one("HD.half-step-rounds-the-rate-down", "hold", { ...held, maxMove: 5n, markPrice: 100_000_000n }, 100_022_000n);   // 5 bps halved is 2, not 2.5
+one("HD.half-step-inside-lands", "crank", { ...held, maxMove: 5n, markPrice: 100_000_000n }, 100_019_999n);
 one("OI.price-above-the-size-limit-refused", "fail", { ...held, oiL: 1_000_000_000_000_000n, oiS: 1_000_000_000_000_000n, markPrice: 100_000_000n, lastSlot: 999_990n }, 100_400_000n);
 
 // ---- random states ----
