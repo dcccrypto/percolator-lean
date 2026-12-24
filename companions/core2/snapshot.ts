@@ -14,8 +14,26 @@ export interface ReadAccount { address: PublicKey; owner: PublicKey; lamports: n
 export interface OneRead { slot: bigint; unixTime: bigint; /** null = there is no such account; throws for a key that was not asked for */ account(k: PublicKey): ReadAccount | null }
 /** RPC nodes take 100 accounts a call; one is the clock */
 export const MAX_ONE_READ = 99;
+const TRIES = 4, PAUSE_MS = 250, LAG_TRIES = 40;
+const pause = () => new Promise((done) => setTimeout(done, PAUSE_MS));
 
+const floors = new WeakMap<object, bigint>();
+/**
+ * From now on no read over `conn` may be older than `slot`. Behind one RPC address there are often several nodes, and one can lag: a read right after an
+ * own transaction would show the state before it. `sendIxs` calls this with the slot of what it sent; call it after a transaction that was sent another way.
+ */
+export function noOlderThan(conn: object, slot: bigint): void { if (slot > (floors.get(conn) ?? 0n)) floors.set(conn, slot); }
+
+/** Accounts and the clock, all of one moment. A node that is behind an own transaction (`noOlderThan`) is asked again, for up to ten seconds. */
 export async function readTogether(conn: Reader, keys: readonly PublicKey[]): Promise<OneRead> {
+  for (let i = 1; ; i++) {
+    const r = await readOnce(conn, keys), floor = floors.get(conn) ?? 0n;
+    if (r.slot >= floor) return r;
+    if (i === LAG_TRIES) throw new Error(`the node is behind: it answers for slot ${r.slot}, the last transaction is in slot ${floor}. Read again later`);
+    await pause();
+  }
+}
+async function readOnce(conn: Reader, keys: readonly PublicKey[]): Promise<OneRead> {
   const list = [...new Map(keys.map((k) => [k.toBase58(), k])).values()];
   if (list.length > MAX_ONE_READ) throw new RangeError(`${list.length} accounts: one read takes at most ${MAX_ONE_READ}`);
   const infos = await conn.getMultipleAccountsInfo([...list, SYSVAR_CLOCK_PUBKEY], "confirmed");
@@ -80,7 +98,6 @@ export interface Snapshot extends OneRead {
   portfolio(k: PublicKey): Portfolio;
   market(k: PublicKey): Market;
 }
-const TRIES = 4, PAUSE_MS = 250;
 /** Portfolios, all of their markets, further markets and further accounts (`also`, unchecked), out of one read. */
 export async function readSnapshot(conn: Reader, k: CoreKeys, a: { portfolios?: readonly PublicKey[]; markets?: readonly WantedMarket[]; also?: readonly PublicKey[] }): Promise<Snapshot> {
   const portfolios = a.portfolios ?? [], named = a.markets ?? [];
@@ -101,7 +118,7 @@ export async function readSnapshot(conn: Reader, k: CoreKeys, a: { portfolios?: 
       portfolio(x) { const p = pfls.get(x.toBase58()); if (!p) throw new Error(`portfolio ${x.toBase58()} was not read`); return p; },
       market(x) { const m = markets.get(x.toBase58()); if (!m) throw new Error(`market ${x.toBase58()} was not read`); return m; },
     };
-    if (i + 1 < TRIES) await new Promise((done) => setTimeout(done, PAUSE_MS));
+    if (i + 1 < TRIES) await pause();
   }
   throw new Error(`the node's answers do not fit together (${why}): read again`);
 }

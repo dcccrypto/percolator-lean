@@ -24,8 +24,10 @@ const ALL: Readonly<Record<number, string>> = { ...LEAN_ERRORS, ...ADAPTER_ERROR
 export const leanErrorName = (code: number): string => ALL[code] ?? `custom:${code}`;
 
 const HELP: Readonly<Record<number, string>> = {
-  101: "the market is not in a state that allows this (it winds down, or is resolved)",
+  101: "the market is in another state than this needs (it runs, winds down or is resolved)",
+  103: "a number in this call is out of its range, or there is nothing it could do",
   104: "the price moved further than one update may move it",
+  105: "the price is not too old: only a market without a new price for its longest time can be wound down",
   106: "a market in this transaction has no young price: the one asked for, or another one in which the account has a position. Crank its price and retry, or wind that market down",
   107: "not enough margin",
   108: "not enough money",
@@ -34,7 +36,21 @@ const HELP: Readonly<Record<number, string>> = {
   122: "a position is not settled at the newest price (or a market of the account was not passed): refresh the portfolio and retry",
   126: "the price was already updated in this slot: retry",
   130: "the price is too far from the mark for a trade that opens or hands over",
+  200: "the maker takes no orders now",
+  201: "the maker does not trade this market",
+  505: "the last deposit has to stay for the pool's waiting time",
+  508: "the pool has lost everything: nothing can be put in",
+  509: "the receipt still holds shares",
+  510: "a share costs more now than when the deposit was quoted: ask for a new quote",
+  511: "a withdrawal from this pool has to be asked for first",
+  512: "that is more than was asked for",
+  513: "the waiting time of the withdrawal is not over",
+  514: "a withdrawal is asked for already",
+  515: "the shares pay less now than when the payout was quoted: ask for a new quote",
+  516: "the shares are worth something: withdraw them",
 };
+/** what a refusal with this number means for the user, or "" */
+export const errorHelp = (code: number): string => HELP[code] ?? "";
 /** the same numbers when the transaction trades against a maker */
 const TRADE_HELP: Readonly<Record<number, string>> = {
   106: "a market in this trade has no young price: the one traded, or another one in which you or the maker have a position. Crank its price and retry, or wind that market down",
@@ -70,7 +86,8 @@ const WELL_KNOWN: Readonly<Record<string, LeanProgramKind>> = {
 };
 
 const BY_KIND: Readonly<Partial<Record<LeanProgramKind, Readonly<Record<number, string>>>>> = {
-  core: LEAN_ERRORS, adapter: ADAPTER_ERRORS, insurance: INS_MODULE_ERRORS, matcher: { 200: LEAN_ERRORS[200], 201: LEAN_ERRORS[201] },
+  // the programs around Core use its numbers too
+  core: LEAN_ERRORS, adapter: { ...LEAN_ERRORS, ...ADAPTER_ERRORS }, insurance: { ...LEAN_ERRORS, ...INS_MODULE_ERRORS }, matcher: LEAN_ERRORS,
 };
 /**
  * Decode a failed transaction. `programs`: program id (base58) -> kind, for the deployment in use. The number is read in the table of the
@@ -97,8 +114,8 @@ export function explainLeanError(programs: Readonly<Record<string, LeanProgramKi
   const kind = program ? kinds[program] ?? null : null;
   const known = code === null ? undefined : program === null ? ALL[code] : kind ? BY_KIND[kind]?.[code] : undefined;
   const name = code === null ? raw.replace(/\s+/g, " ").slice(0, 120) : known ?? `custom ${code}`;
-  const core = kind === "core" || (program === null && code !== null && code in LEAN_ERRORS);
-  const help = !core ? "" : code === null ? (matched && /invalid (program )?argument/i.test(raw) ? TRADE_NO_NUMBER : "") : (matched ? TRADE_HELP[code] : undefined) ?? HELP[code] ?? "";
+  const ours = known !== undefined || (code === null && kind === "core");
+  const help = !ours ? "" : code === null ? (matched && /invalid (program )?argument/i.test(raw) ? TRADE_NO_NUMBER : "") : (matched ? TRADE_HELP[code] : undefined) ?? HELP[code] ?? "";
   const who = kind ?? (program ? `${program.slice(0, 8)}…` : "transaction");
   return { program, kind, code, name, help, line: `${who} refused: ${name}${code !== null ? ` (${code})` : ""}${help ? `: ${help}` : ""}` };
 }

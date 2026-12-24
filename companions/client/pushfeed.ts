@@ -99,7 +99,7 @@ export function post(prog: PublicKey, a: { pusher: PublicKey; set: PublicKey; ke
   const d = Buffer.alloc(40 + 32 * B); d[0] = 3; u8(d, 1, a.keyIdx); d[2] = B;
   (a.digest ?? Buffer.alloc(32)).copy(d, 8, 0, 32);
   a.entries.forEach((e, i) => {
-    const o = 40 + 32 * i; u64(d, o, e.price); u64(d, o + 8, e.conf); u64(d, o + 16, e.pubTime); d.writeUInt32LE(e.policyTag >>> 0, o + 24);
+    const o = 40 + 32 * i; u64(d, o, e.price); u64(d, o + 8, e.conf); u64(d, o + 16, e.pubTime); d.writeUInt32LE(e.policyTag, o + 24);
   });
   return new TransactionInstruction({ programId: prog, data: d, keys: [r(a.pusher, true), r(a.set), ...a.entries.map((e) => w(e.feed))] });
 }

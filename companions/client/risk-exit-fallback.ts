@@ -1,7 +1,7 @@
 /**
  * Leaving until nothing is left, or until the chain says no. `buildExit` sends the part that the holder's record covers first (it is free);
- * the rest needs another order, and this sends it. And closing in pieces, for a holder whose full close Core refuses with 107 or 108
- * (docs/risk-spec-2.11.md "Outside the risk window").
+ * the rest needs another order, and this sends it. And closing in pieces, for a holder whose full close is refused with 107 or 108 (Core)
+ * or 1031 or 1035 (the pool: it would have to hold more than it may, or its LP is locked); percolator-lean, docs/risk-spec-2.11.md "Outside the risk window".
  * A full close is one order (client/risk-exit.ts `buildExit`). If the LP has to take contracts over for it, the LP needs initial margin
  * (else 107) and money for the fee (else 108). Past the risk window it can lack them. A smaller order needs less, and one that the LP
  * can close itself needs none, so a holder can often leave in pieces; not always: then the outcome is `stop: "refused"`, and the
@@ -13,7 +13,7 @@
  */
 import type { TransactionInstruction } from "@solana/web3.js";
 
-export const CORE_IM_REFUSED = 107, CORE_FEE_REFUSED = 108;
+export const CORE_IM_REFUSED = 107, CORE_FEE_REFUSED = 108, POOL_SIZE_REFUSED = 1031, POOL_LOCK_REFUSED = 1035;
 /** Fractions (bps of the leg still open) tried after a refused full close, largest first. */
 export const SPLIT_LADDER_BPS = [9000n, 5000n, 2500n, 1000n] as const;
 export const MAX_ROUNDS = 4;
@@ -35,13 +35,13 @@ export interface ExitStepLog { qty: "full" | bigint; landed: boolean; code: numb
 export interface ExitOutcome {
   /** the holder's leg is gone */ flat: boolean;
   /** units left (0 when flat) */ remaining: bigint;
-  /** why it stopped when not flat: "refused" (a 107 / 108 ladder ran out, or MAX_ROUNDS ran out after earlier rounds landed part of the leg: wait for the opposite side, a mark move or a top-up; `steps` tells which) "other" (a refusal this helper does not handle), "unseen" (an order landed and the node still shows the position as before: nothing more is sent on
+  /** why it stopped when not flat: "refused" (the ladder of pieces ran out, or MAX_ROUNDS ran out after earlier rounds landed part of the leg: wait for the opposite side, a mark move or a top-up; `steps` tells which) "other" (a refusal this helper does not handle), "unseen" (an order landed and the node still shows the position as before: nothing more is sent on
    *  such a read) or "unbuilt" (a further order could not be built; `error` says why) */
   stop: "flat" | "refused" | "other" | "nothing-to-exit" | "unseen" | "unbuilt";
   error?: string;
   steps: ExitStepLog[];
 }
-export const isHandOffRefusal = (code: number | null) => code === CORE_IM_REFUSED || code === CORE_FEE_REFUSED;
+export const isHandOffRefusal = (code: number | null) => code !== null && [CORE_IM_REFUSED, CORE_FEE_REFUSED, POOL_SIZE_REFUSED, POOL_LOCK_REFUSED].includes(code);
 
 /** The qty ladder for a leg of `leg` raw units: each rung at least 1 and strictly below the leg, no duplicates. */
 export function splitLadder(leg: bigint): bigint[] {
@@ -51,7 +51,7 @@ export function splitLadder(leg: bigint): bigint[] {
 }
 
 const LOOKS = 12;
-/** Full close; on Core 107 / 108 only, split closes down the ladder, each followed by a fresh full-close attempt of what is left. */
+/** Full close; on a hand-off refusal only, split closes down the ladder, each followed by a fresh full-close attempt of what is left. */
 export async function exitWithSplitFallback(d: ExitDeps): Promise<ExitOutcome> {
   const steps: ExitStepLog[] = [], pause = d.pause ?? (() => new Promise<void>((done) => setTimeout(done, 400)));
   const attempt = async (qty: bigint | "full") => {

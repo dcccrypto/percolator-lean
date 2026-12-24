@@ -130,18 +130,21 @@ export const parseTicket = (lastTarget: bigint): { slot: bigint; stepped: boolea
 export const isUserMarket = (m: { maxMoveBps: bigint }): boolean => m.maxMoveBps === USER_MOVE_BPS;
 /** How far the mark may be from the source for an opening order, bps of the mark: the pool's spread, at most 0.3 %. */
 export const gapBps = (spreadBps: bigint): bigint => (spreadBps < GAP_MAX_BPS ? spreadBps : GAP_MAX_BPS);
-export type Refusal = "halted" | "no-price" | "old" | "far" | "cap";
-/** What to tell the user; all of them are error 1034 on chain. Closing what was opened with the pool works in every one of these states. */
+/** `ended` (Core's 101) and `asleep` (Core's 106) are about the market, the others (1034) about the source of its price. */
+export type Refusal = "halted" | "no-price" | "old" | "far" | "cap" | "ended" | "asleep";
+/** What to tell the user. Closing what was opened with the pool works in every one of these states. */
 export const REFUSAL_TEXT: Record<Refusal, string> = {
   far: "The price is catching up. New positions open again in a few seconds. You can close at any time.",
   old: "No fresh price right now. You can close, not open.",
   "no-price": "No price right now. You can close, not open.",
   halted: "This market is paused for new positions. You can close.",
   cap: "This market is full.",
+  ended: "This market is ending. You can close, not open.",
+  asleep: "This market's price has not been updated for a while. New positions open again with the next update. You can close at any time.",
 };
 /** The source as FeedCheck reads it. `price`: 0 = none (also: too uncertain); `capUsd`: user markets only. */
 export type SourceNow = { price: bigint; old: boolean; halted: boolean; capUsd?: bigint };
-/** Mirror of FeedCheck and of the gate in Trade; null = allowed, else the reason. `oi`: the larger side after the order, contract atoms. */
+/** Mirror of FeedCheck and of the gate in Trade (never `ended` or `asleep`: those are Core's, see `openGate`); null = allowed, else the reason. `oi`: the larger side after the order, contract atoms. */
 export function openRefusal(s: SourceNow, mark: bigint, spreadBps: bigint, oi = 0n): Refusal | null {
   if (s.halted) return "halted";
   if (s.old) return "old";

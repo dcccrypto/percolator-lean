@@ -18,7 +18,7 @@
  * if the portfolio has a place in another market.
  *
  * `EXIT_WINDOW_TEXT` is the wording for users. It promises little on purpose; what the risk window is, and what happens past it,
- * is written in docs/risk-spec-2.11.md only.
+ * is written in percolator-lean, docs/risk-spec-2.11.md, only.
  */
 import { PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { STATUS, clearDeadLeg, marketsOf, ownedData, readSnapshot, refreshPortfolio, startWindDown, type Leg, type Market, type Portfolio, type Reader, type Snapshot } from "../core2/index.js";
@@ -73,15 +73,21 @@ export function oiAfter(market: PublicKey, m: Market, taker: Portfolio, lp: Port
   return long > short ? long : short;
 }
 
-export interface Gate { refusal: rc.Refusal | null; text: string; source: rc.SourceNow; mark: bigint; gapBps: bigint }
-/** FeedCheck on what was read (`Companions.RiskController`, `handleFeedCheck`). Throws when the two accounts are not this market's (the program: 1033). */
+export interface Gate {
+  refusal: rc.Refusal | null; text: string; source: rc.SourceNow; mark: bigint; gapBps: bigint;
+  /** the most that the pool asks on top of the mark for an opening, bps: its spread and its highest crowd fee. A `limitPx` has to leave room for it */
+  maxCostBps: bigint;
+}
+/** FeedCheck on what was read (`Companions.RiskController`, `handleFeedCheck`), and whether Core takes an opening in this market at all. Throws when the two accounts are not this market's (the program: 1033). */
 function gateOf(s: Snapshot, market: PublicKey, m: Market, cfg: rc.RiskCfg, proof: rc.FeedProof, oi: bigint): Gate {
-  const no = (why: string) => new Error(`feedProof: ${why}`), at = s.account(proof.relayCfg), f = s.account(proof.feed);
+  const no = (why: string) => new Error(`feedProof: ${why}`), at = s.account(proof.relayCfg), there = s.account(proof.feed);
   if (!at) throw no("there is no relay account at relayCfg");
   const relay = parseRelayCfg(at.data), user = rc.isUserMarket(m);
   if (!deriveRelayPda(at.owner, proof.relayCfg)[0].equals(m.oracleAuth) || !relay.market.equals(market)) throw no("relayCfg is not the relay of this market");
   if (!relay.sourceAccount.equals(proof.feed)) throw no(`the relay reads ${relay.sourceAccount.toBase58()}, not ${proof.feed.toBase58()}`);
-  if (relay.sourceType !== (user ? SOURCE_PUSH : SOURCE_PYTH_V2) || (f && (!f.owner.equals(relay.sourceOwner) || (user && f.data.length !== FEED_SIZE)))) throw no("the price account is not of the kind that this market needs");
+  // the feed was closed, and somebody sent lamports to its address: still no price
+  const f = there?.owner.equals(relay.sourceOwner) ? there : null;
+  if (relay.sourceType !== (user ? SOURCE_PUSH : SOURCE_PYTH_V2) || (f && user && f.data.length !== FEED_SIZE)) throw no("the price account is not of the kind that this market needs");
   let source: rc.SourceNow = { price: 0n, old: false, halted: relay.halt !== 0 };
   if (f && user) {
     const x = parseFeed(f.data);
@@ -91,8 +97,8 @@ function gateOf(s: Snapshot, market: PublicKey, m: Market, cfg: rc.RiskCfg, proo
     const read = (age: bigint) => pythLegE6({ key: proof.feed, owner: f.owner, data: f.data }, pin, age, relay.maxConfBps, s.unixTime, s.slot), p = read(relay.maxSourceAge < rc.PYTH_AGE_SECS ? relay.maxSourceAge : rc.PYTH_AGE_SECS);
     source = { ...source, price: typeof p === "bigint" ? p : 0n, old: typeof p !== "bigint" && typeof read(1n << 40n) === "bigint" };
   }
-  const refusal = rc.openRefusal(source, m.markPrice, cfg.spreadBps, oi);
-  return { refusal, text: refusal ? rc.REFUSAL_TEXT[refusal] : "", source, mark: m.markPrice, gapBps: rc.gapBps(cfg.spreadBps) };
+  const refusal = m.status !== STATUS.ACTIVE ? "ended" : rc.openRefusal(source, m.markPrice, cfg.spreadBps, oi) ?? (priceIsOld(m, s.slot) ? "asleep" : null);
+  return { refusal, text: refusal ? rc.REFUSAL_TEXT[refusal] : "", source, mark: m.markPrice, gapBps: rc.gapBps(cfg.spreadBps), maxCostBps: cfg.spreadBps + cfg.utilMaxBps };
 }
 
 type Rec = Parameters<typeof rc.recordFirst>[2];
@@ -127,10 +133,11 @@ async function readPool(conn: Reader, a: Omit<PoolKeys, "rcPda">, portfolio?: Pu
   return { s, m, lp: s.portfolio(a.lpPortfolio), cfg, dead, rec: at ? s.account(at) : null };
 }
 /** Would an order that the pool counts as an opening pass the price check now, and if not, why (`text` is for the user)? `order`: what the cap of a user market is
- *  judged with. `far` often ends with the next crank of the relay: put it before the order (`first`). The program decides again when the order lands. */
+ *  judged with (without it: the open interest of now). `far` and `asleep` often end with the next crank of the relay: put it before the order (`first`). The program decides again when the order lands. */
 export async function openGate(conn: Reader, a: Omit<PoolKeys, "rcPda" | "feedProof"> & { feedProof: rc.FeedProof }, order?: { takerPortfolio: PublicKey; buys: boolean; qty: bigint }): Promise<Gate> {
+  if (!a.feedProof) throw new Error("openGate needs the market's price accounts (feedProof): the market has no relay, or it is not set up yet");
   const { s, m, lp, cfg } = await readPool(conn, a, order?.takerPortfolio);
-  return gateOf(s, a.market, m, cfg, a.feedProof, order ? oiAfter(a.market, m, s.portfolio(order.takerPortfolio), lp, order.buys, order.qty) : 0n);
+  return gateOf(s, a.market, m, cfg, a.feedProof, order ? oiAfter(a.market, m, s.portfolio(order.takerPortfolio), lp, order.buys, order.qty) : m.oiLong > m.oiShort ? m.oiLong : m.oiShort);
 }
 /** `orderIxs`, reading the pool and the taker. */
 export async function buildTrade(conn: Reader, a: PoolKeys & { takerPortfolio: PublicKey; takerOwner: PublicKey; buys: boolean; qty: bigint; limitPx?: rc.LimitPx; reduceOnly?: boolean; first?: TransactionInstruction[] }) {
@@ -141,7 +148,7 @@ export async function buildTrade(conn: Reader, a: PoolKeys & { takerPortfolio: P
 /** why the pool does not take the part of an exit that no record covers */
 const EXIT_REFUSAL: Record<rc.Refusal, string> = {
   far: "the price is catching up, try again in a few seconds", old: "there is no fresh price right now", "no-price": "there is no price right now",
-  halted: "the market's price is halted", cap: "the market's open interest is over its cap",
+  halted: "the market's price is halted", cap: "the market's open interest is over its cap", ended: "the market is ending", asleep: "the market's price has not been updated for a while",
 };
 /** Leave the market with `qty` contracts (default: everything). No steps = nothing to leave. `rest` above 0: the covered part goes now, the
  *  rest needs another call after it. On an old price a part that the pool cannot close by itself is refused here (throws): only a whole exit
