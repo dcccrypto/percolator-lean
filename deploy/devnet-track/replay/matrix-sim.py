@@ -13,11 +13,11 @@ def d58(s):
 LD='BPFLoaderUpgradeab1e11111111111111111111111'; SYS='1'*32
 CORE='ELSn3t5badMariYPY9TLsKzTtEiu65EyvhCBxZNAyeDT'; AMM='ETWjNLCCfc6XNJYHrdbRwZ1Ds43tMdTseA5GkRfbHJjf'; VID='9WMBu7CpDBv6bAnDjzJPH6p5kEiQTgqffZfDUcrpkuDC'; TR='6EHdZbHXRmsY8tpoYfLga7QX58Py3kgVn3SNm3qE63DK'
 STR='9i2CiumFW9NUCaqscH47YTqihQu1GnbaRXhwruyWwWbp'   # a stranger's vault
-PINS=open(E+'/s/vaults.txt').read().split(); W3='/Users/khubair/leanmig/lanes/repin-latest-1223/w/comp/companions/node_modules/@solana/web3.js'
+PINS=open(E+'/s/vaults.txt').read().split(); CTX=lambda k:b58(hashlib.sha256(b'ctx'+k.encode()).digest()); W3='/Users/khubair/leanmig/lanes/repin-latest-1223/w/comp/companions/node_modules/@solana/web3.js'
 SLOT=.04
 class Chain:
     def __init__(s,W,f,seed):
-        s.f=f; s.r=random.Random(seed); s.L=threading.RLock(); s.t0=time.time(); s.W=W; s.bh={}; s.sig={}; s.bad=[]; s.trace=[]; s.hold=None; s.sends=0; s.armed=False
+        s.f=f; s.r=random.Random(seed); s.L=threading.RLock(); s.t0=time.time(); s.W=W; s.bh={}; s.sig={}; s.bad=[]; s.trace=[]; s.hold=None; s.hide=False; s.dust=set(); s.foreign=set(); s.sends=0; s.armed=False
         def elf(n,size): b=bytearray(random.Random(n).randbytes(size-1)+b'\1'); b[48:52]=struct.pack('<I',3); return bytes(b)
         s.elf={'rogue':elf('rogue',6100),'core0':elf('core0',3000),'core1':elf('core1',9000),'amm0':elf('amm0',3000),'amm1':elf('amm1',3100),'old':elf('old',6000),'mig':elf('mig',1300),'new':elf('new',7000),'tr0':elf('tr0',4000),'tr1':elf('tr1',4100)}
         for k,v in s.elf.items(): open(f'{W}/{k}.so','wb').write(v)
@@ -71,6 +71,7 @@ class Chain:
                     g=new['prog'].get(a[1]); op=struct.unpack('<I',d[:4])[0]
                     if g[2]==sl: err=i; break
                     if op==3:
+                        if a[2] in s.foreign: err=i; break
                         b=new['buf'].pop(a[2],None)
                         if b is None or len(b)>g[1]: err=i; break
                         new['prog'][a[1]]=[b,len(b),sl]; what='upgrade'
@@ -102,6 +103,7 @@ class Chain:
         ok=lambda v:(200,{'result':v})
         if m=='getGenesisHash': return ok('Loca1Genesis1111111111111111111')
         if m=='x_write':
+            if p[0] in s.dust: return 200,{'error':{'code':-2,'message':'Buffer account is not owned by the BPF Upgradeable Loader'}}   # what the CLI says to an address that only holds SOL
             with s.L: s.st['buf'][p[0]]=base64.b64decode(p[1]); s.auth=p[2]; s.commit()
             return ok(1)
         if m=='sendTransaction':
@@ -122,10 +124,18 @@ class Chain:
                 if p[0]==VID: return wrap([{'pubkey':k,'account':A(VID,d)} for k,d in t['v'].items()])
                 out=[]
                 for k,e in t['ctx'].items():
-                    d=bytearray(1856); d[:4]=b'MRET'; d[80:112]=t['v'][k][72:104]; struct.pack_into('<Q',d,320,e); out.append({'pubkey':k,'account':A(AMM,bytes(d))})
+                    d=bytearray(1856); d[:4]=b'MRET'; d[80:112]=t['v'][k][72:104]; struct.pack_into('<Q',d,320,e); out.append({'pubkey':CTX(k),'account':A(AMM,bytes(d))})
+                if s.hide: return wrap([])   # an RPC that leaves accounts out of a scan
                 # somebody else's running exit that carries the portfolio key of one of our vaults in a field its owner is free to fill (feedId)
                 d=bytearray(1856); d[:4]=b'MRET'; d[80:112]=b'\7'*32; struct.pack_into('<Q',d,320,5); d[488:520]=t['v'][PINS[2]][72:104]; out.append({'pubkey':STR,'account':A(AMM,bytes(d))})
                 return wrap(out)
+            if m=='getMultipleAccounts':
+                pf={b58(d[72:104]):k for k,d in t['v'].items()}; cx={CTX(k):k for k in t['ctx']}; res=[]
+                for q in p[0]:
+                    if q in pf: d=bytearray(400); d[:4]=b'PFLO'; d[112:144]=d58(CTX(pf[q])) if pf[q] in t['ctx'] else bytes(32); res.append(A(CORE,bytes(d)))
+                    elif q in cx: d=bytearray(1856); d[:4]=b'MRET'; struct.pack_into('<Q',d,320,t['ctx'][cx[q]]); res.append(A(AMM,bytes(d)))
+                    else: res.append(None)
+                return wrap(res)
             if m=='getAccountInfo':
                 k=p[0]; au=d58(s.auth) if getattr(s,'auth',None) else bytes(32)
                 if k in t['prog']:
@@ -134,7 +144,8 @@ class Chain:
                 elif k in s.pda: k0=s.pda[k]
                 else: k0=None
                 if k0: b,cap,sl=t['prog'][k0]; return wrap(A(LD,struct.pack('<IQ',3,sl)+b'\1'+AUTH+b+bytes(cap-len(b))))
-                if k in t['buf']: return wrap(A(LD,struct.pack('<I',1)+b'\1'+AUTH+t['buf'][k]))
+                if k in t['buf']: return wrap(A(LD,struct.pack('<I',1)+b'\1'+(b'\5'*32 if k in s.foreign else AUTH)+t['buf'][k]))
+                if k in s.dust: return wrap(A(SYS,b''))
                 return wrap(None)
         return 200,{'error':{'code':-1,'message':m}}
 KEY=E+'/key.json'

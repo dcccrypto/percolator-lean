@@ -48,8 +48,25 @@ def forgotten(tag): # an exit that the new vault program does not know: verify m
 C['verify-forgotten']=forgotten
 def decoy(tag): c=base(tag); L=[step(c,'check'),step(c,'cutover'),step(c,'verify')]; return all(r[0]==0 for r in L) and not c.bad,c,L
 C['decoy']=decoy
+# ---- round 6: an RPC that hides accounts, SOL sent to a used buffer address, a buffer of somebody else, two of our vaults that exclude each other
+def addr(c,n): return subprocess.run([E+'/bin/solana','--config','/dev/null','address','-k',f'{c.W}/work/keys/{n}.json'],capture_output=True,text=True).stdout.strip()
+def hidden(tag):   # an exit runs on our vault, the scan of the matcher program comes back empty
+    c=base(tag); c.st['ctx'][PINS[0]]=9; c.commit(); c.hide=True; r=step(c,'cutover'); return r[0]==2 and c.live()=='old' and not core_new(c) and not c.bad,c,[r]
+C['scan-hides-exit']=hidden
+def dusted(tag):   # the buffers of the cutover are used up; a stranger sends SOL to every one of those addresses; then a new prepare after a rollback, and forward again
+    c=base(tag); L=[step(c,'cutover')]; c.dust={addr(c,n) for n in ('percolator','oracle_amm_matcher','percolator_vault','vault_migrator')}-set(c.st['buf'])
+    L+=[step(c,s) for s in ('rollback-prepare','rollback','prepare','cutover','verify')]; return bool(c.dust) and all(r[0]==0 for r in L) and c.live()=='new' and not c.bad,c,L
+C['dusted-buffer']=dusted
+def foreign(tag):  # the bytes are right, the authority is somebody else's: found before anything is replaced, prepare repairs it
+    c=base(tag); c.foreign={addr(c,'percolator_vault')}; L=[step(c,'cutover')]; ok=L[0][0]==2 and c.live()=='old' and not core_new(c)
+    L+=[step(c,s) for s in ('prepare','cutover','verify')]; return ok and all(r[0]==0 for r in L[1:]) and not c.bad,c,L
+C['foreign-buffer']=foreign
+def both(tag):     # migrator live, one vault of ours uses the new fields, another has an exit of the old program: say that no way is open, not "run it again"
+    c=base(tag); mx.force(c,'mig',[320],mx.M['newrest'],None,True,False); c.st['v'][PINS[3]]=c.st['v'][PINS[3]][:304]+struct.pack('<QQ',1,7); c.st['ctx'][PINS[0]]=9; c.commit()
+    r=step(c,'cutover'); return r[0]==2 and 'neither way is open' in c.out and c.live()=='mig',c,[r]
+C['both-ways-closed']=both
 if __name__=='__main__':
-    mx.T=mk('template-x',{},1); n=0
+    mx.T=mk(f'template-x{os.getpid()}',{},1); n=0
     for s in ('prepare','rollback-prepare'): assert step(mx.T,s)[0]==0
     for k in (sys.argv[1:] or C):
         try: ok,c,L=C[k](os.environ.get('SDIR','s')+'-'+k)

@@ -3,7 +3,7 @@
 //   upgrade PROGRAM BUFFER  put the buffer in at the program
 //   status | expect 304|320 | can-shrink | armed MATCHER | grow | shrink     (env VID = vault program): the vault accounts
 //   settle                  finish what a stopped run left open
-// Exit: 0 ok | 1 the chain says no (another size) | 3 refused: new vault fields in use | 4 one of our vaults is missing | 5 an AMM exit runs on one of our vaults
+// Exit: 9 the account is there but is no program or buffer | 0 ok | 1 the chain says no (another size) | 3 refused: new vault fields in use | 4 one of our vaults is missing | 5 an AMM exit runs on one of our vaults
 //       6 no fresh answer | 7 a transaction keeps failing or its fate is unknown | 8 no such account | 2 usage
 // Fresh: each landed transaction of ours puts its slot into WORK/floor.d, and no answer from before the highest one is ever used. A transaction is
 // written to WORK/pending.d before it is sent; the next call first finds out whether it landed, or waits until it no longer can.
@@ -50,7 +50,7 @@ const send = async (ixs, what) => { for (let t = 0; t < 6; t++) {
 if (!WORK || !RPC_URL) end(2, 'WORK and RPC_URL'); for (const f of fs.readdirSync(PEND)) { let p; try { p = JSON.parse(fs.readFileSync(`${PEND}/${f}`, 'utf8')); } catch (e) { if (e.code === 'ENOENT') continue; throw e; } await settle(p); } if (op === 'settle') process.exit(0);
 if (op === 'elf') { let a = await read('getAccountInfo', a1); if (!a) end(8, `no account ${a1}`); let d = bytes(a);
   if (a.owner === LOADER.toBase58() && d.readUInt32LE(0) === 2) { a = await read('getAccountInfo', new w3.PublicKey(d.subarray(4, 36)).toBase58()); if (!a) end(8, `program ${a1} is closed`); d = bytes(a); }
-  const kind = d.length >= 37 && a.owner === LOADER.toBase58() ? d.readUInt32LE(0) : -1; if (kind !== 1 && kind !== 3) end(8, `${a1} is not a program or buffer`); const o = kind === 3 ? 12 : 4;
+  const kind = d.length >= 37 && a.owner === LOADER.toBase58() ? d.readUInt32LE(0) : -1; if (kind !== 1 && kind !== 3) end(9, `${a1} is not a program or buffer`); const o = kind === 3 ? 12 : 4;
   put(a2, d.subarray(kind === 3 ? 45 : 37)); end(0, `${kind === 3 ? d.readBigUInt64LE(4) : 0} ${d.length - (kind === 3 ? 45 : 37)} ${d[o] ? new w3.PublicKey(d.subarray(o + 1, o + 33)).toBase58() : 'none'}`); }
 if (op === 'upgrade') { const [data] = w3.PublicKey.findProgramAddressSync([key(a1).toBuffer()], LOADER); const m = (pubkey, isWritable, isSigner = false) => ({ pubkey, isWritable, isSigner }); let err;
   for (let t = 0; t < 6; t++) { // refused in the slot of the last deploy or extension: the instruction is safe to repeat, the buffer is gone once it worked
@@ -73,9 +73,14 @@ const busy = l => l.filter(v => uses(v) && !left(v)); const used = l => `STOP: $
 if (op === 'status') end(0, `vaults using the new fields: ${all.filter(uses).length}`);
 if (op === 'expect') { if (!['304', '320'].includes(a1)) end(2, 'expect 304|320'); const bad = all.filter(v => v.d.length !== Number(a1) && !left(v)); end(bad.length ? 1 : 0, bad.length ? `STOP: ${bad.length} vaults are not ${a1} B` : `all vaults are ${a1} B`); }
 if (op === 'can-shrink') end(busy(all).length ? 3 : 0, busy(all).length ? `${used(all)}. If none is ours, LEAVE_USED=yes goes back without them; they stay unusable on the old program` : 'vaults can shrink');
-if (op === 'armed') { // the matcher context of a vault names the vault's portfolio at byte 80 (only the portfolio's owner can request an exit in it); exitRequestSlot is at byte 320 in both versions
+if (op === 'armed') { // two ways, because an RPC that leaves accounts out of a program scan must not hide an exit of ours: the scan, and for our vaults vault -> portfolio -> matcher context, read one by one
+  const many = async ids => { const r = await read('getMultipleAccounts', ids); if (r.length !== ids.length) end(6, 'the RPC did not answer for every account'); return r; }, k32 = (d, o) => new w3.PublicKey(d.subarray(o, o + 32)).toBase58();
+  const mine_ = all.filter(isPin), pf = await many(mine_.map(v => k32(v.d, 72))), mc = pf.map((a, i) => { const d = a && bytes(a); if (!d || d.length < 144 || d.subarray(0, 4).toString() !== 'PFLO') end(4, `STOP: the RPC does not show the portfolio of our vault ${mine_[i].id}`); return d.subarray(112, 144).some(b => b) ? k32(d, 112) : null; });
+  const ids = [...new Set(mc.filter(Boolean))], got = ids.length ? await many(ids) : [], runs = new Set(ids.filter((id, i) => { const d = got[i] && bytes(got[i]); if (!d || d.length < 328) end(4, `STOP: the RPC does not show the matcher context ${id} of one of our vaults`); return d.readBigUInt64LE(320) !== 0n; }));
+  const direct = new Set(mine_.filter((v, i) => runs.has(mc[i])).map(v => v.id));
+  // the matcher context of a vault names the vault's portfolio at byte 80 (only the portfolio's owner can request an exit in it); exitRequestSlot is at byte 320 in both versions
   const ctx = (await read('getProgramAccounts', a1)).map(x => bytes(x.account)).filter(d => d.length >= 336 && d.subarray(0, 4).toString() === 'MRET' && d.readBigUInt64LE(320) !== 0n);
-  const hit = all.filter(v => ctx.some(d => d.subarray(80, 112).equals(v.d.subarray(72, 104)))), ours = hit.filter(isPin), old = ours.filter(v => !uses(v)).length; // the old program leaves the new fields empty: judged vault by vault
+  const hit = all.filter(v => direct.has(v.id) || ctx.some(d => d.subarray(80, 112).equals(v.d.subarray(72, 104)))), ours = hit.filter(isPin), old = ours.filter(v => !uses(v)).length; // the old program leaves the new fields empty: judged vault by vault
   end(old ? 5 : ours.length ? 3 : 0, `AMM exits running: ${ours.length} of our vaults (${old} started on the old program), ${hit.length - ours.length} others`); }
 if (op !== 'grow' && op !== 'shrink') end(2, `unknown op ${op}`);
 const shrink = op === 'shrink', to = shrink ? 304 : 320; if (shrink && busy(all).length) end(3, used(all));
