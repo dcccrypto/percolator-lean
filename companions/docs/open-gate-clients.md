@@ -23,7 +23,9 @@ when the holder's record does not cover the position, so an exit never waits for
 - Crank a market as soon as mark and source differ by 10 bps, also when it has no positions. (percolator-oracle-keeper `src/lean/rewrite/prices.ts`:
   `GAP_EMPTY_BPS` 25 becomes 10. It sends no orders to pools, so nothing else changes there.) At 25 bps in an empty market the first order is refused at a
   spread of 20 bps. Or the app puts the relay's crank before the order (`first` of `buildTrade`).
-- The Pyth price must be posted at least every 40 s, or nothing opens. Every 20 s leaves room for one post that fails.
+- The Pyth price must be posted at least every 40 s, or nothing opens. **That is the least, not the goal.** With a post every 20 s a bot that watches the
+  exchange still takes nearly as much as without the gate; with one every second it finds nothing (`docs/risk-known-limits.md`, point 2). Before real money:
+  post every 1 to 2 s, or let the app post a fresh price with each order and give the relay a small `maxSourceAge`.
 - Watch the share of time in which `openGate` refuses. A market that is shut for minutes without a jump has a keeper or poster problem.
 
 **Order of the upgrade.** 1. Clients that know both programs, with `feedProof: NO_GATE`. 2. The program. 3. Clients with the two accounts. Between 2 and 3 new

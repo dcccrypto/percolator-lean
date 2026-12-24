@@ -22,14 +22,23 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      (rows `LAG`). It ends by itself.
    - **A position made in Core and closed into the pool counts as an opening**, also when the order is reduce-only. While the gate is shut it can only
      be closed against another trader (rows `ROUTE`). What was opened with the pool closes in every state of the source (rows `CLOSES`).
-   - **The source is late too.** The gate compares with the last price on chain. Who knows the next one before it is posted can still open first and keep
-     the difference less 0.30 %. On a Pyth market the price for an opening may be up to 40 s old, as old as our own poster may be late. On a
-     pusher feed it is an average: with a spread of 0.2 % he keeps 2.7 % of the order at a jump of 3 % (`usermarket.ts`, rows `J2`). An order
-     priced by a later post would end it (`docs/open-gate-later-price.md`) and does not exist.
-   - How much that is on a calm market is modelled, not tested (`tools/open-gate-model/early.py`; one week of BTC, ETH and SOL with no large jump; a simple
-     strategy, a better one wins more): with a post every 20 s and a crank every 5 s he makes between -0.6 and +0.34 % of the pool a week, without the
-     gate +0.16 to +1.2 %. With a post every second he finds nothing. The gate is shut 0.3 to 0.6 % of the time then (`band.py`), and 2 to 3 % with a crank
-     every 20 s.
+   - **OPEN: the source is late too, and the gate only compares with the last price on chain.** Who watches the exchange opens before the next post and keeps
+     the difference less 0.30 %. How often we post decides what the gate is worth. A model of one week without a large jump (BTC, ETH, SOL; a bot that
+     never misses, half the pool per order, a crank every 5 s; `tools/open-gate-model/early.py`), loss of the pool in 7 days:
+
+     | a Pyth price on chain every | without the gate | with it |
+     |---|---|---|
+     | 1 s | 4.8 to 9.8 % | nothing |
+     | 20 s | 11.0 to 17.2 % | 10.0 to 14.1 % |
+
+     The bot may also post a price itself that is some seconds old. The gate takes one of up to 40 s, or the relay's `maxSourceAge` if that is less. With our post
+     every 20 s, a limit of 2 s would leave 4.0 to 7.7 % (`age.py`); every order would then have to bring its own fresh price. It is a model, not a
+     test on the program.
+     On a pusher feed the price is an average: with a spread of 0.2 % he keeps 2.7 % of the order at a jump of 3 % (`usermarket.ts`, rows `J2`).
+     An order priced by a later post would end all of this (`docs/open-gate-later-price.md`) and does not exist.
+   - **At the edge of the band the pool is a little down.** It pays Core's fee of 0.10 % itself. An order at a gap of 15 bps costs the trader 1.50 on $1,000 and
+     the pool 0.50 (rows `SMALL`). Nobody wins by it.
+   - The gate is shut 0.3 to 0.6 % of the time with a crank every 5 s, 2 to 3 % with one every 20 s (`band.py`, the same week).
    - **A market without positions** may rest up to 0.25 % from the source without a crank. With a spread of 0.2 % a first order can then be refused
      until somebody cranks; the crank may stand in the same transaction (rows `EMPTY`).
    - **A pool with a very small spread is often shut**: the band is the spread. With a spread of 0 the mark must equal the source (rows `EDGE`).
