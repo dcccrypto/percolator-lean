@@ -7,6 +7,17 @@ use scenario_harness::scenario::{run, Expect, Scenario};
 const CARRY: usize = 336; // RelayCfg.fundCarry
 const DEN: i128 = 7_200_000; // price * rate * slots per K unit
 
+const DOC: &str = include_str!("../../../docs/funding-known-limits.md");
+
+/// A share of `b` in per cent, rounded down to 0.1.
+fn share(a: i128, b: i128) -> String { if b == 0 { "-".into() } else { format!("{}.{}%", a * 1_000 / b / 10, a * 1_000 / b % 10) } }
+
+/// A table line written from what was just measured must be in `docs/funding-known-limits.md`.
+fn in_the_document(sc: &mut Scenario, tag: &str, line: String) {
+    println!("[{tag}] {line}");
+    sc.expect(&format!("docs/funding-known-limits.md has the line {line}"), DOC.lines().any(|l| l.trim() == line), "");
+}
+
 struct Paid { k: i128, landed: u64, carry: i128, due: i128 }
 
 fn relay(sc: &mut Scenario, price: u64, name: &str) -> FeedRelayStack { relay_with(sc, price, 100, 1_500, name) }
@@ -211,6 +222,40 @@ fn shorts_pay_a_negative_premium() {
     });
 }
 
+/// The FeedRelay table of limit 7 in `docs/funding-known-limits.md` (limits 6 and 7): what is paid and what is still owed, against the unrounded amount due.
+/// The source jumps by `jump` price units up and down, each level for `hold` cranks.
+#[test]
+fn limits_6_and_7_table() {
+    run("relay-limit-7-table", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        let sol = 58_000_000u64;
+        for (price, name, max_move, jump, hold, rate, every) in [
+            (sol, "$58", 100u64, 0u64, 1u64, 500i64, 1u64), (sol, "$58", 100, 0, 1, 500, 30), (sol, "$58", 100, sol * 45 / 10_000, 1, 500, 1), (sol, "$58", 100, sol * 55 / 10_000, 1, 500, 1),
+            (sol, "$58", 100, sol * 98 / 10_000, 1, 500, 30), (sol, "$58", 100, sol * 105 / 10_000, 1, 500, 30),
+            (sol, "$58", 100, sol * 6 / 10_000, 1, 500, 1), (1_000_000, "$1", 100, 600, 1, 500, 1), (100_000, "$0.10", 100, 60, 1, 500, 1), (28_000, "$0.028", 100, 16, 1, 500, 1), (10_000, "$0.01", 100, 6, 1, 500, 1),
+            (1_000_000, "$1", 100, 600, 1, 450, 1), (100_000, "$0.10", 100, 60, 1, 450, 1), (28_000, "$0.028", 100, 16, 1, 300, 1), (28_000, "$0.028", 100, 16, 1, 250, 1), (10_000, "$0.01", 100, 6, 1, 250, 1),
+            (100_000, "$0.10", 2, 20, 2, 500, 1), (28_000, "$0.028", 2, 5, 2, 500, 1), (14_300, "$0.0143", 2, 2, 2, 500, 1), (9_900, "$0.0099", 2, 0, 1, 500, 2),
+        ] {
+            let mut fr = relay_with(sc, price, max_move, 300, &format!("t{name}{jump}{rate}{every}{max_move}"));
+            set_rate(sc, &fr, rate);
+            let m = fr.market; let w = |sc: &Scenario, o: usize| sc.w.mkt_u64(m, o) as i64 as i128;
+            let (mut k, mut due) = (0i128, 0i128);
+            for i in 0..9_000 / every {
+                let (p0, kl, last) = (w(sc, MKT_MARK_PRICE), w(sc, MKT_K_LONG), w(sc, MKT_LAST_ORACLE_SLOT));
+                sc.w.warp(every);
+                fr.set_feed_price(&mut sc.w, if i / hold % 2 == 0 { price + jump } else { price }, 0);
+                fr.crank(&mut sc.w).unwrap();
+                k += (w(sc, MKT_MARK_PRICE) - p0) * 10_000 - (w(sc, MKT_K_LONG) - kl);
+                due += p0 * rate as i128 * (w(sc, MKT_LAST_ORACLE_SLOT) - last);
+            }
+            let carry = fr.cfg_state(&sc.w).fund_carry as i128;
+            sc.expect(&format!("{name}: paid and owed are at most what is due"), k * DEN + carry <= due, format!("{k} {carry} {due}"));
+            let bp = if jump == 0 { "0".to_string() } else { format!("{:.1}", jump as f64 * 10_000.0 / price as f64) };
+            in_the_document(sc, "limit 7 relay", format!("| {name} | {max_move} | {bp} | {}% | {every} | {} | {} | {} |", rate / 5, share(k * DEN, due), share(carry, due), share(due - k * DEN - carry, due)));
+        }
+        sc.expect_eq("lines of the table", DOC.lines().filter(|l| l.trim().starts_with("| $") && l.matches('|').count() == 9).count(), 20);
+    });
+}
+
 /// Limit 9 on a relay market. The longs were reduced to 1/10, 1/100 or 1/1000 by a bankruptcy (state words injected) and owe the cap. Core rounds up per raw unit on every paying crank,
 /// so the relay sends a whole number of K units per raw unit and carries the rest: the longs pay at most what is due at their rate (price / 16 at the cap), and the shorts get what they pay.
 /// K units per unit of open interest over 900 slots. With a quiet source the relay waits until something can be charged; with a jumping one (a crank lands every slot) a cheap market pays nothing.
@@ -390,6 +435,12 @@ fn limit_9_what_the_other_side_gets() {
             (58_000_000, 250, 1_900, 3_300, 30, (999, 999)), (58_000_000, 250, 1_000, 999_000, 30, (999, 999)), (58_000_000, 250, 101_000, 103_000, 0, (999, 999)), (58_000_000, 250, 101_000, 103_000, 30, (999, 994)),
             (58_000_000, 250, 990_000, 999_000, 0, (999, 959)), (58_000_000, 250, 990_000, 999_000, 30, (999, 1008)), (58_000_000, 500, 990_000, 999_000, 30, (889, 897)), (58_000_000, 500, 101_000, 103_000, 80, (977, 971)),
             (100_000, 500, 10_300, 9_700, 80, (0, 0)), (100_000, 250, 10_300, 9_700, 80, (0, 0)), (1_000_000, 500, 10_300, 9_700, 80, (815, 837)), (1_000_000, 500, 101_000, 103_000, 80, (0, 0)),
+            // the worst share that arrives when the price moves at every crank, found with an exact model over rates, ratios and jumps of 5 to 10 bp
+            (50_000, 300, 1_890, 1_000, 60, (453, 479)), (100_000, 100, 1_890, 1_000, 98, (999, 528)), (1_000_000, 100, 10_300, 9_700, 89, (999, 941)), (58_000_000, 100, 10_300, 9_700, 98, (999, 995)),
+            // a very low rate at $58
+            (58_000_000, 5, 50_000, 52_500, 80, (999, 524)), (58_000_000, 5, 50_000, 52_500, 0, (1000, 945)), (58_000_000, 500, 62_500, 74_300, 80, (992, 977)),
+            // one side reduced to 1/10, rate at the cap, a source that jumps 6 bp and one that stands still
+            (58_000_000, 500, 10_000, 1_000, 60, (999, 999)), (1_000_000, 500, 10_000, 1_000, 60, (863, 863)), (30_000, 500, 10_000, 1_000, 60, (0, 0)), (1_000_000, 500, 10_000, 1_000, 0, (993, 993)), (30_000, 500, 10_000, 1_000, 0, (800, 800)),
         ] {
             let name = format!("${} rate {rate}, {}:{}, {} bp", price as f64 / 1e6, rp as f64 / 1e3, rr as f64 / 1e3, jump10 as f64 / 10.0);
             let mut fr = relay_with(sc, price, 100, 300, &name);
@@ -412,10 +463,15 @@ fn limit_9_what_the_other_side_gets() {
                 get += ((w(sc, MKT_K_SHORT) - ks) - side(rr, -mv)) * rr as i128;
                 due += p0 * rate as i128 * (w(sc, MKT_LAST_ORACLE_SLOT) - last);
             }
+            let left = |raw: u64| if raw <= 1_000 { "whole".to_string() } else { format!("1/{}", raw as f64 / 1e3) };
+            let carry = fr.cfg_state(&sc.w).fund_carry as i128;
+            in_the_document(sc, "limit 9 relay", format!("| ${} | {} | {} | {} | {}% | {} | {} | {} | {} |", price as f64 / 1e6, left(rp), left(rr), jump10 as f64 / 10.0, rate / 5,
+                share(pay * DEN, due * 1_000), share(carry, due), share(due - pay * DEN / 1_000 - carry, due), share(get, pay)));
             let (pay, get) = (pay * DEN / due, get * DEN / due); // the open interest of 1,000 makes it per mille
             println!("[relay-units] {name}: of what is due {pay} per mille is charged and {get} arrive, carry {} K, landed {}", fr.cfg_state(&sc.w).fund_carry / DEN as u64, fr.cfg_state(&sc.w).crank_count);
             sc.expect_eq(&format!("{name}: (charged, arrives)"), (pay, get), want);
         }
+        sc.expect_eq("lines of the table", DOC.lines().filter(|l| l.trim().starts_with("| $") && l.matches('|').count() == 10).count(), 32);
     });
 }
 
@@ -426,6 +482,8 @@ fn limit_9_what_the_other_side_gets() {
 fn every_crank_books_what_core_applied() {
     run("relay-books-core", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
         sc.w.auto_check = false;
+        const OI: u64 = 999_983;
+        let oi = OI as i128;
         let (mut cells, mut cranks, mut moved, mut dropped, mut wrong, mut worst) = (0u64, 0u64, 0u64, 0u64, 0u64, String::new());
         for price in [12_000u64, 50_000, 1_000_000, 58_000_000, 2_900_000_000, 87_000_000_000] {
             for rate in [150i64, -300, 500] {
@@ -433,34 +491,36 @@ fn every_crank_books_what_core_applied() {
                 set_rate(sc, &fr, rate);
                 let (m, w) = (fr.market, |sc: &Scenario, m, o: usize| sc.w.mkt_u64(m, o) as i64 as i128);
                 for (rp, rr) in [(1_889u64, 1_000u64), (1_800, 1_000), (1_091, 1_000), (3_300, 1_900), (10_300, 9_700), (101_000, 1_001), (1_000, 1_889), (999_000, 990_000)] {
+                    // open interest and paper units with no factor in common, so that every rounding in the relay's books shows
+                    let [rp, rr] = [rp, rr].map(|r| if r == 1_000 { OI } else { r * 1_000 + 7 });
                     let (rl, rs) = if rate > 0 { (rp, rr) } else { (rr, rp) };
                     let mkt = sc.w.mkt(m);
                     let mut a = sc.w.svm.get_account(&mkt).unwrap();
-                    for (o, v) in [(MKT_OI_LONG, 1_000), (MKT_OI_SHORT, 1_000), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
-                        a.data[o..o + 8].copy_from_slice(&(v * 1_000u64).to_le_bytes()); // 1 unit of open interest
+                    for (o, v) in [(MKT_OI_LONG, OI), (MKT_OI_SHORT, OI), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
+                        a.data[o..o + 8].copy_from_slice(&v.to_le_bytes());
                     }
                     sc.w.svm.set_account(mkt, a).unwrap();
-                    let side = |x: i128| { let r = rp as i128; if r <= 1_000 { x } else if x >= 0 { x * 1_000 / r } else { -((-x * 1_000 + r - 1) / r) } };
+                    let side = |x: i128| { let r = rp as i128; if rp <= OI { x } else if x >= 0 { x * oi / r } else { -((-x * oi + r - 1) / r) } };
                     let (sg, off) = if rate > 0 { (1, MKT_K_LONG) } else { (-1, MKT_K_SHORT) };
                     for every in [1u64, 2, 5, 30, 100] {
-                        for bp10 in [0u64, 10, 60, 200] { // the source moves 0, 1, 6 or 20 bp away and back
+                        for move_ in [0u64, 1, price / 10_000, price * 6 / 10_000, price * 20 / 10_000] { // the source moves away and back by 0, 1 unit (less than the funding of a long gap), 1, 6 or 20 bp
                             cells += 1;
                             for i in 0..12 {
                                 let (p0, k0, last, c) = (w(sc, m, MKT_MARK_PRICE), w(sc, m, off), sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT), fr.cfg_state(&sc.w));
                                 sc.w.warp(every);
-                                fr.set_feed_price(&mut sc.w, if i % 2 == 0 { price + price * bp10 / 100_000 } else { price }, 0);
+                                fr.set_feed_price(&mut sc.w, if i % 2 == 0 { price + move_ } else { price }, 0);
                                 fr.crank(&mut sc.w).unwrap();
                                 let n = fr.cfg_state(&sc.w);
                                 if n.crank_count == c.crank_count { continue; }
                                 let mv = sg * (w(sc, m, MKT_MARK_PRICE) - p0) * 10_000;
-                                let fee = (side(mv) - (w(sc, m, off) - k0)) * rp.max(1_000) as i128; // K units times 1,000
+                                let fee = (side(mv) - (w(sc, m, off) - k0)) * rp as i128; // K units times open interest
                                 let owed = p0 * rate.abs() as i128 * (sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT) - last) as i128;
-                                let left = (owed + c.fund_carry as i128 - n.fund_carry as i128) * 1_000 - fee * DEN;
+                                let left = (owed + c.fund_carry as i128 - n.fund_carry as i128) * oi - fee * DEN;
                                 let full = n.fund_carry as i128 / DEN >= p0 * 500 * 150 / DEN;
-                                cranks += 1; if mv != 0 { moved += 1; } if left > 1_000 && full { dropped += 1; }
-                                if left < 0 || (left > 1_000 && !full) {
+                                cranks += 1; if mv != 0 { moved += 1; } if left > oi && full { dropped += 1; }
+                                if left < 0 || (left > oi && !full) {
                                     wrong += 1;
-                                    if worst.is_empty() { worst = format!("${} rate {rate}, payer {rp} other {rr} on 1000, every {every}, {} bp: {} K", price as f64 / 1e6, bp10 as f64 / 10.0, left / DEN / 1_000); }
+                                    if worst.is_empty() { worst = format!("${} rate {rate}, payer {rp} other {rr} on {OI}, every {every}, moves by {move_}: {} K", price as f64 / 1e6, left / DEN / oi); }
                                 }
                             }
                         }

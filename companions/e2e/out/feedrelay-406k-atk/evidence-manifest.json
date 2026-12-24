@@ -21,7 +21,7 @@
   "client/feedrelay.ts": "c7d892401397c58cdb2d06835763cb8301a966f77e67b52605c8207e91fd61ca",
   "e2e/feedrelay-atk-r8-e2e.ts": "a1eb60ded605c1bf375c778bd06c3f5dbb9924e03f915f10aca898110c2474eb"
  },
- "relay_elf": "0048997a8bb5c770762bbf25c2c9a270e5565946b8dc9f2b3033f1d15288b2bf",
+ "relay_elf": "a4cfc7ab6bc9520eaa252903db175c4f2e214c4b387ec7dca4d4e6856d685ba7",
  "test": "e2e/feedrelay-atk-r8-e2e.ts",
  "version": 1
 }
