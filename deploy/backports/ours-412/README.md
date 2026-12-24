@@ -22,9 +22,10 @@ of each charge from the difference between the feed and the mark, and charged no
 
 **What operators and users will notice**
 - A market whose fills are all at the mark, or that has no trading fee, pays no funding beyond the base rate. Before, it paid whenever the price moved.
-- **Traders can move the premium with their own fills, for the price of the fee.** Core and the FeedRelay already work this way; on oracle_adapter markets it is new. Keep the funding cap low (5 bps per 8 h) and `maxMoveBps` small.
-- `decaySlots` 0 is our choice with a low cap: crank timing then does not matter, but a premium stays until others trade against it. Above 0 it fades, but frequent cranks lower it (Core rounds it down on every update).
-- With funding due, a mark that chases a far feed moves by the largest step minus the funding.
+- **Traders can move the premium with their own fills, for the price of the fee.** Core and the FeedRelay already work this way; on oracle_adapter markets it is new. Whoever receives the trading fees (`rewardRecipient`) does it for free, so only the funding cap protects the other side: keep it low (5 bps per 8 h).
+- **Check `fundingCfg` of open markets before the upgrade.** The old adapter read only the cap from it. From the first crank after the upgrade the base rate (bits 0-15), the deadband (16-31), `decaySlots` (48-63) and the premium already stored count too: a market with a base rate starts to pay it.
+- `decaySlots` 0 is our choice with a low cap: extra cranks between two fills then change nothing beyond rounding, but a premium stays until others trade against it. Above 0 it fades, but frequent cranks lower it (Core rounds it down on every update).
+- With funding due, a mark that chases a far feed moves by the largest step minus the funding, rounded up to a whole price unit. At low prices a small charge therefore takes a whole unit, never more than half of the step.
 - The remaining limits are in `companions/docs/funding-known-limits.md`.
 
 **Tests** (`verify.sh`, filter `boring_412`; all three fail on the old adapter and pass on the new one):
@@ -32,9 +33,14 @@ of each charge from the difference between the feed and the mark, and charged no
 - `boring_412b_funding_before_the_price_step`: funding first, at most half of the step, the price in the rest.
 - `boring_412c_funding_edges`: less than a price unit of funding, a premium word that was never written, a wait of 20 funding periods, an empty market with a base rate.
 - Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`). `core_stuck_mark_refusal.rs` (the #405 low-price table) gives the same rows on this adapter.
-- Changed tests: `boring_406` and part 2 of `boring_56` now set a trade premium, because the adapter charges nothing without one.
+- Changed tests, each because of the new rule:
+  - `boring_406` sets a trade premium, without which nothing is charged. The payer it expects now follows the premium, not the direction of the feed.
+  - `boring_56`, part 2: the same premium. The expected mark goes from 102,100 to 101,101, because funding is served before the price step and leaves less room.
+  - `funding_spacing_limits.rs`: `limit_adapter_noisy_feed`, which pinned the old loss on a noisy feed, is replaced by `adapter_noisy_feed_pays_in_full`.
+  - `companions/e2e/launcher-funding-longrun-e2e.ts`: the opening fill now has a price away from the mark, so that there is a premium; the expected amounts come from the premium rule.
+- The launcher still limits `fundingBpsPerStep` to 5. With this adapter that number is only an on/off switch; the limit on funding is the market's cap.
 
     deploy/backports/ours-412/verify.sh /path/to/clone
 
 **Proofs** (`proofs.patch`, `AbstractCensorshipBounds.lean`): `funding_then_step_within_clamp` (funding plus price step never exceed Core's limit) and
-`split_wait_pays_the_same` (an extra crank inside a wait changes the total by at most the rounding). They are about the arithmetic; the tests tie it to the program.
+`split_wait_pays_the_same` (at one price and one rate, an extra crank inside a wait changes the total by at most the rounding; decay, a cut at half a step and a price that moves are outside it, see limits 2 and 5). They are about the arithmetic; the tests tie it to the program. Proofs #1, #4 and #7 in `OracleAdapter.lean` are about the funding rule before this fix and say so.

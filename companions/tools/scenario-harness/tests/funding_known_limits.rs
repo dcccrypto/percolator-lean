@@ -166,28 +166,30 @@ fn limit_7_very_low_prices() {
     });
 }
 
-/// Limit 9. The longs were reduced to 1/10 by a bankruptcy (state words injected: open interest 1/10 of the raw positions). Core rounds per raw unit on every funded crank:
+/// Limit 9. The longs were reduced to 1/10 or 1/100 by a bankruptcy (state words injected: open interest 1/10 or 1/100 of the raw positions). Core rounds per raw unit on every funded crank:
 /// up for a reduced side that pays, down for one that receives. Amounts in K units per unit of open interest, as (longs, shorts).
+/// The cap over 900 slots is price / 16 in these units: 1,109 at $0.017742, 1,875 at $0.03, 1,407 at $0.022518, 55,400 at $0.886401.
 #[test]
 fn limit_9_a_side_reduced_by_a_bankruptcy() {
     run("limit-9-reduced-side", file!(), Expect::Pass, NEEDS, |sc| {
         sc.w.auto_check = false;
-        for (price, prem, slots, every, want) in [
-            (30_000u64, 500i64, 900u64, 1u64, (-9_000i64, 1_800i64)), (30_000, 500, 900, 30, (-2_100, 1_860)), (SOL, 500, 900, 1, (-3_627_000, 3_624_300)),
-            (50_000, -500, 720, 1, (0, -2_160)), (50_000, -500, 720, 30, (2_400, -2_496)),
+        for (price, r, prem, slots, every, want) in [
+            (30_000u64, 10u64, 500i64, 900u64, 1u64, (-9_000i64, 1_800i64)), (30_000, 10, 500, 900, 30, (-2_100, 1_860)), (SOL, 10, 500, 900, 1, (-3_627_000, 3_624_300)),
+            (17_742, 10, 500, 900, 1, (-9_000, 900)), (886_401, 10, 500, 900, 1, (-63_000, 54_900)), (22_518, 100, 500, 900, 1, (-90_000, 900)),
+            (50_000, 10, -500, 720, 1, (0, -2_160)), (50_000, 10, -500, 720, 30, (2_400, -2_496)),
         ] {
             let k = market(sc, price, 100, pack(0, 0, 5, 0), 0);
             set_premium(sc, &k, prem);
             let mkt = sc.w.mkt(k.m);
             let mut a = sc.w.svm.get_account(&mkt).unwrap();
-            for (off, v) in [(MKT_OI_LONG, POS_SCALE), (MKT_OI_SHORT, POS_SCALE), (MKT_RAW_BASIS_LONG, 10 * POS_SCALE), (MKT_RAW_BASIS_SHORT, POS_SCALE)] {
+            for (off, v) in [(MKT_OI_LONG, POS_SCALE), (MKT_OI_SHORT, POS_SCALE), (MKT_RAW_BASIS_LONG, r * POS_SCALE), (MKT_RAW_BASIS_SHORT, POS_SCALE)] {
                 a.data[off..off + 8].copy_from_slice(&v.to_le_bytes());
             }
             sc.w.svm.set_account(mkt, a).unwrap();
             let k0 = [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(k.m, o) as i64);
             for _ in 0..slots / every { sc.w.warp(every); crank(sc, &k); }
             let d = [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(k.m, o) as i64);
-            sc.expect_eq(&format!("price {price}, premium {prem}, {slots} slots, a crank every {every}: longs (1/10 left), shorts"), ((d[0] - k0[0]) * 10, d[1] - k0[1]), want);
+            sc.expect_eq(&format!("price {price}, premium {prem}, {slots} slots, a crank every {every}: longs (1/{r} left), shorts"), ((d[0] - k0[0]) * r as i64, d[1] - k0[1]), want);
         }
     });
 }
