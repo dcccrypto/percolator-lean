@@ -4,7 +4,7 @@
  * run's payer as upgrade authority. Core calls are the SDK's (`core2/`, copied in by run-rw.sh). Local only: no other network is contacted.
  */
 import fs from "node:fs";
-import { ComputeBudgetProgram, Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { AddressLookupTableAccount, ComputeBudgetProgram, Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, MINT_SIZE, ACCOUNT_SIZE, MintLayout, AccountLayout } from "@solana/spl-token";
 import * as C from "../core2/index.js";
 
@@ -33,8 +33,11 @@ export function finish(name: string): never {
 // ---------------------------------------------------------------- transactions
 /** a custom code, or the runtime's own error name, and the index of the instruction that failed */
 export type Outcome = { ok: true; sig: string; cu: number } | { ok: false; ix: number; code: number | string; logs: string[] };
+let nonce = 0;
+/** the compute limit differs in every transaction, so that sending the same call twice is two transactions and not one */
+const limit = () => ComputeBudgetProgram.setComputeUnitLimit({ units: 1_399_999 - (nonce++ % 100_000) });
 export async function run(ixs: TransactionInstruction[], signers: Keypair[] = [], feePayer: Keypair = payer): Promise<Outcome> {
-  const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+  const tx = new Transaction().add(limit(), ...ixs);
   return runTx(tx, signers, feePayer, 1);
 }
 /** `skip`: instructions before the first one that counts as index 0 */
@@ -42,7 +45,9 @@ export async function runTx(tx: Transaction, signers: Keypair[], feePayer: Keypa
   tx.feePayer = feePayer.publicKey; tx.recentBlockhash = (await conn.getLatestBlockhash("confirmed")).blockhash;
   const all = [feePayer, ...signers].filter((k, i, a) => a.findIndex((x) => x.publicKey.equals(k.publicKey)) === i);
   tx.sign(...all);
-  const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+  return landed(await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true }), skip);
+}
+async function landed(sig: string, skip: number): Promise<Outcome> {
   for (let i = 0; i < 400; i++) {
     const t = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
     if (t?.meta) {
@@ -54,6 +59,19 @@ export async function runTx(tx: Transaction, signers: Keypair[], feePayer: Keypa
     await sleep(25);
   }
   throw new Error(`transaction ${sig} not seen`);
+}
+/** the same with a lookup table (written into the simnet) for every account that does not sign: for calls with many markets */
+export async function runWide(ixs: TransactionInstruction[], signers: Keypair[]): Promise<Outcome> {
+  const all = [payer, ...signers], keys = [...new Set(ixs.flatMap((ix) => ix.keys.filter((k) => !k.isSigner).map((k) => k.pubkey.toBase58())))]
+    .filter((k) => !all.some((s) => s.publicKey.toBase58() === k)).map((k) => new PublicKey(k));
+  const head = Buffer.alloc(56); head.writeUInt32LE(1, 0); head.writeBigUInt64LE(2n ** 64n - 1n, 4); head[21] = 1; payer.publicKey.toBuffer().copy(head, 22);
+  const table = Keypair.generate().publicKey, tdata = Buffer.concat([head, ...keys.map((k) => k.toBuffer())]);
+  await setAccount(table, { data: tdata, owner: new PublicKey("AddressLookupTab1e1111111111111111111111111") });
+  const msg = new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: (await conn.getLatestBlockhash("confirmed")).blockhash,
+    instructions: [limit(), ...ixs] })
+    .compileToV0Message([new AddressLookupTableAccount({ key: table, state: AddressLookupTableAccount.deserialize(tdata) })]);
+  const tx = new VersionedTransaction(msg); tx.sign(all.filter((k, i, a) => a.findIndex((x) => x.publicKey.equals(k.publicKey)) === i));
+  return landed(await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true }), 1);
 }
 export const say = (o: Outcome) => (o.ok ? `landed (${o.cu} CU)` : `refused at instruction ${o.ix} with ${o.code}`);
 /** must land (test setup) */
@@ -132,13 +150,14 @@ export class World {
   get V() { return { dex: this.dex, mint: this.mint, vault: this.vault }; }
   terms(o: Partial<C.MarketTerms> = {}): C.MarketTerms {
     return { imBps: 1_000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 0n, maxMoveBps: 75n, maxOi: 10_000_000_000n, maxStaleness: 5_000n, minMm: 1_000n, fundingCfg: 0n, maxFrontBps: 0n,
-      rewardRecipient: null, insuranceAuth: null, bufferAuth: null, rentTo: payer.publicKey, ...o };
+      rewardRecipient: payer.publicKey, insuranceAuth: payer.publicKey, bufferAuth: null, rentTo: payer.publicKey, ...o };
   }
   async market(o: Partial<C.MarketTerms> & { price?: bigint; oracle?: Keypair; oracleAuth?: PublicKey; key?: Keypair; buffer?: bigint } = {}) {
     const key = o.key ?? Keypair.generate(), oracle = o.oracle ?? Keypair.generate(), { price = 100_000_000n, buffer = 1_000_000_000n } = o;
     const t: any = this.terms(); for (const k of Object.keys(t)) if ((o as any)[k] !== undefined) t[k] = (o as any)[k];
     await send(C.createMarketIxs(this.core, { dex: this.dex, payer: payer.publicKey, market: key.publicKey, mint: this.mint, oracleAuth: o.oracleAuth ?? oracle.publicKey, terms: t }), [key]);
-    if (!o.oracleAuth) await send([C.updateOracle(this.core, { market: key.publicKey, oracle: oracle.publicKey, price })], [oracle]);
+    // the first price comes at the earliest in the slot after the market was made
+    if (!o.oracleAuth) { await goTo(C.parseMarket(await data(key.publicKey)).lastOracleSlot + 1n); await send([C.updateOracle(this.core, { market: key.publicKey, oracle: oracle.publicKey, price })], [oracle]); }
     if (buffer > 0n) await this.addBuffer(key.publicKey, buffer);
     const m = { key: key.publicKey, oracle, price }; this.markets.push(m); return m;
   }
@@ -158,7 +177,7 @@ export class World {
     }
     throw new Error("price not reached");
   }
-  async touch(m: { key: PublicKey; oracle: Keypair }) { const s = C.parseMarket(await data(m.key)); await send([C.updateOracle(this.core, { market: m.key, oracle: m.oracle.publicKey, price: s.markPrice })], [m.oracle]); }
+  async touch(m: { key: PublicKey; oracle: Keypair }) { const s = C.parseMarket(await data(m.key)); await goTo(s.lastOracleSlot + 1n); await send([C.updateOracle(this.core, { market: m.key, oracle: m.oracle.publicKey, price: s.markPrice })], [m.oracle]); }
   deposit(pfl: PublicKey, by: PublicKey, src: PublicKey, amount: bigint) { return C.depositCollateral(this.core, { ...this.V, portfolio: pfl, depositor: by, sourceToken: src, amount }); }
   async trader(money: bigint, kp?: Keypair): Promise<Trader> {
     const k = kp ?? (await wallet()), tok = await tokenAccount(this.mint, k.publicKey, money * 2n), pfl = Keypair.generate();
