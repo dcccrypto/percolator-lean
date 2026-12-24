@@ -23,7 +23,7 @@ export const ED_MAGIC = { cfg: 0x54524445, ticket: 0x4b544445 } as const;
 export const DERR = {
   progMismatch: 1000, dexMismatch: 1001, mintMismatch: 1002, pvMismatch: 1003, badPda: 1004, badParams: 1005, impaired: 1006, coverViolated: 1007,
   sharesZero: 1008, slippage: 1009, ticketMismatch: 1011, delayActive: 1012, badDestination: 1013, navMismatch: 1015, exitTooSmall: 1016,
-  badTail: 1018, depositWindow: 1100, notUpgradeAuth: 1102, badPins: 1103, queuedVault: 1116, manyMarkets: 1118,
+  badTail: 1018, depositWindow: 1100, notUpgradeAuth: 1102, badPins: 1103, queuedVault: 1116, manyMarkets: 1118, belowMark: 1119,
 } as const;
 export const Class = { senior: 0, junior: 1 } as const;
 
@@ -71,12 +71,15 @@ export function edSync(tp: PublicKey, a: { cfg: PublicKey; vault: PublicKey; rec
   return new TransactionInstruction({ programId: tp, data: Buffer.from([2]), keys: [
     w(a.cfg), r(a.vault), r(a.receipt), r(a.vaultPfl), r(a.percolator), ...(a.extra ?? []).map((k) => r(k))] });
 }
-/** op 1: [Approve(userTok -> PDA), Deposit]. `minSharesOut` is required: 0n only on purpose. The first deposit of a tranche also needs the receipt's signature. */
+/** What a senior accepts without being asked: the vault's price at most 1% below the mark (`edBelowMarkBps`). */
+export const ED_BELOW_MARK_BPS = 100n;
+/** op 1: [Approve(userTok -> PDA), Deposit]. `minSharesOut` is required: 0n only on purpose. The first deposit of a tranche also needs the receipt's signature.
+ *  `maxBelowMarkBps` (seniors only, default 1%): seniors earn nothing of a gain up to the mark, so show `edBelowMarkBps` and ask before you send more. */
 export function edDeposit(tp: PublicKey, a: { cfg: PublicKey; user: PublicKey; userTok: PublicKey; shareMint: PublicKey; userShareTok: PublicKey; pvProgram: PublicKey;
-  pvIx: TransactionInstruction; cls: number; amount: bigint; minSharesOut: bigint }): TransactionInstruction[] {
+  pvIx: TransactionInstruction; cls: number; amount: bigint; minSharesOut: bigint; maxBelowMarkBps?: bigint }): TransactionInstruction[] {
   const pda = deriveEdPda(tp, a.cfg)[0];
   return [createApproveInstruction(a.userTok, pda, a.user, a.amount),
-    new TransactionInstruction({ programId: tp, data: u64s([1, a.cls, 0, 0, 0, 0, 0, 0], a.amount, a.minSharesOut), keys: [
+    new TransactionInstruction({ programId: tp, data: u64s([1, a.cls, 0, 0, 0, 0, 0, 0], a.amount, a.minSharesOut, a.maxBelowMarkBps ?? ED_BELOW_MARK_BPS), keys: [
       w(a.cfg), r(a.user, true), w(a.shareMint), w(a.userShareTok), r(a.pvProgram), ...pvTail(a.pvIx, pda)] })];
 }
 /** op 3. `ticket`: a fresh 104 B account of the program, which signs. */
@@ -102,8 +105,8 @@ export function parseEdCfg(b: Buffer) {
   if (b.length !== ED_CFG_SIZE || b.readUInt32LE(0) !== ED_MAGIC.cfg) throw new Error("not an EarnDirect tranche");
   return { version: b[4], pdaBump: b[5], percolator: k(b, 8), dex: k(b, 40), quoteMint: k(b, 72), pvProgram: k(b, 104), vault: k(b, 136), receipt: k(b, 168), vaultPfl: k(b, 200),
     seniorMint: k(b, 232), juniorMint: k(b, 264), seniorTargetBps: u(b, 296), juniorMinBps: u(b, 304), withdrawDelay: u(b, 312), juniorNotice: u(b, 320), depositEvery: u(b, 328),
-    depositWindow: u(b, 336), seniorShares: u(b, 344), juniorShares: u(b, 352), seniorDead: u(b, 360), juniorDead: u(b, 368), seniorClaim: u(b, 376), hwNav: u(b, 384), pendJ: u(b, 392),
-    ticketSeq: u(b, 400), openTickets: u(b, 408), navLast: u(b, 416), lastSlot: u(b, 424) };
+    depositWindow: u(b, 336), seniorShares: u(b, 344), juniorShares: u(b, 352), seniorDead: u(b, 360), juniorDead: u(b, 368), seniorClaim: u(b, 376), markCap: u(b, 384), pendJ: u(b, 392),
+    ticketSeq: u(b, 400), openTickets: u(b, 408), navLast: u(b, 416), lastSlot: u(b, 424), markShares: u(b, 432) };
 }
 export type EdCfg = ReturnType<typeof parseEdCfg>;
 /** null when the account is not an open ticket. */
@@ -116,11 +119,20 @@ export function parseEdTicket(b: Buffer) {
 export interface EdVault { shares: bigint; totalShares: bigint; paidCapital: bigint }
 const min = (a: bigint, b: bigint) => (a < b ? a : b);
 /** The two classes' values now (the program's own arithmetic). Profit the vault has not been paid is in neither. */
-export function edValues(c: Pick<EdCfg, "seniorShares" | "juniorShares" | "seniorDead" | "seniorClaim" | "hwNav" | "seniorTargetBps">, v: EdVault) {
+export function edValues(c: Pick<EdCfg, "seniorShares" | "juniorShares" | "seniorDead" | "seniorClaim" | "markCap" | "markShares" | "seniorTargetBps">, v: EdVault) {
   const nav = v.totalShares === 0n ? 0n : (v.shares * v.paidCapital) / v.totalShares;
-  const claim = c.seniorShares <= c.seniorDead || nav <= c.hwNav || c.hwNav === 0n ? c.seniorClaim : c.seniorClaim + ((((nav - c.hwNav) * c.seniorClaim) / c.hwNav) * c.seniorTargetBps) / 10_000n;
+  const hw = c.markShares === 0n ? 0n : (v.shares * c.markCap) / c.markShares; // the tranche's vault shares at the mark's price
+  let claim = c.seniorClaim;
+  if (c.seniorShares > c.seniorDead && hw > 0n && nav > hw && nav > claim)
+    claim += min((min(nav - hw, ((nav - hw) * claim) / hw) * c.seniorTargetBps) / 10_000n, nav - claim);
   const senior = min(nav, claim);
   return { nav, claim, senior, junior: nav - senior };
+}
+/** How many bps the vault's price has to rise before the seniors earn again: the least `maxBelowMarkBps` a senior deposit needs now. The first senior starts at today's price. */
+export function edBelowMarkBps(c: Pick<EdCfg, "seniorShares" | "seniorDead" | "markCap" | "markShares">, v: EdVault) {
+  if (c.seniorShares <= c.seniorDead || c.markShares === 0n || v.paidCapital === 0n) return 0n;
+  const atMark = (v.totalShares * c.markCap) / c.markShares;
+  return atMark <= v.paidCapital ? 0n : ((atMark - v.paidCapital) * 10_000n + v.paidCapital - 1n) / v.paidCapital;
 }
 /** What an Exit of `shares` pays now, and when it can be sent. `coverHeld`: a junior can go before `freeSlot`. */
 export function edExitQuote(c: EdCfg, v: EdVault, t: { cls: number; shares: bigint; requestSlot: bigint }) {

@@ -12,6 +12,8 @@
      hold it back.
   5. The program only knows tranches it made itself (own id, own magic): there is no older kind to serve.
   6. Every record holds lamports when it is written, so none can vanish and come back as something else (`requireFunded`, upstream #392).
+  7. The high-water mark is a price of a vault share, not an amount of the tranche's money. Who comes or goes does not move it, so a junior who leaves
+     with a loss leaves nothing behind for the seniors to earn back (council earn-direct-1224-r1).
 
   Proven in `EarnDirectModel` (whole numbers) and `EarnDirectVerify` (this file's `UInt64` arithmetic returns those numbers, and `exitPlan` cannot
   fail in a state that can be reached). Loads, stores, account checks and CPIs are linked by reading and by the scenario tests.
@@ -84,6 +86,7 @@ namespace DErr
   def badPins        : UInt64 := 1103
   def queuedVault    : UInt64 := 1116 -- the vault has a withdraw delay
   def manyMarkets    : UInt64 := 1118 -- the vault may trade more than `MAX_MARKETS` markets
+  def belowMark      : UInt64 := 1119 -- a senior deposit while the price is further below the mark than the depositor accepts
 end DErr
 
 /-! #### `TrancheCfg` (448 B), `Ticket` (104 B), `Pins` (72 B) -/
@@ -113,13 +116,14 @@ namespace CfgOff
   def seniorDead      : UInt64 := 360
   def juniorDead      : UInt64 := 368
   def seniorClaim     : UInt64 := 376
-  def hwNav           : UInt64 := 384 -- high-water mark, net of deposits and exits
+  def markCap         : UInt64 := 384 -- the high-water mark, a price of a vault share: the vault's paid capital ...
   def pendJ           : UInt64 := 392 -- junior shares in open tickets
   def ticketSeq       : UInt64 := 400
   def openTickets     : UInt64 := 408
   def navLast         : UInt64 := 416 -- informational
   def lastSlot        : UInt64 := 424 -- informational
-  def reserved0       : UInt64 := 432
+  def markShares      : UInt64 := 432 -- ... over all its shares, both as they were at that price
+  def reserved0       : UInt64 := 440
 end CfgOff
 
 namespace TktOff
@@ -143,7 +147,7 @@ namespace PinsOff
 end PinsOff
 
 theorem layout_sizes_valid :
-    CfgOff.juniorMint + 32 ≤ CfgOff.seniorTargetBps ∧ CfgOff.lastSlot + 8 ≤ CfgOff.reserved0 ∧ CfgOff.reserved0 + 16 ≤ CfgOff.size ∧
+    CfgOff.juniorMint + 32 ≤ CfgOff.seniorTargetBps ∧ CfgOff.lastSlot + 8 ≤ CfgOff.reserved0 ∧ CfgOff.reserved0 + 8 ≤ CfgOff.size ∧
     CfgOff.size % 8 == 0 ∧ TktOff.owner + 32 ≤ TktOff.shares ∧ TktOff.paid + 8 ≤ TktOff.size ∧ TktOff.size % 8 == 0 ∧
     PinsOff.pvProg + 32 ≤ PinsOff.size ∧ PinsOff.size % 8 == 0 := by
   decide
@@ -229,24 +233,32 @@ def navU (R cap T : UInt64) : SolanaM UInt64 := do
   if T == 0 then return 0
   mulDiv64 R cap T
 
-/-- `C + bumpNat ..`: the seniors' claim after the gain above the high-water mark is shared out. -/
+/-- `a * b / d`, or the largest `UInt64` if that does not fit; 0 for `d = 0`. Never fails, so no price can stop an exit here. -/
+def satMulDiv (a b d : UInt64) : SolanaM UInt64 := do
+  if d == 0 || b == 0 then return 0
+  let t ← mulDiv64 (a % d) b d
+  let q := a / d
+  return if q <= (0xffffffffffffffff - t) / b then q * b + t else 0xffffffffffffffff
+
+/-- `C + bumpNat ..`: the seniors' claim after the gain above the high-water mark is shared out. `hw` is what the tranche's vault shares are worth at
+    the mark's price. Never more than the NAV, and never fails. -/
 def claimU (nav hw claim bps ss sd : UInt64) : SolanaM UInt64 := do
-  if ss <= sd || nav <= hw || hw == 0 then return claim
-  checkedAdd64 claim (← mulDiv64 (← mulDiv64 (nav - hw) claim hw) bps BPS_DEN)
+  if ss <= sd || nav <= hw || hw == 0 || nav <= claim then return claim
+  let p ← satMulDiv (nav - hw) claim hw
+  let b ← mulDiv64 (if p < nav - hw then p else nav - hw) bps BPS_DEN
+  return claim + (if b < nav - claim then b else nav - claim)
 
 /-- `valNat` of `seniorVal` (class 0) or `juniorVal` (class 1): the value of `x` of the class's `n` shares. -/
 def valueU (cls : UInt8) (x n nav claim : UInt64) : SolanaM UInt64 :=
   let vs := if nav < claim then nav else claim
   mulDiv64 x (if cls == 0 then vs else nav - vs) n
 
-/-- What an exit of `x` of the class's `n` shares does: the synced claim, the value `v`, and the vault shares `q` that pay it (`burnNat`). -/
-@[inline] def exitPlan (cls : UInt8) (x n R T cap claim hw bps ss sd : UInt64) : SolanaM (UInt64 × UInt64 × UInt64 × UInt64) := do
-  let nav ← navU R cap T
-  let claim1 ← claimU nav hw claim bps ss sd
-  let v ← valueU cls x n nav claim1
+/-- What an exit of `x` of the class's `n` shares does, `nav` and `claim` synced: the value `v`, and the vault shares `q` that pay it (`burnNat`). -/
+@[inline] def exitPlan (cls : UInt8) (x n nav claim T cap : UInt64) : SolanaM (UInt64 × UInt64) := do
+  let v ← valueU cls x n nav claim
   SolanaM.require (v > 0) DErr.exitTooSmall
   let q ← mulDiv64 v T cap
-  return (nav, claim1, v, q)
+  return (v, q)
 
 /-- `firmNat`: the part of the juniors' value `vj` whose owners have not asked to leave. -/
 def firmU (vj sj pj : UInt64) : SolanaM UInt64 := do
@@ -268,18 +280,19 @@ def receiptShares (rData : Ptr) : SolanaM UInt64 := do
   if (← loadU32 rData PercolatorVault.PvRecOff.magic) != PercolatorVault.MAGIC_PVREC then return 0
   loadU64 rData PercolatorVault.PvRecOff.shares
 
-/-- The tranche's NAV now. Freshness is not checked here: the callers run the vault's own check in the same instruction, or a vault
-    instruction that does. -/
-@[noinline] def poolNav (vData rData pData : Ptr) : SolanaM UInt64 := do
-  navU (← receiptShares rData) (← paidCap pData) (← loadU64 vData PercolatorVault.PvOff.totalShares)
+/-- The mark becomes the vault's price now, if that is higher: `R` of its `T` shares are worth `nav` now and less at the mark. -/
+@[noinline] def raiseMark (cData : Ptr) (R cap T nav : UInt64) : SolanaM Unit := do
+  if nav > (← satMulDiv R (← loadU64 cData CfgOff.markCap) (← loadU64 cData CfgOff.markShares)) then
+    storeU64 cData CfgOff.markCap cap
+    storeU64 cData CfgOff.markShares T
 
 /-- Share out the gain and raise the mark. Returns the claim. -/
-@[noinline] def syncCfg (cData : Ptr) (nav : UInt64) : SolanaM UInt64 := do
-  let hw ← loadU64 cData CfgOff.hwNav
+@[noinline] def syncCfg (cData : Ptr) (R cap T nav : UInt64) : SolanaM UInt64 := do
+  let hw ← satMulDiv R (← loadU64 cData CfgOff.markCap) (← loadU64 cData CfgOff.markShares)
   let claim ← claimU nav hw (← loadU64 cData CfgOff.seniorClaim) (← loadU64 cData CfgOff.seniorTargetBps)
     (← loadU64 cData CfgOff.seniorShares) (← loadU64 cData CfgOff.seniorDead)
   storeU64 cData CfgOff.seniorClaim claim
-  storeU64 cData CfgOff.hwNav (if nav > hw then nav else hw)
+  raiseMark cData R cap T nav
   return claim
 
 /-- The four LE words at `k` are `BPFLoaderUpgradeab1e11111111111111111111111`. -/
@@ -599,11 +612,14 @@ def handleSync (input : Ptr) : SolanaM Unit := do
   storeU64 mCtx 16 k
   let _ ← PercolatorVault.loadFreshPvNav vData vaultPfl percProg mCtx slot 2
   PercolatorVault.pvCheckDepositSpotAligned vData vaultPfl percProg mCtx true
-  let nav ← poolNav vData (AccountView.dataPtr receipt) pData
-  let claim ← syncCfg cData nav
+  let R ← receiptShares (AccountView.dataPtr receipt)
+  let cap ← paidCap pData
+  let T ← loadU64 vData PercolatorVault.PvOff.totalShares
+  let nav ← navU R cap T
+  let claim ← syncCfg cData R cap T nav
   storeU64 cData CfgOff.navLast nav
   storeU64 cData CfgOff.lastSlot slot
-  log64 EVT_SYNC nav claim (← loadU64 cData CfgOff.hwNav) slot
+  log64 EVT_SYNC nav claim cap T
 
 /-- A deposit of class `cls` on the synced config: the NAV rose from `navPre` to `navPost`, the depositor pays for
     `aPay = min(aEff, amount)`, anything over it stays with the holders. The first deposit of a class leaves `DEAD` shares. A senior deposit needs
@@ -611,7 +627,6 @@ def handleSync (input : Ptr) : SolanaM Unit := do
 @[noinline] def applyDeposit (cData : Ptr) (cls : UInt8) (navPre navPost aEff aPay : UInt64) : SolanaM UInt64 := do
   let claim ← loadU64 cData CfgOff.seniorClaim
   SolanaM.require (navPre >= claim) DErr.impaired
-  storeU64 cData CfgOff.hwNav (← checkedAdd64 (← loadU64 cData CfgOff.hwNav) aEff)
   if cls == 0 then
     let ss ← loadU64 cData CfgOff.seniorShares
     let m ← if ss == 0 then do
@@ -652,10 +667,11 @@ def handleSync (input : Ptr) : SolanaM Unit := do
     restarts the vault's lockup for the whole receipt. The vault itself refuses deposits while it has unpaid profit or a price that is not the
     live one. Accounts (>= 15): `0. cfg (W)`, `1. user (S)`, `2. shareMint (W)`, `3. userShareTok (W)`, `4. pvProg`, then the vault's
     `DepositVault` list: `vault, receipt, tranchePda (depositor), userTok (W), dex, vaultPfl, mint, dexVault, tokProg, percProg,
-    markets / ammCtx / feeds`. Ix data (24 B): `[1, class, pad×6, amount, minSharesOut]`. -/
+    markets / ammCtx / feeds`. Ix data (32 B): `[1, class, pad×6, amount, minSharesOut, maxBelowMark]`: a senior deposit is refused (1119) while the mark is
+    more than `maxBelowMark` bps above the vault's price, because the seniors get nothing of a gain up to the mark. -/
 def handleDeposit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 15 && ix.len >= 24) Err.invalidInstructionData
+  SolanaM.require (n >= 15 && ix.len >= 32) Err.invalidInstructionData
   let user         ← AccountView.nextCursor cfg
   let shareMint    ← AccountView.nextCursor user
   let userShareTok ← AccountView.nextCursor shareMint
@@ -698,15 +714,30 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   let every ← loadU64 cData CfgOff.depositEvery
   SolanaM.require (every > 0 && slot % every < (← loadU64 cData CfgOff.depositWindow)) DErr.depositWindow
   -- the prices are fresh: the vault's own check in the CPI below reverts everything otherwise
-  let navPre ← poolNav vData rData pData
-  let _ ← syncCfg cData navPre
+  let R ← receiptShares rData
+  let cap ← paidCap pData
+  let T ← loadU64 vData PercolatorVault.PvOff.totalShares
+  let navPre ← navU R cap T
+  let _ ← syncCfg cData R cap T navPre
+  -- the first senior (nobody else has senior shares) starts at today's price; everybody after joins the mark there is, and says how far below it
+  let first := cls == 0 && (← loadU64 cData CfgOff.seniorShares) <= (← loadU64 cData CfgOff.seniorDead)
+  if cls == 0 && !first then
+    SolanaM.require ((← satMulDiv T (← loadU64 cData CfgOff.markCap) (← loadU64 cData CfgOff.markShares)) <=
+      (← satMulDiv cap (← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24)) BPS_DEN)) DErr.belowMark
   let bump ← loadU8 cData CfgOff.pdaBump
   cpiPvAny pvProg vault (n - 5) 2 amount 0 (AccountView.keyPtr cfg) bump
-  let navPost ← poolNav vData rData pData
+  let R' ← receiptShares rData
+  let cap' ← paidCap pData
+  let T' ← loadU64 vData PercolatorVault.PvOff.totalShares
+  let navPost ← navU R' cap' T'
   SolanaM.require (navPost > navPre) DErr.navMismatch
   let aEff := navPost - navPre
   let m ← applyDeposit cData cls navPre navPost aEff (if aEff < amount then aEff else amount)
   SolanaM.require (m >= minOut) DErr.slippage
+  if first then
+    storeU64 cData CfgOff.markCap cap'
+    storeU64 cData CfgOff.markShares T'
+  else raiseMark cData R' cap' T' navPost
   tokenMintToSigned tokProg shareMint userShareTok pda m TAG_CFG (AccountView.keyPtr cfg) bump
   storeU64 cData CfgOff.navLast navPost
   storeU64 cData CfgOff.lastSlot slot
@@ -813,24 +844,18 @@ def handleCancelExit (input : Ptr) : SolanaM Unit := do
   log64 EVT_CANCEL (cls.toUInt64) s (← loadU64 t TktOff.ticketNo) 0
   closeTicket cData ticket user
 
-/-- The books after the vault has paid: the shares leave the class, a senior takes the same part of the claim (and of the mark) along, a
-    junior's payment lowers the mark. Before the junior's notice is over the seniors must keep their cover. -/
-@[noinline] def settleExit (cData t : Ptr) (x nav navPost claim : UInt64) (slot : UInt64) : SolanaM Unit := do
-  let hw ← loadU64 cData CfgOff.hwNav
-  let mark := if nav > hw then nav else hw
+/-- The books after the vault has paid: the shares leave the class, a senior takes the same part of the claim along. The mark is a price, so nobody's
+    exit moves it. Before the junior's notice is over the seniors must keep their cover. -/
+@[noinline] def settleExit (cData t : Ptr) (x navPost claim : UInt64) (slot : UInt64) : SolanaM Unit := do
   if (← loadU8 t TktOff.class_) == 0 then
     let ss ← loadU64 cData CfgOff.seniorShares
     let c ← mulDiv64 x claim ss
     storeU64 cData CfgOff.seniorShares (← checkedSub64 ss x)
     storeU64 cData CfgOff.seniorClaim (← checkedSub64 claim c)
-    let mark' ← checkedSub64 mark c
-    storeU64 cData CfgOff.hwNav (if navPost > mark' then navPost else mark')
   else
     let sj ← loadU64 cData CfgOff.juniorShares
     storeU64 cData CfgOff.juniorShares (← checkedSub64 sj x)
     storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x)
-    storeU64 cData CfgOff.seniorClaim claim
-    storeU64 cData CfgOff.hwNav (if navPost < nav then mark - (nav - navPost) else mark)
     if slot < (← checkedAdd64 (← loadU64 t TktOff.requestSlot) (← loadU64 cData CfgOff.juniorNotice)) then
       requireCover (if navPost > claim then navPost - claim else 0) claim (← loadU64 cData CfgOff.juniorMinBps)
 
@@ -884,20 +909,26 @@ def handleExit (input : Ptr) : SolanaM Unit := do
   let want ← loadU64 ix.ptr 1
   let x := if want == 0 || want > b then b else want
   let cls ← loadU8 t TktOff.class_
-  let (nav, claim, v, q) ← exitPlan cls x (← loadU64 cData (if cls == 0 then CfgOff.seniorShares else CfgOff.juniorShares))
-    (← receiptShares rData) (← loadU64 vData PercolatorVault.PvOff.totalShares) (← paidCap pData)
-    (← loadU64 cData CfgOff.seniorClaim) (← loadU64 cData CfgOff.hwNav) (← loadU64 cData CfgOff.seniorTargetBps)
-    (← loadU64 cData CfgOff.seniorShares) (← loadU64 cData CfgOff.seniorDead)
+  let R ← receiptShares rData
+  let cap ← paidCap pData
+  let T ← loadU64 vData PercolatorVault.PvOff.totalShares
+  let nav ← navU R cap T
+  let claim ← syncCfg cData R cap T nav
+  let (v, q) ← exitPlan cls x (← loadU64 cData (if cls == 0 then CfgOff.seniorShares else CfgOff.juniorShares)) nav claim T cap
   let preDest ← tokAmount destTok
   -- the prices above are fresh: the vault checks its positions in this CPI and reverts everything otherwise
   cpiPvAny pvProg vault (n - 4) 3 q 0 (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump)
   let paid ← checkedSub64 (← tokAmount destTok) preDest
   SolanaM.require (paid > 0) DErr.exitTooSmall
   SolanaM.require (paid >= (← loadU64 ix.ptr 9)) DErr.slippage
-  let navPost ← poolNav vData rData pData
+  let R' ← receiptShares rData
+  let cap' ← paidCap pData
+  let T' ← loadU64 vData PercolatorVault.PvOff.totalShares
+  let navPost ← navU R' cap' T'
   -- those who stay pay at most `v` (`exit_nav`: always so with the vault's rounding)
   SolanaM.require ((← checkedAdd64 navPost v) >= nav) DErr.navMismatch
-  settleExit cData t x nav navPost claim slot
+  settleExit cData t x navPost claim slot
+  raiseMark cData R' cap' T' navPost
   storeU64 t TktOff.shares (b - x)
   storeU64 t TktOff.paid (← checkedAdd64 (← loadU64 t TktOff.paid) paid)
   storeU64 cData CfgOff.navLast navPost

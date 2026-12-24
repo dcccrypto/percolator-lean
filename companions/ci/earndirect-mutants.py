@@ -26,10 +26,16 @@ SEM = [
     ('S-notice-never-ends', 'if slot < (← checkedAdd64 (← loadU64 t TktOff.requestSlot) (← loadU64 cData CfgOff.juniorNotice)) then', 'if slot > 0 then'),
     ('S-firm-counts-leavers', '    requireCover firm claim', '    requireCover (← checkedSub64 navPost claim\') claim'),
     ('S-exit-rounds-up', '  let q ← mulDiv64 v T cap\n', '  let q ← mulDiv64Ceil v T cap\n'),
-    ('S-mark-not-raised', '(if nav > hw then nav else hw)', 'hw'),
+    ('S-mark-not-raised', '  raiseMark cData R cap T nav\n  return claim', '  return claim'),
+    ('S-mark-not-raised-after-exit', '  raiseMark cData R\' cap\' T\' navPost\n  storeU64 t', '  storeU64 t'),
+    ('S-mark-follows-down', '  if nav > (← satMulDiv R', '  if nav != (← satMulDiv R'),
+    ('S-junior-exit-lifts-mark', '    storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x)\n    if slot <', '    storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x)\n    storeU64 cData CfgOff.markCap ((← loadU64 cData CfgOff.markCap) + (← loadU64 cData CfgOff.markCap) / 1000)\n    if slot <'),
     ('S-mint-senior-up', 'mulDiv64 aPay ss claim', 'mulDiv64Ceil aPay ss claim'),
     ('S-mint-junior-up', 'mulDiv64 aPay sj vj', 'mulDiv64Ceil aPay sj vj'),
-    ('S-hw-ignores-deposit', '(← checkedAdd64 (← loadU64 cData CfgOff.hwNav) aEff)', '(← loadU64 cData CfgOff.hwNav)'),
+    ('S-first-keeps-old-mark', '  if first then\n', '  if false then\n'),
+    ('S-every-senior-resets-mark', '  if first then\n', '  if cls == 0 then\n'),
+    ('S-gain-not-pro-rata', 'let p ← satMulDiv (nav - hw) claim hw', 'let p := nav - hw'),
+    ('S-below-mark-ignored', '(← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24))', '(← checkedAdd64 BPS_DEN (1 <<< 40))'),
     ('S-ticket-keeps-shares', 'storeU64 t TktOff.shares (b - x)', 'storeU64 t TktOff.shares (b - x + x / 2)'),
     ('S-exit-pays-all-shares', 'cpiPvAny pvProg vault (n - 4) 3 q 0', 'cpiPvAny pvProg vault (n - 4) 3 (q + q / 100) 0'),
 ]
@@ -59,7 +65,7 @@ def mutants():
             pos += len(part) + 1
     for mid, a, b in SEM:
         if text.count(a) != 1: sys.exit(f'{mid}: {text.count(a)} matches')
-        out.append((mid, text[:text.index(a)].count('\n') + 1, a.strip(), b.strip(), text.replace(a, b)))
+        out.append((mid, text[:text.index(a)].count('\n') + 1, ' '.join(a.split()), ' '.join(b.split()), text.replace(a, b)))
     return out
 
 
@@ -74,7 +80,7 @@ WHY = [
     (r'navPost > navPre', 'second line: the vault takes the whole amount or fails; at worst the deposit mints 0 and stops at the next check'),
     (r'\(paid > 0\)', 'second line: the vault refuses to pay 0'),
     (r'checkedAdd64 navPost v', 'second line: cannot fail with the vault\'s rounding (theorem exit_nav)'),
-    (r'(ownerPtr selfProg|dataLen selfProg|loadU32 spData 0)', 'true for every program that is running, and the key check before it says it is this one'),
+    (r'(ownerPtr selfProg|dataLen selfProg|loadU32 spData 0)', 'the key check before it says it is this program, and the checks of the program data behind it refuse any other loader'),
     (r'keyPtr (percProg|pvProg)\) progId', 'it would repeat the account selfProg, which requireNonDup refuses'),
     (r'(dataLen pins\) == 0|ownerPtr pins\) \(AccountView.keyPtr sysProg)', 'the system program refuses to allocate or assign an account in use'),
 ]
@@ -121,7 +127,7 @@ def build(m):
 def tests(so):
     """the first test binary that fails on this ELF: its failed tests; None if all pass"""
     for b in os.environ['TEST_BINS'].split(','):
-        sel = ['new', 'r6_4', 'lows', 'no_tranche', 's1_', 's2_'] if 'attacks' in b else []
+        sel = ['new', 'r6_4', 'lows', 'no_tranche', 's1_', 's2_', 'm1_', 'm2_', 'm3_', 'm4_', 'm5_', '--skip', '_b1', '--skip', '_b2'] if 'attacks' in b else []
         p = subprocess.run([b, *sel, '--test-threads=2'], cwd=C + '/tools/scenario-harness', capture_output=True, text=True, timeout=900,
                            env=dict(os.environ, SCENARIO_ELF_OVERRIDE=f'earn_direct={so}', SCENARIO_REQUIRE_ELFS='1', EARN_DIRECT_SEEDS=os.environ.get('EARN_DIRECT_SEEDS', '2')))
         if p.returncode: return ','.join(re.findall(r'^test (\S+) \.\.\. FAILED', p.stdout, re.M)) or 'no test name'

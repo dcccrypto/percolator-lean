@@ -17,6 +17,8 @@ use solana_signer::Signer;
 const V9: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v9"];
 const V10: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v10"];
 const V11: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v11"];
+const B1: &[&str] = &[CORE, VAULT, AMM, "earn_direct_b1"]; // the first build of EarnDirect
+const B2: &[&str] = &[CORE, VAULT, AMM, "earn_direct_b2"]; // the build that council earn-direct-1224-r1 refused
 const M: u64 = 1_000_000;
 const S: u8 = CLASS_SENIOR;
 const J: u8 = CLASS_JUNIOR;
@@ -627,9 +629,9 @@ fn lows_tickets_do_not_touch_each_other() {
         sc.expect("the rest too", matches!(r, Ok(g) if g == want), format!("{r:?} want {want}"));
         sc.expect_eq("the books are the model's again", d.m(&sc.w), m2);
         sc.expect("the ticket is closed", d.ticket(&sc.w, &t.addr()).is_none(), "");
-        // the leaver's part of the claim left the mark as well: a recovery is shared out from where the others stand
-        let c = d.cfg_state(&sc.w);
-        sc.expect("the mark went down with the claim", c.hw_nav < 1_751 * M && c.hw_nav >= c.senior_claim, format!("{c:?}"));
+        // the mark is a price: who leaves with a loss leaves it where it was
+        let c = d.m(&sc.w);
+        sc.expect("the exits did not move the mark", (c.mc, c.mt) == (m0.mc, m0.mt), format!("{m0:?} {c:?}"));
         // ann burns half of her shares with the token program: she gives up that value and nobody else's number moves
         let half = all(&sc.w, &ann, S) / 2;
         let before = d.m(&sc.w);
@@ -659,152 +661,406 @@ fn unfunded(f: &Fail, at: usize) -> bool { f.text.contains("AccountNotRentExempt
 
 /// Mal makes a tranche over a vault of a token of their own, in one transaction with a deposit of it and a ticket. The config has no lamports, so
 /// it is gone afterwards; the ticket has, so it stays. Then the same config key makes an honest looking tranche of real money.
-#[test]
-fn s1_ticket_of_a_vanished_tranche() {
-    run("ed-s1-vanished", file!(), Expect::Pass, NEW, |sc| {
-        let m = market(sc);
-        let progs = ed_programs(&mut sc.w);
-        let real = (sc.w.mint, sc.w.dex, sc.w.vault);
-        // Mal's token and dex
-        sc.w.auto_check = false; // the harness adds up one dex at a time
-        let mint = Keypair::new().pubkey();
-        let data = sc.w.svm.get_account(&real.0).unwrap().data.clone();
-        sc.w.set_data(&mint, &TOKEN_PROGRAM_ID, data);
-        let (core, admin) = (sc.w.core, sc.w.admin.insecure_clone());
-        let dex = sc.w.alloc(&core, DEX_SIZE);
-        let (dv, bump) = derive_dex_vault(&core, &dex);
-        sc.w.send_raw(&[ix_init_dex(core, dex, admin.pubkey(), mint, dv, bump, 6)], &[&admin]).unwrap();
-        (sc.w.mint, sc.w.dex, sc.w.vault) = (mint, dex, dv);
-        let (d1, init, cfg) = DirectStack::prepare(&mut sc.w, progs, DirectParams { junior_min_bps: 0, ..Default::default() }, 0, 0, &[m]);
-        let mal = d1.holder(&mut sc.w, "mal", 1_000);
-        d1.to_window(&mut sc.w);
-        let x = 900 * M;
-        let t = DTicket { kp: Keypair::new(), cls: S, holder: mal };
-        sc.w.alloc_at(t.addr(), &d1.tp, ED_TICKET_SIZE);
-        let mut ixs = ghost(&mut sc.w, d1.cfg, d1.tp, ED_CFG_SIZE);
-        ixs.push(init);
-        ixs.extend(d1.deposit_ixs(&sc.w, &mal, S, x + 2 * ED_DEAD, 0, &[]));
-        ixs.push(d1.request_ix(&sc.w, &mal, t.addr(), S, x));
-        let (uk, tk, rk) = (sc.w.users[mal.u.0].kp.insecure_clone(), t.kp.insecure_clone(), d1.receipt_kp.insecure_clone());
-        let r = sc.w.send_raw(&ixs, &[&cfg, &uk, &rk, &tk]);
-        sc.expect("a config without lamports is refused", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
-        // back to real money
-        (sc.w.mint, sc.w.dex, sc.w.vault) = real;
-        sc.w.extra_portfolios.clear();
-        sc.w.auto_check = true;
-        let owner = sc.w.key(mal.u);
-        sc.w.users[mal.u.0].tok = sc.w.token_account(&owner, 0);
-        sc.expect("the config is gone", sc.w.svm.get_account(&d1.cfg).is_none_or(|a| a.lamports == 0), String::new());
-        let id = sc.w.markets[m.0].id;
-        let v = make_pv_vault_multi(&mut sc.w, &progs.1, &progs.2, &[id], 0, 0);
-        let (d, init, cfg) = DirectStack::prepare_as(&mut sc.w, progs, DirectParams::default(), v, &[m], cfg, (d1.s_mint, d1.j_mint));
-        sc.w.send_as(&[init], &[&cfg]).unwrap_or_else(|f| panic!("InitTranche: {f} {:?}", f.logs));
-        let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
-        d.deposit(&mut sc.w, &jane, J, 200 * M).unwrap();
-        d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
-        let s = sc.w.slot() + 100;
-        sc.w.set_slot(s);
-        sc.expect("no ticket from before the tranche", d.ticket(&sc.w, &t.addr()).is_none(), format!("{:?}", d.ticket(&sc.w, &t.addr())));
-        // one share less than the ticket: closing it would count down a counter that is 0
-        let r = d.exit(&mut sc.w, &t, x - 1, 0, &[]);
-        sc.expect("Mal, who paid nothing, is paid nothing", r.is_err(), format!("{r:?}").chars().take(300).collect::<String>());
-        let n = all(&sc.w, &sam, S);
-        let ts = d.request(&mut sc.w, &sam, S, n).unwrap();
-        d.to_ripe(&mut sc.w, &ts);
-        let r = d.exit(&mut sc.w, &ts, 0, 0, &[]);
-        sc.expect("Sam gets the money back", full(&r, 1_000 * M), format!("{r:?}"));
-    });
+fn vanished_tranche(sc: &mut Scenario, elf: &str) {
+    let m = market(sc);
+    let progs = ed_programs_of(&mut sc.w, elf);
+    let real = (sc.w.mint, sc.w.dex, sc.w.vault);
+    // Mal's token and dex
+    sc.w.auto_check = false; // the harness adds up one dex at a time
+    let mint = Keypair::new().pubkey();
+    let data = sc.w.svm.get_account(&real.0).unwrap().data.clone();
+    sc.w.set_data(&mint, &TOKEN_PROGRAM_ID, data);
+    let (core, admin) = (sc.w.core, sc.w.admin.insecure_clone());
+    let dex = sc.w.alloc(&core, DEX_SIZE);
+    let (dv, bump) = derive_dex_vault(&core, &dex);
+    sc.w.send_raw(&[ix_init_dex(core, dex, admin.pubkey(), mint, dv, bump, 6)], &[&admin]).unwrap();
+    (sc.w.mint, sc.w.dex, sc.w.vault) = (mint, dex, dv);
+    let (d1, init, cfg) = DirectStack::prepare(&mut sc.w, progs, DirectParams { junior_min_bps: 0, ..Default::default() }, 0, 0, &[m]);
+    let mal = d1.holder(&mut sc.w, "mal", 1_000);
+    d1.to_window(&mut sc.w);
+    let x = 900 * M;
+    let t = DTicket { kp: Keypair::new(), cls: S, holder: mal };
+    sc.w.alloc_at(t.addr(), &d1.tp, ED_TICKET_SIZE);
+    let mut ixs = ghost(&mut sc.w, d1.cfg, d1.tp, ED_CFG_SIZE);
+    ixs.push(init);
+    ixs.extend(d1.deposit_ixs(&sc.w, &mal, S, x + 2 * ED_DEAD, 0, &[]));
+    ixs.push(d1.request_ix(&sc.w, &mal, t.addr(), S, x));
+    let (uk, tk, rk) = (sc.w.users[mal.u.0].kp.insecure_clone(), t.kp.insecure_clone(), d1.receipt_kp.insecure_clone());
+    let r = sc.w.send_raw(&ixs, &[&cfg, &uk, &rk, &tk]);
+    sc.expect("a config without lamports is refused", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
+    // back to real money
+    (sc.w.mint, sc.w.dex, sc.w.vault) = real;
+    sc.w.extra_portfolios.clear();
+    sc.w.auto_check = true;
+    let owner = sc.w.key(mal.u);
+    sc.w.users[mal.u.0].tok = sc.w.token_account(&owner, 0);
+    sc.expect("the config is gone", sc.w.svm.get_account(&d1.cfg).is_none_or(|a| a.lamports == 0), String::new());
+    let id = sc.w.markets[m.0].id;
+    let v = make_pv_vault_multi(&mut sc.w, &progs.1, &progs.2, &[id], 0, 0);
+    let (d, init, cfg) = DirectStack::prepare_as(&mut sc.w, progs, DirectParams::default(), v, &[m], cfg, (d1.s_mint, d1.j_mint));
+    sc.w.send_as(&[init], &[&cfg]).unwrap_or_else(|f| panic!("InitTranche: {f} {:?}", f.logs));
+    let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
+    d.deposit(&mut sc.w, &jane, J, 200 * M).unwrap();
+    d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+    let s = sc.w.slot() + 100;
+    sc.w.set_slot(s);
+    sc.expect("no ticket from before the tranche", d.ticket(&sc.w, &t.addr()).is_none(), format!("{:?}", d.ticket(&sc.w, &t.addr())));
+    // one share less than the ticket: closing it would count down a counter that is 0
+    let r = d.exit(&mut sc.w, &t, x - 1, 0, &[]);
+    sc.expect("Mal, who paid nothing, is paid nothing", r.is_err(), format!("{r:?}").chars().take(300).collect::<String>());
+    let n = all(&sc.w, &sam, S);
+    let ts = d.request(&mut sc.w, &sam, S, n).unwrap();
+    d.to_ripe(&mut sc.w, &ts);
+    let r = d.exit(&mut sc.w, &ts, 0, 0, &[]);
+    sc.expect("Sam gets the money back", full(&r, 1_000 * M), format!("{r:?}"));
 }
+#[test]
+fn s1_ticket_of_a_vanished_tranche_b1() { run("ed-s1-vanished-b1", file!(), Expect::FailOn(&["a config without lamports is refused", "no ticket from before the tranche", "Mal, who paid nothing, is paid nothing", "Sam gets the money back"]), B1, |sc| vanished_tranche(sc, "earn_direct_b1")); }
+#[test]
+fn s1_ticket_of_a_vanished_tranche_new() { run("ed-s1-vanished-new", file!(), Expect::Pass, NEW, |sc| vanished_tranche(sc, "earn_direct")); }
 
 /// Every other record that a tranche is bound to, or that an instruction writes, without lamports.
-#[test]
-fn s1_no_record_without_lamports() {
-    run("ed-s1-records", file!(), Expect::Pass, NEW, |sc| {
-        let m = market(sc);
-        let progs = ed_programs(&mut sc.w);
-        let (pv, core, id) = (progs.1, sc.w.core, sc.w.markets[m.0].id);
-        let p = DirectParams::default;
-        // the receipt
+fn unfunded_records(sc: &mut Scenario, elf: &str) {
+    let m = market(sc);
+    let progs = ed_programs_of(&mut sc.w, elf);
+    let (pv, core, id) = (progs.1, sc.w.core, sc.w.markets[m.0].id);
+    let p = DirectParams::default;
+    // the receipt
+    let (d, init, cfg) = DirectStack::prepare(&mut sc.w, progs, p(), 0, 0, &[m]);
+    let mut ixs = ghost(&mut sc.w, d.receipt, pv, PV_RECEIPT_SIZE);
+    ixs.push(init);
+    let r = sc.w.send_raw(&ixs, &[&cfg, &d.receipt_kp]);
+    sc.expect("receipt", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
+    // the vault, then its portfolio: made in the same transaction. Its address could come back with a delay or a third market.
+    for k in 0..2 {
         let (d, init, cfg) = DirectStack::prepare(&mut sc.w, progs, p(), 0, 0, &[m]);
-        let mut ixs = ghost(&mut sc.w, d.receipt, pv, PV_RECEIPT_SIZE);
-        ixs.push(init);
-        let r = sc.w.send_raw(&ixs, &[&cfg, &d.receipt_kp]);
-        sc.expect("receipt", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
-        // the vault, then its portfolio: made in the same transaction. Its address could come back with a delay or a third market.
-        for k in 0..2 {
-            let (d, init, cfg) = DirectStack::prepare(&mut sc.w, progs, p(), 0, 0, &[m]);
-            let (vk, pk) = (Keypair::new(), Keypair::new());
-            sc.w.alloc_at(vk.pubkey(), &pv, PV_VAULT_SIZE);
-            sc.w.alloc_at(pk.pubkey(), &core, PFL_SIZE);
-            let g = if k == 0 { ghost(&mut sc.w, vk.pubkey(), pv, PV_VAULT_SIZE) } else { ghost(&mut sc.w, pk.pubkey(), core, PFL_SIZE) };
-            let auth = derive_vault_authority(&pv, &vk.pubkey()).0;
-            let fee = sc.w.token_account(&auth, 0);
-            let iv = ix_pv_init_vault(pv, vk.pubkey(), sc.w.payer.pubkey(), sc.w.dex, pk.pubkey(), fee, core, progs.2, 0, 0, 1_000_000, &[id], 0);
-            let mut it = init;
-            (it.accounts[5].pubkey, it.accounts[10].pubkey) = (vk.pubkey(), pk.pubkey());
-            let _ = d;
-            let mut signers = vec![&cfg, &vk];
-            if k == 1 { signers.push(&pk) }
-            let r = sc.w.send_raw(&[g, vec![iv, it]].concat(), &signers);
-            sc.expect(["vault: its own program refuses", "vault portfolio: Core refuses"][k], matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
-        }
-        // the dex, with a vault on it
-        let (_, init, cfg) = DirectStack::prepare(&mut sc.w, progs, p(), 0, 0, &[m]);
-        let (dk, vk, admin) = (Keypair::new(), Keypair::new(), sc.w.admin.insecure_clone());
+        let (vk, pk) = (Keypair::new(), Keypair::new());
         sc.w.alloc_at(vk.pubkey(), &pv, PV_VAULT_SIZE);
-        let pk = sc.w.alloc(&core, PFL_SIZE);
+        sc.w.alloc_at(pk.pubkey(), &core, PFL_SIZE);
+        let g = if k == 0 { ghost(&mut sc.w, vk.pubkey(), pv, PV_VAULT_SIZE) } else { ghost(&mut sc.w, pk.pubkey(), core, PFL_SIZE) };
         let auth = derive_vault_authority(&pv, &vk.pubkey()).0;
         let fee = sc.w.token_account(&auth, 0);
-        let (dv, bump) = derive_dex_vault(&core, &dk.pubkey());
-        let mut ixs = ghost(&mut sc.w, dk.pubkey(), core, DEX_SIZE);
-        ixs.push(ix_init_dex(core, dk.pubkey(), admin.pubkey(), sc.w.mint, dv, bump, 6));
-        ixs.push(ix_pv_init_vault(pv, vk.pubkey(), sc.w.payer.pubkey(), dk.pubkey(), pk, fee, core, progs.2, 0, 0, 1_000_000, &[id], 0));
+        let iv = ix_pv_init_vault(pv, vk.pubkey(), sc.w.payer.pubkey(), sc.w.dex, pk.pubkey(), fee, core, progs.2, 0, 0, 1_000_000, &[id], 0);
         let mut it = init;
-        (it.accounts[2].pubkey, it.accounts[5].pubkey, it.accounts[10].pubkey) = (dk.pubkey(), vk.pubkey(), pk);
-        ixs.push(it);
-        let r = sc.w.send_raw(&ixs, &[&cfg, &dk, &vk, &admin]);
-        sc.expect("dex: Core refuses", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
-        // a ticket: the shares would be gone with it
-        let d = DirectStack::try_make(&mut sc.w, progs, p(), 0, 0, &[m], |_, _| {}).unwrap();
-        let jane = d.holder(&mut sc.w, "jane", 5_000);
-        d.deposit(&mut sc.w, &jane, J, 200 * M).unwrap();
-        let tk = Keypair::new();
-        let mut ixs = ghost(&mut sc.w, tk.pubkey(), d.tp, ED_TICKET_SIZE);
-        ixs.push(d.request_ix(&sc.w, &jane, tk.pubkey(), J, 100 * M));
-        let uk = sc.w.users[jane.u.0].kp.insecure_clone();
-        let r = sc.w.send_raw(&ixs, &[&uk, &tk]);
-        sc.expect("ticket", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
-    });
+        (it.accounts[5].pubkey, it.accounts[10].pubkey) = (vk.pubkey(), pk.pubkey());
+        let _ = d;
+        let mut signers = vec![&cfg, &vk];
+        if k == 1 { signers.push(&pk) }
+        let r = sc.w.send_raw(&[g, vec![iv, it]].concat(), &signers);
+        sc.expect(["vault: its own program refuses", "vault portfolio: Core refuses"][k], matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
+    }
+    // the dex, with a vault on it
+    let (_, init, cfg) = DirectStack::prepare(&mut sc.w, progs, p(), 0, 0, &[m]);
+    let (dk, vk, admin) = (Keypair::new(), Keypair::new(), sc.w.admin.insecure_clone());
+    sc.w.alloc_at(vk.pubkey(), &pv, PV_VAULT_SIZE);
+    let pk = sc.w.alloc(&core, PFL_SIZE);
+    let auth = derive_vault_authority(&pv, &vk.pubkey()).0;
+    let fee = sc.w.token_account(&auth, 0);
+    let (dv, bump) = derive_dex_vault(&core, &dk.pubkey());
+    let mut ixs = ghost(&mut sc.w, dk.pubkey(), core, DEX_SIZE);
+    ixs.push(ix_init_dex(core, dk.pubkey(), admin.pubkey(), sc.w.mint, dv, bump, 6));
+    ixs.push(ix_pv_init_vault(pv, vk.pubkey(), sc.w.payer.pubkey(), dk.pubkey(), pk, fee, core, progs.2, 0, 0, 1_000_000, &[id], 0));
+    let mut it = init;
+    (it.accounts[2].pubkey, it.accounts[5].pubkey, it.accounts[10].pubkey) = (dk.pubkey(), vk.pubkey(), pk);
+    ixs.push(it);
+    let r = sc.w.send_raw(&ixs, &[&cfg, &dk, &vk, &admin]);
+    sc.expect("dex: Core refuses", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
+    // a ticket: the shares would be gone with it
+    let d = DirectStack::try_make(&mut sc.w, progs, p(), 0, 0, &[m], |_, _| {}).unwrap();
+    let jane = d.holder(&mut sc.w, "jane", 5_000);
+    d.deposit(&mut sc.w, &jane, J, 200 * M).unwrap();
+    let tk = Keypair::new();
+    let mut ixs = ghost(&mut sc.w, tk.pubkey(), d.tp, ED_TICKET_SIZE);
+    ixs.push(d.request_ix(&sc.w, &jane, tk.pubkey(), J, 100 * M));
+    let uk = sc.w.users[jane.u.0].kp.insecure_clone();
+    let r = sc.w.send_raw(&ixs, &[&uk, &tk]);
+    sc.expect("ticket", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
 }
+#[test]
+fn s1_no_record_without_lamports_b1() { run("ed-s1-records-b1", file!(), Expect::FailOn(&["receipt", "ticket"]), B1, |sc| unfunded_records(sc, "earn_direct_b1")); }
+#[test]
+fn s1_no_record_without_lamports_new() { run("ed-s1-records-new", file!(), Expect::Pass, NEW, |sc| unfunded_records(sc, "earn_direct")); }
 
 /// The receipt's key is the maker's: before anybody is in, Mal makes a deposit of their own with it, lets the tranche take that as its mark, and
 /// takes it out again. The seniors who come later would get nothing of a gain until the tranche is worth more than that.
+fn foreign_receipt(sc: &mut Scenario, elf: &str) {
+    let m = market(sc);
+    let progs = ed_programs_of(&mut sc.w, elf);
+    let d = DirectStack::try_make(&mut sc.w, progs, DirectParams::default(), 0, 0, &[m], |_, _| {}).unwrap();
+    let mal = DirectLp::with_receipt(&mut sc.w, d.vref(), "mal", 50_000, d.receipt_kp.insecure_clone());
+    mal.deposit(&mut sc.w, 40_000 * M, &[]).unwrap();
+    let ix = d.sync_ix(&sc.w, &[]);
+    let r = sc.w.send_as(&[ix], &[]);
+    sc.expect_err("a receipt of somebody else is no part of the tranche", r, Some(terr::PV_MISMATCH));
+    let n = mal.shares(&sc.w);
+    mal.withdraw(&mut sc.w, n, &[]).unwrap();
+    sc.w.alloc_at(d.receipt, &d.pv, PV_RECEIPT_SIZE);
+    let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
+    d.deposit(&mut sc.w, &jane, J, 1_000 * M).unwrap();
+    d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+    // the vault earns 10%
+    let rich = sc.w.user("rich", 5_000);
+    sc.w.deposit(rich, 5_000).unwrap();
+    let (from, cap) = (sc.w.users[rich.0].pfl, sc.w.read_u64(&d.vault_pfl, PFL_CAPITAL));
+    d.move_value(&mut sc.w, &from, &d.vault_pfl, cap / 10);
+    let n = all(&sc.w, &sam, S);
+    let ts = d.request(&mut sc.w, &sam, S, n).unwrap();
+    d.to_ripe(&mut sc.w, &ts);
+    let r = d.exit(&mut sc.w, &ts, 0, 0, &[]);
+    // 30% of their half of the gain: 1,000 + 30
+    sc.expect("Sam gets the seniors' part of the gain", full(&r, 1_030 * M), format!("{r:?}").chars().take(200).collect::<String>());
+}
 #[test]
-fn s2_mark_of_somebody_elses_deposit() {
-    run("ed-s2-mark", file!(), Expect::Pass, NEW, |sc| {
+fn s2_mark_of_somebody_elses_deposit_b1() { run("ed-s2-mark-b1", file!(), Expect::FailOn(&["a receipt of somebody else is no part of the tranche", "Sam gets the seniors' part of the gain"]), B1, |sc| foreign_receipt(sc, "earn_direct_b1")); }
+#[test]
+fn s2_mark_of_somebody_elses_deposit_new() { run("ed-s2-mark-new", file!(), Expect::Pass, NEW, |sc| foreign_receipt(sc, "earn_direct")); }
+
+// ---- council earn-direct-1224-r1: the loss of a junior who has left stays in the mark ----------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Mal { Absent, Stays, Leaves }
+
+/// Sam (senior 1,000) and Jane (junior 200). Mal may bring 40,000 as a junior. Tess trades with the vault and wins, so the vault loses; Mal leaves or
+/// stays. Then Rita trades and loses, so the vault earns, and Sam and Jane leave: what they made. (Jane's number depends on how much of the loss other
+/// juniors bore, so only Sam's is compared.)
+fn mark_story(elf: &str, mal: Mal, rounds: usize) -> (i64, i64) {
+    let mut sc = Scenario::fresh("ed-mark");
+    let m = sc.w.market(MarketParams::default());
+    let progs = ed_programs_of(&mut sc.w, elf);
+    let d = DirectStack::try_make(&mut sc.w, progs, DirectParams::default(), 0, 0, &[m], |_, _| {}).unwrap();
+    let amm = Amm::new(&mut sc.w, d.vault_pfl, d.matcher, &[m]);
+    let (jane, sam, big) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000), d.holder(&mut sc.w, "mal", 100_000));
+    let (tess, rita) = (sc.w.user("tess", 100_000), sc.w.user("rita", 100_000));
+    for u in [tess, rita] { sc.w.deposit(u, 50_000).unwrap(); }
+    d.deposit(&mut sc.w, &jane, J, 200 * M).unwrap();
+    d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+    let lp = DirectLp::new(&mut sc.w, d.vref(), "lp", 5_000);
+    lp.deposit(&mut sc.w, 1_000 * M, &[]).unwrap();
+    // `u` goes long as large as the vault allows, the price moves by `pct` percent, and `u` closes: the vault is paid, not only owed
+    let trade = |sc: &mut Scenario, u: UserId, pct: u64| {
+        let p = sc.w.mkt_u64(m, MKT_MARK_PRICE);
+        let q = (d.m(&sc.w).cap * 18 / 10 * POS_SCALE as u128 / p as u128) as u64;
+        amm.fresh(&mut sc.w);
+        amm.take(&mut sc.w, m, u, 0, true, q).unwrap_or_else(|f| panic!("open: {f} {:?}", f.logs));
+        sc.w.set_price(m, p / 100 * pct);
+        amm.fresh(&mut sc.w);
+        amm.refresh_user(&mut sc.w, m, u);
+        amm.refresh_vault(&mut sc.w);
+        amm.take(&mut sc.w, m, u, 1, true, q).unwrap_or_else(|f| panic!("close: {f} {:?}", f.logs));
+        amm.fresh(&mut sc.w);
+    };
+    for _ in 0..rounds {
+        if mal != Mal::Absent { d.deposit(&mut sc.w, &big, J, 40_000 * M).unwrap(); }
+        trade(&mut sc, tess, 101);
+        if mal == Mal::Leaves {
+            let x = all(&sc.w, &big, J);
+            let t = d.request(&mut sc.w, &big, J, x).unwrap();
+            d.to_ripe(&mut sc.w, &t);
+            amm.fresh(&mut sc.w);
+            let tail = amm.tail(&sc.w);
+            d.exit(&mut sc.w, &t, 0, 0, &tail).unwrap_or_else(|f| panic!("mal leaves: {f} {:?}", f.logs));
+        }
+    }
+    trade(&mut sc, rita, 95);
+    let mut got = [0i64; 2];
+    for (i, (h, c, put)) in [(&sam, S, 1_000 * M), (&jane, J, 200 * M)].into_iter().enumerate() {
+        let x = all(&sc.w, h, c);
+        let t = d.request(&mut sc.w, h, c, x).unwrap();
+        sc.w.warp(d.params.junior_notice);
+        amm.fresh(&mut sc.w);
+        let tail = amm.tail(&sc.w);
+        got[i] = d.exit(&mut sc.w, &t, 0, 0, &tail).unwrap_or_else(|f| panic!("exit {i}: {f} {:?}", f.logs)) as i64 - put as i64;
+    }
+    (got[0], got[1])
+}
+fn mark_compare(sc: &mut Scenario, elf: &str) {
+    let [a, b, c, a2, c2] = [(Mal::Absent, 1), (Mal::Stays, 1), (Mal::Leaves, 1), (Mal::Absent, 2), (Mal::Leaves, 2)].map(|(m, n)| mark_story(elf, m, n));
+    println!("RESULT {elf}: (Sam, Jane) absent {a:?} stays {b:?} leaves {c:?} absent x2 {a2:?} leaves x2 {c2:?}");
+    let same = |x: (i64, i64), y: (i64, i64)| (x.0 - y.0).abs() < 1_000;
+    sc.expect("control: Sam gets part of the gain when Mal was never there", a.0 > 20 * M as i64, format!("{a:?}"));
+    sc.expect("and the same when Mal stays", same(a, b), format!("{a:?} {b:?}"));
+    sc.expect("Sam gets the same after Mal has left", same(a, c), format!("absent {a:?} leaves {c:?}"));
+    sc.expect("the same after two rounds", same(a2, c2) && a2.0 > 0, format!("absent {a2:?} leaves {c2:?}"));
+}
+#[test]
+fn m1_junior_leaves_with_a_loss_b2() { run("ed-m1-b2", file!(), Expect::FailOn(&["Sam gets the same after Mal has left", "the same after two rounds"]), B2, |sc| mark_compare(sc, "earn_direct_b2")); }
+#[test]
+fn m1_junior_leaves_with_a_loss_new() { run("ed-m1-new", file!(), Expect::Pass, NEW, |sc| mark_compare(sc, "earn_direct")); }
+
+/// Two tranches on one vault with the same deposits and the same gain. Before anybody was in, the maker of A was its only junior while the vault lost to
+/// the maker's own trade, and left.
+fn mark_twins(sc: &mut Scenario, elf: &str) {
+    let w = &mut sc.w;
+    let m = w.market(MarketParams::default());
+    let progs = ed_programs_of(w, elf);
+    let a = DirectStack::try_make(w, progs, DirectParams::default(), 0, 0, &[m], |_, _| {}).unwrap();
+    let amm = Amm::new(w, a.vault_pfl, a.matcher, &[m]);
+    let mk = a.holder(w, "maker", 100_000);
+    let (tr, st) = (w.user("maker_trader", 50_000), w.user("stranger", 5_000));
+    w.deposit(tr, 50_000).unwrap();
+    w.deposit(st, 5_000).unwrap();
+    let trade = |w: &mut World, u: UserId, q: u64, to: u64| {
+        amm.fresh(w);
+        amm.take(w, m, u, 0, true, q).unwrap_or_else(|e| panic!("open: {e}"));
+        w.set_price(m, to);
+        amm.fresh(w);
+        amm.refresh_user(w, m, u);
+        amm.take(w, m, u, 1, true, q).unwrap_or_else(|e| panic!("close: {e}"));
+        amm.fresh(w);
+    };
+    a.deposit(w, &mk, J, 50_000 * M).unwrap();
+    trade(w, tr, 900 * POS_SCALE, 102 * POS_SCALE);
+    let x = all(w, &mk, J);
+    let t = a.request(w, &mk, J, x).unwrap();
+    a.to_ripe(w, &t);
+    amm.fresh(w);
+    let tail = amm.tail(w);
+    a.exit(w, &t, 0, 0, &tail).unwrap_or_else(|e| panic!("maker exit: {e}"));
+    let b = DirectStack::try_make_at(w, progs, DirectParams::default(), (a.vault, a.vault_pfl, a.vault_auth, a.fee_tok), &[m]).unwrap();
+    let (sa, ja, sb, jb) = (a.holder(w, "alice", 1_000), a.holder(w, "junior_a", 200), b.holder(w, "bob", 1_000), b.holder(w, "junior_b", 200));
+    for (d, h, cls, x) in [(&a, &ja, J, 200), (&b, &jb, J, 200), (&a, &sa, S, 1_000), (&b, &sb, S, 1_000)] {
+        amm.fresh(w);
+        d.to_window(w);
+        let tail = amm.tail(w);
+        d.deposit_here(w, h, cls, x * M, 0, &tail).unwrap_or_else(|e| panic!("deposit: {e}"));
+    }
+    trade(w, st, 40 * POS_SCALE, 96 * POS_SCALE);
+    let got = [(&a, &sa, S), (&b, &sb, S), (&a, &ja, J), (&b, &jb, J)].map(|(d, h, cls)| {
+        let x = all(w, h, cls);
+        let t = d.request(w, h, cls, x).unwrap();
+        w.warp(d.params.junior_notice);
+        amm.fresh(w);
+        let tail = amm.tail(w);
+        d.exit(w, &t, 0, 0, &tail).unwrap_or_else(|e| panic!("exit: {e}"))
+    });
+    println!("RESULT {elf}: seniors {} and {}, juniors {} and {}", got[0], got[1], got[2], got[3]);
+    sc.expect("control: the clean tranche's senior earns", got[1] > 1_015 * M, format!("{got:?}"));
+    sc.expect("the senior of the tranche with a past earns as much", got[0].abs_diff(got[1]) < 10_000, format!("{got:?}"));
+}
+#[test]
+fn m2_twin_tranches_b2() { run("ed-m2-b2", file!(), Expect::FailOn(&["the senior of the tranche with a past earns as much"]), B2, |sc| mark_twins(sc, "earn_direct_b2")); }
+#[test]
+fn m2_twin_tranches_new() { run("ed-m2-new", file!(), Expect::Pass, NEW, |sc| mark_twins(sc, "earn_direct")); }
+
+/// The maker loses 700 contracts' worth to their own trader as the only junior and leaves; then Jane and Sam come and the vault earns a tenth.
+fn mark_of_the_maker(sc: &mut Scenario, elf: &str) {
+    let m = market(sc);
+    let progs = ed_programs_of(&mut sc.w, elf);
+    let d = DirectStack::try_make(&mut sc.w, progs, DirectParams::default(), 0, 0, &[m], |_, _| {}).unwrap();
+    let amm = Amm::new(&mut sc.w, d.vault_pfl, d.matcher, &[m]);
+    let mal = d.holder(&mut sc.w, "mal", 50_000);
+    let tr = sc.w.user("mal-trader", 20_000);
+    sc.w.deposit(tr, 15_000).unwrap();
+    d.deposit(&mut sc.w, &mal, J, 40_000 * M).unwrap();
+    amm.fresh(&mut sc.w);
+    amm.take(&mut sc.w, m, tr, 0, true, 700 * POS_SCALE).unwrap();
+    let p = sc.w.mkt_u64(m, MKT_MARK_PRICE);
+    sc.w.set_price(m, p * 110 / 100);
+    amm.fresh(&mut sc.w);
+    amm.refresh_user(&mut sc.w, m, tr);
+    amm.take(&mut sc.w, m, tr, 1, true, 700 * POS_SCALE).unwrap();
+    amm.fresh(&mut sc.w);
+    let x = all(&sc.w, &mal, J);
+    let t = d.request(&mut sc.w, &mal, J, x).unwrap();
+    d.to_ripe(&mut sc.w, &t);
+    amm.fresh(&mut sc.w);
+    let tail = amm.tail(&sc.w);
+    d.exit(&mut sc.w, &t, 0, 0, &tail).unwrap();
+    let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
+    d.deposit(&mut sc.w, &jane, J, 1_000 * M).unwrap();
+    d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+    let rich = sc.w.user("rich", 5_000);
+    sc.w.deposit(rich, 5_000).unwrap();
+    let (from, cap) = (sc.w.users[rich.0].pfl, sc.w.read_u64(&d.vault_pfl, PFL_CAPITAL));
+    d.move_value(&mut sc.w, &from, &d.vault_pfl, cap / 10);
+    let n = all(&sc.w, &sam, S);
+    let ts = d.request(&mut sc.w, &sam, S, n).unwrap();
+    d.to_ripe(&mut sc.w, &ts);
+    let r = d.exit(&mut sc.w, &ts, 0, 0, &[]);
+    sc.expect("Sam gets the seniors' part of the gain", matches!(r, Ok(g) if g >= 1_029_800_000), format!("{r:?}").chars().take(120).collect::<String>());
+}
+#[test]
+fn m3_mark_of_the_maker_b2() { run("ed-m3-b2", file!(), Expect::FailOn(&["Sam gets the seniors' part of the gain"]), B2, |sc| mark_of_the_maker(sc, "earn_direct_b2")); }
+#[test]
+fn m3_mark_of_the_maker_new() { run("ed-m3-new", file!(), Expect::Pass, NEW, |sc| mark_of_the_maker(sc, "earn_direct")); }
+
+/// What is left of the mark on purpose: seniors get nothing of a gain up to the old price while some of them stay. A newcomer is told (1119), may
+/// come all the same, and the first senior after all have left starts at the price of the day.
+#[test]
+fn m4_a_senior_knows_the_mark() {
+    run("ed-m4-new", file!(), Expect::Pass, NEW, |sc| {
         let m = market(sc);
         let d = DirectStack::deploy(&mut sc.w, DirectParams::default(), 0, &[m]);
-        let mal = DirectLp::with_receipt(&mut sc.w, d.vref(), "mal", 50_000, d.receipt_kp.insecure_clone());
-        mal.deposit(&mut sc.w, 40_000 * M, &[]).unwrap();
+        let (mal, jane, sam, ann) = (d.holder(&mut sc.w, "mal", 5_000), d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000), d.holder(&mut sc.w, "ann", 5_000));
+        let cp = sc.w.user("cp", 5_000);
+        sc.w.deposit(cp, 2_000).unwrap();
+        let cpp = sc.w.users[cp.0].pfl;
+        d.deposit(&mut sc.w, &jane, J, 1_000 * M).unwrap();
+        d.deposit(&mut sc.w, &mal, S, 10_000).unwrap(); // a cent
+        // the vault loses a fifth, then a senior wants in
+        let cap = d.m(&sc.w).cap as u64;
+        d.move_value(&mut sc.w, &d.vault_pfl, &cpp, cap / 5);
+        d.to_window(&mut sc.w);
+        let need = d.m(&sc.w).below() as u64;
+        sc.expect("the price is a fifth below the mark: a quarter up to it", (2_500..=2_501).contains(&need), format!("{need}"));
+        for below in [0, 100, need - 1] {
+            let r = d.deposit_below(&mut sc.w, &sam, S, 100 * M, 0, &[], below);
+            sc.expect_err(&format!("refused at {below} bps"), r, Some(derr::BELOW_MARK));
+        }
+        let r = d.deposit_below(&mut sc.w, &jane, J, 100 * M, 0, &[], 0);
+        sc.expect("no junior is asked", r.is_ok(), why(&r));
+        let r = d.deposit_below(&mut sc.w, &sam, S, 100 * M, 0, &[], u64::MAX);
+        sc.expect("a number that does not fit is refused, not wrapped", r.is_err(), why(&r));
+        let r = d.deposit_below(&mut sc.w, &sam, S, 100 * M, 0, &[], need);
+        sc.expect("who accepts it comes in", r.is_ok(), why(&r));
+        let c0 = d.m(&sc.w).c;
+        let cap = d.m(&sc.w).cap as u64;
+        d.move_value(&mut sc.w, &cpp, &d.vault_pfl, cap / 10);
         let ix = d.sync_ix(&sc.w, &[]);
-        let r = sc.w.send_as(&[ix], &[]);
-        sc.expect_err("a receipt of somebody else is no part of the tranche", r, Some(terr::PV_MISMATCH));
-        let n = mal.shares(&sc.w);
-        mal.withdraw(&mut sc.w, n, &[]).unwrap();
-        sc.w.alloc_at(d.receipt, &d.pv, PV_RECEIPT_SIZE);
+        sc.w.send_as(&[ix], &[]).unwrap();
+        sc.expect_eq("and gets nothing below the old price", d.m(&sc.w).c, c0);
+        // both seniors leave; Ann, who accepts no gap at all, starts at today's price
+        for h in [&sam, &mal] {
+            let x = all(&sc.w, h, S);
+            let t = d.request(&mut sc.w, h, S, x).unwrap();
+            d.to_ripe(&mut sc.w, &t);
+            d.exit(&mut sc.w, &t, 0, 0, &[]).unwrap();
+        }
+        d.to_window(&mut sc.w);
+        let r = d.deposit_below(&mut sc.w, &ann, S, 100 * M, 0, &[], 0);
+        let s = d.m(&sc.w);
+        sc.expect("the first senior starts afresh", r.is_ok() && (s.mc, s.mt) == (s.cap, s.t), format!("{} {s:?}", why(&r)));
+        let cap = s.cap as u64;
+        d.move_value(&mut sc.w, &cpp, &d.vault_pfl, cap / 10);
+        let x = all(&sc.w, &ann, S);
+        let t = d.request(&mut sc.w, &ann, S, x).unwrap();
+        d.to_ripe(&mut sc.w, &t);
+        let r = d.exit(&mut sc.w, &t, 0, 0, &[]);
+        sc.expect("and earns her part of a tenth: 3%", matches!(r, Ok(g) if g.abs_diff(103 * M) < 1_000), format!("{r:?}"));
+    });
+}
+
+/// The council's own check: how much of the seniors' part anybody can round away with a Sync after every few atoms of gain.
+#[test]
+fn m5_sync_after_every_atom() {
+    run("ed-m5-new", file!(), Expect::Pass, NEW, |sc| {
+        let m = market(sc);
+        let d = DirectStack::deploy(&mut sc.w, DirectParams::default(), 0, &[m]);
         let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
         d.deposit(&mut sc.w, &jane, J, 1_000 * M).unwrap();
         d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
-        // the vault earns 10%
-        let rich = sc.w.user("rich", 5_000);
-        sc.w.deposit(rich, 5_000).unwrap();
-        let (from, cap) = (sc.w.users[rich.0].pfl, sc.w.read_u64(&d.vault_pfl, PFL_CAPITAL));
-        d.move_value(&mut sc.w, &from, &d.vault_pfl, cap / 10);
-        let n = all(&sc.w, &sam, S);
-        let ts = d.request(&mut sc.w, &sam, S, n).unwrap();
-        d.to_ripe(&mut sc.w, &ts);
-        let r = d.exit(&mut sc.w, &ts, 0, 0, &[]);
-        // 30% of their half of the gain: 1,000 + 30
-        sc.expect("Sam gets the seniors' part of the gain", full(&r, 1_030 * M), format!("{r:?}").chars().take(200).collect::<String>());
+        let cp = sc.w.user("cp", 5_000);
+        sc.w.deposit(cp, 1_000).unwrap();
+        let cpp = sc.w.users[cp.0].pfl;
+        let (c0, mut gain) = (d.m(&sc.w).c, 0u128);
+        for _ in 0..200 {
+            let n = d.m(&sc.w).nav();
+            d.move_value(&mut sc.w, &cpp, &d.vault_pfl, 7);
+            gain += d.m(&sc.w).nav() - n;
+            let ix = d.sync_ix(&sc.w, &[]);
+            sc.w.send_as(&[ix], &[]).unwrap();
+        }
+        let (got, due) = (d.m(&sc.w).c - c0, gain / 2 * 3 / 10);
+        sc.expect("at most two atoms a sync", gain > 1_000 && due.saturating_sub(got) <= 400, format!("due {due} got {got} of {gain}"));
     });
 }

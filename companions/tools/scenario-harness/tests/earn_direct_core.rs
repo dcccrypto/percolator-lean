@@ -279,7 +279,7 @@ fn waterfall() {
 #[test]
 fn same_gate_as_a_direct_holder() {
     run("ed-same-gate", file!(), Expect::Pass, NEW, |sc| {
-        let (mut both, mut neither) = (0, 0);
+        let (mut both, mut neither, mut edge) = (0, std::collections::BTreeMap::<u32, u32>::new(), 0);
         // `big`: a direct holder of 5,000 more makes room for a larger position and leaves again, so the rest of the vault stands at its limit
         for (q, pct, big) in [(1u64, 100u64, false), (12, 100, false), (23, 100, false), (23, 97, false), (23, 104, false), (70, 100, true), (70, 97, true), (70, 103, true)] {
             let mut s2 = Scenario::fresh("gate");
@@ -311,16 +311,17 @@ fn same_gate_as_a_direct_holder() {
                 let ours = simulate(w, &[b.d.exit_ix(w, &t, part, 0, &tail)], &[b.sam.u]);
                 match (&direct, &ours) {
                     (Ok(()), Ok(())) => both += 1,
-                    (Err(a), Err(c)) if a == c => neither += 1,
+                    (Err(a), Err(c)) if a == c => *neither.entry(a.expect("a code of the vault or Core")).or_default() += 1,
                     // one vault share of rounding at the edge may only favour the ticket
-                    (Err(_), Ok(())) => neither += 1,
+                    (Err(_), Ok(())) => edge += 1,
                     _ => sc.expect(&format!("q {q} price {pct} part {pct}%"), false, format!("direct {direct:?}, ticket {ours:?}")),
                 }
             }
             let half = simulate(w, &[b.d.exit_ix(w, &t, x, 0, &tail)], &[b.sam.u]);
             if pct == 100 && !big { sc.expect(&format!("half of the vault's capital can leave (q {q}, price {pct}%)"), half.is_ok(), format!("{half:?}")) }
         }
-        sc.expect("both outcomes were met", both > 20 && neither > 0, format!("{both} land, {neither} refused for both"));
+        println!("same gate: {both} land for both, refused for both by code {neither:?}, {edge} at the edge");
+        sc.expect("both outcomes were met", both > 20 && neither.values().sum::<u32>() > 0, format!("{both} land, refused for both by code {neither:?}, {edge} at the edge"));
     });
 }
 
@@ -404,6 +405,26 @@ impl Rng {
     fn below(&mut self, n: u64) -> u64 { self.next() % n }
 }
 
+/// What one senior share claims, from the vault's price alone: no deposit, exit, class size or receipt goes into it. `err` bounds the rounding of the
+/// program's whole numbers: four atoms of the class for every action.
+#[derive(Debug)]
+struct Path { claim: f64, mark: f64, err: f64 }
+impl Path {
+    fn new(m: &M_) -> Path { Path { claim: m.c as f64 / m.s as f64, mark: m.mc as f64 / m.mt as f64, err: 4.0 / m.s as f64 } }
+    fn step(&mut self, m0: &M_, m1: &M_, bps: u64, senior_in: bool, synced: bool) {
+        if !synced { return }
+        let (p0, p1) = (m0.cap as f64 / m0.t as f64, m1.cap as f64 / m1.t as f64);
+        if m0.s > m0.sd && p0 > self.mark {
+            let k = 1.0 + (p0 / self.mark - 1.0) * bps as f64 / 10_000.0;
+            (self.claim, self.err) = (self.claim * k, self.err * k);
+        }
+        self.mark = self.mark.max(p0).max(p1);
+        self.err += 4.0 / m0.s.min(m1.s) as f64 + self.claim * 1e-12;
+        if m0.s <= m0.sd && senior_in { *self = Path { mark: p1, ..Path::new(m1) } } // nobody else is a senior: afresh
+    }
+    fn fits(&self, m: &M_) -> bool { (m.c as f64 / m.s as f64 - self.claim).abs() <= self.err }
+}
+
 /// The whole cast at random. After every landed action the books on chain equal the model's step, `Inv` holds, and unless the vault itself
 /// lost money no class's share price fell. At the end everybody asks and everybody is out.
 fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
@@ -426,6 +447,7 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
     d2.deposit(&mut sc.w, &eve, J, 300 * M).unwrap();
     let mut t2: Vec<DTicket> = vec![];
     let mut tk: Vec<DTicket> = vec![];
+    let mut path = Path::new(&d.m(&sc.w));
     let mut pos = 0u64;
     let (mut landed, mut refused, mut other, mut held) = (0u64, 0u64, 0u64, 0u64);
     for i in 0..steps {
@@ -443,16 +465,21 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
             0 | 1 => {
                 let a = 1 + g.below(400 * M);
                 let bal = all(&sc.w, &h, cls);
-                let r = d.deposit_here(&mut sc.w, &h, cls, a, 0, &tail).map(|_| {
+                // a senior says how far below the mark the price may be; the first one starts at the price of the day
+                let below = [0, 100, ANY_MARK][g.below(3) as usize];
+                let (first, far) = (m0.s <= m0.sd, cls == S && m0.s > m0.sd && m0.sync().below() > below as u128);
+                let r = d.deposit_below(&mut sc.w, &h, cls, a, 0, &tail, below);
+                sc.expect(&format!("{i} the mark is no further above the price than the senior accepts"), match &r { Ok(_) => !far, Err(f) => far || f.code != Some(derr::BELOW_MARK) }, format!("{r:?} below {} accepts {below}", m0.below()).chars().take(200).collect::<String>());
+                let r = r.map(|_| {
                     let m1 = d.m(&sc.w);
                     let e = m1.nav() - m0.nav();
                     let pay = e.min(a as u128);
                     let (v, n) = if cls == S { (m0.claim(), m0.s) } else { (m0.jv(), m0.j) };
                     let mint = pay * n / v;
                     sc.expect_eq(&format!("{i} minted"), (all(&sc.w, &h, cls) - bal) as u128, mint);
-                    let mut w = M_ { c: m0.claim(), hw: m0.mark() + e, ..m1.clone() };
-                    if cls == S { w.c += e; w.s = m0.s + mint; w.j = m0.j } else { w.j = m0.j + mint; w.s = m0.s }
-                    w
+                    let mut w = M_ { r: m1.r, t: m1.t, cap: m1.cap, ..m0.sync() };
+                    if cls == S { w.c += e; w.s += mint } else { w.j += mint }
+                    if cls == S && first { w.fresh() } else { w.raise() }
                 });
                 (format!("deposit {cls} {a}"), Some(r))
             }
@@ -493,7 +520,8 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
                     if locked { held += 1; sc.expect(&format!("{i} the vault's lockup, and that only"), r.as_ref().err().unwrap().code == Some(501), format!("{r:?}")); }
                     sc.expect(&format!("{i} the control holds enough"), whale.shares(&sc.w) >= q, format!("{q}"));
                     let dr = whale.would_withdraw(&sc.w, q, &tail);
-                    sc.expect(&format!("{i} refused, and a direct holder too"), locked || dr.is_err(), format!("{r:?} direct {dr:?}"));
+                    if !locked { println!("refused for both: {:?}", r.as_ref().err().unwrap().code); }
+                    sc.expect(&format!("{i} refused, and a direct holder too, with the same code"), locked || dr == Err(r.as_ref().err().unwrap().code), format!("{r:?} direct {dr:?}"));
                 }
                 (format!("exit {} {x}", st.cls), Some(r.map(|_| m1)))
             }
@@ -515,7 +543,7 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
             9 => {
                 let ix = d.sync_ix(&sc.w, &tail);
                 let r = sc.w.send_as(&[ix], &[]);
-                ("sync".into(), Some(r.map(|_| M_ { c: m0.claim(), hw: m0.mark(), ..m0.clone() })))
+                ("sync".into(), Some(r.map(|_| m0.sync())))
             }
             _ if trade => {
                 let q = POS_SCALE * (1 + g.below(8));
@@ -538,12 +566,16 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
             }
         };
         let m1 = d.m(&sc.w);
-        match want {
-            Some(Ok(w)) => { landed += 1; sc.expect(&format!("{i} {name}: the books are the model's"), m1 == w, format!("{m1:?} want {w:?}")) }
+        match &want {
+            Some(Ok(w)) => { landed += 1; sc.expect(&format!("{i} {name}: the books are the model's"), m1 == *w, format!("{m1:?} want {w:?}")) }
             Some(Err(_)) => { refused += 1; sc.expect(&format!("{i} {name}: refused changes nothing"), m1 == m0, "") }
             None => {}
         }
-        sc.expect(&format!("{i} {name}: Inv"), m1.r <= m1.t && m1.t > 0 && m1.c <= m1.hw && 0 < m1.sd && m1.sd <= m1.s && 0 < m1.jd && m1.pj + m1.jd <= m1.j, format!("{m1:?}"));
+        sc.expect(&format!("{i} {name}: Inv"), m1.r <= m1.t && m1.t > 0 && 0 < m1.sd && m1.sd <= m1.s && 0 < m1.jd && m1.pj + m1.jd <= m1.j, format!("{m1:?}"));
+        // the claim of a senior share follows the vault's price and nothing else (council earn-direct-1224-r1): `path` knows only the price
+        path.step(&m0, &m1, p.senior_target_bps, name.starts_with("deposit 0"), ["deposit", "exit", "sync"].iter().any(|n| name.starts_with(n)) && matches!(want, Some(Ok(_))));
+        sc.expect(&format!("{i} {name}: a senior share's claim is what the price path alone gives"), path.fits(&m1), format!("{path:?} {m1:?}"));
+        sc.expect(&format!("{i} {name}: the claim is not above the mark (gain_by_price)"), m1.s <= m1.sd || m1.c <= m1.hw() + 2 * i as u128 + 2, format!("{m1:?}"));
         if !lost {
             sc.expect(&format!("{i} {name}: nobody's price fell"), m0.sv() * m1.s <= m1.sv() * m0.s && m0.jv() * m1.j <= m1.jv() * m0.j, format!("{m0:?} -> {m1:?}"));
         }
@@ -581,11 +613,14 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
 }
 use scenario_harness::addons::earn_direct::M as M_;
 
+/// `EARN_DIRECT_SKIP`: start after this many seeds, so that a long run can be split over processes.
+fn skip() -> u64 { std::env::var("EARN_DIRECT_SKIP").ok().and_then(|s| s.parse().ok()).unwrap_or(0) }
 fn seeds() -> u64 { std::env::var("EARN_DIRECT_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(6) }
 fn storms(id: &'static str, trade: bool, from: u64) {
     run(id, file!(), Expect::Pass, NEW, |sc| {
         let mut n = [0u64; 4];
-        let runs = seeds() * if trade { 1 } else { 10 }; // a run without trades takes a hundredth of the time
+        let unit = if trade { 1 } else { 10 }; // a run without trades takes a hundredth of the time
+        let (runs, from) = (seeds() * unit, from + skip() * unit);
         for k in 0..runs {
             let mut s = Scenario::fresh("storm");
             let k4 = storm(&mut s, from + k, 300, trade);
@@ -633,7 +668,7 @@ fn client_vectors() {
         out += &show("initPins", &ix_ed_pins(d.tp, w.admin_key(), w.core, d.pv, d.pins, pb), Some((1, pb)));
         out += &show("initTranche", &ix_ed_init(d.tp, &[d.cfg, w.core, w.dex, w.mint, d.pv, d.vault, d.receipt, d.s_mint, d.j_mint, d.pda, d.vault_pfl, d.pins], bump, &p), Some((1, bump)));
         out += &show("sync", &d.sync_ix(w, &x), None);
-        let dep = d.deposit_ixs(w, &b.sam, S, 1_234_567, 89, &x);
+        let dep = d.deposit_ixs_below(w, &b.sam, S, 1_234_567, 89, &x, 90);
         out += &show("approve", &dep[0], None);
         out += &show("deposit", &dep[1], None);
         out += &show("requestExit", &d.request_ix(w, &b.sam, tk.addr(), S, 777), None);
@@ -644,16 +679,16 @@ fn client_vectors() {
             let t = 1_000 + g.below(1 << 50) as u128;
             let r = 1 + g.below(t as u64) as u128;
             let cap = 1 + g.below(1 << 50) as u128;
-            let nav = r * cap / t;
-            let hw = 1 + (nav * (50 + g.below(100) as u128) / 100);
-            let c = hw * g.below(101) as u128 / 100;
+            let mt = 1_000 + g.below(1 << 50) as u128;
+            let mc = 1 + mt * cap / t * (50 + g.below(100) as u128) / 100;
+            let c = r * mc / mt * g.below(121) as u128 / 100;
             let (s, j) = (2_000 + g.below(1 << 48) as u128, 2_000 + g.below(1 << 48) as u128);
-            let m = M_ { r, t, cap, c, hw, s, sd: 1_000, j, jd: 1_000, pj: j - 1_000, bps: g.below(10_001) as u128 };
+            let m = M_ { r, t, cap, c, mc, mt, s, sd: 1_000, j, jd: 1_000, pj: j - 1_000, bps: g.below(10_001) as u128 };
             let (cls, min) = (g.below(2) as u8, g.below(10_001) as u128);
             let q = 1 + g.below(if cls == S { (s - 1_000) as u64 } else { (j - 1_000) as u64 });
             let (paid, n) = m.exit(cls, q);
             let held = cls == S || n.nav().saturating_sub(n.c) >= (n.c * min).div_ceil(10_000);
-            out += &format!("quote {r} {t} {cap} {c} {hw} {s} {j} {} {min} {cls} {q} = {} {} {} {} {held}\n", m.bps, m.nav(), m.claim(), m.value(cls, q), paid);
+            out += &format!("quote {r} {t} {cap} {c} {mc} {mt} {s} {j} {} {min} {cls} {q} = {} {} {} {} {held} {}\n", m.bps, m.nav(), m.claim(), m.value(cls, q), paid, m.below());
         }
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../client/earn-direct.vectors.txt");
         if std::env::var("EARN_DIRECT_VECTORS").as_deref() == Ok("write") { std::fs::write(&path, &out).unwrap() }

@@ -23,7 +23,7 @@ const pv = (list: string) => new TransactionInstruction({ programId: R.pvProgram
 const pvDeposit = pv("vault:w,receipt:w,pda:s,userTok:w,dex:w,vaultPfl:w,quoteMint,dexVault:w,tokenProgram,percolator,market,ammCtx,feed");
 const pvWithdraw = pv("vault:w,receipt:w,pda:w:s,userTok:w,dex:w,vaultPfl:w,vaultAuth,quoteMint,dexVault:w,tokenProgram,percolator,market,ammCtx,feed");
 const params = { seniorTargetBps: 3001n, juniorMinBps: 1002n, withdrawDelay: 4503n, juniorNotice: 216_004n, depositEvery: 36_005n, depositWindow: 9_006n };
-const [approve, deposit] = ed.edDeposit(R.program, { ...R, pvIx: pvDeposit, shareMint: R.seniorMint, cls: 0, amount: 1_234_567n, minSharesOut: 89n } as any);
+const [approve, deposit] = ed.edDeposit(R.program, { ...R, pvIx: pvDeposit, shareMint: R.seniorMint, cls: 0, amount: 1_234_567n, minSharesOut: 89n, maxBelowMarkBps: 90n } as any);
 const built: Record<string, TransactionInstruction> = {
   initPins: ed.edInitPins(R.program, R as any),
   initTranche: ed.edInitTranche(R.program, { ...R, ...params } as any),
@@ -45,10 +45,11 @@ for (const l of rows) {
     check(`${f[1]} accounts`, ix.keys.map((k) => (Object.entries(R).find(([, v]) => v.equals(k.pubkey))?.[0] ?? "?") + (k.isWritable ? ":w" : "") + (k.isSigner ? ":s" : "")).join(","), f[3]);
   } else if (f[0] === "quote") {
     quotes++;
-    const [r, t, cap, c, hw, s, j, bps, min, cls, q] = f.slice(1, 12).map(BigInt), [nav, claim, value, paid, held] = f.slice(13);
-    const cfg = { seniorShares: s, juniorShares: j, seniorDead: 1_000n, juniorDead: 1_000n, seniorClaim: c, hwNav: hw, seniorTargetBps: bps, juniorMinBps: min, withdrawDelay: 6n, juniorNotice: 44n } as any;
+    const [r, t, cap, c, mc, mt, s, j, bps, min, cls, q] = f.slice(1, 13).map(BigInt), [nav, claim, value, paid, held, below] = f.slice(14);
+    const cfg = { seniorShares: s, juniorShares: j, seniorDead: 1_000n, juniorDead: 1_000n, seniorClaim: c, markCap: mc, markShares: mt, seniorTargetBps: bps, juniorMinBps: min, withdrawDelay: 6n, juniorNotice: 44n } as any;
     const v = { shares: r, totalShares: t, paidCapital: cap }, x = ed.edValues(cfg, v), e = ed.edExitQuote(cfg, v, { cls: Number(cls), shares: q, requestSlot: 100n });
     check(l, [x.nav, x.claim, e.value, e.paid, e.coverHeld].join(" "), [nav, claim, value, paid, held].join(" "));
+    check("below the mark", ed.edBelowMarkBps(cfg, v), BigInt(below));
     check("slots", [e.readySlot, e.freeSlot].join(" "), cls === 0n ? "106 106" : "106 144");
   } else check("row kind", f[0], "ix or quote");
 }

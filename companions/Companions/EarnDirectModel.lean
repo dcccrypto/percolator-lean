@@ -53,8 +53,9 @@ theorem ratio_trans (a A b B c C : Nat) (hB : 0 < B) (h1 : a * B ≤ b * A) (h2 
 
 /-! ### Gains (`Sync`): the seniors' claim grows by `bps` of their pro-rata part of a gain above the high-water mark -/
 
+/-- `hw`: what the tranche's vault shares are worth at the mark's price. The last `min` only matters when the claim is above the mark. -/
 def bumpNat (nav hw C bps S Sd : Nat) : Nat :=
-  if S ≤ Sd then 0 else (nav - hw) * C / hw * bps / BPS
+  if S ≤ Sd then 0 else min (min (nav - hw) ((nav - hw) * C / hw) * bps / BPS) (nav - C)
 
 theorem mul_div_le_left (g C h : Nat) (hc : C ≤ h) : g * C / h ≤ g := by
   rcases Nat.eq_zero_or_pos h with h0 | hp
@@ -68,19 +69,26 @@ theorem bump_le_prorata (nav hw C bps S Sd : Nat) (hb : bps ≤ BPS) :
   unfold bumpNat
   split
   · simp
-  · exact Nat.le_trans (Nat.mul_le_mul_right _ (mul_div_le_left _ _ _ hb)) (Nat.div_mul_le_self _ _)
+  · refine Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans (Nat.min_le_left _ _) (Nat.le_trans (mul_div_le_left _ _ _ hb) (Nat.min_le_right _ _))))
+      (Nat.div_mul_le_self _ _)
 
-theorem bump_le_gain (nav hw C bps S Sd : Nat) (hb : bps ≤ BPS) (hc : C ≤ hw) :
-    bumpNat nav hw C bps S Sd ≤ nav - hw := by
+theorem bump_le_gain (nav hw C bps S Sd : Nat) (hb : bps ≤ BPS) : bumpNat nav hw C bps S Sd ≤ nav - hw := by
   unfold bumpNat
   split
   · omega
-  · exact Nat.le_trans (mul_div_le_left _ _ _ hb) (mul_div_le_left _ _ _ hc)
+  · exact Nat.le_trans (Nat.min_le_left _ _) (Nat.le_trans (mul_div_le_left _ _ _ hb) (Nat.min_le_left _ _))
+
+/-- A gain never lifts the claim above the NAV. -/
+theorem bump_le_room (nav hw C bps S Sd : Nat) : bumpNat nav hw C bps S Sd ≤ nav - C := by
+  unfold bumpNat
+  split
+  · omega
+  · exact Nat.min_le_right _ _
 
 theorem bump_zero (nav hw C bps S Sd : Nat) (h : nav ≤ hw) : bumpNat nav hw C bps S Sd = 0 := by
   unfold bumpNat
-  have : nav - hw = 0 := by omega
-  simp [this]
+  have e : nav - hw = 0 := by omega
+  simp [e]
 
 theorem div_add_le (a d b h : Nat) (hb : b ≤ h) : (a + d) * b / h ≤ a * b / h + d := by
   rcases Nat.eq_zero_or_pos h with h0 | hp
@@ -91,18 +99,83 @@ theorem div_add_le (a d b h : Nat) (hb : b ≤ h) : (a + d) * b / h ≤ a * b / 
       _ = a * b / h + d := Nat.add_mul_div_right _ _ hp
 
 /-- A larger gain raises the bump by at most the difference: the juniors' value never falls because the vault earned more. -/
-theorem bump_step (nav nav' hw C bps S Sd : Nat) (hb : bps ≤ BPS) (hc : C ≤ hw) (h : nav ≤ nav') :
+theorem bump_step (nav nav' hw C bps S Sd : Nat) (hb : bps ≤ BPS) (h : nav ≤ nav') :
     bumpNat nav hw C bps S Sd ≤ bumpNat nav' hw C bps S Sd ∧
     bumpNat nav' hw C bps S Sd ≤ bumpNat nav hw C bps S Sd + (nav' - nav) := by
   unfold bumpNat
   split
   · omega
-  · constructor
-    · exact Nat.div_le_div_right (Nat.mul_le_mul_right _ (Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))))
-    · have h1 : (nav' - hw) * C / hw ≤ (nav - hw) * C / hw + (nav' - nav) :=
-        Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega : nav' - hw ≤ (nav - hw) + (nav' - nav))))
-          (div_add_le _ _ _ _ hc)
-      exact Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_right _ h1)) (div_add_le _ _ _ _ hb)
+  · have m1 : (nav - hw) * C / hw ≤ (nav' - hw) * C / hw := Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))
+    have m2 : min (nav - hw) ((nav - hw) * C / hw) ≤ min (nav' - hw) ((nav' - hw) * C / hw) := by omega
+    have m3 : min (nav' - hw) ((nav' - hw) * C / hw) ≤ min (nav - hw) ((nav - hw) * C / hw) + (nav' - nav) := by
+      rcases Nat.le_total C hw with hc | hc
+      · have h1 : (nav' - hw) * C / hw ≤ (nav - hw) * C / hw + (nav' - nav) :=
+          Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega : nav' - hw ≤ (nav - hw) + (nav' - nav))))
+            (div_add_le _ _ _ _ hc)
+        omega
+      · rcases Nat.eq_zero_or_pos hw with h0 | hp
+        · subst h0; simp
+        · have h1 : nav - hw ≤ (nav - hw) * C / hw := (Nat.le_div_iff_mul_le hp).mpr (Nat.mul_le_mul_left _ hc)
+          omega
+    generalize min (nav - hw) ((nav - hw) * C / hw) = u at *
+    generalize min (nav' - hw) ((nav' - hw) * C / hw) = u' at *
+    have n1 : u * bps / BPS ≤ u' * bps / BPS := Nat.div_le_div_right (Nat.mul_le_mul_right _ m2)
+    have n2 : u' * bps / BPS ≤ u * bps / BPS + (nav' - nav) :=
+      Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_right _ m3)) (div_add_le _ _ _ _ hb)
+    omega
+
+/-- **What a gain brings the seniors depends on two prices only**: the vault's price `cap / T` and the mark `mc / mt`. The claim grows by `bps` of
+    `C * (price / mark - 1)`, less at most three atoms, however many vault shares `R` the tranche has: it makes no difference whether juniors
+    came, left before the gain, or left after a loss. -/
+theorem gain_by_price (R cap T mc mt C bps S Sd : Nat) (hT : 0 < T) (hS : Sd < S) (hb : bps ≤ BPS)
+    (h0 : 0 < navNat R mc mt) (hc : C ≤ navNat R mc mt) :
+    C * bps * (cap * mt) ≤ C * bps * (mc * T) + (bumpNat (navNat R cap T) (navNat R mc mt) C bps S Sd + 3) * BPS * (mc * T) := by
+  have a1 : R * cap < (navNat R cap T + 1) * T := by
+    have := Nat.lt_div_mul_add (a := R * cap) hT
+    rw [Nat.add_mul, Nat.one_mul]; exact this
+  have a2 : navNat R mc mt * mt ≤ R * mc := Nat.div_mul_le_self _ _
+  have hR : 0 < R := by
+    rcases Nat.eq_zero_or_pos R with e | e
+    · subst e; simp [navNat] at h0
+    · exact e
+  generalize navNat R cap T = nav at *
+  generalize navNat R mc mt = hw at *
+  have b0 : bumpNat nav hw C bps S Sd = (nav - hw) * C / hw * bps / BPS := by
+    unfold bumpNat
+    have k1 := mul_div_le_left (nav - hw) C hw hc
+    have k2 := mul_div_le_left ((nav - hw) * C / hw) bps BPS hb
+    rw [Nat.min_eq_right k1, ite_eq_right (by omega)]
+    exact Nat.min_eq_left (by omega)
+  rw [b0]
+  have b1 : (nav - hw) * C < ((nav - hw) * C / hw + 1) * hw := by
+    have := Nat.lt_div_mul_add (a := (nav - hw) * C) h0
+    rw [Nat.add_mul, Nat.one_mul]; exact this
+  generalize (nav - hw) * C / hw = p at *
+  have b2 : p * bps < (p * bps / BPS + 1) * BPS := by
+    have := Nat.lt_div_mul_add (a := p * bps) (b := BPS) (by decide)
+    rw [Nat.add_mul, Nat.one_mul]; exact this
+  generalize p * bps / BPS = b at *
+  have c1 : (nav + 1) * C ≤ (p + 2 + C) * hw := by
+    have e1 : nav * C ≤ (nav - hw) * C + hw * C := by rw [← Nat.add_mul]; exact Nat.mul_le_mul_right _ (by omega)
+    have e2 : (p + 2 + C) * hw = (p + 1) * hw + hw + hw * C := by
+      rw [Nat.add_mul, Nat.mul_comm C hw]; congr 1; rw [Nat.add_mul, Nat.add_mul]; omega
+    rw [Nat.add_mul, Nat.one_mul, e2]; omega
+  have c2 : C * (cap * mt) ≤ (p + 2 + C) * (mc * T) := by
+    apply Nat.le_of_mul_le_mul_left _ hR
+    calc R * (C * (cap * mt)) = (R * cap) * (C * mt) := by ac_rfl
+      _ ≤ ((nav + 1) * T) * (C * mt) := Nat.mul_le_mul_right _ (Nat.le_of_lt a1)
+      _ = ((nav + 1) * C) * (T * mt) := by ac_rfl
+      _ ≤ ((p + 2 + C) * hw) * (T * mt) := Nat.mul_le_mul_right _ c1
+      _ = (hw * mt) * ((p + 2 + C) * T) := by ac_rfl
+      _ ≤ (R * mc) * ((p + 2 + C) * T) := Nat.mul_le_mul_right _ a2
+      _ = R * ((p + 2 + C) * (mc * T)) := by ac_rfl
+  have c3 : (p + 2 + C) * bps ≤ C * bps + (b + 3) * BPS := by
+    rw [Nat.add_mul, Nat.add_mul, Nat.add_mul b 3] at *; omega
+  calc C * bps * (cap * mt) = C * (cap * mt) * bps := by ac_rfl
+    _ ≤ (p + 2 + C) * (mc * T) * bps := Nat.mul_le_mul_right _ c2
+    _ = (p + 2 + C) * bps * (mc * T) := by ac_rfl
+    _ ≤ (C * bps + (b + 3) * BPS) * (mc * T) := Nat.mul_le_mul_right _ c3
+    _ = _ := Nat.add_mul _ _ _
 
 /-! ### One exit -/
 
@@ -213,14 +286,15 @@ theorem half_can_leave (q T cap free im : Nat) (hq : q + 1000 ≤ T) (hf : paidN
 
 /-! ### The tranche over any sequence of actions by anybody -/
 
-/-- Vault: the tranche's shares `R` of `T`, paid capital `cap`. Tranche: senior claim `C`, high-water mark `hw`, class shares `S` and
-    `J` with their dead shares `Sd`, `Jd`, and the junior shares `pj` whose owners asked to leave. -/
+/-- Vault: the tranche's shares `R` of `T`, paid capital `cap`. Tranche: senior claim `C`, the mark `mc / mt` (the vault's capital and shares at
+    the last high: a price), class shares `S` and `J` with their dead shares `Sd`, `Jd`, and the junior shares `pj` whose owners asked to leave. -/
 structure St where
   R : Nat
   T : Nat
   cap : Nat
   C : Nat
-  hw : Nat
+  mc : Nat
+  mt : Nat
   S : Nat
   Sd : Nat
   J : Nat
@@ -228,9 +302,13 @@ structure St where
   pj : Nat
 
 def St.nav (s : St) : Nat := navNat s.R s.cap s.T
-/-- The claim and the mark after `Sync`; every deposit and exit syncs first. -/
+/-- The tranche's shares at the mark's price. -/
+def St.hw (s : St) : Nat := navNat s.R s.mc s.mt
+/-- The claim after `Sync`; every deposit and exit syncs first. -/
 def St.claim (bps : Nat) (s : St) : Nat := s.C + bumpNat s.nav s.hw s.C bps s.S s.Sd
-def St.mark (s : St) : Nat := max s.hw s.nav
+/-- The mark follows the vault's price up, never down. -/
+def St.raise (s : St) : St := { s with mc := if s.hw < s.nav then s.cap else s.mc, mt := if s.hw < s.nav then s.T else s.mt }
+def St.sync (bps : Nat) (s : St) : St := St.raise { s with C := s.claim bps }
 /-- What the classes are worth now. -/
 def St.sv (bps : Nat) (s : St) : Nat := seniorVal s.nav (s.claim bps)
 def St.jv (bps : Nat) (s : St) : Nat := juniorVal s.nav (s.claim bps)
@@ -251,32 +329,30 @@ def exitTo (s : St) (v : Nat) : St :=
   { s with R := s.R - burnNat v s.T s.cap, T := s.T - burnNat v s.T s.cap,
            cap := s.cap - paidNat (burnNat v s.T s.cap) s.T s.cap }
 
+/-- A deposit of `a` for `k` vault shares, before the class shares are booked. -/
+def depTo (s : St) (k a : Nat) : St := { s with R := s.R + k, T := s.T + k, cap := s.cap + a }
+/-- When nobody has senior shares (the dead ones aside) the next senior starts at the price of the day. -/
+def St.fresh (s : St) : St := { s with mc := s.cap, mt := s.T }
+
 def step (bps : Nat) (s : St) : Ev → St
   | .vault T' cap' => { s with T := T', cap := cap' }
-  | .sync => { s with C := s.claim bps, hw := s.mark }
+  | .sync => s.sync bps
   | .sdep k a m =>
-      let n' := navNat (s.R + k) (s.cap + a) (s.T + k)
-      { s with R := s.R + k, T := s.T + k, cap := s.cap + a, C := s.claim bps + (n' - s.nav), hw := s.mark + (n' - s.nav), S := s.S + m }
-  | .jdep k a m =>
-      let n' := navNat (s.R + k) (s.cap + a) (s.T + k)
-      { s with R := s.R + k, T := s.T + k, cap := s.cap + a, C := s.claim bps, hw := s.mark + (n' - s.nav), J := s.J + m }
+      let e := depTo (s.sync bps) k a
+      let e := { e with C := s.claim bps + (e.nav - s.nav), S := s.S + m }
+      if s.S ≤ s.Sd then e.fresh else e.raise
+  | .jdep k a m => St.raise { depTo (s.sync bps) k a with J := s.J + m }
   | .sfirst k a d =>
-      let n' := navNat (s.R + k) (s.cap + a) (s.T + k)
-      { s with R := s.R + k, T := s.T + k, cap := s.cap + a, C := s.claim bps + (n' - s.nav), hw := s.mark + (n' - s.nav),
-               S := n' - s.nav, Sd := d }
+      let e := depTo (s.sync bps) k a
+      St.fresh { e with C := s.claim bps + (e.nav - s.nav), S := e.nav - s.nav, Sd := d }
   | .jfirst k a d =>
-      let n' := navNat (s.R + k) (s.cap + a) (s.T + k)
-      { s with R := s.R + k, T := s.T + k, cap := s.cap + a, C := s.claim bps, hw := s.mark + (n' - s.nav),
-               J := s.jv bps + (n' - s.nav), Jd := d }
+      let e := depTo (s.sync bps) k a
+      St.raise { e with J := s.jv bps + (e.nav - s.nav), Jd := d }
   | .jask x => { s with pj := s.pj + x }
   | .jback x => { s with pj := s.pj - x }
   | .sexit x =>
-      let e := exitTo s (valNat x (s.sv bps) s.S)
-      let c := valNat x (s.claim bps) s.S
-      { e with C := s.claim bps - c, hw := max e.nav (s.mark - c), S := s.S - x }
-  | .jexit x =>
-      let e := exitTo s (valNat x (s.jv bps) s.J)
-      { e with C := s.claim bps, hw := s.mark - (s.nav - e.nav), J := s.J - x, pj := s.pj - x }
+      St.raise { exitTo (s.sync bps) (valNat x (s.sv bps) s.S) with C := s.claim bps - valNat x (s.claim bps) s.S, S := s.S - x }
+  | .jexit x => St.raise { exitTo (s.sync bps) (valNat x (s.jv bps) s.J) with J := s.J - x, pj := s.pj - x }
 
 /-- What has to be true for each action to go through. For `vault`: the price of a vault share does not fall, which is what the vault
     guarantees for everything but its trading results. A loss of the vault is not an action of this list (`juniors_first`). -/
@@ -298,16 +374,17 @@ def guard (bps : Nat) (s : St) : Ev → Prop
 
 /-- True for every tranche on a vault that has shares (`new_inv`), and kept by everything (`step_inv`). -/
 def Inv (s : St) : Prop :=
-  s.R ≤ s.T ∧ 0 < s.T ∧ s.C ≤ s.hw ∧ (s.S = 0 → s.C = 0) ∧ (0 < s.S → 0 < s.Sd) ∧ s.Sd ≤ s.S ∧ (0 < s.J → 0 < s.Jd) ∧ s.pj + s.Jd ≤ s.J
+  s.R ≤ s.T ∧ 0 < s.T ∧ (s.S = 0 → s.C = 0) ∧ (0 < s.S → 0 < s.Sd) ∧ s.Sd ≤ s.S ∧ (0 < s.J → 0 < s.Jd) ∧ s.pj + s.Jd ≤ s.J
 
-/-- A new tranche: no vault shares, no class shares, claim and mark 0. -/
-theorem new_inv (T cap : Nat) (hT : 0 < T) : Inv ⟨0, T, cap, 0, 0, 0, 0, 0, 0, 0⟩ := by
-  refine ⟨?_, hT, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp
+/-- A new tranche: no vault shares, no class shares, claim 0, no mark. -/
+theorem new_inv (T cap : Nat) (hT : 0 < T) : Inv ⟨0, T, cap, 0, 0, 0, 0, 0, 0, 0, 0⟩ := by
+  refine ⟨?_, hT, ?_, ?_, ?_, ?_, ?_⟩ <;> simp
 
-theorem claim_le_mark (bps : Nat) (s : St) (hb : bps ≤ BPS) (hi : Inv s) : s.claim bps ≤ s.mark := by
-  obtain ⟨_, _, h3, _⟩ := hi
-  have := bump_le_gain s.nav s.hw s.C bps s.S s.Sd hb h3
-  unfold St.claim St.mark; omega
+theorem raise_synced (s : St) : s.raise.nav ≤ s.raise.hw := by
+  show navNat s.R s.cap s.T ≤ navNat s.R (if s.hw < s.nav then s.cap else s.mc) (if s.hw < s.nav then s.T else s.mt)
+  by_cases h : s.hw < s.nav
+  · rw [ite_eq_left h, ite_eq_left h]; exact Nat.le_refl _
+  · rw [ite_eq_right h, ite_eq_right h]; exact Nat.le_of_not_lt h
 
 /-- The exit's shares are in the receipt, and one stays: with `x < N` shares of a class worth at most the NAV, `q` is below `R`, or
     both are 0. -/
@@ -376,28 +453,25 @@ theorem exit_facts (s : St) (x N V : Nat) (hi : Inv s) (hx : x < N) (hcap : 0 < 
   exact ⟨hq, by omega, exit_nav s.R _ s.T s.cap hqT hq, exit_nav_le s.R _ s.T s.cap hRT hq hqT⟩
 
 /-- **The program's own checks never stop an exit** of a senior ticket of `x` shares (`Inv` holds in every state that can be reached,
-    `reach_inv`): the shares, the vault shares, the claim and the mark are there to subtract from, and the NAV falls by no more than
+    `reach_inv`): the shares, the vault shares and the claim are there to subtract from, and the NAV falls by no more than
     the value paid. What is left is the wait, an exit worth less than one atom, the owner's own minimum, and the vault (`direct_same`). -/
-theorem senior_exit_checks (bps : Nat) (s : St) (x : Nat) (hb : bps ≤ BPS) (hi : Inv s) (hcap : 0 < s.cap) (h0 : 0 < x)
+theorem senior_exit_checks (bps : Nat) (s : St) (x : Nat) (hi : Inv s) (hcap : 0 < s.cap) (h0 : 0 < x)
     (hx : x + s.Sd ≤ s.S) :
     x < s.S ∧ burnNat (valNat x (s.sv bps) s.S) s.T s.cap ≤ s.R ∧
-    valNat x (s.claim bps) s.S ≤ s.claim bps ∧ valNat x (s.claim bps) s.S ≤ s.mark ∧
+    valNat x (s.claim bps) s.S ≤ s.claim bps ∧
     s.nav ≤ (exitTo s (valNat x (s.sv bps) s.S)).nav + valNat x (s.sv bps) s.S := by
-  have hcm := claim_le_mark bps s hb hi
-  have h4 := hi.2.2.2.2.1 (by omega)
+  have h4 := hi.2.2.2.1 (by omega)
   have f := exit_facts s x s.S _ hi (by omega) hcap (sv_le_nav bps s)
-  have hc := val_le x (s.claim bps) s.S (by omega)
-  exact ⟨by omega, f.1, hc, by omega, f.2.2.1⟩
+  exact ⟨by omega, f.1, val_le x (s.claim bps) s.S (by omega), f.2.2.1⟩
 
 /-- The same for a junior ticket; the seniors' cover comes on top (`notice_over`). -/
 theorem junior_exit_checks (bps : Nat) (s : St) (x : Nat) (hi : Inv s) (hcap : 0 < s.cap) (h0 : 0 < x) (hx : x ≤ s.pj) :
     x < s.J ∧ burnNat (valNat x (s.jv bps) s.J) s.T s.cap ≤ s.R ∧
-    s.nav - (exitTo s (valNat x (s.jv bps) s.J)).nav ≤ s.mark ∧
     s.nav ≤ (exitTo s (valNat x (s.jv bps) s.J)).nav + valNat x (s.jv bps) s.J := by
-  have h7 := hi.2.2.2.2.2.2.2
-  have h6 := hi.2.2.2.2.2.2.1 (by omega)
+  have h7 := hi.2.2.2.2.2.2
+  have h6 := hi.2.2.2.2.2.1 (by omega)
   have f := exit_facts s x s.J _ hi (by omega) hcap (jv_le_nav bps s)
-  exact ⟨by omega, f.1, by unfold St.mark; omega, f.2.2.1⟩
+  exact ⟨by omega, f.1, f.2.2.1⟩
 
 /-- Taking `d ≤ x / S` of the senior value out, with the same part of the claim, costs no other senior and no junior anything. -/
 theorem senior_leaves (x S nav C d : Nat) (hx : x < S) (hd : d ≤ valNat x (seniorVal nav C) S) :
@@ -439,80 +513,123 @@ theorem junior_leaves (x J nav C d : Nat) (hx : x < J) (hd : d ≤ valNat x (jun
 theorem claim_synced (bps : Nat) (s : St) (h : s.nav ≤ s.hw) : s.claim bps = s.C := by
   unfold St.claim; rw [bump_zero _ _ _ _ _ _ h]; rfl
 
-/-- After every deposit, exit and sync the mark is at or above the NAV. -/
-theorem synced_after (bps : Nat) (s : St) (e : Ev) (hi : Inv s) (hg : guard bps s e)
+/-- After every deposit, exit and sync the mark is at or above the price. -/
+theorem synced_after (bps : Nat) (s : St) (e : Ev)
     (he : ∀ T' cap', e ≠ .vault T' cap') (ha : ∀ x, e ≠ .jask x) (hk : ∀ x, e ≠ .jback x) :
     (step bps s e).nav ≤ (step bps s e).hw := by
-  have hi' := hi
-  obtain ⟨_, _, _, h0, h4, h5, h6, h7⟩ := hi
   cases e with
   | vault T' cap' => exact absurd rfl (he _ _)
-  | sfirst k a d =>
-    obtain ⟨_, h3, _⟩ := hg
-    simp only [step, St.mark]; unfold St.nav at *; dsimp only; omega
-  | jfirst k a d =>
-    obtain ⟨_, _, h3, _⟩ := hg
-    simp only [step, St.mark]; unfold St.nav at *; dsimp only; omega
   | jask x => exact absurd rfl (ha _)
   | jback x => exact absurd rfl (hk _)
-  | sync => simp only [step, St.nav, St.mark]; omega
+  | sfirst k a d => exact Nat.le_refl _
   | sdep k a m =>
-    obtain ⟨_, _, _, h3, _⟩ := hg
-    simp only [step, St.mark]; unfold St.nav at *; dsimp only; omega
-  | jdep k a m =>
-    obtain ⟨_, _, _, h3, _⟩ := hg
-    simp only [step, St.mark]; unfold St.nav at *; dsimp only; omega
-  | sexit x => exact Nat.le_max_left _ _
-  | jexit x =>
-    obtain ⟨hpos, hx, hcap⟩ := hg
-    have f := exit_facts s x s.J _ hi' (by omega) hcap (jv_le_nav bps s)
-    have e1 : (step bps s (.jexit x)).nav = (exitTo s (valNat x (s.jv bps) s.J)).nav := rfl
-    rw [e1]
-    show _ ≤ s.mark - (s.nav - (exitTo s (valNat x (s.jv bps) s.J)).nav)
-    unfold St.mark; omega
+    simp only [step]
+    split
+    · exact Nat.le_refl _
+    · exact raise_synced _
+  | jfirst k a d => exact raise_synced _
+  | sync => exact raise_synced _
+  | jdep k a m => exact raise_synced _
+  | sexit x => exact raise_synced _
+  | jexit x => exact raise_synced _
 
-theorem step_inv (bps : Nat) (s : St) (e : Ev) (hb : bps ≤ BPS) (hi : Inv s) (hg : guard bps s e) : Inv (step bps s e) := by
-  have hcm := claim_le_mark bps s hb hi
+/-- What a deposit of a senior leaves behind, whichever way the mark goes. -/
+theorem sdep_fields (bps : Nat) (s : St) (k a m : Nat) :
+    let e := step bps s (.sdep k a m)
+    e.R = s.R + k ∧ e.T = s.T + k ∧ e.cap = s.cap + a ∧ e.S = s.S + m ∧ e.Sd = s.Sd ∧ e.J = s.J ∧ e.Jd = s.Jd ∧ e.pj = s.pj ∧
+    e.C = s.claim bps + (navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav) := by
+  simp only [step]
+  split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **The mark is a price, and nobody's coming or going moves it**: after a deposit, a request, an exit or a sync it is the old mark, or the vault's
+    price before or after the action where that is higher (`raise`). Only a senior who finds no other senior starts afresh. -/
+theorem mark_is_a_price (bps : Nat) (s : St) (e : Ev) (hf : ∀ k a d, e ≠ .sfirst k a d) (hd : ∀ k a m, e = .sdep k a m → s.Sd < s.S) :
+    let t := step bps s e
+    (t.mc = s.mc ∧ t.mt = s.mt) ∨ (t.mc = s.cap ∧ t.mt = s.T) ∨ (t.mc = t.cap ∧ t.mt = t.T) := by
+  have key : ∀ u : St, (u.raise.mc = u.mc ∧ u.raise.mt = u.mt) ∨ (u.raise.mc = u.raise.cap ∧ u.raise.mt = u.raise.T) := fun u => by
+    by_cases h : u.hw < u.nav
+    · exact Or.inr ⟨ite_eq_left h, ite_eq_left h⟩
+    · exact Or.inl ⟨ite_eq_right h, ite_eq_right h⟩
+  have two : ∀ u : St, u.mc = (s.sync bps).mc → u.mt = (s.sync bps).mt →
+      (u.raise.mc = s.mc ∧ u.raise.mt = s.mt) ∨ (u.raise.mc = s.cap ∧ u.raise.mt = s.T) ∨ (u.raise.mc = u.raise.cap ∧ u.raise.mt = u.raise.T) :=
+    fun u e1 e2 => by
+      rcases key u with h | h
+      · rw [h.1, h.2, e1, e2]
+        rcases key { s with C := s.claim bps } with g | g
+        · exact Or.inl g
+        · exact Or.inr (Or.inl g)
+      · exact Or.inr (Or.inr h)
+  cases e with
+  | vault T' cap' => exact Or.inl ⟨rfl, rfl⟩
+  | jask x => exact Or.inl ⟨rfl, rfl⟩
+  | jback x => exact Or.inl ⟨rfl, rfl⟩
+  | sfirst k a d => exact absurd rfl (hf _ _ _)
+  | sync =>
+    rcases key { s with C := s.claim bps } with g | g
+    · exact Or.inl g
+    · exact Or.inr (Or.inl g)
+  | sdep k a m =>
+    simp only [step]
+    rw [ite_eq_right (by have := hd k a m rfl; omega)]
+    exact two _ rfl rfl
+  | jdep k a m => exact two _ rfl rfl
+  | jfirst k a d => exact two _ rfl rfl
+  | sexit x => exact two _ rfl rfl
+  | jexit x => exact two _ rfl rfl
+
+/-- The price after an exit is the price before it, up to the one atom of rounding that stays in the vault. -/
+theorem exit_price (q T cap : Nat) (hT : 0 < T) : (cap - paidNat q T cap) * T ≤ cap * (T - q) + T := by
+  have h : q * cap < (paidNat q T cap + 1) * T := by
+    have := Nat.lt_div_mul_add (a := q * cap) hT
+    rw [Nat.add_mul, Nat.one_mul]; exact this
+  rw [Nat.sub_mul, Nat.mul_sub, Nat.mul_comm cap q]
+  rw [Nat.add_mul, Nat.one_mul] at h
+  omega
+
+theorem step_inv (bps : Nat) (s : St) (e : Ev) (hi : Inv s) (hg : guard bps s e) : Inv (step bps s e) := by
   have hi' := hi
   have hc0 : s.S = 0 → s.claim bps = 0 := fun h => by
-    unfold St.claim bumpNat; simp [hi.2.2.2.1 h]
-  obtain ⟨h1, h2, h3, h0, h4, h5, h6, h7⟩ := hi
+    unfold St.claim bumpNat; simp [hi.2.2.1 h, h]
+  obtain ⟨h1, h2, h0, h4, h5, h6, h7⟩ := hi
   cases e with
-  | vault T' cap' => obtain ⟨a, b, _⟩ := hg; exact ⟨a, b, h3, h0, h4, h5, h6, h7⟩
-  | sync => exact ⟨h1, h2, hcm, hc0, h4, h5, h6, h7⟩
+  | vault T' cap' => obtain ⟨a, b, _⟩ := hg; exact ⟨a, b, h0, h4, h5, h6, h7⟩
+  | sync => exact ⟨h1, h2, hc0, h4, h5, h6, h7⟩
   | sdep k a m =>
     obtain ⟨g0, _⟩ := hg
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h6, h7⟩ <;> simp only [step] <;> omega
+    obtain ⟨e1, e2, _, e4, e5, e6, e7, e8, e9⟩ := sdep_fields bps s k a m
+    unfold Inv
+    rw [e1, e2, e4, e5, e6, e7, e8, e9]
+    exact ⟨by omega, by omega, by omega, fun _ => h4 g0, by omega, h6, h7⟩
   | jdep k a m =>
     obtain ⟨g0, _⟩ := hg
-    refine ⟨?_, ?_, ?_, hc0, h4, h5, ?_, ?_⟩ <;> simp only [step] <;> omega
+    exact ⟨Nat.add_le_add_right h1 k, Nat.lt_of_lt_of_le h2 (Nat.le_add_right _ _), hc0, h4, h5, fun _ => h6 g0,
+      Nat.le_trans h7 (Nat.le_add_right _ _)⟩
   | sfirst k a d =>
     obtain ⟨g1, g2, g3, g4⟩ := hg
-    refine ⟨?_, ?_, ?_, ?_, fun _ => g3, g4, h6, h7⟩ <;> simp only [step] <;> omega
+    refine ⟨Nat.add_le_add_right h1 k, Nat.lt_of_lt_of_le h2 (Nat.le_add_right _ _), ?_, fun _ => g3, g4, h6, h7⟩
+    show navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav = 0 → s.claim bps + (navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav) = 0
+    have := hc0 g1; omega
   | jfirst k a d =>
     obtain ⟨g1, g2, g3, g4, g5⟩ := hg
-    refine ⟨?_, ?_, ?_, hc0, h4, h5, fun _ => g4, ?_⟩ <;> simp only [step] <;> omega
-  | jask x => refine ⟨h1, h2, h3, h0, h4, h5, h6, ?_⟩; simp only [step, guard] at *; omega
-  | jback x => refine ⟨h1, h2, h3, h0, h4, h5, h6, ?_⟩; simp only [step, guard] at *; omega
+    refine ⟨Nat.add_le_add_right h1 k, Nat.lt_of_lt_of_le h2 (Nat.le_add_right _ _), hc0, h4, h5, fun _ => g4, ?_⟩
+    show s.pj + d ≤ s.jv bps + (navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav)
+    omega
+  | jask x => refine ⟨h1, h2, h0, h4, h5, h6, ?_⟩; simp only [step, guard] at *; omega
+  | jback x => refine ⟨h1, h2, h0, h4, h5, h6, ?_⟩; simp only [step, guard] at *; omega
   | sexit x =>
     obtain ⟨hpos, hx, hcap⟩ := hg
     have f := exit_facts s x s.S _ hi' (by omega) hcap (sv_le_nav bps s)
-    refine ⟨?_, f.2.1, ?_, ?_, fun _ => h4 (by omega), ?_, h6, h7⟩
-    · simp only [step, exitTo]; omega
-    · simp only [step]; exact Nat.le_trans (Nat.sub_le_sub_right hcm _) (Nat.le_max_right _ _)
-    · simp only [step, exitTo]; omega
-    · simp only [step, exitTo]; omega
+    refine ⟨Nat.sub_le_sub_right h1 _, f.2.1, ?_, fun _ => h4 (by omega), ?_, h6, h7⟩
+    · show s.S - x = 0 → _
+      intro h; have := h4 (by omega); omega
+    · show s.Sd ≤ s.S - x
+      omega
   | jexit x =>
     obtain ⟨hpos, hx, hcap⟩ := hg
     have f := exit_facts s x s.J _ hi' (by omega) hcap (jv_le_nav bps s)
-    have hv := val_le x (s.jv bps) s.J (by omega)
-    refine ⟨?_, f.2.1, ?_, hc0, h4, h5, fun _ => h6 (by omega), ?_⟩
-    · simp only [step, exitTo]; omega
-    · show s.claim bps ≤ s.mark - (s.nav - (exitTo s (valNat x (s.jv bps) s.J)).nav)
-      obtain ⟨_, _, f3, _⟩ := f
-      have hj : s.jv bps = s.nav - min s.nav (s.claim bps) := rfl
-      unfold St.mark at *; omega
-    · simp only [step, exitTo]; omega
+    refine ⟨Nat.sub_le_sub_right h1 _, f.2.1, hc0, h4, h5, fun _ => h6 (by omega), ?_⟩
+    show s.pj - x + s.Jd ≤ s.J - x
+    omega
 
 /-- Nobody's price fell from `a` to `b`: neither a senior share's nor a junior share's, and a class that has shares keeps some. -/
 def Mono (bps : Nat) (a b : St) : Prop :=
@@ -520,8 +637,8 @@ def Mono (bps : Nat) (a b : St) : Prop :=
 
 theorem step_mono (bps : Nat) (s : St) (e : Ev) (hb : bps ≤ BPS) (hi : Inv s) (hg : guard bps s e) : Mono bps s (step bps s e) := by
   have hi' := hi
-  have hsync := synced_after bps s e hi hg
-  obtain ⟨h1, h2, h3, h0, h4, h5, h6, h7⟩ := hi
+  have hsync := synced_after bps s e
+  obtain ⟨h1, h2, h0, h4, h5, h6, h7⟩ := hi
   unfold Mono
   suffices h : (0 < s.S → 0 < (step bps s e).S) ∧ (0 < s.J → 0 < (step bps s e).J) ∧
       (0 < s.S → s.sv bps * (step bps s e).S ≤ (step bps s e).sv bps * s.S) ∧
@@ -561,7 +678,7 @@ theorem step_mono (bps : Nat) (s : St) (e : Ev) (hb : bps ≤ BPS) (hi : Inv s) 
       calc s.R * s.cap * T' = s.R * (s.cap * T') := Nat.mul_assoc _ _ _
         _ ≤ s.R * (cap' * s.T) := Nat.mul_le_mul_left _ hc
         _ = s.R * cap' * s.T := (Nat.mul_assoc _ _ _).symm
-    have hs := bump_step s.nav (step bps s (.vault T' cap')).nav s.hw s.C bps s.S s.Sd hb h3 hn
+    have hs := bump_step s.nav (step bps s (.vault T' cap')).nav s.hw s.C bps s.S s.Sd hb hn
     have hcl : (step bps s (.vault T' cap')).claim bps =
         s.C + bumpNat (step bps s (.vault T' cap')).nav s.hw s.C bps s.S s.Sd := rfl
     have hcl0 : s.claim bps = s.C + bumpNat s.nav s.hw s.C bps s.S s.Sd := rfl
@@ -579,15 +696,18 @@ theorem step_mono (bps : Nat) (s : St) (e : Ev) (hb : bps ≤ BPS) (hi : Inv s) 
     have e2 : (step bps s .sync).jv bps = s.jv bps := by unfold St.jv; rw [hq]; rfl
     rw [e1, e2]; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
   | sdep k a m =>
-    suffices h : s.sv bps * (step bps s (.sdep k a m)).S ≤ (step bps s (.sdep k a m)).sv bps * s.S ∧
-        s.jv bps * (step bps s (.sdep k a m)).J ≤ (step bps s (.sdep k a m)).jv bps * s.J from
-      ⟨fun h => Nat.lt_of_lt_of_le h (Nat.le_add_right _ _), id, fun _ => h.1, fun _ => h.2⟩
     have hq := claim_synced bps _ (hsync (by simp) (by simp) (by simp))
-    obtain ⟨_, hw, _, hn, hm⟩ := hg
+    obtain ⟨f1, f2, f3, f4, _, f6, _, _, f9⟩ := sdep_fields bps s k a m
+    have fn : (step bps s (.sdep k a m)).nav = navNat (s.R + k) (s.cap + a) (s.T + k) := by unfold St.nav; rw [f1, f2, f3]
     have e1 : (step bps s (.sdep k a m)).sv bps = seniorVal (navNat (s.R + k) (s.cap + a) (s.T + k))
-        (s.claim bps + (navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav)) := by unfold St.sv; rw [hq]; rfl
+        (s.claim bps + (navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav)) := by unfold St.sv; rw [hq, fn, f9]
     have e2 : (step bps s (.sdep k a m)).jv bps = juniorVal (navNat (s.R + k) (s.cap + a) (s.T + k))
-        (s.claim bps + (navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav)) := by unfold St.jv; rw [hq]; rfl
+        (s.claim bps + (navNat (s.R + k) (s.cap + a) (s.T + k) - s.nav)) := by unfold St.jv; rw [hq, fn, f9]
+    rw [f4, f6]
+    suffices h : s.sv bps * (s.S + m) ≤ (step bps s (.sdep k a m)).sv bps * s.S ∧
+        s.jv bps * s.J ≤ (step bps s (.sdep k a m)).jv bps * s.J from
+      ⟨fun h => Nat.lt_of_lt_of_le h (Nat.le_add_right _ _), id, fun _ => h.1, fun _ => h.2⟩
+    obtain ⟨_, hw, _, hn, hm⟩ := hg
     rw [e1, e2]
     show s.sv bps * (s.S + m) ≤ _ ∧ s.jv bps * s.J ≤ _
     generalize navNat (s.R + k) (s.cap + a) (s.T + k) = n at *
@@ -616,7 +736,7 @@ theorem step_mono (bps : Nat) (s : St) (e : Ev) (hb : bps ≤ BPS) (hi : Inv s) 
   | sexit x =>
     suffices h : s.sv bps * (step bps s (.sexit x)).S ≤ (step bps s (.sexit x)).sv bps * s.S ∧
         s.jv bps * (step bps s (.sexit x)).J ≤ (step bps s (.sexit x)).jv bps * s.J from
-      ⟨fun h => (by have := h4 h; obtain ⟨_, hx, _⟩ := hg; simp only [step, exitTo]; omega), id, fun _ => h.1, fun _ => h.2⟩
+      ⟨fun h => (by have := h4 h; obtain ⟨_, hx, _⟩ := hg; show 0 < s.S - x; omega), id, fun _ => h.1, fun _ => h.2⟩
     have hq := claim_synced bps _ (hsync (by simp) (by simp) (by simp))
     obtain ⟨hpos, hx, hcap⟩ := hg
     have f := exit_facts s x s.S _ hi' (by omega) hcap (sv_le_nav bps s)
@@ -635,7 +755,7 @@ theorem step_mono (bps : Nat) (s : St) (e : Ev) (hb : bps ≤ BPS) (hi : Inv s) 
   | jexit x =>
     suffices h : s.sv bps * (step bps s (.jexit x)).S ≤ (step bps s (.jexit x)).sv bps * s.S ∧
         s.jv bps * (step bps s (.jexit x)).J ≤ (step bps s (.jexit x)).jv bps * s.J from
-      ⟨id, fun h => (by have := h6 h; obtain ⟨_, hx, _⟩ := hg; simp only [step, exitTo]; omega), fun _ => h.1, fun _ => h.2⟩
+      ⟨id, fun h => (by have := h6 h; obtain ⟨_, hx, _⟩ := hg; show 0 < s.J - x; omega), fun _ => h.1, fun _ => h.2⟩
     have hq := claim_synced bps _ (hsync (by simp) (by simp) (by simp))
     obtain ⟨hpos, hx, hcap⟩ := hg
     have f := exit_facts s x s.J _ hi' (by omega) hcap (jv_le_nav bps s)
@@ -660,9 +780,9 @@ def guarded (bps : Nat) : St → List Ev → Prop
   | _, [] => True
   | s, e :: es => guard bps s e ∧ guarded bps (step bps s e) es
 
-theorem run_inv (bps : Nat) (hb : bps ≤ BPS) : ∀ (es : List Ev) (s : St), Inv s → guarded bps s es → Inv (run bps s es)
+theorem run_inv (bps : Nat) : ∀ (es : List Ev) (s : St), Inv s → guarded bps s es → Inv (run bps s es)
   | [], _, hi, _ => hi
-  | e :: es, s, hi, hg => run_inv bps hb es (step bps s e) (step_inv bps s e hb hi hg.1) hg.2
+  | e :: es, s, hi, hg => run_inv bps es (step bps s e) (step_inv bps s e hi hg.1) hg.2
 
 /-- Every state that can come after `a`: actions of anybody, and any trading result of the vault, losses included. -/
 inductive Reach (bps : Nat) (a : St) : St → Prop where
@@ -670,10 +790,10 @@ inductive Reach (bps : Nat) (a : St) : St → Prop where
   | act (s : St) (e : Ev) (h : Reach bps a s) (hg : guard bps s e) : Reach bps a (step bps s e)
   | market (s : St) (cap' : Nat) (h : Reach bps a s) : Reach bps a { s with cap := cap' }
 
-theorem reach_inv (bps : Nat) (hb : bps ≤ BPS) (a s : St) (hi : Inv a) (h : Reach bps a s) : Inv s := by
+theorem reach_inv (bps : Nat) (a s : St) (hi : Inv a) (h : Reach bps a s) : Inv s := by
   induction h with
   | start => exact hi
-  | act s e _ hg ih => exact step_inv bps s e hb ih hg
+  | act s e _ hg ih => exact step_inv bps s e ih hg
   | market s cap' _ ih => exact ih
 
 /-- **Nobody takes anything from anybody**: over any sequence of deposits, requests, cancels, exits, syncs and vault actions, by
@@ -682,7 +802,7 @@ theorem run_mono (bps : Nat) (hb : bps ≤ BPS) : ∀ (es : List Ev) (s : St), I
   | [], _, _, _ => ⟨fun h => ⟨h, Nat.le_refl _⟩, fun h => ⟨h, Nat.le_refl _⟩⟩
   | e :: es, s, hi, hg => by
     have h1 := step_mono bps s e hb hi hg.1
-    have hi' := step_inv bps s e hb hi hg.1
+    have hi' := step_inv bps s e hi hg.1
     have h2 := run_mono bps hb es (step bps s e) hi' hg.2
     exact ⟨fun h => have a := h1.1 h; have b := h2.1 a.1; ⟨b.1, ratio_trans _ _ _ _ _ _ a.1 a.2 b.2⟩,
       fun h => have a := h1.2 h; have b := h2.2 a.1; ⟨b.1, ratio_trans _ _ _ _ _ _ a.1 a.2 b.2⟩⟩

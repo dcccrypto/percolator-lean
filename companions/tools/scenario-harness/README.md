@@ -21,7 +21,7 @@ python3 -I scripts/results.py                                  # markdown table 
   not by name, and fails closed. A draft ELF (tier `draft`: RC option B, PR #31, not released) is not committed; point
   `SCENARIO_ELF_DIRS=/path/with/risk_controller.so` at it (colon separated, searched to depth 4). Scenarios that need it
   report BLOCKED when it is absent.
-* `earn_tranche_v9`, `_v10` and `_v11` are builds the council refused. They are test data for `tests/earn_direct_attacks.rs` and must never be deployed.
+* `earn_tranche_v9`, `_v10` and `_v11` are builds the council refused. They are test data for `tests/earn_direct_attacks.rs` and must never be deployed. `earn_direct_b1` and `_b2` are the same for EarnDirect.
 * To pin a new build, add its row to `certified.tsv` (name, full sha256, bytes, tier, source) and drop the file in `elfs/`.
   `cargo test --lib` checks the table is well formed and that the Core rows equal the devnet track `TypedCertifiedIndex` (release-src/track-7c96c4eb).
 

@@ -17,12 +17,15 @@ pub const ED_MAGIC_TKT: u32 = 0x4B54_4445;
 pub const ED_SEED: &[u8] = b"edrt";
 pub const ED_PINS_SEED: &[u8] = b"edpn";
 pub const ED_DEAD: u64 = 1_000;
+/// `maxBelowMark` of a deposit that takes any mark (tests that are not about it).
+pub const ANY_MARK: u64 = 1 << 40;
 
 /// `DErr`, the numbers `terr` does not have.
 pub mod derr {
     pub const DELAY_ACTIVE: u32 = 1012;
     pub const QUEUED_VAULT: u32 = 1116;
     pub const MANY_MARKETS: u32 = 1118;
+    pub const BELOW_MARK: u32 = 1119;
 }
 
 fn w_(a: Address, s: bool) -> AccountMeta {
@@ -70,7 +73,8 @@ pub struct DirectCfg {
     pub senior_dead: u64,
     pub junior_dead: u64,
     pub senior_claim: u64,
-    pub hw_nav: u64,
+    pub mark_cap: u64,
+    pub mark_shares: u64,
     pub pend_j: u64,
     pub ticket_seq: u64,
     pub open_tickets: u64,
@@ -79,7 +83,7 @@ pub struct DirectCfg {
 pub fn parse_direct_cfg(b: &[u8]) -> DirectCfg {
     assert!(b.len() == ED_CFG_SIZE && b[0..4] == ED_MAGIC_CFG.to_le_bytes(), "not an EarnDirect cfg");
     let u = |o| u64_at(b, o);
-    DirectCfg { senior_shares: u(344), junior_shares: u(352), senior_dead: u(360), junior_dead: u(368), senior_claim: u(376), hw_nav: u(384), pend_j: u(392), ticket_seq: u(400), open_tickets: u(408), nav_last: u(416) }
+    DirectCfg { senior_shares: u(344), junior_shares: u(352), senior_dead: u(360), junior_dead: u(368), senior_claim: u(376), mark_cap: u(384), mark_shares: u(432), pend_j: u(392), ticket_seq: u(400), open_tickets: u(408), nav_last: u(416) }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectTicket {
@@ -100,7 +104,9 @@ pub struct M {
     pub t: u128,
     pub cap: u128,
     pub c: u128,
-    pub hw: u128,
+    /// The mark: the vault's paid capital over its shares at the last high.
+    pub mc: u128,
+    pub mt: u128,
     pub s: u128,
     pub sd: u128,
     pub j: u128,
@@ -112,12 +118,33 @@ impl M {
     pub fn nav(&self) -> u128 {
         if self.t == 0 { 0 } else { self.r * self.cap / self.t }
     }
-    pub fn claim(&self) -> u128 {
-        let nav = self.nav();
-        if self.s <= self.sd || nav <= self.hw || self.hw == 0 { self.c } else { self.c + (nav - self.hw) * self.c / self.hw * self.bps / 10_000 }
+    /// The tranche's vault shares at the mark's price.
+    pub fn hw(&self) -> u128 {
+        if self.mt == 0 { 0 } else { self.r * self.mc / self.mt }
     }
-    pub fn mark(&self) -> u128 {
-        self.hw.max(self.nav())
+    pub fn claim(&self) -> u128 {
+        let (nav, hw) = (self.nav(), self.hw());
+        if self.s <= self.sd || nav <= hw || hw == 0 { return self.c }
+        let g = nav - hw;
+        self.c + (g.min(g * self.c / hw) * self.bps / 10_000).min(nav.saturating_sub(self.c))
+    }
+    /// The mark follows the vault's price up.
+    pub fn raise(mut self) -> M {
+        if self.nav() > self.hw() { self = self.fresh() }
+        self
+    }
+    /// The mark is the vault's price now.
+    pub fn fresh(self) -> M {
+        M { mc: self.cap, mt: self.t, ..self }
+    }
+    pub fn sync(&self) -> M {
+        M { c: self.claim(), ..self.clone() }.raise()
+    }
+    /// How far the vault's price is below the mark, in bps of the price, rounded up as the deposit's check does it: the least `maxBelowMark` that lands.
+    pub fn below(&self) -> u128 {
+        if self.mt == 0 { return 0 }
+        let at_mark = self.t * self.mc / self.mt;
+        if at_mark <= self.cap { 0 } else { ((at_mark - self.cap) * 10_000).div_ceil(self.cap) }
     }
     pub fn sv(&self) -> u128 {
         self.nav().min(self.claim())
@@ -135,23 +162,18 @@ impl M {
         let v = self.value(cls, x);
         let q = v * self.t / self.cap;
         let paid = q * self.cap / self.t;
-        let mut m = self.clone();
-        let (claim, mark, nav) = (self.claim(), self.mark(), self.nav());
+        let mut m = self.sync();
         m.r -= q;
         m.t -= q;
         m.cap -= paid;
         if cls == CLASS_SENIOR {
-            let c = x as u128 * claim / self.s;
-            m.c = claim - c;
+            m.c -= x as u128 * m.c / self.s;
             m.s -= x as u128;
-            m.hw = m.nav().max(mark - c);
         } else {
-            m.c = claim;
             m.j -= x as u128;
             m.pj -= x as u128;
-            m.hw = mark - (nav - m.nav());
         }
-        (paid as u64, m)
+        (paid as u64, m.raise())
     }
 }
 
@@ -187,14 +209,21 @@ pub struct DirectStack {
 
 /// The programs and the pins, once per world.
 pub fn ed_programs(w: &mut World) -> (Address, Address, Address, Address) {
-    let (progs, ix) = ed_programs_unpinned(w);
+    ed_programs_of(w, "earn_direct")
+}
+/// The same with another build of the program.
+pub fn ed_programs_of(w: &mut World, elf: &str) -> (Address, Address, Address, Address) {
+    let (progs, ix) = ed_programs_unpinned_of(w, elf);
     let admin = w.admin.insecure_clone();
     w.send_as(&[ix], &[&admin]).unwrap_or_else(|e| panic!("InitPins: {e} {:?}", e.logs));
     progs
 }
 /// The programs before `InitPins`, and that instruction.
 pub fn ed_programs_unpinned(w: &mut World) -> ((Address, Address, Address, Address), Instruction) {
-    let tp = w.load("earn_direct");
+    ed_programs_unpinned_of(w, "earn_direct")
+}
+fn ed_programs_unpinned_of(w: &mut World, elf: &str) -> ((Address, Address, Address, Address), Instruction) {
+    let tp = w.load(elf);
     let pv = w.load("core_percolator_vault");
     let matcher = w.load("core_oracle_amm_matcher");
     let admin = w.admin.insecure_clone();
@@ -281,20 +310,31 @@ impl DirectStack {
         let c = self.cfg_state(w);
         let r = w.svm.get_account(&self.receipt).map_or(0, |a| if a.data[0..4] == 0x524c_5650u32.to_le_bytes() { u64_at(&a.data, PVREC_SHARES) } else { 0 });
         let cap = w.read_u64(&self.vault_pfl, PFL_CAPITAL) + w.read_u64(&self.vault_pfl, PFL_TOTAL_LOCKED_MM);
-        M { r: r as u128, t: w.read_u64(&self.vault, PV_TOTAL_SHARES) as u128, cap: cap as u128, c: c.senior_claim as u128, hw: c.hw_nav as u128, s: c.senior_shares as u128, sd: c.senior_dead as u128, j: c.junior_shares as u128, jd: c.junior_dead as u128, pj: c.pend_j as u128, bps: self.params.senior_target_bps as u128 }
+        M { r: r as u128, t: w.read_u64(&self.vault, PV_TOTAL_SHARES) as u128, cap: cap as u128, c: c.senior_claim as u128, mc: c.mark_cap as u128, mt: c.mark_shares as u128, s: c.senior_shares as u128, sd: c.senior_dead as u128, j: c.junior_shares as u128, jd: c.junior_dead as u128, pj: c.pend_j as u128, bps: self.params.senior_target_bps as u128 }
     }
 
     // ---- instructions. `extra`: the open legs' markets, then on a vault with positions `ammCtx` and one feed per market.
     pub fn deposit_ixs(&self, w: &World, h: &Holder, cls: u8, amount: u64, min_out: u64, extra: &[Address]) -> Vec<Instruction> {
+        self.deposit_ixs_below(w, h, cls, amount, min_out, extra, ANY_MARK)
+    }
+    /// The same with the depositor's own `maxBelowMark` (the builds before it ignore these bytes).
+    #[allow(clippy::too_many_arguments)]
+    pub fn deposit_ixs_below(&self, w: &World, h: &Holder, cls: u8, amount: u64, min_out: u64, extra: &[Address], below: u64) -> Vec<Instruction> {
         let us = &w.users[h.u.0];
         let first = w.read_u64(&self.receipt, 0) == 0;
         let mut tail = pv_deposit_tail(self.vault, self.receipt, first, self.pda, us.tok, w.dex, self.vault_pfl, w.mint, w.vault, w.core);
         tail.extend(extra.iter().map(|k| r_(*k, false)));
-        ix_deposit(self.tp, self.cfg, us.kp.pubkey(), us.tok, self.mint_of(cls), h.tok_of(cls), self.pv, self.pda, tail, cls, amount, min_out)
+        let mut ixs = ix_deposit(self.tp, self.cfg, us.kp.pubkey(), us.tok, self.mint_of(cls), h.tok_of(cls), self.pv, self.pda, tail, cls, amount, min_out);
+        ixs[1].data.extend_from_slice(&below.to_le_bytes());
+        ixs
     }
     /// Deposit in the current slot.
     pub fn deposit_here(&self, w: &mut World, h: &Holder, cls: u8, amount: u64, min_out: u64, extra: &[Address]) -> Result<Sent, Fail> {
-        let ixs = self.deposit_ixs(w, h, cls, amount, min_out, extra);
+        self.deposit_below(w, h, cls, amount, min_out, extra, ANY_MARK)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn deposit_below(&self, w: &mut World, h: &Holder, cls: u8, amount: u64, min_out: u64, extra: &[Address], below: u64) -> Result<Sent, Fail> {
+        let ixs = self.deposit_ixs_below(w, h, cls, amount, min_out, extra, below);
         let user = w.users[h.u.0].kp.insecure_clone();
         let rk = self.receipt_kp.insecure_clone();
         if w.read_u64(&self.receipt, 0) == 0 { w.send_as(&ixs, &[&user, &rk]) } else { w.send_as(&ixs, &[&user]) }
