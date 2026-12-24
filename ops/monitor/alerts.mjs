@@ -187,6 +187,7 @@ export const RUNBOOKS = [
   [/^INDEXER_/, "runbooks/RB-7-indexer.md"],
   [/^(RPC_)/, "runbooks/RB-6-rpc-outage.md"],
   [/^INTEG_/, "runbooks/RB-9-bad-deploy.md"],
+  [/^STATE_(MARKET|MAKER)/, "runbooks/RB-9-bad-deploy.md"],
 ];
 
 /** Dead man's switch: ping the heartbeat URL after every completed pass (and /fail when the monitor itself failed). The external

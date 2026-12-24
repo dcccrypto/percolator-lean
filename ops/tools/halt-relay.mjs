@@ -40,11 +40,21 @@ import { loadKeypair, compileMessage, serializeTx } from "../lib/tx.mjs";
 import { b58decode, isPubkey, pubkeyBytes } from "../lib/base58.mjs";
 import { createProgramAddress } from "../lib/pda.mjs";
 import { GENESIS, isLoopback } from "../lib/genesis.mjs";
+import * as rwAccounts from "../monitor/rewrite/vendor/accounts.mjs";
+import * as rwConst from "../monitor/rewrite/vendor/constants.mjs";
 
 export { GENESIS };
 export const MAINNET_ENV = "PERCOLATOR_MAINNET_HALT_APPROVED";
 const MAX_PER_TX = 10;
 const CONFIRM_LAG_SLOTS = 30n, CONFIRM_CLOCK_SEC = 120n, VERIFY_TRIES = 5; // the verifying read after a send (see the end of run)
+
+/** Core's market account, by the manifest's coreRules. The relay cfg and SetHalt are the same under both. */
+const OLD_CORE = { size: MARKET_SIZE, dexAt: MktOff.dex, active: STATUS.ACTIVE, market: parseMarket };
+const REWRITE_CORE = {
+  size: rwConst.MARKET_SIZE, dexAt: rwConst.MktOff.dex, active: rwConst.STATUS.ACTIVE,
+  market: (d) => { const p = rwAccounts.parseMarket(d); return { status: p.status, marketId: p.marketId, oracleAuth: p.oracleAuth.toBase58() }; },
+};
+const coreLayout = (cfg) => (cfg.coreRules === "rewrite-v1" ? REWRITE_CORE : OLD_CORE);
 
 /** SetHalt (FeedRelay op 2): accounts cfg(W), guardian(S); data [2, halt u8]. Mirrors companions/client/feedrelay.ts setHalt. */
 export function setHaltIx(relayProgram, cfg, guardian, halt) {
@@ -120,6 +130,7 @@ export async function run(argv, env = process.env, deps = {}) {
 
     // ---- resolve relay cfgs
     const wanted = new Map(); // cfg pubkey -> parsed
+    const L = coreLayout(cfg);
     // guard failures (refuse, exit 3) are tagged; anything else thrown in here is an RPC failure of the pinned endpoint (exit 2)
     const guard = (m) => Object.assign(new Error(m), { guard: true });
     const parsed = (f, d) => { try { return f(d); } catch (e) { throw guard(e.message); } };
@@ -138,7 +149,7 @@ export async function run(argv, env = process.env, deps = {}) {
       }
       if (args.all) {
         const mine = new Set();
-        for (const { dex } of cfg.dexes) for (const m of (await rpc.getProgramAccounts(cfg.corePid, { dataSize: MARKET_SIZE, memcmp: [{ offset: MktOff.dex, bytes: dex }] })).accounts) { const pm = parsed(parseMarket, m.data); mine.add(m.pubkey); if (pm.status === STATUS.ACTIVE) mineActive.push(m.pubkey); }
+        for (const { dex } of cfg.dexes) for (const m of (await rpc.getProgramAccounts(cfg.corePid, { dataSize: L.size, memcmp: [{ offset: L.dexAt, bytes: dex }] })).accounts) { const pm = parsed(L.market, m.data); mine.add(m.pubkey); if (pm.status === L.active) mineActive.push(m.pubkey); }
         for (const a of allCfgs) { const c = parsed(parseRelayCfg, a.data); if (mine.has(c.market)) addCfg(a.pubkey, a.data, a.owner); }
       }
       // every selected cfg: the only cfg of its market, same marketId, and the market's oracleAuth is PDA(["frly", cfg, pdaBump]) of the relay program
@@ -153,7 +164,7 @@ export async function run(argv, env = process.env, deps = {}) {
         const ma = mktOf.get(c.market);
         if (!ma) throw guard(`relay ${k}: its market ${c.market} does not exist`);
         if (ma.owner !== cfg.corePid) throw guard(`relay ${k}: market ${c.market} is owned by ${ma.owner}, not the Core program ${cfg.corePid}`);
-        const m = parsed(parseMarket, ma.data);
+        const m = parsed(L.market, ma.data);
         if (m.marketId !== c.marketId) throw guard(`relay ${k}: marketId ${c.marketId} != market ${c.market} marketId ${m.marketId}`);
         const pda = createProgramAddress([Buffer.from(SEED_RELAY_PDA), pubkeyBytes(k), Buffer.from([c.pdaBump])], cfg.relayPid);
         if (m.oracleAuth !== pda) throw guard(`relay ${k}: market ${c.market} oracleAuth ${m.oracleAuth} is not the relay PDA ${pda} (["frly", cfg, bump ${c.pdaBump}]): this cfg does not drive that market`);

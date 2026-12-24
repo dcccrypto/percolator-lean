@@ -112,3 +112,40 @@ test("tx helpers: setHaltIx matches feedrelay.ts (cfg W, guardian S, data [2,hal
   assert.equal(serializeTx(message, signers, {}).length, 1 + 64 + message.length);
 });
 void FakeRpc;
+
+// ---- the rewritten Core (coreRules "rewrite-v1"): the same tool finds the relays through the new market account
+import { rewriteWorld, PROGRAMS, DEX as RW_DEX, CORE as RW_CORE } from "./rewrite-world.mjs";
+function newWorld({ halt = 0, n = 3 } = {}) {
+  const w = rewriteWorld({ n }), rpc = w.rpc; rpc.genesis = GENESIS.devnet; rpc.sent = []; rpc.sims = [];
+  for (let i = 0; i < n; i++) w.put.relay(i, { guardian: G.pub, halt });
+  const call = rpc.call.bind(rpc);
+  rpc.call = async (method, params) => {
+    if (method === "getLatestBlockhash") return { value: { blockhash: b58encode(crypto.randomBytes(32)), lastValidBlockHeight: 1 } };
+    if (method === "simulateTransaction") { rpc.sims.push(params); return { context: { slot: Number(rpc.slot) }, value: { err: null, logs: ["Program log: ok"], unitsConsumed: 1234 } }; }
+    if (method === "sendTransaction") { rpc.sent.push(params); for (const m of w.ids.markets) rpc.accts.get(m.relay).data[7] = 1; return "SIG" + rpc.sent.length; }
+    if (method === "getSignatureStatuses") return { value: [{ confirmationStatus: "confirmed", err: null }] };
+    return call(method, params);
+  };
+  const mf = path.join(dir, `rw-${crypto.randomBytes(3).toString("hex")}.json`);
+  const write = (extra = {}) => fs.writeFileSync(mf, JSON.stringify({ schema: "percolator-lean-stack/1", coreRules: "rewrite-v1", genesisHash: GENESIS.devnet, dex: RW_DEX, programs: { percolator: { id: RW_CORE }, feed_relay: { id: PROGRAMS.feed_relay } }, ...extra }));
+  write();
+  return { ...w, mf, write, args: (extra) => ["--manifest", mf, "--rpc", "http://127.0.0.1:8899", "--cluster", "devnet", ...extra] };
+}
+test("rewrite-v1: --all halts every relay of the Dex and reads each one back", async () => {
+  const w = newWorld(), r = await run(w.args(["--all", "--send", "--keypair", G.file]), {}, { rpc: w.rpc });
+  assert.equal(r.code, 0, r.error ?? r.failed);
+  assert.deepEqual(r.out.find((o) => o.event === "plan").relays.map((x) => x.cfg).sort(), w.ids.markets.map((m) => m.relay).sort());
+  assert.equal(r.out.filter((o) => o.event === "verified").length, 3); assert.equal(w.rpc.sent.length, 1);
+});
+test("rewrite-v1: --market picks one relay, and the default sends nothing", async () => {
+  const w = newWorld(), m = w.ids.markets[1], r = await run(w.args(["--market", m.market]), {}, { rpc: w.rpc });
+  assert.equal(r.code, 0, r.error); assert.deepEqual(r.out.find((o) => o.event === "plan").relays.map((x) => x.cfg), [m.relay]); assert.equal(w.rpc.sent.length, 0);
+});
+test("rewrite-v1: a relay that does not drive its market is refused", async () => {
+  const w = newWorld(); w.put.market(0, { oracleAuth: key("somebody-else") });
+  const r = await run(w.args(["--all"]), {}, { rpc: w.rpc }); assert.equal(r.code, 3); assert.match(r.refused, /does not drive that market/);
+});
+test("rewrite-v1: a manifest without coreRules on the new Core halts nothing and says so", async () => {
+  const w = newWorld(); w.write({ coreRules: undefined });
+  const r = await run(w.args(["--all"]), {}, { rpc: w.rpc }); assert.notEqual(r.code, 0); assert.equal(w.rpc.sent.length, 0);
+});

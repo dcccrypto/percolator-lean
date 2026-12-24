@@ -84,6 +84,28 @@ Delivery rules (all in `alerts.mjs`, tested in `test/alerts.test.mjs`):
 | monitor | `MONITOR_UNPARSED_ACCOUNTS` | WARN: accounts matched a size/offset filter but did not parse (layout drift after a program upgrade) | on call | RB-9 (is the deployed program the one in the manifest?) |
 | monitor | (silence) | heartbeat stops: external dead man's switch fires | on call | Check the host, the cron/launchd job and `--heartbeat-file` |
 
+## The rewritten Core (manifest `coreRules: "rewrite-v1"`, code in `monitor/rewrite/`)
+
+The same five checks, another layout. The Dex holds no totals. What must hold (Core `Audit/Accounts.lean`, `VaultCovers` + `MoneyBooked`): the vault has at least the sum of every portfolio's `capital + totalLockedMm` and every market's `realizedPool + insurance + rewardAccrued + buffer`; unpaid gains are not owed. Compared to the atom. Only markets the keeper serves (launched through our Launcher, or in the manifest) are judged.
+
+The table above applies for the codes both rule sets use. `CONS_SUM`, `CONS_MARKET_SUM`, `CONS_CAPITAL_SUM` do not exist here (`CONS_VAULT_SHORT` is the sum). New or different:
+
+| code | severity and meaning | runbook |
+|---|---|---|
+| `CONS_VAULT_SHORT` | CRIT: the vault holds less than the accounts record (`delta` = how much) | RB-3 |
+| `CONS_VAULT_MOVING` | WARN: money moved during every reading, the sum was not compared (escalates as `CONS_NOT_CONFIRMED`) | RB-6 |
+| `CONS_LEG_MARKET`, `CONS_PORTFOLIO_LEGS`, `CONS_OI_IMBALANCE`, `CONS_OI_OVER_BASIS`, `CONS_MARKET_LIMITS`, `CONS_MARKET_PARTS` | CRIT: something Core keeps true of every account it wrote is not true | RB-3 |
+| `PRICE_NEVER_SET` | CRIT: a served market has no price at all | RB-2 |
+| `PRICE_UNSERVED_MARKET` | WARN: markets somebody else made, which the keeper does not serve, have no young price | none needed |
+| `STATE_MARKET_NOT_SERVED`, `STATE_MARKET_MISSING` | CRIT: a market of the manifest that the keeper will refuse, or that is not there | RB-9 |
+| `STATE_MAKER_BROKEN` / `STATE_MAKER_MARKET` | CRIT: the stack's PropAmm maker cannot quote / WARN: does not quote a manifest market | RB-9 |
+| `KEEPER_NOT_LIVE` | CRIT: the keeper's health file says it does not sign (dry mode) | RB-1 |
+| `KEEPER_BROKE_OPEN`, `KEEPER_TAKEOVER_OPEN` | WARN after `keeperOpenWarnSlots` (300), CRIT after `keeperOpenCritSlots` (750): a portfolio Core would let the keeper liquidate or take over is still open (takeovers in user markets stay WARN: the keeper caps them) | RB-1 |
+
+A pass is 10 RPC requests for any number of markets (20 when the program bytes are hashed again, once an hour): 1 genesis (+1 by the client), the Clock, 1 `getMultipleAccounts` (Dex and vault), 3 `getProgramAccounts` (Core, FeedRelay cfgs, Launcher records), 1 `getMultipleAccounts` per 100 price sources, 2 for integrity; +1 `getBalance` with a fee payer, +1 per extra vault reading when money moved. Run all five checks in one job: they share the reads.
+
+`tools/halt-relay.mjs` (RB-4) reads Markets in the old layout: it does NOT work on the rewritten Core yet.
+
 ## What the thresholds assume
 - Slots are ~400 ms. maxStaleness 600 slots = 4 min; 1500 slots = 10 min; 9000 slots = 1 h (the Core maximum).
 - A FeedRelay market is healthy while its oracle age stays under `holdSlots(maxStaleness)` (the relay "holds" until then when the price

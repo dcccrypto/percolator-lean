@@ -30,14 +30,16 @@ export function makeCtx({ rpc: rawRpc, cfg, opts = {}, state = {}, log = () => {
   const rec = (k, r) => { touched.add(k); if (r.endpoint !== undefined && !(slots.has(k) && r.slot !== null && r.slot !== undefined && BigInt(r.slot) >= slots.get(k))) endpoints.set(k, r.endpoint); note(k, r.slot); return r; };
   const j = (x) => JSON.stringify(x ?? {}, (_, v) => (typeof v === "bigint" ? v.toString() : v));
   const sup = (o) => { const { supersede, ...rest } = o ?? {}; return [!!supersede, rest]; };
+  // minContextSlot differs on every pass and is not part of WHAT is read: a key that carried it would be new every time (no never-goes-back rule, and a state file that grows for ever)
+  const what = ({ minContextSlot: _m, ...rest }) => j(rest);
   // The view is an ALLOW-LIST: the four recording readers, and the read-only properties of the client a check or the runner needs (VIEW_PASS). Every other
   // property (`_call`, `_post`, `fetch`, `urls`, `allow`, any raw method added later) throws, so a check cannot read chain state around the recording.
   const view = new Proxy(rawRpc, {
     get(t, p) {
       switch (p) {
         case "getAccount": return async (k, o0) => { const [s, o] = sup(o0); const key = `a:${k}:${j(o)}`; if (s) forget(key); return rec(key, await t.getAccount(k, o)); };
-        case "getMultiple": return async (keys, o0) => { const [s, o] = sup(o0); const key = `rd:getMultipleAccounts:${keys.join(",")}:${j(o)}`; if (s) forget(key); return rec(key, await t.getMultiple(keys, o)); };
-        case "getProgramAccounts": return async (pid, o0) => { const [s, o] = sup(o0); const key = `rd:getProgramAccounts:${pid}:${j(o)}`; if (s) forget(key); return rec(key, await t.getProgramAccounts(pid, o)); };
+        case "getMultiple": return async (keys, o0) => { const [s, o] = sup(o0); const key = `rd:getMultipleAccounts:${keys.join(",")}:${what(o)}`; if (s) forget(key); return rec(key, await t.getMultiple(keys, o)); };
+        case "getProgramAccounts": return async (pid, o0) => { const [s, o] = sup(o0); const key = `rd:getProgramAccounts:${pid}:${what(o)}`; if (s) forget(key); return rec(key, await t.getProgramAccounts(pid, o)); };
         case "read": return async (method, params) => { const r = await t.read(method, params); if (!r.slotless) rec(`rd:${method}:${j(params)}`, r); return r; };
         case "call": return () => { throw new Error("a check cannot use rpc.call (raw, no slot): read chain state through ctx.rpc.read / getAccount / getMultiple / getProgramAccounts so the slot is recorded"); };
         case "getClock": return () => { throw new Error("a check reads the Clock through ctx.clock() (the reference every other read is compared with)"); };
@@ -48,8 +50,16 @@ export function makeCtx({ rpc: rawRpc, cfg, opts = {}, state = {}, log = () => {
       }
     },
   });
+  // one read shared by several checks: whoever uses it has "touched" every account read that made it, so the stale-read rule judges each of those checks
+  const groups = new Map();
+  const shared = async (name, load) => {
+    if (!groups.has(name)) groups.set(name, (async () => { const before = new Set(touched); const value = await load(); return { value, keys: [...touched].filter((k) => !before.has(k)) }; })());
+    const { value, keys } = await groups.get(name);
+    for (const k of keys) touched.add(k);
+    return value;
+  };
   const ctx = {
-    rpc: view, cfg, opts, state, log, skipped, th: cfg.thresholds,
+    rpc: view, cfg, opts, state, log, skipped, th: cfg.thresholds, shared,
     slots, touched, noSlot, endpoints,
     /** record a read the check made itself (not through a memoised getter) */
     observe: (k, slot) => { touched.add(k); if (slot !== undefined && slot !== null) note(k, slot); }, // (null = nothing was read, e.g. no ProgramData to fetch)
