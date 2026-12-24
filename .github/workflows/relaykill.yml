@@ -12,18 +12,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with: { path: w }
       - uses: actions/checkout@v4
-        with: { ref: 03db7a8b77b8b071990f5621942f554fce2c410c, path: src }
+        with: { ref: 8aca5d708d02b78ac1f2c58ea96bc8b2b84c3939, path: src }
       - run: |
-          mkdir dl && gh run download 51568898621 -R "$GITHUB_REPOSITORY" -D dl
+          for r in 51568898621 51575985672; do mkdir -p dl/$r && gh run download $r -R "$GITHUB_REPOSITORY" -D dl/$r; done
           find "$PWD/dl" -name 'mk_*.so' | sort > all.txt; wc -l all.txt
-          awk 'NR % 12 == ${{ matrix.part }}' all.txt > mine.txt; sha256sum src/companions/tools/scenario-harness/elfs/feed_relay.so src/companions/tools/scenario-harness/tests/relay_funding_units.rs src/companions/tools/scenario-harness/tests/funding_spacing_limits.rs | sed 's/^/BASE /'
+          awk 'NR % 14 == ${{ matrix.part }}' all.txt > mine.txt; sha256sum src/companions/tools/scenario-harness/elfs/feed_relay.so src/companions/tools/scenario-harness/tests/relay_funding_units.rs src/companions/tools/scenario-harness/tests/funding_spacing_limits.rs | sed 's/^/BASE /'
       - working-directory: src/companions/tools/scenario-harness
         run: |
           cargo test --release --locked --test relay_funding_units --test funding_spacing_limits --no-run 2> build.txt; tail -3 build.txt
