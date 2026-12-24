@@ -1,0 +1,388 @@
+{
+ "elfs": {
+  "percolator": "889a3327d78bde5fda4e2f08abfb36f994b93f9999133c42616e748fe20f8ee0",
+  "propamm": "034f6545c924ad90d0b814487cdcbaf87975618d6d8ba8273e7c760cee81ca65",
+  "oracle_adapter": "51208560e6885952cf21046446ed3ea68bff462ad888ee1e8c9c1e94d367587e",
+  "insurance_module": "9c4d01fa3585b64f334c6bffa59105fbedf78e4e9278c44e01e4fc8e405a7cdb",
+  "reward_module": "93d033e7fd219c386f15534156644795fe4ffd83cf1fd1fdee65f585dfcc866c",
+  "launcher": "338149ef6ae78859ad1a66946b27140dd025fa1a45fab8b666af4c77da0525bd",
+  "feed_relay": "74c50cd7fd43f823f314ee217afcd356fe15fb512a0d7599ba9781512a427dd5",
+  "buffer_tranche": "168e8fd9fb6ec4215b94f25d5cd234d3da916bf1337c6187ccb4388c541b6c45",
+  "position_custody": "dffeea7b28ba92528250a4782d193bec606e98ae43566dfd1551a004d7d293cd",
+  "risk_controller": "ee72baa9d763356484afb94847735e85a29f53dba0489983f8cace5c286e1049",
+  "long_tail_vault": "bf705e594e6cf68a431bc7847990706eab985dd49bd12cee4cd21b77fb7f5eda"
+ },
+ "actions": {
+  "create market": {
+   "cuMedian": 1065,
+   "cuWorst": 1065,
+   "bytesWorst": 704,
+   "sigs": 2,
+   "accounts": 8
+  },
+  "price post (UpdateOracle)": {
+   "cuMedian": 878,
+   "cuWorst": 878,
+   "bytesWorst": 261,
+   "sigs": 1,
+   "accounts": 4
+  },
+  "set up maker (PropAmm init + matcher)": {
+   "cuMedian": 1394,
+   "cuWorst": 1394,
+   "bytesWorst": 559,
+   "sigs": 2,
+   "accounts": 7
+  },
+  "create trading account": {
+   "cuMedian": 1477,
+   "cuWorst": 1477,
+   "bytesWorst": 430,
+   "sigs": 2,
+   "accounts": 6
+  },
+  "deposit": {
+   "cuMedian": 2076,
+   "cuWorst": 2076,
+   "bytesWorst": 417,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "open position": {
+   "cuMedian": 32259,
+   "cuWorst": 44672,
+   "bytesWorst": 844,
+   "sigs": 1,
+   "accounts": 17
+  },
+  "refresh, 1 market": {
+   "cuMedian": 2597,
+   "cuWorst": 2597,
+   "bytesWorst": 309,
+   "sigs": 1,
+   "accounts": 6
+  },
+  "refresh, 2 markets": {
+   "cuMedian": 4231,
+   "cuWorst": 4231,
+   "bytesWorst": 342,
+   "sigs": 1,
+   "accounts": 7
+  },
+  "refresh, 4 markets": {
+   "cuMedian": 8011,
+   "cuWorst": 8011,
+   "bytesWorst": 408,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "refresh, 8 markets": {
+   "cuMedian": 15531,
+   "cuWorst": 15531,
+   "bytesWorst": 540,
+   "sigs": 1,
+   "accounts": 13
+  },
+  "withdraw": {
+   "cuMedian": 3900,
+   "cuWorst": 20966,
+   "bytesWorst": 695,
+   "sigs": 1,
+   "accounts": 17
+  },
+  "create account + deposit (one tx)": {
+   "cuMedian": 3403,
+   "cuWorst": 3403,
+   "bytesWorst": 577,
+   "sigs": 2,
+   "accounts": 10
+  },
+  "partial close": {
+   "cuMedian": 38320,
+   "cuWorst": 46207,
+   "bytesWorst": 845,
+   "sigs": 1,
+   "accounts": 17
+  },
+  "close position": {
+   "cuMedian": 38129,
+   "cuWorst": 45764,
+   "bytesWorst": 845,
+   "sigs": 1,
+   "accounts": 17
+  },
+  "take over": {
+   "cuMedian": 14051,
+   "cuWorst": 18514,
+   "bytesWorst": 484,
+   "sigs": 1,
+   "accounts": 10
+  },
+  "close broken account (Liquidate)": {
+   "cuMedian": 5719,
+   "cuWorst": 8489,
+   "bytesWorst": 408,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "deposit insurance": {
+   "cuMedian": 2080,
+   "cuWorst": 2080,
+   "bytesWorst": 417,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "deposit buffer": {
+   "cuMedian": 2094,
+   "cuWorst": 2094,
+   "bytesWorst": 417,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "claim trading fees (ClaimReward)": {
+   "cuMedian": 2207,
+   "cuWorst": 2207,
+   "bytesWorst": 417,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "start wind-down": {
+   "cuMedian": 538,
+   "cuWorst": 538,
+   "bytesWorst": 243,
+   "sigs": 1,
+   "accounts": 4
+  },
+  "clear dead leg": {
+   "cuMedian": 918,
+   "cuWorst": 922,
+   "bytesWorst": 276,
+   "sigs": 1,
+   "accounts": 5
+  },
+  "resolve market": {
+   "cuMedian": 688,
+   "cuWorst": 688,
+   "bytesWorst": 243,
+   "sigs": 1,
+   "accounts": 4
+  },
+  "close trading account": {
+   "cuMedian": 621,
+   "cuWorst": 621,
+   "bytesWorst": 244,
+   "sigs": 1,
+   "accounts": 4
+  },
+  "withdraw insurance": {
+   "cuMedian": 2196,
+   "cuWorst": 2196,
+   "bytesWorst": 417,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "withdraw buffer": {
+   "cuMedian": 2210,
+   "cuWorst": 2210,
+   "bytesWorst": 417,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "close market": {
+   "cuMedian": 611,
+   "cuWorst": 611,
+   "bytesWorst": 244,
+   "sigs": 1,
+   "accounts": 4
+  },
+  "launch step 1: market + record (Launcher.LaunchMarket)": {
+   "cuMedian": 13272,
+   "cuWorst": 19272,
+   "bytesWorst": 925,
+   "sigs": 3,
+   "accounts": 12
+  },
+  "launch step 2: relay + buffer pool (FeedRelay.InitRelay, InsuranceModule.InitPool)": {
+   "cuMedian": 9915,
+   "cuWorst": 15915,
+   "bytesWorst": 811,
+   "sigs": 2,
+   "accounts": 14
+  },
+  "launch step 3: first price (FeedRelay.Crank)": {
+   "cuMedian": 3917,
+   "cuWorst": 3917,
+   "bytesWorst": 408,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "launch step 4: activate (Launcher.Activate)": {
+   "cuMedian": 2852,
+   "cuWorst": 2852,
+   "bytesWorst": 443,
+   "sigs": 1,
+   "accounts": 10
+  },
+  "one-press launch (creator path, 4 transactions)": {
+   "cuMedian": 32956,
+   "cuWorst": 40456,
+   "bytesWorst": 2587,
+   "sigs": 7,
+   "accounts": 14
+  },
+  "experiment: launch steps 3 + 4 in one transaction (Crank, Activate)": {
+   "cuMedian": 6619,
+   "cuWorst": 6619,
+   "bytesWorst": 581,
+   "sigs": 1,
+   "accounts": 14
+  },
+  "experiment: one-press launch in 3 transactions": {
+   "cuMedian": 35806,
+   "cuWorst": 35806,
+   "bytesWorst": 2317,
+   "sigs": 6,
+   "accounts": 14
+  },
+  "crank one market (FeedRelay)": {
+   "cuMedian": 4000,
+   "cuWorst": 4006,
+   "bytesWorst": 408,
+   "sigs": 1,
+   "accounts": 9
+  },
+  "experiment: crank 2 markets in one transaction": {
+   "cuMedian": 7852,
+   "cuWorst": 7852,
+   "bytesWorst": 546,
+   "sigs": 1,
+   "accounts": 13
+  },
+  "experiment: crank 3 markets in one transaction": {
+   "cuMedian": 11714,
+   "cuWorst": 11714,
+   "bytesWorst": 684,
+   "sigs": 1,
+   "accounts": 17
+  },
+  "distribute fees (Launcher.Distribute)": {
+   "cuMedian": 14763,
+   "cuWorst": 14763,
+   "bytesWorst": 606,
+   "sigs": 1,
+   "accounts": 15
+  },
+  "tranche: create (InitTranche)": {
+   "cuMedian": 9021,
+   "cuWorst": 9021,
+   "bytesWorst": 1101,
+   "sigs": 3,
+   "accounts": 21
+  },
+  "tranche: junior deposit": {
+   "cuMedian": 9922,
+   "cuWorst": 10288,
+   "bytesWorst": 712,
+   "sigs": 2,
+   "accounts": 16
+  },
+  "tranche: staker deposit (new receipt)": {
+   "cuMedian": 10888,
+   "cuWorst": 10888,
+   "bytesWorst": 850,
+   "sigs": 2,
+   "accounts": 18
+  },
+  "tranche: staker deposit (existing receipt)": {
+   "cuMedian": 10583,
+   "cuWorst": 10583,
+   "bytesWorst": 697,
+   "sigs": 1,
+   "accounts": 17
+  },
+  "tranche: sync": {
+   "cuMedian": 1488,
+   "cuWorst": 1488,
+   "bytesWorst": 342,
+   "sigs": 1,
+   "accounts": 7
+  },
+  "tranche: request exit": {
+   "cuMedian": 1954,
+   "cuWorst": 1954,
+   "bytesWorst": 384,
+   "sigs": 1,
+   "accounts": 8
+  },
+  "tranche: finish exit (CompleteExit)": {
+   "cuMedian": 13223,
+   "cuWorst": 13223,
+   "bytesWorst": 673,
+   "sigs": 1,
+   "accounts": 17
+  },
+  "tranche: close receipt": {
+   "cuMedian": 432,
+   "cuWorst": 432,
+   "bytesWorst": 244,
+   "sigs": 1,
+   "accounts": 4
+  },
+  "tranche: junior release notice": {
+   "cuMedian": 666,
+   "cuWorst": 666,
+   "bytesWorst": 252,
+   "sigs": 1,
+   "accounts": 4
+  },
+  "tranche: junior release (JuniorWithdraw)": {
+   "cuMedian": 13466,
+   "cuWorst": 13466,
+   "bytesWorst": 648,
+   "sigs": 1,
+   "accounts": 16
+  },
+  "custody wrap, step 1 of 2: record + NFT mint + NFT account": {
+   "cuMedian": 1050,
+   "cuWorst": 1050,
+   "bytesWorst": 806,
+   "sigs": 4,
+   "accounts": 7
+  },
+  "custody wrap, step 2 of 2: trading account + Open": {
+   "cuMedian": 9807,
+   "cuWorst": 9807,
+   "bytesWorst": 726,
+   "sigs": 3,
+   "accounts": 13
+  },
+  "custody wrap (2 transactions)": {
+   "cuMedian": 10857,
+   "cuWorst": 10857,
+   "bytesWorst": 1532,
+   "sigs": 7,
+   "accounts": 13
+  },
+  "custody trade (two signers)": {
+   "cuMedian": 10913,
+   "cuWorst": 12994,
+   "bytesWorst": 605,
+   "sigs": 2,
+   "accounts": 12
+  },
+  "custody withdraw": {
+   "cuMedian": 5099,
+   "cuWorst": 5099,
+   "bytesWorst": 549,
+   "sigs": 1,
+   "accounts": 13
+  },
+  "custody unwrap (Close)": {
+   "cuMedian": 7864,
+   "cuWorst": 7864,
+   "bytesWorst": 475,
+   "sigs": 1,
+   "accounts": 11
+  }
+ }
+}
