@@ -31,7 +31,7 @@ A new sender on the old Core is refused with 104 only at odd `maxMoveBps`, one s
 
 **Before the upgrade, check every live market with open positions:** `mark * maxMoveBps` in price units.
 - 20,000 or more: moves in every slot. At 5 bps that is $0.004. Steps are whole price units, so cranking every slot is still slower where the full step is a small odd number: 67% of full speed at 3 units ($0.006), 80% at 5 ($0.01), 91% at 11 ($0.022).
-- 10,000 to 19,999: moves every second slot.
+- 10,000 to 19,999: moves every second slot (at 1 bps in every slot: there is no half step).
 - Below 10,000 ($0.002 at 5 bps): the mark cannot move while positions are open, before and after this fix. Do not list a market below 20,000; the launcher refuses one.
 
 **What a crank does at a very low price, before and after** (5 bps, positions open, feed elsewhere, `maxStaleness` 300; `core_stuck_mark_refusal.rs` runs every row on the shipped programs):
@@ -49,12 +49,18 @@ A new sender on the old Core is refused with 104 only at odd `maxMoveBps`, one s
 "Confirmed" renews the update slot at the same mark. "Refused" (104) and "held" do not. At `maxStaleness` 1 the adapter refuses nothing. An empty market takes the feed price at once at every mark.
 
 **What follows for a market**
-- **At 1,999 anyone can start the wind-down after `maxStaleness`**, whoever holds the last position. This is the exit for holders whose market fell through the floor: closing and withdrawing work before, during and after.
-  It also ends a market that was **empty** there: an outsider can wait until the feed of an empty market prints exactly that price and open a tiny position between two own accounts. They get their deposit back; nobody loses funds.
-  At every other price a tiny position cannot end an empty market.
+- **At 1,999 anyone can start the wind-down after `maxStaleness`**, whoever holds the last position. This is the exit for holders whose market fell through the floor: closing and withdrawing work before, during and after (the exit of vault depositors there was read in the code, not run).
+- **An outsider can end an empty market** through the same door, with a tiny position between two own accounts, in two ways. Nobody loses funds; the outsider gets the deposit back, less one unit in one measured run.
+  1. Open it when the feed of the empty market prints exactly 1,999.
+  2. Open it at any working price. The position stops the mark from following the feed at once, so if the feed later falls below the floor, the mark walks down and stops at 1,999.
+     Measured (5 bps, `maxStaleness` 300, a crank in every slot, feed at 999): opened at 2,100 the wind-down starts in slot 503, opened at 4,000 in slot 4,302, on the adapter and on the relay. Without the position the market follows the feed to 999 and lives.
+  A tiny position opened below 1,999 does not end the market while a keeper confirms the mark in time.
 - **Keepers need one slot of margin.** Where a crank one slot after an update is refused or held, a keeper that cranks exactly every `maxStaleness` slots can miss: one crank by an outsider in the slot before makes the keeper's crank do nothing,
-  and the market is stale before the next one. New on the adapter from 1,999 to 3,999 and on the relay at 1,999 and lower; the relay already did this from 2,000 to 3,999, and at 4,000 it no longer does. A keeper one slot faster is safe. The launcher asks for a `maxStaleness` of at least 300; Core and `InitRelay` accept 2, where one missed slot is enough.
-- **Smoothing** (`ewmaAlphaBps` 1 to 9,999) at 1,999: a feed that comes back to the mark does not help. A refused crank also undoes the update of the stored average, so cranks stay refused until the wind-down. Without smoothing they land again.
+  and the market is stale before the next one. New on the adapter from 1,999 to 3,999 and on the relay at 1,999 and lower; the relay already did this from 2,000 to 3,999.
+  On the **relay** this can happen at any price when the source is close to the mark, through its older hold gate: with `maxStaleness` 10 and a keeper every 10 slots the market ended at slot 20 at 4,000 units with the source 1 or 2 units above the mark, and at $1 and $100 with the source 3 bp above it. With the source far away (4 times the mark) 4,000 no longer ends.
+  A keeper one slot faster (every 9) kept the market alive in every one of these runs, except at 1,999 with the source elsewhere, where no crank helps. The launcher asks for a `maxStaleness` of at least 300; Core and `InitRelay` accept 2, where one missed slot is enough.
+- **Smoothing** (`ewmaAlphaBps` 1 to 9,999) at 1,999: after a **crash**, a feed that comes back to the mark does not help. A refused crank also undoes the update of the stored average, so cranks stay refused until the wind-down (feed 1,000, then 1,999: 0 of 20 cranks land at 1% and at 50%).
+  After a **slow fall** the stored average is already at the mark and the cranks land again (feed 1,998, then 1,999: 20 of 20 at 1%, 10%, 50% and 90%), so the wind-down does not open. Without smoothing they land in both cases.
 
 **Bundles.** `[crank, liquidate]` or `[crank, close]` in one transaction now fails as a whole if the crank is refused (adapter: one slot after an update with a half step of 0; both: at the first frozen price).
 The liquidation or close alone works. Clients that put a crank first need a retry without it (`buildAtomicBundle` in the SDK).
