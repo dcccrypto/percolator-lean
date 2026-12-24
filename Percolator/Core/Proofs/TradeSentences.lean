@@ -1918,24 +1918,8 @@ theorem poolFunds_toNat {t : Impl.Settle.Terms} {p : Impl.Settle.Pool} {money : 
 theorem credit_share {old : Rec.Market} {m' : Book} {u c : UInt64}
     (h : (Impl.Settle.credit (termsOf old).toTerms m'.pool u).eval = .ok c) :
     c.toNat = share (marketWith old m') u.toNat (marketWith old m').totalPosPnl.toNat := by
-  have h' := h
-  simp only [Impl.Settle.credit, Scalar.eval_ok_bind] at h'
-  obtain ⟨money, hm, -⟩ := h'
-  obtain ⟨c', hc, value⟩ := Proofs.CreditSafe.credit_works (u := u) hm (poolFunds_toNat hm)
-  rw [h] at hc
-  rw [Except.ok.inj hc, value]
-  have funds_ : Proofs.CreditSafe.fundsNat (termsOf old).toTerms m'.pool = funds (marketWith old m') := by
-    unfold Proofs.CreditSafe.fundsNat funds Positions.most termsOf marketWith
-    dsimp only
-    rw [UInt16.toNat_toUInt64]
-    rfl
-  rw [funds_]
-  unfold share Proofs.CreditSafe.shareNat
-  have active : (termsOf old).toTerms.active = true ↔ (marketWith old m').status = STATUS_ACTIVE := beq_iff_eq
-  by_cases on : (marketWith old m').status = STATUS_ACTIVE
-  · rw [ite_eq_left (active.mpr on), ite_eq_left on]
-    rfl
-  · rw [ite_eq_right (fun h => on (active.mp h)), ite_eq_right on]
+  rw [← Except.ok.inj (show (Except.ok 0 : Except _ UInt64) = .ok c from h)]
+  rfl
 
 open Classical in
 /-- What the calculation did to one of the two traders: the purse, the check, and one line per fill. -/

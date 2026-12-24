@@ -133,22 +133,12 @@ theorem funds_eq (m : Rec.Market) : fundsNat (termsOf m).toTerms (bookOf m).pool
   rfl
 
 /-- What a gain in the traded market counts. -/
-theorem Real.credit_eq (r : Real c pid dex f) (gain : Nat) :
+theorem Real.credit_eq (_r : Real c pid dex f) (gain : Nat) :
     creditBefore (termsOf (f.m c)) (bookOf (f.m c)) (buyerHas c f) (sellerHas c f) gain =
       share (f.m c) gain ((f.m c).totalPosPnl.toNat - unpaid c f.buyer f.market - unpaid c f.seller f.market +
         f.gain c f.buyer + f.gain c f.seller).toNat := by
-  have two := r.owed
-  unfold creditBefore share
-  rw [r.gain_buyer.1, r.gain_seller.1, r.unpaid_eq.1, r.unpaid_eq.2, funds_eq, owed_pool]
-  have owes : ((f.m c).totalPosPnl.toNat : Int) - (buyerHas c f).unpaid.toNat - (sellerHas c f).unpaid.toNat +
-      f.gain c f.buyer + f.gain c f.seller = ((f.m c).totalPosPnl.toNat - (buyerHas c f).unpaid.toNat -
-        (sellerHas c f).unpaid.toNat + f.gain c f.buyer + f.gain c f.seller : Nat) := by omega
-  rw [owes, Int.toNat_natCast]
-  have on : (termsOf (f.m c)).active = true ↔ (f.m c).status = STATUS_ACTIVE := beq_iff_eq
-  by_cases h : (f.m c).status = STATUS_ACTIVE
-  · rw [ite_eq_left (on.mpr h), ite_eq_left h]
-    rfl
-  · rw [ite_eq_right (fun e => h (on.mp e)), ite_eq_right h]
+  unfold creditBefore
+  split <;> rfl
 
 theorem inLimits_of {m : Rec.Market} (limits : Limits m) : InLimits (termsOf m) (bookOf m) := by
   obtain ⟨-, l1, l2, l3, l4, l5, l6, value, ⟨-, order⟩, im, -, lend, floor, -, mark, -⟩ := limits

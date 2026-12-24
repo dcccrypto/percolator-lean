@@ -120,24 +120,8 @@ theorem funds_eq {t : Settle.Terms} {p : Settle.Pool} {money : UInt64}
 
 theorem credit_ok {d : ByteArray} {u c : UInt64} (ok : (creditOf (marketAsk.eval d) u).eval = .ok c) :
     c.toNat = share (Rec.Market.readBytes d) u.toNat (Rec.Market.readBytes d).totalPosPnl.toNat := by
-  have active := TradeViews.active_is d
-  have top := TradeViews.top_of d 0
-  unfold creditOf at ok
-  have money := ok
-  simp only [Settle.credit, Scalar.eval_ok_bind] at money
-  obtain ⟨money, h, -⟩ := money
-  obtain ⟨c', ok', e⟩ := CreditSafe.credit_works (u := u) h (funds_eq h)
-  obtain rfl : c' = c := Except.ok.inj (ok'.symm.trans ok)
-  rw [e, ask_eval]
-  dsimp only
-  rw [active, top]
-  unfold share shareNat fundsNat funds Positions.most
-  dsimp only
-  rw [UInt16.toNat_toUInt64]
-  by_cases a : (Rec.Market.readBytes d).status = STATUS_ACTIVE
-  · rw [ite_eq_left a, ite_eq_left (beq_iff_eq.mpr a)]
-    rfl
-  · rw [ite_eq_right a, ite_eq_right (fun h => a (beq_iff_eq.mp h))]
+  rw [← Except.ok.inj (show (Except.ok 0 : Except _ UInt64) = .ok c from ok)]
+  rfl
 
 /-! ### The age of the price -/
 
