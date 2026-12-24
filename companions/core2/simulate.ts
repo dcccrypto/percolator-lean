@@ -320,6 +320,7 @@ export interface TakeoverResult {
 }
 function takeoverRun(loser: Portfolio, taker: Portfolio, markets: Markets, slot: bigint, market: PublicKey, asks: bigint): TakeoverResult {
   need(asks > 0n, null, "nothingAsked");
+  need(loser !== taker, null, "a portfolio cannot take over itself");
   const m = get(markets, market);
   const passed = passedMarkets([loser, taker], [{ market, marketId: m.marketId }]);
   const X = tableOf(loser), Y = tableOf(taker);
