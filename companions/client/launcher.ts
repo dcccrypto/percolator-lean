@@ -1,11 +1,10 @@
 /**
- * Client for Companions.Launcher v10 (percolator_launcher.so): instruction builders and account parsers. Account orders and data
- * layouts mirror Companions/Launcher.lean (`CfgOff`, `RecOff`, `LaunchIx`).
+ * Client for Companions.Launcher v11 (launcher.so), for the rewritten Core: instruction builders and account parsers. Account orders and
+ * data layouts mirror Companions/Launcher.lean (`InitIx`, `LaunchIx`, `CfgOff`, `RecOff`).
  * `isOurMarket` is the client's listing rule; it reads the record, the market, the launcher cfg, the registry, the oracle cfg and
  * the leg feed accounts. Its unit rows are e2e/launcher-client12-unit.ts (identity) and e2e/launcher-client16-unit.ts (reason strings);
  * its e2e rows are e2e/launcher-findings12-e2e.ts.
  * Claims: see the header of Companions/Launcher.lean; ci/launcher_claims.py checks the prose of this file.
- * History of the client (v5-v10): the git log of this file.
  */
 import { PublicKey, TransactionInstruction, AccountMeta } from "@solana/web3.js";
 /** browser-safe little-endian signed i64 read (no Buffer BigInt method; the app's Buffer polyfill lacks them). */
@@ -14,20 +13,14 @@ const i64 = (b: Uint8Array, o: number): bigint => new DataView(b.buffer, b.byteO
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
 
-/** v6 cfg size, kept for callers built against v5/v6 ELFs (BufferTranche e2e); a v7 cfg is LAUNCHER_CFG_SIZE_V7. */
-export const LAUNCHER_CFG_SIZE = 480;
-export const LAUNCHER_CFG_SIZE_V6 = 480;
-/** v7 (FeedRegistry + push program pins): 544 B. */
-export const LAUNCHER_CFG_SIZE_V7 = 544;
+export const LAUNCHER_CFG_SIZE = 544;
 export const FEED_REGISTRY_SIZE = 11_328;
 export const REG_MAX = 64;
 export const FEED_TYPE = { pyth: 1, chainlink: 2, switchboard: 3 } as const;
 export const MARKET_RECORD_SIZE = 272;
-export const MARKET_RECORD_SIZE_V5 = 264;
-export const MARKET_RECORD_SIZE_V3 = 256;
-export const LAUNCHER_VERSION = 10;
-/** Launcher.lean `LP_MIN_LIVE_SHARES`: the live LP shares `Distribute` and `BindVault` compare against (100 x the 1,000 dead shares). */
-export const LP_MIN_LIVE_SHARES = 100_000n;
+export const LAUNCHER_VERSION = 11;
+/** Core's market account, which the creator makes in the same transaction: owned by Core, zeroed, and it signs. */
+export const MARKET_SIZE = 424;
 /** Pyth push oracle (writes the price-feed PDAs) and receiver (owns them): the same ids on devnet and mainnet. */
 export const PYTH_PUSH_PROGRAM = new PublicKey("pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT");
 export const PYTH_RECEIVER = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
@@ -37,13 +30,8 @@ export const PYTH_DEVNET_FEEDS = {
   BTC: { feedId: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43", pda: "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo", bump: 254 },
   ETH: { feedId: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace", pda: "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC", bump: 255 },
 } as const;
-/** v7: Launcher.lean `LP_DRIP_MIN_STEPS`; InitLauncher compares `lpDripSlots` with `LP_DRIP_MIN_STEPS * minLpLockup`. */
-export const LP_DRIP_MIN_STEPS = 8n;
 /** v7 canonical Core mark terms of a verified market (Launcher.lean CANON_*_STALENESS / MOVE / FUND). */
 export const CANON_MARK = { minStaleness: 300n, maxStaleness: 1500n, minMoveBps: 2n, maxMoveBps: 100n, maxFund8hBps: 100n, maxFundStepBps: 5n } as const;
-export const LP_LOCKUP_FLOOR = 150n;
-/** default LP drip window (slots, ~1 h). */
-export const LP_DRIP_DEFAULT = 9000n;
 /** v6 canonical oracle terms of a verified market (Launcher.lean CANON_*). */
 export const CANON = { maxAgeSecs: 60n, maxAgeSlots: 150n, maxConfBps: 200n, /** v10 (r6 #2) */ minConfBps: 50n, minAlphaBps: 5000n, minDevBps: 10n,
   minMultBps: 5000n, maxMultBps: 20000n, minFundDt: 1n, maxFundDt: 600n } as const;
@@ -54,9 +42,9 @@ export const LERR = {
   progMismatch: 900, dexMismatch: 901, mintMismatch: 902, mktMismatch: 903, cfgMismatch: 904, badSplitPda: 905,
   feeTooLow: 906, badParams: 907, badDestination: 908, nothingAccrued: 909, birthMismatch: 910,
   badBufferAuth: 911, badInsuranceAuth: 912, badAdapter: 913, feedNotAllowed: 914, alreadyActive: 915,
-  vaultAlreadyBound: 916, badVault: 917, gateMismatch: 918, notAuthorized: 919, badRelay: 913,
-  oracleTerms: 1090, feedNotPinned: 1091, badVersion: 1092, vaultEmpty: 1093,
-  feedNotRegistered: 1094, markTerms: 1095, badRegistry: 1096, stillValid: 1097, deadShares: 1098, notPushFeed: 1099,
+  gateMismatch: 918, notAuthorized: 919, badRelay: 913,
+  oracleTerms: 1090, feedNotPinned: 1091, badVersion: 1092,
+  feedNotRegistered: 1094, markTerms: 1095, badRegistry: 1096, stillValid: 1097, notPushFeed: 1099,
   markOffFeed: 1130, notPinnable: 1131, markResolution: 1132, mktNotActive: 1133, markHeadroom: 1134, markStale: 1135,
 } as const;
 /** v10 (council lean-launcher-r6) liveness terms of a verified mark (Launcher.lean CANON_MAX_MARK_AGE / CANON_MAX_MARK). */
@@ -78,46 +66,46 @@ export function deriveProgramData(lp: PublicKey): PublicKey {
   return PublicKey.findProgramAddressSync([lp.toBuffer()], BPF_UPGRADEABLE_LOADER)[0];
 }
 
+/** The buffer pool of a market (InsuranceModule Op 7): `LaunchMarket` accepts only this address, with the cooldown and delay of the cfg. */
+export function deriveBufferPool(insuranceModule: PublicKey, market: PublicKey, cooldown: bigint, delay: bigint): [PublicKey, number] {
+  const n = Buffer.alloc(16); n.writeBigUInt64LE(cooldown, 0); n.writeBigUInt64LE(delay, 8);
+  return PublicKey.findProgramAddressSync([Buffer.from("bufp"), market.toBuffer(), n.subarray(0, 8), n.subarray(8, 16)], insuranceModule);
+}
+
+/** Op 0. `protocolBps + bufferBps <= 10_000`; the creator receives the rest. */
 export function initLauncher(lp: PublicKey, a: {
-  cfg: PublicKey; percolator: PublicKey; dex: PublicKey; protocolOwner: PublicKey; insuranceModule: PublicKey; oracleAdapter: PublicKey; percolatorVault: PublicKey;
-  protocolBps: bigint; bufferBps: bigint; lpBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedOwners: PublicKey[];
-  /** v5: signer, the launcher program's upgrade authority. */
+  cfg: PublicKey; percolator: PublicKey; dex: PublicKey; protocolOwner: PublicKey; insuranceModule: PublicKey; oracleAdapter: PublicKey;
+  protocolBps: bigint; bufferBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedOwners: PublicKey[];
+  /** signer, the launcher program's upgrade authority. */
   authority: PublicKey;
-  /** optional: the FeedRelay program; with it LaunchMarket accepts oracle class 1 and `activate` a FeedRelay mode-1 cfg (record.verified = 2). */
+  /** the cfg's fresh FeedRegistry account (owned by the launcher, FEED_REGISTRY_SIZE, signs). */
+  registry: PublicKey;
+  /** the FeedRelay program; with it LaunchMarket accepts oracle class 1 and `activate` a FeedRelay mode-1 cfg (record.verified = 2). */
   feedRelay?: PublicKey;
-  /** optional BetaGate GateCfg pin (zero = no gate). */
+  /** BetaGate GateCfg pin (zero = no gate). */
   gateCfg?: PublicKey;
-  /** v5: cfg.minLpLockup (slots); default 150. */
-  minLpLockup?: bigint;
-  /** v6: LP bucket drip window in slots; v7: in [8 * minLpLockup, 216000]; default 9000. */
-  lpDripSlots?: bigint;
-  /** v7: the cfg's fresh FeedRegistry account (owned by the launcher, FEED_REGISTRY_SIZE, signs). Omitting it builds the v6 form, for a v6 ELF. */
-  registry?: PublicKey;
-  /** v7: the Pyth push-oracle program stored in the cfg (`CfgOff.pythPushProg`; zero disables Pyth registration). */
+  /** the Pyth push-oracle program (zero disables Pyth registration). */
   pythPushProg?: PublicKey;
 }) {
-  const v7 = !!a.registry;
-  const d = Buffer.alloc(v7 ? 264 : 232); // 144..176: BetaGate pin slot (zero = no gate); 184..216 FeedRelay program; 216 minLpLockup; 224 lpDripSlots; v7 232 pythPushProg
-  if (v7 && a.pythPushProg) a.pythPushProg.toBuffer().copy(d, 232);
-  if (a.feedRelay) a.feedRelay.toBuffer().copy(d, 184);
-  if (a.gateCfg) a.gateCfg.toBuffer().copy(d, 144);
-  d.writeBigUInt64LE(a.minLpLockup ?? LP_LOCKUP_FLOOR, 216);
-  d.writeBigUInt64LE(a.lpDripSlots ?? LP_DRIP_DEFAULT, 224);
-  d.writeBigUInt64LE(a.lpBps, 176);
-  d.writeUInt8(0, 0);
+  const d = Buffer.alloc(240);   // Launcher.lean InitIx
   [a.protocolBps, a.bufferBps, a.minTradeFeeBps, a.bufCooldown, a.bufDelay].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
   if (a.feedOwners.length > 3) throw new Error("initLauncher: feedOwners length above 3");
   a.feedOwners.forEach((k, i) => k.toBuffer().copy(d, 48 + 32 * i));
+  a.gateCfg?.toBuffer().copy(d, 144);
+  a.feedRelay?.toBuffer().copy(d, 176);
+  a.pythPushProg?.toBuffer().copy(d, 208);
   return new TransactionInstruction({ programId: lp,
-    keys: [w(a.cfg, true), r(a.percolator), r(a.dex), r(a.protocolOwner), r(a.insuranceModule), r(a.oracleAdapter), r(a.percolatorVault),
-      r(lp), r(deriveProgramData(lp)), r(a.authority, true), ...(v7 ? [w(a.registry!, true)] : [])], data: d });
+    keys: [w(a.cfg, true), r(a.percolator), r(a.dex), r(a.protocolOwner), r(a.insuranceModule), r(a.oracleAdapter),
+      r(lp), r(deriveProgramData(lp)), r(a.authority, true), w(a.registry, true)], data: d });
 }
 
+/** The terms of a market. There is no first price here: the market has none until its oracle gives one. */
 export interface LaunchParams {
-  initPrice: bigint; imBps: bigint; mmBps: bigint; liqFeeBps: bigint; tradeFeeBps: bigint; maxMoveBps: bigint;
+  imBps: bigint; mmBps: bigint; liqFeeBps: bigint; tradeFeeBps: bigint; maxMoveBps: bigint;
   maxOi: bigint; maxStaleness: bigint; minMm: bigint; fundingCfg?: bigint; insuranceAuth?: PublicKey; bufferAuth?: PublicKey;
 }
 
+/** Op 1. `market` is a fresh Core account (MARKET_SIZE) and signs; its rent goes back to `creator` when it closes (`rentTo`). */
 export function launchMarket(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; creator: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey;
   mint: PublicKey; oracleAuth: PublicKey; splitPda: PublicKey; bump: number; bufBump: number; params: LaunchParams;
@@ -126,57 +114,45 @@ export function launchMarket(lp: PublicKey, a: {
   /** BetaGate accounts (`gateProg`, `gateCfg`, `permit`), for a cfg that pins a gate. */
   gate?: { gateProg: PublicKey; gateCfg: PublicKey; permit: PublicKey };
 }) {
-  const p = a.params, d = Buffer.alloc(184);
+  const p = a.params, d = Buffer.alloc(176);
   d.writeUInt8(1, 0);
   d.writeUInt8(a.bump, 1);
   d.writeUInt8(a.bufBump, 2);
   d.writeUInt8(a.oracleClass ?? 0, 3);
   d.writeUInt8(a.oracleBump, 4);
-  a.oracleCfg.toBuffer().copy(d, 152);
-  [p.initPrice, p.imBps, p.mmBps, p.liqFeeBps, p.tradeFeeBps, p.maxMoveBps, p.maxOi, p.maxStaleness, p.minMm, p.fundingCfg ?? 0n]
+  a.oracleCfg.toBuffer().copy(d, 144);
+  [p.imBps, p.mmBps, p.liqFeeBps, p.tradeFeeBps, p.maxMoveBps, p.maxOi, p.maxStaleness, p.minMm, p.fundingCfg ?? 0n]
     .forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
-  (p.insuranceAuth ?? PublicKey.default).toBuffer().copy(d, 88);
-  (p.bufferAuth ?? PublicKey.default).toBuffer().copy(d, 120);
+  (p.insuranceAuth ?? PublicKey.default).toBuffer().copy(d, 80);
+  (p.bufferAuth ?? PublicKey.default).toBuffer().copy(d, 112);
   return new TransactionInstruction({
     programId: lp,
-    keys: [w(a.cfg), w(a.record, true), r(a.creator, true), r(a.percolator), w(a.dex), w(a.market), r(a.mint), r(a.oracleAuth), r(a.splitPda),
+    keys: [w(a.cfg), w(a.record, true), r(a.creator, true), r(a.percolator), w(a.dex), w(a.market, true), r(a.mint), r(a.oracleAuth), r(a.splitPda),
       ...(a.gate ? [r(a.gate.gateProg), r(a.gate.gateCfg), w(a.gate.permit)] : [])],
     data: d,
   });
 }
 
+/** Op 2. Anybody may call it; everything the market accrued is paid out at once. */
 export function distribute(lp: PublicKey, a: {
   cfg: PublicKey; record: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; splitPda: PublicKey;
   mint: PublicKey; dexVault: PublicKey; protocolTok: PublicKey; creatorTok: PublicKey; tokenProgram: PublicKey; bufTok: PublicKey;
-  /** record.lpPortfolio; a distinct placeholder account when it is zero */ lpPortfolio: PublicKey;
-  /** v6: the PercolatorVault whose vaultPortfolio is lpPortfolio; a distinct placeholder account when record.lpPortfolio is zero */ lpVault: PublicKey;
 }) {
   return new TransactionInstruction({
     programId: lp,
-    keys: [r(a.cfg), w(a.record), r(a.percolator), w(a.dex), w(a.market), r(a.splitPda), r(a.mint), w(a.dexVault),
-      w(a.protocolTok), w(a.creatorTok), r(a.tokenProgram), w(a.bufTok), w(a.lpPortfolio), r(a.lpVault)],
+    keys: [r(a.cfg), w(a.record), r(a.percolator), r(a.dex), w(a.market), r(a.splitPda), r(a.mint), w(a.dexVault),
+      w(a.protocolTok), w(a.creatorTok), r(a.tokenProgram), w(a.bufTok)],
     data: Buffer.from([2]),
   });
 }
 
-/** v7: pass `registry` + `legs` (the adapter base feed [and quote feed], or the relay source, each with its registry entry index).
- *  Without `registry` this is the v6 5-account form, for a v6 ELF. */
+/** Op 3. `legs`: the adapter base feed [and quote feed], or the relay source, each with its registry entry index. */
 export function activate(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; adapterCfg: PublicKey; bufPool: PublicKey;
-  registry?: PublicKey; legs?: { feed: PublicKey; idx: number }[] }) {
-  if (!a.registry) return new TransactionInstruction({ programId: lp,
-    keys: [r(a.cfg), w(a.record), r(a.market), r(a.adapterCfg), r(a.bufPool)], data: Buffer.from([3]) });
-  const legs = a.legs ?? []; if (legs.length < 1 || legs.length > 2) throw new Error("activate v7: 1 or 2 legs");
+  registry: PublicKey; legs: { feed: PublicKey; idx: number }[] }) {
+  if (a.legs.length < 1 || a.legs.length > 2) throw new Error("activate: 1 or 2 legs");
   return new TransactionInstruction({ programId: lp,
-    keys: [r(a.cfg), w(a.record), r(a.market), r(a.adapterCfg), r(a.bufPool), r(a.registry), ...legs.map((l) => r(l.feed))],
-    data: Buffer.from([3, legs[0].idx, legs[1]?.idx ?? 0]) });
-}
-
-/** v5: signer `protocolOwner` (cfg.protocolOwner); `vault`: the PercolatorVault to bind (the checks are those of Launcher.lean `handleBindVault`).
- *  v7: `seedReceipt` = a VaultReceipt of `vault` (`handleBindVault` compares its shares plus `DEAD_PV_SHARES` with the vault's
- *  totalShares). Omitting it builds the v6 form, for a v6 ELF. */
-export function bindVault(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; vault: PublicKey; vaultPortfolio: PublicKey; protocolOwner: PublicKey; seedReceipt?: PublicKey }) {
-  return new TransactionInstruction({ programId: lp,
-    keys: [r(a.cfg), w(a.record), r(a.market), r(a.vault), r(a.vaultPortfolio), r(a.protocolOwner, true), ...(a.seedReceipt ? [r(a.seedReceipt)] : [])], data: Buffer.from([4]) });
+    keys: [r(a.cfg), w(a.record), r(a.market), r(a.adapterCfg), r(a.bufPool), r(a.registry), ...a.legs.map((l) => r(l.feed))],
+    data: Buffer.from([3, a.legs[0].idx, a.legs[1]?.idx ?? 0]) });
 }
 
 /** v7 Op 5: protocolOwner registers one feed account (Pyth: the push-oracle PDA for (shard, feed id), with its bump). */
@@ -276,7 +252,7 @@ export function oracleSpotChecked(oracleClass: number, cfgData: Buffer, feeds: F
   }
   // OracleAdapter AdpOff: feedType @5, quoteFeedType @6, flags @7, feedAccount @72, maxFeedAge @104, maxConfBps @112, feedOwner @128, feedId @160,
   // quoteFeed @192, quoteFeedOwner @224, quoteFeedId @256; FLAG_HAS_QUOTE 1, FLAG_PIN_FID 2, FLAG_PIN_QFID 4
-  if (cfgData.length < 312) return "adapter cfg is under 312 bytes";
+  if (cfgData.length < 432) return "adapter cfg is under 432 bytes";
   const flags = cfgData[7], maxAge = u64(cfgData, 104), maxConf = u64(cfgData, 112);
   if (cfgData[5] !== FEED_TYPE.pyth) return "adapter base leg is not Pyth";
   if (!feeds[0]) return "adapter base feed account not supplied";
@@ -335,19 +311,17 @@ export function registryIndex(b: Buffer, feed: PublicKey): number { const e = pa
 const u64 = (b: Buffer, o: number) => b.readBigUInt64LE(o);
 const pk = (b: Buffer, o: number) => new PublicKey(b.subarray(o, o + 32));
 export function parseLauncherCfg(b: Buffer) {
-  if ((b.length !== LAUNCHER_CFG_SIZE_V7 && b.length !== LAUNCHER_CFG_SIZE_V6) || b.readUInt32LE(0) !== 0x46434c50) throw new Error("not a LauncherCfg");
-  const minLpLockup = u64(b, 456), lpDripSlots = u64(b, 464);
-  const v7 = b.length === LAUNCHER_CFG_SIZE_V7;
-  return { version: b[4], lpDripSlots, feedRegistry: v7 ? pk(b, 472) : PublicKey.default, pythPushProg: v7 ? pk(b, 504) : PublicKey.default, percolator: pk(b, 8), dex: pk(b, 40), quoteMint: pk(b, 72), protocolOwner: pk(b, 104),
+  if (b.length !== LAUNCHER_CFG_SIZE || b.readUInt32LE(0) !== 0x46434c50) throw new Error("not a LauncherCfg");
+  return { version: b[4], feedRegistry: pk(b, 472), pythPushProg: pk(b, 504), percolator: pk(b, 8), dex: pk(b, 40), quoteMint: pk(b, 72), protocolOwner: pk(b, 104),
     insuranceModule: pk(b, 136), oracleAdapter: pk(b, 168), protocolBps: u64(b, 200), bufferBps: u64(b, 208),
     minTradeFeeBps: u64(b, 216), bufCooldown: u64(b, 224), bufDelay: u64(b, 232), marketCount: u64(b, 240),
-    feedOwners: [pk(b, 248), pk(b, 280), pk(b, 312)], betaGate: pk(b, 344), feedRelay: pk(b, 376), percolatorVault: pk(b, 416), lpBps: u64(b, 448), minLpLockup };
+    feedOwners: [pk(b, 248), pk(b, 280), pk(b, 312)], betaGate: pk(b, 344), feedRelay: pk(b, 376) };
 }
 export function parseMarketRecord(b: Buffer) {
-  if ((b.length !== MARKET_RECORD_SIZE && b.length !== MARKET_RECORD_SIZE_V5 && b.length !== MARKET_RECORD_SIZE_V3) || b.readUInt32LE(0) !== 0x524d4c50) throw new Error("not a MarketRecord");
-  return { splitBump: b[4], verified: b[5], oracleClass: b[6], oracleBump: b[7], heldLp: b.length >= 264 ? u64(b, 256) : 0n, lastLpSlot: b.length >= 272 ? u64(b, 264) : 0n, cfg: pk(b, 8), market: pk(b, 40), creator: pk(b, 72), marketId: u64(b, 104),
+  if (b.length !== MARKET_RECORD_SIZE || b.readUInt32LE(0) !== 0x524d4c50) throw new Error("not a MarketRecord");
+  return { splitBump: b[4], verified: b[5], oracleClass: b[6], oracleBump: b[7], cfg: pk(b, 8), market: pk(b, 40), creator: pk(b, 72), marketId: u64(b, 104),
     protocolBps: u64(b, 112), cumProtocol: u64(b, 120), cumCreator: u64(b, 128), distributions: u64(b, 136),
-    launchSlot: u64(b, 144), tradeFeeBps: u64(b, 152), bufferBps: u64(b, 160), cumBuffer: u64(b, 168), adapterCfg: pk(b, 176), lpPortfolio: pk(b, 208), lpBps: u64(b, 240), cumLp: u64(b, 248) };
+    launchSlot: u64(b, 144), tradeFeeBps: u64(b, 152), bufferBps: u64(b, 160), cumBuffer: u64(b, 168), adapterCfg: pk(b, 176) };
 }
 
 /**
@@ -373,7 +347,7 @@ export function isOurMarket(a: {
 }): { ours: boolean; launchedByUs: boolean; verified: boolean; listable: boolean; why?: string } {
   const no = (why: string, launchedByUs = false, verified = false) => ({ ours: false, launchedByUs, verified, listable: false, why });
   if (!a.recordOwner.equals(a.launcherId)) return no("record not owned by our launcher program");
-  if (a.recordData.length !== MARKET_RECORD_SIZE) return no("not a v6+ record");
+  if (a.recordData.length !== MARKET_RECORD_SIZE) return no("not a MarketRecord");
   let rec; try { rec = parseMarketRecord(a.recordData); } catch { return no("not a MarketRecord"); }
   if (!a.canonicalCfgs.some((c) => c.equals(rec.cfg))) return no("cfg is not a canonical launcher cfg");
   if (!rec.market.equals(a.market)) return no("record is for another market");
@@ -391,26 +365,26 @@ export function isOurMarket(a: {
   }
   if (!a.marketData) return no("market data not supplied: mark state not checked", true, true);
   const m = a.marketData;
-  if (m.length < 168 || m.readUInt32LE(0) !== MKT_MAGIC) return no("market data is shorter than 168 bytes or lacks the MKTP magic", true, true);
+  if (m.length < MKT.size || m.readUInt32LE(0) !== MKT_MAGIC) return no(`market data is shorter than ${MKT.size} bytes or lacks the MKTP magic`, true, true);
   const idWhy = marketIdentity(rec, m, a.marketOwner, a.cfgData);
   if (idWhy) return no(idWhy, true, true);
   if (a.curSlot === undefined) return no("current slot not supplied: mark age not checked", true, true);
-  const why = markLive(m[4], m.readBigUInt64LE(80), m.readBigUInt64LE(160), a.curSlot, m.readBigUInt64LE(88), rec.oracleClass, m.readBigUInt64LE(112));
+  const why = markLive(m[4], u64(m, MKT.markPrice), u64(m, MKT.maxMoveBps), a.curSlot, u64(m, MKT.lastOracleSlot), rec.oracleClass, u64(m, MKT.maxStaleness));
   if (why) return no(why, true, true);
   // v10 r8: the band against the price the pinned oracle reads now (`oracleSpotChecked`)
   if (!a.feedAccounts || a.curTs === undefined) return no("live feed accounts (key, owner, data) or curTs not supplied: distance to the source not checked", true, true);
   const spot = oracleSpotChecked(rec.oracleClass, a.oracleCfgData, a.feedAccounts, a.curTs, a.curSlot);
   if (typeof spot === "string") return no(`oracle price not obtained (${spot}): distance to the source not checked`, true, true);
-  const mark = m.readBigUInt64LE(80);
+  const mark = u64(m, MKT.markPrice);
   if (!markBandOk(mark, spot)) return no(`mark ${mark} and source price ${spot} fail markBandOk`, true, true);
   return { ours: true, launchedByUs: true, verified: true, listable: true };
 }
-/** v10 r12: Core Market size (MktOff.size). */
-const MKT_SIZE = 464;
+/** Core's Market record (Percolator/Records.lean): status u8 @4, marketId @8, dex @16, oracleAuth @48, and these. */
+const MKT = { size: MARKET_SIZE, maxMoveBps: 240, maxStaleness: 264, markPrice: 280, lastOracleSlot: 288 } as const;
 /**
  * Identity fields of the market account at record.market against the record and the launcher cfg (related: Launcher.lean `marketBound`,
  * `instanceBound`, `identityU`; those state the identity rule, this comment does not). Compares in this order: owner with cfg.percolator;
- * size and magic with MKT_SIZE and MKT_MAGIC; dex with cfg.dex; marketId with the record's; oracleAuth with the PDA for the record's stored
+ * size and magic with MKT.size and MKT_MAGIC; dex with cfg.dex; marketId with the record's; oracleAuth with the PDA for the record's stored
  * oracleBump byte. Returns null when each passes, else the message of the first that fails ("identity mismatch: ..."), or "identity not
  * checked: ..." when owner or cfg is not supplied or the cfg does not parse. A record whose stored byte is 0, with the earlier comparisons
  * passing and the oracle PDA's bump not 0, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
@@ -419,7 +393,7 @@ export function marketIdentity(rec: ReturnType<typeof parseMarketRecord>, m: Buf
   if (!marketOwner || !cfgData) return "identity not checked: market owner or launcher cfg not supplied";
   let cfg; try { cfg = parseLauncherCfg(cfgData); } catch { return "identity not checked: the supplied launcher cfg does not parse"; }
   if (!marketOwner.equals(cfg.percolator)) return "identity mismatch: the market account owner differs from cfg.percolator";
-  if (m.length !== MKT_SIZE || m.readUInt32LE(0) !== MKT_MAGIC) return "identity mismatch: the market account size or magic differs from a Core market";
+  if (m.length !== MKT.size || m.readUInt32LE(0) !== MKT_MAGIC) return "identity mismatch: the market account size or magic differs from a Core market";
   if (!pk(m, 16).equals(cfg.dex)) return "identity mismatch: the market is on another dex";
   if (u64(m, 8) !== rec.marketId) return `identity mismatch: the market marketId ${u64(m, 8)} differs from the recorded ${rec.marketId}`;
   const relay = rec.oracleClass === 1;
@@ -429,5 +403,5 @@ export function marketIdentity(rec: ReturnType<typeof parseMarketRecord>, m: Buf
   if (!want || !pk(m, 48).equals(want)) return `identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump ${rec.oracleBump}] of the class program, or that PDA does not exist`;
   return null;
 }
-/** Core Market magic "MKTP" (u32 LE @0); status u8 @4, markPrice u64 @80, lastOracleSlot u64 @88, maxMoveBps u64 @160 (percolator-cli constants.ts MktOff). */
+/** Core Market magic "MKTP" (u32 LE @0) */
 const MKT_MAGIC = 0x50544b4d;

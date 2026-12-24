@@ -1,9 +1,8 @@
 /**
  * BigInt mirror of the FeedRelay crank math (Companions/FeedRelay.lean: smoothSource 2436, avgPremU64 2457, relayRateU64 2463,
  * netCarry 2482, handleCrank 2530-2605, and the pure helpers fundSplitU 1645, reserveTargetU 1679, reserveOfU 1735, pricePlanU 1758,
- * nearU 1897, farTrackU 1913, gateRefusesU 1617, crankHoldsU 1953, holdHznOf 2048) plus Toly's helpers it calls (a653dcf:
- * OracleAdapter.ewmaBlendU64, OracleAdapter.computeCrankStep, LeanSVM mulDiv64 / mulDiv64Ceil) and Core UpdateOracle's acceptance
- * checks (SimpleOps.lean handleUpdateOracle). UInt64 `+ - *` wrap (mod 2^64) exactly as in Lean.
+ * nearU 1897, farTrackU 1913, gateRefusesU 1617, crankHoldsU 1953, holdHznOf 2048) plus the helpers it calls (ewmaBlendU64 of the pin,
+ * OldOracle.computeCrankStep, LeanSVM mulDiv64 / mulDiv64Ceil) and Core Op 4's acceptance checks (Core/Impl/NewPrice.lean). UInt64 `+ - *` wrap (mod 2^64) exactly as in Lean.
  *
  * `mut` (optional) names one generated mutant (ci/gen-feedrelay-mutants.py id) and applies its one-token change: used only by the
  * offline predictor / fuzzer (feedrelay-crankmath-predict.ts). The e2e suite calls the mirror with no mutant (the head's formula).
@@ -148,14 +147,16 @@ export function gateRefuses(dt: bigint, minDt: bigint, holdDt: bigint, pu: boole
 export function holdHzn(ms: bigint): bigint {
   let x = ms >> 3n; x = x < 1n ? 1n : x; const h = ms >> 1n, t = h < HOLD_TOL ? h : HOLD_TOL; x = x < t ? t : x; return ms > x ? ms - x : 0n;
 }
+/** Core NewPrice.lean `withinBudget`: half of the step, rounded down, in the slot right after the last price */
+export const stepBps = (maxMove: bigint, cur: bigint, last: bigint) => (cur === w(last + 1n) && maxMove > 1n ? maxMove >> 1n : maxMove);
 export function crankStep(oldP: bigint, feed: bigint, rawMaxMove: bigint, cur: bigint, last: bigint, isEmpty: boolean): bigint {
   if (isEmpty) return feed;
-  const a = mulDiv(oldP, rawMaxMove, cur === w(last + 1n) && rawMaxMove > 1n ? 2n * BPS : BPS);
+  const a = mulDiv(oldP, stepBps(rawMaxMove, cur, last), BPS);
   if (feed !== oldP && a === 0n && (oldP + 1n) * rawMaxMove >= BPS) throw new ArithFail("oracleClamp(no room)");  // refusesStuck: lower prices confirm the mark
   if (feed >= oldP) { const raw = feed - oldP; return w(oldP + (raw < a ? raw : a)); }
   const raw = oldP - feed, s = raw < a ? raw : a; return oldP > s ? oldP - s : 1n;
 }
-/** Core UpdateOracle (a653dcf SimpleOps.lean:179-258) acceptance: null = accepted, else the refusal */
+/** Core Op 4 (Core/Impl/NewPrice.lean): null = accepted, else the refusal */
 export function coreRefusal(mk: Mkt, cur: bigint, np: bigint, sign: number, fundK: bigint): string | null {
   if (!(cur > mk.lastSlot)) return "oracleSameSlot";
   if (!(np > 0n && np <= MAX_PRICE)) return "invalidParams";
@@ -163,7 +164,7 @@ export function coreRefusal(mk: Mkt, cur: bigint, np: bigint, sign: number, fund
   const empty = mk.oiL === 0n && mk.oiS === 0n && mk.rL === 0n && mk.rS === 0n;
   if (empty) { if (!(sign === 0 && fundK === 0n)) return "oracleClamp(empty)"; }
   else {
-    const a = mulDiv(oldP, mk.maxMove, cur === w(mk.lastSlot + 1n) && mk.maxMove > 1n ? 2n * BPS : BPS);
+    const a = mulDiv(oldP, stepBps(mk.maxMove, cur, mk.lastSlot), BPS);
     if (diff > a) return "oracleClamp(move)";
     if (mk.fundingCfg === 0n) { if (!(sign === 0 && fundK === 0n)) return "oracleClamp(nofunding)"; }
     else {
@@ -190,8 +191,7 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
       : oiL === 0n && oiS === 0n && rL === 0n && rS === 0n;
     const dt = (m === "L2546IFT1" ? true : m === "L2546CMP1" ? cur >= last : cur > last) ? w(cur - last) : 0n;
     const halved = cur === w(last + 1n) && (m === "L2548CMP2" ? rawMaxMove >= 1n : rawMaxMove > 1n);
-    const moveDen = halved ? 2n * BPS : BPS;
-    const maxAllowed = mulDiv(oldP, rawMaxMove, moveDen);
+    const maxAllowed = mulDiv(oldP, halved ? rawMaxMove >> 1n : rawMaxMove, BPS);
     if (halved && !isEmpty && maxAllowed === 0n) return { kind: "hold", target, dt, need: 0n, fundK: 0n, ...ew };   // no room in this slot
     const mf = ((fc >> 32n) & 0xFFFFn) * 100n;
     const dtCap = (m === "L2552IFT1" ? true : m === "L2552CMP1" ? dt <= DT_MAX : dt < DT_MAX) ? dt : DT_MAX;

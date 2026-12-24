@@ -1,14 +1,15 @@
 /-
   Companions.FeedRelay
-    Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over unmodified Toly Core (`percolator-lean` d8dee78 audit pin, built at a653dcf).
-    Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202 (built at a653dcf + lean-svm 24dcb46).
+    Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over the rewritten Core (`rw/devnet-core`).
+    Spec: docs/feed-relay-spec.md.
     Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
-    Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's `parseOracleFeed`. Mode 1: this program is the market's `oracleAuth` (`Crank`).
+    Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's adapter. Mode 1: this program is the market's `oracleAuth` (`Crank`).
     Theorems: spec §Theorems; named rows: spec §Named-row facts.
 -/
 import LeanSVM
 import Percolator.Layout
-import Percolator.OracleAdapter
+import Companions.CoreCompat
+import Companions.OldOracle
 
 namespace Companions.FeedRelay
 
@@ -1596,7 +1597,7 @@ theorem root_retired_final (m : RootM) (ops : List RootOp) (i : Nat) (hi : i < m
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
-def getClock : SolanaM (UInt64 × UInt64) := OracleAdapter.getClockSlotAndTs
+def getClock : SolanaM (UInt64 × UInt64) := OldOracle.getClockSlotAndTs
 
 -- repin: @[inline] (attribute only): inlined by lean-svm it left a dead error block that cleared strict-replay facts in handleCrank
 @[inline] def keyIsZero (p : Ptr) : SolanaM Bool := do
@@ -2005,14 +2006,14 @@ def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2
 theorem relayAcceptsType_iff (t : UInt8) : relayAcceptsType t = true ↔ t = OracleAdapter.FEED_PYTH_V2 := by
   simp [relayAcceptsType]
 
-/-- A source reading as Toly's own parser sees it (`OracleAdapter.parseOracleFeed`, unmodified). -/
+/-- A source reading as Toly's own parser sees it (`OldOracle.parseOracleFeed`, unmodified). -/
 def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot curTs : UInt64) :
     SolanaM (UInt64 × UInt64) := do
   let st ← loadU8 cData CfgOff.sourceType
   -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType st) RErr.notPinnable
   let pin := !(← keyIsZero (cData + CfgOff.sourceFeedId))
-  OracleAdapter.parseOracleFeed source
+  OldOracle.parseOracleFeed source
     (cData + CfgOff.sourceAccount) (cData + CfgOff.sourceOwner) (cData + CfgOff.sourceFeedId)
     st pin allowStale (← loadU64 cData CfgOff.maxSourceAge) curSlot curTs
 
@@ -2546,8 +2547,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
 
   let halved := curSlot == lastSlot + 1 && rawMaxMove > 1
-  let moveDen := if halved then 2 * BPS_DEN else BPS_DEN
-  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
+  let maxAllowed ← mulDiv64 oldP (OldOracle.stepBps rawMaxMove curSlot lastSlot) BPS_DEN; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
   let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
   let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
   let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN
@@ -2576,7 +2576,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let dtNext := if dtCap < SLOTS_PER_8H * 10 then dtCap + 1 else dtCap
   let pNext ← mulDiv64 oldP (maxFundE6 * dtNext) FUND_DEN
   let fits := unitsCeil pNext <= (maxFull >>> 1)
-  let (np, _, _) ← OracleAdapter.computeCrankStep oldP target' rawMaxMove 0 0 curSlot lastSlot isEmpty
+  let (np, _, _) ← OldOracle.computeCrankStep oldP target' rawMaxMove 0 0 curSlot lastSlot isEmpty
   let diff := if np >= oldP then np - oldP else oldP - np
   let remBudget ← checkedMul64 (if maxAllowed >= diff then maxAllowed - diff else 0) K_SCALE
   let maxFundDelta := if remBudget == 0 then 0 else pCap

@@ -1,15 +1,17 @@
 /-
   Companions.Launcher
-  Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (pin `percolator-lean` a653dcf), in the style
-  of his companions (`RewardModule`, `InsuranceModule`, `EwmaOracle`).
+  Market launcher and trade-fee splitter: a companion program over the rewritten Core (`rw/devnet-core`), in the style
+  of its companions (`RewardModule`, `InsuranceModule`, `OracleAdapter`).
 
   Instructions (1-byte opcode, `dispatch` at the end of this file): 0 `InitLauncher`, 1 `LaunchMarket`, 2 `Distribute`,
-  3 `Activate`, 4 `BindVault`, 5 `RegisterFeed`, 6 `RetireFeed`, 7 `Unverify`, 8 `RefreshFeed`, 9 `UnverifyMark`. Each is a
+  3 `Activate`, 5 `RegisterFeed`, 6 `RetireFeed`, 7 `Unverify`, 8 `RefreshFeed`, 9 `UnverifyMark`. Each is a
   `handle*` function below. Account lists and instruction data: the builders in client/launcher.ts.
 
-  Core facts the design uses (a653dcf, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
-  trade fees are credited to `Market.rewardAccrued` (Core/Kernels.lean:857-860); Op 21 `ClaimReward` is signed by
-  `rewardRecipient` (Core/VaultOps.lean:243-272); Core also credits it with resolved dust and orphan insurance (Core/Kernels.lean:120-145).
+  Core facts the design uses (code read): Op 2 `CreateMarket` stores `rewardRecipient` and `rentTo` and sets no price (the first price comes
+  from the oracle); trade fees are credited to `Market.rewardAccrued`; Op 21 `ClaimReward` is signed by `rewardRecipient`; when a market is
+  resolved with no `insuranceAuth`, what is left of its insurance goes to `rewardAccrued` too.
+  There is no LP share: the vault program that received it does not exist beside the rewritten Core. Bytes of the config and the record
+  that held it are reserved and zero.
   `LaunchMarket` sets `rewardRecipient` to the canonical PDA `["lspl", record]` of this program (the address and bump
   `sol_try_find_program_address` returns, a point off the ed25519 curve: theorems `LauncherVerify.verifySplitPda_ok`, `verifyCanonicalPda2_offCurve`),
   and `Distribute` splits `rewardAccrued` with the `plan*` functions.
@@ -40,10 +42,11 @@
 -/
 import LeanSVM
 import Percolator.Layout
-import Percolator.InsuranceModule
-import Percolator.OracleAdapter
+import Percolator.Insurance.Impl.Layout
+import Percolator.Insurance.Impl.Records
+import Companions.CoreCompat
+import Companions.OldOracle
 import Companions.FeedRelay
-import Percolator.PercolatorVault
 
 namespace Companions.Launcher
 
@@ -59,8 +62,6 @@ def TAG_SPLIT  : UInt32 := 0x6C70736C  -- "lspl"
 def EVT_LAUNCH     : UInt64 := 91
 def EVT_DISTRIBUTE : UInt64 := 92
 def EVT_ACTIVATE   : UInt64 := 93
-def EVT_BIND_VAULT : UInt64 := 94
-def EVT_LP_SHARE   : UInt64 := 95
 def EVT_REGISTER   : UInt64 := 96
 def EVT_RETIRE     : UInt64 := 97
 def EVT_UNVERIFY   : UInt64 := 98
@@ -84,20 +85,16 @@ namespace LErr
   def badAdapter     : UInt64 := 913
   def feedNotAllowed : UInt64 := 914
   def alreadyActive  : UInt64 := 915
-  def vaultAlreadyBound : UInt64 := 916
-  def badVault       : UInt64 := 917
   def gateMismatch   : UInt64 := 918
   def notAuthorized  : UInt64 := 919
   def badRelay       : UInt64 := 913
   def oracleTerms    : UInt64 := 1090
   def feedNotPinned  : UInt64 := 1091
   def badVersion     : UInt64 := 1092
-  def vaultEmpty     : UInt64 := 1093
   def feedNotRegistered : UInt64 := 1094
   def markTerms      : UInt64 := 1095
   def badRegistry    : UInt64 := 1096
   def stillValid     : UInt64 := 1097
-  def deadShares     : UInt64 := 1098
   def notPushFeed    : UInt64 := 1099
   def markOffFeed    : UInt64 := 1130
   def notPinnable    : UInt64 := 1131
@@ -106,10 +103,6 @@ namespace LErr
   def markHeadroom   : UInt64 := 1134
   def markStale      : UInt64 := 1135
 end LErr
-
-def LP_LOCKUP_FLOOR : UInt64 := 150
-
-def LP_DRIP_MAX : UInt64 := 216_000
 
 /-! ## Canonical oracle terms -/
 def CANON_MAX_AGE_SECS  : UInt64 := 60
@@ -122,7 +115,7 @@ def CANON_MIN_MULT_BPS  : UInt64 := 5_000
 def CANON_MAX_MULT_BPS  : UInt64 := 20_000
 def CANON_MIN_FUND_DT   : UInt64 := 1
 def CANON_MAX_FUND_DT   : UInt64 := 600
-def LAUNCHER_VERSION    : UInt8 := 10
+def LAUNCHER_VERSION    : UInt8 := 11
 
 /-! ## Canonical mark terms -/
 def CANON_MIN_STALENESS : UInt64 := 300
@@ -134,9 +127,7 @@ def CANON_MIN_MOVE_BPS  : UInt64 := 2
 def CANON_MAX_MOVE_BPS  : UInt64 := 100
 def CANON_MAX_FUND_8H_BPS : UInt64 := 100
 def CANON_MAX_FUND_STEP_BPS : UInt64 := 5
-def LP_DRIP_MIN_STEPS   : UInt64 := 8
 def REG_MAX             : UInt64 := 64
-def LP_MIN_LIVE_SHARES  : UInt64 := 100_000
 def CL_OWNER  : UInt64 := 10
 def CL_WRITER : UInt64 := 74
 def SB_AUTHORITY : UInt64 := 2056
@@ -163,13 +154,22 @@ namespace CfgOff
   def feedOwner2        : UInt64 := 312  -- Pubkey
   def betaGateProg      : UInt64 := 344  -- Pubkey
   def feedRelayProg     : UInt64 := 376  -- Pubkey
-  def vaultProg         : UInt64 := 416  -- Pubkey
-  def lpBps             : UInt64 := 448  -- u64
-  def minLpLockup       : UInt64 := 456  -- u64
-  def lpDripSlots       : UInt64 := 464  -- u64
+  def reserved          : UInt64 := 408  -- 64 bytes, zero
   def feedRegistry      : UInt64 := 472  -- Pubkey
   def pythPushProg      : UInt64 := 504
 end CfgOff
+
+/- The buffer pool of `InsuranceModule` (`Percolator.InsuranceModule.Rec.Pool`). -/
+namespace PoolOff
+  abbrev size     : UInt64 := InsuranceModule.Rec.Pool.size
+  abbrev magic    : UInt64 := 0
+  abbrev poolKind : UInt64 := InsuranceModule.Rec.Pool.poolKindOff
+  abbrev market   : UInt64 := InsuranceModule.Rec.Pool.marketOff
+  abbrev marketId : UInt64 := InsuranceModule.Rec.Pool.marketIdOff
+end PoolOff
+
+def MAGIC_POOL   : UInt32 := InsuranceModule.Rec.Pool.marker
+def TAG_BUF_POOL : UInt32 := 0x70667562  -- "bufp"
 
 namespace RegOff
   def size    : UInt64 := 11_328
@@ -213,39 +213,52 @@ namespace RecOff
   def bufferBps     : UInt64 := 160  -- u64
   def cumBuffer     : UInt64 := 168  -- u64
   def adapterCfg    : UInt64 := 176  -- Pubkey
-  def lpPortfolio   : UInt64 := 208  -- Pubkey
-  def lpBps         : UInt64 := 240  -- u64
-  def cumLp         : UInt64 := 248  -- u64
-  def heldLp        : UInt64 := 256  -- u64
-  def lastLpSlot    : UInt64 := 264  -- u64
+  def reserved      : UInt64 := 208  -- 64 bytes, zero
 end RecOff
 
+/- `[0, pad×7, protocolBps@8, bufferBps@16, minTradeFeeBps@24, bufCooldown@32, bufDelay@40, feedOwner0..2@48, betaGateCfg@144,
+    feedRelayProg@176, pythPushProg@208]`. -/
+namespace InitIx
+  def size           : UInt64 := 240
+  def protocolBps    : UInt64 := 8
+  def bufferBps      : UInt64 := 16
+  def minTradeFeeBps : UInt64 := 24
+  def bufCooldown    : UInt64 := 32
+  def bufDelay       : UInt64 := 40
+  def feedOwner0     : UInt64 := 48  -- Pubkey
+  def feedOwner1     : UInt64 := 80  -- Pubkey
+  def feedOwner2     : UInt64 := 112  -- Pubkey
+  def betaGateProg   : UInt64 := 144  -- Pubkey
+  def feedRelayProg  : UInt64 := 176  -- Pubkey
+  def pythPushProg   : UInt64 := 208  -- Pubkey
+end InitIx
+
 namespace LaunchIx
-  def size         : UInt64 := 184
+  def size         : UInt64 := 176
   def bump         : UInt64 := 1
   def bufBump      : UInt64 := 2
   def oracleClass  : UInt64 := 3  -- u8
   def oracleBump   : UInt64 := 4  -- u8
-  def initPrice    : UInt64 := 8
-  def imBps        : UInt64 := 16
-  def mmBps        : UInt64 := 24
-  def liqFeeBps    : UInt64 := 32
-  def tradeFeeBps  : UInt64 := 40
-  def maxMoveBps   : UInt64 := 48
-  def maxOi        : UInt64 := 56
-  def maxStaleness : UInt64 := 64
-  def minMm        : UInt64 := 72
-  def fundingCfg   : UInt64 := 80
-  def insuranceAuth : UInt64 := 88  -- Pubkey
-  def bufferAuth   : UInt64 := 120  -- Pubkey
-  def oracleCfg    : UInt64 := 152  -- Pubkey
+  def imBps        : UInt64 := 8
+  def mmBps        : UInt64 := 16
+  def liqFeeBps    : UInt64 := 24
+  def tradeFeeBps  : UInt64 := 32
+  def maxMoveBps   : UInt64 := 40
+  def maxOi        : UInt64 := 48
+  def maxStaleness : UInt64 := 56
+  def minMm        : UInt64 := 64
+  def fundingCfg   : UInt64 := 72
+  def insuranceAuth : UInt64 := 80  -- Pubkey
+  def bufferAuth   : UInt64 := 112  -- Pubkey
+  def oracleCfg    : UInt64 := 144  -- Pubkey
 end LaunchIx
 
 /-- Lemma `launcher_layout_sizes_valid`. -/
 theorem launcher_layout_sizes_valid :
-    CfgOff.lpDripSlots + 8 ≤ CfgOff.feedRegistry ∧ CfgOff.pythPushProg + 32 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
+    CfgOff.feedRelayProg + 32 = CfgOff.reserved ∧ CfgOff.reserved + 64 = CfgOff.feedRegistry ∧ CfgOff.pythPushProg + 32 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
     RegOff.entries + REG_MAX * EntOff.size = RegOff.size ∧ EntOff.regSlot + 8 = EntOff.size ∧ EntOff.size % 8 == 0 ∧
-    RecOff.lastLpSlot + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧
+    RecOff.adapterCfg + 32 = RecOff.reserved ∧ RecOff.reserved + 64 = RecOff.size ∧ RecOff.size % 8 == 0 ∧
+    InitIx.pythPushProg + 32 = InitIx.size ∧
     LaunchIx.oracleCfg + 32 = LaunchIx.size := by
   decide
 
@@ -349,56 +362,13 @@ theorem split3_extends_v1 (avail pb : Nat) :
     bufferShareNat avail 0 = 0 ∧ creatorShare3Nat avail pb 0 = creatorShareNat avail pb := by
   simp [bufferShareNat, creatorShare3Nat, creatorShareNat]
 
-def lpShareNat (avail bps : Nat) : Nat := (avail * bps) / 10_000
-
-def creatorShare4Nat (avail pb bb lb : Nat) : Nat :=
-  avail - protocolShareNat avail pb - bufferShareNat avail bb - lpShareNat avail lb
-
-/-- THEOREM 7 (`split4_conserves`), MODEL-LEVEL: it names no function a handler reaches. -/
-theorem split4_conserves (avail pb bb lb : Nat) (h : pb + bb + lb ≤ 10_000) :
-    protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb ≤ avail ∧
-    protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb +
-      creatorShare4Nat avail pb bb lb = avail := by
-  have hsum : protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb ≤
-      avail * (pb + bb + lb) / 10_000 := by
-    unfold protocolShareNat bufferShareNat lpShareNat
-    apply (Nat.le_div_iff_mul_le (by decide)).mpr
-    have h1 := Nat.div_mul_le_self (avail * pb) 10_000
-    have h2 := Nat.div_mul_le_self (avail * bb) 10_000
-    have h3 := Nat.div_mul_le_self (avail * lb) 10_000
-    rw [Nat.add_mul, Nat.add_mul, Nat.mul_add, Nat.mul_add]
-    exact Nat.add_le_add (Nat.add_le_add h1 h2) h3
-  have hle : avail * (pb + bb + lb) / 10_000 ≤ avail := by
-    have hm : avail * (pb + bb + lb) ≤ avail * 10_000 := Nat.mul_le_mul_left avail h
-    have := Nat.div_le_div_right (c := 10_000) hm
-    rwa [Nat.mul_div_cancel _ (by decide)] at this
-  refine ⟨by omega, ?_⟩
-  unfold creatorShare4Nat; omega
-
-/-- THEOREM 8 (`split4_extends_split3`), MODEL-LEVEL: it names no function a handler reaches. -/
-theorem split4_extends_split3 (avail pb bb : Nat) :
-    lpShareNat avail 0 = 0 ∧ creatorShare4Nat avail pb bb 0 = creatorShare3Nat avail pb bb := by
-  simp [lpShareNat, creatorShare4Nat, creatorShare3Nat]
-
 /-! ## Distribute plan -/
 def bpsShare (a bps : UInt64) : UInt64 := (a / 10000) * bps + ((a % 10000) * bps) / 10000
-
-def dripShare (x num den : UInt64) : UInt64 := (x / den) * num + ((x % den) * num) / den
 
 def planProtocol (a pb bb : UInt64) (bufOk : Bool) : UInt64 :=
   if bufOk then bpsShare a pb else bpsShare a pb + bpsShare a bb
 def planBuffer (a bb : UInt64) (bufOk : Bool) : UInt64 := if bufOk then bpsShare a bb else 0
-def lpBucket (a held lb : UInt64) : UInt64 := held + bpsShare a lb
-def planLpProto (a held lb : UInt64) (toProto : Bool) : UInt64 := if toProto then lpBucket a held lb else 0
-def dripPay (x num den : UInt64) : UInt64 :=
-  if num == 0 then 0 else if x ≤ den then x else dripShare x num den
-def planLpPay (a held lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) : UInt64 :=
-  if toProto then 0 else if lpOk then dripPay (lpBucket a held lb) num den else 0
-def planHeld (a held lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) : UInt64 :=
-  if toProto then 0
-  else if lpOk then lpBucket a held lb - dripPay (lpBucket a held lb) num den
-  else lpBucket a held lb
-def planCreator (a pb bb lb : UInt64) : UInt64 := a - bpsShare a pb - bpsShare a bb - bpsShare a lb
+def planCreator (a pb bb : UInt64) : UInt64 := a - bpsShare a pb - bpsShare a bb
 
 /-- Lemma `bpsShare_toNat`. -/
 theorem bpsShare_toNat (a bps : UInt64) (h : bps.toNat ≤ 10000) :
@@ -441,247 +411,35 @@ theorem bpsShare_toNat (a bps : UInt64) (h : bps.toNat ≤ 10000) :
     omega
   unfold bpsShare; rw [hsum, key]
 
-structure DripOk (num den : UInt64) : Prop where
-  le  : num.toNat ≤ den.toNat
-  pos : 0 < den.toNat
-  fit : den.toNat ≤ 4294967296
-
-/-- Lemma `dripShare_toNat`. -/
-theorem dripShare_toNat (x num den : UInt64) (h : DripOk num den) :
-    (dripShare x num den).toNat = x.toNat * num.toNat / den.toNat := by
-  have hx := x.toNat_lt
-  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
-  have hn := h.le
-  have h0 := h.pos
-  have hd := h.fit
-  have hq : (x / den).toNat = x.toNat / den.toNat := UInt64.toNat_div x den
-  have hr : (x % den).toNat = x.toNat % den.toNat := UInt64.toNat_mod x den
-  have hrl : x.toNat % den.toNat < den.toNat := Nat.mod_lt _ h0
-  have hm1 : (x / den * num).toNat = x.toNat / den.toNat * num.toNat := by
-    rw [UInt64.toNat_mul, hq]
-    apply Nat.mod_eq_of_lt
-    have : x.toNat / den.toNat * num.toNat ≤ x.toNat / den.toNat * den.toNat := Nat.mul_le_mul_left _ hn
-    have := Nat.div_mul_le_self x.toNat den.toNat
-    omega
-  have hm2 : (x % den * num).toNat = x.toNat % den.toNat * num.toNat := by
-    rw [UInt64.toNat_mul, hr]
-    apply Nat.mod_eq_of_lt
-    have h1 : x.toNat % den.toNat * num.toNat ≤ x.toNat % den.toNat * den.toNat := Nat.mul_le_mul_left _ hn
-    have h2 : x.toNat % den.toNat * den.toNat < den.toNat * den.toNat := Nat.mul_lt_mul_of_pos_right hrl h0
-    have h3 : den.toNat * den.toNat ≤ 4294967296 * 4294967296 := Nat.mul_le_mul hd hd
-    omega
-  have hd2 : (x % den * num / den).toNat = x.toNat % den.toNat * num.toNat / den.toNat := by
-    rw [UInt64.toNat_div, hm2]
-  have key : x.toNat * num.toNat / den.toNat =
-      x.toNat / den.toNat * num.toNat + x.toNat % den.toNat * num.toNat / den.toNat := by
-    have e : x.toNat * num.toNat = den.toNat * (x.toNat / den.toNat * num.toNat) + x.toNat % den.toNat * num.toNat := by
-      have := Nat.div_add_mod x.toNat den.toNat
-      calc x.toNat * num.toNat = (den.toNat * (x.toNat / den.toNat) + x.toNat % den.toNat) * num.toNat := by rw [this]
-        _ = _ := by rw [Nat.add_mul, Nat.mul_assoc]
-    rw [e, Nat.add_comm, Nat.add_mul_div_left _ _ h0, Nat.add_comm]
-  have hle : x.toNat * num.toNat / den.toNat ≤ x.toNat := by
-    apply Nat.div_le_of_le_mul
-    have := Nat.mul_le_mul_left x.toNat hn
-    rw [Nat.mul_comm den.toNat x.toNat]; exact this
-  have hsum : (x / den * num + x % den * num / den).toNat =
-      x.toNat / den.toNat * num.toNat + x.toNat % den.toNat * num.toNat / den.toNat := by
-    rw [UInt64.toNat_add, hm1, hd2]
-    apply Nat.mod_eq_of_lt
-    rw [← key]
-    omega
-  unfold dripShare; rw [hsum, key]
-
-structure PlanOk (a held pb bb lb : UInt64) : Prop where
-  bps : pb.toNat + bb.toNat + lb.toNat ≤ 10000
-  fits : a.toNat + held.toNat < 2^64
-
 /-- Lemma `planCreator_toNat`. -/
-theorem planCreator_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) :
-    (planCreator a pb bb lb).toNat =
-      a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 - a.toNat * lb.toNat / 10000 ∧
-    a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 + a.toNat * lb.toNat / 10000 ≤ a.toNat := by
-  have hp := bpsShare_toNat a pb (by have := h.bps; omega)
-  have hb := bpsShare_toNat a bb (by have := h.bps; omega)
-  have hl := bpsShare_toNat a lb (by have := h.bps; omega)
-  have hsum : a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 + a.toNat * lb.toNat / 10000 ≤ a.toNat := by
-    have := (split4_conserves a.toNat pb.toNat bb.toNat lb.toNat h.bps).1
-    simpa only [protocolShareNat, bufferShareNat, lpShareNat] using this
-  have s1 : (a - bpsShare a pb).toNat = a.toNat - a.toNat * pb.toNat / 10000 := by
+theorem planCreator_toNat (a pb bb : UInt64) (h : pb.toNat + bb.toNat ≤ 10000) :
+    (planCreator a pb bb).toNat = creatorShare3Nat a.toNat pb.toNat bb.toNat ∧
+    protocolShareNat a.toNat pb.toNat + bufferShareNat a.toNat bb.toNat ≤ a.toNat := by
+  have hp : (bpsShare a pb).toNat = protocolShareNat a.toNat pb.toNat := bpsShare_toNat a pb (by omega)
+  have hb : (bpsShare a bb).toNat = bufferShareNat a.toNat bb.toNat := bpsShare_toNat a bb (by omega)
+  have hsum := (split3_conserves a.toNat pb.toNat bb.toNat h).1
+  have s1 : (a - bpsShare a pb).toNat = a.toNat - protocolShareNat a.toNat pb.toNat := by
     rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [hp]; omega)), hp]
-  have s2 : (a - bpsShare a pb - bpsShare a bb).toNat =
-      a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 := by
-    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [s1, hb]; omega)), s1, hb]
-  have s3 : (a - bpsShare a pb - bpsShare a bb - bpsShare a lb).toNat =
-      a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 - a.toNat * lb.toNat / 10000 := by
-    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [s2, hl]; omega)), s2, hl]
-  exact ⟨s3, hsum⟩
+  refine ⟨?_, hsum⟩
+  unfold planCreator creatorShare3Nat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [s1, hb]; omega)), s1, hb]
 
-/-- Lemma `lpBucket_toNat`. -/
-theorem lpBucket_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) :
-    (lpBucket a held lb).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
-  have hl := bpsShare_toNat a lb (by have := h.bps; omega)
-  have ⟨_, hsum⟩ := planCreator_toNat a held pb bb lb h
-  have hfit := h.fits
-  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
-  unfold lpBucket; rw [UInt64.toNat_add, hl]; apply Nat.mod_eq_of_lt; omega
-
-/-- Lemma `drip_le`. -/
-theorem drip_le (x num den : UInt64) (hd : DripOk num den) :
-    (dripShare x num den).toNat ≤ x.toNat ∧
-    (x - dripShare x num den).toNat = x.toNat - (dripShare x num den).toNat := by
-  have hdr := dripShare_toNat x num den hd
-  have hle : x.toNat * num.toNat / den.toNat ≤ x.toNat := by
-    apply Nat.div_le_of_le_mul
-    have := Nat.mul_le_mul_left x.toNat hd.le
-    rw [Nat.mul_comm den.toNat]; exact this
-  have h1 : (dripShare x num den).toNat ≤ x.toNat := by rw [hdr]; exact hle
-  exact ⟨h1, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h1)⟩
-
-/-- Lemma `dripPay_le`. -/
-theorem dripPay_le (x num den : UInt64) (hd : DripOk num den) :
-    (dripPay x num den).toNat ≤ x.toNat ∧
-    (x - dripPay x num den).toNat = x.toNat - (dripPay x num den).toNat := by
-  have h1 : (dripPay x num den).toNat ≤ x.toNat := by
-    unfold dripPay
-    split
-    · simp
-    · split
-      · exact Nat.le_refl _
-      · exact (drip_le x num den hd).1
-  exact ⟨h1, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h1)⟩
-
-/-- Lemma `dripPay_bound`. -/
-theorem dripPay_bound (x num den : UInt64) (hd : DripOk num den) :
-    (dripPay x num den).toNat * den.toNat ≤ x.toNat * num.toNat ∨
-      (dripPay x num den = x ∧ x.toNat ≤ den.toNat) := by
-  unfold dripPay
-  split
-  · left; simp
-  · split
-    · rename_i h; right; exact ⟨rfl, UInt64.le_iff_toNat_le.mp h⟩
-    · left; rw [dripShare_toNat x num den hd]; exact Nat.div_mul_le_self _ _
-
-/-- THEOREM 9 (`plan_conserves`). -/
-theorem plan_conserves (a held pb bb lb : UInt64) (bufOk toProto lpOk : Bool) (num den : UInt64)
-    (h : PlanOk a held pb bb lb) (hd : DripOk num den) :
-    (planProtocol a pb bb bufOk).toNat + (planBuffer a bb bufOk).toNat +
-      (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat +
-      (planCreator a pb bb lb).toNat + (planHeld a held lb toProto lpOk num den).toNat = a.toNat + held.toNat := by
-  have hp := bpsShare_toNat a pb (by have := h.bps; omega)
-  have hb := bpsShare_toNat a bb (by have := h.bps; omega)
-  have ⟨hcre, hsum⟩ := planCreator_toNat a held pb bb lb h
-  have hbk := lpBucket_toNat a held pb bb lb h
-  have ⟨hdl, hsub⟩ := dripPay_le (lpBucket a held lb) num den hd
-  have hfit := h.fits
-  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
-  have hpb : (bpsShare a pb + bpsShare a bb).toNat = a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 := by
+/-- THEOREM 9 (`plan_conserves`): the three payments of one `Distribute` are the whole of what the market accrued. -/
+theorem plan_conserves (a pb bb : UInt64) (bufOk : Bool) (h : pb.toNat + bb.toNat ≤ 10000) :
+    (planProtocol a pb bb bufOk).toNat + (planBuffer a bb bufOk).toNat + (planCreator a pb bb).toNat = a.toNat := by
+  have hp : (bpsShare a pb).toNat = protocolShareNat a.toNat pb.toNat := bpsShare_toNat a pb (by omega)
+  have hb : (bpsShare a bb).toNat = bufferShareNat a.toNat bb.toNat := bpsShare_toNat a bb (by omega)
+  have ⟨hc, hsum⟩ := planCreator_toNat a pb bb h
+  have hall := (split3_conserves a.toNat pb.toNat bb.toNat h).2
+  have ha := a.toNat_lt
+  have hpb : (bpsShare a pb + bpsShare a bb).toNat = protocolShareNat a.toNat pb.toNat + bufferShareNat a.toNat bb.toNat := by
     rw [UInt64.toNat_add, hp, hb]; apply Nat.mod_eq_of_lt; omega
-  cases bufOk <;> cases toProto <;> cases lpOk <;>
-    simp only [planProtocol, planBuffer, planLpPay, planLpProto, planHeld, Bool.false_eq_true, ite_false, ite_true,
-      hcre, hpb, hp, hb, hbk, hsub, UInt64.toNat_zero] <;> omega
+  cases bufOk <;>
+    simp only [planProtocol, planBuffer, Bool.false_eq_true, ite_false, ite_true, hc, hpb, hp, hb, UInt64.toNat_zero] <;> omega
 
-/-- THEOREM 10 (`plan_creator_independent`). -/
-theorem plan_creator_independent (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) :
-    (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat := by
-  have ⟨hcre, _⟩ := planCreator_toNat a held pb bb lb h
-  rw [hcre]; rfl
-
-/-- THEOREM 11 (`plan_lp_kept`). -/
-theorem plan_lp_kept (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64)
-    (h : PlanOk a held pb bb lb) (hd : DripOk num den) :
-    (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat +
-      (planHeld a held lb toProto lpOk num den).toNat = held.toNat + lpShareNat a.toNat lb.toNat ∧
-    (toProto = true → planHeld a held lb toProto lpOk num den = 0) := by
-  have hbk := lpBucket_toNat a held pb bb lb h
-  have ⟨hdl, hsub⟩ := dripPay_le (lpBucket a held lb) num den hd
-  unfold lpShareNat
-  refine ⟨?_, fun ht => by subst ht; simp [planHeld]⟩
-  cases toProto <;> cases lpOk <;>
-    simp only [planLpPay, planLpProto, planHeld, Bool.false_eq_true, ite_false, ite_true, hbk, hsub,
-      UInt64.toNat_zero] <;> omega
-
-/-- THEOREM 12 (`plan_drip_bound`). -/
-theorem plan_drip_bound (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64)
-    (h : PlanOk a held pb bb lb) (hd : DripOk num den) :
-    (planLpPay a held lb toProto lpOk num den).toNat * den.toNat ≤
-      (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat ∨
-    (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat := by
-  have hbk := lpBucket_toNat a held pb bb lb h
-  cases toProto <;> cases lpOk <;>
-    simp only [planLpPay, Bool.false_eq_true, ite_false, ite_true, UInt64.toNat_zero, Nat.zero_mul, Nat.zero_le, true_or]
-  rcases dripPay_bound (lpBucket a held lb) num den hd with hb | ⟨he, hx⟩
-  · left; rw [← hbk]; exact hb
-  · right; rw [he]; exact hx
-
-/-- THEOREM 15 (`plan_drip_capped`). -/
-theorem plan_drip_capped (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64)
-    (h : PlanOk a held pb bb lb) (hd : DripOk num den) (hcap : num.toNat * 8 ≤ den.toNat) :
-    (planLpPay a held lb toProto lpOk num den).toNat * 8 ≤ held.toNat + a.toNat * lb.toNat / 10000 ∨
-    (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat := by
-  rcases plan_drip_bound a held pb bb lb toProto lpOk num den h hd with hb | hb
-  · left
-    have h0 := hd.pos
-    have h1 : (planLpPay a held lb toProto lpOk num den).toNat * 8 * den.toNat ≤
-        (held.toNat + a.toNat * lb.toNat / 10000) * den.toNat := by
-      calc (planLpPay a held lb toProto lpOk num den).toNat * 8 * den.toNat
-          = (planLpPay a held lb toProto lpOk num den).toNat * den.toNat * 8 := by rw [Nat.mul_right_comm]
-        _ ≤ (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat * 8 := Nat.mul_le_mul_right 8 hb
-        _ = (held.toNat + a.toNat * lb.toNat / 10000) * (num.toNat * 8) := by rw [Nat.mul_assoc]
-        _ ≤ (held.toNat + a.toNat * lb.toNat / 10000) * den.toNat := Nat.mul_le_mul_left _ hcap
-    exact Nat.le_of_mul_le_mul_right h1 h0
-  · right; exact hb
-
-/-- THEOREM 16 (`plan_dust_drains`). -/
-theorem plan_dust_drains (a held pb bb lb num den : UInt64) (h : PlanOk a held pb bb lb) (hn : 0 < num.toNat)
-    (hx : held.toNat + a.toNat * lb.toNat / 10000 ≤ den.toNat) :
-    planHeld a held lb false true num den = 0 := by
-  have hbk := lpBucket_toNat a held pb bb lb h
-  have hne : (num == 0) = false := by
-    cases hq : (num == 0)
-    · rfl
-    · have := (beq_iff_eq.mp hq); subst this; simp at hn
-  have hle : lpBucket a held lb ≤ den := UInt64.le_iff_toNat_le.mpr (by rw [hbk]; exact hx)
-  simp only [planHeld, Bool.false_eq_true, ite_false, ite_true, dripPay, hne, hle, UInt64.sub_self]
-
-/-- THEOREM 16a (`plan_no_elapsed_no_drip`). -/
-theorem plan_no_elapsed_no_drip (a held lb den : UInt64) :
-    planLpPay a held lb false true 0 den = 0 ∧ planHeld a held lb false true 0 den = lpBucket a held lb := by
-  simp [planLpPay, planHeld, dripPay]
-
-/-- THEOREM 13 (`plan_drip_full`). -/
-theorem plan_drip_full (a held pb bb lb den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk den den) :
-    planHeld a held lb false true den den = 0 ∧
-    (planLpPay a held lb false true den den).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
-  have hbk := lpBucket_toNat a held pb bb lb h
-  have hdr := dripShare_toNat (lpBucket a held lb) den den hd
-  have hfull : (lpBucket a held lb).toNat * den.toNat / den.toNat = (lpBucket a held lb).toNat :=
-    Nat.mul_div_cancel _ hd.pos
-  have heqs : dripShare (lpBucket a held lb) den den = lpBucket a held lb :=
-    UInt64.toNat_inj.mp (by rw [hdr, hfull])
-  have hne : (den == 0) = false := by
-    cases hq : (den == 0)
-    · rfl
-    · have := (beq_iff_eq.mp hq); subst this; have := hd.pos; simp at this
-  have heq : dripPay (lpBucket a held lb) den den = lpBucket a held lb := by
-    unfold dripPay; rw [hne]; simp only [Bool.false_eq_true, ite_false]
-    split
-    · rfl
-    · exact heqs
-  refine ⟨?_, ?_⟩
-  · simp only [planHeld, Bool.false_eq_true, ite_false, ite_true, heq, UInt64.sub_self]
-  · simp only [planLpPay, Bool.false_eq_true, ite_false, ite_true, heq, hbk]
-
-/-- THEOREM 14 (`plan_extends_split4`). -/
-theorem plan_extends_split4 (a pb bb lb den : UInt64) (h : PlanOk a 0 pb bb lb) (hd : DripOk den den) :
-    (planProtocol a pb bb true).toNat = protocolShareNat a.toNat pb.toNat ∧
-    (planBuffer a bb true).toNat = bufferShareNat a.toNat bb.toNat ∧
-    (planLpPay a 0 lb false true den den).toNat = lpShareNat a.toNat lb.toNat ∧
-    (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat := by
-  refine ⟨?_, ?_, ?_, plan_creator_independent a 0 pb bb lb h⟩
-  · simp only [planProtocol, ite_true]; exact bpsShare_toNat a pb (by have := h.bps; omega)
-  · simp only [planBuffer, ite_true]; exact bpsShare_toNat a bb (by have := h.bps; omega)
-  · have := (plan_drip_full a 0 pb bb lb den h hd).2
-    rw [this]; simp [lpShareNat]
+/-- THEOREM 10 (`plan_creator_independent`): the creator's part is what the terms say, whether or not the buffer can take its part. -/
+theorem plan_creator_independent (a pb bb : UInt64) (h : pb.toNat + bb.toNat ≤ 10000) :
+    (planCreator a pb bb).toNat = creatorShare3Nat a.toNat pb.toNat bb.toNat := (planCreator_toNat a pb bb h).1
 
 /-! ## Runtime helpers -/
 /-! ## Mark state -/
@@ -727,10 +485,10 @@ def pythScaleRawSpec (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UI
     if negExp > 18 then (false, 0, 0)
     else if negExp == 6 then (true, rawPrice, rawConf)
     else if negExp > 6 then
-      let dv := OracleAdapter.pow10Loop 1 (negExp - 6)
+      let dv := OldOracle.pow10Loop 1 (negExp - 6)
       (true, rawPrice / dv, rawConf / dv + (if rawConf % dv != 0 then 1 else 0))
     else
-      let mult := OracleAdapter.pow10Loop 1 (6 - negExp)
+      let mult := OldOracle.pow10Loop 1 (6 - negExp)
       let pr := rawPrice * mult
       let cf := rawConf * mult
       (pr / mult == rawPrice && cf / mult == rawConf, pr, cf)
@@ -738,7 +496,7 @@ def pythScaleRawSpec (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UI
     let posExp := rawExpo.toUInt64
     if posExp > 6 then (false, 0, 0)
     else
-      let mult := OracleAdapter.pow10Loop 1 (posExp + 6)
+      let mult := OldOracle.pow10Loop 1 (posExp + 6)
       let pr := rawPrice * mult
       let cf := rawConf * mult
       (pr / mult == rawPrice && (rawConf == 0 || cf / mult == rawConf), pr, cf)
@@ -752,7 +510,7 @@ def pythScaleRawU (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt6
     else if neg then (if negExp > 18 then 0 else if negExp == 6 then 1 else if negExp > 6 then 2 else 3)
     else (if posExp > 6 then 0 else 4)
   let k : UInt64 := if mode == 2 then negExp - 6 else if mode == 3 then 6 - negExp else if mode == 4 then posExp + 6 else 0
-  let m := OracleAdapter.pow10Loop 1 k
+  let m := OldOracle.pow10Loop 1 k
   let pr : UInt64 := if mode == 0 then 0 else if mode == 2 then rawPrice / m else rawPrice * m
   let cf : UInt64 := if mode == 0 then 0 else if mode == 2 then rawConf / m + (if rawConf % m != 0 then 1 else 0) else rawConf * m
   let ok : Bool := mode != 0 && (mode <= 2 || (pr / m == rawPrice && ((mode == 3 && cf / m == rawConf) ||
@@ -762,8 +520,8 @@ def pythScaleU (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt64 �
   let r := pythScaleRawU rawPrice rawConf rawExpo
   (r.1 && r.2.1 > 0 && r.2.1 ≤ MAX_PRICE, r.2.1, r.2.2)
 /-- Lemma `pow10Loop_one_zero`. -/
-theorem pow10Loop_one_zero : OracleAdapter.pow10Loop 1 0 = 1 := by
-  rw [OracleAdapter.pow10Loop]; simp
+theorem pow10Loop_one_zero : OldOracle.pow10Loop 1 0 = 1 := by
+  rw [OldOracle.pow10Loop]; simp
 /-- Lemma `pythScaleRawU_eq_spec`, MODEL-LEVEL: no handler reaches `pythScaleRawSpec`. -/
 theorem pythScaleRawU_eq_spec (a c : UInt64) (e : UInt32) : pythScaleRawU a c e = pythScaleRawSpec a c e := by
   unfold pythScaleRawU pythScaleRawSpec
@@ -933,8 +691,8 @@ theorem markAgeLimitU_cases (cls : UInt8) (ms : UInt64) :
 
 /-- THEOREM 18 (`synced_crank_lands_on_feed`), MODEL-LEVEL: it names no function a handler reaches. -/
 theorem synced_crank_lands_on_feed (p t mv : Nat) (ht : 1 ≤ t) (h : withinStepNat p t mv) :
-    (OracleAdapter.clampedStepNat p t mv).1 = t := by
-  unfold withinStepNat at h; unfold OracleAdapter.clampedStepNat
+    (OldOracle.clampedStepNat p t mv).1 = t := by
+  unfold withinStepNat at h; unfold OldOracle.clampedStepNat
   generalize p * mv / 10_000 = m at h ⊢
   by_cases h1 : t ≥ p
   · simp only [h1, ite_true]; split at h <;> omega
@@ -944,9 +702,9 @@ theorem synced_crank_lands_on_feed (p t mv : Nat) (ht : 1 ≤ t) (h : withinStep
 
 /-- THEOREM 19 (`resolved_crank_moves`), MODEL-LEVEL: it names no function a handler reaches. -/
 theorem resolved_crank_moves (p t eff : Nat) (hr : 10_000 ≤ p * eff) (hne : t ≠ p) (ht : 1 ≤ t) :
-    (if t ≥ p then p < (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 ≤ t
-     else t ≤ (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 < p) := by
-  unfold OracleAdapter.clampedStepNat
+    (if t ≥ p then p < (OldOracle.clampedStepNat p t eff).1 ∧ (OldOracle.clampedStepNat p t eff).1 ≤ t
+     else t ≤ (OldOracle.clampedStepNat p t eff).1 ∧ (OldOracle.clampedStepNat p t eff).1 < p) := by
+  unfold OldOracle.clampedStepNat
   have hm : 1 ≤ p * eff / 10_000 := (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)
   generalize p * eff / 10_000 = m at hm ⊢
   by_cases h1 : t ≥ p
@@ -1604,15 +1362,14 @@ def verifySplitPda (mrec splitPda : AccountView) (bump : UInt8) (progId : Ptr) :
   let seeds := buf + 24
   let addr  := buf + 88
   let bOut  := buf + 120
-  storeU64 buf 0  InsuranceModule.TAG_BUF_POOL
+  storeU32 buf 0  TAG_BUF_POOL
   storeU64 buf 8  cooldown
   storeU64 buf 16 delay
-  storeU64 seeds 0  buf;        storeU64 seeds 8  8
+  storeU64 seeds 0  buf;        storeU64 seeds 8  4
   storeU64 seeds 16 mktKeyPtr;  storeU64 seeds 24 32
   storeU64 seeds 32 (buf + 8);  storeU64 seeds 40 8
   storeU64 seeds 48 (buf + 16); storeU64 seeds 56 8
-  let nSeeds : UInt64 := if delay > 0 then 4 else 3
-  let rc ← tryFindProgramAddress seeds nSeeds imProgPtr addr bOut
+  let rc ← tryFindProgramAddress seeds 4 imProgPtr addr bOut
   SolanaM.require (rc == 0) LErr.badBufferAuth
   SolanaM.require (← pubkeyEq addr expectPtr) LErr.badBufferAuth
   SolanaM.require ((← loadU8 bOut 0) == bump) LErr.badBufferAuth
@@ -1758,47 +1515,43 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
   SolanaM.require (← pubkeyEq (tData + 32) ownerKeyPtr) LErr.badDestination
   SolanaM.require ((← loadU8 tData 108) == 1) LErr.badDestination
 
-@[noinline] def vaultState (cData : Ptr) (pv lpPfl : AccountView) (recPfl : Ptr) : SolanaM UInt64 := do
-  requireKeyEq (AccountView.keyPtr lpPfl) recPfl LErr.badVault
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr pv) (cData + CfgOff.vaultProg)) LErr.badVault
-  SolanaM.require ((← AccountView.dataLen pv) == PercolatorVault.PvOff.size) LErr.badVault
-  let vData := AccountView.dataPtr pv
-  SolanaM.require ((← loadU32 vData PercolatorVault.PvOff.magic) == PercolatorVault.MAGIC_PVAULT) LErr.badVault
-  requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) recPfl LErr.badVault
-  let ts ← loadU64 vData PercolatorVault.PvOff.totalShares
-  return (if ts >= PercolatorVault.DEAD_PV_SHARES + LP_MIN_LIVE_SHARES then 2 else 1)
+/-- Core moves money with the classic SPL Token program only. -/
+def checkTokProg (tokProg : AccountView) : SolanaM Unit := do
+  let k := AccountView.keyPtr tokProg
+  SolanaM.require ((← loadU64 k 0) == SPL_TOK_W0 && (← loadU64 k 8) == SPL_TOK_W1 &&
+    (← loadU64 k 16) == SPL_TOK_W2 && (← loadU64 k 24) == SPL_TOK_W3) PErr.invalidTokenProg
 
-@[noinline] def cpiCreateMarket (percProg dex mkt mint oracleAuth splitPda : AccountView)
+/-- Core Op 2. The rent of the market goes back to the creator (`rentTo`). -/
+@[noinline] def cpiCreateMarket (percProg dex mkt mint oracleAuth splitPda creator : AccountView)
     (ixPtr : Ptr) : SolanaM Unit := do
-  let buf ← stackAlloc 520
+  let buf ← stackAlloc 544
   let metas := buf + 40
   let infos := buf + 104
   let data  := buf + 328
   storeU8  data 0 IxOp.createMarket
-  storeU64 data 1  (← loadU64 ixPtr LaunchIx.initPrice)
-  storeU64 data 9  (← loadU64 ixPtr LaunchIx.imBps)
-  storeU64 data 17 (← loadU64 ixPtr LaunchIx.mmBps)
-  storeU64 data 25 (← loadU64 ixPtr LaunchIx.liqFeeBps)
-  storeU64 data 33 (← loadU64 ixPtr LaunchIx.tradeFeeBps)
-  storeU64 data 41 (← loadU64 ixPtr LaunchIx.maxMoveBps)
-  storeU64 data 49 (← loadU64 ixPtr LaunchIx.maxOi)
-  storeU64 data 57 0
-  storeU64 data 65 (← loadU64 ixPtr LaunchIx.maxStaleness)
-  storeU64 data 73 (← loadU64 ixPtr LaunchIx.minMm)
-  pubkeyCopy (data + 81) (AccountView.keyPtr splitPda)
-  storeU64 data 113 (← loadU64 ixPtr LaunchIx.fundingCfg)
-  storeU16 data 121 0
-  pubkeyCopy (data + 123) (ixPtr + LaunchIx.insuranceAuth)
-  pubkeyCopy (data + 155) (ixPtr + LaunchIx.bufferAuth)
+  storeU64 data 1  (← loadU64 ixPtr LaunchIx.imBps)
+  storeU64 data 9  (← loadU64 ixPtr LaunchIx.mmBps)
+  storeU64 data 17 (← loadU64 ixPtr LaunchIx.liqFeeBps)
+  storeU64 data 25 (← loadU64 ixPtr LaunchIx.tradeFeeBps)
+  storeU64 data 33 (← loadU64 ixPtr LaunchIx.maxMoveBps)
+  storeU64 data 41 (← loadU64 ixPtr LaunchIx.maxOi)
+  storeU64 data 49 (← loadU64 ixPtr LaunchIx.maxStaleness)
+  storeU64 data 57 (← loadU64 ixPtr LaunchIx.minMm)
+  storeU64 data 65 (← loadU64 ixPtr LaunchIx.fundingCfg)
+  storeU64 data 73 0
+  pubkeyCopy (data + 81)  (AccountView.keyPtr splitPda)
+  pubkeyCopy (data + 113) (ixPtr + LaunchIx.insuranceAuth)
+  pubkeyCopy (data + 145) (ixPtr + LaunchIx.bufferAuth)
+  pubkeyCopy (data + 177) (AccountView.keyPtr creator)
   writeMeta metas        dex        1 0
-  writeMeta (metas + 16) mkt        1 0
+  writeMeta (metas + 16) mkt        1 1
   writeMeta (metas + 32) mint       0 0
   writeMeta (metas + 48) oracleAuth 0 0
   writeAccountInfo infos         dex
   writeAccountInfo (infos + 56)  mkt
   writeAccountInfo (infos + 112) mint
   writeAccountInfo (infos + 168) oracleAuth
-  writeInstruction buf (AccountView.keyPtr percProg) metas 4 data 187
+  writeInstruction buf (AccountView.keyPtr percProg) metas 4 data 209
   let rc ← sysInvokeSignedC buf infos 4 0 0
   SolanaM.require (rc == 0) rc
 
@@ -1811,7 +1564,7 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
   let sbuf  := buf + 560
   storeU8  data 0 IxOp.claimReward
   storeU64 data 1 amount
-  writeMeta metas        dex      1 0
+  writeMeta metas        dex      0 0
   writeMeta (metas + 16) mkt      1 0
   writeMeta (metas + 32) splitPda 0 1
   writeMeta (metas + 48) mint     0 0
@@ -1839,7 +1592,7 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
   let sbuf  := buf + 560
   storeU8  data 0 IxOp.depositBuffer
   storeU64 data 1 amount
-  writeMeta metas        dex      1 0
+  writeMeta metas        dex      0 0
   writeMeta (metas + 16) mkt      1 0
   writeMeta (metas + 32) splitPda 0 1
   writeMeta (metas + 48) bufTok   1 0
@@ -1850,34 +1603,6 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
   writeAccountInfo (infos + 56)  mkt
   writeAccountInfo (infos + 112) splitPda
   writeAccountInfo (infos + 168) bufTok
-  writeAccountInfo (infos + 224) mint
-  writeAccountInfo (infos + 280) dexVault
-  writeAccountInfo (infos + 336) tokProg
-  writeInstruction buf (AccountView.keyPtr percProg) metas 7 data 9
-  let signersArr ← writeSplitSeeds sbuf recKeyPtr bump
-  let rc ← sysInvokeSignedC buf infos 7 signersArr 1
-  SolanaM.require (rc == 0) rc
-
-@[noinline] def cpiDepositCollateral (percProg dex pfl splitPda srcTok mint dexVault tokProg : AccountView)
-    (amount : UInt64) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  let buf ← stackAlloc 632
-  let metas := buf + 40
-  let infos := buf + 152
-  let data  := buf + 544
-  let sbuf  := buf + 560
-  storeU8  data 0 IxOp.depositCollateral
-  storeU64 data 1 amount
-  writeMeta metas        dex      1 0
-  writeMeta (metas + 16) pfl      1 0
-  writeMeta (metas + 32) splitPda 0 1
-  writeMeta (metas + 48) srcTok   1 0
-  writeMeta (metas + 64) mint     0 0
-  writeMeta (metas + 80) dexVault 1 0
-  writeMeta (metas + 96) tokProg  0 0
-  writeAccountInfo infos         dex
-  writeAccountInfo (infos + 56)  pfl
-  writeAccountInfo (infos + 112) splitPda
-  writeAccountInfo (infos + 168) srcTok
   writeAccountInfo (infos + 224) mint
   writeAccountInfo (infos + 280) dexVault
   writeAccountInfo (infos + 336) tokProg
@@ -1913,19 +1638,18 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
 /-- Op 0 (`InitLauncher`). -/
 def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 11 && ix.len >= 264) Err.invalidInstructionData
+  SolanaM.require (n >= 10 && ix.len == InitIx.size) Err.invalidInstructionData
   let percProg      ← AccountView.nextCursor cfg
   let dex           ← AccountView.nextCursor percProg
   let protocolOwner ← AccountView.nextCursor dex
   let imProg        ← AccountView.nextCursor protocolOwner
   let oaProg        ← AccountView.nextCursor imProg
-  let pvProg        ← AccountView.nextCursor oaProg
-  let launcherProg  ← AccountView.nextCursor pvProg
+  let launcherProg  ← AccountView.nextCursor oaProg
   let programData   ← AccountView.nextCursor launcherProg
   let authority     ← AccountView.nextCursor programData
   let registry      ← AccountView.nextCursor authority
   requireNonDup cfg; requireNonDup percProg; requireNonDup dex; requireNonDup protocolOwner
-  requireNonDup imProg; requireNonDup oaProg; requireNonDup pvProg
+  requireNonDup imProg; requireNonDup oaProg
   requireNonDup launcherProg; requireNonDup programData; requireNonDup authority; requireNonDup registry
   SolanaM.require (← AccountView.isSigner cfg) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
@@ -1942,23 +1666,16 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isExecutable percProg) LErr.badParams
   SolanaM.require (← AccountView.isExecutable imProg) LErr.badParams
   SolanaM.require (← AccountView.isExecutable oaProg) LErr.badParams
-  SolanaM.require (← AccountView.isExecutable pvProg) LErr.badParams
   SolanaM.require (!(← keyIsZero (AccountView.keyPtr protocolOwner))) LErr.badParams
-  let protocolBps    ← loadU64 ix.ptr 8
-  let bufferBps      ← loadU64 ix.ptr 16
-  let minTradeFeeBps ← loadU64 ix.ptr 24
-  let bufCooldown    ← loadU64 ix.ptr 32
-  let bufDelay       ← loadU64 ix.ptr 40
-  let lpBps          ← loadU64 ix.ptr 176
-  let minLpLockup    ← loadU64 ix.ptr 216
-  let lpDripSlots    ← loadU64 ix.ptr 224
-  SolanaM.require (protocolBps <= BPS_DEN && bufferBps <= BPS_DEN - protocolBps &&
-                   lpBps <= BPS_DEN - protocolBps - bufferBps) LErr.badParams
+  let protocolBps    ← loadU64 ix.ptr InitIx.protocolBps
+  let bufferBps      ← loadU64 ix.ptr InitIx.bufferBps
+  let minTradeFeeBps ← loadU64 ix.ptr InitIx.minTradeFeeBps
+  let bufCooldown    ← loadU64 ix.ptr InitIx.bufCooldown
+  let bufDelay       ← loadU64 ix.ptr InitIx.bufDelay
+  SolanaM.require (protocolBps <= BPS_DEN && bufferBps <= BPS_DEN - protocolBps) LErr.badParams
   SolanaM.require (minTradeFeeBps >= 1 && minTradeFeeBps <= 1000) LErr.badParams
   SolanaM.require (bufCooldown <= InsuranceModule.MAX_COOLDOWN_SLOTS &&
                    bufDelay <= InsuranceModule.MAX_WITHDRAW_DELAY_SLOTS) LErr.badParams
-  SolanaM.require (minLpLockup >= LP_LOCKUP_FLOOR && minLpLockup <= PercolatorVault.MAX_PV_LOCKUP) LErr.badParams
-  SolanaM.require (lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams
   let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_LCFG
@@ -1974,16 +1691,12 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.minTradeFeeBps minTradeFeeBps
   storeU64 cData CfgOff.bufCooldown bufCooldown
   storeU64 cData CfgOff.bufDelay bufDelay
-  pubkeyCopy (cData + CfgOff.feedOwner0) (ix.ptr + 48)
-  pubkeyCopy (cData + CfgOff.feedOwner1) (ix.ptr + 80)
-  pubkeyCopy (cData + CfgOff.feedOwner2) (ix.ptr + 112)
-  pubkeyCopy (cData + CfgOff.betaGateProg) (ix.ptr + 144)
-  pubkeyCopy (cData + CfgOff.vaultProg) (AccountView.keyPtr pvProg)
-  storeU64 cData CfgOff.lpBps lpBps
-  pubkeyCopy (cData + CfgOff.feedRelayProg) (ix.ptr + 184)
-  storeU64 cData CfgOff.minLpLockup minLpLockup
-  storeU64 cData CfgOff.lpDripSlots lpDripSlots
-  pubkeyCopy (cData + CfgOff.pythPushProg) (ix.ptr + 232)
+  pubkeyCopy (cData + CfgOff.feedOwner0) (ix.ptr + InitIx.feedOwner0)
+  pubkeyCopy (cData + CfgOff.feedOwner1) (ix.ptr + InitIx.feedOwner1)
+  pubkeyCopy (cData + CfgOff.feedOwner2) (ix.ptr + InitIx.feedOwner2)
+  pubkeyCopy (cData + CfgOff.betaGateProg) (ix.ptr + InitIx.betaGateProg)
+  pubkeyCopy (cData + CfgOff.feedRelayProg) (ix.ptr + InitIx.feedRelayProg)
+  pubkeyCopy (cData + CfgOff.pythPushProg) (ix.ptr + InitIx.pythPushProg)
   pubkeyCopy (cData + CfgOff.feedRegistry) (AccountView.keyPtr registry)
   let g := AccountView.dataPtr registry
   zeroWords g 0 (RegOff.entries >>> 3)
@@ -1994,7 +1707,7 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
 /-- Op 1 (`LaunchMarket`). -/
 def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 9 && ix.len >= LaunchIx.size) Err.invalidInstructionData
+  SolanaM.require (n >= 9 && ix.len == LaunchIx.size) Err.invalidInstructionData
   let mrec        ← AccountView.nextCursor cfg
   let creator    ← AccountView.nextCursor mrec
   let percProg   ← AccountView.nextCursor creator
@@ -2014,6 +1727,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen mrec) == RecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr mrec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner creator) Err.missingRequiredSignature
+  SolanaM.require (← AccountView.isSigner mkt) Err.missingRequiredSignature
 
   let cData := AccountView.dataPtr cfg
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) LErr.progMismatch
@@ -2043,7 +1757,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
     verifyCanonicalPda2 FeedRelay.TAG_FRLY (ix.ptr + LaunchIx.oracleCfg) oBump
       (cData + CfgOff.feedRelayProg) (AccountView.keyPtr oracleAuth) LErr.badAdapter
 
-  cpiCreateMarket percProg dex mkt mint oracleAuth splitPda ix.ptr
+  cpiCreateMarket percProg dex mkt mint oracleAuth splitPda creator ix.ptr
 
   checkCoreMarket mkt percProg
   let mData := AccountView.dataPtr mkt
@@ -2053,6 +1767,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 mData MktOff.tradeFeeBps) == tradeFeeBps) LErr.birthMismatch
   requireKeyEq (mData + MktOff.bufferAuth) (ix.ptr + LaunchIx.bufferAuth) LErr.birthMismatch
   SolanaM.require (← keyIsZero (mData + MktOff.insuranceAuth)) LErr.birthMismatch
+  requireKeyEq (mData + MktOff.rentTo) (AccountView.keyPtr creator) LErr.birthMismatch
   let marketId ← loadU64 mData MktOff.marketId
 
   let protocolBps ← loadU64 cData CfgOff.protocolBps
@@ -2068,7 +1783,6 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   storeU64 rData RecOff.launchSlot (← getSlot)
   storeU64 rData RecOff.tradeFeeBps tradeFeeBps
   storeU64 rData RecOff.bufferBps (← loadU64 cData CfgOff.bufferBps)
-  storeU64 rData RecOff.lpBps (← loadU64 cData CfgOff.lpBps)
   storeU8  rData RecOff.oracleClass oClass
   pubkeyCopy (rData + RecOff.adapterCfg) (ix.ptr + LaunchIx.oracleCfg)
   if !(← keyIsZero (cData + CfgOff.betaGateProg)) then
@@ -2087,7 +1801,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
 /-- Op 2 (`Distribute`). -/
 def handleDistribute (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 14) Err.notEnoughAccountKeys
+  SolanaM.require (n >= 12) Err.notEnoughAccountKeys
   let mrec        ← AccountView.nextCursor cfg
   let percProg    ← AccountView.nextCursor mrec
   let dex         ← AccountView.nextCursor percProg
@@ -2099,12 +1813,9 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let creatorTok  ← AccountView.nextCursor protocolTok
   let tokProg     ← AccountView.nextCursor creatorTok
   let bufTok      ← AccountView.nextCursor tokProg
-  let lpPfl       ← AccountView.nextCursor bufTok
-  let pvVault     ← AccountView.nextCursor lpPfl
   requireNonDup cfg; requireNonDup mrec; requireNonDup percProg; requireNonDup dex
   requireNonDup mkt; requireNonDup splitPda; requireNonDup mint; requireNonDup dexVault
   requireNonDup protocolTok; requireNonDup creatorTok; requireNonDup tokProg; requireNonDup bufTok
-  requireNonDup lpPfl; requireNonDup pvVault
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   checkCfg cfg progId
   checkRec mrec cfg progId
@@ -2119,70 +1830,41 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 mData MktOff.marketId) == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
   requireKeyEq (mData + MktOff.rewardRecipient) (AccountView.keyPtr splitPda) LErr.badSplitPda
   SolanaM.require (!(← AccountView.isSigner splitPda)) LErr.badSplitPda
-  LeanSVM.Token2022.checkTokenOr2022ProgWithErr tokProg PErr.invalidTokenProg
+  checkTokProg tokProg
   checkDestTok protocolTok tokProg mint (cData + CfgOff.protocolOwner)
   checkDestTok creatorTok tokProg mint (rData + RecOff.creator)
   checkDestTok bufTok tokProg mint (AccountView.keyPtr splitPda)
 
-  let total ← loadU64 mData MktOff.rewardAccrued
-  let held  ← loadU64 rData RecOff.heldLp
-  let a ← checkedSub64 total held
+  let a ← loadU64 mData MktOff.rewardAccrued
   let pb ← loadU64 rData RecOff.protocolBps
   let bb ← loadU64 rData RecOff.bufferBps
-  let lb ← loadU64 rData RecOff.lpBps
-  SolanaM.require (pb <= BPS_DEN && bb <= BPS_DEN && lb <= BPS_DEN && pb + bb + lb <= BPS_DEN) LErr.badParams
+  SolanaM.require (pb <= BPS_DEN && bb <= BPS_DEN && pb + bb <= BPS_DEN) LErr.badParams
   let st ← loadU8 mData MktOff.status
   let bufOk := st == STATUS_ACTIVE || st == STATUS_WINDDOWN
-  let bound := !(← keyIsZero (rData + RecOff.lpPortfolio))
-  let vs ← if bound then vaultState cData pvVault lpPfl (rData + RecOff.lpPortfolio) else pure 0
-  let toProto := !bufOk && vs != 2
-  let lpOk := vs == 2
-  let w ← loadU64 cData CfgOff.lpDripSlots
-  SolanaM.require (w > 0 && w <= LP_DRIP_MAX) LErr.badParams
-  let cap ← loadU64 cData CfgOff.minLpLockup
-  let now ← getSlot
-  let last ← loadU64 rData RecOff.lastLpSlot
-  let dt := if now > last then now - last else 0
-  let dtw := if dt < w then dt else w
-  let num := if dtw < cap then dtw else cap
   let pAmt := planProtocol a pb bb bufOk
   let bAmt := planBuffer a bb bufOk
-  let lAmt := planLpPay a held lb toProto lpOk num w
-  let xAmt := planLpProto a held lb toProto
-  let cAmt := planCreator a pb bb lb
-  let heldNew := planHeld a held lb toProto lpOk num w
-  SolanaM.require (a > 0 || lAmt > 0 || xAmt > 0 || vs == 1) LErr.nothingAccrued
+  let cAmt := planCreator a pb bb
+  SolanaM.require (a > 0) LErr.nothingAccrued
   let bump ← loadU8 rData RecOff.splitBump
-  let protoAmt ← checkedAdd64 pAmt xAmt
-  if protoAmt > 0 then
-    cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg protoAmt
+  if pAmt > 0 then
+    cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg pAmt
       (AccountView.keyPtr mrec) bump
   if bAmt > 0 then
     cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg bAmt
       (AccountView.keyPtr mrec) bump
     cpiDepositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg bAmt
       (AccountView.keyPtr mrec) bump
-  if lAmt > 0 then
-    cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg lAmt
-      (AccountView.keyPtr mrec) bump
-    cpiDepositCollateral percProg dex lpPfl splitPda bufTok mint dexVault tokProg lAmt
-      (AccountView.keyPtr mrec) bump
   if cAmt > 0 then
     cpiClaimReward percProg dex mkt splitPda mint dexVault creatorTok tokProg cAmt
       (AccountView.keyPtr mrec) bump
-  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == heldNew) LErr.birthMismatch
-  if lAmt > 0 || vs == 1 then
-    storeU64 rData RecOff.lastLpSlot now
+  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == 0) LErr.birthMismatch
 
-  storeU64 rData RecOff.heldLp heldNew
-  storeU64 rData RecOff.cumProtocol (← checkedAdd64 (← loadU64 rData RecOff.cumProtocol) protoAmt)
+  storeU64 rData RecOff.cumProtocol (← checkedAdd64 (← loadU64 rData RecOff.cumProtocol) pAmt)
   storeU64 rData RecOff.cumBuffer   (← checkedAdd64 (← loadU64 rData RecOff.cumBuffer) bAmt)
-  storeU64 rData RecOff.cumLp       (← checkedAdd64 (← loadU64 rData RecOff.cumLp) lAmt)
   storeU64 rData RecOff.cumCreator  (← checkedAdd64 (← loadU64 rData RecOff.cumCreator) cAmt)
   let nd ← checkedAdd64 (← loadU64 rData RecOff.distributions) 1
   storeU64 rData RecOff.distributions nd
   log64 EVT_DISTRIBUTE pAmt bAmt cAmt nd
-  log64 EVT_LP_SHARE lAmt heldNew xAmt nd
 
 @[noinline] def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
   let ok0 ← allowEntry cData CfgOff.feedOwner0 keyPtr
@@ -2213,7 +1895,7 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
 
 @[noinline] def parseFeedInto (out : Ptr) (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned allowStale : Bool)
     (maxAge curSlot curTs : UInt64) : SolanaM Unit := do
-  let (p, c) ← OracleAdapter.parseOracleFeed feed keyPtr ownerPtr fidPtr ftype pinned allowStale maxAge curSlot curTs
+  let (p, c) ← OldOracle.parseOracleFeed feed keyPtr ownerPtr fidPtr ftype pinned allowStale maxAge curSlot curTs
   storeU64 out 0 p; storeU64 out 8 c
 
 @[noinline] def legSpot (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
@@ -2240,17 +1922,17 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
 @[noinline] def adapterSpotInto (out : Ptr) (aData : Ptr) (bFeed qFeed : AccountView) : SolanaM Unit := do
   let clk ← stackAlloc 40; clockInto clk
   let curSlot ← loadU64 clk 0; let curTs ← loadU64 clk 32
-  let flags ← loadU8 aData OracleAdapter.AdpOff.flags
+  let flags ← loadU8 aData OldOracle.AdpOff.flags
   let hasQuote := (flags &&& OracleAdapter.FLAG_HAS_QUOTE) != 0
-  let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
-  let qType ← loadU8 aData OracleAdapter.AdpOff.quoteFeedType
-  let maxAge ← loadU64 aData OracleAdapter.AdpOff.maxFeedAge
-  let maxConf ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
-  let (baseP, _) ← legSpot bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
-    (aData + OracleAdapter.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
+  let bType ← loadU8 aData OldOracle.AdpOff.feedType
+  let qType ← loadU8 aData OldOracle.AdpOff.quoteFeedType
+  let maxAge ← loadU64 aData OldOracle.AdpOff.maxFeedAge
+  let maxConf ← loadU64 aData OldOracle.AdpOff.maxConfBps
+  let (baseP, _) ← legSpot bFeed (aData + OldOracle.AdpOff.feedAccount) (aData + OldOracle.AdpOff.feedOwner)
+    (aData + OldOracle.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
   let spot ← if hasQuote then do
-      let (qP, _) ← legSpot qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
-        (aData + OracleAdapter.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
+      let (qP, _) ← legSpot qFeed (aData + OldOracle.AdpOff.quoteFeed) (aData + OldOracle.AdpOff.quoteFeedOwner)
+        (aData + OldOracle.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
       let r ← mulDiv64 baseP POS_SCALE qP
       SolanaM.require (r > 0 && r <= MAX_PRICE) LErr.markOffFeed
       pure r
@@ -2288,20 +1970,20 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
 @[noinline] def adapterReadInto (out : Ptr) (aData : Ptr) (bFeed qFeed : AccountView) : SolanaM Unit := do
   let clk ← stackAlloc 40; clockInto clk
   let curSlot ← loadU64 clk 0; let curTs ← loadU64 clk 32
-  let flags ← loadU8 aData OracleAdapter.AdpOff.flags
-  let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
-  let qType ← loadU8 aData OracleAdapter.AdpOff.quoteFeedType
-  let maxAge ← loadU64 aData OracleAdapter.AdpOff.maxFeedAge
-  let maxConf ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
+  let flags ← loadU8 aData OldOracle.AdpOff.flags
+  let bType ← loadU8 aData OldOracle.AdpOff.feedType
+  let qType ← loadU8 aData OldOracle.AdpOff.quoteFeedType
+  let maxAge ← loadU64 aData OldOracle.AdpOff.maxFeedAge
+  let maxConf ← loadU64 aData OldOracle.AdpOff.maxConfBps
   let lb ← stackAlloc 16
-  legReadInto lb bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
-    (aData + OracleAdapter.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
+  legReadInto lb bFeed (aData + OldOracle.AdpOff.feedAccount) (aData + OldOracle.AdpOff.feedOwner)
+    (aData + OldOracle.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
   let kb ← loadU8 lb 0; let baseP ← loadU64 lb 8
   if (flags &&& OracleAdapter.FLAG_HAS_QUOTE) == 0 then
     storeU8 out 0 kb; storeU64 out 8 baseP; return
   let lq ← stackAlloc 16
-  legReadInto lq qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
-    (aData + OracleAdapter.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
+  legReadInto lq qFeed (aData + OldOracle.AdpOff.quoteFeed) (aData + OldOracle.AdpOff.quoteFeedOwner)
+    (aData + OldOracle.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
   let kq ← loadU8 lq 0; let qP ← loadU64 lq 8
   let k := worstU kb kq
   if k != READ_OK then
@@ -2322,9 +2004,9 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
 
 @[noinline] def adapterClassReadInto (out : Ptr) (cData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
-  SolanaM.require ((← AccountView.dataLen oc) >= OracleAdapter.AdpOff.size) LErr.badAdapter
+  SolanaM.require ((← AccountView.dataLen oc) >= OldOracle.AdpOff.size) LErr.badAdapter
   let ocData := AccountView.dataPtr oc
-  SolanaM.require (hasF1 || ((← loadU8 ocData OracleAdapter.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) == 0) Err.notEnoughAccountKeys
+  SolanaM.require (hasF1 || ((← loadU8 ocData OldOracle.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) == 0) Err.notEnoughAccountKeys
   adapterReadInto out ocData f0 f1
 
 @[noinline] def relayClassReadInto (out : Ptr) (cData : Ptr) (oc f0 : AccountView) : SolanaM Unit := do
@@ -2374,36 +2056,36 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
 @[noinline] def checkAdapterOracle (cData g : Ptr) (adp mkt : AccountView) (mData : Ptr) (bIdx qIdx : UInt64)
     (bFeed qFeed : AccountView) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
-  SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
+  SolanaM.require ((← AccountView.dataLen adp) >= OldOracle.AdpOff.size) LErr.badAdapter
   let aData := AccountView.dataPtr adp
-  SolanaM.require ((← loadU32 aData OracleAdapter.AdpOff.magic) == OracleAdapter.MAGIC_ADAPTER) LErr.badAdapter
-  requireKeyEq (aData + OracleAdapter.AdpOff.market) (AccountView.keyPtr mkt) LErr.badAdapter
-  requireKeyEq (aData + OracleAdapter.AdpOff.percProg) (cData + CfgOff.percProg) LErr.badAdapter
+  SolanaM.require ((← loadU32 aData OldOracle.AdpOff.magic) == OracleAdapter.MAGIC_ADAPTER) LErr.badAdapter
+  requireKeyEq (aData + OldOracle.AdpOff.market) (AccountView.keyPtr mkt) LErr.badAdapter
+  requireKeyEq (aData + OldOracle.AdpOff.percProg) (cData + CfgOff.percProg) LErr.badAdapter
   verifyPda3 OracleAdapter.TAG_ORAC_AUTH (AccountView.keyPtr adp)
-    (← loadU8 aData OracleAdapter.AdpOff.pdaBump) (cData + CfgOff.oracleAdapterProg)
+    (← loadU8 aData OldOracle.AdpOff.pdaBump) (cData + CfgOff.oracleAdapterProg)
     (mData + MktOff.oracleAuth) LErr.badAdapter
-  let flags ← loadU8 aData OracleAdapter.AdpOff.flags
-  let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
-  checkOracleLeg cData g bIdx bType (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
-    (aData + OracleAdapter.AdpOff.feedId) ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) bFeed
+  let flags ← loadU8 aData OldOracle.AdpOff.flags
+  let bType ← loadU8 aData OldOracle.AdpOff.feedType
+  checkOracleLeg cData g bIdx bType (aData + OldOracle.AdpOff.feedAccount) (aData + OldOracle.AdpOff.feedOwner)
+    (aData + OldOracle.AdpOff.feedId) ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) bFeed
   let hasQuote := (flags &&& OracleAdapter.FLAG_HAS_QUOTE) != 0
-  let qType ← loadU8 aData OracleAdapter.AdpOff.quoteFeedType
+  let qType ← loadU8 aData OldOracle.AdpOff.quoteFeedType
   if hasQuote then
-    checkOracleLeg cData g qIdx qType (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
-      (aData + OracleAdapter.AdpOff.quoteFeedId) ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) qFeed
+    checkOracleLeg cData g qIdx qType (aData + OldOracle.AdpOff.quoteFeed) (aData + OldOracle.AdpOff.quoteFeedOwner)
+      (aData + OldOracle.AdpOff.quoteFeedId) ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) qFeed
   let anyPyth := bType == OracleAdapter.FEED_PYTH_V2 || (hasQuote && qType == OracleAdapter.FEED_PYTH_V2)
-  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) == canonMaxAge anyPyth) LErr.oracleTerms
-  let mcb ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
+  SolanaM.require ((← loadU64 aData OldOracle.AdpOff.maxFeedAge) == canonMaxAge anyPyth) LErr.oracleTerms
+  let mcb ← loadU64 aData OldOracle.AdpOff.maxConfBps
   SolanaM.require (mcb >= CANON_MIN_CONF_BPS && mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms
   SolanaM.require ((flags &&& OracleAdapter.FLAG_HYBRID_AH) == 0) LErr.oracleTerms
-  let alpha ← loadU64 aData OracleAdapter.AdpOff.ewmaAlphaBps
-  requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps) (← loadU64 mData MktOff.maxMoveBps)
-  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.fundingBpsPerStep) <= CANON_MAX_FUND_STEP_BPS) LErr.markTerms
+  let alpha ← loadU64 aData OldOracle.AdpOff.ewmaAlphaBps
+  requireEwmaTerms alpha (← loadU64 aData OldOracle.AdpOff.ewmaMaxDevBps) (← loadU64 mData MktOff.maxMoveBps)
+  SolanaM.require ((← loadU64 aData OldOracle.AdpOff.fundingBpsPerStep) <= CANON_MAX_FUND_STEP_BPS) LErr.markTerms
   let clk ← stackAlloc 40; clockInto clk
   let curSlot ← loadU64 clk 0
   let sb ← stackAlloc 16; adapterSpotInto sb aData bFeed qFeed
   let spot ← loadU64 sb 0; let baseP ← loadU64 sb 8
-  let ewma ← loadU64 aData OracleAdapter.AdpOff.ewmaPrice
+  let ewma ← loadU64 aData OldOracle.AdpOff.ewmaPrice
   checkMarkSynced mData spot (if alpha > 0 then ewma else 0) baseP curSlot (markAgeLimitU 0 0)
 
 @[noinline] def checkRelayOracle (cData g : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId sIdx : UInt64)
@@ -2487,81 +2169,18 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
 
   requireKeyEq (AccountView.keyPtr bufPool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr bufPool) (cData + CfgOff.insModuleProg)) LErr.badBufferAuth
-  SolanaM.require ((← AccountView.dataLen bufPool) == InsuranceModule.InsPoolOff.size) LErr.badBufferAuth
+  SolanaM.require ((← AccountView.dataLen bufPool) == PoolOff.size) LErr.badBufferAuth
   let pData := AccountView.dataPtr bufPool
-  SolanaM.require ((← loadU32 pData InsuranceModule.InsPoolOff.magic) == InsuranceModule.MAGIC_INS_POOL) LErr.badBufferAuth
-  SolanaM.require ((← loadU8 pData InsuranceModule.InsPoolOff.poolKind) == 1) LErr.badBufferAuth
-  requireKeyEq (pData + InsuranceModule.InsPoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
-  SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.marketId) == marketId) LErr.badBufferAuth
+  SolanaM.require ((← loadU32 pData PoolOff.magic) == MAGIC_POOL) LErr.badBufferAuth
+  SolanaM.require ((← loadU8 pData PoolOff.poolKind) == 1) LErr.badBufferAuth
+  requireKeyEq (pData + PoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
+  SolanaM.require ((← loadU64 pData PoolOff.marketId) == marketId) LErr.badBufferAuth
 
   storeU8 rData RecOff.oracleBump (← loadU8 (AccountView.dataPtr adp)
-    (if isRelay then FeedRelay.CfgOff.pdaBump else OracleAdapter.AdpOff.pdaBump))
+    (if isRelay then FeedRelay.CfgOff.pdaBump else OldOracle.AdpOff.pdaBump))
   SolanaM.require (← instanceBound cData rData mData) LErr.mktMismatch
   storeU8 rData RecOff.verified (if isRelay then 2 else 1)
   log64 EVT_ACTIVATE marketId 0 0 0
-
-/-- Op 4 (`BindVault`). -/
-def handleBindVault (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 5) Err.notEnoughAccountKeys
-  let mrec  ← AccountView.nextCursor cfg
-  let mkt   ← AccountView.nextCursor mrec
-  let pv    ← AccountView.nextCursor mkt
-  let lpPfl ← AccountView.nextCursor pv
-  SolanaM.require (n >= 7) Err.notEnoughAccountKeys
-  let binder ← AccountView.nextCursor lpPfl
-  let seedRec ← AccountView.nextCursor binder
-  requireNonDup cfg; requireNonDup mrec; requireNonDup mkt; requireNonDup pv; requireNonDup lpPfl
-  requireNonDup binder; requireNonDup seedRec
-  SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
-  checkCfg cfg progId
-  checkRec mrec cfg progId
-  let cData := AccountView.dataPtr cfg
-  let rData := AccountView.dataPtr mrec
-  SolanaM.require (← AccountView.isSigner binder) LErr.notAuthorized
-  requireKeyEq (AccountView.keyPtr binder) (cData + CfgOff.protocolOwner) LErr.notAuthorized
-  SolanaM.require (← keyIsZero (rData + RecOff.lpPortfolio)) LErr.vaultAlreadyBound
-  requireKeyEq (AccountView.keyPtr mkt) (rData + RecOff.market) LErr.mktMismatch
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
-  let mData := AccountView.dataPtr mkt
-  SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
-  let marketId ← loadU64 mData MktOff.marketId
-  SolanaM.require (marketId == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
-
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr pv) (cData + CfgOff.vaultProg)) LErr.badVault
-  SolanaM.require ((← AccountView.dataLen pv) == PercolatorVault.PvOff.size) LErr.badVault
-  let vData := AccountView.dataPtr pv
-  SolanaM.require ((← loadU32 vData PercolatorVault.PvOff.magic) == PercolatorVault.MAGIC_PVAULT) LErr.badVault
-  requireKeyEq (vData + PercolatorVault.PvOff.percProg) (cData + CfgOff.percProg) LErr.badVault
-  requireKeyEq (vData + PercolatorVault.PvOff.dex) (cData + CfgOff.dex) LErr.badVault
-  requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) (AccountView.keyPtr lpPfl) LErr.badVault
-  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.depositCap) == 0) LErr.badVault
-  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.lockupSlots) >= (← loadU64 cData CfgOff.minLpLockup)) LErr.badVault
-  let cnt := (← loadU8 vData PercolatorVault.PvOff.allowedCount).toUInt64
-  let a := vData + PercolatorVault.PvOff.allowedMarkets
-  let h0 ← if cnt > 0 then pure ((← loadU64 a 0)  == marketId) else pure false
-  let h1 ← if cnt > 1 then pure ((← loadU64 a 8)  == marketId) else pure false
-  let h2 ← if cnt > 2 then pure ((← loadU64 a 16) == marketId) else pure false
-  let h3 ← if cnt > 3 then pure ((← loadU64 a 24) == marketId) else pure false
-  let h4 ← if cnt > 4 then pure ((← loadU64 a 32) == marketId) else pure false
-  let h5 ← if cnt > 5 then pure ((← loadU64 a 40) == marketId) else pure false
-  let h6 ← if cnt > 6 then pure ((← loadU64 a 48) == marketId) else pure false
-  let h7 ← if cnt > 7 then pure ((← loadU64 a 56) == marketId) else pure false
-  SolanaM.require (h0 || h1 || h2 || h3 || h4 || h5 || h6 || h7) LErr.badVault
-  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.totalShares) >=
-    PercolatorVault.DEAD_PV_SHARES + LP_MIN_LIVE_SHARES) LErr.vaultEmpty
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr seedRec) (cData + CfgOff.vaultProg)) LErr.deadShares
-  SolanaM.require ((← AccountView.dataLen seedRec) == PercolatorVault.PvRecOff.size) LErr.deadShares
-  let sData := AccountView.dataPtr seedRec
-  SolanaM.require ((← loadU32 sData PercolatorVault.PvRecOff.magic) == PercolatorVault.MAGIC_PVREC) LErr.deadShares
-  requireKeyEq (sData + PercolatorVault.PvRecOff.vault) (AccountView.keyPtr pv) LErr.deadShares
-  let owned ← checkedAdd64 (← loadU64 sData PercolatorVault.PvRecOff.shares) PercolatorVault.DEAD_PV_SHARES
-  SolanaM.require (owned == (← loadU64 vData PercolatorVault.PvOff.totalShares)) LErr.deadShares
-
-  pubkeyCopy (rData + RecOff.lpPortfolio) (AccountView.keyPtr lpPfl)
-  storeU64 rData RecOff.lastLpSlot (← getSlot)
-  log64 EVT_BIND_VAULT marketId 0 0 0
 
 /-- Op 5 (`RegisterFeed`). -/
 def handleRegisterFeed (input : Ptr) : SolanaM Unit := do
@@ -2670,13 +2289,13 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
         (← loadU8 aData FeedRelay.CfgOff.sourceType) (aData + FeedRelay.CfgOff.sourceFeedId) f0
     else do
       SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
-      SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
-      let s0 ← legState g i0 (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
-        (← loadU8 aData OracleAdapter.AdpOff.feedType) (aData + OracleAdapter.AdpOff.feedId) f0
+      SolanaM.require ((← AccountView.dataLen adp) >= OldOracle.AdpOff.size) LErr.badAdapter
+      let s0 ← legState g i0 (aData + OldOracle.AdpOff.feedAccount) (aData + OldOracle.AdpOff.feedOwner)
+        (← loadU8 aData OldOracle.AdpOff.feedType) (aData + OldOracle.AdpOff.feedId) f0
       if s0 != 0 then pure s0
-      else if n >= 6 && ((← loadU8 aData OracleAdapter.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) != 0 then
-        legState g i1 (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
-          (← loadU8 aData OracleAdapter.AdpOff.quoteFeedType) (aData + OracleAdapter.AdpOff.quoteFeedId) f1
+      else if n >= 6 && ((← loadU8 aData OldOracle.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) != 0 then
+        legState g i1 (aData + OldOracle.AdpOff.quoteFeed) (aData + OldOracle.AdpOff.quoteFeedOwner)
+          (← loadU8 aData OldOracle.AdpOff.quoteFeedType) (aData + OldOracle.AdpOff.quoteFeedId) f1
       else pure 0
   SolanaM.require (bad != 0) LErr.stillValid
   storeU8 rData RecOff.verified 0
@@ -2767,7 +2386,6 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 1 then handleLaunchMarket input
   else if op == 2 then handleDistribute input
   else if op == 3 then handleActivate input
-  else if op == 4 then handleBindVault input
   else if op == 5 then handleRegisterFeed input
   else if op == 6 then handleRetireFeed input
   else if op == 7 then handleUnverify input
