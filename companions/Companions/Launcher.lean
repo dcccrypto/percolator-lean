@@ -1814,17 +1814,20 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.marketCount cnt
   log64 EVT_LAUNCH marketId protocolBps tradeFeeBps cnt
 
-/-- The shares of the market's buffer pool that somebody holds, 0 if none. Its first deposit locks `DEAD_INS_SHARES`, which stay when everybody has left.
-    Money that Core credits to the buffer while only they exist belongs to nobody for good. No pool account yet: nobody. -/
+/-- The smallest pool that the fees go to, in shares: $1 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and which
+    stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a thousandth. -/
+def MIN_POOL_SHARES : UInt64 := 1000 * InsuranceModule.DEAD_INS_SHARES
+
+/-- The shares of the market's buffer pool, 0 if there are too few to pay it or it was not made yet. -/
 @[noinline] def bufHeld (pool : AccountView) (cData mData : Ptr) : SolanaM UInt64 := do
   requireKeyEq (AccountView.keyPtr pool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
   if (← pubkeyEq (AccountView.ownerPtr pool) (cData + CfgOff.insModuleProg)) then
     SolanaM.require ((← AccountView.dataLen pool) == PoolOff.size) LErr.badBufferAuth
     let total ← loadU64 (AccountView.dataPtr pool) PoolOff.totalShares
-    if total > InsuranceModule.DEAD_INS_SHARES then return total - InsuranceModule.DEAD_INS_SHARES else return 0
+    if total >= MIN_POOL_SHARES then return total else return 0
   else return 0
 
-/-- Op 2 (`Distribute`). The buffer's part goes to the buffer while the market is open and somebody holds a share of its pool, else to the
+/-- Op 2 (`Distribute`). The buffer's part goes to the buffer while the market is open and its pool has `MIN_POOL_SHARES`, else to the
     protocol. -/
 def handleDistribute (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input

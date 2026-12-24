@@ -136,7 +136,7 @@ export const gapBps = (spreadBps: bigint): bigint => (spreadBps < GAP_MAX_BPS ? 
 export type Refusal = "halted" | "no-price" | "old" | "far" | "cap";
 /** What to tell the user; all of them are error 1034 on chain. Closing what was opened with the pool works in every one of these states. */
 export const REFUSAL_TEXT: Record<Refusal, string> = {
-  far: "The price is catching up. New positions open again in a few seconds. You can close at any time.",
+  far: "The price is catching up. New positions open again when it has arrived: seconds, after a big jump minutes. This does not stop you from closing.",
   old: "No fresh price right now. You can close, not open.",
   "no-price": "No price right now. You can close, not open.",
   halted: "This market is paused for new positions. You can close.",

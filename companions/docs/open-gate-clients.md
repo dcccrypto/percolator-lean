@@ -11,7 +11,7 @@ when the holder's record does not cover the position, so an exit never waits for
 
 | reason | text |
 |---|---|
-| `far` | The price is catching up. New positions open again in a few seconds. You can close at any time. |
+| `far` | The price is catching up. New positions open again when it has arrived: seconds, after a big jump minutes. This does not stop you from closing. |
 | `old` | No fresh price right now. You can close, not open. |
 | `no-price` | No price right now. You can close, not open. |
 | `halted` | This market is paused for new positions. You can close. |

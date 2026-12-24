@@ -21,7 +21,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
   market whose mark is behind its price.
 - **Very fast markets.** The pushers read the pools at slightly different moments. When the price runs by more than about 15 % a minute they can differ by
   more than the band, and then there is no price: no opening and no liquidation until they agree again.
-- **No price for longer than the market's `maxStaleness`** (1,500 to 9,000 slots, we use 4,500, about half an hour): anybody can end the market at the last mark.
+- **No price for longer than the market's `maxStaleness`** (1,500 to 9,000 slots, we use 4,500: 18 to 30 minutes, by how fast the network makes slots): anybody can end the market at the last mark.
   Somebody who can hold two sources apart for that long can end it.
 - A set of 2 of 3 cannot grow to 5 keys (point 15). The change to 3 of 5 for mainnet is a new set, new feeds and new markets.
 

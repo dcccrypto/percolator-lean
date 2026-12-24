@@ -28,19 +28,22 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 5. **The split uses floor division.** The protocol and buffer shares are floored; the creator receives the remainder (`planCreator`, theorems
    `plan_conserves`, `plan_creator_independent`). A creator's share is therefore not exactly the percentage shown when the amount is small.
 6. **No longer applies** (the LP share). There is no LP share, LP bucket or `BindVault`; the bytes that held them are reserved and zero.
-7. **The buffer share can go to the protocol owner.** That is so when the market's status is neither ACTIVE nor WINDDOWN, and while nobody holds a share of the
-   market's insurance pool (no pool yet, no deposit yet, or everybody has left). Otherwise that money would belong to nobody, and the market could not be closed.
-   Money that somebody gives to the buffer directly, before the first deposit, does stay there for good; so do the first 1,000 atoms ($0.001) of the first deposit.
+7. **The buffer share can go to the protocol owner.** That is so when the market's status is neither ACTIVE nor WINDDOWN, and while the market's
+   insurance pool has fewer than 1,000,000 shares, about $1 (no pool yet, no deposit yet, or nearly everybody has left). Otherwise most of that money would belong to nobody:
+   the first 1,000 shares ($0.001) are locked, nobody holds them, and they own their part of whatever is paid in. **So a pool of less than $1 earns nothing.**
+   Money that somebody gives to the buffer directly, before the first deposit, does stay there for good.
+   **A market whose insurance pool ever had a deposit can be resolved but not closed** (Core wants an empty buffer, 119): the creator does not get the rent of the market account back.
 8. **Anyone may call `Distribute`, and it pays all shares or none.** A stranger can pay for it; the destination accounts are checked, so the caller
    chooses the time, not the recipients. If one destination or the buffer deposit is refused, the fees stay in the market until a later call succeeds.
    Whoever has a share of the insurance pool at that moment gets a part of it.
    **The insurance pool has waiting times**: InitLauncher and LaunchMarket refuse fewer than 150 slots from the last deposit and fewer than 1,500 slots from the
-   request to the exit (907); on devnet the plan is 4,500, about 18 minutes. So nobody is in it for one transaction (rows `PW1`, `PW2`, `PW8`, `PW9` of `e2e/litesvm/poolwaits.ts`).
+   request to the exit (907); on devnet the plan is 4,500, 18 to 30 minutes, by how fast the network makes slots. So nobody is in it for one transaction (rows `PW1`, `PW2`, `PW8`, `PW9` of `e2e/litesvm/poolwaits.ts`).
    What the waits do not stop:
    (a) somebody deposits while fees wait, calls `Distribute`, requests at once and leaves after the wait with his part of those fees; meanwhile a loss would hit him too.
    The less often `Distribute` is called, the more there is to take.
    (b) A request does not expire. Whoever has waited it out can leave at any moment, also just before a loss that he sees coming. While he waits he earns nothing: his payout is
-   capped at what the shares were worth when he asked.
+   capped at what the shares were worth when he asked. The rest goes to those who stay. If nobody stays, it belongs to nobody, for good: 120 of fees in the test, and it dilutes every
+   later holder. Our launch step therefore puts $1 of ours into each pool and leaves it there (row `PW7.the-rest-has-an-owner`). A pool without such a deposit has this fault.
    (c) Markets made by a Launcher from before this rule keep their pool without waits.
    BufferTranche needs a pool without waits, so it does not work with this Launcher; it is not part of the devnet launch, and neither is PositionCustody.
 
@@ -66,5 +69,5 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
     `e2e/litesvm/launcher.ts` beside the real Core, OracleAdapter, InsuranceModule and FeedRelay, not proved one by one.
 13. **The older suites do not describe this program.** The `e2e/launcher-*-e2e.ts` suites were written for the earlier Core and layout.
     `e2e/litesvm/launcher.ts` takes over their money and authority rows, not every row.
-14. **There is no current mutation result.** `ci/launcher-mutants.tsv` was made for an earlier `Launcher.lean` (the hash in its first line differs),
-    and the CI of this tree does not run `ci/check-launcher-mutants.sh`. Its counts say nothing about this program.
+14. **Only the newest checks have a current mutation result**: the waits and the payout into the pool (`pw_*` in `e2e/rw/mutants.tsv`). `ci/launcher-mutants.tsv` was made for an
+    earlier `Launcher.lean` (the hash in its first line differs), and the CI of this tree does not run `ci/check-launcher-mutants.sh`. Its counts say nothing about this program.
