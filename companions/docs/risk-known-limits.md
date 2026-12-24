@@ -26,6 +26,10 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      the difference less 0.30 %. On a Pyth market the price for an opening may be up to 40 s old, as old as our own poster may be late. On a
      pusher feed it is an average: with a spread of 0.2 % he keeps 2.7 % of the order at a jump of 3 % (`usermarket.ts`, rows `J2`). An order
      priced by a later post would end it (`docs/open-gate-later-price.md`) and does not exist.
+   - How much that is on a calm market is modelled, not tested (`tools/open-gate-model/early.py`; one week of BTC, ETH and SOL with no large jump; a simple
+     strategy, a better one wins more): with a post every 20 s and a crank every 5 s he makes between -0.6 and +0.34 % of the pool a week, without the
+     gate +0.16 to +1.2 %. With a post every second he finds nothing. The gate is shut 0.3 to 0.6 % of the time then (`band.py`), and 2 to 3 % with a crank
+     every 20 s.
    - **A market without positions** may rest up to 0.25 % from the source without a crank. With a spread of 0.2 % a first order can then be refused
      until somebody cranks; the crank may stand in the same transaction (rows `EMPTY`).
    - **A pool with a very small spread is often shut**: the band is the spread. With a spread of 0 the mark must equal the source (rows `EDGE`).
