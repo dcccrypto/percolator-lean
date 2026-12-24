@@ -56,6 +56,11 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: log-base, path: /tmp/p.log }
+      - if: always()
+        run: find .lake/build/lib/lean -name '*.olean' > /tmp/o.txt; tar -I 'zstd -3 -T2' -cf /tmp/base.tzst -T /tmp/o.txt; ls -la /tmp/base.tzst
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: base-oleans, retention-days: 2, compression-level: 0, path: /tmp/base.tzst }
   part:
     needs: base
     if: ${{ !cancelled() }}
