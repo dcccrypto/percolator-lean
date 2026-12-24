@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Mutants of RiskController and LongTailVault against the suites of this folder: each removes (or widens) one guard, and a NAMED row must
+"""Mutants of RiskController, LongTailVault, FeedRelay (source type 4) and PushFeed against the suites of this folder: each removes (or widens) one guard, and a NAMED row must
 fail. Builds are uncertified and local only; nothing is written outside OUT_DIR (run.sh bundles into e2e/rw and removes it).
 Usage: mutants.py OUT_DIR [NAME ...]        all mutants, or the named ones; `control` = the unmodified programs built the same way,
                                            `published` = the published ELFs
-       mutants.py OUT_DIR --table TSV       write the table from the results in OUT_DIR
+       mutants.py OUT_DIR --table TSV       write the table from the results in OUT_DIR; rows without a result stay as they are
 Env: PIN_TREE (the Core tree the companions build against), CORE_SO, ELFS (published add-on ELFs), JOBS (default 2, ~2 GB each)."""
 import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); COMP = os.path.dirname(os.path.dirname(HERE))
-R, V = "RiskController", "LongTailVault"
+R, V, F, P = "RiskController", "LongTailVault", "FeedRelay", "PushFeed"
+UM = "usermarket"  # the suite for markets on a pusher feed; it takes the add-ons from a folder (OURS_DIR)
 SUITES = {R: ["risk-main", "risk-exits", "risk-attacks", "risk-init-auth", "addon-392-risk"], V: ["ltv-main", "addon-392-ltv"]}
 SO = {R: ("RISK_SO", "risk_controller"), V: ("LTV_SO", "long_tail_vault")}
+FILE = {R: "risk_controller", V: "long_tail_vault", F: "feed_relay", P: "push_feed"}
 NOTHING = "  pure ()\n"
 M = []  # (name, program, old, new, rows expected to fail (prefixes), code the real program answers, what a missing guard allows)
 def m(*a): M.append(a)
@@ -64,6 +66,35 @@ m("ltv_funded_holder", V, *drop("  requireFunded holder"), ["H8.ghost-receipt"],
 m("ltv_mint_key", V, *drop("  requireKeyEq (AccountView.dataPtr dex + DexOff.quoteMint) (AccountView.keyPtr mint) LErr.bindMismatch"), ["SB1b.another-mint"], "1041", "a withdrawal names another mint than the Dex's")
 m("ltv_records_exec", V, "  requireRcRecordsClosed rcProg rcfg percProg mkt -- v7 (PROD-027)\n  let hData", "  let hData", ["LK4.senior", "LO6.senior-locked-too"], "1128", "senior money leaves through the vault while holders are in")
 
+# ---- markets of users on a pusher feed (suite usermarket): RiskController's FeedCheck and ticket, FeedRelay source type 4, PushFeed's limit ----
+USER = set()
+def u(*a): M.append(a); USER.add(a[0])
+u("um_ticket", R, *drop("    SolanaM.require (t >>> 27 == now) RErr.feedGate"), ["T1.", "T3.a-ticket"], "1034", "opening on an old price, or with no price at all")
+u("um_ticket_cap", R, "    SolanaM.require (usdL <= ticketCap t) RErr.feedGate\n    SolanaM.require (usdS <= ticketCap t) RErr.feedGate", "    pure ()", ["C3.worth", "C6.nothing"], "1034", "open interest grows past the cap when the token goes up")
+u("um_ticket_spent", R, *drop("  storeU64 cData CfgOff.lastTarget target"), ["T4.", "T6."], "1034", "one check serves many trades and cranks of a slot")
+u("um_exit_free", R, "   if exitQ != 1 then\n    let mark", "   if exitQ != 2 then\n    let mark", ["T8.close", "O4.", "H3."], "lands", "a holder cannot leave while there is no price")
+u("um_fc_age", R, *drop("  SolanaM.require (now - pub <= FEED_AGE) RErr.feedGate"), ["O2."], "1034", "opening on a price that nobody has posted for minutes")
+u("um_fc_high", R, *drop("  SolanaM.require (mark <= raw + d) RErr.feedGate"), ["R1."], "1034", "shorting a dead token at the old price")
+u("um_fc_low", R, *drop("  SolanaM.require (raw - d <= mark) RErr.feedGate"), ["P1.", "Q2."], "1034", "buying behind a price that has already moved")
+u("um_fc_halt", R, *drop("  SolanaM.require ((← loadU8 rl FeedRelay.CfgOff.halt) == 0) RErr.feedGate"), ["H2.no-opening"], "1034", "opening in a halted market")
+u("um_fc_feed", R, *drop("  requireKeyEq (AccountView.keyPtr feed) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedProof"), ["T7.feed"], "1033", "the check reads a feed of the trader's choice")
+u("um_fc_relay", R, *drop("  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rl FeedRelay.CfgOff.pdaBump) (AccountView.ownerPtr relay)\n    (mData + MktOff.oracleAuth) RErr.feedProof"), ["T7.copy"], "1033", "the check reads a forged relay cfg that names a forged feed")
+u("um_guardian", F, *drop("  requireKeyEq guardianKey (root + RootOff.registrar) RErr.userTerms"), ["L3."], "982", "the creator halts his own market and freezes a falling price")
+u("um_push_prog", F, *drop("  requireKeyEq (cData + CfgOff.sourceOwner) (root + RootOff.pushProg) RErr.notRegistered"), ["L6."], "976", "a feed written by the creator's own program")
+u("um_push_set", F, *drop("  requireKeyEq (cData + CfgOff.sourceFeedId) (root + RootOff.pushSet) RErr.notRegistered"), ["L5.feed-of-another-set-named"], "976", "a feed whose pushers are the creator's own keys")
+u("um_set_drift", F, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (cData + CfgOff.sourceFeedId) RErr.sourceDrift"), ["L5.feed-of-another-set"], "978", "a feed of another set under the name of ours")
+u("um_terms", F, "  SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMoveBps) (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)\n    (← loadU64 mData MktOff.maxStaleness) (← loadU64 mData MktOff.fundingCfg)) RErr.userTerms", "  pure ()", ["L8."], "982", "a market without the marker: no check at all when opening")
+u("um_relay_terms", F, *drop("  SolanaM.require (sourceType != SRC_PUSH || userRelayU mode alphaBps maxDevBps maxSourceAge maxConfBps multBps) RErr.userTerms"), ["L4."], "982", "a relay that takes old or uncertain prices")
+u("um_init_cap", F, *drop("  SolanaM.require (most <= (← loadU64 fd PushFeed.FeedOff.capUsd)) RErr.oiCap"), ["L9.open"], "983", "a market whose own limit is over the cap of the feed")
+u("um_pyth_marker", F, "  else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms", "  else pure ()", ["L10."], "982", "a Pyth market that the RiskController takes for a user market: nobody can open in it")
+u("um_crank_fresh", F, *drop("  checkPushFresh cData (AccountView.dataPtr source) curSlot"), ["O3.", "Q3.the-pause-stops-the-mark"], "stale", "the mark follows a price that nobody confirms, also in a pause")
+u("um_limit", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU 0 raw (if nowSlot > ls then nowSlot - ls else 0)", ["P2.", "P3.", "R3.", "O5.one", "Q1."], "-", "the mark jumps with the pool price: a pump of a minute is paid out in full")
+u("um_limit_per_post", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU lim raw (if nowSlot > ls then LIM_SLOTS else 0)", ["P3.", "R3.", "Q1."], "-", "each post moves the price by a whole minute's step")
+u("um_gap_wide", R, "def FEED_GAP_DIV  : UInt64 := 333", "def FEED_GAP_DIV  : UInt64 := 50", ["J1."], "-", "the last 2 % of every jump is certain money for whoever is let in, and the pool pays it")
+u("um_agree", P, *drop("  if nA < k then return 0"), ["B2.nor-from-a-low-one", "B2.no-opening"], "-", "two pushers that do not agree make a price")
+u("um_cap_raise", P, *drop("  SolanaM.require (cap <= old) PFErr.notTighter"), ["C5."], "1313", "the cap is raised at once, without the day's notice")
+u("um_cap_delay", P, *drop("  SolanaM.require (nowSlot >= eff) PFErr.tooEarly"), ["C7.not-before"], "1311", "a proposal, also one that raises the cap, takes effect at once")
+
 PIN = os.path.abspath(os.environ["PIN_TREE"]); SVM = PIN + "/.lake/packages/lean-svm/.lake/build"
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
 LIBS = [f"{SVM}/lib/lean", f"{PIN}/.lake/build/lib/lean", f"{COMP}/.lake/build/lib/lean"]
@@ -77,6 +108,8 @@ def where(prog, old, new):
 
 def build(d, name, prog, text):
     mod = f"Mut{prog}"; path = ":".join([d] + LIBS); so = f"{d}/{name}.so"
+    src = f"{d}/{mod}.lean"   # REUSE=1: only the suites changed, take the program that was built from this same text
+    if os.environ.get("REUSE") and os.path.exists(so) and os.path.exists(src) and open(src).read() == text: return so
     open(f"{d}/{mod}.lean", "w").write(text)
     r = sh(["lean", f"--root={d}", "-o", f"{d}/{mod}.olean", f"{d}/{mod}.lean"], LEAN_PATH=path)
     if r.returncode == 0: r = sh([f"{SVM}/bin/lean-svm", "build", mod, f"Companions.{prog}.entrypoint", "-o", so], LEAN_PATH=path)
@@ -84,6 +117,17 @@ def build(d, name, prog, text):
     for f in (f"{d}/{mod}.olean",):
         if os.path.exists(f): os.remove(f)
     return so if r.returncode == 0 and os.path.exists(so) else None
+
+def user_suite(d, prog=None, so=None):
+    """usermarket on the published ELFs, with one of them replaced"""
+    ours = f"{d}/ours"; os.makedirs(ours, exist_ok=True)
+    for f in os.listdir(os.environ["ELFS"]):
+        t = f"{ours}/{f}"
+        if not f.endswith(".so"): continue
+        if os.path.lexists(t): os.remove(t)
+        os.symlink(so if prog and f == FILE[prog] + ".so" else os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
+    r = sh(["bash", f"{HERE}/run.sh", UM], CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours); open(f"{d}/{UM}.log", "w").write(r.stdout)
+    return {f"{UM}:{n}": x.strip()[:200] for n, x in re.findall(r"^FAIL ([^:\n]+):?(.*)$", r.stdout, re.M)}, ([] if re.search(r"\d+ ok / \d+ failed", r.stdout) else [UM])
 
 def suites(d, progs, elves):
     env = {"CORE_SO": os.environ["CORE_SO"], **elves}; fails, broken = {}, []
@@ -98,7 +142,7 @@ def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real)
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); fails.update(f2); broken += b2
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:
@@ -112,8 +156,8 @@ def one(out, name):
     if src.count(old) != 1: print(f"{name}: BAD, the text occurs {src.count(old)} times"); return False
     so = build(d, name, prog, src.replace(old, new))
     if not so: print(f"{name}: BAD, does not build (see {d}/build.log)"); return False
-    real[SO[prog][0]] = so
-    fails, broken = suites(d, [prog], real)
+    if name in USER: fails, broken = user_suite(d, prog, so)
+    else: real[SO[prog][0]] = so; fails, broken = suites(d, [prog], real)
     hit = [f for f in fails if any(f.split(":", 1)[1].startswith(w) for w in want)]
     status = "killed" if hit else ("other-rows" if fails or broken else "SURVIVED")
     json.dump({"name": name, "status": status, "where": where(prog, old, new), "hit": hit, "fails": fails, "broken": broken}, open(f"{d}/result.json", "w"), indent=1)
@@ -121,7 +165,7 @@ def one(out, name):
     return status == "killed"
 
 # survivors of the first run (suites as they were at 48394c734): "a" = another check refuses the same case, "b" = no row covered it
-FIRST = {"rc_core_key": "b", "rc_lpwd_cover": "b", "rc_exit_quote": "b", "ltv_holder_owner": "b", "ltv_holder_cfg": "b", "ltv_lp_auth": "b",
+FIRST = {"um_agree": "b", "rc_core_key": "b", "rc_lpwd_cover": "b", "rc_exit_quote": "b", "ltv_holder_owner": "b", "ltv_holder_cfg": "b", "ltv_lp_auth": "b",
   "rc_mkt_key": "a: RiskController.lean:683 (market number) and :685 (dex), same code 1021",
   "rc_funded_taker": "a: Core refuses it, AccountNotRentExempt (Core TradeRecords.lean:116 portfolioSpec; lean-svm VerifiedHandler.lean:406)",
   "ltv_rcprog_key": "a: LongTailVault.lean:1372 (rcfg must be owned by rcProg), IllegalOwner; a row now asks for 1040",
@@ -134,9 +178,12 @@ def answer(r):
     return c.group(1) if c else (d.split(",")[0][:40] or "-")
 
 def table(out, tsv):
+    had = {l.split("\t")[0]: l for l in open(tsv).read().splitlines()[1:]} if os.path.exists(tsv) else {}   # not run this time: the row stays
     rows = ["mutant\tfile:line\tkilling row\texpected code\tstatus\tmutant answered\tfirst run\twhat a missing guard allows"]
     for name, prog, old, new, want, code, allows in M:
-        f = f"{out}/{name}/result.json"; r = json.load(open(f)) if os.path.exists(f) else {"status": "not run", "hit": [], "fails": {}}
+        f = f"{out}/{name}/result.json"
+        if name in had and not os.path.exists(f): rows.append(had[name]); continue
+        r = json.load(open(f)) if os.path.exists(f) else {"status": "not run", "hit": [], "fails": {}}
         rows.append("\t".join([name, where(prog, old, new), ", ".join(r["hit"][:3]) or "-", code, r["status"], answer(r), FIRST.get(name, "killed"), allows]))
     open(tsv, "w").write("\n".join(rows) + "\n")
 

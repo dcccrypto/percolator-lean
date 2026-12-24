@@ -9,7 +9,7 @@ const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSig
 
 export const ROOT_SIZE = 192;
 export const SET_SIZE = 640;
-export const FEED_SIZE = 512;
+export const FEED_SIZE = 576;
 export const KEYS_MAX = 8;
 export const BATCH_MAX = 28;
 export const MAX_PRICE = 1_000_000_000_000n;
@@ -72,13 +72,19 @@ export function initSet(prog: PublicKey, a: { set: PublicKey; admin: PublicKey; 
   return new TransactionInstruction({ programId: prog, data: d, keys: [w(a.set), w(deriveRoot(prog)[0]), r(a.admin, true)] });
 }
 
-/** Op 2 InitFeed: accounts feed (W), set, root (W), admin (S). The feed account (FEED_SIZE, owner = prog) must be created first. */
-export function initFeed(prog: PublicKey, a: { feed: PublicKey; set: PublicKey; admin: PublicKey; unitExp: number; policyHash: Buffer }) {
-  const d = Buffer.alloc(40); d[0] = 2; d.writeInt8(a.unitExp, 1); a.policyHash.copy(d, 8, 0, 32);
+/** Op 2 InitFeed: `capUsd` = the most open interest (atoms) in which new positions are taken. accounts feed (W), set, root (W), admin (S). The feed account (FEED_SIZE, owner = prog) must be created first. */
+export function initFeed(prog: PublicKey, a: { feed: PublicKey; set: PublicKey; admin: PublicKey; unitExp: number; policyHash: Buffer; capUsd: bigint }) {
+  const d = Buffer.alloc(48); d[0] = 2; d.writeInt8(a.unitExp, 1); a.policyHash.copy(d, 8, 0, 32); u64(d, 40, a.capUsd);
   return new TransactionInstruction({ programId: prog, data: d, keys: [w(a.feed), r(a.set), w(deriveRoot(prog)[0]), r(a.admin, true)] });
 }
 
 export interface PostEntry { feed: PublicKey; price: bigint; conf: bigint; pubTime: bigint; policyTag: number }
+/** Op 12 LowerCap (admin or guardian), at once, only down; raising is a SetPolicy. Accounts feed (W), set, root, signer (S). */
+export function lowerCap(prog: PublicKey, a: { feed: PublicKey; set: PublicKey; signer: PublicKey; capUsd: bigint }) {
+  const d = Buffer.alloc(16); d[0] = 12; u64(d, 8, a.capUsd);
+  return new TransactionInstruction({ programId: prog, data: d, keys: [w(a.feed), r(a.set), r(deriveRoot(prog)[0]), r(a.signer, true)] });
+}
+
 /** `policyTag` = first 4 bytes of the policy hash, little-endian u32. */
 export const policyTagOf = (policyHash: Buffer): number => policyHash.readUInt32LE(0);
 
@@ -102,9 +108,9 @@ export function proposeSetParams(prog: PublicKey, a: { set: PublicKey; admin: Pu
   const d = Buffer.alloc(56); d[0] = 4; d[1] = KIND.setParams; writeParams(d, 8, a.params);
   return new TransactionInstruction({ programId: prog, data: d, keys: [w(a.set), r(deriveRoot(prog)[0]), r(a.admin, true)] });
 }
-/** Op 4 Propose (feed): SetPolicy or CloseFeed. Accounts feed (W), set, root, admin (S). */
-export function proposeSetPolicy(prog: PublicKey, a: { feed: PublicKey; set: PublicKey; admin: PublicKey; policyHash: Buffer }) {
-  const d = Buffer.alloc(40); d[0] = 4; d[1] = KIND.setPolicy; a.policyHash.copy(d, 8, 0, 32);
+/** Op 4 Propose (feed): SetPolicy (policy hash and cap, both after the delay) or CloseFeed. Accounts feed (W), set, root, admin (S). */
+export function proposeSetPolicy(prog: PublicKey, a: { feed: PublicKey; set: PublicKey; admin: PublicKey; policyHash: Buffer; capUsd: bigint }) {
+  const d = Buffer.alloc(48); d[0] = 4; d[1] = KIND.setPolicy; a.policyHash.copy(d, 8, 0, 32); u64(d, 40, a.capUsd);
   return new TransactionInstruction({ programId: prog, data: d, keys: [w(a.feed), r(a.set), r(deriveRoot(prog)[0]), r(a.admin, true)] });
 }
 export function proposeCloseFeed(prog: PublicKey, a: { feed: PublicKey; set: PublicKey; admin: PublicKey }) {
@@ -192,7 +198,8 @@ export function parseFeed(b: Buffer) {
     magic: b.readUInt32LE(0), price: b.readBigUInt64LE(8), conf: b.readBigUInt64LE(16), publishSlot: b.readBigUInt64LE(24),
     magic2: b.readUInt32LE(32), version: b[36], paused: b[37] === 1, unitExp: b.readInt8(38), set: pk(b, 40),
     policyHash: Buffer.from(b.subarray(72, 104)), lastAggSlot: b.readBigUInt64LE(104), aggCount: b.readBigUInt64LE(112), posts,
-    pending: { kind: b[440], proposeSlot: b.readBigUInt64LE(448), effectiveSlot: b.readBigUInt64LE(456), policy: Buffer.from(b.subarray(464, 496)) },
+    pending: { kind: b[440], proposeSlot: b.readBigUInt64LE(448), effectiveSlot: b.readBigUInt64LE(456), policy: Buffer.from(b.subarray(464, 496)), capUsd: b.readBigUInt64LE(496) },
+    /** the price that the mark follows (0 = none yet), the slot its limit counts from, the cap */ limPrice: b.readBigUInt64LE(512), limSlot: b.readBigUInt64LE(520), capUsd: b.readBigUInt64LE(528),
   };
 }
 
@@ -201,6 +208,13 @@ export function parseFeed(b: Buffer) {
 export function countsPost(p: Params, nowSlot: bigint, nowTs: bigint, k: KeyEnt, s: PostRec): boolean {
   return k.live && k.activeFrom <= nowSlot && s.gen === k.gen && s.postSlot <= nowSlot && nowSlot - s.postSlot <= p.maxAgeSlots &&
     (nowTs <= s.pubTime || nowTs - s.pubTime <= p.maxAgeSecs) && s.price > 0n && s.price <= MAX_PRICE && s.conf <= (s.price * p.confCapBps) / 10_000n;
+}
+/** The limited price after an aggregate `raw`, `dt` slots after the last (Lean `limitU`): at most 10 % per 150 slots, never more than one such step. */
+export const LIMIT = { bps: 1000n, slots: 150n, div: 1500n, firstMin: 10_000n } as const;
+export function limitPrice(lim: bigint, raw: bigint, dt: bigint): bigint {
+  if (lim === 0n) return raw >= LIMIT.firstMin ? raw : 0n;
+  const room = (lim * (dt < LIMIT.slots ? dt : LIMIT.slots)) / LIMIT.div;
+  return raw >= lim ? (raw - lim > room ? lim + room : raw) : lim - raw > room ? lim - room : raw;
 }
 export function lowerMedian(xs: bigint[]): bigint {
   const need = Math.floor((xs.length - 1) / 2) + 1;

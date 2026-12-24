@@ -32,7 +32,7 @@ jobs:
       - name: Plan
         id: plan
         run: |
-          p='"Launcher","FeedRelay","RiskController","LongTailVault"'; c=false
+          p='"Launcher","FeedRelay","PushFeed","RiskController","LongTailVault"'; c=false
           if [ -f companions/e2e/run-rw.sh ]; then p="$p,\"PositionCustody\",\"BufferTranche\""; c=true
           else echo "::warning::PositionCustody and BufferTranche are not ported in this tree: not built, not proved, not tested"; fi
           echo "programs=[$p]" >> "$GITHUB_OUTPUT"; echo "custody=$c" >> "$GITHUB_OUTPUT"
@@ -236,6 +236,11 @@ jobs:
             echo "== $net"; NET=$net e2e/rw/run.sh risk-main risk-exits risk-gift risk-attacks syncrec-dex risk-init-auth risk-limits addon-392-risk ltv-main addon-392-ltv ltv-layout-unit launch-stack > /tmp/rw-$net.log 2>&1 || R=1
             grep -E "^ *FAIL|[0-9]+ ok|_SO " /tmp/rw-$net.log | cut -c1-300 | sort | uniq -c
           done; exit $R
+      - name: Markets of users on a pusher feed (mainnet feature set)
+        if: ${{ !cancelled() }}
+        working-directory: companions
+        run: |
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh usermarket > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|ok / " /tmp/um.log | cut -c1-400 | tail -30; exit $r
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() }}
         working-directory: companions
