@@ -110,7 +110,7 @@ section("ticket", () => {
   no("a-crank-of-the-pool-uses-it-up", [c(), rc.crank(W.rc, { cfg: p.rcfg, market: W.mkt(p), lpPortfolio: p.lp }), o()], E.feedGate);
   { W.post(p.src, 100n * U + 10_000n); no("a-price-between-the-check-and-the-order", [c(), ...W.priceIxs(p.l), o()], E.feedGate); ok("TK.the-price-first", W.send([...W.priceIxs(p.l), c(), o()], [a.kp])); const t = W.send(c()); check("TK.the-price-of-this-slot-is-in-it", t.ok && rc.parseTicket(rc.parseRiskCfg(W.data(p.rcfg)).lastTarget)?.stepped === true); }
   W.wait(1); W.post(p.src, 100n * U); { const s = W.send([c(), W.orderIx(p, a, false, U, true), o()], [a.kp]); check("TK.a-covered-close-uses-it-up-too", !s.ok && s.code === E.feedGate, `${s.code}`); }
-  { const s = W.send([c()]), t = W.open(p, a, true, U); console.log(`NUM FeedCheck on a Pyth market: ${s.cu} CU, ${s.bytes} B; FeedCheck + order ${t.cu} CU, ${t.bytes} B; ${W.close(p, a).cu} CU a covered close`); }
+  { const s = W.send([c()]), u = W.send(o(), [a.kp]), t = W.open(p, a, true, U); check("TK.the-order-after-a-check-sent-before-it-in-the-slot", u.ok); console.log(`NUM FeedCheck on a Pyth market: ${s.cu} CU; the order alone ${u.cu} CU, ${u.bytes} B; both ${t.cu} CU, ${t.bytes} B; ${W.close(p, a).cu} CU a covered close`); }
 });
 // ---- the edge of the band, both sides, for several spreads; the client says the same ----
 section("edge", () => {

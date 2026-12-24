@@ -42,7 +42,7 @@ function stubConn(mk: Buffer, pf: Buffer) {
   const mint = Buffer.alloc(82); mint.writeBigUInt64LE(1n, 36); mint.writeUInt32LE(1, 46); PDA.toBuffer().copy(mint, 50);
   const accts = new Map<string, { owner: PublicKey; data: Buffer }>([[rec.toBase58(), { owner: CP, data: recB }], [H6.deriveCfgPda(CP)[0].toBase58(), { owner: CP, data: cfgB }],
     [pfl.toBase58(), { owner: P, data: pf }], [MKT.toBase58(), { owner: P, data: mk }], [nft.toBase58(), { owner: TOKEN, data: mint }]]);
-  return { getAccountInfo: async (key: PublicKey) => { const a = accts.get(key.toBase58()); return a ? { ...a, lamports: 1, executable: false, rentEpoch: 0 } : null; } } as any;
+  return { getSlot: async () => 0, getAccountInfo: async (key: PublicKey) => { const a = accts.get(key.toBase58()); return a ? { ...a, lamports: 1, executable: false, rentEpoch: 0 } : null; } } as any;
 }
 
 async function main() {
