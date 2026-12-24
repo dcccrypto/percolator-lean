@@ -1,0 +1,44 @@
+name: fix406-relayk
+on:
+  push:
+    branches: ['ci/fix406-relayk']
+permissions:
+  contents: read
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        ids:
+          - "L1608CST1 L1608MUL1 L1734IFF1 L1734IFT1 L1734CMP1 L1734ARI1"
+          - "L2553IFF1 L2553IFT1 L2553CMP1 L2553MDC1 L2553MUL1 L2578CMP1 L2578SHF1"
+          - "L2581IFF1 L2581IFT1 L2581CMP1 L2581ARI1 L2586IFF1 L2586IFT1 L2586CMP1 L2604DRP1"
+          - "V:NoFits V:EmptyFund V:ReserveOwed V:NoReserve V:NoCap V:NoK V:NoHalfCap V:RefuseFails"
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 7ff8af91f5344da1078ed08170826be16d4caa72 }
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
+          cd src/percolator-lean-a653dcf && git fetch -q origin c257d0585c94a41475c64d0f6514d5b10b9c08b3 && git checkout -q c257d0585c94a41475c64d0f6514d5b10b9c08b3
+          mkdir -p $HOME/leanmig/src && ln -s $PWD $HOME/leanmig/src/percolator-lean-a653dcf
+      - run: |
+          cd src/percolator-lean-a653dcf
+          lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault lean-svm:lean-svm | tail -3
+      - run: |
+          cd companions; export PIN_DIR=$HOME/leanmig/src/percolator-lean-a653dcf; mkdir -p logs build
+          ./build-feedrelay.sh | tail -4; sha256sum build/*.so; GEN_ONLY=1 ./make-variants-feedrelay.sh
+          D=$PIN_DIR; S=$D/.lake/packages/lean-svm/.lake/build
+          for i in ${{ matrix.ids }}; do
+            case $i in V:*) n=${i#V:}; M=FR$n;; *) n=$i; M=FM$i; python3 -I -B ci/gen-feedrelay-mutants.py one $i > Companions/Variants/$M.lean;; esac
+            lake build Companions.Variants.$M > logs/$n.log 2>&1 || { echo "$n BUILD-FAIL $(grep -m1 error logs/$n.log)"; continue; }
+            LEAN_PATH="$S/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" $S/bin/lean-svm build Companions.Variants.$M Companions.Variants.$M.entrypoint -o build/mk_$n.so --certify > logs/$n.cert 2>&1 && echo "$n $(sha256sum build/mk_$n.so | cut -c1-16)" || echo "$n CERT-FAIL $(tail -1 logs/$n.cert)"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relayk-${{ strategy.job-index }}
+          path: companions/build/*.so
