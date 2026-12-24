@@ -1103,7 +1103,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   requireKeyEq (mData + Market.dexOff) (AccountView.keyPtr dex) LErr.bindMismatch
   SolanaM.require ((← loadU8 mData Market.statusOff) == STATUS_ACTIVE) LErr.badOracle
   -- v2 (r1 #4): priced by a smoothed FeedRelay TWAP of the pinned relay program
-  checkRelayOracle rt relay mkt mData
+  requireFunded relay; checkRelayOracle rt relay mkt mData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr lpPfl) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen lpPfl) == PflOff.size) Err.invalidAccountData
   let lData := AccountView.dataPtr lpPfl

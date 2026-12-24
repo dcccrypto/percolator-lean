@@ -287,3 +287,11 @@ jobs:
         run: |
           cargo test --release --locked -- --test-threads=2
           python3 -I scripts/results.py target/scenario-results | tee scenario-results.md
+      - name: "#392 add-on checks with the pre-fix Core (pre392/: Core and OracleAdapter before our Core fix; the add-on is the only guard)"
+        working-directory: companions/tools/scenario-harness
+        env:
+          SCENARIO_REQUIRE_ELFS: "1"
+          ADDON392_STRICT: "1"
+        run: |
+          export SCENARIO_ELF_OVERRIDE="core_percolator=$PWD/pre392/core_percolator.so,core_oracle_adapter=$PWD/pre392/core_oracle_adapter.so"
+          cargo test --release --locked --test addon_392_risk_trade --test addon_392_launcher --test addon_392_risk --test addon_392_custody --test addon_392_ltv_relay -- --test-threads=2

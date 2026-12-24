@@ -74,6 +74,8 @@ pub fn expect_ghost_refused_early(
     }
     let base = all.len();
     let at = base + ixs.len() - 1;
+    // ADDON392_STRICT=1 (CI step with the pre-#392 Core in pre392/): the add-on instruction itself must refuse, an earlier refusal does not count
+    let early: &[usize] = if std::env::var("ADDON392_STRICT").is_ok() { &[] } else { early };
     all.extend(ixs);
     let mut signers: Vec<&Keypair> = ghosts.iter().map(|g| g.0).collect();
     signers.extend_from_slice(extra);
