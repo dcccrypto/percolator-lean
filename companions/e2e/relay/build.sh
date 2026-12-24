@@ -4,7 +4,7 @@
 # (tools/live-svm/features/surfpool-flags.sh) turn it on locally, so a default (v0) build no longer deploys.
 set -euo pipefail
 cd "$(dirname "$0")"
-cargo build-sbf --arch v3 --tools-version "${TOOLS_VERSION:-v1.52}" # v1.51 has no core library for sBPF v3
+cargo build-sbf --arch v3 --tools-version "${TOOLS_VERSION:-v1.53}" # v1.51 and v1.52 have no core library for sBPF v3
 python3 - target/deploy/cpi_relay.so <<'PY'
 import struct, sys
 v = struct.unpack_from('<I', open(sys.argv[1], 'rb').read(0x40), 0x30)[0]
