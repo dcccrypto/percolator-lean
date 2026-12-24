@@ -88,13 +88,14 @@ theorem close_requires_holder : N1 handleClose := by n1_proof
 theorem transfer_requires_holder : N1 handleTransfer := by n1_proof
 
 instance (t : AccountView) : PureOp (CPI.checkTokenProg t) := ⟨by unfold CPI.checkTokenProg; pure_auto⟩
+instance (t : AccountView) : PureOp (CPI.checkSystemProg t) := ⟨by unfold CPI.checkSystemProg; pure_auto⟩
 instance (a b c : AccountView) : PureOp (checkFreshNftTokAcct a b c) := ⟨by unfold checkFreshNftTokAcct; pure_auto⟩
 
 instance (a : AccountView) : PureOp (requireLastInstruction a) := by unfold requireLastInstruction; infer_instance
 instance (a : AccountView) : PureOp (requireMatcherCleared a) := by unfold requireMatcherCleared; infer_instance
 
 /-- **Read-back lemma (v4, council lean-custody-r3 finding 4)**: if `requireMatcherCleared pfl` succeeds in state `s`, then in `s`
-    the portfolio's 32-byte `matcherCtx` (Core `Percolator.PflOff.matcherCtx` = 112) reads as four zero words, and the state is unchanged. -/
+    the portfolio's 32-byte `matcherCtx` (Core `Percolator.PflOff.matcherCtx` = 72) reads as four zero words, and the state is unchanged. -/
 theorem requireMatcherCleared_zero {pfl : AccountView} {s t : SvmState} (h : requireMatcherCleared pfl s = .ok () t) :
     s.readU64 (AccountView.dataPtr pfl + Percolator.PflOff.matcherCtx) = 0 ∧ s.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 8)) = 0 ∧
     s.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 16)) = 0 ∧ s.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 24)) = 0 ∧
@@ -222,23 +223,24 @@ set_option maxHeartbeats 2000000 in
     (2) (v5) `requireTopLevelSelf`: the running top-level instruction is this program with this instruction's data;
     (3) the deadline check; (4) `checkSaleCommit` over `n = (len - 57) / 17` leg commitments (by `checkSaleCommit_ok`: a gift,
     or the snapshot check then `checkSaleValue`, which is opaque here; see `checkSaleCommit_ok` for what covers it);
-    (5) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on `pfl`, signed by `custPda` with the record's bump, then
+    (5) Core Op 22 with the System program as the matcher (`cpiBindMatcher`, the key is 32 zero bytes: Core's way to clear) on `pfl`, signed by `custPda` with the record's bump, then
     `requireMatcherCleared`: in the state the CPI left, the portfolio's 32-byte `matcherCtx` reads zero;
     (6) the thaw of the holder's NFT account; (7) the NFT move (`tokenTransferChecked`, holder signing) to `destTok`;
     (8) the freeze of `destTok`; and `t` is the freeze's state plus the event log.
-    The accounts are the instruction's accounts 1..10 in order (the `nextCursor` chain from the record). So steps (1)-(5) ran
+    The accounts are the instruction's accounts 1..11 in order (the `nextCursor` chain from the record). So steps (1)-(5) ran
     before the NFT moved in (7). What this does not prove: Core's or SPL's internal behaviour (each CPI is the model's success
     of that call), the sha256 syscall's semantics (the model's success of the compare), and the Instructions sysvar contents
     (written by the runtime). -/
 theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTransfer input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
-    ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner ixSysvar : Ptr)
+    ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner ixSysvar sysProg : Ptr)
       (s1 s1' s2 s3' s4 s5 s6 s7 : SvmState),
       AccountView.nextCursor r.2.1 s = .ok holder s ∧ AccountView.nextCursor holder s = .ok holderTok s ∧
       AccountView.nextCursor holderTok s = .ok percProg s ∧ AccountView.nextCursor percProg s = .ok custPda s ∧
       AccountView.nextCursor custPda s = .ok pfl s ∧ AccountView.nextCursor pfl s = .ok nftMint s ∧
       AccountView.nextCursor nftMint s = .ok destTok s ∧ AccountView.nextCursor destTok s = .ok tokProg s ∧
       AccountView.nextCursor tokProg s = .ok destOwner s ∧ AccountView.nextCursor destOwner s = .ok ixSysvar s ∧
+      AccountView.nextCursor ixSysvar s = .ok sysProg s ∧
       checkHolder r.2.1 holder holderTok percProg custPda r.2.2.2 s = .ok () s1 ∧
       readPubkey s1 (AccountView.keyPtr pfl) = readPubkey s1 (AccountView.dataPtr r.2.1 + RecOff.portfolio) ∧
       readPubkey s1 (AccountView.keyPtr nftMint) = readPubkey s1 (AccountView.dataPtr r.2.1 + RecOff.nftMint) ∧
@@ -248,8 +250,8 @@ theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTran
       requireLastInstruction ixSysvar s1 = .ok () s1 ∧
       requireTopLevelSelf ixSysvar r.2.2.2 r.2.2.1 s1 = .ok () s1' ∧
       requireBeforeDeadline r.2.2.1 s1' = .ok () s2 ∧
-      checkSaleCommit pfl percProg ixSysvar r.2.2.1 ((r.2.2.1.len - XFER_BASE_LEN) / XFER_LEG_LEN) s2 = .ok () s3' ∧
-      cpiClearMatcher percProg pfl custPda (AccountView.keyPtr r.2.1) (s3'.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s3' = .ok () s4 ∧
+      checkSaleCommit pfl percProg sysProg r.2.2.1 ((r.2.2.1.len - XFER_BASE_LEN) / XFER_LEG_LEN) s2 = .ok () s3' ∧
+      cpiBindMatcher percProg pfl custPda sysProg (AccountView.keyPtr r.2.1) (s3'.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s3' = .ok () s4 ∧
       s4.readU64 (AccountView.dataPtr pfl + Percolator.PflOff.matcherCtx) = 0 ∧
       s4.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 8)) = 0 ∧
       s4.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 16)) = 0 ∧
@@ -261,10 +263,10 @@ theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTran
   intro input s t h
   unfold handleTransfer at h
   svm_peel_ext_all h
-  rename_i rr holder r0 c1 hc1 c2 hc2 c3 hc3 c4 hc4 c5 hc5 c6 hc6 c7 hc7 c8 hc8 c9 hc9
+  rename_i rr holder r0 c1 hc1 c2 hc2 c3 hc3 c4 hc4 c5 hc5 c6 hc6 c7 hc7 c8 hc8 c9 hc9 c10 hc10
   obtain ⟨_, s1, hch, h⟩ := (bind_ok_iff ..).mp h
   svm_peel_ext_all h
-  rename_i n1 n2 n3 n4 n5 n6 kp km kt w1 hfresh hsig hown hlen w0 hlast
+  rename_i n1 n2 n3 n4 n5 n6 n7 kp km kt ks w1 hfresh hsig hown hlen w0 hlast
   obtain ⟨_, s1', htop, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, s2, hdl, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, s3', hcom, h⟩ := (bind_ok_iff ..).mp h
@@ -279,7 +281,7 @@ theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTran
   obtain ⟨_, s5, hthaw, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, s6, hxfer, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, s7, hfr, h⟩ := (bind_ok_iff ..).mp h
-  exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, s1, s1', s2, s3', s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9,
+  exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, s1, s1', s2, s3', s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9, hc10,
     hch, kp, km, hsig, hown, hlen, hlast, htop, hdl, hcom, hclr, z0, z8, z16, z24, hthaw, hxfer, hfr, h⟩
 
 end Companions.PositionCustody.Verify
