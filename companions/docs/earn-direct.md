@@ -22,13 +22,14 @@ So EarnDirect only uses Op 3. The other candidates:
 
 ## How it works
 
-- A tranche is one receipt at one vault. The vault must have **no withdraw delay** (1116) and **at most 2 markets** (1118); neither can change later.
+- A tranche is one receipt at one vault. The vault must have **no withdraw delay** (1116), **at most 2 markets** (1118) and a **bound matcher** (1120);
+  none of these can change later.
 - `value = receipt shares * paid capital / all vault shares`. Seniors own up to their claim, juniors the rest. A gain above the high-water mark raises the
   claim by `seniorTargetBps` of the seniors' pro-rata part of it. Profit the vault has not been paid is counted for nobody and blocks nothing.
 - **The mark is a price**: the vault's paid capital over its shares at the last high. No deposit and no exit changes it, so what the seniors earn follows from
-  the vault's price alone, whoever came or left (`gain_by_price`, `mark_is_a_price`). While the price is below the mark, a gain first restores the juniors
-  (who bore the loss, or bought in after it) and the seniors earn nothing. So a senior deposit names the largest gap it accepts (`maxBelowMark`, 1119; the
-  client's default is 1%), and a senior who finds no other senior starts at the price of the day.
+  the vault's price alone, whoever came or left (`gain_by_price`, `mark_never_falls`). While the price is below the mark, a gain first restores the juniors
+  (who bore the loss, or bought in after it) and the seniors earn nothing. The mark never falls, also when every senior leaves; it rises only while
+  somebody is a senior. So a senior deposit names the largest gap it accepts (`maxBelowMark`, 1119; the client's default is 1%).
 - `RequestExit` hands shares in for a ticket. The shares stay in the class with its gains and losses. After `withdrawDelay` slots the **owner** sends `Exit`: the
   value now, the vault shares worth that much, `WithdrawVault` straight into the owner's account, in one transaction, with the owner's minimum.
   A ticket can be used in parts, and `CancelExit` gives the shares back at any time.
@@ -98,11 +99,19 @@ until the rest of the tranche had earned it back. No exit was stopped and no pri
 | m2 two tranches on one vault, same deposits, same gain; one has a past (risk) | its senior earns 0, the other's 30.10 USDC | 30.10 USDC both |
 | m3 the maker loses to their own trader as the only junior and leaves (convener) | Sam 0 of 30 | Sam 30 USDC |
 
-`m4_a_senior_knows_the_mark` checks the deposit's limit and the fresh start, `m5_sync_after_every_atom` that a `Sync` rounds away at most two atoms. The random
-runs now also carry a second bookkeeping that knows only the vault's price: after every step the claim of a senior share has to be what the price path gives.
+`m4_a_senior_knows_the_mark` checks the deposit's limit, `m5_sync_after_every_atom` that a `Sync` rounds away at most two atoms. The random runs now also carry a
+second bookkeeping that knows only the vault's price: after every step the claim of a senior share has to be what the price path gives.
 
 Other forms of the mark were turned down. An amount scaled down at exits only: a deposit and an exit together would lower the mark at the juniors' expense. No mark: a
 price that goes up and down would pay the seniors again on every way up. A price per junior share: one large junior deposit after a loss would move it.
+
+A cheap read before round 2 found three more points, all on a build that was never merged (`988751b6`):
+
+| point | on `988751b6` | now |
+|---|---|---|
+| m6 the only senior leaves after a loss, paid in full because the juniors bear it, comes back at the low price and starts with a new mark | took 25 USDC of the juniors' recovery | the mark stays: 0. The random runs have times when all seniors leave, and find it too |
+| the vault's key can still bind the matcher (once) after people have paid in | possible | a tranche needs a vault whose matcher is bound (1120) |
+| an exit worth one atom when a vault share is worth less: the vault burns a share and pays 0 without an error | refused (1016), but by a check the mutant table called unnecessary | `an_exit_that_would_be_paid_nothing` |
 
 ## Evidence
 
@@ -110,8 +119,8 @@ price that goes up and down would pay the seniors again on every way up. A price
 - `run_mono`: over any sequence of deposits, requests, cancels, exits, syncs and vault actions by anybody, no senior and no junior share's value falls.
   Only the vault's trading result can lower it. `ticket_keeps_value`: so a ticket's value does not fall while its owner waits.
 - `gain_by_price`: from a gain of the vault the seniors' claim grows by `seniorTargetBps` of `claim * (price / mark - 1)`, less at most three atoms, whatever the
-  tranche's size. `mark_is_a_price`: after a deposit, request, exit or sync the mark is the old one or the vault's price before or after it (a first senior
-  apart). `exit_price`: an exit changes that price by no more than one atom of rounding over the vault.
+  tranche's size. `mark_never_falls`: after any action the mark is the old one, or the vault's price
+  before or after the action if that is higher. `exit_price`: an exit changes that price by no more than one atom of rounding over the vault.
 - `juniors_first`, `split_conserves`: who bears a loss. `exit_paid`: a payment is the value, less at most the price of one vault share and one atom.
 - `senior_exit_checks`, `junior_exit_checks` with `reach_inv`: in every state that can be reached, losses included, none of the program's subtractions or NAV checks
   stops an exit. `sync_ok`, `senior_exitPlan`, `junior_exitPlan`: the program's `UInt64` arithmetic returns exactly those numbers and does not fail
@@ -120,14 +129,14 @@ price that goes up and down would pay the seniors again on every way up. A price
 - The ELF is certified by lean-svm against the Lean source.
 
 **TESTED** (certified ELFs of the devnet track, LiteSVM)
-- `earn_direct_attacks.rs` (37): the tables above. On v9, v10, v11 and the two refused builds of this program the named checks and no others fail; on EarnDirect all hold.
-- `earn_direct_guards.rs` (5): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
-  fifteen rules: 219 of 252 mutants are noticed by a named test; the other 33 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
+- `earn_direct_attacks.rs` (38): the tables above. On v9, v10, v11 and the two refused builds of this program the named checks and no others fail; on EarnDirect all hold.
+- `earn_direct_guards.rs` (6): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
+  sixteen rules: 222 of 254 mutants are noticed by a named test; the other 32 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
 - `earn_direct_core.rs` (11): the limits; the split of gains and losses by hand; the same amounts asked by a ticket and by a direct holder, with
   positions up to the vault's limit and prices moved; a vault with a lockup and a stranger who deposits in the last slot of every window; the
   stranger who fills the market maker.
 - 1,100 random runs of 300 steps by everybody (100 of them with trades and price moves), with a second tranche on the same vault, direct holders,
-  and in a third of the runs a vault with a lockup. About 126,000 actions landed; after each step the books equal the model to the atom, a senior share's claim is what the
+  and in a third of the runs a vault with a lockup. About 115,000 actions landed, about 1,000 times the last senior left; after each step the books equal the model to the atom, a senior share's claim is what the
   vault's price path alone gives, no exit is refused except by the lockup, and at the end everybody is out. CI runs 132 of them.
 - The largest exit (2 markets open, 20 accounts) takes 13,600 compute units.
 - An exit the vault refuses (510) is refused for a direct holder with the same code: 16 cases in `same_gate_as_a_direct_holder`, and `a_full_market_maker_holds_everybody_alike`.
@@ -138,7 +147,8 @@ price that goes up and down would pay the seniors again on every way up. A price
   lengths are checked in the handlers, or follow from the program that made the account (the vault's portfolio, the quote mint).
 - Loads, stores, account checks and CPIs in the handlers are linked to the model by reading and by the tests, not by a theorem.
 - The vault and Core do what their own certified code says; the vault's formulas in the model were read from its source.
-- Whoever offers tranches picks the vault. Making vaults and tranches is open to anybody, and a vault with a bad matcher loses money for all its holders.
+- Whoever offers tranches picks the vault. Making vaults and tranches is open to anybody, and a vault with a bad matcher (or one whose program its maker can change)
+  loses money for all its holders. 1120 makes sure the matcher is known before the first deposit; whether it is a good one is for the app's list.
 
 **Known limits**
 - A leaver gives up their part of profit the vault has not been paid yet; it stays with those who stay. A direct holder does the same.
@@ -147,8 +157,8 @@ price that goes up and down would pay the seniors again on every way up. A price
   junior can hold staggered tickets) and would give the program a way to end an exit.
 - When the juniors' value is 0 no junior can deposit and the seniors carry further losses until a gain; a new tranche is the way on. When it is nearly 0 (a few
   hundred atoms for millions of shares) a large junior deposit fails too, because the number of new shares would not fit; small ones and every exit work.
-- The seniors who stay after a loss earn again only above the old price, and one senior share keeps that mark for all. A senior who is alone can leave and come back
-  at the price of the day; any junior who does not want that can hold one senior share.
+- After a loss the seniors earn again only above the old price, those who come later too (they are told, 1119). If the vault never gets there, the way on is a new
+  tranche on the same vault. The other side of a mark: the juniors pay the seniors' part of a gain at the high and bear the whole fall after it. Each high pays once.
 - `new_inv` speaks of a vault that has shares, so the very first depositor of a new vault is covered by the tests, not by the model. `direct_same` counts a
   withdrawal of 0 vault shares as payable; the vault refuses it, and an exit worth so little ends in 1016 or at the vault.
 - A tranche with more than half of its vault's capital can meet 510 by itself; the app should show how much can leave now (`edExitQuote` and a simulation).

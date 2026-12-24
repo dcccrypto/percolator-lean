@@ -1076,7 +1076,7 @@ fn m5_sync_after_every_atom() {
 }
 
 /// The only senior leaves after a loss, paid in full because the juniors bear it, and comes back at the low price. The recovery belongs to the
-/// juniors first, whether Sam sat it out inside or outside. (Fails on 988751b6, a build that was never merged: Sam took 25 of Jane's 220 there.)
+/// juniors first, whether Sam sat it out inside or outside. (Fails on 988751b6, a build that was never merged: Sam took 25 USDC of the recovery there.)
 #[test]
 fn m6_leaving_and_coming_back_buys_nothing() {
     run("ed-m6-new", file!(), Expect::Pass, NEW, |sc| {

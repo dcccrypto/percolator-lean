@@ -24,4 +24,4 @@ earn_tranche_v11	10996db37c9ffbac61eb5a7eb1f93d1f20a887c2e50c08d1946cd5c6b4d590e
 # First build of EarnDirect, withdrawn by its builder (s1, s2). Test data only. Never deploy.
 earn_direct_b1	dfe1cf489267329b9ae7bec712b61060bc5b0e08ce6087271a44b5358daf926b	58088	certified	EarnDirect, first build, withdrawn; test data only
 earn_direct_b2	50ac20d75e64da31116c0081588fe6ef5b4cb8f5954b8f2ea5be2ac62f680ef2	58592	certified	EarnDirect, refused by council earn-direct-1224-r1; test data only
-earn_direct	988751b6e330db927e248ad7eafa55549ff141088b239c24feda81b8a3cd0684	60296	certified	devnet track build (ci/earndirect-elf-hashes.txt)
+earn_direct	000b1c3c7ed80cc1da5c4b8a51fabf9edfd40c0f334cd4f6c30a069cd6fe6ffe	60472	certified	devnet track build (ci/earndirect-elf-hashes.txt)

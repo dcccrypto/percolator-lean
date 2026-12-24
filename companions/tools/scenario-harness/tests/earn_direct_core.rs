@@ -429,7 +429,7 @@ impl Path {
 
 /// The whole cast at random. After every landed action the books on chain equal the model's step, `Inv` holds, and unless the vault itself
 /// lost money no class's share price fell. At the end everybody asks and everybody is out.
-fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
+fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 6] {
     let mut g = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     // short waits, the numbers meant for devnet, or those on a vault with a lockup
     let (p, lockup) = match g.below(3) { 0 => (DirectParams::default(), 0), 1 => (real(), 0), _ => (real(), 4_400) };
@@ -451,7 +451,7 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
     let mut tk: Vec<DTicket> = vec![];
     let mut path = Path::new(&d.m(&sc.w));
     let mut pos = 0u64;
-    let (mut landed, mut refused, mut other, mut held) = (0u64, 0u64, 0u64, 0u64);
+    let (mut landed, mut refused, mut other, mut held, mut empty, mut back) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
     for i in 0..steps {
         let dt = [0, 1, 3, p.withdraw_delay / 2, p.deposit_every / 3, p.deposit_window][g.below(6) as usize];
         let s = sc.w.slot() + dt;
@@ -459,12 +459,15 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
         if trade { b.amm.fresh(&mut sc.w) }
         let tail = if trade { b.amm.tail(&sc.w) } else { vec![] };
         let m0 = d.m(&sc.w);
-        let h = hs[g.below(hs.len() as u64) as usize];
-        let cls = g.below(2) as u8;
+        let mut h = hs[g.below(hs.len() as u64) as usize];
+        let mut cls = g.below(2) as u8;
+        // in every other run there are times when all seniors leave
+        let drain = seed % 2 == 1 && (i / 40) % 3 == 1;
         let mut lost = false;
         let act = g.below(12);
         let (name, want): (String, Option<Result<M_, Fail>>) = match act {
             0 | 1 => {
+                if drain { cls = J }
                 let a = 1 + g.below(400 * M);
                 let bal = all(&sc.w, &h, cls);
                 // a senior says how far below the mark the price may be
@@ -486,15 +489,16 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
                 (format!("deposit {cls} {a}"), Some(r))
             }
             2 | 3 => {
+                if drain { if let Some(s) = hs.iter().find(|h| all(&sc.w, h, S) > 0) { (h, cls) = (*s, S) } }
                 let bal = all(&sc.w, &h, cls);
                 if bal == 0 { continue }
-                let x = 1 + g.below(bal);
+                let x = if drain { bal } else { 1 + g.below(bal) };
                 let r = d.request(&mut sc.w, &h, cls, x);
                 sc.expect(&format!("{i} a request always lands"), r.is_ok(), "");
                 tk.push(r.unwrap_or_else(|f| panic!("{f}")));
                 (format!("ask {cls} {x}"), Some(Ok(M_ { pj: m0.pj + if cls == J { x as u128 } else { 0 }, ..m0.clone() })))
             }
-            4 if !tk.is_empty() => {
+            4 if !tk.is_empty() && !drain => {
                 let t = tk.swap_remove(g.below(tk.len() as u64) as usize);
                 let x = d.ticket(&sc.w, &t.addr()).unwrap().shares as u128;
                 let r = d.cancel(&mut sc.w, &t);
@@ -502,9 +506,10 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
                 ("back".into(), Some(Ok(M_ { pj: m0.pj - if t.cls == J { x } else { 0 }, ..m0.clone() })))
             }
             5..=7 if !tk.is_empty() => {
-                let k = g.below(tk.len() as u64) as usize;
+                let mut k = g.below(tk.len() as u64) as usize;
+                if drain { k = tk.iter().position(|t| t.cls == S).unwrap_or(k) }
                 let st = d.ticket(&sc.w, &tk[k].addr()).unwrap();
-                let ask = if g.below(2) == 0 { 0 } else { 1 + g.below(st.shares) };
+                let ask = if drain || g.below(2) == 0 { 0 } else { 1 + g.below(st.shares) };
                 let x = if ask == 0 { st.shares } else { ask };
                 let (pay, m1) = m0.exit(st.cls, x);
                 let now = sc.w.slot();
@@ -568,6 +573,8 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
             }
         };
         let m1 = d.m(&sc.w);
+        if m1.s == m1.sd && m0.s > m0.sd { empty += 1 }
+        if m1.s > m1.sd && m0.s == m0.sd && m0.sync().below() > 0 { back += 1 }
         match &want {
             Some(Ok(w)) => { landed += 1; sc.expect(&format!("{i} {name}: the books are the model's"), m1 == *w, format!("{m1:?} want {w:?}")) }
             Some(Err(_)) => { refused += 1; sc.expect(&format!("{i} {name}: refused changes nothing"), m1 == m0, "") }
@@ -611,7 +618,7 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
         let r = if pay == 0 { d2.cancel(&mut sc.w, &t).map(|_| 0) } else { d2.exit(&mut sc.w, &t, 0, pay, &tail) };
         sc.expect("the end: and the other tranche too", matches!(r, Ok(x) if x == pay), format!("{r:?} want {pay}"));
     }
-    [landed, refused, other, held]
+    [landed, refused, other, held, empty, back]
 }
 use scenario_harness::addons::earn_direct::M as M_;
 
@@ -620,18 +627,18 @@ fn skip() -> u64 { std::env::var("EARN_DIRECT_SKIP").ok().and_then(|s| s.parse()
 fn seeds() -> u64 { std::env::var("EARN_DIRECT_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(6) }
 fn storms(id: &'static str, trade: bool, from: u64) {
     run(id, file!(), Expect::Pass, NEW, |sc| {
-        let mut n = [0u64; 4];
+        let mut n = [0u64; 6];
         let unit = if trade { 1 } else { 10 }; // a run without trades takes a hundredth of the time
         let (runs, from) = (seeds() * unit, from + skip() * unit);
         for k in 0..runs {
             let mut s = Scenario::fresh("storm");
             let k4 = storm(&mut s, from + k, 300, trade);
-            for i in 0..4 { n[i] += k4[i] }
+            for i in 0..6 { n[i] += k4[i] }
             let v = s.verdict();
             sc.expect(&format!("seed {}", from + k), v == scenario_harness::scenario::Verdict::Pass, format!("{v:?}").chars().take(900).collect::<String>());
         }
-        println!("{id}: {} actions landed, {} refused, {} of the other tranche, {} exits held by the lockup", n[0], n[1], n[2], n[3]);
-        sc.expect("the storm did something", seeds() < 6 || (n[0] > 100 * runs && n[1] > 0 && n[2] > 3 * runs && n[3] > 0), format!("{n:?}"));
+        println!("{id}: {} actions landed, {} refused, {} of the other tranche, {} exits held by the lockup, {} times no senior left, {} times one came back below the mark", n[0], n[1], n[2], n[3], n[4], n[5]);
+        sc.expect("the storm did something", seeds() < 6 || (n[0] > 100 * runs && n[1] > 0 && n[2] > 3 * runs && n[4] > 0 && (trade || n[3] > 0 && n[5] > 0)) /* six runs with trades may miss the lockup */, format!("{n:?}"));
     });
 }
 #[test]
