@@ -8,12 +8,13 @@
 #  6 replay   fresh devnet snapshot, before/after replay on real accounts, local upgrade + rollback rehearsal
 #  7 proofs   whole library on GitHub CI (branch ci/track-proofs-SHA); the proposal carries the link
 #  8 report   ~/leanmig/follow-toly/SHA/PROPOSAL.md + one inbox event for the orchestrator
+# When a patch does not apply, stages 2-5 run once more on his main as it is (SHA.plain, PLAIN=1) and end in SHA.plain/REPORT.md: a look at what is coming, never a proposal.
 # Each stage leaves SHA/ok.N and is skipped when it exists, so a stopped run continues where it was. A failed stage sends one attention event.
 set -uo pipefail
 export PATH="$HOME/orch-lab/bin:$HOME/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 D=$(cd "$(dirname "$0")/.." && pwd); B=$D/bin; O=$HOME/leanmig/follow-toly; mkdir -p "$O"
-exec 9> "$O/lock"; /usr/bin/python3 -c 'import fcntl;fcntl.flock(9,fcntl.LOCK_EX|fcntl.LOCK_NB)' 2>/dev/null || { echo "another run is active"; exit 0; }
-PATCHES="no342-src 406-src 405-src 412-src"; SET=$(cd $D/patches && for p in $PATCHES; do cat $p.patch; done | shasum -a 256 | cut -c1-12)
+exec 9> "$O/lock${PLAIN:+.plain}"; /usr/bin/python3 -c 'import fcntl;fcntl.flock(9,fcntl.LOCK_EX|fcntl.LOCK_NB)' 2>/dev/null || { echo "another run is active"; exit 0; }
+PLAIN=${PLAIN:-}; PATCHES="no342-src 406-src 405-src 412-src"; [ -z "$PLAIN" ] || PATCHES=; SET=$(cd $D/patches && for p in $PATCHES; do cat $p.patch; done | shasum -a 256 | cut -c1-12)
 ADD=${ADDONS:-$D/w/track412}; EARN=$O/deployed/earn_tranche.so; [ -f "$EARN" ] || EARN=$D/rehearsal/elfs-412/earn_tranche.so
 BASE=$(cat "$O/base") || { echo "no $O/base (upstream revision of the devnet track)"; exit 2; }
 ev() { orch-inbox emit "$1" follow-toly "$2" "$3" > /dev/null; }
@@ -24,7 +25,7 @@ H=$(git -C $D/src/toly rev-parse "${REV:-origin/main}^{commit}") || { echo "unkn
 KEEP=; RO=; if ! git -C $D/src/toly cat-file -e "$H:Percolator/PercolatorVault.lean" 2>/dev/null; then
   KEEP=$(git -C $D/src/toly log -1 --format=%H "$H" -- Percolator/PercolatorVault.lean); [ -n "$KEEP" ] || { ev follow-toly-fail attention "follow-toly: cannot find the commit that removed the vault"; exit 2; }; RO=--removed-ok
   KD=$O/keep; [ -d "$KD" ] || KD=$D/rehearsal/elfs-final; echo "main ${H:0:8} has no vault and OracleAmm (removed in ${KEEP:0:8}): keeping ours from $KD"; fi
-S=${H:0:8}; W=$O/$S; mkdir -p "$W"; echo "$(date -u +%FT%TZ) base ${BASE:0:8} main $S" | tee -a "$O/history.log"
+S=${H:0:8}; W=$O/$S${PLAIN:+.plain}; mkdir -p "$W"; echo "$(date -u +%FT%TZ) base ${BASE:0:8} main $S" | tee -a "$O/history.log"
 fail() { ev "follow-toly-$S" attention "follow-toly $S stopped at stage $1: $2 (log $W/$1.log)"; echo "FAIL $1: $2"; exit 1; }
 stage() { local n=$1; shift; [ -f "$W/ok.$n" ] && return 0; echo "$(date -u +%T) $n"; "$@" > "$W/$n.log" 2>&1 || fail "$n" "$(tail -1 "$W/$n.log" | cut -c1-160)"; touch "$W/ok.$n"; }
 # the issues that decide the single pre-mainnet re-pin (#384, #389), our removed feature (#380, #381) and the other money bugs
@@ -37,21 +38,33 @@ python3 $B/follow-pins.py $D/src/toly $BASE $H $RO > "$W/pins.txt"; r=$?; tail -
 [ $r = 0 ] && [ "${1:-}" != --force ] && { echo "$H" > "$O/checked"; exit 0; }
 # his main moves every hour: an earlier run whose six programs are the same bytes is finished instead of starting over
 ours() { grep '^DEPLOYED' "$1" | sort; }
-if [ ! -f "$W/ok.elfs" ] && [ "${1:-}" != --force ]; then for p in $(ls -t "$O"/*/ok.elfs 2>/dev/null); do q=${p%/ok.elfs}
+if [ -z "$PLAIN" ] && [ ! -f "$W/ok.elfs" ] && [ "${1:-}" != --force ]; then for p in $(ls -t "$O"/*/ok.elfs 2>/dev/null); do q=${p%/ok.elfs}
   [ "$(cat "$q/patches" 2>/dev/null)" = "$SET" ] || continue   # built with other patches of ours
   [ -f "$q/pins.txt" ] && [ -n "$(ours "$W/pins.txt")" ] && [ "$(ours "$q/pins.txt")" = "$(ours "$W/pins.txt")" ] || continue
   N=$S; W=$q; S=${q##*/}; H=$(git -C $D/src/toly rev-parse "$S"); echo "same program bytes as $S: continuing that run (main is $N)"; break; done; fi
 if [ -f "$W/patches" ] && [ "$(cat "$W/patches")" != "$SET" ]; then mv "$W" "$W.$(cat "$W/patches")"; mkdir -p "$W"; python3 $B/follow-pins.py $D/src/toly $BASE $H $RO > "$W/pins.txt"; fi; echo "$SET" > "$W/patches"
+[ -z "$PLAIN" ] || [ ! -f "$W/REPORT.md" ] || { echo "report exists: $W/REPORT.md"; exit 0; }
 [ -f "$W/PROPOSAL.md" ] && { echo "proposal exists: $W/PROPOSAL.md"; exit 0; }
-T=$D/w/follow-$S; OPEN=$(for i in 380 381 405 406 412; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state -q '"#\(.number) \(.state)"'; done | paste -sd' ' -)
-tree() { set -e; [ -d "$T" ] || git -C $D/src/toly worktree add -q --detach "$T" $H; [ -d "$T/.lake" ] || { c=$(ls -dt $D/w/follow-*/.lake $D/w/coretrk*/.lake 2>/dev/null | head -1); [ -z "$c" ] || cp -Rc "$c" "$T/.lake"; }; cd "$T"; git reset -q --hard $H; for p in $PATCHES; do git apply --3way $D/patches/$p.patch || { echo "$p.patch does not apply: has he fixed it himself?"; return 1; }; done; [ -z "$KEEP" ] || git diff -R "$KEEP^" "$KEEP" -- Percolator/PercolatorVault.lean Percolator/OracleAmmMatcher.lean Percolator/Vault/Abi Percolator/Vault/Impl Percolator/Vault/Records.lean Percolator/Matchers/Abi/OracleAmmMatcher.lean Percolator/Matchers/Impl | git apply --3way; python3 $B/track-core.py "$T"; git add -A; git -c user.name=dcccrypto -c user.email=noreply@github.com commit -qm "Track: upstream $S without #342, with our funding fixes"; }
-elfs() { heavy run --prio 7 --name follow-elfs --mem 12 -- $B/track-build.sh "$T" elfs 5 || true; [ -f "$T/build/percolator.so" ] || { echo "programs not built: $(grep -E '^✖|^error|file:' "$D/logs/follow-$S-elfs-lake.log" | head -4 | tr -s ' \n' ' ')"; return 1; }; local x; x=$(cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build 2>&1); python3 $B/pin-two.py "$T" "$T/build/percolator.so" "$T/build/oracle_adapter.so" || return 1; (cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build) || { echo "a pin other than Core and the adapter differs"; return 1; }; git -C "$T" -c user.name=dcccrypto -c user.email=noreply@github.com commit -qam "Pin Core and the oracle adapter"; }
-addons() { local K=$D/w/followcomp-$S; [ -d "$K" ] || { mkdir -p "$K/src" "$K/companions"; rsync -a --exclude node_modules --exclude .lake --exclude build --exclude e2e "$ADD/companions/" "$K/companions/"; }; ln -sfn "$T" "$K/src/percolator-lean-a653dcf"   # a private clone on his new tree
+T=$D/w/follow-$S${PLAIN:+p}; OPEN=$(for i in 380 381 405 406 412; do gh issue view $i -R aeyakovenko/percolator-lean --json number,state -q '"#\(.number) \(.state)"'; done | paste -sd' ' -)
+tree() { set -e; [ -d "$T" ] || git -C $D/src/toly worktree add -q --detach "$T" $H; [ -d "$T/.lake" ] || { c=$(ls -dt $D/w/follow-*/.lake $D/w/coretrk*/.lake 2>/dev/null | head -1); [ -z "$c" ] || cp -Rc "$c" "$T/.lake"; }; cd "$T"; git reset -q --hard $H; for p in $PATCHES; do git apply --3way $D/patches/$p.patch || { echo "$p.patch does not apply: has he fixed it himself?"; return 1; }; done; [ -z "$KEEP" ] || git diff -R "$KEEP^" "$KEEP" -- Percolator/PercolatorVault.lean Percolator/OracleAmmMatcher.lean Percolator/Vault/Abi Percolator/Vault/Impl Percolator/Vault/Records.lean Percolator/Matchers/Abi/OracleAmmMatcher.lean Percolator/Matchers/Impl | git apply --3way; python3 $B/track-core.py "$T"; git add -A; git -c user.name=dcccrypto -c user.email=noreply@github.com commit -q --allow-empty -m "Track: upstream $S without #342, with our funding fixes"; }
+elfs() { heavy run --prio 7 --name follow-elfs --mem 12 -- $B/track-build.sh "$T" elfs 5 || true; [ -f "$T/build/percolator.so" ] || { echo "programs not built: $(grep -E '^✖|^error|file:' "$D/logs/${T##*/}-elfs-lake.log" | head -4 | tr -s ' \n' ' ')"; return 1; }; [ -z "$PLAIN" ] || return 0; local x; x=$(cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build 2>&1); python3 $B/pin-two.py "$T" "$T/build/percolator.so" "$T/build/oracle_adapter.so" || return 1; (cd "$T" && python3 -B scripts/check_certified_artifacts.py --check-build-dir build) || { echo "a pin other than Core and the adapter differs"; return 1; }; git -C "$T" -c user.name=dcccrypto -c user.email=noreply@github.com commit -qam "Pin Core and the oracle adapter"; }
+# plain: the add-ons, vault and matcher that devnet runs now, next to his new programs (calls between programs are what counts; the sources may not build on his tree)
+plain_addons() { mkdir -p "$W/elfs"; local f n; for f in "$O"/deployed/*.so; do n=${f##*/}; cp "$f" "$W/elfs/${n#core_}" || return 1; done; cp "$T"/build/*.so "$W/elfs/"; ls "$W/elfs"; }
+addons() { [ -z "$PLAIN" ] || { plain_addons; return; }; local K=$D/w/followcomp-$S${PLAIN:+p}; [ -d "$K" ] || { mkdir -p "$K/src" "$K/companions"; rsync -a --exclude node_modules --exclude .lake --exclude build --exclude e2e "$ADD/companions/" "$K/companions/"; }; ln -sfn "$T" "$K/src/percolator-lean-a653dcf"   # a private clone on his new tree
   COMP="$K" CLOG="$W" heavy run --prio 7 --name follow-addons --mem 12 -- $B/build-comp.sh certify Launcher PositionCustody FeedRelay BetaGate RiskController LongTailVault BufferTranche PushFeed | tee "$W/addons.txt"; [ "$(grep -c 'CERTIFY .* exit=0' "$W/addons.txt")" = 8 ] || { echo "not 8 of 8 add-ons certified"; return 1; }; mkdir -p "$W/elfs"; cp "$T"/build/*.so $K/companions/build/*.so "$EARN" "$W/elfs/"; [ -z "$KEEP" ] || { cp $KD/core_percolator_vault.so "$W/elfs/percolator_vault.so" && cp $KD/core_oracle_amm_matcher.so "$W/elfs/oracle_amm_matcher.so"; }; }
 tests() { ADD="$ADD" $B/follow-tests.sh "$T" "$W"; }
 replay() { $B/follow-replay.sh "$W"; }
 proofs() { $B/follow-proofs.sh "$T" "$S"; }
+# his main as it is: report what works, stop at nothing but the build
+if [ -n "$PLAIN" ]; then st() { [ -f "$W/ok.$1" ] || { echo "$(date -u +%T) $1 (plain)"; ( "$1" ) > "$W/$1.log" 2>&1 && touch "$W/ok.$1"; }; [ -f "$W/ok.$1" ] && echo "- $1: ok" || echo "- $1: FAILS: $(tail -1 "$W/$1.log" | cut -c1-300)"; }
+  { echo "# Upstream $S as it is, without our patches ($(cat "$W/why" 2>/dev/null))"; echo; cat "$W/pins.txt"; echo; python3 $B/record-diff.py $D/src/toly $BASE $H; echo; } > "$W/r.new"; for n in tree elfs addons tests; do st $n | tee "$W/x"; grep '^- ' "$W/x" >> "$W/r.new"; [ -f "$W/ok.$n" ] || [ $n = tests ] || break; done
+  [ -f "$W/summary.txt" ] && cat "$W/summary.txt" >> "$W/r.new"; python3 $B/abi-diff.py $D/src/toly $BASE $H > "$W/abi.txt" && echo "- ABI: no change" >> "$W/r.new" || { echo "- ABI: changed"; head -60 "$W/abi.txt"; } >> "$W/r.new"
+  mv "$W/r.new" "$W/REPORT.md"; ev "follow-toly-$S-plain" attention "upstream $S without our patches: $W/REPORT.md. Our patches need a port before a proposal"; echo "report $W/REPORT.md"; exit 0; fi
+if [ ! -f "$W/ok.tree" ]; then echo "$(date -u +%T) tree"; if ( tree ) > "$W/tree.log" 2>&1; then touch "$W/ok.tree"; elif w=$(grep 'does not apply' "$W/tree.log"); then echo "$w"; mkdir -p "$W.plain"; echo "$w" > "$W.plain/why"
+  r=$(find "$O" -maxdepth 2 -path '*.plain/REPORT.md' -mmin -1440 | head -1); [ -z "$r" ] || [ "${1:-}" = --force ] || { echo "patches do not apply; a plain report of the last 24 h exists: $r"; exit 0; }   # a full build each time: once a day is enough
+  PLAIN=1 REV=$H exec "$0"; fi; fi
 stage tree tree; stage elfs elfs; stage addons addons; stage tests tests; stage proofs proofs; stage replay replay
+python3 $B/record-diff.py $D/src/toly $BASE $H > "$W/records.txt"; [ $? = 0 ] || fail records "$(tail -1 "$W/records.txt")"   # never propose an upgrade in place then
 A=$H; [ -z "$KEEP" ] || A=$(git -C "$T" rev-parse HEAD); python3 $B/abi-diff.py $D/src/toly $BASE $A > "$W/abi.txt"; a=$?
 { echo "# Devnet upgrade proposal: upstream $S"; echo; echo "Base ${BASE:0:8}. Upstream #342 is taken out ($OPEN; for each closed one: check his fix and drop our patch in patches/: 380 and 381 are no342-src, the others have their number). EarnTranche is the one devnet has; new tranches and deposits stay closed."; echo; echo '```'; cat "$W/pins.txt"; echo '```'
   git -C $D/src/toly cat-file -e "origin/main:Percolator/PercolatorVault.lean" 2>/dev/null || { echo; echo "His main has no vault and OracleAmm at the moment (#409); the vault and the matcher in this set are the files we certified before: $(shasum -a 256 "$W"/elfs/{percolator_vault,oracle_amm_matcher}.so | cut -c1-12 | paste -sd' ' -)."; }

@@ -9,6 +9,14 @@ T = pathlib.Path(sys.argv[1]); N = int(sys.argv[2]) if len(sys.argv) > 2 else 6
 mods = {str(p.relative_to(T))[:-5].replace('/', '.'): p for p in [T / 'Percolator.lean', *T.glob('Percolator/**/*.lean')]}
 IMP = re.compile(r'^\s*(?:public )?(?:meta )?import (?:all )?([A-Za-z0-9_.]+)', re.M)
 deps = {m: [i for i in IMP.findall(p.read_text()) if i in mods] for m, p in mods.items()}
+# sources that are only kept so that our add-ons compile (his vault and matcher, removed upstream) name proof files that are gone: leave them out, and what imports them
+gone = {m for m, p in mods.items() if any(i.startswith('Percolator.') and i not in mods for i in IMP.findall(p.read_text()))}
+while True:
+    more = {m for m in mods if m not in gone and any(i in gone for i in deps[m])}
+    if not more: break
+    gone |= more
+if gone: print('left out (imports that do not exist):', *sorted(gone))
+mods = {m: p for m, p in mods.items() if m not in gone}
 depth = {}
 def d(m):
     if m not in depth: depth[m] = 1 + max((d(i) for i in deps[m]), default=0)
