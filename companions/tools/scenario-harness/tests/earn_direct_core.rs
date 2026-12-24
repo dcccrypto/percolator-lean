@@ -405,12 +405,16 @@ impl Rng {
     fn below(&mut self, n: u64) -> u64 { self.next() % n }
 }
 
-/// What one senior share claims, from the vault's price alone: no deposit, exit, class size or receipt goes into it. `err` bounds the rounding of the
-/// program's whole numbers: four atoms of the class for every action.
+/// What one senior share claims, from the vault's price at each action that landed: no amount, class size or receipt goes into it. `err` bounds the rounding of the
+/// program's whole numbers: four atoms of the class for every action. `from` is the claim and the mark when the seniors last came in: whatever happened since, the
+/// claim lies between the floor `(mark / mark0) ^ target` and `1 + target * (mark / mark0 - 1)`; that check does not know who acted when.
 #[derive(Debug)]
-struct Path { claim: f64, mark: f64, err: f64 }
+struct Path { claim: f64, mark: f64, err: f64, from: (f64, f64) }
 impl Path {
-    fn new(m: &M_) -> Path { Path { claim: m.c as f64 / m.s as f64, mark: m.mc as f64 / m.mt as f64, err: 4.0 / m.s as f64 } }
+    fn new(m: &M_) -> Path {
+        let (claim, mark) = (m.c as f64 / m.s as f64, m.mc as f64 / m.mt as f64);
+        Path { claim, mark, err: 4.0 / m.s as f64, from: (claim, mark) }
+    }
     fn step(&mut self, m0: &M_, m1: &M_, bps: u64, synced: bool) {
         if !synced { return }
         let (p0, p1) = (m0.cap as f64 / m0.t as f64, m1.cap as f64 / m1.t as f64);
@@ -422,9 +426,13 @@ impl Path {
         if m0.s > m0.sd { self.mark = self.mark.max(p0) }
         if m1.s > m1.sd { self.mark = self.mark.max(p1) }
         self.err += 4.0 / m0.s.min(m1.s) as f64 + self.claim * 1e-12;
-        if m0.s <= m0.sd { *self = Path { mark: self.mark, ..Path::new(m1) } } // only dead shares so far: their claim is dust
+        if m0.s <= m0.sd { *self = Path { mark: self.mark, from: (m1.c as f64 / m1.s as f64, self.mark), ..Path::new(m1) } } // only dead shares so far: their claim is dust
     }
     fn fits(&self, m: &M_) -> bool { (m.c as f64 / m.s as f64 - self.claim).abs() <= self.err }
+    fn bounds(&self, bps: u64) -> (f64, f64) {
+        let (x, b) = (self.mark / self.from.1, bps as f64 / 10_000.0);
+        (self.from.0 * x.powf(b) * (1.0 - 1e-9) - self.err, self.from.0 * (1.0 + b * (x - 1.0)) * (1.0 + 1e-9) + self.err)
+    }
 }
 
 /// The whole cast at random. After every landed action the books on chain equal the model's step, `Inv` holds, and unless the vault itself
@@ -581,9 +589,11 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 6] {
             None => {}
         }
         sc.expect(&format!("{i} {name}: Inv"), m1.r <= m1.t && m1.t > 0 && 0 < m1.sd && m1.sd <= m1.s && 0 < m1.jd && m1.pj + m1.jd <= m1.j, format!("{m1:?}"));
-        // the claim of a senior share follows the vault's price and nothing else (council earn-direct-1224-r1): `path` knows only the price
+        // the claim of a senior share follows the vault's price and nothing else (council earn-direct-1224-r1): `path` knows only the price at each action
         path.step(&m0, &m1, p.senior_target_bps, ["deposit", "exit", "sync"].iter().any(|n| name.starts_with(n)) && matches!(want, Some(Ok(_))));
-        sc.expect(&format!("{i} {name}: a senior share's claim is what the price path alone gives"), path.fits(&m1), format!("{path:?} {m1:?}"));
+        sc.expect(&format!("{i} {name}: a senior share's claim is what the prices at each action give"), path.fits(&m1), format!("{path:?} {m1:?}"));
+        let (lo, hi, c1) = { let (lo, hi) = path.bounds(p.senior_target_bps); (lo, hi, m1.c as f64 / m1.s as f64) };
+        sc.expect(&format!("{i} {name}: between the floor and the target, whoever acted when"), m1.s <= m1.sd || (lo <= c1 && c1 <= hi), format!("{lo} {c1} {hi} {path:?} {m1:?}"));
         sc.expect(&format!("{i} {name}: the claim is not above the mark (gain_by_price)"), m1.s <= m1.sd || m1.c <= m1.hw() + 2 * i as u128 + 2, format!("{m1:?}"));
         if !lost {
             sc.expect(&format!("{i} {name}: nobody's price fell"), m0.sv() * m1.s <= m1.sv() * m0.s && m0.jv() * m1.j <= m1.jv() * m0.j, format!("{m0:?} -> {m1:?}"));
@@ -697,7 +707,7 @@ fn client_vectors() {
             let q = 1 + g.below(if cls == S { (s - 1_000) as u64 } else { (j - 1_000) as u64 });
             let (paid, n) = m.exit(cls, q);
             let held = cls == S || n.nav().saturating_sub(n.c) >= (n.c * min).div_ceil(10_000);
-            out += &format!("quote {r} {t} {cap} {c} {mc} {mt} {s} {j} {} {min} {cls} {q} = {} {} {} {} {held} {}\n", m.bps, m.nav(), m.claim(), m.value(cls, q), paid, m.below());
+            out += &format!("quote {r} {t} {cap} {c} {mc} {mt} {s} {j} {} {min} {cls} {q} = {} {} {} {} {held} {} {} {}\n", m.bps, m.nav(), m.claim(), m.value(cls, q), paid, m.below(), m.deposit_quote(cls, q).0, m.deposit_quote(cls, q).1);
         }
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../client/earn-direct.vectors.txt");
         if std::env::var("EARN_DIRECT_VECTORS").as_deref() == Ok("write") { std::fs::write(&path, &out).unwrap() }

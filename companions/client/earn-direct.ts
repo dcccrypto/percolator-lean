@@ -71,10 +71,11 @@ export function edSync(tp: PublicKey, a: { cfg: PublicKey; vault: PublicKey; rec
   return new TransactionInstruction({ programId: tp, data: Buffer.from([2]), keys: [
     w(a.cfg), r(a.vault), r(a.receipt), r(a.vaultPfl), r(a.percolator), ...(a.extra ?? []).map((k) => r(k))] });
 }
-/** What a senior accepts without being asked: the vault's price at most 1% below the mark (`edBelowMarkBps`). */
-export const ED_BELOW_MARK_BPS = 100n;
+/** What a senior accepts without being asked: the vault's price at most 0.1% below the mark (`edBelowMarkBps`). A gap costs about gap * seniorTargetBps of the deposit:
+ *  here 0.03% at a target of 30%. */
+export const ED_BELOW_MARK_BPS = 10n;
 /** op 1: [Approve(userTok -> PDA), Deposit]. `minSharesOut` is required: 0n only on purpose. The first deposit of a tranche also needs the receipt's signature.
- *  `maxBelowMarkBps` (seniors only, default 1%): seniors earn nothing of a gain up to the mark, so show `edBelowMarkBps` and ask before you send more. */
+ *  `maxBelowMarkBps` (seniors only, default 0.1%): seniors earn nothing of a gain up to the mark, so show `edBelowMarkBps` and ask before you send more. */
 export function edDeposit(tp: PublicKey, a: { cfg: PublicKey; user: PublicKey; userTok: PublicKey; shareMint: PublicKey; userShareTok: PublicKey; pvProgram: PublicKey;
   pvIx: TransactionInstruction; cls: number; amount: bigint; minSharesOut: bigint; maxBelowMarkBps?: bigint }): TransactionInstruction[] {
   const pda = deriveEdPda(tp, a.cfg)[0];
@@ -134,6 +135,17 @@ export function edBelowMarkBps(c: Pick<EdCfg, "markCap" | "markShares">, v: EdVa
   const atMark = (v.totalShares * c.markCap) / c.markShares;
   if (v.paidCapital === 0n) return atMark === 0n ? 0n : (1n << 64n) - 1n;
   return atMark <= v.paidCapital ? 0n : ((atMark - v.paidCapital) * 10_000n + v.paidCapital - 1n) / v.paidCapital;
+}
+/** The shares a deposit of `amount` gets now (an atom of the amount may be lost to rounding), and what they are worth right after it: show `value` beside the amount and take `minSharesOut` from `shares`. A class with
+ *  few, dear shares (all juniors have left) rounds a small deposit down a lot. The vault
+ *  refuses deposits while it has profit it has not been paid. */
+export function edDepositQuote(c: EdCfg, v: EdVault, d: { cls: number; amount: bigint }) {
+  const x = edValues(c, v);
+  const [val, n, dead] = d.cls === Class.senior ? [x.claim, c.seniorShares, 1_000n] : [x.junior, c.juniorShares, 1_000n];
+  const belowMarkBps = d.cls === Class.senior ? edBelowMarkBps(c, v) : 0n;
+  if (n === 0n) { const s = d.amount > dead ? d.amount - dead : 0n; return { shares: s, value: s, belowMarkBps }; }
+  const shares = val === 0n ? 0n : (d.amount * n) / val;
+  return { shares, value: (shares * (val + d.amount)) / (n + shares), belowMarkBps };
 }
 /** What an Exit of `shares` pays now, and when it can be sent. `coverHeld`: a junior can go before `freeSlot`. */
 export function edExitQuote(c: EdCfg, v: EdVault, t: { cls: number; shares: bigint; requestSlot: bigint }) {

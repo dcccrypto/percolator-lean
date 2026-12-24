@@ -45,11 +45,13 @@ for (const l of rows) {
     check(`${f[1]} accounts`, ix.keys.map((k) => (Object.entries(R).find(([, v]) => v.equals(k.pubkey))?.[0] ?? "?") + (k.isWritable ? ":w" : "") + (k.isSigner ? ":s" : "")).join(","), f[3]);
   } else if (f[0] === "quote") {
     quotes++;
-    const [r, t, cap, c, mc, mt, s, j, bps, min, cls, q] = f.slice(1, 13).map(BigInt), [nav, claim, value, paid, held, below] = f.slice(14);
+    const [r, t, cap, c, mc, mt, s, j, bps, min, cls, q] = f.slice(1, 13).map(BigInt), [nav, claim, value, paid, held, below, dShares, dValue] = f.slice(14);
     const cfg = { seniorShares: s, juniorShares: j, seniorDead: 1_000n, juniorDead: 1_000n, seniorClaim: c, markCap: mc, markShares: mt, seniorTargetBps: bps, juniorMinBps: min, withdrawDelay: 6n, juniorNotice: 44n } as any;
     const v = { shares: r, totalShares: t, paidCapital: cap }, x = ed.edValues(cfg, v), e = ed.edExitQuote(cfg, v, { cls: Number(cls), shares: q, requestSlot: 100n });
     check(l, [x.nav, x.claim, e.value, e.paid, e.coverHeld].join(" "), [nav, claim, value, paid, held].join(" "));
     check("below the mark", ed.edBelowMarkBps(cfg, v), BigInt(below));
+    const dq = ed.edDepositQuote(cfg, v, { cls: Number(cls), amount: q });
+    check("deposit", [dq.shares, dq.value, dq.belowMarkBps].join(" "), [dShares, dValue, cls === 0n ? below : 0].join(" "));
     check("slots", [e.readySlot, e.freeSlot].join(" "), cls === 0n ? "106 106" : "106 144");
   } else check("row kind", f[0], "ix or quote");
 }

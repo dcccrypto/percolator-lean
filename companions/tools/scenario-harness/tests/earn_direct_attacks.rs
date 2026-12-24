@@ -1050,28 +1050,34 @@ fn m4_a_senior_knows_the_mark() {
     });
 }
 
-/// The council's own check: how much of the seniors' part anybody can round away with a Sync after every few atoms of gain.
+/// How much of the seniors' part anybody can round away with a Sync after every few atoms of gain: at most three atoms a Sync (`gain_by_price`). With seven
+/// atoms a step that is all of it (the two hundred transactions cost far more than the 209 atoms); with 1,000 a step they get nine tenths and more.
 #[test]
 fn m5_sync_after_every_atom() {
     run("ed-m5-new", file!(), Expect::Pass, NEW, |sc| {
-        let m = market(sc);
-        let d = DirectStack::deploy(&mut sc.w, DirectParams::default(), 0, &[m]);
-        let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
-        d.deposit(&mut sc.w, &jane, J, 1_000 * M).unwrap();
-        d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
-        let cp = sc.w.user("cp", 5_000);
-        sc.w.deposit(cp, 1_000).unwrap();
-        let cpp = sc.w.users[cp.0].pfl;
-        let (c0, mut gain) = (d.m(&sc.w).c, 0u128);
-        for _ in 0..200 {
-            let n = d.m(&sc.w).nav();
-            d.move_value(&mut sc.w, &cpp, &d.vault_pfl, 7);
-            gain += d.m(&sc.w).nav() - n;
-            let ix = d.sync_ix(&sc.w, &[]);
-            sc.w.send_as(&[ix], &[]).unwrap();
+        for (step, least) in [(7u64, 0u128), (1_000, 90), (100_000, 99)] {
+            let mut w2 = Scenario::fresh("ed-m5");
+            let w = &mut w2.w;
+            let m = w.market(MarketParams::default());
+            let d = DirectStack::deploy(w, DirectParams::default(), 0, &[m]);
+            let (jane, sam, cp) = (d.holder(w, "jane", 5_000), d.holder(w, "sam", 5_000), w.user("cp", 5_000));
+            d.deposit(w, &jane, J, 1_000 * M).unwrap();
+            d.deposit(w, &sam, S, 1_000 * M).unwrap();
+            w.deposit(cp, 1_000).unwrap();
+            let cpp = w.users[cp.0].pfl;
+            let (c0, n0) = (d.m(w).c, d.m(w).nav());
+            for _ in 0..200 {
+                d.move_value(w, &cpp, &d.vault_pfl, step);
+                let ix = d.sync_ix(w, &[]);
+                w.send_as(&[ix], &[]).unwrap();
+            }
+            let gain = d.m(w).nav() - n0;
+            // what is due whoever syncs: the floor `(price / mark) ^ 30%`
+            let (got, due) = (d.m(w).c - c0, (c0 as f64 * ((1.0 + gain as f64 / n0 as f64).powf(0.3) - 1.0)) as u128);
+            println!("RESULT m5: 200 steps of {step} atoms, a Sync each: due {due}, got {got}");
+            sc.expect(&format!("{step} atoms a step: at most three atoms lost a Sync"), gain >= 199 * step as u128 && got + 600 >= due, format!("due {due} got {got} of {gain}"));
+            sc.expect(&format!("{step} atoms a step: at least {least}% of what is due"), got * 100 >= due * least, format!("due {due} got {got}"));
         }
-        let (got, due) = (d.m(&sc.w).c - c0, gain / 2 * 3 / 10);
-        sc.expect("at most two atoms a sync", gain > 1_000 && due.saturating_sub(got) <= 400, format!("due {due} got {got} of {gain}"));
     });
 }
 
@@ -1107,3 +1113,184 @@ fn m6_leaving_and_coming_back_buys_nothing() {
         sc.expect("and Jane is whole", back.1 > 999_990_000, format!("{back:?}"));
     });
 }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Visit { Nobody, Sync, Junior, Senior }
+/// Sam 1,000 senior, Jane 1,000 junior, target 30%. The vault rises by `pct` percent of its first price in `n` equal steps, and after each step somebody acts
+/// or nobody does. What the two are paid at the end, and the price then over the price at the start.
+fn rise(pct: u64, n: u64, who: Visit) -> (f64, f64, f64) {
+    let mut sc = Scenario::fresh("ed-m7");
+    let w = &mut sc.w;
+    let m = w.market(MarketParams::default());
+    let d = DirectStack::deploy(w, DirectParams::default(), 0, &[m]);
+    let (jane, sam, eve, cp) = (d.holder(w, "jane", 5_000), d.holder(w, "sam", 5_000), d.holder(w, "eve", 5_000), w.user("cp", 9_000));
+    w.deposit(cp, 8_000).unwrap();
+    let cpp = w.users[cp.0].pfl;
+    d.deposit(w, &jane, J, 1_000 * M).unwrap();
+    d.deposit(w, &sam, S, 1_000 * M).unwrap();
+    let p0 = d.m(w).cap as f64 / d.m(w).t as f64;
+    for _ in 0..n {
+        d.move_value(w, &cpp, &d.vault_pfl, 2_000 * M * pct / 100 / n);
+        match who {
+            Visit::Nobody => {}
+            Visit::Sync => { let ix = d.sync_ix(w, &[]); w.send_as(&[ix], &[]).unwrap(); }
+            Visit::Junior | Visit::Senior => {
+                let c = if who == Visit::Junior { J } else { S };
+                d.deposit(w, &eve, c, 10_000).unwrap();
+                let x = all(w, &eve, c);
+                let t = d.request(w, &eve, c, x).unwrap();
+                d.to_ripe(w, &t);
+                d.exit(w, &t, 0, 0, &[]).unwrap();
+            }
+        }
+    }
+    let p1 = d.m(w).cap as f64 / d.m(w).t as f64;
+    let paid = [(&sam, S), (&jane, J)].map(|(h, c)| {
+        let x = all(w, h, c);
+        let t = d.request(w, h, c, x).unwrap();
+        w.warp(d.params.junior_notice);
+        d.exit(w, &t, 0, 0, &[]).unwrap() as f64 / M as f64
+    });
+    (paid[0], paid[1], p1 / p0)
+}
+/// The rule for the seniors' part (council earn-direct-1224-r2): it compounds at every action. So one and the same rise gives them the more the fewer people act in
+/// between, but never less than `(price / mark) ^ 30%`, whoever acts and however often (`gain_floor`), and never more than 30% of the rise. Juniors get the rest.
+#[test]
+fn m7_nobody_gets_the_seniors_below_the_floor() {
+    run("ed-m7-new", file!(), Expect::Pass, NEW, |sc| {
+        for (pct, n) in [(10u64, 1u64), (10, 10), (30, 30), (100, 100)] {
+            let r = [Visit::Nobody, Visit::Sync, Visit::Junior, Visit::Senior].map(|v| (v, rise(pct, n, v)));
+            let whole = r[0].1;
+            for (v, (sam, jane, x)) in r {
+                let (floor, most) = (1_000.0 * x.powf(0.3), 1_000.0 * (1.0 + 0.3 * (x - 1.0)));
+                println!("RESULT m7: +{pct}% in {n} steps, {v:?}: Sam {:.2} (floor {:.2}, most {:.2}), Jane {:.2}", sam - 1_000.0, floor - 1_000.0, most - 1_000.0, jane - 1_000.0);
+                sc.expect(&format!("+{pct}% in {n}, {v:?}: not under the floor"), sam >= floor - 0.002, format!("{sam} {floor}"));
+                sc.expect(&format!("+{pct}% in {n}, {v:?}: not over the target"), sam <= most + 0.000_01, format!("{sam} {most}"));
+                sc.expect(&format!("+{pct}% in {n}, {v:?}: the juniors have the rest"), (sam + jane - whole.0 - whole.1).abs() < 0.01, format!("{sam} {jane} {whole:?}"));
+            }
+            sc.expect(&format!("+{pct}% in {n}: nobody acts, 30% of the rise"), (whole.0 - 1_000.0 - 3.0 * pct as f64).abs() < 0.01, format!("{whole:?}"));
+        }
+    });
+}
+
+/// The amounts that docs/earn-direct.md names for the known limits (measured by the seats of council earn-direct-1224-r2).
+#[test]
+fn m8_the_known_limits_cost_what_the_doc_says() {
+    run("ed-m8-new", file!(), Expect::Pass, NEW, |sc| {
+        // a stranger's 0.002 USDC as the only senior: the mark follows a high that no real senior saw
+        for dust in [false, true] {
+            let mut s2 = Scenario::fresh("ed-m8a");
+            let w = &mut s2.w;
+            let m = w.market(MarketParams::default());
+            let d = DirectStack::deploy(w, DirectParams::default(), 0, &[m]);
+            let (jane, eve, sam, cp) = (d.holder(w, "jane", 5_000), d.holder(w, "eve", 1), d.holder(w, "sam", 5_000), w.user("cp", 5_000));
+            w.deposit(cp, 3_000).unwrap();
+            let cpp = w.users[cp.0].pfl;
+            d.deposit(w, &jane, J, 1_000 * M).unwrap();
+            if dust { d.deposit(w, &eve, S, 2_000).unwrap(); }
+            d.move_value(w, &cpp, &d.vault_pfl, 200 * M);
+            let ix = d.sync_ix(w, &[]);
+            w.send_as(&[ix], &[]).unwrap();
+            d.move_value(w, &d.vault_pfl, &cpp, 200 * M);
+            d.to_window(w);
+            let r = d.deposit_below(w, &sam, S, 1_000 * M, 0, &[], 10);
+            sc.expect(&format!("dust {dust}: at the client's default Sam is told"), if dust { code(&r) == Some(derr::BELOW_MARK) } else { r.is_ok() }, why(&r));
+            if dust { d.deposit_below(w, &sam, S, 1_000 * M, 0, &[], 2_000).unwrap(); }
+            let cap = d.m(w).cap as u64;
+            d.move_value(w, &cpp, &d.vault_pfl, cap / 5);
+            let x = all(w, &sam, S);
+            let earned = d.m(w).value(S, x) as i64 - 1_000 * M as i64;
+            sc.expect(&format!("dust {dust}: of the next 20% Sam earns 0 or 60"), (earned - if dust { 0 } else { 60 * M as i64 }).abs() < 5_000, format!("{earned}"));
+        }
+        // no junior left: the juniors' part of a gain makes the locked shares dear, and a new junior is rounded down to whole shares
+        let mut s3 = Scenario::fresh("ed-m8b");
+        let w = &mut s3.w;
+        let m = w.market(MarketParams::default());
+        let d = DirectStack::deploy(w, DirectParams { junior_min_bps: 0, ..DirectParams::default() }, 0, &[m]);
+        let (sam, new, cp) = (d.holder(w, "sam", 200_000), d.holder(w, "new", 5_000), w.user("cp", 50_000));
+        w.deposit(cp, 40_000).unwrap();
+        let cpp = w.users[cp.0].pfl;
+        let jane = d.holder(w, "jane", 5_000);
+        d.deposit(w, &jane, J, 100 * M).unwrap();
+        d.deposit(w, &sam, S, 100_000 * M).unwrap();
+        let x = all(w, &jane, J);
+        let t = d.request(w, &jane, J, x).unwrap();
+        w.warp(d.params.junior_notice);
+        d.exit(w, &t, 0, 0, &[]).unwrap();
+        d.move_value(w, &cpp, &d.vault_pfl, 10_000 * M);
+        let mut got = vec![];
+        for a in [6 * M, 13_900_000, 100 * M] {
+            let (j0, quote) = (all(w, &new, J), d.m(w).deposit_quote(J, a));
+            d.to_window(w);
+            let r = d.deposit_here(w, &new, J, a, 0, &[]);
+            let n = all(w, &new, J) - j0;
+            got.push((r.is_ok(), n, d.m(w).value(J, n) as u64 / 10_000));
+            sc.expect(&format!("the client's quote for {a} says it before"), quote.0 as u64 == n && (n == 0 || quote.1.abs_diff(d.m(w).value(J, n)) < 10), format!("{quote:?} {got:?}"));
+        }
+        sc.expect("6 USDC is refused, 13.90 buys 7.00, 100 buys 98", got[0] == (false, 0, 0) && got[1].0 && (699..=701).contains(&got[1].2) && got[2].0 && (9_800..=9_820).contains(&got[2].2), format!("{got:?}"));
+    });
+}
+
+/// The senior is the vault's trader too: the vault earns while the price falls 5%, Mal sends `Sync`, and the price comes back. The vault ends where it began and
+/// the juniors have paid the seniors' part of that high, once. It needs the market to make the high.
+#[test]
+fn m9_a_high_is_paid_once() {
+    run("ed-m9-new", file!(), Expect::Pass, NEW, |sc| {
+        let story = |rounds: u32, syncs: bool| {
+            let mut s2 = Scenario::fresh("ed-m9");
+            let w = &mut s2.w;
+            let m = w.market(MarketParams::default());
+            let d = DirectStack::deploy(w, DirectParams::default(), 0, &[m]);
+            let amm = Amm::new(w, d.vault_pfl, d.matcher, &[m]);
+            let (jane, mal, tr) = (d.holder(w, "jane", 5_000), d.holder(w, "mal", 5_000), w.user("mal-trader", 50_000));
+            w.deposit(tr, 50_000).unwrap();
+            d.deposit(w, &jane, J, 200 * M).unwrap();
+            d.deposit(w, &mal, S, 1_000 * M).unwrap();
+            for _ in 0..rounds {
+                let p = w.mkt_u64(m, MKT_MARK_PRICE);
+                let q = (d.m(w).cap * 17 / 10 * POS_SCALE as u128 / p as u128) as u64;
+                for to in [p / 100 * 95, p] {
+                    amm.fresh(w);
+                    amm.take(w, m, tr, 0, true, q).unwrap_or_else(|f| panic!("open: {f} {:?}", f.logs));
+                    w.set_price(m, to);
+                    amm.fresh(w);
+                    amm.refresh_user(w, m, tr);
+                    amm.refresh_vault(w);
+                    amm.take(w, m, tr, 1, true, q).unwrap_or_else(|f| panic!("close: {f} {:?}", f.logs));
+                    amm.fresh(w);
+                    if syncs { let ix = d.sync_ix(w, &amm.tail(w)); w.send_as(&[ix], &[]).unwrap(); }
+                }
+            }
+            d.m(w).jv() as f64 / M as f64 - 200.0
+        };
+        let (quiet, once, twice) = (story(1, false), story(1, true), story(2, true));
+        println!("RESULT m9: Jane's 200 after the price went down 5% and back: {quiet:.2} without a Sync at the high, {once:.2} with one, {twice:.2} after a second time");
+        sc.expect("the high costs the juniors an eighth", (-25.5..-24.0).contains(&once) && quiet > 0.0, format!("{quiet} {once}"));
+        sc.expect("the same high again costs nothing", twice >= once - 0.01, format!("{once} {twice}"));
+    });
+}
+
+/// A low of r5 (v9): on a vault without a delay a ticket that was launched and never collected keeps the batch open. Nobody else may close it, and it holds
+/// the deposits of every later cycle back.
+fn abandoned(sc: &mut Scenario, v: u8) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 3000, 1000, &[m]);
+    let (jane, mal) = (e.holder(&mut sc.w, "jane", 5_000), e.holder(&mut sc.w, "mal", 5_000));
+    e.dep(&mut sc.w, &jane, J, 200 * M).unwrap();
+    e.dep(&mut sc.w, &mal, J, M).unwrap();
+    let amm = e.amm(&mut sc.w, &[m]);
+    let _never = e.ask(&mut sc.w, &mal, J, 1_000);
+    sc.w.warp(1);
+    if v > 0 { e.launch(&mut sc.w, &amm).unwrap(); }
+    let every = match &e { Earn::Old(s, _) => s.params.launch_every, Earn::New(d) => d.params.deposit_every };
+    let mut landed = 0;
+    for _ in 0..3 {
+        sc.w.warp(every);
+        if e.dep(&mut sc.w, &jane, J, M).is_ok() { landed += 1 }
+    }
+    sc.expect_eq("deposits go on beside a ticket nobody collects", landed, 3);
+}
+#[test]
+fn lows_abandoned_ticket_v9_stops_deposits() { run("ed-low1-v9", file!(), Expect::FailOn(&["deposits go on beside a ticket nobody collects"]), V9, |sc| abandoned(sc, 9)); }
+#[test]
+fn lows_abandoned_ticket_new() { run("ed-low1-new", file!(), Expect::Pass, NEW, |sc| abandoned(sc, 0)); }

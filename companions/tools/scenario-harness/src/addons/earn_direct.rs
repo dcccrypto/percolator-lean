@@ -153,6 +153,14 @@ impl M {
         let (v, n) = if cls == CLASS_SENIOR { (self.sv(), self.s) } else { (self.jv(), self.j) };
         if n == 0 { 0 } else { x as u128 * v / n }
     }
+    /// The shares a deposit of `a` gets (an atom of `a` may be lost to rounding), and what they are worth right after it.
+    pub fn deposit_quote(&self, cls: u8, a: u64) -> (u128, u128) {
+        let (a, dead) = (a as u128, if cls == CLASS_SENIOR { self.sd } else { self.jd });
+        let (v, n) = if cls == CLASS_SENIOR { (self.claim(), self.s) } else { (self.jv(), self.j) };
+        if n == 0 { return (a.saturating_sub(dead), a.saturating_sub(dead)) }
+        let x = if v == 0 { 0 } else { a * n / v };
+        (x, x * (v + a) / (n + x))
+    }
     /// What an exit of `x` shares pays, and the state after it (`Ev.sexit` / `Ev.jexit`).
     pub fn exit(&self, cls: u8, x: u64) -> (u64, M) {
         let v = self.value(cls, x);

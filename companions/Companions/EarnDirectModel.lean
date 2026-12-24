@@ -126,7 +126,7 @@ theorem bump_step (nav nav' hw C bps S Sd : Nat) (hb : bps ≤ BPS) (h : nav ≤
 
 /-- **What a gain brings the seniors depends on two prices only**: the vault's price `cap / T` and the mark `mc / mt`. The claim grows by `bps` of
     `C * (price / mark - 1)`, less at most three atoms, however many vault shares `R` the tranche has: it makes no difference whether juniors
-    came, left before the gain, or left after a loss. -/
+    came, left before the gain, or left after a loss. This is one step; for many see `gain_floor`. -/
 theorem gain_by_price (R cap T mc mt C bps S Sd : Nat) (hT : 0 < T) (hS : Sd < S) (hb : bps ≤ BPS)
     (h0 : 0 < navNat R mc mt) (hc : C ≤ navNat R mc mt) :
     C * bps * (cap * mt) ≤ C * bps * (mc * T) + (bumpNat (navNat R cap T) (navNat R mc mt) C bps S Sd + 3) * BPS * (mc * T) := by
@@ -176,6 +176,89 @@ theorem gain_by_price (R cap T mc mt C bps S Sd : Nat) (hT : 0 < T) (hS : Sd < S
     _ = (p + 2 + C) * bps * (mc * T) := by ac_rfl
     _ ≤ (C * bps + (b + 3) * BPS) * (mc * T) := Nat.mul_le_mul_right _ c3
     _ = _ := Nat.add_mul _ _ _
+
+/-! ### Whoever syncs, and how often: the claim compounds, and never by less than `(price / mark) ^ (bps / BPS)` -/
+
+/-- A weighted mean of `x` and `y` is at least their weighted geometric mean, one `y` among `n + 1` numbers. -/
+theorem tangent (x y : Nat) : ∀ n : Nat, (n + 1) * (x ^ n * y) ≤ n * x ^ (n + 1) + y ^ (n + 1)
+  | 0 => by simp
+  | n + 1 => by
+    have ih := Nat.mul_le_mul_right y (tangent x y n)
+    have sq : 2 * (x * y) ≤ x * x + y * y := by
+      rcases Nat.le_total x y with h | h <;> obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h <;> grind
+    have s := Nat.mul_le_mul_left ((n + 1) * x ^ n) sq
+    simp only [Nat.pow_succ] at *
+    generalize x ^ n = u at *
+    generalize y ^ n = v at *
+    grind
+
+/-- One more number `c` beside `n` numbers with the sum `A`. -/
+theorem mean_step (n A c : Nat) : (n + 1) ^ (n + 1) * (A ^ n * c) ≤ n ^ n * (A + c) ^ (n + 1) := by
+  rcases Nat.eq_zero_or_pos n with h0 | hn
+  · subst h0; simp
+  · have t := tangent ((n + 1) * A) (n * (A + c)) n
+    apply Nat.le_of_mul_le_mul_left _ hn
+    simp only [Nat.mul_pow, Nat.pow_succ] at *
+    generalize (n + 1) ^ n = p at *
+    generalize A ^ n = q at *
+    generalize n ^ n = r at *
+    generalize (A + c) ^ n = s at *
+    grind
+
+/-- The weighted mean of `i` times `m` and `j` times `P` is at least their geometric mean, without fractions or roots. -/
+theorem mean_pow (m P i : Nat) : ∀ j : Nat, (i + j) ^ (i + j) * (m ^ i * P ^ j) ≤ (i * m + j * P) ^ (i + j)
+  | 0 => by simp [Nat.mul_pow]
+  | j + 1 => by
+    have ih := mean_pow m P i j
+    have s := mean_step (i + j) (i * m + j * P) P
+    have hp : 0 < (i + j) ^ (i + j) := by
+      rcases Nat.eq_zero_or_pos (i + j) with h | h
+      · rw [h]; decide
+      · exact Nat.pow_pos h
+    apply Nat.le_of_mul_le_mul_left _ hp
+    have e : i * m + (j + 1) * P = i * m + j * P + P := by rw [Nat.add_mul, Nat.one_mul, Nat.add_assoc]
+    rw [e, ← Nat.add_assoc i j 1]
+    refine Nat.le_trans ?_ s
+    calc (i + j) ^ (i + j) * ((i + j + 1) ^ (i + j + 1) * (m ^ i * P ^ (j + 1)))
+        = (i + j + 1) ^ (i + j + 1) * ((i + j) ^ (i + j) * (m ^ i * P ^ j) * P) := by rw [Nat.pow_succ P j]; ac_rfl
+      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ ih)
+
+/-- A claim that grows by `b / n` of `C * (P / m - 1)` grows at least by the factor `(P / m) ^ (b / n)`. -/
+theorem floor_of_linear (C X m P b n : Nat) (hb : b ≤ n) (hm : 0 < m) (hn : 0 < n)
+    (h : C * b * P ≤ C * b * m + (X - C) * n * m) (hX : C ≤ X) : C ^ n * P ^ b ≤ X ^ n * m ^ b := by
+  obtain ⟨i, rfl⟩ := Nat.exists_eq_add_of_le hb
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hX
+  have h1 : C * (i * m + b * P) ≤ (C + d) * ((b + i) * m) := by
+    rw [Nat.add_sub_cancel_left] at h; grind
+  have h2 := Nat.pow_le_pow_left h1 (b + i)
+  have h3 := mean_pow m P i b
+  rw [Nat.add_comm i b] at h3
+  have hp : 0 < (b + i) ^ (b + i) * m ^ i := Nat.mul_pos (Nat.pow_pos hn) (Nat.pow_pos hm)
+  apply Nat.le_of_mul_le_mul_left _ hp
+  calc (b + i) ^ (b + i) * m ^ i * (C ^ (b + i) * P ^ b)
+      = C ^ (b + i) * ((b + i) ^ (b + i) * (m ^ i * P ^ b)) := by ac_rfl
+    _ ≤ C ^ (b + i) * (i * m + b * P) ^ (b + i) := Nat.mul_le_mul_left _ h3
+    _ = (C * (i * m + b * P)) ^ (b + i) := (Nat.mul_pow _ _ _).symm
+    _ ≤ _ := h2
+    _ = (b + i) ^ (b + i) * m ^ i * ((C + d) ^ (b + i) * m ^ b) := by
+      rw [Nat.mul_pow, Nat.mul_pow, Nat.add_comm b i, Nat.pow_add m i b]; ac_rfl
+
+/-- **The floor of the seniors' part.** One `Sync` (or deposit, or exit) at the price `cap / T` lifts the claim at least by the factor
+    `(price / mark) ^ (bps / BPS)`, less three atoms. The factors of two steps multiply to the factor of the whole way, so this floor is the same
+    however often anybody syncs in between; only the atoms add up. Written without roots: both sides to the power `BPS`. -/
+theorem gain_floor (R cap T mc mt C bps S Sd : Nat) (hT : 0 < T) (hS : Sd < S) (hb : bps ≤ BPS)
+    (h0 : 0 < navNat R mc mt) (hc : C ≤ navNat R mc mt) (hm : 0 < mc) :
+    C ^ BPS * (cap * mt) ^ bps ≤ (C + (bumpNat (navNat R cap T) (navNat R mc mt) C bps S Sd + 3)) ^ BPS * (mc * T) ^ bps :=
+  floor_of_linear C _ (mc * T) (cap * mt) bps BPS hb (Nat.mul_pos hm hT) (by decide)
+    (by rw [Nat.add_sub_cancel_left]; exact gain_by_price R cap T mc mt C bps S Sd hT hS hb h0 hc) (Nat.le_add_right _ _)
+
+/-- With `a + b = BPS`: the factor of a gain shared out in two parts (`m0` to `m1`, `m1` to `m2`) is at most the factor of the same gain in one. -/
+theorem split_le (a b m0 m1 m2 : Nat) (h1 : m0 ≤ m1) (h2 : m1 ≤ m2) :
+    (a * m0 + b * m1) * (a * m1 + b * m2) ≤ (a * m0 + b * m2) * ((a + b) * m1) := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h1
+  obtain ⟨e, rfl⟩ := Nat.exists_eq_add_of_le h2
+  have : (a * m0 + b * (m0 + d + e)) * ((a + b) * (m0 + d)) = (a * m0 + b * (m0 + d)) * (a * (m0 + d) + b * (m0 + d + e)) + a * b * (d * e) := by grind
+  omega
 
 /-! ### One exit -/
 

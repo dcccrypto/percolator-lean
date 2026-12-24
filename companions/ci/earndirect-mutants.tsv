@@ -239,16 +239,18 @@ L997.1	SolanaM.require (ix.len >= 1) Err.invalidInstructionData	pure ()	KILLED	r
 S-notice-never-ends	if slot < (← checkedAdd64 (← loadU64 t TktOff.requestSlot) (← loadU64 cData CfgOff.juniorNotice)) then	if slot > 0 then	KILLED	r7_3_junior_race_new
 S-firm-counts-leavers	requireCover firm claim	requireCover (← checkedSub64 navPost claim') claim	KILLED	r6_4_parked_junior_holds_back_only_its_own_cover
 S-exit-rounds-up	let q ← mulDiv64 v T cap	let q ← mulDiv64Ceil v T cap	KILLED	an_exit_that_would_be_paid_nothing
-S-mark-not-raised	raiseMark cData R cap T nav return claim	return claim	KILLED	storm_flat_a,storm_flat_b,storm_with_trades_b,waterfall,storm_with_trades_a
-S-mark-not-raised-after-exit	raiseMark cData R' cap' T' navPost storeU64 t	storeU64 t	KILLED	storm_flat_a,storm_flat_b,storm_with_trades_a
-S-mark-follows-down	if nav > (← satMulDiv R	if nav != (← satMulDiv R	KILLED	lows_tickets_do_not_touch_each_other,m4_a_senior_knows_the_mark,m6_leaving_and_coming_back_buys_nothing,m1_junior_leaves_with_a_loss_new
-S-junior-exit-lifts-mark	storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x) if slot <	storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x) storeU64 cData CfgOff.markCap ((← loadU64 cData CfgOff.markCap) + (← loadU64 cData CfgOff.markCap) / 1000) if slot <	KILLED	m1_junior_leaves_with_a_loss_new
+S-mark-not-raised	raiseMark cData R cap T nav return claim	return claim	KILLED	m7_nobody_gets_the_seniors_below_the_floor,m8_the_known_limits_cost_what_the_doc_says,m9_a_high_is_paid_once
+S-mark-not-raised-after-exit	raiseMark cData R' cap' T' navPost storeU64 t	storeU64 t	KILLED	storm_flat_a,storm_flat_b
+S-mark-follows-down	if nav > (← satMulDiv R	if nav != (← satMulDiv R	KILLED	lows_tickets_do_not_touch_each_other,m4_a_senior_knows_the_mark,m6_leaving_and_coming_back_buys_nothing,m1_junior_leaves_with_a_loss_new,m8_the_known_limits_cost_what_the_doc_says,m9_a_high_is_paid_once
+S-junior-exit-lifts-mark	storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x) if slot <	storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x) storeU64 cData CfgOff.markCap ((← loadU64 cData CfgOff.markCap) + (← loadU64 cData CfgOff.markCap) / 1000) if slot <	KILLED	m1_junior_leaves_with_a_loss_new,m8_the_known_limits_cost_what_the_doc_says,m7_nobody_gets_the_seniors_below_the_floor
 S-mint-senior-up	mulDiv64 aPay ss claim	mulDiv64Ceil aPay ss claim	KILLED	dust_deposits
 S-mint-junior-up	mulDiv64 aPay sj vj	mulDiv64Ceil aPay sj vj	KILLED	dust_deposits
-S-mark-of-nobody	if (← loadU64 cData CfgOff.seniorShares) > (← loadU64 cData CfgOff.seniorDead) then if nav >	if true then if nav >	KILLED	m2_twin_tranches_new,m3_mark_of_the_maker_new,m4_a_senior_knows_the_mark
+S-mark-of-nobody	if (← loadU64 cData CfgOff.seniorShares) > (← loadU64 cData CfgOff.seniorDead) then if nav >	if true then if nav >	KILLED	m2_twin_tranches_new,m3_mark_of_the_maker_new,m4_a_senior_knows_the_mark,m8_the_known_limits_cost_what_the_doc_says
 S-first-starts-afresh	raiseMark cData R' cap' T' navPost tokenMintToSigned	if cls == 0 && (← loadU64 cData CfgOff.seniorShares) == (← checkedAdd64 (← loadU64 cData CfgOff.seniorDead) m) then storeU64 cData CfgOff.markCap cap' storeU64 cData CfgOff.markShares T' tokenMintToSigned	KILLED	m6_leaving_and_coming_back_buys_nothing
-S-every-senior-resets-mark	raiseMark cData R' cap' T' navPost tokenMintToSigned	if cls == 0 then storeU64 cData CfgOff.markCap cap' storeU64 cData CfgOff.markShares T' tokenMintToSigned	KILLED	m4_a_senior_knows_the_mark,m6_leaving_and_coming_back_buys_nothing
+S-every-senior-resets-mark	raiseMark cData R' cap' T' navPost tokenMintToSigned	if cls == 0 then storeU64 cData CfgOff.markCap cap' storeU64 cData CfgOff.markShares T' tokenMintToSigned	KILLED	m4_a_senior_knows_the_mark,m6_leaving_and_coming_back_buys_nothing,m8_the_known_limits_cost_what_the_doc_says
 S-gain-not-pro-rata	let p ← satMulDiv (nav - hw) claim hw	let p := nav - hw	KILLED	dust_deposits
-S-below-mark-ignored	(← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24))	(← checkedAdd64 BPS_DEN 1000000000000)	KILLED	m4_a_senior_knows_the_mark
+S-gain-rounded-to-hundreds	(if p < nav - hw then p else nav - hw) bps BPS_DEN	((if p < nav - hw then p else nav - hw) / 300 * 300) bps BPS_DEN	KILLED	m5_sync_after_every_atom
+S-gain-under-the-floor	(if p < nav - hw then p else nav - hw) bps BPS_DEN	(if p < nav - hw then p else nav - hw) (bps - bps / 50) BPS_DEN	KILLED	m3_mark_of_the_maker_new,m4_a_senior_knows_the_mark,m5_sync_after_every_atom,m8_the_known_limits_cost_what_the_doc_says,m7_nobody_gets_the_seniors_below_the_floor,s2_mark_of_somebody_elses_deposit_new
+S-below-mark-ignored	(← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24))	(← checkedAdd64 BPS_DEN 1000000000000)	KILLED	m4_a_senior_knows_the_mark,m8_the_known_limits_cost_what_the_doc_says
 S-ticket-keeps-shares	storeU64 t TktOff.shares (b - x)	storeU64 t TktOff.shares (b - x + x / 2)	KILLED	lows_tickets_do_not_touch_each_other
 S-exit-pays-all-shares	cpiPvAny pvProg vault (n - 4) 3 q 0	cpiPvAny pvProg vault (n - 4) 3 (q + q / 100) 0	KILLED	exit_guards

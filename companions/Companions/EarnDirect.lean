@@ -585,8 +585,8 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
 /-- Op 2 (`Sync`): anybody. Shares out the gain above the mark. Exits and deposits do it themselves; this one is for the
     time between them. Accounts (>= 5): `0. cfg (W)`, `1. vault`, `2. receipt`, `3. vaultPfl`, `4. percProg`, then as in the vault's
     `WithdrawVault`: the open legs' `Market` accounts, and on a vault with open positions also `ammCtx` and one live feed per market.
-    The vault's own rules for a price decide (`loadFreshPvNav` with the rule of a deposit's market price,
-    `pvCheckDepositSpotAligned`), so nobody can share out a gain that is only an old or a lagging price. Ix data: `[2]`. -/
+    The vault's own rules for a price decide (`loadFreshPvNav` mode 2, and `pvCheckDepositSpotAligned` as `WithdrawVault`
+    calls it: on a live market the mark must equal the feed), so nobody can share out a gain that is only an old or a lagging price. Ix data: `[2]`. -/
 def handleSync (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 5) Err.notEnoughAccountKeys

@@ -36,6 +36,8 @@ SEM = [
     ('S-first-starts-afresh', "  raiseMark cData R' cap' T' navPost\n  tokenMintToSigned", "  if cls == 0 && (← loadU64 cData CfgOff.seniorShares) == (← checkedAdd64 (← loadU64 cData CfgOff.seniorDead) m) then\n    storeU64 cData CfgOff.markCap cap'\n    storeU64 cData CfgOff.markShares T'\n  tokenMintToSigned"),
     ('S-every-senior-resets-mark', "  raiseMark cData R' cap' T' navPost\n  tokenMintToSigned", "  if cls == 0 then\n    storeU64 cData CfgOff.markCap cap'\n    storeU64 cData CfgOff.markShares T'\n  tokenMintToSigned"),
     ('S-gain-not-pro-rata', 'let p ← satMulDiv (nav - hw) claim hw', 'let p := nav - hw'),
+    ('S-gain-rounded-to-hundreds', '(if p < nav - hw then p else nav - hw) bps BPS_DEN', '((if p < nav - hw then p else nav - hw) / 300 * 300) bps BPS_DEN'),
+    ('S-gain-under-the-floor', '(if p < nav - hw then p else nav - hw) bps BPS_DEN', '(if p < nav - hw then p else nav - hw) (bps - bps / 50) BPS_DEN'),
     ('S-below-mark-ignored', '(← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24))', '(← checkedAdd64 BPS_DEN 1000000000000)'),
     ('S-ticket-keeps-shares', 'storeU64 t TktOff.shares (b - x)', 'storeU64 t TktOff.shares (b - x + x / 2)'),
     ('S-exit-pays-all-shares', 'cpiPvAny pvProg vault (n - 4) 3 q 0', 'cpiPvAny pvProg vault (n - 4) 3 (q + q / 100) 0'),
@@ -129,7 +131,7 @@ def build(m):
 def tests(so):
     """the first test binary that fails on this ELF: its failed tests; None if all pass"""
     for b in os.environ['TEST_BINS'].split(','):
-        sel = ['new', 'r6_4', 'lows', 'no_tranche', 's1_', 's2_', 'm1_', 'm2_', 'm3_', 'm4_', 'm5_', 'm6_', '--skip', '_b1', '--skip', '_b2'] if 'attacks' in b else []
+        sel = ['new', 'r6_4', 'lows', 'no_tranche', 's1_', 's2_', 'm1_', 'm2_', 'm3_', 'm4_', 'm5_', 'm6_', 'm7_', 'm8_', 'm9_', '--skip', '_b1', '--skip', '_b2'] if 'attacks' in b else []
         p = subprocess.run([b, *sel, '--test-threads=2'], cwd=C + '/tools/scenario-harness', capture_output=True, text=True, timeout=900,
                            env=dict(os.environ, SCENARIO_ELF_OVERRIDE=f'earn_direct={so}', SCENARIO_REQUIRE_ELFS='1', EARN_DIRECT_SEEDS=os.environ.get('EARN_DIRECT_SEEDS', '2')))
         if p.returncode: return ','.join(re.findall(r'^test (\S+) \.\.\. FAILED', p.stdout, re.M)) or 'no test name'
