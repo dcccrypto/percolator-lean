@@ -11070,6 +11070,51 @@ pub fn test_412c_funding_edges(elf: &[u8], oracle_adapter_elf: &[u8]) {
     assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "an empty market follows the feed");
 }
 
+/// A side cut by a bankruptcy has more raw basis than open interest, and Core rounds its charge up per raw unit. Cranked every slot at a flat price that was
+/// 8 times the cap at $0.0177 (1/10 left) and 64 times at $0.0225 (1/100 left). Now no side pays more than its cap, and what it pays the other side gets.
+pub fn test_412d_a_reduced_side_pays_no_rounding(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let (oi, slots) = (1_000 * POS_SCALE, 900u64);
+    // (price, raw * 10 / oi of the payer and of the receiver, longs pay, a crank every .. slots, least share of the cap in percent)
+    for (price, cut_p, cut_r, longs_pay, every, least) in [
+        (17_742u64, 100u64, 10u64, true, 1u64, 0i128), (17_742, 100, 10, true, 30, 75), (22_518, 1_000, 10, true, 1, 0), (22_518, 1_000, 10, true, 90, 70),
+        (886_401, 100, 10, true, 1, 95), (886_401, 10, 100, false, 1, 95), (50_000, 10, 100, false, 1, 0), (50_000, 10, 100, false, 30, 95),
+        (58_000_000, 100, 10, true, 1, 99), (58_000_000, 10, 100, false, 1, 99), (58_000_000, 10_000, 10, true, 1, 74), (58_000_000, 10_000, 10, true, 30, 99),
+        // raw / oi not a whole number, and both sides cut
+        (886_401, 33, 10, true, 1, 95), (886_401, 33, 10, false, 1, 95), (886_401, 10, 33, true, 1, 95), (886_401, 10, 33, false, 1, 95), (58_000_000, 33, 47, true, 1, 99), (58_000_000, 47, 33, false, 1, 99),
+    ] {
+        let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, 100, 9_000, oi);
+        let adp = crank.accounts[0].pubkey;
+        let mut put = |key: Address, off: usize, v: u64| {
+            let mut acc = e.svm.get_account(&key).unwrap();
+            acc.data[off..off + 8].copy_from_slice(&v.to_le_bytes());
+            e.svm.set_account(key, acc).unwrap();
+        };
+        put(mkt, MKT_FUNDING_CFG, pack_funding_cfg(0, 0, 5, 0));
+        put(adp, ADP_FUNDING_BPS_PER_STEP, 1);
+        let (cut_l, cut_s) = if longs_pay { (cut_p, cut_r) } else { (cut_r, cut_p) };
+        put(mkt, MKT_RAW_BASIS_LONG, oi / 10 * cut_l); // the state after a bankruptcy: only the open interest shrinks
+        put(mkt, MKT_RAW_BASIS_SHORT, oi / 10 * cut_s);
+        set_premium(&mut e, &mkt, if longs_pay { 900 } else { -900 });
+        let k = |e: &BoringEnv| [MKT_K_LONG, MKT_K_SHORT].map(|o| read_u64(&e.svm, &mkt, o) as i128);
+        let k0 = k(&e);
+        for _ in 0..slots / every {
+            e.advance_slot(every);
+            feed_405(&mut e, &feed, price);
+            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        }
+        let k1 = k(&e);
+        let (long, short) = ((k1[0] - k0[0]) * cut_l as i128, (k1[1] - k0[1]) * cut_s as i128); // per 10 units of open interest
+        let (paid, got) = if longs_pay { (-long, short) } else { (-short, long) };
+        let cap = price as i128 * 5_000 * slots as i128 / 7_200_000;
+        println!("       [t412d] price {price:>9}, raw/OI x10: payer {cut_p}, receiver {cut_r}, longs pay {longs_pay}, every {every:>2}: pays {paid}, other side gets {got}, cap {cap}");
+        assert!(paid <= cap, "a side pays {paid}, its cap is {cap} (K / 10)");
+        // the other side gets it, up to one K unit an update (one per raw unit where both sides are cut)
+        let unit = 10 + if cut_p > 10 && cut_r > 10 { cut_r as i128 } else { 0 };
+        assert!(got <= paid && paid - got <= unit * (slots / every) as i128, "pays {paid}, the other side gets {got}");
+        assert!(paid * 100 >= cap * least, "pays {paid}, less than {least}% of {cap}");
+    }
+}
+
 /// #405: a market on oracle_adapter with a custom feed, one long and one short open. Returns (env, market, crank(feed price) -> result).
 fn adapter_405(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, max_move: u64, stale: u64, qty: u64) -> (BoringEnv, Address, Address, Instruction, Address) {
     let mut e = BoringEnv::new(elf);
@@ -21527,6 +21572,7 @@ mod tests {
     #[test] fn boring_412_crank_timing_does_not_change_funding() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412_crank_timing_does_not_change_funding(&e, &adp); }
     #[test] fn boring_412b_funding_before_the_price_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412b_funding_before_the_price_step(&e, &adp); }
     #[test] fn boring_412c_funding_edges() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412c_funding_edges(&e, &adp); }
+    #[test] fn boring_412d_a_reduced_side_pays_no_rounding() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412d_a_reduced_side_pays_no_rounding(&e, &adp); }
     #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }
     #[test] fn boring_57_issue25_clear_dead_leg_blocks_selective_bankruptcy() { let e = load_elf("percolator.so"); test_57_issue25_clear_dead_leg_blocks_selective_bankruptcy(&e); }
     #[test] fn boring_58_issue30_oracle_amm_rejects_attacker_portfolio_op22() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); let oamm = load_elf("oracle_amm_matcher.so"); test_58_issue30_oracle_amm_rejects_attacker_portfolio_op22(&e, &adp, &oamm); }

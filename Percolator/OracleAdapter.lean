@@ -671,6 +671,15 @@ def averagePremium (size dt slots : UInt64) : SolanaM UInt64 := do
   let (np, _, _) ← computeCrankStep oldP target rawMaxMove 0 0 curSlot lastSlot isEmpty maxStale
   return (np, sign, fundK)
 
+/-- Core charges a side per raw unit: `⌈oi * fundK / raw⌉` to the payer, `⌊oi * fundK / raw⌋` to the receiver. On a side cut by a bankruptcy
+    (`raw > oi`) that rounding can be many times the funding itself. This gives the largest amount that is a whole number of K units per raw unit
+    on both sides, so nobody pays for rounding and what one side pays the other gets. Unreduced sides: `fundK` as it is. -/
+def wholeFunding (sign : UInt8) (fundK oiL oiS rL rS : UInt64) : SolanaM UInt64 := do
+  if fundK == 0 || (rL <= oiL && rS <= oiS) then return fundK
+  let (oiP, rP, oiR, rR) := if sign == 0 then (oiL, rL, oiS, rS) else (oiS, rS, oiL, rL)
+  let got ← if rR <= oiR || oiR == 0 then pure fundK else mulDiv64Ceil (← mulDiv64 oiR fundK rR) rR oiR
+  if rP <= oiP || oiP == 0 then return got else mulDiv64 (← mulDiv64 oiP got rP) rP oiP
+
 /-- The current base publication identifier, read after successful format and freshness validation.
     Pyth's publish time survives reposts. Chainlink's round ID identifies the report independently
     of its storage slot. Both slot-based formats identify updates by their publication slot. -/
@@ -842,7 +851,8 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
   let prem ← loadU64 mData MktOff.premiumEwma
   let maxStale ← loadU64 mData MktOff.maxStaleness
-  let (newP, fundSign, fundK) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+  let (newP, fundSign, fundDue) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+  let fundK ← wholeFunding fundSign fundDue oiL oiS rL rS
 
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
   done (newBaseId, curSlot)

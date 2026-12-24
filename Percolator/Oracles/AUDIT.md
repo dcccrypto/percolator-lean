@@ -3,7 +3,7 @@
 This audit guide documents the formally verified security promises for both Percolator companion oracle programs — **`Percolator.OracleAdapter`** and **`Percolator.EwmaOracle`** — stated directly over their **real compiled `dispatch` and `entrypoint`** functions with **ZERO transitive import of `Percolator.Core` / `PercolatorCore` / `Percolator.Verify`** in `Audit/`.
 
 - **Audit Statements (READ THIS — 1,220L total vs 1,671L Impl = `0.73x`):**
-  - [`Percolator/Oracles/Audit/OracleAdapter.lean`](Audit/OracleAdapter.lean) (562L vs 872L Impl = `0.64x`) — 5 universal promises + 7 concrete `*NV` witnesses (incl. Pyth V2 `expo = -8` loaded-market + funding and Hybrid AH 328B)
+  - [`Percolator/Oracles/Audit/OracleAdapter.lean`](Audit/OracleAdapter.lean) (582L vs 936L Impl = `0.62x`) — 5 universal promises + 7 concrete `*NV` witnesses (incl. Pyth V2 `expo = -8` loaded-market + funding and Hybrid AH 328B)
   - [`Percolator/Oracles/Audit/EwmaOracle.lean`](Audit/EwmaOracle.lean) (640L vs 799L Impl = `0.80x`) — 7 universal promises + 11 concrete `*NV` witnesses (incl. pinned 136B `liveFeedId`/`settleFeedId` Init, Pyth V2 `expo = -8` loaded crank, `STATE_SETTLING`, `MODE_AFTER_HOURS`, and Pyth V2 `TriggerSettle`)
   - [`Percolator/Oracles/Audit/OraclesAll.lean`](Audit/OraclesAll.lean) (18L) — Combined master bundle (`OraclesAllPromises`)
 - **Executable ABI Suites (28 `#guard`s):**
@@ -16,9 +16,9 @@ This audit guide documents the formally verified security promises for both Perc
   - [`Percolator/Oracles/Proofs/OraclesCpiFrame.lean`](Proofs/OraclesCpiFrame.lean) (499L) — Universal `commitTx` non-writable-account frame preservation (`k ∉ {slot0, slot1}`) for Op 1 cranks
   - [`Percolator/Oracles/Proofs/OraclesPyth.lean`](Proofs/OraclesPyth.lean) (1,029L) — Shared Pyth V2 parser (`parseOracleFeed_pyth_slot_ok`, `pythScaleOk_unique`), `computeCrankStep` and `crankStepAndFunding` price and budget binding, and Clock `unixTimestamp` extraction
   - [`Percolator/Oracles/Proofs/OracleAdapterInit.lean`](Proofs/OracleAdapterInit.lean) (1,165L) — Universal Op 0 proofs (`AdapterInitAuthAndPin`, `AdapterInitRejectsBadAuthOrParams`)
-  - [`Percolator/Oracles/Proofs/OracleAdapterCrank.lean`](Proofs/OracleAdapterCrank.lean) (970L) — Op 1 pre-CPI facts, `crankStepAndFunding` clamp, Pyth V2 + Custom rejection, and unknown-op proofs
+  - [`Percolator/Oracles/Proofs/OracleAdapterCrank.lean`](Proofs/OracleAdapterCrank.lean) (1,062L) — Op 1 pre-CPI facts, `crankStepAndFunding` clamp, `wholeFunding` (sends exactly `fundingSent`, at most what is due), Pyth V2 + Custom rejection, and unknown-op proofs
   - [`Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean`](Proofs/OracleAdapterCrankFrame.lean) (510L) — Universal Adapter Op 1 `commitTx` post-state, `AdapterImmutableEq`, hybrid `lastBaseId` monotonicity, and frame preservation
-  - [`Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean`](Proofs/OracleAdapterCrankPost.lean) (1,730L) — Universal Op 1 Pyth V2 + Custom price binding, non-vacuous `readBasePubId` Hybrid AH, `UpdateOracleCpiBound`, clamp, and post-state/frame (`AdapterCrankGuardAndClamp`)
+  - [`Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean`](Proofs/OracleAdapterCrankPost.lean) (1,747L) — Universal Op 1 Pyth V2 + Custom price binding, non-vacuous `readBasePubId` Hybrid AH, `UpdateOracleCpiBound`, clamp, and post-state/frame (`AdapterCrankGuardAndClamp`)
   - [`Percolator/Oracles/Proofs/OraclesPythNV.lean`](Proofs/OraclesPythNV.lean) (268L) — Concrete loaded-market Pyth V2 `expo = -8` + `fundingCfg ≠ 0` (`0 < cpiFundE6`) and Hybrid AH 328B fresh+carry `*NV` witnesses
   - [`Percolator/Oracles/Proofs/OracleAdapterNV.lean`](Proofs/OracleAdapterNV.lean) (166L) — All 7 `OracleAdapter` `*NV` witnesses + `oracleAdapter_complete`
   - [`Percolator/Oracles/Proofs/EwmaOracleInitPda.lean`](Proofs/EwmaOracleInitPda.lean) (598L) — Exact SHA-256 `["ewo", cfg, bump]` PDA & Clock sysvar helpers for `EwmaOracle`
@@ -36,7 +36,7 @@ This audit guide documents the formally verified security promises for both Perc
 
 ## Reading Lean as a Rust Engineer (2-Minute Primer)
 
-You do **not** need to know Lean to audit what these oracle programs guarantee. Only `Audit/*.lean` (1,220L of concise universal promises) and the two on-chain programs ([`OracleAdapter.lean`](../OracleAdapter.lean), [`EwmaOracle.lean`](../EwmaOracle.lean) with its handlers in [`EwmaDsl.lean`](../Oracle/Impl/EwmaDsl.lean)) require human review:
+You do **not** need to know Lean to audit what these oracle programs guarantee. Only `Audit/*.lean` (1,240L of concise universal promises) and the two on-chain programs ([`OracleAdapter.lean`](../OracleAdapter.lean), [`EwmaOracle.lean`](../EwmaOracle.lean) with its handlers in [`EwmaDsl.lean`](../Oracle/Impl/EwmaDsl.lean)) require human review:
 
 | Lean syntax | Rust mental model |
 |---|---|
@@ -104,11 +104,11 @@ Master theorems:
 
 | Layer | File(s) | LOC | Notes |
 |---|---|---:|---|
-| **Impl (deployed)** | `Percolator/OracleAdapter.lean` | 872 | Untouched (0 ELF changes) |
+| **Impl (deployed)** | `Percolator/OracleAdapter.lean` | 936 | Untouched (0 ELF changes) |
 | **Impl (deployed)** | `Percolator/EwmaOracle.lean` | 59 | Dispatcher over the DSL handlers |
 | **Impl (deployed)** | `Percolator/Oracle/Impl/EwmaDsl.lean` | 740 | `LeanSVM.Svm` DSL guards and `VerifiedPostStage` commits |
 | **Impl Total** | 3 files | **1,671** | — |
-| **Audit Surface** | `Percolator/Oracles/Audit/OracleAdapter.lean` | 562 | `Audit / Impl = 0.64x`, ZERO `Percolator.Core` / `Verify` import |
+| **Audit Surface** | `Percolator/Oracles/Audit/OracleAdapter.lean` | 582 | `Audit / Impl = 0.62x`, ZERO `Percolator.Core` / `Verify` import |
 | **Audit Surface** | `Percolator/Oracles/Audit/EwmaOracle.lean` | 640 | `Audit / Impl = 0.80x`, ZERO `Percolator.Core` / `Verify` import |
 | **Audit Surface** | `Percolator/Oracles/Audit/OraclesAll.lean` | 18 | Combined bundle (`OraclesAllPromises`) |
 | **Audit Total** | 3 files | **1,220** | **Combined `Audit / Impl = 0.73x` (`< 0.85x`)** |
@@ -124,7 +124,7 @@ The complete transitive `Percolator.*` import closure of `Percolator.Oracles.Aud
 is built from the DSL handlers in `Percolator/Oracle/Impl/EwmaDsl.lean`.
 [`EwmaDslEq.lean`](Proofs/EwmaDslEq.lean) proves each handler equal, on every input and `SvmState`, to its
 straight-line load/store form, and the handler promises rewrite with those equalities. The pinned certified ELF artifacts in [`TypedCertifiedOracleAdapter.lean`](../Verify/TypedCertifiedOracleAdapter.lean) and [`TypedCertifiedEwmaOracle.lean`](../Verify/TypedCertifiedEwmaOracle.lean) are:
-- `build/oracle_adapter.so`: `26,680 B`, SHA-256 `14576ba97cdceac5af316d1aa96083ff65d48099348017f071797380c1739cb4`
+- `build/oracle_adapter.so`: `27,608 B`, SHA-256 `c66de2527d1d365aa182398d0f465a66438eaf65929414ca9a2d4d54b4ba72d2`
 - `build/ewma_oracle.so`: `27,536 B`, SHA-256 `663523d5b0b81f6eff5dc932885dcfec6fe3580dde402be1536d10b9399d1649`
 
 *Deployment note:* These hashes pin the current repository source and certified artifacts on `main`. Historical devnet/mainnet deployments from earlier revisions (such as earlier r16 builds) may have different ELF bytes; always compare on-chain programdata SHA-256 against the exact pinned hashes above before relying on these proofs for a live deployment.
@@ -169,5 +169,5 @@ Verified output:
 
 1. **External Callee Linking (`Op 1` CPI):** `OracleAdapter` Op 1 and `EwmaOracle` Op 1 quantify universally over arbitrary `cpiH : VerifyCpiHandler` so `Oracles/Audit/` remains 100% Core-free. Both promises prove `post.cpiTrace = [inv]` and bind target `percProg`, metas `[mkt(W,¬S), pda(¬W,S)]`, PDA signer seeds, and payload (`cpiNewP`, plus `cpiFundE6` on Adapter), while end-to-end linked execution with `Percolator.Core.dispatch` is exercised by the LiteSVM Rust integration suite.
 2. **Chainlink & Switchboard Internal Decoding:** Key pinning, owner pinning, Hybrid AH `readBasePubId` publication monotonicity (`ChainlinkOff.latestRoundId`, `SwitchboardOff.resSlot`), EWMA/Adapter step & band bounds, and settlement `[minSettlePrice, maxSettlePrice]` clamping hold universally across all feed kinds. Detailed feed-internal decoding, freshness, scaling, and confidence equations are stated explicitly for `FEED_CUSTOM` and `FEED_PYTH_V2` (covering live Pyth V2 `expo = -8` markets), whereas `FEED_CHAINLINK` and `FEED_SWITCHBOARD` parser internals are covered by the LiteSVM Rust integration suite.
-3. **Two-Leg Quote-Feed Division & Optional Extended Fields in `InitAdapter`:** `AdapterSingleLegBound` binds `cpiNewP` directly to `feedP` for non-hybrid (`FLAG_HYBRID_AH = 0`), single-leg (`FLAG_HAS_QUOTE = 0`) Custom and Pyth V2 feeds across all 4 `(ewmaAlphaBps, ewmaPrice, ewmaMaxDevBps)` configurations; hybrid carry-forward (`FLAG_HYBRID_AH ≠ 0`, exercised by `AdapterCrankHybridNV`) and two-leg cross-rate division (`FLAG_HAS_QUOTE ≠ 0`) still satisfy the universal step+funding clamp and CPI/frame guarantees. `AdapterInitAuthAndPin` asserts the 9 core pinned `AdpOff` fields (and `60 ≤ ix.size → feedType = FEED_PYTH_V2 → feedId ≠ 0`) plus bit-for-bit frame preservation of every other account; the ABI `#guard` suite exercises the 28-byte init path (`initAdapterIx`), while optional extended init fields (`quoteFeed`, `ewmaMaxDevBps`, 60+ byte init) are exercised by the LiteSVM Rust integration suite.
+3. **Two-Leg Quote-Feed Division & Optional Extended Fields in `InitAdapter`:** `AdapterSingleLegBound` binds `cpiNewP` directly to `feedP` for non-hybrid (`FLAG_HYBRID_AH = 0`), single-leg (`FLAG_HAS_QUOTE = 0`) Custom and Pyth V2 feeds (the room for the price is what is left after the funding that was due, `fundDue`; the funding sent is exactly `fundingSent` of it, `AdapterFundingSent`: the same amount, or less on a side reduced by a bankruptcy) across all 4 `(ewmaAlphaBps, ewmaPrice, ewmaMaxDevBps)` configurations; hybrid carry-forward (`FLAG_HYBRID_AH ≠ 0`, exercised by `AdapterCrankHybridNV`) and two-leg cross-rate division (`FLAG_HAS_QUOTE ≠ 0`) still satisfy the universal step+funding clamp and CPI/frame guarantees. `AdapterInitAuthAndPin` asserts the 9 core pinned `AdpOff` fields (and `60 ≤ ix.size → feedType = FEED_PYTH_V2 → feedId ≠ 0`) plus bit-for-bit frame preservation of every other account; the ABI `#guard` suite exercises the 28-byte init path (`initAdapterIx`), while optional extended init fields (`quoteFeed`, `ewmaMaxDevBps`, 60+ byte init) are exercised by the LiteSVM Rust integration suite.
 4. **Adversarial Post-CPI Account Mutation of `mkt`:** Under an arbitrary `cpiH : VerifyCpiHandler`, Op 1 proves the exact `UpdateOracle` CPI target/metas/seeds/payload, all pre-CPI guards, crank post-state on `adp`/`cfg`, and frame preservation for all `k ∉ {adp/cfg, mkt}`; post-CPI account writebacks to `mkt` itself depend on `cpiH` (verified for `Percolator.Core` separately).

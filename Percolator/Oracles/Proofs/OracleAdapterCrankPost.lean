@@ -635,7 +635,8 @@ private theorem crankCorePost_eq_seq
       let prem ← loadU64 mData MktOff.premiumEwma
       let maxStale ← loadU64 mData MktOff.maxStaleness
       let (newP, fundSign,
-          fundK) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+          fundDue) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+      let fundK ← wholeFunding fundSign fundDue oiL oiS rL rS
       invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
       commitBasePublication (dataPtr adp) newBaseId curSlot) := by
   unfold crankCorePost
@@ -937,10 +938,15 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
         cases hL10
         obtain ⟨maxStale, _, hL11, hPost⟩ := step_bind hPost
         cases hL11
-        obtain ⟨⟨newP, fundSign, fundK⟩, sStep, hStep, hPost⟩ := step_bind hPost
+        obtain ⟨⟨newP, fundSign, fundDue⟩, sStep, hStep, hPost⟩ := step_bind hPost
         dsimp only at hPost
         obtain ⟨hSStep, hEmpStep, hLoadStep⟩ := oa_crankStepAndFunding_ok_facts hStep
         subst sStep
+        obtain ⟨fundK, sWhole, hWhole, hPost⟩ := step_bind hPost
+        obtain ⟨hSWhole, hWholeLe, hWholeEq⟩ := oa_wholeFunding_ok_facts (by
+          rw [hS2Sp.trans hUSp]
+          decide) hWhole
+        subst sWhole
         obtain ⟨_, sCpi, hCpi, hCommit⟩ := step_bind hPost
         have hS2SpEq : s2.stackSp = STACK_MEM_HI - 40 := hS2Sp.trans hUSp
         have hS2TrEq : s2.cpiTrace = [] := hS2Tr.trans hUTr
@@ -1140,7 +1146,7 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
               (by unfold inSpanNat
                   rw [hComNW2]
                   omega)
-        obtain ⟨hCpiBound0, hPostNewP, _, hPostFund⟩ := hCpiPostFn post hPostTr hPostStack hPostKeys
+        obtain ⟨hCpiBound0, hPostNewP, hPostSign, hPostFund⟩ := hCpiPostFn post hPostTr hPostStack hPostKeys
         have hCpiBound : UpdateOracleCpiBound post inv percProg.key mkt.key oracPda.key adp.key
             [0x6F, 0x72, 0x61, 0x63] (readAdapter (c.acctOrEmpty adp.key).data).pdaBump := by
           rw [← hS2Bump, ← hS2Key4, ← hS2Key1, ← hS2Key3, ← hS2Key0]
@@ -1201,23 +1207,31 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
           exact h1.trans (by
             rw [show AdpOff.ewmaMaxDevBps = UInt64.ofNat 304 from rfl]
             exact h2)
+        have hSentEq : fundK.toNat = fundingSent fundSign fundDue
+            (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiLong.toNat) (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiShort.toNat)
+            (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.rawBasisLong.toNat)
+            (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.rawBasisShort.toNat) := by
+          rw [hWholeEq]
+          exact congr (congr (congr (congrArg (fundingSent fundSign fundDue) (hMktR64 MktOff.oiLong.toNat (by decide)))
+            (hMktR64 MktOff.oiShort.toNat (by decide))) (hMktR64 MktOff.rawBasisLong.toNat (by decide))) (hMktR64 MktOff.rawBasisShort.toNat (by decide))
         have hSingleLeg :
             ((readAdapter (c.acctOrEmpty adp.key).data).flags &&& FLAG_HYBRID_AH) = 0 →
             ((readAdapter (c.acctOrEmpty adp.key).data).flags &&& FLAG_HAS_QUOTE) = 0 →
             0 < rawBaseP → rawBaseP ≤ MAX_PRICE →
-            AdapterSingleLegBound (readAdapter (c.acctOrEmpty adp.key).data)
+            ∃ fundDue, AdapterFundingSent (c.acctOrEmpty mkt.key).data (post.readU8 (inv.dataPtr + 9)) fundDue (post.readU64 (inv.dataPtr + 10)) ∧
+              AdapterSingleLegBound (readAdapter (c.acctOrEmpty adp.key).data)
               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.markPrice.toNat)
               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat)
               (if c.slot == byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.lastOracleSlot.toNat + 1 &&
                   byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat > 1
                then 2 * BPS_DEN else BPS_DEN)
-              rawBaseP (post.readU64 (inv.dataPtr + 1)) (post.readU64 (inv.dataPtr + 10))
+              rawBaseP (post.readU64 (inv.dataPtr + 1)) fundDue
               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiLong.toNat == 0 &&
                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiShort.toNat == 0 &&
                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.rawBasisLong.toNat == 0 &&
                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.rawBasisShort.toNat == 0) := by
           intro hNH hNQ hRPos hRMax
-          rw [hPostNewP, hPostFund]
+          rw [hPostNewP, hPostSign, hPostFund]
           have hSL := adapterSingleLegBound_of_step
             (a0 := readAdapter (c.acctOrEmpty adp.key).data)
             (feedP := rawBaseP) hStep
@@ -1227,7 +1241,7 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
               rw [hDevEq] at hE
               exact hE)
             hRPos hRMax
-          simpa only [hOldEq, hLastEq, hMMoveEq, hEmpEq] using hSL
+          exact ⟨fundDue, ⟨hSentEq, UInt64.le_iff_toNat_le.mpr hWholeLe⟩, by simpa only [hOldEq, hLastEq, hMMoveEq, hEmpEq] using hSL⟩
         have hFeedR64 : ∀ off : Nat, off + 8 ≤ (c.acctOrEmpty feed.key).data.size →
             u.readU64 (dataPtr (accPtr ACC_MEM_LO (txAccSpecs c
               (adp :: mkt :: feed :: oracPda :: percProg :: rest) sg) 2) + UInt64.ofNat off) =
@@ -1448,13 +1462,16 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
           hCpiBound,
           fun hEmp => by
             rw [hPostFund]
-            exact (hEmpStep (hEmpEq ▸ hEmp)).2,
+            have h0 := (hEmpStep (hEmpEq ▸ hEmp)).2
+            subst h0
+            exact UInt64.toNat_inj.mp (Nat.le_zero.mp hWholeLe),
           fun hNotEmp hOld1 hNW => by
             rw [hPostNewP, hPostFund]
             have hL := hLoadStep (hEmpEq ▸ hNotEmp) (hOldEq.symm ▸ hOld1)
               (by rw [hOldEq, hLastEq, hMMoveEq]
                   exact hNW)
-            simpa [hOldEq, hLastEq, hMMoveEq] using hL,
+            simp only [hOldEq, hLastEq, hMMoveEq] at hL
+            exact Nat.le_trans (Nat.add_le_add_left hWholeLe _) hL,
           fun hLive => by
             have hPostOut : ∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat →
                 ¬ ((accPtr ACC_MEM_LO

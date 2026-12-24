@@ -240,7 +240,8 @@ def crankCorePost
   let prem ← loadU64 mData MktOff.premiumEwma
   let maxStale ← loadU64 mData MktOff.maxStaleness
   let (newP, fundSign,
-      fundK) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+      fundDue) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+  let fundK ← wholeFunding fundSign fundDue oiL oiS rL rS
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
   commitBasePublication aData newBaseId curSlot
 
@@ -272,7 +273,7 @@ theorem handleCrank_eq_pre_bind_post (input : Ptr) (s : SvmState) :
       Percolator.Oracle.Impl.run_tag, LeanSVM.Verify.Query.Key.ptr, (Percolator.Oracle.Impl.adapterSlots_eval _ _ _ _ _).1,
       (Percolator.Oracle.Impl.adapterSlots_eval _ _ _ _ _).2.1,
       (Percolator.Oracle.Impl.adapterSlots_eval _ _ _ _ _).2.2.2.2]
-    simp only [solanaM_bind_assoc, solanaM_pure_bind, solanaM_ite_bind]
+    simp (maxSteps := 1000000) only [solanaM_bind_assoc, solanaM_pure_bind, solanaM_ite_bind]
   exact congrFun hFn s
 
 private theorem cpiFree_crankCorePre (input : Ptr) : CpiFree (crankCorePre input) := by
@@ -935,6 +936,97 @@ theorem adapterCrankRejectsStaleOrBadFeed_proved : AdapterCrankRejectsStaleOrBad
       (serializeTx c (adp :: mkt :: feed :: oracPda :: percProg :: rest) sg ix pid) = .err eD tD := by
     simpa [adapterDispatchWith, serializeTx] using hErrD
   exact ⟨⟨e, t, hErr, hTr⟩, exec_err_accts hDef⟩
+
+/-- `mulDiv64Ceil` succeeds without touching the state. -/
+private theorem mulDiv64Ceil_state {a b d q : UInt64} {s t : SvmState} (h : LeanSVM.Math.mulDiv64Ceil a b d s = .ok q t) : t = s := by
+  have pure_state : ∀ {x : UInt64} {u : SvmState}, (Pure.pure x : SolanaM UInt64) u = .ok q t → t = u := fun h => by cases h; rfl
+  have add_state : ∀ {x : UInt64} {u : SvmState}, checkedAdd64 x 1 u = .ok q t → t = u := fun {x u} h => ((checkedAdd64_ok_iff ..).mp h).2.2.2
+  unfold LeanSVM.Math.mulDiv64Ceil at h
+  obtain ⟨_, s0, h0, h5⟩ := step_bind h
+  clear h
+  have h0' : s0 = s := by
+    simp only [SolanaM.require] at h0
+    split at h0 <;> cases h0
+    rfl
+  subst h0'
+  split at h5
+  · exact pure_state h5
+  · obtain ⟨q0, s1, h1, h6⟩ := step_bind h5
+    clear h5
+    obtain ⟨_, _, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h1
+    repeat' split at h6
+    all_goals first | exact pure_state h6 | exact add_state h6
+
+/-- `wholeFunding` leaves the state alone, sends exactly `fundingSent` and never more than was due. -/
+theorem oa_wholeFunding_ok_facts {sign : UInt8} {f oiL oiS rL rS r : UInt64} {s t : SvmState} (hsp : 8 ≤ s.stackSp.toNat)
+    (h : wholeFunding sign f oiL oiS rL rS s = .ok r t) :
+    t = s ∧ r.toNat ≤ f.toNat ∧ r.toNat = Percolator.Oracles.Audit.fundingSent sign f oiL oiS rL rS := by
+  have pay : ∀ {oi raw g q : UInt64} {u v : SvmState},
+      (if (decide (raw ≤ oi) || oi == 0) = true then Pure.pure g
+        else LeanSVM.Math.mulDiv64 oi g raw >>= fun p => LeanSVM.Math.mulDiv64 p raw oi : SolanaM UInt64) u = .ok q v →
+      v = u ∧ q.toNat ≤ g.toNat ∧
+        q.toNat = if raw ≤ oi ∨ oi = 0 then g.toNat else oi.toNat * g.toNat / raw.toNat * raw.toNat / oi.toNat := by
+    intro oi raw g q u v h
+    have hc : ((decide (raw ≤ oi) || oi == 0) = true) ↔ (raw ≤ oi ∨ oi = 0) := by simp
+    split at h
+    · rename_i h0
+      cases h
+      exact ⟨rfl, Nat.le_refl _, (if_pos (hc.mp h0)).symm⟩
+    · rename_i h0
+      obtain ⟨p, u1, h1, h2⟩ := step_bind h
+      obtain ⟨_, hp, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h1
+      obtain ⟨_, hq, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h2
+      exact ⟨rfl, hq ▸ hp ▸ Nat.div_le_of_le_mul (Nat.div_mul_le_self ..), by rw [if_neg (mt hc.mpr h0), hq, hp]⟩
+  have sides : ∀ {oiP rP oiR rR : UInt64},
+      (do let got ← if rR <= oiR || oiR == 0 then pure f else LeanSVM.Math.mulDiv64Ceil (← LeanSVM.Math.mulDiv64 oiR f rR) rR oiR
+          if rP <= oiP || oiP == 0 then return got else LeanSVM.Math.mulDiv64 (← LeanSVM.Math.mulDiv64 oiP got rP) rP oiP : SolanaM UInt64) s = .ok r t →
+      t = s ∧ r.toNat ≤ f.toNat ∧
+        r.toNat = (let got := if rR ≤ oiR ∨ oiR = 0 then f.toNat
+            else (oiR.toNat * f.toNat / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat
+          if rP ≤ oiP ∨ oiP = 0 then got else oiP.toNat * got / rP.toNat * rP.toNat / oiP.toNat) := by
+    intro oiP rP oiR rR h
+    have hc : ((decide (rR ≤ oiR) || oiR == 0) = true) ↔ (rR ≤ oiR ∨ oiR = 0) := by simp
+    dsimp only at h ⊢
+    split at h
+    · rename_i h0
+      obtain ⟨g, u1, h1, h2⟩ := step_bind h
+      cases h1
+      rw [if_pos (hc.mp h0)]
+      exact pay h2
+    · rename_i h0
+      obtain ⟨m, u1, h1, h6⟩ := step_bind h
+      clear h
+      obtain ⟨hr, hm, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h1
+      obtain ⟨g, u2, h2, h3⟩ := step_bind h6
+      have hst := mulDiv64Ceil_state h2
+      obtain ⟨ho, hg, _⟩ := LeanSVM.Math.mulDiv64Ceil_ok_spec _ _ _ _ _ _ hsp h2
+      subst hst
+      obtain ⟨hv, hle, hEq⟩ := pay h3
+      rw [if_neg (mt hc.mpr h0), ← hm, ← hg]
+      refine ⟨hv, Nat.le_trans hle ?_, hEq⟩
+      have h4 : oiR.toNat * f.toNat / rR.toNat * rR.toNat ≤ oiR.toNat * f.toNat := Nat.div_mul_le_self ..
+      rw [hg, hm, ← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul ho, Nat.succ_mul, Nat.mul_comm f.toNat]
+      omega
+  unfold wholeFunding at h
+  split at h
+  · rename_i h0
+    cases h
+    refine ⟨rfl, Nat.le_refl _, ?_⟩
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h0
+    unfold Percolator.Oracles.Audit.fundingSent
+    rcases h0 with rfl | ⟨hL, hS⟩
+    · have hz : ∀ n : Nat, (n - 1) / n = 0 := fun n => by
+        rcases Nat.eq_zero_or_pos n with rfl | hn
+        · rfl
+        · exact Nat.div_eq_of_lt (by omega)
+      simp [hz]
+    · simp [hL, hS]
+  · unfold Percolator.Oracles.Audit.fundingSent
+    cases hs : sign == 0 <;> rw [hs] at h
+    · rw [if_neg (by simpa using hs)]
+      exact sides h
+    · rw [if_pos (by simpa using hs)]
+      exact sides h
 
 theorem oa_crankStepAndFunding_ok_facts
     {oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale : UInt64} {isEmpty : Bool}

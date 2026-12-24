@@ -235,6 +235,22 @@ def AdapterSingleLegBound (a0 : AdapterView) (oldP rawMaxMove moveDen feedP cpiN
         min a0.ewmaPrice.toNat feedP.toNat ≤ cpiNewP.toNat ∧
         cpiNewP.toNat ≤ max a0.ewmaPrice.toNat feedP.toNat)))
 
+/-- The funding sent out of the funding `due`, given the market's open interest and raw basis: on a side cut by a bankruptcy (`raw > oi`)
+    Core rounds per raw unit, so the amount is cut to a whole number of K units per raw unit, first on the receiver's side, then on the
+    payer's. On unreduced sides it is `due` itself. -/
+def fundingSent (sign : UInt8) (due oiL oiS rL rS : UInt64) : Nat :=
+  let sent (oiP rP oiR rR : UInt64) : Nat :=
+    let got := if rR ≤ oiR ∨ oiR = 0 then due.toNat
+      else (oiR.toNat * due.toNat / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat
+    if rP ≤ oiP ∨ oiP = 0 then got else oiP.toNat * got / rP.toNat * rP.toNat / oiP.toNat
+  if sign = 0 then sent oiL rL oiS rS else sent oiS rS oiL rL
+
+/-- `sent` is exactly what `fundingSent` leaves of `due` in this market, and never more than `due`. -/
+def AdapterFundingSent (mData : ByteArray) (sign : UInt8) (due sent : UInt64) : Prop :=
+  sent.toNat = fundingSent sign due (byteArrayReadU64 mData MktOff.oiLong.toNat) (byteArrayReadU64 mData MktOff.oiShort.toNat)
+    (byteArrayReadU64 mData MktOff.rawBasisLong.toNat) (byteArrayReadU64 mData MktOff.rawBasisShort.toNat) ∧
+  sent ≤ due
+
 /-- CPI target (`percProg`), metas (`[mkt(W,¬S), pda(¬W,S)]`), PDA signer seeds
     (`[tagBytes, seedAcct, bump]`), and `UpdateOracle` opcode binding on `post`. -/
 def UpdateOracleCpiBound (post : SvmState) (inv : CpiInvocation)
@@ -374,12 +390,14 @@ def AdapterCrankGuardAndClamp : Prop :=
           ∃ feedP feedC,
             customValidQuote fData c.slot a0.maxFeedAge a0.maxConfBps feedP feedC ∧
             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
-              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP cpiFundK isEmpty)) ∧
+              ∃ fundDue, AdapterFundingSent mData (post.readU8 (inv.dataPtr + 9)) fundDue cpiFundK ∧
+                AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP fundDue isEmpty)) ∧
         (a0.feedType = FEED_PYTH_V2 →
           ∃ feedP feedC,
             pythValidQuote fData c.slot c.unixTimestamp a0.maxFeedAge a0.maxConfBps feedP feedC ∧
             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
-              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP cpiFundK isEmpty))) ∧
+              ∃ fundDue, AdapterFundingSent mData (post.readU8 (inv.dataPtr + 9)) fundDue cpiFundK ∧
+                AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP fundDue isEmpty))) ∧
       ((a0.flags &&& FLAG_HYBRID_AH) ≠ 0 →
         (c.acctOrEmpty adp.key).data.size = AdpOff.hybridSize.toNat ∧
         ((let pubId := readBasePubId fData a0.feedType
