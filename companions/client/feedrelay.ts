@@ -15,7 +15,7 @@ export const RELAY_VERSION = 3;
 export const MIN_MOVE_BPS = 2n;
 /** Client default for `minFundDt` (slots between price-unchanged cranks). The accepted range is `minFundDtOk` (Lean `minFundDtOk_eq_launcher`). */
 export const DEFAULT_MIN_FUND_DT = 10n;
-/** Largest `minFundDt` that `minFundDtOk` accepts for this `maxStaleness`. */
+/** `maxStaleness / 2`, the upper end of the `minFundDtOk` range (the range is empty when this is 0, i.e. `maxStaleness < 2`). */
 export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
 /** Mirror of the Lean `minFundDtOk` (the range InitRelay mode 1 accepts). */
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
@@ -59,7 +59,7 @@ export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: 
   const holdCap = (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n, half = maxAllowed / 2n, lc = holdCap < half ? holdCap : half;
   const r0 = reserveOf(pCap, owedWhole, maxAllowed), reserve = dist > maxAllowed + lc ? 0n : (r0 < maxAllowed + lc - dist ? r0 : maxAllowed + lc - dist);
   const room = maxAllowed > reserve ? maxAllowed - reserve : 0n, thr = halved ? room : (holdCap < room ? holdCap : room);
-  // fix round 9b: `near` includes the bounded far tracking hold (`farTrack`) when the caller passes Core's full clamp `maxFull`
+  // `near` includes the far tracking hold (`farTrack`) when the caller passes Core's full clamp `maxFull`
   const far = maxFull !== undefined && farTrack(oldP, dist, maxAllowed, maxFull, halved, dist >= thr);
   return { reserve, room, lagBudget: lc, holdThreshold: thr, trackLim: dist >= thr, step: dist < room ? dist : room, near: dist < holdCap || far };
 }
@@ -78,7 +78,7 @@ export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: big
 }
 /** `maxMoveBps / G` in bps per slot, with `G` from `fundingGapSlots`; 0 when `G` is 0. */
 export const fundingTrendLimitBps = (maxMoveBps: bigint, g: bigint): number => (g === 0n ? 0 : Number(maxMoveBps) / Number(g));
-/** The price-priority flag for the "held" band of `fundingRegime` (fix round 6). */
+/** The price-priority flag `g > 1 && maxMoveBps / g < 1` (meant for the "held" band of `fundingRegime`; the function does not check the band). */
 export const fundingTrackingPriority = (oldP: bigint, maxFundE6: bigint, maxMoveBps: bigint): boolean => {
   const g = fundingGapSlots(oldP, maxFundE6); return g > 1n && fundingTrendLimitBps(maxMoveBps, g) < 1;
 };
@@ -115,7 +115,7 @@ export const RERR = {
   // fix round 4 (Chainlink / Switchboard cannot be pinned: Pyth push feeds only, like launcher v8)
   notPinnable: 981,
 } as const;
-/** Toly's OracleAdapter error codes the relay surfaces through `parseOracleFeed` (OracleAdapter.lean:65-70). */
+/** Toly's OracleAdapter error codes (OracleAdapter.lean:61-68); `parseOracleFeed` raises 300, 302, 304 and 305 (301 is the adapter crank's own, not raised through the relay). */
 export const OERR = { feedStale: 300, feedWideConf: 301, feedMismatch: 302, badFeedFormat: 304, badFeedId: 305 } as const;
 
 /** PDA `["frly", cfg]` of the relay program (mode 1: the market's oracleAuth). */
@@ -163,17 +163,18 @@ export function setHalt(rp: PublicKey, a: { cfg: PublicKey; guardian: PublicKey;
 }
 
 /** Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
- *  A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold only after the earlier checks pass: halted 961, mode, market and PDA checks fail
- *  the crank first (FR:2509-2522), then the status hold (FR:2525): success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market status, see
+ *  A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold only after the earlier checks pass: account, cfg (968), source type (981), mode,
+ *  halted (961), program (960), market and PDA checks fail the crank first (FR:2494-2522), then the status hold (FR:2525): success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market status, see
  *  `holdNotActive`). So a bundled [crank, close] after halt-then-WINDDOWN fails, and a close alone works. A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
- *  Core's `lastOracleSlot` are left as they are (see `crankLanded`). A crank in a slot where Core already took an update (dt = 0) is a hold.
- *  Failures: halted 961, stale source (Toly feedStale 300), wide confidence 965, sourceRetired 977 / sourceDrift 978, and any refusal by Core's UpdateOracle. */
+ *  Core's `lastOracleSlot` are left as they are (see `crankLanded`). On an ACTIVE market whose source passes the checks, a crank in a slot where Core already
+ *  took an update (dt = 0) is a hold. Failures include: the checks above, Toly's parser (e.g. stale 300), 975-978 (root / identity), 973, wide confidence 965,
+ *  and any refusal by Core's UpdateOracle (spec §Instructions, op 3). */
 export function crank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; root?: PublicKey }) {
   return new TransactionInstruction({ programId: rp,
     keys: [w(a.cfg), w(a.market), r(a.source), r(a.relayPda), r(a.percolator), r(a.root ?? deriveRelayRoot(rp)[0])], data: Buffer.from([3]) });
 }
 
-/** Op 4 (InitRoot, fix round 3): creates THE relay root PDA ["frrt"]; `authority` must be the relay program's upgrade authority and sign.
+/** Op 4 (InitRoot): creates THE relay root PDA ["frrt"] (an address that already holds lamports: Allocate in one call, Assign and initialise in the next); `authority` must be the relay program's upgrade authority and sign.
  *  A zero owner disables that source type; a zero `pythPushProg` disables Pyth. */
 export function initRoot(rp: PublicKey, a: { authority: PublicKey; registrar: PublicKey; pythPushProg?: PublicKey; ownerPyth?: PublicKey; ownerChainlink?: PublicKey; ownerSwitchboard?: PublicKey; root?: PublicKey; programData?: PublicKey }) {
   const d = Buffer.alloc(168); d.writeUInt8(4, 0);
@@ -221,7 +222,8 @@ export function ewmaBlend(prev: bigint, spot: bigint, alphaBps: bigint): bigint 
   const d = spot > prev ? spot - prev : prev - spot, st = (d * alphaBps + 9_999n) / 10_000n, m = st < d ? st : d;
   return spot > prev ? prev + m : prev - m;
 }
-/** The relay's `smoothSource` (FeedRelay.lean): outlier clamp by `maxDevBps` around the previous EWMA (ceil), then `ewmaBlend`; alpha 0 = the raw source. */
+/** The relay's `smoothSource` (FeedRelay.lean) for the first crank in a slot: outlier clamp by `maxDevBps` around the previous EWMA (ceil), then `ewmaBlend`; alpha 0 = the raw source.
+ *  A later crank in the same slot reuses the stored EWMA (`ewmaTag`), which this mirror does not model. */
 export function smoothSource(prev: bigint, raw: bigint, alphaBps: bigint, maxDevBps: bigint): bigint {
   if (alphaBps === 0n) return raw;
   let c = raw;

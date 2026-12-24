@@ -1,0 +1,40 @@
+# Crank timing does not choose who pays funding (our fix for upstream issue #412)
+
+**Bug in the old set** (oracle_adapter `daac91ea` and every earlier one). Alice is long SOL and Bob is short, and by the market's funding rule Bob owes Alice. The adapter took the direction
+of each charge from the difference between the feed and the mark, and charged nothing when they were equal. Cranking is permissionless, so:
+- one extra crank just before a price change, at the unchanged price, resets the wait and Alice gets nothing for it;
+- whoever picks the moment of the crank picks the last tick, and the last tick chose who pays for the whole wait;
+- on a noisy feed the charges cancel: at $58 with 2 bp of noise the total was 5% of the cap cranked every slot and 32% every 30 slots.
+
+**Fix** (`OracleAdapter.lean` only: `averagePremium`, `premiumFunding`, `crankStepAndFunding`).
+- The rate and the direction come from Core's trade premium (`Market.premiumEwma`), which only fills that pay a trading fee can move. Longs pay when fills are above the mark. This is the rule the FeedRelay already uses, at a multiplier of 1:
+  premium averaged over the wait, minus the deadband, plus the base rate, at most the cap per 8 h (all from `fundingCfg`).
+- Every slot since the last update is charged, also when the price did not change.
+- Funding is taken before the price step and gets at most half of the largest step. The price moves in the rest.
+- Where the largest step is under 2 price units ($0.004 at 5 bps) no funding is charged.
+- `fundingBpsPerStep` of the adapter is now only an on/off switch: 0 = no funding.
+
+| | old | bytes | new | bytes |
+|---|---|---|---|---|
+| oracle_adapter.so | daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba | 25448 | a44776f74701a10a917fe9678f3211b21f2b6481c1050d0a6942a9e3466fb9e0 | 26616 |
+
+"Old" is the set of `../ours-405`. percolator `bad1b7b1` and feed_relay `0aff61bf` do not change. No account layout change. The adapter can be upgraded alone, before or after a crank.
+
+**What operators and users will notice**
+- A market whose fills are all at the mark, or that has no trading fee, pays no funding beyond the base rate. Before, it paid whenever the price moved.
+- **Traders can move the premium with their own fills, for the price of the fee.** Core and the FeedRelay already work this way; on oracle_adapter markets it is new. Keep the funding cap low (5 bps per 8 h) and `maxMoveBps` small.
+- `decaySlots` 0 is our choice with a low cap: crank timing then does not matter, but a premium stays until others trade against it. Above 0 it fades, but frequent cranks lower it (Core rounds it down on every update).
+- With funding due, a mark that chases a far feed moves by the largest step minus the funding.
+- The remaining limits are in `companions/docs/funding-known-limits.md`.
+
+**Tests** (`verify.sh`, filter `boring_412`; all three fail on the old adapter and pass on the new one):
+- `boring_412_crank_timing_does_not_change_funding`: the same price path and premium with different crank times gives the same payer and the same amount.
+- `boring_412b_funding_before_the_price_step`: funding first, at most half of the step, the price in the rest.
+- `boring_412c_funding_edges`: less than a price unit of funding, a premium word that was never written, a wait of 20 funding periods, an empty market with a base rate.
+- Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`).
+- Changed tests: `boring_406` and part 2 of `boring_56` now set a trade premium, because the adapter charges nothing without one.
+
+    deploy/backports/ours-412/verify.sh /path/to/clone
+
+**Proofs** (`proofs.patch`, `AbstractCensorshipBounds.lean`): `funding_then_step_within_clamp` (funding plus price step never exceed Core's limit) and
+`split_wait_pays_the_same` (an extra crank inside a wait changes the total by at most the rounding). They are about the arithmetic; the tests tie it to the program.

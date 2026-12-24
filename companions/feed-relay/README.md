@@ -40,7 +40,7 @@ prints a positive margin and reads ok: a positive `max(lag-bound)` is a FAIL.
 | T1H `trk_hold_dist_bound` | `T1H[…]`: the theorem's conclusion with H = max over the prefix of hd | row `<id>.T1H`, the same H | the first slot where a hypothesis of the theorem fails (spec §Theorems T1H); e2e also at the first missed slot (see below) |
 | T1H-C `relay_vs_core_alone` | `T1H-C[…]`: the theorem's conclusion (relay mark vs Core alone's mark) | row `<id>.T1H-C` | T1H off, or a hypothesis of the theorem fails (spec §Theorems T1H-C) |
 | counter-example (`rev` rows) | `COUNTER-EXAMPLE ROW` line: asserted in `new` mode (spec §Named-row facts) | NOTE `<id>.vs-core-alone-h-counter` (INFO; not asserted) | never (sim); not a check (e2e) |
-| FALL rows | `FALL (…)` summary (spec §Named-row facts: row selection, what is and is not asserted) | `<id>.max-lag-le-core-alone` | never |
+| FALL rows | `FALL (…)` summary (spec §Named-row facts: row selection, what is and is not asserted) | `<id>.max-lag-le-full-step` | never |
 | funding, gate rules | conservation, EXACT-BOUND, LOSS>1, LOSS-OTHER, NOOP, ZEROPAY, CAP0WAIT, HALVEDTRK, BAD-HOLD, AGE, BIG, FAR-HOLD, HZN (funding theorems: spec §Theorems R-CONS, R-GAP; LOSS>1 / loss-per-landing is a named-row check on landings that are not `cut`, motivated by R2, R-GROW) | conservation, every-landing-exact, mark-step-reserved, every-hold-exact, holds-write-only-ewma, ewma-advances, gap-*, loss-per-landing, no-noop-landing, zero-pay-landings, no-hold-outside-band, no-far-hold, within-horizon | never |
 | INFO | lags vs target / raw for relay, Core alone, cadence-2; slots where relay > Core alone | NOTE `<id>.lag-info` (also the keeper's missed slots) | not a check |
 | deleted in fix round 11 | FARB, T1R / T1S "at the current mark + 1% + 2", VS-K2, the cmp rows, VS-CORE on non-`rev` rows | `far-regime-bound`, `tracking-bound` / `raw-tracking` / `hold-dist-bound` / `vs-core-alone-h` with slack, `vs-core-alone`, NOTE `vs-core-alone-h-out` | - |
@@ -54,7 +54,9 @@ switched off). An oracle stops either where a hypothesis of the theorem fails or
 Nothing is claimed for an
 attempt after the switch-off.
 
-Long run g1 (`e2e/out/feedrelay-fix12-long-g1`; g2 is the same ELF and file on a second run: the keeper's missed slots fall elsewhere, so the prefixes differ):
+Long run g1 (`e2e/out/feedrelay-fix12-long-g1`; g2 is the same ELF and file on a second run: the keeper's missed slots fall elsewhere, so the prefixes differ).
+These runs are from before the exact half step (upstream issue #405, 23 Dec 2026): at an odd maxMove `fH` is now half of the full step (25000 at $100 and
+maxMove 5, not 20000).
 
 | row | T1R | T1S | T1H | T1H-C |
 |---|---|---|---|---|

@@ -1,10 +1,10 @@
-# Snapshot of percolator-lean release-src/track-7c96c4eb (424a3a0e) Percolator/Verify/TypedCertifiedIndex.lean: upstream 7c96c4eb without the #342 sibling-gain credit.
+# Snapshot of percolator-lean release-src/track-7c96c4eb-412 (b59cff02) Percolator/Verify/TypedCertifiedIndex.lean: upstream 7c96c4eb without the #342 sibling-gain credit, with our #406, #405 and #412 funding fixes.
 # Devnet track only. The mainnet release snapshot is core-certified-bp1222.txt.
 # Columns: sha256  size-bytes  elf-file  lean-entrypoint
 # check-release.mjs --release deploy/devnet-track.json --pin-dir <tree> re-derives this table from the Lean source and fails on any difference.
-41ffc0b7bd73ed50d3fc9e6e409c050a6f9741c4065bbeeaa378592ed393f56a  134688  percolator.so  Percolator.Core.entrypoint
+84839615b68bcf70cf7e57a2fa3b7e80a14518e59a11cc38554b3fc4d6bcb405  134240  percolator.so  Percolator.Core.entrypoint
 f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9  74480  percolator_vault.so  Percolator.PercolatorVault.entrypoint
 da656a1c37731cb10324aaf9ec57f46e4b375f66c96f60e2ddf6b5a65bafec38  32464  insurance_module.so  Percolator.InsuranceModule.entrypoint
 cc861695513c5fe6db1a8be2cd844d9c61c6bb6108f7b8d6e084f3f02080bb16  38136  reward_module.so  Percolator.RewardModule.entrypoint
-c86e8108f329b395f124828ca8a4887acbfb5085268b4c1a89dbef6a3eb256e9  25216  oracle_adapter.so  Percolator.OracleAdapter.entrypoint
+14576ba97cdceac5af316d1aa96083ff65d48099348017f071797380c1739cb4  26680  oracle_adapter.so  Percolator.OracleAdapter.entrypoint
 767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636  35928  oracle_amm_matcher.so  Percolator.OracleAmmMatcher.entrypoint

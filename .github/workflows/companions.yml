@@ -1,6 +1,6 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
 # Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
-# against the DEVNET TRACK Core pin (release-src/track-7c96c4eb = upstream 7c96c4eb without #342, dcccrypto/percolator-lean) + lean-svm b235c69, checks that every theorem uses
+# against the DEVNET TRACK Core pin (release-src/track-7c96c4eb-412 = upstream 7c96c4eb without #342, with our #406, #405, #412, dcccrypto/percolator-lean) + lean-svm b235c69, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
 name: companions
@@ -175,6 +175,14 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: companions
         run: lake env lean --run tests/FeedRelayFundingSim.lean both
+      - name: FeedRelay Lean reader == Lean's own parser (the 4 scoped Lean files, and a generated corpus of comment / string edge cases)
+        working-directory: companions
+        run: |
+          python3 -I -B ci/check-funding-claims.py leancross
+          python3 -I -B ci/test-lean-corpus.py
+      - name: FeedRelay T1H counter-example (tests/FeedRelaySA11.lean, kernel-checked by elaboration)
+        working-directory: companions
+        run: lake env lean tests/FeedRelaySA11.lean
   pushfeed:
     needs: pin
     runs-on: ubuntu-latest
@@ -243,12 +251,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
-      - name: EarnTranche theorems + ELF certified + hash (own lake package)
-        working-directory: companions/earn-tranche
-        run: |
-          lake build Companions.EarnTranche 2>&1 | tee /tmp/et-build.log
-          if grep -n "declaration uses 'sorry'" /tmp/et-build.log; then echo "FAIL: sorry"; exit 1; fi
-          ./ci/check-elf.sh
+      # EarnTranche is not in this set: devnet keeps 1798d50e, which the release line (int/lean-1217) builds and checks.
       - name: BetaGate ELF certified + hash
         working-directory: companions
         run: ./ci/check-betagate-elf.sh

@@ -126,8 +126,8 @@ async function world(tag: string, lcfg: PublicKey, o: { bob?: boolean } = {}) {
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: L.pool, dex: DEX, market: L.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   await send([depositJunior(env, { owner: creator.publicKey, sourceToken: tok.creator, amount: 40_000_000n, imReceiptSigner: true })], [creator, imRec.kp]);
   const recA = await newProgAcct(BT, REC_SIZE), recB = await newProgAcct(BT, REC_SIZE);
-  await send([recA.ix, depositSenior(env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
-  if (o.bob) await send([recB.ix, depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
+  await send([recA.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
+  if (o.bob) await send([recB.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
   const snap = async () => {
     const cfg = cfgOf(await acct(env.cfg)); const pool = parseInsPool(await acct(L.pool)); const mkt = parseMarket(await acct(L.mkt));
     const r = parseModuleInsReceipt(await acct(imRec.kp.publicKey));
@@ -232,7 +232,7 @@ async function main() {
     check("F3.setup-deficit-open", s1.cfg.claim > s1.cfg.sv && s1.cfg.jv === 0n, `after F2: senior claim ${U(s1.cfg.claim)} > sv ${U(s1.cfg.sv)} (deficit ${U(s1.cfg.claim - s1.cfg.sv)}), junior wiped`);
     await send([depositJunior(w.env, { owner: w.creator.publicKey, sourceToken: w.tok.creator, amount: 60_000_000n })], [w.creator]);   // cushion back, so only the deficit rule can refuse
     const recE = await newProgAcct(BT, REC_SIZE); const pre = await w.snap();
-    const code = await attempt([recE.ix, depositSenior(w.env, { minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 80_000_000n })], [recE.kp, w.erin]);
+    const code = await attempt([recE.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 80_000_000n })], [recE.kp, w.erin]);
     // the restoration arrives: a donation as large as the deficit
     const deficit = pre.cfg.claim - pre.cfg.sv;
     await send([depositBuffer(P, V, { market: w.L.mkt, depositor: w.zed.publicKey, sourceToken: w.tok.zed, amount: deficit + 1_000_000n })], [w.zed]); await send([sync(w.env)], []);
@@ -270,7 +270,7 @@ async function main() {
       const ct = await tokFor(creator.publicKey), at = await tokFor(alice.publicKey); await mintTo(conn, funder, MINT, ct, funder, 100_000_000n, [], { commitment: "confirmed" }); await mintTo(conn, funder, MINT, at, funder, 100_000_000n, [], { commitment: "confirmed" });
       const c1 = await attempt([depositJunior(env, { owner: creator.publicKey, sourceToken: ct, amount: 40_000_000n, imReceiptSigner: true })], [creator, imr.kp]);
       const ra = await newProgAcct(BT, REC_SIZE);
-      const c2 = await attempt([ra.ix, depositSenior(env, { minJunior: 0n, receipt: ra.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: at, amount: 50_000_000n })], [ra.kp, alice]);
+      const c2 = await attempt([ra.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: ra.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: at, amount: 50_000_000n })], [ra.kp, alice]);
       detail = `; then junior deposit ${c1 === null ? "landed" : c1}, alice's senior deposit through the fake IM ${c2 === null ? "LANDED (her 50.0 went to a program nobody pinned)" : c2}`;
     }
     check("F4.cfg-over-fake-im-and-launcher-refused", code === BERR.progMismatch, `InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment (record verified by the fake launcher): ${code === null ? "LANDED" : `refused ${code}`} (want ${BERR.progMismatch})${detail}`);

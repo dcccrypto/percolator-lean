@@ -14,7 +14,8 @@
  * `stakerDeposit`: the quote verifies the tranche, reads it, renders the disclosure with the live numbers, and the deposit it builds
  * carries `minJunior = the junior the quote showed`, so a deposit lands against at least the junior the staker was shown (else 1085).
  * v7 (decision PROD-028, council lean-buffertranche-r12 veto A5): the program refuses a senior deposit (1090) whose minted shares are worth
- * more than 1 bp less than the credit (not the first deposit, nor the first after a wipe-out: those re-seed at price 1); the staker path also prints the share price
+ * more than 1 bp less than the credit (not on a re-seed, the first deposit or a deposit when the senior value is 0 and no real staker holds shares:
+ * that re-seeds at price 1; with real stakers' shares left and the senior value 0 it refuses 1075); the staker path also prints the share price
  * and the minted value and sets `minShares` from the live quote.
  *
  *
@@ -124,12 +125,14 @@ export async function trancheVerifyAccounts(conn: Connection, record: PublicKey)
 
 /** Raw DepositSenior builder. `receipt`: fresh 104 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only
  *  for the tranche's very first IM deposit. `minJunior` (v6: mandatory, fail closed): the least junior (`juniorKept`) the
- *  depositor accepts, refused 1085 below it. Stakers use `stakerDeposit(quote)`, which sets it to the junior the quote showed; an
- *  explicit 0n sets no minimum (test setups). Always the 25 B form (v4/v5 ELFs ignore or honour the extra word). */
-export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; imReceiptSigner?: boolean; minJunior: bigint }) {
+ *  depositor accepts, refused 1085 below it. `minShares` (mandatory too, fail closed): the least shares the deposit may mint, refused
+ *  1079 below it. Stakers use `stakerDeposit(quote)`, which sets `minJunior` to the junior the quote showed and `minShares` from the
+ *  live quote; an explicit 0n sets no minimum (test setups). Always the 25 B form (v4/v5 ELFs ignore or honour the extra word). */
+export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares: bigint; imReceiptSigner?: boolean; minJunior: bigint }) {
   if (typeof a.minJunior !== "bigint") throw new Error("depositSenior: minJunior is required (use quoteStakerDeposit -> stakerDeposit)");
+  if (typeof a.minShares !== "bigint") throw new Error("depositSenior: minShares is required (use quoteStakerDeposit -> stakerDeposit)");
   const [pda] = deriveTranchePda(e.prog, e.cfg);
-  const d = Buffer.alloc(25); d.writeUInt8(BIX.DepositSenior, 0); d.writeBigUInt64LE(a.amount, 1); d.writeBigUInt64LE(a.minShares ?? 0n, 9);
+  const d = Buffer.alloc(25); d.writeUInt8(BIX.DepositSenior, 0); d.writeBigUInt64LE(a.amount, 1); d.writeBigUInt64LE(a.minShares, 9);
   d.writeBigUInt64LE(a.minJunior, 17);
   return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), w(a.receipt, a.freshReceipt), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true)] });
 }
@@ -147,16 +150,21 @@ export function requestExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey;
 }
 export const cancelExit = (prog: PublicKey, cfg: PublicKey, a: { receipt: PublicKey; owner: PublicKey }) =>
   new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.CancelExit]), keys: [r(cfg), w(a.receipt), r(a.owner, true)] });
+export interface CompleteExitArgs { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }
 /** v5: CompleteExit reads no market gate (v4 strict cfgs refused it with 1089 while the market was OPEN). What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS). */
-export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }) {
+/** Op 5 CompleteExit, unguarded: this builder does not look at the payout, and a completion with a payout of 0 burns the ticket's shares.
+ *  For tests of the program. Apps use `completeExit`. */
+export function completeExitUnsafe(e: TrEnv, a: CompleteExitArgs) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
+export interface JuniorWithdrawArgs { owner: PublicKey; destToken: PublicKey; amount: bigint }
 /** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. Which markets and amounts it accepts, and the error codes:
  *  docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
   *  Errors from this handler: 1084 noticeRequired, 1088 juniorLocked, 1069 ratioBreached; the payout is made by the exit path, so the refusals and
  *  issuer powers of docs/btranche-design.md section 8.1 (EXIT-LIVENESS) also apply. */
-export function juniorWithdraw(e: TrEnv, a: { owner: PublicKey; destToken: PublicKey; amount: bigint }) {
+/** Op 7, unguarded: this builder does not look at the payout. For tests of the program. Apps use `juniorWithdraw`. */
+export function juniorWithdrawUnsafe(e: TrEnv, a: JuniorWithdrawArgs) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorWithdraw, 0); d.writeBigUInt64LE(a.amount, 1);
   return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
@@ -216,12 +224,16 @@ export const mintGuardOk = (credit: bigint, SS: bigint, sv: bigint, m: bigint) =
 /** default slippage of the staker path: minShares = quoted shares less this many bps */
 export const MINT_SLIPPAGE_BPS = 50n;
 /** The senior books a deposit is priced against: the ledger after the program's own settle to the live NAV `V` (null: the cfg's books as stored). */
-export interface MintBooks { L: Led; seniorShares: bigint; decimals: number | null }
-export type MintRefusal = null | "zero-shares" | "wiped-out" | "deficit-open" | "price-guard" | "below-dead-shares";
+export interface MintBooks { L: Led; seniorShares: bigint; decimals: number | null;
+  /** the junior that stays (`juniorKept` of the settled books) and `juniorMinBps`, for the cushion rule (1069); absent: not checked */
+  cushion?: { kept: bigint; minBps: bigint } }
+export type MintRefusal = null | "zero-shares" | "wiped-out" | "deficit-open" | "price-guard" | "below-dead-shares" | "junior-cushion";
 /** What the program would mint for `credit` (taken as the deposited amount; the credit the program measures can differ by the InsuranceModule leg's rounding,
- *  up to one InsuranceModule share's value, docs/btranche-design.md X11) and what a
- *  deposit would ask for: `minShares` = shares less `slippageBps`. Mirrors `handleDepositSenior`: the first deposit (and the first after a wipe-out)
- *  mints `credit - 1000` at price 1; later deposits mint `seniorMint` and must pass `mintGuardOk`. */
+ *  up to one InsuranceModule share's value, give or take 1 atom, docs/btranche-design.md X11) and what a
+ *  deposit would ask for: `minShares` = shares less `slippageBps`. Mirrors `handleDepositSenior`: a re-seed (the senior value is 0 and at most the 1000
+ *  dead shares exist: the first deposit, or after the last real staker of a wiped-out class has left) mints `credit - 1000` at price 1; senior value 0 with
+ *  real stakers' shares left is refused (`wiped-out`, 1075); later deposits mint `seniorMint` and must pass `mintGuardOk`. Then (on each branch, re-seed
+ *  included) the cushion: the senior value after the deposit must be at most floor(kept * 10000 / juniorMinBps) (`junior-cushion`, 1069). */
 export function mintQuote(b: MintBooks, credit: bigint, slippageBps: bigint = MINT_SLIPPAGE_BPS) {
   const { L, seniorShares: ss } = b;
   const reseed = ss <= BT_DEAD_SHARES && L.sv === 0n;
@@ -233,6 +245,7 @@ export function mintQuote(b: MintBooks, credit: bigint, slippageBps: bigint = MI
     shares = seniorMint(ss, L.sv, credit);
     if (shares === 0n) refusal = "zero-shares"; else if (!mintGuardOk(credit, ss, L.sv, shares)) refusal = "price-guard";
   }
+  if (refusal === null && b.cushion && b.cushion.minBps > 0n && L.sv + credit > (b.cushion.kept * 10_000n) / b.cushion.minBps) refusal = "junior-cushion";
   const value = reseed ? shares : ss === 0n ? 0n : (shares * L.sv) / ss;
   const floorShares = (shares * (10_000n - slippageBps)) / 10_000n;
   const minShares = shares > 0n && floorShares === 0n ? 1n : floorShares;   // 0 when the quote mints no shares (stakerDeposit refuses those unless the caller passes minShares)
@@ -294,6 +307,72 @@ export function juniorWithdrawable(gate: number, jv: bigint, sv: bigint, seniorS
 /** the live NAV the program reads: floor(receiptShares * Market.buffer / pool.totalShares) */
 export const liveNavOf = (recShares: bigint, buffer: bigint, totSh: bigint) => (totSh === 0n || recShares === 0n ? 0n : (recShares * buffer) / totSh);
 
+/** What `exitIm` pays for a ledger debit: IM shares burned = floor(debit * totalShares / buffer), then the InsuranceModule pays
+ *  floor(ims * buffer / totalShares). A debit of 0 lands and pays 0; a debit above 0 with `ims` 0 is refused (1077). */
+export function imPayout(debit: bigint, totalShares: bigint, buffer: bigint): { ims: bigint; paid: bigint } {
+  if (debit === 0n || buffer === 0n || totalShares === 0n) return { ims: 0n, paid: 0n };
+  const ims = (debit * totalShares) / buffer;
+  return { ims, paid: (ims * buffer) / totalShares };
+}
+/** The chain state a payout is worked out from. `buffer` is 0 when the market is not the pool's live Core market (`liveNav`). */
+export interface PayoutState { led: Led; hasSenior: boolean; seniorShares: bigint; gBps: bigint; imShares: bigint; totalShares: bigint; buffer: bigint }
+export interface Payout { debit: bigint; ims: bigint; paid: bigint }
+/** CompleteExit on this state (`handleCompleteExit`): settle to the live NAV, debit = the smaller of the live value and the cap, then `imPayout` */
+export function exitPayout(s: PayoutState, t: { pending: bigint; capVal: bigint }): Payout {
+  const L = settle(s.hasSenior, s.gBps, s.led, liveNavOf(s.imShares, s.buffer, s.totalShares));
+  const debit = s.seniorShares === 0n ? 0n : seniorExit(t.pending, s.seniorShares, L.sv, L.claim, t.capVal)[0];
+  return { debit, ...imPayout(debit, s.totalShares, s.buffer) };
+}
+/** JuniorWithdraw on this state (`handleJuniorWithdraw`): the debit is the amount asked for (the program refuses more than the settled junior, 1076) */
+export const juniorPayout = (s: PayoutState, amount: bigint): Payout => ({ debit: amount, ...imPayout(amount, s.totalShares, s.buffer) });
+/** `completeExit` on a state already read. Throws when the payout on that state is 0. */
+export function completeExitOn(s: PayoutState, t: { pending: bigint; capVal: bigint }, e: TrEnv, a: CompleteExitArgs): { ix: TransactionInstruction; payout: Payout } {
+  if (t.pending === 0n) throw new Error("completeExit: this receipt has no exit request to pay out");
+  const payout = exitPayout(s, t);
+  if (payout.paid === 0n) throw new Error(payout.debit > 0n && payout.ims === 0n
+    ? `completeExit: not sent, the payout would be 0. The exit is worth ${payout.debit} atoms now, less than one InsuranceModule pool share, and the program refuses that (1077). Cancel the request or let the ticket expire: you keep the shares.`
+    : `completeExit: not sent, the payout would be 0. On the chain state just read this exit would burn the shares in your ticket (${t.pending}) and pay 0 (ledger amount ${payout.debit} atoms). Cancel the request or let the ticket expire: you keep the shares.`);
+  return { ix: completeExitUnsafe(e, a), payout };
+}
+/** `juniorWithdraw` on a state already read. Throws when the payout on that state is 0. */
+export function juniorWithdrawOn(s: PayoutState, e: TrEnv, a: JuniorWithdrawArgs): { ix: TransactionInstruction; payout: Payout } {
+  const payout = juniorPayout(s, a.amount);
+  if (payout.paid === 0n) throw new Error(`juniorWithdraw: not sent, the payout would be 0. On the chain state just read a withdrawal of ${a.amount} atoms pays 0 after the payout rounding. Ask for a larger amount, or keep the junior in the tranche.`);
+  return { ix: juniorWithdrawUnsafe(e, a), payout };
+}
+/** the pool's live Core market, or null: owned by the pool's Core, a Market, the pool's marketId (the test of `liveNav`, `marketGate` and the InsuranceModule) */
+function liveMarketOf(mi: { owner: PublicKey; data: Uint8Array } | null, pool: ReturnType<typeof parseInsPool>): ReturnType<typeof parseMarket> | null {
+  try { if (mi && mi.owner.equals(pool.percolatorProgram)) { const m = parseMarket(Buffer.from(mi.data)); return m.marketId === pool.marketId ? m : null; } } catch { return null; }
+  return null;
+}
+/** Read the payout state in one RPC call (so from one slot), and `receipt` with it. Throws when an account is missing or is not the cfg's own. */
+async function readPayoutState(conn: Connection, e: TrEnv, receipt?: PublicKey): Promise<{ s: PayoutState; rec: ReturnType<typeof parseTrReceipt> | null }> {
+  const [ci, pi, mi, ii, ri] = await conn.getMultipleAccountsInfo([e.cfg, e.pool, e.market, e.imReceipt, ...(receipt ? [receipt] : [])], "confirmed");
+  if (!ci || !pi || !ii) throw new Error("payout check: the tranche cfg, its pool or its InsuranceModule receipt is missing");
+  const c = parseTrCfg(Buffer.from(ci.data));
+  if (!c.pool.equals(e.pool) || !c.market.equals(e.market) || !c.imReceipt.equals(e.imReceipt)) throw new Error("payout check: the pool, market or InsuranceModule receipt is not the one in the tranche cfg");
+  const pool = parseInsPool(Buffer.from(pi.data)), m = liveMarketOf(mi, pool), ib = Buffer.from(ii.data);
+  const s: PayoutState = { led: { sv: c.sv, claim: c.claim, jv: c.jv, jclaim: c.jclaim }, hasSenior: hasRealSenior(c.seniorShares), seniorShares: c.seniorShares, gBps: c.seniorGainBps,
+    imShares: ib.readUInt32LE(0) !== 0 ? parseModuleInsReceipt(ib).shares : 0n, totalShares: pool.totalShares, buffer: m ? m.buffer : 0n };
+  if (!receipt) return { s, rec: null };
+  if (!ri) throw new Error("payout check: the staker receipt is missing");
+  const rec = parseTrReceipt(Buffer.from(ri.data));
+  if (!rec.cfg.equals(e.cfg)) throw new Error("payout check: the receipt is for another tranche");
+  return { s, rec };
+}
+/** Op 5 CompleteExit for apps: reads the chain, works out the payout as the program does (settle, cap, InsuranceModule rounding) and throws when it is 0.
+ *  LIMITS: it speaks for the state read here. A change that lands between this read and the completion (a charge, or an earlier instruction of the same
+ *  transaction) can still make the payout 0, because the program has no minimum payout; so build it right before sending. Another client may not check.
+ *  Ticket slots, freezes and the other refusals are left to the program: docs/btranche-design.md section 8.1 (EXIT-LIVENESS). */
+export async function completeExit(conn: Connection, e: TrEnv, a: CompleteExitArgs): Promise<TransactionInstruction> {
+  const { s, rec } = await readPayoutState(conn, e, a.receipt);
+  return completeExitOn(s, rec!, e, a).ix;
+}
+/** Op 7 JuniorWithdraw for apps: the same check as `completeExit`, with the same limits. */
+export async function juniorWithdraw(conn: Connection, e: TrEnv, a: JuniorWithdrawArgs): Promise<TransactionInstruction> {
+  return juniorWithdrawOn((await readPayoutState(conn, e)).s, e, a).ix;
+}
+
 /** read-only view: cfg + the live NAV from IM + Core, and whether the books are in sync with it */
 export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   const cfgI = await conn.getAccountInfo(cfgKey, "confirmed"); if (!cfgI) throw new Error("tranche cfg missing");
@@ -336,31 +415,40 @@ export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): s
   const v6 = c.version >= 6, v7 = c.version >= 7;
   const lines = [
     t.decimals === null || t.decimals === undefined ? `Amounts below are raw token atoms: the quote mint's decimals could not be read.` : `Amounts below are in quote-token units (${t.decimals} decimals, as Core stored them for this dex).`,
-    `Creator first-loss junior: ${U(c.jv)} (stays after announced releases: ${U(kept)}); senior (stakers) value ${U(c.sv)}. First loss means the ledger's order for a loss that Core charges to the buffer; it is not protection against the issuer powers of docs/btranche-design.md section 8.1 (STAKER-RISK).`,
+    `Creator first-loss junior: ${U(c.jv)} (stays after announced releases: ${U(kept)}); senior (stakers) value ${U(c.sv)}, recorded senior claim ${U(c.claim)}. These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle (or a gain) is not in them until a deposit, an exit request, an exit completion, a junior withdrawal or a sync lands and settles it (the ledger takes a loss from the junior first; scope: docs/btranche-design.md section 8.1, STAKER-RISK), so the junior and the senior value can be lower than shown. First loss means the ledger's order for a loss that Core charges to the buffer; it is not protection against the issuer powers of docs/btranche-design.md section 8.1 (STAKER-RISK).`,
     v6
-      ? `Your deposit is refused (1085) if the junior that stays has fallen below ${U(kept)} (minJunior). What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
+      ? `Your deposit is refused (1085) if the junior that stays has fallen below ${U(kept)} (minJunior), measured after the ledger settles the buffer's charged loss. What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
       : `A deposit may pass minJunior to refuse landing against less junior than it saw.`,
     `While real stakers are in, the junior is locked on a market with any open position: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. In the ledger, a loss that Core charges to the buffer is taken from the junior first; that is a statement about Core's accounting, not a promise that no staker loses anything: the issuer powers and the staging-account freeze of docs/btranche-design.md section 8.1 (STAKER-RISK) are outside it. Other cases: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`,
     c.version >= 5
-      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. A completion can be refused or reverted, and on a dex created with allowFreeze 1 the quote-token issuer can freeze or move the tokens, which can be a loss as well as a delay. A freeze of the tranche's staging account (the account the payouts of this tranche pass through) blocks its exits and its junior withdrawals. What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).`
+      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. If you miss that window the ticket expires (1080) and you keep the shares: to exit you make a new request, which sets a new cap, and wait ${c.exitDelay} slots again, with the shares exposed to losses in that time. A completion can be refused or reverted, and on a dex created with allowFreeze 1 the quote-token issuer can freeze or move the tokens, which can be a loss as well as a delay. A freeze of the tranche's staging account (the account the payouts of this tranche pass through) blocks the exits and junior withdrawals of this tranche that pay more than 0. What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).`
       : c.exitMode !== 0n
         ? `WARNING v4 strict cfg: your exit waits for the market to be flat or resolved; an open position owned by someone else can keep it refused for as long as it stays open.`
-                : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.`,
-    `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge after that is not yours. A loss LARGER than the junior at the time of the charge (${U(kept)} if the announced releases are used) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
-    `A deposit is priced at the value Core has charged. A loss already visible on chain that Core has not yet charged is not in the price: when Core charges it, the ledger takes it from the junior first (scope: docs/btranche-design.md section 8.1, STAKER-RISK) and spreads the part the junior does not cover over the senior shares, yours included.`,
+                : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. If you miss that window you make a new request and wait ${c.exitDelay} slots again.`,
+    `Your exit pays the smaller of two amounts, each rounded down to the atom, less the payout rounding stated below. The first is the value when it lands: the shares in your ticket times the recorded senior value (sv) divided by the senior shares, after the program settles the buffer (the senior shares include the 1000 dead shares). The second is the cap, fixed when you requested: the same shares times the recorded senior claim (claim) divided by the senior shares, after the settle of that request. The program stores the cap in your receipt (capVal) and claim in the tranche account: read them there, do not work them out from past losses and gains.`,
+    `Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share (1077; a donation to the buffer by a third party can raise that floor), the ticket is early (1071) or expired (1080), the pool or Core refuses the withdraw, the token program refuses the transfer, or a settle gain would take a claim past 2^64 - 1. Your shares and the books stay as they were.`,
+    `An amount of 0 is not one of those refusals: a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is 0 when one of the two amounts rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion sets no minimum payout, so a loss that is charged first can make the amount 0. This client works out the payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that would pay 0; a junior withdrawal gets the same check. The check does not see a loss or another change that lands after that read, and another client may not make it. If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.`,
+    `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge that lands after it does not change what you were paid. When the tranche's part of a charge is LARGER than the junior at the time of the charge (stored now, less the announced releases: ${U(kept)}), the senior value pays the rest. A staker whose exit completes before such a charge escapes at most their pro-rata share of that rest plus 1 atom, both taken as if they had stayed (and before the payout rounding), and the last stakers to stay can lose everything. Example (no direct InsuranceModule depositors, dead shares left out): stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
+    `A deposit that is not a re-seed is priced at the value Core has charged: the recorded senior value divided by the senior shares, after the program settles the buffer. A loss already visible on chain that Core has not yet charged is not in the price: when Core charges it, the ledger takes it from the junior first (scope: docs/btranche-design.md section 8.1, STAKER-RISK) and spreads the part the junior does not cover over the senior shares, yours included.`,
     v7
-      ? `Deposit price rule (version 7): a deposit after the first is refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited, and when it mints 0 shares (1074). A deposit of at least 10000 times the share price passes this rule; a smaller one passes or is refused, depending on how its share count rounds. A donation to the market's buffer, from a third party or the creator, raises the share price, and on a quote mint with few decimals 10000 atoms can be a large amount of tokens, so small deposits can be refused for as long as the price stays high; a refusal moves no value. The InsuranceModule leg rounds down too: up to one InsuranceModule share's value of the amount, give or take 1 atom, can stay in the pool, and the 1 bp rule is measured after that. The staker path sets minShares from a live quote (0.5% slippage by default) and prints the share price.`
+      ? `Deposit price rule (version 7): a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited, and when it mints 0 shares (1074). A re-seed is the first deposit, or a deposit when the senior value is 0 and no real staker holds shares; it is priced at 1 atom per share and costs the 1000 atoms of the dead shares. Up to that 1 bp of the credit (plus 1 atom) stays in the senior value, which the senior shares after your deposit share pro rata: your new shares get back their part of it, and the rest goes to the holders before your deposit (the dead shares, whose value goes to the creator at FINAL once no real staker is left, and earlier stakers). A credit of at least 10000 times the share price passes this rule; with a smaller one the deposit passes or is refused, depending on how its share count rounds. A donation to the market's buffer, from a third party or the creator, can raise the share price, and on a quote mint with few decimals 10000 atoms can be a large amount of tokens, so small deposits can be refused for as long as the price stays high; a refusal moves no value. The InsuranceModule leg rounds down too: up to one InsuranceModule share's value of the amount, give or take 1 atom, can stay in the pool, and the 1 bp rule is measured after that. A deposit, a re-seed included, is also refused (1069) when the junior that stays would be less than ${Number(c.juniorMinBps) / 100}% (juniorMinBps ${c.juniorMinBps}) of the senior value after it. While real stakers hold shares (the senior shares are above the 1000 dead shares), a deposit is refused with 1075 when the recorded senior value is 0 after the settle, and with 1081 when it is above 0 and below the recorded senior claim. When no real staker holds shares, neither of the two applies: the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares. The senior value is 0 after a loss that leaves the tranche's InsuranceModule receipt with a live value of 0. That value is the receipt's shares times the buffer divided by the pool's shares, rounded down, so it is 0 while the receipt's shares times the buffer are below the pool's shares: for an empty buffer, for a buffer of 1 atom, and for a larger buffer when the receipt is a small part of the pool (the pool's shares include the 1000 dead shares and the direct InsuranceModule shares, if there are some). Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final, and the InsuranceModule refuses deposits on a market that is not ACTIVE (101); a charge that leaves a nonzero buffer does not by itself cause that step. If more than one rule refuses a deposit, the error code is that of the rule the program checks first. The staker path sets minShares from a live quote (0.5% slippage by default) and prints the share price.`
       : `This tranche's cfg is version ${c.version}, not 7: verifyTranche refuses it and the staker path does not run on it. The program does not read the version byte, so the byte says which program created the tranche, not which program runs now.`,
-    `Gains: stakers get ${Number(c.seniorGainBps) / 100}% (seniorGainBps ${c.seniorGainBps}) of a gain above the deficits; the creator gets the rest. The first depositor, and the first after a wipe-out, pays 1000 atoms to 1000 dead shares: they share in senior gains like other shares while a real staker holds shares, a gain that lands with just the dead shares goes to the creator, and the creator gets their value when the market is final and no real staker is left.`,
+    `Gains: while a real staker holds shares, a settle adds a gain to the senior value up to the recorded senior claim first, then to the junior up to its recorded claim (jclaim), and splits the rest: the senior shares get ${Number(c.seniorGainBps) / 100}% of it (seniorGainBps ${c.seniorGainBps}), rounded down to the atom, and the creator's junior gets what remains. The depositor of a re-seed (the first deposit, or one when the senior value is 0 and no real staker holds shares) pays 1000 atoms to 1000 dead shares: they share in senior gains like other shares while a real staker holds shares, a gain that lands with just the dead shares goes to the creator's junior, and the creator gets their value when the market is final and no real staker is left.`,
     `Program upgrade authority: BufferTranche is upgradeable and the tranche PDA owns the tranche's single InsuranceModule receipt, so its upgrade authority can take the stakers' value and the junior together; the InsuranceModule and Core upgrade authorities are a trust dependency if upgradeable. verifyTranche does not check them. docs/btranche-design.md section 8.1 (STAKER-RISK, X9).`,
+    `Payout rounding: a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom (the buffer divided by the pool's shares, plus 1 atom); the difference stays in the buffer. The same rounding applies to the credit of a deposit.`,
+    `Core refuses to close a market that has a nonzero buffer, so the stakers' value is 0 when one is closed; a market re-created on another dex can make later payouts revert while its buffer is nonzero (docs/btranche-design.md section 8.1, EXIT-LIVENESS, X3).`,
     `Direct InsuranceModule depositors on this pool (${t.foreignShares} shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never counted in the junior.`,
   ];
+  if (c.sv + c.jv !== t.V) {
+    const L = booksOf(c, t.V, t.decimals).L;
+    lines.splice(2, 0, `The stored books do not match the buffer now: the live value of the tranche's InsuranceModule receipt is ${U(t.V)} against ${U(c.sv + c.jv)} stored. Settled to the live value, the junior would be ${U(L.jv)} and the senior value ${U(L.sv)}; a deposit, an exit request, an exit completion, a junior withdrawal or a sync settles them when it lands, and a deposit is checked against the settled junior.`);
+  }
   if (v6) {
     const D = c.exitDelay, W = c.exitWindow, exp = noticeExpiryOf(6, c.jUnlock, D, W);
     lines.push(c.jPending > 0n
-      ? `Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it is not usable now" : ""}; it is not counted in the junior that stays. No deposit lands while it is usable${releaseUsableAt(c, t.now) ? " - deposits are refused NOW, try after slot " + exp : ""}. Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
-      : `No junior release announced. On a market that is not final, a notice, once posted, can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no deposit lands while it is usable. On a final market the creator can take the junior in one step, with no notice.`);
-    lines.push(`If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final.`);
+      ? `Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it is not usable now" : ""}; it is not counted in the junior that stays. No staker deposit lands while it is usable (1086)${releaseUsableAt(c, t.now) ? " - staker deposits are refused NOW, try after slot " + exp : ""}. Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). On a final market the creator can take the junior in one step, with no notice.`
+      : `No junior release announced. On a market that is not final, a notice, once posted, can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no staker deposit lands while it is usable (1086). On a final market the creator can take the junior in one step, with no notice.`);
+    lines.push(`When the exit of the last real staker leaves senior value behind (a value above the cap, or rounding), it stays on the 1000 dead shares, and what is left of it goes to the creator once the market is final and no real staker is left.`);
   } else if (c.version >= 5) lines.push(c.jPending > 0n
     ? `Announced junior release: ${U(c.jPending)}, usable from slot ${c.jUnlock} (now ${t.now}); which markets and amounts: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
     : `No junior release announced. The release rule: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE); this branch is for v5 cfgs, which verifyTranche refuses.`);
@@ -381,13 +469,18 @@ export interface StakerQuote {
   /** v7: the books a deposit is priced against (the ledger settled to the live NAV), for `mintQuote` */
   books: MintBooks;
 }
+/** the books a deposit is priced against: the ledger settled to the live NAV `V`, and the junior that stays on those books for the cushion */
+function booksOf(c: Awaited<ReturnType<typeof readTranche>>["cfg"], V: bigint, decimals: number | null): MintBooks {
+  const L = settle(hasRealSenior(c.seniorShares), c.seniorGainBps, { sv: c.sv, claim: c.claim, jv: c.jv, jclaim: c.jclaim }, V);
+  return { L, seniorShares: c.seniorShares, decimals, cushion: { kept: c.version >= 5 ? juniorKept(L.jv, c.jPending) : L.jv, minBps: c.juniorMinBps } };
+}
 /** Pure part of the quote (unit-testable): from a `readTranche` view and the `verifyTranche` problems. */
 export function stakerQuoteOf(cfgKey: PublicKey, t: Awaited<ReturnType<typeof readTranche>>, problems: string[]): StakerQuote {
   const c = t.cfg;
   return { cfgKey, version: c.version, slot: t.now, problems, disclosure: trancheDisclosure(t), jv: c.jv, jPending: c.jPending, sv: c.sv,
     minJunior: c.version >= 5 ? juniorKept(c.jv, c.jPending) : c.jv, gate: t.gate,
     depositsBlocked: c.version >= 6 && releaseUsableAt(c, t.now),
-    books: { L: settle(hasRealSenior(c.seniorShares), c.seniorGainBps, { sv: c.sv, claim: c.claim, jv: c.jv, jclaim: c.jclaim }, t.V), seniorShares: c.seniorShares, decimals: t.decimals } };
+    books: booksOf(c, t.V, t.decimals) };
 }
 /** THE STAKER PATH, step 1: verify the tranche against the cluster pins and the ids the app expects, read it, and render the
  *  disclosure with the live numbers. Show `quote.disclosure` to the staker; refuse if `quote.problems` is not empty. */
@@ -399,15 +492,15 @@ export async function quoteStakerDeposit(conn: Connection, prog: PublicKey, cfgK
  *  and the `minShares` the deposit will carry. `atoms` = the amount in quote-token atoms. */
 export function mintLines(m: ReturnType<typeof mintQuote>, atoms: bigint): string[] {
   const U = (n: bigint) => fmtUnits(n, m.books.decimals);
-  const price = m.priceE6 === null ? (m.refusal === "wiped-out" ? "n/a (no senior value is left)" : "1 atom per share (first deposit)") : `${fmtUnits(m.priceE6, 6)} atoms per share (senior value ${U(m.books.L.sv)} over ${m.books.seniorShares} shares)`;
+  const price = m.priceE6 === null ? (m.refusal === "wiped-out" ? "n/a (no senior value is left)" : "1 atom per share (first deposit or re-seed)") : `${fmtUnits(m.priceE6, 6)} atoms per share (senior value ${U(m.books.L.sv)} over ${m.books.seniorShares} shares)`;
   if (m.refusal !== null) return [`Share price: ${price}. A deposit of ${U(atoms)} would be refused now (${m.refusal}).`];
   return [`Share price: ${price}.`,
-    `Your ${U(atoms)} mints about ${m.shares} shares, worth ${U(m.value)} at that price (${m.lossAtoms} atoms of rounding${m.reseed ? ", the 1000 dead shares of the first deposit" : ""}); the deposit asks for at least ${m.minShares} shares (${m.slippageBps} bps slippage).`];
+    `Your ${U(atoms)} mints about ${m.shares} shares, worth ${U(m.value)} at that price (${m.lossAtoms} atoms of rounding${m.reseed ? ", the 1000 dead shares of a re-seed" : ""}); the deposit asks for at least ${m.minShares} shares (${m.slippageBps} bps slippage).`];
 }
 /** THE STAKER PATH, step 2: the deposit, bound to the quote. Refuses a quote with problems or for another cfg; the instruction
  *  carries `minJunior = quote.minJunior`, so it lands against at least the junior the disclosure stated (else 1085), and (v7)
  *  `minShares` from the live quote: the shares the quote shows less `slippageBps` (default 50 = 0.5%), not 0 unless the caller passes
- *  `minShares` itself. A deposit the quote shows the program would refuse (price guard, 0 shares) throws; so does one against an open senior deficit,
+ *  `minShares` itself. A deposit the quote shows the program would refuse (price guard, 0 shares, wiped-out, junior cushion) throws; so does one against an open senior deficit,
  *  which has no quoted price, unless the caller passes `minShares`. Returns the instruction, the
  *  disclosure lines it was bound to (`disclosure`, the quote's own array) and `mintLines`: the share price and the minted value. */
 export function stakerDeposit(e: TrEnv, q: StakerQuote, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; slippageBps?: bigint; imReceiptSigner?: boolean }) {
@@ -418,10 +511,10 @@ export function stakerDeposit(e: TrEnv, q: StakerQuote, a: { receipt: PublicKey;
   const slip = a.slippageBps ?? MINT_SLIPPAGE_BPS;
   if (slip < 0n || slip >= 10_000n) throw new Error("stakerDeposit: slippageBps must be in [0, 10000)");
   const mq = mintQuote(q.books, a.amount, slip);
-  if (mq.refusal === "price-guard" || mq.refusal === "zero-shares" || mq.refusal === "below-dead-shares" || mq.refusal === "wiped-out")
-    throw new Error(`stakerDeposit: the program would refuse this deposit now (${mq.refusal}; share price ${mq.priceE6 === null ? "n/a" : fmtUnits(mq.priceE6, 6) + " atoms per share"}); see the 1 bp rule in the disclosure`);
+  if (mq.refusal === "price-guard" || mq.refusal === "zero-shares" || mq.refusal === "below-dead-shares" || mq.refusal === "wiped-out" || mq.refusal === "junior-cushion")
+    throw new Error(`stakerDeposit: the program would refuse this deposit now (${mq.refusal}; share price ${mq.priceE6 === null ? "n/a" : fmtUnits(mq.priceE6, 6) + " atoms per share"}); see the deposit rule in the disclosure`);
   if (mq.refusal === "deficit-open" && a.minShares === undefined)
-    throw new Error("stakerDeposit: the senior class has an open deficit, so the program refuses a deposit now and the quote has no share count; if a gain restores it before the deposit lands the price is not known here: pass minShares yourself, or wait");
+    throw new Error("stakerDeposit: the recorded senior claim is above the senior value while real stakers hold shares, so the program refuses a deposit now (1081) and the quote has no share count: pass minShares yourself, or wait");
   const minShares = a.minShares ?? mq.minShares;
   return { ix: depositSenior(e, { ...a, minShares, minJunior: q.minJunior }), disclosure: q.disclosure, mintLines: mintLines(mq, a.amount), minJunior: q.minJunior, minShares, mint: mq };
 }

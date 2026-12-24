@@ -1,10 +1,10 @@
 {
   "schema": "percolator-lean-release/1",
-  "description": "DEVNET TRACK manifest (same shape as release.json). Core = release-src/track-7c96c4eb (upstream 7c96c4eb without #342). Never a mainnet release input.",
-  "coreRev": "424a3a0ececb3d2c810ae1d92e612e1a817d8d6f",
+  "description": "DEVNET TRACK manifest (same shape as release.json). Core = release-src/track-7c96c4eb-412 (upstream 7c96c4eb without #342, with our #406, #405 and #412 fixes). Never a mainnet release input.",
+  "coreRev": "b59cff02c061c6a13277207010db89ebf1e2858c",
   "leanSvmRev": "b235c69b3359414ac408eecc217d630ed10cfce1",
   "loader": "BPFLoaderUpgradeab1e11111111111111111111111",
-  "coreHashSource": "percolator-lean release-src/track-7c96c4eb (424a3a0e) Percolator/Verify/TypedCertifiedIndex.lean (snapshot: deploy/core-certified-track.txt)",
+  "coreHashSource": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) Percolator/Verify/TypedCertifiedIndex.lean (snapshot: deploy/core-certified-track.txt)",
   "devnetManifest": "~/leanmig/svc/lean-devnet/stack-manifest.public.json",
   "programs": [
     {
@@ -15,13 +15,13 @@
         "kind": "lean-svm",
         "module": "Percolator.Core.Dispatch",
         "entrypoint": "Percolator.Core.entrypoint",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "percolator.so",
-      "sha256": "41ffc0b7bd73ed50d3fc9e6e409c050a6f9741c4065bbeeaa378592ed393f56a",
-      "len": 134688,
+      "sha256": "84839615b68bcf70cf7e57a2fa3b7e80a14518e59a11cc38554b3fc4d6bcb405",
+      "len": 134240,
       "hashFile": "deploy/core-certified-track.txt",
       "hashFileEntry": "percolator.so",
       "devnetId": "ELSn3t5badMariYPY9TLsKzTtEiu65EyvhCBxZNAyeDT",
@@ -44,13 +44,13 @@
         "kind": "lean-svm",
         "module": "Percolator.OracleAdapter",
         "entrypoint": "Percolator.OracleAdapter.entrypoint",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
       "elf": "oracle_adapter.so",
-      "sha256": "c86e8108f329b395f124828ca8a4887acbfb5085268b4c1a89dbef6a3eb256e9",
-      "len": 25216,
+      "sha256": "14576ba97cdceac5af316d1aa96083ff65d48099348017f071797380c1739cb4",
+      "len": 26680,
       "hashFile": "deploy/core-certified-track.txt",
       "hashFileEntry": "oracle_adapter.so",
       "devnetId": "CdMvnHBwjEsmRNTJoNqq4txLGkLKUfWXuK9qSgCZ5NMa",
@@ -73,7 +73,7 @@
         "kind": "lean-svm",
         "module": "Percolator.RewardModule",
         "entrypoint": "Percolator.RewardModule.entrypoint",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
@@ -102,7 +102,7 @@
         "kind": "lean-svm",
         "module": "Percolator.InsuranceModule",
         "entrypoint": "Percolator.InsuranceModule.entrypoint",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
@@ -131,7 +131,7 @@
         "kind": "lean-svm",
         "module": "Percolator.OracleAmmMatcher",
         "entrypoint": "Percolator.OracleAmmMatcher.entrypoint",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
@@ -160,7 +160,7 @@
         "kind": "lean-svm",
         "module": "Percolator.PercolatorVault",
         "entrypoint": "Percolator.PercolatorVault.entrypoint",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69",
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69",
         "recipe": "scripts/build-and-test.sh step 2 (lean-svm build <module> <entry> -o <out> --certify)",
         "ciCheck": null
       },
@@ -192,7 +192,7 @@
           "percolator_launcher"
         ],
         "ciCheck": "companions/ci/check-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "percolator_launcher.so",
       "sha256": "54dc2c1758ae0cd185bc79b738fa3b83b5990d5a40b4363a9816d85528bba3db",
@@ -221,11 +221,11 @@
           "companions/build-feedrelay.sh"
         ],
         "ciCheck": "companions/ci/check-feedrelay-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "percolator_feed_relay.so",
-      "sha256": "de405f612a6289f8cbf04708e50277a48784d4407e2d69609d5bf8ea14f5a25a",
-      "len": 52768,
+      "sha256": "8c56eb08b3f33cd25bb31aea1200be82c2ca97001bd07c0343a6eee62751ff32",
+      "len": 53048,
       "hashFile": "companions/ci/feedrelay-elf-hashes.txt",
       "hashFileEntry": "build/percolator_feed_relay.so",
       "devnetId": "4DYXnrWiFhCf6Xj85yf94HHXZMc5TxEFbdvGJLLnrtfH",
@@ -252,7 +252,7 @@
           "percolator_buffer_tranche_v6"
         ],
         "ciCheck": "companions/ci/check-btranche-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "percolator_buffer_tranche_v6.so",
       "sha256": "20d943cb0ae2bd6f830fdbf05ed25a1df1d24f8b4f776014a0aa9c2234919a58",
@@ -281,7 +281,7 @@
           "companions/build-custody.sh"
         ],
         "ciCheck": "companions/ci/check-custody-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "position_custody.so",
       "sha256": "807a3a04b8aac30bc5eb15eaec9b96a6498482c0aa14aa8373301b727411ffb5",
@@ -310,7 +310,7 @@
           "companions/build-ltv.sh"
         ],
         "ciCheck": "companions/ci/check-ltv-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "long_tail_vault.so",
       "sha256": "1121e1ba52e5aaef6b2867f8faed4c0d23487d44f0d81d30c4db4c173ccdd426",
@@ -340,11 +340,11 @@
           "earn_tranche"
         ],
         "ciCheck": "companions/earn-tranche/ci/check-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "earn_tranche.so",
-      "sha256": "10996db37c9ffbac61eb5a7eb1f93d1f20a887c2e50c08d1946cd5c6b4d590e5",
-      "len": 96488,
+      "sha256": "1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f",
+      "len": 89032,
       "hashFile": "companions/earn-tranche/ci/elf-hashes.txt",
       "hashFileEntry": "build/earn_tranche.so",
       "devnetId": "6EHdZbHXRmsY8tpoYfLga7QX58Py3kgVn3SNm3qE63DK",
@@ -369,7 +369,7 @@
           "companions/build-betagate.sh"
         ],
         "ciCheck": "companions/ci/check-betagate-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "percolator_betagate.so",
       "sha256": "5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2",
@@ -398,7 +398,7 @@
           "companions/build-risk.sh"
         ],
         "ciCheck": "companions/ci/check-risk-elf.sh",
-        "pinTree": "percolator-lean release-src/track-7c96c4eb (424a3a0e) + lean-svm b235c69"
+        "pinTree": "percolator-lean release-src/track-7c96c4eb-412 (b59cff02) + lean-svm b235c69"
       },
       "elf": "risk_controller.so",
       "sha256": "8fdb0a2378c2c46f31ff233725cdcb6f0798f862c85a2dcaee6e5c6835914cd0",

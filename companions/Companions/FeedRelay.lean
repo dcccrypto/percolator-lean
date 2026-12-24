@@ -1117,7 +1117,7 @@ theorem gInv_to_gInv2 (B v xPrev : Nat) (s : Nat × Nat) (hi : gInv B v xPrev s)
 theorem moveToward_ne (m x r : Nat) (hr : 0 < r) (hd : r ≤ distNat m x) : moveToward m x r ≠ m := by
   unfold moveToward distNat at *; split <;> split at hd <;> omega
 
-/-- G15 `gHeld_near` (run model): the statement is the signature below. -/
+/-- `gHeld_near` (run model): the statement is the signature below. -/
 theorem gHeld_near (s : Nat × Nat) (sl : GSlot) (h : gHeld s sl = true) :
     distNat s.1 sl.x < sl.hd ∨ (s.2 = 0 ∧ sl.hd + sl.fF < distNat s.1 sl.x) := by
   unfold gHeld at h; simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
@@ -1611,7 +1611,7 @@ def FUND_DEN : UInt64 := POS_SCALE * SLOTS_PER_8H
 
 /-! ### The runtime gate and funding split as pure functions -/
 
-/-- The crank gate over `UInt64` (`handleCrank` refuses with `tooSoon` when this is true). -/
+/-- The whole-unit constant of the crank gate `gateRefusesU` (its term `pCap < HOLD_UNITS`). -/
 def HOLD_UNITS : UInt64 := 256
 
 def gateRefusesU (dt minFundDt holdDt : UInt64) (priceUnchanged halved trackLim fits owes owesW : Bool) (pCap remBudget need capHold fundE6 : UInt64) : Bool :=
@@ -2423,7 +2423,7 @@ def writeRelaySeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   storeU8  data 0  IxOp.updateOracle
   storeU64 data 1  newP
   storeU8  data 9  fundSign
-  storeU64 data 10 fundE6
+  storeU64 data 10 (← checkedMul64 fundE6 K_SCALE)
   writeMeta metas        mkt      1 0
   writeMeta (metas + 16) relayPda 0 1
   writeAccountInfo infos        mkt
@@ -2546,8 +2546,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
 
   let halved := curSlot == lastSlot + 1 && rawMaxMove > 1
-  let effMaxMove := if halved then rawMaxMove >>> 1 else rawMaxMove
-  let maxAllowed ← mulDiv64 oldP effMaxMove BPS_DEN
+  let moveDen := if halved then 2 * BPS_DEN else BPS_DEN
+  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
   let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
   let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
   let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)

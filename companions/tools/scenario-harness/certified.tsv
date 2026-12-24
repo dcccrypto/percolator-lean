@@ -1,18 +1,18 @@
 # name	sha256	bytes	tier	source (what certified it); tier draft = not released, never required (scenarios that need it report BLOCKED when absent)
-# Core: percolator-lean release-src/track-7c96c4eb (upstream 7c96c4eb without #342) + lean-svm b235c69, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean at that pin
-core_percolator	41ffc0b7bd73ed50d3fc9e6e409c050a6f9741c4065bbeeaa378592ed393f56a	134688	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+# Core: percolator-lean release-src/track-7c96c4eb-412 (upstream 7c96c4eb without #342, with our #406, #405, #412) + lean-svm b235c69, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean at that pin
+core_percolator	84839615b68bcf70cf7e57a2fa3b7e80a14518e59a11cc38554b3fc4d6bcb405	134240	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
 core_percolator_vault	f0e07408e7b7145f8bf0cee6b6ea0fb8cde92b606cc0d27bfe193cf080fc85a9	74480	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
 core_insurance_module	da656a1c37731cb10324aaf9ec57f46e4b375f66c96f60e2ddf6b5a65bafec38	32464	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
 core_reward_module	cc861695513c5fe6db1a8be2cd844d9c61c6bb6108f7b8d6e084f3f02080bb16	38136	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
-core_oracle_adapter	c86e8108f329b395f124828ca8a4887acbfb5085268b4c1a89dbef6a3eb256e9	25216	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
+core_oracle_adapter	14576ba97cdceac5af316d1aa96083ff65d48099348017f071797380c1739cb4	26680	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
 core_oracle_amm_matcher	767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636	35928	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
 # Add-ons: built on the devnet track pin; hashes as in companions/ci/*-elf-hashes.txt (deploy/devnet-track.json)
 launcher	54dc2c1758ae0cd185bc79b738fa3b83b5990d5a40b4363a9816d85528bba3db	75968	certified	devnet track build (ci hash file)
-feed_relay	de405f612a6289f8cbf04708e50277a48784d4407e2d69609d5bf8ea14f5a25a	52768	certified	devnet track build (ci hash file)
+feed_relay	8c56eb08b3f33cd25bb31aea1200be82c2ca97001bd07c0343a6eee62751ff32	53048	certified	devnet track build (ci hash file)
 buffer_tranche	20d943cb0ae2bd6f830fdbf05ed25a1df1d24f8b4f776014a0aa9c2234919a58	65744	certified	devnet track build (ci hash file)
 position_custody	807a3a04b8aac30bc5eb15eaec9b96a6498482c0aa14aa8373301b727411ffb5	56872	certified	devnet track build (ci hash file)
 long_tail_vault	1121e1ba52e5aaef6b2867f8faed4c0d23487d44f0d81d30c4db4c173ccdd426	51000	certified	devnet track build (ci hash file)
-earn_tranche	10996db37c9ffbac61eb5a7eb1f93d1f20a887c2e50c08d1946cd5c6b4d590e5	96488	certified	devnet track build (ci hash file)
+earn_tranche	1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f	89032	certified	what devnet runs today; not part of this track set (new Earn is stopped)
 betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	certified	READINESS C-BETAGATE
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
 risk_controller_optb	8fdb0a2378c2c46f31ff233725cdcb6f0798f862c85a2dcaee6e5c6835914cd0	101272	draft	devnet track build (draft, not committed: RC option B)

@@ -1,7 +1,9 @@
 /-
   Companions.BufferTranche
   Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; Khubair PROD-005).
-  A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM).
+  A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM). Core and IM lines are cited at d8dee78;
+  CI builds this ELF against Toly's a653dcf, whose Layout and InsuranceModule (the only Core modules this file imports) equal d8dee78's, and the e2e
+  runs deploy Toly's d8dee78 Core and IM ELFs.
   Design record: `docs/btranche-design.md` in this repo (v7; DESIGN.md below means that file).
 
   Facts it builds on (all read at the pin):
@@ -26,8 +28,8 @@
 
   v4 (council lean-buffertranche-r3; r1-r3 each failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
   v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
-  v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit after the first (the first after a wipe-out is a re-seed at
-  price 1 and is not guarded) is refused (error 1090) when the shares it mints are worth more than 1 bp less than the credit; the rule and what
+  v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit that is not a re-seed (a re-seed: senior value 0 and at most the
+  1000 dead shares, so the first deposit or one after the last real staker of a wiped-out class has left; priced at 1, not guarded) is refused (error 1090) when the shares it mints are worth more than 1 bp less than the credit; the rule and what
   it does not cover: docs/btranche-design.md section 8.1 (STAKER-RISK).
   v6 (council lean-buffertranche-r5): the junior release rule changed again (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
   `minJunior` is mandatory on every senior deposit [CL-minjunior].
@@ -1497,7 +1499,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   return credit
 
 /-- Burn the IM shares worth `outVal` and pay what IM actually paid to the payee account. IM rounds the payout down, so the
-    user may get less than `outVal`, by up to the value of one IM pool share, `buffer / totalShares` (the difference stays in the pool for the others). Returns the cash paid. -/
+    user may get less than `outVal`, by less than the value of one IM pool share plus 1 atom (`buffer / totalShares + 1`; the difference stays in the pool for the others). Returns the cash paid. -/
 @[noinline] def exitIm (accs : Ptr) (outVal : UInt64) : SolanaM UInt64 := do
   if outVal == 0 then return 0
   let cfg        ← loadU64 accs 0
@@ -1546,7 +1548,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     window <= (exitDly >>> 2)) BErr.badParams
 
 /-- Op 0 (`InitTranche`): bind a tranche to ONE launcher market, its IM kind-1 buffer pool, and its creator.
-    Accounts (14): `0. cfg (W,S)` fresh 456 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
+    Accounts (14): `0. cfg (W,S)` fresh 480 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
     cooldown 0, delay 0, the market's bufferAuth), `4. mkt`, `5. dex`, `6. mint`, `7. launcherProg`,
     `8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (== record.creator),
     `10. staging (W)` token account of the mint owned by tranchePda, `11. imReceipt (W,S)` fresh 136 B owned by imProg,
@@ -1709,7 +1711,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     (theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a
     `Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above
     2^32 - 1. That the `UInt64` code equals the model is TESTED, not proven (ci/check-btranche-guard-model.py, 100000 seeded random books plus boundary
-    neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (the one mutant that loosens it, Bt13Tol10, loosens the second too), and
+    neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa > credit / 10000`), and
     D1.boundary-stage2-refused by the second alone (mutant Bt13NoStage2 lands it). A deposit that passes loses at most 1 bp of the credit plus one atom (`mint_guard_value_loss`) [CL-price-guard]. Not on the first-deposit path (`reseed`): there the price is 1 and the loss is the fixed dead shares. -/
 @[noinline] def requirePriceGuard (credit ss sv m : UInt64) : SolanaM Unit := do
   let r := credit * ss - m * sv
@@ -1720,10 +1722,10 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-- Op 1 (`DepositSenior`): a staker joins the senior class. The ledger is settled first, the money goes into the IM pool,
     shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.
-    Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 96 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
+    Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 104 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
     `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`, `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`,
     `12. tokProg`, `13. imProg`, `14. percProg`. v4: fixed accounts (the v3 sweep is gone; a newcomer is priced at the settled
-    class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (the first, or the first after a wipe-out) is refused
+    class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
     1090 when its shares are worth more than 1 bp less than the credit (`requirePriceGuard`; theorems `mint_guard_split_iff`, `mint_guard_loss_bound`). Ix data (25 B, v6: three words, shorter data is refused):
     `[1, amount, minShares, minJunior]`; `minJunior` is the least junior (`juniorKept`) the depositor accepts, refused
     1085 below it (council r5 VETO: v5 made it optional and the default client omitted it, so a junior release front-ran a deposit).

@@ -1,25 +1,16 @@
 #!/bin/bash
 # Rebuild + certify the FeedRelay ELF from source (build-feedrelay.sh, lean-svm --certify) and compare its sha256 with
 # ci/feedrelay-elf-hashes.txt (the ELF the e2e evidence was produced with; council lean-feedrelay-r2 #4). Then each committed
-# GREEN run in ci/feedrelay-evidence.txt must name that same ELF and have 0 failed rows (evidence == head pin).
+# GREEN run in ci/feedrelay-evidence.txt must name that same ELF and have 0 failed rows (evidence == head pin; ci/feedrelay-evidence.py).
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi
 ./build-feedrelay.sh | tee /tmp/elf-feedrelay.log
 grep -q "refinement   : CERTIFIED" /tmp/elf-feedrelay.log || { echo "FAIL: FeedRelay ELF not CERTIFIED"; exit 1; }
 shasum -a 256 -c ci/feedrelay-elf-hashes.txt
-H=$(cut -c1-64 ci/feedrelay-elf-hashes.txt)
-while read -r d; do [ -z "$d" ] && continue
-  # fix round 6: a main (03-feedrelay-e2e.txt) or long-run (03-feedrelay-longrun-e2e.txt) run
-  t=""; for f in "$d"/03-feedrelay-e2e.txt "$d"/03-feedrelay-longrun-e2e.txt; do [ -f "$f" ] && { t=$f; break; }; done
-  [ -f "$d/relay-elf.sha256" ] && [ -n "$t" ] || { echo "FAIL: evidence $d missing"; exit 1; }
-  grep -q " $H " "$d/relay-elf.sha256" || { echo "FAIL: $d was not produced with the pinned relay ELF $H"; exit 1; }
-  tail -1 "$t" | grep -qE "^FEEDRELAY E2E: [0-9]+ ok / 0 failed$" || { echo "FAIL: $d has failing rows"; exit 1; }
-  # fix round 9 (pre-council #10): the run is bound to the committed test file (sha256 recorded by e2e-feedrelay.sh in test-files.sha256)
-  [ -f "$d/test-files.sha256" ] || { echo "FAIL: $d has no test-files.sha256"; exit 1; }
-  read -r _ ts tf < "$d/test-files.sha256"; [ "$(shasum -a 256 "e2e/$tf" | cut -c1-64)" = "$ts" ] || { echo "FAIL: $d ran e2e/$tf $ts, not the committed file"; exit 1; }
-  echo "evidence ok: $d ($(basename $t): $(tail -1 $t))"
-done < ci/feedrelay-evidence.txt
+# r19 (council r18 #5): each committed GREEN run in ci/feedrelay-evidence.txt is checked by ci/feedrelay-evidence.py (exact repo-relative paths, sha256 of the test file and every
+# in-repo module it imports, the relay ELF, the surfpool feature flags recomputed from the committed lists, the run log, 0 failed rows): no shell `read` loop, no substring grep.
+python3 -I -B ci/feedrelay-evidence.py check ci/feedrelay-evidence.txt ci/feedrelay-elf-hashes.txt
 # fix round 10 (council r10 #3; list regenerated 17 Dec for the a653dcf repin + audit-pin text fixes: source hashes only, the mutant ELFs are not rebuilt at the new pin): the committed mutant list e2e/out/feedrelay-variant-hashes-1217.txt (name, source sha256, ELF sha256)
 # must match what the generator writes from this tree: regenerate the sources (no ELF build) and compare every source hash.
 GEN_ONLY=1 ./make-variants-feedrelay.sh

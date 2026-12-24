@@ -3,7 +3,8 @@
   lean-buffertranche-r4 O8 / Risk: `lossSplitU_refines` stops at the loss branch). `applySettle` stores exactly
   `gainSplitU hs sv claim jv jclaim gain sg` with `sg = mulDiv64 (gainRemU ..) seniorGainBps 10000` (exact, LeanSVM
   `mulDiv64_ok_spec`), after checking that the restore targets did not wrap. This theorem says those bytes are the proven Nat
-  model `settle` (theorems 1-6 of BufferTranche.lean), so conservation and the gain order hold of what the program writes.
+  model `settle` (theorems 1-6 of BufferTranche.lean), so conservation and the gain order hold of what the program writes, for gains with
+  `claim + v` and `jclaim + v` below 2^64 (the theorem's premises; the runtime accepts a slightly wider set, docs/btranche-design.md section 8.3 R5-5d).
   Not part of the ELF.
 -/
 import Companions.BufferTranche
@@ -111,5 +112,23 @@ theorem gainSplitU_refines (hs : Bool) (sv claim jv jclaim v g sg : UInt64)
     · rw [hA _ _ (by omega)]
     · rw [hA _ _ (by omega), a2, hrs]; omega
     · rw [hA _ _ (by omega), hrs]
+
+/-- `clamp_le_eq_lt`: the statement is the signature below. -/
+theorem clamp_le_eq_lt (a b : UInt64) : (if a ≤ b then a else b) = (if a < b then a else b) := by
+  by_cases h : a < b
+  · simp [h, UInt64.le_of_lt h]
+  · by_cases h2 : a ≤ b
+    · have : a = b := UInt64.le_antisymm h2 (UInt64.not_lt.mp h)
+      simp [this]
+    · simp [h, h2]
+
+/-- `sub_gt_eq_ge`: the statement is the signature below. -/
+theorem sub_gt_eq_ge (a b : UInt64) : (if a > b then a - b else 0) = (if a ≥ b then a - b else 0) := by
+  by_cases h : a > b
+  · simp [h, UInt64.le_of_lt h]
+  · by_cases h2 : a ≥ b
+    · have : a = b := UInt64.le_antisymm (UInt64.not_lt.mp h) h2
+      simp [this, UInt64.sub_self]
+    · simp [h, h2]
 
 end Companions.BufferTranche.Refine

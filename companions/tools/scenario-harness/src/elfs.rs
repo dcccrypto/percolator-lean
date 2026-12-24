@@ -164,13 +164,13 @@ mod tests {
 
     #[test]
     fn core_hashes_are_the_track_certified_index() {
-        // TypedCertifiedIndex.lean at release-src/track-7c96c4eb (deploy/core-certified-track.txt): the 8-hex prefixes
+        // TypedCertifiedIndex.lean at release-src/track-7c96c4eb-412 (deploy/core-certified-track.txt): the 8-hex prefixes
         for (n, p) in [
-            ("core_percolator", "41ffc0b7"),
+            ("core_percolator", "84839615"),
             ("core_percolator_vault", "f0e07408"),
             ("core_insurance_module", "da656a1c"),
             ("core_reward_module", "cc861695"),
-            ("core_oracle_adapter", "c86e8108"),
+            ("core_oracle_adapter", "14576ba9"),
             ("core_oracle_amm_matcher", "76754973"),
         ] {
             assert!(entry(n).sha256.starts_with(p), "{n}");
