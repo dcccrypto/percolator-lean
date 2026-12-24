@@ -37,7 +37,7 @@ const TEXT_FUNCS = ["fmtUnits", "trancheDisclosure", "mintLines", "depositSenior
 const COVERED_FUNCS = ["trancheDisclosure", "mintLines"];
 const src = fs.readFileSync(CLIENT, "utf8");
 const sf = ts.createSourceFile("btranche.ts", src, ts.ScriptTarget.ES2022, true);
-const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares|junior-cushion|pool-rounding";
+const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares|junior-cushion|market-not-active|below-min-deposit|pool-rounding";
 const VAL = "-?[0-9]+(?:\\.[0-9]+)?(?: atoms)?";
 const esc = (s: string) => coll(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isLit = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n);
