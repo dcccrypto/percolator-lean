@@ -46,7 +46,7 @@ the FeedRelay part of 7 and 9 is in `relay_funding_units.rs`. The settlement exa
    Anyone can settle a position after every crank, so on a small one this adds up: 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Nobody gains from it.
 9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and Core rounds each update per paper unit.
    - The oracle_adapter and the FeedRelay cut the funding to what divides evenly, so no side pays more than its cap because of it and the other side gets what is paid.
-   - oracle_adapter: the cut part is lost, up to 1/10,000 of a price unit per paper unit and update.
+   - oracle_adapter: the cut part is lost, up to about 1/10,000 of a price unit per paper unit and update for each reduced side.
      It only matters for a cheap token cranked often. Reduced to 1/10 and cranked every slot at 5 bps: at $58 it pays 99.8% of the cap, at $0.89 97%, below $0.144 nothing. Cranked every 30 slots it pays 81% at $0.0177.
      Reduced to 1/1,000 (the most Core allows before it winds the market down) it pays 99% at $58. Whoever owes can crank every slot to pay less.
    - FeedRelay: the cut part is carried and paid later, with the limits of 7. Reduced to 1/10 with a quiet source it pays 99% of the cap at $1 and 80% at $0.03 over 900 slots; the rest is still owed.
