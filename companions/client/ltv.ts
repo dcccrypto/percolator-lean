@@ -272,7 +272,7 @@ export function lpExitHeadroom(vNow: bigint, w: bigint, lambdaBps: bigint, price
 /**
  * r2 #4 (client never called SyncRec): SyncRec (RC op 6) is permissionless and clamps a taker's coverage record to its live Core leg.
  * A stale record (the holder moved or closed the leg P2P, or the market wound down) still counts in rcLong / rcShort, so the LTV refuses
- * a withdrawal with 1128 (RC v8 gate 1029) until it is synced. Prefix every ExecRedeem / WithdrawJunior with one SyncRec per taker
+ * a withdrawal with 1128 (and the RC with 1036) until it is synced. Prefix every ExecRedeem / WithdrawJunior with one SyncRec per taker
  * portfolio the app knows the RC has a record for (the vault's indexer lists them). A record whose holder still has a live leg is not
  * cleared by this; only a stale one is.
  */

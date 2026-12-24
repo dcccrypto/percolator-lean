@@ -16,6 +16,7 @@ import type { PoolKeys, Reader } from "../../client/risk-exit.js";
 
 export const U = 1_000_000n; // one contract, one dollar
 export const PRICE = 100n * U;
+const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const here = path.dirname(fileURLToPath(import.meta.url));
 const elf = (env: string) => { const p = process.env[env]; if (!p) throw new Error(`${env} is not set`); return fs.readFileSync(p); };
 export const sha = (b: Uint8Array) => crypto.createHash("sha256").update(b).digest("hex");
@@ -55,6 +56,8 @@ export class World {
     } as unknown as Reader;
   }
   addProgram(id: PublicKey, env: string) { this.svm.addProgram(id.toBase58() as any, elf(env)); }
+  /** the loader's record of a program names `auth` as its upgrade authority */
+  setUpgradeAuthority(id: PublicKey, auth: PublicKey) { const k = PublicKey.findProgramAddressSync([id.toBuffer()], LOADER)[0], d = this.data(k); d[12] = 1; auth.toBuffer().copy(d, 13); this.put(k, LOADER, d); }
 
   // ---- machine ----
   now() { return this.svm.getClock().slot; }
@@ -163,12 +166,12 @@ export class World {
       minAgeSlots: 0n, reportTtl: 216_000n, nFloorAtoms: 200n * U, venueMode: 0, attMaxTier: 1, ...p, ...o };
   }
   /** InitRisk without sending it: `[rent, prepare, prepare, LP account, InitRisk]`. `x` changes single accounts, for refusals. */
-  initPool(m: Mkt, o: Partial<rc.Dials> = {}, x: { payer?: Keypair; record?: PublicKey; pda?: PublicKey } = {}) {
+  initPool(m: Mkt, o: Partial<rc.Dials> = {}, x: { payer?: Keypair; record?: PublicKey; pda?: PublicKey; lpAuth?: PublicKey } = {}) {
     const payer = x.payer ?? this.admin, cfg = rc.deriveRiskCfg(this.rc, m.key, payer.publicKey)[0], lp = Keypair.generate(), [riskAuth, lpAuth, riskKey] = [0, 0, 0].map(() => Keypair.generate()), [rcPda, bump] = rc.deriveRcPda(this.rc, cfg);
     const ixs = [...rc.prepareCfgIxs(this.rc, { market: m.key, creator: payer.publicKey, payer: this.payer.publicKey, lamports: this.rent(rc.RC_CFG_SIZE) }),
       core.createProgramAccount({ payer: this.payer.publicKey, account: lp.publicKey, programId: this.core, space: core.PORTFOLIO_SIZE, lamports: this.rent(core.PORTFOLIO_SIZE) }),
       rc.initRisk(this.rc, { cfg, payer: payer.publicKey, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda: x.pda ?? rcPda, bump,
-        dials: this.dials({ riskAuth: riskAuth.publicKey, lpAuth: lpAuth.publicKey, riskKey: riskKey.publicKey }, o), launcherRecord: x.record })];
+        dials: this.dials({ riskAuth: riskAuth.publicKey, lpAuth: x.lpAuth ?? lpAuth.publicKey, riskKey: riskKey.publicKey }, o), launcherRecord: x.record })];
     const pool: Pool = { program: this.rc, cfg, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda, bump, riskAuth, lpAuth, riskKey, lpTok: this.tokenAccount(lpAuth.publicKey) };
     return { ixs, signers: [lp, payer], pool };
   }
