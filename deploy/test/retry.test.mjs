@@ -259,12 +259,12 @@ test('L3 CLI: an RPC that stops answering after one read gives exit 2 within the
   try {
     writeFileSync(join(t, 'rel.json'), JSON.stringify(rel)); writeFileSync(join(t, 'ids.json'), JSON.stringify({ alpha: ID_A }));
     const t0 = Date.now();
-    const r = await runAsync(D, 'verify-onchain.mjs', ['--rpc', m.url, '--release', join(t, 'rel.json'), '--program-id-map', join(t, 'ids.json'), '--only', 'alpha', '--expect-authority', VAULT, '--prior-authority', AUTH, '--retry-secs', '60', '--rpc-timeout-ms', '300', '--rpc-retries', '0', '--json', join(t, 'o.json')]);
-    assert.equal(r.status, 2, r.out); assert.ok(Date.now() - t0 < 8000, 'ended by the 300 ms timeout, not the 15 s default or the 60 s deadline');
+    const r = await runAsync(D, 'verify-onchain.mjs', ['--rpc', m.url, '--release', join(t, 'rel.json'), '--program-id-map', join(t, 'ids.json'), '--only', 'alpha', '--expect-authority', VAULT, '--prior-authority', AUTH, '--retry-secs', '60', '--rpc-timeout-ms', '1500', '--rpc-retries', '0', '--json', join(t, 'o.json')]);
+    assert.equal(r.status, 2, r.out); assert.ok(Date.now() - t0 < 8000, 'ended by the 1,500 ms timeout, not the 15 s default or the 60 s deadline');
     const j = JSON.parse(readFileSync(join(t, 'o.json'), 'utf8'));
     assert.equal(typeof j.error, 'string'); assert.ok(j.error.length > 0);
     assert.equal(j.results[0].reads.length, 1); assert.equal(j.results[0].reads[0].ok, false); assert.equal(j.results[0].reads[0].rpcs[0].authority, AUTH);
-    assert.equal(j.rpcTimeoutMs, 300);
+    assert.equal(j.rpcTimeoutMs, 1500);
   } finally { await m.close(); rmSync(t, { recursive: true }); }
 });
 test('L3 CLI: an RPC error after a failing read gives exit 2 and --json has the failing read and the error; a bad --rpc-timeout-ms / --rpc-retries is a usage error', async () => {

@@ -1,9 +1,9 @@
 {
- "custody": "4QdFZTHARESNaucarrP2jp3kcMEqGTNoSmfn25Mts1jq",
- "record": "BN6wAjHEgRSfm76FVJ6sXNLANGYxWX7Enzk5d9t83hhr",
- "portfolio": "EkVv1X5nJR5dpnkbN5bM1i4uhqs1DCyoBarJqYdKp1Mm",
- "nftMint": "6b8UctwQ3teYiVko5RwBiBXV5i4sfH9eriXod4X1KHtY",
- "custodyPda": "EPsf13GhRbBLY14DWMbF9Tk2bU7qRrL9A92igQw9dvUa",
+ "custody": "7aZkLGb8Mewip3oQy6ekRgd34yWNWUk7YWfC7WYmqbDE",
+ "record": "2K21NJwq8Q29zuZqZUkPSpXDEoprjL1RmWkBvozKgRS1",
+ "portfolio": "BQKvZpracxSnvBZPtBkXPoRivsMFjXHz1G7SCUQMK6WQ",
+ "nftMint": "EajgxwF77AJVVhuxUrFSqzuDFTyzXhCUm7LCFL74zqoB",
+ "custodyPda": "J1Y62XWd9KvMHqhEMhvjDGBV3ZggUSeB6oASzq6XpBhH",
  "rows": [
   {
    "id": "C0a.core-hash",
@@ -13,7 +13,7 @@
   {
    "id": "C0b.custody-hash",
    "ok": true,
-   "detail": "on-chain custody programdata sha256(56952 B) df831cf62c188196… == local build"
+   "detail": "on-chain custody programdata sha256(57320 B) 52588f108716d206… == local build"
   },
   {
    "id": "C1.conservation-start",
@@ -33,7 +33,7 @@
   {
    "id": "CF1.config-pinned",
    "ok": true,
-   "detail": "cfg 6cDumeB4… pins Core CH4Mh4yC… and Dex AgqwR2ce…"
+   "detail": "cfg E2KPX28e… pins Core CGZNEUDt… and Dex 6oQj11dN…"
   },
   {
    "id": "CF2.config-one-shot",
@@ -98,12 +98,12 @@
   {
    "id": "O1a.open-birth",
    "ok": true,
-   "detail": "portfolio EkVv1X5n… owner = custody PDA EPsf13Gh… (not alice); record binds (core, dex, portfolio, nft mint), bump 252"
+   "detail": "portfolio BQKvZpra… owner = custody PDA J1Y62XWd… (not alice); record binds (core, dex, portfolio, nft mint), bump 255"
   },
   {
    "id": "O1b.nft-supply-locked",
    "ok": true,
-   "detail": "NFT mint 6b8UctwQ…: supply 1, decimals 0, mintAuthority null, freezeAuthority = custody PDA true; alice holds 1, frozen true"
+   "detail": "NFT mint EajgxwF7…: supply 1, decimals 0, mintAuthority null, freezeAuthority = custody PDA true; alice holds 1, frozen true"
   },
   {
    "id": "O2a.second-mint-refused",
@@ -203,7 +203,7 @@
   {
    "id": "X0e.seller-bound-a-matcher",
    "ok": true,
-   "detail": "alice (holder) bound matcher ctx F75FJhLG… to the custody portfolio before selling"
+   "detail": "alice (holder) bound matcher ctx BncEWFou… to the custody portfolio before selling"
   },
   {
    "id": "X0f.non-holder-transfer-refused",
@@ -288,7 +288,7 @@
   {
    "id": "S1.bound",
    "ok": true,
-   "detail": "portfolio.matcherCtx = EQ4Ya1dv… (bound by the holder through custody)"
+   "detail": "portfolio.matcherCtx = 23Nxqg6S… (bound by the holder through custody)"
   },
   {
    "id": "S2.cleared",

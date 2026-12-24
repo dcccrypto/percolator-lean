@@ -30,4 +30,4 @@ Status: beta add-on. The program is on devnet only; nothing here has been deploy
 
 ## What this add-on relies on
 - Core (the percolator engine) at the pinned build `d8dee78`, unmodified. A defect in Core is outside this add-on. [Pins]
-- The add-on's own on-chain program is the build with sha256 `df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01`; CI rebuilds it from source and compares. [Evidence ids]
+- The add-on's own on-chain program is the build with sha256 `52588f108716d20681d8519ba2d5cc5c64e572ab9aa06557dccf444bf9582908`; CI rebuilds it from source and compares. [Evidence ids]

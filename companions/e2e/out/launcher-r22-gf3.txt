@@ -1,0 +1,19 @@
+launcher GF3 (add-ons #392 requireFunded rows), run 23 Dec 2026, fresh dev simnet r22-gf3b on :21420 (surfpool 1.10.0, live mainnet feature set, certified a653dcf six)
+head ELF c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997 (build/percolator_launcher.so); Launcher.lean sha256 67da3e6f5913c4385eb733b3903ae86e676035b39fd203977f6c8de4e526addd; branch addons392/zero-lamport HEAD 76dde7b42
+test e2e/launcher-guards-GF3-e2e.ts sha256 e2165f4fb2c07f937eb4732e056f94bb4e3bf8108828e204137fcf32c71cd911; client client/launcher.ts sha256 93746761d90d11291734ac0fd0dd12f496b7cc3618b4de4b39354d04e36e2510
+rows: 15 (ctl.init ghost.cfg ghost.registry ctl.launch ghost.mrec ghost.mkt ctl.bind ctl.bind-pfl-in-tx ctl.pv ghost.pv ghost.lpPfl ctl.act ghost.act.adp ctl.seed ghost.seedRec)
+tag id suite result failing-rows ok-count elf-sha256 seconds (launcher-run/gf3/res/gf3.tsv; raw output launcher-run/gf3/raw/)
+run1	HEAD	launcher-guards-GF3-e2e.ts	GREEN		15	c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997	9
+run2	HEAD	launcher-guards-GF3-e2e.ts	GREEN		15	c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997	10
+mut	187GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.cfg	14	103d229e964a9b81141f12a9560531ca766a4d0183459082254c85500c08f9cc	8
+mut	193GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.registry	14	5e04e39dafffd8b903e2880f9e179c57203e3322692c33256ffc3f52c6c48216	8
+mut	223GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.mrec	14	2999ffe8063ca91fb5140ca76b94ec10c2287cff1b35cd3acdf268006ec63717	8
+mut	231GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.mkt	14	fb6d352569dba3ea0b7d1bff9d907161b04e9581a31ca902d266ecd2bf05380f	6
+mut	451GD	launcher-guards-GF3-e2e.ts	GREEN		15	66912a95429a7c772bc90fa510d2b5ede0db1b61d38bfe906d0c92a06badb3fa	6
+mut	452GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.act.adp	14	1268cd7f7ab767d101e35e90d50f0d1623641a0c8f8a60b7688730ec77ae68ae	7
+mut	453GD	launcher-guards-GF3-e2e.ts	GREEN		15	f883968ddd998c19315241bb5b55769a5a8d65bed1c2df03a9794c4558875f75	7
+mut	481GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.pv	14	51729308d8c1eab32d865509a5589436b21773eb58836fbadd090c4cefd4ae8c	6
+mut	511GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.lpPfl	14	ca17efc13ae2843e4870177d5b8482d9415878add1b22aa7d72c7461f907e9a0	6
+mut	512GD	launcher-guards-GF3-e2e.ts	FAIL	GF3.ghost.seedRec	14	a280ce925c67b3f5a2ed5d557b65b945b83c0dc575371fbe33dcc0c3ab8309aa	6
+post	HEAD	launcher-guards-GF3-e2e.ts	GREEN		15	c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997	6
+UNCOVERED by an e2e row: 451GD (Activate requireFunded mkt) and 453GD (Activate requireFunded bufPool): suite stays GREEN on both mutants (see reports/launcher-gf3.md)

@@ -1,4 +1,4 @@
-//! EarnTranche (certified ELF `earn_tranche`, 1798d50e, v6f) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
+//! EarnTranche (certified ELF `earn_tranche`, 6058e9e3, v6f) driver: wire builders mirroring `client/tranche.ts`, the PercolatorVault
 //! (certified `core_percolator_vault`, Core a653dcf) builders the tranche forwards (Toly's `pvInitVault` / `pvDeposit` /
 //! `pvRequestWithdraw` / `pvWithdraw`, `percolator-cli/src/lean/percolator-vault.ts`), state parsers, the pure model of
 //! `Companions/EarnTranche.lean`, and [`EarnStack`], which deploys a flat PV vault + a senior/junior tranche on a [`World`].

@@ -1,6 +1,6 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
 # Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
-# against the release Core pin bp1223 (Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #392, #408, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
+# against the release Core pin bp1223 (Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #392, #408, #412, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
 name: companions
@@ -287,3 +287,15 @@ jobs:
         run: |
           cargo test --release --locked -- --test-threads=2
           python3 -I scripts/results.py target/scenario-results | tee scenario-results.md
+      - name: "#392 add-on checks with the pre-fix Core (pre392/: Core, OracleAdapter, Insurance Module and FeedRelay before our fixes; the add-on is the only guard)"
+        working-directory: companions/tools/scenario-harness
+        env:
+          SCENARIO_REQUIRE_ELFS: "1"
+          ADDON392_STRICT: "1"
+        run: |
+          export SCENARIO_ELF_OVERRIDE="feed_relay=$PWD/pre392/feed_relay.so,core_percolator=$PWD/pre392/core_percolator.so,core_oracle_adapter=$PWD/pre392/core_oracle_adapter.so,core_insurance_module=$PWD/pre392/core_insurance_module.so"
+          cargo test --release --locked --test addon_392_risk_trade --test addon_392_launcher --test addon_392_risk --test addon_392_risk_split --test addon_392_custody --test addon_392_ltv_relay --test addon_392_buffertranche_imrec -- --test-threads=2
+          # EarnTranche Deposit receipt: the release PercolatorVault already refuses a ghost receipt, so the pre-fix PV (pre392/core_percolator_vault.so) is loaded too
+          SCENARIO_ELF_OVERRIDE="$SCENARIO_ELF_OVERRIDE,core_percolator_vault=$PWD/pre392/core_percolator_vault.so" cargo test --release --locked --test addon_392_earn_receipt -- --test-threads=2
+          # LongTailVault InitVault rcfg / lpPfl / mkt and DepositSenior holder: the release RiskController also refuses a ghost rcfg / lpPfl / mkt at InitRisk, so the previous RC (4ca9d061) is loaded to let it reach the vault
+          SCENARIO_ELF_OVERRIDE="risk_controller_optb=$PWD/pre392/risk_controller_prev.so,$SCENARIO_ELF_OVERRIDE" cargo test --release --locked --test addon_392_ltv_init -- --test-threads=2

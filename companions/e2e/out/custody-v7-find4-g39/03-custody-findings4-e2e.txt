@@ -1,9 +1,9 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-custody findings4 e2e (ABI v5): core CL92nby7mS7TgzCnP28W7R4zwdDa8Z5FiumBGA3UwWiM custody BnVxgrzyfZx6s9ByAD6iAtKKNzWXsFnQcofYzu1eC52o relay CpQDRj4d7mbhpEmUG2nnfHroT7gsmhLy4G2sU5FgKGi6
+custody findings4 e2e (ABI v5): core Ek45QAs8GUXZFkwNTyYgWBpadBknbpVUQZxXsJUn4hpK custody BjRd7UpkYpkMtTBvUZuhafXFBxHBPk7RhPDLCTGhUD9 relay B2ZFZnaY8jww2hbqcxxSgYAugeveQDTp5heJuvwQ7iAW
 ok   W5.wrapper-cpi-op7-then-withdraw-refused: [ComputeBudget, payment 10, relay{CPI Op 7, CPI Withdraw(holder = buyer, dest = seller)}] (the wrapper IS the last top-level ix): refused 995; NFT stays with the seller, capital 200000000
 ok   W5b.wrapper-cpi-op7-alone-refused: relay{CPI Op 7} as the last top-level ix: refused 995 (want 995: Op 7 must be sent directly)
 ok   W5c.direct-op7-lands: the same sale sent directly [payment, Op 7]: LANDED
-ok   M0.client-flags-seller-oracle-authority: verifyPosition before agreeing -> [leg 0: the seller is market 7GErMQvXqai2DFWQs1c8ewyp2v9Q9voFyy9R7ugSieU2's oracle authority (spec: R-7)]
+ok   M0.client-flags-seller-oracle-authority: verifyPosition before agreeing -> [leg 0: the seller is market AkHvAQ5yBERaWndkHxjM25tCoCtUg2pYgVYDVzaJaY6K's oracle authority (spec: R-7)]
 ok   M1.seller-oracle-move-refused: agreed value 298000000 at mark 100000000; seller (oracle authority) steps 100700000,101404900,102114734,102829537,103549343,104274188 -> mark 104274188; portfolio bytes unchanged: true; committed sale: refused 997
 ok   M2.drop-inside-bound-lands: maxValueDrop 50 USDC, seller step 104795558 costs 10427400: LANDED
 ok   M2b.favourable-move-lands: maxValueDrop 0, price step down 104271581 (short gains): LANDED

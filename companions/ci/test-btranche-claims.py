@@ -78,7 +78,9 @@ for k, t in GOOD.items(): want(False, "PASS:" + k, t)
 
 # ---- 2-4. defects injected into a copy of the real files ----
 FILES = ["Companions/BufferTranche.lean", "Companions/BufferTrancheVerify.lean", "Companions/BufferTrancheRefine.lean", "client/btranche.ts",
-         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts", "ci/btranche_tsscan.mjs", "package.json"]
+         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts", "ci/btranche_tsscan.mjs", "package.json",
+         "docs/btranche-known-limits.md", "e2e/out/btranche-r16g-runs/head-f11-f11.stdout", "e2e/out/btranche-r16g-runs/d25-main.stdout",
+         "tools/scenario-harness/tests/addon_392_buffertranche_sync_imrec.rs"]   # the exit table check (EXIT-TESTED) reads the limits file and its test files
 def tree():
     d = tempfile.mkdtemp(prefix="btclaims-")
     for f in FILES:
@@ -162,6 +164,14 @@ mutate("table: markers duplicated", [(DOC, lambda s: s + "\n<!-- claims:begin --
 mutate("canonical block missing", [(DOC, lambda s: s.replace("<!-- canon:begin EXIT-LIVENESS -->", "").replace("<!-- canon:end EXIT-LIVENESS -->", ""))], "appears 0 times")
 mutate("canonical block duplicated", [(DOC, lambda s: s + "\n<!-- canon:begin EXIT-LIVENESS -->\nx\n<!-- canon:end EXIT-LIVENESS -->\n")], "appears 2 times")
 mutate("X8 missing from the STAKER-RISK list", [(DOC, repl("  - X8 the tranche's staging account freeze:", "  - Y8 the tranche's staging account freeze:"))], "X8 appears 0 times")
+KL = "docs/btranche-known-limits.md"
+# st89f1a7 (24 Dec): the exit-refusal table EXIT-TESTED is checked against the code, its test rows and limit 7
+mutate("EXIT-TESTED: a code that BufferTranche.lean does not define", [(DOC, repl("| dustExit 1077 |", "| dustExit 1078 |"))], "is not 1078")
+mutate("EXIT-TESTED: a test row that the file does not hold", [(DOC, repl("| Y4.dust-exit |", "| Y4.dust-exit-x |"))], "no 'ok   Y4.dust-exit-x:' line")
+mutate("EXIT-TESTED: a function that does not exist", [(DOC, repl("| liveNav | addon_392_buffertranche_sync_other_pool_receipt", "| liveNavX | addon_392_buffertranche_sync_other_pool_receipt"))], "function liveNavX not defined")
+mutate("EXIT-TESTED: the X12 rows dropped", [(DOC, lambda t: "\n".join(l for l in t.split("\n") if not l.startswith("| X12 |")))], "no row for X12")
+mutate("EXIT-TESTED: limit 7 loses a tested code", [(KL, repl("(1064, 1061; only a receipt key", "(1061; only a receipt key"))], "does not name 1064")
+mutate("EXIT-TESTED: limit 7 names a code with no row", [(KL, repl("the ticket is early (1071)", "the ticket is early (1071), a wallet is closed (1099)"))], "names 1099")
 mutate("X9 missing from the STAKER-RISK list", [(DOC, repl("  - X9 program upgrade authorities:", "  - Y9 program upgrade authorities:"))], "X9 appears 0 times")
 mutate("X4 duplicated", [(DOC, repl("  - X5 ticket window", "  - X4 again\n  - X5 ticket window"))], "X4 appears 2 times")
 mutate("design line cite", [(DOC, repl("## 1. What keeps failing", "See BufferTranche.lean:1409.\n\n## 1. What keeps failing"))], "line cite")

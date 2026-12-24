@@ -947,14 +947,14 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
 /-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
     0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
     (the IM rule, IM:703-711: worthless shares can be burnt). -/
-@[noinline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := do
-  let pData := AccountView.dataPtr pool
-  let rData := AccountView.dataPtr imRec
+@[noinline] def liveNav (cfg pool imRec mkt : AccountView) : SolanaM UInt64 := do
+  let pData := AccountView.dataPtr pool; let rData := AccountView.dataPtr imRec
   if (← loadU32 rData 0) != InsuranceModule.MAGIC_INS_RECPT then return 0
-  let recSh ← loadU64 rData InsuranceModule.InsRecOff.shares
-  let totSh ← loadU64 pData InsuranceModule.InsPoolOff.totalShares
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr imRec) (AccountView.ownerPtr pool)) BErr.badImReceipt
+  requireKeyEq (rData + InsuranceModule.InsRecOff.pool) (AccountView.keyPtr pool) BErr.pinMismatch
+  verifyPda3 TAG_BTRN (AccountView.keyPtr cfg) (← loadU8 (AccountView.dataPtr cfg) CfgOff.bump) (AccountView.ownerPtr cfg) (rData + InsuranceModule.InsRecOff.owner) BErr.pinMismatch
+  let recSh ← loadU64 rData InsuranceModule.InsRecOff.shares; let totSh ← loadU64 pData InsuranceModule.InsPoolOff.totalShares; let mData := AccountView.dataPtr mkt
   if recSh == 0 || totSh == 0 then return 0
-  let mData := AccountView.dataPtr mkt
   -- SIMD-0460 / direct mapping: a load past the market's data_len faults (no zero padding), and Lean runs every `(← …)` of a
   -- condition before testing it. So owner and size are tested first, and the market is read when it is full size.
   -- A closed (deleted) market has data_len 0: it reads as not live (NAV 0), it does not abort the instruction.
@@ -1059,8 +1059,8 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
     storeU64 cData CfgOff.jclaim jclaim'
 
 /-- Read live NAV, settle the ledger to it, stamp the slot. Returns the NAV. -/
-@[noinline] def syncNow (cData : Ptr) (pool imRec mkt : AccountView) : SolanaM UInt64 := do
-  let v ← liveNav pool imRec mkt
+@[noinline] def syncNow (cData : Ptr) (cfg pool imRec mkt : AccountView) : SolanaM UInt64 := do
+  let v ← liveNav cfg pool imRec mkt
   applySettle cData v
   storeU64 cData CfgOff.lastSync (← getSlot)
   return v
@@ -1479,11 +1479,11 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let tokProg    ← loadU64 accs 72
   let srcTok     ← loadU64 accs 96
   let owner      ← loadU64 accs 104
-  let cData := AccountView.dataPtr cfg
+  let cData := AccountView.dataPtr cfg; SolanaM.require ((← AccountView.lamports imRec) != 0) Err.accountNotRentExempt
   SolanaM.require (amount >= (← loadU64 cData CfgOff.minDeposit)) BErr.belowMin
   SolanaM.require (← AccountView.isWritable srcTok) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable dexVault) Err.invalidAccountData
-  let v0 ← syncNow cData pool imRec mkt
+  let v0 ← syncNow cData cfg pool imRec mkt
   let dec ← loadU8 (AccountView.dataPtr dex) DexOff.decimals
   tokenTransferChecked tokProg srcTok mint staging owner amount dec
   cpiImDeposit accs amount (← loadU8 cData CfgOff.bump)
@@ -1492,7 +1492,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require ((← loadU32 rData 0) == InsuranceModule.MAGIC_INS_RECPT) BErr.birthMismatch
   requireKeyEq (rData + InsuranceModule.InsRecOff.owner) (AccountView.keyPtr tranchePda) BErr.birthMismatch
   requireKeyEq (rData + InsuranceModule.InsRecOff.pool) (AccountView.keyPtr pool) BErr.birthMismatch
-  let v1 ← liveNav pool imRec mkt
+  let v1 ← liveNav cfg pool imRec mkt
   let credit ← checkedSub64 v1 v0 BErr.birthMismatch
   SolanaM.require (credit > 0) BErr.belowMin
   return credit
@@ -1545,7 +1545,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (gainBps <= BPS_DEN && minBps <= BPS_DEN && exitDly <= MAX_DELAY && minDep >= 1) BErr.badParams
   SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
     window <= (exitDly >>> 2)) BErr.badParams
-
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
 /-- Op 0 (`InitTranche`): bind a tranche to ONE launcher market, its IM kind-1 buffer pool, and its creator.
     Accounts (14): `0. cfg (W,S)` fresh 480 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
     cooldown 0, delay 0, the market's bufferAuth), `4. mkt`, `5. dex`, `6. mint`, `7. launcherProg`,
@@ -1592,7 +1592,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded cfg; SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   -- params
   let gainBps  ← loadU64 ix.ptr 8
   let minBps   ← loadU64 ix.ptr 16
@@ -1661,7 +1661,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require ((← AccountView.dataLen imRec) == InsuranceModule.InsRecOff.size) BErr.badImReceipt
   SolanaM.require ((← loadU32 (AccountView.dataPtr imRec) 0) == 0) BErr.badImReceipt
 
-  let cData := AccountView.dataPtr cfg
+  requireFunded imRec; requireFunded pool; requireFunded mkt; requireFunded mrec; let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_BCFG
   storeU8  cData CfgOff.bump bump
@@ -1701,7 +1701,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   pin imRec cData CfgOff.imReceipt BErr.pinMismatch
   pin pool cData CfgOff.pool BErr.pinMismatch
   pin mkt cData CfgOff.mkt BErr.pinMismatch
-  let v ← syncNow cData pool imRec mkt
+  let v ← syncNow cData cfg pool imRec mkt
   log64 EVT_SYNC v (← loadU64 cData CfgOff.sv) (← loadU64 cData CfgOff.jv) (← loadU64 cData CfgOff.claim)
 
 /-- v7 (council r12 veto A5, decision PROD-028): refuse a senior deposit whose minted shares are worth more than 1 bp less than the credit,
@@ -1769,7 +1769,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   else
     checkRecv rec_ cfg progId
     requireKeyEq (rData + RecOff.owner) (AccountView.keyPtr owner) BErr.notOwner
-  let amount    ← loadU64 ix.ptr 1
+  requireFunded rec_; let amount    ← loadU64 ix.ptr 1
   let minShares ← loadU64 ix.ptr 9
   let credit ← depositIm accs amount
   let cData := AccountView.dataPtr cfg
@@ -1892,7 +1892,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (shares > 0) BErr.badParams
   SolanaM.require (shares <= (← loadU64 rData RecOff.shares)) BErr.insufficient
   requireNoLiveTicket cData (← loadU64 rData RecOff.pending) (← loadU64 rData RecOff.unlock)
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cData cfg pool imRec mkt
   let ss ← loadU64 cData CfgOff.seniorShares
   SolanaM.require (shares <= ss) BErr.birthMismatch
   -- v3 (council r2 #6, model `claimCap`): the cap is the claim share at request; the payout is `min(cap, live value at completion)`.
@@ -1965,7 +1965,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let cData := AccountView.dataPtr cfg
   requireTicketLive cData (← loadU64 rData RecOff.unlock)
   SolanaM.require (x <= (← loadU64 rData RecOff.shares)) BErr.insufficient
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cData cfg pool imRec mkt
   let sv ← loadU64 cData CfgOff.sv
   let claim ← loadU64 cData CfgOff.claim
   let ss ← loadU64 cData CfgOff.seniorShares
@@ -1987,7 +1987,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   storeU64 rData RecOff.capVal 0
   let paid ← exitIm accs outVal
   -- reconcile the books to the post-exit NAV (IM rounding dust is absorbed by the waterfall)
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cData cfg pool imRec mkt
   log64 EVT_EXIT x outVal paid (← loadU64 cData CfgOff.sv)
 
 /-- The junior gate (v4; v5 council r4 #2): `cfg` is a live tranche cfg of this program, `pool` and `mkt` are the cfg's own pinned
@@ -2061,7 +2061,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature
   pin owner cData CfgOff.juniorOwner BErr.notJuniorOwner
   SolanaM.require (amount > 0) BErr.badParams
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cData cfg pool imRec mkt
   let real := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES
   if gate == GATE_FINAL && !real then
     -- the dead shares have no holder and the market has final status, so no charge is possible: their value goes to the junior (sv + jv kept)
@@ -2090,7 +2090,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   storeU64 cData CfgOff.jv jv'
   storeU64 cData CfgOff.jclaim (if jcCut >= jv' then jcCut else jv')
   let paid ← exitIm accs amount
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cData cfg pool imRec mkt
   log64 EVT_JR_EXIT amount paid (← loadU64 cData CfgOff.jv) gate.toUInt64
 
 /-- Op 8 (`JuniorNotice`, v5 council r4 #5; v6 council r5 #2): the creator announces a junior release of `amount` (0 withdraws the

@@ -356,6 +356,42 @@ def load_table():
         rows[c[0]] = c
     return rows
 
+def check_exit_table():
+    """Orchestrator steer st89f1a7 (24 Dec): the exit-refusal table of section 8.1 (block EXIT-TESTED) is checked against the code, the test rows and the limits file."""
+    L = open(DOC, encoding="utf-8").read()
+    m = re.search(r"<!-- canon:begin EXIT-TESTED -->(.*?)<!-- canon:end EXIT-TESTED -->", L, re.S)
+    if not m: err(f"{DOC}: block EXIT-TESTED missing"); return
+    code = "\n".join(open(f, encoding="utf-8").read() for f in LEAN if os.path.isfile(f))
+    rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in m.group(1).split("\n") if l.startswith("| ") and not l.startswith("| Item") ]
+    if len(rows) < 9: err(f"{DOC}: EXIT-TESTED has {len(rows)} rows (need the 9 tested refusals)")
+    codes = set(); items = set()
+    for r in rows:
+        if len(r) != 6: err(f"{DOC}: EXIT-TESTED row has {len(r)} cells (need 6): {r[:2]}"); continue
+        item, cond, cd, fnm, test, fil = r; items.add(item)
+        cm = re.fullmatch(r"(\w+)(?: (\d{4}))?", cd)
+        if not cm: err(f"{DOC}: EXIT-TESTED {test}: code cell '{cd}' is not 'name NNNN' or a builtin name"); continue
+        if cm.group(2):
+            codes.add(cm.group(2))
+            if not re.search(r"def %s\s*:\s*UInt64 := %s\b" % (cm.group(1), cm.group(2)), code): err(f"{DOC}: EXIT-TESTED {test}: BErr.{cm.group(1)} is not {cm.group(2)} in BufferTranche.lean")
+        elif f"Err.{cm.group(1)}" not in code: err(f"{DOC}: EXIT-TESTED {test}: builtin Err.{cm.group(1)} not used in BufferTranche.lean")
+        if not re.search(r"def %s\b" % re.escape(fnm), code): err(f"{DOC}: EXIT-TESTED {test}: function {fnm} not defined in BufferTranche.lean")
+        if not os.path.isfile(fil): err(f"{DOC}: EXIT-TESTED {test}: file {fil} missing"); continue
+        src = open(fil, encoding="utf-8", errors="replace").read()
+        if fil.endswith(".rs"):
+            if not re.search(r"fn %s\s*\(" % re.escape(test), src): err(f"{DOC}: EXIT-TESTED {test}: no test fn of that name in {fil}")
+            if cd.split()[-1].isdigit() and ("ERR_BAD_IM_RECEIPT" if cd.endswith("1064") else "ERR_PIN_MISMATCH") not in src: err(f"{DOC}: EXIT-TESTED {test}: {fil} does not assert code {cd}")
+        elif not re.search(r"(?m)^ok   %s:" % re.escape(test), src): err(f"{DOC}: EXIT-TESTED {test}: no 'ok   {test}:' line in {fil}")
+        elif cd.split()[-1].isdigit() and f"{cd.split()[-1]}" not in "\n".join(l for l in src.split("\n") if l.startswith(f"ok   {test}:")): err(f"{DOC}: EXIT-TESTED {test}: the ok line does not show code {cd.split()[-1]}")
+    for need in ("X1", "X5", "X10", "X12"):
+        if need not in items: err(f"{DOC}: EXIT-TESTED has no row for {need}")
+    lim = open("docs/btranche-known-limits.md", encoding="utf-8").read()
+    lm = re.search(r"\*\*Exit refusals that move no value:\*\*(.*?)\*\*An amount of 0", lim, re.S)
+    if not lm: err("docs/btranche-known-limits.md: limit 7 (Exit refusals that move no value) not found"); return
+    for c in sorted(set(re.findall(r"\b(10\d\d)\b", lm.group(1)))):
+        if c not in codes: err(f"docs/btranche-known-limits.md: limit 7 names {c}, which has no row in EXIT-TESTED of {DOC}")
+    for c in sorted(codes):
+        if c in ("1077", "1071", "1080", "1064", "1061") and c not in lm.group(1): err(f"docs/btranche-known-limits.md: limit 7 does not name {c}, a tested exit refusal of {DOC} EXIT-TESTED")
+
 def doc_structure():
     L = open(DOC, encoding="utf-8").read().split("\n"); seen = {}; inblk = None; xs = collections.Counter(); fence = False
     for no, t in enumerate(L, 1):
@@ -369,7 +405,7 @@ def doc_structure():
             if m: xs[m.group(1)] += 1
     for nm in CANON:
         if seen.get(nm, 0) != 1: err(f"{DOC}: canonical block {nm} appears {seen.get(nm, 0)} times (need exactly 1)")
-    for i in range(1, 12):
+    for i in range(1, 13):
         if xs["X%d" % i] != 1: err(f"{DOC}: STAKER-RISK item X{i} appears {xs['X%d' % i]} times in the EXIT-LIVENESS block (need exactly 1, as '  - X{i} ')")
     if xs["D1"] != 1: err(f"{DOC}: deposit item D1 appears {xs['D1']} times in the EXIT-LIVENESS block (need exactly 1, as '  D1 ')")
     blk = re.search(r"<!-- canon:begin EXIT-LIVENESS -->(.*?)<!-- canon:end EXIT-LIVENESS -->", "\n".join(L), re.S)
@@ -385,7 +421,7 @@ def main():
         n = crosscheck(CLIENT)
         if errs: print("\n".join(errs[:60])); print(f"FAIL: lexer cross-check, {len(errs)} difference(s)"); sys.exit(1)
         print(f"OK: lexer cross-check, {n} string / template / regex / comment items of {CLIENT} equal the TypeScript scanner's"); return
-    lock = read_lock(); table = load_table(); doc_structure(); crosscheck(CLIENT)
+    lock = read_lock(); table = load_table(); doc_structure(); check_exit_table(); crosscheck(CLIENT)
     # ---- source items
     src = collections.OrderedDict(); per = {}     # file -> [(line, kind, text)] ; per-line effective text for sentence scans
     for f in LEAN:
