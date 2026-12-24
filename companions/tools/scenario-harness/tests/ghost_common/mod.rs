@@ -58,6 +58,38 @@ pub fn expect_ghost_refused(
     }
 }
 
+/// Like `expect_ghost_refused`, but the refusal may also come from an earlier instruction of `ixs` (index into `ixs` in `early`): used where the
+/// release Core set's own program (#392 backport, base 84d52e4e4) refuses the same ghost before our add-on sees it.
+pub fn expect_ghost_refused_early(
+    sc: &mut Scenario,
+    name: &str,
+    ghosts: &[(&Keypair, Address, usize)],
+    ixs: Vec<Instruction>,
+    extra: &[&Keypair],
+    early: &[usize],
+) -> Option<Fail> {
+    let mut all: Vec<Instruction> = vec![];
+    for (kp, owner, size) in ghosts {
+        all.extend(ghost_alloc(kp.pubkey(), *owner, *size));
+    }
+    let base = all.len();
+    let at = base + ixs.len() - 1;
+    all.extend(ixs);
+    let mut signers: Vec<&Keypair> = ghosts.iter().map(|g| g.0).collect();
+    signers.extend_from_slice(extra);
+    match sc.w.send_raw(&all, &signers) {
+        Ok(_) => {
+            sc.expect(name, false, "an unfunded (0-lamport) record was ACCEPTED: #392 present".to_string());
+            None
+        }
+        Err(f) => {
+            let ok = refused_unfunded(&f, at) || early.iter().any(|e| refused_unfunded(&f, base + *e));
+            sc.expect(name, ok, format!("reverted at ix {:?} (want {at} or an early one of {early:?} + {base}) with {}", f.ix_index, f.text));
+            Some(f)
+        }
+    }
+}
+
 /// Send `ghosts` + `ixs` and expect it to land (the control: the same instruction with FUNDED accounts is not refused).
 pub fn send_ghost_ok(sc: &mut Scenario, ghosts: &[(&Keypair, Address, usize)], ixs: Vec<Instruction>, extra: &[&Keypair]) -> Result<Sent, Fail> {
     let mut all: Vec<Instruction> = vec![];

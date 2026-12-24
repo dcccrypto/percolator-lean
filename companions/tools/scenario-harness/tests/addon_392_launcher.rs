@@ -110,7 +110,7 @@ fn compose(sc: &mut scenario_harness::scenario::Scenario, st: &LauncherStack, fe
     let act = ix_activate(st.lp, st.cfg, rec.pubkey(), m, adp.pubkey(), buf_pool, st.registry, &[(feed, 0)]);
     let ixs = vec![launch, pool, init, act];
     if ghost {
-        expect_ghost_refused(sc, name, &[(&adp, st.oa, 312)], ixs, &[&rec, &creator]);
+        expect_ghost_refused_early(sc, name, &[(&adp, st.oa, 312)], ixs, &[&rec, &creator], &[2]);
         sc.expect("composition: no record was left verified", sc.w.svm.get_account(&rec.pubkey()).map(|a| a.data.iter().all(|b| *b == 0)).unwrap_or(true), String::new());
     } else {
         let r = sc.w.send_as(&ixs, &[&adp, &rec, &creator]);

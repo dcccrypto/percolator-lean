@@ -95,7 +95,7 @@ fn addon_392_risk_ghost_taker() {
         let mut ixs = init_and_deposit(sc, taker, pfl_g.pubkey());
         ixs.push(cu_limit(1_400_000));
         ixs.push(ix_trade_rc(&b, pfl_g.pubkey(), sc.w.key(taker), true, X, 0, false, &[]));
-        expect_ghost_refused(sc, "Trade: ghost takerPfl (alloc+assign, InitPortfolio, deposit, RC Trade in one tx) is refused (AccountNotRentExempt at RC Trade)", &[(&pfl_g, core, PFL_SIZE)], ixs, &[&owner]);
+        expect_ghost_refused_early(sc, "Trade: ghost takerPfl (alloc+assign, InitPortfolio, deposit, RC Trade in one tx) is refused (AccountNotRentExempt at RC Trade; with a Core that has the #392 fix already at InitPortfolio)", &[(&pfl_g, core, PFL_SIZE)], ixs, &[&owner], &[0]);
         let after = snap(sc, &rc, taker);
         sc.expect_eq("Trade (ghost): cfg rcLong / rcShort did not move", (after.rc_long, after.rc_short), (before.rc_long, before.rc_short));
         sc.expect("Trade (ghost): cfg bytes unchanged", after.cfg_data == before.cfg_data, String::new());
@@ -122,7 +122,7 @@ fn addon_392_risk_ghost_taker() {
 
         let pfl_ir = Keypair::new();
         let ixs = vec![ix_init_portfolio(core, sc.w.dex, pfl_ir.pubkey(), o2.pubkey()), ix_init_rec(&b2, payer, pfl_ir.pubkey())];
-        expect_ghost_refused(sc, "InitRec: ghost takerPfl is refused (AccountNotRentExempt at InitRec)", &[(&pfl_ir, core, PFL_SIZE)], ixs, &[&o2]);
+        expect_ghost_refused_early(sc, "InitRec: ghost takerPfl is refused (AccountNotRentExempt at InitRec; with a Core that has the #392 fix already at InitPortfolio)", &[(&pfl_ir, core, PFL_SIZE)], ixs, &[&o2], &[0]);
         let rec_ir = derive_taker_rec(&rc2.prog, &rc2.cfg, &pfl_ir.pubkey()).0;
         sc.expect("InitRec (ghost): no record was created for the ghost portfolio", sc.w.svm.get_account(&rec_ir).is_none(), String::new());
     });
