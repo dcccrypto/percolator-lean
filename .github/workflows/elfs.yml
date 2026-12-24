@@ -1,0 +1,25 @@
+name: rw-elfs
+on: { push: { branches: ['ci/rw-elfs-*'] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: more memory
+        run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
+      - name: elan
+        run: curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none; echo "$HOME/.elan/bin" >> $GITHUB_PATH
+      - uses: actions/cache@v4
+        with: { path: .lake, key: "rwelfs-${{ github.sha }}", restore-keys: "rwelfs-" }
+      - name: compile
+        run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -5
+      - name: certify
+        run: |
+          mkdir -p build; S=.lake/packages/lean-svm/.lake/build; export S LEAN_PATH=$S/lib/lean:.lake/build/lib/lean
+          sed -n '/^build [PE]/p' scripts/build-and-test.sh | xargs -P 2 -L 1 bash -c 'o=$(basename $5 .so); "$S/bin/lean-svm" "$@" > build/$o.log 2>&1; r=$?; echo "certify $o exit=$r"; [ $r = 0 ] || { tail -5 build/$o.log; touch build/FAILED; }' _
+          sha256sum build/*.so; ls -l build/*.so; [ ! -e build/FAILED ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: elfs, path: "build/*" }
