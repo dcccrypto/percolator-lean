@@ -83,6 +83,29 @@ await section("OPEN", () => { // an LP position without records (moved away betw
   lands("OP15.lp-position-cleared-by-anybody", w.send([w.refreshIx(p.lpPortfolio), core.clearDeadLeg(w.core, { market: m.key, portfolio: p.lpPortfolio })])); lands("OP16.junior-out-in-winddown", L.take(v, 100n * U)); books("OPEN", w);
 });
 
+const room = (v: Vault) => ltv.lpExitHeadroom({ vault: L.C(v), rcfg: w.cfg(v.p), market: w.M(v.m), lp: w.P(v.p.lpPortfolio), slot: w.now() });
+await section("ROOM", () => { // the client's quote of the way out against the program: the quote lands, one atom more does not
+  /** a vault whose LP holds 200 contracts with no holder record (the position moved on between users), so only the size rules bind */
+  const held = (lambda: bigint, long: boolean, junior: bigint, senior = 0n) => {
+    const v = L.vault({ dials: { ...D, lambdaBps: lambda }, terms: { maxStaleness: 60n } }, junior), { m, p } = v, a = user(50_000n * U), b = user(50_000n * U);
+    if (senior) lands("RM.senior", L.senior(v, senior));
+    lands("RM.open", go(w, p, m, a, long, 200n * U)); lands("RM.move-on", long ? w.p2p(m, b, a, 200n * U) : w.p2p(m, a, b, 200n * U)); lands("RM.sync", sync(w, p, a)); equal("RM.lp-holds", w.units(p.lpPortfolio, m), long ? -200n * U : 200n * U); return v;
+  };
+  const junior = (id: string, v: Vault, code: number) => { const q = room(v).junior; check(`${id}.something-may-leave`, q > 0n, fx(q)); refused(`${id}.one-atom-more`, L.take(v, q + 1n), code); lands(`${id}.the-quote`, L.take(v, q)); };
+  for (const lambda of [10_000n, 30_000n, 100_000n]) for (const long of [true, false]) junior(`RM1.lock-${lambda}-${long ? "long" : "short"}`, held(lambda, long, 20_000n * U), E.oiLock);
+  { const v = held(100_000n, true, 20_000n * U); w.price(v.m, 108n * U); junior("RM2.lock-after-a-loss-not-yet-booked", v, E.oiLock); } // the LP is short: a rise is its loss
+  junior("RM3.floor-and-margin", held(30_000n, true, 5000n * U, 10_000n * U), LE.juniorCover);
+  { const v = L.vault({ dials: D }, 5000n * U); lands("RM4.senior", L.senior(v, 1000n * U)); junior("RM4.smallest-junior", v, LE.minJunior); }
+  { const v = L.vault({ dials: D }, 5000n * U), r = room(v); check("RM5.flat-all-of-it", r.junior === L.V(v) && r.redeem === L.V(v), `${fx(r.junior)} ${fx(r.redeem)}`); lands("RM5.the-quote", L.take(v, r.junior)); }
+  { // a redemption: the lock, not the floor, is what stops it
+    const v = held(100_000n, true, 5000n * U, 10_000n * U), q = room(v).redeem; check("RM6.lock-binds", q > 0n && q < 10_000n * U - 1000n, fx(q));
+    lands("RM6.request-one-more", L.request(v, q + 1n)); w.wait(150n); w.tick(v.m); refused("RM6.one-atom-more", L.exec(v), E.oiLock); lands("RM6.cancel", L.cancel(v));
+    lands("RM6.request-the-quote", L.request(v, q)); w.wait(150n); w.tick(v.m); equal("RM6.same-quote", room(v).redeem, q); lands("RM6.the-quote", L.exec(v)); }
+  { const v = held(10_000n, true, 20_000n * U); w.wait(61n); const r = room(v); check("RM7.old-price", r.junior === 0n && r.redeem === 0n, `${fx(r.junior)} ${fx(r.redeem)}`); refused("RM7.junior", L.take(v, U), 106); }
+  { const v = L.vault({ dials: D }, 5000n * U), h = user(1000n * U); lands("RM8.open", go(w, v.p, v.m, h, true, U)); const r = room(v); check("RM8.record-open", r.junior === 0n && r.redeem === 0n); refused("RM8.junior", L.take(v, 1n), LE.rcRecordsOpen); }
+  books("ROOM", w);
+});
+
 await section("LOCK", () => { // records: one atom is enough; final or closed markets release it (RL, DUST, RX, RS, RR, RF)
   const mk = () => L.vault({ dials: D, terms: { maxStaleness: 60n } }, 20_000n * U);
   { const v = mk(), { m, p } = v, h = user(1000n * U), o = user(1000n * U); lands("LK0.senior", L.senior(v, 100n * U)); lands("LK1.one-atom", go(w, p, m, h, true, 1n)); for (const q of [1n, U]) refused(`LK2.junior-${q}`, L.take(v, q), LE.rcRecordsOpen); lands("LK3.request", L.request(v, U)); w.wait(150n); w.tick(m); refused("LK4.senior", L.exec(v), LE.rcRecordsOpen);
