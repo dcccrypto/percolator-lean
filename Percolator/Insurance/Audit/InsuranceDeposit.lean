@@ -9,7 +9,13 @@ money is repaid, which happens when losing portfolios are refreshed. Anybody can
 WARNING: a pool can name any program as Core, and this promise cannot tell a real one from a false one. Look at
 `percolatorProg` and at the market's insurance or buffer key before you pay in.
 
-Data after the first 17 bytes is ignored. -/
+WARNING: a pool whose share is worth less than a thousandth of a unit takes no deposit (`total / 1000 ≤ cash`). Only a
+buffer pool that paid large losses gets there: an insurance pool's share never loses value while its market is not
+resolved (`ShareValue`, 1). It takes deposits again when holders forfeit their worthless shares (`Forfeit`), or somebody
+pays the market's buffer directly (Core's `DepositBuffer`; that money goes to the holders).
+
+Data after the first 17 bytes is ignored.
+-/
 
 namespace Percolator.Insurance.Audit
 open LeanSVM LeanSVM.Verify Percolator.InsuranceModule
@@ -64,10 +70,11 @@ def MarketTakesMoney : Prop :=
   (d.pool.before.poolKind = 0 → d.mkt.before.insFronted = 0)
 
 /-- Who may deposit, and when. You get at least one share, and at least the least that you named. The new totals fit in
-    64 bits. (A pool whose cash is all gone, but not its shares, takes no deposit: `minted` is 0 then.) -/
+    64 bits. A share is not worth less than a thousandth of a unit. (A pool whose cash is all gone, but not its shares,
+    takes no deposit: `minted` is 0 then.) -/
 def Allowed : Prop :=
   d.WellFormed ∧ d.MarketTakesMoney ∧ 0 < d.minted ∧ d.least ≤ d.minted ∧ d.newTotal < 2 ^ 64 ∧
-  d.receipt.before.shares.toNat + d.minted < 2 ^ 64
+  d.receipt.before.shares.toNat + d.minted < 2 ^ 64 ∧ d.total / 1000 ≤ d.cash
 
 /-- What Core is asked: the accounts (writable, signer) and the data. Only the owner signs. -/
 def asked : List (Pubkey × Bool × Bool) :=
@@ -152,8 +159,15 @@ def Deposit.SomeCallSucceeds : Prop :=
   (∃ d : Deposit, d.ok ∧ d.pool.before.poolKind = 0 ∧ d.total ≠ 0 ∧ d.InUse) ∧
   (∃ d : Deposit, d.ok ∧ d.pool.before.poolKind = 1 ∧ d.total = 0 ∧ d.FirstUse) ∧
   ∀ kind, ∃ d : Deposit, d.ok ∧ d.kind = kind ∧ d.CoreIsDeployed
+/-- 9. A pool that losses have closed opens again. There is a buffer pool that refuses a deposit although all else is in
+    order, in which a holder forfeits their worthless shares, and which then takes it. (`shut` and `again` are the same
+    deposit before and after.) -/
+def Deposit.OpensAgain : Prop := ∃ (f : Forfeit) (shut again : Deposit), f.ok ∧
+  shut.pool.before = f.pool.before ∧ shut.mkt.before = f.mkt.before ∧
+  shut.WellFormed ∧ shut.MarketTakesMoney ∧ 0 < shut.minted ∧ ¬ shut.ok ∧
+  again.pool.before = f.pool.after ∧ again.mkt.before = f.mkt.before ∧ again.ok
+
 def Deposit.Promises : Prop :=
   OnlyAndAlwaysIfAllowed ∧ AsksCoreForPayment ∧ PoolHasMore ∧ ReceiptHasMore ∧ OnlyRoundingIsLost ∧
-  NothingElseOfOurs ∧
-  TheMoneyArrives ∧ SomeCallSucceeds
+  NothingElseOfOurs ∧ TheMoneyArrives ∧ SomeCallSucceeds ∧ OpensAgain
 end Percolator.Insurance.Audit

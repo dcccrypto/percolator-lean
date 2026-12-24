@@ -2,6 +2,7 @@ import Percolator.Core.Proofs.PotPayoutExample
 import Percolator.Core.Proofs.RealCall
 import Percolator.Insurance.Proofs.DepositArrives
 import Percolator.Insurance.Proofs.DepositExamples
+import Percolator.Insurance.Proofs.ReopenExample
 
 /-!
 # Percolator.Insurance.Proofs.DepositRealCore
@@ -220,7 +221,7 @@ theorem allowed (kind : PoolKind) : (attempt kind).Allowed := by
     intro used
     exact ⟨⟨rfl, by decide +kernel, by decide +kernel, .head _, by decide +kernel, .inr used, by decide +kernel,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
-      by decide +kernel, by decide +kernel⟩
+      by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem accepts (kind : PoolKind) : (attempt kind).CoreAccepts := by
   have request_ : (attempt kind).request = request kind := by
@@ -257,7 +258,7 @@ theorem someCallSucceeds : Deposit.SomeCallSucceeds := ⟨stand_in.1, stand_in.2
 theorem deposit_promises : Deposit.Promises :=
   ⟨DepositPromises.only_and_always, DepositPromises.asks, DepositPromises.pool_has_more,
     DepositPromises.receipt_has_more, DepositPromises.only_rounding, DepositPromises.others, moneyArrives,
-    someCallSucceeds⟩
+    someCallSucceeds, ReopenExample.opensAgain⟩
 
 end Percolator.Insurance.Proofs.DepositRealCore
 

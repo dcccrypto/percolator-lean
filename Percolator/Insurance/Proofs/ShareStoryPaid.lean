@@ -138,7 +138,7 @@ theorem pay_allowed (kind : PoolKind) : (pay kind).Allowed := by
     intro fresh once
     exact ⟨⟨rfl, by decide +kernel, once, .head _, by decide +kernel, .inl fresh, by decide +kernel,
       ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩, by decide +kernel, by decide +kernel, by decide +kernel,
-      by decide +kernel, by decide +kernel⟩
+      by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 theorem turn_shared (kind : PoolKind) : Turns (unpaid kind) (shared kind)
     [((poolIn (unpaid kind) kind).at_ (poolKey kind), (poolIn (shared kind) kind).at_ (poolKey kind)),

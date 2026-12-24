@@ -78,7 +78,8 @@ open Deposit LeanSVM.Verify.Query in
            ownerKey := ← readKey owner }
 
 open LeanSVM.Verify.Query in
-/-- The first deposit locks `DEAD_INS_SHARES`. Later ones mint `floor (amount * total / nav)`. -/
+/-- The first deposit locks `DEAD_INS_SHARES`. Later ones mint `floor (amount * total / nav)`, and are refused while
+    a share is worth less than one `DEAD_INS_SHARES`th of a unit. -/
 @[inline] def depositPrice (a : DepositRead) (_slot : UInt64) : Scalar DepositPlan := do
   let minted ← Scalar.ite (a.total == 0)
     (do
@@ -86,6 +87,8 @@ open LeanSVM.Verify.Query in
       return a.amount - DEAD_INS_SHARES)
     (do
       Scalar.require (a.nav > 0) IErr.poolWipedOut
+      -- losses left a share worth almost nothing: new money would get so many shares that they overflow
+      Scalar.require (a.total / DEAD_INS_SHARES <= a.nav) IErr.poolWipedOut
       Scalar.mulDiv a.amount a.total a.nav)
   Scalar.require (minted > 0) PErr.invalidParams
   Scalar.require (minted >= a.minShares) IErr.minSharesNotMet
