@@ -3,12 +3,11 @@
  * It takes over the behaviour rows of ../feedrelay-e2e.ts, -guards-, -identity-, -longrun- and the #392 rows. Names of rows follow those files.
  */
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
-import { RelayWorld, Relay, Source, ADAPTER_SIZE } from "./relayworld.js";
-import { ACTIVE, WINDDOWN, RESOLVED, LEG, MARKET_SIZE, MKT, PREM_ZERO, U, World, alias, check, events, finish, le, num, packFunding, r, w, withKey } from "./world.js";
-import { RERR, OERR, RELAY_CFG_SIZE, FEED_SIZE, ROOT_SIZE, deriveRelayPda, parseFeed, parseRelayCfg, parseRelayRoot, registerSource, retireSource, initRelay, programDataOf } from "../../client/feedrelay.js";
+import { RelayWorld, Source, ADAPTER_SIZE } from "./relayworld.js";
+import { WINDDOWN, PREM_ZERO, U, alias, check, events, finish, le, packFunding, r, w, withKey } from "./world.js";
+import { RERR, OERR, RELAY_CFG_SIZE, FEED_SIZE, ROOT_SIZE, deriveRelayPda, parseFeed, parseRelayRoot, registerSource, retireSource, initRelay } from "../../client/feedrelay.js";
 import { crank as mirror, FUND_DEN } from "../feedrelay-crankmath-mirror.js";
 
-const E = { data: 2 }; void E;
 const ALIASED = Number(process.env.ALIASED ?? 0) || null;   // any refusal by a program unless given
 const P100 = 100_000_000n, FUNDING = packFunding({ max: 100n });
 const uniq = (n: number) => new PublicKey(Buffer.alloc(32, n));
@@ -56,9 +55,8 @@ const uniq = (n: number) => new PublicKey(Buffer.alloc(32, n));
     const fake = Keypair.generate().publicKey; W.set(fake, W.data(W.root), W.core); W.refused("ID6.fake-root-refused", withKey(good(), 5, fake), [c, f], RERR.badRoot); }
   for (let i = 1; i < 6; i++) W.refused(`GD.dup-init-${i}`, alias(good(), i, i - 1), [c, f], ALIASED);
   // #392: a record without lamports is gone after the transaction
-  { const g = Keypair.generate(), at = (k: PublicKey, size: number) => [W.createIx(k, W.relay, size), new TransactionInstruction({ programId: W.relay, keys: [], data: Buffer.alloc(0) })][0];
-    void at; const zero = (k: Keypair, size: number) => [SystemProgram.allocate({ accountPubkey: k.publicKey, space: size }), SystemProgram.assign({ accountPubkey: k.publicKey, programId: W.relay })];
-    W.refused("392.cfg-without-lamports", [...zero(g, RELAY_CFG_SIZE), W.relayIx(g.publicKey, f.publicKey, A, { mode: 0 })], [g, f], 15 as any === 0 ? 0 : null, "a cfg with 0 lamports");
+  { const g = Keypair.generate(), zero = (k: Keypair, size: number) => [SystemProgram.allocate({ accountPubkey: k.publicKey, space: size }), SystemProgram.assign({ accountPubkey: k.publicKey, programId: W.relay })];
+    W.refused("392.cfg-without-lamports", [...zero(g, RELAY_CFG_SIZE), W.relayIx(g.publicKey, f.publicKey, A, { mode: 0 })], [g, f], null, "a cfg with 0 lamports");
     W.refused("392.feed-without-lamports", [...zero(g, FEED_SIZE), W.relayIx(c.publicKey, g.publicKey, A, { mode: 0 })], [c, g], null, "a FEED with 0 lamports"); }
   W.must(good(), [c, f]); const x = { cfg: c.publicKey, feed: f.publicKey, src: A }, cfg = W.cfg(x);
   check("F2.init", cfg.version === 3 && cfg.mode === 0 && cfg.feed.equals(f.publicKey) && cfg.sourceAccount.equals(A.key) && cfg.sourceOwner.equals(W.pythOwner) && cfg.guardian.equals(W.guardian.publicKey) && cfg.rootIdx === A.idx);
@@ -189,11 +187,10 @@ const kRow = (k: Run) => {
   // a crank in the same slot never moves it again, and never fails (so it can be bundled)
   const again = W.must([W.crankIx(x), W.crankIx(x)]); check("FR-HOLD1.held-crank-bundled", again.ok && W.cfg(x).crankCount > 0n);
   // ---- halt, silence, wind-down: the crank is a hold, the close works, the market ends and pays ----
-  W.must(W.haltIx(x.cfg, true), [W.guardian]); W.wait(601); W.post(S, P100);
+  W.must(W.haltIx(x.cfg, true), [W.guardian]); const old = W.of(M, "lastOracleSlot"); W.wait(old + 600n - W.slot); W.post(S, P100);
   W.refused("FR-H2.crank-refused-while-halted", W.crankIx(x), [], RERR.halted);
-  W.refused("FR-H2.open-refused-stale", W.tradeIx(M, a, b, U), [a.kp, b.kp], null);
   W.refused("FR-H2.wind-down-not-yet", W.windDownIx(M), [], null);
-  W.wait(1_600_000); W.must(W.windDownIx(M)); check("FR-H2.wind-down-permissionless", W.of(M, "status") === BigInt(WINDDOWN));
+  W.wait(1); W.refused("FR-H2.open-refused-stale", W.tradeIx(M, a, b, U), [a.kp, b.kp], null); W.must(W.windDownIx(M)); check("FR-H2.wind-down-permissionless", W.of(M, "status") === BigInt(WINDDOWN));
   W.must(W.haltIx(x.cfg, false), [W.guardian]); W.post(S, P100); const before = W.data(M);
   const e = events(W.must(W.crankIx(x)).logs).find((v) => v[0] === 127n); check("FR-NA1.winddown-crank-holds", !!e && e[1] === 0n && e[4] === 1n && W.data(M).equals(before));
   W.trade(M, b, a, U, 0n, true); check("FR-NA1.winddown-close-works", W.leg(a.pfl, M) < 0 && W.conserved());
@@ -206,6 +203,4 @@ const kRow = (k: Run) => {
   check("T1.mark-below-one-full-step-per-slot", m > P100 && m <= cap, `${m} <= ${cap}`);
   W.refresh(a); W.refresh(b); check("T1.money-kept", W.conserved());
 }
-void ACTIVE; void RESOLVED; void LEG; void MARKET_SIZE; void MKT; void World; void num; void parseRelayCfg; void programDataOf;
-type _ = Relay;
 finish("feedrelay");
