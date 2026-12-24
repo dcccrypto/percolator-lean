@@ -1,0 +1,35 @@
+{
+ "rev": "efc5fb4",
+ "code": {
+  "percolator": {
+   "len": 114528,
+   "sha256": "fd9db8c63d8214c68efbeb9ab075af6703a406ba996c17badff74a5b386b9516",
+   "since": "efc5fb4"
+  },
+  "oracle_adapter": {
+   "len": 27728,
+   "sha256": "3d0acdfbea0b1bf4a8f2da5174eced5e23540a73b822a7a6ef387208a705afd9",
+   "since": "efc5fb4"
+  },
+  "reward_module": {
+   "len": 38448,
+   "sha256": "02d536f010946e5459e013f019c017ce9d6feeedc5c049d375aa5068fee8ddb2",
+   "since": "efc5fb4"
+  },
+  "insurance_module": {
+   "len": 28112,
+   "sha256": "44cb24e7cdbf745e4bbe122c37ececf4c3fe41ad632b106c4b6af5bb799750b9",
+   "since": "efc5fb4"
+  },
+  "oracle_amm_matcher": {
+   "len": 35600,
+   "sha256": "406f95eeba75e8d5ec4a7a3119bb371cd283a510f203c31570a796db69e23ce6",
+   "since": "efc5fb4"
+  },
+  "percolator_vault": {
+   "len": 63456,
+   "sha256": "84040ad304aa09b585628d507ac0ec3d2c738322bc623a08c9c3c3589cf0fd00",
+   "since": "efc5fb4"
+  }
+ }
+}

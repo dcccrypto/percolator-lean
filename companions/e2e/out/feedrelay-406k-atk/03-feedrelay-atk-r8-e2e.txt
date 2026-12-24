@@ -1,10 +1,10 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-feedrelay e2e: RPC http://127.0.0.1:19821 core 6gYRKNpCxLT6xuiG9JuhDdmNmiKjXUHcsVeQeTkbetTW dex HX82zj6o4jsNigr4nyQBf9eacSSEkfFty6ShNC4N3xry adapter 6CFaJyv6Z5LUdSs4o8xsUu3NCTuEFuh7QZFjbum4eLR7 relay 9PSCxfN6rJva8icZsxvU5HpPLcHCkXk9q1fpcDgVZwQJ
-ok   C0.core-hash: on-chain Core programdata sha256(114136 B) bad1b7b1a9904ba5… == certified bad1b7b1a9904ba5… (pins file, Core c257d05); tail zero true
-ok   C0.relay-elf-hash: relay ELF under test sha256 12089dc48256aef8228b8819aa87686e2a2f22a571ca5d73083a8a1e68f53f30 (53176 B, /Users/khubair/leanmig/lanes/fix406-1223/scratch/r4-rel3/feed_relay-rel3.so); on-chain programdata ==
+feedrelay e2e: RPC http://127.0.0.1:19821 core 9QsBT1AHREcwxMzymuvRvZzsL7bVJz2AHzAm6eb7UR8m dex CuSeRsTYySVfaAvqRkBUqi5VfDSByz6Tyxv9KAtKjEyT adapter 4SufxjoWqxpdzjz8cUdr4FToCjqvnzzTfbxDqnbREFai relay 5jKZ5qX3sgcfCPuftrYu7aNoQrH1XehuvmnQpNb7UUUM
+ok   C0.core-hash: on-chain Core programdata sha256(114528 B) fd9db8c63d8214c6… == certified fd9db8c63d8214c6… (pins file, Core efc5fb4); tail zero true
+ok   C0.relay-elf-hash: relay ELF under test sha256 72bcd314d328f25c24060591fde8f9b270e994919a99620e481ae51dc03494c3 (54096 B, /Users/khubair/leanmig/lanes/fix406-1223/scratch/r4-rel5/feed_relay-rel5.so); on-chain programdata ==
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
 ok   ID0.init-root-not-upgrade-authority: a stranger signs InitRoot as 'authority' (would make the stranger the registrar of every source): refused with 980 (want 980)
-ok   ID0.init-root: InitRoot by the upgrade authority landed: root D8FcrEUF6LZ3WTmibtDkjfuDX6rVx8pgPsq79ZByAHR3 owner 9PSCxfN6…, registrar / push program / per-type owners pinned, 0 entries
+ok   ID0.init-root: InitRoot by the upgrade authority landed: root DXvwbaQ8tuKgSYJrbwBaWiDXSNbmnVmqYVW8AE1UeMbf owner 5jKZ5qX3…, registrar / push program / per-type owners pinned, 0 entries
 ok   ID0.init-root-twice: a second InitRoot (root is final): refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
 ok   F1.bad-source-type: sourceType 4 is not an oracle type (1 Pyth, 2 Chainlink, 3 Switchboard): refused with 963 (want 963)
@@ -13,7 +13,7 @@ ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
 ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 2: Provided owner is not allowed: 7 log messages:
 P (want any)
-ok   F2.init: cfg 48hgzQ96VJv3M7jQDXuHkynRFUt5D4795QtNofSgLAJb feed H7qcEXfGGW9AvfF1gPi8okaYPfwiUmnhfM2M2VZMBGQs: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
+ok   F2.init: cfg 7m1QvjMsUhxhbvgxoRSGJixQ4dbNRvhBxGgFz6oYHHdw feed SXCf34FwHveqkUp7kVHC9DVgzaZEp1PQVVj7e2EE6cG: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
 ok   F2.reinit-refused: second InitRelay refused; cfg unchanged
 ok   ID1.register-not-registrar: a stranger registers a fresh, valid push-oracle source: refused with 974 (want 974)
 ok   ID2.pyth-keypair-not-registrable: RegisterSource of a Pyth account that is not the push-oracle PDA of its feed id: refused with 979 (want 979)
@@ -34,10 +34,10 @@ ok   ID5.retire: registrar retired entry 1 (Pyth): landed
 ok   ID5.push-after-retire: Push on a retired source: refused with 977 (want 977)
 ok   ID5.re-register-refused: registering the retired account again (retirement is final): refused with 975 (want 975)
 ok   ID6.fake-root-refused: Push with a client-made program-owned account as the root: refused with 975 (want 975)
-ok   F3.adapter-pins-our-feed: adapter 3aC6SRJDtp4eSMP7SCQMSYE8tcbNbTKZgzpkv5fHin8j: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
+ok   F3.adapter-pins-our-feed: adapter 3F2GKFMB6gpaKA6CeE71gNF9FSSgrubXDWYapNfrcPw1: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
 ok   F3.crank-before-push: adapter crank on a FEED nobody has pushed yet: refused with 300 (want any)
-ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 207; pushCount 1
-ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 208
+ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 243; pushCount 1
+ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 244
 ok   P3.wrong-source-account: Push with a different Pyth account (price 150): Toly's parseOracleFeed pins the account key: refused with 302 (want 302)
 ok   P3.wrong-feed-account: Push writing another relay's FEED through this cfg: refused with 966 (want 966)
 ok   P3.init-wrong-feed-id: InitRelay pinning the BTC feed id on an account that carries the ETH feed id: refused with 305 (want 305)
@@ -65,7 +65,7 @@ ok   U2.unhalt-resumes-oracle: unhalt after 27 stale slots (< maxStaleness 300):
 ok   U3.open-after-unhalt: open trade after unhalt landed: OI 11000000
 ok   U4.conservation-end: SPL 3685000000 == V 3685000000 == C+I+R+F+B 3685000000
 ok   ATK-SS1.same-slot-crank-not-held: [crank, crank] in one tx on a +3% step: succeeded; crankCount 1 -> 2 (want: second crank HELD, tx succeeds)
-ATK-SS2 detail: #0: keeper ok@346, user ok, OI 10000000->11000000 | #1: keeper ok@350, user ok, OI 11000000->12000000 | #2: keeper ok@354, user ok, OI 12000000->13000000 | #3: keeper ok@358, user ok, OI 13000000->14000000 | #4: keeper ok@362, user ok, OI 14000000->15000000 | #5: keeper ok@366, user ok, OI 15000000->16000000 | #6: keeper ok@370, user ok, OI 16000000->17000000 | #7: keeper ok@374, user ok, OI 17000000->18000000 | #8: keeper ok@378, user ok, OI 18000000->19000000 | #9: keeper ok@382, user ok, OI 19000000->20000000 | #10: keeper ok@386, user ok, OI 20000000->21000000 | #11: keeper ok@390, user ok, OI 21000000->22000000
+ATK-SS2 detail: #0: keeper ok@383, user ok, OI 10000000->11000000 | #1: keeper ok@388, user ok, OI 11000000->12000000 | #2: keeper ok@392, user ok, OI 12000000->13000000 | #3: keeper ok@396, user ok, OI 13000000->14000000 | #4: keeper ok@401, user ok, OI 14000000->15000000 | #5: keeper ok@405, user ok, OI 15000000->16000000 | #6: keeper ok@409, user ok, OI 16000000->17000000 | #7: keeper ok@413, user ok, OI 17000000->18000000 | #8: keeper ok@417, user ok, OI 18000000->19000000 | #9: keeper ok@421, user ok, OI 19000000->20000000 | #10: keeper ok@425, user ok, OI 20000000->21000000 | #11: keeper ok@429, user ok, OI 21000000->22000000
 ok   ATK-SS2.bundled-user-tx-survives: 12 rounds keeper [crank] || user [crank, open]: user failed with Core 126 (same slot) 0x, user ok 12x, other 0x (want: 0 failures)
 
 ATTACKER E2E: 62 ok / 0 failed

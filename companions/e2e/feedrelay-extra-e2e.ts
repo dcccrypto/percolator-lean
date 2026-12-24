@@ -103,7 +103,7 @@ function deployNoop(): { id: PublicKey; err: string } {
 type XRow = { id: string; why: string; targets: string[]; want: "crank" | "hold" | "fail"; cfg?: Partial<Cfg>; mkt?: Partial<Omit<Mkt, "lastSlot">>;
   rawP?: bigint; conf?: bigint; dt?: bigint; travel?: boolean };
 const BASE_CFG: Cfg = { alpha: 0n, maxDev: 0n, ewma: 0n, tag: 0n, mult: 10_000n, minFundDt: 1n, crankCount: 0n, cumFund: 0n, carry: 0n, carrySign: 0 };
-const BASE_MKT: Omit<Mkt, "lastSlot"> = { markPrice: 100_000_000n, oiL: 1_000_000n, oiS: 1_000_000n, rL: 100_000_000n, rS: 100_000_000n, maxMove: 50n,
+const BASE_MKT: Omit<Mkt, "lastSlot"> = { markPrice: 100_000_000n, oiL: 1_000_000n, oiS: 1_000_000n, rL: 1_000_000n, rS: 1_000_000n, maxMove: 50n,
   fundingCfg: 0n, prem: PZ, maxStal: 600n };
 const FUND1 = packFunding({ maxFundBps: 1n }), FUND = packFunding({ maxFundBps: 1000n });
 const MAX_CONF_BPS = 50n;

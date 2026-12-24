@@ -17,6 +17,15 @@ const CARRY_MAX = (m?: string) => (m === "L1608CST1" ? 0x8000001n : 0x8000000n) 
 /** unitsCeil: price units that hold `k` K units */
 export const unitsCeil = (k: bigint) => k / K_SCALE + (k % K_SCALE === 0n ? 0n : 1n);
 
+/** OracleAdapter.wholeFunding: on a side cut by a bankruptcy (raw > oi) only a whole number of K units per raw unit is sent (receiver rounded first, then payer) */
+export function wholeFunding(sign: number, f: bigint, mk: Mkt): bigint {
+  const { oiL, oiS, rL, rS } = mk;
+  if (f === 0n || (rL <= oiL && rS <= oiS)) return f;
+  const [oiP, rP, oiR, rR] = sign === 0 ? [oiL, rL, oiS, rS] : [oiS, rS, oiL, rL];
+  const got = rR <= oiR || oiR === 0n ? f : mulDivCeil(mulDiv(oiR, f, rR), rR, oiR);
+  return rP <= oiP || oiP === 0n ? got : mulDiv(mulDiv(oiP, got, rP), rP, oiP);
+}
+
 /** an arithmetic failure inside the program (mulDiv quotient overflow, checkedAdd64): the transaction fails */
 export class ArithFail extends Error {}
 export function mulDiv(a: bigint, b: bigint, d: bigint): bigint {
@@ -223,7 +232,7 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
     const rem = ((m === "L2581IFT1" ? true : m === "L2581CMP1" ? maxAllowed > diff : maxAllowed >= diff) ? w(maxAllowed - diff) : 0n) * K_SCALE;
     const mfd = (m === "L2582IFF1" ? false : rem === 0n) ? 0n : pCap;
     const fundCap = (m === "L2583CMP1" ? mfd <= rem : mfd < rem) ? mfd : rem;
-    const [fundK, , carryStore] = fundSplit(oW, oF, fundCap, carryMaxW);
+    const [fundK, , carryStore] = fundSplit(oW, oF, wholeFunding(oDir, oW < fundCap ? oW : fundCap, mk), carryMaxW);
     const carryOut = (m === "L2585IFT1" ? true : active) ? carryStore : 0n;
     const fundSign = (m === "L2586IFF1" ? false : fundK === 0n) ? 0 : oDir;
     const need = (m === "L2592IFT1" ? true : m === "L2592CMP1" ? oW >= cW : oW > cW) ? w(oW - cW) : 0n;

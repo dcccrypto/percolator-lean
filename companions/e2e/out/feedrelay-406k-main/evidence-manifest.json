@@ -19,9 +19,9 @@
  },
  "files": {
   "client/feedrelay.ts": "c7d892401397c58cdb2d06835763cb8301a966f77e67b52605c8207e91fd61ca",
-  "e2e/feedrelay-e2e.ts": "c3ebb47b9d55bddf283600bf248644b62e56ea08c1ff810ed6e93c16ccb3bf2a"
+  "e2e/feedrelay-e2e.ts": "97d5d368f4b3fee269c47b89e5c085e7e15cbfbba0301e0a1b58cc3e6f9501e2"
  },
- "relay_elf": "12089dc48256aef8228b8819aa87686e2a2f22a571ca5d73083a8a1e68f53f30",
+ "relay_elf": "72bcd314d328f25c24060591fde8f9b270e994919a99620e481ae51dc03494c3",
  "test": "e2e/feedrelay-e2e.ts",
  "version": 1
 }

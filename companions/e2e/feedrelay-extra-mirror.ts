@@ -8,7 +8,7 @@
  */
 import {
   mulDiv, mulDivCeil, ewmaBlend, netCarry, fundSplit, pricePlan, nearU, farTrack, gateRefuses, holdHzn, crankStep, coreRefusal, ArithFail,
-  BPS, K_SCALE, unitsCeil, FUND_DEN, PREM_ZERO, HOLD_DIST_BPS, MASK, Cfg, Mkt, Outcome,
+  wholeFunding, BPS, K_SCALE, unitsCeil, FUND_DEN, PREM_ZERO, HOLD_DIST_BPS, MASK, Cfg, Mkt, Outcome,
 } from "./feedrelay-crankmath-mirror.js";
 
 const w = (x: bigint) => ((x % (1n << 64n)) + (1n << 64n)) % (1n << 64n);
@@ -79,7 +79,7 @@ export function crankX(c: Cfg, mk: Mkt, rawP: bigint, conf: bigint, maxConfBps: 
     const np = crankStep(oldP, t2, rawMaxMove, cur, last, isEmpty);
     const diff = np >= oldP ? np - oldP : oldP - np, rem = (maxAllowed >= diff ? maxAllowed - diff : 0n) * K_SCALE;
     const mfd = rem === 0n ? 0n : pCap, fundCap = mfd < rem ? mfd : rem;
-    const [fundK, , carryStore] = fundSplit(oW, oF, fundCap, carryMaxW);
+    const [fundK, , carryStore] = fundSplit(oW, oF, wholeFunding(oDir, oW < fundCap ? oW : fundCap, mk), carryMaxW);
     const carryOut = active ? carryStore : 0n, fundSign = fundK === 0n ? 0 : oDir;
     const need = oW > cW ? oW - cW : 0n, owes = oW !== 0n || oF !== 0n;
     const near = nearU(oldP, target, holdCapP) || farTrack(halved && !isEmpty, trackLim, oldP, target, maxAllowed, maxFull, holdCapP);
