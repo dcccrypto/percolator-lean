@@ -1,0 +1,647 @@
+//! Every attack of council rounds track-programs r5, r6 and r7 on Earn, as one story that runs on the refused build it was found on
+//! (v9, v10, v11: the named expectations FAIL there, `Expect::FailOn`) and on EarnDirect (every expectation holds).
+//! The table is in docs/earn-direct.md.
+mod earn_direct_common;
+use earn_direct_common::*;
+use scenario_harness::addons::earn::*;
+use scenario_harness::addons::earn_direct::*;
+use scenario_harness::core::*;
+use scenario_harness::scenario::{run, Expect, Scenario};
+use scenario_harness::world::*;
+use solana_account::Account;
+use solana_address::Address;
+use solana_instruction::{AccountMeta, Instruction};
+use solana_keypair::Keypair;
+use solana_signer::Signer;
+
+const V9: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v9"];
+const V10: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v10"];
+const V11: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v11"];
+const M: u64 = 1_000_000;
+const S: u8 = CLASS_SENIOR;
+const J: u8 = CLASS_JUNIOR;
+
+/// The program under test: a refused build (its number) or EarnDirect.
+#[allow(clippy::large_enum_variant)]
+enum Earn { Old(EarnStack, u8), New(DirectStack) }
+enum Tk { Old(TicketH), New(DTicket) }
+
+impl Earn {
+    fn make(w: &mut World, v: u8, target: u64, cover: u64, markets: &[MarketId]) -> Earn {
+        if v == 0 {
+            return Earn::New(DirectStack::deploy(w, DirectParams { senior_target_bps: target, junior_min_bps: cover, ..Default::default() }, 0, markets));
+        }
+        let p = InitParams { senior_target_bps: target, junior_min_bps: cover, ..Default::default() };
+        let elf = format!("earn_tranche_v{v}");
+        Earn::Old(EarnStack::deploy_multi(w, &elf, p, 0, 0, markets), v)
+    }
+    fn vref(&self) -> VaultRef {
+        match self {
+            Earn::Old(e, _) => VaultRef { pv: e.pv, vault: e.vault, vault_pfl: e.vault_pfl, vault_auth: e.vault_auth },
+            Earn::New(e) => e.vref(),
+        }
+    }
+    fn receipt(&self) -> Address { match self { Earn::Old(e, _) => e.receipt, Earn::New(e) => e.receipt } }
+    fn pda(&self) -> Address { match self { Earn::Old(e, _) => e.pda, Earn::New(e) => e.pda } }
+    fn amm(&self, w: &mut World, markets: &[MarketId]) -> Amm {
+        let m = match self { Earn::Old(e, _) => e.matcher, Earn::New(e) => e.matcher };
+        Amm::new(w, self.vref().vault_pfl, m, markets)
+    }
+    fn holder(&self, w: &mut World, name: &str, usdc: u64) -> Holder { match self { Earn::Old(e, _) => e.holder(w, name, usdc), Earn::New(e) => e.holder(w, name, usdc) } }
+    fn dep(&mut self, w: &mut World, h: &Holder, cls: u8, a: u64) -> Result<(), Fail> {
+        match self {
+            Earn::Old(e, _) => { e.to_launch_window(w, 1); e.deposit(w, h, cls, a, 0).map(|_| ()) }
+            Earn::New(e) => e.deposit(w, h, cls, a).map(|_| ()),
+        }
+    }
+    fn ask(&self, w: &mut World, h: &Holder, cls: u8, x: u64) -> Tk {
+        match self {
+            Earn::Old(e, _) => Tk::Old(e.request_exit(w, h, cls, x).unwrap_or_else(|f| panic!("request: {f} {:?}", f.logs))),
+            Earn::New(e) => Tk::New(e.request(w, h, cls, x).unwrap_or_else(|f| panic!("request: {f} {:?}", f.logs))),
+        }
+    }
+    fn back(&self, w: &mut World, t: &Tk) -> Result<(), Fail> {
+        match (self, t) { (Earn::Old(e, _), Tk::Old(t)) => e.cancel_exit(w, t).map(|_| ()), (Earn::New(e), Tk::New(t)) => e.cancel(w, t).map(|_| ()), _ => unreachable!() }
+    }
+    /// What `x` shares of a class are worth on the vault's paid capital: what the vault pays a direct holder of the same vault shares.
+    fn worth(&self, w: &World, cls: u8, x: u64) -> u64 {
+        match self {
+            Earn::New(e) => e.m(w).value(cls, x) as u64,
+            Earn::Old(e, _) => {
+                let s = e.snap(w);
+                let (v, n) = if cls == S { (s.senior_value(), s.cfg.senior_shares) } else { (s.junior_value(), s.cfg.junior_shares) };
+                (v as u128 * x as u128 / n as u128) as u64
+            }
+        }
+    }
+    fn junior_value(&self, w: &World) -> u64 { match self { Earn::Old(e, _) => e.snap(w).junior_value(), Earn::New(e) => e.m(w).jv() as u64 } }
+    fn delay(&self, w: &World) -> u64 { w.read_u64(&self.vref().vault, PV_WITHDRAW_DELAY) }
+    /// The owner's way out, start to finish: wait what has to be waited for, prices fresh, the owner signs. What the wallet gained.
+    fn cash(&self, w: &mut World, t: &Tk, min: u64, amm: &Amm) -> Result<u64, Fail> {
+        match (self, t) {
+            (Earn::New(e), Tk::New(t)) => {
+                e.to_ripe(w, t);
+                amm.fresh(w);
+                let tail = amm.tail(w);
+                e.exit(w, t, 0, min, &tail)
+            }
+            (Earn::Old(e, v), Tk::Old(t)) => {
+                let before = w.wallet_usdc(t.holder.u);
+                if *v >= 10 && self.delay(w) == 0 {
+                    e.to_ripe(w, t);
+                } else {
+                    w.warp(1);
+                    self.launch(w, amm)?;
+                    e.to_unlock(w);
+                }
+                amm.fresh(w);
+                let mut ix = e.complete_ix(w, t, true, None);
+                ix.accounts.extend(amm.tail(w).into_iter().map(ro));
+                if min > 0 {
+                    ix.data = [vec![4u8], 0u64.to_le_bytes().to_vec(), min.to_le_bytes().to_vec()].concat();
+                }
+                w.send_users(&[ix], &[t.holder.u])?;
+                Ok(w.wallet_usdc(t.holder.u) - before)
+            }
+            _ => unreachable!(),
+        }
+    }
+    /// Old builds only: `[Sync(spot), LaunchBatch]`.
+    fn launch(&self, w: &mut World, amm: &Amm) -> Result<(), Fail> {
+        let Earn::Old(e, _) = self else { unreachable!() };
+        e.to_launch_window(w, 2);
+        amm.fresh(w);
+        let (sy, open) = (self.old_sync(w, amm), amm.open(w));
+        let mut rt = pv_request_tail(e.vault, e.receipt, e.pda, e.vault_pfl, w.core);
+        rt.extend(open.into_iter().map(ro));
+        w.send_as(&[sy, ix_launch_batch(e.tp, e.cfg, e.s_mint, e.j_mint, e.pv, rt)], &[]).map(|_| ())
+    }
+    fn old_sync(&self, w: &World, amm: &Amm) -> Instruction {
+        let Earn::Old(e, _) = self else { unreachable!() };
+        ix_sync(e.tp, e.cfg, e.s_mint, e.j_mint, e.vault, e.receipt, e.vault_pfl, w.core, true, &amm.tail(w))
+    }
+}
+fn all(w: &World, h: &Holder, cls: u8) -> u64 { w.tok_balance(&h.tok_of(cls)) }
+/// Paid in full: at most the price of a vault share and an atom under the value (here far below 1 / 10_000).
+fn full(got: &Result<u64, Fail>, worth: u64) -> bool { matches!(got, Ok(g) if *g + worth / 10_000 >= worth && *g <= worth) }
+fn market(sc: &mut Scenario) -> MarketId { sc.w.market(MarketParams::default()) }
+/// `u` is long against the vault, the price falls to `pct` percent and only the vault's side is refreshed: the vault has profit nobody has paid.
+fn loser(sc: &mut Scenario, amm: &Amm, m: MarketId, u: UserId, q: u64, pct: u64) {
+    amm.fresh(&mut sc.w);
+    amm.take(&mut sc.w, m, u, 0, true, q).unwrap_or_else(|f| panic!("take: {f} {:?}", f.logs));
+    let p = sc.w.mkt_u64(m, MKT_MARK_PRICE);
+    sc.w.set_price(m, p * pct / 100);
+    amm.fresh(&mut sc.w);
+}
+/// `u` is liquidated; what its margin did not cover the vault is never paid.
+fn liquidate(sc: &mut Scenario, amm: &Amm, m: MarketId, u: UserId, keeper: UserId, q: u64) {
+    let ix = ix_liquidate(sc.w.core, sc.w.dex, sc.w.mkt(m), sc.w.users[u.0].pfl, sc.w.users[keeper.0].tok, sc.w.mint, sc.w.vault, 0, q, None);
+    sc.w.send_as(&[ix], &[]).unwrap_or_else(|f| panic!("liquidate: {f}"));
+    amm.refresh_vault(&mut sc.w);
+}
+
+// ---- r5-1 ----------------------------------------------------------------------------------------------------------------------------
+/// A trader goes bankrupt against the vault, so some of its profit is never paid. v9 waited for that profit before every exit (1114) and gave
+/// the junior no way back (1108), while a direct holder of the same vault was paid at once.
+fn unpaid_forever(sc: &mut Scenario, v: u8) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 3000, 1000, &[m]);
+    let (jane, sam) = (e.holder(&mut sc.w, "jane", 1_000), e.holder(&mut sc.w, "sam", 1_000));
+    e.dep(&mut sc.w, &jane, J, 200 * M).unwrap();
+    e.dep(&mut sc.w, &sam, S, 100 * M).unwrap();
+    let lp = DirectLp::new(&mut sc.w, e.vref(), "direct", 1_000);
+    lp.deposit(&mut sc.w, 50 * M, &[]).unwrap();
+    let amm = e.amm(&mut sc.w, &[m]);
+    let (x, y) = (all(&sc.w, &sam, S), all(&sc.w, &jane, J) / 4);
+    let (ts, tj) = (e.ask(&mut sc.w, &sam, S, x), e.ask(&mut sc.w, &jane, J, y));
+    let (mal, keeper) = (sc.w.user("mal", 1_000), sc.w.user("keeper", 1_000));
+    sc.w.deposit(mal, 6).unwrap();
+    sc.w.deposit(keeper, 500).unwrap();
+    loser(sc, &amm, m, mal, POS_SCALE, 90);
+    liquidate(sc, &amm, m, mal, keeper, POS_SCALE);
+    sc.w.warp(10_000);
+    amm.fresh(&mut sc.w);
+    let left = unpaid(&sc.w, &e.vref().vault_pfl);
+    sc.expect("setup: the vault has profit that stays unpaid", left > 0, format!("{left}"));
+    let tail = amm.tail(&sc.w);
+    let r = lp.withdraw(&mut sc.w, 25 * M, &tail);
+    sc.expect("a direct holder is paid", r.is_ok(), why(&r));
+    let worth = e.worth(&sc.w, S, x);
+    let r = e.cash(&mut sc.w, &ts, 0, &amm);
+    sc.expect("the senior is paid in full", full(&r, worth), format!("{r:?} of {worth}"));
+    let r = e.back(&mut sc.w, &tj);
+    sc.expect("the junior can take the ticket back", r.is_ok(), why(&r));
+}
+#[test]
+fn r5_1_unpaid_profit_v9_freezes() {
+    run("ed-r5-1-v9", file!(), Expect::FailOn(&["the senior is paid in full", "the junior can take the ticket back"]), V9, |sc| unpaid_forever(sc, 9));
+}
+#[test]
+fn r5_1_unpaid_profit_new() { run("ed-r5-1-new", file!(), Expect::Pass, NEW, |sc| unpaid_forever(sc, 0)); }
+
+// ---- r5-2 ----------------------------------------------------------------------------------------------------------------------------
+/// Fifty tickets of one junior share each beside a large one, and a dip that only lets a part of the juniors go. v9 rounded each ticket
+/// twice: the dust tickets were paid from the large one and got their shares back as well.
+fn dust_tickets(sc: &mut Scenario, v: u8) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 1000, 100, &[m]);
+    let (jane, sam, mal) = (e.holder(&mut sc.w, "jane", 5_000), e.holder(&mut sc.w, "sam", 5_000), e.holder(&mut sc.w, "mal", 5_000));
+    let cp = sc.w.user("cp", 50_000);
+    sc.w.deposit(cp, 10_000).unwrap();
+    e.dep(&mut sc.w, &jane, J, 19 * M).unwrap();
+    e.dep(&mut sc.w, &mal, J, M).unwrap();
+    e.dep(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+    let amm = e.amm(&mut sc.w, &[m]);
+    let (cpp, vp) = (sc.w.users[cp.0].pfl, e.vref().vault_pfl);
+    let mv = |w: &mut World, a: &Address, b: &Address, d: u64| {
+        for (k, add) in [(a, false), (b, true)] {
+            let mut acc: Account = w.svm.get_account(k).unwrap().into();
+            let c = u64::from_le_bytes(acc.data[PFL_CAPITAL..PFL_CAPITAL + 8].try_into().unwrap());
+            acc.data[PFL_CAPITAL..PFL_CAPITAL + 8].copy_from_slice(&(if add { c + d } else { c - d }).to_le_bytes());
+            w.svm.set_account(*k, acc).unwrap();
+        }
+    };
+    mv(&mut sc.w, &cpp, &vp, 1_000 * M);
+    let ix = match &e { Earn::New(d) => d.sync_ix(&sc.w, &[]), Earn::Old(..) => e.old_sync(&sc.w, &amm) };
+    sc.w.send_as(&[ix], &[]).unwrap();
+    sc.w.warp(1);
+    let (shares0, cash0) = (all(&sc.w, &mal, J), sc.w.wallet_usdc(mal.u));
+    let mut big = vec![e.ask(&mut sc.w, &jane, J, 500_000)];
+    let dust: Vec<Tk> = (0..50).map(|_| e.ask(&mut sc.w, &mal, J, 1)).collect();
+    big.push(e.ask(&mut sc.w, &jane, J, 18_000_000));
+    mv(&mut sc.w, &vp, &cpp, 800 * M);
+    sc.w.warp(1);
+    let price = |e: &Earn, w: &World| e.worth(w, J, 1_000_000) as f64 / 1e6;
+    let mut top = price(&e, &sc.w);
+    match &e {
+        Earn::New(_) => {
+            for t in &dust {
+                e.cash(&mut sc.w, t, 0, &amm).unwrap_or_else(|f| panic!("dust: {f} {:?}", f.logs));
+                top = top.max(price(&e, &sc.w));
+            }
+        }
+        Earn::Old(o, _) => {
+            e.launch(&mut sc.w, &amm).unwrap();
+            let olds: Vec<&TicketH> = dust.iter().chain(&big).map(|t| match t { Tk::Old(t) => t, _ => unreachable!() }).collect();
+            for t in &olds { o.materialize(&mut sc.w, t).unwrap(); }
+            o.to_unlock(&mut sc.w);
+            for t in &olds { o.complete(&mut sc.w, t, true, None).unwrap(); }
+        }
+    }
+    let (spent, got) = (shares0 - all(&sc.w, &mal, J), sc.w.wallet_usdc(mal.u) - cash0);
+    sc.expect("dust tickets are paid no more than their shares are worth", got as f64 <= spent as f64 * top * 1.0001, format!("got {got} for {spent} shares at {top}"));
+}
+#[test]
+fn r5_2_dust_tickets_v9_steal() { run("ed-r5-2-v9", file!(), Expect::FailOn(&["dust tickets are paid no more than their shares are worth"]), V9, |sc| dust_tickets(sc, 9)); }
+#[test]
+fn r5_2_dust_tickets_new() { run("ed-r5-2-new", file!(), Expect::Pass, NEW, |sc| dust_tickets(sc, 0)); }
+
+// ---- r5-3 ----------------------------------------------------------------------------------------------------------------------------
+/// A stranger ends the tranche's request at the vault (Op 9), sends the money past the program and closes the senior's ticket for half.
+/// EarnDirect has no request at the vault: Op 9 finds nothing, and only the owner can use the ticket.
+fn stranger_settles(sc: &mut Scenario, v: u8) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 3000, 1000, &[m]);
+    let (jane, sam, mal) = (e.holder(&mut sc.w, "jane", 1_000), e.holder(&mut sc.w, "sam", 1_000), e.holder(&mut sc.w, "mal", 2_000));
+    e.dep(&mut sc.w, &jane, J, 200 * M).unwrap();
+    e.dep(&mut sc.w, &sam, S, 100 * M).unwrap();
+    e.dep(&mut sc.w, &mal, J, 200 * M).unwrap();
+    let amm = e.amm(&mut sc.w, &[m]);
+    if let Earn::Old(o, _) = &e { o.set_delay(&mut sc.w, 6) }
+    sc.w.warp(1);
+    let x = all(&sc.w, &sam, S);
+    let ts = e.ask(&mut sc.w, &sam, S, x);
+    let worth = e.worth(&sc.w, S, x);
+    if v != 0 {
+        sc.w.warp(1);
+        e.launch(&mut sc.w, &amm).unwrap();
+        let Earn::Old(o, _) = &e else { unreachable!() };
+        o.to_unlock(&mut sc.w);
+    } else {
+        sc.w.warp(20);
+    }
+    let vr = e.vref();
+    let stray = Keypair::new().pubkey();
+    let mint = sc.w.mint;
+    sc.w.svm.set_account(stray, Account { lamports: 10_000_000, data: spl_token_data(&mint, &e.pda(), 0), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+    let op9 = Instruction { program_id: vr.pv, accounts: pv_withdraw_tail(vr.vault, e.receipt(), e.pda(), stray, sc.w.dex, vr.vault_pfl, vr.vault_auth, mint, sc.w.vault, sc.w.core), data: vec![9] };
+    let before = sc.w.wallet_usdc(sam.u);
+    let got = match (&e, &ts) {
+        (Earn::New(_), _) => {
+            let r = sc.w.send_as(&[op9], &[]);
+            sc.expect("there is nothing at the vault for a stranger to end", r.is_err(), why(&r));
+            sc.w.warp(216_001);
+            e.cash(&mut sc.w, &ts, 0, &amm)
+        }
+        (Earn::Old(o, _), Tk::Old(t)) => {
+            let owed = o.snap(&sc.w).rec_exit_cap;
+            sc.w.send_as(&[op9, o.sync_ix(&sc.w, false)], &[]).unwrap();
+            sc.w.warp(216_001);
+            let mut d = vec![3u8];
+            d.extend_from_slice(&(owed / 2).to_le_bytes());
+            let give = Instruction { program_id: TOKEN_PROGRAM_ID, accounts: vec![wr(sc.w.users[mal.u.0].tok), wr(o.cash_tok), AccountMeta { pubkey: sc.w.key(mal.u), is_signer: true, is_writable: false }], data: d };
+            sc.w.send_users(&[give], &[mal.u]).unwrap();
+            let close = Instruction { program_id: o.tp, data: vec![9], accounts: vec![wr(o.cfg), wr(t.addr()), wr(sc.w.key(sam.u)), wr(sc.w.users[sam.u.0].tok), wr(o.cash_tok), ro(o.pda), ro(TOKEN_PROGRAM_ID), ro(mint)] };
+            sc.w.send_as(&[close], &[]).unwrap();
+            Ok(sc.w.wallet_usdc(sam.u) - before)
+        }
+        _ => unreachable!(),
+    };
+    sc.expect("the leaver is paid in full", full(&got, worth), format!("{got:?} of {worth}"));
+}
+#[test]
+fn r5_3_stranger_settles_v9_halves() { run("ed-r5-3-v9", file!(), Expect::FailOn(&["the leaver is paid in full"]), V9, |sc| stranger_settles(sc, 9)); }
+#[test]
+fn r5_3_stranger_settles_new() { run("ed-r5-3-new", file!(), Expect::Pass, NEW, |sc| stranger_settles(sc, 0)); }
+
+// ---- r6-1, r6-2 ----------------------------------------------------------------------------------------------------------------------
+/// The senior leaves while the vault has unpaid profit: of a trader who can pay (`margin` 1000), or who cannot (120, liquidated). v10
+/// priced the ticket on the paid capital and then burned vault shares as if the unpaid profit were there too: the juniors kept the difference.
+fn leave_beside_unpaid(sc: &mut Scenario, v: u8, margin: u64, pct: u64) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 3000, 1000, &[m]);
+    let (mal, sam) = (e.holder(&mut sc.w, "mal", 5_000), e.holder(&mut sc.w, "sam", 5_000));
+    e.dep(&mut sc.w, &mal, J, 1_000 * M).unwrap();
+    e.dep(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+    let lp = DirectLp::new(&mut sc.w, e.vref(), "direct", 5_000);
+    lp.deposit(&mut sc.w, 200 * M, &[]).unwrap();
+    let amm = e.amm(&mut sc.w, &[m]);
+    let x = all(&sc.w, &sam, S);
+    let ts = e.ask(&mut sc.w, &sam, S, x);
+    let (tr, keeper) = (sc.w.user("trader", 5_000), sc.w.user("keeper", 5_000));
+    sc.w.deposit(tr, margin).unwrap();
+    sc.w.deposit(keeper, 500).unwrap();
+    loser(sc, &amm, m, tr, 20 * POS_SCALE, pct);
+    if margin < 400 { liquidate(sc, &amm, m, tr, keeper, 20 * POS_SCALE) }
+    let left = unpaid(&sc.w, &e.vref().vault_pfl);
+    sc.expect("setup: a lot of unpaid profit", left > 300 * M, format!("{left}"));
+    let (tail, cap) = (amm.tail(&sc.w), lp.shares(&sc.w));
+    let r = lp.withdraw(&mut sc.w, cap / 2, &tail);
+    sc.expect("a direct holder is paid all of the paid value", matches!(r, Ok(g) if g >= 99_999_000), format!("{r:?}"));
+    let (worth, jv) = (e.worth(&sc.w, S, x), e.junior_value(&sc.w));
+    let mut r = e.cash(&mut sc.w, &ts, worth / 100 * 99, &amm);
+    sc.expect("the owner's minimum of 99% is met", r.is_ok(), format!("{r:?}"));
+    if r.is_err() { r = e.cash(&mut sc.w, &ts, 0, &amm) }
+    sc.expect("the senior is paid in full", full(&r, worth), format!("{r:?} of {worth}"));
+    let jv1 = e.junior_value(&sc.w);
+    sc.expect("the juniors take nothing from it", jv1 <= jv + jv / 10_000, format!("{jv} -> {jv1}"));
+}
+const HAIRCUT: Expect = Expect::FailOn(&["the owner's minimum of 99% is met", "the senior is paid in full", "the juniors take nothing from it"]);
+#[test]
+fn r6_1_solvent_trader_v10_haircut() { run("ed-r6-1-v10", file!(), HAIRCUT, V10, |sc| leave_beside_unpaid(sc, 10, 1_000, 80)); }
+#[test]
+fn r6_1_solvent_trader_new() { run("ed-r6-1-new", file!(), Expect::Pass, NEW, |sc| leave_beside_unpaid(sc, 0, 1_000, 80)); }
+#[test]
+fn r6_2_bad_debt_v10_haircut() { run("ed-r6-2-v10", file!(), HAIRCUT, V10, |sc| leave_beside_unpaid(sc, 10, 120, 70)); }
+#[test]
+fn r6_2_bad_debt_new() { run("ed-r6-2-new", file!(), Expect::Pass, NEW, |sc| leave_beside_unpaid(sc, 0, 120, 70)); }
+
+// ---- r6-3 ----------------------------------------------------------------------------------------------------------------------------
+/// A senior asks to leave while the vault has unpaid profit, and the profit is paid afterwards. On v10 the vault shares of the ticket were
+/// fixed at the low price and paid at the high one: about 100 USDC of the junior's gain. EarnDirect fixes nothing before the payment.
+fn leave_low_paid_high(sc: &mut Scenario, v: u8) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 3000, 1000, &[m]);
+    let (sam, mal) = (e.holder(&mut sc.w, "sam", 5_000), e.holder(&mut sc.w, "mal", 5_000));
+    let tr = sc.w.user("trader", 5_000);
+    e.dep(&mut sc.w, &sam, J, 1_000 * M).unwrap();
+    e.dep(&mut sc.w, &mal, S, 1_000 * M).unwrap();
+    let amm = e.amm(&mut sc.w, &[m]);
+    sc.w.deposit(tr, 1_500).unwrap();
+    let x = all(&sc.w, &mal, S);
+    let settle = |sc: &mut Scenario| { amm.fresh(&mut sc.w); amm.refresh_user(&mut sc.w, m, tr); amm.refresh_vault(&mut sc.w); };
+    let mut fair = 0;
+    let got = match &e {
+        Earn::Old(o, _) => {
+            o.set_delay(&mut sc.w, 6);
+            // a slot with one dollar unpaid arms `stuckSlot`; a day later the launch no longer waits for unpaid profit
+            loser(sc, &amm, m, tr, POS_SCALE, 99);
+            let sy = e.old_sync(&sc.w, &amm);
+            sc.w.send_as(&[sy], &[]).unwrap();
+            let t0 = sc.w.slot();
+            settle(sc);
+            amm.take(&mut sc.w, m, tr, 1, true, POS_SCALE).unwrap();
+            sc.w.set_slot(t0 + 216_001);
+            let t = e.ask(&mut sc.w, &mal, S, x);
+            loser(sc, &amm, m, tr, 20 * POS_SCALE, 80);
+            fair += unpaid(&sc.w, &o.vault_pfl) / 4;
+            e.launch(&mut sc.w, &amm).unwrap_or_else(|f| panic!("launch: {f}"));
+            let c = o.cfg_state(&sc.w);
+            sc.w.set_slot(c.batch_unlock + c.exit_window + 1);
+            amm.fresh(&mut sc.w);
+            o.close_batch(&mut sc.w).unwrap_or_else(|f| panic!("close: {f}"));
+            settle(sc);
+            let Tk::Old(tk) = &t else { unreachable!() };
+            o.materialize(&mut sc.w, tk).unwrap();
+            e.cash(&mut sc.w, &t, 0, &amm)
+        }
+        Earn::New(_) => {
+            let t = e.ask(&mut sc.w, &mal, S, x);
+            loser(sc, &amm, m, tr, 20 * POS_SCALE, 80);
+            fair += unpaid(&sc.w, &e.vref().vault_pfl) / 4;
+            settle(sc);
+            e.cash(&mut sc.w, &t, 0, &amm)
+        }
+    };
+    let most = 1_001 * M + fair;
+    sc.expect("the senior takes nothing of the junior's gain", matches!(got, Ok(g) if g <= most && g >= 1_000 * M - 10), format!("{got:?}, fair at most {most}"));
+}
+#[test]
+fn r6_3_stuck_slot_v10_overpays() { run("ed-r6-3-v10", file!(), Expect::FailOn(&["the senior takes nothing of the junior's gain"]), V10, |sc| leave_low_paid_high(sc, 10)); }
+#[test]
+fn r6_3_stuck_slot_new() { run("ed-r6-3-new", file!(), Expect::Pass, NEW, |sc| leave_low_paid_high(sc, 0)); }
+
+// ---- r7-1a, r7-1b --------------------------------------------------------------------------------------------------------------------
+/// r6-2 again on a tranche whose vault has a queue: v11 still divided by the unpaid profit there, and let a stranger finish the ticket.
+/// `pulse`: the junior makes the unpaid profit themselves on a healthy market, a day after two one-slot pulses.
+fn queue_haircut(sc: &mut Scenario, v: u8, pulse: bool) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 3000, 1000, &[m]);
+    let (jane, sam) = (e.holder(&mut sc.w, "jane", 5_000), e.holder(&mut sc.w, "sam", 5_000));
+    e.dep(&mut sc.w, &jane, J, 1_000 * M).unwrap();
+    e.dep(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+    if let Earn::Old(o, _) = &e { o.set_delay(&mut sc.w, 6) }
+    let amm = e.amm(&mut sc.w, &[m]);
+    let (tr, tiny, keeper) = (sc.w.user("trader", 5_000), sc.w.user("tiny", 1_000), sc.w.user("keeper", 1_000));
+    sc.w.deposit(tr, 2_000).unwrap();
+    sc.w.deposit(tiny, 6).unwrap();
+    sc.w.deposit(keeper, 500).unwrap();
+    let x = all(&sc.w, &sam, S);
+    let sync = |sc: &mut Scenario, e: &Earn| {
+        let ix = match e { Earn::New(d) => d.sync_ix(&sc.w, &amm.tail(&sc.w)), Earn::Old(..) => e.old_sync(&sc.w, &amm) };
+        sc.w.send_as(&[ix], &[]).unwrap_or_else(|f| panic!("sync: {f} {:?}", f.logs));
+    };
+    let ts;
+    if pulse {
+        let t0 = sc.w.slot();
+        for k in 0..2 {
+            sc.w.set_slot(t0 + 1 + k * 100_000);
+            loser(sc, &amm, m, tr, POS_SCALE, 99);
+            sync(sc, &e);
+            amm.refresh_user(&mut sc.w, m, tr);
+            amm.refresh_vault(&mut sc.w);
+            amm.take(&mut sc.w, m, tr, 1, true, POS_SCALE).unwrap();
+        }
+        ts = e.ask(&mut sc.w, &sam, S, x);
+        sc.w.set_slot(t0 + 216_400);
+        loser(sc, &amm, m, tr, 20 * POS_SCALE, 80);
+    } else {
+        amm.fresh(&mut sc.w);
+        amm.take(&mut sc.w, m, tiny, 0, true, POS_SCALE).unwrap();
+        loser(sc, &amm, m, tr, 20 * POS_SCALE, 80);
+        liquidate(sc, &amm, m, tiny, keeper, POS_SCALE);
+        for _ in 0..4 {
+            sync(sc, &e);
+            sc.w.warp(72_001);
+            amm.fresh(&mut sc.w);
+        }
+        ts = e.ask(&mut sc.w, &sam, S, x);
+    }
+    let left = unpaid(&sc.w, &e.vref().vault_pfl);
+    sc.expect("setup: a lot of unpaid profit", left > 300 * M, format!("{left}"));
+    let (worth, before) = (e.worth(&sc.w, S, x), sc.w.wallet_usdc(sam.u));
+    let (got, unsigned) = match (&e, &ts) {
+        (Earn::Old(o, _), Tk::Old(t)) => {
+            e.launch(&mut sc.w, &amm).unwrap_or_else(|f| panic!("launch: {f}"));
+            if pulse {
+                amm.refresh_user(&mut sc.w, m, tr);
+                amm.refresh_vault(&mut sc.w);
+            }
+            o.to_unlock(&mut sc.w);
+            amm.fresh(&mut sc.w);
+            let mut ix = o.complete_ix(&sc.w, t, false, None);
+            ix.accounts.extend(amm.tail(&sc.w).into_iter().map(ro));
+            let r = sc.w.send_as(&[ix], &[]);
+            (Ok(sc.w.wallet_usdc(sam.u) - before), r)
+        }
+        (Earn::New(d), Tk::New(t)) => {
+            d.to_ripe(&mut sc.w, t);
+            amm.fresh(&mut sc.w);
+            let mut ix = d.exit_ix(&sc.w, t, 0, 0, &amm.tail(&sc.w));
+            ix.accounts[2].is_signer = false;
+            let r = sc.w.send_as(&[ix], &[]);
+            (e.cash(&mut sc.w, &ts, worth / 1_000 * 999, &amm), r)
+        }
+        _ => unreachable!(),
+    };
+    sc.expect("nobody but the owner can finish the ticket", unsigned.is_err(), why(&unsigned));
+    sc.expect("the senior is paid in full", full(&got, worth), format!("{got:?} of {worth}"));
+}
+const FORCED: Expect = Expect::FailOn(&["nobody but the owner can finish the ticket", "the senior is paid in full"]);
+#[test]
+fn r7_1a_bad_debt_v11_haircut() { run("ed-r7-1a-v11", file!(), FORCED, V11, |sc| queue_haircut(sc, 11, false)); }
+#[test]
+fn r7_1a_bad_debt_new() { run("ed-r7-1a-new", file!(), Expect::Pass, NEW, |sc| queue_haircut(sc, 0, false)); }
+#[test]
+fn r7_1b_pulses_v11_haircut() { run("ed-r7-1b-v11", file!(), FORCED, V11, |sc| queue_haircut(sc, 11, true)); }
+#[test]
+fn r7_1b_pulses_new() { run("ed-r7-1b-new", file!(), Expect::Pass, NEW, |sc| queue_haircut(sc, 0, true)); }
+
+// ---- r7-2 ----------------------------------------------------------------------------------------------------------------------------
+/// A stranger opens dust in every market the vault may trade. A withdrawal then needs `12 + 2k` accounts and v11 forwards 16, so with three
+/// markets no ticket could be paid (1018). EarnDirect makes no tranche on such a vault (1118) and pays with both of two open.
+fn every_market_open(sc: &mut Scenario, v: u8, k: usize) {
+    let ms: Vec<MarketId> = (0..k).map(|_| market(sc)).collect();
+    let mut e = Earn::make(&mut sc.w, v, 3000, 1000, &ms);
+    let (jane, sam) = (e.holder(&mut sc.w, "jane", 2_000), e.holder(&mut sc.w, "sam", 2_000));
+    e.dep(&mut sc.w, &jane, J, 200 * M).unwrap();
+    e.dep(&mut sc.w, &sam, S, 100 * M).unwrap();
+    let lp = DirectLp::new(&mut sc.w, e.vref(), "direct", 2_000);
+    lp.deposit(&mut sc.w, 100 * M, &[]).unwrap();
+    let amm = e.amm(&mut sc.w, &ms);
+    let x = all(&sc.w, &sam, S);
+    let ts = e.ask(&mut sc.w, &sam, S, x);
+    let mal = sc.w.user("mal", 2_000);
+    sc.w.deposit(mal, 100).unwrap();
+    for m in &ms {
+        amm.fresh(&mut sc.w);
+        amm.take(&mut sc.w, *m, mal, 0, true, POS_SCALE / 100).unwrap_or_else(|f| panic!("dust: {f} {:?}", f.logs));
+    }
+    sc.expect_eq("setup: every market is open", amm.open(&sc.w).len(), k);
+    amm.fresh(&mut sc.w);
+    let tail = amm.tail(&sc.w);
+    let r = lp.withdraw(&mut sc.w, 50 * M, &tail);
+    sc.expect("a direct holder is paid", r.is_ok(), why(&r));
+    let worth = e.worth(&sc.w, S, x);
+    let r = e.cash(&mut sc.w, &ts, 0, &amm);
+    sc.expect("the senior is paid in full", full(&r, worth), format!("{r:?} of {worth}"));
+}
+#[test]
+fn r7_2_three_markets_v11_freezes() { run("ed-r7-2-v11", file!(), Expect::FailOn(&["the senior is paid in full"]), V11, |sc| every_market_open(sc, 11, 3)); }
+#[test]
+fn r7_2_two_markets_new() { run("ed-r7-2-new", file!(), Expect::Pass, NEW, |sc| every_market_open(sc, 0, 2)); }
+#[test]
+fn r7_2_no_tranche_on_three_markets() {
+    run("ed-r7-2-new-refused", file!(), Expect::Pass, NEW, |sc| {
+        let ms: Vec<MarketId> = (0..3).map(|_| market(sc)).collect();
+        let progs = ed_programs(&mut sc.w);
+        let r = DirectStack::try_make(&mut sc.w, progs, DirectParams::default(), 0, 0, &ms, |_, _| {});
+        sc.expect_err("a vault with three markets", r, Some(derr::MANY_MARKETS));
+        let r = DirectStack::try_make(&mut sc.w, progs, DirectParams::default(), 0, 6, &ms[..1], |_, _| {});
+        sc.expect_err("a vault with a queue", r, Some(derr::QUEUED_VAULT));
+    });
+}
+
+// ---- r7-3 ----------------------------------------------------------------------------------------------------------------------------
+/// Alice asks first. Eve then deposits as a junior and as a senior up to the limit, asks as well and is paid first: on v11 Alice then waits
+/// for as long as Eve's senior money stays (1007). On EarnDirect she waits `juniorNotice` slots at most.
+fn junior_race(sc: &mut Scenario, v: u8) {
+    let m = market(sc);
+    let mut e = Earn::make(&mut sc.w, v, 3000, 2000, &[m]);
+    let (alice, bob, eve) = (e.holder(&mut sc.w, "alice", 5_000), e.holder(&mut sc.w, "bob", 5_000), e.holder(&mut sc.w, "eve", 5_000));
+    e.dep(&mut sc.w, &alice, J, 100 * M).unwrap();
+    e.dep(&mut sc.w, &bob, S, 100 * M).unwrap();
+    let amm = e.amm(&mut sc.w, &[m]);
+    let s = sc.w.slot();
+    sc.w.set_slot(s + 16 - s % 16);
+    let ta = e.ask(&mut sc.w, &alice, J, 80 * M);
+    let asked = sc.w.slot();
+    e.dep(&mut sc.w, &eve, J, 400 * M).unwrap();
+    e.dep(&mut sc.w, &eve, S, 1_990 * M).unwrap_or_else(|f| panic!("eve senior: {f}"));
+    let te = e.ask(&mut sc.w, &eve, J, 80 * M);
+    sc.expect_eq("setup: all in the slot of Alice's request", sc.w.slot(), asked);
+    e.cash(&mut sc.w, &te, 0, &amm).unwrap_or_else(|f| panic!("eve exit: {f}"));
+    let r = e.cash(&mut sc.w, &ta, 0, &amm);
+    sc.expect_err("setup: Eve took the room that was there", r, Some(terr::COVER_VIOLATED));
+    let worth = e.worth(&sc.w, J, 80 * M);
+    sc.w.set_slot(asked + DirectParams::default().junior_notice - 1);
+    let r = e.cash(&mut sc.w, &ta, 0, &amm);
+    sc.expect("Alice is paid when her notice is over", full(&r, worth), format!("{r:?} of {worth}"));
+}
+#[test]
+fn r7_3_junior_race_v11_blocks() { run("ed-r7-3-v11", file!(), Expect::FailOn(&["Alice is paid when her notice is over"]), V11, |sc| junior_race(sc, 11)); }
+#[test]
+fn r7_3_junior_race_new() { run("ed-r7-3-new", file!(), Expect::Pass, NEW, |sc| junior_race(sc, 0)); }
+
+// ---- r6-4 and the lows ---------------------------------------------------------------------------------------------------------------
+/// r6-4 (v10): the only junior asks to leave and never does; senior deposits stop (1007). That is kept on purpose: to ask counts as gone
+/// for NEW senior money, because a junior may really leave after the notice. What the test pins is how far it reaches: nobody's exit, no
+/// deposit that other juniors cover, and anybody who brings cover opens it again.
+#[test]
+fn r6_4_parked_junior_holds_back_only_its_own_cover() {
+    run("ed-r6-4-new", file!(), Expect::Pass, NEW, |sc| {
+        let m = market(sc);
+        let mut e = Earn::make(&mut sc.w, 0, 3000, 1000, &[m]);
+        let (mal, sam, jane) = (e.holder(&mut sc.w, "mal", 5_000), e.holder(&mut sc.w, "sam", 5_000), e.holder(&mut sc.w, "jane", 5_000));
+        e.dep(&mut sc.w, &mal, J, 200 * M).unwrap();
+        e.dep(&mut sc.w, &sam, S, 100 * M).unwrap();
+        let amm = e.amm(&mut sc.w, &[m]);
+        let x = all(&sc.w, &mal, J);
+        let _parked = e.ask(&mut sc.w, &mal, J, x);
+        let r = e.dep(&mut sc.w, &sam, S, 50 * M);
+        sc.expect_err("no new senior money on cover that is leaving", r, Some(terr::COVER_VIOLATED));
+        let y = all(&sc.w, &sam, S) / 2;
+        let t = e.ask(&mut sc.w, &sam, S, y);
+        let worth = e.worth(&sc.w, S, y);
+        let r = e.cash(&mut sc.w, &t, 0, &amm);
+        sc.expect("a senior exit does not care", full(&r, worth), format!("{r:?} of {worth}"));
+        e.dep(&mut sc.w, &jane, J, 11 * M).unwrap();
+        let r = e.dep(&mut sc.w, &sam, S, 50 * M);
+        sc.expect("eleven dollars of anybody's cover open it again", r.is_ok(), why(&r));
+        // a stranger with twenty times the money parks it: the room for seniors stays what Jane covers
+        let eve = e.holder(&mut sc.w, "eve", 5_000);
+        let Earn::New(d) = &e else { unreachable!() };
+        let firm = |w: &World| { let s = d.m(w); (s.j - s.pj) * s.jv() / s.j };
+        let f0 = firm(&sc.w);
+        d.deposit(&mut sc.w, &eve, J, 220 * M).unwrap();
+        let z = all(&sc.w, &eve, J);
+        d.request(&mut sc.w, &eve, J, z).unwrap();
+        let f1 = firm(&sc.w);
+        sc.expect("a stranger's parked shares take away no cover", f1 + 1 >= f0, format!("{f0} -> {f1}"));
+    });
+}
+
+/// The lows of r5 to r7: a ticket nobody ever uses, a ticket worth nothing, shares burned with the token program, a mark that stays up
+/// after an impaired senior left, a partial exit, the owner's minimum.
+#[test]
+fn lows_tickets_do_not_touch_each_other() {
+    run("ed-lows", file!(), Expect::Pass, NEW, |sc| {
+        let m = market(sc);
+        let d = DirectStack::deploy(&mut sc.w, DirectParams::default(), 0, &[m]);
+        let (jane, sam, ann) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000), d.holder(&mut sc.w, "ann", 5_000));
+        let cp = sc.w.user("cp", 5_000);
+        sc.w.deposit(cp, 2_000).unwrap();
+        d.deposit(&mut sc.w, &jane, J, 250 * M).unwrap();
+        d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap();
+        d.deposit(&mut sc.w, &ann, S, 1_000 * M).unwrap();
+        let _abandoned = d.request(&mut sc.w, &sam, S, 1).unwrap();
+        let dust = d.request(&mut sc.w, &jane, J, 1).unwrap();
+        let (cpp, w) = (sc.w.users[cp.0].pfl, all(&sc.w, &sam, S) / 2);
+        let t = d.request(&mut sc.w, &sam, S, w).unwrap();
+        d.to_ripe(&mut sc.w, &t);
+        // the juniors lose everything and the seniors a fifth
+        d.move_value(&mut sc.w, &d.vault_pfl, &cpp, 650 * M);
+        let r = d.exit(&mut sc.w, &dust, 0, 0, &[]);
+        sc.expect_err("a ticket worth nothing pays nothing", r, Some(terr::EXIT_TOO_SMALL));
+        let r = d.cancel(&mut sc.w, &dust);
+        sc.expect("and is closed by taking the share back", r.is_ok(), why(&r));
+        let r = d.exit(&mut sc.w, &t, 0, w, &[]);
+        sc.expect_err("the owner's minimum counts", r, Some(terr::SLIPPAGE));
+        let m0 = d.m(&sc.w);
+        let (want, m1) = m0.exit(S, w / 4);
+        let r = d.exit(&mut sc.w, &t, w / 4, want, &[]);
+        sc.expect("a part of a ticket pays its part to the atom", matches!(r, Ok(g) if g == want), format!("{r:?} want {want}"));
+        sc.expect_eq("the books are the model's", d.m(&sc.w), m1.clone());
+        let (want, m2) = m1.exit(S, w - w / 4);
+        let r = d.exit(&mut sc.w, &t, 0, 0, &[]);
+        sc.expect("the rest too", matches!(r, Ok(g) if g == want), format!("{r:?} want {want}"));
+        sc.expect_eq("the books are the model's again", d.m(&sc.w), m2);
+        sc.expect("the ticket is closed", d.ticket(&sc.w, &t.addr()).is_none(), "");
+        // the leaver's part of the claim left the mark as well: a recovery is shared out from where the others stand
+        let c = d.cfg_state(&sc.w);
+        sc.expect("the mark went down with the claim", c.hw_nav < 1_751 * M && c.hw_nav >= c.senior_claim, format!("{c:?}"));
+        // ann burns half of her shares with the token program: she gives up that value and nobody else's number moves
+        let half = all(&sc.w, &ann, S) / 2;
+        let before = d.m(&sc.w);
+        let mut bd = vec![8u8];
+        bd.extend_from_slice(&half.to_le_bytes());
+        let burn = Instruction { program_id: TOKEN_PROGRAM_ID, accounts: vec![wr(ann.s_tok), wr(d.s_mint), AccountMeta { pubkey: sc.w.key(ann.u), is_signer: true, is_writable: false }], data: bd };
+        sc.w.send_users(&[burn], &[ann.u]).unwrap();
+        sc.expect_eq("a burn outside the program changes no price", d.m(&sc.w), before.clone());
+        let t = d.request(&mut sc.w, &ann, S, half).unwrap();
+        d.to_ripe(&mut sc.w, &t);
+        let want = before.exit(S, half).0;
+        let r = d.exit(&mut sc.w, &t, 0, want, &[]);
+        sc.expect("and stops nobody", matches!(r, Ok(g) if g == want), format!("{r:?} want {want}"));
+    });
+}

@@ -1,0 +1,240 @@
+L158.1	SolanaM.require (rc == 0) Err.invalidAccountData	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
+L193.1	SolanaM.require (rc == 0) Err.invalidAccountData	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
+L194.1	SolanaM.require (← pubkeyEq outPtr expectPtr) err	pure ()	KILLED	exit_guards,deposit_guards,init_guards,request_cancel_sync_guards
+L197.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L198.1	SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L199.1	SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CFG) PErr.invalidMagic	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L203.1	SolanaM.require (!(← AccountView.isSigner pda)) DErr.badPda	pure ()	EQUIVALENT	nobody can sign for this address outside the program
+L204.1	verifyPda3 TAG_CFG (AccountView.keyPtr cfg) (← loadU8 (AccountView.dataPtr cfg) CfgOff.pdaBump) progId (AccountView.keyPtr pda) DErr.badPda	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
+L209.1	SolanaM.require (← LeanSVM.Token2022.keyIsSplToken (AccountView.ownerPtr tok)) err	pure ()	KILLED	exit_guards,deposit_guards
+L210.1	SolanaM.require ((← AccountView.dataLen tok) >= 165) err	pure ()	KILLED	exit_guards,deposit_guards
+L212.1	SolanaM.require (← pubkeyEq t mintKeyPtr) err	pure ()	KILLED	deposit_guards,exit_guards
+L213.1	SolanaM.require (← pubkeyEq (t + 32) ownerKeyPtr) err	pure ()	KILLED	exit_guards,deposit_guards
+L214.1	SolanaM.require ((← loadU8 t 108) == 1) err	pure ()	KILLED	deposit_guards,exit_guards
+L240.1	SolanaM.require (v > 0) DErr.exitTooSmall	pure ()	KILLED	lows_tickets_do_not_touch_each_other
+L251.1	SolanaM.require (vj >= (← mulDiv64Ceil claim minBps BPS_DEN)) DErr.coverViolated	pure ()	KILLED	r6_4_parked_junior_holds_back_only_its_own_cover,r7_3_junior_race_new
+L334.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr pins) progId) DErr.badPins	pure ()	KILLED	init_guards
+L335.1	SolanaM.require ((← AccountView.dataLen pins) == PinsOff.size) DErr.badPins	pure ()	KILLED	init_guards
+L337.1	SolanaM.require ((← loadU32 d PinsOff.magic) == MAGIC_PINS) DErr.badPins	pure ()	KILLED	init_guards
+L338.1	requireKeyEq (d + PinsOff.percProg) (AccountView.keyPtr percProg) DErr.badPins	pure ()	KILLED	init_guards
+L339.1	requireKeyEq (d + PinsOff.pvProg) (AccountView.keyPtr pvProg) DErr.badPins	pure ()	KILLED	init_guards
+L367.1	SolanaM.require (rc == 0) rc	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
+L383.1	SolanaM.require (rc == 0) rc	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
+L387.1	requireKeyEq (AccountView.keyPtr vault)    (cData + CfgOff.pvVault)     DErr.pvMismatch	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L388.1	requireKeyEq (AccountView.keyPtr receipt)  (cData + CfgOff.pvReceipt)   DErr.pvMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
+L389.1	requireKeyEq (AccountView.keyPtr vaultPfl) (cData + CfgOff.pvPortfolio) DErr.pvMismatch	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L390.1	requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg)    DErr.progMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
+L391.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr vault) (cData + CfgOff.pvProg)) DErr.pvMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
+L392.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (cData + CfgOff.pvProg)) DErr.pvMismatch	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L399.1	requireNonDup cur	pure ()	KILLED	deposit_guards,exit_guards
+L423.1	SolanaM.require (n <= 16) DErr.badTail	pure ()	NOT-BUILT	the compiler refuses the program without this guard (stack bounds)
+L436.1	SolanaM.require (rc == 0) rc	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
+L451.1	SolanaM.require (c == 0 || c == 1) DErr.badParams	pure ()	KILLED	deposit_guards,request_cancel_sync_guards
+L454.1	requireKeyEq (AccountView.keyPtr mint) (cData + (if cls == 0 then CfgOff.seniorMint else CfgOff.juniorMint)) DErr.mintMismatch	pure ()	KILLED	deposit_guards,request_cancel_sync_guards
+L468.1	SolanaM.require (n >= 12 && ix.len >= 56) Err.invalidInstructionData	pure ()	KILLED	init_guards
+L480.1	requireNonDup cfg	pure ()	EQUIVALENT	the first account of the list cannot repeat an earlier one
+L480.2	requireNonDup percProg	pure ()	KILLED	init_guards
+L480.3	requireNonDup dex	pure ()	KILLED	init_guards
+L480.4	requireNonDup quote	pure ()	KILLED	init_guards
+L480.5	requireNonDup pvProg	pure ()	KILLED	init_guards
+L481.1	requireNonDup vault	pure ()	KILLED	init_guards
+L481.2	requireNonDup receipt	pure ()	KILLED	init_guards
+L481.3	requireNonDup sMint	pure ()	KILLED	init_guards
+L481.4	requireNonDup jMint	pure ()	KILLED	init_guards
+L481.5	requireNonDup pda	pure ()	KILLED	init_guards
+L482.1	requireNonDup pfl	pure ()	KILLED	init_guards
+L482.2	requireNonDup pins	pure ()	KILLED	init_guards
+L483.1	SolanaM.require (← AccountView.isSigner cfg) Err.missingRequiredSignature	pure ()	KILLED	init_guards
+L484.1	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData	pure ()	KILLED	init_guards
+L485.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner	pure ()	KILLED	init_guards
+L486.1	SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData	pure ()	KILLED	init_guards
+L487.1	SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized	pure ()	KILLED	init_guards
+L488.1	checkPins pins percProg pvProg progId	pure ()	KILLED	init_guards
+L490.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr dex) (AccountView.keyPtr percProg)) Err.illegalOwner	pure ()	KILLED	init_guards
+L491.1	SolanaM.require ((← AccountView.dataLen dex) == DexOff.size) Err.invalidAccountData	pure ()	KILLED	init_guards
+L492.1	SolanaM.require ((← loadU32 (AccountView.dataPtr dex) DexOff.magic) == MAGIC_DEX) PErr.invalidMagic	pure ()	KILLED	init_guards
+L493.1	requireKeyEq (AccountView.keyPtr quote) (AccountView.dataPtr dex + DexOff.quoteMint) DErr.mintMismatch	pure ()	KILLED	init_guards
+L495.1	PercolatorVault.checkPvVault vault (AccountView.keyPtr pvProg)	pure ()	KILLED	init_guards
+L497.1	SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) == 0) DErr.queuedVault	pure ()	KILLED	init_guards
+L498.1	SolanaM.require ((← loadU8 vData PercolatorVault.PvOff.allowedCount) <= MAX_MARKETS) DErr.manyMarkets	pure ()	KILLED	init_guards
+L499.1	requireKeyEq (vData + PercolatorVault.PvOff.percProg) (AccountView.keyPtr percProg) DErr.pvMismatch	pure ()	KILLED	init_guards
+L500.1	requireKeyEq (vData + PercolatorVault.PvOff.dex) (AccountView.keyPtr dex) DErr.pvMismatch	pure ()	KILLED	init_guards
+L501.1	requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) (AccountView.keyPtr pfl) DErr.pvMismatch	pure ()	KILLED	init_guards
+L502.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (AccountView.keyPtr pvProg)) Err.illegalOwner	pure ()	KILLED	init_guards
+L503.1	SolanaM.require ((← AccountView.dataLen receipt) == PercolatorVault.PvRecOff.size) Err.invalidAccountData	pure ()	KILLED	init_guards
+L504.1	SolanaM.require ((← loadU32 (AccountView.dataPtr receipt) 0) == 0) Err.accountAlreadyInitialized	pure ()	KILLED	init_guards
+L514.1	SolanaM.require (targetBps <= BPS_DEN && minBps <= BPS_DEN) DErr.badParams	pure ()	KILLED	init_limits
+L515.1	SolanaM.require (wait > lockup && wait <= MAX_WAIT && every <= MAX_WAIT && notice <= MAX_NOTICE) DErr.badParams	pure ()	KILLED	init_limits
+L517.1	SolanaM.require (window >= 1 && window <= every && 2 * (window + lockup) <= every) DErr.badParams	pure ()	KILLED	init_limits
+L518.1	SolanaM.require (2 * (wait + every) <= notice) DErr.badParams	pure ()	KILLED	init_limits
+L520.1	SolanaM.require (!(← AccountView.isSigner pda)) DErr.badPda	pure ()	EQUIVALENT	nobody can sign for this address outside the program
+L521.1	verifyPda3 TAG_CFG (AccountView.keyPtr cfg) bump progId (AccountView.keyPtr pda) DErr.badPda	pure ()	KILLED	init_guards
+L525.1	SolanaM.require (← LeanSVM.Token2022.keyIsSplToken (AccountView.ownerPtr m)) DErr.mintMismatch	pure ()	KILLED	init_guards
+L526.1	SolanaM.require ((← AccountView.dataLen m) == 82) DErr.mintMismatch	pure ()	KILLED	init_guards
+L528.1	SolanaM.require ((← loadU32 d 0) == 1) DErr.mintMismatch	pure ()	KILLED	init_guards
+L529.1	SolanaM.require (← pubkeyEq (d + 4) (AccountView.keyPtr pda)) DErr.mintMismatch	pure ()	KILLED	init_guards
+L530.1	SolanaM.require ((← loadU64 d 36) == 0) DErr.mintMismatch	pure ()	KILLED	init_guards
+L531.1	SolanaM.require ((← loadU8 d 44) == qDec) DErr.mintMismatch	pure ()	KILLED	init_guards
+L532.1	SolanaM.require ((← loadU8 d 45) == 1) DErr.mintMismatch	pure ()	KILLED	init_guards
+L533.1	SolanaM.require ((← loadU32 d 46) == 0) DErr.mintMismatch	pure ()	KILLED	init_guards
+L565.1	SolanaM.require (n >= 5) Err.notEnoughAccountKeys	pure ()	KILLED	request_cancel_sync_guards
+L570.1	requireNonDup cfg	pure ()	EQUIVALENT	the first account of the list cannot repeat an earlier one
+L570.2	requireNonDup vault	pure ()	KILLED	request_cancel_sync_guards
+L570.3	requireNonDup receipt	pure ()	KILLED	request_cancel_sync_guards
+L570.4	requireNonDup vaultPfl	pure ()	KILLED	request_cancel_sync_guards
+L570.5	requireNonDup percProg	pure ()	KILLED	request_cancel_sync_guards
+L571.1	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData	pure ()	KILLED	request_cancel_sync_guards
+L572.1	checkCfg cfg progId	pure ()	KILLED	request_cancel_sync_guards
+L574.1	checkPvAccounts cData vault receipt vaultPfl percProg	pure ()	KILLED	request_cancel_sync_guards
+L580.1	SolanaM.require (!open_ || (nTail >= 3 && nTail % 2 == 1)) DErr.badTail	pure ()	KILLED	request_cancel_sync_guards
+L588.1	PercolatorVault.pvCheckDepositSpotAligned vData vaultPfl percProg mCtx true	pure ()	KILLED	request_cancel_sync_guards
+L600.1	SolanaM.require (navPre >= claim) DErr.impaired	pure ()	KILLED	waterfall
+L605.1	SolanaM.require (claim == 0 && aPay > DEAD) DErr.sharesZero	pure ()	KILLED	dust_deposits
+L610.1	SolanaM.require (claim > 0) DErr.sharesZero	pure ()	EQUIVALENT	the division by this number right after it refuses 0 as well
+L614.1	SolanaM.require (m > 0) DErr.sharesZero	pure ()	KILLED	dust_deposits
+L618.1	requireCover firm claim' (← loadU64 cData CfgOff.juniorMinBps)	pure ()	KILLED	r6_4_parked_junior_holds_back_only_its_own_cover
+L624.1	SolanaM.require (aPay > DEAD) DErr.sharesZero	pure ()	KILLED	dust_deposits
+L630.1	SolanaM.require (vj > 0) DErr.sharesZero	pure ()	EQUIVALENT	the division by this number right after it refuses 0 as well
+L634.1	SolanaM.require (m > 0) DErr.sharesZero	pure ()	KILLED	dust_deposits
+L645.1	SolanaM.require (n >= 15 && ix.len >= 24) Err.invalidInstructionData	pure ()	KILLED	deposit_guards
+L660.1	requireNonDup cfg	pure ()	EQUIVALENT	the first account of the list cannot repeat an earlier one
+L660.2	requireNonDup user	pure ()	KILLED	deposit_guards
+L660.3	requireNonDup shareMint	pure ()	KILLED	deposit_guards
+L661.1	requireNonDup userShareTok	pure ()	KILLED	deposit_guards
+L661.2	requireNonDup pvProg	pure ()	KILLED	deposit_guards
+L661.3	requireNonDup vault	pure ()	KILLED	deposit_guards
+L661.4	requireNonDup receipt	pure ()	KILLED	deposit_guards
+L662.1	requireNonDup pda	pure ()	KILLED	deposit_guards
+L662.2	requireNonDup userTok	pure ()	KILLED	deposit_guards
+L662.3	requireNonDup dex	pure ()	KILLED	deposit_guards
+L662.4	requireNonDup vaultPfl	pure ()	KILLED	deposit_guards
+L662.5	requireNonDup mint	pure ()	KILLED	deposit_guards
+L663.1	requireNonDup dexVault	pure ()	EQUIVALENT	fwdLoop makes the same check with the same error before the CPI
+L663.2	requireNonDup tokProg	pure ()	KILLED	deposit_guards
+L663.3	requireNonDup percProg	pure ()	KILLED	deposit_guards
+L664.1	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData	pure ()	KILLED	deposit_guards
+L665.1	SolanaM.require (← AccountView.isSigner user) Err.missingRequiredSignature	pure ()	KILLED	deposit_guards
+L666.1	checkCfg cfg progId	pure ()	KILLED	deposit_guards
+L669.1	classOk cls	pure ()	KILLED	deposit_guards
+L672.1	SolanaM.require (amount > 0) DErr.badParams	pure ()	KILLED	deposit_guards
+L673.1	requireKeyEq (AccountView.keyPtr pvProg) (cData + CfgOff.pvProg) DErr.pvMismatch	pure ()	KILLED	deposit_guards
+L674.1	checkPvAccounts cData vault receipt vaultPfl percProg	pure ()	KILLED	deposit_guards
+L675.1	requireKeyEq (AccountView.keyPtr dex)  (cData + CfgOff.dex) DErr.dexMismatch	pure ()	KILLED	deposit_guards
+L676.1	requireKeyEq (AccountView.keyPtr mint) (cData + CfgOff.quoteMint) DErr.mintMismatch	pure ()	KILLED	deposit_guards
+L677.1	checkTranchePda cfg pda progId	pure ()	KILLED	deposit_guards
+L678.1	checkTok userTok (AccountView.keyPtr mint) (AccountView.keyPtr user) DErr.badDestination	pure ()	KILLED	deposit_guards
+L679.1	PercolatorVault.checkSplTokenProg tokProg	pure ()	EQUIVALENT	the vault makes the same check with the same error in the CPI
+L680.1	requireClassMint cData cls shareMint	pure ()	KILLED	deposit_guards
+L686.1	SolanaM.require (every > 0 && slot % every < (← loadU64 cData CfgOff.depositWindow)) DErr.depositWindow	pure ()	KILLED	deposit_guards
+L693.1	SolanaM.require (navPost > navPre) DErr.navMismatch	pure ()	EQUIVALENT	second line: the vault takes the whole amount or fails; at worst the deposit mints 0 and stops at the next check
+L696.1	SolanaM.require (m >= minOut) DErr.slippage	pure ()	KILLED	deposit_guards
+L704.1	SolanaM.require (← AccountView.isWritable ticket) Err.invalidAccountData	pure ()	KILLED	exit_guards
+L705.1	SolanaM.require (← AccountView.isWritable wallet) Err.invalidAccountData	pure ()	KILLED	exit_guards
+L706.1	SolanaM.require (← AccountView.isSigner wallet) Err.missingRequiredSignature	pure ()	KILLED	exit_guards,request_cancel_sync_guards
+L707.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr ticket) progId) Err.illegalOwner	pure ()	KILLED	exit_guards
+L708.1	SolanaM.require ((← AccountView.dataLen ticket) == TktOff.size) Err.invalidAccountData	pure ()	KILLED	exit_guards
+L710.1	SolanaM.require ((← loadU32 t TktOff.magic) == MAGIC_TKT) PErr.invalidMagic	pure ()	KILLED	exit_guards
+L711.1	requireKeyEq (t + TktOff.cfg) (AccountView.keyPtr cfg) DErr.ticketMismatch	pure ()	KILLED	exit_guards,request_cancel_sync_guards
+L712.1	requireKeyEq (t + TktOff.owner) (AccountView.keyPtr wallet) DErr.ticketMismatch	pure ()	KILLED	exit_guards,request_cancel_sync_guards
+L731.1	SolanaM.require (n >= 6 && ix.len >= 16) Err.invalidInstructionData	pure ()	KILLED	request_cancel_sync_guards
+L737.1	requireNonDup cfg	pure ()	EQUIVALENT	the first account of the list cannot repeat an earlier one
+L737.2	requireNonDup ticket	pure ()	KILLED	request_cancel_sync_guards
+L737.3	requireNonDup user	pure ()	KILLED	request_cancel_sync_guards
+L737.4	requireNonDup userShareTok	pure ()	KILLED	request_cancel_sync_guards
+L738.1	requireNonDup shareMint	pure ()	KILLED	request_cancel_sync_guards
+L738.2	requireNonDup tokProg	pure ()	KILLED	request_cancel_sync_guards
+L739.1	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData	pure ()	KILLED	request_cancel_sync_guards
+L740.1	SolanaM.require (← AccountView.isSigner user) Err.missingRequiredSignature	pure ()	KILLED	request_cancel_sync_guards
+L741.1	checkCfg cfg progId	pure ()	KILLED	request_cancel_sync_guards
+L743.1	SolanaM.require (← AccountView.isSigner ticket) Err.missingRequiredSignature	pure ()	KILLED	request_cancel_sync_guards
+L744.1	SolanaM.require (← AccountView.isWritable ticket) Err.invalidAccountData	pure ()	KILLED	request_cancel_sync_guards
+L745.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr ticket) progId) Err.illegalOwner	pure ()	KILLED	request_cancel_sync_guards
+L746.1	SolanaM.require ((← AccountView.dataLen ticket) == TktOff.size) Err.invalidAccountData	pure ()	KILLED	request_cancel_sync_guards
+L747.1	SolanaM.require ((← loadU32 (AccountView.dataPtr ticket) 0) == 0) Err.accountAlreadyInitialized	pure ()	KILLED	request_cancel_sync_guards
+L749.1	classOk cls	pure ()	KILLED	request_cancel_sync_guards
+L751.1	SolanaM.require (shares > 0) DErr.badParams	pure ()	KILLED	request_cancel_sync_guards
+L752.1	PercolatorVault.checkSplTokenProg tokProg	pure ()	KILLED	request_cancel_sync_guards
+L753.1	requireClassMint cData cls shareMint	pure ()	KILLED	request_cancel_sync_guards
+L776.1	SolanaM.require (n >= 7) Err.notEnoughAccountKeys	pure ()	KILLED	request_cancel_sync_guards
+L783.1	requireNonDup cfg	pure ()	EQUIVALENT	the first account of the list cannot repeat an earlier one
+L783.2	requireNonDup ticket	pure ()	KILLED	request_cancel_sync_guards
+L783.3	requireNonDup user	pure ()	KILLED	request_cancel_sync_guards
+L783.4	requireNonDup shareMint	pure ()	KILLED	request_cancel_sync_guards
+L784.1	requireNonDup userShareTok	pure ()	KILLED	request_cancel_sync_guards
+L784.2	requireNonDup tokProg	pure ()	KILLED	request_cancel_sync_guards
+L784.3	requireNonDup pda	pure ()	KILLED	request_cancel_sync_guards
+L785.1	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData	pure ()	KILLED	request_cancel_sync_guards
+L786.1	checkCfg cfg progId	pure ()	KILLED	request_cancel_sync_guards
+L788.1	checkTicket cfg ticket user progId	pure ()	KILLED	request_cancel_sync_guards
+L790.1	checkTranchePda cfg pda progId	pure ()	KILLED	request_cancel_sync_guards
+L791.1	PercolatorVault.checkSplTokenProg tokProg	pure ()	KILLED	request_cancel_sync_guards
+L793.1	requireClassMint cData cls shareMint	pure ()	KILLED	request_cancel_sync_guards
+L821.1	requireCover (if navPost > claim then navPost - claim else 0) claim (← loadU64 cData CfgOff.juniorMinBps)	pure ()	KILLED	r7_3_junior_race_new
+L832.1	SolanaM.require (n >= 15 && ix.len >= 17) Err.invalidInstructionData	pure ()	KILLED	exit_guards
+L847.1	requireNonDup cfg	pure ()	EQUIVALENT	the first account of the list cannot repeat an earlier one
+L847.2	requireNonDup ticket	pure ()	KILLED	exit_guards
+L847.3	requireNonDup wallet	pure ()	KILLED	exit_guards
+L847.4	requireNonDup pvProg	pure ()	KILLED	exit_guards
+L848.1	requireNonDup vault	pure ()	KILLED	exit_guards
+L848.2	requireNonDup receipt	pure ()	KILLED	exit_guards
+L848.3	requireNonDup pda	pure ()	KILLED	exit_guards
+L848.4	requireNonDup destTok	pure ()	KILLED	exit_guards
+L848.5	requireNonDup dex	pure ()	KILLED	exit_guards
+L849.1	requireNonDup vaultPfl	pure ()	KILLED	exit_guards
+L849.2	requireNonDup vaultAuth	pure ()	EQUIVALENT	fwdLoop makes the same check with the same error before the CPI
+L849.3	requireNonDup mint	pure ()	KILLED	exit_guards
+L849.4	requireNonDup dexVault	pure ()	EQUIVALENT	fwdLoop makes the same check with the same error before the CPI
+L849.5	requireNonDup tokProg	pure ()	KILLED	exit_guards
+L850.1	requireNonDup percProg	pure ()	KILLED	exit_guards
+L851.1	SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData	pure ()	KILLED	exit_guards
+L852.1	checkCfg cfg progId	pure ()	KILLED	exit_guards
+L854.1	checkTicket cfg ticket wallet progId	pure ()	KILLED	exit_guards
+L856.1	requireKeyEq (AccountView.keyPtr pvProg) (cData + CfgOff.pvProg) DErr.pvMismatch	pure ()	KILLED	exit_guards
+L857.1	checkPvAccounts cData vault receipt vaultPfl percProg	pure ()	KILLED	exit_guards
+L858.1	requireKeyEq (AccountView.keyPtr dex)  (cData + CfgOff.dex) DErr.dexMismatch	pure ()	KILLED	exit_guards
+L859.1	requireKeyEq (AccountView.keyPtr mint) (cData + CfgOff.quoteMint) DErr.mintMismatch	pure ()	KILLED	exit_guards
+L860.1	checkTranchePda cfg pda progId	pure ()	KILLED	exit_guards
+L861.1	checkTok destTok (AccountView.keyPtr mint) (AccountView.keyPtr wallet) DErr.badDestination	pure ()	KILLED	exit_guards
+L862.1	PercolatorVault.checkSplTokenProg tokProg	pure ()	EQUIVALENT	the vault makes the same check with the same error in the CPI
+L864.1	SolanaM.require (slot >= (← checkedAdd64 (← loadU64 t TktOff.requestSlot) (← loadU64 cData CfgOff.withdrawDelay))) DErr.delayActive	pure ()	KILLED	exit_guards
+L881.1	SolanaM.require (paid > 0) DErr.exitTooSmall	pure ()	EQUIVALENT	second line: the vault refuses to pay 0
+L882.1	SolanaM.require (paid >= (← loadU64 ix.ptr 9)) DErr.slippage	pure ()	KILLED	exit_guards
+L885.1	SolanaM.require ((← checkedAdd64 navPost v) >= nav) DErr.navMismatch	pure ()	EQUIVALENT	second line: cannot fail with the vault's rounding (theorem exit_nav)
+L900.1	SolanaM.require (n >= 7 && ix.len >= 2) Err.invalidInstructionData	pure ()	KILLED	init_guards
+L907.1	requireNonDup pins	pure ()	EQUIVALENT	the first account of the list cannot repeat an earlier one
+L907.2	requireNonDup authority	pure ()	KILLED	init_guards
+L907.3	requireNonDup selfProg	pure ()	KILLED	init_guards
+L907.4	requireNonDup progData	pure ()	KILLED	init_guards
+L908.1	requireNonDup percProg	pure ()	KILLED	init_guards
+L908.2	requireNonDup pvProg	pure ()	KILLED	init_guards
+L908.3	requireNonDup sysProg	pure ()	KILLED	init_guards
+L909.1	checkSystemProg sysProg	pure ()	KILLED	init_guards
+L910.1	SolanaM.require (← AccountView.isSigner authority) Err.missingRequiredSignature	pure ()	KILLED	init_guards
+L911.1	SolanaM.require (← AccountView.isWritable authority) Err.invalidAccountData	pure ()	KILLED	init_guards
+L912.1	SolanaM.require (← AccountView.isWritable pins) Err.invalidAccountData	pure ()	KILLED	init_guards
+L913.1	SolanaM.require (!(← AccountView.isSigner pins)) DErr.badPins	pure ()	EQUIVALENT	nobody can sign for this address outside the program
+L915.1	requireKeyEq (AccountView.keyPtr selfProg) progId DErr.notUpgradeAuth	pure ()	KILLED	init_guards
+L916.1	SolanaM.require (← keyIsUpgradeableLoader (AccountView.ownerPtr selfProg)) DErr.notUpgradeAuth	pure ()	EQUIVALENT	true for every program that is running, and the key check before it says it is this one
+L917.1	SolanaM.require ((← AccountView.dataLen selfProg) >= 36) DErr.notUpgradeAuth	pure ()	EQUIVALENT	true for every program that is running, and the key check before it says it is this one
+L919.1	SolanaM.require ((← loadU32 spData 0) == 2) DErr.notUpgradeAuth	pure ()	EQUIVALENT	true for every program that is running, and the key check before it says it is this one
+L920.1	SolanaM.require (← key4Eq (spData + 4) (AccountView.keyPtr progData)) DErr.notUpgradeAuth	pure ()	KILLED	init_guards
+L921.1	SolanaM.require (← keyIsUpgradeableLoader (AccountView.ownerPtr progData)) DErr.notUpgradeAuth	pure ()	KILLED	init_guards
+L922.1	SolanaM.require ((← AccountView.dataLen progData) >= 45) DErr.notUpgradeAuth	pure ()	KILLED	init_guards
+L924.1	SolanaM.require ((← loadU32 pdData 0) == 3 && (← loadU8 pdData 12) == 1) DErr.notUpgradeAuth	pure ()	KILLED	init_guards
+L925.1	SolanaM.require (← keyAtEq (pdData + 13) (AccountView.keyPtr authority)) DErr.notUpgradeAuth	pure ()	KILLED	init_guards
+L927.1	SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) DErr.progMismatch	pure ()	EQUIVALENT	it would repeat the account selfProg, which requireNonDup refuses
+L928.1	SolanaM.require (!(← pubkeyEq (AccountView.keyPtr pvProg) progId)) DErr.progMismatch	pure ()	EQUIVALENT	it would repeat the account selfProg, which requireNonDup refuses
+L929.1	SolanaM.require (← AccountView.isExecutable percProg) DErr.progMismatch	pure ()	KILLED	init_guards
+L930.1	SolanaM.require (← AccountView.isExecutable pvProg) DErr.progMismatch	pure ()	KILLED	init_guards
+L933.1	SolanaM.require ((← AccountView.dataLen pins) == 0) Err.accountAlreadyInitialized	pure ()	EQUIVALENT	the system program refuses to allocate or assign an account in use
+L934.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr pins) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized	pure ()	EQUIVALENT	the system program refuses to allocate or assign an account in use
+L951.1	SolanaM.require (ix.len >= 1) Err.invalidInstructionData	pure ()	KILLED	request_cancel_sync_guards
+S-notice-never-ends	if slot < (← checkedAdd64 (← loadU64 t TktOff.requestSlot) (← loadU64 cData CfgOff.juniorNotice)) then	if slot > 0 then	KILLED	r7_3_junior_race_new
+S-firm-counts-leavers	requireCover firm claim	requireCover (← checkedSub64 navPost claim') claim	KILLED	r6_4_parked_junior_holds_back_only_its_own_cover
+S-exit-rounds-up	let q ← mulDiv64 v T cap	let q ← mulDiv64Ceil v T cap	KILLED	lows_tickets_do_not_touch_each_other,r5_2_dust_tickets_new
+S-mark-not-raised	(if nav > hw then nav else hw)	hw	KILLED	storm_with_trades_a,waterfall,storm_with_trades_b
+S-mint-senior-up	mulDiv64 aPay ss claim	mulDiv64Ceil aPay ss claim	KILLED	storm_with_trades_a,storm_with_trades_b
+S-mint-junior-up	mulDiv64 aPay sj vj	mulDiv64Ceil aPay sj vj	KILLED	storm_flat_a,storm_with_trades_a,storm_with_trades_b
+S-hw-ignores-deposit	(← checkedAdd64 (← loadU64 cData CfgOff.hwNav) aEff)	(← loadU64 cData CfgOff.hwNav)	KILLED	deposit_guards,exit_guards
+S-ticket-keeps-shares	storeU64 t TktOff.shares (b - x)	storeU64 t TktOff.shares (b - x + x / 2)	KILLED	lows_tickets_do_not_touch_each_other
+S-exit-pays-all-shares	cpiPvAny pvProg vault (n - 4) 3 q 0	cpiPvAny pvProg vault (n - 4) 3 (q + q / 100) 0	KILLED	exit_guards

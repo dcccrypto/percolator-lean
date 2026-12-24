@@ -17,10 +17,11 @@ python3 -I scripts/results.py                                  # markdown table 
 
 * `SCENARIO_REQUIRE_ELFS=1` turns a missing certified ELF into an error. Without it the scenario prints `BLOCKED` and passes,
   so never read a green run without the results table: it counts PASS / FAIL / BLOCKED.
-* The 14 certified ELFs are committed under `elfs/` and pinned by sha256 in `certified.tsv`. The loader finds ELFs **by hash**,
+* The certified ELFs are committed under `elfs/` and pinned by sha256 in `certified.tsv`. The loader finds ELFs **by hash**,
   not by name, and fails closed. A draft ELF (tier `draft`: RC option B, PR #31, not released) is not committed; point
   `SCENARIO_ELF_DIRS=/path/with/risk_controller.so` at it (colon separated, searched to depth 4). Scenarios that need it
   report BLOCKED when it is absent.
+* `earn_tranche_v9`, `_v10` and `_v11` are builds the council refused. They are test data for `tests/earn_direct_attacks.rs` and must never be deployed.
 * To pin a new build, add its row to `certified.tsv` (name, full sha256, bytes, tier, source) and drop the file in `elfs/`.
   `cargo test --lib` checks the table is well formed and that the Core rows equal the devnet track `TypedCertifiedIndex` (release-src/track-7c96c4eb).
 
