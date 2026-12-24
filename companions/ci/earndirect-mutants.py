@@ -30,8 +30,8 @@ SEM = [
     ('S-mark-not-raised-after-exit', '  raiseMark cData R\' cap\' T\' navPost\n  storeU64 t', '  storeU64 t'),
     ('S-mark-follows-down', '    if nav > (← satMulDiv R', '    if nav != (← satMulDiv R'),
     ('S-junior-exit-lifts-mark', '    storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x)\n    if slot <', '    storeU64 cData CfgOff.pendJ (← checkedSub64 (← loadU64 cData CfgOff.pendJ) x)\n    storeU64 cData CfgOff.markCap ((← loadU64 cData CfgOff.markCap) + (← loadU64 cData CfgOff.markCap) / 1000)\n    if slot <'),
-    ('S-mint-senior-up', 'mulDiv64 aPay ss claim', 'mulDiv64Ceil aPay ss claim'),
-    ('S-mint-junior-up', 'mulDiv64 aPay sj vj', 'mulDiv64Ceil aPay sj vj'),
+    ('S-mint-senior-up', 'mulDiv64 aEff ss claim', 'mulDiv64Ceil aEff ss claim'),
+    ('S-mint-junior-up', 'mulDiv64 aEff sj vj', 'mulDiv64Ceil aEff sj vj'),
     ('S-mark-of-nobody', '  if (← loadU64 cData CfgOff.seniorShares) > (← loadU64 cData CfgOff.seniorDead) then\n    if nav >', '  if true then\n    if nav >'),
     ('S-first-starts-afresh', "  raiseMark cData R' cap' T' navPost\n  tokenMintToSigned", "  if cls == 0 && (← loadU64 cData CfgOff.seniorShares) == (← checkedAdd64 (← loadU64 cData CfgOff.seniorDead) m) then\n    storeU64 cData CfgOff.markCap cap'\n    storeU64 cData CfgOff.markShares T'\n  tokenMintToSigned"),
     ('S-every-senior-resets-mark', "  raiseMark cData R' cap' T' navPost\n  tokenMintToSigned", "  if cls == 0 then\n    storeU64 cData CfgOff.markCap cap'\n    storeU64 cData CfgOff.markShares T'\n  tokenMintToSigned"),
@@ -39,6 +39,8 @@ SEM = [
     ('S-gain-rounded-to-hundreds', '(if p < nav - hw then p else nav - hw) bps BPS_DEN', '((if p < nav - hw then p else nav - hw) / 300 * 300) bps BPS_DEN'),
     ('S-gain-under-the-floor', '(if p < nav - hw then p else nav - hw) bps BPS_DEN', '(if p < nav - hw then p else nav - hw) (bps - bps / 50) BPS_DEN'),
     ('S-below-mark-ignored', '(← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24))', '(← checkedAdd64 BPS_DEN 1000000000000)'),
+    ('S-rounding-to-the-depositor', "navOld ← navU R cap' T'", 'navOld ← navU R cap T'),
+    ('S-rounding-not-shared-out', "  let _ ← syncCfg cData R cap' T' navOld\n", "  let _ ← syncCfg cData R cap T (← navU R cap T)\n"),
     ('S-ticket-keeps-shares', 'storeU64 t TktOff.shares (b - x)', 'storeU64 t TktOff.shares (b - x + x / 2)'),
     ('S-exit-pays-all-shares', 'cpiPvAny pvProg vault (n - 4) 3 q 0', 'cpiPvAny pvProg vault (n - 4) 3 (q + q / 100) 0'),
 ]
@@ -80,7 +82,7 @@ WHY = [
     (r'^requireNonDup (dexVault|vaultAuth)$', 'fwdLoop makes the same check with the same error before the CPI'),
     (r'^PercolatorVault.checkSplTokenProg tokProg$', 'the vault makes the same check with the same error in the CPI'),
     (r'\((claim|vj) > 0\) DErr.sharesZero', 'the division by this number right after it refuses 0 as well'),
-    (r'navPost > navPre', 'second line: the vault takes the whole amount or fails; at worst the deposit mints 0 and stops at the next check'),
+    (r'navPost > navOld', 'second line: the vault takes the whole amount or fails; at worst the deposit mints 0 and stops at the next check'),
     (r'checkedAdd64 navPost v', 'second line: cannot fail with the vault\'s rounding (theorem exit_nav)'),
     (r'(ownerPtr selfProg|dataLen selfProg|loadU32 spData 0)', 'the key check before it says it is this program, and the checks of the program data behind it refuse any other loader'),
     (r'keyPtr (percProg|pvProg)\) progId', 'it would repeat the account selfProg, which requireNonDup refuses'),
@@ -131,7 +133,7 @@ def build(m):
 def tests(so):
     """the first test binary that fails on this ELF: its failed tests; None if all pass"""
     for b in os.environ['TEST_BINS'].split(','):
-        sel = ['new', 'r6_4', 'lows', 'no_tranche', 's1_', 's2_', 'm1_', 'm2_', 'm3_', 'm4_', 'm5_', 'm6_', 'm7_', 'm8_', 'm9_', '--skip', '_b1', '--skip', '_b2'] if 'attacks' in b else []
+        sel = ['new', 'r6_4', 'lows', 'no_tranche', 's1_', 's2_', 'm1_', 'm2_', 'm3_', 'm4_', 'm5_', 'm6_', 'm7_', 'm8_', 'm9_', 'n1_', 'n2_', 'n3_', '--skip', '_b1', '--skip', '_b2', '--skip', '_b3'] if 'attacks' in b else []
         p = subprocess.run([b, *sel, '--test-threads=2'], cwd=C + '/tools/scenario-harness', capture_output=True, text=True, timeout=900,
                            env=dict(os.environ, SCENARIO_ELF_OVERRIDE=f'earn_direct={so}', SCENARIO_REQUIRE_ELFS='1', EARN_DIRECT_SEEDS=os.environ.get('EARN_DIRECT_SEEDS', '2')))
         if p.returncode: return ','.join(re.findall(r'^test (\S+) \.\.\. FAILED', p.stdout, re.M)) or 'no test name'

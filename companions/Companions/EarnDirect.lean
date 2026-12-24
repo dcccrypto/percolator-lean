@@ -626,22 +626,22 @@ def handleSync (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.lastSlot slot
   log64 EVT_SYNC nav claim cap T
 
-/-- A deposit of class `cls` on the synced config: the NAV rose from `navPre` to `navPost`, the depositor pays for
-    `aPay = min(aEff, amount)`, anything over it stays with the holders. The first deposit of a class leaves `DEAD` shares. A senior deposit needs
+/-- A deposit of class `cls` on the synced config: the tranche's old vault shares are worth `navPre`, with the new ones `navPost`. The difference
+    `aEff` is what the depositor pays for, never more than they paid in (`EarnDirectModel.credit_le_paid`). The first deposit of a class leaves `DEAD` shares. A senior deposit needs
     the cover from juniors who have not asked to leave (`firmU`). Returns the shares to mint. -/
-@[noinline] def applyDeposit (cData : Ptr) (cls : UInt8) (navPre navPost aEff aPay : UInt64) : SolanaM UInt64 := do
+@[noinline] def applyDeposit (cData : Ptr) (cls : UInt8) (navPre navPost aEff : UInt64) : SolanaM UInt64 := do
   let claim ← loadU64 cData CfgOff.seniorClaim
   SolanaM.require (navPre >= claim) DErr.impaired
   if cls == 0 then
     let ss ← loadU64 cData CfgOff.seniorShares
     let m ← if ss == 0 then do
-        SolanaM.require (claim == 0 && aPay > DEAD) DErr.sharesZero
-        storeU64 cData CfgOff.seniorDead (aEff - (aPay - DEAD))
+        SolanaM.require (claim == 0 && aEff > DEAD) DErr.sharesZero
+        storeU64 cData CfgOff.seniorDead DEAD
         storeU64 cData CfgOff.seniorShares aEff
-        pure (aPay - DEAD)
+        pure (aEff - DEAD)
       else do
         SolanaM.require (claim > 0) DErr.sharesZero
-        let m ← mulDiv64 aPay ss claim
+        let m ← mulDiv64 aEff ss claim
         storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)
         pure m
     SolanaM.require (m > 0) DErr.sharesZero
@@ -654,14 +654,14 @@ def handleSync (input : Ptr) : SolanaM Unit := do
     let sj ← loadU64 cData CfgOff.juniorShares
     let vj := navPre - claim
     let m ← if sj == 0 then do
-        SolanaM.require (aPay > DEAD) DErr.sharesZero
+        SolanaM.require (aEff > DEAD) DErr.sharesZero
         let tot ← checkedAdd64 vj aEff
-        storeU64 cData CfgOff.juniorDead (tot - (aPay - DEAD))
+        storeU64 cData CfgOff.juniorDead (tot - (aEff - DEAD))
         storeU64 cData CfgOff.juniorShares tot
-        pure (aPay - DEAD)
+        pure (aEff - DEAD)
       else do
         SolanaM.require (vj > 0) DErr.sharesZero
-        let m ← mulDiv64 aPay sj vj
+        let m ← mulDiv64 aEff sj vj
         storeU64 cData CfgOff.juniorShares (← checkedAdd64 sj m)
         pure m
     SolanaM.require (m > 0) DErr.sharesZero
@@ -722,8 +722,6 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   let R ← receiptShares rData
   let cap ← paidCap pData
   let T ← loadU64 vData PercolatorVault.PvOff.totalShares
-  let navPre ← navU R cap T
-  let _ ← syncCfg cData R cap T navPre
   -- a senior joins the mark there is, and says how far below it the price may be (a tranche that never had a senior has none)
   if cls == 0 then
     SolanaM.require ((← satMulDiv T (← loadU64 cData CfgOff.markCap) (← loadU64 cData CfgOff.markShares)) <=
@@ -733,10 +731,14 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   let R' ← receiptShares rData
   let cap' ← paidCap pData
   let T' ← loadU64 vData PercolatorVault.PvOff.totalShares
+  -- the vault mints whole shares and keeps the rest of the money, which lifts its price: a gain of the shares the tranche already had, shared out
+  -- like any other. The depositor gets what the new shares are worth at that price.
+  let navOld ← navU R cap' T'
+  let _ ← syncCfg cData R cap' T' navOld
   let navPost ← navU R' cap' T'
-  SolanaM.require (navPost > navPre) DErr.navMismatch
-  let aEff := navPost - navPre
-  let m ← applyDeposit cData cls navPre navPost aEff (if aEff < amount then aEff else amount)
+  SolanaM.require (navPost > navOld) DErr.navMismatch
+  let aEff := navPost - navOld
+  let m ← applyDeposit cData cls navOld navPost aEff
   SolanaM.require (m >= minOut) DErr.slippage
   raiseMark cData R' cap' T' navPost
   tokenMintToSigned tokProg shareMint userShareTok pda m TAG_CFG (AccountView.keyPtr cfg) bump

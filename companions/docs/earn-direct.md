@@ -1,7 +1,7 @@
 # EarnDirect: Earn without the vault's withdraw queue
 
 Program `Companions/EarnDirect.lean`, whole-number model `Companions/EarnDirectModel.lean`, link between the two `Companions/EarnDirectVerify.lean`,
-client `client/earn-direct.ts`, tests `tools/scenario-harness/tests/earn_direct_{attacks,core}.rs`. A new program with its own id: tranches made by
+client `client/earn-direct.ts`, tests `tools/scenario-harness/tests/earn_direct_{attacks,core,guards}.rs`. A new program with its own id: tranches made by
 EarnTranche stay with that program.
 
 ## Why a new design
@@ -26,10 +26,13 @@ So EarnDirect only uses Op 3. The other candidates:
   none of these can change later.
 - `value = receipt shares * paid capital / all vault shares`. Seniors own up to their claim, juniors the rest. A gain above the high-water mark raises the
   claim by `seniorTargetBps` of the seniors' pro-rata part of it, each time somebody acts (see "What the seniors earn"). Profit the vault has not been paid is counted for nobody and blocks nothing.
-- **The mark is a price**: the vault's paid capital over its shares at the last high. No deposit and no exit changes it, so who came or left before a gain,
+- **The mark is a price**: the vault's paid capital over its shares at the last high. No deposit and no exit moves it past a gain that was not shared out, so who came or left before a gain,
   and with what loss, makes no difference to it (`gain_by_price`, `mark_never_falls`). While the price is below the mark, a gain first restores the juniors
   (who bore the loss, or bought in after it) and the seniors earn nothing. The mark never falls, also when every senior leaves; it rises only while
   somebody is a senior. So a senior deposit names the largest gap it accepts (`maxBelowMark`, 1119; the client's default is 0.1%).
+- **A deposit is two steps**: the vault mints whole shares and keeps the rest of the money, which can lift its price; the tranche shares that rise out like any other gain, and then
+  the depositor gets what the new vault shares are worth at the new price (`mint_price`, `credit_le_paid`). With ordinary shares (about an atom each) the first step is nothing.
+  On a vault with few, dear shares a depositor loses up to one of them to the others there; `edDepositQuote` shows it before.
 - `RequestExit` hands shares in for a ticket. The shares stay in the class with its gains and losses. After `withdrawDelay` slots the **owner** sends `Exit`: the
   value now, the vault shares worth that much, `WithdrawVault` straight into the owner's account, in one transaction, with the owner's minimum.
   A ticket can be used in parts, and `CancelExit` gives the shares back at any time.
@@ -57,7 +60,8 @@ steps never give more than one). It is yield only: no principal, and nothing at 
 Why this rule: terms that are the same for a senior who comes on day 1 and one who comes on day 100, and the same however a rise is cut into pieces, can only be that power. The program
 gets there by plain compounding; to compute the power on chain would add code to the money path and take away only the little that seniors get on top when nobody acts.
 
-- **Rounding**: each action can cost the seniors up to three atoms. A `Sync` after every seven atoms of gain takes all of those atoms from them (209 of 209 in 200 transactions); after every
+- **Rounding**: each action can cost the seniors up to three atoms of that moment. An atom lost early would have earned like any other, so after a long rise it counts as more: a thousand
+  `Sync`s three atoms apart cost 500 atoms, and 49,958 (0.05 USDC) after a hundredfold rise that followed. A `Sync` after every seven atoms of gain takes all of those atoms from them (209 of 209 in 200 transactions); after every
   1,000 atoms less than 1%.
 - **A high counts when somebody acts during it**, and once. The juniors pay the seniors' part of it and bear the whole fall after it. The senior can be the one who trades and who sends the
   `Sync`: the vault's price up by a market move of 5% and back moved 24.80 of a junior's 200 USDC to a senior with 1,000; the same high again costs nothing. It needs the market to make the high.
@@ -150,15 +154,31 @@ build did the same. It is now the stated rule with a proven floor ("What the sen
 random runs. The amounts of the other limits are in the doc and in `m8`, `m9`; `m5` could not fail and now can. The client's default gap went from 1% to 0.1%, and it has a quote for deposits
 (`edDepositQuote`). The program did not change.
 
+## Found by the council (earn-direct-1224-r3), before any deployment
+
+The build before this one (`000b1c3c`, kept as test data in `elfs/earn_direct_b3.so`) gave a depositor the whole rise of the tranche's value, also the part that the vault's rounding had given
+to the shares the tranche already had, and then moved the mark without sharing anything out. With ordinary vault shares that is less than an atom. Anybody can make the shares of a new, empty
+vault dear, though (`dear` in the tests), and then deposits of just under two vault shares moved it. No exit was stopped and nobody could take principal.
+
+| story | on `000b1c3c` | now |
+|---|---|---|
+| n1 200 junior deposits at a share of 1 USDC lift the vault's price by 4%; twin tranches, one of them without the deposits | Sam 999.87 USDC, the twin 1,011.85 | Sam 1,011.54, the twin 1,011.80 (more actions, closer to the floor) |
+| n2 the vault has lost 10%; Mal closes the gap to the mark with such deposits, leaves, and the vault earns the loss back (share 0.20 USDC) | Jane 964.82 of 1,000, Sam 1,032.99; it cost Mal 20.11 | Jane 1,157.61, Sam 1,030.14; it costs Mal 208.16 |
+
+Now the rounding is a gain like any other: below the mark the juniors get it first, above it the seniors get their part, and the depositor pays for it. A third of the random runs start on a vault
+with shares of 0.001 to 1 USDC. The quote for deposits counts the vault's rounding too (`n3`).
+
 ## Evidence
 
 **PROVEN** (Lean, standard axioms only)
 - `run_mono`: over any sequence of deposits, requests, cancels, exits, syncs and vault actions by anybody, no senior and no junior share's value falls.
   Only the vault's trading result can lower it. `ticket_keeps_value`: so a ticket's value does not fall while its owner waits.
 - `gain_by_price`: one action after a gain of the vault lifts the seniors' claim by at least `seniorTargetBps` of `claim * (price / mark - 1)`, less three atoms, whatever the
-  tranche's size. `gain_floor`: so by at least the factor `(price / mark) ^ target`, less three atoms; these factors multiply, so the floor is the same for any number of actions.
-  Both hold while the claim is not above the tranche's value at the mark; the random runs check that after every step. `mark_never_falls`: after any action the mark is the old one, or the vault's price
+  tranche's size. `gain_floor`: so by at least the factor `(price / mark) ^ target`, less three atoms; these factors multiply, so the floor is the same for any number of actions but for
+  the atoms. That last step, from one action to many, is argument and tests, not a theorem. Both hold while the claim is not above the tranche's value at the mark; the random runs check that after every step, up to two atoms
+  for each action so far. `bump_le_target`: no action gives the seniors more than `seniorTargetBps` of their pro-rata part of the gain. `mark_never_falls`: after any action the mark is the old one, or the vault's price
   before or after the action if that is higher. `exit_price`: an exit changes that price by no more than one atom of rounding over the vault.
+- `mint_price`, `credit_le_paid`: a deposit does not lower the vault's price, and the depositor is credited no more than they paid.
 - `juniors_first`, `split_conserves`: who bears a loss. `exit_paid`: a payment is the value, less at most the price of one vault share and one atom.
 - `senior_exit_checks`, `junior_exit_checks` with `reach_inv`: in every state that can be reached, losses included, none of the program's subtractions or NAV checks
   stops an exit. `sync_ok`, `senior_exitPlan`, `junior_exitPlan`: the program's `UInt64` arithmetic returns exactly those numbers and does not fail
@@ -167,7 +187,7 @@ random runs. The amounts of the other limits are in the doc and in `m8`, `m9`; `
 - The ELF is certified by lean-svm against the Lean source.
 
 **TESTED** (certified ELFs of the devnet track, LiteSVM)
-- `earn_direct_attacks.rs` (43): the tables above. On v9, v10, v11 and the two refused builds of this program the named checks and no others fail; on EarnDirect all hold.
+- `earn_direct_attacks.rs` (48): the tables above. On v9, v10, v11 and the three refused builds of this program the named checks and no others fail; on EarnDirect all hold.
 - `earn_direct_guards.rs` (6): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
   eighteen rules: 224 of 256 mutants are noticed by a named test; the other 32 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
   That run was made by hand on this source. CI does not repeat it: it checks that the table belongs to the current source and that every test it names exists, and runs the tests.
@@ -186,7 +206,8 @@ random runs. The amounts of the other limits are in the doc and in `m8`, `m9`; `
   lengths are checked in the handlers, or follow from the program that made the account (the vault's portfolio, the quote mint).
 - Loads, stores, account checks and CPIs in the handlers are linked to the model by reading and by the tests, not by a theorem.
 - The vault and Core do what their own certified code says; the vault's formulas in the model were read from its source.
-- Whoever offers tranches picks the vault. Making vaults and tranches is open to anybody, and a vault with a bad matcher (or one whose program its maker can change)
+- Whoever offers tranches picks the vault. We offer one only on a vault we have made and paid into first ourselves: its shares then cost about an atom, which nobody can change cheaply afterwards.
+  The program does not check this. Making vaults and tranches is open to anybody, and a vault with a bad matcher (or one whose program its maker can change)
   loses money for all its holders; it can also open positions in more than two markets, and then no exit of a tranche fits (1018), while a direct holder's still does. The vault program takes
   any matcher program its maker names. 1120 makes sure the matcher is known before the first deposit; whether it is a good one is for the app's list.
 
@@ -195,8 +216,9 @@ random runs. The amounts of the other limits are in the doc and in `m8`, `m9`; `
 - Shares of a ticket still earn and lose. An owner may keep a ripe ticket and use it later. So a junior who keeps a ticket older than `juniorNotice` can take their
   cover out in any later slot; `pendJ` shows on chain how much cover that is, and no new senior deposit counts on it. A ticket that expires would not help (a
   junior can hold staggered tickets) and would give the program a way to end an exit.
-- When the juniors' value is 0 no junior can deposit and the seniors carry further losses until a gain; a new tranche is the way on. When it is nearly 0 (a few
-  hundred atoms for millions of shares) a large junior deposit fails too, because the number of new shares would not fit; small ones and every exit work.
+- When the juniors' value is 0 no junior can deposit and the seniors carry further losses until a gain; a new tranche is the way on. When it is nearly 0
+  new junior deposits can stop too, because the number of new shares has to fit: with 1 atom left for 100,000 USDC of junior shares, a stranger's 184.47 USDC fills it up, then every junior deposit
+  is refused, and senior ones too once the stranger asks to leave. Every exit works, and a new tranche is the way on here too.
 - After a loss the seniors earn again only above the old price, those who come later too (they are told, 1119). If the vault never gets there, the way on is a new
   tranche on the same vault.
 - The juniors' part of a gain needs a junior. While only the locked minimum shares are left in the junior class (`juniorMinBps` 0 and nobody came, or all have

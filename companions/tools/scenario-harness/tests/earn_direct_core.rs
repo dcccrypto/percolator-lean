@@ -113,9 +113,12 @@ fn twin(w: &mut World, k: &Address) -> Address {
 }
 
 struct Bed2 { d: DirectStack, jane: Holder, sam: Holder, lp: DirectLp, amm: Amm, m: MarketId }
-fn bed(sc: &mut Scenario, p: DirectParams, lockup: u64) -> Bed2 {
+fn bed(sc: &mut Scenario, p: DirectParams, lockup: u64) -> Bed2 { bed_at(sc, p, lockup, 0) }
+/// `each`: what one share of the vault costs before anybody comes, in atoms (0: a new vault, one atom).
+fn bed_at(sc: &mut Scenario, p: DirectParams, lockup: u64, each: u64) -> Bed2 {
     let m = sc.w.market(MarketParams::default());
     let d = DirectStack::deploy(&mut sc.w, p, lockup, &[m]);
+    if each > 0 { dear(&mut sc.w, &d, lockup, each) }
     let (jane, sam) = (d.holder(&mut sc.w, "jane", 5_000), d.holder(&mut sc.w, "sam", 5_000));
     d.deposit(&mut sc.w, &jane, J, 200 * M).unwrap_or_else(|f| panic!("jane: {f} {:?}", f.logs));
     d.deposit(&mut sc.w, &sam, S, 1_000 * M).unwrap_or_else(|f| panic!("sam: {f} {:?}", f.logs));
@@ -417,7 +420,8 @@ impl Path {
     }
     fn step(&mut self, m0: &M_, m1: &M_, bps: u64, synced: bool) {
         if !synced { return }
-        let (p0, p1) = (m0.cap as f64 / m0.t as f64, m1.cap as f64 / m1.t as f64);
+        let (mut p0, p1) = (m0.cap as f64 / m0.t as f64, m1.cap as f64 / m1.t as f64);
+        if m1.r > m0.r { p0 = p1 } // a deposit: what it does to the vault's price is shared out too
         if m0.s > m0.sd && p0 > self.mark {
             let k = 1.0 + (p0 / self.mark - 1.0) * bps as f64 / 10_000.0;
             (self.claim, self.err) = (self.claim * k, self.err * k);
@@ -441,7 +445,9 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 6] {
     let mut g = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     // short waits, the numbers meant for devnet, or those on a vault with a lockup
     let (p, lockup) = match g.below(3) { 0 => (DirectParams::default(), 0), 1 => (real(), 0), _ => (real(), 4_400) };
-    let b = bed(sc, p.clone(), lockup);
+    // every third run on a vault with dear shares, from 0.001 to 1 USDC: there a deposit moves the vault's price
+    let each = if seed % 3 == 2 { [1_000, 30_000, 1_000_000][g.below(3) as usize] } else { 0 };
+    let b = bed_at(sc, p.clone(), lockup, each);
     let d = &b.d;
     let mut hs = vec![b.jane, b.sam];
     for n in ["a", "b", "c"] { hs.push(d.holder(&mut sc.w, n, 5_000)) }
@@ -480,19 +486,13 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 6] {
                 let bal = all(&sc.w, &h, cls);
                 // a senior says how far below the mark the price may be
                 let below = [0, 100, ANY_MARK][g.below(3) as usize];
-                let far = cls == S && m0.sync().below() > below as u128;
+                let far = cls == S && m0.below() > below as u128;
                 let r = d.deposit_below(&mut sc.w, &h, cls, a, 0, &tail, below);
                 sc.expect(&format!("{i} the mark is no further above the price than the senior accepts"), match &r { Ok(_) => !far, Err(f) => far || f.code != Some(derr::BELOW_MARK) }, format!("{r:?} below {} accepts {below}", m0.below()).chars().take(200).collect::<String>());
                 let r = r.map(|_| {
-                    let m1 = d.m(&sc.w);
-                    let e = m1.nav() - m0.nav();
-                    let pay = e.min(a as u128);
-                    let (v, n) = if cls == S { (m0.claim(), m0.s) } else { (m0.jv(), m0.j) };
-                    let mint = pay * n / v;
+                    let (mint, w) = m0.deposit(cls, a).expect("the model takes it too");
                     sc.expect_eq(&format!("{i} minted"), (all(&sc.w, &h, cls) - bal) as u128, mint);
-                    let mut w = M_ { r: m1.r, t: m1.t, cap: m1.cap, ..m0.sync() };
-                    if cls == S { w.c += e; w.s += mint } else { w.j += mint }
-                    w.raise()
+                    w
                 });
                 (format!("deposit {cls} {a}"), Some(r))
             }
@@ -552,7 +552,8 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 6] {
                 ("other tranche".into(), Some(r.map(|_| { let m1 = d.m(&sc.w); M_ { t: m1.t, cap: m1.cap, ..m0.clone() } })))
             }
             8 => {
-                let r = if g.below(2) == 0 { let a = M + g.below(300 * M); b.lp.deposit(&mut sc.w, a, &tail).map(|_| 0) } else { let q = 1 + g.below(b.lp.shares(&sc.w)); b.lp.withdraw(&mut sc.w, q, &tail) };
+                let have = b.lp.shares(&sc.w); // one share stays: the vault closes an empty receipt
+                let r = if have < 2 || g.below(2) == 0 { let a = M + g.below(300 * M); b.lp.deposit(&mut sc.w, a, &tail).map(|_| 0) } else { let q = 1 + g.below(have - 1); b.lp.withdraw(&mut sc.w, q, &tail) };
                 ("direct holder".into(), Some(r.map(|_| { let m1 = d.m(&sc.w); M_ { t: m1.t, cap: m1.cap, ..m0.clone() } })))
             }
             9 => {
@@ -694,8 +695,8 @@ fn client_vectors() {
         out += &show("cancelExit", &d.cancel_ix(w, &tk), None);
         out += &show("exit", &d.exit_ix(w, &tk, 555, 444, &x), None);
         let mut g = Rng(0x5EED_0F_EA51);
-        for _ in 0..200 {
-            let t = 1_000 + g.below(1 << 50) as u128;
+        for i in 0..200 {
+            let t = 1_000 + g.below(if i % 4 == 0 { 1 << 22 } else { 1 << 50 }) as u128; // every fourth: few, dear shares
             let r = 1 + g.below(t as u64) as u128;
             let cap = 1 + g.below(1 << 50) as u128;
             let mt = 1_000 + g.below(1 << 50) as u128;

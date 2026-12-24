@@ -136,16 +136,22 @@ export function edBelowMarkBps(c: Pick<EdCfg, "markCap" | "markShares">, v: EdVa
   if (v.paidCapital === 0n) return atMark === 0n ? 0n : (1n << 64n) - 1n;
   return atMark <= v.paidCapital ? 0n : ((atMark - v.paidCapital) * 10_000n + v.paidCapital - 1n) / v.paidCapital;
 }
-/** The shares a deposit of `amount` gets now (an atom of the amount may be lost to rounding), and what they are worth right after it: show `value` beside the amount and take `minSharesOut` from `shares`. A class with
+/** The shares a deposit of `amount` gets now and what they are worth right after it (0: refused): show `value` beside the amount and take `minSharesOut` from `shares`. The vault mints
+ *  whole shares of its own, so on a vault with few, dear shares up to one of them (`paidCapital / totalShares`) is lost to its other holders. A class with
  *  few, dear shares (all juniors have left) rounds a small deposit down a lot. The vault
  *  refuses deposits while it has profit it has not been paid. */
 export function edDepositQuote(c: EdCfg, v: EdVault, d: { cls: number; amount: bigint }) {
-  const x = edValues(c, v);
-  const [val, n, dead] = d.cls === Class.senior ? [x.claim, c.seniorShares, 1_000n] : [x.junior, c.juniorShares, 1_000n];
-  const belowMarkBps = d.cls === Class.senior ? edBelowMarkBps(c, v) : 0n;
-  if (n === 0n) { const s = d.amount > dead ? d.amount - dead : 0n; return { shares: s, value: s, belowMarkBps }; }
-  const shares = val === 0n ? 0n : (d.amount * n) / val;
-  return { shares, value: (shares * (val + d.amount)) / (n + shares), belowMarkBps };
+  const senior = d.cls === Class.senior, belowMarkBps = senior ? edBelowMarkBps(c, v) : 0n, none = { shares: 0n, value: 0n, belowMarkBps };
+  const minted = v.paidCapital === 0n ? 0n : (d.amount * v.totalShares) / v.paidCapital;
+  if (minted === 0n) return none;
+  // the vault after it, with the tranche's old shares: its rounding lifts the price, and that rise is shared out first
+  const totalShares = v.totalShares + minted, paidCapital = v.paidCapital + d.amount, x = edValues(c, { ...v, totalShares, paidCapital });
+  if (x.nav < x.claim) return none;
+  const paid = ((v.shares + minted) * paidCapital) / totalShares - x.nav;
+  const [val, n] = senior ? [x.claim, c.seniorShares] : [x.junior, c.juniorShares];
+  if (n === 0n) { const s = paid > 1_000n ? paid - 1_000n : 0n; return { shares: s, value: s, belowMarkBps }; }
+  const shares = val === 0n ? 0n : (paid * n) / val;
+  return { shares, value: (shares * (val + paid)) / (n + shares), belowMarkBps };
 }
 /** What an Exit of `shares` pays now, and when it can be sent. `coverHeld`: a junior can go before `freeSlot`. */
 export function edExitQuote(c: EdCfg, v: EdVault, t: { cls: number; shares: bigint; requestSlot: bigint }) {

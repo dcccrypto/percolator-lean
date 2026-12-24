@@ -153,13 +153,33 @@ impl M {
         let (v, n) = if cls == CLASS_SENIOR { (self.sv(), self.s) } else { (self.jv(), self.j) };
         if n == 0 { 0 } else { x as u128 * v / n }
     }
-    /// The shares a deposit of `a` gets (an atom of `a` may be lost to rounding), and what they are worth right after it.
+    /// A deposit of `a` (`Ev.vault`, then `Ev.sdep` / `Ev.jdep`): the vault mints whole shares and keeps all the money, the tranche shares that rise of the price out,
+    /// and the depositor gets what the new shares are worth at it. The class shares minted and the state after it; `None`: refused.
+    pub fn deposit(&self, cls: u8, a: u64) -> Option<(u128, M)> {
+        const DEAD: u128 = 1_000;
+        if self.cap == 0 { return None }
+        let k = a as u128 * self.t / self.cap;
+        let q = M { t: self.t + k, cap: self.cap + a as u128, ..self.clone() };
+        if k == 0 || q.nav() < q.claim() { return None }
+        let (v, n) = if cls == CLASS_SENIOR { (q.claim(), q.s) } else { (q.jv(), q.j) };
+        let mut w = q.sync();
+        w.r += k;
+        let e = w.nav() - q.nav();
+        let x = if n == 0 { e.checked_sub(DEAD)? } else if v == 0 { 0 } else { e * n / v };
+        if x == 0 { return None }
+        if cls == CLASS_SENIOR {
+            if n == 0 { w.sd = DEAD; w.s = DEAD }
+            w.s += x;
+            w.c += e;
+        } else {
+            if n == 0 { w.jd = v + DEAD; w.j = v + DEAD }
+            w.j += x;
+        }
+        Some((x, w.raise()))
+    }
+    /// The shares a deposit of `a` gets, and what they are worth right after it; 0 for a deposit that is refused.
     pub fn deposit_quote(&self, cls: u8, a: u64) -> (u128, u128) {
-        let (a, dead) = (a as u128, if cls == CLASS_SENIOR { self.sd } else { self.jd });
-        let (v, n) = if cls == CLASS_SENIOR { (self.claim(), self.s) } else { (self.jv(), self.j) };
-        if n == 0 { return (a.saturating_sub(dead), a.saturating_sub(dead)) }
-        let x = if v == 0 { 0 } else { a * n / v };
-        (x, x * (v + a) / (n + x))
+        self.deposit(cls, a).map_or((0, 0), |(x, m)| (x, m.value(cls, x as u64)))
     }
     /// What an exit of `x` shares pays, and the state after it (`Ev.sexit` / `Ev.jexit`).
     pub fn exit(&self, cls: u8, x: u64) -> (u64, M) {

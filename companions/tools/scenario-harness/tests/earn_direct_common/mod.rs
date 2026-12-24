@@ -1,5 +1,7 @@
 //! Shared by the EarnDirect tests: the vault's market maker (fixture of the council attackers' tests) and trades against it.
 #![allow(dead_code)]
+use scenario_harness::addons::earn::PV_TOTAL_SHARES;
+use scenario_harness::addons::earn_direct::*;
 use scenario_harness::core::*;
 use scenario_harness::world::*;
 use solana_account::Account;
@@ -18,6 +20,19 @@ pub fn ro(a: Address) -> AccountMeta { AccountMeta { pubkey: a, is_signer: false
 pub fn code<T>(r: &Result<T, Fail>) -> Option<u32> { r.as_ref().err().and_then(|f| f.code) }
 pub fn why<T>(r: &Result<T, Fail>) -> String { match r { Ok(_) => "landed".into(), Err(f) => format!("reverted {:?} {}", f.code, f.text) } }
 
+/// Makes the shares of a new vault dear, `each` atoms, with instructions anybody can send: a first holder leaves all but the locked shares, and money is paid into
+/// the vault's portfolio. The vault mints whole shares, so from now on it rounds a deposit down by up to `each`.
+pub fn dear(w: &mut World, d: &DirectStack, lockup: u64, each: u64) {
+    let lp = DirectLp::new(w, d.vref(), "first", 10);
+    lp.deposit(w, 1_000_000, &[]).unwrap();
+    w.warp(lockup + 1);
+    let q = lp.shares(w) - 1;
+    lp.withdraw(w, q, &[]).unwrap();
+    let t = w.read_u64(&d.vault, PV_TOTAL_SHARES);
+    let u = w.user("giver", t * each / 1_000_000 + 1);
+    let ix = ix_collateral(w.core, w.dex, d.vault_pfl, w.key(u), w.users[u.0].tok, w.mint, w.vault, t * each, false);
+    w.send_users(&[ix], &[u]).unwrap();
+}
 /// Profit the vault's portfolio has not been paid.
 pub fn unpaid(w: &World, pfl: &Address) -> u64 {
     (0..MAX_LEGS).map(|i| LEG_HEADER + i * LEG_STRIDE).filter(|b| w.read_u8(pfl, b + LEG_ACTIVE) != 0).map(|b| w.read_u64(pfl, b + LEG_POS_PNL)).sum()

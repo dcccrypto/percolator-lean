@@ -4,7 +4,7 @@
 mod earn_direct_common;
 use earn_direct_common::*;
 use scenario_harness::addons::earn::*;
-use scenario_harness::addons::earn_direct::*;
+use scenario_harness::addons::earn_direct::{M as M_, *};
 use scenario_harness::core::*;
 use scenario_harness::scenario::{run, Expect, Scenario};
 use scenario_harness::world::*;
@@ -19,6 +19,7 @@ const V10: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v10"];
 const V11: &[&str] = &[CORE, VAULT, AMM, "earn_tranche_v11"];
 const B1: &[&str] = &[CORE, VAULT, AMM, "earn_direct_b1"]; // the first build of EarnDirect
 const B2: &[&str] = &[CORE, VAULT, AMM, "earn_direct_b2"]; // the build that council earn-direct-1224-r1 refused
+const B3: &[&str] = &[CORE, VAULT, AMM, "earn_direct_b3"]; // the build that council earn-direct-1224-r3 refused
 const M: u64 = 1_000_000;
 const S: u8 = CLASS_SENIOR;
 const J: u8 = CLASS_JUNIOR;
@@ -1305,3 +1306,123 @@ fn abandoned(sc: &mut Scenario, v: u8) {
 fn lows_abandoned_ticket_v9_stops_deposits() { run("ed-low1-v9", file!(), Expect::FailOn(&["deposits go on beside a ticket nobody collects"]), V9, |sc| abandoned(sc, 9)); }
 #[test]
 fn lows_abandoned_ticket_new() { run("ed-low1-new", file!(), Expect::Pass, NEW, |sc| abandoned(sc, 0)); }
+
+/// Junior deposits of just under two vault shares: the vault mints one and keeps the rest of the money.
+fn odd_deposits(w: &mut World, d: &DirectStack, h: &Holder, most: u64, go_on: impl Fn(&M_) -> bool) -> u64 {
+    let mut n = 0;
+    while n < most && go_on(&d.m(w)) {
+        let m = d.m(w);
+        let a = ((2 * m.cap - 1) / m.t) as u64;
+        d.to_window(w);
+        d.deposit_here(w, h, J, a, 0, &[]).unwrap_or_else(|e| panic!("deposit {n}: {e}"));
+        n += 1;
+    }
+    n
+}
+/// Two tranches on one vault with dear shares, the same deposits in both; Mal makes 200 odd deposits through the first. They lift the vault's price for both, so
+/// both seniors get their part of that rise.
+fn rounding_twins(sc: &mut Scenario, elf: &str) {
+    for each in [10_000u64, 100_000, 1_000_000] {
+        let mut s2 = Scenario::fresh("ed-n1");
+        let w = &mut s2.w;
+        let m = w.market(MarketParams::default());
+        let progs = ed_programs_of(w, elf);
+        let a = DirectStack::try_make(w, progs, DirectParams::default(), 0, 0, &[m], |_, _| {}).unwrap();
+        let b = DirectStack::try_make_at(w, progs, DirectParams::default(), (a.vault, a.vault_pfl, a.vault_auth, a.fee_tok), &[m]).unwrap();
+        dear(w, &a, 0, each);
+        let mal = a.holder(w, "mal", 5_000);
+        let sams = [&a, &b].map(|d| {
+            let (jane, sam) = (d.holder(w, "jane", 5_000), d.holder(w, "sam", 5_000));
+            d.deposit(w, &jane, J, 1_000 * M).unwrap();
+            d.deposit(w, &sam, S, 1_000 * M).unwrap();
+            sam
+        });
+        let sync = |w: &mut World| for d in [&a, &b] { let ix = d.sync_ix(w, &[]); w.send_as(&[ix], &[]).unwrap(); };
+        let now = |w: &World| [(&a, &sams[0]), (&b, &sams[1])].map(|(d, h)| d.m(w).value(S, all(w, h, S)) as f64);
+        sync(w);
+        let (m0, v0) = (a.m(w), now(w));
+        odd_deposits(w, &a, &mal, 200, |_| true);
+        sync(w);
+        let (m1, v1) = (a.m(w), now(w));
+        let x = (m1.cap * m0.t) as f64 / (m0.cap * m1.t) as f64;
+        println!("RESULT n1 {elf}: share {each}, price x{x:.6}: Sam {:.6} with Mal's deposits, {:.6} without, floor x{:.6}", v1[0] / 1e6, v1[1] / 1e6, x.powf(0.3));
+        for k in [0, 1] {
+            let (lo, hi) = (v0[k] * x.powf(0.3) - 610.0, v0[k] * (1.0 + 0.3 * (x - 1.0)) + 4.0);
+            sc.expect(&format!("share {each}, tranche {k}: the senior is between the floor and the target"), lo <= v1[k] && v1[k] <= hi, format!("{lo} {} {hi}", v1[k]));
+        }
+    }
+}
+#[test]
+fn n1_dear_vault_shares_b3() { run("ed-n1-b3", file!(), Expect::FailOn(&["share 10000, tranche 0: the senior is between the floor and the target", "share 100000, tranche 0: the senior is between the floor and the target", "share 1000000, tranche 0: the senior is between the floor and the target"]), B3, |sc| rounding_twins(sc, "earn_direct_b3")); }
+#[test]
+fn n1_dear_vault_shares_new() { run("ed-n1-new", file!(), Expect::Pass, NEW, |sc| rounding_twins(sc, "earn_direct")); }
+
+/// The vault has lost 10%. Until it is back at the mark its gains are the juniors'. Mal closes the gap with odd deposits, leaves, and the vault earns the loss back.
+fn gap_by_rounding(sc: &mut Scenario, elf: &str) {
+    for each in [200_000u64, 1_000_000] {
+        let got = [false, true].map(|attack| {
+            let mut s2 = Scenario::fresh("ed-n2");
+            let w = &mut s2.w;
+            let m = w.market(MarketParams::default());
+            let progs = ed_programs_of(w, elf);
+            let d = DirectStack::try_make(w, progs, DirectParams::default(), 0, 0, &[m], |_, _| {}).unwrap();
+            dear(w, &d, 0, each);
+            let (jane, sam, mal, cp) = (d.holder(w, "jane", 5_000), d.holder(w, "sam", 5_000), d.holder(w, "mal", 50_000), w.user("cp", 5_000));
+            w.deposit(cp, 4_000).unwrap();
+            let cpp = w.users[cp.0].pfl;
+            d.deposit(w, &jane, J, 1_000 * M).unwrap();
+            d.deposit(w, &sam, S, 1_000 * M).unwrap();
+            let ix = d.sync_ix(w, &[]);
+            w.send_as(&[ix], &[]).unwrap();
+            let loss = d.m(w).cap as u64 / 10;
+            d.move_value(w, &d.vault_pfl, &cpp, loss);
+            let out = |w: &mut World, h: &Holder, c: u8| {
+                let x = all(w, h, c);
+                let t = d.request(w, h, c, x).unwrap();
+                w.warp(d.params.junior_notice);
+                d.exit(w, &t, 0, 0, &[]).unwrap() as i64
+            };
+            let (usdc, mut n) = (w.wallet_usdc(mal.u) as i64, 0);
+            if attack { n = odd_deposits(w, &d, &mal, 5_000, |m| m.below() > 0); out(w, &mal, J); }
+            let cost = usdc - w.wallet_usdc(mal.u) as i64;
+            d.move_value(w, &cpp, &d.vault_pfl, loss);
+            let s = out(w, &sam, S);
+            (s, out(w, &jane, J), cost, n)
+        });
+        let (q, a) = (got[0], got[1]);
+        println!("RESULT n2 {elf}: share {each}: quiet Sam {} Jane {}; after {} deposits Sam {} Jane {}, they cost Mal {}", q.0, q.1, a.3, a.0, a.1, a.2);
+        sc.expect(&format!("share {each}: the gap was closed"), a.3 > 100 && a.3 < 5_000, format!("{a:?}"));
+        sc.expect(&format!("share {each}: Jane has no less for it"), a.1 >= q.1 - each as i64, format!("{got:?}"));
+        sc.expect(&format!("share {each}: Mal and Sam together have no more"), a.0 - q.0 <= a.2 + each as i64, format!("{got:?}"));
+    }
+}
+#[test]
+fn n2_gap_closed_by_rounding_b3() { run("ed-n2-b3", file!(), Expect::FailOn(&["share 200000: Jane has no less for it", "share 1000000: Jane has no less for it", "share 200000: Mal and Sam together have no more"]), B3, |sc| gap_by_rounding(sc, "earn_direct_b3")); }
+#[test]
+fn n2_gap_closed_by_rounding_new() { run("ed-n2-new", file!(), Expect::Pass, NEW, |sc| gap_by_rounding(sc, "earn_direct")); }
+
+/// The quote says what a deposit on a vault with dear shares gets, to the share; the first of a class included.
+#[test]
+fn n3_quote_with_dear_vault_shares() {
+    run("ed-n3-new", file!(), Expect::Pass, NEW, |sc| {
+        let w = &mut sc.w;
+        let m = w.market(MarketParams::default());
+        let d = DirectStack::deploy(w, DirectParams::default(), 0, &[m]);
+        dear(w, &d, 0, M);
+        let h = d.holder(w, "sam", 5_000);
+        let mut bad = vec![];
+        let mut worst = 0;
+        for (c, a) in [(J, 1_000 * M + 700_000), (S, 100 * M + 999_999), (J, 1_999_999), (S, 10_900_000), (J, 999_999), (S, 999_999), (J, 100_900_000), (S, 3)] {
+            let (m0, had) = (d.m(w), all(w, &h, c));
+            let (x, v) = m0.deposit_quote(c, a);
+            d.to_window(w);
+            let r = d.deposit_here(w, &h, c, a, 0, &[]);
+            let got = all(w, &h, c) - had;
+            let worth = d.m(w).value(c, got);
+            worst = worst.max(a as u128 - worth.min(a as u128));
+            if got as u128 != x || worth != v || r.is_ok() != (x > 0) { bad.push(format!("{c} {a}: quote {x} {v}, got {got} {worth} {}", why(&r))) }
+        }
+        sc.expect("every quote is what happens", bad.is_empty(), format!("{bad:?}"));
+        sc.expect("some of these lose most of a vault share", worst > 900_000, format!("{worst}"));
+    });
+}
