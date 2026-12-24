@@ -1,7 +1,7 @@
 name: relay-rc
 on:
   push:
-    branches: ['ci/relfix-relay6']
+    branches: ['ci/relfix-relay7']
 permissions:
   contents: read
 jobs:
