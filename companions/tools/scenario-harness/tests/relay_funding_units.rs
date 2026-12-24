@@ -328,6 +328,41 @@ fn limit_9_uneven_sides_pay_what_is_due() {
     });
 }
 
+/// The relay takes the payer's charge from the payer's side and the other side's rounding from the other side. Core keeps the open interest of both sides equal, so the unequal
+/// numbers here are injected only to tell the sides apart. (rate, open interest and paper units of the longs, of the shorts, what longs and shorts move in K units times open interest, landings).
+#[test]
+fn each_side_counts_with_its_own_numbers() {
+    run("relay-own-side", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        sc.w.auto_check = false;
+        for (rate, (oil, rl), (ois, rs), want) in [
+            (100i64, (10u64, 19u64), (7u64, 7u64), (-4_940i64, 3_276i64, 52u64)), (-100, (7, 7), (10, 19), (3_276, -4_940, 52)),
+            (100, (10, 10), (7, 10), (-4_860, 3_240, 27)), (-100, (7, 10), (10, 10), (3_240, -4_860, 27)),
+        ] {
+            let name = format!("rate {rate}, longs {rl} on {oil}, shorts {rs} on {ois}");
+            let mut fr = relay_with(sc, 10_000, 100, 300, &name);
+            set_rate(sc, &fr, rate);
+            reduce(sc, &fr, oil, rl, rs);
+            let (m, mkt) = (fr.market, sc.w.mkt(fr.market));
+            let mut a = sc.w.svm.get_account(&mkt).unwrap();
+            a.data[MKT_OI_SHORT..MKT_OI_SHORT + 8].copy_from_slice(&(ois * POS_SCALE).to_le_bytes());
+            sc.w.svm.set_account(mkt, a).unwrap();
+            let k = |sc: &Scenario| [(rl, MKT_K_LONG), (rs, MKT_K_SHORT)].map(|(r, o)| sc.w.mkt_u64(m, o) as i64 * r as i64);
+            let (k0, last) = (k(sc), sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT));
+            let _ = quiet(sc, &mut fr, 3_600, rate);
+            let (k1, c) = (k(sc), fr.cfg_state(&sc.w));
+            let got = (k1[0] - k0[0], k1[1] - k0[1], c.crank_count);
+            println!("[relay-units] {name}: {got:?} carry {}", c.fund_carry);
+            sc.expect_eq(&format!("{name}: (longs, shorts, landings)"), got, want);
+            // what the payer was charged and the carry add up to what is due, to one fraction per landing
+            let (oi, pay) = if rate > 0 { (oil, -got.0) } else { (ois, -got.1) };
+            let due = 10_000 * 100 * (sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT) - last) as i128;
+            let left = due * oi as i128 - pay as i128 * DEN - c.fund_carry as i128 * oi as i128;
+            sc.expect(&format!("{name}: charged + carried = due"), (0..=(c.crank_count * oi) as i128).contains(&left), format!("{left}"));
+            reduce(sc, &fr, oil.min(ois), rl, rs); // equal again: the harness checks that at the end
+        }
+    });
+}
+
 /// Open interest 0 with positions left on paper, as after a bankruptcy that took all of it: the relay keeps the price going and nobody is charged.
 #[test]
 fn a_wiped_out_market_keeps_its_price() {
