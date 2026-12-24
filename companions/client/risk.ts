@@ -27,7 +27,7 @@ export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
   lpLock: 1035,
-/** FeedCheck: not this market's relay account and price account */ feedProof: 1033,
+  /** FeedCheck: not this market's relay account and price account */ feedProof: 1033,
   /** no opening now: the price is catching up (mark further from the source than the pool's spread, at most 0.3 %), the source is old, unsure or halted, there is no FeedCheck in this slot, or (user market) open interest over the cap; a covered close still works */ feedGate: 1034,
   /** v8h (option B): LpWithdraw or a SetDials σ lowering while holder records are open (rcLong + rcShort > 0) on an ACTIVE market. docs/risk-spec-2.11.md "The LP lock while records are open" */
   recordsOpen: 1036,
