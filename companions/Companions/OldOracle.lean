@@ -22,6 +22,11 @@ open LeanSVM.CPI
 open Percolator
 open Percolator.OracleAdapter
 
+/-- Funding is counted in index units, `K_SCALE` to a price unit: `POS_SCALE * SLOTS_PER_8H / K_SCALE`. -/
+def FUND_DEN : UInt64 := 7_200_000
+
+theorem fund_den_is : FUND_DEN * K_SCALE = POS_SCALE * SLOTS_PER_8H := by decide
+
 /-- `10^(18 - 6)`: Switchboard values have 18 decimals. -/
 def SWITCHBOARD_TO_E6 : UInt64 := 1_000_000_000_000
 
@@ -312,7 +317,7 @@ def getClockSlotAndTs : SolanaM (UInt64 × UInt64) := do
       let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
       let maxFundDelta ←
         if dtCap == 0 then pure 0
-        else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN_K
+        else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN
       let remBudgetK ← checkedMul64 remBudget K_SCALE
       let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
       let rawF ← mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
@@ -323,5 +328,9 @@ def getClockSlotAndTs : SolanaM (UInt64 × UInt64) := do
         pure (sign, f)
     else pure (0, 0)
   return (np, fSign, fK)
+
+/-- An account that a caller supplies as a new record, or as a record to trust, holds lamports. An account without lamports lives only until
+    the transaction ends (percolator-lean#392). -/
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
 
 end Companions.OldOracle

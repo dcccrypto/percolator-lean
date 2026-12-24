@@ -1655,11 +1655,13 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  OldOracle.requireFunded cfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner registry) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable registry) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr registry) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen registry) == RegOff.size) Err.invalidAccountData
+  OldOracle.requireFunded registry
   SolanaM.require ((← loadU32 (AccountView.dataPtr registry) 0) == 0) Err.accountAlreadyInitialized
   requireUpgradeAuthority launcherProg programData authority progId
   checkCoreDex dex percProg
@@ -1725,6 +1727,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mrec) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen mrec) == RecOff.size) Err.invalidAccountData
+  OldOracle.requireFunded mrec
   SolanaM.require ((← loadU32 (AccountView.dataPtr mrec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner creator) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isSigner mkt) Err.missingRequiredSignature
@@ -1735,6 +1738,7 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr mint) (cData + CfgOff.quoteMint) LErr.mintMismatch
   checkCoreDex dex percProg
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
+  OldOracle.requireFunded mkt
 
   let bump ← loadU8 ix.ptr LaunchIx.bump
   verifySplitPda mrec splitPda bump progId
@@ -2176,6 +2180,7 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   requireKeyEq (pData + PoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
   SolanaM.require ((← loadU64 pData PoolOff.marketId) == marketId) LErr.badBufferAuth
 
+  OldOracle.requireFunded mkt; OldOracle.requireFunded adp; OldOracle.requireFunded bufPool
   storeU8 rData RecOff.oracleBump (← loadU8 (AccountView.dataPtr adp)
     (if isRelay then FeedRelay.CfgOff.pdaBump else OldOracle.AdpOff.pdaBump))
   SolanaM.require (← instanceBound cData rData mData) LErr.mktMismatch

@@ -1608,7 +1608,7 @@ def minFundDtOk (minFundDt maxStal : UInt64) : Bool := minFundDt >= 1 && minFund
 
 def CARRY_MAX_UNITS : UInt64 := 0x8000000 * K_SCALE -- K units
 
-def FUND_DEN : UInt64 := FUND_DEN_K
+def FUND_DEN : UInt64 := OldOracle.FUND_DEN
 
 /-! ### The runtime gate and funding split as pure functions -/
 
@@ -2268,6 +2268,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  OldOracle.requireFunded cfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == 0) Err.accountAlreadyInitialized
   let sourceType    ← loadU8  ix.ptr InitIx.sourceType
   let mode          ← loadU8  ix.ptr InitIx.mode
@@ -2317,6 +2318,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) progId) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen feed) == OracleAdapter.FeedOff.size) Err.invalidAccountData
+    OldOracle.requireFunded feed
     SolanaM.require ((← loadU32 (AccountView.dataPtr feed) OracleAdapter.FeedOff.magic) == 0)
       Err.accountAlreadyInitialized
     let fData := AccountView.dataPtr feed
@@ -2327,6 +2329,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     let mkt := slot4
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+    OldOracle.requireFunded mkt
     let mData := AccountView.dataPtr mkt
     SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
     SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) RErr.notActive

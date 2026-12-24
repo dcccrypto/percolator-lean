@@ -37,12 +37,12 @@ theorem nodistcap_equiv (fT : Bool → Bool → Bool) (hfT : ∀ t, fT false t =
 
 def coreFundCapK (oldP maxFundE6 dt remBudget : Nat) : Nat :=
   if min dt (SLOTS_8H_NAT * 10) = 0 ∨ remBudget = 0 then 0
-  else min (oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / Percolator.FUND_DEN_K.toNat) (remBudget * Percolator.K_SCALE.toNat)
+  else min (oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / Companions.OldOracle.FUND_DEN.toNat) (remBudget * Percolator.K_SCALE.toNat)
 
 /-- The statement is the signature below. -/
 theorem relay_cap_eq_core_cap (oldP maxFundE6 dt remBudget : Nat) :
     coreFundCap oldP maxFundE6 dt remBudget = coreFundCapK oldP maxFundE6 dt remBudget := by
-  have hD : POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT = Percolator.FUND_DEN_K.toNat := by decide
+  have hD : POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT = Companions.OldOracle.FUND_DEN.toNat := by decide
   have hK : K_SCALE_NAT = Percolator.K_SCALE.toNat := by decide
   unfold coreFundCap coreMaxFundDelta coreFundCapK
   rw [hD, hK]
