@@ -70,11 +70,12 @@ fn adapter_noisy_feed_pays_in_full() {
     });
 }
 
-/// Limit 6. A relay market whose source moves faster than the per-update limit: the price takes the whole limit and nothing is left for funding.
+/// Limit 6. A relay market whose source jumps further than the largest step (100 bps, 50 in the slot after an update): that update pays no funding.
+/// Below that size, crank timing changes nothing (until the relay counted K units, 6 bp jumps cranked every slot paid 0).
 #[test]
 fn limit_relay_fast_source() {
     run("limit-relay-fast-source", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
-        for (jump, every, want) in [(0u64, 1u64, 720u64), (0, 30, 712), (6, 1, 0), (6, 30, 720)] {
+        for (jump, every, want) in [(0u64, 1u64, 7_249_860u64), (0, 30, 7_249_980), (6, 1, 7_251_300), (45, 1, 7_264_800), (55, 1, 3_642_300), (98, 30, 7_285_500), (105, 30, 3_661_230)] {
             let mp = MarketParams { init_price: SOL, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, ..Default::default() };
             let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
             let m = fr.market;
@@ -82,15 +83,15 @@ fn limit_relay_fast_source() {
             sc.w.deposit(a, 50_000).unwrap();
             sc.w.deposit(b, 50_000).unwrap();
             sc.w.trade(m, a, b, TRADE_OPEN, POS_SCALE).unwrap();
-            let c0 = fr.cfg_state(&sc.w).cum_fund_e6;
+            let c0 = fr.cfg_state(&sc.w).cum_fund_k;
             for i in 1..=SLOTS / every {
                 sc.w.warp(every);
                 let f = if i % 2 == 1 { SOL + SOL * jump / 10_000 } else { SOL };
                 fr.set_feed_price(&mut sc.w, f, f / 2_500);
                 fr.crank(&mut sc.w).unwrap();
             }
-            let got = fr.cfg_state(&sc.w).cum_fund_e6 - c0;
-            println!("[limit 6] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 725 units");
+            let got = fr.cfg_state(&sc.w).cum_fund_k - c0;
+            println!("[limit 6] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 7,250,000 K");
             sc.expect_eq(&format!("jump {jump} bp, every {every}"), got, want);
         }
     });
@@ -138,40 +139,6 @@ fn limit_own_fills_set_the_premium() {
             let (attacker, honest) = (v[0] + v[1] - v0[0] - v0[1], v[2] - v0[2]);
             println!("[limit 1] decaySlots {decay}: one own fill: premium 500 -> {after}, 8 h later {}; attacker {:+.2}, honest short {:+.2}", prem(sc), attacker as f64 / 1e6, honest as f64 / 1e6);
             sc.expect_eq(&format!("decay {decay}: (premium after the fill, 8 h later, attacker in cents, honest in cents)"), (after, prem(sc), cents(attacker), cents(honest)), (want.0, want.1, want.2, want.3));
-        }
-    });
-}
-
-/// Limit 6, cheap tokens: K units the long side pays on a FeedRelay market with a base rate at the cap (5 bps per 8 h), cranked every `every` slots.
-fn relay_base_rate_paid(sc: &mut Scenario, price: u64, jump_bp: u64, slots: u64, every: u64) -> i128 {
-    let mp = MarketParams { init_price: price, funding_cfg: 500 | (5 << 32), max_oi: 10_000_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, max_staleness: 1_500, ..Default::default() };
-    let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams { min_fund_dt: 30, ..Default::default() }, mp);
-    let (a, b) = (sc.w.user("lo", 10_000), sc.w.user("sh", 10_000));
-    sc.w.deposit(a, 5_000).unwrap();
-    sc.w.deposit(b, 5_000).unwrap();
-    sc.w.trade(fr.market, a, b, TRADE_OPEN, 1_000 * POS_SCALE).unwrap();
-    let k0 = sc.w.mkt_u64(fr.market, MKT_K_LONG) as i64 as i128;
-    let (mut t, mut i) = (0, 0u64);
-    while t < slots {
-        let step = every.min(slots - t);
-        sc.w.warp(step);
-        t += step;
-        i += 1;
-        let p = price + if i % 2 == 1 { price * jump_bp / 10_000 } else { 0 };
-        fr.set_feed_price(&mut sc.w, p, p / 2_500);
-        fr.crank(&mut sc.w).unwrap();
-    }
-    let moved = sc.w.mkt_u64(fr.market, MKT_MARK_PRICE) as i128 - price as i128;
-    k0 - sc.w.mkt_u64(fr.market, MKT_K_LONG) as i64 as i128 + moved * 10_000
-}
-
-#[test]
-fn feedrelay_cheap_token_pays_nothing_when_cranked_often() {
-    run("feedrelay-cheap-token-funding", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
-        for (price, jump, slots, every, want) in [(100_000, 0, 7_200, 1_450, 40_000), (100_000, 0, 7_200, 30, 0), (1_000_000, 6, 18_000, 200, 900_000), (1_000_000, 6, 18_000, 100, 0)] {
-            let got = relay_base_rate_paid(sc, price, jump, slots, every);
-            println!("[limit 6] price {price}, jumps {jump} bp, cranked every {every}: paid {got} K units in {slots} slots");
-            sc.expect("limit 6 as documented", got == want, format!("price {price} every {every}: {got}, documented {want}"));
         }
     });
 }

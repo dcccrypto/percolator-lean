@@ -8,7 +8,7 @@ core_oracle_adapter	14576ba97cdceac5af316d1aa96083ff65d48099348017f071797380c173
 core_oracle_amm_matcher	767549734d3f9ecfc237cc0936a9c65d2fc69ec99903e1e779cf34cc4e068636	35928	certified	devnet track TypedCertifiedIndex (release-src/track-7c96c4eb)
 # Add-ons: built on the devnet track pin; hashes as in companions/ci/*-elf-hashes.txt (deploy/devnet-track.json)
 launcher	54dc2c1758ae0cd185bc79b738fa3b83b5990d5a40b4363a9816d85528bba3db	75968	certified	devnet track build (ci hash file)
-feed_relay	8c56eb08b3f33cd25bb31aea1200be82c2ca97001bd07c0343a6eee62751ff32	53048	certified	devnet track build (ci hash file)
+feed_relay	19e56574eb9c5684a4703a6429a7f25e3997b12b5ab359aee71b23c7ab24a15f	53096	certified	devnet track build (ci hash file)
 buffer_tranche	20d943cb0ae2bd6f830fdbf05ed25a1df1d24f8b4f776014a0aa9c2234919a58	65744	certified	devnet track build (ci hash file)
 position_custody	807a3a04b8aac30bc5eb15eaec9b96a6498482c0aa14aa8373301b727411ffb5	56872	certified	devnet track build (ci hash file)
 long_tail_vault	1121e1ba52e5aaef6b2867f8faed4c0d23487d44f0d81d30c4db4c173ccdd426	51000	certified	devnet track build (ci hash file)
