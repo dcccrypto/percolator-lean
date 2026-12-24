@@ -10,6 +10,7 @@ client	display: stored books	39.999000); senior (stakers) value 100.000000, reco
 client	settle-ops,loss-junior-first	These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle (or a gain) is not in them until a deposit, an exit request, an exit completion, a junior withdrawal or a sync lands and settles it (the ledger takes a loss from the junior first; scope: docs/btranche-design.md section 8.1, STAKER-RISK), so the junior and the senior value can be lower than shown.
 client	loss-junior-first	First loss means the ledger's order for a loss that Core charges to the buffer; it is not protection against the issuer powers of docs/btranche-design.md section 8.1 (STAKER-RISK).
 client	dep-minjunior,loss-junior-first	Your deposit is refused (1085) if the junior that stays has fallen below 39.999000 (minJunior), measured after the ledger settles the buffer's charged loss.
+client	dep-minjunior,loss-junior-first	Your deposit is refused (1085) if the junior that stays has fallen below 15.000000 (minJunior), measured after the ledger settles the buffer's charged loss.
 client	pointer	What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
 client	junior-locked	While real stakers are in, the junior is locked on a market with any open position:
 client	junior-locked; code-read: marketGate (design 7.1): one open position and a fresh oracle is OPEN	ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life.

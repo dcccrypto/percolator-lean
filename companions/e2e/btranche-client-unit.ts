@@ -203,19 +203,19 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("a charge that leaves a nonzero buffer does not by itself cause that step")
     && !all.includes("a few atoms") && !all.includes("the market's buffer is then empty"),
     `receipt 1000000 of 1001000 pool shares: buffer 1 -> live value ${nav(rec, 1n, tot)}, buffer 2 -> ${nav(rec, 2n, tot)}; receipt 1 of 1001: buffer 1000 -> ${nav(1n, 1_000n, 1_001n)}, buffer 1001 -> ${nav(1n, 1_001n, 1_001n)}; the disclosure states the formula`); }
-{ // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 shown, 15 once settled); the deposit stays refused (1085) against the settled junior
+{ // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 stored, 15 once settled): the deposit asks for the 15 that the program will compare with, and the text names the same number
   const sv = 100_000_000n, jv = 40_000_000n;
   const qs = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv }), []), qu = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv, V: 115_000_000n }), []);
   const us = qu.disclosure.join(" "), ss = qs.disclosure.join(" ");
   let thrownMsg = ""; try { stakerDeposit(env, qu, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n }); } catch (e) { thrownMsg = String((e as Error).message); }
   const built = stakerDeposit(env, qs, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n });
-  check("u29.stale-books-disclosure", qu.books.L.jv === 15_000_000n && qu.books.L.sv === sv && qu.minJunior === jv
+  check("u29.stale-books-disclosure", qu.books.L.jv === 15_000_000n && qu.books.L.sv === sv && qu.minJunior === 15_000_000n && qs.minJunior === jv
     && us.includes("These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle")
     && us.includes(`The stored books do not match the buffer now: the live value of the tranche's InsuranceModule receipt is ${U(115_000_000n)} against ${U(sv + jv)} stored. Settled to the live value, the junior would be ${U(15_000_000n)} and the senior value ${U(sv)}`)
-    && us.includes("has fallen below 40.000000 (minJunior), measured after the ledger settles the buffer's charged loss")
+    && us.includes("has fallen below 15.000000 (minJunior), measured after the ledger settles the buffer's charged loss")
     && !ss.includes("The stored books do not match the buffer now") && ss.includes("These are the values the tranche has stored")
     && built.ix.data.readBigUInt64LE(17) === jv,
-    `stored sv ${U(sv)} jv ${U(jv)}, live value ${U(115_000_000n)}: settled jv ${U(qu.books.L.jv)}; the disclosure says so (a synced view has no such line); minJunior stays ${U(qu.minJunior)} (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: ${thrownMsg ? "throws" : "builds"})`); }
+    `stored sv ${U(sv)} jv ${U(jv)}, live value ${U(115_000_000n)}: settled jv ${U(qu.books.L.jv)}; the disclosure says so (a synced view has no such line); minJunior is ${U(qu.minJunior)} (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: ${thrownMsg ? "throws" : "builds"})`); }
 { // r16d (F7 + F3 + F6): an ordinary staker's exit is capped at the claim share at request; payouts round down by less than one IM share plus 1 atom; the client shows limits 7, 10, 11
   const all = stakerQuoteOf(cfgKey, view(), []).disclosure.join(" ");
   const B = 5n, T = 3n, d = 3n, ims = (d * T) / B, paid = (ims * B) / T;   // buffer 5, pool shares 3, ledger debit 3: 1 share burned, 1 paid, short 2 against 5/3

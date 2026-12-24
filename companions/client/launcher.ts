@@ -190,12 +190,13 @@ export function oracleLegKeys(oracleClass: number, oracleCfgData: Buffer): Publi
   return legs;
 }
 /** a display read of a Pyth PriceUpdateV2 account: the floor price in E6 from i64 price @73 and i32 expo @89; null when the data is under
- *  133 bytes, byte 40 (verification level) is not 1, or the price is <= 0. The discriminator, the exponent range and MAX_PRICE are not checked here. */
+ *  133 bytes, byte 40 (verification level) is not 1, or the price is <= 0, the exponent is outside -18..6 or the price above MAX_PRICE, as in `pythLegE6`. The discriminator is not checked here. */
 export function pythPriceE6(b: Buffer): bigint | null {
   if (b.length < 133 || b[40] !== 1) return null;
   const price = i64(b, 73), expo = b.readInt32LE(89);
-  if (price <= 0n) return null;
-  return expo < 0 ? (price * 1_000_000n) / 10n ** BigInt(-expo) : price * 1_000_000n * 10n ** BigInt(expo);
+  if (price <= 0n || expo < -18 || expo > 6) return null;
+  const e6 = expo < 0 ? (price * 1_000_000n) / 10n ** BigInt(-expo) : price * 1_000_000n * 10n ** BigInt(expo);
+  return e6 <= MAX_PRICE ? e6 : null;
 }
 /** v10 r7: the price from the leg data by `pythPriceE6`, with no key / owner / feed-id / freshness / confidence checks (for display;
  *  `isOurMarket` uses `oracleSpotChecked`); null when a needed leg is missing or its `pythPriceE6` is null or 0. */
