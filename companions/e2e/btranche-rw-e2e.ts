@@ -102,9 +102,9 @@ async function init() {
   await im((b) => eve.publicKey.toBuffer().copy(b, 88), "I13e.pool-market", "a pool of another market");
   await edited(l.market.publicKey, (b) => eve.publicKey.toBuffer().copy(b, C.MktOff.bufferAuth), () => tryInit("I13f.market-names-another-key", E.badPool, "a market whose buffer key is not the pool"));
   { const k = Keypair.generate().publicKey; await K.setAccount(k, { data: await data(l.pool), owner: X.im }); await edited(l.market.publicKey, (b) => k.toBuffer().copy(b, C.MktOff.bufferAuth), () => tryInit("I13g.pool-at-another-address", E.badPool, "a pool that is not at the canonical address", { pool: k })); }
-  // the record and the market instance
+  // the launch record
   const rec = (id: string, o: (b: Buffer) => void, why: string) => edited(l.record.publicKey, o, () => tryInit(id, E.badRecord, why));
-  await rec("I14a.record-unverified", (b) => { b[5] = 0; }, "the verified byte is 0");
+  await rec("I14a.record-byte5", (b) => { b[5] = 0; }, "byte 5 of the record is 0");
   await rec("I14b.record-class-0", (b) => { b[6] = 0; }, "a record of an OracleAdapter market");
   await rec("I14c.record-market-number", (b) => b.writeBigUInt64LE(b.readBigUInt64LE(104) + 1n, 104), "the record is of another market number (a market made again at this address)");
   await rec("I14d.record-market", (b) => eve.publicKey.toBuffer().copy(b, 40), "the record is of another market");
