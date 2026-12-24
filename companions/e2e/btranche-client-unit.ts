@@ -7,7 +7,8 @@
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { run, pins, depositSenior as modelDeposit, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BT_CFG_SIZE, readTranche, deriveTranchePda, STATUS_RESOLVED, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
+import { INS_POOL_SIZE, MAGIC, MARKET_SIZE, MktOff, MODULE_INS_RECEIPT_SIZE } from "../core2/index.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -202,19 +203,19 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("a charge that leaves a nonzero buffer does not by itself cause that step")
     && !all.includes("a few atoms") && !all.includes("the market's buffer is then empty"),
     `receipt 1000000 of 1001000 pool shares: buffer 1 -> live value ${nav(rec, 1n, tot)}, buffer 2 -> ${nav(rec, 2n, tot)}; receipt 1 of 1001: buffer 1000 -> ${nav(1n, 1_000n, 1_001n)}, buffer 1001 -> ${nav(1n, 1_001n, 1_001n)}; the disclosure states the formula`); }
-{ // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 shown, 15 once settled); the deposit stays refused (1085) against the settled junior
+{ // r16d (F5): stored values predate a charged loss that no operation has settled (junior 40 stored, 15 once settled): the deposit asks for the 15 that the program will compare with, and the text names the same number
   const sv = 100_000_000n, jv = 40_000_000n;
   const qs = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv }), []), qu = stakerQuoteOf(cfgKey, view({ sv, jv, seniorShares: sv, V: 115_000_000n }), []);
   const us = qu.disclosure.join(" "), ss = qs.disclosure.join(" ");
   let thrownMsg = ""; try { stakerDeposit(env, qu, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n }); } catch (e) { thrownMsg = String((e as Error).message); }
   const built = stakerDeposit(env, qs, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 10_000_000n });
-  check("u29.stale-books-disclosure", qu.books.L.jv === 15_000_000n && qu.books.L.sv === sv && qu.minJunior === jv
+  check("u29.stale-books-disclosure", qu.books.L.jv === 15_000_000n && qu.books.L.sv === sv && qu.minJunior === 15_000_000n && qs.minJunior === jv
     && us.includes("These are the values the tranche has stored: a loss that Core has charged to the buffer since the last settle")
     && us.includes(`The stored books do not match the buffer now: the live value of the tranche's InsuranceModule receipt is ${U(115_000_000n)} against ${U(sv + jv)} stored. Settled to the live value, the junior would be ${U(15_000_000n)} and the senior value ${U(sv)}`)
-    && us.includes("has fallen below 40.000000 (minJunior), measured after the ledger settles the buffer's charged loss")
+    && us.includes("has fallen below 15.000000 (minJunior), measured after the ledger settles the buffer's charged loss")
     && !ss.includes("The stored books do not match the buffer now") && ss.includes("These are the values the tranche has stored")
     && built.ix.data.readBigUInt64LE(17) === jv,
-    `stored sv ${U(sv)} jv ${U(jv)}, live value ${U(115_000_000n)}: settled jv ${U(qu.books.L.jv)}; the disclosure says so (a synced view has no such line); minJunior stays ${U(qu.minJunior)} (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: ${thrownMsg ? "throws" : "builds"})`); }
+    `stored sv ${U(sv)} jv ${U(jv)}, live value ${U(115_000_000n)}: settled jv ${U(qu.books.L.jv)}; the disclosure says so (a synced view has no such line); minJunior is ${U(qu.minJunior)} (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: ${thrownMsg ? "throws" : "builds"})`); }
 { // r16d (F7 + F3 + F6): an ordinary staker's exit is capped at the claim share at request; payouts round down by less than one IM share plus 1 atom; the client shows limits 7, 10, 11
   const all = stakerQuoteOf(cfgKey, view(), []).disclosure.join(" ");
   const B = 5n, T = 3n, d = 3n, ims = (d * T) / B, paid = (ims * B) / T;   // buffer 5, pool shares 3, ledger debit 3: 1 share burned, 1 paid, short 2 against 5/3
@@ -276,16 +277,16 @@ const guardOn = (h: Parameters<NonNullable<Parameters<typeof run>[1]>>[0], e: Pa
     const modelled = table.filter((r) => PROPS[r[1].split(/[,;]/)[0]]).length;
     check("u37.every-sentence-has-a-check", missing.length + stale.length + badRow.length + idle.length === 0 && shown.size > 70 && listed.size > 50,
       `${shown.size} disclosure and ${listed.size} limits sentences, ${modelled} of ${table.length} rows name a property (the rest: code read, display or pointer); without a row ${missing.length}, stale ${stale.length}, malformed ${badRow.length}, idle properties ${idle.length}${[...missing, ...stale, ...badRow.map((r) => r[1]), ...idle].slice(0, 2).map((x) => ` | ${x}`).join("")}`); }
-  // the test rows the page cites exist, and limits 1 to 11 have their sentence in the client too
-  { const cited: [string, string][] = [["L10c.model", "e2e/btranche-rw-e2e.ts"], ["L10d.dust-below-par", "e2e/btranche-rw-e2e.ts"], ["W10.dead-share-deficit", "e2e/btranche-findings13-e2e.ts"], ["W10.newcomer-after-deficit-exits", "e2e/btranche-findings13-e2e.ts"], ["W7.reseed-dead-shares-at-0", "e2e/btranche-findings13-e2e.ts"],
+  // the test rows the page cites exist, and limits 1 to 11 and 16 have their sentence in the client too
+  { const cited: [string, string][] = [["X12.fee-share-in-one-transaction", "e2e/litesvm/btranche-receipt.ts"], ["L10c.model", "e2e/btranche-rw-e2e.ts"], ["L10d.dust-below-par", "e2e/btranche-rw-e2e.ts"], ["W10.dead-share-deficit", "e2e/btranche-findings13-e2e.ts"], ["W10.newcomer-after-deficit-exits", "e2e/btranche-findings13-e2e.ts"], ["W7.reseed-dead-shares-at-0", "e2e/btranche-findings13-e2e.ts"],
       ["Y4.dust-exit", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-shares", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-ss", "e2e/btranche-findings11-e2e.ts"], ["Y4.settle-wrap", "e2e/btranche-findings11-e2e.ts"], ["Y4.wiped-out", "e2e/btranche-findings11-e2e.ts"], ["closed_market_complete_exit_then_close_receipt", "tools/live-svm/tests/btranche_reaped.rs"]];
     const src = new Map([...new Set(cited.map((c) => c[1]))].map((f) => [f, read(f)])), named = [...md.matchAll(/\b[LWYZX]\d+[a-z]?\.[a-z0-9-]+/g)].map((m) => m[0]);
     const noRow = cited.filter(([r, f]) => !md.includes(r) || !(f.endsWith(".rs") ? src.get(f)!.includes(`fn ${r}(`) : src.get(f)!.includes(`"${r}"`))).map((c) => c[0]), unknown = named.filter((n) => !cited.some((c) => c[0] === n));
     const both: [number, string, string][] = [[1, "takes a loss that Core charges", "a loss that Core charges to the buffer is taken from the junior first"], [2, "a new request, which sets a new cap, and wait a full `exitDelay` again", "to exit you make a new request, which sets a new cap, and wait 40 slots again"], [3, "A deposit that is not a re-seed is priced at the value Core has charged", "A deposit that is not a re-seed is priced at the value Core has charged"],
       [4, "is refused (1090)", "is refused (1090)"], [5, "1081: real stakers hold shares and the recorded senior value, after the settle, is above 0 and below the recorded senior claim", "with 1081 when it is above 0 and below the recorded senior claim"], [6, "single open position", "single open position"], [7, "An amount of 0 is not refused", "An amount of 0 is not one of those refusals"], [8, "allowFreeze == 1", "allowFreeze 1"],
-      [9, "takes the stakers' value and the junior together", "can take the stakers' value and the junior together"], [10, "less than one InsuranceModule share's value plus 1 atom", "less than one InsuranceModule share's value plus 1 atom"], [11, "can make later payouts revert while its buffer is nonzero", "can make later payouts revert while its buffer is nonzero"]];
+      [9, "takes the stakers' value and the junior together", "can take the stakers' value and the junior together"], [10, "less than one InsuranceModule share's value plus 1 atom", "less than one InsuranceModule share's value plus 1 atom"], [11, "can make later payouts revert while its buffer is nonzero", "can make later payouts revert while its buffer is nonzero"], [16, "Do not count on fee income", "Do not count on fee income"]];
     const off = both.filter(([n, a, b]) => !flat(limits.get(n) ?? "").includes(a) || !text.client.includes(b)).map((x) => x[0]);
-    check("u38.cited-rows-exist-and-limits-match", noRow.length === 0 && unknown.length === 0 && off.length === 0 && limits.size === 11, `${cited.length} cited rows, missing ${noRow.length}${noRow.length ? ` (${noRow.join()})` : ""}, cited but not listed here ${unknown.length}${unknown.length ? ` (${unknown.join()})` : ""}; limits 1 to ${limits.size} stated in both texts, off: ${off.length ? off.join() : "none"}`); }
+    check("u38.cited-rows-exist-and-limits-match", noRow.length === 0 && unknown.length === 0 && off.length === 0 && limits.size === 12, `${cited.length} cited rows, missing ${noRow.length}${noRow.length ? ` (${noRow.join()})` : ""}, cited but not listed here ${unknown.length}${unknown.length ? ` (${unknown.join()})` : ""}; ${limits.size} limits stated in both texts, off: ${off.length ? off.join() : "none"}`); }
   { const p = pins(), wrong = p.filter((x) => !x.ok), ops = settlingOps(lean);
     check("u39.model-matches-on-chain-rows", p.length === 13 && wrong.length === 0 && ops.settles.length === 6, `${p.length} groups of numbers reproduced by the model (12 from on-chain rows, 1 from the council's separate model), ${wrong.length} off${wrong.length ? `: ${wrong[0].row} ${wrong[0].got}` : ""}; settling handlers in the Lean source: ${ops.settles.join(", ")}`); }
   // r16f (council lean-checklist-buffertranche-r3 finding 1): the past of a field. The states come from sequences of operations, exits among them; the user text names the recorded field and
@@ -336,7 +337,48 @@ async function u43() { // u43: the app builders read the chain themselves and re
   check("u45.a-dear-pool-share", why.includes("rounds this amount down to full pool shares") && near.mint.credit === 10_000_109n && near.mint.shares === 9_999_109n && near.mint.lossAtoms === 10_890n && near.minShares === ((10_008_999n * 9_950n) / 10_000n) && forced.ix.data.readBigUInt64LE(9) === 1n,
     `a pool share worth 10000 atoms, 1% of the pool the tranche's: a deposit of 1.009999 would lose 0.98% and is not built (${why}); one of 10.009999 is quoted ${near.mint.shares} shares, ${near.mint.lossAtoms} atoms of rounding shown, minShares ${near.minShares}`); }
 
-u43().then(() => {
+// a market that is closed (no account at its address): the program settles to a live value of 0 before it pays the junior, so nothing of it can leave
+async function u10c() {
+  const cfgAt = k(), pool = k(), rec = k(), im = k(), c = Buffer.alloc(BT_CFG_SIZE), p = Buffer.alloc(INS_POOL_SIZE), r = Buffer.alloc(MODULE_INS_RECEIPT_SIZE);
+  c.writeUInt32LE(0x46435442, 0); c[5] = BT_VERSION; p.writeUInt32LE(MAGIC.INS_POOL, 0); r.writeUInt32LE(MAGIC.INS_RECEIPT, 0);
+  [k(), im, pool, k(), k(), k(), k(), k(), k(), k(), rec].forEach((x, i) => x.toBuffer().copy(c, 8 + 32 * i));
+  for (const [o, v] of [[368, 2000n], [376, D], [456, W], [400, 60n], [408, 60n], [416, 40n], [424, 5_000n], [464, 40n]] as const) c.writeBigUInt64LE(v, o);   // sv, claim 60; jv, jclaim 40; 5,000 senior shares
+  const at = (x: PublicKey) => (x.equals(cfgAt) ? { data: c, owner: env.prog } : x.equals(pool) ? { data: p, owner: im } : x.equals(rec) ? { data: r, owner: im } : null);
+  const t = await readTranche({ getAccountInfo: async (x: PublicKey) => at(x), getMultipleAccountsInfo: async (xs: PublicKey[]) => xs.map(at), getSlot: async () => 1_000 } as any, cfgAt);
+  check("u10c.nothing-of-the-junior-leaves-a-closed-market", t.gate === GATE.final && t.V === 0n && t.juniorWithdrawable === 0n && t.juniorKept === 0n, `books 60/40, no market account: withdrawable ${t.juniorWithdrawable}, kept ${t.juniorKept} (want 0, 0)`);
+}
+
+// what stands at the tranche's receipt key counts only when it is the tranche's own InsuranceModule receipt (the program's `ownReceipt`); a cfg counts only
+// under its own program; and a market made again on another dex pays nothing out
+async function u10d() {
+  const cfgAt = k(), pool = k(), recAt = k(), im = k(), core = k(), dex = k(), market = k(), pda = deriveTranchePda(env.prog, cfgAt)[0], amount = 400n * 10n ** 6n;
+  const c = Buffer.alloc(BT_CFG_SIZE), p = Buffer.alloc(INS_POOL_SIZE), m = Buffer.alloc(MARKET_SIZE);
+  c.writeUInt32LE(0x46435442, 0); c[5] = BT_VERSION; [core, im, pool, market, dex, k(), k(), k(), k(), k(), recAt].forEach((x, i) => x.toBuffer().copy(c, 8 + 32 * i));
+  for (const [o, v] of [[368, 2000n], [376, D], [456, W]] as const) c.writeBigUInt64LE(v, o);   // empty books, as before the first deposit
+  p.writeUInt32LE(MAGIC.INS_POOL, 0); p.writeBigUInt64LE(1_010_000_000n, 16); core.toBuffer().copy(p, 24); dex.toBuffer().copy(p, 56); p.writeBigUInt64LE(7n, 160);
+  m.writeUInt32LE(MAGIC.MARKET, 0); m.writeBigUInt64LE(7n, MktOff.marketId); dex.toBuffer().copy(m, MktOff.dex); m.writeBigUInt64LE(1_010_000_000n, MktOff.buffer);
+  const receipt = (o: { pool?: PublicKey; owner?: PublicKey; size?: number; marker?: number } = {}) => { const r = Buffer.alloc(MODULE_INS_RECEIPT_SIZE); r.writeUInt32LE(o.marker ?? MAGIC.INS_RECEIPT, 0); r.writeBigUInt64LE(1_000_000_000n, 8); (o.pool ?? pool).toBuffer().copy(r, 16); (o.owner ?? pda).toBuffer().copy(r, 48); return r.subarray(0, o.size ?? r.length); };
+  const read = async (r: Buffer, owner: PublicKey, cfgOwner = env.prog) => {
+    const at = (x: PublicKey) => (x.equals(cfgAt) ? { data: c, owner: cfgOwner } : x.equals(pool) ? { data: p, owner: im } : x.equals(recAt) ? { data: r, owner } : x.equals(market) ? { data: m, owner: core } : null);
+    return readTranche({ getAccountInfo: async (x: PublicKey) => at(x), getMultipleAccountsInfo: async (xs: PublicKey[]) => xs.map(at), getSlot: async () => 1_000 } as any, cfgAt, env.prog); };
+  const builds = (q: ReturnType<typeof stakerQuoteOf>) => { try { stakerDeposit({ ...env, cfg: cfgAt }, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount }); return true; } catch { return false; } };
+  const own = await read(receipt(), im), ownBuilds = builds(stakerQuoteOf(cfgAt, own, []));
+  check("u10d.the-tranches-own-receipt-counts", own.V === 1_000_000_000n && own.poolState.imShares === 1_000_000_000n && own.foreignShares === 9_999_000n && ownBuilds, `value ${own.V}, shares ${own.poolState.imShares}, shares of others ${own.foreignShares}, a deposit of 400 is ${ownBuilds ? "built" : "refused"}`);
+  const bad: string[] = [];
+  const cases: [string, Buffer, PublicKey][] = [["the creator's own receipt", receipt({ owner: k() }), im], ["a receipt of another pool", receipt({ pool: k() }), im], ["an account of another program", receipt(), k()], ["a short account", receipt({ size: 127 }), im], ["another marker", receipt({ marker: 1 }), im], ["an empty account", Buffer.alloc(0), im]];
+  for (const [what, r, owner] of cases) try {
+    const t = await read(r, owner), q = stakerQuoteOf(cfgAt, t, []), built = builds(q);
+    if (t.V !== 0n || t.poolState.imShares !== 0n || t.juniorKept !== 0n || t.juniorWithdrawable !== 0n || q.books.L.jv !== 0n || t.foreignShares !== 1_009_999_000n || built) bad.push(`${what}: value ${t.V}, junior ${q.books.L.jv}, deposit ${built ? "built" : "refused"}`);
+  } catch (x) { bad.push(`${what}: ${(x as Error).message}`); }
+  check("u10d.nothing-else-at-that-key-counts", bad.length === 0, `${cases.length} other accounts at the receipt key: value 0, no junior shown, no deposit built${bad.length ? "; WRONG: " + bad.join(" | ") : ""}`);
+  let why = ""; try { await read(receipt(), im, k()); } catch (x) { why = String((x as Error).message); }
+  check("u10d.a-cfg-of-another-program-is-refused", why.includes("not an account of the tranche program"), why || "it was read");
+  for (const [o, v] of [[416, 1_000_000_000n], [464, 1_000_000_000n]] as const) c.writeBigUInt64LE(v, o);   // the junior is in, no senior
+  m[MktOff.status] = STATUS_RESOLVED; const same = await read(receipt(), im); k().toBuffer().copy(m, MktOff.dex); const other = await read(receipt(), im);
+  check("u10d.a-market-on-another-dex-pays-nothing-out", same.juniorWithdrawable === 1_000_000_000n && other.V === 1_000_000_000n && other.juniorWithdrawable === 0n, `withdrawable ${same.juniorWithdrawable} on the pool's dex, ${other.juniorWithdrawable} on another; the books' value stays ${other.V}`);
+}
+
+u43().then(u10c).then(u10d).then(() => {
   const failed = rows.filter((x) => !x.ok).length;
   console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
   process.exit(failed ? 1 : 0);

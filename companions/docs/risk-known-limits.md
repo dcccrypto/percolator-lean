@@ -74,3 +74,13 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    - once the market is no longer ACTIVE, 1036 does not apply. Core lets anybody start the wind-down only when the price is older than the market's
      `maxStaleness`, so an LP cannot do it while cranks keep the price fresh. After a wind-down the size limit and LP lock still apply to what
      stays (1029).
+
+## Closing on an old price
+
+4. **With a price older than `maxStaleness`, a close that makes the pool's position larger is refused (106) while the market is ACTIVE.** A close that
+   makes it smaller lands. Anybody may then start the wind-down, and the refused close lands after it. The pool pays Core's fee of 0.10% on such a
+   close, also in the wind-down; the holder pays nothing. The client's `buildExit` puts the wind-down in front of a whole exit.
+5. **A creator can set terms that lose his own pool's money.** `InitRisk` does not refuse a spread close to 2^64: the sum `spread + util` wraps and the
+   pool then quotes 1% on the wrong side of the mark. Measured: ten round trips cost such a pool 704 (control: it gains 64). Nobody else's pool is
+   touched, and the LongTailVault refuses such a controller (1125). Before you put money into somebody's pool, read `spreadBps`: more than 10,000 is
+   never a real spread. The fix is one line and ships with the open gate.
