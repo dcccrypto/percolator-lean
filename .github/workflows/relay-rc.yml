@@ -1,7 +1,7 @@
 name: relay-rc
 on:
   push:
-    branches: ['ci/relfix-relay5']
+    branches: ['ci/relfix-relay6']
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
           git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-          cd src/percolator-lean-a653dcf && git fetch -q origin df8d403ee0d0e4b4088f2de7ee4698e4af7d902f && git checkout -q df8d403ee0d0e4b4088f2de7ee4698e4af7d902f
+          cd src/percolator-lean-a653dcf && git fetch -q origin 12f0f32323497af2158c49109fe88816a32e8ccc && git checkout -q 12f0f32323497af2158c49109fe88816a32e8ccc
           mkdir -p $HOME/leanmig/src && ln -s $PWD $HOME/leanmig/src/percolator-lean-a653dcf
       - run: |
           cd src/percolator-lean-a653dcf
