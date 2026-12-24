@@ -1,38 +1,39 @@
 /-
   Companions.PositionCustody
-  Position NFTs over unmodified Toly Core (`percolator-lean` d8dee78). Open creates a Core portfolio whose Core owner is a
-  PDA of this program and mints one NFT; the custody ops on the portfolio check the NFT holder (theorems below).
+  Position NFTs over Core portfolios (percolator-lean rewritten Core, the pin of `deploy/`; add-on lane rw/addons-c). Open creates a
+  Core portfolio whose Core owner is a PDA of this program and mints one NFT; the custody ops on the portfolio check the NFT holder
+  (theorems below).
 
   Single source: each claim, limit and disclosed residual for this program is stated once, in `docs/nft-custody-spec.md`
   (sections Claims and Disclosed residuals). The comments in this file describe code and name rows or theorems; where they
   would restate a claim they point to the spec section by name. The theorems are stated at their declarations (the kernel checks them).
 
-  Core facts this design uses (d8dee78, code read):
-  - `PortfolioHeader.owner` is written by Op 5 `InitPortfolio` (`Core/SimpleOps.lean:260-269`, `PortfolioHeader.copy_owner`
-    at :269), the one writer in Core's handlers (spec: Purpose).
-  - The owner-gated Core ops compare the signer key with `portfolio.owner`: Op 7 `VaultOps.lean:71`, Op 11
-    `TradeAndLiqOps.lean:145-146`, Op 19 `SimpleOps.lean:327`, Op 22 `SimpleOps.lean:358`, Op 23 `TradeAndLiqOps.lean:687`.
-    Custody signs for the PDA with `invoke_signed`.
-  - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no portfolio-owner signature in Core
-    (`Core/VaultOps.lean:36-57`, `TypedAccounts.lean:70-82`, `:120-127`, `:143-164`, `:178-185`), and custody does not proxy them (spec: Outside calls).
+  Core facts this design uses (code read in `Percolator/Core/Impl` of the pin):
+  - `Portfolio.owner` is written by Op 5 (`NewPortfolio.lean`, `emptyPortfolio`) and by no other op.
+  - The owner-gated Core ops compare the signer's key with `Portfolio.owner`: Op 7 `WithdrawCollateral.lean`, Op 11 `Trade.lean`
+    (`reads`), Op 19 `ClosePortfolio.lean`, Op 22 `SetMatcher.lean`, Op 23 `TradeWithMatcher.lean` (the taker). Custody signs for the
+    PDA with `invoke_signed`.
+  - Deposit (Op 6), refresh (Op 10), liquidation (Op 12), clearing a dead position (Op 13), Takeover (Op 15, the new owner signs) and
+    resolved claims (Op 17) take no signature of the portfolio owner, and custody does not proxy them (spec: Outside calls).
+  - Every Core call here has an exact number of accounts and an exact data length; Core refuses anything else.
 
   Instructions (1-byte opcode). Theorems for the holder check on ops 1-5 and 7 (PositionCustodyVerify):
   `withdraw_requires_holder : N1 handleWithdraw`, `trade_requires_holder : N1 handleTrade`,
   `twm_requires_holder : N1 handleTradeWithMatcher`, `matcher_requires_holder : N1 handleSetMatcher`,
   `close_requires_holder : N1 handleClose`, `transfer_requires_holder : N1 handleTransfer` (`N1` is defined there).
-  0 Open       `[crec(W,S), opener(S), percProg, custPda, dex(W), portfolio(W), nftMint(W), openerTok(W), tokProg, cfg]`, data `[0, bump]`
+  0 Open       `[crec(W,S), opener(S), percProg, custPda, dex, portfolio(W,S), nftMint(W), openerTok(W), tokProg, cfg]`, data `[0, bump]`
                percProg/dex are compared with the pinned `cfg` (spec: Open checks); Core Op 5 (PDA-signed) + SPL MintTo 1 +
                FreezeAccount(openerTok) + SetAuthority(MintTokens -> None).
   Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`, then:
-  1 Withdraw   `dex, pfl, destTok, mint, vaultPda, tokProg, +markets`   data `[1, amount:u64]`        -> Core Op 7
-  2 Trade      `dex, mkt, custPfl, otherPfl, otherOwner(S), +markets`   data `[2, side, <Op 11 data>]` -> Core Op 11
-  3 TradeWithMatcher `dex, custPfl, lpPfl, matcherProg, matcherCtx, +mkts/extra` data `[3, <Op 23 data>]` -> Core Op 23
-  4 SetMatcher `pfl [, matcherCtx]`   data `[4]`                                                       -> Core Op 22
-  5 Close      `pfl, nftMint, tokProg` (rent of pfl + crec + holderTok to the holder), data `[5]`:
-               Core Op 19 + SPL Thaw + Burn + CloseAccount(holderTok) + close crec.
+  1 Withdraw   `dex, pfl(W), destTok(W), mint, vaultPda(W), tokProg, +markets`   data `[1, amount:u64]`          -> Core Op 7
+  2 Trade      `dex, custPfl(W), otherPfl(W), otherOwner(S), +markets(W)`        data `[2, side, n x 18 B]`      -> Core Op 11
+  3 TradeWithMatcher `dex, custPfl(W), lpPfl(W), matcherProg, matcherCtx(W), ixSysvar, +markets(W)` data `[3, n x 18 B]` -> Core Op 23
+  4 SetMatcher `pfl(W), matcherCtx` (the System program clears)   data `[4]`                                     -> Core Op 22
+  5 Close      `pfl(W), nftMint(W), tokProg, sysProg` (crec, holder, holderTok, custPda writable; rent of pfl + crec + holderTok to
+               the holder), data `[5]`: Core Op 19 + System Transfer(PDA -> holder) + SPL Thaw + Burn + CloseAccount(holderTok) + close crec.
   6 InitConfig `[cfg(W), authority(S,W), selfProg, programData, percProg, dex, sysProg]`, data `[6, bump]`: creates
                `cfg = PDA["pccf", bump]`, which pins Core + Dex (spec: Accounts).
-  7 Transfer   `pfl(W), nftMint, destTok(W), tokProg, destOwner(S), ixSysvar, +legMarkets`,
+  7 Transfer   `pfl(W), nftMint, destTok(W), tokProg, destOwner(S), ixSysvar, sysProg, +legMarkets`,
                data `[7, snapshot:32, deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64, n x (kSide:u64, status:u8, markPrice:u64)]`.
                The custody op that moves the NFT (plain SPL moves of the frozen account: spec: Frozen NFT). Steps: clear the
                Core matcher binding (Op 22), thaw holderTok, move the NFT to destTok, freeze destTok (theorem
@@ -46,6 +47,7 @@
 -/
 import LeanSVM
 import Percolator.Layout
+import Companions.CoreCompat
 
 namespace Companions.PositionCustody
 
@@ -106,7 +108,7 @@ namespace CErr
   def mintMismatch  : UInt64 := 990 -- nftMint != crec.nftMint
   def badCfg        : UInt64 := 991 -- cfg is not the initialised custody config (v2)
   def notUpgradeAuth : UInt64 := 992 -- InitConfig signer is not this program's upgrade authority (v2)
-  def snapshotMismatch : UInt64 := 993 -- Op 7: sha256(pfl key ‖ the 976 portfolio bytes) != the buyer's committed snapshot (v4)
+  def snapshotMismatch : UInt64 := 993 -- Op 7: sha256(pfl key ‖ the 904 portfolio bytes) != the buyer's committed snapshot (v4)
   def saleExpired   : UInt64 := 994 -- Op 7: Clock.slot > the committed deadline slot (v4)
   def notLastIx     : UInt64 := 995 -- Op 7: not the last top-level instruction of its transaction / not the Instructions sysvar (v4) /
                                     --       (v5) not invoked directly at the top level (a wrapper program CPIs it)
@@ -213,7 +215,7 @@ def getSlot : SolanaM UInt64 := do
   loadU64 buf 0
 
 /-- Seeds `["pcus", recKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array
-    (same shape as `Launcher.writeSplitSeeds`, `PercolatorVault.writePvPdaSeeds` PV:595-605). -/
+   . -/
 def writeCustSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let seedsArr   := sbuf + 8
   let signersArr := sbuf + 56
@@ -227,7 +229,7 @@ def writeCustSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr :
   return signersArr
 
 /-- `SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`
-    (`RewardModule.verifyRewAuthPda` RM:524-544; copy of `Launcher.verifyPda3`). -/
+    (copy of `Launcher.verifyPda3`). -/
 @[noinline] def verifyPda3 (tag : UInt32) (keyPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr)
     (err : UInt64) : SolanaM Unit := do
   let buf ← stackAlloc 144
@@ -298,7 +300,7 @@ def checkHolder (crec holder holderTok percProg custPda : AccountView) (progId :
 
 /-- Append `nTrail` trailing accounts (non-dup, signer flag 0, writable flag copied from the caller's) to CPI
     `metas`/`infos`. The loop has 8 iterations (lean-svm TraceSpillSafe); the callers refuse `nTrail > 8` with badParams
-    (spec: Trailing accounts). Pattern: `PercolatorVault.appendTrailReadonlyLoop` PV:1000-1013. -/
+    (spec: Trailing accounts). -/
 def appendTrailLoop (cur : AccountView) (metas infos : Ptr) (i nTrail : UInt64) : SolanaM Unit := do
   if _h : i < 16 then
     if i < nTrail then
@@ -317,8 +319,8 @@ decreasing_by
     rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by omega)]
   omega
 
-/-- Core Op 5 `InitPortfolio` `[dex(W), pfl(W), owner = custPda (S)]`, signed by `["pcus", crec, bump]`
-    (`PercolatorVault.cpiInitPvPortfolio` PV:960-977). The runtime derives the PDA from the seeds. -/
+/-- Core Op 5 `InitPortfolio`, exactly `[dex, pfl(W,S), owner = custPda (S)]`, data `[5]`; the PDA signs with `["pcus", crec, bump]`.
+    The new portfolio account signs its own init (`Core/Impl/NewPortfolio.lean`, `unused`), so it signs the custody Open too. -/
 @[noinline] def cpiInitPortfolio (percProg dex pfl custPda : AccountView)
     (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
   let buf ← stackAlloc 336
@@ -327,8 +329,8 @@ decreasing_by
   let data  := buf + 256
   let sbuf  := buf + 264
   storeU8 data 0 IxOp.initPortfolio
-  writeMeta metas        dex     1 0
-  writeMeta (metas + 16) pfl     1 0
+  writeMeta metas        dex     0 0
+  writeMeta (metas + 16) pfl     1 1
   writeMeta (metas + 32) custPda 0 1
   writeAccountInfo infos         dex
   writeAccountInfo (infos + 56)  pfl
@@ -359,8 +361,8 @@ decreasing_by
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Core Op 7 `WithdrawCollateral` `[dex(W), pfl(W), owner = custPda (S), destTok(W), mint, vaultPda(W), tokProg, +markets]`
-    (shape of `PercolatorVault.cpiVaultTransfer7` PV:1000-1040). `destTok` is chosen by the holder. -/
+/-- Core Op 7 `WithdrawCollateral` `[dex, pfl(W), owner = custPda (S), destTok(W), mint, vaultPda(W), tokProg, +markets]`: the 7 fixed
+    accounts, then the market of each open position (a portfolio holds at most 8). `destTok` is chosen by the holder. -/
 @[noinline] def cpiWithdraw (percProg dex pfl custPda destTok mint vaultPda tokProg : AccountView)
     (trailStart : AccountView) (nTrail amount : UInt64) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
   SolanaM.require (nTrail <= 8) CErr.badParams
@@ -371,7 +373,7 @@ decreasing_by
   let sbuf  := buf + 1712
   storeU8  data 0 IxOp.withdrawCollateral
   storeU64 data 1 amount
-  writeMeta metas        dex      1 0
+  writeMeta metas        dex      0 0
   writeMeta (metas + 16) pfl      1 0
   writeMeta (metas + 32) custPda  0 1
   writeMeta (metas + 48) destTok  1 0
@@ -393,258 +395,94 @@ decreasing_by
   let rc ← sysInvokeSignedC buf infos nAccs signersArr 1
   SolanaM.require (rc == 0) rc
 
--- repin: lean-svm's strict replay (cursor-scratch policy) rejects `sol_memcpy_` nodes, so the variable-length copy of the
--- caller's instruction data into the CPI data buffer is written as guarded byte copies at constant offsets: byte q of the
--- source is copied iff `len > q`, so bytes [0, len) are copied (what `memcpy dst src len` did), and the bytes past `len`
--- are neither read nor written. cpiTrade passes len = ixLen - 2 (its entry check caps ixLen at 25, so len 23 is the top value); cpiTwm passes
--- len = ixLen - 1 (capped at 152, top value 151).
-def copyIxData23 (dst src : Ptr) (len : UInt64) : SolanaM Unit := do
-  if len > 0 then storeU8 dst 0 (← loadU8 src 0)
-  if len > 1 then storeU8 dst 1 (← loadU8 src 1)
-  if len > 2 then storeU8 dst 2 (← loadU8 src 2)
-  if len > 3 then storeU8 dst 3 (← loadU8 src 3)
-  if len > 4 then storeU8 dst 4 (← loadU8 src 4)
-  if len > 5 then storeU8 dst 5 (← loadU8 src 5)
-  if len > 6 then storeU8 dst 6 (← loadU8 src 6)
-  if len > 7 then storeU8 dst 7 (← loadU8 src 7)
-  if len > 8 then storeU8 dst 8 (← loadU8 src 8)
-  if len > 9 then storeU8 dst 9 (← loadU8 src 9)
-  if len > 10 then storeU8 dst 10 (← loadU8 src 10)
-  if len > 11 then storeU8 dst 11 (← loadU8 src 11)
-  if len > 12 then storeU8 dst 12 (← loadU8 src 12)
-  if len > 13 then storeU8 dst 13 (← loadU8 src 13)
-  if len > 14 then storeU8 dst 14 (← loadU8 src 14)
-  if len > 15 then storeU8 dst 15 (← loadU8 src 15)
-  if len > 16 then storeU8 dst 16 (← loadU8 src 16)
-  if len > 17 then storeU8 dst 17 (← loadU8 src 17)
-  if len > 18 then storeU8 dst 18 (← loadU8 src 18)
-  if len > 19 then storeU8 dst 19 (← loadU8 src 19)
-  if len > 20 then storeU8 dst 20 (← loadU8 src 20)
-  if len > 21 then storeU8 dst 21 (← loadU8 src 21)
-  if len > 22 then storeU8 dst 22 (← loadU8 src 22)
+/-- One market of a trade per step: its account (writable, not a signer) goes into `metas`/`infos` and its 18 bytes of order data go
+    from the caller's instruction to the CPI data (`Core/Impl/TradeRecords.lean`, `LegAt`: two flag bytes, two u64). The callers require
+    `nTrail <= 16` (Core's `MAX_PASSED_MARKETS`) and data of exactly 18 bytes per market. -/
+def appendMarketLoop (cur : AccountView) (metas infos dst src : Ptr) (i nTrail : UInt64) : SolanaM Unit := do
+  if _h : i < 16 then
+    if i < nTrail then
+      requireNonDup cur
+      writeMeta (metas + i * 16) cur 1 0
+      writeAccountInfo (infos + i * 56) cur
+      storeU64 (dst + i * 18) 0  (← loadU64 (src + i * 18) 0)
+      storeU64 (dst + i * 18) 8  (← loadU64 (src + i * 18) 8)
+      storeU16 (dst + i * 18) 16 (← loadU16 (src + i * 18) 16)
+      if i + 1 < nTrail then
+        let next ← AccountView.nextCursor cur
+        appendMarketLoop next metas infos dst src (i + 1) nTrail
+termination_by (16 - i.toNat)
+decreasing_by
+  have hlt : i.toNat < 16 := UInt64.lt_iff_toNat_lt.mp _h
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hadd : (i + 1).toNat = i.toNat + 1 := by
+    rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by omega)]
+  omega
 
-def copyIxData151 (dst src : Ptr) (len : UInt64) : SolanaM Unit := do
-  if len > 0 then storeU8 dst 0 (← loadU8 src 0)
-  if len > 1 then storeU8 dst 1 (← loadU8 src 1)
-  if len > 2 then storeU8 dst 2 (← loadU8 src 2)
-  if len > 3 then storeU8 dst 3 (← loadU8 src 3)
-  if len > 4 then storeU8 dst 4 (← loadU8 src 4)
-  if len > 5 then storeU8 dst 5 (← loadU8 src 5)
-  if len > 6 then storeU8 dst 6 (← loadU8 src 6)
-  if len > 7 then storeU8 dst 7 (← loadU8 src 7)
-  if len > 8 then storeU8 dst 8 (← loadU8 src 8)
-  if len > 9 then storeU8 dst 9 (← loadU8 src 9)
-  if len > 10 then storeU8 dst 10 (← loadU8 src 10)
-  if len > 11 then storeU8 dst 11 (← loadU8 src 11)
-  if len > 12 then storeU8 dst 12 (← loadU8 src 12)
-  if len > 13 then storeU8 dst 13 (← loadU8 src 13)
-  if len > 14 then storeU8 dst 14 (← loadU8 src 14)
-  if len > 15 then storeU8 dst 15 (← loadU8 src 15)
-  if len > 16 then storeU8 dst 16 (← loadU8 src 16)
-  if len > 17 then storeU8 dst 17 (← loadU8 src 17)
-  if len > 18 then storeU8 dst 18 (← loadU8 src 18)
-  if len > 19 then storeU8 dst 19 (← loadU8 src 19)
-  if len > 20 then storeU8 dst 20 (← loadU8 src 20)
-  if len > 21 then storeU8 dst 21 (← loadU8 src 21)
-  if len > 22 then storeU8 dst 22 (← loadU8 src 22)
-  if len > 23 then storeU8 dst 23 (← loadU8 src 23)
-  if len > 24 then storeU8 dst 24 (← loadU8 src 24)
-  if len > 25 then storeU8 dst 25 (← loadU8 src 25)
-  if len > 26 then storeU8 dst 26 (← loadU8 src 26)
-  if len > 27 then storeU8 dst 27 (← loadU8 src 27)
-  if len > 28 then storeU8 dst 28 (← loadU8 src 28)
-  if len > 29 then storeU8 dst 29 (← loadU8 src 29)
-  if len > 30 then storeU8 dst 30 (← loadU8 src 30)
-  if len > 31 then storeU8 dst 31 (← loadU8 src 31)
-  if len > 32 then storeU8 dst 32 (← loadU8 src 32)
-  if len > 33 then storeU8 dst 33 (← loadU8 src 33)
-  if len > 34 then storeU8 dst 34 (← loadU8 src 34)
-  if len > 35 then storeU8 dst 35 (← loadU8 src 35)
-  if len > 36 then storeU8 dst 36 (← loadU8 src 36)
-  if len > 37 then storeU8 dst 37 (← loadU8 src 37)
-  if len > 38 then storeU8 dst 38 (← loadU8 src 38)
-  if len > 39 then storeU8 dst 39 (← loadU8 src 39)
-  if len > 40 then storeU8 dst 40 (← loadU8 src 40)
-  if len > 41 then storeU8 dst 41 (← loadU8 src 41)
-  if len > 42 then storeU8 dst 42 (← loadU8 src 42)
-  if len > 43 then storeU8 dst 43 (← loadU8 src 43)
-  if len > 44 then storeU8 dst 44 (← loadU8 src 44)
-  if len > 45 then storeU8 dst 45 (← loadU8 src 45)
-  if len > 46 then storeU8 dst 46 (← loadU8 src 46)
-  if len > 47 then storeU8 dst 47 (← loadU8 src 47)
-  if len > 48 then storeU8 dst 48 (← loadU8 src 48)
-  if len > 49 then storeU8 dst 49 (← loadU8 src 49)
-  if len > 50 then storeU8 dst 50 (← loadU8 src 50)
-  if len > 51 then storeU8 dst 51 (← loadU8 src 51)
-  if len > 52 then storeU8 dst 52 (← loadU8 src 52)
-  if len > 53 then storeU8 dst 53 (← loadU8 src 53)
-  if len > 54 then storeU8 dst 54 (← loadU8 src 54)
-  if len > 55 then storeU8 dst 55 (← loadU8 src 55)
-  if len > 56 then storeU8 dst 56 (← loadU8 src 56)
-  if len > 57 then storeU8 dst 57 (← loadU8 src 57)
-  if len > 58 then storeU8 dst 58 (← loadU8 src 58)
-  if len > 59 then storeU8 dst 59 (← loadU8 src 59)
-  if len > 60 then storeU8 dst 60 (← loadU8 src 60)
-  if len > 61 then storeU8 dst 61 (← loadU8 src 61)
-  if len > 62 then storeU8 dst 62 (← loadU8 src 62)
-  if len > 63 then storeU8 dst 63 (← loadU8 src 63)
-  if len > 64 then storeU8 dst 64 (← loadU8 src 64)
-  if len > 65 then storeU8 dst 65 (← loadU8 src 65)
-  if len > 66 then storeU8 dst 66 (← loadU8 src 66)
-  if len > 67 then storeU8 dst 67 (← loadU8 src 67)
-  if len > 68 then storeU8 dst 68 (← loadU8 src 68)
-  if len > 69 then storeU8 dst 69 (← loadU8 src 69)
-  if len > 70 then storeU8 dst 70 (← loadU8 src 70)
-  if len > 71 then storeU8 dst 71 (← loadU8 src 71)
-  if len > 72 then storeU8 dst 72 (← loadU8 src 72)
-  if len > 73 then storeU8 dst 73 (← loadU8 src 73)
-  if len > 74 then storeU8 dst 74 (← loadU8 src 74)
-  if len > 75 then storeU8 dst 75 (← loadU8 src 75)
-  if len > 76 then storeU8 dst 76 (← loadU8 src 76)
-  if len > 77 then storeU8 dst 77 (← loadU8 src 77)
-  if len > 78 then storeU8 dst 78 (← loadU8 src 78)
-  if len > 79 then storeU8 dst 79 (← loadU8 src 79)
-  if len > 80 then storeU8 dst 80 (← loadU8 src 80)
-  if len > 81 then storeU8 dst 81 (← loadU8 src 81)
-  if len > 82 then storeU8 dst 82 (← loadU8 src 82)
-  if len > 83 then storeU8 dst 83 (← loadU8 src 83)
-  if len > 84 then storeU8 dst 84 (← loadU8 src 84)
-  if len > 85 then storeU8 dst 85 (← loadU8 src 85)
-  if len > 86 then storeU8 dst 86 (← loadU8 src 86)
-  if len > 87 then storeU8 dst 87 (← loadU8 src 87)
-  if len > 88 then storeU8 dst 88 (← loadU8 src 88)
-  if len > 89 then storeU8 dst 89 (← loadU8 src 89)
-  if len > 90 then storeU8 dst 90 (← loadU8 src 90)
-  if len > 91 then storeU8 dst 91 (← loadU8 src 91)
-  if len > 92 then storeU8 dst 92 (← loadU8 src 92)
-  if len > 93 then storeU8 dst 93 (← loadU8 src 93)
-  if len > 94 then storeU8 dst 94 (← loadU8 src 94)
-  if len > 95 then storeU8 dst 95 (← loadU8 src 95)
-  if len > 96 then storeU8 dst 96 (← loadU8 src 96)
-  if len > 97 then storeU8 dst 97 (← loadU8 src 97)
-  if len > 98 then storeU8 dst 98 (← loadU8 src 98)
-  if len > 99 then storeU8 dst 99 (← loadU8 src 99)
-  if len > 100 then storeU8 dst 100 (← loadU8 src 100)
-  if len > 101 then storeU8 dst 101 (← loadU8 src 101)
-  if len > 102 then storeU8 dst 102 (← loadU8 src 102)
-  if len > 103 then storeU8 dst 103 (← loadU8 src 103)
-  if len > 104 then storeU8 dst 104 (← loadU8 src 104)
-  if len > 105 then storeU8 dst 105 (← loadU8 src 105)
-  if len > 106 then storeU8 dst 106 (← loadU8 src 106)
-  if len > 107 then storeU8 dst 107 (← loadU8 src 107)
-  if len > 108 then storeU8 dst 108 (← loadU8 src 108)
-  if len > 109 then storeU8 dst 109 (← loadU8 src 109)
-  if len > 110 then storeU8 dst 110 (← loadU8 src 110)
-  if len > 111 then storeU8 dst 111 (← loadU8 src 111)
-  if len > 112 then storeU8 dst 112 (← loadU8 src 112)
-  if len > 113 then storeU8 dst 113 (← loadU8 src 113)
-  if len > 114 then storeU8 dst 114 (← loadU8 src 114)
-  if len > 115 then storeU8 dst 115 (← loadU8 src 115)
-  if len > 116 then storeU8 dst 116 (← loadU8 src 116)
-  if len > 117 then storeU8 dst 117 (← loadU8 src 117)
-  if len > 118 then storeU8 dst 118 (← loadU8 src 118)
-  if len > 119 then storeU8 dst 119 (← loadU8 src 119)
-  if len > 120 then storeU8 dst 120 (← loadU8 src 120)
-  if len > 121 then storeU8 dst 121 (← loadU8 src 121)
-  if len > 122 then storeU8 dst 122 (← loadU8 src 122)
-  if len > 123 then storeU8 dst 123 (← loadU8 src 123)
-  if len > 124 then storeU8 dst 124 (← loadU8 src 124)
-  if len > 125 then storeU8 dst 125 (← loadU8 src 125)
-  if len > 126 then storeU8 dst 126 (← loadU8 src 126)
-  if len > 127 then storeU8 dst 127 (← loadU8 src 127)
-  if len > 128 then storeU8 dst 128 (← loadU8 src 128)
-  if len > 129 then storeU8 dst 129 (← loadU8 src 129)
-  if len > 130 then storeU8 dst 130 (← loadU8 src 130)
-  if len > 131 then storeU8 dst 131 (← loadU8 src 131)
-  if len > 132 then storeU8 dst 132 (← loadU8 src 132)
-  if len > 133 then storeU8 dst 133 (← loadU8 src 133)
-  if len > 134 then storeU8 dst 134 (← loadU8 src 134)
-  if len > 135 then storeU8 dst 135 (← loadU8 src 135)
-  if len > 136 then storeU8 dst 136 (← loadU8 src 136)
-  if len > 137 then storeU8 dst 137 (← loadU8 src 137)
-  if len > 138 then storeU8 dst 138 (← loadU8 src 138)
-  if len > 139 then storeU8 dst 139 (← loadU8 src 139)
-  if len > 140 then storeU8 dst 140 (← loadU8 src 140)
-  if len > 141 then storeU8 dst 141 (← loadU8 src 141)
-  if len > 142 then storeU8 dst 142 (← loadU8 src 142)
-  if len > 143 then storeU8 dst 143 (← loadU8 src 143)
-  if len > 144 then storeU8 dst 144 (← loadU8 src 144)
-  if len > 145 then storeU8 dst 145 (← loadU8 src 145)
-  if len > 146 then storeU8 dst 146 (← loadU8 src 146)
-  if len > 147 then storeU8 dst 147 (← loadU8 src 147)
-  if len > 148 then storeU8 dst 148 (← loadU8 src 148)
-  if len > 149 then storeU8 dst 149 (← loadU8 src 149)
-  if len > 150 then storeU8 dst 150 (← loadU8 src 150)
-
-/-- Core Op 11 `Trade` `[dex(W), mkt(W), pflL(W), ownerL(S), pflS(W), ownerS(S), +markets]` with the custody portfolio
-    on the LONG side (`custLong`) or the SHORT side; `pflA/ownA` fill Core's L slots and `pflB/ownB` its S slots, so the
-    caller passes `(custPfl, custPda, otherPfl, otherOwner)` for long and `(otherPfl, otherOwner, custPfl, custPda)`
-    for short. Core data = `[11] ++ ix[2..]`. -/
-@[noinline] def cpiTrade (percProg dex mkt pflA ownA pflB ownB : AccountView)
-    (ixPtr : Ptr) (ixLen : UInt64) (trailStart : AccountView) (nTrail : UInt64)
+/-- Core Op 11 `Trade` `[dex, buyerPfl(W), sellerPfl(W), buyer(S), seller(S), +markets(W)]` with the custody portfolio as the BUYER
+    (long) or the SELLER (short); the caller passes `(custPfl, custPda, otherPfl, otherOwner)` for buying and
+    `(otherPfl, otherOwner, custPfl, custPda)` for selling. Core data = `[11] ++ 18 bytes per market` (from `orders`). -/
+@[noinline] def cpiTrade (percProg dex pflA ownA pflB ownB : AccountView)
+    (orders : Ptr) (mkts : AccountView) (nMkts : UInt64)
     (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  SolanaM.require (nTrail <= 8 && ixLen >= 3 && ixLen <= 25) CErr.badParams
-  let buf ← stackAlloc 1728
+  SolanaM.require (nMkts >= 1 && nMkts <= 16) CErr.badParams
+  let buf ← stackAlloc 1920
   let metas := buf + 40
-  let infos := buf + 392
-  let data  := buf + 1624
-  let sbuf  := buf + 1648
+  let infos := buf + 376
+  let data  := buf + 1552
+  let sbuf  := buf + 1848
   storeU8 data 0 IxOp.trade
-  copyIxData23 (data + 1) (ixPtr + 2) (ixLen - 2) -- repin: was memcpy (data + 1) (ixPtr + 2) (ixLen - 2)
-  writeMeta metas        dex  1 0
-  writeMeta (metas + 16) mkt  1 0
-  writeMeta (metas + 32) pflA 1 0
+  writeMeta metas        dex  0 0
+  writeMeta (metas + 16) pflA 1 0
+  writeMeta (metas + 32) pflB 1 0
   writeMeta (metas + 48) ownA 0 1
-  writeMeta (metas + 64) pflB 1 0
-  writeMeta (metas + 80) ownB 0 1
+  writeMeta (metas + 64) ownB 0 1
   writeAccountInfo infos         dex
-  writeAccountInfo (infos + 56)  mkt
-  writeAccountInfo (infos + 112) pflA
+  writeAccountInfo (infos + 56)  pflA
+  writeAccountInfo (infos + 112) pflB
   writeAccountInfo (infos + 168) ownA
-  writeAccountInfo (infos + 224) pflB
-  writeAccountInfo (infos + 280) ownB
-  if nTrail > 0 then
-    appendTrailLoop trailStart (metas + 96) (infos + 336) 0 nTrail
-  let nAccs := 6 + nTrail
-  writeInstruction buf (AccountView.keyPtr percProg) metas nAccs data (ixLen - 1)
+  writeAccountInfo (infos + 224) ownB
+  appendMarketLoop mkts (metas + 80) (infos + 280) (data + 1) orders 0 nMkts
+  let nAccs := 5 + nMkts
+  writeInstruction buf (AccountView.keyPtr percProg) metas nAccs data (1 + 18 * nMkts)
   let signersArr ← writeCustSeeds sbuf recKeyPtr bump
   let rc ← sysInvokeSignedC buf infos nAccs signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Core Op 23 `TradeWithMatcher` `[dex(W), takerPfl = custPfl (W), takerOwner = custPda (S), lpPfl(W), matcherProg,
-    matcherCtx(W), +markets (W) / extra]`. Core data = `[23] ++ ix[1..]` (`2 + 18k` B). -/
-@[noinline] def cpiTwm (percProg dex custPfl custPda lpPfl matcherProg matcherCtx : AccountView)
-    (ixPtr : Ptr) (ixLen : UInt64) (trailStart : AccountView) (nTrail : UInt64)
+/-- Core Op 23 `TradeWithMatcher` `[dex, takerPfl = custPfl (W), taker = custPda (S), makerPfl(W), matcherProg, matcherCtx(W),
+    ixSysvar, +markets(W)]`. Core data = `[23] ++ 18 bytes per market` (from `orders`). -/
+@[noinline] def cpiTwm (percProg dex custPfl custPda lpPfl matcherProg matcherCtx ixSysvar : AccountView)
+    (orders : Ptr) (mkts : AccountView) (nMkts : UInt64)
     (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  SolanaM.require (nTrail <= 8 && ixLen >= 2 && ixLen <= 152) CErr.badParams
-  let buf ← stackAlloc 1856
+  SolanaM.require (nMkts >= 1 && nMkts <= 16) CErr.badParams
+  let buf ← stackAlloc 2064
   let metas := buf + 40
-  let infos := buf + 392
-  let data  := buf + 1624
-  let sbuf  := buf + 1776
+  let infos := buf + 408
+  let data  := buf + 1696
+  let sbuf  := buf + 1992
   storeU8 data 0 IxOp.tradeWithMatcher
-  copyIxData151 (data + 1) (ixPtr + 1) (ixLen - 1) -- repin: was memcpy (data + 1) (ixPtr + 1) (ixLen - 1)
-  writeMeta metas        dex         1 0
+  writeMeta metas        dex         0 0
   writeMeta (metas + 16) custPfl     1 0
   writeMeta (metas + 32) custPda     0 1
   writeMeta (metas + 48) lpPfl       1 0
   writeMeta (metas + 64) matcherProg 0 0
   writeMeta (metas + 80) matcherCtx  1 0
+  writeMeta (metas + 96) ixSysvar    0 0
   writeAccountInfo infos         dex
   writeAccountInfo (infos + 56)  custPfl
   writeAccountInfo (infos + 112) custPda
   writeAccountInfo (infos + 168) lpPfl
   writeAccountInfo (infos + 224) matcherProg
   writeAccountInfo (infos + 280) matcherCtx
-  if nTrail > 0 then
-    appendTrailLoop trailStart (metas + 96) (infos + 336) 0 nTrail
-  let nAccs := 6 + nTrail
-  writeInstruction buf (AccountView.keyPtr percProg) metas nAccs data ixLen
+  writeAccountInfo (infos + 336) ixSysvar
+  appendMarketLoop mkts (metas + 112) (infos + 392) (data + 1) orders 0 nMkts
+  let nAccs := 7 + nMkts
+  writeInstruction buf (AccountView.keyPtr percProg) metas nAccs data (1 + 18 * nMkts)
   let signersArr ← writeCustSeeds sbuf recKeyPtr bump
   let rc ← sysInvokeSignedC buf infos nAccs signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Core Op 22 `SetPortfolioMatcher` `[pfl(W), owner = custPda (S), matcherCtx]`: bind the LP matcher context. -/
+/-- Core Op 22 `SetPortfolioMatcher`, exactly `[pfl(W), owner = custPda (S), matcherCtx]`: Core stores the key of the third account.
+    The System program (its key is 32 zero bytes) clears the binding. -/
 @[noinline] def cpiBindMatcher (percProg pfl custPda matcherCtx : AccountView)
     (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
   let buf ← stackAlloc 336
@@ -664,42 +502,42 @@ def copyIxData151 (dst src : Ptr) (len : UInt64) : SolanaM Unit := do
   let rc ← sysInvokeSignedC buf infos 3 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Core Op 22 without a third account clears the binding: `[pfl(W), owner = custPda (S)]`. -/
-@[noinline] def cpiClearMatcher (percProg pfl custPda : AccountView)
+/-- Core Op 19 `CloseAccount`, exactly `[pfl(W), owner = custPda (W,S)]`: Core pays the portfolio's lamports to its owner, the PDA.
+    `cpiSweepPda` passes them on to the holder. -/
+@[noinline] def cpiClosePortfolio (percProg pfl custPda : AccountView)
     (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  let buf ← stackAlloc 336
+  let buf ← stackAlloc 272
   let metas := buf + 40
-  let infos := buf + 88
-  let data  := buf + 256
-  let sbuf  := buf + 264
-  storeU8 data 0 IxOp.setPortfolioMatcher
+  let infos := buf + 72
+  let data  := buf + 184
+  let sbuf  := buf + 192
+  storeU8 data 0 IxOp.closeAccount
   writeMeta metas        pfl     1 0
-  writeMeta (metas + 16) custPda 0 1
-  writeAccountInfo infos        pfl
-  writeAccountInfo (infos + 56) custPda
+  writeMeta (metas + 16) custPda 1 1
+  writeAccountInfo infos         pfl
+  writeAccountInfo (infos + 56)  custPda
   writeInstruction buf (AccountView.keyPtr percProg) metas 2 data 1
   let signersArr ← writeCustSeeds sbuf recKeyPtr bump
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Core Op 19 `CloseAccount` `[acc = portfolio (W), authority = custPda (S), dest (W)]`. -/
-@[noinline] def cpiClosePortfolio (percProg pfl custPda dest : AccountView)
-    (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  let buf ← stackAlloc 336
+/-- System `Transfer` (opcode 2) of ALL lamports of custPda to `dest`, signed by the PDA. The PDA is a system account without data
+    that nobody else can sign for; it holds the closed portfolio's rent and whatever anybody sent to it. -/
+@[noinline] def cpiSweepPda (sysProg custPda dest : AccountView) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 280
   let metas := buf + 40
-  let infos := buf + 88
-  let data  := buf + 256
-  let sbuf  := buf + 264
-  storeU8 data 0 IxOp.closeAccount
-  writeMeta metas        pfl     1 0
-  writeMeta (metas + 16) custPda 0 1
-  writeMeta (metas + 32) dest    1 0
-  writeAccountInfo infos         pfl
-  writeAccountInfo (infos + 56)  custPda
-  writeAccountInfo (infos + 112) dest
-  writeInstruction buf (AccountView.keyPtr percProg) metas 3 data 1
+  let infos := buf + 72
+  let data  := buf + 184
+  let sbuf  := buf + 200
+  storeU32 data 0 2
+  storeU64 data 4 (← AccountView.lamports custPda)
+  writeMeta metas        custPda 1 1
+  writeMeta (metas + 16) dest    1 0
+  writeAccountInfo infos         custPda
+  writeAccountInfo (infos + 56)  dest
+  writeInstruction buf (AccountView.keyPtr sysProg) metas 2 data 12
   let signersArr ← writeCustSeeds sbuf recKeyPtr bump
-  let rc ← sysInvokeSignedC buf infos 3 signersArr 1
+  let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
 /-- SPL Token `FreezeAccount` (opcode 10) or `ThawAccount` (opcode 11) of an NFT token account, signed by custPda
@@ -753,7 +591,7 @@ def writeCfgSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   storeU64 signersArr 8 2
   return signersArr
 
-/-- System `Allocate` (opcode 8) of the cfg PDA, signed by `["pccf", bump]` (IM `systemAllocateInsPoolSigned` IM:287). -/
+/-- System `Allocate` (opcode 8) of the cfg PDA, signed by `["pccf", bump]`. -/
 @[noinline] def cpiAllocCfg (sysProg cfg : AccountView) (bump : UInt8) : SolanaM Unit := do
   let buf ← stackAlloc 184
   let metas := buf + 40
@@ -769,7 +607,7 @@ def writeCfgSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let rc ← sysInvokeSignedC buf infos 1 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- System `Assign` (opcode 1) of the cfg PDA to this program, signed by `["pccf", bump]` (IM:309). -/
+/-- System `Assign` (opcode 1) of the cfg PDA to this program, signed by `["pccf", bump]`. -/
 @[noinline] def cpiAssignCfg (sysProg cfg : AccountView) (progId : Ptr) (bump : UInt8) : SolanaM Unit := do
   let buf ← stackAlloc 208
   let metas := buf + 40
@@ -905,7 +743,7 @@ def checkFinalNftMint (mint openerTok custPda : AccountView) : SolanaM Unit := d
 
 /-- Op 0 (`Open`): bind a freshly created Core portfolio to a PDA owner, mint the position NFT to the opener and set the
     supply to 1. Accounts (10): `0. crec (W,S)` fresh 144 B owned by this program, `1. opener (S)`, `2. percProg`,
-    `3. custPda`, `4. dex (W)`, `5. portfolio (W)` fresh Core-owned account, `6. nftMint (W)` classic SPL mint (decimals 0,
+    `3. custPda`, `4. dex`, `5. portfolio (W,S)` fresh zeroed Core-owned account of 904 bytes, `6. nftMint (W)` classic SPL mint (decimals 0,
     supply 0, authority custPda, freeze authority custPda), `7. openerTok (W)` fresh token account of the mint owned by
     `opener`, `8. tokProg`, `9. cfg` (v2: the pinned Core program id and Dex). Ix data (2 B): `[0, bump]`. The fresh accounts
     may be created in an earlier transaction; Open checks that `crec` signs (code read). Open on a portfolio another key had
@@ -925,13 +763,15 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   requireNonDup crec; requireNonDup opener; requireNonDup percProg; requireNonDup custPda
   requireNonDup dex; requireNonDup portfolio; requireNonDup nftMint; requireNonDup openerTok
   requireNonDup tokProg; requireNonDup cfg
-  -- crec: fresh, program-owned, signs its own init (against a 2-tx hijack; specs/README.md, RM:663-667)
+  -- crec: fresh, program-owned, signs its own init (against a 2-tx hijack)
   SolanaM.require (← AccountView.isSigner crec) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable crec) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr crec) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen crec) == RecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr crec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner opener) Err.missingRequiredSignature
+  -- Core Op 5 requires the signature of the new portfolio account
+  SolanaM.require (← AccountView.isSigner portfolio) Err.missingRequiredSignature
   -- Core: v2 compares percProg and dex with the singleton cfg (Toly's certified Core on this cluster, our canonical Dex).
   -- Another Core is refused 980 and a foreign Dex 981 (council lean-custody-r1 finding 2; spec: Open checks).
   checkCfg cfg progId
@@ -976,11 +816,11 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
 
 /-- Op 1 (`Withdraw`): the holder withdraws collateral to a token account `destTok` of their choice. Custody checks the holder
     (`withdraw_requires_holder`) and the trailing-account count (spec: Trailing accounts).
-    Accounts (11 + ≤8 markets): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
-    `10. tokProg`, then the freshness-witness markets. Ix data (9 B): `[1, amount:u64]`. -/
+    Accounts (11 + ≤8 markets): prefix(5), `5. dex`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
+    `10. tokProg`, then the market of each open position (Core refuses one that is not settled or whose price is old). Ix data (9 B): `[1, amount:u64]`. -/
 def handleWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 11 && n <= 27 && ix.len >= 9) Err.invalidInstructionData
+  SolanaM.require (n >= 11 && n <= 27 && ix.len == 9) Err.invalidInstructionData
   let holder    ← AccountView.nextCursor crec
   let holderTok ← AccountView.nextCursor holder
   let percProg  ← AccountView.nextCursor holderTok
@@ -1003,24 +843,24 @@ def handleWithdraw (input : Ptr) : SolanaM Unit := do
     (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   log64 EVT_WITHDRAW amount 0 0 0
 
-/-- Op 2 (`Trade`): bilateral Core trade where the custody portfolio is one side and `otherOwner` signs at top level.
-    Accounts (10 + 0 to 8 markets): prefix(5), `5. dex (W)`, `6. mkt (W)`, `7. custPfl (W)`, `8. otherPfl (W)`,
-    `9. otherOwner (S)`, then freshness-witness markets. Ix data: `[2, side, <Core Op 11 data after its opcode>]`
-    with `side = 0` custody long, `1` custody short (Core data: `[mode, qty:u64, execPrice:u64?]`). -/
+/-- Op 2 (`Trade`): a Core trade between the custody portfolio and another portfolio whose owner signs at top level.
+    Accounts (9 + 1 to 16 markets): prefix(5), `5. dex`, `6. custPfl (W)`, `7. otherPfl (W)`, `8. otherOwner (S)`, then in ascending
+    market number ALL markets that are traded or in which either side holds a position, each (W).
+    Ix data (2 + 18 per market): `[2, side]` with `side = 0` custody buys, `1` custody sells, then per market
+    `[buyerOnlyReduces u8, sellerOnlyReduces u8, qty u64, price u64]` (quantity 0: only looked at; price 0: the mark). -/
 def handleTrade (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 10 && n <= 26 && ix.len >= 11) Err.invalidInstructionData
+  SolanaM.require (n >= 10 && n <= 25 && ix.len == 2 + 18 * (n - 9)) Err.invalidInstructionData
   let holder     ← AccountView.nextCursor crec
   let holderTok  ← AccountView.nextCursor holder
   let percProg   ← AccountView.nextCursor holderTok
   let custPda    ← AccountView.nextCursor percProg
   let dex        ← AccountView.nextCursor custPda
-  let mkt        ← AccountView.nextCursor dex
-  let custPfl    ← AccountView.nextCursor mkt
+  let custPfl    ← AccountView.nextCursor dex
   let otherPfl   ← AccountView.nextCursor custPfl
   let otherOwner ← AccountView.nextCursor otherPfl
   checkHolder crec holder holderTok percProg custPda progId
-  requireNonDup dex; requireNonDup mkt; requireNonDup custPfl; requireNonDup otherPfl
+  requireNonDup dex; requireNonDup custPfl; requireNonDup otherPfl
   requireNonDup otherOwner
   let side ← loadU8 ix.ptr 1
   SolanaM.require (side <= 1) CErr.badSide
@@ -1029,23 +869,25 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch
   requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch
-  let trailStart ← if n > 10 then AccountView.nextCursor otherOwner else pure 0
+  let mkts ← AccountView.nextCursor otherOwner
   -- repin: one call site (was an if/else with two cpiTrade calls whose two inlined stackAlloc sites strict replay's layout check rejects)
-  let custLong := side == 0
-  let pflA := if custLong then custPfl else otherPfl
-  let ownA := if custLong then custPda else otherOwner
-  let pflB := if custLong then otherPfl else custPfl
-  let ownB := if custLong then otherOwner else custPda
-  cpiTrade percProg dex mkt pflA ownA pflB ownB ix.ptr ix.len trailStart (n - 10)
+  let custBuys := side == 0
+  let pflA := if custBuys then custPfl else otherPfl
+  let ownA := if custBuys then custPda else otherOwner
+  let pflB := if custBuys then otherPfl else custPfl
+  let ownB := if custBuys then otherOwner else custPda
+  cpiTrade percProg dex pflA ownA pflB ownB (ix.ptr + 2) mkts (n - 9)
     (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   log64 EVT_TRADE sideW 0 0 0
 
-/-- Op 3 (`TradeWithMatcher`): the custody portfolio is the taker against an LP portfolio's bound matcher.
-    Accounts (10 + ≤8): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
-    then the market list and optional extra account in Core Op 23's order (spec: Trailing accounts). Ix data: `[3, <Op 23 data after its opcode>]`. -/
+/-- Op 3 (`TradeWithMatcher`): the custody portfolio is the taker against another portfolio's matcher.
+    Accounts (11 + 1 to 16 markets): prefix(5), `5. dex`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
+    `10. ixSysvar` (the Instructions sysvar, which Core hands to the matcher), then in ascending market number ALL markets that are
+    traded or in which either side holds a position, each (W). Core allows at most 8 traded markets.
+    Ix data (1 + 18 per market): `[3]`, then per market `[onlyReduce u8, buys u8, qty u64, limit u64]`. -/
 def handleTradeWithMatcher (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 11 && n <= 26 && ix.len >= 2) Err.invalidInstructionData
+  SolanaM.require (n >= 12 && n <= 27 && ix.len == 1 + 18 * (n - 11)) Err.invalidInstructionData
   let holder      ← AccountView.nextCursor crec
   let holderTok   ← AccountView.nextCursor holder
   let percProg    ← AccountView.nextCursor holderTok
@@ -1055,46 +897,43 @@ def handleTradeWithMatcher (input : Ptr) : SolanaM Unit := do
   let lpPfl       ← AccountView.nextCursor custPfl
   let matcherProg ← AccountView.nextCursor lpPfl
   let matcherCtx  ← AccountView.nextCursor matcherProg
+  let ixSysvar    ← AccountView.nextCursor matcherCtx
   checkHolder crec holder holderTok percProg custPda progId
   requireNonDup dex; requireNonDup custPfl; requireNonDup lpPfl; requireNonDup matcherProg
-  requireNonDup matcherCtx
+  requireNonDup matcherCtx; requireNonDup ixSysvar
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch
   requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch
-  let trailStart ← if n > 10 then AccountView.nextCursor matcherCtx else pure 0
-  cpiTwm percProg dex custPfl custPda lpPfl matcherProg matcherCtx ix.ptr ix.len trailStart (n - 10)
+  let mkts ← AccountView.nextCursor ixSysvar
+  cpiTwm percProg dex custPfl custPda lpPfl matcherProg matcherCtx ixSysvar (ix.ptr + 1) mkts (n - 11)
     (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   log64 EVT_TWM 0 0 0 0
 
-/-- Op 4 (`SetMatcher`): bind (`matcherCtx` passed) or clear (not passed) the custody portfolio's LP matcher.
-    Accounts (6 or 7): prefix(5), `5. pfl (W)`, `6. matcherCtx`?. Ix data: `[4]`. -/
+/-- Op 4 (`SetMatcher`): name the matcher context that may trade for the custody portfolio, or clear it.
+    Accounts (exactly 7): prefix(5), `5. pfl (W)`, `6. matcherCtx` (the System program clears the binding). Ix data: `[4]`. -/
 def handleSetMatcher (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 6 && n <= 7 && ix.len >= 1) Err.invalidInstructionData
+  SolanaM.require (n == 7 && ix.len == 1) Err.invalidInstructionData
   let holder    ← AccountView.nextCursor crec
   let holderTok ← AccountView.nextCursor holder
   let percProg  ← AccountView.nextCursor holderTok
   let custPda   ← AccountView.nextCursor percProg
   let pfl       ← AccountView.nextCursor custPda
+  let ctx       ← AccountView.nextCursor pfl
   checkHolder crec holder holderTok percProg custPda progId
-  requireNonDup pfl
+  requireNonDup pfl; requireNonDup ctx
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch
-  let doBind := n == 7
-  if doBind then
-    let matcherCtx ← AccountView.nextCursor pfl
-    requireNonDup matcherCtx
-    cpiBindMatcher percProg pfl custPda matcherCtx (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
-  else
-    cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
-  log64 EVT_SETMATCH (if doBind then 1 else 0) 0 0 0
+  cpiBindMatcher percProg pfl custPda ctx (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
+  log64 EVT_SETMATCH (← loadU64 (AccountView.keyPtr ctx) 0) 0 0 0
 
 /-- Op 5 (`Close`): Core closes the (flat, empty) portfolio and refunds its rent to the holder, the NFT is thawed, burned,
-    its token account closed to the holder (v2), and `crec` is closed to the holder. Accounts (8): prefix(5) with `holder (S,W)` and `holderTok (W)`, `5. pfl (W)`,
-    `6. nftMint (W)`, `7. tokProg`; `crec` writable. Ix data: `[5]`. -/
+    its token account closed to the holder (v2), and `crec` is closed to the holder. Accounts (exactly 9): prefix(5) with `crec (W)`,
+    `holder (S,W)`, `holderTok (W)` and `custPda (W)`, `5. pfl (W)`, `6. nftMint (W)`, `7. tokProg`, `8. sysProg`. Ix data: `[5]`.
+    Core pays the portfolio's rent to its owner, the PDA; the System program passes all lamports of the PDA on to the holder. -/
 def handleClose (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 8 && ix.len >= 1) Err.invalidInstructionData
+  SolanaM.require (n == 9 && ix.len == 1) Err.invalidInstructionData
   let holder    ← AccountView.nextCursor crec
   let holderTok ← AccountView.nextCursor holder
   let percProg  ← AccountView.nextCursor holderTok
@@ -1102,17 +941,21 @@ def handleClose (input : Ptr) : SolanaM Unit := do
   let pfl       ← AccountView.nextCursor custPda
   let nftMint   ← AccountView.nextCursor pfl
   let tokProg   ← AccountView.nextCursor nftMint
+  let sysProg   ← AccountView.nextCursor tokProg
   checkHolder crec holder holderTok percProg custPda progId
-  requireNonDup pfl; requireNonDup nftMint; requireNonDup tokProg
+  requireNonDup pfl; requireNonDup nftMint; requireNonDup tokProg; requireNonDup sysProg
   SolanaM.require (← AccountView.isWritable crec) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable holder) Err.invalidAccountData
+  SolanaM.require (← AccountView.isWritable custPda) Err.invalidAccountData
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch
   requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch
   checkTokenProg tokProg
-  -- N4: Core CloseAccount checks the portfolio is empty (SimpleOps.lean:322-328) (spec: N4, Close).
+  checkSystemProg sysProg
+  -- N4: Core CloseAccount checks the portfolio is empty (`Core/Impl/ClosePortfolio.lean`) (spec: N4, Close).
   let bump ← loadU8 rData RecOff.bump
-  cpiClosePortfolio percProg pfl custPda holder (AccountView.keyPtr crec) bump
+  cpiClosePortfolio percProg pfl custPda (AccountView.keyPtr crec) bump
+  cpiSweepPda sysProg custPda holder (AccountView.keyPtr crec) bump
   -- v2: the NFT account is frozen; thaw it, burn the NFT, close the empty account (its rent to the holder)
   cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump
   tokenBurn tokProg holderTok nftMint holder 1
@@ -1164,7 +1007,7 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) CErr.progMismatch
   SolanaM.require (← AccountView.isExecutable percProg) CErr.progMismatch
   checkCoreDex dex percProg
-  -- one-shot creation (IM:453-461 pattern): top up rent, then PDA-signed Allocate + Assign. The runtime derives the
+  -- one-shot creation: top up rent, then PDA-signed Allocate + Assign. The runtime derives the
   -- PDA from the seeds, so a cfg key that is not PDA["pccf", bump] fails the signed CPIs.
   SolanaM.require ((← AccountView.dataLen cfg) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
@@ -1188,9 +1031,9 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
 
 /-- The Op 7 sale commitment (v4, council lean-custody-r3 finding 1, replacing the v3 field guard that ignored locked margin,
     posPnl and leg identity). `snapPtr` points at 32 bytes of instruction data: refuse (993) unless
-    `sha256(pfl.key ‖ pfl.data[0..976])` equals them. The hash input is the 976 B Core portfolio account (header: capital,
+    `sha256(pfl.key ‖ pfl.data[0..904])` equals them. The hash input is the 904 B Core portfolio account (header: capital,
     totalLockedMm, totalMm, totalIm, matcherCtx, ...; the 8 leg slots: active, side, market, rawBasis, entryK, posPnl, cached
-    margins, lastRefreshSlot, lockedMm). Rows: spec: Priced sale, Sale commitment checks. -/
+    margins, lockedMm). Rows: spec: Priced sale, Sale commitment checks. -/
 @[noinline] def checkSaleSnapshot (pfl : AccountView) (snapPtr : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen pfl) == PflOff.size) CErr.pflMismatch
   let buf ← stackAlloc 72
@@ -1307,10 +1150,10 @@ def mulDiv64CeilC (a b denom : UInt64) : SolanaM UInt64 := do
     else checkedAdd64 q 1
 
 /-- v5: one active leg's value check. `mkt` is checked to be the leg's own Core market (key == `leg.market`, owner
-    `percProg`, 464 B, magic) (996); its status against the committed status byte (997); v6: its markPrice against
+    `percProg`, 424 B, magic) (996); its status against the committed status byte (997); v6: its markPrice against
     `maxMarkMove` (`acc + 16`) around the committed mark (`checkMarkBound`, 997). If the leg-side K index fell below the
     committed one, the cost `ceil(rawBasis * (kCommitted - kNow) / (POS_SCALE * K_SCALE))` (Core's settle-loss formula,
-    `Kernels.settleAndRefreshLeg`) is added to the running total at `acc + 8`. v7 (council lean-custody-r6 #5): a leg cost
+    `Core/Impl/Settle.lean`, `settle`) is added to the running total at `acc + 8`. v7 (council lean-custody-r6 #5): a leg cost
     past u64 counts as `U64_MAX`, and the total saturates at `U64_MAX` (`satAdd64`). `acc + 0` counts the commitments used.
     This function does not compare the total with `maxValueDrop`; `checkSaleValue` does. `checkLegValue_checks` (Verify)
     states its conjuncts (spec: Sale value check, Saturation). -/
@@ -1355,10 +1198,10 @@ decreasing_by
 
 /-- v5 (council lean-custody-r4 finding 2): the sale commits value as well as state. The snapshot fixes the portfolio
     bytes, but a leg's worth also depends on its market: Core moves the side index K with each mark-price step and each
-    funding payment, netted in one `applySidePay` (`handleUpdateOracle`, SimpleOps:199-257), and a leg's unrealised PnL is
+    funding payment, netted in one step (`Core/Impl/NewPrice.lean`), and a leg's unrealised PnL is
     `rawBasis * (K - entryK) / (POS_SCALE * K_SCALE)`. A seller who is a leg market's oracle authority could move the price
     between the buyer's check and the landing (spec: Sale value check). Op 7 carries one `(kSide, status, markPrice)`
-    commitment per active leg (slot order), and the accounts after the Instructions sysvar are those legs' markets.
+    commitment per active leg (slot order), and the accounts after the fixed ones are those legs' markets.
     The refusals are 987 (count), 996 (market), 997 (status, mark bound, summed K-drop cost above `maxValueDrop`, the u64 at
     data offset 41); rows: spec: Sale commitment checks, Sale value check. Why the mark as well as K: a step whose funding
     offsets the price move leaves K unchanged while the mark moves (spec: Sale value check). `lastOracleSlot` is not committed: it gates
@@ -1388,12 +1231,12 @@ def giftMode (len s0 s1 s2 s3 maxDrop maxMark : UInt64) : Bool :=
 /-- v4-v7: the sale commitment. For a gift (`giftMode`) it returns at once (`checkSaleCommit_ok`, gift case: `t = s`).
     Rows: spec: Gift. Otherwise it
     runs the snapshot check (993, `checkSaleSnapshot`) and then the per-leg value check (987 / 996 / 997, `checkSaleValue`)
-    over the markets that follow the Instructions sysvar. -/
-def checkSaleCommit (pfl percProg ixSysvar : AccountView) (ix : LeanSVM.ByteSlice) (nLegs : UInt64) : SolanaM Unit := do
+    over the markets that follow the last fixed account. -/
+def checkSaleCommit (pfl percProg lastFixed : AccountView) (ix : LeanSVM.ByteSlice) (nLegs : UInt64) : SolanaM Unit := do
   if (← isGift ix) then return
   checkSaleSnapshot pfl (ix.ptr + 1)
-  -- v5: the leg markets follow the Instructions sysvar (zero markets for zero active legs)
-  let firstMkt ← if nLegs > 0 then AccountView.nextCursor ixSysvar else pure ixSysvar
+  -- v5: the leg markets follow the last fixed account (zero markets for zero active legs)
+  let firstMkt ← if nLegs > 0 then AccountView.nextCursor lastFixed else pure lastFixed
   checkSaleValue pfl percProg firstMkt ix nLegs
 
 /-- v4: the sale deadline. `Clock.slot <= deadlineSlot` (the u64 at data offset 33), else 994. (spec: Sale commitment checks, Gift). -/
@@ -1407,13 +1250,13 @@ def requireMatcherCleared (pfl : AccountView) : SolanaM Unit := do
                    (← loadU64 d (PflOff.matcherCtx + 16)) == 0 && (← loadU64 d (PflOff.matcherCtx + 24)) == 0) CErr.birthMismatch
 
 /-- Op 7 (`Transfer`, v2): the custody op that moves the position NFT. Plain SPL moves of the frozen NFT account: spec: Frozen NFT. Steps, in order (theorem `transfer_clears_binding`, statement in Verify):
-    (1) clear the custody portfolio's Core matcher binding (Op 22 without a ctx) and read `matcherCtx` back as zero
+    (1) clear the custody portfolio's Core matcher binding (Op 22 with the System program) and read `matcherCtx` back as zero
     (council lean-custody-r1 finding 1); (2) thaw `holderTok`; (3) move the NFT to `destTok` (holder signs); (4) freeze
     `destTok`. After a sale: spec: Sale binding. `destTok` is a fresh NFT-mint token account owned by `destOwner`, who signs
     (spec: Op 7 destination and data).
-    Accounts (11 + n, v5): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`,
+    Accounts (exactly 12 + n): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`,
     `9. destOwner (S)` (v3: the destination token account's owner, who signs), `10. ixSysvar` (v4: the Instructions sysvar),
-    `11..` (v5) the Core market of each active leg, in leg-slot order.
+    `11. sysProg` (the System program: Core's Op 22 clears the binding when it is passed as the matcher), `12..` (v5) the Core market of each active leg, in leg-slot order.
     Ix data (v6): `[7, snapshot:[u8;32], deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64]` + one
     `(kSide:u64, status:u8, markPrice:u64)` per active leg (57 + 17n B, n from 0 to 8). The data lengths refused: spec: Op 7 destination and data. Before the NFT moves: last top-level and
     top-level self (995), the deadline (994), and the commitment (`checkSaleCommit`: 993 / 987 / 996 / 997; spec: Priced sale, Sale value check). A buyer
@@ -1421,7 +1264,7 @@ def requireMatcherCleared (pfl : AccountView) : SolanaM Unit := do
     priced. v7: a gift or a move to one's own other key uses GIFT MODE (zero snapshot, both bounds 2^64-1, 57 B; spec: Gift). -/
 def handleTransfer (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 11 && ix.len >= 1) Err.invalidInstructionData
+  SolanaM.require (n >= 12 && ix.len >= 1) Err.invalidInstructionData
   let holder    ← AccountView.nextCursor crec
   let holderTok ← AccountView.nextCursor holder
   let percProg  ← AccountView.nextCursor holderTok
@@ -1432,13 +1275,15 @@ def handleTransfer (input : Ptr) : SolanaM Unit := do
   let tokProg   ← AccountView.nextCursor destTok
   let destOwner ← AccountView.nextCursor tokProg
   let ixSysvar  ← AccountView.nextCursor destOwner
+  let sysProg   ← AccountView.nextCursor ixSysvar
   checkHolder crec holder holderTok percProg custPda progId
   requireNonDup pfl; requireNonDup nftMint; requireNonDup destTok; requireNonDup tokProg; requireNonDup destOwner
-  requireNonDup ixSysvar
+  requireNonDup ixSysvar; requireNonDup sysProg
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch
   requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch
   checkTokenProg tokProg
+  checkSystemProg sysProg
   checkFreshNftTokAcct destTok nftMint tokProg
   -- v3 (council lean-custody-r2 finding 2): destOwner signs this transaction and is the destination account's token owner
   -- (spec: Op 7 destination and data).
@@ -1448,13 +1293,13 @@ def handleTransfer (input : Ptr) : SolanaM Unit := do
   -- instructions of the same transaction), before the NFT moves.
   SolanaM.require (xferLenOk ix.len) CErr.badParams
   let nLegs := (ix.len - XFER_BASE_LEN) / XFER_LEG_LEN
-  SolanaM.require (n >= 11 + nLegs) Err.invalidInstructionData
+  SolanaM.require (n == 12 + nLegs) Err.invalidInstructionData
   requireLastInstruction ixSysvar
   requireTopLevelSelf ixSysvar progId ix
   requireBeforeDeadline ix
-  checkSaleCommit pfl percProg ixSysvar ix nLegs
+  checkSaleCommit pfl percProg sysProg ix nLegs
   let bump ← loadU8 rData RecOff.bump
-  cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) bump
+  cpiBindMatcher percProg pfl custPda sysProg (AccountView.keyPtr crec) bump
   requireMatcherCleared pfl
   cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump
   tokenTransferChecked tokProg holderTok nftMint destTok holder 1 0
