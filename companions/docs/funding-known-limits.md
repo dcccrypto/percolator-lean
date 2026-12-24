@@ -1,7 +1,7 @@
 # Funding: known limits (for users)
 
 Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can trade and anyone can crank, so traders have some influence on funding.
-The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, apart from rounding: a few units per settlement (limit 8), and more on a cheap token after a bankruptcy (limit 9).
+The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, apart from rounding: a unit per settlement (limit 8) and, on FeedRelay markets after a bankruptcy, limit 9.
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
 Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (2, 3, 4, 5, 7 and 9), in `tools/scenario-harness/tests/`.
 The settlement example of limit 8 and limit 10 have no test of their own.
@@ -38,10 +38,12 @@ The settlement example of limit 8 and limit 10 have no test of their own.
 7. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
 8. **Settlement rounding.** Each settlement rounds against the trader, by up to one unit of the quote token ($0.000001): who pays is rounded up, who receives is rounded down, and the difference stays in the pool.
    Anyone can settle a position after every crank, so on a small one this adds up: 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Nobody gains from it.
-9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and each update rounds per paper unit: up by at most 1/10,000 of a price unit when that side pays, down when it receives.
-   With a cheap token cranked every slot this adds up. Reduced to 1/10: at $0.0177 it pays 8 times the cap, at $0.03 4.8 times (cranked every 30 slots: 1.12 times), at $0.89 1.14 times. Reduced to 1/100 at $0.0225: 64 times. Core allows a reduction to 1/1,000 before it winds the market down.
-   At $0.05 a side reduced to 1/10 that should receive gets nothing while the other side pays (every 30 slots: 96%). At $58 and 1/10 the difference is below 0.1%. The excess goes to the pool, not to a trader. The other side never pays more than the cap.
-   The old adapter did the same on a feed that moves; now it also happens on a flat feed.
+9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and Core rounds each update per paper unit.
+   - On oracle_adapter markets the adapter cuts the funding to what divides evenly, so no side pays more than its cap because of it and the other side gets what is paid. The cut part is lost: up to 1/10,000 of a price unit per paper unit and update.
+     It only matters for a cheap token cranked often. Reduced to 1/10 and cranked every slot at 5 bps: at $58 it pays 99.8% of the cap, at $0.89 97%, below $0.144 nothing. Cranked every 30 slots it pays 81% at $0.0177.
+     Reduced to 1/1,000 (the most Core allows before it winds the market down) it pays 99% at $58. Whoever owes can crank every slot to pay less.
+   - On FeedRelay markets the relay charges in whole price units and does not make this cut: a side reduced to 1/1,000 can pay up to 10% more than its funding, at 1/100 up to 1%.
+   - Price moves are rounded the same way in Core, on every market and with or without funding: a reduced side can lose up to 1/10,000 of a price unit per paper unit each time the price changes. It goes to the pool.
 10. **`maxStaleness` 1.** On an oracle_adapter market with this setting a mark frozen just below the price floor is confirmed, not refused, so nobody can wind that market down while it is cranked. The launcher asks for at least 300.
 
 Fixed on oracle_adapter markets (percolator-lean#412): the adapter used to take the direction of each charge from the last price difference and to charge nothing at an unchanged price.

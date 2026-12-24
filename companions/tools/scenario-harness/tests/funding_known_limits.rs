@@ -166,17 +166,19 @@ fn limit_7_very_low_prices() {
     });
 }
 
-/// Limit 9. The longs were reduced to 1/10 or 1/100 by a bankruptcy (state words injected: open interest 1/10 or 1/100 of the raw positions). Core rounds per raw unit on every funded crank:
-/// up for a reduced side that pays, down for one that receives. Amounts in K units per unit of open interest, as (longs, shorts).
-/// The cap over 900 slots is price / 16 in these units: 1,109 at $0.017742, 1,875 at $0.03, 1,407 at $0.022518, 55,400 at $0.886401.
+/// Limit 9. The longs were reduced to 1/10, 1/100 or 1/1000 by a bankruptcy (state words injected: more raw basis than open interest). Core rounds per raw unit, so the adapter
+/// cuts each charge to a whole number of K units per raw unit: nobody pays more than the cap, what one side pays the other gets, and on a cheap token cranked every slot nothing is paid.
+/// Each row is `slots / every * floor(charge of one update / r) * r`, in K units per unit of open interest, as (longs, shorts).
+/// The cap over 900 slots is price / 16 in these units: 1,109 at $0.017742, 1,875 at $0.03, 1,407 at $0.022518, 55,400 at $0.886401, 3,625,000 at $58.
 #[test]
 fn limit_9_a_side_reduced_by_a_bankruptcy() {
     run("limit-9-reduced-side", file!(), Expect::Pass, NEEDS, |sc| {
         sc.w.auto_check = false;
         for (price, r, prem, slots, every, want) in [
-            (30_000u64, 10u64, 500i64, 900u64, 1u64, (-9_000i64, 1_800i64)), (30_000, 10, 500, 900, 30, (-2_100, 1_860)), (SOL, 10, 500, 900, 1, (-3_627_000, 3_624_300)),
-            (17_742, 10, 500, 900, 1, (-9_000, 900)), (886_401, 10, 500, 900, 1, (-63_000, 54_900)), (22_518, 100, 500, 900, 1, (-90_000, 900)),
-            (50_000, 10, -500, 720, 1, (0, -2_160)), (50_000, 10, -500, 720, 30, (2_400, -2_496)),
+            (30_000u64, 10u64, 500i64, 900u64, 1u64, (0i64, 0i64)), (30_000, 10, 500, 900, 30, (-1_800, 1_800)), (SOL, 10, 500, 900, 1, (-3_618_000, 3_618_000)),
+            (17_742, 10, 500, 900, 1, (0, 0)), (17_742, 10, 500, 900, 30, (-900, 900)), (886_401, 10, 500, 900, 1, (-54_000, 54_000)),
+            (22_518, 100, 500, 900, 1, (0, 0)), (SOL, 1_000, 500, 900, 1, (-3_600_000, 3_600_000)), (50_000, 10, -500, 720, 1, (0, 0)),
+            (50_000, 10, -500, 720, 30, (2_400, -2_400)),
         ] {
             let k = market(sc, price, 100, pack(0, 0, 5, 0), 0);
             set_premium(sc, &k, prem);
