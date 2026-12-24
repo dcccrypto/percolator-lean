@@ -1,0 +1,82 @@
+name: track-whole
+on:
+  push:
+    branches: ['ci/track-proofs-**']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env: { LEAN_NUM_THREADS: 4 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 30G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3
+      - name: Build
+        timeout-minutes: 330
+        run: |
+          set +e; lake build $(xargs < .github/proof-groups/base.txt) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|declaration uses|Build completed|Built .* \(([0-9]+m|[0-9]{3,}s)"
+          rc=${PIPESTATUS[0]}; tar -I 'zstd -3 -T4' -cf /tmp/base.tzst .lake; ls -la /tmp/base.tzst; exit $rc
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: base, retention-days: 2, compression-level: 0, path: /tmp/base.tzst }
+  part:
+    needs: base
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        n: [exitnv, spot, open, liq, withdraw, bufins, bridge]
+    env: { LEAN_NUM_THREADS: 2 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 30G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3
+      - uses: actions/download-artifact@v4
+        with: { name: base, path: /tmp/b }
+      - name: Build
+        timeout-minutes: 340
+        run: |
+          tar -I zstd -xf /tmp/b/base.tzst; rm /tmp/b/base.tzst; touch /tmp/stamp; sleep 2
+          set +e; lake build $(xargs < .github/proof-groups/h-${{ matrix.n }}.txt) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|declaration uses|Build completed|Built .* \(([0-9]+m|[0-9]{3,}s)"
+          rc=${PIPESTATUS[0]}; find .lake/build -type f -newer /tmp/stamp > /tmp/new.txt; tar -I 'zstd -3 -T2' -cf /tmp/part.tzst -T /tmp/new.txt; exit $rc
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'part-${{ matrix.n }}', retention-days: 2, compression-level: 0, path: /tmp/part.tzst }
+  whole:
+    needs: part
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env: { LEAN_NUM_THREADS: 2 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 30G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3
+      - uses: actions/download-artifact@v4
+        with: { name: base, path: /tmp/b }
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/parts, pattern: 'part-*' }
+      - name: Whole library
+        timeout-minutes: 340
+        run: |
+          tar -I zstd -xf /tmp/b/base.tzst; for f in /tmp/parts/*/part.tzst; do tar -I zstd -xf $f; done; git log -1 --format=%H
+          set +e; lake build Percolator $(xargs < .github/proof-groups/rest.txt) 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|declaration uses|Build completed|Built .* \(([0-9]+m|[0-9]{3,}s)"
+          rc=${PIPESTATUS[0]}; if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi; exit $rc
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: whole-log, path: /tmp/p.log }
