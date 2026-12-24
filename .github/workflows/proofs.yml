@@ -1,0 +1,269 @@
+name: track-proofs
+on:
+  push:
+    branches: ['ci/track-proofs-**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  g1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Build group 1
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g1.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Pack .lake
+        if: ${{ !cancelled() }}
+        run: tar -cf - .lake | zstd -T0 -6 -o /tmp/lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: lake-g1
+          path: /tmp/lake.tzst
+          retention-days: 2
+          compression-level: 0
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g1
+          path: /tmp/p.log
+  g2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g1
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Fetch .lake
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n lake-g1 -R ${{ github.repository }} -D /tmp/in && tar --zstd -xf /tmp/in/lake.tzst && rm /tmp/in/lake.tzst
+      - name: Build group 2
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g2.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Pack .lake
+        if: ${{ !cancelled() }}
+        run: tar -cf - .lake | zstd -T0 -6 -o /tmp/lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: lake-g2
+          path: /tmp/lake.tzst
+          retention-days: 2
+          compression-level: 0
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g2
+          path: /tmp/p.log
+  g3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g2
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Fetch .lake
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n lake-g2 -R ${{ github.repository }} -D /tmp/in && tar --zstd -xf /tmp/in/lake.tzst && rm /tmp/in/lake.tzst
+      - name: Build group 3
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g3.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Pack .lake
+        if: ${{ !cancelled() }}
+        run: tar -cf - .lake | zstd -T0 -6 -o /tmp/lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: lake-g3
+          path: /tmp/lake.tzst
+          retention-days: 2
+          compression-level: 0
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g3
+          path: /tmp/p.log
+  g4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g3
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Fetch .lake
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n lake-g3 -R ${{ github.repository }} -D /tmp/in && tar --zstd -xf /tmp/in/lake.tzst && rm /tmp/in/lake.tzst
+      - name: Build group 4
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g4.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Pack .lake
+        if: ${{ !cancelled() }}
+        run: tar -cf - .lake | zstd -T0 -6 -o /tmp/lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: lake-g4
+          path: /tmp/lake.tzst
+          retention-days: 2
+          compression-level: 0
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g4
+          path: /tmp/p.log
+  g5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g4
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Fetch .lake
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n lake-g4 -R ${{ github.repository }} -D /tmp/in && tar --zstd -xf /tmp/in/lake.tzst && rm /tmp/in/lake.tzst
+      - name: Build group 5
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g5.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Pack .lake
+        if: ${{ !cancelled() }}
+        run: tar -cf - .lake | zstd -T0 -6 -o /tmp/lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: lake-g5
+          path: /tmp/lake.tzst
+          retention-days: 2
+          compression-level: 0
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g5
+          path: /tmp/p.log
+  g6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    needs: g5
+    if: ${{ !cancelled() }}
+    env:
+      LEAN_NUM_THREADS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+      - name: Fetch .lake
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n lake-g5 -R ${{ github.repository }} -D /tmp/in && tar --zstd -xf /tmp/in/lake.tzst && rm /tmp/in/lake.tzst
+      - name: Build group 6
+        timeout-minutes: 325
+        run: |
+          set +e
+          lake build $(xargs < .github/proof-groups/g6.txt) > /tmp/p.log 2>&1
+          rc=$?
+          grep -E "^✖|^error|sorryAx|declaration uses" /tmp/p.log | sort -u | cut -c1-300 | head -200
+          tail -1 /tmp/p.log
+          if grep -q "declaration uses 'sorry'" /tmp/p.log; then rc=1; fi
+          exit $rc
+      - name: Pack .lake
+        if: ${{ !cancelled() }}
+        run: tar -cf - .lake | zstd -T0 -6 -o /tmp/lake.tzst
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: lake-g6
+          path: /tmp/lake.tzst
+          retention-days: 2
+          compression-level: 0
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-g6
+          path: /tmp/p.log
