@@ -30,9 +30,12 @@ import { checkFreshness } from "./checks/freshness.mjs";
 import { checkKeeper } from "./checks/keeper.mjs";
 import { checkIntegrity } from "./checks/integrity.mjs";
 import { checkState } from "./checks/state.mjs";
+import { REWRITE_CHECKS } from "./rewrite/index.mjs";
 import { AlertRouter, auditAck, sinksFromEnv, sendHeartbeat, testAlert, configFromEnv, sinkConfigProblems, hasRealSink } from "./alerts.mjs";
 
 export const CHECKS = { conservation: checkConservation, freshness: checkFreshness, state: checkState, integrity: checkIntegrity, keeper: checkKeeper };
+/** the manifest's coreRules picks the check set; the names are the same in both */
+export const checksFor = (cfg) => (cfg.coreRules === "rewrite-v1" ? REWRITE_CHECKS : CHECKS);
 
 /** One pass. Never throws: a check that throws becomes a CRIT MONITOR_CHECK_ERROR (a broken monitor must not look healthy).
  *  The report carries `ran`: the checks that COMPLETED this pass. The alert router only resolves alerts of checks that ran, so an RPC outage
@@ -85,7 +88,7 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
   }
   ctx.unreliable = unreliable; // a check must not raise a highest-slot mark from a pass whose RPC is wrong-cluster / clock-skewed / behind (it would poison the state file)
   for (const n of names) {
-    const f = CHECKS[n];
+    const f = checksFor(cfg)[n];
     if (!f) { results.push(crit("monitor", "MONITOR_UNKNOWN_CHECK", n, `unknown check ${n}`)); continue; }
     try {
       ctx.touched.clear();

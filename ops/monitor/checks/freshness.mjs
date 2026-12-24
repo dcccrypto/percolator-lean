@@ -83,7 +83,7 @@ export async function checkFreshness(ctx) {
 /** One push feed usually serves dozens of relays: report a bad source ONCE, keyed by the SOURCE account (subject = source-XXXXXXXX) whatever the number of
  *  relays that read it. Keying it by market when there is one relay and by source when there are two made the alert change its identity whenever a market
  *  entered or left the answer (the old alert RESOLVED while the source was still stale). */
-function mergeBySource(rs) {
+export function mergeBySource(rs) {
   const g = new Map();
   for (const r of rs) { const k = `${r.code}|${r.data.source}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
   return [...g.values()].map((list) => {
@@ -92,11 +92,11 @@ function mergeBySource(rs) {
     return { ...f, subject, reason: many ? `${f.reason} [${list.length} relays share this source; e.g. ${list.slice(0, 3).map((r) => r.subject.replace("/relay", "")).join(", ")}]` : f.reason, data: { ...f.data, age: worstAge, relays: list.map((r) => r.data.relay), subjects: list.map((r) => r.subject) } };
   });
 }
-const sourceSubject = (source) => `source-${source.slice(0, 8)}`;
+export const sourceSubject = (source) => `source-${source.slice(0, 8)}`;
 
-async function relaySource(ctx, relay, subject, clock) {
+export async function relaySource(ctx, relay, subject, clock, read = (k) => ctx.account(k)) {
   const th = ctx.th, id = `${subject}/relay`;
-  const { account } = await ctx.account(relay.sourceAccount);
+  const { account } = await read(relay.sourceAccount);
   const data = { relay: relay.pubkey, source: relay.sourceAccount, maxSourceAge: relay.maxSourceAge };
   if (!account) return [crit(C, "RELAY_SOURCE_MISSING", id, `relay source account ${relay.sourceAccount} does not exist`, data)];
   let ageSec;
@@ -123,10 +123,10 @@ function classifySource(age, max, unit, id, th, data) {
   return [];
 }
 
-async function pythFeeds(ctx, clock) {
+export async function pythFeeds(ctx, clock, read = (k) => ctx.account(k)) {
   const out = [], th = ctx.th;
   for (const f of ctx.cfg.pythFeeds) {
-    const subject = `pyth-${f.name}`, { account, slot: readSlot } = await ctx.account(f.pda);
+    const subject = `pyth-${f.name}`, { account, slot: readSlot } = await read(f.pda);
     if (!account) { out.push(crit(C, "PYTH_MISSING", subject, `Pyth push feed ${f.pda} does not exist`, { feed: f.pda })); continue; }
     if (f.owner && account.owner !== f.owner) { out.push(crit(C, "PYTH_OWNER", subject, `feed ${f.pda} owned by ${account.owner}, manifest says ${f.owner}`, { feed: f.pda })); continue; }
     const py = parsePythPrice(account.data);

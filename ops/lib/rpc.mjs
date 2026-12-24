@@ -110,8 +110,8 @@ export class RpcClient {
           lastErr = new Error(`${method} @ ${redactUrl(url)}: ${e.message}`);
           if (e.wrongCluster) continue; // never fall back onto, retry or back off against an endpoint of another cluster
           if (!e.rpcError) this.verified.delete(idx); // transport failure: re-check the cluster when it comes back
-          if (/HTTP 429|HTTP 5\d\d|timeout/i.test(e.message) && this.backoffMs) await new Promise((r) => setTimeout(r, this.backoffMs * (round + 1)));
-          if (e.rpcError && !/timeout|unavailable|rate|too many|429|node is behind|-32005/i.test(e.message)) throw lastErr; // a real answer; do not fail over on a deterministic error
+          if (/HTTP 429|HTTP 5\d\d|timeout|minimum context slot/i.test(e.message) && this.backoffMs) await new Promise((r) => setTimeout(r, this.backoffMs * (round + 1)));
+          if (e.rpcError && !/timeout|unavailable|rate|too many|429|node is behind|-32005|minimum context slot|-32016/i.test(e.message)) throw lastErr; // a real answer; do not fail over on a deterministic error
         }
       }
     }
@@ -138,20 +138,20 @@ export class RpcClient {
     return { slot: r.slot, account: decodeAcct(r.value), endpoint: r.endpoint };
   }
   /** slot = the OLDEST slot over the pages (a list of more than 100 keys is read in pages that may be served by different nodes); null when any page has none */
-  async getMultiple(keys, { dataSlice, commitment = "confirmed" } = {}) {
+  async getMultiple(keys, { dataSlice, commitment = "confirmed", minContextSlot } = {}) {
     const out = []; let slot, endpoint;
     for (let i = 0; i < keys.length; i += 100) {
-      const r = await this.read("getMultipleAccounts", [keys.slice(i, i + 100), { encoding: "base64", commitment, ...(dataSlice ? { dataSlice } : {}) }]);
+      const r = await this.read("getMultipleAccounts", [keys.slice(i, i + 100), { encoding: "base64", commitment, ...(dataSlice ? { dataSlice } : {}), ...atLeast(minContextSlot) }]);
       if (slot === undefined || r.slot === null || (slot !== null && r.slot < slot)) { slot = r.slot; endpoint = r.endpoint; }
       out.push(...r.value.map(decodeAcct));
     }
     return { slot: slot === undefined ? 0n : slot, accounts: out, endpoint };
   }
-  async getProgramAccounts(program, { dataSize, memcmp = [], dataSlice, commitment = "confirmed" } = {}) {
+  async getProgramAccounts(program, { dataSize, memcmp = [], dataSlice, commitment = "confirmed", minContextSlot } = {}) {
     const filters = [];
     if (dataSize !== undefined) filters.push({ dataSize });
     for (const m of memcmp) filters.push({ memcmp: { offset: m.offset, bytes: m.bytes, encoding: "base58" } });
-    const r = await this.read("getProgramAccounts", [program, { encoding: "base64", commitment, withContext: true, filters, ...(dataSlice ? { dataSlice } : {}) }]);
+    const r = await this.read("getProgramAccounts", [program, { encoding: "base64", commitment, withContext: true, filters, ...(dataSlice ? { dataSlice } : {}), ...atLeast(minContextSlot) }]);
     return { slot: r.slot, accounts: r.value.map((e) => ({ pubkey: e.pubkey, ...decodeAcct(e.account) })), endpoint: r.endpoint };
   }
   /** Cluster clock from the sysvar account: slot + unix time in one call (what on-chain freshness checks use). */
@@ -162,6 +162,9 @@ export class RpcClient {
     return { rpcSlot: slot, slot: c.slot, unixTimestamp: c.unixTimestamp, endpoint };
   }
 }
+
+/** `minContextSlot` of a read: the node answers from that slot or later, or with an error (which is retried), never from before */
+const atLeast = (slot) => (slot === null || slot === undefined ? {} : { minContextSlot: Number(slot) });
 
 function decodeAcct(v) {
   if (!v) return null;

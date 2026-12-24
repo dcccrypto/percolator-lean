@@ -19,6 +19,7 @@ export const DEFAULTS = {
   clockLagSec: 120,                              // |wall clock - cluster Clock sysvar| above this = a stuck/lagging RPC node (RPC_CLOCK_LAG)
   consConfirmWarnSec: 900, consConfirmCritSec: 3600, // CONS_NOT_CONFIRMED: no COMPLETE (portfolio-sum) conservation pass for this Dex for this long
   deepEvery: 1,                                  // run the O(portfolios) conservation sum every Nth pass
+  keeperOpenWarnSlots: 300, keeperOpenCritSlots: 750, // rewrite-v1: a portfolio that the keeper could liquidate or take over, still so this long after the monitor first saw it
   integrityRefetchSec: 3600,                     // re-hash the ELF at least this often even if ProgramData did not change
 };
 
@@ -57,11 +58,23 @@ export function normalizeManifest(m) {
   for (const d of Array.isArray(m.monitor?.dexes) ? m.monitor.dexes : []) addDex(`dex-${String(d).slice(0, 6)}`, d, `monitor.dexes[${JSON.stringify(String(d)).slice(0, 40)}]`);
   const dexVaults = new Map();
   for (const [dk, vk] of [[m.singletons?.dex ?? m.dex, m.singletons?.dexVault], [m.singletons?.launcherGated?.dex, m.singletons?.launcherGated?.dexVault]]) if (isPubkey(dk) && isPubkey(vk) && !dexVaults.has(dk)) dexVaults.set(dk, vk);
+  // coreRules picks the check set: "rewrite-v1" = the rewritten Core (monitor/rewrite/), absent or "portfolio-v1" = the Core before it. Anything else is refused:
+  // the wrong layout finds no account of its size and would report an empty, healthy stack.
+  const coreRules = m.coreRules ?? null;
+  if (coreRules !== null && !["rewrite-v1", "portfolio-v1"].includes(coreRules)) throw new Error(`unsupported manifest coreRules ${JSON.stringify(coreRules)}`);
+  if (coreRules === "rewrite-v1") {
+    if (!programs.percolator) throw new Error("manifest (rewrite-v1): programs.percolator is missing");
+    if (!dexes.size) throw new Error("manifest (rewrite-v1): no dex");
+  }
+  const manifestMarkets = Object.entries(m.markets ?? {}).filter(([, x]) => isPubkey(x?.market)).map(([name, x]) => ({ name, market: x.market }));
+  const maker = isPubkey(m.maker?.portfolio) && isPubkey(m.maker?.ctx) ? { portfolio: m.maker.portfolio, ctx: m.maker.ctx } : null;
+  const launcherCfgs = [m.singletons?.launcherCfg, m.singletons?.launcherCfgDelay300].filter((k) => isPubkey(k));
   const feeds = Object.entries(m.pythFeeds ?? {}).map(([name, f]) => ({ name, pda: f.pda, owner: f.owner, feedId: f.feedId })).filter((f) => isPubkey(f.pda));
   return {
     network: m.network ?? null, genesisHash: m.genesisHash ?? null, coreRev: m.coreRev ?? null,
     corePid: programs.percolator?.id ?? m.legacy?.percolator ?? null,
     relayPid: programs.feed_relay?.id ?? null,
+    coreRules, launcherPid: programs.launcher?.id ?? null, propAmmPid: programs.propamm?.id ?? null, launcherCfgs, manifestMarkets, maker,
     guardian: m.protocolOwner ?? null,
     programs, dexes: [...dexes].map(([dex, label]) => ({ label, dex })), dexVaults, configErrors, pythFeeds: feeds,
     thresholds: { ...DEFAULTS, ...(m.monitor?.thresholds ?? {}) },

@@ -21,7 +21,7 @@ export async function checkKeeper(ctx) {
   return out;
 }
 
-function keeperFile(ctx, file) {
+export function keeperFile(ctx, file, roles = ["crank", "relay"]) {
   const th = ctx.th, now = ctx.opts.nowMs ?? Date.now(), name = `keeper:${file.split("/").pop()}`, out = [];
   let raw, mtimeMs;
   try { raw = fs.readFileSync(file, "utf8"); mtimeMs = fs.statSync(file).mtimeMs; }
@@ -36,7 +36,7 @@ function keeperFile(ctx, file) {
   else if (fileAge >= th.keeperFileWarnSec) out.push(warn(C, "KEEPER_FILE_AGE", name, `health file is ${fileAge}s old (warn at ${th.keeperFileWarnSec}s)`, data));
   if (h.code === 2 || h.code === 3) out.push(crit(C, "KEEPER_CODE_DOWN", name, `keeper reports code ${h.code}: ${(h.reasons ?? [])[0] ?? "no reason given"}`, data));
   else if (h.code === 1) out.push(warn(C, "KEEPER_CODE_DEGRADED", name, `keeper reports degraded (code 1): ${(h.reasons ?? [])[0] ?? "no reason given"}`, data));
-  for (const role of ["crank", "relay"]) {
+  for (const role of roles) {
     const r = h[role];
     if (!r || typeof r !== "object") continue;
     if (typeof r.lastOkMs === "number") {
@@ -54,7 +54,7 @@ function keeperFile(ctx, file) {
   return out;
 }
 
-async function feePayer(ctx) {
+export async function feePayer(ctx) {
   const th = ctx.th, key = ctx.opts.feePayer, subject = "keeper-fee-payer";
   const r = await ctx.rpc.read("getBalance", [key, { commitment: "confirmed" }]); // read: the slot of the answer is recorded (a lagging node must not show a fee payer that is no longer there)
   const sol = Number(r.value) / 1e9, data = { feePayer: key, lamports: BigInt(r.value), sol };
@@ -64,7 +64,7 @@ async function feePayer(ctx) {
   return [ok(C, "FEEPAYER_OK", subject, `${sol.toFixed(4)} SOL`, data)];
 }
 
-async function indexer(ctx) {
+export async function indexer(ctx) {
   const th = ctx.th, base = ctx.opts.indexer.replace(/\/+$/, ""), subject = "indexer", f = ctx.opts.fetch ?? globalThis.fetch;
   let j, status;
   try {

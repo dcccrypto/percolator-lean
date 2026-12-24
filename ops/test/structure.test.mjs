@@ -41,6 +41,9 @@ const REVIEWED = [
   { site: 'monitor/checks/integrity.mjs :: ctx.rpc.getAccount(', n: 1, route: "recorded", reason: "the FULL ProgramData read (recheck 4 NEW-4): recorded by the view; its own header must carry the deploy slot of the header read, else nothing is hashed or cached" },
   { site: 'monitor/checks/integrity.mjs :: ctx.rpc.getMultiple(', n: 2, route: "recorded", reason: "program accounts and ProgramData headers: recorded by the view (no explicit observe() needed any more)" },
   { site: 'monitor/checks/keeper.mjs :: ctx.rpc.read("getBalance"', n: 1, route: "recorded", reason: "fee-payer balance: a context method, recorded by the view, so a lagging node cannot show a fee payer that is gone (was an unchecked call)" },
+  { site: 'monitor/rewrite/chain.mjs :: ctx.rpc.getMultiple(', n: 2, route: "recorded", reason: "the Dex + vault pair and the one batched read of relay sources, Pyth feeds and maker settings: recorded by the view under ctx.shared, so every check that uses them is judged by their slots" },
+  { site: 'monitor/rewrite/chain.mjs :: ctx.rpc.getProgramAccounts(', n: 3, route: "recorded", reason: "everything Core owns (minContextSlot = the vault read), the FeedRelay cfgs and the Launcher records: recorded by the view under ctx.shared" },
+  { site: 'monitor/rewrite/conservation.mjs :: ctx.rpc.getMultiple(', n: 1, route: "recorded", reason: "the vault read again behind the scan when money may have moved between the two reads: recorded by the view, and used only when its slot is not older than the scan's" },
   { site: 'monitor/ctx.mjs :: rpc.getAccount(', n: 1, route: "memoised", reason: "ctx.account(): memoised, its slot is recorded under the memo key by once()" },
   { site: 'monitor/ctx.mjs :: rpc.getClock(', n: 1, route: "reference", reason: "ctx.clock(): the Clock every read is compared with, read once per pass" },
   { site: 'monitor/ctx.mjs :: rpc.getProgramAccounts(', n: 3, route: "memoised", reason: "ctx.markets / portfolios / relayCfgs: memoised, the slot (or 'no slot') is recorded under the memo key by once()" },
@@ -66,6 +69,15 @@ const FETCH_FILES = {
   "monitor/checks/keeper.mjs": "GET /health of the indexer service: an HTTP service of ours, not an RPC node (the Clock is read through ctx.clock() for its lag)",
 };
 
+/** the SDK copies: parsers and arithmetic. They are excused from the client-access spelling rules because they cannot reach a client (the test below pins what they import) */
+const VENDOR = "monitor/rewrite/vendor/";
+test("STRUCTURE: the vendored SDK code imports nothing but itself and base58", () => {
+  for (const f of files.filter((x) => x.startsWith(VENDOR))) {
+    for (const m of src(f).matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)) assert.match(m[1], /^\.\/[\w-]+\.mjs$|^\.\.\/\.\.\/\.\.\/lib\/base58\.mjs$/, `${f} imports ${m[1]}`);
+    assert.doesNotMatch(src(f), /\bfetch\b|\brpc\b|Connection/, f);
+  }
+});
+
 const scan = () => {
   const found = new Map();
   for (const f of files) for (const m of src(f).matchAll(SITE)) { const k = `${f} :: ${m[1]}.${m[2]}(${m[3] ?? ""}`; found.set(k, (found.get(k) ?? 0) + 1); }
@@ -87,7 +99,7 @@ test("STRUCTURE: every reviewed site carries a route and a written reason", () =
 test("STRUCTURE: the routes are what they claim to be", () => {
   for (const r of REVIEWED) {
     const [file, call] = r.site.split(" :: "), arg = call.match(/\("([A-Za-z]+)"$/)?.[1];
-    if (r.route === "recorded") { assert.ok(file.startsWith("monitor/checks/"), r.site); assert.match(call, /^(ctx\.rpc|rpc)\./, r.site); }
+    if (r.route === "recorded") { assert.ok(file.startsWith("monitor/checks/") || file.startsWith("monitor/rewrite/"), r.site); assert.match(call, /^(ctx\.rpc|rpc)\./, r.site); }
     if (r.route === "slotless") { assert.ok(Object.hasOwn(SLOTLESS_OPT_OUT, arg), `${r.site}: ${arg} is not on SLOTLESS_OPT_OUT`); assert.ok(!CONTEXT_METHODS.has(arg), r.site); }
     if (r.route === "write") assert.equal(arg, "sendTransaction");
     if (r.route === "tool-read") assert.ok(file.startsWith("tools/"), r.site);
@@ -96,7 +108,7 @@ test("STRUCTURE: the routes are what they claim to be", () => {
   }
 });
 test("STRUCTURE: nothing in monitor/checks/ uses the raw call, makes a client, or reads the Clock itself; `rpc` there is ctx.rpc", () => {
-  for (const f of files.filter((x) => x.startsWith("monitor/checks/"))) {
+  for (const f of files.filter((x) => x.startsWith("monitor/checks/") || (x.startsWith("monitor/rewrite/") && !x.startsWith(VENDOR)))) {
     const t = src(f);
     assert.doesNotMatch(t, /\.call\(|\._call\(|\.getClock\(|new RpcClient|RpcClient\b.*from|import .*rpc\.mjs/, `${f} bypasses the recording view`);
     if (/\brpc\.(getMultiple|getAccount|getProgramAccounts|read)\(/.test(t.replace(/ctx\.rpc\./g, ""))) assert.match(t, /const \{ rpc \} = ctx;/, `${f}: a bare \`rpc\` must be ctx.rpc`);
@@ -138,7 +150,7 @@ test("STRUCTURE: lib/rpc.mjs: the transport names are used exactly where reviewe
   assert.equal([...t.matchAll(/RpcClient\.prototype|Object\.assign\(\s*RpcClient/g)].length, 0, "no methods added to RpcClient from outside its class body");
 });
 test("STRUCTURE: no computed property access and no destructuring on a client or on ctx.rpc in monitor/ and tools/ (the receiver of a read is always a plain `.name`)", () => {
-  for (const f of files.filter((x) => x.startsWith("monitor/") || x.startsWith("tools/"))) {
+  for (const f of files.filter((x) => (x.startsWith("monitor/") && !x.startsWith(VENDOR)) || x.startsWith("tools/"))) {
     const t = src(f);
     assert.doesNotMatch(t, /\b(?:rpc|client|view|c)\s*\[/, `${f}: computed access on a client`);
     assert.doesNotMatch(t, /\}\s*=\s*(?:ctx\.)?(?:rpc|client|view)\b(?!\s*[.(])/, `${f}: destructuring a client or ctx.rpc`);
