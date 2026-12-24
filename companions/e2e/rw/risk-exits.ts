@@ -2,6 +2,7 @@
  * RiskController on the rewritten Core: a holder can always leave. Replaces the exit-case, ADL, wind-down, stale-price and risk-window
  * books of e2e/risk-exits-e2e.ts, e2e/v8/{risk-v8,risk-adl,risk-fund,sa,sa2,sa3}-e2e.ts. `closeAll` = one reduce-only order of u64::MAX.
  */
+import { clearWorthless, wipedOut } from "../../client/risk-keeper.js";
 import { World, U, check, equal, lands, refused, report, type Mkt, type Pool, type User } from "./world.js";
 import { E, fx, go, closeAll, clientExit, sync, crank, lpWithdraw, state, sumsMatch, books, section, order, rc, core } from "./risk-kit.js";
 import { exitWithSplitFallback } from "../../client/risk-exit-fallback.js";
@@ -63,6 +64,16 @@ await section("CUT", async () => {
   lands("CUT5.bob-close-other-side", closeAll(w, p, m, b)); flat("CUT5", p, m, b); lands("CUT6.eve-close", closeAll(w, p, m, e)); flat("CUT6", p, m, e);
   refused("CUT7.worthless-unit-has-no-trade", closeAll(w, p, m, d), E.badParams); const r = await clientExit(w, p, d); check("CUT7b.steps", r.steps === "refresh+clear+syncRec", r.steps); lands("CUT8.client-clears-it", r); flat("CUT8", p, m, d);
   const s = sumsMatch(w, p, [a, b, d, e]); check("CUT.sums", s === null, s ?? ""); books("CUT", w);
+});
+
+await section("WIPE", async () => { // a side is wiped out: nobody can open until the worthless units are cleared, and anybody can clear them
+  const m = w.market(), p = w.pool(m, 50_000n * U, D), a = user(107n * U), l = user(1000n * U), z = user(1000n * U), k = { ...p }; w.fundPot(m, "buffer", 1000n * U);
+  lands("WO0.short-that-will-break", go(w, p, m, a, false, 20n * U)); lands("WO0b.long-against-the-pool", go(w, p, m, l, true, 20n * U)); equal("WO0c.pool-is-flat", w.units(p.lpPortfolio, m), 0n);
+  w.price(m, 112n * U); lands("WO1.the-short-is-liquidated", w.liquidate(a.pfl)); const x = w.M(m); check("WO1b.longs-are-worth-nothing", x.oiLong === 0n && x.rawBasisLong > 0n && wipedOut(x).long && !wipedOut(x).short, `contracts ${x.oiLong}, units ${x.rawBasisLong}`);
+  { const r = go(w, p, m, z, true, U); check("WO2.no-open-long", !r.ok && r.err.includes("ArithmeticOverflow"), r.ok ? "LANDED" : r.err.slice(0, 120)); const t = go(w, p, m, z, false, U); check("WO2b.no-open-short-either", !t.ok, t.ok ? "LANDED" : `${t.code ?? t.err.slice(0, 120)}`); }
+  refused("WO3.no-withdrawal-with-the-record", lpWithdraw(w, p, U), E.recordsOpen); const cap = w.eq(l.pfl);
+  lands("WO4.a-stranger-clears", w.send(await clearWorthless(w.conn, k, l.pfl))); flat("WO4", p, m, l); check("WO4b.no-money-lost", w.eq(l.pfl) >= cap, `${cap} -> ${w.eq(l.pfl)}`);
+  lands("WO5.open-again", go(w, p, m, z, true, U)); lands("WO5b.close", closeAll(w, p, m, z)); refused("WO6.the-broke-holder's-record-still-locks", lpWithdraw(w, p, U), E.recordsOpen); lands("WO6b.anybody-syncs-it", sync(w, p, a)); lands("WO6c.withdraw-again", lpWithdraw(w, p, U)); books("WIPE", w);
 });
 
 await section("WD", async () => { // wind-down and stale prices

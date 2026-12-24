@@ -777,10 +777,10 @@ decreasing_by
       UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
   omega
 
-/-- What is wrong with the LP's open places against the bound market `mid`, 0 if nothing: 1 = a position in another market or one that is
+/-- What is wrong with the LP's open places against the bound market `mid`, 0 if nothing. Not 0 = a position in another market or one that is
     not settled at the market's present index. Core's own rule for an open position (`Position.positionReady`) also compares the stored
     margins; the only use of them here is `totalIm` on the way out, and there Core compares them itself (Op 7). -/
-def staleLegsLoop (lpData mid kLong kShort idx acc : UInt64) : SolanaM UInt64 := do
+def staleLegsLoop (lpData mData mid idx acc : UInt64) : SolanaM UInt64 := do
   if h : idx >= MAX_LEGS then
     return acc
   else
@@ -789,9 +789,9 @@ def staleLegsLoop (lpData mid kLong kShort idx acc : UInt64) : SolanaM UInt64 :=
     let side ← loadU8 lp LegOff.side
     let entry ← loadU64 lp LegOff.entryK
     let legMid ← loadU64 lp LegOff.marketId
-    let k := if side == SIDE_LONG then kLong else kShort
-    let bad := act != 0 && side != SIDE_FLAT && (legMid != mid || entry != k)
-    staleLegsLoop lpData mid kLong kShort (idx + 1) (if bad then 1 else acc)
+    let k ← loadU64 mData (if side == SIDE_LONG then MktOff.kLong else MktOff.kShort)
+    let here := if act == 0 then 0 else if side == SIDE_FLAT then 0 else (legMid ^^^ mid) ||| (entry ^^^ k)
+    staleLegsLoop lpData mData mid (idx + 1) (acc ||| here)
 termination_by (MAX_LEGS - idx).toNat
 decreasing_by
   have hlt : idx.toNat < MAX_LEGS.toNat := by
@@ -806,14 +806,18 @@ decreasing_by
       UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
   omega
 
-/-- Core's rule for a price that is too old (`Portfolio.young`), or the market is not ACTIVE. `mkt` is a genuine Core market. -/
-def markStale (mData : Ptr) (now : UInt64) : SolanaM Bool := do
+/-- Core's rule for a price that is too old (`Portfolio.young`), or the market is not ACTIVE: not 0 if so. `mkt` is a genuine Core
+    market. A word, not a Bool: the certifier cannot join three conditions. -/
+@[noinline] def markStale (mData : Ptr) (now : UInt64) : SolanaM UInt64 := do
   let mark ← loadU64 mData MktOff.markPrice
   let last ← loadU64 mData MktOff.lastOracleSlot
   let most ← loadU64 mData MktOff.maxStaleness
   let st ← loadU8 mData MktOff.status
   let age := if now >= last then now - last else 0
-  return mark == 0 || age > most || st != STATUS_ACTIVE
+  let a : UInt64 := if mark == 0 then 1 else 0
+  let b : UInt64 := if age > most then 1 else 0
+  let c : UInt64 := if st == STATUS_ACTIVE then 0 else 1
+  return a ||| b ||| c
 
 /-- V is read only if the LP is settled: every open position is in the bound market (`cData`), at its present index. A flat LP passes, whatever
     became of the market. `needOracle` (deposits, junior withdrawals): with an open LP the market must also be ACTIVE and its price young,
@@ -826,10 +830,11 @@ def requirePriced (cData lpData : Ptr) (percProg mkt : AccountView) (now : UInt6
     SolanaM.require ((← loadU32 mData 0) == MAGIC_MARKET) PErr.invalidMagic
     let mid ← loadU64 cData CfgOff.marketId
     SolanaM.require ((← loadU64 mData MktOff.marketId) == mid) LErr.bindMismatch
-    let bad ← staleLegsLoop lpData mid (← loadU64 mData MktOff.kLong) (← loadU64 mData MktOff.kShort) 0 0
+    let bad ← staleLegsLoop lpData mData mid 0 0
     SolanaM.require (bad == 0) PErr.stalePortfolioLeg
-    let stale ← markStale mData now
-    SolanaM.require (!(needOracle && stale)) PErr.oracleStale
+    if needOracle then
+      let stale ← markStale mData now
+      SolanaM.require (stale == 0) PErr.oracleStale
 
 /-- Mutable waterfall read `(C, S)`. -/
 def getC (cData : Ptr) : SolanaM UInt64 := loadU64 cData CfgOff.seniorClaim
@@ -1413,10 +1418,10 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   requirePriced cData lpData percProg mkt now false
   let isOpen := (← anyOpenLegLoop lpData 0 0) != 0
   let v ← lpValue lpData
-  let stale ← if isOpen then markStale (AccountView.dataPtr mkt) now else pure false
+  let stale ← if isOpen then markStale (AccountView.dataPtr mkt) now else pure 0
   let c ← getC cData
   let imNow ← loadU64 lpData PflOff.totalIm
-  SolanaM.require (!stale || staleValU v imNow >= minU64 v c) LErr.staleHold
+  SolanaM.require (stale == 0 || staleValU v imNow >= minU64 v c) LErr.staleHold
   let s ← getS cData
   let nowVal ← mulDiv64 sh (minU64 v c) s
   let reqVal ← loadU64 hData ShOff.reqValue
