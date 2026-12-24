@@ -28,10 +28,9 @@ The settlement example of limit 8 and limit 10 have no test of their own.
    A trade that names the mark as its price pulls the premium towards 0.
 4. **Whoever holds a position at the crank pays or receives for the whole gap.** An update charges the time since the last one at the premium it finds. So a fill just before a crank counts for the full gap,
    and so does opening or closing a position. Anyone can crank to keep the gap short: over 30 slots a fill can change at most $0.04 on $100,000, over 1,500 slots $2.08 (from paying to receiving). A higher cap raises this in proportion.
-   Over 7,500 slots with a fill every 750, the same fills paid 1,196,250 K units with cranks just after each fill and 1,606,536 with cranks just before (K unit: 1/10,000 of a price unit).
 5. **A long wait at a high cap, on oracle_adapter markets.** One update pays at most half of the largest price step; what is due beyond that is lost. That needs a wait of more than
    36,000 x `maxMoveBps` / (rate in bps per 8 h) slots without any crank: 36,000 slots (4 hours) at 5 and 5, 720 slots at the launcher's extremes (2 and 100). Anyone can crank earlier.
-   Half a step is rounded down to a whole price unit, so near the lowest prices the cut comes sooner: at $0.008 after 18,000 slots. If nobody cranks for longer than `maxStaleness`, anyone can start the wind-down instead, and the whole wait is never charged.
+   Half a step is rounded down to a whole price unit, so near the lowest prices the cut comes sooner: just below $0.008 after 18,000 slots, at $0.008 again after 36,000. If nobody cranks for longer than `maxStaleness`, anyone can start the wind-down instead, and the whole wait is never charged.
    Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big, so a base rate pays nothing below twice those prices.
 6. **A FeedRelay market whose source moves faster than the per-update price limit.** The price uses the whole limit and nothing is left for funding. With the source
    jumping 6 bp between cranks (limit 100 bps), over 1,800 slots every-slot cranks pay 0 of 725 units and cranks every 30 slots pay 720. With a steady source they pay 720 and 712.
@@ -40,12 +39,15 @@ The settlement example of limit 8 and limit 10 have no test of their own.
    Anyone can settle a position after every crank, so on a small one this adds up: 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Nobody gains from it.
 9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and Core rounds each update per paper unit.
    - On oracle_adapter markets no side pays more than what is due because of it, and nothing is charged while the other side gets nothing.
-   - Where the two sides do not divide evenly, the other side gets a little less than what is paid: the difference is up to about 1/10,000 of a price unit per paper unit of the receiving side (per unit of open interest if it is not reduced) and update. It stays in the pool.
-     At $58, rate at the cap, a crank every slot, the other side gets over 99.9% when one side is reduced; when both are, over 97% down to 1/100 and at worst 75% at 1/1,000.
-     Cheaper, on the oracle_adapter with one side reduced to 10/19: 99% at $1 with a crank every slot, 88% at $0.0177 with one every 5 slots, 99% with one every 30. With both sides reduced (10/19 and 10/33) 58% at $0.095 cranked every slot.
-   - oracle_adapter: the part it does not charge is lost, up to about 1/10,000 of a price unit per paper unit and update for each reduced side.
-     It only matters for a cheap token cranked often. Reduced to 1/10 and cranked every slot at 5 bps: at $58 it pays 99.8% of the cap, at $0.89 97%, below $0.144 nothing. Cranked every 30 slots it pays 81% at $0.0177.
-     Reduced to 1/1,000 (the most Core allows before it winds the market down) it pays 99% at $58. Whoever owes can crank every slot to pay less.
+   - What is lost to rounding, per update, in units of 1/10,000 of a price unit. The other side gets less than what is paid by up to one unit per paper unit it holds plus one per unit of its open interest; the difference stays in the pool.
+     On oracle_adapter markets the payer is charged less than what is due by up to one unit per paper unit of each reduced side plus one per unit of open interest, and that part is lost.
+     When the price moves in the same update Core rounds the two together, and it can be one more per paper unit of the paying side.
+   - So it matters for cheap tokens that are cranked often, and for very deep cuts at any price. oracle_adapter, rate at the cap of 5 bps, a crank every slot:
+     - one side reduced, dividing evenly, share of the cap that is paid: to 1/10 at $58 99.8%, at $0.89 97%, below $0.144 nothing. At $58 to 1/1,000 (the most Core allows before it winds the market down) 99%, to 1/806 80%.
+     - on a cheap token a small cut is enough: at $0.018 a whole side pays 80%, one that lost 0.01% of its open interest pays nothing. With a crank every 30 slots a side reduced to 1/10 pays 81% at $0.0177.
+     - one side reduced to 10/19, share of what is paid that arrives: 99% at $1; at $0.0177 88% with a crank every 5 slots and 99% every 30. At $0.05 the longs pay 56% of the cap with a still price and 28% with one that moves 6 bp each slot.
+     - both sides reduced, share that arrives: at $58 over 97% down to 1/100, 75% at 1/1,000. Cheaper: 58% at $0.095 (10/19 and 10/33), 38% at $0.05 (10/29 and 10/11), and a third at $0.045 when the paying side is just under 1/3 and the other almost whole.
+     Whoever owes can crank every slot to pay less.
    - On FeedRelay markets the relay charges in whole price units and does not make this cut: a side reduced to 1/1,000 can pay up to 10% more than its funding, at 1/100 up to 1%.
    - Price moves are rounded the same way in Core, on every market and with or without funding: a reduced side can lose up to 1/10,000 of a price unit per paper unit each time the price changes. It goes to the pool.
 10. **`maxStaleness` 1.** On an oracle_adapter market with this setting a mark frozen just below the price floor is confirmed, not refused, so nobody can wind that market down while it is cranked. The launcher asks for at least 300.
