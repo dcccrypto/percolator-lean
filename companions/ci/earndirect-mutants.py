@@ -19,7 +19,7 @@ LSB = PIN + '/.lake/packages/lean-svm/.lake/build/bin/lean-svm'
 LIBS = f'{PIN}/.lake/packages/lean-svm/.lake/build/lib/lean:{PIN}/.lake/build/lib/lean'
 ENV = dict(os.environ, PATH=HOME + '/.elan/bin:' + os.environ['PATH'])
 ENTRY = ['Companions.EarnDirect', 'Companions.EarnDirect.entrypoint']
-GUARD = re.compile(r'(SolanaM\.require|requireKeyEq|requireNonDup|requireCover|requireClassMint|classOk|check[A-Z]\w*|verifyPda3|PercolatorVault\.(pvC|c)heck\w+)\b')
+GUARD = re.compile(r'(SolanaM\.require|requireKeyEq|requireNonDup|requireCover|requireClassMint|requireFunded|classOk|check[A-Z]\w*|verifyPda3|PercolatorVault\.(pvC|c)heck\w+)\b')
 
 # rule changes: (id, text, replacement)
 SEM = [

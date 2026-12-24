@@ -182,7 +182,7 @@ pub struct DirectStack {
     pub j_mint: Address,
     pub markets: Vec<MarketId>,
     pub params: DirectParams,
-    receipt_kp: Keypair,
+    pub receipt_kp: Keypair,
 }
 
 /// The programs and the pins, once per world.
@@ -232,17 +232,22 @@ impl DirectStack {
         w.send_as(&[ix], &[&cfg_kp])?;
         Ok(d)
     }
-    fn prepare_at(w: &mut World, (tp, pv, matcher, pins): (Address, Address, Address, Address), params: DirectParams, (vault, vault_pfl, vault_auth, fee_tok): (Address, Address, Address, Address), markets: &[MarketId]) -> (Self, Instruction, Keypair) {
+    fn prepare_at(w: &mut World, progs: (Address, Address, Address, Address), params: DirectParams, vault: (Address, Address, Address, Address), markets: &[MarketId]) -> (Self, Instruction, Keypair) {
         let cfg_kp = Keypair::new();
-        let cfg = cfg_kp.pubkey();
-        w.alloc_at(cfg, &tp, ED_CFG_SIZE);
-        let (pda, bump) = Address::find_program_address(&[ED_SEED, cfg.as_ref()], &tp);
+        let (pda, _) = Address::find_program_address(&[ED_SEED, cfg_kp.pubkey().as_ref()], &progs.0);
         let mk = |w: &mut World| {
             let m = Keypair::new().pubkey();
             w.svm.set_account(m, Account { lamports: 10_000_000, data: spl_mint_data(6, &pda), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
             m
         };
-        let (s_mint, j_mint) = (mk(w), mk(w));
+        let mints = (mk(w), mk(w));
+        Self::prepare_as(w, progs, params, vault, markets, cfg_kp, mints)
+    }
+    /// The same with a config key and share mints of the maker's choice.
+    pub fn prepare_as(w: &mut World, (tp, pv, matcher, pins): (Address, Address, Address, Address), params: DirectParams, (vault, vault_pfl, vault_auth, fee_tok): (Address, Address, Address, Address), markets: &[MarketId], cfg_kp: Keypair, (s_mint, j_mint): (Address, Address)) -> (Self, Instruction, Keypair) {
+        let cfg = cfg_kp.pubkey();
+        w.alloc_at(cfg, &tp, ED_CFG_SIZE);
+        let (pda, bump) = Address::find_program_address(&[ED_SEED, cfg.as_ref()], &tp);
         let receipt_kp = Keypair::new();
         let receipt = receipt_kp.pubkey();
         w.alloc_at(receipt, &pv, PV_RECEIPT_SIZE);
@@ -400,9 +405,13 @@ pub struct VaultRef {
 }
 impl DirectLp {
     pub fn new(w: &mut World, v: VaultRef, name: &str, usdc: u64) -> Self {
-        let u = w.user(name, usdc);
         let kp = Keypair::new();
         w.alloc_at(kp.pubkey(), &v.pv, PV_RECEIPT_SIZE);
+        Self::with_receipt(w, v, name, usdc, kp)
+    }
+    /// The same with an empty receipt that is there already.
+    pub fn with_receipt(w: &mut World, v: VaultRef, name: &str, usdc: u64, kp: Keypair) -> Self {
+        let u = w.user(name, usdc);
         DirectLp { u, rec: kp.pubkey(), kp, v }
     }
     pub fn shares(&self, w: &World) -> u64 {

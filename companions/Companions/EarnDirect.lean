@@ -11,6 +11,7 @@
   4. Juniors wait at most `juniorNotice`. Before that a junior exit must leave the seniors their cover; after it nothing a stranger deposits can
      hold it back.
   5. The program only knows tranches it made itself (own id, own magic): there is no older kind to serve.
+  6. Every record holds lamports when it is written, so none can vanish and come back as something else (`requireFunded`, upstream #392).
 
   Proven in `EarnDirectModel` (whole numbers) and `EarnDirectVerify` (this file's `UInt64` arithmetic returns those numbers, and `exitPlan` cannot
   fail in a state that can be reached). Loads, stores, account checks and CPIs are linked by reading and by the scenario tests.
@@ -151,6 +152,12 @@ theorem layout_sizes_valid :
 
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
+
+/-- The runtime drops an account that holds no lamports when the transaction ends. A config that vanishes can be made again at the same address,
+    and tickets of the first one would be good for the second one's money. The dex, the vault and its portfolio are checked by the programs that
+    make them, the share mints by the token program. -/
+def requireFunded (acc : AccountView) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.lamports acc) != 0) Err.accountNotRentExempt
 
 def getSlot : SolanaM UInt64 := do
   let buf ← stackAlloc 40
@@ -485,6 +492,7 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded cfg
   checkPins pins percProg pvProg progId
   -- Core Dex
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr dex) (AccountView.keyPtr percProg)) Err.illegalOwner
@@ -502,6 +510,7 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (AccountView.keyPtr pvProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen receipt) == PercolatorVault.PvRecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr receipt) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded receipt
   -- parameters
   let bump ← loadU8 ix.ptr 1
   let targetBps ← loadU64 ix.ptr 8
@@ -572,6 +581,10 @@ def handleSync (input : Ptr) : SolanaM Unit := do
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
   checkPvAccounts cData vault receipt vaultPfl percProg
+  -- the tranche's own deposits: whoever has the receipt's key could make one of their own with it before the first (a deposit and an exit need no
+  -- such check, the vault makes it). Also refuses a tranche nobody has paid into yet.
+  verifyPda3 TAG_CFG (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump) progId (AccountView.dataPtr receipt + PercolatorVault.PvRecOff.owner)
+    DErr.pvMismatch
   let vData := AccountView.dataPtr vault
   let pData := AccountView.dataPtr vaultPfl
   let slot ← getSlot
@@ -745,6 +758,7 @@ def handleRequestExit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr ticket) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen ticket) == TktOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr ticket) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded ticket
   let cls ← loadU8 ix.ptr 1
   classOk cls
   let shares ← loadU64 ix.ptr 8

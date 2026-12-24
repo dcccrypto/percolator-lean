@@ -71,6 +71,15 @@ Each row is one story in `earn_direct_attacks.rs`, run on the refused build (the
 their cover is not offered to new senior money from the moment they ask: asking has the effect of leaving, and no more. No exit is touched, a stranger's
 parked shares take away no cover (`stranger_keeps_firm`), and any junior deposit opens it again. v11 counted such juniors, and that became r7-3.
 
+## Found by the builder, before any deployment
+
+Two more ways in, both through accounts whose key the tranche's maker holds. Both landed on the first certified build of this program (`dfe1cf48`).
+
+| attack | loss on `dfe1cf48` | closed by |
+|---|---|---|
+| s1 a config without lamports (upstream #392): in one transaction a tranche over a vault of a worthless token, a deposit of it and a ticket. The runtime drops the config, the ticket stays. The same config address then makes a tranche of real money, and the old ticket is good for it | 899.999999 of a senior's 1,000 USDC to somebody who paid nothing | `requireFunded`: config, receipt and ticket hold lamports when they are written. The dex, the vault and its portfolio are refused by Core and the vault program |
+| s2 a deposit of the maker's own with the receipt's key before anybody is in, `Sync`, out again: the high-water mark stays | the seniors' whole part of every gain until the tranche is worth more than that deposit (30 of 30 USDC) | `Sync` only takes a receipt whose owner is the tranche's PDA (1003); a deposit and an exit are refused by the vault in that case |
+
 ## Evidence
 
 **PROVEN** (Lean, standard axioms only)
@@ -83,7 +92,7 @@ parked shares take away no cover (`stranger_keeps_firm`), and any junior deposit
 - The ELF is certified by lean-svm against the Lean source.
 
 **TESTED** (certified ELFs of the devnet track, LiteSVM)
-- `earn_direct_attacks.rs` (23): the table above. On v9, v10 and v11 the named checks and no others fail; on EarnDirect all hold.
+- `earn_direct_attacks.rs` (26): the tables above. On v9, v10 and v11 the named checks and no others fail; on EarnDirect all hold.
 - `earn_direct_guards.rs` (5): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
   nine rules: 207 of 240 mutants are noticed by a named test; the other 33 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
 - `earn_direct_core.rs` (11): the limits; the split of gains and losses by hand; the same amounts asked by a ticket and by a direct holder, with
