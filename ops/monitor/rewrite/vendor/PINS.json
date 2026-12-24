@@ -1,0 +1,17 @@
+{
+ "commit": "5d13432c16f2d35c150fa2985922d9e79ebd2fba",
+ "sources": {
+  "src/core2/constants.ts": "934e62b7d9981b6f87b91344a69febb9d8ac6c0072f6416554bfd409aec55d7a",
+  "src/core2/errors.ts": "f1d07640db370795bcfc4ad5091389505ca53065f04c266920652c54623c570c",
+  "src/core2/bytes.ts": "2d2c435ad9e0ae900ccc59d546f10808494da7e624ff32b04d17484f2571a220",
+  "src/core2/u64.ts": "95b65fefe9c5864594cc37714bacbf7ea95d4764e27060dcfe7495b329dfbd23",
+  "src/core2/accounts.ts": "b8afbd38519ac5b0a29c6135a13c0bf43a5aaa0837b8d4a702212d593ae65101",
+  "src/core2/markets.ts": "b2267736f2758c00178f3c138368fd2bf5d5807b86d8bc4282274627d7e2e574",
+  "src/core2/math.ts": "d0168c8937a04b1d77c6eae4f0b8adf4c45a97537e38a8a2be30c76dca6a6f9f",
+  "src/core2/oracle.ts": "39d863e455a9907578968c280cf4ccb326b3d056ced85fa0a9876021fe47a719",
+  "src/core2/simulate.ts": "d36eb6cd649a98ca281b288cf76a2f31ced694a3f7b3f61e123b05a6414d969c",
+  "src/core2/health.ts": "36766fc895629beaf75b6cf760d035dc128c99a14465a03a88d649e8a6e4bb4d",
+  "src/companions/launcher.ts": "a6736e2c5e7c4ed53a2e91d7bb7c63182b75d458d0910c8a881ca562858d5054",
+  "src/companions/feedrelay.ts": "e90aba6cf69ee209b4989d174b0d4977dc4889d8441e68ff85d6d3447a642a95"
+ }
+}
