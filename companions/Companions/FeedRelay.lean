@@ -2581,7 +2581,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let remBudget ← checkedMul64 (if maxAllowed >= diff then maxAllowed - diff else 0) K_SCALE
   let maxFundDelta := if remBudget == 0 then 0 else pCap
   let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-  let (fundK, _, carryStore) := fundSplitU oW oF fundCap carryMaxW
+  let whole ← OracleAdapter.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let (fundK, _, carryStore) := fundSplitU oW oF whole carryMaxW
   let carryOut := if active then carryStore else 0
   let fundSign : UInt8 := if fundK == 0 then 0 else oDir
 
