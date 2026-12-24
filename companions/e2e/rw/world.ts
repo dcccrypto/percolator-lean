@@ -128,9 +128,10 @@ export class World {
     const kp = Keypair.generate(); this.sol(kp.publicKey); const tok = this.tokenAccount(kp.publicKey, money + wallet), pfl = this.portfolioFor(kp);
     if (money) this.deposit(pfl, money, { kp, tok }); return { kp, key: kp.publicKey, tok, pfl };
   }
+  depositIx(pfl: PublicKey, from: Keypair, tok: PublicKey, amount: bigint) { return core.depositCollateral(this.core, { ...this.V(), portfolio: pfl, depositor: from.publicKey, sourceToken: tok, amount }); }
   deposit(pfl: PublicKey, amount: bigint, from?: { kp: Keypair; tok: PublicKey }) {
     const kp = from?.kp ?? this.payer, tok = from?.tok ?? this.tokenAccount(kp.publicKey, amount);
-    this.must([core.depositCollateral(this.core, { ...this.V(), portfolio: pfl, depositor: kp.publicKey, sourceToken: tok, amount })], [kp]);
+    this.must([this.depositIx(pfl, kp, tok, amount)], [kp]);
   }
   fundPot(m: Mkt, pot: "insurance" | "buffer", amount: bigint) {
     const f = pot === "insurance" ? core.depositInsurance : core.depositBuffer;
@@ -161,15 +162,15 @@ export class World {
     return { lambdaBps: 10_000n, kinkBps: 5_000n, utilMaxBps: 100n, spreadBps: 20n, lLaunch: 1000n, thr: [5_000n * U, 20_000n * U, 100_000n * U], lev: [1000n, 1500n, 2000n], epochSlots: 100n,
       minAgeSlots: 0n, reportTtl: 216_000n, nFloorAtoms: 200n * U, venueMode: 0, attMaxTier: 1, ...p, ...o };
   }
-  /** InitRisk without sending it. `x` changes single accounts, for refusals. */
+  /** InitRisk without sending it: `[rent, prepare, prepare, LP account, InitRisk]`. `x` changes single accounts, for refusals. */
   initPool(m: Mkt, o: Partial<rc.Dials> = {}, x: { payer?: Keypair; record?: PublicKey; pda?: PublicKey } = {}) {
-    const cfg = Keypair.generate(), lp = Keypair.generate(), [riskAuth, lpAuth, riskKey] = [0, 0, 0].map(() => Keypair.generate()), [rcPda, bump] = rc.deriveRcPda(this.rc, cfg.publicKey), payer = x.payer ?? this.admin;
-    const ixs = [core.createProgramAccount({ payer: this.payer.publicKey, account: cfg.publicKey, programId: this.rc, space: rc.RC_CFG_SIZE, lamports: this.rent(rc.RC_CFG_SIZE) }),
+    const payer = x.payer ?? this.admin, cfg = rc.deriveRiskCfg(this.rc, m.key, payer.publicKey)[0], lp = Keypair.generate(), [riskAuth, lpAuth, riskKey] = [0, 0, 0].map(() => Keypair.generate()), [rcPda, bump] = rc.deriveRcPda(this.rc, cfg);
+    const ixs = [...rc.prepareCfgIxs(this.rc, { market: m.key, creator: payer.publicKey, payer: this.payer.publicKey, lamports: this.rent(rc.RC_CFG_SIZE) }),
       core.createProgramAccount({ payer: this.payer.publicKey, account: lp.publicKey, programId: this.core, space: core.PORTFOLIO_SIZE, lamports: this.rent(core.PORTFOLIO_SIZE) }),
-      rc.initRisk(this.rc, { cfg: cfg.publicKey, payer: payer.publicKey, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda: x.pda ?? rcPda, bump,
+      rc.initRisk(this.rc, { cfg, payer: payer.publicKey, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda: x.pda ?? rcPda, bump,
         dials: this.dials({ riskAuth: riskAuth.publicKey, lpAuth: lpAuth.publicKey, riskKey: riskKey.publicKey }, o), launcherRecord: x.record })];
-    const pool: Pool = { program: this.rc, cfg: cfg.publicKey, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda, bump, riskAuth, lpAuth, riskKey, lpTok: this.tokenAccount(lpAuth.publicKey) };
-    return { ixs, signers: [cfg, lp, payer], pool };
+    const pool: Pool = { program: this.rc, cfg, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda, bump, riskAuth, lpAuth, riskKey, lpTok: this.tokenAccount(lpAuth.publicKey) };
+    return { ixs, signers: [lp, payer], pool };
   }
   pool(m: Mkt, lpMoney: bigint, o: Partial<rc.Dials> = {}): Pool {
     const t = this.initPool(m, o); this.must(t.ixs, t.signers); this.portfolios.push(t.pool.lpPortfolio); if (lpMoney) this.deposit(t.pool.lpPortfolio, lpMoney); return t.pool;

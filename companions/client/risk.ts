@@ -13,6 +13,7 @@ export const RC_CFG_SIZE = 472; // v9: one LP, the rewritten Core
 export const RC_CFG_VERSION = 7;
 export const RC_SEED = Buffer.from("plrc");
 export const REC_SEED = Buffer.from("plrt");
+export const CFG_SEED = Buffer.from("plrk");
 export const REC_SIZE = 80;
 /** the most other markets of a taker that one Trade can carry */
 export const MAX_OTHERS = 8;
@@ -34,6 +35,11 @@ export const RERR = {
 /** Launcher MarketRecord layout the RC reads for InitRisk authority (Companions/Launcher.lean RecOff; ci/check-rc-launcher-layout.sh keeps them equal). */
 export const MREC = { size: 272, magic: 0x524d4c50, splitBump: 4, market: 40, creator: 72, splitSeed: Buffer.from("lspl") } as const;
 
+/** the one cfg that `creator` can have for `market`: canonical PDA ["plrk", market, creator] */
+export function deriveRiskCfg(program: PublicKey, market: PublicKey, creator: PublicKey): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync([CFG_SEED, market.toBuffer(), creator.toBuffer()], program);
+}
+
 export function deriveRcPda(program: PublicKey, cfg: PublicKey): [PublicKey, number] {
   return PublicKey.findProgramAddressSync([RC_SEED, cfg.toBuffer()], program);
 }
@@ -53,8 +59,24 @@ export interface Dials {
 }
 
 /**
- * Op 0 InitRisk. Accounts `[cfg(W,S), payer(S), percolator, dex, market, lpPortfolio(W,S), rcPda, launcherRecord?]`. `cfg` and
- * `lpPortfolio` are fresh zeroed accounts (472 bytes of this program, 904 bytes of Core) and both sign.
+ * Op 8 PrepareCfg `[cfg(W), market, creator, systemProgram]`, anybody, nobody signs: one step (Allocate, Assign, nothing) towards the empty
+ * cfg account that InitRisk wants. Send the rent and this TWICE; `prepareCfgIxs` does it.
+ */
+export function prepareCfg(program: PublicKey, a: { market: PublicKey; creator: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([8]), keys: [w(deriveRiskCfg(program, a.market, a.creator)[0]), r(a.market), r(a.creator), r(SystemProgram.programId)] });
+}
+/** What goes before InitRisk in the same transaction: always these three, whatever strangers sent to the address or called before.
+ *  `lamports` = rent of `RC_CFG_SIZE` bytes. */
+export function prepareCfgIxs(program: PublicKey, a: { market: PublicKey; creator: PublicKey; payer: PublicKey; lamports: number }) {
+  const step = prepareCfg(program, a);
+  return [SystemProgram.transfer({ fromPubkey: a.payer, toPubkey: step.keys[0].pubkey, lamports: a.lamports }), step, step];
+}
+
+/**
+ * Op 0 InitRisk. Accounts `[cfg(W), payer(S), percolator, dex, market, lpPortfolio(W,S), rcPda, launcherRecord?]`. `cfg` =
+ * `deriveRiskCfg(program, market, payer)`, made by `prepareCfgIxs` just before. It works ONCE per market and creator; put the creator's
+ * first Core Deposit into the same transaction, so that a second press cannot deposit twice. `lpPortfolio` is a fresh zeroed account
+ * of 904 bytes of Core and signs.
  * Authority (RErr.notAuthority 1039 otherwise): `payer` must control the market's immutable `rewardRecipient`: either it IS the
  * recipient (wallet-fee markets), or `launcherRecord` (the Launcher MarketRecord of a launched market, read-only, 8th account) is
  * bound to the market and names `payer` as its creator. The record is owned by whatever program created the market, bound by the PDA
@@ -72,7 +94,7 @@ export function initRisk(program: PublicKey, a: {
   x.riskAuth.toBuffer().copy(d, 128); x.lpAuth.toBuffer().copy(d, 160); x.riskKey.toBuffer().copy(d, 192);
   u64(d, 224, x.padBps ?? 0n);
   return new TransactionInstruction({ programId: program, data: d,
-    keys: [w(a.cfg, true), r(a.payer, true), r(a.percolator), r(a.dex), r(a.market), w(a.lpPortfolio, true), r(a.rcPda),
+    keys: [w(a.cfg), r(a.payer, true), r(a.percolator), r(a.dex), r(a.market), w(a.lpPortfolio, true), r(a.rcPda),
       ...(a.launcherRecord ? [r(a.launcherRecord)] : [])] });
 }
 
@@ -279,8 +301,8 @@ export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex?: 
  * The canonical cfg of a market (M4b): among `cands` (every account of the pinned RC program whose cfg.market is `want.market`; e.g.
  * getProgramAccounts memcmp @72) exactly one must be owned by `want.rcProgram` and bound to the pinned Core / dex / market. The RC
  * refuses InitRisk by anyone but the market's creator (RErr.notAuthority), so every cfg of the NEW program was made by the creator;
- * a cfg under any other program id (the retired RC ids accept strangers) is never canonical. More than one cfg = the creator made
- * several: ambiguous, refuse to trade (the RC does not enforce one cfg per market).
+ * a cfg under any other program id (the retired RC ids accept strangers) is never canonical. The program allows one cfg per market and
+ * creator (`deriveRiskCfg`), so two should be impossible; if two are found anyway, refuse to trade.
  */
 export function pickCanonicalCfg(cands: { key: PublicKey; owner: PublicKey; data: Buffer }[],
   want: { rcProgram: PublicKey; percolator: PublicKey; dex?: PublicKey; market: PublicKey }): { key: PublicKey; cfg: RiskCfg } {
@@ -292,7 +314,7 @@ export function pickCanonicalCfg(cands: { key: PublicKey; owner: PublicKey; data
     ok.push({ key: c.key, cfg });
   }
   if (ok.length === 0) throw new Error(`no RiskCfg owned by the pinned RC ${want.rcProgram.toBase58()} for market ${want.market.toBase58()}`);
-  if (ok.length > 1) throw new Error(`ambiguous: ${ok.length} RiskCfgs of the pinned RC for market ${want.market.toBase58()} (${ok.map((x) => x.key.toBase58()).join(", ")}); the creator made more than one`);
+  if (ok.length > 1) throw new Error(`ambiguous: ${ok.length} RiskCfgs of the pinned RC for market ${want.market.toBase58()} (${ok.map((x) => x.key.toBase58()).join(", ")})`);
   return ok[0];
 }
 export const baseImr = (engineImr: bigint, l: bigint) => { const x = cdiv(1_000_000n, l); return x < engineImr ? engineImr : x; };

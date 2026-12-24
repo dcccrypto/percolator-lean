@@ -20,12 +20,11 @@ await section("I0", () => {
   bad("pad-below-20pct", { padBps: 1999n }); bad("pad-above-max", { padBps: 5001n }); bad("lp-auth-zero", { lpAuth: SystemProgram.programId });
   bad("spread-below-two-fees", { spreadBps: 19n }); bad("lambda-not-tied-to-im", { lambdaBps: 100_001n });
   const m5 = w.market({ ...T, imBps: 2000n, mmBps: 1000n }); { const t = w.initPool(m5, { ...D, lambdaBps: 100_000n, lLaunch: 200n, lev: [300n, 400n, 500n] }); refused("TL1.init-lambda-tied-to-im", w.send(t.ixs, t.signers), E.badParams); }
-  { const t = w.initPool(m, D); t.ixs[2].keys[5].isSigner = false; refused("I0.lp-must-sign", w.send(t.ixs, t.signers), "PrivilegeEscalation"); }
+  { const t = w.initPool(m, D); t.ixs[4].keys[5].isSigner = false; refused("I0.lp-must-sign", w.send(t.ixs, t.signers), "PrivilegeEscalation"); }
   { const t = w.initPool(m, D); refused("I0.stranger", w.send((() => { const s = w.initPool(m, D, { payer: Keypair.generate() }); t.signers = s.signers; return s.ixs; })(), t.signers), E.notAuthority); }
   const p = w.pool(m, 0n, D), c = w.cfg(p), f = w.P(p.lpPortfolio);
   check("I1.init-birth", f.owner.equals(p.rcPda) && c.lpPortfolio.equals(p.lpPortfolio) && c.market.equals(m.key) && c.lTier === 2000n && c.ceilX100 === 200n && c.padBps === rc.PAD_DEFAULT && c.version === rc.RC_CFG_VERSION && c.bufferSeen === 0n && c.marketId === m.id);
-  { const t = w.initPool(m, D); t.ixs = [t.ixs[1], rc.initRisk(w.rc, { ...p, payer: w.admin.publicKey, dials: w.dials({ riskAuth: p.riskAuth.publicKey, lpAuth: p.lpAuth.publicKey, riskKey: p.riskKey.publicKey }, D), lpPortfolio: t.pool.lpPortfolio })];
-    t.ixs[1].keys[0].isSigner = false; const r = w.send(t.ixs, [t.signers[1], w.admin]); check("I1.no-second-init", !r.ok, r.err.slice(0, 80)); }
+  refused("I1.no-second-init", (() => { const t = w.initPool(m, D); return w.send(t.ixs, t.signers); })(), "AlreadyInitialized");
   let foreign = false; try { rc.assertCfgBound(c, { percolator: w.rc }); } catch { foreign = true; }
   rc.assertCfgBound(c, { percolator: w.core, dex: w.dex, market: m.key }); check("I1.client-checks-core-binding", foreign);
 });
