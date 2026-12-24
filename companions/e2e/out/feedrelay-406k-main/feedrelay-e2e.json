@@ -1,19 +1,19 @@
 {
- "relay": "DGrxtv7uJBQW9PrAFg4WysDUWa9W3V348RMzLa6RNXXd",
- "cfg": "3g738j3WHBL4rPBZNBpmT5rfGNodrdHMPDxixPAgD3bo",
- "feed": "GeEqLWPsq4JwxoiFJEQGUh282YQwyKreCVeEwraofqk6",
- "market": "6kMqbHhWHV41xphwq9GLQMmZmdXMMHJGryQYxqo6T6Jh",
- "market2": "7BAb8Hixi9yKSdQauiW6pciJCL6oHPV3CfaxpyZKxaDD",
+ "relay": "9x5EUipfcm1zYiANUZGzzrRXkzmEwuEUYFxfsdnmGQDS",
+ "cfg": "GjRosFvbkZoeFvDBKYu8dTmcpkyuNMaPEVLnwf5CjGk8",
+ "feed": "7EeUX6bS7biiBcZpF4og9cfRHRjuJrFew77LvTFHg3DZ",
+ "market": "6dC7azhFWPcYXJhAWp3otV89SWZrWob2ucRoDerwRGwx",
+ "market2": "FVCSf91oPQwBnaR4bN99fKjsduGRJTr2Ttwqcd2BMHEc",
  "rows": [
   {
    "id": "C0.core-hash",
    "ok": true,
-   "detail": "on-chain Core programdata sha256(114528 B) fd9db8c63d8214c6… == certified fd9db8c63d8214c6… (pins file, Core efc5fb4); tail zero true"
+   "detail": "on-chain Core programdata sha256(114528 B) fd9db8c63d8214c6… == certified fd9db8c63d8214c6… (pins file, Core 12f0f32); tail zero true"
   },
   {
    "id": "C0.relay-elf-hash",
    "ok": true,
-   "detail": "relay ELF under test sha256 72bcd314d328f25c24060591fde8f9b270e994919a99620e481ae51dc03494c3 (54096 B, /Users/khubair/leanmig/lanes/fix406-1223/scratch/r4-rel5/feed_relay-rel5.so); on-chain programdata =="
+   "detail": "relay ELF under test sha256 0048997a8bb5c770762bbf25c2c9a270e5565946b8dc9f2b3033f1d15288b2bf (55344 B, /Users/khubair/leanmig/lanes/fix406-1223/scratch/r4-rel5/feed_relay-rel5.so); on-chain programdata =="
   },
   {
    "id": "C1.conservation-start",
@@ -28,7 +28,7 @@
   {
    "id": "ID0.init-root",
    "ok": true,
-   "detail": "InitRoot by the upgrade authority landed: root EvFqq7skSKSXrSRV1YqXyT7hCbp7mJceHAuptVm7xXFw owner DGrxtv7u…, registrar / push program / per-type owners pinned, 0 entries"
+   "detail": "InitRoot by the upgrade authority landed: root 4WAfM1aQhi5uBdg74uBWAorqg6LGj3vVWLzT6ZmEvFSo owner 9x5EUipf…, registrar / push program / per-type owners pinned, 0 entries"
   },
   {
    "id": "ID0.init-root-twice",
@@ -58,7 +58,7 @@
   {
    "id": "F2.init",
    "ok": true,
-   "detail": "cfg 3g738j3WHBL4rPBZNBpmT5rfGNodrdHMPDxixPAgD3bo feed GeEqLWPsq4JwxoiFJEQGUh282YQwyKreCVeEwraofqk6: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0"
+   "detail": "cfg GjRosFvbkZoeFvDBKYu8dTmcpkyuNMaPEVLnwf5CjGk8 feed 7EeUX6bS7biiBcZpF4og9cfRHRjuJrFew77LvTFHg3DZ: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0"
   },
   {
    "id": "F2.reinit-refused",
@@ -168,7 +168,7 @@
   {
    "id": "F3.adapter-pins-our-feed",
    "ok": true,
-   "detail": "adapter DEWixXnKY5UF48whAKQpoqhW5W5MXpJd1zhmkQDX8qMd: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)"
+   "detail": "adapter 9moEzLgd4uVBfPTFJauXdXWEMUadW4az7ZFSjaPKmp9d: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)"
   },
   {
    "id": "F3.crank-before-push",
@@ -178,12 +178,12 @@
   {
    "id": "P1.push-writes-source-exactly",
    "ok": true,
-   "detail": "FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 226; pushCount 1"
+   "detail": "FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 225; pushCount 1"
   },
   {
    "id": "P2.adapter-crank-reads-our-feed",
    "ok": true,
-   "detail": "Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 227"
+   "detail": "Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 226"
   },
   {
    "id": "P3.wrong-source-account",
@@ -328,7 +328,7 @@
   {
    "id": "FR-S1.init-mode1",
    "ok": true,
-   "detail": "relay cfg 8F3TBv55… mode 1 bound to market HWtyiXyH… (id 8); market.oracleAuth == PDA[\"frly\", cfg] AVo1rbWU…"
+   "detail": "relay cfg G3zsvw8L… mode 1 bound to market 8iiHWcnc… (id 8); market.oracleAuth == PDA[\"frly\", cfg] CUEDxFwx…"
   },
   {
    "id": "FR-S1.Z1-empty-no-funding",
@@ -368,7 +368,7 @@
   {
    "id": "FR-S2.init-mode1",
    "ok": true,
-   "detail": "relay cfg Bu6ivXw6… mode 1 bound to market 4FEKmqQ6… (id 9); market.oracleAuth == PDA[\"frly\", cfg] GqbZ2BM7…"
+   "detail": "relay cfg H1XFQwVT… mode 1 bound to market D4MWx9X8… (id 9); market.oracleAuth == PDA[\"frly\", cfg] 2RovqwmJ…"
   },
   {
    "id": "FR-S2.Z1-empty-no-funding",
@@ -408,7 +408,7 @@
   {
    "id": "FR-D1.init-mode1",
    "ok": true,
-   "detail": "relay cfg De5sbrTX… mode 1 bound to market CCg1E7fi… (id 10); market.oracleAuth == PDA[\"frly\", cfg] HgSZ9EVP…"
+   "detail": "relay cfg 29swShcW… mode 1 bound to market Gnepbpo1… (id 10); market.oracleAuth == PDA[\"frly\", cfg] 973Cuwoi…"
   },
   {
    "id": "FR-D1.Z1-empty-no-funding",
@@ -453,7 +453,7 @@
   {
    "id": "FR-H1.core-untouched",
    "ok": true,
-   "detail": "lastOracleSlot still 609"
+   "detail": "lastOracleSlot still 605"
   },
   {
    "id": "FR-H1.unhalt-resumes",
@@ -493,7 +493,7 @@
   {
    "id": "ID7.core-untouched",
    "ok": true,
-   "detail": "lastOracleSlot still 612"
+   "detail": "lastOracleSlot still 608"
   },
   {
    "id": "ID7.mode1-fake-root",
@@ -508,7 +508,7 @@
   {
    "id": "FR-C1.init-mode1",
    "ok": true,
-   "detail": "relay cfg 8yEAoEBV… mode 1 bound to market AFQmzHWt… (id 12); market.oracleAuth == PDA[\"frly\", cfg] 8yNmPKN9…"
+   "detail": "relay cfg CFDSXsUL… mode 1 bound to market DhTvXAXJ… (id 12); market.oracleAuth == PDA[\"frly\", cfg] Aebmycgx…"
   },
   {
    "id": "FR-C1.Z1-empty-no-funding",
@@ -738,7 +738,7 @@
   {
    "id": "RSV1.price-leaves-room",
    "ok": true,
-   "detail": "landed at dt 32 (1 tries, full clamp 50000): mark 100000010 -> 100049587, step 49577 == min(distance 50000, maxAllowed 50000 - reserve 423) = 49577 (reserve = min(Core cap 4444444, owed 4222222, maxAllowed/2), cut to the lag budget); fundK sent 4222222 == 4222222 (r4 ELF: step 50000, sent 0)"
+   "detail": "landed at dt 31 (1 tries, full clamp 50000): mark 100000010 -> 100049600, step 49590 == min(distance 50000, maxAllowed 50000 - reserve 410) = 49590 (reserve = min(Core cap 4305555, owed 4090278, maxAllowed/2), cut to the lag budget); fundK sent 4090278 == 4090278 (r4 ELF: step 50000, sent 0)"
   },
   {
    "id": "RSV1.conservation",
@@ -748,7 +748,7 @@
   {
    "id": "RSV2.price-leaves-room",
    "ok": true,
-   "detail": "landed at dt 1 (1 tries, half clamp 25012): mark 100050010 -> 100065010, step 15000 == min(distance 15000, maxAllowed 25012 - reserve 14) = 15000 (reserve = min(Core cap 138958, owed 625034, maxAllowed/2), cut to the lag budget); fundK sent 138958 == 138958 (r4 ELF: step 25012, sent 0)"
+   "detail": "landed at dt 1 (1 tries, half clamp 25012): mark 100050010 -> 100065010, step 15000 == min(distance 15000, maxAllowed 25012 - reserve 14) = 15000 (reserve = min(Core cap 138958, owed 694479, maxAllowed/2), cut to the lag budget); fundK sent 138958 == 138958 (r4 ELF: step 25012, sent 0)"
   },
   {
    "id": "RSV2.conservation",
@@ -793,7 +793,7 @@
   {
    "id": "FR-CAD2.collects-formula",
    "ok": true,
-   "detail": "r1 example $0.05 at the 0.01%/8h cap: 24 cranks tried every 2 slot(s), minFundDt 1: 2 landed, 22 held, longest landed gap 8 slots; collected 6 == floor(formula over 10 slots) 6, carry 6810000 == remainder 6810000"
+   "detail": "r1 example $0.05 at the 0.01%/8h cap: 24 cranks tried every 2 slot(s), minFundDt 1: 4 landed, 20 held, longest landed gap 8 slots; collected 15 == floor(formula over 23 slots) 15, carry 7023000 == remainder 7023000"
   },
   {
    "id": "FR-CAD2.every-crank-exact",
@@ -828,7 +828,7 @@
   {
    "id": "FR-B0.collects-formula",
    "ok": true,
-   "detail": "payer every slot $0.004 0.005%/8h cap 0.01%/8h maxStal 60 (G = 18 inside the horizon 30): 200 cranks tried every 1 slot(s), minFundDt 1: 115 landed, 85 held, longest landed gap 18 slots; collected 5 == floor(formula over 207 slots) 5, carry 5485750 == remainder 5485750"
+   "detail": "payer every slot $0.004 0.005%/8h cap 0.01%/8h maxStal 60 (G = 18 inside the horizon 30): 200 cranks tried every 1 slot(s), minFundDt 1: 116 landed, 84 held, longest landed gap 18 slots; collected 5 == floor(formula over 210 slots) 5, carry 6087200 == remainder 6087200"
   },
   {
    "id": "FR-B0.every-crank-exact",
@@ -843,7 +843,7 @@
   {
    "id": "FR-B0.band-held",
    "ok": true,
-   "detail": "regime held (G = 18; Core cap over holdSlots 30 = 1 unit); 85 of the payer's cranks held"
+   "detail": "regime held (G = 18; Core cap over holdSlots 30 = 1 unit); 84 of the payer's cranks held"
   },
   {
    "id": "FR-B0R.residual-as-stated",
@@ -928,7 +928,7 @@
   {
    "id": "FR-CAP.collects-formula",
    "ok": true,
-   "detail": "r4 #7 rate == cap, every-slot cranker ($0.04, 0.01%/8h cap, maxStal 106, horizon 53): 150 cranks tried every 1 slot(s), minFundDt 1: 19 landed, 131 held, longest landed gap 18 slots; collected 83 == floor(formula over 151 slots) 83, carry 6493400 == remainder 6493400"
+   "detail": "r4 #7 rate == cap, every-slot cranker ($0.04, 0.01%/8h cap, maxStal 106, horizon 53): 150 cranks tried every 1 slot(s), minFundDt 1: 20 landed, 130 held, longest landed gap 9 slots; collected 83 == floor(formula over 151 slots) 83, carry 6498800 == remainder 6498800"
   },
   {
    "id": "FR-CAP.every-crank-exact",
@@ -943,12 +943,12 @@
   {
    "id": "FR-CAP.steady-state",
    "ok": true,
-   "detail": "rate == cap: 19 landed, 131 held of 150 counted attempts (the hold is the normal state at the cap), longest landed gap 18 <= horizon 53 < maxStaleness 106"
+   "detail": "rate == cap: 20 landed, 130 held of 150 counted attempts (the hold is the normal state at the cap), longest landed gap 9 <= horizon 53 < maxStaleness 106"
   },
   {
    "id": "FR-CAP60.no-unit-dropped",
    "ok": true,
-   "detail": "rate == cap, every-slot cranker ($0.05, 0.01%/8h cap, maxStal 60, horizon 30): 150 cranks tried every 1 slot(s): 13 landed, 137 held, longest landed gap 30; collected 96 + 3 whole unit(s) still carried == floor(formula over 144 slots) 99, fraction 7199300 == remainder 7199300"
+   "detail": "rate == cap, every-slot cranker ($0.05, 0.01%/8h cap, maxStal 60, horizon 30): 150 cranks tried every 1 slot(s): 13 landed, 137 held, longest landed gap 30; collected 103 + 3 whole unit(s) still carried == floor(formula over 154 slots) 106, fraction 6809100 == remainder 6809100"
   },
   {
    "id": "FR-CAP60.every-crank-exact",
@@ -998,7 +998,7 @@
   {
    "id": "FR-F1.flat-source-kept-alive",
    "ok": true,
-   "detail": "4/4 heartbeat cranks (one per 12 slots) landed on a flat source; 52 slots elapsed (> 2 x maxStaleness 24) and Op 14 refused "
+   "detail": "4/4 heartbeat cranks (one per 12 slots) landed on a flat source; 54 slots elapsed (> 2 x maxStaleness 24) and Op 14 refused "
   },
   {
    "id": "FR-H2.crank-refused-while-halted",
@@ -1028,7 +1028,7 @@
   {
    "id": "FR-NA1.winddown-crank-holds-bundle-closes",
    "ok": true,
-   "detail": "bundled [crank, close 1_000_000] on the WindDown market: tx succeeded; EVT_HOLD 0x0, 0x0, 0x0, 0x1 (want target 0 + status != Active); OI 6000000 -> 5000000; oracle slot 3148 -> 3148; crankCount 2 -> 2"
+   "detail": "bundled [crank, close 1_000_000] on the WindDown market: tx succeeded; EVT_HOLD 0x0, 0x0, 0x0, 0x1 (want target 0 + status != Active); OI 6000000 -> 5000000; oracle slot 3169 -> 3169; crankCount 2 -> 2"
   },
   {
    "id": "FR-H2.conservation",
@@ -1038,7 +1038,7 @@
   {
    "id": "FR-L1.init-mode1",
    "ok": true,
-   "detail": "relay cfg 7UD5a7Vu… mode 1 bound to market EAykTsq1… (id 52); market.oracleAuth == PDA[\"frly\", cfg] 7TwV9qqg…"
+   "detail": "relay cfg 2iM94JCP… mode 1 bound to market ymW8Sh82… (id 52); market.oracleAuth == PDA[\"frly\", cfg] BxTkPhGA…"
   },
   {
    "id": "FR-L1.Z1-empty-no-funding",
@@ -1098,7 +1098,7 @@
   {
    "id": "FR-EW1.halved-tracking-held",
    "ok": true,
-   "detail": "held at dt 1 (target 100030000 is 30000 >= the half-clamp room 25000 away), market untouched; EWMA 100000000 -> 100030000 on the hold (want 100030000, tag 3319 == slot + 1); landed at dt 2: mark 100000000 -> 100045000 (want 100045000: target 100045000, full clamp 50000)"
+   "detail": "held at dt 1 (target 100030000 is 30000 >= the half-clamp room 25000 away), market untouched; EWMA 100000000 -> 100030000 on the hold (want 100030000, tag 3338 == slot + 1); landed at dt 2: mark 100000000 -> 100045000 (want 100045000: target 100045000, full clamp 50000)"
   },
   {
    "id": "FR-EW1.conservation",
@@ -1118,7 +1118,7 @@
   {
    "id": "FR-EW2.once-per-slot",
    "ok": true,
-   "detail": "[crank, crank] in one transaction: landed; crankCount +1 (want +1: the second is held), EWMA 100000000 -> 100020000 == one blend 100020000 (two would be 100030000), mark 100020000, tag 3333 == slot 3332 + 1"
+   "detail": "[crank, crank] in one transaction: landed; crankCount +1 (want +1: the second is held), EWMA 100000000 -> 100020000 == one blend 100020000 (two would be 100030000), mark 100020000, tag 3352 == slot 3351 + 1"
   },
   {
    "id": "FR-B2.cap0-noop-lands",

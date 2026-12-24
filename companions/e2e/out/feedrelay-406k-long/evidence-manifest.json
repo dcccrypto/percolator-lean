@@ -21,7 +21,7 @@
   "client/feedrelay.ts": "c7d892401397c58cdb2d06835763cb8301a966f77e67b52605c8207e91fd61ca",
   "e2e/feedrelay-longrun-e2e.ts": "6c2f1d0f564963f56f05d0bb7b8107715bc29e9110fe8f63687725c962fbdccc"
  },
- "relay_elf": "72bcd314d328f25c24060591fde8f9b270e994919a99620e481ae51dc03494c3",
+ "relay_elf": "0048997a8bb5c770762bbf25c2c9a270e5565946b8dc9f2b3033f1d15288b2bf",
  "test": "e2e/feedrelay-longrun-e2e.ts",
  "version": 1
 }
