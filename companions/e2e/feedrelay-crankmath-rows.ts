@@ -17,7 +17,7 @@ export type Row = {
   travel?: "past-720k" | "tag-wrap" | "plus-2^41";
 };
 export const BASE_CFG: Cfg = { alpha: 0n, maxDev: 0n, ewma: 0n, tag: 0n, mult: 10_000n, minFundDt: 1n, crankCount: 0n, cumFund: 0n, carry: 0n, carrySign: 0 };
-export const BASE_MKT: Omit<Mkt, "lastSlot"> = { markPrice: 100_000_000n, oiL: 1_000_000n, oiS: 1_000_000n, rL: 100_000_000n, rS: 100_000_000n, maxMove: 50n,
+export const BASE_MKT: Omit<Mkt, "lastSlot"> = { markPrice: 100_000_000n, oiL: 1_000_000n, oiS: 1_000_000n, rL: 1_000_000n, rS: 1_000_000n, maxMove: 50n,
   fundingCfg: 0n, prem: PZ, maxStal: 600n };
 const EMPTY = { oiL: 0n, oiS: 0n, rL: 0n, rS: 0n };
 const FUND = packFunding({ maxFundBps: 1000n });            // maxFundE6 = 100000 (Core MAX_FUND_8H_BPS), no base / deadband / decay
@@ -83,6 +83,23 @@ export const ROWS: Row[] = [
     dt: 1n, cfg: { carry: 100n * F + 3_000_000n }, mkt: { markPrice: 730_000n, fundingCfg: FUND, prem: PZ - 100n }, rawP: 730_010n },
   { id: "CM.down-move-funds", targets: ["L2580IFT1", "L2580ARI2"], want: "crank", why: "source 1e5 below the mark, premium +100000: price step down 1e5, remaining budget 4e5, funding 13888888 K units",
     mkt: { fundingCfg: FUND, prem: PZ + 100_000n }, rawP: 99_900_000n },
+  // ---------------------------------------------------------------- wholeFunding: a side cut by a bankruptcy (raw basis above open interest); premium +50000 is 6944444 K units due
+  { id: "CM.reduced-payer", targets: [], want: "crank", why: "longs pay and stand at 1/100 of their raw basis: 6944400 K units sent, 44 K units stay in the carry",
+    mkt: { fundingCfg: FUND, prem: PZ + 50_000n, rL: 100_000_000n } },
+  { id: "CM.reduced-receiver", targets: [], want: "crank", why: "shorts receive and stand at 1/100 of their raw basis: 6944400 K units sent, the rest stays in the carry",
+    mkt: { fundingCfg: FUND, prem: PZ + 50_000n, rS: 100_000_000n } },
+  { id: "CM.reduced-both-uneven", targets: [], want: "crank", why: "shorts pay at 1000000 of 7000003 raw, longs receive at 1000000 of 3000001: cut on the payer's side first, then on the receiver's; Core's charge beyond the amount sent comes off the carry",
+    mkt: { fundingCfg: FUND, prem: PZ - 50_000n, rL: 3_000_001n, rS: 7_000_003n } },
+  { id: "CM.reduced-all-carried", targets: [], want: "crank", why: "mark 361000, premium +100: 50 K units due, less than one per raw unit at 1/100: 0 sent, all of it carried; the source moved, so the crank lands",
+    mkt: { markPrice: 361_000n, fundingCfg: FUND, prem: PZ + 100n, rL: 100_000_000n }, rawP: 362_000n },
+  { id: "CM.reduced-uneven-lands", targets: [], want: "crank", why: "mark 361000, premium +5: 2.5 K units due, longs pay at 10/19 of their raw basis: 1 K unit sent, Core charges 1.9 and 1.9 come off the carry; the source moved, so the crank lands",
+    mkt: { markPrice: 361_000n, fundingCfg: FUND, prem: PZ + 5n, rL: 1_900_000n }, rawP: 362_000n },
+  { id: "CM.reduced-uneven-waits", targets: [], want: "hold", why: "the same with an unchanged source: Core's rounding would keep 0.9 of 1.9, more than a sixteenth: a hold",
+    mkt: { markPrice: 361_000n, fundingCfg: FUND, prem: PZ + 5n, rL: 1_900_000n }, rawP: 361_000n },
+  { id: "CM.reduced-uneven-shorts-land", targets: [], want: "crank", why: "premium -5: the shorts pay, at 10/19; the longs at 10/11 receive",
+    mkt: { markPrice: 361_000n, fundingCfg: FUND, prem: PZ - 5n, rL: 1_100_000n, rS: 1_900_000n }, rawP: 362_000n },
+  { id: "CM.reduced-receiver-waits", targets: [], want: "hold", why: "premium +30: 15 K units due, shorts receive at 10/11: under 16 K units their loss of up to one could be a sixteenth: a hold",
+    mkt: { markPrice: 361_000n, fundingCfg: FUND, prem: PZ + 30n, rS: 1_100_000n }, rawP: 361_000n },
   { id: "CM.same-slot-holds", targets: [], want: "hold", why: "dt 0 (Core already updated this slot): a hold", dt: 0n, rawP: 102_000_000n },
   { id: "CM.min-fund-dt-holds", targets: [], want: "hold", why: "minFundDt 20, dt 10, price unchanged: a hold", cfg: { minFundDt: 20n } },
   // ---------------------------------------------------------------- forward clock jumps (run last, in this order)
