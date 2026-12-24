@@ -2184,13 +2184,7 @@ theorem runs {d : Deal} {matcher : List Pubkey} (done : Done d matcher) (sane : 
       split at stored
       · rename_i gone
         rw [stored]
-        have z : (side rs[n].2).unpaid = 0 := gone.2.2
-        change 0 = share _ (side rs[n].2).unpaid.toNat _
-        rw [z]
-        unfold share
-        split
-        · rw [show (0 : UInt64).toNat = 0 from rfl, Nat.zero_mul, Nat.zero_div]
-        · rfl
+        rfl
       · obtain ⟨l, one, holds⟩ := stored
         have paid : l.posPnl = (side rs[n].2).unpaid := holds.numbers.2.2.1
         rw [one, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, paid]

@@ -34,12 +34,13 @@ def legFast : { f : ByteArray → Nat → Rec.Leg // ∀ d j, positionIn d j = f
 
 theorem legs_fast : positionIn = legFast.1 := funext fun d => funext (legFast.2 d)
 
-/-- A portfolio has less cash than its initial margins. -/
-def shortFast : { f : Chain → Pubkey → Bool //
-    ∀ c p, decide (TradeText.cash c p < TradeText.initialMargins c p) = f c p } := by
+/-- A portfolio has exactly its initial margins in cash, and unpaid gains besides. -/
+def exactFast : { f : Chain → Pubkey → Bool //
+    ∀ c p, decide (TradeText.cash c p = TradeText.initialMargins c p ∧ TradeText.cash c p < TradeText.equity c p) =
+      f c p } := by
   refine ⟨?f, fun c p => ?is⟩
   case is =>
-    simp only [TradeText.cash, TradeText.initialMargins, portfolioAt, marketAt, Positions.positions, portfolioFast.2,
+    simp only [TradeText.cash, TradeText.equity, TradeText.initialMargins, portfolioAt, marketAt, Positions.positions, portfolioFast.2,
       legs_fast, marketFast.2]
     exact rfl
 

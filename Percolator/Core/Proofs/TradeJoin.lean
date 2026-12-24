@@ -409,11 +409,7 @@ theorem credit_fits {vault : Pubkey} (sane : Sane c pid dex) (backed : VaultCove
       (marketAt c l.market).totalPosPnl.toNat ≤ owedBy c pid dex l.market := by
     have isM := (each l m).1
     rw [Booked.owedBy_market isM, ite_eq_left rfl]
-    unfold share funds
-    split
-    · refine Nat.le_trans (Nat.div_le_of_le_mul (Nat.mul_le_mul_right _ (PortfolioMoney.held sane isP m).1)) ?_
-      omega
-    · exact Nat.zero_le _
+    exact Nat.zero_le _
   have differ : (((positions c p).filter (·.market ∉ fills.map (·.market))).map (·.market)).Nodup := by
     rw [List.Nodup, List.pairwise_map] at ids ⊢
     refine (List.Pairwise.imp_of_mem (fun ha hb ne e => ne ?_) ids).filter _
