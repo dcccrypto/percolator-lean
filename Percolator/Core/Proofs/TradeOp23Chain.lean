@@ -14,7 +14,8 @@ positions in eight places at the end or before.
 - Markets 14 to 18: the taker is long 1. Markets 19 to 24: the maker is long 1. Nobody trades there.
 - Market 25: neither holds anything.
 
-The taker has 53 of cash and needs 60 of initial margin afterwards, so the credit is needed.
+The taker has 61.1 of cash, loses 2 in market A and gets 1 in market B on the prices, and pays a fee of 0.1. That leaves
+60, exactly the initial margin afterwards. The gain of 20 counts nothing towards it.
 
 The kernel evaluates the whole calculation once, in `checked`.
 -/
@@ -32,7 +33,7 @@ def portfolio (k owner ctx capital locked mm im : UInt64) (legs : List UInt8) : 
 /-- Long 1 in the market with number `id`, with a full lock. -/
 def long (id : UInt64) : List UInt8 := leg SIDE_LONG id (10 + id) 1000000 0 5000000 10000000 5000000
 
-def taker : ChainAcct := portfolio 50 30 0 20000000 33000000 35000000 70000000
+def taker : ChainAcct := portfolio 50 30 0 28100000 33000000 35000000 70000000
   (leg SIDE_SHORT 1 11 1000000 0 5000000 10000000 5000000 ++
    leg SIDE_SHORT 2 12 1000000 0 5000000 10000000 3000000 ++
    leg SIDE_FLAT 3 13 0 20000000 0 0 0 ++ [4, 5, 6, 7, 8].flatMap long)
@@ -163,15 +164,17 @@ def afterOf (o : List (Pubkey × ByteArray)) : Chain :=
   WitnessAuto.mkChain 1 ((accountsWith quotes).map fun a => { a with data := (o.lookup a.key).getD a.data })
 
 def good (o : List (Pubkey × ByteArray)) : Bool :=
-  o.map Prod.fst = [key 11, key 12, key 50, key 51] && shortFast.1 (afterOf o) (key 50)
+  o.map Prod.fst = [key 11, key 12, key 50, key 51] && exactFast.1 (afterOf o) (key 50)
 
 theorem checkedB : written.any good = true := by decide +kernel
 
-/-- The call succeeds as a calculation, writes these four accounts, and leaves the taker short of initial margin. -/
+/-- The call succeeds as a calculation, writes these four accounts, and leaves the taker with exactly the initial margins
+in cash, next to an unpaid gain. -/
 theorem checked : ∃ o b, OfferCall.before call (reading chain) chain.slot = .ok b ∧ b.read.seq = 6 ∧
     OfferCall.after call (reading chain) (reading answered) b () = .ok o ∧
     o.map Prod.fst = [key 11, key 12, key 50, key 51] ∧
-    cash (afterOf o) (key 50) < TradeText.initialMargins (afterOf o) (key 50) := by
+    cash (afterOf o) (key 50) = TradeText.initialMargins (afterOf o) (key 50) ∧
+    cash (afterOf o) (key 50) < TradeText.equity (afterOf o) (key 50) := by
   obtain ⟨o, some, is⟩ : ∃ o, written = some o ∧ good o = true := by
     cases e : written with
     | none =>
@@ -183,7 +186,7 @@ theorem checked : ∃ o b, OfferCall.before call (reading chain) chain.slot = .o
       rw [e] at this
       exact ⟨o, rfl, this⟩
   obtain ⟨keys, less⟩ := Bool.and_eq_true_iff.mp is
-  have is := And.intro (of_decide_eq_true keys) (of_decide_eq_true ((shortFast.2 ..).trans less))
+  have is := And.intro (of_decide_eq_true keys) (of_decide_eq_true ((exactFast.2 ..).trans less))
   unfold written at some
   cases first : beforeFast.1 (reading chain) chain.slot with
   | error _ => rw [first] at some; cases some

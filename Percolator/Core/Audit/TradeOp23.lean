@@ -187,12 +187,14 @@ def Promises : Prop :=
   OnlyIf ∧ WhatItDoes ∧ AskedOnce ∧ OnlyGoodAnswers ∧ AnsweredTradesWork ∧ CreditIsThere
 
 /-- The sentences are about something: a call that closes in one market and opens in another; one with "only reduce";
-one that needs the credit; and one that meets everything that 18 asks for. -/
+one that opens with exactly the initial margins in cash afterwards, while the taker has an unpaid gain, which counts
+nothing; and one that meets everything that 18 asks for. -/
 def PromisesNV : Prop :=
   (∃ t : Call, t.Happened ∧ (∃ f ∈ t.fills, 0 < f.bothClose t.c) ∧ ∃ f ∈ t.fills, 0 < f.bothOpen t.c) ∧
   (∃ t : Call, t.Happened ∧ ∃ o ∈ t.orders, o.flag1) ∧
   (∃ t : Call, t.Happened ∧ (∃ f ∈ t.fills, 0 < f.adds t.c t.taker.key) ∧
-    cash t.after t.taker.key < initialMargins t.after t.taker.key) ∧
+    cash t.after t.taker.key = initialMargins t.after t.taker.key ∧
+    cash t.after t.taker.key < equity t.after t.taker.key) ∧
   ∃ (t : Call) (vault : Pubkey), t.Allowed ∧ Sane t.c t.pid t.dex.key ∧ 0 < tokens t.c vault ∧
     VaultCovers t.c t.pid t.dex.key vault ∧ LocalTxSetup t.c t.metas t.sg t.ix t.pid ∧
     MatcherAnswers t.cpi t.c t.matcher.key t.ctx.key t.taker.key t.maker.key t.instructions.key t.orders

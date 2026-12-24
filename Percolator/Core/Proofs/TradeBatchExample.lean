@@ -65,11 +65,18 @@ def more (cash : UInt64) : Offer :=
   ⟨terms, ⟨dollars 100, 0⟩, owes cash, true, { held 1000 0 with unpaid := dollars 100 }, held 0 1000⟩
 def holder : Purse := ⟨dollars 10, dollars 50, dollars 50, dollars 100, ⟨0, 0, 0, 0, false⟩⟩
 
-/-- If the market has 50 of the 100 dollars, half of his gain counts: 60 dollars and 50 of credit are enough. -/
-theorem gain_counts : ∃ r, (whole true true 0 0 holder (purse 1000) [more 50]).eval = .ok r := by
+/-- An unpaid gain opens nothing. The market has 99 of the 100 dollars, so it pays him nothing now, and the order is
+refused: only 60 dollars are his. -/
+theorem gain_opens_nothing :
+    (whole true true 0 0 holder (purse 1000) [more 99]).eval = .error PErr.insufficientMargin := by
+  rfl
+
+/-- With 60 dollars free and 50 locked, all 110 paid, the same order works, although the market has nothing for him. -/
+theorem paid_money_opens :
+    ∃ r, (whole true true 0 0 { holder with free := dollars 60 } (purse 1000) [more 0]).eval = .ok r := by
   refine trade_works (by decide) ?_ ?_ ?_ (by decide) (by decide) (by decide)
   · intro f hf
-    obtain rfl : f = more 50 := by simpa using hf
+    obtain rfl : f = more 0 := by simpa using hf
     refine ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide⟩, ?_,
       ⟨by decide, by decide, by decide, by decide⟩⟩
     refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
@@ -79,11 +86,6 @@ theorem gain_counts : ∃ r, (whole true true 0 0 holder (purse 1000) [more 50])
     all_goals decide
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
   · exact ⟨by decide, by decide, rfl, by decide, by decide⟩
-
-/-- If the market has one dollar less, the same trade is refused. -/
-theorem gain_too_small :
-    (whole true true 0 0 holder (purse 1000) [more 49]).eval = .error PErr.insufficientMargin := by
-  rfl
 
 /-- A trader who only reduces: they sell 100 of 1000 contracts at `price`, which is below the mark. -/
 def reduce (price : UInt64) : Offer := ⟨terms, ⟨dollars 100, price⟩, fell 0, false, held 1000 0, held 0 1000⟩

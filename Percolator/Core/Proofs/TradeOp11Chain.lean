@@ -12,7 +12,8 @@ A buyer and a seller trade in two markets and look at a third, at prices off the
 - Market B (key 12): the buyer is short 1, the seller has nothing; the buyer buys 1 and only reduces. It is handed over.
 - Market C (key 13): the buyer has an unpaid gain of 20 that the market can pay. It is only passed.
 
-The buyer has 8 of cash, so the initial margin of 10 afterwards needs the credit.
+The buyer has 8 of cash. He gets 1.1 in market A and 1 in market B, because he buys below the mark, and pays a fee of
+0.1. That leaves 10, exactly the initial margin afterwards. The gain of 20 counts nothing towards it.
 
 The kernel evaluates the whole calculation once, in `checked`.
 -/
@@ -29,7 +30,7 @@ def chain : Chain := WitnessAuto.mkChain 1
   [dex, vault, buyer, seller, market 11 1 1000000 1000000 2 0 0, market 12 2 1000000 1000000 2 0 0,
     market 13 3 0 0 1 20000000 20000000]
 
-def data : ByteArray := ⟨⟨[IxOp.trade] ++ order 0 2000000 101000000 ++ order 1 1000000 99000000 ++ order 0 0 0⟩⟩
+def data : ByteArray := ⟨⟨[IxOp.trade] ++ order 0 2000000 99450000 ++ order 1 1000000 99000000 ++ order 0 0 0⟩⟩
 
 def metas : List TxAccMeta :=
   [⟨key 10, false⟩, ⟨key 20, true⟩, ⟨key 21, true⟩, ⟨key 30, false⟩, ⟨key 31, false⟩, ⟨key 11, true⟩,
@@ -94,14 +95,16 @@ def afterOf (o : List (Pubkey × ByteArray)) : Chain :=
   WitnessAuto.mkChain 1 (accounts.map fun a => { a with data := (o.lookup a.key).getD a.data })
 
 def good (o : List (Pubkey × ByteArray)) : Bool :=
-  o.map Prod.fst = [key 11, key 12, key 20, key 21] && shortFast.1 (afterOf o) (key 20)
+  o.map Prod.fst = [key 11, key 12, key 20, key 21] && exactFast.1 (afterOf o) (key 20)
 
 theorem checkedB : written.any good = true := by decide +kernel
 
-/-- The call succeeds as a calculation, writes these four accounts, and leaves the buyer short of initial margin. -/
+/-- The call succeeds as a calculation, writes these four accounts, and leaves the buyer with exactly the initial margins
+in cash, next to an unpaid gain. -/
 theorem checked : ∃ o b, OfferCall.before call inputs chain.slot = .ok b ∧
     OfferCall.after call inputs inputs b () = .ok o ∧ o.map Prod.fst = [key 11, key 12, key 20, key 21] ∧
-    cash (afterOf o) (key 20) < TradeText.initialMargins (afterOf o) (key 20) := by
+    cash (afterOf o) (key 20) = TradeText.initialMargins (afterOf o) (key 20) ∧
+    cash (afterOf o) (key 20) < TradeText.equity (afterOf o) (key 20) := by
   obtain ⟨o, some, is⟩ : ∃ o, written = some o ∧ good o = true := by
     cases e : written with
     | none =>
@@ -113,7 +116,7 @@ theorem checked : ∃ o b, OfferCall.before call inputs chain.slot = .ok b ∧
       rw [e] at this
       exact ⟨o, rfl, this⟩
   obtain ⟨keys, less⟩ := Bool.and_eq_true_iff.mp is
-  have is := And.intro (of_decide_eq_true keys) (of_decide_eq_true ((shortFast.2 ..).trans less))
+  have is := And.intro (of_decide_eq_true keys) (of_decide_eq_true ((exactFast.2 ..).trans less))
   unfold written at some
   cases first : beforeFast.1 inputs chain.slot with
   | error _ => rw [first] at some; cases some

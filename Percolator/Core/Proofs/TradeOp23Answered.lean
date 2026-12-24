@@ -131,7 +131,7 @@ theorem answers : MatcherAnswers trade.cpi trade.c trade.matcher.key trade.ctx.k
 
 theorem promisesNV : PromisesNV :=
   ⟨⟨trade, happened, fills_are.symm ▸ closes⟩, ⟨trade, happened, onlyReduces⟩,
-    ⟨trade, happened, fills_are.symm ▸ opens, short⟩, trade, key 60, allowed, sane,
+    ⟨trade, happened, fills_are.symm ▸ opens, exact_⟩, trade, key 60, allowed, sane,
       by decide +kernel, covers, setup, answers⟩
 
 end Percolator.Core.Audit.TradeOp23.Example

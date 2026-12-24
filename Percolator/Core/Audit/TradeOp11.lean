@@ -82,7 +82,7 @@ def ReducingAtTheMarkWorks : Prop := ∀ (t : Call) (vault : Pubkey), t.Allowed 
   (∀ f ∈ t.fills, f.price = 0 ∧
     (f.qty : Int) ≤ -position t.c f.buyer f.market ∧ (f.qty : Int) ≤ position t.c f.seller f.market) → t.ok
 
-/-- 17. **Every other trade works too**, with the same credit (`CanTrade`). In a market that a liquidation has cut,
+/-- 17. **Every other trade works too** (`CanTrade`). In a market that a liquidation has cut,
 rounding can make a position slightly larger, so a small cushion on the margin is asked there (`cushion`). While one
 side has units and no contract left, nothing can be opened: `ClearPosition` ends that, and anybody may call it
 (`Portfolio`, 14). Who is not `Fresh` refreshes first: after UpdatePortfolio a portfolio is
@@ -94,7 +94,8 @@ def TradingWorks : Prop := ∀ (t : Call) (vault : Pubkey), t.Allowed → Sane t
 def Promises : Prop := OnlyIf ∧ WhatItDoes ∧ ReducingAtTheMarkWorks ∧ TradingWorks ∧ CreditIsThere
 
 /-- The sentences are about something. Trades happen, at a price off the mark with a fee: both open, both close, and a
-position is handed over; one call with "only reduce"; one that trades two markets; one trade that needs the credit; and
+position is handed over; one call with "only reduce"; one that trades two markets; one trade that opens with exactly the
+initial margins in cash afterwards, while the trader has an unpaid gain, which counts nothing; and
 one of 16, all of whose conditions hold, where the buyer has less cash than their maintenance margins. -/
 def PromisesNV : Prop :=
   (∀ part ∈ [Fill.bothOpen, Fill.bothClose, Fill.handedOver], ∃ t : Call, t.Happened ∧
@@ -102,7 +103,8 @@ def PromisesNV : Prop :=
   (∃ t : Call, t.Happened ∧ ∃ f ∈ t.fills, f.buyerOnlyReduces) ∧
   (∃ t : Call, t.Happened ∧ 2 ≤ t.fills.length) ∧
   (∃ t : Call, t.Happened ∧ (∃ f ∈ t.fills, 0 < f.adds t.c t.buyer.key) ∧
-    cash t.after t.buyer.key < initialMargins t.after t.buyer.key) ∧
+    cash t.after t.buyer.key = initialMargins t.after t.buyer.key ∧
+    cash t.after t.buyer.key < equity t.after t.buyer.key) ∧
   ∃ (t : Call) (vault : Pubkey), t.Happened ∧ VaultCovers t.c t.pid t.dex.key vault ∧
     LocalTxSetup t.c t.metas t.sg t.ix t.pid ∧ t.fills ≠ [] ∧
     cash t.c t.buyer.key < (portfolioAt t.c t.buyer.key).totalMm.toNat ∧ ∀ f ∈ t.fills, f.price = 0 ∧

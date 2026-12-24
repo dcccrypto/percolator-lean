@@ -154,7 +154,7 @@ def NobodyTakesWhatIsCovered : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (
 so far about the accounts of an up to date portfolio and the takeover's rule (`covered_by_gains_up_to_date` in
 `Proofs/CrossMargin.lean`).
 
-**1c.** What a trade asks of a trader over all markets, unpaid gains included as credit, is the sentence
+**1c.** What a trade asks of a trader over all markets, unpaid gains count nothing, is the sentence
 `MoreNeedsAll` of the trade page (`Audit/Trade.lean`). -/
 
 /-! ## 2. Isolation -/

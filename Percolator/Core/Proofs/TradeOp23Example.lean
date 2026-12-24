@@ -227,7 +227,9 @@ theorem afterOf_data (o : List (Pubkey × ByteArray)) (keys : o.map Prod.fst = [
     rw [this]
     rfl
 
-theorem short : cash trade.after (key 50) < TradeText.initialMargins trade.after (key 50) := by
+/-- Exactly the initial margins are there in cash, and a gain is unpaid. -/
+theorem exact_ : cash trade.after (key 50) = TradeText.initialMargins trade.after (key 50) ∧
+    cash trade.after (key 50) < equity trade.after (key 50) := by
   obtain ⟨o, b, before, number, last, keys, less⟩ := checked
   have same : ∀ k, (trade.after.acctOrEmpty k).data = ((afterOf o).acctOrEmpty k).data := fun k => by
     rw [after_data before number last keys, afterOf_data o keys]
@@ -235,7 +237,9 @@ theorem short : cash trade.after (key 50) < TradeText.initialMargins trade.after
     simp only [cash, portfolioAt, same]
   have margins : TradeText.initialMargins trade.after (key 50) = TradeText.initialMargins (afterOf o) (key 50) := by
     simp only [TradeText.initialMargins, Positions.positions, marketAt, same]
-  rw [money, margins]
+  have all : equity trade.after (key 50) = equity (afterOf o) (key 50) := by
+    simp only [equity, cash, portfolioAt, Positions.positions, same]
+  rw [money, margins, all]
   exact less
 
 /-! ### The sentences are about something -/
