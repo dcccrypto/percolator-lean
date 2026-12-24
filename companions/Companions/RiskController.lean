@@ -53,6 +53,8 @@
 -/
 import LeanSVM
 import Percolator.Layout
+import Companions.FeedRelay
+import Companions.PushFeed
 import Companions.CoreCompat
 import Companions.OldKernels
 import Companions.PdaAccounts
@@ -103,9 +105,11 @@ namespace RErr
   def birthMismatch  : UInt64 := 1030
   def lpCapacity     : UInt64 := 1031 -- a non-exit RC fill would grow W past N = λ·C/P, or grow it off an ACTIVE market
   def recMismatch    : UInt64 := 1032 -- takerRec is not this (rcfg, takerPfl)'s record / not a record
-  -- 1033, 1034, 1037 and 1038 are retired (receivers, smallest leg, Split)
+  -- 1037 and 1038 are retired (Split); 1033 and 1034 had another meaning before v9
   def lpLock         : UInt64 := 1035 -- a fill (or a higher stress band) that the LP cannot margin on its worst side
   def recordsOpen    : UInt64 := 1036 -- LpWithdraw or a lower stress band while holders have records on an ACTIVE market
+  def feedProof      : UInt64 := 1033 -- user market: a fill that is not a covered exit without this market's relay account and feed (flag bit 1)
+  def feedGate       : UInt64 := 1034 -- user market: feed halted, older than 100 slots, more than 2 % from the mark, or open interest over its cap
   def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
 
@@ -1705,8 +1709,51 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
     pfgReq cData mData takerData sim
   pfgLpGate cData mData lpData sim
 
-/-- Trade flags: bit 0 reduce-only; every other bit is refused. -/
-def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) == 0
+/-- Trade flags: bit 0 reduce-only, bit 1 the relay account and the feed are attached; every other bit is refused. -/
+def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFC) == 0
+
+/-! ### User markets: tokens whose price comes from our PushFeed program (docs/pushfeed-spec.md)
+    The mark follows the feed's LIMITED price, so after a jump it is far from the true price for minutes. Whoever opens then takes the
+    difference from the LP. So in a market with `maxMoveBps = 90` (Core never changes it; FeedRelay gives a PushFeed source to exactly
+    these markets) every fill that is not a covered exit needs the feed itself: a quorum price at most 100 slots old, the mark within 2 %
+    of it, and the open interest after the fill worth no more than the feed's `capUsd`. A covered exit needs none of it, nor the accounts. -/
+def USER_MOVE_BPS : UInt64 := 90
+def FEED_AGE      : UInt64 := 100
+
+/-- The rule on numbers: `raw` the quorum price before the limit, `pub` its slot, `oiUsd` the open interest after the fill at the mark. -/
+def feedAllows (raw pub now mark oiUsd capUsd : UInt64) : Bool :=
+  raw != 0 && pub <= now && now - pub <= FEED_AGE && (if mark >= raw then mark - raw else raw - mark) <= raw / 50 && oiUsd <= capUsd
+
+/-- The relay account and the feed are the ones of this market, and `feedAllows`. The market names the relay's address, which is made from the
+    relay account's key and its owner program; the relay account names the feed. -/
+@[noinline] def feedProof (mkt relay feed : AccountView) (now : UInt64) : SolanaM Unit := do
+  let mData := AccountView.dataPtr mkt
+  SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) RErr.feedProof
+  let rl := AccountView.dataPtr relay
+  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rl FeedRelay.CfgOff.pdaBump) (AccountView.ownerPtr relay)
+    (mData + MktOff.oracleAuth) RErr.feedProof
+  requireKeyEq (rl + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) RErr.feedProof
+  SolanaM.require ((← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH) RErr.feedProof
+  SolanaM.require ((← loadU8 rl FeedRelay.CfgOff.halt) == 0) RErr.feedGate
+  requireKeyEq (AccountView.keyPtr feed) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedProof
+  requireKeyEq (AccountView.ownerPtr feed) (rl + FeedRelay.CfgOff.sourceOwner) RErr.feedProof
+  SolanaM.require ((← AccountView.dataLen feed) == PushFeed.FeedOff.size) RErr.feedProof
+  let fd := AccountView.dataPtr feed
+  let mark ← loadU64 mData MktOff.markPrice
+  let oiL ← loadU64 mData MktOff.oiLong
+  let oiS ← loadU64 mData MktOff.oiShort
+  let oiUsd ← mulDiv64Ceil (if oiL > oiS then oiL else oiS) mark POS_SCALE
+  SolanaM.require (feedAllows (← loadU64 fd OracleAdapter.FeedOff.price) (← loadU64 fd OracleAdapter.FeedOff.publishSlot) now mark oiUsd
+    (← loadU64 fd PushFeed.FeedOff.capUsd)) RErr.feedGate
+
+/-- Does this fill need the feed? Only in a user market, and never for a covered exit. -/
+def needsFeed (moveBps exitQ : UInt64) : Bool := moveBps == USER_MOVE_BPS && exitQ != 1
+
+/-- After the fill: `feedProof` where `needsFeed`; the accounts must have been attached. -/
+@[noinline] def feedGate (mkt relay feed : AccountView) (attached : Bool) (now exitQ : UInt64) : SolanaM Unit := do
+  if needsFeed (← loadU64 (AccountView.dataPtr mkt) MktOff.maxMoveBps) exitQ then
+    SolanaM.require attached RErr.feedProof
+    feedProof mkt relay feed now
 
 /-- What a position of `units` on side `long` is worth in contracts, rounded down: all that Core lets its holder trade away. -/
 @[noinline] def sideWorth (mData : Ptr) (long : Bool) (units : UInt64) : SolanaM UInt64 := do
@@ -1821,7 +1868,7 @@ def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) == 0
 /-- Op 1 `Trade`: the taker against the LP, one Core trade in one market. -/
 def handleTrade (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 10 && n <= 18 && ix.len >= 24) Err.invalidInstructionData
+  SolanaM.require (n >= 10 && n <= 20 && ix.len >= 24) Err.invalidInstructionData
   let percProg   ← AccountView.nextCursor rcfg
   let dex        ← AccountView.nextCursor percProg
   let mkt        ← AccountView.nextCursor dex
@@ -1854,6 +1901,8 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let flags ← loadU8 ix.ptr 3
   SolanaM.require (flagsOk flags) RErr.badParams
   let ro := (flags &&& 1) == 1
+  let proof := (flags &&& 2) != 0
+  SolanaM.require (!proof || n >= 12) Err.invalidInstructionData
   let qtyIn ← loadU64 ix.ptr 8
   let limitPx ← loadU64 ix.ptr 16
   SolanaM.require (qtyIn > 0) RErr.badParams
@@ -1891,11 +1940,15 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let ufFill ← quoteFee cData mData lpData sim
   let px ← quotePx cData mData sim exitQ ufFill
   let qty ← loadU64 sim Sim.qty
-  let others ← if n > 10 then AccountView.nextCursor sysProg else pure 0
-  cpiTrade percProg dex mkt takerPfl takerOwner lp rcPda (takerBuys == 1) (flags &&& 1) qty px others (n - 10) pos.toUInt64 cfgKey
+  let relay ← if proof then AccountView.nextCursor sysProg else pure sysProg
+  let feed ← if proof then do { requireNonDup relay; let f ← AccountView.nextCursor relay; requireNonDup f; pure f } else pure sysProg
+  let nOthers := if proof then n - 12 else n - 10
+  let others ← if nOthers > 0 then AccountView.nextCursor feed else pure 0
+  cpiTrade percProg dex mkt takerPfl takerOwner lp rcPda (takerBuys == 1) (flags &&& 1) qty px others nOthers pos.toUInt64 cfgKey
     (← loadU8 cData CfgOff.bump)
   log64 EVT_ROUTE exitQ qty (← loadU64 sim Sim.capT) (← loadU64 sim Sim.burn)
   postFillGate cData mData lpData tData sim
+  feedGate mkt relay feed proof now exitQ
   -- move the leverage ceiling towards its target (best effort)
   let c' ← freshEquity mData lpData (← loadU64 sim Sim.mid)
   let tgt ← liveTarget cData mData c' now
@@ -2192,9 +2245,36 @@ def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
 
 namespace ExitV7
 
-/-- Only reduce-only (bit 0) is admitted. -/
-theorem flags_admitted : flagsOk 0 = true ∧ flagsOk 1 = true ∧ flagsOk 2 = false ∧ flagsOk 4 = false ∧
-    flagsOk 5 = false := by decide
+/-- Only reduce-only (bit 0) and "feed attached" (bit 1) are admitted. -/
+theorem flags_admitted (f : UInt8) : flagsOk f = true ↔ f.toNat < 4 := by
+  have h : ∀ n : Fin 256, flagsOk (UInt8.ofNat n.val) = true ↔ n.val < 4 := by decide +kernel
+  have := h ⟨f.toNat, f.toNat_lt⟩
+  simpa using this
+
+/-- A covered exit never needs the feed, in any market; every other fill in a user market does. -/
+theorem covered_exit_needs_no_feed (mv : UInt64) : needsFeed mv 1 = false := by simp [needsFeed]
+theorem user_fill_needs_feed (e : UInt64) (h : e ≠ 1) : needsFeed 90 e = true := by simp [needsFeed, USER_MOVE_BPS, h]
+theorem other_market_needs_no_feed (mv e : UInt64) (h : mv ≠ 90) : needsFeed mv e = false := by simp [needsFeed, USER_MOVE_BPS, h]
+
+/-- What an allowed fill means: a fresh nonzero price, the mark within 2 % of it on both sides, the open interest inside the cap. -/
+theorem feedAllows_bounds {raw pub now mark oi cap : UInt64} (h : feedAllows raw pub now mark oi cap = true) :
+    0 < raw.toNat ∧ now.toNat ≤ pub.toNat + 100 ∧ pub.toNat ≤ now.toNat ∧
+    50 * mark.toNat ≤ 51 * raw.toNat ∧ 49 * raw.toNat ≤ 50 * mark.toNat ∧ oi.toNat ≤ cap.toNat := by
+  simp only [feedAllows, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, UInt64.le_iff_toNat_le, FEED_AGE] at h
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  have h1' : raw.toNat ≠ 0 := fun e => h1 (UInt64.toNat_inj.mp e)
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h2)] at h3
+  have e100 : (100 : UInt64).toNat = 100 := rfl
+  rw [UInt64.toNat_div] at h4
+  have e50 : (50 : UInt64).toNat = 50 := rfl
+  rw [e50] at h4; rw [e100] at h3
+  split at h4
+  · rename_i hc
+    have hc' := UInt64.le_iff_toNat_le.mp hc
+    rw [UInt64.toNat_sub_of_le _ _ hc] at h4; omega
+  · rename_i hc
+    have hc' : mark.toNat ≤ raw.toNat := by omega
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hc')] at h4; omega
 
 /-- A pure covered exit (no opening part, no uncovered reduction) passes no gate of this program. -/
 theorem covered_exit_ungated : gated 0 0 = false := rfl

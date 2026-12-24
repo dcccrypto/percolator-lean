@@ -3,6 +3,7 @@
     Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over the rewritten Core (`rw/devnet-core`).
     Spec: docs/feed-relay-spec.md.
     Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
+    7 `SetPush`: the registrar names the PushFeed program and the pusher set whose feeds new relays may read (source type 4, mode 1 only).
     Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's adapter. Mode 1: this program is the market's `oracleAuth` (`Crank`).
     Theorems: spec §Theorems; named rows: spec §Named-row facts.
 -/
@@ -10,6 +11,7 @@ import LeanSVM
 import Percolator.Layout
 import Companions.CoreCompat
 import Companions.OldOracle
+import Companions.PushFeed
 
 namespace Companions.FeedRelay
 
@@ -51,6 +53,8 @@ namespace RErr
   def notPushFeed    : UInt64 := 979 -- RegisterSource: a Pyth account that is not the push-oracle PDA of its feed id
   def notUpgradeAuth : UInt64 := 980 -- InitRoot not signed by this program's upgrade authority
   def notPinnable    : UInt64 := 981 -- fix round 4: a Chainlink / Switchboard source (launcher v8: only a Pyth push feed can be pinned)
+  def userTerms      : UInt64 := 982 -- source type 4 without the user-market terms (`userTermsU`), or a Pyth market that has their marker
+  def oiCap          : UInt64 := 983 -- the market's maxOi at the feed's price is over the feed's capUsd
 end RErr
 
 def MAGIC_FRRT : UInt32 := 0x54525246
@@ -59,6 +63,31 @@ def RELAY_VERSION : UInt8 := 3        -- cfg version (2 = identity-pinned source
 def EVT_ROOT     : UInt64 := 124
 def EVT_REGISTER : UInt64 := 125
 def EVT_RETIRE   : UInt64 := 126
+def EVT_SETPUSH  : UInt64 := 128
+
+/-! ### Source type 4: a feed of our PushFeed program, for tokens without a Pyth feed ("user markets") -/
+def SRC_PUSH : UInt8 := 4
+/-- A market has this `maxMoveBps` if and only if its price comes from PushFeed. Core never changes the number after `CreateMarket`, so the
+    RiskController knows from the market alone that an opening order needs the feed (`RiskController.USER_MOVE_BPS`). -/
+def USER_MOVE_BPS     : UInt64 := 90
+def USER_MIN_IM_BPS   : UInt64 := 2_000
+def USER_MIN_MM_BPS   : UInt64 := 1_000
+def USER_MIN_STALE    : UInt64 := 1_500
+def USER_MAX_STALE    : UInt64 := 9_000
+def USER_MAX_FUND_8H  : UInt64 := 100
+def USER_SOURCE_AGE   : UInt64 := 150  -- slots
+def USER_CONF_BPS     : UInt64 := 200
+
+/-- The only market terms that a PushFeed relay accepts. -/
+def userTermsU (mv im mm ms fundingCfg : UInt64) : Bool :=
+  mv == USER_MOVE_BPS && im >= USER_MIN_IM_BPS && mm >= USER_MIN_MM_BPS && ms >= USER_MIN_STALE && ms <= USER_MAX_STALE &&
+  ((fundingCfg >>> 32) &&& 0xFFFF) <= USER_MAX_FUND_8H
+
+theorem userTermsU_iff (mv im mm ms f : UInt64) : userTermsU mv im mm ms f = true ↔
+    mv = 90 ∧ 2000 ≤ im.toNat ∧ 1000 ≤ mm.toNat ∧ 1500 ≤ ms.toNat ∧ ms.toNat ≤ 9000 ∧ ((f >>> 32) &&& 0xFFFF).toNat ≤ 100 := by
+  simp only [userTermsU, USER_MOVE_BPS, USER_MIN_IM_BPS, USER_MIN_MM_BPS, USER_MIN_STALE, USER_MAX_STALE, USER_MAX_FUND_8H, Bool.and_eq_true,
+    beq_iff_eq, decide_eq_true_eq, ge_iff_le, UInt64.le_iff_toNat_le, and_assoc]
+  exact Iff.rfl
 
 -- Relay root (`["frrt"]` PDA, one per program): a 192 B header and `ROOT_MAX` entries of 176 B.
 namespace RootOff
@@ -70,8 +99,10 @@ namespace RootOff
   def registrar   : UInt64 := 16  -- Pubkey (registrar: registers / retires sources; production: protocol Squads vault)
   def pythPushProg : UInt64 := 48 -- Pubkey (Pyth push-oracle program; zero = no Pyth source can be registered)
   def ownerPyth   : UInt64 := 80  -- Pubkey (owner program of a Pyth source: the Pyth receiver; zero = Pyth off)
-  def ownerChainlink : UInt64 := 112 -- Pubkey (Chainlink store program; zero = Chainlink off)
-  def ownerSwitchboard : UInt64 := 144 -- Pubkey (Switchboard on-demand program; zero = Switchboard off)
+  def ownerChainlink : UInt64 := 112 -- Pubkey (never read for Chainlink: that type is refused)
+  def pushProg  : UInt64 := 112   -- Pubkey (our PushFeed program; zero = no source type 4). `InitRoot` or `SetPush` writes it
+  def ownerSwitchboard : UInt64 := 144 -- Pubkey (never read for Switchboard: that type is refused)
+  def pushSet   : UInt64 := 144   -- Pubkey (the pusher set whose feeds a new relay may read)
   def entries     : UInt64 := 192
 end RootOff
 def ROOT_MAX  : UInt64 := 56
@@ -103,14 +134,14 @@ namespace CfgOff
   def size          : UInt64 := 352
   def magic         : UInt64 := 0   -- u32 "FRLY"
   def version       : UInt64 := 4   -- u8 (`RELAY_VERSION`)
-  def sourceType    : UInt64 := 5   -- u8 (OracleAdapter feed type: 1 Pyth V2, 2 Chainlink, 3 Switchboard)
+  def sourceType    : UInt64 := 5   -- u8 (1 Pyth V2, 4 PushFeed)
   def mode          : UInt64 := 6   -- u8 (0 = FEED publisher, 1 = oracleAuth/Crank)
   def halt          : UInt64 := 7   -- u8 (written by SetHalt)
   def percProg      : UInt64 := 8   -- Pubkey (info; mode 1: checked on every Crank)
   def feed          : UInt64 := 40  -- Pubkey (mode 0: the FEED this program owns and writes)
   def sourceAccount : UInt64 := 72
   def sourceOwner   : UInt64 := 104
-  def sourceFeedId  : UInt64 := 136 -- [u8;32] (Pyth feed id; all-zero = not pinned)
+  def sourceFeedId  : UInt64 := 136 -- [u8;32] (Pyth feed id; PushFeed: the pusher set)
   def guardian      : UInt64 := 168 -- Pubkey (Squads vault PDA in production)
   def maxSourceAge  : UInt64 := 200 -- u64 (Pyth: seconds; Switchboard: slots)
   def maxConfBps    : UInt64 := 208 -- u64
@@ -2003,6 +2034,9 @@ def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
 /-- The source types this relay registers and serves: Pyth only (`notPinnable`); `ci/check-identity-rule.sh` compares the launcher's accepted set. -/
 def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2
 
+/-- The source types `InitRelay` and `Crank` take: Pyth through the root's list, PushFeed through `readPush` and `checkPushPins`. -/
+def relayServesType (t : UInt8) : Bool := relayAcceptsType t || t == SRC_PUSH
+
 theorem relayAcceptsType_iff (t : UInt8) : relayAcceptsType t = true ↔ t = OracleAdapter.FEED_PYTH_V2 := by
   simp [relayAcceptsType]
 
@@ -2016,6 +2050,41 @@ def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot
   OldOracle.parseOracleFeed source
     (cData + CfgOff.sourceAccount) (cData + CfgOff.sourceOwner) (cData + CfgOff.sourceFeedId)
     st pin allowStale (← loadU64 cData CfgOff.maxSourceAge) curSlot curTs
+
+/-- The limited price of the PushFeed feed that this relay is bound to. The account must be the bound one, owned by the bound program, a live
+    feed of the bound set. `needFresh`: there is a quorum price at most `maxSourceAge` slots old, with a confidence inside `maxConfBps`. -/
+@[noinline] def readPush (cData : Ptr) (source : AccountView) (needFresh : Bool) (curSlot : UInt64) : SolanaM UInt64 := do
+  requireKeyEq (AccountView.keyPtr source) (cData + CfgOff.sourceAccount) RErr.sourceMismatch
+  requireKeyEq (AccountView.ownerPtr source) (cData + CfgOff.sourceOwner) RErr.sourceMismatch
+  SolanaM.require ((← AccountView.dataLen source) == PushFeed.FeedOff.size) RErr.badSource
+  let fd := AccountView.dataPtr source
+  SolanaM.require ((← loadU32 fd OracleAdapter.FeedOff.magic) == PushFeed.MAGIC_PFR2) RErr.badSource
+  SolanaM.require ((← loadU32 fd PushFeed.FeedOff.magic2) == PushFeed.MAGIC_PFDA) RErr.badSource
+  requireKeyEq (fd + PushFeed.FeedOff.set) (cData + CfgOff.sourceFeedId) RErr.sourceDrift
+  let lim ← loadU64 fd PushFeed.FeedOff.limPrice
+  SolanaM.require (lim > 0 && lim <= MAX_PRICE) RErr.badSource
+  if needFresh then
+    let raw ← loadU64 fd OracleAdapter.FeedOff.price
+    let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
+    SolanaM.require (raw > 0 && pub <= curSlot) RErr.badSource
+    SolanaM.require (curSlot - pub <= (← loadU64 cData CfgOff.maxSourceAge)) OracleAdapter.OErr.feedStale
+    let maxC ← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN
+    SolanaM.require ((← loadU64 fd OracleAdapter.FeedOff.conf) <= maxC) RErr.wideConf
+  return lim
+
+/-- `InitRelay`: the feed belongs to the PushFeed program and the pusher set that the root names. -/
+@[noinline] def checkPushPins (cData root : Ptr) : SolanaM Unit := do
+  SolanaM.require (!(← keyIsZero (root + RootOff.pushProg)) && !(← keyIsZero (root + RootOff.pushSet))) RErr.notRegistered
+  requireKeyEq (cData + CfgOff.sourceOwner) (root + RootOff.pushProg) RErr.notRegistered
+  requireKeyEq (cData + CfgOff.sourceFeedId) (root + RootOff.pushSet) RErr.notRegistered
+
+/-- `InitRelay`: the market has the user terms, and its open-interest limit at the price of now is inside the feed's `capUsd`. Neither the
+    market's limit nor the feed's cap can be raised by the market's creator. -/
+@[noinline] def checkUserMarket (mData fd : Ptr) (lim : UInt64) : SolanaM Unit := do
+  SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMoveBps) (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)
+    (← loadU64 mData MktOff.maxStaleness) (← loadU64 mData MktOff.fundingCfg)) RErr.userTerms
+  let most ← mulDiv64Ceil (← loadU64 mData MktOff.maxOi) lim POS_SCALE
+  SolanaM.require (most <= (← loadU64 fd PushFeed.FeedOff.capUsd)) RErr.oiCap
 
 /-- `SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`: the 3-seed `[tag, key, bump]` PDA check
     (Toly's `RewardModule.verifyRewAuthPda` / `EwmaOracle.verifyEwoPda`). A digest comparison; the off-curve test is not done. -/
@@ -2281,17 +2350,19 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   let minFundDt     ← loadU64 ix.ptr InitIx.minFundDt
   -- Source types: 1 = Pyth V2, 2 = Chainlink, 3 = Switchboard.
   SolanaM.require (sourceType == OracleAdapter.FEED_PYTH_V2 || sourceType == OracleAdapter.FEED_CHAINLINK ||
-                   sourceType == OracleAdapter.FEED_SWITCHBOARD) RErr.badParams
-  -- Pyth only (`notPinnable`)
-  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable
+                   sourceType == OracleAdapter.FEED_SWITCHBOARD || sourceType == SRC_PUSH) RErr.badParams
+  SolanaM.require (relayServesType sourceType) RErr.notPinnable
   SolanaM.require (mode <= 1) RErr.badParams
+  let push := sourceType == SRC_PUSH
+  -- PushFeed: a market only, its price unsmoothed (the feed limits the move itself), fixed age and confidence, usual funding strength
+  SolanaM.require (!push || (mode == 1 && alphaBps == 0 && maxDevBps == 0 && maxSourceAge == USER_SOURCE_AGE &&
+    maxConfBps == USER_CONF_BPS && multBps <= 2 * BPS_DEN)) RErr.userTerms
   SolanaM.require (maxSourceAge >= 1 && maxSourceAge <= OracleAdapter.MAX_ORACLE_STALENESS &&
                    maxConfBps <= BPS_DEN) RErr.badParams
   SolanaM.require (alphaBps <= BPS_DEN && maxDevBps <= BPS_DEN) RErr.badParams
   SolanaM.require (multBps <= 100 * BPS_DEN && minFundDt <= 7200) RErr.badParams
   let fidSet := !(← keyIsZero (ix.ptr + InitIx.feedId))
-  SolanaM.require (sourceType != OracleAdapter.FEED_PYTH_V2 || fidSet) RErr.badParams
-  SolanaM.require (sourceType == OracleAdapter.FEED_PYTH_V2 || !fidSet) RErr.badParams
+  SolanaM.require fidSet RErr.badParams
   SolanaM.require (!(← keyIsZero (AccountView.keyPtr guardian))) RErr.badParams
   let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
@@ -2302,10 +2373,16 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.maxSourceAge maxSourceAge
   -- Parse the source (key and owner come from the account itself); staleness is allowed here.
   let (curSlot, curTs) ← getClock
-  let _ ← readSource cData source true curSlot curTs
-  -- v2: the source is a live, unchanged entry of THE relay root (`checkSourceIdentity`)
   storeU8 cData CfgOff.rootIdx (← loadU8 ix.ptr InitIx.rootIdx)
-  checkSourceIdentity cData source root progId
+  let lim ← if push then do
+      let g ← checkRoot root progId
+      checkPushPins cData g
+      readPush cData source false curSlot
+    else do
+      let _ ← readSource cData source true curSlot curTs
+      -- v2: the source is a live, unchanged entry of THE relay root (`checkSourceIdentity`)
+      checkSourceIdentity cData source root progId
+      pure 0
   storeU8  cData CfgOff.version RELAY_VERSION
   storeU8  cData CfgOff.mode mode
   storeU8  cData CfgOff.halt 0
@@ -2336,6 +2413,8 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) pdaBump progId (mData + MktOff.oracleAuth) RErr.badPda
     SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams
     SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) >= 2) RErr.badParams
+    if push then checkUserMarket mData (AccountView.dataPtr source) lim
+    else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms
     pubkeyCopy (cData + CfgOff.market) (AccountView.keyPtr mkt)
     storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
     storeU8  cData CfgOff.pdaBump pdaBump
@@ -2437,6 +2516,14 @@ def writeRelaySeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
+/-- The price of a source from the root's list: fresh, still the live and unchanged entry, with a confidence inside `maxConfBps`. -/
+@[noinline] def readListed (cData : Ptr) (source root : AccountView) (progId : Ptr) (curSlot curTs : UInt64) : SolanaM UInt64 := do
+  let (rawP, c) ← readSource cData source false curSlot curTs
+  checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry
+  SolanaM.require (rawP > 0) RErr.badSource
+  SolanaM.require (c <= (← mulDiv64 rawP (← loadU64 cData CfgOff.maxConfBps) BPS_DEN)) RErr.wideConf
+  return rawP
+
 def smoothSource (cData : Ptr) (rawP curSlot : UInt64) : SolanaM UInt64 := do
   let alphaBps ← loadU64 cData CfgOff.ewmaAlphaBps
   if alphaBps == 0 then return rawP
@@ -2509,8 +2596,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable mkt) Err.invalidAccountData
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
-  -- Pyth only (`notPinnable`)
-  SolanaM.require (relayAcceptsType (← loadU8 cData CfgOff.sourceType)) RErr.notPinnable
+  let srcType ← loadU8 cData CfgOff.sourceType
+  SolanaM.require (relayServesType srcType) RErr.notPinnable
   SolanaM.require ((← loadU8 cData CfgOff.mode) == 1) RErr.wrongMode
   SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- PH1 for the oracleAuth class
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
@@ -2532,10 +2619,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
     return
 
   let (curSlot, curTs) ← getClock
-  let (rawP, c) ← readSource cData source false curSlot curTs
-  checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry
-  SolanaM.require (rawP > 0) RErr.badSource
-  SolanaM.require (c <= (← mulDiv64 rawP (← loadU64 cData CfgOff.maxConfBps) BPS_DEN)) RErr.wideConf
+  let rawP ← if srcType == SRC_PUSH then readPush cData source true curSlot else readListed cData source root progId curSlot curTs
   let target ← smoothSource cData rawP curSlot
 
   let oldP     ← loadU64 mData MktOff.markPrice
@@ -2752,6 +2836,22 @@ def handleRetireSource (input : Ptr) : SolanaM Unit := do
   storeU8 e EntOff.status 2
   log64 EVT_RETIRE idx 0 0 0
 
+/-- Op 7 (`SetPush`): the registrar names the PushFeed program and the pusher set for new relays of source type 4 (both zero: none). A relay
+    keeps the program and the set it was made with, so this never moves an existing market to other pushers.
+    Accounts (2): `0. root (W)`, `1. registrar (S)`. Ix data (72 B): `[7, pad×7, pushProg, pushSet]`. -/
+def handleSetPush (input : Ptr) : SolanaM Unit := do
+  let (n, root, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 2 && ix.len >= 72) Err.invalidInstructionData
+  let registrar ← AccountView.nextCursor root
+  requireNonDup root; requireNonDup registrar
+  SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
+  let g ← checkRoot root progId
+  SolanaM.require (← AccountView.isSigner registrar) RErr.notRegistrar
+  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar
+  pubkeyCopy (g + RootOff.pushProg) (ix.ptr + 8)
+  pubkeyCopy (g + RootOff.pushSet) (ix.ptr + 40)
+  log64 EVT_SETPUSH 0 0 0 0
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
@@ -2763,6 +2863,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 4 then handleInitRoot input
   else if op == 5 then handleRegisterSource input
   else if op == 6 then handleRetireSource input
+  else if op == 7 then handleSetPush input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
