@@ -5,8 +5,9 @@
 # 23 Dec 2026 (upstream issue #405): FeedRelay.lean re-pinned after two code lines (FR:2549-2550: the back-to-back step is `mulDiv64 oldP rawMaxMove moveDen`, half of the full step, as in Core; a back-to-back crank whose step is 0 is a hold); tests/FeedRelayFundingSim.lean re-pinned after the same change to its model of the step (3 lines), the removal of 12 rows from the counter-example list (2 CTRL mm3 rows deleted; ZZ and REV-L run as ordinary rows) the same zero-step hold, and the FALL assertion (largest lag against one full move step instead of against Core alone).
 # 24 Dec 2026 (upstream issue #406, inside the relay): FeedRelay.lean, FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean and client/feedrelay.ts re-pinned after funding moved to K units (denominator, cap, budget, carry limit, reserve rounded up to price units); the sim also counts landings with a step limit under 2 price units apart and has three new hold-horizon rows. tests/FeedRelaySA11.lean is unchanged.
 # 24 Dec 2026 (reduced side): FeedRelay.lean re-pinned after one code line (FR:2584: the amount sent is cut by `OracleAdapter.wholeFunding` before the split). The other 4 hashes are unchanged.
-40bb478987e530807622fc80562d9eb8e0e674d1485bf0db8ff215a2dbacea46  Companions/FeedRelay.lean
-670f365c873bf54f51f45ecf331492682ab8745445facb0f5524cfd156708444  Companions/FeedRelayVerify.lean
+# 24 Dec 2026 (council fix406k-r1): FeedRelay.lean re-pinned after `payerExtra` and `lossyPay` (FR:2481, FR:2493) and their use (FR:2584, FR:2595); FeedRelayVerify.lean re-pinned after `payerExtra_covers` and `lossyPay_false` were added. The other 3 hashes are unchanged.
+02bbfed8e3595ba1ae42874dfe83fcd09fa0e327a3df7e1046e821e6bef6aece  Companions/FeedRelay.lean
+f7662a1a220a37cb93a5d1a84756bedf8a76d1ad2cf330ccf178bd89b6eafe9b  Companions/FeedRelayVerify.lean
 6f385d1fea567abb91ec2137958f6575eca3f9afa594ff3fbc2e1e67fdcb9784  tests/FeedRelayFundingSim.lean
 2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean
 8bb9c1d620d4a00d994d7c74aa18c0f2e84b8d7343adfc709545c4ccbbcfa79e  client/feedrelay.ts

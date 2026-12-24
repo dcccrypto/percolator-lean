@@ -76,7 +76,7 @@ fn addon_feedrelay_smoke() {
     });
 }
 
-/// The relay keeps funding in price units (`cumFundE6`) and Core takes K units (1/10,000 of a price unit). A flat market with a 1%/8h base
+/// The relay counts funding in Core's K units (1/10,000 of a price unit; its total is `cumFundK`). A flat market with a 1%/8h base
 /// rate: the relay's own total is in Core's K units, and moves kLong down and kShort up by exactly that.
 #[test]
 fn feedrelay_funding_reaches_core_in_k_units() {
@@ -102,7 +102,7 @@ fn feedrelay_funding_reaches_core_in_k_units() {
         let (k1, p1) = (k(sc), fr.mark(&sc.w));
         let paid = (fr.cfg_state(&sc.w).cum_fund_k - f0) as i128;
         sc.expect_eq("price unchanged", p1, p0);
-        // 5 cranks x 100 slots x $100 x 1% / 72,000 slots = 6,944.44 price units
+        // 5 cranks x 100 slots x $100 x 1% / 72,000 slots = 6,944.44 price units = 69,444,444 K units
         sc.expect("relay accounted the 500-slot funding", (69_444_440..=69_444_444).contains(&paid), format!("{paid} K"));
         sc.expect_eq("alice's side paid it: kLong moved by -funding", k1.0 - k0.0, -paid);
         sc.expect_eq("bob's side received it: kShort moved by +funding", k1.1 - k0.1, paid);

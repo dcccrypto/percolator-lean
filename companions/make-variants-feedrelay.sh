@@ -70,8 +70,8 @@ mk('NoHaltPush',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.
 mk('NoHaltCrank',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- PH1 for the oracleAuth class\n","",1)])
 mk('FlipSign',[("    return (0, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (0, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (1, if r < cap then r else cap)","    return (1, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (1, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (0, if r < cap then r else cap)",1)])
 mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n  let restW","  let fundE6 := oW\n  let restW",1)])
-mk('EmptyFund',[("let (fundK, _, carryStore) := fundSplitU oW oF whole carryMaxW\n","let (fundKa, _, carryStore) := fundSplitU oW oF whole carryMaxW\n  let fundK := if isEmpty then 1 else fundKa\n",1)])
-mk('NoWhole',[("  let whole ← OracleAdapter.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let","  let whole := fundCap; let",1)])
+mk('EmptyFund',[("let (fundK, _, carryStore) := fundSplitU nW nF whole carryMaxW\n","let (fundKa, _, carryStore) := fundSplitU nW nF whole carryMaxW\n  let fundK := if isEmpty then 1 else fundKa\n",1)])
+mk('NoWhole',[("  let whole ← OracleAdapter.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let","  let whole := (if oW < fundCap then oW else fundCap); let",1)])
 mk('NoCarry',[("  let carryIn := if active then carryRaw else 0\n","  let carryIn : UInt64 := 0\n",1),
               ("  let carryOut := if active then carryStore else 0\n","  let carryOut : UInt64 := 0\n",1)])
 mk('NoCapGate',[("  (dt < holdDt && !trackLim && fits && pCap < HOLD_UNITS && capHold > 0 &&\n    ((remBudget > 0 && pCap <= remBudget && pCap < need) || (fundE6 == 0 && owesW))) ||\n","  false ||\n",1)])

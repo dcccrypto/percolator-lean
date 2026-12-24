@@ -17,13 +17,29 @@ const CARRY_MAX = (m?: string) => (m === "L1608CST1" ? 0x8000001n : 0x8000000n) 
 /** unitsCeil: price units that hold `k` K units */
 export const unitsCeil = (k: bigint) => k / K_SCALE + (k % K_SCALE === 0n ? 0n : 1n);
 
-/** OracleAdapter.wholeFunding: on a side cut by a bankruptcy (raw > oi) only a whole number of K units per raw unit is sent (receiver rounded first, then payer) */
+/** OracleAdapter.wholeFunding: on a side cut by a bankruptcy (raw > oi) the payer's charge is cut to whole K units per raw unit, then the least amount that gives the receiver the same is sent */
 export function wholeFunding(sign: number, f: bigint, mk: Mkt): bigint {
   const { oiL, oiS, rL, rS } = mk;
   if (f === 0n || (rL <= oiL && rS <= oiS)) return f;
   const [oiP, rP, oiR, rR] = sign === 0 ? [oiL, rL, oiS, rS] : [oiS, rS, oiL, rL];
-  const got = rR <= oiR || oiR === 0n ? f : mulDivCeil(mulDiv(oiR, f, rR), rR, oiR);
-  return rP <= oiP || oiP === 0n ? got : mulDiv(mulDiv(oiP, got, rP), rP, oiP);
+  const pay = rP <= oiP || oiP === 0n ? f : mulDiv(mulDiv(oiP, f, rP), rP, oiP);
+  return rR <= oiR || oiR === 0n ? pay : mulDivCeil(mulDiv(oiR, pay, rR), rR, oiR);
+}
+
+/** payerExtra: what Core charges a reduced payer beyond `sent`, in 1/FUND_DEN K units */
+export function payerExtra(oi: bigint, raw: bigint, sent: bigint): bigint {
+  if (sent === 0n || raw <= oi || oi === 0n) return 0n;
+  return mulDivCeil(mulDivCeil(oi, sent, raw) * raw - sent * oi, FUND_DEN, oi);
+}
+
+/** the funding of one crank: [sent, amount the gate counts (0 when Core's rounding would keep a sixteenth or more), carry kept] */
+export function relayFunding(dir: number, oW: bigint, oF: bigint, cap: bigint, carryMaxW: bigint, mk: Mkt): [bigint, bigint, bigint] {
+  const [oiP, rP, oiR, rR] = dir === 0 ? [mk.oiL, mk.rL, mk.oiS, mk.rS] : [mk.oiS, mk.rS, mk.oiL, mk.rL];
+  const whole = wholeFunding(dir, oW < cap ? oW : cap, mk), extra = payerExtra(oiP, rP, whole);
+  const [, nW, nF] = netCarry(dir, oW, oF, dir === 0 ? 1 : 0, extra / FUND_DEN, extra % FUND_DEN);
+  const [fundK, , store] = fundSplit(nW, nF, whole, carryMaxW);
+  const lossy = (extra + (rR > oiR ? FUND_DEN : 0n)) / (FUND_DEN / 16n) >= fundK;
+  return [fundK, lossy ? 0n : fundK, store];
 }
 
 /** an arithmetic failure inside the program (mulDiv quotient overflow, checkedAdd64): the transaction fails */
@@ -232,14 +248,14 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
     const rem = ((m === "L2581IFT1" ? true : m === "L2581CMP1" ? maxAllowed > diff : maxAllowed >= diff) ? w(maxAllowed - diff) : 0n) * K_SCALE;
     const mfd = (m === "L2582IFF1" ? false : rem === 0n) ? 0n : pCap;
     const fundCap = (m === "L2583CMP1" ? mfd <= rem : mfd < rem) ? mfd : rem;
-    const [fundK, , carryStore] = fundSplit(oW, oF, wholeFunding(oDir, oW < fundCap ? oW : fundCap, mk), carryMaxW);
+    const [fundK, fundG, carryStore] = relayFunding(oDir, oW, oF, fundCap, carryMaxW, mk);
     const carryOut = (m === "L2585IFT1" ? true : active) ? carryStore : 0n;
     const fundSign = (m === "L2586IFF1" ? false : fundK === 0n) ? 0 : oDir;
     const need = (m === "L2592IFT1" ? true : m === "L2592CMP1" ? oW >= cW : oW > cW) ? w(oW - cW) : 0n;
     const owes = oW !== 0n || oF !== 0n;
     const nH = m === "L2594LOG2" ? (halved || !isEmpty) : (halved && !isEmpty);
     const near = nearU(oldP, target, holdCapP) || farTrack(nH, trackLim, oldP, target, maxAllowed, maxFull, holdCapP);
-    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundK));
+    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundG));
     if (hold) return { kind: "hold", target, dt, need, fundK, ...ew };
     const ref = coreRefusal(mk, cur, np, fundSign, fundK);
     if (ref) return { kind: "fail", why: "Core " + ref };

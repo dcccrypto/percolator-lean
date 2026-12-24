@@ -115,7 +115,7 @@ fn limit_7_rate_at_the_cap() {
     });
 }
 
-/// The first crank of the new relay cuts a carry of the old one to its own limit. That costs at most one price unit (10,000 K), once; at $58 nothing (test above).
+/// The first crank of the new relay cuts a carry of the old one to its own limit. That costs less than one price unit (10,000 K), once.
 #[test]
 fn upgrade_cuts_at_most_one_price_unit() {
     run("relay-units-upgrade-low", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
@@ -244,6 +244,164 @@ fn limit_9_a_reduced_side_on_a_relay_market() {
             println!("[relay-units] limit 9 {name}: longs {}, shorts {}, due {due}, moved {moved}, landed {}", (d[0] - k0[0]) * r as i64, d[1] - k0[1], fr.cfg_state(&sc.w).crank_count);
             sc.expect(&format!("{name}: at most what is due"), (k0[0] - d[0]) * r as i64 <= due, "");
             sc.expect_eq(&format!("{name}: (longs, shorts)"), ((d[0] - k0[0]) * r as i64, d[1] - k0[1]), want);
+        }
+    });
+}
+
+/// Raw basis and open interest of both sides, as a bankruptcy leaves them (state words injected): `rl` and `rs` paper units per 10 units of open interest.
+fn reduce(sc: &mut Scenario, fr: &FeedRelayStack, rl: u64, rs: u64) {
+    let mkt = sc.w.mkt(fr.market);
+    let mut a = sc.w.svm.get_account(&mkt).unwrap();
+    for (off, v) in [(MKT_OI_LONG, 10), (MKT_OI_SHORT, 10), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
+        a.data[off..off + 8].copy_from_slice(&(v * POS_SCALE).to_le_bytes());
+    }
+    sc.w.svm.set_account(mkt, a).unwrap();
+}
+
+/// Funding at `rate` with a cap of 5 bps: above 0 the longs pay (base rate), below 0 the shorts (stored premium).
+fn set_rate(sc: &mut Scenario, fr: &FeedRelayStack, rate: i64) {
+    let mkt = sc.w.mkt(fr.market);
+    let mut a = sc.w.svm.get_account(&mkt).unwrap();
+    a.data[344..352].copy_from_slice(&(rate.max(0) as u64 | (5 << 32)).to_le_bytes());
+    a.data[352..360].copy_from_slice(&((1i64 << 62) + rate.min(0)).to_le_bytes());
+    sc.w.svm.set_account(mkt, a).unwrap();
+    let mut c = sc.w.svm.get_account(&fr.cfg).unwrap();
+    c.data[304..312].copy_from_slice(&10_000u64.to_le_bytes()); // multBps: the premium counts once
+    sc.w.svm.set_account(fr.cfg, c).unwrap();
+}
+
+/// A quiet source, cranked every slot for `slots`. Returns what the payers pay, what the other side gets and what is due up to the last landing,
+/// in K units per unit of open interest, times the open interest `oi` (so that a side with raw basis `raw` has moved `raw` times its K).
+fn quiet(sc: &mut Scenario, fr: &mut FeedRelayStack, slots: u64, rate: i64) -> (i128, i128, i128, i128) {
+    let (m, price) = (fr.market, fr.mark(&sc.w));
+    let w = |sc: &Scenario, off| sc.w.mkt_u64(m, off) as i64 as i128;
+    let (kl, ks, last) = (w(sc, MKT_K_LONG), w(sc, MKT_K_SHORT), sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT));
+    for _ in 0..slots {
+        sc.w.warp(1);
+        fr.set_feed_price(&mut sc.w, price, 0);
+        fr.crank(&mut sc.w).unwrap();
+    }
+    let (rl, rs, oi) = (w(sc, MKT_RAW_BASIS_LONG), w(sc, MKT_RAW_BASIS_SHORT), w(sc, MKT_OI_LONG));
+    let due = price as i128 * rate.abs() as i128 * (sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT) - last) as i128 / DEN;
+    let (longs, shorts) = ((kl - w(sc, MKT_K_LONG)) * rl / POS_SCALE as i128, (w(sc, MKT_K_SHORT) - ks) * rs / POS_SCALE as i128);
+    let (pay, get) = if rate > 0 { (longs, shorts) } else { (-shorts, -longs) };
+    (pay, get, due * oi / POS_SCALE as i128, oi / POS_SCALE as i128)
+}
+
+/// Limit 9, sides that do not divide evenly (council repros: the previous relay charged 1.6 times what is due in the first row). With a quiet source the payers pay what is due
+/// (at most what the carry holds apart) and the other side gets at least 15/16 of it: the relay waits while Core's rounding would keep more. 7,200 slots.
+/// (price, rate: below 0 the shorts pay, long and short paper units per 10 units of open interest, paid and received per 10 units, carry x 7,200,000).
+#[test]
+fn limit_9_uneven_sides_pay_what_is_due() {
+    run("relay-limit-9-uneven", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        sc.w.auto_check = false;
+        for (price, rate, rl, rs, want) in [
+            (10_000u64, 100i64, 19u64, 10u64, (9_975i128, 9_450i128, 4_000_000u64)),
+            (10_000, -100, 10, 19, (9_975, 9_450, 4_000_000)),
+            (10_000, 300, 19, 10, (29_925, 28_350, 6_000_000)),
+            (30_000, 100, 19, 10, (29_925, 28_350, 6_000_000)),
+            (100_000, 100, 19, 10, (99_978, 98_040, 15_840_000)),
+            (1_000_000, 100, 19, 10, (999_989, 995_020, 7_920_000)),
+            (10_000, 100, 10, 11, (9_860, 9_570, 800_000)),
+            (10_000, -100, 11, 10, (9_860, 9_570, 800_000)),
+            (100_000, 300, 100, 190, (300_000, 285_000, 0)),
+            (100_000, 100, 100, 190, (99_600, 94_620, 8_000_000)),
+            (100_000, -100, 100, 190, (99_180, 95_700, 400_000)),
+            (1_000_000, 300, 1_000, 1_010, (3_000_000, 2_828_000, 0)),
+            (58_000_000, 300, 9_900, 9_990, (173_992_500, 168_381_450, 5_400_000_000)),
+            (58_000_000, 300, 10, 9_990, (173_995_830, 173_995_830, 3_002_400_000)),
+        ] {
+            let name = format!("${} rate {rate}, {rl}:{rs} on 10", price as f64 / 1e6);
+            let mut fr = relay_with(sc, price, 100, 300, &name);
+            set_rate(sc, &fr, rate);
+            reduce(sc, &fr, rl, rs);
+            let (pay, get, due, oi) = quiet(sc, &mut fr, 7_200, rate);
+            let c = fr.cfg_state(&sc.w);
+            println!("[relay-units] {name}: paid {pay}, received {get}, due {due}, landed {}, carry {} [{pay}, {get}, {}]", c.crank_count, c.fund_carry / DEN as u64, c.fund_carry);
+            // due is floored, the carry holds the rest
+            sc.expect(&format!("{name}: paid + carry = due"), (pay + oi * (c.fund_carry as i128 / DEN) - due).abs() <= oi, format!("{pay} + {} of {due}", c.fund_carry as i128 / DEN));
+            sc.expect(&format!("{name}: the other side gets at least 15/16"), get <= pay && get * 16 >= pay * 15, format!("{get} of {pay}"));
+            sc.expect_eq(&format!("{name}: (paid, received, carry)"), (pay, get, c.fund_carry), want);
+        }
+    });
+}
+
+/// The same after a bankruptcy made with ordinary instructions: a short goes bankrupt, the bad debt buffer takes its size over and the longs are left with 53 of 100.
+#[test]
+fn limit_9_a_real_bankruptcy() {
+    run("relay-limit-9-real", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        let mp = MarketParams { init_price: 10_000, funding_cfg: 100 | (5 << 32), max_oi: 10_000_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, max_staleness: 300, ..Default::default() };
+        let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
+        let m = fr.market;
+        let [short, long, other, keeper] = ["short", "long", "other", "keeper"].map(|n| sc.w.user(n, 10_000));
+        sc.w.deposit(short, 60).unwrap();
+        sc.w.deposit(long, 5_000).unwrap();
+        sc.w.deposit(other, 5_000).unwrap();
+        sc.w.fund_buffer(m, keeper, 1_000).unwrap();
+        sc.w.trade(m, long, short, TRADE_OPEN, 47_000 * POS_SCALE).unwrap();
+        sc.w.trade(m, long, other, TRADE_OPEN, 53_000 * POS_SCALE).unwrap();
+        for _ in 0..60 {
+            sc.w.warp(2);
+            fr.set_feed_price(&mut sc.w, 12_000, 0);
+            fr.crank(&mut sc.w).unwrap();
+        }
+        sc.w.liquidate(m, short, keeper, 0, 0).unwrap();
+        let w = |sc: &Scenario, off| sc.w.mkt_u64(m, off);
+        sc.expect_eq("(long paper units, open interest)", (w(sc, MKT_RAW_BASIS_LONG), w(sc, MKT_OI_LONG)), (100_000 * POS_SCALE, 53_000 * POS_SCALE));
+        for u in [long, other] { sc.w.refresh_leg(m, u, false).unwrap(); }
+        let before = [long, other].map(|u| sc.w.equity_in_core(u) as i64);
+        let (pay, get, due, oi) = quiet(sc, &mut fr, 7_200, 100);
+        for u in [long, other] { sc.w.refresh_leg(m, u, false).unwrap(); }
+        let moved = [long, other].map(|u| sc.w.equity_in_core(u) as i64);
+        println!("[relay-units] real bankruptcy: longs pay {} K, shorts get {} K, due {} K; quote units: {} and {}", pay / oi, get / oi, due / oi, before[0] - moved[0], moved[1] - before[1]);
+        sc.expect("the longs pay what is due", pay <= due + oi && pay + 2 * oi >= due, format!("{pay} of {due}"));
+        sc.expect("the shorts get at least 15/16 of it", get * 16 >= pay * 15 && get <= pay, format!("{get} of {pay}"));
+    });
+}
+
+/// Limits 7 and 9 below the cap: funding is still lost when what accrues between two cranks is more than one crank may charge, that is Core's cap for the gap in whole K units
+/// (on a reduced side in whole K units per paper unit). (price, rate, paper units per 10, paid, lost) in K units; 6 bp jumps, a crank every slot, 3,000 slots, cap 500.
+#[test]
+fn a_rate_below_the_cap_can_still_lose() {
+    run("relay-below-cap", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        sc.w.auto_check = false;
+        for (price, base, rl, all) in [(10_000u64, 250u64, 10u64, false), (28_000, 300, 10, false), (28_000, 250, 10, true), (100_000, 400, 10, true), (1_000_000, 450, 10, true), (1_000_000, 250, 1_000, false), (1_000_000, 250, 100, true), (58_000_000, 450, 10_000, true)] {
+            let name = format!("${} rate {base}, {rl} on 10", price as f64 / 1e6);
+            let mut fr = relay_with(sc, price, 100, 300, &name);
+            set_rate(sc, &fr, base as i64);
+            reduce(sc, &fr, rl, 10);
+            let (m, k0) = (fr.market, sc.w.mkt_u64(fr.market, MKT_K_SHORT) as i64);
+            for i in 1..=3_000u64 {
+                sc.w.warp(1);
+                fr.set_feed_price(&mut sc.w, if i % 2 == 1 { price + price * 6 / 10_000 } else { price }, price / 2_500);
+                fr.crank(&mut sc.w).unwrap();
+            }
+            let got = sc.w.mkt_u64(m, MKT_K_SHORT) as i64 - k0 + (fr.mark(&sc.w) as i64 - price as i64) * 10_000;
+            let (due, carry) = (price * base * 3_000 / DEN as u64, fr.cfg_state(&sc.w).fund_carry / DEN as u64);
+            println!("[relay-units] below the cap {name}: paid {got} of {due} K, carry {carry} K");
+            // the price itself moves by 6 bp during the run, so what is due is known to 0.1%
+            sc.expect(&format!("{name}: nothing lost = {all}"), (got as u64 + carry + due / 1_000 + 2 >= due) == all, format!("{got} + {carry} of {due}"));
+        }
+    });
+}
+
+/// Limits 6 and 7 at `maxMoveBps` 2: cranked every slot the largest step is 1 bp, so a source that moves by 1.4 to 2 bp uses all of it and costs funding, although it moves by less than 5 bp.
+#[test]
+fn limit_7_small_steps() {
+    run("relay-limit-7-steps", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        for (price, max_move, jump, want) in [(14_300u64, 2u64, 2u64, 503i128), (28_000, 2, 5, 771), (100_000, 2, 20, 936), (28_000, 2, 1, 999), (14_300, 5, 4, 1_000), (100_000, 5, 40, 997)] {
+            let name = format!("${} move {max_move} bp jump {jump} units", price as f64 / 1e6);
+            let mut fr = relay_with(sc, price, max_move, 300, &name);
+            let (m, k0, last) = (fr.market, sc.w.mkt_u64(fr.market, MKT_K_SHORT) as i64 as i128, sc.w.mkt_u64(fr.market, MKT_LAST_ORACLE_SLOT));
+            for i in 0..7_200u64 {
+                sc.w.warp(1);
+                fr.set_feed_price(&mut sc.w, if i % 4 < 2 { price + jump } else { price }, 0);
+                fr.crank(&mut sc.w).unwrap();
+            }
+            let got = sc.w.mkt_u64(m, MKT_K_SHORT) as i64 as i128 - k0 + (fr.mark(&sc.w) as i128 - price as i128) * 10_000;
+            let due = price as i128 * 500 * (sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT) - last) as i128 / DEN;
+            println!("[relay-units] {name}: paid {got} of {due} K, {} per mille", got * 1_000 / due);
+            sc.expect_eq(&format!("{name}: paid, per mille"), got * 1_000 / due, want);
         }
     });
 }

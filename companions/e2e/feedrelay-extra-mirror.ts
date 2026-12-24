@@ -8,7 +8,7 @@
  */
 import {
   mulDiv, mulDivCeil, ewmaBlend, netCarry, fundSplit, pricePlan, nearU, farTrack, gateRefuses, holdHzn, crankStep, coreRefusal, ArithFail,
-  wholeFunding, BPS, K_SCALE, unitsCeil, FUND_DEN, PREM_ZERO, HOLD_DIST_BPS, MASK, Cfg, Mkt, Outcome,
+  relayFunding, BPS, K_SCALE, unitsCeil, FUND_DEN, PREM_ZERO, HOLD_DIST_BPS, MASK, Cfg, Mkt, Outcome,
 } from "./feedrelay-crankmath-mirror.js";
 
 const w = (x: bigint) => ((x % (1n << 64n)) + (1n << 64n)) % (1n << 64n);
@@ -79,11 +79,11 @@ export function crankX(c: Cfg, mk: Mkt, rawP: bigint, conf: bigint, maxConfBps: 
     const np = crankStep(oldP, t2, rawMaxMove, cur, last, isEmpty);
     const diff = np >= oldP ? np - oldP : oldP - np, rem = (maxAllowed >= diff ? maxAllowed - diff : 0n) * K_SCALE;
     const mfd = rem === 0n ? 0n : pCap, fundCap = mfd < rem ? mfd : rem;
-    const [fundK, , carryStore] = fundSplit(oW, oF, wholeFunding(oDir, oW < fundCap ? oW : fundCap, mk), carryMaxW);
+    const [fundK, fundG, carryStore] = relayFunding(oDir, oW, oF, fundCap, carryMaxW, mk);
     const carryOut = active ? carryStore : 0n, fundSign = fundK === 0n ? 0 : oDir;
     const need = oW > cW ? oW - cW : 0n, owes = oW !== 0n || oF !== 0n;
     const near = nearU(oldP, target, holdCapP) || farTrack(halved && !isEmpty, trackLim, oldP, target, maxAllowed, maxFull, holdCapP);
-    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundK));
+    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundG));
     if (hold) return { kind: "hold", target, dt, need, fundK, ...ew };
     const ref = coreRefusal(mk, cur, np, fundSign, fundK);
     if (ref) return { kind: "fail", why: "Core " + ref };

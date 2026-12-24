@@ -195,3 +195,39 @@ fn limit_9_a_side_reduced_by_a_bankruptcy() {
         }
     });
 }
+
+/// Limit 9, sides that do not divide evenly: 19 paper units on 10 is a side cut to 10/19. The longs never pay more than what is due, nothing is charged while the shorts get nothing,
+/// and what Core's rounding keeps stays in the pool. K units per 10 units of open interest over 900 slots, rate at the cap: (price, long and short paper units per 10, crank spacing, longs pay, shorts get).
+#[test]
+fn limit_9_uneven_sides() {
+    run("limit-9-uneven", file!(), Expect::Pass, NEEDS, |sc| {
+        sc.w.auto_check = false;
+        for (price, rl, rs, every, pay, get) in [
+            (17_742, 19, 10, 5, 10_260, 9_000),
+            (17_742, 19, 10, 30, 10_260, 10_200),
+            (1_000_000, 19, 10, 1, 615_600, 612_000),
+            (17_742, 10, 19, 5, 10_800, 10_260),
+            (95_000, 19, 33, 1, 51_300, 29_700), (1_000_000, 1_000, 1_010, 1, 0, 0),
+            (1_000_000, 1_000, 1_010, 30, 600_000, 575_700),
+            (58_000_000, 19, 10, 1, 36_234_900, 36_234_000),
+            (58_000_000, 1_000, 1_010, 1, 36_000_000, 35_451_000),
+            (58_000_000, 9_990, 9_990, 1, 35_964_000, 35_964_000),
+        ] {
+            let k = market(sc, price, 100, pack(0, 0, 5, 0), 0);
+            set_premium(sc, &k, 500);
+            let mkt = sc.w.mkt(k.m);
+            let mut a = sc.w.svm.get_account(&mkt).unwrap();
+            for (off, v) in [(MKT_OI_LONG, 10), (MKT_OI_SHORT, 10), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
+                a.data[off..off + 8].copy_from_slice(&(v * POS_SCALE).to_le_bytes());
+            }
+            sc.w.svm.set_account(mkt, a).unwrap();
+            let k0 = [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(k.m, o) as i64);
+            for _ in 0..900 / every { sc.w.warp(every); crank(sc, &k); }
+            let d = [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(k.m, o) as i64);
+            let (p, g, due) = ((k0[0] - d[0]) * rl as i64, (d[1] - k0[1]) * rs as i64, (price * 500 * 900 * 10 / 7_200_000) as i64);
+            println!("limit 9 price {price}, {rl}:{rs} on 10, a crank every {every}: longs pay {p}, shorts get {g}, due {due}");
+            sc.expect_eq(&format!("price {price}, {rl}:{rs} on 10, a crank every {every}: longs pay, shorts get"), (p, g), (pay, get));
+            sc.expect("never more than what is due, and never charged for nothing", p <= due && (p == 0 || g > 0) && g <= p, format!("{p}, {g} of {due}"));
+        }
+    });
+}
