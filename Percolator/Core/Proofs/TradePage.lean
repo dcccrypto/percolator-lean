@@ -117,27 +117,23 @@ theorem shares_le (a owed : Nat) : ∀ gains : List Nat,
     simp only [List.map_cons, List.sum_cons, Nat.add_mul]
     exact Nat.add_le_add (Nat.div_mul_le_self _ _) (shares_le a owed xs)
 
-theorem share_sum (m : Rec.Market) (gains : List Nat) (le : gains.sum ≤ m.totalPosPnl.toNat) :
+theorem share_sum (m : Rec.Market) (gains : List Nat) (_le : gains.sum ≤ m.totalPosPnl.toNat) :
     (gains.map fun g => share m g m.totalPosPnl.toNat).sum ≤ funds m := by
   unfold share
-  split
-  · generalize m.totalPosPnl.toNat = owed at le ⊢
-    by_cases zero : owed = 0
-    · subst zero
-      simp only [Nat.mul_zero, Nat.div_zero, List.map_const', List.sum_replicate_nat, Nat.zero_le]
-    refine Nat.le_trans ?_ (Nat.min_le_left (funds m) owed)
-    refine Nat.le_of_mul_le_mul_right ?_ (Nat.pos_of_ne_zero zero)
-    refine Nat.le_trans (shares_le _ owed gains) ?_
-    rw [Nat.mul_comm (min _ _)]
-    exact Nat.mul_le_mul_right _ le
-  · rw [List.map_const']
-    simp
+  rw [List.map_const']
+  simp
 
 theorem sum_flat {α β : Type} (f : β → Nat) (g : α → List β) : ∀ l : List α,
     (l.map fun x => ((g x).map f).sum).sum = ((l.flatMap g).map f).sum
   | [] => rfl
   | x :: xs => by
     simp only [List.map_cons, List.sum_cons, List.flatMap_cons, List.map_append, List.sum_append_nat, sum_flat f g xs]
+
+/-- Unpaid gains open nothing. -/
+theorem credit_zero (c : Chain) (p : Pubkey) : credit c p = 0 := by
+  unfold credit share
+  rw [List.map_const']
+  simp
 
 /-- 19 needs no call: it holds in every DEX in which what is always true holds. -/
 theorem creditIsThere : CreditIsThere := by

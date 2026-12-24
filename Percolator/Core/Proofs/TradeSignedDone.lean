@@ -296,9 +296,7 @@ theorem units_read {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (is 
   rw [l0, s0] at units
   exact some (flat.mpr units.symm)
 
-theorem share_none (m : Rec.Market) (total : Nat) : share m 0 total = 0 := by
-  unfold share
-  simp
+theorem share_none (m : Rec.Market) (total : Nat) : share m 0 total = 0 := rfl
 
 /-! ### The calculation -/
 

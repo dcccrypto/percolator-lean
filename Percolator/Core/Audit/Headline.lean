@@ -17,13 +17,13 @@ what a loser cannot. Anybody may open a market; it is as good as the capital beh
    b) Unpaid gains count too: if my paid money and my unpaid gains in active markets with a young price cover all
       margins, a position can be taken over only while my free money, its lock and its own unpaid gain cover less
       than three fifths of its margin. (Proved in part, see **1b** below.)
-   c) A new position asks for the initial margins, nothing more: my money and my credit must cover them.
+   c) A new position asks for the initial margins, nothing more: my paid money must cover them (`credit` is 0).
    d) If every position is in an active market and every trader's paid money covers that trader's losses, anybody
       can turn every gain into cash, over all markets together (`EveryGainBecomesCash`).
    A gain is paid at once, and then counts like any money, if the market is active and (fields of the market):
        totalPosPnl <= realizedPool + min(insurance, (insurance + insFronted) * maxFrontBps / 10000 - insFronted)
    Otherwise NOTHING of my gain is paid now; it stays booked for me (`PortfolioText.GainsPaidOrKept`). Until it is
-   paid it counts as credit for opening, up to what its market can pay now, and never for a withdrawal.
+   paid it does not count for opening (`credit` is 0) and never for a withdrawal.
 2. ISOLATION. A market pays only out of its own money. When a loser cannot pay, its buffer pays; when that is empty,
    it winds down. A portfolio with no position in it is not touched.
 3. PERMISSIONLESS. Anybody can create a market, whatever markets exist already (`CreateMarket.Works`: the call succeeds
