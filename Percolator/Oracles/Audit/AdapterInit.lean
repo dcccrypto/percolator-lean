@@ -12,6 +12,13 @@ market picks the adapter's key first.
 
 The market is that one and no later one: the record keeps its address, its DEX and its number, and a crank refuses a
 market that differs in any of them, such as a new one made at the same address after this one is closed.
+
+Before using it, check the market's `maxMoveBps`, set when the market was created. A crank moves the mark by at most
+that share of it (half of it, if above 1, in the slot right after the last update), and waiting longer adds
+nothing. With open positions, a mark whose share rounds to 0 (`mark` times `maxMoveBps` below 10,000; the mark is in
+millionths) cannot be moved: the market goes stale and can only be wound down at that mark. So `maxMoveBps` must be
+large enough that 10,000 / `maxMoveBps` millionths is far below any price the token can fall to. With 100, 1% a crank,
+that is $0.0001.
 -/
 
 set_option autoImplicit false
