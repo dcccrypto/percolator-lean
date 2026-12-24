@@ -449,10 +449,11 @@ decreasing_by
   SolanaM.require (rc == 0) rc
 
 /-- Core Op 23 `TradeWithMatcher` `[dex, takerPfl = custPfl (W), taker = custPda (S), makerPfl(W), matcherProg, matcherCtx(W),
-    ixSysvar, +markets(W)]`. Core data = `[23] ++ 18 bytes per market` (from `orders`). -/
+    ixSysvar, +markets(W)]`. Core data = `[23] ++ 18 bytes per market` (from `orders`).
+    Twelve parameters (`crec` for the seeds): with more, lean-svm inlines the call and its spill check loses the account count. -/
 @[noinline] def cpiTwm (percProg dex custPfl custPda lpPfl matcherProg matcherCtx ixSysvar : AccountView)
     (orders : Ptr) (mkts : AccountView) (nMkts : UInt64)
-    (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+    (crec : AccountView) : SolanaM Unit := do
   SolanaM.require (nMkts >= 1 && nMkts <= 16) CErr.badParams
   let buf ← stackAlloc 2064
   let metas := buf + 40
@@ -477,7 +478,7 @@ decreasing_by
   appendMarketLoop mkts (metas + 112) (infos + 392) (data + 1) orders 0 nMkts
   let nAccs := 7 + nMkts
   writeInstruction buf (AccountView.keyPtr percProg) metas nAccs data (1 + 18 * nMkts)
-  let signersArr ← writeCustSeeds sbuf recKeyPtr bump
+  let signersArr ← writeCustSeeds sbuf (AccountView.keyPtr crec) (← loadU8 (AccountView.dataPtr crec) RecOff.bump)
   let rc ← sysInvokeSignedC buf infos nAccs signersArr 1
   SolanaM.require (rc == 0) rc
 
@@ -910,8 +911,7 @@ def handleTradeWithMatcher (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch
   requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch
   let mkts ← AccountView.nextCursor ixSysvar
-  cpiTwm percProg dex custPfl custPda lpPfl matcherProg matcherCtx ixSysvar (ix.ptr + 1) mkts (n - 11)
-    (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
+  cpiTwm percProg dex custPfl custPda lpPfl matcherProg matcherCtx ixSysvar (ix.ptr + 1) mkts (n - 11) crec
   log64 EVT_TWM 0 0 0 0
 
 /-- Op 4 (`SetMatcher`): name the matcher context that may trade for the custody portfolio, or clear it.
