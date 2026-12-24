@@ -18,7 +18,7 @@ Direct InsuranceModule
 goes to the creator once the market is final
 stays after announced releases:
 usable only from slot
-Residual (inherited from Toly's InsuranceModule delayed exits)
+Residual (inherited from the InsuranceModule delayed exits)
 created with allowFreeze 1: the issuer powers above
 created with allowFreeze 0: Core admits a quote mint with no freeze authority
 a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp
@@ -29,7 +29,7 @@ divided by the senior shares, after the settle of that request
 read them there, do not work them out from past losses and gains
 Exit refusals that move no value
 less than one InsuranceModule share's value plus 1 atom
-Core refuses to close a market that has a nonzero buffer
+Core closes a market only when its buffer is 0
 for a buffer of 1 atom
 If you miss that window the ticket expires (1080) and you keep the shares
 An amount of 0 is not one of those refusals
