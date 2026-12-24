@@ -10617,11 +10617,11 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(
     let carol = e.create_trader(200_000 * POS_SCALE, 50_000 * POS_SCALE);
     let dave  = e.create_trader(200_000 * POS_SCALE, 50_000 * POS_SCALE);
     e.trade(mkt2, &carol, &dave, 0, POS_SCALE); // 1.0 @ $100,000
+    set_premium(&mut e, &mkt2, -20_000); // fills 2% below the mark: shorts pay, more than the cap of 1% per 8 h
 
-    // 2a. maxFundDelta < remBudget:
-    //     dt = 720 (0.01 * 8h): maxFundDelta = floor(100_000e6 * 10_000 * 720 / (1e6 * 72_000)) = 10_000_000 ($10).
-    //     Feed moves $100,000 -> $100,100 (diff = $100, maxAllowed = $2,000, remBudget = $1,900).
-    //     rawF = $5,000 -> clamped to min($10, $1,900) = $10, sign = 1 (mark < feed => Shorts pay Longs $10)!
+    // 2a. The 8 h cap binds:
+    //     dt = 720 (0.01 * 8h): floor(100_000e6 * 10_000 * 720 / (1e6 * 72_000)) = 10_000_000 ($10). Half the largest step is $1,000.
+    //     Feed moves $100,000 -> $100,100: shorts pay longs $10 on top of the price move.
     let c0 = e.capital(&carol);
     let d0 = e.capital(&dave);
     clk.slot += 720; clk.unix_timestamp += 288; e.svm.set_sysvar(&clk); e.slot = clk.slot;
@@ -10641,10 +10641,8 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(
     assert_eq!(e.capital(&carol) - c0, 110 * POS_SCALE, "fundingCfg != 0 MUST clamp to maxFundDelta ($10): carol +$100 + $10 = +$110");
     assert_eq!(d0 - e.capital(&dave),  110 * POS_SCALE, "fundingCfg != 0 MUST clamp to maxFundDelta ($10): dave -$100 - $10 = -$110");
 
-    // 2b. remBudget < maxFundDelta:
-    //     dt = 72_000 (8h): maxFundDelta = $1,001.
-    //     Feed moves $100,100 -> $102,100 (diff = $2,000, maxAllowed = $2,002, remBudget = $2).
-    //     rawF = $5,005 -> clamped to min($1,001, $2) = $2, sign = 1 (Shorts pay Longs $2)!
+    // 2b. The Core clamp binds. dt = 72_000 (8h): the cap gives $1,001, the largest step is $2,002 for price and funding together.
+    //     Funding is served first: $1,001 (half the step), the mark moves by the remaining $1,001 towards $102,100.
     let c1 = e.capital(&carol);
     let d1 = e.capital(&dave);
     clk.slot += 72_000; clk.unix_timestamp += 28_800; e.svm.set_sysvar(&clk); e.slot = clk.slot;
@@ -10660,17 +10658,28 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(
     }, &e.payer, &[&e.payer]);
     e.refresh(mkt2, &dave);
     e.refresh(mkt2, &carol);
-    assert_eq!(read_u64(&e.svm, &mkt2, MKT_MARK_PRICE), 102_100 * POS_SCALE);
-    assert_eq!(e.capital(&carol) - c1, 2_002 * POS_SCALE, "fundingCfg != 0 MUST clamp to remBudget ($2): carol +$2,000 + $2 = +$2,002");
-    assert_eq!(d1 - e.capital(&dave),  2_002 * POS_SCALE, "fundingCfg != 0 MUST clamp to remBudget ($2): dave -$2,000 - $2 = -$2,002");
+    assert_eq!(read_u64(&e.svm, &mkt2, MKT_MARK_PRICE), 101_101 * POS_SCALE);
+    assert_eq!(e.capital(&carol) - c1, 2_002 * POS_SCALE, "price move + funding = the largest step: carol +$1,001 + $1,001");
+    assert_eq!(d1 - e.capital(&dave),  2_002 * POS_SCALE, "price move + funding = the largest step: dave -$1,001 - $1,001");
 
     e.check("t56-issue25-oracle-adapter-funding-gate-and-clamp");
-    println!("       [t56] Issue #25.1 PASSED: OracleAdapter gates funding on fundingCfg != 0 and clamps to min(remBudget, maxFundDelta)!");
+    println!("       [t56] Issue #25.1 PASSED: OracleAdapter gates funding on fundingCfg != 0 and clamps to the 8 h cap and to half the step!");
 }
 
-/// percolator-lean#406: funding must depend on the price and on time, not on how often somebody cranks.
-/// 5 bps per 8 h, the price rises a little every slot, 1_800 slots. Returns what the shorts paid and the longs got per unit, in K units.
-fn funding_406(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, drift: i64, every: u64) -> (i128, i128) {
+/// Core's trade premium of a market, as fills would leave it: `prem` in 1/1,000,000 of the mark, positive = fills above the mark (longs pay).
+fn set_premium(e: &mut BoringEnv, mkt: &Address, prem: i64) {
+    let mut acc = e.svm.get_account(mkt).unwrap();
+    acc.data[MKT_PREMIUM_EWMA..MKT_PREMIUM_EWMA + 8].copy_from_slice(&((PREM_ZERO as i64 + prem) as u64).to_le_bytes());
+    e.svm.set_account(*mkt, acc).unwrap();
+}
+
+/// A one-unit long and short on an adapter market with 100 bps per update.
+struct Funding412 { price: u64, prem: i64, cfg: u64, step: u64, slots: u64 }
+
+/// Cranks in the slots `when` picks (and in the last one) with the feed at `feed_at(slot)`.
+/// Returns (paid by the shorts, got by the longs, end mark): K units without the price move, minus = the longs pay.
+fn funding_run(elf: &[u8], oracle_adapter_elf: &[u8], t: &Funding412, feed_at: impl Fn(u64) -> u64, when: impl Fn(u64) -> bool) -> (i128, i128, u64) {
+    let price = t.price;
     let mut e = BoringEnv::new(elf);
     let adp_prog = Address::new_unique();
     e.svm.add_program(adp_prog, oracle_adapter_elf).expect("load oracle_adapter.so");
@@ -10696,7 +10705,7 @@ fn funding_406(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, drift: i64, ev
         &mut e.svm,
         ix_create_market_full(
             e.prog_id, e.dex, mkt, e.mint, orac_pda, e.admin.pubkey(),
-            price, 1000, 600, 50, 0, 100, 10_000_000 * POS_SCALE, 10, 9_000, 1, None, pack_funding_cfg(0, 0, 5, 0),
+            price, 1000, 600, 50, 0, 100, 10_000_000 * POS_SCALE, 10, 9_000, 1, None, t.cfg,
         ),
         &e.payer, &[&e.payer, &e.admin],
     );
@@ -10706,7 +10715,7 @@ fn funding_406(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, drift: i64, ev
     init[1] = bump;
     init[4..12].copy_from_slice(&9_000u64.to_le_bytes());
     init[12..20].copy_from_slice(&500u64.to_le_bytes());
-    init[20..28].copy_from_slice(&1u64.to_le_bytes()); // fundingBpsPerStep = 1
+    init[20..28].copy_from_slice(&t.step.to_le_bytes()); // fundingBpsPerStep
     send_ok(&mut e.svm, Instruction {
         program_id: adp_prog,
         accounts: vec![
@@ -10719,14 +10728,14 @@ fn funding_406(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, drift: i64, ev
     let alice = e.create_trader(2_000 * POS_SCALE, 1_000 * POS_SCALE);
     let bob = e.create_trader(2_000 * POS_SCALE, 1_000 * POS_SCALE);
     e.trade(mkt, &alice, &bob, 0, POS_SCALE);
+    set_premium(&mut e, &mkt, t.prem);
     let k = |e: &BoringEnv, off: usize| read_u64(&e.svm, &mkt, off) as i128;
     let (kl0, ks0, p0) = (k(&e, MKT_K_LONG), k(&e, MKT_K_SHORT), k(&e, MKT_MARK_PRICE));
-    for i in 1..=1_800 / every {
-        clk.slot += every;
-        clk.unix_timestamp += 1;
+    for i in (1..=t.slots).filter(|i| when(*i) || *i == t.slots) {
+        clk.slot = e.slot + i;
+        clk.unix_timestamp = 1_750_000_000 + i as i64 / 2;
         e.svm.set_sysvar(&clk);
-        e.slot = clk.slot;
-        write_feed(&mut e.svm, (price as i64 + drift * (i * every) as i64) as u64, clk.slot);
+        write_feed(&mut e.svm, feed_at(i), clk.slot);
         send_ok(&mut e.svm, Instruction {
             program_id: adp_prog,
             accounts: vec![
@@ -10737,26 +10746,115 @@ fn funding_406(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, drift: i64, ev
             data: vec![1],
         }, &e.payer, &[&e.payer]);
     }
-    let dp = (k(&e, MKT_MARK_PRICE) - p0) * 10_000;
+    e.slot = clk.slot;
+    let mark = k(&e, MKT_MARK_PRICE);
+    let dp = (mark - p0) * 10_000;
     e.refresh(mkt, &alice);
     e.refresh(mkt, &bob);
-    e.check("t406");
-    (ks0 - k(&e, MKT_K_SHORT) - dp, k(&e, MKT_K_LONG) - kl0 - dp)
+    e.check("t412");
+    (ks0 - k(&e, MKT_K_SHORT) - dp, k(&e, MKT_K_LONG) - kl0 - dp, mark as u64)
 }
 
+/// percolator-lean#406: funding depends on the price and on time, not on how often somebody cranks. 5 bps per 8 h, the price drifts, 1_800 slots.
 pub fn test_406_funding_does_not_depend_on_crank_spacing(elf: &[u8], oracle_adapter_elf: &[u8]) {
-    for (price, drift) in [(5_000_000u64, 10i64), (58_000_000, 58), (58_000_000, -58), (100_000_000, 100), (1_371_000_000, 1_000)] {
+    for (price, drift, prem) in [(5_000_000u64, 10i64, -900i64), (58_000_000, 58, -900), (58_000_000, -58, 900), (100_000_000, 100, 900), (1_371_000_000, 1_000, -900)] {
+        let t = Funding412 { price, prem, cfg: pack_funding_cfg(0, 0, 5, 0), step: 1, slots: 1_800 };
+        let feed = |i: u64| (price as i64 + drift * i as i64) as u64;
         let cap = price as i128 * 5 * 1_800 / 72_000;
-        let (one, got) = funding_406(elf, oracle_adapter_elf, price, drift, 1);
-        let (thirty, _) = funding_406(elf, oracle_adapter_elf, price, drift, 30);
+        let (one, got, _) = funding_run(elf, oracle_adapter_elf, &t, feed, |_| true);
+        let (thirty, _, _) = funding_run(elf, oracle_adapter_elf, &t, feed, |i| i % 30 == 0);
         println!("       [t406] price {price} drift {drift}: every slot {one} K, every 30 slots {thirty} K, cap {cap} K");
         assert_eq!(one, got, "one side pays what the other gets");
-        assert_eq!(one.signum(), drift.signum() as i128, "#406: funding is charged when cranked every slot");
+        assert_eq!(one.signum(), -prem.signum() as i128, "#406: funding is charged when cranked every slot");
         // At most 1 K unit per update, plus the drift: the slow crank charges on a mark up to 30 slots old.
         let path = drift.unsigned_abs() as i128 * 30 * 5 * 1_800 / 72_000 + 1;
         assert!((one - thirty).abs() <= 1_800 + path, "#406: every slot {one} K, every 30 slots {thirty} K");
         assert!(one.abs() * 100 > cap * 99, "#406: every slot pays the cap");
     }
+}
+
+/// percolator-lean#412: SOL at $58, the feed ticks 1 cent up and back every 150 slots, fills above the mark: the longs owe funding.
+/// Whoever cranks, and when, the longs pay the same amount. Before: an extra crank at an unchanged price erased the wait, and the last tick chose the payer.
+pub fn test_412_crank_timing_does_not_change_funding(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let (w, price) = (150u64, 58_000_000u64);
+    for (prem, step) in [(900i64, 1u64), (300, 1), (-900, 10_000), (0, 1)] {
+        let t = Funding412 { price, prem, cfg: pack_funding_cfg(0, 0, 5, 0), step, slots: 3_000 };
+        let up = |i: u64| (i / w) % 2 == 1;
+        let feed = |i: u64| if up(i) { price + 10_000 } else { price };
+        let owed = -(price as i128) * prem.signum() as i128 * (prem.unsigned_abs() as i128).min(500) * 3_000 / 7_200_000;
+        let plans: [(&str, &dyn Fn(u64) -> bool); 6] = [
+            ("at each feed change", &|i| i % w == 0),
+            ("+ one crank a slot before each change", &|i| i % w == 0 || i % w == w - 1),
+            ("only when the feed ticks up", &|i| i % w == 0 && up(i)),
+            ("up at its last slot, down at its first", &|i| (i % w == w - 1 && up(i)) || (i % w == 0 && !up(i))),
+            ("up at its first slot, down at its last", &|i| (i % w == 0 && up(i)) || (i % w == w - 1 && !up(i))),
+            ("every slot", &|_| true),
+        ];
+        for (name, when) in plans {
+            let (paid, got, _) = funding_run(elf, oracle_adapter_elf, &t, feed, when);
+            println!("       [t412] premium {prem:>4}, {name:<40}: shorts pay longs {paid} K, owed {owed} K");
+            assert_eq!(paid, got);
+            // 1 K unit per update, and 1 cent of mark on 5 bps: 0.02%.
+            assert!((paid - owed).abs() <= 3_000 + owed.abs() / 5_000, "#412: {name}: {paid} K, owed {owed} K");
+        }
+    }
+}
+
+/// #412: a crank that picks the moment the feed is far away cannot push the funding out of the update either: funding is served first.
+/// Also: base rate and deadband, the decay of the premium over a wait, a cap over half the step, and an adapter with funding off.
+pub fn test_412b_funding_before_the_price_step(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let price = 58_000_000u64;
+    let run = |prem: i64, cfg: u64, step: u64, slots: u64, to: u64, every: u64| funding_run(elf, oracle_adapter_elf,
+        &Funding412 { price, prem, cfg, step, slots }, |_| to, |i| i % every == 0);
+    let of = |rate: i128, dt: i128| price as i128 * rate * dt / 7_200_000;
+    // One crank after 7_200 slots, the feed 10% away: 5 bps per 8 h, longs owe 0.5 bps, the mark moves by the full 100 bps minus that.
+    let (paid, _, mark) = run(900, pack_funding_cfg(0, 0, 5, 0), 1, 7_200, price * 11 / 10, 7_200);
+    assert_eq!((paid, mark), (-of(500, 7_200), price + 580_000 - 2_900), "a saturated step still pays the wait");
+    let (paid, _, mark) = run(900, pack_funding_cfg(0, 0, 5, 0), 1, 7_200, price * 9 / 10, 7_200);
+    assert_eq!((paid, mark), (-of(500, 7_200), price - 580_000 + 2_900));
+    // The cap (1000 bps per 8 h for 7_200 slots = 100 bps) is more than half the step: half for funding, half for the price.
+    let (paid, _, mark) = run(-150_000, pack_funding_cfg(0, 0, 1_000, 0), 1, 7_200, price * 2, 7_200);
+    assert_eq!((paid, mark), (290_000 * 10_000, price + 290_000));
+    // Base rate 100, deadband 200: premium 0 -> longs pay 100; 350 -> 250; -350 -> shorts pay 50; -250 -> longs pay 50; -300 -> nobody pays.
+    for (prem, rate) in [(0i64, -100i128), (350, -250), (-350, 50), (-250, -50), (-300, 0)] {
+        let (paid, _, _) = run(prem, pack_funding_cfg(100, 200, 50, 0), 1, 7_200, price, 7_200);
+        assert_eq!(paid, rate.signum() * of(rate.abs(), 7_200), "premium {prem}");
+    }
+    // Decay over 1_000 slots: one crank after 500 slots pays the average 3/4, after 1_000 half, after 4_000 one eighth.
+    for (slots, part) in [(500u64, 300i128), (1_000, 200), (4_000, 50)] {
+        let (paid, _, _) = run(400, pack_funding_cfg(0, 0, 50, 1_000), 1, slots, price, slots);
+        assert_eq!(paid, -of(part, slots as i128), "decay, {slots} slots");
+    }
+    // Off: no adapter funding, or no market funding.
+    assert_eq!(run(900, pack_funding_cfg(0, 0, 5, 0), 0, 7_200, price + 10_000, 7_200).0, 0);
+    assert_eq!(run(900, 0, 1, 7_200, price + 10_000, 7_200).0, 0);
+}
+
+/// The edges: part of a price unit, a premium word that was never written, a wait longer than ten funding periods, an empty market.
+pub fn test_412c_funding_edges(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let price = 58_000_000u64;
+    let run = |prem: i64, max_8h: u16, slots: u64, to: u64| funding_run(elf, oracle_adapter_elf,
+        &Funding412 { price, prem, cfg: pack_funding_cfg(0, 0, max_8h, 0), step: 1, slots }, |_| to, |i| i == slots);
+    // One slot at 5 bps per 8 h is 4,027 K, less than one price unit: the saturated half step leaves a whole unit for it.
+    let (paid, _, mark) = run(900, 5, 1, price * 11 / 10);
+    assert_eq!((paid, mark), (-4_027, price + 290_000 - 1), "part of a unit takes a whole unit of room");
+    // Core writes the neutral premium at creation; a word of 0 means the same: nobody pays.
+    assert_eq!(run(-(PREM_ZERO as i64), 5, 7_200, price).0, 0, "premium word 0 is neutral");
+    // 20 periods at 1 bps: Core admits 10 of them, so the adapter charges 10 and the crank lands.
+    assert_eq!(run(900, 1, 1_440_000, price).0, -580_000_000, "a very long wait");
+    // An empty market with a base rate still takes the feed price at once.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, 5, 200, 0);
+    let mut acc = e.svm.get_account(&mkt).unwrap();
+    acc.data[MKT_FUNDING_CFG..MKT_FUNDING_CFG + 8].copy_from_slice(&pack_funding_cfg(500, 0, 5, 0).to_le_bytes());
+    e.svm.set_account(mkt, acc).unwrap();
+    let adp = crank.accounts[0].pubkey;
+    let mut acc = e.svm.get_account(&adp).unwrap();
+    acc.data[ADP_FUNDING_BPS_PER_STEP..ADP_FUNDING_BPS_PER_STEP + 8].copy_from_slice(&1u64.to_le_bytes());
+    e.svm.set_account(adp, acc).unwrap();
+    e.advance_slot(100);
+    feed_405(&mut e, &feed, price * 2);
+    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "an empty market follows the feed");
 }
 
 /// #405: a market on oracle_adapter with a custom feed, one long and one short open. Returns (env, market, crank(feed price) -> result).
@@ -20253,6 +20351,9 @@ mod tests {
     #[test] fn boring_empty_market_survives_dust_405() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_empty_market_survives_dust_405(&e, &adp); }
     #[test] fn boring_405d_refused_at_one_price_only() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405d_refused_at_one_price_only(&e, &adp); }
     #[test] fn boring_406_funding_does_not_depend_on_crank_spacing() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_406_funding_does_not_depend_on_crank_spacing(&e, &adp); }
+    #[test] fn boring_412_crank_timing_does_not_change_funding() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412_crank_timing_does_not_change_funding(&e, &adp); }
+    #[test] fn boring_412b_funding_before_the_price_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412b_funding_before_the_price_step(&e, &adp); }
+    #[test] fn boring_412c_funding_edges() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412c_funding_edges(&e, &adp); }
     #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }
     #[test] fn boring_57_issue25_clear_dead_leg_blocks_selective_bankruptcy() { let e = load_elf("percolator.so"); test_57_issue25_clear_dead_leg_blocks_selective_bankruptcy(&e); }
     #[test] fn boring_58_issue30_oracle_amm_rejects_attacker_portfolio_op22() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); let oamm = load_elf("oracle_amm_matcher.so"); test_58_issue30_oracle_amm_rejects_attacker_portfolio_op22(&e, &adp, &oamm); }
