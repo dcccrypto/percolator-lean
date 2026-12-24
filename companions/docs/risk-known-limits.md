@@ -26,7 +26,8 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    - **After a jump nobody can open for a while**, in either direction: until the mark has almost arrived: it takes 81 cranks for 5 %, 437 for 30 %
      (rows `LAG`). It ends by itself.
    - **A position made in Core and closed into the pool counts as an opening**, also when the order is reduce-only. While the gate is shut it can only
-     be closed against another trader (rows `ROUTE`). What was opened with the pool closes in every state of the source (rows `CLOSES`).
+     be closed against another trader (rows `ROUTE`). For what was opened with the pool the gate asks nothing when it closes, in every state of the source (rows
+     `CLOSES`). The pool must still be able to take the position over: point 9.
    - **OPEN: the source is late too, and the gate only compares with the last price on chain.** Who watches the exchange opens before the next post and keeps
      the difference less 0.30 %. How often we post decides what the gate is worth. A model of one week without a large jump (BTC, ETH, SOL; a bot that
      never misses, half the pool per order, a crank every 5 s; `tools/open-gate-model/early.py`), loss of the pool in 7 days:
@@ -51,7 +52,7 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      | SOL with four times its moves | 50 % | 87 % | 506 %, 1,058 % |
 
      (More than 100 % means a pool that is filled up again.) What bounds a single loss is the cap on open interest, which follows the depth of the token's own pools.
-     The devnet launch of such tokens was decided on 24 Dec 2026 for test money. None of this is accepted for mainnet.
+     Accepted by the owner on 24 Dec 2026 for the devnet launch: test money, with a warning in the app. Never for mainnet.
      An order priced by a later post would end all of this (`docs/open-gate-later-price.md`) and does not exist.
    - **At the edge of the band the pool is a little down.** It pays Core's fee of 0.10 % itself. An order at a gap of 15 bps costs the trader 1.50 on $1,000 and
      the pool 0.50 (rows `SMALL`). Nobody wins by it.
@@ -59,8 +60,9 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    - **A market without positions** may rest up to 0.25 % from the source without a crank. With a spread of 0.2 % a first order can then be refused
      until somebody cranks; the crank may stand in the same transaction (rows `EMPTY`).
    - **A pool with a very small spread is often shut**: the band is the spread. With a spread of 0 the mark must equal the source (rows `EDGE`).
-   - **A market whose price does not come from FeedRelay gets no openings through the pool**, for example one on an OracleAdapter (ETH/BTC) or on
-     its maker's own key: there is nothing to compare with (rows `SRC`).
+   - **A market whose price does not come from an account in FeedRelay's form gets no openings through the pool**, for example one on an OracleAdapter (ETH/BTC) or on
+     its maker's own key: there is nothing to compare with (rows `SRC`). The controller does not ask which program wrote that account. Somebody can make a market in Core
+     with a relay program of his own; then the gate compares with his own price. Such a market is not from our Launcher.
    - Users who trade with each other directly in Core are not checked.
 
    **The controller that ran on devnet from 24 Dec 2026 (`b431e494`) is from before the gate.** Point 2 was accepted for it on 24 Dec: 11 to 24 % of the
@@ -103,6 +105,17 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    on a pool of 20,000: 201 contracts, 40 in fees and 4,020 of his own money locked; then openings are refused (1024). Closing is not affected, and the room is back when he closes or
    when the pool gets more money.
 7. **The first unpaid loss ends a market whose buffer is empty** (Core's rule). In a new market a stranger can make such a loss on purpose for some cents. Then nobody can open
-   there, and everybody closes in the wind-down. A first deposit into the insurance pool, in the same step as the launch, prevents it: a buffer of 1 was enough in the test.
+   there, and everybody closes in the wind-down. A deposit into the insurance pool at the launch makes it dearer, not impossible: the loss must be larger than the buffer. Against a
+   buffer of 1 it took a position of 250 between two wallets of one person and a fall of just over 20 %, and cost him nothing; against a buffer of 100 the market stayed open.
 8. **The mark of "verified" can be lost for a while** when a Pyth feed is quiet for some minutes or jumps by 15 %. Anybody may remove it then, and anybody may set it again once the price is
    fresh. No money moves.
+
+## After a large rise a winner may not get out at once
+
+9. **The pool must have the margin to take a position over.** While other holders are on the other side, the close of a winner makes the pool's own position larger, and Core asks for
+   its initial margin at the new price. The size limits prepare for a move of the pad (20 % in our launch terms), not for more. Measured, pool of 10,000, one holder long
+   8,000 and one short 4,000 from 1: at 2 the long closes all; at 3 "close all" is refused (107), in pieces 7,520 of 8,000 go; at 3.4 only 4,760, and 3,240 contracts worth 11,016 stay
+   open. If the price comes back, that gain is gone. It ends when the pool gets money, when somebody takes the other side in Core, or in a wind-down, which cannot be started while
+   the price is fresh. **A token that triples within minutes is not rare.**
+10. **Somebody with a cent in the insurance pool can keep the highest leverage of new orders one step down** (4x to 3x in the test), by taking out a single share again and again:
+   the controller reads every fall of the buffer as an unpaid loss (`noteBadDebt`). Closing is not affected and no money moves.

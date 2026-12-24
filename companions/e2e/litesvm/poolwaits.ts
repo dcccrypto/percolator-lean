@@ -77,9 +77,17 @@ const split = (f: bigint) => ({ p: (f * 3000n) / 10_000n, b: (f * 2000n) / 10_00
   W.wait(1499); W.refused("PW9.not-one-slot-early", x.take(x.shares()), [x.k], null); W.wait(1); const had = W.balance(x.tok); W.must(x.take(x.shares()), [x.k]);
   check("PW9.after-the-wait-he-has-his-money", W.balance(x.tok) - had >= 100n * U - 2000n, usd(W.balance(x.tok) - had));
 }
-{ // the smallest holder counts
-  W.post(A, P); const l = W.live(A, 1), x = W.stake(l, 1001n); check("PW7.one-share", x.shares() === 1n && total(l) === 1001n);
-  const f = fees(l), r = pay(l); check("PW7.one-share-is-a-holder", r.buffer === split(f).b, usd(r.buffer));
+{ // a stranger puts the smallest deposit in first: he does not switch the payouts on, and the next holder is not diluted
+  W.post(A, P); const l = W.live(A, 1), a = W.owner(10_000n * U), b = W.owner(10_000n * U), x = W.stake(l, 1001n); check("PW7.one-share", x.shares() === 1n && total(l) === 1001n);
+  const f = fees(l, a, b), r = pay(l); check("PW7.a-cent-is-no-pool", r.buffer === 0n && r.protocol === split(f).p + split(f).b, usd(r.buffer));
+  W.stake(l, LC.MIN_POOL_SHARES - 1002n); const f1 = fees(l, a, b), r1 = pay(l); check("PW7.one-below", total(l) === LC.MIN_POOL_SHARES - 1n && r1.buffer === 0n && r1.protocol === split(f1).p + split(f1).b, `${total(l)} shares`);
+  W.stake(l, 1n); const f2 = fees(l, a, b), r2 = pay(l); check("PW7.at-the-line", total(l) === LC.MIN_POOL_SHARES && r2.buffer === split(f2).b, `${total(l)} shares`);
+}
+{ // one holder leaves while fees come in: what he may not take goes to those who stay, here a deposit of $1 that never leaves (docs/launcher-known-limits.md, 8)
+  W.post(A, P); const l = W.live(A, 1), a = W.owner(10_000n * U), b = W.owner(10_000n * U), seed = W.stake(l, U), x = W.stake(l, 100n * U), n = x.shares();
+  W.wait(151); W.must(x.ask(n), [x.k]); W.post(A, P); W.price(l, P); const f = fees(l, a, b); pay(l); W.wait(1500); const had = W.balance(x.tok); W.must(x.take(n), [x.k]);
+  const his = W.balance(x.tok) - had, left = buffer(l), seeds = (left * seed.shares()) / total(l);
+  check("PW7.who-asked-earns-nothing-more", his <= 100n * U && his >= 100n * U - 2n, usd(his)); check("PW7.the-rest-has-an-owner", left === U + split(f).b + (100n * U - his) && left - seeds <= left / 900n, `${usd(left)}, of the seed ${usd(seeds)}`);
 }
 { // a pool that a loss has emptied still has holders: fees fill it again
   W.post(A, P); const l = W.live(A, 1); W.stake(l, 10n * U); const f = fees(l); W.setMarket(l.market.publicKey, { buffer: 0n }); const r = pay(l); check("PW7.an-emptied-pool-is-paid", r.buffer === split(f).b, usd(r.buffer));
