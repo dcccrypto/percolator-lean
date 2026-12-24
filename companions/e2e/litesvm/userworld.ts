@@ -46,12 +46,12 @@ export class UserWorld extends LauncherWorld {
   }
   rent(n: number) { return Number(this.svm.minimumBalanceForRentExemption(BigInt(n))); }
   /** the whole creator path: launch, relay, buffer pool, first price, the creator's own pool with `money` in it */
-  userMarket(feed: PublicKey, money: bigint, terms: Partial<LC.LaunchParams> = {}): User {
+  userMarket(feed: PublicKey, money: bigint, terms: Partial<LC.LaunchParams> = {}, dials: Partial<rc.Dials> = {}): User {
     const l = this.launched(feed, terms), C = l.creator, m = l.market.publicKey;
     this.must([this.oracleIx(l, this.relayOpts()), this.poolIx(l)], [l.oracleCfg]); this.wait(1); this.must(this.crankIx(this.relayOf(l)));
     const rcfg = rc.deriveRiskCfg(this.rc, m, C.publicKey)[0], [rcPda, bump] = rc.deriveRcPda(this.rc, rcfg), lp = Keypair.generate();
     this.must([...rc.prepareCfgIxs(this.rc, { market: m, creator: C.publicKey, payer: C.publicKey, lamports: this.rent(rc.RC_CFG_SIZE) }), core.createProgramAccount({ payer: C.publicKey, account: lp.publicKey, programId: this.core, space: PORTFOLIO_SIZE, lamports: this.rent(PORTFOLIO_SIZE) }),
-      rc.initRisk(this.rc, { cfg: rcfg, payer: C.publicKey, percolator: this.core, dex: this.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: this.dials(C.publicKey), launcherRecord: l.record.publicKey })], [C, lp]);
+      rc.initRisk(this.rc, { cfg: rcfg, payer: C.publicKey, percolator: this.core, dex: this.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: this.dials(C.publicKey, dials), launcherRecord: l.record.publicKey })], [C, lp]);
     this.portfolios.push(lp.publicKey); this.must(this.payIx(6, lp.publicKey, C.publicKey, this.token(C.publicKey, money), money), [C]);
     return { l, feed, rcfg, rcPda, lp: lp.publicKey, id: core.parseMarket(this.data(m)).marketId };
   }

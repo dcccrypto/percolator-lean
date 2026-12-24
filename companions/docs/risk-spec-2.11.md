@@ -33,16 +33,22 @@ counterparty.
 **User markets: a check of the feed before every order that can open.** A market with Core's `maxMoveBps` 90 is a market of a user on a pusher
 feed (`FeedRelay` source type 4 makes sure that the two always go together, and Core never lets the number change). In such a market:
 - Op 9 `FeedCheck` `[cfg(W), market, relay cfg, feed]`, sent by anybody, looks at the feed: it is the one that the market's relay is bound to
-  (else 1033), the relay is not halted, the price that the pushers agree on is there and at most 100 slots old, and the mark is within 2 % of it
+  (else 1033), the relay is not halted, the price that the pushers agree on is there and at most 100 slots old, and the mark is within 0.3 % of it
   (else 1034). Then it leaves a ticket in the cfg: this slot and the feed's `capUsd`.
 - `Trade` needs the ticket of this slot, and afterwards the open interest of each side at the mark must be inside the cap (else 1034). One ticket
   is good for one Trade. A `Crank` in between uses it up.
 - A close that the holder's record covers needs no ticket: with no price, in a pause and in a halt he can still go. A close of contracts that
   were opened outside the pool counts as an opening for the pool, and needs one.
-- The 2 % are against the pushers' price before the limit, not after it. In a crash the limited price and the mark go down together for
+- The distance is against the pushers' price before the limit, not after it. In a crash the limited price and the mark go down together for
   minutes, and an order that is let in on that would be a free bet against the pool.
-- What stays open: after the check the mark can still move by one step in the same slot (90 bps), so an order can be up to about 2.9 % from the
-  pushers' price; that price can itself be 100 slots old; and users who trade with each other directly in Core are not checked.
+- Why as little as 0.3 % (`FEED_GAP_DIV`): after a jump the mark walks to the new price, and an order that is let in on the last stretch wins what is
+  left of it. With 2 % this was 1.7 % of the order at each jump of 3 %. 0.3 % is what a round trip costs with the lowest usual dials (spread 0.2 %,
+  fee 0.1 %), and nothing is left (`usermarket.ts`, rows J1).
+- **What stays open: the pushers' price is itself late.** It is an average over 15 to 30 s and up to 100 slots old. Who watches the pools himself opens
+  before it moves and keeps the jump less his costs: 2.7 % of the order at a jump of 3 % with a spread of 0.2 %, 1.9 % with a spread of 1 %, nothing with 3 %
+  (rows J2). The cap limits it each time, not how often. A pool in a market of a volatile token needs a wide spread and a small cap; an order that is
+  priced by a post made after it would end it, and does not exist yet.
+- After the check the mark can still move by one step in the same slot (90 bps). Users who trade with each other directly in Core are not checked.
 The ticket sits in `lastTarget`, which is for display only and is written again by the next Trade or Crank.
 
 **Tests.** `e2e/rw/usermarket.ts` (user markets, on the real programs of the whole stack; mutants `um_*` in `e2e/rw/mutants.tsv`), and `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.

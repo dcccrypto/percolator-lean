@@ -12,9 +12,9 @@ open Percolator Companions.RiskController
 
 /-! ### FeedCheck -/
 
-/-- **What a ticket stands for.** A quorum price that is there and at most 100 slots old, and a mark within 2 % of it, on both sides. -/
+/-- **What a ticket stands for.** A quorum price that is there and at most 100 slots old, and a mark within 1/333 of it, on both sides. -/
 theorem feedNumbers_ok {raw pub now mark cap : UInt64} {s t : SvmState} (h : feedNumbers raw pub now mark cap s = .ok () t) :
-    0 < raw.toNat ∧ pub.toNat ≤ now.toNat ∧ now.toNat ≤ pub.toNat + 100 ∧ 49 * raw.toNat ≤ 50 * mark.toNat ∧ 50 * mark.toNat ≤ 51 * raw.toNat ∧
+    0 < raw.toNat ∧ pub.toNat ≤ now.toNat ∧ now.toNat ≤ pub.toNat + 100 ∧ 332 * raw.toNat ≤ 333 * mark.toNat ∧ 333 * mark.toNat ≤ 334 * raw.toNat ∧
       now.toNat < 2 ^ 37 ∧ cap.toNat ≤ 100000000000000 := by
   unfold feedNumbers at h
   obtain ⟨h1, h⟩ := SvmPeel.bind_require_ok h
@@ -34,7 +34,7 @@ theorem feedNumbers_ok {raw pub now mark cap : UInt64} {s t : SvmState} (h : fee
   have eA : FEED_AGE.toNat = 100 := by decide
   have eS : TICKET_SLOT_MAX.toNat = 2 ^ 37 - 1 := by decide
   have eC : PushFeed.CAP_MAX.toNat = 100000000000000 := by decide
-  have e50 : (raw / 50).toNat = raw.toNat / 50 := by rw [UInt64.toNat_div]; rfl
+  have e50 : (raw / FEED_GAP_DIV).toNat = raw.toNat / 333 := by rw [UInt64.toNat_div]; rfl
   rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h3), eA] at h4
   rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [e50]; omega)), e50] at h5
   rw [UInt64.toNat_add, e50, Nat.mod_eq_of_lt (by omega)] at h6

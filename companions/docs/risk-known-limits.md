@@ -23,8 +23,9 @@ so after a jump it is behind the source until enough cranks have landed.
    the week had no large jump.
 
    **Not so in markets of users on a pusher feed** (Core's `maxMoveBps` 90). There every order that can open needs a check in the same slot that
-   the mark is within 2 % of the pushers' price and that this price is at most 100 slots old (`docs/risk-spec-2.11.md`, "User markets"). The most
-   that is left is about 2.9 % and what the price did in those 100 slots. Point 1 is the same there, and a crash takes longer to reach the mark.
+   the mark is within 0.3 % of the pushers' price and that this price is at most 100 slots old (`docs/risk-spec-2.11.md`, "User markets"). That price
+   is an average and late itself: who sees the pools first still wins most of a jump (measured: 2.7 % of the order at a jump of 3 %, spread 0.2 %).
+   Point 1 is the same there, and a crash takes longer to reach the mark.
 
 ## The pool's money can be locked
 

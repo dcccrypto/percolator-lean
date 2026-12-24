@@ -112,7 +112,7 @@ namespace RErr
   def lpLock         : UInt64 := 1035 -- a fill (or a higher stress band) that the LP cannot margin on its worst side
   def recordsOpen    : UInt64 := 1036 -- LpWithdraw or a lower stress band while holders have records on an ACTIVE market
   def feedProof      : UInt64 := 1033 -- FeedCheck: not a user market, or not this market's relay account and feed
-  def feedGate       : UInt64 := 1034 -- user market: feed halted, older than 100 slots or more than 2 % from the mark; or a fill that needs a ticket has
+  def feedGate       : UInt64 := 1034 -- user market: feed halted, older than 100 slots or more than 0.3 % from the mark; or a fill that needs a ticket has
                                       --  none, or leaves more open interest than the feed's cap
   def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
@@ -1720,21 +1720,24 @@ def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) == 0
     The mark follows the feed's LIMITED price, so after a jump it is far from the true price for minutes. Whoever opens then takes the
     difference from the LP. So in a market with `maxMoveBps = 90` (Core never changes it; FeedRelay gives a PushFeed source to exactly
     these markets) every fill that is not a covered exit needs a ticket of this slot from FeedCheck (Op 9): the quorum price is at most
-    100 slots old and the mark within 2 % of it. And after the fill the open interest is worth no more than the feed's `capUsd`.
+    100 slots old and the mark within 0.3 % of it (`FEED_GAP_DIV`). And after the fill the open interest is worth no more than the feed's `capUsd`.
     A covered exit needs none of it. -/
 def USER_MOVE_BPS : UInt64 := 90
 def FEED_AGE      : UInt64 := 100
 def TICKET_SLOT_MAX : UInt64 := 0x1FFFFFFFFF -- 2^37 - 1
+/-- The mark may be 1/333 (0.3 %) from the quorum price when somebody opens. Not more than a round trip costs with the usual dials: the rest of a jump
+    that the mark has yet to walk is certain money for whoever is let in, and the pool pays it, jump after jump. -/
+def FEED_GAP_DIV  : UInt64 := 333
 def TICKET_USD    : UInt64 := 0x7FFFFFF      -- 2^27 - 1, above `PushFeed.CAP_MAX` in dollars
 
-/-- The quorum price (before the limit) is there and at most 100 slots old, the mark is within 2 % of it, and the ticket can hold the numbers.
+/-- The quorum price (before the limit) is there and at most 100 slots old, the mark is within one `FEED_GAP_DIV`-th of it, and the ticket can hold the numbers.
     (One comparison at a time: the certifier does not follow a longer condition here.) -/
 @[noinline] def feedNumbers (raw pub now mark cap : UInt64) : SolanaM Unit := do
   SolanaM.require (raw != 0) RErr.feedGate
   SolanaM.require (raw <= MAX_PRICE) RErr.feedGate
   SolanaM.require (pub <= now) RErr.feedGate
   SolanaM.require (now - pub <= FEED_AGE) RErr.feedGate
-  let d := raw / 50
+  let d := raw / FEED_GAP_DIV
   SolanaM.require (raw - d <= mark) RErr.feedGate
   SolanaM.require (mark <= raw + d) RErr.feedGate
   SolanaM.require (now <= TICKET_SLOT_MAX) RErr.feedGate

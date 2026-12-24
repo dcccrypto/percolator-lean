@@ -22,7 +22,7 @@ const eq = (id: string, a: unknown, b: unknown) => check(id, a === b, `${a}, wan
 const section = (name: string, f: () => void) => { if (ONLY.length && !ONLY.includes(name)) return; try { f(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 900)); } };
 const CAP = 20_000n * U, ONE = U;
 /** a market at $1 with a pool of `money` and a feed with `cap` */
-const start = (money = 50_000n * U, cap = CAP, terms = {}): { W: UserWorld; u: User } => { const W = new UserWorld(), f = W.newFeed(cap); W.all(f, ONE); const u = W.userMarket(f, money, terms); W.wait(1); return { W, u }; };
+const start = (money = 50_000n * U, cap = CAP, terms = {}, dials = {}): { W: UserWorld; u: User } => { const W = new UserWorld(), f = W.newFeed(cap); W.all(f, ONE); const u = W.userMarket(f, money, terms, dials); W.wait(1); return { W, u }; };
 const settle = (W: UserWorld, u: User, o: any) => { W.must(W.refreshIx(o)); return W.equity(o); };
 const lpEquity = (W: UserWorld, u: User) => { const o: any = { pfl: u.lp }; if (W.marketsOf(u.lp).length) W.must(W.refreshIx(o)); return W.equity(o); };
 
@@ -145,6 +145,27 @@ section("halt", () => {
   W.refused("H1.the-creator-cannot-halt", W.haltIx(cfg, true, u.l.creator.publicKey), [u.l.creator], F.notGuardian); W.must(W.haltIx(cfg, true, W.registrar.publicKey), [W.registrar]); no("H2.no-opening", W.open(u, a, true, U), E.feedGate);
   { const s = W.crankUser(u); eq("H2.no-crank", s.code, F.halted); } ok("H3.closing-works", W.close(u, a)); W.must(W.haltIx(cfg, false, W.registrar.publicKey), [W.registrar]); ok("H4.open-again", W.open(u, a, true, U)); check("H5.money", W.conserved());
 });
+section("jumps", () => {
+  // The price jumps by `j` thousandths and stays, ten times. Somebody opens as soon as he is let in, always towards the new price, and leaves when the
+  // mark is there. J1: he acts on what the pushers have posted. The gate must leave him nothing: the pool would pay him jump after jump.
+  const play = (j: bigint, lag: number, spread: bigint) => {
+    const { W, u } = start(50_000n * U, CAP, {}, { spreadBps: spread }), a = W.owner(5000n * U), size = 1000n * U; let p = ONE, let_in = 0; const e0 = W.equity(a);
+    for (let k = 0; k < 10; k++) {
+      const up = k % 2 === 0, from = p; p = up ? (p * (1000n + j)) / 1000n : (p * 1000n) / (1000n + j); let inside = false;
+      // `lag` slots in which the pushers' average walks from the old price to the new one; with a lag he knows the new price at slot 0
+      const seen = (t: number) => (t >= lag ? p : from + ((p - from) * BigInt(t)) / BigInt(lag)), post = (t: number) => { const x = seen(t); W.all(u.feed, x); W.crankUser(u); };
+      if (!lag) { W.wait(5); post(0); }
+      for (let t = 0; t < 400 && W.mark(u) !== p; t += 5) { if (!inside && W.open(u, a, up, size).ok) { inside = true; let_in++; } W.wait(5); post(t + 5); }
+      if (inside) W.must(W.orderIx(u, a, !up, rc.U64_MAX, true), [a.kp]); W.run(u, 300, () => [p, p, p], 25);
+    }
+    check(`J.${j}-${lag}-${spread}.money`, W.conserved()); return { made: W.equity(a) - e0, let_in, size };
+  };
+  const say = (n: string, r: { made: bigint; let_in: number; size: bigint }) => { console.log(`${n}: let in ${r.let_in} of 10, made ${Number(r.made) / 1e6}, ${(Number(r.made * 1000n / r.size) / 100 * (r.let_in ? 10 / r.let_in : 0)).toFixed(2)} % of the order a time`); return r; };
+  for (const j of [5n, 10n, 30n, 60n]) { const r = say(`JUMP ${Number(j) / 10} %, posted at once`, play(j, 0, 20n)); check(`J1.nothing-to-win-after-a-jump-of-${j}-thousandths`, r.made <= 0n, `made ${r.made}`); }
+  // J2: what no gate on the posted price can stop. The pushers post an average of about 25 s, and he watches the pools himself. Recorded, not refused.
+  for (const [j, s] of [[10n, 20n], [30n, 20n], [30n, 100n], [30n, 300n], [60n, 300n]]) { const r = say(`JUMP ${Number(j) / 10} %, known 25 s before the pushers, spread ${Number(s) / 100} %`, play(j, 62, s)); check(`J2.at-most-the-jump-${j}-${s}`, r.made <= (r.size * 10n * j) / 1000n, `made ${r.made}`); }
+});
+
 // the client's own exit and trade builders (async: they read accounts)
 async function clientBuilders() {
   const { W, u } = start(), a = W.owner(5000n * U), b = W.owner(5000n * U), feedProof = { relayCfg: u.l.oracleCfg.publicKey, feed: u.feed };
@@ -154,11 +175,11 @@ async function clientBuilders() {
   const exit = (o: Owner) => buildExit(conn, { ...keys, holderPortfolio: o.pfl, holderOwner: o.kp.publicKey });
   let threw = ""; try { await trade(a, true, U, { feedProof: undefined }); } catch (e: any) { threw = e.message; } check("X1.an-order-without-the-price-accounts-is-not-built", /feedProof/.test(threw), threw);
   ok("X2.open-long", W.send(await trade(a, true, 100n * U), [a.kp])); ok("X2.open-short", W.send(await trade(b, false, 60n * U), [b.kp]));
-  // the client's refusal text and the program agree at the edges of the age and of the 2 %
+  // the client's refusal text and the program agree at the edges of the age and of the distance
   const says = (oi = 0n) => rc.feedRefusal(W.feedOf(u.feed), W.slot, W.mark(u), oi), chain = () => W.send(W.checkIx(u));
   eq("X3.cap-text", says(CAP + 1n), "cap"); W.wait(100 - Number(W.slot - W.feedOf(u.feed).publishSlot)); eq("X3.a-hundred-slots", says(), null); ok("X3.a-hundred-slots-chain", chain()); W.wait(1); eq("X3.one-more", says(), "old"); no("X3.one-more-chain", chain(), E.feedGate);
   { const x = await exit(a); check("X4.an-exit-without-a-price-asks-for-none", x.steps.map((s) => s.op).join() === "trade", x.desc.join("; ")); ok("X4.it-lands", W.send(x.ixs, [a.kp])); }
-  for (const [id, d, far] of [["on-the-edge", 20_000n, false], ["one-past-it", 20_001n, true]] as [string, bigint, boolean][]) { // mark M, quorum price p with M = p + p/50 (+ 1)
+  for (const [id, d, far] of [["on-the-edge", ONE / 333n, false], ["one-past-it", ONE / 333n + 1n, true]] as [string, bigint, boolean][]) { // mark M, quorum price p with M = p + p/333 (+ 1)
     W.all(u.feed, ONE); W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE + d, MktOff.markPrice)); eq(`X5.${id}`, says(), far ? "far" : null); const s = chain(); check(`X5.${id}-chain`, s.ok === !far, `${s.code}`); W.wait(1); }
   W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE, MktOff.markPrice)); W.all(u.feed, ONE);
   { const x = await exit(b); check("X6.with-a-good-price-the-exit-brings-the-check", x.steps.map((s) => s.op).join() === "feedCheck,trade", x.desc.join("; ")); ok("X6.it-lands", W.send(x.ixs, [b.kp])); check("X6.money", W.conserved()); }

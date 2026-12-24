@@ -7,10 +7,12 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 ## Version 2, markets of users (read this first)
 
 What is different from the points below for a feed of version 2 (FeedRelay source type 4, RiskController `FeedCheck`):
-- **Two stolen pusher keys of three** still make the price. The mark then moves by at most 10 % a minute, nobody can open once it is more than 2 % from
+- **Two stolen pusher keys of three** still make the price. The mark then moves by at most 10 % a minute, nobody can open once it is more than 0.3 % from
   the posted price, and the guardian can halt the market or pause the feed. It goes on until somebody does. Nothing halts by itself.
 - **A real crash is paid in full.** The limit slows the mark down, it does not change where it ends. Who was short before a fall of 95 % is paid for it by
   the pool, up to `capUsd` of open interest. `capUsd` is per feed and each market has the cap for itself: five markets on one feed can lose five times.
+- **The posted price is late, and the pool pays for it.** It is an average over 15 to 30 s. Who watches the DEX pools himself can open before it moves
+  and keeps the jump less his costs, again and again on a volatile token. Only a wide spread and a small cap hold it down (`docs/risk-spec-2.11.md`).
 - **The mark is late.** A token that loses 95 % at once needs about half an hour until the mark is there. All that time nobody can open, and
   holders close at the late mark.
 - **Very fast markets.** The pushers read the pools at slightly different moments. When the price runs by more than about 15 % a minute they can differ by

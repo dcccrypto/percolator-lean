@@ -90,6 +90,7 @@ u("um_pyth_marker", F, "  else SolanaM.require ((← loadU64 mData MktOff.maxMov
 u("um_crank_fresh", F, *drop("  checkPushFresh cData (AccountView.dataPtr source) curSlot"), ["O3.", "Q3.the-pause-stops-the-mark"], "stale", "the mark follows a price that nobody confirms, also in a pause")
 u("um_limit", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU 0 raw (if nowSlot > ls then nowSlot - ls else 0)", ["P2.", "P3.", "R3.", "O5.one", "Q1."], "-", "the mark jumps with the pool price: a pump of a minute is paid out in full")
 u("um_limit_per_post", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU lim raw (if nowSlot > ls then LIM_SLOTS else 0)", ["P3.", "R3.", "Q1."], "-", "each post moves the price by a whole minute's step")
+u("um_gap_wide", R, "def FEED_GAP_DIV  : UInt64 := 333", "def FEED_GAP_DIV  : UInt64 := 50", ["J1."], "-", "the last 2 % of every jump is certain money for whoever is let in, and the pool pays it")
 u("um_agree", P, *drop("  if nA < k then return 0"), ["B2.nor-from-a-low-one", "B2.no-opening"], "-", "two pushers that do not agree make a price")
 u("um_cap_raise", P, *drop("  SolanaM.require (cap <= old) PFErr.notTighter"), ["C5."], "1313", "the cap is raised at once, without the day's notice")
 u("um_cap_delay", P, *drop("  SolanaM.require (nowSlot >= eff) PFErr.tooEarly"), ["C7.not-before"], "1311", "a proposal, also one that raises the cap, takes effect at once")
