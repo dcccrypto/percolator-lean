@@ -1,5 +1,5 @@
 name: earn-v10-build
-on: { push: { branches: [ci/earn-v10-elf] } }
+on: { push: { branches: [ci/earn-v10-elf, ci/earn-v9-elf]
 permissions: { contents: read }
 jobs:
   build:
