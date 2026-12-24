@@ -1015,21 +1015,22 @@ def settledDebt (eq loss posPnl : UInt64) : UInt64 :=
   let rc ← sysInvokeSignedC buf infos 3 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- The taker's other markets, all writable, into the places of a Core trade's markets. Place `pos` is left out: it is for the market
-    that is traded. -/
+/-- The taker's other markets, all writable. Their metas go to the places of a Core trade's markets; place `pos` is left out, it is for
+    the market that is traded. Their account infos go to fixed places, in the order given: the runtime finds an info by its key, and the
+    certifier must know what stands where. The loop's own bound (8, the most a taker can have) keeps it inside the buffer. -/
 def appendMarketsLoop (cur : AccountView) (metas infos : Ptr) (pos i nOthers : UInt64) : SolanaM Unit := do
-  if _h : i < 16 then
+  if _h : i < 8 then
     if i < nOthers then
       requireNonDup cur
       let k := if i < pos then i else i + 1
       writeMeta (metas + k * 16) cur 1 0
-      writeAccountInfo (infos + k * 56) cur
+      writeAccountInfo (infos + i * 56) cur
       if i + 1 < nOthers then
         let next ← AccountView.nextCursor cur
         appendMarketsLoop next metas infos pos (i + 1) nOthers
-termination_by (16 - i.toNat)
+termination_by (8 - i.toNat)
 decreasing_by
-  have hlt : i.toNat < 16 := UInt64.lt_iff_toNat_lt.mp _h
+  have hlt : i.toNat < 8 := UInt64.lt_iff_toNat_lt.mp _h
   have h1 : (1 : UInt64).toNat = 1 := rfl
   have hadd : (i + 1).toNat = i.toNat + 1 := by
     rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by omega)]
@@ -1042,19 +1043,44 @@ decreasing_by
   storeU64 row 2 qty
   storeU64 row 10 px
 
+/-- Zero the 168 bytes of a Core trade's data, one store each: a loop with a count is not bounded for the certifier. -/
+@[noinline] def zeroTradeData (data : Ptr) : SolanaM Unit := do
+  storeU64 data 0 0
+  storeU64 data 8 0
+  storeU64 data 16 0
+  storeU64 data 24 0
+  storeU64 data 32 0
+  storeU64 data 40 0
+  storeU64 data 48 0
+  storeU64 data 56 0
+  storeU64 data 64 0
+  storeU64 data 72 0
+  storeU64 data 80 0
+  storeU64 data 88 0
+  storeU64 data 96 0
+  storeU64 data 104 0
+  storeU64 data 112 0
+  storeU64 data 120 0
+  storeU64 data 128 0
+  storeU64 data 136 0
+  storeU64 data 144 0
+  storeU64 data 152 0
+  storeU64 data 160 0
+
 /-- Core Op 11 `Trade` `[dex, buyer's portfolio(W), seller's portfolio(W), buyer(S), seller(S), markets(W)..]`. One of the owners is
     `rcPda` (signs here), the other signed the outer transaction. The markets are `mkt` at place `pos` and the taker's `nOthers` other
     markets around it; Core refuses a wrong order, a missing and a needless market. Only `mkt` is traded: every other order is zero.
     `only` = the taker may only reduce (then Core itself refuses anything else); `buys` = the taker is the buyer. -/
 @[noinline] def cpiTrade (percProg dex mkt taker takerOwn lp rcPda : AccountView) (buys : Bool) (only : UInt8)
     (qty px : UInt64) (others : AccountView) (nOthers pos : UInt64) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  SolanaM.require (nOthers <= 8 && pos <= nOthers) RErr.badParams
+  SolanaM.require (nOthers <= 8) RErr.badParams
+  SolanaM.require (pos <= nOthers) RErr.badParams
   let buf ← stackAlloc 1288
   let metas := buf + 40
   let infos := buf + 264
   let data  := buf + 1048
   let sbuf  := buf + 1216
-  zeroWords data 0 21
+  zeroTradeData data
   storeU8 data 0 IxOp.trade
   writeOrder (data + 1 + pos * 18) (if buys then only else 0) (if buys then 0 else only) qty px
   let pB := if buys then taker else lp
@@ -1066,19 +1092,28 @@ decreasing_by
   writeMeta (metas + 32) pS  1 0
   writeMeta (metas + 48) oB  0 1
   writeMeta (metas + 64) oS  0 1
-  writeAccountInfo infos         dex
-  writeAccountInfo (infos + 56)  pB
-  writeAccountInfo (infos + 112) pS
-  writeAccountInfo (infos + 168) oB
-  writeAccountInfo (infos + 224) oS
   writeMeta (metas + 80 + pos * 16) mkt 1 0
-  writeAccountInfo (infos + 280 + pos * 56) mkt
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  taker
+  writeAccountInfo (infos + 112) lp
+  writeAccountInfo (infos + 168) takerOwn
+  writeAccountInfo (infos + 224) rcPda
+  writeAccountInfo (infos + 280) mkt
+  -- eight more places for the other markets; one that is not needed names the traded market again, which the runtime ignores
+  writeAccountInfo (infos + 336) mkt
+  writeAccountInfo (infos + 392) mkt
+  writeAccountInfo (infos + 448) mkt
+  writeAccountInfo (infos + 504) mkt
+  writeAccountInfo (infos + 560) mkt
+  writeAccountInfo (infos + 616) mkt
+  writeAccountInfo (infos + 672) mkt
+  writeAccountInfo (infos + 728) mkt
   if nOthers > 0 then
-    appendMarketsLoop others (metas + 80) (infos + 280) pos 0 nOthers
+    appendMarketsLoop others (metas + 80) (infos + 336) pos 0 nOthers
   let nAccs := 6 + nOthers
   writeInstruction buf (AccountView.keyPtr percProg) metas nAccs data (19 + nOthers * 18)
   let signersArr ← writeRcSeeds sbuf cfgKeyPtr bump
-  let rc ← sysInvokeSignedC buf infos nAccs signersArr 1
+  let rc ← sysInvokeSignedC buf infos 14 signersArr 1
   SolanaM.require (rc == 0) rc
 
 /-- Core Op 7 `WithdrawCollateral` `[dex, pfl(W), owner = rcPda (S), destTok(W), mint, vaultPda(W), tokProg, mkt]`. Core wants the
@@ -1484,7 +1519,7 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
 One order goes through stages that pass their numbers in a buffer (`sim`), because lean-svm's certifier follows many small functions
 more easily than one with many joins. -/
 
-/-- Where each number stands in the buffer. "Units" are `Leg.rawBasis`, everything else is contracts. `0/1` are flags. -/
+/-! Where each number stands in the buffer. "Units" are `Leg.rawBasis`, everything else is contracts. `0/1` are flags. -/
 namespace Sim
   def recL    : UInt64 := 0    -- u8 0/1: the record after the fill is long
   def recM    : UInt64 := 8    -- the record after the fill, units

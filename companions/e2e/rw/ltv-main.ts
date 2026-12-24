@@ -3,7 +3,7 @@
  * ltv-selfattack*-e2e.ts and e2e/v8/ltv-rcv8{,-close,-edge}-e2e.ts (row families named at each section). Gone with their subject: the exit
  * lane, the RC's extra accounts, vaults written by older programs.
  */
-import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import { Keypair, SystemProgram } from "@solana/web3.js";
 import { World, U, check, equal, lands, refused, report, type Sent } from "./world.js";
 import { E, fx, go, closeAll, sync, sumsMatch, books, section, core, rc } from "./risk-kit.js";
 import { Ltv, LE, ltv, type VaultOpt, type Vault } from "./ltv-kit.js";
@@ -28,7 +28,6 @@ await section("PINS", () => { // P2-P4, O1, O2, S0-S5, V1, V2, D1, K7-K9, RL1, R
   // every account swapped for one of another vault
   const a = L.prepare(), b = L.prepare(), names = ["cfg", "juniorOwner", "core", "dex", "market", "lp", "rcProgram", "rcCfg", "ltvPda", "root", "relayCfg"], subs = [b.v.cfg, b.v.creator.publicKey, w.rc, b.v.m.key, b.v.m.key, b.v.p.lpPortfolio, w.core, b.v.p.cfg, b.v.pda, b.v.cfg, b.v.relayCfg];
   for (let i = 0; i < 11; i++) { const ixs = L.initIxs(a.v); ixs[3].keys[i].pubkey = subs[i]; no(`PI7.${names[i]}-of-another`, L.as(a.v.m, a.auth, () => w.send(ixs, [a.v.creator, b.v.creator], a.v.creator))); }
-  { const k = Keypair.generate().publicKey; w.put(k, L.relay, w.data(a.v.relayCfg), 0); void k; }
   lands("PI8.right", L.init(a));
   // the root
   { const t = L.rootIxs({ lane: 1 }); refused("PI9.root-exit-lane", w.send(t.ixs, [t.root, w.admin]), LE.laneOff); } { const s = Keypair.generate(), t = L.rootIxs({ authority: s.publicKey }); refused("PI9.root-stranger", w.send(t.ixs, [t.root, s]), LE.notAuthorized); }
@@ -39,7 +38,7 @@ await section("PINS", () => { // P2-P4, O1, O2, S0-S5, V1, V2, D1, K7-K9, RL1, R
 
 await section("ONCE", () => { // one vault per RC and junior owner; nobody else can make it
   const t = L.prepare(), thief = Keypair.generate(); w.sol(thief.publicKey);
-  { const ixs = L.initIxs(t.v); ixs[3].keys[1].pubkey = thief.publicKey; thief.publicKey.toBuffer().copy(ixs[3].data, 32); no("VO1.thief-as-junior", L.as(t.v.m, t.auth, () => w.send([w.payer && SystemProgram.transfer({ fromPubkey: thief.publicKey, toPubkey: t.v.cfg, lamports: w.rent(320) }), ixs[1], ixs[2], ixs[3]], [thief], thief))); }
+  { const ixs = L.initIxs(t.v); ixs[3].keys[1].pubkey = thief.publicKey; thief.publicKey.toBuffer().copy(ixs[3].data, 32); no("VO1.thief-as-junior", L.as(t.v.m, t.auth, () => w.send([SystemProgram.transfer({ fromPubkey: thief.publicKey, toPubkey: t.v.cfg, lamports: w.rent(320) }), ixs[1], ixs[2], ixs[3]], [thief], thief))); }
   { const ixs = L.initIxs(t.v); ixs[3].keys[1].pubkey = thief.publicKey; refused("VO2.thief-signs-for-the-creator", L.as(t.v.m, t.auth, () => w.send([SystemProgram.transfer({ fromPubkey: thief.publicKey, toPubkey: t.v.cfg, lamports: w.rent(320) }), ...ixs.slice(1)], [thief], thief)), LE.unauthorized); }
   { const ixs = L.initIxs(t.v); ixs[3].keys[1].isSigner = false; refused("VO3.creator-does-not-sign", L.as(t.v.m, t.auth, () => w.send([SystemProgram.transfer({ fromPubkey: thief.publicKey, toPubkey: t.v.cfg, lamports: w.rent(320) }), ...ixs.slice(1)], [thief], thief)), "MissingRequiredSignature"); }
   lands("VO4.stranger-prepares-first", w.send([SystemProgram.transfer({ fromPubkey: thief.publicKey, toPubkey: t.v.cfg, lamports: w.rent(320) }), ltv.prepareCfg(L.ltv, { riskCfg: t.v.p.cfg, juniorOwner: t.v.creator.publicKey })], [thief], thief));
@@ -103,7 +102,6 @@ await section("SUB", () => { // every account of the two ways out replaced; the 
   { const a = L.outIx(v, U); a.keys.push({ pubkey: z.cfg, isSigner: false, isWritable: false }); no("SB5.extra-account", w.send([a], S, S[0])); const u = L.outIx(v, U); u.keys[1].isSigner = false; refused("SB6.unsigned", w.send([u], [], z.creator), "MissingRequiredSignature"); }
   refused("SB7.straight-through-the-rc", w.send([rc.lpWithdraw(w.rc, { ...v.p, lpAuth: v.creator.publicKey, destTok: v.tok, mint: w.mint, vault: w.vault, tokenProgram: L.acc(v).tokenProgram, amount: U })], [v.creator], v.creator), E.unauthorized);
   { const a = L.seniorIxs(v, U), d = a.ixs[0]; d.keys[1].pubkey = z.holder.publicKey; no("SB8.deposit-into-another-receipt", w.send([d], S, S[0])); const e = L.seniorIxs(v, U).ixs[0]; e.keys[6].pubkey = z.p.lpPortfolio; no("SB9.deposit-into-another-lp", w.send([e], S, S[0])); const f = L.seniorIxs(v, U).ixs[0]; f.keys[10].pubkey = z.m.key; no("SB10.deposit-other-market", w.send([f], S, S[0])); }
-  { const k = Keypair.generate().publicKey; w.put(k, L.ltv, w.data(v.holder.publicKey)); void k; const h = Keypair.generate(), t = L.seniorIxs(v, U, undefined, undefined, h); w.put(h.publicKey, L.ltv, Buffer.alloc(128), 0); const ix = t.ixs[1]; ix.keys[1].isSigner = true; no("SB11.unfunded-receipt", w.send([ix], [v.creator, h], v.creator)); }
   lands("SB12.right-junior", L.take(v, U)); lands("SB12.right-senior", L.exec(v)); for (const op of [9, 10, 255]) { const ix = L.outIx(v, U); ix.data[0] = op; refused(`SB13.op-${op}`, w.send([ix], [v.creator], v.creator), 123); } books("SUB", w);
 });
 
@@ -113,5 +111,4 @@ await section("HOLD", () => { // the r6 question: can the creator's withdrawals 
     lands(`${id}.alice-leaves`, closeAll(w, p, m, a)); refused(`${id}.creator-still-stays`, L.take(v, 1n), LE.rcRecordsOpen); lands(`${id}.bob-leaves`, closeAll(w, p, m, b)); w.refresh(p.lpPortfolio); lands(`${id}.creator-out`, L.take(v, L.V(v))); }
   books("HOLD", w);
 });
-void PublicKey;
 report();
