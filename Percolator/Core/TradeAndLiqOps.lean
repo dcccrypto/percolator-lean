@@ -87,7 +87,7 @@ def handleRefreshLeg (input : Ptr) : SolanaM Unit := do
   -- NOTE: Do NOT call `checkOracleFresh` in `handleRefreshLeg`!
   -- A stale/abandoned market has frozen `markPrice` (`dK = 0`), so refreshing it settles 0 new PnL
   -- while keeping its full `cachedMm`/`cachedIm` locked — preventing an adversarial permissionless
-  -- market from stalling its oracle to DoS-freeze `Liquidate` or `Withdraw` on other legs!
+  -- market from stalling its oracle to DoS-freeze `Liquidate` on other legs! (`Withdraw` waits for a young price or the wind-down: `requireYoungPrice`.)
 
   let mid ← Market.get_marketId mData
   let slotIdx ← findLegLoop fData mid 0
