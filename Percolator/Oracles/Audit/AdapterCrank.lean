@@ -63,16 +63,16 @@ def rateCap (m : CrankMarket) : Nat := m.fundCfg.toNat / 4294967296 % 65536 * 10
 def moved (m : CrankMarket) (target : UInt64) (slot : UInt64) : Nat :=
   min (target.toNat - m.mark.toNat + (m.mark.toNat - target.toNat)) (allowed m slot)
 
-/-- The funding: nothing with the mark at the price. Otherwise the least of the adapter's rate of the
+/-- The funding, in index units (1/10,000 of a price unit): nothing with the mark at the price. Otherwise the least of the adapter's rate of the
 mark, the market's rate over the slots since the last update (counted up to ten windows of 72,000),
 and what the move left of `allowed`. It is 0 when the market's funding setting or the adapter's rate
 is 0. -/
 def funding (m : CrankMarket) (target fundBps slot : UInt64) : Nat :=
   if target = m.mark then 0
   else
-    min (min (m.mark.toNat * fundBps.toNat / 10000)
-        (m.mark.toNat * (rateCap m * min (slot.toNat - m.lastSlot.toNat) 720000) / 72000000000))
-      (allowed m slot - moved m target slot)
+    min (min (m.mark.toNat * (fundBps.toNat * K_SCALE.toNat) / 10000)
+        (m.mark.toNat * (rateCap m * min (slot.toNat - m.lastSlot.toNat) 720000) / FUND_DEN_K.toNat))
+      ((allowed m slot - moved m target slot) * K_SCALE.toNat)
 
 /-- **What the market gets for a price.** An empty market takes it at once, without funding.
 Otherwise the mark goes `moved` towards it and `funding` is charged: with the mark above the price

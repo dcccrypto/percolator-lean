@@ -83,6 +83,7 @@ structure CrankMarket where
 structure Update where
   mark     : UInt64
   fundSign : UInt8
+  /-- In index units, 1/10,000 of a price unit. -/
   fund     : UInt64
 
 /-- From the mark towards `target`: straight there in an empty market. Otherwise at most `maxMove`
@@ -101,9 +102,10 @@ of the mark (half of it in the next slot), and funding inside what the step leav
         let dt := if slot > m.lastSlot then slot - m.lastSlot else 0
         let capped := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
         let delta ← Query.Scalar.ite (capped == 0) (Query.Scalar.pure 0)
-          (Query.Scalar.mulDiv m.mark (most * capped) (POS_SCALE * SLOTS_PER_8H))
-        let cap := if delta < left then delta else left
-        let raw ← Query.Scalar.mulDiv m.mark fundBps BPS_DEN
+          (Query.Scalar.mulDiv m.mark (most * capped) FUND_DEN_K)
+        let leftK ← DslArith.checkedMul left K_SCALE Err.arithmeticOverflow
+        let cap := if delta < leftK then delta else leftK
+        let raw ← Query.Scalar.mulDiv m.mark (fundBps * K_SCALE) BPS_DEN
         let f := if raw < cap then raw else cap
         return ⟨mark, if f == 0 then 0 else if m.mark > target then 0 else 1, f⟩)
       (Query.Scalar.pure ⟨mark, 0, 0⟩)
