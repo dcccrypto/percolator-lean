@@ -88,7 +88,7 @@ await section("WD", async () => { // wind-down and stale prices
   { const m2 = w.market({ maxStaleness: 40n }), p2 = w.pool(m2, 10_000n * U, D), h = user(1000n * U); lands("ST3.open", go(w, p2, m2, h, true, 10n * U)); w.wait(60n); refused("ST4.no-open-on-a-stale-price", go(w, p2, m2, h, true, U), 106 as number);
     const r = await clientExit(w, p2, h); equal("ST5.steps", r.steps, "trade"); lands("ST5.stale-close-against-the-pool", r); flat("ST5", p2, m2, h); equal("ST5b.still-active", w.M(m2).status, 0); }
   { const m3 = w.market({ maxStaleness: 40n }), p3 = w.pool(m3, 10_000n * U, D), h = user(1000n * U), o = user(1000n * U); lands("ST6.open", go(w, p3, m3, h, true, 10n * U)); lands("ST6b.other", go(w, p3, m3, o, false, 10n * U)); w.wait(60n);
-    const t = closeAll(w, p3, m3, h); check("ST7.flat-pool-cannot-take-over-on-a-stale-price", !t.ok, `${t.code}`); const r = await clientExit(w, p3, h); equal("ST8.steps", r.steps, "windDown+refresh+clear+syncRec"); lands("ST8.stale-leave", r); flat("ST8", p3, m3, h); }
+    const t = closeAll(w, p3, m3, h); check("ST7.flat-pool-cannot-take-over-on-a-stale-price", !t.ok, `${t.code}`); const part = await buildExit(w.conn, { ...p3, holderPortfolio: h.pfl, holderOwner: h.key }, U).then((x) => x.steps.map((y) => y.op).join("+"), (e) => String(e.message)); check("ST7b.a-part-never-ends-the-market", /too old/.test(part), part); const r = await clientExit(w, p3, h); equal("ST8.steps", r.steps, "windDown+refresh+clear+syncRec"); lands("ST8.stale-leave", r); flat("ST8", p3, m3, h); }
   books("WD", w);
 });
 
