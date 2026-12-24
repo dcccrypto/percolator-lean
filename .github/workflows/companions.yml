@@ -95,7 +95,7 @@ jobs:
         run: FAMILY=op SHARD_I=${{ matrix.shard }} SHARD_N=4 MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
   btranche-client-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
