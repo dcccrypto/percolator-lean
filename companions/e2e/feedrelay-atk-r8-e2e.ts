@@ -21,10 +21,10 @@ import {
   deriveDexVault, initPortfolio, depositCollateral, trade, refreshLeg, createMarket, deriveOracleAuth, adapterInit, adapterCrank, startWindDown,
 } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
-import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
+import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE, K_ZERO, ADL_ONE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
-import { oracleFundingNetE6, oracleFundingCapE6 } from "../../work/percolator-cli-local/src/lean/abi.js";
+import { oracleFundingCapE6 } from "../../work/percolator-cli-local/src/lean/abi.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import {
   RELAY_CFG_SIZE, FEED_SIZE, RERR, OERR, SOURCE_PYTH_V2, SOURCE_CHAINLINK, SOURCE_SWITCHBOARD, ROOT_SIZE, initRelay, push, setHalt, crank, deriveRelayPda,
@@ -384,13 +384,13 @@ async function main() {
   const PREM_ZERO = 1n << 62n;
   const packFund = (dead: bigint, base: bigint, cap: bigint, decay = 0n) => base | (dead << 16n) | (cap << 32n) | (decay << 48n);
   const premOf = (b: Buffer) => b.readBigUInt64LE(352); // Market.premiumEwma @352 (Layout.lean:168)
-  const FUND_D = 1_000_000n * 72_000n; // POS_SCALE * SLOTS_PER_8H: the funding carry denominator
-  /** fix round 5: the reserve the relay holds back from the price step, min(pCap, owedWhole, maxAllowed / 2) (Lean `reserveOf`) */
-  const reserveOf = (pCap: bigint, oW: bigint, maxA: bigint): bigint => { const r = pCap < oW ? pCap : oW, h = maxA / 2n; return r < h ? r : h; };
+  const KS = 10_000n, FUND_D = (1_000_000n * 72_000n) / KS; // the funding carry denominator, in K units (1/10,000 price unit; Core FUND_DEN_K)
+  /** fix round 5: the reserve the relay holds back from the price step, min(pCap, owed) rounded up to price units, at most maxAllowed / 2 (Lean `reserveOf`, `unitsCeil`) */
+  const reserveOf = (pCapK: bigint, oWK: bigint, maxA: bigint): bigint => { const m = pCapK < oWK ? pCapK : oWK, r = (m + KS - 1n) / KS, h = maxA / 2n; return r < h ? r : h; };
   /** independent TS re-implementation of the spec formula (specs/feed-relay.md "Lean design" + "Funding carry and crank gate") incl.
    *  r1 fixes (decay-aware average premium, carry) and the r2 fixes (FULL carry netted by sign and kept up to capHold whole units;
    *  cap gate until maxStaleness - max(1, maxStaleness/8) since fix round 3). Signed amounts are plain BigInts here (longs pay = positive), unlike the runtime's pairs.
-   *  Returns [fundSign, fundE6, rate, carryOut, owedWhole, rateSign, need, held, carrySignOut, accrual, trackLim, fits, pCap, capHold, holdDt]. */
+   *  Returns [fundSign, fundK, rate, carryOut, owedWhole, rateSign, need, held, carrySignOut, accrual, trackLim, fits, pCap, capHold, holdDt]. */
   function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean; carry?: bigint; carrySign?: number; maxStal?: bigint; minFundDt?: bigint; priceUnchanged?: boolean }): [number, bigint, bigint, bigint, bigint, number, bigint, boolean, number, bigint, boolean, boolean, bigint, bigint, bigint] {
     const stored = a.prem === 0n ? PREM_ZERO : a.prem, dead = (a.fundingCfg >> 16n) & 0xffffn, base = a.fundingCfg & 0xffffn, cap = ((a.fundingCfg >> 32n) & 0xffffn) * 100n, S = (a.fundingCfg >> 48n) & 0xffffn;
     const pos = stored >= PREM_ZERO; let abs = pos ? stored - PREM_ZERO : PREM_ZERO - stored;
@@ -401,12 +401,12 @@ async function main() {
     if (pos) rate = mag + base; else if (base >= mag) rate = base - mag; else { rate = mag - base; sign = 1; }
     if (rate > cap) rate = cap;
     const maxAllowed = (a.oldP * a.maxMove) / (a.dt === 1n && a.maxMove > 1n ? 20_000n : 10_000n);
-    const rem = maxAllowed > a.diff ? maxAllowed - a.diff : 0n, dtCap = a.dt < 720_000n ? a.dt : 720_000n;
+    const rem = (maxAllowed > a.diff ? maxAllowed - a.diff : 0n) * KS, dtCap = a.dt < 720_000n ? a.dt : 720_000n;
     const pCap = dtCap === 0n ? 0n : (a.oldP * (cap * dtCap)) / FUND_D;
     const byCfg = rem === 0n ? 0n : pCap;
     const fundCap = byCfg < rem ? byCfg : rem;
     const maxStal = a.maxStal ?? 600n, holdDt = holdSlots(maxStal), holdCap = holdDt < 720_000n ? holdDt : 720_000n; // fix round 3: maxStal - max(1, maxStal/8)
-    const capHold = holdCap === 0n ? 0n : (a.oldP * (cap * holdCap)) / FUND_D, keepMax = capHold < (1n << 27n) ? capHold : (1n << 27n);
+    const capHold = holdCap === 0n ? 0n : (a.oldP * (cap * holdCap)) / FUND_D, keepMax = capHold < (1n << 27n) * KS ? capHold : (1n << 27n) * KS;
     const active = !(a.empty || a.fundingCfg === 0n);
     const accr = active && rate !== 0n && dtCap !== 0n ? a.oldP * rate * dtCap : 0n;
     const cIn = active ? (a.carry ?? 0n) : 0n, cDir = a.carrySign ?? 0;
@@ -422,7 +422,7 @@ async function main() {
     // min(dist, room), so dist >= room <=> the mark moved the whole room), the next slot to fit (2 pCap(dt+1) <= maxAllowed at the full
     // clamp) and Core's cap below 256 units; a crank before holdDt that moves nothing and pays nothing while funding is owed is refused (no-op)
     const reserve = reserveOf(pCap, oW, maxAllowed), room = maxAllowed > reserve ? maxAllowed - reserve : 0n, trackLim = a.diff >= room;
-    const maxFull = (a.oldP * a.maxMove) / 10_000n, dtNext = dtCap < 720_000n ? dtCap + 1n : dtCap, fits = (a.oldP * (cap * dtNext)) / FUND_D <= maxFull >> 1n;
+    const maxFull = (a.oldP * a.maxMove) / 10_000n, dtNext = dtCap < 720_000n ? dtCap + 1n : dtCap, fits = ((a.oldP * (cap * dtNext)) / FUND_D + KS - 1n) / KS <= maxFull >> 1n;
     // fix round 7 (council r7 #5): the no-op hold needs Core to be able to pay a unit within holdDt (capHold > 0), else the minFundDt rule
     const noopHeld = a.dt < holdDt && (a.priceUnchanged ?? false) && f === 0n && o !== 0n && capHold > 0n;   // only while funding is owed (netted carry != 0)
     // round 7 (H2): inside the band a crank that would pay 0 while whole units are owed is held as well
@@ -505,7 +505,9 @@ async function main() {
     check(id, t?.r === "held" && cfgOk && mktOk, `${why}: ${t ? (t.r === "refused" ? "FAILED with tooSoon 971" : t.r) : err} (want: held, tx succeeds, EVT_HOLD logged); market ${extra.length ? "oracle slot / mark" : "bytes"} ${mktOk ? "unchanged" : "CHANGED"}; cfg ${cfgOk ? (alpha === 0n ? "byte-identical" : "unchanged but EWMA + tag") : "CHANGED"}`);
     return t;
   }
-  const fundNet = async (mkt: PublicKey, initPrice = 100_000_000n) => oracleFundingNetE6(parseMarket(await acct(mkt)), initPrice);
+  /** Core's net funding in K units (1/10,000 price unit): kLong - K_ZERO = +(mark - initPrice) * 10,000 + F, kShort the negative. The CLI's oracleFundingNetE6
+   *  returns null unless F is a whole price unit, so it is read here. null = a side was ADL-reduced or the two indexes are not opposite. */
+  const fundNet = async (mkt: PublicKey, initPrice = 100_000_000n) => { const k = parseMarket(await acct(mkt)); return k.adlLong !== ADL_ONE || k.adlShort !== ADL_ONE || k.kLong - K_ZERO !== K_ZERO - k.kShort ? null : k.kLong - K_ZERO - (k.markPrice - initPrice) * KS; };
   const SEND_FUND_Q = 10_000_000n;
 
   // ===== ATTACKER r8 rows (council lean-feedrelay-r8): a crank after a landing IN THE SAME SLOT is not held; it CPIs and Core refuses (126),
@@ -552,10 +554,10 @@ async function main() {
     const c0 = parseRelayCfg(await acct(m.CFG)), mk0 = parseMarket(await acct(m.MKT));
     check(`${id}.init-mode1`, c0.mode === 1 && c0.market.equals(m.MKT) && c0.marketId === mk0.marketId && mk0.oracleAuth.equals(m.pda) && c0.pdaBump === m.bump && c0.multBps === o.mult,
       `relay cfg ${m.CFG.toBase58().slice(0, 8)}… mode 1 bound to market ${m.MKT.toBase58().slice(0, 8)}… (id ${mk0.marketId}); market.oracleAuth == PDA["frly", cfg] ${m.pda.toBase58().slice(0, 8)}…`);
-    // FR-Z1: empty market: crank lands with (fundSign, fundE6) = (0, 0)
+    // FR-Z1: empty market: crank lands with (fundSign, fundK) = (0, 0)
     await send([crankR(m)], []);
     const z = parseRelayCfg(await acct(m.CFG)), zm = parseMarket(await acct(m.MKT));
-    check(`${id}.Z1-empty-no-funding`, z.crankCount === 1n && z.cumFundE6 === 0n && zm.lastOracleSlot > mk0.lastOracleSlot, `empty market crank landed, cumFundE6 ${z.cumFundE6} (Core would reject any funding here: SimpleOps.lean:209-212)`);
+    check(`${id}.Z1-empty-no-funding`, z.crankCount === 1n && z.cumFundK === 0n && zm.lastOracleSlot > mk0.lastOracleSlot, `empty market crank landed, cumFundK ${z.cumFundK} (Core would reject any funding here: SimpleOps.lean:209-212)`);
     const pr = await newPair(), Q = o.qty ?? SEND_FUND_Q;
     const execP = (100_000_000n * (10_000n + o.execBps)) / 10_000n;
     // 4 equal fills at exec != mark: Core's premiumEwma moves by min(qty/oiAfter, 25%) of the (clamped) exec-vs-mark gap per fill, only on fee-charging opens (Kernels.lean:995-1003)
@@ -569,19 +571,19 @@ async function main() {
     const post = parseMarket(await acct(m.MKT)), cfgA = parseRelayCfg(await acct(m.CFG)), F1 = await fundNet(m.MKT);
     const dt = post.lastOracleSlot - pm.lastOracleSlot;
     const [wantSign, wantF, rate, wantCarry] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: o.fundingCfg, mult: o.mult, dt, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: post.markPrice - pm.markPrice, empty: false, carry: cfgB.fundCarry, carrySign: cfgB.carrySign });
-    const sent = cfgA.cumFundE6 - cfgB.cumFundE6, eq1 = await settledEq(m.MKT, pr);
-    check(`${id}.M1-size-exact`, sent === wantF && post.markPrice === pm.markPrice, `dt ${dt} slots: relay sent fundE6 ${sent} == formula ${wantF} (rate ${rate} E6/8h from premium ${premOf(pre) - PREM_ZERO}, mult ${o.mult}, carry in ${cfgB.fundCarry}); price unchanged ${post.markPrice}; ${held} held attempt(s) before it landed`);
+    const sent = cfgA.cumFundK - cfgB.cumFundK, eq1 = await settledEq(m.MKT, pr);
+    check(`${id}.M1-size-exact`, sent === wantF && post.markPrice === pm.markPrice, `dt ${dt} slots: relay sent fundK ${sent} == formula ${wantF} (rate ${rate} E6/8h from premium ${premOf(pre) - PREM_ZERO}, mult ${o.mult}, carry in ${cfgB.fundCarry}); price unchanged ${post.markPrice}; ${held} held attempt(s) before it landed`);
     check(`${id}.K0-carry-exact`, cfgA.fundCarry === wantCarry, `carry out ${cfgA.fundCarry} == formula ${wantCarry}; direction byte ${cfgA.carrySign}`);
     const dF = F1! - F0!;
     if (o.expectSign === "zero") {
-      check(`${id}.D1-no-funding`, sent === 0n && dF === 0n && eq1.l === eq0.l && eq1.s === eq0.s, `fundE6 0; Core net funding unchanged (${F0} -> ${F1}); long/short equity unchanged`);
+      check(`${id}.D1-no-funding`, sent === 0n && dF === 0n && eq1.l === eq0.l && eq1.s === eq0.s, `fundK 0; Core net funding unchanged (${F0} -> ${F1}); long/short equity unchanged`);
     } else {
       const want = wantSign === 0 ? -wantF : wantF;
-      const longDelta = eq1.l - eq0.l, shortDelta = eq1.s - eq0.s, atoms = (Q * wantF) / 1_000_000n;
+      const longDelta = eq1.l - eq0.l, shortDelta = eq1.s - eq0.s, atoms = (Q * wantF) / (1_000_000n * KS);
       const near = (x: bigint, y: bigint) => x >= y - 2n && x <= y + 2n;
       const signOk = o.expectSign === wantSign && sent > 0n;
       check(`${id}.S-sign-and-money`, signOk && dF === want && (wantSign === 0 ? near(longDelta, -atoms) && near(shortDelta, atoms) : near(longDelta, atoms) && near(shortDelta, -atoms)),
-        `${wantSign === 0 ? "longs pay" : "shorts pay"}: Core K-index net funding ${F0} -> ${F1} (Δ ${dF}, want ${want}); long equity ${longDelta >= 0n ? "+" : ""}${longDelta}, short equity ${shortDelta >= 0n ? "+" : ""}${shortDelta} (qty ${Q}: want ∓${atoms} = qty·fundE6/1e6)`);
+        `${wantSign === 0 ? "longs pay" : "shorts pay"}: Core K-index net funding ${F0} -> ${F1} (Δ ${dF}, want ${want}); long equity ${longDelta >= 0n ? "+" : ""}${longDelta}, short equity ${shortDelta >= 0n ? "+" : ""}${shortDelta} (qty ${Q}: want ∓${atoms} = qty·fundK/(1e6·1e4))`);
       check(`${id}.conserved-between-sides`, longDelta + shortDelta >= -2n && longDelta + shortDelta <= 2n, `long Δ + short Δ = ${longDelta + shortDelta} (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it`);
     }
     await conservation(`${id}.conservation`);
@@ -602,7 +604,7 @@ async function main() {
     await send([crankR(m)], []);
     const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG)), F1 = await fundNet(m.MKT), dt = post.lastOracleSlot - pm.lastOracleSlot;
     const [ws, wf] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: packFund(0n, 50n, 100n), mult: 10_000n, dt, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: 0n, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign });
-    check("FR-B1.base-interest", wf > 0n && ws === 0 && cA.cumFundE6 - cB.cumFundE6 === wf && F1! - F0! === -wf, `premium 0, baseIntE6 50: dt ${dt}, fundE6 ${cA.cumFundE6 - cB.cumFundE6} == formula ${wf}; longs paid (net funding Δ ${F1! - F0!})`);
+    check("FR-B1.base-interest", wf > 0n && ws === 0 && cA.cumFundK - cB.cumFundK === wf && F1! - F0! === -wf, `premium 0, baseIntE6 50: dt ${dt}, fundK ${cA.cumFundK - cB.cumFundK} == formula ${wf}; longs paid (net funding Δ ${F1! - F0!})`);
     // FR-H1: halt blocks Crank for the oracleAuth class; Core's mark ages; unhalt resumes
     await send([setHalt(RP, { cfg: m.CFG, guardian: guardian.publicKey, halt: true })], [guardian]);
     await expectFail("FR-H1.crank-halted", [crankR(m)], [], RERR.halted, "Crank while halted: no CPI, Core's mark is not touched");
@@ -650,17 +652,17 @@ async function main() {
     const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG));
     const maxA = (pm.markPrice * 5n) / 10_000n;
     const [, unstarved] = expectFund({ oldP: pm.markPrice, prem: premOf(await acct(m.MKT)), fundingCfg: packFund(0n, 0n, 100n), mult: 10_000n, dt: post.lastOracleSlot - pm.lastOracleSlot, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: 0n, empty: false });
-    check("FR-C2.funding-was-due", unstarved > 0n, `without the price move the formula would have sent fundE6 ${unstarved} (so the 0 of the r4 ELF below is the budget, not a zero rate)`);
+    check("FR-C2.funding-was-due", unstarved > 0n, `without the price move the formula would have sent fundK ${unstarved} (so the 0 of the r4 ELF below is the budget, not a zero rate)`);
     // fix round 5 (council r5 #1): the price step may not take the budget Core's funding needs. The relay pulls the target back by
     // reserve = min(pCap, owedWhole) atoms; Core's remaining budget covers the funding and the crank pays it (r4: 0 sent, carried, later dropped).
     const dtC2 = post.lastOracleSlot - pm.lastOracleSlot, preC2 = await acct(m.MKT);
     const [, , rate0, , oW0] = expectFund({ oldP: pm.markPrice, prem: premOf(preC2), fundingCfg: packFund(0n, 0n, 100n), mult: 10_000n, dt: dtC2, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: 0n, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign });
-    const pCapC2 = (pm.markPrice * 10_000n * (dtC2 < 720_000n ? dtC2 : 720_000n)) / FUND_D, maxA2 = (pm.markPrice * pm.maxMoveBps) / (dtC2 === 1n && pm.maxMoveBps > 1n ? 20_000n : 10_000n), reserveC2 = reserveOf(pCapC2, oW0, maxA2);
-    check("FR-C2.budget-reserved", post.markPrice - pm.markPrice === maxA - reserveC2 && cA.cumFundE6 - cB.cumFundE6 === reserveC2 && reserveC2 > 0n && cA.crankCount === cB.crankCount + 1n,
-      `source +100 bps: mark ${pm.markPrice} -> ${post.markPrice} = full clamp ${maxA} - reserve ${reserveC2} (min(Core's cap ${pCapC2}, owed ${oW0}) at dt ${dtC2}); fundE6 sent ${cA.cumFundE6 - cB.cumFundE6} == ${reserveC2} (r4 ELF: whole clamp, 0 sent)`);
+    const pCapC2 = (pm.markPrice * 10_000n * (dtC2 < 720_000n ? dtC2 : 720_000n)) / FUND_D, maxA2 = (pm.markPrice * pm.maxMoveBps) / (dtC2 === 1n && pm.maxMoveBps > 1n ? 20_000n : 10_000n), reserveC2 = reserveOf(pCapC2, oW0, maxA2), sentC2 = pCapC2 < oW0 ? pCapC2 : oW0;
+    check("FR-C2.budget-reserved", post.markPrice - pm.markPrice === maxA - reserveC2 && cA.cumFundK - cB.cumFundK === sentC2 && sentC2 > 0n && reserveC2 === (sentC2 + KS - 1n) / KS && cA.crankCount === cB.crankCount + 1n,
+      `source +100 bps: mark ${pm.markPrice} -> ${post.markPrice} = full clamp ${maxA} - reserve ${reserveC2} (min(Core's cap ${pCapC2}, owed ${oW0}) at dt ${dtC2}); fundK sent ${cA.cumFundK - cB.cumFundK} == ${reserveC2} (r4 ELF: whole clamp, 0 sent)`);
     const [, f1, , carry1, , , , , dir1] = expectFund({ oldP: pm.markPrice, prem: premOf(preC2), fundingCfg: packFund(0n, 0n, 100n), mult: 10_000n, dt: dtC2, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: post.markPrice - pm.markPrice, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign });
-    check("FR-C2.nothing-dropped", cA.cumFundE6 - cB.cumFundE6 === f1 && cA.fundCarry === carry1 && cA.carrySign === dir1 && cA.fundCarry < FUND_D,
-      `fundE6 ${cA.cumFundE6 - cB.cumFundE6} == formula ${f1}; carry after ${cA.fundCarry} == formula ${carry1} (< 1 unit: everything owed was sent or kept)`);
+    check("FR-C2.nothing-dropped", cA.cumFundK - cB.cumFundK === f1 && cA.fundCarry === carry1 && cA.carrySign === dir1 && cA.fundCarry < FUND_D,
+      `fundK ${cA.cumFundK - cB.cumFundK} == formula ${f1}; carry after ${cA.fundCarry} == formula ${carry1} (< 1 unit: everything owed was sent or kept)`);
     // next crank: flat source at the new mark: cumulative == floor(formula over both gaps)
     await writeSource(m.srcK.publicKey, post.markPrice); await waitUntilSlot(post.lastOracleSlot + 3n);
     const pre2 = await acct(m.MKT), pm2 = parseMarket(pre2);
@@ -668,8 +670,8 @@ async function main() {
     const post2 = parseMarket(await acct(m.MKT)), cA2 = parseRelayCfg(await acct(m.CFG));
     const [, f2, , carry2, , , , , , accr2] = expectFund({ oldP: pm2.markPrice, prem: premOf(pre2), fundingCfg: packFund(0n, 0n, 100n), mult: 10_000n, dt: post2.lastOracleSlot - pm2.lastOracleSlot, maxMove: pm2.maxMoveBps, maxStal: pm2.maxStaleness, diff: 0n, empty: false, carry: cA.fundCarry, carrySign: cA.carrySign });
     const accr1 = pm.markPrice * rate0 * (dtC2 < 720_000n ? dtC2 : 720_000n);
-    const paid12 = cA2.cumFundE6 - cB.cumFundE6, ideal12 = (cB.fundCarry + accr1 + accr2) / FUND_D;
-    check("FR-C2.repaid-cumulative-formula", paid12 === (cA.cumFundE6 - cB.cumFundE6) + f2 && cA2.fundCarry === carry2 && paid12 === ideal12 && cA2.fundCarry < FUND_D,
+    const paid12 = cA2.cumFundK - cB.cumFundK, ideal12 = (cB.fundCarry + accr1 + accr2) / FUND_D;
+    check("FR-C2.repaid-cumulative-formula", paid12 === (cA.cumFundK - cB.cumFundK) + f2 && cA2.fundCarry === carry2 && paid12 === ideal12 && cA2.fundCarry < FUND_D,
       `flat crank after ${post2.lastOracleSlot - pm2.lastOracleSlot} slots paid ${f2}; both cranks together paid ${paid12} == floor((carry in + accruals)/D) ${ideal12}, carry ${cA2.fundCarry} < 1 unit`);
     // FR-U1: min dt between price-unchanged cranks (default birth param 10 slots) -- fresh relay with minFundDt 10
     const m2 = await relay1Market({ fundingCfg: FC, mult: 10_000n, minFundDt: 250n, srcPrice: 100_040_000n }); // 250 <= maxStaleness 600 / 2
@@ -703,17 +705,17 @@ async function main() {
     check("MM1.maxmove-2-accepted", parseRelayCfg(await acct(ok2.CFG)).mode === 1, "maxMoveBps 2 (the launcher's CANON_MIN_MOVE_BPS) is accepted");
   }
   // RSV1 (r5 #1): $100, rate 0.95 cap (at rate == cap the hold can outlast the 60 s source age: the long-run rows cover it), the source jumps +100 bps (two clamp steps). The landing crank must leave Core the budget for its
-  // funding: mark = oldP + (maxAllowed - reserve), fundE6 == min(owedWhole, pCap) > 0. (r4 ELF: mark = oldP + maxAllowed, fundE6 0: the budget is gone.)
+  // funding: mark = oldP + (maxAllowed - reserve), fundK == min(owedWhole, pCap) > 0. (r4 ELF: mark = oldP + maxAllowed, fundK 0: the budget is gone.)
   // RSV2: the same at dt = 1 (Core's half clamp, rate 0.5 cap so that Core's cap pays the crank at once): the keeper cranks again in the very next slot, and the reserve is taken from maxAllowed / 2.
   const rsvRow = async (id: string, base: bigint, m: Awaited<ReturnType<typeof relay1Market>>, pm: ReturnType<typeof parseMarket>, pre: Buffer, cB: ReturnType<typeof parseRelayCfg>, target: bigint, landed: boolean, tries: number) => {
     const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG)), dt = post.lastOracleSlot - pm.lastOracleSlot;
     const maxA = (pm.markPrice * pm.maxMoveBps) / (dt === 1n && pm.maxMoveBps > 1n ? 20_000n : 10_000n);
     const [, , , , oW] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: packFund(0n, base, 100n), mult: 10_000n, dt, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: 0n, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign });
     const pCap = (pm.markPrice * 10_000n * (dt < 720_000n ? dt : 720_000n)) / FUND_D, reserve = reserveOf(pCap, oW, maxA), dist = target - pm.markPrice;
-    const room = maxA - (reserve < maxA ? reserve : maxA), wantStep = dist < room ? dist : room, sent = cA.cumFundE6 - cB.cumFundE6;
-    const remB = maxA - wantStep, fundCapW = remB === 0n ? 0n : (pCap < remB ? pCap : remB), wantSent = oW < fundCapW ? oW : fundCapW;
+    const room = maxA - (reserve < maxA ? reserve : maxA), wantStep = dist < room ? dist : room, sent = cA.cumFundK - cB.cumFundK;
+    const remB = (maxA - wantStep) * KS, fundCapW = remB === 0n ? 0n : (pCap < remB ? pCap : remB), wantSent = oW < fundCapW ? oW : fundCapW;
     check(`${id}.price-leaves-room`, landed && (id !== "RSV2" || dt === 1n) && post.markPrice - pm.markPrice === wantStep && sent === wantSent && sent > 0n && post.markPrice - pm.markPrice < maxA,
-      `${landed ? "landed" : "NOT landed"} at dt ${dt} (${tries} tries, ${dt === 1n ? "half clamp" : "full clamp"} ${maxA}): mark ${pm.markPrice} -> ${post.markPrice}, step ${post.markPrice - pm.markPrice} == min(distance ${dist}, maxAllowed ${maxA} - reserve ${reserve}) = ${wantStep} (reserve = min(Core cap ${pCap}, owed ${oW}, maxAllowed/2)); fundE6 sent ${sent} == ${wantSent} (r4 ELF: step ${maxA}, sent 0)`);
+      `${landed ? "landed" : "NOT landed"} at dt ${dt} (${tries} tries, ${dt === 1n ? "half clamp" : "full clamp"} ${maxA}): mark ${pm.markPrice} -> ${post.markPrice}, step ${post.markPrice - pm.markPrice} == min(distance ${dist}, maxAllowed ${maxA} - reserve ${reserve}) = ${wantStep} (reserve = min(Core cap ${pCap}, owed ${oW}, maxAllowed/2)); fundK sent ${sent} == ${wantSent} (r4 ELF: step ${maxA}, sent 0)`);
     await conservation(`${id}.conservation`);
   };
   {
@@ -763,37 +765,37 @@ async function main() {
     await crankLand(m);
     const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG)), dt = post.lastOracleSlot - pm.lastOracleSlot, maxA = (pm.markPrice * pm.maxMoveBps) / 10_000n;
     const [, , , , oW] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: fc, mult: 10_000n, dt, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: 0n, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign });
-    const pCap = (pm.markPrice * 100_000n * (dt < 720_000n ? dt : 720_000n)) / FUND_D, reserve = reserveOf(pCap, oW, maxA), step = post.markPrice - pm.markPrice, sent = cA.cumFundE6 - cB.cumFundE6;
-    check("RSV3.mark-keeps-moving", pCap > maxA && oW > maxA / 2n && step === maxA - reserve && step >= maxA - maxA / 2n && sent === reserve && sent > 0n,
-      `dt ${dt}: Core's per-update cap ${pCap} > the whole clamp ${maxA}, owed ${oW} > half the clamp; the mark moved ${step} == maxAllowed - reserve ${reserve} (reserve capped at maxAllowed/2 = ${maxA / 2n}) >= half the clamp ${maxA - maxA / 2n}; fundE6 sent ${sent} == ${reserve}`);
+    const pCap = (pm.markPrice * 100_000n * (dt < 720_000n ? dt : 720_000n)) / FUND_D, reserve = reserveOf(pCap, oW, maxA), step = post.markPrice - pm.markPrice, sent = cA.cumFundK - cB.cumFundK;
+    check("RSV3.mark-keeps-moving", pCap > maxA * KS && oW > (maxA / 2n) * KS && step === maxA - reserve && step >= maxA - maxA / 2n && sent === reserve * KS && sent > 0n,
+      `dt ${dt}: Core's per-update cap ${pCap} K units > the whole clamp ${maxA} atoms, owed ${oW} K units > half the clamp; the mark moved ${step} == maxAllowed - reserve ${reserve} (reserve capped at maxAllowed/2 = ${maxA / 2n}) >= half the clamp ${maxA - maxA / 2n}; fundK sent ${sent} == ${reserve} * 10,000`);
     await conservation("RSV3.conservation");
   }
 
   // FR-K1 (council r1 #1, funding floored every crank): the unpaid remainder is carried in cfg, so a crank every slot collects exactly
   // what one chunked crank collects, and both equal floor(oldP * rate * span / (1e6 * 72000)). (Reviewed ELF 2ecefa40: per-slot cranks floor to 0 each time.)
   {
-    const mk = async () => { const m = await relay1Market({ fundingCfg: packFund(0n, 100n, 100n), mult: 10_000n }); await send(m.ixs, m.signers); await send([crankR(m)], []);
+    const mk = async () => { const m = await relay1Market({ fundingCfg: packFund(0n, 10n, 1n), mult: 10_000n, initPrice: 100_000n }); await send(m.ixs, m.signers); await send([crankR(m)], []);
       const pr = await newPair(); await send([crankR(m), trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]); return m; };
     const A = await mk(); const aStart = parseMarket(await acct(A.MKT)).lastOracleSlot;
     // round 6 (council r6 #4): a flat crank that would pay no whole unit while funding is owed is held until one is owed; the keeper
     // retries every slot (crankLand), so this is still an every-slot payer and must still collect the formula
     let heldA = 0;
     for (let i = 0; i < 12; i++) { await waitUntilSlot(parseMarket(await acct(A.MKT)).lastOracleSlot + 1n); heldA += await crankLand(A); }
-    const aEnd = parseMarket(await acct(A.MKT)).lastOracleSlot, cA = parseRelayCfg(await acct(A.CFG)), paidA = cA.cumFundE6, span = aEnd - aStart;
+    const aEnd = parseMarket(await acct(A.MKT)).lastOracleSlot, cA = parseRelayCfg(await acct(A.CFG)), paidA = cA.cumFundK, span = aEnd - aStart;
     const B = await mk(); const bStart = parseMarket(await acct(B.MKT)).lastOracleSlot;
     await waitUntilSlot(bStart + span); await send([crankR(B)], []);
-    const bEnd = parseMarket(await acct(B.MKT)).lastOracleSlot, cB = parseRelayCfg(await acct(B.CFG)), paidB = cB.cumFundE6, spanB = bEnd - bStart;
-    const idealA = (100_000_000n * 100n * span) / FUND_D, idealB = (100_000_000n * 100n * spanB) / FUND_D;
-    check("FR-K1.per-slot-cranks-collect-formula", paidA === idealA && idealA > 0n && cA.fundCarry === (100_000_000n * 100n * span) % FUND_D, `${span} slots of every-slot cranks (12 landed, ${heldA} no-op attempts refused) at 100 E6/8h: collected ${paidA} atoms/unit == floor(formula) ${idealA}; carry ${cA.fundCarry} == formula remainder (the reviewed ELF collected 0)`);
-    check("FR-K1.chunked-collects-formula", paidB === idealB && cB.fundCarry === (100_000_000n * 100n * spanB) % FUND_D, `one crank after ${spanB} slots: collected ${paidB} == floor(formula) ${idealB}; per-slot total == chunked total for equal spans`);
+    const bEnd = parseMarket(await acct(B.MKT)).lastOracleSlot, cB = parseRelayCfg(await acct(B.CFG)), paidB = cB.cumFundK, spanB = bEnd - bStart;
+    const idealA = (100_000n * 10n * span) / FUND_D, idealB = (100_000n * 10n * spanB) / FUND_D;
+    check("FR-K1.per-slot-cranks-collect-formula", paidA === idealA && idealA > 0n && cA.fundCarry === (100_000n * 10n * span) % FUND_D, `${span} slots of every-slot cranks (12 landed, ${heldA} no-op attempts refused) at $0.10, 10 E6/8h (0.139 K units a slot): collected ${paidA} K units == floor(formula) ${idealA}; carry ${cA.fundCarry} == formula remainder (the reviewed ELF collected 0)`);
+    check("FR-K1.chunked-collects-formula", paidB === idealB && cB.fundCarry === (100_000n * 10n * spanB) % FUND_D, `one crank after ${spanB} slots: collected ${paidB} == floor(formula) ${idealB}; per-slot total == chunked total for equal spans`);
   }
   // FR-CAD / FR-K3 (council r1 #1 + r2 #1, "frequent cranks zero funding once Core's per-update cap binds"): cranks are attempted every
   // `every` slots (or every slot by an attacker moving the price); the relay holds a crank whose new whole units Core's cap cannot pay
   // until maxStaleness/2 (independent of minFundDt) and carries everything unpaid. Every landed crank is checked against the TS formula
-  // (fundE6, carry, direction), and the headline: total collected == floor(sum over landed cranks of oldP*rate*dt / D), the one-crank
+  // (fundK, carry, direction), and the headline: total collected == floor(sum over landed cranks of oldP*rate*dt / D), the one-crank
   // formula over the whole span, with the final carry the remainder. (Reviewed ELF 8eb83fd0: RISK-A 0 vs 4, ATK-K3 1 vs 13, r1 ex. 29 vs 38.)
-  async function cadence(id: string, o: { initPrice: bigint; fundingCfg: bigint; minFundDt: bigint; every: bigint; attempts: number; move: boolean; note: string; maxStaleness?: bigint; expectZero?: boolean; moveAtoms?: bigint; allowCarry?: boolean }) {
-    const m = await relay1Market({ fundingCfg: o.fundingCfg, mult: 10_000n, minFundDt: o.minFundDt, initPrice: o.initPrice, srcPrice: o.initPrice + 10n, maxStaleness: o.maxStaleness }); // first crank snaps the empty market (price moves)
+  async function cadence(id: string, o: { initPrice: bigint; fundingCfg: bigint; minFundDt: bigint; every: bigint; attempts: number; move: boolean; note: string; maxStaleness?: bigint; expectZero?: boolean; moveAtoms?: bigint; allowCarry?: boolean; maxMove?: bigint; mmBps?: bigint }) {
+    const m = await relay1Market({ fundingCfg: o.fundingCfg, mult: 10_000n, minFundDt: o.minFundDt, initPrice: o.initPrice, srcPrice: o.initPrice + 10n, maxStaleness: o.maxStaleness, maxMove: o.maxMove, mmBps: o.mmBps }); // first crank snaps the empty market (price moves)
     await send(m.ixs, m.signers); await send([crankR(m)], []);
     const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
     const c0 = parseRelayCfg(await acct(m.CFG)), start = parseMarket(await acct(m.MKT)).lastOracleSlot;
@@ -818,12 +820,12 @@ async function main() {
       const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG)), dt = post.lastOracleSlot - pm.lastOracleSlot;
       const [, f, , carryOut, , , , held, dirOut, accr] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: o.fundingCfg, mult: 10_000n, dt, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: post.markPrice > pm.markPrice ? post.markPrice - pm.markPrice : pm.markPrice - post.markPrice, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign, minFundDt: o.minFundDt, priceUnchanged: post.markPrice === pm.markPrice });
       sumAccr += accr; if (dt > maxGap) maxGap = dt; lastLand = post.lastOracleSlot;
-      if (cA.cumFundE6 - cB.cumFundE6 !== f || cA.fundCarry !== carryOut || cA.carrySign !== dirOut || held) { allExact = false; bad ||= `crank ${i} dt ${dt}: sent ${cA.cumFundE6 - cB.cumFundE6} vs ${f}, carry ${cA.fundCarry} vs ${carryOut}, dir ${cA.carrySign} vs ${dirOut}, formula says held ${held}`; }
+      if (cA.cumFundK - cB.cumFundK !== f || cA.fundCarry !== carryOut || cA.carrySign !== dirOut || held) { allExact = false; bad ||= `crank ${i} dt ${dt}: sent ${cA.cumFundK - cB.cumFundK} vs ${f}, carry ${cA.fundCarry} vs ${carryOut}, dir ${cA.carrySign} vs ${dirOut}, formula says held ${held}`; }
     }
-    const cE = parseRelayCfg(await acct(m.CFG)), paid = cE.cumFundE6 - c0.cumFundE6, ideal = (c0.fundCarry + sumAccr) / FUND_D, rem = (c0.fundCarry + sumAccr) % FUND_D;
+    const cE = parseRelayCfg(await acct(m.CFG)), paid = cE.cumFundK - c0.cumFundK, ideal = (c0.fundCarry + sumAccr) / FUND_D, rem = (c0.fundCarry + sumAccr) % FUND_D;
     if (o.expectZero) {
       check(`${id}.residual-as-stated`, paid === 0n && ideal > 0n, `${o.note}: ${landed} landed / ${refused} held; collected ${paid} of formula ${ideal} -- the stated residual (Core pays 0 on every gap <= holdSlots, Lean capHold_zero_no_pay)`);
-      check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula ${bad}`);
+      check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundK / carry / direction == TS formula ${bad}`);
       return { landed, refused, paid, ideal, maxGap };
     }
     if (o.allowCarry) {
@@ -831,23 +833,23 @@ async function main() {
       const cu = cE.fundCarry / FUND_D;
       check(`${id}.no-unit-dropped`, paid + cu === ideal && ideal > 0n && cE.fundCarry % FUND_D === rem,
         `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s): ${landed} landed, ${refused} held, longest landed gap ${maxGap}; collected ${paid} + ${cu} whole unit(s) still carried == floor(formula over ${lastLand - start} slots) ${ideal}, fraction ${cE.fundCarry % FUND_D} == remainder ${rem}`);
-      check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds ${bad}`);
+      check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundK / carry / direction == TS formula and none was one the formula holds ${bad}`);
       await conservation(`${id}.conservation`);
       return { landed, refused, paid, ideal, maxGap, carryUnits: cu };
     }
     check(`${id}.collects-formula`, paid === ideal && ideal > 0n && cE.fundCarry === rem,
       `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s), minFundDt ${o.minFundDt}: ${landed} landed, ${refused} held, longest landed gap ${maxGap} slots; collected ${paid} == floor(formula over ${lastLand - start} slots) ${ideal}, carry ${cE.fundCarry} == remainder ${rem}`);
-    check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds ${bad}`);
+    check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundK / carry / direction == TS formula and none was one the formula holds ${bad}`);
     await conservation(`${id}.conservation`);
     return { landed, refused, paid, ideal, maxGap, carryUnits: 0n };
   }
   // RISK-A (Risk seat r2): $0.50, base 0.5%/8h, cap 1%/8h, the spec/client default minFundDt 10, cranks every 11 slots. Core's 11-slot cap is 0.
-  await cadence("FR-CAD1", { initPrice: 500_000n, fundingCfg: packFund(0n, 5_000n, 100n), minFundDt: 10n, every: 11n, attempts: 12, move: false, note: "RISK-A $0.50 0.5%/8h cap 1%/8h" });
+  await cadence("FR-CAD1", { initPrice: 5_000n, fundingCfg: packFund(0n, 50n, 1n), minFundDt: 10n, every: 11n, attempts: 12, move: false, note: "RISK-A $0.005 0.005%/8h cap 0.01%/8h" });
   // r1's example (Risk seat RISK-C): $5 at the 1%/8h cap (rate == cap), cranks every 2 slots, the smallest minFundDt (1).
-  await cadence("FR-CAD2", { initPrice: 5_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 2n, attempts: 24, move: false, note: "r1 example $5 at the 1%/8h cap" });
+  await cadence("FR-CAD2", { initPrice: 50_000n, fundingCfg: packFund(0n, 100n, 1n), minFundDt: 1n, every: 2n, attempts: 24, move: false, note: "r1 example $0.05 at the 0.01%/8h cap" });
   // ATK-K3 (Attacker seat r2): $0.20, rate 6%/8h, cap 10%/8h, minFundDt 1 (0 is now refused at init: FR-I0), a price-moving crank EVERY slot.
   {
-    const r = await cadence("FR-K3", { initPrice: 200_000n, fundingCfg: packFund(0n, 60_000n, 1000n), minFundDt: 1n, every: 1n, attempts: 40, move: true, note: "ATK-K3 attacker $0.20 6%/8h cap 10%/8h" });
+    const r = await cadence("FR-K3", { initPrice: 20_000n, fundingCfg: packFund(0n, 60n, 1n), minFundDt: 1n, every: 1n, attempts: 40, move: true, moveAtoms: 3n, note: "ATK-K3 attacker $0.02 0.006%/8h cap 0.01%/8h" });
     check("FR-K3.attacker-held", r.refused > 0, `${r.refused} of the attacker's price-moving cranks were held because Core's per-update cap could not pay them`);
   }
   // FR-B0 (council r3 #1, ATK-B0): the capHold=0 band of the reviewed ELF. $0.20, base 0.5%/8h, cap 1%/8h, maxStaleness 60: Core's cap over
@@ -948,7 +950,7 @@ async function main() {
   // FR-K2 (carry direction, fix round 2: NETTING): premium starts positive (longs pay, carry accrues), then fills at exec < mark flip it
   // negative. An opposite-direction accrual is netted against the carry (signed total == signed formula); it is never dropped (r2 dropped it,
   // which let a payer wipe a multi-unit carry by flipping the premium for one crank) and never charged to the wrong side. Every crank is
-  // checked against the independent TS formula (fundE6, carry, direction byte); at least one crank must have netted a non-zero opposite carry.
+  // checked against the independent TS formula (fundK, carry, direction byte); at least one crank must have netted a non-zero opposite carry.
   {
     const FCD = packFund(0n, 0n, 100n);
     const m = await relay1Market({ fundingCfg: FCD, mult: 10_000n });
@@ -961,7 +963,7 @@ async function main() {
       await crankLand(m);
       const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG));
       const [fs_, f, rate, carryOut, , rSign, , , dirOut, accr] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: FCD, mult: 10_000n, dt: post.lastOracleSlot - pm.lastOracleSlot, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff: post.markPrice - pm.markPrice, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign });
-      if (cA.cumFundE6 - cB.cumFundE6 !== f || cA.fundCarry !== carryOut || cA.carrySign !== dirOut) { allExact = false; bad ||= `sent ${cA.cumFundE6 - cB.cumFundE6} vs ${f}, carry ${cA.fundCarry}/${cA.carrySign} vs ${carryOut}/${dirOut} (in ${cB.fundCarry}/dir ${cB.carrySign}, new dir ${rSign}, rate ${rate})`; }
+      if (cA.cumFundK - cB.cumFundK !== f || cA.fundCarry !== carryOut || cA.carrySign !== dirOut) { allExact = false; bad ||= `sent ${cA.cumFundK - cB.cumFundK} vs ${f}, carry ${cA.fundCarry}/${cA.carrySign} vs ${carryOut}/${dirOut} (in ${cB.fundCarry}/dir ${cB.carrySign}, new dir ${rSign}, rate ${rate})`; }
       if (rate > 0n) { if (rSign === 0) sawPos++; else sawNeg++; }
       if (rate > 0n && cB.fundCarry > 0n && cB.carrySign !== rSign) netted++;
       signedPaid += fs_ === 0 ? f : -f; signedAccr += rSign === 0 ? accr : -accr;
@@ -970,7 +972,7 @@ async function main() {
     for (let i = 0; i < 7; i++) { await openAt(-4n); await sleep(300); await stepCheck(); }
     const cEk = parseRelayCfg(await acct(m.CFG)), sv = (d: number, x: bigint) => (d === 0 ? x : -x);
     const signedOk = signedPaid * FUND_D + sv(cEk.carrySign, cEk.fundCarry) === sv(c0k.carrySign, c0k.fundCarry) + signedAccr;
-    check("FR-K2.carry-direction", allExact && signedOk && sawPos > 0 && sawNeg > 0 && netted > 0, `${sawPos} longs-pay and ${sawNeg} shorts-pay cranks, every fundE6 / carry / direction == formula; ${netted} crank(s) netted a non-zero opposite carry; signed paid*D + carry == signed carry0 + accruals: ${signedOk} ${bad}`);
+    check("FR-K2.carry-direction", allExact && signedOk && sawPos > 0 && sawNeg > 0 && netted > 0, `${sawPos} longs-pay and ${sawNeg} shorts-pay cranks, every fundK / carry / direction == formula; ${netted} crank(s) netted a non-zero opposite carry; signed paid*D + carry == signed carry0 + accruals: ${signedOk} ${bad}`);
     await conservation("FR-K2.conservation");
   }
 
@@ -1044,17 +1046,17 @@ async function main() {
     check("FR-EW2.once-per-slot", !!sig && c1.crankCount === c0.crankCount + 1n && c1.ewmaPrice === once && mk.markPrice === once && c1.ewmaTag === Number((slot + 1n) & 0xffff_ffffn),
       `[crank, crank] in one transaction: ${sig ? "landed" : res}; crankCount +${c1.crankCount - c0.crankCount} (want +1: the second is held), EWMA ${c0.ewmaPrice} -> ${c1.ewmaPrice} == one blend ${once} (two would be ${smoothTS(once, 100_040_000n, 5_000n, 500n)}), mark ${mk.markPrice}, tag ${c1.ewmaTag} == slot ${slot} + 1`);
   }
-  // FR-B2 (r7 #5): when Core cannot pay a whole unit within holdSlots (capHold = 0: $0.13, cap 1%/8h, maxStaleness 60, holdSlots 53), a flat crank
+  // FR-B2 (r7 #5): when Core cannot pay a whole unit within holdSlots (capHold = 0: $0.0013, cap 0.01%/8h, maxStaleness 60, holdSlots 53), a flat crank
   // owing only a fraction is NOT held by the no-op rule: it lands from minFundDt on (r7 ELF: held until holdSlots, leaving the source's freshness to
   // the last maxStaleness/8 slots, about as close to the launcher's mark-age limit as the r7 council measured).
   {
-    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 5n, initPrice: 130_000n, srcPrice: 130_010n, maxStaleness: 60n });
+    const m = await relay1Market({ fundingCfg: packFund(0n, 50n, 1n), mult: 10_000n, minFundDt: 5n, initPrice: 1_300n, srcPrice: 1_310n, maxStaleness: 60n, maxMove: 100n, mmBps: 600n });
     await send(m.ixs, m.signers); await send([crankR(m)], []);
     const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
     const mk0 = parseMarket(await acct(m.MKT)); await writeSource(m.srcK.publicKey, mk0.markPrice);
     await waitUntilSlot(mk0.lastOracleSlot + 1n); await crankLand(m);   // a landing just before: the next flat crank owes a fraction only
     const base = parseMarket(await acct(m.MKT)); await waitUntilSlot(base.lastOracleSlot + 6n); await writeSource(m.srcK.publicKey, base.markPrice);
-    const capHold = (130_000n * 10_000n * holdSlots(60n)) / FUND_D;
+    const capHold = (1_300n * 100n * holdSlots(60n)) / FUND_D;
     const tc = await tryCrank(m), post = parseMarket(await acct(m.MKT)), dt = post.lastOracleSlot - base.lastOracleSlot;
     check("FR-B2.cap0-noop-lands", capHold === 0n && tc.r === "landed" && dt >= 5n && dt < holdSlots(60n) && post.markPrice === base.markPrice,
       `capHold ${capHold} (Core's cap over holdSlots ${holdSlots(60n)} pays no unit), flat source, funding owed (fraction): crank ${tc.r} at dt ${dt} in [minFundDt 5, holdSlots) (r7 ELF: held, tooSoon 971, until holdSlots)`);

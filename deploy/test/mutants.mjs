@@ -61,6 +61,11 @@ export const MUTANTS = [
   ['M40 plan: post-flight verify with a placeholder cluster', 'plan.mjs', "--cluster ${cluster}${zeroTail", "--cluster <CLUSTER>${zeroTail"],
   ['M41 plan: keep: authority change unchecked (skip flag back)', 'plan.mjs', "&& ${base} --new-upgrade-authority ${PH.keepKp}`", "&& ${base} --new-upgrade-authority ${PH.keepKp} --skip-new-upgrade-authority-signer-check`"],
   ['M42 plan: keep: keypair pubkey not tested', 'plan.mjs', "`test \"$(solana-keygen pubkey ${PH.keepKp})\" = \"${want}\" && ${base}", "`${base}"],
+  ['M43a check-release: a program with no length source accepted', 'check-release.mjs', "if (lens.length === 0) E(", "if (false) E("],
+  ['M43b check-release: lengths of committed ELFs not compared', 'check-release.mjs', "if (elfLens?.has(p.sha256)) lens.push(", "if (false) lens.push("],
+  ['M43c check-release: elf-lengths.txt not compared', 'check-release.mjs', "if (lenTable?.has(p.sha256)) lens.push(", "if (false) lens.push("],
+  ['M43d check-release: a differing length source ignored', 'check-release.mjs', "for (const [src, n] of lens) if (n !== p.len) E(", "for (const [src, n] of lens) if (false) E("],
+  ['M43e check-release: committed ELFs of the repo not read', 'check-release.mjs', "if (existsSync(dir)) for (const f of readdirSync(dir)", "if (false) for (const f of readdirSync(dir)"],
   ['M43 check-release: on-curve squads target accepted', 'check-release.mjs', "&& isOnCurve(b58decode(pa.target))) E(", "&& false) E("],
   ['M44 check-release: non-plain elf name accepted', 'check-release.mjs', "if (typeof p.elf !== 'string' || !ELF_NAME_RE.test(p.elf)) E(", "if (false) E("],
   ['M45 check-release: dirty pin accepted', 'check-release.mjs', "if (pinGit.dirty) errs.push(", "if (false) errs.push("],
@@ -131,6 +136,8 @@ function stage() {
       const s = join(REPO, f, n); if (existsSync(s)) cpSync(s, join(T, f, n));
     }
   }
+  const elfs = 'companions/tools/scenario-harness/elfs'; // the committed ELFs: check-release compares their length with release.json
+  if (existsSync(join(REPO, elfs))) cpSync(join(REPO, elfs), join(T, elfs), { recursive: true });
   return T;
 }
 // every *.test.mjs in the staged tree: a new test file is part of the kill check without editing this list

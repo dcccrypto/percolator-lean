@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { checkRelease, checkPinGit, pinGitState, parseHashFile, parseLeanIndex } from '../check-release.mjs';
+import { checkRelease, checkPinGit, pinGitState, parseHashFile, parseLeanIndex, repoLens, committedElfLens } from '../check-release.mjs';
 import { programDataAddress } from '../lib/common.mjs';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const H1 = 'a'.repeat(64), H2 = 'b'.repeat(64);
 const prog = (o = {}) => ({ name: 'alpha', role: 'addon', inReleaseSet: true, elf: 'alpha.so', sha256: H1, len: 100, devnetId: 'H6i59rTwGHj4sSWnSar18K79X2ag5xhD5o6Q9X2sS7bN', hashFile: 'ci/a.txt', hashFileEntry: 'build/alpha.so', authority: { policy: 'UNSET', timelockHours: null }, recommendedAuthority: { policy: 'squads:UNSET', timelockHours: 72 }, maxLenFactor: 1, ...o });
 const rel = (...ps) => ({ schema: 'percolator-lean-release/1', programs: ps });
-const files = (m) => ({ root: '/r', exists: (p) => p in m, readFile: (p) => m[p] });
+const files = (m, lenTable = new Map([[H1, 100]])) => ({ root: '/r', exists: (p) => p in m, readFile: (p) => m[p], lenTable });
 const F = { '/r/ci/a.txt': `${H1}  build/alpha.so\n`, '/r/ci/b.txt': `${H2}  build/beta.so\n` };
 
 test('consistent release passes', () => assert.deepEqual(checkRelease(rel(prog()), files(F)), []));
@@ -59,13 +59,13 @@ test('parseHashFile ignores comments; parseLeanIndex reads the pin index shape',
 });
 test('REAL release.json agrees with the repo hash files (the CI gate)', () => {
   const r = JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8'));
-  assert.deepEqual(checkRelease(r, { root: ROOT }), []);
+  assert.deepEqual(checkRelease(r, { root: ROOT, ...repoLens(ROOT) }), []);
   assert.equal(r.programs.filter((p) => p.inReleaseSet).length, 14);
 });
 test('REAL release.json: flipping one hash nibble is caught', () => {
   const r = JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8'));
   r.programs[7].sha256 = (r.programs[7].sha256[0] === '0' ? '1' : '0') + r.programs[7].sha256.slice(1);
-  assert.match(checkRelease(r, { root: ROOT }).join(), /HASH DRIFT/);
+  assert.match(checkRelease(r, { root: ROOT, ...repoLens(ROOT) }).join(), /HASH DRIFT/);
 });
 
 test('NEG elf must be a plain .so file name (it goes unquoted into shell commands)', () => {
@@ -130,4 +130,27 @@ test('companions/ci/check-elf.sh CORE=1 pins the same Core hash and size as rele
   assert.ok(sh.includes(`echo "${core.sha256}  $O" | shasum -a 256 -c`), 'hash line');
   assert.ok(sh.includes(`= ${core.len}`), 'size check');
   assert.ok(!sh.includes('8187a207'), 'the old Toly LEAN_CODE hash is gone');
+});
+
+test('NEG a program with no length to compare with is refused (LEN MISSING); one source is enough; every source must agree', () => {
+  const noLen = files(F, new Map());
+  assert.match(checkRelease(rel(prog()), noLen).join(), /LEN MISSING/);
+  assert.deepEqual(checkRelease(rel(prog()), { ...noLen, elfLens: new Map([[H1, 100]]) }), []);
+  assert.match(checkRelease(rel(prog()), { ...noLen, elfLens: new Map([[H1, 99]]) }).join(), /LEN DRIFT.*committed ELF 99/);
+  assert.match(checkRelease(rel(prog()), files(F, new Map([[H1, 101]]))).join(), /LEN DRIFT.*elf-lengths.txt 101/);
+  assert.match(checkRelease(rel(prog({ hashFile: 'ci/c.txt' })), { ...noLen, ...files({ '/r/ci/c.txt': `${H1}  99  build/alpha.so\n` }, new Map()) }).join(), /LEN DRIFT.*ci\/c.txt 99/);
+  assert.deepEqual(checkRelease(rel(prog({ hashFile: 'ci/c.txt' })), files({ '/r/ci/c.txt': `${H1}  100  build/alpha.so\n` }, new Map())), []);
+});
+test('REAL release.json: the length of every program has a source, and every committed ELF of the release set has the length release.json says (council fix406k-r3 F1)', () => {
+  const r = JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8'));
+  const lens = repoLens(ROOT);
+  const elf = committedElfLens(ROOT);
+  const relay = r.programs.find((p) => p.name === 'feed_relay');
+  assert.equal(elf.get(relay.sha256), 56632, 'the committed relay ELF');
+  assert.equal(relay.len, 56632);
+  for (const p of r.programs.filter((x) => x.inReleaseSet)) assert.ok(elf.has(p.sha256) || lens.lenTable.has(p.sha256), `${p.name}: no length source`);
+  const bad = JSON.parse(JSON.stringify(r)); bad.programs.find((p) => p.name === 'feed_relay').len = 55344; // the value of 7242ea0bc
+  assert.match(checkRelease(bad, { root: ROOT, ...lens }).join(), /feed_relay: LEN DRIFT release.json 55344 != the committed ELF 56632/);
+  const gone = { ...lens, lenTable: new Map() }; // without the sidecar the two ELFs that are not committed have no length
+  assert.match(checkRelease(r, { root: ROOT, ...gone }).join(), /LEN MISSING/);
 });

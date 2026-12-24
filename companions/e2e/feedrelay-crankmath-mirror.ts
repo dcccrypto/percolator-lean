@@ -10,10 +10,44 @@
  */
 export const MASK = (1n << 64n) - 1n;
 const w = (x: bigint) => ((x % (1n << 64n)) + (1n << 64n)) % (1n << 64n);
-export const BPS = 10_000n, POS_SCALE = 1_000_000n, S8H = 72_000n, FUND_DEN = POS_SCALE * S8H, PREM_ZERO = 1n << 62n;
+export const BPS = 10_000n, POS_SCALE = 1_000_000n, S8H = 72_000n, K_SCALE = 10_000n, FUND_DEN = POS_SCALE * S8H / K_SCALE, PREM_ZERO = 1n << 62n;
 export const DT_MAX = S8H * 10n, HOLD_DIST_BPS = 5n, HOLD_UNITS = 256n, HOLD_TOL = 300n, MAX_PRICE = 1_000_000_000_000n;
 export const MAX_MKT_NOTIONAL = 100_000_000_000_000_000n;
-const CARRY_MAX = (m?: string) => (m === "L1608CST1" ? 0x8000001n : 0x8000000n);
+const CARRY_MAX = (m?: string) => (m === "L1608CST1" ? 0x8000001n : 0x8000000n) * K_SCALE;
+/** unitsCeil: price units that hold `k` K units */
+export const unitsCeil = (k: bigint) => k / K_SCALE + (k % K_SCALE === 0n ? 0n : 1n);
+
+/** OracleAdapter.wholeFunding: on a side cut by a bankruptcy (raw > oi) the payer's charge is cut to whole K units per raw unit, then the least amount that gives the receiver the same is sent */
+export function wholeFunding(sign: number, f: bigint, mk: Mkt): bigint {
+  const { oiL, oiS, rL, rS } = mk;
+  if (f === 0n || (rL <= oiL && rS <= oiS)) return f;
+  const [oiP, rP, oiR, rR] = sign === 0 ? [oiL, rL, oiS, rS] : [oiS, rS, oiL, rL];
+  const pay = rP <= oiP || oiP === 0n ? f : mulDiv(mulDiv(oiP, f, rP), rP, oiP);
+  return rR <= oiR || oiR === 0n ? pay : mulDivCeil(mulDiv(oiR, pay, rR), rR, oiR);
+}
+
+/** Core's charge per raw unit for the funding `sent` in a crank whose price move is `mv` K units: Core rounds price move and funding once, together (`up`: the payer gains the move) */
+export function payerCharge(oi: bigint, raw: bigint, sent: bigint, mv: bigint, up: boolean): bigint {
+  if (!up) return mulDivCeil(oi, w(mv + sent), raw) - mulDivCeil(oi, mv, raw);
+  return mv < sent ? mulDiv(oi, mv, raw) + mulDivCeil(oi, sent - mv, raw) : mulDiv(oi, mv, raw) - mulDiv(oi, mv - sent, raw);
+}
+/** Core's charge `c` per raw unit against `sent` per contract: [Core took less, the difference in 1/FUND_DEN K units (up when it took more, down when less)] */
+export function payerExtra(oi: bigint, raw: bigint, sent: bigint, c: bigint): [boolean, bigint] {
+  if (sent === 0n || raw <= oi || oi === 0n) return [false, 0n];
+  const d = c * raw - sent * oi;
+  return d >= 0n ? [false, mulDivCeil(d, FUND_DEN, oi)] : [true, mulDiv(-d, FUND_DEN, oi)];
+}
+
+/** the funding of one crank: [sent, amount the gate counts (0 when Core's rounding would add or take away a sixteenth or more), carry kept] */
+export function relayFunding(dir: number, oW: bigint, oF: bigint, cap: bigint, carryMaxW: bigint, mk: Mkt, oldP: bigint, np: bigint): [bigint, bigint, bigint] {
+  const [oiP, rP, oiR, rR] = dir === 0 ? [mk.oiL, mk.rL, mk.oiS, mk.rS] : [mk.oiS, mk.rS, mk.oiL, mk.rL];
+  const whole = wholeFunding(dir, oW < cap ? oW : cap, mk), cut = whole !== 0n && rP > oiP && oiP !== 0n;
+  const [less, extra] = payerExtra(oiP, rP, whole, cut ? payerCharge(oiP, rP, whole, (np >= oldP ? np - oldP : oldP - np) * K_SCALE, np < oldP === (dir === 1)) : 0n);
+  const [, nW, nF] = netCarry(dir, oW, oF, less ? dir : dir === 0 ? 1 : 0, extra / FUND_DEN, extra % FUND_DEN);
+  const [fundK, , store] = fundSplit(nW, nF, whole, carryMaxW);
+  const lossy = (extra + (rR > oiR ? FUND_DEN : 0n)) / (FUND_DEN / 16n) >= fundK;
+  return [fundK, lossy ? 0n : fundK, store];
+}
 
 /** an arithmetic failure inside the program (mulDiv quotient overflow, checkedAdd64): the transaction fails */
 export class ArithFail extends Error {}
@@ -41,8 +75,8 @@ export type Cfg = { alpha: bigint; maxDev: bigint; ewma: bigint; tag: bigint; mu
 export type Mkt = { markPrice: bigint; lastSlot: bigint; oiL: bigint; oiS: bigint; rL: bigint; rS: bigint; maxMove: bigint; fundingCfg: bigint; prem: bigint; maxStal: bigint };
 export type Outcome =
   | { kind: "fail"; why: string; ewma?: bigint; tag?: bigint }
-  | { kind: "hold"; target: bigint; dt: bigint; need: bigint; fundE6: bigint; ewma: bigint; tag: bigint }
-  | { kind: "crank"; np: bigint; fundSign: number; fundE6: bigint; cnt: bigint; ewma: bigint; tag: bigint; carry: bigint; carrySign: number; cumFund: bigint };
+  | { kind: "hold"; target: bigint; dt: bigint; need: bigint; fundK: bigint; ewma: bigint; tag: bigint }
+  | { kind: "crank"; np: bigint; fundSign: number; fundK: bigint; cnt: bigint; ewma: bigint; tag: bigint; carry: bigint; carrySign: number; cumFund: bigint };
 
 export function smoothSource(c: Cfg, rawP: bigint, curSlot: bigint, m?: string): { target: bigint; ewma: bigint; tag: bigint } {
   const keep = { ewma: c.ewma, tag: c.tag };
@@ -138,9 +172,9 @@ export function farTrack(halved: boolean, tl: boolean, oldP: bigint, target: big
   return halved && tl && a <= f && a < w(f - a) && a < h && h < dist && f < w(dist - h);
 }
 export function gateRefuses(dt: bigint, minDt: bigint, holdDt: bigint, pu: boolean, ha: boolean, tl: boolean, fits: boolean, owes: boolean, owesW: boolean,
-  pCap: bigint, rem: bigint, need: bigint, capHold: bigint, fundE6: bigint): boolean {
-  return (dt < minDt && pu) || (dt < holdDt && pu && fundE6 === 0n && owes && capHold > 0n) ||
-    (dt < holdDt && !tl && fits && pCap < HOLD_UNITS && capHold > 0n && ((rem > 0n && pCap <= rem && pCap < need) || (fundE6 === 0n && owesW))) ||
+  pCap: bigint, rem: bigint, need: bigint, capHold: bigint, fundK: bigint): boolean {
+  return (dt < minDt && pu) || (dt < holdDt && pu && fundK === 0n && owes && capHold > 0n) ||
+    (dt < holdDt && !tl && fits && pCap < HOLD_UNITS && capHold > 0n && ((rem > 0n && pCap <= rem && pCap < need) || (fundK === 0n && owesW))) ||
     (ha && dt < holdDt && (min(pCap, rem) < need || tl));
 }
 export function holdHzn(ms: bigint): bigint {
@@ -149,25 +183,25 @@ export function holdHzn(ms: bigint): bigint {
 export function crankStep(oldP: bigint, feed: bigint, rawMaxMove: bigint, cur: bigint, last: bigint, isEmpty: boolean): bigint {
   if (isEmpty) return feed;
   const a = mulDiv(oldP, rawMaxMove, cur === w(last + 1n) && rawMaxMove > 1n ? 2n * BPS : BPS);
-  if (feed !== oldP && a === 0n && (oldP + 1n) * rawMaxMove >= BPS) throw new Error("oracleClamp(no room)");  // refusesStuck: lower prices confirm the mark
+  if (feed !== oldP && a === 0n && (oldP + 1n) * rawMaxMove >= BPS) throw new ArithFail("oracleClamp(no room)");  // refusesStuck: lower prices confirm the mark
   if (feed >= oldP) { const raw = feed - oldP; return w(oldP + (raw < a ? raw : a)); }
   const raw = oldP - feed, s = raw < a ? raw : a; return oldP > s ? oldP - s : 1n;
 }
 /** Core UpdateOracle (a653dcf SimpleOps.lean:179-258) acceptance: null = accepted, else the refusal */
-export function coreRefusal(mk: Mkt, cur: bigint, np: bigint, sign: number, fundE6: bigint): string | null {
+export function coreRefusal(mk: Mkt, cur: bigint, np: bigint, sign: number, fundK: bigint): string | null {
   if (!(cur > mk.lastSlot)) return "oracleSameSlot";
   if (!(np > 0n && np <= MAX_PRICE)) return "invalidParams";
   const oldP = mk.markPrice, diff = distOf(oldP, np);
   const empty = mk.oiL === 0n && mk.oiS === 0n && mk.rL === 0n && mk.rS === 0n;
-  if (empty) { if (!(sign === 0 && fundE6 === 0n)) return "oracleClamp(empty)"; }
+  if (empty) { if (!(sign === 0 && fundK === 0n)) return "oracleClamp(empty)"; }
   else {
     const a = mulDiv(oldP, mk.maxMove, cur === w(mk.lastSlot + 1n) && mk.maxMove > 1n ? 2n * BPS : BPS);
     if (diff > a) return "oracleClamp(move)";
-    if (mk.fundingCfg === 0n) { if (!(sign === 0 && fundE6 === 0n)) return "oracleClamp(nofunding)"; }
+    if (mk.fundingCfg === 0n) { if (!(sign === 0 && fundK === 0n)) return "oracleClamp(nofunding)"; }
     else {
-      const mf = ((mk.fundingCfg >> 32n) & 0xFFFFn) * 100n, rem = a - diff, dt = cur - mk.lastSlot, dtCap = dt < DT_MAX ? dt : DT_MAX;
+      const mf = ((mk.fundingCfg >> 32n) & 0xFFFFn) * 100n, rem = a * K_SCALE - diff * K_SCALE, dt = cur - mk.lastSlot, dtCap = dt < DT_MAX ? dt : DT_MAX;
       const mfd = dtCap === 0n || rem === 0n ? 0n : mulDiv(oldP, w(mf * dtCap), FUND_DEN), cap = mfd < rem ? mfd : rem;
-      if (!(sign <= 1 && fundE6 <= cap)) return "oracleClamp(funding)";
+      if (!(sign <= 1 && fundK <= cap)) return "oracleClamp(funding)";
     }
   }
   const mo = mk.oiL > mk.oiS ? mk.oiL : mk.oiS;
@@ -190,6 +224,7 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
     const halved = cur === w(last + 1n) && (m === "L2548CMP2" ? rawMaxMove >= 1n : rawMaxMove > 1n);
     const moveDen = halved ? 2n * BPS : BPS;
     const maxAllowed = mulDiv(oldP, rawMaxMove, moveDen);
+    if (halved && !isEmpty && maxAllowed === 0n) return { kind: "hold", target, dt, need: 0n, fundK: 0n, ...ew };   // no room in this slot
     const mf = ((fc >> 32n) & 0xFFFFn) * 100n;
     const dtCap = (m === "L2552IFT1" ? true : m === "L2552CMP1" ? dt <= DT_MAX : dt < DT_MAX) ? dt : DT_MAX;
     const pCap = (m === "L2553IFF1" ? false : dtCap === 0n) ? 0n : mulDiv(oldP, w(mf * dtCap), FUND_DEN);
@@ -209,30 +244,30 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
     const [oDir, oW, oF] = netCarry(c.carrySign, cW, carryIn % FUND_DEN, rSign, aW, aF, m);
     const holdCapP = mulDivCeil(oldP, HOLD_DIST_BPS, BPS);
     const ppH = m === "L2574LOG1" ? (halved || !isEmpty) : m === "L2574NEG1" ? (halved && isEmpty) : (halved && !isEmpty);
-    const [, t2, trackLim] = pricePlan(oldP, target, maxAllowed, pCap, oW, holdCapP, ppH, isEmpty, m);
+    const [, t2, trackLim] = pricePlan(oldP, target, maxAllowed, unitsCeil(pCap), unitsCeil(oW), holdCapP, ppH, isEmpty, m);
     const maxFull = mulDiv(oldP, rawMaxMove, BPS);
     const dtNext = (m === "L2576IFF1" ? false : m === "L2576IFT1" ? true : m === "L2576CMP1" ? dtCap <= DT_MAX : dtCap < DT_MAX)
       ? (m === "L2576ARI1" ? w(dtCap - 1n) : w(dtCap + 1n)) : dtCap;
     const pNext = mulDiv(oldP, w(mf * dtNext), FUND_DEN);
-    const fits = m === "L2578CMP1" ? pNext < (maxFull >> 1n) : pNext <= (maxFull >> 1n);
+    const fits = m === "L2578CMP1" ? unitsCeil(pNext) < (maxFull >> 1n) : unitsCeil(pNext) <= (maxFull >> 1n);
     const np = crankStep(oldP, t2, rawMaxMove, cur, last, isEmpty);
     const diff = (m === "L2580IFT1" ? true : m === "L2580CMP1" ? np > oldP : np >= oldP) ? w(np - oldP) : (m === "L2580ARI2" ? w(oldP + np) : w(oldP - np));
-    const rem = (m === "L2581IFT1" ? true : m === "L2581CMP1" ? maxAllowed > diff : maxAllowed >= diff) ? w(maxAllowed - diff) : 0n;
+    const rem = ((m === "L2581IFT1" ? true : m === "L2581CMP1" ? maxAllowed > diff : maxAllowed >= diff) ? w(maxAllowed - diff) : 0n) * K_SCALE;
     const mfd = (m === "L2582IFF1" ? false : rem === 0n) ? 0n : pCap;
     const fundCap = (m === "L2583CMP1" ? mfd <= rem : mfd < rem) ? mfd : rem;
-    const [fundE6, , carryStore] = fundSplit(oW, oF, fundCap, carryMaxW);
+    const [fundK, fundG, carryStore] = relayFunding(oDir, oW, oF, fundCap, carryMaxW, mk, oldP, np);
     const carryOut = (m === "L2585IFT1" ? true : active) ? carryStore : 0n;
-    const fundSign = (m === "L2586IFF1" ? false : fundE6 === 0n) ? 0 : oDir;
+    const fundSign = (m === "L2586IFF1" ? false : fundK === 0n) ? 0 : oDir;
     const need = (m === "L2592IFT1" ? true : m === "L2592CMP1" ? oW >= cW : oW > cW) ? w(oW - cW) : 0n;
     const owes = oW !== 0n || oF !== 0n;
     const nH = m === "L2594LOG2" ? (halved || !isEmpty) : (halved && !isEmpty);
     const near = nearU(oldP, target, holdCapP) || farTrack(nH, trackLim, oldP, target, maxAllowed, maxFull, holdCapP);
-    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundE6));
-    if (hold) return { kind: "hold", target, dt, need, fundE6, ...ew };
-    const ref = coreRefusal(mk, cur, np, fundSign, fundE6);
+    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundG));
+    if (hold) return { kind: "hold", target, dt, need, fundK, ...ew };
+    const ref = coreRefusal(mk, cur, np, fundSign, fundK);
     if (ref) return { kind: "fail", why: "Core " + ref };
-    if (c.crankCount + 1n > MASK || c.cumFund + fundE6 > MASK) return { kind: "fail", why: "checkedAdd64" };
-    return { kind: "crank", np, fundSign, fundE6, cnt: c.crankCount + 1n, ...ew, carry: carryOut, carrySign: (m === "L2603IFT1" ? true : active) ? oDir : 0, cumFund: c.cumFund + fundE6 };
+    if (c.crankCount + 1n > MASK || c.cumFund + fundK > MASK) return { kind: "fail", why: "checkedAdd64" };
+    return { kind: "crank", np, fundSign, fundK, cnt: c.crankCount + 1n, ...ew, carry: carryOut, carrySign: (m === "L2603IFT1" ? true : active) ? oDir : 0, cumFund: c.cumFund + fundK };
   } catch (e) {
     if (e instanceof ArithFail) return { kind: "fail", why: e.message };
     throw e;

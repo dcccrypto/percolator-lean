@@ -5,7 +5,8 @@
 #   nohaltcrank = Crank ignores the halt bit: FR-H1 must go RED
 #   flipsign  = relayRateU64 pays the wrong side (F2 broken): FR-S1/S2/B1 sign rows must go RED
 #   nocap     = fundE6 := raw (no min with Core's fundCap, F1 broken): FR-C2 must go RED (Core 104)
-#   emptyfund = sends fundE6 = 1 on an empty market (F3 broken): every Z1 row must go RED (Core 104)
+#   nowhole   = no cut to whole K units per raw unit: a side reduced by a bankruptcy pays more than its cap (scenario harness limit_9_a_reduced_side_on_a_relay_market)
+#   emptyfund = sends fundK = 1 on an empty market (F3 broken): every Z1 row must go RED (Core 104)
 # fix rounds for councils lean-feedrelay-r1 / r2 (each must go RED on the e2e rows named):
 #   nocarry   = no carry at all (the reviewed 2ecefa40 behaviour): FR-K1.*, FR-CAD*, FR-K3, K0-carry-exact, FR-C2.*
 #   nocapgate = the cap hold removed (a crank Core's cap cannot pay always lands): FR-CAD*, FR-K3
@@ -46,7 +47,7 @@ def mk(name, subs):
         assert t.count(old)>=1, (name, old)
         t=t.replace(old,new,count)
     # the link theorems L1 / L2 (gateRefusesU_eq, fundSplitU_eq) are about the real gate / split; a mutant changes them on purpose
-    for a_,b_ in ((":= by\n  unfold gateRefusesU gateRefuses","\n\n/-- The funding split of one crank"),(":= by\n  have hD : FUND_DEN.toNat = 72000000000","\n\n/-- The price target of one crank with the funding reserve")):
+    for a_,b_ in ((":= by\n  unfold gateRefusesU gateRefuses","\n\n/-- The funding split of one crank"),(":= by\n  have hD : FUND_DEN.toNat = 7200000","\n\n/-- The price target of one crank with the funding reserve")):
         i_=t.find(a_); j_=t.find(b_,i_)
         assert i_>0 and j_>i_,(name,a_)
         t=t[:i_]+":= sorry"+t[j_:]
@@ -69,7 +70,8 @@ mk('NoHaltPush',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.
 mk('NoHaltCrank',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- PH1 for the oracleAuth class\n","",1)])
 mk('FlipSign',[("    return (0, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (0, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (1, if r < cap then r else cap)","    return (1, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (1, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (0, if r < cap then r else cap)",1)])
 mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n  let restW","  let fundE6 := oW\n  let restW",1)])
-mk('EmptyFund',[("  let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n","  let (fundE6a, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n  let fundE6 := if isEmpty then 1 else fundE6a\n",1)])
+mk('EmptyFund',[("let (fundK, _, carryStore) := fundSplitU nW nF whole carryMaxW\n","let (fundKa, _, carryStore) := fundSplitU nW nF whole carryMaxW\n  let fundK := if isEmpty then 1 else fundKa\n",1)])
+mk('NoWhole',[("  let whole ← OracleAdapter.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let","  let whole := (if oW < fundCap then oW else fundCap); let",1)])
 mk('NoCarry',[("  let carryIn := if active then carryRaw else 0\n","  let carryIn : UInt64 := 0\n",1),
               ("  let carryOut := if active then carryStore else 0\n","  let carryOut : UInt64 := 0\n",1)])
 mk('NoCapGate',[("  (dt < holdDt && !trackLim && fits && pCap < HOLD_UNITS && capHold > 0 &&\n    ((remBudget > 0 && pCap <= remBudget && pCap < need) || (fundE6 == 0 && owesW))) ||\n","  false ||\n",1)])
@@ -135,7 +137,7 @@ mk('NoTypeGuards',[("  SolanaM.require (relayAcceptsType (← loadU8 cData CfgOf
 #   nok         = no 256-unit threshold (HOLD_UNITS = 2^64-1): K1 .no-hold-outside-band
 #   nonoop      = a crank that moves nothing and pays nothing lands (r6 #4): L6 / L7 / L8 .no-noop-landing
 mk('NoTrackLim',[("  (reserve, target', dist >= thr)","  (reserve, target', dist >= thr && false)",1)])   # fix round 8: the site is pricePlanU
-mk('NoFits',[("  let fits := pNext <= (maxFull >>> 1)\n","  let fits := pNext <= (maxFull >>> 1) || true\n",1)])
+mk('NoFits',[("  let fits := unitsCeil pNext <= (maxFull >>> 1)\n","  let fits := unitsCeil pNext <= (maxFull >>> 1) || true\n",1)])
 mk('NoK',[("def HOLD_UNITS : UInt64 := 256","def HOLD_UNITS : UInt64 := 0xFFFFFFFFFFFFFFFF",1)])
 mk('NoNoop',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes && capHold > 0) ||\n","  false ||\n",1)])
 #   acceptcustom = relayAcceptsType also accepts FEED_CUSTOM (type 0) (council r6 LOW: the old identity check missed it): identity term
@@ -156,7 +158,7 @@ mk('AcceptCustom',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapt
 #   noh2        = the zero-pay hold H2 removed: long R1 .zero-pay-landings
 #   noroom      = trackLim measured against maxAllowed instead of the reserved room: long .tracking-bound / .no-hold-outside-band
 #   dtnext0     = `fits` checked at dt instead of dt + 1: long FT2 .loss-per-landing
-mk('RefuseFails',[("    log64 EVT_HOLD target dt need fundE6\n    return\n","    SolanaM.require false RErr.tooSoon\n",1)])
+mk('RefuseFails',[("    log64 EVT_HOLD target dt need fundK\n    return\n","    SolanaM.require false RErr.tooSoon\n",1)])
 mk('NoHalvedTrk',[("  (halved && dt < holdDt && ((if pCap < remBudget then pCap else remBudget) < need || trackLim))\n","  (halved && dt < holdDt && ((if pCap < remBudget then pCap else remBudget) < need))\n",1)])
 mk('NoSlotTag',[("  if prevEwma > 0 && (← loadU32 cData CfgOff.ewmaTag) == tag then return prevEwma\n","",1)])
 mk('HalvedEmpty',[("(np == oldP) (halved && !isEmpty) trackLim","(np == oldP) halved trackLim",1)])

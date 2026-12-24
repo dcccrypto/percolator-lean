@@ -3,8 +3,12 @@
 # r18 (council r17 #7): `strip` blanks comment characters to spaces instead of deleting them (line breaks and columns kept). The Lean hashes do not change; client/feedrelay.ts is re-pinned to the new strip of its 8e5c4965 source (equal to this branch's file), tests/FeedRelayFundingSim.lean to the new strip of this branch's file (string-literal diff only).
 # 23 Dec 2026 (upstream issue #406): FeedRelay.lean re-pinned after one code line (FR:2426 sends `fundE6 * K_SCALE`, Core's funding field is in K units); FeedRelayVerify.lean re-pinned after `relay_fundK_le_core_cap` was added. The other 3 hashes are unchanged.
 # 23 Dec 2026 (upstream issue #405): FeedRelay.lean re-pinned after two code lines (FR:2549-2550: the back-to-back step is `mulDiv64 oldP rawMaxMove moveDen`, half of the full step, as in Core; a back-to-back crank whose step is 0 is a hold); tests/FeedRelayFundingSim.lean re-pinned after the same change to its model of the step (3 lines), the removal of 12 rows from the counter-example list (2 CTRL mm3 rows deleted; ZZ and REV-L run as ordinary rows) the same zero-step hold, and the FALL assertion (largest lag against one full move step instead of against Core alone).
-a0541ea3d2356f1949d8b5591fcad77f5f8611e50f96d149b61f5d7848785c81  Companions/FeedRelay.lean
-8c44ff32d1c66b0eb5a7fd931245c354b5c2351df1fe429142cb2e446ac144bd  Companions/FeedRelayVerify.lean
-91a4568c949dc90b5860f40dd0516de1043c0bd9416b31c862ba1ef7f0491017  tests/FeedRelayFundingSim.lean
+# 24 Dec 2026 (upstream issue #406, inside the relay): FeedRelay.lean, FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean and client/feedrelay.ts re-pinned after funding moved to K units (denominator, cap, budget, carry limit, reserve rounded up to price units); the sim also counts landings with a step limit under 2 price units apart and has three new hold-horizon rows. tests/FeedRelaySA11.lean is unchanged.
+# 24 Dec 2026 (reduced side): FeedRelay.lean re-pinned after one code line (FR:2584: the amount sent is cut by `OracleAdapter.wholeFunding` before the split). The other 4 hashes are unchanged.
+# 24 Dec 2026 (council fix406k-r1): FeedRelay.lean re-pinned after `payerExtra` and `lossyPay` (FR:2481, FR:2493) and their use (FR:2584, FR:2595); FeedRelayVerify.lean re-pinned after `payerExtra_covers` and `lossyPay_false` were added. The other 3 hashes are unchanged.
+# 24 Dec 2026 (council fix406k-r2): FeedRelay.lean re-pinned after `payerCharge` was added (FR:2462), `payerExtra` takes Core's charge with a sign (FR:2493) and FR:2584 uses both; FeedRelayVerify.lean re-pinned after `payerCharge_eq`, `chargeN_near` and the restated `payerExtra_covers`. The other 3 hashes are unchanged.
+b91d4eef1894e2b28b6effc2e316ae5964d7a8e2eb5f38d01b422aeba7fa7999  Companions/FeedRelay.lean
+e6193c072ace8ba9c0cf7ed1956f27796d2633f693bff66bf6d3ad094dba2c84  Companions/FeedRelayVerify.lean
+6f385d1fea567abb91ec2137958f6575eca3f9afa594ff3fbc2e1e67fdcb9784  tests/FeedRelayFundingSim.lean
 2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean
-cfefceed3fc0673b981e5ed12a30cdeaab0824dcfb527e1ee3e62dfddc1b17ff  client/feedrelay.ts
+8bb9c1d620d4a00d994d7c74aa18c0f2e84b8d7343adfc709545c4ccbbcfa79e  client/feedrelay.ts

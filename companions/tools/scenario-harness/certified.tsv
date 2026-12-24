@@ -1,14 +1,14 @@
 # name	sha256	bytes	tier	source (what certified it); tier draft = not released, never required (scenarios that need it report BLOCKED when absent)
-# Core: percolator-lean release-src/core-relfix-392-1223 (Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #392, #408) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
-core_percolator	fd9db8c63d8214c68efbeb9ab075af6703a406ba996c17badff74a5b386b9516	114528	certified	Core bp1223 TypedCertifiedIndex (a653dcf + #236/#237 + our #405, #406, #389/#404, #392, #408)
+# Core: percolator-lean fix412/rc (Toly a653dcf + #236/#237 + our #405, #406, #412, #389/#404, #392, #408) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
+core_percolator	fd9db8c63d8214c68efbeb9ab075af6703a406ba996c17badff74a5b386b9516	114528	certified	Core bp1223 TypedCertifiedIndex (a653dcf + #236/#237 + our #405, #406, #412, #389/#404, #392, #408)
 core_percolator_vault	84040ad304aa09b585628d507ac0ec3d2c738322bc623a08c9c3c3589cf0fd00	63456	certified	Core bp1223 TypedCertifiedIndex (our #392)
 core_insurance_module	44cb24e7cdbf745e4bbe122c37ececf4c3fe41ad632b106c4b6af5bb799750b9	28112	certified	Core bp1223 TypedCertifiedIndex (our #392)
 core_reward_module	02d536f010946e5459e013f019c017ce9d6feeedc5c049d375aa5068fee8ddb2	38448	certified	Core bp1223 TypedCertifiedIndex (our #392, #408)
-core_oracle_adapter	1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8	25632	certified	Core bp1223 TypedCertifiedIndex (our #405, #406, #392)
+core_oracle_adapter	d07239a61450397417c2e2d40001b350d6a480763f386e5281a139ab1d64c99c	27728	certified	Core bp1223 TypedCertifiedIndex (our #405, #406, #412, #392)
 core_oracle_amm_matcher	406f95eeba75e8d5ec4a7a3119bb371cd283a510f203c31570a796db69e23ce6	35600	certified	Core bp1223 TypedCertifiedIndex (our #392)
 # Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
 launcher	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	76048	certified	READINESS C-LAUNCHER (PR #26)
-feed_relay	0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37	53128	certified	READINESS C-FEEDRELAY (PR #27) + #406 funding unit, #405 half step
+feed_relay	a4cfc7ab6bc9520eaa252903db175c4f2e214c4b387ec7dca4d4e6856d685ba7	56632	certified	READINESS C-FEEDRELAY (PR #27) + #406 funding unit (inside the relay too), #405 half step
 buffer_tranche	b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602	65816	certified	READINESS C-BTRANCHE v7 (PR #29)
 position_custody	df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01	56952	certified	READINESS C-CUSTODY (PR #28)
 long_tail_vault	ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790	50008	certified	READINESS C-LTV (pins the OLD RC id; not accepted)

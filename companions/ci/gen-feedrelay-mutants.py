@@ -134,6 +134,10 @@ def sites(lines):
             out.append((i, 'REQ', 0, len(code), code.strip(), ''))
         for mm in IF_RE.finditer(m):
             a, b = mm.start(1), mm.end(1)
+            while len(re.findall(r'\bif\b', code[a:b])) > len(re.findall(r'\bthen\b', code[a:b])):  # an `if` inside the condition: cut at the outer `then`
+                n = re.compile(r'\bthen\b').search(code, b + 4)
+                if not n: break
+                b = n.start()
             out.append((i, 'IFF', a, b, code[a:b], ' false '))
             out.append((i, 'IFT', a, b, code[a:b], ' true '))
         for mm in CMP_RE.finditer(m):

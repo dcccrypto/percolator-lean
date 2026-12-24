@@ -1,0 +1,6 @@
+# deploy/elf-lengths.txt: byte length of release-set ELFs that are not committed in this repo and whose hash file has no size. Row: <sha256>  <len>  <name>
+# check-release.mjs wants a length for every release-set program from a committed ELF with the same sha256 (companions/tools/scenario-harness/elfs), its hash file, or this file,
+# and fails when none exists or a source differs from release.json. Remove a row when the ELF is committed.
+# risk_controller: length of the file of that hash (checked by hand on 24 Dec 2026, lane funding-land-1224). long_tail_vault: copied from release.json, NOT checked against a file (no copy of the ELF found).
+202cdb29323f8fa858c60405a0bebe15746f5128d75846cab4fb8c8bdd4ff3d5  51080  long_tail_vault
+4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca  101368  risk_controller

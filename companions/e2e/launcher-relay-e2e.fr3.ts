@@ -261,7 +261,7 @@ async function main() {
   await writeSource(src.publicKey, 100_000_000n);
   await send([crankIx()], []); // empty market: relay price update with (fundSign, fundE6) = (0, 0)
   const z = parseRelayCfg(await acct(M.RELAY));
-  check("R0.empty-market-crank", z.crankCount === 1n && z.cumFundE6 === 0n, `first Crank on the empty launched market landed, fundE6 0`);
+  check("R0.empty-market-crank", z.crankCount === 1n && z.cumFundK === 0n, `first Crank on the empty launched market landed, fundE6 0`);
   const Q = 10_000_000n, execP = 100_040_000n; // exec 4 bps above the mark -> positive premium
   for (let i = 0; i < 4; i++) {
     const ixs = [crankIx(), tradeIx(Q / 4n, execP)];
@@ -274,7 +274,7 @@ async function main() {
   const eq0 = await settled(), pre2 = await acct(M.MKT), pm2 = parseMarket(pre2), F0 = oracleFundingNetE6(pm2, MP.initPrice)!, cB = parseRelayCfg(await acct(M.RELAY));
   await send([crankIx()], []);
   const post = parseMarket(await acct(M.MKT)), cA = parseRelayCfg(await acct(M.RELAY)), F1 = oracleFundingNetE6(post, MP.initPrice)!, eq1 = await settled();
-  const dt = post.lastOracleSlot - pm2.lastOracleSlot, sent = cA.cumFundE6 - cB.cumFundE6;
+  const dt = post.lastOracleSlot - pm2.lastOracleSlot, sent = cA.cumFundK - cB.cumFundK;
   const [wantSign, wantF, rate] = expectFund({ oldP: pm2.markPrice, prem: premOf(pre2), fundingCfg: FC, mult: 10_000n, dt, maxMove: pm2.maxMoveBps, diff: post.markPrice - pm2.markPrice, empty: false });
   const tolyCap = oracleFundingCapE6(pm2, post.markPrice, post.lastOracleSlot); // Toly's CLI cap function, independent of ours
   check("R2.funding-size-exact", sent === wantF && sent > 0n && post.markPrice === pm2.markPrice, `dt ${dt} slots: relay sent fundE6 ${sent} == formula ${wantF} (rate ${rate} E6/8h from premium ${premOf(pre2) - PREM_ZERO}, mult 1x)`);

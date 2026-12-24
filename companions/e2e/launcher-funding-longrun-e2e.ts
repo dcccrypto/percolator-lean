@@ -4,14 +4,15 @@
  *   A  SOL random walk (+-1.5 bps / slot)   maxMoveBps 50   fundingBpsPerStep 5   Core cap 100 bps/8h  (canonical maxima)
  *   B  SOL                                  maxMoveBps 5    fundingBpsPerStep 1   Core cap 5 bps/8h    (Toly's deployment terms)
  *   C  BTC oscillating +-0.5 bps around 4.99e11 (just under CANON_MAX_MARK)   maxMoveBps 100  fund 5  cap 100
- *   D  ETH FLAT at 4.99e11 (flat price near the cap)                       maxMoveBps 100  fund 5  cap 100
+ *   D  ETH FLAT at 4.99e11 (flat price near the cap: funding is due here too)                       maxMoveBps 100  fund 5  cap 100
  *   E  SOL                                  maxMoveBps 2    fundingBpsPerStep 5   Core cap 100         (moves exceed the halved clamp)
- * Measured from each crank's CPI into Core UpdateOracle (newPrice, fundSign, fundE6), replayed against an independent TS port of Toly's
- * OracleAdapter.computeCrankStep (OracleAdapter.lean:659-692) from the market's own previous mark and slot. Asserts:
- *   F1  every crank's (newPrice, fundSign, fundE6) == the formula (gap 0) and Core's final mark == the replayed mark;
- *   F2  cumulative funding paid == cumulative formula (gap 0 E6 units);
- *   F3  the stated bound: paid <= the continuous Core cap-rate formula sum(oldP * cap * dt / (1e4 * 72000)), and cap formula - paid
- *       < 1 E6 unit per crank where the cap binds (floor only); the per-market gap (absolute and %) is reported;
+ * The one fill of each market is at the highest price Core allows, so its trade premium is positive and the longs owe funding all the time.
+ * Measured from each crank's CPI into Core UpdateOracle (newPrice, fundSign, fundK), replayed against an independent TS port of the
+ * adapter's crankStepAndFunding from the market's own previous mark and slot. Asserts:
+ *   F1  every crank's (newPrice, fundSign, fundK) == the formula (gap 0) and Core's final mark == the replayed mark;
+ *   F2  cumulative funding paid == cumulative formula (gap 0 K units, 1/10,000 price unit);
+ *   F3  the stated bound: paid <= the same formula without rounding, sum(oldP * rate * dt / (1e6 * 72000)), and the difference
+ *       < 1 K unit per crank (floor only); the per-market gap (absolute and %) is reported;
  *   L1  liveness of the v10 rule: no crank refused, `verified` stays 1, the client's markLive holds at every sample, UnverifyMark is
  *       refused (stillValid) at the end: an honest every-slot keeper never loses the label, including next to CANON_MAX_MARK.
  * Env as launcher-e2e.ts + SLOTS.
@@ -71,25 +72,24 @@ async function setPx(f: Feed, priceE6: bigint, slotTs?: { slot: bigint; ts: bigi
   const { slot, ts } = slotTs ?? (await clockNow()); f.px = priceE6;
   await setRawAccount(f.key, PYTH_RECEIVER, mockPythBytes({ authority: f.key, feedId: f.feedId.toString("hex"), priceE6, confE6: (priceE6 * 4n) / 10_000n, publishTime: ts, postedSlot: slot > 0n ? slot - 1n : 0n }));
 }
-/** independent TS port of Toly's OracleAdapter.computeCrankStep (OracleAdapter.lean:659-692) on a non-empty market */
-function crankStep(oldP: bigint, feed: bigint, mv: bigint, fundBps: bigint, fcfg: bigint, cur: bigint, last: bigint): [bigint, number, bigint, number] {
+const PREM_ZERO = 1n << 62n;
+/** independent TS port of the adapter's crankStepAndFunding (OracleAdapter.lean) on a non-empty market: funding in K units (1/10,000 price unit)
+ *  from the market's trade premium for every slot since the last update, at most half of the largest step, then the price moves within the rest */
+function crankStep(oldP: bigint, feed: bigint, mv: bigint, fundBps: bigint, fcfg: bigint, prem: bigint, cur: bigint, last: bigint): [bigint, number, bigint, number] {
   const maxAllowed = (oldP * mv) / (cur === last + 1n && mv > 1n ? 20_000n : 10_000n);
-  let np: bigint, step: bigint;
-  if (feed >= oldP) { const raw = feed - oldP; step = raw < maxAllowed ? raw : maxAllowed; np = oldP + step; }
-  else { const raw = oldP - feed; const s = raw < maxAllowed ? raw : maxAllowed; if (oldP > s) { np = oldP - s; step = s; } else { np = 1n; step = oldP - 1n; } }
-  const rem = maxAllowed >= step ? maxAllowed - step : 0n;
-  // 4th result: the CONTINUOUS amount the stated terms allow for this crank, min(rate, cap rate * dt, budget) (-1 = no funding branch)
-  if (fcfg !== 0n && fundBps > 0n && feed !== oldP && rem > 0n) {
-    const maxFundE6 = ((fcfg >> 32n) & 0xffffn) * 100n;
-    const dt = cur > last ? cur - last : 0n; const dtCap = dt < 720_000n ? dt : 720_000n;
-    const maxFundDelta = dtCap === 0n ? 0n : (oldP * (maxFundE6 * dtCap)) / (1_000_000n * 72_000n);
-    const fundCap = maxFundDelta < rem ? maxFundDelta : rem;
-    const rawF = (oldP * fundBps) / 10_000n; const f = rawF < fundCap ? rawF : fundCap;
-    const cont = Math.min((Number(oldP) * Number(fundBps)) / 1e4, (Number(oldP) * Number(maxFundE6) * Number(dtCap)) / (1e6 * 72_000), Number(rem));
-    if (f === 0n) return [np, 0, 0n, cont];
-    return [np, oldP > feed ? 0 : 1, f, cont];
+  let sign = 0, fK = 0n, cont = -1;   // cont: the same amount without rounding down (-1 = no funding branch)
+  if (fcfg !== 0n && fundBps > 0n && maxAllowed >= 2n) {
+    const [base, dead, cap, decay] = [fcfg & 0xffffn, (fcfg >> 16n) & 0xffffn, ((fcfg >> 32n) & 0xffffn) * 100n, fcfg >> 48n];
+    const p = (prem === 0n ? PREM_ZERO : prem) - PREM_ZERO, size = p < 0n ? -p : p;
+    const dt0 = cur > last ? cur - last : 0n, dt = dt0 < 720_000n ? dt0 : 720_000n;
+    const avg = decay === 0n || dt === 0n ? size : dt <= decay ? (size * (2n * decay - dt)) / (2n * decay) : (size * decay) / (2n * dt);
+    const mag = avg > dead ? avg - dead : 0n, owed = (p < 0n ? -mag : mag) + base;   // > 0: the longs pay
+    const rate = [owed < 0n ? -owed : owed, cap].reduce((a, b) => (a < b ? a : b)), half = (maxAllowed / 2n) * 10_000n;
+    const due = (oldP * rate * dt) / 7_200_000n; fK = due < half ? due : half; sign = fK > 0n && owed < 0n ? 1 : 0;
+    cont = Math.min((Number(oldP) * Number(rate) * Number(dt)) / 7_200_000, Number(half));
   }
-  return [np, 0, 0n, -1];
+  const room = maxAllowed - (fK + 9_999n) / 10_000n, dist = feed >= oldP ? feed - oldP : oldP - feed, step = dist < room ? dist : room;
+  return [feed >= oldP ? oldP + step : oldP - step, sign, fK, cont];
 }
 // deterministic PRNG (mulberry32) so a run is reproducible from its seed
 function prng(seed: number) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -125,7 +125,7 @@ async function main() {
   type Mk = Spec & { REC: PublicKey; MKT: PublicKey; adp: Keypair; bufPool: PublicKey; fcfg: bigint };
   const mks: Mk[] = [];
   for (const s of SPECS) {
-    const px = s.feed.px, mo = 10n ** 18n / px, fcfg = packFund(100n, 0n, s.cap);
+    const px = s.feed.px, mo = 10n ** 18n / px, fcfg = packFund(10n, 0n, s.cap);
     const p: LaunchParams = { initPrice: px, imBps: 2000n, mmBps: 1000n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: s.mv, maxOi: mo > 10_000_000_000_000n ? 10_000_000_000_000n : mo, maxStaleness: 1500n, minMm: 1000n, fundingCfg: fcfg };
     const rec = await newProgAcct(LP, MARKET_RECORD_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), adp = Keypair.generate();
     const [splitPda, bump] = deriveSplitPda(LP, rec.kp.publicKey);
@@ -144,7 +144,7 @@ async function main() {
     const pA = await newProgAcct(P, PORTFOLIO_SIZE), pB = await newProgAcct(P, PORTFOLIO_SIZE);
     await send([pA.ix, initPortfolio(P, { dex: DEX, portfolio: pA.kp.publicKey, owner: alice.publicKey }), pB.ix, initPortfolio(P, { dex: DEX, portfolio: pB.kp.publicKey, owner: bob.publicKey }),
       depositCollateral(P, V, { portfolio: pA.kp.publicKey, depositor: alice.publicKey, sourceToken: aliceTok, amount: 2_000_000_000n }), depositCollateral(P, V, { portfolio: pB.kp.publicKey, depositor: bob.publicKey, sourceToken: bobTok, amount: 2_000_000_000n })], [pA.kp, alice, pB.kp, bob]);
-    const te = await trySend([trade(P, { dex: DEX, market: M.MKT, longPortfolio: pA.kp.publicKey, longOwner: alice.publicKey, shortPortfolio: pB.kp.publicKey, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty })], [alice, bob]);
+    const te = await trySend([trade(P, { dex: DEX, market: M.MKT, longPortfolio: pA.kp.publicKey, longOwner: alice.publicKey, shortPortfolio: pB.kp.publicKey, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty, execPrice: m.markPrice + (m.markPrice * s.mv) / 10_000n })], [alice, bob]);
     const v = parseMarketRecord(await acct(M.REC)).verified;
     check(`S.${s.id}.verified-with-oi`, ae === null && te === null && v === 1, `market ${s.id} (${s.feed.sym} ${px} E6, mv ${s.mv}, fund ${s.fundBps} bps/step, cap ${s.cap} bps/8h): [crank, Activate] ${ae ?? "ok"}, OI qty ${qty} (${te ?? "ok"}), verified ${v}`);
     mks.push(M);
@@ -153,7 +153,7 @@ async function main() {
   type Rec = { sig: string; feed: bigint };
   const log = new Map<string, Rec[]>(mks.map((m) => [m.id, []]));
   const refused = new Map<string, string[]>(mks.map((m) => [m.id, []]));
-  const start = await Promise.all(mks.map(async (m) => parseMarket(await acct(m.MKT))));
+  const start = await Promise.all(mks.map(async (m) => { const d = await acct(m.MKT); return { ...parseMarket(d), premiumEwma: d.readBigUInt64LE(352) }; }));
   const liveFails: string[] = []; let samples = 0;
   let { slot: prev } = await clockNow(); let ticks = 0n, solTrend = 1;
   const t0 = Date.now();
@@ -195,7 +195,7 @@ async function main() {
       const d = Buffer.from(bs58.decode(inner.data));
       const np = d.readBigUInt64LE(1), fs_ = d[9], fe = d.readBigUInt64LE(10);
       const cur = BigInt(t.slot); if (cur !== last + 1n) fullStep++;
-      const [wp, ws, wf, cont] = crankStep(oldP, recs[k].feed, m.mv, m.fundBps, m.fcfg, cur, last);
+      const [wp, ws, wf, cont] = crankStep(oldP, recs[k].feed, m.mv, m.fundBps, m.fcfg, start[i].premiumEwma, cur, last);
       if (np !== wp || fs_ !== ws || fe !== wf) { mism++; firstMism ||= `crank ${k} slot ${cur}: got (${np},${fs_},${fe}) want (${wp},${ws},${wf})`; }
       paid += fe; formula += wf; net += fs_ === 1 ? fe : -fe; if (fe > 0n) funded++;
       if (cont >= 0) { branch++; allowed += cont; const g = cont - Number(fe); if (g > worstGap) worstGap = g; if (g < -1e-6) worstGap = Math.max(worstGap, 1e9); }
@@ -203,12 +203,11 @@ async function main() {
     }
     const fin = parseMarket(await acct(m.MKT));
     check(`F1.${m.id}.per-crank-exact`, mism === 0 && fin.markPrice === oldP && txs.length === recs.length,
-      `${txs.length} cranks (${fullStep} not at consecutive slots): ${mism} mismatches vs computeCrankStep ${firstMism}; Core mark ${fin.markPrice} == replay ${oldP}`);
-    check(`F2.${m.id}.cumulative-gap-0`, paid === formula, `cumulative fundE6 paid ${paid} == formula ${formula} (gap ${paid - formula}); net long-pays ${net}; ${funded} cranks paid funding`);
+      `${txs.length} cranks (${fullStep} not at consecutive slots): ${mism} mismatches vs crankStepAndFunding ${firstMism}; Core mark ${fin.markPrice} == replay ${oldP}`);
+    check(`F2.${m.id}.cumulative-gap-0`, paid === formula && funded === txs.length && start[i].premiumEwma > PREM_ZERO && net === -paid, `cumulative funding paid (K units) ${paid} == formula ${formula} (gap ${paid - formula}); net long-pays ${net}; ${funded} of ${txs.length} cranks paid funding; premium ${start[i].premiumEwma - PREM_ZERO}`);
     const gap = allowed - Number(paid), gapPct = allowed > 0 ? (100 * gap) / allowed : 0;
     check(`F3.${m.id}.within-stated-bound`, Number(paid) <= allowed + 1e-6 && worstGap < 1 && gap < Math.max(branch, 1),
-      `paid ${paid} vs the continuous terms min(fundingBpsPerStep, cap ${m.cap} bps/8h x dt, budget) = ${allowed.toFixed(1)} over ${branch} funding cranks: gap ${gap.toFixed(1)} E6 units (${gapPct.toFixed(2)}%), worst per crank ${worstGap.toFixed(3)} (bound: 0 <= gap < 1 unit per crank, floor only)`);
-    if (allowed > 0 && gapPct > 50) console.log(`NOTE ${m.id}: Core's per-slot funding cap floors to ~0 here (oldP * cap * 1 / (1e4 * 72000) < 1): every-slot cranks pay ${gapPct.toFixed(0)}% less than the cap rate (Core-inherent floor; see RESULT)`);
+      `paid ${paid} K vs the unrounded premium rate (cap ${m.cap} bps/8h) x dt = ${allowed.toFixed(1)} over ${branch} funding cranks: gap ${gap.toFixed(1)} K units (${gapPct.toFixed(2)}%), worst per crank ${worstGap.toFixed(3)} (bound: 0 <= gap < 1 unit per crank, floor only)`);
   }
   // liveness of the v10 rule under an honest every-slot keeper
   const nRef = [...refused.values()].reduce((a, x) => a + x.length, 0);
