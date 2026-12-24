@@ -5,8 +5,8 @@ import { ComputeBudgetProgram, Connection, Keypair, PublicKey, Transaction } fro
 import * as PF from "../../client/pushfeed.js";
 import { crank } from "../../client/feedrelay.js";
 const w = JSON.parse(fs.readFileSync(`${process.env.DIR}/world.json`, "utf8")), tick = Number(process.env.TICK ?? 100), pk = (s: string) => new PublicKey(s), conn = new Connection(process.env.RPC!, "processed"), keys = w.pushers.map((k: number[]) => Keypair.fromSecretKey(Uint8Array.from(k)));
-const now = () => performance.timeOrigin + performance.now(); let px = 100_000_000, wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ port: Number(process.env.PORT), host: "127.0.0.1" });
-setInterval(() => { px += Math.round((Math.random() - 0.5) * 20_000 + (100_000_000 - px) * 0.02); const m = JSON.stringify({ at: now(), px: `${px}` }); wss.clients.forEach((c: any) => c.send(m)); }, tick);
+w.market = w.markets[0]; const now = () => performance.timeOrigin + performance.now(); let px = 100_000_000, wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ port: Number(process.env.PORT), host: "127.0.0.1" });
+setInterval(() => { px += Math.round((Math.random() - 0.5) * 20_000 + (100_000_000 - px) * 0.02); const m = JSON.stringify({ m: w.market.pool.cfg, at: now(), px: `${px}` }); wss.clients.forEach((c: any) => c.send(m)); }, tick);
 async function mark() {
   try {
     const { blockhash } = await conn.getLatestBlockhash("processed"), t = new Transaction({ feePayer: keys[0].publicKey, recentBlockhash: blockhash }), ts = BigInt(Math.floor(Date.now() / 1000)), clock = await conn.getAccountInfo(pk("SysvarC1ock11111111111111111111111111111111"), "processed"), chain = clock!.data.readBigInt64LE(32);

@@ -12,8 +12,8 @@ for i in $(seq 100); do curl -s $RPC -H 'content-type: application/json' -d '{"j
 PORT=$((P+4)) node e2e/rw/.feed.$P.mjs > $D/feed.log 2>&1 & pids="$pids $!"; sleep 1
 S=""; for i in 0 1 2; do S="$S,ws://127.0.0.1:$((P+5+i))"; done; S=${S#,}; export SERVERS=$S
 node -e '
-const fs=require("fs"),e=process.env,w=JSON.parse(fs.readFileSync(e.DIR+"/world.json")),P=+process.argv[1];
-for(const i of [0,1,2]){fs.writeFileSync(`${e.DIR}/key${i}.json`,JSON.stringify(w.pushers[i]),{mode:0o600});fs.writeFileSync(`${e.DIR}/s${i}.json`,JSON.stringify({idx:i,port:P+5+i,peers:e.SERVERS.split(","),rpc:e.RPC,wss:e.WSS,feed:`ws://127.0.0.1:${P+4}`,market:w.market,keys:w.keys,keyFile:`${e.DIR}/key${i}.json`,cap:"100000000000000",delay:{peer:+(e.PEER||0),rpc:+(e.RPCD||0)}}))}' $P
+const fs=require("fs"),e=process.env,w=JSON.parse(fs.readFileSync(e.DIR+"/world.json")),P=+process.argv[1];fs.writeFileSync(e.DIR+"/markets.json",JSON.stringify(w.markets));
+for(const i of [0,1,2]){fs.writeFileSync(`${e.DIR}/key${i}.json`,JSON.stringify(w.pushers[i]),{mode:0o600});fs.writeFileSync(`${e.DIR}/s${i}.json`,JSON.stringify({idx:i,port:P+5+i,peers:e.SERVERS.split(","),rpc:e.RPC,wss:e.WSS,feed:`ws://127.0.0.1:${P+4}`,markets:`${e.DIR}/markets.json`,keys:w.keys,keyFile:`${e.DIR}/key${i}.json`,delay:{peer:+(e.PEER||0),rpc:+(e.RPCD||0)}}))}' $P
 for i in 0 1 2; do [ "$i" = "$DOWN" ] && continue; CFG=$D/s$i.json node e2e/rw/.server.$P.mjs > $D/server$i.log 2>&1 & pids="$pids $!"; done
 for t in $(seq 60); do [ $(cat $D/server*.log | grep -c " slot ") -ge ${UP:-3} ] && break; sleep 0.3; done
 node e2e/rw/.measure.$P.mjs; r=$?; tail -n 3 $D/server*.log $D/feed.log | cut -c1-200; exit $r
