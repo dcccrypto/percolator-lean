@@ -5,7 +5,7 @@ import Percolator.Oracles.Abi.OracleAdapter
 # Percolator.Oracles.Proofs.OraclesPythNV
 
 Kernel-checked non-vacuity witnesses (`*NV`) for Pyth V2 `expo = -8`, pinned `feedId`,
-loaded-market (`oiLong ≠ 0`, `fundingCfg ≠ 0`, `0 < cpiFundE6`), and Hybrid After-Hours
+loaded-market (`oiLong ≠ 0`, `fundingCfg ≠ 0`, `0 < cpiFundK`), and Hybrid After-Hours
 328-byte fresh + carry-forward crank paths over REAL compiled `OracleAdapter.dispatch`.
 -/
 namespace Percolator.Oracles.Proofs
@@ -49,7 +49,7 @@ private def mkPythAdapterAcct (sz : Nat) (flags : UInt8) (maxAge maxConf fundBps
     , (AdpOff.lastBaseId.toNat,        u64ToLeBytes lastBaseId) ]
   ⟨oaAdpKey, oaPid, 1, data, false⟩
 
-private def mkLoadedMarketAcct (markPrice lastSlot maxMoveBps maxStaleness oiLong fundingCfg : UInt64) :
+private def mkLoadedMarketAcct (markPrice lastSlot maxMoveBps maxStaleness oiLong fundingCfg premium : UInt64) :
     ChainAcct :=
   let data := patchFieldList MktOff.size.toNat
     [ (MktOff.magic.toNat,          u32ToLeBytes MAGIC_MARKET)
@@ -60,13 +60,14 @@ private def mkLoadedMarketAcct (markPrice lastSlot maxMoveBps maxStaleness oiLon
     , (MktOff.maxMoveBps.toNat,     u64ToLeBytes maxMoveBps)
     , (MktOff.maxStaleness.toNat,   u64ToLeBytes maxStaleness)
     , (MktOff.oiLong.toNat,         u64ToLeBytes oiLong)
-    , (MktOff.fundingCfg.toNat,     u64ToLeBytes fundingCfg) ]
+    , (MktOff.fundingCfg.toNat,     u64ToLeBytes fundingCfg)
+    , (MktOff.premiumEwma.toNat,    u64ToLeBytes premium) ]
   ⟨oaMktKey, oaPercKey, 1, data, false⟩
 
 private def oaPythLoadedChain : Chain :=
   { WitnessAuto.mkChain 72_040
       [ mkPythAdapterAcct AdpOff.size.toNat FLAG_PIN_FID 100 500 50 0 0 0 0
-      , mkLoadedMarketAcct 100_000_000 40 500 200 1_000_000 ((1000 : UInt64) <<< 32)
+      , mkLoadedMarketAcct 100_000_000 40 500 200 1_000_000 ((1000 : UInt64) <<< 32) (PREM_ZERO + 1000)
       , mkPythV2FeedAcct oaPythFid 10_200_000_000 10_000_000 (0 - 8 : UInt32) 1_700_000_090 72_030
       , ⟨oaOracPda, Pubkey.zero, 1, ByteArray.empty, false⟩
       , ⟨oaPercKey, Pubkey.zero, 1, ByteArray.empty, true⟩ ] with
@@ -76,7 +77,7 @@ private def oaHybridChain (curTs : UInt64) : Chain :=
   { WitnessAuto.mkChain 72_040
       [ mkPythAdapterAcct AdpOff.hybridSize.toNat (FLAG_PIN_FID ||| FLAG_HYBRID_AH)
           100 500 0 2000 100_000_000 72_000 1_700_000_050
-      , mkLoadedMarketAcct 100_000_000 40 500 200 0 0
+      , mkLoadedMarketAcct 100_000_000 40 500 200 0 0 PREM_ZERO
       , mkPythV2FeedAcct oaPythFid 10_200_000_000 10_000_000 (0 - 8 : UInt32) 1_700_000_090 72_030
       , ⟨oaOracPda, Pubkey.zero, 1, ByteArray.empty, false⟩
       , ⟨oaPercKey, Pubkey.zero, 1, ByteArray.empty, true⟩ ] with
@@ -114,7 +115,7 @@ private theorem oaPythLoadedLive : AdapterLive oaPythLoadedChain oaCrankMetas :=
       decide)
     (fun a hA => by
       have hEq : oaPythLoadedChain.accts oaMktKey =
-          some (mkLoadedMarketAcct 100_000_000 40 500 200 1_000_000 ((1000 : UInt64) <<< 32)) := rfl
+          some (mkLoadedMarketAcct 100_000_000 40 500 200 1_000_000 ((1000 : UInt64) <<< 32) (PREM_ZERO + 1000)) := rfl
       rw [hEq] at hA
       cases hA
       decide)
@@ -188,7 +189,7 @@ private theorem oaHybridLive (ts : UInt64) : AdapterLive (oaHybridChain ts) oaCr
       decide)
     (fun a hA => by
       have hEq : (oaHybridChain ts).accts oaMktKey =
-          some (mkLoadedMarketAcct 100_000_000 40 500 200 0 0) := rfl
+          some (mkLoadedMarketAcct 100_000_000 40 500 200 0 0 PREM_ZERO) := rfl
       rw [hEq] at hA
       cases hA
       decide)

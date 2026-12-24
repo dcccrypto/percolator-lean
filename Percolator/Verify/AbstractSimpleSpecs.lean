@@ -2199,10 +2199,11 @@ theorem oracle_writes {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
   rw [h1]
   exact hFr addr fun h => h.elim (fun h1 => hOut (Or.inl h1)) False.elim
 
-/-- Eight-hour rate in the market's packed configuration, prorated over at most ten windows. -/
+/-- Eight-hour rate in the market's packed configuration, prorated over at most ten windows, in
+K units (`K_SCALE = 10_000` per price atom). -/
 def fundingLimit (price cfg elapsed : UInt64) : Nat :=
   price.toNat * (((cfg >>> 32) &&& 0xFFFF).toNat * 100 * min elapsed.toNat (SLOTS_PER_8H.toNat * 10)) /
-    (POS_SCALE.toNat * SLOTS_PER_8H.toNat)
+    FUND_DEN_K.toNat
 
 private theorem fundingScale (cfg dt : UInt64) :
     ((((cfg >>> 32) &&& 0xFFFF) * 100) * (if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10)).toNat ≤
@@ -2215,27 +2216,42 @@ private theorem fundingScale (cfg dt : UInt64) :
   split
   all_goals omega
 
-private theorem withinBudget {q diff fund delta : UInt64} {bound : Nat}
-    (dist : diff ≤ q) (cap : fund ≤ (if delta < q - diff then delta else q - diff))
-    (limit : delta.toNat ≤ bound) : diff.toNat + fund.toNat ≤ q.toNat ∧ fund.toNat ≤ bound := by
+private theorem scalar_checkedMul_ok {a b e v : UInt64}
+    (h : (DslArith.checkedMul a b e).eval = .ok v) : v.toNat = a.toNat * b.toNat := by
+  change (if a.toNat * b.toNat < 2 ^ 64 then Except.ok (a * b) else Except.error e) = Except.ok v at h
+  split at h
+  · rename_i hok
+    rw [← Except.ok.inj h, UInt64.toNat_mul, Nat.mod_eq_of_lt hok]
+  · cases h
+
+/-- `q` and `diff` in price atoms, `qK` and `diffK` the same in K units. -/
+private theorem withinBudget {q diff qK diffK fund delta : UInt64} {bound : Nat}
+    (dist : diff ≤ q) (hq : qK.toNat = q.toNat * K_SCALE.toNat) (hd : diffK.toNat = diff.toNat * K_SCALE.toNat)
+    (cap : fund ≤ (if delta < qK - diffK then delta else qK - diffK))
+    (limit : delta.toNat ≤ bound) :
+    diff.toNat * K_SCALE.toNat + fund.toNat ≤ q.toNat * K_SCALE.toNat ∧ fund.toNat ≤ bound := by
+  rw [← hq, ← hd]
+  replace dist : diffK ≤ qK := UInt64.le_iff_toNat_le.mpr (by
+    rw [hq, hd]
+    exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp dist))
   have sub := UInt64.toNat_sub_of_le _ _ dist
   simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le] at cap dist
   split at cap
   all_goals omega
 
 /-- A flat market may reset its price with zero funding. Otherwise the two charges
-share one movement budget and the funding magnitude also obeys the elapsed-time cap. -/
+share one movement budget and the funding magnitude also obeys the elapsed-time cap. Funding is in K units. -/
 def OracleBudget (before : Market) (slot : UInt64) (ix : ByteArray) : Prop :=
   let price := byteArrayReadU64 ix 1
   let oldPrice := before.markPrice
   let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
-  let limit := if slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
-    then before.maxMoveBps >>> 1 else before.maxMoveBps
+  let moveDen := if slot == before.lastOracleSlot + 1 && before.maxMoveBps > 1
+    then 2 * BPS_DEN else BPS_DEN
   let sign := byteArrayRead ix 9
   let fund := byteArrayReadU64 ix 10
   ((before.oiLong = 0 ∧ before.oiShort = 0 ∧ before.rawBasisLong = 0 ∧ before.rawBasisShort = 0) ∧
     sign = 0 ∧ fund = 0 ∨
-   sign ≤ 1 ∧ distance.toNat + fund.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat ∧
+   sign ≤ 1 ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * before.maxMoveBps.toNat / moveDen.toNat * K_SCALE.toNat ∧
    fund.toNat ≤ fundingLimit oldPrice before.fundingCfg (slot - before.lastOracleSlot))
 
 private theorem scalar_bind_ok {α β : Type} {a : Query.Scalar α} {f : α → Query.Scalar β} {r : β}
@@ -2372,6 +2388,8 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
       unfold Core.Impl.oracleCompute at hCmp
       obtain ⟨_, hS1, hCmp⟩ := scalar_bind_ok hCmp
       obtain ⟨_, hS2, hCmp⟩ := scalar_bind_ok hCmp
+      obtain ⟨diffK, hDK, hCmp⟩ := scalar_bind_ok hCmp
+      have hDK := scalar_checkedMul_ok hDK
       obtain ⟨_, hS3, _⟩ := scalar_bind_ok hCmp
       have hSlotLt' : (Market.readBytes old.data).lastOracleSlot < c.slot := by
         simpa [hAcctEq, Market.readBytes] using of_decide_eq_true (scalar_req_ok hS1)
@@ -2383,7 +2401,7 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
         have hFSign : ((byteArrayReadU64 ix 9 &&& 0xFF).toUInt8) = byteArrayRead ix 9 :=
           byteArrayReadU64_and_ff ix 9
         have hIxEq : (Query.inputs c metas signers ix p (VerifiedHandler.prefixIndex 2 b'.hLen)).ix = ix := rfl
-        rw [hAcctEq, hIxEq] at hS3
+        rw [hAcctEq, hIxEq] at hS3 hDK
         change (DslBranch.condScalar _ _ _).eval = .ok _ at hS3
         simp only [show (1 : UInt64).toNat = 1 from rfl, show (9 : UInt64).toNat = 9 from rfl,
           show (10 : UInt64).toNat = 10 from rfl, hFSign] at hS3
@@ -2396,11 +2414,11 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
           obtain ⟨_, hDistReq, hS3⟩ := scalar_bind_ok hS3
           have hDist' := of_decide_eq_true (scalar_req_ok hDistReq)
           have hVal : maxA.toNat =
-              (Market.readBytes old.data).markPrice.toNat *
+              (Market.readBytes old.data).markPrice.toNat * (Market.readBytes old.data).maxMoveBps.toNat /
               (if c.slot == (Market.readBytes old.data).lastOracleSlot + 1 &&
                   (Market.readBytes old.data).maxMoveBps > 1
-                then (Market.readBytes old.data).maxMoveBps >>> 1
-                else (Market.readBytes old.data).maxMoveBps).toNat / BPS_DEN.toNat := by
+                then 2 * BPS_DEN
+                else BPS_DEN).toNat := by
             rw [hMaxA, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hLt]
             rfl
           rcases cond_eval_ok hS3 with ⟨_, hS3⟩ | ⟨_, hS3⟩
@@ -2409,19 +2427,20 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
             refine Or.inr ⟨?_, ?_, ?_⟩
             · rw [hZF.1]
               decide
-            · rw [hZF.2]
-              simpa [Market.readBytes] using
-                Nat.le_trans (UInt64.le_iff_toNat_le.mp hDist') (Nat.le_of_eq hVal)
+            · rw [hZF.2, UInt64.toNat_zero, Nat.add_zero]
+              exact Nat.mul_le_mul_right _ (Nat.le_trans (UInt64.le_iff_toNat_le.mp hDist') (Nat.le_of_eq hVal))
             · rw [hZF.2]
               exact Nat.zero_le _
-          · obtain ⟨maxFD, hFD, hFCReq⟩ := scalar_bind_ok hS3
+          · obtain ⟨maxK, hMK, hS3⟩ := scalar_bind_ok hS3
+            have hMK := scalar_checkedMul_ok hMK
+            obtain ⟨maxFD, hFD, hFCReq⟩ := scalar_bind_ok hS3
             have hFC := scalar_req_ok hFCReq
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hFC
             rcases cond_eval_ok hFD with ⟨_, h0⟩ | ⟨_, hMd2⟩
             · have hFD0 : maxFD = 0 := (Except.ok.inj h0).symm
               subst hFD0
-              obtain ⟨hMove, hRate⟩ := withinBudget hDist' hFC.2 (Nat.zero_le 0)
-              exact Or.inr ⟨hFC.1, Nat.le_trans hMove (Nat.le_of_eq hVal),
+              obtain ⟨hMove, hRate⟩ := withinBudget hDist' hMK hDK hFC.2 (Nat.zero_le 0)
+              exact Or.inr ⟨hFC.1, Nat.le_trans hMove (Nat.le_of_eq (congrArg (· * K_SCALE.toNat) hVal)),
                 Nat.le_trans hRate (Nat.zero_le _)⟩
             · obtain ⟨_, hLt2, hFDVal⟩ := scalar_mulDiv_ok hMd2
               have hBnd : maxFD.toNat ≤
@@ -2430,8 +2449,8 @@ theorem oracle_effect {c metas signers ix p t} (bounds : AgaveTxBounds c metas s
                     (c.slot - (Market.readBytes old.data).lastOracleSlot) := by
                 rw [hFDVal, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hLt2]
                 exact Nat.div_le_div_right (Nat.mul_le_mul_left _ (fundingScale _ _))
-              obtain ⟨hMove, hRate⟩ := withinBudget hDist' hFC.2 hBnd
-              exact Or.inr ⟨hFC.1, Nat.le_trans hMove (Nat.le_of_eq hVal), hRate⟩
+              obtain ⟨hMove, hRate⟩ := withinBudget hDist' hMK hDK hFC.2 hBnd
+              exact Or.inr ⟨hFC.1, Nat.le_trans hMove (Nat.le_of_eq (congrArg (· * K_SCALE.toNat) hVal)), hRate⟩
       refine ⟨⟨b, old, hOld, hAuth, hSig, hAct, hSlotLt', w, hFr,
           hPriceEq ▸ hPBounds.1, hPriceEq ▸ hPBounds.2, hPriceEq, hBudget⟩,
         fun b2 old2 hOld2 =>

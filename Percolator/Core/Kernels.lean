@@ -563,63 +563,6 @@ def requirePortfolioIm (pflData freshCtx : Ptr) (curSlot : UInt64) : SolanaM Uni
   let totCap ← checkedAdd64 (← PortfolioHeader.get_capital pflData) (← PortfolioHeader.get_totalLockedMm pflData)
   SolanaM.require (totCap >= (← PortfolioHeader.get_totalIm pflData)) PErr.insufficientMargin
 
-/-- Funded pro-rata share of a sibling leg's unrealized `posPnl` (`#342`, trade margin only):
-    `⌊min(posPnl, P⁺_m) * min(R_m, P⁺_m) / P⁺_m⌋`, `0` when `P⁺_m == 0`, stale, wind-down or resolved.
-    Never exceeds `posPnl` or `R_m`, unfunded gains earn nothing. -/
-@[noinline] def fundedLegPnl (mData : Ptr) (posPnl curSlot : UInt64) : SolanaM UInt64 := do
-  let pnl ← creditedLegPnl mData posPnl curSlot
-  let totPnl ← Market.get_totalPosPnl mData
-  if totPnl == 0 then return 0
-  let rPool ← Market.get_realizedPool mData
-  let p := if pnl < totPnl then pnl else totPnl
-  let r := if rPool < totPnl then rPool else totPnl
-  mulDiv64 p r totPnl
-
-/-- Add to `acc` (saturating) the `fundedLegPnl` of every active leg with `posPnl > 0` whose
-    `marketId` is not the traded `mid` (open or flat, `bankruptMark` legs are rejected earlier). -/
-def sumFundedPnlLoop (pflData freshCtx curSlot mid idx acc : UInt64) : SolanaM UInt64 := do
-  if h : idx >= MAX_LEGS then
-    return acc
-  else
-    let lp := legPtrAt pflData idx
-    let act ← Leg.get_active lp
-    let acc' ←
-      if act != 0 then
-        let pnl ← Leg.get_posPnl lp
-        let lmid ← Leg.get_marketId lp
-        if pnl > 0 && lmid != mid then
-          let mFound ← resolveLegMkt lp freshCtx
-          let cPnl ← fundedLegPnl (AccountView.dataPtr mFound) pnl curSlot
-          pure (satAdd64 acc cPnl)
-        else pure acc
-      else pure acc
-    sumFundedPnlLoop pflData freshCtx curSlot mid (idx + 1) acc'
-termination_by (MAX_LEGS - idx).toNat
-decreasing_by
-  have hlt : idx.toNat < MAX_LEGS.toNat := by
-    have : ¬ (idx >= MAX_LEGS) := h
-    exact Nat.lt_of_not_ge (fun hge => this (UInt64.le_iff_toNat_le.mpr hge))
-  have h1 : (1 : UInt64).toNat = 1 := rfl
-  have hmax : MAX_LEGS.toNat = 8 := rfl
-  have hadd : (idx + 1).toNat = idx.toNat + 1 := by
-    rw [UInt64.toNat_add, h1]
-    exact Nat.mod_eq_of_lt (by omega)
-  change (MAX_LEGS - (idx + 1)).toNat < (MAX_LEGS - idx).toNat
-  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)),
-      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
-  omega
-
-/-- Opening-trade initial margin (Ops 11 / 23 only, `#342`): the strict `requirePortfolioIm` gates,
-    except that a shortfall of `totalCap` below `totalIm` may be covered by the funded pro-rata share of
-    sibling gains. Every open leg still needs `lockedMm >= cachedMm` from realized capital. -/
-@[noinline] def requireTradeIm (pflData freshCtx : Ptr) (curSlot mid : UInt64) : SolanaM Unit := do
-  checkAllLegsFreshLoop pflData freshCtx curSlot 0 true
-  let totCap ← checkedAdd64 (← PortfolioHeader.get_capital pflData) (← PortfolioHeader.get_totalLockedMm pflData)
-  let totIm ← PortfolioHeader.get_totalIm pflData
-  if totCap >= totIm then return ()
-  let eq ← sumFundedPnlLoop pflData freshCtx curSlot mid 0 totCap
-  SolanaM.require (eq >= totIm) PErr.insufficientMargin
-
 def findOrAllocLegSlot (pflData mktKey : Ptr) (mid : UInt64) : SolanaM UInt64 := do
   let existing ← findLegLoop pflData mid 0
   if existing < MAX_LEGS then
@@ -1210,9 +1153,9 @@ def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS c
     creditLegRaw mData fLData slotL SIDE_LONG  rawAddL curSlot
     creditLegRaw mData fSData slotS SIDE_SHORT rawAddS curSlot
 
-    -- Enforce same-slot post-oracle freshness, `lockedMm >= cachedMm`, `totalCap + funded credit >= totalIm`!
-    requireTradeIm fLData freshCtx curSlot mid
-    requireTradeIm fSData freshCtx curSlot mid
+    -- Enforce same-slot post-oracle freshness, full per-leg `lockedMm >= cachedMm`, and `totalCap >= totalIm`!
+    requirePortfolioIm fLData freshCtx curSlot
+    requirePortfolioIm fSData freshCtx curSlot
   else if mode == 1 then
     -- Mode 1: Bilateral risk-reducing close (works in Active & WindDown, post-ADL proportional,
     -- AND even if the oracle is stale! Pure OI reduction never creates new risk, so consenting
@@ -1308,8 +1251,8 @@ def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS c
 
     creditLegRaw mData fSData slotBuy targetSide rawXfer curSlot
 
-    -- Buyer MUST satisfy full fresh/locked IM (funded sibling share may cover IM over locked MM)!
-    requireTradeIm fSData freshCtx curSlot mid
+    -- Buyer MUST satisfy full fresh/locked IM!
+    requirePortfolioIm fSData freshCtx curSlot
     -- If seller paid an `execPrice` spread, seller MUST satisfy full fresh/locked IM on remaining open legs
     -- (prevents stripping IM buffer below `totalIm` via partial hand-offs while keeping full close `totalIm = 0` always open!).
     if execPrice != 0 && execPrice != markP then

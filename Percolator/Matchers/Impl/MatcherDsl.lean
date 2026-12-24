@@ -34,7 +34,8 @@ end MErr
     Bytes `144..208` hold mutable quoting params
     (`owner`, `halfSpreadBps`, `impactBps`, `maxFillQty`, `paused`).
     Bytes `201` + `208..272` hold the IMMUTABLE market allowlist
-    (`allowedCount:u8`, `allowedMarkets:[u64, 8]`), so no anonymous attacker can ever force this LP onto a permissionless scam market. -/
+    (`allowedCount:u8`, `allowedMarkets:[u64, 8]`), so no anonymous attacker (nor PercolatorVault
+    strategist) can ever force this LP onto a permissionless scam market. -/
 namespace PropOff
   def size           : UInt64 := 272
   def magic          : UInt64 := 0   -- u32 ("MRET")

@@ -30,44 +30,47 @@ abbrev OracleRead :=
   (UInt64 × UInt8 × UInt64) × (UInt64 × UInt64 × UInt64 × UInt64) ×
   (UInt64 × UInt64 × UInt64 × UInt64) × (UInt64 × UInt64 × UInt64)
 
-/-- Pure `Scalar` specification for Op 4 (`IxOp.updateOracle`) price/funding/side-pay step. -/
+/-- Pure `Scalar` specification for Op 4 (`IxOp.updateOracle`) price/funding/side-pay step. `fK` is in K units
+    (`K_SCALE = 10_000` per price atom): funding is rounded once, below 1/10,000 of an atom per update, so it
+    does not depend on how often the market is cranked. -/
 def oracleCompute : OracleRead → UInt64 → Scalar (UInt64 × UInt64 × UInt64)
-  | ((newP, fSign, fE6), (lastS, oldP, rawMax, fCfg), (oiL, oiS, rL, rS), (kL, kS, prem)), curS => do
+  | ((newP, fSign, fK), (lastS, oldP, rawMax, fCfg), (oiL, oiS, rL, rS), (kL, kS, prem)), curS => do
     Scalar.require (curS > lastS) PErr.oracleSameSlot
     Scalar.require (newP > 0 && newP <= MAX_PRICE) PErr.invalidParams
     let diff := if newP >= oldP then newP - oldP else oldP - newP
+    let diffK ← checkedMul diff K_SCALE Err.arithmeticOverflow
     let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
-    condScalar isEmpty (Scalar.require (fSign == 0 && fE6 == 0) PErr.oracleClamp) do
-      let effMax := if curS == lastS + 1 && rawMax > 1 then rawMax >>> 1 else rawMax
-      let maxA ← Scalar.mulDiv oldP effMax BPS_DEN
+    condScalar isEmpty (Scalar.require (fSign == 0 && fK == 0) PErr.oracleClamp) do
+      let moveDen := if curS == lastS + 1 && rawMax > 1 then 2 * BPS_DEN else BPS_DEN -- one slot after the last update: half of the full step
+      let maxA ← Scalar.mulDiv oldP rawMax moveDen
       Scalar.require (diff <= maxA) PErr.oracleClamp
-      condScalar (fCfg == 0) (Scalar.require (fSign == 0 && fE6 == 0) PErr.oracleClamp) do
-        let remB := maxA - diff
+      condScalar (fCfg == 0) (Scalar.require (fSign == 0 && fK == 0) PErr.oracleClamp) do
+        let maxK ← checkedMul maxA K_SCALE Err.arithmeticOverflow
+        let remB := maxK - diffK
         let dt := curS - lastS
         let dtC := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
         let maxFD ← condScalar (dtC == 0 || remB == 0) (Scalar.pure 0)
-          (Scalar.mulDiv oldP (((fCfg >>> 32) &&& 0xFFFF) * 100 * dtC) (POS_SCALE * SLOTS_PER_8H))
-        Scalar.require (fSign <= 1 && fE6 <= (if maxFD < remB then maxFD else remB)) PErr.oracleClamp
+          (Scalar.mulDiv oldP (((fCfg >>> 32) &&& 0xFFFF) * 100 * dtC) FUND_DEN_K)
+        Scalar.require (fSign <= 1 && fK <= (if maxFD < remB then maxFD else remB)) PErr.oracleClamp
     let maxOi := if oiL > oiS then oiL else oiS
     condScalar (maxOi > 0) (do
       Scalar.require ((← mulDivCeil maxOi newP POS_SCALE) <= MAX_MKT_NOTIONAL) PErr.oiLimitExceeded) (Scalar.pure ())
     let netLong : Bool :=
-      if newP > oldP then fE6 == 0 || fSign != 0 || diff >= fE6
-      else if oldP > newP then fE6 != 0 && fSign != 0 && diff < fE6 else fSign != 0
-    let netDelta : UInt64 :=
+      if newP > oldP then fK == 0 || fSign != 0 || diffK >= fK
+      else if oldP > newP then fK != 0 && fSign != 0 && diffK < fK else fSign != 0
+    let dK : UInt64 :=
       if newP > oldP then
-        if fE6 == 0 then diff else if fSign != 0 then diff + fE6 else if diff >= fE6 then diff - fE6 else fE6 - diff
+        if fK == 0 then diffK else if fSign != 0 then diffK + fK else if diffK >= fK then diffK - fK else fK - diffK
       else if oldP > newP then
-        if fE6 == 0 then diff else if fSign == 0 then diff + fE6 else if diff >= fE6 then diff - fE6 else fE6 - diff
-      else fE6
+        if fK == 0 then diffK else if fSign == 0 then diffK + fK else if diffK >= fK then diffK - fK else fK - diffK
+      else fK
     let oiW := if netLong then oiL else oiS
     let rW := if netLong then rL else rS
     let oiLs := if netLong then oiS else oiL
     let rLs := if netLong then rS else rL
-    let dK ← condScalar (netDelta > 0) (checkedMul netDelta K_SCALE Err.arithmeticOverflow) (Scalar.pure 0)
-    let g ← condScalar (netDelta == 0) (Scalar.pure 0)
+    let g ← condScalar (dK == 0) (Scalar.pure 0)
       (condScalar (rW == 0 || oiW >= rW) (Scalar.pure dK) (Scalar.mulDiv oiW dK rW))
-    let l ← condScalar (netDelta == 0) (Scalar.pure 0)
+    let l ← condScalar (dK == 0) (Scalar.pure 0)
       (condScalar (rLs == 0) (Scalar.pure dK) (mulDivCeil oiLs dK rLs))
     let kL' ← condScalar netLong (Scalar.add kL g) (Scalar.sub kL l)
     let kS' ← condScalar netLong (Scalar.sub kS l) (Scalar.add kS g)

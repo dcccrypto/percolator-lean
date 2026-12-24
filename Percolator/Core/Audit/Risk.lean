@@ -108,8 +108,7 @@ def PortfolioHealthy (h : HealthNotion) (c : Chain) (pData : ByteArray) (mkt : P
 /-! ### 2. Initial-Margin Gate (`PortfolioImOk`, Unrealized Gains Excluded) -/
 
 /-- Header-level initial-margin sufficiency (`totalIm ≤ capital + totalLockedMm`),
-    excluding unrealized `posPnl`. The Op 7 gate. Opening trades (Ops 11 / 23) may also count funded
-    sibling gains (`#342`), see `pflTradeImOk`. -/
+    excluding unrealized `posPnl`. Shared across Ops 7, 11, and 23. -/
 def PortfolioHeaderImOk (p : PortfolioHeader) : Prop :=
   p.totalIm.toNat ≤ p.capital.toNat + p.totalLockedMm.toNat
 

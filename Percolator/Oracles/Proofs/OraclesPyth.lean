@@ -332,44 +332,46 @@ theorem parseOracleFeed_pyth_ok {feed : AccountView}
 /-! ### 2. `crankStepPriceU64` Exact Binding & Direction Bounds -/
 
 theorem computeCrankStep_price_eq
-    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot np fE6 : UInt64}
+    {oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot maxStale np fK : UInt64}
     {fSign : UInt8} {isEmpty : Bool} {s u : SvmState}
-    (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty s =
-      .ok (np, fSign, fE6) u) :
+    (h : computeCrankStep oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot isEmpty maxStale s =
+      .ok (np, fSign, fK) u) :
     u = s ∧
-    let effMaxMove :=
-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+    let moveDen :=
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
     np = crankStepPriceU64 oldP feedPrice
-      (UInt64.ofNat (oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat)) isEmpty := by
+      (UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat)) isEmpty := by
   unfold computeCrankStep at h
   cases isEmpty
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨maxAllowed, s1, hMul, h⟩ := SymExec.step_bind h
     obtain ⟨_, hMa, hS1⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp hMul
     subst s1
+    obtain ⟨_, h⟩ := SvmPeel.bind_require_ok h
     have hMaEq : maxAllowed = UInt64.ofNat
-        (oldP.toNat * (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-          BPS_DEN.toNat) :=
+        (oldP.toNat * rawMaxMove.toNat /
+          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat) :=
       UInt64.toNat_inj.mp (by
         rw [hMa, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (hMa ▸ maxAllowed.toNat_lt)])
     have hRes : ∀ {remBudget : UInt64} {np0 : UInt64},
         (do
-          let (fSign, fE6) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
+          let (fSign, fK) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
               let maxFundE6 := ((mktFundCfg >>> 32) &&& 0xFFFF) * 100
               let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
               let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
               let maxFundDelta ←
                 if dtCap == 0 then pure 0
-                else LeanSVM.Math.mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
-              let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-              let rawF ← LeanSVM.Math.mulDiv64 oldP fundBps BPS_DEN
+                else LeanSVM.Math.mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN_K
+              let remBudgetK ← checkedMul64 remBudget K_SCALE
+              let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
+              let rawF ← LeanSVM.Math.mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
               let f := if rawF < fundCap then rawF else fundCap
               if f == 0 then pure (0, 0)
               else
                 let sign : UInt8 := if oldP > feedPrice then 0 else 1
                 pure (sign, f)
             else pure (0, 0)
-          return (np0, fSign, fE6)) s = .ok (np, fSign, fE6) u →
+          return (np0, fSign, fK)) s = .ok (np, fSign, fK) u →
         u = s ∧ np = np0 := by
       intro remBudget np0 hF
       dsimp only at hF
@@ -380,27 +382,31 @@ theorem computeCrankStep_price_eq
         let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
         have hTail : ∀ (maxFD : UInt64),
             (do
-              let fundCap := if maxFD < remBudget then maxFD else remBudget
-              let rawF ← LeanSVM.Math.mulDiv64 oldP fundBps BPS_DEN
+              let remBudgetK ← checkedMul64 remBudget K_SCALE
+              let fundCap := if maxFD < remBudgetK then maxFD else remBudgetK
+              let rawF ← LeanSVM.Math.mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
               let f := if rawF < fundCap then rawF else fundCap
-              let (fSign, fE6) ← if f == 0 then pure ((0 : UInt8), (0 : UInt64))
+              let (fSign, fK) ← if f == 0 then pure ((0 : UInt8), (0 : UInt64))
                 else pure ((if oldP > feedPrice then (0 : UInt8) else (1 : UInt8)), f)
-              return (np0, fSign, fE6)) s = .ok (np, fSign, fE6) u →
+              return (np0, fSign, fK)) s = .ok (np, fSign, fK) u →
             u = s ∧ np = np0 := by
           intro maxFD hT
+          obtain ⟨remK, sK, hRK, hT⟩ := SymExec.step_bind hT
+          obtain ⟨_, _, _, hSK⟩ := (checkedMul64_ok_iff ..).mp hRK
+          subst sK
           obtain ⟨rawF, s3, h2, hT⟩ := SymExec.step_bind hT
           obtain ⟨_, _, hS3⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h2
           subst s3
-          by_cases hf0 : ((if rawF < (if maxFD < remBudget then maxFD else remBudget)
-              then rawF else (if maxFD < remBudget then maxFD else remBudget)) == 0) = true
+          by_cases hf0 : ((if rawF < (if maxFD < remK then maxFD else remK)
+              then rawF else (if maxFD < remK then maxFD else remK)) == 0) = true
           · simp only [hf0, ↓reduceIte] at hT
             obtain ⟨⟨_, _⟩, s4, h3, h4⟩ := SymExec.step_bind hT
             obtain ⟨_, hS4⟩ := (pure_ok_iff ..).mp h3
             subst s4
             obtain ⟨hP, hU⟩ := (pure_ok_iff ..).mp h4
             exact ⟨hU, congrArg Prod.fst hP⟩
-          · have hf0' : ((if rawF < (if maxFD < remBudget then maxFD else remBudget)
-                then rawF else (if maxFD < remBudget then maxFD else remBudget)) == 0) = false :=
+          · have hf0' : ((if rawF < (if maxFD < remK then maxFD else remK)
+                then rawF else (if maxFD < remK then maxFD else remK)) == 0) = false :=
               Bool.eq_false_iff.mpr hf0
             simp only [hf0', Bool.false_eq_true, ↓reduceIte] at hT
             obtain ⟨⟨_, _⟩, s4, h3, h4⟩ := SymExec.step_bind hT
@@ -505,6 +511,262 @@ theorem crankStepPriceU64_bounds {oldP targetP maxAllowed : UInt64} {isEmpty : B
       omega
   · simp only [↓reduceIte]
     omega
+
+private theorem ite_min {a m : UInt64} (h : a.toNat ≤ m.toNat) : (if a < m then a else m) = a := by
+  split
+  · rfl
+  · rename_i hn
+    exact UInt64.toNat_inj.mp (by
+      have := mt UInt64.lt_iff_toNat_lt.mpr hn
+      omega)
+
+/-- Clipping the target to `room` first and then stepping by at most `maxAllowed ≥ room` is one step of at most `room`. -/
+theorem crankStepPriceU64_clipped {oldP feedPrice room maxAllowed : UInt64}
+    (hLe : room.toNat ≤ maxAllowed.toNat) :
+    crankStepPriceU64 oldP
+      (if (!true) = true then feedPrice
+       else if feedPrice ≥ oldP then (if feedPrice - oldP < room then feedPrice else oldP + room)
+       else (if oldP - feedPrice < room then feedPrice else oldP - room)) maxAllowed false =
+    crankStepPriceU64 oldP feedPrice room false := by
+  have hOldLt := oldP.toNat_lt
+  have hFeedLt := feedPrice.toNat_lt
+  unfold crankStepPriceU64
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  by_cases hge : feedPrice ≥ oldP
+  · have hgeN := UInt64.le_iff_toNat_le.mp hge
+    have hSub := UInt64.toNat_sub_of_le feedPrice oldP hge
+    simp only [hge, ↓reduceIte]
+    by_cases hlt : feedPrice - oldP < room
+    · have hltN := UInt64.lt_iff_toNat_lt.mp hlt
+      simp only [hlt, hge, ↓reduceIte]
+      rw [ite_min (by omega)]
+    · have hnl : room.toNat ≤ (feedPrice - oldP).toNat := by
+        have := mt UInt64.lt_iff_toNat_lt.mpr hlt
+        omega
+      have hAdd : (oldP + room).toNat = oldP.toNat + room.toNat := by
+        rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]
+      have hGe2 : oldP + room ≥ oldP := UInt64.le_iff_toNat_le.mpr (by omega)
+      have hBack : oldP + room - oldP = room := UInt64.toNat_inj.mp (by
+        rw [UInt64.toNat_sub_of_le _ _ hGe2, hAdd]
+        omega)
+      simp only [hlt, hGe2, ↓reduceIte, hBack]
+      rw [ite_min hLe]
+  · have hltO : feedPrice.toNat < oldP.toNat := by
+      have := mt UInt64.le_iff_toNat_le.mpr hge
+      omega
+    have hSub := UInt64.toNat_sub_of_le oldP feedPrice (UInt64.le_iff_toNat_le.mpr (by omega))
+    simp only [hge, ↓reduceIte]
+    by_cases hlt : oldP - feedPrice < room
+    · have hltN := UInt64.lt_iff_toNat_lt.mp hlt
+      simp only [hlt, hge, ↓reduceIte]
+      rw [ite_min (by omega)]
+    · have hnl : room.toNat ≤ (oldP - feedPrice).toNat := by
+        have := mt UInt64.lt_iff_toNat_lt.mpr hlt
+        omega
+      have hRO : room ≤ oldP := UInt64.le_iff_toNat_le.mpr (by omega)
+      have hTN := UInt64.toNat_sub_of_le oldP room hRO
+      simp only [hlt, ↓reduceIte]
+      by_cases hr0 : room.toNat = 0
+      · have hr : room = 0 := UInt64.toNat_inj.mp hr0
+        subst hr
+        have hGe2 : oldP - 0 ≥ oldP := UInt64.le_iff_toNat_le.mpr (by omega)
+        have hz : oldP - 0 = oldP := UInt64.toNat_inj.mp (by omega)
+        have hpos : oldP > 0 := UInt64.lt_iff_toNat_lt.mpr (by
+          have h0N : (0 : UInt64).toNat = 0 := rfl
+          omega)
+        have hle : oldP ≥ oldP := UInt64.le_iff_toNat_le.mpr (Nat.le_refl _)
+        have hself : oldP - oldP = 0 := UInt64.toNat_inj.mp (by
+          rw [UInt64.toNat_sub_of_le _ _ hle, Nat.sub_self]
+          rfl)
+        have hadd : oldP + 0 = oldP := UInt64.toNat_inj.mp (by
+          have h0N : (0 : UInt64).toNat = 0 := rfl
+          rw [UInt64.toNat_add, h0N, Nat.add_zero, Nat.mod_eq_of_lt hOldLt])
+        simp only [hz, hle, hpos, ↓reduceIte, hself]
+        rw [ite_min hLe, hadd]
+      · have hNGe : ¬ (oldP - room ≥ oldP) := fun hc => by
+          have := UInt64.le_iff_toNat_le.mp hc
+          omega
+        have hBack : oldP - (oldP - room) = room := UInt64.toNat_inj.mp (by
+          rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hTN]
+          omega)
+        simp only [hNGe, ↓reduceIte, hBack]
+        rw [ite_min hLe]
+
+theorem averagePremium_state {size dt slots r : UInt64} {s u : SvmState}
+    (h : averagePremium size dt slots s = .ok r u) : u = s := by
+  unfold averagePremium at h
+  split at h
+  · exact ((pure_ok_iff ..).mp h).2
+  · split at h
+    · exact ((LeanSVM.Math.mulDiv64_ok_iff ..).mp h).2.2
+    · exact ((LeanSVM.Math.mulDiv64_ok_iff ..).mp h).2.2
+
+/-- Funding changes no state and never exceeds the given budget. -/
+theorem premiumFunding_ok {oldP prem cfg dt0 capK fK : UInt64} {sg : UInt8} {s u : SvmState}
+    (h : premiumFunding oldP prem cfg dt0 capK s = .ok (sg, fK) u) :
+    u = s ∧ fK.toNat ≤ capK.toNat := by
+  unfold premiumFunding at h
+  dsimp only at h
+  obtain ⟨avg, s1, h1, h⟩ := SymExec.step_bind h
+  have hs1 := averagePremium_state h1
+  subst s1
+  obtain ⟨due, s2, h2, h⟩ := SymExec.step_bind h
+  have hs2 := ((LeanSVM.Math.mulDiv64_ok_iff ..).mp h2).2.2
+  subst s2
+  obtain ⟨hP, hU⟩ := (pure_ok_iff ..).mp h
+  refine ⟨hU, ?_⟩
+  have hF : fK = if due < capK then due else capK := congrArg Prod.snd hP
+  rw [hF]
+  split
+  · rename_i hlt
+    exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp hlt)
+  · exact Nat.le_refl _
+
+/-- A crank step never moves further than its room. -/
+theorem crankStepPriceU64_diff {oldP targetP room : UInt64}
+    (hOld1 : 1 ≤ oldP) (hNoWrap : oldP.toNat + room.toNat < 2 ^ 64) :
+    (if crankStepPriceU64 oldP targetP room false ≥ oldP
+      then (crankStepPriceU64 oldP targetP room false).toNat - oldP.toNat
+      else oldP.toNat - (crankStepPriceU64 oldP targetP room false).toNat) ≤ room.toNat := by
+  have h1N : (1 : UInt64).toNat = 1 := rfl
+  have hOldPos : 1 ≤ oldP.toNat := by
+    have := UInt64.le_iff_toNat_le.mp hOld1
+    omega
+  unfold crankStepPriceU64
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  by_cases hge : targetP ≥ oldP
+  · simp only [hge, ↓reduceIte]
+    let st : UInt64 := if targetP - oldP < room then targetP - oldP else room
+    have hst : st.toNat ≤ room.toNat := by
+      dsimp only [st]
+      split
+      · rename_i hlt
+        exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp hlt)
+      · exact Nat.le_refl _
+    change (if oldP + st ≥ oldP then (oldP + st).toNat - oldP.toNat else oldP.toNat - (oldP + st).toNat) ≤ _
+    rw [u64_add_toNat_noWrap (by omega)]
+    split <;> omega
+  · simp only [hge, ↓reduceIte]
+    let st : UInt64 := if oldP - targetP < room then oldP - targetP else room
+    have hst : st.toNat ≤ room.toNat := by
+      dsimp only [st]
+      split
+      · rename_i hlt
+        exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp hlt)
+      · exact Nat.le_refl _
+    change (if (if oldP > st then oldP - st else 1) ≥ oldP
+      then (if oldP > st then oldP - st else 1).toNat - oldP.toNat
+      else oldP.toNat - (if oldP > st then oldP - st else 1).toNat) ≤ _
+    by_cases hgt : oldP > st
+    · have hgtN : st.toNat < oldP.toNat := UInt64.lt_iff_toNat_lt.mp hgt
+      simp only [hgt, ↓reduceIte]
+      rw [UInt64.toNat_sub_of_le oldP st (UInt64.le_iff_toNat_le.mpr (by omega))]
+      split <;> omega
+    · have hleN : oldP.toNat ≤ st.toNat := by
+        have := mt UInt64.lt_iff_toNat_lt.mpr hgt
+        omega
+      simp only [hgt, ↓reduceIte]
+      split <;> omega
+
+/-- Exact price and budget of one crank: the funding `fK` is served first, then the price moves toward the feed by at most
+    the largest step minus that funding (rounded up to whole price units). -/
+theorem crankStepAndFunding_ok
+    {oldP feedPrice rawMaxMove fundBps cfg prem curSlot lastSlot maxStale np fK : UInt64}
+    {sg : UInt8} {isEmpty : Bool} {s u : SvmState}
+    (h : crankStepAndFunding oldP feedPrice rawMaxMove fundBps cfg prem curSlot lastSlot maxStale isEmpty s =
+      .ok (np, sg, fK) u) :
+    let moveDen :=
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+    u = s ∧ (isEmpty = true → np = feedPrice ∧ fK = 0) ∧
+    fK.toNat ≤ oldP.toNat * rawMaxMove.toNat / moveDen.toNat * 10_000 ∧
+    np = crankStepPriceU64 oldP feedPrice
+      (UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat - (fK.toNat + 9_999) / 10_000)) isEmpty := by
+  unfold crankStepAndFunding at h
+  dsimp only at h ⊢
+  obtain ⟨maxAllowed, s1, hMul, h⟩ := SymExec.step_bind h
+  obtain ⟨_, hMa, hS1⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp hMul
+  subst s1
+  rw [← hMa]
+  generalize hFunds : (!isEmpty && cfg != 0 && fundBps != 0 && decide (maxAllowed ≥ 2)) = funds at h
+  obtain ⟨half, hHalf⟩ : ∃ half : UInt64, half = if funds then maxAllowed / 2 else 0 := ⟨_, rfl⟩
+  rw [← hHalf] at h
+  obtain ⟨halfK, s2, hHK, h⟩ := SymExec.step_bind h
+  obtain ⟨_, _, hHalfK, hS2⟩ := (checkedMul64_ok_iff ..).mp hHK
+  subst s2
+  obtain ⟨⟨sg0, fK0⟩, s3, hPF, h⟩ := SymExec.step_bind h
+  obtain ⟨hS3, hFLe⟩ := premiumFunding_ok hPF
+  subst s3
+  dsimp only at h
+  obtain ⟨⟨np0, sg1, fK1⟩, s4, hStep, h⟩ := SymExec.step_bind h
+  obtain ⟨hS4, hNp0⟩ := computeCrankStep_price_eq hStep
+  subst s4
+  obtain ⟨hP, hU⟩ := (pure_ok_iff ..).mp h
+  have hNp : np = np0 := congrArg Prod.fst hP
+  have hFk : fK = fK0 := congrArg (fun x => x.2.2) hP
+  subst hNp hFk
+  have hK : K_SCALE.toNat = 10000 := rfl
+  have h0N : (0 : UInt64).toNat = 0 := rfl
+  rw [hK] at hHalfK
+  have hHalfLe : half.toNat ≤ maxAllowed.toNat / 2 := by
+    rw [hHalf]
+    split
+    · rw [UInt64.toNat_div]
+      exact Nat.le_refl _
+    · exact Nat.zero_le _
+  have hMaLt := maxAllowed.toNat_lt
+  have hMaOf : UInt64.ofNat (oldP.toNat * rawMaxMove.toNat /
+      (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat) = maxAllowed :=
+    UInt64.toNat_inj.mp (by
+      rw [← hMa, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hMaLt])
+  dsimp only at hNp0
+  rw [hMaOf] at hNp0
+  refine ⟨hU, fun hE => ?_, by omega, ?_⟩
+  · subst hE
+    have hF0 : funds = false := by
+      rw [← hFunds]
+      rfl
+    subst hF0
+    have hH0 : half.toNat = 0 := by
+      rw [hHalf]
+      rfl
+    refine ⟨?_, UInt64.toNat_inj.mp (by omega)⟩
+    rw [hNp0]
+    rfl
+  · cases funds
+    · have hH0 : half.toNat = 0 := by
+        rw [hHalf]
+        rfl
+      have hRoomEq : UInt64.ofNat (maxAllowed.toNat - (fK.toNat + 9_999) / 10_000) = maxAllowed :=
+        UInt64.toNat_inj.mp (by
+          rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+          omega)
+      rw [hRoomEq, hNp0]
+      rfl
+    · have hE : isEmpty = false := by
+        cases isEmpty
+        · rfl
+        · exact absurd hFunds (by simp)
+      subst hE
+      have hSub : (halfK - fK).toNat = halfK.toNat - fK.toNat :=
+        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hFLe)
+      have hMH : (maxAllowed - half).toNat = maxAllowed.toNat - half.toNat :=
+        UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))
+      have hDiv : ((halfK - fK) / K_SCALE).toNat = (halfK.toNat - fK.toNat) / 10000 := by
+        rw [UInt64.toNat_div, hSub, hK]
+      have hRoomN : (maxAllowed - half + (halfK - fK) / K_SCALE).toNat =
+          maxAllowed.toNat - (fK.toNat + 9_999) / 10_000 := by
+        rw [u64_add_toNat_noWrap (by
+          rw [hMH, hDiv]
+          omega), hMH, hDiv]
+        omega
+      have hRoomEq : UInt64.ofNat (maxAllowed.toNat - (fK.toNat + 9_999) / 10_000) =
+          maxAllowed - half + (halfK - fK) / K_SCALE :=
+        UInt64.toNat_inj.mp (by
+          rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega), hRoomN])
+      rw [hRoomEq, hNp0]
+      exact crankStepPriceU64_clipped (by
+        rw [hRoomN]
+        omega)
 
 /-! ### 3. Serialized-Slot Pyth V2 Bridge (Shared by Adapter, EWMA Crank, and EWMA Settle) -/
 

@@ -803,11 +803,11 @@ pub fn test_boring_funding_rate_longs_pay_shorts_and_reverse(elf: &[u8]) {
     let a_cap_after_open = e.capital(&alice);
     let b_cap_after_open = e.capital(&bob);
     e.advance_slot(200);
-    // maxFundDelta = floor(100e6 * 10_000 * 200 / (1e6 * 72_000)) = 2_777 E6 (<= remBudget = 1_000_000 E6)
-    // Exceeding cap (2_778 > 2_777) or invalid fundSign (2) MUST fail PErr.oracleClamp (104)!
+    // In K units: maxFundDelta = floor(100e6 * 10_000 * 200 / 7_200_000) = 27_777_777 K (<= remBudget = 10^10 K)
+    // Exceeding cap (27_777_778 > 27_777_777) or invalid fundSign (2) MUST fail PErr.oracleClamp (104)!
     send_err_custom(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 0, 2_778),
+        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 0, 27_777_778),
         &e.payer, &[&e.payer, &e.oracle], 104,
         "fundE6 > maxFundDelta MUST fail PErr.oracleClamp (104)!",
     );
@@ -817,17 +817,17 @@ pub fn test_boring_funding_rate_longs_pay_shorts_and_reverse(elf: &[u8]) {
         &e.payer, &[&e.payer, &e.oracle], 104,
         "fundSign > 1 MUST fail PErr.oracleClamp (104)!",
     );
-    // Saturating price move (diff == maxAllowed -> remBudget == 0) rejects even fundE6 = 1!
+    // Saturating price move (diff == maxAllowed -> remBudget == 0) rejects even fundK = 1!
     send_err_custom(
         &mut e.svm,
         ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 101 * POS_SCALE, 0, 1),
         &e.payer, &[&e.payer, &e.oracle], 104,
-        "remBudget == 0 MUST reject fundE6 = 1 with PErr.oracleClamp (104)!",
+        "remBudget == 0 MUST reject fundK = 1 with PErr.oracleClamp (104)!",
     );
-    // fundSign = 0, fundE6 = 2_500 <= 2_777 -> Long (Alice) pays Short (Bob) exact $0.005 (2 * 2_500)!
+    // fundSign = 0, fundK = 25_000_000 (2_500 atoms) -> Long (Alice) pays Short (Bob) exact $0.005 (2 * 2_500)!
     send_ok(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 0, 2_500),
+        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 0, 25_000_000),
         &e.payer, &[&e.payer, &e.oracle],
     );
     send_ok(&mut e.svm, ix_refresh_leg(e.prog_id, e.dex, btc, alice.pfl, false), &e.payer, &[&e.payer]);
@@ -837,14 +837,15 @@ pub fn test_boring_funding_rate_longs_pay_shorts_and_reverse(elf: &[u8]) {
     assert_eq!(a_cap_after_open - a_cap_pos, 5_000, "fundSign=0 must make Long (Alice) pay exact 5_000");
     assert_eq!(b_cap_pos - b_cap_after_open, 5_000, "fundSign=0 must make Short (Bob) receive exact 5_000");
 
-    // fundSign = 1, fundE6 = 2_777 (exact cap!) over dt = 200 -> Short (Bob) pays Long (Alice) exact 5_554!
+    // fundSign = 1, fundK = 27_770_000 (2_777 atoms) over dt = 200 -> Short (Bob) pays Long (Alice) exact 4 * 2_777!
+    // (`test_406b_clamp_in_k_units` covers a payment at the exact cap.)
     e.trade_ext(btc, &alice, &bob, 0, 2 * POS_SCALE, 100 * POS_SCALE);
     let a_cap_pre_neg = e.capital(&alice);
     let b_cap_pre_neg = e.capital(&bob);
     e.advance_slot(200);
     send_ok(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 1, 2_777),
+        ix_update_oracle(e.prog_id, btc, e.oracle.pubkey(), 100 * POS_SCALE, 1, 27_770_000),
         &e.payer, &[&e.payer, &e.oracle],
     );
     send_ok(&mut e.svm, ix_refresh_leg(e.prog_id, e.dex, btc, bob.pfl, false), &e.payer, &[&e.payer]);
@@ -1257,7 +1258,7 @@ pub fn test_boring_withdraw_margin_checks_and_freshness(elf: &[u8]) {
     e.check("t11-final");
 }
 
-/// `#342`: the funded pro-rata share of a fresh sibling gain counts for opening-trade IM, never for withdrawals.
+/// Track rule (`#342` taken out, see TRACK.md): a sibling gain, funded or not, counts neither for opening-trade IM nor for withdrawals.
 pub fn test_boring_funded_sibling_gain_trade_credit(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
     let btc = e.create_market(100 * POS_SCALE, 10, 1000, 500, 100, 0, 400);
@@ -1312,16 +1313,14 @@ pub fn test_boring_funded_sibling_gain_trade_credit(elf: &[u8]) {
     withdraw_4_fails(&mut e, "#342 funded sibling gain is never withdrawable");
     // +2 BTC needs IM $45: more than $30 + $10 funded, less than $30 + $20 face value.
     buy_fails(&mut e, 2 * POS_SCALE, "#342 only the funded pro-rata share is credited");
-    // +1 BTC needs IM $36 <= $30 + $10.
-    let ix = open_btc(&e, POS_SCALE);
-    send_ok(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp]);
-    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 36 * POS_SCALE);
+    // +1 BTC needs IM $36 against $30 of real money: refused although $10 of the gain is funded.
+    buy_fails(&mut e, POS_SCALE, "track: a funded sibling gain gives no opening margin");
+    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 27 * POS_SCALE);
     assert_eq!(e.capital(&t), 30 * POS_SCALE);
-    withdraw_4_fails(&mut e, "#342 nothing withdrawable after a credited trade");
-    e.check("t342-credited-open");
+    e.check("t342-no-credit");
 }
 
-/// `#342`: a funded gain on a flat sibling leg stops counting once that market's oracle goes stale.
+/// Track rule (`#342` taken out): a funded gain on a flat sibling leg never counts, stale or fresh.
 pub fn test_boring_stale_sibling_gain_not_credited(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
     let btc = e.create_market(100 * POS_SCALE, 10, 1000, 500, 100, 0, 400);
@@ -1365,7 +1364,7 @@ pub fn test_boring_stale_sibling_gain_not_credited(elf: &[u8]) {
     let ix = open_btc(&e, 3 * POS_SCALE);
     send_err_custom(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp], 107, "#342 stale sibling gain");
 
-    // Same state with a fresh ETH oracle: the trade passes.
+    // Same state with a fresh ETH oracle: still refused.
     e.touch_oracle(eth);
     e.touch_oracle(btc);
     e.refresh(btc, &mm);
@@ -1374,10 +1373,13 @@ pub fn test_boring_stale_sibling_gain_not_credited(elf: &[u8]) {
     let ix = open_btc(&e, 4 * POS_SCALE);
     send_err_custom(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp], 107, "#342 fresh gain credit is pro-rata");
     let ix = open_btc(&e, 3 * POS_SCALE);
+    send_err_custom(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp], 107, "track: fresh funded gain gives no opening margin");
+    // $30 covers IM $27: +2 BTC passes.
+    let ix = open_btc(&e, 2 * POS_SCALE);
     send_ok(&mut e.svm, ix, &e.payer, &[&e.payer, &t.kp, &mm.kp]);
-    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 36 * POS_SCALE);
+    assert_eq!(read_u64(&e.svm, &t.pfl, 104), 27 * POS_SCALE);
     assert_eq!(e.capital(&t), 30 * POS_SCALE);
-    e.check("t342-stale-then-fresh");
+    e.check("t342-no-credit-fresh");
 }
 
 /// 12. Boring external `matcher.so` CPI-Out PropAMM single-signer fills (two takers + direct EOA LP withdrawal).
@@ -4547,16 +4549,16 @@ pub fn test_27_builtin_percolator_funding_and_wash_attack_immunity(elf: &[u8], a
         let f2 = e.create_trader(20_000 * POS_SCALE, 20_000 * POS_SCALE);
         e.trade_ext(ok_rew_mkt, &f1, &f2, 0, POS_SCALE / 10, 100_000 * POS_SCALE);
         e.advance_slot(10);
-        // dt = 10, maxFund8hBps = 100 -> maxFundDelta = floor(100_000e6 * 10_000 * 10 / 72_000_000_000) = 138_888 E6
+        // dt = 10, maxFund8hBps = 100 -> maxFundDelta = floor(100_000e6 * 10_000 * 10 / 7_200_000) = 1_388_888_888 K
         send_err_custom(
             &mut e.svm,
-            ix_update_oracle(e.prog_id, ok_rew_mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 138_889),
+            ix_update_oracle(e.prog_id, ok_rew_mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 1_388_888_889),
             &e.payer, &[&e.payer, &e.oracle], 104,
             "External fundE6 > maxFundDelta MUST reject (Custom 104)!",
         );
         send_ok(
             &mut e.svm,
-            ix_update_oracle(e.prog_id, ok_rew_mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 138_888),
+            ix_update_oracle(e.prog_id, ok_rew_mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 1_388_888_888),
             &e.payer, &[&e.payer, &e.oracle],
         );
     }
@@ -5476,13 +5478,13 @@ pub fn test_37_issue124_funding_dt_gt_decay_slots_wash_negative_ev(elf: &[u8]) {
     e.advance_slot(9_000);
     send_err_custom(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 125_000_001),
+        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 125_000_000 * 10_000 + 1),
         &e.payer, &[&e.payer, &e.oracle], 104,
-        "dt=9000 fundE6 > maxFundDelta ($125 + 1 atom) MUST fail (Custom 104)!",
+        "dt=9000 fundE6 > maxFundDelta ($125 + 1 K unit) MUST fail (Custom 104)!",
     );
     send_ok(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 125_000_000),
+        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_000 * POS_SCALE, 0, 125_000_000 * 10_000),
         &e.payer, &[&e.payer, &e.oracle],
     );
     e.refresh(mkt, &victim_long);
@@ -5498,13 +5500,13 @@ pub fn test_37_issue124_funding_dt_gt_decay_slots_wash_negative_ev(elf: &[u8]) {
     // Max at dtCap = 720_000 is 1_000_000_000 ($1,000); with diff = 950_000_000, remBudget = 50_000_000!
     send_err_custom(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 1, 50_000_001),
+        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 1, 50_000_000 * 10_000 + 1),
         &e.payer, &[&e.payer, &e.oracle], 104,
         "remBudget clamp (50M) MUST reject 50M + 1 (Custom 104)!",
     );
     send_ok(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 1, 50_000_000),
+        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 1, 50_000_000 * 10_000),
         &e.payer, &[&e.payer, &e.oracle],
     );
     // Refresh short first (net loser: -$950 price - $50 funding = -$1,000), then long (+$1,000)
@@ -5518,13 +5520,13 @@ pub fn test_37_issue124_funding_dt_gt_decay_slots_wash_negative_ev(elf: &[u8]) {
     e.advance_slot(2_000_000);
     send_err_custom(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 0, 1_009_500_001),
+        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 0, 1_009_500_000 * 10_000 + 1),
         &e.payer, &[&e.payer, &e.oracle], 104,
-        "dt=2M remBudget cap (1.0095%) MUST reject +1 atom (Custom 104)!",
+        "dt=2M remBudget cap (1.0095%) MUST reject +1 K unit (Custom 104)!",
     );
     send_ok(
         &mut e.svm,
-        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 0, 1_009_500_000),
+        ix_update_oracle(e.prog_id, mkt, e.oracle.pubkey(), 100_950 * POS_SCALE, 0, 1_009_500_000 * 10_000),
         &e.payer, &[&e.payer, &e.oracle],
     );
     e.refresh(mkt, &victim_long);
@@ -8518,11 +8520,11 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(
     let carol = e.create_trader(200_000 * POS_SCALE, 50_000 * POS_SCALE);
     let dave  = e.create_trader(200_000 * POS_SCALE, 50_000 * POS_SCALE);
     e.trade(mkt2, &carol, &dave, 0, POS_SCALE); // 1.0 @ $100,000
+    set_premium(&mut e, &mkt2, -20_000); // fills 2% below the mark: shorts pay, more than the cap of 1% per 8 h
 
-    // 2a. maxFundDelta < remBudget:
-    //     dt = 720 (0.01 * 8h): maxFundDelta = floor(100_000e6 * 10_000 * 720 / (1e6 * 72_000)) = 10_000_000 ($10).
-    //     Feed moves $100,000 -> $100,100 (diff = $100, maxAllowed = $2,000, remBudget = $1,900).
-    //     rawF = $5,000 -> clamped to min($10, $1,900) = $10, sign = 1 (mark < feed => Shorts pay Longs $10)!
+    // 2a. The 8 h cap binds:
+    //     dt = 720 (0.01 * 8h): floor(100_000e6 * 10_000 * 720 / (1e6 * 72_000)) = 10_000_000 ($10). Half the largest step is $1,000.
+    //     Feed moves $100,000 -> $100,100: shorts pay longs $10 on top of the price move.
     let c0 = e.capital(&carol);
     let d0 = e.capital(&dave);
     clk.slot += 720; clk.unix_timestamp += 288; e.svm.set_sysvar(&clk); e.slot = clk.slot;
@@ -8542,10 +8544,8 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(
     assert_eq!(e.capital(&carol) - c0, 110 * POS_SCALE, "fundingCfg != 0 MUST clamp to maxFundDelta ($10): carol +$100 + $10 = +$110");
     assert_eq!(d0 - e.capital(&dave),  110 * POS_SCALE, "fundingCfg != 0 MUST clamp to maxFundDelta ($10): dave -$100 - $10 = -$110");
 
-    // 2b. remBudget < maxFundDelta:
-    //     dt = 72_000 (8h): maxFundDelta = $1,001.
-    //     Feed moves $100,100 -> $102,100 (diff = $2,000, maxAllowed = $2,002, remBudget = $2).
-    //     rawF = $5,005 -> clamped to min($1,001, $2) = $2, sign = 1 (Shorts pay Longs $2)!
+    // 2b. The Core clamp binds. dt = 72_000 (8h): the cap gives $1,001, the largest step is $2,002 for price and funding together.
+    //     Funding is served first: $1,001 (half the step), the mark moves by the remaining $1,001 towards $102,100.
     let c1 = e.capital(&carol);
     let d1 = e.capital(&dave);
     clk.slot += 72_000; clk.unix_timestamp += 28_800; e.svm.set_sysvar(&clk); e.slot = clk.slot;
@@ -8561,12 +8561,486 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(
     }, &e.payer, &[&e.payer]);
     e.refresh(mkt2, &dave);
     e.refresh(mkt2, &carol);
-    assert_eq!(read_u64(&e.svm, &mkt2, MKT_MARK_PRICE), 102_100 * POS_SCALE);
-    assert_eq!(e.capital(&carol) - c1, 2_002 * POS_SCALE, "fundingCfg != 0 MUST clamp to remBudget ($2): carol +$2,000 + $2 = +$2,002");
-    assert_eq!(d1 - e.capital(&dave),  2_002 * POS_SCALE, "fundingCfg != 0 MUST clamp to remBudget ($2): dave -$2,000 - $2 = -$2,002");
+    assert_eq!(read_u64(&e.svm, &mkt2, MKT_MARK_PRICE), 101_101 * POS_SCALE);
+    assert_eq!(e.capital(&carol) - c1, 2_002 * POS_SCALE, "price move + funding = the largest step: carol +$1,001 + $1,001");
+    assert_eq!(d1 - e.capital(&dave),  2_002 * POS_SCALE, "price move + funding = the largest step: dave -$1,001 - $1,001");
 
     e.check("t56-issue25-oracle-adapter-funding-gate-and-clamp");
-    println!("       [t56] Issue #25.1 PASSED: OracleAdapter gates funding on fundingCfg != 0 and clamps to min(remBudget, maxFundDelta)!");
+    println!("       [t56] Issue #25.1 PASSED: OracleAdapter gates funding on fundingCfg != 0 and clamps to the 8 h cap and to half the step!");
+}
+
+/// Core's trade premium of a market, as fills would leave it: `prem` in 1/1,000,000 of the mark, positive = fills above the mark (longs pay).
+fn set_premium(e: &mut BoringEnv, mkt: &Address, prem: i64) {
+    let mut acc = e.svm.get_account(mkt).unwrap();
+    acc.data[MKT_PREMIUM_EWMA..MKT_PREMIUM_EWMA + 8].copy_from_slice(&((PREM_ZERO as i64 + prem) as u64).to_le_bytes());
+    e.svm.set_account(*mkt, acc).unwrap();
+}
+
+/// A one-unit long and short on an adapter market with 100 bps per update.
+struct Funding412 { price: u64, prem: i64, cfg: u64, step: u64, slots: u64 }
+
+/// Cranks in the slots `when` picks (and in the last one) with the feed at `feed_at(slot)`.
+/// Returns (paid by the shorts, got by the longs, end mark): K units without the price move, minus = the longs pay.
+fn funding_run(elf: &[u8], oracle_adapter_elf: &[u8], t: &Funding412, feed_at: impl Fn(u64) -> u64, when: impl Fn(u64) -> bool) -> (i128, i128, u64) {
+    let price = t.price;
+    let mut e = BoringEnv::new(elf);
+    let adp_prog = Address::new_unique();
+    e.svm.add_program(adp_prog, oracle_adapter_elf).expect("load oracle_adapter.so");
+    let feed_owner = Address::new_unique();
+    let feed = create_prog_acc(&mut e.svm, &feed_owner, 32);
+    let write_feed = |svm: &mut LiteSVM, price: u64, slot: u64| {
+        let mut acc = svm.get_account(&feed).unwrap();
+        acc.data[0..4].copy_from_slice(&0x44454546u32.to_le_bytes()); // "FEED"
+        acc.data[8..16].copy_from_slice(&price.to_le_bytes());
+        acc.data[24..32].copy_from_slice(&slot.to_le_bytes());
+        svm.set_account(feed, acc).unwrap();
+    };
+    let mut clk = e.svm.get_sysvar::<Clock>();
+    clk.slot = clk.slot.max(1000);
+    clk.unix_timestamp = 1_750_000_000;
+    e.svm.set_sysvar(&clk);
+    e.slot = clk.slot;
+    let adp_kp = create_prog_acc_kp(&mut e.svm, &adp_prog, ADP_SIZE);
+    let adp = adp_kp.pubkey();
+    let (orac_pda, bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
+    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+    send_ok(
+        &mut e.svm,
+        ix_create_market_full(
+            e.prog_id, e.dex, mkt, e.mint, orac_pda, e.admin.pubkey(),
+            price, 1000, 600, 50, 0, 100, 10_000_000 * POS_SCALE, 10, 9_000, 1, None, t.cfg,
+        ),
+        &e.payer, &[&e.payer, &e.admin],
+    );
+    e.markets.push(mkt);
+    write_feed(&mut e.svm, price, clk.slot);
+    let mut init = vec![0u8; 28];
+    init[1] = bump;
+    init[4..12].copy_from_slice(&9_000u64.to_le_bytes());
+    init[12..20].copy_from_slice(&500u64.to_le_bytes());
+    init[20..28].copy_from_slice(&t.step.to_le_bytes()); // fundingBpsPerStep
+    send_ok(&mut e.svm, Instruction {
+        program_id: adp_prog,
+        accounts: vec![
+            AccountMeta::new(adp, true), AccountMeta::new_readonly(e.admin.pubkey(), false),
+            AccountMeta::new_readonly(e.prog_id, false), AccountMeta::new_readonly(mkt, false),
+            AccountMeta::new_readonly(feed, false),
+        ],
+        data: init,
+    }, &e.payer, &[&e.payer, &adp_kp]);
+    let alice = e.create_trader(2_000 * POS_SCALE, 1_000 * POS_SCALE);
+    let bob = e.create_trader(2_000 * POS_SCALE, 1_000 * POS_SCALE);
+    e.trade(mkt, &alice, &bob, 0, POS_SCALE);
+    set_premium(&mut e, &mkt, t.prem);
+    let k = |e: &BoringEnv, off: usize| read_u64(&e.svm, &mkt, off) as i128;
+    let (kl0, ks0, p0) = (k(&e, MKT_K_LONG), k(&e, MKT_K_SHORT), k(&e, MKT_MARK_PRICE));
+    for i in (1..=t.slots).filter(|i| when(*i) || *i == t.slots) {
+        clk.slot = e.slot + i;
+        clk.unix_timestamp = 1_750_000_000 + i as i64 / 2;
+        e.svm.set_sysvar(&clk);
+        write_feed(&mut e.svm, feed_at(i), clk.slot);
+        send_ok(&mut e.svm, Instruction {
+            program_id: adp_prog,
+            accounts: vec![
+                AccountMeta::new_readonly(adp, false), AccountMeta::new(mkt, false),
+                AccountMeta::new_readonly(feed, false), AccountMeta::new_readonly(orac_pda, false),
+                AccountMeta::new_readonly(e.prog_id, false),
+            ],
+            data: vec![1],
+        }, &e.payer, &[&e.payer]);
+    }
+    e.slot = clk.slot;
+    let mark = k(&e, MKT_MARK_PRICE);
+    let dp = (mark - p0) * 10_000;
+    e.refresh(mkt, &alice);
+    e.refresh(mkt, &bob);
+    e.check("t412");
+    (ks0 - k(&e, MKT_K_SHORT) - dp, k(&e, MKT_K_LONG) - kl0 - dp, mark as u64)
+}
+
+/// percolator-lean#406: funding depends on the price and on time, not on how often somebody cranks. 5 bps per 8 h, the price drifts, 1_800 slots.
+pub fn test_406_funding_does_not_depend_on_crank_spacing(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    for (price, drift, prem) in [(5_000_000u64, 10i64, -900i64), (58_000_000, 58, -900), (58_000_000, -58, 900), (100_000_000, 100, 900), (1_371_000_000, 1_000, -900)] {
+        let t = Funding412 { price, prem, cfg: pack_funding_cfg(0, 0, 5, 0), step: 1, slots: 1_800 };
+        let feed = |i: u64| (price as i64 + drift * i as i64) as u64;
+        let cap = price as i128 * 5 * 1_800 / 72_000;
+        let (one, got, _) = funding_run(elf, oracle_adapter_elf, &t, feed, |_| true);
+        let (thirty, _, _) = funding_run(elf, oracle_adapter_elf, &t, feed, |i| i % 30 == 0);
+        println!("       [t406] price {price} drift {drift}: every slot {one} K, every 30 slots {thirty} K, cap {cap} K");
+        assert_eq!(one, got, "one side pays what the other gets");
+        assert_eq!(one.signum(), -prem.signum() as i128, "#406: funding is charged when cranked every slot");
+        // At most 1 K unit per update, plus the drift: the slow crank charges on a mark up to 30 slots old.
+        let path = drift.unsigned_abs() as i128 * 30 * 5 * 1_800 / 72_000 + 1;
+        assert!((one - thirty).abs() <= 1_800 + path, "#406: every slot {one} K, every 30 slots {thirty} K");
+        assert!(one.abs() * 100 > cap * 99, "#406: every slot pays the cap");
+    }
+}
+
+/// percolator-lean#412: SOL at $58, the feed ticks 1 cent up and back every 150 slots, fills above the mark: the longs owe funding.
+/// Whoever cranks, and when, the longs pay the same amount. Before: an extra crank at an unchanged price erased the wait, and the last tick chose the payer.
+pub fn test_412_crank_timing_does_not_change_funding(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let (w, price) = (150u64, 58_000_000u64);
+    for (prem, step) in [(900i64, 1u64), (300, 1), (-900, 10_000), (0, 1)] {
+        let t = Funding412 { price, prem, cfg: pack_funding_cfg(0, 0, 5, 0), step, slots: 3_000 };
+        let up = |i: u64| (i / w) % 2 == 1;
+        let feed = |i: u64| if up(i) { price + 10_000 } else { price };
+        let owed = -(price as i128) * prem.signum() as i128 * (prem.unsigned_abs() as i128).min(500) * 3_000 / 7_200_000;
+        let plans: [(&str, &dyn Fn(u64) -> bool); 6] = [
+            ("at each feed change", &|i| i % w == 0),
+            ("+ one crank a slot before each change", &|i| i % w == 0 || i % w == w - 1),
+            ("only when the feed ticks up", &|i| i % w == 0 && up(i)),
+            ("up at its last slot, down at its first", &|i| (i % w == w - 1 && up(i)) || (i % w == 0 && !up(i))),
+            ("up at its first slot, down at its last", &|i| (i % w == 0 && up(i)) || (i % w == w - 1 && !up(i))),
+            ("every slot", &|_| true),
+        ];
+        for (name, when) in plans {
+            let (paid, got, _) = funding_run(elf, oracle_adapter_elf, &t, feed, when);
+            println!("       [t412] premium {prem:>4}, {name:<40}: shorts pay longs {paid} K, owed {owed} K");
+            assert_eq!(paid, got);
+            // 1 K unit per update, and 1 cent of mark on 5 bps: 0.02%.
+            assert!((paid - owed).abs() <= 3_000 + owed.abs() / 5_000, "#412: {name}: {paid} K, owed {owed} K");
+        }
+    }
+}
+
+/// #412: a crank that picks the moment the feed is far away cannot push the funding out of the update either: funding is served first.
+/// Also: base rate and deadband, the decay of the premium over a wait, a cap over half the step, and an adapter with funding off.
+pub fn test_412b_funding_before_the_price_step(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let price = 58_000_000u64;
+    let run = |prem: i64, cfg: u64, step: u64, slots: u64, to: u64, every: u64| funding_run(elf, oracle_adapter_elf,
+        &Funding412 { price, prem, cfg, step, slots }, |_| to, |i| i % every == 0);
+    let of = |rate: i128, dt: i128| price as i128 * rate * dt / 7_200_000;
+    // One crank after 7_200 slots, the feed 10% away: 5 bps per 8 h, longs owe 0.5 bps, the mark moves by the full 100 bps minus that.
+    let (paid, _, mark) = run(900, pack_funding_cfg(0, 0, 5, 0), 1, 7_200, price * 11 / 10, 7_200);
+    assert_eq!((paid, mark), (-of(500, 7_200), price + 580_000 - 2_900), "a saturated step still pays the wait");
+    let (paid, _, mark) = run(900, pack_funding_cfg(0, 0, 5, 0), 1, 7_200, price * 9 / 10, 7_200);
+    assert_eq!((paid, mark), (-of(500, 7_200), price - 580_000 + 2_900));
+    // The cap (1000 bps per 8 h for 7_200 slots = 100 bps) is more than half the step: half for funding, half for the price.
+    let (paid, _, mark) = run(-150_000, pack_funding_cfg(0, 0, 1_000, 0), 1, 7_200, price * 2, 7_200);
+    assert_eq!((paid, mark), (290_000 * 10_000, price + 290_000));
+    // Base rate 100, deadband 200: premium 0 -> longs pay 100; 350 -> 250; -350 -> shorts pay 50; -250 -> longs pay 50; -300 -> nobody pays.
+    for (prem, rate) in [(0i64, -100i128), (350, -250), (-350, 50), (-250, -50), (-300, 0)] {
+        let (paid, _, _) = run(prem, pack_funding_cfg(100, 200, 50, 0), 1, 7_200, price, 7_200);
+        assert_eq!(paid, rate.signum() * of(rate.abs(), 7_200), "premium {prem}");
+    }
+    // Decay over 1_000 slots: one crank after 500 slots pays the average 3/4, after 1_000 half, after 4_000 one eighth.
+    for (slots, part) in [(500u64, 300i128), (1_000, 200), (4_000, 50)] {
+        let (paid, _, _) = run(400, pack_funding_cfg(0, 0, 50, 1_000), 1, slots, price, slots);
+        assert_eq!(paid, -of(part, slots as i128), "decay, {slots} slots");
+    }
+    // Off: no adapter funding, or no market funding.
+    assert_eq!(run(900, pack_funding_cfg(0, 0, 5, 0), 0, 7_200, price + 10_000, 7_200).0, 0);
+    assert_eq!(run(900, 0, 1, 7_200, price + 10_000, 7_200).0, 0);
+}
+
+/// The edges: part of a price unit, a premium word that was never written, a wait longer than ten funding periods, an empty market.
+pub fn test_412c_funding_edges(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let price = 58_000_000u64;
+    let run = |prem: i64, max_8h: u16, slots: u64, to: u64| funding_run(elf, oracle_adapter_elf,
+        &Funding412 { price, prem, cfg: pack_funding_cfg(0, 0, max_8h, 0), step: 1, slots }, |_| to, |i| i == slots);
+    // One slot at 5 bps per 8 h is 4,027 K, less than one price unit: the saturated half step leaves a whole unit for it.
+    let (paid, _, mark) = run(900, 5, 1, price * 11 / 10);
+    assert_eq!((paid, mark), (-4_027, price + 290_000 - 1), "part of a unit takes a whole unit of room");
+    // Core writes the neutral premium at creation; a word of 0 means the same: nobody pays.
+    assert_eq!(run(-(PREM_ZERO as i64), 5, 7_200, price).0, 0, "premium word 0 is neutral");
+    // 20 periods at 1 bps: Core admits 10 of them, so the adapter charges 10 and the crank lands.
+    assert_eq!(run(900, 1, 1_440_000, price).0, -580_000_000, "a very long wait");
+    // An empty market with a base rate still takes the feed price at once.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, 5, 200, 0);
+    let mut acc = e.svm.get_account(&mkt).unwrap();
+    acc.data[MKT_FUNDING_CFG..MKT_FUNDING_CFG + 8].copy_from_slice(&pack_funding_cfg(500, 0, 5, 0).to_le_bytes());
+    e.svm.set_account(mkt, acc).unwrap();
+    let adp = crank.accounts[0].pubkey;
+    let mut acc = e.svm.get_account(&adp).unwrap();
+    acc.data[ADP_FUNDING_BPS_PER_STEP..ADP_FUNDING_BPS_PER_STEP + 8].copy_from_slice(&1u64.to_le_bytes());
+    e.svm.set_account(adp, acc).unwrap();
+    e.advance_slot(100);
+    feed_405(&mut e, &feed, price * 2);
+    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "an empty market follows the feed");
+}
+
+/// #405: a market on oracle_adapter with a custom feed, one long and one short open. Returns (env, market, crank(feed price) -> result).
+fn adapter_405(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, max_move: u64, stale: u64, qty: u64) -> (BoringEnv, Address, Address, Instruction, Address) {
+    let mut e = BoringEnv::new(elf);
+    let adp_prog = Address::new_unique();
+    e.svm.add_program(adp_prog, oracle_adapter_elf).expect("load oracle_adapter.so");
+    let feed_owner = Address::new_unique();
+    let feed = create_prog_acc(&mut e.svm, &feed_owner, 32);
+    let mut clk = e.svm.get_sysvar::<Clock>();
+    clk.slot = clk.slot.max(1000);
+    clk.unix_timestamp = 1_750_000_000;
+    e.svm.set_sysvar(&clk);
+    e.slot = clk.slot;
+    let adp_kp = create_prog_acc_kp(&mut e.svm, &adp_prog, ADP_SIZE);
+    let adp = adp_kp.pubkey();
+    let (orac_pda, bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
+    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+    send_ok(
+        &mut e.svm,
+        ix_create_market_full(
+            e.prog_id, e.dex, mkt, e.mint, orac_pda, e.admin.pubkey(),
+            price, 1000, 600, 50, 0, max_move, 10_000_000 * POS_SCALE, 10, stale, 1, None, 0,
+        ),
+        &e.payer, &[&e.payer, &e.admin],
+    );
+    e.markets.push(mkt);
+    feed_405(&mut e, &feed, price);
+    let mut init = vec![0u8; 28];
+    init[1] = bump;
+    init[4..12].copy_from_slice(&stale.to_le_bytes());
+    init[12..20].copy_from_slice(&500u64.to_le_bytes());
+    send_ok(&mut e.svm, Instruction {
+        program_id: adp_prog,
+        accounts: vec![
+            AccountMeta::new(adp, true), AccountMeta::new_readonly(e.admin.pubkey(), false),
+            AccountMeta::new_readonly(e.prog_id, false), AccountMeta::new_readonly(mkt, false),
+            AccountMeta::new_readonly(feed, false),
+        ],
+        data: init,
+    }, &e.payer, &[&e.payer, &adp_kp]);
+    let alice = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
+    let bob = e.create_trader(200_000 * POS_SCALE, 100_000 * POS_SCALE);
+    if qty > 0 { e.trade(mkt, &alice, &bob, 0, qty); }
+    let crank = Instruction {
+        program_id: adp_prog,
+        accounts: vec![
+            AccountMeta::new_readonly(adp, false), AccountMeta::new(mkt, false),
+            AccountMeta::new_readonly(feed, false), AccountMeta::new_readonly(orac_pda, false),
+            AccountMeta::new_readonly(e.prog_id, false),
+        ],
+        data: vec![1],
+    };
+    (e, mkt, feed, crank, alice.kp.pubkey())
+}
+
+fn feed_405(e: &mut BoringEnv, feed: &Address, price: u64) {
+    let mut acc = e.svm.get_account(feed).unwrap();
+    acc.data[0..4].copy_from_slice(&0x44454546u32.to_le_bytes()); // "FEED"
+    acc.data[8..16].copy_from_slice(&price.to_le_bytes());
+    acc.data[24..32].copy_from_slice(&e.slot.to_le_bytes());
+    e.svm.set_account(*feed, acc).unwrap();
+}
+
+/// percolator-lean#405: on back-to-back slots the step is half of the full step, also when `maxMoveBps` is odd (half of 5 bps was 2 bps).
+pub fn test_405_half_step_is_half_of_the_full_step(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    for max_move in [1u64, 2, 3, 4, 5, 7] {
+        let mut slots = [0u64; 2];
+        for (i, every) in [1u64, 2].into_iter().enumerate() {
+            let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_000 * POS_SCALE, max_move, 9_000, POS_SCALE);
+            e.advance_slot(2);
+            feed_405(&mut e, &feed, 1_000 * POS_SCALE);
+            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+            let start = e.slot;
+            while read_u64(&e.svm, &mkt, MKT_MARK_PRICE) != 900 * POS_SCALE {
+                e.advance_slot(every);
+                feed_405(&mut e, &feed, 900 * POS_SCALE);
+                let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
+                send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+                let step = old - read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
+                let most = old * max_move / (10_000 * if max_move > 1 { 3 - every } else { 1 }); // half (one slot) or the full step (two slots); 1 bps is never halved
+                assert_eq!(step, most.min(old - 900 * POS_SCALE), "maxMove {max_move}: the adapter moves by exactly the allowed step");
+                assert!(e.slot - start < 5_000);
+            }
+            slots[i] = e.slot - start;
+        }
+        println!("       [t405] maxMove {max_move} bps, feed -10%: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
+        let fair = if max_move > 1 { slots[0] } else { 2 * slots[0] };
+        assert!(fair.abs_diff(slots[1]) <= 2, "#405: maxMove {max_move}: {} slots cranked every slot, {} every second slot", slots[0], slots[1]);
+    }
+}
+
+/// #405: Core's own limit, to the atom. One slot after the last update: `floor(mark * maxMove / 20000)` (1 bps is not halved); later: the full step.
+pub fn test_405c_core_limit_is_exact(elf: &[u8]) {
+    for max_move in [1u64, 2, 3, 5, 7, 99] {
+        let mut e = BoringEnv::new(elf);
+        let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+        let price = 123_456_789u64;
+        send_ok(
+            &mut e.svm,
+            ix_create_market_with_reward(
+                e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+                price, 10, 3000, pack_funding_cfg(0, 0, 5, 0),
+                1000, 600, 50, 0, max_move, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
+            ),
+            &e.payer, &[&e.payer, &e.admin],
+        );
+        e.markets.push(mkt);
+        let alice = e.create_trader(20_000 * POS_SCALE, 10_000 * POS_SCALE);
+        let bob = e.create_trader(20_000 * POS_SCALE, 10_000 * POS_SCALE);
+        e.trade_ext(mkt, &alice, &bob, 0, POS_SCALE, price);
+        let (auth, prog) = (e.oracle.pubkey(), e.prog_id);
+        let up = |p: u64| ix_update_oracle(prog, mkt, auth, p, 0, 0);
+        e.advance_slot(2);
+        send_ok(&mut e.svm, up(price), &e.payer, &[&e.payer, &e.oracle]);
+        for (gap, rise) in [(1u64, false), (2, false), (1, true), (2, true), (1, true), (3, false)] {
+            e.advance_slot(gap);
+            let old = read_u64(&e.svm, &mkt, MKT_MARK_PRICE);
+            let den = if gap == 1 && max_move > 1 { 20_000 } else { 10_000 };
+            let most = (old as u128 * max_move as u128 / den) as u64;
+            let to = |d: u64| if rise { old + d } else { old - d };
+            send_err_custom(&mut e.svm, up(to(most + 1)), &e.payer, &[&e.payer, &e.oracle], 104, "#405: one atom over the step");
+            send_ok(&mut e.svm, up(to(most)), &e.payer, &[&e.payer, &e.oracle]);
+            assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), to(most), "maxMove {max_move}, {gap} slot(s)");
+        }
+        e.refresh(mkt, &alice);
+        e.refresh(mkt, &bob);
+        e.check("t405c");
+    }
+}
+
+/// #405: a crank that should move the mark but has no room to (`floor(mark * step) = 0`) is refused, so the price goes stale and the holders
+/// can leave through the wind-down; one slot later the full step may fit.
+pub fn test_405b_crank_without_room_is_refused(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let last = |e: &BoringEnv, mkt: &Address| read_u64(&e.svm, mkt, MKT_LAST_ORACLE_SLOT);
+    // 5 bps: from $0.002 the full step is 1 unit. The price halves with positions open: the mark goes to $0.001999 and stops there,
+    // because a full step is now 0.9995 of a unit.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 2_000, 5, 200, 1_000_000 * POS_SCALE);
+    e.advance_slot(2);
+    feed_405(&mut e, &feed, 1_000);
+    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+    e.advance_slot(1);
+    feed_405(&mut e, &feed, 1_999);
+    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]); // feed == mark: nothing to move, the price is confirmed
+    let seen = last(&e, &mkt);
+    for i in 0..21 {
+        e.advance_slot(if i < 5 { 1 } else { 13 });
+        feed_405(&mut e, &feed, if i % 2 == 0 { 1_000 } else { 3_000 });
+        send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: the feed moved, the mark cannot");
+        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (1_999, seen));
+    }
+    let wind = ix_start_wind_down(e.prog_id, mkt, e.payer.pubkey());
+    send_ok(&mut e.svm, wind, &e.payer, &[&e.payer]);
+    // $0.003: a full step is 1 unit, half a step is 0. Cranks one slot apart are refused and do not use up the slot, so the next one moves the mark.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 3_000, 5, 200, 1_000_000 * POS_SCALE);
+    e.advance_slot(2);
+    feed_405(&mut e, &feed, 3_000);
+    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+    for i in 1..=20u64 {
+        e.advance_slot(1);
+        feed_405(&mut e, &feed, 2_000);
+        if i % 2 == 1 {
+            send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: no room one slot after the last update");
+        } else {
+            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        }
+        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), 3_000 - i / 2);
+    }
+    // An empty market has no limit: it takes the feed price at once, also where no step fits, one slot or more after the last update.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, 1_500, 5, 200, 0);
+    for (gap, price) in [(2u64, 3_000u64), (1, 1_400), (1, 3_100), (5, 90)] {
+        e.advance_slot(gap);
+        feed_405(&mut e, &feed, price);
+        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), last(&e, &mkt)), (price, e.slot), "an empty market takes the feed price");
+    }
+}
+
+/// #405: refusing must not let an outsider end a market that works. While the market was empty it took every feed price, so its mark can be
+/// one that no step can move. An outsider then opens a dust position against himself; a keeper cranks every slot. The price must stay fresh.
+pub fn test_empty_market_survives_dust_405(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    // (price, maxMove, maxStaleness): no step fits; the same at 100 bps; only a full step fits; the same where one missed slot is stale.
+    for (price, max_move, stale) in [(1_500u64, 5u64, 200u64), (90, 100, 200), (3_000, 5, 200), (3_000, 5, 1)] {
+        let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, max_move, stale, 0);
+        for i in 0..5 {
+            e.advance_slot(1);
+            feed_405(&mut e, &feed, price + i % 2);
+            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        }
+        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price);
+        let (x, y) = (e.create_trader(1_000_000, 1_000_000), e.create_trader(1_000_000, 1_000_000));
+        e.trade(mkt, &x, &y, 0, 1_000);
+        let wind = ix_start_wind_down(e.prog_id, mkt, e.payer.pubkey());
+        for _ in 0..stale + 5 {
+            e.advance_slot(1);
+            feed_405(&mut e, &feed, price * 2);
+            // The outsider is first in the slot, the keeper second (it may be refused where only half a step is 0).
+            send_err_custom(&mut e.svm, wind.clone(), &e.payer, &[&e.payer], 105, "#405: a dust position must not end the market");
+            e.svm.expire_blockhash();
+            let msg = Message::new(&[crank.clone()], Some(&e.payer.pubkey()));
+            let _ = e.svm.send_transaction(Transaction::new(&[&e.payer], msg, e.svm.latest_blockhash()));
+        }
+        e.trade(mkt, &x, &y, 1, 1_000);
+        e.withdraw_all(&x);
+        e.withdraw_all(&y);
+        e.advance_slot(1);
+        feed_405(&mut e, &feed, price * 2);
+        send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+        assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "the market is empty again and takes the feed price");
+    }
+}
+
+/// #405: the refusal is for exactly one frozen price, the first below the smallest full step. At every lower one the crank confirms the mark.
+pub fn test_405d_refused_at_one_price_only(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    for max_move in [1u64, 3, 5, 7, 100] {
+        let first = (10_000 + max_move - 1) / max_move - 1;
+        for price in [first + 1, first, first - 1, first / 2] {
+            let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, max_move, 200, POS_SCALE);
+            for (gap, up) in [(2u64, true), (1, false), (7, true)] {
+                e.advance_slot(gap);
+                let (mark, seen) = (read_u64(&e.svm, &mkt, MKT_MARK_PRICE), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT));
+                feed_405(&mut e, &feed, if up { price * 3 } else { price / 3 + 1 });
+                let half = gap == 1 && max_move > 1;
+                let step = mark * max_move / if half { 20_000 } else { 10_000 };
+                if step == 0 && (mark + 1) * max_move >= 10_000 {
+                    send_err_custom(&mut e.svm, crank.clone(), &e.payer, &[&e.payer], 104, "#405: no room");
+                    assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT)), (mark, seen));
+                } else {
+                    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+                    assert_eq!((read_u64(&e.svm, &mkt, MKT_MARK_PRICE).abs_diff(mark), read_u64(&e.svm, &mkt, MKT_LAST_ORACLE_SLOT)), (step, e.slot));
+                }
+            }
+        }
+    }
+}
+
+/// #406, the limits in K units: the clamp still covers price move plus funding, to the K unit, at a price where whole atoms gave 0.
+pub fn test_406b_clamp_in_k_units(elf: &[u8]) {
+    let mut e = BoringEnv::new(elf);
+    let mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+    // $5, 100 bps per update (50 on back-to-back slots), funding cap 5 bps per 8 h.
+    send_ok(
+        &mut e.svm,
+        ix_create_market_with_reward(
+            e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+            5 * POS_SCALE, 10, 3000, pack_funding_cfg(0, 0, 5, 0),
+            1000, 600, 50, 0, 100, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
+        ),
+        &e.payer, &[&e.payer, &e.admin],
+    );
+    e.markets.push(mkt);
+    let alice = e.create_trader(1_000 * POS_SCALE, 500 * POS_SCALE);
+    let bob = e.create_trader(1_000 * POS_SCALE, 500 * POS_SCALE);
+    e.trade_ext(mkt, &alice, &bob, 0, 100 * POS_SCALE, 5 * POS_SCALE);
+    let auth = e.oracle.pubkey();
+    let prog = e.prog_id;
+    let up = |p: u64, s: u8, f: u64| ix_update_oracle(prog, mkt, auth, p, s, f);
+    // One slot: 5e6 * 500 / 7_200_000 = 347 K.
+    e.advance_slot(1);
+    send_ok(&mut e.svm, up(5 * POS_SCALE, 1, 0), &e.payer, &[&e.payer, &e.oracle]);
+    e.advance_slot(1);
+    send_err_custom(&mut e.svm, up(5 * POS_SCALE, 1, 348), &e.payer, &[&e.payer, &e.oracle], 104, "one K unit over the rate cap");
+    // u64::MAX and other huge values are refused, not wrapped.
+    send_err_custom(&mut e.svm, up(5 * POS_SCALE, 1, u64::MAX), &e.payer, &[&e.payer, &e.oracle], 104, "huge funding");
+    let k0 = (read_u64(&e.svm, &mkt, MKT_K_LONG), read_u64(&e.svm, &mkt, MKT_K_SHORT));
+    send_ok(&mut e.svm, up(5 * POS_SCALE, 1, 347), &e.payer, &[&e.payer, &e.oracle]);
+    assert_eq!((read_u64(&e.svm, &mkt, MKT_K_LONG) - k0.0, k0.1 - read_u64(&e.svm, &mkt, MKT_K_SHORT)), (347, 347));
+    // One slot, one atom below the largest move (25_000 atoms): 10_000 K of room, the rate cap (347 K) binds; at the largest move nothing is left.
+    e.advance_slot(1);
+    send_err_custom(&mut e.svm, up(5_025_000, 1, 1), &e.payer, &[&e.payer, &e.oracle], 104, "largest move leaves no room for funding");
+    send_err_custom(&mut e.svm, up(5_025_001, 1, 0), &e.payer, &[&e.payer, &e.oracle], 104, "price clamp unchanged");
+    // Price up 1 atom, longs pay 347 K: net 10_000 - 347 to the longs.
+    let k0 = (read_u64(&e.svm, &mkt, MKT_K_LONG), read_u64(&e.svm, &mkt, MKT_K_SHORT));
+    send_ok(&mut e.svm, up(5_000_001, 0, 347), &e.payer, &[&e.payer, &e.oracle]);
+    assert_eq!((read_u64(&e.svm, &mkt, MKT_K_LONG) - k0.0, k0.1 - read_u64(&e.svm, &mkt, MKT_K_SHORT)), (9_653, 9_653));
+    // Funding larger than the move turns the net payment round: 60 slots, up 1 atom, longs pay 20_833 K.
+    e.advance_slot(60);
+    let k0 = (read_u64(&e.svm, &mkt, MKT_K_LONG), read_u64(&e.svm, &mkt, MKT_K_SHORT));
+    send_ok(&mut e.svm, up(5_000_002, 0, 20_833), &e.payer, &[&e.payer, &e.oracle]);
+    assert_eq!((k0.0 - read_u64(&e.svm, &mkt, MKT_K_LONG), read_u64(&e.svm, &mkt, MKT_K_SHORT) - k0.1), (10_833, 10_833));
+    e.refresh(mkt, &alice);
+    e.refresh(mkt, &bob);
+    e.check("t406b");
 }
 
 /// Issue #25.2 regression: When `ClearDeadLeg` (`Op 13`) triggers a write-off (`sf > 0`), it MUST enforce
@@ -15369,6 +15843,16 @@ mod tests {
     #[test] fn boring_53_issue20_k200_spread_decoupling() { let e = load_elf("percolator.so"); test_53_issue20_k200_spread_decoupling(&e); }
     #[test] fn boring_55_issue24_resolve_market_zeroes_ins_fronted_with_nonzero_pos_pnl() { let e = load_elf("percolator.so"); test_55_issue24_resolve_market_zeroes_ins_fronted_with_nonzero_pos_pnl(&e); }
     #[test] fn boring_56_issue25_oracle_adapter_funding_gate_and_clamp() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_56_issue25_oracle_adapter_funding_gate_and_clamp(&e, &adp); }
+    #[test] fn boring_405_half_step_is_half_of_the_full_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405_half_step_is_half_of_the_full_step(&e, &adp); }
+    #[test] fn boring_405c_core_limit_is_exact() { test_405c_core_limit_is_exact(&load_elf("percolator.so")); }
+    #[test] fn boring_405b_crank_without_room_is_refused() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405b_crank_without_room_is_refused(&e, &adp); }
+    #[test] fn boring_empty_market_survives_dust_405() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_empty_market_survives_dust_405(&e, &adp); }
+    #[test] fn boring_405d_refused_at_one_price_only() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405d_refused_at_one_price_only(&e, &adp); }
+    #[test] fn boring_406_funding_does_not_depend_on_crank_spacing() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_406_funding_does_not_depend_on_crank_spacing(&e, &adp); }
+    #[test] fn boring_412_crank_timing_does_not_change_funding() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412_crank_timing_does_not_change_funding(&e, &adp); }
+    #[test] fn boring_412b_funding_before_the_price_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412b_funding_before_the_price_step(&e, &adp); }
+    #[test] fn boring_412c_funding_edges() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412c_funding_edges(&e, &adp); }
+    #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }
     #[test] fn boring_57_issue25_clear_dead_leg_blocks_selective_bankruptcy() { let e = load_elf("percolator.so"); test_57_issue25_clear_dead_leg_blocks_selective_bankruptcy(&e); }
     #[test] fn boring_59_issue35_late_depositor_guard() { let e = load_elf("percolator.so"); let ins = load_elf("insurance_module.so"); test_59_issue35_late_depositor_guard(&e, &ins); }
     #[test] fn boring_60_issue36_init_pool_cooldown_bound() { let e = load_elf("percolator.so"); let ins = load_elf("insurance_module.so"); test_60_issue36_init_pool_cooldown_bound(&e, &ins); }

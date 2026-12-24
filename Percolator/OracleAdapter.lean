@@ -106,10 +106,11 @@ def clampedStepNat (oldP targetP maxMoveBps : Nat) : Nat × Nat :=
     let step := min (oldP - targetP) maxAllowed
     if oldP > step then (oldP - step, step) else (1, oldP - 1)
 
+/-- Funding of one crank in K units (`K_SCALE = 10_000` per price atom). -/
 def clampedFundingNat (oldP step maxMoveBps fundBps : Nat) : Nat :=
   let maxAllowed := (oldP * maxMoveBps) / 10_000
-  let remBudget  := maxAllowed - step
-  min ((oldP * fundBps) / 10_000) remBudget
+  let remBudgetK := (maxAllowed - step) * 10_000
+  min (oldP * fundBps) remBudgetK
 
 /-- Pure model of Chainlink OCR2 ring-buffer latest index `(cursor + len - 1) % len`. -/
 def ringBufferPrevIdx (cursor len : Nat) : Nat :=
@@ -121,12 +122,12 @@ def scaleToE6Nat (val dec : Nat) : Nat :=
   else val * (10 ^ (6 - dec))
 
 /-- Formal Proof #1: `clampedStepNat` + `clampedFundingNat` ALWAYS satisfies `percolator-lean`'s
-    per-slot oracle clamp `|newP - oldP| + fundE6 ≤ ⌊oldP * maxMoveBps / 10_000⌋`! -/
+    per-slot oracle clamp `|newP - oldP| * 10_000 + fundK ≤ ⌊oldP * maxMoveBps / 10_000⌋ * 10_000`! -/
 theorem crank_step_and_funding_within_clamp (oldP targetP maxMoveBps fundBps : Nat) (ho : oldP ≥ 1) :
     let (newP, step) := clampedStepNat oldP targetP maxMoveBps
-    let fundE6 := clampedFundingNat oldP step maxMoveBps fundBps
+    let fundK := clampedFundingNat oldP step maxMoveBps fundBps
     let diff := if newP ≥ oldP then newP - oldP else oldP - newP
-    diff + fundE6 ≤ (oldP * maxMoveBps) / 10_000 := by
+    diff * 10_000 + fundK ≤ (oldP * maxMoveBps) / 10_000 * 10_000 := by
   unfold clampedStepNat clampedFundingNat
   dsimp only
   by_cases h1 : targetP ≥ oldP
@@ -164,9 +165,9 @@ def ewmaBlendNat (prev spot alphaBps : Nat) : Nat :=
 theorem ratio_crank_within_clamp (oldP baseE6 quoteE6 maxMoveBps fundBps : Nat) (ho : oldP ≥ 1) :
     let targetP := (baseE6 * 1_000_000) / quoteE6
     let (newP, step) := clampedStepNat oldP targetP maxMoveBps
-    let fundE6 := clampedFundingNat oldP step maxMoveBps fundBps
+    let fundK := clampedFundingNat oldP step maxMoveBps fundBps
     let diff := if newP ≥ oldP then newP - oldP else oldP - newP
-    diff + fundE6 ≤ (oldP * maxMoveBps) / 10_000 :=
+    diff * 10_000 + fundK ≤ (oldP * maxMoveBps) / 10_000 * 10_000 :=
   crank_step_and_funding_within_clamp oldP ((baseE6 * 1_000_000) / quoteE6) maxMoveBps fundBps ho
 
 /-- Formal Proof #5 (EWMA Convexity / No-Overshoot / Strictly Positive):
@@ -222,9 +223,9 @@ theorem ewma_ratio_crank_within_clamp
     let effBase := if isAfterHours then prevEwma else ewmaBlendNat prevEwma spotBase alphaBps
     let targetP := if quoteE6 = 0 then effBase else (effBase * 1_000_000) / quoteE6
     let (newP, step) := clampedStepNat oldP targetP maxMoveBps
-    let fundE6 := clampedFundingNat oldP step maxMoveBps fundBps
+    let fundK := clampedFundingNat oldP step maxMoveBps fundBps
     let diff := if newP ≥ oldP then newP - oldP else oldP - newP
-    diff + fundE6 ≤ (oldP * maxMoveBps) / 10_000 := by
+    diff * 10_000 + fundK ≤ (oldP * maxMoveBps) / 10_000 * 10_000 := by
   dsimp only
   exact crank_step_and_funding_within_clamp oldP _ maxMoveBps fundBps ho
 
@@ -572,19 +573,28 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
     ((Percolator.Oracle.Impl.initStage (initPrefix n)).run (Pure.pure 0)
         (LeanSVM.Verify.Query.Cursor.fixed (fun _ => adp) ix progId))
 
+/-- A crank that has somewhere to go but no room to move is refused, so it does not renew the last-update slot, in two cases:
+    only the half step is 0 (the next slot's crank moves the mark), or the mark is the first price below the smallest full step.
+    That is the only such price a mark can fall to while positions are open (`stuck_price_is_first_below`), so their holders get the wind-down.
+    At lower prices the positions were opened on a mark that could not move: the crank confirms it as before, otherwise one dust position
+    could end an empty market. `maxStale < 2`: the next slot's crank could come too late, so nothing is refused. -/
+@[inline] def refusesStuck (oldP rawMaxMove maxStale : UInt64) : Bool :=
+  maxStale >= 2 && (oldP + 1) * rawMaxMove >= BPS_DEN
+
 /-- Exact runtime oracle crank step computation (shared by `handleCrank` and directly verified
     on `SvmState` against `Program.handleUpdateOracle` in `Refinement.lean` — zero copy-paste drift!):
     - Empty market (`isEmpty = true`): 1-slot instant snap `(feedPrice, 0, 0)`.
-    - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (`rawMaxMove >>> 1`) + clamped
-      step + residual bounded premium funding (`diff + fundE6 ≤ ⌊oldP * effMaxMove / 10000⌋`). -/
+    - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (half of the full step) + clamped
+      step + residual bounded premium funding, in K units like Core's op 4
+      (`diff * K_SCALE + fundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`). -/
 @[inline] def computeCrankStep
-    (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) :
+    (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) (maxStale : UInt64 := 2) :
     SolanaM (UInt64 × UInt8 × UInt64) := do
   if isEmpty then
     return (feedPrice, 0, 0)
-  let effMaxMove :=
-    if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
-  let maxAllowed ← mulDiv64 oldP effMaxMove BPS_DEN
+  let moveDen := if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen
+  SolanaM.require (feedPrice == oldP || maxAllowed != 0 || !refusesStuck oldP rawMaxMove maxStale) PErr.oracleClamp
   let (np, step) : UInt64 × UInt64 :=
     if feedPrice >= oldP then
       let raw := feedPrice - oldP
@@ -595,22 +605,71 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
       let s := if raw < maxAllowed then raw else maxAllowed
       if oldP > s then (oldP - s, s) else (1, oldP - 1)
   let remBudget := if maxAllowed >= step then maxAllowed - step else 0
-  let (fSign, fE6) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
+  let (fSign, fK) ← if mktFundCfg != 0 && fundBps > 0 && feedPrice != oldP && remBudget > 0 then do
       let maxFundE6 := ((mktFundCfg >>> 32) &&& 0xFFFF) * 100
       let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
       let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
       let maxFundDelta ←
         if dtCap == 0 then pure 0
-        else mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
-      let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-      let rawF ← mulDiv64 oldP fundBps BPS_DEN
+        else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN_K
+      let remBudgetK ← checkedMul64 remBudget K_SCALE
+      let fundCap := if maxFundDelta < remBudgetK then maxFundDelta else remBudgetK
+      let rawF ← mulDiv64 oldP (fundBps * K_SCALE) BPS_DEN
       let f := if rawF < fundCap then rawF else fundCap
       if f == 0 then pure (0, 0)
       else
         let sign : UInt8 := if oldP > feedPrice then 0 else 1
         pure (sign, f)
     else pure (0, 0)
-  return (np, fSign, fE6)
+  return (np, fSign, fK)
+
+/-- A premium of `size` averaged over a wait of `dt` slots, when Core takes it down to 0 in a straight line over `slots` slots (0 = no decay). -/
+def averagePremium (size dt slots : UInt64) : SolanaM UInt64 := do
+  if slots == 0 || dt == 0 then return size
+  else if dt <= slots then mulDiv64 size (2 * slots - dt) (2 * slots)
+  else mulDiv64 size slots (2 * dt)
+
+/-- Funding for the `dt` slots since the last update, in K units, and its direction (0: longs pay, 1: shorts pay).
+    The rate comes from Core's trade premium (`Market.premiumEwma`, moved only by fills that pay a fee), not from the feed's last tick:
+    the caller of a crank chooses when it runs, so a rate read off that one price would let the caller choose who pays.
+    Premium averaged over the wait with Core's linear decay, minus the deadband, plus the base rate, at most the market's cap per 8 h,
+    and at most `capK`. Same rule as the FeedRelay's `relayRateU64` at a multiplier of 1. -/
+@[inline] def premiumFunding (oldP prem cfg dt0 capK : UInt64) : SolanaM (UInt8 × UInt64) := do
+  let dt := if dt0 < SLOTS_PER_8H * 10 then dt0 else SLOTS_PER_8H * 10
+  let stored := if prem == 0 then PREM_ZERO else prem
+  let above := stored >= PREM_ZERO
+  let size := if above then stored - PREM_ZERO else PREM_ZERO - stored
+  let slots := (cfg >>> 48) &&& 0xFFFF
+  let avg ← averagePremium size dt slots
+  let base := cfg &&& 0xFFFF
+  let dead := (cfg >>> 16) &&& 0xFFFF
+  let cap  := ((cfg >>> 32) &&& 0xFFFF) * 100
+  let mag  := if avg > dead then avg - dead else 0
+  let raw  := if above then mag + base else if base >= mag then base - mag else mag - base
+  let sign : UInt8 := if above || base >= mag then 0 else 1
+  let due ← mulDiv64 oldP ((if raw < cap then raw else cap) * dt) FUND_DEN_K
+  let fK := if due < capK then due else capK
+  return (if fK == 0 then 0 else sign, fK)
+
+/-- One crank: the funding of the whole wait first (at most half of the largest step), then the price moves within the rest.
+    Funding is due at an unchanged price too, so an extra crank cannot erase a wait. Where the largest step is under two price units
+    there is no room for both and no funding is charged. -/
+@[inline] def crankStepAndFunding (oldP feedPrice rawMaxMove fundBps cfg prem curSlot lastSlot maxStale : UInt64) (isEmpty : Bool) :
+    SolanaM (UInt64 × UInt8 × UInt64) := do
+  let moveDen := if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen
+  let funds := !isEmpty && cfg != 0 && fundBps != 0 && maxAllowed >= 2
+  let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
+  let half := if funds then maxAllowed / 2 else 0
+  let halfK ← checkedMul64 half K_SCALE
+  let (sign, fundK) ← premiumFunding oldP prem cfg dt halfK
+  let room := maxAllowed - half + (halfK - fundK) / K_SCALE -- the largest step minus the funding, rounded down; cannot wrap
+  let target :=
+    if !funds then feedPrice
+    else if feedPrice >= oldP then (if feedPrice - oldP < room then feedPrice else oldP + room)
+    else (if oldP - feedPrice < room then feedPrice else oldP - room)
+  let (np, _, _) ← computeCrankStep oldP target rawMaxMove 0 0 curSlot lastSlot isEmpty maxStale
+  return (np, sign, fundK)
 
 /-- The current base publication identifier, read after successful format and freshness validation.
     Pyth's publish time survives reposts. Chainlink's round ID identifies the report independently
@@ -655,7 +714,7 @@ def commitBasePublication (aData : Ptr) (newId curSlot : UInt64) : SolanaM Unit 
 
 /-- CPI `percolator::UpdateOracle(mkt[W], oracAuthPda[S])`. -/
 def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
-    (newP : UInt64) (fundSign : UInt8) (fundE6 : UInt64) : SolanaM Unit := do
+    (newP : UInt64) (fundSign : UInt8) (fundK : UInt64) : SolanaM Unit := do
   let buf ← stackAlloc 280
   let metas := buf + 40
   let infos := buf + 72
@@ -664,7 +723,7 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   storeU8  data 0  IxOp.updateOracle
   storeU64 data 1  newP
   storeU8  data 9  fundSign
-  storeU64 data 10 fundE6
+  storeU64 data 10 fundK
   writeMeta metas        mkt         1 0
   writeMeta (metas + 16) oracAuthPda 0 1
   writeAccountInfo infos        mkt
@@ -777,13 +836,15 @@ def invokeOracleUpdate (adp mkt oracAuthPda percProg : AccountView)
   let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
 
   -- Fast-snap when market has ZERO open/dead positions (`OI == 0 ∧ rawBasis == 0`),
-  -- otherwise smooth slot-paced clamp (`dt == 1` half-step) + bounded premium funding!
+  -- otherwise smooth slot-paced clamp (`dt == 1` half-step) + funding from the trade premium.
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let mktFundCfg ← loadU64 mData MktOff.fundingCfg
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
-  let (newP, fundSign, fundE6) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty
+  let prem ← loadU64 mData MktOff.premiumEwma
+  let maxStale ← loadU64 mData MktOff.maxStaleness
+  let (newP, fundSign, fundK) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
 
-  invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundE6
+  invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
   done (newBaseId, curSlot)
 
 /-- The `Oracle.Impl.crankStage` prefix for Op 1. -/

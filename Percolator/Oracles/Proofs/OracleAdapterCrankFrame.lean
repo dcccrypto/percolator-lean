@@ -165,39 +165,42 @@ theorem ewmaClampFeedU64_bounds (prevEwma feedP maxDevBps : UInt64) :
   · omega
 
 theorem adapterSingleLegBound_of_step
-    {a0 : AdapterView} {oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot
-      newP fundE6 feedP : UInt64} {fundSign : UInt8} {isEmpty : Bool} {s s' : SvmState}
-    (hStep : computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg
-      curSlot lastSlot isEmpty s = .ok (newP, fundSign, fundE6) s')
+    {a0 : AdapterView} {oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale
+      newP fundK feedP : UInt64} {fundSign : UInt8} {isEmpty : Bool} {s s' : SvmState}
+    (hStep : crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem
+      curSlot lastSlot maxStale isEmpty s = .ok (newP, fundSign, fundK) s')
     (hPass : a0.ewmaAlphaBps = 0 → feedPrice = feedP)
     (hEwma : 0 < a0.ewmaAlphaBps →
       feedPrice = ewmaBlendU64 a0.ewmaPrice
         (ewmaClampFeedU64 a0.ewmaPrice feedP a0.ewmaMaxDevBps) a0.ewmaAlphaBps)
     (hFPos : 0 < feedP) (hFMax : feedP ≤ MAX_PRICE) :
-    let effMaxMove :=
-      if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
-    AdapterSingleLegBound a0 oldP effMaxMove feedP newP isEmpty := by
-  have hStepEq := (computeCrankStep_price_eq hStep).2
+    let moveDen :=
+      if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
+    AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP newP fundK isEmpty := by
+  have hStepEq := (crankStepAndFunding_ok hStep).2.2.2
   dsimp only [AdapterSingleLegBound] at hStepEq ⊢
   refine ⟨fun hAlpha0 => ?_, fun hAlphaPos => ?_⟩
   · have hEq : newP = crankStepPriceU64 oldP feedP
         (UInt64.ofNat (oldP.toNat *
-          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-          BPS_DEN.toNat)) isEmpty := by
+          rawMaxMove.toNat /
+          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat -
+          (fundK.toNat + 9_999) / 10_000)) isEmpty := by
       rw [← hPass hAlpha0]
       exact hStepEq
     refine ⟨hEq, fun hOld1 hNW => ?_⟩
     rw [hEq]
     exact crankStepPriceU64_bounds hOld1 hFPos (by
+      have hOldLt := oldP.toNat_lt
       rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-      exact hNW)
+      omega)
   · have hBlEq := hEwma hAlphaPos
     have hEq : newP = crankStepPriceU64 oldP
         (ewmaBlendU64 a0.ewmaPrice (ewmaClampFeedU64 a0.ewmaPrice feedP a0.ewmaMaxDevBps)
           a0.ewmaAlphaBps)
         (UInt64.ofNat (oldP.toNat *
-          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-          BPS_DEN.toNat)) isEmpty := by
+          rawMaxMove.toNat /
+          (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat -
+          (fundK.toNat + 9_999) / 10_000)) isEmpty := by
       rw [← hBlEq]
       exact hStepEq
     refine ⟨hEq, fun hPrev0 => ?_, fun hPrevPos hPrevMax => ?_⟩
@@ -211,14 +214,16 @@ theorem adapterSingleLegBound_of_step
         simp
       have hEq0 : newP = crankStepPriceU64 oldP feedP
           (UInt64.ofNat (oldP.toNat *
-            (if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove).toNat /
-            BPS_DEN.toNat)) isEmpty := by
+            rawMaxMove.toNat /
+            (if curSlot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN).toNat -
+          (fundK.toNat + 9_999) / 10_000)) isEmpty := by
         rw [hEq, hB0]
       refine ⟨hB0, hEq0, fun hOld1 hNW => ?_⟩
       rw [hEq0]
       exact crankStepPriceU64_bounds hOld1 hFPos (by
+        have hOldLt := oldP.toNat_lt
         rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-        exact hNW)
+        omega)
     · have hCapB := ewmaClampFeedU64_bounds a0.ewmaPrice feedP a0.ewmaMaxDevBps
       have hCapMax : ewmaClampFeedU64 a0.ewmaPrice feedP a0.ewmaMaxDevBps ≤ MAX_PRICE :=
         UInt64.le_iff_toNat_le.mpr (by

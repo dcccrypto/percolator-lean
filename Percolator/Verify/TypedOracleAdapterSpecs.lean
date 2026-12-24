@@ -187,18 +187,19 @@ private theorem getClockSlot_ok (s s1 : SvmState) (curS : UInt64)
         · simp only [WSpan] at hW ⊢
           rcases hW with h0 | (((h1 | h2) | h3) | h4)
           all_goals omega
-private theorem oracleCompute_ok {newP fE6 lastS oldP rawMax fCfg oiL oiS rL rS kL kS prem curS : UInt64}
+private theorem oracleCompute_ok {newP fK lastS oldP rawMax fCfg oiL oiS rL rS kL kS prem curS : UInt64}
     {fSign : UInt8} {out : UInt64 × UInt64 × UInt64}
-    (hEv : (Impl.oracleCompute ((newP, fSign, fE6), (lastS, oldP, rawMax, fCfg),
+    (hEv : (Impl.oracleCompute ((newP, fSign, fK), (lastS, oldP, rawMax, fCfg),
       (oiL, oiS, rL, rS), (kL, kS, prem)) curS).eval = .ok out) :
     lastS < curS ∧ 0 < newP ∧ newP ≤ MAX_PRICE ∧
     ((oiL = 0 ∧ oiS = 0 ∧ rL = 0 ∧ rS = 0) ∨
-      let eff := if curS == lastS + 1 ∧ rawMax > 1 then rawMax >>> 1 else rawMax
+      let moveDen := if curS == lastS + 1 ∧ rawMax > 1 then 2 * BPS_DEN else BPS_DEN
       let diff := if newP ≥ oldP then newP - oldP else oldP - newP
-      diff.toNat ≤ oldP.toNat * eff.toNat / BPS_DEN.toNat) := by
+      diff.toNat ≤ oldP.toNat * rawMax.toNat / moveDen.toNat) := by
   unfold Impl.oracleCompute at hEv
   obtain ⟨_, hGt, hEv⟩ := scalar_bind_ok hEv
   obtain ⟨_, hRange, hEv⟩ := scalar_bind_ok hEv
+  obtain ⟨_, _, hEv⟩ := scalar_bind_ok hEv
   obtain ⟨_, hClamp, _⟩ := scalar_bind_ok hEv
   have hGt' : lastS < curS := of_decide_eq_true (scalar_req_ok hGt)
   have hRange' := (Bool.and_eq_true _ _).mp (scalar_req_ok hRange)
@@ -228,14 +229,14 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
         let mData := dataPtr mkt
         let pre := Market.read s mData
         let post := Market.read s' mData
-        ∃ newPrice eff, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
-          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧ eff ≤ pre.maxMoveBps ∧
-          eff = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
-                 then pre.maxMoveBps >>> 1 else pre.maxMoveBps) ∧
+        ∃ newPrice moveDen, post.lastOracleSlot = s.slot ∧ pre.lastOracleSlot < s.slot ∧ post.markPrice = newPrice ∧
+          0 < newPrice ∧ newPrice ≤ MAX_PRICE ∧
+          moveDen = (if s.slot == pre.lastOracleSlot + 1 ∧ pre.maxMoveBps > 1
+                 then 2 * BPS_DEN else BPS_DEN) ∧
           ((pre.oiLong = 0 ∧ pre.oiShort = 0 ∧ pre.rawBasisLong = 0 ∧ pre.rawBasisShort = 0) ∨
             (let diff := if newPrice ≥ pre.markPrice then newPrice - pre.markPrice
                          else pre.markPrice - newPrice
-             diff.toNat ≤ (pre.markPrice.toNat * eff.toNat) / BPS_DEN.toNat)) ∧
+             diff.toNat ≤ (pre.markPrice.toNat * pre.maxMoveBps.toNat) / moveDen.toNat)) ∧
           post.realizedPool = pre.realizedPool ∧ post.insurance = pre.insurance ∧ post.totalPosPnl = pre.totalPosPnl ∧
           post.buffer = pre.buffer ∧ post.rewardAccrued = pre.rewardAccrued ∧ post.insFronted = pre.insFronted ∧
           post.oracleAuth = pre.oracleAuth ∧ post.dex = pre.dex ∧ post.insuranceAuth = pre.insuranceAuth ∧
@@ -352,10 +353,7 @@ theorem core_op4_oracle_auth_and_clamp (input : Ptr) (s s' : SvmState)
           (s.readU64 (ix.ptr + 1)) s.slot :=
         post_of_frame rfl rfl rfl rfl hWs hFr1 hv haHi hHi
       obtain ⟨hGt', hPos, hMax, hClamp⟩ := oracleCompute_ok hEv
-      refine ⟨s.readU64 (ix.ptr + 1), _, g.2.1, hGt', g.1, hPos, hMax, ?_, rfl, hClamp, g.2.2⟩
-      split
-      · exact UInt64.le_iff_toNat_le.mpr ((UInt64ArithAuto.toNat_shiftRight ..).symm ▸ Nat.div_le_self ..)
-      · exact UInt64.le_refl _
+      refine ⟨s.readU64 (ix.ptr + 1), _, g.2.1, hGt', g.1, hPos, hMax, rfl, hClamp, g.2.2⟩
 theorem oracleAdapter_crank_respects_pin_and_auth (input : Ptr) (s s' : SvmState)
     (h : handleCrank input s = .ok () s') :
     ∃ n adp ix progId mkt feed orac perc aData curSlot curTs s1 feedType flags,

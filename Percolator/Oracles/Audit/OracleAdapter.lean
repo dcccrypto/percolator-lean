@@ -205,13 +205,15 @@ def ewmaClampFeedU64 (prevEwma feedP maxDevBps : UInt64) : UInt64 :=
 
 /-- Single-leg non-hybrid price binding covering all 4 `(ewmaAlphaBps, ewmaPrice, ewmaMaxDevBps)`
     configurations: pass-through (`alpha = 0`), initial EWMA seeding (`alpha > 0, prevEwma = 0`),
-    unclamped EWMA (`maxDevBps = 0`), and outlier-clamped EWMA (`maxDevBps > 0`). -/
-def AdapterSingleLegBound (a0 : AdapterView) (oldP effMaxMove feedP cpiNewP : UInt64)
+    unclamped EWMA (`maxDevBps = 0`), and outlier-clamped EWMA (`maxDevBps > 0`). Funding is served before the price:
+    the allowed step is Core's largest step minus the funding sent (`cpiFundK`), rounded up to whole price units. -/
+def AdapterSingleLegBound (a0 : AdapterView) (oldP rawMaxMove moveDen feedP cpiNewP cpiFundK : UInt64)
     (isEmpty : Bool) : Prop :=
-  let maxAllowed := UInt64.ofNat (oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat)
+  let maxAllowed :=
+    UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat - (cpiFundK.toNat + 9_999) / 10_000)
   (a0.ewmaAlphaBps = 0 →
     cpiNewP = crankStepPriceU64 oldP feedP maxAllowed isEmpty ∧
-    (1 ≤ oldP → oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
+    (1 ≤ oldP → oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
       min oldP.toNat feedP.toNat ≤ cpiNewP.toNat ∧
       cpiNewP.toNat ≤ max oldP.toNat feedP.toNat)) ∧
   (0 < a0.ewmaAlphaBps →
@@ -221,7 +223,7 @@ def AdapterSingleLegBound (a0 : AdapterView) (oldP effMaxMove feedP cpiNewP : UI
     (a0.ewmaPrice = 0 →
       blended = feedP ∧
       cpiNewP = crankStepPriceU64 oldP feedP maxAllowed isEmpty ∧
-      (1 ≤ oldP → oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
+      (1 ≤ oldP → oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
         min oldP.toNat feedP.toNat ≤ cpiNewP.toNat ∧
         cpiNewP.toNat ≤ max oldP.toNat feedP.toNat)) ∧
     (0 < a0.ewmaPrice → a0.ewmaPrice ≤ MAX_PRICE →
@@ -344,12 +346,12 @@ def AdapterCrankGuardAndClamp : Prop :=
       let mData := (c.acctOrEmpty mkt.key).data
       let fData := (c.acctOrEmpty feed.key).data
       let cpiNewP := post.readU64 (inv.dataPtr + 1)
-      let cpiFundE6 := post.readU64 (inv.dataPtr + 10)
+      let cpiFundK := post.readU64 (inv.dataPtr + 10)
       let oldP := byteArrayReadU64 mData MktOff.markPrice.toNat
       let lastSlot := byteArrayReadU64 mData MktOff.lastOracleSlot.toNat
       let rawMaxMove := byteArrayReadU64 mData MktOff.maxMoveBps.toNat
-      let effMaxMove :=
-        if c.slot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+      let moveDen :=
+        if c.slot == lastSlot + 1 && rawMaxMove > 1 then 2 * BPS_DEN else BPS_DEN
       let isEmpty :=
         byteArrayReadU64 mData MktOff.oiLong.toNat == 0 &&
         byteArrayReadU64 mData MktOff.oiShort.toNat == 0 &&
@@ -372,12 +374,12 @@ def AdapterCrankGuardAndClamp : Prop :=
           ∃ feedP feedC,
             customValidQuote fData c.slot a0.maxFeedAge a0.maxConfBps feedP feedC ∧
             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
-              AdapterSingleLegBound a0 oldP effMaxMove feedP cpiNewP isEmpty)) ∧
+              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP cpiFundK isEmpty)) ∧
         (a0.feedType = FEED_PYTH_V2 →
           ∃ feedP feedC,
             pythValidQuote fData c.slot c.unixTimestamp a0.maxFeedAge a0.maxConfBps feedP feedC ∧
             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
-              AdapterSingleLegBound a0 oldP effMaxMove feedP cpiNewP isEmpty))) ∧
+              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP cpiFundK isEmpty))) ∧
       ((a0.flags &&& FLAG_HYBRID_AH) ≠ 0 →
         (c.acctOrEmpty adp.key).data.size = AdpOff.hybridSize.toNat ∧
         ((let pubId := readBasePubId fData a0.feedType
@@ -392,11 +394,11 @@ def AdapterCrankGuardAndClamp : Prop :=
           0 < a0.ewmaPrice))) ∧
       UpdateOracleCpiBound post inv percProg.key mkt.key oracPda.key adp.key
         [0x6F, 0x72, 0x61, 0x63] a0.pdaBump ∧
-      (isEmpty = true → cpiFundE6 = 0) ∧
+      (isEmpty = true → cpiFundK = 0) ∧
       (isEmpty = false → 1 ≤ oldP →
-        oldP.toNat + oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat < 2 ^ 64 →
+        oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
         let diff := if cpiNewP ≥ oldP then cpiNewP.toNat - oldP.toNat else oldP.toNat - cpiNewP.toNat
-        diff + cpiFundE6.toNat ≤ oldP.toNat * effMaxMove.toNat / BPS_DEN.toNat) ∧
+        diff * K_SCALE.toNat + cpiFundK.toNat ≤ oldP.toNat * rawMaxMove.toNat / moveDen.toNat * K_SCALE.toNat) ∧
       (AdapterLive c ms →
         ∃ a', (commitTx c ms sg post).accts adp.key = some a' ∧
           let v' := readAdapter a'.data

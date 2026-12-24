@@ -745,7 +745,7 @@ private theorem cpiAccountWritable_false_of_payload_bounds
     `UpdateOracle(mkt[W], authPda[S])` CPI calls (`OracleAdapter.invokeOracleUpdate` and
     `EwmaOracle.cpiUpdateOracle`), valid for ANY `cpiH : VerifyCpiHandler`! -/
 theorem sysInvokeSignedC_updateOracle_ok
-    {buf infos signersArr rc newP fundE6 : UInt64} {fundSign : UInt8} {s s' : SvmState}
+    {buf infos signersArr rc newP fundK : UInt64} {fundSign : UInt8} {s s' : SvmState}
     (hBufHi : buf.toNat + 280 ≤ ACC_MEM_LO.toNat)
     (hInfos : infos = buf + 72)
     (hTr0 : s.cpiTrace = [])
@@ -755,7 +755,7 @@ theorem sysInvokeSignedC_updateOracle_ok
     (hOp : s.readU8 (buf + 184) = IxOp.updateOracle)
     (hNewP : s.readU64 (buf + 184 + 1) = newP)
     (hFSign : s.readU8 (buf + 184 + 9) = fundSign)
-    (hFE6 : s.readU64 (buf + 184 + 10) = fundE6)
+    (hFE6 : s.readU64 (buf + 184 + 10) = fundK)
     (hInfo0 : ACC_MEM_LO.toNat ≤ (s.readU64 (buf + 72 + 8)).toNat ∧
       (s.readU64 (buf + 72 + 8)).toNat + 16 ≤ 2 ^ 64 ∧
       ACC_MEM_LO.toNat ≤ (s.readU64 (buf + 72 + 32)).toNat ∧
@@ -782,7 +782,7 @@ theorem sysInvokeSignedC_updateOracle_ok
       s'.readU8 inv.dataPtr = IxOp.updateOracle ∧
       s'.readU64 (inv.dataPtr + 1) = newP ∧
       s'.readU8 (inv.dataPtr + 9) = fundSign ∧
-      s'.readU64 (inv.dataPtr + 10) = fundE6 ∧
+      s'.readU64 (inv.dataPtr + 10) = fundK ∧
       (∀ x : UInt64, buf.toNat + 184 ≤ x.toNat → x.toNat < buf.toNat + 202 →
         s'.mem x = s.mem x) := by
   subst infos

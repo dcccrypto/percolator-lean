@@ -151,185 +151,6 @@ theorem requirePortfolioIm_header {portfolio context slot : Ptr} {s post : SvmSt
   peel h with ⟨⟩ checked hFresh
   svm_symexec h
   exact hpost ▸ ⟨hFresh, Specs.u64_add_toNat hadd ▸ UInt64.le_iff_toNat_le.mp hreq⟩
-/-- Unrealized `posPnl` pending on leg `j` of portfolio `p` at `s` (`0` when the slot is inactive). -/
-def pendingGainAt (s : SvmState) (p : Ptr) (j : Nat) : Nat :=
-  if (legAt s p (UInt64.ofNat j)).active = 0 then 0 else (legAt s p (UInt64.ofNat j)).posPnl.toNat
-/-- All unrealized `posPnl` pending on the 8 legs of `p` at `s`. -/
-def pendingGain (s : SvmState) (p : Ptr) : Nat := ((List.range 8).map (pendingGainAt s p)).sum
-/-- The inequality `requireTradeIm` implies (`#342`): IM covered by capital, locked margin and pending gains. -/
-def TradeImOk (s : SvmState) (p : Ptr) : Prop := (PortfolioHeader.read s p).totalIm.toNat ≤
-  (PortfolioHeader.read s p).capital.toNat + (PortfolioHeader.read s p).totalLockedMm.toNat + pendingGain s p
-theorem resolveLegMkt_keeps_state {lp fc m : Ptr} {s t : SvmState} (h : resolveLegMkt lp fc s = .ok m t) :
-    t = s := by
-  unfold resolveLegMkt at h
-  svm_symexec +split h using [findMktInArrLoop_pure, findMktInTrailLoop_readback]
-  all_goals first | exact hpost | (subst_vars; rfl)
-/-- `creditedLegPnl` is read-only and returns `0` or the whole `posPnl`. -/
-theorem creditedLegPnl_le {m pnl slot r : UInt64} {s t : SvmState} (h : creditedLegPnl m pnl slot s = .ok r t) :
-    t = s ∧ r.toNat ≤ pnl.toNat := by
-  unfold creditedLegPnl at h
-  svm_symexec +split h
-  all_goals first
-    | exact ⟨hpost, hret ▸ Nat.zero_le _⟩
-    | exact ⟨hpost, hret ▸ Nat.le_refl _⟩
-/-- The funded share is read-only and never exceeds the leg's `posPnl`. -/
-theorem fundedLegPnl_le {m pnl slot r : UInt64} {s t : SvmState} (h : fundedLegPnl m pnl slot s = .ok r t) :
-    t = s ∧ r.toNat ≤ pnl.toNat := by
-  unfold fundedLegPnl at h
-  obtain ⟨c, s1, hc, h1⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e1, hle⟩ := creditedLegPnl_le hc
-  obtain ⟨tot, s2, hTot, h2⟩ := (bind_ok_iff ..).mp h1
-  have e2 := ((loadU64_ok_iff ..).mp hTot).2
-  by_cases h0 : (tot == 0) = true
-  · rw [ite_eq_left h0] at h2
-    obtain ⟨e3, e4⟩ := (pure_ok_iff ..).mp h2
-    exact ⟨by rw [e4, e2, e1], e3 ▸ Nat.zero_le _⟩
-  · rw [ite_eq_right h0] at h2
-    obtain ⟨pool, s3, hPool, h3⟩ := (bind_ok_iff ..).mp h2
-    have e3 := ((loadU64_ok_iff ..).mp hPool).2
-    obtain ⟨_, hq, e4⟩ := (mulDiv64_ok_iff ..).mp h3
-    refine ⟨by rw [e4, e3, e2, e1], ?_⟩
-    have hp : (if c < tot then c else tot).toNat ≤ pnl.toNat := by
-      split
-      · exact hle
-      · rename_i hn
-        exact Nat.le_trans (UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp hn)) hle
-    have hr : (if pool < tot then pool else tot).toNat ≤ tot.toNat := by
-      split
-      · rename_i hl
-        exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp hl)
-      · exact Nat.le_refl _
-    rw [hq]
-    exact Nat.le_trans (Nat.div_le_of_le_mul (Nat.mul_comm _ tot.toNat ▸ Nat.mul_le_mul_left _ hr)) hp
-/-- The funded share never exceeds the market's `realizedPool` (`R_m`): unfunded gains earn nothing. -/
-theorem fundedLegPnl_le_pool {m pnl slot r : UInt64} {s t : SvmState} (h : fundedLegPnl m pnl slot s = .ok r t) :
-    r.toNat ≤ (s.readU64 (m + Market.realizedPoolOff)).toNat := by
-  unfold fundedLegPnl at h
-  obtain ⟨c, s1, hc, h1⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e1, _⟩ := creditedLegPnl_le hc
-  obtain ⟨tot, s2, hTot, h2⟩ := (bind_ok_iff ..).mp h1
-  have e2 := ((loadU64_ok_iff ..).mp hTot).2
-  by_cases h0 : (tot == 0) = true
-  · rw [ite_eq_left h0] at h2
-    exact ((pure_ok_iff ..).mp h2).1 ▸ Nat.zero_le _
-  · rw [ite_eq_right h0] at h2
-    obtain ⟨pool, s3, hPool, h3⟩ := (bind_ok_iff ..).mp h2
-    have ev := ((loadU64_ok_iff ..).mp hPool).1
-    obtain ⟨_, hq, _⟩ := (mulDiv64_ok_iff ..).mp h3
-    have hp : (if c < tot then c else tot).toNat ≤ tot.toNat := by
-      split
-      · rename_i hl
-        exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp hl)
-      · exact Nat.le_refl _
-    have hr : (if pool < tot then pool else tot).toNat ≤ pool.toNat := by
-      split
-      · exact Nat.le_refl _
-      · rename_i hn
-        exact UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp hn)
-    have hpool : pool = s.readU64 (m + Market.realizedPoolOff) := by
-      rw [ev, e2, e1]
-    rw [hq, ← hpool]
-    exact Nat.le_trans (Nat.div_le_of_le_mul (Nat.mul_le_mul_right _ hp)) hr
-/-- A wind-down, resolved or stale-oracle market credits nothing. -/
-theorem creditedLegPnl_stale {m pnl slot r : UInt64} {s t : SvmState} (h : creditedLegPnl m pnl slot s = .ok r t)
-    (stale : s.readU8 (m + Market.statusOff) ≠ STATUS_ACTIVE ∨ s.readU64 (m + Market.maxStalenessOff) <
-      (if slot ≥ s.readU64 (m + Market.lastOracleSlotOff) then
-        slot - s.readU64 (m + Market.lastOracleSlotOff) else 0)) : r = 0 := by
-  unfold creditedLegPnl at h
-  svm_symexec +split h
-  all_goals first
-    | exact hret
-    | skip
-  rcases stale with h | h
-  · exact absurd hc_1.1 h
-  · have := UInt64.lt_iff_toNat_lt.mp h
-    have := UInt64.le_iff_toNat_le.mp hc_1.2
-    omega
-/-- Saturating addition never exceeds the exact sum. -/
-theorem satAdd64_le (a b : UInt64) : (Core.Kernels.satAdd64 a b).toNat ≤ a.toNat + b.toNat := by
-  unfold Core.Kernels.satAdd64
-  split
-  · rename_i hgt
-    have h1 := UInt64.lt_iff_toNat_lt.mp hgt
-    have h2 : (0xFFFFFFFFFFFFFFFF - b : UInt64).toNat = 2 ^ 64 - 1 - b.toNat := by
-      have := b.toNat_lt
-      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by change b.toNat ≤ 2 ^ 64 - 1; omega))]
-      rfl
-    change 2 ^ 64 - 1 ≤ _
-    omega
-  · rw [UInt64.toNat_add]
-    exact Nat.mod_le _ _
-/-- The sibling sum is read-only and adds at most each scanned leg's pending `posPnl`. -/
-theorem sumFundedPnlLoop_le {p fc slot mid idx acc r : UInt64} {s t : SvmState}
-    (h : sumFundedPnlLoop p fc slot mid idx acc s = .ok r t) :
-    t = s ∧ r.toNat ≤ acc.toNat + ((List.range' idx.toNat (8 - idx.toNat)).map (pendingGainAt s p)).sum := by
-  unfold sumFundedPnlLoop at h
-  by_cases hge : idx ≥ MAX_LEGS
-  · rw [dite_eq_left hge] at h
-    obtain ⟨e1, e2⟩ := (pure_ok_iff ..).mp h
-    exact ⟨e2, e1 ▸ Nat.le_add_right _ _⟩
-  · rw [dite_eq_right hge] at h
-    have h8 := lt8_of_not_ge hge
-    have hs := succ_toNat h8
-    have hsplit : (List.range' idx.toNat (8 - idx.toNat)).map (pendingGainAt s p) =
-        pendingGainAt s p idx.toNat :: (List.range' (idx + 1).toNat (8 - (idx + 1).toNat)).map (pendingGainAt s p) := by
-      rw [hs, show 8 - idx.toNat = (8 - (idx.toNat + 1)) + 1 by omega]
-      rfl
-    have hid : UInt64.ofNat idx.toNat = idx := UInt64.ofNat_toNat
-    rw [hsplit, List.sum_cons]
-    have next : ∀ {acc' : UInt64}, acc'.toNat ≤ acc.toNat + pendingGainAt s p idx.toNat →
-        sumFundedPnlLoop p fc slot mid (idx + 1) acc' s = .ok r t →
-        t = s ∧ r.toNat ≤ acc.toNat + (pendingGainAt s p idx.toNat +
-          ((List.range' (idx + 1).toNat (8 - (idx + 1).toNat)).map (pendingGainAt s p)).sum) := by
-      intro acc' ha hn
-      obtain ⟨e, hr⟩ := sumFundedPnlLoop_le hn
-      exact ⟨e, by omega⟩
-    svm_symexec +split h
-    case neg.isTrue.isTrue =>
-      obtain ⟨m, s1, hm, h1⟩ := (bind_ok_iff ..).mp h
-      cases resolveLegMkt_keeps_state hm
-      obtain ⟨cp, s2, hcp, h2⟩ := (bind_ok_iff ..).mp h1
-      obtain ⟨e, hle⟩ := fundedLegPnl_le hcp
-      cases e
-      obtain ⟨acc', s3, hac, h3⟩ := (bind_ok_iff ..).mp h2
-      obtain ⟨ea, es⟩ := (pure_ok_iff ..).mp hac
-      cases es
-      refine next ?_ h3
-      have hg : pendingGainAt s p idx.toNat = (s.readU64 (legPtrAt p idx + Leg.posPnlOff)).toNat := by
-        unfold pendingGainAt
-        rw [hid]
-        exact ite_eq_right hc
-      rw [ea, hg]
-      exact Nat.le_trans (satAdd64_le acc cp) (Nat.add_le_add_left hle _)
-    all_goals exact next (Nat.le_add_right _ _) h
-termination_by 8 - idx.toNat
-decreasing_by all_goals svm_u64_arith
-/-- Successful trade-margin checking keeps the strict freshness gates and implies `TradeImOk`. -/
-theorem requireTradeIm_header {portfolio context slot mid : Ptr} {s post : SvmState}
-    (h : requireTradeIm portfolio context slot mid s = .ok () post) :
-    checkAllLegsFreshLoop portfolio context slot 0 true s = .ok () post ∧ TradeImOk post portfolio := by
-  unfold requireTradeIm at h
-  peel h with ⟨⟩ checked hFresh
-  svm_symexec +split h
-  case isTrue =>
-    cases hpost
-    refine ⟨hFresh, ?_⟩
-    unfold TradeImOk
-    have hcap := Specs.u64_add_toNat hadd ▸ UInt64.le_iff_toNat_le.mp hc
-    exact Nat.le_trans hcap (Nat.le_add_right _ _)
-  case isFalse =>
-    obtain ⟨eq, s1, hsum, hreq⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨e, hle⟩ := sumFundedPnlLoop_le hsum
-    cases e
-    obtain ⟨hr, e2⟩ := (require_ok_iff ..).mp hreq
-    cases e2
-    refine ⟨hFresh, ?_⟩
-    have hge := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hr)
-    have hall : (List.range' (0 : UInt64).toNat (8 - (0 : UInt64).toNat)) = List.range 8 := by
-      rw [List.range_eq_range']
-      rfl
-    rw [hall, Specs.u64_add_toNat hadd] at hle
-    exact Nat.le_trans hge hle
 private theorem ta_mdc {β : Type} {a b d : UInt64} {f : UInt64 → SolanaM β} {r : β} {s s' : SvmState}
     (h : (mulDiv64Ceil a b d >>= f) s = .ok r s') : ∃ q s₁, f q s₁ = .ok r s' :=
   let ⟨q, s₁, _, h2⟩ := (bind_ok_iff ..).mp h
@@ -338,9 +159,9 @@ private theorem ta_mdc {β : Type} {a b d : UInt64} {f : UInt64 → SolanaM β} 
 crediting both legs. This applies to a mode-zero matcher settlement. -/
 theorem tradeCore_openImChecks {dex market long short args : Ptr} {s post : SvmState}
     (mode : s.readU8 (args + TradeArgs.modeOff) = 0) (h : tradeCore dex market long short args s = .ok () post) :
-    ∃ (context slot mid : UInt64) (beforeLong beforeShort : SvmState),
-    requireTradeIm long context slot mid beforeLong = .ok () beforeShort ∧
-    requireTradeIm short context slot mid beforeShort = .ok () post := by
+    ∃ (context slot : UInt64) (beforeLong beforeShort : SvmState),
+    requirePortfolioIm long context slot beforeLong = .ok () beforeShort ∧
+    requirePortfolioIm short context slot beforeShort = .ok () post := by
   unfold tradeCore at h
   iterate 13
     svm_symexec h using [checkOracleFresh, ta_mdc]
@@ -354,7 +175,7 @@ theorem tradeCore_openImChecks {dex market long short args : Ptr} {s post : SvmS
       svm_symexec h
     iterate 2 skipStep h
     peel h with ⟨⟩ beforeShort hLong
-    exact ⟨_, _, _, _, beforeShort, hLong, h⟩
+    exact ⟨_, _, _, beforeShort, hLong, h⟩
 /-- The bilateral trail starts after the raw slot 5 cursor. Advancing from
 the canonical short-owner pointer would be wrong in the self-owner case. -/
 theorem tradeTrailingCursor {s pre : SvmState} {input : Ptr} {specs : List SerializedAccSpec}
@@ -993,8 +814,8 @@ leg. From there it runs at most the IM check of `long` (if `long` paid a spread)
 theorem tradeCore_handOffImCheck {dex market long short args : Ptr} {s post : SvmState}
     (mode : s.readU8 (args + TradeArgs.modeOff) = 2 ∨ s.readU8 (args + TradeArgs.modeOff) = 3)
     (h : tradeCore dex market long short args s = .ok () post) :
-    ∃ (context slot mid i : UInt64) (before after freed : SvmState), i.toNat < 8 ∧
-    requireTradeIm short context slot mid before = .ok () after ∧
+    ∃ (context slot i : UInt64) (before after freed : SvmState), i.toNat < 8 ∧
+    requirePortfolioIm short context slot before = .ok () after ∧
     (freed = after ∨ requirePortfolioIm long context slot after = .ok () freed) ∧
     freeLegIfEmpty long i freed = .ok () post := by
   unfold tradeCore at h
@@ -1034,9 +855,9 @@ theorem tradeCore_handOffImCheck {dex market long short args : Ptr} {s post : Sv
       have := hPaid
       rcases ifRun h with ⟨_, h⟩ | ⟨_, h⟩
   all_goals first
-    | exact ⟨_, _, _, i, _, after, after, UInt64.lt_iff_toNat_lt.mp ‹i < MAX_LEGS›, hIm, Or.inl rfl, h⟩
+    | exact ⟨_, _, i, _, after, after, UInt64.lt_iff_toNat_lt.mp ‹i < MAX_LEGS›, hIm, Or.inl rfl, h⟩
     | exact ((bind_ok_iff ..).mp h).elim fun _ ⟨freed, hLong, hFree⟩ =>
-        ⟨_, _, _, i, _, after, freed, UInt64.lt_iff_toNat_lt.mp ‹i < MAX_LEGS›, hIm, Or.inr hLong, hFree⟩
+        ⟨_, _, i, _, after, freed, UInt64.lt_iff_toNat_lt.mp ‹i < MAX_LEGS›, hIm, Or.inr hLong, hFree⟩
 /-- The inequality `requirePortfolioIm` enforces: initial margin covered by free capital plus locked margin. -/
 def ImOk (s : SvmState) (p : Ptr) : Prop := (PortfolioHeader.read s p).totalIm.toNat ≤
   (PortfolioHeader.read s p).capital.toNat + (PortfolioHeader.read s p).totalLockedMm.toNat
@@ -1064,59 +885,6 @@ theorem im_after_free {a b i : Ptr} {s t : SvmState} (pr : Pair a b) (hi : i.toN
   rw [PortfolioHeader.read_eq_of_mem_agree pr.hdr fun x hx =>
     ((release_effect vl h).memory x (legLayout_ptr a i ▸ d.symm.not_mem hx)).symm]
   exact im
-/-- `TradeImOk` only reads the portfolio account, so it survives any step that keeps those bytes. -/
-theorem tradeImOk_of_agree {b : Ptr} {s t : SvmState} (vb : SpanValid b PflOff.size)
-    (h : ∀ x, inSpan b PflOff.size x → t.mem x = s.mem x) (im : TradeImOk s b) : TradeImOk t b := by
-  have hhdr : PortfolioHeader.read t b = PortfolioHeader.read s b :=
-    PortfolioHeader.read_eq_of_mem_agree (legLayout.hdrSpan_valid vb) fun x hx =>
-      (h x (legLayout.hdrSpan_within_totalSpan.mem hx)).symm
-  have hgain : pendingGain t b = pendingGain s b := by
-    unfold pendingGain
-    refine congrArg List.sum (List.map_congr_left fun j hj => ?_)
-    have h8 : (UInt64.ofNat j).toNat < 8 := by
-      have := List.mem_range.mp hj
-      rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-      exact this
-    have valid : SpanValid (legPtrAt b (UInt64.ofNat j)) Leg.size :=
-      portfolioLayout.slot_spanValid (portfolioLayout.frame_of_spanValid vb) h8
-    have eq : legAt t b (UInt64.ofNat j) = legAt s b (UInt64.ofNat j) :=
-      (Leg.read_eq_of_mem_agree valid fun x hx => (h x
-        ((legLayout.elemSpan_within_totalSpan vb h8).mem (by
-          have hx' : inSpan (legPtrAt b (UInt64.ofNat j)) Leg.size x := hx
-          rw [← legLayout_ptr] at hx'
-          exact hx'))).symm)
-    unfold pendingGainAt
-    rw [eq]
-  unfold TradeImOk
-  rw [hhdr, hgain]
-  exact im
-/-- A strict IM inequality implies the trade one. -/
-theorem ImOk.trade {s : SvmState} {p : Ptr} (im : ImOk s p) : TradeImOk s p :=
-  Nat.le_trans im (Nat.le_add_right _ _)
-/-- **Compiled (`requirePortfolioIm` of `a`).** It leaves `b`'s trade-margin inequality true. -/
-theorem tradeIm_after_check {a b ctx slot : Ptr} {s t : SvmState} (pr : Pair a b)
-    (h : requirePortfolioIm a ctx slot s = .ok () t) (room : StackRoom s 320) (im : TradeImOk s b) :
-    TradeImOk t b := by
-  have ⟨frame, _⟩ := freshLoop_frame (portfolioLayout.frame_of_spanValid pr.va) ctx slot 0 true
-    (room.mono (by grind)) (requirePortfolioIm_header h).1
-  exact tradeImOk_of_agree pr.vb (fun x hx =>
-    ((frame.accMemUnchanged (sz := PflOff.size) (Nat.le_trans room.2 pr.vb.1) (fun _ _ => id)) x hx).symm) im
-/-- **Compiled (`requireTradeIm` of `a`).** It leaves `b`'s trade-margin inequality true. -/
-theorem tradeIm_after_tradeCheck {a b ctx slot mid : Ptr} {s t : SvmState} (pr : Pair a b)
-    (h : requireTradeIm a ctx slot mid s = .ok () t) (room : StackRoom s 320) (im : TradeImOk s b) :
-    TradeImOk t b := by
-  have ⟨frame, _⟩ := freshLoop_frame (portfolioLayout.frame_of_spanValid pr.va) ctx slot 0 true
-    (room.mono (by grind)) (requireTradeIm_header h).1
-  exact tradeImOk_of_agree pr.vb (fun x hx =>
-    ((frame.accMemUnchanged (sz := PflOff.size) (Nat.le_trans room.2 pr.vb.1) (fun _ _ => id)) x hx).symm) im
-/-- **Compiled (`freeLegIfEmpty`).** Freeing a slot of `a` keeps `b`'s trade-margin inequality. -/
-theorem tradeIm_after_free {a b i : Ptr} {s t : SvmState} (pr : Pair a b) (hi : i.toNat < 8)
-    (h : freeLegIfEmpty a i s = .ok () t) (im : TradeImOk s b) : TradeImOk t b := by
-  have vl : SpanValid (legPtrAt a i) Leg.size := legLayout_ptr a i ▸ legLayout.elemSpan_valid pr.va hi
-  have d : (legLayout.totalSpan a).Disjoint (legLayout.totalSpan b) := pr.disj
-  have d := ((legLayout.elemSpan_within_totalSpan pr.va hi).disjoint d)
-  exact tradeImOk_of_agree pr.vb (fun x hx =>
-    (release_effect vl h).memory x (legLayout_ptr a i ▸ d.not_mem hx)) im
 /-- Quantity closed bilaterally: `min qty (min closeB closeS)`, as `tradeNettedCore` computes it. -/
 def nettedBoth (qty closeB closeS : UInt64) : UInt64 :=
   if qty < (if closeB < closeS then closeB else closeS) then qty else if closeB < closeS then closeB else closeS

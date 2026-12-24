@@ -23,8 +23,8 @@ def initDexIx (vaultBump decimals allowFreeze : UInt8) (rentLamports : UInt64) :
 
 def updateOracleMetas (mkt oracleAuth : Pubkey) : List TxAccMeta := [⟨mkt, true⟩, ⟨oracleAuth, false⟩]
 
-def updateOracleIx (newPrice : UInt64) (fundSign : UInt8) (fundE6 : UInt64) : ByteArray :=
-  ⟨⟨[IxOp.updateOracle] ++ u64ToLeBytes newPrice ++ [fundSign] ++ u64ToLeBytes fundE6⟩⟩
+def updateOracleIx (newPrice : UInt64) (fundSign : UInt8) (fundK : UInt64) : ByteArray :=
+  ⟨⟨[IxOp.updateOracle] ++ u64ToLeBytes newPrice ++ [fundSign] ++ u64ToLeBytes fundK⟩⟩
 
 def createMarketMetas (dex mkt mint oracleAuth : Pubkey) : List TxAccMeta :=
   [⟨dex, true⟩, ⟨mkt, true⟩, ⟨mint, false⟩, ⟨oracleAuth, false⟩]
@@ -40,20 +40,21 @@ def closeAccountMetas (acc authority dest : Pubkey) : List TxAccMeta :=
 
 def closeAccountIx : ByteArray := ⟨#[IxOp.closeAccount]⟩
 
+/-- Largest funding of one update, in K units (`K_SCALE = 10_000` per price atom). -/
 def oracleFundingCap (price cfg elapsed : UInt64) : Nat :=
   price.toNat * (((cfg >>> 32) &&& 0xFFFF).toNat * 100 * min elapsed.toNat (SLOTS_PER_8H.toNat * 10)) /
-    (POS_SCALE.toNat * SLOTS_PER_8H.toNat)
+    FUND_DEN_K.toNat
 
 def oracleUpdateBudget (m0 : Market) (slot : UInt64) (ix : ByteArray) : Prop :=
   let price := byteArrayReadU64 ix 1
   let oldPrice := m0.markPrice
   let distance := if price ≥ oldPrice then price - oldPrice else oldPrice - price
-  let limit := if slot == m0.lastOracleSlot + 1 && m0.maxMoveBps > 1 then m0.maxMoveBps >>> 1 else m0.maxMoveBps
+  let moveDen := if slot == m0.lastOracleSlot + 1 && m0.maxMoveBps > 1 then 2 * BPS_DEN else BPS_DEN
   let sign := byteArrayRead ix 9
   let fund := byteArrayReadU64 ix 10
   let isEmpty := m0.oiLong = 0 ∧ m0.oiShort = 0 ∧ m0.rawBasisLong = 0 ∧ m0.rawBasisShort = 0
   (isEmpty ∧ sign = 0 ∧ fund = 0) ∨
-  (¬ isEmpty ∧ distance.toNat + fund.toNat ≤ oldPrice.toNat * limit.toNat / BPS_DEN.toNat ∧
+  (¬ isEmpty ∧ distance.toNat * K_SCALE.toNat + fund.toNat ≤ oldPrice.toNat * m0.maxMoveBps.toNat / moveDen.toNat * K_SCALE.toNat ∧
     ((m0.fundingCfg = 0 ∧ sign = 0 ∧ fund = 0) ∨
      (m0.fundingCfg ≠ 0 ∧ sign ≤ 1 ∧
       fund.toNat ≤ oracleFundingCap oldPrice m0.fundingCfg (slot - m0.lastOracleSlot))))
