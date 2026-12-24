@@ -9,9 +9,11 @@
 import { ComputeBudgetProgram, Keypair, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
-import * as core from "../core2/index.js";
 
 export type Tick = { at: number; px: bigint };
+/** why this server will never sign an order (docs/pool-orders.md); the text is for people */
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy";
+export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey };
 /** all that is not in the order; `a` leads and pays, `b` is the other signer */
@@ -19,32 +21,46 @@ export type Fill = { a: number; b: number; pa: bigint; pb: bigint; cap: bigint; 
 export const idOf = (o: ord.Order) => `${o.seat.toBase58()}/${o.seq}`;
 const same = (x: Signed, y: Signed) => ord.orderMessage(x.o).equals(ord.orderMessage(y.o)) && x.key.equals(y.key) && x.portfolio.equals(y.portfolio);
 
-/** Rule 1. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
+/** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
-  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; told: ((px: bigint) => void)[] }>();
+  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; dead?: No; told: { ok: (px: bigint) => void; no: (e: No) => void }[] }>();
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint) {}
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
-    if (s.o.madeSlot <= this.startSlot) throw new Error("order: older than this server");
-    if (s.o.lastSlot < slot) throw new Error("order: over");
-    if (s.o.lastSlot > slot + 50n) throw new Error("order: lives too long");
-    if (!ed25519.verify(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new Error("order: signature");
+    if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
+    if (s.o.lastSlot < slot) throw new No("over", "its last slot has passed");
+    if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
+    if (!ed25519.verify(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new No("form", "wrong signature");
     const id = idOf(s.o); let e = this.open.get(id);
-    if (e && !same(e.s, s)) throw new Error("order: another order has this number");
+    if (e && !same(e.s, s)) throw new No("number", "another order has this number");
+    if (e?.dead) throw e.dead;
     if (!e) this.open.set(id, (e = { s, arrived, told: [] }));
-    return e.px !== undefined ? Promise.resolve(e.px) : new Promise((r) => e!.told.push(r));
+    return e.px !== undefined ? Promise.resolve(e.px) : new Promise((ok, no) => e!.told.push({ ok, no }));
   }
   /** a new price of the market; every order that arrived before it was made and has none yet gets it */
-  tick(t: Tick) { for (const e of this.open.values()) if (e.px === undefined && t.at > e.arrived) { e.px = t.px; e.told.forEach((f) => f(t.px)); e.told = []; } }
-  get(id: string) { const e = this.open.get(id); return e && { s: e.s, px: e.px }; }
+  tick(t: Tick) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { e.px = t.px; e.told.forEach((f) => f.ok(t.px)); e.told = []; } }
+  /** from now on this order gets no signature here */
+  refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
+  get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px } : undefined; }
   /** what is over can never land, so its number is free again */
-  clean(slot: bigint) { for (const [id, e] of this.open) if (e.s.o.lastSlot + 32n < slot) this.open.delete(id); }
+  clean(slot: bigint) { for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 32n < slot) this.open.delete(id); } }
 }
+
+/** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. Three in a day, and the
+ *  seat opens nothing until the oldest is a day old; closing always works. */
+export class Spoilt {
+  private at = new Map<string, number[]>();
+  constructor(private most = 3, private span = 86_400_000) {}
+  note(seat: string, now: number) { this.at.set(seat, [...(this.at.get(seat) ?? []).filter((x) => now - x < this.span), now]); }
+  mayOpen(seat: string, now: number) { const v = (this.at.get(seat) ?? []).filter((x) => now - x < this.span); if (v.length) this.at.set(seat, v); else this.at.delete(seat); return v.length < this.most; }
+}
+/** errors of a fill that the trader's own doing brings about between the signature and the fill */
+export const OWN_DOING = new Set<number>([ord.OERR.badSeat, ord.OERR.busy, ord.OERR.notTrader, ord.OERR.usedUp, 1023, 1025, 107, 108]);
 
 /** The transaction. Both signers build it for themselves, so nothing but numbers travels between them. */
 export function fillTx(m: Market, keys: PublicKey[], s: Signed, f: Fill): VersionedTransaction {
   const qs = [{ keyIdx: f.a, key: keys[f.a], price: f.pa }, { keyIdx: f.b, key: keys[f.b], price: f.pb }].sort((x, y) => x.keyIdx - y.keyIdx), p = m.pool;
-  const fresh = (portfolio: PublicKey) => core.refreshPortfolio(p.percolator, { dex: p.dex, portfolio, markets: [p.market] });
+  const fresh = (portfolio: PublicKey) => ord.fresh(p, portfolio);
   const ixs: TransactionInstruction[] = [ord.orderIx(s.key, s.sig, s.o), ComputeBudgetProgram.setComputeUnitLimit({ units: 60_000 }), ...(f.refreshTrader ? [fresh(s.portfolio)] : []), ...(f.refreshPool ? [fresh(p.lpPortfolio)] : []),
     ord.fastFill(p, { seat: s.o.seat, portfolio: s.portfolio, relayCfg: m.relayCfg, relayRoot: m.relayRoot, pusherSet: m.pusherSet, quotes: qs, capUsd: f.cap, seenSlot: f.seen })];
   return new VersionedTransaction(new TransactionMessage({ payerKey: keys[f.a], recentBlockhash: f.blockhash, instructions: ixs }).compileToLegacyMessage());

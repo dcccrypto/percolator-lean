@@ -4,6 +4,8 @@
  */
 import { Ed25519Program, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { deriveTakerRec, initRec } from "./risk.js";
+import type { PoolKeys } from "./risk-exit.js";
+import { refreshPortfolio } from "../core2/ix.js";
 
 const w = (pubkey: PublicKey, isSigner = false) => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false) => ({ pubkey, isSigner, isWritable: false });
@@ -16,12 +18,15 @@ export const OERR = { ordersOnly: 1040, badSeat: 1041, busy: 1042, badOrder: 104
 
 export const deriveSeat = (program: PublicKey, rcfg: PublicKey, wallet: PublicKey) => PublicKey.findProgramAddressSync([SEAT_SEED, rcfg.toBuffer(), wallet.toBuffer()], program);
 
-export type Pool = { program: PublicKey; rcfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; rcPda: PublicKey };
+export type Pool = Omit<PoolKeys, "feedProof">;
+export const ALL = (1n << 64n) - 1n, MAX_PRICE = 1_000_000_000_000n;
 export type Order = { seat: PublicKey; seq: bigint; qty: bigint; worst: bigint; buys: boolean; reduceOnly?: boolean; madeSlot: bigint; lastSlot: bigint };
 
 /** the 88 bytes that the trader's key signs */
 export function orderMessage(o: Order): Buffer {
-  if (o.worst <= 0n) throw new RangeError("order: say the worst price");
+  const bad = (why: string): never => { throw new RangeError(`order: ${why}`); };
+  if (o.worst <= 0n) bad("say the worst price"); if (o.qty <= 0n || o.qty > ALL) bad("quantity"); if (o.qty === ALL && !o.reduceOnly) bad("\"all of it\" is for reduce-only orders");
+  if (o.madeSlot < 0n || o.lastSlot < o.madeSlot) bad("it ends before it begins"); if (o.lastSlot - o.madeSlot > 50n) bad("it lives longer than 50 slots: no server takes it");
   return Buffer.concat([ORDER_TAG, o.seat.toBuffer(), words(o.seq, o.qty, o.worst, (o.buys ? 1n : 0n) | (o.reduceOnly ? 2n : 0n), o.madeSlot, o.lastSlot)]);
 }
 export function parseOrder(b: Buffer): Order {
@@ -35,45 +40,65 @@ export const signOrderIx = (key: Keypair, o: Order) => Ed25519Program.createInst
 
 /** Three instructions that make the empty account of a seat; `payer` pays its rent. */
 export function prepareSeatIxs(p: Pool, a: { wallet: PublicKey; payer: PublicKey; lamports: number }) {
-  const [seat] = deriveSeat(p.program, p.rcfg, a.wallet);
-  const step = () => new TransactionInstruction({ programId: p.program, data: Buffer.from([10]), keys: [w(seat), r(p.rcfg), r(a.wallet), r(SystemProgram.programId)] });
+  const [seat] = deriveSeat(p.program, p.cfg, a.wallet);
+  const step = () => new TransactionInstruction({ programId: p.program, data: Buffer.from([10]), keys: [w(seat), r(p.cfg), r(a.wallet), r(SystemProgram.programId)] });
   return [SystemProgram.transfer({ fromPubkey: a.payer, toPubkey: seat, lamports: a.lamports }), step(), step()];
 }
 /** `portfolio`: a new Core account, it signs. `key`: may trade until slot `keyEnd`, never withdraw. */
 export const openSeat = (p: Pool, a: { wallet: PublicKey; portfolio: PublicKey; key?: PublicKey; keyEnd?: bigint }) => new TransactionInstruction({ programId: p.program,
   data: head(11, Buffer.concat([words(a.keyEnd ?? 0n), (a.key ?? PublicKey.default).toBuffer()])),
-  keys: [w(deriveSeat(p.program, p.rcfg, a.wallet)[0]), r(p.rcfg), r(a.wallet, true), r(p.percolator), r(p.dex), w(a.portfolio, true)] });
-export const seatRecord = (p: Pool, a: { payer: PublicKey; portfolio: PublicKey }) => initRec(p.program, { cfg: p.rcfg, payer: a.payer, takerPortfolio: a.portfolio });
+  keys: [w(deriveSeat(p.program, p.cfg, a.wallet)[0]), r(p.cfg), r(a.wallet, true), r(p.percolator), r(p.dex), w(a.portfolio, true)] });
+export const seatRecord = (p: Pool, a: { payer: PublicKey; portfolio: PublicKey }) => initRec(p.program, { cfg: p.cfg, payer: a.payer, takerPortfolio: a.portfolio });
 /** `place` 0 to 3, one for each device; without `key` the place is empty again and that device can no longer trade */
-export const setKey = (p: Pool, a: { wallet: PublicKey; place: number; key?: PublicKey; keyEnd?: bigint }) => { const data = head(12, Buffer.concat([words(a.keyEnd ?? 0n), (a.key ?? PublicKey.default).toBuffer()])); if (!(a.place >= 0 && a.place < KEYS)) throw new RangeError("setKey: place"); data[1] = a.place;
-  return new TransactionInstruction({ programId: p.program, data, keys: [w(deriveSeat(p.program, p.rcfg, a.wallet)[0]), r(p.rcfg), r(a.wallet, true)] }); };
-/** with a position: Core Refresh of the portfolio before it */
-export const seatWithdraw = (p: Pool, a: { wallet: PublicKey; portfolio: PublicKey; dest: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey; amount: bigint }) => new TransactionInstruction({ programId: p.program,
-  data: head(13, words(a.amount)), keys: [r(p.rcfg), w(deriveSeat(p.program, p.rcfg, a.wallet)[0]), r(a.wallet, true), r(p.percolator), r(p.dex), w(a.portfolio), w(a.dest), r(a.mint), w(a.vault), r(a.tokenProgram), r(p.market)] });
+export const setKey = (p: Pool, a: { wallet: PublicKey; place: number; key?: PublicKey; keyEnd?: bigint }) => { const data = head(12, Buffer.concat([words(a.keyEnd ?? 0n), (a.key ?? PublicKey.default).toBuffer()])); if (!Number.isInteger(a.place) || a.place < 0 || a.place >= KEYS) throw new RangeError("setKey: place"); data[1] = a.place;
+  return new TransactionInstruction({ programId: p.program, data, keys: [w(deriveSeat(p.program, p.cfg, a.wallet)[0]), r(p.cfg), r(a.wallet, true)] }); };
+/** Money out, only by the wallet. `holds`: the seat has a position, so Core wants the portfolio fresh first. */
+export function seatWithdraw(p: Pool, a: { wallet: PublicKey; portfolio: PublicKey; holds: boolean; dest: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey; amount: bigint }): TransactionInstruction[] {
+  if (a.amount <= 0n) throw new RangeError("withdraw: amount");
+  return [...(a.holds ? [fresh(p, a.portfolio)] : []), new TransactionInstruction({ programId: p.program,
+    data: head(13, words(a.amount)), keys: [r(p.cfg), w(deriveSeat(p.program, p.cfg, a.wallet)[0]), r(a.wallet, true), r(p.percolator), r(p.dex), w(a.portfolio), w(a.dest), r(a.mint), w(a.vault), r(a.tokenProgram), r(p.market)] })];
+}
+/** Core Refresh of a portfolio that holds a position in this market and in no other */
+export const fresh = (p: Pool, portfolio: PublicKey) => refreshPortfolio(p.percolator, { dex: p.dex, portfolio, markets: [p.market] });
 
-const fillKeys = (p: Pool, seat: PublicKey, portfolio: PublicKey) => [w(p.rcfg), r(p.percolator), r(p.dex), w(p.market), w(p.lpPortfolio), r(p.rcPda), w(portfolio), w(seat), w(deriveTakerRec(p.program, p.rcfg, portfolio)[0])];
+const fillKeys = (p: Pool, seat: PublicKey, portfolio: PublicKey) => [w(p.cfg), r(p.percolator), r(p.dex), w(p.market), w(p.lpPortfolio), r(p.rcPda), w(portfolio), w(seat), w(deriveTakerRec(p.program, p.cfg, portfolio)[0])];
 export type Quote = { keyIdx: number; key: PublicKey; price: bigint };
 /** `quotes` in rising order of `keyIdx`; every key signs the transaction. `capUsd`: the most open interest a side may have after an opening. */
 export function fastFill(p: Pool, a: { seat: PublicKey; portfolio: PublicKey; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; quotes: Quote[]; capUsd: bigint; seenSlot: bigint }) {
-  const d = Buffer.alloc(48); d[0] = 14; a.quotes.slice(0, 3).forEach((q, i) => { d[1 + i] = q.keyIdx; d.writeBigUInt64LE(q.price, 8 + 8 * i); }); d.writeBigUInt64LE(a.capUsd, 32); d.writeBigUInt64LE(a.seenSlot, 40);
+  if (a.quotes.length < 2 || a.quotes.length > 3) throw new RangeError("fill: two or three prices");
+  a.quotes.forEach((q, i) => { if (!Number.isInteger(q.keyIdx) || q.keyIdx < 0 || q.keyIdx > 255 || (i > 0 && q.keyIdx <= a.quotes[i - 1].keyIdx)) throw new RangeError("fill: keys in rising order"); });
+  const d = Buffer.alloc(48); d[0] = 14; a.quotes.forEach((q, i) => { d[1 + i] = q.keyIdx; d.writeBigUInt64LE(q.price, 8 + 8 * i); }); d.writeBigUInt64LE(a.capUsd, 32); d.writeBigUInt64LE(a.seenSlot, 40);
   return new TransactionInstruction({ programId: p.program, data: d, keys: [...fillKeys(p, a.seat, a.portfolio), r(a.relayCfg), r(a.relayRoot), r(a.pusherSet), r(SYSVAR_INSTRUCTIONS_PUBKEY), ...a.quotes.map((q) => r(q.key, true))] });
 }
-export const askClose = (p: Pool, a: { seat: PublicKey; signer: PublicKey; qty: bigint; worst?: bigint }) => new TransactionInstruction({ programId: p.program, data: head(15, words(a.qty, a.worst ?? 0n)), keys: [w(a.seat), r(p.rcfg), r(a.signer, true)] });
+export const askClose = (p: Pool, a: { seat: PublicKey; signer: PublicKey; qty: bigint; worst?: bigint }) => new TransactionInstruction({ programId: p.program, data: head(15, words(a.qty, a.worst ?? 0n)), keys: [w(a.seat), r(p.cfg), r(a.signer, true)] });
 /** `price`: a Pyth price account with the first update of the right second, or the market's PushFeed feed */
 export const settleClose = (p: Pool, a: { seat: PublicKey; portfolio: PublicKey; relayCfg: PublicKey; price: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([16]), keys: [...fillKeys(p, a.seat, a.portfolio), r(a.relayCfg), r(a.price)] });
-export const dropClose = (p: Pool, a: { seat: PublicKey; signer: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([17]), keys: [w(a.seat), r(p.rcfg), r(a.signer, true)] });
+export const dropClose = (p: Pool, a: { seat: PublicKey; signer: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([17]), keys: [w(a.seat), r(p.cfg), r(a.signer, true)] });
 /** A seat takes over (a part of) a position whose margin is too small. Before it: Core Refresh of both portfolios. */
 export const seatTakeover = (p: Pool, a: { seat: PublicKey; portfolio: PublicKey; signer: PublicKey; loser: PublicKey; qty: bigint }) => new TransactionInstruction({ programId: p.program, data: head(18, words(a.qty)),
-  keys: [w(p.rcfg), r(p.percolator), r(p.dex), w(p.market), w(a.loser), w(deriveTakerRec(p.program, p.rcfg, a.loser)[0]), w(a.portfolio), w(a.seat), w(deriveTakerRec(p.program, p.rcfg, a.portfolio)[0]), r(a.signer, true)] });
+  keys: [w(p.cfg), r(p.percolator), r(p.dex), w(p.market), w(a.loser), w(deriveTakerRec(p.program, p.cfg, a.loser)[0]), w(a.portfolio), w(a.seat), w(deriveTakerRec(p.program, p.cfg, a.portfolio)[0]), r(a.signer, true)] });
 /** the empty seat and its portfolio go, their lamports come back to the wallet */
-export const closeSeat = (p: Pool, a: { wallet: PublicKey; portfolio: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([19]), keys: [w(deriveSeat(p.program, p.rcfg, a.wallet)[0]), r(p.rcfg), w(a.wallet, true), r(p.percolator), w(a.portfolio)] });
+export const closeSeat = (p: Pool, a: { wallet: PublicKey; portfolio: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([19]), keys: [w(deriveSeat(p.program, p.cfg, a.wallet)[0]), r(p.cfg), w(a.wallet, true), r(p.percolator), w(a.portfolio)] });
 
 export type Seat = { bump: number; asked: boolean; seq: bigint; wallet: PublicKey; rcfg: PublicKey; portfolio: PublicKey; askQty: bigint; askWorst: bigint; askSlot: bigint; askTime: bigint; keys: { place: number; key: PublicKey; end: bigint }[] };
-export function parseSeat(b: Buffer): Seat {
-  if (b.length !== SEAT_SIZE || b.readUInt32LE(0) !== 0x54534c50 || b[5] !== 1) throw new Error("not a seat");
+/** The seat of `wallet` in this pool, out of an account as an RPC node gives it: program, address and pool are checked. */
+export function parseSeat(p: Pool, wallet: PublicKey, address: PublicKey, a: { owner: PublicKey; data: Buffer | Uint8Array }): Seat {
+  const s = seatFields(p.program, a);
+  if (!s.wallet.equals(wallet) || !s.rcfg.equals(p.cfg) || !address.equals(deriveSeat(p.program, p.cfg, wallet)[0])) throw new Error("this seat belongs to another wallet or pool");
+  return s;
+}
+/** Any seat of this program, for programs that serve many. */
+export function seatFields(program: PublicKey, a: { owner: PublicKey; data: Buffer | Uint8Array }): Seat {
+  const b = Buffer.from(a.data);
+  if (!a.owner.equals(program) || b.length !== SEAT_SIZE || b.readUInt32LE(0) !== 0x54534c50 || b[5] !== 1 || b[6] > 1) throw new Error("not a seat");
   const k = (i: number) => new PublicKey(b.subarray(i, i + 32)), u = (i: number) => b.readBigUInt64LE(i);
   return { bump: b[4], asked: b[6] === 1, seq: u(8), wallet: k(16), rcfg: k(48), portfolio: k(80), askQty: u(112), askWorst: u(120), askSlot: u(128), askTime: u(136),
     keys: [0, 1, 2, 3].map((i) => ({ place: i, key: k(144 + 40 * i), end: u(176 + 40 * i) })).filter((x) => !x.key.equals(PublicKey.default)) };
 }
 /** may this key trade for the seat now? */
 export const mayTrade = (s: Seat, key: PublicKey, slot: bigint) => s.wallet.equals(key) || s.keys.some((x) => x.key.equals(key) && slot <= x.end);
+/** the fill in the log of a transaction: `log64(170, number, price, quantity, 1 = a close of what was opened here)` */
+export function fillEvent(logs: readonly string[]): { seq: bigint; px: bigint; qty: bigint; exit: boolean } | null {
+  for (const l of logs) { const m = /^Program log: 0xaa, (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+)$/.exec(l); if (m) return { seq: BigInt(m[1]), px: BigInt(m[2]), qty: BigInt(m[3]), exit: BigInt(m[4]) === 1n }; }
+  return null;
+}

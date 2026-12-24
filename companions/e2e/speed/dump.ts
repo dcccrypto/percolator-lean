@@ -16,6 +16,6 @@ fs.mkdirSync(`${DIR}/snap`, { recursive: true }); let n = 0;
 for (const k of seen) { const a = W.get(new PublicKey(k)); if (!a || /^(Sysvar|1111|Token|Compute|BPFLoader|Native|Ed25519|ATok|Memo)/.test(k)) continue; n++;
   fs.writeFileSync(`${DIR}/snap/${k}.json`, JSON.stringify({ pubkey: k, account: { lamports: Number(a.lamports), data: [a.data.toString("base64"), "base64"], owner: b58(a.owner), executable: W.svm.getAccount(k).executable, rentEpoch: 0, space: a.data.length } })); }
 fs.writeFileSync(`${DIR}/world.json`, JSON.stringify({ slot: Number(W.slot), payer: sk(W.payer), pushers: W.pushers.map(sk), keys: W.pushers.map((k: Keypair) => b58(k.publicKey)),
-  market: { pool: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, b58(v as PublicKey)])), relayCfg: b58(p.l.oracleCfg.publicKey), relayRoot: b58(W.root), pusherSet: b58(W.set_) },
+  markets: [{ capUsd: "100000000000000", minUsd: "10000000", pool: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, b58(v as PublicKey)])), relayCfg: b58(p.l.oracleCfg.publicKey), relayRoot: b58(W.root), pusherSet: b58(W.set_) }],
   feed: b58(p.src.key), pushProg: b58(W.pf), policy: W.policy.toString("hex"), relay: b58(W.relay), relayAuth: b58(p.l.auth), seats: seats.map((s: any) => ({ wallet: b58(s.kp.publicKey), key: sk(s.key), portfolio: b58(s.pfl), seat: b58(s.seat) })) }));
 console.log(`${n} accounts, slot ${W.slot}`); void deriveRelayRoot;
