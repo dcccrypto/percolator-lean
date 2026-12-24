@@ -2423,7 +2423,7 @@ def writeRelaySeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   storeU8  data 0  IxOp.updateOracle
   storeU64 data 1  newP
   storeU8  data 9  fundSign
-  storeU64 data 10 fundE6
+  storeU64 data 10 (← checkedMul64 fundE6 K_SCALE)
   writeMeta metas        mkt      1 0
   writeMeta (metas + 16) relayPda 0 1
   writeAccountInfo infos        mkt
