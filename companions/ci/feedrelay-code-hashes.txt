@@ -6,8 +6,9 @@
 # 24 Dec 2026 (upstream issue #406, inside the relay): FeedRelay.lean, FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean and client/feedrelay.ts re-pinned after funding moved to K units (denominator, cap, budget, carry limit, reserve rounded up to price units); the sim also counts landings with a step limit under 2 price units apart and has three new hold-horizon rows. tests/FeedRelaySA11.lean is unchanged.
 # 24 Dec 2026 (reduced side): FeedRelay.lean re-pinned after one code line (FR:2584: the amount sent is cut by `OracleAdapter.wholeFunding` before the split). The other 4 hashes are unchanged.
 # 24 Dec 2026 (council fix406k-r1): FeedRelay.lean re-pinned after `payerExtra` and `lossyPay` (FR:2481, FR:2493) and their use (FR:2584, FR:2595); FeedRelayVerify.lean re-pinned after `payerExtra_covers` and `lossyPay_false` were added. The other 3 hashes are unchanged.
-02bbfed8e3595ba1ae42874dfe83fcd09fa0e327a3df7e1046e821e6bef6aece  Companions/FeedRelay.lean
-f7662a1a220a37cb93a5d1a84756bedf8a76d1ad2cf330ccf178bd89b6eafe9b  Companions/FeedRelayVerify.lean
+# 24 Dec 2026 (council fix406k-r2): FeedRelay.lean re-pinned after `payerCharge` was added (FR:2462), `payerExtra` takes Core's charge with a sign (FR:2493) and FR:2584 uses both; FeedRelayVerify.lean re-pinned after `payerCharge_eq`, `chargeN_near` and the restated `payerExtra_covers`. The other 3 hashes are unchanged.
+b91d4eef1894e2b28b6effc2e316ae5964d7a8e2eb5f38d01b422aeba7fa7999  Companions/FeedRelay.lean
+e6193c072ace8ba9c0cf7ed1956f27796d2633f693bff66bf6d3ad094dba2c84  Companions/FeedRelayVerify.lean
 6f385d1fea567abb91ec2137958f6575eca3f9afa594ff3fbc2e1e67fdcb9784  tests/FeedRelayFundingSim.lean
 2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean
 8bb9c1d620d4a00d994d7c74aa18c0f2e84b8d7343adfc709545c4ccbbcfa79e  client/feedrelay.ts

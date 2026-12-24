@@ -247,6 +247,7 @@ Companions/FeedRelay.lean	PLAIN	1	Op 2 (`SetHalt`): guardian only. Accounts (2):
 Companions/FeedRelay.lean	PLAIN	1	Ix data (2 B): `[2, halt]`, `halt ∈ {0,1}`. Writes ONLY `cfg.halt` (PH3).
 Companions/FeedRelay.lean	PLAIN	1	Seeds `["frly", cfgKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array
 Companions/FeedRelay.lean	PLAIN	1	(same shape as `OracleAdapter.writeOracPdaSeeds`).
+Companions/FeedRelay.lean	POINTER	1	`payerCharge`: see the spec
 Companions/FeedRelay.lean	POINTER	1	`lossyPay`: see the spec
 Companions/FeedRelay.lean	POINTER	1	`payerExtra`: see the spec
 Companions/FeedRelay.lean	PLAIN	1	PH1 for the oracleAuth class
@@ -281,6 +282,9 @@ Companions/FeedRelayVerify.lean	PLAIN	1	`nodistcap_equiv`: the statement is the 
 Companions/FeedRelayVerify.lean	PLAIN	1	The cap the relay works with (`coreFundCap`) is Core's own cap in K units, not a rounding of it.
 Companions/FeedRelayVerify.lean	PLAIN	1	`unitsCeil` is `ceilK`: the runtime reserve is the model's.
 Companions/FeedRelayVerify.lean	PLAIN	1	`ceilK` against the amount it rounds: the statement is the signature below.
+Companions/FeedRelayVerify.lean	POINTER	1	`chargeN`: the model of `payerCharge`.
+Companions/FeedRelayVerify.lean	POINTER	1	`chargeN_near`: the statement is the signature below.
+Companions/FeedRelayVerify.lean	POINTER	1	`payerCharge_eq`: the statement is the signature below.
 Companions/FeedRelayVerify.lean	POINTER	1	`payerExtra_covers`: the statement is the signature below.
 Companions/FeedRelayVerify.lean	POINTER	1	`lossyPay_false`: the statement is the signature below.
 tests/FeedRelayFundingSim.lean	PLAIN	1	Long-run funding AND tracking test for `Companions.FeedRelay.handleCrank`.
