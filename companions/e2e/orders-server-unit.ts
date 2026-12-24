@@ -2,7 +2,7 @@
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
-import { Answers, check, coSign, fillTx, idOf, Spoilt, type Fill, type Market, type Signed } from "../orders-server/rules.js";
+import { Answers, check, coSign, fillTx, idOf, jobId, Spoilt, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -15,7 +15,7 @@ const main = async () => {
   { const a = new Answers(900n), r = (s: Signed, slot = 1001n) => code(() => a.take(s, 1, slot)); ok("signed-before-the-start", r(sign({ madeSlot: 900n, lastSlot: 930n })) === "old"); ok("resting-not-yet", r(sign({ resting: true, seq: ord.REST_BIT + 7n })) === "form" && r(sign({ trigger: U })) === "form"); ok("over", r(sign(), 1026n) === "over"); ok("too-long", r(sign({ madeSlot: 1010n, lastSlot: 1052n })) === "long"); const s = sign(); ok("forged", r({ ...s, key: pub() }) === "form"); ok("changed", r({ ...s, o: { ...s.o, qty: 2n * U } }) === "form"); }
   // the number: another order with it only if this server refused the first one and did not sign it, or the chain refused what it signed
   { const a = new Answers(900n), s = sign(), t = sign({ qty: 2n * U }), id = idOf(s.o), p = a.take(s, 1, 1001n); p.catch(() => {}); ok("number-taken", code(() => a.take(t, 1, 1001n)) === "number"); a.refuse(s, check(s.o, 100n * U, [102n * U], 0n)!); ok("told", (await codeOf(p)) === "far"); ok("same-one-stays-dead", code(() => a.take(s, 1, 1001n)) === "far"); const q = a.take(t, 1, 1001n); a.tick({ at: 2, px: 5n }); ok("free-after-a-refusal", (await q) === 5n);
-    a.sign(id); a.refuse(t, check(t.o, 100n * U, [102n * U], 0n)!); ok("signed-stays-taken", code(() => a.take(s, 3, 1001n)) === "number"); a.failed(id); const z = a.take(s, 3, 1001n); a.tick({ at: 4, px: 6n }); ok("free-after-the-chain-refused", (await z) === 6n); }
+    a.sign(id); a.refuse(t, check(t.o, 100n * U, [102n * U], 0n)!); ok("signed-stays-taken", code(() => a.take(s, 3, 1001n)) === "number"); a.failed(id); ok("one-number-two-orders-two-jobs", idOf(s.o) === idOf(t.o) && jobId(s) !== jobId(t) && jobId(s).startsWith(idOf(s.o) + "/")); const z = a.take(s, 3, 1001n); a.tick({ at: 4, px: 6n }); ok("free-after-the-chain-refused", (await z) === 6n); }
   { const a = new Answers(900n), s = sign(), p = a.take(s, 1, 1001n); p.catch(() => {}); a.clean(1025n); ok("last-slot-still-lives", !!a.get(idOf(s.o))); a.clean(1026n); ok("over-is-told", (await codeOf(p)) === "over" && !a.get(idOf(s.o))); a.clean(1034n); const t = sign({ qty: 2n * U, madeSlot: 1034n, lastSlot: 1050n }); a.take(t, 5, 1034n).catch(() => {}); ok("number-free-again", !!a.get(idOf(t.o))); }
   // what the chain would refuse
   { const o = sign().o, c = (x: Partial<ord.Order>, mark: bigint, p: bigint[], pos = 0n) => check({ ...o, ...x }, mark, p, pos)?.code ?? "";

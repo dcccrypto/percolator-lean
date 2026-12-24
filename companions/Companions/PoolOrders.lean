@@ -1,6 +1,6 @@
 /-
   Companions.PoolOrders
-    Orders against a pool, filled at a price that did not exist when they were sent. Part of the RiskController program: this file adds ops 10 to 19 to
+    Orders against a pool, filled at a price that did not exist when they were sent. Part of the RiskController program: this file adds ops 10 to 20 to
     its dispatcher and holds the program's entry point. Why and how: docs/pool-orders.md.
 
     A trader has a SEAT in a pool: PDA ["seat", rcfg, wallet], the Core owner of one portfolio that is used in this pool's market only. Only the ops below
@@ -15,7 +15,7 @@
     at the worse of that and the mark; or `DropClose` after `ASK_LIFE` s, free of charge. In between the seat can do nothing else.
 
     Ops (first byte): 10 PrepareSeat, 11 OpenSeat, 12 SetKey, 13 SeatWithdraw, 14 FastFill, 15 AskClose, 16 SettleClose, 17 DropClose, 18 SeatTakeover,
-    19 CloseSeat.
+    19 CloseSeat, 20 Cancel (resting orders).
     Accounts and data at each handler.
 -/
 import Companions.RiskController
@@ -41,12 +41,12 @@ namespace OErr
   def busy       : UInt64 := 1042 -- a wish to close is open, or there is none
   def badOrder   : UInt64 := 1043 -- no signed order at index 0, or not in this form
   def notTrader  : UInt64 := 1044 -- neither the owner nor the trading key
-  def usedUp     : UInt64 := 1045 -- another order number
+  def usedUp     : UInt64 := 1045 -- not the next order number, or a resting order's number that is used, cancelled or not of the 64 of now
   def expired    : UInt64 := 1046 -- the order's last slot has passed, or the prices are older than the order or than `FRESH_SLOTS`
   def badQuote   : UInt64 := 1047 -- a price key that is not live in the pinned set, or used twice, or did not sign; not the set's quorum
   def apart      : UInt64 := 1048 -- the prices disagree by more than the set's band
   def worstPrice : UInt64 := 1049
-  def far        : UInt64 := 1050 -- an opening while the mark is further from the prices than the pool's spread (at most 0.3 %)
+  def far        : UInt64 := 1050 -- an opening while the mark is further than `ORDER_GAP` from one of the prices
   def full       : UInt64 := 1051 -- an opening that leaves more open interest than the signed limit
   def notYet     : UInt64 := 1052 -- SettleClose: not the first price after the delay, or too late; DropClose: too early
   def notOrders  : UInt64 := 1053 -- a pool that is older than this program: it trades by op 1

@@ -59,14 +59,16 @@ do not hold them yet and answer `form`.
 "First price after the order" is a rule of the servers; the program cannot see when an order arrived. That is why it takes two of them.
 
 ## Waiting time
-Local chain with 40 ms of network each way between all machines, 100 to 300 orders each, press to the notice of the fill:
+Local chain, press to the notice of the fill. Added network delay: 40 ms each way between trader, servers and chain, 2 ms between the servers:
 
-| | median | 95 % |
-|---|---|---|
-| BTC, ETH, SOL, slots of 240 ms | 379 ms | 534 ms |
-| slots of 400 ms | 394 ms | 684 ms |
-| token without a feed, a price every 400 ms, 240 ms | 566 ms | 785 ms |
-| the same, 400 ms | 664 ms | 906 ms |
+| | orders | median | 95 % |
+|---|---|---|---|
+| BTC, ETH, SOL, slots of 240 ms | 300 of 300 | 379 ms | 534 ms |
+| the same, slots of 400 ms | 60 of 60 | 394 ms | 684 ms |
+| token without a feed, a price every 400 ms, slots of 240 ms | 250 of 250 | 566 ms | 785 ms |
+| the same, slots of 400 ms | 60 of 60 | 664 ms | 906 ms |
+
+With 40 ms between the servers too (three places far apart), on a busy machine, a token without a feed: 637 ms and 869 ms on slots of 240 ms, 100 of 100. With one server down: 347 ms and 485 ms, 100 of 100.
 
 With real reads of the token's pools the price step takes longer than there. An order gets the state of the pools at the end of a slot that began after it arrived;
 on a free public node this took 671 ms (median), 981 ms (95 %) for 40 orders, 40 of 40. So on a token without a feed count on about 1.0 s and 1.5 s in all.

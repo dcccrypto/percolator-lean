@@ -19,6 +19,8 @@ export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey
 /** all that is not in the order; `a` leads and pays, `b` is the other signer */
 export type Fill = { a: number; b: number; pa: bigint; pb: bigint; cap: bigint; seen: bigint; blockhash: string; refreshTrader: boolean; refreshPool: boolean };
 export const idOf = (o: ord.Order) => `${o.seat.toBase58()}/${o.seq}`;
+/** one signed order, between the servers; the same number may come again in another order after a refusal */
+export const jobId = (s: Signed) => `${idOf(s.o)}/${Buffer.from(s.sig.subarray(0, 8)).toString("hex")}`;
 const same = (x: Signed, y: Signed) => ord.orderMessage(x.o).equals(ord.orderMessage(y.o)) && x.key.equals(y.key) && x.portfolio.equals(y.portfolio);
 
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
