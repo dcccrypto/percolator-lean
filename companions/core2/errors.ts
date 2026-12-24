@@ -15,15 +15,10 @@ export const INS_MODULE_ERRORS: Readonly<Record<number, string>> = {
   510: "minSharesNotMet", 511: "withdrawNotRequested", 512: "withdrawExceedsRequest", 513: "withdrawTimerActive",
   514: "withdrawAlreadyPending", 515: "minPayoutNotMet", 516: "sharesWorthSomething",
 };
-export const REWARD_ERRORS: Readonly<Record<number, string>> = {
-  400: "progMismatch", 401: "dexMismatch", 402: "mktMismatch", 403: "mintMismatch", 404: "sinkMismatch",
-  405: "epochActive", 407: "recipientBad", 408: "belowMinBatch", 409: "epochClosed", 410: "epochNotEnded",
-  411: "epochMismatch", 413: "vaultMismatch",
-};
 export const ADAPTER_ERRORS: Readonly<Record<number, string>> = {
   300: "feedStale", 301: "feedWideConf", 302: "feedMismatch", 303: "progMismatch", 304: "badFeedFormat", 305: "badFeedId",
 };
-const ALL: Readonly<Record<number, string>> = { ...LEAN_ERRORS, ...ADAPTER_ERRORS, ...REWARD_ERRORS, ...INS_MODULE_ERRORS };
+const ALL: Readonly<Record<number, string>> = { ...LEAN_ERRORS, ...ADAPTER_ERRORS, ...INS_MODULE_ERRORS };
 
 /** name of a custom program error number ("custom:<n>" if unknown) */
 export const leanErrorName = (code: number): string => ALL[code] ?? `custom:${code}`;
@@ -48,7 +43,7 @@ const TRADE_HELP: Readonly<Record<number, string>> = {
 };
 const TRADE_NO_NUMBER = "the price moved past your limit, the order would do more than reduce, or the maker does not take it: look at the price and order again";
 
-export type LeanProgramKind = "core" | "adapter" | "reward" | "insurance" | "matcher" | "vault" | "governance" | "incentives" | "token" | "ata" | "system";
+export type LeanProgramKind = "core" | "adapter" | "insurance" | "matcher" | "vault" | "governance" | "incentives" | "token" | "ata" | "system";
 export interface ExplainedError { program: string | null; kind: LeanProgramKind | null; code: number | null; name: string; help: string; line: string }
 
 /** The program's custom error number from a thrown error / simulation result / logs, or null. */
@@ -75,7 +70,7 @@ const WELL_KNOWN: Readonly<Record<string, LeanProgramKind>> = {
 };
 
 const BY_KIND: Readonly<Partial<Record<LeanProgramKind, Readonly<Record<number, string>>>>> = {
-  core: LEAN_ERRORS, adapter: ADAPTER_ERRORS, reward: REWARD_ERRORS, insurance: INS_MODULE_ERRORS, matcher: { 200: LEAN_ERRORS[200], 201: LEAN_ERRORS[201] },
+  core: LEAN_ERRORS, adapter: ADAPTER_ERRORS, insurance: INS_MODULE_ERRORS, matcher: { 200: LEAN_ERRORS[200], 201: LEAN_ERRORS[201] },
 };
 /**
  * Decode a failed transaction. `programs`: program id (base58) -> kind, for the deployment in use. The number is read in the table of the

@@ -1,7 +1,7 @@
 /** Reads over RPC: program account scans, and the market map the math wants. */
 import type { PublicKey, Connection, GetProgramAccountsFilter } from "@solana/web3.js";
-import { parsePortfolio, type Market, type Portfolio } from "./accounts.js";
-import { MAGIC, PORTFOLIO_SIZE } from "./constants.js";
+import { parseModuleInsReceipt, parsePortfolio, type Market, type ModuleInsReceipt, type Portfolio } from "./accounts.js";
+import { MAGIC, MODULE_INS_RECEIPT_SIZE, PORTFOLIO_SIZE } from "./constants.js";
 import { MAX_ONE_READ, checkedMarket, readTogether, type CoreKeys, type Reader, type WantedMarket } from "./snapshot.js";
 
 export interface Row<T> { address: PublicKey; data: T }
@@ -21,6 +21,10 @@ async function scan<T>(conn: Connection, program: PublicKey, size: number, magic
 }
 export const discoverPortfolios = (conn: Connection, core: PublicKey, o: { dex?: PublicKey; owner?: PublicKey } = {}): Promise<Row<Portfolio>[]> =>
   scan(conn, core, PORTFOLIO_SIZE, MAGIC.PORTFOLIO, [...(o.dex ? [at(8, o.dex)] : []), ...(o.owner ? [at(40, o.owner)] : [])], parsePortfolio);
+
+/** receipts of the InsuranceModule, by pool and holder */
+export const discoverReceipts = (conn: Connection, insuranceModule: PublicKey, o: { pool?: PublicKey; owner?: PublicKey }): Promise<Row<ModuleInsReceipt>[]> =>
+  scan(conn, insuranceModule, MODULE_INS_RECEIPT_SIZE, MAGIC.INS_RECEIPT, [...(o.pool ? [at(16, o.pool)] : []), ...(o.owner ? [at(48, o.owner)] : [])], parseModuleInsReceipt);
 
 /** Markets by address (base58), each one checked. One that is closed is left out: any stranger can close an empty market with an old price. */
 export async function loadMarkets(conn: Reader, k: CoreKeys, wanted: readonly WantedMarket[]): Promise<Map<string, Market>> {
