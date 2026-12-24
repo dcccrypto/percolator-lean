@@ -1,0 +1,1132 @@
+diff --git a/AUDIT_CORE.md b/AUDIT_CORE.md
+index 597b570b56c41de72d74621e05b7b32a710842e8..74667aa0c493dae6da55976aed7efd18370eecdb 100644
+--- a/AUDIT_CORE.md
++++ b/AUDIT_CORE.md
+@@ -267,14 +267,14 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`114,360` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+-| `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `Core` | `percolator.so` (`114,528` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `PercolatorVault` | `percolator_vault.so` (`63,456` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `InsuranceModule` | `insurance_module.so` (`28,112` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `RewardModule` | `reward_module.so` (`38,448` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,632` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,600` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `LimitMatcher` | `limit_matcher.so` (`20,168` B) | [`TypedCertifiedLimitMatcher.lean`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | Order/trigger specs, conditional `ProgramMachine` cancel/unknown-op/commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+diff --git a/INVARIANTS.md b/INVARIANTS.md
+index 3cc2ff3455cf062a181545318a8791e139688df1..4f5cc42ceee075e61c0e914d530b9ed83c28dc11 100644
+--- a/INVARIANTS.md
++++ b/INVARIANTS.md
+@@ -83,14 +83,14 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`114,360` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+-| `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `Core` | `percolator.so` (`114,528` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `PercolatorVault` | `percolator_vault.so` (`63,456` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `InsuranceModule` | `insurance_module.so` (`28,112` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `RewardModule` | `reward_module.so` (`38,448` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,632` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,600` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `LimitMatcher` | `limit_matcher.so` (`20,168` B) | [`TypedCertifiedLimitMatcher.lean`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | Order/trigger specs, conditional `ProgramMachine` cancel/unknown-op/commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+@@ -108,7 +108,7 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
+ | 4 | **Frozen authorities:** `Dex.quoteMint`, `vaultPda`; per-market `oracleAuth`, `insuranceAuth`, `bufferAuth`, `rewardRecipient` never change (or the market is retired). | `w.Frozen` (= `AuthFrozen`) in [`TypedComposition.programAgaveTrace_preserves_globalInv`](Percolator/Verify/TypedComposition.lean#L51) | A | Program bytecode immutability is not modeled. | — |
+ | 5 | **Frozen market rules (F-03):** the 10 fields `imBps, mmBps, liqFeeBps, tradeFeeBps, maxMoveBps, maxOi, minMm, fundingCfg, maxStaleness, maxFrontBps` never change across all 21 live opcodes (or the market is retired). 21 live opcodes `0,2,4–14,16,17,19,21–25`; the rest rejected. | [`TypedFrozenAndGenesis.market_rules_frozen_trace_unconditional`](Percolator/Verify/TypedFrozenAndGenesis.lean#L151), [`TypedFrozenAndGenesis.live_code_iff_not_dead`](Percolator/Verify/TypedFrozenAndGenesis.lean#L23), [`TypedFrozenAndGenesis.all_opcodes_dispatched_and_covered`](Percolator/Verify/TypedFrozenAndGenesis.lean#L29) | A | — | — |
+ | 6 | **Genesis is reachable (F-02, non-vacuity):** from a clean pre-genesis chain, one `Op 0` step establishes `w.Inv`; all later traces preserve it. | [`TypedGenesisReachable.genesis_initDex_establishes_globalInv`](Percolator/Verify/TypedGenesisReachable.lean#L222), [`TypedGenesisReachable.from_genesis_initDex_agaveTrace_preserves_globalInv`](Percolator/Verify/TypedGenesisReachable.lean#L434) (symbolic, no `decide +kernel`), [`TypedWindDownAndLiveness.initDex_requires_preallocated_account`](Percolator/Verify/TypedWindDownAndLiveness.lean#L584) | A | `Op 0` needs a preallocated Dex account. | — |
+-| 7 | **Oracle authority & clamp:** only the stored `oracleAuth` (signing) may update, on an active market with a strictly newer slot; price change ≤ `⌊markPrice·maxMoveBps/moveDen⌋`; `moveDen = 2·10⁴` at `dt = 1` when `maxMoveBps > 1` (half of the full step), else `10⁴` (censorship bounds cover price loss only, not funding; the compiled-handler link now binds `mkt` via `UpdateOracleAccs.unpack`); buffers/insurance/authorities untouched. | [`TypedSimpleSpecs.handleUpdateOracle_spec`](Percolator/Verify/TypedSimpleSpecs.lean#L439), [`TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36), [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L191) | D / C | [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `\|Δprice\| + fundE6` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the exact birth-frozen rate / 720,000-slot (80h) cap `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. Core uses one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, then takes the minimum with the remaining move budget. It also proves empty-market snap and the exact `kLong`/`kShort` update. Caveat: funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). A hostile creator's oracle can still move at the clamp speed. | — |
++| 7 | **Oracle authority & clamp:** only the stored `oracleAuth` (signing) may update, on an active market with a strictly newer slot; price change ≤ `⌊markPrice·maxMoveBps/moveDen⌋`; `moveDen = 2·10⁴` at `dt = 1` when `maxMoveBps > 1` (half of the full step), else `10⁴` (censorship bounds cover price loss only, not funding; the compiled-handler link now binds `mkt` via `UpdateOracleAccs.unpack`); buffers/insurance/authorities untouched. | [`TypedSimpleSpecs.handleUpdateOracle_spec`](Percolator/Verify/TypedSimpleSpecs.lean#L442), [`TypedOracleAdapterSpecs.core_op4_oracle_auth_and_clamp`](Percolator/Verify/TypedOracleAdapterSpecs.lean#L36), [`AbstractCensorshipBounds.compiled_handleUpdateOracle_effMaxMove_matches`](Percolator/Verify/AbstractCensorshipBounds.lean#L191) | D / C | [`TypedCoreExactRules.handleUpdateOracle_funding_and_snap`](Percolator/Verify/TypedCoreExactRules.lean#L490) proves the combined `\|Δprice\| + fundE6` clamp and, for `¬empty ∧ fundingCfg ≠ 0`, the exact birth-frozen rate / 720,000-slot (80h) cap `funding.toNat ≤ pre.markPrice.toNat * (((pre.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min (s.slot - pre.lastOracleSlot).toNat 720000) / (10^6 * 72000)`. Core uses one `mulDiv64` floor over `oldPrice · (maxFund8hBps · 100) · dtCap / (10^6 · 72000)`, then takes the minimum with the remaining move budget. It also proves empty-market snap and the exact `kLong`/`kShort` update. Caveat: funding is forced to zero only when `fundingCfg = 0` or all four of `oiLong, oiShort, rawBasisLong, rawBasisShort` are 0 (one-sided zero OI does **not** zero funding). A hostile creator's oracle can still move at the clamp speed. | — |
+ | 8 | **Censorship survival** (`mm = 1000`, `liqFee = 50`, window starting at gap ≥ 2): safe for **K = 71** at `m = 25`, **89** at `m = 20`, **149** at `m = 12`, **224** at `m = 8`; each tight — a legal schedule breaks it at `K + 1` (72/90/150/225). | [`AbstractCensorshipBounds.censorship_schedule_m25_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L141), [`AbstractCensorshipBounds.censorship_schedule_m20_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L142), [`AbstractCensorshipBounds.censorship_schedule_m12_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L143), [`AbstractCensorshipBounds.censorship_schedule_m8_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L144), `_tight` variants, generic [`AbstractCensorshipBounds.window_survival`](Percolator/Verify/AbstractCensorshipBounds.lean#L126) | C | Tight only for these parameters; other `(m, mm, liq)` need the generic theorem. `decide +kernel` side conditions. | — |
+ | 9 | **Margin firewall, 5 moves:** given `maxMoveBps ≤ 1500` and `k5MoveBps ≤ mmBps` (enforced by `handleCreateMarket`, `SimpleOps.lean` L102–106), a leg's `lockedMm` covers its ceil-rounded loss over any 5 clamped price+funding moves, on unreduced and reduced (`raw ≤ 1000·oi`) sides, zero `hHead`. | [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185) | C | Pure-`Nat` formulas; tied to compiled kernels by [`TypedAdlSafety.effQtyCeil_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L204), [`TypedAdlSafety.winnerGainK_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L213), [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220). No single chain theorem. | `boring_50`, `boring_51`, `boring_62` |
+ | 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge < 1 k-unit per raw per update, and ≤ 10 % of the honest charge once `dK ≥ K_SCALE`; at a fixed price and rate, splitting an interval into `n` equal updates lowers the funding cap by at most `n` k-units and never raises it (`fundingK_crank_spacing`; the rate cap only, not the adapter's own `fundingBpsPerStep` limit); post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L308), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L224), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L270), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L244) | C / D | | `boring_52`, `boring_62` |
+@@ -154,7 +154,7 @@ The `Op 14/10/13/16/17` steps take no signer. The exit witnesses assume block in
+   unless the sibling is winding down.
+   [Two-market exit (`multiMarket_withdraw_stale_sibling_ok`)](Percolator/Verify/TypedMultiMarketOutageExit.lean#L853)
+ - The separate wind-down reachability theorem starts with a Dex and reaches `Op 14` on an empty market.
+-  [Wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
++  [Wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1362)
+ - The composed genesis-to-exit wind-down theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) drains open legs across non-losing, solvent-losing, and bankrupt classes and resolves/claims flat claimants, conditioned on `CleanGenesis`, `InitDexStep`, `VaultScopedTrace`, `ChainDataBounded`, `STATUS_WINDDOWN`, and an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise (ensuring `u64` margin sums fit on portfolios with open legs on that market, rather than claiming unconditional exit across arbitrary margin overflows).
+ 
+ LiteSVM covers exit cases in `boring_45`–`boring_49`, `boring_55`, and `boring_57`.
+diff --git a/PROOFS.md b/PROOFS.md
+index 33f8d410b89a56ba6a70dfca20aab1b4cfdedc9d..aa803299df08651012a0d5d4e762be8fb1ed30f0 100644
+--- a/PROOFS.md
++++ b/PROOFS.md
+@@ -130,7 +130,7 @@ The Lean 4 kernel (`leanprover/lean4:v4.36.0`) checks every proof on top of `Lea
+   [`Op 10` probe bankrupt (`op10_probeBankrupt_constructive`)](Percolator/Verify/TypedWindDownAndLiveness.lean#L474),
+   [`Op 17` claim (`op17_claimResolved_constructive`)](Percolator/Verify/TypedWindDownAndLiveness.lean#L691),
+   [`Op 13` clear dead leg (`op13_clearDeadLeg_constructive`)](Percolator/Verify/TypedWindDownTrace.lean#L1037),
+-  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
++  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1362)
+ 
+ ### 5.3 Tier C — conditional theorems and explicit bounds
+ 
+@@ -241,7 +241,7 @@ The generic statement is [`AbstractCensorshipBounds.window_survival`](Percolator
+ - The handler-level stale-oracle withdrawal spec takes the sibling market, which is winding down, as a trailing account. The
+   separate wind-down reachability theorem starts with a Dex and reaches `Op 14` on an empty market.
+   [Stale-oracle withdrawal (`op7_withdraw_open_leg_stale_oracle`)](Percolator/Verify/TypedGeneralLiveness.lean#L812),
+-  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1345)
++  [wind-down reachability (`dex_to_windDown_reachable`)](Percolator/Verify/TypedWindDownTrace.lean#L1362)
+ - **Not proven:** a general theorem that every wind-down state admits an exit in `≤ activeLegs₀ + 4` transactions without margin-fit bounds. What exists is the witness family above and the composed genesis-to-exit theorem [`winddown_composed_exit_from_genesis_book`](Percolator/Verify/AbstractWindDownGenesisFull.lean#L47) (which takes an initial single-state [`BookMarginFits`](Percolator/Verify/AbstractWindDownDynProbe.lean#L49) premise). Exit assumes block inclusion.
+ 
+ ### 6.5 Genesis and frozen rules
+@@ -297,14 +297,14 @@ Freezing changes the vault's state from initialized to frozen and blocks SPL tra
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`114,360` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+-| `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `Core` | `percolator.so` (`114,528` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `PercolatorVault` | `percolator_vault.so` (`63,456` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `InsuranceModule` | `insurance_module.so` (`28,112` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `RewardModule` | `reward_module.so` (`38,448` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,632` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,600` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `LimitMatcher` | `limit_matcher.so` (`20,168` B) | [`TypedCertifiedLimitMatcher.lean`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | Order/trigger specs, conditional `ProgramMachine` cancel/unknown-op/commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+@@ -339,13 +339,13 @@ Counts below are **definitions in the source tree**; this documentation pass did
+ lake build Percolator.Verify.TypedHygieneCheck   # proofs and namespace audit only
+ ```
+ 
+-[t22-1]: Percolator/Verify/TypedSimpleSpecs.lean#L776
++[t22-1]: Percolator/Verify/TypedSimpleSpecs.lean#L779
+   "TypedSimpleSpecs.handleInitDex_spec"
+ 
+-[t22-2]: Percolator/Verify/TypedSimpleSpecs.lean#L886
++[t22-2]: Percolator/Verify/TypedSimpleSpecs.lean#L889
+   "TypedSimpleSpecs.handleCreateMarket_spec"
+ 
+-[t22-3]: Percolator/Verify/TypedSimpleSpecs.lean#L438
++[t22-3]: Percolator/Verify/TypedSimpleSpecs.lean#L441
+   "TypedSimpleSpecs.handleUpdateOracle_spec"
+ 
+ [t22-4]: Percolator/Verify/TypedVaultSpecs.lean#L1216
+@@ -381,10 +381,10 @@ lake build Percolator.Verify.TypedHygieneCheck   # proofs and namespace audit on
+ [t22-14]: Percolator/Verify/TypedTradeAndLiqSpecs.lean#L286
+   "TypedTradeAndLiqSpecs.handleClaimResolved_spec"
+ 
+-[t22-15]: Percolator/Verify/TypedSimpleSpecs.lean#L360
++[t22-15]: Percolator/Verify/TypedSimpleSpecs.lean#L363
+   "TypedSimpleSpecs.handleResolveMarket_spec"
+ 
+-[t22-16]: Percolator/Verify/TypedSimpleSpecs.lean#L138
++[t22-16]: Percolator/Verify/TypedSimpleSpecs.lean#L141
+   "TypedSimpleSpecs.handleStartWindDown_spec"
+ 
+ [t22-17]: Percolator/Verify/TypedCompanionSuite.lean#L1057
+diff --git a/Percolator/Verify/AbstractCoreAdminBridge.lean b/Percolator/Verify/AbstractCoreAdminBridge.lean
+index 410a1c2b99fa60cf41c2da100ac7ded5ccd3244c..caefd418de0baa69c25812df2fce113cc0a4093f 100644
+--- a/Percolator/Verify/AbstractCoreAdminBridge.lean
++++ b/Percolator/Verify/AbstractCoreAdminBridge.lean
+@@ -217,7 +217,7 @@ theorem initDex_commit_spl {progId : Pubkey} {c : AccountDb} {metas : List TxAcc
+   obtain ⟨_, _, hRun⟩ := bind_pureM_ok (PureM.isSigner _) hRun
+   replace hRun := (SvmPeel.bind_require_ok hRun).2
+   obtain ⟨_, hFD, hRun⟩ := bind_pureM_ok (PureM.bind (PureM.requireWritable _) fun _ =>
+-    PureM.bind (pureOwnedCM _ _ _) fun _ => pureUninitCM _ _) hRun
++    PureM.bind (pureOwnedCM _ _ _) fun _ => PureM.bind (pureUninitCM _ _) fun _ => PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) hRun
+   obtain ⟨-, hWrtD, old, hd, hDOwn, sd, hMag0, vd⟩ := fresh_slot b.tx (nd 0) (by decide) hFD
+   replace vd : SpanValid (AccountView.dataPtr (b.tx.slotPtr 0)) Dex.size := vd
+   obtain ⟨⟨⟩, _, hCT, hRun⟩ := (bind_ok_iff ..).mp hRun
+diff --git a/Percolator/Verify/AbstractRewardAccountDbWitness.lean b/Percolator/Verify/AbstractRewardAccountDbWitness.lean
+index 431cec030a1022db5fbd79f44c83431d20016070..6e3900e15b0c409e46f3975e8055b21d19c1fe02 100644
+--- a/Percolator/Verify/AbstractRewardAccountDbWitness.lean
++++ b/Percolator/Verify/AbstractRewardAccountDbWitness.lean
+@@ -33,7 +33,7 @@ private def rDb (ph : Nat) : AccountDb :=
+   { accts := fun k => some
+       { key := k
+         owner := if k = rK 8 ∨ k = rK 4 ∨ k = rK 5 ∨ k = rK 11 then splTokenProgId else Pubkey.zero
+-        lamports := 0
++        lamports := 1
+         data := if k = rK 1 then (if ph = 0 then rCfg 2 0 0 10 0 else if ph = 1 then rCfg 2 1 0 0 10
+             else rCfg 7 1 1 10 0) else if k = rK 2 then (if ph = 0 then rEp 0 0 else rEp 1 0)
+           else if k = rK 7 then (if ph = 2 then rEp 0 1 else baOfPieces [.zeros 112])
+diff --git a/Percolator/Verify/AbstractRewardAccountWitnesses.lean b/Percolator/Verify/AbstractRewardAccountWitnesses.lean
+index 6de9a50785c40e90127a63512b4c278433152a18..b4fa455e3a9c008c8c86af63426da24a8ed22c33 100644
+--- a/Percolator/Verify/AbstractRewardAccountWitnesses.lean
++++ b/Percolator/Verify/AbstractRewardAccountWitnesses.lean
+@@ -85,7 +85,7 @@ private def witEp (s : UInt8) (id : UInt64) : ByteArray :=
+ private def witDb (ph : Nat) : AccountDb :=
+   { accts := fun k => some
+       { key := k, owner := if k = wK 8 ∨ k = wK 4 ∨ k = wK 11 then splTokenProgId else Pubkey.zero
+-        lamports := 0
++        lamports := 1
+         data := if k = wK 1 then (if ph = 0 then witCfg 2 0 0 10 0 else if ph = 1 then witCfg 2 1 0 0 10
+             else witCfg 7 1 1 10 0) else if k = wK 2 then (if ph = 0 then witEp 0 0 else witEp 1 0)
+           else if k = wK 7 then (if ph = 2 then witEp 0 1 else baOfPieces [.zeros 112])
+@@ -172,7 +172,7 @@ private def ceRec : ByteArray :=
+ private def ceDb : AccountDb :=
+   { accts := fun k => some
+       { key := k, owner := if k = wK 4 ∨ k = wK 5 ∨ k = wK 7 ∨ k = wK 8 then splTokenProgId else Pubkey.zero
+-        lamports := 0
++        lamports := 1
+         data := if k = wK 1 then ceCfg
+           else if k = wK 2 then baOfPieces [.u32 MAGIC_EPOCH, .zeros 4, .pub (wK 1), .zeros 8,
+             .word 10, .zeros 8, .word 1, .zeros 16, .word 1, .zeros 16]
+diff --git a/Percolator/Verify/AbstractRewardOpenOp1Slots.lean b/Percolator/Verify/AbstractRewardOpenOp1Slots.lean
+index 54a13734276c15768fb8e73bacfd388ca7e40b2e..a76fc918410691c8640296534fcc88e074443ab8 100644
+--- a/Percolator/Verify/AbstractRewardOpenOp1Slots.lean
++++ b/Percolator/Verify/AbstractRewardOpenOp1Slots.lean
+@@ -243,7 +243,7 @@ theorem linkedStartPrefix {s t : SvmState} {cfg : AccountView}
+     rintro v (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl)
+     all_goals assumption
+   have hDestKey : accKey s quoteVault = readPubkey s (cfg.dataPtr + RewOff.quoteVault) :=
+-    hreq_14
++    hreq_15
+   rcases (do_ite_ok_iff ..).mp h with ⟨_, h⟩ | ⟨_, h⟩
+   · svm_symexec h
+     rcases (do_ite_ok_iff ..).mp h with ⟨_, h⟩ | ⟨_, h⟩
+diff --git a/Percolator/Verify/AbstractRewardOpenOp2.lean b/Percolator/Verify/AbstractRewardOpenOp2.lean
+index 9cd1e94f12d473ad0e564cc839d089fe71baaf59..c979b642e0f9bb487145204912f3915ba547f66c 100644
+--- a/Percolator/Verify/AbstractRewardOpenOp2.lean
++++ b/Percolator/Verify/AbstractRewardOpenOp2.lean
+@@ -111,6 +111,7 @@ private theorem handleSubmitBid_link_eq {a : Pubkey} {L : RewardDbLayout} {coreP
+       exact ((u64_eq_abv (V t c 2 + ABI.accDataLenOffset) (by omega) (by omega) hSlotProps.2.2).symm.trans
+         hRd1).trans hEqL
+     exact slot_size_eq hb (by omega) hnd2 hRL0
++  iterate 2 peel1_link
+   refine step_pure' (SwapCpiFree.loadU64 _ _) (PureM.loadU64 _ _) fun epId _ => ?_
+   refine step_pure' (SwapCpiFree.loadU32 _ _) (PureM.loadU32 _ _) fun rMagic _ => ?_
+   let tail : SolanaM Unit := do
+diff --git a/Percolator/Verify/AbstractRewardOpenWitnessBid.lean b/Percolator/Verify/AbstractRewardOpenWitnessBid.lean
+index fe2077036043e29218c401ce0b0e12ed0c33afb1..d479c61a12ba569ad81758122990a2db5b9de094 100644
+--- a/Percolator/Verify/AbstractRewardOpenWitnessBid.lean
++++ b/Percolator/Verify/AbstractRewardOpenWitnessBid.lean
+@@ -161,6 +161,11 @@ theorem wBid_pre :
+         rw [wDb2_bidRec, hPid]
+         rfl)
+       rcLen := hI2.2.2.2.2.2.2.1.trans (congrArg UInt64.ofNat hS2)
++      rcFunded := by
++        refine fun h => absurd (hI2.2.2.2.2.2.1.symm.trans h) ?_
++        change (wDb2.acctOrEmpty wBidRec).lamports ≠ 0
++        rw [wDb2_bidRec]
++        decide
+       rcMagic0 := by
+         dsimp only [wBidS0, wBidSlot]
+         rw [txSlot_u32 (L := wLayout2) wBid_bounds (j := 2) (by decide) (wBid_nd (by decide))
+diff --git a/Percolator/Verify/AbstractRewardOpenWitnessBidDisp.lean b/Percolator/Verify/AbstractRewardOpenWitnessBidDisp.lean
+index ae4c269ec742d5573179c894523e77d8553f023a..e938a9a1b03cbf72865c3209cd0ac1ce57e4592c 100644
+--- a/Percolator/Verify/AbstractRewardOpenWitnessBidDisp.lean
++++ b/Percolator/Verify/AbstractRewardOpenWitnessBidDisp.lean
+@@ -133,6 +133,7 @@ theorem bid_handle_ok {s s1 s2 s3 sPost : SvmState}
+     (hAmt1 : s1.readU64 (ix.ptr + 1) = amount)
+     (hRcOwn1 : accOwner s1 rc = readPubkey s1 progId)
+     (hRcLen1 : s1.readU64 (rc + ABI.accDataLenOffset) = BidOff.size)
++    (hRcLam1 : s1.readU64 (rc + ABI.accLamportsOffset) ≠ 0)
+     (hEpId1 : s1.readU64 (ep.dataPtr + EpochOff.epochId) = epId)
+     (hRcMag1 : s1.readU32 (rc.dataPtr + BidOff.magic) = 0)
+     (hRcSig1 : s1.mem (rc + ABI.accIsSignerOffset) ≠ 0)
+@@ -193,7 +194,8 @@ theorem bid_handle_ok {s s1 s2 s3 sPost : SvmState}
+     refine step_ok (ok_u64 hAmt1)
+       (step_ok (ok_req (decide_eq_true (UInt64.lt_iff_toNat_lt.mpr H.amtPos)))
+       (step_ok (ok_pkeq hRcOwn1) (step_ok rfl (step_ok (ok_len hRcLen1) (step_ok rfl
+-      (step_ok (ok_u64 hEpId1) (step_ok (ok_u32 hRcMag1) ?_)))))))
++      (step_ok (ok_u64 rfl) (step_ok (ok_req (bne_iff_ne.mpr hRcLam1))
++      (step_ok (ok_u64 hEpId1) (step_ok (ok_u32 hRcMag1) ?_)))))))))
+     have hTail : (do
+         let preBal ← loadU64 esc.dataPtr 64
+         let tDec ← loadU8 cfg.dataPtr RewOff.targetDecimals
+diff --git a/Percolator/Verify/AbstractRewardOpenWitnessBidFwd.lean b/Percolator/Verify/AbstractRewardOpenWitnessBidFwd.lean
+index ae6c06485012ed750f8bd49873ad2fd60c2767b1..65330ac8e1ba6ca3c4cf6acc1913cfd2acd5918a 100644
+--- a/Percolator/Verify/AbstractRewardOpenWitnessBidFwd.lean
++++ b/Percolator/Verify/AbstractRewardOpenWitnessBidFwd.lean
+@@ -187,6 +187,13 @@ theorem bid_dispatch_fresh_exists {s : SvmState}
+     have h80 : ABI.accDataLenOffset.toNat = 80 := rfl
+     have hL : (rc + ABI.accDataLenOffset).toNat = rc.toNat + 80 := u64_add_toNat_noWrap (by omega)
+     exact (ag1_u64 (by omega) (by omega)).trans H.rcLen
++  have hRcLam1 : s1.readU64 (rc + ABI.accLamportsOffset) ≠ 0 := by
++    have h1 := H.rcMem.1
++    have h2 := H.rcMem.2
++    have h72 : ABI.accLamportsOffset.toNat = 72 := rfl
++    have hL : (rc + ABI.accLamportsOffset).toNat = rc.toNat + 72 := u64_add_toNat_noWrap (by omega)
++    rw [ag1_u64 (by omega) (by omega)]
++    exact H.rcFunded
+   have hEpId1 : s1.readU64 (ep.dataPtr + EpochOff.epochId) = epId := by
+     have hF := H.epV.field_noWrap (off := EpochOff.epochId) (w := 8) (by decide)
+     exact ag1_u64 (Nat.le_trans (span_lo H.epV) (by omega)) hF.2.1
+@@ -222,7 +229,7 @@ theorem bid_dispatch_fresh_exists {s : SvmState}
+     ((agK esc H.escMem).trans (H.cfgEsc.trans (hCfgPk1 _ (by decide)).symm))
+     ((agK tm H.tmMem).trans (H.cfgTm.trans (hCfgPk1 _ (by decide)).symm))
+     ((agK tp H.tpMem).trans (H.cfgTp.trans (hCfgPk1 _ (by decide)).symm))
+-    hNe1 hAmt1 hRcOwn1 hRcLen1 hEpId1 hRcMag1 hRcSig1 hFresh hEsc2 hDec2 hExec3.run
++    hNe1 hAmt1 hRcOwn1 hRcLen1 hRcLam1 hEpId1 hRcMag1 hRcSig1 hFresh hEsc2 hDec2 hExec3.run
+     hEsc3 hTot3 rfl hVirt3 hAmt3 hAddVirt hLog
+ 
+ end Percolator.Verify.AbstractRewardOpenWitnessBidFwd
+diff --git a/Percolator/Verify/AbstractRewardOpenWitnessBidPre.lean b/Percolator/Verify/AbstractRewardOpenWitnessBidPre.lean
+index a65624b0ce93de35d4c0fc6035eadccc7672380e..d835c0dc41bc5d6477157019d76ea4a949ebe236 100644
+--- a/Percolator/Verify/AbstractRewardOpenWitnessBidPre.lean
++++ b/Percolator/Verify/AbstractRewardOpenWitnessBidPre.lean
+@@ -45,6 +45,7 @@ structure BidFreshPre (s : SvmState)
+   epCfg : readPubkey s (ep.dataPtr + EpochOff.cfg) = accKey s cfg
+   rcOwn : accOwner s rc = readPubkey s progId
+   rcLen : s.readU64 (rc + ABI.accDataLenOffset) = BidOff.size
++  rcFunded : s.readU64 (rc + ABI.accLamportsOffset) ≠ 0
+   rcMagic0 : s.readU32 (rc.dataPtr + BidOff.magic) = 0
+   actPos : 0 < (s.readU64 (cfg.dataPtr + RewOff.activeQuote)).toNat
+   epAct : accKey s ep = readPubkey s (cfg.dataPtr + RewOff.activeEpochAcc)
+diff --git a/Percolator/Verify/AbstractRewardOpenWitnessStartDisp.lean b/Percolator/Verify/AbstractRewardOpenWitnessStartDisp.lean
+index 82028a5ee523ba6b61df5ae7ff6d92ffd0ea460c..547c85cc5b7137a0c1994ae0548d4bf1691310c7 100644
+--- a/Percolator/Verify/AbstractRewardOpenWitnessStartDisp.lean
++++ b/Percolator/Verify/AbstractRewardOpenWitnessStartDisp.lean
+@@ -34,6 +34,12 @@ private theorem ok_len {s : SvmState} {a : AccountView} {v : UInt64}
+   change SvmStep.ok (s.readU64 (a + ABI.accDataLenOffset)) s = .ok v s
+   rw [h]
+ 
++private theorem ok_req {s : SvmState} {b : Bool} {e : UInt64} (h : b = true) :
++    SolanaM.require b e s = .ok () s := by
++  unfold SolanaM.require
++  rw [h]
++  rfl
++
+ theorem startEpoch_disp_of_seq {s sMid t sPost : SvmState}
+     {cfg ep dex mkt auth mint vault qVault tok prog : AccountView}
+     {ix : LeanSVM.ByteSlice} {progId : Ptr}
+@@ -139,6 +145,8 @@ theorem startEpoch_disp_of_seq {s sMid t sPost : SvmState}
+     (bind_ok_iff ..).mpr ⟨(), s, rfl,
+     (bind_ok_iff ..).mpr ⟨0, s, ok_u32 H.epMagic0,
+     (bind_ok_iff ..).mpr ⟨(), s, rfl,
++    (bind_ok_iff ..).mpr ⟨s.readU64 (ep + ABI.accLamportsOffset), s, rfl,
++    (bind_ok_iff ..).mpr ⟨(), s, ok_req (bne_iff_ne.mpr H.epFunded),
+     (bind_ok_iff ..).mpr ⟨0, s, ok_u64 H.cfgAct0,
+     (bind_ok_iff ..).mpr ⟨(), s, rfl,
+     (bind_ok_iff ..).mpr ⟨true, s, hPkEq prog.keyPtr (cfg.dataPtr + RewOff.percProg) H.cfgProg,
+@@ -157,7 +165,7 @@ theorem startEpoch_disp_of_seq {s sMid t sPost : SvmState}
+     (bind_ok_iff ..).mpr ⟨(), s,
+       hReqK qVault.ownerPtr tok.keyPtr PErr.invalidTokenProg
+         (H.claimPre.destOwn.trans H.claimPre.tokKey.symm),
+-      ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
++      ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+   rw [bind_ok_iff]
+   refine ⟨true, s, hPkEq mkt.ownerPtr prog.keyPtr H.claimPre.mktOwn, ?_⟩
+   rw [bind_ok_iff]
+diff --git a/Percolator/Verify/AbstractRewardOpenWitnessStartInst.lean b/Percolator/Verify/AbstractRewardOpenWitnessStartInst.lean
+index 08c0c49be938404d8c79cd89b43c425f229a354f..39a056e57902b13ea2f53e3730efe9adeeb4f6d9 100644
+--- a/Percolator/Verify/AbstractRewardOpenWitnessStartInst.lean
++++ b/Percolator/Verify/AbstractRewardOpenWitnessStartInst.lean
+@@ -200,6 +200,11 @@ theorem wStart_pre :
+         rw [wDb1_ep]
+         rfl
+       epLen := hLen1
++      epFunded := by
++        rw [wS0_readU64, (wSlot_info (j := 1) (by decide)).2.2.2.2.2.1]
++        change (wDb1.acctOrEmpty wEpKey).lamports ≠ 0
++        rw [wDb1_ep]
++        decide
+       epMagic0 := wSlot_fU32 (j := 1) (by decide) hD1 0 (by decide) 0 (by decide)
+       cfgAct0 := wSlot_fU64 (j := 0) (by decide) hD0 RewOff.activeQuote (by decide) 0 (by decide)
+       cfgProg := (wSlot_key (j := 9) (by decide)).trans
+diff --git a/Percolator/Verify/AbstractRewardOpenWitnessStartPre.lean b/Percolator/Verify/AbstractRewardOpenWitnessStartPre.lean
+index af07e5c63df42eb9dc7215b7960185f97959cb84..f0c6032fb07b0dae6d7bdbfbde57500a8c4b7171 100644
+--- a/Percolator/Verify/AbstractRewardOpenWitnessStartPre.lean
++++ b/Percolator/Verify/AbstractRewardOpenWitnessStartPre.lean
+@@ -222,6 +222,7 @@ structure StartLinkedPre (s : SvmState)
+   cfgMagic : s.readU32 (cfg.dataPtr + RewOff.magic) = MAGIC_REWARD
+   epOwn : accOwner s ep = readPubkey s progId
+   epLen : s.readU64 (ep + ABI.accDataLenOffset) = EpochOff.size
++  epFunded : s.readU64 (ep + ABI.accLamportsOffset) ≠ 0
+   epMagic0 : s.readU32 (ep.dataPtr + 0) = 0
+   cfgAct0 : s.readU64 (cfg.dataPtr + RewOff.activeQuote) = 0
+   cfgProg : accKey s prog = readPubkey s (cfg.dataPtr + RewOff.percProg)
+diff --git a/Percolator/Verify/AbstractSameSlotPoolVaultInitSplit.lean b/Percolator/Verify/AbstractSameSlotPoolVaultInitSplit.lean
+index 9a85b5eb9f6e813e6bccf81f722dfe74e354ada2..2bb8604f18c668688358aff5a8d9a52e1f5a5551 100644
+--- a/Percolator/Verify/AbstractSameSlotPoolVaultInitSplit.lean
++++ b/Percolator/Verify/AbstractSameSlotPoolVaultInitSplit.lean
+@@ -58,7 +58,7 @@ theorem init_split {input : Ptr} {s t : SvmState} (run : handleInitVault input s
+     simpa only [initFill, bind_assoc] using run
+   obtain ⟨⟨⟩, u, fill, cpi⟩ := (bind_ok_iff ..).mp joined
+   exact ⟨vault, _payer, dex, vaultPfl, vaultAuthPda, vaultFeeTok, percProg, allowedMatcherProg,
+-    ix, progId, delay, u, hparse, hreq_4, by simpa only [u64_add_0] using hreq_5, hreq_6.1.2, fill, cpi⟩
++    ix, progId, delay, u, hparse, hreq_4, by simpa only [u64_add_0] using hreq_5, hreq_7.1.2, fill, cpi⟩
+ 
+ private theorem copy_frame (d src : Ptr) (i n : UInt64) (bound : n ≤ MAX_LEGS) (valid : SpanValid d 64) :
+     ∀ s t, copyPvMarketsLoop d src i n s = .ok () t →
+diff --git a/Percolator/Verify/AbstractToken2022Witness.lean b/Percolator/Verify/AbstractToken2022Witness.lean
+index 6abaeab585efaf566f8df77db76449eaf7f54ea6..4e44ca685de3cb396e4be4cbe1393de0e956308f 100644
+--- a/Percolator/Verify/AbstractToken2022Witness.lean
++++ b/Percolator/Verify/AbstractToken2022Witness.lean
+@@ -50,7 +50,7 @@ def genesis : Chain := commitTx chain metas [payerKey] genesisPost
+ def portfolioKey : Pubkey := ⟨99, 0, 0, 0⟩
+ def freezeKey : Pubkey := ⟨44, 0, 0, 0⟩
+ def portfolioAccount : ChainAcct :=
+-  { key := portfolioKey, owner := concreteTypedWorld.progId, lamports := 0,
++  { key := portfolioKey, owner := concreteTypedWorld.progId, lamports := 1,
+     data := ⟨Array.replicate portfolioLayout.totalSize.toNat 0⟩ }
+ def prepared : Chain := replaceAccount genesis portfolioAccount
+ def thawed : Chain := replaceAccount prepared
+@@ -134,6 +134,7 @@ private theorem portfolio_bounds : AgaveTxBounds thawed portfolioMetas [freezeKe
+ private theorem initPortfolio_exists {c metas signers ix pid hCpi} (b : TxSlotBundle c metas signers ix pid 3)
+     (nd : ∀ i, b.nonDup i = true) (dex : IsDexAcct pid (b.acct 0)) (owner : (b.acct 1).owner = pid)
+     (size : (b.acct 1).data.size = PflOff.size.toNat) (magic : byteArrayReadU32 (b.acct 1).data 0 = 0)
++    (funded : (b.acct 1).lamports ≠ 0)
+     (writable : metaIsWritable metas (b.key 1) = true) (signer : b.key 2 ∈ signers) :
+     ∃ t, Core.SimpleOps.handleInitPortfolio ACC_MEM_LO (b.sPreCpi hCpi) = .ok () t := by
+   let s := b.sPreCpi hCpi
+@@ -155,6 +156,13 @@ private theorem initPortfolio_exists {c metas signers ix pid hCpi} (b : TxSlotBu
+       simp only [s, b.sPreCpi_readU32 hCpi]
+       exact (by simpa only [UInt64.add_zero, UInt64.toNat_zero, Fin.eta] using (facts i).readU32 0 sz :
+         b.sPre.readU32 (AccountView.dataPtr (b.slotPtr i.val)) = byteArrayReadU32 (b.acct i).data 0).trans hm)).run
++  have lamRun : AccountView.lamports (b.slotPtr 1) s = .ok (b.acct 1).lamports s := by
++    rw [← (facts 1).lamports]
++    rfl
++  have fundRun : SolanaM.require ((b.acct 1).lamports != 0) Err.accountNotRentExempt s = .ok () s := by
++    unfold SolanaM.require
++    rw [bne_iff_ne.mpr funded]
++    rfl
+   obtain ⟨⟨⟩, t0, zero, _⟩ := (ExecAuto.exec_zeroWords (b.dataPtr 1) 0 (PflOff.size >>> 3) s (by
+     have fit := (facts 1).fits
+     change (b.slotPtr 1).toNat + 88 + (b.acct 1).data.size + ABI.maxPermittedDataIncrease.toNat < 2 ^ 64 at fit
+@@ -178,7 +186,8 @@ private theorem initPortfolio_exists {c metas signers ix pid hCpi} (b : TxSlotBu
+       (bind_ok_iff ..).mpr ⟨(), s,
+         (bind_ok_iff ..).mpr ⟨(), s, (requireWritable_ok_iff ..).mpr ⟨(facts 1).writable.mpr writable, rfl⟩,
+           (bind_ok_iff ..).mpr ⟨(), s, ownRun 1 PflOff.size owner size,
+-            magicRun 1 (size ▸ by decide) 0 magic Err.accountAlreadyInitialized⟩⟩,
++            (bind_ok_iff ..).mpr ⟨(), s, magicRun 1 (size ▸ by decide) 0 magic Err.accountAlreadyInitialized,
++              (bind_ok_iff ..).mpr ⟨_, s, lamRun, fundRun⟩⟩⟩⟩,
+         (bind_ok_iff ..).mpr ⟨(), t0, zero, (bind_ok_iff ..).mpr ⟨(), _, rfl,
+           (bind_ok_iff ..).mpr ⟨(), _, rfl, rfl⟩⟩⟩⟩⟩⟩⟩
+ def portfolioResult : SvmStep Unit := Core.dispatch ACC_MEM_LO (serializeTxWithCpi thawed portfolioMetas [freezeKey]
+@@ -196,7 +205,7 @@ private theorem portfolio_executes : portfolioResult = .ok () portfolioPost := b
+   have pf : b.acct 1 = portfolioAccount := thawed_portfolio
+   obtain ⟨t, run⟩ := initPortfolio_exists (hCpi := token2022CpiHandler) b (fun _ => rfl) typed (pf ▸ rfl)
+     (pf ▸ by simp [portfolioAccount, ByteArray.size, Array.size_replicate, portfolioLayout_totalSize])
+-    (pf ▸ by decide +kernel) (by decide) (by decide)
++    (pf ▸ by decide +kernel) (pf ▸ by decide) (by decide) (by decide)
+   exact @result_state_run portfolioResult initial
+     ⟨t, (dispatch_op IxOp.initPortfolio portfolio_bounds (by decide) (by decide)).trans run⟩
+ private theorem portfolio_present :
+diff --git a/Percolator/Verify/AbstractTokenOwnerPinReward.lean b/Percolator/Verify/AbstractTokenOwnerPinReward.lean
+index 90fb4feb2b14192cd4351bead416e6b72491dcd8..9a532b2b36057d97f9eaecc273fd54c726c2c1a8 100644
+--- a/Percolator/Verify/AbstractTokenOwnerPinReward.lean
++++ b/Percolator/Verify/AbstractTokenOwnerPinReward.lean
+@@ -129,7 +129,7 @@ theorem reward_init_ownerPin {input : Ptr} {s t : SvmState}
+   exact ⟨n, cfg, mktAdmin, percProg, dex, mkt, rewAuthPda, quoteMint, quoteVault, quoteTokProg,
+     targetMint, targetEscrow, targetTokProg, ix, progId, hparse, hcursor, hcursor_1, hcursor_2, hcursor_3,
+     hcursor_4, hcursor_5, hcursor_6, hcursor_7, hcursor_8, hcursor_9, hcursor_10,
+-    ⟨hreq_8.symm, hreq_8.trans qvO.symm⟩, hreq_10.symm, hreq_10.trans tvO.symm⟩
++    ⟨hreq_9.symm, hreq_9.trans qvO.symm⟩, hreq_11.symm, hreq_11.trans tvO.symm⟩
+ 
+ def rewardInitTargets (input : Ptr) : SolanaM (AccountView × AccountView × AccountView) := do
+   let (_, cfg, _, _) ← parseIxOnly input
+diff --git a/Percolator/Verify/AbstractVaultCancelUnlockedGuard.lean b/Percolator/Verify/AbstractVaultCancelUnlockedGuard.lean
+index 9622d894c61a820681929fb75d4814dbb8bb25e3..5090f75846235e5be6006f99f2a98c85cb85c2ed 100644
+--- a/Percolator/Verify/AbstractVaultCancelUnlockedGuard.lean
++++ b/Percolator/Verify/AbstractVaultCancelUnlockedGuard.lean
+@@ -155,7 +155,7 @@ private def depTree : WordTree :=
+     ds[6]! 0 0 (pk 413) LeanSVM.Verify.splTokenProgId 82) ds[7]! 1 0 (pk 414) LeanSVM.Verify.splTokenProgId 165)
+     ds[8]! 0 0 LeanSVM.Verify.splTokenProgId (pk 404) 0) ds[9]! 0 0 (pk 409) (pk 404) 0
+   tPutList (tPutPub t (dix + 32) (pk 404)) [(d1 + PvRecOff.magic, MAGIC_PVREC.toUInt64),
+-    (d1 + PvRecOff.shares, 400), (ds[3]! + 152, 5000), (dix, 24),
++    (d1 + PvRecOff.shares, 400), (ds[1]! + 72, 1), (ds[3]! + 152, 5000), (dix, 24),
+     (dix + 8, (2 : UInt64) ||| ((1000 : UInt64) <<< 8)), (dix + 16, (1000 : UInt64) >>> 56)]
+ private def op8Tree (totSh pend cap lockMm : UInt64) : WordTree :=
+   let ix := op8Accs[4]! + slotStride AmmOff.size
+diff --git a/Percolator/Verify/AbstractVaultDepositCpi.lean b/Percolator/Verify/AbstractVaultDepositCpi.lean
+index 20ca25b58716b49098e702805658eeb66985e0d1..8c54156166781c677a10011ac7f8e164f504f421 100644
+--- a/Percolator/Verify/AbstractVaultDepositCpi.lean
++++ b/Percolator/Verify/AbstractVaultDepositCpi.lean
+@@ -71,7 +71,7 @@ def preHdr : SolanaM (UInt64 × UInt32) := do
+   let amount ← loadU64 17180008016 1
+   SolanaM.require (amount > 0) PErr.invalidParams
+   SolanaM.require (← pubkeyEq receipt.ownerPtr 17180008025) Err.illegalOwner
+-  SolanaM.require ((← AccountView.dataLen receipt) == PvRecOff.size) Err.invalidAccountData
++  SolanaM.require ((← AccountView.dataLen receipt) == PvRecOff.size) Err.invalidAccountData; SolanaM.require ((← AccountView.lamports receipt) != 0) Err.accountNotRentExempt
+   pure (amount, ← loadU32 receipt.dataPtr PvRecOff.magic)
+ 
+ theorem preHdr_ok : preHdr s0 = .ok (1000, MAGIC_PVREC) s0 := by
+diff --git a/Percolator/Verify/TypedAuthenticModuleDepositStage.lean b/Percolator/Verify/TypedAuthenticModuleDepositStage.lean
+index 55c93e35bd02314f4473010e7b821c5203d40d5b..2144d9f1b189b17f06cbf9ba23b79fb03715bc52 100644
+--- a/Percolator/Verify/TypedAuthenticModuleDepositStage.lean
++++ b/Percolator/Verify/TypedAuthenticModuleDepositStage.lean
+@@ -82,7 +82,7 @@ def depPreInit (kind : UInt8) (input : Ptr) :
+   SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) PErr.invalidStatus
+   let nav ← depositNav kind mData
+   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) progId) Err.illegalOwner
+-  SolanaM.require ((← AccountView.dataLen receipt) == InsRecOff.size) Err.invalidAccountData
++  SolanaM.require ((← AccountView.dataLen receipt) == InsRecOff.size) Err.invalidAccountData; SolanaM.require ((← AccountView.lamports receipt) != 0) Err.accountNotRentExempt
+   let totSh ← loadU64 pData InsPoolOff.totalShares
+   let (minted, newTotSh) ←
+     if totSh == 0 then do
+diff --git a/Percolator/Verify/TypedAuthenticPoolWitnessPre.lean b/Percolator/Verify/TypedAuthenticPoolWitnessPre.lean
+index aec7f0f8ac57f61e37a99195366ed0caa8e8db0d..6fee42a1432478ea8a49220a68685f11c467ef63 100644
+--- a/Percolator/Verify/TypedAuthenticPoolWitnessPre.lean
++++ b/Percolator/Verify/TypedAuthenticPoolWitnessPre.lean
+@@ -121,6 +121,7 @@ private theorem depPreInit_ok_gen {s : SvmState} {p0 p1 p2 p3 p4 p5 p6 p7 p8 p9
+     (hNav : depositNav 0 (dataPtr p4) s = .ok 500 s)
+     (hPkRO : pubkeyEq (ownerPtr p1) prP s = .ok true s)
+     (hRDl : s.readU64 (p1 + ABI.accDataLenOffset) = 136)
++    (hRLm : s.readU64 (p1 + ABI.accLamportsOffset) = 1000)
+     (hTot : s.readU64 (dataPtr p0 + InsPoolOff.totalShares) = 500) :
+     depPreInit 0 ACC_MEM_LO s =
+       .ok (⟨10, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, { ptr := ixP, len := 9 }, prP⟩,
+@@ -139,7 +140,7 @@ private theorem depPreInit_ok_gen {s : SvmState} {p0 p1 p2 p3 p4 p5 p6 p7 p8 p9
+     hN0, hN1, hN2, hN3, hN4, hN5, hN6, hN7, hN8, hN9,
+     hW0, hW1, hS2, hW3, hW4, hW5, hW7, hPool, hTok,
+     loadU64, rawLoadU64, hAmt, hPkC, hPkD, hPkM, hPkQ, hPkMO,
+-    AccountView.dataLen, hMDl, loadU32, rawLoadU32, hMMg, hMId,
++    AccountView.dataLen, AccountView.lamports, hRLm, show ((1000 : UInt64) != 0) = true from rfl, hMDl, loadU32, rawLoadU32, hMMg, hMId,
+     loadU8, rawLoadU8, hMSt, hNav, hPkRO, hRDl, hTot, hMd, hAdd, Pure.pure, SolanaM.pure]
+ 
+ theorem wit_depPreInit_ok :
+@@ -210,6 +211,7 @@ theorem wit_depPreInit_ok :
+     hNav (flat_pkEq (flat_rdPk (ownerPtr (witA 1)) witModId (by decide))
+       (flat_rdPk witProgPtr witModId (by decide)))
+     (flat_rdU64 (witA 1 + ABI.accDataLenOffset) 136 (by decide))
++    (flat_rdU64 (witA 1 + ABI.accLamportsOffset) 1000 (by decide))
+     (flat_rdU64 (dataPtr (witA 0) + InsPoolOff.totalShares) 500 (by decide))
+ 
+ theorem wit_depInitReceipt_ok :
+diff --git a/Percolator/Verify/TypedBufferMintExact.lean b/Percolator/Verify/TypedBufferMintExact.lean
+index 0b07b8ee1c58d48c1bd51685dca3dd28b40bc305..318866cdda6ada80f99394815b667fc29026fc74 100644
+--- a/Percolator/Verify/TypedBufferMintExact.lean
++++ b/Percolator/Verify/TypedBufferMintExact.lean
+@@ -244,7 +244,7 @@ theorem compiled_bufferDeposit_pricing_and_cpi {input : Ptr} {s s' : SvmState}
+   rw [← mintTail] at hK
+   dsimp only at hK
+   svm_symexec hK
+-  obtain ⟨hPrice, hst2, hcp2, hFr2⟩ := buffer_price_dispatch room8 (UInt64.le_iff_toNat_le.mp hreq_23)
++  obtain ⟨hPrice, hst2, hcp2, hFr2⟩ := buffer_price_dispatch room8 (UInt64.le_iff_toNat_le.mp hreq_24)
+     (by simpa only [bind_assoc] using hPr)
+   have hIx9 : 9 ≤ ix.len.toNat := hreq.2.elim (fun h9 => h9 ▸ by decide)
+     (fun h17 => Nat.le_trans (by decide) (UInt64.le_iff_toNat_le.mp h17))
+diff --git a/Percolator/Verify/TypedCertifiedCore.lean b/Percolator/Verify/TypedCertifiedCore.lean
+index cad51c87d72f9256ea90e1e8a06cd3ef5ebd127a..b7514a03b1c69934fd20bd3d87414c4f09fe9bbb 100644
+--- a/Percolator/Verify/TypedCertifiedCore.lean
++++ b/Percolator/Verify/TypedCertifiedCore.lean
+@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.Verify.TypedCertifiedElfBridge
+ open Percolator.Verify.TypedChainComposition Percolator.Verify.TypedToken2022Guard
+-def expectedElfSize : Nat := 114360
++def expectedElfSize : Nat := 114528
+ def expectedSha256Hex : String :=
+-  "4458ccbe3888d4b69f3735aa85ff8b90bd0f18ec7c37a161d80bf17cde29d52b"
++  "fd9db8c63d8214c68efbeb9ab075af6703a406ba996c17badff74a5b386b9516"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     Percolator.Core.entrypoint input s = (0, post) ↔
+       Percolator.Core.dispatch input s = .ok () post :=
+diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
+index a29ccc0f6fa2d9c1c96298c3395463e52f445345..b333a2e26625ba97e270632a9b94c98b3b15d0df 100644
+--- a/Percolator/Verify/TypedCertifiedIndex.lean
++++ b/Percolator/Verify/TypedCertifiedIndex.lean
+@@ -75,14 +75,14 @@ def CertifiedTarget.entry : CertifiedTarget → String
+ 
+ /-- Pinned ELF byte size (`expectedElfSize`) for each certified target. -/
+ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+-  | .core => 114360
+-  | .percolatorVault => 63288
+-  | .insuranceModule => 28056
+-  | .rewardModule => 38280
++  | .core => 114528
++  | .percolatorVault => 63456
++  | .insuranceModule => 28112
++  | .rewardModule => 38448
+   | .governanceModule => 24912
+   | .incentivesModule => 38760
+-  | .oracleAdapter => 25448
+-  | .oracleAmmMatcher => 35472
++  | .oracleAdapter => 25632
++  | .oracleAmmMatcher => 35600
+   | .ewmaOracle => 27008
+   | .matcher => 12256
+   | .limitMatcher => 20168
+@@ -90,14 +90,14 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
+ 
+ /-- Pinned lowercase FIPS 180-4 SHA-256 hex digest (`expectedSha256Hex`) for each target. -/
+ def CertifiedTarget.expectedDigest : CertifiedTarget → String
+-  | .core => "4458ccbe3888d4b69f3735aa85ff8b90bd0f18ec7c37a161d80bf17cde29d52b"
+-  | .percolatorVault => "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
+-  | .insuranceModule => "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164"
+-  | .rewardModule => "3ca1aa91110c7b2dd7bbaa2d0a4308213eeb59b08ce7e378085be9f376612ce8"
++  | .core => "fd9db8c63d8214c68efbeb9ab075af6703a406ba996c17badff74a5b386b9516"
++  | .percolatorVault => "84040ad304aa09b585628d507ac0ec3d2c738322bc623a08c9c3c3589cf0fd00"
++  | .insuranceModule => "44cb24e7cdbf745e4bbe122c37ececf4c3fe41ad632b106c4b6af5bb799750b9"
++  | .rewardModule => "02d536f010946e5459e013f019c017ce9d6feeedc5c049d375aa5068fee8ddb2"
+   | .governanceModule => "3fafe1206ad823152c1b6c02e26ac04c38ac6281ef17f78a57b72397faa3fe9b"
+   | .incentivesModule => "36c38222afeb5c38f306da7b2a212e22a8621beafdab2c2583535d5f9a721cbe"
+-  | .oracleAdapter => "daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba"
+-  | .oracleAmmMatcher => "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc"
++  | .oracleAdapter => "1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8"
++  | .oracleAmmMatcher => "406f95eeba75e8d5ec4a7a3119bb371cd283a510f203c31570a796db69e23ce6"
+   | .ewmaOracle => "11bcb45e44836b54aeb7c9ddb47ee4d000dfdfd3f1e0450f1dfadce233a64f5e"
+   | .matcher => "54e478a0a3c63238912ce51a9230a515c4d947a391a7354afe4b3e6d4afe994f"
+   | .limitMatcher => "43c5788f1d111a35d805523121f6d19ee5a834932f91640a85447cb4e2ed5b76"
+diff --git a/Percolator/Verify/TypedCertifiedInsuranceModule.lean b/Percolator/Verify/TypedCertifiedInsuranceModule.lean
+index 193d855c351319b684efcf32cfaec0087cf9b4aa..828e3efac268f6d971b797b1780e8d085297479d 100644
+--- a/Percolator/Verify/TypedCertifiedInsuranceModule.lean
++++ b/Percolator/Verify/TypedCertifiedInsuranceModule.lean
+@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.InsuranceModule Percolator.Verify.TypedCertifiedElfBridge
+ open Percolator.Verify.TypedInsWithdrawExists Percolator.Verify.TypedInsWithdrawPayment
+-def expectedElfSize : Nat := 28056
++def expectedElfSize : Nat := 28112
+ def expectedSha256Hex : String :=
+-  "6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164"
++  "44cb24e7cdbf745e4bbe122c37ececf4c3fe41ad632b106c4b6af5bb799750b9"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     InsuranceModule.entrypoint input s = (0, post) ↔
+       InsuranceModule.dispatch input s = .ok () post :=
+diff --git a/Percolator/Verify/TypedCertifiedOracleAdapter.lean b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
+index 7fb02b267276852e70297f2ef21e3db60237e7a9..15153a2bd724db2166913897bbe5744e76347a13 100644
+--- a/Percolator/Verify/TypedCertifiedOracleAdapter.lean
++++ b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
+@@ -15,9 +15,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.OracleAdapter
+ open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAdapterSpecs
+-def expectedElfSize : Nat := 25448
++def expectedElfSize : Nat := 25632
+ def expectedSha256Hex : String :=
+-  "daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba"
++  "1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     OracleAdapter.entrypoint input s = (0, post) ↔ OracleAdapter.dispatch input s = .ok () post :=
+   runEntry_ok_iff
+diff --git a/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean b/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean
+index a91f35e712eb1e9c3bff0dae0a7cefda82968557..03d5685a79231d2952455e577726af1ab7a20b46 100644
+--- a/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean
++++ b/Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean
+@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.OracleAdapter Percolator.OracleAmmMatcher
+ open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAmmSpecs
+-def expectedElfSize : Nat := 35472
++def expectedElfSize : Nat := 35600
+ def expectedSha256Hex : String :=
+-  "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc"
++  "406f95eeba75e8d5ec4a7a3119bb371cd283a510f203c31570a796db69e23ce6"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     OracleAmmMatcher.entrypoint input s = (0, post) ↔
+       OracleAmmMatcher.dispatch input s = .ok () post :=
+@@ -90,8 +90,8 @@ private theorem init_parsed_authority {input : Ptr} {s post : SvmState}
+   exact ⟨n, ctx, lpPflAcc, percProg, ix, progId, hparse, hcursor, hcursor_1,
+     by simp [AccountView.isSigner, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_2],
+     by simp [AccountView.isWritable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_3],
+-    ⟨nz, hNz, by simpa using hreq_7⟩,
+-    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_8]⟩
++    ⟨nz, hNz, by simpa using hreq_8⟩,
++    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_9]⟩
+ 
+ /-- Headline certified-ELF dispatcher authorization theorem for `OracleAmmMatcher.entrypoint`. -/
+ theorem certified_oracleAmm_config_requires_authority
+diff --git a/Percolator/Verify/TypedCertifiedPercolatorVault.lean b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
+index b8c0c0a685a1409fe1d2ab05ed7bffbfbe2ba593..d3d7fcee0f82fd33b506da45f50b9dec57ab6aba 100644
+--- a/Percolator/Verify/TypedCertifiedPercolatorVault.lean
++++ b/Percolator/Verify/TypedCertifiedPercolatorVault.lean
+@@ -18,9 +18,9 @@ open Percolator Percolator.PercolatorVault Percolator.Verify.TypedCertifiedElfBr
+ open Percolator.Verify.TypedVaultWithdrawFull Percolator.Verify.TypedVaultWithdrawFinal
+ open Percolator.Verify.TypedVaultWithdrawExists Percolator.Verify.TypedVaultWithdrawCpi
+ open Percolator.Verify.TypedReduceOnlyForward Percolator.Verify.TypedReduceOnlyForwardStep
+-def expectedElfSize : Nat := 63288
++def expectedElfSize : Nat := 63456
+ def expectedSha256Hex : String :=
+-  "593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066"
++  "84040ad304aa09b585628d507ac0ec3d2c738322bc623a08c9c3c3589cf0fd00"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     PercolatorVault.entrypoint input s = (0, post) ↔
+       PercolatorVault.dispatch input s = .ok () post :=
+diff --git a/Percolator/Verify/TypedCertifiedRewardModule.lean b/Percolator/Verify/TypedCertifiedRewardModule.lean
+index dc772444e38ebf03ac7b2d353572976bcf14efa8..92faafcf5fd9f84926d3ca838a3f57af9174abee 100644
+--- a/Percolator/Verify/TypedCertifiedRewardModule.lean
++++ b/Percolator/Verify/TypedCertifiedRewardModule.lean
+@@ -16,9 +16,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
+ open LeanSVM.Compiler.CertifiedAdmissibility LeanSVM.Compiler.CertificateSHA256
+ open Percolator Percolator.RewardModule Percolator.Verify.TypedCertifiedElfBridge
+ open Percolator.Verify.TypedRewardClaimTail Percolator.Verify.TypedRewardClaimExists
+-def expectedElfSize : Nat := 38280
++def expectedElfSize : Nat := 38448
+ def expectedSha256Hex : String :=
+-  "3ca1aa91110c7b2dd7bbaa2d0a4308213eeb59b08ce7e378085be9f376612ce8"
++  "02d536f010946e5459e013f019c017ce9d6feeedc5c049d375aa5068fee8ddb2"
+ theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
+     RewardModule.entrypoint input s = (0, post) ↔ RewardModule.dispatch input s = .ok () post :=
+   runEntry_ok_iff
+diff --git a/Percolator/Verify/TypedCompanionFixes.lean b/Percolator/Verify/TypedCompanionFixes.lean
+index 34ecae0e029e67046cba5151ece76db6ab4fb1a0..1f8f9c8b19ba497e155868492c9de9c57ac2f5f5 100644
+--- a/Percolator/Verify/TypedCompanionFixes.lean
++++ b/Percolator/Verify/TypedCompanionFixes.lean
+@@ -308,7 +308,7 @@ theorem percolatorVault_initVault_enforces_minDeposit_le_depositCap {input : Ptr
+   all_goals
+     refine ⟨vault, _payer, dex, vaultPfl, vaultAuthPda, vaultFeeTok, percProg, allowedMatcherProg, ix, progId,
+       hparse, ?_⟩
+-    rcases hreq_7.2 with hCap | hLe
++    rcases hreq_8.2 with hCap | hLe
+     · exact Or.inl hCap
+     · exact Or.inr hLe
+ /-- Issue #98 Item 5a: `DepositVault` requires `ix.len = 9 ∨ 17 ≤ ix.len.toNat`. -/
+diff --git a/Percolator/Verify/TypedCoreExactRules.lean b/Percolator/Verify/TypedCoreExactRules.lean
+index 2e9d5708d7b47c6e5d0022120ee8fdabbf6c7e94..2805ad29d867b8c4cb000626a459b8737564a2ab 100644
+--- a/Percolator/Verify/TypedCoreExactRules.lean
++++ b/Percolator/Verify/TypedCoreExactRules.lean
+@@ -303,10 +303,10 @@ theorem handleCreateMarket_birth_rules (input : Ptr) (s s' : SvmState)
+   rw [tailRead, readMarket]
+   have hB10000 : BPS_DEN.toNat = 10000 := rfl
+   simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt16.toNat_toUInt64, UInt64.reduceToNat, hB10000]
+-    at hreq_1 hreq_2 hreq_3 hreq_4 hreq_5 hreq_6 hreq_7 hreq_8
++    at hreq_2 hreq_3 hreq_4 hreq_5 hreq_6 hreq_7 hreq_8 hreq_9
+   have hk5 := k5_toNat (s.readU64 (ix.ptr + 41)) (by omega)
+   have hlq := liq_toNat (s.readU64 (ix.ptr + 41)) (s.readU64 (ix.ptr + 25)) (by omega) (by omega)
+-  rw [MathAuto.toNat_add_eq hadd, MathAuto.toNat_add_eq hadd_1, hk5, hlq] at hreq_7
++  rw [MathAuto.toNat_add_eq hadd, MathAuto.toNat_add_eq hadd_1, hk5, hlq] at hreq_8
+   have hTrade : 0 < (s.readU64 (ix.ptr + 33)).toNat → 113 ≤ ix.len.toNat := fun hpos => by
+     simpa [UInt64.le_iff_toNat_le] using (require_ok_iff ..).mp (hTr (UInt64.lt_iff_toNat_lt.mpr hpos)).1
+   dsimp only [BirthRules]
+diff --git a/Percolator/Verify/TypedGenesisReachable.lean b/Percolator/Verify/TypedGenesisReachable.lean
+index 63e166b8fc2d5056f39f63c7ec7fa3e1fed42da4..0b1235101cc987bad5ae16f3e6010503991a8657 100644
+--- a/Percolator/Verify/TypedGenesisReachable.lean
++++ b/Percolator/Verify/TypedGenesisReachable.lean
+@@ -237,7 +237,7 @@ theorem genesis_initDex_establishes_globalInv (w : TypedWorld) {c0 c1 : Chain}
+   obtain ⟨_, _, hRun⟩ := bind_pureM_ok (PureM.isSigner _) hRun
+   replace hRun := (SvmPeel.bind_require_ok hRun).2
+   obtain ⟨_, hFD, hRun⟩ := bind_pureM_ok (PureM.bind (PureM.requireWritable _) fun _ =>
+-    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => TypedSimpleWire.pureUninitCM _ _) hRun
++    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => PureM.bind (TypedSimpleWire.pureUninitCM _ _) fun _ => PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) hRun
+   obtain ⟨-, hWrtD, oldD, hd, hDOwn, sd, -, vd⟩ := TypedSimpleWire.fresh_slot b.tx (nd 0) (by decide)
+     (pre_ok (TypedSimpleWire.cpiFree_checkFresh _ _ _) hFD)
+   replace vd : SpanValid (AccountView.dataPtr (b.tx.slotPtr 0)) Dex.size := vd
+@@ -782,7 +782,7 @@ theorem genesis_initDex_token2022_establishes_globalInv (w : TypedWorld) {c0 c1
+   obtain ⟨_, _, hRun⟩ := bind_pureM_ok (PureM.isSigner _) hRun
+   replace hRun := (SvmPeel.bind_require_ok hRun).2
+   obtain ⟨_, hFD, hRun⟩ := bind_pureM_ok (PureM.bind (PureM.requireWritable _) fun _ =>
+-    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => TypedSimpleWire.pureUninitCM _ _) hRun
++    PureM.bind (TypedSimpleWire.pureOwnedCM _ _ _) fun _ => PureM.bind (TypedSimpleWire.pureUninitCM _ _) fun _ => PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) hRun
+   obtain ⟨-, hWrtD, oldD, hd, hDOwn, sd, -, vd⟩ := TypedSimpleWire.fresh_slot b.tx (nd 0) (by decide)
+     (pre_ok (TypedSimpleWire.cpiFree_checkFresh _ _ _) hFD)
+   replace vd : SpanValid (AccountView.dataPtr (b.tx.slotPtr 0)) Dex.size := vd
+diff --git a/Percolator/Verify/TypedInsuranceSpecs.lean b/Percolator/Verify/TypedInsuranceSpecs.lean
+index 002d39ce431b660f56d266a67b8424b4f4bc715c..68e34992b23aa89e8a0a5043c4da02914b9d298e 100644
+--- a/Percolator/Verify/TypedInsuranceSpecs.lean
++++ b/Percolator/Verify/TypedInsuranceSpecs.lean
+@@ -893,7 +893,7 @@ private theorem depositK_run {k : UInt8} {input : Ptr} {s s' : SvmState} (hSp :
+         afterMint (minted, newTotal) u = .ok () s' := by
+     have room := hSt1.room_after (need := 8) hSp
+     svm_symexec +split h
+-    · have ha := UInt64.lt_iff_toNat_lt.mp hreq_23
++    · have ha := UInt64.lt_iff_toNat_lt.mp hreq_24
+       have hm := u64_sub_toNat_noWrap (Nat.le_of_lt ha)
+       refine ⟨_, _, s1, StackStep.refl _ _, ⟨rfl, rfl⟩, SymExec.SymFrame.refl _ _,
+         Or.inl ⟨congrArg UInt64.toNat hc, ha, hm, u64_add_toNat_noWrap hadd, ?_⟩,
+@@ -905,7 +905,7 @@ private theorem depositK_run {k : UInt8} {input : Ptr} {s s' : SvmState} (hSp :
+       exact ⟨_, _, s1₁, step, ⟨(mulDiv64_preservesMeta _ _ _ _ _ _ hmulDiv).2.2.2.2.2.2.2,
+         LinkPres.mulDiv _ _ _ _ _ _ hmulDiv⟩,
+         SymExec.SymFrame.of_mulDiv64 room.1 hmulDiv,
+-        Or.inr ⟨Nat.pos_of_ne_zero fun hz => hc (UInt64.toNat_inj.mp hz), hn, UInt64.lt_iff_toNat_lt.mp hreq_24, hm,
++        Or.inr ⟨Nat.pos_of_ne_zero fun hz => hc (UInt64.toNat_inj.mp hz), hn, UInt64.lt_iff_toNat_lt.mp hreq_25, hm,
+           u64_add_toNat_noWrap hadd⟩, (u64_add_toNat_noWrap hadd).symm ▸ Nat.le_add_right _ _, h⟩
+   rw [← mintTail] at h
+   svm_symexec h
+@@ -916,8 +916,8 @@ private theorem depositK_run {k : UInt8} {input : Ptr} {s s' : SvmState} (hSp :
+     (fun h17 => Nat.le_trans (by decide) (UInt64.le_iff_toNat_le.mp h17))
+   have hMinFloor : 17 ≤ ix.len.toNat → (s.readU64 (ix.ptr + 9)).toNat ≤ minted.toNat := by
+     intro hLen
+-    rw [ite_eq_left (UInt64.le_iff_toNat_le.mpr (show (17 : UInt64).toNat ≤ _ from hLen))] at hreq_23
+-    exact UInt64.le_iff_toNat_le.mp hreq_23
++    rw [ite_eq_left (UInt64.le_iff_toNat_le.mpr (show (17 : UInt64).toNat ≤ _ from hLen))] at hreq_24
++    exact UInt64.le_iff_toNat_le.mp hreq_24
+   refine ⟨n, pool, receipt, owner, dex, mkt, srcTok, mint, vaultPda, tokProg, percProg, ix, progId, hparse,
+     UInt64.le_iff_toNat_le.mp hreq.1, hIx9, hcursor, hcursor_1, hcursor_2, hcursor_3, hcursor_4, hcursor_5,
+     hcursor_6, hcursor_7, hcursor_8, hreq_3, hreq_8, hreq_10, hreq_12, hreq_14, hreq_16, hreq_18, hreq_20,
+diff --git a/Percolator/Verify/TypedOracleAmmSpecs.lean b/Percolator/Verify/TypedOracleAmmSpecs.lean
+index 1100e35b3c2bc6b2723f528130bf5d3ca44ec159..4710928471686b1d5a3eb1e69e429410cf351c49 100644
+--- a/Percolator/Verify/TypedOracleAmmSpecs.lean
++++ b/Percolator/Verify/TypedOracleAmmSpecs.lean
+@@ -197,13 +197,13 @@ theorem oracleAmm_init_pins_lpPfl_and_authorities {input : Ptr} {s s' : SvmState
+   iterate 5 (obtain ⟨_, _, _, h⟩ := (bind_ok_iff ..).mp h)
+   obtain ⟨_, _, hCopyLp, h⟩ := (bind_ok_iff ..).mp h
+   obtain ⟨_, _, hCopyPerc, h⟩ := (bind_ok_iff ..).mp h
+-  have hlt := UInt64.lt_of_lt_of_le (by decide : (0 : UInt64) < 1) hreq_10.1.2
++  have hlt := UInt64.lt_of_lt_of_le (by decide : (0 : UInt64) < 1) hreq_11.1.2
+   refine ⟨ctx, lpPflAcc, percProg, progId, _, _, _, _, _, _, _, _, _, _, _, _, _,
+     by simp [AccountView.isSigner, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_2],
+-    ⟨nz, hNz, by simpa using hreq_7⟩,
+-    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_8],
+-    ⟨false, (pubkeyEq_ok_iff ..).mpr ⟨by simp [hreq_9], rfl⟩, rfl⟩,
+-    by simpa [Bool.and_eq_true] using hreq_10, by simpa [Bool.and_eq_true] using hreq_12,
++    ⟨nz, hNz, by simpa using hreq_8⟩,
++    by simp [AccountView.isExecutable, LoopAuto.map_ok_iff, rawLoadU8_ok_iff, hreq_9],
++    ⟨false, (pubkeyEq_ok_iff ..).mpr ⟨by simp [hreq_10], rfl⟩, rfl⟩,
++    by simpa [Bool.and_eq_true] using hreq_11, by simpa [Bool.and_eq_true] using hreq_13,
+     dataPtr ctx, rfl, ⟨sMag, (storeU32_ok_iff ..).mp hMagic ▸ readU32_writeU32_same ..⟩,
+     ⟨_, _, hCopyLp⟩, ⟨_, _, hCopyPerc⟩, ?_⟩
+   unfold initAmmMarketsLoop at h
+diff --git a/Percolator/Verify/TypedResolveDebtWitnessMidB.lean b/Percolator/Verify/TypedResolveDebtWitnessMidB.lean
+index 699ad7c439768ce0dfeb7019ff3d0768afea25fd..3dac60c0018a1ce53b8196ada08b24a034e339bf 100644
+--- a/Percolator/Verify/TypedResolveDebtWitnessMidB.lean
++++ b/Percolator/Verify/TypedResolveDebtWitnessMidB.lean
+@@ -49,7 +49,7 @@ theorem wSetup_to_c7 :
+     wBounds s4.db (by decide) (by decide) (by decide)
+   obtain ⟨t5, hDisp5, ⟨fL5, hfL5, hfL5O, hfL5S, hfL5H, hfL5L⟩, hCl5⟩ :=
+     op5_initPortfolio_constructive c4 wPid wDex wPflL wOwnerL d4 _ (by decide) hd4 hFL4
+-      hd4O rfl hd4S Array.size_replicate hd4M (zeros_u32_zero _) hB5
++      hd4O rfl hd4S Array.size_replicate hd4M (zeros_u32_zero _) (by decide) hB5
+   let c5 := commitTx c4 (initPflMetasOf wDex wPflL wOwnerL) [wOwnerL] t5
+   have hT5 := wStep_append hTr4 rfl rfl
+     (wLiveStep (o := .initPortfolio) hB5 (by decide) (by decide) (by decide) (fun h => by cases h) hDisp5)
+diff --git a/Percolator/Verify/TypedResolveDebtWitnessMidB1.lean b/Percolator/Verify/TypedResolveDebtWitnessMidB1.lean
+index b5edc65aa445cc441325df8bb87183730c4df130..900df481ba17b4bd10c0b01324ef50168ba29793 100644
+--- a/Percolator/Verify/TypedResolveDebtWitnessMidB1.lean
++++ b/Percolator/Verify/TypedResolveDebtWitnessMidB1.lean
+@@ -127,7 +127,7 @@ theorem wSetup_to_c4 :
+     decide
+   obtain ⟨t2, hDisp2, ⟨d2, m2, hd2, hm2, hd2O, hd2S, hm2O, hm2S, hd2R, hm2R⟩, hCl2⟩ :=
+     op2_createMarket_front_constructive c1 wPid wDex wMkt wMint wOracle d1 _
+-      (by decide) hd1 hM1 hd1O rfl hd1S Array.size_replicate hd1M (zeros_u32_zero _) hd1QM hRoom1
++      (by decide) hd1 hM1 hd1O rfl hd1S Array.size_replicate hd1M (zeros_u32_zero _) (by decide) hd1QM hRoom1
+       wCreateMktIx (by decide +kernel) (by decide +kernel) 1000 7200 6200 0 1000 10_000_000 100 1 5000 (by decide)
+       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+@@ -227,7 +227,7 @@ theorem wSetup_to_c4 :
+     wBounds hDb3 (by decide) (by decide) (by decide)
+   obtain ⟨t4, hDisp4, ⟨fW4, hfW4, hfW4O, hfW4S, hfW4H, hfW4L⟩, hCl4⟩ :=
+     op5_initPortfolio_constructive c3 wPid wDex wPflW wOwnerW d3 _ (by decide) hd3 hFW3
+-      hd3O rfl (hd3S.trans hd2S) Array.size_replicate hd3M (zeros_u32_zero _) hB4
++      hd3O rfl (hd3S.trans hd2S) Array.size_replicate hd3M (zeros_u32_zero _) (by decide) hB4
+   let c4 := commitTx c3 (initPflMetasOf wDex wPflW wOwnerW) [wOwnerW] t4
+   have hT4 := wStep_append hT3.1 rfl rfl
+     (wLiveStep (o := .initPortfolio) hB4 (by decide) (by decide) (by decide) (fun h => by cases h) hDisp4)
+diff --git a/Percolator/Verify/TypedResolveDebtWitnessMktPfl.lean b/Percolator/Verify/TypedResolveDebtWitnessMktPfl.lean
+index 754882264b0c3ad2a3adf931dd63b94e23c063b5..ee1c65d15c7650a3e9acbe83368c2243966eeef4 100644
+--- a/Percolator/Verify/TypedResolveDebtWitnessMktPfl.lean
++++ b/Percolator/Verify/TypedResolveDebtWitnessMktPfl.lean
+@@ -56,7 +56,7 @@ theorem op2_createMarket_front_constructive
+     (hd : c.accts dexKey = some d) (hm : c.accts mktKey = some m)
+     (downer : d.owner = pid) (mowner : m.owner = pid)
+     (dsize : d.data.size = Dex.size.toNat) (msize : m.data.size = Market.size.toNat)
+-    (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX) (fresh : byteArrayReadU32 m.data 0 = 0)
++    (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX) (fresh : byteArrayReadU32 m.data 0 = 0) (funded : m.lamports ≠ 0)
+     (quote : (Dex.readBytes d.data).quoteMint = mintKey)
+     (room : (Dex.readBytes d.data).nextMarketId.toNat + 1 < 2 ^ 64)
+     (ix : ByteArray) (isz : ix.size = 123) (op : byteArrayRead ix 0 = IxOp.createMarket)
+@@ -100,8 +100,8 @@ theorem op2_createMarket_front_constructive
+   have ms := Nat.le_of_eq msize.symm
+   have preD := Dex.readBytes_eq_read_pre b (nd 0) szLe
+   have omD := owned_magic b (i := ⟨0, by decide⟩) (nd _) hd downer dsize (by decide) dmagic (err := PErr.invalidMagic)
+-  have omM := owned_magic b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
+-    (err := Err.accountAlreadyInitialized)
++  have omM := owned_fresh_funded b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
++    funded
+   have hvd : SpanValid (b.dataPtr 0) Dex.size := by simpa [dsize] using (b.slot_spanValid (nd 0)).1
+   have hvm : SpanValid (b.dataPtr 1) Market.size := by simpa [msize] using (b.slot_spanValid (nd 1)).1
+   have hdm := b.lift_disj_data (i := 0) (j := 1) (by decide) (nd 0) (nd 1) szLe ms
+diff --git a/Percolator/Verify/TypedResolveDebtWitnessPfl.lean b/Percolator/Verify/TypedResolveDebtWitnessPfl.lean
+index 084e446a50e730d3da29f589bc664a2ff1143df3..478530598817ec8815616f9b7da01cfeac480276 100644
+--- a/Percolator/Verify/TypedResolveDebtWitnessPfl.lean
++++ b/Percolator/Verify/TypedResolveDebtWitnessPfl.lean
+@@ -30,7 +30,7 @@ theorem op5_initPortfolio_constructive (c : Chain) (pid dexKey pflKey ownerKey :
+     (downer : d.owner = pid) (fowner : f.owner = pid)
+     (dsize : d.data.size = Dex.size.toNat) (fsize : f.data.size = portfolioLayout.totalSize.toNat)
+     (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX)
+-    (fresh : byteArrayReadU32 f.data 0 = 0)
++    (fresh : byteArrayReadU32 f.data 0 = 0) (funded : f.lamports ≠ 0)
+     (bounds : AgaveTxBounds c (initPflMetasOf dexKey pflKey ownerKey) [ownerKey] initPflIxOf) :
+     let metas := initPflMetasOf dexKey pflKey ownerKey
+     ∃ t, Core.dispatch ACC_MEM_LO (serializeTx c metas [ownerKey] initPflIxOf pid) = .ok () t ∧
+@@ -62,8 +62,8 @@ theorem op5_initPortfolio_constructive (c : Chain) (pid dexKey pflKey ownerKey :
+     unfold Lifecycle.InitPortfolioAccs.unpack
+     exact bind_step h3 (bind_step hSig rfl)
+   have omD := owned_magic b (i := ⟨0, by decide⟩) (nd _) hd downer dsize (by decide) dmagic (err := PErr.invalidMagic)
+-  have omF := owned_magic b (i := ⟨1, by decide⟩) (nd _) hf fowner fsize (by decide) fresh
+-    (err := Err.accountAlreadyInitialized)
++  have omF := owned_fresh_funded b (i := ⟨1, by decide⟩) (nd _) hf fowner fsize (by decide) fresh
++    funded
+   have hPflSz : PflOff.size = portfolioLayout.totalSize := by decide
+   obtain ⟨⟨⟩, s1, zc, -, -⟩ := fwd_zeroWords (b.dataPtr 1) 0 (PflOff.size >>> 3) b.sPre (hPflSz ▸ hvf.2)
+   obtain ⟨w1, -, -, -, h8, h16, h32, h64, hKey⟩ :=
+diff --git a/Percolator/Verify/TypedRewardDbOp2Pre.lean b/Percolator/Verify/TypedRewardDbOp2Pre.lean
+index 5ad8d857f7a231354e582c2e51ba98ae4dcf5545..12e3b3517953f62df549fa112e71eff3b384d83e 100644
+--- a/Percolator/Verify/TypedRewardDbOp2Pre.lean
++++ b/Percolator/Verify/TypedRewardDbOp2Pre.lean
+@@ -276,19 +276,19 @@ theorem op2_pre {a e r : Pubkey} {L : RewardDbLayout} {c d : AccountDb}
+     have hSz2K : (dbData c (t.metas[2]'j2).key).size = 120 := k2 ▸ sz2
+     have hCfgEq : dbPubkey c r BidOff.cfg = L.cfgKey :=
+       (k2 ▸ z_slot_pk (off := BidOff.cfg) hb j2 nd2 (hSz2K.symm ▸ by decide)
+-        (by decide) hZMem).symm.trans (hreq_23.trans ((z_slot_key hb j0 nd0 hZMem).trans k0))
++        (by decide) hZMem).symm.trans (hreq_24.trans ((z_slot_key hb j0 nd0 hZMem).trans k0))
+     have hEpEq : dbPubkey c r BidOff.epochAcc = e :=
+       (k2 ▸ z_slot_pk (off := BidOff.epochAcc) hb j2 nd2 (hSz2K.symm ▸ by decide)
+-        (by decide) hZMem).symm.trans (hreq_24.trans ((z_slot_key hb j1 nd1 hZMem).trans k1))
++        (by decide) hZMem).symm.trans (hreq_25.trans ((z_slot_key hb j1 nd1 hZMem).trans k1))
+     have hIdEq : dbWord c r BidOff.epochId = dbWord c e EpochOff.epochId :=
+       (k2 ▸ z_slot_u64 (off := BidOff.epochId) hb j2 nd2 (hSz2K.symm ▸ by decide)
+-        hZMem).symm.trans (hreq_26.trans hEpIdZ)
++        hZMem).symm.trans (hreq_27.trans hEpIdZ)
+     have hAmtZ : z.readU64 ((V t c 2).dataPtr + BidOff.amount) = dbWord c r BidOff.amount :=
+       k2 ▸ z_slot_u64 (off := BidOff.amount) hb j2 nd2 (hSz2K.symm ▸ by decide) hZMem
+     exact ⟨z, hl, k0, k1, k2, k5, k7, k4ne5, hnd, sig3, w1, w2, sz0, sz1, sz2, own2, hZRoom,
+-      hZHand, hZPriv, fun x hx _ => hZMem x hx, Or.inr ⟨own2, hRcMgZ.symm.trans hreq_22, hCfgEq, hEpEq,
+-      hIdEq⟩, hreq_22, hreq_23.trans ((z_slot_key hb j0 nd0 hZMem).trans k0),
+-      hreq_24.trans ((z_slot_key hb j1 nd1 hZMem).trans k1), hreq_26.trans hEpIdZ,
++      hZHand, hZPriv, fun x hx _ => hZMem x hx, Or.inr ⟨own2, hRcMgZ.symm.trans hreq_23, hCfgEq, hEpEq,
++      hIdEq⟩, hreq_23, hreq_24.trans ((z_slot_key hb j0 nd0 hZMem).trans k0),
++      hreq_25.trans ((z_slot_key hb j1 nd1 hZMem).trans k1), hreq_27.trans hEpIdZ,
+       by rw [ite_eq_right hMgNe0, hAmtZ], ⟨_, hEpIdZ ▸ hg⟩⟩
+ 
+ end Percolator.Verify.TypedRewardDbOp2Pre
+diff --git a/Percolator/Verify/TypedShareLedgerIns.lean b/Percolator/Verify/TypedShareLedgerIns.lean
+index 3deb5e2c6f97a1984e36861f5623d636076faeb9..40ebfca92a7efc65741ce56fad38b07500e28f7e 100644
+--- a/Percolator/Verify/TypedShareLedgerIns.lean
++++ b/Percolator/Verify/TypedShareLedgerIns.lean
+@@ -388,7 +388,7 @@ theorem ins_deposit_split {input : Ptr} {s t : SvmState}
+       hreq_1, hreq_2, hreq_3, hreq_8, hreq_9, hreq_10⟩,
+     kind, minShares, nav, navState, minted, newTotal, priced, ?_⟩
+   refine mk_split4 peek minEq hreq_11 navRun hreq_21 hreq_22
+-    (by simpa only [bind_assoc] using priceRun) hreq_23 ?_
++    (by simpa only [bind_assoc] using priceRun) hreq_24 ?_
+   cases hc : priced.readU32 ((AccountView.dataPtr receipt) + InsRecOff.magic) == 0
+   · simp only [hc, Bool.false_eq_true, ite_false] at run ⊢
+     simpa only [bind_assoc, pure_bind] using run
+diff --git a/Percolator/Verify/TypedShareLedgerVault.lean b/Percolator/Verify/TypedShareLedgerVault.lean
+index 9ee41fa23dd4409950af142e162e2734e52240e3..f7c4f5e3f52bdf5b3b18c0d8476a1d07c30c2e60 100644
+--- a/Percolator/Verify/TypedShareLedgerVault.lean
++++ b/Percolator/Verify/TypedShareLedgerVault.lean
+@@ -2060,7 +2060,7 @@ private theorem vault_init_split {input : Ptr} {s t : SvmState}
+   obtain ⟨⟨⟩, u, fill, cpi⟩ := (bind_ok_iff ..).mp joined
+   exact ⟨vault, _payer, dex, vaultPfl, vaultAuthPda, vaultFeeTok, percProg, allowedMatcherProg,
+     ix, progId, delay, u, hparse, hreq_2, hreq_3, hreq_4, by simpa only [u64_add_0] using hreq_5,
+-    hreq_6.1.2, fill, cpi⟩
++    hreq_7.1.2, fill, cpi⟩
+ 
+ private theorem vault_copy_frame (d src : Ptr) (i n : UInt64) (bound : n ≤ MAX_LEGS)
+     (valid : SpanValid d 64) : ∀ s t,
+diff --git a/Percolator/Verify/TypedSimpleSpecs.lean b/Percolator/Verify/TypedSimpleSpecs.lean
+index 26ade6712288aca896c4b22bead0cfdb554a0f11..db42888f0486a45254c99da2f946ec9f538d34ed 100644
+--- a/Percolator/Verify/TypedSimpleSpecs.lean
++++ b/Percolator/Verify/TypedSimpleSpecs.lean
+@@ -27,13 +27,16 @@ theorem clock {s t : SvmState} {slot : UInt64} (hLo : 41 ≤ s.stackSp.toNat)
+ theorem freshChecked (b : TxSlotBundle c m sg ix p k) {i : Fin k} (nd : b.nonDup i = true) {hCpi : VerifyCpiHandler}
+     {size : UInt64} (min4 : 4 ≤ size.toNat) {err : UInt64} {t : SvmState} (h : (AccountView.requireWritable
+     (b.slotPtr i.val) >>= fun _ => checkOwned (b.slotPtr i.val) b.progIdPtr size >>= fun _ => checkUninitErr
+-    (b.slotPtr i.val) err) (b.sPreCpi hCpi) = .ok () t) : t = b.sPreCpi hCpi ∧ metaIsWritable m (b.key i) = true ∧
++    (b.slotPtr i.val) err >>= fun _ => AccountView.lamports (b.slotPtr i.val) >>= fun lam =>
++    SolanaM.require (lam != 0) Err.accountNotRentExempt) (b.sPreCpi hCpi) = .ok () t) : t = b.sPreCpi hCpi ∧ metaIsWritable m (b.key i) = true ∧
+     ∃ a, c.accts (b.key i) = some a ∧ a.owner = p ∧ a.data.size = size.toNat ∧ byteArrayReadU32 a.data 0 = 0 ∧
+       SpanValid (b.dataPtr i.val) size := by
+   obtain ⟨writable, h⟩ := bind_checkWritable_ok h
+   obtain ⟨⟨owner, len⟩, h⟩ := bind_checkOwned_ok h
+-  obtain rfl := pureM_checkUninitErr _ _ _ _ _ h
+-  have check := bind_checkUninitErr_ok (f := fun _ => pure ()) (r := ()) ((bind_ok_iff ..).mpr ⟨(), _, h, rfl⟩)
++  obtain ⟨⟨⟩, _, uninit, funded⟩ := (bind_ok_iff ..).mp h
++  obtain rfl := pureM_checkUninitErr _ _ _ _ _ uninit
++  obtain rfl := (PureM.bind (PureM.lamports _) fun _ => PureM.require _ _) _ _ _ funded
++  have check := bind_checkUninitErr_ok (f := fun _ => pure ()) (r := ()) ((bind_ok_iff ..).mpr ⟨(), _, uninit, rfl⟩)
+   obtain ⟨a, ha, ho, hs, hm, hv⟩ := b.unpack_owned_magic_slot_of_agree (s := b.sPreCpi hCpi) nd min4
+     (fun _ _ => rfl) (owner.trans b.lift_progId) len check.1
+   exact ⟨rfl, (ConstructiveChainAuto.slotFacts b i.isLt nd).writable.mp writable, a, ha, ho, hs, hm, hv⟩
+diff --git a/Percolator/Verify/TypedSimpleWire.lean b/Percolator/Verify/TypedSimpleWire.lean
+index e35945fac20da07fd9c1d7b0efee56ff93d7deea..dddd2a375ad4d45e18509807a8d050a3d39e79fc 100644
+--- a/Percolator/Verify/TypedSimpleWire.lean
++++ b/Percolator/Verify/TypedSimpleWire.lean
+@@ -341,7 +341,7 @@ theorem pureOwnedCM (a : AccountView) (p n : UInt64) : PureM (checkOwned a p n)
+ theorem fresh_slot (b : TxSlotBundle c m sg ix p k) {i : Fin k} (nd : b.nonDup i = true) {size
+     : UInt64} (min4 : 4 ≤ size.toNat) {err : UInt64} {t : SvmState} (h : (AccountView.requireWritable (b.slotPtr
+     i.val) >>= fun _ => checkOwned (b.slotPtr i.val) b.progIdPtr size >>= fun _ => checkUninitErr (b.slotPtr i.val)
+-    err) b.sPre = .ok () t) : t = b.sPre ∧ metaIsWritable m (b.key i) = true ∧ ∃ a, c.accts (b.key i) = some a ∧
++    err >>= fun _ => AccountView.lamports (b.slotPtr i.val) >>= fun lam => SolanaM.require (lam != 0) Err.accountNotRentExempt) b.sPre = .ok () t) : t = b.sPre ∧ metaIsWritable m (b.key i) = true ∧ ∃ a, c.accts (b.key i) = some a ∧
+     a.owner = p ∧ a.data.size = size.toNat ∧ byteArrayReadU32 a.data 0 = 0 ∧ SpanValid (b.dataPtr i.val) size :=
+   freshChecked (hCpi := defaultCpiHandler) b nd min4 h
+ /-! ## 3. Ops 14, 5, 22 (`startWindDown`, `initPortfolio`, `setPortfolioMatcher`) -/
+@@ -609,7 +609,7 @@ theorem cpiFree_unpack_initDex (i : Ptr) : CpiHandlerFree (Lifecycle.InitDexAccs
+ theorem cpiFree_requireWritable (a : AccountView) : CpiHandlerFree (AccountView.requireWritable a) := by
+   prove_cpi_free
+ theorem cpiFree_checkFresh (a : AccountView) (p n : UInt64) : CpiHandlerFree (AccountView.requireWritable a
+-    >>= fun _ => checkOwned a p n >>= fun _ => checkUninitErr a) := by
++    >>= fun _ => checkOwned a p n >>= fun _ => checkUninitErr a >>= fun _ => AccountView.lamports a >>= fun lam => SolanaM.require (lam != 0) Err.accountNotRentExempt) := by
+   prove_cpi_free
+ private theorem fresh_vault_dirty {w : TypedWorld} {c post : AccountDb} {key : Pubkey} {token : ChainAcct}
+     (oldEmpty : ∀ a, c.accts key = some a → a.data.size = 0)
+diff --git a/Percolator/Verify/TypedToken2022InitFixture.lean b/Percolator/Verify/TypedToken2022InitFixture.lean
+index 9bb28d695e11d6c2c9a1a48d1c5ce7e5cc038be5..6d3d3042d864a76f8ec5256ecf42b196092f431d 100644
+--- a/Percolator/Verify/TypedToken2022InitFixture.lean
++++ b/Percolator/Verify/TypedToken2022InitFixture.lean
+@@ -16,7 +16,7 @@ def chain : Chain :=
+       { key := key
+         owner := if key == concreteTypedWorld.dexKey then concreteTypedWorld.progId
+           else if key == mintKey then splToken2022ProgId else systemProgId
+-        lamports := if key == payerKey then 2_039_280 else 0
++        lamports := if key == payerKey then 2_039_280 else if key == concreteTypedWorld.dexKey then 1 else 0
+         data := if key == concreteTypedWorld.dexKey then
+             ⟨Array.replicate Dex.size.toNat 0⟩
+           else if key == mintKey then mintBytes else ByteArray.empty }
+diff --git a/Percolator/Verify/TypedVaultAmmRewards.lean b/Percolator/Verify/TypedVaultAmmRewards.lean
+index f16749953c16bdbb7844c3d5b6d2fd425ee2cf93..d64b829d70d85882a3f5f0e79f3af9b37c38cff2 100644
+--- a/Percolator/Verify/TypedVaultAmmRewards.lean
++++ b/Percolator/Verify/TypedVaultAmmRewards.lean
+@@ -377,7 +377,7 @@ theorem compiled_pv_initVault_forbids_feeTok_delegate_and_close_auth {input : Pt
+   unfold handleInitVault at h
+   svm_symexec +split h using [checkSplTokenOwnerPtr, OracleAmmMatcher.ammOptIxU64]
+   all_goals exact ⟨vault, _payer, dex, vaultPfl, vaultAuthPda, vaultFeeTok, percProg, allowedMatcherProg, ix,
+-    progId, hparse, hreq_16, hreq_17.2, hreq_19, hreq_20.1, hreq_20.2⟩
++    progId, hparse, hreq_17, hreq_18.2, hreq_20, hreq_21.1, hreq_21.2⟩
+ open Percolator.OracleAmmMatcher
+ theorem compiled_amm_reward_counters_spoof_proof_and_capped {d : Ptr} {authMag feedP lpEquity curSlot : UInt64} {s s' :
+   SvmState} (hv : SpanValid d AmmOff.size) (hroom : MathSpecs.StackRoom s 8) (h : updateAmmRewardCounters d authMag
+diff --git a/Percolator/Verify/TypedVaultDepositNoDilution.lean b/Percolator/Verify/TypedVaultDepositNoDilution.lean
+index b596b02d1e5cbf7dfd3a81a8ad8ed9d844b35603..8d5e8276446fa84a71a5af0d23f4b99fd53d0260 100644
+--- a/Percolator/Verify/TypedVaultDepositNoDilution.lean
++++ b/Percolator/Verify/TypedVaultDepositNoDilution.lean
+@@ -1091,7 +1091,7 @@ theorem handleDepositVault_spot_no_dilution
+       have hReceipt : depositReceiptBranch vault receipt depositor
+           (s.readU32 (dataPtr receipt + PvRecOff.magic)) s = .ok () s := by
+         simp only [depositReceiptBranch, existing, Bool.false_eq_true, ↓reduceIte]
+-        simp [bind_ok_iff, require_ok_iff, pubkeyEq_ok_iff, hreq_22, hreq_23, hreq_24]
++        simp [bind_ok_iff, require_ok_iff, pubkeyEq_ok_iff, hreq_23, hreq_24, hreq_25]
+       let ready := s
+   all_goals
+     obtain ⟨minOut, hOpt, h⟩ := (do_bind_pure_ok_iff (by
+diff --git a/Percolator/Verify/TypedVaultQueueNiDepTail.lean b/Percolator/Verify/TypedVaultQueueNiDepTail.lean
+index 09d3cb8ceae14d38077b3a5caa5f56ffedda8e6f..0f1bde47294bb59d8d68996101d25b94e484e7ae 100644
+--- a/Percolator/Verify/TypedVaultQueueNiDepTail.lean
++++ b/Percolator/Verify/TypedVaultQueueNiDepTail.lean
+@@ -169,6 +169,9 @@ theorem depPrefix_to_tail :
+           rw [(depSlotInfo ⟨1, by decide⟩).2.2.2.2.2.2]
+           exact congrArg (SvmStep.ok · vDepS0) (by decide +kernel)),
+         bind_ok (req_ok _ _ _ (by decide)),
++        bind_ok (show AccountView.lamports (depPtr 1) vDepS0 = .ok (depSpec ⟨1, by decide⟩).lamports vDepS0 from
++          congrArg (SvmStep.ok · vDepS0) (depSlotInfo ⟨1, by decide⟩).2.2.2.2.2.1),
++        bind_ok (req_ok _ _ _ (by decide +kernel)),
+         bind_ok (show loadU32 (AccountView.dataPtr (depPtr 1)) PvRecOff.magic vDepS0 = .ok MAGIC_PVREC vDepS0 from
+           congrArg (SvmStep.ok · vDepS0) hRecMag)]
+     have hPkRecV : pubkeyEq (AccountView.dataPtr (depPtr 1) + PvRecOff.vault)
+diff --git a/Percolator/Verify/TypedWindDownTrace.lean b/Percolator/Verify/TypedWindDownTrace.lean
+index d1a334ebe60690269bb19df11b96205e0b61f308..dcc8529a2a41381daa529c9069bd2fc80ac7960f 100644
+--- a/Percolator/Verify/TypedWindDownTrace.lean
++++ b/Percolator/Verify/TypedWindDownTrace.lean
+@@ -1160,6 +1160,23 @@ set_option hygiene false in
+ local macro "mset " f:ident v:term:max : tactic => do
+   let rd := Lean.mkIdent (`Market ++ Lean.Name.mkSimple ("read_after_set_" ++ f.getId.toString))
+   `(tactic| have I := mw (fun r => {r with $f:ident := $v}) I hvm (by decide) ($rd _ $v _ _ hvm rfl))
++/-- The checks on a new record succeed on a funded, owned account with zero magic (#392). -/
++theorem owned_fresh_funded {c metas sg ix pid n} (b : TxSlotBundle c metas sg ix pid n) {i : Fin n}
++    (nd : b.nonDup i = true) {a : ChainAcct} {size : UInt64} (ha : c.accts (b.key i) = some a) (ho : a.owner = pid)
++    (hs : a.data.size = size.toNat) (fit : 4 ≤ size.toNat) (hm : byteArrayReadU32 a.data 0 = 0)
++    (funded : a.lamports ≠ 0) :
++    (checkOwned (b.slotPtr i.val) b.progIdPtr size >>= fun _ => checkUninitErr (b.slotPtr i.val) >>= fun _ =>
++      AccountView.lamports (b.slotPtr i.val) >>= fun lam =>
++      SolanaM.require (lam != 0) Err.accountNotRentExempt) b.sPre = .ok () b.sPre := by
++  obtain ⟨sf, ae⟩ : _ ∧ _ := ⟨ConstructiveChainAuto.slotFacts b i.isLt nd, slot_acct b ha⟩
++  have mag := sf.readU32 0 (ae ▸ hs ▸ fit)
++  rw [UInt64.toNat_zero, ae, hm] at mag
++  have lam : AccountView.lamports (b.slotPtr i.val) b.sPre = .ok a.lamports b.sPre := by
++    rw [← ae, ← sf.lamports]; rfl
++  exact bind_step (fwd_checkOwned _ _ _ _ (sf.owner.trans (ae ▸ ho) |>.trans b.lift_progId.symm)
++    (sf.dataLen.trans (by rw [ae, hs, UInt64.ofNat_toNat]))).run (bind_step
++    (fwd_checkMagic _ _ _ _ (by simpa only [u64_add_0, TxSlotBundle.dataPtr] using mag)).run
++    (bind_step lam (guard (bne_iff_ne.mpr funded))))
+ def cmMetas (dexKey mktKey mintKey oracleKey : Pubkey) : List TxAccMeta :=
+   mkMetas [(dexKey, true), (mktKey, true), (mintKey, false), (oracleKey, false)]
+ /-- Validity of the CreateMarket parameters, mirroring the handler guards (trade fee 0,
+@@ -1179,7 +1196,7 @@ theorem op2_initMarket_constructive
+     (downer : d.owner = pid) (mowner : m.owner = pid)
+     (dsize : d.data.size = Dex.size.toNat) (msize : m.data.size = Market.size.toNat)
+     (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX)
+-    (fresh : byteArrayReadU32 m.data 0 = 0)
++    (fresh : byteArrayReadU32 m.data 0 = 0) (funded : m.lamports ≠ 0)
+     (quote : (Dex.readBytes d.data).quoteMint = mintKey)
+     (room : (Dex.readBytes d.data).nextMarketId.toNat + 1 < 2 ^ 64)
+     (ix : ByteArray) (isz : 81 ≤ ix.size) (isz' : ix.size < 113)
+@@ -1221,8 +1238,8 @@ theorem op2_initMarket_constructive
+   have ms := Nat.le_of_eq msize.symm
+   have preD := Dex.readBytes_eq_read_pre b (nd 0) szLe
+   have omD := owned_magic b (i := ⟨0, by decide⟩) (nd _) hd downer dsize (by decide) dmagic (err := PErr.invalidMagic)
+-  have omM := owned_magic b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
+-    (err := Err.accountAlreadyInitialized)
++  have omM := owned_fresh_funded b (i := ⟨1, by decide⟩) (nd _) hm mowner msize (by decide) fresh
++    funded
+   have hvd : SpanValid (b.dataPtr 0) Dex.size := by simpa [dsize] using (b.slot_spanValid (nd 0)).1
+   have hvm : SpanValid (b.dataPtr 1) Market.size := by simpa [msize] using (b.slot_spanValid (nd 1)).1
+   have hdm := b.lift_disj_data (i := 0) (j := 1) (by decide) (nd 0) (nd 1) szLe ms
+@@ -1349,7 +1366,7 @@ theorem dex_to_windDown_reachable
+     (downer : d.owner = pid) (mowner : m.owner = pid)
+     (dsize : d.data.size = Dex.size.toNat) (msize : m.data.size = Market.size.toNat)
+     (dmagic : (Dex.readBytes d.data).magic = MAGIC_DEX)
+-    (fresh : byteArrayReadU32 m.data 0 = 0)
++    (fresh : byteArrayReadU32 m.data 0 = 0) (funded : m.lamports ≠ 0)
+     (quote : (Dex.readBytes d.data).quoteMint = mintKey)
+     (room : (Dex.readBytes d.data).nextMarketId.toNat + 1 < 2 ^ 64)
+     (ix : ByteArray) (isz : 81 ≤ ix.size) (isz' : ix.size < 113)
+@@ -1383,7 +1400,7 @@ theorem dex_to_windDown_reachable
+         (Market.readBytes a'.data).dex = dexKey := by
+   obtain ⟨t, hdisp, ⟨d', m', hd', hm', _, _, mown, msz, _, mRead⟩, _⟩ :=
+     op2_initMarket_constructive c pid dexKey mktKey mintKey oracleKey d m distinct hd hm downer
+-      mowner dsize msize dmagic fresh quote room ix isz isz' op initPrice imBps mmBps liqFeeBps
++      mowner dsize msize dmagic fresh funded quote room ix isz isz' op initPrice imBps mmBps liqFeeBps
+       maxMoveBps maxOi maxStaleness minMm r1 r9 r17 r25 r33 r41 r49 r65 r73 params bounds
+   simp only [TypedChainComposition.entrypoint_of_dispatch_ok hdisp]
+   have hlast : (Market.readBytes m'.data).lastOracleSlot.toNat + (Market.readBytes m'.data).maxStaleness.toNat <
+diff --git a/README.md b/README.md
+index 3fe2b3d1cfa5a6c2c2ed76bb46902dc1a5e2179f..5f3f67fd81ab11b9e9a4b78342373a42b7c08ff8 100644
+--- a/README.md
++++ b/README.md
+@@ -153,7 +153,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** A delegated matcher can fill its authorized portfolio without another LP signature. Settlement, liquidation, ADL and wind-down have separate rules.
+ 
+-**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1306) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L542).
++**Proofs:** [Withdrawal](Percolator/Verify/TypedVaultSpecs.lean#L1306) · [Direct trade](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L183) · [Matcher authorization](Percolator/Verify/TypedTradeAndLiqSpecs.lean#L625) · [Account closure](Percolator/Verify/TypedSimpleSpecs.lean#L545).
+ 
+ ### 3. Can the market maker change my terms?
+ 
+@@ -201,7 +201,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Limits:** Refreshing does not guarantee payment. Extreme gains can reach integer limits. After wind-down, a shortage can reduce unpaid claims using one fixed ratio with downward rounding. Whole-trace `MarketPnlSolvent` is not proved; the repository contains counterexamples to its unconditional form.
+ 
+-**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L1014) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1476) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L360) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
++**Proofs:** [Live payout](Percolator/Verify/TypedKernelSpecs.lean#L1014) · [Repayment order](Percolator/Verify/TypedKernelSpecs.lean#L325) · [Gain limits](Percolator/Verify/TypedKernelSpecs.lean#L1476) · [Resolution](Percolator/Verify/TypedSimpleSpecs.lean#L363) · [Claim rounding](Percolator/Verify/TypedSequentialShortfall.lean#L130).
+ 
+ ### 9. Can my position be automatically reduced?
+ 
+@@ -223,7 +223,7 @@ The build script defines **13 ELF targets: Core, ten companions and two test fix
+ 
+ **Promise:** From a funded, flat portfolio with no required or locked margin and no matcher delegation, other users cannot lower your starting cash. One signed withdrawal returns all current cash to your specified token account.
+ 
+-**Limits:** Open positions require the relevant cash, margin and same-slot freshness checks. While the price of any active market you hold a position in is older than that market's `maxStaleness`, no cash that counts as margin can leave (withdrawal, close at another price that you pay for, new position, hand-off, takeover). Closing at the market's own price still works, and anyone may then start the wind-down, after which withdrawal works again. The open multi-leg witness covers its stated live-market conditions. The genesis-based flat theorem uses SPL Token v1; Token-2022 has separate coverage below.
++**Limits:** Open positions require the relevant cash, margin and same-slot freshness checks. While the price of any active market you hold a position in is older than that market's `maxStaleness`, no cash that counts as margin can leave (withdrawal, close at another price that you pay for, new position, hand-off, takeover). Closing at the market's own price still works, and so does closing your last position at any price you both sign (this can pay the other side out of your margin). Anyone may then start the wind-down, after which withdrawal works again. The open multi-leg witness covers its stated live-market conditions. The genesis-based flat theorem uses SPL Token v1; Token-2022 has separate coverage below.
+ 
+ **Proofs:** [Capital protection](Percolator/Verify/TypedCoreOwnerScopedNi.lean#L135) · [Full genesis-based exit (#100)](Percolator/Verify/TypedGenesisFlatExit.lean#L95) · [Covered multiple exchanges (#109)](Percolator/Verify/AbstractMultiDexIsolation.lean#L255) · [Stale-price withdrawal](Percolator/Verify/TypedGeneralLiveness.lean#L812) · [Open multi-leg withdrawal (#110)](Percolator/Verify/TypedWithdrawOpenMultiLeg.lean#L1135).
+ 
+@@ -347,14 +347,14 @@ The table and boundary list below separate what the Lean kernel checks today fro
+ 
+ | Target | Binary (`expectedElfSize`) | Conditional Leaf | Proved (`ProgramMachine` / Lean) | Parameterized / Assumed (`#169`, `lean-svm#73`) |
+ |---|---|---|---|---|
+-| `Core` | `percolator.so` (`114,360` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
+-| `PercolatorVault` | `percolator_vault.so` (`63,656` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `InsuranceModule` | `insurance_module.so` (`28,056` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `RewardModule` | `reward_module.so` (`38,280` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `Core` | `percolator.so` (`114,528` B) | [`TypedCertifiedCore.lean`](Percolator/Verify/TypedCertifiedCore.lean) | `WaveHandlers`, `VaultScopedTrace` (`7, 9, 12, 21, 25`), conditional `ProgramMachine` dispatch & `Chain` step | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations`, `StackSpAccAgreement` |
++| `PercolatorVault` | `percolator_vault.so` (`63,456` B) | [`TypedCertifiedPercolatorVault.lean`](Percolator/Verify/TypedCertifiedPercolatorVault.lean) | Handler specs, conditional `ProgramMachine` Op 5/3 existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `InsuranceModule` | `insurance_module.so` (`28,112` B) | [`TypedCertifiedInsuranceModule.lean`](Percolator/Verify/TypedCertifiedInsuranceModule.lean) | Handler/share specs, conditional `ProgramMachine` withdraw existence, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `RewardModule` | `reward_module.so` (`38,448` B) | [`TypedCertifiedRewardModule.lean`](Percolator/Verify/TypedCertifiedRewardModule.lean) | Auction/claim specs, conditional `ProgramMachine` Op 4 claim liveness/solvency, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+-| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`25,632` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,600` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
+ | `LimitMatcher` | `limit_matcher.so` (`20,168` B) | [`TypedCertifiedLimitMatcher.lean`](Percolator/Verify/TypedCertifiedLimitMatcher.lean) | Order/trigger specs, conditional `ProgramMachine` cancel/unknown-op/commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |

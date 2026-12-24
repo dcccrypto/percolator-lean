@@ -18,8 +18,8 @@ KWANT=ff11679fe8f949c68af980948c38f9a1e4347a2a7afc62567eac9e6ba6888b51
 D=${PIN_DIR:-}; [ -z "$D" ] && [ -d ../src/percolator-lean-a653dcf ] && D=../src/percolator-lean-a653dcf
 if [ -n "$D" ] && [ -f "$D/Percolator/Core/Kernels.lean" ]; then
   k=$(shasum -a 256 "$D/Percolator/Core/Kernels.lean" | cut -c1-64)
-  [ "$k" = "$KWANT" ] || { echo "FAIL: $D/Percolator/Core/Kernels.lean sha256 $k != pinned $KWANT (ExitV8 transcription source: the pin Kernels.lean, release-src/core-relfix-1223)"; exit 1; }
-  echo "OK Core Kernels.lean == pinned release-src/core-relfix-1223 ($KWANT)"
+  [ "$k" = "$KWANT" ] || { echo "FAIL: $D/Percolator/Core/Kernels.lean sha256 $k != pinned $KWANT (ExitV8 transcription source: the pin Kernels.lean, release-src/core-relfix-392-1223)"; exit 1; }
+  echo "OK Core Kernels.lean == pinned release-src/core-relfix-392-1223 ($KWANT)"
 fi
 if [ -n "$D" ] && [ -f "$D/Percolator/Verify/PureTradeCore.lean" ]; then
   up=$(shasum -a 256 "$D/Percolator/Verify/PureTradeCore.lean" | cut -c1-64)
