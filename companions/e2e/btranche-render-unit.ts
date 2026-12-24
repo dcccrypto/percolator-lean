@@ -147,11 +147,14 @@ const mlCases: [string, MintBooks, bigint][] = [
   ["zero-shares", books(1_000_000_000n, 1_000_000_000n, 39_999_000n, 1_001n), 1n],
   ["price-guard", books(1_000_000_000_000n, 1_000_000_000_000n, 400_000_000_000n, 1_001n), 1_990_000_000n],
   ["pool-rounding", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), pool: DEAR }, 1_009_999n],
+  ["market-not-active", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), open: false }, 1_000_000n],
+  ["below-min-deposit", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), minDeposit: 1_000n }, 999n],
 ];
 const mlLines: Record<string, string[]> = {};
 for (const [n, b, c] of mlCases) mlLines[n] = mintLines(mintQuote(b, c), c);
-check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard", "pool-rounding"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
-  "mintLines scenarios reach the six refusals, the reseed line and the plain line");
+for (const [n, b, c] of mlCases.filter(([n]) => n === "pool-rounding" || n === "deficit-open")) mlLines[`own-${n}`] = mintLines(mintQuote(b, c), c, 1n);
+check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard", "pool-rounding", "market-not-active", "below-min-deposit"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
+  "mintLines scenarios reach the eight refusals, the reseed line and the plain line");
 
 // error texts of the staker path (thrown, shown by the app)
 const errs: string[] = [];

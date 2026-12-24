@@ -175,7 +175,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
     const t0 = await tokBal(tok.creator);
     const c = await attempt([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
   };
-  const gate = async () => V4 ? (await readTranche(conn, env.cfg, env.prog)).gate : -1;
+  const gate = async () => V4 ? (await readTranche(conn, env.cfg)).gate : -1;
   return { tag, L, env, creator, alice, bob, carol, dave, erin, zed, tok, recA, recB, imRec, snap, openShort, crank, pushPrice, liquidateDave, clearCarol, windDown, resolve, juniorOut, gate,
     pCarol: pCarol.kp.publicKey, pDave: pDave.kp.publicKey };
 }
@@ -240,7 +240,7 @@ function stakerIx(env: TrEnv, q: Awaited<ReturnType<typeof quoteStakerDeposit>>,
 }
 const ix17 = (ix: TransactionInstruction) => new TransactionInstruction({ programId: ix.programId, keys: ix.keys, data: ix.data.subarray(0, 17) });
 
-const liveQuote = async (w: { env: TrEnv }) => stakerQuoteOf(w.env.cfg, await readTranche(conn, w.env.cfg, w.env.prog), []);   // no verifyTranche: the r12 ELF is cfg version 6
+const liveQuote = async (w: { env: TrEnv }) => stakerQuoteOf(w.env.cfg, await readTranche(conn, w.env.cfg), []);   // no verifyTranche: the r12 ELF is cfg version 6
 const lossPct = (credit: bigint, shares: bigint, c: { sv: bigint; seniorShares: bigint }) => (shares * c.sv) / c.seniorShares;
 async function donate(w: W, amount: bigint) { await send([depositBuffer(P, V, { market: w.L.mkt, depositor: w.zed.publicKey, sourceToken: w.tok.zed, amount })], [w.zed]); await send([sync(w.env)], []); }
 async function victim(w: W, who: "bob" | "erin", amount: bigint, minShares: bigint, fresh = true) {

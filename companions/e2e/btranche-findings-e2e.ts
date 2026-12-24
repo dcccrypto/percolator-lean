@@ -284,7 +284,7 @@ async function main() {
     const zRec = Keypair.generate();
     await send([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: zRec.publicKey, lamports: await rentFor(MODULE_INS_RECEIPT_SIZE), space: MODULE_INS_RECEIPT_SIZE, programId: IM }),
       insDeposit(IM, V, { market: w.L.mkt, receipt: zRec.publicKey, owner: w.zed.publicKey, percolatorProgram: P, poolCooldownSlots: 0n, poolWithdrawDelaySlots: 0n, poolKind: 1, sourceToken: w.tok.zed, amount: 200_000_000n, receiptSigner: true })], [zRec, w.zed]);
-    if (ABI === 2) { const rt = await readTranche(conn, w.env.cfg, w.env.prog); check("F5.client-reports-foreign-shares", rt.foreignShares > 0n, `readTranche: foreign (direct IM) shares ${rt.foreignShares} in the pool; never counted as protection`); }
+    if (ABI === 2) { const rt = await readTranche(conn, w.env.cfg); check("F5.client-reports-foreign-shares", rt.foreignShares > 0n, `readTranche: foreign (direct IM) shares ${rt.foreignShares} in the pool; never counted as protection`); }
     await w.openShort(); await w.pushPrice(118_000_000n);
     const zr = parseModuleInsReceipt(await acct(zRec.publicKey));
     await send([insWithdraw(IM, V, { market: w.L.mkt, receipt: zRec.publicKey, owner: w.zed.publicKey, percolatorProgram: P, poolCooldownSlots: 0n, poolWithdrawDelaySlots: 0n, poolKind: 1, destToken: w.tok.zed, burnShares: zr.shares })], [w.zed]);

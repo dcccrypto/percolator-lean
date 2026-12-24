@@ -45,7 +45,7 @@ export class TrancheWorld extends LauncherWorld {
     return { getAccountInfo: async (k: PublicKey) => { tick(); return one(k); }, getMultipleAccountsInfo: async (ks: PublicKey[]) => { tick(); return ks.map(one); }, getSlot: async () => { tick(); return Number(this.slot); } } as unknown as Connection; })();
   get expect() { return { percProg: this.core, imProg: this.insurance, launcherProg: this.launcher }; }
   quote() { return BT.quoteStakerDeposit(this.conn, this.bt, this.cfg.publicKey, this.expect); }
-  view() { return BT.readTranche(this.conn, this.cfg.publicKey, this.bt); }
+  view() { return BT.readTranche(this.conn, this.cfg.publicKey); }
   staker(money = 1_000_000n * U): Staker { const kp = Keypair.generate(); this.lamports(kp.publicKey, 10_000_000_000); return { kp, rec: Keypair.generate(), tok: this.token(kp.publicKey, money) }; }
   fresh_(s: Staker) { return this.get(s.rec.publicKey) === null; }
   /** the staker path of the SDK: the deposit as `stakerDeposit` builds it, with the account in front when it is new */

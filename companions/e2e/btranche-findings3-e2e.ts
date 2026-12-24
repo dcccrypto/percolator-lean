@@ -187,7 +187,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
     if (req === null) { await waitSlot(cfgOf(await acct(env.cfg)).jUnlock); done = await attempt([juniorCompleteV3(env, { owner: creator.publicKey, destToken: tok.creator })], [creator]); }
     return { req, done, paid: (await tokBal(tok.creator)) - t0 };
   };
-  const gate = async () => V4 ? (await readTranche(conn, env.cfg, env.prog)).gate : -1;
+  const gate = async () => V4 ? (await readTranche(conn, env.cfg)).gate : -1;
   return { tag, L, env, creator, alice, bob, carol, dave, erin, zed, tok, recA, recB, imRec, snap, openShort, crank, pushPrice, liquidateDave, clearCarol, windDown, resolve, juniorOut, gate,
     pCarol: pCarol.kp.publicKey, pDave: pDave.kp.publicKey };
 }
@@ -486,7 +486,7 @@ async function main() {
     const donateV = async (dv: bigint) => { const s = await w.snap(), rs = await recSh(); const d = (dv * s.pool.totalShares + rs - 1n) / rs;   // live NAV +dv or a little more
       await send([depositBuffer(P, V, { market: w.L.mkt, depositor: w.zed.publicKey, sourceToken: w.tok.zed, amount: d })], [w.zed]); await send([sync(w.env)], []); };
     const step = async () => { const recE = await newProgAcct(BT, REC_SIZE), s = await w.snap(), b0 = await tokBal(w.tok.erin);
-      const mq = mintQuote(stakerQuoteOf(w.env.cfg, await readTranche(conn, w.env.cfg, w.env.prog), []).books, AMT);
+      const mq = mintQuote(stakerQuoteOf(w.env.cfg, await readTranche(conn, w.env.cfg), []).books, AMT);
       const code = await attempt([recE.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: AMT })], [recE.kp, w.erin]);
       return { s, mq, code, paid: b0 - (await tokBal(w.tok.erin)), recE, post: await w.snap() }; };
     const a = await step();

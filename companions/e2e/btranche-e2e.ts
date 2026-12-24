@@ -436,7 +436,7 @@ async function main() {
   s = await invariants("K1");
   const jv1 = s.cfg.jv, sv1 = s.cfg.sv;
   // v4: the junior is a bond while Core can still charge the buffer (gateCode, theorems gate_open_iff / junior_withdraw_gated)
-  { const m = parseMarket(await acct(MKT)); const t = await readTranche(conn, env.cfg, env.prog);
+  { const m = parseMarket(await acct(MKT)); const t = await readTranche(conn, env.cfg);
     check("K2.market-open", t.gate === GATE.open && t.juniorWithdrawable === 0n, `after both liquidations: oiLong ${m.oiLong} oiShort ${m.oiShort} rawBasisLong ${m.rawBasisLong} rawBasisShort ${m.rawBasisShort} activeLegs ${m.activeLegs}, status ${m.statusName}: gate OPEN (carol's long leg can still be charged), client withdrawable ${t.juniorWithdrawable}`); }
   await expectFail("K2.junior-withdraw-open-refused", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.juniorLocked,
     "the creator takes 1.0 of the junior while a leg of the market is still open (refused before any write)");
@@ -446,7 +446,7 @@ async function main() {
   await expectFail("K2.junior-withdraw-foreign-pool", [juniorWithdrawUnsafe({ ...env, pool: L2.pool }, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.pinMismatch, "another market's IM pool in the pool slot");
   // ClearDeadLeg (permissionless, Core) closes carol's dead long leg: the market is now flat, nothing left that Core could charge
   await send([clearDeadLeg(P, { dex: DEX, market: MKT, portfolio: pCarol.kp.publicKey })], []);
-  { const m = parseMarket(await acct(MKT)); const t = await readTranche(conn, env.cfg, env.prog);
+  { const m = parseMarket(await acct(MKT)); const t = await readTranche(conn, env.cfg);
     check("K3.market-flat", t.gate === GATE.flat && (V5 ? t.juniorWithdrawable === 0n : t.juniorWithdrawable > 0n && t.juniorWithdrawable < jv1),
       `ClearDeadLeg(carol): oi ${m.oiLong}/${m.oiShort} rawBasis ${m.rawBasisLong}/${m.rawBasisShort} activeLegs ${m.activeLegs}: gate FLAT; client withdrawable ${U(t.juniorWithdrawable)} of jv ${U(jv1)} (keeps 20% of sv ${U(sv1)})`); }
   await expectFail("K4.junior-withdraw-wrong-owner", [await juniorWithdraw(conn, env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], V6 ? BERR.noticeRequired : BERR.notJuniorOwner, V6 ? "flat market, no notice: a stranger signing as the junior owner is refused (v6: the notice check comes first)" : "flat market: a stranger signs as the junior owner");
@@ -467,7 +467,7 @@ async function main() {
   await expectFail("K4.junior-withdraw-more-than-jv", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 + 1n })], [creator], V6 ? BERR.noticeRequired : BERR.insufficient, V6 ? "more than the junior value (and than the notice)" : "more than the junior value");
   if (V6) await expectFail("K4.v6-wrong-owner-with-notice", [await juniorWithdraw(conn, env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "matured notice: a stranger signing as the junior owner");
   await expectFail("K4.junior-withdraw-zero", [juniorWithdrawUnsafe(env, { owner: creator.publicKey, destToken: creatorTok, amount: 0n })], [creator], BERR.badParams, "amount 0");
-  check("K5.partial-amount", amt > 0n && amt === (await readTranche(conn, env.cfg, env.prog)).juniorWithdrawable, `junior ${U(jv1)} may take ${U(amt)} and keep ${U(keep)} (= ceil(20% of senior ${U(sv1)}))`);
+  check("K5.partial-amount", amt > 0n && amt === (await readTranche(conn, env.cfg)).juniorWithdrawable, `junior ${U(jv1)} may take ${U(amt)} and keep ${U(keep)} (= ceil(20% of senior ${U(sv1)}))`);
   { const pre = await snap(), tokPre = await tokBal(creatorTok);
     const ims = (amt * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
     await send([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator]);
@@ -488,11 +488,11 @@ async function main() {
     await send([depositCollateral(P, V, { portfolio: pG.kp.publicKey, depositor: gina.publicKey, sourceToken: tg, amount: 100_000_000n }), depositCollateral(P, V, { portfolio: pH.kp.publicKey, depositor: hank.publicKey, sourceToken: th, amount: 100_000_000n })], [gina, hank]);
     const tq = { dex: DEX, market: MKT, longPortfolio: pG.kp.publicKey, longOwner: gina.publicKey, shortPortfolio: pH.kp.publicKey, shortOwner: hank.publicKey, qty: 1_000_000n };
     await send([trade(P, { ...tq, mode: TRADE_MODE.OPEN })], [gina, hank]);
-    check("K7a.reopened", (await readTranche(conn, env.cfg, env.prog)).gate === GATE.open, "gina long 1 / hank short 1: gate OPEN again");
+    check("K7a.reopened", (await readTranche(conn, env.cfg)).gate === GATE.open, "gina long 1 / hank short 1: gate OPEN again");
     await expectFail("K7a.reopened-junior-locked", [await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: creatorTok, amount: 1_000_000n })], [creator], BERR.juniorLocked, "a position is open again: the junior is locked again");
     await send([tradeClose(P, tq)], [gina, hank]);
     const m = parseMarket(await acct(MKT));
-    check("K7b.closed-flat-again", (await readTranche(conn, env.cfg, env.prog)).gate === GATE.flat, `both close: oi ${m.oiLong}/${m.oiShort} rawBasis ${m.rawBasisLong}/${m.rawBasisShort} activeLegs ${m.activeLegs}: gate FLAT`); }
+    check("K7b.closed-flat-again", (await readTranche(conn, env.cfg)).gate === GATE.flat, `both close: oi ${m.oiLong}/${m.oiShort} rawBasis ${m.rawBasisLong}/${m.rawBasisShort} activeLegs ${m.activeLegs}: gate FLAT`); }
   await invariants("K7");
   // ---------------- X9: bob leaves; then the junior can leave entirely (no real senior left)
   const rb0 = parseTrReceipt(await acct(recB.kp.publicKey));
