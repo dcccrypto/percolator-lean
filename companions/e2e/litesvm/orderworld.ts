@@ -9,13 +9,13 @@ import * as core from "../../core2/index.js";
 
 export { MAX, type GPool };
 export type Seat = { kp: Keypair; key: Keypair; tok: PublicKey; pfl: PublicKey; seat: PublicKey; pool: GPool; /** its first order number */ first: bigint };
-export type Ask = { buys: boolean; qty: bigint; worst?: bigint; ro?: boolean; seq?: bigint; made?: bigint; last?: bigint; signer?: Keypair; seat?: PublicKey };
+export type Ask = { rest?: boolean; trigger?: bigint; above?: boolean; buys: boolean; qty: bigint; worst?: bigint; ro?: boolean; seq?: bigint; made?: bigint; last?: bigint; signer?: Keypair; seat?: PublicKey };
 export type Prices = { px: bigint | bigint[]; idx?: number[]; cap?: bigint; seen?: bigint; keys?: Keypair[]; set?: PublicKey; root?: PublicKey; relayCfg?: PublicKey };
 export const NO_CAP = 100_000_000_000_000n;
 
 /** `fastFill` with prices and keys that the client refuses to put together */
 const rawFill = (p: ord.Pool, a: Parameters<typeof ord.fastFill>[1]) => { const ix = ord.fastFill(p, { ...a, quotes: a.quotes.slice(0, 3).map((q, i) => ({ ...q, keyIdx: i })) }); a.quotes.forEach((q, i) => { ix.data[1 + i] = q.keyIdx; }); return ix; };
-const rawOrder = (k: Keypair, o: ord.Order) => { const w = (v: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; }; return Ed25519Program.createInstructionWithPrivateKey({ privateKey: k.secretKey, message: Buffer.concat([ord.ORDER_TAG, o.seat.toBuffer(), w(o.seq), w(o.qty), w(o.worst), w((o.buys ? 1n : 0n) | (o.reduceOnly ? 2n : 0n)), w(o.madeSlot), w(o.lastSlot)]) }); };
+const rawOrder = (k: Keypair, o: ord.Order) => { const w = (v: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; }; return Ed25519Program.createInstructionWithPrivateKey({ privateKey: k.secretKey, message: Buffer.concat([ord.ORDER_TAG, o.seat.toBuffer(), w(o.seq), w(o.qty), w(o.worst), w((o.buys ? 1n : 0n) | (o.reduceOnly ? 2n : 0n) | (o.resting ? 4n : 0n) | (o.above ? 8n : 0n)), w(o.madeSlot), w(o.lastSlot), w(o.trigger ?? 0n)]) }); };
 
 export class OrderWorld extends UserWorld {
   constructor() { super(); (this as any).tag = 0x20; this.oldPools = false; }
@@ -49,7 +49,7 @@ export class OrderWorld extends UserWorld {
   }
   /** how many order numbers are used up */ used(s: Seat) { return this.seatOf(s).seq - s.first; }
   seatOf(s: Seat) { return ord.parseSeat(this.at(s.pool), s.kp.publicKey, s.seat, this.get(s.seat)!); }
-  order(s: Seat, a: Ask): ord.Order { return { seat: a.seat ?? s.seat, seq: a.seq ?? this.seatOf(s).seq, qty: a.qty, worst: a.worst ?? (a.buys ? 1_000_000_000_000n : 1n), buys: a.buys, reduceOnly: a.ro, madeSlot: a.made ?? this.slot, lastSlot: a.last ?? this.slot + 15n }; }
+  order(s: Seat, a: Ask): ord.Order { return { seat: a.seat ?? s.seat, seq: a.seq ?? this.seatOf(s).seq, qty: a.qty, worst: a.worst ?? (a.buys ? 1_000_000_000_000n : 1n), buys: a.buys, reduceOnly: a.ro, madeSlot: a.made ?? this.slot, lastSlot: a.last ?? this.slot + 15n, resting: a.rest, trigger: a.trigger, above: a.above }; }
   /** not `orderMessage`: tests sign what the client refuses, too */ signed(s: Seat, a: Ask) { return rawOrder(a.signer ?? s.key, this.order(s, a)); }
   fillIx(s: Seat, q: Prices) {
     const p = s.pool, idx = q.idx ?? [0, 1], keys = q.keys ?? idx.map((i) => this.pushers[i] ?? this.pushers[0]), px = Array.isArray(q.px) ? q.px : idx.map(() => q.px as bigint);
@@ -66,6 +66,7 @@ export class OrderWorld extends UserWorld {
   takeOver(s: Seat, loser: PublicKey, qty: bigint, k = s.key): Sent { const p = s.pool; return this.send([...[loser, s.pfl].filter((x) => this.held(x).length).map((x) => this.refreshOf(x)), ord.seatTakeover(this.at(p), { seat: s.seat, portfolio: s.pfl, signer: k.publicKey, loser, qty })], [k]); }
   leave(s: Seat, k = s.kp): Sent { return this.send(ord.closeSeat(this.at(s.pool), { wallet: s.kp.publicKey, portfolio: s.pfl }), [k]); }
   recOf(p: GPool, pfl: PublicKey) { const b = this.data(rc.deriveTakerRec(this.rc, p.rcfg, pfl)[0]); return (b[5] === 1 ? 1n : -1n) * b.readBigUInt64LE(8); }
+  cancel(s: Seat, which: "all" | bigint[], k = s.key): Sent { return this.send(ord.cancelResting(this.at(s.pool), { seat: s.seat, signer: k.publicKey, restBase: this.seatOf(s).restBase, which }), [k]); }
   takeOut(s: Seat, amount: bigint, by = s.kp): Sent {
     const ixs = ord.seatWithdraw(this.at(s.pool), { wallet: s.kp.publicKey, portfolio: s.pfl, holds: this.held(s.pfl).length > 0, dest: s.tok, mint: this.mint, vault: this.vault, tokenProgram: TOKEN, amount }), ix = ixs[ixs.length - 1]; if (!by.publicKey.equals(s.kp.publicKey)) ix.keys[2] = { ...ix.keys[2], pubkey: by.publicKey };
     return this.send(ixs, [by]);

@@ -16,7 +16,7 @@ import { Answers, check, coSign, fillTx, idOf, No, OWN_DOING, Spoilt, type Fill,
 const cfg = JSON.parse(fs.readFileSync(process.env.CFG!, "utf8")), pk = (s: string) => new PublicKey(s), me: number = cfg.idx;
 const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(cfg.keyFile, "utf8")))), keys: PublicKey[] = cfg.keys.map(pk);
 if (!keys[me]?.equals(key.publicKey)) throw new Error("the key file is not the key at `idx`");
-const LEAD_MS = 150, SIGN_MS = 120, SEND_MS = 150, PRICE_AGE_MS = 3000, IDLE_MS = 600_000, now = () => performance.timeOrigin + performance.now(), log = (...a: any[]) => console.log(new Date().toISOString(), ...a);
+const LEAD_MS = 150, SIGN_MS = 120, SEND_MS = 150, /** a market whose last price is older than this has no live price; a waiting order gives up after WAIT_MS */ PRICE_AGE_MS = 12_000, WAIT_MS = 2500, IDLE_MS = 600_000, now = () => performance.timeOrigin + performance.now(), log = (...a: any[]) => console.log(new Date().toISOString(), ...a);
 /** tests only: a one-way delay on every message between machines */
 const D = { peer: cfg.delay?.peer ?? 0, rpc: cfg.delay?.rpc ?? 0 }, later = (ms: number, f: () => void) => { if (ms) setTimeout(f, ms); else f(); };
 
@@ -65,6 +65,8 @@ function feed() {
   let rest = "", again = () => { again = () => {}; setTimeout(feed, 200); };
   http.get(`${cfg.feed}/ticks`, (r) => { r.setEncoding("utf8"); r.on("data", (d: string) => { const l = (rest + d).split("\n"); rest = l.pop()!; l.forEach((x) => { try { priced(x); } catch {} }); }); r.on("close", () => again()); r.on("error", () => again()); }).on("error", () => again());
 }
+/** the feed service reads the token's pools at once for a waiting order */
+const wanted = (id: string) => { if (cfg.feed.startsWith("http")) fetch(`${cfg.feed}/order?m=${id}`).catch(() => {}); };
 const toldHot = new Map<string, number>(), hot = (id: string) => { if (!cfg.feed.startsWith("http") || now() - (toldHot.get(id) ?? 0) < 60_000) return; toldHot.set(id, now()); fetch(`${cfg.feed}/hot?m=${id}`).catch(() => toldHot.delete(id)); };
 
 // ---- the other servers ----
@@ -123,12 +125,12 @@ function landed(sig: string, err: any, logs: string[]) {
 async function order(x: any, back: (x: any) => void) {
   const at = now(); let s: Signed, id = ""; const m = markets.get(String(x.pool)); try { s = { key: pk(x.key), sig: Buffer.from(String(x.sig), "base64"), o: ord.parseOrder(Buffer.from(String(x.order), "base64")), portfolio: pk(x.portfolio) }; id = idOf(s.o); } catch (e: any) { return back({ t: "no", id, code: "form", why: "not an order" }); }
   try {
-    if (!m) throw new No("pool", "this server does not serve the pool"); hot(String(x.pool)); const got = m.answers.take(s, at, slot); got.catch(() => {});
+    if (!m) throw new No("pool", "this server does not serve the pool"); hot(String(x.pool)); const got = m.answers.take(s, at, slot); got.catch(() => {}); wanted(String(x.pool));
     const j = jobOf(id); j.tell.add(back); if (j.s) { if (j.sent) back({ t: "sent", id, sig: j.sent }); return; } j.m = m; j.s = s; j.steps.arrived = at; setTimeout(() => { if (!j.over) log("open after 6 s:", id, JSON.stringify(j.steps), j.prices.size, j.sent, !!m.answers.get(id)); }, 6000);
     try {
       if (at - m.at > PRICE_AGE_MS) throw new No("price", "no live price"); const seat = s.o.seat.toBase58();
       if (!s.o.reduceOnly) { if ((s.o.qty * m.px) / 1_000_000n < m.min) throw new No("small", `openings from ${m.min} (1e-6 USD)`); if (!spoilt.mayOpen(seat, at)) throw new No("spoil", "this seat broke several of its own fills"); }
-      await seatReady(m, s); j.steps.checked = now(); const px = await got; j.steps.priced = now(); j.prices.set(me, px); tellAll({ t: "price", id, from: me, px: `${px}` });
+      await seatReady(m, s); j.steps.checked = now(); const px = await Promise.race([got, new Promise<never>((_, no) => setTimeout(() => no(new No("price", "no live price")), Math.max(1, at + WAIT_MS - now())))]); j.steps.priced = now(); j.prices.set(me, px); tellAll({ t: "price", id, from: me, px: `${px}` });
     } catch (e: any) { const no = e instanceof No ? e : new No("busy", "try again"); if (no !== e) log("order:", e.message); m.answers.refuse(s, no); throw no; }
     let on = false; j.go = () => { if (on || j.prices.size < 2) return; on = true; first(id); }; j.go();
   } catch (e: any) { back({ t: "no", id, code: e.code ?? "busy", why: e.message, by: me }); }
