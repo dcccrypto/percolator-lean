@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+palace useless know lottery until duck any field village insane sport badge
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close 5i9ZV9rzzHp2yE95APJ8N27rtsRwMpXPysrAm2BxkfME
+===========================================================================
+Program Id: EtxXmh31y52DtKxNy1nw5ajyNLwrn5En1m8ZsXXLQ4fk
+
+Signature: 415wFdGt7GRQtTfQGBwKkm1qkTPBKLNY2z13PdJ42ntTNX4wmBXaZj2LD9qSJRGECiDCCjg6xNt5JkqZCAzug4XX
+

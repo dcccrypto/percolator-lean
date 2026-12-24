@@ -11,6 +11,9 @@ grep -q "refinement   : CERTIFIED" /tmp/elf-custody.log || { echo "FAIL: Positio
 shasum -a 256 -c ci/custody-elf-hashes.txt
 H=$(cut -c1-64 ci/custody-elf-hashes.txt); CL=$(shasum -a 256 client/custody.ts | cut -c1-64)
 n=0
+# devnet track: the program is built on another Core pin, so the release's committed runs name another ELF; they are checked on int/lean-1217.
+# Here the runs in ci/custody-evidence-track.txt (same suites, track ELF, track Core) are checked instead.
+EV=ci/custody-evidence.txt; [ -z "${DEVNET_TRACK:-}" ] || EV=ci/custody-evidence-track.txt
 while read -r d; do [ -z "$d" ] && continue
   [ -f "$d/custody-elf.sha256" ] || { echo "FAIL: evidence $d has no custody-elf.sha256"; exit 1; }
   grep -q "^$H " "$d/custody-elf.sha256" || { echo "FAIL: $d was not produced with the pinned custody ELF $H"; exit 1; }
@@ -22,10 +25,10 @@ while read -r d; do [ -z "$d" ] && continue
   t=$(ls "$d"/03-*.txt | head -1)
   tail -1 "$t" | grep -qE "^CUSTODY [A-Z0-9 ]*E2E[^:]*: [0-9]+ ok / 0 failed$|^CUSTODY E2E: [0-9]+ passed, 0 failed" || { echo "FAIL: $d has failing rows: $(tail -1 $t)"; exit 1; }
   echo "evidence ok: $d ($(basename $t): $(tail -1 $t))"; n=$((n+1))
-done < ci/custody-evidence.txt
+done < $EV
 [ "$n" -gt 0 ] || { echo "FAIL: no custody evidence listed"; exit 1; }
 # council lean-custody-r8 note: the offline client unit runs next to each GREEN main run must name the head client and unit suites
-for d in $(grep -E '/custody-v7-g[0-9]+$' ci/custody-evidence.txt); do u=e2e/out/custody-v7-unit-${d##*-}
+for d in $([ -n "${DEVNET_TRACK:-}" ] || grep -E '/custody-v7-g[0-9]+$' ci/custody-evidence.txt); do u=e2e/out/custody-v7-unit-${d##*-}
   h=$(head -1 $u/unit6.txt)
   case "$h" in *"sha256 $CL;"*) ;; *) echo "FAIL: $u/unit6.txt was not produced with the head client $CL"; exit 1;; esac
   case "$h" in *"unit5 $(shasum -a 256 e2e/custody-client5-unit.ts | cut -c1-64);"*"unit6 $(shasum -a 256 e2e/custody-client6-unit.ts | cut -c1-64)"*) ;; *) echo "FAIL: $u ran other unit suites"; exit 1;; esac

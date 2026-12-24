@@ -18,8 +18,8 @@ import { createAccount as createTokAccount, mintTo, getAccount } from "@solana/s
 import { deriveDexVault, initPortfolio, depositCollateral, trade, refreshLeg } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { deriveInsPool, insInitPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
 import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
-import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../work/percolator-cli-local/src/lean/constants.js";
-import { LEAN_CODE, oracleFundingNetE6, oracleFundingCapE6 } from "../../work/percolator-cli-local/src/lean/abi.js";
+import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, K_ZERO, ADL_ONE } from "../../work/percolator-cli-local/src/lean/constants.js";
+import { LEAN_CODE, oracleFundingCapE6 } from "../../work/percolator-cli-local/src/lean/abi.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import {
@@ -74,8 +74,8 @@ async function writeSource(src: PublicKey, priceE6: bigint) {
 const PREM_ZERO = 1n << 62n;
 const packFund = (dead: bigint, base: bigint, cap: bigint, decay = 0n) => base | (dead << 16n) | (cap << 32n) | (decay << 48n);
 const premOf = (b: Buffer) => b.readBigUInt64LE(352); // Market.premiumEwma @352 (Layout.lean:168)
-/** independent TS re-implementation of the spec formula (specs/feed-relay.md): [sign, fundE6, rate] */
-function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean }): [number, bigint, bigint] {
+/** independent TS re-implementation of the spec formula (specs/feed-relay.md): [sign, fundK, rate] */
+function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean; carry?: bigint }): [number, bigint, bigint] {
   const stored = a.prem === 0n ? PREM_ZERO : a.prem, dead = (a.fundingCfg >> 16n) & 0xffffn, base = a.fundingCfg & 0xffffn, cap = ((a.fundingCfg >> 32n) & 0xffffn) * 100n;
   const pos = stored >= PREM_ZERO, abs = pos ? stored - PREM_ZERO : PREM_ZERO - stored;
   const mag = ((abs > dead ? abs - dead : 0n) * a.mult) / 10_000n;
@@ -83,13 +83,15 @@ function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: b
   if (pos) rate = mag + base; else if (base >= mag) rate = base - mag; else { rate = mag - base; sign = 1; }
   if (rate > cap) rate = cap;
   const eff = a.dt === 1n && a.maxMove > 1n ? a.maxMove >> 1n : a.maxMove, maxAllowed = (a.oldP * eff) / 10_000n;
-  const rem = maxAllowed > a.diff ? maxAllowed - a.diff : 0n, dtCap = a.dt < 720_000n ? a.dt : 720_000n;
-  const byCfg = dtCap === 0n || rem === 0n ? 0n : (a.oldP * (cap * dtCap)) / (1_000_000n * 72_000n);
+  const rem = (maxAllowed > a.diff ? maxAllowed - a.diff : 0n) * 10_000n, dtCap = a.dt < 720_000n ? a.dt : 720_000n;
+  const byCfg = dtCap === 0n || rem === 0n ? 0n : (a.oldP * (cap * dtCap)) / 7_200_000n;
   const fundCap = byCfg < rem ? byCfg : rem;
-  const raw = a.empty || a.fundingCfg === 0n || rate === 0n || dtCap === 0n ? 0n : (a.oldP * (rate * dtCap)) / (1_000_000n * 72_000n);
+  const raw = a.empty || a.fundingCfg === 0n || rate === 0n || dtCap === 0n ? 0n : ((a.carry ?? 0n) + a.oldP * rate * dtCap) / 7_200_000n;   // carry: same direction only (R2 checks it)
   const f = raw < fundCap ? raw : fundCap;
   return [f === 0n ? 0 : sign, f, rate];
 }
+/** Core's net funding in K units (the CLI's oracleFundingNetE6 returns null unless it is a whole price unit); null = a side was ADL-reduced */
+const netK = (k: ReturnType<typeof parseMarket>, initPrice: bigint) => k.adlLong !== ADL_ONE || k.adlShort !== ADL_ONE || k.kLong - K_ZERO !== K_ZERO - k.kShort ? null : k.kLong - K_ZERO - (k.markPrice - initPrice) * 10_000n;
 const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
 
 const RELAY_OFF_MIN_FUND_DT = 312; // FeedRelay CfgOff.minFundDt (Companions/FeedRelay.lean:101)
@@ -225,9 +227,9 @@ async function main() {
   const crankIx = () => crank(RP, { cfg: M.RELAY, market: M.MKT, source: src.publicKey, relayPda: M.relayPda, percolator: P });
   const tradeIx = (qty: bigint, execPrice?: bigint) => trade(P, { dex: DEX, market: M.MKT, longPortfolio: pA.kp.publicKey, longOwner: alice.publicKey, shortPortfolio: pB.kp.publicKey, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty, execPrice });
   await writeSource(src.publicKey, 100_000_000n);
-  await send([crankIx()], []); // empty market: relay price update with (fundSign, fundE6) = (0, 0)
+  await send([crankIx()], []); // empty market: relay price update with (fundSign, fundK) = (0, 0)
   const z = parseRelayCfg(await acct(M.RELAY));
-  check("R0.empty-market-crank", z.crankCount === 1n && z.cumFundE6 === 0n, `first Crank on the empty launched market landed, fundE6 0`);
+  check("R0.empty-market-crank", z.crankCount === 1n && z.cumFundK === 0n, `first Crank on the empty launched market landed, fundK 0`);
   const Q = 10_000_000n, execP = 100_040_000n; // exec 4 bps above the mark -> positive premium
   for (let i = 0; i < 4; i++) {
     const ixs = [crankIx(), tradeIx(Q / 4n, execP)];
@@ -237,17 +239,17 @@ async function main() {
   check("R1.premium-built", pm.oiLong === Q && premOf(pre) > PREM_ZERO, `4 fills at exec ${execP} vs mark ${pm.markPrice}: Core premiumEwma +${premOf(pre) - PREM_ZERO} E6 (positive: mark above index)`);
   const settled = async () => { await send([refreshLeg(P, { dex: DEX, market: M.MKT, portfolio: pA.kp.publicKey }), refreshLeg(P, { dex: DEX, market: M.MKT, portfolio: pB.kp.publicKey })], []); return { l: await eqOfP(pA.kp.publicKey), s: await eqOfP(pB.kp.publicKey) }; };
   await waitUntilSlot((await slotNow()) + 40n);
-  const eq0 = await settled(), pre2 = await acct(M.MKT), pm2 = parseMarket(pre2), F0 = oracleFundingNetE6(pm2, MP.initPrice)!, cB = parseRelayCfg(await acct(M.RELAY));
+  const eq0 = await settled(), pre2 = await acct(M.MKT), pm2 = parseMarket(pre2), F0 = netK(pm2, MP.initPrice)!, cB = parseRelayCfg(await acct(M.RELAY));
   await send([crankIx()], []);
-  const post = parseMarket(await acct(M.MKT)), cA = parseRelayCfg(await acct(M.RELAY)), F1 = oracleFundingNetE6(post, MP.initPrice)!, eq1 = await settled();
-  const dt = post.lastOracleSlot - pm2.lastOracleSlot, sent = cA.cumFundE6 - cB.cumFundE6;
-  const [wantSign, wantF, rate] = expectFund({ oldP: pm2.markPrice, prem: premOf(pre2), fundingCfg: FC, mult: 10_000n, dt, maxMove: pm2.maxMoveBps, diff: post.markPrice - pm2.markPrice, empty: false });
-  const tolyCap = oracleFundingCapE6(pm2, post.markPrice, post.lastOracleSlot); // Toly's CLI cap function, independent of ours
-  check("R2.funding-size-exact", sent === wantF && sent > 0n && post.markPrice === pm2.markPrice, `dt ${dt} slots: relay sent fundE6 ${sent} == formula ${wantF} (rate ${rate} E6/8h from premium ${premOf(pre2) - PREM_ZERO}, mult 1x)`);
-  check("R2.core-cap-respected", sent <= tolyCap, `fundE6 ${sent} <= Core fundCap ${tolyCap} (Toly's oracleFundingCapE6 at slot ${post.lastOracleSlot}); Core accepted the update`);
-  const atoms = (Q * wantF) / 1_000_000n, near = (x: bigint, y: bigint) => x >= y - 2n && x <= y + 2n;
+  const post = parseMarket(await acct(M.MKT)), cA = parseRelayCfg(await acct(M.RELAY)), F1 = netK(post, MP.initPrice)!, eq1 = await settled();
+  const dt = post.lastOracleSlot - pm2.lastOracleSlot, sent = cA.cumFundK - cB.cumFundK;
+  const [wantSign, wantF, rate] = expectFund({ oldP: pm2.markPrice, prem: premOf(pre2), fundingCfg: FC, mult: 10_000n, dt, maxMove: pm2.maxMoveBps, diff: post.markPrice - pm2.markPrice, empty: false, carry: cB.fundCarry });
+  const tolyCap = oracleFundingCapE6({ ...pm2, markPrice: pm2.markPrice * 10_000n }, post.markPrice * 10_000n, post.lastOracleSlot); // Toly's CLI cap function, independent of ours; prices x 10,000 give the cap in K units
+  check("R2.funding-size-exact", sent === wantF && sent > 0n && (cB.fundCarry === 0n || cB.carrySign === wantSign) && post.markPrice === pm2.markPrice, `dt ${dt} slots: relay sent fundK ${sent} == formula ${wantF} (rate ${rate} E6/8h from premium ${premOf(pre2) - PREM_ZERO}, mult 1x, carry in ${cB.fundCarry})`);
+  check("R2.core-cap-respected", sent <= tolyCap, `fundK ${sent} <= Core fundCap ${tolyCap} (Toly's oracleFundingCapE6 at slot ${post.lastOracleSlot}); Core accepted the update`);
+  const atoms = (Q * wantF) / 10_000_000_000n, near = (x: bigint, y: bigint) => x >= y - 2n && x <= y + 2n;
   check("R3.longs-pay-sign-and-money", wantSign === 0 && F1 - F0 === -wantF && near(eq1.l - eq0.l, -atoms) && near(eq1.s - eq0.s, atoms),
-    `premium > 0 => longs pay: Core K-index net funding ${F0} -> ${F1} (Δ ${F1 - F0}); long equity ${eq1.l - eq0.l}, short equity ${eq1.s - eq0.s} (want ∓${atoms} = qty·fundE6/1e6)`);
+    `premium > 0 => longs pay: Core K-index net funding ${F0} -> ${F1} (Δ ${F1 - F0}); long equity ${eq1.l - eq0.l}, short equity ${eq1.s - eq0.s} (want ∓${atoms} = qty·fundK/(1e6·1e4))`);
   check("R3.conserved-between-sides", near((eq1.l - eq0.l) + (eq1.s - eq0.s), 0n), `long Δ + short Δ = ${(eq1.l - eq0.l) + (eq1.s - eq0.s)} atoms (dust ≤ 2)`);
   await conservation("R3.conservation");
 

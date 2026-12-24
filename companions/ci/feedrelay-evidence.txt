@@ -1,2 +1,2 @@
-e2e/out/feedrelay-trk412-main
-e2e/out/feedrelay-trk412-atk
+e2e/out/feedrelay-trk412k-main
+e2e/out/feedrelay-trk412k-atk

@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+spider used ride detect split sick monkey social oblige method exclude unfair
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 7u3NdKcVr6AS7QATy9UyGoNr2CSZqsBmx5JGi6iYSoY4
+=============================================================================
+Program Id: BLfCfg2TgMugZmx99e8VHF6kiDam9ijdFL7bRiTVZQs7
+
+Signature: 3GE7dCCqQtDmmSEd5y9eYU36X6MzUamh2sZzKTHhfkaRbFvLHRfMh1Efnp2AP153STs6nsEUjJ6ZvAd8F3HVXAyW
+

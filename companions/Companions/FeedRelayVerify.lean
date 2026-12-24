@@ -39,7 +39,7 @@ def coreFundCapK (oldP maxFundE6 dt remBudget : Nat) : Nat :=
   if min dt (SLOTS_8H_NAT * 10) = 0 ∨ remBudget = 0 then 0
   else min (oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / Percolator.FUND_DEN_K.toNat) (remBudget * Percolator.K_SCALE.toNat)
 
-/-- The cap the relay works with (`coreFundCap`) is Core's own cap in K units, not a rounding of it. -/
+/-- The statement is the signature below. -/
 theorem relay_cap_eq_core_cap (oldP maxFundE6 dt remBudget : Nat) :
     coreFundCap oldP maxFundE6 dt remBudget = coreFundCapK oldP maxFundE6 dt remBudget := by
   have hD : POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT = Percolator.FUND_DEN_K.toNat := by decide
@@ -52,7 +52,7 @@ theorem relay_cap_eq_core_cap (oldP maxFundE6 dt remBudget : Nat) :
 
 theorem relay_fundK_le_core_cap (oldP maxFundE6 dt remBudget f : Nat)
     (hf : f ≤ coreFundCap oldP maxFundE6 dt remBudget) :
-    f ≤ coreFundCapK oldP maxFundE6 dt remBudget := relay_cap_eq_core_cap oldP maxFundE6 dt remBudget ▸ hf
+    f ≤ coreFundCapK oldP maxFundE6 dt remBudget := Nat.le_trans hf (Nat.le_of_eq (relay_cap_eq_core_cap oldP maxFundE6 dt remBudget))
 
 /-- `unitsCeil` is `ceilK`: the runtime reserve is the model's. -/
 theorem unitsCeil_eq (k : UInt64) : (unitsCeil k).toNat = ceilK k.toNat := by
@@ -68,7 +68,7 @@ theorem unitsCeil_eq (k : UInt64) : (unitsCeil k).toNat = ceilK k.toNat := by
     show (k.toNat / 10000 + 1) % 2 ^ 64 = _
     rw [Nat.mod_eq_of_lt (by omega)]; omega
 
-/-- The reserve holds the funding it is for, and less than one price unit more. -/
+/-- Reserve and `ceilK`: the statement is the signature below. -/
 theorem ceilK_covers (x : Nat) : x ≤ ceilK x * K_SCALE_NAT ∧ ceilK x * K_SCALE_NAT < x + K_SCALE_NAT := by
   unfold ceilK K_SCALE_NAT; omega
 

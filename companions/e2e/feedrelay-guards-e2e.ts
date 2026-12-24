@@ -145,7 +145,7 @@ function forgedRootData(op: number, src: Src) {
 }
 
 // ------------------------------------------------------------------ re-created market (spec Known limits; §Lean design "re-created market")
-const FD = 72_000_000_000n;   // POS_SCALE * SLOTS_PER_8H: `fundCarry / FD` is the carry in whole price units
+const FD = 7_200_000n;   // Core FUND_DEN_K: `fundCarry / FD` is the carry in whole K units (1/10,000 price unit)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const minB = (a: bigint, b: bigint) => (a < b ? a : b), maxB = (a: bigint, b: bigint) => (a > b ? a : b);
 /** fundingCfg: base rate (E6 per 8 h) in bits 0..15, maxFund8hBps in bits 32..47. */
@@ -156,11 +156,11 @@ const cfgAt = async (k: PublicKey) => parseRelayCfg((await acct(k)).data as Buff
  *  (SO:221-229), the relay's carry limit there (pCap at the hold horizon, FeedRelay `carryMaxW`), plus one price unit. */
 function carryBound(pre: ReturnType<typeof parseMarket>, post: ReturnType<typeof parseMarket>) {
   const oldP = pre.markPrice, dt = post.lastOracleSlot - pre.lastOracleSlot, mf = BigInt(pre.maxFund8hBps) * 100n, ms = pre.maxStaleness;
-  const maxAllowed = (oldP * (dt === 1n && pre.maxMoveBps > 1n ? pre.maxMoveBps / 2n : pre.maxMoveBps)) / 10_000n;
-  const step = post.markPrice > oldP ? post.markPrice - oldP : oldP - post.markPrice, remBudget = maxAllowed > step ? maxAllowed - step : 0n;
+  const maxAllowed = (oldP * pre.maxMoveBps) / (dt === 1n && pre.maxMoveBps > 1n ? 20_000n : 10_000n);
+  const step = post.markPrice > oldP ? post.markPrice - oldP : oldP - post.markPrice, remBudget = (maxAllowed > step ? maxAllowed - step : 0n) * 10_000n;
   const fundCap = minB((oldP * mf * minB(dt, 720_000n)) / FD, remBudget);
   const hold = ms - maxB(maxB(1n, ms / 8n), minB(ms / 2n, 300n));
-  const carryMaxW = minB((oldP * mf * minB(hold, 720_000n)) / FD, 0x8000000n);
+  const carryMaxW = minB((oldP * mf * minB(hold, 720_000n)) / FD, 0x8000000n * 10_000n);
   return { dt, fundCap, carryMaxW, bound: fundCap + carryMaxW + 1n };
 }
 
@@ -357,15 +357,15 @@ async function main() {
     await sleep(4_000);
     const f = await land(A.C, A.market, A.crankTx, 100_000_000n);
     for (const t of pair) await send([refreshLeg(P, { dex: D2, market: A.market, portfolio: t.pfl })]);
-    const eq = [await equity(pair[0].pfl), await equity(pair[1].pfl)], sent = f.c1.cumFundE6 - e.c0.cumFundE6;
-    check("GD.recreate.empty-crank-clears", empty && e.c0.fundCarry >= FD && e.c1.fundCarry === 0n && e.c1.cumFundE6 === e.c0.cumFundE6 && f.c1.fundCarry === 0n && sent === 0n && eq[0] === DEP && eq[1] === DEP,
-      `a crank on the still-empty new market lands and stores carry ${e.c1.fundCarry} (was ${e.c0.fundCarry / FD} whole units), sends ${e.c1.cumFundE6 - e.c0.cumFundE6}; positions opened after it are charged ${sent} by the next landing (equity ${eq[0]} / ${eq[1]}, deposit ${DEP})${DIRECT}`);
+    const eq = [await equity(pair[0].pfl), await equity(pair[1].pfl)], sent = f.c1.cumFundK - e.c0.cumFundK;
+    check("GD.recreate.empty-crank-clears", empty && e.c0.fundCarry >= FD && e.c1.fundCarry === 0n && e.c1.cumFundK === e.c0.cumFundK && f.c1.fundCarry === 0n && sent === 0n && eq[0] === DEP && eq[1] === DEP,
+      `a crank on the still-empty new market lands and stores carry ${e.c1.fundCarry} (was ${e.c0.fundCarry / FD} whole units), sends ${e.c1.cumFundK - e.c0.cumFundK}; positions opened after it are charged ${sent} by the next landing (equity ${eq[0]} / ${eq[1]}, deposit ${DEP})${DIRECT}`);
   }
   {
     const B = await recreated("B"), pair = await traders(D2);
     await tradeBoth(D2, B.market, pair, TRADE_MODE.OPEN);   // positions on the new market BEFORE any crank of it
     const first = await land(B.C, B.market, B.crankTx, 100_000_000n), b = carryBound(first.pre, first.post);
-    const owed = first.c0.fundCarry / FD, sent1 = first.c1.cumFundE6 - first.c0.cumFundE6, kept = first.c1.fundCarry / FD, side = first.c0.carrySign;
+    const owed = first.c0.fundCarry / FD, sent1 = first.c1.cumFundK - first.c0.cumFundK, kept = first.c1.fundCarry / FD, side = first.c0.carrySign;
     must("GD.recreate.carry-exceeds-bound", owed > b.bound && first.c0.fundCarry === parseRelayCfg(B.before).fundCarry,
       `the old carry (${owed} whole units) is above the bound on the new market (${b.bound} = funding cap ${b.fundCap} at dt ${b.dt} + carry limit ${b.carryMaxW} + 1), so the next row can fail`);
     check("GD.recreate.first-landing-bounded", sent1 > 0n && sent1 <= b.fundCap && kept <= b.carryMaxW && sent1 <= b.bound && sent1 === b.fundCap && first.c1.fundCarry === b.carryMaxW * FD + (first.c0.fundCarry % FD),
@@ -373,10 +373,10 @@ async function main() {
     let c = first.c1, n = 1, moved = first.post.markPrice !== first.pre.markPrice;
     while (c.fundCarry >= FD && n < 40) { await sleep(3_000); const x = await land(B.C, B.market, B.crankTx, 100_000_000n); c = x.c1; n++; moved ||= x.post.markPrice !== first.pre.markPrice; }
     for (const t of pair) await send([refreshLeg(P, { dex: D2, market: B.market, portfolio: t.pfl })]);
-    const total = c.cumFundE6 - first.c0.cumFundE6, amt = (QTY * total) / 1_000_000n;
+    const total = c.cumFundK - first.c0.cumFundK, rawAmt = QTY * total, got = rawAmt / 10_000_000_000n, amt = (rawAmt + 9_999_999_999n) / 10_000_000_000n;   // K units: Core rounds the payer's loss up and the receiver's gain down
     const payer = await equity(pair[side].pfl), payee = await equity(pair[1 - side].pfl);
-    check("GD.recreate.charge-on-positions-bounded", !moved && c.fundCarry < FD && total === sent1 + kept && total <= b.bound && total > 0n && payer === DEP - amt && payee === DEP + amt,
-      `${n} landings until the old carry is spent: ${total} units per base unit in all (<= ${b.bound}), mark unchanged; on ${QTY} base units the ${side === 0 ? "long" : "short"} paid ${DEP - payer} and the other side got ${payee - DEP} (want ${amt} each)${DIRECT}`);
+    check("GD.recreate.charge-on-positions-bounded", !moved && c.fundCarry < FD && total === sent1 + kept && total <= b.bound && total > 0n && payer === DEP - amt && payee === DEP + got,
+      `${n} landings until the old carry is spent: ${total} K units per base unit in all (<= ${b.bound}), mark unchanged; on ${QTY} base units the ${side === 0 ? "long" : "short"} paid ${DEP - payer} and the other side got ${payee - DEP} (want ${amt} / ${got})${DIRECT}`);
   }
 }
 

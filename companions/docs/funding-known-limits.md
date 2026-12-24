@@ -28,19 +28,21 @@ Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limit
    and so does opening or closing a position. Anyone can crank to keep the gap short: over 30 slots a fill can change at most $0.04 on $100,000, over 1,500 slots $2.08 (from paying to receiving). A higher cap raises this in proportion.
 5. **A long wait at a high cap, on oracle_adapter markets.** One update pays at most half of the largest price step; what is due beyond that is lost. That needs a wait of more than
    36,000 x `maxMoveBps` / (rate in bps per 8 h) slots without any crank: 36,000 slots (4 hours) at 5 and 5, 720 slots at the launcher's extremes (2 and 100). Anyone can crank earlier.
-   Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big, so a base rate pays nothing below twice those prices.
-6. **FeedRelay markets count funding in whole price units ($0.000001) inside.** Only the amount they send to Core is in 1/10,000 units. Small amounts are carried to the next crank only while the source
-   stays near the mark (within 5 bps); otherwise what is below one unit is lost at each crank. So whoever owes funding can crank often and pay less or nothing:
-   - $58, source jumping 6 bp between cranks, 1,800 slots: a crank every slot pays 0 of 725 units, one every 30 slots pays 720. With a steady source they pay 720 and 712.
-   - $1.00, the same jumps, 18,000 slots: a crank every 100 slots pays 0, one every 200 slots pays 90 units.
-   - at a flat price below about $0.11 (`maxStaleness` 1,500) or $0.27 (600): $0.10, 7,200 slots, a crank every 30 slots pays 0, one every 1,450 slots pays 4 units.
-   This is as it was before the change of units; oracle_adapter markets do not have it. Use an oracle_adapter market for a cheap token, or expect no funding.
-7. **Very low prices, on oracle_adapter markets.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
+   Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big, so below twice those prices no funding is paid at all then, neither base rate nor premium ($0.015 at 2 bps with 100 bps due: a crank every slot pays 0, one every 2 slots pays 14,760 of 1/10,000 units).
+6. **A FeedRelay source that jumps further than the largest step.** Then the price takes the whole step (half of it in the slot right after another update) and that update pays no funding. Smaller jumps cost nothing,
+   however often the market is cranked. $58, `maxMoveBps` 100, 1,800 slots, 7,250,000 of 1/10,000 units due: jumps of 45 bp at each slot pay all of it, 55 bp at each slot half, 98 bp every 30 slots all, 105 bp every 30 slots half.
+   Until 24 Dec 2026 the relay counted whole price units: at $1.00 with 6 bp jumps, or at a flat $0.10, frequent cranks paid nothing at all.
+7. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144, and at $0.10 it loses up to 14%. On oracle_adapter markets this is so from the
+   first crank. A FeedRelay carries the rest over and pays it when the rate drops below the cap; only what is more than its carry can hold (about 1,300 slots of funding) is lost, so with the rate at the cap at $0.10 after about an hour.
 8. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
-9. **A side reduced by a bankruptcy can pay more than the cap.** Its open interest is then below its raw positions, and every crank with funding rounds the payer up by 1/10,000 unit for each raw unit, also at an
-   unchanged price. With a cheap token cranked every slot that adds up: a side reduced to 1/10 pays 4.8 times the cap at $0.03, and 7.2 times at $0.001 with a cap of 100 bps; at $58 nothing extra. Cranked every 30 slots
-   it is 1.1 to 1.2 times. The excess goes to nobody. Computed on injected states, not reached by a real liquidation.
+9. **A side reduced by a bankruptcy is rounded against, on every crank with funding.** Its open interest is then below its raw positions, and Core rounds per raw unit, also at an unchanged price. With a cheap token cranked every
+   slot that adds up, both when that side pays and when it receives. The difference goes to nobody (it stays in the pool):
+   - it pays more than the cap: a side reduced to 1/10 pays 4.8 times the cap at $0.03, 2.9 times at $0.05, and 7.2 times at $0.001 with a cap of 100 bps;
+   - it receives less, or nothing: reduced to 1/10 at $0.05 it receives 0 of 2,160 cranked every slot, and 2,400 of 2,496 cranked every 30 slots.
+
+   At $58 it makes no difference. Cranked every 30 slots a payer pays 1.1 to 1.2 times the cap. The $0.05 numbers come from a test with a real liquidation, the others are computed. Crank such a market every 30 slots or more, not every slot.
 10. **`maxStaleness` 1.** On an oracle_adapter market with this setting (the launcher's smallest is 300) a frozen mark below the price floor is not refused, so nobody can wind that market down while it is cranked.
+11. **`maxMoveBps` 1.** The smallest value Core accepts (the launcher's smallest is 2) is not halved in the slot right after another update; 2 and more are.
 
 Fixed on oracle_adapter markets (percolator-lean#412): the adapter used to take the direction of each charge from the last price difference and to charge nothing at an unchanged price.
 On a noisy feed the charges cancelled (2 bp of noise: 5% of the cap cranked every slot, 32% every 30 slots), an extra crank before a price change erased the wait, and the last
