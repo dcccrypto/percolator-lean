@@ -149,7 +149,7 @@ export function holdHzn(ms: bigint): bigint {
 export function crankStep(oldP: bigint, feed: bigint, rawMaxMove: bigint, cur: bigint, last: bigint, isEmpty: boolean): bigint {
   if (isEmpty) return feed;
   const a = mulDiv(oldP, rawMaxMove, cur === w(last + 1n) && rawMaxMove > 1n ? 2n * BPS : BPS);
-  if (feed !== oldP && a === 0n) throw new Error("oracleClamp(no room)");
+  if (feed !== oldP && a === 0n && (oldP + 1n) * rawMaxMove >= BPS) throw new Error("oracleClamp(no room)");  // refusesStuck: lower prices confirm the mark
   if (feed >= oldP) { const raw = feed - oldP; return w(oldP + (raw < a ? raw : a)); }
   const raw = oldP - feed, s = raw < a ? raw : a; return oldP > s ? oldP - s : 1n;
 }

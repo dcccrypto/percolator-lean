@@ -73,8 +73,7 @@ async function setPx(f: Feed, priceE6: bigint, slotTs?: { slot: bigint; ts: bigi
 }
 /** independent TS port of Toly's OracleAdapter.computeCrankStep (OracleAdapter.lean:659-692) on a non-empty market */
 function crankStep(oldP: bigint, feed: bigint, mv: bigint, fundBps: bigint, fcfg: bigint, cur: bigint, last: bigint): [bigint, number, bigint, number] {
-  const eff = cur === last + 1n && mv > 1n ? mv >> 1n : mv;
-  const maxAllowed = (oldP * eff) / 10_000n;
+  const maxAllowed = (oldP * mv) / (cur === last + 1n && mv > 1n ? 20_000n : 10_000n);
   let np: bigint, step: bigint;
   if (feed >= oldP) { const raw = feed - oldP; step = raw < maxAllowed ? raw : maxAllowed; np = oldP + step; }
   else { const raw = oldP - feed; const s = raw < maxAllowed ? raw : maxAllowed; if (oldP > s) { np = oldP - s; step = s; } else { np = 1n; step = oldP - 1n; } }
