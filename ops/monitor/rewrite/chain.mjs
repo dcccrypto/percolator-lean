@@ -67,8 +67,11 @@ const relayView = (pubkey, c) => ({
 /** -> { relayByAuth: Map oracleAuth -> relay cfg, records: Map market -> Launcher record } */
 export const serving = (ctx) => ctx.shared("serving", async () => {
   const relayByAuth = new Map(), records = new Map(), { relayPid, launcherPid } = ctx.cfg;
+  // `minContextSlot` on every read: the gateway keeps a getProgramAccounts answer for 20 s by its parameters (about 50 devnet slots, more than snapshotLagSlots),
+  // and an answer of that age would leave freshness, state and keeper unevaluated. It also keeps these reads from being older than the Core's.
+  const at = (await core(ctx)).vaultSlot;
   if (relayPid) {
-    const r = await ctx.rpc.getProgramAccounts(relayPid, { dataSize: RELAY_CFG_SIZE });
+    const r = await ctx.rpc.getProgramAccounts(relayPid, { dataSize: RELAY_CFG_SIZE, minContextSlot: at });
     for (const a of r.accounts) {
       let c;
       try { c = relayView(a.pubkey, parseRelayCfg(a.data)); } catch { continue; }
@@ -77,7 +80,7 @@ export const serving = (ctx) => ctx.shared("serving", async () => {
     }
   }
   if (launcherPid) {
-    const r = await ctx.rpc.getProgramAccounts(launcherPid, { dataSize: MARKET_RECORD_SIZE });
+    const r = await ctx.rpc.getProgramAccounts(launcherPid, { dataSize: MARKET_RECORD_SIZE, minContextSlot: at });
     for (const a of r.accounts) {
       let x;
       try { x = parseMarketRecord(a.data); } catch { continue; }
@@ -114,7 +117,7 @@ export const side = (ctx) => ctx.shared("side", async () => {
   const c = await core(ctx), sv = await serving(ctx), keys = new Set(ctx.cfg.pythFeeds.map((f) => f.pda));
   for (const m of c.markets) { if (m.status !== STATUS.ACTIVE) continue; const s = served(ctx.cfg, sv, m); if (s.served && s.relay) keys.add(s.relay.sourceAccount); }
   if (ctx.cfg.maker) keys.add(ctx.cfg.maker.ctx);
-  const list = [...keys], r = list.length ? await ctx.rpc.getMultiple(list) : { accounts: [], slot: null }, of = new Map(list.map((k, i) => [k, r.accounts[i]]));
+  const list = [...keys], r = list.length ? await ctx.rpc.getMultiple(list, { minContextSlot: c.vaultSlot }) : { accounts: [], slot: null }, of = new Map(list.map((k, i) => [k, r.accounts[i]]));
   return async (k) => {
     if (!of.has(k)) throw new Error(`side read: ${k} was not asked for`);
     return { account: of.get(k), slot: r.slot };

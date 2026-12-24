@@ -47,6 +47,16 @@ test("a pass makes the same number of requests with 3 markets and with 50", asyn
   assert.equal(await count(3), await count(50));
 });
 
+test("a gateway that keeps program scans for a while cannot leave a check unevaluated: every scan asks for a slot no older than the Core read", async () => {
+  const w = rewriteWorld(), gpa = w.rpc.getProgramAccounts.bind(w.rpc), asked = [];
+  // like rpc-gateway: an answer kept by its parameters; without minContextSlot the parameters repeat, so the answer can be old
+  w.rpc.getProgramAccounts = async (pid, o) => { asked.push(o?.minContextSlot); const r = await gpa(pid, o); return o?.minContextSlot === undefined ? { ...r, slot: w.rpc.slot - 80n } : r; };
+  const r = await pass(w);
+  green(r);
+  assert.equal(asked.length, 3);
+  assert.ok(asked.every((s) => s === w.rpc.slot));
+});
+
 // ------------------------------------------------------------------ conservation
 test("conservation RED: one unit missing from the vault", async () => {
   const w = rewriteWorld(), state = {};
