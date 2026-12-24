@@ -352,5 +352,29 @@ theorem refusesStuck_iff (p m ms : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) 
   unfold Percolator.OracleAdapter.refusesStuck
   rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, ge_iff_le, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le, h2]
   exact Iff.rfl
+/-- `crankStepAndFunding`: funding of at most half the largest step `M` (price units) is served first, the price moves at most the rest.
+    Together they stay within Core's limit, and the rest is at least one unit, so funding can never stop the mark. -/
+theorem funding_then_step_within_clamp (M F s : Nat) (hM : 2 ≤ M) (hF : F ≤ M / 2 * 10_000) (hs : s ≤ M - (F + 9_999) / 10_000) :
+    s * 10_000 + F ≤ M * 10_000 ∧ 1 ≤ M - (F + 9_999) / 10_000 := by
+  omega
+/-- A wait of `a + b` slots at one rate pays, in two cranks, what it pays in one, up to one K unit: a crank in between cannot erase it. -/
+theorem split_wait_pays_the_same (p r a b den : Nat) (hd : 0 < den) :
+    p * (r * a) / den + p * (r * b) / den ≤ p * (r * (a + b)) / den ∧
+    p * (r * (a + b)) / den ≤ p * (r * a) / den + p * (r * b) / den + 1 := by
+  rw [Nat.mul_add, Nat.mul_add]
+  generalize p * (r * a) = x
+  generalize p * (r * b) = y
+  have hx := Nat.div_add_mod x den
+  have hy := Nat.div_add_mod y den
+  have hxl := Nat.mod_lt x hd
+  have hyl := Nat.mod_lt y hd
+  constructor
+  · rw [Nat.le_div_iff_mul_le hd, Nat.add_mul]
+    have := Nat.div_mul_le_self x den
+    have := Nat.div_mul_le_self y den
+    omega
+  · rw [← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul hd, Nat.succ_mul, Nat.add_mul, Nat.add_mul, Nat.one_mul]
+    rw [Nat.mul_comm] at hx hy
+    omega
 end Percolator.Verify.AbstractCensorshipBounds
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCensorshipBounds."
