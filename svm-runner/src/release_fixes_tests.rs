@@ -59,6 +59,15 @@ impl Old {
         let (r, w, me) = (self.refresh_ix(self.a, self.alice.pfl), self.withdraw_ix(amount), self.alice.kp.insecure_clone());
         send(&mut self.e, &[r, w], &[&me])
     }
+    /// If market A winds down, clear every position, resolve the market and pay the claims, so that Bob's money is the final amount.
+    fn finish(&mut self) {
+        if self.e.svm.get_account(&self.a).unwrap().data[MKT_STATUS] == 0 { return; }
+        let (prog, dex) = (self.e.prog_id, self.e.dex);
+        let all: Vec<Address> = self.e.portfolios.clone();
+        for p in &all { let _ = send(&mut self.e, &[ix_clear_dead_leg(prog, dex, self.a, *p)], &[]); }
+        send(&mut self.e, &[ix_resolve_market(prog, dex, self.a)], &[]).expect("resolve");
+        for p in &all { let _ = send(&mut self.e, &[ix_claim_resolved(prog, dex, self.a, *p)], &[]); }
+    }
     /// The real price ($70) arrives. Returns (what Alice holds in total, what Bob was paid of his $3,000 gain).
     fn price_arrives(mut self) -> (u64, u64) {
         self.e.withdraw_all(&self.p2);
@@ -71,6 +80,7 @@ impl Old {
             send(&mut self.e, &[lq], &[]).unwrap();
         }
         self.e.refresh(self.a, &self.bob);
+        self.finish();
         self.e.check("old_price");
         (self.e.capital(&self.alice) + self.e.capital(&self.p2) + self.e.spl(&self.alice),
             self.e.capital(&self.bob).saturating_sub(100_000 * D))
@@ -489,4 +499,95 @@ fn rf_408_known_limit_single_bidder() {
     let worth = bid as u128 * 1_000_000_000_000 / f;
     println!("  one bidder after 20 quiet epochs: rate {rate}, pot ${:.2}, got ${:.2} for tokens worth ${:.2}", pot as f64 / 1e6, paid as f64 / 1e6, worth as f64 / 1e6);
     assert!(paid > 3 * worth as u64);
+}
+
+/// Known limit (#389): the first price after an outage is young but still near the old one, because a price moves at most `maxMoveBps` per update.
+/// On an adapter market anyone can bring that price, also Alice, in the same transaction as her withdrawal. The lag lasts for all the updates that follow.
+#[test]
+fn rf_389_known_limit_first_price_after_an_outage() {
+    let mut o = old_price(60);
+    let bps = read_u64(&o.e.svm, &o.a, MKT_MAX_MOVE_BPS);
+    let first = 100 * D - 100 * D * bps / 10_000;
+    let free = 5_000 * D - 100 * (100 * D - first) - 10 * first; // equity at the new price minus 10% initial margin
+    let (me, auth) = (o.alice.kp.insecure_clone(), o.e.oracle.insecure_clone());
+    let price = ix_update_oracle(o.e.prog_id, o.a, auth.pubkey(), first, 0, 0);
+    let (refresh, all, more) = (o.refresh_ix(o.a, o.alice.pfl), o.withdraw_ix(free), o.withdraw_ix(free + D));
+    let r = send(&mut o.e, &[price.clone(), refresh.clone(), more], &[&auth, &me]);
+    assert!(r.is_err(), "more than the free cash at the first price");
+    send(&mut o.e, &[price, refresh, all], &[&auth, &me]).expect("first price, refresh and withdraw in one transaction");
+    let (mut p, mut updates) = (first, 0);
+    while p > 70 * D { p = (p - p * bps / 10_000).max(70 * D); updates += 1; }
+    let (_, bob) = o.price_arrives();
+    println!("  first price ${:.2}: Alice took ${:.2} out, {updates} more updates to $70, Bob is paid ${:.2} of $3,000", first as f64 / 1e6, free as f64 / 1e6, bob as f64 / 1e6);
+    assert!(updates >= 35 && bob == 5_000 * D - free, "{updates} {bob}");
+}
+
+/// Known limit (#408): what a single bidder who looks only at his own gain pays. The lower floor makes this cheaper after a long quiet time.
+#[test]
+fn rf_408_known_limit_best_single_bid() {
+    for (quiet, low, high) in [(10, 600, 750), (20, 30, 60)] {
+        let f = fair(9, 4_400);
+        let mut r = reward_market(9, 1_000_000).expect("InitReward");
+        for _ in 0..quiet { epoch(&mut r, f, false); }
+        let (rate, pot) = (read_u64(&r.e.svm, &r.cfg, RATE) as u128, token_amount(&r.e.svm, &r.qv) as u128 + 1_000 * D as u128);
+        // payout = pot * bid / (bid + virtual); the gain is largest at bid + virtual = sqrt(pot * virtual * fair)
+        let virt = (pot * rate).div_ceil(1_000_000);
+        let best = ((pot * virt) as f64 * f as f64 / 1e12).sqrt() as u128;
+        let (paid, bid) = epoch(&mut r, best * 1_000_000_000_000 / pot, true);
+        let worth = (bid as u128 * 1_000_000_000_000 / f) as u64;
+        println!("  one bidder after {quiet} quiet epochs: rate {rate}, pot ${:.2}, got ${:.2} for tokens worth ${:.2}", pot as f64 / 1e6, paid as f64 / 1e6, worth as f64 / 1e6);
+        assert!((low * D..high * D).contains(&worth) && paid > 9 * (pot / 10) as u64, "worth {worth} paid {paid}");
+    }
+}
+
+/// Known limit (#389): closing at the market's own price stays possible at any age. Alice opened an own pair earlier; her position moves to its short
+/// side at the old price, and both rich portfolios leave. What her own pair still holds is what Bob can get.
+#[test]
+fn rf_389_known_limit_close_against_an_own_pair() {
+    let mut e = BoringEnv::new(&elf("percolator.so"));
+    let a = e.create_market(100 * D, 50, 1000, 500, 50, 0, 100);
+    let b = e.create_market(100 * D, 50, 1000, 500, 50, 0, 100);
+    let alice = e.create_trader(7_200 * D, 5_000 * D);
+    let (p2, p3) = (second_portfolio(&mut e, &alice, 1_100 * D), second_portfolio(&mut e, &alice, 1_100 * D));
+    let bob = e.create_trader(100_000 * D, 100_000 * D);
+    e.touch_oracle(a);
+    e.trade(a, &alice, &bob, 0, 100 * D);
+    let me = alice.kp.insecure_clone();
+    let pair = ix_trade_ext(e.prog_id, e.dex, a, p3.pfl, me.pubkey(), p2.pfl, me.pubkey(), 0, 100 * D, 0);
+    send(&mut e, &[pair], &[&me]).expect("own pair at a young price");
+    e.advance_slot(51);
+    e.touch_oracle(b);
+    let swap = ix_trade_ext(e.prog_id, e.dex, a, alice.pfl, me.pubkey(), p2.pfl, me.pubkey(), 1, 100 * D, 0);
+    let out = |t: &Trader, n: u64| ix_withdraw_collateral(e.prog_id, e.dex, t.pfl, me.pubkey(), t.tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, n);
+    let ixs = [swap, out(&alice, 5_000 * D), out(&p2, 1_100 * D)];
+    send(&mut e, &ixs, &[&me]).expect("close at the mark against the own pair, then withdraw without positions");
+    let o = Old { e, a, b, alice: p3, p2, bob };
+    let (_, paid) = o.price_arrives();
+    println!("  own pair: Alice took $6,100 out at the old price, Bob is paid ${:.2} of $3,000", paid as f64 / 1e6);
+    assert_eq!(paid, 1_100 * D);
+}
+
+/// Known limit (#387) on adapter markets: the age counts from the last crank, and a crank takes a publication up to `maxFeedAge` slots old.
+/// A silent feed therefore counts as young for up to `maxFeedAge` + `maxStaleness` slots (here 100 + 100).
+#[test]
+fn rf_389_known_limit_silent_feed_on_an_adapter_market() {
+    let (mut e, m, feed, crank, _) = adapter_405(&elf("percolator.so"), &elf("oracle_adapter.so"), 100 * D, 50, 100, 0);
+    let (x, y) = (e.create_trader(5_000 * D, 5_000 * D), e.create_trader(5_000 * D, 5_000 * D));
+    e.advance_slot(2);
+    feed_405(&mut e, &feed, 100 * D);
+    send(&mut e, &[crank.clone()], &[]).expect("crank");
+    e.trade(m, &x, &y, 0, 10 * D);
+    let kp = x.kp.insecure_clone();
+    let (mut seen, mut age) = (Vec::new(), 0);
+    for step in [100, 100, 1] {
+        age += step;
+        e.advance_slot(step);
+        let c = send(&mut e, &[crank.clone()], &[]);
+        let ixs = [ix_refresh_leg(e.prog_id, e.dex, m, x.pfl, false), with_trailing_markets(ix_withdraw_collateral(e.prog_id, e.dex, x.pfl, kp.pubkey(),
+            x.tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, D), &[m])];
+        let w = send(&mut e, &ixs, &[&kp]);
+        println!("  {age} slots after the last publication: crank {c:?}, withdraw {w:?}");
+        seen.push((c.is_ok(), w.is_ok(), stale(&w)));
+    }
+    assert_eq!(seen, [(true, true, false), (false, true, false), (false, false, true)]);
 }

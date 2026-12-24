@@ -167,7 +167,7 @@ def clampedStepNat (oldP targetP maxMoveBps : Nat) : Nat × Nat :=
     let step := min (oldP - targetP) maxAllowed
     if oldP > step then (oldP - step, step) else (1, oldP - 1)
 
-def clampedFundingNat (oldP step maxMoveBps fundBps : Nat) : Nat := -- in K units (10_000 per price atom)
+def clampedFundingNat (oldP step maxMoveBps fundBps : Nat) : Nat := -- in K units (10_000 per price atom). The rule before our #412; the crank now charges `premiumFunding`
   let maxAllowed := (oldP * maxMoveBps) / 10_000
   let remBudgetK := (maxAllowed - step) * 10_000
   min (oldP * fundBps) remBudgetK
@@ -181,7 +181,7 @@ def scaleToE6Nat (val dec : Nat) : Nat :=
   if dec ≥ 6 then val / (10 ^ (dec - 6))
   else val * (10 ^ (6 - dec))
 
-/-- Formal Proof #1: `clampedStepNat` + `clampedFundingNat` ALWAYS satisfies `percolator-lean`'s
+/-- Formal Proof #1 (funding by the rule before our #412; for today's crank see `funding_then_step_within_clamp`): `clampedStepNat` + `clampedFundingNat` ALWAYS satisfies `percolator-lean`'s
     per-slot oracle clamp `|newP - oldP| * 10_000 + fundK ≤ ⌊oldP * maxMoveBps / 10_000⌋ * 10_000`! -/
 theorem crank_step_and_funding_within_clamp (oldP targetP maxMoveBps fundBps : Nat) (ho : oldP ≥ 1) :
     let (newP, step) := clampedStepNat oldP targetP maxMoveBps
@@ -220,7 +220,7 @@ def ewmaBlendNat (prev spot alphaBps : Nat) : Nat :=
   if prev = 0 ∨ alphaBps = 0 ∨ alphaBps ≥ 10_000 then spot
   else (prev * (10_000 - alphaBps) + spot * alphaBps) / 10_000
 
-/-- Formal Proof #4: 2-leg composite ratio pricing (`⌊baseE6 * 10^6 / quoteE6⌋`) fed into
+/-- Formal Proof #4 (old funding rule, as #1): 2-leg composite ratio pricing (`⌊baseE6 * 10^6 / quoteE6⌋`) fed into
     `clampedStepNat` + `clampedFundingNat` ALWAYS obeys the core per-slot clamp! -/
 theorem ratio_crank_within_clamp (oldP baseE6 quoteE6 maxMoveBps fundBps : Nat) (ho : oldP ≥ 1) :
     let targetP := (baseE6 * 1_000_000) / quoteE6
@@ -274,7 +274,7 @@ theorem ewmaBlendNat_fixed_point (p alphaBps : Nat) :
     rw [← Nat.mul_add, Nat.sub_add_cancel ha]
     exact Nat.mul_div_cancel p (by omega : 0 < 10_000)
 
-/-- Formal Proof #7 (Hybrid After-Hours EWMA + Ratio Clamp Safety):
+/-- Formal Proof #7 (Hybrid After-Hours EWMA + Ratio Clamp Safety; old funding rule, as #1):
     Whether using live EWMA or carried after-hours EWMA (single-leg or 2-leg ratio),
     `clampedStepNat` + `clampedFundingNat` ALWAYS satisfies `percolator-lean`'s core clamp! -/
 theorem ewma_ratio_crank_within_clamp
@@ -655,7 +655,7 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
     on `SvmState` against `Program.handleUpdateOracle` in `Refinement.lean` — zero copy-paste drift!):
     - Empty market (`isEmpty = true`): 1-slot instant snap `(feedPrice, 0, 0)`.
     - Loaded market (`isEmpty = false`): `dt == 1` half-step pacing (half of the full step) + clamped
-      step + residual bounded premium funding (`diff * K_SCALE + fundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`, K units as in Core). -/
+      step + what is left of the old funding rule (`crankStepAndFunding` passes `fundBps = 0`, so the crank gets no funding here) (`diff * K_SCALE + fundK ≤ ⌊oldP * rawMaxMove / moveDen⌋ * K_SCALE`, K units as in Core). -/
 @[inline] def computeCrankStep
     (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) (maxStale : UInt64 := 2) :
     SolanaM (UInt64 × UInt8 × UInt64) := do
@@ -738,6 +738,15 @@ def averagePremium (size dt slots : UInt64) : SolanaM UInt64 := do
     else (if oldP - feedPrice < room then feedPrice else oldP - room)
   let (np, _, _) ← computeCrankStep oldP target rawMaxMove 0 0 curSlot lastSlot isEmpty maxStale
   return (np, sign, fundK)
+
+/-- Core charges a side per raw unit: `⌈oi * fundK / raw⌉` to the payer, `⌊oi * fundK / raw⌋` to the receiver. On a side cut by a bankruptcy
+    (`raw > oi`) that rounding can be many times the funding itself. This gives the largest amount that is a whole number of K units per raw unit
+    on both sides, so nobody pays for rounding and what one side pays the other gets. Unreduced sides: `fundK` as it is. -/
+def wholeFunding (sign : UInt8) (fundK oiL oiS rL rS : UInt64) : SolanaM UInt64 := do
+  if fundK == 0 || (rL <= oiL && rS <= oiS) then return fundK
+  let (oiP, rP, oiR, rR) := if sign == 0 then (oiL, rL, oiS, rS) else (oiS, rS, oiL, rL)
+  let got ← if rR <= oiR || oiR == 0 then pure fundK else mulDiv64Ceil (← mulDiv64 oiR fundK rR) rR oiR
+  if rP <= oiP || oiP == 0 then return got else mulDiv64 (← mulDiv64 oiP got rP) rP oiP
 
 /-- The current base publication identifier, read after successful format and freshness validation.
     Pyth's publish time survives reposts. Chainlink's round ID identifies the report independently
@@ -911,7 +920,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let rawFundBps ← loadU64 aData AdpOff.fundingBpsPerStep
   let prem ← loadU64 mData MktOff.premiumEwma
   let maxStale ← loadU64 mData MktOff.maxStaleness
-  let (newP, fundSign, fundK) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+  let (newP, fundSign, fundDue) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
+  let fundK ← wholeFunding fundSign fundDue oiL oiS rL rS
 
   invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
   commitBasePublication aData newBaseId curSlot

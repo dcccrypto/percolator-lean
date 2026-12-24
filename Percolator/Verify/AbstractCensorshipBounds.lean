@@ -183,8 +183,8 @@ theorem effU64_div (p slot l m den : UInt64) (hlt : l < slot)
   have h2 : m > 1 ↔ 1 < m.toNat := UInt64.lt_iff_toNat_lt
   simp only [effMove, beq_iff_eq, h1, h2] at hDen ⊢
   split at hDen <;> rename_i h <;> rw [hDen]
-  · rw [if_pos h]; rfl
-  · rw [if_neg h, Nat.mul_left_comm]
+  · rw [ite_eq_left h]; rfl
+  · rw [ite_eq_right h, Nat.mul_left_comm]
     exact (Nat.mul_div_mul_left (p.toNat * m.toNat) 10000 (by decide : 0 < 2)).symm
 abbrev NonEmptyMkt (m : Market) : Prop := ¬ (m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0)
 open Percolator.TypedAccounts in
@@ -376,5 +376,133 @@ theorem split_wait_pays_the_same (p r a b den : Nat) (hd : 0 < den) :
   · rw [← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul hd, Nat.succ_mul, Nat.add_mul, Nat.add_mul, Nat.one_mul]
     rw [Nat.mul_comm] at hx hy
     omega
+/-! ### Funding on a side cut by a bankruptcy: `OracleAdapter.wholeFunding` -/
+/-- Payer: `p` whole K units per raw unit, and the amount `p * raw / oi` for which Core charges at most `p`. -/
+theorem whole_payer (oi raw f : Nat) :
+    oi * f / raw * raw / oi ≤ f ∧ oi * f / raw * raw ≤ oi * f ∧
+    oi * (oi * f / raw * raw / oi) ≤ oi * f / raw * raw := by
+  have h1 : oi * f / raw * raw ≤ oi * f := Nat.div_mul_le_self ..
+  exact ⟨Nat.div_le_of_le_mul h1, h1, Nat.mul_div_le ..⟩
+/-- Receiver: the least amount that still gives the whole number of K units per raw unit it gets for `f`. -/
+theorem whole_receiver (oi raw f : Nat) (ho : 0 < oi) (hr : 0 < raw) :
+    (oi * f / raw * raw + oi - 1) / oi ≤ f ∧ oi * ((oi * f / raw * raw + oi - 1) / oi) / raw = oi * f / raw := by
+  have h1 : oi * f / raw * raw ≤ oi * f := Nat.div_mul_le_self ..
+  have hle : (oi * f / raw * raw + oi - 1) / oi ≤ f := by
+    rw [← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul ho, Nat.succ_mul, Nat.mul_comm f]
+    omega
+  refine ⟨hle, Nat.le_antisymm (Nat.div_le_div_right (Nat.mul_le_mul_left _ hle)) ?_⟩
+  rw [Nat.le_div_iff_mul_le hr]
+  have h3 := Nat.div_add_mod (oi * f / raw * raw + oi - 1) oi
+  have h4 := Nat.mod_lt (oi * f / raw * raw + oi - 1) ho
+  omega
+/-- The amount `f`, cut to a whole number of K units per raw unit on the receiving side `(oiR, rR)` and then on the paying side `(oiP, rP)`. -/
+def wholeNat (f oiP rP oiR rR : Nat) : Nat :=
+  let got := if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR
+  if rP ≤ oiP ∨ oiP = 0 then got else oiP * got / rP * rP / oiP
+theorem wholeNat_le (f oiP rP oiR rR : Nat) : wholeNat f oiP rP oiR rR ≤ f := by
+  unfold wholeNat
+  have hg : (if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR) ≤ f := by
+    split
+    · exact Nat.le_refl _
+    · exact (whole_receiver oiR rR f (by omega) (by omega)).1
+  dsimp only
+  split
+  · exact hg
+  · exact Nat.le_trans (whole_payer oiP rP _).1 hg
+/-- What an amount `A ≤ p * raw` costs beside a price move `x` of the same update: at most `p` K units per raw unit, whichever way the price goes. -/
+theorem costs_at_most (A p raw : Nat) (hr : 0 < raw) (h : A ≤ p * raw) (x : Nat) :
+    (x + A + raw - 1) / raw ≤ (x + raw - 1) / raw + p ∧ (A ≤ x → x / raw ≤ (x - A) / raw + p) ∧ (x ≤ A → x / raw + (A - x + raw - 1) / raw ≤ p) := by
+  refine ⟨?_, fun hx => ?_, fun hx => ?_⟩
+  · rw [← Nat.add_mul_div_right _ _ hr]
+    exact Nat.div_le_div_right (by omega)
+  · rw [← Nat.add_mul_div_right _ _ hr]
+    exact Nat.div_le_div_right (by omega)
+  · have h1 := Nat.div_mul_le_self x raw
+    rw [Nat.add_comm, ← Nat.add_mul_div_right _ _ hr, ← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul hr, Nat.succ_mul]
+    omega
+/-- **No side pays Core's rounding.** A payer cut by a bankruptcy pays, per raw unit and on top of a price move `x` (loss, gain larger than the
+    funding, gain smaller than it) of the same update, at most `p` K units, and `p` over all its raw units is at most the funding of its open interest. -/
+theorem wholeNat_payer (f oiP rP oiR rR : Nat) (ho : 0 < oiP) (hr : oiP < rP) :
+    ∃ p, p * rP ≤ oiP * f ∧
+      ∀ x, (x + oiP * wholeNat f oiP rP oiR rR + rP - 1) / rP ≤ (x + rP - 1) / rP + p ∧
+        (oiP * wholeNat f oiP rP oiR rR ≤ x → x / rP ≤ (x - oiP * wholeNat f oiP rP oiR rR) / rP + p) ∧
+        (x ≤ oiP * wholeNat f oiP rP oiR rR → x / rP + (oiP * wholeNat f oiP rP oiR rR - x + rP - 1) / rP ≤ p) := by
+  have hg := wholeNat_le f 0 0 oiR rR
+  unfold wholeNat at hg ⊢
+  simp only [Nat.le_refl, true_or, ↓reduceIte] at hg
+  rw [ite_eq_right (by omega : ¬ (rP ≤ oiP ∨ oiP = 0))]
+  obtain ⟨_, h2, h3⟩ := whole_payer oiP rP (if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR)
+  exact ⟨_, Nat.le_trans h2 (Nat.mul_le_mul_left _ hg), costs_at_most _ _ _ (by omega) h3⟩
+private theorem room_next {s t : SvmState} {n : Nat} (hr : MathSpecs.StackRoom s (n + 8)) (h : t.stackSp = s.stackSp ∨ t.stackSp = s.stackSp - 8) :
+    MathSpecs.StackRoom t n := by
+  obtain ⟨h1, h2⟩ := hr
+  have h8 : (s.stackSp - 8).toNat = s.stackSp.toNat - 8 := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by change 8 ≤ _; omega))
+  rcases h with h | h <;> rw [MathSpecs.StackRoom, h] <;> omega
+private theorem floor_step {a b d q : UInt64} {s t : SvmState} {n : Nat} (hr : MathSpecs.StackRoom s (n + 8)) (h : Math.mulDiv64 a b d s = .ok q t) :
+    q.toNat = a.toNat * b.toNat / d.toNat ∧ MathSpecs.StackRoom t n := by
+  obtain ⟨_, hq, hs, _⟩ := Math.mulDiv64_ok_spec a b d q s t (Nat.le_trans (Nat.le_add_left ..) hr.1) h
+  exact ⟨hq, room_next hr hs⟩
+private theorem ceil_step {a b d q : UInt64} {s t : SvmState} {n : Nat} (hr : MathSpecs.StackRoom s (n + 8)) (h : Math.mulDiv64Ceil a b d s = .ok q t) :
+    q.toNat = (a.toNat * b.toNat + d.toNat - 1) / d.toNat ∧ MathSpecs.StackRoom t n := by
+  obtain ⟨_, hq, hs, _⟩ := Math.mulDiv64Ceil_ok_spec a b d q s t (Nat.le_trans (Nat.le_add_left ..) hr.1) h
+  exact ⟨hq, room_next hr hs⟩
+private theorem skip_iff (r o : UInt64) : (decide (r ≤ o) || o == 0) = true ↔ r.toNat ≤ o.toNat ∨ o.toNat = 0 := by
+  rw [Bool.or_eq_true, decide_eq_true_iff, beq_iff_eq, UInt64.le_iff_toNat_le, ← UInt64.toNat_inj]
+  exact Iff.rfl
+private theorem sides_ok {f oiP rP oiR rR r : UInt64} {s t : SvmState} (room : MathSpecs.StackRoom s 32)
+    (h : (do
+      let got ← if rR <= oiR || oiR == 0 then pure f else Math.mulDiv64Ceil (← Math.mulDiv64 oiR f rR) rR oiR
+      if rP <= oiP || oiP == 0 then return got else Math.mulDiv64 (← Math.mulDiv64 oiP got rP) rP oiP : SolanaM UInt64) s = .ok r t) :
+    r.toNat = wholeNat f.toNat oiP.toNat rP.toNat oiR.toNat rR.toNat := by
+  obtain ⟨got, s1, hg, h2⟩ : ∃ got s1, (got.toNat = (if rR.toNat ≤ oiR.toNat ∨ oiR.toNat = 0 then f.toNat
+      else (oiR.toNat * f.toNat / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat) ∧ MathSpecs.StackRoom s1 16) ∧
+      (if (decide (rP ≤ oiP) || oiP == 0) = true then pure got
+        else Math.mulDiv64 oiP got rP >>= fun q => Math.mulDiv64 q rP oiP : SolanaM UInt64) s1 = .ok r t := by
+    dsimp only at h
+    split at h
+    · rename_i hc
+      obtain ⟨got, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h1
+      refine ⟨_, _, ⟨?_, room.mono (by decide)⟩, h2⟩
+      rw [ite_eq_left ((skip_iff ..).mp hc)]
+    · rename_i hc
+      obtain ⟨q, s2, h3, h⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨got, s1, h4, h2⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨hq, r2⟩ := floor_step (n := 24) room h3
+      obtain ⟨hc2, r3⟩ := ceil_step (n := 16) r2 h4
+      refine ⟨_, _, ⟨?_, r3⟩, h2⟩
+      rw [ite_eq_right (fun x => hc ((skip_iff ..).mpr x)), hc2, hq]
+  obtain ⟨hg, r1⟩ := hg
+  unfold wholeNat
+  dsimp only
+  rw [← hg]
+  split at h2
+  · rename_i hc
+    obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h2
+    rw [ite_eq_left ((skip_iff ..).mp hc)]
+  · rename_i hc
+    obtain ⟨q, s2, h3, h4⟩ := (bind_ok_iff ..).mp h2
+    obtain ⟨hq, r2⟩ := floor_step (n := 8) r1 h3
+    obtain ⟨hc2, _⟩ := floor_step (n := 0) r2 h4
+    rw [ite_eq_right (fun x => hc ((skip_iff ..).mpr x)), hc2, hq]
+/-- `wholeFunding` computes `wholeNat`: longs pay at sign 0, shorts at any other. -/
+theorem wholeFunding_ok {sign : UInt8} {f oiL oiS rL rS r : UInt64} {s t : SvmState} (room : MathSpecs.StackRoom s 32)
+    (h : OracleAdapter.wholeFunding sign f oiL oiS rL rS s = .ok r t) :
+    r.toNat = if sign == 0 then wholeNat f.toNat oiL.toNat rL.toNat oiS.toNat rS.toNat
+      else wholeNat f.toNat oiS.toNat rS.toNat oiL.toNat rL.toNat := by
+  unfold OracleAdapter.wholeFunding at h
+  split at h
+  · rename_i hc
+    obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h
+    rw [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_iff, decide_eq_true_iff, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le] at hc
+    rcases hc with hc | ⟨h1, h2⟩
+    · subst hc
+      split <;> exact (Nat.le_zero.mp (wholeNat_le ..)).symm
+    · split <;> simp [wholeNat, h1, h2]
+  · cases hs : sign == 0
+    · rw [hs] at h
+      exact sides_ok room h
+    · rw [hs] at h
+      exact sides_ok room h
 end Percolator.Verify.AbstractCensorshipBounds
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCensorshipBounds."
