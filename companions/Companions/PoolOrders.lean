@@ -50,6 +50,7 @@ namespace OErr
   def full       : UInt64 := 1051 -- an opening that leaves more open interest than the signed limit
   def notYet     : UInt64 := 1052 -- SettleClose: not the first price after the delay, or too late; DropClose: too early
   def notOrders  : UInt64 := 1053 -- a pool that is older than this program: it trades by op 1
+  def notHit     : UInt64 := 1054 -- an order with a trigger: not all signed prices have reached it
 end OErr
 
 /-! ### Seat, 320 bytes -/
@@ -67,28 +68,31 @@ namespace SeatOff
   def askWorst : UInt64 := 120
   def askSlot : UInt64 := 128
   def askTime : UInt64 := 136
-  def keys    : UInt64 := 144 -- 4 trading keys, one for each device: they sign orders and wishes and cannot withdraw. 16 spare bytes after them
+  def keys    : UInt64 := 144 -- 4 trading keys, one for each device: they sign orders and wishes and cannot withdraw
   def keySize : UInt64 := 40  -- the key (zero = none), then its last slot
+  def restBase : UInt64 := 304 -- resting orders have the numbers restBase to restBase + 63
+  def restUsed : UInt64 := 312 -- bit i: number restBase + i is filled or cancelled
 end SeatOff
 def KEYS : UInt64 := 4
 
-/-! ### The signed order, 88 bytes, and where the standard Ed25519 instruction with one signature keeps it -/
+/-! ### The signed order, 96 bytes, and where the standard Ed25519 instruction with one signature keeps it -/
 namespace OrdOff
-  def size  : UInt64 := 88
+  def size  : UInt64 := 96
   def tag   : UInt64 := 0   -- "PLORDER1"
   def seat  : UInt64 := 8
-  def seq   : UInt64 := 40
+  def seq   : UInt64 := 40  -- the seat's next number, or a free number of a resting order
   def qty   : UInt64 := 48
   def worst : UInt64 := 56  -- the worst price; 0 is refused
-  def flags : UInt64 := 64  -- bit 0 buys, bit 1 reduce-only
+  def flags : UInt64 := 64  -- bit 0 buys, bit 1 reduce-only, bit 2 resting (its own number, so other trades do not end it), bit 3 the trigger is a floor
   def made  : UInt64 := 72  -- the slot that the app saw when it signed
   def last  : UInt64 := 80  -- the last slot in which it may be filled
+  def trigger : UInt64 := 88 -- 0 = none; else only when every signed price is at or below it (bit 3: at or above it)
 end OrdOff
 def ORDER_TAG : UInt64 := 0x31524544524F4C50 -- "PLORDER1"
-/-- One signature; signature at 48, key at 16, message at 112 with 88 bytes, all in the instruction itself. -/
+/-- One signature; signature at 48, key at 16, message at 112 with 96 bytes, all in the instruction itself. -/
 def ED_HEAD0 : UInt64 := 0x0010FFFF00300001
-def ED_HEAD1 : UInt64 := 0xFFFF00580070FFFF
-def ED_SIZE  : UInt64 := 200
+def ED_HEAD1 : UInt64 := 0xFFFF00600070FFFF
+def ED_SIZE  : UInt64 := 208
 
 /-- A price may be this many slots old when it lands (2 s at 0.2 s a slot). -/
 def FRESH_SLOTS : UInt64 := 10
@@ -105,8 +109,8 @@ def PUSH_AGE   : UInt64 := 60
 def ORDER_GAP  : UInt64 := 100
 
 theorem seat_layout : SeatOff.owner + 32 = SeatOff.rcfg ∧ SeatOff.rcfg + 32 = SeatOff.pfl ∧ SeatOff.pfl + 32 = SeatOff.askQty ∧
-    SeatOff.askTime + 8 = SeatOff.keys ∧ SeatOff.keys + KEYS * SeatOff.keySize + 16 = SeatOff.size ∧ SeatOff.size % 8 = 0 ∧
-    OrdOff.seat + 32 = OrdOff.seq ∧ OrdOff.last + 8 = OrdOff.size ∧ 112 + OrdOff.size = ED_SIZE := by decide
+    SeatOff.askTime + 8 = SeatOff.keys ∧ SeatOff.keys + KEYS * SeatOff.keySize = SeatOff.restBase ∧ SeatOff.restBase + 8 = SeatOff.restUsed ∧ SeatOff.restUsed + 8 = SeatOff.size ∧ SeatOff.size % 8 = 0 ∧
+    OrdOff.seat + 32 = OrdOff.seq ∧ OrdOff.last + 8 = OrdOff.trigger ∧ OrdOff.trigger + 8 = OrdOff.size ∧ 112 + OrdOff.size = ED_SIZE := by decide
 
 /-! ### The price of a fill, as pure functions (theorems: PoolOrdersVerify.lean) -/
 
@@ -161,6 +165,33 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
 
 @[noinline] def nextSeq (s : Ptr) : SolanaM Unit := do
   storeU64 s SeatOff.seq (← checkedAdd64 (← loadU64 s SeatOff.seq) 1)
+
+/-- A resting order's number is one of the 64 of now and free. -/
+@[noinline] def restFree (s : Ptr) (n : UInt64) : SolanaM Unit := do
+  let base ← loadU64 s SeatOff.restBase
+  SolanaM.require (base <= n) OErr.usedUp
+  SolanaM.require (n - base < 64) OErr.usedUp
+  SolanaM.require (((← loadU64 s SeatOff.restUsed) >>> (n - base)) &&& 1 == 0) OErr.usedUp
+
+@[noinline] def restUse (s : Ptr) (n : UInt64) : SolanaM Unit := do
+  storeU64 s SeatOff.restUsed ((← loadU64 s SeatOff.restUsed) ||| ((1 : UInt64) <<< (n - (← loadU64 s SeatOff.restBase))))
+
+/-- The order's number may be used now. `o`: the 96 bytes. -/
+@[noinline] def numberFree (s o : Ptr) : SolanaM Unit := do
+  if (← loadU64 o OrdOff.flags) &&& 4 == 0 then SolanaM.require ((← loadU64 o OrdOff.seq) == (← loadU64 s SeatOff.seq)) OErr.usedUp
+  else restFree s (← loadU64 o OrdOff.seq)
+
+@[noinline] def numberUse (s o : Ptr) : SolanaM Unit := do
+  if (← loadU64 o OrdOff.flags) &&& 4 == 0 then nextSeq s
+  else restUse s (← loadU64 o OrdOff.seq)
+
+/-- Every signed price has reached the order's trigger. `q`: the lowest price, then the highest. -/
+@[noinline] def triggerHit (o q : Ptr) : SolanaM Unit := do
+  let t ← loadU64 o OrdOff.trigger
+  let up := (← loadU64 o OrdOff.flags) &&& 8
+  if t == 0 then SolanaM.require (up == 0) OErr.badOrder
+  else if up == 0 then SolanaM.require ((← loadU64 q 8) <= t) OErr.notHit
+  else SolanaM.require (t <= (← loadU64 q 0)) OErr.notHit
 
 /-- The signer entry of a seat, for a CPI. In line: the compiler wants to see that the seeds stay inside the caller's buffer. -/
 @[inline] def seatSigner (sbuf s : Ptr) : SolanaM Ptr := do
@@ -228,7 +259,9 @@ def handleOpenSeat (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (s + SeatOff.keys) (ix.ptr + 16)
   storeU64 s (SeatOff.keys + 32) (← loadU64 ix.ptr 8)
   -- a seat that is closed and opened again never sees an order number twice (below 65,536 orders a slot)
-  storeU64 s SeatOff.seq ((← OldKernels.getClockSlot) * 65536)
+  let first := (← OldKernels.getClockSlot) * 65536
+  storeU64 s SeatOff.seq first
+  storeU64 s SeatOff.restBase (first ||| 0x8000000000000000) -- never a number of the other kind
 
 /-- Op 12 `SetKey` `[seat(W), rcfg, wallet(S)]`, data `[12, place 0 to 3, 0 x6, keyEnd @8, key @16]`: another trading key at this place, or none
     (zero). Orders on their way end. -/
@@ -411,7 +444,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 e 10) == 0xff408d838f42f912) OErr.badOrder
   SolanaM.require ((← loadU64 e 18) == 0x648af42749747005) OErr.badOrder
   SolanaM.require ((← loadU64 e 26) == 0x000000804470cafc) OErr.badOrder
-  SolanaM.require ((← loadU16 e 34) == 200) OErr.badOrder
+  SolanaM.require ((← loadU16 e 34) == 208) OErr.badOrder
   let b := e + 36
   SolanaM.require ((← loadU64 b 0) == ED_HEAD0) OErr.badOrder
   SolanaM.require ((← loadU64 b 8) == ED_HEAD1) OErr.badOrder
@@ -424,8 +457,8 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   let o := b + 112
   requireKeyEq (o + OrdOff.seat) (AccountView.keyPtr seat) OErr.badSeat
   mayTrade s (b + 16) now
-  SolanaM.require ((← loadU64 o OrdOff.seq) == (← loadU64 s SeatOff.seq)) OErr.usedUp
-  SolanaM.require ((← loadU64 o OrdOff.flags) <= 3) OErr.badOrder
+  numberFree s o
+  SolanaM.require ((← loadU64 o OrdOff.flags) <= 15) OErr.badOrder
   SolanaM.require ((← loadU64 o OrdOff.worst) != 0) OErr.badOrder
   SolanaM.require (now <= (← loadU64 o OrdOff.last)) OErr.expired
   SolanaM.require ((← loadU64 o OrdOff.made) <= seen) OErr.expired
@@ -584,6 +617,7 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   checkSetOf relay root set
   let q ← stackAlloc 16
   readQuotes (AccountView.dataPtr set) ix.ptr a b n now q
+  triggerHit o q
   let cData := AccountView.dataPtr rcfg
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lp
@@ -598,11 +632,32 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   let px ← fastPx cData mData lpData (AccountView.dataPtr relay) sim q base cap exitQ buys
   SolanaM.require (worstOk px (← loadU64 o OrdOff.worst) buys) OErr.worstPrice
   let qty ← loadU64 sim Sim.qty
-  nextSeq s
-  cpiSeatTrade percProg dex mkt pfl seat lp rcPda buys (flags >>> 1).toUInt8 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
+  numberUse s o
+  cpiSeatTrade percProg dex mkt pfl seat lp rcPda buys ((flags >>> 1) &&& 1).toUInt8 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
   fillPost cData mData lpData tData rData sim now
   capGate mData cap exitQ
   log64 EVT_ORDER (← loadU64 o OrdOff.seq) px qty exitQ
+
+@[noinline] def restCancel (s : Ptr) (which : UInt64) : SolanaM Unit := do
+  if which == 0xFFFFFFFFFFFFFFFF then
+    storeU64 s SeatOff.restBase (← checkedAdd64 (← loadU64 s SeatOff.restBase) 64)
+    storeU64 s SeatOff.restUsed 0
+  else storeU64 s SeatOff.restUsed ((← loadU64 s SeatOff.restUsed) ||| which)
+
+/-- Op 20 `Cancel` `[seat(W), rcfg, wallet or trading key(S)]`, data `[20, 0 x7, which @8]`: ends resting orders. Bit i of `which`: number restBase + i.
+    All bits: every one, and the next 64 numbers begin. -/
+def handleCancel (input : Ptr) : SolanaM Unit := do
+  let (n, seat, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 3) Err.invalidInstructionData
+  SolanaM.require (ix.len == 16) Err.invalidInstructionData
+  let rcfg ← AccountView.nextCursor seat
+  let who  ← AccountView.nextCursor rcfg
+  nonDup seat; nonDup rcfg; nonDup who
+  checkSeat seat rcfg progId
+  let s := AccountView.dataPtr seat
+  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature
+  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClockSlot)
+  restCancel s (← loadU64 ix.ptr 8)
 
 /-! ### Fallback: a close without our servers -/
 
@@ -946,6 +1001,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 17 then handleDropClose input
   else if op == 18 then handleSeatTakeover input
   else if op == 19 then handleCloseSeat input
+  else if op == 20 then handleCancel input
   else RiskController.dispatch input
 
 /-- The entry point of the RiskController program. -/

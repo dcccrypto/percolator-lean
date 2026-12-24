@@ -61,12 +61,35 @@ section("order", () => {
   no("ORD.worst-price", W.fast(s, { ...go, worst: D(100.2) - 1n }, q), E.worstPrice); no("ORD.worst-price-short", W.fast(W.sit(p, 5_000n * U), { buys: false, qty: U, worst: D(99.8) + 1n }, q), E.worstPrice);
   no("ORD.other-program-at-0", W.by(W.pushers[0], [SystemProgram.transfer({ fromPubkey: W.pushers[0].publicKey, toPubkey: s.kp.publicKey, lamports: 1 }), ix, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), E.badOrder);
   // the message is somewhere else: a signature over other bytes, with the order beside it
-  const real = W.order(s, { buys: true, qty: 5n * U }), msg = ord.orderMessage(real), evil = Keypair.generate(), junk = Buffer.alloc(88, 1), mine = Ed25519Program.createInstructionWithPrivateKey({ privateKey: evil.secretKey, message: junk });
-  const b = Buffer.concat([mine.data, junk]); msg.copy(b, 112); b.writeUInt16LE(200, 10); const far = Ed25519Program.createInstructionWithPrivateKey({ privateKey: evil.secretKey, message: junk }); far.data = b;
+  const real = W.order(s, { buys: true, qty: 5n * U }), msg = ord.orderMessage(real), evil = Keypair.generate(), junk = Buffer.alloc(ord.ORDER_SIZE, 1), mine = Ed25519Program.createInstructionWithPrivateKey({ privateKey: evil.secretKey, message: junk });
+  const b = Buffer.concat([mine.data, junk]); msg.copy(b, 112); b.writeUInt16LE(112 + ord.ORDER_SIZE, 10); const far = Ed25519Program.createInstructionWithPrivateKey({ privateKey: evil.secretKey, message: junk }); far.data = b;
   no("ORD.message-elsewhere", W.by(W.pushers[0], [far, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), null);
   const bent = ord.signOrderIx(s.key, real); bent.data = Buffer.from(bent.data); bent.data[112 + 48] ^= 1; no("ORD.changed-after-signing", W.by(W.pushers[0], [bent, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2)), null);
   const n = W.used(s); check("ORD.refusals-use-nothing-up", n === 3n, `number ${n}`);
 });
+// ---- resting orders: limit, stop loss, take profit ----
+section("rest", () => { for (const user of [false, true]) {
+  const { W, p } = start({ user }), t = `REST.${user ? "user" : "pyth"}`, s = W.sit(p, 5_000n * U), base = W.seatOf(s).restBase, far = W.slot + 1_000_000n, px = 100n * U, at = (x: any, q: any = { px }) => W.fast(s, { qty: U, made: W.slot, last: far, rest: true, ...x }, q), used = () => W.seatOf(s).restUsed;
+  check(`${t}.numbers`, base >= ord.REST_BIT && used() === 0n && ord.restFree(W.seatOf(s)).length === 64);
+  // a stop loss under a long: signed once, it waits through other trades of the seat
+  ok(`${t}.long`, W.fast(s, { buys: true, qty: 4n * U }, { px })); W.settle(); const stop = W.signed(s, { buys: false, ro: true, qty: MAX, seq: base, last: far, rest: true, trigger: 99_500_000n }), run = (o: any, q: any) => W.by(W.pushers[0], [o, ...W.fresh_(p, s), W.fillIx(s, q)], W.pushers.slice(0, 2));
+  no(`${t}.stop-waits`, run(stop, { px }), E.notHit); no(`${t}.one-price-is-not-enough`, run(stop, { px: [99_500_000n, 99_500_001n] }), E.notHit);
+  ok(`${t}.part-of-it-closes`, W.fast(s, { buys: false, ro: true, qty: U }, { px })); check(`${t}.three-left`, W.size(p, s) === 3n * U); W.wait(200); W.step(p, px);
+  const n0 = W.seatOf(s).seq; ok(`${t}.stop-at-the-edge`, run(stop, { px: 99_500_000n })); check(`${t}.flat`, W.size(p, s) === 0n); check(`${t}.its-own-number`, W.seatOf(s).seq === n0 && used() === 1n && !ord.restOpen(W.seatOf(s), base)); no(`${t}.stop-only-once`, run(stop, { px: 99_000_000n }), E.usedUp); W.settle();
+  // a trigger from below (buy stop), a plain limit, a take profit
+  no(`${t}.above-waits`, at({ buys: true, seq: base + 5n, trigger: 100_300_000n, above: true }, { px: [100_300_000n, 100_299_999n] }), E.notHit); ok(`${t}.above`, at({ buys: true, seq: base + 5n, trigger: 100_300_000n, above: true }, { px: 100_300_000n })); check(`${t}.bit-5`, used() === 33n); W.settle();
+  no(`${t}.limit-waits`, at({ buys: true, seq: base + 63n, worst: 100_100_000n }), E.worstPrice); ok(`${t}.last-number`, at({ buys: false, ro: true, seq: base + 63n })); W.settle();
+  // numbers
+  no(`${t}.number-64`, at({ buys: true, seq: base + 64n }), E.usedUp); no(`${t}.number-before`, at({ buys: true, seq: base - 1n }), E.usedUp); no(`${t}.next-number-is-not-one`, at({ buys: true, seq: W.seatOf(s).seq }), E.usedUp); no(`${t}.resting-number-in-an-ordinary-order`, at({ buys: true, seq: base + 7n, rest: false }), E.usedUp);
+  no(`${t}.direction-alone`, at({ buys: true, seq: base + 7n, above: true }), E.badOrder); no(`${t}.over`, at({ buys: true, seq: base + 7n, last: W.slot - 1n }), E.expired);
+  { const o = W.order(s, { buys: true, qty: U, seq: base + 7n, rest: true, last: far }), m = ord.orderMessage(o); m[64] |= 16; const ix = Ed25519Program.createInstructionWithPrivateKey({ privateKey: s.key.secretKey, message: m }); no(`${t}.unknown-flag`, run(ix, { px }), E.badOrder); }
+  // cancel
+  no(`${t}.stranger-cannot-cancel`, W.cancel(s, [base + 7n], W.pushers[2]), E.notTrader); ok(`${t}.cancel`, W.cancel(s, [base + 7n, base + 9n])); no(`${t}.cancelled`, at({ buys: true, seq: base + 7n }), E.usedUp); ok(`${t}.neighbour-lives`, at({ buys: true, seq: base + 8n })); W.settle();
+  ok(`${t}.cancel-all`, W.cancel(s, "all", s.kp)); const z = W.seatOf(s); check(`${t}.next-64`, z.restBase === base + 64n && z.restUsed === 0n); no(`${t}.old-ones-are-over`, at({ buys: true, seq: base + 20n }), E.usedUp); ok(`${t}.new-ones-work`, at({ buys: false, ro: true, seq: base + 64n })); W.settle();
+  // a wish to close holds them back, and a removed key ends its own
+  ok(`${t}.long-2`, W.fast(s, { buys: true, qty: U }, { px })); W.settle(); ok(`${t}.asks`, W.ask(s)); no(`${t}.not-during-a-wish`, at({ buys: false, ro: true, seq: base + 65n }), E.busy); ok(`${t}.cancel-during-a-wish`, W.cancel(s, [base + 70n])); W.wait(30); ok(`${t}.drops`, W.drop(s));
+  const kept = W.signed(s, { buys: false, ro: true, qty: MAX, seq: base + 66n, last: far, rest: true }); ok(`${t}.other-key`, W.send(ord.setKey(W.at(p), { wallet: s.kp.publicKey, place: 0, key: W.pushers[2].publicKey, keyEnd: MAX }), [s.kp])); no(`${t}.removed-key`, run(kept, { px }), E.notTrader); ok(`${t}.wallet-signs-one`, at({ buys: false, ro: true, qty: MAX, seq: base + 66n, signer: s.kp })); check(`${t}.end`, W.size(p, s) === 0n);
+} });
 // ---- the prices ----
 section("quotes", () => { for (const user of [false, true]) {
   const { W, p } = start({ user }), t = user ? "user" : "pyth", s = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, px = 100n * U, k = W.pushers;

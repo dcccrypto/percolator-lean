@@ -27,6 +27,7 @@ export class Answers {
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint) {}
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
+    if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
     if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
     if (s.o.lastSlot < slot) throw new No("over", "its last slot has passed");
     if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
