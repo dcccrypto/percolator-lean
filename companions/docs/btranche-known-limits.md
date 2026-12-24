@@ -90,3 +90,17 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
     claim is above the senior value, then a newcomer's deposit lands) and W7.reseed-dead-shares-at-0 (a re-seed at senior value 0, on
     books the test wrote); the client mirror is u27. X1-X11 are a code read, except the rows named in section 8.1 and above
     (btranche-findings11: 1077, class limits, the `claim` wrap; btranche-rw-e2e L10d: the payout rounding).
+
+## Upgrading from the older program file
+
+15. **Upgrading the program file does not repair a tranche whose books are already polluted.** Before the first deposit the creator holds the key
+    of the tranche's InsuranceModule receipt. The older file booked whatever it found at that key, so a creator could put his own deposit there,
+    sync, take the money out and close the receipt. The sync after that takes `jv` back down, but `jclaim` (the junior's restore target) stays.
+    The new file counts the account only if it is the tranche's own receipt (owned by the InsuranceModule, right size and marker, this pool, owner
+    = the tranche PDA), but it does not rewrite stored books. A later gain then first "restores" the junior up to `jclaim`, before the senior gets
+    a share (`settle`). Measured: $400 put in and taken out, then $100 junior, $50 senior and $30 of fees: after the upgrade `jclaim` is still $400
+    with `jv` $100, and the senior's exit pays 49.998999 instead of 72.498549.
+    **Check every tranche before an upgrade.** In the tranche account compare `jclaim` (offset 464) with `jv` (offset 416); before the first
+    deposit `sv`, `claim`, `jv` and `jclaim` must all be 0. Check that the account at the receipt key is the tranche's own receipt. `jclaim` above
+    `jv` can also come from a real loss that the junior took, so then compare `jclaim` with the tranche's history of junior deposits and losses.
+    Until a devnet tranche runs the new file, its creator can still pollute it this way.

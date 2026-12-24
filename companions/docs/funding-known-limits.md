@@ -1,7 +1,7 @@
 # Funding: known limits (for users)
 
 Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can trade and anyone can crank, so traders have some influence on funding.
-The cases below list how much. Funding only moves money between the two sides of a market, and, apart from limit 9, never more than its cap.
+The cases below list how much. Funding moves money from one side of a market to the other (limits 8 and 9 say what can stay behind), and, apart from limit 9, never more than its cap.
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
 Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limits.rs`; the others are measured or computed and have no test of their own.
 
@@ -39,12 +39,25 @@ Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limit
    first crank. A FeedRelay carries the rest over and pays it when the rate drops below the cap; only what is more than its carry can hold (about 1,300 slots of funding) is lost, so with the rate at the cap at $0.10 after about an hour.
    At extreme settings the carry holds less: at $1,000,000 with a cap of 1,000 bps about 97 slots.
 8. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
-9. **A side reduced by a bankruptcy is rounded against, on every crank with funding.** Its open interest is then below its raw positions, and Core rounds per raw unit, also at an unchanged price. With a cheap token cranked every
-   slot that adds up, both when that side pays and when it receives. The difference goes to nobody (it stays in the pool):
-   - it pays more than the cap: a side reduced to 1/10 pays 4.8 times the cap at $0.03, 2.9 times at $0.05, and 7.2 times at $0.001 with a cap of 100 bps;
-   - it receives less, or nothing: reduced to 1/10 at $0.05 it receives 0 of 2,160 cranked every slot, and 2,400 of 2,496 cranked every 30 slots.
+9. **A side reduced by a bankruptcy.** Its open interest is then below its raw positions, and Core rounds per raw unit: up for the payer, down for
+   the receiver. Without such a cut this rounding does not occur.
+   - **FeedRelay markets.** The relay charges less to make up for it, so the payer is not charged more than is due and the vault is never short. The
+     receiver can get less than the payer pays (at least 15/16 of it in the tested rows with uneven sides). Funding is lost when the sides are cut
+     unevenly and the price moves in the same crank: Core takes one step less than the relay books. Largest share lost, measured on the deployed relay
+     (`74c50cd7`) with a crank in every slot for 1,200 slots and the source moving 3 or 8 bp, at half / at a tenth of the cap (BTC: the larger of the two):
 
-   At $58 it makes no difference. Cranked every 30 slots a payer pays 1.1 to 1.2 times the cap. The $0.05 numbers come from a test with a real liquidation, the others are computed. Crank such a market every 30 slots or more, not every slot.
+     | Paper units : open interest (payer) | BTC $87,000 | ETH $2,900 | SOL $58 |
+     |---|---|---|---|
+     | no cut | 0 | 0 | 0 |
+     | 1.9 : 1 | below 0.0001% | 0.0005% / 0.003% | 0.03% / 0.09% |
+     | 10 : 1 | 0.0008% | 0.006% / 0.04% | 0.03% / 0.93% |
+     | 100 : 1 | 0.015% | 0.07% / 0.07% | 3.2% / 24% |
+     | 1,000 : 1 | 0.08% | 0.09% / 4.1% | 49% / 50% |
+
+     In the last three rows both sides are cut. At $1 and below the shares are larger. A fixed relay (`75479c47`) exists and is not deployed. With it,
+     a full carry still drops funding on very deep cuts (1,000 : 1, SOL's price, rate at the cap: 4% to 8%).
+   - **oracle_adapter markets.** Core's rounding applies as it is: with a cheap token cranked often a reduced payer can pay more than the cap, and a
+     reduced receiver less, or nothing. This has not been measured again on the rewritten Core.
 10. **`maxStaleness` 1.** On an oracle_adapter market with this setting (the launcher's smallest is 300) a frozen mark below the price floor is not refused, so nobody can wind that market down while it is cranked.
 11. **`maxMoveBps` 1.** The smallest value Core accepts (the launcher's smallest is 2) is not halved in the slot right after another update; 2 and more are.
 
