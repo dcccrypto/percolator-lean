@@ -11,6 +11,7 @@ import Companions.FeedRelay
 import Companions.FeedRelayVerify
 import Companions.RiskController
 import Companions.RiskControllerCapitalV8
+import Companions.UserMarketVerify
 import Companions.RiskControllerCapitalV8Refine
 import Companions.LongTailVault
 import Companions.BufferTranche

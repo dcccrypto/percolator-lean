@@ -83,6 +83,11 @@ def userTermsU (mv im mm ms fundingCfg : UInt64) : Bool :=
   mv == USER_MOVE_BPS && im >= USER_MIN_IM_BPS && mm >= USER_MIN_MM_BPS && ms >= USER_MIN_STALE && ms <= USER_MAX_STALE &&
   ((fundingCfg >>> 32) &&& 0xFFFF) <= USER_MAX_FUND_8H
 
+/-- The relay's own numbers with a PushFeed source: a market only, its price unsmoothed (the feed limits the move itself), fixed age and
+    confidence, at most twice the usual funding strength. -/
+def userRelayU (mode : UInt8) (alphaBps maxDevBps maxSourceAge maxConfBps multBps : UInt64) : Bool :=
+  mode == 1 && alphaBps == 0 && maxDevBps == 0 && maxSourceAge == USER_SOURCE_AGE && maxConfBps == USER_CONF_BPS && multBps <= 20_000
+
 theorem userTermsU_iff (mv im mm ms f : UInt64) : userTermsU mv im mm ms f = true ↔
     mv = 90 ∧ 2000 ≤ im.toNat ∧ 1000 ≤ mm.toNat ∧ 1500 ≤ ms.toNat ∧ ms.toNat ≤ 9000 ∧ ((f >>> 32) &&& 0xFFFF).toNat ≤ 100 := by
   simp only [userTermsU, USER_MOVE_BPS, USER_MIN_IM_BPS, USER_MIN_MM_BPS, USER_MIN_STALE, USER_MAX_STALE, USER_MAX_FUND_8H, Bool.and_eq_true,
@@ -2052,8 +2057,8 @@ def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot
     st pin allowStale (← loadU64 cData CfgOff.maxSourceAge) curSlot curTs
 
 /-- The limited price of the PushFeed feed that this relay is bound to. The account must be the bound one, owned by the bound program, a live
-    feed of the bound set. `needFresh`: there is a quorum price at most `maxSourceAge` slots old, with a confidence inside `maxConfBps`. -/
-@[noinline] def readPush (cData : Ptr) (source : AccountView) (needFresh : Bool) (curSlot : UInt64) : SolanaM UInt64 := do
+    feed of the bound set. -/
+@[noinline] def readPush (cData : Ptr) (source : AccountView) : SolanaM UInt64 := do
   requireKeyEq (AccountView.keyPtr source) (cData + CfgOff.sourceAccount) RErr.sourceMismatch
   requireKeyEq (AccountView.ownerPtr source) (cData + CfgOff.sourceOwner) RErr.sourceMismatch
   SolanaM.require ((← AccountView.dataLen source) == PushFeed.FeedOff.size) RErr.badSource
@@ -2063,17 +2068,21 @@ def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot
   requireKeyEq (fd + PushFeed.FeedOff.set) (cData + CfgOff.sourceFeedId) RErr.sourceDrift
   let lim ← loadU64 fd PushFeed.FeedOff.limPrice
   SolanaM.require (lim > 0 && lim <= MAX_PRICE) RErr.badSource
-  if needFresh then
-    let raw ← loadU64 fd OracleAdapter.FeedOff.price
-    let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
-    SolanaM.require (raw > 0 && pub <= curSlot) RErr.badSource
-    SolanaM.require (curSlot - pub <= (← loadU64 cData CfgOff.maxSourceAge)) OracleAdapter.OErr.feedStale
-    let maxC ← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN
-    SolanaM.require ((← loadU64 fd OracleAdapter.FeedOff.conf) <= maxC) RErr.wideConf
   return lim
 
-/-- `InitRelay`: the feed belongs to the PushFeed program and the pusher set that the root names. -/
-@[noinline] def checkPushPins (cData root : Ptr) : SolanaM Unit := do
+/-- The feed has a quorum price at most `maxSourceAge` slots old, with a confidence inside `maxConfBps`. -/
+@[noinline] def checkPushFresh (cData fd : Ptr) (curSlot : UInt64) : SolanaM Unit := do
+  let raw ← loadU64 fd OracleAdapter.FeedOff.price
+  let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
+  SolanaM.require (raw > 0 && pub <= curSlot) RErr.badSource
+  SolanaM.require (curSlot - pub <= (← loadU64 cData CfgOff.maxSourceAge)) OracleAdapter.OErr.feedStale
+  let maxC ← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN
+  SolanaM.require ((← loadU64 fd OracleAdapter.FeedOff.conf) <= maxC) RErr.wideConf
+
+/-- `InitRelay`: the feed belongs to the PushFeed program and the pusher set that the root names, and only the root's registrar can halt the
+    relay. (A creator that could halt it could stop a falling price, and end the market at the old one.) -/
+@[noinline] def checkPushPins (cData root guardianKey : Ptr) : SolanaM Unit := do
+  requireKeyEq guardianKey (root + RootOff.registrar) RErr.userTerms
   SolanaM.require (!(← keyIsZero (root + RootOff.pushProg)) && !(← keyIsZero (root + RootOff.pushSet))) RErr.notRegistered
   requireKeyEq (cData + CfgOff.sourceOwner) (root + RootOff.pushProg) RErr.notRegistered
   requireKeyEq (cData + CfgOff.sourceFeedId) (root + RootOff.pushSet) RErr.notRegistered
@@ -2316,6 +2325,23 @@ decreasing_by
 
 /-! ### Instructions -/
 
+/-- `Crank`, source type 4: the limited price, only while the quorum price is fresh. -/
+@[noinline] def crankPush (cData : Ptr) (source : AccountView) (curSlot : UInt64) : SolanaM UInt64 := do
+  let lim ← readPush cData source
+  checkPushFresh cData (AccountView.dataPtr source) curSlot
+  return lim
+
+/-- `InitRelay`, source type 4: the feed is one that the root allows, and it has a limited price. -/
+@[noinline] def initPush (cData : Ptr) (source root guardian : AccountView) (progId : Ptr) : SolanaM UInt64 := do
+  let g ← checkRoot root progId
+  checkPushPins cData g (AccountView.keyPtr guardian)
+  readPush cData source
+
+/-- `InitRelay`: `checkUserMarket` with a PushFeed source; any other source refuses a market that has the user markets' marker. -/
+@[noinline] def checkMarketKind (mData fd : Ptr) (lim : UInt64) (srcType : UInt8) : SolanaM Unit := do
+  if srcType == SRC_PUSH then checkUserMarket mData fd lim
+  else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms
+
 /-- Op 0 (`InitRelay`). Accounts (6):
     `0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
     feed account), `3. guardian`,
@@ -2353,10 +2379,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
                    sourceType == OracleAdapter.FEED_SWITCHBOARD || sourceType == SRC_PUSH) RErr.badParams
   SolanaM.require (relayServesType sourceType) RErr.notPinnable
   SolanaM.require (mode <= 1) RErr.badParams
-  let push := sourceType == SRC_PUSH
-  -- PushFeed: a market only, its price unsmoothed (the feed limits the move itself), fixed age and confidence, usual funding strength
-  SolanaM.require (!push || (mode == 1 && alphaBps == 0 && maxDevBps == 0 && maxSourceAge == USER_SOURCE_AGE &&
-    maxConfBps == USER_CONF_BPS && multBps <= 2 * BPS_DEN)) RErr.userTerms
+  SolanaM.require (sourceType != SRC_PUSH || userRelayU mode alphaBps maxDevBps maxSourceAge maxConfBps multBps) RErr.userTerms
   SolanaM.require (maxSourceAge >= 1 && maxSourceAge <= OracleAdapter.MAX_ORACLE_STALENESS &&
                    maxConfBps <= BPS_DEN) RErr.badParams
   SolanaM.require (alphaBps <= BPS_DEN && maxDevBps <= BPS_DEN) RErr.badParams
@@ -2374,10 +2397,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   -- Parse the source (key and owner come from the account itself); staleness is allowed here.
   let (curSlot, curTs) ← getClock
   storeU8 cData CfgOff.rootIdx (← loadU8 ix.ptr InitIx.rootIdx)
-  let lim ← if push then do
-      let g ← checkRoot root progId
-      checkPushPins cData g
-      readPush cData source false curSlot
+  let lim ← if sourceType == SRC_PUSH then initPush cData source root guardian progId
     else do
       let _ ← readSource cData source true curSlot curTs
       -- v2: the source is a live, unchanged entry of THE relay root (`checkSourceIdentity`)
@@ -2413,8 +2433,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) pdaBump progId (mData + MktOff.oracleAuth) RErr.badPda
     SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams
     SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) >= 2) RErr.badParams
-    if push then checkUserMarket mData (AccountView.dataPtr source) lim
-    else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms
+    checkMarketKind mData (AccountView.dataPtr source) lim sourceType
     pubkeyCopy (cData + CfgOff.market) (AccountView.keyPtr mkt)
     storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
     storeU8  cData CfgOff.pdaBump pdaBump
@@ -2516,14 +2535,6 @@ def writeRelaySeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- The price of a source from the root's list: fresh, still the live and unchanged entry, with a confidence inside `maxConfBps`. -/
-@[noinline] def readListed (cData : Ptr) (source root : AccountView) (progId : Ptr) (curSlot curTs : UInt64) : SolanaM UInt64 := do
-  let (rawP, c) ← readSource cData source false curSlot curTs
-  checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry
-  SolanaM.require (rawP > 0) RErr.badSource
-  SolanaM.require (c <= (← mulDiv64 rawP (← loadU64 cData CfgOff.maxConfBps) BPS_DEN)) RErr.wideConf
-  return rawP
-
 def smoothSource (cData : Ptr) (rawP curSlot : UInt64) : SolanaM UInt64 := do
   let alphaBps ← loadU64 cData CfgOff.ewmaAlphaBps
   if alphaBps == 0 then return rawP
@@ -2619,7 +2630,14 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
     return
 
   let (curSlot, curTs) ← getClock
-  let rawP ← if srcType == SRC_PUSH then readPush cData source true curSlot else readListed cData source root progId curSlot curTs
+  -- (the certifier wants `readSource` called from here, not from a helper)
+  let rawP ← if srcType == SRC_PUSH then crankPush cData source curSlot
+    else do
+      let (p, c) ← readSource cData source false curSlot curTs
+      checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry
+      SolanaM.require (p > 0) RErr.badSource
+      SolanaM.require (c <= (← mulDiv64 p (← loadU64 cData CfgOff.maxConfBps) BPS_DEN)) RErr.wideConf
+      pure p
   let target ← smoothSource cData rawP curSlot
 
   let oldP     ← loadU64 mData MktOff.markPrice
