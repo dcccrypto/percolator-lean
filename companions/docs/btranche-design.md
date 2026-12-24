@@ -295,6 +295,11 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
   - BT17: only the oracleAuth differs (mutant Bt12VnIdNoAuth).
   Mutants: Bt12VnNoIdentity, Bt12VnIdNoMarketId, Bt12VnIdNoDex, Bt12VnIdNoAuth, Bt12NoCanonPool.
 <!-- canon:begin FRESH-DEX-RECREATE -->
+- **RECEIPT KEY BEFORE THE FIRST DEPOSIT.** InitTranche binds the tranche's InsuranceModule receipt by key, and the creator holds that key until the first
+  deposit makes the tranche PDA the receipt's owner. In that time the account at the key can be the creator's own receipt or an account of another program.
+  `liveNav` counts it only when `ownReceipt` holds: the account belongs to the pinned InsuranceModule, is a full-size receipt, and names the tranche's pool and
+  PDA; else the live value is 0. Without that check `Sync` booked the foreign value as a junior gain; the value could leave again, `jclaim` stayed, and later
+  gains filled the junior "deficit" before the stakers got their part. Theorems `liveNav_foreign_receipt`, `syncNow_foreign_receipt`; suite e2e/litesvm/btranche-receipt.ts.
 - **FRESH-DEX RE-CREATE (canonical; BufferTranche.lean header and the client point here).** After InitTranche (r13, council r7 note 2; the r12 text "a re-created market reads as not live" was not exact): `liveNav` /
   `marketGate` compare the market's owner, size, magic and marketId with the pool, not the dex. A same-dex re-create has another
   marketId and fails that comparison; a re-create on any other dex numbered up to the same marketId passes it and reads live to the

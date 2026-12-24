@@ -245,6 +245,69 @@ theorem deposit_min_junior_mandatory : ∀ (input : Ptr) (s t : SvmState), handl
   rename_i r
   exact ⟨r, hp, hg.2⟩
 
+/-- The facts, read in state `s`, that make the account at the receipt key the tranche's own IM receipt: IM owns it, it is a full-size receipt,
+    and it names this pool and this tranche's PDA (`pda3Eq`: the hash of the cfg key and bump equals the key stored as the receipt's owner). -/
+def OwnReceipt (s : SvmState) (cfg pool imRec : AccountView) : Prop :=
+  readPubkey s (AccountView.ownerPtr imRec) = readPubkey s (AccountView.dataPtr cfg + CfgOff.imProg) ∧
+  ImRec.size ≤ s.readU64 (imRec + ABI.accDataLenOffset) ∧
+  s.readU32 (AccountView.dataPtr imRec + 0) = ImRec.marker ∧
+  readPubkey s (AccountView.dataPtr imRec + ImRec.pool) = readPubkey s (AccountView.keyPtr pool) ∧
+  ∃ t, pda3Eq TAG_BTRN (AccountView.keyPtr cfg) (s.readU8 (AccountView.dataPtr cfg + CfgOff.bump)) (AccountView.ownerPtr cfg)
+    (AccountView.dataPtr imRec + ImRec.owner) s = .ok true t
+
+set_option maxHeartbeats 1000000 in
+/-- `ownReceipt_spec`: the statement is the signature below. -/
+theorem ownReceipt_spec {cfg pool imRec : AccountView} {s t : SvmState}
+    (h : ownReceipt cfg pool imRec s = .ok 1 t) : OwnReceipt s cfg pool imRec := by
+  have h01 : ∀ {a b : SvmState}, (SvmStep.ok (0 : UInt64) a) = SvmStep.ok 1 b → False := by
+    intro a b e; injection e with e1 _; exact absurd e1 (by decide)
+  unfold ownReceipt at h
+  svm_peel_ext_all h
+  split at h
+  · exact (h01 h).elim
+  rename_i h1
+  svm_peel_ext_all h
+  split at h
+  · exact (h01 h).elim
+  rename_i h2
+  svm_peel_ext_all h
+  split at h
+  · exact (h01 h).elim
+  rename_i h3
+  svm_peel_ext_all h
+  split at h
+  · exact (h01 h).elim
+  rename_i h4
+  svm_peel_ext_all h
+  obtain ⟨b, s5, hb, h5⟩ := (bind_ok_iff ..).mp h
+  cases b with
+  | false => exact (h01 h5).elim
+  | true => exact ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4, s5, hb⟩
+
+/-- `liveNav_foreign_receipt`: the statement is the signature below. -/
+theorem liveNav_foreign_receipt {cfg pool imRec mkt : AccountView} {s t : SvmState} {v : UInt64}
+    (h : liveNav cfg pool imRec mkt s = .ok v t) (hn : ¬ OwnReceipt s cfg pool imRec) : v = 0 := by
+  unfold liveNav at h
+  obtain ⟨b, s1, hb, h1⟩ := (bind_ok_iff ..).mp h
+  by_cases hb1 : b = 1
+  · subst hb1; exact absurd (ownReceipt_spec hb) hn
+  · have hc : (b != 1) = true := by simpa using hb1
+    simp only [hc, ↓reduceIte] at h1; cases h1; rfl
+
+/-- `syncNow_foreign_receipt`: the statement is the signature below. -/
+theorem syncNow_foreign_receipt {cfg pool imRec mkt : AccountView} {s t : SvmState} {v : UInt64}
+    (h : syncNow cfg pool imRec mkt s = .ok v t) (hn : ¬ OwnReceipt s cfg pool imRec) :
+    v = 0 ∧ ∃ s1 s2, liveNav cfg pool imRec mkt s = .ok 0 s1 ∧ applySettle (AccountView.dataPtr cfg) 0 s1 = .ok () s2 := by
+  unfold syncNow at h
+  obtain ⟨v0, s1, hv, h1⟩ := (bind_ok_iff ..).mp h
+  have hz := liveNav_foreign_receipt hv hn
+  subst hz
+  obtain ⟨u, s2, ha, h2⟩ := (bind_ok_iff ..).mp h1
+  obtain ⟨now, s3, _, h3⟩ := (bind_ok_iff ..).mp h2
+  obtain ⟨u4, s4, _, h4⟩ := (bind_ok_iff ..).mp h3
+  cases h4
+  exact ⟨rfl, s1, s2, hv, ha⟩
+
 /-- `checkInitParams_live`: the statement is the signature below. -/
 theorem checkInitParams_live {p : Ptr} {s t : SvmState} {u : Unit} (h : checkInitParams p s = .ok u t) :
     s.readU64 (p + 32) = 0 := by

@@ -102,6 +102,8 @@
   - A launcher record of oracle class 0 (Toly's OracleAdapter) is refused at InitTranche; class 1 (FeedRelay) is accepted.
   - The tranche's IM receipt is safe from strangers: each IM op that touches a receipt needs the receipt owner's signature, here `tranchePda`,
     and this program signs IM's `Deposit` and `Withdraw` only.
+  - Before the first deposit that receipt is not the tranche's yet: the creator holds its key. `liveNav` therefore counts it only as `ownReceipt`
+    says, so nothing the creator puts at that key reaches the books (e2e/litesvm/btranche-receipt.ts).
   - `CfgOff.version` is 8. The account layouts are those of v7.
 -/
 import LeanSVM
@@ -871,13 +873,28 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
   SolanaM.require ((← loadU32 (AccountView.dataPtr rec) RecOff.magic) == MAGIC_BREC) PErr.invalidMagic
   requireKeyEq (AccountView.dataPtr rec + RecOff.cfg) (AccountView.keyPtr cfg) BErr.pinMismatch
 
+/-- The account at the cfg's receipt key is the tranche's own IM receipt: IM owns the account, and the receipt names this pool and this tranche's PDA.
+    The key alone does not say that: until the first deposit the creator holds the key, and can put a receipt of their own, or an account of
+    another program, there. The PDA is derived from the cfg key and its bump; the program of the PDA is the owner of the cfg account (`checkCfg`).
+    1 = it is, 0 = it is not: a `Bool` result is refused by lean-svm's strict replay (no 8-bit mask fact, see `juniorGateChk`). -/
+@[noinline] def ownReceipt (cfg pool imRec : AccountView) : SolanaM UInt64 := do
+  let cData := AccountView.dataPtr cfg
+  let rData := AccountView.dataPtr imRec
+  -- owner and size first: a load past the data_len of a deleted or foreign account faults (SIMD-0460)
+  if !(← pubkeyEq (AccountView.ownerPtr imRec) (cData + CfgOff.imProg)) then return 0
+  if (← AccountView.dataLen imRec) < ImRec.size then return 0
+  if (← loadU32 rData 0) != ImRec.marker then return 0
+  if !(← pubkeyEq (rData + ImRec.pool) (AccountView.keyPtr pool)) then return 0
+  if (← pda3Eq TAG_BTRN (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.bump) (AccountView.ownerPtr cfg) (rData + ImRec.owner)) then return 1
+  else return 0
+
 /-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
-    0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
-    (IM then pays 0 for the shares). -/
-@[noinline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := do
+    0 if the receipt is not the tranche's own (`ownReceipt`; before the first deposit it is not yet initialised), or the market account is not a
+    live Core market of the pool's id (IM then pays 0 for the shares). -/
+@[noinline] def liveNav (cfg pool imRec mkt : AccountView) : SolanaM UInt64 := do
+  if (← ownReceipt cfg pool imRec) != 1 then return 0
   let pData := AccountView.dataPtr pool
   let rData := AccountView.dataPtr imRec
-  if (← loadU32 rData 0) != ImRec.marker then return 0
   let recSh ← loadU64 rData ImRec.shares
   let totSh ← loadU64 pData ImPool.total
   if recSh == 0 || totSh == 0 then return 0
@@ -986,8 +1003,9 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
     storeU64 cData CfgOff.jclaim jclaim'
 
 /-- Read live NAV, settle the ledger to it, stamp the slot. Returns the NAV. -/
-@[noinline] def syncNow (cData : Ptr) (pool imRec mkt : AccountView) : SolanaM UInt64 := do
-  let v ← liveNav pool imRec mkt
+@[noinline] def syncNow (cfg pool imRec mkt : AccountView) : SolanaM UInt64 := do
+  let v ← liveNav cfg pool imRec mkt
+  let cData := AccountView.dataPtr cfg
   applySettle cData v
   storeU64 cData CfgOff.lastSync (← getSlot)
   return v
@@ -1415,7 +1433,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isWritable srcTok) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable dex) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable dexVault) Err.invalidAccountData
-  let v0 ← syncNow cData pool imRec mkt
+  let v0 ← syncNow cfg pool imRec mkt
   let dec ← loadU8 (AccountView.dataPtr dex) DexOff.decimals
   tokenTransferChecked tokProg srcTok mint staging owner amount dec
   cpiImDeposit accs amount (← loadU8 cData CfgOff.bump)
@@ -1424,7 +1442,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require ((← loadU32 rData 0) == ImRec.marker) BErr.birthMismatch
   requireKeyEq (rData + ImRec.owner) (AccountView.keyPtr tranchePda) BErr.birthMismatch
   requireKeyEq (rData + ImRec.pool) (AccountView.keyPtr pool) BErr.birthMismatch
-  let v1 ← liveNav pool imRec mkt
+  let v1 ← liveNav cfg pool imRec mkt
   let credit ← checkedSub64 v1 v0 BErr.birthMismatch
   SolanaM.require (credit > 0) BErr.belowMin
   return credit
@@ -1639,7 +1657,7 @@ def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← A
   pin imRec cData CfgOff.imReceipt BErr.pinMismatch
   pin pool cData CfgOff.pool BErr.pinMismatch
   pin mkt cData CfgOff.mkt BErr.pinMismatch
-  let v ← syncNow cData pool imRec mkt
+  let v ← syncNow cfg pool imRec mkt
   log64 EVT_SYNC v (← loadU64 cData CfgOff.sv) (← loadU64 cData CfgOff.jv) (← loadU64 cData CfgOff.claim)
 
 /-- v7 (council r12 veto A5, decision PROD-028): refuse a senior deposit whose minted shares are worth more than 1 bp less than the credit,
@@ -1831,7 +1849,7 @@ def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← A
   SolanaM.require (shares > 0) BErr.badParams
   SolanaM.require (shares <= (← loadU64 rData RecOff.shares)) BErr.insufficient
   requireNoLiveTicket cData (← loadU64 rData RecOff.pending) (← loadU64 rData RecOff.unlock)
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cfg pool imRec mkt
   let ss ← loadU64 cData CfgOff.seniorShares
   SolanaM.require (shares <= ss) BErr.birthMismatch
   -- v3 (council r2 #6, model `claimCap`): the cap is the claim share at request; the payout is `min(cap, live value at completion)`.
@@ -1904,7 +1922,7 @@ def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← A
   let cData := AccountView.dataPtr cfg
   requireTicketLive cData (← loadU64 rData RecOff.unlock)
   SolanaM.require (x <= (← loadU64 rData RecOff.shares)) BErr.insufficient
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cfg pool imRec mkt
   let sv ← loadU64 cData CfgOff.sv
   let claim ← loadU64 cData CfgOff.claim
   let ss ← loadU64 cData CfgOff.seniorShares
@@ -1926,7 +1944,7 @@ def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← A
   storeU64 rData RecOff.capVal 0
   let paid ← exitIm accs outVal
   -- reconcile the books to the post-exit NAV (IM rounding dust is absorbed by the waterfall)
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cfg pool imRec mkt
   log64 EVT_EXIT x outVal paid (← loadU64 cData CfgOff.sv)
 
 /-- The junior gate (v4; v5 council r4 #2): `cfg` is a live tranche cfg of this program, `pool` and `mkt` are the cfg's own pinned
@@ -2000,7 +2018,7 @@ def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← A
   SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature
   pin owner cData CfgOff.juniorOwner BErr.notJuniorOwner
   SolanaM.require (amount > 0) BErr.badParams
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cfg pool imRec mkt
   let real := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES
   if gate == GATE_FINAL && !real then
     -- the dead shares have no holder and the market has final status, so no charge is possible: their value goes to the junior (sv + jv kept)
@@ -2029,7 +2047,7 @@ def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← A
   storeU64 cData CfgOff.jv jv'
   storeU64 cData CfgOff.jclaim (if jcCut >= jv' then jcCut else jv')
   let paid ← exitIm accs amount
-  let _ ← syncNow cData pool imRec mkt
+  let _ ← syncNow cfg pool imRec mkt
   log64 EVT_JR_EXIT amount paid (← loadU64 cData CfgOff.jv) gate.toUInt64
 
 /-- Op 8 (`JuniorNotice`, v5 council r4 #5; v6 council r5 #2): the creator announces a junior release of `amount` (0 withdraws the
