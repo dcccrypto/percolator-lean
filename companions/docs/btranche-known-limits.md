@@ -51,7 +51,7 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
 
 7. **Exit refusals that move no value:** the amount of limit 2 is at least 1 atom but worth less than one pool share (1077; anyone can
    raise that floor with a donation), the ticket is early (1071) or expired (1080), the pool or Core refuse the withdraw, the token
-   program refuses the transfer, the tranche's InsuranceModule receipt is not the tranche's own (1064, 1061; X12: only a receipt key prepared before the first deposit), or a settle gain would wrap past 2^64 - 1. Your shares and the books stay as they were.
+   program refuses the transfer, or a settle gain would wrap past 2^64 - 1. Your shares and the books stay as they were.
    **An amount of 0 is not refused:** a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is
    0 when one of the two amounts of limit 2 rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land,
    burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion
