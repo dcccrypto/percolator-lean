@@ -405,7 +405,7 @@ fn addon_earn_e13d_old_tranche_launches_after_a_day_of_unpaid_profit() {
     });
 }
 
-/// Nobody's ticket holds up anybody: a hundred waiting tickets of a stranger, a stranger's deposits, the seniors' cover.
+/// Nobody's ticket holds up anybody: 51 waiting tickets of a stranger, the seniors' cover.
 #[test]
 fn addon_earn_e13e_a_strangers_tickets_hold_nobody() {
     run("addon-earn-e13e-strangers-tickets", file!(), Expect::Pass, NEEDS_EARN, |sc| {
@@ -450,4 +450,24 @@ fn addon_earn_e13f_deposits_cannot_lock_the_exits() {
 fn addon_earn_e13g_no_tranche_whose_deposits_could_lock_the_exits() {
     let mut w = World::new(); let tp = w.load("earn_tranche"); let pv = w.load("core_percolator_vault"); let mt = w.load("core_oracle_amm_matcher"); let m = w.market(MarketParams::default());
     EarnStack::deploy_with_progs(&mut w, tp, pv, mt, InitParams { withdraw_delay: 151, exit_window: 6, launch_every: 750, launch_window: 600, ..InitParams::default() }, 150, 0, m);
+}
+
+/// Who may collect, when, how often and for how little.
+#[test]
+fn addon_earn_e13h_only_the_owner_once_and_not_below_the_minimum() {
+    run("addon-earn-e13h-refusals", file!(), Expect::Pass, NEEDS_EARN, |sc| {
+        let mut b = standard_bed(&mut sc.w); sc.w.warp(1); let s = sc.w.tok_balance(&b.sam.s_tok);
+        let t = b.e.request_exit(&mut sc.w, &b.sam, CLASS_SENIOR, s / 2).unwrap(); let w0 = sc.w.wallet_usdc(b.sam.u);
+        let min = |ix: &mut Instruction, shares: u64, m: u64| { ix.data = vec![4]; ix.data.extend(shares.to_le_bytes()); ix.data.extend(m.to_le_bytes()); };
+        let r = b.e.complete(&mut sc.w, &t, true, None); sc.expect("not before the wait is over (1012)", code(&r) == Some(1012), format!("{:?}", code(&r)));
+        b.e.to_ripe(&mut sc.w, &t);
+        let r = b.e.complete(&mut sc.w, &t, false, None); sc.expect("not without the owner's signature", r.is_err(), "");
+        let sn = b.e.snap(&sc.w); let worth = (sn.senior_value() as u128 * (s / 2) as u128 / sn.cfg.senior_shares as u128) as u64; // the class has 1000 dead shares too
+        let mut ix = b.e.complete_ix(&sc.w, &t, true, None); min(&mut ix, 0, worth + 10); let r = sc.w.send_users(&[ix], &[b.sam.u]); sc.expect("not below the owner's minimum (1009)", code(&r) == Some(1009), format!("{:?}", code(&r)));
+        sc.expect("a refused payout moves nothing", sc.w.wallet_usdc(b.sam.u) == w0 && b.e.ticket_state(&sc.w, &t.addr()).unwrap().shares == s / 2, "");
+        // more shares than the ticket has: the ticket is the most it pays
+        let mut ix = b.e.complete_ix(&sc.w, &t, true, None); min(&mut ix, u64::MAX, worth - 10); let r = sc.w.send_users(&[ix.clone()], &[b.sam.u]); sc.expect_ok("paid at a minimum just below the value", r);
+        let got = sc.w.wallet_usdc(b.sam.u) - w0; sc.expect("exactly the ticket's value, though more was asked", got <= worth + 1 && got + 3 >= worth, format!("{got} of {worth}"));
+        sc.w.warp(1); let r = sc.w.send_users(&[ix], &[b.sam.u]); sc.expect("not twice", r.is_err() && sc.w.wallet_usdc(b.sam.u) == w0 + got && b.e.ticket_state(&sc.w, &t.addr()).is_none(), format!("{:?}", code(&r)));
+    });
 }
