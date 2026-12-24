@@ -4,7 +4,7 @@ Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can tr
 The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, apart from rounding: a few units per settlement (limit 8), and more on a cheap token after a bankruptcy (limit 9).
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
 Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (2, 3, 4, 5, 7 and 9), in `tools/scenario-harness/tests/`;
-the FeedRelay part of 7 is in `relay_funding_units.rs`. The settlement example of limit 8 and limit 10 have no test of their own.
+the FeedRelay part of 7 and 9 is in `relay_funding_units.rs`. The settlement example of limit 8 and limit 10 have no test of their own.
 
 1. **Traders can set the premium with their own fills, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark (on a FeedRelay market times its `multBps`; at 0 only the base rate counts). Any fill that pays the trading fee counts,
    also one between two accounts of the same owner. One fill moves the premium by at most a quarter of the way to its own price (counted as at most `maxMoveBps` from the mark).
@@ -47,7 +47,8 @@ the FeedRelay part of 7 is in `relay_funding_units.rs`. The settlement example o
 9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and each update rounds per paper unit: up by at most 1/10,000 of a price unit when that side pays, down when it receives.
    With a cheap token cranked every slot this adds up. Reduced to 1/10: at $0.0177 it pays 8 times the cap, at $0.03 4.8 times (cranked every 30 slots: 1.12 times), at $0.89 1.14 times. Reduced to 1/100 at $0.0225: 64 times. Core allows a reduction to 1/1,000 before it winds the market down.
    At $0.05 a side reduced to 1/10 that should receive gets nothing while the other side pays (every 30 slots: 96%). At $58 and 1/10 the difference is below 0.1%. The excess goes to the pool, not to a trader. The other side never pays more than the cap.
-   The old adapter did the same on a feed that moves; now it also happens on a flat feed.
+   The old adapter did the same on a feed that moves; now it also happens on a flat feed. A FeedRelay market does it when the source moves more than 5 bp between cranks (same factors: 4.8 at $0.03 and 1/10, 48 at 1/100);
+   with a quiet source the relay waits between updates and the factor at $0.03 is 1.2. The old relay charged such markets nothing at all, so this is new there.
 10. **`maxStaleness` 1.** On an oracle_adapter market with this setting a mark frozen just below the price floor is confirmed, not refused, so nobody can wind that market down while it is cranked. The launcher asks for at least 300.
 
 Fixed on oracle_adapter markets (percolator-lean#412): the adapter used to take the direction of each charge from the last price difference and to charge nothing at an unchanged price.

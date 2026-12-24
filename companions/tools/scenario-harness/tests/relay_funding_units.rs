@@ -210,3 +210,33 @@ fn shorts_pay_a_negative_premium() {
         }
     });
 }
+
+/// Limit 9 on a relay market. The longs were reduced to 1/10 (or 1/100) by a bankruptcy (state words injected) and owe the cap: Core rounds up per raw unit on every paying crank.
+/// K units per unit of open interest over 900 slots: what the longs pay, what the shorts get, and the cap (price / 16). With a quiet source the relay waits between updates, which keeps the excess small.
+#[test]
+fn limit_9_a_reduced_side_on_a_relay_market() {
+    run("relay-limit-9", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        sc.w.auto_check = false;
+        for (price, r, jump, every, want) in [(30_000u64, 10u64, 6u64, 1u64, (-9_000i64, 1_800i64)), (30_000, 10, 0, 1, (-2_240, 1_870)), (30_000, 100, 6, 1, (-90_000, 1_800)), (1_000_000, 10, 6, 1, (-63_000, 62_100)), (1_000_000, 10, 0, 1, (-63_000, 62_460)),
+            (58_000_000, 10, 6, 1, (-3_627_000, 3_625_650))] {
+            let name = format!("${} 1/{r} jump {jump} bp every {every}", price as f64 / 1e6);
+            let mut fr = relay_with(sc, price, 100, 300, &name);
+            let (m, mkt) = (fr.market, sc.w.mkt(fr.market));
+            let mut a = sc.w.svm.get_account(&mkt).unwrap();
+            for (off, v) in [(MKT_OI_LONG, POS_SCALE), (MKT_OI_SHORT, POS_SCALE), (MKT_RAW_BASIS_LONG, r * POS_SCALE), (MKT_RAW_BASIS_SHORT, POS_SCALE)] {
+                a.data[off..off + 8].copy_from_slice(&v.to_le_bytes());
+            }
+            sc.w.svm.set_account(mkt, a).unwrap();
+            let k = |sc: &Scenario| [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(m, o) as i64);
+            let k0 = k(sc);
+            for i in 1..=900 / every {
+                sc.w.warp(every);
+                fr.set_feed_price(&mut sc.w, if i % 2 == 1 { price + price * jump / 10_000 } else { price }, price / 2_500);
+                fr.crank(&mut sc.w).unwrap();
+            }
+            let (d, moved) = (k(sc), (fr.mark(&sc.w) as i64 - price as i64) * 10_000);
+            println!("[relay-units] limit 9 {name}: longs {}, shorts {}, cap {}, moved {moved}, landed {}", (d[0] - k0[0]) * r as i64, d[1] - k0[1], price / 16, fr.cfg_state(&sc.w).crank_count);
+            sc.expect_eq(&format!("{name}: (longs, shorts)"), ((d[0] - k0[0]) * r as i64, d[1] - k0[1]), want);
+        }
+    });
+}
