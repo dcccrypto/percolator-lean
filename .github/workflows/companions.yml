@@ -1,6 +1,6 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
 # Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
-# against the release Core pin bp1223 (Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #392, #408, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
+# against the release Core pin bp1223 (Toly a653dcf + #236/#237 + our #405, #406, #389/#404, #392, #408, #412, dcccrypto/percolator-lean) + lean-svm 24dcb46, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
 name: companions

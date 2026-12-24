@@ -4,7 +4,7 @@
 # 23 Dec 2026 (upstream issue #406): FeedRelay.lean re-pinned after one code line (FR:2426 sends `fundE6 * K_SCALE`, Core's funding field is in K units); FeedRelayVerify.lean re-pinned after `relay_fundK_le_core_cap` was added. The other 3 hashes are unchanged.
 # 23 Dec 2026 (upstream issue #405): FeedRelay.lean re-pinned after two code lines (FR:2549-2550: the back-to-back step is `mulDiv64 oldP rawMaxMove moveDen`, half of the full step, as in Core; a back-to-back crank whose step is 0 is a hold); tests/FeedRelayFundingSim.lean re-pinned after the same change to its model of the step (3 lines), the removal of 12 rows from the counter-example list (2 CTRL mm3 rows deleted; ZZ and REV-L run as ordinary rows) the same zero-step hold, and the FALL assertion (largest lag against one full move step instead of against Core alone).
 # 24 Dec 2026 (upstream issue #406, inside the relay): FeedRelay.lean, FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean and client/feedrelay.ts re-pinned after funding moved to K units (denominator, cap, budget, carry limit, reserve rounded up to price units); the sim also counts landings with a step limit under 2 price units apart and has three new hold-horizon rows. tests/FeedRelaySA11.lean is unchanged.
-0f7610fb7dca32ca942df5d8732d8c7a32f87637fc86c1ab998682c14ca7ce17  Companions/FeedRelay.lean
+647382f21c8398ed645583d710ec5bff2dd8f318b712d36641f86f2ef9ecb459  Companions/FeedRelay.lean
 670f365c873bf54f51f45ecf331492682ab8745445facb0f5524cfd156708444  Companions/FeedRelayVerify.lean
 6f385d1fea567abb91ec2137958f6575eca3f9afa594ff3fbc2e1e67fdcb9784  tests/FeedRelayFundingSim.lean
 2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean

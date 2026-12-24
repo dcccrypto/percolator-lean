@@ -1,5 +1,5 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-custody findings3 e2e (ABI v5): core BQD2evKM9VfmAqC6myJ3p4NDSutqR7sBoKnViHYaGoDj custody 3rQX9n5nzkxvCMCsNLonycLQK2R5vUmuRcN1Xsgf7bk4
+custody findings3 e2e (ABI v5): core HiwrvbTiPBgNHGJXHmrNf2Ypa6BnSRZsXV751tXXpWeA custody BBHyr8qr259H8WoYdKCCKZQhYZYAa3DVuTogmXUqVNLz
 ok   V0.setup: agreed state: free capital 198000000, totalLockedMm 100000000, book equity 298000000, legs short:20000000
 ok   V1.strip-close-withdraw-refused: client before co-signing: []; seller CLOSE LANDED, withdraw LANDED -> capital 198000000, locked 0, legs 0; protected sale: refused 993; NFT stays with the seller
 ok   V2.strip-partial-reduce-refused: agreed short:20000000 equity 298000000; seller reduce LANDED, withdraw LANDED -> short:10000000 capital 198000000 locked 50000000; protected sale: refused 993

@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+receive shop couch quantum blue street credit park solution narrow slender already
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close 4JMD3iDG2dKdWab8vHcsighLYg5nntXcaEynRdskyy5q
+==================================================================================
+Program Id: HTTgLJdbYAhwqVj5ajYob3u7HLiKUhKQiaYrPh5vzFbQ
+
+Signature: 3btc6TtdSSqeP4dZ5Kc356Up61HtRvHVx36c2SF2GKcJt63vtioS1NfyAKgJZzCVi7Qkom8D7WwKkA4gNWFDs3HQ
+

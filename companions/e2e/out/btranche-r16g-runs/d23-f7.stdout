@@ -1,0 +1,35 @@
+heavy: queued beta-d23-f7 (prio 8, 6 GB); 4 running, 23/32 GB in use
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+cat: /Users/khubair/orch-lab/run/heavy/admit.lock/pid: No such file or directory
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[18:07:40 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f7, /Users/khubair/leanmig/keys/companions-local-btranche-d23-f7)
+[18:07:41 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[18:07:41 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[18:07:41 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22260
+[18:07:42 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[18:08:20 +40s]     deploy exit 0 in 38s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f7/manifest.json
+[18:08:20 +40s] [4] deploy OUR launcher companion next to it
+[18:08:23 +43s]     launcher program 26iN7fc9iWbW8bezdo2sfNuvk58Yc3rfSfaPYQTxdsfY: 
+[18:08:25 +45s]     extra program btranche = CSq3SqE2fkCZoHmAuqF9g5hs2CjeP5CLnvyUVxtkHKTh (cf83108268221bd3…)
+[18:08:28 +48s]     extra program fakelauncher = 23CxAg5P6m9YFr7YWWhwkzry8yzNQnT2EELGDwp7iQaB (c913a53930d32951…)
+[18:08:31 +51s]     extra program fakeim = 4Rsg4eFBjyfbvkZrDiLrbhyPY1XKA5MLWJLzXKq4DFzH (2281aecb52b3ed9a…)
+[18:08:34 +54s]     extra program feed_relay = GSWkLxYksSLq1FX7ZZKFXSyhvbB8aVUvz1BBRKWL5gG9 (ed6bd92690fe74f9…)
+[18:08:34 +54s] [5] btranche-findings7-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-7 e2e (ABI 7): RPC http://127.0.0.1:22260 tranche CSq3SqE2fkCZoHmAuqF9g5hs2CjeP5CLnvyUVxtkHKTh
+ok   BT3.verified-byte-mark-far-from-feed-refused: verified market (byte 1), maxMoveBps 50, OI (LANDED); feed 100000000 -> 93000000: cranks LANDED,LANDED; mark 99002500 = 645 bps off the feed, age 0 (markLive true: still moving): InitTranche refused 1066 (want refused 1066: more than 2% from the source)
+ok   BT4.mark-inside-band-init-lands: control: verified market (byte 1), maxMoveBps 50, OI (LANDED); feed 100000000 -> 99600000: cranks LANDED; mark 99600000 = 0 bps off the feed, age 0: InitTranche LANDED (want LANDED)
+ok   BT5.forged-leg-refused: fresh verified market, the leg account replaced by a forged account holding the same Pyth bytes: InitTranche refused 302 (want refused)
+ok   BT6.other-launcher-cfg-refused: fresh verified market, another genuine launcher cfg passed as the record's cfg: InitTranche refused 904 (want refused)
+
+BTRANCHE FINDINGS-7 E2E (ABI 7): 4 ok / 0 failed
+[18:08:48 +68s] LAUNCHER E2E (btranche-d23-f7): GREEN in 68s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d23-f7; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d23-f7-20261223-180740.log

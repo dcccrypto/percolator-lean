@@ -1,6 +1,6 @@
 {
  "client": "../client/custody.js",
- "custody": "J4sWwwfViybBCeT3kCZiVdnS9QEaKUcLp7PAY3AazTjh",
+ "custody": "FtpHt8TrFCEyDhJiUvsPiXrMJmqcaaATbwz6nMxyYsrb",
  "rows": [
   {
    "id": "G1.gift-lands-after-outsider-deposit",
@@ -100,12 +100,12 @@
   {
    "id": "P1.covered-matches-core-with-fronting-off",
    "ok": true,
-   "detail": "step LANDED; after refresh: posPnl 10000000, R_m 0, I_m 1000000000, P+ 10000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core on the next refresh paid 0 (posPnl 10000000); verifyPosition -> [leg 0: market F3jCbWXXRuAYfmZAgfpHXyEERmvoNfmCkkA1oqF2VAoS would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh); how Core pays it from here: spec: Claim payout]"
+   "detail": "step LANDED; after refresh: posPnl 10000000, R_m 0, I_m 1000000000, P+ 10000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core on the next refresh paid 0 (posPnl 10000000); verifyPosition -> [leg 0: market 5ns8FgkvfTFtN8EuMpNdxv17tUCt61HRvadaY5zXnbxH would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh); how Core pays it from here: spec: Claim payout]"
   },
   {
    "id": "P2.fresh-gain-covered-matches-core",
    "ok": true,
-   "detail": "step LANDED; before any refresh: lazy gain 10000000, posPnl 0, R_m 0, P+ 0, I_m 1000000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core refresh realized 0 of the claim 10000000 (posPnl now 10000000; capital+lockedMm moved 0 by the margin sync); verifyPosition -> [leg 0: market 8kiuvv3Eio19SKPGdjts6JRU77aF5eXji8x8Lr6ebyUn would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh); how Core pays it from here: spec: Claim payout]"
+   "detail": "step LANDED; before any refresh: lazy gain 10000000, posPnl 0, R_m 0, P+ 0, I_m 1000000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core refresh realized 0 of the claim 10000000 (posPnl now 10000000; capital+lockedMm moved 0 by the margin sync); verifyPosition -> [leg 0: market 33HaeJ3NoRDYd1Upy129BVAwnUNvGoMaShuBmvM78aNY would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh); how Core pays it from here: spec: Claim payout]"
   },
   {
    "id": "G9.paid-gift-transfer-flagged",
@@ -120,7 +120,7 @@
   {
    "id": "S1.pad-signers-flagged-signer-and-fee",
    "ok": true,
-   "detail": "buyer = fee payer, seller adds 3 pad signers: client -> [signer 5TS2P9ASavXe7JdunGoyhoMFqb1DCQkt1B9isnuSu1eq is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer 9cjDf5518bGkpn5MgTkNF7NqQxLmHaXUcFCXbrMr27cj is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer GEupWiC1u6E4uvGMs7xAyDLkNRqdoJCihGHdNbb8Ppra is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5000 lamports x (5 transaction signatures + 0 precompile signatures) + priority 0, priority = ceil(0 micro-lamports x 409000 CU / 1e6); Agave caps each part and the total at 2^64-1), more than the 10000 accepted]"
+   "detail": "buyer = fee payer, seller adds 3 pad signers: client -> [signer 4FWC9mAdbq5w9QtuTPMwm34wfoXmxRwiZrHt3m2daXUA is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer E18wPwZb2daZfaGUDTMq7PkbCU1KXH8duPfPDsBnZB6V is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer uUUhziTDzu6vqMkVSDQMEGi6VXLX6LYKr48hP2Sbcc1 is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5000 lamports x (5 transaction signatures + 0 precompile signatures) + priority 0, priority = ceil(0 micro-lamports x 409000 CU / 1e6); Agave caps each part and the total at 2^64-1), more than the 10000 accepted]"
   },
   {
    "id": "E1.holder-withdraw-lands-after-outsider-deposit",
