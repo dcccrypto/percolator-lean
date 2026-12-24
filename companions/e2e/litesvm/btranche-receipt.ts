@@ -2,6 +2,7 @@
  * BufferTranche: money that never belonged to the tranche must not raise the creator's claim (`jclaim`). Until the first deposit the creator holds the key of the
  * tranche's InsuranceModule receipt, so the account at that key can be the creator's own receipt, or an account of any other program. `Sync` may not book it.
  * Each case ends the same way: $100 junior, Alice $50 senior, $30 of fees into the buffer. What Alice gets is compared with the control run.
+ * Last: who gets the buffer's share of the trading fees (limit 16 of docs/btranche-known-limits.md; a limit, not a fix).
  * All programs are the real ELFs. Run: tsx e2e/litesvm/btranche-receipt.ts (CORE_DIR, OURS_DIR as in world.ts; BT_ELF = another tranche program).
  */
 import path from "node:path";
@@ -102,6 +103,25 @@ const control = round("control", () => {}); check("control.gain", control.gain >
 const cases: [string, Path][] = [["short-account", shortAccount], ["own-deposit", ownDeposit], ["one-transaction", oneTransaction], ["other-program", otherProgram(() => {})],
   ["other-program-that-names-the-tranche", otherProgram((b, x) => { x.l.pool.toBuffer().copy(b, 16); x.pda.toBuffer().copy(b, 48); })]];
 for (const [id, p] of cases) { const r = round(id, p); check(`${id}.seniors-lose-nothing`, control.gain - r.gain <= 1000n && control.paid - r.paid <= 1000n, `gain ${usd(r.gain)}, exit ${usd(r.paid)}; control ${usd(control.gain)}, ${usd(control.paid)}`); }
+
+/** $100 junior and $400 senior; three trades with fees, handed out by the Launcher. A stranger with `money` is in the pool for that one transaction */
+function feeShare(money: bigint) {
+  const x = new TrancheWorld(), m = x.l.market.publicKey, alice = Keypair.generate(), rec = Keypair.generate(), eve = Keypair.generate();
+  x.must(BT.depositJunior(x.e, { owner: x.creator.publicKey, sourceToken: x.ctok, amount: 100n * U, imReceiptSigner: true }), [x.creator, x.im]);
+  for (const k of [alice, eve]) x.lamports(k.publicKey, 1_000_000_000);
+  x.must([x.createIx(rec.publicKey, x.bt, BT.BT_REC_SIZE), BT.depositSenior(x.e, { receipt: rec.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: x.token(alice.publicKey, 400n * U), amount: 400n * U, minShares: 0n, minJunior: 0n })], [rec, alice]);
+  const b0 = x.books, a = x.owner(100_000n * U), b = x.owner(100_000n * U), pay = x.payees(x.l), etok = x.token(eve.publicKey, money);
+  for (let i = 0; i < 3; i++) {
+    x.wait(1); x.price(x.l, 100_000_000n); x.trade(m, i % 2 ? b : a, i % 2 ? a : b, 100n * U); if (x.of(m, "rewardAccrued") === 0n) continue;
+    if (money === 0n) { x.must(x.distributeIx(x.l, pay)); continue; }
+    const k = Keypair.generate(), all = x.balance(etok), shares = (all * x.poolShares) / x.of(m, "buffer"); x.must(x.createIx(k.publicKey, x.insurance, C.MODULE_INS_RECEIPT_SIZE), [k]);
+    x.must([x.putIx(k.publicKey, eve.publicKey, etok, all), x.distributeIx(x.l, pay), x.takeIx(k.publicKey, eve.publicKey, etok, shares)], [k, eve]);
+  }
+  x.must(x.sync()); return { seniors: x.books.sv - b0.sv, junior: x.books.jv - b0.jv, stranger: x.balance(etok) - money };
+}
+{ const quiet = feeShare(0n), taken = feeShare(5_000n * U), near = (v: bigint, want: number) => Math.abs(Number(v) / 1e6 - want) < 0.01;
+  check("X12.fee-share-in-one-transaction", near(quiet.seniors, 64) && near(taken.seniors, 5.82) && near(taken.stranger, 72.73) && taken.junior >= 0n,
+    `$80 of fees for the buffer: seniors ${usd(quiet.seniors)}; with a stranger's $5,000 in the pool for one transaction seniors ${usd(taken.seniors)}, stranger ${usd(taken.stranger)}`); }
 
 (async () => { for (const v of views) {
   let t; try { t = await BT.readTranche(v.conn, v.cfg, v.prog); } catch (e) { check(`${v.id}.client-shows-what-the-program-booked`, false, `readTranche: ${(e as Error).message}`); continue; }

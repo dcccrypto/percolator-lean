@@ -82,7 +82,7 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
     most of the buffer's share of them. Measured with $500 in the tranche and $80 of fees for the buffer: a stranger with $5,000 gets $72.73, the
     seniors $5.82 instead of $64.00; with $100,000 the stranger gets $79.60. What you deposited is not touched, and neither are fees handed out
     before. Do not count on fee income. A pool with waiting times refuses this (505), but a tranche cannot use one. The three buffer pools of the
-    devnet stack of 24 Dec 2026 have no waiting times. (Launcher limit 8.)
+    devnet stack of 24 Dec 2026 have no waiting times. (Launcher limit 8; row X12.fee-share-in-one-transaction of e2e/litesvm/btranche-receipt.ts.)
 
 ## What the evidence covers (so you know what is checked)
 
