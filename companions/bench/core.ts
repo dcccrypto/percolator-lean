@@ -125,6 +125,14 @@ export function userPath(w: World, prop: PublicKey) {
     shake(w, ms, -4n, `before close ${n}`);
     close(w, mk, u, ms[0], null, `${n} legs held`);
   }
+  // experiment: the maker is refreshed once by somebody (a keeper), and the taker's open then carries no refresh of the maker
+  { const F = trader(w, 100_000n * U, "F");
+    shake(w, ms, 6n, "before the open without a maker refresh");
+    measure(w, "experiment: keeper refreshes the maker (8 legs)", "after a price move", [w.refreshIx(mk.user.pfl)], [], w.admin, true);
+    const mark = w.M(ms[0]).markPrice, passed = core.passedMarkets([w.P(F.pfl), w.P(mk.user.pfl)], [{ market: ms[0].key, marketId: ms[0].id }]);
+    measure(w, "experiment: open position, maker refreshed earlier in the slot", "taker 0 legs, maker 8; no maker refresh in the transaction",
+      [core.tradeWithMatcher(w.core, { dex: w.dex, takerPortfolio: F.pfl, taker: F.key, makerPortfolio: mk.user.pfl, matcherProgram: mk.prop, matcherCtx: mk.ctx.publicKey,
+        orders: passed.map((k) => (k.market.equals(ms[0].key) ? { market: k.market, qty: 10n * U, buy: true, limit: mark + mark / 100n } : { market: k.market, qty: 0n })) })], [F.kp], F.kp); }
   return { ms, mk, A, B, D };
 }
 

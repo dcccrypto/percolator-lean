@@ -23,12 +23,13 @@ const t0 = Date.now();
 const fresh = () => new World();
 
 // ---------------------------------------------------------------- run
-deterministicKeys();
-{ const w = fresh(); userPath(w, addPropAmm(w, `${CORE}/propamm.so`)); }
-for (const k of [1, 4]) { const w = fresh(); distress(w, addPropAmm(w, `${CORE}/propamm.so`), k); }
-{ const w = fresh(); endOfMarket(w, addPropAmm(w, `${CORE}/propamm.so`)); }
-{ const w = fresh(); launchPath(w, CORE, ADDONS); }
-{ const w = fresh(); const X = LaunchWorld.make(w, CORE, ADDONS, { bt: true, custody: true }); tranchePath(w, X); custodyPath(w, X, `${CORE}/propamm.so`); }
+// every scenario draws its keys from its own seed: a scenario that gets one more transaction does not move the keys (and so the PDA search cost) of the others
+const scenario = (name: string, f: (w: World) => void) => { deterministicKeys(`percolator-bench-1224/${name}`); f(fresh()); };
+scenario("user-path", (w) => userPath(w, addPropAmm(w, `${CORE}/propamm.so`)));
+for (const k of [1, 4]) scenario(`distress-${k}`, (w) => distress(w, addPropAmm(w, `${CORE}/propamm.so`), k));
+scenario("end-of-market", (w) => endOfMarket(w, addPropAmm(w, `${CORE}/propamm.so`)));
+scenario("launch", (w) => launchPath(w, CORE, ADDONS));
+scenario("tranche-custody", (w) => { const X = LaunchWorld.make(w, CORE, ADDONS, { bt: true, custody: true }); tranchePath(w, X); custodyPath(w, X, `${CORE}/propamm.so`); });
 const seconds = (Date.now() - t0) / 1000;
 
 // ---------------------------------------------------------------- outputs

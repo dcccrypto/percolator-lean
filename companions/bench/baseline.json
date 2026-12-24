@@ -111,6 +111,20 @@
    "sigs": 1,
    "accounts": 17
   },
+  "experiment: keeper refreshes the maker (8 legs)": {
+   "cuMedian": 12744,
+   "cuWorst": 12744,
+   "bytesWorst": 507,
+   "sigs": 1,
+   "accounts": 12
+  },
+  "experiment: open position, maker refreshed earlier in the slot": {
+   "cuMedian": 16388,
+   "cuWorst": 16388,
+   "bytesWorst": 766,
+   "sigs": 1,
+   "accounts": 16
+  },
   "take over": {
    "cuMedian": 14051,
    "cuWorst": 18514,
@@ -197,14 +211,14 @@
   },
   "launch step 1: market + record (Launcher.LaunchMarket)": {
    "cuMedian": 13272,
-   "cuWorst": 19272,
+   "cuWorst": 14772,
    "bytesWorst": 925,
    "sigs": 3,
    "accounts": 12
   },
   "launch step 2: relay + buffer pool (FeedRelay.InitRelay, InsuranceModule.InitPool)": {
-   "cuMedian": 9915,
-   "cuWorst": 15915,
+   "cuMedian": 8415,
+   "cuWorst": 11415,
    "bytesWorst": 811,
    "sigs": 2,
    "accounts": 14
@@ -224,8 +238,8 @@
    "accounts": 10
   },
   "one-press launch (creator path, 4 transactions)": {
-   "cuMedian": 32956,
-   "cuWorst": 40456,
+   "cuMedian": 28456,
+   "cuWorst": 29956,
    "bytesWorst": 2587,
    "sigs": 7,
    "accounts": 14
@@ -238,8 +252,8 @@
    "accounts": 14
   },
   "experiment: one-press launch in 3 transactions": {
-   "cuMedian": 35806,
-   "cuWorst": 35806,
+   "cuMedian": 32806,
+   "cuWorst": 32806,
    "bytesWorst": 2317,
    "sigs": 6,
    "accounts": 14
@@ -273,8 +287,8 @@
    "accounts": 15
   },
   "tranche: create (InitTranche)": {
-   "cuMedian": 9021,
-   "cuWorst": 9021,
+   "cuMedian": 7521,
+   "cuWorst": 7521,
    "bytesWorst": 1101,
    "sigs": 3,
    "accounts": 21
