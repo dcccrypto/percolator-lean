@@ -1,0 +1,65 @@
+name: fix406-relayk
+on:
+  push:
+    branches: ['ci/fix406-relayk']
+permissions:
+  contents: read
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        ids:
+          - "L2462IFF1 L2493CMP1 L2584IFF4 L2584LOG3 L1734IFF1 L2604DRP1"
+          - "L2462IFT1 L2493ARI1 L2584IFT4 L2584NEG1 L1734IFT1 L2481IFF1"
+          - "L2462IFF2 L2493ARI2 L2584IFF5 L2584ARI1 L1734CMP1 L2481IFT1"
+          - "L2462IFT2 L2493ARI3 L2584IFT5 L2584MUL1 L1734ARI1 L2481CMP1"
+          - "L2462CMP1 L2493MDC1 L2584IFF6 L2584MUL2 L2553IFF1 L2481CMP2"
+          - "L2462ARI1 L2493MDC2 L2584IFT6 L2584MUL3 L2553IFT1 L2481ARI1"
+          - "L2462ARI2 L2493MUL1 L2584CMP1 L2595IFF1 L2553CMP1 V:NoWhole"
+          - "L2462ARI3 L2493MUL2 L2584CMP2 L2595IFT1 L2553MDC1 V:NoFits"
+          - "L2462ARI4 L2493MUL3 L2584CMP3 L2595IFF2 L2553MUL1 V:EmptyFund"
+          - "L2462ARI5 L2493MUL4 L2584CMP4 L2595IFT2 L2578CMP1 V:ReserveOwed"
+          - "L2462ARI6 L2493MUL5 L2584CMP5 L2595CMP1 L2578SHF1 V:NoReserve"
+          - "L2462MDC1 L2493MUL6 L2584CMP6 L2595CMP2 L2581IFF1 V:NoCap"
+          - "L2462MDC2 L2584IFF1 L2584CMP7 L2595CMP3 L2581IFT1 V:NoK"
+          - "L2462MDC3 L2584IFT1 L2584CMP8 L2595CMP4 L2581CMP1 V:RefuseFails"
+          - "L2462MDC4 L2584IFF2 L2584CMP9 L2595LOG1 L2581ARI1"
+          - "L2462MDC5 L2584IFT2 L2584CMP10 L2595NEG1 L2586IFF1"
+          - "L2493IFF1 L2584IFF3 L2584LOG1 L1608CST1 L2586IFT1"
+          - "L2493IFT1 L2584IFT3 L2584LOG2 L1608MUL1 L2586CMP1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
+          cd src/percolator-lean-a653dcf && git fetch -q origin 12f0f32323497af2158c49109fe88816a32e8ccc && git checkout -q 12f0f32323497af2158c49109fe88816a32e8ccc
+          mkdir -p $HOME/leanmig/src && ln -s $PWD $HOME/leanmig/src/percolator-lean-a653dcf
+      - run: |
+          cd src/percolator-lean-a653dcf
+          lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault lean-svm:lean-svm | tail -3
+      - working-directory: companions/tools/scenario-harness
+        run: |
+          cargo test --release --locked --test relay_funding_units --test funding_spacing_limits --no-run 2> build.txt; tail -3 build.txt
+          for b in $(grep -oE 'target/release/deps/(relay_funding_units|funding_spacing_limits)-[0-9a-f]+' build.txt); do ./$b --test-threads 4 > base.log 2>&1 || { echo "BASE FAILS"; tail -30 base.log; exit 1; }; grep '^test result' base.log | sed 's/^/BASE /'; done
+          sha256sum elfs/feed_relay.so tests/relay_funding_units.rs tests/funding_spacing_limits.rs | sed 's/^/BASE /'
+      - run: |
+          cd companions; export PIN_DIR=$HOME/leanmig/src/percolator-lean-a653dcf; mkdir -p logs build
+          ./build-feedrelay.sh | tail -4; sha256sum build/*.so; GEN_ONLY=1 ./make-variants-feedrelay.sh
+          D=$PIN_DIR; S=$D/.lake/packages/lean-svm/.lake/build; H=$PWD/tools/scenario-harness
+          for i in ${{ matrix.ids }}; do
+            case $i in V:*) n=${i#V:}; M=FR$n;; *) n=$i; M=FM$i; python3 -I -B ci/gen-feedrelay-mutants.py one $i > Companions/Variants/$M.lean;; esac
+            lake build Companions.Variants.$M > logs/$n.log 2>&1 || { echo "RESULT $n BUILD-FAIL $(grep -m1 error logs/$n.log)"; continue; }
+            LEAN_PATH="$S/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" $S/bin/lean-svm build Companions.Variants.$M Companions.Variants.$M.entrypoint -o build/mk_$n.so --certify > logs/$n.cert 2>&1 || { echo "RESULT $n CERT-FAIL $(tail -1 logs/$n.cert)"; continue; }
+            so=$PWD/build/mk_$n.so; : > o.log
+            (cd $H; for b in $(grep -oE 'target/release/deps/(relay_funding_units|funding_spacing_limits)-[0-9a-f]+' build.txt); do SCENARIO_ELF_OVERRIDE=feed_relay=$so ./$b --test-threads 4 || true; done) > o.log 2>&1
+            echo "RESULT $(python3 -I $GITHUB_WORKSPACE/.github/killparse.py $n $(sha256sum $so | cut -c1-64) o.log)"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relayk-${{ strategy.job-index }}
+          path: companions/build/*.so
