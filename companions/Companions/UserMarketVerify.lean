@@ -97,7 +97,7 @@ theorem ceilSat_covers {a b d q : UInt64} {s t : SvmState} (h : OldKernels.mulDi
   · cases h; exact ⟨rfl, Or.inl rfl⟩
   rename_i hmax
   have hp1 : (p + 1).toNat = p.toNat + 1 := by
-    have : p.toNat ≠ 2 ^ 64 - 1 := fun e => hmax (by simpa using UInt64.toNat_inj.mp (a := p) (b := 0xFFFFFFFFFFFFFFFF) e)
+    have : p.toNat ≠ 2 ^ 64 - 1 := fun e => hmax (by rw [UInt64.toNat_inj.mp (show p.toNat = (0xFFFFFFFFFFFFFFFF : UInt64).toNat from e)]; rfl)
     have := p.toNat_lt
     rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt (by show p.toNat + 1 < _; omega)
   have up : a.toNat * b.toNat ≤ (p + 1).toNat * d.toNat := by rw [hp1, Nat.add_mul, Nat.one_mul]; omega
@@ -115,15 +115,15 @@ theorem ceilSat_covers {a b d q : UInt64} {s t : SvmState} (h : OldKernels.mulDi
       exact Nat.lt_of_le_of_lt (Nat.mul_le_mul ha hb) (by decide)
     split at h
     · rename_i hz
+      have hz := congrArg UInt64.toNat (eq_of_beq hz)
       cases h; refine ⟨rfl, Or.inr ?_⟩
-      have hz := congrArg UInt64.toNat (by simpa using hz : a * b % d = 0)
       rw [UInt64.toNat_mod, UInt64.toNat_mul, Nat.mod_eq_of_lt hab] at hz
       rw [hq]; exact Nat.le_of_eq (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hz)).symm
     · cases h; exact ⟨rfl, Or.inr up⟩
   · split at h
     · rename_i he
+      have he := congrArg UInt64.toNat (eq_of_beq he)
       cases h; refine ⟨rfl, Or.inr (same _ rfl ?_)⟩
-      have he := congrArg UInt64.toNat (by simpa using he : p * d = a * b)
       rw [UInt64.toNat_mul, UInt64.toNat_mul] at he
       omega
     · cases h; exact ⟨rfl, Or.inr up⟩
