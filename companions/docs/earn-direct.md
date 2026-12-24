@@ -105,8 +105,8 @@ Two more ways in, both through accounts whose key the tranche's maker holds. Bot
 - Not covered: a live cluster.
 
 **ASSUMED**
-- The certificate says the ELF does what the Lean source says. lean-svm's separate read-bounds check finds no certificate for it (nor for BetaGate); every
-  account's length is checked by hand before it is read.
+- The certificate says the ELF does what the Lean source says. lean-svm's separate read-bounds check finds no certificate for it (nor for BetaGate); account
+  lengths are checked in the handlers, or follow from the program that made the account (the vault's portfolio, the quote mint).
 - Loads, stores, account checks and CPIs in the handlers are linked to the model by reading and by the tests, not by a theorem.
 - The vault and Core do what their own certified code says; the vault's formulas in the model were read from its source.
 - Whoever offers tranches picks the vault. Making vaults and tranches is open to anybody, and a vault with a bad matcher loses money for all its holders.
