@@ -226,5 +226,16 @@ for (const cls of [1, 0] as const) {
   const ix = V.launchIx(l, { gate: { gateProg, gateCfg, permit } }), sent = V.must(ix, S), msg = V.tx([ix], S).keys, call = sent.inner().find((x) => msg[x.programIdIndex()].equals(gateProg));
   check("GT.gate-called-with-its-list", !!call && Buffer.from(call.data()).equals(Buffer.from([6])) && [...call.accounts()].map((i: number) => msg[i].toBase58()).join() === [gateCfg, permit, l.split, l.record.publicKey, l.market.publicKey].map((k) => k.toBase58()).join(), "op 6: cfg, permit, split PDA (signs), record, market");
 }
+{ // the settings of the public launch: largest step 6 bps, funding at most 5 bps per 8 h, trading fee 10 bps (the minimum of this cfg; 5 or more is the plan), no premium decay, a relay market
+  const V = new LauncherWorld(), F = V.feed(0xb7), T = { maxMoveBps: 6n, tradeFeeBps: 10n, fundingCfg: packFunding({ base: 100n, max: 5n }) };
+  { const q = V.prepare(V.plan(F, 1, { ...T, tradeFeeBps: 9n })); V.refused("PL.fee-below-the-launcher-minimum", V.launchIx(q), V.signers(q), null, "this launcher cfg asks for 10 bps"); }
+  const l = V.live(F, 1, T, P, { minFundDt: 10n, maxConfBps: 100n }), M = l.market.publicKey, a = V.owner(10_000n * U), b = V.owner(10_000n * U); check("PL.launch-and-verify", V.rec(l).verified === 2 && V.ours(l).ours, V.ours(l).why ?? "");
+  V.trade(M, a, b, 10n * U); V.wait(1); V.price(l, 101_000_000n); check("PL.next-slot-step-is-3-bps", V.of(M, "markPrice") === 100_030_000n, `${V.of(M, "markPrice")}`);
+  V.wait(2); V.price(l, 101_000_000n); check("PL.full-step-is-6-bps", V.of(M, "markPrice") === 100_090_018n, `${V.of(M, "markPrice")}`);
+  const mark = V.of(M, "markPrice"), paid0 = V.cfg({ cfg: l.oracleCfg.publicKey }).cumFundK, k0 = V.of(M, "kLong"); for (let i = 0; i < 120; i++) { V.wait(60); V.price(l, mark); }
+  const c = V.cfg({ cfg: l.oracleCfg.publicKey }), sent = c.cumFundK - paid0; check("PL.longs-pay-what-the-relay-counts", sent > 0n && V.of(M, "markPrice") === mark && BigInt.asIntN(64, V.of(M, "kLong") - k0) === -sent, `sent ${sent} index units in 7,200 slots`);
+  check("PL.funding-rate-is-the-base-and-the-lean", sent <= (mark * 500n * 7_200n) / 7_200_000n + 60n * 500n * mark / 7_200_000n && sent >= (mark * 100n * 7_000n) / 7_200_000n, `${sent}`);
+  V.refresh(a); V.refresh(b); V.trade(M, b, a, 10n * U, 0n, true); V.must(V.distributeIx(l, V.payees(l))); check("PL.closed-and-paid-out", V.of(M, "oiLong") === 0n && V.of(M, "rewardAccrued") === 0n && V.conserved());
+}
 check("Z.vault-holds-what-the-records-say", W.conserved()); check("Z.markets-stay-active", W.of(relayed!.market.publicKey, "status") === BigInt(ACTIVE));
 finish("launcher");
