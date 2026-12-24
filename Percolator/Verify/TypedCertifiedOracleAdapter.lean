@@ -17,7 +17,7 @@ open Percolator Percolator.OracleAdapter
 open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAdapterSpecs
 def expectedElfSize : Nat := 27728
 def expectedSha256Hex : String :=
-  "3d0acdfbea0b1bf4a8f2da5174eced5e23540a73b822a7a6ef387208a705afd9"
+  "d07239a61450397417c2e2d40001b350d6a480763f386e5281a139ab1d64c99c"
 theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
     OracleAdapter.entrypoint input s = (0, post) ↔ OracleAdapter.dispatch input s = .ok () post :=
   runEntry_ok_iff
