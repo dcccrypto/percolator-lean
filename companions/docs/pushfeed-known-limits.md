@@ -15,6 +15,10 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
   and keeps the jump less his costs, again and again on a volatile token. Only a wide spread and a small cap hold it down (`docs/risk-spec-2.11.md`).
 - **The mark is late.** A token that loses 95 % at once needs about half an hour until the mark is there. All that time nobody can open, and
   holders close at the late mark.
+- **A crash costs the market's buffer more than its traders' losses.** The price check is only at the pool. Somebody can trade with himself in Core at the late
+  mark: his losing account goes broke, it is closed some seconds later, and the buffer pays what the price fell in between to his winning account.
+  Measured in a fall of 95 %: 1.8 % of the size, and he can do it again while the mark walks. The pool and other markets do not pay. The same is so in every
+  market whose mark is behind its price.
 - **Very fast markets.** The pushers read the pools at slightly different moments. When the price runs by more than about 15 % a minute they can differ by
   more than the band, and then there is no price: no opening and no liquidation until they agree again.
 - **No price for longer than the market's `maxStaleness`** (1,500 to 9,000 slots, we use 4,500, about half an hour): anybody can end the market at the last mark.
