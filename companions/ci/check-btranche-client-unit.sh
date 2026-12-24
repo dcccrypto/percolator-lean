@@ -80,7 +80,7 @@ probe P5 "r7"      # minShares 0 on slots above 10^8
 probe P6 "r7"      # minJunior 0 on slots above 10^8
 # r16e, r16f (councils lean-checklist-buffertranche-r2 and -r3): the rows u31-u42 must be able to fail. A wrong sentence put back into a temp copy of the client or the page, and a
 # temp copy of the model (e2e/btranche-sentence-model.ts) that computes an exit or a deposit wrongly, must each turn the named rows red.
-cp e2e/btranche-client-unit.ts e2e/btranche-sentence-model.ts e2e/btranche-findings11-e2e.ts e2e/btranche-findings13-e2e.ts "$T/companions/e2e/"; cp ci/btranche-sentences.tsv "$T/companions/ci/"
+cp e2e/btranche-client-unit.ts e2e/btranche-sentence-model.ts e2e/btranche-rw-e2e.ts e2e/btranche-findings11-e2e.ts e2e/btranche-findings13-e2e.ts "$T/companions/e2e/"; cp ci/btranche-sentences.tsv "$T/companions/ci/"
 mkdir -p "$T/companions/Companions" "$T/companions/tools/live-svm/tests"; cp Companions/BufferTranche.lean "$T/companions/Companions/"; cp tools/live-svm/tests/btranche_reaped.rs "$T/companions/tools/live-svm/tests/"
 unit_neg() {  # $1 name, $2 file, $3 text to replace (once), $4 the wrong text, $5 rows that must fail
   cp client/btranche.ts "$T/companions/client/"; cp docs/btranche-known-limits.md "$T/companions/docs/"; cp e2e/btranche-sentence-model.ts "$T/companions/e2e/"

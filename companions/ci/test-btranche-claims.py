@@ -78,7 +78,7 @@ for k, t in GOOD.items(): want(False, "PASS:" + k, t)
 
 # ---- 2-4. defects injected into a copy of the real files ----
 FILES = ["Companions/BufferTranche.lean", "Companions/BufferTrancheVerify.lean", "Companions/BufferTrancheRefine.lean", "client/btranche.ts",
-         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts", "ci/btranche_tsscan.mjs", "package.json"]
+         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts", "e2e/btranche-rw-e2e.ts", "ci/btranche_tsscan.mjs", "package.json"]
 def tree():
     d = tempfile.mkdtemp(prefix="btclaims-")
     for f in FILES:
@@ -165,7 +165,7 @@ mutate("X8 missing from the STAKER-RISK list", [(DOC, repl("  - X8 the tranche's
 mutate("X9 missing from the STAKER-RISK list", [(DOC, repl("  - X9 program upgrade authorities:", "  - Y9 program upgrade authorities:"))], "X9 appears 0 times")
 mutate("X4 duplicated", [(DOC, repl("  - X5 ticket window", "  - X4 again\n  - X5 ticket window"))], "X4 appears 2 times")
 mutate("design line cite", [(DOC, repl("## 1. What keeps failing", "See BufferTranche.lean:1409.\n\n## 1. What keeps failing"))], "line cite")
-mutate("client line cite", [(CLI, repl("// the dex's allowFreeze byte (DexOff.allowFreeze = 7)", "// see btranche.ts:12 and the dex's allowFreeze byte (DexOff.allowFreeze = 7)"))], "line cite", regen=True)
+mutate("client line cite", [(CLI, repl("// the dex's allowFreeze byte, and the quote mint's decimals", "// see btranche.ts:12 and the dex's allowFreeze byte, and the quote mint's decimals"))], "line cite", regen=True)
 # -- LEXER (r14): regex literals that hid the next string from the r13 lexer (the old rule saw a regex only after one of  = ( , : ! & | ?)
 def before_redeem(snippet): return repl("export const seniorRedeem", snippet + "\nexport const seniorRedeem")
 REGEX_CASES = {

@@ -97,8 +97,8 @@
 
   v8 (lane rw/addons-c): the rewritten Core and IM.
   - The cash is taken out with IM op 8 (op 2 is the insurance pool's). IM refuses a payout of 0; before, such an exit burned the shares and paid
-    nothing. This program refuses it first (`dustExit`): the ticket and its shares stay.
-  - IM takes the classic SPL Token program only, so this program does too.
+    0. This program refuses it first (`dustExit`): the ticket and its shares stay.
+  - IM takes the classic SPL Token program and not Token-2022; this program does the same.
   - A launcher record of oracle class 0 (Toly's OracleAdapter) is refused at InitTranche; class 1 (FeedRelay) is accepted.
   - The tranche's IM receipt is safe from strangers: each IM op that touches a receipt needs the receipt owner's signature, here `tranchePda`,
     and this program signs IM's `Deposit` and `Withdraw` only.
@@ -873,7 +873,7 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
 
 /-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
     0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
-    (IM then pays nothing for the shares). -/
+    (IM then pays 0 for the shares). -/
 @[noinline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := do
   let pData := AccountView.dataPtr pool
   let rData := AccountView.dataPtr imRec
@@ -1358,7 +1358,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-! ### Shared checks and flows -/
 
-/-- The classic SPL Token program: InsuranceModule takes no other, so a tranche over another token program could never pay out. -/
+/-- The classic SPL Token program: the InsuranceModule refuses another, so a tranche over another token program could not pay out. -/
 @[noinline] def requireSplToken (tokProg : AccountView) : SolanaM Unit := do
   let k := AccountView.keyPtr tokProg
   SolanaM.require ((← loadU64 k 0) == SPL_TOK_W0 && (← loadU64 k 8) == SPL_TOK_W1 && (← loadU64 k 16) == SPL_TOK_W2 &&
@@ -1451,7 +1451,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let buffer ← loadU64 (AccountView.dataPtr mkt) MktOff.buffer
   let ims ← mulDiv64 outVal totSh buffer
   SolanaM.require (ims > 0) BErr.dustExit
-  -- What the module will pay for `ims` (its own formula, delay 0). It refuses to burn shares for nothing, and so does this program: the
+  -- What the module will pay for `ims` (its own formula, delay 0). It refuses to burn shares for a payout of 0, and so does this program: the
   -- exit is refused and the ticket and its shares stay.
   let least ← mulDiv64 ims buffer totSh
   SolanaM.require (least > 0) BErr.dustExit

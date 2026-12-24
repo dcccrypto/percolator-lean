@@ -17,7 +17,7 @@
  * more than 1 bp less than the credit (not on a re-seed, the first deposit or a deposit when the senior value is 0 and no real staker holds shares:
  * that re-seeds at price 1; with real stakers' shares left and the senior value 0 it refuses 1075); the staker path also prints the share price
  * and the minted value and sets `minShares` from the live quote.
- * v8 (lane rw/addons-c): the rewritten Core and InsuranceModule. This client speaks to v8 tranches only: new account sizes, the InsuranceModule's
+ * v8 (lane rw/addons-c): the rewritten Core and InsuranceModule. This client is for v8 tranches: new account sizes, the InsuranceModule's
  * new pool address and withdraw, launcher records of oracle class 1 (FeedRelay), the classic SPL Token program. A payout that rounds to 0 is
  * refused by the program (1077) and leaves the shares.
  */
@@ -84,7 +84,7 @@ export interface TrEnv {
   prog: PublicKey; cfg: PublicKey; staging: PublicKey; imReceipt: PublicKey; pool: PublicKey; dex: PublicKey; market: PublicKey;
   mint: PublicKey; dexVault: PublicKey; tokenProgram: PublicKey; imProg: PublicKey; percProg: PublicKey;
 }
-/** `dexW`: the InsuranceModule wants a writable dex for a deposit; a withdrawal only reads it */
+/** `dexW`: the InsuranceModule wants a writable dex for a deposit; a withdrawal reads it */
 const trailer = (e: TrEnv, pda: PublicKey, imRecSigner: boolean, dexW: boolean) => [
   w(e.staging), r(pda), w(e.imReceipt, imRecSigner), w(e.pool), dexW ? w(e.dex) : r(e.dex), w(e.market), r(e.mint), w(e.dexVault), r(e.tokenProgram), r(e.imProg), r(e.percProg),
 ];

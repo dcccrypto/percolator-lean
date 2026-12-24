@@ -214,8 +214,7 @@ def getSlot : SolanaM UInt64 := do
   SolanaM.require (rc == 0) Err.invalidAccountData
   loadU64 buf 0
 
-/-- Seeds `["pcus", recKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array
-   . -/
+/-- Seeds `["pcus", recKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array. -/
 def writeCustSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let seedsArr   := sbuf + 8
   let signersArr := sbuf + 56
