@@ -16,7 +16,7 @@ import { Answers, check, coSign, fillTx, idOf, No, OWN_DOING, Spoilt, type Fill,
 const cfg = JSON.parse(fs.readFileSync(process.env.CFG!, "utf8")), pk = (s: string) => new PublicKey(s), me: number = cfg.idx;
 const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(cfg.keyFile, "utf8")))), keys: PublicKey[] = cfg.keys.map(pk);
 if (!keys[me]?.equals(key.publicKey)) throw new Error("the key file is not the key at `idx`");
-const LEAD_MS = 150, SIGN_MS = 120, SEND_MS = 150, /** a market whose last price is older than this has no live price; a waiting order gives up after WAIT_MS */ PRICE_AGE_MS = 12_000, WAIT_MS = 2500, IDLE_MS = 600_000, now = () => performance.timeOrigin + performance.now(), log = (...a: any[]) => console.log(new Date().toISOString(), ...a);
+const LEAD_MS = 150, SIGN_MS = 120, SEND_MS = 150, /** a market whose last price is older than this has no live price; a waiting order gives up after WAIT_MS */ PRICE_AGE_MS = 12_000, WAIT_MS = 2500, IDLE_MS = 600_000, now = Date.now, log = (...a: any[]) => console.log(new Date().toISOString(), ...a);
 /** tests only: a one-way delay on every message between machines */
 const D = { peer: cfg.delay?.peer ?? 0, rpc: cfg.delay?.rpc ?? 0 }, later = (ms: number, f: () => void) => { if (ms) setTimeout(f, ms); else f(); };
 
