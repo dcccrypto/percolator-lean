@@ -1,0 +1,27 @@
+name: proof-dw
+on:
+  push:
+    branches: ['ci/proof-dw-**']
+permissions:
+  contents: read
+jobs:
+  dw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env: { LEAN_NUM_THREADS: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain, swap
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 40G /swap3 && sudo chmod 600 /swap3 && sudo mkswap /swap3 && sudo swapon /swap3
+      - name: Dependencies
+        env: { LEAN_NUM_THREADS: 4 }
+        run: lake build Percolator.Verify.AbstractVaultDepositCpi Percolator.Verify.TypedVaultDepositNavPost 2>&1 | grep -E "^✖|^error|Build completed|Built .* \(([0-9]+m|[0-9]{2,}s)"; exit ${PIPESTATUS[0]}
+      - name: AbstractVaultDepositWitness, memory of the build capped so that the runner keeps its own
+        run: |
+          (while sleep 300; do echo "== $(date -u +%H:%M) $(free -m | awk 'NR==2{print "avail "$7} NR==3{print "swap "$3}' | xargs)"; done) &
+          sudo systemd-run --scope --quiet -p MemoryHigh=12500M -p MemoryMax=13G -p MemorySwapMax=40G --uid=$(id -u) --gid=$(id -g) \
+            env HOME=$HOME PATH=$PATH LEAN_NUM_THREADS=1 lake build Percolator.Verify.AbstractVaultDepositWitness 2>&1 | tee /tmp/p.log | grep --line-buffered -E "^✖|^error|sorryAx|Audit|Build completed|Built .* \(([0-9]+m|[0-9]{2,}s)"
+          rc=${PIPESTATUS[0]}; tail -5 /tmp/p.log; git rev-parse HEAD^; exit $rc
