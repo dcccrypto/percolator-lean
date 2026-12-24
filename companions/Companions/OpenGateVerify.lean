@@ -131,6 +131,21 @@ theorem never_behind_the_source {cData mData sim : Ptr} {exitQ uf px raw now cap
   dsimp only at q
   split at q <;> rename_i hb <;> simp only [hb, ↓reduceIte, Bool.false_eq_true] <;> omega
 
+/-- `dialsOk` admits only a spread that fits, with the largest crowd fee, inside Core's price band: on the naturals, no wrap. -/
+theorem dialsOk_band (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UInt64)
+    (h : dialsOk lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 = true) :
+    spread.toNat + util.toNat + mm.toNat < im.toNat ∧ im.toNat ≤ 10000 := by
+  unfold dialsOk tieOk at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, gt_iff_lt, ge_iff_le] at h
+  obtain ⟨⟨⟨⟨-, hi⟩, -⟩, -⟩, h⟩ := h
+  have hu : util.toNat ≤ 2000 := h.1.1.1.1.1.1.1.1.1.1.1.1.1.2
+  have hs : spread.toNat ≤ BPS_DEN.toNat := h.1.1.1.1.1.1.1.1.1.1.1.1.2
+  have hm : mm.toNat < im.toNat := h.1.1.1.1.1.1.1.1.1.1.1.2
+  have hb : (spread + util).toNat < (im - mm).toNat := h.1.1.1.1.1.1.1.1.1.1.2
+  have eB : BPS_DEN.toNat = 10000 := by decide
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (Nat.le_of_lt hm)), UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)] at hb
+  omega
+
 /-- The conditions `hfee`, `hband` and `him` above hold for every pool: InitRisk and SetDials store only dials that pass `dialsOk`, and the
     crowd fee is at most `util`. -/
 theorem dials_fit {lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 uf : UInt64}

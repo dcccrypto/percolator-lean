@@ -1201,21 +1201,6 @@ theorem dialsOk_tie (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 
   unfold dialsOk at h
   exact tieOk_nat lam im fee ((Bool.and_eq_true _ _).mp h).1
 
-/-- `dialsOk` admits only a spread that fits, with the largest crowd fee, inside Core's price band: on the naturals, no wrap. -/
-theorem dialsOk_band (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UInt64)
-    (h : dialsOk lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 = true) :
-    spread.toNat + util.toNat + mm.toNat < im.toNat ∧ im.toNat ≤ 10000 := by
-  unfold dialsOk tieOk at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, gt_iff_lt, ge_iff_le] at h
-  obtain ⟨⟨⟨⟨-, hi⟩, -⟩, -⟩, h⟩ := h
-  have hu : util.toNat ≤ 2000 := h.1.1.1.1.1.1.1.1.1.1.1.1.1.2
-  have hs : spread.toNat ≤ BPS_DEN.toNat := h.1.1.1.1.1.1.1.1.1.1.1.1.2
-  have hm : mm.toNat < im.toNat := h.1.1.1.1.1.1.1.1.1.1.1.2
-  have hb : (spread + util).toNat < (im - mm).toNat := h.1.1.1.1.1.1.1.1.1.1.2
-  have eB : BPS_DEN.toNat = 10000 := by decide
-  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (Nat.le_of_lt hm)), UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)] at hb
-  omega
-
 /-- v8h (pre-review F1): `dialsOk` admits only a spread that pays the LP at least two Core buyer fees (`2·fee ≤ spread`).
     The LP pays `fee` on every open (Core mode 0 charges both sides) and `fee` again on a hand-off into it; the exec spread
     is what it earns back. Core's `tradeFeeBps` is written only by CreateMarket, so the check at InitRisk / SetDials holds
