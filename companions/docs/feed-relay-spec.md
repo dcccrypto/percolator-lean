@@ -26,7 +26,7 @@ Mode 0 smoothing is **Toly's**: the OracleAdapter's own EWMA (`AdpOff.ewmaAlphaB
 
 ## Known limits (for users)
 Each line restates a fact from the section it names; nothing here is a new claim. Statements about Toly's programs are about the versions pinned at the top of this file. A crank "lands" when it updates the Core market; a held crank succeeds without updating it.
-- **Sources.** The relay accepts only Pyth push feeds; Chainlink and Switchboard are refused (`notPinnable` 981) and DEX spot sources are not implemented (§Purpose, §Not implemented).
+- **Sources.** The relay accepts Pyth push feeds and, for markets of users, feeds of our own pushers (next section); Chainlink and Switchboard are refused (`notPinnable` 981) and DEX spot sources are not implemented (§Purpose, §Not implemented).
 - **Liquidity.** A FeedRelay market, mode 0 or mode 1, gets no liquidity from a Toly Earn vault that uses Toly's AMM matcher, and a mode 1 market cannot use that AMM. An Earn vault set up with another matcher program is not covered by this statement (§Known conflict, §Conflict with Toly's AMM liquidity).
 - **Upgrade trust.** An upgrade of FeedRelay can change what it writes, so the program must be frozen or timelocked before it serves a market that holds real funds (§Custom money logic not covered by Toly's proofs, K4).
 - **Halt, or a price source that stops (mode 1).** While the guardian halts the relay, or the source is stale, too wide in confidence or retired, or no crank lands for any other reason, an active market gets no new price and its mark ages. Opens and liquidations continue at that ageing mark until it is older than the market's `maxStaleness`. Past that both are refused until a crank lands again, and anyone can start a wind-down. A wind-down is final for that market, even if the halt is lifted or the source comes back (§Purpose).
@@ -39,6 +39,27 @@ Each line restates a fact from the section it names; nothing here is a new claim
 - **Registrar trust.** The registrar named in the relay root decides which Pyth push accounts can be sources, and the relay does not stop it from registering a hostile feed. It can also retire a source at any time, and no instruction undoes that: every relay that uses the source then refuses `Push` and, on an active market, `Crank` (§Source identity, §Instructions).
 - **Core.** What Core does with an accepted funding amount is Core's code and is not examined here (§Custom money logic not covered by Toly's proofs (funding)).
 - **Evidence.** The end-to-end runs that CI checks (main, long and atk) used a local simnet with the mainnet feature set recorded in this repository; they are not runs on mainnet (§Tests).
+
+## Source type 4: a pusher feed (markets of users)
+For tokens without a Pyth feed. The source is a feed of our PushFeed program (`docs/pushfeed-spec.md`), mode 1 only. It has no entry in the root's
+list: the relay accepts it because of what it is.
+- **What is accepted** (`InitRelay`). The feed belongs to the program and the pusher set that the registrar named with op 7 `SetPush` (else 976 /
+  978), and it has a price (973). The cfg keeps program, set and feed key; a later `SetPush` does not move an existing market.
+- **Fixed terms** (982). The market: `maxMoveBps` exactly 90, initial margin at least 20 %, maintenance margin at least 10 %, `maxStaleness` 1,500 to
+  9,000 slots, funding at most 100 bps in 8 hours. The relay: no smoothing, `maxSourceAge` 150 slots, `maxConfBps` 200, `multBps` at most 20,000. The
+  guardian is the root's registrar: a creator who could halt could freeze a falling price and end the market at the old one.
+- **The marker.** `maxMoveBps` 90 tells RiskController that an order needs `FeedCheck`. So a market on a Pyth feed cannot have it (982).
+- **The cap** (983). The market's `maxOi` at the price of now is inside the feed's `capUsd`, which only the feed's admin raises, after a day.
+- **Crank.** It moves the mark towards the feed's *limited* price, and only while the pushers' own price is there, at most `maxSourceAge` slots old and
+  inside `maxConfBps`. All else (halt, funding, Core's move limit per slot) is as with a Pyth feed.
+- **Never verified.** `Launcher.Activate` and LongTailVault still accept Pyth sources only.
+- Below, "Pyth push feeds only" is about `RegisterSource` and mode 0.
+
+| op | name | accounts | data | effect |
+|---|---|---|---|---|
+| 7 | SetPush | root(W), registrar(S) | `[7, pad×7, pushProg, pushSet]` | names the program and the set for new relays; both zero = none. They sit in the root fields that were called `ownerChainlink` and `ownerSwitchboard` and that nothing used |
+
+Tests: `e2e/rw/usermarket.ts`, `ci/check-identity-native.lean`, mutants `um_*` in `e2e/rw/mutants.tsv`.
 
 ## Accounts / PDAs
 - `RelayCfg` (client pre-created, signs init, magic "FRLY"):

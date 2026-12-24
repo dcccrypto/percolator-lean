@@ -1,16 +1,19 @@
 /**
  * Markets of tokens without a Pyth feed, on the real programs: push_feed.so, feed_relay.so, risk_controller.so, launcher.so and Core.
- * Sections: the launch and what it refuses, the ticket, one bad pusher, two bad pushers, a pump, a rug, an outage, the cap, the halt.
+ * Sections: the launch and what it refuses, the ticket, one bad pusher, two bad pushers, a pump, a rug, an outage, the cap, the halt,
+ * the client (its builders and its refusal texts against the program).
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { UserWorld, USER_TERMS, type User } from "@litesvm/userworld.js";
 // @ts-ignore
-import { check, finish, U, withKey, le } from "@litesvm/world.js";
+import { check, finish, U, withKey, le, type Owner } from "@litesvm/world.js";
 import * as PF from "../../client/pushfeed.js";
 import * as FR from "../../client/feedrelay.js";
 import * as rc from "../../client/risk.js";
 import * as core from "../../core2/index.js";
+import { MktOff } from "../../core2/constants.js";
+import { buildExit, buildTrade } from "../../client/risk-exit.js";
 
 const E = rc.RERR, F = FR.RERR, P = PF.PFERR, ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean);
 const ok = (id: string, s: any, d = "") => check(id, s.ok, s.ok ? `landed, ${s.cu} CU, ${s.bytes} B ${d}` : `REFUSED ${s.code}\n${s.logs.slice(-6).join("\n")}`);
@@ -74,7 +77,7 @@ section("bad-pusher", () => {
     check(`B1.${id}`, off * 1000n <= ONE * 5n && W.slot - f.publishSlot <= 10n, `largest move of the mark ${off}, quorum price ${f.price}`); }
   // it and an honest one that is down: two that do not agree give no price
   const before = W.feedOf(u.feed); W.run(u, 200, () => [ONE, null, 3n * ONE]); const f = W.feedOf(u.feed);
-  check("B2.no-price-from-two-that-differ", f.price <= ONE && W.mark(u) <= (ONE * 1004n) / 1000n, `price ${before.price} -> ${f.price}, mark ${W.mark(u)}`); no("B2.no-opening-on-the-old-price", W.open(u, a, true, U), E.feedGate); ok("B2.closing-works", W.close(u, a));
+  check("B2.no-price-from-two-that-differ", f.price <= ONE && W.mark(u) <= (ONE * 1004n) / 1000n, `price ${before.price} -> ${f.price}, mark ${W.mark(u)}`); no("B2.no-opening-on-the-old-price", W.open(u, a, true, U), E.feedGate); W.run(u, 200, () => [ONE, null, ONE / 3n]); { const g = W.feedOf(u.feed); check("B2.nor-from-a-low-one", g.price === f.price && g.limPrice === f.limPrice, `price ${f.price} -> ${g.price}, limited ${f.limPrice} -> ${g.limPrice}`); } ok("B2.closing-works", W.close(u, a));
   // the guardian takes the key out, and it goes on with two
   W.must(PF.removeKey(W.pf, { set: W.set_, signer: W.pfGuardian.publicKey, idx: 2 }), [W.pfGuardian]); no("B3.a-removed-key-cannot-post", W.send(W.postIx(2, u.feed, 3n * ONE), [W.pushers[2]]), P.notPusher);
   W.run(u, 20, () => [ONE, ONE, null]); ok("B4.open-again", W.open(u, a, true, U)); check("B5.money", W.conserved());
@@ -142,4 +145,23 @@ section("halt", () => {
   W.refused("H1.the-creator-cannot-halt", W.haltIx(cfg, true, u.l.creator.publicKey), [u.l.creator], F.notGuardian); W.must(W.haltIx(cfg, true, W.registrar.publicKey), [W.registrar]); no("H2.no-opening", W.open(u, a, true, U), E.feedGate);
   { const s = W.crankUser(u); eq("H2.no-crank", s.code, F.halted); } ok("H3.closing-works", W.close(u, a)); W.must(W.haltIx(cfg, false, W.registrar.publicKey), [W.registrar]); ok("H4.open-again", W.open(u, a, true, U)); check("H5.money", W.conserved());
 });
-void settle; void core; void PublicKey; void USER_TERMS; void le; finish("usermarket");
+// the client's own exit and trade builders (async: they read accounts)
+async function clientBuilders() {
+  const { W, u } = start(), a = W.owner(5000n * U), b = W.owner(5000n * U), feedProof = { relayCfg: u.l.oracleCfg.publicKey, feed: u.feed };
+  const conn: any = { getAccountInfo: async (k: PublicKey) => W.get(k), getSlot: async () => Number(W.slot) };
+  const keys = { program: W.rc, cfg: u.rcfg, percolator: W.core, dex: W.dex, market: W.mkt(u), lpPortfolio: u.lp, rcPda: u.rcPda, feedProof };
+  const trade = (o: Owner, buys: boolean, qty: bigint, x: any = {}) => buildTrade(conn, { ...keys, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, buys, qty, limitPx: rc.NO_LIMIT, ...x });
+  const exit = (o: Owner) => buildExit(conn, { ...keys, holderPortfolio: o.pfl, holderOwner: o.kp.publicKey });
+  let threw = ""; try { await trade(a, true, U, { feedProof: undefined }); } catch (e: any) { threw = e.message; } check("X1.an-order-without-the-price-accounts-is-not-built", /feedProof/.test(threw), threw);
+  ok("X2.open-long", W.send(await trade(a, true, 100n * U), [a.kp])); ok("X2.open-short", W.send(await trade(b, false, 60n * U), [b.kp]));
+  // the client's refusal text and the program agree at the edges of the age and of the 2 %
+  const says = (oi = 0n) => rc.feedRefusal(W.feedOf(u.feed), W.slot, W.mark(u), oi), chain = () => W.send(W.checkIx(u));
+  eq("X3.cap-text", says(CAP + 1n), "cap"); W.wait(100 - Number(W.slot - W.feedOf(u.feed).publishSlot)); eq("X3.a-hundred-slots", says(), null); ok("X3.a-hundred-slots-chain", chain()); W.wait(1); eq("X3.one-more", says(), "old"); no("X3.one-more-chain", chain(), E.feedGate);
+  { const x = await exit(a); check("X4.an-exit-without-a-price-asks-for-none", x.steps.map((s) => s.op).join() === "trade", x.desc.join("; ")); ok("X4.it-lands", W.send(x.ixs, [a.kp])); }
+  for (const [id, d, far] of [["on-the-edge", 20_000n, false], ["one-past-it", 20_001n, true]] as [string, bigint, boolean][]) { // mark M, quorum price p with M = p + p/50 (+ 1)
+    W.all(u.feed, ONE); W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE + d, MktOff.markPrice)); eq(`X5.${id}`, says(), far ? "far" : null); const s = chain(); check(`X5.${id}-chain`, s.ok === !far, `${s.code}`); W.wait(1); }
+  W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE, MktOff.markPrice)); W.all(u.feed, ONE);
+  { const x = await exit(b); check("X6.with-a-good-price-the-exit-brings-the-check", x.steps.map((s) => s.op).join() === "feedCheck,trade", x.desc.join("; ")); ok("X6.it-lands", W.send(x.ixs, [b.kp])); check("X6.money", W.conserved()); }
+}
+void settle; void USER_TERMS; void le;
+(async () => { if (!ONLY.length || ONLY.includes("client")) try { await clientBuilders(); } catch (e: any) { check("client.crash", false, String(e?.stack ?? e).slice(0, 900)); } finish("usermarket"); })();

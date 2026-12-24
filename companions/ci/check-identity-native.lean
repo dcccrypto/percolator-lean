@@ -2,7 +2,7 @@
    The handlers are `SolanaM` programs, i.e. executable Lean functions `SvmState → SvmStep`. This file serialises a Solana input buffer into an
    `SvmState` (loader layout: account header, 10240 B realloc area, ix data, program id) and runs `handleRegisterSource`, `handleInitRelay`,
    `handlePush` and `handleCrank` on it. Every Custom (type 0, FeedRelay fix round 6: council r6 LOW; 963 at creation, 981 at use), Chainlink / Switchboard source must be refused with `notPinnable` (981) at every site, before any
-   parse or write; a controlled input (type 4, a Pyth cfg) shows the run reaches the guard and that Pyth is not refused as 981; a cfg of an
+   parse or write; a controlled input (type 4 = PushFeed, a Pyth cfg) shows the run reaches the guard and that Pyth is not refused as 981; a cfg of an
    earlier version is refused (cfgMismatch 968) and the current one is 3. A commented-out guard, a guard behind `if false`, a removed call or
    a stale `RELAY_VERSION` changes an exit code here, so the check fails (ci/check-identity-mutants.sh shows it on each mutant).
    Run: `lake env lean --run ci/check-identity-native.lean` (exit 1 on any failure). Mutants: the same file with `Companions.FeedRelay`
@@ -59,6 +59,7 @@ def exec (h : Ptr → SolanaM Unit) (accs : List Acc) (ix : List UInt8) : UInt64
 def PROG : UInt8 := 0xAA
 def notPinnable : UInt64 := 981
 def badParams : UInt64 := 963
+def userTerms : UInt64 := 982
 def cfgMismatch : UInt64 := 968
 def feedMismatch : UInt64 := 966
 def frly : List UInt8 := u32le 0x594C5246   -- cfg magic "FRLY"
@@ -92,7 +93,7 @@ def cases : List Case :=
     { name := "InitRelay Custom (type 0) refused: not a source type at all (963, before the Pyth-only guard)", got := init 0, want := badParams },
     { name := "InitRelay Chainlink refused (981)", got := init 2, want := notPinnable },
     { name := "InitRelay Switchboard refused (981)", got := init 3, want := notPinnable },
-    { name := "InitRelay control: type 4 (963)", got := init 4, want := badParams },
+    { name := "InitRelay PushFeed (type 4) passes the source-type guard, refused for its terms (982)", got := init 4, want := userTerms },
     { name := "Push on a v3 cfg naming Custom (type 0) refused (981)", got := push 3 0, want := notPinnable },
     { name := "Push on a v3 cfg naming Chainlink refused (981)", got := push 3 2, want := notPinnable },
     { name := "Push on a v3 cfg naming Switchboard refused (981)", got := push 3 3, want := notPinnable },

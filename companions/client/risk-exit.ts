@@ -17,6 +17,7 @@
  */
 import { Connection, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { clearDeadLeg, marketsOf, parseMarket, parsePortfolio, refreshPortfolio, startWindDown, type Leg, type Market, type Portfolio } from "../core2/index.js";
+import { FEED_SIZE, parseFeed } from "./pushfeed.js";
 import * as rc from "./risk.js";
 
 export type Reader = Pick<Connection, "getAccountInfo" | "getSlot">;
@@ -75,6 +76,12 @@ export async function buildExit(conn: Reader, a: ExitCtx, qty: bigint = MAXQ): P
   }
   if (trade) {
     if (held.some((h) => !h.market.equals(a.market))) refresh();
+    // a user market: with a good price any close passes. Without one only what the LP can close as well does, and that needs no check
+    if (rc.isUserMarket(m) && a.feedProof) {
+      const f = await conn.getAccountInfo(a.feedProof.feed, "confirmed");
+      if (f && f.data.length === FEED_SIZE && rc.feedRefusal(parseFeed(f.data as Buffer), slot, m.markPrice, 0n) === null)
+        push({ op: "feedCheck" }, rc.feedCheck(a.program, { cfg: a.cfg, market: a.market, ...a.feedProof }), "RC FeedCheck (the price is young and near the mark)");
+    }
     push({ op: "trade", buys: !long, qty }, rc.trade(a.program, { ...a, marketId: m.marketId, takerPortfolio: a.holderPortfolio, takerOwner: a.holderOwner, takerBuys: !long, qty, reduceOnly: true, held }),
       `RC Trade reduce-only ${qty === MAXQ ? "everything" : `${long ? "sell" : "buy"} ${qty}`}`);
     return { steps, ixs, desc };

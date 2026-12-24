@@ -5,7 +5,7 @@ Sections 2.11 and 2.12 below describe v8 on Core a653dcf. They stay for the reas
 `Companions/RiskController.lean` and `client/risk.ts`.
 
 **One order closes everything.** A Core fill (`TradeFill.fill`) closes, hands over and opens in one step, and a rest that is worth no contract
-goes with the last contract. So the two receivers and everything built on them are gone: ops 9 to 14, errors 1033, 1034, 1037, 1038. They could
+goes with the last contract. So the two receivers and everything built on them are gone: ops 9 to 14, errors 1033, 1034, 1037, 1038 (op 9 and errors 1033 and 1034 have a new meaning now, see "User markets"). They could
 not stay as they were: `Drain` traded between two portfolios of one owner, which Core now refuses.
 
 | v8 | v9 |
@@ -30,7 +30,22 @@ That sentence is TESTED for v9 (`e2e/rw/risk-exits.ts`, `risk-fuzz.ts`), not pro
 Core, and there is no theorem about `TradeFill.fill` here. In a market that winds down Core ClearPosition closes any settled position without a
 counterparty.
 
-**Tests.** `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.
+**User markets: a check of the feed before every order that can open.** A market with Core's `maxMoveBps` 90 is a market of a user on a pusher
+feed (`FeedRelay` source type 4 makes sure that the two always go together, and Core never lets the number change). In such a market:
+- Op 9 `FeedCheck` `[cfg(W), market, relay cfg, feed]`, sent by anybody, looks at the feed: it is the one that the market's relay is bound to
+  (else 1033), the relay is not halted, the price that the pushers agree on is there and at most 100 slots old, and the mark is within 2 % of it
+  (else 1034). Then it leaves a ticket in the cfg: this slot and the feed's `capUsd`.
+- `Trade` needs the ticket of this slot, and afterwards the open interest of each side at the mark must be inside the cap (else 1034). One ticket
+  is good for one Trade. A `Crank` in between uses it up.
+- A close that the holder's record covers needs no ticket: with no price, in a pause and in a halt he can still go. A close of contracts that
+  were opened outside the pool counts as an opening for the pool, and needs one.
+- The 2 % are against the pushers' price before the limit, not after it. In a crash the limited price and the mark go down together for
+  minutes, and an order that is let in on that would be a free bet against the pool.
+- What stays open: after the check the mark can still move by one step in the same slot (90 bps), so an order can be up to about 2.9 % from the
+  pushers' price; that price can itself be 100 slots old; and users who trade with each other directly in Core are not checked.
+The ticket sits in `lastTarget`, which is for display only and is written again by the next Trade or Crank.
+
+**Tests.** `e2e/rw/usermarket.ts` (user markets, on the real programs of the whole stack; mutants `um_*` in `e2e/rw/mutants.tsv`), and `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.
 
 ### 2.11 RiskController v8b: the stress-padded LP lock (PROD-016, PROD-018, PROD-020, PROD-022; lanes lean-risk-v8b / v8c / v8d / v8e / v8f, branch feat/rc-v8)
 **Why.** Owner decision PROD-016: no RC holder may ever need to deposit more than their own position's IM to exit. Under v8,
