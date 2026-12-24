@@ -681,10 +681,7 @@ theorem accepted (bounds : AgaveTxBounds c ms sg ix) {b : OfferCall.Asked Read S
       dsimp only [F]
       split
       · rfl
-      unfold TradeText.share
-      split
-      · rw [UInt64.toNat_zero, Nat.zero_mul, Nat.zero_div]
-      · rfl)
+      rfl)
     have over : (x.rest.zipIdx.map fun y => if call.legOf x y.2 = 0 then creditAt c p y.1 else 0) =
         x.rest.zipIdx.map fun y => F y.1.key (TradeDone.read c p y.1.key).unpaid := by
       refine List.map_congr_left fun y mem => ?_
