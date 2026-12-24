@@ -304,16 +304,18 @@ async function final() {
 
 // ---------------------------------------------------------------- R: random calls against the client's model
 async function random() {
-  let seed = Number(process.env.SEED ?? 20261224); const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) / 2 ** 24; }, pick = (n: number) => Math.floor(rnd() * n), big = (lo: bigint, hi: bigint) => lo + (BigInt(Math.floor(rnd() * 2 ** 40)) * (hi - lo)) / 2n ** 40n;
+  const SEED0 = Number(process.env.SEED ?? 20261224); let seed = SEED0; const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) / 2 ** 24; }, pick = (n: number) => Math.floor(rnd() * n), big = (lo: bigint, hi: bigint) => lo + (BigInt(Math.floor(rnd() * 2 ** 40)) * (hi - lo)) / 2n ** 40n;
   const l = await X.launch(creator); await X.activate(l); const t = await Tranche.make(X, l, { seniorGainBps: 3333n, juniorMinBps: 1000n, exitDelay: 20n, exitWindow: 5n }); await t.junior(big(30n * U, 90n * U));
-  const who = [alice, bob, eve], n = Number(process.env.RANDOM ?? 160); let paidBad = 0, booksBad = 0, done = { deposit: 0, exit: 0, gain: 0, loss: 0, refused: 0 }; const notes: string[] = [];
+  const who = [alice, bob, eve], n = Number(process.env.RANDOM ?? 160); let paidBad = 0, booksBad = 0, worst = 0n, dear = 0n, done = { deposit: 0, exit: 0, gain: 0, loss: 0, refused: 0 }; const notes: string[] = [];
   for (let i = 0; i < n; i++) {
     const s = await t.state(), k = pick(10), st = await t.payout(), led = BT.settle(st.hasSenior, st.gBps, st.led, s.V);
     if (k < 4) {
-      const w = who[pick(3)], amount = pick(8) === 0 ? big(1_000n, 20_000n) : big(1_000n, 40n * U), own = t.receipts.find((r) => r.owner === w), q = BT.mintQuote({ L: led, seniorShares: s.c.seniorShares, decimals: 6, cushion: { kept: BT.juniorKept(led.jv, s.c.jPending), minBps: s.c.juniorMinBps } }, amount), had = own ? (await t.rec(own.key)).shares : 0n;
-      const p = await t.seniorParts(w, amount, { receipt: own?.key }), o = await run(p.ixs, p.signers); if (o.ok && !own) t.receipts.push({ key: p.receipt, owner: w });
-      if (o.ok) { done.deposit++; const got = (await t.rec(p.receipt)).shares - had, d = got > q.shares ? got - q.shares : q.shares - got; if (q.refusal !== null || d > 5n + q.shares / 1_000_000n) { paidBad++; notes.push(`#${i} deposit ${amount}: ${got} shares, quote ${q.shares} ${q.refusal}`); } }
-      else { done.refused++; if (q.refusal === null) { paidBad++; notes.push(`#${i} deposit ${amount} refused ${say(o)}`); } }
+      const w = who[pick(3)], amount = pick(8) === 0 ? big(1_000n, 20_000n) : big(1_000n, 40n * U), own = t.receipts.find((r) => r.owner === w), q = BT.mintQuote((await BT.quoteStakerDeposit(conn, X.bt, t.cfg.publicKey, { percProg: X.core, imProg: X.im, launcherProg: X.launcher })).books, amount), had = own ? (await t.rec(own.key)).shares : 0n;
+      const p = await t.seniorParts(w, amount, { receipt: own?.key, minShares: q.minShares }), o = await run(p.ixs, p.signers); if (o.ok && !own) t.receipts.push({ key: p.receipt, owner: w });
+      if (o.ok) { done.deposit++; const got = (await t.rec(p.receipt)).shares - had, full = BT.mintQuote({ ...q.books, pool: undefined }, amount).shares, short = full - got, price = s.m.buffer / (s.pool.totalShares || 1n);
+        if (short > worst) worst = short; if (price > dear) dear = price; if (process.env.TRACE) console.log(`#${i} deposit ${amount}: ${got} shares, quote ${q.shares}, ${full} with no pool rounding; a pool share is worth ${price} atoms, a senior share ${led.sv}/${s.c.seniorShares}`);
+        if (q.refusal !== null || got !== q.shares) { paidBad++; notes.push(`#${i} deposit ${amount}: ${got} shares, quote ${q.shares} ${q.refusal}`); } }
+      else { done.refused++; if (q.refusal === null || (q.refusal === "pool-rounding" && o.code !== E.minSharesNotMet)) { paidBad++; notes.push(`#${i} deposit ${amount} refused ${say(o)}, quote ${q.refusal}`); } }
     } else if (k < 7 && t.receipts.length) {
       const r = t.receipts[pick(t.receipts.length)], h = (await t.rec(r.key)).shares; if (h === 0n) continue; const x = pick(3) === 0 ? h : big(1n, h) || 1n;
       await send([t.request(r.key, r.owner, x)], [r.owner]); if (pick(3) === 0) await change(); const rq = await t.rec(r.key); await K.goTo(rq.unlock); const p = BT.exitPayout(await t.payout(), rq), to = await dest(r.owner.publicKey), o = await run([t.complete(r.key, r.owner, to)], [r.owner]);
@@ -329,7 +331,7 @@ async function random() {
     const st = await t.payout(), V = (await t.state()).V, m = BT.settle(st.hasSenior, st.gBps, st.led, V); await sync(t); const c = (await t.state()).c;
     if (c.sv !== m.sv || c.jv !== m.jv || c.claim !== m.claim || c.jclaim !== m.jclaim) { booksBad++; notes.push(`sync sv ${c.sv}/${m.sv} jv ${c.jv}/${m.jv} claim ${c.claim}/${m.claim} jclaim ${c.jclaim}/${m.jclaim}`); }
   }
-  check("R1.payouts", paidBad === 0, `${n} random calls (${JSON.stringify(done)}): every deposit and exit as the model says${paidBad ? `; ${paidBad} not: ${notes.slice(0, 6).join(" | ")}` : ""}`); check("R2.books", booksBad === 0, `every sync as the model says, shares add up${booksBad ? `; ${booksBad} not: ${notes.slice(0, 6).join(" | ")}` : ""}`);
+  check("R1.payouts", paidBad === 0, `seed ${SEED0}, ${n} random calls (${JSON.stringify(done)}): every deposit and exit exactly as the client says; the pool's rounding cost a deposit at most ${worst} shares, a pool share was worth up to ${dear} atoms${paidBad ? `; ${paidBad} not: ${notes.slice(0, 6).join(" | ")}` : ""}`); check("R2.books", booksBad === 0, `every sync as the model says, shares add up${booksBad ? `; ${booksBad} not: ${notes.slice(0, 6).join(" | ")}` : ""}`);
   check("R3.both-ways", done.exit > 9 && done.deposit > 9 && done.gain > 9 && done.loss > 9, "the run had deposits, exits, gains and losses"); await books("R4.books");
 }
 

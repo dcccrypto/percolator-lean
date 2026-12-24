@@ -833,3 +833,7 @@ client/btranche.ts	code	PLAIN	function mintLines sha256:b6f3def57f86706a98e177cb
 client/btranche.ts	code	PLAIN	function stakerDeposit sha256:a5b581e0171e5776de57ac5fe2cd5ed42bd8ec7b050c2fad8a0b1c9796fc771e
 client/btranche.ts	code	PLAIN	function verifyTranche sha256:25a73f532a5ced1835c6b52b8e9fa2d24913a1091f8ce03c5736a484813afd21
 client/btranche.ts	code	PLAIN	function trancheIdentityProblems sha256:9cb5e56b8d011b627ba9384d71a3cd01062745b154fca7f5702c1f735ebae9f5
+client/btranche.ts	str	PLAIN	stakerDeposit: the InsuranceModule rounds this amount down to full pool shares and would credit ${mq.credit} of ${a.amount} atoms, more than ${slip} bps less: deposit a larger amount, or pass minShares yourself
+client/btranche.ts	str	PLAIN	pool-rounding
+client/btranche.ts	str	PLAIN	pool-rounding
+client/btranche.ts	str	PLAIN	pool-rounding

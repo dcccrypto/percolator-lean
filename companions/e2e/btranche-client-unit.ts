@@ -6,8 +6,8 @@
  */
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { run, pins, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState } from "../client/btranche.js";
+import { run, pins, depositSenior as modelDeposit, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -16,11 +16,12 @@ const k = () => Keypair.generate().publicKey;
 const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
-function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null; V?: bigint; jclaim?: bigint } = {}) {
+function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null; V?: bigint; jclaim?: bigint; poolState?: PoolState } = {}) {
   const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
     exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n, seniorGainBps: 8000n } as any;
   cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = o.jclaim ?? cfg.jv;
-  return { cfg, V: o.V ?? cfg.sv + cfg.jv, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
+  const V = o.V ?? cfg.sv + cfg.jv, poolState = o.poolState ?? { imShares: V, totalShares: V + 1_000n, buffer: V + 1_000n };   // a pool share is worth 1 atom
+  return { cfg, V, poolState, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
 const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);   // sample tranches use 6 decimals
 
@@ -308,6 +309,28 @@ async function u43() { // u43: the app builders read the chain themselves and re
   const fails = async (f: () => Promise<unknown>) => { try { await f(); return false; } catch { return true; } }, conn = (r: unknown[]) => ({ getMultipleAccountsInfo: async () => r }) as any, junk = { owner: k(), data: Buffer.alloc(8) };
   const r = [await fails(() => (completeExit as any)(env, ce)), await fails(() => (juniorWithdraw as any)(env, { ...jo, amount: 5n })), await fails(() => completeExit(conn([null, null, null, null, null]), env, ce)), await fails(() => completeExit(conn([junk, junk, junk, junk, junk]), env, ce)), await fails(() => juniorWithdraw(conn([junk, junk, junk, junk]), env, { ...jo, amount: 5n }))];
   check("u43.no-instruction-without-the-chain-state", r.every(Boolean) && juniorWithdrawUnsafe(env, { ...jo, amount: 5n }).data.readBigUInt64LE(1) === 5n, `${r.filter(Boolean).length} of ${r.length} calls without a readable state are refused`); }
+
+{ // u44: the quote follows the money through the InsuranceModule's pool: on random books and pools the client quotes exactly the shares that the model (which does not import the client) mints,
+  // refuses what it refuses, and quotes fewer shares than the bare share price gives when a pool share is worth many atoms. The repro is deposit #73 of the e2e random run, seed 20261224.
+  let x = 7n; const rnd = (n: bigint) => { x = (x * 6364136223846793005n + 1442695040888963407n) % 2n ** 64n; return (x >> 20n) % n; }, dead = 1_000n;
+  const code: Record<string, number[]> = { "zero-shares": [103, 1074], "wiped-out": [508, 1075, 103, 1074], "deficit-open": [508, 1081, 103, 1074], "price-guard": [1090], "below-dead-shares": [508, 103, 1074], "junior-cushion": [1069], "pool-rounding": [1079] };
+  const seen: Record<string, number> = {}, bad: string[] = []; let lands = 0, fewer = 0;
+  for (let i = 0; i < 60_000; i++) {
+    const T = i % 50 === 0 ? 0n : dead + 1n + rnd(10n ** (3n + rnd(6n))), B = T === 0n ? rnd(3n) * rnd(10n ** 6n) : rnd(20n) === 0n ? 0n : (T * (1n + rnd(10n ** (1n + rnd(7n))))) / (1n + rnd(20n)), r = T === 0n ? 0n : rnd(4n) === 0n ? rnd(T - dead + 1n) : T - dead;
+    const p = { r, T, B, live: true, active: true }, V = nav(p), sv = rnd(3n) === 0n ? rnd(V + 1n) : (V * (1n + rnd(83n))) / 100n, jv = V - sv, ss = rnd(6n) === 0n ? dead * rnd(2n) : dead + 1n + rnd(10n ** (1n + rnd(8n)));
+    const b = { sv: ss === 0n ? 0n : sv, claim: ss === 0n ? 0n : rnd(8n) === 0n ? sv + rnd(1_000n) : sv, jv: ss === 0n ? V : jv, jclaim: ss === 0n ? V : jv, ss }, amount = 1n + rnd(10n ** (1n + rnd(9n)));
+    const q = stakerQuoteOf(cfgKey, view({ version: 8, sv: b.sv, claim: b.claim, jv: b.jv, jclaim: b.jclaim, seniorShares: ss, V, poolState: { imShares: r, totalShares: T, buffer: B } }), []), m = mintQuote(q.books, amount), full = mintQuote({ ...q.books, pool: undefined }, amount);
+    const d = modelDeposit(b, p, { amount, minShares: m.minShares, minJunior: 0n, jPending: 0n, usable: false, minBps: 2_000n }, { g: 8_000n, dead, max: 2n ** 64n - 1n });
+    const same = d.lands ? m.refusal === null && m.shares === d.minted && m.credit === d.credit : m.refusal !== null && code[m.refusal].includes(d.code);
+    if (!same) bad.push(`${JSON.stringify({ b, p, amount }, (_, v) => (typeof v === "bigint" ? `${v}` : v))}: client ${m.shares} ${m.refusal}, model ${d.lands ? d.minted : d.code}`);
+    if (d.lands) { lands++; if (m.shares < full.shares) fewer++; } else seen[m.refusal ?? "none"] = (seen[m.refusal ?? "none"] ?? 0) + 1;
+  }
+  check("u44.quote-through-the-pool", bad.length === 0 && lands > 3_000 && fewer > 500 && Object.keys(code).every((c) => (seen[c] ?? 0) > 20), `60000 random books and pools: ${lands} deposits land with exactly the quoted shares, ${fewer} of them with fewer than the bare share price gives; refusals ${JSON.stringify(seen)}; ${bad.length} differ${bad.length ? ": " + bad.slice(0, 2).join(" | ") : ""}`);
+  const dear = stakerQuoteOf(cfgKey, view({ version: 8, sv: 0n, claim: 0n, seniorShares: 0n, jv: 100_000_000n, poolState: { imShares: 10_000n, totalShares: 1_001_000n, buffer: 10_010_000_000n } }), []), a = { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k() };
+  let why = ""; try { stakerDeposit(env, dear, { ...a, amount: 1_009_999n }); } catch (e) { why = String((e as Error).message); }
+  const near = stakerDeposit(env, dear, { ...a, amount: 10_009_999n }), forced = stakerDeposit(env, dear, { ...a, amount: 1_009_999n, minShares: 1n });
+  check("u45.a-dear-pool-share", why.includes("rounds this amount down to full pool shares") && near.mint.credit === 10_000_109n && near.mint.shares === 9_999_109n && near.mint.lossAtoms === 10_890n && near.minShares === ((10_008_999n * 9_950n) / 10_000n) && forced.ix.data.readBigUInt64LE(9) === 1n,
+    `a pool share worth 10000 atoms, 1% of the pool the tranche's: a deposit of 1.009999 would lose 0.98% and is not built (${why}); one of 10.009999 is quoted ${near.mint.shares} shares, ${near.mint.lossAtoms} atoms of rounding shown, minShares ${near.minShares}`); }
 
 u43().then(() => {
   const failed = rows.filter((x) => !x.ok).length;

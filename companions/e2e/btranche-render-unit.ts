@@ -21,7 +21,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as ts from "typescript";
 import { Keypair } from "@solana/web3.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, mintQuote, mintLines, GATE, type TrEnv, type MintBooks } from "../client/btranche.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, mintQuote, mintLines, GATE, type TrEnv, type MintBooks, type PoolState } from "../client/btranche.js";
 
 const HERE = path.dirname(path.resolve(process.argv[1]));
 const CLIENT = path.join(HERE, "..", "client", "btranche.ts");
@@ -37,7 +37,7 @@ const TEXT_FUNCS = ["fmtUnits", "trancheDisclosure", "mintLines", "depositSenior
 const COVERED_FUNCS = ["trancheDisclosure", "mintLines"];
 const src = fs.readFileSync(CLIENT, "utf8");
 const sf = ts.createSourceFile("btranche.ts", src, ts.ScriptTarget.ES2022, true);
-const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares";
+const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares|junior-cushion|pool-rounding";
 const VAL = "-?[0-9]+(?:\\.[0-9]+)?(?: atoms)?";
 const esc = (s: string) => coll(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isLit = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n);
@@ -89,12 +89,13 @@ const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
 type VO = { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; allowFreeze?: number | null; decimals?: number | null; exitMode?: bigint;
-  gate?: number; foreignShares?: bigint; seniorGainBps?: bigint; V?: bigint };
+  gate?: number; foreignShares?: bigint; seniorGainBps?: bigint; V?: bigint; poolState?: PoolState };
 function view(o: VO = {}) {
   const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
     exitDelay: D, exitWindow: W, exitMode: o.exitMode ?? 0n, juniorMinBps: 2000n, seniorGainBps: o.seniorGainBps ?? 8000n } as any;
   cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = cfg.jv;
-  return { cfg, V: o.V ?? cfg.sv + cfg.jv, foreignShares: o.foreignShares ?? 7n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
+  const V = o.V ?? cfg.sv + cfg.jv, poolState = o.poolState ?? { imShares: V, totalShares: V + 1_000n, buffer: V + 1_000n };   // a pool share is worth 1 atom
+  return { cfg, V, poolState, foreignShares: o.foreignShares ?? 7n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
 const quote = (o: VO) => stakerQuoteOf(cfgKey, view(o), []);
 const NOTICE = { jPending: 9_999_000n, jUnlock: 1_090n };
@@ -134,6 +135,7 @@ add("v4-strict", { version: 4, allowFreeze: 1, exitMode: 1n });
 const v7 = Object.keys(sc).filter((s) => s.startsWith("v7-"));
 
 // mintLines over every refusal and the reseed
+const DEAR: PoolState = { imShares: 139n, totalShares: 14_999n, buffer: 149_990_000n };   // a pool share is worth 10000 atoms
 const books = (sv: bigint, claim: bigint, jv: bigint, ss: bigint, dec: number | null = 6): MintBooks => ({ L: { sv, claim, jv, jclaim: jv }, seniorShares: ss, decimals: dec });
 const mlCases: [string, MintBooks, bigint][] = [
   ["ok", books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), 60_000_000n],
@@ -144,11 +146,12 @@ const mlCases: [string, MintBooks, bigint][] = [
   ["deficit-open", books(900_000_000n, 1_000_000_000n, 39_999_000n, 1_000_000_000n), 50_000_000n],
   ["zero-shares", books(1_000_000_000n, 1_000_000_000n, 39_999_000n, 1_001n), 1n],
   ["price-guard", books(1_000_000_000_000n, 1_000_000_000_000n, 400_000_000_000n, 1_001n), 1_990_000_000n],
+  ["pool-rounding", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), pool: DEAR }, 1_009_999n],
 ];
 const mlLines: Record<string, string[]> = {};
 for (const [n, b, c] of mlCases) mlLines[n] = mintLines(mintQuote(b, c), c);
-check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
-  "mintLines scenarios reach the five refusals, the reseed line and the plain line");
+check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard", "pool-rounding"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
+  "mintLines scenarios reach the six refusals, the reseed line and the plain line");
 
 // error texts of the staker path (thrown, shown by the app)
 const errs: string[] = [];
@@ -163,9 +166,10 @@ msg(() => stakerDeposit(env, q7, { ...a0, slippageBps: 10_000n }));
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ seniorShares: 1_001n, sv: 1_000_000_000_000n, jv: 400_000_000_000n }), []), { ...a0, amount: 1_990_000_000n }));
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv: 0n, claim: 0n, seniorShares: 5_000n }), []), a0));
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv: 900_000_000n, claim: 1_000_000_000n, seniorShares: 1_000_000_000n }), []), a0));
+msg(() => stakerDeposit(env, quote({ poolState: DEAR }), { ...a0, amount: 1_009_999n }));
 msg(() => depositSenior(env, a0 as any));
 msg(() => depositSenior(env, { ...a0, minJunior: 0n } as any));
-check("r2.error-texts-reached", errs.length === 10 && !errs.includes("NO THROW"), `${errs.length} thrown texts of stakerDeposit / depositSenior`);
+check("r2.error-texts-reached", errs.length === 11 && !errs.includes("NO THROW"), `${errs.length} thrown texts of stakerDeposit / depositSenior`);
 
 // ---------------------------------------------------------------- (b) every rendered line is a registered literal filled with values
 const rendered: { where: string; line: string }[] = [];
