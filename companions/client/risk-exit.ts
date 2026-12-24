@@ -156,9 +156,9 @@ export async function buildExit(conn: Reader, a: ExitCtx, qty: bigint = MAXQ): P
   const mine = rc.isRecord(a.program, rec), old = m.status === STATUS.ACTIVE && priceIsOld(m, s.slot);
   const covered = coveredOf(m, leg, recordFor(a.program, rec));
   let trade = m.status === STATUS.ACTIVE && worth > 0n;
-  if (trade && old) { // only at the mark, and only if the LP can close the same amount itself
+  if (trade && old) { // only at the mark, and only if the LP can close the same amount itself and does not owe more than it has (Core: 107)
     const lp = openLeg(L, a.market);
-    trade = covered >= ask && !!lp && lp.side !== leg.side && worthOf(m, lp) >= ask;
+    trade = covered >= ask && !!lp && lp.side !== leg.side && worthOf(m, lp) >= ask && rc.freshState(m, L, a.market).debt === 0n;
   }
   if (trade) {
     const free = covered > 0n, send = !free || covered >= ask ? qty : covered, rest = !free || covered >= ask ? 0n : ask - covered;
