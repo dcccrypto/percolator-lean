@@ -109,7 +109,7 @@ def RC_VERSION_OFF : UInt64 := 7
 /-- v7: RC cfg `rcLong` @440 / `rcShort` @448: the sums of the open holder records (raw-basis units, RC `CfgOff.rcLong` / `rcShort`). -/
 def RC_LONG_OFF  : UInt64 := 440
 def RC_SHORT_OFF : UInt64 := 448
-/-- v7 (LOW-1, joint with RC v8d): the RC cfg's dex @40 and marketId @232 (RC `CfgOff`), read to tell a live bound market from a closed one. -/
+/-- v7 (LOW-1): the RC cfg's dex @40 and marketId @232 (RC `CfgOff`), read to tell a live bound market from a closed one. -/
 def RC_DEX_OFF : UInt64 := 40
 def RC_MARKETID_OFF : UInt64 := 232
 -- Error band 1040-1059 (docs/ltv-spec.md).
@@ -140,11 +140,11 @@ namespace LErr
   def badTerms       : UInt64 := 1122 -- v3: relay source age / confidence terms outside the canonical bounds
   def badDialAuth    : UInt64 := 1123 -- v3 (r2 #4): the RC's riskAuth (dial setter) is not the root's dialAuth
   def badRelayVer    : UInt64 := 1124 -- v4 (FeedRelay fix round 6, council lean-feedrelay-r6 #5): relay cfg version is not FeedRelay.RELAY_VERSION
-  def noExitLane     : UInt64 := 1125 -- v5 (council lean-ltv-r3 veto 1): allowOutside = 1 on a root whose RC has no exit lane
+  def noExitLane     : UInt64 := 1125 -- allowOutside = 1: the vault is for its creator only
   def staleHold      : UInt64 := 1126 -- v5 (self-attack SA3): stale / non-ACTIVE mark, open LP, junior below the LP's IM: the exit waits
   def rcRecordsOpen  : UInt64 := 1128 -- v7 (council lean-ltv-r6 veto A2, PROD-027): creator-side withdrawal while the RC cfg has open holder records (rcLong + rcShort > 0) and the market is not RESOLVED / TOMBSTONED
   def rcVersion      : UInt64 := 1129 -- v7 (PROD-027): the rcfg is not an RC v9 cfg (version byte @7 != 7)
-  def laneOff        : UInt64 := 1127 -- v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta (InitRoot exitLane = 1, InitVault on such a root)
+  def laneOff        : UInt64 := 1127 -- there is no exit lane (InitRoot with byte 168 = 1, InitVault on such a root)
 end LErr
 
 /-! ### Exact byte offsets: `LtvCfg` (320 B) -/
@@ -154,7 +154,7 @@ namespace CfgOff
   def bump         : UInt64 := 4    -- u8 bump of ltvPda = PDA["pltv", cfg, bump]
   def allowOutside : UInt64 := 5    -- u8: 1 = senior deposits from anyone; 0 = only the junior owner (RC27-3 long-tail rule)
   def version      : UInt64 := 6    -- u8 = 4 (v8: the rewritten Core)
-  def exitLane     : UInt64 := 7    -- u8 (v5): copy of root.exitLane at InitVault: 1 = seniors exit on the RC's exit lane (gate 1)
+  def exitLane     : UInt64 := 7    -- u8: always 0 (there is no exit lane)
   def percProg     : UInt64 := 8
   def dex          : UInt64 := 40
   def market       : UInt64 := 72
@@ -179,7 +179,7 @@ end CfgOff
 namespace RootOff
   def size          : UInt64 := 312
   def magic         : UInt64 := 0    -- u32 "PLTR"
-  def version       : UInt64 := 4    -- u8 = 3 (v3: oracle pins; v5: exit lane)
+  def version       : UInt64 := 4    -- u8 = 3
   def percProg      : UInt64 := 8    -- canonical Core
   def rcProg        : UInt64 := 40   -- canonical RiskController
   def feedRelayProg : UInt64 := 72   -- canonical FeedRelay
@@ -187,10 +187,10 @@ namespace RootOff
   def createdSlot   : UInt64 := 136
   def oracleGuardian : UInt64 := 144 -- v3: the only guardian (halt key) a relay may have (production: the protocol's Squads vault)
   def dialAuth      : UInt64 := 176  -- v3 (r2 #4): the only `riskAuth` (RC dial setter: lambda, kink, tiers) a vault's RC may have; zero = RC dials frozen
-  def feedOwner0    : UInt64 := 208  -- v3: allowed relay source owners (Pyth receiver, Switchboard); a zero entry is unused
+  def feedOwner0    : UInt64 := 208  -- v3: allowed relay source owners (the Pyth receiver); a zero entry is unused
   def feedOwner1    : UInt64 := 240
   def feedOwner2    : UInt64 := 272
-  def exitLane      : UInt64 := 304  -- v5: u8, 1 = the upgrade authority declares that `rcProg` implements the RC-LTV-1 exit lane (gate 1)
+  def exitLane      : UInt64 := 304  -- u8: always 0 (there is no exit lane)
 end RootOff
 
 /-! ### Exact byte offsets: `ShareAcct` (128 B) -/
@@ -532,18 +532,17 @@ theorem floor_binds_with_live_seniors (fl : Nat) (st : LtvSt) (h : ltvInv st) (h
 theorem jr_keeps_im (j a f im mj : Nat) (h : jrOkN j a (f + im) mj = true) : f + im ≤ j - a ∧ a ≤ j := by
   unfold jrOkN at h; simp at h; omega
 
-/-! #### v5 (council lean-ltv-r3 veto 1): seniors on the RC exit lane, the junior behind them
+/-! #### Core's own rule on what an LP may pay, and the junior behind the seniors
 
-  On the exit lane (RC-LTV-1 gate 1) the RC applies nothing of its own to an lpAuth withdrawal, so a senior payment is refused only by
-  Core's Op 7 rule (`Core/VaultOps.lean:90-93`): `amount ≤ capital` and `capital - amount + lockedMm ≥ totalIm`. With the LTV's
-  `V = capital + lockedMm`, records, W, hedged pairs and record shaping cannot refuse it: a flat LP (`lk = im = 0`) pays any
-  `pay ≤ capital`. `lk ≤ im` is Core's own relation on fresh legs (per-leg lockedMm = cachedMm ≤ cachedIm, mmBps ≤ imBps). -/
+  Under everything the RC adds, Core's withdraw rule holds: `amount ≤ capital` and `capital - amount + lockedMm ≥ totalIm`. The theorems
+  below speak of that rule only: what the RC refuses on top (its lock while records are open) is not in them. A flat LP (`lk = im = 0`)
+  pays any `pay ≤ capital`. `lk ≤ im` is Core's own relation on fresh legs (mmBps ≤ imBps). -/
 
 /-- Core Op 7's own withdraw rule on the LP portfolio, in the LTV's terms (`cap` = capital, `lk` = totalLockedMm, `im` = totalIm). -/
 def coreWdOkN (cap lk im pay : Nat) : Prop := pay ≤ cap ∧ im ≤ cap - pay + lk
 
-/-- A flat LP (no live leg: `lk = im = 0`) refuses no exit-lane payment up to its capital, whatever the RC's records say. -/
-theorem flat_lp_exit_lane (cap pay : Nat) (h : pay ≤ cap) : coreWdOkN cap 0 0 pay := by
+/-- Core's rule refuses a flat LP (no live leg: `lk = im = 0`) no payment up to its capital. -/
+theorem flat_lp_core_pays (cap pay : Nat) (h : pay ≤ cap) : coreWdOkN cap 0 0 pay := by
   unfold coreWdOkN; omega
 
 /-- **THEOREM 14 (`junior_leaves_senior_capacity`)**: after any junior withdrawal the LTV accepts, a senior payment up to the WHOLE
@@ -1307,8 +1306,8 @@ def checkOut (cfg ltvPda rcProg rcfg percProg dex lpPfl destTok mint tokProg mkt
   checkDestTok destTok tokProg mint (AccountView.keyPtr payee)
 
 /-- v7 (PROD-027) pure guard: a creator-side withdrawal may go to the RC only when the RC cfg holds no open holder record
-    (`rcLong = 0 ∧ rcShort = 0`) or the market is final (RESOLVED or TOMBSTONED). WINDDOWN is not final. Core a653dcf never writes status 3; the TOMBSTONED
-    case is kept as a defensive branch, not a reachable release state (docs/ltv-spec.md section 1). -/
+    (`rcLong = 0 ∧ rcShort = 0`) or the market is final (RESOLVED or TOMBSTONED). WINDDOWN is not final. Core never leaves an account with status 3 (CloseMarket deletes it): that
+    case is a defensive branch, not a reachable release state. -/
 @[inline] def rcLockOk (rcLong rcShort : UInt64) (status : UInt8) : Bool :=
   (rcLong == 0 && rcShort == 0) || status == STATUS_RESOLVED || status == STATUS_TOMBSTONED
 
@@ -1331,7 +1330,7 @@ theorem rcLockOk_allows_final_tombstoned (l s : UInt64) : rcLockOk l s STATUS_TO
 theorem rcLockOk_refuses_winddown (l : UInt64) (h : l ≠ 0) : rcLockOk l 0 STATUS_WINDDOWN = false :=
   rcLockOk_refuses l 0 _ (Or.inl h) (by decide) (by decide)
 
-/-- v7 (LOW-1, joint with RC v8d) pure model: the status the lock reads. A CLOSED bound market (`live = false`) is read as RESOLVED:
+/-- v7 (LOW-1) pure model: the status the lock reads. A CLOSED bound market (`live = false`) is read as RESOLVED:
     final, so the lock is released; a live one is read as it is. -/
 @[inline] def lockStatus (live : Bool) (st : UInt8) : UInt8 := if live then st else STATUS_RESOLVED
 
@@ -1343,12 +1342,13 @@ theorem lock_live_refuses (l s : UInt64) (st : UInt8) (h : l ≠ 0 ∨ s ≠ 0) 
     rcLockOk l s (lockStatus true st) = false := by
   rw [lock_live_unchanged]; exact rcLockOk_refuses l s st h h2 h3
 
-/-- v7 (LOW-1, joint with RC v8d): the status the lock reads (`lockStatus live st`). The account at the bound market key (`checkOut`
+/-- v7 (LOW-1): the status the lock reads (`lockStatus live st`). The account at the bound market key (`checkOut`
     binds the key) is LIVE when it is still the market the RC cfg bound: owned by Core (`percProg`, bound by `checkOut`), MktOff.size
     bytes, MAGIC_MARKET, market.dex == the RC cfg's dex and market.marketId == the RC cfg's marketId; then its status byte is
-    returned. Otherwise the market is CLOSED (deleted by Core CloseAccount, a tombstone in the same transaction, or a different
+    returned. Otherwise the market is CLOSED (deleted by Core CloseMarket, a tombstone in the same transaction, or a different
     market re-created at the key) and RESOLVED is returned. Data is read only after owner and size passed; early returns as in the
-    RC (`boundMktClosed`, same predicate). Why it cannot be closed for a live market: docs/ltv-spec.md section 1 "Closed market". -/
+    RC (`boundMktClosed`, same predicate). Core's vault, program and dex are fixed by the cfg, so a live
+    market cannot be shown as another one. -/
 @[noinline] def boundMktStatus (percProg mkt : AccountView) (rData : Ptr) : SolanaM UInt8 := do
   if !(← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) then return lockStatus false 0
   if (← AccountView.dataLen mkt) != MktOff.size then return lockStatus false 0
@@ -1360,7 +1360,7 @@ theorem lock_live_refuses (l s : UInt64) (st : UInt8) (h : l ≠ 0 ∨ s ≠ 0) 
 
 /-- v7 (PROD-027, council lean-ltv-r6 veto A2): the creator-side withdrawal lock. Called by both ops that send RC `LpWithdraw`
     (6 WithdrawJunior, 5 ExecRedeem: the only two `cpiRcWithdraw` callers; in a creator-only vault the senior shares are the creator's
-    money too). The bound rcfg must be an RC v8 cfg (owner `rcProg`, at least 456 B, version byte 6: else 1129) and refuses with 1128
+    money too). The bound rcfg must be an RC v9 cfg (owner `rcProg`, at least 456 B, version byte 7: else 1129) and refuses with 1128
     while `rcLong + rcShort > 0` unless the bound market is RESOLVED or TOMBSTONED, or (LOW-1) CLOSED (`boundMktStatus`: read as
     RESOLVED, `lock_closed_released`). The market account is key-bound to the cfg by `checkOut`. -/
 def requireRcRecordsClosed (rcProg rcfg percProg mkt : AccountView) : SolanaM Unit := do
@@ -1490,14 +1490,13 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
 
 /-- Op 7 `InitRoot` (v2, r1 #5; v3, r2 #1): one-shot root pinning the canonical Core, RiskController and FeedRelay program ids and
     (v3) the oracle policy: the one guardian a relay may have and the (up to three) program ids that may own a relay's source
-    account (Pyth receiver, Switchboard). Only this program's upgrade authority may write it, so every `LtvRoot` owned by this
+    account (the Pyth receiver). Only this program's upgrade authority may write it, so every `LtvRoot` owned by this
     program id is authorised; InitVault requires one.
     Accounts (7): `0. root (W, S)` fresh 312 B owned by this program, `1. authority (S)`, `2. selfProg`, `3. programData`,
     `4. percProg`, `5. rcProg`, `6. feedRelayProg` (all three executable, distinct, not this program).
     Ix data (176 B): `[7, 0×7, oracleGuardian:32, dialAuth:32, feedOwner0:32, feedOwner1:32, feedOwner2:32, exitLane:u8, 0×7]`; guardian
-    and `feedOwner0` nonzero (`dialAuth` zero = every vault's RC must have frozen dials); v5 `exitLane` ∈ {0, 1}: 1 = the authority
-    declares that `rcProg` implements the RC-LTV-1 exit lane (docs/ltv-spec.md section 2); v6 (PROD-017): 1 is refused (1127), the creator-only beta
-    has no exit lane. -/
+    and `feedOwner0` nonzero (`dialAuth` zero = every vault's RC must have frozen dials); `exitLane` must be 0: 1 is refused
+    (1127), there is no exit lane. -/
 def handleInitRoot (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 7 && ix.len >= 176) Err.invalidInstructionData
@@ -1528,10 +1527,9 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   -- v3: oracle policy (guardian + source-owner allowlist), nonzero where required
   SolanaM.require (!(← OldKernels.pubkeyIsZero (ix.ptr + 8))) LErr.badParams
   SolanaM.require (!(← OldKernels.pubkeyIsZero (ix.ptr + 72))) LErr.badParams
-  -- v5: the upgrade authority declares whether the pinned rcProg implements the RC-LTV-1 exit lane (0 / 1)
   let lane ← loadU8 ix.ptr 168
   SolanaM.require (lane <= 1) LErr.badParams
-  -- v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta; the byte stays in the layout (always 0)
+  -- there is no exit lane; the byte stays in the layout (always 0)
   SolanaM.require (lane == 0) LErr.laneOff
   let slot ← getSlot
   let rt := AccountView.dataPtr root
