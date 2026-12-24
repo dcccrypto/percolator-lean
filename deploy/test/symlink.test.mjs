@@ -58,12 +58,13 @@ test('every CLI run through a symlinked path with a bad argument exits non-zero 
 test('through a symlink: check-release passes (exit 0, prints OK), a drifted release fails (exit 1), plan writes its files', () => {
   const L = linked();
   try {
-    const ok = spawnSync('node', [join(L.dir, 'check-release.mjs')], { encoding: 'utf8' });
+    const track = join(D, 'devnet-track.json');   // devnet track branch: the manifest that matches the companions hash files
+    const ok = spawnSync('node', [join(L.dir, 'check-release.mjs'), '--release', track], { encoding: 'utf8' });
     assert.equal(ok.status, 0, ok.stderr); assert.match(ok.stdout, /OK \(14 programs/);
-    const rel = JSON.parse(readFileSync(join(D, 'release.json'), 'utf8')); rel.programs[0].sha256 = '0'.repeat(64);
+    const rel = JSON.parse(readFileSync(track, 'utf8')); rel.programs[0].sha256 = '0'.repeat(64);
     writeFileSync(join(L.t, 'r.json'), JSON.stringify(rel));
     // --preserve-symlinks-main keeps the symlink in import.meta.url too: both sides must still be resolved
-    const keep = spawnSync('node', ['--preserve-symlinks-main', '--preserve-symlinks', join(L.repo, 'deploy', 'check-release.mjs')], { encoding: 'utf8' });
+    const keep = spawnSync('node', ['--preserve-symlinks-main', '--preserve-symlinks', join(L.repo, 'deploy', 'check-release.mjs'), '--release', track], { encoding: 'utf8' });
     assert.equal(keep.status, 0, keep.stderr); assert.match(keep.stdout, /OK \(14 programs/);
     const bad = spawnSync('node', [join(L.dir, 'check-release.mjs'), '--release', join(L.t, 'r.json')], { encoding: 'utf8' });
     assert.equal(bad.status, 1); assert.match(bad.stderr, /DRIFT/);

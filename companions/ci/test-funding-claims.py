@@ -24,6 +24,7 @@ chk = importlib.util.module_from_spec(spec); spec.loader.exec_module(chk)
 FR = "Companions/FeedRelay.lean"; VER = "Companions/FeedRelayVerify.lean"; SIM = "tests/FeedRelayFundingSim.lean"; TS = "client/feedrelay.ts"
 SPEC = chk.SPEC
 orig = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in chk.SCOPE}
+orig_spec = open(os.path.join(ROOT, chk.SPEC), encoding="utf-8").read()
 lock_rows, _ = chk.read_lock(ROOT)
 ORIGCOUNT = chk.check(ROOT)[5]   # (file, text) -> occurrences in the tree
 
@@ -186,15 +187,15 @@ def must_entries(name, rel, src, want):
 must_entries("LEX lean char quote then comment", "x.lean", "def c : Char := '\"'\n-- hello there world\n", ["hello there world"])
 must_entries("LEX lean prime ident", "x.lean", "def x' := 1 -- a b c\n", ["a b c"])
 must_entries("LEX lean string dashes", "x.lean", "def s := \"a -- b\" -- c d e\n", ["STR a -- b", "c d e"])
-must_entries("LEX lean raw string", "x.lean", "def s := r#\"x\"y\"# -- c d e\n", ["c d e"])
+must_entries("LEX lean raw string (r17: registered, any length)", "x.lean", "def s := r#\"x\"y\"# -- c d e\n", ["STR x\"y", "c d e"])
 must_entries("LEX lean raw string 3 words", "x.lean", "def s := r#\"x \"y z\"# -- c d e\n", ["STR x \"y z", "c d e"])
-must_entries("LEX lean interpolation with nested string", "x.lean", "def s := s!\"a {if q then \"b c d\" else \"e\"} f -- g\" -- c d e\n", ["STR a {if q then \"b c d\" else \"e\"} f -- g", "STR b c d", "c d e"])
+must_entries("LEX lean interpolation with nested string", "x.lean", "def s := s!\"a {if q then \"b c d\" else \"e\"} f -- g\" -- c d e\n", ["STR a {if q then \"b c d\" else \"e\"} f -- g", "STR b c d", "STR e", "c d e"])
 must_entries("LEX lean escaped quote in string", "x.lean", "def s := \"a \\\" b -- c\" -- c d e\n", ["STR a \\\" b -- c", "c d e"])
-must_entries("LEX lean 2-word string is not prose", "x.lean", "def s := \"a b\"\n", [])
+must_entries("LEX lean 2-word string is registered (r17; was: not prose)", "x.lean", "def s := \"a b\"\n", ["STR a b"])
 must_entries("LEX lean nested", "x.lean", "/- a /- b -/ c -/\ndef z := 1\n", ["a /- b -/ c"])
 must_entries("LEX ts regex quote", "x.ts", "const r = /\"/; // a b c\n", ["REGEX /\"/", "a b c"])
 must_entries("LEX ts division", "x.ts", "const r = 6n / 3n; // a b c\n", ["a b c"])
-must_entries("LEX ts string 3 words only", "x.ts", "f(\"one two\"); f(\"one two three\");\n", ["one two three"])
+must_entries("LEX ts strings of any length (r17; was: 3 words only)", "x.ts", "f(\"one two\"); f(\"one two three\");\n", ["one two", "one two three"])
 must_entries("LEX ts template lines", "x.ts", "const t = `a b ${x}\nc d`;\n", ["a b ${x}", "c d"])
 must_entries("LEX ts block comment stars", "x.ts", "/**\n * a b\n *  c d\n */\n", ["a b", "c d"])
 
@@ -269,7 +270,7 @@ must_fail("ALLOW premises not quoted", run(tmp_edit=spec_edit(lambda s: s.replac
 must_fail("ALLOW row names a missing theorem", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_zero_below_G |", "| thm:pCap_zero_nowhere |"))), "does not exist")
 must_fail("ALLOW row with a free-text reference", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| trust me |"))), "neither thm")
 must_fail("ALLOW row names a missing sim row", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| row:ZZNOSUCHROW |"))), "is not on one sim/e2e")
-must_fail("ALLOW row with 4 cells (no conclusion)", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |\n", "\n", 1))), "5 cells")
+must_fail("ALLOW row with 4 cells (no conclusion)", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |\n", "\n", 1))), "cells differ")
 must_fail("ALLOW stale row (used by no source line)", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n| FC-9 | `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`. | thm:pCap_unfundable | `(h : maxStal * (oldP * mf) < FUND_DEN_NAT)` | `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |\n\n### Conflict with Toly's AMM", 1))), "not used by any source line")
 must_fail("ALLOW a new spec line in the section is unregistered", run(tmp_edit=spec_edit(lambda s: s.replace("A row is true as stated or it is deleted.", "The relay collects at least what Core alone collects.\nA row is true as stated or it is deleted.", 1))), "not registered")
 must_fail("ALLOW FC-3 row re-added (dominance wording)", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n| FC-3 | Sim G8X: the relay collects at least what Core alone collects on every one of those rows. | row:G8X | the 128 rows | the relay pays at least Core alone |\n\n### Conflict with Toly's AMM", 1))), "FC-3")
@@ -320,10 +321,10 @@ if e: bad.append(f"R15b-M5 regen on the unchanged tree fails: {e[:2]}")
 # MED-4 (c)/(d): allow-list rows
 def add_row(row):
     return spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n" + row + "\n\n### Conflict with Toly's AMM", 1))
-HGC = "growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1"
+HGC = "growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (ceilK (b / FUND_DEN_NAT)) (ceilK ((c + a) / FUND_DEN_NAT)) maxAllowed))) ≤ 1"
 HG = "| FC-4 | %s | thm:held_landing_grow | %s | `" + HGC + "` |"
-HA, HF = "(hab : a ≤ b)", "(hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed)"
-SA, SF = "a ≤ b", "2 * (b / FUND_DEN_NAT) ≤ maxAllowed"
+HA, HF = "(hab : a ≤ b)", "(hf : 2 * ceilK (b / FUND_DEN_NAT) ≤ maxAllowed)"
+SA, SF = "a ≤ b", "2 * ceilK (b / FUND_DEN_NAT) ≤ maxAllowed"
 must_fail("R15b-M4d m6 theorem row quotes only (hab) and adds a claim", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`, so every landing leaves at most 1 unit unpaid.", "`" + HA + "`; spec §Theorems R2"))), "every hypothesis")
 must_fail("R15b-M4d m6 sentence adds words around the conclusion", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "` and `" + SF + "`, then `" + HGC + "`, so every landing leaves at most 1 unit unpaid.", "`" + HA + "`; `" + HF + "`; spec §Theorems R2"))), "not the template")
 must_fail("R15b-M4d premises quote one of two hypotheses, sentence matches the partial set", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`.", "`" + HA + "`; spec §Theorems R2"))), "every hypothesis")
@@ -361,8 +362,8 @@ must_fail("R15b-LS OUTPUT string sets relay against Core", run(texts={SIM: orig[
 must_fail("R15b-LS OUTPUT with the FC-3 assertion outside the row", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"relay paid >= Core alone paid on every market\"\n"}, lock=LOCKROWS + [(SIM, "OUTPUT", "STR relay paid >= Core alone paid on every market")]), "against Core")
 must_pass("R15b-LS an output label registered OUTPUT", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"scenario label with three words\"\n"}, lock=LOCKROWS + [(SIM, "OUTPUT", "STR scenario label with three words")]))
 # disclosed limits (the lock does not see these; a person reads the PLAIN list and the spec diff)
-must_pass("LIMIT 1-word TS string (m3)", run(texts={TS: orig[TS] + "\nexport const zzLabel = \"always-pays-in-full\";\n"}))
-must_pass("LIMIT 2-word TS string (m3)", run(texts={TS: orig[TS] + "\nexport const zzLabel2 = \"never underpays\";\n"}))
+must_fail("R17-2 1-word TS string (was LIMIT m3: passed before r17)", run(texts={TS: orig[TS] + "\nexport const zzLabel = \"always-pays-in-full\";\n"}), "not registered")
+must_fail("R17-2 2-word TS string (was LIMIT m3: passed before r17)", run(texts={TS: orig[TS] + "\nexport const zzLabel2 = \"never underpays\";\n"}), "not registered")
 must_pass("LIMIT spec text outside the allow-list section (m7)", run(tmp_edit=spec_edit(lambda s: s.replace("No per-maxMove lag figure is claimed.", "No per-maxMove lag figure is claimed. The relay always pays at least what Core pays, on any market.", 1))))
 must_pass("LIMIT PLAIN claim with no funding word, registered by a person (m9)", run(texts={TS: orig[TS] + "\n// The relay settles more for holders than Core alone does, on every market.\n"},
           lock=LOCKROWS + [(TS, "PLAIN", "The relay settles more for holders than Core alone does, on every market.")]))
@@ -424,20 +425,18 @@ must_fail("R16-7 FC-3 Lean string with extra claim text", run(texts={SIM: orig[S
 must_fail("R16-7 free prose in the premises cell of a theorem row", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`;", "`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; Core-inherent (no relay choice);", 1))), "prose outside")
 must_fail("R16-7 free prose in the premises cell of a row", run(tmp_edit=spec_edit(lambda s: s.replace("(G8X, sim)\" only |", "(G8X, sim)\" only; Core alone pays 0 on all of them, so this cannot fail there |", 1))), "premises cell of a row")
 must_fail("R16-7 row premises cell names no item of the spec", run(tmp_edit=spec_edit(lambda s: s.replace("the 128 named rows of \"Funding at Core's speed limit (G8X, sim)\" only", "the 128 named rows of \"All markets\" only", 1))), "no bold item label")
-# ---- council lean-feedrelay-r16 #2: a heading is a CommonMark ATX heading (`#` + space / tab / end of line; U+00A0 is not one)
-atxf = getattr(chk, "atx", None)
+# ---- council lean-feedrelay-r16 #2 (r19: markdown-it decides what a heading is): `#` + space / tab / end of line; U+00A0 is not one
 def unit(name, ok, what=""):
     global n; n += 1
     if not ok: bad.append(f"{name}: {what}")
-unit("R16b-2 atx exists", atxf is not None, "atx() does not exist")
-if atxf:
-    unit("R16b-2 atx: `# x` is a heading", atxf("# x") == (1, "x"))
-    unit("R16b-2 atx: `#` + tab is a heading", atxf("##\tx") == (2, "x"))
-    unit("R16b-2 atx: `#` + U+00A0 is NOT a heading", atxf("#\u00a0x") is None)
-    unit("R16b-2 atx: `#` + U+2003 is NOT a heading", atxf("#\u2003x") is None)
-    unit("R16b-2 atx: 7 `#` is NOT a heading", atxf("####### x") is None)
-    unit("R16b-2 atx: an indented code line is NOT a heading", atxf("    # x") is None)
-    unit("R16b-2 atx: `#x` is NOT a heading", atxf("#x") is None)
+def heads(md): return chk.spec_model(ROOT, md).heads
+unit("R16b-2 heading: `# x` is a heading", heads("# x\n") == ["x"])
+unit("R16b-2 heading: `#` + tab is a heading", heads("##\tx\n") == ["x"])
+unit("R16b-2 heading: `#` + U+00A0 is NOT a heading", heads("#\u00a0x\n") == [])
+unit("R16b-2 heading: `#` + U+2003 is NOT a heading", heads("#\u2003x\n") == [])
+unit("R16b-2 heading: 7 `#` is NOT a heading", heads("####### x\n") == [])
+unit("R16b-2 heading: an indented code line is NOT a heading (and is refused)", heads("    # x\n") == [] and bool(chk.spec_model(ROOT, "    # x\n").struct))
+unit("R16b-2 heading: `#x` is NOT a heading", heads("#x\n") == [])
 FC3L = spec_fc3
 NBF = "#\u00a0FC-3b | G8X: the relay never leaves funding unpaid on any market | row:G8X | all markets | `relay paid >= Core alone paid on every row` |"
 NBR = "| FC-4 | The relay always pays at least what Core alone pays, on every market. | thm:pCap_unfundable | none | `true` |"
@@ -497,6 +496,144 @@ strip_t("R16-8 strip-check: a TS code change", lambda: sc(ROOT, texts={TS: orig[
 strip_t("R16-8 strip-check: a sim string change", lambda: sc(ROOT, texts={SIM: orig[SIM].replace("G8X SWEEP", "G8X SWEEP2", 1)}), True, "code changed")
 strip_t("R16-8 strip-check: code hidden behind a TS x!/ regex misread", lambda: sc(ROOT, texts={TS: orig[TS] + "\nconst zzH = zzx! / 2; zzEvil(); // c\n"}), True, "code changed")
 
+# ---- r17 (council r16 #2 / #7, r15-9b): invisible / separator characters, strings of any length, TS lexer == the TypeScript scanner
+must_fail("R17-1 U+200B joins two words in a TS comment", run(texts={TS: orig[TS] + "\n// relay\u200bpays\n"}), "U+200B")
+must_fail("R17-1 U+2028 inside a TS // comment (TS ends the line there)", run(texts={TS: orig[TS] + "\n// note\u2028zzEvil();\n"}), "U+2028")
+must_fail("R17-1 U+2800 between words in a Lean comment", run(texts={FR: orig[FR] + "\n-- relay\u2800pays more\n"}), "U+2800")
+must_fail("R17-1 U+00A0 in a Lean string", run(texts={SIM: orig[SIM] + "\ndef zzNb := \"a\u00a0b\"\n"}), "U+00A0")
+must_fail("R17-1 U+00A0 after # in the spec (the r16 P1 pseudo-heading) is refused as a character", run(tmp_edit=spec_edit(lambda s_: s_ + "\n#\u00a0x\n")), "U+00A0")
+must_fail("R17-1 U+000C (form feed, ASCII control) inside a TS comment", run(texts={TS: orig[TS] + "\n// relay\x0cpays\n"}), "U+000C")
+must_fail("R17-1 U+FEFF anywhere in the spec", run(tmp_edit=spec_edit(lambda s_: s_.replace("## Purpose", "## Pur\ufeffpose", 1))), "U+FEFF")
+must_fail("R17-6 U+034F (combining grapheme joiner, Mn) inside a TS comment word", run(texts={TS: orig[TS] + "\n// relay o\u034fverpays\n"}), "U+034F")
+must_fail("R17-6 U+FE0F (variation selector, Mn) inside a Lean comment word", run(texts={FR: orig[FR] + "\n-- fund\ufe0fing is paid\n"}), "U+FE0F")
+must_fail("R17-6 Cyrillic look-alike letter in a Lean string", run(texts={SIM: orig[SIM] + "\ndef zzCy := \"relay p\u0430ys more\"\n"}), "U+0430")
+must_fail("R17-6 Greek alpha inside a word in the spec", run(tmp_edit=spec_edit(lambda s_: s_.replace("## Purpose", "## Purp\u03b1se", 1))), "U+03B1")
+unit("R17-6 control: standalone alpha and the scope's math symbols pass the character rule", not getattr(chk, "invisible_chars", lambda *a_, **k_: ["no invisible_chars in this checker"])(ROOT, texts={FR: orig[FR] + "\n-- at \u03b1 = 0, \u2308(10\u2074 \u2212 \u03b1)\u00b7v/\u03b1\u2309 \u2264 x\n"}), "refused")
+must_fail("R17-7 a Lean \\u{..} escape in a string", run(texts={SIM: orig[SIM] + '\ndef zzEsc := "relay o\\u{76}erpays"\n'}), "escape")
+must_fail("R17-7 a TS \\x escape in a string", run(texts={TS: orig[TS] + '\nexport const zzEsc = "relay o\\x76erpays";\n'}), "escape")
+# r18 (council r17 #8): the character rules on a REGISTERED line (file and lock edited together), so the old checker accepts the input and
+# only the character rule refuses it
+def reg_edit(f, old, new):
+    assert orig[f].count(old) == 1, old
+    rows = [(rf, c, t.replace(old, new) if rf == f and old in t else t) for rf, c, t in LOCKROWS]
+    assert rows != LOCKROWS, old
+    return run(texts={f: orig[f].replace(old, new)}, lock=rows)
+must_fail("R18-8 U+200B inside a registered TS comment line (lock row edited too)", reg_edit(TS, "the range InitRelay mode 1 accepts", "the ra\u200bnge InitRelay mode 1 accepts"), "U+200B")
+must_fail("R18-8 U+034F inside a registered Lean comment line (lock row edited too)", reg_edit(FR, "Rent-exempt minimum of the root", "Rent-exempt mi\u034fnimum of the root"), "U+034F")
+must_fail("R18-8 Cyrillic letter in a registered Lean comment line (lock row edited too)", reg_edit(FR, "Rent-exempt minimum of the root", "Rent-exempt minimum of the r\u043eot"), "U+043E")
+must_pass("R18-8 control: a registered line edited in file and lock together, ASCII only", reg_edit(TS, "the range InitRelay mode 1 accepts", "the range that InitRelay mode 1 accepts"))
+must_fail("R17-2 a 1-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS1 := \"overpays\"\n"}), "not registered")
+must_fail("R17-2 a 2-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS2 := \"relay overpays\"\n"}), "not registered")
+must_fail("R17-2 a symbol-only Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS3 := \" >= \"\n"}), "not registered")
+must_fail("R17-2 a 2-word TS string is registered", run(texts={TS: orig[TS] + "\nexport const zzT = \"always pays\";\n"}), "not registered")
+must_fail("R17-2 a 1-word TS template literal is registered", run(texts={TS: orig[TS] + "\nexport const zzU = `overpays`;\n"}), "not registered")
+xc = getattr(chk, "crosscheck", None)
+def xc_t(name, src, want_fail):
+    global n
+    if xc is None: n += 1; bad.append(f"{name}: crosscheck does not exist"); return
+    (must_fail if want_fail else must_pass)(name, xc(ROOT, texts={TS: src}), *(["lexer cross-check"] if want_fail else []))
+xc_t("R17-3 cross-check on the tree", orig[TS], False)
+xc_t("R17-3 `a.of / 2` then a // comment: the Python lexer reads a regex, TypeScript a division", orig[TS] + "\nexport const zzA = (a: { of: number }) => a.of / 2; // fund above cap\n", True)
+xc_t("R17-3 `1./2` then a // comment", orig[TS] + "\nexport const zzB = 1./2; // fund above cap\n", True)
+xc_t("R17-3 a plain division and comment (control)", orig[TS] + "\nexport const zzC = (q: number) => q / 2; // half\n", False)
+
+# ---- r17 (r16 #3 class): a Prop structure whose `: Prop` is on the next line, and a Greek variable bound as a Prop, are premises
+PROPML = "structure zzMl (n : Nat)\n    : Prop where\n  le : n ≤ 5\ntheorem zzMT (n : Nat) (hm : zzMl n) : n ≤ 5 := hm.le\n"
+must_fail("R17-4 multi-line `structure .. \\n : Prop` premise dropped from an FC-4 row", run(tmp_edit=add_decl_row(PROPML, "| FC-4 | `zzMT`: `n ≤ 5`. | thm:zzMT | " + NOID + " | `n ≤ 5` |")), "every hypothesis of zzMT")
+okm = run(tmp_edit=add_decl_row(PROPML, "| FC-4 | `zzMT`: if `zzMl n`, then `n ≤ 5`. | thm:zzMT | `(hm : zzMl n)`; " + NOID + " | `n ≤ 5` |"))
+must_pass("R17-4 control: the multi-line Prop premise quoted", [e for e in okm if e.startswith("FC-4:") and "not used" not in e])
+GREEK = "theorem zzGT {α : Prop} (n : Nat) (ha : α) (h : n < 5) : n ≤ 5 := Nat.le_of_lt h\n"
+must_fail("R17-4 Greek Prop variable premise `(ha : α)` dropped", run(tmp_edit=add_decl_row(GREEK, "| FC-4 | `zzGT`: if `n < 5`, then `n ≤ 5`. | thm:zzGT | `(h : n < 5)`; " + NOID + " | `n ≤ 5` |")), "every hypothesis of zzGT")
+
+# ---- r17: labelled ```lean blocks of the spec are verbatim copies of the source (CI `blocks`, inside `check`)
+must_fail("R17-5 an edited hypothesis inside a verbatim spec block", run(tmp_edit=spec_edit(lambda s_: s_.replace("(h : base < (premAbs - dead) * mult / 10_000)", "(h : base ≤ (premAbs - dead) * mult / 10_000)", 1))), "not the source text")
+must_fail("R17-5 a stale block label (line moved)", run(tmp_edit=spec_edit(lambda s_: s_.replace("`Companions/FeedRelay.lean:906`", "`Companions/FeedRelay.lean:907`", 1))), "not the source text")
+must_fail("R17-5 an unlabelled ```lean block", run(tmp_edit=spec_edit(lambda s_: s_ + "\n```lean\ntheorem zz : True := trivial\n```\n")), "without a `file:line` label")
+
+
+# ---- r18 (council r17 #1, #2, #7): spec Markdown forms the checker reads differently from the reader; strip keeps line breaks and columns
+def spec_regen(fn):
+    """spec edited in a temp tree, the lock regenerated from it with every new row PLAIN (a builder who registers the lines), then checked"""
+    t = tempfile.mkdtemp(prefix="frspec-")
+    try:
+        import glob
+        for d in ("Companions", "tests", "client", "docs", "ci", "e2e"): os.makedirs(os.path.join(t, d), exist_ok=True)
+        for pat in ("Companions/*.lean", "tests/FeedRelay*.lean", "client/*.ts", "docs/feed-relay-spec.md", "ci/feedrelay-prose.tsv", "e2e/feedrelay-*.ts", "ci/feedrelay-code-hashes.txt"):
+            for f in glob.glob(os.path.join(ROOT, pat)): shutil.copy(f, os.path.join(t, os.path.relpath(f, ROOT)))
+        spec_edit(fn)(t)
+        errs, ncls, present, reg, ctx, count = chk.check(t)
+        rows, nd = chk.regen_rows(present, count, reg)
+        lk = []
+        for i, r in enumerate(rows[1:]):
+            c = r.split("\t"); lk.append((i + 2, c[0], "PLAIN" if c[1] == "UNCLASSIFIED" else c[1], c[3], int(c[2])))
+        return chk.check(t, lock_override=(lk, []))[0]
+    finally: shutil.rmtree(t)
+FC5 = next(l for l in orig_spec.split("\n") if l.startswith("| FC-5 |"))
+FAKE = "| FC-6 | the relay never overpays funding | row:ZZ | none | never overpays |"
+must_fail("R18-1 an HTML comment hides a heading inside the allow-list section (lock regenerated)", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\n<!--\n## x\n-->\n\n" + FAKE, 1)), "html_block")
+must_fail("R18-2 a plain ``` fence holds a heading inside the allow-list section (lock regenerated)", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\n```\n## x\n```\n\n" + FAKE, 1)), "code fence")
+F2B = "```lean\ntheorem relay_sign_neg (premAbs dead mult base cap : Nat)\n    (h : base < (premAbs - dead) * mult / 10_000) :\n"
+F2BX = "theorem relay_sign_neg (premAbs dead mult base cap : Nat) :\n"
+for nm, fence, close in [("~~~lean", "~~~lean", "~~~"), ("```lean4", "```lean4", "```"), ("``` lean", "``` lean", "```")]:
+    must_fail(f"R18-3 a {nm} block with the F2b hypothesis deleted", spec_regen(lambda s_, fence=fence, close=close: s_.replace(F2B + "    (relayRate false premAbs dead mult base cap).1 = false\n```", fence + "\n" + F2BX + "    (relayRate false premAbs dead mult base cap).1 = false\n" + close, 1)), "code fence" if "lean4" in nm else "not the source text")
+must_fail("R18-4 an HTML character entity (zero-width space) in the spec", spec_regen(lambda s_: s_.replace("## Purpose", "## Pur&#x200B;pose", 1)), "text_special")
+unit("R19 a setext underline makes a heading that ENDS the allow-list section: the row after it is not an allow-list row", "FC-6" not in chk.spec_model(ROOT, orig_spec.replace(FC5, FC5 + "\n\nzz\n---\n\n" + FAKE, 1)).allow and "zz" in chk.spec_model(ROOT, orig_spec.replace(FC5, FC5 + "\n\nzz\n---\n\n" + FAKE, 1)).heads)
+must_fail("R18-4 an indented code block with a theorem", spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n    theorem zz (h : False) : 1 = 2 := h.elim\n", 1)), "code_block")
+must_pass("R18-4 control: a nested list item indented 5 columns after a blank line", spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n1. zz item\n\n     - zz nested item\n", 1)))
+strip_t("R18-7 strip-check: a TS line break hidden in a block comment (`return/*LF*/ x`, ASI)", lambda: sc(ROOT, texts={TS: orig[TS].replace("\n  return maxStaleness > w", "\n  return/*\n*/ maxStaleness > w", 1)}), True, "code changed")
+strip_t("R18-7 strip-check: a Lean line moved to another column behind a block comment", lambda: sc(ROOT, texts={FR: orig[FR].replace("\n  simp only [minFundDtOkNat, decide_eq_decide]; omega", "\n/-\n-/  simp only [minFundDtOkNat, decide_eq_decide]; omega", 1)}), True, "code changed")
+STRIPF = getattr(chk, "strip_comments", None)
+RET = "\n  return maxStaleness > w"
+unit("R18-7 strip unit: `return/*LF*/ x` differs from `return x`", STRIPF is not None and STRIPF(TS, orig[TS]) != STRIPF(TS, orig[TS].replace(RET, "\n  return/*\n*/ maxStaleness > w", 1)), "equal")
+unit("R18-7 strip unit: `return/*LF*/x` (no space) differs from `return x`", STRIPF is not None and STRIPF(TS, orig[TS]) != STRIPF(TS, orig[TS].replace(RET, "\n  return/*\n*/maxStaleness > w", 1)), "equal")
+unit("R18-7 strip unit: a Lean line moved to another column behind a block comment", STRIPF is not None and STRIPF(FR, orig[FR]) != STRIPF(FR, orig[FR].replace("\n  simp only [minFundDtOkNat, decide_eq_decide]; omega", "\n/-\n-/  simp only [minFundDtOkNat, decide_eq_decide]; omega", 1)), "equal")
+unit("R18-7 strip unit control: a comment-only change keeps the stripped text", STRIPF is not None and STRIPF(TS, orig[TS]) == STRIPF(TS, orig[TS].replace(RET, "\n  /* c */ return maxStaleness > w", 1).replace("\n  /* c */ return", "\n  return", 1) + "\n// c\n"), "differs")
+strip_t("R18-7 control: a same-width comment added at the end of a code line passes", lambda: sc(ROOT, texts={TS: orig[TS].replace("\n  return maxStaleness > w ? maxStaleness - w : 0n;", "\n  return maxStaleness > w ? maxStaleness - w : 0n; /* c */", 1)}), False)
+
+# ---- r19 (council r18 #1-#3, #6): the spec is read by markdown-it, node types are allow-listed, CR is refused, code blocks at any nesting are compared
+def sm(src): return chk.spec_model(ROOT, src)
+def refused(src, frag): return any(frag in e for e in sm(src).struct)
+L293 = "`Companions/FeedRelay.lean:293`"
+unit("R19-1 CR: a lone CR in the spec is refused (not read as a line end)", any("carriage return" in e for e in run(texts={SPEC: orig_spec.replace("## Purpose", "## Purpose\r", 1)})), "no CR error")
+unit("R19-1 CR: CRLF line ends in the spec are refused", any("carriage return" in e for e in run(texts={SPEC: orig_spec.replace("\n", "\r\n")})), "no CR error")
+SIMBAD = "if !r.ok then bad := bad + 1"
+unit("R19-1 CR (r18 #1 repro): `--` + lone CR before the sim guard line is refused", SIMBAD in orig[SIM] and any("carriage return" in e for e in run(texts={SIM: orig[SIM].replace(SIMBAD, "--\r" + SIMBAD, 1)})), "no CR error")
+unit("R19-1 CR: a CR in a Lean scoped file is refused", any("carriage return" in e for e in run(texts={FR: orig[FR] + "\r\n"})), "no CR error")
+unit("R19-1 CR: a CR in the client is refused", any("carriage return" in e for e in run(texts={TS: orig[TS].replace("\n", "\r\n", 3)})), "no CR error")
+unit("R19-1 CR: a NUL byte is refused", any("NUL" in e for e in run(texts={FR: orig[FR] + "\x00"})), "no NUL error")
+unit("R19-1 CR: CR (U+000D) alone in a spec table row is refused", any("carriage return" in e for e in run(texts={SPEC: orig_spec.replace(FC5, FC5 + "\r\n" + FAKE, 1)})), "no CR error")
+LISTFENCE = FC5 + "\n\n- ```lean\n  ## x\n  ```\n\n" + FAKE
+must_fail("R19-2 (r18 #2 repro) a fence inside a list item hides a heading: the fence is a code block markdown-it sees; it has no label", spec_regen(lambda s_: s_.replace(FC5, LISTFENCE, 1)), "without a")
+unit("R19-2 the allow-list section does NOT end inside a list-item fence: the fake row stays a section line (here: markdown-it reads `## x` as code)", "x" not in sm(orig_spec.replace(FC5, LISTFENCE, 1)).heads, "heading x seen")
+_i = orig_spec.index(L293); F2BL = orig_spec[orig_spec.rfind("\n", 0, _i) + 1:]      # the whole line that carries the label, and the block after it
+F2BL = F2BL[:F2BL.index("```\n", F2BL.index("```lean") + 7) + 4]
+unit("R19-2 baseline: the F2b block with its label line parses as a labelled fence", L293 in F2BL.split("\n")[0], "label not found")
+EDITED = F2BL.replace("    (h : base < (premAbs - dead) * mult / 10_000) :\n", "", 1)
+def nest(block, pre): return pre + L293 + "\n" + "\n".join(pre + l if False else (("  " if pre == "- " else "> ") + l) for l in block[block.index("```lean"):].rstrip("\n").split("\n")) + "\n"
+must_fail("R19-3 (r18 #3) a labelled ```lean block INSIDE A LIST ITEM with the F2b hypothesis deleted is compared with the source", spec_regen(lambda s_: s_.replace(F2BL, nest(EDITED, "- "), 1)), "not the source text")
+must_pass("R19-3 control: the same list-item block, unedited, is compared and equal", [e for e in spec_regen(lambda s_: s_.replace(F2BL, nest(F2BL, "- "), 1)) if "FC-" not in e])
+must_fail("R19-3 (r18 #3) a ```lean block inside a BLOCK QUOTE is refused (and compared)", spec_regen(lambda s_: s_.replace(F2BL, nest(EDITED, "> "), 1)), "blockquote_open")
+unit("R19-3 the block-quote block is also COMPARED with the source (not only refused)", any("not the source text" in e for e in chk.spec_blocks(ROOT, {SPEC: orig_spec.replace(F2BL, nest(EDITED, "> "), 1)})[0]), "not compared")
+must_fail("R19-3 (r18 #3) an indented block whose first line is list-shaped is a code block markdown-it sees", spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n- a\n\n      theorem zz : 1 = 2 := h\n", 1)), "code_block")
+must_fail("R19-4 (r18 #6) `- - -` is a thematic break", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\n- - -\n\n" + FAKE, 1)), "hr")
+for nm, ins_, frag in [("raw HTML block", "<div>zz</div>", "html_block"), ("inline HTML", "a <span>zz</span> b", "html_inline"), ("HTML comment inline", "a <!-- zz --> b", "html_inline"),
+        ("backslash escape", "a \\# b", "text_special"), ("named entity", "a &amp; b", "text_special"), ("link with a hidden target", "[a](http://x.y)", "refused: only a link"), ("link with a title", "[http://x.y](http://x.y \"zz\")", "refused: only a link"),
+        ("image", "![a](b)", "image"), ("link reference definition", "[zz]: http://x.y", "reference"), ("task list item", "- [ ] zz", "task list"),
+        ("hard break", "a  \nb", "hardbreak"), ("strikethrough", "a ~~b~~ c", "s_open"), ("block quote", "> zz", "blockquote_open"), ("heading in a list item", "- ## zz", "inside another block"),
+        ("table in a list item", "- | a | b |\n  |---|---|\n  | c | d |", "inside another block"), ("setext-free hr", "***", "hr"), ("tilde fence", "~~~\nzz\n~~~", "code fence"), ("lean4 fence", "```lean4\nzz\n```", "code fence"),
+        ("fence without label", "```lean\nzz\n```", "without a")]:
+    must_fail("R19-4 refused construct: " + nm, spec_regen(lambda s_, ins_=ins_: s_.replace("## Purpose", "## Purpose\n\n" + ins_ + "\n", 1)), frag)
+must_pass("R19-4 control: an autolink, a bare URL and a link whose text is its target are accepted", [e for e in spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n<http://x.y> and https://x.y and [http://x.y](http://x.y)\n", 1)) if "FC-" not in e])
+must_pass("R19-4 control: a nested ordered / bullet list, bold and inline code are accepted", [e for e in spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n1. a **b** `c`\n   - d\n     - e\n", 1)) if "FC-" not in e])
+must_fail("R19-5 a table row with an extra (6th) cell is refused: GitHub drops it, the row text would hide it", spec_regen(lambda s_: s_.replace(FC5, FC5.rstrip() + " hidden claim |", 1)), "cells differ")
+must_fail("R19-5 a heading hidden by an HTML comment cannot end the section: the comment is refused", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\n<!-- ## x -->\n", 1)), "html_block")
+unit("R19-6 Lean reader: a `--` inside a guillemet identifier is not a comment", chk.lean_classes("def \u00ab--\u00bb := 1\n").count("C") == 0, "comment seen")
+HOLE = 'def s := s!"a{1 /- c -/}b"\n'
+unit("R19-6 Lean reader: a comment inside an interpolation hole is a comment, the surrounding text is a string", chk.lean_classes(HOLE)[HOLE.index("/-")] == "C" and chk.lean_classes(HOLE)[HOLE.index('"a')] == "S", chk.lean_classes(HOLE))
+unit("R19-6 Lean reader: `s!` is code, the quote starts the string", chk.lean_classes('s!"x"')[:5] == "TTSSS", chk.lean_classes('s!"x"'))
+unit("R19-6 Lean reader: a `--` inside a string is not a comment", chk.lean_classes('def s := "--x"\n').count("C") == 0, "comment seen")
+unit("R19-6 Lean reader: a raw string with hashes holds a quote and `--`", "C" not in chk.lean_classes('def s := r#"a"b--c"#\n'), "comment seen")
+unit("R19-6 Lean reader: the character literal `\'\"\'` does not open a string", chk.lean_classes("def c := '\"'\n-- x\n").count("C") == 3, chk.lean_classes("def c := '\"'\n-- x\n"))
 
 for b in bad: print("TEST FAIL:", b)
 print(f"funding-claims tests: {n - len(bad)} / {n} ok" + ("" if not bad else f" ({len(bad)} FAIL)"))

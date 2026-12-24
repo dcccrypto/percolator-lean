@@ -1,0 +1,46 @@
+heavy: queued beta-m16noguard-f9 (prio 5, 6 GB); 3 running, 36/44 GB in use
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[22:21:50 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-m16noguard-f9, /Users/khubair/leanmig/keys/companions-local-btranche-m16noguard-f9)
+[22:21:51 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[22:21:51 +1s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
+[22:21:51 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :27730
+[22:21:52 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[22:22:26 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-m16noguard-f9/manifest.json
+[22:22:26 +36s] [4] deploy OUR launcher companion next to it
+[22:22:29 +39s]     launcher program BRRpvha7FHjhEvZ2dMhGkrmBzm6BNk1hXXPFFG6DRYrL: 
+[22:22:31 +41s]     extra program btranche = 9cU9i6rLzKddVpPsa2ZNWvqfCZAwtag3fb8idRDGnnaY (79b14d1bdf06bcbe…)
+[22:22:33 +43s]     extra program fakelauncher = DzR9E3RFGJWcagkKXZdt5wjJRcjt9FVGNEwnPhubTCkk (f8089e568cbbdde6…)
+[22:22:35 +45s]     extra program fakeim = 9XmfMrKtGRh77wvEAEht2cyjNr92Cx7S4uamrVC2pXyR (2281aecb52b3ed9a…)
+[22:22:37 +47s]     extra program feed_relay = 9p5EbMG8DeosEhKXpkAs75L7DYhgEfPu6PP1wJEBQhTr (a9397645897d08c0…)
+[22:22:37 +47s] [5] btranche-findings9-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-9 e2e (ABI 7): RPC http://127.0.0.1:27730 tranche 9cU9i6rLzKddVpPsa2ZNWvqfCZAwtag3fb8idRDGnnaY
+ok   D1.first-deposit: first deposit 1002 atoms (reseed, price 1, no guard): LANDED; 2 real share(s) + 1000 dead, sv 1002 ss 1002 (want shares = sv - 1000)
+ok   D1.donation-raises-price: after a 1.3M donation: sv 1039999.996842 over 1002 shares = 1038 USDC per share, jv 509999.997960
+ok   D1.zero-shares: a 5 USDC deposit at ~1000 USDC per share mints 0 shares: refused 1074 (want 1074), paid 0.000000
+FAIL D1.inflation-refused: victim deposits 1990 USDC (minShares 0) at 1037.924148 USDC per share: LANDED (want 1090); minted 1 share(s) worth 1038.873376 for 1990.000000 paid: LOSS 951.126624 USDC (RED on the r12 ELF)
+FAIL D1.victim-funds-intact: victim paid 1990.000000; senior shares 1002 -> 1003 (the deposit landed: 951.126624 USDC went to the earlier share holders)
+ok   D1.client-refuses-inflated: quote: 1 share(s) worth 1038.873376 for 1990 (loss 951.126624): price-guard; stakerDeposit throws: true
+ok   D1.client-shows-price: price line: Share price: 1038873376.711864 atoms per share (senior value 1041989.996842 over 1003 shares). A deposit of 1990.000000 would be refused now (price-guard).
+ok   D1.cfg-version: cfg.version 7 (want 7: the byte verifyTranche requires; the program does not read it, so it does not show which program runs)
+ok   D1.cons: sv 1041989.996842 + jv 509999.997960 = 1551989.994802 vs live NAV 1551989.994802
+ok   D1.fair-price-lands: fair price 1.000000: staker-path deposit 60 USDC: LANDED, minShares word 59700000 (0.5% under the quoted 60000000), minted 60000000
+ok   D1.fair-cons: sv 160.000000 + jv 39.999000 = 199.999000 vs live NAV 199.999000
+ok   D1.minShares-path: deposit 20 at quoted 20000000 shares: minShares 20000001: refused 1079 (want 1079); minShares 20000000: LANDED
+ok   D1.boundary-found: price 1001.00 atoms per share (sv 1501499700, ss 1500000); just under: amount 8000738 loss 0.934 bp; just over: amount 8000799 loss 1.011 bp
+FAIL D1.boundary-over-refused: deposit 8000799 atoms (rounding loss 1.011 bp > 1 bp): LANDED (want 1090); paid 8000799; minted 7992 shares (RED on the r12 ELF)
+ok   D1.boundary-under-lands: deposit 8000738 atoms (rounding loss 0.934 bp < 1 bp): LANDED; credit 8000738, minted 7992 (= floor(credit * ss / sv) 7992)
+ok   D1.boundary-cons: sv 1517.501237 + jv 5374.998925 = 6892.500162 vs live NAV 6892.500162
+ok   D1.stage2-found: price 1.1000 atoms per share (sv 1100000, ss 1000000); amount 2008: residue 500000 < ss, r / ss = 0 <= credit / 10000 = 0 (first require passes), r * 10000 > credit * ss (guard fails): the second require alone refuses (also for amounts down to 2004, the IM leg rounding)
+FAIL D1.boundary-stage2-refused: deposit 2008 atoms (loss 0.5 atoms > 1 bp of the credit = 0.2008 atoms, first require passes): LANDED (want 1090); paid 2008; minted 1825 shares (the second require is missing)
+ok   D1.stage2-cons: sv 1.102008 + jv 5000.024001 = 5001.126009 vs live NAV 5001.126009
+
+families: D1: 15/19 RED
+
+BTRANCHE FINDINGS-9 E2E (ABI 7): 15 ok / 4 failed
+[22:23:12 +82s] LAUNCHER E2E (btranche-m16noguard-f9): RED in 82s; evidence /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-m16noguard-f9; log /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/run-btranche-m16noguard-f9-20261220-222150.log

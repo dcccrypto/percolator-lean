@@ -60,7 +60,7 @@ for name, f, old, new, want in REPLACES:
 core = tempfile.mkdtemp(prefix="cust-core-")
 for f, n in (("Percolator/Core/SimpleOps.lean", 300), ("Percolator/TypedAccounts.lean", 200), ("Percolator/Core/VaultOps.lean", 60)):
     os.makedirs(os.path.dirname(os.path.join(core, f)), exist_ok=True); open(os.path.join(core, f), "w").write("-- x\n" * n)
-t = fresh(); rc, out = run(t, {**os.environ, "CORE_DIR": core}); shutil.rmtree(t); shutil.rmtree(core)
+t = fresh(); rc, out = run(t, {**{k: v for k, v in os.environ.items() if k != "DEVNET_TRACK"}, "CORE_DIR": core}); shutil.rmtree(t); shutil.rmtree(core)
 ok = rc != 0 and "Core cite Percolator/Core/SimpleOps.lean:269" in out
 print(("refused  " if ok else "MISSED   ") + "P13 r13 #4: Core cite not borne out by the Core source"); miss += 0 if ok else 1
 NPROBES = len(PROBES) + len(REPLACES) + 1

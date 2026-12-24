@@ -89,10 +89,10 @@ async function main() {
   // ---------------- C0: Core ELF on chain == Toly's certified mainnet bytes (no Core change); custody ELF on chain == the file we built
   {
     const prog = await acct(P); const pd = new PublicKey(prog.subarray(4, 36)); const pdd = await acct(pd);
-    const want = LEAN_CODE.percolator; const elf = pdd.subarray(45, 45 + want.len);
+    const want = (process.env.UB_PINS ? JSON.parse(fs.readFileSync(process.env.UB_PINS, "utf8")).code.percolator : LEAN_CODE.percolator) as { len: number; sha256: string }; const elf = pdd.subarray(45, 45 + want.len);
     const sha = crypto.createHash("sha256").update(elf).digest("hex");
     const tailZero = pdd.subarray(45 + want.len).every((x) => x === 0);
-    check("C0a.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (abi.ts LEAN_CODE, rev d8dee78); tail zero ${tailZero}`);
+    check("C0a.core-hash", sha === want.sha256 && tailZero, `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (${process.env.UB_PINS ? "the pins file of this run" : "abi.ts LEAN_CODE, rev d8dee78"}); tail zero ${tailZero}`);
     const cprog = await acct(CP); const cpd = await acct(new PublicKey(cprog.subarray(4, 36)));
     const local = fs.readFileSync(process.env.CUSTODY_SO!); const onchain = cpd.subarray(45, 45 + local.length);
     const csha = crypto.createHash("sha256").update(onchain).digest("hex");

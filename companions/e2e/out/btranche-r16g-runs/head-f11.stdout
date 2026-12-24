@@ -1,0 +1,89 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[10:29:49 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-mut-head-f11-f11, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f11-f11)
+[10:29:50 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[10:29:51 +2s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/companions-int/build/percolator_launcher.so)
+[10:29:51 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :33400
+[10:29:52 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[10:30:33 +44s]     deploy exit 0 in 41s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-mut-head-f11-f11/manifest.json
+[10:30:33 +44s] [4] deploy OUR launcher companion next to it
+[10:30:36 +47s]     launcher program AvdyxQwoz6nGKU6VYTKPmCXCgk8PimHciUFfKdKAVWmT: 
+[10:30:39 +50s]     extra program btranche = HoTqVGM26dCWBo23JcadYNDxqsPWS8aCRcRkACkyK28G (b12eb1bc82e6719a…)
+[10:30:42 +53s]     extra program fakelauncher = ArSSqyW8jWF17v14kmqLBmgPriEikfcb2VbZgbNfopxG (f8089e568cbbdde6…)
+[10:30:45 +56s]     extra program fakeim = HFVwJeNHTPKeb5ejKT7uzde3yefSmkdiumMn5AbbqyrS (2281aecb52b3ed9a…)
+[10:30:47 +58s]     extra program feed_relay = 7zShzRaqWyjRp2nhuvSwAw5PVgbH91tCLYGAaSGAHQkX (a9397645897d08c0…)
+[10:30:47 +58s] [5] btranche-findings11-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-11 e2e (ABI 7): RPC http://127.0.0.1:33400 tranche HoTqVGM26dCWBo23JcadYNDxqsPWS8aCRcRkACkyK28G
+ok   Y1.baseline: a valid InitTranche (second tranche on the market): LANDS (want LANDS)
+ok   Y1.gain-bps-10000: seniorGainBps = BPS_DEN {M138}: LANDS (want LANDS)
+ok   Y1.min-bps-10000: juniorMinBps = BPS_DEN {M139}: LANDS (want LANDS)
+ok   Y1.delay-max: exitDelay = MAX_DELAY 1512000 {M140}: LANDS (want LANDS)
+ok   Y1.min-deposit-1: minDeposit = 1 {M141}: LANDS (want LANDS)
+ok   Y1.init-lastsync.stamp: InitTranche + a main-tranche JuniorNotice in one transaction {M234}: new cfg lastSync 282, slot 282
+ok   Y1.mrec-208: [forged] launcher-owned record copy cut to exactly 208 B {M194}: LANDS (want LANDS)
+ok   Y1.two-leg-19-accounts: [books] oracle cfg with FLAG_HAS_QUOTE, 19 accounts {M201}: Custom:1131 (want a launcher oracle refusal, not NotEnoughAccountKeys)
+ok   Y1.pins-foreign: [forged] canonical pins owned by another program {M094}: Custom:1083 (want Custom:1083)
+ok   Y1.pins-long: [forged] canonical pins 112 B {M096}: Custom:1083 (want Custom:1083)
+ok   Y1.pins-magic: [forged] canonical pins, magic changed {M098}: Custom:1083 (want Custom:1083)
+ok   Y1.pins-perc-self: [forged] pins name this program as Core; percProg = this program {M160}: Custom:1060 (want Custom:1060)
+ok   Y1.pins-launcher-self: [forged] pins name this program as launcher; lProg = this program, record = a copy owned by it {M193}: Custom:1060 (want Custom:1060)
+ok   Y2.withdraw-0-no-notice: W2 creator withdraws 0 with no notice {M069}: Custom:1084 (want Custom:1084)
+ok   Y2.reseed-credit-1000: W2 first senior deposit of 1000 atoms (credit = DEAD_SHARES) {M268 M269}: Custom:1074 (want Custom:1074)
+ok   Y2.deposit-no-notice: W2 first senior deposit of 2 USDC, no notice {M076}: LANDS (want LANDS)
+world: main tranche EXDo2JYNvCnRwGdgB7QgvWnkTPdFpy1chx4W7kiaebMB (ticket unlock 390, notice usable 541..666), W2 FZrYm9mLaooyWMxJ4oYFmojdJrPGXcyqNUPsHX8FiQJf; paused at slot 292
+ok   Y3.sync-lastsync.stamp: Sync + JuniorNotice in one transaction {M064}: lastSync 292, slot 292
+ok   Y3.notice-reqslot.stamp: JuniorNotice {M400}: jReqSlot 292, slot 292
+ok   Y3.request-0: bob requests an exit of 0 shares {M313}: Custom:1068 (want Custom:1068)
+ok   Y3.cancel-nothing: bob cancels with no ticket {M331 M332}: Custom:1073 (want Custom:1073)
+ok   Y3.cancel-clears.unlock: alice cancels her ticket {M334}: receipt unlock 0 (want 0)
+ok   Y3.min-shares-equal: bob deposits 1 USDC with minShares = the 1000000 shares it mints {M279}: LANDS (want LANDS)
+ok   Y3.min-shares-over: minShares = 1000001: Custom:1079 (want Custom:1079)
+ok   Y3.min-junior-over: minJunior = u64 max {M285}: Custom:1085 (want Custom:1085)
+ok   Y3.request-all-ss: [forged] bob's receipt holds all 150000000 senior shares; he requests all {M318}: LANDS (want LANDS)
+ok   Y3.request-over-ss: [forged] receipt holds seniorShares + 1; request all {M319}: Custom:1078 (want Custom:1078)
+ok   Y3.complete-over-shares: [forged] live ticket of 1 USDC on a receipt with 0 shares {M348}: Custom:1076 (want Custom:1076)
+ok   Y3.complete-all-ss: [forged] live ticket for all seniorShares (cap 1 atom) {M349}: LANDS (want LANDS)
+ok   Y3.complete-over-ss: [forged] live ticket for seniorShares + 1 {M350}: Custom:1078 (want Custom:1078)
+ok   Y3.close-then-reuse: zed closes an empty receipt and deposits into it as a fresh receipt in the same transaction {M413}: Custom:100 (want Custom:100)
+W2 books: R 34999000 T 35000000 B 35000000 NAV 34999000; sv 5000000 jv 29999000 ss 5000000
+ok   Y4.settle-wrap: [forged] seniorGainBps 184467440737085517: Sync of a 1 USDC gain wraps claim {M058 M059}: ArithmeticOverflow (want ArithmeticOverflow)
+ok   Y4.price-guard-equal: [books] sv 10008999, ss 1001, deposit 10000: qa = credit/10000 = 1 and t = credit - qa*10000 = 0 {M243 M245}: LANDS (want LANDS)
+ok   Y4.price-guard-stage1: [books] sv 10007998, ss 1001, deposit 10000: qa 2 > credit/10000 = 1 {M244 M277}: Custom:1090 (want Custom:1090)
+ok   Y4.price-guard-stage2: [books] sv 10008998, ss 1001, deposit 10000: qa 1, t 10 > 0 {M246 M277}: Custom:1090 (want Custom:1090)
+ok   Y4.wiped-out: [books] seniorShares 2000, sv 0, claim 1 USDC: deposit 1 USDC {M271}: Custom:1075 (want Custom:1075)
+ok   Y4.birth-ss0: [forged] seniorShares 0, sv 5: deposit 1 USDC {M265 M266}: Custom:1078 (want Custom:1078)
+ok   Y4.mint-0: [books] sv 1e7, ss 1001: deposit 100 atoms (0 shares) {M275}: Custom:1074 (want Custom:1074)
+ok   Y4.credit-0: [books] Market.buffer 21000000 < IM shares 35000000: the creator deposits 1 atom junior (NAV +0) {M128 M129}: Custom:1074 (want Custom:1074)
+ok   Y4.dust-exit: [books] Market.buffer = 2 x IM shares: the creator withdraws 1 atom {M131}: Custom:1077 (want Custom:1077)
+ok   Y4.burn-all-im-shares: [books] junior only: the creator withdraws all 34999000 (= the tranche's IM shares) {M133}: LANDS (want LANDS)
+ok   Y4.open-gate-dead-shares: [books] OPEN market, seniorShares 1000, no notice: withdraw 1 {M362}: Custom:1084 (want Custom:1084)
+ok   Y4.final-fold.sv: [books] RESOLVED market, dead shares worth 1000, junior deficit 5 USDC: the creator withdraws 1 USDC {M377}: sv 0 (want 0)
+ok   Y4.final-fold.claim: [books] RESOLVED market, dead shares worth 1000, junior deficit 5 USDC: the creator withdraws 1 USDC {M378}: claim 0 (want 0)
+ok   Y4.final-fold.jv: [books] RESOLVED market, dead shares worth 1000, junior deficit 5 USDC: the creator withdraws 1 USDC {M375}: jv 33999000 (want 33999000)
+ok   Y4.final-fold.jclaim: [books] RESOLVED market, dead shares worth 1000, junior deficit 5 USDC: the creator withdraws 1 USDC {M376 M375}: jclaim 38856138 (want 38856138)
+ok   Y4.withdraw-over-jv: [books] usable notice of 2^62: the creator withdraws jv + 1 = 29999001 {M380}: Custom:1076 (want Custom:1076)
+ok   Y4.withdraw-jv-store.jv: [books] Market.buffer = 2 x IM shares, senior deficit 10: the creator withdraws 3 {M387}: jv 59997997 (want 59997997)
+ok   Y4.withdraw-jv-store.sv: [books] Market.buffer = 2 x IM shares, senior deficit 10: the creator withdraws 3 {M387}: sv 10000001 (want 10000001)
+ok   Y5.ticket-at-unlock: alice completes at slot 390 = unlock {M081}: LANDS (want LANDS)
+ok   Y5.complete-clears.unlock: alice completes at unlock {M356}: receipt unlock 0 (want 0)
+ok   Y5.complete-clears.capval: alice completes at unlock {M357}: receipt capVal 0 (want 0)
+ok   Y5.ticket-at-window-end: alice completes at slot 415 = unlock + exitWindow {M083}: LANDS (want LANDS)
+ok   Y5.request-at-window-end: alice requests a new exit at unlock + exitWindow (her ticket is still live) {M086}: Custom:1072 (want Custom:1072)
+ok   Y5.notice-at-unlock: the creator withdraws the announced 1 USDC at slot 541 = jUnlock {M072}: LANDS (want LANDS)
+ok   Y5.notice-used-up.jpending: the creator withdraws the whole notice at jUnlock {M384}: jPending 0 (want 0)
+ok   Y5.notice-used-up.junlock: the creator withdraws the whole notice at jUnlock {M385}: jUnlock 0 (want 0)
+ok   Y5.deposit-at-release-start: bob deposits 1 USDC at jUnlock (release usable) {M077 M080 M286 M076}: Custom:1086 (want Custom:1086)
+ok   Y5.notice-at-window-end: the creator withdraws at slot 666 = jUnlock + exitDelay + exitWindow {M073}: LANDS (want LANDS)
+ok   Y5.deposit-at-release-end: bob deposits at jUnlock + exitDelay + exitWindow {M078}: Custom:1086 (want Custom:1086)
+ok   Y5.notice-expired: the creator withdraws one slot after the notice expired {M074}: Custom:1084 (want Custom:1084)
+ok   Y5.deposit-after-release: bob deposits one slot after the release window {M079}: LANDS (want LANDS)
+
+families: Y1: 13/13 green; Y2: 3/3 green; Y3: 14/14 green; Y4: 18/18 green; Y5: 13/13 green
+
+BTRANCHE FINDINGS-11 E2E (ABI 7): 61 ok / 0 failed
+[10:30:57 +68s] LAUNCHER E2E (btranche-mut-head-f11-f11): GREEN in 68s; evidence /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/btranche-mut-head-f11-f11; log /Users/khubair/leanmig/lanes/addon-buffertranche-pass/w2/companions/e2e/out/run-btranche-mut-head-f11-f11-20261223-102949.log

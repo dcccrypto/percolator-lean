@@ -29,12 +29,12 @@ while IFS='|' read -r name elf secs row; do
   [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name" && continue
   so=$C/build/$elf.so; [ -f "$so" ] || { echo "MISSING  $name ($so)" | tee -a $SUM; fails=$((fails+1)); continue; }
   lab=mut-$(echo ${name#Rc} | tr A-Z a-z)
-  rm -rf $C/e2e/out/risk-$lab $C/e2e/out/build-${CORE_LABEL:-bp1222}-mut   # no leftover result may count as KILLED
+  rm -rf $C/e2e/out/risk-$lab $C/e2e/out/build-${CORE_LABEL:-bp1223}-mut   # no leftover result may count as KILLED
   MIX_TAG=-mut RISK_SO=$so EXPECT_RISK_SHA=$(shasum -a 256 $so | cut -c1-64) RC_SECTIONS=$secs RPC_PORT=$PORT TEST=v8/risk-v8-e2e.ts \
     $C/e2e/v8/e2e-risk-v8.sh $lab > $C/e2e/out/$lab.log 2>&1
   j=$C/e2e/out/risk-$lab/risk-v8-e2e.json
   v=$(python3 -c "import json,sys;d=json.load(open('$j'));r=[x for x in d['rows'] if x['id']=='$row'];print('absent' if not r else ('pass' if r[0]['ok'] else 'fail')+' | '+r[0]['detail'][:160])" 2>/dev/null || echo "no-json")
-  h="elf $(shasum -a 256 $so | cut -c1-64) core-loaded $(shasum -a 256 $C/e2e/out/build-${CORE_LABEL:-bp1222}-mut/percolator.so 2>/dev/null | cut -c1-64) test $(shasum -a 256 $C/e2e/v8/risk-v8-e2e.ts | cut -c1-64)"
+  h="elf $(shasum -a 256 $so | cut -c1-64) core-loaded $(shasum -a 256 $C/e2e/out/build-${CORE_LABEL:-bp1223}-mut/percolator.so 2>/dev/null | cut -c1-64) test $(shasum -a 256 $C/e2e/v8/risk-v8-e2e.ts | cut -c1-64)"
   case "$h" in *"core-loaded  test"*) v="no core ELF loaded: $v"; echo "NOCORE   $name  core-loaded is blank, run does not count" | tee -a $SUM;; esac
   case "$v" in fail*) echo "KILLED   $name  $row: $v  [$h]" | tee -a $SUM;; *) echo "SURVIVED $name  $row: $v  [$h]" | tee -a $SUM; fails=$((fails+1));; esac
 done <<< "$ROWS"

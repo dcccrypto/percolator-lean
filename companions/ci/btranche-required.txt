@@ -21,8 +21,23 @@ usable only from slot
 Residual (inherited from Toly's InsuranceModule delayed exits)
 created with allowFreeze 1: the issuer powers above
 created with allowFreeze 0: Core admits a quote mint with no freeze authority
-a deposit after the first is refused (1090) when the shares it mints would be worth more than 1 bp
+a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp
 sets minShares from a live quote
+These are the values the tranche has stored
+the smaller of two amounts, each rounded down to the atom
+divided by the senior shares, after the settle of that request
+read them there, do not work them out from past losses and gains
+Exit refusals that move no value
+less than one InsuranceModule share's value plus 1 atom
+Core refuses to close a market that has a nonzero buffer
+for a buffer of 1 atom
+If you miss that window the ticket expires (1080) and you keep the shares
+An amount of 0 is not one of those refusals
+burns the shares in the ticket and pays 0
+refuses to build a completion that would pay 0
+The check does not see a loss or another change that lands after that read, and another client may not make it
+with 1081 when it is above 0 and below the recorded senior claim
+The stored books do not match the buffer now
 # the design record is not locked; these texts of the STAKER-RISK list and the no-real-staker sequence must still be present in it
 design: A move or burn out of the dex vault is a loss of value, not a refusal.
 design: X8 the tranche's staging account freeze
@@ -39,3 +54,6 @@ a market that is not final, a notice
 design: D1 Deposit price guard
 design: X10 settle wrap
 design: X11 payout rounding
+is also refused (1069) when the junior that stays would be less than
+Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final
+the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares

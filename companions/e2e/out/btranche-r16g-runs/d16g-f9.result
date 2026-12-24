@@ -1,0 +1,1 @@
+d16g-f9: exit 0 | BTRANCHE FINDINGS-9 E2E (ABI 7): 19 ok / 0 failed | test btranche-findings9-e2e.ts fa21e6153fd3b1f63175aead8fc2e05ca7d9caf2a0ef9ea83f6af11e793435d3 | client 01b6089b65273d7744cdef48f32778092a4a95bcf461dd585f4c1448e8f567da | elf b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602 | rows failed: 

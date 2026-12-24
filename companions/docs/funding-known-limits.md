@@ -1,0 +1,49 @@
+# Funding: known limits (for users)
+
+Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can trade and anyone can crank, so traders have some influence on funding.
+The cases below list how much. Funding only moves money between the two sides of a market, and, apart from limit 9, never more than its cap.
+Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
+Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limits.rs`; the others are measured or computed and have no test of their own.
+
+1. **Traders can set the premium with their own fills, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark. Any fill that pays the trading fee counts,
+   also one between two accounts of the same owner. One fill moves the premium by at most a quarter of the way to its own price (counted as at most `maxMoveBps` from the mark).
+   So a trader who owes funding can pay a few fees and turn it around, and with `decaySlots` 0 the premium stays there until others trade against it.
+   $100,000 a side, 8 hours, trading fee 5 bps:
+   - `maxMoveBps` 100, `decaySlots` 0: one own fill of 10% of the open interest costs $5 and takes the premium from +500 to -550. The trader gains $45 after the fee; without the fill they pay $50.
+     The other side pays $50 instead of receiving $50.
+   - the same with `decaySlots` 9,000 and a crank every 150 slots: the premium fades, the trader gains $0.72 and the other side pays $5.72. The trader has to repeat the fill.
+   - `maxMoveBps` 5, `decaySlots` 0: it takes four fills and $50 of fees. The trader is down $31.90 after 8 hours (without the fills: $50) and in profit after about 22 hours, if nobody trades against it.
+
+   In a market with almost no open interest the same fills cost next to nothing, so the premium a new market starts with means little.
+   **Keep the funding cap low (5 bps per 8 hours) and `maxMoveBps` small, and charge a trading fee.** At a cap of 100 bps per 8 hours the other side can lose $1,000 per $100,000 in 8 hours.
+2. **Premium decay, on oracle_adapter and FeedRelay markets.** With `decaySlots` above 0 crank timing changes the funding, in both directions:
+   - Core rounds the stored premium down on every price update, so each update takes off at least one unit (a millionth of the price), however short the gap. With `decaySlots` 9,000, a premium of 500 units is
+     gone after 500 updates in a row, and is still 442 after 900 slots with an update every 60 slots. A crank that the relay holds is not an update.
+   - One long wait fades the premium faster than several short ones. One update every 9,000 slots pays 45% less than one every 900. With a deadband a long wait can pay nothing.
+
+   **`decaySlots` 0 or not?** With 0, crank timing does not matter, but a premium set as in limit 1 stays. Above 0 it fades, but the side that owes can crank it away. With a low cap we recommend 0.
+3. **A market with no fills away from the mark pays no funding** beyond the base rate (`fundingCfg` bits 0-15). A trade that names no price, or pays no trading fee, leaves the premium as it is.
+   A trade that names the mark as its price pulls the premium towards 0.
+4. **Whoever holds a position at the crank pays or receives for the whole gap.** An update charges the time since the last one at the premium it finds. So a fill just before a crank counts for the full gap,
+   and so does opening or closing a position. Anyone can crank to keep the gap short: over 30 slots a fill can change at most $0.04 on $100,000, over 1,500 slots $2.08 (from paying to receiving). A higher cap raises this in proportion.
+5. **A long wait at a high cap, on oracle_adapter markets.** One update pays at most half of the largest price step; what is due beyond that is lost. That needs a wait of more than
+   36,000 x `maxMoveBps` / (rate in bps per 8 h) slots without any crank: 36,000 slots (4 hours) at 5 and 5, 720 slots at the launcher's extremes (2 and 100). Anyone can crank earlier.
+   Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big, so below twice those prices no funding is paid at all then, neither base rate nor premium ($0.015 at 2 bps with 100 bps due: a crank every slot pays 0, one every 2 slots pays 14,760 of 1/10,000 units).
+6. **A FeedRelay source that jumps further than the largest step.** Then the price takes the whole step (half of it in the slot right after another update) and that update pays no funding. Smaller jumps cost nothing,
+   however often the market is cranked. $58, `maxMoveBps` 100, 1,800 slots, 7,250,000 of 1/10,000 units due: jumps of 45 bp at each slot pay all of it, 55 bp at each slot half, 98 bp every 30 slots all, 105 bp every 30 slots half.
+   Until 24 Dec 2026 the relay counted whole price units: at $1.00 with 6 bp jumps, or at a flat $0.10, frequent cranks paid nothing at all.
+7. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144, and at $0.10 it loses up to 14%. On oracle_adapter markets this is so from the
+   first crank. A FeedRelay carries the rest over and pays it when the rate drops below the cap; only what is more than its carry can hold (about 1,300 slots of funding) is lost, so with the rate at the cap at $0.10 after about an hour.
+8. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
+9. **A side reduced by a bankruptcy is rounded against, on every crank with funding.** Its open interest is then below its raw positions, and Core rounds per raw unit, also at an unchanged price. With a cheap token cranked every
+   slot that adds up, both when that side pays and when it receives. The difference goes to nobody (it stays in the pool):
+   - it pays more than the cap: a side reduced to 1/10 pays 4.8 times the cap at $0.03, 2.9 times at $0.05, and 7.2 times at $0.001 with a cap of 100 bps;
+   - it receives less, or nothing: reduced to 1/10 at $0.05 it receives 0 of 2,160 cranked every slot, and 2,400 of 2,496 cranked every 30 slots.
+
+   At $58 it makes no difference. Cranked every 30 slots a payer pays 1.1 to 1.2 times the cap. The $0.05 numbers come from a test with a real liquidation, the others are computed. Crank such a market every 30 slots or more, not every slot.
+10. **`maxStaleness` 1.** On an oracle_adapter market with this setting (the launcher's smallest is 300) a frozen mark below the price floor is not refused, so nobody can wind that market down while it is cranked.
+11. **`maxMoveBps` 1.** The smallest value Core accepts (the launcher's smallest is 2) is not halved in the slot right after another update; 2 and more are.
+
+Fixed on oracle_adapter markets (percolator-lean#412): the adapter used to take the direction of each charge from the last price difference and to charge nothing at an unchanged price.
+On a noisy feed the charges cancelled (2 bp of noise: 5% of the cap cranked every slot, 32% every 30 slots), an extra crank before a price change erased the wait, and the last
+tick chose the payer. Now it charges the premium rate for every slot since the last update, before it moves the price.

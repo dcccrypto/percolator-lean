@@ -1,0 +1,27 @@
+{
+ "external": {
+  "scripts/_r9-liq9-mock.ts": "c68b3ea4f54bd9a7ced52c56fb752cccb76bee7a47be3fbfacb65c7c8dbe6122",
+  "src/lean/abi.ts": "f9dfd679b7f48aace3543aa5a9e702e056b574e1378d1012aa770c45d769b8a4",
+  "src/lean/constants.ts": "9579f0c435040f5fddbdcaa2467cc71d48cea9c62b0568ce11e918cdfaaa9c9b",
+  "src/lean/instructions.ts": "fe2d3c01b9ca81e9d743dc4f32cd1ddd9863b41295c07d3e79ade6522deb32cc",
+  "src/lean/parsers.ts": "fddaa9af24710c952608bc25798282169450de1986f2da8e352b5c775373683b",
+  "src/lean/pyth.ts": "6c272837e3af183fdfc706e0370a477505936997614e630f555d2c7d10e1ac8c"
+ },
+ "features": {
+  "flags_count": 516,
+  "flags_sha256": "0c93193e5008405c452718ed0fc7f61d068f7be49620db667b85a57e196ebabb",
+  "net": "mainnet",
+  "source_sha256": {
+   "tools/live-svm/features/mainnet.txt": "4408379b0375e6ff058b29ae85193690298b6489d16c1f59634de6a787e9673d",
+   "tools/live-svm/features/surfpool-1.10.0-default.txt": "af04496dd2b0f4b45b04081a7f0072d9d31f17457d847202bfe943924f3ba3ed",
+   "tools/live-svm/features/surfpool-flags.sh": "bd711067c16a8f3e3c40cd235fd5c6ff0ee9d1e16b54519dcaaee9119fc81390"
+  }
+ },
+ "files": {
+  "client/feedrelay.ts": "29b4e64b5782ba36d67cbcf7491c94e403999ebca30c16ccc99848270e6dcc56",
+  "e2e/feedrelay-atk-r8-e2e.ts": "a1eb60ded605c1bf375c778bd06c3f5dbb9924e03f915f10aca898110c2474eb"
+ },
+ "relay_elf": "19e56574eb9c5684a4703a6429a7f25e3997b12b5ab359aee71b23c7ab24a15f",
+ "test": "e2e/feedrelay-atk-r8-e2e.ts",
+ "version": 1
+}

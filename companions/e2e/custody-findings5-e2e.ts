@@ -262,7 +262,7 @@ async function main() {
     const mk0 = await acct(MKTF);
     for (let i = 0; i < 60; i++) await nextSlot();   // let dt grow so the funding cap covers the step
     const p0 = mk0.readBigUInt64LE(80), cap = (p0 * 100_000n * 40n) / (1_000_000n * 72_000n), diff = cap > 5000n ? 5000n : cap;
-    const e1 = await attempt([updateOracle(P, { market: MKTF, oracleAuth: alice.publicKey, price: p0 - diff, fundingSign: 1, fundingE6: diff })], [alice]);
+    const e1 = await attempt([updateOracle(P, { market: MKTF, oracleAuth: alice.publicKey, price: p0 - diff, fundingSign: 1, fundingE6: diff * 10_000n })], [alice]);   // this Core takes the funding of an update in K units (1/10,000 of a price unit)
     const mk1 = await acct(MKTF);
     const kSame = mk1.readBigUInt64LE(264) === mk0.readBigUInt64LE(264) && mk1.readBigUInt64LE(256) === mk0.readBigUInt64LE(256);
     const moved = mk1.readBigUInt64LE(80) !== mk0.readBigUInt64LE(80);

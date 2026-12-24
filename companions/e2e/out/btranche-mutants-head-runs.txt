@@ -1,0 +1,7 @@
+# head ELF b12eb1bc... through the mutant-campaign suites (e2e/run-btranche-mutant.sh head <elf> <port> main f10 f11 f12; f13 and f3-f9 from the f13 and eq stage runs). Local surfpool 1.10.0, mainnet feature set, 22 Dec 2026.
+head: SURVIVED all 4 suites | elf b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602
+head-f10.stdout: BTRANCHE FINDINGS-10 E2E (ABI 7): 193 ok / 0 failed
+head-f11.stdout: BTRANCHE FINDINGS-11 E2E (ABI 7): 61 ok / 0 failed
+head-f12.stdout: BTRANCHE FINDINGS-12 E2E (ABI 7): 10 ok / 0 failed
+head-main.stdout: BTRANCHE E2E: 113 ok / 0 failed
+head-f13.stdout: BTRANCHE FINDINGS-13 E2E (ABI 7): 33 ok / 0 failed

@@ -1,4 +1,4 @@
-//! R1 (pre-mainnet audit, RC option B lock / escape paths) on the real ELFs: v8c 54f02ed6 (certified) vs option B 4ca9d061
+//! R1 (pre-mainnet audit, RC option B lock / escape paths) on the real ELFs: v8c 54f02ed6 (certified) vs option B 8fdb0a23
 //! (PR #31, draft; not committed, supply with SCENARIO_ELF_DIRS, BLOCKED when absent).
 //!
 //! The escape paths themselves (holders close, SyncRec of a stale record, WINDDOWN) are the three scenarios of

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { checkRelease, checkPinGit, pinGitState, parseHashFile, parseLeanIndex } from '../check-release.mjs';
 import { programDataAddress } from '../lib/common.mjs';
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -57,13 +58,26 @@ test('parseHashFile ignores comments; parseLeanIndex reads the pin index shape',
   const lean = `def CertifiedTarget.expectedSize : CertifiedTarget → Nat\n  | .core => 12\n\n/-- d -/\ndef CertifiedTarget.expectedDigest : CertifiedTarget → String\n  | .core => "${H1}"\n\ndef CertifiedTarget.elfFile : CertifiedTarget → String\n  | .core => "percolator.so"\n\ndef CertifiedTarget.entry : CertifiedTarget → String\n  | .core => "Percolator.Core.entrypoint"\n\n`;
   assert.deepEqual(parseLeanIndex(lean), [{ sha256: H1, size: 12, file: 'percolator.so', entry: 'Percolator.Core.entrypoint' }]);
 });
-test('REAL release.json agrees with the repo hash files (the CI gate)', () => {
-  const r = JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8'));
+// DEVNET TRACK branch: the companions hash files are the track build, so the manifest checked against them is devnet-track.json.
+test('REAL devnet-track.json agrees with the repo hash files (the CI gate)', () => {
+  const r = JSON.parse(readFileSync(resolve(ROOT, 'deploy/devnet-track.json'), 'utf8'));
   assert.deepEqual(checkRelease(r, { root: ROOT }), []);
   assert.equal(r.programs.filter((p) => p.inReleaseSet).length, 14);
 });
-test('REAL release.json: flipping one hash nibble is caught', () => {
-  const r = JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8'));
+test('REAL release.json is the untouched mainnet manifest and its Core rows still equal the release snapshot', () => {
+  const raw = readFileSync(resolve(ROOT, 'deploy/release.json'));
+  assert.equal(createHash('sha256').update(raw).digest('hex'), '5767dc1f1d819dff4bf7abf3e93b2a42390c28085a0aeeb9bea05a42ad36b9f0', 'release.json describes MAINNET: do not edit it on the devnet track');
+  const r = JSON.parse(raw);
+  const snap = parseHashFile(readFileSync(resolve(ROOT, 'deploy/core-certified-bp1222.txt'), 'utf8'));
+  const core = r.programs.filter((p) => p.role === 'core');
+  assert.equal(core.length, 6);
+  for (const p of core) {
+    const row = snap.find((x) => x.tokens.includes(p.hashFileEntry));
+    assert.deepEqual([row?.sha256, row?.size], [p.sha256, p.len], p.name);
+  }
+});
+test('REAL devnet-track.json: flipping one hash nibble is caught', () => {
+  const r = JSON.parse(readFileSync(resolve(ROOT, 'deploy/devnet-track.json'), 'utf8'));
   r.programs[7].sha256 = (r.programs[7].sha256[0] === '0' ? '1' : '0') + r.programs[7].sha256.slice(1);
   assert.match(checkRelease(r, { root: ROOT }).join(), /HASH DRIFT/);
 });
@@ -72,7 +86,7 @@ test('NEG elf must be a plain .so file name (it goes unquoted into shell command
   const bad = (elf) => checkRelease(rel(prog({ elf })), files(F)).join('\n');
   for (const e of ['../x.so', 'a/b.so', 'a b.so', 'a;rm -rf x.so', '$(id).so', 'x.so;', '-x.so', '.x.so', 'x', 'x.elf', '', null, 'a`b`.so', "a'b.so"]) assert.match(bad(e), /not a plain file name/, JSON.stringify(e));
   for (const e of ['percolator.so', 'percolator_betagate.so', 'a-b.c_d.so']) assert.doesNotMatch(bad(e), /plain file name/, e);
-  for (const p of JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8')).programs) assert.match(p.elf, /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.so$/);
+  for (const f of ['deploy/release.json', 'deploy/devnet-track.json']) for (const p of JSON.parse(readFileSync(resolve(ROOT, f), 'utf8')).programs) assert.match(p.elf, /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.so$/);
 });
 test('NEG a squads: target that is on the ed25519 curve is a wallet, not a Squads vault PDA', () => {
   const pda = programDataAddress(ID_A); // a PDA: off-curve by construction
@@ -124,9 +138,9 @@ test('check-release CLI --pin-dir: refuses a pin that is not a clean checkout of
     assert.equal(spawnSync('node', [resolve(ROOT, 'deploy/check-release.mjs'), '--pin-git-only'], { encoding: 'utf8' }).status, 2);
   } finally { rmSync(t, { recursive: true }); }
 });
-test('companions/ci/check-elf.sh CORE=1 pins the same Core hash and size as release.json (bp1222 TypedCertifiedIndex)', () => {
+test('companions/ci/check-elf.sh CORE=1 pins the same Core hash and size as devnet-track.json (track TypedCertifiedIndex)', () => {
   const sh = readFileSync(resolve(ROOT, 'companions/ci/check-elf.sh'), 'utf8');
-  const core = JSON.parse(readFileSync(resolve(ROOT, 'deploy/release.json'), 'utf8')).programs.find((p) => p.name === 'percolator');
+  const core = JSON.parse(readFileSync(resolve(ROOT, 'deploy/devnet-track.json'), 'utf8')).programs.find((p) => p.name === 'percolator');
   assert.ok(sh.includes(`echo "${core.sha256}  $O" | shasum -a 256 -c`), 'hash line');
   assert.ok(sh.includes(`= ${core.len}`), 'size check');
   assert.ok(!sh.includes('8187a207'), 'the old Toly LEAN_CODE hash is gone');

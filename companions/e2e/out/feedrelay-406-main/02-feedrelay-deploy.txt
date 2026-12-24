@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+injury drastic mechanic admit spawn habit priority word cliff habit embody where
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close CYeNoBiCZVCFLRKcacDoY91mydGWyzoq5KWbZsin5oBi
+================================================================================
+Program Id: ABQyYmghRbFay2GTHyTWtPDvuo11pkLPRSj79aCqXJFy
+
+Signature: nnsuVcy1TtxfkwtFFq5Dc13Rr6oAVRiMbLLZLxbk1PspkUByKitsji1vNbavjZuBwwznDjWYen5fYodPJi5aUJY
+

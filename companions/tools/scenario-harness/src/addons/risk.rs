@@ -1,4 +1,4 @@
-//! RiskController (RC) driver: v8c (`risk_controller_v8c`, 54f02ed6) and option B (`risk_controller_optb`, 4ca9d061, PR #31).
+//! RiskController (RC) driver: v8c (`risk_controller_v8c`, 54f02ed6) and option B (`risk_controller_optb`, 8fdb0a23, PR #31).
 //!
 //! Wire format follows `companions/client/risk.ts` (v8c) and the option-B copy of it in `lanes/rc-option-b`
 //! (adds error 1036 `recordsOpen` and `lp_withdraw_locked`; the cfg layout, 552 B version 6, and every instruction are the

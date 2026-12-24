@@ -214,7 +214,7 @@ async function main() {
     const step = (m0.markPrice * 10n) / 10_000n, maxAllowed = (m0.markPrice * 20n) / 10_000n;
     const maxFundDelta = (m0.markPrice * (100_000n * dt)) / (1_000_000n * 72_000n);   // fundingCfg 1000<<32: maxFundE6 1e5
     const f = maxAllowed - step < maxFundDelta ? maxAllowed - step : maxFundDelta;       // the whole budget left: maximum funding
-    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice + step, fundingSign: 1, fundingE6: f })], [oracle]);
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice + step, fundingSign: 1, fundingE6: f * 10_000n })], [oracle]);
     return { step, f };
   };
   const fund = async (tag: string, o: { n: number; want: "land" | "refuse" }) => {
@@ -274,7 +274,7 @@ async function main() {
     const m0 = parseMarket(await acct(MK)); await warpTo((await slotNow()) + dt);
     const maxAllowed = (m0.markPrice * 20n) / 10_000n, maxFundDelta = (m0.markPrice * (100_000n * dt)) / (1_000_000n * 72_000n);
     const f = maxAllowed < maxFundDelta ? maxAllowed : maxFundDelta;
-    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice, fundingSign: sign, fundingE6: f })], [oracle]);
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice, fundingSign: sign, fundingE6: f * 10_000n })], [oracle]);
     return f;
   };
   const priceStepTo = async (MK: PublicKey, target: bigint, dt = 1500n) => {
@@ -338,7 +338,7 @@ async function main() {
   const MAXMOVE = 40n, DT = 3000n;
   const upd = async (MK: PublicKey, price: bigint, sign: 0 | 1, f: bigint) => {
     await warpTo((await slotNow()) + DT);
-    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price, fundingSign: sign, fundingE6: f })], [oracle]);
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price, fundingSign: sign, fundingE6: f * 10_000n })], [oracle]);
   };
   const hf = async (tag: string, o: { mh: bigint; want: "land" | "refuse" }) => {
     const B = await mkBook({ mkt: { fundingCfg: 1000n << 32n, maxMoveBps: MAXMOVE } as any, lpCap: 60_000_000_000n, d: { lambdaBps: 100_000n } });

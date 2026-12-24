@@ -94,7 +94,7 @@ pub fn set_upgrade_authority(w: &mut World, prog: &Address, authority: &Address)
 }
 
 // ---- PercolatorVault (PV) ------------------------------------------------------------------------------------------
-pub const PV_VAULT_SIZE: usize = 304;
+pub const PV_VAULT_SIZE: usize = 320;
 pub const PV_RECEIPT_SIZE: usize = 152;
 pub const PV_AUTH_SEED: &[u8] = b"pvlt";
 pub const PV_TOTAL_SHARES: usize = 152;

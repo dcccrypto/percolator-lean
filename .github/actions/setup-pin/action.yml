@@ -1,14 +1,16 @@
 name: setup-pin
-description: Release Core pin release-src/core-236-1222 (Toly a653dcf program code + backport #236/#237; clone of dcccrypto/percolator-lean at the SHA in deploy/release.json coreRev) + lean-svm 24dcb46, Lean toolchain, build cache, Core modules the companions import. The directory keeps the name src/percolator-lean-a653dcf so the lakefiles and variants need no edit.
+description: DEVNET TRACK Core pin release-src/track-7c96c4eb (upstream 7c96c4eb without #342; clone of dcccrypto/percolator-lean at the SHA in deploy/devnet-track.json coreRev) + lean-svm b235c69, Lean toolchain, build cache, Core modules the companions import. The directory keeps the name src/percolator-lean-a653dcf so the lakefiles and variants need no edit.
 runs:
   using: composite
   steps:
-    - name: Release Core pin bp1222 (read-only clone; dir name kept as a653dcf)
+    - name: Devnet track Core pin (read-only clone at deploy/devnet-track.json coreRev; dir name kept as a653dcf)
       shell: bash
       run: |
+        REV=$(python3 -I -c 'import json; print(json.load(open("deploy/devnet-track.json"))["coreRev"])')
+        [[ "$REV" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL: deploy/devnet-track.json coreRev must be a full 40-hex SHA, got '$REV'"; exit 1; }
         git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
-        git -C src/percolator-lean-a653dcf fetch -q origin fa4e408f4080d8bf5b60dc08fa56a2ba7065af17
-        git -C src/percolator-lean-a653dcf checkout -q fa4e408f4080d8bf5b60dc08fa56a2ba7065af17
+        git -C src/percolator-lean-a653dcf fetch -q origin "$REV"
+        git -C src/percolator-lean-a653dcf checkout -q "$REV"
         git -C src/percolator-lean-a653dcf log --oneline -1
     - name: Lean toolchain (elan)
       shell: bash
@@ -21,7 +23,7 @@ runs:
         path: |
           ~/.elan
           src/percolator-lean-a653dcf/.lake
-        key: pin-core236-${{ hashFiles('companions/lean-toolchain', 'deploy/release.json') }}-v1
+        key: pin-track-${{ hashFiles('companions/lean-toolchain', 'deploy/devnet-track.json') }}-v1
     - name: Build the pinned Toly modules + lean-svm compiler
       shell: bash
       working-directory: src/percolator-lean-a653dcf

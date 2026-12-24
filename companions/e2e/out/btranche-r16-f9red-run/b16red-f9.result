@@ -1,0 +1,1 @@
+b16red-f9: exit 1 | BTRANCHE FINDINGS-9 E2E (ABI 6): 14 ok / 5 failed | elf 220b441fdd29c890 | rows failed: D1.inflation-refused D1.victim-funds-intact D1.cfg-version D1.boundary-over-refused D1.boundary-stage2-refused 

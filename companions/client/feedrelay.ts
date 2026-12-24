@@ -15,8 +15,10 @@ export const RELAY_VERSION = 3;
 export const MIN_MOVE_BPS = 2n;
 /** Client default for `minFundDt` (slots between price-unchanged cranks). The accepted range is `minFundDtOk` (Lean `minFundDtOk_eq_launcher`). */
 export const DEFAULT_MIN_FUND_DT = 10n;
-/** Largest `minFundDt` that `minFundDtOk` accepts for this `maxStaleness`. */
+/** `maxStaleness / 2`, the upper end of the `minFundDtOk` range (the range is empty when this is 0, i.e. `maxStaleness < 2`). */
 export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
+/** Core counts funding in K units: 1/10,000 of a price unit (`K_SCALE`); `FUND_DEN_K = POS_SCALE * SLOTS_PER_8H / K_SCALE`. */
+export const K_SCALE = 10_000n, FUND_DEN_K = 7_200_000n;
 /** Mirror of the Lean `minFundDtOk` (the range InitRelay mode 1 accepts). */
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
 /** Hold rule and price plan: see `pricePlan` below. Theorems `trk_gate_run_bound` (spec §Theorems T1R) and `gate_halved_tracking_held` (spec §Theorems G10). */
@@ -30,14 +32,14 @@ export const holdSlots = (maxStaleness: bigint): bigint => {
   const w8 = maxStaleness / 8n < 1n ? 1n : maxStaleness / 8n, h = maxStaleness / 2n, t = h < HOLD_TOL_SLOTS ? h : HOLD_TOL_SLOTS, w = w8 < t ? t : w8;
   return maxStaleness > w ? maxStaleness - w : 0n;
 };
-/** Mirror of Lean `pCapNat` (the time term `maxFundDelta`, whole units over `dt` slots). Core's per-update cap: spec §Price-move budget interaction. */
-export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): bigint => (oldP * maxFundE6 * (dt < 720_000n ? dt : 720_000n)) / (1_000_000n * 72_000n);
+/** Mirror of Lean `pCapNat` (the time term `maxFundDelta`, K units over `dt` slots). Core's per-update cap: spec §Price-move budget interaction. */
+export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): bigint => (oldP * maxFundE6 * (dt < 720_000n ? dt : 720_000n)) / FUND_DEN_K;
 /** `G` is `ceil(FUND_CARRY_DEN / (oldP * maxFundE6))`, and 0 when `oldP * maxFundE6` is 0. Theorems: `pCap_zero_below_G`, `pCap_unfundable` (see `fundingRegime`). */
 export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
   const d = oldP * maxFundE6; return d === 0n ? 0n : (FUND_CARRY_DEN + d - 1n) / d;
 };
 /** Mirror of Lean `HOLD_UNITS_NAT` (gate exemption, `gateExempt`). The hold rule is `crankHoldsU` (L6), with `holdAllowed`, `farTrack` and `gateRefusesU` (L1). */
-export const HOLD_UNITS = 256n;
+export const HOLD_UNITS = 256n; // K units
 /** The hold distance in bp of the mark (Lean `HOLD_DIST_BPS`); `holdDistAtoms(oldP)` is the distance the hold-distance rule uses
  *  (`farTrack`; Lean G15 `crankHolds_near`, spec §Theorems G15). */
 export const HOLD_DIST_BPS = 5n;
@@ -49,17 +51,20 @@ export const holdAllowed = (oldP: bigint, dist: bigint): boolean => dist < holdD
 export const farTrack = (oldP: bigint, dist: bigint, maxAllowed: bigint, maxFull: bigint, halved: boolean, trackLim: boolean): boolean => {
   const h = holdDistAtoms(oldP); return halved && trackLim && 2n * maxAllowed < maxFull && maxAllowed < h && h + maxFull < dist;
 };
-/** Mirror of Lean `reserveOfU`. */
+/** Mirror of Lean `unitsCeil`: the whole price units that hold `k` K units. */
+export const unitsCeil = (k: bigint): bigint => (k + K_SCALE - 1n) / K_SCALE;
+/** Mirror of Lean `reserveOfU` (price units). */
 export const reserveOf = (pCap: bigint, owedWhole: bigint, maxAllowed: bigint): bigint => { const r = pCap < owedWhole ? pCap : owedWhole, h = maxAllowed / 2n; return r < h ? r : h; };
-/** Mirror of Lean `pricePlanU` (non-empty market): one crank's price plan (reserve, room, lag budget, hold threshold, step).
+/** Mirror of Lean `pricePlanU` (non-empty market): one crank's price plan (reserve, room, lag budget, hold threshold, step), in price units.
+ *  `pCap` and `owedWhole` are K units, rounded up here as `handleCrank` does.
  *  Gate rules: G7 `gate_tracking_lands`; G15 `crankHolds_near` (spec §Theorems G15).
  *  Run-model theorems: `trk_hold_dist_bound` (spec §Theorems T1H); `relay_vs_core_alone` (spec §Theorems T1H-C); `trk_gate_run_bound` (spec §Theorems T1R).
  *  Named rows: spec §Named-row facts. */
 export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: bigint, owedWhole: bigint, halved: boolean, maxFull?: bigint) {
   const holdCap = (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n, half = maxAllowed / 2n, lc = holdCap < half ? holdCap : half;
-  const r0 = reserveOf(pCap, owedWhole, maxAllowed), reserve = dist > maxAllowed + lc ? 0n : (r0 < maxAllowed + lc - dist ? r0 : maxAllowed + lc - dist);
+  const r0 = reserveOf(unitsCeil(pCap), unitsCeil(owedWhole), maxAllowed), reserve = dist > maxAllowed + lc ? 0n : (r0 < maxAllowed + lc - dist ? r0 : maxAllowed + lc - dist);
   const room = maxAllowed > reserve ? maxAllowed - reserve : 0n, thr = halved ? room : (holdCap < room ? holdCap : room);
-  // fix round 9b: `near` includes the bounded far tracking hold (`farTrack`) when the caller passes Core's full clamp `maxFull`
+  // `near` includes the far tracking hold (`farTrack`) when the caller passes Core's full clamp `maxFull`
   const far = maxFull !== undefined && farTrack(oldP, dist, maxAllowed, maxFull, halved, dist >= thr);
   return { reserve, room, lagBudget: lc, holdThreshold: thr, trackLim: dist >= thr, step: dist < room ? dist : room, near: dist < holdCap || far };
 }
@@ -78,14 +83,14 @@ export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: big
 }
 /** `maxMoveBps / G` in bps per slot, with `G` from `fundingGapSlots`; 0 when `G` is 0. */
 export const fundingTrendLimitBps = (maxMoveBps: bigint, g: bigint): number => (g === 0n ? 0 : Number(maxMoveBps) / Number(g));
-/** The price-priority flag for the "held" band of `fundingRegime` (fix round 6). */
+/** The price-priority flag `g > 1 && maxMoveBps / g < 1` (meant for the "held" band of `fundingRegime`; the function does not check the band). */
 export const fundingTrackingPriority = (oldP: bigint, maxFundE6: bigint, maxMoveBps: bigint): boolean => {
   const g = fundingGapSlots(oldP, maxFundE6); return g > 1n && fundingTrendLimitBps(maxMoveBps, g) < 1;
 };
 /** `floor(slots / holdSlots)`, 0 when `holdSlots` is 0. Related theorem: `holdover_count_le` (R-COUNT). */
 export const fundingHeartbeatLandings = (slots: bigint, maxStaleness: bigint): bigint => { const h = holdSlots(maxStaleness); return h === 0n ? 0n : slots / h; };
-/** Funding carry denominator: `POS_SCALE * SLOTS_PER_8H` (Core units); `fundCarry / FUND_CARRY_DEN` is the whole-unit part, `fundCarry % FUND_CARRY_DEN` the fraction. */
-export const FUND_CARRY_DEN = 1_000_000n * 72_000n;
+/** Funding carry denominator (Core `FUND_DEN_K`): `fundCarry / FUND_CARRY_DEN` is the whole K units, `fundCarry % FUND_CARRY_DEN` the fraction. */
+export const FUND_CARRY_DEN = FUND_DEN_K;
 export const FEED_SIZE = 32;
 export const RELAY_SEED = Buffer.from("frly");
 export const SOURCE_PYTH_V2 = 1;
@@ -115,7 +120,7 @@ export const RERR = {
   // fix round 4 (Chainlink / Switchboard cannot be pinned: Pyth push feeds only, like launcher v8)
   notPinnable: 981,
 } as const;
-/** Toly's OracleAdapter error codes the relay surfaces through `parseOracleFeed` (OracleAdapter.lean:65-70). */
+/** Toly's OracleAdapter error codes (OracleAdapter.lean:61-68); `parseOracleFeed` raises 300, 302, 304 and 305 (301 is the adapter crank's own, not raised through the relay). */
 export const OERR = { feedStale: 300, feedWideConf: 301, feedMismatch: 302, badFeedFormat: 304, badFeedId: 305 } as const;
 
 /** PDA `["frly", cfg]` of the relay program (mode 1: the market's oracleAuth). */
@@ -163,17 +168,18 @@ export function setHalt(rp: PublicKey, a: { cfg: PublicKey; guardian: PublicKey;
 }
 
 /** Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
- *  A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold only after the earlier checks pass: halted 961, mode, market and PDA checks fail
- *  the crank first (FR:2509-2522), then the status hold (FR:2525): success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market status, see
+ *  A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold only after the earlier checks pass: account, cfg (968), source type (981), mode,
+ *  halted (961), program (960), market and PDA checks fail the crank first (FR:2494-2522), then the status hold (FR:2525): success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market status, see
  *  `holdNotActive`). So a bundled [crank, close] after halt-then-WINDDOWN fails, and a close alone works. A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
- *  Core's `lastOracleSlot` are left as they are (see `crankLanded`). A crank in a slot where Core already took an update (dt = 0) is a hold.
- *  Failures: halted 961, stale source (Toly feedStale 300), wide confidence 965, sourceRetired 977 / sourceDrift 978, and any refusal by Core's UpdateOracle. */
+ *  Core's `lastOracleSlot` are left as they are (see `crankLanded`). On an ACTIVE market whose source passes the checks, a crank in a slot where Core already
+ *  took an update (dt = 0) is a hold. Failures include: the checks above, Toly's parser (e.g. stale 300), 975-978 (root / identity), 973, wide confidence 965,
+ *  and any refusal by Core's UpdateOracle (spec §Instructions, op 3). */
 export function crank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; root?: PublicKey }) {
   return new TransactionInstruction({ programId: rp,
     keys: [w(a.cfg), w(a.market), r(a.source), r(a.relayPda), r(a.percolator), r(a.root ?? deriveRelayRoot(rp)[0])], data: Buffer.from([3]) });
 }
 
-/** Op 4 (InitRoot, fix round 3): creates THE relay root PDA ["frrt"]; `authority` must be the relay program's upgrade authority and sign.
+/** Op 4 (InitRoot): creates THE relay root PDA ["frrt"] (an address that already holds lamports: Allocate in one call, Assign and initialise in the next); `authority` must be the relay program's upgrade authority and sign.
  *  A zero owner disables that source type; a zero `pythPushProg` disables Pyth. */
 export function initRoot(rp: PublicKey, a: { authority: PublicKey; registrar: PublicKey; pythPushProg?: PublicKey; ownerPyth?: PublicKey; ownerChainlink?: PublicKey; ownerSwitchboard?: PublicKey; root?: PublicKey; programData?: PublicKey }) {
   const d = Buffer.alloc(168); d.writeUInt8(4, 0);
@@ -221,7 +227,8 @@ export function ewmaBlend(prev: bigint, spot: bigint, alphaBps: bigint): bigint 
   const d = spot > prev ? spot - prev : prev - spot, st = (d * alphaBps + 9_999n) / 10_000n, m = st < d ? st : d;
   return spot > prev ? prev + m : prev - m;
 }
-/** The relay's `smoothSource` (FeedRelay.lean): outlier clamp by `maxDevBps` around the previous EWMA (ceil), then `ewmaBlend`; alpha 0 = the raw source. */
+/** The relay's `smoothSource` (FeedRelay.lean) for the first crank in a slot: outlier clamp by `maxDevBps` around the previous EWMA (ceil), then `ewmaBlend`; alpha 0 = the raw source.
+ *  A later crank in the same slot reuses the stored EWMA (`ewmaTag`), which this mirror does not model. */
 export function smoothSource(prev: bigint, raw: bigint, alphaBps: bigint, maxDevBps: bigint): bigint {
   if (alphaBps === 0n) return raw;
   let c = raw;
@@ -239,7 +246,7 @@ export function parseRelayCfg(b: Buffer) {
     sourceAccount: pk(b, 72), sourceOwner: pk(b, 104), sourceFeedId: b.subarray(136, 168), guardian: pk(b, 168),
     maxSourceAge: u64(b, 200), maxConfBps: u64(b, 208), lastPushSlot: u64(b, 216), pushCount: u64(b, 224),
     market: pk(b, 232), marketId: u64(b, 264), pdaBump: b[272], ewmaAlphaBps: u64(b, 280), ewmaMaxDevBps: u64(b, 288),
-    ewmaPrice: u64(b, 296), multBps: u64(b, 304), minFundDt: u64(b, 312), crankCount: u64(b, 320), cumFundE6: u64(b, 328),
+    ewmaPrice: u64(b, 296), multBps: u64(b, 304), minFundDt: u64(b, 312), crankCount: u64(b, 320), /** running total, K units (1/10,000 price unit) */ cumFundK: u64(b, 328),
     /** mode 1: the carry numerator over `FUND_CARRY_DEN` (fix round 2) and its direction (`carrySign`). */
     fundCarry: u64(b, 336), carrySign: b[344], /** v2: the source's relay-root entry */ rootIdx: b[346],
     /** fix round 7: low 32 bits of (slot + 1) of the slot whose crank last blended the EWMA (0 = none) */ ewmaTag: b.readUInt32LE(348) };

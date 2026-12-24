@@ -5,6 +5,7 @@ defaultTargets = ["Companions"]
 # Branch risk-v8 (feat/rc-v8): RC-only re-pin to Toly's round-15 mainnet pair percolator-lean a653dcf (contains the #192 core
 # fix 6ad27d5) + lean-svm 24dcb46, used read-only by path. Core delta vs d8dee78: Kernels.lean closeSingleLegSide only.
 # Only the RiskController is built and checked on this branch; the other companions stay pinned to d8dee78 on feat/companions-1216.
+# DEVNET TRACK branch: ../src/percolator-lean-a653dcf holds release-src/track-7c96c4eb (deploy/devnet-track.json coreRev) + lean-svm b235c69; dir name kept.
 [[require]]
 name = "lean-svm"
 path = "../src/percolator-lean-a653dcf/.lake/packages/lean-svm"

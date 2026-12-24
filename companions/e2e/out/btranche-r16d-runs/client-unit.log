@@ -1,0 +1,43 @@
+client: client/btranche.ts 9668dd828f2b577d3950e67cd0e1b5eb9619f855fd76c7ee21edbfcec2a5921b
+ok   u1.quote-binds-minJunior: jv 39.999 - announced 9.999 -> minJunior 30.000000; ix 25 B, word 17 = 30.000000
+ok   u2.disclosure-live-numbers: announced-release line: Announced junior release: 9.999000, usable only from slot 1090 to slot 1140 (now 1000); it is not counted in the junior that stays. No deposit lands while it is usable. Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
+ok   u3.disclosure-returned-with-ix: stakerDeposit returns the lines it was bound to, and in mintLines the share price and minted value lines
+ok   u4.expired-notice-shown: a notice past jUnlock + exitDelay + exitWindow is shown as expired
+ok   u5.no-notice-terms: no notice: the reaction window and use window are stated
+ok   u6.raw-needs-minJunior: depositSenior without minJunior throws; explicit 0n is allowed (test setups)
+ok   u7.problems-refused: a quote with verification problems cannot build a deposit
+ok   u8.other-cfg-refused: a quote for another tranche cannot build a deposit
+ok   u9.empty-disclosure-refused: a quote without a disclosure cannot build a deposit
+ok   u10.withdrawable-v6: [0, 30, 0, 0, 20, 40, 40] (want 0, 30, 0, 0, 20, 40 | v5 40)
+ok   u11.notice-slots: v6 unlock 100 + 2*40 + 2*10 = 200 (v5 150); expiry 240
+ok   u12.release-window-blocks-deposit: in window: blocked true; before maturity: false; after expiry (1000 + 50): false
+ok   u13.issuer-powers-by-allowFreeze: allowFreeze 1 / 0 / unread each shown as applying / not expected / assume applying; staging freeze and the junior-first scope are in the text
+ok   u14.decimals-of-the-quote-mint: 9, 0, 6 decimals and unread decimals each print the junior in the mint's own units
+ok   u15.scope-items-in-staker-text: pricing rule, gain split, upgrade authority, dead shares, final-market scope, vault-burn bearer, junior at the time of the charge
+ok   u16.minShares-from-live-quote: price 1.0, deposit 60: minShares word 59700000 (= 60 less 0.5%), quoted shares 60000000
+ok   u17.slippage-and-minShares-overridable: slippage 100 bps -> 59.4; explicit minShares 7 passes through; slippage 10000 is refused
+ok   u18.price-and-minted-value-shown: the staker path prints the share price, the shares, their value, minShares, and the 1 bp rule
+ok   u19.inflated-price-refused-before-sending: ss 1001, sv 1000, deposit 1990: 1 shares worth 999000999 atoms (loss 990999001): price-guard; stakerDeposit throws
+ok   u20.client-guard-equals-spec: 1372 refusing and 0 mismatching cases over the grid; error code 1090
+ok   u21.v6-cfg-text-exact: a v6 cfg says that the program does not read the version byte (no claim about the program's guard) and fails closed on the verification problem
+ok   u22.no-zero-minShares-unless-passed: open deficit (sv 900 < claim 1000): refusal deficit-open, stakerDeposit without minShares throws, with minShares 5 the word is 5; 6 deposits built over the grid, 0 with a zero minShares word
+ok   u23.threshold-and-liveness-text: credit * ss >= 10000 * sv: 14709 cases, 0 refused; below it 3025 pass and 16423 are refused (so the old sentence was false); liveness and rounding disclosed
+ok   u24.wiped-out-price-line: Share price: n/a (no senior value is left). A deposit of 1.000000 would be refused now (wiped-out).
+ok   u25.raw-needs-minShares: depositSenior without minShares: depositSenior: minShares is required (use quoteStakerDeposit -> stakerDeposit); explicit 0n -> word 9 = 0, 7n -> 7
+ok   u26.reopen-needs-claim-and-cushion: after a loss beyond the junior (sv 0.4 of claim 1.0, jv 0): sv 0 -> wiped-out; gain 0 -> deficit-open; gain 0.6 (sv back at claim, jv 0) -> junior-cushion (stakerDeposit throws: yes); gain 0.9 (jv 300000) -> lands (100000 shares); the disclosure states both premises
+ok   u27.last-exit-reseed-or-priced: dead shares only: sv 0 jv 0 -> re-seed true, junior-cushion; sv 0 jv 0.2 -> re-seed true, lands 499000; sv 400 atoms claim 1000 -> re-seed false, lands 1250000 shares (priced at sv / 1000)
+ok   u28.wiped-zero-is-not-empty-buffer: receipt 1000000 of 1001000 pool shares: buffer 1 -> live value 0, buffer 3 -> 2; the disclosure says value 0 is an empty buffer or a few atoms, and the market stays ACTIVE when the buffer is nonzero
+ok   u29.stale-books-disclosure: stored sv 100.000000 jv 40.000000, live value 115.000000: settled jv 15.000000; the disclosure says so (a synced view has no such line); minJunior stays 40.000000 (the program refuses 1085 against the settled junior; stakerDeposit on the stale view: throws)
+ok   u30.exit-cap-rounding-and-limits-text: buffer 5, pool shares 3, debit 3: burns 1, pays 1, short 2 > 5/3 = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and the re-created market
+
+BTRANCHE CLIENT UNIT: 30 ok / 0 failed
+ok   r0.literals-registered: 47 text literals in fmtUnits, trancheDisclosure, mintLines, depositSenior, stakerDeposit; 0 are not a str row of ci/btranche-prose.tsv
+ok   r1.mintLines-refusals-reached: mintLines scenarios reach the five refusals, the reseed line and the plain line
+ok   r2.error-texts-reached: 10 thrown texts of stakerDeposit / depositSenior
+ok   r3.every-rendered-line-is-registered: 73164 rendered lines (4131 disclosure scenarios = 17 base x 243 grid, 8 mintLines cases, 10 errors); 0 match no registered literal
+ok   r4.required-entries-are-shown: 40 client entries of ci/btranche-required.txt, each in the rendered output of its scenarios; not shown: none; shown the wrong way round: none; no scenario registered for: none
+ok   r5.design-entries-listed: 9 entries cannot be reached from an exported client function (they are text of docs/btranche-design.md, rule 5 of the lock checks them there); all present in the doc: true
+ok   r6.every-disclosure-literal-rendered: 32 literals of trancheDisclosure, mintLines; never rendered by any scenario: none
+ok   r7.deposit-words-match-model: 8262 staker-path deposits over the v7 grid and 7 branch books (1944 built, 6318 refused by the model; branches priced 1620, priced-refused 2187, reseed 243, below-dead 243, wiped 243, deficit 243, forgiven 81, cushion 3321); 0 differ from the model
+
+BTRANCHE RENDER UNIT: 8 ok / 0 failed

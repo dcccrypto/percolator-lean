@@ -1,2 +1,2 @@
-e2e/out/feedrelay-m6-main-g1
-e2e/out/feedrelay-m6-long-g1
+e2e/out/feedrelay-trk412k-main
+e2e/out/feedrelay-trk412k-atk

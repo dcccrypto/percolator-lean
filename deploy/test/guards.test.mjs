@@ -211,7 +211,7 @@ test('compareDir / unknownNames (library level): unknown and empty selections th
 test('check-release CLI: an on-curve squads: vault is refused (exit 1); --allow-wallet-squads-target is the rehearsal-only opt-out', () => {
   const t = tmp();
   try {
-    const rel = REL(); rel.programs[0].authority = { policy: `squads:${ID_A}`, timelockHours: 72 };
+    const rel = JSON.parse(readFileSync(join(D, 'devnet-track.json'), 'utf8')); rel.programs[0].authority = { policy: `squads:${ID_A}`, timelockHours: 72 };
     writeFileSync(join(t, 'r.json'), JSON.stringify(rel));
     const r = run('check-release.mjs', ['--release', join(t, 'r.json')]); assert.equal(r.status, 1, r.stdout); assert.match(r.stderr, /on the ed25519 curve/);
     const ok = run('check-release.mjs', ['--release', join(t, 'r.json'), '--allow-wallet-squads-target']); assert.equal(ok.status, 0, ok.stderr);

@@ -7,14 +7,18 @@ fences; ids bound by existence only). This check does not try to be complete abo
 template / regex LITERAL of the sources REGISTERED, so no such literal can appear, change or stay after a deletion without a diff in
 ci/btranche-prose.tsv that a reviewer reads. It reads SOURCE, not output: text that the client builds without a letter-bearing literal
 (String.fromCharCode, a decoded blob), and a registered literal that the client never shows (dropped or overwritten before it is returned), are outside
-this lock. That gap is covered by e2e/btranche-render-unit.ts, run by ci/check-btranche-client-unit.sh: it runs the client's text-building exports over
-scenarios and checks that each client entry of ci/btranche-required.txt is rendered where it must be and that every rendered line is a registered
-literal filled with values; the script also applies the r13 attacker probe P1 to a temp copy of the client and requires the render test to fail on it.
+this literal lock. Two things narrow that gap; neither closes it. (1) The CODE rows below make every code edit of the client a lock diff. (2)
+e2e/btranche-render-unit.ts, run by ci/check-btranche-client-unit.sh, runs the client's text-building exports over the scenario inputs it lists and
+checks that each client entry of ci/btranche-required.txt is rendered where it must be, that every rendered line is a registered literal filled
+with values, and that the staker path's deposit words (minJunior, minShares) equal an independent model; text or words that depend on an input
+outside those scenarios are not checked there. The script applies the attacker probes P1 (r13) and P2, P3, P5, P6 (r16 pre-review) to a temp copy of
+the client and requires the render test to fail on each; ci/test-btranche-claims.py requires this lock to refuse each of them.
 
 What is locked (no exemption of any kind, no canon block, no fence, no theorem docstring):
   - every comment line and docstring line of Companions/BufferTranche.lean, BufferTrancheVerify.lean, BufferTrancheRefine.lean;
   - every comment line of client/btranche.ts and every string literal of it that contains a letter (so a split literal cannot hide).
-Each is a row of ci/btranche-prose.tsv: file, kind (doc | cmt | str), class, exact text (whitespace collapsed). Classes:
+  - (r16) every top-level statement of client/btranche.ts as a CODE row (below).
+Each is a row of ci/btranche-prose.tsv: file, kind (doc | cmt | str | rx | code), class, exact text (whitespace collapsed). Classes:
   PLAIN    describes code or layout. May not carry a claim: the TOPIC+ABSOLUTE rule (below) must not flag its sentence.
   POINTER  points at the canonical text (docs/btranche-design.md section 7.1 JUNIOR-RELEASE, section 8.1 EXIT-LIVENESS / STAKER-RISK).
            Must contain one of those names.
@@ -33,7 +37,15 @@ Rules on top of the lock:
   5. REQUIRED: the staker disclosure substrings of ci/btranche-required.txt must occur in a client string literal (delete one and it fails).
   6. The design doc is the canonical spec and is NOT locked; the check requires the claims table, the three canonical blocks and each of
      X1-X11 and D1 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
-LIMIT: the lock proves that literal text did not change unseen (not that it is shown, and not that it is true; rule 5 is presence in a literal only). Whether a registered line is true is review's job.
+CODE rows (r16, pre-review F1): every top-level statement of client/btranche.ts is also a row of kind `code`, "NAME sha256:HEX", the sha256 of its tokens as
+the TypeScript parser reads them (comments and whitespace dropped). So no code edit of the client, with or without a literal (a line dropped by a
+condition on the slot or the gate, a minShares or minJunior word changed), passes without a diff in ci/btranche-prose.tsv that names the statement.
+SCOPE of the code rows: client/btranche.ts only. Its imports are outside this lock: `marketIdentity` / `parseMarketRecord` of client/launcher.ts
+(verifyTranche's market-identity problems; the Launcher add-on's own checks cover that file) and the four percolator-cli-local decoders
+(parseInsPool, parseModuleInsReceipt, deriveInsPool, parseMarket; not in this repo, stubbed by ci/check-btranche-client-unit.sh).
+LIMIT: the lock proves that literal text and client code did not change unseen. It does not prove that a line is shown, that changed code is right, or
+that a line is true (rule 5 is presence in a literal only): a regenerated lock passes whatever the code does. What is shown, and the deposit words, are
+checked by e2e/btranche-render-unit.ts for the scenario inputs it lists (a grid of versions, slots, gates, ...), not for every input; review does the rest.
 Modes: check (default; includes `crosscheck`) | crosscheck (the lexer against the real TypeScript scanner, below) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new and changed lines
 come out as PLAIN, then flagged lines still fail until classified by hand) | list (flagged sentences) | selftest <text> (exit 1 when flagged).
 """
@@ -66,6 +78,7 @@ ID = re.compile(r"\[(CL-[A-Za-z0-9_.-]+)\]")
 CITE = re.compile(r"\b(BufferTranche(?:Verify|Refine)?\.lean|btranche\.ts|btranche-design\.md):(\d+)")
 
 errs = []
+DECLS = {}   # path -> [(line, "code", "NAME sha256:HEX")] from the TypeScript parser (r16 CODE rows), filled by ts_ground_truth
 def err(m): errs.append(m)
 def norm(s): return re.sub(r"\s+", " ", s).strip()
 
@@ -237,6 +250,7 @@ def ts_ground_truth(path):
     if r.returncode != 0: return None, f"{TSSCAN} failed: {r.stderr[-300:]}"
     d = json.loads(r.stdout)
     if d["parseErrors"]: return None, f"typescript reports parse errors in {path}: {d['parseErrors'][:2]}"
+    DECLS[path] = [(x["line"], "code", f"{x['name']} sha256:{x['sha']}") for x in d.get("decls", [])]
     out = []; cm = collections.OrderedDict()
     for it in d["items"]:
         if it["k"] == "str": out.append((it["line"], "str", norm(re.sub(r"\\\n", "", it["text"]))))
@@ -378,10 +392,15 @@ def main():
         if not os.path.exists(f): err(f"{f}: missing"); continue
         L, P, items = lean_items(f); src[f] = items; per[f] = (L, P)
     cl = open(CLIENT, encoding="utf-8").read().split("\n"); src[CLIENT] = ts_items(cl)
+    # r16 (pre-review F1): CODE rows, one per top-level statement of the client (its token sha256). A code edit that adds no literal (String.fromCharCode,
+    # a condition on the slot or the gate, a changed bound) changes one; no code row means no check (that is a failure, never a skip).
+    if not DECLS.get(CLIENT): err(f"{CLIENT}: no CODE rows from the TypeScript parser (ci/btranche_tsscan.mjs decls)")
+    src[CLIENT] = src[CLIENT] + DECLS.get(CLIENT, [])
     # ---- match against the lock (multiset)
     want = collections.defaultdict(list)   # (file, kind, text) -> [(lockline, class)]
     for k, f, kind, cls, txt in lock:
         if not classes_ok(cls): err(f"{LOCK}:{k}: bad class {cls!r} (PLAIN | POINTER | CL-id[,CL-id])"); continue
+        if kind == "code" and (f != CLIENT or cls != "PLAIN"): err(f"{LOCK}:{k}: a code row is for {CLIENT} only and has class PLAIN"); continue
         want[(f, kind, txt)].append((k, cls))
     cls_of = {}   # (file, line) -> class of that item
     used_lock = set()
@@ -462,6 +481,7 @@ def main():
     for no, kind, txt in src[CLIENT]:
         cls = cls_of.get((CLIENT, no, kind, txt), "PLAIN")
         if kind == "str": scan_text(CLIENT, no, txt, [i for i in cls.split(",") if i.startswith("CL-")])
+        elif kind == "code": continue   # a code row is a hash, not prose
         else: cm.append((no, txt, not cl[no - 1].lstrip().startswith(("//", "/*", "*"))))
     cmap = {no: (txt, brk) for no, txt, brk in cm}
     scan(CLIENT, [(no, cmap.get(no, ("", False))[0], cmap.get(no, ("", False))[1]) for no in range(1, len(cl) + 1)])
@@ -497,6 +517,7 @@ def main():
     if errs:
         print("\n".join(errs[:300])); print(f"FAIL: {len(errs)} problem(s)"); sys.exit(1)
     n = sum(len(v) for v in src.values())
-    print(f"OK: BufferTranche prose lock, {n} locked lines ({len(lock)} rows), {len(table)} claims-table ids, {nflag} claim sentences backed, REQUIRED disclosures present")
+    ncode = sum(1 for _, k, _t in src[CLIENT] if k == "code")
+    print(f"OK: BufferTranche prose lock, {n} locked lines ({len(lock)} rows; {ncode} client code rows), {len(table)} claims-table ids, {nflag} claim sentences backed, REQUIRED disclosures present")
 
 main()
