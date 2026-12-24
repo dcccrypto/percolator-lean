@@ -5,7 +5,7 @@
  */
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { LauncherWorld, Launch } from "./launcherworld.js";
-import { ACTIVE, DEX_SIZE, MKT, key, TOKEN, MARKET_SIZE, RESOLVED, TOKEN_2022, U, WINDDOWN, alias, check, finish, le, packFunding, r, w, withKey } from "./world.js";
+import { ACTIVE, CORE_DIR, DEX_SIZE, MKT, key, TOKEN, MARKET_SIZE, RESOLVED, TOKEN_2022, U, WINDDOWN, alias, check, finish, le, packFunding, r, w, withKey } from "./world.js";
 import * as LC from "../../client/launcher.js";
 import { ADAPTER_SIZE } from "./relayworld.js";
 import { RELAY_CFG_SIZE } from "../../client/feedrelay.js";
@@ -216,6 +216,15 @@ for (const cls of [1, 0] as const) {
   W.post(A, P); const l = W.live(A, 1), M = l.market.publicKey; W.wait(601); W.must(W.windDownIx(M)); W.must(W.resolveIx(M)); W.refused("E.rent-only-to-the-creator", W.closeMarketIx(M, W.stranger.publicKey), [], null);
   const rent = W.get(M)!.lamports, had = W.get(l.creator.publicKey)!.lamports; W.must(W.closeMarketIx(M, l.creator.publicKey)); check("E.rent-back-to-the-creator", W.get(M) === null && W.get(l.creator.publicKey)!.lamports === had + rent);
   W.must(W.markShortIx(l)); check("X3.closed-market-stripped", W.rec(l).verified === 0); W.markets = W.markets.filter((k) => !k.equals(M));
+}
+{ // a launcher with a gate: Core's noop.so stands in for the gate program, so only the launcher's side is tested here
+  const gateProg = Keypair.generate().publicKey, gateCfg = Keypair.generate().publicKey, V = new LauncherWorld({ gateCfg }); V.program(gateProg, CORE_DIR, "noop.so"); V.set(gateCfg, Buffer.alloc(8), gateProg);
+  const F = V.feed(0xb7), l = V.prepare(V.plan(F, 1)), S = V.signers(l), permit = Keypair.generate().publicKey; V.set(permit, Buffer.alloc(8), gateProg);
+  const fake = Keypair.generate().publicKey; V.set(fake, Buffer.alloc(8), gateProg);
+  V.refused("GT.no-gate-accounts", V.launchIx(l), S, "NotEnoughAccountKeys"); V.refused("GT.other-gate-cfg", V.launchIx(l, { gate: { gateProg, gateCfg: fake, permit } }), S, E.gateMismatch);
+  V.refused("GT.other-gate-program", V.launchIx(l, { gate: { gateProg: V.relay, gateCfg, permit } }), S, E.gateMismatch);
+  const ix = V.launchIx(l, { gate: { gateProg, gateCfg, permit } }), sent = V.must(ix, S), msg = V.tx([ix], S).keys, call = sent.inner().find((x) => msg[x.programIdIndex()].equals(gateProg));
+  check("GT.gate-called-with-its-list", !!call && Buffer.from(call.data()).equals(Buffer.from([6])) && [...call.accounts()].map((i: number) => msg[i].toBase58()).join() === [gateCfg, permit, l.split, l.record.publicKey, l.market.publicKey].map((k) => k.toBase58()).join(), "op 6: cfg, permit, split PDA (signs), record, market");
 }
 check("Z.vault-holds-what-the-records-say", W.conserved()); check("Z.markets-stay-active", W.of(relayed!.market.publicKey, "status") === BigInt(ACTIVE));
 finish("launcher");

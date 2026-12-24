@@ -47,7 +47,7 @@ export const num = (b: Buffer, f: Field): bigint => (f.size === 1 ? BigInt(b[f.a
 export const key = (b: Buffer, f: Field): PublicKey => new PublicKey(b.subarray(f.at, f.at + 32));
 
 // ---- results ----
-export type Sent = { ok: boolean; code: number | string | null; logs: string[]; cu: bigint; bytes: number };
+export type Sent = { ok: boolean; code: number | string | null; logs: string[]; cu: bigint; bytes: number; inner: () => any[] };
 /** the numbers of the `log64` lines */
 export const events = (logs: string[]): bigint[][] => logs.filter((l) => /^Program log: 0x[0-9a-f]+(, 0x[0-9a-f]+){4}$/.test(l)).map((l) => l.slice(13).split(", ").map((h) => BigInt(h)));
 
@@ -119,12 +119,12 @@ export class World {
     t.sign(...all);
     const messageBytes = new Uint8Array(t.serializeMessage()), signatures: Record<string, Uint8Array> = {};
     for (const s of t.signatures) signatures[s.publicKey.toBase58()] = new Uint8Array(s.signature!);
-    return { tx: { messageBytes, signatures } as any, bytes: messageBytes.length + 1 + 64 * t.signatures.length };
+    return { tx: { messageBytes, signatures } as any, keys: t.compileMessage().accountKeys, bytes: messageBytes.length + 1 + 64 * t.signatures.length };
   }
   private read(res: any, bytes: number): Sent {
     if (bytes > 1232) throw new Error(`${bytes} bytes: Solana takes no such transaction`);
     const failed = res instanceof FailedTransactionMetadata, meta = typeof res.meta === "function" ? res.meta() : res;
-    return { ok: !failed, code: failed ? errorOf(res) : null, logs: meta.logs(), cu: meta.computeUnitsConsumed(), bytes };
+    return { ok: !failed, code: failed ? errorOf(res) : null, logs: meta.logs(), cu: meta.computeUnitsConsumed(), bytes, inner: () => meta.innerInstructions().flat().map((x: any) => x.instruction()) };
   }
   send(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent { const t = this.tx([ixs].flat(), signers); return this.read(this.svm.sendTransaction(t.tx), t.bytes); }
   must(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent {

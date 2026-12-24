@@ -7,16 +7,16 @@ import { deriveRelayPda, RELAY_CFG_SIZE } from "../../client/feedrelay.js";
 
 export const TERMS: LC.LaunchParams = { imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 100n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 600n, minMm: 1000n, fundingCfg: 0n };
 export type Launch = { market: Keypair; record: Keypair; oracleCfg: Keypair; creator: Keypair; cls: 0 | 1; split: PublicKey; pool: PublicKey; auth: PublicKey; src: Source; idx: number; quote?: { src: Source; idx: number }; terms: LC.LaunchParams };
-type InitOpts = Partial<{ protocolBps: bigint; bufferBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedRelay: PublicKey | undefined; authority: PublicKey; insuranceModule: PublicKey }>;
+type InitOpts = Partial<{ protocolBps: bigint; bufferBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedRelay: PublicKey | undefined; authority: PublicKey; insuranceModule: PublicKey; gateCfg: PublicKey }>;
 
 export class LauncherWorld extends RelayWorld {
   owner_ = Keypair.generate(); lcfg = Keypair.generate(); registry = Keypair.generate(); regIdx = new Map<string, number>();
   readonly bps = { protocol: 3000n, buffer: 2000n }; readonly pool = { cooldown: 100n, delay: 50n };
-  constructor(o: { init?: boolean } = {}) {
+  constructor(o: { init?: boolean; gateCfg?: PublicKey } = {}) {
     super(); this.lamports(this.owner_.publicKey, 10_000_000_000);
     if (o.init === false) return;
     this.set(this.lcfg.publicKey, Buffer.alloc(LC.LAUNCHER_CFG_SIZE), this.launcher); this.set(this.registry.publicKey, Buffer.alloc(LC.FEED_REGISTRY_SIZE), this.launcher);
-    this.must(this.initIx(), [this.lcfg, this.registry, this.admin]);
+    this.must(this.initIx(o.gateCfg ? { gateCfg: o.gateCfg } : {}), [this.lcfg, this.registry, this.admin]);
   }
   initIx(o: InitOpts = {}, cfg = this.lcfg.publicKey, registry = this.registry.publicKey) {
     return LC.initLauncher(this.launcher, { cfg, registry, percolator: this.core, dex: this.dex, protocolOwner: this.owner_.publicKey, insuranceModule: this.insurance, oracleAdapter: this.adapter, protocolBps: this.bps.protocol, bufferBps: this.bps.buffer,
