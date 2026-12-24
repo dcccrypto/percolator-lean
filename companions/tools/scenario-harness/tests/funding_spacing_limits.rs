@@ -70,11 +70,12 @@ fn adapter_noisy_feed_pays_in_full() {
     });
 }
 
-/// Limit 6. A relay market whose source moves faster than the per-update limit: the price takes the whole limit and nothing is left for funding.
+/// Limit 6. A relay market whose source jumps further than the largest step (100 bps, 50 in the slot after an update): that update pays no funding.
+/// Below that size, crank timing changes nothing (until the relay counted K units, 6 bp jumps cranked every slot paid 0).
 #[test]
 fn limit_relay_fast_source() {
     run("limit-relay-fast-source", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
-        for (jump, every, want) in [(0u64, 1u64, 720u64), (0, 30, 712), (6, 1, 0), (6, 30, 720)] {
+        for (jump, every, want) in [(0u64, 1u64, 7_249_860u64), (0, 30, 7_249_980), (6, 1, 7_251_300), (45, 1, 7_264_800), (55, 1, 3_642_300), (98, 30, 7_285_500), (105, 30, 3_661_230)] {
             let mp = MarketParams { init_price: SOL, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, ..Default::default() };
             let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
             let m = fr.market;
@@ -82,15 +83,15 @@ fn limit_relay_fast_source() {
             sc.w.deposit(a, 50_000).unwrap();
             sc.w.deposit(b, 50_000).unwrap();
             sc.w.trade(m, a, b, TRADE_OPEN, POS_SCALE).unwrap();
-            let c0 = fr.cfg_state(&sc.w).cum_fund_e6;
+            let c0 = fr.cfg_state(&sc.w).cum_fund_k;
             for i in 1..=SLOTS / every {
                 sc.w.warp(every);
                 let f = if i % 2 == 1 { SOL + SOL * jump / 10_000 } else { SOL };
                 fr.set_feed_price(&mut sc.w, f, f / 2_500);
                 fr.crank(&mut sc.w).unwrap();
             }
-            let got = fr.cfg_state(&sc.w).cum_fund_e6 - c0;
-            println!("[limit 6] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 725 units");
+            let got = fr.cfg_state(&sc.w).cum_fund_k - c0;
+            println!("[limit 6] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 7,250,000 K");
             sc.expect_eq(&format!("jump {jump} bp, every {every}"), got, want);
         }
     });
