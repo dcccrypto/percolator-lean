@@ -189,7 +189,7 @@ with shares of 0.001 to 1 USDC. The quote for deposits counts the vault's roundi
 **TESTED** (certified ELFs of the devnet track, LiteSVM)
 - `earn_direct_attacks.rs` (48): the tables above. On v9, v10, v11 and the three refused builds of this program the named checks and no others fail; on EarnDirect all hold.
 - `earn_direct_guards.rs` (6): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
-  eighteen rules: 224 of 256 mutants are noticed by a named test; the other 32 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
+  twenty rules: 226 of 258 mutants are noticed by a named test; the other 32 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
   That run was made by hand on this source. CI does not repeat it: it checks that the table belongs to the current source and that every test it names exists, and runs the tests.
 - `earn_direct_core.rs` (11): the limits; the split of gains and losses by hand; the same amounts asked by a ticket and by a direct holder, with
   positions up to the vault's limit and prices moved; a vault with a lockup and a stranger who deposits in the last slot of every window; the
