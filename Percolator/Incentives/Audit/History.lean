@@ -52,8 +52,10 @@ def PoolsKept : Prop := ∀ (dep : Deployment) (c c' : Chain) (history : List Tx
 
 def configAt (c : Chain) (k : Pubkey) : IncentiveConfig := IncentiveConfig.readBytes (c.acctOrEmpty k).data
 
-/-- The weights held back for the targets of a distributor, each the larger of the weight in force and the weight that
-waits, together stay within the config's reserve, and the reserve within the whole. -/
+/-- The weights held back for the targets of a distributor together stay within the config's reserve, and the reserve
+within the whole. A target holds back the weight that its record has as in force, or the waiting weight if that is
+larger. After a cut has taken force the record still has the old weight until the next weight is applied to the
+target, so that much stays held back. -/
 def WeightsWithinWhole : Prop := ∀ (dep : Deployment) (c : Chain) (cfg : Pubkey) (targets : List Pubkey),
   Reached entry dep c → targets.Nodup → IsRecord (c.acctOrEmpty cfg) dep.progId IncentiveConfig.size CONFIG →
   (∀ k ∈ targets, IsRecord (c.acctOrEmpty k) dep.progId IncentiveTarget.size TARGET ∧
