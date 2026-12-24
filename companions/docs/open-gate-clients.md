@@ -1,7 +1,7 @@
 # The open gate: what clients and keepers must do
 
 **Accounts.** Every order through the pool that is not a close of what was opened with the pool needs `FeedCheck` right before `Trade`, in the same
-transaction: 72 bytes and 1,249 compute units more (587 to 659 bytes, 12,264 to 13,513 units; `e2e/rw/opengate.ts`, section `ticket`).
+transaction: 72 bytes and 1,267 compute units more (587 to 659 bytes, 12,339 to 13,606 units; `e2e/rw/opengate.ts`, section `ticket`).
 - `relayCfg`: the market's relay cfg, `oracleCfg` of the launch record.
 - `feed`: `parseRelayCfg(relayCfg).sourceAccount`.
 `client/risk-exit.ts`: pass both as `feedProof` in the pool's keys. `buildTrade` throws without it for an order that can open. `buildExit` adds the check only
