@@ -395,20 +395,31 @@ theorem whole_receiver (oi raw f : Nat) (ho : 0 < oi) (hr : 0 < raw) :
   have h3 := Nat.div_add_mod (oi * f / raw * raw + oi - 1) oi
   have h4 := Nat.mod_lt (oi * f / raw * raw + oi - 1) ho
   omega
-/-- The amount `f`, cut to a whole number of K units per raw unit on the receiving side `(oiR, rR)` and then on the paying side `(oiP, rP)`. -/
+/-- The amount `f`, cut to a whole number of K units per raw unit on the paying side `(oiP, rP)`, then to the least that gives the receiving side
+    `(oiR, rR)` the same whole number of K units per raw unit. -/
 def wholeNat (f oiP rP oiR rR : Nat) : Nat :=
-  let got := if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR
-  if rP ≤ oiP ∨ oiP = 0 then got else oiP * got / rP * rP / oiP
+  let pay := if rP ≤ oiP ∨ oiP = 0 then f else oiP * f / rP * rP / oiP
+  if rR ≤ oiR ∨ oiR = 0 then pay else (oiR * pay / rR * rR + oiR - 1) / oiR
+private theorem second_cut_le (pay oiR rR : Nat) : (if rR ≤ oiR ∨ oiR = 0 then pay else (oiR * pay / rR * rR + oiR - 1) / oiR) ≤ pay := by
+  split
+  · exact Nat.le_refl _
+  · exact (whole_receiver oiR rR pay (by omega) (by omega)).1
 theorem wholeNat_le (f oiP rP oiR rR : Nat) : wholeNat f oiP rP oiR rR ≤ f := by
   unfold wholeNat
-  have hg : (if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR) ≤ f := by
-    split
-    · exact Nat.le_refl _
-    · exact (whole_receiver oiR rR f (by omega) (by omega)).1
-  dsimp only
+  refine Nat.le_trans (second_cut_le ..) ?_
   split
-  · exact hg
-  · exact Nat.le_trans (whole_payer oiP rP _).1 hg
+  · exact Nat.le_refl _
+  · exact (whole_payer oiP rP f).1
+/-- **Nothing is charged that gives the receiver nothing.** An amount above 0 gives a receiver cut by a bankruptcy at least one K unit per raw unit. -/
+theorem wholeNat_reaches (f oiP rP oiR rR : Nat) (ho : 0 < oiR) (hr : oiR < rR) (h : wholeNat f oiP rP oiR rR ≠ 0) :
+    1 ≤ oiR * wholeNat f oiP rP oiR rR / rR := by
+  unfold wholeNat at h ⊢
+  dsimp only at h ⊢
+  rw [ite_eq_right (by omega : ¬ (rR ≤ oiR ∨ oiR = 0))] at h ⊢
+  rw [(whole_receiver oiR rR _ ho (by omega)).2]
+  refine Nat.one_le_iff_ne_zero.mpr fun h0 => h ?_
+  rw [h0, Nat.zero_mul, Nat.zero_add]
+  exact Nat.div_eq_of_lt (by omega)
 /-- What an amount `A ≤ p * raw` costs beside a price move `x` of the same update: at most `p` K units per raw unit, whichever way the price goes. -/
 theorem costs_at_most (A p raw : Nat) (hr : 0 < raw) (h : A ≤ p * raw) (x : Nat) :
     (x + A + raw - 1) / raw ≤ (x + raw - 1) / raw + p ∧ (A ≤ x → x / raw ≤ (x - A) / raw + p) ∧ (x ≤ A → x / raw + (A - x + raw - 1) / raw ≤ p) := by
@@ -420,19 +431,18 @@ theorem costs_at_most (A p raw : Nat) (hr : 0 < raw) (h : A ≤ p * raw) (x : Na
   · have h1 := Nat.div_mul_le_self x raw
     rw [Nat.add_comm, ← Nat.add_mul_div_right _ _ hr, ← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul hr, Nat.succ_mul]
     omega
-/-- **No side pays Core's rounding.** A payer cut by a bankruptcy pays, per raw unit and on top of a price move `x` (loss, gain larger than the
+/-- **No side pays more than the funding due.** A payer cut by a bankruptcy pays, per raw unit and on top of a price move `x` (loss, gain larger than the
     funding, gain smaller than it) of the same update, at most `p` K units, and `p` over all its raw units is at most the funding of its open interest. -/
 theorem wholeNat_payer (f oiP rP oiR rR : Nat) (ho : 0 < oiP) (hr : oiP < rP) :
     ∃ p, p * rP ≤ oiP * f ∧
       ∀ x, (x + oiP * wholeNat f oiP rP oiR rR + rP - 1) / rP ≤ (x + rP - 1) / rP + p ∧
         (oiP * wholeNat f oiP rP oiR rR ≤ x → x / rP ≤ (x - oiP * wholeNat f oiP rP oiR rR) / rP + p) ∧
         (x ≤ oiP * wholeNat f oiP rP oiR rR → x / rP + (oiP * wholeNat f oiP rP oiR rR - x + rP - 1) / rP ≤ p) := by
-  have hg := wholeNat_le f 0 0 oiR rR
-  unfold wholeNat at hg ⊢
-  simp only [Nat.le_refl, true_or, ↓reduceIte] at hg
+  obtain ⟨_, h2, h3⟩ := whole_payer oiP rP f
+  refine ⟨_, h2, costs_at_most _ _ _ (by omega) (Nat.le_trans (Nat.mul_le_mul_left _ ?_) h3)⟩
+  unfold wholeNat
   rw [ite_eq_right (by omega : ¬ (rP ≤ oiP ∨ oiP = 0))]
-  obtain ⟨_, h2, h3⟩ := whole_payer oiP rP (if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR)
-  exact ⟨_, Nat.le_trans h2 (Nat.mul_le_mul_left _ hg), costs_at_most _ _ _ (by omega) h3⟩
+  exact second_cut_le ..
 private theorem room_next {s t : SvmState} {n : Nat} (hr : MathSpecs.StackRoom s (n + 8)) (h : t.stackSp = s.stackSp ∨ t.stackSp = s.stackSp - 8) :
     MathSpecs.StackRoom t n := by
   obtain ⟨h1, h2⟩ := hr
@@ -451,25 +461,25 @@ private theorem skip_iff (r o : UInt64) : (decide (r ≤ o) || o == 0) = true �
   exact Iff.rfl
 private theorem sides_ok {f oiP rP oiR rR r : UInt64} {s t : SvmState} (room : MathSpecs.StackRoom s 32)
     (h : (do
-      let got ← if rR <= oiR || oiR == 0 then pure f else Math.mulDiv64Ceil (← Math.mulDiv64 oiR f rR) rR oiR
-      if rP <= oiP || oiP == 0 then return got else Math.mulDiv64 (← Math.mulDiv64 oiP got rP) rP oiP : SolanaM UInt64) s = .ok r t) :
+      let pay ← if rP <= oiP || oiP == 0 then pure f else Math.mulDiv64 (← Math.mulDiv64 oiP f rP) rP oiP
+      if rR <= oiR || oiR == 0 then return pay else Math.mulDiv64Ceil (← Math.mulDiv64 oiR pay rR) rR oiR : SolanaM UInt64) s = .ok r t) :
     r.toNat = wholeNat f.toNat oiP.toNat rP.toNat oiR.toNat rR.toNat := by
-  obtain ⟨got, s1, hg, h2⟩ : ∃ got s1, (got.toNat = (if rR.toNat ≤ oiR.toNat ∨ oiR.toNat = 0 then f.toNat
-      else (oiR.toNat * f.toNat / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat) ∧ MathSpecs.StackRoom s1 16) ∧
-      (if (decide (rP ≤ oiP) || oiP == 0) = true then pure got
-        else Math.mulDiv64 oiP got rP >>= fun q => Math.mulDiv64 q rP oiP : SolanaM UInt64) s1 = .ok r t := by
+  obtain ⟨pay, s1, hg, h2⟩ : ∃ pay s1, (pay.toNat = (if rP.toNat ≤ oiP.toNat ∨ oiP.toNat = 0 then f.toNat
+      else oiP.toNat * f.toNat / rP.toNat * rP.toNat / oiP.toNat) ∧ MathSpecs.StackRoom s1 16) ∧
+      (if (decide (rR ≤ oiR) || oiR == 0) = true then pure pay
+        else Math.mulDiv64 oiR pay rR >>= fun q => Math.mulDiv64Ceil q rR oiR : SolanaM UInt64) s1 = .ok r t := by
     dsimp only at h
     split at h
     · rename_i hc
-      obtain ⟨got, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨pay, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
       obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h1
       refine ⟨_, _, ⟨?_, room.mono (by decide)⟩, h2⟩
       rw [ite_eq_left ((skip_iff ..).mp hc)]
     · rename_i hc
       obtain ⟨q, s2, h3, h⟩ := (bind_ok_iff ..).mp h
-      obtain ⟨got, s1, h4, h2⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨pay, s1, h4, h2⟩ := (bind_ok_iff ..).mp h
       obtain ⟨hq, r2⟩ := floor_step (n := 24) room h3
-      obtain ⟨hc2, r3⟩ := ceil_step (n := 16) r2 h4
+      obtain ⟨hc2, r3⟩ := floor_step (n := 16) r2 h4
       refine ⟨_, _, ⟨?_, r3⟩, h2⟩
       rw [ite_eq_right (fun x => hc ((skip_iff ..).mpr x)), hc2, hq]
   obtain ⟨hg, r1⟩ := hg
@@ -483,7 +493,7 @@ private theorem sides_ok {f oiP rP oiR rR r : UInt64} {s t : SvmState} (room : M
   · rename_i hc
     obtain ⟨q, s2, h3, h4⟩ := (bind_ok_iff ..).mp h2
     obtain ⟨hq, r2⟩ := floor_step (n := 8) r1 h3
-    obtain ⟨hc2, _⟩ := floor_step (n := 0) r2 h4
+    obtain ⟨hc2, _⟩ := ceil_step (n := 0) r2 h4
     rw [ite_eq_right (fun x => hc ((skip_iff ..).mpr x)), hc2, hq]
 /-- `wholeFunding` computes `wholeNat`: longs pay at sign 0, shorts at any other. -/
 theorem wholeFunding_ok {sign : UInt8} {f oiL oiS rL rS r : UInt64} {s t : SvmState} (room : MathSpecs.StackRoom s 32)
