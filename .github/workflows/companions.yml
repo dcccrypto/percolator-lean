@@ -94,7 +94,7 @@ jobs:
             src/percolator-lean-a653dcf/build
           key: rwcore-81cc0621-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
-      - name: Build, certify, compare with the deployed file
+      - name: Build and certify
         working-directory: companions
         env:
           M: ${{ matrix.program }}
@@ -106,13 +106,20 @@ jobs:
           LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build "Companions.$M" "Companions.$M.entrypoint" -o "build/$so" --certify | tee certify.log
           for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; exit 1; }; done
           sha256sum "build/$so"; ls -l "build/$so"
-          [ "$(grep -c "  $so\$" ci/rw-elfs.sha256)" = 1 ] || { echo "FAIL: ci/rw-elfs.sha256 has no single line for $so"; exit 1; }
-          cd build; grep "  $so\$" ../ci/rw-elfs.sha256 | sha256sum -c -
+      # uploaded before the comparison, so that a file that differs can be looked at and the suites still say how the source behaves
       - uses: actions/upload-artifact@v4
         with:
           name: elf-${{ matrix.program }}
           path: companions/build/*.so
           if-no-files-found: error
+      - name: Compare with the file we deploy
+        working-directory: companions
+        env:
+          M: ${{ matrix.program }}
+        run: |
+          so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so
+          [ "$(grep -c "  $so\$" ci/rw-elfs.sha256)" = 1 ] || { echo "FAIL: ci/rw-elfs.sha256 has no single line for $so"; exit 1; }
+          cd build; grep "  $so\$" ../ci/rw-elfs.sha256 | sha256sum -c -
 
   proofs:
     needs: core
@@ -175,8 +182,9 @@ jobs:
       - name: Client unit suites (no chain)
         working-directory: companions/e2e
         run: |
-          R=0; n=0
-          for f in btranche-client-unit btranche-render-unit custody-client{5,6}-unit custody-client7-{cov,misc,read,sale-a,sale-b,verify}-unit \
+          R=0; n=0; bt="btranche-client-unit btranche-render-unit"
+          [ -f run-rw.sh ] || { bt=; echo "::warning::BufferTranche is not ported in this tree: its client units are not run"; }
+          for f in $bt custody-client{5,6}-unit custody-client7-{cov,misc,read,sale-a,sale-b,verify}-unit \
                    launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit; do
             echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log; n=$((n+1))
           done; echo "$n suites"; exit $R
@@ -186,6 +194,7 @@ jobs:
 
   suites:
     needs: [core, build]
+    if: ${{ !cancelled() && needs.core.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -232,7 +241,7 @@ jobs:
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:
     needs: [core, build]
-    if: ${{ needs.core.outputs.custody == 'true' }}
+    if: ${{ !cancelled() && needs.core.result == 'success' && needs.core.outputs.custody == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
