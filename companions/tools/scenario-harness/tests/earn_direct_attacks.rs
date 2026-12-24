@@ -765,6 +765,17 @@ fn unfunded_records(sc: &mut Scenario, elf: &str) {
     ixs.push(it);
     let r = sc.w.send_raw(&ixs, &[&cfg, &dk, &vk, &admin]);
     sc.expect("dex: Core refuses", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
+    // the market maker's context: bound to the vault once, it could come back with more markets than the 16 accounts of an exit can carry
+    let ck = Keypair::new();
+    let quote_init = |w: &World, ctx: Address| Instruction { program_id: progs.2, accounts: vec![AccountMeta::new(ctx, true), ro(pk), ro(core), ro(w.mint), ro(w.vault), ro(dv)], data: vec![0; 64] };
+    let mut ixs = ghost(&mut sc.w, ck.pubkey(), progs.2, 1856);
+    ixs.push(quote_init(&sc.w, ck.pubkey()));
+    let r = sc.w.send_raw(&ixs, &[&ck]);
+    sc.expect("matcher context: the matcher refuses", matches!(&r, Err(f) if unfunded(f, 2)), why(&r));
+    sc.w.alloc_at(ck.pubkey(), &progs.2, 1856);
+    let ix = quote_init(&sc.w, ck.pubkey());
+    let r = sc.w.send_raw(&[ix], &[&ck]);
+    sc.expect("and only for that: with lamports the same call gets past the check", matches!(&r, Err(f) if !f.text.contains("AccountNotRentExempt")), why(&r));
     // a ticket: the shares would be gone with it
     let d = DirectStack::try_make(&mut sc.w, progs, p(), 0, 0, &[m], |_, _| {}).unwrap();
     let jane = d.holder(&mut sc.w, "jane", 5_000);

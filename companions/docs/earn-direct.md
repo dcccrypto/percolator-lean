@@ -73,6 +73,9 @@ gets there by plain compounding; to compute the power on chain would add code to
 | junior, cover left | the same | the same |
 | junior, cover short | `juniorNotice`, then at most `depositWindow + lockup` slots | the same |
 
+Whether the cover is left counts when the exit is sent, not when it is asked for: other juniors who leave first, a loss, or a high of the vault that somebody shares out with `Sync`
+can use it up meanwhile. So a junior should count on the last row.
+
 **The vault's own rules** bind a ticket exactly as they bind a direct holder who takes out as much in the same slot (`direct_same`): initial margin at most 20% of
 the equity left (510), Core's margin (107), fresh prices. The vault's AMM opens positions only up to 10% of its equity, so right after an opening and at the same
 price half of the capital can leave (`half_can_leave`). Whoever leaves first uses that room, tranche or not. **So a stranger can hold exits back here**: with
@@ -111,7 +114,7 @@ kept as test data in `elfs/earn_direct_b1.so`).
 
 | attack | loss on `dfe1cf48` | closed by |
 |---|---|---|
-| s1 a config without lamports (upstream #392): in one transaction a tranche over a vault of a worthless token, a deposit of it and a ticket. The runtime drops the config, the ticket stays. The same config address then makes a tranche of real money, and the old ticket is good for it | 899.999999 of a senior's 1,000 USDC to somebody who paid nothing | `requireFunded`: config, receipt and ticket hold lamports when they are written. The dex, the vault and its portfolio are refused by Core and the vault program |
+| s1 a config without lamports (upstream #392): in one transaction a tranche over a vault of a worthless token, a deposit of it and a ticket. The runtime drops the config, the ticket stays. The same config address then makes a tranche of real money, and the old ticket is good for it | 899.999999 of a senior's 1,000 USDC to somebody who paid nothing | `requireFunded`: config, receipt and ticket hold lamports when they are written. The dex, the vault, its portfolio and the market maker's context are refused by Core, the vault program and the matcher |
 | s2 a deposit of the maker's own with the receipt's key before anybody is in, `Sync`, out again: the high-water mark stays | the seniors' whole part of every gain until the tranche is worth more than that deposit (30 of 30 USDC) | `Sync` only takes a receipt whose owner is the tranche's PDA (1003); a deposit and an exit are refused by the vault in that case |
 
 ## Found by the council (earn-direct-1224-r1), before any deployment
@@ -184,7 +187,8 @@ random runs. The amounts of the other limits are in the doc and in `m8`, `m9`; `
 - Loads, stores, account checks and CPIs in the handlers are linked to the model by reading and by the tests, not by a theorem.
 - The vault and Core do what their own certified code says; the vault's formulas in the model were read from its source.
 - Whoever offers tranches picks the vault. Making vaults and tranches is open to anybody, and a vault with a bad matcher (or one whose program its maker can change)
-  loses money for all its holders. 1120 makes sure the matcher is known before the first deposit; whether it is a good one is for the app's list.
+  loses money for all its holders; it can also open positions in more than two markets, and then no exit of a tranche fits (1018), while a direct holder's still does. The vault program takes
+  any matcher program its maker names. 1120 makes sure the matcher is known before the first deposit; whether it is a good one is for the app's list.
 
 **Known limits**
 - A leaver gives up their part of profit the vault has not been paid yet; it stays with those who stay. A direct holder does the same.

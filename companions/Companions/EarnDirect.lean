@@ -159,7 +159,7 @@ def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
 /-- The runtime drops an account that holds no lamports when the transaction ends. A config that vanishes can be made again at the same address,
-    and tickets of the first one would be good for the second one's money. The dex, the vault and its portfolio are checked by the programs that
+    and tickets of the first one would be good for the second one's money. The dex, the vault, its portfolio and matcher context are checked by the programs that
     make them, the share mints by the token program. -/
 def requireFunded (acc : AccountView) : SolanaM Unit := do
   SolanaM.require ((← AccountView.lamports acc) != 0) Err.accountNotRentExempt
