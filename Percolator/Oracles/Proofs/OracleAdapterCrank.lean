@@ -961,12 +961,12 @@ private theorem mulDiv64Ceil_state {a b d q : UInt64} {s t : SvmState} (h : Lean
 theorem oa_wholeFunding_ok_facts {sign : UInt8} {f oiL oiS rL rS r : UInt64} {s t : SvmState} (hsp : 8 ≤ s.stackSp.toNat)
     (h : wholeFunding sign f oiL oiS rL rS s = .ok r t) :
     t = s ∧ r.toNat ≤ f.toNat ∧ r.toNat = Percolator.Oracles.Audit.fundingSent sign f oiL oiS rL rS := by
-  have pay : ∀ {oi raw g q : UInt64} {u v : SvmState},
+  have recv : ∀ {oi raw g q : UInt64} {v : SvmState},
       (if (decide (raw ≤ oi) || oi == 0) = true then Pure.pure g
-        else LeanSVM.Math.mulDiv64 oi g raw >>= fun p => LeanSVM.Math.mulDiv64 p raw oi : SolanaM UInt64) u = .ok q v →
-      v = u ∧ q.toNat ≤ g.toNat ∧
-        q.toNat = if raw ≤ oi ∨ oi = 0 then g.toNat else oi.toNat * g.toNat / raw.toNat * raw.toNat / oi.toNat := by
-    intro oi raw g q u v h
+        else LeanSVM.Math.mulDiv64 oi g raw >>= fun p => LeanSVM.Math.mulDiv64Ceil p raw oi : SolanaM UInt64) s = .ok q v →
+      v = s ∧ q.toNat ≤ g.toNat ∧
+        q.toNat = if raw ≤ oi ∨ oi = 0 then g.toNat else (oi.toNat * g.toNat / raw.toNat * raw.toNat + oi.toNat - 1) / oi.toNat := by
+    intro oi raw g q v h
     have hc : ((decide (raw ≤ oi) || oi == 0) = true) ↔ (raw ≤ oi ∨ oi = 0) := by simp
     split at h
     · rename_i h0
@@ -975,38 +975,36 @@ theorem oa_wholeFunding_ok_facts {sign : UInt8} {f oiL oiS rL rS r : UInt64} {s 
     · rename_i h0
       obtain ⟨p, u1, h1, h2⟩ := step_bind h
       obtain ⟨_, hp, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h1
-      obtain ⟨_, hq, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h2
-      exact ⟨rfl, hq ▸ hp ▸ Nat.div_le_of_le_mul (Nat.div_mul_le_self ..), by rw [if_neg (mt hc.mpr h0), hq, hp]⟩
+      have hst := mulDiv64Ceil_state h2
+      obtain ⟨ho, hq, _⟩ := LeanSVM.Math.mulDiv64Ceil_ok_spec _ _ _ _ _ _ hsp h2
+      refine ⟨hst, ?_, by rw [if_neg (mt hc.mpr h0), hq, hp]⟩
+      have h4 : oi.toNat * g.toNat / raw.toNat * raw.toNat ≤ oi.toNat * g.toNat := Nat.div_mul_le_self ..
+      rw [hq, hp, ← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul ho, Nat.succ_mul, Nat.mul_comm g.toNat]
+      omega
   have sides : ∀ {oiP rP oiR rR : UInt64},
-      (do let got ← if rR <= oiR || oiR == 0 then pure f else LeanSVM.Math.mulDiv64Ceil (← LeanSVM.Math.mulDiv64 oiR f rR) rR oiR
-          if rP <= oiP || oiP == 0 then return got else LeanSVM.Math.mulDiv64 (← LeanSVM.Math.mulDiv64 oiP got rP) rP oiP : SolanaM UInt64) s = .ok r t →
+      (do let paid ← if rP <= oiP || oiP == 0 then pure f else LeanSVM.Math.mulDiv64 (← LeanSVM.Math.mulDiv64 oiP f rP) rP oiP
+          if rR <= oiR || oiR == 0 then return paid else LeanSVM.Math.mulDiv64Ceil (← LeanSVM.Math.mulDiv64 oiR paid rR) rR oiR : SolanaM UInt64) s = .ok r t →
       t = s ∧ r.toNat ≤ f.toNat ∧
-        r.toNat = (let got := if rR ≤ oiR ∨ oiR = 0 then f.toNat
-            else (oiR.toNat * f.toNat / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat
-          if rP ≤ oiP ∨ oiP = 0 then got else oiP.toNat * got / rP.toNat * rP.toNat / oiP.toNat) := by
+        r.toNat = (let paid := if rP ≤ oiP ∨ oiP = 0 then f.toNat else oiP.toNat * f.toNat / rP.toNat * rP.toNat / oiP.toNat
+          if rR ≤ oiR ∨ oiR = 0 then paid else (oiR.toNat * paid / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat) := by
     intro oiP rP oiR rR h
-    have hc : ((decide (rR ≤ oiR) || oiR == 0) = true) ↔ (rR ≤ oiR ∨ oiR = 0) := by simp
+    have hc : ((decide (rP ≤ oiP) || oiP == 0) = true) ↔ (rP ≤ oiP ∨ oiP = 0) := by simp
     dsimp only at h ⊢
     split at h
     · rename_i h0
       obtain ⟨g, u1, h1, h2⟩ := step_bind h
       cases h1
       rw [if_pos (hc.mp h0)]
-      exact pay h2
+      exact recv h2
     · rename_i h0
       obtain ⟨m, u1, h1, h6⟩ := step_bind h
       clear h
-      obtain ⟨hr, hm, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h1
+      obtain ⟨_, hm, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h1
       obtain ⟨g, u2, h2, h3⟩ := step_bind h6
-      have hst := mulDiv64Ceil_state h2
-      obtain ⟨ho, hg, _⟩ := LeanSVM.Math.mulDiv64Ceil_ok_spec _ _ _ _ _ _ hsp h2
-      subst hst
-      obtain ⟨hv, hle, hEq⟩ := pay h3
+      obtain ⟨_, hg, rfl⟩ := (LeanSVM.Math.mulDiv64_ok_iff ..).mp h2
+      obtain ⟨hv, hle, hEq⟩ := recv h3
       rw [if_neg (mt hc.mpr h0), ← hm, ← hg]
-      refine ⟨hv, Nat.le_trans hle ?_, hEq⟩
-      have h4 : oiR.toNat * f.toNat / rR.toNat * rR.toNat ≤ oiR.toNat * f.toNat := Nat.div_mul_le_self ..
-      rw [hg, hm, ← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul ho, Nat.succ_mul, Nat.mul_comm f.toNat]
-      omega
+      exact ⟨hv, Nat.le_trans hle (hg ▸ hm ▸ Nat.div_le_of_le_mul (Nat.div_mul_le_self ..)), hEq⟩
   unfold wholeFunding at h
   split at h
   · rename_i h0

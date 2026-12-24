@@ -11071,7 +11071,8 @@ pub fn test_412c_funding_edges(elf: &[u8], oracle_adapter_elf: &[u8]) {
 }
 
 /// A side cut by a bankruptcy has more raw basis than open interest, and Core rounds its charge up per raw unit. Cranked every slot at a flat price that was
-/// 8 times the cap at $0.0177 (1/10 left) and 64 times at $0.0225 (1/100 left). Now no side pays more than its cap, and what it pays the other side gets.
+/// 8 times the cap at $0.0177 (1/10 left) and 64 times at $0.0225 (1/100 left). Now no side pays more than its cap, no update charges one side and gives the
+/// other nothing, and what stays in the vault is bounded.
 pub fn test_412d_a_reduced_side_pays_no_rounding(elf: &[u8], oracle_adapter_elf: &[u8]) {
     let (oi, slots) = (1_000 * POS_SCALE, 900u64);
     // (price, raw * 10 / oi of the payer and of the receiver, longs pay, a crank every .. slots, least share of the cap in percent)
@@ -11081,6 +11082,8 @@ pub fn test_412d_a_reduced_side_pays_no_rounding(elf: &[u8], oracle_adapter_elf:
         (58_000_000, 100, 10, true, 1, 99), (58_000_000, 10, 100, false, 1, 99), (58_000_000, 10_000, 10, true, 1, 74), (58_000_000, 10_000, 10, true, 30, 99),
         // raw / oi not a whole number, and both sides cut
         (886_401, 33, 10, true, 1, 95), (886_401, 33, 10, false, 1, 95), (886_401, 10, 33, true, 1, 95), (886_401, 10, 33, false, 1, 95), (58_000_000, 33, 47, true, 1, 99), (58_000_000, 47, 33, false, 1, 99),
+        // both cut, 6 K units due an update: cut in the other order the longs paid 3.8 and the shorts got nothing
+        (95_000, 19, 33, true, 1, 80), (95_000, 33, 19, false, 1, 45), (95_000, 19, 33, true, 30, 95),
     ] {
         let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, 100, 9_000, oi);
         let adp = crank.accounts[0].pubkey;
@@ -11100,7 +11103,10 @@ pub fn test_412d_a_reduced_side_pays_no_rounding(elf: &[u8], oracle_adapter_elf:
         for _ in 0..slots / every {
             e.advance_slot(every);
             feed_405(&mut e, &feed, price);
+            let a = k(&e);
             send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+            let b = k(&e);
+            assert_eq!(a[0] == b[0], a[1] == b[1], "one update charges a side and gives the other nothing: K {a:?} -> {b:?}");
         }
         let k1 = k(&e);
         let (long, short) = ((k1[0] - k0[0]) * cut_l as i128, (k1[1] - k0[1]) * cut_s as i128); // per 10 units of open interest
@@ -11108,8 +11114,8 @@ pub fn test_412d_a_reduced_side_pays_no_rounding(elf: &[u8], oracle_adapter_elf:
         let cap = price as i128 * 5_000 * slots as i128 / 7_200_000;
         println!("       [t412d] price {price:>9}, raw/OI x10: payer {cut_p}, receiver {cut_r}, longs pay {longs_pay}, every {every:>2}: pays {paid}, other side gets {got}, cap {cap}");
         assert!(paid <= cap, "a side pays {paid}, its cap is {cap} (K / 10)");
-        // the other side gets it, up to one K unit an update (one per raw unit where both sides are cut)
-        let unit = 10 + if cut_p > 10 && cut_r > 10 { cut_r as i128 } else { 0 };
+        // the other side gets it, up to one K unit an update (and one per raw unit of the payer where both sides are cut)
+        let unit = 10 + if cut_p > 10 && cut_r > 10 { cut_p as i128 } else { 0 };
         assert!(got <= paid && paid - got <= unit * (slots / every) as i128, "pays {paid}, the other side gets {got}");
         assert!(paid * 100 >= cap * least, "pays {paid}, less than {least}% of {cap}");
     }

@@ -236,13 +236,12 @@ def AdapterSingleLegBound (a0 : AdapterView) (oldP rawMaxMove moveDen feedP cpiN
         cpiNewP.toNat ≤ max a0.ewmaPrice.toNat feedP.toNat)))
 
 /-- The funding sent out of the funding `due`, given the market's open interest and raw basis: on a side cut by a bankruptcy (`raw > oi`)
-    Core rounds per raw unit, so the amount is cut to a whole number of K units per raw unit, first on the receiver's side, then on the
-    payer's. On unreduced sides it is `due` itself. -/
+    Core rounds per raw unit, so the payer's charge is cut to a whole number of K units per raw unit, and then the least amount that gives the
+    receiver as much as that charge would is sent. On unreduced sides it is `due` itself. -/
 def fundingSent (sign : UInt8) (due oiL oiS rL rS : UInt64) : Nat :=
   let sent (oiP rP oiR rR : UInt64) : Nat :=
-    let got := if rR ≤ oiR ∨ oiR = 0 then due.toNat
-      else (oiR.toNat * due.toNat / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat
-    if rP ≤ oiP ∨ oiP = 0 then got else oiP.toNat * got / rP.toNat * rP.toNat / oiP.toNat
+    let paid := if rP ≤ oiP ∨ oiP = 0 then due.toNat else oiP.toNat * due.toNat / rP.toNat * rP.toNat / oiP.toNat
+    if rR ≤ oiR ∨ oiR = 0 then paid else (oiR.toNat * paid / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat
   if sign = 0 then sent oiL rL oiS rS else sent oiS rS oiL rL
 
 /-- `sent` is exactly what `fundingSent` leaves of `due` in this market, and never more than `due`. -/

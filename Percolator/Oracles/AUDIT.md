@@ -3,7 +3,7 @@
 This audit guide documents the formally verified security promises for both Percolator companion oracle programs — **`Percolator.OracleAdapter`** and **`Percolator.EwmaOracle`** — stated directly over their **real compiled `dispatch` and `entrypoint`** functions with **ZERO transitive import of `Percolator.Core` / `PercolatorCore` / `Percolator.Verify`** in `Audit/`.
 
 - **Audit Statements (READ THIS — 1,220L total vs 1,671L Impl = `0.73x`):**
-  - [`Percolator/Oracles/Audit/OracleAdapter.lean`](Audit/OracleAdapter.lean) (582L vs 936L Impl = `0.62x`) — 5 universal promises + 7 concrete `*NV` witnesses (incl. Pyth V2 `expo = -8` loaded-market + funding and Hybrid AH 328B)
+  - [`Percolator/Oracles/Audit/OracleAdapter.lean`](Audit/OracleAdapter.lean) (581L vs 938L Impl = `0.62x`) — 5 universal promises + 7 concrete `*NV` witnesses (incl. Pyth V2 `expo = -8` loaded-market + funding and Hybrid AH 328B)
   - [`Percolator/Oracles/Audit/EwmaOracle.lean`](Audit/EwmaOracle.lean) (640L vs 799L Impl = `0.80x`) — 7 universal promises + 11 concrete `*NV` witnesses (incl. pinned 136B `liveFeedId`/`settleFeedId` Init, Pyth V2 `expo = -8` loaded crank, `STATE_SETTLING`, `MODE_AFTER_HOURS`, and Pyth V2 `TriggerSettle`)
   - [`Percolator/Oracles/Audit/OraclesAll.lean`](Audit/OraclesAll.lean) (18L) — Combined master bundle (`OraclesAllPromises`)
 - **Executable ABI Suites (28 `#guard`s):**
@@ -16,7 +16,7 @@ This audit guide documents the formally verified security promises for both Perc
   - [`Percolator/Oracles/Proofs/OraclesCpiFrame.lean`](Proofs/OraclesCpiFrame.lean) (499L) — Universal `commitTx` non-writable-account frame preservation (`k ∉ {slot0, slot1}`) for Op 1 cranks
   - [`Percolator/Oracles/Proofs/OraclesPyth.lean`](Proofs/OraclesPyth.lean) (1,029L) — Shared Pyth V2 parser (`parseOracleFeed_pyth_slot_ok`, `pythScaleOk_unique`), `computeCrankStep` and `crankStepAndFunding` price and budget binding, and Clock `unixTimestamp` extraction
   - [`Percolator/Oracles/Proofs/OracleAdapterInit.lean`](Proofs/OracleAdapterInit.lean) (1,165L) — Universal Op 0 proofs (`AdapterInitAuthAndPin`, `AdapterInitRejectsBadAuthOrParams`)
-  - [`Percolator/Oracles/Proofs/OracleAdapterCrank.lean`](Proofs/OracleAdapterCrank.lean) (1,062L) — Op 1 pre-CPI facts, `crankStepAndFunding` clamp, `wholeFunding` (sends exactly `fundingSent`, at most what is due), Pyth V2 + Custom rejection, and unknown-op proofs
+  - [`Percolator/Oracles/Proofs/OracleAdapterCrank.lean`](Proofs/OracleAdapterCrank.lean) (1,060L) — Op 1 pre-CPI facts, `crankStepAndFunding` clamp, `wholeFunding` (sends exactly `fundingSent`, at most what is due), Pyth V2 + Custom rejection, and unknown-op proofs
   - [`Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean`](Proofs/OracleAdapterCrankFrame.lean) (510L) — Universal Adapter Op 1 `commitTx` post-state, `AdapterImmutableEq`, hybrid `lastBaseId` monotonicity, and frame preservation
   - [`Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean`](Proofs/OracleAdapterCrankPost.lean) (1,747L) — Universal Op 1 Pyth V2 + Custom price binding, non-vacuous `readBasePubId` Hybrid AH, `UpdateOracleCpiBound`, clamp, and post-state/frame (`AdapterCrankGuardAndClamp`)
   - [`Percolator/Oracles/Proofs/OraclesPythNV.lean`](Proofs/OraclesPythNV.lean) (268L) — Concrete loaded-market Pyth V2 `expo = -8` + `fundingCfg ≠ 0` (`0 < cpiFundE6`) and Hybrid AH 328B fresh+carry `*NV` witnesses
@@ -36,7 +36,7 @@ This audit guide documents the formally verified security promises for both Perc
 
 ## Reading Lean as a Rust Engineer (2-Minute Primer)
 
-You do **not** need to know Lean to audit what these oracle programs guarantee. Only `Audit/*.lean` (1,240L of concise universal promises) and the two on-chain programs ([`OracleAdapter.lean`](../OracleAdapter.lean), [`EwmaOracle.lean`](../EwmaOracle.lean) with its handlers in [`EwmaDsl.lean`](../Oracle/Impl/EwmaDsl.lean)) require human review:
+You do **not** need to know Lean to audit what these oracle programs guarantee. Only `Audit/*.lean` (1,239L of concise universal promises) and the two on-chain programs ([`OracleAdapter.lean`](../OracleAdapter.lean), [`EwmaOracle.lean`](../EwmaOracle.lean) with its handlers in [`EwmaDsl.lean`](../Oracle/Impl/EwmaDsl.lean)) require human review:
 
 | Lean syntax | Rust mental model |
 |---|---|
@@ -104,11 +104,11 @@ Master theorems:
 
 | Layer | File(s) | LOC | Notes |
 |---|---|---:|---|
-| **Impl (deployed)** | `Percolator/OracleAdapter.lean` | 936 | Untouched (0 ELF changes) |
+| **Impl (deployed)** | `Percolator/OracleAdapter.lean` | 938 | Untouched (0 ELF changes) |
 | **Impl (deployed)** | `Percolator/EwmaOracle.lean` | 59 | Dispatcher over the DSL handlers |
 | **Impl (deployed)** | `Percolator/Oracle/Impl/EwmaDsl.lean` | 740 | `LeanSVM.Svm` DSL guards and `VerifiedPostStage` commits |
 | **Impl Total** | 3 files | **1,671** | — |
-| **Audit Surface** | `Percolator/Oracles/Audit/OracleAdapter.lean` | 582 | `Audit / Impl = 0.62x`, ZERO `Percolator.Core` / `Verify` import |
+| **Audit Surface** | `Percolator/Oracles/Audit/OracleAdapter.lean` | 581 | `Audit / Impl = 0.62x`, ZERO `Percolator.Core` / `Verify` import |
 | **Audit Surface** | `Percolator/Oracles/Audit/EwmaOracle.lean` | 640 | `Audit / Impl = 0.80x`, ZERO `Percolator.Core` / `Verify` import |
 | **Audit Surface** | `Percolator/Oracles/Audit/OraclesAll.lean` | 18 | Combined bundle (`OraclesAllPromises`) |
 | **Audit Total** | 3 files | **1,220** | **Combined `Audit / Impl = 0.73x` (`< 0.85x`)** |
@@ -124,7 +124,7 @@ The complete transitive `Percolator.*` import closure of `Percolator.Oracles.Aud
 is built from the DSL handlers in `Percolator/Oracle/Impl/EwmaDsl.lean`.
 [`EwmaDslEq.lean`](Proofs/EwmaDslEq.lean) proves each handler equal, on every input and `SvmState`, to its
 straight-line load/store form, and the handler promises rewrite with those equalities. The pinned certified ELF artifacts in [`TypedCertifiedOracleAdapter.lean`](../Verify/TypedCertifiedOracleAdapter.lean) and [`TypedCertifiedEwmaOracle.lean`](../Verify/TypedCertifiedEwmaOracle.lean) are:
-- `build/oracle_adapter.so`: `27,608 B`, SHA-256 `c66de2527d1d365aa182398d0f465a66438eaf65929414ca9a2d4d54b4ba72d2`
+- `build/oracle_adapter.so`: `27,608 B`, SHA-256 `72f136fcca96e29807f918f95161423679f4ba691ecb7d5e5f641e984b8dde56`
 - `build/ewma_oracle.so`: `27,536 B`, SHA-256 `663523d5b0b81f6eff5dc932885dcfec6fe3580dde402be1536d10b9399d1649`
 
 *Deployment note:* These hashes pin the current repository source and certified artifacts on `main`. Historical devnet/mainnet deployments from earlier revisions (such as earlier r16 builds) may have different ELF bytes; always compare on-chain programdata SHA-256 against the exact pinned hashes above before relying on these proofs for a live deployment.
