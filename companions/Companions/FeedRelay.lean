@@ -2459,7 +2459,7 @@ def avgPremU64 (p0 dt0 S : UInt64) : SolanaM UInt64 := do
   if S == 0 || dt == 0 then return p0
   else if dt <= S then mulDiv64 p0 (2 * S - dt) (2 * S)
   else mulDiv64 p0 S (2 * dt)
-
+def payerCharge (oi raw sent mv : UInt64) (up : Bool) : SolanaM UInt64 := do if up then (do let b ← mulDiv64Ceil oi mv raw; let n ← mulDiv64Ceil oi (mv + sent) raw; return n - b) else (do let b ← mulDiv64 oi mv raw; if mv < sent then (do let n ← mulDiv64Ceil oi (sent - mv) raw; return b + n) else (do let n ← mulDiv64 oi (mv - sent) raw; return b - n))  -- `payerCharge`: see the spec
 @[inline] def relayRateU64 (prem fundingCfg multBps dt : UInt64) : SolanaM (UInt8 × UInt64) := do
   let stored  := if prem == 0 then PREM_ZERO else prem
   let dead    := (fundingCfg >>> 16) &&& 0xFFFF
@@ -2490,7 +2490,7 @@ def lossyPay (sent extra oiR rR : UInt64) : Bool := (extra + (if rR > oiR then F
       if cF >= aF then return (cDir, cW - aW, cF - aF) else return (cDir, cW - aW - 1, cF + FUND_DEN - aF)
     else
       if aF >= cF then return (aDir, aW - cW, aF - cF) else return (aDir, aW - cW - 1, aF + FUND_DEN - cF)
-def payerExtra (oi raw sent : UInt64) : SolanaM UInt64 := do if sent == 0 || raw <= oi || oi == 0 then return 0 else let m ← mulDiv64Ceil oi sent raw; mulDiv64Ceil (m * raw - sent * oi) FUND_DEN oi  -- `payerExtra`: see the spec
+def payerExtra (oi raw sent c : UInt64) : SolanaM UInt64 := do if c * raw - sent * oi < raw then mulDiv64Ceil (c * raw - sent * oi) FUND_DEN oi else mulDiv64 (sent * oi - c * raw) FUND_DEN oi  -- `payerExtra`: see the spec
 def handleCrank (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 6) Err.notEnoughAccountKeys
@@ -2581,7 +2581,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let remBudget ← checkedMul64 (if maxAllowed >= diff then maxAllowed - diff else 0) K_SCALE
   let maxFundDelta := if remBudget == 0 then 0 else pCap
   let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-  let whole ← OracleAdapter.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let extra ← payerExtra (if oDir == 0 then oiL else oiS) (if oDir == 0 then rL else rS) whole; let (_, nW, nF) ← netCarry oDir oW oF (if oDir == 0 then 1 else 0) (extra / FUND_DEN) (extra % FUND_DEN); let (fundK, _, carryStore) := fundSplitU nW nF whole carryMaxW
+  let whole ← OracleAdapter.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let (oiP, rP) := if oDir == 0 then (oiL, rL) else (oiS, rS); let cut := !(whole == 0 || rP <= oiP || oiP == 0); let c ← (if cut then payerCharge oiP rP whole (diff * K_SCALE) (decide (np < oldP) == (oDir == 0)) else pure 0); let less := cut && c * rP - whole * oiP >= rP; let extra ← (if cut then payerExtra oiP rP whole c else pure 0); let (_, nW, nF) ← netCarry oDir oW oF (if less then oDir else if oDir == 0 then 1 else 0) (extra / FUND_DEN) (extra % FUND_DEN); let (fundK, _, carryStore) := fundSplitU nW nF whole carryMaxW
   let carryOut := if active then carryStore else 0
   let fundSign : UInt8 := if fundK == 0 then 0 else oDir
 
@@ -2592,7 +2592,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let need := if oW > cW then oW - cW else 0
   let owes := oW != 0 || oF != 0
   let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP
-  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK extra (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
+  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK (if less then 0 else extra) (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
     log64 EVT_HOLD target dt need fundK
     return
 

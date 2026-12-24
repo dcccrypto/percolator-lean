@@ -328,6 +328,54 @@ fn limit_9_uneven_sides_pay_what_is_due() {
     });
 }
 
+/// Limit 9 with a source that moves at every crank (council round 2). Core rounds the price move and the funding of an update once, together, so on a side that does not divide
+/// evenly the same amount costs the payer one K unit per paper unit less at some prices. The relay takes off the carry what Core charges: charged plus carried is what is due.
+/// The relay of round 2 (0048997a) took off the full amount: at $0.10 the longs paid 12,785 of 15,004. At $0.05, cranked every slot, one whole unit is all that fits under the cap:
+/// the carry fills up and the longs pay 3,420 of 7,502 on both relays.
+/// (price, rate: below 0 the shorts pay, long and short paper units on 10 units of open interest, slots per crank, jump in bp, charged in K units, carry x 7,200,000).
+#[test]
+fn limit_9_a_moving_source_on_uneven_sides() {
+    run("relay-limit-9-moving", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        sc.w.auto_check = false;
+        for (price, rate, rl, rs, every, jump, want) in [
+            (50_000u64, 300i64, 19u64, 10u64, 1u64, 6u64, (34_200i128, 3_745_800_000u64)), (50_000, -300, 10, 19, 1, 6, (34_200, 3_753_000_000)),
+            (50_000, 300, 18, 10, 1, 6, (32_400, 3_753_000_000)), (100_000, 300, 18, 10, 1, 6, (150_030, 10_800_000)), (100_000, -300, 10, 18, 1, 6, (150_030, 10_800_000)),
+            (12_000, 300, 19, 10, 30, 6, (17_974, 22_500_000)), (100_000, 300, 18, 10, 30, 20, (150_138, 8_640_000)), (1_000_000, 300, 19, 10, 1, 6, (1_500_430, 14_400_000)),
+            (1_000_000, -300, 10, 19, 1, 6, (1_500_411, 28_080_000)), (58_000_000, 300, 19, 10, 1, 6, (87_026_080, 14_400_000)), (1_000_000, 300, 10, 19, 1, 6, (1_500_440, 7_200_000)),
+        ] {
+            let name = format!("${} rate {rate}, {rl}:{rs}, {jump} bp every {every}", price as f64 / 1e6);
+            let mut fr = relay_with(sc, price, 100, 300, &name);
+            set_rate(sc, &fr, rate);
+            reduce(sc, &fr, 10, rl, rs);
+            let m = fr.market;
+            // what a side with `raw` paper units on 10 of open interest gains in one update that moves it by `x` K units: down is rounded up, up is rounded down
+            let side = |raw: u64, x: i128| if raw <= 10 { x } else if x >= 0 { x * 10 / raw as i128 } else { -((-x * 10 + raw as i128 - 1) / raw as i128) };
+            let (pr, sg, off) = if rate > 0 { (rl, 1, MKT_K_LONG) } else { (rs, -1, MKT_K_SHORT) };
+            let (mut charged, mut due, mut over) = (0i128, 0i128, 0i128);
+            let mut c = fr.cfg_state(&sc.w);
+            for i in 0..3_600 / every {
+                let (p0, k0, last) = (fr.mark(&sc.w) as i128, sc.w.mkt_u64(m, off) as i64 as i128, sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT));
+                sc.w.warp(every);
+                fr.set_feed_price(&mut sc.w, if i % 2 == 0 { price + price * jump / 10_000 } else { price }, 0);
+                fr.crank(&mut sc.w).unwrap();
+                let (p1, k1, n) = (fr.mark(&sc.w) as i128, sc.w.mkt_u64(m, off) as i64 as i128, fr.cfg_state(&sc.w));
+                let fee = (side(pr, sg * (p1 - p0) * 10_000) - (k1 - k0)) * pr.max(10) as i128; // K units times open interest
+                let owed = p0 * rate.abs() as i128 * (sc.w.mkt_u64(m, MKT_LAST_ORACLE_SLOT) - last) as i128;
+                // every crank on its own: what is due plus the old carry = what Core charges plus the new carry, to one fraction
+                let left = (owed + c.fund_carry as i128 - n.fund_carry as i128) * 10 - fee * DEN;
+                // (once the carry is full, a cap of 5 bps over 150 slots here, the rest is dropped: limit 7)
+                let full = n.fund_carry as i128 / DEN >= p0 * 500 * 150 / DEN;
+                if left < 0 || (left > 10 && !full) { over = over.max(left.abs()); }
+                charged += fee; due += owed; c = n;
+            }
+            let carry = fr.cfg_state(&sc.w).fund_carry;
+            println!("[relay-units] {name}: charged {} of {} K, carry {} [({charged}, {carry})]", charged / 10, due / DEN, carry / DEN as u64);
+            sc.expect_eq(&format!("{name}: no crank books more or less than Core charges"), over, 0);
+            sc.expect_eq(&format!("{name}: (charged, carry)"), (charged, carry), want);
+        }
+    });
+}
+
 /// The relay takes the payer's charge from the payer's side and the other side's rounding from the other side. Core keeps the open interest of both sides equal, so the unequal
 /// numbers here are injected only to tell the sides apart. (rate, open interest and paper units of the longs, of the shorts, what longs and shorts move in K units times open interest, landings).
 #[test]
