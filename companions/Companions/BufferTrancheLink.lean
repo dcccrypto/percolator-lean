@@ -148,7 +148,7 @@ namespace LcfgOff
   def feedRelayProg : UInt64 := 376
 end LcfgOff
 /-- `LAUNCHER_VERSION` -/
-def LAUNCHER_VERSION : UInt8 := 10
+def LAUNCHER_VERSION : UInt8 := 11
 
 -- `MarketRecord` (Launcher.lean `RecOff`).
 namespace LrecOff

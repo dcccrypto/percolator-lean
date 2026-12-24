@@ -741,6 +741,9 @@ def checkFinalNftMint (mint openerTok custPda : AccountView) : SolanaM Unit := d
   let t := AccountView.dataPtr openerTok
   SolanaM.require ((← loadU64 t 64) == 1 && (← loadU8 t 108) == TOK_FROZEN) CErr.birthMismatch
 
+/-- #392: an account without lamports is deleted when the transaction ends, so no record may be bound or written on one. -/
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 /-- Op 0 (`Open`): bind a freshly created Core portfolio to a PDA owner, mint the position NFT to the opener and set the
     supply to 1. Accounts (10): `0. crec (W,S)` fresh 144 B owned by this program, `1. opener (S)`, `2. percProg`,
     `3. custPda`, `4. dex`, `5. portfolio (W,S)` fresh zeroed Core-owned account of 904 bytes, `6. nftMint (W)` classic SPL mint (decimals 0,
@@ -768,6 +771,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable crec) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr crec) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen crec) == RecOff.size) Err.invalidAccountData
+  requireFunded crec
   SolanaM.require ((← loadU32 (AccountView.dataPtr crec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner opener) Err.missingRequiredSignature
   -- Core Op 5 requires the signature of the new portfolio account
@@ -791,6 +795,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.dataPtr openerTok + 32) (AccountView.keyPtr opener) CErr.badTokenAcct
 
   -- 1. Core Op 5: custPda becomes the portfolio owner (Core checks the portfolio is fresh, Core-owned, right size).
+  requireFunded portfolio
   cpiInitPortfolio percProg dex portfolio custPda (AccountView.keyPtr crec) bump
   let fData := AccountView.dataPtr portfolio
   SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) CErr.birthMismatch
@@ -924,6 +929,7 @@ def handleSetMatcher (input : Ptr) : SolanaM Unit := do
   requireNonDup pfl; requireNonDup ctx
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch
+  requireFunded ctx
   cpiBindMatcher percProg pfl custPda ctx (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   log64 EVT_SETMATCH (← loadU64 (AccountView.keyPtr ctx) 0) 0 0 0
 

@@ -1482,6 +1482,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
     window <= (exitDly >>> 2)) BErr.badParams
 
+/-- #392: an account without lamports is deleted when the transaction ends, so no record may be bound or written on one. -/
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 /-- Op 0 (`InitTranche`): bind a tranche to ONE launcher market, its IM kind-1 buffer pool, and its creator.
     Accounts (exactly 18): `0. cfg (W,S)` fresh 480 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
     cooldown 0, delay 0, the market's bufferAuth), `4. mkt`, `5. dex`, `6. mint`, `7. launcherProg`,
@@ -1525,6 +1528,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  requireFunded cfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   -- params
   let gainBps  ← loadU64 ix.ptr 8
@@ -1593,6 +1597,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr imRec) (AccountView.keyPtr imProg)) BErr.badImReceipt
   SolanaM.require ((← AccountView.dataLen imRec) == ImRec.size) BErr.badImReceipt
   SolanaM.require ((← loadU32 (AccountView.dataPtr imRec) 0) == 0) BErr.badImReceipt
+  requireFunded imRec; requireFunded pool; requireFunded mkt; requireFunded mrec
 
   let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
@@ -1702,6 +1707,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   else
     checkRecv rec_ cfg progId
     requireKeyEq (rData + RecOff.owner) (AccountView.keyPtr owner) BErr.notOwner
+  requireFunded rec_
   let amount    ← loadU64 ix.ptr 1
   let minShares ← loadU64 ix.ptr 9
   let credit ← depositIm accs amount
