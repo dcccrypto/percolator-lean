@@ -1,0 +1,19 @@
+name: relfix-upg
+on: { push: { branches: [ci/relfix-upg] } }
+permissions: { contents: read }
+concurrency: { group: relfix-upg, cancel-in-progress: true }
+jobs:
+  upg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { gap: [0, 2, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.98.1 --profile minimal; shasum -a 256 old/build/*.so new/*.so
+      - run: cd old/svm-runner && cargo +1.98.1 test --release --no-run
+      - shell: bash
+        run: |
+          cd old/svm-runner; mkdir ../logs; T="2 4 6 8 12 18 30 55 100 200 500"; [ ${{ matrix.gap }} = 0 ] && T="0 $T 1000000"
+          for at in $T; do UPG_NEW=$PWD/../../new UPG_AT=$at UPG_GAP=${{ matrix.gap }} cargo +1.98.1 test --release -- --nocapture --test-threads 4 > ../logs/up3-$at-${{ matrix.gap }}.log 2>&1 || true; echo "at $at: $(grep -E '^test result' ../logs/up3-$at-${{ matrix.gap }}.log)"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: "upg-${{ matrix.gap }}", path: old/logs }
