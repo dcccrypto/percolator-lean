@@ -64,7 +64,7 @@ function relayIx(inner: TransactionInstruction[]): TransactionInstruction {
 
 async function main() {
   const core = process.env.CORE_ELFS!, elfs = process.env.ELFS!;
-  P = await K.deploy(path.join(core, "percolator.so")); CP = await K.deploy(path.join(elfs, "position_custody.so"));
+  P = await K.deploy(path.join(core, "percolator.so")); CP = await K.deploy(process.env.CUSTODY_ELF ?? path.join(elfs, "position_custody.so"));
   PROP = await K.deploy(path.join(core, "propamm.so")); RELAY = await K.deploy(process.env.RELAY ?? path.join(process.cwd(), "../build/cpi_relay.so"));
   W = await World.make(P);
   const alice = await wallet(), bob = await wallet(), eve = await wallet();

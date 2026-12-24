@@ -202,6 +202,9 @@ async function money() {
   await send([t.request(ra.key, alice, 5n * U)], [alice]); rq = await t.rec(ra.key); await K.goTo(rq.unlock + 21n); const shares = rq.shares;
   await refused("E13.expired", [t.complete(ra.key, alice, to)], [alice], E.ticketExpired, "after the window"); eq("E13b.shares-kept", (await t.rec(ra.key)).shares, shares, "the shares are still Alice's");
   await lands("E14.new-request", [t.request(ra.key, alice, 5n * U)], [alice], "a new request replaces the expired one");
+  // an exit worth 1 atom, less than one share of the module: refused, and the ticket and the shares stay
+  await send([BT.cancelExit(X.bt, t.cfg.publicKey, { receipt: ra.key, owner: alice.publicKey })], [alice]); await send([t.request(ra.key, alice, 1n)], [alice]); rq = await t.rec(ra.key); await K.goTo(rq.unlock);
+  await refused("E14b.dust", [t.complete(ra.key, alice, to)], [alice], E.dustExit, "an exit of 1 atom that would pay nothing"); eq("E14c.ticket-stays", (await t.rec(ra.key)).pending, 1n, "the ticket");
   await refused("E15.cancel-by-another", [BT.cancelExit(X.bt, t.cfg.publicKey, { receipt: ra.key, owner: eve.publicKey })], [eve], E.notOwner, "CancelExit by a stranger");
   await lands("E16.cancel", [BT.cancelExit(X.bt, t.cfg.publicKey, { receipt: ra.key, owner: alice.publicKey })], [alice], "CancelExit"); await refused("E17.cancel-twice", [BT.cancelExit(X.bt, t.cfg.publicKey, { receipt: ra.key, owner: alice.publicKey })], [alice], E.nothingPending, "again");
   await refused("E18.close-with-shares", [BT.closeReceipt(X.bt, { receipt: ra.key, owner: alice.publicKey })], [alice], E.insufficient, "CloseReceipt while it holds shares");
@@ -269,6 +272,9 @@ async function losses() {
   { const d = await t.seniorParts(eve, U); await refused("L9.deficit", d.ixs, d.signers, E.deficitOpen, "a new staker while the old ones have an open deficit"); }
   // Bob leaves with his part of what is there; his missing part does not go to him later
   { const st = await t.payout(), p = BT.exitPayout(st, { pending: 20n * U, capVal: 10n ** 12n }), got = await exit(t, rb, bob, 20n * U); eq("L10.exit-after-loss", got, p.paid, "paid the live value"); check("L10b.less-than-put-in", got < 20n * U, `${got} for 20000000 shares`); }
+  // below par one share of the module is worth less than an atom, so burning one would pay 0: refused too
+  { await send([t.request(ra, alice, 3n)], [alice]); const q = await t.rec(ra); await K.goTo(q.unlock); const p = BT.exitPayout(await t.payout(), q); check("L10c.model", p.debit === 1n && p.ims >= 1n && p.paid === 0n, `debit ${p.debit}, module shares ${p.ims}, paid ${p.paid}`);
+    await refused("L10d.dust-below-par", [t.complete(ra, alice, to)], [alice], E.dustExit, "an exit of 1 atom that the module pays with 0"); await send([BT.cancelExit(X.bt, t.cfg.publicKey, { receipt: ra, owner: alice.publicKey })], [alice]); }
   // money comes back: first the stakers' deficit, then the junior's
   s = await t.state(); const def = s.c.claim - s.c.sv; await donate(l, def + 5n * U); await sync(t); const s2 = await t.state(); near("L11a.stakers-first", s2.c.sv, s.c.claim, 0n, "the stakers' deficit is filled first"); check("L11b.then-junior", s2.c.jv > 4n * U && s2.c.jv <= 5n * U, `the rest ${s2.c.jv} to the junior`); await sound("L12.sound", t); await books("L13.books");
   // everything lost: Core winds the market down, deposits stop, and shares worth nothing can still leave
