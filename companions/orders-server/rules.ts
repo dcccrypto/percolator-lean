@@ -12,7 +12,7 @@ import * as ord from "../client/orders.js";
 
 export type Tick = { at: number; px: bigint };
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
-export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy";
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey };
@@ -45,6 +45,8 @@ export class Answers {
   /** this server signs it: from now on no other order may have its number here. Any two pairs of three servers share one, so two orders with one number
    *  are never both signed twice */
   sign(id: string) { const e = this.open.get(id); if (e) e.signed = true; }
+  /** the chain took the signed fill and refused it: the same signatures can never come again, so the number is free */
+  failed(id: string) { const e = this.open.get(id); if (e) { e.signed = false; e.dead ??= new No("failed", "the program refused the fill"); } }
   get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px } : undefined; }
   /** what is over can never land, so its number is free again */
   clean(slot: bigint) { for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 8n < slot) this.open.delete(id); } }
@@ -57,6 +59,12 @@ export class Spoilt {
   constructor(private most = 3, private span = 86_400_000) {}
   note(seat: string, now: number) { this.at.set(seat, [...(this.at.get(seat) ?? []).filter((x) => now - x < this.span), now]); }
   mayOpen(seat: string, now: number) { const v = (this.at.get(seat) ?? []).filter((x) => now - x < this.span); if (v.length) this.at.set(seat, v); else this.at.delete(seat); return v.length < this.most; }
+}
+/** A fill that the chain would refuse for certain is not signed: then the order's number is free at once. `pos`: what the seat holds now (long > 0). */
+export function check(o: ord.Order, mark: bigint, prices: bigint[], pos: bigint): No | undefined {
+  const all = [mark, ...prices], base = all.reduce((x, y) => ((o.buys ? y > x : y < x) ? y : x)), opens = !o.reduceOnly && (pos === 0n || pos > 0n === o.buys), d = (mark * ord.ORDER_GAP) / 10_000n;
+  if (opens && prices.some((p) => p > mark + d || mark > p + d)) return new No("far", "the price has moved more than the market has followed yet: openings wait, closing works");
+  if (o.buys ? base > o.worst : base < o.worst) return new No("worst", "the price has passed the worst price of the order");
 }
 /** errors of a fill that the trader's own doing brings about between the signature and the fill */
 export const OWN_DOING = new Set<number>([ord.OERR.badSeat, ord.OERR.busy, ord.OERR.notTrader, ord.OERR.usedUp, 1023, 1025, 107, 108]);

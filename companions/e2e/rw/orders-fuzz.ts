@@ -169,7 +169,7 @@ function world(run: number) {
     rule(past(atLeast, worst), "worst-price", ord.OERR.worstPrice);
     let unsure = e.opening && !past(atLeast, worst) && past(withSpread(x, q.buys, b) + (q.buys ? 1n : -1n) * ((b * 200n) / 10_000n), worst); // the crowd fee is not ours to know
     if (e.opening) {
-      const band = min(M(x).spread, 30n); rule(q.px.some((v) => abs(v - m0) * 10_000n > m0 * band), "far", ord.OERR.far);
+      const band = 100n; rule(q.px.some((v) => abs(v - m0) * 10_000n > m0 * band), "far", ord.OERR.far);
       let longs = 0n, sum = 0n; for (const y of open().filter((y) => y.m === x.m)) { const z = y === x ? y.pos + e.dq : y.pos; sum += z; if (z > 0n) longs += z; }
       const value = (longs + (sum < 0n ? -sum : 0n)) * m0, limit = q.cap * U; if (value > limit && value - limit < U) unsure = true; else rule(value > limit, "cap", ord.OERR.full);
     }
@@ -230,7 +230,7 @@ function world(run: number) {
     else if (how === "pusher") { const dead = [0, 1, 2].filter((i) => !live[i]); if (dead.length && rnd(2)) { q.idx = [dead[0], q.idx[0]].sort(); q.keys = q.idx.map((i) => W.pushers[i]); } else q.keys = [q.keys[0], stranger]; }
     else if (how === "zero") q.px = [0n, 0n];
     else if (how === "rokind") { q.ro = true; q.buys = x.pos > 0n; q.qty = MAX; }
-    else if (how === "far") { const t = mark(x.m), v = t + (rnd(2) ? 1n : -1n) * ((t * min(M(x).spread, 30n)) / 10_000n + BigInt(rnd(2))); q.px = [v, v]; }
+    else if (how === "far") { const t = mark(x.m), v = t + (rnd(2) ? 1n : -1n) * ((t * 100n) / 10_000n + BigInt(rnd(2))); q.px = [v, v]; }
     fill(x, q);
   };
 

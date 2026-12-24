@@ -21,7 +21,7 @@ export class OrderWorld extends UserWorld {
   constructor() { super(); (this as any).tag = 0x20; this.oldPools = false; }
   /** a pool on a Pyth feed, as GateWorld makes it, with its terms */
   pyth(money = 20_000n * U, terms: any = {}, dials: any = {}, px = 100n * U, old = false): GPool {
-    this.oldPools = old; const p: GPool = GateWorld.prototype.pool_.call(this as any, money, terms, { lLaunch: 300n, lev: [500n, 700n, 1000n], ...dials }, px); this.oldPools = false; return p;
+    this.oldPools = old; const p: GPool = GateWorld.prototype.pool_.call(this as any, money, terms, { spreadBps: 20n, lLaunch: 300n, lev: [500n, 700n, 1000n], ...dials }, px); this.oldPools = false; return p;
   }
   /** a pool of a user token on a feed of our pushers */
   user(money = 20_000n * U, terms: any = {}, dials: any = {}, px = 100n * U, cap = 1_000_000n * U): GPool {
