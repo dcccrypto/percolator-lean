@@ -4,7 +4,6 @@ defaultTargets = ["Companions"]
 
 # Pin UP-011: Toly's deployed pair percolator-lean d8dee78 + lean-svm 4adb202, used read-only by path
 # (no Core / PercolatorVault change; Percolator.Layout + PercolatorVault pure helpers are imported).
-# DEVNET TRACK branch: ../src/percolator-lean-a653dcf holds release-src/track-7c96c4eb (deploy/devnet-track.json coreRev) + lean-svm b235c69; dir name kept.
 [[require]]
 name = "lean-svm"
 path = "../../src/percolator-lean-a653dcf/.lake/packages/lean-svm"

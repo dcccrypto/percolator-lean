@@ -1,8 +1,5 @@
 /-
-  Companions.EarnTranche (v11, v10: on a vault without a withdraw delay, the only kind that takes deposits, every ticket is
-  paid by itself with its owner's signature, `directExit`: request, wait `withdrawDelay` slots, collect. No batch, and nobody
-  else can start, price or delay an exit. All that is said below about launches, batches and settled queues is for the
-  tranches that already sit on a vault with a delay, which can only pay out; v7: no PV queue, `requireNoQueue`; v5: council lean-earn-r4, a change of approach; v4 = lean-earn-r3, v3 = r2, v2 = r1)
+  Companions.EarnTranche (v5: council lean-earn-r4, a change of approach; v4 = lean-earn-r3, v3 = r2, v2 = r1)
   Senior/junior Earn tranches with fungible SPL share mints over Toly's UNMODIFIED
   `Percolator.PercolatorVault` (percolator-lean d8dee78 + lean-svm 4adb202), written in the style of
   his companions (zero admin after init, client pre-created program-owned accounts that sign their own
@@ -34,7 +31,7 @@
   owner signs, as PV lets a receipt's owner time a withdrawal. `CancelExit` (not while the ticket's shares are in
   PV's queue) is a re-deposit of the ticket's PV shares at the class price, under the deposit rules (whole tranche,
   junior cover). `CloseBatch` cancels the PV request once every eligible ticket is done, or once `U + exitWindow` has passed unless the open queue forfeits (1115)
-  (an unpaid ticket rides the next batch). v10: deposits only in the first `launchWindow` slots of a cycle (`deposit_never_blocks`).
+  (an unpaid ticket rides the next batch). Deposits are refused while a batch is open and `slot + lockup >= U`.
   Per holder (model: `run5_mono`, `holder_value_mono`): no holder's value per unit falls when another holder deposits, requests, cancels or is paid.
   Handler: rows R4.no-transfer-all-steps, V6.X1b, V6.EX3 (within a few atoms of rounding).
 
@@ -380,6 +377,15 @@ theorem batch_unlock_ge (launch pvDelay wd lastDep lockup : Nat) :
     lastDep < batchUnlock launch pvDelay wd lastDep lockup := by
   unfold batchUnlock; omega
 
+/-- The deposit gate: a deposit at slot `d` while a batch is open is accepted only if `d + lockup < U`. Then PV's
+    lockup of that deposit ends before `U` and the deposit slot is before `U`: **no deposit (by anyone) can make a
+    matured batch revert with PV lockupActive 501** (council r1 #2). -/
+def depositOpen (active : Bool) (d lockup U : Nat) : Bool := !active || decide (d + lockup < U)
+
+theorem deposit_gate_keeps_lockup (d lockup U : Nat) (h : depositOpen true d lockup U = true) :
+    d + lockup ≤ U ∧ d < U := by
+  unfold depositOpen at h; simp at h; omega
+
 /-- The unlock is bounded by the launch: `U ≤ launch + max(max(pvDelay, wd), max(lockup, 1))` (no third party can
     move it: it is fixed at launch from on-chain parameters). -/
 theorem batch_unlock_bound (launch pvDelay wd lastDep lockup : Nat) (h : lastDep ≤ launch) :
@@ -394,6 +400,11 @@ theorem batch_unlock_bound (launch pvDelay wd lastDep lockup : Nat) (h : lastDep
 theorem exit_time_bounded (r l0 U0 W M l1 U1 : Nat) (hl0 : l0 ≤ r) (hU0 : U0 ≤ l0 + M) (hl1 : l1 ≤ U0 + W + 1)
     (hU1 : U1 ≤ l1 + M) : U1 ≤ r + 2 * M + W + 1 := by
   omega
+
+/-- With `wd > lockup` every batch leaves a deposit window `[launch, U - lockup)` of at least `wd - lockup` slots. -/
+theorem deposit_window_nonempty (launch pvDelay wd lastDep lockup : Nat) (h : lockup < wd) :
+    launch + lockup < batchUnlock launch pvDelay wd lastDep lockup := by
+  unfold batchUnlock; omega
 
 /-! #### Junior cover (`juniorMinBps`) -/
 
@@ -623,11 +634,9 @@ theorem stranger_pays_cap (snap : Bool) (live capLim live' : Nat) (h : strangerM
 /-- **CompleteExit's payout gate (v6d; PORT-B + self-attack 2 dust freeze)**: a burn must pay at least 1 atom, EXCEPT a
     whole dust ticket under PV's snapshot cap (`capLim = 0`): PV pays it 0 at any later price (PV:894-905), and PV
     burns zero-payout dust (Issue #59, PV:1342-1345), so anyone may burn it for 0. Without this a 1-share ticket
-    (`capLim = 0`) after a gain (`live > exitCap`) could neither be completed (1016) nor closed (1115): the batch stayed open (rows DF1-DF4, RED on v6c).
-    v8 (council track-programs-r3, Risk): the same without a PV delay, where the cap is the live value: after a loss a whole ticket worth
-    0 atoms can be closed for 0. Only by its owner (`strangerMayPay` is false there): the value may come back. -/
-def completeGate (_snap : Bool) (live capLim : Nat) (full : Bool) : Bool :=
-  decide (0 < min live capLim) || (decide (capLim = 0) && full)
+    (`capLim = 0`) after a gain (`live > exitCap`) could neither be completed (1016) nor closed (1115): the batch stayed open (rows DF1-DF4, RED on v6c). -/
+def completeGate (snap : Bool) (live capLim : Nat) (full : Bool) : Bool :=
+  decide (0 < min live capLim) || (snap && decide (capLim = 0) && full)
 
 /-- **No frozen batch (v6d)**: with PV's snapshot cap on (`snap`), for an open queue `pend` with payout cap `exitCap`,
     EITHER CloseBatch's forfeit guard passes (`floor(pend*cap/T) ≤ exitCap`, no 1115), OR every ticket (`0 < x ≤ pend`)
@@ -1285,113 +1294,6 @@ theorem anc_ge_nav (snap : Bool) (R B cap T pend E : Nat) (hpT : pend < T) :
     _ ≤ (R - B) * ((cap - payNowNat snap pend cap T E) * T) := Nat.mul_le_mul_left _ this
     _ = (R - B) * (cap - payNowNat snap pend cap T E) * T := (Nat.mul_assoc _ _ _).symm
 
-/-! #### v10 (council track-programs-r5): exits without a batch, on a vault without a withdraw delay
-
-`q = floor(v * T / cap)` PV shares pay for a class value `v`, as PV prices its own withdrawals: on the vault's paid capital `cap`.
-Profit the vault has not been paid (`posPnl`) counts for nobody until it is paid; who leaves gives up the part that belongs to
-the burned shares, to all who stay in the vault (v11, council track-programs-r6: v10 priced on `cap + posPnl` and paid a leaver
-less than the class value, so a senior lost what the juniors kept). -/
-
-def directQ (v T cap : Nat) : Nat := v * T / cap
-
-/-- **X1**: PV pays at most `v` for the burned shares, and less than `v` by at most the price of one PV share (and one atom). -/
-theorem direct_worth (v T cap : Nat) (hT : 0 < T) (hcap : 0 < cap) :
-    directQ v T cap * cap / T ≤ v ∧ v ≤ directQ v T cap * cap / T + cap / T + 1 := by
-  have h : directQ v T cap * cap ≤ v * T := Nat.div_mul_le_self _ _
-  have h1 : v * T < (directQ v T cap + 1) * cap := by
-    have := Nat.lt_div_mul_add (a := v * T) hcap
-    rw [Nat.add_mul, Nat.one_mul]; exact this
-  constructor
-  · calc directQ v T cap * cap / T ≤ v * T / T := Nat.div_le_div_right h
-      _ = v := Nat.mul_div_cancel _ hT
-  · rw [Nat.add_mul, Nat.one_mul] at h1
-    generalize directQ v T cap * cap = a at *
-    have ha := Nat.div_add_mod a T
-    have hc := Nat.div_add_mod cap T
-    have ra := Nat.mod_lt a hT
-    have rc := Nat.mod_lt cap hT
-    have : v * T < (a / T + cap / T + 2) * T := by
-      have e : (a / T + cap / T + 2) * T = T * (a / T) + T * (cap / T) + 2 * T := by
-        rw [Nat.add_mul, Nat.add_mul, Nat.mul_comm (a / T), Nat.mul_comm (cap / T)]
-      omega
-    have := Nat.lt_of_mul_lt_mul_right this
-    omega
-
-/-- **X6** (old tranches, a batch launched while the vault has unpaid profit `P`): priced on `cap + P`, the PV shares of a ticket
-    are worth at most its class value `v`, whether `P` is paid before the batch is or never. -/
-theorem launch_worth_le (v T cap P : Nat) (hT : 0 < T) :
-    pvSharesFor v T (cap + P) * cap / T ≤ v ∧ pvSharesFor v T (cap + P) * (cap + P) / T ≤ v := by
-  have h : pvSharesFor v T (cap + P) * (cap + P) ≤ v * T := Nat.div_mul_le_self _ _
-  have h2 : pvSharesFor v T (cap + P) * (cap + P) / T ≤ v := by
-    calc pvSharesFor v T (cap + P) * (cap + P) / T ≤ v * T / T := Nat.div_le_div_right h
-      _ = v := Nat.mul_div_cancel _ hT
-  exact ⟨Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.le_add_right _ _))) h2, h2⟩
-
-/-- **X2**: a direct exit (burn `q`, PV pays `floor(q * cap / T)`) takes at most `v` out of the pool NAV. -/
-theorem direct_nav_drop_le (R v T cap : Nat) (hR : directQ v T cap ≤ R) (hq : directQ v T cap < T) :
-    navNat R 0 cap T ≤
-      navNat (R - directQ v T cap) 0 (cap - directQ v T cap * cap / T) (T - directQ v T cap) + v := by
-  have hT : 0 < T := by omega
-  generalize hqe : directQ v T cap = q at *
-  have hv : q * cap ≤ v * T := by rw [← hqe]; exact Nat.div_mul_le_self _ _
-  have h1 : navNat R 0 cap T ≤ navNat R q cap T + v := by
-    unfold navNat
-    have e : R * cap = (R - q) * cap + q * cap := by rw [← Nat.add_mul]; congr 1; omega
-    calc (R - 0) * cap / T = R * cap / T := by rw [Nat.sub_zero]
-      _ ≤ ((R - q) * cap + v * T) / T := Nat.div_le_div_right (by omega)
-      _ = (R - q) * cap / T + v := Nat.add_mul_div_right _ _ hT
-  have h2 := complete_nav_mono R q cap T q (q * cap / T) hT hq (Nat.le_refl _) hR (Nat.div_mul_le_self _ _)
-  rw [Nat.sub_self] at h2
-  omega
-
-/-- **X5**: whoever leaves with `s` of the `S` shares of a class burns at most `s / S` of the tranche's `R` PV shares. So the
-    juniors who stay have at least as many PV shares behind each of theirs after a junior left, and with them at least the same
-    part of what the vault is paid later. `v` is `floor(s * val / S)` with `val` at most the pool NAV. -/
-theorem direct_burn_le (s S val R T cap : Nat) (hT : 0 < T) (hcap : 0 < cap) (hval : val ≤ navNat R 0 cap T) :
-    directQ (s * val / S) T cap * S ≤ s * R := by
-  have h1 : directQ (s * val / S) T cap * cap ≤ s * val / S * T := Nat.div_mul_le_self _ _
-  have h2 : s * val / S * S ≤ s * val := Nat.div_mul_le_self _ _
-  have h3 : val * T ≤ R * cap := by
-    refine Nat.le_trans (Nat.mul_le_mul_right _ hval) ?_
-    unfold navNat; rw [Nat.sub_zero]; exact Nat.div_mul_le_self _ _
-  have _ := hT
-  apply Nat.le_of_mul_le_mul_right _ hcap
-  calc directQ (s * val / S) T cap * S * cap = directQ (s * val / S) T cap * cap * S := Nat.mul_right_comm _ _ _
-    _ ≤ s * val / S * T * S := Nat.mul_le_mul_right _ h1
-    _ = s * val / S * S * T := Nat.mul_right_comm _ _ _
-    _ ≤ s * val * T := Nat.mul_le_mul_right _ h2
-    _ = s * (val * T) := Nat.mul_assoc _ _ _
-    _ ≤ s * (R * cap) := Nat.mul_le_mul_left _ h3
-    _ = s * R * cap := (Nat.mul_assoc _ _ _).symm
-
-/-- **X3, senior**: when the pool NAV falls by at most the leaver's value, no other senior and no junior loses anything. -/
-theorem direct_others_senior (s S nav nav' C : Nat) (hs : s < S) (h : nav ≤ nav' + sExitVal s S nav C) :
-    seniorVal nav C * (S - s) ≤ seniorVal nav' (C - sExitClaim s S C) * S ∧
-    juniorVal nav C ≤ juniorVal nav' (C - sExitClaim s S C) := by
-  obtain ⟨a, b⟩ := sreq_others s S nav C _ hs (Nat.le_refl (sExitVal s S nav C))
-  have hm : nav - sExitVal s S nav C ≤ nav' := by omega
-  refine ⟨Nat.le_trans a (Nat.mul_le_mul_right _ ?_), Nat.le_trans b ?_⟩
-  · unfold seniorVal; omega
-  · unfold juniorVal; omega
-
-/-- **X3, junior**: the seniors' value does not fall, and no other junior loses anything. -/
-theorem direct_others_junior (s Sj nav nav' C : Nat) (hs : s < Sj) (h : nav ≤ nav' + jExitVal s Sj nav C) :
-    seniorVal nav C ≤ seniorVal nav' C ∧ juniorVal nav C * (Sj - s) ≤ juniorVal nav' C * Sj := by
-  obtain ⟨a, b⟩ := jreq_others s Sj nav C _ hs (Nat.le_refl (jExitVal s Sj nav C))
-  have hm : nav - jExitVal s Sj nav C ≤ nav' := by omega
-  refine ⟨?_, Nat.le_trans b (Nat.mul_le_mul_right _ ?_)⟩
-  · rw [← a]; unfold seniorVal; omega
-  · unfold juniorVal; omega
-
-/-- **X4**: deposits are taken only in the first `W` slots of every `every`. A deposit restarts PV's lockup `L` for the whole
-    tranche, so with `W + L < every` (checked at init) no deposit can hold an exit up in the rest of the cycle. -/
-theorem deposit_never_blocks (d slot every W L : Nat) (hd : d ≤ slot) (h1 : d % every < W) (h2 : W + L ≤ slot % every) :
-    d + L < slot := by
-  have hq : every * (d / every) ≤ every * (slot / every) := Nat.mul_le_mul_left _ (Nat.div_le_div_right hd)
-  have e1 := Nat.div_add_mod d every
-  have e2 := Nat.div_add_mod slot every
-  omega
-
 /-! #### v6 group materialisation: a launched group's PV shares / value split pro rata, the last ticket takes the rest -/
 
 def matNat (s remSh rem : Nat) : Nat := if s = remSh then rem else s * rem / remSh
@@ -1465,7 +1367,7 @@ namespace TErr
   def lastPvShare    : UInt64 := 1017
   def badTail        : UInt64 := 1018
   def notPending     : UInt64 := 1019 -- v2: no batch open
-  def depositWindow  : UInt64 := 1100 -- v10: deposit outside the first launchWindow slots of a launchEvery cycle
+  def depositWindow  : UInt64 := 1100 -- v2: deposit refused while an open batch is within PV's lockup of its unlock
   def notEligible    : UInt64 := 1101 -- v2: the ticket was requested after the open batch was launched
   def notUpgradeAuth : UInt64 := 1102
   def badPins        : UInt64 := 1103
@@ -1479,10 +1381,8 @@ namespace TErr
   def groupOpen      : UInt64 := 1111 -- v6: LaunchBatch before every ticket of the last groups is materialised
   def extNotFinal    : UInt64 := 1112 -- v6: ClaimSettled before the settled cash is final
   def notExt         : UInt64 := 1113 -- v6: ClaimSettled with no settled batch, Sweep with no OPEN (not final) one
-  def notAligned     : UInt64 := 1114 -- v6: LaunchBatch without a spot-aligned Sync in the same slot, or with unpaid vault profit (v10: for less than a day)
+  def notAligned     : UInt64 := 1114 -- v6: LaunchBatch without a spot-aligned Sync in the same slot (v6b: Sync(spot) needs posPnl = 0; v6f: LaunchBatch too, every slot)
   def forfeitOpen    : UInt64 := 1115 -- v6: CloseBatch at expiry while the open queue forfeits to the classes
-  def queuedVault    : UInt64 := 1116 -- the PV vault has a withdraw queue, which anybody can settle (upstream Op 9)
-  def noBatch        : UInt64 := 1117 -- v10: LaunchBatch on a vault without a delay (its tickets are paid one by one, op 4)
 end TErr
 
 /-! #### `TrancheCfg` (768 B), `ExitTicket` (128 B), `Pins` (72 B) -/
@@ -1549,16 +1449,15 @@ namespace CfgOff
   def extOpen         : UInt64 := 632 -- u64 tickets of the settled batch not yet claimed
   def extSharesRem    : UInt64 := 640 -- u64 their PV shares
   def extCash         : UInt64 := 648 -- u64 cash credited to the settled batch
-  def extCashRem      : UInt64 := 656 -- u64 credited cash not yet claimed (<= extCap, <= the cashTok balance)
-  def extCap          : UInt64 := 664 -- u64 what the settled batch still owes: PV's snapshot, less the parts of the closed tickets
+  def extCashRem      : UInt64 := 656 -- u64 credited cash not yet claimed (= cashTok balance while settled)
+  def extCap          : UInt64 := 664 -- u64 PV's snapshot for the settled queue (the most it pays)
   def extSlot         : UInt64 := 672 -- u64 slot the settle was seen
   def jSkipSeq        : UInt64 := 680 -- u64 junior tickets with ticketNo <= this were skipped by a launch (cover)
   def cashTok         : UInt64 := 688 -- Pubkey: the PDA's pinned quote account
   def spotSlot        : UInt64 := 720 -- u64 last slot a Sync saw every open leg's mark equal its live feed
   def grpJFill        : UInt64 := 728 -- u64 v6b: launched junior shares of the junior group not yet materialised
   def jBack           : UInt64 := 736 -- u64 v6b: escrowed junior shares of a partially launched group owed back
-  def stuckSlot       : UInt64 := 744 -- u64 v10: 0, or the slot since which every Sync(spot) saw unpaid profit in the vault
-  def reserved0       : UInt64 := 752
+  def reserved0       : UInt64 := 744
 end CfgOff
 
 namespace TktOff
@@ -1586,7 +1485,7 @@ namespace PinsOff
 end PinsOff
 
 theorem tranche_layout_sizes_valid :
-    CfgOff.cashTok + 32 ≤ CfgOff.spotSlot ∧ CfgOff.reserved0 + 16 ≤ CfgOff.size ∧ CfgOff.jBack + 8 ≤ CfgOff.stuckSlot ∧ CfgOff.stuckSlot + 8 ≤ CfgOff.reserved0 ∧ CfgOff.size % 8 == 0 ∧
+    CfgOff.cashTok + 32 ≤ CfgOff.spotSlot ∧ CfgOff.reserved0 + 24 ≤ CfgOff.size ∧ CfgOff.jBack + 8 ≤ CfgOff.reserved0 ∧ CfgOff.size % 8 == 0 ∧
     TktOff.back + 8 ≤ TktOff.size ∧ TktOff.size % 8 == 0 ∧
     PinsOff.pvProg + 32 ≤ PinsOff.size ∧ PinsOff.size % 8 == 0 := by
   decide
@@ -1851,8 +1750,8 @@ theorem strangerMayPayU_spec (snap : Bool) (live capLim : UInt64) :
   simp only [h1]
 
 /-- `completeGate` on `UInt64` (the handler's gate, `completeGateU_spec`). -/
-@[inline] def completeGateU (_snap : Bool) (live capLim : UInt64) (full : Bool) : Bool :=
-  (if live < capLim then live else capLim) > 0 || (capLim == 0 && full)
+@[inline] def completeGateU (snap : Bool) (live capLim : UInt64) (full : Bool) : Bool :=
+  (if live < capLim then live else capLim) > 0 || (snap && capLim == 0 && full)
 
 theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
     completeGateU snap live capLim full = completeGate snap live.toNat capLim.toNat full := by
@@ -1908,7 +1807,7 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
 
 /-- v6 (council r5 #2, upstream Op 9): the receipt must be in the state this program left it in (`recExp` shares,
     `pvQueued` queued). The one other state reachable is upstream `SettleMaturedWithdrawVault` (14c4c52, permissionless):
-    it burns the WHOLE queue and pays at most `min(live, exitCap)` (TESTED on the real program: deploy/devnet-track/replay/addon_earn_e6_outside_settle.rs) to some quote account owned by the tranche PDA. That
+    it burns the WHOLE queue and pays at most `min(live, exitCap)` (read from upstream source 14c4c52, ASSUMED: the e2e fixture reproduces it, no real upstream run) to some quote account owned by the tranche PDA. That
     is reconciled: the launched tickets become claims on that cash (`extActive = 1`; `Sweep` moves stray PDA-owned
     cash into the pinned `cashTok`; `ClaimSettled` pays each ticket its pro-rata share once final), no class pays or
     receives anything (`anc_settle_le`). Any other deviation fails closed (1109). Returns `true` when it reconciled. -/
@@ -1944,80 +1843,25 @@ theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
       log64 EVT_SETTLED q (← loadU64 cData CfgOff.extOpen) (← loadU64 cData CfgOff.extCap) slot
       pure true
 
-/-- v7 (council track-programs-r2): a tranche takes money only on a PV vault WITHOUT a withdraw delay. With a delay the
-    launched batch waits in PV's queue, and upstream Op 9 lets anybody settle a matured queue at the moment they pick
-    (below the leavers' value while part of it is posPnl): the leavers lose what the others keep. Without a delay nothing is ever queued in
-    PV (`handleLaunchBatch`), so there is nothing to settle; the wait is this program's own `withdrawDelay`. A tranche
-    that already sits on a vault with a delay can still pay its exits, with that risk, but takes no deposit. -/
-@[noinline] def requireNoQueue (vData : Ptr) : SolanaM Unit := do
-  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) == 0) TErr.queuedVault
-
 /-- After a CPI that changes the receipt: record its state as the expected one. -/
 @[noinline] def recordPvState (cData rData : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.recExp   (← loadU64 rData PercolatorVault.PvRecOff.shares)
   storeU64 cData CfgOff.pvQueued (← loadU64 rData PercolatorVault.PvRecOff.pendingWithdrawShares)
   storeU64 cData CfgOff.exitCapExp (← loadU64 rData PercolatorVault.PvRecOff.exitCapPayout)
 
-/-- How long the cash of a settled batch may stay away before the claims go ahead without it: a week of 400 ms slots. -/
-def EXT_LONG_SLOTS : UInt64 := 1_512_000
-
-/-- May ANYBODY close the tickets of a settled batch? PV Op 9 pays the whole queue into one account, and the sender picks
-    which one (any quote account of the tranche PDA), so a stranger may close a ticket only when
-    - what the batch still owes is in the pinned `cashTok`, up to 1/10_000 (PV's rounding), or
-    - a week has passed, in which anybody could `Sweep` the money in (v10, council track-programs-r5: v9 asked for a day
-      when half of the money was there; a stranger paid that half, closed the tickets and took the rest with a later batch).
-    The owner of a ticket may take less, earlier, with a signature (`ClaimSettled`).
-    Council track-programs-r1: with a wider gap a stranger pays the gap's other side and keeps the difference. -/
-@[inline] def extFinal (cash cap slot seen short : UInt64) : Bool :=
-  cash >= cap - cap / 10_000 || (slot > short && slot > seen && slot - seen > EXT_LONG_SLOTS)
-
-/-- **E12**: within a week of the settle, a stranger can close tickets only on at least 9_999/10_000 of what is owed. -/
-theorem extFinal_cash (cash cap slot seen short : UInt64) (h : extFinal cash cap slot seen short = true)
-    (hweek : slot.toNat ≤ seen.toNat + EXT_LONG_SLOTS.toNat) :
-    cap.toNat - cap.toNat / 10_000 ≤ cash.toNat := by
-  have hd : (cap / 10_000).toNat = cap.toNat / 10_000 := by simp [UInt64.toNat_div]
-  have hle : cap / 10_000 ≤ cap := by rw [UInt64.le_iff_toNat_le, hd]; omega
-  have hs : (cap - cap / 10_000).toNat = cap.toNat - cap.toNat / 10_000 := by rw [UInt64.toNat_sub_of_le _ _ hle, hd]
-  simp only [extFinal, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, gt_iff_lt] at h
-  rcases h with h | ⟨⟨_, hgt⟩, h⟩
-  · rw [UInt64.le_iff_toNat_le, hs] at h; exact h
-  · exfalso
-    rw [UInt64.lt_iff_toNat_lt] at hgt h
-    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)] at h
-    omega
-
-/-- **E13**: a claim of `x` of the `S` open PV shares takes the same part of the cash `K` and of what is owed `C`. It never
-    pays more than its part of what is owed, and the cash that stays never exceeds what stays owed. So money that comes in
-    late, from any batch, can never give a ticket more than PV's snapshot for its own shares. -/
-theorem claim_keeps_cap (x S K C : Nat) (hS : 0 < S) (hx : x ≤ S) (hK : K ≤ C) :
-    x * K / S ≤ x * C / S ∧ K - x * K / S ≤ C - x * C / S := by
-  have h1 : x * K / S ≤ x * C / S := Nat.div_le_div_right (Nat.mul_le_mul_left x hK)
-  have h2 : x * C ≤ x * K + S * (C - K) := by
-    have e : x * C = x * K + x * (C - K) := by rw [← Nat.mul_add]; congr 1; omega
-    have l : x * (C - K) ≤ S * (C - K) := Nat.mul_le_mul_right _ hx
-    omega
-  have h3 : x * C / S ≤ x * K / S + (C - K) := by
-    calc x * C / S ≤ (x * K + S * (C - K)) / S := Nat.div_le_div_right h2
-      _ = x * K / S + (C - K) := Nat.add_mul_div_left _ _ hS
-  have h4 : x * K / S ≤ K := Nat.div_le_of_le_mul (Nat.mul_le_mul_right K hx)
-  exact ⟨h1, by omega⟩
-
-/-- Credit what arrived in the pinned `cashTok` to the settled batch, never more than the batch still owes (`extCap`; what is
-    over stays in the account), and let everybody claim when `extFinal` says so. The short window is
-    `withdrawDelay + exitWindow` slots after the settle is seen. -/
+/-- Credit what arrived in the pinned `cashTok` to the settled batch, and finalise it once PV's snapshot is in or the
+    sweep window (`withdrawDelay + exitWindow` slots after the settle is seen) is over. -/
 @[noinline] def creditCash (cData : Ptr) (cashTok : AccountView) (slot : UInt64) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr cashTok) (cData + CfgOff.cashTok) TErr.badDestination
   let bal ← tokAmount cashTok
   let rem ← loadU64 cData CfgOff.extCashRem
-  let cap ← loadU64 cData CfgOff.extCap
-  let top := if bal > cap then cap else bal
-  if top > rem then
-    storeU64 cData CfgOff.extCash (← checkedAdd64 (← loadU64 cData CfgOff.extCash) (top - rem))
-    storeU64 cData CfgOff.extCashRem top
+  if bal > rem then
+    storeU64 cData CfgOff.extCash (← checkedAdd64 (← loadU64 cData CfgOff.extCash) (bal - rem))
+    storeU64 cData CfgOff.extCashRem bal
   if (← loadU64 cData CfgOff.extActive) == 1 then
     let deadline ← checkedAdd64 (← checkedAdd64 (← loadU64 cData CfgOff.extSlot) (← loadU64 cData CfgOff.withdrawDelay))
       (← loadU64 cData CfgOff.exitWindow)
-    if extFinal (← loadU64 cData CfgOff.extCashRem) cap slot (← loadU64 cData CfgOff.extSlot) deadline then
+    if (← loadU64 cData CfgOff.extCash) >= (← loadU64 cData CfgOff.extCap) || slot > deadline then
       storeU64 cData CfgOff.extActive 2
 
 /-- Class pick: 0 = senior, 1 = junior (any other byte is refused). -/
@@ -2079,33 +1923,15 @@ def ceilBpsU (x bps : UInt64) : SolanaM UInt64 := mulDiv64Ceil x bps BPS_DEN
 
 /-- Fresh-legs scan of Toly's PV over the `nMkts` market accounts that follow `percProg` (PV:749; `mode` 2 = the
     same-slot oracle rule of `RequestWithdrawVault`, 0 = the `WithdrawVault` rule). Reverts on a stale leg. -/
-@[noinline] def freshNavPair (vData : Ptr) (vaultPfl percProg : AccountView) (nMkts slot : UInt64) (mode : UInt8) :
-    SolanaM (UInt64 × UInt64) := do
+@[noinline] def freshNavSym (vData : Ptr) (vaultPfl percProg : AccountView) (nMkts slot : UInt64) (mode : UInt8) :
+    SolanaM Bool := do
   let mktStart ← if nMkts > 0 then AccountView.nextCursor percProg else pure 0
   let mCtx ← stackAlloc 24
   storeU64 mCtx 0  mktStart
   storeU64 mCtx 8  (AccountView.keyPtr percProg)
   storeU64 mCtx 16 nMkts
-  PercolatorVault.loadFreshPvNav vData vaultPfl percProg mCtx slot mode
-
-/-- `freshNavPair`: is there no profit the vault has not been paid (`cap + posPnl == cap`)? -/
-def freshNavSym (vData : Ptr) (vaultPfl percProg : AccountView) (nMkts slot : UInt64) (mode : UInt8) : SolanaM Bool := do
-  let (totCap, navDep) ← freshNavPair vData vaultPfl percProg nMkts slot mode
+  let (totCap, navDep) ← PercolatorVault.loadFreshPvNav vData vaultPfl percProg mCtx slot mode
   pure (navDep == totCap)
-
-/-- The vault's capital and its capital plus unpaid profit (`cap`, `cap + P`), on fresh legs. The accounts after `percProg` are
-    those of PV's `WithdrawVault`: the open legs' markets, and on a vault with open legs also `ammCtx` and one feed per market. -/
-@[noinline] def freshCapPnl (vData : Ptr) (vaultPfl percProg : AccountView) (nTail slot : UInt64) :
-    SolanaM (UInt64 × UInt64) := do
-  let open_ := (← loadU64 (AccountView.dataPtr vaultPfl) PflOff.totalIm) != 0
-  SolanaM.require (!open_ || (nTail >= 3 && nTail % 2 == 1)) TErr.badTail
-  let k := if open_ then (nTail - 1) >>> 1 else nTail
-  let mktStart ← if k > 0 then AccountView.nextCursor percProg else pure 0
-  let mCtx ← stackAlloc 24
-  storeU64 mCtx 0  mktStart
-  storeU64 mCtx 8  (AccountView.keyPtr percProg)
-  storeU64 mCtx 16 k
-  PercolatorVault.loadFreshPvNav vData vaultPfl percProg mCtx slot 0
 
 /-- Toly's `loadFreshPvNav` (reverts the transaction unless the open legs are fresh). -/
 @[noinline] def requireFreshNav (vData : Ptr) (vaultPfl percProg : AccountView) (nMkts slot : UInt64) (mode : UInt8) :
@@ -2310,7 +2136,7 @@ def cpiPvAny (pvProg tail : AccountView) (cnt : UInt64) (op : UInt8) (a1 a2 : UI
     `12. cashTok` (v6: a classic SPL quote account owned by the PDA, no delegate, no close authority, not native; the
     pinned account settled-by-others cash is collected in).
     Ix data (56 B): `[0, bump, pad×6, seniorTargetBps, juniorMinBps, withdrawDelay, exitWindow, launchEvery, launchWindow]`.
-    The PV vault must have no withdraw delay (1116, `requireNoQueue`). Floors: `withdrawDelay >= PV delay`, `withdrawDelay > PV lockup` (every batch leaves a deposit window),
+    Floors: `withdrawDelay >= PV delay`, `withdrawDelay > PV lockup` (every batch leaves a deposit window),
     `1 <= exitWindow <= withdrawDelay`, `1 <= launchWindow < launchEvery` (v6, r5 LOW: a window equal to the period
     would let a launch happen at any slot). -/
 def handleInitTranche (input : Ptr) : SolanaM Unit := do
@@ -2346,7 +2172,6 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   -- the PV vault: Toly's, owned by pvProg, bound to this Core and dex
   PercolatorVault.checkPvVault vault (AccountView.keyPtr pvProg)
   let vData := AccountView.dataPtr vault
-  requireNoQueue vData
   requireKeyEq (vData + PercolatorVault.PvOff.percProg) (AccountView.keyPtr percProg) TErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.dex) (AccountView.keyPtr dex) TErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) (AccountView.keyPtr pfl) TErr.pvMismatch
@@ -2368,8 +2193,6 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   let lEvery ← loadU64 ix.ptr 40
   let lWindow ← loadU64 ix.ptr 48
   SolanaM.require (lWindow >= 1 && lWindow < lEvery) TErr.badParams
-  -- v10: room for exits in every cycle that no deposit can lock (`deposit_never_blocks`)
-  SolanaM.require ((← checkedAdd64 lWindow (← loadU64 vData PercolatorVault.PvOff.lockupSlots)) < lEvery) TErr.badParams
   -- the PDA
   SolanaM.require (!(← AccountView.isSigner pda)) TErr.badPda
   verifyPda3 TAG_ETRN (AccountView.keyPtr cfg) bump progId (AccountView.keyPtr pda) TErr.badPda
@@ -2416,17 +2239,12 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.launchWindow lWindow
   log64 EVT_INIT targetBps minBps wdDelay window
 
-/-- v10: old tranches (vault with a withdraw delay). A vault can keep profit that is never paid (bad debt in one of its
-    markets). After a day in which no `Sync(spot)` saw it paid, a batch may be launched all the same; the leavers then
-    leave their part of that profit behind, as with any PV withdrawal (council track-programs-r5: they were locked in for ever). -/
-def STUCK_SLOTS : UInt64 := 216_000
-
 /-- Op 2 (`Sync`): permissionless. Accounts (>= 7): `0. cfg (W)`, `1. seniorMint`, `2. juniorMint`, `3. vault`,
     `4. receipt`, `5. vaultPfl`, `6. percProg`, then the open legs' `Market` accounts (read-only). Re-reads both classes'
     live supply, reconciles an external settle of the queue (`checkPvState`), runs Toly's `loadFreshPvNav` (the open legs must be
     refreshed in this slot) and crystallises the gain above the high-water mark. Ix data: `[2]` or `[2, 1]` (spot:
     v6, PV's withdraw spot rule `pvCheckDepositSpotAligned` (PV:852) on the open legs, whose `ammCtx` and one live feed
-    per market follow the markets; records `spotSlot`, which `LaunchBatch` needs, and since when the vault has had unpaid profit, `stuckSlot`). -/
+    per market follow the markets; records `spotSlot`, which `LaunchBatch` needs; posPnl must be 0, 1114). -/
 def handleSync (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 7) Err.notEnoughAccountKeys
@@ -2455,15 +2273,10 @@ def handleSync (input : Ptr) : SolanaM Unit := do
     else pure (n - 7)
   let sym ← freshNavSym (AccountView.dataPtr vault) vaultPfl percProg k slot 2
   if spot then
-    -- the launch prices like a PV deposit (PV:1299-1305, Issue #121): no unpaid `posPnl` (council r7: such a launch moved
-    -- value to outside PV LPs). v10: `LaunchBatch` checks that itself; here only since when it is so (`STUCK_SLOTS`)
-    let stuck ← loadU64 cData CfgOff.stuckSlot
-    if sym then
-      if stuck != 0 then storeU64 cData CfgOff.stuckSlot 0
-    else
-      -- v11: a look that is more than a day old proves nothing about the time since: the day starts again
-      let seen ← loadU64 cData CfgOff.spotSlot
-      if stuck == 0 || slot > seen && slot - seen > STUCK_SLOTS then storeU64 cData CfgOff.stuckSlot slot
+    -- the launch prices like a PV deposit (PV:1299-1305, Issue #121): no unsettled `posPnl`, in every slot and at every
+    -- PV delay (v6d rule, restored by PROD-023 after council r7: a launch with posPnl unrealised moved value to outside
+    -- PV LPs and, after an expiry close and a relaunch, to the exiter; lanes/lean-earn-fix7/ROOTCAUSE.md)
+    SolanaM.require sym TErr.notAligned
     let mktStart ← if n > 7 then AccountView.nextCursor percProg else pure 0
     let mCtx ← stackAlloc 24
     storeU64 mCtx 0  mktStart
@@ -2479,7 +2292,7 @@ def handleSync (input : Ptr) : SolanaM Unit := do
 
 /-- Op 1 (`Deposit`): `user` receives SPL tranche shares for `amount` quote atoms that PV pulls straight from the
     user's OWN token account `userTok`, on which the user approved the tranche PDA as SPL delegate (council r1 #8).
-    Only in the first `launchWindow` slots of every `launchEvery` (v10, 1100: a deposit restarts PV's lockup for all exits). The depositor is minted on
+    Refused while an open exit batch is within PV's lockup of its unlock (council r1 #2). The depositor is minted on
     `min(aEff, amount)` (v6, D3: the class prices anticipate the open batch's forfeit, `poolNav`).
     Accounts (>= 15): `0. cfg (W)`, `1. user (S)`, `2. shareMint (W)`, `3. userShareTok (W)`, `4. pvProg`, then the
     PV `DepositVault` account list (PV:1246) exactly as Toly's `pvDeposit` builds it: `vault, receipt,
@@ -2528,10 +2341,10 @@ def handleDeposit (input : Ptr) : SolanaM Unit := do
   let pData := AccountView.dataPtr vaultPfl
   let slot ← getSlot
   let _r ← checkPvState cData rData slot
-  requireNoQueue vData
-  -- the deposit gate (theorem `deposit_never_blocks`): a deposit restarts PV's lockup of the receipt that pays every exit
-  let every ← loadU64 cData CfgOff.launchEvery
-  SolanaM.require (every > 0 && slot % every < (← loadU64 cData CfgOff.launchWindow)) TErr.depositWindow
+  -- the deposit gate (theorem `deposit_gate_keeps_lockup`)
+  if (← loadU64 cData CfgOff.batchActive) == 1 then
+    let lockup ← loadU64 vData PercolatorVault.PvOff.lockupSlots
+    SolanaM.require ((← checkedAdd64 slot lockup) < (← loadU64 cData CfgOff.batchUnlock)) TErr.depositWindow
   -- pre-state (freshness is enforced by the PV CPI below; a stale leg reverts the whole transaction)
   let navPre ← poolNav cData vData rData pData
   syncCfg cData navPre
@@ -2597,16 +2410,14 @@ def checkOpenTicket (cfg ticket : AccountView) (progId : Ptr) : SolanaM Unit := 
   let remPv  ← loadU64 cData (base + 8)
   let remVal ← loadU64 cData (base + 16)
   SolanaM.require (remSh > 0 && s <= remSh) TErr.ticketMismatch
-  -- v6b: a partially launched junior group: this ticket's launched shares, the rest is owed back (op 11 mints it)
-  let fill ← if cls == 1 then loadU64 cData CfgOff.grpJFill else pure remSh
-  let part ← if cls == 1 then matU s remSh fill else pure s
+  let x ← matU s remSh remPv
+  let v ← matU s remSh remVal
   if cls == 1 then
+    -- v6b: a partially launched junior group: this ticket's launched shares, the rest is owed back (op 11 mints it)
+    let fill ← loadU64 cData CfgOff.grpJFill
+    let part ← matU s remSh fill
     storeU64 cData CfgOff.grpJFill (← checkedSub64 fill part)
     storeU64 t TktOff.back (← checkedSub64 s part)
-  -- v10 (council track-programs-r5): PV shares and value for the launched shares only. By the requested shares a ticket
-  -- whose launched part rounds to 0 got all its shares back and PV shares too
-  let x ← if part == 0 then pure 0 else matU part fill remPv
-  let v ← if part == 0 then pure 0 else matU part fill remVal
   storeU64 cData base (remSh - s)
   storeU64 cData (base + 8) (← checkedSub64 remPv x)
   storeU64 cData (base + 16) (← checkedSub64 remVal v)
@@ -2617,10 +2428,8 @@ def checkOpenTicket (cfg ticket : AccountView) (progId : Ptr) : SolanaM Unit := 
   log64 EVT_MATERIALIZE (← loadU64 t TktOff.ticketNo) s x v
 
 /-- Junior request (v6): the class keeps its cover if every escrowed junior share (this request included) left at the
-    junior price now. Accounts after `tokProg`: `vault, receipt, vaultPfl, percProg, open legs' markets`.
-    v10: on a vault without a delay the cover is checked when the ticket is paid (`directExit`), not here: tickets that
-    only wait must not keep other juniors from asking. Returns `true` then. -/
-@[noinline] def juniorRequestCover (cData : Ptr) (tokProg : AccountView) (n shares : UInt64) : SolanaM Bool := do
+    junior price now. Accounts after `tokProg`: `vault, receipt, vaultPfl, percProg, open legs' markets`. -/
+@[noinline] def juniorRequestCover (cData : Ptr) (tokProg : AccountView) (n shares : UInt64) : SolanaM Unit := do
   SolanaM.require (n >= 10) Err.notEnoughAccountKeys
   let vault    ← AccountView.nextCursor tokProg
   let receipt  ← AccountView.nextCursor vault
@@ -2628,7 +2437,6 @@ def checkOpenTicket (cfg ticket : AccountView) (progId : Ptr) : SolanaM Unit := 
   let percProg ← AccountView.nextCursor vaultPfl
   requireNonDup vault; requireNonDup receipt; requireNonDup vaultPfl; requireNonDup percProg
   checkPvAccounts cData vault receipt vaultPfl percProg
-  if (← loadU64 (AccountView.dataPtr vault) PercolatorVault.PvOff.withdrawDelaySlots) == 0 then return true
   let vData := AccountView.dataPtr vault
   let rData := AccountView.dataPtr receipt
   let slot ← getSlot
@@ -2644,7 +2452,6 @@ def checkOpenTicket (cfg ticket : AccountView) (progId : Ptr) : SolanaM Unit := 
   let post := nav - out
   let vj2 := post - (if post < claim then post else claim)
   SolanaM.require (vj2 >= (← ceilBpsU claim (← loadU64 cData CfgOff.juniorMinBps))) TErr.coverViolated
-  return false
 
 /-- Op 3 (`RequestExit`, v6): ESCROW only. The user's `shares` are burned from its token account and stay in the
     class (`pendS` / `pendJ`, inside `S` / `Sj`): no price is fixed and no PV call is made, so the model request moves no
@@ -2679,7 +2486,7 @@ def handleRequestExit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (shares > 0) TErr.badParams
   PercolatorVault.checkSplTokenProg tokProg
   classMint cData cls shareMint
-  let direct ← if cls == 1 then juniorRequestCover cData tokProg n shares else pure false
+  if cls == 1 then juniorRequestCover cData tokProg n shares
   -- escrow: the shares leave the holder (user-signed SPL burn) and stay in the class
   tokenBurn tokProg userShareTok shareMint user shares
   let pOff := if cls == 0 then CfgOff.pendS else CfgOff.pendJ
@@ -2689,8 +2496,6 @@ def handleRequestExit (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.openTickets (← checkedAdd64 (← loadU64 cData CfgOff.openTickets) 1)
   let tno ← checkedAdd64 (← loadU64 cData CfgOff.ticketSeq) 1
   storeU64 cData CfgOff.ticketSeq tno
-  -- v10: a junior ticket that holds no cover may be cancelled at any time (`handleCancelExit`)
-  if direct then storeU64 cData CfgOff.jSkipSeq tno
   let slot ← getSlot
   let t := AccountView.dataPtr ticket
   zeroWords t 0 (TktOff.size >>> 3)
@@ -2707,8 +2512,8 @@ def handleRequestExit (input : Ptr) : SolanaM Unit := do
 /-- Op 5 (`CancelExit`, v6): an UNLAUNCHED ticket's escrow goes back to its owner, exactly `shares` re-minted: the
     state after `request; anything; cancel` is, in the model, the state after `anything` (`toggle_noop_S` / `toggle_noop_J`: model-level; handler: rows TL1/TG1/TA1). Refused
     once the ticket's group was launched (1108: from then on the ticket is a PV position and cannot be undone). A
-    junior ticket on a vault with a delay may cancel only after a launch skipped the junior group for cover (1108 before:
-    a junior's request holds cover capacity there, so it cannot be squatted for free), and never in the request's own slot. Accounts (7): `0. cfg (W)`, `1. ticket (W)`,
+    junior ticket may cancel only after a launch skipped the junior group for cover (1108 before: a junior's request
+    holds cover capacity, so it cannot be squatted for free), and never in the request's own slot. Accounts (7): `0. cfg (W)`, `1. ticket (W)`,
     `2. user (W,S)` (= ticket owner, gets the rent), `3. shareMint (W)`, `4. userShareTok (W)`, `5. tokProg`,
     `6. tranchePda`. Ix data: `[5]`. -/
 def handleCancelExit (input : Ptr) : SolanaM Unit := do
@@ -2798,7 +2603,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
 /-- Launch the senior group: `V = floor(pS * min(NAV, C) / S)` at the class price of this slot, in
     `Q = floor(V * T / cap)` PV shares of the launched tickets; the claim falls by its pro-rata part (`step6 .slaunch`,
     = the v5 request of the whole group: `launch_projects`, `slaunch_no_transfer`). Skipped when `Q = 0`. -/
-@[noinline] def launchSenior (cData : Ptr) (nav price totSh : UInt64) : SolanaM (UInt64 × UInt64) := do
+@[noinline] def launchSenior (cData : Ptr) (nav cap totSh : UInt64) : SolanaM (UInt64 × UInt64) := do
   let p ← loadU64 cData CfgOff.pendS
   if p == 0 then return (0, 0)
   let ss ← loadU64 cData CfgOff.seniorShares
@@ -2806,7 +2611,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
   SolanaM.require (p < ss) TErr.badParams
   let vs := if nav < claim then nav else claim
   let v ← mulDiv64 p vs ss
-  let q ← mulDiv64 v totSh price
+  let q ← mulDiv64 v totSh cap
   if q == 0 then return (0, 0)
   let c ← mulDiv64 p claim ss
   storeU64 cData CfgOff.seniorClaim (← checkedSub64 claim c)
@@ -2828,7 +2633,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
     shares (`jroom_le`), pro rata over the group's tickets; each ticket's rest is owed back to its holder (`jBack`, minted
     by op 11): `jcan (p - l)` then the full launch of `l` (`jpartial_projects`). No room (or 0 PV shares) = skip: the
     juniors stay escrowed and may cancel (`jSkipSeq`). -/
-@[noinline] def launchJunior (cData : Ptr) (nav cap price totSh recSh : UInt64) : SolanaM (UInt64 × UInt64) := do
+@[noinline] def launchJunior (cData : Ptr) (nav cap totSh recSh : UInt64) : SolanaM (UInt64 × UInt64) := do
   let p ← loadU64 cData CfgOff.pendJ
   if p == 0 then return (0, 0)
   let sj ← loadU64 cData CfgOff.juniorShares
@@ -2839,7 +2644,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
   let tkt0 ← loadU64 cData CfgOff.tktPv
   -- the whole group first
   let vF ← mulDiv64 p vj sj
-  let qF ← mulDiv64 vF totSh price
+  let qF ← mulDiv64 vF totSh cap
   let tF ← checkedAdd64 tkt0 qF
   let navF ← if qF > 0 && tF < recSh then navU recSh tF cap totSh else pure 0
   let fullOk := qF > 0 && tF < recSh && navF - (if navF < claim then navF else claim) >= need
@@ -2847,7 +2652,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
   let l ← if fullOk then pure p else if vj > need then mulDiv64 (vj - need) sj vj else pure 0
   let l := if l < p then l else p
   let v ← if fullOk then pure vF else mulDiv64 l vj sj
-  let q ← if fullOk then pure qF else mulDiv64 v totSh price
+  let q ← if fullOk then pure qF else mulDiv64 v totSh cap
   let tkt' ← checkedAdd64 tkt0 q
   let nav2 ← if q > 0 && tkt' < recSh then navU recSh tkt' cap totSh else pure 0
   let vj2 := nav2 - (if nav2 < claim then nav2 else claim)
@@ -2868,7 +2673,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.pendCntJ 0
   return (v, q)
 
-/-- Op 6 (`LaunchBatch`, v6; v10: only for a tranche on a vault with a withdraw delay, 1117): permissionless, only in the scheduled windows `slot % launchEvery < launchWindow`. With
+/-- Op 6 (`LaunchBatch`, v6): permissionless, only in the scheduled windows `slot % launchEvery < launchWindow`. With
     PV's spot rule for withdrawals (`pvCheckDepositSpotAligned`, PV:852, the rule of PV's own `WithdrawVault`) and a
     synced claim, converts each class's escrowed group at the class price of THIS slot (`launchSenior`, then
     `launchJunior` at the updated NAV) and asks PV `RequestWithdrawVault` (PV:1573) for every launched ticket's PV
@@ -2876,7 +2681,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
     settled batch may be open (1110). Records PV's queue as the expected receipt state.
     Accounts (>= 9): `0. cfg (W)`, `1. seniorMint`, `2. juniorMint`, `3. pvProg`, then the PV request list (Toly's
     `pvRequestWithdraw`): `vault (W), receipt (W), tranchePda (owner), vaultPfl, percProg, open legs' markets`.
-    Requires a spot-aligned `Sync` in the same slot and PV's symmetric NAV (no unpaid posPnl) at this instruction too, or a day in which no such Sync saw it paid (1114). Ix data: `[6]`. -/
+    Requires a spot-aligned `Sync` in the same slot and PV's symmetric NAV (no unrealised posPnl) at this instruction too (1114). Ix data: `[6]`. -/
 def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 9) Err.notEnoughAccountKeys
@@ -2904,9 +2709,6 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   let slot ← getSlot
   let settled ← checkPvState cData rData slot
   if settled then return ()
-  -- v10: without a queue in PV there is nothing to batch: every ticket is paid by itself (`directExit`)
-  let pvDelay ← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots
-  SolanaM.require (pvDelay > 0) TErr.noBatch
   SolanaM.require ((← loadU64 cData CfgOff.batchActive) == 0) TErr.batchBusy
   SolanaM.require ((← loadU64 cData CfgOff.extActive) == 0) TErr.extSettled
   SolanaM.require ((← loadU64 cData CfgOff.grpSRemSh) == 0 && (← loadU64 cData CfgOff.grpJRemSh) == 0) TErr.groupOpen
@@ -2919,10 +2721,7 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   -- v6f (council r7 #7, A4): no unrealised posPnl at THIS instruction either, at every PV delay. Without it, posPnl
   -- that appears after a separate symmetric Sync(spot) in the same slot would be left out of the class price, which is
   -- the value move of both r7 vetoes (lanes/lean-earn-fix7/ROOTCAUSE.md). Markets: accounts 9.. (`n - 9`).
-  let (capNow, capPnl) ← freshNavPair vData vaultPfl percProg (n - 9) slot 2
-  if capNow != capPnl then
-    let stuck ← loadU64 cData CfgOff.stuckSlot
-    SolanaM.require (stuck > 0 && slot > stuck && slot - stuck > STUCK_SLOTS) TErr.notAligned
+  SolanaM.require (← freshNavSym vData vaultPfl percProg (n - 9) slot 2) TErr.notAligned
   -- the class prices of this slot (the PV request CPI below re-checks that the legs are fresh, mode 2)
   let nav0 ← poolNav cData vData rData pData
   syncCfg cData nav0
@@ -2930,11 +2729,9 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   let cap ← checkedAdd64 (← loadU64 pData PflOff.capital) (← loadU64 pData PflOff.totalLockedMm)
   let recSh ← loadU64 rData PercolatorVault.PvRecOff.shares
   SolanaM.require (cap > 0 && totSh > 0 && recSh >= 2) TErr.lastPvShare
-  -- v11: with unpaid profit the PV shares are priced on `cap + posPnl`: it may be paid before the batch is, and must not go to the
-  -- leavers then (`launch_worth_le`, council track-programs-r6)
-  let (vS, _) ← launchSenior cData nav0 capPnl totSh
+  let (vS, _) ← launchSenior cData nav0 cap totSh
   let nav1 ← poolNav cData vData rData pData
-  let (vJ, _) ← launchJunior cData nav1 cap capPnl totSh recSh
+  let (vJ, _) ← launchJunior cData nav1 cap totSh recSh
   let tkt ← loadU64 cData CfgOff.tktPv
   if tkt == 0 then
     -- nothing to queue: only a junior group that waits for cover (its `jSkipSeq` is kept: those juniors may cancel)
@@ -2948,6 +2745,7 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.hwNav (← checkedSub64 (← loadU64 cData CfgOff.hwNav) (nav0 - navEnd))
   let lastDep ← loadU64 rData PercolatorVault.PvRecOff.lastDepositSlot
   let lockup ← loadU64 vData PercolatorVault.PvOff.lockupSlots
+  let pvDelay ← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots
   let wd ← loadU64 cData CfgOff.withdrawDelay
   let d := if pvDelay > wd then pvDelay else wd
   let u1 ← checkedAdd64 slot d
@@ -3015,85 +2813,14 @@ def handleCloseBatch (input : Ptr) : SolanaM Unit := do
     let live ← mulDiv64 pend cap (← loadU64 vData PercolatorVault.PvOff.totalShares)
     SolanaM.require ((← loadU64 rData PercolatorVault.PvRecOff.exitCapPayout) >= live) TErr.forfeitOpen
   let bump ← loadU8 cData CfgOff.pdaBump
-  if pend > 0 || (← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) > 0 then
-    cpiPv pvProg vault 3 6 0 0 (AccountView.keyPtr cfg) bump
+  cpiPv pvProg vault 3 6 0 0 (AccountView.keyPtr cfg) bump
   recordPvState cData (AccountView.dataPtr receipt)
   storeU64 cData CfgOff.batchActive 0
   storeU64 cData CfgOff.batchEligible 0
   storeU64 cData CfgOff.batchPv 0
   log64 EVT_CLOSE (← loadU64 cData CfgOff.batchLaunchSeq) (← loadU64 cData CfgOff.openTickets) slot 0
 
-/-- v10: pays one ticket of a tranche on a vault WITHOUT a withdraw delay, by itself: no batch, no launch, no schedule. Only its
-    owner may (signature), once `withdrawDelay` slots have passed since the request. Nobody else can start, price, hold up
-    or finish it, and it holds up nobody else. The value of the tranche shares is the class value of this slot on the
-    vault's capital, after `syncCfg`: senior `x * min(NAV, C) / S`, junior `x * (NAV - C) / Sj`. It is paid with
-    `directQ` PV shares in the same instruction, at the price PV pays any holder: nothing less than that value but rounding
-    (`direct_worth`), and nothing is taken from those who stay (`direct_nav_drop_le`, `direct_others_senior`,
-    `direct_others_junior`, `direct_burn_le`). A junior exit must leave the cover of the seniors (1007; ask for fewer
-    shares then). `maxShares` counts tranche shares here. A whole ticket worth 0 may be closed for 0. -/
-@[noinline] def directExit (cData t : Ptr) (ticket wallet pvProg vault receipt destTok vaultPfl percProg : AccountView)
-    (cfg : AccountView) (ixLen : UInt64) (ixPtr : Ptr) (n slot : UInt64) : SolanaM Unit := do
-  SolanaM.require (← AccountView.isSigner wallet) Err.missingRequiredSignature
-  SolanaM.require ((← loadU8 t TktOff.state) == 0) TErr.notEligible
-  SolanaM.require (slot >= (← checkedAdd64 (← loadU64 t TktOff.requestSlot) (← loadU64 cData CfgOff.withdrawDelay)))
-    TErr.delayActive
-  let vData := AccountView.dataPtr vault
-  let rData := AccountView.dataPtr receipt
-  let pData := AccountView.dataPtr vaultPfl
-  let b ← loadU64 t TktOff.shares
-  let maxSh ← if ixLen >= 9 then loadU64 ixPtr 1 else pure 0
-  let x := if maxSh > 0 && maxSh < b then maxSh else b
-  let cls ← loadU8 t TktOff.class_
-  let shOff := if cls == 0 then CfgOff.seniorShares else CfgOff.juniorShares
-  -- the class value of `x` shares now
-  let nav ← poolNav cData vData rData pData
-  syncCfg cData nav
-  let claim ← loadU64 cData CfgOff.seniorClaim
-  let sh ← loadU64 cData shOff
-  SolanaM.require (x < sh) TErr.badParams
-  let vs := if nav < claim then nav else claim
-  let v ← mulDiv64 x (if cls == 0 then vs else nav - vs) sh
-  -- the PV shares that pay it
-  let (cap, _) ← freshCapPnl vData vaultPfl percProg (n - 16) slot
-  let totSh ← loadU64 vData PercolatorVault.PvOff.totalShares
-  SolanaM.require (cap > 0 && totSh > 0) TErr.lastPvShare
-  let q ← mulDiv64 v totSh cap
-  SolanaM.require (q < (← loadU64 rData PercolatorVault.PvRecOff.shares)) TErr.lastPvShare
-  let expected ← mulDiv64 q cap totSh
-  SolanaM.require (expected > 0 || x == b) TErr.exitTooSmall
-  let preDest ← tokAmount destTok
-  if expected > 0 then
-    cpiPvAny pvProg vault (n - 5) 3 q 0 (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump)
-  let paid := (← tokAmount destTok) - preDest
-  SolanaM.require (paid == expected) TErr.navMismatch
-  let minOut ← if ixLen >= 17 then loadU64 ixPtr 9 else pure 0
-  SolanaM.require (paid >= minOut) TErr.slippage
-  recordPvState cData rData
-  -- the shares leave the class, and a senior takes the same part of the claim along
-  storeU64 cData shOff (sh - x)
-  let pOff := if cls == 0 then CfgOff.pendS else CfgOff.pendJ
-  storeU64 cData pOff (← checkedSub64 (← loadU64 cData pOff) x)
-  let claim' ← if cls == 0 then checkedSub64 claim (← mulDiv64 x claim sh) else pure claim
-  storeU64 cData CfgOff.seniorClaim claim'
-  let navPost ← poolNav cData vData rData pData
-  -- `direct_nav_drop_le`; the high-water mark follows the flow
-  SolanaM.require ((← checkedAdd64 navPost v) >= nav) TErr.navMismatch
-  if navPost < nav then
-    storeU64 cData CfgOff.hwNav (← checkedSub64 (← loadU64 cData CfgOff.hwNav) (nav - navPost))
-  if cls == 1 then
-    let vj2 := navPost - (if navPost < claim' then navPost else claim')
-    SolanaM.require (vj2 >= (← ceilBpsU claim' (← loadU64 cData CfgOff.juniorMinBps))) TErr.coverViolated
-  storeU64 t TktOff.shares (b - x)
-  storeU64 t TktOff.paid (← checkedAdd64 (← loadU64 t TktOff.paid) paid)
-  storeU64 cData CfgOff.navLast navPost
-  storeU64 cData CfgOff.lastSyncSlot slot
-  log64 EVT_COMPLETE (← loadU64 t TktOff.ticketNo) x paid (b - x)
-  if x == b then
-    let cOff := if cls == 0 then CfgOff.pendCntS else CfgOff.pendCntJ
-    storeU64 cData cOff (← checkedSub64 (← loadU64 cData cOff) 1)
-    closeTicket cData ticket wallet false
-
-/-- Op 4 (`CompleteExit`). On a PV vault without a delay: `directExit`. On one with a delay: pays a launched ticket of the open batch once `slot >= U` (materialising it first): burns
+/-- Op 4 (`CompleteExit`): pays a launched ticket of the open batch once `slot >= U` (materialising it first): burns
     `x` of the ticket's OWN PV shares (all, or `maxShares` for an owner partial: PV's per-withdraw exit gate,
     PV:1342-1345) and the owner gets exactly what PV pays for them, `min(floor(x*cap/T), floor(x*exitCap/pending))`
     (PV:894-905; checked to the atom). No class pays or receives anything: the classes' anticipated NAV cannot fall
@@ -3104,9 +2831,7 @@ def handleCloseBatch (input : Ptr) : SolanaM Unit := do
     Accounts (>= 16): `0. cfg (W)`, `1. ticket (W)`, `2. ownerWallet (W)` (rent refund; the ticket owner; signer when
     required), `3. shareMint` (the ticket's class), `4. pvProg`, then the PV withdraw list (Toly's `pvWithdraw`): `vault,
     receipt, tranchePda (owner, W), destTok (W; token owner = ticket owner), dex, vaultPfl, vaultAuth, mint, dexVault,
-    tokProg, percProg, legs / ammCtx / feeds`. Ix data: `[4]`, `[4, maxShares:u64]` (0 = the whole ticket)
-    or `[4, maxShares:u64, minOut:u64]` (v7: 1009 when less would be paid).
-    The accounts are the same for both kinds of vault. -/
+    tokProg, percProg, legs / ammCtx / feeds`. Ix data: `[4]` or `[4, maxShares:u64]` (0 = the whole ticket). -/
 def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 16 && ix.len >= 1) Err.invalidInstructionData
@@ -3152,9 +2877,6 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let settled ← checkPvState cData rData slot
   if settled then return ()
   SolanaM.require ((← loadU64 cData CfgOff.extActive) == 0) TErr.extSettled
-  if (← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) == 0 then
-    directExit cData t ticket wallet pvProg vault receipt destTok vaultPfl percProg cfg ix.len ix.ptr n slot
-    return ()
   -- the ticket: launched (materialised here if it was not yet)
   SolanaM.require (← isLaunched cData t) TErr.notEligible
   if (← loadU8 t TktOff.state) == 0 then materialize cData t
@@ -3176,7 +2898,7 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let pend ← loadU64 rData PercolatorVault.PvRecOff.pendingWithdrawShares
   let exitCap ← loadU64 rData PercolatorVault.PvRecOff.exitCapPayout
   let snap := (← loadU64 vData PercolatorVault.PvOff.withdrawDelaySlots) > 0
-  SolanaM.require (!snap || (pend > 0 && x <= pend)) TErr.queueShort
+  SolanaM.require (pend > 0 && x <= pend) TErr.queueShort
   -- PV's payout for the burn (`pvPayNat`), the same formula PV applies in this transaction
   let live ← mulDiv64 x cap totSh
   let capLim ← if snap then mulDiv64 x exitCap pend else pure live
@@ -3184,7 +2906,7 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let reqV ← loadU64 t TktOff.claim
   if !(strangerMayPayU snap live capLim) then
     SolanaM.require (← AccountView.isSigner wallet) Err.missingRequiredSignature
-  -- v6d / v8 (`completeGate`, `batch_resolvable`): at least 1 atom, except a whole ticket that is worth 0 (paid 0)
+  -- v6d (`completeGate`, `batch_resolvable`): at least 1 atom, except a whole dust ticket under PV's cap (paid 0)
   SolanaM.require (completeGateU snap live capLim (x == b)) TErr.exitTooSmall
   -- an owner partial must leave a remainder worth at least 1 atom (no stuck dust ticket)
   SolanaM.require (x == b || (← mulDiv64 (b - x) cap totSh) > 0) TErr.exitTooSmall
@@ -3195,8 +2917,6 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let paid := (← tokAmount destTok) - preDest
   -- exactly PV's payout for the ticket's own shares
   SolanaM.require (paid == expected) TErr.navMismatch
-  let minOut ← if ix.len >= 17 then loadU64 ix.ptr 9 else pure 0
-  SolanaM.require (paid >= minOut) TErr.slippage
   recordPvState cData rData
   storeU64 cData CfgOff.tktPv (← checkedSub64 (← loadU64 cData CfgOff.tktPv) x)
   storeU64 t TktOff.pvShares (b - x)
@@ -3214,14 +2934,14 @@ def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   log64 EVT_COMPLETE (← loadU64 t TktOff.ticketNo) x paid (b - x)
   if x == b then closeTicket cData ticket wallet true
 
-/-- Op 9 (`ClaimSettled`): after an external settle of the queue (upstream Op 9, `checkPvState`). Anybody may send it once
-    the batch is final (`extFinal`); before that only the ticket's owner, who signs and names a minimum. Pays a launched ticket its
+/-- Op 9 (`ClaimSettled`): permissionless. After an external settle of the queue (upstream Op 9, `checkPvState`) and
+    once it is final (PV's snapshot fully in `cashTok`, or the sweep window over), pays a launched ticket its
     pro-rata share of the settled cash, `floor(x * cashRem / sharesRem)` (the last ticket takes the rest, `matU`),
     to the owner's quote account, and closes it. Accounts (8): `0. cfg (W)`, `1. ticket (W)`, `2. ownerWallet (W)`
     (rent), `3. destTok (W; token owner = ticket owner)`, `4. cashTok (W)`, `5. tranchePda`, `6. tokProg`,
-    `7. quoteMint`. Ix data: `[9]` or `[9, minOut:u64]` (needed when the owner claims early). -/
+    `7. quoteMint`. Ix data: `[9]`. -/
 def handleClaimSettled (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, ix, progId) ← parseIxOnly input
+  let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 8) Err.notEnoughAccountKeys
   let ticket  ← AccountView.nextCursor cfg
   let wallet  ← AccountView.nextCursor ticket
@@ -3247,9 +2967,7 @@ def handleClaimSettled (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU64 cData CfgOff.extActive) != 0) TErr.notExt
   let slot ← getSlot
   creditCash cData cashTok slot
-  if (← loadU64 cData CfgOff.extActive) != 2 then
-    SolanaM.require ((← AccountView.isSigner wallet) && ix.len >= 9) TErr.extNotFinal
-  let minOut ← if ix.len >= 9 then loadU64 ix.ptr 1 else pure 0
+  SolanaM.require ((← loadU64 cData CfgOff.extActive) == 2) TErr.extNotFinal
   SolanaM.require (← isLaunched cData t) TErr.notEligible
   if (← loadU8 t TktOff.state) == 0 then materialize cData t
   -- v6b: a partially launched junior ticket is materialised by op 11 first (its rest is minted back there)
@@ -3259,11 +2977,6 @@ def handleClaimSettled (input : Ptr) : SolanaM Unit := do
   let remCash ← loadU64 cData CfgOff.extCashRem
   SolanaM.require (x <= remSh) TErr.ticketMismatch
   let pay ← if remSh == 0 then pure remCash else matU x remSh remCash
-  SolanaM.require (pay >= minOut) TErr.slippage
-  -- the ticket's part of what is owed leaves with it, so late cash can never pay it to somebody else (`claim_keeps_cap`)
-  let owed ← loadU64 cData CfgOff.extCap
-  let part ← if remSh == 0 then pure owed else matU x remSh owed
-  storeU64 cData CfgOff.extCap (← checkedSub64 owed part)
   let bump ← loadU8 cData CfgOff.pdaBump
   if pay > 0 then
     tokenTransferCheckedSigned tokProg cashTok mint destTok pda pay
@@ -3278,7 +2991,8 @@ def handleClaimSettled (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.extOpen left
   if left == 0 then storeU64 cData CfgOff.extActive 0
 
-/-- Op 10 (`Sweep`): permissionless, while a settled batch has open tickets (1113 after). Upstream Op 9 may pay the settle to ANY quote
+/-- Op 10 (`Sweep`): permissionless, while a settled batch is open and not yet final (1113 after: claims may already
+    be paid). Upstream Op 9 may pay the settle to ANY quote
     account whose token owner is the tranche PDA: `Sweep` moves all of it into the pinned
     `cashTok` (`srcTok = cashTok` is refused as aliased, 109) and credits it to the settled batch. Accounts (7): `0. cfg (W)`, `1. receipt`, `2. srcTok (W; quote, token
     owner = PDA)`, `3. cashTok (W)`, `4. tranchePda`, `5. tokProg`, `6. quoteMint`. Ix data: `[10]`. -/
@@ -3304,8 +3018,9 @@ def handleSweep (input : Ptr) : SolanaM Unit := do
   checkTok srcTok (AccountView.keyPtr mint) (AccountView.keyPtr pda) TErr.badDestination
   let slot ← getSlot
   let _r ← checkPvState cData (AccountView.dataPtr receipt) slot
-  -- also after the day: the tickets still open get their own part, and no ticket gets the part of a closed one
-  SolanaM.require ((← loadU64 cData CfgOff.extActive) != 0) TErr.notExt
+  -- only while the settled batch is OPEN: once final (claims may have been paid), late cash would go to the tickets
+  -- not yet claimed only, so a sweep after the deadline is refused (self-attack: claim others at 0, then sweep)
+  SolanaM.require ((← loadU64 cData CfgOff.extActive) == 1) TErr.notExt
   let amt ← tokAmount srcTok
   let bump ← loadU8 cData CfgOff.pdaBump
   if amt > 0 then
