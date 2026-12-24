@@ -1,38 +1,38 @@
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[14:11:32 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f12-f12, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f12-f12)
-[14:11:33 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[16:03:48 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f12-f12, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f12-f12)
+[16:03:49 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[14:11:34 +2s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
-[14:11:34 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :23010
-[14:11:35 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[14:12:09 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f12-f12/manifest.json
-[14:12:09 +37s] [4] deploy OUR launcher companion next to it
-[14:12:11 +39s]     launcher program AwXD25g7EH7JpRGGtAgcLRa6B6YyvTZ2jpVsvzayswLN: 
-[14:12:13 +41s]     extra program btranche = 4DDSNSG8JQnmZJDACQSXVYFHJC27RPD4Cdje3KBSmoh4 (01a79588bece6815…)
-[14:12:16 +44s]     extra program fakelauncher = 4fZNADP4s4V32CbkKPYpWsTsqPGs9qZ6x9YocNFwNSaY (c913a53930d32951…)
-[14:12:18 +46s]     extra program fakeim = CxuoSek4icgGZHYH17inbUbtJNthyDPy55abheMRYWgX (2281aecb52b3ed9a…)
-[14:12:20 +48s]     extra program feed_relay = BoGfo3j6RHR6ttCgSHcxSLZ3Wmaed7YPVdDdv1foqBn5 (0aff61bffc5cc2e0…)
-[14:12:20 +48s] [5] btranche-findings12-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[16:03:49 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[16:03:49 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :26540
+[16:03:50 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[16:04:27 +39s]     deploy exit 0 in 37s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f12-f12/manifest.json
+[16:04:27 +39s] [4] deploy OUR launcher companion next to it
+[16:04:29 +41s]     launcher program 7GKDfYtzjN9fD8XAWS31hL1im59GX3gnNWp4VM1fCrRQ: 
+[16:04:31 +43s]     extra program btranche = 7f3Gxofce6UnCTKHnw7qZnY3Cs41KfJwMGnsAo42FGZ7 (5c8374a4539a40e1…)
+[16:04:34 +46s]     extra program fakelauncher = 46pYPr281ehSCYnfhv9cHyTKY3JKhpLd9wLd596sCVgW (c913a53930d32951…)
+[16:04:36 +48s]     extra program fakeim = 8n5SHnhLotUr8DcqEMYEV1EjW5no7mWFQoWfsfzHRTrq (2281aecb52b3ed9a…)
+[16:04:38 +50s]     extra program feed_relay = 2WB8KNkYTgT797ys6yTRKqk5EMhtCtiDSLbCFi8GHj5j (0aff61bffc5cc2e0…)
+[16:04:38 +50s] [5] btranche-findings12-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-12 e2e (ABI 7): RPC http://127.0.0.1:23010 tranche 4DDSNSG8JQnmZJDACQSXVYFHJC27RPD4Cdje3KBSmoh4
+btranche FINDINGS-12 e2e (ABI 7): RPC http://127.0.0.1:26540 tranche 7f3Gxofce6UnCTKHnw7qZnY3Cs41KfJwMGnsAo42FGZ7
 ok   Z0.world: junior 39.999000, alice 99999000 + bob 50000000 + dead 1000 shares, sv 150.000000 claim 150.000000 jv 39.999000 jclaim 39.999000: no deficit
-ok   Z1.ticket-cap: request 20000000 shares at sv == claim (150.000000 / 150.000000, ss 150000000): cap = x * claim / ss = 20.000000 (model 20.000000), unlock 277
+ok   Z1.ticket-cap: request 20000000 shares at sv == claim (150.000000 / 150.000000, ss 150000000): cap = x * claim / ss = 20.000000 (model 20.000000), unlock 292
   donor DepositBuffer 190.000000 (permissionless Core op): Market.buffer 190.000000 -> 380.000000, IM totalShares 190000000
 ok   Z1.live-above-cap: at completion the settle gives sv 301.999200 claim 301.999200 jv 77.998800 jclaim 77.998800 (NAV 379.998000): live = x * sv / ss = 40.266560 vs cap 20.000000 -> above; model pays 20.000000, IM leg exact (20.000000)
 ok   Z1.paid-cap: token delta 20.000000 == cap 20.000000 (live 40.266560, cap 20.000000)
 ok   Z1.ledger-after: books sv 281.999200 claim 281.999200 jv 77.998800 jclaim 77.998800 == model seniorExit (sv 281.999200 claim 281.999200 jv 77.998800 jclaim 77.998800): sv = 301.999200 - 20.000000, claim = max(301.999200 - 40.266560, sv'), ss 150000000 -> 130000000, receipt shares 99999000 -> 79999000, ticket cleared; sv + jv == NAV 359.998000
 ok   Z1.stayers-keep-gain: the part of the gain on alice's shares above her cap stays with the stayers: senior value 281.999200 on 130000000 shares = uncapped 261.732640 + 20.266560 (want live - cap = 20.266560)
-ok   Z2.ticket-cap: request 10000000 shares at sv == claim (281.999200 / 281.999200, ss 130000000): cap = x * claim / ss = 21.692246 (model 21.692246), unlock 319
+ok   Z2.ticket-cap: request 10000000 shares at sv == claim (281.999200 / 281.999200, ss 130000000): cap = x * claim / ss = 21.692246 (model 21.692246), unlock 335
 ok   Z2.live-equal-cap: at completion the settle gives sv 281.999200 claim 281.999200 jv 77.998800 jclaim 77.998800 (NAV 359.998000): live = x * sv / ss = 21.692246 vs cap 21.692246 -> equal; model pays 21.692246, IM leg exact (21.692246)
 ok   Z2.paid-live: token delta 21.692246 == live == cap 21.692246 (live 21.692246, cap 21.692246)
 ok   Z2.ledger-after: books sv 260.306954 claim 260.306954 jv 77.998800 jclaim 77.998800 == model seniorExit (sv 260.306954 claim 260.306954 jv 77.998800 jclaim 77.998800): sv = 281.999200 - 21.692246, claim = max(281.999200 - 21.692246, sv'), ss 130000000 -> 120000000, receipt shares 50000000 -> 40000000, ticket cleared; sv + jv == NAV 338.305754
   Z2: at live == cap both arms of `if live <= cap then live else cap` give the same value, so the `<=` -> `<` flip is equal-value (not observable)
 
 BTRANCHE FINDINGS-12 E2E (ABI 7): 10 ok / 0 failed
-[14:12:46 +74s] LAUNCHER E2E (btranche-mut-head-f12-f12): GREEN in 74s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f12-f12; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f12-f12-20261224-141132.log
+[16:05:06 +78s] LAUNCHER E2E (btranche-mut-head-f12-f12): GREEN in 78s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f12-f12; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f12-f12-20261224-160348.log

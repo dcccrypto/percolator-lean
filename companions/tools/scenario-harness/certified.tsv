@@ -9,7 +9,7 @@ core_oracle_amm_matcher	406f95eeba75e8d5ec4a7a3119bb371cd283a510f203c31570a796db
 # Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
 launcher	c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997	76928	certified	READINESS C-LAUNCHER (PR #26) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 feed_relay	0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37	53128	certified	READINESS C-FEEDRELAY (PR #27) + #406 funding unit, #405 half step
-buffer_tranche	01a79588bece6815296d5636ac91bfd41313f94aad2055c387cd85f8e0e6cf28	66448	certified	READINESS C-BTRANCHE v7 (PR #29) | #392 requireFunded (addons-392-1223) | #392 imRec requireFunded in depositIm (council r2 F1)
+buffer_tranche	5c8374a4539a40e190e0401c8348c56eedb92dfef852419a255a5784acad1e35	67056	certified	READINESS C-BTRANCHE v7 (PR #29) | #392 requireFunded (addons-392-1223) | #392 imRec requireFunded in depositIm (council r2 F1) | #392 liveNav receipt owner/pool/owner checks (G2)
 position_custody	52588f108716d20681d8519ba2d5cc5c64e572ab9aa06557dccf444bf9582908	57320	certified	READINESS C-CUSTODY (PR #28) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 long_tail_vault	bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734	51720	certified	READINESS C-LTV (pins the OLD RC id; not accepted) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 earn_tranche	6058e9e3a8cd547eec2769e6ff1360a8649c6ea94922601441e241d7e8cdc9bc	89592	certified	READINESS C-EARN | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)

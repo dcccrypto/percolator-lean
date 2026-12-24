@@ -1,26 +1,26 @@
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[14:13:28 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10-f10, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f10-f10)
-[14:13:29 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[16:01:00 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10-f10, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f10-f10)
+[16:01:01 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[14:13:29 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
-[14:13:29 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :23110
-[14:13:30 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[14:14:05 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10-f10/manifest.json
-[14:14:05 +37s] [4] deploy OUR launcher companion next to it
-[14:14:07 +39s]     launcher program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS: 
-[14:14:09 +41s]     extra program btranche = 7D7xWeHDNE2iUfBMbvATqShCv3UJAjKS96PwSPQTtQGJ (01a79588bece6815…)
-[14:14:12 +44s]     extra program fakelauncher = 6zoa18CpdzsW4xuUfVnk6CscoE1yPQUm4JNjMEZey5VX (c913a53930d32951…)
-[14:14:14 +46s]     extra program fakeim = G45dqEqXX7R7BzpudNb2fJFgCbXfjJ1uUDc8GPbpXWud (2281aecb52b3ed9a…)
-[14:14:16 +48s]     extra program feed_relay = AFENF7id1DASKVQebCdTmx8yksrnEXVL9WKmvocrCijm (0aff61bffc5cc2e0…)
-[14:14:16 +48s] [5] btranche-findings10-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[16:01:01 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[16:01:01 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :26510
+[16:01:02 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[16:01:38 +38s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10-f10/manifest.json
+[16:01:38 +38s] [4] deploy OUR launcher companion next to it
+[16:01:40 +40s]     launcher program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz: 
+[16:01:43 +43s]     extra program btranche = 84jehQbuUMoDGEVQhcVXqispYHCkmfBtiVwC9x4fpo1p (5c8374a4539a40e1…)
+[16:01:45 +45s]     extra program fakelauncher = 37vmuLYc6jr1hJQhM99np5WbcJaqP1FZa2tzUtrr9bUB (c913a53930d32951…)
+[16:01:47 +47s]     extra program fakeim = GVijgcEi251Z91tjhiYbBxjzXYVxWA1GWNkVh5BnbyBD (2281aecb52b3ed9a…)
+[16:01:49 +49s]     extra program feed_relay = 5xLNKg4zRL3fzgzYvunH9JhuqNJGA9VY3k5w1StwdfBx (0aff61bffc5cc2e0…)
+[16:01:49 +49s] [5] btranche-findings10-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-10 e2e (ABI 7): RPC http://127.0.0.1:23110 tranche 7D7xWeHDNE2iUfBMbvATqShCv3UJAjKS96PwSPQTtQGJ
+btranche FINDINGS-10 e2e (ABI 7): RPC http://127.0.0.1:26510 tranche 84jehQbuUMoDGEVQhcVXqispYHCkmfBtiVwC9x4fpo1p
 ok   X0.baseline: the valid InitPins: LANDS (want LANDS)
 ok   X0.short-data: ix data [11] without the bump {M417}: InvalidInstructionData (want InvalidInstructionData)
 ok   X0.short-accounts: 7 accounts (no system program) {M417}: InvalidInstructionData (want InvalidInstructionData)
@@ -36,13 +36,13 @@ ok   X0.not-authority: a stranger signs as authority {M437}: Custom:1082 (want C
 ok   X0.perc-not-exec: percProg = the mint (not executable) {M441}: Custom:1060 (want Custom:1060)
 ok   X0.im-not-exec: imProg = the mint (not executable) {M442}: Custom:1060 (want Custom:1060)
 ok   X0.lp-not-exec: launcherProg = the mint (not executable) {M443}: Custom:1060 (want Custom:1060)
-ok   X0.bump-noncanonical: bump 249 (canonical 255) {M448}: Custom:1083 (want Custom:1083)
+ok   X0.bump-noncanonical: bump 253 (canonical 255) {M448}: Custom:1083 (want Custom:1083)
 ok   X0.pins-noncanonical: pins = a fresh non-canonical address {M090}: Custom:1083 (want Custom:1083)
 ok   X0.pins-signer: the pins PDA carries the signer flag [sig-off] {M422}: Custom:1083 (want Custom:1083)
 ok   X0.pins-has-data: the canonical pins address holds 8 bytes (system-owned) {M445}: AccountAlreadyInitialized (want AccountAlreadyInitialized)
 ok   X0.pins-foreign: the canonical pins address is empty but owned by another program {M446}: AccountAlreadyInitialized (want AccountAlreadyInitialized)
 ok   X0.pins-created: InitPins landed after the rows (pins 104 B)
-world: market F3qeY96fXJgDZWUHs4bYCVhrhgo4cnng3XaqC9icwPcA tranche CGt24H3b8kcFBo7S4fuPf9uRR4hKtzmWmBroFavt3aaK alice ticket unlock 345, junior notice usable from 496
+world: market 2yj4g5zAearQ27dkwC9mWU5YHo6HiBxBSVm2ifvrxCR2 tranche 79pvTHbRWBP2t3CqLs21qJEXjTD65JYbJzE6n4iSw5Ci alice ticket unlock 344, junior notice usable from 495
 ok   X1.baseline: a valid InitTranche on the launched market (second tranche): LANDS (want LANDS)
 ok   X1.short-data: 55 B ix data {M149}: InvalidInstructionData (want InvalidInstructionData)
 ok   X1.exit-mode-1: exitMode 1 {M150}: Custom:1068 (want Custom:1068)
@@ -105,20 +105,20 @@ Program 11111111111111111111111111111111 invoke [1]
 Program 11111111111111111111111111111111 success
 Program 11111111111111111111111111111111 invoke [1]
 Program 11111111111111111111111111111111 success
-Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS invoke [1]
-Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS consumed 8435 of 205700 compute units
-Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS failed: custom program error: 0x38f. 
+Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz invoke [1]
+Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz consumed 5435 of 205700 compute units
+Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz failed: custom program error: 0x38f. 
 Logs: 
 [
   "Program 11111111111111111111111111111111 invoke [1]",
   "Program 11111111111111111111111111111111 success",
   "Program 11111111111111111111111111111111 invoke [1]",
   "Program 11111111111111111111111111111111 success",
-  "Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS invoke [1]",
-  "Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS consumed 8435 of 205700 compute units",
-  "Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS failed: custom program error: 0x38f"
+  "Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz invoke [1]",
+  "Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz consumed 5435 of 205700 compute units",
+  "Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz failed: custom program error: 0x38f"
 ]. 
-Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS invoke [1] | Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS consumed 8435 of 205700 compute units | Program GrffU2UybeWv2DWNaaHHpsu6iEiMzkreoLwMo18Js8vS failed: custom program error: 0x38f
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz invoke [1] | Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz consumed 5435 of 205700 compute units | Program 71pyaucMGDZR1axTGJ6pXaTt2fXtaXJQStosG5fwiKsz failed: custom program error: 0x38f
 ok   X9.baseline: the creator's notice: LANDS (want LANDS)
 ok   X9.cfg-foreign: cfg copy owned by another program {M007 M394}: IllegalOwner (want IllegalOwner)
 ok   X9.cfg-long: program-owned cfg copy +8 B {M009}: InvalidAccountData (want InvalidAccountData)
@@ -238,4 +238,4 @@ ok   X14.immutable-program: InitPins by the former upgrade authority after the p
 families: X0: 21/21 green; X1: 56/57 RED; X2: 8/8 green; X3: 15/15 green; X4: 8/8 green; X5: 22/22 green; X6: 16/16 green; X7: 10/10 green; X8: 8/8 green; X9: 9/9 green; X10: 9/9 green; X12: 3/3 green; X13: 5/5 green; X14: 1/1 green
 
 BTRANCHE FINDINGS-10 E2E (ABI 7): 191 ok / 1 failed
-[14:14:24 +56s] LAUNCHER E2E (btranche-mut-head-f10-f10): RED in 56s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10-f10; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f10-f10-20261224-141328.log
+[16:01:56 +56s] LAUNCHER E2E (btranche-mut-head-f10-f10): RED in 56s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f10-f10; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f10-f10-20261224-160100.log

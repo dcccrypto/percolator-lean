@@ -1,26 +1,26 @@
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[14:13:26 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-d24-f8-f8, /Users/khubair/leanmig/keys/companions-local-btranche-mut-d24-f8-f8)
-[14:13:27 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[16:01:00 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-d25-f8-f8, /Users/khubair/leanmig/keys/companions-local-btranche-mut-d25-f8-f8)
+[16:01:01 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[14:13:27 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
-[14:13:27 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :23100
-[14:13:28 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[14:14:03 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-d24-f8-f8/manifest.json
-[14:14:03 +37s] [4] deploy OUR launcher companion next to it
-[14:14:06 +40s]     launcher program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8: 
-[14:14:08 +42s]     extra program btranche = 8f8GTMSJrvw6NxRdt7u5M2XDPUU4tNzNsB2zLR3JLZYk (01a79588bece6815…)
-[14:14:10 +44s]     extra program fakelauncher = EdKVSVcrEV7hMKZyTkjRVmYBQEmNAkrEK8ofWvvVhmD6 (c913a53930d32951…)
-[14:14:12 +46s]     extra program fakeim = EoVSq3cisRf1kEWM2boxumWvLEFJEzYENc8incvELdTo (2281aecb52b3ed9a…)
-[14:14:14 +49s]     extra program feed_relay = BxY9u7unpu3hYgLezEa51BjUNT25TSRDEtYHtKxaxw4X (0aff61bffc5cc2e0…)
-[14:14:15 +49s] [5] btranche-findings8-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[16:01:01 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[16:01:01 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :26500
+[16:01:02 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[16:01:38 +38s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-d25-f8-f8/manifest.json
+[16:01:38 +38s] [4] deploy OUR launcher companion next to it
+[16:01:41 +41s]     launcher program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V: 
+[16:01:43 +43s]     extra program btranche = 8aiYBo1PudUbeRN1BgGtqVZ6d5MBUyQmFqXtcrEnYi63 (5c8374a4539a40e1…)
+[16:01:45 +45s]     extra program fakelauncher = CE9grU1T2z3u5yMEKsTuCW9V5Mo8nfYmuvVmyMEL4r3N (c913a53930d32951…)
+[16:01:47 +47s]     extra program fakeim = Fjsm3Uwyd9q34VRMQGhotAV4MToFAv3VY7fvJFzBxKjn (2281aecb52b3ed9a…)
+[16:01:50 +50s]     extra program feed_relay = 5azBqFSEvWHcVEfr2vYYFhZoHyLFGdKrfJ7wUz7YVXfv (0aff61bffc5cc2e0…)
+[16:01:50 +50s] [5] btranche-findings8-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-8 e2e (ABI 7): RPC http://127.0.0.1:23100 tranche 8f8GTMSJrvw6NxRdt7u5M2XDPUU4tNzNsB2zLR3JLZYk
+btranche FINDINGS-8 e2e (ABI 7): RPC http://127.0.0.1:26500 tranche 8aiYBo1PudUbeRN1BgGtqVZ6d5MBUyQmFqXtcrEnYi63
 ok   BT7.ratio-market-19-accounts-init-lands: verified ratio market (legs 2: base, quote): InitTranche with 19 accounts LANDED (want LANDED)
 ok   BT8.ratio-market-18-accounts-not-enough-keys: the same market, quote leg omitted (18 accounts): InitTranche refused insufficient account keys (want NotEnoughAccountKeys)
 ok   BT10.duplicated-verify-account-aliased: leg 1 = leg 0: InitTranche refused 109; oracle cfg = launcher cfg: refused 109 (want 109 aliasedAccounts both, as Launcher Op 9)
@@ -33,33 +33,33 @@ ok   BT15.verified-now-band-exact-edges: verified market, mark 100000000 held: f
 ok   BT9.17-accounts-invalid-instruction-data: verified market, InitTranche with 17 accounts (no leg): refused invalid instruction data (want InvalidInstructionData)
 ok   BT11.gap-66s-leg-init-refused: verified market (mark age 3), the leg's publishTime 66 s old (Op 9 keeps the label; verifiedNow needs maxFeedAge 60 s): InitTranche refused 1066 (want refused)
 ok   BT12.stale-mark-fresh-feed-in-band-refused: verified market, nobody cranks: mark 100000000 (== the feed, in band) age 159 (limit 150n in this row), feed fresh: InitTranche refused 1066 (want 1066: not live)
-ok   BT17.verified-now-identity-oracleauth-refused: verified market (record.verified 1); market oracleAuth 133ar7ZC… -> the creator's wallet (surfnet_setAccount ok), mark in band: InitTranche refused 1066 (want refused 1066)
+ok   BT17.verified-now-identity-oracleauth-refused: verified market (record.verified 1); market oracleAuth 2SApYrnH… -> the creator's wallet (surfnet_setAccount ok), mark in band: InitTranche refused 1066 (want refused 1066)
 FATAL Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38f: 7 log messages:
 Program 11111111111111111111111111111111 invoke [1]
 Program 11111111111111111111111111111111 success
 Program 11111111111111111111111111111111 invoke [1]
 Program 11111111111111111111111111111111 success
-Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 invoke [1]
-Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 consumed 6935 of 205700 compute units
-Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 failed: custom program error: 0x38f. 
+Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V invoke [1]
+Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V consumed 9935 of 205700 compute units
+Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V failed: custom program error: 0x38f. 
 Logs: 
 [
   "Program 11111111111111111111111111111111 invoke [1]",
   "Program 11111111111111111111111111111111 success",
   "Program 11111111111111111111111111111111 invoke [1]",
   "Program 11111111111111111111111111111111 success",
-  "Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 invoke [1]",
-  "Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 consumed 6935 of 205700 compute units",
-  "Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 failed: custom program error: 0x38f"
+  "Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V invoke [1]",
+  "Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V consumed 9935 of 205700 compute units",
+  "Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V failed: custom program error: 0x38f"
 ]. 
 Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 11111111111111111111111111111111 invoke [1]
 Program 11111111111111111111111111111111 success
 Program 11111111111111111111111111111111 invoke [1]
 Program 11111111111111111111111111111111 success
-Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 invoke [1]
-Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 consumed 6935 of 205700 compute units
-Program HSRFC5GDRvePvEuJBkPQhS5W7mYSdPeEwo8RLMFQstM8 failed: custom program error: 0x38f
+Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V invoke [1]
+Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V consumed 9935 of 205700 compute units
+Program 6FKfKSf7VUEeiiG7MUhRnSit725QacyTWMfQqw5Mmw8V failed: custom program error: 0x38f
 
 BTRANCHE FINDINGS-8 E2E (ABI 7): fatal
-[14:15:10 +104s] LAUNCHER E2E (btranche-mut-d24-f8-f8): RED in 104s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-d24-f8-f8; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-d24-f8-f8-20261224-141326.log
+[16:02:42 +102s] LAUNCHER E2E (btranche-mut-d25-f8-f8): RED in 102s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-d25-f8-f8; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-d25-f8-f8-20261224-160100.log

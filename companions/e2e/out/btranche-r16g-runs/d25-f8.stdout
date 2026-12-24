@@ -1,27 +1,26 @@
-heavy: queued beta-d24-f8 (prio 8, 6 GB); 2 running, 14/32 GB in use
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[14:05:23 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f8, /Users/khubair/leanmig/keys/companions-local-btranche-d24-f8)
-[14:05:24 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[15:57:28 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d25-f8, /Users/khubair/leanmig/keys/companions-local-btranche-d25-f8)
+[15:57:29 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[14:05:24 +1s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/lanes/addon-launcher-pass/elf/percolator_launcher_f8089e56.so)
-[14:05:24 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :22710
-[14:05:26 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[14:06:00 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f8/manifest.json
-[14:06:00 +37s] [4] deploy OUR launcher companion next to it
-[14:06:02 +39s]     launcher program 9w9nRMYGo3zCXenecPXcJPa2rKerYgGRKdSrE369LnW4: 
-[14:06:05 +42s]     extra program btranche = H1hRgs2NwQt4GQFxpzebavov1Co5ukjvVKcTLvxtgVqE (01a79588bece6815…)
-[14:06:07 +44s]     extra program fakelauncher = 7zWx1a3EFaXrF78TBjnAGZ3jrVNA5oyxdtXcfwf41c62 (f8089e568cbbdde6…)
-[14:06:09 +46s]     extra program fakeim = 8AtpKGbstEws8RMafcsq8iHG1TYYR92v8nX1M2GgDUpP (2281aecb52b3ed9a…)
-[14:06:11 +48s]     extra program feed_relay = CMx8Fg7sekqBJbAQyzdhQnbUcGXUjRf1toEQZEVJY1BK (0aff61bffc5cc2e0…)
-[14:06:11 +48s] [5] btranche-findings8-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[15:57:29 +1s]     launcher ELF: f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3    75888 B (/Users/khubair/leanmig/lanes/addon-launcher-pass/elf/percolator_launcher_f8089e56.so)
+[15:57:29 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :26310
+[15:57:30 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[15:58:10 +42s]     deploy exit 0 in 40s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d25-f8/manifest.json
+[15:58:10 +42s] [4] deploy OUR launcher companion next to it
+[15:58:13 +45s]     launcher program 3ib3ad77c44PoKjmLchEzU6MwY9cBNcnRAKLop7dkw8F: 
+[15:58:15 +47s]     extra program btranche = 4s3RPsKEuGWLtiPvuFEfMZhncjGBv5Wwz32acATosJwn (5c8374a4539a40e1…)
+[15:58:18 +50s]     extra program fakelauncher = 2rHn33MhGupWYFPXrVYeQ6VTALrwcjxVVXYW9j1tkumk (f8089e568cbbdde6…)
+[15:58:20 +52s]     extra program fakeim = 39A8T1VtyuQjT4FZkYKqy9ynvByqhkro1WEfZuVmC6q4 (2281aecb52b3ed9a…)
+[15:58:22 +54s]     extra program feed_relay = 6ts2t44kwUVpiWDZ9iRsmQzMu9a2APBnL3RJ2bbHrnyg (0aff61bffc5cc2e0…)
+[15:58:22 +54s] [5] btranche-findings8-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-8 e2e (ABI 7): RPC http://127.0.0.1:22710 tranche H1hRgs2NwQt4GQFxpzebavov1Co5ukjvVKcTLvxtgVqE
+btranche FINDINGS-8 e2e (ABI 7): RPC http://127.0.0.1:26310 tranche 4s3RPsKEuGWLtiPvuFEfMZhncjGBv5Wwz32acATosJwn
 ok   BT7.ratio-market-19-accounts-init-lands: verified ratio market (legs 2: base, quote): InitTranche with 19 accounts LANDED (want LANDED)
 ok   BT8.ratio-market-18-accounts-not-enough-keys: the same market, quote leg omitted (18 accounts): InitTranche refused insufficient account keys (want NotEnoughAccountKeys)
 ok   BT10.duplicated-verify-account-aliased: leg 1 = leg 0: InitTranche refused 109; oracle cfg = launcher cfg: refused 109 (want 109 aliasedAccounts both, as Launcher Op 9)
@@ -33,12 +32,12 @@ ok   BT16.unscalable-leg-init-refused-bad-record: verified market, the leg's fre
 ok   BT15.verified-now-band-exact-edges: verified market, mark 100000000 held: feed 102040816: LANDED; feed 98039216: LANDED; feed 102040817: refused 1066; feed 98039215: refused 1066 (want LANDED, LANDED, refused, refused)
 ok   BT9.17-accounts-invalid-instruction-data: verified market, InitTranche with 17 accounts (no leg): refused invalid instruction data (want InvalidInstructionData)
 ok   BT11.gap-66s-leg-init-refused: verified market (mark age 3), the leg's publishTime 66 s old (Op 9 keeps the label; verifiedNow needs maxFeedAge 60 s): InitTranche refused 1066 (want refused)
-ok   BT12.stale-mark-fresh-feed-in-band-refused: verified market, nobody cranks: mark 100000000 (== the feed, in band) age 159 (limit 150n in this row), feed fresh: InitTranche refused 1066 (want 1066: not live)
-ok   BT17.verified-now-identity-oracleauth-refused: verified market (record.verified 1); market oracleAuth WYkXjCnV… -> the creator's wallet (surfnet_setAccount ok), mark in band: InitTranche refused 1066 (want refused 1066)
-ok   BT19.noncanonical-buffer-pool-refused: honest launch with bufferAuth = buf_pool at bump 251 (canonical 255): LaunchMarket + IM InitPool + Activate landed (record.verified 1); InitTranche refused 1065 (want refused 1065: requireCanonicalBufPool)
-ok   BT18.recreated-wallet-oracle-market-refused: verified ms-316 market (marketId 11) wound down + closed in one tx (ok, deleted true); re-created at the same address (ok): marketId 16, oracleAuth = creator wallet true, IM pool at bump 252 (ok), wallet UpdateOracle ok; record.verified 1; InitTranche with the old record refused 1066 (want refused 1066: verifiedNow identity)
-ok   BT18b.recreated-canonical-pool-own-oracle-refused: M1 (marketId 12, non-canonical pool bump 254, canonical 255) closed (ok); M2 at the same address on the same dex (ok): marketId 17, oracleAuth = the record's PDA true, bufferAuth = the canonical pool (init ok, pool.marketId 17); InitTranche with M1's record refused 1066 (want refused 1066: only verifiedNow's marketId conjunct differs)
-ok   BT18c.recreated-fresh-dex-same-id-refused: M1 (marketId 13, non-canonical pool bump 249) closed (ok); fresh dex ok + 12 filler markets ; M2 at the same address on the fresh dex (ok): marketId 13 (want 13), oracleAuth = the record's PDA true, canonical pool on that dex (init ok, pool.marketId 13); InitTranche with M1's record and the fresh dex refused 1066 (want refused 1066: only verifiedNow's dex conjunct differs)
+ok   BT12.stale-mark-fresh-feed-in-band-refused: verified market, nobody cranks: mark 100000000 (== the feed, in band) age 160 (limit 150n in this row), feed fresh: InitTranche refused 1066 (want 1066: not live)
+ok   BT17.verified-now-identity-oracleauth-refused: verified market (record.verified 1); market oracleAuth AwuCUzwY… -> the creator's wallet (surfnet_setAccount ok), mark in band: InitTranche refused 1066 (want refused 1066)
+ok   BT19.noncanonical-buffer-pool-refused: honest launch with bufferAuth = buf_pool at bump 250 (canonical 254): LaunchMarket + IM InitPool + Activate landed (record.verified 1); InitTranche refused 1065 (want refused 1065: requireCanonicalBufPool)
+ok   BT18.recreated-wallet-oracle-market-refused: verified ms-316 market (marketId 11) wound down + closed in one tx (ok, deleted true); re-created at the same address (ok): marketId 16, oracleAuth = creator wallet true, IM pool at bump 250 (ok), wallet UpdateOracle ok; record.verified 1; InitTranche with the old record refused 1066 (want refused 1066: verifiedNow identity)
+ok   BT18b.recreated-canonical-pool-own-oracle-refused: M1 (marketId 12, non-canonical pool bump 252, canonical 255) closed (ok); M2 at the same address on the same dex (ok): marketId 17, oracleAuth = the record's PDA true, bufferAuth = the canonical pool (init ok, pool.marketId 17); InitTranche with M1's record refused 1066 (want refused 1066: only verifiedNow's marketId conjunct differs)
+ok   BT18c.recreated-fresh-dex-same-id-refused: M1 (marketId 13, non-canonical pool bump 254) closed (ok); fresh dex ok + 12 filler markets ; M2 at the same address on the fresh dex (ok): marketId 13 (want 13), oracleAuth = the record's PDA true, canonical pool on that dex (init ok, pool.marketId 13); InitTranche with M1's record and the fresh dex refused 1066 (want refused 1066: only verifiedNow's dex conjunct differs)
 ATK8 detail: InitTranche ok p0 []; M1 id 15 killed ok gone true; fresh dex ok fillers 14 ; M2 ok id 15 dex=D2 true bufferAuth=pool true; pool.marketId 15 pool.dex=D1 true; readTranche gate 1 err -; verifyTranche ["market identity: identity mismatch: the market is on another dex"]; depositJunior(D1) code 127; depositJunior(D2) code 1061; creator bal 100000000; M2.buffer 0
 ok   ATK8.fresh-dex-recreate-after-init-deposits-refused: M2 reads live to the tranche (gate 1); deposits refused (code 127 / code 1061); creator tokens intact 100000000; client flags dex: true
 ok   BT20.client-verify-flags-recreated-market: tranche on the genuine market (InitTranche ok): verifyTranche [] (want []); market closed (ok) and re-created with the creator's wallet as oracle (ok): verifyTranche ["market identity: identity mismatch: the market marketId 18 differs from the recorded 14","pool marketId 14 != market 18"] (want an identity problem)
@@ -47,4 +46,4 @@ ok   BT13c.relay-market-unhalted-init-lands: verified relay market (byte 2), sou
 ok   BT13.halted-relay-init-refused: verified relay market (byte 2, mark age 5), source fresh and in band, relay HALTED by the guardian: InitTranche refused 1066 (want refused: a halted relay is unreadable)
 
 BTRANCHE FINDINGS-8 E2E (ABI 7): 22 ok / 0 failed
-[14:08:46 +203s] LAUNCHER E2E (btranche-d24-f8): GREEN in 203s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d24-f8; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d24-f8-20261224-140523.log
+[16:00:58 +210s] LAUNCHER E2E (btranche-d25-f8): GREEN in 210s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d25-f8; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d25-f8-20261224-155728.log

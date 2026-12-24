@@ -76,7 +76,7 @@ fn world(mut svm: LiteSVM, mkt_state: Mkt) -> W {
     put64(&mut r, 72, 100); put64(&mut r, 80, 100); put64(&mut r, 88, slot); put64(&mut r, 96, 100);
     svm.set_account(rec, Account { lamports: 2_000_000, data: r, owner: prog, executable: false, rent_epoch: 0 }).unwrap();
     // the tranche's IM receipt (500 of the pool's 500 shares) and the IM buffer pool of market id 7
-    let mut ir = vec![0u8; IMREC_SIZE]; put32(&mut ir, 0, MAGIC_INS_RECPT); put64(&mut ir, 8, 500);
+    let mut ir = vec![0u8; IMREC_SIZE]; put32(&mut ir, 0, MAGIC_INS_RECPT); put64(&mut ir, 8, 500); putk(&mut ir, 16, &pool); putk(&mut ir, 48, &pda); // receipt.pool, receipt.owner = the tranche PDA (liveNav checks both, G2)
     svm.set_account(imrec, Account { lamports: 2_000_000, data: ir, owner: im, executable: false, rent_epoch: 0 }).unwrap();
     let mut p = vec![0u8; POOL_SIZE]; put64(&mut p, 16, 500); putk(&mut p, 24, &perc); put64(&mut p, 160, 7);
     svm.set_account(pool, Account { lamports: 2_000_000, data: p, owner: im, executable: false, rent_epoch: 0 }).unwrap();

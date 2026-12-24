@@ -1,26 +1,26 @@
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[14:11:54 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f13-f13, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f13-f13)
-[14:11:55 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+[16:03:48 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f13-f13, /Users/khubair/leanmig/keys/companions-local-btranche-mut-head-f13-f13)
+[16:03:49 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
   OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[14:11:55 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
-[14:11:55 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :23020
-[14:11:56 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
-[14:12:30 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f13-f13/manifest.json
-[14:12:30 +36s] [4] deploy OUR launcher companion next to it
-[14:12:32 +38s]     launcher program 5mVcdhMWqeM55bhFKRPaocXqhL8PzJwsAjkhTn9siMJK: 
-[14:12:34 +40s]     extra program btranche = BBjtp2RbagMoGsRhTT8mCQws2hswqzKCcZ9YBtcrWno3 (01a79588bece6815…)
-[14:12:37 +43s]     extra program fakelauncher = 5QSBNrBpduh9SGgGypFv2izaBv6Y1PmFTUYWodYQqgSv (c913a53930d32951…)
-[14:12:39 +45s]     extra program fakeim = 7K8RvcbafTkH2qXdxqMgMVbqEteshrUraJppRLHSzuDt (2281aecb52b3ed9a…)
-[14:12:41 +47s]     extra program feed_relay = EadiN5gh7HgoGiQeDLnugxsxZ7c5mDrfpoA3jKsVnk3m (0aff61bffc5cc2e0…)
-[14:12:41 +47s] [5] btranche-findings13-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+[16:03:49 +1s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[16:03:49 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :26550
+[16:03:50 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[16:04:26 +38s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f13-f13/manifest.json
+[16:04:26 +38s] [4] deploy OUR launcher companion next to it
+[16:04:29 +41s]     launcher program GnizEc81XvHYdE17wqyq7N2vdGkpkmHcUG8ZoUyHKFUW: 
+[16:04:31 +43s]     extra program btranche = 6cL7STFrgE4bFr5ju5GTbRHVMbS9DHgxBVxX5F3Bnr9c (5c8374a4539a40e1…)
+[16:04:34 +46s]     extra program fakelauncher = 8A5pW31XuLAzGi9dzskkx1GiiVwBQxg3S2JbMVJ9T1YT (c913a53930d32951…)
+[16:04:36 +48s]     extra program fakeim = 8qDYAMrYA64AVKbRYNgH2tHwLa1QX61HvYfBFTbcRxhZ (2281aecb52b3ed9a…)
+[16:04:39 +51s]     extra program feed_relay = ARXChmM8wY3y1bkuFJT2th8i7WqFAhAsqaNeNAES8oQf (0aff61bffc5cc2e0…)
+[16:04:39 +51s] [5] btranche-findings13-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-btranche FINDINGS-13 e2e (ABI 7): RPC http://127.0.0.1:23020 tranche BBjtp2RbagMoGsRhTT8mCQws2hswqzKCcZ9YBtcrWno3
+btranche FINDINGS-13 e2e (ABI 7): RPC http://127.0.0.1:26550 tranche 6cL7STFrgE4bFr5ju5GTbRHVMbS9DHgxBVxX5F3Bnr9c
 ok   W0.pins-prefunded-exact: pins PDA holds exactly PINS_RENT 1614720, upgrade authority = a system account with 8 data bytes: InitPins {M673}: LANDS (want LANDS)
 ok   W0.pins-created: pins owned by the program, 1614720 lamports (no top-up), 104 B
 ok   W1.baseline: a valid InitTranche (18 accounts; juniorMinBps 3000, exitDelay 40, exitWindow 10: no bound at equality): LANDS (want LANDS)
@@ -43,12 +43,12 @@ ok   W4.gain-split-floor.sv: donation 1.000000 (permissionless Core DepositBuffe
 ok   W4.gain-split-floor.jv: donation 1.000000 (permissionless Core DepositBuffer): NAV gain 999988 atoms, senior part 999988 * 8000 / 10000 = 799990.4: Sync {M678}: jv 30199999 claim 60799990 (want 30199999 / 60799990)
 ok   W5.guard-ceil-within: deposit 76 atoms, credit 76 (ss 60000000, sv 60799990): r 750, qa 0, t = 0..1 vs c - qa * 10000 = 76: LANDS (want LANDS)
 ok   W5.guard-ceil-over: deposit 9882 atoms, credit 9882 (ss 60000000, sv 60799990): r 59297510, qa 0, t = 9882..9883 vs c - qa * 10000 = 9882 {M690}: Custom:1090 (want Custom:1090)
-ok   W6.staging-donation.payout: 7 atoms sent to the staging account; bob completes 4934211 shares at slot 292 (out 4999999, IM burns 4945054 shares, pays 4999998) {M687}: bob +4999998 (want IM's payout 4999998, without the 7 donated atoms)
-ok   W6.staging-donation.staging-kept: 7 atoms sent to the staging account; bob completes 4934211 shares at slot 292 (out 4999999, IM burns 4945054 shares, pays 4999998) {M687}: staging 7 after the exit (want 7)
+ok   W6.staging-donation.payout: 7 atoms sent to the staging account; bob completes 4934211 shares at slot 308 (out 4999999, IM burns 4945054 shares, pays 4999998) {M687}: bob +4999998 (want IM's payout 4999998, without the 7 donated atoms)
+ok   W6.staging-donation.staging-kept: 7 atoms sent to the staging account; bob completes 4934211 shares at slot 308 (out 4999999, IM burns 4945054 shares, pays 4999998) {M687}: staging 7 after the exit (want 7)
 ok   W7.reseed-dead-shares-at-0: [books] seniorShares 1000 (the dead shares), sv 0, claim 0, jv = NAV: erin deposits 2 USDC (a re-seed) {M653}: LANDS (want LANDS)
 ok   W8.senior-deficit: after two Core bankruptcies: sv 111.999440 claim 160.000000 jv 0.000000 jclaim 39.999000, senior deficit 48.000560; pool price B/T = 112000000/200000000 < 1
 ok   W8.gain-below-deficit.books: donation 1 USDC: NAV gain 999997 < senior deficit 48000560, junior deficit 0 (sv 111.999440 claim 160.000000 jv 44.998999 jclaim 44.998999): Sync {M477}: sv 112.999437 claim 160.000000 jv 44.998999 jclaim 44.998999 (want sv 112.999437 claim 160.000000 jv 44.998999 jclaim 44.998999: all 999997 to the senior deficit)
-ok   W9.exit-model: slot 422: bob's ticket of 2 shares is worth 1 atom(s) (cap 2); IM burns 1 share(s) at B/T 157999000/280355357 and pays 0
+ok   W9.exit-model: slot 435: bob's ticket of 2 shares is worth 1 atom(s) (cap 2); IM burns 1 share(s) at B/T 157999000/280355357 and pays 0
 ok   W9.client-refuses: the app client on this ticket: completeExit: not sent, the payout would be 0. On the chain state just read this exit would burn the shares in your ticket (2) and pay 0 (ledger amount 1 atoms). Cancel the request or let the ticket expire: you keep the shares.
 ok   W9.exit-pays-0: bob completes it (destination: his own token account): LANDS (want LANDS)
 ok   W9.exit-pays-0-dest-other-mint: the same exit to a token account of another mint (nothing is transferred, so it is not touched) {M628}: LANDS (want LANDS)
@@ -59,4 +59,4 @@ ok   W10.newcomer-after-deficit-exits: erin deposits 2 USDC into the class of on
 families: W0: 2/2 green; W1: 7/7 green; W2: 3/3 green; W3: 6/6 green; W4: 2/2 green; W5: 2/2 green; W6: 2/2 green; W7: 1/1 green; W8: 2/2 green; W9: 5/5 green; W10: 2/2 green
 
 BTRANCHE FINDINGS-13 E2E (ABI 7): 34 ok / 0 failed
-[14:13:44 +110s] LAUNCHER E2E (btranche-mut-head-f13-f13): GREEN in 110s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f13-f13; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f13-f13-20261224-141154.log
+[16:05:42 +114s] LAUNCHER E2E (btranche-mut-head-f13-f13): GREEN in 114s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-mut-head-f13-f13; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-mut-head-f13-f13-20261224-160348.log
