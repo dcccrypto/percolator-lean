@@ -1,5 +1,5 @@
 # Audit-pin CI (dcccrypto/percolator-lean, public repo, GitHub-hosted runners only).
-# Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnTranche, BetaGate, RiskController)
+# Builds the companions (Launcher, FeedRelay, BufferTranche, PositionCustody, LongTailVault, EarnDirect, BetaGate, RiskController)
 # against the DEVNET TRACK Core pin (release-src/track-7c96c4eb-412 = upstream 7c96c4eb without #342, with our #406, #405, #412, dcccrypto/percolator-lean) + lean-svm b235c69, checks that every theorem uses
 # standard axioms only, and rebuilds + certifies each ELF and compares its sha256 with the hash recorded under companions/ci.
 # Jobs are split so one runner never carries the whole build.
@@ -260,10 +260,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
-      # EarnTranche is not in this set: devnet keeps 1798d50e, which the release line (int/lean-1217) builds and checks.
+      # EarnTranche is not in this set: devnet keeps 1798d50e for the tranches that exist, which the release line (int/lean-1217) builds and checks. New tranches: EarnDirect.
       - name: BetaGate ELF certified + hash
         working-directory: companions
         run: ./ci/check-betagate-elf.sh
+      - name: EarnDirect ELF certified + hash
+        if: ${{ !cancelled() }}
+        working-directory: companions
+        run: ./ci/check-earndirect-elf.sh
+      - name: Keep the EarnDirect ELF this runner certified
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: earn-direct-elf
+          path: companions/build/percolator_earn_direct.so
+          retention-days: 7
+      - name: EarnDirect mutant table belongs to this source and names tests that exist (the mutants themselves are run by hand)
+        if: ${{ !cancelled() }}
+        working-directory: companions
+        run: python3 -I -B ci/earndirect-mutants.py check
   scenario-harness:
     # Tests only. Core + add-ons run from the committed, sha256-pinned certified ELFs (certified.tsv) on LiteSVM with the live
     # mainnet feature set; conservation is checked after every landed tx. No Lean build needed. The draft RC option B ELF
@@ -279,3 +294,14 @@ jobs:
         run: |
           cargo test --release --locked -- --test-threads=2
           python3 -I scripts/results.py target/scenario-results | tee scenario-results.md
+  earndirect-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: EarnDirect client - same bytes and quotes as the driver of the scenario tests
+        working-directory: companions
+        run: ./ci/check-earndirect-client.sh

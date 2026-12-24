@@ -584,6 +584,10 @@ impl Snap {
 /// Create a flat PV vault (no matcher bound, no legs) on the PV program `pv`: the vault keypair account, its Core portfolio
 /// (registered with the World), the fee token account owned by the vault PDA, `InitVault`. Returns (vault, portfolio, authority, fee token).
 pub fn make_pv_vault(w: &mut World, pv: &Address, matcher: &Address, market_id: u64, lockup: u64, delay: u64) -> (Address, Address, Address, Address) {
+    make_pv_vault_multi(w, pv, matcher, &[market_id], lockup, delay)
+}
+/// The same for a list of allowed markets.
+pub fn make_pv_vault_multi(w: &mut World, pv: &Address, matcher: &Address, market_ids: &[u64], lockup: u64, delay: u64) -> (Address, Address, Address, Address) {
     let core = w.core;
     let vault_kp = Keypair::new();
     let vault = vault_kp.pubkey();
@@ -594,7 +598,7 @@ pub fn make_pv_vault(w: &mut World, pv: &Address, matcher: &Address, market_id: 
     let mint = w.mint;
     w.svm.set_account(fee_tok, Account { lamports: 10_000_000, data: spl_token_data(&mint, &vault_auth, 0), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
     let payer = w.payer.pubkey();
-    let ix = ix_pv_init_vault(*pv, vault, payer, w.dex, vault_pfl, fee_tok, core, *matcher, lockup, 0, 1_000_000, &[market_id], delay);
+    let ix = ix_pv_init_vault(*pv, vault, payer, w.dex, vault_pfl, fee_tok, core, *matcher, lockup, 0, 1_000_000, market_ids, delay);
     w.send_as(&[ix], &[&vault_kp]).unwrap_or_else(|e| panic!("PV InitVault: {e} {:?}", e.logs));
     w.extra_portfolios.push(vault_pfl);
     (vault, vault_pfl, vault_auth, fee_tok)
@@ -692,6 +696,41 @@ impl EarnStack {
         w.send_as(&[ix], &[&cfg_kp]).unwrap_or_else(|e| panic!("InitTranche: {e} {:?}", e.logs));
         w.note(format!("earn tranche {tp} cfg {cfg} pda {pda} pv {pv} vault {vault} vaultPfl {vault_pfl} receipt {receipt} sMint {s_mint} jMint {j_mint}"));
         EarnStack { tp, pv, matcher, pins, pda, pda_bump: bump, cfg, vault, vault_pfl, vault_auth, receipt, s_mint, j_mint, cash_tok, fee_tok, market, params, pv_delay, first: true, receipt_kp, cfg_kp }
+    }
+
+    /// The refused builds v9 to v11 (`earn_tranche_v9` ..) on a new vault: any program file, lockup, delay and market list.
+    pub fn deploy_multi(w: &mut World, elf: &str, params: InitParams, lockup: u64, delay: u64, markets: &[MarketId]) -> Self {
+        let tp = w.load(elf);
+        let pv = w.load("core_percolator_vault");
+        let matcher = w.load("core_oracle_amm_matcher");
+        let ids: Vec<u64> = markets.iter().map(|m| w.markets[m.0].id).collect();
+        let (vault, vault_pfl, vault_auth, fee_tok) = make_pv_vault_multi(w, &pv, &matcher, &ids, lockup, delay);
+        let admin = w.admin.insecure_clone();
+        set_upgrade_authority(w, &tp, &admin.pubkey());
+        let core = w.core;
+        let ix = ix_init_pins(tp, admin.pubkey(), core, pv);
+        w.send_as(&[ix], &[&admin]).unwrap_or_else(|e| panic!("InitPins: {e} {:?}", e.logs));
+        let pins = derive_pins(&tp).0;
+        let mint = w.mint;
+        let cfg_kp = Keypair::new();
+        let cfg = cfg_kp.pubkey();
+        w.alloc_at(cfg, &tp, TRANCHE_CFG_SIZE);
+        let (pda, bump) = derive_tranche_pda(&tp, &cfg);
+        let mk = |w: &mut World| {
+            let m = Keypair::new().pubkey();
+            w.svm.set_account(m, Account { lamports: 10_000_000, data: spl_mint_data(6, &pda), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+            m
+        };
+        let s_mint = mk(w);
+        let j_mint = mk(w);
+        let cash_tok = Keypair::new().pubkey();
+        w.svm.set_account(cash_tok, Account { lamports: 10_000_000, data: spl_token_data(&mint, &pda, 0), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
+        let receipt_kp = Keypair::new();
+        let receipt = receipt_kp.pubkey();
+        w.alloc_at(receipt, &pv, PV_RECEIPT_SIZE);
+        let ix = ix_init_tranche(tp, cfg, core, w.dex, mint, pv, vault, receipt, s_mint, j_mint, pda, bump, vault_pfl, pins, cash_tok, &params);
+        w.send_as(&[ix], &[&cfg_kp]).unwrap_or_else(|e| panic!("InitTranche: {e} {:?}", e.logs));
+        EarnStack { tp, pv, matcher, pins, pda, pda_bump: bump, cfg, vault, vault_pfl, vault_auth, receipt, s_mint, j_mint, cash_tok, fee_tok, market: markets[0], params, pv_delay: delay, first: true, receipt_kp, cfg_kp }
     }
 
     pub fn cfg_keypair(&self) -> &Keypair {
@@ -885,6 +924,26 @@ impl EarnStack {
         w.set_slot(s);
         s
     }
+    /// Write the vault's withdraw delay (no program can change it after InitVault).
+    pub fn set_delay(&self, w: &mut World, d: u64) {
+        let mut a: Account = w.svm.get_account(&self.vault).unwrap().into();
+        a.data[PV_WITHDRAW_DELAY..PV_WITHDRAW_DELAY + 8].copy_from_slice(&d.to_le_bytes());
+        w.svm.set_account(self.vault, a).unwrap();
+    }
+
+    /// v10: is the vault without a withdraw delay (every ticket is paid by itself)?
+    pub fn is_direct(&self, w: &World) -> bool {
+        w.read_u64(&self.vault, PV_WITHDRAW_DELAY) == 0
+    }
+    /// Move the clock to the first slot in which the ticket can be paid (its request + `withdrawDelay`).
+    pub fn to_ripe(&self, w: &mut World, t: &TicketH) -> u64 {
+        let u = self.ticket_state(w, &t.addr()).map_or(0, |k| k.request_slot + self.params.withdraw_delay);
+        if w.slot() < u {
+            w.set_slot(u);
+        }
+        u
+    }
+
     /// Move the clock to `batchUnlock` of the open batch.
     pub fn to_unlock(&self, w: &mut World) -> u64 {
         let u = self.cfg_state(w).batch_unlock;
