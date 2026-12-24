@@ -1,8 +1,9 @@
 # sha256 of `check-funding-claims.py strip FILE` (comment characters blanked, blank lines dropped) of each scoped file at the base pin 8e5c4965 (int/lean-1217 audit pin; equal to the hashes of this branch's files). CI: `check-funding-claims.py strip-check`. Regenerate ONLY when code is changed on purpose: `check-funding-claims.py strip-hashes`.
 # r17 (lane addon-feedrelay-pass, 20 Dec 2026): tests/FeedRelayFundingSim.lean re-pinned after string-literal edits and nothing else (Z1 label, G8 SWEEP template, failure flag BELOW-CORE -> NOT-GE, row labels LAUNCH/EW5/B1/LIN, the T1S-off reason "alpha 0", the final FUNDING SIM line, the counter-example assertion note, r18: its r9-mode wording); the comment-stripped diff against 8e5c4965 changes string literals only. The other 4 hashes are the 8e5c4965 pin, unchanged.
 # r18 (council r17 #7): `strip` blanks comment characters to spaces instead of deleting them (line breaks and columns kept). The Lean hashes do not change; client/feedrelay.ts is re-pinned to the new strip of its 8e5c4965 source (equal to this branch's file), tests/FeedRelayFundingSim.lean to the new strip of this branch's file (string-literal diff only).
-5b1671f18da4c3baa32d1d0da3e434572473e23dc532922c49de3db82692b0c3  Companions/FeedRelay.lean
-c86eb1081d3365963dc3fa6455a930c9249fc2a3035a08779386ba6e57bdbad9  Companions/FeedRelayVerify.lean
+# 23-24 Dec 2026 (upstream issue #406 + #392 requireFunded): FeedRelay.lean re-pinned after the #406 code line and the #392 requireFunded calls (FR:2426 sends `fundE6 * K_SCALE`, Core's funding field is in K units); FeedRelayVerify.lean re-pinned after `relay_fundK_le_core_cap` was added. The other 3 hashes are unchanged.
+b204d0d65f8e4a62b64c89eed0cf7abe5a1ca0cbbb1c84dafe7a6a7cf43d0ae0  Companions/FeedRelay.lean
+8c44ff32d1c66b0eb5a7fd931245c354b5c2351df1fe429142cb2e446ac144bd  Companions/FeedRelayVerify.lean
 72e6a1476b2f548ac6a79efe71778c6b94fd57d49065bf67d6d696d757d81d0c  tests/FeedRelayFundingSim.lean
 2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean
 cfefceed3fc0673b981e5ed12a30cdeaab0824dcfb527e1ee3e62dfddc1b17ff  client/feedrelay.ts

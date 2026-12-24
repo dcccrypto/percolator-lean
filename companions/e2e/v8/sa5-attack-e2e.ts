@@ -208,7 +208,7 @@ async function main() {
     const step = (m0.markPrice * 10n) / 10_000n, maxAllowed = (m0.markPrice * 20n) / 10_000n;
     const maxFundDelta = (m0.markPrice * (100_000n * dt)) / (1_000_000n * 72_000n);
     const f = maxAllowed - step < maxFundDelta ? maxAllowed - step : maxFundDelta;
-    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice + step, fundingSign: 1, fundingE6: f })], [oracle]);
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice + step, fundingSign: 1, fundingE6: f * 10_000n })], [oracle]);
     return { step, f };
   };
   const eqOf = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm; };

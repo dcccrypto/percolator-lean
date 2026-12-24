@@ -196,7 +196,7 @@ async function main() {
   const fundStep = async (MK: PublicKey, stepBps: bigint, fundBps: bigint, dt = 1500n) => {
     const m0 = parseMarket(await acct(MK)); await warpTo((await slotNow()) + dt);
     const step = (m0.markPrice * stepBps) / 10_000n, f = (m0.markPrice * fundBps) / 10_000n;
-    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice + step, fundingSign: 1, fundingE6: f })], [oracle]);
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice + step, fundingSign: 1, fundingE6: f * 10_000n })], [oracle]);
     return { step, f };
   };
 

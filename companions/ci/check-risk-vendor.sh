@@ -13,13 +13,13 @@ grep -q "^import" Companions/Vendor/PureTradeCore.lean && { echo "FAIL: vendored
 head -1 Companions/RiskControllerExit.lean | grep -qx "import Companions.Vendor.PureTradeCore" || { echo "FAIL: RiskControllerExit.lean must import the vendored copy"; exit 1; }
 # v8: the RC is built on Toly's a653dcf Core; ExitV8 (Companions/RiskControllerExitV8.lean) transcribes its Kernels.lean, and
 # ExitV8Refine checks that transcription against the compiled kernels. Pin the file the transcription cites (K: line numbers).
-# bp1222: re-pinned from a653dcf (03e13507...) to the bp1222 Kernels.lean. The RC's ExitV8 transcription still follows a653dcf's bilateralReduceCore (it keeps the old refusal, so it is stricter than the bp1222 Core: #236/#237); see deploy/backports/toly-236-237/README.md.
+# bp1222: re-pinned from a653dcf (03e13507...) to the bp1222 Kernels.lean (bp1223 has the same file). The RC's ExitV8 transcription still follows a653dcf's bilateralReduceCore (it keeps the old refusal, so it is stricter than the bp1222 Core: #236/#237); see deploy/backports/toly-236-237/README.md.
 KWANT=b56cd4fca0c6f597d177f95f3561a2d4ad1be686f5f044dd3638817d772d2357
 D=${PIN_DIR:-}; [ -z "$D" ] && [ -d ../src/percolator-lean-a653dcf ] && D=../src/percolator-lean-a653dcf
 if [ -n "$D" ] && [ -f "$D/Percolator/Core/Kernels.lean" ]; then
   k=$(shasum -a 256 "$D/Percolator/Core/Kernels.lean" | cut -c1-64)
-  [ "$k" = "$KWANT" ] || { echo "FAIL: $D/Percolator/Core/Kernels.lean sha256 $k != pinned $KWANT (ExitV8 transcription source: the pin Kernels.lean, release-src/core-236-1222)"; exit 1; }
-  echo "OK Core Kernels.lean == pinned release-src/core-236-1222 ($KWANT)"
+  [ "$k" = "$KWANT" ] || { echo "FAIL: $D/Percolator/Core/Kernels.lean sha256 $k != pinned $KWANT (ExitV8 transcription source: the pin Kernels.lean, release-src/core-406-1223)"; exit 1; }
+  echo "OK Core Kernels.lean == pinned release-src/core-406-1223 ($KWANT)"
 fi
 if [ -n "$D" ] && [ -f "$D/Percolator/Verify/PureTradeCore.lean" ]; then
   up=$(shasum -a 256 "$D/Percolator/Verify/PureTradeCore.lean" | cut -c1-64)
