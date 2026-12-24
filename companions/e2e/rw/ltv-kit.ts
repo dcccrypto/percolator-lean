@@ -74,6 +74,6 @@ export class Ltv {
   C(v: Vault) { return ltv.parseLtvCfg(this.w.data(v.cfg)); }
   H(v: Vault) { return ltv.parseShare(this.w.data(v.holder.publicKey)); }
   V(v: Vault) { return this.w.eq(v.p.lpPortfolio); }
-  /** the largest junior withdrawal by the model */
-  free(v: Vault) { const c = this.C(v), V = this.V(v), need = ltv.juniorNeed(c.seniorClaim, c.shares, c.floorBps, this.w.P(v.p.lpPortfolio).totalIm), j = ltv.juniorVal(V, c.seniorClaim); return j > need ? j - need : 0n; }
+  /** the largest junior withdrawal by the model that is not "everything": the floor, the LP's margin and the smallest junior stay */
+  free(v: Vault) { const c = this.C(v), V = this.V(v), need = ltv.juniorNeed(c.seniorClaim, c.shares, c.floorBps, this.w.P(v.p.lpPortfolio).totalIm), j = ltv.juniorVal(V, c.seniorClaim), keep = need > c.minJunior ? need : c.minJunior; return j > keep ? j - keep : 0n; }
 }
