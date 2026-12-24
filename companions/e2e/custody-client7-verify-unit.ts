@@ -3,6 +3,7 @@
  *  Run: tsx custody-client7-verify-unit.ts */
 import { Keypair, PublicKey } from "@solana/web3.js";
 import * as H from "../client/custody.js";
+import { MktOff } from "../core2/index.js";
 
 const CLIENT = process.env.CUSTODY_CLIENT || "../client/custody.js";
 const K = (b: number) => new PublicKey(Buffer.alloc(32, b));
@@ -35,7 +36,8 @@ function world(o: { mk?: Buffer; pf?: Buffer } = {}) {
   return new Map<string, Acct>([[REC, { owner: CP, data: recB }], [H.deriveCfgPda(CP)[0], { owner: CP, data: cfgB }], [PFL, { owner: P, data: o.pf ?? portfolio() }],
     [MKT, { owner: P, data: o.mk ?? market() }], [NFT, { owner: TOKEN, data: mint }], [TOK, { owner: TOKEN, data: tok }]].map(([k, v]) => [(k as PublicKey).toBase58(), v as Acct]));
 }
-const conn = (w: Map<string, Acct>) => ({ getAccountInfo: async (key: PublicKey) => { const a = w.get(key.toBase58()); return a ? { ...a, lamports: 1, executable: false, rentEpoch: 0 } : null; } }) as any;
+let slotNow = 0;
+const conn = (w: Map<string, Acct>) => ({ getSlot: async () => slotNow, getAccountInfo: async (key: PublicKey) => { const a = w.get(key.toBase58()); return a ? { ...a, lamports: 1, executable: false, rentEpoch: 0 } : null; } }) as any;
 const at = (w: Map<string, Acct>, k: PublicKey) => w.get(k.toBase58())!;
 
 async function main() {
@@ -129,6 +131,11 @@ async function main() {
   row("VF4n.trusted-insurance-authority-quiet", r.length === 0, seq(r));
   w = world({ mk: market({ ins: INS }) }); r = await vl(w, { seller: SELLER, trustedOracleAuths: [K(40)] });
   row("VF4o.untrusted-insurance-authority-flagged-when-not-seller", eq(r, [`leg 0: market ${MKT.toBase58()} insurance authority ${INS.toBase58()} is not trusted`]), seq(r));
+
+  // ---- VF4p: the age of the price (Core: at most maxStaleness slots); a leg without a position has no value that a price could change
+  for (const [now, side, old] of [[1050, 1, false], [1051, 1, true], [1051, 2, true], [1051, 0, false], [900, 1, false]] as const) {
+    w = world({ pf: portfolio({ side, ...(side ? {} : { rawBasis: 0n }) }) }); const m = at(w, MKT)!.data; m.writeBigUInt64LE(1000n, Number(MktOff.lastOracleSlot)); m.writeBigUInt64LE(50n, Number(MktOff.maxStaleness)); slotNow = now; r = await vl(w); slotNow = 0;
+    row(`VF4p.price-of-slot-1000-with-50-allowed-at-slot-${now}-side-${side}`, old ? r.length === 1 && has(r, "is too old (51 slots, at most 50)") : r.length === 0, seq(r)); }
 
   // ---- VF5: leg refresh outcome through verifyPosition (side, K, claim)
   const SK = 10n ** 12n + 5_000_000_000n;   // a K gain of 5e9 on rawBasis 2e7 = 2e7 * 5e9 / 1e10 = 1e7
