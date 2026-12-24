@@ -16,7 +16,7 @@ Do not start before "Ready when" is all true.
 - [ ] the app has #4122 (Earn deposits closed on the upgraded programs) and #4123 (funding figures in the new unit)
 - [ ] every open market can take its next price step: `python3 mark-floor.py <the snapshot of today>` prints none in the refused band (the new oracle adapter and FeedRelay refuse a step for a mark just below one full step, 104). It also lists markets with funding and a side that a bankruptcy has reduced: crank those every 30 slots or more, not every slot, or the payer pays more than the cap
 - [ ] the FeedRelay state test (`relay_upgrade_rollback`: relay accounts of the old program used by the new one, back, and forward again) passed on the relay of the plan
-- [ ] our own test holders have withdrawn from the Earn tranches and collected. Take the list of who still holds tickets, and in which tranche, just before the cutover and put it in RESULT.md; empty is a valid list ("Earn" below)
+- [ ] the list of who holds Earn shares or tickets, and in which tranche, was taken today and is in RESULT.md. Every wallet in it is one of our own test wallets, or its owner was told to withdraw and had the time to do it. Our own wallets were throwaway keys, so what they hold stays at risk ("Earn" below)
 
 ## Which program set
 `plan.tsv`: upstream `7c96c4eb` without #342 and with our funding fixes (#406, #405, #412), Core source `b59cff02` (`release-src/track-7c96c4eb-412`). The fixes change the unit of funding in Core, the oracle adapter and the FeedRelay together. While Core is new and the adapter or the FeedRelay is still old, cranks land and marks move, but almost no funding is charged (1/10,000 of it). The other way round, old Core with a new adapter or FeedRelay, every crank with funding is refused (104) and those markets go stale. So they are three rows in a row in the plan, Core first, and the rollback runs the plan backwards. A market that gets no crank for `maxStaleness` slots can be wound down by anybody: 1,500 slots (10 minutes) on most open markets, 600 (4 minutes) on `DRRvC5`. The whole cutover took 2 minutes in the rehearsal, with all services stopped, so start the pushers again as soon as `verify` is through. Never put the old Core back alone: use `rollback`.
@@ -26,7 +26,7 @@ Devnet keeps EarnTranche `1798d50e`. Withdrawals run on the new programs as befo
 - the app takes no deposits (#4122) and tells holders to collect at once,
 - nobody does this for the holders: the keeper's payout job (percolator-oracle-keeper#584) is parked until there is a new Earn. By hand, for a batch that was ended but not yet closed: Sweep (op 10) from the account that got the money, then the app's collect button,
 - the program itself still accepts a deposit into an old tranche from somebody who builds the transaction by hand.
-So our own test holders withdraw before the cutover; what is left is at risk. A new Earn waits for the vault change upstream (#388). Test money only; nothing of this is on mainnet.
+So holders have to withdraw before the cutover; what is left is at risk. On 24 Dec that was only our own throwaway wallets. A new Earn waits for the vault change upstream (#388). Test money only; nothing of this is on mainnet.
 
 ## Run
 ```
@@ -39,7 +39,6 @@ Stop keeper, both pushers and the soak bot (`launchctl bootout gui/$UID/com.perc
 ```
 SERVICES_STOPPED=yes ./upgrade.sh cutover   # users see errors on vault calls between the two vault steps
 ./upgrade.sh verify
-./upgrade.sh rollback-prepare   # now, not when it is needed: a later rollback then takes one step
 ```
 Then switch the services over:
 ```
@@ -48,6 +47,12 @@ SLOT=$(~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana --config /dev/nu
 python3 flip-manifest.py $M.pre-track plan.tsv b59cff0 b235c69 portfolio-v1 $M $SLOT   # checks every id and old hash first
 ```
 Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview and leave `NEXT_PUBLIC_LEAN_EARN_RULES` unset, which closes Earn deposits (if the deployment manifest the app reads has a `coreRules` key, change it in the same step: the app stops when the two differ), start the services again, and watch keeper health for 15 minutes.
+
+Only now, with the services running:
+```
+./upgrade.sh rollback-prepare   # not when it is needed: a later rollback then takes one step
+```
+It writes about 670 KB of buffers through the shared RPC. At the speed measured on 24 Dec (about 150 bytes a second, next to the running services) that is more than an hour; `prepare` writes as much. Before the services are up nobody cranks, and after 4 to 10 minutes anybody could wind markets down.
 
 Tell the follow job what devnet runs now:
 ```
