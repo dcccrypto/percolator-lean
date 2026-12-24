@@ -233,7 +233,7 @@ jobs:
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
           R=0
           for net in devnet mainnet; do
-            echo "== $net"; NET=$net e2e/rw/run.sh risk-main risk-exits risk-attacks syncrec-dex risk-init-auth risk-limits addon-392-risk ltv-main addon-392-ltv ltv-layout-unit launch-stack > /tmp/rw-$net.log 2>&1 || R=1
+            echo "== $net"; NET=$net e2e/rw/run.sh risk-main risk-exits risk-gift risk-attacks syncrec-dex risk-init-auth risk-limits addon-392-risk ltv-main addon-392-ltv ltv-layout-unit launch-stack > /tmp/rw-$net.log 2>&1 || R=1
             grep -E "^ *FAIL|[0-9]+ ok|_SO " /tmp/rw-$net.log | cut -c1-300 | sort | uniq -c
           done; exit $R
       - name: Random walks (fixed default seed)
