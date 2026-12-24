@@ -199,7 +199,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
     const t0 = await tokBal(tok.creator);
     const c = await attempt([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
   };
-  const gate = async () => V4 ? (await readTranche(conn, env.cfg)).gate : -1;
+  const gate = async () => V4 ? (await readTranche(conn, env.cfg, env.prog)).gate : -1;
   return { tag, L, env, creator, alice, bob, carol, dave, erin, zed, tok, recA, recB, imRec, snap, openShort, crank, pushPrice, liquidateDave, clearCarol, windDown, resolve, juniorOut, gate,
     pCarol: pCarol.kp.publicKey, pDave: pDave.kp.publicKey };
 }
@@ -481,7 +481,7 @@ async function main() {
       await waitSlot((await slotNow()) + 3n); await writeFeed(PRICE0);
       const m8: any = re8 === null ? parseMarket(await acct(x8.mkt)) : null;
       const pl8 = parseInsPool(await acct(x8.pool));
-      const rt8: any = await readTranche(conn, t8.kp.publicKey).catch((e: any) => ({ err: String(e).slice(0, 120) }));
+      const rt8: any = await readTranche(conn, t8.kp.publicKey, BT).catch((e: any) => ({ err: String(e).slice(0, 120) }));
       const p8 = await verifyX(conn, BT, t8.kp.publicKey, expect);
       const tk = await tokFor(c8.publicKey); await mintTo(conn, funder, MINT, tk, funder, 100_000_000n, [], { commitment: "confirmed" });
       const env8: TrEnv = { prog: BT, cfg: t8.kp.publicKey, staging: t8Stg, imReceipt: t8Im.kp.publicKey, pool: x8.pool, dex: DEX, market: x8.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };

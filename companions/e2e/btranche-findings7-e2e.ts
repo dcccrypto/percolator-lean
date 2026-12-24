@@ -167,7 +167,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
     const t0 = await tokBal(tok.creator);
     const c = await attempt([await juniorWithdraw(conn, env, { owner: creator.publicKey, destToken: tok.creator, amount })], [creator]); return { done: c, paid: (await tokBal(tok.creator)) - t0 };
   };
-  const gate = async () => V4 ? (await readTranche(conn, env.cfg)).gate : -1;
+  const gate = async () => V4 ? (await readTranche(conn, env.cfg, env.prog)).gate : -1;
   return { tag, L, env, creator, alice, bob, carol, dave, erin, zed, tok, recA, recB, imRec, snap, openShort, crank, pushPrice, liquidateDave, clearCarol, windDown, resolve, juniorOut, gate,
     pCarol: pCarol.kp.publicKey, pDave: pDave.kp.publicKey };
 }

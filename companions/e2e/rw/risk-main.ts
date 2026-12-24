@@ -26,8 +26,8 @@ await section("I0", () => {
   const p = w.pool(m, 0n, D), c = w.cfg(p), f = w.P(p.lpPortfolio);
   check("I1.init-birth", f.owner.equals(p.rcPda) && c.lpPortfolio.equals(p.lpPortfolio) && c.market.equals(m.key) && c.lTier === 2000n && c.ceilX100 === 200n && c.padBps === rc.PAD_DEFAULT && c.version === rc.RC_CFG_VERSION && c.bufferSeen === 0n && c.marketId === m.id);
   refused("I1.no-second-init", (() => { const t = w.initPool(m, D); return w.send(t.ixs, t.signers); })(), "AlreadyInitialized");
-  let foreign = false; try { rc.assertCfgBound(c, { percolator: w.rc }); } catch { foreign = true; }
-  rc.assertCfgBound(c, { percolator: w.core, dex: w.dex, market: m.key }); check("I1.client-checks-core-binding", foreign);
+  let foreign = false; try { rc.assertCfgBound(c, { percolator: w.rc, dex: w.dex, market: m.key, marketId: m.id }); } catch { foreign = true; }
+  rc.assertCfgBound(c, { percolator: w.core, dex: w.dex, market: m.key, marketId: m.id }); check("I1.client-checks-core-binding", foreign);
 });
 
 await section("LIMIT", async () => { // the client never leaves an opening order without a limit unless the caller says so
@@ -123,7 +123,7 @@ await section("RC", () => { // records
   lands("RC6a.p2p-pair", w.p2p(m, kA, kB, U)); const qc = (state(w, p, m).N * 60n) / 100n; lands("RC6.carol-opens-60pct", go(w, p, m, ca, true, qc)); lands("RC6b.carol-p2p-to-dave", w.p2p(m, da, ca, qc)); lands("RC6c.dave-handoff", go(w, p, m, da, false, qc));
   refused("RC7.stale-record-locks-withdraw", lpWithdraw(w, p, 100n * U), E.recordsOpen); lands("RC7b.sync-carol", sync(w, p, ca)); lands("RC7c.withdraw-after-sync", lpWithdraw(w, p, 100n * U));
   const k = w.recKey(p, ev); w.must([SystemProgram.transfer({ fromPubkey: w.payer.publicKey, toPubkey: k, lamports: 1_000_000 })]);
-  refused("RC8.prefunded-record-trade", go(w, p, m, ev, true, U), E.recMismatch); const init = (u: User) => rc.initRec(w.rc, { cfg: p.cfg, payer: w.payer.publicKey, takerPortfolio: u.pfl });
+  refused("RC8.prefunded-record-trade", go(w, p, m, ev, true, U, { noRecord: true }), E.recMismatch); const init = (u: User) => rc.initRec(w.rc, { cfg: p.cfg, payer: w.payer.publicKey, takerPortfolio: u.pfl });
   lands("RC8b.initrec-allocate", w.send([SystemProgram.transfer({ fromPubkey: w.payer.publicKey, toPubkey: k, lamports: Number(rc.REC_RENT) }), init(ev)])); lands("RC8c.initrec-assign", w.send([init(ev)])); lands("RC8d.trade-after-initrec", go(w, p, m, ev, true, U)); equal("RC8e.record", units(ev), U);
   lands("RC9.initrec-fresh", w.send([init(fr)])); lands("RC9b.trade", go(w, p, m, fr, false, U)); const sm = sumsMatch(w, p, all); check("RC10.aggregates-match-records", sm === null, sm ?? ""); books("RC", w);
 });

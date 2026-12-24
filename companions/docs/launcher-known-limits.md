@@ -32,6 +32,9 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    protocol owner (`planProtocol`).
 8. **Anyone may call `Distribute`, and it pays all shares or none.** A stranger can pay for it; the destination accounts are checked, so the caller
    chooses the time, not the recipients. If one destination or the buffer deposit is refused, the fees stay in the market until a later call succeeds.
+   Whoever has money in the buffer pool at that moment gets the buffer share. When the cfg gives buffer pools no waiting times (cooldown 0 and delay
+   0, as on the devnet stack of 24 Dec 2026), a stranger can deposit, call `Distribute` and withdraw in one transaction, and take most of it
+   (BufferTranche limit 16). With a waiting time the withdrawal is refused (505), but BufferTranche then refuses the pool.
 
 ## What "verified" means
 

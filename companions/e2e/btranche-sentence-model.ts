@@ -177,7 +177,7 @@ export const WRONG: Record<string, { text: string; old: string | string[] }> = {
 
 /** The sentences of a text: whitespace collapsed, markdown bold dropped, split after a full stop (or a closing bracket after it) that a capital, a digit or a quote follows. */
 export const sentencesOf = (text: string) => text.replace(/\*\*/g, "").replace(/\s+/g, " ").trim().split(/(?<=[.:]\)?) (?=[A-Z0-9"`(])/).map((x) => x.trim()).filter(Boolean);
-/** limits 1 to 11 of docs/btranche-known-limits.md, one text per limit */
+/** limits 1 to 11 and 16 of docs/btranche-known-limits.md, one text per limit */
 export function limitsOf(md: string): Map<number, string> {
   const out = new Map<number, string>(), body = md.slice(md.indexOf("## Your money"), md.indexOf("## What the evidence covers"));
   for (const m of body.replace(/^## .*$/gm, "").matchAll(/^(\d+)\. ([\s\S]*?)(?=^\d+\. |$(?![\s\S]))/gm)) out.set(Number(m[1]), m[2]);

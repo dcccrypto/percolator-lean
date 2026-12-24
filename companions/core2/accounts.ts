@@ -85,9 +85,11 @@ export interface Portfolio {
   legs: Leg[];
 }
 export function parseLeg(b: Uint8Array, index: number): Leg {
+  if (!Number.isInteger(index) || index < 0 || index >= MAX_LEGS) throw new RangeError(`a portfolio has no place ${index}`);
   const at = PORTFOLIO_HEADER_SIZE + index * LEG_SIZE, side = u8(b, at + LegOff.side);
+  if (side >= SIDE_NAMES.length) throw new Error(`Portfolio: place ${index} has side ${side}`);
   return {
-    index, side, sideName: SIDE_NAMES[side] ?? "flat", marketId: u64(b, at + LegOff.marketId), market: pk(b, at + LegOff.market),
+    index, side, sideName: SIDE_NAMES[side], marketId: u64(b, at + LegOff.marketId), market: pk(b, at + LegOff.market),
     rawBasis: u64(b, at + LegOff.rawBasis), entryK: u64(b, at + LegOff.entryK), posPnl: u64(b, at + LegOff.posPnl),
     cachedMm: u64(b, at + LegOff.cachedMm), cachedIm: u64(b, at + LegOff.cachedIm), lockedMm: u64(b, at + LegOff.lockedMm),
   };
