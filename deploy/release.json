@@ -334,8 +334,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "long_tail_vault.so",
-      "sha256": "2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50",
-      "len": 52040,
+      "sha256": "bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734",
+      "len": 51720,
       "hashFile": "companions/ci/ltv-elf-hashes.txt",
       "hashFileEntry": "build/long_tail_vault.so",
       "devnetId": null,
@@ -352,7 +352,7 @@
         "~/leanmig/companions-int/build/long_tail_vault.so"
       ],
       "pendingDecision": "RC LP-anchor design is decided (option B, PROD-044; percolator-lean#31, which carries LongTailVault v7); membership of the release set for mainnet is not fixed",
-      "note": "LongTailVault v7 + #392 requireFunded (2422e01c; v7 before #392: 202cdb29, 1ffababe with relay cfg unchecked). devnetId is null: the devnet program CcGkDDb5x1GoZzj6myQ2fzfkQX3APJCTUc6kedURS22z still runs v6 ad3be625 and its root pins the old RC id"
+      "note": "LongTailVault v7 + #392 requireFunded (bb2fbf4d; v7 before #392: 202cdb29, 1ffababe with relay cfg unchecked). devnetId is null: the devnet program CcGkDDb5x1GoZzj6myQ2fzfkQX3APJCTUc6kedURS22z still runs v6 ad3be625 and its root pins the old RC id"
     },
     {
       "name": "earn_tranche",

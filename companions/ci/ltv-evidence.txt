@@ -184,6 +184,6 @@ v8h-ltvclose: LTV-CLOSE E2E: 38 ok / 0 failed / 3 info
 #  - Base-ELF (02e3b533) runs with the head test files were made only for rc-optb-e2e (35 ok / 19 failed), sa and sa4.
 # ---- #392 (lane addons-392-1223, PR #59, 24 Dec 2026): `requireFunded` on root, cfg, rcfg, lpPfl, mkt and (council r1 F1) the FeedRelay cfg read by InitVault ----
 # The blocks above are historical: each is bound to the ELFs named in it (LTV 202cdb29 / 417a8ef0 / ..., RC 4ca9d061 / 02e3b533 / ..., FeedRelay a9397645), NOT the current pins.
-# Current pins: LTV 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 (52,040 B, ci/ltv-elf-hashes.txt; previous 1ffababe), RC 7abe31df (ci/risk-elf-hashes.txt).
-# Re-run on RC 7abe31df + relay 0aff61bf (base) + Core elf-bp 19499573 (CORE_LEN 114000): e2e/out/ltv-392/{A,B}-*.log (A = LTV 2422e01c, B = LTV 1ffababe control): main 155 ok / 0 failed / 19 info, edge 136 / 0 / 54, close 38 / 0 / 3 on both; failing rows none; README in the same dir.
-# The new refusal itself is pinned by the scenario test tests/addon_392_ltv_relay.rs (red on 1ffababe, green on 2422e01c, strict with the pre-fix Core). The mutant rows above were not re-run for 2422e01c.
+# Current pins: LTV bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 (51,720 B, ci/ltv-elf-hashes.txt; previous 1ffababe), RC 7abe31df (ci/risk-elf-hashes.txt).
+# Re-run on RC 7abe31df + relay 0aff61bf (base) + Core elf-bp 19499573 (CORE_LEN 114000): e2e/out/ltv-392/{A,B}-*.log (A = LTV bb2fbf4d, B = LTV 1ffababe control): main 155 ok / 0 failed / 19 info, edge 136 / 0 / 54, close 38 / 0 / 3 on both; failing rows none; README in the same dir.
+# The new refusal itself is pinned by the scenario test tests/addon_392_ltv_relay.rs (red on 1ffababe, green on bb2fbf4d, strict with the pre-fix Core). The mutant rows above were not re-run for bb2fbf4d.

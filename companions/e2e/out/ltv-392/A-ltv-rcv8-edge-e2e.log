@@ -1,8 +1,8 @@
-# 2026-12-24T09:52:49Z side=A suite=ltv-rcv8-edge-e2e port=24500
+# 2026-12-24T11:30:29Z side=A suite=ltv-rcv8-edge-e2e port=24610
 # sha256 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 102008B /Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/risk_controller.so
-# sha256 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 52040B /Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so
+# sha256 bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 51720B /Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so
 # sha256 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 53128B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/tools/scenario-harness/elfs/feed_relay.so
-# sha256 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 52040B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/../../elfs-new/long_tail_vault.so
+# sha256 bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 51720B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/../../elfs-new/long_tail_vault.so
 # sha256 ae0765bd40388d6c0c482d6894c0e375e3b54f8cbf24d0643f6c6c023246f3f5 29237B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/ltv-rcv8-edge-e2e.ts
 # sha256 8f772e7b5ec338e5a8d5a11bf4b25485abf89dfb57dae7487bcf96fc3794cd6d 5669B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/e2e-ltv-rcv8-close.sh
 # sha256 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 23782B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/ltv.ts
@@ -11,36 +11,36 @@
 # sha256 19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568 114000B /Users/khubair/leanmig/work/toly-sync-1222/elf-bp/percolator.so
 # env CORE_SHA=19499573.. CORE_LEN=114000 runner=e2e-ltv-rcv8-close.sh (PID-safe) TEST=v8/ltv-rcv8-edge-e2e.ts
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[09:52:49 +0s] [0] clean state
-[09:52:49 +0s] [1] Core ELF gate
+[11:30:29 +0s] [0] clean state
+[11:30:29 +0s] [1] Core ELF gate
   OK   percolator          114000 B sha256 19499573dcb5d06a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[09:52:49 +0s]     RISK_SO: 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 102008 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/risk_controller.so)
-[09:52:50 +1s]     LTV_SO: 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 52040 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so)
-[09:52:50 +1s]     FEED_RELAY_SO: 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 53128 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/tools/scenario-harness/elfs/feed_relay.so)
-[09:52:50 +1s]     file: ae0765bd40388d6c0c482d6894c0e375e3b54f8cbf24d0643f6c6c023246f3f5 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/ltv-rcv8-edge-e2e.ts)
-[09:52:50 +1s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/ltv.ts)
-[09:52:50 +1s]     file: 30667025ca57c8554adca3a3d0a2fa0558240c8030021f1f4a3d9d5067c5d0c0 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk.ts)
-[09:52:50 +1s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-exit.ts)
-[09:52:50 +1s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-plan.ts)
-[09:52:50 +1s]     file: 98c2cca4761ce6ed852a0065ec77672da7501a943452a336ecd458ac3ad8cb43 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/feedrelay.ts)
-[09:52:50 +1s] [2] local simnet on :24500
-[09:52:51 +2s] [3] Toly deploy runbook
-[09:53:32 +43s]     deploy exit 0 in 41s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-edge-e2e/manifest.json
-[09:53:32 +43s] [4] deploy RC, LTV, FeedRelay
-[09:53:35 +46s]     risk program KS2ZwNU3f7TAbJxSmoQDa9up5eQajduMyAdhg6DqGGb (7abe31dffae7fb0a...)
-[09:53:37 +48s]     ltv program 8XEwFY5C2pe5EmzJimSwbHBfkemPgt1gfTUVPFAzW4Z4 (2422e01cbd84bb47...)
-[09:53:40 +51s]     feedrelay program H41Cp2Vcs5xNygrTXKCC6oKow2FXo65fQsUMcTMfMk1K (0aff61bffc5cc2e0...)
-[09:53:40 +51s] [5] v8/ltv-rcv8-edge-e2e.ts
+[11:30:30 +1s]     RISK_SO: 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 102008 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/risk_controller.so)
+[11:30:30 +1s]     LTV_SO: bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 51720 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so)
+[11:30:30 +1s]     FEED_RELAY_SO: 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 53128 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/tools/scenario-harness/elfs/feed_relay.so)
+[11:30:30 +1s]     file: ae0765bd40388d6c0c482d6894c0e375e3b54f8cbf24d0643f6c6c023246f3f5 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/ltv-rcv8-edge-e2e.ts)
+[11:30:30 +1s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/ltv.ts)
+[11:30:30 +1s]     file: 30667025ca57c8554adca3a3d0a2fa0558240c8030021f1f4a3d9d5067c5d0c0 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk.ts)
+[11:30:30 +1s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-exit.ts)
+[11:30:30 +1s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-plan.ts)
+[11:30:30 +1s]     file: 98c2cca4761ce6ed852a0065ec77672da7501a943452a336ecd458ac3ad8cb43 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/feedrelay.ts)
+[11:30:30 +1s] [2] local simnet on :24610
+[11:30:31 +2s] [3] Toly deploy runbook
+[11:31:08 +39s]     deploy exit 0 in 37s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-edge-e2e/manifest.json
+[11:31:08 +39s] [4] deploy RC, LTV, FeedRelay
+[11:31:11 +42s]     risk program AdpsKng3uDNURiG4zL2p7EsEHqDf32JvLJ9voPHTyP7f (7abe31dffae7fb0a...)
+[11:31:14 +45s]     ltv program 4Jt49gq89Ls3tbKrFXh6Jzz7LLUuBoD6jkd4nccAf6xk (bb2fbf4d10d614b4...)
+[11:31:16 +47s]     feedrelay program 6fFssfD4ENXuqeUAYbTHQVuB6Uu8nbsHEBhpqatkJcdh (0aff61bffc5cc2e0...)
+[11:31:16 +47s] [5] v8/ltv-rcv8-edge-e2e.ts
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-ltv-on-rc-v8 e2e: RPC http://127.0.0.1:24500 core FGKHUsfJLchydBZSjGtbZDtnNqnJ7zEH8KGUX3c9zVyf risk KS2ZwNU3f7TAbJxSmoQDa9up5eQajduMyAdhg6DqGGb ltv 8XEwFY5C2pe5EmzJimSwbHBfkemPgt1gfTUVPFAzW4Z4 relay H41Cp2Vcs5xNygrTXKCC6oKow2FXo65fQsUMcTMfMk1K
+ltv-on-rc-v8 e2e: RPC http://127.0.0.1:24610 core 9NEEiAT21UQEYzf95h7ynyE9Dp2rrdMoQSJAkFYXm6uZ risk AdpsKng3uDNURiG4zL2p7EsEHqDf32JvLJ9voPHTyP7f ltv 4Jt49gq89Ls3tbKrFXh6Jzz7LLUuBoD6jkd4nccAf6xk relay 6fFssfD4ENXuqeUAYbTHQVuB6Uu8nbsHEBhpqatkJcdh
 ok   C0.core-hash: on-chain Core sha256 19499573dcb5d06a… (bp1223) == pinned
 ok   C0.risk-hash: risk ELF on chain sha256 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 (102008 B) == file
-ok   C0.ltv-hash: ltv ELF on chain sha256 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 (52040 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 (51720 B) == file
 ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 (53128 B) == file
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
      [OL19] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2002000000 (2002.00) N(V) 60060000 W(model) 20000000 stress req 1122400010 eq 2002000000 LP short 20000000
@@ -263,5 +263,5 @@ ok   ML25C5.conservation: SPL 2004269000000 == V 2004269000000 == C+I+R+F+B 2004
 ok   Z.conservation-end: SPL 2004269000000 == V 2004269000000 == C+I+R+F+B 2004269000000
 
 LTV-ON-RC-V8 E2E: 136 ok / 0 failed / 54 info
-[10:03:28 +639s] LTV-RCV8 E2E (evr2-A-ltv-rcv8-edge-e2e): GREEN in 639s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-edge-e2e; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-ltvrc-evr2-A-ltv-rcv8-edge-e2e-20261224-095249.log
+[11:40:59 +630s] LTV-RCV8 E2E (evr2-A-ltv-rcv8-edge-e2e): GREEN in 630s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-edge-e2e; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-ltvrc-evr2-A-ltv-rcv8-edge-e2e-20261224-113029.log
 # exit=0

@@ -1,8 +1,8 @@
-# 2026-12-24T10:03:29Z side=A suite=ltv-rcv8-close-e2e port=24500
+# 2026-12-24T11:41:00Z side=A suite=ltv-rcv8-close-e2e port=24610
 # sha256 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 102008B /Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/risk_controller.so
-# sha256 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 52040B /Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so
+# sha256 bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 51720B /Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so
 # sha256 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 53128B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/tools/scenario-harness/elfs/feed_relay.so
-# sha256 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 52040B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/../../elfs-new/long_tail_vault.so
+# sha256 bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 51720B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/../../elfs-new/long_tail_vault.so
 # sha256 17d5f2b4668aefb1bee41d27e0ed15d23cae5209cd1d8c17330c1221016d2b5b 38547B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/ltv-rcv8-close-e2e.ts
 # sha256 8f772e7b5ec338e5a8d5a11bf4b25485abf89dfb57dae7487bcf96fc3794cd6d 5669B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/e2e-ltv-rcv8-close.sh
 # sha256 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 23782B /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/ltv.ts
@@ -11,36 +11,36 @@
 # sha256 19499573dcb5d06a0afaf599acbd2cb8b6f9d45f40eefd24b3db7dc9c99d1568 114000B /Users/khubair/leanmig/work/toly-sync-1222/elf-bp/percolator.so
 # env CORE_SHA=19499573.. CORE_LEN=114000 runner=e2e-ltv-rcv8-close.sh (PID-safe) TEST=v8/ltv-rcv8-close-e2e.ts
 setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
-[10:03:30 +0s] [0] clean state
-[10:03:30 +0s] [1] Core ELF gate
+[11:41:00 +0s] [0] clean state
+[11:41:00 +0s] [1] Core ELF gate
   OK   percolator          114000 B sha256 19499573dcb5d06a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
   OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
   OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
   OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
   OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
-[10:03:30 +0s]     RISK_SO: 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 102008 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/risk_controller.so)
-[10:03:30 +0s]     LTV_SO: 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 52040 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so)
-[10:03:30 +0s]     FEED_RELAY_SO: 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 53128 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/tools/scenario-harness/elfs/feed_relay.so)
-[10:03:30 +0s]     file: 17d5f2b4668aefb1bee41d27e0ed15d23cae5209cd1d8c17330c1221016d2b5b (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/ltv-rcv8-close-e2e.ts)
-[10:03:30 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/ltv.ts)
-[10:03:30 +0s]     file: 30667025ca57c8554adca3a3d0a2fa0558240c8030021f1f4a3d9d5067c5d0c0 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk.ts)
-[10:03:30 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-exit.ts)
-[10:03:30 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-plan.ts)
-[10:03:30 +0s]     file: 98c2cca4761ce6ed852a0065ec77672da7501a943452a336ecd458ac3ad8cb43 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/feedrelay.ts)
-[10:03:30 +0s] [2] local simnet on :24500
-[10:03:31 +1s] [3] Toly deploy runbook
-[10:04:06 +36s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-close-e2e/manifest.json
-[10:04:06 +36s] [4] deploy RC, LTV, FeedRelay
-[10:04:08 +38s]     risk program 8i5yCnpQLGnE4BsVv4uqRms5LnK2f9UJ9URjAvsAoEjA (7abe31dffae7fb0a...)
-[10:04:10 +40s]     ltv program 2JEfPSZKu6JECLnWS7P8TKrbMht2jrQjnX9xSQa9iHe9 (2422e01cbd84bb47...)
-[10:04:13 +43s]     feedrelay program GkJ2CjFshGnSNx26hKqkBPWnUDzwGSGw8jCFLtn8qJAk (0aff61bffc5cc2e0...)
-[10:04:13 +43s] [5] v8/ltv-rcv8-close-e2e.ts
+[11:41:01 +1s]     RISK_SO: 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 102008 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/risk_controller.so)
+[11:41:01 +1s]     LTV_SO: bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 51720 B (/Users/khubair/leanmig/lanes/addons-392-1223/elfs-new/long_tail_vault.so)
+[11:41:01 +1s]     FEED_RELAY_SO: 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 53128 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/tools/scenario-harness/elfs/feed_relay.so)
+[11:41:01 +1s]     file: 17d5f2b4668aefb1bee41d27e0ed15d23cae5209cd1d8c17330c1221016d2b5b (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/v8/ltv-rcv8-close-e2e.ts)
+[11:41:01 +1s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/ltv.ts)
+[11:41:01 +1s]     file: 30667025ca57c8554adca3a3d0a2fa0558240c8030021f1f4a3d9d5067c5d0c0 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk.ts)
+[11:41:01 +1s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-exit.ts)
+[11:41:01 +1s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/risk-plan.ts)
+[11:41:01 +1s]     file: 98c2cca4761ce6ed852a0065ec77672da7501a943452a336ecd458ac3ad8cb43 (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/client/feedrelay.ts)
+[11:41:01 +1s] [2] local simnet on :24610
+[11:41:02 +2s] [3] Toly deploy runbook
+[11:41:40 +40s]     deploy exit 0 in 38s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-close-e2e/manifest.json
+[11:41:40 +40s] [4] deploy RC, LTV, FeedRelay
+[11:41:43 +43s]     risk program 73aXTRckX3X1YpEAnUN4bKxdXWmYd52vogAkMSogP6h3 (7abe31dffae7fb0a...)
+[11:41:45 +45s]     ltv program 8N1gz8HYQkAGqU9NJAyDME9LLUexLp8JjBaNWPVekVfn (bb2fbf4d10d614b4...)
+[11:41:48 +48s]     feedrelay program ARCJC4dWDov2V3ad7gFUfivSJ8gEVBHHa11zmbc2RBJo (0aff61bffc5cc2e0...)
+[11:41:48 +48s] [5] v8/ltv-rcv8-close-e2e.ts
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-ltv-on-rc-v8 e2e: RPC http://127.0.0.1:24500 core CcTk66xgrwkXQd5yzD6dZyQtJh1WwtLVMPSuA2KPv7bC risk 8i5yCnpQLGnE4BsVv4uqRms5LnK2f9UJ9URjAvsAoEjA ltv 2JEfPSZKu6JECLnWS7P8TKrbMht2jrQjnX9xSQa9iHe9 relay GkJ2CjFshGnSNx26hKqkBPWnUDzwGSGw8jCFLtn8qJAk
+ltv-on-rc-v8 e2e: RPC http://127.0.0.1:24610 core 9AT3fzfEjScGyuPy82kvB2qx7dAPSyYvQFVSh1MLGRNA risk 73aXTRckX3X1YpEAnUN4bKxdXWmYd52vogAkMSogP6h3 ltv 8N1gz8HYQkAGqU9NJAyDME9LLUexLp8JjBaNWPVekVfn relay ARCJC4dWDov2V3ad7gFUfivSJ8gEVBHHa11zmbc2RBJo
 ok   C0.core-hash: on-chain Core sha256 19499573dcb5d06a… (bp1223) == pinned
 ok   C0.risk-hash: risk ELF on chain sha256 7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475 (102008 B) == file
-ok   C0.ltv-hash: ltv ELF on chain sha256 2422e01cbd84bb4757613331b130ea4c2f711289cfbc25bc784693d040bc9e50 (52040 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734 (51720 B) == file
 ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37 (53128 B) == file
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
 ok   RSUB1.no-account-at-another-key-refused: live bound market, LP flat: LpWithdraw with a nonexistent account as the market: 1020 (want 1020, checkBoundMkt)
@@ -62,7 +62,7 @@ ok   RX2.resolve: ResolveMarket (permissionless; OI, raw basis, active legs 0): 
 info RX2s.market-buckets: insurance 0 insFronted 0 buffer 0 realizedPool 0 rewardAccrued 0 totalPosPnl 0 (CloseAccount needs all 0)
 ok   RX3.control-withdraw-at-resolved: creator WithdrawJunior 100 USDC at RESOLVED, market open: LANDED (want LANDED)
 ok   RX4.third-party-closes-the-market: CloseAccount(market) signed by an unrelated key: LANDED; market account afterwards: gone
-info RX4s.withdraw-logs: WithdrawJunior 1 atom, simulated: null | Program Comp.. invoke [1] ; Program Comp.. success ; Program 2JEf.. invoke [1] ; Program 8i5y.. invoke [2] ; Program CcTk.. invoke [3] ; Program Toke.. invoke [4] ; Program Toke.. consumed 165 of 1391502 compute units ; Program Toke.. success ; Program CcTk.. consumed 2203 of 1393521 compute units ; Program CcTk.. success ; Program log: 0xa9, 0x1, 0x0, 0x0, 0x0 ; Program 8i5y.. consumed 5014 of 1396186 compute units ; Program 8i5y.. success ; Program log: 0xa6, 0x1, 0x713fb2ff, 0x713fb300, 0x0 ; Program 2JEf.. consumed 8806 of 1399850 compute units ; Program 2JEf.. success
+info RX4s.withdraw-logs: WithdrawJunior 1 atom, simulated: null | Program Comp.. invoke [1] ; Program Comp.. success ; Program 8N1g.. invoke [1] ; Program 73aX.. invoke [2] ; Program 9AT3.. invoke [3] ; Program Toke.. invoke [4] ; Program Toke.. consumed 165 of 1391500 compute units ; Program Toke.. success ; Program 9AT3.. consumed 2203 of 1393519 compute units ; Program 9AT3.. success ; Program log: 0xa9, 0x1, 0x0, 0x0, 0x0 ; Program 73aX.. consumed 5014 of 1396184 compute units ; Program 73aX.. success ; Program log: 0xa6, 0x1, 0x713fb2ff, 0x713fb300, 0x0 ; Program 8N1g.. consumed 8808 of 1399850 compute units ; Program 8N1g.. success
 info RX5.creator-withdraw-after-close: WithdrawJunior 1 atom: LANDED; the rest (1899999999): LANDED; LP capital in Core 1900000000 before, 0 after; creator received 1900000000
 ok   RX5b.creator-withdraws-all-after-close: after a stranger's close the creator takes all 1900000000 atoms ("LANDED" / "LANDED"), LP left 0, received 1900000000 (v8d: nothing stranded)
 ok   RC0.resolved-and-closed: StartWindDown/Resolve LANDED/LANDED/status 2; CloseAccount by a stranger LANDED; market account gone
@@ -81,5 +81,5 @@ ok   RV3.restored-version-withdraw-lands: version byte back to 6, no record open
 ok   Z.conservation-end: SPL 38767999994 == V 38767999994 == C+I+R+F+B 38767999994
 
 LTV-CLOSE E2E: 38 ok / 0 failed / 3 info
-[10:05:06 +96s] LTV-RCV8 E2E (evr2-A-ltv-rcv8-close-e2e): GREEN in 96s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-close-e2e; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-ltvrc-evr2-A-ltv-rcv8-close-e2e-20261224-100330.log
+[11:42:43 +103s] LTV-RCV8 E2E (evr2-A-ltv-rcv8-close-e2e): GREEN in 103s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/ltvrc-evr2-A-ltv-rcv8-close-e2e; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-ltvrc-evr2-A-ltv-rcv8-close-e2e-20261224-114100.log
 # exit=0

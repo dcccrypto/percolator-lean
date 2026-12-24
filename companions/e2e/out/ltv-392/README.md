@@ -1,7 +1,7 @@
 # LTV e2e on new vs previous LTV ELF (2026-12-24, local simnet ports 24500/24510)
 Runs: bin/chain.sh A|B. Raw logs with sha256 header of every ELF/test/client file: logs/{A,B}-<suite>.log.
 Common: RC 7abe31df (elfs-new/risk_controller.so), relay 0aff61bf (wt/companions/tools/scenario-harness/elfs/feed_relay.so = base ci/feedrelay-elf-hashes.txt), Core elf-bp 19499573 (CORE_LEN=114000).
-A = LTV 2422e01c (new). B = LTV 1ffababe (control).
+A = LTV bb2fbf4d (final; an earlier run on a build with other Core imports, 2422e01c, was repeated). B = LTV 1ffababe (control).
 
 | Suite | A ok/failed/info | B ok/failed/info | failing rows | A == B |
 |---|---|---|---|---|
