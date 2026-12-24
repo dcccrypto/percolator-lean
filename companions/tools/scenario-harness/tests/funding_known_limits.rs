@@ -231,3 +231,31 @@ fn limit_9_uneven_sides() {
         }
     });
 }
+
+/// Open interest 0 with positions left on paper, as after a bankruptcy that took all of it: the crank still lands, the price moves on and nobody is charged.
+#[test]
+fn a_wiped_out_market_keeps_its_price() {
+    run("adapter-wiped-out", file!(), Expect::Pass, NEEDS, |sc| {
+        sc.w.auto_check = false;
+        for (prem, rl, rs) in [(500i64, 10u64, 0u64), (500, 0, 10), (500, 19, 10), (-500, 10, 0), (-500, 0, 10), (-500, 10, 19)] {
+            let mut k = market(sc, SOL, 100, pack(0, 0, 5, 0), 0);
+            set_premium(sc, &k, prem);
+            let mkt = sc.w.mkt(k.m);
+            let mut a = sc.w.svm.get_account(&mkt).unwrap();
+            for (off, v) in [(MKT_OI_LONG, 0), (MKT_OI_SHORT, 0), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
+                a.data[off..off + 8].copy_from_slice(&(v * POS_SCALE).to_le_bytes());
+            }
+            sc.w.svm.set_account(mkt, a).unwrap();
+            let m = k.m;
+            let sides = |sc: &Scenario| [(rl, MKT_K_LONG), (rs, MKT_K_SHORT)].map(|(r, o)| if r > 0 { sc.w.mkt_u64(m, o) } else { 0 });
+            let before = sides(sc);
+            for i in 1..=300u64 {
+                k.price = SOL + 58_000 * i;
+                sc.w.warp(30);
+                crank(sc, &k);
+            }
+            sc.expect_eq(&format!("premium {prem}, {rl}:{rs} on 0: the mark follows"), sc.w.mkt_u64(m, MKT_MARK_PRICE), k.price);
+            sc.expect_eq(&format!("premium {prem}, {rl}:{rs} on 0: no position gains or loses"), sides(sc), before);
+        }
+    });
+}
