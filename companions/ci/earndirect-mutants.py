@@ -118,16 +118,20 @@ def build(m):
     rec('build.tsv', mid, 'BUILT' if q.returncode == 0 else 'INVALID', '' if q.returncode == 0 else (q.stdout + q.stderr)[-200:].replace('\n', ' '))
 
 
-def run(m):
-    mid = m[0]; so = f'{WORK}/{mid}.so'
-    if not os.path.exists(so): return
+def tests(so):
+    """the first test binary that fails on this ELF: its failed tests; None if all pass"""
     for b in os.environ['TEST_BINS'].split(','):
         sel = ['new', 'r6_4', 'lows', 'no_tranche'] if 'attacks' in b else []
         p = subprocess.run([b, *sel, '--test-threads=2'], cwd=C + '/tools/scenario-harness', capture_output=True, text=True, timeout=900,
                            env=dict(os.environ, SCENARIO_ELF_OVERRIDE=f'earn_direct={so}', SCENARIO_REQUIRE_ELFS='1', EARN_DIRECT_SEEDS=os.environ.get('EARN_DIRECT_SEEDS', '2')))
-        bad = re.findall(r'^test (\S+) \.\.\. FAILED', p.stdout, re.M)
-        if p.returncode: return rec('kills.tsv', mid, 'KILLED', ','.join(bad) or 'no test name')
-    rec('kills.tsv', mid, 'SURVIVED', m[2][:140])
+        if p.returncode: return ','.join(re.findall(r'^test (\S+) \.\.\. FAILED', p.stdout, re.M)) or 'no test name'
+
+
+def run(m):
+    mid = m[0]; so = f'{WORK}/{mid}.so'
+    if not os.path.exists(so): return
+    bad = tests(so)
+    rec('kills.tsv', mid, *(('KILLED', bad) if bad else ('SURVIVED', m[2][:140])))
 
 
 if __name__ == '__main__':
@@ -138,4 +142,7 @@ if __name__ == '__main__':
     elif cmd in ('table', 'check'): globals()[cmd]()
     else:
         os.makedirs(WORK, exist_ok=True)
+        if cmd == 'run':  # a test that fails on the program itself proves nothing about a mutant
+            bad = tests(C + '/tools/scenario-harness/elfs/earn_direct.so')
+            if bad: sys.exit(f'the unmodified program fails: {bad}')
         with cf.ThreadPoolExecutor(JOBS) as ex: list(ex.map(build if cmd == 'build' else run, M))

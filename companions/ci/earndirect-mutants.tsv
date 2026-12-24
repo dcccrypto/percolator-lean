@@ -1,15 +1,15 @@
 L158.1	SolanaM.require (rc == 0) Err.invalidAccountData	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
 L193.1	SolanaM.require (rc == 0) Err.invalidAccountData	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
-L194.1	SolanaM.require (← pubkeyEq outPtr expectPtr) err	pure ()	KILLED	exit_guards,deposit_guards,init_guards,request_cancel_sync_guards
-L197.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
-L198.1	SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
-L199.1	SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CFG) PErr.invalidMagic	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L194.1	SolanaM.require (← pubkeyEq outPtr expectPtr) err	pure ()	KILLED	deposit_guards,exit_guards,init_guards,request_cancel_sync_guards
+L197.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
+L198.1	SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
+L199.1	SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CFG) PErr.invalidMagic	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
 L203.1	SolanaM.require (!(← AccountView.isSigner pda)) DErr.badPda	pure ()	EQUIVALENT	nobody can sign for this address outside the program
 L204.1	verifyPda3 TAG_CFG (AccountView.keyPtr cfg) (← loadU8 (AccountView.dataPtr cfg) CfgOff.pdaBump) progId (AccountView.keyPtr pda) DErr.badPda	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
-L209.1	SolanaM.require (← LeanSVM.Token2022.keyIsSplToken (AccountView.ownerPtr tok)) err	pure ()	KILLED	exit_guards,deposit_guards
-L210.1	SolanaM.require ((← AccountView.dataLen tok) >= 165) err	pure ()	KILLED	exit_guards,deposit_guards
+L209.1	SolanaM.require (← LeanSVM.Token2022.keyIsSplToken (AccountView.ownerPtr tok)) err	pure ()	KILLED	deposit_guards,exit_guards
+L210.1	SolanaM.require ((← AccountView.dataLen tok) >= 165) err	pure ()	KILLED	deposit_guards,exit_guards
 L212.1	SolanaM.require (← pubkeyEq t mintKeyPtr) err	pure ()	KILLED	deposit_guards,exit_guards
-L213.1	SolanaM.require (← pubkeyEq (t + 32) ownerKeyPtr) err	pure ()	KILLED	exit_guards,deposit_guards
+L213.1	SolanaM.require (← pubkeyEq (t + 32) ownerKeyPtr) err	pure ()	KILLED	deposit_guards,exit_guards
 L214.1	SolanaM.require ((← loadU8 t 108) == 1) err	pure ()	KILLED	deposit_guards,exit_guards
 L240.1	SolanaM.require (v > 0) DErr.exitTooSmall	pure ()	KILLED	lows_tickets_do_not_touch_each_other
 L251.1	SolanaM.require (vj >= (← mulDiv64Ceil claim minBps BPS_DEN)) DErr.coverViolated	pure ()	KILLED	r6_4_parked_junior_holds_back_only_its_own_cover,r7_3_junior_race_new
@@ -20,12 +20,12 @@ L338.1	requireKeyEq (d + PinsOff.percProg) (AccountView.keyPtr percProg) DErr.ba
 L339.1	requireKeyEq (d + PinsOff.pvProg) (AccountView.keyPtr pvProg) DErr.badPins	pure ()	KILLED	init_guards
 L367.1	SolanaM.require (rc == 0) rc	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
 L383.1	SolanaM.require (rc == 0) rc	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
-L387.1	requireKeyEq (AccountView.keyPtr vault)    (cData + CfgOff.pvVault)     DErr.pvMismatch	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L387.1	requireKeyEq (AccountView.keyPtr vault)    (cData + CfgOff.pvVault)     DErr.pvMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
 L388.1	requireKeyEq (AccountView.keyPtr receipt)  (cData + CfgOff.pvReceipt)   DErr.pvMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
-L389.1	requireKeyEq (AccountView.keyPtr vaultPfl) (cData + CfgOff.pvPortfolio) DErr.pvMismatch	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L389.1	requireKeyEq (AccountView.keyPtr vaultPfl) (cData + CfgOff.pvPortfolio) DErr.pvMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
 L390.1	requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg)    DErr.progMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
 L391.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr vault) (cData + CfgOff.pvProg)) DErr.pvMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
-L392.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (cData + CfgOff.pvProg)) DErr.pvMismatch	pure ()	KILLED	exit_guards,deposit_guards,request_cancel_sync_guards
+L392.1	SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) (cData + CfgOff.pvProg)) DErr.pvMismatch	pure ()	KILLED	deposit_guards,exit_guards,request_cancel_sync_guards
 L399.1	requireNonDup cur	pure ()	KILLED	deposit_guards,exit_guards
 L423.1	SolanaM.require (n <= 16) DErr.badTail	pure ()	NOT-BUILT	the compiler refuses the program without this guard (stack bounds)
 L436.1	SolanaM.require (rc == 0) rc	pure ()	EQUIVALENT	the runtime ends the transaction itself when this call fails
@@ -232,9 +232,9 @@ L951.1	SolanaM.require (ix.len >= 1) Err.invalidInstructionData	pure ()	KILLED	r
 S-notice-never-ends	if slot < (← checkedAdd64 (← loadU64 t TktOff.requestSlot) (← loadU64 cData CfgOff.juniorNotice)) then	if slot > 0 then	KILLED	r7_3_junior_race_new
 S-firm-counts-leavers	requireCover firm claim	requireCover (← checkedSub64 navPost claim') claim	KILLED	r6_4_parked_junior_holds_back_only_its_own_cover
 S-exit-rounds-up	let q ← mulDiv64 v T cap	let q ← mulDiv64Ceil v T cap	KILLED	lows_tickets_do_not_touch_each_other,r5_2_dust_tickets_new
-S-mark-not-raised	(if nav > hw then nav else hw)	hw	KILLED	storm_with_trades_a,waterfall,storm_with_trades_b
-S-mint-senior-up	mulDiv64 aPay ss claim	mulDiv64Ceil aPay ss claim	KILLED	storm_with_trades_a,storm_with_trades_b
-S-mint-junior-up	mulDiv64 aPay sj vj	mulDiv64Ceil aPay sj vj	KILLED	storm_flat_a,storm_with_trades_a,storm_with_trades_b
-S-hw-ignores-deposit	(← checkedAdd64 (← loadU64 cData CfgOff.hwNav) aEff)	(← loadU64 cData CfgOff.hwNav)	KILLED	deposit_guards,exit_guards
+S-mark-not-raised	(if nav > hw then nav else hw)	hw	KILLED	storm_flat_a,storm_flat_b,storm_with_trades_b,waterfall,storm_with_trades_a
+S-mint-senior-up	mulDiv64 aPay ss claim	mulDiv64Ceil aPay ss claim	KILLED	dust_deposits
+S-mint-junior-up	mulDiv64 aPay sj vj	mulDiv64Ceil aPay sj vj	KILLED	dust_deposits
+S-hw-ignores-deposit	(← checkedAdd64 (← loadU64 cData CfgOff.hwNav) aEff)	(← loadU64 cData CfgOff.hwNav)	KILLED	dust_deposits,deposit_guards,exit_guards
 S-ticket-keeps-shares	storeU64 t TktOff.shares (b - x)	storeU64 t TktOff.shares (b - x + x / 2)	KILLED	lows_tickets_do_not_touch_each_other
 S-exit-pays-all-shares	cpiPvAny pvProg vault (n - 4) 3 q 0	cpiPvAny pvProg vault (n - 4) 3 (q + q / 100) 0	KILLED	exit_guards

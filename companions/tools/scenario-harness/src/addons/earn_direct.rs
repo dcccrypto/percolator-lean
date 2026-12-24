@@ -223,7 +223,16 @@ impl DirectStack {
     /// A new vault, the empty accounts of a tranche on it, and the InitTranche that makes it.
     pub fn prepare(w: &mut World, (tp, pv, matcher, pins): (Address, Address, Address, Address), params: DirectParams, lockup: u64, delay: u64, markets: &[MarketId]) -> (Self, Instruction, Keypair) {
         let ids: Vec<u64> = markets.iter().map(|m| w.markets[m.0].id).collect();
-        let (vault, vault_pfl, vault_auth, fee_tok) = make_pv_vault_multi(w, &pv, &matcher, &ids, lockup, delay);
+        let v = make_pv_vault_multi(w, &pv, &matcher, &ids, lockup, delay);
+        Self::prepare_at(w, (tp, pv, matcher, pins), params, v, markets)
+    }
+    /// Another tranche on a vault that is there already.
+    pub fn try_make_at(w: &mut World, progs: (Address, Address, Address, Address), params: DirectParams, vault: (Address, Address, Address, Address), markets: &[MarketId]) -> Result<Self, Fail> {
+        let (d, ix, cfg_kp) = Self::prepare_at(w, progs, params, vault, markets);
+        w.send_as(&[ix], &[&cfg_kp])?;
+        Ok(d)
+    }
+    fn prepare_at(w: &mut World, (tp, pv, matcher, pins): (Address, Address, Address, Address), params: DirectParams, (vault, vault_pfl, vault_auth, fee_tok): (Address, Address, Address, Address), markets: &[MarketId]) -> (Self, Instruction, Keypair) {
         let cfg_kp = Keypair::new();
         let cfg = cfg_kp.pubkey();
         w.alloc_at(cfg, &tp, ED_CFG_SIZE);

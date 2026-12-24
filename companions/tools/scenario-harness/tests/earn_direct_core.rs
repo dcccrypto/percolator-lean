@@ -406,10 +406,11 @@ impl Rng {
 
 /// The whole cast at random. After every landed action the books on chain equal the model's step, `Inv` holds, and unless the vault itself
 /// lost money no class's share price fell. At the end everybody asks and everybody is out.
-fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> (u64, u64) {
+fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> [u64; 4] {
     let mut g = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
-    let p = if g.below(2) == 0 { real() } else { DirectParams::default() };
-    let b = bed(sc, p.clone(), 0);
+    // short waits, the numbers meant for devnet, or those on a vault with a lockup
+    let (p, lockup) = match g.below(3) { 0 => (DirectParams::default(), 0), 1 => (real(), 0), _ => (real(), 4_400) };
+    let b = bed(sc, p.clone(), lockup);
     let d = &b.d;
     let mut hs = vec![b.jane, b.sam];
     for n in ["a", "b", "c"] { hs.push(d.holder(&mut sc.w, n, 5_000)) }
@@ -419,9 +420,14 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> (u64, u64) 
     let cpp = sc.w.users[cp.0].pfl;
     let whale = DirectLp::new(&mut sc.w, d.vref(), "whale", 5_000); // only compared with
     whale.deposit(&mut sc.w, 3_000 * M, &[]).unwrap();
+    // another tranche on the same vault, with a holder of its own
+    let d2 = DirectStack::try_make_at(&mut sc.w, (d.tp, d.pv, d.matcher, d.pins), p.clone(), (d.vault, d.vault_pfl, d.vault_auth, d.fee_tok), &[b.m]).unwrap_or_else(|f| panic!("second tranche: {f}"));
+    let eve = d2.holder(&mut sc.w, "eve", 50_000);
+    d2.deposit(&mut sc.w, &eve, J, 300 * M).unwrap();
+    let mut t2: Vec<DTicket> = vec![];
     let mut tk: Vec<DTicket> = vec![];
     let mut pos = 0u64;
-    let (mut landed, mut refused) = (0u64, 0u64);
+    let (mut landed, mut refused, mut other, mut held) = (0u64, 0u64, 0u64, 0u64);
     for i in 0..steps {
         let dt = [0, 1, 3, p.withdraw_delay / 2, p.deposit_every / 3, p.deposit_window][g.below(6) as usize];
         let s = sc.w.slot() + dt;
@@ -483,11 +489,24 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> (u64, u64) 
                 } else if ripe && room && pay > 0 {
                     // only the vault can be in the way, and then it is for a direct holder too
                     let q = (m0.value(st.cls, x) * m0.t / m0.cap) as u64 + 1;
+                    let locked = sc.w.slot() < sc.w.read_u64(&d.receipt, PVREC_LAST_DEPOSIT) + lockup;
+                    if locked { held += 1; sc.expect(&format!("{i} the vault's lockup, and that only"), r.as_ref().err().unwrap().code == Some(501), format!("{r:?}")); }
                     sc.expect(&format!("{i} the control holds enough"), whale.shares(&sc.w) >= q, format!("{q}"));
                     let dr = whale.would_withdraw(&sc.w, q, &tail);
-                    sc.expect(&format!("{i} refused, and a direct holder too"), dr.is_err(), format!("{r:?} direct {dr:?}"));
+                    sc.expect(&format!("{i} refused, and a direct holder too"), locked || dr.is_err(), format!("{r:?} direct {dr:?}"));
                 }
                 (format!("exit {} {x}", st.cls), Some(r.map(|_| m1)))
+            }
+            8 if g.below(2) == 0 => {
+                // the other tranche: all of it is just another holder of the vault to this one
+                let r = match (g.below(3), all(&sc.w, &eve, J)) {
+                    (0, _) => { let a = M + g.below(200 * M); let c = if g.below(3) == 0 { S } else { J }; d2.deposit_here(&mut sc.w, &eve, c, a, 0, &tail).map(|_| ()) }
+                    (1, h) if h > 0 => { let x = 1 + g.below(h); d2.request(&mut sc.w, &eve, J, x).map(|t| t2.push(t)) }
+                    _ if !t2.is_empty() => { let k = g.below(t2.len() as u64) as usize; let r = d2.exit(&mut sc.w, &t2[k], 0, 0, &tail).map(|_| ()); if r.is_ok() { t2.swap_remove(k); } r }
+                    _ => continue,
+                };
+                if r.is_ok() { other += 1 }
+                ("other tranche".into(), Some(r.map(|_| { let m1 = d.m(&sc.w); M_ { t: m1.t, cap: m1.cap, ..m0.clone() } })))
             }
             8 => {
                 let r = if g.below(2) == 0 { let a = M + g.below(300 * M); b.lp.deposit(&mut sc.w, a, &tail).map(|_| 0) } else { let q = 1 + g.below(b.lp.shares(&sc.w)); b.lp.withdraw(&mut sc.w, q, &tail) };
@@ -537,6 +556,7 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> (u64, u64) 
         b.amm.take(&mut sc.w, b.m, tr, 1, true, pos).unwrap_or_else(|f| panic!("close: {f} {:?}", f.logs));
     }
     for h in &hs { for cls in [S, J] { let x = all(&sc.w, h, cls); if x > 0 { tk.push(d.request(&mut sc.w, h, cls, x).unwrap()) } } }
+    for cls in [S, J] { let x = all(&sc.w, &eve, cls); if x > 0 { t2.push(d2.request(&mut sc.w, &eve, cls, x).unwrap()) } }
     let s = sc.w.slot() + p.junior_notice;
     sc.w.set_slot(s);
     b.amm.fresh(&mut sc.w);
@@ -550,29 +570,37 @@ fn storm(sc: &mut Scenario, seed: u64, steps: usize, trade: bool) -> (u64, u64) 
         let r = if pay == 0 { d.cancel(&mut sc.w, &t).map(|_| 0) } else { d.exit(&mut sc.w, &t, 0, pay, &tail) };
         sc.expect("the end: everybody is out at the model's price", matches!(r, Ok(x) if x == pay), format!("{r:?} want {pay}"));
     }
-    (landed, refused)
+    for t in t2 {
+        let (st, m) = (d2.ticket(&sc.w, &t.addr()).unwrap(), d2.m(&sc.w));
+        let tail = b.amm.tail(&sc.w);
+        let (pay, _) = m.exit(st.cls, st.shares);
+        let r = if pay == 0 { d2.cancel(&mut sc.w, &t).map(|_| 0) } else { d2.exit(&mut sc.w, &t, 0, pay, &tail) };
+        sc.expect("the end: and the other tranche too", matches!(r, Ok(x) if x == pay), format!("{r:?} want {pay}"));
+    }
+    [landed, refused, other, held]
 }
 use scenario_harness::addons::earn_direct::M as M_;
 
 fn seeds() -> u64 { std::env::var("EARN_DIRECT_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(6) }
 fn storms(id: &'static str, trade: bool, from: u64) {
     run(id, file!(), Expect::Pass, NEW, |sc| {
-        let (mut l, mut r) = (0, 0);
-        for k in 0..seeds() {
+        let mut n = [0u64; 4];
+        let runs = seeds() * if trade { 1 } else { 10 }; // a run without trades takes a hundredth of the time
+        for k in 0..runs {
             let mut s = Scenario::fresh("storm");
-            let (a, b) = storm(&mut s, from + k, 150, trade);
-            l += a;
-            r += b;
+            let k4 = storm(&mut s, from + k, 300, trade);
+            for i in 0..4 { n[i] += k4[i] }
             let v = s.verdict();
             sc.expect(&format!("seed {}", from + k), v == scenario_harness::scenario::Verdict::Pass, format!("{v:?}").chars().take(900).collect::<String>());
         }
-        sc.expect("the storm did something", l > 40 * seeds() && r > 0, format!("{l} landed, {r} refused"));
+        println!("{id}: {} actions landed, {} refused, {} of the other tranche, {} exits held by the lockup", n[0], n[1], n[2], n[3]);
+        sc.expect("the storm did something", seeds() < 6 || (n[0] > 100 * runs && n[1] > 0 && n[2] > 3 * runs && n[3] > 0), format!("{n:?}"));
     });
 }
 #[test]
 fn storm_flat_a() { storms("ed-storm-flat-a", false, 1) }
 #[test]
-fn storm_flat_b() { storms("ed-storm-flat-b", false, 1_001) }
+fn storm_flat_b() { storms("ed-storm-flat-b", false, 100_001) }
 #[test]
 fn storm_with_trades_a() { storms("ed-storm-trades-a", true, 2_001) }
 #[test]

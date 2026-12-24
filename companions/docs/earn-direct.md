@@ -89,9 +89,11 @@ parked shares take away no cover (`stranger_keeps_firm`), and any junior deposit
 - `earn_direct_core.rs` (11): the limits; the split of gains and losses by hand; the same amounts asked by a ticket and by a direct holder, with
   positions up to the vault's limit and prices moved; a vault with a lockup and a stranger who deposits in the last slot of every window; the
   stranger who fills the market maker.
-- 240 random sequences of 150 actions by everybody, with and without trades: after each step the books equal the model to the atom, and at the end everybody is out.
+- 1,100 random runs of 300 steps by everybody (100 of them with trades and price moves), with a second tranche on the same vault, direct holders,
+  and in a third of the runs a vault with a lockup. About 134,000 actions landed; after each step the books equal the model to the atom, a refused exit is refused
+  for a direct holder too (or is held by the lockup), and at the end everybody is out. CI runs 132 of them.
 - The largest exit (2 markets open, 20 accounts) takes 13,400 compute units.
-- Not covered: a live cluster, more than one tranche on a vault in the random runs, a vault with a lockup in the random runs.
+- Not covered: a live cluster.
 
 **ASSUMED**
 - Loads, stores, account checks and CPIs in the handlers are linked to the model by reading and by the tests, not by a theorem.
