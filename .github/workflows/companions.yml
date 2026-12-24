@@ -101,9 +101,10 @@ jobs:
         run: |
           set -o pipefail
           so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so
-          lake build "Companions.$M" | tail -20
+          E=$M; [ "$M" != RiskController ] || E=PoolOrders   # the entry point of risk_controller.so is in PoolOrders.lean, which imports RiskController.lean
+          lake build "Companions.$E" | tail -20
           P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
-          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build "Companions.$M" "Companions.$M.entrypoint" -o "build/$so" --certify | tee certify.log
+          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build "Companions.$E" "Companions.$E.entrypoint" -o "build/$so" --certify | tee certify.log
           for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; exit 1; }; done
           sha256sum "build/$so"; ls -l "build/$so"
       # uploaded before the comparison, so that a file that differs can be looked at and the suites still say how the source behaves
@@ -190,7 +191,7 @@ jobs:
           R=0; n=0; bt="btranche-client-unit btranche-render-unit"
           [ -f run-rw.sh ] || { bt=; echo "::warning::BufferTranche is not ported in this tree: its client units are not run"; }
           for f in $bt custody-client{5,6}-unit custody-client7-{cov,misc,read,sale-a,sale-b,verify}-unit \
-                   launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit; do
+                   launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit orders-server-unit; do
             echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log; n=$((n+1))
           done; echo "$n suites"; exit $R
       - name: Custody fee code against the Agave reference (fixed and random seed)
@@ -243,6 +244,11 @@ jobs:
         working-directory: companions
         run: |
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
+      - name: Priced orders against pools (mainnet feature set), with a random test against a second model
+        if: ${{ !cancelled() }}
+        working-directory: companions
+        run: |
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders orders-fuzz > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() }}
         working-directory: companions

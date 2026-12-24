@@ -3,6 +3,10 @@
 Applies to `Companions/RiskController.lean` on the rewritten Core. The pool is the LP portfolio that trades against holders. Numbers are from runs
 of the council of 24 Dec 2026 on a local simulator, in test dollars. This page lists limits, not guarantees.
 
+**Since the priced orders (`docs/pool-orders.md`) a new pool (version 8) fills nothing at the mark: every order gets the first price made after it, and
+op 1 answers 1040. Points 1 and 2 below, and the summary that follows, are about pools of version 7 and older.** Point 1 of `docs/pool-orders.md`
+(somebody who moves the token's price himself) is what is left of them.
+
 **In short, for the devnet launch of tokens without a Pyth feed (test money).** Somebody puts his own money into the pool of a token. A bot that sees
 the price move before our servers post it can win from that pool again and again. In a model of one week it wins 1 to 50 % of the pool; if it is the
 creator's own bot, which gets the trading fees back, the pool loses 1 to 87 % (point 2, the table). A sudden jump that the price servers have not

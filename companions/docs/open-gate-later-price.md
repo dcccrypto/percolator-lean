@@ -1,4 +1,6 @@
-# Design note: orders priced by a later post (not built)
+# Design note: orders priced by a later post (built in another form)
+
+Built since as `docs/pool-orders.md`: the order is signed off chain and filled in one transaction at the first price made after it. This note is the older idea.
 
 The open gate (`docs/risk-spec-2.11.md`) stops orders at a mark that is behind the last price on chain. It cannot stop somebody who knows the next price
 before it is posted. With pushers that post an average of 15 to 30 s this is worth most of a jump (`e2e/rw/usermarket.ts`, rows `J2`: 2.7 % of the

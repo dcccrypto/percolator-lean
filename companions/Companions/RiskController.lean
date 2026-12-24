@@ -115,6 +115,7 @@ namespace RErr
   def feedProof      : UInt64 := 1033 -- FeedCheck: not this market's relay account and feed
   def feedGate       : UInt64 := 1034 -- the price is catching up: relay halted, source old or unsure, or further from the mark than the pool's spread (at most
                                       --  0.3 %); or a fill that needs a ticket has none, or (user market) leaves more open interest than the feed's cap
+  def ordersOnly     : UInt64 := 1040 -- Trade in a pool that takes priced orders only (Companions/PoolOrders.lean)
   def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
 
@@ -178,6 +179,12 @@ namespace RecOff
 end RecOff
 def MAGIC_REC : UInt32 := 0x54524C50 -- "PLRT"
 def CFG_VERSION : UInt8 := 7
+/-- What InitRisk makes: a pool that trades only by priced orders (Companions/PoolOrders.lean). `Trade` serves pools that an older program made. -/
+def CFG_ORDERS  : UInt8 := 8
+/-- The two versions that this program reads. (One subtraction: the certifier's replay rejects an inlined `||`.) -/
+def versionOk (v : UInt8) : Bool := v - CFG_VERSION <= 1
+theorem versionOk_iff (v : UInt8) : versionOk v = true ↔ v = CFG_VERSION ∨ v = CFG_ORDERS := by
+  revert v; decide
 def REC_VERSION : UInt8 := 2
 def TAG_REC   : UInt32 := 0x74726c70 -- "plrt"
 def TAG_CFG   : UInt32 := 0x6b726c70 -- "plrk"
@@ -681,7 +688,7 @@ def checkCfg (rcfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen rcfg) == CfgOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) CfgOff.magic) == MAGIC_RCFG) PErr.invalidMagic
   -- v3 aggregates are raw-basis units: an older cfg must not be read as one (council lean-risk-r3 note)
-  SolanaM.require ((← loadU8 (AccountView.dataPtr rcfg) CfgOff.version) == CFG_VERSION) Err.invalidAccountData
+  SolanaM.require (versionOk (← loadU8 (AccountView.dataPtr rcfg) CfgOff.version)) Err.invalidAccountData
 
 /-- Core accounts bound in the cfg: owner == percProg, size, magic, key == cfg field, marketId == cfg field, (v8d) dex == cfg field. -/
 @[noinline] def checkBoundMkt (mkt : AccountView) (cData : Ptr) : SolanaM Unit := do
@@ -1376,7 +1383,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU8  cData CfgOff.bump bump
   storeU8  cData CfgOff.venueMode vm
   storeU8  cData CfgOff.attMaxTier am
-  storeU8  cData CfgOff.version CFG_VERSION
+  storeU8  cData CfgOff.version CFG_ORDERS
   pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.dex)      (AccountView.keyPtr dex)
   pubkeyCopy (cData + CfgOff.market)   (AccountView.keyPtr mkt)
@@ -1847,8 +1854,9 @@ def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
   let exitQuote := rValid && (rM >= tbR || burn <= rM)
   return (if exitQuote then 1 else 0)
 
-/-- Before the fill, 5: the fee for a crowded side, bps of this order: only for its opening part, spread over the whole and rounded up. -/
-@[noinline] def quoteFee (cData mData lpData sim : Ptr) : SolanaM UInt64 := do
+/-- Before the fill, 5: the fee for a crowded side, bps of this order: only for its opening part, spread over the whole and rounded up.
+    `most`: a limit on the side from outside the pool, in contracts (a priced order: the depth of the token's own market). -/
+@[noinline] def quoteFee (cData mData lpData sim : Ptr) (most : UInt64) : SolanaM UInt64 := do
   let tbL := (← loadU8 sim Sim.tbL) == 1
   let tbM ← loadU64 sim Sim.tbM
   let lbL := (← loadU8 sim Sim.lbL) == 1
@@ -1863,7 +1871,8 @@ def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
   let mark ← loadU64 mData MktOff.markPrice
   let c ← freshEquity mData lpData mid
   let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
-  let nPre ← nEff cData n0 mark now
+  let nPool ← nEff cData n0 mark now
+  let nPre := if most < nPool then most else nPool
   let usersPre ← usersSide mData buys lbL lbM
   let usersEst ← checkedAdd64 usersPre opening
   let uf ← utilFee usersEst nPre (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
@@ -1909,6 +1918,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable takerRec) Err.invalidAccountData
   let cData := AccountView.dataPtr rcfg
+  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
   requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch
   checkBoundMkt mkt cData
@@ -1959,7 +1969,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   storeU64 sim Sim.flags ((if takerBuys == 1 then 1 else 0) ||| (if ro then 2 else 0) ||| (if newBump == 256 then 4 else 0))
   tradeQty mData sim
   let exitQ ← quoteExit sim
-  let ufFill ← quoteFee cData mData lpData sim
+  let ufFill ← quoteFee cData mData lpData sim 0xFFFFFFFFFFFFFFFF
   let px ← quotePx cData mData sim exitQ ufFill
   let qty ← loadU64 sim Sim.qty
   let others ← if n > 10 then AccountView.nextCursor sysProg else pure 0

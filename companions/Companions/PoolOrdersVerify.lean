@@ -1,0 +1,495 @@
+/-
+  Companions.PoolOrdersVerify: the central rules of priced orders, about the compiled functions of Companions.PoolOrders. Not part of an ELF.
+
+  1. `fill_never_better`: a fast fill is never better for the trader than the mark, than any of the signed prices, and an opening pays the fee on top.
+  2. `checkOrder_ok`: an order is filled only for its own seat, signed by the owner or a live trading key, with the seat's next number, before its last
+     slot, on prices that are no older than itself; `nextSeq_ok`: the number then goes up by one, so the same order cannot pass again (`once`; resting orders: `restUse_ok`,
+     `restCancel_all`); `triggerHit_ok`: a stop or a limit waits until every signed price is there.
+  3. `first_price_is_unique`: of all updates of a Pyth feed exactly one can settle a wish, so nobody can choose.
+  4. `quotes_ok`: two or three different keys of the set signed; the range covers every signed price.
+-/
+import Companions.PoolOrders
+import Companions.OpenGateVerify
+import LeanSVM.Verify
+
+namespace Companions.PoolOrders.Verify
+
+open LeanSVM LeanSVM.Verify LeanSVM.Math
+open Percolator Companions.RiskController Companions.PoolOrders
+
+/-! ### Small steps -/
+
+private theorem bpure {α : Type} {x y : α} {s t : SvmState} (h : (pure x : SolanaM α) s = .ok y t) : y = x ∧ t = s := by
+  simp only [Pure.pure, SolanaM.pure] at h; injection h with a b; exact ⟨a.symm, b.symm⟩
+
+private theorem le_nat {a b : UInt64} (h : decide (a ≤ b) = true) : a.toNat ≤ b.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true h)
+
+/-! ### 1. The price -/
+
+/-- What the trader gets is the worst of the mark and all prices. -/
+theorem baseU_worst (mark lo hi : UInt64) (buys : Bool) :
+    if buys then mark.toNat ≤ (baseU mark lo hi buys).toNat ∧ hi.toNat ≤ (baseU mark lo hi buys).toNat
+    else (baseU mark lo hi buys).toNat ≤ mark.toNat ∧ (baseU mark lo hi buys).toNat ≤ lo.toNat := by
+  cases buys
+  · simp only [baseU, lower, Bool.false_eq_true, if_false]
+    split <;> rename_i h
+    · exact ⟨Nat.le_refl _, Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h)⟩
+    · exact ⟨Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x), Nat.le_refl _⟩
+  · simp only [baseU, higher, if_true]
+    split <;> rename_i h
+    · exact ⟨Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h), Nat.le_refl _⟩
+    · exact ⟨Nat.le_refl _, Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x)⟩
+
+/-- And nothing worse than that: the base is one of the prices. -/
+theorem baseU_is_one (mark lo hi : UInt64) (buys : Bool) :
+    baseU mark lo hi buys = mark ∨ baseU mark lo hi buys = (if buys then hi else lo) := by
+  cases buys <;> simp only [baseU, lower, higher, Bool.false_eq_true, if_false, if_true] <;> split <;> simp
+
+/-- The fee is on top, rounded against the trader. -/
+theorem feePx_ok {base fee px : UInt64} {buys : Bool} {s t : SvmState} (h : feePx base fee buys s = .ok px t) (hsp : 8 ≤ s.stackSp.toNat) :
+    fee.toNat ≤ 10000 ∧ (if buys then base.toNat * (10000 + fee.toNat) ≤ px.toNat * 10000 else px.toNat * 10000 ≤ base.toNat * (10000 - fee.toNat)) := by
+  have eB : BPS_DEN.toNat = 10000 := by decide
+  unfold feePx at h
+  obtain ⟨hf, h⟩ := SvmPeel.bind_require_ok h
+  have hf' : fee.toNat ≤ 10000 := by have := le_nat hf; rwa [eB] at this
+  refine ⟨hf', ?_⟩
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at h ⊢
+    obtain ⟨-, e, -⟩ := (Math.mulDiv64_ok_iff ..).mp h
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [eB]; exact hf')), eB] at e
+    rw [e]; exact Nat.div_mul_le_self _ _
+  · simp only [if_true] at h ⊢
+    obtain ⟨-, e, -⟩ := Math.mulDiv64Ceil_ok_spec _ _ _ _ _ _ hsp h
+    have ea : (BPS_DEN + fee).toNat = 10000 + fee.toNat := by rw [UInt64.toNat_add, eB, Nat.mod_eq_of_lt (by omega)]
+    rw [ea, eB] at e; omega
+
+theorem feePx_never_better {base fee px : UInt64} {buys : Bool} {s t : SvmState} (h : feePx base fee buys s = .ok px t) (hsp : 8 ≤ s.stackSp.toNat) :
+    if buys then base.toNat ≤ px.toNat else px.toNat ≤ base.toNat := by
+  obtain ⟨-, h⟩ := feePx_ok h hsp
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at h ⊢
+    have : base.toNat * (10000 - fee.toNat) ≤ base.toNat * 10000 := Nat.mul_le_mul_left _ (Nat.sub_le _ _)
+    omega
+  · simp only [if_true] at h ⊢
+    rw [Nat.mul_add] at h; omega
+
+/-- The price of a FastFill: the base for a covered exit; for an opening the gate held, and the price is `feePx` of the base with the pool's spread and
+    a crowd fee. -/
+theorem fastPx_ok {cData mData lpData rl sim q : Ptr} {base cap exitQ px : UInt64} {buys : Bool} {s t : SvmState}
+    (h : fastPx cData mData lpData rl sim q base cap exitQ buys s = .ok px t) :
+    (exitQ = 1 ∧ px = base) ∨ (exitQ ≠ 1 ∧ ∃ uf s1, feePx base (s1.readU64 (cData + CfgOff.spreadBps) + uf) buys s1 = .ok px t) := by
+  unfold fastPx at h
+  split at h
+  · rename_i e; exact Or.inl ⟨by simpa using e, (bpure h).1⟩
+  · rename_i e
+    refine Or.inr ⟨by simpa using e, ?_⟩
+    replace h := SvmPeel.bind_loadU64_ok h
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨-, s1, -, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨cu, s2, -, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨uf, s3, -, h⟩ := (bind_ok_iff ..).mp h
+    exact ⟨uf, s3, SvmPeel.bind_loadU64_ok h⟩
+
+/-- **A fill is never better for the trader than the mark, nor than any price that a server signed.** `lo` and `hi` span the signed prices
+    (`quotes_ok`). `hsp`: the program's stack is not used up. -/
+theorem fill_never_better {cData mData lpData rl sim q : Ptr} {mark lo hi cap exitQ px : UInt64} {buys : Bool} {s t : SvmState}
+    (h : fastPx cData mData lpData rl sim q (baseU mark lo hi buys) cap exitQ buys s = .ok px t)
+    (hsp : ∀ (uf : UInt64) (s1 : SvmState), feePx (baseU mark lo hi buys) (s1.readU64 (cData + CfgOff.spreadBps) + uf) buys s1 = .ok px t → 8 ≤ s1.stackSp.toNat) :
+    if buys then mark.toNat ≤ px.toNat ∧ hi.toNat ≤ px.toNat else px.toNat ≤ mark.toNat ∧ px.toNat ≤ lo.toNat := by
+  have b := baseU_worst mark lo hi buys
+  rcases fastPx_ok h with ⟨-, rfl⟩ | ⟨-, uf, s1, h1⟩
+  · exact b
+  · have w := feePx_never_better h1 (hsp uf s1 h1)
+    cases buys
+    · simp only [Bool.false_eq_true, if_false] at b w ⊢; omega
+    · simp only [if_true] at b w ⊢; omega
+
+/-- The trader's worst price, as the program asks for it. -/
+theorem worstOk_iff (px worst : UInt64) (buys : Bool) : worstOk px worst buys = true ↔ if buys then px.toNat ≤ worst.toNat else worst.toNat ≤ px.toNat := by
+  cases buys <;> simp [worstOk, UInt64.le_iff_toNat_le]
+
+/-- With one honest server that signs `p`, whatever the other one signs, the fill is no better for the trader than at `p`. So a second key, stolen or
+    not, can only make a fill worse or stop it. -/
+theorem one_honest_price_is_enough (mark p other : UInt64) (buys : Bool) :
+    let b := baseU mark (lower p other) (higher p other) buys
+    if buys then p.toNat ≤ b.toNat else b.toNat ≤ p.toNat := by
+  intro b
+  have w := baseU_worst mark (lower p other) (higher p other) buys
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at w ⊢
+    refine Nat.le_trans w.2 ?_; simp only [lower]; split <;> rename_i h
+    · exact Nat.le_refl _
+    · exact Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x)
+  · simp only [if_true] at w ⊢
+    refine Nat.le_trans ?_ w.2; simp only [higher]; split <;> rename_i h
+    · exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h)
+    · exact Nat.le_refl _
+
+/-! ### 2. The order -/
+
+theorem isKey_ok {sd k : Ptr} {i now r : UInt64} {s t : SvmState} (h : isKey sd k i now s = .ok r t) :
+    t = s ∧ (r = 1 → readPubkey s (sd + SeatOff.keys + i * SeatOff.keySize) = readPubkey s k ∧
+      now.toNat ≤ (s.readU64 (sd + SeatOff.keys + i * SeatOff.keySize + 32)).toNat) := by
+  unfold isKey at h
+  obtain ⟨b, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain ⟨hb, e⟩ := (pubkeyEq_ok_iff ..).mp h0
+  subst e
+  have h := h1; clear h1
+  split at h
+  · obtain ⟨e1, e2⟩ := bpure h; exact ⟨e2, fun x => absurd (e1.symm.trans x) (by decide)⟩
+  · rename_i hn
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h
+    · obtain ⟨e1, e2⟩ := bpure h; exact ⟨e2, fun x => absurd (e1.symm.trans x) (by decide)⟩
+    · rename_i hl
+      exact ⟨(bpure h).2, fun _ => ⟨by simpa [hb] using hn, Nat.le_of_not_lt fun x => hl (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
+
+/-- Who may trade: the owner, or one of the four trading keys until its last slot. -/
+def Trader (s : SvmState) (sd k : Ptr) (now : UInt64) : Prop :=
+  readPubkey s (sd + SeatOff.owner) = readPubkey s k ∨
+    ∃ i, i < KEYS ∧ readPubkey s (sd + SeatOff.keys + i * SeatOff.keySize) = readPubkey s k ∧
+      now.toNat ≤ (s.readU64 (sd + SeatOff.keys + i * SeatOff.keySize + 32)).toNat
+
+private theorem zero_same {p : Ptr} {b : Bool} {s t : SvmState} (h : OldKernels.pubkeyIsZero p s = .ok b t) : t = s := by
+  unfold OldKernels.pubkeyIsZero at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  exact (bpure h).2
+
+theorem mayTrade_ok {sd k : Ptr} {now : UInt64} {s t : SvmState} (h : mayTrade sd k now s = .ok () t) : t = s ∧ Trader s sd k now := by
+  unfold mayTrade at h
+  obtain ⟨b, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain ⟨hb, e⟩ := (pubkeyEq_ok_iff ..).mp h0
+  subst e
+  have h := h1; clear h1
+  split at h
+  · rename_i e; exact ⟨(bpure h).2, Or.inl (by simpa [hb] using e)⟩
+  · obtain ⟨z, sz, hz, h1⟩ := (bind_ok_iff ..).mp h
+    clear h
+    have ez := zero_same hz
+    subst ez
+    have h := h1; clear h1
+    obtain ⟨-, h'⟩ := SvmPeel.bind_require_ok h
+    clear h; have h := h'; clear h'
+    obtain ⟨r0, s0, k0, h'⟩ := (bind_ok_iff ..).mp h
+    clear h; have h := h'; clear h'
+    obtain ⟨e0, k0⟩ := isKey_ok k0
+    subst e0
+    split at h
+    · rename_i e; exact ⟨(bpure h).2, Or.inr ⟨0, by decide, k0 (by simpa using e)⟩⟩
+    · obtain ⟨r1, s1, k1, h'⟩ := (bind_ok_iff ..).mp h
+      clear h; have h := h'; clear h'
+      obtain ⟨e1, k1⟩ := isKey_ok k1
+      subst e1
+      split at h
+      · rename_i e; exact ⟨(bpure h).2, Or.inr ⟨1, by decide, k1 (by simpa using e)⟩⟩
+      · obtain ⟨r2, s2, k2, h'⟩ := (bind_ok_iff ..).mp h
+        clear h; have h := h'; clear h'
+        obtain ⟨e2, k2⟩ := isKey_ok k2
+        subst e2
+        split at h
+        · rename_i e; exact ⟨(bpure h).2, Or.inr ⟨2, by decide, k2 (by simpa using e)⟩⟩
+        · obtain ⟨r3, s3, k3, h'⟩ := (bind_ok_iff ..).mp h
+          clear h; have h := h'; clear h'
+          obtain ⟨e3, k3⟩ := isKey_ok k3
+          subst e3
+          have z := (require_ok_iff ..).mp h
+          exact ⟨z.2, Or.inr ⟨3, by decide, k3 (by simpa using z.1)⟩⟩
+
+/-- A number that a resting order may use: one of the seat's 64 of now, and its bit is not set. -/
+def RestFree (s : SvmState) (sd : Ptr) (n : UInt64) : Prop :=
+  (s.readU64 (sd + SeatOff.restBase)).toNat ≤ n.toNat ∧ n.toNat < (s.readU64 (sd + SeatOff.restBase)).toNat + 64 ∧
+    (s.readU64 (sd + SeatOff.restUsed) >>> (n - s.readU64 (sd + SeatOff.restBase))) &&& 1 = 0
+
+/-- The order's number may be used: the seat's next one, or for a resting order a free one. -/
+def Free (s : SvmState) (sd o : Ptr) : Prop :=
+  (s.readU64 (o + OrdOff.flags) &&& 4 = 0 → s.readU64 (o + OrdOff.seq) = s.readU64 (sd + SeatOff.seq)) ∧
+    (s.readU64 (o + OrdOff.flags) &&& 4 ≠ 0 → RestFree s sd (s.readU64 (o + OrdOff.seq)))
+
+theorem restFree_ok {sd : Ptr} {n : UInt64} {s t : SvmState} (h : restFree sd n s = .ok () t) : t = s ∧ RestFree s sd n := by
+  unfold restFree at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨a, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨b, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
+  have a' := le_nat a
+  have b' := UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true b)
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr a'), show (64 : UInt64).toNat = 64 from rfl] at b'
+  exact ⟨e, a', by omega, by simpa using c⟩
+
+theorem numberFree_ok {sd o : Ptr} {s t : SvmState} (h : numberFree sd o s = .ok () t) : t = s ∧ Free s sd o := by
+  unfold numberFree at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h <;> rename_i f
+  · have f' : s.readU64 (o + OrdOff.flags) &&& 4 = 0 := by simpa using f
+    replace h := SvmPeel.bind_loadU64_ok h
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
+    exact ⟨e, fun _ => by simpa using c, fun x => absurd f' x⟩
+  · have f' : ¬ s.readU64 (o + OrdOff.flags) &&& 4 = 0 := by simpa using f
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨e, r⟩ := restFree_ok h
+    exact ⟨e, fun x => absurd x f', fun _ => r⟩
+
+/-- **What the program knows about an order that it goes on with.** `b` is the Ed25519 instruction that the runtime has checked: `b + 16` the key,
+    `b + 112` the 88 signed bytes. -/
+theorem checkOrder_ok {seat : AccountView} {b : Ptr} {seen now : UInt64} {s t : SvmState} (h : checkOrder seat b seen now s = .ok () t) :
+    let o := b + 112
+    t = s ∧ readPubkey s (o + OrdOff.seat) = readPubkey s (AccountView.keyPtr seat) ∧ Trader s (AccountView.dataPtr seat) (b + 16) now ∧
+      Free s (AccountView.dataPtr seat) o ∧ s.readU64 (o + OrdOff.worst) ≠ 0 ∧
+      now.toNat ≤ (s.readU64 (o + OrdOff.last)).toNat ∧ (s.readU64 (o + OrdOff.made)).toNat ≤ seen.toNat ∧ seen.toNat ≤ now.toNat ∧
+      now.toNat ≤ seen.toNat + FRESH_SLOTS.toNat := by
+  intro o
+  unfold checkOrder at h
+  obtain ⟨u0, s0, h0, h1⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain ⟨e1, e⟩ := (requireKeyEq_ok_iff ..).mp h0
+  subst e
+  obtain ⟨u1, s1, h0, h⟩ := (bind_ok_iff ..).mp h1
+  clear h1
+  obtain ⟨e, tr⟩ := mayTrade_ok h0
+  subst e
+  obtain ⟨u2, s2, h0, h2⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain ⟨e, e2⟩ := numberFree_ok h0
+  subst e
+  have h := h2; clear h2
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨e3, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨e4, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨e5, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨e6, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨e7, rfl⟩ := (require_ok_iff ..).mp h
+  have g := le_nat e6
+  have f := le_nat e7
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr g)] at f
+  exact ⟨rfl, e1, tr, e2, by simpa using e3, le_nat e4, le_nat e5, g, by omega⟩
+
+/-- The number goes up by one and does not wrap. -/
+theorem nextSeq_ok {sd : Ptr} {s t : SvmState} (h : nextSeq sd s = .ok () t) :
+    (t.readU64 (sd + SeatOff.seq)).toNat = (s.readU64 (sd + SeatOff.seq)).toNat + 1 := by
+  unfold nextSeq at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨n, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨-, -, en, e⟩ := (checkedAdd64_ok_iff ..).mp h0
+  subst e
+  have ht : t = s1.writeU64 (sd + SeatOff.seq) n := by
+    exact (storeU64_ok_iff ..).mp h1
+  rw [ht, MemBytes.readU64_writeU64_self, en]; rfl
+
+/-- **An order is filled at most once**: while the seat's number is past the order's, the order does not pass, whoever sends it and with what prices. -/
+theorem once {seat : AccountView} {b : Ptr} {seen now : UInt64} {s t : SvmState} (hf : s.readU64 (b + 112 + OrdOff.flags) &&& 4 = 0)
+    (hpast : (s.readU64 (b + 112 + OrdOff.seq)).toNat < (s.readU64 (AccountView.dataPtr seat + SeatOff.seq)).toNat) : checkOrder seat b seen now s ≠ .ok () t := by
+  intro h
+  have e := (checkOrder_ok h).2.2.2.1.1 hf
+  rw [e] at hpast; exact Nat.lt_irrefl _ hpast
+
+private theorem bit_set (u k : UInt64) : ((u ||| ((1 : UInt64) <<< k)) >>> k) &&& 1 = 1 := by
+  apply UInt64.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [UInt64.toBitVec_and, UInt64.toBitVec_shiftRight, UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, BitVec.getLsbD_and, BitVec.ushiftRight_eq', BitVec.shiftLeft_eq',
+    BitVec.getLsbD_ushiftRight, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, UInt64.toBitVec_one, BitVec.getLsbD_one]
+  by_cases h : i = 0
+  · subst h
+    simp only [Nat.add_zero, Nat.sub_self]
+    simp
+    exact Or.inr (Nat.mod_lt _ (by decide))
+  · simp [h]
+
+/-- Using a resting number sets its bit, and then it is not free. -/
+theorem restUse_ok {sd : Ptr} {n : UInt64} {s t : SvmState} (h : restUse sd n s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64) : ¬ RestFree t sd n := by
+  unfold restUse at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  have e := (storeU64_ok_iff ..).mp h
+  subst e
+  have a : (sd + SeatOff.restBase).toNat = sd.toNat + 304 := by rw [UInt64.toNat_add, show SeatOff.restBase.toNat = 304 from rfl, Nat.mod_eq_of_lt (by omega)]
+  have b : (sd + SeatOff.restUsed).toNat = sd.toNat + 312 := by rw [UInt64.toNat_add, show SeatOff.restUsed.toNat = 312 from rfl, Nat.mod_eq_of_lt (by omega)]
+  rintro ⟨-, -, c⟩
+  rw [MemBytes.readU64_writeU64_self, MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), bit_set] at c
+  exact absurd c (by decide)
+
+/-- Cancelling is the same as using: a number whose bit is in `which` is not free afterwards, and after "all of them" none of the 64 is. -/
+theorem restCancel_all {sd : Ptr} {n : UInt64} {s t : SvmState} (h : restCancel sd 0xFFFFFFFFFFFFFFFF s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
+    (hn : RestFree s sd n) : ¬ RestFree t sd n := by
+  unfold restCancel at h
+  rw [if_pos (by rfl)] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨m, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨-, -, en, e⟩ := (checkedAdd64_ok_iff ..).mp h0
+  subst e
+  replace h1 := SvmPeel.bind_storeU64_ok h1
+  have e := (storeU64_ok_iff ..).mp h1
+  subst e
+  have a : (sd + SeatOff.restBase).toNat = sd.toNat + 304 := by rw [UInt64.toNat_add, show SeatOff.restBase.toNat = 304 from rfl, Nat.mod_eq_of_lt (by omega)]
+  have b : (sd + SeatOff.restUsed).toNat = sd.toNat + 312 := by rw [UInt64.toNat_add, show SeatOff.restUsed.toNat = 312 from rfl, Nat.mod_eq_of_lt (by omega)]
+  rintro ⟨c, -, -⟩
+  rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_self, en, show (64 : UInt64).toNat = 64 from rfl] at c
+  have := hn.2.1
+  omega
+
+/-- **An order with a trigger fills only when every signed price has reached it.** `q` holds the lowest and the highest signed price (`storeRange_ok`). -/
+theorem triggerHit_ok {o q : Ptr} {s t : SvmState} (h : triggerHit o q s = .ok () t) (ht : s.readU64 (o + OrdOff.trigger) ≠ 0) :
+    t = s ∧ (s.readU64 (o + OrdOff.flags) &&& 8 = 0 → (s.readU64 (q + 8)).toNat ≤ (s.readU64 (o + OrdOff.trigger)).toNat) ∧
+      (s.readU64 (o + OrdOff.flags) &&& 8 ≠ 0 → (s.readU64 (o + OrdOff.trigger)).toNat ≤ (s.readU64 (q + 0)).toNat) := by
+  unfold triggerHit at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h <;> rename_i f
+  · exact absurd (by simpa using f) ht
+  · split at h <;> rename_i g
+    · replace h := SvmPeel.bind_loadU64_ok h
+      obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
+      exact ⟨e, fun _ => le_nat c, fun x => absurd (by simpa using g) x⟩
+    · replace h := SvmPeel.bind_loadU64_ok h
+      obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
+      exact ⟨e, fun x => absurd (by simpa using x) g, fun _ => le_nat c⟩
+
+/-! ### 3. The first price after a wish -/
+
+theorem firstAfter_ok {start before made : UInt64} {s t : SvmState} (h : firstAfter start before made s = .ok () t) :
+    before.toNat < start.toNat ∧ start.toNat ≤ made.toNat ∧ t = s := by
+  unfold firstAfter at h
+  obtain ⟨a, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨b, rfl⟩ := (require_ok_iff ..).mp h
+  exact ⟨UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true b), le_nat a, rfl⟩
+
+/-- **Nobody can choose the price of a wish.** Two updates of a feed, the second made after the first (so the time before it is at least the first one's
+    time): not both can settle a wish that starts at `start`. -/
+theorem first_price_is_unique {start b1 m1 b2 m2 : UInt64} {s s' t t' : SvmState} (hchain : m1.toNat ≤ b2.toNat)
+    (h1 : firstAfter start b1 m1 s = .ok () t) : firstAfter start b2 m2 s' ≠ .ok () t' := by
+  intro h2
+  have a := firstAfter_ok h1
+  have b := firstAfter_ok h2
+  omega
+
+/-! ### 4. The signed prices -/
+
+/-- One signed price: a live key of the set, in force by now, that signed this transaction; the price is a price. -/
+def Signed (s : SvmState) (sd : Ptr) (who : AccountView) (i px now : UInt64) : Prop :=
+  (∃ s1, AccountView.isSigner who s = .ok true s1) ∧ i < PushFeed.KEYS_MAX ∧ s.readU8 (PushFeed.keyEnt sd i + PushFeed.KeyOff.live) = 1 ∧
+    (s.readU64 (PushFeed.keyEnt sd i + PushFeed.KeyOff.activeFrom)).toNat ≤ now.toNat ∧
+    readPubkey s (PushFeed.keyEnt sd i + PushFeed.KeyOff.key) = readPubkey s (AccountView.keyPtr who) ∧ px ≠ 0 ∧ px.toNat ≤ MAX_PRICE.toNat
+
+theorem checkPusher_ok {sd : Ptr} {who : AccountView} {i px now : UInt64} {s t : SvmState} (h : checkPusher sd who i px now s = .ok () t) :
+    t = s ∧ Signed s sd who i px now := by
+  unfold checkPusher at h
+  obtain ⟨sg, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
+  clear h
+  have e : s1 = s := by
+    unfold AccountView.isSigner at h0
+    replace h0 := SvmPeel.bind_rawLoadU8_ok h0
+    exact (bpure h0).2
+  subst e
+  obtain ⟨a1, h⟩ := SvmPeel.bind_require_ok h1
+  subst a1
+  obtain ⟨a2, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU8_ok h
+  obtain ⟨a3, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨a4, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨u2, s2, h2, h3⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain ⟨a5, e⟩ := (requireKeyEq_ok_iff ..).mp h2
+  subst e
+  obtain ⟨a6, h⟩ := SvmPeel.bind_require_ok h3
+  obtain ⟨a7, e⟩ := (require_ok_iff ..).mp h
+  exact ⟨e, ⟨_, h0⟩, of_decide_eq_true a2, by simpa using a3, le_nat a4, a5, by simpa using a6, le_nat a7⟩
+
+/-- The two words of the range, as numbers. -/
+def Range (s : SvmState) (out : Ptr) (lo hi : Nat) : Prop := (s.readU64 out).toNat = lo ∧ (s.readU64 (out + 8)).toNat = hi
+
+private theorem add8 {out : Ptr} (h : out.toNat + 16 ≤ 2 ^ 64) : (out + 8).toNat = out.toNat + 8 := by
+  rw [UInt64.toNat_add, show (8 : UInt64).toNat = 8 from rfl, Nat.mod_eq_of_lt (by omega)]
+
+theorem storeRange_ok {a b : UInt64} {out : Ptr} {s t : SvmState} (h : storeRange a b out s = .ok () t) (hout : out.toNat + 16 ≤ 2 ^ 64) :
+    Range t out (min a.toNat b.toNat) (max a.toNat b.toNat) := by
+  have e8 := add8 hout
+  unfold storeRange at h
+  split at h <;> rename_i c
+  · have c' := UInt64.lt_iff_toNat_lt.mp c
+    replace h := SvmPeel.bind_storeU64_ok h
+    have e := (storeU64_ok_iff ..).mp h
+    subst e
+    refine ⟨?_, ?_⟩
+    · rw [u64_add_0, MemBytes.readU64_writeU64_disj _ _ _ _ (by rw [e8]; omega) (by omega) (by rw [e8]; omega)]
+      rw [MemBytes.readU64_writeU64_self]; omega
+    · rw [MemBytes.readU64_writeU64_self]; omega
+  · have c' : b.toNat ≤ a.toNat := Nat.le_of_not_lt fun x => c (UInt64.lt_iff_toNat_lt.mpr x)
+    replace h := SvmPeel.bind_storeU64_ok h
+    have e := (storeU64_ok_iff ..).mp h
+    subst e
+    refine ⟨?_, ?_⟩
+    · rw [u64_add_0, MemBytes.readU64_writeU64_disj _ _ _ _ (by rw [e8]; omega) (by omega) (by rw [e8]; omega)]
+      rw [MemBytes.readU64_writeU64_self]; omega
+    · rw [MemBytes.readU64_writeU64_self]; omega
+
+theorem widen_ok {p : UInt64} {out : Ptr} {lo hi : Nat} {s t : SvmState} (h : widen p out s = .ok () t) (hout : out.toNat + 16 ≤ 2 ^ 64)
+    (r : Range s out lo hi) (hle : lo ≤ hi) : Range t out (min lo p.toNat) (max hi p.toNat) := by
+  have e8 := add8 hout
+  unfold widen at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  rw [u64_add_0] at h
+  split at h <;> rename_i c
+  · have c' := UInt64.lt_iff_toNat_lt.mp c
+    have e := (storeU64_ok_iff ..).mp h
+    subst e
+    rw [u64_add_0]
+    refine ⟨by rw [MemBytes.readU64_writeU64_self]; have := r.1; omega, ?_⟩
+    rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by rw [e8]; omega) (by rw [e8]; omega)]
+    have := r.1; have := r.2; omega
+  · have c' : (s.readU64 out).toNat ≤ p.toNat := Nat.le_of_not_lt fun x => c (UInt64.lt_iff_toNat_lt.mpr x)
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h <;> rename_i d
+    · have d' := UInt64.lt_iff_toNat_lt.mp d
+      have e := (storeU64_ok_iff ..).mp h
+      subst e
+      refine ⟨?_, by rw [MemBytes.readU64_writeU64_self]; have := r.2; omega⟩
+      rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by rw [e8]; omega) (by omega) (by rw [e8]; omega)]
+      have := r.1; omega
+    · have d' : p.toNat ≤ (s.readU64 (out + 8)).toNat := Nat.le_of_not_lt fun x => d (UInt64.lt_iff_toNat_lt.mpr x)
+      have e := (bpure h).2
+      subst e
+      exact ⟨by have := r.1; omega, by have := r.2; omega⟩
+
+private theorem cursor_same {a c : AccountView} {s t : SvmState} (h : AccountView.nextCursor a s = .ok c t) : t = s := PureM.nextCursor a s c t h
+
+/-- The third price joins the range, and its key comes after the second; with two, nothing changes. -/
+theorem thirdQuote_ok {sd d : Ptr} {b : AccountView} {k ib now : UInt64} {out : Ptr} {lo hi : Nat} {s t : SvmState}
+    (h : thirdQuote sd d b k ib now out s = .ok () t) (hout : out.toNat + 16 ≤ 2 ^ 64) (r : Range s out lo hi) (hle : lo ≤ hi) :
+    (k = 2 ∧ t = s) ∨ (k = 3 ∧ ∃ (c : AccountView) (ic pc : UInt64) (s1 : SvmState), ib.toNat < ic.toNat ∧ Signed s1 sd c ic pc now ∧
+      Range t out (min lo pc.toNat) (max hi pc.toNat)) := by
+  unfold thirdQuote at h
+  split at h <;> rename_i e
+  · exact Or.inl ⟨by simpa using e, (bpure h).2⟩
+  · refine Or.inr ?_
+    obtain ⟨a1, h'⟩ := SvmPeel.bind_require_ok h
+    clear h; have h := h'; clear h'
+    obtain ⟨c, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
+    clear h
+    have q := cursor_same h0
+    subst q
+    obtain ⟨u, s2, h2, h⟩ := (bind_ok_iff ..).mp h1
+    clear h1
+    have q := ((AccountView.requireNonDup_ok_iff ..).mp h2).2
+    subst q
+    replace h := SvmPeel.bind_loadU8_ok h
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨a2, h⟩ := SvmPeel.bind_require_ok h
+    obtain ⟨u3, s3, h3, h4⟩ := (bind_ok_iff ..).mp h
+    clear h
+    obtain ⟨q, sg⟩ := checkPusher_ok h3
+    subst q
+    exact ⟨by simpa using a1, c, _, _, _, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true a2), sg, widen_ok h4 hout r hle⟩
+
+end Companions.PoolOrders.Verify

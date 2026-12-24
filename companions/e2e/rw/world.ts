@@ -96,6 +96,7 @@ export class World {
     const wire = { messageBytes: tx.serializeMessage(), signatures: Object.fromEntries(tx.signatures.map((s) => [s.publicKey.toBase58(), new Uint8Array(s.signature!)])) } as any;
     const r = (dry ? this.svm.simulateTransaction(wire) : this.svm.sendTransaction(wire)) as TransactionMetadata | FailedTransactionMetadata;
     const bad = "err" in r ? (r as FailedTransactionMetadata) : null, meta = bad || dry ? (r as FailedTransactionMetadata).meta() : (r as TransactionMetadata), logs = meta.logs();
+    if (!bad && !dry) for (const i of ixs) if (i.programId.equals(this.rc) && i.data[0] === 0) { const k = i.keys[0].pubkey, d = Buffer.from(this.data(k)); d[7] = 7; this.put(k, this.rc, d); } // these suites test pools that an older program made (op 1); the orders suite tests the pools of today
     const why = bad ? bad.toString() : "", m = logs.map((l) => /custom program error: 0x([0-9a-f]+)/i.exec(l)).find(Boolean);
     const perProgram = logs.flatMap((l) => { const x = /^Program (\w+) consumed (\d+) of/.exec(l); return x ? [{ program: x[1], cu: Number(x[2]) }] : []; });
     return { ok: !bad, code: bad && m ? parseInt(m[1], 16) : null, err: why, cu: Number(meta.computeUnitsConsumed()), bytes, logs, perProgram };
