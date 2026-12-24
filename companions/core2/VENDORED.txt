@@ -1,0 +1,1 @@
+Snapshot of the SDK's Core client layer (percolator-sdk, branch rw/core-rewrite, lean/src/core2). Do not edit here.

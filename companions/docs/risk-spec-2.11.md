@@ -1,3 +1,37 @@
+### 2.10 RiskController v9: the rewritten Core (read this first)
+
+Sections 2.11 and 2.12 below describe v8 on Core a653dcf. They stay for the reasons behind the rules. Where they speak of receivers, `Split`,
+`Drain`, exit cases, the sides `rxLong` / `rxShort` or old Core line numbers, this section replaces them. Account lists and bytes: the header of
+`Companions/RiskController.lean` and `client/risk.ts`.
+
+**One order closes everything.** A Core fill (`TradeFill.fill`) closes, hands over and opens in one step, and a rest that is worth no contract
+goes with the last contract. So the two receivers and everything built on them are gone: ops 9 to 14, errors 1033, 1034, 1037, 1038. They could
+not stay as they were: `Drain` traded between two portfolios of one owner, which Core now refuses.
+
+| v8 | v9 |
+|---|---|
+| exit cases, Split, Drain, receivers | one Core trade; reduce-only is cut to what the position is worth |
+| exit from the book at the mark | same: a covered reduction trades at exactly the mark and no rule here refuses it |
+| record per portfolio, raw units, sums in the cfg | same (`TakerRec` v2, 80 bytes) |
+| leverage tiers, ratchet, reports, age gate, size limit N, crowd fee | same formulas |
+| spread and crowd fee on the price | same, cut to Core's own price band around the mark |
+| LP lock `lpCovers` (stress band) | same kernel; its loss leg has no receiver part: L* = max(wL + rcL, wS + rcS) |
+| LP withdrawal locked while records are open (1036) | same |
+| bad debt seen through a Core counter | seen as a fall of the market's `buffer` between two calls |
+| settled equity from old leg fields | `freshEquity`: the money after what Core's own settlement would book now; an unpaid gain counts 0 |
+| cfg at a keypair | cfg = `PDA["plrk", market, creator]`: one controller per market and creator |
+
+**InitRisk only once.** Op 8 makes the account in steps that anybody may send and nobody can spoil: lamports first (a transfer), Allocate, Assign.
+InitRisk then needs the creator's signature, his right to the market's reward (1039, section 2.12) and an empty cfg. A second one fails.
+
+**What can still refuse a close.** Only Core: the holder's or the LP's loss is larger than their money, or the LP must take contracts over and
+lacks the initial margin or a young price for them. The lock is sized so that the second does not happen while the mark stays inside the band.
+That sentence is TESTED for v9 (`e2e/rw/risk-exits.ts`, `risk-fuzz.ts`), not proved: `CapitalV8.window_path` was proved about hand-offs in the old
+Core, and there is no theorem about `TradeFill.fill` here. In a market that winds down Core ClearPosition closes any settled position without a
+counterparty.
+
+**Tests.** `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.
+
 ### 2.11 RiskController v8b: the stress-padded LP lock (PROD-016, PROD-018, PROD-020, PROD-022; lanes lean-risk-v8b / v8c / v8d / v8e / v8f, branch feat/rc-v8)
 **Why.** Owner decision PROD-016: no RC holder may ever need to deposit more than their own position's IM to exit. Under v8,
 the 9.51% window (pad 1000) left the last same-side holder needing a deposit sized by the LP's leg once the window passed. Council

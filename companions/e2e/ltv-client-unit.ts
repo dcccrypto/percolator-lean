@@ -14,7 +14,7 @@ let L: any;
 const call = (f: () => unknown) => { try { return { v: f() as any, err: "" }; } catch (e: any) { return { v: undefined as any, err: String(e?.message ?? e) }; } };
 
 const rcfg = (o: { len?: number; ver?: number; l?: bigint; s?: bigint } = {}) => {
-  const b = Buffer.alloc(o.len ?? 552); b.writeUInt32LE(0x43524c50, 0); b.writeUInt8(o.ver ?? 6, 7);
+  const b = Buffer.alloc(o.len ?? 472); b.writeUInt32LE(0x43524c50, 0); b.writeUInt8(o.ver ?? 7, 7);
   if (b.length >= 448) b.writeBigUInt64LE(o.l ?? 0n, 440); if (b.length >= 456) b.writeBigUInt64LE(o.s ?? 0n, 448); return b;
 };
 const mkt = (st: number, len = 1024) => { const b = Buffer.alloc(len); b.writeUInt8(st, 4); return b; };
@@ -40,11 +40,11 @@ check("U0.exports", typeof L.rcLockOpen === "function", "rcLockOpen is exported"
   check("U5b.short-only-is-locked", r({ s: 1n }, ACTIVE).v === true, `rcShort 1, ACTIVE: ${r({ s: 1n }, ACTIVE).v}`);
   check("U5c.winddown-is-locked", r({ l: 5n, s: 5n }, WINDDOWN).v === true, `WINDDOWN with records open: ${r({ l: 5n, s: 5n }, WINDDOWN).v}`);
   check("U6.resolved-releases", r({ l: 5n, s: 5n }, RESOLVED).v === false, `RESOLVED: ${r({ l: 5n, s: 5n }, RESOLVED).v}`);
-  check("U6b.tombstoned-releases", r({ l: 5n, s: 5n }, TOMBSTONED).v === false, `TOMBSTONED (code branch, not produced by Core a653dcf): ${r({ l: 5n, s: 5n }, TOMBSTONED).v}`);
+  check("U6b.tombstoned-releases", r({ l: 5n, s: 5n }, TOMBSTONED).v === false, `TOMBSTONED (code branch, never produced by Core): ${r({ l: 5n, s: 5n }, TOMBSTONED).v}`);
   check("U7.flat-is-open", r({}, ACTIVE).v === false, `no record: ${r({}, ACTIVE).v}`);
   check("U8.short-rcfg-throws", /456|shorter/.test(r({ len: 455 }, ACTIVE).err), `455 B: ${r({ len: 455 }, ACTIVE).err.slice(0, 90)}`);
   check("U8b.450B-throws", r({ len: 450 }, ACTIVE).err !== "", `450 B (rcShort would read past the end): ${r({ len: 450 }, ACTIVE).err.slice(0, 60)}`);
-  for (const ver of [2, 3, 4, 5, 7]) check(`U9.version-${ver}-throws`, /version byte/.test(r({ ver }, ACTIVE).err), `version byte ${ver} (4 = RC v7b): ${r({ ver }, ACTIVE).err.slice(0, 80) || "accepted"}`);
+  for (const ver of [2, 3, 4, 5, 6, 8]) check(`U9.version-${ver}-throws`, /version byte/.test(r({ ver }, ACTIVE).err), `version byte ${ver} (6 = RC v8): ${r({ ver }, ACTIVE).err.slice(0, 80) || "accepted"}`);
   check("U10.short-market-throws", call(() => L.rcLockOpen(rcfg(), Buffer.alloc(4))).err !== "", "market account of 4 B (no status byte) throws"); }
 
 { const src = readFileSync(resolve(__dirname, SRC.replace(/\.js$/, ".ts")), "utf8");

@@ -10,7 +10,7 @@ let failed = 0;
 const check = (id: string, ok: boolean, detail: string) => { if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
 const k = () => Keypair.generate().publicKey;
 const RP = k(), CORE = k(), DEX = k(), MKT = k();
-/** a v8b cfg (552 B) with the header fields the client binds on (magic "PLRC" @0, percolator @8, dex @40, market @72) */
+/** a cfg with the header fields the client binds on (magic "PLRC" @0, percolator @8, dex @40, market @72) */
 const cfgBytes = (o: { percolator?: PublicKey; dex?: PublicKey; market?: PublicKey } = {}) => {
   const b = Buffer.alloc(RC_CFG_SIZE); b.writeUInt32LE(0x43524c50, 0); b.writeUInt8(rc.RC_CFG_VERSION, 7);
   (o.percolator ?? CORE).toBuffer().copy(b, 8); (o.dex ?? DEX).toBuffer().copy(b, 40); (o.market ?? MKT).toBuffer().copy(b, 72); return b;
@@ -25,7 +25,7 @@ check("U2.record-layout", MREC.size === 272 && MREC.market === 40 && MREC.creato
 check("U4.wrong-owner", throws(() => pickCanonicalCfg([cand(k(), cfgBytes())], pins), /no RiskCfg owned by the pinned RC/), "a cfg under another program id is never canonical (retired RC ids accept strangers)");
 check("U5.wrong-core", throws(() => pickCanonicalCfg([cand(RP, cfgBytes({ percolator: k() }))], pins), /no RiskCfg/), "cfg bound to another Core refused");
 check("U6.wrong-market", throws(() => pickCanonicalCfg([cand(RP, cfgBytes({ market: k() }))], pins), /no RiskCfg/), "cfg bound to another market refused");
-check("U7.not-a-cfg", throws(() => pickCanonicalCfg([cand(RP, Buffer.alloc(552))], pins), /no RiskCfg/), "a zeroed account of the RC is not a cfg");
+check("U7.not-a-cfg", throws(() => pickCanonicalCfg([cand(RP, Buffer.alloc(RC_CFG_SIZE))], pins), /no RiskCfg/), "a zeroed account of the RC is not a cfg");
 check("U8.ambiguous", throws(() => pickCanonicalCfg([cand(RP, cfgBytes()), cand(RP, cfgBytes())], pins), /ambiguous: 2 RiskCfgs/), "two cfgs of the pinned RC for one market: refuse to pick");
 { const good = cand(RP, cfgBytes()); const p = pickCanonicalCfg([cand(k(), cfgBytes()), good, cand(RP, cfgBytes({ market: k() }))], pins);
   check("U9.foreign-ignored", p.key.equals(good.key), "foreign-owner and other-market candidates do not make a market ambiguous"); }
@@ -35,4 +35,10 @@ const dials: Dials = { lambdaBps: 1n, kinkBps: 1n, utilMaxBps: 1n, spreadBps: 1n
 const base = { cfg: k(), payer: k(), percolator: CORE, dex: DEX, market: MKT, lpPortfolio: k(), rcPda: k(), bump: 255, dials };
 { const ix0 = initRisk(RP, base), rec = k(), ix1 = initRisk(RP, { ...base, launcherRecord: rec });
   check("U11.accounts", ix0.keys.length === 7 && ix1.keys.length === 8 && ix1.keys[7].pubkey.equals(rec) && !ix1.keys[7].isSigner && !ix1.keys[7].isWritable, `without a record 7 accounts, with a record 8 (read-only, 8th = record)`); }
+{ const old = cfgBytes(); old.writeUInt8(6, 7); check("U7b.older-version", throws(() => rc.parseRiskCfg(old), /not a RiskCfg/), "a cfg of an older program version is not read as one of this version"); }
+{ const [a, b, c] = [k(), k(), k()], h = [{ market: c, marketId: 9n }, { market: MKT, marketId: 5n }, { market: a, marketId: 2n }, { market: b, marketId: 4n }], o = rc.otherMarkets(MKT, 5n, h);
+  check("U12.other-markets", o.pos === 2 && o.others.length === 3 && o.others[0].equals(a) && o.others[1].equals(b) && o.others[2].equals(c), "ascending, without the traded one, and its place among them");
+  check("U13.two-markets-one-number", throws(() => rc.otherMarkets(MKT, 5n, [{ market: a, marketId: 5n }]), /one number/), "a stale read is refused");
+  const t = rc.trade(RP, { ...base, marketId: 5n, takerPortfolio: k(), takerOwner: k(), takerBuys: true, qty: 7n, held: h });
+  check("U14.trade-accounts", t.keys.length === 13 && t.data.length === 24 && t.data[2] === 2 && t.keys.slice(10).every((x) => x.isWritable && !x.isSigner) && t.keys.filter((x) => x.isSigner).length === 1 && t.keys[7].isSigner, "10 fixed accounts, then the others; the taker's owner is the only signer"); }
 console.log(failed ? `\nCLIENT UNIT: ${failed} FAILED` : "\nCLIENT UNIT: all ok"); process.exit(failed ? 1 : 0);
