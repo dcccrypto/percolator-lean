@@ -288,6 +288,7 @@ export const MUTANTS = [
   { name: "rw-keeper-takeover-ignored", file: "monitor/rewrite/keeper.mjs", from: "l.takeoverAllowed && l.closeSize > 0n", to: "false", why: "a takeover is no work" },
   { name: "rw-keeper-never-late", file: "monitor/rewrite/keeper.mjs", from: "x.slots >= BigInt(th.keeperOpenWarnSlots));", to: "false);", why: "open work never becomes late" },
   { name: "rw-keeper-dry-ignored", file: "monitor/checks/keeper.mjs", from: "if (h.rules === \"rewrite-v1\" && h.mode !== \"live\")", to: "if (false)", why: "a dry keeper reads as healthy" },
+  { name: "rw-serve-missing-relay-ignored", file: "monitor/rewrite/chain.mjs", from: "!relay && !cfg.relayPid", to: "!relay", why: "a manifest market whose relay cfg is gone counts as served another way" },
 ];
 
 if (isMain(import.meta.url)) {

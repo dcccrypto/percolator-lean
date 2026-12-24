@@ -235,6 +235,8 @@ test("state RED: a manifest market the keeper would not serve, or that is gone",
   }
   const w = rewriteWorld(); w.rpc.del(w.ids.markets[0].record);
   has(await pass(w, { names: ["state"] }), "CRIT:STATE_MARKET_NOT_SERVED");
+  const n = rewriteWorld(); n.rpc.del(n.ids.markets[0].relay);
+  has(await pass(n, { names: ["state"] }), "CRIT:STATE_MARKET_NOT_SERVED");
   const g = rewriteWorld({ manifest: { markets: { GONE: { market: key("gone") } } } });
   has(await pass(g, { names: ["state"] }), "CRIT:STATE_MARKET_MISSING");
 });

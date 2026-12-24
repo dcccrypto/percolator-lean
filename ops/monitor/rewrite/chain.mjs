@@ -99,7 +99,8 @@ export const serving = (ctx) => ctx.shared("serving", async () => {
 export function served(cfg, sv, m) {
   const required = cfg.manifestMarkets.some((x) => x.market === m.pubkey);
   const relay = sv.relayByAuth.get(m.oracleAuthKey) ?? null;
-  const adapter = required && !relay;
+  // only a stack without a FeedRelay prices its own markets another way (the OracleAdapter); where there is one, a manifest market must have its cfg
+  const adapter = required && !relay && !cfg.relayPid;
   const feeds = new Set(cfg.pythFeeds.map((f) => f.pda));
   let why = null;
   if (adapter) why = null; // a manifest market on the OracleAdapter has no relay cfg

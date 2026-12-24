@@ -22,7 +22,7 @@ for _ in $(seq 1 60); do rpc getHealth | grep -q ok && break; sleep 0.5; done
 export RPC_PORT=$PORT STACK_KEYS=$WORK/keys STACK_OUT=$WORK/out
 (cd "$WORK/deploy" && "$TSX" src/stack2.ts local --core="$CORE" --addons="$ADDONS" --budget=10 > "$WORK/out/stack2.log" 2>&1)
 MANIFEST=$WORK/out/stack-manifest.public.json
-scn() { (cd "$WORK" && "$TSX" "$WORK/deploy/src/scenario.ts" local "$@" --core="$CORE" --addons="$ADDONS") | grep -v ' price:' || { echo "scenario $* failed"; exit 1; }; }
+scn() { local out; out=$(cd "$WORK" && "$TSX" "$WORK/deploy/src/scenario.ts" local "$@" --core="$CORE" --addons="$ADDONS") || { echo "$out" | tail -20; echo "scenario $* failed"; exit 1; }; echo "$out" | grep -v ' price:' || true; }
 slot() { rpc getSlot | sed -E 's/.*"result":([0-9]+).*/\1/'; }
 wait_slot() { while [ "$(slot)" -lt "$1" ]; do sleep 3; done; }
 health() { node -e 'const fs=require("fs"),n=Date.now()-1000*Number(process.argv[2]);fs.writeFileSync(process.argv[1],JSON.stringify({writtenAt:new Date(n).toISOString(),source:"lean-keeper",health:{code:0,reasons:[],rules:"rewrite-v1",mode:"live",uptimeSec:100}}))' "$WORK/run/health.json" "${1:-2}"; }
