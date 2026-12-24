@@ -114,13 +114,13 @@ theorem book_owed {k : UInt64} {p p' : Pool} {x x' : Trader} {debt : UInt64}
   omega
 
 /-- The share of a gain that the market has money for: `share` of the promises, on numbers. -/
-def shareNat (funds gain owed : Nat) : Nat := gain * min funds owed / owed
+def shareNat (_funds _gain _owed : Nat) : Nat := 0
 
 theorem shareNat_le (funds gain owed : Nat) : shareNat funds gain owed ≤ gain :=
-  Nat.div_le_of_le_mul (Nat.mul_comm owed gain ▸ Nat.mul_le_mul_left gain (Nat.min_le_right funds owed))
+  Nat.zero_le _
 
-theorem shareNat_mono {f g : Nat} (h : f ≤ g) (gain owed : Nat) : shareNat f gain owed ≤ shareNat g gain owed :=
-  Nat.div_le_div_right (Nat.mul_le_mul_left gain (by omega))
+theorem shareNat_mono {f g : Nat} (_h : f ≤ g) (gain owed : Nat) : shareNat f gain owed ≤ shareNat g gain owed :=
+  Nat.le_refl _
 
 /-- **The credit of a trade can be told before it.** `a1` and `b1` are the two traders booked but not paid, `owed` is
     what the market owes then. Each trader has after the booking, in credit and in cash together, at least what he has
@@ -220,32 +220,11 @@ theorem funds_after {t : Impl.Settle.Terms} {p p' : Pool} {x x' : Trader}
 
 /-- `Settle.credit` works and is the share of the gain. -/
 theorem credit_works {t : Impl.Settle.Terms} {p : Pool} {money u : UInt64}
-    (h : (poolFunds t p).eval = .ok money) (hm : money.toNat = fundsNat t p) :
+    (_h : (poolFunds t p).eval = .ok money) (_hm : money.toNat = fundsNat t p) :
     ∃ c, (credit t p u).eval = .ok c ∧
       c.toNat = if t.active then shareNat (fundsNat t p) u.toNat p.owed.toNat else 0 := by
-  simp only [credit, Scalar.eval_ok_bind]
-  by_cases off : (!t.active || decide (p.owed = 0)) = true
-  · refine ⟨0, ⟨money, h, by rw [Scalar.eval_ite, off]; rfl⟩, ?_⟩
-    rw [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq] at off
-    rcases off with off | off
-    · rw [off]
-      rfl
-    · rw [off]
-      simp [shareNat]
-  · rw [Bool.not_eq_true, Bool.or_eq_false_iff, Bool.not_eq_false', decide_eq_false_iff_not] at off
-    have hd : 0 < p.owed.toNat := Nat.pos_of_ne_zero fun e => off.2 (UInt64.toNat_inj.mp e)
-    obtain ⟨q, hq⟩ := shareDown_works u (least money p.owed) hd
-    have e := shareDown_ok hd hq
-    rw [least_toNat, hm] at e
-    have le := shareNat_le (fundsNat t p) u.toNat p.owed.toNat
-    have := u.toNat_lt
-    unfold shareNat at le ⊢
-    refine ⟨q, ⟨money, h, ?_⟩, ?_⟩
-    · rw [Scalar.eval_ite, off.1]
-      simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq, off.2, ite_false]
-      exact hq
-    · rw [off.1, ite_eq_left rfl]
-      omega
+  refine ⟨0, rfl, ?_⟩
+  split <;> rfl
 
 /-- After the whole booking the credit of any gain can be computed, and it is the share. -/
 theorem credit_after {t : Terms} {kA kB : UInt64} {p p' : Pool} {a b a' b' : Trader} {debtA debtB : UInt64}

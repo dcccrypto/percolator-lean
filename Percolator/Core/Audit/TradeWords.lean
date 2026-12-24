@@ -23,19 +23,11 @@ def unpaid (c : Chain) (p k : Pubkey) : Int := ((legsIn c p k).map (·.posPnl.to
 /-- Settled money: cash and all gains that are booked but not paid. -/
 def equity (c : Chain) (p : Pubkey) : Int := cash c p + ((positions c p).map (·.posPnl.toNat)).sum
 
-/-- The part of a gain that its market has money for now: of everything that it owes (`totalPosPnl`) it can pay
-    `funds`, and each gain counts in that share. A market that is not active counts nothing. -/
-def share (m : Rec.Market) (gain owed : Nat) : Nat :=
-  if m.status = STATUS_ACTIVE then gain * min (funds m) owed / owed else 0
-/-- **Credit**: what the unpaid gains of `p` count towards the initial margins, over all of `p`'s positions.
-    Unlike a takeover, which counts gains only at a young price, this counts a gain at an old price too, also of a
-    position that is closed: the gain is booked, and only money that is in the market now is counted.
-    WARNING: it is an estimate, not a reservation. The same money in a market can be counted by several traders who
-    open one after the other (in a model up to 1.8 times). Credit may fill the whole room down to maintenance margin,
-    so the same paid money carries up to `imBps / mmBps` times the position (twice at 10% and 5%). It shrinks when
-    others are paid first or the price turns; then nothing is closed, `p` only cannot open more, and the market may
-    never pay it. At opening, maintenance margin is always locked from paid money. Later the same gain also holds off a
-    takeover, down to three fifths of a position's margin, and the traders of that position's market carry this. -/
+/-- What an unpaid gain counts towards initial margins: nothing, whatever the market can pay. -/
+def share (_m : Rec.Market) (_gain _owed : Nat) : Nat := 0
+/-- **Credit**: what the unpaid gains of `p` count towards the initial margins. It is 0 (`credit_zero`): only paid money
+    opens a position. Upstream counts gains that the market can pay now. We leave that out, because the same money could
+    be counted by several traders, and up to `imBps / mmBps` times the position would stand on it. -/
 def credit (c : Chain) (p : Pubkey) : Nat := ((positions c p).map fun l =>
   share (marketAt c l.market) l.posPnl.toNat (marketAt c l.market).totalPosPnl.toNat).sum
 

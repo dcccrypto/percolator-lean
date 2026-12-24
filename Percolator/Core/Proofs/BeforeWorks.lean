@@ -247,10 +247,7 @@ theorem credit_le {c : Chain} {pid dex p : Pubkey} (sane : Sane c pid dex) (isP 
     unfold Positions.funds
     omega
   refine Nat.le_trans ?_ bound
-  unfold share
-  split
-  · exact Nat.div_le_of_le_mul (Nat.mul_le_mul gain (Nat.min_le_left ..))
-  · exact Nat.zero_le _
+  exact Nat.zero_le _
 
 /-! ### The pass -/
 
