@@ -275,7 +275,7 @@ jobs:
           name: earn-direct-elf
           path: companions/build/percolator_earn_direct.so
           retention-days: 7
-      - name: EarnDirect mutants (every guard deleted, every rule changed; the table names the test that notices)
+      - name: EarnDirect mutant table belongs to this source and names tests that exist (the mutants themselves are run by hand)
         if: ${{ !cancelled() }}
         working-directory: companions
         run: python3 -I -B ci/earndirect-mutants.py check

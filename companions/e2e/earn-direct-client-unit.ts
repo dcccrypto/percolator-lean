@@ -55,6 +55,7 @@ for (const l of rows) {
 }
 check("8 instructions", ixs, 8);
 check("200 quotes", quotes, 200);
+check("a vault that lost everything", ed.edBelowMarkBps({ markCap: 10n, markShares: 10n }, { shares: 5n, totalShares: 10n, paidCapital: 0n }), (1n << 64n) - 1n);
 check("good parameters", ed.edParamProblems(params, 0n).length, 0);
 check("bad parameters", ed.edParamProblems({ seniorTargetBps: 10_001n, juniorMinBps: 0n, withdrawDelay: 150n, juniorNotice: 1n, depositEvery: 1_512_001n, depositWindow: 0n }, 150n).length, 5);
 console.log(`EARN DIRECT CLIENT UNIT: ${ok} ok / ${bad} failed`);

@@ -132,6 +132,7 @@ A cheap read before round 2 found three more points, all on a build that was nev
 - `earn_direct_attacks.rs` (38): the tables above. On v9, v10, v11 and the two refused builds of this program the named checks and no others fail; on EarnDirect all hold.
 - `earn_direct_guards.rs` (6): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
   sixteen rules: 222 of 254 mutants are noticed by a named test; the other 32 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
+  That run was made by hand on this source. CI does not repeat it: it checks that the table belongs to the current source and that every test it names exists, and runs the tests.
 - `earn_direct_core.rs` (11): the limits; the split of gains and losses by hand; the same amounts asked by a ticket and by a direct holder, with
   positions up to the vault's limit and prices moved; a vault with a lockup and a stranger who deposits in the last slot of every window; the
   stranger who fills the market maker.
@@ -159,6 +160,10 @@ A cheap read before round 2 found three more points, all on a build that was nev
   hundred atoms for millions of shares) a large junior deposit fails too, because the number of new shares would not fit; small ones and every exit work.
 - After a loss the seniors earn again only above the old price, those who come later too (they are told, 1119). If the vault never gets there, the way on is a new
   tranche on the same vault. The other side of a mark: the juniors pay the seniors' part of a gain at the high and bear the whole fall after it. Each high pays once.
+- The juniors' part of a gain needs a junior. While only the locked minimum shares are left in the junior class (`juniorMinBps` 0 and nobody came, or all have
+  left after their notice) that part falls to the locked shares and nobody can take it out; the seniors still get their own part, and no exit is touched.
+  The app should show such a tranche as having no juniors.
+- `Exit` with more shares than the ticket has takes all of it, as 0 does; `minOut` still holds.
 - `new_inv` speaks of a vault that has shares, so the very first depositor of a new vault is covered by the tests, not by the model. `direct_same` counts a
   withdrawal of 0 vault shares as payable; the vault refuses it, and an exit worth so little ends in 1016 or at the vault.
 - A tranche with more than half of its vault's capital can meet 510 by itself; the app should show how much can leave now (`edExitQuote` and a simulation).

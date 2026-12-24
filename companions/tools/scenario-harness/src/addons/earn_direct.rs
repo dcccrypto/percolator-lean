@@ -140,7 +140,7 @@ impl M {
     pub fn below(&self) -> u128 {
         if self.mt == 0 { return 0 }
         let at_mark = self.t * self.mc / self.mt;
-        if at_mark <= self.cap { 0 } else { ((at_mark - self.cap) * 10_000).div_ceil(self.cap) }
+        if at_mark <= self.cap { 0 } else if self.cap == 0 { u64::MAX as u128 } else { ((at_mark - self.cap) * 10_000).div_ceil(self.cap) }
     }
     pub fn sv(&self) -> u128 {
         self.nav().min(self.claim())

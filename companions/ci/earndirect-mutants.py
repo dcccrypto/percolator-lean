@@ -103,6 +103,8 @@ def check():
     for r in rows:
         if r[3] not in ('KILLED', 'EQUIVALENT', 'NOT-BUILT') or r[4] in ('', 'NO REASON', 'no test name'): bad.append('\t'.join(r))
         if r[0].startswith('S-') and r[3] != 'KILLED': bad.append('rule change not killed: ' + r[0])
+    have = set(re.findall(r'^\s*fn (\w+)\(', ''.join(open(f'{C}/tools/scenario-harness/tests/earn_direct_{b}.rs').read() for b in ('attacks', 'core', 'guards')), re.M))
+    bad += [f'{r[0]}: no such test: {t}' for r in rows if r[3] == 'KILLED' for t in r[4].split(',') if t not in have]
     n = sum(r[3] == 'KILLED' for r in rows)
     print('\n'.join(bad) or f'mutants OK: {n} of {len(rows)} killed, {len(rows) - n} with a reason'); sys.exit(bool(bad))
 

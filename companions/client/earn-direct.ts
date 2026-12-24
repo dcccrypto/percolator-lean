@@ -128,10 +128,11 @@ export function edValues(c: Pick<EdCfg, "seniorShares" | "juniorShares" | "senio
   const senior = min(nav, claim);
   return { nav, claim, senior, junior: nav - senior };
 }
-/** How many bps the vault's price has to rise before the seniors earn again: the least `maxBelowMarkBps` a senior deposit needs now. A tranche that never had a senior has no mark. */
+/** How many bps the vault's price has to rise before the seniors earn again: the least `maxBelowMarkBps` a senior deposit needs now. A tranche that never had a senior has no mark. A vault that lost everything takes no senior deposit: the largest u64. */
 export function edBelowMarkBps(c: Pick<EdCfg, "markCap" | "markShares">, v: EdVault) {
-  if (c.markShares === 0n || v.paidCapital === 0n) return 0n;
+  if (c.markShares === 0n) return 0n;
   const atMark = (v.totalShares * c.markCap) / c.markShares;
+  if (v.paidCapital === 0n) return atMark === 0n ? 0n : (1n << 64n) - 1n;
   return atMark <= v.paidCapital ? 0n : ((atMark - v.paidCapital) * 10_000n + v.paidCapital - 1n) / v.paidCapital;
 }
 /** What an Exit of `shares` pays now, and when it can be sent. `coverHeld`: a junior can go before `freeSlot`. */
