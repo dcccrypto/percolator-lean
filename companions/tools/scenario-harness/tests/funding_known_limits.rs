@@ -114,7 +114,7 @@ fn limit_2_premium_decay() {
             sc.expect_eq(&format!("decaySlots {decay}, premium 500, 8 hours: paid with a crank every 60, 900, 9,000 slots"), got, want);
             fade.push(got);
         }
-        doc_says(sc, &format!("One update every 9,000 slots pays {:.0}% less than one every 900.", 100.0 - 100.0 * fade[0][2] as f64 / fade[0][1] as f64));
+        doc_says(sc, &format!("With `decaySlots` 9,000 and a premium of 500, over 8 hours one update every 9,000 slots pays {:.0}% less than one every 900.", 100.0 - 100.0 * fade[0][2] as f64 / fade[0][1] as f64));
         let got = [1_000u64, 500, 60].map(|every| paid(sc, SOL, 100, pack(0, 200, 5, 1_000), 400, 1_000, every));
         sc.expect_eq("deadband 200, premium 400, decaySlots 1,000: 1,000 slots in one wait, two, or every 60", got, [0, 402_777, 468_828]);
         let k = market(sc, SOL, 100, pack(0, 0, 5, 9_000), 0);

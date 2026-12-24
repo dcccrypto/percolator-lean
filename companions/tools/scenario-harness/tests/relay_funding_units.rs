@@ -223,7 +223,7 @@ fn shorts_pay_a_negative_premium() {
 }
 
 /// The FeedRelay table of limit 7 in `docs/funding-known-limits.md` (limits 6 and 7): what is paid and what is still owed, against the unrounded amount due.
-/// The source jumps by `jump` price units up and down, each level for `hold` cranks.
+/// The source goes up and down by `jump` price units, each level for `hold` cranks; `hold` 0: up by `jump` at every crank.
 #[test]
 fn limits_6_and_7_table() {
     run("relay-limit-7-table", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
@@ -233,26 +233,28 @@ fn limits_6_and_7_table() {
             (sol, "$58", 100, sol * 98 / 10_000, 1, 500, 30), (sol, "$58", 100, sol * 105 / 10_000, 1, 500, 30),
             (sol, "$58", 100, sol * 6 / 10_000, 1, 500, 1), (1_000_000, "$1", 100, 600, 1, 500, 1), (100_000, "$0.10", 100, 60, 1, 500, 1), (28_000, "$0.028", 100, 16, 1, 500, 1), (10_000, "$0.01", 100, 6, 1, 500, 1),
             (1_000_000, "$1", 100, 600, 1, 450, 1), (100_000, "$0.10", 100, 60, 1, 450, 1), (28_000, "$0.028", 100, 16, 1, 300, 1), (28_000, "$0.028", 100, 16, 1, 250, 1), (10_000, "$0.01", 100, 6, 1, 250, 1),
+            (sol, "$58", 100, sol * 150 / 10_000, 1, 500, 1), (sol, "$58", 100, sol * 150 / 10_000, 1, 500, 30), (sol, "$58", 5, sol * 6 / 10_000, 1, 500, 1), (sol, "$58", 5, sol * 6 / 10_000, 1, 500, 30), (sol, "$58", 5, sol * 10 / 10_000, 1, 500, 30), (sol, "$58", 5, sol * 30 / 10_000, 1, 500, 30),
+            (sol, "$58", 5, sol * 5 / 10_000, 0, 500, 30), (sol, "$58", 5, sol * 6 / 10_000, 0, 500, 30), (sol, "$58", 100, sol * 6 / 10_000, 1, 5, 1),
             (100_000, "$0.10", 2, 20, 2, 500, 1), (28_000, "$0.028", 2, 5, 2, 500, 1), (14_300, "$0.0143", 2, 2, 2, 500, 1), (9_900, "$0.0099", 2, 0, 1, 500, 2),
         ] {
-            let mut fr = relay_with(sc, price, max_move, 300, &format!("t{name}{jump}{rate}{every}{max_move}"));
+            let mut fr = relay_with(sc, price, max_move, 300, &format!("t{name}{jump}{rate}{every}{max_move}{hold}"));
             set_rate(sc, &fr, rate);
             let m = fr.market; let w = |sc: &Scenario, o: usize| sc.w.mkt_u64(m, o) as i64 as i128;
             let (mut k, mut due) = (0i128, 0i128);
             for i in 0..9_000 / every {
                 let (p0, kl, last) = (w(sc, MKT_MARK_PRICE), w(sc, MKT_K_LONG), w(sc, MKT_LAST_ORACLE_SLOT));
                 sc.w.warp(every);
-                fr.set_feed_price(&mut sc.w, if i / hold % 2 == 0 { price + jump } else { price }, 0);
+                fr.set_feed_price(&mut sc.w, if hold == 0 { price + jump * (i + 1) } else if i / hold % 2 == 0 { price + jump } else { price }, 0);
                 fr.crank(&mut sc.w).unwrap();
                 k += (w(sc, MKT_MARK_PRICE) - p0) * 10_000 - (w(sc, MKT_K_LONG) - kl);
                 due += p0 * rate as i128 * (w(sc, MKT_LAST_ORACLE_SLOT) - last);
             }
             let carry = fr.cfg_state(&sc.w).fund_carry as i128;
             sc.expect(&format!("{name}: paid and owed are at most what is due"), k * DEN + carry <= due, format!("{k} {carry} {due}"));
-            let bp = if jump == 0 { "0".to_string() } else { format!("{:.1}", jump as f64 * 10_000.0 / price as f64) };
+            let bp = if jump == 0 { "0".to_string() } else { format!("{:.1}{}", jump as f64 * 10_000.0 / price as f64, if hold == 0 { " one way" } else { "" }) };
             in_the_document(sc, "limit 7 relay", format!("| {name} | {max_move} | {bp} | {}% | {every} | {} | {} | {} |", rate / 5, share(k * DEN, due), share(carry, due), share(due - k * DEN - carry, due)));
         }
-        sc.expect_eq("lines of the table", DOC.lines().filter(|l| l.trim().starts_with("| $") && l.matches('|').count() == 9).count(), 20);
+        sc.expect_eq("lines of the table", DOC.lines().filter(|l| l.trim().starts_with("| $") && l.matches('|').count() == 9).count(), 29);
     });
 }
 

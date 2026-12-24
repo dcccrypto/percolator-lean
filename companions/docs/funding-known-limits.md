@@ -4,7 +4,7 @@ Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can tr
 The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, apart from rounding: a unit per settlement (limit 8).
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
 Tests on the shipped programs: `funding_spacing_limits.rs` (limit 1), `funding_known_limits.rs` (1 to 5 and 7 to 9) and `relay_funding_units.rs` (6, 7 and 9 on FeedRelay markets), in `tools/scenario-harness/tests/`.
-They build most sentences with numbers, and the three tables, from what they measure, and fail if this text says something else. Limit 10 has no such test.
+They build most sentences with numbers, and the tables of limits 7 and 9, from what they measure, and fail if this text says something else. Limit 10 has no such test.
 
 1. **Traders can set the premium with their own fills, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark (on a FeedRelay market times its `multBps`; at 0 only the base rate counts). Any fill that has a price and pays the trading fee counts,
    also one between two accounts of the same owner. One fill moves the premium by at most a quarter of the way to its own price (counted as at most `maxMoveBps` from the mark).
@@ -23,7 +23,7 @@ They build most sentences with numbers, and the three tables, from what they mea
 2. **Premium decay, on oracle_adapter and FeedRelay markets.** With `decaySlots` above 0 crank timing changes the funding, in both directions:
    - Core rounds the stored premium down on every price update, so each update takes off at least one unit (a millionth of the price), however short the gap. With `decaySlots` 9,000, a premium of 500 units is
      gone after 500 updates in a row, and is still 442 after 900 slots with an update every 60 slots. A crank that the relay holds is not an update.
-   - One long wait fades the premium faster than several short ones. One update every 9,000 slots pays 45% less than one every 900. With a deadband a long wait can pay nothing. With a base rate against the premium the timing can even change which side pays.
+   - One long wait fades the premium faster than several short ones. With `decaySlots` 9,000 and a premium of 500, over 8 hours one update every 9,000 slots pays 45% less than one every 900. With a deadband a long wait can pay nothing. With a base rate against the premium the timing can even change which side pays.
 
    **`decaySlots` 0 or not?** With 0 and a steady price, extra cranks between two fills change nothing beyond rounding, but a premium set as in limit 1 stays. When the price moves, each update charges on the mark before it, so a market that is cranked often follows the price more closely;
    when the cranks come relative to the fills still counts (limit 4), and so do limits 5, 6, 7 and 9. Above 0 it fades, but the side that owes can crank it away. With a low cap we recommend 0.
@@ -36,17 +36,16 @@ They build most sentences with numbers, and the three tables, from what they mea
    Half a step is rounded down to a whole price unit, so near the lowest prices the cut comes sooner: just below $0.008 after 18,000 slots, at $0.008 again after 36,000. An update also counts at most 720,000 slots (80 hours).
    If nobody cranks for longer than `maxStaleness`, anyone can start the wind-down instead, and the whole wait is never charged.
    Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big (except at `maxMoveBps` 1), so nothing is paid below twice those prices.
-6. **A FeedRelay market whose source moves 5 bp or more beyond the largest step at each update.** The price uses the whole step and that update pays no funding. What it could not pay is carried,
-   but a later update pays at most its own cap, so in a market that keeps moving like that the carry fills up and the rest is lost. At a cap of 5 bps and `maxMoveBps` 100 smaller moves cost nothing (limit 7 is separate); at a high cap with a small `maxMoveBps` they can.
-   The largest step is `maxMoveBps`, and half of it when every slot is cranked: at `maxMoveBps` 2 that is 1 bp. At low prices moves below it cost funding too (table in limit 7).
-   Where the largest step is under 2 price units nothing is reserved for funding either: it is paid only by updates that leave part of the step unused.
+6. **A fast source on a FeedRelay market.** An update at which the source is further from the mark than the largest step plus 5 bp (plus half a step, if that is less) pays no funding: the price takes the whole step. (With smoothing on, the smoothed source counts.)
+   What it could not pay is carried, but a later update pays at most its own cap, so in a market that keeps moving like that the carry fills up and the rest is lost. The table in limit 7 shows what this costs.
+   The largest step is `maxMoveBps`, and half of it when every slot is cranked (except at `maxMoveBps` 1). Where it is under 2 price units nothing is reserved for funding either: it is paid only by updates that leave part of the step unused.
 7. **Low prices.** Core rounds each charge down to 1/10,000 of a price unit, so with many cranks a low price pays less.
    - oracle_adapter: the fraction is lost at every update. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
    - FeedRelay carries what it cannot pay and pays it when a later update has room. One update charges at most the cap for its own gap, in whole 1/10,000 of a price unit. The carry holds the funding at the cap of `maxStaleness` minus 300 slots (at least half of `maxStaleness`, at most seven eighths): 150 slots at 300, 1,200 at 1,500;
      once it is full, whatever builds up faster than it can be charged is lost. That happens with the rate at the cap, and with a lower rate where the cap for one gap rounds down a lot.
      Usually the relay waits between updates until the loss is small. It does not wait when the source moves more than 5 bp between cranks, when the largest step is under 2 price units, or when the price move and the funding together use the whole step (a small `maxMoveBps` or a very low price).
 
-     FeedRelay markets with a cap of 5 bps; `maxStaleness` 300, `minFundDt` 10, no smoothing, 9,000 slots; the source jumps up and down by the given amount. Written by a test, shares rounded down.
+     FeedRelay markets with a cap of 5 bps; `maxStaleness` 300, `minFundDt` 10, no smoothing, 9,000 slots; the source goes up and down by the given amount at every crank (below `maxMoveBps` 5: at every second one), or one way where it says so. Written by a test, shares rounded down.
 
      | price | `maxMoveBps` | source moves, bp | rate, of the cap | slots between cranks | paid, of what is due | still owed | lost |
      |---|---|---|---|---|---|---|---|
@@ -66,6 +65,15 @@ They build most sentences with numbers, and the three tables, from what they mea
      | $0.028 | 100 | 5.7 | 60% | 1 | 85.6% | 2.7% | 11.5% |
      | $0.028 | 100 | 5.7 | 50% | 1 | 99.9% | 0.0% | 0.0% |
      | $0.01 | 100 | 6.0 | 50% | 1 | 0.0% | 3.3% | 96.6% |
+     | $58 | 100 | 150.0 | 100% | 1 | 50.1% | 1.6% | 48.2% |
+     | $58 | 100 | 150.0 | 100% | 30 | 50.2% | 1.6% | 48.0% |
+     | $58 | 5 | 6.0 | 100% | 1 | 65.8% | 1.6% | 32.4% |
+     | $58 | 5 | 6.0 | 100% | 30 | 99.9% | 0.0% | 0.0% |
+     | $58 | 5 | 10.0 | 100% | 30 | 50.0% | 1.6% | 48.3% |
+     | $58 | 5 | 30.0 | 100% | 30 | 50.0% | 1.6% | 48.3% |
+     | $58 | 5 | 5.0 one way | 100% | 30 | 99.9% | 0.0% | 0.0% |
+     | $58 | 5 | 6.0 one way | 100% | 30 | 0.6% | 1.7% | 97.5% |
+     | $58 | 100 | 6.0 | 1% | 1 | 99.9% | 0.0% | 0.0% |
      | $0.10 | 2 | 2.0 | 100% | 1 | 93.5% | 1.6% | 4.7% |
      | $0.028 | 2 | 1.8 | 100% | 1 | 77.1% | 1.6% | 21.1% |
      | $0.0143 | 2 | 1.4 | 100% | 1 | 50.3% | 1.6% | 47.9% |
@@ -79,7 +87,7 @@ They build most sentences with numbers, and the three tables, from what they mea
      There the payer is also charged less than what is due (after limit 5) by up to one unit per paper unit of each reduced side plus two per unit of open interest, and that part is lost.
      When the price moves in the same update Core rounds the two together, and it can be one more per paper unit of the paying side.
    - So it matters for cheap tokens that are cranked often, and for very deep cuts at any price. On a cheap token a small cut is enough. The table is for oracle_adapter markets with the rate at the cap of 5 bps, and is written by a test.
-     "1/10" is a side whose open interest is a tenth of its positions on paper. Shares are rounded down. In the row with a moving price more arrives than is paid: the rounding of the price move, which the pool keeps, already covers part of the funding.
+     "1/10" is a side whose open interest is a tenth of its positions on paper. Shares are rounded down. "6 bp" is a price that goes up and down by 6 bp. In that row more arrives than is paid: the rounding of the price move, which the pool keeps, already covers part of the funding.
 
      | price | side that pays | side that receives | slots between cranks | price moves each crank | paid, of the cap | arrives, of what is paid |
      |---|---|---|---|---|---|---|
