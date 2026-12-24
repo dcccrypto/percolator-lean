@@ -143,13 +143,15 @@ funding rate in range: the crank decides an update exactly when there is a good 
 within the horizon), in a ratio market also a good quote price, and the result is in 1..MAX_PRICE (at
 least $0.01 for a market's first price, which only a market without open positions gets).
 So it is refused when the side was not looked at in this slot, is not live, is too old, has too wide a
-confidence, or the after-hours horizon is over. -/
+confidence, or the after-hours horizon is over. With open positions it is also refused when the price is away from the
+mark and `allowed` rounds to 0: a crank that cannot move does not keep the old price looking new. -/
 def Possible : Prop :=
   ∀ base basePyth hasQuote quote quotePyth a lim m fundBps now,
     lim.maxConf ≤ BPS_DEN → m.mark ≤ MAX_PRICE → m.maxMove.toNat ≤ 10000 → fundBps.toNat ≤ 10000 →
     ((∃ u, (adapterCrank base basePyth hasQuote quote quotePyth a lim m fundBps now).eval = .ok u) ↔
       ∃ b target : UInt64, Base base basePyth a lim now b ∧ 0 < b.toNat ∧ b ≤ MAX_PRICE ∧
         0 < target.toNat ∧ target ≤ MAX_PRICE ∧ (m.mark = 0 → m.empty = true ∧ BPS_DEN ≤ target) ∧
+        (m.empty = true ∨ target = m.mark ∨ 0 < allowed m now.slot) ∧
         if hasQuote then Good quote quotePyth lim now ∧ target.toNat = b.toNat * 1000000 / quote.price.toNat
         else target = b)
 

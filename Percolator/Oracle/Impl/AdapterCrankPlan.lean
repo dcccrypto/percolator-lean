@@ -86,12 +86,15 @@ structure Update where
   fund     : UInt64
 
 /-- From the mark towards `target`: straight there in an empty market. Otherwise at most `maxMove`
-of the mark (half of it in the next slot), and funding inside what the step leaves of that. -/
+of the mark (half of it in the next slot), and funding inside what the step leaves of that. Refused: a price away from
+the mark when that share of the mark rounds to 0. -/
 @[inline] def step (m : CrankMarket) (target fundBps slot : UInt64) : Query.Scalar Update :=
   Query.Scalar.ite m.empty (Query.Scalar.pure ⟨target, 0, 0⟩) do
     let eff := if slot == m.lastSlot + 1 && m.maxMove > 1 then m.maxMove >>> 1 else m.maxMove
     let allowed ← Query.Scalar.mulDiv m.mark eff BPS_DEN
     let gap := if target >= m.mark then target - m.mark else m.mark - target
+    -- a crank that cannot move would only keep the old price looking new
+    Query.Scalar.require (gap == 0 || allowed != 0) PErr.oracleClamp
     let s := if gap < allowed then gap else allowed
     let mark := if target >= m.mark then m.mark + s else m.mark - s
     let left := allowed - s

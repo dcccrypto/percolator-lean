@@ -211,6 +211,55 @@ theorem marketCap {m : CrankMarket} {slot delta : UInt64}
     rw [zero, ← span]
     simp
 
+theorem allowed_nat {m : CrankMarket} {slot al : UInt64} (ha : (Scalar.mulDiv m.mark
+    (if slot == m.lastSlot + 1 && m.maxMove > 1 then m.maxMove >>> 1 else m.maxMove) BPS_DEN).eval = .ok al) :
+    al.toNat = allowed m slot := by
+  rw [mulDiv_ok ha, bps]
+  unfold allowed
+  congr 2
+  by_cases c : slot = m.lastSlot + 1 ∧ 1 < m.maxMove
+  · rw [ite_eq_left c, ite_eq_left (by simpa using c), UInt64.toNat_shiftRight]
+    simp [Nat.shiftRight_eq_div_pow]
+  · rw [ite_eq_right c, ite_eq_right (by simpa using c)]
+
+theorem gap_nat (mark target : UInt64) : (if target ≥ mark then target - mark else mark - target).toNat =
+    target.toNat - mark.toNat + (mark.toNat - target.toNat) := by
+  split
+  · rename_i up
+    have := UInt64.le_iff_toNat_le.mp up
+    rw [UInt64.toNat_sub_of_le _ _ up]
+    omega
+  · rename_i up
+    rw [ge_iff_le, UInt64.le_iff_toNat_le] at up
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
+    omega
+
+/-- The refusal of a crank that cannot move, on the words. -/
+theorem goes {m : CrankMarket} {target slot al : UInt64} (hal : al.toNat = allowed m slot) :
+    ((if target ≥ m.mark then target - m.mark else m.mark - target) == 0 || al != 0) = true ↔
+      target = m.mark ∨ 0 < allowed m slot := by
+  have g := gap_nat m.mark target
+  generalize (if target ≥ m.mark then target - m.mark else m.mark - target) = gap at g ⊢
+  simp only [Bool.or_eq_true, beq_iff_eq, bne_iff_ne, ← hal]
+  refine or_congr ?_ ?_
+  · rw [← UInt64.toNat_inj, ← UInt64.toNat_inj, g, UInt64.toNat_zero]
+    omega
+  · rw [Ne, ← UInt64.toNat_inj, UInt64.toNat_zero]
+    omega
+
+theorem step_goes {m : CrankMarket} {target fundBps slot : UInt64} {u : Update}
+    (h : (step m target fundBps slot).eval = .ok u) : m.empty = true ∨ target = m.mark ∨ 0 < allowed m slot := by
+  unfold step at h
+  cases e : m.empty
+  rotate_left
+  · exact .inl rfl
+  rw [e] at h
+  change (Scalar.bind _ _).eval = .ok u at h
+  obtain ⟨al, ha, h⟩ := Scalar.eval_ok_bind.mp h
+  dsimp only at h
+  obtain ⟨_, hr, -⟩ := Scalar.eval_ok_bind.mp h
+  exact .inr ((goes (allowed_nat ha)).mp (Scalar.eval_ok_require.mp hr))
+
 theorem steps : Steps := by
   intro m target fundBps slot u h
   unfold step at h
@@ -223,26 +272,10 @@ theorem steps : Steps := by
   rw [ite_eq_right (by simp)]
   change (Scalar.bind _ _).eval = .ok u at h
   obtain ⟨al, ha, h⟩ := Scalar.eval_ok_bind.mp h
-  have al_nat : al.toNat = allowed m slot := by
-    rw [mulDiv_ok ha, bps]
-    unfold allowed
-    congr 2
-    by_cases c : slot = m.lastSlot + 1 ∧ 1 < m.maxMove
-    · rw [ite_eq_left c, ite_eq_left (by simpa using c), UInt64.toNat_shiftRight]
-      simp [Nat.shiftRight_eq_div_pow]
-    · rw [ite_eq_right c, ite_eq_right (by simpa using c)]
+  have al_nat : al.toNat = allowed m slot := allowed_nat ha
   dsimp only at h
-  have gap : (if target ≥ m.mark then target - m.mark else m.mark - target).toNat =
-      target.toNat - m.mark.toNat + (m.mark.toNat - target.toNat) := by
-    split
-    · rename_i up
-      have := UInt64.le_iff_toNat_le.mp up
-      rw [UInt64.toNat_sub_of_le _ _ up]
-      omega
-    · rename_i up
-      rw [ge_iff_le, UInt64.le_iff_toNat_le] at up
-      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
-      omega
+  obtain ⟨_, -, h⟩ := Scalar.eval_ok_bind.mp h
+  have gap := gap_nat m.mark target
   generalize (if target ≥ m.mark then target - m.mark else m.mark - target) = g at gap h
   have s_nat : (if g < al then g else al).toNat = moved m target slot := by
     unfold moved
@@ -501,14 +534,16 @@ theorem live_of {s : Side} {pyth : Bool} {lim : CrankLimits} {now : Now} (conf :
   exact ⟨⟨⟨⟨⟨⟨looked, live⟩, fresh⟩, nz⟩, le⟩, conf⟩, n⟩
 
 theorem step_fits (m : CrankMarket) (target fundBps slot : UInt64) (mark : m.mark ≤ MAX_PRICE)
-    (move : m.maxMove.toNat ≤ 10000) (rate : fundBps.toNat ≤ 10000) :
+    (move : m.maxMove.toNat ≤ 10000) (rate : fundBps.toNat ≤ 10000)
+    (go : m.empty = true ∨ target = m.mark ∨ 0 < allowed m slot) :
     ∃ u, (step m target fundBps slot).eval = .ok u := by
   have mk := UInt64.le_iff_toNat_le.mp mark
   rw [maxp] at mk
   unfold step
-  cases m.empty
+  cases e : m.empty
   rotate_left
   · exact ⟨_, rfl⟩
+  have go : target = m.mark ∨ 0 < allowed m slot := go.resolve_left (by rw [e]; decide)
   have eff : (if slot == m.lastSlot + 1 && m.maxMove > 1 then m.maxMove >>> 1 else m.maxMove).toNat ≤ 10000 := by
     split
     · rw [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
@@ -523,6 +558,8 @@ theorem step_fits (m : CrankMarket) (target fundBps slot : UInt64) (mark : m.mar
   change ∃ u, (Scalar.bind _ _).eval = .ok u
   refine Exists.imp (fun u h => Scalar.eval_ok_bind.mpr ⟨_, ha, h⟩) ?_
   dsimp only
+  refine Exists.imp (fun u h => Scalar.eval_ok_bind.mpr
+    ⟨(), Scalar.eval_ok_require.mpr ((goes (allowed_nat ha)).mpr go), h⟩) ?_
   generalize (if target ≥ m.mark then target - m.mark else m.mark - target) = gap
   generalize (if target ≥ m.mark then m.mark + (if gap < al then gap else al)
     else m.mark - (if gap < al then gap else al)) = next
@@ -593,7 +630,7 @@ theorem possible : Possible := by
   intro base basePyth hasQuote quote quotePyth a lim m fundBps now conf mark move rate
   constructor
   · rintro ⟨u, h⟩
-    obtain ⟨b, target, hb, _, t0, tm, fl, hq⟩ := source_floor _ _ _ _ _ _ _ _ _ _ _ h
+    obtain ⟨b, target, hb, hs, t0, tm, fl, hq⟩ := source_floor _ _ _ _ _ _ _ _ _ _ _ h
     unfold adapterCrank at h
     obtain ⟨t', ht, _⟩ := Scalar.eval_ok_bind.mp h
     unfold targetPrice at ht
@@ -606,9 +643,9 @@ theorem possible : Possible := by
       rw [hb'] at this
       exact Except.ok.inj this
     subst same
-    exact ⟨b', target, hb, Nat.pos_of_ne_zero fun e => hz.1 (UInt64.toNat_inj.mp e), hz.2, t0, tm, fl, hq⟩
-  · rintro ⟨b, target, hb, b0, bm, t0, tm, fl, hq⟩
-    obtain ⟨u, hu⟩ := step_fits m target fundBps now.slot mark move rate
+    exact ⟨b', target, hb, Nat.pos_of_ne_zero fun e => hz.1 (UInt64.toNat_inj.mp e), hz.2, t0, tm, fl, step_goes hs, hq⟩
+  · rintro ⟨b, target, hb, b0, bm, t0, tm, fl, go, hq⟩
+    obtain ⟨u, hu⟩ := step_fits m target fundBps now.slot mark move rate go
     refine ⟨u, ?_⟩
     unfold adapterCrank
     have floor : (m.mark != 0 || (m.empty && decide (target >= BPS_DEN))) = true := by
