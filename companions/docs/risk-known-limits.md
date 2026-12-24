@@ -3,6 +3,11 @@
 Applies to `Companions/RiskController.lean` on the rewritten Core. The pool is the LP portfolio that trades against holders. Numbers are from runs
 of the council of 24 Dec 2026 on a local simulator, in test dollars. This page lists limits, not guarantees.
 
+**In short, for the devnet launch of tokens without a Pyth feed (test money).** Somebody puts his own money into the pool of a token. A bot that sees
+the price move before our servers post it can win from that pool again and again. In a model of one week it wins 1 to 50 % of the pool; if it is the
+creator's own bot, which gets the trading fees back, the pool loses 1 to 87 % (point 2, the table). A sudden jump that the price servers have not
+seen yet is lost in full. **Put into such a pool only what may be gone.** The money of traders does not go this way.
+
 ## The price is the mark, and the mark can lag
 
 The controller prices every order from the market's mark (`quotePx`). The mark moves by limited steps per crank, so after a jump it is behind the
@@ -28,13 +33,25 @@ open gate"): the mark is no further from the source than the pool's spread, at m
 
      | a Pyth price on chain every | without the gate | with it |
      |---|---|---|
-     | 1 s | 4.8 to 9.8 % | nothing |
+     | 1 s | 4.8 to 9.8 % | nothing from opening; 4 to 10 % and every sudden jump if the bot also picks its moment to close |
      | 20 s | 11.0 to 17.2 % | 10.0 to 14.1 % |
 
      The bot may also post a price itself that is some seconds old. The gate takes one of up to 40 s, or the relay's `maxSourceAge` if that is less. With our post
      every 20 s, a limit of 2 s would leave 4.0 to 7.7 % (`age.py`); every order would then have to bring its own fresh price. It is a model, not a
      test on the program.
-     On a pusher feed the price is an average: with a spread of 0.2 % he keeps 2.7 % of the order at a jump of 3 % (`usermarket.ts`, rows `J2`).
+   - **A token on a pusher feed: its price is an average of about 25 s, so whoever watches the token's own pools is always ahead.** The spread is what
+     protects the pool, so it is at least 1 % there: `InitRisk` and `SetDials` refuse less (1023). At a jump of 3 % he keeps 1.88 % of the order, at 6 % 4.86 %; at
+     1 % he loses 0.10 % (`usermarket.ts`, rows `J2`). A model of one week, a post every 5 s, half the pool per order, stand-ins for thin tokens
+     because none was recorded (`pool-price-design-1224/model/week2.log`); a real token can be worse:
+
+     | stand-in | the bot wins | the pool loses to its creator's own bot | the same at a spread of 0.2 % |
+     |---|---|---|---|
+     | AAVE | 0.9 % | 1.4 % | 17 %, 107 % |
+     | ZEC | 12 % | 20 % | 87 %, 291 % |
+     | SOL with four times its moves | 50 % | 87 % | 506 %, 1,058 % |
+
+     (More than 100 % means a pool that is filled up again.) What bounds a single loss is the cap on open interest, which follows the depth of the token's own pools.
+     The devnet launch of such tokens was decided on 24 Dec 2026 for test money. None of this is accepted for mainnet.
      An order priced by a later post would end all of this (`docs/open-gate-later-price.md`) and does not exist.
    - **At the edge of the band the pool is a little down.** It pays Core's fee of 0.10 % itself. An order at a gap of 15 bps costs the trader 1.50 on $1,000 and
      the pool 0.50 (rows `SMALL`). Nobody wins by it.
@@ -46,18 +63,14 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      its maker's own key: there is nothing to compare with (rows `SRC`).
    - Users who trade with each other directly in Core are not checked.
 
-   **The program of the devnet launch of 27 Dec 2026 is from before the gate.** There point 2 was accepted, for test money and for BTC, ETH and SOL only. It is
-   not accepted for user tokens and not for mainnet. In short: a 5 % jump can cost the pool about 4.4 % of its money, a 30 % jump about 29 %; in a week
-   without big jumps a bot can cost it 0.4 to 4 % with a crank every 0.8 s, 2 to 9 % with one every 5 s and 12 to 22 % with one every 60 s (a model: BTC,
-   ETH and SOL, 17-23 Dec, Binance 1 s prices, no delay of the Pyth price; one bot that never misses, one position at a time, half the pool, opening at a
-   gap of 0.36 to 0.50 %; it gains 0.3 to 2.1 %, 0.9 to 4.7 % and 6 to 10 %).
-   When it pays there: an order up to half the pool pays no crowd fee, only 0.30 % for the round trip (0.10 % fee twice, 0.10 % spread once), so from a gap
-   of about 0.36 %. Measured with 100 contracts: at 0.30 % the trader loses 6.10, at 0.40 % gains 3.90 and the pool loses 24.31. The pool loses more than
-   the trader gains, because the trading fees do not go to the pool. An order that fills the whole pool pays only from more than 0.73 % on.
+   **The controller that ran on devnet from 24 Dec 2026 (`b431e494`) is from before the gate.** Point 2 was accepted for it on 24 Dec: 11 to 24 % of the
+   pool in a week at the pace devnet had then, a 5 % jump about 4.4 %, a 30 % jump about 29 %. That is for the devnet launch, test money, BTC, ETH and SOL and
+   our own pools, not for tokens of users and not for mainnet. The program of this tree has the gate.
 
-   Which markets can get such a pool on that stack: the Launcher verifies only markets priced from feeds in its registry: one feed through a
+   Which markets can get a pool: the Launcher verifies only markets priced from feeds in its registry: one feed through a
    FeedRelay (`checkRelayOracle`), or through an OracleAdapter one feed or one divided by another, such as ETH/BTC (`checkAdapterOracle`). Only the
-   protocol's key adds a feed; on 24 Dec the registry held the Pyth feeds of SOL, BTC and ETH and nothing else. **The controller does not ask for a
+   protocol's key adds a feed; on 24 Dec the registry held the Pyth feeds of SOL, BTC and ETH and nothing else. A market of a user's token has a pusher
+   feed and is not verified; its feed must be one of our set (`FeedRelay`, `RootOff.pushSet`). **The controller does not ask for a
    verified market.** Whoever launches a market and never gets it verified, or makes one directly in Core, can price it from any source, set up a
    controller and put in money. The pool's money there is the creator's or that of people who choose to go there. A reader must check
    `isOurMarket`, not the existence of a pool.
@@ -80,7 +93,16 @@ open gate"): the mark is no further from the source than the pool's spread, at m
 4. **With a price older than `maxStaleness`, a close that makes the pool's position larger is refused (106) while the market is ACTIVE.** A close that
    makes it smaller lands. Anybody may then start the wind-down, and the refused close lands after it. The pool pays Core's fee of 0.10% on such a
    close, also in the wind-down; the holder pays nothing. The client's `buildExit` puts the wind-down in front of a whole exit.
-5. **A creator can set terms that lose his own pool's money.** `InitRisk` does not refuse a spread close to 2^64: the sum `spread + util` wraps and the
-   pool then quotes 1% on the wrong side of the mark. Measured: ten round trips cost such a pool 704 (control: it gains 64). Nobody else's pool is
-   touched, and the LongTailVault refuses such a controller (1125). Before you put money into somebody's pool, read `spreadBps`: more than 10,000 is
-   never a real spread. The fix is one line and ships with the open gate.
+5. **A creator can still choose terms that lose his own pool's money**: a small spread on a Pyth market, much leverage, a high limit. `InitRisk` refuses a spread of more
+   than 100 %, less than twice the trading fee, and less than 1 % in a market of a user's token. Controllers from before this version were not checked for the first and the last:
+   read `spreadBps` before you put money into somebody's pool.
+
+## Opening can be blocked, and a market can end
+
+6. **Somebody can use up the room of a pool.** The limit per side counts all open positions, also those that two wallets of one person hold against each other. Measured
+   on a pool of 20,000: 201 contracts, 40 in fees and 4,020 of his own money locked; then openings are refused (1024). Closing is not affected, and the room is back when he closes or
+   when the pool gets more money.
+7. **The first unpaid loss ends a market whose buffer is empty** (Core's rule). In a new market a stranger can make such a loss on purpose for some cents. Then nobody can open
+   there, and everybody closes in the wind-down. A first deposit into the insurance pool, in the same step as the launch, prevents it: a buffer of 1 was enough in the test.
+8. **The mark of "verified" can be lost for a while** when a Pyth feed is quiet for some minutes or jumps by 15 %. Anybody may remove it then, and anybody may set it again once the price is
+   fresh. No money moves.

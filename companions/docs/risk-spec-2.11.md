@@ -56,6 +56,8 @@ For user markets the distance is against the pushers' price before the limit, no
 minutes, and an order that is let in on that would be a free bet against the pool.
 
 **The spread dial** is at most 10,000 (1023). Before, `spread + util` could wrap, and a creator could make a pool with a spread of -1 % (row `NEG`).
+In a market of a user (`maxMoveBps` 90) it is at least 100 (`userSpread`, 1023; InitRisk and SetDials; rows `SP1`, `SP2` of `usermarket.ts`): the price of such a token
+comes later and jumps more. What that leaves: docs/risk-known-limits.md, 2.
 
 **Upgrade.** No account changes. A new program refuses every opening without the check, so clients go first: they take `feedProof` = `NO_GATE` while the
 old program runs and the two accounts afterwards. The old program refuses the check on a Pyth market.
