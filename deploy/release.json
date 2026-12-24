@@ -239,7 +239,7 @@
       },
       "elf": "percolator_feed_relay.so",
       "sha256": "a4cfc7ab6bc9520eaa252903db175c4f2e214c4b387ec7dca4d4e6856d685ba7",
-      "len": 55344,
+      "len": 56632,
       "hashFile": "companions/ci/feedrelay-elf-hashes.txt",
       "hashFileEntry": "build/percolator_feed_relay.so",
       "devnetId": "4DYXnrWiFhCf6Xj85yf94HHXZMc5TxEFbdvGJLLnrtfH",

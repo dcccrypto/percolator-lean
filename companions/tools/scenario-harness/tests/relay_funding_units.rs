@@ -237,7 +237,7 @@ fn shorts_pay_a_negative_premium() {
     });
 }
 
-/// Limit 7: what the relay still carries when everybody closes is not paid; the first crank of the empty market drops it. While positions are open the carry stays.
+/// Limit 7: what the relay still carries when everybody closes is not paid; the first update that lands on the empty market drops it (a held crank leaves it: next test). While positions are open the carry stays.
 #[test]
 fn an_empty_market_drops_the_carry() {
     run("relay-units-empty-carry", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
@@ -261,6 +261,75 @@ fn an_empty_market_drops_the_carry() {
             fr.crank(&mut sc.w).unwrap();
             sc.expect_eq(&format!("price {price}, rate {rate}: carry after one crank of the empty market"), fr.cfg_state(&sc.w).fund_carry, 0);
         }
+    });
+}
+
+/// Limit 7, the held case: a crank within `minFundDt` slots at an unchanged price succeeds without an update, so on an empty market it leaves the carry; the first crank that lands drops it.
+/// (The sentence "the first crank of an empty market drops the carry" was false for this crank: council fix406k-r3, F2.)
+#[test]
+fn a_held_crank_keeps_the_carry_of_an_empty_market() {
+    run("relay-units-held-carry", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        for (price, rate) in [(58_000_000u64, 500i64), (100_000, -50)] {
+            let mut fr = relay_with(sc, price, 100, 300, &format!("h{price}{rate}"));
+            set_rate(sc, &fr, rate);
+            for i in 0..10u64 { // every update takes the whole step and pays nothing
+                sc.w.warp(10);
+                let p = fr.mark(&sc.w);
+                fr.set_feed_price(&mut sc.w, if i % 2 == 0 { p + p * 3 / 200 } else { p - p * 3 / 200 }, 0);
+                fr.crank(&mut sc.w).unwrap();
+            }
+            let kept = fr.cfg_state(&sc.w).fund_carry;
+            sc.expect(&format!("price {price}, rate {rate}: something is carried"), kept as i128 > 50 * DEN, format!("{} K", kept as i128 / DEN));
+            let n = sc.w.users.len();
+            sc.w.trade(fr.market, UserId(n - 2), UserId(n - 1), TRADE_CLOSE, 1_000 * POS_SCALE * POS_SCALE / price).unwrap();
+            sc.expect_eq("the market is empty", sc.w.mkt_u64(fr.market, MKT_OI_LONG) + sc.w.mkt_u64(fr.market, MKT_OI_SHORT), 0);
+            let c0 = fr.cfg_state(&sc.w);
+            sc.expect("minFundDt is 10 slots", c0.min_fund_dt == 10, format!("{}", c0.min_fund_dt));
+            sc.w.warp(5); // within minFundDt, price unchanged
+            let p = fr.mark(&sc.w);
+            fr.set_feed_price(&mut sc.w, p, 0);
+            fr.crank(&mut sc.w).unwrap();
+            let c1 = fr.cfg_state(&sc.w);
+            sc.expect_eq(&format!("price {price}, rate {rate}: the crank was held (no landing)"), c1.crank_count, c0.crank_count);
+            sc.expect_eq(&format!("price {price}, rate {rate}: a held crank leaves the carry"), c1.fund_carry, kept);
+            sc.w.warp(30); // past minFundDt
+            let p = fr.mark(&sc.w);
+            fr.set_feed_price(&mut sc.w, p, 0);
+            fr.crank(&mut sc.w).unwrap();
+            let c2 = fr.cfg_state(&sc.w);
+            sc.expect(&format!("price {price}, rate {rate}: the crank landed"), c2.crank_count > c0.crank_count, format!("{} -> {}", c0.crank_count, c2.crank_count));
+            sc.expect_eq(&format!("price {price}, rate {rate}: the first landing on the empty market drops the carry"), c2.fund_carry, 0);
+        }
+        doc_says(sc, "The first update that lands on an empty market drops the carry; a crank held within `minFundDt` slots at an unchanged price (it succeeds without an update) leaves it.");
+    });
+}
+
+/// Limit 5 on the relay: a gap over 720,000 slots counts 720,000; the funding of the rest is lost, not carried. 1% of the cap, $58, two relays made together:
+/// A is cranked after 720,000 slots, B after 1,440,000. B pays what A pays and carries nothing.
+#[test]
+fn a_gap_over_720000_slots_counts_720000() {
+    run("relay-units-long-gap", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        let price = 58_000_000u64;
+        let mut fa = relay_with(sc, price, 100, 300, "ga");
+        let mut fb = relay_with(sc, price, 100, 300, "gb");
+        set_rate(sc, &fa, 5);
+        set_rate(sc, &fb, 5);
+        let (a0, b0) = (fa.cfg_state(&sc.w).cum_fund_k as i128, fb.cfg_state(&sc.w).cum_fund_k as i128);
+        sc.w.warp(720_000);
+        fa.set_feed_price(&mut sc.w, price, 0);
+        fa.crank(&mut sc.w).unwrap();
+        sc.w.warp(720_000);
+        fb.set_feed_price(&mut sc.w, price, 0);
+        fb.crank(&mut sc.w).unwrap();
+        let (pa, pb) = (fa.cfg_state(&sc.w).cum_fund_k as i128 - a0, fb.cfg_state(&sc.w).cum_fund_k as i128 - b0);
+        let carry = fb.cfg_state(&sc.w).fund_carry as i128;
+        let due = |slots: i128| price as i128 * 5 * slots / DEN;
+        println!("[relay-units] long gap: A (720,000 slots) paid {pa} K of {} K due, B (1,440,000) paid {pb} K of {} K due, carry B {carry}", due(720_000), due(1_440_000));
+        sc.expect("A pays about what is due for 720,000 slots", pa > 0 && (pa - due(720_000)).abs() <= 2, format!("{pa} of {}", due(720_000)));
+        sc.expect_eq("B pays what A pays", pb, pa);
+        sc.expect("what B pays is half of what is due for its gap", (pb * 2 - due(1_440_000)).abs() <= 4, format!("{pb} of {}", due(1_440_000)));
+        sc.expect("B carries under 1 K unit", carry < DEN, format!("{carry}"));
+        doc_says(sc, &format!("A gap over 720,000 slots counts 720,000 slots: the funding of the rest is lost, not carried (at 1% of the cap, a gap of 1,440,000 slots pays {} of what is due).", share(pb, due(1_440_000))));
     });
 }
 
@@ -635,7 +704,7 @@ fn every_crank_books_what_core_applied() {
         sc.expect_eq("cranks where due + old carry is not charged + new carry", wrong, 0);
         sc.expect_eq("cranks that charge one side while the other gets nothing", for_nothing, 0);
         doc_says(sc, "On oracle_adapter and FeedRelay markets no side pays more than what is due because of it, and nothing is charged while the other side gets nothing.");
-        doc_says(sc, "A FeedRelay carries it and pays it when a later update has room, so while a market is open and has positions it loses something only when the carry is full; the first crank of an empty market drops the carry.");
+        doc_says(sc, "A FeedRelay carries it and pays it when a later update has room, so while a market is open and has positions it loses something only when the carry is full or the gap is over 720,000 slots.");
     });
 }
 

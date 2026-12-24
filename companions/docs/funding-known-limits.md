@@ -43,7 +43,7 @@ Unless a line says otherwise: SOL at $58, a funding cap of 5 bps per 8 hours, or
 6. **A fast source on a FeedRelay market (no smoothing).** An update at which the source is further from the mark than the largest step plus 5 bp (or plus half a step, if that is less) pays no funding: the price takes the whole step. The unpaid part is carried; once the carry is full the rest is lost.
    The largest step is `maxMoveBps`, and half of it in an update one slot after the last. Tests: `limit_6_beyond_the_step`, and the table in limit 7.
 7. **Low prices.** Core counts funding in 1/10,000 of a price unit. An oracle_adapter update drops the fraction: cranked every slot, it charges nothing below $0.0144 (`limit_7_very_low_prices`).
-   A FeedRelay carries it and pays it when a later update has room, so while a market is open and has positions it loses something only when the carry is full; the first crank of an empty market drops the carry. 9,000 slots, `maxStaleness` 300, `minFundDt` 10, no smoothing; the source goes up and down by the given amount at every crank (at `maxMoveBps` 2 at every second one), or one way where it says so:
+   A FeedRelay carries it and pays it when a later update has room, so while a market is open and has positions it loses something only when the carry is full or the gap is over 720,000 slots. A gap over 720,000 slots counts 720,000 slots: the funding of the rest is lost, not carried (at 1% of the cap, a gap of 1,440,000 slots pays 50.0% of what is due). The first update that lands on an empty market drops the carry; a crank held within `minFundDt` slots at an unchanged price (it succeeds without an update) leaves it. 9,000 slots, `maxStaleness` 300, `minFundDt` 10, no smoothing; the source goes up and down by the given amount at every crank (at `maxMoveBps` 2 at every second one), or one way where it says so:
 
    | price | `maxMoveBps` | source moves, bp | rate, of the cap | slots between cranks | paid, of what is due | still owed | lost |
    |---|---|---|---|---|---|---|---|
@@ -78,11 +78,11 @@ Unless a line says otherwise: SOL at $58, a funding cap of 5 bps per 8 hours, or
    | $0.0099 | 2 | 0 | 100% | 2 | 87.2% | 1.6% | 11.0% |
 
    Tests: `limits_6_and_7_table`, `limit_6_beyond_the_step`, `every_crank_books_what_core_applied`, `an_empty_market_drops_the_carry`.
-8. **Settlement rounding.** Each settlement rounds against the trader by less than one unit of the quote token ($0.000001), and anyone can settle a position after every crank. 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Test: `limit_8_settlement_rounding`.
+8. **Settlement rounding.** Each settlement rounds against the trader by less than one unit of the quote token ($0.000001). 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Test: `limit_8_settlement_rounding`.
 9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper ("1/10": a tenth), and Core rounds each update per paper unit. On oracle_adapter and FeedRelay markets no side pays more than what is due because of it, and nothing is charged while the other side gets nothing.
    What rounding takes is lost, or stays in the pool. On oracle_adapter markets, per update, in 1/10,000 of a price unit: the payer is charged less than what is due (after limit 5) by up to one per paper unit of each reduced side plus two per unit of open interest, and one more per paper unit of the payer when the price moves;
    the other side gets less than what is paid by up to one per paper unit it holds plus one per unit of its open interest. Core also rounds each price move against a reduced side, by less than one per paper unit, with or without funding.
-   So it matters for cheap tokens cranked often and for very deep cuts. oracle_adapter, rate at the cap ("6 bp": the price goes up and down by 6 bp; more arrives than is paid because the rounding of the price move already covers part of the funding):
+   oracle_adapter, rate at the cap ("6 bp": the price goes up and down by 6 bp; more arrives than is paid because the rounding of the price move already covers part of the funding):
 
    | price | side that pays | side that receives | slots between cranks | price moves each crank | paid, of the cap | arrives, of what is paid |
    |---|---|---|---|---|---|---|
