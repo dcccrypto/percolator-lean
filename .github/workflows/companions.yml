@@ -3,8 +3,8 @@
 # its sha256 compared with the file we deploy: companions/ci/rw-elfs.sha256 (add-ons), companions/ci/rw-core-elfs.sha256 (Core).
 # PositionCustody and BufferTranche are in only when their port is in the tree (companions/e2e/run-rw.sh); the plan says so.
 #
-# Not run here, left from the old Core pin (they name old lines, hashes, layouts or modules): the custody, BufferTranche, launcher and
-# FeedRelay text registers, the mutant tables, ci/check-identity-rule.lean, ci/check-rc-initauth-native.lean,
+# Not run here, left from the old Core pin (they name old lines, hashes, layouts or modules): the custody, launcher and FeedRelay claim
+# registers, the custody mutant gates, the BufferTranche client mutant gate, the other mutant tables, ci/check-identity-rule.lean, ci/check-rc-initauth-native.lean,
 # ci/check-launcher-identity-native.lean, the local-validator e2e files, tools/scenario-harness, tools/live-svm, BetaGate and EarnTranche.
 name: companions
 on:
@@ -173,7 +173,12 @@ jobs:
         working-directory: companions
       - name: Text checks
         working-directory: companions
+        env:
+          DEVNET_TRACK: "1" # as before: the committed e2e evidence of BufferTranche names the release program, not these
         run: |
+          ./ci/check-btranche-claims.sh
+          ./ci/check-launcher-single-source.sh > /tmp/launcher.log || { grep -E "NOT ALLOWED|FAIL" /tmp/launcher.log; exit 1; }
+          ./ci/test-launcher-single-source.sh > /tmp/launcher-neg.log || { grep -E "NOT ALLOWED|FAIL" /tmp/launcher-neg.log; exit 1; }
           ./ci/check-single-source.sh
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
