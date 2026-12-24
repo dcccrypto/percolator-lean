@@ -220,7 +220,7 @@ fn limit_406_a_very_cheap_token_still_escapes_funding() {
     let mark = 50_000;
     let mkt = market_at_price(&mut w, mark, &terms);
     let (ann, bob) = (w.owner(100_000 * U), w.owner(100_000 * U));
-    w.trade(mkt, &ann, &bob, 10_000_000 * U).unwrap(); // $500,000
+    w.trade(mkt, &ann, &bob, 1_000_000 * U).unwrap(); // $50,000
     let start = w.svm.clone();
     w.wait(1);
     let each = largest(&mut w, mkt, mark, 0);
@@ -453,18 +453,6 @@ fn credit_an_unpaid_gain_carries_no_takeover() {
 
 // ---- #389 and #404: no way out at an old price ----
 
-/// The same owner opens one more portfolio and pays `money` in.
-fn second_portfolio(w: &mut World, of: &Owner, money: u64) -> Owner {
-    let kp = of.kp.insecure_clone();
-    let pfl = create_prog_acc_kp(&mut w.svm, &w.core, size("Portfolio") + MAX_LEGS * size("Leg"));
-    w.send(w.new_portfolio_ix(pfl.pubkey(), kp.pubkey()), &[&pfl, &kp]).unwrap();
-    w.portfolios.push(pfl.pubkey());
-    let tok = create_tok_acc(&mut w.svm, &w.mint, &kp.pubkey(), money);
-    let o = Owner { kp, tok, pfl: pfl.pubkey() };
-    w.send(w.pay_ix(DEPOSIT, o.pfl, o.kp.pubkey(), o.tok, money), &[&o.kp]).unwrap();
-    o
-}
-
 /// Alice has $5,000 and is long 100 at $100 in market A, against Bob. B is another, new market.
 fn alice_in_a() -> (World, Address, Address, Owner, Owner) {
     let mut w = World::new();
@@ -507,19 +495,19 @@ fn issue_389_no_cash_out_at_an_old_price() {
     alice_pays_in_full(w, a, &alice, &bob);
 }
 
-/// #404: Alice owns a second portfolio with $20. While both are flat against each other in B at a young price, two
+/// #404: Alice has a second wallet with $20. While both are flat against each other in B at a young price, two
 /// signed closing trades at a far price would move $3,980 to it. With A's price too old the paying side is refused.
 /// Opening that pair then, and selling to a matcher, are refused too.
 #[test]
 fn issue_404_no_exit_by_trades_against_an_own_portfolio() {
     let (mut w, a, b, alice, bob) = alice_in_a();
-    let p2 = second_portfolio(&mut w, &alice, 20 * U);
+    let p2 = w.owner(20 * U); // Alice's second wallet: Core refuses two portfolios of one owner
     let flat = w.svm.clone();
 
     // the pair is opened too late: refused
     let_a_grow_old(&mut w, a, b, MAX_STALENESS + 1);
     let open = w.trade_ix(b, &p2, &alice, 2 * U, 0);
-    refused_with(w.send(open, &[&alice.kp]), ORACLE_STALE, "to open while A is old");
+    refused_with(w.send(open, &[&p2.kp, &alice.kp]), ORACLE_STALE, "to open while A is old");
 
     // the pair is opened in time, and closed late
     w.svm = flat;
@@ -527,12 +515,12 @@ fn issue_404_no_exit_by_trades_against_an_own_portfolio() {
     let close = w.trade_ix(b, &alice, &p2, U, 2_090 * U); // Alice buys back at $2,090: she pays $1,990
     let young = w.svm.clone();
     let_a_grow_old(&mut w, a, b, MAX_STALENESS);
-    w.send_all(&[close.clone(), close.clone()], &[&alice.kp]).expect("with a young price this is just a trade");
+    w.send_all(&[close.clone(), close.clone()], &[&alice.kp, &p2.kp]).expect("with a young price this is just a trade");
     assert_eq!(w.money(&p2), 4_000 * U);
     w.svm = young;
     let_a_grow_old(&mut w, a, b, MAX_STALENESS + 1);
-    refused_with(w.send_all(&[close.clone(), close.clone()], &[&alice.kp]), ORACLE_STALE, "two closing trades");
-    refused_with(w.send(close, &[&alice.kp]), ORACLE_STALE, "one closing trade");
+    refused_with(w.send_all(&[close.clone(), close.clone()], &[&alice.kp, &p2.kp]), ORACLE_STALE, "two closing trades");
+    refused_with(w.send(close, &[&alice.kp, &p2.kp]), ORACLE_STALE, "one closing trade");
     assert_eq!(w.money(&p2), 20 * U);
     alice_pays_in_full(w, a, &alice, &bob);
 }
@@ -557,13 +545,13 @@ fn limit_389_close_at_the_mark_against_an_own_pair() {
     let mut w = World::new();
     let (a, b) = (w.market(), w.market());
     let (alice, bob) = (w.owner(5_000 * U), w.owner(100_000 * U));
-    let (p2, p3) = (second_portfolio(&mut w, &alice, 1_100 * U), second_portfolio(&mut w, &alice, 1_100 * U));
+    let (p2, p3) = (w.owner(1_100 * U), w.owner(1_100 * U)); // two more wallets of Alice
     w.trade(a, &alice, &bob, 100 * U).unwrap();
     let pair = w.trade_ix(a, &p3, &p2, 100 * U, 0);
-    w.send(pair, &[&alice.kp]).unwrap();
+    w.send(pair, &[&p3.kp, &p2.kp]).unwrap();
     let_a_grow_old(&mut w, a, b, MAX_STALENESS + 1);
     let swap = w.trade_ix(a, &p2, &alice, 100 * U, 0);
-    w.send(swap, &[&alice.kp]).expect("a close at the mark needs no young price");
+    w.send(swap, &[&p2.kp, &alice.kp]).expect("a close at the mark needs no young price");
     w.withdraw(&alice, 5_000 * U).expect("she has no position any more");
     w.withdraw(&p2, 1_100 * U).unwrap();
     let before = w.money(&bob);
@@ -689,6 +677,7 @@ fn auctions(rate: u64, lowest: u64, fair: u64) -> (u64, u64) {
     w.send(init, &[&config]).unwrap();
 
     for _ in 0..20 {
+        w.wait(1);
         w.price(mkt, PRICE);
         w.trade(mkt, &ann, &bob, 100 * U).unwrap();
         w.trade(mkt, &bob, &ann, 100 * U).unwrap();
