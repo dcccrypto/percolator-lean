@@ -205,9 +205,7 @@ theorem takerCanCarryIt {h : Hit} (done : Done h) (sane : Sane h.before h.pid h.
       split at stored
       · rename_i gone
         rw [stored, gone.2.2, List.map_nil, List.sum_nil]
-        unfold share
-        rw [show (0 : UInt64).toNat = 0 from rfl, Nat.zero_mul, Nat.zero_div]
-        split <;> rfl
+        rfl
       · obtain ⟨l, e, holds⟩ := stored
         rw [e]
         simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
