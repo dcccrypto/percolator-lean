@@ -1,0 +1,20 @@
+name: relfix-suite
+on: { push: { branches: [ci/relfix-suite] } }
+permissions: { contents: read }
+concurrency: { group: relfix-suite, cancel-in-progress: true }
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { set: [new, old] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "svm-runner/target", key: "relfix-suite-${{ hashFiles('svm-runner/Cargo.lock') }}" }
+      - run: rustup toolchain install 1.98.1 --profile minimal; mkdir -p build; cp sets/${{ matrix.set }}/*.so build/; shasum -a 256 build/*.so
+      - run: |
+          cd svm-runner && cargo +1.98.1 test --release -- --nocapture --test-threads 4 2>&1 | tee ../out.log; grep -E '^test result|FAILED$' ../out.log; grep -q '^test result: ok' ../out.log
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "suite-${{ matrix.set }}", path: out.log }
