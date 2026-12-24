@@ -6,10 +6,11 @@ man, old, new, mig, out = sys.argv[1:]
 P = json.load(open(man))['programs']
 sha = lambda f: hashlib.sha256(open(f, 'rb').read()).hexdigest()
 olds = {sha(f): os.path.getsize(f) for f in glob.glob(old + '/*.so')}
+# Core, oracle adapter and FeedRelay in a row: funding has another unit from now on, and a funded crank is refused (104) while only Core is new.
 # BufferTranche first: the new one works with the old insurance module, the old one does not work with the new insurance module.
-ORDER = [('buffer_tranche',) * 2, ('percolator', 'core_percolator'), ('oracle_adapter', 'core_oracle_adapter'), ('oracle_amm_matcher', 'core_oracle_amm_matcher'),
+ORDER = [('buffer_tranche',) * 2, ('percolator', 'core_percolator'), ('oracle_adapter', 'core_oracle_adapter'), ('feed_relay',) * 2, ('oracle_amm_matcher', 'core_oracle_amm_matcher'),
          ('insurance_module', 'core_insurance_module'), ('reward_module', 'core_reward_module'), ('percolator_vault', 'core_percolator_vault'),
-         ('earn_tranche',) * 2, ('launcher',) * 2, ('risk_controller', 'risk_controller_optb'), ('feed_relay',) * 2, ('position_custody',) * 2]
+         ('earn_tranche',) * 2, ('launcher',) * 2, ('risk_controller', 'risk_controller_optb'), ('position_custody',) * 2]
 rows = []
 for name, f in ORDER:
     p = P[name]; os_ = p.get('sha256') or p.get('elfSha256'); nf = os.path.abspath(f'{new}/{f}.so')

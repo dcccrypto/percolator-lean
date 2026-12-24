@@ -1,6 +1,7 @@
 # Devnet track upgrade: what to run
 
 All programs keep their ids. The 10 vault accounts grow from 304 to 320 bytes in place. No other account changes size.
+EarnTranche is NOT in this upgrade. It stays what it is and takes no new money ("Earn" below).
 Do not start before "Ready when" is all true.
 
 ## Ready when
@@ -9,12 +10,21 @@ Do not start before "Ready when" is all true.
 - [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it; its vaults are the ones in `vaults.txt`
 - [ ] proofs are green in CI for the track commit named in RESULT.md
 - [ ] the lite councils named in RESULT.md passed
-- [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to `fd0d63f3` (#587)
+- [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to `007d915d` (#587, and #588 for the new funding unit)
 - [ ] keeper, indexer, SDK and app changes are deployed on devnet, still with `coreRules` = `leg-v1`. They work with the old and the new programs.
-- [ ] the keeper's Earn sweep job (#584, `LEAN_EARN=1`) is on. It protects the tranches from before the upgrade
+- [ ] the app has #4122 (Earn deposits closed on the upgraded programs)
+- [ ] every open market can take its next price step: `python3 mark-floor.py <the snapshot of today>` prints none in the refused band (the new oracle adapter and FeedRelay refuse a step for a mark just below one full step, 104)
+- [ ] the keeper's Earn payout job (#584, `LEAN_EARN=1`) is on. It collects settled withdrawals of the Earn tranches
 
 ## Which program set
-`plan.tsv`: upstream `7c96c4eb` without #342, the set the councils looked at. (The reward module of `d1e5f8ae` is not needed any more: his later commits went back to the bytes we have.)
+`plan.tsv`: upstream `7c96c4eb` without #342 and with our funding fixes (#406, #405, #412), Core source `b59cff02` (`release-src/track-7c96c4eb-412`). The fixes change Core, the oracle adapter and the FeedRelay together: from the moment Core is new until the adapter and the FeedRelay are, cranks with funding are refused (104). They are three rows in a row in the plan for that reason. A market that gets no crank for `maxStaleness` slots can be wound down by anybody: 1,500 slots (10 minutes) on most open markets, 600 (4 minutes) on `DRRvC5`. The whole cutover took 2 minutes in the rehearsal, with all services stopped, so start the pushers again as soon as `verify` is through. Never put the old Core back alone.
+
+## Earn
+Devnet keeps EarnTranche `1798d50e`. Withdrawals run on the new programs as before (115 instructions of real accounts, no difference), new tranches cannot be made (the vault has another size). It is NOT safe there: once a withdrawal batch is ripe anybody can end it at the vault and send its money to an account of the tranche that is not the one Earn pays from. If nobody brings the money over within the tranche's own waiting time (12 to 60 slots here, seconds), the same stranger can close the tickets for nothing. So:
+- the app takes no deposits (#4122) and tells holders to collect at once,
+- the payout job is on; it brings the money over, but it looks every 30 seconds, so a stranger who tries can be faster,
+- the program itself still accepts a deposit into an old tranche from somebody who builds the transaction by hand.
+Best before the cutover: our own test holders withdraw everything. A new Earn waits for the vault change upstream (#388). Test money only; nothing of this is on mainnet.
 
 ## Run
 ```
@@ -32,32 +42,24 @@ SERVICES_STOPPED=yes ./upgrade.sh cutover   # users see errors on vault calls be
 Then switch the services over:
 ```
 M=~/leanmig/svc/lean-devnet/stack-manifest.public.json; cp $M $M.pre-track
-python3 flip-manifest.py $M.pre-track plan.tsv 424a3a0 b235c69 portfolio-v1 $M   # checks every id and old hash first
+python3 flip-manifest.py $M.pre-track plan.tsv b59cff0 b235c69 portfolio-v1 $M   # checks every id and old hash first
 ```
-Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview (if the deployment manifest the app reads has a `coreRules` key, change it in the same step: the app stops when the two differ), start the services again, and watch keeper health for 15 minutes.
-
-Make an Earn tranche that takes deposits. The ones from before the upgrade are closed for deposits (error 1116); their holders can still get out:
-```
-shasum -a 256 new-earn-tranche.mjs   # must be 242547c9733bc97bbbbcff3457cde9ba319ab8fc36ce584296cf769cf1f74222; made from the reviewed new-earn-tranche.mts by bin/bundle-tranche.sh
-CLUSTER=devnet RPC_URL=http://127.0.0.1:8821/pusher MANIFEST=$M node new-earn-tranche.mjs   # needs KEY and 2 USDC of the devnet mint in its account
-```
-Add the `vault` it prints as a new line to `vaults.txt`: the script then treats that vault as ours.
+Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview and leave `NEXT_PUBLIC_LEAN_EARN_RULES` unset, which closes Earn deposits (if the deployment manifest the app reads has a `coreRules` key, change it in the same step: the app stops when the two differ), start the services again, and watch keeper health for 15 minutes.
 
 Tell the follow job what devnet runs now:
 ```
-mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-v11/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
+mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-412/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
 ```
 
 ## Stop and go back
 A stopped step can be run again; it continues. You can also turn round at any point, from a cutover to a rollback or back. Stop a step with Ctrl-C or `kill <pid>`; what it leaves behind sends nothing more once the next step runs. It first finds out what became of the last transaction, which can take up to two minutes. To go back to the old programs:
 
-The Earn tranches made after the upgrade have no batches. Their deposits and waiting tickets survive a rollback; on the old programs an owner can cancel a ticket and gets the shares back. (tested, both classes)
 ```
 ./upgrade.sh rollback-prepare
 SERVICES_STOPPED=yes ./upgrade.sh rollback
 ./upgrade.sh verify-old
 ```
-Then `cp $M.pre-track $M`, app preview back to `leg-v1`, start the services, and move `~/leanmig/follow-toly/deployed` away if you made it. 
+Then `cp $M.pre-track $M`, app preview back to `leg-v1` (this opens Earn deposits again), start the services, and move `~/leanmig/follow-toly/deployed` away if you made it. 
 
 The script never uses an answer from before its own last transaction. When it cannot get a fresh one for 5 minutes it stops and changes nothing more. Run the step again.
 
