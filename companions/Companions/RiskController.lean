@@ -1069,7 +1069,7 @@ decreasing_by
 
 /-- Core Op 11 `Trade` `[dex, buyer's portfolio(W), seller's portfolio(W), buyer(S), seller(S), markets(W)..]`. One of the owners is
     `rcPda` (signs here), the other signed the outer transaction. The markets are `mkt` at place `pos` and the taker's `nOthers` other
-    markets around it; Core refuses a wrong order, a missing and a needless market. Only `mkt` is traded: every other order is zero.
+    markets around it; Core refuses a wrong order and a missing market, and leaves a needless one as it is. Only `mkt` is traded: every other order is zero.
     `only` = the taker may only reduce (then Core itself refuses anything else); `buys` = the taker is the buyer. -/
 @[noinline] def cpiTrade (percProg dex mkt taker takerOwn lp rcPda : AccountView) (buys : Bool) (only : UInt8)
     (qty px : UInt64) (others : AccountView) (nOthers pos : UInt64) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do

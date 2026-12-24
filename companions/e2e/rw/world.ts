@@ -76,12 +76,15 @@ export class World {
     this.put(k, TOKEN_PROGRAM_ID, d); return k;
   }
 
-  /** One transaction as a wallet sends it: compute limit first, legacy format. `payer` signs first. */
+  /** One transaction as a wallet sends it: compute limit first, legacy format. `payer` signs first. A key that an instruction wants as a
+   *  signer but whose owner is not in `signers` is sent as a non-signer: then the program has to refuse it, not the network. */
   send(ixs: TransactionInstruction[], signers: Keypair[] = [], payer = this.payer, dry = false): Sent {
     this.svm.expireBlockhash();
-    const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+    const have = new Map([payer, ...signers].map((k) => [k.publicKey.toBase58(), k])), wants = new Set([payer.publicKey.toBase58()]);
+    const fit = ixs.map((ix) => new TransactionInstruction({ programId: ix.programId, data: ix.data, keys: ix.keys.map((k) => { const b = k.pubkey.toBase58(), s = k.isSigner && have.has(b); if (s) wants.add(b); return { ...k, isSigner: s }; }) }));
+    const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...fit);
     tx.recentBlockhash = this.svm.latestBlockhash(); tx.feePayer = payer.publicKey;
-    const all = new Map([payer, ...signers].map((k) => [k.publicKey.toBase58(), k])); tx.sign(...all.values());
+    tx.sign(...[...have].filter(([b]) => wants.has(b)).map(([, k]) => k));
     const bytes = tx.serialize({ requireAllSignatures: true, verifySignatures: true }).length; // throws above 1232
     const wire = { messageBytes: tx.serializeMessage(), signatures: Object.fromEntries(tx.signatures.map((s) => [s.publicKey.toBase58(), new Uint8Array(s.signature!)])) } as any;
     const r = (dry ? this.svm.simulateTransaction(wire) : this.svm.sendTransaction(wire)) as TransactionMetadata | FailedTransactionMetadata;
@@ -104,7 +107,7 @@ export class World {
   eq(k: PublicKey) { const p = this.P(k); return p.capital + p.totalLockedMm; }
   V() { return { dex: this.dex, mint: this.mint, vault: this.vault }; }
   terms(o: Partial<core.MarketTerms> = {}): core.MarketTerms {
-    return { imBps: 500n, mmBps: 250n, liqFeeBps: 25n, tradeFeeBps: 10n, maxMoveBps: 100n, maxOi: 10_000_000_000_000n, maxStaleness: 9000n, minMm: U, fundingCfg: 0n, maxFrontBps: 0n,
+    return { imBps: 500n, mmBps: 250n, liqFeeBps: 25n, tradeFeeBps: 10n, maxMoveBps: 40n, maxOi: 10_000_000_000_000n, maxStaleness: 9000n, minMm: U, fundingCfg: 0n, maxFrontBps: 0n,
       rewardRecipient: this.admin.publicKey, insuranceAuth: this.admin.publicKey, bufferAuth: this.admin.publicKey, rentTo: this.admin.publicKey, ...o };
   }
   market(o: Partial<core.MarketTerms> = {}, price = PRICE): Mkt {
@@ -115,11 +118,11 @@ export class World {
   /** one oracle update; `funding` is paid by longs (side 0) or shorts (side 1) */
   tickR(m: Mkt, price = this.M(m).markPrice, side: 0 | 1 = 0, funding = 0n) { return this.send([core.updateOracle(this.core, { market: m.key, oracle: this.admin.publicKey, price, side, funding })], [this.admin]); }
   tick(m: Mkt, price?: bigint) { const r = this.tickR(m, price); if (!r.ok) throw new Error(`price ${price}: ${r.code} ${r.err}`); }
-  /** the price walks to `goal` by the largest steps; nobody is settled on the way */
+  /** the price walks to `goal` by the largest steps (every other slot: Core halves the step in consecutive slots); nobody is settled on the way */
   price(m: Mkt, goal: bigint) {
     for (let i = 0; i < 2000; i++) {
       const x = this.M(m); if (x.markPrice === goal) return; const most = (x.markPrice * x.maxMoveBps) / 10_000n, d = goal > x.markPrice ? goal - x.markPrice : x.markPrice - goal, s = d < most ? d : most;
-      if (s === 0n) throw new Error("the price cannot move"); this.wait(1n); this.tick(m, goal > x.markPrice ? x.markPrice + s : x.markPrice - s);
+      if (s === 0n) throw new Error("the price cannot move"); this.wait(2n); this.tick(m, goal > x.markPrice ? x.markPrice + s : x.markPrice - s);
     }
     throw new Error("price: too far");
   }
@@ -168,8 +171,8 @@ export class World {
   /** InitRisk without sending it: `[rent, prepare, prepare, LP account, InitRisk]`. `x` changes single accounts, for refusals. */
   initPool(m: Mkt, o: Partial<rc.Dials> = {}, x: { payer?: Keypair; record?: PublicKey; pda?: PublicKey; lpAuth?: PublicKey } = {}) {
     const payer = x.payer ?? this.admin, cfg = rc.deriveRiskCfg(this.rc, m.key, payer.publicKey)[0], lp = Keypair.generate(), [riskAuth, lpAuth, riskKey] = [0, 0, 0].map(() => Keypair.generate()), [rcPda, bump] = rc.deriveRcPda(this.rc, cfg);
-    const ixs = [...rc.prepareCfgIxs(this.rc, { market: m.key, creator: payer.publicKey, payer: this.payer.publicKey, lamports: this.rent(rc.RC_CFG_SIZE) }),
-      core.createProgramAccount({ payer: this.payer.publicKey, account: lp.publicKey, programId: this.core, space: core.PORTFOLIO_SIZE, lamports: this.rent(core.PORTFOLIO_SIZE) }),
+    const ixs = [...rc.prepareCfgIxs(this.rc, { market: m.key, creator: payer.publicKey, payer: (x.payer ?? this.payer).publicKey, lamports: this.rent(rc.RC_CFG_SIZE) }),
+      core.createProgramAccount({ payer: (x.payer ?? this.payer).publicKey, account: lp.publicKey, programId: this.core, space: core.PORTFOLIO_SIZE, lamports: this.rent(core.PORTFOLIO_SIZE) }),
       rc.initRisk(this.rc, { cfg, payer: payer.publicKey, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda: x.pda ?? rcPda, bump,
         dials: this.dials({ riskAuth: riskAuth.publicKey, lpAuth: x.lpAuth ?? lpAuth.publicKey, riskKey: riskKey.publicKey }, o), launcherRecord: x.record })];
     const pool: Pool = { program: this.rc, cfg, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda, bump, riskAuth, lpAuth, riskKey, lpTok: this.tokenAccount(lpAuth.publicKey) };

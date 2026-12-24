@@ -23,8 +23,8 @@ await section("TAKER", () => {
   const before = [w.data(p.cfg), w.data(p.lpPortfolio), w.data(m.key)], same = (id: string) => check(id, before.every((b, i) => b.equals(w.data([p.cfg, p.lpPortfolio, m.key][i]))));
   const r = w.send([...g.ixs, made, w.depositIx(g.key, kp, tok, 500n * U), trade], [g.kp, kp], kp); check("G4.core-makes-no-portfolio-on-a-ghost", !r.ok, r.err.slice(0, 120)); check("G4b.our-program-was-not-reached", !r.perProgram.some((x) => x.program === w.rc.toBase58())); same("G4c.nothing-moved"); equal("G4d.tokens", w.tokens(tok), 1000n * U);
   refused("G5.trade-with-a-ghost", w.send([...g.ixs, trade], [g.kp, kp], kp), R); same("G5b.nothing-moved"); refused("G6.record-for-a-ghost", w.send([...g.ixs, rec], [g.kp, kp], kp), R); check("G6b.no-record", !w.has(rc.deriveTakerRec(w.rc, p.cfg, g.key)[0]));
-  lands("G7.control-funded-trade", w.send([...g.ixs, g.fund, made, w.depositIx(g.key, kp, tok, 500n * U), trade], [g.kp, kp], kp)); w.portfolios.push(g.key); check("G7b.record", w.has(rc.deriveTakerRec(w.rc, p.cfg, g.key)[0]));
-  { const h = ghost(w, w.core, core.PORTFOLIO_SIZE); lands("G8.control-funded-record", w.send([...h.ixs, h.fund, core.initPortfolio(w.core, { dex: w.dex, portfolio: h.key, owner: kp.publicKey }), rc.initRec(w.rc, { cfg: p.cfg, payer: kp.publicKey, takerPortfolio: h.key })], [h.kp, kp], kp)); w.portfolios.push(h.key); }
+  lands("G7.control-funded-trade", w.send([...g.ixs, g.fund, made, w.depositIx(g.key, kp, tok, 500n * U), trade], [g.kp, kp, w.payer], kp)); w.portfolios.push(g.key); check("G7b.record", w.has(rc.deriveTakerRec(w.rc, p.cfg, g.key)[0]));
+  { const h = ghost(w, w.core, core.PORTFOLIO_SIZE); lands("G8.control-funded-record", w.send([...h.ixs, h.fund, core.initPortfolio(w.core, { dex: w.dex, portfolio: h.key, owner: kp.publicKey }), rc.initRec(w.rc, { cfg: p.cfg, payer: kp.publicKey, takerPortfolio: h.key })], [h.kp, kp, w.payer], kp)); w.portfolios.push(h.key); }
   books("GHOST", w);
 });
 report();

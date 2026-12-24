@@ -3,4 +3,8 @@
 D=$(cd "$(dirname "$0")" && pwd); C=$(cd "$D/../.." && pwd); cd "$C" || exit 2
 export RISK_SO=${RISK_SO:-$C/build/risk_controller.so}
 [ -f "$CORE_SO" ] || { echo "CORE_SO: no Core ELF at '$CORE_SO'"; exit 2; }
-R=0; for s in "$@"; do node_modules/.bin/tsx e2e/rw/$s.ts || R=1; done; exit $R
+# The client files are CommonJS by the shared package.json and the suites are ES modules, so each suite is bundled into one module first.
+R=0; for s in "$@"; do
+  o=e2e/rw/.$s.$$.mjs; node_modules/.bin/esbuild e2e/rw/$s.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=$o || { R=1; continue; }
+  node $o || R=1; rm -f $o
+done; exit $R

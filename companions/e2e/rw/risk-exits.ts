@@ -71,7 +71,8 @@ await section("WD", async () => { // wind-down and stale prices
   { const r = await clientExit(w, p, b); check("ST1.steps", r.steps === "windDown+refresh+clear+syncRec" || r.steps === "trade", r.steps); }
   void c; equal("ST2.status", w.M(m).status, 1);
   { const r = await clientExit(w, p, a); check("WD1.steps", r.steps === "refresh+clear+syncRec", r.steps); lands("WD1.alice-leaves", r); flat("WD1", p, m, a); flat("WD0.bob", p, m, b); }
-  { const r = go(w, p, m, x, false, 5n * U); check("WD2.handoff-refused", !r.ok, `${r.code}`); }
+  // Core lets positions close and change hands in a wind-down; the pool takes an uncovered close only while that shrinks its own exposure
+  { const before = w.units(p.lpPortfolio, m); lands("WD2.uncovered-close-that-shrinks-the-pool", go(w, p, m, x, false, 5n * U)); const after = w.units(p.lpPortfolio, m), abs = (v: bigint) => (v < 0n ? -v : v); check("WD2b.shrank", abs(after) < abs(before), `${before} -> ${after}`); refused("WD2c.uncovered-close-that-grows-it", go(w, p, m, y, true, 5n * U), E.lpCapacity); }
   lands("WD3.lp-clears", w.send([w.refreshIx(p.lpPortfolio), ...(w.leg(p.lpPortfolio, m) ? [core.clearDeadLeg(w.core, { market: m.key, portfolio: p.lpPortfolio })] : [])])); lands("WD4.lp-withdraws-in-winddown", lpWithdraw(w, p, 5000n * U));
   { const m2 = w.market({ maxStaleness: 40n }), p2 = w.pool(m2, 10_000n * U, D), h = user(1000n * U); lands("ST3.open", go(w, p2, m2, h, true, 10n * U)); w.wait(60n); refused("ST4.no-open-on-a-stale-price", go(w, p2, m2, h, true, U), 106 as number);
     const r = await clientExit(w, p2, h); equal("ST5.steps", r.steps, "trade"); lands("ST5.stale-close-against-the-pool", r); flat("ST5", p2, m2, h); equal("ST5b.still-active", w.M(m2).status, 0); }
@@ -81,7 +82,7 @@ await section("WD", async () => { // wind-down and stale prices
 });
 
 await section("LQ", () => { // takeover of a covered holder: the rest stays covered, a stale record is conservative
-  const m = w.market(), p = w.pool(m, 100_000n * U, D), c = user(105n * U), d = user(300n * U), t = user(50_000n * U);
+  const m = w.market(), p = w.pool(m, 100_000n * U, D), c = user(107n * U), d = user(300n * U), t = user(50_000n * U);
   lands("LQ0.carol", go(w, p, m, c, true, 20n * U)); lands("LQ0.dave", go(w, p, m, d, true, 10n * U)); w.price(m, 97n * U);
   const over = (u: User, q: bigint) => { const ms = core.passedMarkets([w.P(u.pfl), w.P(t.pfl)], [{ market: m.key, marketId: m.id }]).map((k) => k.market); return w.send([w.refreshIx(u.pfl), core.takeover(w.core, { dex: w.dex, loserPortfolio: u.pfl, takerPortfolio: t.pfl, taker: t.key, markets: ms, market: m.key, contracts: q })], [t.kp]); };
   lands("LQ1.takeover-of-a-part", over(c, 3n * U)); const left = w.units(c.pfl, m); check("LQ1b.record-above-units", left > 0n && left < 20n * U && w.rec(p, c)!.mag === 20n * U, `units ${fx(left)}`);
@@ -96,8 +97,8 @@ function window(id: string, long: boolean, movePct: bigint, o: { fund?: boolean;
   let step = 64n * U, got = 0n; while (step >= U / 16n) { if (go(w, p, m, out, !long, step).ok) got += step; else step /= 2n; }
   const s = state(w, p, m); check(`${id}.at-the-lock`, got > 0n && s.lp.ok && go(w, p, m, out, !long, U).code === E.lpLock, `outsider ${fx(got)}, LP ${fx(s.lp.eff)}, needs ${s.lp.req} of ${s.lp.eq}`);
   const dir = long ? -1n : 1n, x0 = w.M(m), k0 = long ? x0.kLong : x0.kShort, goalK = (100n * U * movePct * 10_000n) / 1000n;
-  for (let i = 0; i < 4000; i++) { const x = w.M(m), k = long ? x.kLong : x.kShort; if (k0 - k >= goalK) break; w.wait(o.fund ? 1500n : 1n); const st = x.markPrice / (o.fund ? 500n : 100n);
-    const r = w.tickR(m, x.markPrice + dir * st, long ? 0 : 1, o.fund ? st * 10_000n : 0n); if (!r.ok) throw new Error(`${id}: price ${r.code} ${r.err}`); }
+  for (let i = 0; i < 4000; i++) { const x = w.M(m), k = long ? x.kLong : x.kShort; if (k0 - k >= goalK) break; w.wait(o.fund ? 1500n : 2n); const st = (x.markPrice * x.maxMoveBps) / (o.fund ? 50_000n : 10_000n);
+    const r = w.tickR(m, x.markPrice + dir * st, o.fund && !long ? 1 : 0, o.fund ? st * 10_000n : 0n); if (!r.ok) throw new Error(`${id}: price ${r.code} ${r.err}`); }
   return { m, p, al, bo, out, moved: k0 - (long ? w.M(m).kLong : w.M(m).kShort) };
 }
 await section("WIN", async () => {

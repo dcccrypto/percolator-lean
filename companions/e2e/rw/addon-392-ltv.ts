@@ -17,7 +17,7 @@ await section("VAULT", () => {
   // these three must also be the ones the RC names, so a ghost cannot pass in any case; the row only says "refused"
   for (const [id, i, owner, size] of [["market", 4, w.core, core.MARKET_SIZE], ["lp", 5, w.core, core.PORTFOLIO_SIZE], ["rc-cfg", 7, w.rc, rc.RC_CFG_SIZE]] as const) { const g = ghost(w, owner, size), r = go([...g.ixs, ...swap(i, g.key)], [g.kp]); check(`H5.ghost-${id}`, !r.ok, r.err.slice(0, 90)); }
   lands("H6.control", L.init(t)); lands("H7.junior", L.junior(t.v, 1000n * U));
-  { const h = Keypair.generate(), g = ghost(w, L.ltv, ltv.SHARE_SIZE, h), dep = L.seniorIxs(t.v, 100n * U, undefined, undefined, h).ixs[1]; refused("H8.ghost-receipt", w.send([...g.ixs, dep], [C, h], C), R); check("H8b", !w.has(h.publicKey) && L.C(t.v).shares === 0n); lands("H9.control-funded-receipt", w.send([...g.ixs, g.fund, dep], [C, h], C)); }
+  { const h = Keypair.generate(), g = ghost(w, L.ltv, ltv.SHARE_SIZE, h), dep = L.seniorIxs(t.v, 100n * U, undefined, undefined, h).ixs[1]; refused("H8.ghost-receipt", w.send([...g.ixs, dep], [C, h], C), R); check("H8b", !w.has(h.publicKey) && L.C(t.v).shares === 0n); lands("H9.control-funded-receipt", w.send([...g.ixs, g.fund, dep], [C, h, w.payer], C)); }
   books("GHOST", w);
 });
 report();

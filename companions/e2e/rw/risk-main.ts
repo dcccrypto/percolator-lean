@@ -20,8 +20,8 @@ await section("I0", () => {
   bad("pad-below-20pct", { padBps: 1999n }); bad("pad-above-max", { padBps: 5001n }); bad("lp-auth-zero", { lpAuth: SystemProgram.programId });
   bad("spread-below-two-fees", { spreadBps: 19n }); bad("lambda-not-tied-to-im", { lambdaBps: 100_001n });
   const m5 = w.market({ ...T, imBps: 2000n, mmBps: 1000n }); { const t = w.initPool(m5, { ...D, lambdaBps: 100_000n, lLaunch: 200n, lev: [300n, 400n, 500n] }); refused("TL1.init-lambda-tied-to-im", w.send(t.ixs, t.signers), E.badParams); }
-  { const t = w.initPool(m, D); t.ixs[4].keys[5].isSigner = false; refused("I0.lp-must-sign", w.send(t.ixs, t.signers), "PrivilegeEscalation"); }
-  { const t = w.initPool(m, D); refused("I0.stranger", w.send((() => { const s = w.initPool(m, D, { payer: Keypair.generate() }); t.signers = s.signers; return s.ixs; })(), t.signers), E.notAuthority); }
+  { const t = w.initPool(m, D); w.must([t.ixs[3]], [t.signers[0]]); t.ixs[4].keys[5].isSigner = false; const r = w.send([...t.ixs.slice(0, 3), t.ixs[4]], [t.signers[1]]); check("I0.lp-must-sign", !r.ok && !w.has(t.pool.cfg), r.ok ? "LANDED" : `refused ${r.code ?? r.err.slice(0, 80)}`); } // the account stands already, somebody else binds it
+  { const t = w.initPool(m, D); refused("I0.stranger", w.send((() => { const k = Keypair.generate(); w.sol(k.publicKey); const s = w.initPool(m, D, { payer: k }); t.signers = s.signers; return s.ixs; })(), t.signers), E.notAuthority); }
   const p = w.pool(m, 0n, D), c = w.cfg(p), f = w.P(p.lpPortfolio);
   check("I1.init-birth", f.owner.equals(p.rcPda) && c.lpPortfolio.equals(p.lpPortfolio) && c.market.equals(m.key) && c.lTier === 2000n && c.ceilX100 === 200n && c.padBps === rc.PAD_DEFAULT && c.version === rc.RC_CFG_VERSION && c.bufferSeen === 0n && c.marketId === m.id);
   refused("I1.no-second-init", (() => { const t = w.initPool(m, D); return w.send(t.ixs, t.signers); })(), "AlreadyInitialized");
@@ -68,7 +68,8 @@ await section("MAIN", () => {
   { const eve = user(1000n * U); refused("S1.lp-only-through-rc", w.send([core.trade(w.core, { dex: w.dex, buyerPortfolio: eve.pfl, sellerPortfolio: p.lpPortfolio, buyer: eve.key, seller: w.admin.publicKey, orders: [{ market: m.key, qty: U }] })], [eve.kp, w.admin]), "IllegalOwner"); }
   refused("P1.raise-pad-without-lp", sd([300n, 300n, 300n], p.riskAuth, 5000n), E.lpLock);
   lands("P2.raise-pad-covered", sd([300n, 300n, 300n], p.riskAuth, 2100n, true)); refused("P3.lower-pad-while-records-open", sd([300n, 300n, 300n], p.riskAuth, 2000n), E.recordsOpen);
-  refused("P4.raise-pad-uncovered", (() => { const big = w.cfg(p); void big; return sd([300n, 300n, 300n], p.riskAuth, 5000n, true); })(), E.lpLock);
+  { const m4 = w.market(T), p4 = w.pool(m4, 1000n * U, { ...D, lambdaBps: 100_000n }), t4 = user(5000n * U), pad = (padBps: bigint) => w.send([rc.setDials(w.rc, { cfg: p4.cfg, riskAuth: p4.riskAuth.publicKey, market: m4.key, lambdaBps: 100_000n, kinkBps: 5000n, utilMaxBps: 200n, thr: [5000n * U, 20_000n * U, 100_000n * U], lev: [300n, 300n, 300n], padBps, lpPortfolio: p4.lpPortfolio })], [p4.riskAuth]);
+    lands("P4.open-2.5x-of-the-LP", go(w, p4, m4, t4, true, 25n * U)); refused("P4.raise-pad-uncovered", pad(5000n), E.lpLock); lands("P4.raise-pad-that-is-covered", pad(2500n)); }
   s = st(); check("I2.capacity-invariant", s.lp.eff <= s.N && s.uL <= s.N && s.uS <= s.N && s.W <= s.N, `LP ${fx(s.lp.eff)}, W ${fx(s.W)}, N ${fx(s.N)}`);
   const sm = sumsMatch(w, p, mine); check("I3.rc-aggregates-match-records", sm === null, sm ?? "");
   for (const u of mine) if (w.leg(u.pfl, m)) lands(`Z.close-all`, closeAll(w, p, m, u)); lands("Z.lp-takes-out", lpWithdraw(w, p, 1000n * U)); books("MAIN", w);
@@ -94,10 +95,10 @@ await section("X", () => {
 });
 
 await section("LOW", () => { // tiny price, huge capacity: no overflow, and the price stays inside Core's band
-  const m = w.market({ ...T, maxMoveBps: 100n }, 270n), p = w.pool(m, 200_000n * U, { ...D, lambdaBps: 100_000n }), s = state(w, p, m), a = user(100n * U), b = user(100n * U), c = user(100n * U), q = 1_000_000n * U;
+  const m = w.market(T, 270n), p = w.pool(m, 200_000n * U, { ...D, lambdaBps: 100_000n }), s = state(w, p, m), a = user(100n * U), b = user(100n * U), c = user(100n * U), q = 1_000_000n * U;
   check("Z0.pre", s.N * 5000n > 1n << 64n); lands("Z1.p2p-open-low-mark", w.p2p(m, a, b, q)); lands("Z3.open-at-low-mark-lands", go(w, p, m, c, true, q / 10n)); lands("Z2.handoff-at-low-mark-lands", go(w, p, m, a, false, q / 10n));
   refused("Z2b.handoff-growing-W-refused", go(w, p, m, b, true, q), E.lpCapacity); lands("Z5.close-at-low-mark-lands", go(w, p, m, c, false, q / 10n)); check("Z4.lp-within-N", state(w, p, m).lp.eff <= state(w, p, m).N);
-  const m27 = w.market({ ...T, maxMoveBps: 400n, mmBps: 100n }, 27n), p27 = w.pool(m27, 10_000n * U, { ...D, utilMaxBps: 100n }), t1 = user(1000n * U), t2 = user(1000n * U);
+  const m27 = w.market({ ...T, mmBps: 128n }, 27n), p27 = w.pool(m27, 10_000n * U, { ...D, utilMaxBps: 100n }), t1 = user(1000n * U), t2 = user(1000n * U);
   lands("LM1.open-long-at-mark-27", go(w, p27, m27, t1, true, 1000n * U)); lands("LM2.open-short-at-mark-27", go(w, p27, m27, t2, false, 1000n * U));
   const mb = w.market(T), pb = w.pool(mb, 2_000_000_000_000n * U, { ...D, lambdaBps: 100_000n }), t = user(1000n * U); lands("NC1.fill-with-huge-capital", go(w, pb, mb, t, true, U)); books("LOW", w);
 });
@@ -119,10 +120,11 @@ await section("RC", () => { // records
 });
 
 await section("STRESS", () => { // the leverage ratchet's bad-debt signal, now the market's buffer
-  const m = w.market({ ...T, maxMoveBps: 200n }), p = w.pool(m, 200_000n * U, D); w.fundPot(m, "buffer", 1000n * U); climb(p); const c0 = w.cfg(p); check("ST0.top-tier", c0.ceilX100 === 2000n && c0.bufferSeen === 1000n * U, `ceiling ${c0.ceilX100}, buffer seen ${c0.bufferSeen}`);
+  const m = w.market(T), p = w.pool(m, 200_000n * U, D); w.fundPot(m, "buffer", 1000n * U); climb(p); const c0 = w.cfg(p); check("ST0.top-tier", c0.ceilX100 === 2000n && c0.bufferSeen === 1000n * U, `ceiling ${c0.ceilX100}, buffer seen ${c0.bufferSeen}`);
   const a = user(560n * U), b = user(100_000n * U); w.must([]); lands("ST1.p2p-at-20x", w.p2p(m, a, b, 100n * U)); w.price(m, 94n * U); w.refresh(b.pfl);
   lands("ST2.core-closes-the-broke-one", w.liquidate(a.pfl)); const fell = 1000n * U - w.M(m).buffer; check("ST3.buffer-paid", fell > 0n && w.M(m).status === 0, `buffer fell by ${fell}`);
   w.wait(1n); lands("ST4.crank", crank(w, p)); const c1 = w.cfg(p); check("ST5.target-falls-at-once", c1.lastTarget < c0.lastTarget && c1.ceilX100 === c1.lastTarget && c1.badDebtSlot > 0n, `target ${c0.lastTarget} -> ${c1.lastTarget}`);
-  climb(p); check("ST6.recovers", w.cfg(p).ceilX100 > c1.ceilX100, `ceiling ${w.cfg(p).ceilX100} (a cut side keeps stress at 2)`); books("STRESS", w);
+  climb(p); equal("ST6.a-cut-side-keeps-the-ceiling-down", w.cfg(p).ceilX100, c1.ceilX100); lands("ST7.the-worthless-short-is-cleared", w.send([w.refreshIx(b.pfl), core.clearDeadLeg(w.core, { market: m.key, portfolio: b.pfl })]));
+  climb(p); equal("ST8.recovers", w.cfg(p).ceilX100, 2000n); books("STRESS", w);
 });
 report();
