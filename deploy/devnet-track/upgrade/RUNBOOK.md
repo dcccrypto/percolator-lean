@@ -11,9 +11,9 @@ Do not start before "Ready when" is all true.
 - [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it with the ELFs of the plan; its vaults are the ones in `vaults.txt`
 - [ ] proofs are green in CI for the track commit named in RESULT.md
 - [ ] the lite councils named in RESULT.md passed
-- [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to the merge of percolator-indexer#589 (it reads the relay's new funding unit from the slot in the manifest)
+- [ ] indexer: the service runs `1b8283aa` or later (#587 to #589; it reads the relay's new funding unit from the slot in the manifest). The live devnet service keeps its own SQLite file and needs no migration. Only a deployment on Postgres needs `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` first (two more event kinds, safe to run twice)
 - [ ] keeper, indexer, SDK and app changes are deployed on devnet, still with `coreRules` = `leg-v1`. They work with the old and the new programs.
-- [ ] the app has #4122 (Earn deposits closed on the upgraded programs)
+- [ ] the app has #4122 (Earn deposits closed on the upgraded programs) and #4123 (funding figures in the new unit)
 - [ ] every open market can take its next price step: `python3 mark-floor.py <the snapshot of today>` prints none in the refused band (the new oracle adapter and FeedRelay refuse a step for a mark just below one full step, 104). It also lists markets with funding and a side that a bankruptcy has reduced: crank those every 30 slots or more, not every slot, or the payer pays more than the cap
 - [ ] the FeedRelay state test (`relay_upgrade_rollback`: relay accounts of the old program used by the new one, back, and forward again) passed on the relay of the plan
 - [ ] our own test holders have withdrawn from the Earn tranches and collected. Take the list of who still holds tickets, and in which tranche, just before the cutover and put it in RESULT.md; empty is a valid list ("Earn" below)
