@@ -3,7 +3,10 @@
  * ltv-selfattack*-e2e.ts and e2e/v8/ltv-rcv8{,-close,-edge}-e2e.ts (row families named at each section). Gone with their subject: the exit
  * lane, the RC's extra accounts, vaults written by older programs.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { Keypair, SystemProgram } from "@solana/web3.js";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { World, U, check, equal, lands, refused, report, type Sent } from "./world.js";
 import { E, fx, go, closeAll, sync, sumsMatch, books, section, core, rc } from "./risk-kit.js";
 import { Ltv, LE, ltv, type VaultOpt, type Vault } from "./ltv-kit.js";
@@ -23,6 +26,7 @@ await section("PINS", () => { // P2-P4, O1, O2, S0-S5, V1, V2, D1, K7-K9, RL1, R
   { const t = L.prepare(); refused("PI2.market-priced-by-a-key", w.send(t.ixs, [t.v.creator], t.v.creator), LE.badOracle); }
   bad("PI3.foreign-dial-authority", LE.badDialAuth, { dials: { riskAuth: other } }); bad("PI4.allow-outside", LE.noExitLane, { allowOutside: true });
   bad("PI5.cooldown-short", LE.badParams, { cooldown: 149n }); bad("PI5.floor-low", LE.badParams, { floorBps: 999n }); bad("PI5.floor-high", LE.badParams, { floorBps: 10_001n }); bad("PI5.min-junior-0", LE.badParams, { minJunior: 0n });
+  bad("PI12.rc-pays-somebody-else", LE.bindMismatch, { lpAuth: other });
   for (const ver of [6, 8]) { const t = L.prepare(), d = w.data(t.v.p.cfg); d[7] = ver; w.put(t.v.p.cfg, w.rc, d); refused(`PI6.rc-version-${ver}`, L.init(t), LE.rcVersion); }
   { const t = L.prepare(); w.put(t.v.p.cfg, w.rc, w.data(t.v.p.cfg).subarray(0, 448)); no("PI6.rc-cfg-short", L.init(t)); }
   // every account swapped for one of another vault
@@ -97,8 +101,16 @@ await section("SUB", () => { // every account of the two ways out replaced; the 
   const v = L.vault({ dials: D }, 5000n * U), z = L.vault({ dials: D }, 5000n * U); lands("SB0", L.senior(v, 1000n * U)); lands("SB0b", L.senior(z, 1000n * U)); lands("SB0c", L.request(v, 10n * U)); lands("SB0d", L.request(z, 10n * U)); w.wait(150n);
   const S = [v.creator, z.creator], tail = ["ltvPda", "rcProgram", "rcCfg", "rcPda", "core", "dex", "lp", "dest", "mint", "vault", "tokenProgram", "market"], subs = [z.pda, w.core, z.p.cfg, z.p.rcPda, w.rc, z.m.key, z.p.lpPortfolio, z.tok, z.m.key, z.tok, w.rc, z.m.key];
   for (let i = 0; i < 12; i++) { const a = L.outIx(v, U), b = L.execIx(v); a.keys[2 + i].pubkey = subs[i]; b.keys[3 + i].pubkey = subs[i]; no(`SB1.junior-${tail[i]}`, w.send([a], S, S[0])); no(`SB2.senior-${tail[i]}`, w.send([b], S, S[0])); }
+  { // a program of the caller's choice in the RC's place would get the vault's signature; noop.so takes any call
+    const fake = Keypair.generate().publicKey; w.svm.addProgram(fake.toBase58() as any, fs.readFileSync(path.join(path.dirname(process.env.CORE_SO!), "noop.so")));
+    const a = L.outIx(v, U); a.keys[3].pubkey = fake; refused("SB1.fake-rc-junior", w.send([a], S, S[0]), LE.progMismatch); const b = L.execIx(v); b.keys[4].pubkey = fake; refused("SB1.fake-rc-senior", w.send([b], S, S[0]), LE.progMismatch); }
+  { // another mint with a matching token account: the vault itself must refuse, before Core does
+    const other = Keypair.generate().publicKey; w.put(other, TOKEN_PROGRAM_ID, w.data(w.mint)); const a = L.outIx(v, U); a.keys[9].pubkey = w.tokenAccount(v.creator.publicKey, 0n, other); a.keys[10].pubkey = other; refused("SB1b.another-mint", w.send([a], S, S[0]), LE.bindMismatch); }
   { const a = L.outIx(v, U); a.keys[0].pubkey = z.cfg; no("SB3.junior-cfg", w.send([a], S, S[0])); a.keys[0].pubkey = v.cfg; a.keys[1].pubkey = z.creator.publicKey; refused("SB3.junior-owner", w.send([a], S, S[0]), LE.badToken); a.keys[7 + 2].pubkey = z.tok; refused("SB3.junior-owner-own-token", w.send([a], S, S[0]), LE.unauthorized); }
   { const b = L.execIx(v); b.keys[1].pubkey = z.holder.publicKey; no("SB4.holder-of-another-vault", w.send([b], S, S[0])); const c = L.execIx(v); c.keys[2].pubkey = z.creator.publicKey; no("SB4.owner", w.send([c], S, S[0])); }
+  { // a stranger's own signature and token account, on the vault's receipt and then on his own receipt of another vault
+    const b = L.execIx(v); b.keys[2].pubkey = z.creator.publicKey; b.keys[10].pubkey = z.tok; refused("SB4b.stranger-redeems-the-creators-receipt", w.send([b], S, z.creator), LE.unauthorized);
+    const c = L.execIx(v); c.keys[1].pubkey = z.holder.publicKey; c.keys[2].pubkey = z.creator.publicKey; c.keys[10].pubkey = z.tok; refused("SB4c.receipt-of-another-vault", w.send([c], S, z.creator), LE.bindMismatch); }
   { const a = L.outIx(v, U); a.keys.push({ pubkey: z.cfg, isSigner: false, isWritable: false }); no("SB5.extra-account", w.send([a], S, S[0])); const u = L.outIx(v, U); u.keys[1].isSigner = false; refused("SB6.unsigned", w.send([u], [], z.creator), "MissingRequiredSignature"); }
   refused("SB7.straight-through-the-rc", w.send([rc.lpWithdraw(w.rc, { ...v.p, lpAuth: v.creator.publicKey, destTok: v.tok, mint: w.mint, vault: w.vault, tokenProgram: L.acc(v).tokenProgram, amount: U })], [v.creator], v.creator), E.unauthorized);
   { const a = L.seniorIxs(v, U), d = a.ixs[0]; d.keys[1].pubkey = z.holder.publicKey; no("SB8.deposit-into-another-receipt", w.send([d], S, S[0])); const e = L.seniorIxs(v, U).ixs[0]; e.keys[6].pubkey = z.p.lpPortfolio; no("SB9.deposit-into-another-lp", w.send([e], S, S[0])); const f = L.seniorIxs(v, U).ixs[0]; f.keys[10].pubkey = z.m.key; no("SB10.deposit-other-market", w.send([f], S, S[0])); }

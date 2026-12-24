@@ -13,7 +13,7 @@ export const LE = ltv.LERR;
 export { ltv };
 export interface Vault { m: Mkt; p: Pool; cfg: PublicKey; pda: PublicKey; bump: number; creator: Keypair; tok: PublicKey; relayCfg: PublicKey; holder: Keypair }
 export type RelayOpt = Partial<{ version: number; type: number; mode: number; market: PublicKey; marketId: bigint; core: PublicKey; alpha: bigint; owner: PublicKey; guardian: PublicKey; age: bigint; conf: bigint; prog: PublicKey; size: number; magic: number; lamports: number }>;
-export type VaultOpt = { terms?: Partial<core.MarketTerms>; dials?: Partial<rc.Dials>; relay?: RelayOpt; cooldown?: bigint; floorBps?: bigint; minJunior?: bigint; allowOutside?: boolean };
+export type VaultOpt = { terms?: Partial<core.MarketTerms>; dials?: Partial<rc.Dials>; relay?: RelayOpt; cooldown?: bigint; floorBps?: bigint; minJunior?: bigint; allowOutside?: boolean; lpAuth?: PublicKey };
 
 export class Ltv {
   ltv = Keypair.generate().publicKey; relay = Keypair.generate().publicKey; dial = Keypair.generate(); guardian = Keypair.generate().publicKey; pyth = Keypair.generate().publicKey; root!: PublicKey;
@@ -38,7 +38,7 @@ export class Ltv {
   prepare(o: VaultOpt = {}) {
     const w = this.w, creator = Keypair.generate(); w.sol(creator.publicKey);
     const m = w.market({ rewardRecipient: creator.publicKey, ...o.terms }), rcfg = rc.deriveRiskCfg(w.rc, m.key, creator.publicKey)[0], cfg = ltv.deriveLtvCfg(this.ltv, rcfg, creator.publicKey)[0], [pda, bump] = ltv.deriveLtvPda(this.ltv, cfg);
-    const t = w.initPool(m, { riskAuth: this.dial.publicKey, ...o.dials }, { payer: creator, lpAuth: pda }); w.must(t.ixs, t.signers); w.portfolios.push(t.pool.lpPortfolio);
+    const t = w.initPool(m, { riskAuth: this.dial.publicKey, ...o.dials }, { payer: creator, lpAuth: o.lpAuth ?? pda }); w.must(t.ixs, t.signers); w.portfolios.push(t.pool.lpPortfolio);
     const { k: relayCfg, pda: auth } = this.relayCfg(m, o.relay);
     const v: Vault = { m, p: { ...t.pool, riskAuth: this.dial }, cfg, pda, bump, creator, tok: w.tokenAccount(creator.publicKey, 1_000_000n * U), relayCfg, holder: Keypair.generate() };
     return { v, auth, ixs: this.initIxs(v, o) };
