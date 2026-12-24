@@ -79,11 +79,13 @@ for f in FILES + [SPEC]:
             if re.search(pat, line): errs.append(f"{f}:{i}: stale Core cite ({name})")
 core = next((c for c in [os.environ.get("CORE_DIR"), os.path.join(ROOT, "..", "src", "percolator-lean-a653dcf"), os.path.expanduser("~/leanmig/src/percolator-lean-a653dcf")] if c and os.path.isdir(c)), os.path.join(ROOT, "..", "src", "percolator-lean-a653dcf"))
 core_note = "Core cites not checked (no Core source at " + core + ")"
-if os.path.isdir(core):
+if os.environ.get("DEVNET_TRACK"):   # the docs cite the release Core by line; the devnet track pins another Core, where these lines are elsewhere
+    core_note = f"{len(CORE_CITES)} Core cites name the release Core a653dcf and are not checked against the devnet track's Core"
+elif os.path.isdir(core):
     core_note = f"{len(CORE_CITES)} Core cites checked against {os.path.basename(os.path.abspath(core))}"
     for cf, ln, want in CORE_CITES:
         try: got = open(os.path.join(core, cf), encoding="utf-8").read().split("\n")[ln - 1]
-        except OSError: got = ""
+        except (OSError, IndexError): got = ""
         if want not in got: errs.append(f"Core cite {cf}:{ln} does not contain '{want}' (got: {got.strip()[:60]})")
 for e in errs: print("FAIL:", e)
 print(f"single source: {len(FILES)} files scanned outside the spec; {ptrs} pointers resolve against {len(names)} spec section names; phrase hits outside the spec: " + ", ".join(f"{k} {v}" for k, v in counts.items()) + f"; {core_note}; {len(errs)} failures")
