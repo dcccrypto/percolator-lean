@@ -46,18 +46,17 @@ structure Moved where
 /-- Nobody holds anything. -/
 @[inline] def Seen.empty (s : Seen) : Bool := s.oiLong == 0 && s.oiShort == 0 && s.rawLong == 0 && s.rawShort == 0
 
-/-- With positions the price moves at most by the budget, and the funding takes from what is left of it. `funding` is in
-    index units (`K_SCALE` per price unit), so that a crank in every slot does not round it down to nothing. -/
+/-- With positions the price moves at most by the budget, and the funding takes from what is left of it. -/
 @[inline] def withinBudget (s : Seen) (now diff : UInt64) : Query.Scalar Unit :=
   condScalar s.empty (Scalar.require (s.side == 0 && s.funding == 0) PErr.oracleClamp) do
     let step := if now == s.last + 1 && s.maxMove > 1 then s.maxMove >>> 1 else s.maxMove
     let budget ← Scalar.mulDiv s.old step BPS_DEN
     Scalar.require (diff <= budget) PErr.oracleClamp
     condScalar (s.cfg == 0) (Scalar.require (s.side == 0 && s.funding == 0) PErr.oracleClamp) do
-      let left ← checkedMul (budget - diff) K_SCALE Err.arithmeticOverflow
+      let left := budget - diff
       let dt := now - s.last
       let counted := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
-      let cap ← Scalar.mulDiv s.old (((s.cfg >>> 32) &&& 0xFFFF) * 100 * counted) FUND_DEN_K
+      let cap ← Scalar.mulDiv s.old (((s.cfg >>> 32) &&& 0xFFFF) * 100 * counted) (POS_SCALE * SLOTS_PER_8H)
       Scalar.require (s.side <= 1 && s.funding <= (if cap < left then cap else left)) PErr.oracleClamp
 
 /-- The index of a side that wins: rounded down, and never more than one full step per unit. -/
@@ -68,7 +67,7 @@ structure Moved where
 @[inline] def down (step oi raw : UInt64) : Query.Scalar UInt64 :=
   condScalar (raw == 0) (Scalar.pure step) (mulDivCeil oi step raw)
 
-/-- Op 4. `step` is what a long position of one coin wins, in index units: the price change, and the funding. -/
+/-- Op 4. `gain` is what a long position of one coin wins: the price change, and the funding. -/
 @[inline] def move (s : Seen) (now : UInt64) : Query.Scalar Moved := do
   Scalar.require (now > s.last) PErr.oracleSameSlot
   Scalar.require (s.price > 0 && s.price <= MAX_PRICE) PErr.invalidParams
@@ -77,11 +76,11 @@ structure Moved where
   withinBudget s now diff
   let largest := if s.oiLong > s.oiShort then s.oiLong else s.oiShort
   Scalar.require ((← mulDivCeil largest s.price POS_SCALE) <= MAX_MKT_NOTIONAL) PErr.oiLimitExceeded
-  let change ← checkedMul diff K_SCALE Err.arithmeticOverflow
   let shortsPay := s.side != 0
-  let longsWin := if rises == shortsPay then rises else if rises then change >= s.funding else s.funding > change
-  let step := if rises == shortsPay then change + s.funding
-    else if change >= s.funding then change - s.funding else s.funding - change
+  let longsWin := if rises == shortsPay then rises else if rises then diff >= s.funding else s.funding > diff
+  let gain := if rises == shortsPay then diff + s.funding
+    else if diff >= s.funding then diff - s.funding else s.funding - diff
+  let step ← checkedMul gain K_SCALE Err.arithmeticOverflow
   let premium := oraclePremiumPure s.empty s.cfg (now - s.last) s.premium
   condScalar longsWin
     (do
