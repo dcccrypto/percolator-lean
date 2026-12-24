@@ -24,7 +24,8 @@ def Price.Calc (d : Price) : Prop :=
   (if d.empty then d.side = 0 ∧ d.funding = 0
    else Fits d.budget ∧ d.diff ≤ d.budget ∧
      (if m.fundingCfg = 0 then d.side = 0 ∧ d.funding = 0
-      else d.side.toNat ≤ 1 ∧ Fits d.fundingCap ∧ d.funding ≤ min d.fundingCap (d.budget - d.diff))) ∧
+      else d.side.toNat ≤ 1 ∧ Fits (d.budget * K_SCALE.toNat) ∧ Fits d.fundingCap ∧
+        d.funding ≤ min d.fundingCap ((d.budget - d.diff) * K_SCALE.toNat))) ∧
   (max m.oiLong.toNat m.oiShort.toNat * d.new.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat ≤
     MAX_MKT_NOTIONAL.toNat ∧
   Fits d.step ∧ 0 ≤ d.kLong ∧ 0 ≤ d.kShort ∧ Fits d.kLong.toNat ∧ Fits d.kShort.toNat
@@ -98,13 +99,32 @@ private theorem noFunding (d : Price) :
   show byteArrayReadU64 d.ix 10 = 0 ↔ (byteArrayReadU64 d.ix 10).toNat = 0
   exact UInt64.toNat_inj.symm
 
+/-- The price change in index units, as a word. -/
+private theorem movedNat (d : Price) (small : d.diff * K_SCALE.toNat < 2 ^ 64) :
+    (UInt64.ofNat d.diff * K_SCALE).toNat = d.diff * K_SCALE.toNat := by
+  rw [UInt64.toNat_mul, ofNat_toNat' (diff_lt d)]
+  exact Nat.mod_eq_of_lt small
+
+/-- What the move left of the budget, in index units. -/
+private theorem leftIs (d : Price) (small : Fits d.budget) (within : d.diff ≤ d.budget)
+    (room : d.budget * K_SCALE.toNat < 2 ^ 64) :
+    (UInt64.ofNat d.budget * K_SCALE - UInt64.ofNat d.diff * K_SCALE).toNat = (d.budget - d.diff) * K_SCALE.toNat := by
+  have le : d.diff * K_SCALE.toNat ≤ d.budget * K_SCALE.toNat := Nat.mul_le_mul_right _ within
+  have moved := movedNat d (Nat.lt_of_le_of_lt le room)
+  have most : (UInt64.ofNat d.budget * K_SCALE).toNat = d.budget * K_SCALE.toNat := by
+    rw [UInt64.toNat_mul, ofNat_toNat' small]
+    exact Nat.mod_eq_of_lt room
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [moved, most]; exact le)), moved, most,
+    Nat.sub_mul]
+
 /-- The handler's budget check is the one of the text. -/
 theorem budget_iff (d : Price) (later : d.mkt.before.lastOracleSlot < d.c.slot) (u : Unit) :
     (Impl.NewPrice.withinBudget (priceSeen d) d.c.slot (UInt64.ofNat d.diff)).eval = .ok u ↔
       (if d.empty then d.side = 0 ∧ d.funding = 0
        else Fits d.budget ∧ d.diff ≤ d.budget ∧
          (if d.mkt.before.fundingCfg = 0 then d.side = 0 ∧ d.funding = 0
-          else d.side.toNat ≤ 1 ∧ Fits d.fundingCap ∧ d.funding ≤ min d.fundingCap (d.budget - d.diff))) := by
+          else d.side.toNat ≤ 1 ∧ Fits (d.budget * K_SCALE.toNat) ∧ Fits d.fundingCap ∧
+            d.funding ≤ min d.fundingCap ((d.budget - d.diff) * K_SCALE.toNat))) := by
   have later' := UInt64.lt_iff_toNat_lt.mp later
   have passed : (d.c.slot - d.mkt.before.lastOracleSlot).toNat = d.dt := by
     rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt later)]
@@ -160,30 +180,40 @@ theorem budget_iff (d : Price) (later : d.mkt.before.lastOracleSlot < d.c.slot) 
   have rate : ((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF).toNat ≤ 65535 := by
     rw [UInt64.toNat_and]
     exact Nat.and_le_right
-  have product : (((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF) * 100 *
+  have scaled : (((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF) * 100 *
         (if d.c.slot - d.mkt.before.lastOracleSlot < SLOTS_PER_8H * 10
-          then d.c.slot - d.mkt.before.lastOracleSlot else SLOTS_PER_8H * 10)).toNat =
-      ((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min d.dt (SLOTS_PER_8H.toNat * 10) := by
+          then d.c.slot - d.mkt.before.lastOracleSlot else SLOTS_PER_8H * 10) * K_SCALE).toNat =
+      ((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min d.dt (SLOTS_PER_8H.toNat * 10) *
+        K_SCALE.toNat := by
     have most : min d.dt (SLOTS_PER_8H.toNat * 10) ≤ 720000 := Nat.min_le_right _ _
     have first : ((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 ≤ 6553500 := by omega
     have one : (((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF) * 100).toNat =
         ((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 := by
       rw [UInt64.toNat_mul]
       exact Nat.mod_eq_of_lt (show _ * 100 < 2 ^ 64 by omega)
-    rw [UInt64.toNat_mul, one, counted]
-    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mul_le_mul first most) (by decide))
+    have both := Nat.mul_le_mul first most
+    have two : (((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF) * 100 *
+          (if d.c.slot - d.mkt.before.lastOracleSlot < SLOTS_PER_8H * 10
+            then d.c.slot - d.mkt.before.lastOracleSlot else SLOTS_PER_8H * 10)).toNat =
+        ((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF).toNat * 100 * min d.dt (SLOTS_PER_8H.toNat * 10) := by
+      rw [UInt64.toNat_mul, one, counted]
+      exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt both (by decide))
+    have ten' : K_SCALE.toNat = 10000 := rfl
+    rw [UInt64.toNat_mul, two, ten']
+    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right 10000 both) (by decide))
   have cap : d.mkt.before.markPrice.toNat *
       (((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF) * 100 *
         (if d.c.slot - d.mkt.before.lastOracleSlot < SLOTS_PER_8H * 10
-          then d.c.slot - d.mkt.before.lastOracleSlot else SLOTS_PER_8H * 10)).toNat /
+          then d.c.slot - d.mkt.before.lastOracleSlot else SLOTS_PER_8H * 10) * K_SCALE).toNat /
       (POS_SCALE * SLOTS_PER_8H).toNat = d.fundingCap := by
-    rw [product, scale]
+    rw [scaled, scale]
     rfl
   have nonzero : POS_SCALE * SLOTS_PER_8H ≠ 0 := by decide
   have capIs : ∀ r, (Scalar.mulDiv d.mkt.before.markPrice
       (((d.mkt.before.fundingCfg >>> 32) &&& 0xFFFF) * 100 *
         (if d.c.slot - d.mkt.before.lastOracleSlot < SLOTS_PER_8H * 10
-          then d.c.slot - d.mkt.before.lastOracleSlot else SLOTS_PER_8H * 10)) (POS_SCALE * SLOTS_PER_8H)).eval =
+          then d.c.slot - d.mkt.before.lastOracleSlot else SLOTS_PER_8H * 10) * K_SCALE)
+      (POS_SCALE * SLOTS_PER_8H)).eval =
         .ok r ↔ Fits d.fundingCap ∧ r = UInt64.ofNat d.fundingCap := fun r => by
     rw [mulDiv_ok, cap]
     exact ⟨fun h => h.2, fun h => ⟨nonzero, h⟩⟩
@@ -200,13 +230,14 @@ theorem budget_iff (d : Price) (later : d.mkt.before.lastOracleSlot < d.c.slot) 
       exact (noFunding d).mp rest
     rw [ite_eq_right (by rw [beq_iff_eq]; exact none)] at rest
     rw [ite_eq_right none]
-    have left : (UInt64.ofNat d.budget - UInt64.ofNat d.diff).toNat = d.budget - d.diff := by
-      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [fits, value]; exact within)), fits, value]
     simp only [Scalar.eval_ok_bind, require_ok, Bool.and_eq_true] at rest
-    obtain ⟨c, got, side, most⟩ := rest
+    obtain ⟨_, times, c, got, side, most⟩ := rest
+    obtain ⟨roomSmall, rfl⟩ := (times_ok _ _ _ _).mp times
+    rw [value] at roomSmall
+    have left := leftIs d small within roomSmall
     obtain ⟨capSmall, rfl⟩ := (capIs c).mp got
     have capValue : (UInt64.ofNat d.fundingCap).toNat = d.fundingCap := ofNat_toNat' capSmall
-    refine ⟨UInt8.le_iff_toNat_le.mp (of_decide_eq_true side), capSmall, ?_⟩
+    refine ⟨UInt8.le_iff_toNat_le.mp (of_decide_eq_true side), roomSmall, capSmall, ?_⟩
     have most' := UInt64.le_iff_toNat_le.mp (of_decide_eq_true most)
     change d.funding ≤ _ at most'
     split at most' <;> rename_i h <;> rw [UInt64.lt_iff_toNat_lt, capValue, left] at h
@@ -224,12 +255,12 @@ theorem budget_iff (d : Price) (later : d.mkt.before.lastOracleSlot < d.c.slot) 
       exact (noFunding d).mpr rest
     rw [ite_eq_right (by rw [beq_iff_eq]; exact none)]
     rw [ite_eq_right none] at rest
-    have left : (UInt64.ofNat d.budget - UInt64.ofNat d.diff).toNat = d.budget - d.diff := by
-      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [fits, value]; exact within)), fits, value]
-    obtain ⟨side, capSmall, most⟩ := rest
+    obtain ⟨side, roomSmall, capSmall, most⟩ := rest
+    have left := leftIs d small within roomSmall
     have capValue : (UInt64.ofNat d.fundingCap).toNat = d.fundingCap := ofNat_toNat' capSmall
     simp only [Scalar.eval_ok_bind, require_ok, Bool.and_eq_true]
-    refine ⟨_, (capIs _).mpr ⟨capSmall, rfl⟩, decide_eq_true (UInt8.le_iff_toNat_le.mpr side), decide_eq_true ?_⟩
+    refine ⟨_, (times_ok _ _ _ _).mpr ⟨by rw [value]; exact roomSmall, rfl⟩,
+      _, (capIs _).mpr ⟨capSmall, rfl⟩, decide_eq_true (UInt8.le_iff_toNat_le.mpr side), decide_eq_true ?_⟩
     rw [UInt64.le_iff_toNat_le]
     change d.funding ≤ _
     split <;> rename_i h <;> rw [UInt64.lt_iff_toNat_lt, capValue, left] at h
@@ -275,45 +306,46 @@ theorem down_iff (d : Price) (fits : Fits d.step) (oi raw r : UInt64) :
   exact ⟨fun h => h.2, fun h => ⟨none, h⟩⟩
 
 /-- Which branch the handler takes, and the size of the step. -/
-theorem gain_facts (d : Price) (room : d.funding + d.diff < 2 ^ 64) :
+theorem gain_facts (d : Price) (small : d.diff * K_SCALE.toNat < 2 ^ 64)
+    (room : d.funding + d.diff * K_SCALE.toNat < 2 ^ 64) :
     (if (decide (d.new ≥ d.mkt.before.markPrice) == (d.side != 0)) = true then
-        UInt64.ofNat d.diff + byteArrayReadU64 d.ix 10
-      else if UInt64.ofNat d.diff ≥ byteArrayReadU64 d.ix 10 then
-        UInt64.ofNat d.diff - byteArrayReadU64 d.ix 10
-      else byteArrayReadU64 d.ix 10 - UInt64.ofNat d.diff).toNat = d.gain.natAbs ∧
+        (UInt64.ofNat d.diff * K_SCALE) + byteArrayReadU64 d.ix 10
+      else if (UInt64.ofNat d.diff * K_SCALE) ≥ byteArrayReadU64 d.ix 10 then
+        (UInt64.ofNat d.diff * K_SCALE) - byteArrayReadU64 d.ix 10
+      else byteArrayReadU64 d.ix 10 - (UInt64.ofNat d.diff * K_SCALE)).toNat = d.gain.natAbs ∧
     (if decide (if (decide (d.new ≥ d.mkt.before.markPrice) == (d.side != 0)) = true then
           d.new ≥ d.mkt.before.markPrice
-        else if d.new ≥ d.mkt.before.markPrice then UInt64.ofNat d.diff ≥ byteArrayReadU64 d.ix 10
-        else byteArrayReadU64 d.ix 10 > UInt64.ofNat d.diff) = true
+        else if d.new ≥ d.mkt.before.markPrice then (UInt64.ofNat d.diff * K_SCALE) ≥ byteArrayReadU64 d.ix 10
+        else byteArrayReadU64 d.ix 10 > (UInt64.ofNat d.diff * K_SCALE)) = true
       then 0 ≤ d.gain else d.gain ≤ 0) := by
-  have diff : (UInt64.ofNat d.diff).toNat = d.diff := ofNat_toNat' (diff_lt d)
+  have diff : (UInt64.ofNat d.diff * K_SCALE).toNat = d.diff * 10000 := movedNat d small
+  have ten : K_SCALE.toNat = 10000 := rfl
   have funding : (byteArrayReadU64 d.ix 10).toNat = d.funding := rfl
+  rw [ten] at small room
   have shorts : (d.side != 0) = !decide (d.side = 0) := by
     by_cases h : d.side = 0 <;> simp [h]
-  have gain : d.gain = (d.new.toNat : Int) - d.mkt.before.markPrice.toNat +
+  have gain : d.gain = ((d.new.toNat : Int) - d.mkt.before.markPrice.toNat) * 10000 +
       (if d.side = 0 then -(d.funding : Int) else d.funding) := rfl
   have gap : d.diff = (d.new.toNat - d.mkt.before.markPrice.toNat) +
       (d.mkt.before.markPrice.toNat - d.new.toNat) := rfl
   have order : d.new ≥ d.mkt.before.markPrice ↔ d.mkt.before.markPrice.toNat ≤ d.new.toNat := UInt64.le_iff_toNat_le
   rw [shorts]
   by_cases up : d.new ≥ d.mkt.before.markPrice <;> by_cases pays : d.side = 0 <;>
-    by_cases less : d.funding ≤ d.diff <;>
+    by_cases less : d.funding ≤ d.diff * 10000 <;>
     simp only [up, pays, decide_true, decide_false, Bool.not_true, Bool.not_false, beq_self_eq_true,
       Bool.false_eq_true, ↓reduceIte,
       show (true == false) = false from rfl, show (false == true) = false from rfl, ge_iff_le,
       gt_iff_lt, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, diff, funding, decide_eq_true_eq] <;>
     rw [order] at up <;>
     (refine ⟨?_, ?_⟩
-     · first
-        | rw [UInt64.toNat_add, diff, funding, Nat.mod_eq_of_lt (show d.diff + d.funding < 2 ^ 64 by omega)]
-          rw [gain]
-          simp only [pays, ↓reduceIte]
-          omega
-        | (try split) <;> rename_i h <;>
-            (rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [diff, funding]; omega)),
-              diff, funding, gain]
-             simp only [pays, ↓reduceIte]
-             omega)
+     · (try split) <;>
+         (first
+           | rw [UInt64.toNat_add, diff, funding, Nat.mod_eq_of_lt (show d.diff * 10000 + d.funding < 2 ^ 64 by rw [Nat.add_comm]; exact room)]
+           | rw [UInt64.toNat_sub_of_le _ _ (show byteArrayReadU64 d.ix 10 ≤ UInt64.ofNat d.diff * K_SCALE by
+                 rw [UInt64.le_iff_toNat_le, diff, funding]; omega), diff, funding]
+           | rw [UInt64.toNat_sub_of_le _ _ (show UInt64.ofNat d.diff * K_SCALE ≤ byteArrayReadU64 d.ix 10 by
+                 rw [UInt64.le_iff_toNat_le, diff, funding]; omega), diff, funding]) <;>
+         rw [gain] <;> simp only [pays, ↓reduceIte] <;> omega
      · (try split) <;> rw [gain] <;> simp only [pays, ↓reduceIte] <;> omega)
 
 /-- The indices of the text, by the branch that the handler takes. -/
@@ -327,7 +359,7 @@ theorem indices (d : Price) (wins : Bool) (sign : if wins = true then 0 ≤ d.ga
     have step : d.step = 0 := by
       unfold Price.step
       rw [zero]
-      exact Nat.zero_mul _
+      rfl
     unfold Price.up Price.down
     rw [step]
     refine ⟨by split <;> simp, ?_⟩
@@ -545,26 +577,56 @@ theorem move_iff (d : Price) (r : Impl.NewPrice.Moved) :
     rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
   have scale : POS_SCALE ≠ 0 := by decide
   -- funding and price change fit together
-  have room : d.mkt.before.lastOracleSlot < d.c.slot →
+  have room : d.mkt.before.lastOracleSlot < d.c.slot → d.diff * K_SCALE.toNat < 2 ^ 64 →
       (if d.empty then d.side = 0 ∧ d.funding = 0
        else Fits d.budget ∧ d.diff ≤ d.budget ∧
          (if d.mkt.before.fundingCfg = 0 then d.side = 0 ∧ d.funding = 0
-          else d.side.toNat ≤ 1 ∧ Fits d.fundingCap ∧ d.funding ≤ min d.fundingCap (d.budget - d.diff))) →
-      d.funding + d.diff < 2 ^ 64 := fun _ h => by
-    have diff := diff_lt d
+          else d.side.toNat ≤ 1 ∧ Fits (d.budget * K_SCALE.toNat) ∧ Fits d.fundingCap ∧
+            d.funding ≤ min d.fundingCap ((d.budget - d.diff) * K_SCALE.toNat))) →
+      d.funding + d.diff * K_SCALE.toNat < 2 ^ 64 := fun _ moved h => by
     split at h
     · omega
-    · obtain ⟨small, within, rest⟩ := h
-      unfold Fits at small
-      split at rest <;> omega
+    · obtain ⟨_, within, rest⟩ := h
+      split at rest
+      · omega
+      · obtain ⟨-, small, -, most⟩ := rest
+        unfold Fits at small
+        have := Nat.le_trans most (Nat.min_le_right _ _)
+        rw [Nat.sub_mul] at this
+        have := Nat.mul_le_mul_right K_SCALE.toNat within
+        omega
+  -- and the price change alone does, whenever the step does
+  have movedFits : d.mkt.before.lastOracleSlot < d.c.slot → Fits d.step →
+      (if d.empty then d.side = 0 ∧ d.funding = 0
+       else Fits d.budget ∧ d.diff ≤ d.budget ∧
+         (if d.mkt.before.fundingCfg = 0 then d.side = 0 ∧ d.funding = 0
+          else d.side.toNat ≤ 1 ∧ Fits (d.budget * K_SCALE.toNat) ∧ Fits d.fundingCap ∧
+            d.funding ≤ min d.fundingCap ((d.budget - d.diff) * K_SCALE.toNat))) →
+      d.diff * K_SCALE.toNat < 2 ^ 64 := fun _ fits h => by
+    have none : d.funding = 0 → d.diff * K_SCALE.toNat < 2 ^ 64 := fun zero => by
+      have same : d.diff * K_SCALE.toNat = d.step := by
+        have ten : K_SCALE.toNat = 10000 := rfl
+        unfold Price.step Price.gain Price.diff
+        rw [zero, ten]
+        split <;> omega
+      rw [same]
+      exact fits
+    split at h
+    · exact none h.2
+    · obtain ⟨_, within, rest⟩ := h
+      split at rest
+      · exact none rest.2
+      · exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ within) rest.2.1
   unfold Impl.NewPrice.move
   dsimp +zetaHave +instances only [priceSeen]
   simp only [Scalar.eval_ok_bind, require_ok, diffIs]
   unfold Price.Calc
   constructor
-  · rintro ⟨_, later, _, priced, u, budget, q, ceil, _, notional, step, times, branch⟩
+  · rintro ⟨_, later, _, priced, u, budget, m, times, q, ceil, _, notional, branch⟩
     have later := of_decide_eq_true later
     have budget := (budget_iff d later u).mp budget
+    obtain ⟨moved, rfl⟩ := (times_ok _ _ _ _).mp times
+    rw [ofNat_toNat' (diff_lt d)] at moved
     obtain ⟨_, qSmall, rfl⟩ := (ceil_ok _ _ _ _).mp ceil
     have notional := UInt64.le_iff_toNat_le.mp (of_decide_eq_true notional)
     rw [ofNat_toNat' qSmall] at notional
@@ -572,40 +634,41 @@ theorem move_iff (d : Price) (r : Impl.NewPrice.Moved) :
         POS_SCALE.toNat ≤ MAX_MKT_NOTIONAL.toNat := by
       rw [← largest]
       exact notional
-    have facts := gain_facts d (room later budget)
-    obtain ⟨small, rfl⟩ := (times_ok _ _ _ _).mp times
-    erw [facts.1] at small
-    have fits : Fits d.step := small
+    have facts := gain_facts d moved (room later moved budget)
+    have fits : Fits d.step := by
+      unfold Fits Price.step
+      rw [← facts.1]
+      exact UInt64.toNat_lt _
     have stepIs : (if (decide (d.new ≥ d.mkt.before.markPrice) == (d.side != 0)) = true then
-          UInt64.ofNat d.diff + byteArrayReadU64 d.ix 10
-        else if UInt64.ofNat d.diff ≥ byteArrayReadU64 d.ix 10 then
-          UInt64.ofNat d.diff - byteArrayReadU64 d.ix 10
-        else byteArrayReadU64 d.ix 10 - UInt64.ofNat d.diff) * K_SCALE = UInt64.ofNat d.step := by
+          UInt64.ofNat d.diff * K_SCALE + byteArrayReadU64 d.ix 10
+        else if UInt64.ofNat d.diff * K_SCALE ≥ byteArrayReadU64 d.ix 10 then
+          UInt64.ofNat d.diff * K_SCALE - byteArrayReadU64 d.ix 10
+        else byteArrayReadU64 d.ix 10 - UInt64.ofNat d.diff * K_SCALE) = UInt64.ofNat d.step := by
       refine UInt64.toNat_inj.mp ?_
-      rw [ofNat_toNat' fits, UInt64.toNat_mul, facts.1]
-      exact Nat.mod_eq_of_lt small
+      rw [ofNat_toNat' fits, facts.1]
+      rfl
     erw [stepIs, premium_eq d later] at branch
     obtain ⟨⟨a, b, c, e⟩, rfl⟩ := (branches d fits _ facts.2 r).mp branch
     exact ⟨⟨later, (price.mp priced).1, (price.mp priced).2, budget, notional, fits, a, b, c, e⟩, rfl⟩
   · rintro ⟨⟨later, positive, most, budget, notional, fits, longLow, shortLow, longHigh, shortHigh⟩, rfl⟩
-    have facts := gain_facts d (room later budget)
+    have moved := movedFits later fits budget
+    have facts := gain_facts d moved (room later moved budget)
     have qSmall : (max d.mkt.before.oiLong.toNat d.mkt.before.oiShort.toNat * d.new.toNat + POS_SCALE.toNat - 1) /
         POS_SCALE.toNat < 2 ^ 64 := Nat.lt_of_le_of_lt notional (by decide)
-    have small : d.step < 2 ^ 64 := fits
     rw [← largest] at qSmall notional
     have budgetOk := (budget_iff d later ()).mpr budget
     refine ⟨(), decide_eq_true later, (), price.mpr ⟨positive, most⟩, (), budgetOk,
+      _, (times_ok _ _ _ _).mpr ⟨by rw [ofNat_toNat' (diff_lt d)]; exact moved, rfl⟩,
       _, (ceil_ok _ _ _ _).mpr ⟨scale, qSmall, rfl⟩, (),
-      decide_eq_true (UInt64.le_iff_toNat_le.mpr (Nat.le_trans (Nat.le_of_eq (ofNat_toNat' qSmall)) notional)),
-      _, (times_ok _ _ _ _).mpr ⟨by erw [facts.1]; exact small, rfl⟩, ?_⟩
+      decide_eq_true (UInt64.le_iff_toNat_le.mpr (Nat.le_trans (Nat.le_of_eq (ofNat_toNat' qSmall)) notional)), ?_⟩
     have stepIs : (if (decide (d.new ≥ d.mkt.before.markPrice) == (d.side != 0)) = true then
-          UInt64.ofNat d.diff + byteArrayReadU64 d.ix 10
-        else if UInt64.ofNat d.diff ≥ byteArrayReadU64 d.ix 10 then
-          UInt64.ofNat d.diff - byteArrayReadU64 d.ix 10
-        else byteArrayReadU64 d.ix 10 - UInt64.ofNat d.diff) * K_SCALE = UInt64.ofNat d.step := by
+          UInt64.ofNat d.diff * K_SCALE + byteArrayReadU64 d.ix 10
+        else if UInt64.ofNat d.diff * K_SCALE ≥ byteArrayReadU64 d.ix 10 then
+          UInt64.ofNat d.diff * K_SCALE - byteArrayReadU64 d.ix 10
+        else byteArrayReadU64 d.ix 10 - UInt64.ofNat d.diff * K_SCALE) = UInt64.ofNat d.step := by
       refine UInt64.toNat_inj.mp ?_
-      rw [ofNat_toNat' fits, UInt64.toNat_mul, facts.1]
-      exact Nat.mod_eq_of_lt small
+      rw [ofNat_toNat' fits, facts.1]
+      rfl
     erw [stepIs, premium_eq d later]
     exact (branches d fits _ facts.2 _).mpr ⟨⟨longLow, shortLow, longHigh, shortHigh⟩, rfl⟩
 

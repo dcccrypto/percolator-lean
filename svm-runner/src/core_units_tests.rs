@@ -99,7 +99,7 @@ fn eight_positions(w: &mut World, shared: usize) {
     w.prices_without_keeper(&targets);
     w.wait(2);
     for (m, price) in &targets {
-        w.send(ix_update_oracle(w.core, *m, admin.pubkey(), *price, 1, 20), &[&admin]).unwrap();
+        w.send(ix_update_oracle(w.core, *m, admin.pubkey(), *price, 1, 200_000), &[&admin]).unwrap();
     }
     // everything that a trade needs
     let settle = |w: &World, o: &Owner| w.whole_portfolio_ix(vec![10], o.pfl);
