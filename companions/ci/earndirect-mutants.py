@@ -6,7 +6,7 @@
   table           print ci/earndirect-mutants.tsv from $WORK/kills.tsv and the reasons in WHY
   check           ci/earndirect-mutants.tsv has a row for every mutant of the current source, killed or with a reason (CI)
 Env: WORK, JOBS (4), PIN_DIR, TEST_BINS (comma list of the built test binaries earn_direct_guards, earn_direct_attacks, earn_direct_core),
-SCENARIO_ELF_DIRS, FASTC (a compiler `fastc MODULE ENTRY OUT` without the slow spill check; default lean-svm). Results: $WORK/build.tsv, $WORK/kills.tsv."""
+SCENARIO_ELF_DIRS, BASE_ELF (the unmodified program, default elfs/earn_direct.so), FASTC (a compiler `fastc MODULE ENTRY OUT` without the slow spill check; default lean-svm). Results: $WORK/build.tsv, $WORK/kills.tsv."""
 import concurrent.futures as cf, os, re, subprocess, sys, threading
 
 C = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,7 +35,7 @@ SEM = [
     ('S-first-keeps-old-mark', '  if first then\n', '  if false then\n'),
     ('S-every-senior-resets-mark', '  if first then\n', '  if cls == 0 then\n'),
     ('S-gain-not-pro-rata', 'let p ← satMulDiv (nav - hw) claim hw', 'let p := nav - hw'),
-    ('S-below-mark-ignored', '(← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24))', '(← checkedAdd64 BPS_DEN (1 <<< 40))'),
+    ('S-below-mark-ignored', '(← checkedAdd64 BPS_DEN (← loadU64 ix.ptr 24))', '(← checkedAdd64 BPS_DEN 1000000000000)'),
     ('S-ticket-keeps-shares', 'storeU64 t TktOff.shares (b - x)', 'storeU64 t TktOff.shares (b - x + x / 2)'),
     ('S-exit-pays-all-shares', 'cpiPvAny pvProg vault (n - 4) 3 q 0', 'cpiPvAny pvProg vault (n - 4) 3 (q + q / 100) 0'),
 ]
@@ -149,6 +149,6 @@ if __name__ == '__main__':
     else:
         os.makedirs(WORK, exist_ok=True)
         if cmd == 'run':  # a test that fails on the program itself proves nothing about a mutant
-            bad = tests(C + '/tools/scenario-harness/elfs/earn_direct.so')
+            bad = tests(os.environ.get('BASE_ELF', C + '/tools/scenario-harness/elfs/earn_direct.so'))
             if bad: sys.exit(f'the unmodified program fails: {bad}')
         with cf.ThreadPoolExecutor(JOBS) as ex: list(ex.map(build if cmd == 'build' else run, M))

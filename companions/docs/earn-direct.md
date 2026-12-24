@@ -120,16 +120,16 @@ price that goes up and down would pay the seniors again on every way up. A price
 - The ELF is certified by lean-svm against the Lean source.
 
 **TESTED** (certified ELFs of the devnet track, LiteSVM)
-- `earn_direct_attacks.rs` (29): the tables above. On v9, v10, v11 and the first build the named checks and no others fail; on EarnDirect all hold.
+- `earn_direct_attacks.rs` (37): the tables above. On v9, v10, v11 and the two refused builds of this program the named checks and no others fail; on EarnDirect all hold.
 - `earn_direct_guards.rs` (5): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
-  nine rules: 212 of 245 mutants are noticed by a named test; the other 33 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
+  fifteen rules: 219 of 252 mutants are noticed by a named test; the other 33 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
 - `earn_direct_core.rs` (11): the limits; the split of gains and losses by hand; the same amounts asked by a ticket and by a direct holder, with
   positions up to the vault's limit and prices moved; a vault with a lockup and a stranger who deposits in the last slot of every window; the
   stranger who fills the market maker.
 - 1,100 random runs of 300 steps by everybody (100 of them with trades and price moves), with a second tranche on the same vault, direct holders,
-  and in a third of the runs a vault with a lockup. About 134,000 actions landed; after each step the books equal the model to the atom, no exit is
-  refused except by the lockup, and at the end everybody is out. CI runs 132 of them.
-- The largest exit (2 markets open, 20 accounts) takes 13,400 compute units.
+  and in a third of the runs a vault with a lockup. About 126,000 actions landed; after each step the books equal the model to the atom, a senior share's claim is what the
+  vault's price path alone gives, no exit is refused except by the lockup, and at the end everybody is out. CI runs 132 of them.
+- The largest exit (2 markets open, 20 accounts) takes 13,600 compute units.
 - An exit the vault refuses (510) is refused for a direct holder with the same code: 16 cases in `same_gate_as_a_direct_holder`, and `a_full_market_maker_holds_everybody_alike`.
 - Not covered: a live cluster; Core's margin refusal (107), which no test met: the vault's own limit (510) came first every time.
 
