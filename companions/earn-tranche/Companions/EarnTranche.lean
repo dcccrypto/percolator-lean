@@ -2307,7 +2307,7 @@ def cpiPvAny (pvProg tail : AccountView) (cnt : UInt64) (op : UInt8) (a1 a2 : UI
     `12. cashTok` (v6: a classic SPL quote account owned by the PDA, no delegate, no close authority, not native; the
     pinned account settled-by-others cash is collected in).
     Ix data (56 B): `[0, bump, pad×6, seniorTargetBps, juniorMinBps, withdrawDelay, exitWindow, launchEvery, launchWindow]`.
-    The PV vault must have no withdraw delay (1116, `requireNoQueue`). Floors: `withdrawDelay >= PV delay`, `withdrawDelay > PV lockup` (every batch leaves a deposit window),
+    The PV vault must have no withdraw delay (1116, `requireNoQueue`). It must allow at most 2 markets (1005). Floors: `withdrawDelay >= PV delay`, `withdrawDelay > PV lockup` (every batch leaves a deposit window),
     `1 <= exitWindow <= withdrawDelay`, `1 <= launchWindow < launchEvery` (v6, r5 LOW: a window equal to the period
     would let a launch happen at any slot). -/
 def handleInitTranche (input : Ptr) : SolanaM Unit := do
@@ -2344,6 +2344,9 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
   PercolatorVault.checkPvVault vault (AccountView.keyPtr pvProg)
   let vData := AccountView.dataPtr vault
   requireNoQueue vData
+  -- a withdrawal from a vault with positions in `k` markets takes `12 + 2k` accounts and `cpiPvAny` forwards 16: with a third market,
+  -- a position there would stop every exit (1018; council track-programs-r7). The vault's market list never changes
+  SolanaM.require ((← loadU8 vData PercolatorVault.PvOff.allowedCount) <= 2) TErr.badParams
   requireKeyEq (vData + PercolatorVault.PvOff.percProg) (AccountView.keyPtr percProg) TErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.dex) (AccountView.keyPtr dex) TErr.pvMismatch
   requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) (AccountView.keyPtr pfl) TErr.pvMismatch
