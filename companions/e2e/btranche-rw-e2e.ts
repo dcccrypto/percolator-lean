@@ -211,7 +211,7 @@ async function money() {
 
   // X: strangers and the tranche's one receipt in the module; every op of the module asks the owner to sign, and the owner is an address of this program
   const im = t.im.publicKey, own = { ...X.W.V, pool: l.pool, receipt: im, market: l.market.publicKey, percolatorProgram: X.core }, evTok = await tokenAccount(X.W.mint, eve.publicKey, 100n * U);
-  const ops: [string, (owner: PublicKey) => TransactionInstruction][] = [["deposit", (o) => C.insDeposit(X.im, { ...own, owner: o, sourceToken: evTok, amount: U })], ["withdraw", (o) => C.insWithdraw(X.im, { ...own, owner: o, destToken: evTok, shares: U, minPayout: 1n, poolKind: 1 })],
+  const ops: [string, (owner: PublicKey) => TransactionInstruction][] = [["deposit", (o) => C.insDeposit(X.im, { ...own, owner: o, sourceToken: evTok, amount: U, minShares: 0n })], ["withdraw", (o) => C.insWithdraw(X.im, { ...own, owner: o, destToken: evTok, shares: U, minPayout: 1n, poolKind: 1 })],
     ["request", (o) => C.insRequestWithdraw(X.im, { pool: l.pool, receipt: im, owner: o, market: l.market.publicKey, shares: U })], ["cancel", (o) => C.insCancelWithdraw(X.im, { receipt: im, owner: o })], ["forfeit", (o) => C.insForfeit(X.im, { pool: l.pool, receipt: im, owner: o, market: l.market.publicKey })], ["close", (o) => C.insCloseReceipt(X.im, { receipt: im, owner: o })]];
   for (const [n, f] of ops) {
     await refused(`X1.${n}-as-eve`, [f(eve.publicKey)], [eve], CORE_OWNER, `the module's ${n} on the tranche's receipt by a stranger`);
@@ -219,7 +219,7 @@ async function money() {
   }
   await refused("X3.core-withdraw", [C.withdrawBuffer(X.core, { ...X.W.V, market: l.market.publicKey, auth: eve.publicKey, destToken: evTok, amount: U })], [eve], 102, "Core's WithdrawBuffer by a stranger");
   // a stranger as a direct depositor of the module: in and out at once, before and after everything else, and the tranche's value does not fall
-  s = await t.state(); const v0 = s.V, rec = fresh(X.im, C.MODULE_INS_RECEIPT_SIZE), dirIn = C.insDeposit(X.im, { ...own, receipt: rec.key, owner: eve.publicKey, sourceToken: evTok, amount: 50n * U, freshReceipt: true });
+  s = await t.state(); const v0 = s.V, rec = fresh(X.im, C.MODULE_INS_RECEIPT_SIZE), dirIn = C.insDeposit(X.im, { ...own, receipt: rec.key, owner: eve.publicKey, sourceToken: evTok, amount: 50n * U, minShares: 1n, freshReceipt: true });
   await lands("X4.direct-deposit", [rec.ix, dirIn], [rec.kp, eve], "Eve deposits into the module directly"); const ev = C.parseModuleInsReceipt(await data(rec.key)); await sync(t); s = await t.state(); check("X4b.value", s.V >= v0 && s.V - v0 <= 2n, `the tranche's value ${v0} -> ${s.V}`);
   await lands("X5.direct-exit", [C.insWithdraw(X.im, { ...own, receipt: rec.key, owner: eve.publicKey, destToken: evTok, shares: ev.shares, minPayout: 1n, poolKind: 1 })], [eve], "and takes it out"); await sync(t); s = await t.state(); check("X5b.value", s.V >= v0 && s.V - v0 <= 4n, `the tranche's value ${v0} -> ${s.V}`);
   check("X5c.eve-gained-nothing", (await balance(evTok)) <= 100n * U, `Eve has ${await balance(evTok)} of ${100n * U}`);

@@ -241,7 +241,7 @@ jobs:
         working-directory: companions
         run: |
           export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so
-          NET=devnet e2e/rw/run.sh risk-fuzz ltv-fuzz > /tmp/fuzz.log 2>&1; r=$?; grep -E "FAIL|[0-9]+ ok" /tmp/fuzz.log | cut -c1-400 | tail -30; exit $r
+          NET=devnet e2e/rw/run.sh risk-fuzz ltv-fuzz > /tmp/fuzz.log 2>&1 && r=0 || r=$?; grep -E "FAIL|[0-9]+ ok" /tmp/fuzz.log | cut -c1-400 | tail -30; exit $r
 
   # PositionCustody and BufferTranche: a local offline simnet (surfpool), not LiteSVM.
   simnet:
@@ -277,12 +277,12 @@ jobs:
       - name: Test-only CPI relay (custody suite)
         if: ${{ matrix.suite == 'custody-rw-e2e' }}
         run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.15/install)"; export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
+          sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.14/install)"; export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
           companions/e2e/relay/build.sh
       - name: Suite
         working-directory: companions
         env:
           SUITE: ${{ matrix.suite }}
         run: |
-          SURFPOOL=$RUNNER_TEMP/surfpool/surfpool CORE_ELFS=$GITHUB_WORKSPACE/core-elfs ELFS=$PWD/build CORE2=$PWD/core2 OUT=$RUNNER_TEMP/out e2e/run-rw.sh "$SUITE.ts" > /tmp/suite.log 2>&1; r=$?
-          grep -E "^FAIL|rows ok" /tmp/suite.log | cut -c1-600; [ $r = 0 ] || tail -30 /tmp/suite.log | cut -c1-300; exit $r
+          SURFPOOL=$RUNNER_TEMP/surfpool/surfpool CORE_ELFS=$GITHUB_WORKSPACE/core-elfs ELFS=$PWD/build CORE2=$PWD/core2 OUT=$RUNNER_TEMP/out e2e/run-rw.sh "$SUITE.ts" > /tmp/suite.log 2>&1 && r=0 || r=$?
+          grep -E "^FAIL|rows ok" /tmp/suite.log | cut -c1-600 || true; [ $r = 0 ] || { tail -30 /tmp/suite.log | cut -c1-300; tail -20 "$RUNNER_TEMP/out/surfpool.log" | cut -c1-300; }; exit $r
