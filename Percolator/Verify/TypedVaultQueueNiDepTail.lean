@@ -169,6 +169,9 @@ theorem depPrefix_to_tail :
           rw [(depSlotInfo ⟨1, by decide⟩).2.2.2.2.2.2]
           exact congrArg (SvmStep.ok · vDepS0) (by decide +kernel)),
         bind_ok (req_ok _ _ _ (by decide)),
+        bind_ok (show AccountView.lamports (depPtr 1) vDepS0 = .ok (depSpec ⟨1, by decide⟩).lamports vDepS0 from
+          congrArg (SvmStep.ok · vDepS0) (depSlotInfo ⟨1, by decide⟩).2.2.2.2.2.1),
+        bind_ok (req_ok _ _ _ (by decide +kernel)),
         bind_ok (show loadU32 (AccountView.dataPtr (depPtr 1)) PvRecOff.magic vDepS0 = .ok MAGIC_PVREC vDepS0 from
           congrArg (SvmStep.ok · vDepS0) hRecMag)]
     have hPkRecV : pubkeyEq (AccountView.dataPtr (depPtr 1) + PvRecOff.vault)
