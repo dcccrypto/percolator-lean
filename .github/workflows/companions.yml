@@ -287,3 +287,15 @@ jobs:
         run: |
           cargo test --release --locked -- --test-threads=2
           python3 -I scripts/results.py target/scenario-results | tee scenario-results.md
+      - name: "#392 add-on checks with the pre-fix Core (pre392/: Core, OracleAdapter and Insurance Module before our fixes; the add-on is the only guard)"
+        working-directory: companions/tools/scenario-harness
+        env:
+          SCENARIO_REQUIRE_ELFS: "1"
+          ADDON392_STRICT: "1"
+        run: |
+          export SCENARIO_ELF_OVERRIDE="core_percolator=$PWD/pre392/core_percolator.so,core_oracle_adapter=$PWD/pre392/core_oracle_adapter.so,core_insurance_module=$PWD/pre392/core_insurance_module.so"
+          cargo test --release --locked --test addon_392_risk_trade --test addon_392_launcher --test addon_392_risk --test addon_392_risk_split --test addon_392_custody --test addon_392_ltv_relay --test addon_392_buffertranche_imrec -- --test-threads=2
+          # EarnTranche Deposit receipt: the release PercolatorVault already refuses a ghost receipt, so the pre-fix PV (pre392/core_percolator_vault.so) is loaded too
+          SCENARIO_ELF_OVERRIDE="$SCENARIO_ELF_OVERRIDE,core_percolator_vault=$PWD/pre392/core_percolator_vault.so" cargo test --release --locked --test addon_392_earn_receipt -- --test-threads=2
+          # LongTailVault InitVault rcfg / lpPfl / mkt and DepositSenior holder: the release RiskController also refuses a ghost rcfg / lpPfl / mkt at InitRisk, so the previous RC (4ca9d061) is loaded to let it reach the vault
+          SCENARIO_ELF_OVERRIDE="risk_controller_optb=$PWD/pre392/risk_controller_prev.so,$SCENARIO_ELF_OVERRIDE" cargo test --release --locked --test addon_392_ltv_init -- --test-threads=2

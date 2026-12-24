@@ -207,8 +207,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "percolator_launcher.so",
-      "sha256": "c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5",
-      "len": 76048,
+      "sha256": "c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997",
+      "len": 76928,
       "hashFile": "companions/ci/elf-hashes.txt",
       "hashFileEntry": "build/percolator_launcher.so",
       "devnetId": "H6i59rTwGHj4sSWnSar18K79X2ag5xhD5o6Q9X2sS7bN",
@@ -271,8 +271,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "percolator_buffer_tranche_v6.so",
-      "sha256": "b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602",
-      "len": 65816,
+      "sha256": "5c8374a4539a40e190e0401c8348c56eedb92dfef852419a255a5784acad1e35",
+      "len": 67056,
       "hashFile": "companions/ci/btranche-elf-hashes.txt",
       "hashFileEntry": "build/percolator_buffer_tranche_v6.so",
       "devnetId": "DXaUdvt3ZHoVyRqaTx5aGkERYLX1VNqPNSdG8k1pfyiv",
@@ -303,8 +303,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "position_custody.so",
-      "sha256": "df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01",
-      "len": 56952,
+      "sha256": "52588f108716d20681d8519ba2d5cc5c64e572ab9aa06557dccf444bf9582908",
+      "len": 57320,
       "hashFile": "companions/ci/custody-elf-hashes.txt",
       "hashFileEntry": "build/position_custody.so",
       "devnetId": "7a2PbGDsqo3YUEbQ28E69SmrRK4cqpkQy8zzNt47tnjc",
@@ -334,8 +334,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "long_tail_vault.so",
-      "sha256": "202cdb29323f8fa858c60405a0bebe15746f5128d75846cab4fb8c8bdd4ff3d5",
-      "len": 51080,
+      "sha256": "bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734",
+      "len": 51720,
       "hashFile": "companions/ci/ltv-elf-hashes.txt",
       "hashFileEntry": "build/long_tail_vault.so",
       "devnetId": null,
@@ -352,7 +352,7 @@
         "~/leanmig/companions-int/build/long_tail_vault.so"
       ],
       "pendingDecision": "RC LP-anchor design is decided (option B, PROD-044; percolator-lean#31, which carries LongTailVault v7); membership of the release set for mainnet is not fixed",
-      "note": "LongTailVault v7 (202cdb29). devnetId is null: the devnet program CcGkDDb5x1GoZzj6myQ2fzfkQX3APJCTUc6kedURS22z still runs v6 ad3be625 and its root pins the old RC id"
+      "note": "LongTailVault v7 + #392 requireFunded (bb2fbf4d; v7 before #392: 202cdb29, 1ffababe with relay cfg unchecked). devnetId is null: the devnet program CcGkDDb5x1GoZzj6myQ2fzfkQX3APJCTUc6kedURS22z still runs v6 ad3be625 and its root pins the old RC id"
     },
     {
       "name": "earn_tranche",
@@ -368,8 +368,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "earn_tranche.so",
-      "sha256": "1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f",
-      "len": 89032,
+      "sha256": "6058e9e3a8cd547eec2769e6ff1360a8649c6ea94922601441e241d7e8cdc9bc",
+      "len": 89592,
       "hashFile": "companions/earn-tranche/ci/elf-hashes.txt",
       "hashFileEntry": "build/earn_tranche.so",
       "devnetId": "6EHdZbHXRmsY8tpoYfLga7QX58Py3kgVn3SNm3qE63DK",
@@ -399,8 +399,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "percolator_betagate.so",
-      "sha256": "5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2",
-      "len": 15664,
+      "sha256": "7b42609cb05f61c587876a0716b24faf1bab3c257a32e17e99225e18cfc36665",
+      "len": 15776,
       "hashFile": "companions/ci/betagate-elf-hashes.txt",
       "hashFileEntry": "build/percolator_betagate.so",
       "devnetId": "5gn5Y8GrYwh8mQmZTJhiSvWV2TLscNDMLf3sJFxppTnz",
@@ -430,8 +430,8 @@
         "pinTree": "percolator-lean a653dcf + lean-svm 24dcb46"
       },
       "elf": "risk_controller.so",
-      "sha256": "4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca",
-      "len": 101368,
+      "sha256": "7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475",
+      "len": 102008,
       "hashFile": "companions/ci/risk-elf-hashes.txt",
       "hashFileEntry": "build/risk_controller.so",
       "devnetId": "EMEGnvmgdGtX4hLdcrnNdGd7VaPBi9r7u567iwpz4gYq",

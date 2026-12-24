@@ -8,7 +8,7 @@
 #  3. MUT_SAMPLE rows (default 24, spread over the table; MUT_ALL=1 for all) are rebuilt here and must give the table's ELF sha256 / outcome.
 # The e2e kills (KILLED-SUITE) are produced by e2e/run-launcher-mutants-e2e.py on the mutant ELFs (needs surfpool: not run in CI); the table keeps
 # the suite and one row that fails on the mutant and is green on the head ELF before and after it on the same simnet; every run line with all its
-# failing rows is in e2e/out/launcher-mutants-quiet-r3.tsv, the counts per suite in e2e/out/launcher-mutants-summary.txt.
+# failing rows is in e2e/out/launcher-mutants-quiet-r4.tsv, the counts per suite in e2e/out/launcher-mutants-summary.txt.
 # Usage: ./ci/check-launcher-mutants.sh   (TABLE=<tsv> EQUIV=<tsv> for the negative tests; NOBUILD=1 skips step 3)
 set -uo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."

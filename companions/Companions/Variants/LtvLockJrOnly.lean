@@ -1060,7 +1060,7 @@ def checkLpOnly (lpPfl : AccountView) (cData : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.ownerPtr lpPfl) (cData + CfgOff.percProg) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen lpPfl) == PflOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr lpPfl) 0) == MAGIC_PORTFOLIO) PErr.invalidMagic
-
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
 /-- Op 0 `InitVault`. Pins the whole chain through the RiskController cfg: the LP portfolio is owned by the RC's PDA, the RC's
     `lpAuth` is OUR PDA, and market / dex / LP match the cfg. -/
 def handleInit (input : Ptr) : SolanaM Unit := do
@@ -1083,7 +1083,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  requireFunded cfg; SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) LErr.progMismatch
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr rcProg) progId)) LErr.progMismatch
@@ -1103,7 +1103,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   requireKeyEq (mData + Market.dexOff) (AccountView.keyPtr dex) LErr.bindMismatch
   SolanaM.require ((← loadU8 mData Market.statusOff) == STATUS_ACTIVE) LErr.badOracle
   -- v2 (r1 #4): priced by a smoothed FeedRelay TWAP of the pinned relay program
-  checkRelayOracle rt relay mkt mData
+  requireFunded relay; checkRelayOracle rt relay mkt mData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr lpPfl) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen lpPfl) == PflOff.size) Err.invalidAccountData
   let lData := AccountView.dataPtr lpPfl
@@ -1127,7 +1127,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   -- the LP portfolio owner is the RC PDA["plrc", rcfg, rcBump] under rcProg: only the RC can move this capital
   verifyPda3 0x63726c70 (AccountView.keyPtr rcfg) (← loadU8 rData 4) (AccountView.keyPtr rcProg)
     (PortfolioHeader.ptr_owner lData) LErr.bindMismatch
-  -- our PDA
+  requireFunded rcfg; requireFunded lpPfl; requireFunded mkt; -- our PDA
   let bump ← loadU8 ix.ptr 1
   SolanaM.require (!(← AccountView.isSigner ltvPda)) LErr.badPda
   verifyPda3 TAG_LTV (AccountView.keyPtr cfg) bump progId (AccountView.keyPtr ltvPda) LErr.badPda
@@ -1173,7 +1173,7 @@ def initHolder (holder cfg owner : AccountView) (progId : Ptr) : SolanaM Unit :=
   SolanaM.require (← AccountView.isWritable holder) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr holder) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen holder) == ShOff.size) Err.invalidAccountData
-  let hData := AccountView.dataPtr holder
+  requireFunded holder; let hData := AccountView.dataPtr holder
   zeroWords hData 0 (ShOff.size >>> 3)
   storeU32 hData ShOff.magic MAGIC_SHARE
   pubkeyCopy (hData + ShOff.cfg) (AccountView.keyPtr cfg)
@@ -1572,7 +1572,7 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr root) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen root) == RootOff.size) Err.invalidAccountData
-  SolanaM.require ((← loadU32 (AccountView.dataPtr root) RootOff.magic) == 0) Err.accountAlreadyInitialized
+  requireFunded root; SolanaM.require ((← loadU32 (AccountView.dataPtr root) RootOff.magic) == 0) Err.accountAlreadyInitialized
   requireUpgradeAuthority selfProg progData authority progId
   SolanaM.require (← AccountView.isExecutable percProg) LErr.progMismatch
   SolanaM.require (← AccountView.isExecutable rcProg) LErr.progMismatch

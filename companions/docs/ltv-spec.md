@@ -1,6 +1,6 @@
 # LongTailVault (LTV) spec: v7, creator-only beta
 
-Canonical statement for `Companions/LongTailVault.lean` (ELF 202cdb29 in `ci/ltv-elf-hashes.txt`, v7 with the LOW-1 closed-market rule; v7 r7 was 417a8ef0, v6 ad3be625) and `client/ltv.ts`. Code comments and
+Canonical statement for `Companions/LongTailVault.lean` (ELF bb2fbf4d in `ci/ltv-elf-hashes.txt`, v7 with the LOW-1 closed-market rule; v7 r7 was 417a8ef0, v6 ad3be625; bb2fbf4d = v7 202cdb29 + #392 `requireFunded` on root, cfg, rcfg, lpPfl, mkt and the FeedRelay cfg) and `client/ltv.ts`. Code comments and
 the client point here; the two client helpers that must state a rule (`rcLockOpen`, `lpExitHeadroom`) cite it. `ci/check-ltv-claims.sh` flags absolute exit phrases and off-repo cites only. Extracted from the lane spec (section 5.2 / 5.2.1 and the LTV residual
 table R26-R30) on 19 Dec 2026, with the PROD-019 / PROD-025 changes applied. Owner decisions: PROD-017 (creator-only beta), PROD-015
 (R30d accepted), PROD-019 (RC v8 lock fixes the capacity break), PROD-025 (R30i was a deployment rule), PROD-027 (v7: creator lock while RC records are open; R30i on chain), PROD-029 (v7 keeps the FULL creator lock while any RC holder record is open: no dust floor, no partial lock in this release). The RC side is `docs/risk-spec-2.11.md`

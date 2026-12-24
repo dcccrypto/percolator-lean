@@ -243,7 +243,7 @@ async function main() {
   await expectFail("X0b.burn-outside-close-refused", [createBurnInstruction(ATOK, NFT, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice burns the NFT outside Close (supply 0 would leave no NFT for the holder gate)");
   await expectFail("X0c.approve-refused", [createApproveInstruction(ATOK, eve.publicKey, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice approves a delegate on the NFT account");
   await expectFail("X0d.owner-change-refused", [createSetAuthorityInstruction(ATOK, alice.publicKey, AuthorityType.AccountOwner, bob.publicKey)], [alice], SPL.accountFrozen, "alice hands the token ACCOUNT itself to bob (SetAuthority AccountOwner)");
-  const ctxSeller = Keypair.generate().publicKey;
+  const ctxSeller = Keypair.generate().publicKey; await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: ctxSeller, lamports: await rentFor(0) })], []);  // #392: Core's matcher ctx must exist (SetMatcher refuses a 0-lamport ctx)
   await send([custody.setMatcher(CP, H1(alice.publicKey, ATOK), { portfolio: PFL, matcherCtx: ctxSeller })], [alice]);
   check("X0e.seller-bound-a-matcher", parsePortfolio(await acct(PFL)).matcherCtx.equals(ctxSeller), `alice (holder) bound matcher ctx ${ctxSeller.toBase58().slice(0, 8)}… to the custody portfolio before selling`);
   // v4: Op 7 carries the required sale commitment (the portfolio bytes as they are now) and must be the last instruction
@@ -277,7 +277,7 @@ async function main() {
     check("X7.any-destination", (await tokBal(carolTok)) - before === 1_000_000n, `bob sent 1 USDC to carol's token account (the holder chooses destTok)`); }
 
   // ---------------- S: SetMatcher bind/clear (LP-type NFT plumbing); the matcher context is only a key to Core
-  const ctxKey = Keypair.generate().publicKey;
+  const ctxKey = Keypair.generate().publicKey; await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: ctxKey, lamports: await rentFor(0) })], []);  // #392: funded, so S0 reaches the holder gate and S1 binds
   await expectFail("S0.non-holder-cannot-bind", [custody.setMatcher(CP, H1(eve.publicKey, bobNft), { portfolio: PFL, matcherCtx: ctxKey })], [eve], CERR.notHolder, "eve binds a matcher context to bob's portfolio");
   await send([custody.setMatcher(CP, H1(bob.publicKey, bobNft), { portfolio: PFL, matcherCtx: ctxKey })], [bob]);
   check("S1.bound", parsePortfolio(await acct(PFL)).matcherCtx.equals(ctxKey), `portfolio.matcherCtx = ${ctxKey.toBase58().slice(0, 8)}… (bound by the holder through custody)`);

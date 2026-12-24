@@ -7,13 +7,13 @@ core_reward_module	02d536f010946e5459e013f019c017ce9d6feeedc5c049d375aa5068fee8d
 core_oracle_adapter	1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8	25632	certified	Core bp1223 TypedCertifiedIndex (our #405, #406, #392)
 core_oracle_amm_matcher	406f95eeba75e8d5ec4a7a3119bb371cd283a510f203c31570a796db69e23ce6	35600	certified	Core bp1223 TypedCertifiedIndex (our #392)
 # Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
-launcher	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	76048	certified	READINESS C-LAUNCHER (PR #26)
+launcher	c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997	76928	certified	READINESS C-LAUNCHER (PR #26) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 feed_relay	0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37	53128	certified	READINESS C-FEEDRELAY (PR #27) + #406 funding unit, #405 half step
-buffer_tranche	b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602	65816	certified	READINESS C-BTRANCHE v7 (PR #29)
-position_custody	df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01	56952	certified	READINESS C-CUSTODY (PR #28)
-long_tail_vault	ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790	50008	certified	READINESS C-LTV (pins the OLD RC id; not accepted)
-earn_tranche	1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f	89032	certified	READINESS C-EARN
-betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	certified	READINESS C-BETAGATE
+buffer_tranche	5c8374a4539a40e190e0401c8348c56eedb92dfef852419a255a5784acad1e35	67056	certified	READINESS C-BTRANCHE v7 (PR #29) | #392 requireFunded (addons-392-1223) | #392 imRec requireFunded in depositIm (council r2 F1) | #392 liveNav receipt owner/pool/owner checks (G2)
+position_custody	52588f108716d20681d8519ba2d5cc5c64e572ab9aa06557dccf444bf9582908	57320	certified	READINESS C-CUSTODY (PR #28) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+long_tail_vault	bb2fbf4d10d614b474726b80c85c61ad5639bd8673441d10c1b108f370eb0734	51720	certified	READINESS C-LTV (pins the OLD RC id; not accepted) | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+earn_tranche	6058e9e3a8cd547eec2769e6ff1360a8649c6ea94922601441e241d7e8cdc9bc	89592	certified	READINESS C-EARN | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
+betagate	7b42609cb05f61c587876a0716b24faf1bab3c257a32e17e99225e18cfc36665	15776	certified	READINESS C-BETAGATE | #392 requireFunded (addons-392-1223) | #392 requireFunded (addons-392-1223)
 risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	certified	READINESS C-RC (v8c, M4b InitRisk authority)
-risk_controller_optb	4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca	101368	draft	RC option B, PR #31 (draft, awaits Khubair); not certified for release
+risk_controller_optb	7abe31dffae7fb0a0620ed54f11cbf802d9f300180a8f0fdfe20ad551693e475	102008	certified	RC option B (the release risk_controller, deploy/release.json); #392 requireFunded
 pushfeed	0dff700fcac870c62403f3ec684cdc33cb249c7f55b1e9ff18b47acc6585bb33	48536	draft	PushFeed v1.1 (pushfeed-build lane): SetParams k <= nLive-1, distinct pausers, pending blocks zeroed

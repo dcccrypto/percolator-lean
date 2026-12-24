@@ -1,0 +1,1 @@
+d25-f5: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 7): 15 ok / 0 failed | test btranche-findings5-e2e.ts 9b42f1415adce7bf77ac12476c09842ea780be1eff7f0203a64ab024fd903665 | client 01b6089b65273d7744cdef48f32778092a4a95bcf461dd585f4c1448e8f567da | elf 5c8374a4539a40e190e0401c8348c56eedb92dfef852419a255a5784acad1e35 | rows failed: 

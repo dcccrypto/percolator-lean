@@ -1,0 +1,53 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[15:55:48 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d25-f9, /Users/khubair/leanmig/keys/companions-local-btranche-d25-f9)
+[15:55:50 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[15:55:50 +2s]     launcher ELF: c913a53930d3295122e1c7f4f61d957011a15e85d2bf38790b639db0a7027997    76928 B (/Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/build/percolator_launcher.so)
+[15:55:50 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :26170
+[15:55:51 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[15:56:26 +38s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d25-f9/manifest.json
+[15:56:26 +38s] [4] deploy OUR launcher companion next to it
+[15:56:29 +41s]     launcher program CqNWBxvaxMdqfS23P4X83o7a2EgVV7kGfVbstWYt14U4: 
+[15:56:31 +43s]     extra program btranche = 6b7WSwUFEYHCh7hKEyFmHxffkAamxCUJS7eW6oNHDWWn (5c8374a4539a40e1…)
+[15:56:34 +46s]     extra program fakelauncher = 6Afss82ueM2ysJueHfQFvmokzDkdSiryHNX8qDkAEo9n (c913a53930d32951…)
+[15:56:36 +48s]     extra program fakeim = GMtzznmfiB2BXWvFBvQ2dLVGZ6bpCKWzoZVhpRefdpAB (2281aecb52b3ed9a…)
+[15:56:38 +50s]     extra program feed_relay = CJifd1wkpGd3qQZ4RGKTqnXwNhQverv2PQ9PMxqPor7e (0aff61bffc5cc2e0…)
+[15:56:38 +50s] [5] btranche-findings9-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+btranche FINDINGS-9 e2e (ABI 7): RPC http://127.0.0.1:26170 tranche 6b7WSwUFEYHCh7hKEyFmHxffkAamxCUJS7eW6oNHDWWn
+ok   D1.first-deposit: first deposit 1002 atoms (reseed, price 1, no guard): LANDED; 2 real share(s) + 1000 dead, sv 1002 ss 1002 (want shares = sv - 1000)
+ok   D1.donation-raises-price: after a 1.3M donation: sv 1039999.996842 over 1002 shares = 1038 USDC per share, jv 509999.997960
+ok   D1.zero-shares: a 5 USDC deposit at ~1000 USDC per share mints 0 shares: refused 1074 (want 1074), paid 0.000000
+ok   D1.inflation-refused: victim deposits 1990 USDC (minShares 0) at 1037.924148 USDC per share: refused 1090 (want 1090)
+ok   D1.victim-funds-intact: victim paid 0.000000; senior shares 1002 -> 1002
+ok   D1.client-refuses-inflated: quote: 1 share(s) worth 1037.924148 for 1990 (loss 952.075852): price-guard; stakerDeposit throws: true
+ok   D1.client-shows-price: price line: Share price: 1037924148.544910 atoms per share (senior value 1039999.996842 over 1002 shares). A deposit of 1990.000000 would be refused now (price-guard).
+ok   D1.cfg-version: cfg.version 7 (want 7: the byte verifyTranche requires; the program does not read it, so it does not show which program runs)
+ok   D1.cons: sv 1039999.996842 + jv 509999.997960 = 1549999.994802 vs live NAV 1549999.994802
+ok   D1.fair-price-lands: fair price 1.000000: staker-path deposit 60 USDC: LANDED, minShares word 59700000 (0.5% under the quoted 60000000), minted 60000000
+ok   D1.fair-cons: sv 160.000000 + jv 39.999000 = 199.999000 vs live NAV 199.999000
+ok   D1.minShares-path: deposit 20 at quoted 20000000 shares: minShares 20000001: refused 1079 (want 1079); minShares 20000000: LANDED
+ok   D1.boundary-found: price 1001.00 atoms per share (sv 1501499700, ss 1500000); just under: amount 8000738 loss 0.934 bp; just over: amount 8000799 loss 1.011 bp
+ok   D1.boundary-over-refused: deposit 8000799 atoms (rounding loss 1.011 bp > 1 bp): refused 1090 (want 1090); paid 0
+ok   D1.boundary-under-lands: deposit 8000738 atoms (rounding loss 0.934 bp < 1 bp): LANDED; credit 8000738, minted 7992 (= floor(credit * ss / sv) 7992)
+ok   D1.boundary-cons: sv 1509.500438 + jv 5374.998925 = 6884.499363 vs live NAV 6884.499363
+ok   D1.stage2-found: price 1.1000 atoms per share (sv 1100000, ss 1000000); amount 2008: residue 500000 < ss, r / ss = 0 <= credit / 10000 = 0 (first require passes), r * 10000 > credit * ss (guard fails): the second require alone refuses (also for amounts down to 2004, the IM leg rounding)
+ok   D1.boundary-stage2-refused: deposit 2008 atoms (loss 0.5 atoms > 1 bp of the credit = 0.2008 atoms, first require passes): refused 1090 (want 1090); paid 0
+ok   D1.stage2-cons: sv 1.100000 + jv 5000.024001 = 5001.124001 vs live NAV 5001.124001
+ok   G392.init-ghost-cfg-refused: InitTranche with a ghost cfg: simulated {"InstructionError":[2,"AccountNotRentExempt"]} (want {"InstructionError":[2,"AccountNotRentExempt"]}); sent: refused -1; cfg account after: absent (want unwritten: absent or magic 0)
+ok   G392.init-ghost-cfg-control: the same InitTranche with both accounts funded: simulated ok, sent LANDED; cfg magic 1178817602 (want landed, written)
+ok   G392.init-ghost-imrec-refused: InitTranche with a ghost imRec: simulated {"InstructionError":[2,"AccountNotRentExempt"]} (want {"InstructionError":[2,"AccountNotRentExempt"]}); sent: refused -1; cfg account after: exists, magic 0 (want unwritten: absent or magic 0)
+ok   G392.init-ghost-imrec-control: the same InitTranche with both accounts funded: simulated ok, sent LANDED; cfg magic 1178817602 (want landed, written)
+ok   G392.deposit-ghost-receipt-refused: DepositSenior with a ghost fresh receipt: simulated {"InstructionError":[2,"AccountNotRentExempt"]} (want {"InstructionError":[2,"AccountNotRentExempt"]}); sent: refused -1; senior value 0.000000 -> 0.000000, depositor wallet 2000.000000 -> 2000.000000
+ok   G392.deposit-ghost-receipt-control: the same DepositSenior with a funded fresh receipt: LANDED; senior value 0.000000 -> 100.000000, receipt shares 99999000
+
+families: D1: 19/19 green; G392: 6/6 green
+
+BTRANCHE FINDINGS-9 E2E (ABI 7): 25 ok / 0 failed
+[15:57:26 +98s] LAUNCHER E2E (btranche-d25-f9): GREEN in 98s; evidence /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/btranche-d25-f9; log /Users/khubair/leanmig/lanes/addons-392-1223/wt/companions/e2e/out/run-btranche-d25-f9-20261224-155548.log

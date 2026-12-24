@@ -1,11 +1,11 @@
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-custody e2e: RPC http://127.0.0.1:27400 core CH4Mh4yC3qHi1gNkYpzVhHJXobCf25TC7aqQoqYYq67W dex AgqwR2cedfmzdCSWkxNs3BVRdkct8n11Qx4H57tY5Ta2 custody 4QdFZTHARESNaucarrP2jp3kcMEqGTNoSmfn25Mts1jq
+custody e2e: RPC http://127.0.0.1:21000 core CGZNEUDtU8hTUFJTcNRygho2dx4xTvYLNPQ27hkVfdQA dex 6oQj11dNa1DncyG47qMDeNGZu8Cr36D11miBzXt8UBaC custody 7aZkLGb8Mewip3oQy6ekRgd34yWNWUk7YWfC7WYmqbDE
 ok   C0a.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
-ok   C0b.custody-hash: on-chain custody programdata sha256(56952 B) df831cf62c188196… == local build
+ok   C0b.custody-hash: on-chain custody programdata sha256(57320 B) 52588f108716d206… == local build
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (C=1244239998 F=760002)
 ok   CF0a.non-upgrade-authority-cannot-pin: eve (not the custody upgrade authority) tries to pin a Core/Dex of her choice: refused with 992 (want 992)
 ok   CF0b.foreign-programdata: the Core program's ProgramData passed instead of custody's: refused with 992 (want 992)
-ok   CF1.config-pinned: cfg 6cDumeB4… pins Core CH4Mh4yC… and Dex AgqwR2ce…
+ok   CF1.config-pinned: cfg E2KPX28e… pins Core CGZNEUDt… and Dex 6oQj11dN…
 ok   CF2.config-one-shot: a second InitConfig (even by the upgrade authority): refused with "Error processing Instruction 0: instruction requires an uninitialized account"
 ok   O0a.mint-authority-not-custody-pda: NFT mint authority is alice, not the custody PDA (she could mint more): refused with 983 (want 983)
 ok   O0b.mint-has-freeze-authority: NFT mint freeze authority is eve, not the custody PDA (eve could freeze/thaw the holder): refused with 983 (want 983)
@@ -18,8 +18,8 @@ ok   O0h.foreign-dex-refused: a genuine Dex on the real Core but not the pinned 
 ok   O0i.unpinned-core-refused: percProg = another executable program (not the pinned Core): refused with 980 (want 980)
 ok   O0j.portfolio-front-run: Open on a portfolio eve already initialised for herself: Core's InitPortfolio refuses (inside custody Open): refused with "Error processing Instruction 0: instruction requires an uninitialized account"
 ok   O0k.opener-must-sign: the opener account is not flagged as a signer: refused with "Error processing Instruction 0: missing required signature for instruction"
-ok   O1a.open-birth: portfolio EkVv1X5n… owner = custody PDA EPsf13Gh… (not alice); record binds (core, dex, portfolio, nft mint), bump 252
-ok   O1b.nft-supply-locked: NFT mint 6b8UctwQ…: supply 1, decimals 0, mintAuthority null, freezeAuthority = custody PDA true; alice holds 1, frozen true
+ok   O1a.open-birth: portfolio BQKvZpra… owner = custody PDA J1Y62XWd… (not alice); record binds (core, dex, portfolio, nft mint), bump 255
+ok   O1b.nft-supply-locked: NFT mint EajgxwF7…: supply 1, decimals 0, mintAuthority null, freezeAuthority = custody PDA true; alice holds 1, frozen true
 ok   O2a.second-mint-refused: MintTo 1 more NFT into a fresh (unfrozen) account: SPL FixedSupply (no mint authority exists): refused with 5 (want 5)
 ok   O2b.mint-authority-cannot-be-reset: SetAuthority(MintTokens) on the NFT mint: SPL FixedSupply: refused with 5 (want 5)
 ok   O2c.supply-still-1: supply 1, mint authority null
@@ -39,7 +39,7 @@ ok   X0a.plain-spl-transfer-refused: alice sends the NFT with a plain SPL Transf
 ok   X0b.burn-outside-close-refused: alice burns the NFT outside Close (supply 0 would leave no NFT for the holder gate): refused with 17 (want 17)
 ok   X0c.approve-refused: alice approves a delegate on the NFT account: refused with 17 (want 17)
 ok   X0d.owner-change-refused: alice hands the token ACCOUNT itself to bob (SetAuthority AccountOwner): refused with 17 (want 17)
-ok   X0e.seller-bound-a-matcher: alice (holder) bound matcher ctx F75FJhLG… to the custody portfolio before selling
+ok   X0e.seller-bound-a-matcher: alice (holder) bound matcher ctx BncEWFou… to the custody portfolio before selling
 ok   X0f.non-holder-transfer-refused: eve moves alice's NFT through custody: refused with 982 (want 982)
 ok   X0g.dest-not-an-nft-account: destination is a USDC token account: refused with 986 (want 986)
 ok   X0h.nft-moved: custody Transfer: bob 1 (frozen true), alice 0 (thawed, closable); portfolio owner read after the sale = the PDA: true
@@ -56,7 +56,7 @@ ok   X5.core-margin-still-applies: withdraw more than the free capital: Core ins
 ok   X6.eve-cannot-withdraw: eve passes bob's NFT account as if it were hers: refused with 982 (want 982)
 ok   X7.any-destination: bob sent 1 USDC to carol's token account (the holder chooses destTok)
 ok   S0.non-holder-cannot-bind: eve binds a matcher context to bob's portfolio: refused with 982 (want 982)
-ok   S1.bound: portfolio.matcherCtx = EQ4Ya1dv… (bound by the holder through custody)
+ok   S1.bound: portfolio.matcherCtx = 23Nxqg6S… (bound by the holder through custody)
 ok   S2.cleared: portfolio.matcherCtx cleared
 ok   K0.close-with-open-position-refused: Close while the custody portfolio has capital and an open leg: Core nonzeroState: refused with 119 (want 119)
 ok   K0b.nft-intact: the failed Close left the NFT with bob (atomic)
