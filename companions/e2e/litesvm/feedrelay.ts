@@ -149,7 +149,7 @@ const uniq = (n: number) => new PublicKey(Buffer.alloc(32, n));
 type Run = { id: string; price: (i: number, last: bigint) => bigint; gap: (i: number) => bigint; terms: any; relay?: any; slots: number; lean?: bigint };
 const seedOf = (n: bigint) => { let s = n; return (m: bigint) => { s = (s * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n); return ((s >> 20n) * m) >> 44n; }; };
 const kRow = (k: Run) => {
-  const W = new RelayWorld(), S = W.source(0xb7), x = W.relayMarket(S, k.terms, k.relay), M = x.market;
+  const W = new RelayWorld(), S = W.source(0xb7), x = W.relayMarket(S, { tradeFee: k.lean ? 10n : 0n, ...k.terms }, k.relay), M = x.market; // Core moves the premium average only in a market with a trade fee
   W.wait(1); let last = P100; W.crankAt(x, last);
   const L = W.owner(10_000n * U), H = W.owner(10_000n * U); W.trade(M, L, H, 10n * U, k.lean ? (P100 * (10_000n + k.lean)) / 10_000n : 0n);
   const eq0 = W.equity(L) + W.equity(H), mk = () => { const o: any = {}; for (const [a, b] of [["markPrice", "markPrice"], ["lastSlot", "lastOracleSlot"], ["maxStal", "maxStaleness"], ["maxMove", "maxMoveBps"], ["oiL", "oiLong"], ["oiS", "oiShort"], ["rL", "rawBasisLong"], ["rS", "rawBasisShort"], ["fundingCfg", "fundingCfg"], ["prem", "premiumEwma"]]) o[a] = W.of(M, b); return o; };
@@ -193,7 +193,10 @@ const kRow = (k: Run) => {
   W.wait(1); W.refused("FR-H2.open-refused-stale", W.tradeIx(M, a, b, U), [a.kp, b.kp], null); W.must(W.windDownIx(M)); check("FR-H2.wind-down-permissionless", W.of(M, "status") === BigInt(WINDDOWN));
   W.must(W.haltIx(x.cfg, false), [W.guardian]); W.post(S, P100); const before = W.data(M);
   const e = events(W.must(W.crankIx(x)).logs).find((v) => v[0] === 127n); check("FR-NA1.winddown-crank-holds", !!e && e[1] === 0n && e[4] === 1n && W.data(M).equals(before));
-  W.trade(M, b, a, U, 0n, true); check("FR-NA1.winddown-close-works", W.leg(a.pfl, M) < 0 && W.conserved());
+  W.trade(M, b, a, U, 0n, true); check("FR-NA1.winddown-close-works", W.of(M, "oiLong") === 0n && W.of(M, "oiShort") === 0n && W.leg(b.pfl, M) < 0 && W.conserved());
+  // the winner's place stays until the profit is claimed: 3% of 100 USDC, paid by the other side and no more
+  check("FR-NA1.winddown-profit-exact", W.equity(a) === 1_000n * U + 3n * U && W.equity(b) === 1_000n * U - 3n * U, `${W.equity(a)} ${W.equity(b)}`);
+  W.must(W.resolveIx(M)); W.must(W.claimIx(M, a.pfl)); check("FR-NA1.winddown-claim-pays", W.leg(a.pfl, M) < 0 && W.of(M, "realizedPool") === 0n && W.equity(a) === 1_003n * U && W.conserved(), `leg ${W.leg(a.pfl, M)}, pool ${W.of(M, "realizedPool")}, ${W.equity(a)}`);
 }
 { // C1: two callers in two slots cannot take more than one relay's step; the oracle cannot go faster by calling often
   const W = new RelayWorld(), S = W.source(0xb7), x = W.relayMarket(S), M = x.market; W.wait(1); W.crankAt(x, P100);
