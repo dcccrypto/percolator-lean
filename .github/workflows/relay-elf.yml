@@ -1,0 +1,17 @@
+name: relay-elf
+on: { push: { branches: [ci/track412-relay] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-pin
+      - working-directory: companions
+        run: |
+          export PATH=$HOME/.elan/bin:$PATH PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd)
+          ./build-feedrelay.sh 2>&1 | tee relay.log; lake build Companions.FeedRelayVerify 2>&1 | tee verify.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: relay, path: "companions/build/percolator_feed_relay.so\ncompanions/*.log" }
