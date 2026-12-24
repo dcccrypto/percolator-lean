@@ -82,6 +82,8 @@ Companions/BufferTranche.lean	doc	PLAIN	- IM takes the classic SPL Token program
 Companions/BufferTranche.lean	doc	PLAIN	- A launcher record of oracle class 0 (Toly's OracleAdapter) is refused at InitTranche; class 1 (FeedRelay) is accepted.
 Companions/BufferTranche.lean	doc	PLAIN	- The tranche's IM receipt is safe from strangers: each IM op that touches a receipt needs the receipt owner's signature, here `tranchePda`,
 Companions/BufferTranche.lean	doc	PLAIN	and this program signs IM's `Deposit` and `Withdraw` only.
+Companions/BufferTranche.lean	doc	PLAIN	- Before the first deposit that receipt is not the tranche's yet: the creator holds its key. `liveNav` therefore counts it only as `ownReceipt`
+Companions/BufferTranche.lean	doc	PLAIN	says, so nothing the creator puts at that key reaches the books (e2e/litesvm/btranche-receipt.ts).
 Companions/BufferTranche.lean	doc	PLAIN	- `CfgOff.version` is 8. The account layouts are those of v7.
 Companions/BufferTranche.lean	doc	PLAIN	### Pure ledger model and its proofs (0 `sorry`, 0 custom axioms)
 Companions/BufferTranche.lean	doc	PLAIN	Mirrors the runtime in `applySettle`, `seniorMint`, `seniorRedeem` over `Nat`. All numbers are token atoms.
@@ -208,9 +210,14 @@ Companions/BufferTranche.lean	doc	PLAIN	### Runtime helpers
 Companions/BufferTranche.lean	doc	PLAIN	Seeds `["btrn", cfgKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array (shape of `Launcher.writeSplitSeeds`).
 Companions/BufferTranche.lean	doc	PLAIN	`SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`, else refused with `err`.
 Companions/BufferTranche.lean	doc	PLAIN	`acc`'s key equals the key stored in cfg at `off`.
+Companions/BufferTranche.lean	doc	PLAIN	The account at the cfg's receipt key is the tranche's own IM receipt: IM owns the account, and the receipt names this pool and this tranche's PDA.
+Companions/BufferTranche.lean	doc	PLAIN	The key alone does not say that: until the first deposit the creator holds the key, and can put a receipt of their own, or an account of
+Companions/BufferTranche.lean	doc	PLAIN	another program, there. The PDA is derived from the cfg key and its bump; the program of the PDA is the owner of the cfg account (`checkCfg`).
+Companions/BufferTranche.lean	doc	PLAIN	1 = it is, 0 = it is not: a `Bool` result is refused by lean-svm's strict replay (no 8-bit mask fact, see `juniorGateChk`).
+Companions/BufferTranche.lean	doc	PLAIN	owner and size first: a load past the data_len of a deleted or foreign account faults (SIMD-0460)
 Companions/BufferTranche.lean	doc	PLAIN	Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
-Companions/BufferTranche.lean	doc	PLAIN	0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
-Companions/BufferTranche.lean	doc	PLAIN	(IM then pays 0 for the shares).
+Companions/BufferTranche.lean	doc	PLAIN	0 if the receipt is not the tranche's own (`ownReceipt`; before the first deposit it is not yet initialised), or the market account is not a
+Companions/BufferTranche.lean	doc	PLAIN	live Core market of the pool's id (IM then pays 0 for the shares).
 Companions/BufferTranche.lean	doc	PLAIN	SIMD-0460 / direct mapping: a load past the market's data_len faults (no zero padding), and Lean runs every `(← …)` of a
 Companions/BufferTranche.lean	doc	PLAIN	condition before testing it. So owner and size are tested first, and the market is read when it is full size.
 Companions/BufferTranche.lean	doc	PLAIN	A closed (deleted) market has data_len 0: it reads as not live (NAV 0), it does not abort the instruction.
@@ -437,6 +444,11 @@ Companions/BufferTrancheVerify.lean	doc	PLAIN	notice exists, and the clock (the 
 Companions/BufferTrancheVerify.lean	doc	PLAIN	`[jUnlock, jUnlock + exitDelay + exitWindow]` (model `noticeUsable`).
 Companions/BufferTrancheVerify.lean	doc	PLAIN	`junior_withdraw_noticed`: the statement is the signature below.
 Companions/BufferTrancheVerify.lean	doc	PLAIN	`deposit_min_junior_mandatory`: the statement is the signature below.
+Companions/BufferTrancheVerify.lean	doc	PLAIN	The facts, read in state `s`, that make the account at the receipt key the tranche's own IM receipt: IM owns it, it is a full-size receipt,
+Companions/BufferTrancheVerify.lean	doc	PLAIN	and it names this pool and this tranche's PDA (`pda3Eq`: the hash of the cfg key and bump equals the key stored as the receipt's owner).
+Companions/BufferTrancheVerify.lean	doc	PLAIN	`ownReceipt_spec`: the statement is the signature below.
+Companions/BufferTrancheVerify.lean	doc	PLAIN	`liveNav_foreign_receipt`: the statement is the signature below.
+Companions/BufferTrancheVerify.lean	doc	PLAIN	`syncNow_foreign_receipt`: the statement is the signature below.
 Companions/BufferTrancheVerify.lean	doc	PLAIN	`checkInitParams_live`: the statement is the signature below.
 Companions/BufferTrancheVerify.lean	doc	PLAIN	`init_exit_mode_live`: the statement is the signature below.
 Companions/BufferTrancheRefine.lean	doc	PLAIN	Companions.BufferTrancheRefine: UInt64 = Nat refinement of the GAIN branch of the BufferTranche ledger settle (v5, council
