@@ -354,8 +354,8 @@ theorem refusesStuck_iff (p m ms : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) 
   exact Iff.rfl
 /-- `crankStepAndFunding`: funding of at most half the largest step `M` (price units) is served first, the price moves at most the rest.
     Together they stay within Core's limit, and the rest is at least one unit, so funding can never stop the mark. -/
-theorem funding_then_step_within_clamp (M F s : Nat) (hM : 2 ≤ M) (hF : F ≤ M / 2 * 10_000) (hs : s ≤ M - (F + 9_999) / 10_000) :
-    s * 10_000 + F ≤ M * 10_000 ∧ 1 ≤ M - (F + 9_999) / 10_000 := by
+theorem funding_then_step_within_clamp (M F s : Nat) (hM : 2 ≤ M) (hF : F ≤ M / 2 * 10_000) (hs : s ≤ M - M / 2 + (M / 2 * 10_000 - F) / 10_000) :
+    s * 10_000 + F ≤ M * 10_000 ∧ 1 ≤ M - M / 2 + (M / 2 * 10_000 - F) / 10_000 := by
   omega
 /-- A wait of `a + b` slots at one rate pays, in two cranks, what it pays in one, up to one K unit: a crank in between cannot erase it. -/
 theorem split_wait_pays_the_same (p r a b den : Nat) (hd : 0 < den) :

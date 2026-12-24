@@ -728,9 +728,10 @@ def averagePremium (size dt slots : UInt64) : SolanaM UInt64 := do
   let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen
   let funds := !isEmpty && cfg != 0 && fundBps != 0 && maxAllowed >= 2
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
-  let halfK ← checkedMul64 (if funds then maxAllowed / 2 else 0) K_SCALE
+  let half := if funds then maxAllowed / 2 else 0
+  let halfK ← checkedMul64 half K_SCALE
   let (sign, fundK) ← premiumFunding oldP prem cfg dt halfK
-  let room := maxAllowed - (fundK + (K_SCALE - 1)) / K_SCALE
+  let room := maxAllowed - half + (halfK - fundK) / K_SCALE -- the largest step minus the funding, rounded down; cannot wrap
   let target :=
     if !funds then feedPrice
     else if feedPrice >= oldP then (if feedPrice - oldP < room then feedPrice else oldP + room)
