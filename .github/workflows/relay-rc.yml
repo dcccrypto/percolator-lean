@@ -1,0 +1,38 @@
+name: relay-rc
+on:
+  push:
+    branches: ['ci/relfix-relay4']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [elf, verify]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          sudo fallocate -l 24G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+          git clone -q --no-checkout https://github.com/dcccrypto/percolator-lean src/percolator-lean-a653dcf
+          cd src/percolator-lean-a653dcf && git fetch -q origin 561b7e463fe408f21e97029bf930b48b116283a0 && git checkout -q 561b7e463fe408f21e97029bf930b48b116283a0
+          mkdir -p $HOME/leanmig/src && ln -s $PWD $HOME/leanmig/src/percolator-lean-a653dcf
+      - run: |
+          cd src/percolator-lean-a653dcf
+          lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault lean-svm:lean-svm | tail -3
+      - if: matrix.part == 'elf'
+        run: |
+          cd companions; export PIN_DIR=$HOME/leanmig/src/percolator-lean-a653dcf
+          mkdir -p logs build; ./build-feedrelay.sh | tail -20; sha256sum build/*.so; wc -c build/*.so
+      - if: matrix.part == 'verify'
+        run: |
+          cd companions; set -o pipefail; lake build Companions.FeedRelayVerify 2>&1 | tail -30
+      - if: matrix.part == 'elf'
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-rc
+          path: companions/build/*.so
