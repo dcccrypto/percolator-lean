@@ -68,7 +68,7 @@ namespace AdpOff
   def feedAccount       : UInt64 := 72  -- Pubkey (32)
   def maxFeedAge        : UInt64 := 104 -- u64 (slots for Custom/Chainlink/Switchboard, secs for Pyth)
   def maxConfBps        : UInt64 := 112 -- u64
-  def fundingBpsPerStep : UInt64 := 120 -- u64
+  def fundingBpsPerStep : UInt64 := 120 -- u64 (0 = this adapter charges no funding; any other value turns it on)
   def feedOwner         : UInt64 := 128 -- Pubkey (32) — pinned owner of `feedAccount`
   def feedId            : UInt64 := 160 -- u8 x 32     — pinned Pyth `feed_id` (if FLAG_PIN_FID)
   def quoteFeed         : UInt64 := 192 -- Pubkey (32) — optional denominator feed (`base / quote`)

@@ -14,12 +14,12 @@ This audit guide documents the formally verified security promises for both Perc
   - [`Percolator/Oracles/Proofs/OraclesCpiHelper.lean`](Proofs/OraclesCpiHelper.lean) (903L) — Shared CPI `UpdateOracle` payload extraction & `parseOracleFeed` state-equality lemmas
   - [`Percolator/Oracles/Proofs/OraclesCpiBound.lean`](Proofs/OraclesCpiBound.lean) (994L) — Exact CPI target (`percProg`), metas (`[mkt(W,¬S), pda(¬W,S)]`), and PDA signer seeds (`["orac", adp, bump]` / `["ewo", cfg, bump]`) binding over arbitrary post-CPI states
   - [`Percolator/Oracles/Proofs/OraclesCpiFrame.lean`](Proofs/OraclesCpiFrame.lean) (499L) — Universal `commitTx` non-writable-account frame preservation (`k ∉ {slot0, slot1}`) for Op 1 cranks
-  - [`Percolator/Oracles/Proofs/OraclesPyth.lean`](Proofs/OraclesPyth.lean) (767L) — Shared Pyth V2 parser (`parseOracleFeed_pyth_slot_ok`, `pythScaleOk_unique`), `computeCrankStep` price binding, and Clock `unixTimestamp` extraction
+  - [`Percolator/Oracles/Proofs/OraclesPyth.lean`](Proofs/OraclesPyth.lean) (1,029L) — Shared Pyth V2 parser (`parseOracleFeed_pyth_slot_ok`, `pythScaleOk_unique`), `computeCrankStep` and `crankStepAndFunding` price and budget binding, and Clock `unixTimestamp` extraction
   - [`Percolator/Oracles/Proofs/OracleAdapterInit.lean`](Proofs/OracleAdapterInit.lean) (1,165L) — Universal Op 0 proofs (`AdapterInitAuthAndPin`, `AdapterInitRejectsBadAuthOrParams`)
-  - [`Percolator/Oracles/Proofs/OracleAdapterCrank.lean`](Proofs/OracleAdapterCrank.lean) (1,168L) — Op 1 pre-CPI facts, `computeCrankStep` clamp, Pyth V2 + Custom rejection, and unknown-op proofs
-  - [`Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean`](Proofs/OracleAdapterCrankFrame.lean) (505L) — Universal Adapter Op 1 `commitTx` post-state, `AdapterImmutableEq`, hybrid `lastBaseId` monotonicity, and frame preservation
-  - [`Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean`](Proofs/OracleAdapterCrankPost.lean) (1,724L) — Universal Op 1 Pyth V2 + Custom price binding, non-vacuous `readBasePubId` Hybrid AH, `UpdateOracleCpiBound`, clamp, and post-state/frame (`AdapterCrankGuardAndClamp`)
-  - [`Percolator/Oracles/Proofs/OraclesPythNV.lean`](Proofs/OraclesPythNV.lean) (267L) — Concrete loaded-market Pyth V2 `expo = -8` + `fundingCfg ≠ 0` (`0 < cpiFundE6`) and Hybrid AH 328B fresh+carry `*NV` witnesses
+  - [`Percolator/Oracles/Proofs/OracleAdapterCrank.lean`](Proofs/OracleAdapterCrank.lean) (970L) — Op 1 pre-CPI facts, `crankStepAndFunding` clamp, Pyth V2 + Custom rejection, and unknown-op proofs
+  - [`Percolator/Oracles/Proofs/OracleAdapterCrankFrame.lean`](Proofs/OracleAdapterCrankFrame.lean) (510L) — Universal Adapter Op 1 `commitTx` post-state, `AdapterImmutableEq`, hybrid `lastBaseId` monotonicity, and frame preservation
+  - [`Percolator/Oracles/Proofs/OracleAdapterCrankPost.lean`](Proofs/OracleAdapterCrankPost.lean) (1,730L) — Universal Op 1 Pyth V2 + Custom price binding, non-vacuous `readBasePubId` Hybrid AH, `UpdateOracleCpiBound`, clamp, and post-state/frame (`AdapterCrankGuardAndClamp`)
+  - [`Percolator/Oracles/Proofs/OraclesPythNV.lean`](Proofs/OraclesPythNV.lean) (268L) — Concrete loaded-market Pyth V2 `expo = -8` + `fundingCfg ≠ 0` (`0 < cpiFundE6`) and Hybrid AH 328B fresh+carry `*NV` witnesses
   - [`Percolator/Oracles/Proofs/OracleAdapterNV.lean`](Proofs/OracleAdapterNV.lean) (166L) — All 7 `OracleAdapter` `*NV` witnesses + `oracleAdapter_complete`
   - [`Percolator/Oracles/Proofs/EwmaOracleInitPda.lean`](Proofs/EwmaOracleInitPda.lean) (598L) — Exact SHA-256 `["ewo", cfg, bump]` PDA & Clock sysvar helpers for `EwmaOracle`
   - [`Percolator/Oracles/Proofs/EwmaOracleInitHelper.lean`](Proofs/EwmaOracleInitHelper.lean) (1,356L) — Modular store/readback (`flags`, `liveFeedId`, `settleFeedId`, all 29 `EwoOff` fields) & frame helpers for `EwmaOracle` Op 0
@@ -124,7 +124,7 @@ The complete transitive `Percolator.*` import closure of `Percolator.Oracles.Aud
 is built from the DSL handlers in `Percolator/Oracle/Impl/EwmaDsl.lean`.
 [`EwmaDslEq.lean`](Proofs/EwmaDslEq.lean) proves each handler equal, on every input and `SvmState`, to its
 straight-line load/store form, and the handler promises rewrite with those equalities. The pinned certified ELF artifacts in [`TypedCertifiedOracleAdapter.lean`](../Verify/TypedCertifiedOracleAdapter.lean) and [`TypedCertifiedEwmaOracle.lean`](../Verify/TypedCertifiedEwmaOracle.lean) are:
-- `build/oracle_adapter.so`: `25,416 B`, SHA-256 `8a7cec8008144d173d0ef6d84c1236818e25de760c5ee85577a6e7e8e43421d9`
+- `build/oracle_adapter.so`: `25,496 B`, SHA-256 `592fe3a7b2fe95539f3a6abbb42549403a2dce42f5a23186a33d8b730e89f40d`
 - `build/ewma_oracle.so`: `27,536 B`, SHA-256 `663523d5b0b81f6eff5dc932885dcfec6fe3580dde402be1536d10b9399d1649`
 
 *Deployment note:* These hashes pin the current repository source and certified artifacts on `main`. Historical devnet/mainnet deployments from earlier revisions (such as earlier r16 builds) may have different ELF bytes; always compare on-chain programdata SHA-256 against the exact pinned hashes above before relying on these proofs for a live deployment.

@@ -632,9 +632,10 @@ private theorem crankCorePost_eq_seq
       let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
       let mktFundCfg ← loadU64 mData MktOff.fundingCfg
       let rawFundBps ← loadU64 (dataPtr adp) AdpOff.fundingBpsPerStep
+      let prem ← loadU64 mData MktOff.premiumEwma
       let maxStale ← loadU64 mData MktOff.maxStaleness
       let (newP, fundSign,
-          fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty maxStale
+          fundK) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
       invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
       commitBasePublication (dataPtr adp) newBaseId curSlot) := by
   unfold crankCorePost
@@ -913,7 +914,7 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
               decide)
           simp only [List.getElem_cons_succ, List.getElem_cons_zero] at h2
           simpa [MktOff.magic] using (h1.trans h2).symm.trans (beq_iff_eq.mp hMMagEq)
-        -- Step 5: market field loads + `computeCrankStep` + `invokeOracleUpdate` + `commitBasePublication`
+        -- Step 5: market field loads + `crankStepAndFunding` + `invokeOracleUpdate` + `commitBasePublication`
         obtain ⟨oldP, _, hL1, hPost⟩ := step_bind hPost
         cases hL1
         obtain ⟨lastSlot, _, hL2, hPost⟩ := step_bind hPost
@@ -932,11 +933,13 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
         cases hL8
         obtain ⟨rawFundBps, _, hL9, hPost⟩ := step_bind hPost
         cases hL9
-        obtain ⟨maxStale, _, hL10, hPost⟩ := step_bind hPost
+        obtain ⟨prem, _, hL10, hPost⟩ := step_bind hPost
         cases hL10
+        obtain ⟨maxStale, _, hL11, hPost⟩ := step_bind hPost
+        cases hL11
         obtain ⟨⟨newP, fundSign, fundK⟩, sStep, hStep, hPost⟩ := step_bind hPost
         dsimp only at hPost
-        obtain ⟨hSStep, hEmpStep, hLoadStep⟩ := oa_computeCrankStep_ok_facts hStep
+        obtain ⟨hSStep, hEmpStep, hLoadStep⟩ := oa_crankStepAndFunding_ok_facts hStep
         subst sStep
         obtain ⟨_, sCpi, hCpi, hCommit⟩ := step_bind hPost
         have hS2SpEq : s2.stackSp = STACK_MEM_HI - 40 := hS2Sp.trans hUSp
@@ -1208,13 +1211,13 @@ theorem adapterCrankGuardAndClamp_proved : AdapterCrankGuardAndClamp := by
               (if c.slot == byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.lastOracleSlot.toNat + 1 &&
                   byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.maxMoveBps.toNat > 1
                then 2 * BPS_DEN else BPS_DEN)
-              rawBaseP (post.readU64 (inv.dataPtr + 1))
+              rawBaseP (post.readU64 (inv.dataPtr + 1)) (post.readU64 (inv.dataPtr + 10))
               (byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiLong.toNat == 0 &&
                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.oiShort.toNat == 0 &&
                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.rawBasisLong.toNat == 0 &&
                byteArrayReadU64 (c.acctOrEmpty mkt.key).data MktOff.rawBasisShort.toNat == 0) := by
           intro hNH hNQ hRPos hRMax
-          rw [hPostNewP]
+          rw [hPostNewP, hPostFund]
           have hSL := adapterSingleLegBound_of_step
             (a0 := readAdapter (c.acctOrEmpty adp.key).data)
             (feedP := rawBaseP) hStep

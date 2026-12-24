@@ -205,10 +205,12 @@ def ewmaClampFeedU64 (prevEwma feedP maxDevBps : UInt64) : UInt64 :=
 
 /-- Single-leg non-hybrid price binding covering all 4 `(ewmaAlphaBps, ewmaPrice, ewmaMaxDevBps)`
     configurations: pass-through (`alpha = 0`), initial EWMA seeding (`alpha > 0, prevEwma = 0`),
-    unclamped EWMA (`maxDevBps = 0`), and outlier-clamped EWMA (`maxDevBps > 0`). -/
-def AdapterSingleLegBound (a0 : AdapterView) (oldP rawMaxMove moveDen feedP cpiNewP : UInt64)
+    unclamped EWMA (`maxDevBps = 0`), and outlier-clamped EWMA (`maxDevBps > 0`). Funding is served before the price:
+    the allowed step is Core's largest step minus the funding sent (`cpiFundK`), rounded up to whole price units. -/
+def AdapterSingleLegBound (a0 : AdapterView) (oldP rawMaxMove moveDen feedP cpiNewP cpiFundK : UInt64)
     (isEmpty : Bool) : Prop :=
-  let maxAllowed := UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat)
+  let maxAllowed :=
+    UInt64.ofNat (oldP.toNat * rawMaxMove.toNat / moveDen.toNat - (cpiFundK.toNat + 9_999) / 10_000)
   (a0.ewmaAlphaBps = 0 →
     cpiNewP = crankStepPriceU64 oldP feedP maxAllowed isEmpty ∧
     (1 ≤ oldP → oldP.toNat + oldP.toNat * rawMaxMove.toNat / moveDen.toNat < 2 ^ 64 →
@@ -372,12 +374,12 @@ def AdapterCrankGuardAndClamp : Prop :=
           ∃ feedP feedC,
             customValidQuote fData c.slot a0.maxFeedAge a0.maxConfBps feedP feedC ∧
             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
-              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP isEmpty)) ∧
+              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP cpiFundK isEmpty)) ∧
         (a0.feedType = FEED_PYTH_V2 →
           ∃ feedP feedC,
             pythValidQuote fData c.slot c.unixTimestamp a0.maxFeedAge a0.maxConfBps feedP feedC ∧
             ((a0.flags &&& FLAG_HAS_QUOTE) = 0 →
-              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP isEmpty))) ∧
+              AdapterSingleLegBound a0 oldP rawMaxMove moveDen feedP cpiNewP cpiFundK isEmpty))) ∧
       ((a0.flags &&& FLAG_HYBRID_AH) ≠ 0 →
         (c.acctOrEmpty adp.key).data.size = AdpOff.hybridSize.toNat ∧
         ((let pubId := readBasePubId fData a0.feedType
