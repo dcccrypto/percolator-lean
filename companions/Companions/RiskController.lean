@@ -13,7 +13,7 @@
     portfolio, `TakerRec = PDA["plrt", rcfg, takerPfl]`, holds how many units this portfolio opened THROUGH this program and still
     holds (`Leg.rawBasis`: it moves only when the holder trades or loses the position, never when a side is cut). Each fill splits
     into a covered reduction (up to the record), an uncovered one and an opening part:
-      * a pure covered reduction is NEVER refused by this program and trades at exactly the mark, for free;
+      * a pure covered reduction is never gated by the RC's own gates and trades at exactly the mark, for free;
       * any other fill must pass the LP's rules, and its opening part the taker's rules too.
 
   What the rewritten Core made simpler. One Core fill closes, hands over and opens at once (`TradeFill.fill`): the LP takes over what
