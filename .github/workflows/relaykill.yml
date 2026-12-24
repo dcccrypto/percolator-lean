@@ -1,0 +1,34 @@
+name: fix406-relaykill
+on:
+  push:
+    branches: ['ci/fix406-relaykill']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: w }
+      - uses: actions/checkout@v4
+        with: { ref: 03db7a8b77b8b071990f5621942f554fce2c410c, path: src }
+      - run: |
+          mkdir dl && gh run download 51568898621 -R "$GITHUB_REPOSITORY" -D dl
+          find "$PWD/dl" -name 'mk_*.so' | sort > all.txt; wc -l all.txt
+          awk 'NR % 12 == ${{ matrix.part }}' all.txt > mine.txt; sha256sum src/companions/tools/scenario-harness/elfs/feed_relay.so src/companions/tools/scenario-harness/tests/relay_funding_units.rs src/companions/tools/scenario-harness/tests/funding_spacing_limits.rs | sed 's/^/BASE /'
+      - working-directory: src/companions/tools/scenario-harness
+        run: |
+          cargo test --release --locked --test relay_funding_units --test funding_spacing_limits --no-run 2> build.txt; tail -3 build.txt
+          B=$(grep -oE 'target/release/deps/(relay_funding_units|funding_spacing_limits)-[0-9a-f]+' build.txt); [ $(echo "$B" | wc -l) = 2 ]
+          for b in $B; do ./$b --test-threads 4 > base.log 2>&1 || { echo "BASE FAILS"; tail -30 base.log; exit 1; }; grep '^test result' base.log | sed 's/^/BASE /'; done
+          while read -r so; do n=$(basename $so .so); n=${n#mk_}; : > o.log
+            for b in $B; do SCENARIO_ELF_OVERRIDE=feed_relay=$so ./$b --test-threads 4 >> o.log 2>&1 || true; done
+            echo "RESULT $(python3 -I $GITHUB_WORKSPACE/w/.github/killparse.py $n $(sha256sum $so | cut -c1-64) o.log)"; done < $GITHUB_WORKSPACE/mine.txt
