@@ -1,10 +1,10 @@
-# Snapshot of percolator-lean release-src/core-406-1223 (daa0a5c2d) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backport #236/#237 (Core kernel) + our #406 and #405 fixes (funding in K units: Core and the oracle adapter). The vault is unchanged (no #194).
-# percolator.so and oracle_adapter.so differ from Toly's a653dcf index (a79323f1, 2b4c1e5a); the other four rows are his.
+# Snapshot of percolator-lean release-src/core-relfix-405-1223 (f9ffe832f) Percolator/Verify/TypedCertifiedIndex.lean: Toly a653dcf program code (6e14984) + backport #236/#237 (Core kernel) + our #405, #406, #389/#404 and #408 fixes (funding in K units: Core and the oracle adapter). The vault is unchanged (no #194).
+# percolator.so, oracle_adapter.so and reward_module.so differ from Toly's a653dcf index (a79323f1, 2b4c1e5a, 90d26feb); the other three rows are his.
 # Columns: sha256  size-bytes  elf-file  lean-entrypoint
 # check-release.mjs --pin-dir <tree> re-derives this table from the Lean source and fails on any difference.
-bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc  114136  percolator.so  Percolator.Core.entrypoint
+4458ccbe3888d4b69f3735aa85ff8b90bd0f18ec7c37a161d80bf17cde29d52b  114360  percolator.so  Percolator.Core.entrypoint
 593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066  63288  percolator_vault.so  Percolator.PercolatorVault.entrypoint
 6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164  28056  insurance_module.so  Percolator.InsuranceModule.entrypoint
-90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097  38280  reward_module.so  Percolator.RewardModule.entrypoint
+3ca1aa91110c7b2dd7bbaa2d0a4308213eeb59b08ce7e378085be9f376612ce8  38280  reward_module.so  Percolator.RewardModule.entrypoint
 daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba  25448  oracle_adapter.so  Percolator.OracleAdapter.entrypoint
 763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc  35472  oracle_amm_matcher.so  Percolator.OracleAmmMatcher.entrypoint

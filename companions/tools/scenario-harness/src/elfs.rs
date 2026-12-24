@@ -166,10 +166,10 @@ mod tests {
     fn core_hashes_are_the_bp1223_certified_index() {
         // READINESS.md C-CORE (TypedCertifiedIndex.lean at a653dcf): the 8-hex prefixes
         for (n, p) in [
-            ("core_percolator", "bad1b7b1"),
+            ("core_percolator", "4458ccbe"),
             ("core_percolator_vault", "593c60c7"),
             ("core_insurance_module", "6602dad3"),
-            ("core_reward_module", "90d26feb"),
+            ("core_reward_module", "3ca1aa91"),
             ("core_oracle_adapter", "daac91ea"),
             ("core_oracle_amm_matcher", "763e3465"),
         ] {

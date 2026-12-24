@@ -1,0 +1,634 @@
+diff --git a/Percolator/Core/Kernels.lean b/Percolator/Core/Kernels.lean
+index acc88ee23..1d7501138 100644
+--- a/Percolator/Core/Kernels.lean
++++ b/Percolator/Core/Kernels.lean
+@@ -285,11 +285,11 @@ def computeMarginWithAdlFloor (effQty oi raw markPrice bps floor : UInt64) : Sol
+   let r  ← checkedAdd64 r0 (adlDustMargin effQty oi raw)
+   return if r < floor then floor else r
+ 
++/-- Initial-margin paths (`locked`) need a price no older than `maxStaleness` while the market is ACTIVE (upstream #389, #404). -/
++def requireYoungPrice (mData : Ptr) (curSlot : UInt64) (locked : Bool) : SolanaM Unit := do
++  if locked then if (← Market.get_status mData) == STATUS_ACTIVE then checkOracleFresh mData curSlot
+ /-- Live same-slot 5-dimension coherent verification of open leg `lp` against its real `Market` account `mkt`:
+-    - Normal leg (`bankruptMark == 0` or `requireLocked == true`): enforces `bankruptMark == 0`,
+-      exact `leg.entryK == mkt.kSide` (price & funding), `(mkt.lastOracleSlot != curSlot || leg.postOracle == 1)`
+-      (same-slot pre-oracle staleness & zero-`dK` cancellation), AND live ADL/margin coherence
+-      (`leg.cachedMm == computeMarginWithFloor(effQtyCeil rawB oiSide rawSide, markP, mmBps, minMm)`),
++    - Normal leg (`bankruptMark == 0` or `requireLocked == true`): enforces `bankruptMark == 0`, exact `leg.entryK == mkt.kSide` (price & funding), `(mkt.lastOracleSlot != curSlot || leg.postOracle == 1)` (same-slot pre-oracle staleness & zero-`dK` cancellation), `requireYoungPrice`, AND live ADL/margin coherence (`leg.cachedMm == computeMarginWithFloor(effQtyCeil rawB oiSide rawSide, markP, mmBps, minMm)`),
+       plus, when `requireLocked`, the same exact live coherence for `leg.cachedIm` at `imBps` (`#56 #9`).
+     - Bankrupt-probed leg (`bankruptMark == 1`, allowed ONLY in `Liquidate` when `requireLocked == false`):
+       re-verifies LIVE against `mkt` that `leg.entryK > mkt.kSide` and `loss > posPnl + freeCap + lockedMm`,
+@@ -308,7 +308,7 @@ def verifyLegFreshAgainstMkt (pflData lp mkt progId curSlot : UInt64) (requireLo
+     SolanaM.require (entryK == kSide) PErr.stalePortfolioLeg
+     let lastOrac ← Market.get_lastOracleSlot mData
+     SolanaM.require (lastOrac != curSlot || (← Leg.get_postOracle lp) == 1) PErr.stalePortfolioLeg
+-    let rawB    ← Leg.get_rawBasis lp
++    requireYoungPrice mData curSlot requireLocked; let rawB ← Leg.get_rawBasis lp
+     let isLong  := side == SIDE_LONG
+     let oiSide  ← loadU64 mData (if isLong then Market.oiLongOff else Market.oiShortOff)
+     let rawSide ← loadU64 mData (if isLong then Market.rawBasisLongOff else Market.rawBasisShortOff)
+diff --git a/Percolator/RewardModule.lean b/Percolator/RewardModule.lean
+index 17cd48086..edefb9a86 100644
+--- a/Percolator/RewardModule.lean
++++ b/Percolator/RewardModule.lean
+@@ -48,7 +48,7 @@ def MAGIC_REWARD    : UInt32 := 0x4D574552 -- "REWM"
+ def MAGIC_EPOCH     : UInt32 := 0x48435045 -- "EPCH"
+ def MAGIC_BID       : UInt32 := 0x52444942 -- "BIDR"
+ def TAG_REW_AUTH    : UInt32 := 0x6D776572 -- "rewm"
+-def MIN_RATE_E6     : UInt64 := 1_000             -- min 0.001 target-atoms per 1 quote-atom (blocks floor-1 collapse!)
++def MIN_RATE_E6     : UInt64 := 1                 -- min 10^-6 target-atoms per 1 quote-atom: never 0, low enough for expensive tokens (upstream #408)
+ def MAX_RATE_E6     : UInt64 := 1_000_000_000_000 -- 10^6 target-atoms per 1 quote-atom (at E6 scale)
+ def MAX_VIRT_BIDS   : UInt64 := 0x3FFFFFFFFFFFFFFF -- 2^62 - 1 (caps virtBids so virtBids + totalBids never bricks StartEpoch!)
+ def MIN_EPOCH_SLOTS : UInt64 := 32                -- >= 8x Solana K=4 leader window
+@@ -160,11 +160,11 @@ def nextReserveRateNat (prevRate Q B Bvirt : Nat) : Nat :=
+   let upCap := min 1_000_000_000_000 (prevRate * 2)
+   if B ≥ Bvirt ∧ B > 0 ∧ Q > 0 then
+     let clearedRate := (B * 1_000_000) / Q
+-    min upCap (max 1_000 clearedRate)
++    min upCap (max 1 clearedRate)
+   else if B > 0 ∧ B * 4 ≥ Bvirt then
+-    min 1_000_000_000_000 (max 1_000 prevRate)
++    min 1_000_000_000_000 (max 1 prevRate)
+   else
+-    max 1_000 (prevRate / 2)
++    max 1 (prevRate / 2)
+ 
+ /-- **THEOREM 1 (`epochQuotePaid_le_pot` & Exact Rollover Conservation)**:
+     Across EVERY `Q, B, B_virt`: `quotePaid ≤ Q` and `quotePaid + rollover = Q` (zero quote lost!). -/
+@@ -267,23 +267,23 @@ theorem spam_bid_monotone_of_pos (Q b B Bvirt Δb : Nat) (hpos : B + Bvirt > 0)
+ 
+ /-- **THEOREM 6 (`reserveRate_halves_on_empty_epoch` — Closes Gap R3 & `#111`)**:
+     On an empty epoch (`B = 0`, 0 quote spent), `nextReserveRateNat` halves `prevRate` down toward
+-    `MIN_RATE_E6 = 1_000` (so a 1000x token pump never permanently freezes rewards, yet rate never hits `1`!). -/
++    `MIN_RATE_E6 = 1` (so a token pump never permanently freezes rewards, yet the rate never hits `0`). -/
+ theorem reserveRate_halves_on_empty_epoch (prevRate Q Bvirt : Nat) :
+-    nextReserveRateNat prevRate Q 0 Bvirt = max 1_000 (prevRate / 2) ∧
+-    1_000 ≤ nextReserveRateNat prevRate Q 0 Bvirt := by
++    nextReserveRateNat prevRate Q 0 Bvirt = max 1 (prevRate / 2) ∧
++    1 ≤ nextReserveRateNat prevRate Q 0 Bvirt := by
+   unfold nextReserveRateNat
+   dsimp only
+   have h1 : ¬ (0 ≥ Bvirt ∧ 0 > 0 ∧ Q > 0) := by omega
+   have h2 : ¬ (0 > 0 ∧ 0 * 4 ≥ Bvirt) := by omega
+   rw [ite_eq_right_of_eq_false _ _ (eq_false h1), ite_eq_right_of_eq_false _ _ (eq_false h2)]
+-  exact ⟨rfl, Nat.le_max_left 1_000 _⟩
++  exact ⟨rfl, Nat.le_max_left 1 _⟩
+ 
+ /-- **THEOREM 6b (`reserveRate_dust_bid_cannot_freeze`)**:
+     A dust bid (`B * 4 < B_virt`, e.g. a 1-atom grief bid on an inflated epoch) can NEVER freeze
+     `reserveRateE6` decay — it STILL halves `prevRate` down toward `MIN_RATE_E6`! -/
+ theorem reserveRate_dust_bid_cannot_freeze (prevRate Q B Bvirt : Nat)
+     (hdust : B * 4 < Bvirt) :
+-    nextReserveRateNat prevRate Q B Bvirt = max 1_000 (prevRate / 2) := by
++    nextReserveRateNat prevRate Q B Bvirt = max 1 (prevRate / 2) := by
+   unfold nextReserveRateNat
+   dsimp only
+   have h1 : ¬ (B ≥ Bvirt ∧ B > 0 ∧ Q > 0) := by omega
+@@ -294,8 +294,8 @@ theorem reserveRate_dust_bid_cannot_freeze (prevRate Q B Bvirt : Nat)
+     Across EVERY epoch (`Q, B, B_virt`), `nextReserveRateNat` stays inside `[MIN_RATE_E6, min(MAX_RATE_E6, 2 * prevRate)]` —
+     blocking uncapped single-epoch upward ratchets to `MAX_RATE_E6`! -/
+ theorem reserveRate_ratchet_bounded_2x (prevRate Q B Bvirt : Nat)
+-    (hlo : 1_000 ≤ prevRate) (hhi : prevRate ≤ 1_000_000_000_000) :
+-    1_000 ≤ nextReserveRateNat prevRate Q B Bvirt ∧
++    (hlo : 1 ≤ prevRate) (hhi : prevRate ≤ 1_000_000_000_000) :
++    1 ≤ nextReserveRateNat prevRate Q B Bvirt ∧
+     nextReserveRateNat prevRate Q B Bvirt ≤ min 1_000_000_000_000 (prevRate * 2) := by
+   unfold nextReserveRateNat
+   dsimp only
+@@ -317,7 +317,7 @@ theorem reserveRate_non_decreasing_on_healthy_epoch (prevRate Q B Bvirt : Nat)
+     Nat.le_trans hbv (Nat.mul_le_mul_right 1_000_000 hge)
+   have hdiv : prevRate ≤ (B * 1_000_000) / Q :=
+     (Nat.le_div_iff_mul_le hQ).mpr (by rw [Nat.mul_comm]; exact hmul)
+-  exact Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨hhi, by omega⟩, Nat.le_trans hdiv (Nat.le_max_right 1_000 _)⟩
++  exact Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨hhi, by omega⟩, Nat.le_trans hdiv (Nat.le_max_right 1 _)⟩
+ 
+ /-- **THEOREM 7 (`feeSplit_exact_conservation`)**:
+     Core trade-fee split (`rewFee = floor(fee2 * rewBps / 10000)`, `insFee = fee2 - rewFee`)
+diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
+index 28a858467..73b1cfe92 100644
+--- a/svm-runner/src/boring_tests.rs
++++ b/svm-runner/src/boring_tests.rs
+@@ -20688,3 +20688,7 @@ mod tests {
+         test_97d_issue236_mode4_one_atom_overshoot(&e);
+     }
+ }
++
++#[cfg(test)]
++#[path = "release_fixes_tests.rs"]
++mod release_fixes_tests;
+diff --git a/svm-runner/src/main.rs b/svm-runner/src/main.rs
+index 5f1b71625..d53856f9a 100644
+--- a/svm-runner/src/main.rs
++++ b/svm-runner/src/main.rs
+@@ -4668,11 +4668,11 @@ fn main() {
+             prog_id, r_dex, sp_mkt, mint, r_orc.pubkey(), sp_creator.pubkey(),
+             100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE, 1, sp_pda,
+         ), &payer, &[&payer, &sp_creator]);
+-        // #111: `initReserveRateE6 = 1 < MIN_RATE_E6 (1_000)` MUST be rejected (`Custom(103)`)!
++        // #111, upstream #408: `initReserveRateE6 = 0 < MIN_RATE_E6 (1)` MUST be rejected (`Custom(103)`)!
+         send_err_custom(&mut svm, ix_init_reward(
+             rew_prog, sp_cfg, sp_creator.pubkey(), prog_id, r_dex, sp_mkt, sp_pda,
+             mint, sp_q_vault, TOKEN_PROGRAM_ID, sp_t_mint, sp_t_escrow, TOKEN_PROGRAM_ID, None,
+-            sp_bump, 0, 32, 100, 1,
++            sp_bump, 0, 32, 100, 0,
+         ), &payer, &[&payer, &sp_cfg_kp], 103, "#111: InitReward rejects initReserveRateE6 < MIN_RATE_E6");
+         // minBatchQuote = 100, initReserveRateE6 = 1_000 -> 200 * 1_000 = 200_000 < 1_000_000 -> virtBids ceils to 1!
+         send_ok(&mut svm, ix_init_reward(
+diff --git a/svm-runner/src/release_fixes_tests.rs b/svm-runner/src/release_fixes_tests.rs
+new file mode 100644
+index 000000000..55769bcf1
+--- /dev/null
++++ b/svm-runner/src/release_fixes_tests.rs
+@@ -0,0 +1,492 @@
++//! Release fixes of 23 Dec: upstream #389/#404 (no margin-gated exit at a price older than `maxStaleness`) and #408 (reward rate floor).
++use super::*;
++
++fn elf(name: &str) -> Vec<u8> {
++    std::fs::read(crate::repo_root().join("build").join(name)).unwrap_or_else(|e| panic!("build/{name}: {e}"))
++}
++
++fn send(e: &mut BoringEnv, ixs: &[Instruction], extra: &[&Keypair]) -> Result<(), String> {
++    e.svm.expire_blockhash();
++    let mut s: Vec<&Keypair> = vec![&e.payer];
++    s.extend_from_slice(extra);
++    let tx = Transaction::new_signed_with_payer(ixs, Some(&e.payer.pubkey()), &s, e.svm.latest_blockhash());
++    e.svm.send_transaction(tx).map(|_| ()).map_err(|x| format!("{:?}", x.err))
++}
++
++const D: u64 = POS_SCALE;
++
++fn stale(r: &Result<(), String>) -> bool { matches!(r, Err(x) if x.contains("Custom(106)")) }
++
++fn second_portfolio(e: &mut BoringEnv, t: &Trader, dep: u64) -> Trader {
++    let pfl = create_prog_acc(&mut e.svm, &e.prog_id, PFL_SIZE);
++    let p2 = Trader { kp: t.kp.insecure_clone(), tok: t.tok, pfl, init_spl: 0 };
++    send_ok(&mut e.svm, ix_init_portfolio(e.prog_id, e.dex, pfl, t.kp.pubkey()), &e.payer, &[&e.payer, &t.kp]);
++    e.portfolios.push(pfl);
++    e.deposit(&p2, dep);
++    p2
++}
++
++/// Alice ($5,000, second portfolio $20) is long 100 at $100 against Bob in market A. A's price is `age` slots old (limit 50); B's is new.
++struct Old { e: BoringEnv, a: Address, b: Address, alice: Trader, p2: Trader, bob: Trader }
++
++fn old_price(age: u64) -> Old {
++    let mut e = BoringEnv::new(&elf("percolator.so"));
++    let a = e.create_market(100 * D, 50, 1000, 500, 50, 0, 100);
++    let b = e.create_market(100 * D, 50, 1000, 500, 50, 0, 100);
++    let alice = e.create_trader(5_020 * D, 5_000 * D);
++    let p2 = second_portfolio(&mut e, &alice, 20 * D);
++    let bob = e.create_trader(100_000 * D, 100_000 * D);
++    e.touch_oracle(a);
++    e.trade(a, &alice, &bob, 0, 100 * D);
++    e.advance_slot(age - 1);
++    e.touch_oracle(b);
++    assert_eq!(e.slot - read_u64(&e.svm, &a, MKT_LAST_ORACLE_SLOT), age);
++    Old { e, a, b, alice, p2, bob }
++}
++
++impl Old {
++    fn refresh_ix(&self, m: Address, p: Address) -> Instruction { ix_refresh_leg(self.e.prog_id, self.e.dex, m, p, false) }
++    fn withdraw_ix(&self, amount: u64) -> Instruction {
++        with_trailing_markets(ix_withdraw_collateral(self.e.prog_id, self.e.dex, self.alice.pfl, self.alice.kp.pubkey(), self.alice.tok,
++            self.e.mint, self.e.dex_vault, TOKEN_PROGRAM_ID, amount), &[self.a])
++    }
++    fn trade_ix(&self, m: Address, long: &Trader, short: &Trader, mode: u8, qty: u64, px: u64) -> Instruction {
++        let other = if m == self.a { self.b } else { self.a };
++        with_trailing_markets(ix_trade_ext(self.e.prog_id, self.e.dex, m, long.pfl, long.kp.pubkey(), short.pfl, short.kp.pubkey(),
++            mode, qty, px), &[other])
++    }
++    fn withdraw(&mut self, amount: u64) -> Result<(), String> {
++        let (r, w, me) = (self.refresh_ix(self.a, self.alice.pfl), self.withdraw_ix(amount), self.alice.kp.insecure_clone());
++        send(&mut self.e, &[r, w], &[&me])
++    }
++    /// The real price ($70) arrives. Returns (what Alice holds in total, what Bob was paid of his $3,000 gain).
++    fn price_arrives(mut self) -> (u64, u64) {
++        self.e.withdraw_all(&self.p2);
++        self.e.update_oracle(self.a, 70 * D, 0, 0);
++        let r = self.refresh_ix(self.a, self.alice.pfl);
++        if send(&mut self.e, &[r], &[]).is_err() {
++            let liq = self.e.create_trader(1_000 * D, 0);
++            let lq = ix_liquidate_ext(self.e.prog_id, self.e.dex, self.a, self.alice.pfl, liq.tok, self.e.mint, self.e.dex_vault,
++                TOKEN_PROGRAM_ID, 0, 0, None);
++            send(&mut self.e, &[lq], &[]).unwrap();
++        }
++        self.e.refresh(self.a, &self.bob);
++        self.e.check("old_price");
++        (self.e.capital(&self.alice) + self.e.capital(&self.p2) + self.e.spl(&self.alice),
++            self.e.capital(&self.bob).saturating_sub(100_000 * D))
++    }
++}
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum Exit { None, Withdraw, CloseInOtherMarket, OpenInOtherMarket, PartialCloseSameMarket, HandOff }
++
++fn exit_at_old_price(x: Exit) -> (Result<(), String>, u64, u64) {
++    let mut o = old_price(51);
++    let me = o.alice.kp.insecure_clone();
++    let ra = o.refresh_ix(o.a, o.alice.pfl);
++    let r = match x {
++        Exit::None => Ok(()),
++        Exit::Withdraw => o.withdraw(3_980 * D),
++        // Portfolio 1 short, portfolio 2 long 1 contract in B; the close at $4,080 pays $3,980 to portfolio 2.
++        Exit::CloseInOtherMarket => {
++            let ixs = [ra, o.trade_ix(o.b, &o.p2, &o.alice, 0, D, 0), o.trade_ix(o.b, &o.p2, &o.alice, 1, D, 4_080 * D)];
++            send(&mut o.e, &ixs, &[&me])
++        }
++        // Free cash becomes margin in B while A still counts at $100.
++        Exit::OpenInOtherMarket => {
++            let bob = o.bob.kp.insecure_clone();
++            let ixs = [ra, o.refresh_ix(o.a, o.bob.pfl), o.trade_ix(o.b, &o.alice, &o.bob, 0, 30 * D, 0)];
++            send(&mut o.e, &ixs, &[&me, &bob])
++        }
++        // Alice closes 40 of her 100 contracts at $0.50 against Bob and pays him $3,980, which he can give back later.
++        Exit::PartialCloseSameMarket => {
++            let bob = o.bob.kp.insecure_clone();
++            let ixs = [o.trade_ix(o.a, &o.alice, &o.bob, 1, 40 * D, 5 * D / 10)];
++            send(&mut o.e, &ixs, &[&me, &bob])
++        }
++        // Alice buys Carol's long in B: a hand-off checks the buyer's margin.
++        Exit::HandOff => {
++            let carol = o.e.create_trader(10_000 * D, 10_000 * D);
++            o.e.trade(o.b, &carol, &o.p2, 0, D);
++            let ck = carol.kp.insecure_clone();
++            let ixs = [ra, o.trade_ix(o.b, &carol, &o.alice, 2, D, 0)];
++            send(&mut o.e, &ixs, &[&ck, &me])
++        }
++    };
++    println!("[{x:?}] {r:?}");
++    let (alice, bob) = if x == Exit::HandOff || x == Exit::PartialCloseSameMarket || x == Exit::OpenInOtherMarket { (0, 0) } else { o.price_arrives() };
++    println!("    Alice ends with ${}, Bob was paid ${} of $3,000", alice as f64 / 1e6, bob as f64 / 1e6);
++    (r, alice, bob)
++}
++
++/// #389 and #404: with a price one slot too old, no margin-gated way out works, and the later loss is paid in full.
++#[test]
++fn rf_389_404_no_exit_at_an_old_price() {
++    let none = exit_at_old_price(Exit::None);
++    assert_eq!((none.1, none.2), (2_020 * D, 3_000 * D), "control: Alice pays her loss");
++    let mut open = Vec::new();
++    for x in [Exit::Withdraw, Exit::CloseInOtherMarket, Exit::OpenInOtherMarket, Exit::PartialCloseSameMarket, Exit::HandOff] {
++        let r = exit_at_old_price(x);
++        if !stale(&r.0) { open.push(format!("{x:?}: {:?}", r.0)); }
++        else if r.1 > 0 { assert_eq!((r.1, r.2), (none.1, none.2), "{x:?}"); }
++    }
++    assert!(open.is_empty(), "exits at an old price must be refused with 106: {open:?}");
++}
++
++/// The limit itself: age 50 is young enough, 51 is not, and one price update opens the way again.
++#[test]
++fn rf_389_the_limit_is_max_staleness() {
++    let mut o = old_price(50);
++    o.withdraw(1_000 * D).expect("age 50 of 50");
++    let mut o = old_price(51);
++    let r = o.withdraw(1_000 * D);
++    assert!(stale(&r), "age 51 of 50: {r:?}");
++    let a = o.a;
++    o.e.touch_oracle(a);
++    o.withdraw(1_000 * D).expect("after a price update");
++}
++
++/// What stays possible while A's price is too old: closing at the mark, closing everything at any price, cash without positions, wind-down.
++#[test]
++fn rf_389_what_stays_open_at_an_old_price() {
++    // part of the position at the market's own price
++    let mut o = old_price(60);
++    let (me, bob) = (o.alice.kp.insecure_clone(), o.bob.kp.insecure_clone());
++    let ix = o.trade_ix(o.a, &o.alice, &o.bob, 1, 40 * D, 0);
++    send(&mut o.e, &[ix], &[&me, &bob]).expect("partial close at the mark");
++    let ix = o.trade_ix(o.a, &o.alice, &o.bob, 1, 10 * D, 100 * D);
++    send(&mut o.e, &[ix], &[&me, &bob]).expect("partial close at exactly the mark price");
++    // the rest at the real price: no position is left, so no price is needed. Alice pays $1,500.
++    let before = o.e.capital(&o.alice);
++    let ix = o.trade_ix(o.a, &o.alice, &o.bob, 1, 50 * D, 70 * D);
++    send(&mut o.e, &[ix], &[&me, &bob]).expect("full close at another price");
++    assert_eq!(before - o.e.capital(&o.alice), 1_500 * D);
++    let ix = o.withdraw_ix(3_500 * D);
++    send(&mut o.e, &[ix], &[&me]).expect("cash without positions");
++    o.e.check("closed at an old price");
++
++    // the side that receives the difference needs no young price, also for a part
++    let mut o = old_price(60);
++    let ix = o.trade_ix(o.a, &o.alice, &o.bob, 1, 100 * D, 130 * D);
++    send(&mut o.e, &[ix], &[&me_of(&o.alice), &me_of(&o.bob)]).expect("Bob closes in full and pays");
++
++    // wind-down: the price does not move any more, its age does not count
++    let mut o = old_price(60);
++    let ix = ix_start_wind_down(o.e.prog_id, o.a, o.e.payer.pubkey());
++    send(&mut o.e, &[ix], &[]).expect("StartWindDown");
++    o.withdraw(3_000 * D).expect("withdraw while A winds down");
++    o.e.check("wind-down");
++}
++
++fn me_of(t: &Trader) -> Keypair { t.kp.insecure_clone() }
++
++/// #389 for the taker of a mode 1 liquidation: his other market has an old price, so he may not take more risk.
++#[test]
++fn rf_389_takeover_needs_young_prices() {
++    for age in [50u64, 51] {
++        let mut o = old_price(age);
++        // Vera is long 45 in B with $500. At $93 she has $185 left and needs $209.
++        let vera = o.e.create_trader(500 * D, 500 * D);
++        let (b, a) = (o.b, o.a);
++        let dave = o.e.create_trader(100_000 * D, 100_000 * D);
++        // B needs several slots to fall; A is touched so that its age is `age` at the liquidation.
++        o.e.trade(b, &vera, &dave, 0, 45 * D);
++        o.e.update_oracle(b, 93 * D, 0, 0);
++        o.e.touch_oracle(a);
++        o.e.advance_slot(age - 1);
++        o.e.touch_oracle(b);
++        let me = me_of(&o.alice);
++        let lq = with_trailing_markets(ix_liquidate_ext(o.e.prog_id, o.e.dex, b, vera.pfl, o.alice.tok, o.e.mint, o.e.dex_vault, TOKEN_PROGRAM_ID,
++            1, 0, Some((o.alice.pfl, me.pubkey()))), &[a]);
++        let ra = o.refresh_ix(a, o.alice.pfl);
++        let r = send(&mut o.e, &[ra, lq], &[&me]);
++        println!("[takeover, A {age} slots old] {r:?}");
++        if age == 50 { r.expect("control: takeover with a young price") } else { assert!(stale(&r), "takeover at an old price: {r:?}") }
++    }
++}
++
++const RATE: usize = 344; // RewardCfg.reserveRateE6
++
++struct Rew { e: BoringEnv, prog: Address, cfg: Address, pda: Address, m: Address, qv: Address, tm: Address, esc: Address,
++    long: Trader, short: Trader, bidder: Keypair, b_quote: Address, b_target: Address }
++
++/// A market with a 0.5% trade fee whose fees buy and burn a token with `dec` decimals. Err = InitReward refused.
++fn reward_market(dec: u8, init_rate: u64) -> Result<Rew, String> {
++    let mut e = BoringEnv::new(&elf("percolator.so"));
++    let prog = Address::new_unique();
++    e.svm.add_program(prog, &elf("reward_module.so")).unwrap();
++    let kp = create_prog_acc_kp(&mut e.svm, &prog, REW_SIZE);
++    let cfg = kp.pubkey();
++    let (pda, bump) = Address::find_program_address(&[b"rewm", cfg.as_ref()], &prog);
++    let m = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
++    let ix = ix_create_market_with_reward(e.prog_id, e.dex, m, e.mint, e.oracle.pubkey(), e.payer.pubkey(),
++        100 * D, 10, 500, 0, 1000, 500, 50, 50, 75, 1_000_000 * D, D, pda);
++    send(&mut e, &[ix], &[]).unwrap();
++    e.markets.push(m);
++    let tm = Address::new_unique();
++    let mut md = make_spl_mint(dec, u64::MAX / 4, &e.admin.pubkey());
++    md[46..50].fill(0);
++    e.svm.set_account(tm, Account { lamports: 10_000_000, data: md, owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
++    let qv = create_tok_acc(&mut e.svm, &e.mint, &pda, 0);
++    let esc = create_tok_acc(&mut e.svm, &tm, &pda, 0);
++    let ix = ix_init_reward(prog, cfg, e.payer.pubkey(), e.prog_id, e.dex, m, pda, e.mint, qv, TOKEN_PROGRAM_ID, tm, esc,
++        TOKEN_PROGRAM_ID, None, bump, 0, 32, D, init_rate);
++    send(&mut e, &[ix], &[&kp])?;
++    let (long, short) = (e.create_trader(1_000_000 * D, 1_000_000 * D), e.create_trader(1_000_000 * D, 1_000_000 * D));
++    let bidder = Keypair::new();
++    e.svm.airdrop(&bidder.pubkey(), 10_000_000_000).unwrap();
++    let b_quote = create_tok_acc(&mut e.svm, &e.mint, &bidder.pubkey(), 0);
++    let b_target = create_tok_acc(&mut e.svm, &tm, &bidder.pubkey(), u64::MAX / 8);
++    Ok(Rew { e, prog, cfg, pda, m, qv, tm, esc, long, short, bidder, b_quote, b_target })
++}
++
++/// One epoch: $1,000 of new fees; if `bidders`, honest ones bid until the pot costs the market price (`fair` = target atoms per 10^12 quote atoms).
++/// Returns (paid to bidders, bid).
++fn epoch(r: &mut Rew, fair: u128, bidders: bool) -> (u64, u64) {
++    r.e.trade(r.m, &r.long, &r.short, 0, 1_000 * D);
++    r.e.trade(r.m, &r.long, &r.short, 1, 1_000 * D);
++    let ep = create_prog_acc(&mut r.e.svm, &r.prog, EPOCH_SIZE);
++    let rate = read_u64(&r.e.svm, &r.cfg, RATE);
++    let ix = ix_start_epoch(r.prog, r.cfg, ep, r.e.dex, r.m, r.pda, r.e.mint, r.e.dex_vault, r.qv, TOKEN_PROGRAM_ID, r.e.prog_id);
++    send(&mut r.e, &[ix], &[]).unwrap();
++    let pot = token_amount(&r.e.svm, &r.qv);
++    let virt = (pot as u128 * rate as u128).div_ceil(1_000_000);
++    let bid = if bidders { (pot as u128 * fair / 1_000_000_000_000).saturating_sub(virt) as u64 } else { 0 };
++    let rec = create_prog_acc_kp(&mut r.e.svm, &r.prog, BID_SIZE);
++    let b = r.bidder.insecure_clone();
++    if bid > 0 {
++        let ix = ix_submit_bid_fresh(r.prog, r.cfg, ep, rec.pubkey(), r.bidder.pubkey(), r.b_target, r.esc, r.tm, TOKEN_PROGRAM_ID, bid);
++        send(&mut r.e, &[ix], &[&b, &rec]).unwrap();
++    }
++    r.e.advance_slot(33);
++    let ix = ix_settle_epoch(r.prog, r.cfg, ep, r.pda, r.esc, r.tm, TOKEN_PROGRAM_ID, None);
++    send(&mut r.e, &[ix], &[]).unwrap();
++    let before = token_amount(&r.e.svm, &r.b_quote);
++    if bid > 0 {
++        let ix = ix_claim_quote(r.prog, r.cfg, ep, rec.pubkey(), r.bidder.pubkey(), r.pda, r.qv, r.b_quote, r.e.mint, TOKEN_PROGRAM_ID);
++        send(&mut r.e, &[ix], &[&b]).unwrap();
++    }
++    r.e.touch_oracle(r.m);
++    (token_amount(&r.e.svm, &r.b_quote) - before, bid)
++}
++
++fn fair(dec: u8, usd: u64) -> u128 { 10u128.pow(dec as u32) * 1_000_000_000_000 / (usd as u128 * 1_000_000) }
++
++/// #408: 25 epochs with $1,000 of fees each. Most of the fees must reach bidders, also when the target token is expensive.
++#[test]
++fn rf_408_fees_for_an_expensive_token_are_spent() {
++    let mut bad = Vec::new();
++    for (label, dec, usd, init) in [("gold, 6 decimals, $4,400", 6u8, 4_400u64, 1_000u64), ("BTC token, 8 decimals, $120,000", 8, 120_000, 2_000),
++        ("BTC token, 8 decimals, $90,000", 8, 90_000, 2_000), ("control: 9 decimals, $4,400", 9, 4_400, 1_000_000)] {
++        let mut r = reward_market(dec, init).expect("InitReward");
++        let paid: u64 = (0..25).map(|_| epoch(&mut r, fair(dec, usd), true).0).sum();
++        let left = token_amount(&r.e.svm, &r.qv);
++        println!("  [{label}] spent ${:.2}, left ${:.2}, rate {}", paid as f64 / 1e6, left as f64 / 1e6, read_u64(&r.e.svm, &r.cfg, RATE));
++        if paid < 9 * left { bad.push(label); }
++    }
++    assert!(bad.is_empty(), "fees stay in the module: {bad:?}");
++    reward_market(6, 227).map(|_| ()).expect("InitReward takes the fair rate 227");
++    assert!(matches!(reward_market(6, 0), Err(x) if x.contains("Custom(103)")), "rate 0 stays refused");
++}
++
++/// The reason for the old floor (#111): a long quiet time must not give the pot away. 60 empty epochs, then bidders come back and pay the market price.
++#[test]
++fn rf_408_quiet_time_then_market_price() {
++    let f = fair(9, 200); // wSOL-like target at $200: fair rate 5_000_000
++    let mut r = reward_market(9, 5_000_000).expect("InitReward");
++    for _ in 0..60 { epoch(&mut r, f, false); }
++    let low = read_u64(&r.e.svm, &r.cfg, RATE);
++    assert_eq!(low, 1, "never 0");
++    let pot = token_amount(&r.e.svm, &r.qv);
++    let (paid, bid) = epoch(&mut r, f, true);
++    let worth = bid as u128 * 1_000_000_000_000 / f;
++    println!("  after 60 quiet epochs: rate {low}, pot ${:.2}, bidders got ${:.2} for tokens worth ${:.2}", pot as f64 / 1e6, paid as f64 / 1e6, worth as f64 / 1e6);
++    assert!(worth * 1_000 >= paid as u128 * 999, "bidders pay the market price");
++    let up = read_u64(&r.e.svm, &r.cfg, RATE);
++    assert_eq!(up, 2, "one good epoch at most doubles the rate");
++}
++
++/// Somebody else's old price does not protect a bankrupt position: Vera is bankrupt in B and also long in A, whose price is too old.
++/// The liquidation checks that A is refreshed, but not how old A's price is.
++#[test]
++fn rf_389_bankrupt_position_can_go_at_an_old_price() {
++    let mut o = old_price(1);
++    let (a, b) = (o.a, o.b);
++    let vera = o.e.create_trader(560 * D, 560 * D);
++    let dave = o.e.create_trader(100_000 * D, 100_000 * D);
++    o.e.trade(a, &vera, &dave, 0, D);
++    o.e.touch_oracle(b);
++    for (m, t) in [(a, &vera), (a, &dave)] { o.e.refresh(m, t); }
++    let ix = o.trade_ix(b, &vera, &dave, 0, 45 * D, 0);
++    send(&mut o.e, &[ix], &[&me_of(&vera), &me_of(&dave)]).expect("Vera opens in B");
++    o.e.update_oracle(b, 85 * D, 0, 0);
++    o.e.touch_oracle(a);
++    o.e.advance_slot(50);
++    o.e.touch_oracle(b);
++    assert_eq!(o.e.slot - read_u64(&o.e.svm, &a, MKT_LAST_ORACLE_SLOT), 51);
++    let lq = with_trailing_markets(ix_liquidate_ext(o.e.prog_id, o.e.dex, b, vera.pfl, o.alice.tok, o.e.mint, o.e.dex_vault, TOKEN_PROGRAM_ID,
++        0, 0, None), &[a]);
++    let ra = o.refresh_ix(a, vera.pfl);
++    send(&mut o.e, &[ra, lq], &[]).expect("mode 0 liquidation in B while A's price is old");
++}
++
++/// The matcher route (Op 23): Alice is long 40 in B, Bob bids $0.50 for them. Her close pays him $3,980, which he can give back later.
++#[test]
++fn rf_404_no_matcher_exit_at_an_old_price() {
++    for age in [50u64, 51] {
++        let mut o = old_price(1);
++        let (me, bob) = (o.alice.kp.insecure_clone(), o.bob.kp.insecure_clone());
++        let ixs = [o.refresh_ix(o.a, o.alice.pfl), o.refresh_ix(o.a, o.bob.pfl), o.trade_ix(o.b, &o.alice, &o.bob, 0, 40 * D, 0)];
++        send(&mut o.e, &ixs, &[&me, &bob]).expect("open 40 in B");
++        let lm = Address::new_unique();
++        o.e.svm.add_program(lm, &elf("limit_matcher.so")).unwrap();
++        let ck = create_prog_acc_kp(&mut o.e.svm, &lm, 896);
++        let ctx = ck.pubkey();
++        let init = Instruction { program_id: lm, accounts: vec![AccountMeta::new(ctx, true), AccountMeta::new_readonly(bob.pubkey(), true),
++            AccountMeta::new_readonly(o.e.prog_id, false), AccountMeta::new_readonly(o.e.dex, false)], data: vec![0u8] };
++        let mut bid = vec![1u8, 0, 0, 1, 0, 0xFF];
++        for x in [read_u64(&o.e.svm, &o.b, 8), D / 2, 0, 40 * D, 0, 0] { bid.extend_from_slice(&x.to_le_bytes()); }
++        let place = Instruction { program_id: lm, accounts: vec![AccountMeta::new(ctx, false), AccountMeta::new_readonly(bob.pubkey(), true)], data: bid };
++        let set = ix_set_portfolio_matcher(o.e.prog_id, o.bob.pfl, bob.pubkey(), Some(ctx));
++        send(&mut o.e, &[init, set, place], &[&bob, &ck]).expect("limit order");
++        let (a, b) = (o.a, o.b);
++        o.e.touch_oracle(a);
++        o.e.advance_slot(age - 1);
++        o.e.touch_oracle(b);
++        assert_eq!(o.e.slot - read_u64(&o.e.svm, &a, MKT_LAST_ORACLE_SLOT), age);
++        let sysvar = Address::from_str_const("Sysvar1nstructions1111111111111111111111111");
++        let fill = with_trailing_markets(ix_trade_with_matcher(o.e.prog_id, o.e.dex, b, o.alice.pfl, me.pubkey(), o.bob.pfl, lm, ctx, Some(sysvar),
++            4, false, 40 * D, D / 4), &[a]);
++        let before = o.e.capital(&o.alice);
++        let ra = o.refresh_ix(a, o.alice.pfl);
++        let r = send(&mut o.e, &[ra, fill], &[&me]);
++        println!("  A's price {age} slots old, limit 50: matcher close of 40 at $0.50 -> {r:?}, Alice paid ${}", (before - o.e.capital(&o.alice)) as f64 / 1e6);
++        if age == 50 { r.expect("control: works at a young price"); } else { assert!(stale(&r), "{r:?}"); }
++    }
++}
++
++struct Path { qa: u64, qb: u64, a_bps: i64, b_bps: i64, steps: u64, keeper: bool }
++
++/// #384 on a price path. Alice ($2,000) is long `qa` in A and `qb` in B; both prices go from $100 by `a_bps`, `b_bps` in equal steps. With `keeper`,
++/// our keeper refreshes the falling position first after every step and tries a takeover; the stranger always acts before it. At the end the stranger
++/// refreshes in the order they like and liquidates both. Returns the bad debt in A and B and whether both markets are still active.
++fn path_384(p: &Path, stranger_a_first: bool) -> (u64, bool) {
++    let mut e = BoringEnv::new(&elf("percolator.so"));
++    let ms = [e.create_market(100 * D, 50, 1000, 500, 0, 0, 100), e.create_market(100 * D, 50, 1000, 500, 0, 0, 100)];
++    let t = e.create_trader(2_000 * D, 2_000 * D);
++    let lp = e.create_trader(100_000 * D, 100_000 * D);
++    let liq = e.create_trader(50_000 * D, 50_000 * D);
++    e.trade(ms[0], &t, &lp, 0, p.qa * D);
++    e.refresh(ms[0], &t);
++    e.refresh(ms[0], &lp);
++    e.trade(ms[1], &t, &lp, 0, p.qb * D);
++    let (prog, dex, mint, vault) = (e.prog_id, e.dex, e.mint, e.dex_vault);
++    let rf = |i: usize, w: Address| ix_refresh_leg(prog, dex, ms[i], w, false);
++    let take = |i: usize, mode: u8, q: u64, w: Option<(Address, Address)>| with_trailing_markets(
++        ix_liquidate_ext(prog, dex, ms[i], t.pfl, liq.tok, mint, vault, TOKEN_PROGRAM_ID, mode, q, w), &[ms[1 - i]]);
++    let order = if stranger_a_first { [0, 1] } else { [1, 0] };
++    let loser_first = if p.a_bps < p.b_bps { [0, 1] } else { [1, 0] };
++    let lk = liq.kp.insecure_clone();
++    for i in 1..=p.steps as i64 {
++        for (m, bps) in [(ms[0], p.a_bps), (ms[1], p.b_bps)] { e.update_oracle(m, (100 * D as i64 + 10_000 * bps * i / p.steps as i64) as u64, 0, 0); }
++        e.touch_oracle(ms[0]);
++        if !p.keeper { continue; }
++        for m in order { let _ = send(&mut e, &[rf(m, t.pfl)], &[]); }
++        for m in loser_first { let _ = send(&mut e, &[rf(m, t.pfl)], &[]); }
++        for m in loser_first {
++            // the takeover account is refreshed in the same transaction when it already holds positions
++            for m2 in loser_first { let _ = send(&mut e, &[rf(m2, liq.pfl)], &[]); }
++            let _ = send(&mut e, &[take(m, 1, [p.qa, p.qb][m] * D, Some((liq.pfl, liq.kp.pubkey())))], &[&lk]);
++        }
++    }
++    for m in order { let _ = send(&mut e, &[rf(m, t.pfl)], &[]); }
++    for m in order { let _ = send(&mut e, &[take(m, 0, 0, None)], &[]); }
++    for m in order { for w in [t.pfl, liq.pfl, lp.pfl] { let _ = send(&mut e, &[rf(m, w)], &[]); } }
++    let bad = ms.iter().map(|m| read_u64(&e.svm, m, MKT_TOTAL_POS_PNL).saturating_sub(read_u64(&e.svm, m, MKT_REALIZED_POOL))).sum();
++    (bad, ms.iter().all(|m| read_u8(&e.svm, m, MKT_STATUS) == 0))
++}
++
++/// Known limit (#384, fixed upstream by one refresh for the whole portfolio): over a price gap in which nobody refreshes, the order decides.
++/// Mitigation: a keeper that refreshes the falling position and takes over at least every 2.5% of price move (half the maintenance margin).
++#[test]
++fn rf_384_known_limit_and_refresh_cadence() {
++    let p = |steps, keeper| Path { qa: 100, qb: 100, a_bps: 2_000, b_bps: -1_450, steps, keeper };
++    let gap = [path_384(&p(1, false), true), path_384(&p(1, false), false)];
++    println!("  +20% / -14.5% in one gap, no keeper: rising position first {:?}, falling position first {:?} (bad debt in millionths, both markets active)", gap[0], gap[1]);
++    assert_eq!(gap, [(50 * D, false), (0, true)], "the known limit as documented");
++    for steps in [2u64, 3, 4, 6, 15] {
++        println!("  same path, keeper every {:.1}%: {:?} / {:?}", 14.5 / steps as f64, path_384(&p(steps, true), true), path_384(&p(steps, true), false));
++    }
++    // 100 portfolios, moves of up to 30% each way, both orders
++    let (mut x, mut depends, mut bad_gap, mut bad) = (0x9E37_79B9_7F4A_7C15u64, 0, 0, Vec::new());
++    let mut rnd = |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x % n };
++    for i in 0..100 {
++        let (qa, qb, a_bps, b_bps) = (20 + rnd(80), 20 + rnd(80), rnd(6_000) as i64 - 3_000, -(rnd(3_000) as i64));
++        let steps = (a_bps.unsigned_abs().max(b_bps.unsigned_abs())).div_ceil(250).max(1);
++        let q = |keeper| Path { qa, qb, a_bps, b_bps, steps, keeper };
++        let g = [path_384(&q(false), true), path_384(&q(false), false)];
++        depends += (g[0] != g[1]) as u32;
++        bad_gap += (g[0].0.max(g[1].0) > 0) as u32;
++        for first in [true, false] {
++            let r = path_384(&q(true), first);
++            if r.0 > 0 || !r.1 { bad.push((i, qa, qb, a_bps, b_bps, first, r)); }
++        }
++    }
++    println!("  100 random portfolios: no keeper: bad debt in {bad_gap}, order decides in {depends}; keeper every 2.5%: bad debt in {}", bad.len());
++    assert!(bad.is_empty(), "bad debt although the keeper acted every 2.5%: {bad:?}");
++}
++
++/// Known limit (#387): a market whose price stays away longer than `maxStaleness` can be wound down by anyone, for good.
++/// Mitigation: one update from anybody who can read the feed (a second pusher) inside the window restarts the clock.
++#[test]
++fn rf_387_known_limit_and_second_pusher() {
++    for second_pusher in [false, true] {
++        let mut o = old_price(1);
++        o.e.touch_oracle(o.a);
++        // 4 windows of silence by the first pusher; the second one steps in when 80% of the window is gone
++        for _ in 0..if second_pusher { 4 } else { 0 } {
++            o.e.advance_slot(40);
++            let ix = ix_start_wind_down(o.e.prog_id, o.a, o.e.payer.pubkey());
++            let r = send(&mut o.e, &[ix], &[]);
++            assert!(matches!(&r, Err(x) if x.contains("Custom(105)")), "{r:?}");
++            o.e.touch_oracle(o.a);
++        }
++        o.e.advance_slot(if second_pusher { 50 } else { 51 });
++        let ix = ix_start_wind_down(o.e.prog_id, o.a, o.e.payer.pubkey());
++        let r = send(&mut o.e, &[ix], &[]);
++        println!("  second pusher {second_pusher}: wind-down by a stranger -> {r:?}");
++        assert_eq!(r.is_err(), second_pusher);
++    }
++}
++
++/// Known limit (#387): the exit check starts at the age at which anyone may start the wind-down. Alice does both in one transaction and leaves at the
++/// last price; the $70 price is then refused and Bob gets nothing. Bob is protected only if a price arrives before Alice acts.
++#[test]
++fn rf_387_known_limit_wind_down_before_the_withdrawal() {
++    let mut o = old_price(51);
++    let me = o.alice.kp.insecure_clone();
++    let ixs = [ix_start_wind_down(o.e.prog_id, o.a, o.e.payer.pubkey()), o.refresh_ix(o.a, o.alice.pfl), o.withdraw_ix(4_000 * D)];
++    send(&mut o.e, &ixs, &[&me]).expect("wind-down, refresh and withdraw in one transaction");
++    let (auth, ix) = (o.e.oracle.insecure_clone(), ix_update_oracle(o.e.prog_id, o.a, o.e.oracle.pubkey(), 70 * D, 0, 0));
++    let r = send(&mut o.e, &[ix], &[&auth]);
++    assert!(matches!(&r, Err(x) if x.contains("Custom(101)")), "no price after the wind-down: {r:?}");
++    o.e.refresh(o.a, &o.bob);
++    println!("  wind-down first: Alice took $4,000 out, Bob is paid ${:.2} of $3,000", o.e.capital(&o.bob).saturating_sub(100_000 * D) as f64 / 1e6);
++    assert_eq!(o.e.capital(&o.bob), 100_000 * D);
++    o.e.check("wind-down before the withdrawal");
++}
++
++/// Known limit (#408): the auction needs a second bidder. After quiet epochs a single bidder in the last slot gets the pot far under the market price.
++/// `rf_408_quiet_time_then_market_price` is the other half: one honest bidder and the price is fair again.
++#[test]
++fn rf_408_known_limit_single_bidder() {
++    let f = fair(9, 4_400); // sold by the old and the new program
++    let mut r = reward_market(9, 1_000_000).expect("InitReward");
++    for _ in 0..20 { epoch(&mut r, f, false); }
++    let (rate, pot) = (read_u64(&r.e.svm, &r.cfg, RATE), token_amount(&r.e.svm, &r.qv));
++    // this bidder pays about a quarter of the market price
++    let (paid, bid) = epoch(&mut r, f / 4, true);
++    let worth = bid as u128 * 1_000_000_000_000 / f;
++    println!("  one bidder after 20 quiet epochs: rate {rate}, pot ${:.2}, got ${:.2} for tokens worth ${:.2}", pot as f64 / 1e6, paid as f64 / 1e6, worth as f64 / 1e6);
++    assert!(paid > 3 * worth as u64);
++}
