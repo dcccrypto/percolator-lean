@@ -11,3 +11,4 @@ build/pf-mut/
 # the SDK Core layer, copied in by e2e/run-rw.sh
 /core2/
 /core2.new/
+/client-launch/
