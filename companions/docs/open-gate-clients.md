@@ -20,7 +20,8 @@ when the holder's record does not cover the position, so an exit never waits for
 1033 means wrong accounts: a bug in the client. "You can close" is true for positions opened with the pool, not for those made directly in Core.
 
 **Keeper.**
-- Crank a market as soon as mark and source differ by 10 bps, also when it has no positions. At 25 bps in an empty market the first order is refused at a
+- Crank a market as soon as mark and source differ by 10 bps, also when it has no positions. (percolator-oracle-keeper `src/lean/rewrite/prices.ts`:
+  `GAP_EMPTY_BPS` 25 becomes 10. It sends no orders to pools, so nothing else changes there.) At 25 bps in an empty market the first order is refused at a
   spread of 20 bps. Or the app puts the relay's crank before the order (`first` of `buildTrade`).
 - The Pyth price must be posted at least every 40 s, or nothing opens. Every 20 s leaves room for one post that fails.
 - Watch the share of time in which `openGate` refuses. A market that is shut for minutes without a jump has a keeper or poster problem.
