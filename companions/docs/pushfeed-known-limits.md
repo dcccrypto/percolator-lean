@@ -7,7 +7,7 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 ## Version 2, markets of users (read this first)
 
 What is different from the points below for a feed of version 2 (FeedRelay source type 4, RiskController `FeedCheck`):
-- **Two stolen pusher keys of three** still make the price. The mark then moves by at most 10 % a minute, nobody can open once it is more than 0.3 % from
+- **Two stolen pusher keys of three** still make the price. The mark then moves by at most 10 % a minute, nobody can open with the pool once it is further than the pool's spread (at most 0.3 %) from
   the posted price, and the guardian can halt the market or pause the feed. It goes on until somebody does. Nothing halts by itself.
 - **A real crash is paid in full.** The limit slows the mark down, it does not change where it ends. Who was short before a fall of 95 % is paid for it by
   the pool, up to `capUsd` of open interest. `capUsd` is per feed and each market has the cap for itself: five markets on one feed can lose five times.

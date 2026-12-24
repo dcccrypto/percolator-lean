@@ -2,7 +2,8 @@
 
 Applies to the Launcher program (`Companions/Launcher.lean`, hash of `launcher.so` in `ci/rw-elfs.sha256`, client `client/launcher.ts`). Written
 for the add-on product-safety checklist (PROD-052, item 6). Each line says what the Launcher does not do, or does only under a stated condition.
-It lists limits; the claims the Launcher does make are the theorem statements and the header of `Companions/Launcher.lean`.
+It lists limits; the claims the Launcher does make are the theorem statements. The header comment
+of `Companions/Launcher.lean` still describes the build for the earlier Core (its pin, hash file and mutant counts); limits 13 and 14 apply instead.
 
 ## Where it runs
 
@@ -35,15 +36,18 @@ It lists limits; the claims the Launcher does make are the theorem statements an
 ## What "verified" means
 
 9. **Verified is a checked state at one moment, not a promise about the future.** `Activate` sets it after the oracle, mark, identity and buffer
-   pool checks. `Unverify` (a feed no longer registered or readable) and `UnverifyMark` (market identity, mark or distance to the source) are
+   pool checks. `Unverify` (a feed that was retired, or whose owner, format or id changed) and `UnverifyMark` (market identity, mark or distance to the source) are
    permissionless and clear it; until someone calls them the record can still say verified (theorems `unverify_*`, `verified_now_*`). A reader that
-   needs the current state should use the client's `isOurMarket` or the on-chain `verifiedNow` rule, not the stored flag alone.
+   needs the current state should use the client's `isOurMarket`, not the stored flag alone. The Launcher's `verifiedNow` rule is
+   not an instruction: no transaction runs it. BufferTranche has its own copy, for FeedRelay markets only, and that copy does not look at the
+   registry, so it does not see a retired feed.
 10. **The Launcher checks the feed, not the price.** It accepts a Pyth push feed that the protocol owner registered, from an allow-listed owner
     program, fresh and within the confidence limits in `CANON_*`. It does not judge whether a publisher's price is right. Chainlink and Switchboard
     feeds are refused (`notPinnable`, 1131).
 11. **The protocol owner has powers.** One key (`protocolOwner`, set at `InitLauncher` by the upgrade authority) signs `RegisterFeed`, `RetireFeed`
-    and `RefreshFeed`. A retired feed can make markets that use it unverifiable. A FeedRelay market is only verified if this key is also the
-    relay's guardian.
+    and `RefreshFeed`. A retired feed can make markets that use it unverifiable; `RefreshFeed` puts it back in use. A FeedRelay market is only
+    verified if this key is also the relay's guardian, and a guardian can halt the relay: no new price until it is lifted. Where the key is also the
+    relay's registrar it can retire a source for good. Under a verified FeedRelay market the owner can therefore stop the price.
 
 ## What is proved and what is tested
 

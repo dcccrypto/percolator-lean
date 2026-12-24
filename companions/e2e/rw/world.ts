@@ -16,6 +16,7 @@ import type { PoolKeys, Reader } from "../../client/risk-exit.js";
 
 export const U = 1_000_000n; // one contract, one dollar
 export const PRICE = 100n * U;
+const PYTH_DISC = 0xcdf47e9d6323f122n;
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const here = path.dirname(fileURLToPath(import.meta.url));
 const elf = (env: string) => { const p = process.env[env]; if (!p) throw new Error(`${env} is not set`); return fs.readFileSync(p); };
@@ -33,12 +34,15 @@ function features(net: string): FeatureSet {
 
 export type Sent = { ok: boolean; code: number | null; err: string; cu: number; bytes: number; logs: string[]; perProgram: { program: string; cu: number }[] };
 export interface User { kp: Keypair; key: PublicKey; tok: PublicKey; pfl: PublicKey }
-export interface Mkt { key: PublicKey; id: bigint }
+/** `proof`: the relay cfg and the Pyth account that the market's price comes from, for the RiskController's FeedCheck. */
+export interface Mkt { key: PublicKey; id: bigint; proof?: rc.FeedProof; auth?: PublicKey }
 export interface Pool extends PoolKeys { bump: number; riskAuth: Keypair; lpAuth: Keypair; riskKey: Keypair; lpTok: PublicKey }
 
 export class World {
   svm: LiteSVM; core = Keypair.generate().publicKey; rc = Keypair.generate().publicKey;
   payer = Keypair.generate(); admin = Keypair.generate(); mint = Keypair.generate().publicKey; dex!: PublicKey; vault!: PublicKey;
+  /** owner programs of the relay cfgs and of the price accounts; no code behind them: these suites hand the prices in themselves (`tick`) */
+  frly = Keypair.generate().publicKey; pyth = Keypair.generate().publicKey; private srcs = new Map<string, Mkt>();
   markets: Mkt[] = []; portfolios: PublicKey[] = []; conn: Reader; private n = 0;
 
   constructor() {
@@ -51,7 +55,7 @@ export class World {
     const dex = Keypair.generate(); this.dex = dex.publicKey; this.vault = core.deriveDexVault(this.core, this.dex)[0];
     this.must(core.createDexIxs(this.core, { dex: this.dex, payer: this.payer.publicKey, mint: this.mint, lamports: this.rent(core.DEX_SIZE) }), [dex]);
     this.conn = {
-      getAccountInfo: async (k: PublicKey) => { const a = this.svm.getAccount(k.toBase58() as any) as any; return a.exists ? { data: Buffer.from(a.data), owner: new PublicKey(a.programAddress), lamports: Number(a.lamports), executable: a.executable } : null; },
+      getAccountInfo: async (k: PublicKey) => { this.source(k); const a = this.svm.getAccount(k.toBase58() as any) as any; return a.exists ? { data: Buffer.from(a.data), owner: new PublicKey(a.programAddress), lamports: Number(a.lamports), executable: a.executable } : null; },
       getSlot: async () => Number(this.now()),
     } as unknown as Reader;
   }
@@ -79,7 +83,7 @@ export class World {
   /** One transaction as a wallet sends it: compute limit first, legacy format. `payer` signs first. A key that an instruction wants as a
    *  signer but whose owner is not in `signers` is sent as a non-signer: then the program has to refuse it, not the network. */
   send(ixs: TransactionInstruction[], signers: Keypair[] = [], payer = this.payer, dry = false): Sent {
-    this.svm.expireBlockhash();
+    this.svm.expireBlockhash(); for (const ix of ixs) for (const k of ix.keys) this.source(k.pubkey);
     const have = new Map([payer, ...signers].map((k) => [k.publicKey.toBase58(), k])), wants = new Set([payer.publicKey.toBase58()]);
     const fit = ixs.map((ix) => new TransactionInstruction({ programId: ix.programId, data: ix.data, keys: ix.keys.map((k) => { const b = k.pubkey.toBase58(), s = k.isSigner && have.has(b); if (s) wants.add(b); return { ...k, isSigner: s }; }) }));
     const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...fit);
@@ -110,13 +114,26 @@ export class World {
     return { imBps: 500n, mmBps: 250n, liqFeeBps: 25n, tradeFeeBps: 10n, maxMoveBps: 40n, maxOi: 10_000_000_000_000n, maxStaleness: 9000n, minMm: U, fundingCfg: 0n, maxFrontBps: 0n,
       rewardRecipient: this.admin.publicKey, insuranceAuth: this.admin.publicKey, bufferAuth: this.admin.publicKey, rentTo: this.admin.publicKey, ...o };
   }
+  /** A relay cfg as FeedRelay's InitRelay writes it, for a Pyth account that always agrees with the mark. What happens when it does not: opengate.ts. */
+  private bindRelay(market: PublicKey): { proof: rc.FeedProof; auth: PublicKey } {
+    const relayCfg = Keypair.generate().publicKey, feed = Keypair.generate().publicKey, [auth, bump] = PublicKey.findProgramAddressSync([Buffer.from("frly"), relayCfg.toBuffer()], this.frly), d = Buffer.alloc(352);
+    d.writeUInt32LE(0x594c5246, 0); d[4] = 3; d[5] = 1; d[6] = 1; this.core.toBuffer().copy(d, 8); feed.toBuffer().copy(d, 72); this.pyth.toBuffer().copy(d, 104); Buffer.alloc(32, 7).copy(d, 136); d.writeBigUInt64LE(60n, 200); d.writeBigUInt64LE(200n, 208); market.toBuffer().copy(d, 232); d[272] = bump;
+    this.put(relayCfg, this.frly, d); return { proof: { relayCfg, feed }, auth };
+  }
+  /** if `k` is the price account of a market: the publisher posts the mark now */
+  private source(k: PublicKey) {
+    const m = this.srcs.get(k.toBase58()); if (!m || !this.has(m.key)) return; const b = Buffer.alloc(134), c = this.svm.getClock(), price = this.M(m).markPrice;
+    b.writeBigUInt64LE(PYTH_DISC, 0); b[40] = 1; Buffer.alloc(32, 7).copy(b, 41); b.writeBigInt64LE(price, 73); b.writeInt32LE(-6, 89); b.writeBigInt64LE(c.unixTimestamp, 93); b.writeBigInt64LE(c.unixTimestamp, 101); b.writeBigUInt64LE(c.slot, 125); this.put(k, this.pyth, b);
+  }
   market(o: Partial<core.MarketTerms> = {}, price = PRICE): Mkt {
-    const k = Keypair.generate();
-    this.must(core.createMarketIxs(this.core, { dex: this.dex, payer: this.payer.publicKey, market: k.publicKey, mint: this.mint, oracleAuth: this.admin.publicKey, terms: this.terms(o), lamports: this.rent(core.MARKET_SIZE) }), [k]);
-    const m = { key: k.publicKey, id: core.parseMarket(this.data(k.publicKey)).marketId }; this.markets.push(m); this.wait(1n); this.tick(m, price); return m;
+    const k = Keypair.generate(), rl = this.bindRelay(k.publicKey);
+    this.must(core.createMarketIxs(this.core, { dex: this.dex, payer: this.payer.publicKey, market: k.publicKey, mint: this.mint, oracleAuth: rl.auth, terms: this.terms(o), lamports: this.rent(core.MARKET_SIZE) }), [k]);
+    const m = { key: k.publicKey, id: core.parseMarket(this.data(k.publicKey)).marketId, ...rl }; this.markets.push(m); this.srcs.set(rl.proof.feed.toBase58(), m); this.wait(1n); this.tick(m, price); return m;
   }
   /** one oracle update; `funding` is paid by longs (side 0) or shorts (side 1) */
-  tickR(m: Mkt, price = this.M(m).markPrice, side: 0 | 1 = 0, funding = 0n) { return this.send([core.updateOracle(this.core, { market: m.key, oracle: this.admin.publicKey, price, side, funding })], [this.admin]); }
+  tickR(m: Mkt, price = this.M(m).markPrice, side: 0 | 1 = 0, funding = 0n) { return this.as(m, this.admin.publicKey, () => this.send([core.updateOracle(this.core, { market: m.key, oracle: this.admin.publicKey, price, side, funding })], [this.admin])); }
+  /** the market's record names `auth` as its price source while `f` runs */
+  as<T>(m: Mkt, auth: PublicKey, f: () => T): T { const put = (k: PublicKey) => { const d = this.data(m.key); k.toBuffer().copy(d, 48); this.put(m.key, this.core, d); }, was = this.M(m).oracleAuth; put(auth); try { return f(); } finally { put(was); } }
   tick(m: Mkt, price?: bigint) { const r = this.tickR(m, price); if (!r.ok) throw new Error(`price ${price}: ${r.code} ${r.err}`); }
   /** the price walks to `goal` by the largest steps (every other slot: Core halves the step in consecutive slots); nobody is settled on the way */
   price(m: Mkt, goal: bigint) {
@@ -175,7 +192,7 @@ export class World {
       core.createProgramAccount({ payer: (x.payer ?? this.payer).publicKey, account: lp.publicKey, programId: this.core, space: core.PORTFOLIO_SIZE, lamports: this.rent(core.PORTFOLIO_SIZE) }),
       rc.initRisk(this.rc, { cfg, payer: payer.publicKey, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda: x.pda ?? rcPda, bump,
         dials: this.dials({ riskAuth: riskAuth.publicKey, lpAuth: x.lpAuth ?? lpAuth.publicKey, riskKey: riskKey.publicKey }, o), launcherRecord: x.record })];
-    const pool: Pool = { program: this.rc, cfg, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda, bump, riskAuth, lpAuth, riskKey, lpTok: this.tokenAccount(lpAuth.publicKey) };
+    const pool: Pool = { program: this.rc, cfg, percolator: this.core, dex: this.dex, market: m.key, lpPortfolio: lp.publicKey, rcPda, bump, riskAuth, lpAuth, riskKey, lpTok: this.tokenAccount(lpAuth.publicKey), feedProof: m.proof };
     return { ixs, signers: [lp, payer], pool };
   }
   pool(m: Mkt, lpMoney: bigint, o: Partial<rc.Dials> = {}): Pool {

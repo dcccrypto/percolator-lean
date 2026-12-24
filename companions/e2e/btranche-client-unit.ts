@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { run, pins, depositSenior as modelDeposit, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -60,6 +60,10 @@ const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);   // sample tranches use 
     juniorWithdrawable(GATE.open, 40n, 1n, 1_000n, 2000n, { version: 5, jPending: 0n, jUnlock: 0n, now: 1_000n }), // v5 contrast: 40 at once
   ];
   check("u10.withdrawable-v6", JSON.stringify(r.map(String)) === JSON.stringify(["0", "30", "0", "0", "20", "40", "40"]), `[${r.join(", ")}] (want 0, 30, 0, 0, 20, 40 | v5 40)`);
+  { const c = { version: 6, sv: 100n, claim: 100n, jv: 40n, jclaim: 40n, seniorShares: 5_000n, seniorGainBps: 5_000n, juniorMinBps: 0n, jPending: 5n, jUnlock: 900n, exitDelay: D, exitWindow: W } as any;
+    const of = (V: bigint) => juniorNow(c, settledOf(c, V), GATE.final, 1_000n), full = of(140n), loss = of(125n), deep = of(90n);
+    check("u10b.a-charged-loss-is-off-the-junior-figures", full.juniorWithdrawable === 40n && full.juniorKept === 35n && loss.juniorWithdrawable === 25n && loss.juniorKept === 20n && deep.juniorWithdrawable === 0n && deep.juniorKept === 0n,
+      `books 40/100: live 140 gives ${full.juniorWithdrawable}/${full.juniorKept}, live 125 ${loss.juniorWithdrawable}/${loss.juniorKept}, live 90 ${deep.juniorWithdrawable}/${deep.juniorKept}`); }
   check("u11.notice-slots", noticeUnlockOf(6, 100n, D, W) === 200n && noticeUnlockOf(5, 100n, D, W) === 150n && noticeExpiryOf(6, 190n, D, W) === 240n && juniorKept(5n, 9n) === 0n,
     `v6 unlock 100 + 2*40 + 2*10 = ${noticeUnlockOf(6, 100n, D, W)} (v5 ${noticeUnlockOf(5, 100n, D, W)}); expiry ${noticeExpiryOf(6, 190n, D, W)}`); }
 

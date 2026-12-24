@@ -101,6 +101,7 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
     a share (`settle`). Measured: $400 put in and taken out, then $100 junior, $50 senior and $30 of fees: after the upgrade `jclaim` is still $400
     with `jv` $100, and the senior's exit pays 49.998999 instead of 72.498549.
     **Check every tranche before an upgrade.** In the tranche account compare `jclaim` (offset 464) with `jv` (offset 416); before the first
-    deposit `sv`, `claim`, `jv` and `jclaim` must all be 0. Check that the account at the receipt key is the tranche's own receipt. `jclaim` above
+    deposit `sv`, `claim`, `jv` and `jclaim` must all be 0. After the first deposit, check that the account at the receipt key is the tranche's own
+    receipt; before it the tranche names no receipt yet. `jclaim` above
     `jv` can also come from a real loss that the junior took, so then compare `jclaim` with the tranche's history of junior deposits and losses.
     Until a devnet tranche runs the new file, its creator can still pollute it this way.
