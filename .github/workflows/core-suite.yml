@@ -1,0 +1,38 @@
+# The whole Core suite of PR #73 on the programs that the companions run built and certified from 81cc0621.
+# First it is checked that no program source differs between that commit and the tested one.
+name: core-suite
+on:
+  push:
+    branches: ['ci/core-suite-**']
+permissions:
+  contents: read
+  actions: read
+env:
+  TESTED: 516acf0421cb19a8a704341cdd4a3c5f08ea15be
+  BUILT: 81cc062182be937ce0acd0f1bad572b039f7315d
+  ELF_RUN: "51619253736"
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: This tree is the tested commit and the CI files
+        run: |
+          git diff --name-only "$TESTED" HEAD | tee /tmp/d; ! grep -v '^\.github/' /tmp/d
+      - name: No program source differs from the built commit
+        run: |
+          git diff --name-only "$BUILT" "$TESTED" | tee /tmp/d
+          ! grep -vE '^(Percolator/Core/(Proofs|Audit)/|docs/|svm-runner/)' /tmp/d
+      - name: Certified programs
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p build; gh run download "$ELF_RUN" -n core-elfs -R "$GITHUB_REPOSITORY" -D build
+          cd build && sha256sum -c ../.github/rw-core-elfs.sha256
+      - name: Suite
+        working-directory: svm-runner
+        run: |
+          set -o pipefail
+          cargo test --release --no-fail-fast --locked -- --test-threads 4 2>&1 | tee /tmp/t.log | tail -200
+          grep -q '^test result: ok. 153 passed; 0 failed' /tmp/t.log
