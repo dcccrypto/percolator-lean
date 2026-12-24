@@ -1,14 +1,15 @@
 /-
   Companions.FeedRelay
-    Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over unmodified Toly Core (`percolator-lean` d8dee78 audit pin, built at a653dcf).
-    Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202 (built at a653dcf + lean-svm 24dcb46).
+    Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over the rewritten Core (`rw/devnet-core`).
+    Spec: docs/feed-relay-spec.md.
     Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
-    Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's `parseOracleFeed`. Mode 1: this program is the market's `oracleAuth` (`Crank`).
+    Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's adapter. Mode 1: this program is the market's `oracleAuth` (`Crank`).
     Theorems: spec §Theorems; named rows: spec §Named-row facts.
 -/
 import LeanSVM
 import Percolator.Layout
-import Percolator.OracleAdapter
+import Companions.CoreCompat
+import Companions.OldOracle
 
 namespace Companions.FeedRelay
 
@@ -1596,7 +1597,7 @@ theorem root_retired_final (m : RootM) (ops : List RootOp) (i : Nat) (hi : i < m
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
-def getClock : SolanaM (UInt64 × UInt64) := OracleAdapter.getClockSlotAndTs
+def getClock : SolanaM (UInt64 × UInt64) := OldOracle.getClockSlotAndTs
 
 -- repin: @[inline] (attribute only): inlined by lean-svm it left a dead error block that cleared strict-replay facts in handleCrank
 @[inline] def keyIsZero (p : Ptr) : SolanaM Bool := do
@@ -1607,7 +1608,7 @@ def minFundDtOk (minFundDt maxStal : UInt64) : Bool := minFundDt >= 1 && minFund
 
 def CARRY_MAX_UNITS : UInt64 := 0x8000000 * K_SCALE -- K units
 
-def FUND_DEN : UInt64 := FUND_DEN_K
+def FUND_DEN : UInt64 := OldOracle.FUND_DEN
 
 /-! ### The runtime gate and funding split as pure functions -/
 
@@ -2005,14 +2006,14 @@ def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2
 theorem relayAcceptsType_iff (t : UInt8) : relayAcceptsType t = true ↔ t = OracleAdapter.FEED_PYTH_V2 := by
   simp [relayAcceptsType]
 
-/-- A source reading as Toly's own parser sees it (`OracleAdapter.parseOracleFeed`, unmodified). -/
+/-- A source reading as Toly's own parser sees it (`OldOracle.parseOracleFeed`, unmodified). -/
 def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot curTs : UInt64) :
     SolanaM (UInt64 × UInt64) := do
   let st ← loadU8 cData CfgOff.sourceType
   -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType st) RErr.notPinnable
   let pin := !(← keyIsZero (cData + CfgOff.sourceFeedId))
-  OracleAdapter.parseOracleFeed source
+  OldOracle.parseOracleFeed source
     (cData + CfgOff.sourceAccount) (cData + CfgOff.sourceOwner) (cData + CfgOff.sourceFeedId)
     st pin allowStale (← loadU64 cData CfgOff.maxSourceAge) curSlot curTs
 
@@ -2267,6 +2268,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  OldOracle.requireFunded cfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == 0) Err.accountAlreadyInitialized
   let sourceType    ← loadU8  ix.ptr InitIx.sourceType
   let mode          ← loadU8  ix.ptr InitIx.mode
@@ -2316,6 +2318,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) progId) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen feed) == OracleAdapter.FeedOff.size) Err.invalidAccountData
+    OldOracle.requireFunded feed
     SolanaM.require ((← loadU32 (AccountView.dataPtr feed) OracleAdapter.FeedOff.magic) == 0)
       Err.accountAlreadyInitialized
     let fData := AccountView.dataPtr feed
@@ -2326,6 +2329,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     let mkt := slot4
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+    OldOracle.requireFunded mkt
     let mData := AccountView.dataPtr mkt
     SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
     SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) RErr.notActive
@@ -2478,7 +2482,7 @@ def avgPremU64 (p0 dt0 S : UInt64) : SolanaM UInt64 := do
   else
     let r := mag - base
     return (1, if r < cap then r else cap)
-
+def lossyPay (sent extra oiR rR : UInt64) : Bool := (extra + (if rR > oiR then FUND_DEN else 0)) / (FUND_DEN / 16) >= sent  -- `lossyPay`: see the spec
 @[inline] def netCarry (cDir : UInt8) (cW cF : UInt64) (aDir : UInt8) (aW aF : UInt64) : SolanaM (UInt8 × UInt64 × UInt64) := do
   if cDir == aDir then
     let tot := cF + aF
@@ -2490,7 +2494,7 @@ def avgPremU64 (p0 dt0 S : UInt64) : SolanaM UInt64 := do
       if cF >= aF then return (cDir, cW - aW, cF - aF) else return (cDir, cW - aW - 1, cF + FUND_DEN - aF)
     else
       if aF >= cF then return (aDir, aW - cW, aF - cF) else return (aDir, aW - cW - 1, aF + FUND_DEN - cF)
-
+def payerExtra (oi raw sent : UInt64) : SolanaM UInt64 := do if sent == 0 || raw <= oi || oi == 0 then return 0 else let m ← mulDiv64Ceil oi sent raw; mulDiv64Ceil (m * raw - sent * oi) FUND_DEN oi  -- `payerExtra`: see the spec
 def handleCrank (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 6) Err.notEnoughAccountKeys
@@ -2535,6 +2539,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let target ← smoothSource cData rawP curSlot
 
   let oldP     ← loadU64 mData MktOff.markPrice
+  -- no first price below $0.01, as in Toly's adapter: at such a mark Core's step rounds to 0, so positions would freeze it
+  SolanaM.require (oldP != 0 || target >= BPS_DEN) RErr.badSource
   let lastSlot ← loadU64 mData MktOff.lastOracleSlot
   let oiL ← loadU64 mData MktOff.oiLong
   let oiS ← loadU64 mData MktOff.oiShort
@@ -2546,8 +2552,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
 
   let halved := curSlot == lastSlot + 1 && rawMaxMove > 1
-  let moveDen := if halved then 2 * BPS_DEN else BPS_DEN
-  let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
+  let maxAllowed ← mulDiv64 oldP (OldOracle.stepBps rawMaxMove curSlot lastSlot) BPS_DEN; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
   let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
   let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
   let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN
@@ -2576,12 +2581,12 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let dtNext := if dtCap < SLOTS_PER_8H * 10 then dtCap + 1 else dtCap
   let pNext ← mulDiv64 oldP (maxFundE6 * dtNext) FUND_DEN
   let fits := unitsCeil pNext <= (maxFull >>> 1)
-  let (np, _, _) ← OracleAdapter.computeCrankStep oldP target' rawMaxMove 0 0 curSlot lastSlot isEmpty
+  let (np, _, _) ← OldOracle.computeCrankStep oldP target' rawMaxMove 0 0 curSlot lastSlot isEmpty
   let diff := if np >= oldP then np - oldP else oldP - np
   let remBudget ← checkedMul64 (if maxAllowed >= diff then maxAllowed - diff else 0) K_SCALE
   let maxFundDelta := if remBudget == 0 then 0 else pCap
   let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-  let (fundK, _, carryStore) := fundSplitU oW oF fundCap carryMaxW
+  let whole ← OldOracle.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let extra ← payerExtra (if oDir == 0 then oiL else oiS) (if oDir == 0 then rL else rS) whole; let (_, nW, nF) ← netCarry oDir oW oF (if oDir == 0 then 1 else 0) (extra / FUND_DEN) (extra % FUND_DEN); let (fundK, _, carryStore) := fundSplitU nW nF whole carryMaxW
   let carryOut := if active then carryStore else 0
   let fundSign : UInt8 := if fundK == 0 then 0 else oDir
 
@@ -2592,7 +2597,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let need := if oW > cW then oW - cW else 0
   let owes := oW != 0 || oF != 0
   let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP
-  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold fundK then
+  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK extra (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
     log64 EVT_HOLD target dt need fundK
     return
 

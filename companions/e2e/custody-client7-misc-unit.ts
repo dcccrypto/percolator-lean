@@ -36,11 +36,11 @@ async function main() {
     `badMagic: ${msgOf(() => C.parseCustodyRec(recBadMagic))}; 145 B right magic: ${msgOf(() => C.parseCustodyRec(recLong))}; 143 B: ${msgOf(() => C.parseCustodyRec(recShort))}`);
 
   // ---- MS3 portfolioSnapshot
-  const pf = pat(976, 0x12345678), pfKey = pk(9);
+  const pf = pat(904, 0x12345678), pfKey = pk(9);
   const want = Buffer.from(sha256(Buffer.concat([pfKey.toBuffer(), pf])));
-  row("MS3.snapshot-976B-is-sha256-of-key-and-data", C.portfolioSnapshot(pfKey, pf).equals(want), "976 B accepted, hash = sha256(key || data)");
-  const m975 = msgOf(() => C.portfolioSnapshot(pfKey, pf.subarray(0, 975))), m977 = msgOf(() => C.portfolioSnapshot(pfKey, Buffer.concat([pf, Buffer.alloc(1)])));
-  row("MS3b.snapshot-refuses-975-and-977", m975 === "portfolio data must be 976 bytes, got 975" && m977 === "portfolio data must be 976 bytes, got 977", `${m975}; ${m977}`);
+  row("MS3.snapshot-904B-is-sha256-of-key-and-data", C.portfolioSnapshot(pfKey, pf).equals(want), "904 B accepted, hash = sha256(key || data)");
+  const m903 = msgOf(() => C.portfolioSnapshot(pfKey, pf.subarray(0, 903))), m905 = msgOf(() => C.portfolioSnapshot(pfKey, Buffer.concat([pf, Buffer.alloc(1)])));
+  row("MS3b.snapshot-refuses-903-and-905", m903 === "portfolio data must be 904 bytes, got 903" && m905 === "portfolio data must be 904 bytes, got 905", `${m903}; ${m905}`);
 
   // ---- MS4 encodeTransfer
   const leg = (i: number) => ({ market: pk(100 + i), k: BigInt(1000 + i), status: i + 1, mark: BigInt(5000 + i) });

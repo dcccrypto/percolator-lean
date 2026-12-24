@@ -10,21 +10,21 @@ const P = k(), DEX = k(), CP = k(), REC = k(), PFL = k(), NFT = k();
 const w64 = (b: Buffer, o: number, v: bigint) => b.writeBigUInt64LE(v, o);
 const str = (x: any) => JSON.stringify(x, (_, v) => typeof v === "bigint" ? v.toString() + "n" : v);
 
-// ---- synthetic Core accounts (layouts: Percolator/Layout.lean, pin d8dee78)
-type LegSpec = { slot: number; side: number; market: PublicKey; rawBasis: bigint; entryK: bigint; posPnl: bigint; lastRefresh: bigint; lockedMm: bigint };
+// ---- synthetic Core accounts (layouts: core2/constants.ts)
+type LegSpec = { slot: number; side: number; market: PublicKey; rawBasis: bigint; entryK: bigint; posPnl: bigint; lockedMm: bigint };
 type Hdr = { capital: bigint; locked: bigint; mm: bigint; im: bigint };
 function portfolio(h: Hdr, legs: LegSpec[]) {
-  const d = Buffer.alloc(976);
-  w64(d, 16, h.locked); w64(d, 88, h.capital); w64(d, 96, h.mm); w64(d, 104, h.im);
+  const d = Buffer.alloc(904);
+  w64(d, 112, h.locked); w64(d, 104, h.capital); w64(d, 120, h.mm); w64(d, 128, h.im);
   for (const l of legs) {
-    const o = 144 + 104 * l.slot; d.fill(0x5a, o + 2, o + 16); d.fill(0x5a, o + 72, o + 88);   // junk in the unread gaps (byte o+15 sits next to the market key)
+    const o = 136 + 96 * l.slot; d.fill(0x5a, o + 2, o + 16); d.fill(0x5a, o + 72, o + 88);   // junk in the unread gaps (byte o+15 sits next to the market key)
     d[o] = 1; d[o + 1] = l.side; l.market.toBuffer().copy(d, o + 16);
-    w64(d, o + 48, l.rawBasis); w64(d, o + 56, l.entryK); w64(d, o + 64, l.posPnl); w64(d, o + 88, l.lastRefresh); w64(d, o + 96, l.lockedMm);
+    w64(d, o + 48, l.rawBasis); w64(d, o + 56, l.entryK); w64(d, o + 64, l.posPnl); w64(d, o + 88, l.lockedMm);
   }
   return d;
 }
 function market(o: { status: number; auth: PublicKey; mark: bigint; oracleSlot: bigint; kLong: bigint; kShort: bigint }) {
-  const m = Buffer.alloc(464); m[4] = o.status; o.auth.toBuffer().copy(m, 48); m[47] = 0x99; w64(m, 80, o.mark); w64(m, 88, o.oracleSlot); w64(m, 256, o.kLong); w64(m, 264, o.kShort); return m;
+  const m = Buffer.alloc(424); m[4] = o.status; o.auth.toBuffer().copy(m, 48); m[47] = 0x99; w64(m, 280, o.mark); w64(m, 288, o.oracleSlot); w64(m, 304, o.kLong); w64(m, 312, o.kShort); return m;
 }
 const info = (owner: PublicKey, data: Buffer) => ({ owner, data, lamports: 1, executable: false, rentEpoch: 0 });
 function recBytes() {
@@ -45,9 +45,9 @@ async function main() {
   const C: any = await import(CLIENT);
   const M0 = k(), M1 = k(), M2 = k(), AUTH0 = k(), AUTH1 = k(), AUTH2 = k();
   // three legs, slots 0 (long), 3 (side 2), 6 (side 0), each with its own market and distinct field values
-  const L0: LegSpec = { slot: 0, side: 1, market: M0, rawBasis: 50_000_000_007n, entryK: 4_000_000_000n, posPnl: 0x0102030405060708n, lastRefresh: 0x1112131415161718n, lockedMm: 0x2122232425262728n };
-  const L3: LegSpec = { slot: 3, side: 2, market: M1, rawBasis: 50_000_000_007n, entryK: 4_000_000_000n, posPnl: 0x0203040506070809n, lastRefresh: 0x1213141516171819n, lockedMm: 0x2223242526272829n };
-  const L6: LegSpec = { slot: 6, side: 0, market: M2, rawBasis: 50_000_000_007n, entryK: 4_000_000_000n, posPnl: 0x030405060708090an, lastRefresh: 0x131415161718191an, lockedMm: 0x232425262728292an };
+  const L0: LegSpec = { slot: 0, side: 1, market: M0, rawBasis: 50_000_000_007n, entryK: 4_000_000_000n, posPnl: 0x0102030405060708n, lockedMm: 0x2122232425262728n };
+  const L3: LegSpec = { slot: 3, side: 2, market: M1, rawBasis: 50_000_000_007n, entryK: 4_000_000_000n, posPnl: 0x0203040506070809n, lockedMm: 0x2223242526272829n };
+  const L6: LegSpec = { slot: 6, side: 0, market: M2, rawBasis: 50_000_000_007n, entryK: 4_000_000_000n, posPnl: 0x030405060708090an, lockedMm: 0x232425262728292an };
   const mk0 = market({ status: 0, auth: AUTH0, mark: 0x0a0b0c0d0e0f1011n, oracleSlot: 0x0b0c0d0e0f101112n, kLong: 7_000_000_000n, kShort: 777n });
   const mk1 = market({ status: 3, auth: AUTH1, mark: 0x0a0b0c0d0e0f1012n, oracleSlot: 0x0b0c0d0e0f101113n, kLong: 888n, kShort: 1_000_000_000n });
   const mk2 = market({ status: 2, auth: AUTH2, mark: 0x0a0b0c0d0e0f1013n, oracleSlot: 0x0b0c0d0e0f101114n, kLong: 999n, kShort: 9_000_000_000n });
@@ -60,19 +60,19 @@ async function main() {
   row("RD1a.legViews-active-leg-slots", lv.length === 3 && lv[0].slot === 0 && lv[1].slot === 3 && lv[2].slot === 6, str(lv.map((l) => l.slot)));
   const f = (l: any, s: LegSpec, mkt: Buffer, auth: PublicKey, kk: bigint, status: number, lazy: bigint) =>
     l.market.equals(s.market) && l.side === s.side && l.rawBasis === s.rawBasis && l.entryK === s.entryK && l.posPnl === s.posPnl && l.lockedMm === s.lockedMm
-    && l.lastRefreshSlot === s.lastRefresh && l.k === kk && l.status === status && l.markPrice === mkt.readBigUInt64LE(80) && l.lastOracleSlot === mkt.readBigUInt64LE(88)
+    && l.k === kk && l.status === status && l.markPrice === mkt.readBigUInt64LE(280) && l.lastOracleSlot === mkt.readBigUInt64LE(288)
     && l.oracleAuth.equals(auth) && l.lazyPnl === lazy;
-  row("RD1b.legViews-long-leg-reads-kLong-lazy-gain", f(lv[0], L0, mk0, AUTH0, 7_000_000_000n, 0, 15_000_000_002n), `lazy ${lv[0].lazyPnl} k ${lv[0].k} posPnl ${lv[0].posPnl} locked ${lv[0].lockedMm} lastRefresh ${lv[0].lastRefreshSlot}`);
+  row("RD1b.legViews-long-leg-reads-kLong-lazy-gain", f(lv[0], L0, mk0, AUTH0, 7_000_000_000n, 0, 15_000_000_002n), `lazy ${lv[0].lazyPnl} k ${lv[0].k} posPnl ${lv[0].posPnl} locked ${lv[0].lockedMm}`);
   row("RD1c.legViews-side2-leg-reads-kShort-lazy-loss-ceiled", f(lv[1], L3, mk1, AUTH1, 1_000_000_000n, 3, -15_000_000_003n), `lazy ${lv[1].lazyPnl} k ${lv[1].k}`);
   row("RD1d.legViews-side0-leg-reads-kShort-lazy-zero", f(lv[2], L6, mk2, AUTH2, 9_000_000_000n, 2, 0n), `lazy ${lv[2].lazyPnl} k ${lv[2].k}`);
 
-  // ---- RD2 legViews: a leg whose market is missing or not a 464 B account is refused with the named error
+  // ---- RD2 legViews: a leg whose market is missing or not a 424 B account is refused with the named error
   const missing = new Map([[M0.toBase58(), mk0], [M2.toBase58(), mk2]]);
   const want1 = `leg 3: market ${M1.toBase58()} not supplied`;
   const g1 = await thrown(() => C.legViews(pf, missing));
   row("RD2a.legViews-missing-market-refused", g1 === want1, g1);
   const wl = (n: number) => new Map([[M0.toBase58(), mk0], [M1.toBase58(), Buffer.alloc(n, 1)], [M2.toBase58(), mk2]]);
-  for (const n of [0, 463, 465]) { const g = await thrown(() => C.legViews(pf, wl(n))); row(`RD2b.legViews-market-of-${n}-bytes-refused`, g === want1, g); }
+  for (const n of [0, 423, 425]) { const g = await thrown(() => C.legViews(pf, wl(n))); row(`RD2b.legViews-market-of-${n}-bytes-refused`, g === want1, g); }
   { const g = await thrown(() => C.legViews(pf, new Map([[M0.toBase58(), mk0], [M1.toBase58(), mk1]]))); row("RD2c.legViews-third-leg-market-missing-refused", g === `leg 6: market ${M2.toBase58()} not supplied`, g); }
 
   // ---- RD3 snapshotPosition: success path with a recorded second read
@@ -97,13 +97,13 @@ async function main() {
     const { c } = conn({ rec, p0, second }); const g = await thrown(() => C.snapshotPosition(c, CP, REC));
     row(`RD4.snapshot-record-${id}-refused`, g === "record is not owned by the custody program", g); }
 
-  // ---- RD5 first read: the portfolio must exist and be 976 B
-  for (const [id, p] of [["null", null], ["0B", info(CP, Buffer.alloc(0))], ["975B", info(CP, Buffer.alloc(975))], ["977B", info(CP, Buffer.alloc(977))]] as [string, any][]) {
+  // ---- RD5 first read: the portfolio must exist and be 904 B
+  for (const [id, p] of [["null", null], ["0B", info(CP, Buffer.alloc(0))], ["903B", info(CP, Buffer.alloc(903))], ["905B", info(CP, Buffer.alloc(905))]] as [string, any][]) {
     const { c, calls } = conn({ rec: okRec, p0: p, second }); const g = await thrown(() => C.snapshotPosition(c, CP, REC));
     row(`RD5.snapshot-first-read-portfolio-${id}-refused`, g === "portfolio account missing" && calls.length === 0, `${g} (second reads ${calls.length})`); }
 
-  // ---- RD6 second read: the portfolio must still exist and be 976 B
-  for (const [id, p] of [["null", null], ["0B", info(CP, Buffer.alloc(0))], ["975B", info(CP, Buffer.alloc(975))], ["977B", info(CP, Buffer.alloc(977))]] as [string, any][]) {
+  // ---- RD6 second read: the portfolio must still exist and be 904 B
+  for (const [id, p] of [["null", null], ["0B", info(CP, Buffer.alloc(0))], ["903B", info(CP, Buffer.alloc(903))], ["905B", info(CP, Buffer.alloc(905))]] as [string, any][]) {
     const { c } = conn({ rec: okRec, p0, second: (keys) => second(keys).map((a, i) => i === 0 ? p : a) });
     const g = await thrown(() => C.snapshotPosition(c, CP, REC));
     row(`RD6.snapshot-second-read-portfolio-${id}-refused`, g === "portfolio account missing", g); }
@@ -124,15 +124,15 @@ async function main() {
 
   // ---- RD8 activeLegs
   const al = (d: Buffer) => C.activeLegs(d) as number;
-  const act = (len: number, slots: number[], v = 1) => { const d = Buffer.alloc(len); for (const s of slots) if (144 + 104 * s < len) d[144 + 104 * s] = v; return d; };
-  row("RD8a.activeLegs-empty-and-short-buffers-zero", al(Buffer.alloc(0)) === 0 && al(Buffer.alloc(143)) === 0 && al(Buffer.alloc(247)) === 0 && al(Buffer.alloc(976)) === 0, "0/143/247/976 zero bytes");
-  row("RD8b.activeLegs-all-eight", al(act(976, [0, 1, 2, 3, 4, 5, 6, 7])) === 8, String(al(act(976, [0, 1, 2, 3, 4, 5, 6, 7]))));
+  const act = (len: number, slots: number[], v = 1) => { const d = Buffer.alloc(len); for (const s of slots) if (136 + 96 * s < len) d[136 + 96 * s] = v; return d; };
+  row("RD8a.activeLegs-empty-and-short-buffers-zero", al(Buffer.alloc(0)) === 0 && al(Buffer.alloc(135)) === 0 && al(Buffer.alloc(231)) === 0 && al(Buffer.alloc(904)) === 0, "0/135/231/904 zero bytes");
+  row("RD8b.activeLegs-all-eight", al(act(904, [0, 1, 2, 3, 4, 5, 6, 7])) === 8, String(al(act(904, [0, 1, 2, 3, 4, 5, 6, 7]))));
   row("RD8c.activeLegs-only-first-eight-slots-count", al(act(1200, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])) === 8 && al(act(1200, [8])) === 0, `${al(act(1200, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))} / ${al(act(1200, [8]))}`);
-  row("RD8d.activeLegs-leg-must-fit-whole-in-buffer", al(act(248, [0])) === 1 && al(act(247, [0])) === 0 && al(act(455, [0, 1, 2])) === 2 && al(act(456, [0, 1, 2])) === 3
-    && al(act(351, [1])) === 0 && al(act(352, [1])) === 1 && al(act(975, [7])) === 0 && al(act(976, [7])) === 1, "exact-fit counts, one byte short does not");
-  row("RD8e.activeLegs-sparse-slots-and-any-nonzero-flag", al(act(976, [3])) === 1 && al(act(976, [0])) === 1 && al(act(976, [7])) === 1 && al(act(976, [1, 4, 6], 2)) === 3 && al(act(976, [2, 5], 255)) === 2, "single slots 0/3/7 and flags 2/255");
-  { const d = Buffer.alloc(1200, 0xff); for (const s of [0, 2, 5]) d[144 + 104 * s] = 0; row("RD8f.activeLegs-only-the-flag-byte-decides", al(d) === 5, `nonzero filler, flag zero at 0/2/5: ${al(d)}`); }
-  { const d = Buffer.alloc(976); d.fill(0xff, 0, 144); for (const s of [0, 1, 7]) d.fill(0xff, 144 + 104 * s + 1, 144 + 104 * (s + 1)); row("RD8g.activeLegs-zero-flags-with-nonzero-neighbours", al(d) === 0, `${al(d)}`); }
+  row("RD8d.activeLegs-leg-must-fit-whole-in-buffer", al(act(232, [0])) === 1 && al(act(231, [0])) === 0 && al(act(423, [0, 1, 2])) === 2 && al(act(424, [0, 1, 2])) === 3
+    && al(act(327, [1])) === 0 && al(act(328, [1])) === 1 && al(act(903, [7])) === 0 && al(act(904, [7])) === 1, "exact-fit counts, one byte short does not");
+  row("RD8e.activeLegs-sparse-slots-and-any-nonzero-flag", al(act(904, [3])) === 1 && al(act(904, [0])) === 1 && al(act(904, [7])) === 1 && al(act(904, [1, 4, 6], 2)) === 3 && al(act(904, [2, 5], 255)) === 2, "single slots 0/3/7 and flags 2/255");
+  { const d = Buffer.alloc(1200, 0xff); for (const s of [0, 2, 5]) d[136 + 96 * s] = 0; row("RD8f.activeLegs-only-the-flag-byte-decides", al(d) === 5, `nonzero filler, flag zero at 0/2/5: ${al(d)}`); }
+  { const d = Buffer.alloc(904); d.fill(0xff, 0, 136); for (const s of [0, 1, 7]) d.fill(0xff, 136 + 96 * s + 1, 136 + 96 * (s + 1)); row("RD8g.activeLegs-zero-flags-with-nonzero-neighbours", al(d) === 0, `${al(d)}`); }
 
   console.log(`\nCUSTODY CLIENT7 READ UNIT: ${bad === 0 ? "all ok" : bad + " FAILED"}`); process.exit(bad ? 1 : 0);
 }

@@ -1,0 +1,1 @@
+{ "type": "module", "private": true, "description": "LiteSVM suites on the rewritten Core; needs litesvm 1.6.5 besides ../../package.json" }

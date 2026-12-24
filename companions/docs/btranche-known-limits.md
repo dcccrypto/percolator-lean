@@ -49,17 +49,17 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
 
 ## What can stop or reduce an exit (section 8.1, X1-X11)
 
-7. **Exit refusals that move no value:** the amount of limit 2 is at least 1 atom but worth less than one pool share (1077; anyone can
-   raise that floor with a donation), the ticket is early (1071) or expired (1080), the pool or Core refuse the withdraw, the token
+7. **Exit refusals that move no value:** the amount of limit 2 is at least 1 atom but worth less than one pool share, or pays 0 after the
+   payout rounding (1077; anyone can raise that floor with a donation), the ticket is early (1071) or expired (1080), the pool or Core refuse the withdraw, the token
    program refuses the transfer, or a settle gain would wrap past 2^64 - 1. Your shares and the books stay as they were.
    **An amount of 0 is not refused:** a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is
-   0 when one of the two amounts of limit 2 rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land,
-   burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion
+   0 when one of the two amounts of limit 2 rounds down to 0, for example when the buffer is empty. An amount of at least 1
+   atom that pays 0 after the payout rounding is refused (1077) and you keep the shares. The burned shares take no part in what the buffer receives later. A completion
    sets no minimum payout, so a loss that is charged first can make the amount 0. The app client (`client/btranche.ts`) works out the
    payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that
    would pay 0; a junior withdrawal gets the same check. The check does not see a loss or another change that lands after that read, and
    another client may not make it. If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.
-   On chain: btranche-findings13 W9.exit-pays-0 (1 atom, pays 0; the app client refuses the same ticket, W9.client-refuses) and
+   On chain: btranche-rw-e2e L10c.model and L10d.dust-below-par (1 atom that would pay 0: refused, 1077) and
    tools/live-svm/tests/btranche_reaped.rs `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals:
    btranche-findings11 Y4.dust-exit (1077, on the creator's withdrawal, which pays through the same `exitIm`), Y3.complete-over-shares and
    Y3.complete-over-ss (class limits), Y4.settle-wrap (the `claim` wrap, in a sync), each on account data the test wrote; the others are a
@@ -89,4 +89,19 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
     btranche-findings13 W10.dead-share-deficit and W10.newcomer-after-deficit-exits (real path: each staker leaves while the recorded
     claim is above the senior value, then a newcomer's deposit lands) and W7.reseed-dead-shares-at-0 (a re-seed at senior value 0, on
     books the test wrote); the client mirror is u27. X1-X11 are a code read, except the rows named in section 8.1 and above
-    (btranche-findings11: 1077, class limits, the `claim` wrap; btranche-findings13 W9: the payout rounding).
+    (btranche-findings11: 1077, class limits, the `claim` wrap; btranche-rw-e2e L10d: the payout rounding).
+
+## Upgrading from the older program file
+
+15. **Upgrading the program file does not repair a tranche whose books are already polluted.** Before the first deposit the creator holds the key
+    of the tranche's InsuranceModule receipt. The older file booked whatever it found at that key, so a creator could put his own deposit there,
+    sync, take the money out and close the receipt. The sync after that takes `jv` back down, but `jclaim` (the junior's restore target) stays.
+    The new file counts the account only if it is the tranche's own receipt (owned by the InsuranceModule, right size and marker, this pool, owner
+    = the tranche PDA), but it does not rewrite stored books. A later gain then first "restores" the junior up to `jclaim`, before the senior gets
+    a share (`settle`). Measured: $400 put in and taken out, then $100 junior, $50 senior and $30 of fees: after the upgrade `jclaim` is still $400
+    with `jv` $100, and the senior's exit pays 49.998999 instead of 72.498549.
+    **Check every tranche before an upgrade.** In the tranche account compare `jclaim` (offset 464) with `jv` (offset 416); before the first
+    deposit `sv`, `claim`, `jv` and `jclaim` must all be 0. After the first deposit, check that the account at the receipt key is the tranche's own
+    receipt; before it the tranche names no receipt yet. `jclaim` above
+    `jv` can also come from a real loss that the junior took, so then compare `jclaim` with the tranche's history of junior deposits and losses.
+    Until a devnet tranche runs the new file, its creator can still pollute it this way.

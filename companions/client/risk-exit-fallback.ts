@@ -1,13 +1,10 @@
 /**
- * Split-close fallback for the RC v8 holder exit (PROD-019 option 3; spec risk-spec-2.11.md "Outside the risk window").
- * A full covered close (client/risk-exit.ts `buildExit`, qty = whole leg) is usually a Core hand-off into the LP: the LP becomes the
- * counterparty and must pass Core's initial-margin check at the NEW mark (against an opposite LP leg it is Core mode 1 and needs none).
- * Past the RC's risk window Core can refuse it with 107 (LP capital below the leg's IM) or 108 (below the fee); tested closes have also
- * landed well past the window (docs/ltv-spec.md R30h). A SMALLER hand-off needs less LP capital, and a close against an LP leg
- * that already points the other way (the opposite holder's hand-off) needs none (Core mode 1), so a holder can often leave
- * in pieces; not always: the sequence can end with `stop: "refused"` (a 107 / 108 ladder that ran out), and the holder then waits for the opposite side,
- * a mark move or a top-up. This helper does exactly that and nothing else: it never touches a refusal that is not 107 / 108, and it
- * sends only what `build(qty)` returns (see client/risk-exit.ts `buildExit` for the step kinds it can return), so it opens no position.
+ * Closing in pieces, for a holder whose full close Core refuses with 107 or 108 (docs/risk-spec-2.11.md "Outside the risk window").
+ * A full close is one order (client/risk-exit.ts `buildExit`). If the LP has to take contracts over for it, the LP needs initial margin
+ * (else 107) and money for the fee (else 108). Past the risk window it can lack them. A smaller order needs less, and one that the LP
+ * can close itself needs none, so a holder can often leave in pieces; not always: then the outcome is `stop: "refused"`, and the
+ * holder waits for the other side, a price move or a deposit. 107 / 108 can also mean that the holder is broke (Core Liquidate).
+ * This helper does nothing else: it stops at any other refusal, and it sends only what `build(qty)` returns, so it opens no position.
  *
  * Pure orchestration: the caller supplies `build(qty)` (client/risk-exit.ts `buildExit`, qty = MAXQ for the whole leg),
  * `send(ixs)` and `legQty()` (the holder's raw leg size now, 0 when flat). The chain decides every step.
@@ -25,11 +22,14 @@ export interface ExitDeps {
   build(qty: bigint): Promise<{ ixs: TransactionInstruction[] }>;
   send(ixs: TransactionInstruction[]): Promise<SendResult>;
   legQty(): Promise<bigint>;
+  /** the contracts that the leg is worth now (client/risk-exit.ts `worthOf`), from which the pieces are cut. Less than `legQty` on a side that a
+   *  liquidation has cut: without it every piece could be as large as the refused order there */
+  worthQty?(): Promise<bigint>;
 }
 export interface ExitStepLog { qty: "full" | bigint; landed: boolean; code: number | null }
 export interface ExitOutcome {
   /** the holder's leg is gone */ flat: boolean;
-  /** the leg left (0 when flat) */ remaining: bigint;
+  /** units left (0 when flat) */ remaining: bigint;
   /** why it stopped when not flat: "refused" (a 107 / 108 ladder ran out, or MAX_ROUNDS ran out after earlier rounds landed part of the leg: wait for the opposite side, a mark move or a top-up; `steps` tells which) or "other" (a refusal this helper does not handle) */
   stop: "flat" | "refused" | "other" | "nothing-to-exit";
   steps: ExitStepLog[];
@@ -59,7 +59,7 @@ export async function exitWithSplitFallback(d: ExitDeps): Promise<ExitOutcome> {
     if (full.landed) { if ((await d.legQty()) === 0n) return done("flat"); continue; } // r6 #4: a landed close that left a rest goes round again (not "flat")
     if (!isHandOffRefusal(full.code)) return done("other");
     let progressed = false;
-    for (const q of splitLadder(leg)) {
+    for (const q of splitLadder(d.worthQty ? await d.worthQty() : leg)) {
       const r = await attempt(q); if (r === null) return done("nothing-to-exit");
       if (r.landed) { progressed = true; break; }
       if (!isHandOffRefusal(r.code)) return done("other");

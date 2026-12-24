@@ -4,16 +4,16 @@
  * marketId, oracleAuth (adapter and relay class), missing inputs; the intact identity answers null. No cluster. Run: $TSX e2e/launcher-client12-unit.ts (exit 0 = all rows ok)
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { marketIdentity, parseMarketRecord, LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE } from "../client/launcher.js";
+import { marketIdentity, parseMarketRecord, LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE } from "../client/launcher.js";
 
 const rows: { id: string; ok: boolean }[] = [];
 const check = (id: string, ok: boolean, d: string) => { rows.push({ id, ok }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${d}`); };
 const CORE = Keypair.generate().publicKey, DEX = Keypair.generate().publicKey, OA = Keypair.generate().publicKey, FR = Keypair.generate().publicKey;
-const cfg = Buffer.alloc(LAUNCHER_CFG_SIZE_V7); cfg.writeUInt32LE(0x46434c50, 0); CORE.toBuffer().copy(cfg, 8); DEX.toBuffer().copy(cfg, 40); OA.toBuffer().copy(cfg, 168); FR.toBuffer().copy(cfg, 376);
+const cfg = Buffer.alloc(LAUNCHER_CFG_SIZE); cfg.writeUInt32LE(0x46434c50, 0); CORE.toBuffer().copy(cfg, 8); DEX.toBuffer().copy(cfg, 40); OA.toBuffer().copy(cfg, 168); FR.toBuffer().copy(cfg, 376);
 function mk(cls: 0 | 1) {
   const adapterCfg = Keypair.generate().publicKey; const [auth, bump] = PublicKey.findProgramAddressSync([Buffer.from(cls ? "frly" : "orac"), adapterCfg.toBuffer()], cls ? FR : OA);
   const r = Buffer.alloc(MARKET_RECORD_SIZE); r.writeUInt32LE(0x524d4c50, 0); r[5] = cls ? 2 : 1; r[6] = cls; r[7] = bump; r.writeBigUInt64LE(7n, 104); adapterCfg.toBuffer().copy(r, 176);
-  const m = Buffer.alloc(464); m.writeUInt32LE(0x50544b4d, 0); m.writeBigUInt64LE(7n, 8); DEX.toBuffer().copy(m, 16); auth.toBuffer().copy(m, 48);
+  const m = Buffer.alloc(424); m.writeUInt32LE(0x50544b4d, 0); m.writeBigUInt64LE(7n, 8); DEX.toBuffer().copy(m, 16); auth.toBuffer().copy(m, 48);
   return { rec: parseMarketRecord(r), m, r };
 }
 for (const cls of [0, 1] as const) {

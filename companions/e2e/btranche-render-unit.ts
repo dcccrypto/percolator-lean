@@ -21,7 +21,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as ts from "typescript";
 import { Keypair } from "@solana/web3.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, mintQuote, mintLines, GATE, type TrEnv, type MintBooks } from "../client/btranche.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, mintQuote, mintLines, GATE, type TrEnv, type MintBooks, type PoolState } from "../client/btranche.js";
 
 const HERE = path.dirname(path.resolve(process.argv[1]));
 const CLIENT = path.join(HERE, "..", "client", "btranche.ts");
@@ -37,7 +37,7 @@ const TEXT_FUNCS = ["fmtUnits", "trancheDisclosure", "mintLines", "depositSenior
 const COVERED_FUNCS = ["trancheDisclosure", "mintLines"];
 const src = fs.readFileSync(CLIENT, "utf8");
 const sf = ts.createSourceFile("btranche.ts", src, ts.ScriptTarget.ES2022, true);
-const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares";
+const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares|junior-cushion|pool-rounding";
 const VAL = "-?[0-9]+(?:\\.[0-9]+)?(?: atoms)?";
 const esc = (s: string) => coll(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isLit = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n);
@@ -89,12 +89,13 @@ const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
 type VO = { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; allowFreeze?: number | null; decimals?: number | null; exitMode?: bigint;
-  gate?: number; foreignShares?: bigint; seniorGainBps?: bigint; V?: bigint };
+  gate?: number; foreignShares?: bigint; seniorGainBps?: bigint; V?: bigint; poolState?: PoolState };
 function view(o: VO = {}) {
   const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
     exitDelay: D, exitWindow: W, exitMode: o.exitMode ?? 0n, juniorMinBps: 2000n, seniorGainBps: o.seniorGainBps ?? 8000n } as any;
   cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = cfg.jv;
-  return { cfg, V: o.V ?? cfg.sv + cfg.jv, foreignShares: o.foreignShares ?? 7n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
+  const V = o.V ?? cfg.sv + cfg.jv, poolState = o.poolState ?? { imShares: V, totalShares: V + 1_000n, buffer: V + 1_000n };   // a pool share is worth 1 atom
+  return { cfg, V, poolState, foreignShares: o.foreignShares ?? 7n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
 const quote = (o: VO) => stakerQuoteOf(cfgKey, view(o), []);
 const NOTICE = { jPending: 9_999_000n, jUnlock: 1_090n };
@@ -134,6 +135,7 @@ add("v4-strict", { version: 4, allowFreeze: 1, exitMode: 1n });
 const v7 = Object.keys(sc).filter((s) => s.startsWith("v7-"));
 
 // mintLines over every refusal and the reseed
+const DEAR: PoolState = { imShares: 139n, totalShares: 14_999n, buffer: 149_990_000n };   // a pool share is worth 10000 atoms
 const books = (sv: bigint, claim: bigint, jv: bigint, ss: bigint, dec: number | null = 6): MintBooks => ({ L: { sv, claim, jv, jclaim: jv }, seniorShares: ss, decimals: dec });
 const mlCases: [string, MintBooks, bigint][] = [
   ["ok", books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), 60_000_000n],
@@ -144,11 +146,12 @@ const mlCases: [string, MintBooks, bigint][] = [
   ["deficit-open", books(900_000_000n, 1_000_000_000n, 39_999_000n, 1_000_000_000n), 50_000_000n],
   ["zero-shares", books(1_000_000_000n, 1_000_000_000n, 39_999_000n, 1_001n), 1n],
   ["price-guard", books(1_000_000_000_000n, 1_000_000_000_000n, 400_000_000_000n, 1_001n), 1_990_000_000n],
+  ["pool-rounding", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), pool: DEAR }, 1_009_999n],
 ];
 const mlLines: Record<string, string[]> = {};
 for (const [n, b, c] of mlCases) mlLines[n] = mintLines(mintQuote(b, c), c);
-check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
-  "mintLines scenarios reach the five refusals, the reseed line and the plain line");
+check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard", "pool-rounding"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
+  "mintLines scenarios reach the six refusals, the reseed line and the plain line");
 
 // error texts of the staker path (thrown, shown by the app)
 const errs: string[] = [];
@@ -163,9 +166,10 @@ msg(() => stakerDeposit(env, q7, { ...a0, slippageBps: 10_000n }));
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ seniorShares: 1_001n, sv: 1_000_000_000_000n, jv: 400_000_000_000n }), []), { ...a0, amount: 1_990_000_000n }));
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv: 0n, claim: 0n, seniorShares: 5_000n }), []), a0));
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv: 900_000_000n, claim: 1_000_000_000n, seniorShares: 1_000_000_000n }), []), a0));
+msg(() => stakerDeposit(env, quote({ poolState: DEAR }), { ...a0, amount: 1_009_999n }));
 msg(() => depositSenior(env, a0 as any));
 msg(() => depositSenior(env, { ...a0, minJunior: 0n } as any));
-check("r2.error-texts-reached", errs.length === 10 && !errs.includes("NO THROW"), `${errs.length} thrown texts of stakerDeposit / depositSenior`);
+check("r2.error-texts-reached", errs.length === 11 && !errs.includes("NO THROW"), `${errs.length} thrown texts of stakerDeposit / depositSenior`);
 
 // ---------------------------------------------------------------- (b) every rendered line is a registered literal filled with values
 const rendered: { where: string; line: string }[] = [];
@@ -183,19 +187,19 @@ const clientReq = req.filter((l) => !l.startsWith("design:")), designReq = req.f
 const ALL_V7 = new Set(["on a dex created with allowFreeze 1", "the quote-token issuer can freeze or move the tokens", "which can be a loss as well as a delay", "the tranche's staging account",
   "docs/btranche-design.md section 8.1 (EXIT-LIVENESS)", "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "Core charges to the buffer is taken from the junior first", "not a promise that no staker loses anything",
   "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)", "Direct InsuranceModule",
-  "goes to the creator once the market is final", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)",
+  "goes to the creator once the market is final", "stays after announced releases:", "Residual (inherited from the InsuranceModule delayed exits)",
   "a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp", "sets minShares from a live quote",
   "These are the values the tranche has stored", "the smaller of two amounts, each rounded down to the atom", "divided by the senior shares, after the settle of that request", "read them there, do not work them out from past losses and gains", "Exit refusals that move no value",
-  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer", "for a buffer of 1 atom", "If you miss that window the ticket expires (1080) and you keep the shares", "An amount of 0 is not one of those refusals",
+  "less than one InsuranceModule share's value plus 1 atom", "Core closes a market only when its buffer is 0", "for a buffer of 1 atom", "If you miss that window the ticket expires (1080) and you keep the shares", "An amount of 0 is not one of those refusals",
   "burns the shares in the ticket and pays 0", "refuses to build a completion that would pay 0", "The check does not see a loss or another change that lands after that read, and another client may not make it", "with 1081 when it is above 0 and below the recorded senior claim",
   "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
   "is also refused (1069) when the junior that stays would be less than", "Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final", "the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"]);
 // entries that hold for every version of the cfg, so for the v4 - v6 scenarios as well
-const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)", "Core charges to the buffer is taken from the junior first",
+const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced releases:", "Residual (inherited from the InsuranceModule delayed exits)", "Core charges to the buffer is taken from the junior first",
   "not a promise that no staker loses anything", "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)",
   "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
   "These are the values the tranche has stored", "the smaller of two amounts, each rounded down to the atom", "divided by the senior shares, after the settle of that request", "read them there, do not work them out from past losses and gains", "Exit refusals that move no value",
-  "less than one InsuranceModule share's value plus 1 atom", "Core refuses to close a market that has a nonzero buffer", "An amount of 0 is not one of those refusals", "burns the shares in the ticket and pays 0", "refuses to build a completion that would pay 0", "The check does not see a loss or another change that lands after that read, and another client may not make it"]);
+  "less than one InsuranceModule share's value plus 1 atom", "Core closes a market only when its buffer is 0", "An amount of 0 is not one of those refusals", "burns the shares in the ticket and pays 0", "refuses to build a completion that would pay 0", "The check does not see a loss or another change that lands after that read, and another client may not make it"]);
 const SPECIAL: Record<string, { in: string[]; notIn: string[] }> = {
   "The stored books do not match the buffer now": { in: Object.keys(sc).filter((s) => sc[s].base === "v7x-unsynced"), notIn: Object.keys(sc).filter((s) => sc[s].base !== "v7x-unsynced") },
   "created with allowFreeze 1: the issuer powers above": { in: v7.filter((s) => sc[s].af === 1), notIn: v7.filter((s) => sc[s].af !== 1) },

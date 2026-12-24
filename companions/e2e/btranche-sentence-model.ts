@@ -39,8 +39,9 @@ export function exitIm(p: Pool, out: bigint): { code: number } | { paid: bigint;
   if (out === 0n) return { paid: 0n, p, ims: 0n };
   const ims = (out * p.T) / p.B;
   if (ims === 0n) return { code: 1077 };
-  if (ims > p.r) return { code: 1076 };
   const paid = (ims * p.B) / p.T;
+  if (paid === 0n) return { code: 1077 };   // the module would burn the shares for nothing: refused, the ticket stays
+  if (ims > p.r) return { code: 1076 };
   return { paid, ims, p: { ...p, r: p.r - ims, T: p.T - ims, B: p.B - paid } };
 }
 export interface Ticket { shares: bigint; x: bigint; unlock: bigint; cap: bigint }
@@ -123,9 +124,9 @@ export const PROPS: Record<string, string> = {
   "exit-amount": "the ledger debit of a landed exit is the smaller of floor(x * settled senior value / senior shares) and the cap; the rest of the value stays in the senior value",
   "exit-cap": "the cap of a request is floor(x * recorded senior claim / senior shares), both read after the settle of the request; it is stored in the ticket and a later completion uses the stored one",
   "exit-rounding": "debit - paid is at least 0 and strictly below buffer / pool shares + 1; the buffer falls by the paid amount",
-  "exit-refusals": "inside the window a completion refuses for its amount (1077) exactly when the debit is at least 1 atom and below one pool share's value",
+  "exit-refusals": "inside the window a completion refuses for its amount (1077) exactly when the debit is at least 1 atom and is below one pool share's value or pays 0 after the payout rounding",
   "exit-zero-lands": "a debit of 0 lands inside the window, burns the ticket's shares, pays 0 and leaves the pool as it was; NAV 0 gives a debit of 0",
-  "exit-one-atom": "a landed exit with a debit above 0 pays 0 for a debit of 1 atom and for no other debit",
+  "exit-one-atom": "a debit above 0 that would pay 0 after the payout rounding is refused (1077) and a landed one pays at least 1 atom; a debit of 1 atom worth at least one pool share can be such a case",
   "exit-window": "a completion lands from unlock to unlock + W (1071 before, 1080 after); after a miss a new request lands, sets a new cap, and matures D slots later; the shares are kept",
   "burned-shares-out": "after a landed exit the receipt holds the ticket's shares no more, and a later gain is split over the shares that are left",
   "charge-residual": "leaving before a charge escapes (in the ledger debit) 0 when c <= junior and at most x * (c - junior) / shares + 1 atom otherwise, c = the part of the charge the tranche bears if the leaver stays",
@@ -187,7 +188,7 @@ export function limitsOf(md: string): Map<number, string> {
 export function settlingOps(lean: string): { settles: string[]; not: string[] } {
   const code = lean.split("\n").filter((l) => !/^\s*--/.test(l)).join("\n"), out = { settles: [] as string[], not: [] as string[] };
   for (const m of code.matchAll(/^@\[noinline\] def handle(\w+) \(input : Ptr\)[^\n]*\n((?:[ \t]+[^\n]*\n|\n)*)/gm))
-    (/\b(syncNow|depositIm) (cData|accs)\b/.test(m[2]) ? out.settles : out.not).push(m[1]);
+    (/\b(syncNow|depositIm) (cfg|accs)\b/.test(m[2]) ? out.settles : out.not).push(m[1]);
   return { settles: out.settles.sort(), not: out.not.sort() };
 }
 
@@ -209,8 +210,8 @@ export function run(lean: string, visit: Visit = () => {}): Record<string, Tally
       const seniorValue = V < b.sv + b.jv ? min(b.sv, V) : s.sv;   // loss: junior first, so the senior value is what fits in V
       for (let x = 1n; x <= real; x++) for (const cap of range(0, 3)) {
         const c = completeExit(b, p, { shares: real, x, unlock: 5n, cap }, 6n, W, e), ctx = () => ({ b, p, x, cap, g, c });
-        const value = (x * seniorValue) / b.ss, amount = min(value, cap), belowShare = amount * p.T < B;   // amount < B / T
-        say("exit-refusals", c.lands ? !(amount > 0n && belowShare) : c.code === 1077 && amount > 0n && belowShare, ctx);
+        const value = (x * seniorValue) / b.ss, amount = min(value, cap), noPay = ((amount * p.T / (B || 1n)) * B) / p.T === 0n;   // below one pool share, or 0 after the rounding
+        say("exit-refusals", c.lands ? !(amount > 0n && noPay) : c.code === 1077 && amount > 0n && noPay, ctx);
         if (amount === 0n) { say("exit-zero-lands", c.lands && c.paid === 0n && c.shares === real - x && c.after.ss === b.ss - x && c.p.B === B && c.p.T === p.T, ctx); say("w-dust", !(amount * p.T < B) || !c.lands, ctx); }
         if (V === 0n) say("exit-zero-lands", amount === 0n, ctx);
         if (!c.lands) continue;
@@ -218,17 +219,17 @@ export function run(lean: string, visit: Visit = () => {}): Record<string, Tally
         say("w-exit-value", c.out === value, ctx);
         say("exit-rounding", c.paid <= amount && (amount - c.paid) * p.T < B + p.T && c.p.B === B - c.paid, ctx);
         if (c.paid === 0n) say("w-dust-doc", false, ctx);
-        if (amount > 0n) say("exit-one-atom", c.paid > 0n || amount === 1n, ctx);
+        if (amount > 0n) say("exit-one-atom", c.paid > 0n, ctx);
         const later = settleTo(c.after, nav(c.p) + 3n, e)!;
         say("burned-shares-out", c.shares === real - x && c.after.ss === b.ss - x && later.sv + later.jv === nav(c.p) + 3n && later.sv >= c.after.sv && later.jv >= c.after.jv, ctx);
       }
     }
   }
-  // the 1-atom case is reached (it is a sentence about what can happen, so a state must show it)
-  say("exit-one-atom", (() => { const r = exitIm({ r: 4n, T: 5n, B: 2n, live: true, active: true }, 1n); return !("code" in r) && r.ims === 2n && r.paid === 0n; })(), () => "no 1-atom debit pays 0");
+  // the case is reached: 1 atom, 2 pool shares by the pool's own price, and the payout rounds to 0
+  say("exit-one-atom", (() => { const r = exitIm({ r: 4n, T: 5n, B: 2n, live: true, active: true }, 1n); return (1n * 5n) / 2n === 2n && "code" in r && r.code === 1077; })(), () => "a 1-atom debit that pays 0 is not refused");
   // the wider rounding box: every debit up to the buffer
   for (const T of range(1, 24)) for (const B of range(1, 24)) for (let out = 1n; out <= B; out++) { const r = exitIm({ r: T, T, B, live: true, active: true }, out);
-    if ("code" in r) { say("exit-refusals", r.code === 1077 && out * T < B, () => ({ T, B, out, r })); continue; }
+    if ("code" in r) { say("exit-refusals", r.code === 1077 && (((out * T) / B) * B) / T === 0n, () => ({ T, B, out, r })); continue; }
     say("exit-rounding", r.paid <= out && (out - r.paid) * T < B + T, () => ({ T, B, out, r })); say("w-rounding", (out - r.paid) * T <= B, () => ({ T, B, out, r })); }
 
   // ---- request, then the buffer moves from B0 to B1, then the exit lands (books synced at the request, cap from the request)
@@ -377,7 +378,7 @@ function sentencesHold(h: Hist, e: Env, probe: bigint[], say: Say) {
     if (t.shares > 0n && t.x === 0n) { const r = requestExit(b, p, t, t.shares, 0n, 0n, HW, e); say("exit-cap", r.lands && r.t.cap * s.ss <= t.shares * s.claim && (r.t.cap + 1n) * s.ss > t.shares * s.claim, ctx({ r })); }
     if (t.x === 0n) return;
     const c = completeExit(b, p, t, 0n, HW, e), value = (t.x * s.sv) / s.ss, amount = min(value, h.cap[i]), k = ctx({ staker: "ABC"[i], x: t.x, cap: h.cap[i], value, c });
-    say("exit-cap", t.cap === h.cap[i], k); say("exit-refusals", c.lands ? amount === 0n || amount * p.T >= p.B : c.code === 1077 && amount > 0n && amount * p.T < p.B, k);
+    say("exit-cap", t.cap === h.cap[i], k); say("exit-refusals", c.lands ? amount === 0n || c.paid > 0n : c.code === 1077 && amount > 0n && (((amount * p.T) / p.B) * p.B) / p.T === 0n, k);
     if (!c.lands) return;
     say("exit-amount", c.out === amount && c.after.sv >= s.sv - amount, k); say("exit-rounding", c.paid <= amount && (amount === 0n || (amount - c.paid) * p.T < p.B + p.T), k);
     if (amount === 0n) say("exit-zero-lands", c.paid === 0n && c.shares === t.shares - t.x, k);
@@ -428,7 +429,7 @@ export function pins(): { row: string; ok: boolean; got: string }[] {
   { const c = completeExit(S(150_000_000n, 150_000_000n, 39_999_000n, 39_999_000n, 150_000_000n), { r: 189_999_000n, T: 190_000_000n, B: 380_000_000n, live: true, active: true }, { shares: 99_999_000n, x: 20_000_000n, unlock: 298n, cap: 20_000_000n }, 300n, 10n, REAL);
     pin("btranche-findings12 Z1.live-above-cap, Z1.paid-cap, Z1.ledger-after", c.lands && c.settled.sv === 301_999_200n && c.settled.jv === 77_998_800n && c.paid === 20_000_000n && c.after.sv === 281_999_200n && c.after.claim === 281_999_200n && c.after.ss === 130_000_000n && c.shares === 79_999_000n, c); }
   { const c = completeExit(S(112_999_437n, 160_000_000n, 44_998_999n, 44_998_999n, 160_000_000n), { r: 280_354_357n, T: 280_355_357n, B: 157_999_000n, live: true, active: true }, { shares: 60_000_000n, x: 2n, unlock: 490n, cap: 2n }, 496n, 10n, REAL);
-    pin("btranche-findings13 W9.exit-model, W9.exit-pays-0", c.lands && c.out === 1n && c.ims === 1n && c.paid === 0n && c.shares === 59_999_998n, c); }
+    pin("btranche-findings13 W9 numbers (paid 0 on the old program), refused as in btranche-rw-e2e L10d.dust-below-par", !c.lands && c.code === 1077, c); }
   { const c = completeExit(S(100n, 100n, 40n, 40n, 1_100n), { r: 500n, T: 500n, B: 140n, live: false, active: false }, { shares: 100n, x: 100n, unlock: 0n, cap: 100n }, 0n, 100n, REAL);
     pin("btranche_reaped.rs closed_market_complete_exit_then_close_receipt", c.lands && c.paid === 0n && c.shares === 0n && c.after.ss === 1_000n && c.after.sv === 0n, c); }
   { const r = exitIm({ r: 1_000_000n, T: 1_001_000n, B: 2_002_000n, live: true, active: true }, 1n); pin("btranche-findings11 Y4.dust-exit", "code" in r && r.code === 1077, r); }

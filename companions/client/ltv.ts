@@ -3,8 +3,9 @@
  * waterfall model (same formulas as the Lean `Nat` model in Companions/LongTailVault.lean) used by the e2e to predict outcomes.
  * Account orders / data layouts mirror the op table in the Lean file header and `CfgOff` / `ShOff`.
  */
-import { PublicKey, TransactionInstruction, AccountMeta } from "@solana/web3.js";
-import { syncRec, parseRiskCfg } from "./ltv-rc3.js";
+import { PublicKey, TransactionInstruction, AccountMeta, SystemProgram } from "@solana/web3.js";
+import { syncRec, lpModel, nCap, RC_CFG_VERSION, RC_CFG_SIZE, type RiskCfg } from "./risk.js";
+import { SIDE, STATUS, simulateRefresh, withdrawable, type Market, type Portfolio } from "../core2/index.js";
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
@@ -13,18 +14,17 @@ const u64 = (b: Buffer, o: number, v: bigint) => b.writeBigUInt64LE(v, o);
 export const LTV_CFG_SIZE = 320;
 export const ROOT_SIZE = 312; // v5 (council lean-ltv-r3): + exitLane byte @304 (v3: 304 B, + oracle guardian, RC dial authority, source-owner allowlist)
 export const ROOT_VERSION = 3;
-export const CFG_VERSION = 3; // v5: cfg.exitLane @7
-/** v5 (RC-LTV-1): LpWithdraw gate byte. */
-export const GATE_RECORDS = 0, GATE_EXIT_LANE = 1;
-/** v7 (PROD-027): the LTV reads the RC cfg header (to byte 200) and, since v7, rcLong @440 and rcShort @448 (+ 8); it requires version byte @7 == RC_VERSION (RC v8). */
+export const CFG_VERSION = 4; // v8: the rewritten Core
+/** the vault reads the RC cfg up to byte 456 and wants version byte @7 == RC_VERSION (RC v9) */
 export const RC_HDR_MIN = 456;
-export const RC_VERSION = 6;
+export const RC_VERSION = RC_CFG_VERSION;
 export const RC_LONG_OFF = 440, RC_SHORT_OFF = 448, RC_VERSION_OFF = 7;
-/** Core market account: status byte @4 (0 ACTIVE, 1 WINDDOWN, 2 RESOLVED; Core a653dcf never writes 3). */
+/** Core market account: status byte @4 (0 ACTIVE, 1 WINDDOWN, 2 RESOLVED; 3 is never written). */
 export const MKT_STATUS_OFF = 4, STATUS_RESOLVED = 2, STATUS_TOMBSTONED = 3;
 export const MAX_RELAY_ALPHA = 5000n;
 export const SHARE_SIZE = 128;
 export const LTV_SEED = Buffer.from("pltv");
+export const KEY_SEED = Buffer.from("pltk");
 export const DEAD_SHARES = 1000n;
 export const MIN_COOLDOWN = 150n;
 export const LERR = {
@@ -40,7 +40,7 @@ export const LERR = {
   laneOff: 1127,
   /** v7 (council lean-ltv-r6 veto A2, PROD-027): creator-side withdrawal (WithdrawJunior, ExecRedeem) while the RC cfg has open holder records (rcLong + rcShort > 0) and the market is not RESOLVED / TOMBSTONED. */
   rcRecordsOpen: 1128,
-  /** v7 (PROD-027): the bound RC cfg is not an RC v8 cfg (version byte @7 != 6). */
+  /** v7 (PROD-027): the bound RC cfg is not an RC v9 cfg (version byte @7 != 7). */
   rcVersion: 1129,
 } as const;
 export const CANON_MAX_AGE_SECS = 60n, CANON_MAX_AGE_SLOTS = 150n, CANON_MAX_CONF_BPS = 200n;
@@ -49,17 +49,33 @@ export function deriveLtvPda(program: PublicKey, cfg: PublicKey): [PublicKey, nu
   return PublicKey.findProgramAddressSync([LTV_SEED, cfg.toBuffer()], program);
 }
 
+/** the one vault cfg of an RC cfg and a junior owner: canonical PDA ["pltk", riskCfg, juniorOwner]. Known before the RC is made, because
+ *  `riskCfg` is a PDA too (`deriveRiskCfg`): give `deriveLtvPda(program, deriveLtvCfg(..)[0])[0]` as `lpAuth` to InitRisk. */
+export function deriveLtvCfg(program: PublicKey, riskCfg: PublicKey, juniorOwner: PublicKey): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync([KEY_SEED, riskCfg.toBuffer(), juniorOwner.toBuffer()], program);
+}
+/** Op 8 PrepareCfg `[cfg(W), riskCfg, juniorOwner, systemProgram]`, anybody: Allocate, then Assign, then nothing. */
+export function prepareCfg(program: PublicKey, a: { riskCfg: PublicKey; juniorOwner: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([8]), keys: [w(deriveLtvCfg(program, a.riskCfg, a.juniorOwner)[0]), r(a.riskCfg), r(a.juniorOwner), r(SystemProgram.programId)] });
+}
+/** What goes before InitVault in the same transaction, always these three. `lamports` = rent of `LTV_CFG_SIZE` bytes. */
+export function prepareCfgIxs(program: PublicKey, a: { riskCfg: PublicKey; juniorOwner: PublicKey; payer: PublicKey; lamports: number }) {
+  const step = prepareCfg(program, a);
+  return [SystemProgram.transfer({ fromPubkey: a.payer, toPubkey: step.keys[0].pubkey, lamports: a.lamports }), step, step];
+}
+
+/** Op 0 InitVault. The junior owner signs; `cfg` = `deriveLtvCfg(program, riskCfg, juniorOwner)`, made by `prepareCfgIxs` just before. Works once. */
 export function initVault(program: PublicKey, a: {
-  cfg: PublicKey; payer: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
+  cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
   riskProgram: PublicKey; riskCfg: PublicKey; ltvPda: PublicKey; bump: number; allowOutside: boolean;
-  cooldown: bigint; floorBps: bigint; minJunior: bigint; juniorOwner: PublicKey; cfgSigns?: boolean;
+  cooldown: bigint; floorBps: bigint; minJunior: bigint; juniorOwner: PublicKey;
   /** v2: the upgrade-authority root (canonical Core / RC / FeedRelay ids) and the market's FeedRelay mode-1 cfg. */
   root: PublicKey; relayCfg: PublicKey;
 }) {
   const d = Buffer.alloc(64); d.writeUInt8(0, 0); d.writeUInt8(a.bump, 1); d.writeUInt8(a.allowOutside ? 1 : 0, 2);
   u64(d, 8, a.cooldown); u64(d, 16, a.floorBps); u64(d, 24, a.minJunior); a.juniorOwner.toBuffer().copy(d, 32);
   return new TransactionInstruction({ programId: program, data: d, keys: [
-    w(a.cfg, a.cfgSigns ?? true), r(a.payer, true), r(a.percolator), r(a.dex), r(a.market), r(a.lpPortfolio), r(a.riskProgram), r(a.riskCfg), r(a.ltvPda),
+    w(a.cfg), r(a.juniorOwner, true), r(a.percolator), r(a.dex), r(a.market), r(a.lpPortfolio), r(a.riskProgram), r(a.riskCfg), r(a.ltvPda),
     r(a.root), r(a.relayCfg),
   ] });
 }
@@ -70,7 +86,7 @@ export interface CoreAccts { percolator: PublicKey; dex: PublicKey; lpPortfolio:
 export function depositSenior(program: PublicKey, a: CoreAccts & { cfg: PublicKey; holder: PublicKey; holderSigns?: boolean; depositor: PublicKey; depositorTok: PublicKey; amount: bigint; market: PublicKey }) {
   const d = Buffer.alloc(16); d.writeUInt8(1, 0); u64(d, 8, a.amount);
   return new TransactionInstruction({ programId: program, data: d, keys: [
-    w(a.cfg), w(a.holder, a.holderSigns ?? false), r(a.depositor, true), w(a.depositorTok), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.mint), w(a.vault), r(a.tokenProgram),
+    w(a.cfg), w(a.holder, a.holderSigns ?? false), r(a.depositor, true), w(a.depositorTok), r(a.percolator), r(a.dex), w(a.lpPortfolio), r(a.mint), w(a.vault), r(a.tokenProgram),
     r(a.market),
   ] });
 }
@@ -78,7 +94,7 @@ export function depositSenior(program: PublicKey, a: CoreAccts & { cfg: PublicKe
 export function depositJunior(program: PublicKey, a: CoreAccts & { cfg: PublicKey; juniorOwner: PublicKey; tok: PublicKey; amount: bigint }) {
   const d = Buffer.alloc(16); d.writeUInt8(2, 0); u64(d, 8, a.amount);
   return new TransactionInstruction({ programId: program, data: d, keys: [
-    w(a.cfg), r(a.juniorOwner, true), w(a.tok), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.mint), w(a.vault), r(a.tokenProgram),
+    w(a.cfg), r(a.juniorOwner, true), w(a.tok), r(a.percolator), r(a.dex), w(a.lpPortfolio), r(a.mint), w(a.vault), r(a.tokenProgram),
   ] });
 }
 
@@ -93,25 +109,20 @@ export function cancelRedeem(program: PublicKey, a: { cfg: PublicKey; holder: Pu
 
 export interface OutAccts extends CoreAccts { cfg: PublicKey; ltvPda: PublicKey; riskProgram: PublicKey; riskCfg: PublicKey; rcPda: PublicKey; market: PublicKey; destTok: PublicKey }
 
-/**
- * v5 (RC-LTV-1): `rcExtras` = the RC's own LpWithdraw accounts after its 11 fixed ones (RC v8: rxL, rxS), at most 2; the LTV forwards them
- * verbatim (never as signers). Since v7 an RC cfg of any other version is refused (1129). Every senior exit takes the records gate (gate 0); the exit lane is off since v6.
- */
-export function execRedeem(program: PublicKey, a: OutAccts & { holder: PublicKey; owner: PublicKey; rcExtras?: AccountMeta[] }) {
-  if ((a.rcExtras?.length ?? 0) > 2) throw new Error("ExecRedeem: at most 2 RC extra accounts");
+/** Op 5 ExecRedeem: the RC withdraws from the LP for the vault. With an open LP a Core Refresh of the LP goes before it. */
+export function execRedeem(program: PublicKey, a: OutAccts & { holder: PublicKey; owner: PublicKey }) {
   return new TransactionInstruction({ programId: program, data: Buffer.from([5]), keys: [
-    w(a.cfg), w(a.holder), r(a.owner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), w(a.dex), w(a.lpPortfolio),
-    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market), ...(a.rcExtras ?? []),
+    w(a.cfg), w(a.holder), r(a.owner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), r(a.dex), w(a.lpPortfolio),
+    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
   ] });
 }
 
-/** v5: the junior always takes the RC's records gate (gate 0). `rcExtras` as for `execRedeem`. */
-export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: PublicKey; amount: bigint; rcExtras?: AccountMeta[] }) {
-  if ((a.rcExtras?.length ?? 0) > 2) throw new Error("WithdrawJunior: at most 2 RC extra accounts");
+/** Op 6 WithdrawJunior. With an open LP a Core Refresh of the LP goes before it. */
+export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: PublicKey; amount: bigint }) {
   const d = Buffer.alloc(16); d.writeUInt8(6, 0); u64(d, 8, a.amount);
   return new TransactionInstruction({ programId: program, data: d, keys: [
-    w(a.cfg), r(a.juniorOwner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), w(a.dex), w(a.lpPortfolio),
-    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market), ...(a.rcExtras ?? []),
+    w(a.cfg), r(a.juniorOwner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), r(a.dex), w(a.lpPortfolio),
+    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
   ] });
 }
 
@@ -187,11 +198,11 @@ export const juniorNeed = (c: bigint, s: bigint, fl: bigint, lpTotalIm: bigint) 
  * also catches a cfg of a different (non-canonical) LTV deployment. Throws on mismatch.
  */
 export function assertVaultBound(c: LtvCfg, canon: { percolator: PublicKey; riskProgram: PublicKey }) {
-  if (c.version < 2) throw new Error(`LTV cfg version ${c.version} < 2 (no program-id pin, no FeedRelay pin)`);
+  if (c.version !== CFG_VERSION) throw new Error(`LTV cfg version ${c.version}, expected ${CFG_VERSION}`);
   if (!c.percolator.equals(canon.percolator)) throw new Error(`LTV cfg Core ${c.percolator.toBase58()} is not the canonical Core ${canon.percolator.toBase58()}`);
   if (!c.riskProgram.equals(canon.riskProgram)) throw new Error(`LTV cfg RiskController ${c.riskProgram.toBase58()} is not the canonical RC ${canon.riskProgram.toBase58()}`);
 }
-/** The market's oracle authority must be PDA["frly", relayCfg] of the canonical FeedRelay (Core Market.oracleAuth @48). */
+/** The market's oracle authority must be PDA["frly", relayCfg] of the canonical FeedRelay (Core market, `oracleAuth` @48). */
 export function assertMarketOnRelay(marketData: Buffer, feedRelay: PublicKey, relayCfg: PublicKey) {
   const auth = new PublicKey(marketData.subarray(48, 80));
   const [pda] = PublicKey.findProgramAddressSync([Buffer.from("frly"), relayCfg.toBuffer()], feedRelay);
@@ -216,21 +227,6 @@ export function assertRelayPinned(relay: Buffer, root: LtvRoot) {
   if (conf > CANON_MAX_CONF_BPS) throw new Error(`relay maxConfBps ${conf} > ${CANON_MAX_CONF_BPS}`);
 }
 
-// ---- v5 (council lean-ltv-r3 veto 1): the exit lane --------------------------------------------------------------------------------
-/**
- * DORMANT (v5; the exit lane is unreachable since v6, so no vault withdrawal takes this path). What a senior exit on the RC's EXIT LANE
- * could take: Core Op 7's own rule only (`amount <= capital`,
- * `capital - amount + lockedMm >= totalIm`). Records, W and hedged pairs do not enter. A flat LP pays up to its capital. Pure; the chain decides.
- */
-export function exitLaneHeadroom(lp: { capital: bigint; totalLockedMm: bigint; totalIm: bigint }): bigint {
-  const byIm = lp.capital + lp.totalLockedMm > lp.totalIm ? lp.capital + lp.totalLockedMm - lp.totalIm : 0n;
-  return byIm < lp.capital ? byIm : lp.capital;
-}
-/** v5 (dormant since v6: the exit lane is off, `EXIT_LANE_ON = false`); a vault takes no outside money (InitVault refuses it, 1125). */
-export function assertSeniorExitLane(c: LtvCfg) {
-  if (c.allowOutside === 1 && c.exitLane !== 1) throw new Error("vault takes outside money without an RC exit lane (refused on chain since LTV v5)");
-  if (c.exitLane !== 1) throw new Error("senior exits of this vault are gated by the RC's records (creator-only vault, no exit lane) and, while the RC holds an open holder record, refused by the LTV itself (1128, see rcLockOpen)");
-}
 /** v5: V - min(V, totalIm), the value the stale gate compares against min(V, C) (docs/ltv-spec.md R27). */
 export const staleVal = (v: bigint, im: bigint) => v - (v < im ? v : im);
 /** v5 (self-attack SA3): on a stale / non-ACTIVE mark with an open LP, ExecRedeem lands only when `V - min(V, IM) >= min(V, C)`
@@ -248,8 +244,8 @@ export const staleExitAllowed = (stale: boolean, v: bigint, im: bigint, c: bigin
  */
 export function rcLockOpen(rcfgBytes: Uint8Array, mktBytes: Uint8Array): boolean {
   const rc = Buffer.from(rcfgBytes), mk = Buffer.from(mktBytes);
-  if (rc.length < RC_HDR_MIN) throw new Error(`RC cfg is ${rc.length} B, shorter than ${RC_HDR_MIN} B: not an RC v8 cfg (refused on chain: invalid account data)`);
-  if (rc.readUInt8(RC_VERSION_OFF) !== RC_VERSION) throw new Error(`RC cfg version byte ${rc.readUInt8(RC_VERSION_OFF)} is not ${RC_VERSION} (RC v8): refused on chain with ${LERR.rcVersion}`);
+  if (rc.length < RC_HDR_MIN) throw new Error(`RC cfg is ${rc.length} B, shorter than ${RC_HDR_MIN} B: not an RC v9 cfg (refused on chain: invalid account data)`);
+  if (rc.readUInt8(RC_VERSION_OFF) !== RC_VERSION) throw new Error(`RC cfg version byte ${rc.readUInt8(RC_VERSION_OFF)} is not ${RC_VERSION} (RC v9): refused on chain with ${LERR.rcVersion}`);
   if (mk.length <= MKT_STATUS_OFF) throw new Error(`market account is ${mk.length} B: no status byte @${MKT_STATUS_OFF}`);
   const st = mk.readUInt8(MKT_STATUS_OFF);
   const open = rc.readBigUInt64LE(RC_LONG_OFF) !== 0n || rc.readBigUInt64LE(RC_SHORT_OFF) !== 0n;
@@ -257,27 +253,54 @@ export function rcLockOpen(rcfgBytes: Uint8Array, mktBytes: Uint8Array): boolean
 }
 
 // ---- r2 #2 (named residual R26, docs/ltv-spec.md; v6 hedged-pair hold) / #4 ----------------------------------------------------------
+/** the vault (`parseLtvCfg`), its RC cfg (`parseRiskCfg`), the bound market and the LP portfolio (core2 parsers), read together with `slot` */
+export interface LpExit { vault: LtvCfg; rcfg: RiskCfg; market: Market; lp: Portfolio; slot: bigint }
+/** atoms: `junior` = the largest WithdrawJunior that lands; `redeem` = the largest payment an ExecRedeem can make */
+export interface ExitHeadroom { junior: bigint; redeem: bigint }
 /**
- * Largest amount (atoms) a WithdrawJunior / ExecRedeem may take out of the LP now. v7: 0 while any RC holder record is open (rcLong or
- * rcShort nonzero) and the market is not RESOLVED (`lock`: the rcfg sums and market status byte; see `rcLockOpen`), because the LTV refuses
- * with 1128 whatever the size, and a junior top-up does not release it. Otherwise (no record open, or the market RESOLVED) the RC's own
- * worst-case rule applies: it refuses an LpWithdraw (1029) when W > N(C_after), N(c) = c * lambda * 100 / price (client/risk.ts `nCap`,
- * capped as on chain), with `w` the RC's worst-case exposure in units. Pure function; the chain decides.
+ * What may leave the LP now, for a transaction that refreshes the LP first. Everything the programs ask is in it:
+ *   - both: 0 while the RC holds an open record and the market is not RESOLVED (1128); Core's own withdrawal rule (`withdrawable`);
+ *     the RC's size limit W <= N and its LP lock (`lpModel`), each on what stays (both refuse 1029);
+ *   - junior: with an open LP the market must be ACTIVE and its price young (106 / 101); what stays of the junior covers the floor on the
+ *     live senior claim plus the LP's initial margin (1047), and is 0 or at least `minJunior` (1054). A smaller amount than `junior` can
+ *     still be refused 1054: only when `junior` is everything.
+ *   - redeem: with an open LP and an old price or a market that is not ACTIVE, only if the junior covers the LP's initial margin (1126).
+ *     An ExecRedeem pays `min(requested value, shares * min(V, C) / S)`, all or nothing: it lands on amount if that is <= `redeem`.
+ * Not modelled: a bound market that was closed (there is no market account to read). Pure; the chain decides.
  */
-export function lpExitHeadroom(vNow: bigint, w: bigint, lambdaBps: bigint, price: bigint, nCapFn: (c: bigint, lam: bigint, price: bigint) => bigint,
-  lock: { rcLong: bigint; rcShort: bigint; status: number }): bigint {
-  if (!lock) throw new Error("lpExitHeadroom: pass the rcfg record sums and the market status (v7: the LTV refuses 1128 while a holder record is open)");
-  if ((lock.rcLong !== 0n || lock.rcShort !== 0n) && lock.status !== STATUS_RESOLVED) return 0n;
-  if (nCapFn(vNow, lambdaBps, price) < w) return 0n; // already locked: nothing leaves
-  let lo = 0n, hi = vNow; // largest x with nCap(vNow - x) >= w
-  while (lo < hi) { const mid = (lo + hi + 1n) / 2n; if (nCapFn(vNow - mid, lambdaBps, price) >= w) lo = mid; else hi = mid - 1n; }
-  return lo;
+export function lpExitHeadroom(a: LpExit): ExitHeadroom {
+  const none = { junior: 0n, redeem: 0n };
+  const { vault: c, rcfg, slot } = a, key = c.market;
+  if ((rcfg.rcLong !== 0n || rcfg.rcShort !== 0n) && a.market.status !== STATUS_RESOLVED) return none;
+  if (a.lp.legs.some((l) => !l.market.equals(key))) return none; // the LP only ever trades in its own market
+  const markets = new Map([[key.toBase58(), a.market]]);
+  const core = withdrawable(a.lp, markets, slot).amount, r = simulateRefresh(a.lp, markets, slot);
+  if (!r.ok) return none;
+  const lp = r.portfolio, m = r.markets.get(key.toBase58())!;
+  const rcAllows = (x: bigint) => {
+    const q = lpModel(m, rcfg, { ...lp, capital: lp.capital - x }, key);
+    return q.W <= nCap(q.eq, rcfg.lambdaBps, m.markPrice) && q.ok;
+  };
+  if (core === 0n || !rcAllows(0n)) return none;
+  let most = 0n, hi = core; // both RC rules only get harder as more leaves
+  while (most < hi) { const mid = (most + hi + 1n) / 2n; if (rcAllows(mid)) most = mid; else hi = mid - 1n; }
+  const held = lp.legs.some((l) => l.side !== SIDE.FLAT);
+  const old = m.status !== STATUS.ACTIVE || m.markPrice === 0n || (slot > m.lastOracleSlot && slot - m.lastOracleSlot > m.maxStaleness);
+  const v = lp.capital + lp.totalLockedMm, sv = seniorVal(v, c.seniorClaim);
+  const redeem = held && old && !staleExitAllowed(true, v, lp.totalIm, c.seniorClaim) ? 0n : most;
+  let junior = 0n;
+  const j = v - sv, need = juniorNeed(c.seniorClaim, c.shares, c.floorBps, lp.totalIm);
+  if (!(held && old) && need <= j) {
+    junior = min(most, j - need);
+    if (junior !== j && j - junior < c.minJunior) junior = j > c.minJunior ? min(junior, j - c.minJunior) : 0n;
+  }
+  return { junior, redeem };
 }
 
 /**
  * r2 #4 (client never called SyncRec): SyncRec (RC op 6) is permissionless and clamps a taker's coverage record to its live Core leg.
  * A stale record (the holder moved or closed the leg P2P, or the market wound down) still counts in rcLong / rcShort, so the LTV refuses
- * a withdrawal with 1128 (RC v8 gate 1029) until it is synced. Prefix every ExecRedeem / WithdrawJunior with one SyncRec per taker
+ * a withdrawal with 1128 (and the RC with 1036) until it is synced. Prefix every ExecRedeem / WithdrawJunior with one SyncRec per taker
  * portfolio the app knows the RC has a record for (the vault's indexer lists them). A record whose holder still has a live leg is not
  * cleared by this; only a stale one is.
  */
@@ -291,8 +314,7 @@ export function syncStaleRecords(riskProgram: PublicKey, a: { riskCfg: PublicKey
  * differs from the root's `dialAuth` (1123); this is the same check for an app that did not create the vault. Throws on mismatch.
  */
 export function assertDialAuthority(riskCfgBytes: Buffer, root: LtvRoot) {
-  // The frozen ./ltv-rc3.js parser enforces length === 464; RC v8 RiskCfg is 552 bytes (sizes seen: 464/504/536/552). riskAuth is @136 in all of them.
-  if (riskCfgBytes.length < 200 || riskCfgBytes.readUInt32LE(0) !== 0x43524c50) throw new Error("not a RiskCfg");
+  if (riskCfgBytes.length !== RC_CFG_SIZE || riskCfgBytes.readUInt32LE(0) !== 0x43524c50) throw new Error("not a RiskCfg");
   const a = new PublicKey(riskCfgBytes.subarray(136, 168));
   if (!a.equals(root.dialAuth)) throw new Error(`RiskController dial authority ${a.toBase58()} is not the protocol's (root dialAuth ${root.dialAuth.toBase58()}): it can raise lambda under the seniors`);
 }

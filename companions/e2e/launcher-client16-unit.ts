@@ -4,7 +4,7 @@
  * This file asserts what the strings say; the rules they refer to are stated once, in Launcher.lean.
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { marketIdentity, parseMarketRecord, oracleSpotChecked, pythLegE6, LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE } from "../client/launcher.js";
+import { marketIdentity, parseMarketRecord, oracleSpotChecked, pythLegE6, LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE } from "../client/launcher.js";
 
 const rows: { id: string; ok: boolean }[] = [];
 const check = (id: string, ok: boolean, d: string) => { rows.push({ id, ok }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${d}`); };
@@ -12,10 +12,10 @@ const has = (v: unknown, re: RegExp) => typeof v === "string" && re.test(v);
 
 // ---- identity: a record whose oracleBump byte is 0 (row f12:X1) returns the oracleAuth message that names the byte
 const CORE = Keypair.generate().publicKey, DEX = Keypair.generate().publicKey, OA = Keypair.generate().publicKey, FR = Keypair.generate().publicKey;
-const lcfg = Buffer.alloc(LAUNCHER_CFG_SIZE_V7); lcfg.writeUInt32LE(0x46434c50, 0); CORE.toBuffer().copy(lcfg, 8); DEX.toBuffer().copy(lcfg, 40); OA.toBuffer().copy(lcfg, 168); FR.toBuffer().copy(lcfg, 376);
+const lcfg = Buffer.alloc(LAUNCHER_CFG_SIZE); lcfg.writeUInt32LE(0x46434c50, 0); CORE.toBuffer().copy(lcfg, 8); DEX.toBuffer().copy(lcfg, 40); OA.toBuffer().copy(lcfg, 168); FR.toBuffer().copy(lcfg, 376);
 const adapterCfg = Keypair.generate().publicKey; const [auth, bump] = PublicKey.findProgramAddressSync([Buffer.from("orac"), adapterCfg.toBuffer()], OA);
 const recBuf = (b: number) => { const r = Buffer.alloc(MARKET_RECORD_SIZE); r.writeUInt32LE(0x524d4c50, 0); r[5] = 1; r[6] = 0; r[7] = b; r.writeBigUInt64LE(7n, 104); adapterCfg.toBuffer().copy(r, 176); return r; };
-const mkt = Buffer.alloc(464); mkt.writeUInt32LE(0x50544b4d, 0); mkt.writeBigUInt64LE(7n, 8); DEX.toBuffer().copy(mkt, 16); auth.toBuffer().copy(mkt, 48);
+const mkt = Buffer.alloc(424); mkt.writeUInt32LE(0x50544b4d, 0); mkt.writeBigUInt64LE(7n, 8); DEX.toBuffer().copy(mkt, 16); auth.toBuffer().copy(mkt, 48);
 check("S0.recorded-bump-intact", marketIdentity(parseMarketRecord(recBuf(bump)), mkt, CORE, lcfg) === null, `record byte 7 = ${bump} (the PDA bump): ${marketIdentity(parseMarketRecord(recBuf(bump)), mkt, CORE, lcfg) ?? "null"} (want null)`);
 const legacy = marketIdentity(parseMarketRecord(recBuf(0)), mkt, CORE, lcfg);
 check("S1.legacy-bump0-oracleauth-message", bump !== 0 && has(legacy, /^identity mismatch: the market oracleAuth is not PDA\[tag, record\.adapterCfg, oracleBump 0\]/), `record byte 7 = 0 on the market the record was written for: "${legacy}" (want the oracleAuth mismatch naming oracleBump 0)`);
@@ -44,6 +44,6 @@ check("R1.relay-short-cfg-says-under-216", has(short, /^relay cfg is under 216 b
 const halted = Buffer.from(rcfg); halted[7] = 1;
 check("R2.relay-halt-names-the-byte", has(oracleSpotChecked(1, halted, feeds, curTs, curSlot), /^relay halt byte is nonzero \(FeedRelay CfgOff\.halt @7\)$/), `halt byte 1: "${oracleSpotChecked(1, halted, feeds, curTs, curSlot)}"`);
 check("R3.relay-missing-source-says-not-supplied", has(oracleSpotChecked(1, rcfg, [], curTs, curSlot), /^relay source account not supplied$/), `no feed accounts: "${oracleSpotChecked(1, rcfg, [], curTs, curSlot)}"`);
-check("R4.adapter-short-cfg-says-under-312", has(oracleSpotChecked(0, Buffer.alloc(300), feeds, curTs, curSlot), /^adapter cfg is under 312 bytes$/), `300-byte adapter cfg: "${oracleSpotChecked(0, Buffer.alloc(300), feeds, curTs, curSlot)}"`);
+check("R4.adapter-short-cfg-says-under-432", has(oracleSpotChecked(0, Buffer.alloc(300), feeds, curTs, curSlot), /^adapter cfg is under 432 bytes$/), `300-byte adapter cfg: "${oracleSpotChecked(0, Buffer.alloc(300), feeds, curTs, curSlot)}"`);
 
 const f = rows.filter((r) => !r.ok).length; console.log(`\nLAUNCHER CLIENT16 UNIT: ${rows.length - f} ok / ${f} failed`); process.exit(f ? 1 : 0);

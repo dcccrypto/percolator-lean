@@ -41,6 +41,12 @@ function fake(leg0: bigint, o: { cap: bigint; opp?: bigint; otherCode?: number; 
     check("U6.bounded-attempts", !r.flat && f.sent.length <= 1 + 5 * 5, `a hopeless LP stops after ${f.sent.length} sends`); }
   { const f = fake(20n, { cap: 100n, landMax: 12n }); const r = await exitWithSplitFallback(f.deps);
     check("U10.landed-close-with-rest-continues", r.flat && r.stop === "flat" && f.left() === 0n && f.sent.length === 2, `a landed full close that leaves a rest is repeated until flat (sent ${f.sent}, left ${f.left()}, stop ${r.stop}, flat ${r.flat})`); }
+  { // a cut side: 10,000 raw units worth 100 contracts; the program cuts every order to 100, and the LP can carry 60
+    let worth = 100n; const sent: bigint[] = [];
+    const deps: ExitDeps = { legQty: async () => worth * 100n, worthQty: async () => worth, build: async (qty) => ({ ixs: [ix(qty > worth ? worth : qty)] }),
+      send: async (ixs) => { const q = BigInt("0x" + ixs[0].data.toString()); sent.push(q); if (q > 60n) return { landed: false, code: 107 }; worth -= q; return { landed: true, code: null }; } };
+    const r = await exitWithSplitFallback(deps);
+    check("U11.cut-side-pieces-are-contracts", r.flat && sent[1] === 90n && sent[2] === 50n, `pieces of what the leg is worth (sent ${sent}, flat ${r.flat})`); }
   check("U7.ladder", splitLadder(20n).join() === "18,10,5,2", `ladder(20) = ${splitLadder(20n)}`);
   check("U8.ladder-small", splitLadder(1n).length === 0 && splitLadder(2n).join() === "1", `ladder(1) = [${splitLadder(1n)}], ladder(2) = [${splitLadder(2n)}]`);
   check("U9.codes", isHandOffRefusal(107) && isHandOffRefusal(108) && !isHandOffRefusal(1029) && !isHandOffRefusal(null), "only 107 / 108 are handled");

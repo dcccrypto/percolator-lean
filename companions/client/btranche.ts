@@ -1,10 +1,10 @@
 /**
- * Client for Companions.BufferTranche (percolator_buffer_tranche.so): instruction builders, account parsers and a
+ * Client for Companions.BufferTranche (buffer_tranche.so): instruction builders, account parsers and a
  * BigInt mirror of the proven ledger model (`settle`, `seniorRedeem`, ...). Account orders and layouts mirror
- * Companions/BufferTranche.lean (CfgOff, RecOff, handler docstrings). The tranche sits ABOVE Toly's InsuranceModule
- * kind-1 buffer pool (UNMODIFIED) as its single depositor.
+ * Companions/BufferTranche.lean (CfgOff, RecOff, handler docstrings). The tranche sits ABOVE the InsuranceModule's
+ * buffer pool of the market as one depositor in it.
  * v4 (lane lean-buffertranche-design): the creator junior is a bond (`juniorWithdraw`, op 7). Staker tickets as v2/v3 without any sweep
- * (fixed account lists). The v3 sweep / net view / junior tickets are gone (frozen v3 client: btranche-v3.ts).
+ * (fixed account lists). The v3 sweep / net view / junior tickets are gone.
  * v5 (lane lean-buffertranche-fix5, council lean-buffertranche-r4): no strict mode (Init refuses exitMode != 0); `juniorNotice` (op 8)
  * and `minJunior` (1085) added. Every function here is version-aware (cfg.version 4 or 5), so the same client drives the
  * r4-reviewed v4 ELF and v5. `trancheDisclosure` prints the terms a staker / creator must see before depositing.
@@ -17,14 +17,12 @@
  * more than 1 bp less than the credit (not on a re-seed, the first deposit or a deposit when the senior value is 0 and no real staker holds shares:
  * that re-seeds at price 1; with real stakers' shares left and the senior value 0 it refuses 1075); the staker path also prints the share price
  * and the minted value and sets `minShares` from the live quote.
- *
- *
- *
+ * v8 (lane rw/addons-c): the rewritten Core and InsuranceModule. This client is for v8 tranches: new account sizes, the InsuranceModule's
+ * new pool address and withdraw, launcher records of oracle class 1 (FeedRelay), the classic SPL Token program. A payout that rounds to 0 is
+ * refused by the program (1077) and leaves the shares.
  */
 import { PublicKey, TransactionInstruction, AccountMeta, Connection } from "@solana/web3.js";
-import { parseInsPool, parseModuleInsReceipt, deriveInsPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
-import { parseMarketRecord, marketIdentity } from "./launcher.js";
-import { parseMarket } from "../../work/percolator-cli-local/src/lean/parsers.js";
+import { parseInsPool, parseModuleInsReceipt, deriveInsPool, parseMarket, parseDex } from "../core2/index.js";
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
@@ -55,7 +53,7 @@ export const BERR = {
   priceGuard: 1090,
 } as const;
 export const BIX = { Init: 0, DepositSenior: 1, DepositJunior: 2, Sync: 3, RequestExit: 4, CompleteExit: 5, CancelExit: 6, JuniorWithdraw: 7, JuniorNotice: 8, CloseReceipt: 10, InitPins: 11 } as const;
-export const BT_VERSION = 7;
+export const BT_VERSION = 8;
 /** exitMode: 0 live (the only mode v5 accepts). 1 = the v4 strict mode, refused by v5 Init (1068): on v4 an open position owned by someone else could keep
  *  staker exits refused for as long as it stayed open (council r4 veto). */
 export const EXIT_MODE = { live: 0n, strict: 1n } as const;
@@ -86,18 +84,19 @@ export interface TrEnv {
   prog: PublicKey; cfg: PublicKey; staging: PublicKey; imReceipt: PublicKey; pool: PublicKey; dex: PublicKey; market: PublicKey;
   mint: PublicKey; dexVault: PublicKey; tokenProgram: PublicKey; imProg: PublicKey; percProg: PublicKey;
 }
-const trailer = (e: TrEnv, pda: PublicKey, imRecSigner: boolean) => [
-  w(e.staging), r(pda), w(e.imReceipt, imRecSigner), w(e.pool), w(e.dex), w(e.market), r(e.mint), w(e.dexVault), r(e.tokenProgram), r(e.imProg), r(e.percProg),
+/** `dexW`: the InsuranceModule wants a writable dex for a deposit; a withdrawal reads it */
+const trailer = (e: TrEnv, pda: PublicKey, imRecSigner: boolean, dexW: boolean) => [
+  w(e.staging), r(pda), w(e.imReceipt, imRecSigner), w(e.pool), dexW ? w(e.dex) : r(e.dex), w(e.market), r(e.mint), w(e.dexVault), r(e.tokenProgram), r(e.imProg), r(e.percProg),
 ];
 
 export function initTranche(a: {
   prog: PublicKey; cfg: PublicKey; percProg: PublicKey; imProg: PublicKey; pool: PublicKey; market: PublicKey; dex: PublicKey; mint: PublicKey;
   launcherProg: PublicKey; record: PublicKey; juniorOwner: PublicKey; staging: PublicKey; imReceipt: PublicKey; tokenProgram: PublicKey; params: TrParams; pins?: PublicKey;
   /** v6 r8 (council lean-launcher-r8 #3): the record's launcher cfg, its pinned oracle cfg and live leg account(s) (`trancheVerifyAccounts`),
-   *  read by the launcher's `verifiedNow` (live Core state AND the mark within 2% of the oracle's live price). Placeholders when absent
-   *  (the revised ELF then refuses; earlier ELFs ignore accounts 15+). */
-  verify?: { launcherCfg: PublicKey; oracleCfg: PublicKey; legs: PublicKey[] };
+   *  read by the launcher's `verifiedNow` (live Core state AND the mark within 2% of the oracle's live price). */
+  verify: { launcherCfg: PublicKey; oracleCfg: PublicKey; legs: PublicKey[] };
 }) {
+  if (a.verify.legs.length !== 1) throw new Error("initTranche: a FeedRelay record has one source account");
   const [pda, bump] = deriveTranchePda(a.prog, a.cfg);
   const d = Buffer.alloc(56);
   d.writeUInt8(BIX.Init, 0); d.writeUInt8(bump, 1);
@@ -105,22 +104,25 @@ export function initTranche(a: {
   return new TransactionInstruction({ programId: a.prog, data: d, keys: [
     w(a.cfg, true), r(a.percProg), r(a.imProg), r(a.pool), r(a.market), r(a.dex), r(a.mint), r(a.launcherProg), r(a.record), r(a.juniorOwner, true),
     w(a.staging), w(a.imReceipt, true), r(pda), r(a.tokenProgram), r(a.pins ?? derivePinsPda(a.prog)[0]),
-    ...(a.verify ? [r(a.verify.launcherCfg), r(a.verify.oracleCfg), ...a.verify.legs.map((l) => r(l))] : TR_VERIFY_PLACEHOLDERS.map((k) => r(k)))] });
+    r(a.verify.launcherCfg), r(a.verify.oracleCfg), r(a.verify.legs[0])] });
 }
 const TR_VERIFY_PLACEHOLDERS = [new PublicKey("11111111111111111111111111111111"), new PublicKey("SysvarRent111111111111111111111111111111111"), new PublicKey("SysvarC1ock11111111111111111111111111111111")];
-/** v6 r8: InitTranche's `verify` accounts for launcher `record`: its cfg (record @8), its pinned oracle cfg (record @176) and that cfg's leg
- *  accounts (adapter class: feedAccount @72 [, quoteFeed @192 with FLAG_HAS_QUOTE]; relay class 1: sourceAccount @72). Placeholders when the
- *  record or the oracle cfg is not readable (InitTranche then refuses on its earlier record checks or in `verifiedNow`). */
+/** InitTranche's `verify` accounts for launcher `record` (oracle class 1): its launcher cfg (record @8), its relay cfg (record @176) and the
+ *  relay's source account (relay cfg @72). Placeholders when the record or the relay cfg is not readable, or the record is of another class
+ *  (InitTranche then refuses). */
 export async function trancheVerifyAccounts(conn: Connection, record: PublicKey): Promise<{ launcherCfg: PublicKey; oracleCfg: PublicKey; legs: PublicKey[] }> {
   const [p0, p1, p2] = TR_VERIFY_PLACEHOLDERS;
   const rec = await conn.getAccountInfo(record, "confirmed");
-  if (!rec || rec.data.length < 208) return { launcherCfg: p0, oracleCfg: p1, legs: [p2] };
-  const cls = rec.data[6], lcfg = new PublicKey(rec.data.subarray(8, 40)), oc = new PublicKey(rec.data.subarray(176, 208));
-  const o = await conn.getAccountInfo(oc, "confirmed");
-  if (!o || o.data.length < 224) return { launcherCfg: lcfg, oracleCfg: oc, legs: [p2] };
-  const legs = [new PublicKey(o.data.subarray(72, 104))];
-  if (cls !== 1 && (o.data[7] & 1) !== 0 && o.data.length >= 224) legs.push(new PublicKey(o.data.subarray(192, 224)));
-  return { launcherCfg: lcfg, oracleCfg: oc, legs };
+  if (!rec || rec.data.length !== LREC.size) return { launcherCfg: p0, oracleCfg: p1, legs: [p2] };
+  const lr = parseLauncherRecord(Buffer.from(rec.data));
+  const o = lr.oracleClass === 1 ? await conn.getAccountInfo(lr.oracleCfg, "confirmed") : null;
+  return { launcherCfg: lr.cfg, oracleCfg: lr.oracleCfg, legs: [o && o.data.length === RELAY_CFG_SIZE ? new PublicKey(o.data.subarray(72, 104)) : p2] };
+}
+/** The fields of the launcher's MarketRecord and config that a tranche reads (Companions/BufferTrancheLink.lean `LrecOff`, `LcfgOff`). */
+const LREC = { size: 272, magic: 0x524d4c50 } as const, LCFG = { size: 544, magic: 0x46434c50, version: 11 } as const, RELAY_CFG_SIZE = 352;
+export function parseLauncherRecord(b: Buffer) {
+  if (b.length !== LREC.size || b.readUInt32LE(0) !== LREC.magic) throw new Error("not a launcher MarketRecord");
+  return { verified: b[5], oracleClass: b[6], oracleBump: b[7], cfg: pk(b, 8), market: pk(b, 40), creator: pk(b, 72), marketId: u64(b, 104), oracleCfg: pk(b, 176) };
 }
 
 /** Raw DepositSenior builder. `receipt`: fresh 104 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only
@@ -134,12 +136,12 @@ export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: b
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(25); d.writeUInt8(BIX.DepositSenior, 0); d.writeBigUInt64LE(a.amount, 1); d.writeBigUInt64LE(a.minShares, 9);
   d.writeBigUInt64LE(a.minJunior, 17);
-  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), w(a.receipt, a.freshReceipt), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true)] });
+  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), w(a.receipt, a.freshReceipt), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true, true)] });
 }
 export function depositJunior(e: TrEnv, a: { owner: PublicKey; sourceToken: PublicKey; amount: bigint; imReceiptSigner?: boolean }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(9); d.writeUInt8(BIX.DepositJunior, 0); d.writeBigUInt64LE(a.amount, 1);
-  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true)] });
+  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true, true)] });
 }
 export const sync = (e: TrEnv) => new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.Sync]),
   keys: [w(e.cfg), r(e.imReceipt), r(e.pool), r(e.market)] });
@@ -152,11 +154,11 @@ export const cancelExit = (prog: PublicKey, cfg: PublicKey, a: { receipt: Public
   new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.CancelExit]), keys: [r(cfg), w(a.receipt), r(a.owner, true)] });
 export interface CompleteExitArgs { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }
 /** v5: CompleteExit reads no market gate (v4 strict cfgs refused it with 1089 while the market was OPEN). What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS). */
-/** Op 5 CompleteExit, unguarded: this builder does not look at the payout, and a completion with a payout of 0 burns the ticket's shares.
+/** Op 5 CompleteExit, unguarded: this builder does not look at the payout. A completion with a ledger amount of 0 lands, burns the ticket's shares and pays 0.
  *  For tests of the program. Apps use `completeExit`. */
 export function completeExitUnsafe(e: TrEnv, a: CompleteExitArgs) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
-  return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
+  return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false, false)] });
 }
 export interface JuniorWithdrawArgs { owner: PublicKey; destToken: PublicKey; amount: bigint }
 /** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. Which markets and amounts it accepts, and the error codes:
@@ -167,7 +169,7 @@ export interface JuniorWithdrawArgs { owner: PublicKey; destToken: PublicKey; am
 export function juniorWithdrawUnsafe(e: TrEnv, a: JuniorWithdrawArgs) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorWithdraw, 0); d.writeBigUInt64LE(a.amount, 1);
-  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
+  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false, false)] });
 }
 /** Op 8 JuniorNotice: announce a junior release of `amount` (0 = withdraw the notice). When it becomes usable, when it expires and
  *  the deposit side: docs/btranche-design.md section 7.1 and 7.2 (JUNIOR-RELEASE).
@@ -226,16 +228,32 @@ export const MINT_SLIPPAGE_BPS = 50n;
 /** The senior books a deposit is priced against: the ledger after the program's own settle to the live NAV `V` (null: the cfg's books as stored). */
 export interface MintBooks { L: Led; seniorShares: bigint; decimals: number | null;
   /** the junior that stays (`juniorKept` of the settled books) and `juniorMinBps`, for the cushion rule (1069); absent: not checked */
-  cushion?: { kept: bigint; minBps: bigint } }
-export type MintRefusal = null | "zero-shares" | "wiped-out" | "deficit-open" | "price-guard" | "below-dead-shares" | "junior-cushion";
-/** What the program would mint for `credit` (taken as the deposited amount; the credit the program measures can differ by the InsuranceModule leg's rounding,
- *  up to one InsuranceModule share's value, give or take 1 atom, docs/btranche-design.md X11) and what a
- *  deposit would ask for: `minShares` = shares less `slippageBps`. Mirrors `handleDepositSenior`: a re-seed (the senior value is 0 and at most the 1000
+  cushion?: { kept: bigint; minBps: bigint };
+  /** the InsuranceModule pool of the deposit; absent: the credit is taken as the amount */
+  pool?: PoolState }
+/** the tranche's InsuranceModule shares, the pool's shares, and the market's buffer (0 when the market is not the pool's live Core market) */
+export interface PoolState { imShares: bigint; totalShares: bigint; buffer: bigint }
+export type MintRefusal = null | "zero-shares" | "wiped-out" | "deficit-open" | "price-guard" | "below-dead-shares" | "junior-cushion" | "pool-rounding";
+/** The credit the program measures for a deposit of `amount` (`depositIm`): the InsuranceModule mints floor(amount * totalShares / buffer) shares (its
+ *  first deposit: amount - 1000, and the pool then counts buffer + amount shares), and the credit is the live value of the tranche's receipt after it less
+ *  the live value before it. What the rounding takes off stays in the buffer and is shared by the pool's shares: the tranche's part of it is in the credit, the
+ *  part of the dead shares and of direct depositors is not. 0: the InsuranceModule or the program refuses. */
+export function creditOf(p: PoolState, amount: bigint): bigint {
+  const first = p.totalShares === 0n;
+  if (!first && p.buffer === 0n) return 0n;
+  const m = first ? sub0(amount, IM_DEAD_SHARES) : (amount * p.totalShares) / p.buffer;
+  if (m === 0n) return 0n;
+  return liveNavOf(p.imShares + m, p.buffer + amount, first ? p.buffer + amount : p.totalShares + m) - liveNavOf(p.imShares, p.buffer, p.totalShares);
+}
+/** What the program would mint for a deposit of `amount` on these books: the credit is `creditOf` (with no `pool` in the books: the amount), and what a
+ *  deposit would ask for: `minShares` = the shares `amount` would mint with no InsuranceModule rounding, less `slippageBps`. When that rounding alone
+ *  takes more than the slippage, the quote refuses (`pool-rounding`): the deposit would carry a `minShares` above what it mints (1079).
+ *  Mirrors `handleDepositSenior`: a re-seed (the senior value is 0 and at most the 1000
  *  dead shares exist: the first deposit, or after the last real staker of a wiped-out class has left) mints `credit - 1000` at price 1; senior value 0 with
  *  real stakers' shares left is refused (`wiped-out`, 1075); later deposits mint `seniorMint` and must pass `mintGuardOk`. Then (on each branch, re-seed
  *  included) the cushion: the senior value after the deposit must be at most floor(kept * 10000 / juniorMinBps) (`junior-cushion`, 1069). */
-export function mintQuote(b: MintBooks, credit: bigint, slippageBps: bigint = MINT_SLIPPAGE_BPS) {
-  const { L, seniorShares: ss } = b;
+export function mintQuote(b: MintBooks, amount: bigint, slippageBps: bigint = MINT_SLIPPAGE_BPS) {
+  const { L, seniorShares: ss } = b, credit = b.pool ? creditOf(b.pool, amount) : amount;
   const reseed = ss <= BT_DEAD_SHARES && L.sv === 0n;
   let shares = 0n, refusal: MintRefusal = null;
   if (reseed) { if (credit > BT_DEAD_SHARES) shares = credit - BT_DEAD_SHARES; else refusal = "below-dead-shares"; }
@@ -245,11 +263,13 @@ export function mintQuote(b: MintBooks, credit: bigint, slippageBps: bigint = MI
     shares = seniorMint(ss, L.sv, credit);
     if (shares === 0n) refusal = "zero-shares"; else if (!mintGuardOk(credit, ss, L.sv, shares)) refusal = "price-guard";
   }
-  if (refusal === null && b.cushion && b.cushion.minBps > 0n && L.sv + credit > (b.cushion.kept * 10_000n) / b.cushion.minBps) refusal = "junior-cushion";
   const value = reseed ? shares : ss === 0n ? 0n : (shares * L.sv) / ss;
-  const floorShares = (shares * (10_000n - slippageBps)) / 10_000n;
+  const full = shares === 0n ? 0n : reseed ? amount - BT_DEAD_SHARES : seniorMint(ss, L.sv, amount);   // the shares with no InsuranceModule rounding
+  const floorShares = (full * (10_000n - slippageBps)) / 10_000n;
   const minShares = shares > 0n && floorShares === 0n ? 1n : floorShares;   // 0 when the quote mints no shares (stakerDeposit refuses those unless the caller passes minShares)
-  return { reseed, shares, value, lossAtoms: credit > value ? credit - value : 0n, minShares, slippageBps, refusal,
+  if (refusal === null && shares < minShares) refusal = "pool-rounding";
+  if (refusal === null && b.cushion && b.cushion.minBps > 0n && L.sv + credit > (b.cushion.kept * 10_000n) / b.cushion.minBps) refusal = "junior-cushion";
+  return { reseed, shares, value, credit, lossAtoms: amount > value ? amount - value : 0n, minShares, slippageBps, refusal,
     priceE6: ss === 0n || L.sv === 0n ? null : (L.sv * 1_000_000n) / ss, books: b };
 }
 export const seniorRedeem = (x: bigint, SS: bigint, sv: bigint) => (x * sv) / SS;
@@ -308,7 +328,7 @@ export function juniorWithdrawable(gate: number, jv: bigint, sv: bigint, seniorS
 export const liveNavOf = (recShares: bigint, buffer: bigint, totSh: bigint) => (totSh === 0n || recShares === 0n ? 0n : (recShares * buffer) / totSh);
 
 /** What `exitIm` pays for a ledger debit: IM shares burned = floor(debit * totalShares / buffer), then the InsuranceModule pays
- *  floor(ims * buffer / totalShares). A debit of 0 lands and pays 0; a debit above 0 with `ims` 0 is refused (1077). */
+ *  floor(ims * buffer / totalShares). A debit of 0 lands and pays 0; a debit above 0 that pays 0 is refused (1077). */
 export function imPayout(debit: bigint, totalShares: bigint, buffer: bigint): { ims: bigint; paid: bigint } {
   if (debit === 0n || buffer === 0n || totalShares === 0n) return { ims: 0n, paid: 0n };
   const ims = (debit * totalShares) / buffer;
@@ -329,20 +349,20 @@ export const juniorPayout = (s: PayoutState, amount: bigint): Payout => ({ debit
 export function completeExitOn(s: PayoutState, t: { pending: bigint; capVal: bigint }, e: TrEnv, a: CompleteExitArgs): { ix: TransactionInstruction; payout: Payout } {
   if (t.pending === 0n) throw new Error("completeExit: this receipt has no exit request to pay out");
   const payout = exitPayout(s, t);
-  if (payout.paid === 0n) throw new Error(payout.debit > 0n && payout.ims === 0n
-    ? `completeExit: not sent, the payout would be 0. The exit is worth ${payout.debit} atoms now, less than one InsuranceModule pool share, and the program refuses that (1077). Cancel the request or let the ticket expire: you keep the shares.`
-    : `completeExit: not sent, the payout would be 0. On the chain state just read this exit would burn the shares in your ticket (${t.pending}) and pay 0 (ledger amount ${payout.debit} atoms). Cancel the request or let the ticket expire: you keep the shares.`);
+  if (payout.paid === 0n) throw new Error(payout.debit > 0n
+    ? `completeExit: not sent, the payout would be 0. The exit is worth ${payout.debit} atoms now and pays 0 after the InsuranceModule's rounding; the program refuses that (1077). Cancel the request or let the ticket expire: you keep the shares.`
+    : `completeExit: not sent, the payout would be 0. On the chain state just read this exit would burn the shares in your ticket (${t.pending}) and pay 0 (ledger amount 0 atoms). Cancel the request or let the ticket expire: you keep the shares.`);
   return { ix: completeExitUnsafe(e, a), payout };
 }
 /** `juniorWithdraw` on a state already read. Throws when the payout on that state is 0. */
 export function juniorWithdrawOn(s: PayoutState, e: TrEnv, a: JuniorWithdrawArgs): { ix: TransactionInstruction; payout: Payout } {
   const payout = juniorPayout(s, a.amount);
-  if (payout.paid === 0n) throw new Error(`juniorWithdraw: not sent, the payout would be 0. On the chain state just read a withdrawal of ${a.amount} atoms pays 0 after the payout rounding. Ask for a larger amount, or keep the junior in the tranche.`);
+  if (payout.paid === 0n) throw new Error(`juniorWithdraw: not sent, the payout would be 0. On the chain state just read a withdrawal of ${a.amount} atoms pays 0 after the payout rounding, and the program refuses that (1077). Ask for a larger amount, or keep the junior in the tranche.`);
   return { ix: juniorWithdrawUnsafe(e, a), payout };
 }
 /** the pool's live Core market, or null: owned by the pool's Core, a Market, the pool's marketId (the test of `liveNav`, `marketGate` and the InsuranceModule) */
 function liveMarketOf(mi: { owner: PublicKey; data: Uint8Array } | null, pool: ReturnType<typeof parseInsPool>): ReturnType<typeof parseMarket> | null {
-  try { if (mi && mi.owner.equals(pool.percolatorProgram)) { const m = parseMarket(Buffer.from(mi.data)); return m.marketId === pool.marketId ? m : null; } } catch { return null; }
+  try { if (mi && mi.owner.equals(pool.percolator)) { const m = parseMarket(Buffer.from(mi.data)); return m.marketId === pool.marketId ? m : null; } } catch { return null; }
   return null;
 }
 /** Read the payout state in one RPC call (so from one slot), and `receipt` with it. Throws when an account is missing or is not the cfg's own. */
@@ -378,12 +398,12 @@ export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   const cfgI = await conn.getAccountInfo(cfgKey, "confirmed"); if (!cfgI) throw new Error("tranche cfg missing");
   const cfg = parseTrCfg(Buffer.from(cfgI.data));
   const [pi, mi, ri, di] = await conn.getMultipleAccountsInfo([cfg.pool, cfg.market, cfg.imReceipt, cfg.dex], "confirmed");
-  const allowFreeze: number | null = di && di.data.length > 7 ? di.data[7] : null;   // the dex's allowFreeze byte (DexOff.allowFreeze = 7)
-  const decimals: number | null = di && di.data.length > 6 ? di.data[6] : null;      // the quote mint's decimals as Core stored them (DexOff.decimals = 6)
+  let allowFreeze: number | null = null, decimals: number | null = null;   // the dex's allowFreeze byte, and the quote mint's decimals as Core stored them
+  try { if (di) ({ allowFreeze, decimals } = parseDex(di.data)); } catch { /* not a Core dex: both stay unknown */ }
   const pool = parseInsPool(Buffer.from(pi!.data));
   // the program's liveness test (`liveNav` / `marketGate`): owned by the pool's Core, a Market, the pool's marketId
   let mkt: ReturnType<typeof parseMarket> | null = null;
-  try { if (mi && mi.owner.equals(pool.percolatorProgram)) mkt = parseMarket(Buffer.from(mi.data)); } catch { mkt = null; }
+  try { if (mi && mi.owner.equals(pool.percolator)) mkt = parseMarket(Buffer.from(mi.data)); } catch { mkt = null; }
   const live = mkt !== null && mkt.marketId === pool.marketId;
   const rec = ri && Buffer.from(ri.data).readUInt32LE(0) !== 0 ? parseModuleInsReceipt(Buffer.from(ri.data)) : null;
   const V = rec && live ? liveNavOf(rec.shares, mkt!.buffer, pool.totalShares) : 0n;
@@ -392,10 +412,9 @@ export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   // junior that stays (only jv is; theorem foreign_stakers_never_hurt: they can only add buffer while they stay) [CL-foreign].
   const foreignShares = sub0(pool.totalShares, (rec?.shares ?? 0n) + (pool.totalShares > 0n ? IM_DEAD_SHARES : 0n));
   const now = BigInt(await conn.getSlot("confirmed"));
-  return { cfg, pool, mkt, imReceipt: rec, decimals, V, inSync: cfg.sv + cfg.jv === V, foreignShares, gate, now, allowFreeze,
-    juniorWithdrawable: juniorWithdrawable(gate, cfg.jv, cfg.sv, cfg.seniorShares, cfg.juniorMinBps,
-      cfg.version >= 5 ? { version: cfg.version, jPending: cfg.jPending, jUnlock: cfg.jUnlock, now, exitDelay: cfg.exitDelay, exitWindow: cfg.exitWindow } : undefined),
-    juniorKept: cfg.version >= 5 ? juniorKept(cfg.jv, cfg.jPending) : cfg.jv,
+  const poolState: PoolState = { imShares: rec?.shares ?? 0n, totalShares: pool.totalShares, buffer: live ? mkt!.buffer : 0n };
+  return { cfg, pool, poolState, mkt, imReceipt: rec, decimals, V, inSync: cfg.sv + cfg.jv === V, foreignShares, gate, now, allowFreeze,
+    ...juniorNow(cfg, settledOf(cfg, V), gate, now),   // a closed market: V is 0, as the program reads it
     stakerExitsOpen: cfg.version >= 5 || cfg.exitMode === 0n || gate !== GATE.open };
 }
 
@@ -426,21 +445,21 @@ export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): s
         ? `WARNING v4 strict cfg: your exit waits for the market to be flat or resolved; an open position owned by someone else can keep it refused for as long as it stays open.`
                 : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. If you miss that window you make a new request and wait ${c.exitDelay} slots again.`,
     `Your exit pays the smaller of two amounts, each rounded down to the atom, less the payout rounding stated below. The first is the value when it lands: the shares in your ticket times the recorded senior value (sv) divided by the senior shares, after the program settles the buffer (the senior shares include the 1000 dead shares). The second is the cap, fixed when you requested: the same shares times the recorded senior claim (claim) divided by the senior shares, after the settle of that request. The program stores the cap in your receipt (capVal) and claim in the tranche account: read them there, do not work them out from past losses and gains.`,
-    `Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share (1077; a donation to the buffer by a third party can raise that floor), the ticket is early (1071) or expired (1080), the pool or Core refuses the withdraw, the token program refuses the transfer, or a settle gain would take a claim past 2^64 - 1. Your shares and the books stay as they were.`,
-    `An amount of 0 is not one of those refusals: a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is 0 when one of the two amounts rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land, burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion sets no minimum payout, so a loss that is charged first can make the amount 0. This client works out the payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that would pay 0; a junior withdrawal gets the same check. The check does not see a loss or another change that lands after that read, and another client may not make it. If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.`,
-    `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge that lands after it does not change what you were paid. When the tranche's part of a charge is LARGER than the junior at the time of the charge (stored now, less the announced releases: ${U(kept)}), the senior value pays the rest. A staker whose exit completes before such a charge escapes at most their pro-rata share of that rest plus 1 atom, both taken as if they had stayed (and before the payout rounding), and the last stakers to stay can lose everything. Example (no direct InsuranceModule depositors, dead shares left out): stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
+    `Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share, or pays 0 after the payout rounding (1077; a donation to the buffer by a third party can raise that floor), the ticket is early (1071) or expired (1080), the pool or Core refuses the withdraw, the token program refuses the transfer, or a settle gain would take a claim past 2^64 - 1. Your shares and the books stay as they were.`,
+    `An amount of 0 is not one of those refusals: a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is 0 when one of the two amounts rounds down to 0, for example when the buffer is empty. An amount of at least 1 atom that pays 0 after the payout rounding is refused (1077) and you keep the shares. The burned shares take no part in what the buffer receives later. A completion sets no minimum payout, so a loss that is charged first can make the amount 0. This client works out the payout of a completion from the chain state it has just read, the payout rounding included, and refuses to build a completion that would pay 0; a junior withdrawal gets the same check. The check does not see a loss or another change that lands after that read, and another client may not make it. If the payout would be 0, cancel the request or let the ticket expire, and you keep the shares.`,
+    `Residual (inherited from the InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge that lands after it does not change what you were paid. When the tranche's part of a charge is LARGER than the junior at the time of the charge (stored now, less the announced releases: ${U(kept)}), the senior value pays the rest. A staker whose exit completes before such a charge escapes at most their pro-rata share of that rest plus 1 atom, both taken as if they had stayed (and before the payout rounding), and the last stakers to stay can lose everything. Example (no direct InsuranceModule depositors, dead shares left out): stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
     `A deposit that is not a re-seed is priced at the value Core has charged: the recorded senior value divided by the senior shares, after the program settles the buffer. A loss already visible on chain that Core has not yet charged is not in the price: when Core charges it, the ledger takes it from the junior first (scope: docs/btranche-design.md section 8.1, STAKER-RISK) and spreads the part the junior does not cover over the senior shares, yours included.`,
     v7
-      ? `Deposit price rule (version 7): a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited, and when it mints 0 shares (1074). A re-seed is the first deposit, or a deposit when the senior value is 0 and no real staker holds shares; it is priced at 1 atom per share and costs the 1000 atoms of the dead shares. Up to that 1 bp of the credit (plus 1 atom) stays in the senior value, which the senior shares after your deposit share pro rata: your new shares get back their part of it, and the rest goes to the holders before your deposit (the dead shares, whose value goes to the creator at FINAL once no real staker is left, and earlier stakers). A credit of at least 10000 times the share price passes this rule; with a smaller one the deposit passes or is refused, depending on how its share count rounds. A donation to the market's buffer, from a third party or the creator, can raise the share price, and on a quote mint with few decimals 10000 atoms can be a large amount of tokens, so small deposits can be refused for as long as the price stays high; a refusal moves no value. The InsuranceModule leg rounds down too: up to one InsuranceModule share's value of the amount, give or take 1 atom, can stay in the pool, and the 1 bp rule is measured after that. A deposit, a re-seed included, is also refused (1069) when the junior that stays would be less than ${Number(c.juniorMinBps) / 100}% (juniorMinBps ${c.juniorMinBps}) of the senior value after it. While real stakers hold shares (the senior shares are above the 1000 dead shares), a deposit is refused with 1075 when the recorded senior value is 0 after the settle, and with 1081 when it is above 0 and below the recorded senior claim. When no real staker holds shares, neither of the two applies: the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares. The senior value is 0 after a loss that leaves the tranche's InsuranceModule receipt with a live value of 0. That value is the receipt's shares times the buffer divided by the pool's shares, rounded down, so it is 0 while the receipt's shares times the buffer are below the pool's shares: for an empty buffer, for a buffer of 1 atom, and for a larger buffer when the receipt is a small part of the pool (the pool's shares include the 1000 dead shares and the direct InsuranceModule shares, if there are some). Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final, and the InsuranceModule refuses deposits on a market that is not ACTIVE (101); a charge that leaves a nonzero buffer does not by itself cause that step. If more than one rule refuses a deposit, the error code is that of the rule the program checks first. The staker path sets minShares from a live quote (0.5% slippage by default) and prints the share price.`
-      : `This tranche's cfg is version ${c.version}, not 7: verifyTranche refuses it and the staker path does not run on it. The program does not read the version byte, so the byte says which program created the tranche, not which program runs now.`,
+      ? `Deposit price rule: a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited, and when it mints 0 shares (1074). A re-seed is the first deposit, or a deposit when the senior value is 0 and no real staker holds shares; it is priced at 1 atom per share and costs the 1000 atoms of the dead shares. Up to that 1 bp of the credit (plus 1 atom) stays in the senior value, which the senior shares after your deposit share pro rata: your new shares get back their part of it, and the rest goes to the holders before your deposit (the dead shares, whose value goes to the creator at FINAL once no real staker is left, and earlier stakers). A credit of at least 10000 times the share price passes this rule; with a smaller one the deposit passes or is refused, depending on how its share count rounds. A donation to the market's buffer, from a third party or the creator, can raise the share price, and on a quote mint with few decimals 10000 atoms can be a large amount of tokens, so small deposits can be refused for as long as the price stays high; a refusal moves no value. The InsuranceModule leg rounds down too: up to one InsuranceModule share's value of the amount, give or take 1 atom, can stay in the pool, and the 1 bp rule is measured after that. A deposit, a re-seed included, is also refused (1069) when the junior that stays would be less than ${Number(c.juniorMinBps) / 100}% (juniorMinBps ${c.juniorMinBps}) of the senior value after it. While real stakers hold shares (the senior shares are above the 1000 dead shares), a deposit is refused with 1075 when the recorded senior value is 0 after the settle, and with 1081 when it is above 0 and below the recorded senior claim. When no real staker holds shares, neither of the two applies: the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares. The senior value is 0 after a loss that leaves the tranche's InsuranceModule receipt with a live value of 0. That value is the receipt's shares times the buffer divided by the pool's shares, rounded down, so it is 0 while the receipt's shares times the buffer are below the pool's shares: for an empty buffer, for a buffer of 1 atom, and for a larger buffer when the receipt is a small part of the pool (the pool's shares include the 1000 dead shares and the direct InsuranceModule shares, if there are some). Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final, and the InsuranceModule refuses deposits on a market that is not ACTIVE (101); a charge that leaves a nonzero buffer does not by itself cause that step. If more than one rule refuses a deposit, the error code is that of the rule the program checks first. The staker path sets minShares from a live quote (0.5% slippage by default) and prints the share price.`
+      : `This tranche's cfg is version ${c.version}, not ${BT_VERSION}: verifyTranche refuses it and the staker path does not run on it. The program does not read the version byte, so the byte says which program created the tranche, not which program runs now.`,
     `Gains: while a real staker holds shares, a settle adds a gain to the senior value up to the recorded senior claim first, then to the junior up to its recorded claim (jclaim), and splits the rest: the senior shares get ${Number(c.seniorGainBps) / 100}% of it (seniorGainBps ${c.seniorGainBps}), rounded down to the atom, and the creator's junior gets what remains. The depositor of a re-seed (the first deposit, or one when the senior value is 0 and no real staker holds shares) pays 1000 atoms to 1000 dead shares: they share in senior gains like other shares while a real staker holds shares, a gain that lands with just the dead shares goes to the creator's junior, and the creator gets their value when the market is final and no real staker is left.`,
     `Program upgrade authority: BufferTranche is upgradeable and the tranche PDA owns the tranche's single InsuranceModule receipt, so its upgrade authority can take the stakers' value and the junior together; the InsuranceModule and Core upgrade authorities are a trust dependency if upgradeable. verifyTranche does not check them. docs/btranche-design.md section 8.1 (STAKER-RISK, X9).`,
     `Payout rounding: a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom (the buffer divided by the pool's shares, plus 1 atom); the difference stays in the buffer. The same rounding applies to the credit of a deposit.`,
-    `Core refuses to close a market that has a nonzero buffer, so the stakers' value is 0 when one is closed; a market re-created on another dex can make later payouts revert while its buffer is nonzero (docs/btranche-design.md section 8.1, EXIT-LIVENESS, X3).`,
+    `Core closes a market only when its buffer is 0 (then anybody can close it), so the stakers' value is 0 when one is closed; a market re-created on another dex can make later payouts revert while its buffer is nonzero (docs/btranche-design.md section 8.1, EXIT-LIVENESS, X3).`,
     `Direct InsuranceModule depositors on this pool (${t.foreignShares} shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never counted in the junior.`,
   ];
   if (c.sv + c.jv !== t.V) {
-    const L = booksOf(c, t.V, t.decimals).L;
+    const L = booksOf(t).L;
     lines.splice(2, 0, `The stored books do not match the buffer now: the live value of the tranche's InsuranceModule receipt is ${U(t.V)} against ${U(c.sv + c.jv)} stored. Settled to the live value, the junior would be ${U(L.jv)} and the senior value ${U(L.sv)}; a deposit, an exit request, an exit completion, a junior withdrawal or a sync settles them when it lands, and a deposit is checked against the settled junior.`);
   }
   if (v6) {
@@ -469,10 +488,17 @@ export interface StakerQuote {
   /** v7: the books a deposit is priced against (the ledger settled to the live NAV), for `mintQuote` */
   books: MintBooks;
 }
-/** the books a deposit is priced against: the ledger settled to the live NAV `V`, and the junior that stays on those books for the cushion */
-function booksOf(c: Awaited<ReturnType<typeof readTranche>>["cfg"], V: bigint, decimals: number | null): MintBooks {
-  const L = settle(hasRealSenior(c.seniorShares), c.seniorGainBps, { sv: c.sv, claim: c.claim, jv: c.jv, jclaim: c.jclaim }, V);
-  return { L, seniorShares: c.seniorShares, decimals, cushion: { kept: c.version >= 5 ? juniorKept(L.jv, c.jPending) : L.jv, minBps: c.juniorMinBps } };
+/** the ledger as the program settles it to the live NAV `V`, before it does anything else */
+export const settledOf = (c: TrCfg, V: bigint): Led => settle(hasRealSenior(c.seniorShares), c.seniorGainBps, { sv: c.sv, claim: c.claim, jv: c.jv, jclaim: c.jclaim }, V);
+/** what of the junior can leave now, and what stays after announced releases, on the books `L` (settled: a loss that Core has charged and the stored books do not show yet is off both) */
+export const juniorNow = (c: TrCfg, L: Pick<Led, "jv" | "sv">, gate: number, now: bigint) => ({
+  juniorWithdrawable: juniorWithdrawable(gate, L.jv, L.sv, c.seniorShares, c.juniorMinBps,
+    c.version >= 5 ? { version: c.version, jPending: c.jPending, jUnlock: c.jUnlock, now, exitDelay: c.exitDelay, exitWindow: c.exitWindow } : undefined),
+  juniorKept: c.version >= 5 ? juniorKept(L.jv, c.jPending) : L.jv });
+/** the books a deposit is priced against: the ledger settled to the live NAV `V`, the junior that stays on those books for the cushion, and the pool */
+function booksOf(t: Awaited<ReturnType<typeof readTranche>>): MintBooks {
+  const c = t.cfg, L = settledOf(c, t.V);
+  return { L, seniorShares: c.seniorShares, decimals: t.decimals, pool: t.poolState, cushion: { kept: c.version >= 5 ? juniorKept(L.jv, c.jPending) : L.jv, minBps: c.juniorMinBps } };
 }
 /** Pure part of the quote (unit-testable): from a `readTranche` view and the `verifyTranche` problems. */
 export function stakerQuoteOf(cfgKey: PublicKey, t: Awaited<ReturnType<typeof readTranche>>, problems: string[]): StakerQuote {
@@ -480,7 +506,7 @@ export function stakerQuoteOf(cfgKey: PublicKey, t: Awaited<ReturnType<typeof re
   return { cfgKey, version: c.version, slot: t.now, problems, disclosure: trancheDisclosure(t), jv: c.jv, jPending: c.jPending, sv: c.sv,
     minJunior: c.version >= 5 ? juniorKept(c.jv, c.jPending) : c.jv, gate: t.gate,
     depositsBlocked: c.version >= 6 && releaseUsableAt(c, t.now),
-    books: booksOf(c, t.V, t.decimals) };
+    books: booksOf(t) };
 }
 /** THE STAKER PATH, step 1: verify the tranche against the cluster pins and the ids the app expects, read it, and render the
  *  disclosure with the live numbers. Show `quote.disclosure` to the staker; refuse if `quote.problems` is not empty. */
@@ -511,6 +537,8 @@ export function stakerDeposit(e: TrEnv, q: StakerQuote, a: { receipt: PublicKey;
   const slip = a.slippageBps ?? MINT_SLIPPAGE_BPS;
   if (slip < 0n || slip >= 10_000n) throw new Error("stakerDeposit: slippageBps must be in [0, 10000)");
   const mq = mintQuote(q.books, a.amount, slip);
+  if (mq.refusal === "pool-rounding" && a.minShares === undefined)
+    throw new Error(`stakerDeposit: the InsuranceModule rounds this amount down to full pool shares and would credit ${mq.credit} of ${a.amount} atoms, more than ${slip} bps less: deposit a larger amount, or pass minShares yourself`);
   if (mq.refusal === "price-guard" || mq.refusal === "zero-shares" || mq.refusal === "below-dead-shares" || mq.refusal === "wiped-out" || mq.refusal === "junior-cushion")
     throw new Error(`stakerDeposit: the program would refuse this deposit now (${mq.refusal}; share price ${mq.priceE6 === null ? "n/a" : fmtUnits(mq.priceE6, 6) + " atoms per share"}); see the deposit rule in the disclosure`);
   if (mq.refusal === "deficit-open" && a.minShares === undefined)
@@ -544,8 +572,19 @@ export async function verifyTranche(conn: Connection, prog: PublicKey, cfgKey: P
   return problems;
 }
 
-/** The market, record and pool of a tranche, read at call time. Market identity is `marketIdentity` of client/launcher.ts (the rule is stated
- *  once, in Launcher.lean `instanceBound` / `identityU`; this comment does not restate it); the pool checks are docs/btranche-design.md 8.1
+function recordIdentity(rec: ReturnType<typeof parseLauncherRecord>, mi: { owner: PublicKey; data: Uint8Array }, lc: Buffer | null): string | null {
+  if (rec.oracleClass !== 1) return `the record is of oracle class ${rec.oracleClass}, a tranche takes class 1`;
+  if (!lc || lc.length !== LCFG.size || lc.readUInt32LE(0) !== LCFG.magic || lc[4] !== LCFG.version) return "not checked: the launcher cfg is missing or does not parse";
+  if (!mi.owner.equals(pk(lc, 8))) return "the market account's owner is not the launcher's Core";
+  let m: ReturnType<typeof parseMarket>; try { m = parseMarket(mi.data); } catch { return "not a Core market"; }
+  if (!m.dex.equals(pk(lc, 40))) return "the market is on another dex";
+  if (m.marketId !== rec.marketId) return `the market's marketId ${m.marketId} differs from the recorded ${rec.marketId}`;
+  let want: PublicKey | null = null;
+  try { want = PublicKey.createProgramAddressSync([Buffer.from("frly"), rec.oracleCfg.toBuffer(), Buffer.from([rec.oracleBump])], pk(lc, 376)); } catch { want = null; }
+  return want && m.oracleAuth.equals(want) ? null : "the market's oracle authority is not the one of the record's relay";
+}
+/** The market, record and pool of a tranche, read at call time. Market identity: the same clauses as `instanceBound` in
+ *  Companions/BufferTrancheLink.lean (copied from the launcher), for a record of oracle class 1; the pool checks are docs/btranche-design.md 8.1
  *  and InitTranche's `requireCanonicalBufPool`. Each string says what was observed; a missing market, a missing record or a record that does
  *  not parse returns at once. */
 export async function trancheIdentityProblems(conn: Connection, cfg: TrCfg): Promise<string[]> {
@@ -553,10 +592,10 @@ export async function trancheIdentityProblems(conn: Connection, cfg: TrCfg): Pro
   const [mi, ri, pi] = await Promise.all([cfg.market, cfg.record, cfg.pool].map((k) => conn.getAccountInfo(k, "confirmed")));
   if (!mi) return ["market account missing"];
   if (!ri) return ["launcher record missing"];
-  let rec; try { rec = parseMarketRecord(Buffer.from(ri.data)); } catch { return ["not a launcher MarketRecord"]; }
+  let rec: ReturnType<typeof parseLauncherRecord>; try { rec = parseLauncherRecord(Buffer.from(ri.data)); } catch { return ["not a launcher MarketRecord"]; }
   if (!rec.market.equals(cfg.market)) out.push("the launcher record is not this market's");
   const lc = await conn.getAccountInfo(rec.cfg, "confirmed");
-  const why = marketIdentity(rec, Buffer.from(mi.data), mi.owner, lc ? Buffer.from(lc.data) : undefined);
+  const why = recordIdentity(rec, mi, lc ? Buffer.from(lc.data) : null);
   if (why) out.push(`market identity: ${why}`);
   if (!deriveInsPool(cfg.imProg, cfg.market, 0n, 0n, 1)[0].equals(cfg.pool)) out.push("the pool is not the market's canonical buffer pool");
   if (!pi) out.push("buffer pool missing");

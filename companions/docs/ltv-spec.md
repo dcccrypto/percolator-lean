@@ -1,4 +1,26 @@
-# LongTailVault (LTV) spec: v7, creator-only beta
+# LongTailVault (LTV) spec
+
+## 0. v8: the rewritten Core and RiskController v9 (read this first)
+
+The sections below describe v7 on Core a653dcf. The waterfall, the floor, the cooldown, the dead shares and the creator lock are unchanged; what
+they say about the exit lane, receivers, RC version 6 and old Core line numbers is replaced here.
+
+- Accounts: `cfg = PDA["pltk", rcfg, juniorOwner]`, one vault per RC and junior owner; the junior owner signs InitVault. Op 8 prepares the
+  account in steps that a stranger cannot spoil. Withdrawals take exactly 14 (junior) and 15 (senior) accounts; no receivers.
+- The vault accepts RC cfg version 7 only (1129), and writes version 4 in its own cfg.
+- V = capital + locked margin of a SETTLED LP. An LP with a position needs a Core Refresh in the same transaction; otherwise 122. An unpaid gain
+  counts nothing until Core pays it.
+- Deposits of senior money and junior withdrawals with an open LP need an ACTIVE market and a young price (106).
+- ExecRedeem with an open LP: on an old price in an ACTIVE market Core itself refuses. While the market winds down it lands only if the junior
+  covers the LP's whole initial margin (else 1126); anybody can clear the LP's position there (Core ClearPosition), and then it is flat.
+- The lock (1128): no withdrawal, senior or junior, while the RC has open records, unless the market is RESOLVED or closed. A closed market is
+  recognised as before (owner, size, magic, dex, market number).
+- There is no exit lane and no outside money: InitRoot byte 168 = 1 gives 1127, allowOutside = 1 gives 1125, a foreign depositor 1046.
+- The relay's layout is copied as constants (`Relay`); `e2e/rw/ltv-layout-unit.ts` compares them with the relay's source.
+
+Tests: `e2e/rw/ltv-main.ts` in LiteSVM on the real Core and RC ELFs.
+
+## History: v7, creator-only beta
 
 Canonical statement for `Companions/LongTailVault.lean` (ELF 202cdb29 in `ci/ltv-elf-hashes.txt`, v7 with the LOW-1 closed-market rule; v7 r7 was 417a8ef0, v6 ad3be625) and `client/ltv.ts`. Code comments and
 the client point here; the two client helpers that must state a rule (`rcLockOpen`, `lpExitHeadroom`) cite it. `ci/check-ltv-claims.sh` flags absolute exit phrases and off-repo cites only. Extracted from the lane spec (section 5.2 / 5.2.1 and the LTV residual

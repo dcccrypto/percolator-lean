@@ -1,5 +1,5 @@
 /**
- * Client for Companions.FeedRelay (percolator_feed_relay.so): instruction builders + account parsers.
+ * Client for Companions.FeedRelay (feed_relay.so), for the rewritten Core: instruction builders + account parsers.
  * Account orders and data layouts mirror Companions/FeedRelay.lean (CfgOff, InitIx).
  */
 import { PublicKey, TransactionInstruction, AccountMeta, SystemProgram } from "@solana/web3.js";
@@ -38,6 +38,11 @@ export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): b
 export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
   const d = oldP * maxFundE6; return d === 0n ? 0n : (FUND_CARRY_DEN + d - 1n) / d;
 };
+/** Core Op 4 (NewPrice.lean `withinBudget`): what a price may move `dt` slots after the last one, in bps. In the very next slot only half of
+ *  `maxMoveBps`, rounded down before the division (Lean `OldOracle.stepBps`). */
+export const stepBps = (maxMoveBps: bigint, dt: bigint): bigint => (dt === 1n && maxMoveBps > 1n ? maxMoveBps >> 1n : maxMoveBps);
+/** The same in price units at mark `oldP` (the `maxAllowed` of `pricePlan`). */
+export const maxAllowedAt = (oldP: bigint, maxMoveBps: bigint, dt: bigint): bigint => (oldP * stepBps(maxMoveBps, dt)) / 10_000n;
 /** Mirror of Lean `HOLD_UNITS_NAT` (gate exemption, `gateExempt`). The hold rule is `crankHoldsU` (L6), with `holdAllowed`, `farTrack` and `gateRefusesU` (L1). */
 export const HOLD_UNITS = 256n; // K units
 /** The hold distance in bp of the mark (Lean `HOLD_DIST_BPS`); `holdDistAtoms(oldP)` is the distance the hold-distance rule uses
@@ -120,7 +125,7 @@ export const RERR = {
   // fix round 4 (Chainlink / Switchboard cannot be pinned: Pyth push feeds only, like launcher v8)
   notPinnable: 981,
 } as const;
-/** Toly's OracleAdapter error codes (OracleAdapter.lean:61-68); `parseOracleFeed` raises 300, 302, 304 and 305 (301 is the adapter crank's own, not raised through the relay). */
+/** Toly's OracleAdapter error codes (Oracle/Impl/Formats.lean); `parseOracleFeed` raises 300, 302, 304 and 305 (301 is the adapter crank's own, not raised through the relay). */
 export const OERR = { feedStale: 300, feedWideConf: 301, feedMismatch: 302, badFeedFormat: 304, badFeedId: 305 } as const;
 
 /** PDA `["frly", cfg]` of the relay program (mode 1: the market's oracleAuth). */

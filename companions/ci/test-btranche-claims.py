@@ -78,7 +78,7 @@ for k, t in GOOD.items(): want(False, "PASS:" + k, t)
 
 # ---- 2-4. defects injected into a copy of the real files ----
 FILES = ["Companions/BufferTranche.lean", "Companions/BufferTrancheVerify.lean", "Companions/BufferTrancheRefine.lean", "client/btranche.ts",
-         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts", "ci/btranche_tsscan.mjs", "package.json"]
+         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts", "e2e/btranche-rw-e2e.ts", "ci/btranche_tsscan.mjs", "package.json"]
 def tree():
     d = tempfile.mkdtemp(prefix="btclaims-")
     for f in FILES:
@@ -145,7 +145,7 @@ for nm, sub in {"issuer powers": " A completion can be refused or reverted, and 
                 "staging freeze": " A freeze of the tranche's staging account (the account the payouts of this tranche pass through) blocks the exits and junior withdrawals of this tranche that pay more than 0.",
                 "refusals pointer": " What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).",
                 "junior-first scope": "In the ledger, a loss that Core charges to the buffer is taken from the junior first; that is a statement about Core's accounting, not a promise that no staker loses anything: the issuer powers and the staging-account freeze of docs/btranche-design.md section 8.1 (STAKER-RISK) are outside it. ",
-                "f4 r4-3 Residual": "Residual (inherited from Toly's InsuranceModule delayed exits): ", "f4 r4-3 example": " Example (no direct InsuranceModule depositors, dead shares left out): stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).",
+                "f4 r4-3 Residual": "Residual (inherited from the InsuranceModule delayed exits): ", "f4 r4-3 example": " Example (no direct InsuranceModule depositors, dead shares left out): stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).",
                 "f5 last stakers": ", and the last stakers to stay can lose everything", "f5 dead shares": "goes to the creator once the market is final", "allowFreeze line": "This tranche's dex was created with allowFreeze 1: the issuer powers above (freeze, move or burn, and a freeze of the staging account) apply to it; a move or burn out of the dex vault does not pass the ledger and is borne by the last to withdraw from that vault."}.items():
     mutate(f"REQUIRED client text deleted [{nm}]", [(CLI, repl(sub, ""))], "required client disclosure missing", regen=True)
 mutate("REQUIRED design text deleted [X4 loss sentence]", [(DOC, repl("A move or burn out of the dex vault is a loss of value, not a refusal. ", ""))], "required design text missing")
@@ -165,7 +165,7 @@ mutate("X8 missing from the STAKER-RISK list", [(DOC, repl("  - X8 the tranche's
 mutate("X9 missing from the STAKER-RISK list", [(DOC, repl("  - X9 program upgrade authorities:", "  - Y9 program upgrade authorities:"))], "X9 appears 0 times")
 mutate("X4 duplicated", [(DOC, repl("  - X5 ticket window", "  - X4 again\n  - X5 ticket window"))], "X4 appears 2 times")
 mutate("design line cite", [(DOC, repl("## 1. What keeps failing", "See BufferTranche.lean:1409.\n\n## 1. What keeps failing"))], "line cite")
-mutate("client line cite", [(CLI, repl("// the dex's allowFreeze byte (DexOff.allowFreeze = 7)", "// see btranche.ts:12 and the dex's allowFreeze byte (DexOff.allowFreeze = 7)"))], "line cite", regen=True)
+mutate("client line cite", [(CLI, repl("// the dex's allowFreeze byte, and the quote mint's decimals", "// see btranche.ts:12 and the dex's allowFreeze byte, and the quote mint's decimals"))], "line cite", regen=True)
 # -- LEXER (r14): regex literals that hid the next string from the r13 lexer (the old rule saw a regex only after one of  = ( , : ! & | ?)
 def before_redeem(snippet): return repl("export const seniorRedeem", snippet + "\nexport const seniorRedeem")
 REGEX_CASES = {

@@ -1,9 +1,23 @@
 import Companions.RiskControllerCapitalV8
-import Companions.RiskControllerExitV8Refine
 import LeanSVM.Verify.MathAuto
 
 namespace Companions.RiskController.CapitalV8.Refine
 open LeanSVM
+
+theorem toNat_eq_zero_iff (x : UInt64) : x.toNat = 0 ↔ x = 0 := by
+  constructor
+  · intro e; exact UInt64.toNat_inj.mp (by simpa using e)
+  · intro e; subst e; rfl
+
+theorem bind_ok {α β : Type} {m : SolanaM α} {f : α → SolanaM β} {s s' : SvmState} {b : β}
+    (h : SolanaM.bind m f s = .ok b s') : ∃ a s1, m s = .ok a s1 ∧ f a s1 = .ok b s' := by
+  unfold SolanaM.bind at h
+  split at h
+  · rename_i a s1 hm; exact ⟨a, s1, hm, h⟩
+  · cases h
+
+theorem pure_ok {α : Type} {a b : α} {s s' : SvmState} (h : SolanaM.pure a s = .ok b s') : a = b ∧ s' = s := by
+  simp only [SolanaM.pure, SvmStep.ok.injEq] at h; exact ⟨h.1, h.2.symm⟩
 
 theorem satAdd_toNat (a b : UInt64) :
     (Companions.RiskController.satAdd a b).toNat = min (a.toNat + b.toNat) (2 ^ 64 - 1) := by
@@ -41,15 +55,15 @@ theorem stressImFee_sound (w pS im minMm fee r : UInt64) (s s' : SvmState) (hSp 
     (h : Companions.RiskController.stressImFee w pS im minMm fee s = .ok r s') :
     min (imMaxN w.toNat pS.toNat im.toNat minMm.toNat + ExitV7b.mReqN w.toNat pS.toNat fee.toNat) (2 ^ 64 - 1) ≤ r.toNat := by
   unfold Companions.RiskController.stressImFee at h
-  obtain ⟨n, s1, h1, h⟩ := ExitV8.Refine.bind_ok h
-  obtain ⟨r0, s2, h2, h⟩ := ExitV8.Refine.bind_ok h
-  obtain ⟨fe, s4, h4, h⟩ := ExitV8.Refine.bind_ok h
+  obtain ⟨n, s1, h1, h⟩ := bind_ok h
+  obtain ⟨r0, s2, h2, h⟩ := bind_ok h
+  obtain ⟨fe, s4, h4, h⟩ := bind_ok h
   have sp1 := sp_step (by omega) (Math.mulDiv64Ceil_ok_spec _ _ _ _ _ _ (by omega) h1).2.2.1
   have sp2 := sp_step (by omega) (Math.mulDiv64Ceil_ok_spec _ _ _ _ _ _ (by omega : 8 ≤ s1.stackSp.toNat) h2).2.2.1
   have ⟨_, e1, _⟩ := LeanSVM.Verify.MathAuto.mulDiv64Ceil_lift (by omega) h1
   have ⟨_, e2, _⟩ := LeanSVM.Verify.MathAuto.mulDiv64Ceil_lift (by omega : 8 ≤ s1.stackSp.toNat) h2
   have ⟨_, e4, _⟩ := LeanSVM.Verify.MathAuto.mulDiv64Ceil_lift (by omega : 8 ≤ s2.stackSp.toNat) h4
-  have hr := (ExitV8.Refine.pure_ok h).1
+  have hr := (pure_ok h).1
   have hP : Percolator.POS_SCALE.toNat = 1000000 := by decide
   have hB : Percolator.BPS_DEN.toNat = 10000 := by decide
   rw [hP] at e1
@@ -60,7 +74,7 @@ theorem stressImFee_sound (w pS im minMm fee r : UInt64) (s s' : SvmState) (hSp 
     rw [← hr]
     simp [imMaxN, ExitV7b.mReqN]
   · have hw' : (w == 0) = false := by simpa using hw
-    have hwn : w.toNat ≠ 0 := fun x => hw ((ExitV8.Refine.toNat_eq_zero_iff w).mp x)
+    have hwn : w.toNat ≠ 0 := fun x => hw ((toNat_eq_zero_iff w).mp x)
     simp only [hw', Bool.false_eq_true, ↓reduceIte] at hr
     rw [← hr, satAdd_toNat]
     have h1n : (1:UInt64).toNat = 1 := by decide

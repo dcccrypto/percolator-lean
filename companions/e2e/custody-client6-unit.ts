@@ -25,16 +25,16 @@ let bad = 0; const row = (id: string, ok: boolean, d: string) => { if (!ok) bad+
 const seq = (x: string[]) => `[${x.join("; ")}]`;
 const has = (r: string[], s: string) => r.some((x) => x.includes(s));
 
-// --- synthetic Core accounts (layouts: Percolator/Layout.lean, pin d8dee78)
+// --- synthetic Core accounts (layouts: core2/constants.ts)
 const MKT = k().publicKey;
 function market(o: { status?: number; bps?: number; R?: bigint; I?: bigint; P?: bigint; F?: bigint }) {
-  const m = Buffer.alloc(464); m[4] = o.status ?? 0; m.writeUInt16LE(o.bps ?? 0, 6); m.writeBigUInt64LE(100_000_000n, 80);
-  m.writeBigUInt64LE(10n ** 12n, 256); m.writeBigUInt64LE(10n ** 12n, 264);
-  m.writeBigUInt64LE(o.R ?? 0n, 176); m.writeBigUInt64LE(o.I ?? 0n, 184); m.writeBigUInt64LE(o.P ?? 0n, 192); m.writeBigUInt64LE(o.F ?? 0n, 360); return m;
+  const m = Buffer.alloc(424); m[4] = o.status ?? 0; m.writeUInt16LE(o.bps ?? 0, 6); m.writeBigUInt64LE(100_000_000n, 280);
+  m.writeBigUInt64LE(10n ** 12n, 304); m.writeBigUInt64LE(10n ** 12n, 312);
+  m.writeBigUInt64LE(o.R ?? 0n, 360); m.writeBigUInt64LE(o.I ?? 0n, 368); m.writeBigUInt64LE(o.P ?? 0n, 376); m.writeBigUInt64LE(o.F ?? 0n, 384); return m;
 }
-function portfolio(posPnl: bigint, entryK = 10n ** 12n) {   // one LONG leg (Core side 1 -> kLong @256 = 1e12), rawBasis 2e7
-  const d = Buffer.alloc(976); DEX.toBuffer().copy(d, 24); PDA.toBuffer().copy(d, 56); d.writeBigUInt64LE(1_000_000n, 88);
-  const o = 144; d[o] = 1; d[o + 1] = 1; MKT.toBuffer().copy(d, o + 16); d.writeBigUInt64LE(20_000_000n, o + 48); d.writeBigUInt64LE(entryK, o + 56); d.writeBigUInt64LE(posPnl, o + 64); return d;
+function portfolio(posPnl: bigint, entryK = 10n ** 12n) {   // one LONG leg (Core side 1 -> kLong @304 = 1e12), rawBasis 2e7
+  const d = Buffer.alloc(904); DEX.toBuffer().copy(d, 8); PDA.toBuffer().copy(d, 40); d.writeBigUInt64LE(1_000_000n, 104);
+  const o = 136; d[o] = 1; d[o + 1] = 1; MKT.toBuffer().copy(d, o + 16); d.writeBigUInt64LE(20_000_000n, o + 48); d.writeBigUInt64LE(entryK, o + 56); d.writeBigUInt64LE(posPnl, o + 64); return d;
 }
 function stubConn(mk: Buffer, pf: Buffer) {
   const recB = Buffer.alloc(144); recB.writeUInt32LE(0x53554350, 0); P.toBuffer().copy(recB, 8); DEX.toBuffer().copy(recB, 40); pfl.toBuffer().copy(recB, 72); nft.toBuffer().copy(recB, 104);
@@ -42,7 +42,7 @@ function stubConn(mk: Buffer, pf: Buffer) {
   const mint = Buffer.alloc(82); mint.writeBigUInt64LE(1n, 36); mint.writeUInt32LE(1, 46); PDA.toBuffer().copy(mint, 50);
   const accts = new Map<string, { owner: PublicKey; data: Buffer }>([[rec.toBase58(), { owner: CP, data: recB }], [H6.deriveCfgPda(CP)[0].toBase58(), { owner: CP, data: cfgB }],
     [pfl.toBase58(), { owner: P, data: pf }], [MKT.toBase58(), { owner: P, data: mk }], [nft.toBase58(), { owner: TOKEN, data: mint }]]);
-  return { getAccountInfo: async (key: PublicKey) => { const a = accts.get(key.toBase58()); return a ? { ...a, lamports: 1, executable: false, rentEpoch: 0 } : null; } } as any;
+  return { getSlot: async () => 0, getAccountInfo: async (key: PublicKey) => { const a = accts.get(key.toBase58()); return a ? { ...a, lamports: 1, executable: false, rentEpoch: 0 } : null; } } as any;
 }
 
 async function main() {
@@ -133,7 +133,7 @@ async function main() {
   // ---- T (r14 #2): verifyPosition with trustedOracleAuths (offline: synthetic market and portfolio, no claim pending: P 0)
   const oa = k().publicKey, other = k().publicKey, ins = k().publicKey;
   const buf = k().publicKey;
-  const mkt = (o: { oracle: PublicKey; ins?: PublicKey; buf?: PublicKey }) => { const m = market({ bps: 0, R: 0n, I: 1000n, P: 0n }); o.oracle.toBuffer().copy(m, 48); if (o.ins) o.ins.toBuffer().copy(m, 368); if (o.buf) o.buf.toBuffer().copy(m, 408); return m; };
+  const mkt = (o: { oracle: PublicKey; ins?: PublicKey; buf?: PublicKey }) => { const m = market({ bps: 0, R: 0n, I: 1000n, P: 0n }); o.oracle.toBuffer().copy(m, 48); if (o.ins) o.ins.toBuffer().copy(m, 112); if (o.buf) o.buf.toBuffer().copy(m, 144); return m; };
   const vpT = (m: Buffer, ex: any) => C.verifyPosition(stubConn(m, portfolio(0n)), CP, rec, { percolator: P, dex: DEX, ...ex }) as Promise<string[]>;
   let rT = await vpT(mkt({ oracle: oa }), { trustedOracleAuths: [other] }); const t1: boolean[] = [];
   t1.push(row("T1a.oracle-authority-not-in-trusted-list-flagged", has(rT, `oracle authority ${oa.toBase58()} is not trusted`), seq(rT)));
@@ -143,7 +143,7 @@ async function main() {
   t1.push(row("T1c.insurance-authority-not-in-trusted-list-flagged", has(rT, `insurance authority ${ins.toBase58()} is not trusted`), seq(rT)));
   rT = await vpT(mkt({ oracle: oa }), {});
   t1.push(row("T1d.no-trustedOracleAuths-no-seller-no-authority-flag", !has(rT, "authority"), seq(rT)));
-  // T1e-T1g: the buffer-authority half of the same check (client/custody.ts, the insurance / buffer loop): the buffer key at market offset 408
+  // T1e-T1g: the buffer-authority half of the same check (client/custody.ts, the insurance / buffer loop): the buffer key at market offset 144
   rT = await vpT(mkt({ oracle: oa, buf }), { trustedOracleAuths: [oa] });
   t1.push(row("T1e.buffer-authority-not-in-trusted-list-flagged", has(rT, `buffer authority ${buf.toBase58()} is not trusted`) && !has(rT, "insurance authority"), seq(rT)));
   rT = await vpT(mkt({ oracle: oa, buf }), { trustedOracleAuths: [oa, buf] });
