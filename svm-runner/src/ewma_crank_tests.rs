@@ -3,7 +3,7 @@ use super::*;
 use crate::new_market::{market_without_price, Terms};
 use crate::world::*;
 
-pub(crate) const EWO_SIZE: usize = 376;
+pub(crate) const EWO_SIZE: usize = 416;
 const CUSTOM: u8 = 0;
 const PYTH: u8 = 1;
 const SWITCHBOARD: u8 = 3;

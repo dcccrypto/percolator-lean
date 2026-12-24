@@ -255,12 +255,14 @@ theorem state_ok {x : Inputs (Fin 4)} {slot expiry : UInt64}
     byteArrayRead (x.acct 0).data Rec.Oracle.stateOff.toNat = STATE_LIVE ∧
     x.key 3 = (Key.field 0 Rec.Oracle.percProgOff).get x ∧
     x.key 1 = (Key.field 0 Rec.Oracle.marketOff).get x ∧
+    (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Oracle.dexOff).get x ∧
+    byteArrayReadU64 (x.acct 1).data Percolator.Rec.Market.marketIdOff.toNat = cfgWord x Rec.Oracle.marketIdOff ∧
     byteArrayRead (x.acct 1).data Percolator.Rec.Market.statusOff.toNat = STATUS_ACTIVE ∧
     expiry = cfgWord x Rec.Oracle.expirySlotOff ∧ expiry ≤ slot := by
   unfold settleStateQ at h
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16] at h
-  obtain ⟨h1, h2, h3, h4, h5, h6, rfl⟩ := h
-  exact ⟨h1, h2, of_decide_eq_true h3, of_decide_eq_true h4, h5, rfl, h6⟩
+  obtain ⟨h1, h2, h3, h4, hd, hm, h5, h6, rfl⟩ := h
+  exact ⟨h1, h2, of_decide_eq_true h3, of_decide_eq_true h4, of_decide_eq_true hd, hm, h5, rfl, h6⟩
 
 theorem feed_ok {x : Inputs (Fin 4)} {kind : UInt8} {age : UInt64}
     (h : (settleFeedQ (l := 2) kind).eval x = .ok age) :
@@ -297,13 +299,14 @@ theorem settled {c c' : Chain} {ms : List TxAccMeta} {sg : List Pubkey} {ix : By
     Settled quoted c c' ms sg ix pid calls := by
   obtain ⟨count, v, done, saw, sat, inner, computed, none, wrote⟩ := settle_ran bounds bounded success
   obtain ⟨expiry, hs, hq, ht⟩ := means _ _ inner
-  obtain ⟨s1, s2, s3, s4, s5, s6, s7⟩ := state_ok hs
+  obtain ⟨s1, s2, s3, s4, sd, sm, s5, s6, s7⟩ := state_ok hs
   obtain ⟨fresh, w0, _, mc, mn, mx, mark⟩ := tail_ok ht
   obtain ⟨p5, p1, p2, p3, p4⟩ := plan_ok computed
   have cfg := sat _ (List.Mem.head _)
   have mkt := sat _ (List.Mem.tail _ (List.Mem.head _))
   refine ⟨_, v.quote, saw, ⟨cfg.writable rfl, cfg.owner, cfg.lamports rfl, cfg.exactSize _ rfl,
-    cfg.tag _ _ rfl, s1, s2, s3, s4, mkt.owner, mkt.lamports rfl, mkt.exactSize _ rfl, mkt.tag _ _ rfl, s5, s6 ▸ s7, hq,
+    cfg.tag _ _ rfl, s1, s2, s3, s4, ⟨sd, sm⟩, mkt.owner, mkt.lamports rfl, mkt.exactSize _ rfl, mkt.tag _ _ rfl, s5,
+    s6 ▸ s7, hq,
     fresh, ?_, ?_, ?_, ?_⟩, none, ?_⟩
   · rw [← mc]; exact p5
   · rw [mc] at p1; exact p1
@@ -320,7 +323,7 @@ theorem custom : SettleOfKind FEED_CUSTOM (FeedQuoted FEED_CUSTOM) := by
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16] at h
   obtain ⟨expiry, hs, age, ha, q, hq, ht⟩ := h
   obtain ⟨pinned, rfl⟩ := feed_ok ha
-  have e := (state_ok hs).2.2.2.2.2.1
+  have e := (state_ok hs).2.2.2.2.2.2.2.1
   have q' := (tail_ok ht).2.2.1
   refine ⟨expiry, hs, ⟨pinned, ?_⟩, q'.symm ▸ ht⟩
   rw [e] at hq
@@ -334,7 +337,7 @@ theorem chainlink : SettleOfKind FEED_CHAINLINK (FeedQuoted FEED_CHAINLINK) := b
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16] at h
   obtain ⟨expiry, hs, age, ha, q, hq, ht⟩ := h
   obtain ⟨pinned, rfl⟩ := feed_ok ha
-  have e := (state_ok hs).2.2.2.2.2.1
+  have e := (state_ok hs).2.2.2.2.2.2.2.1
   have q' := (tail_ok ht).2.2.1
   refine ⟨expiry, hs, ⟨pinned, ?_⟩, q'.symm ▸ ht⟩
   rw [e] at hq
@@ -349,7 +352,7 @@ theorem switchboard : SettleOfKind FEED_SWITCHBOARD (FeedQuoted FEED_SWITCHBOARD
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16] at h
   obtain ⟨expiry, hs, age, ha, q, hq, ht⟩ := h
   obtain ⟨pinned, rfl⟩ := feed_ok ha
-  have e := (state_ok hs).2.2.2.2.2.1
+  have e := (state_ok hs).2.2.2.2.2.2.2.1
   have q' := (tail_ok ht).2.2.1
   refine ⟨expiry, hs, ⟨pinned, ?_⟩, q'.symm ▸ ht⟩
   rw [e] at hq
@@ -364,7 +367,7 @@ theorem pyth : SettleOfKind FEED_PYTH_V2 PythQuoted := by
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16] at h
   obtain ⟨expiry, hs, age, ha, q, hq, _, posted, published, ht⟩ := h
   obtain ⟨pinned, rfl⟩ := feed_ok ha
-  have e := (state_ok hs).2.2.2.2.2.1
+  have e := (state_ok hs).2.2.2.2.2.2.2.1
   have q' := (tail_ok ht).2.2.1
   refine ⟨expiry, hs, ⟨pinned, quoted (q'.symm ▸ hq), ?_, ?_⟩, q'.symm ▸ ht⟩
   · rw [e] at posted

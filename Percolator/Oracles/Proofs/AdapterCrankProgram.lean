@@ -73,17 +73,22 @@ theorem cranked : Cranked := by
     unfold crankStateRead sideQ at h
     svm_query_ok [Nat.add_zero] at h
     rw [← computed]
-    obtain ⟨_, _, rfl⟩ := h
+    obtain ⟨_, _, _, _, rfl⟩ := h
     rfl
   have keys : ((trailingInputs c ms sg ix pid (prefixIndex 4 count) 4).key 3 =
         (Key.field 0 Rec.Adapter.percProgOff).get (trailingInputs c ms sg ix pid (prefixIndex 4 count) 4)) ∧
       ((trailingInputs c ms sg ix pid (prefixIndex 4 count) 4).key 1 =
-        (Key.field 0 Rec.Adapter.marketOff).get (trailingInputs c ms sg ix pid (prefixIndex 4 count) 4)) := by
+        (Key.field 0 Rec.Adapter.marketOff).get (trailingInputs c ms sg ix pid (prefixIndex 4 count) 4)) ∧
+      ((Key.field 1 Percolator.Rec.Market.dexOff).get (trailingInputs c ms sg ix pid (prefixIndex 4 count) 4) =
+        (Key.field 0 Rec.Adapter.dexOff).get (trailingInputs c ms sg ix pid (prefixIndex 4 count) 4)) ∧
+      wordAt ((trailingInputs c ms sg ix pid (prefixIndex 4 count) 4).acct 1).data Percolator.Rec.Market.marketIdOff =
+        wordAt ((trailingInputs c ms sg ix pid (prefixIndex 4 count) 4).acct 0).data Rec.Adapter.marketIdOff := by
     have h : crankStateRead.eval (trailingInputs c ms sg ix pid (prefixIndex 4 count) 4) = .ok s := inner
     unfold crankStateRead at h
     svm_query_ok [Nat.add_zero] at h
-    exact ⟨of_decide_eq_true h.1, of_decide_eq_true h.2.1⟩
-  exact ⟨keys.1, keys.2, mkt.owner, mkt.writable rfl, mkt.exactSize _ rfl, mkt.tag _ _ rfl, decided, one, is, wrote⟩
+    exact ⟨of_decide_eq_true h.1, of_decide_eq_true h.2.1, of_decide_eq_true h.2.2.1, h.2.2.2.1⟩
+  exact ⟨keys.1, keys.2.1, keys.2.2.1, keys.2.2.2, mkt.owner, mkt.writable rfl, mkt.exactSize _ rfl, mkt.tag _ _ rfl,
+    decided, one, is, wrote⟩
 
 theorem signsOnlyAsItself : SignsOnlyAsItself := by
   intro c c' ms sg ix pid calls bounds success
@@ -103,7 +108,7 @@ theorem signsOnlyAsItself : SignsOnlyAsItself := by
     have h : crankStateRead.eval (trailingInputs c ms sg ix pid (prefixIndex 4 count) 4) = .ok s := inner
     unfold crankStateRead sideQ at h
     svm_query_ok [Nat.add_zero] at h
-    obtain ⟨_, _, rfl⟩ := h
+    obtain ⟨_, _, _, _, rfl⟩ := h
     rfl
   refine ⟨_, saw, fun made listed key writable signed => ?_⟩
   have who := signs made listed key writable signed
@@ -112,7 +117,7 @@ theorem signsOnlyAsItself : SignsOnlyAsItself := by
 
 theorem sidesStored : SidesStored := by
   intro quote a r slot size new
-  have long : a.data.size = 432 := size
+  have long : a.data.size = 472 := size
   have flag : ∀ b : Bool, ((if b = true then (1 : UInt64) else 0) != 0) = b := by decide
   cases quote
   all_goals
@@ -132,7 +137,7 @@ theorem crankUsesRecord : CrankUsesRecord := by
   intro entry quote format read recorded c c' d d' ms ms' sg sg' ix ix' pid calls calls' bounds ran bounds' ran'
     adapter feed mkt auth prog rest rest' shape shape' same
   obtain ⟨x, r, saw, allowed, _, wrote⟩ := recorded c c' ms sg ix pid calls bounds ran
-  obtain ⟨y, u, made, saw', _, _, _, _, _, _, _, _, _, decided, one, is,
+  obtain ⟨y, u, made, saw', _, _, _, _, _, _, _, _, _, _, _, decided, one, is,
       _⟩ := cranked d d' ms' sg' ix' pid calls' bounds' ran'
   subst shape shape'
   have first : x.key 0 = adapter.key := by

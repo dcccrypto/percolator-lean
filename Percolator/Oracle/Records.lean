@@ -53,8 +53,10 @@ svm_struct Adapter marker "OADP" error Percolator.PErr.invalidMagic where
   | quoteConf      : u64    @ 408
   | quoteTime      : u64    @ 416
   | quoteLookedAt  : u64    @ 424
+  | dex              : pubkey @ 432
+  | marketId         : u64    @ 464
 
-example : Adapter.size = 432 := by decide
+example : Adapter.size = 472 := by decide
 
 end Percolator.Oracle.Rec
 
@@ -96,7 +98,9 @@ svm_struct Oracle marker "EWAO" error Percolator.PErr.invalidMagic where
   | lastCrankSlot    : u64    @ 352
   | decaySlots       : u64    @ 360
   | lastLivePrice    : u64    @ 368
+  | dex              : pubkey @ 376
+  | marketId         : u64    @ 408
 
-example : Oracle.size = 376 := by decide
+example : Oracle.size = 416 := by decide
 
 end Percolator.EwmaOracle.Rec

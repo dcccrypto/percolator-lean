@@ -63,6 +63,11 @@ structure CrankState where
 @[inline] def crankStateRead : Query (Fin 4) l CrankState := do
   Query.check (← Query.same (.account 3) (.field 0 Rec.Adapter.percProgOff)) OErr.progMismatch
   Query.check (← Query.same (.account 1) (.field 0 Rec.Adapter.marketOff)) PErr.marketMismatch
+  -- the same market as at Init: an address can get a new market after the old one is closed, and another
+  -- DEX counts its own numbers
+  Query.check (← Query.same (.field 1 Percolator.Rec.Market.dexOff) (.field 0 Rec.Adapter.dexOff)) PErr.marketMismatch
+  Query.check ((← Query.word 1 Percolator.Rec.Market.marketIdOff) == (← Query.word 0 Rec.Adapter.marketIdOff))
+    PErr.marketMismatch
   let bump ← Query.byte 0 Rec.Adapter.pdaBumpOff
   let feedType ← Query.byte 0 Rec.Adapter.feedTypeOff
   let quoteType ← Query.byte 0 Rec.Adapter.quoteFeedTypeOff

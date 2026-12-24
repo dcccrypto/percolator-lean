@@ -264,13 +264,16 @@ theorem view_ok {x : Inputs (Fin 5)} {st : UInt8}
     byteArrayRead (x.acct 0).data Rec.Oracle.stateOff.toNat = st ∧
     x.key 4 = (Key.field 0 Rec.Oracle.percProgOff).get x ∧
     x.key 1 = (Key.field 0 Rec.Oracle.marketOff).get x ∧
+    (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Oracle.dexOff).get x ∧
+    byteArrayReadU64 (x.acct 1).data Percolator.Rec.Market.marketIdOff.toNat =
+      byteArrayReadU64 (x.acct 0).data Rec.Oracle.marketIdOff.toNat ∧
     v.state = st ∧ v.word0 = byteArrayReadU64 (x.acct 0).data 0 ∧
     v.cfg = cfgOf (x.acct 0).data ∧ v.mkt = mktOf (x.acct 1).data ∧
     (quote v.cfg).eval x = .ok v.feed := by
   unfold crankViewQ crankStateQ crankCfgQ crankMktQ at h
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16] at h
-  obtain ⟨⟨h1, h2, h3⟩, q, hq, rfl⟩ := h
-  exact ⟨h1, of_decide_eq_true h2, of_decide_eq_true h3, rfl, rfl, rfl, rfl, hq⟩
+  obtain ⟨⟨h1, h2, h3, hd, hm⟩, q, hq, rfl⟩ := h
+  exact ⟨h1, of_decide_eq_true h2, of_decide_eq_true h3, of_decide_eq_true hd, hm, rfl, rfl, rfl, rfl, hq⟩
 
 theorem cranked {c c' : Chain} {ms : List TxAccMeta} {sg : List Pubkey} {ix : ByteArray} {pid : Pubkey}
     {calls : List CpiCall} {st : UInt8}
@@ -285,11 +288,11 @@ theorem cranked {c c' : Chain} {ms : List TxAccMeta} {sg : List Pubkey} {ix : By
     Cranked st quoted c c' ms sg ix pid calls := by
   obtain ⟨count, v, o, made, saw, sat, inner, computed, one, is, wrote⟩ :=
     crank_ran _ bounds bounded success
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := view_ok inner
+  obtain ⟨h1, h2, h3, hd, hm, h4, h5, h6, h7, h8⟩ := view_ok inner
   have cfg := sat _ (List.Mem.head _)
   have mkt := sat _ (List.Mem.tail _ (List.Mem.head _))
   have owner : (_ : ChainAcct).owner = pid := cfg.owner.trans saw.program
-  refine ⟨_, saw, owner, cfg.writable rfl, cfg.exactSize _ rfl, cfg.tag _ _ rfl, h1, h2, h3,
+  refine ⟨_, saw, owner, cfg.writable rfl, cfg.exactSize _ rfl, cfg.tag _ _ rfl, h1, h2, h3, hd, hm,
     mkt.owner, mkt.exactSize _ rfl, mkt.tag _ _ rfl, v.feed, o, made, ?_, ?_, one, is, ?_⟩
   · rw [← h6]
     exact h6 ▸ means _ _ (h6 ▸ h8)
@@ -427,7 +430,7 @@ theorem signers_of {st : UInt8} {quote : UInt64 → CrankCfg → Query (Fin 5) 2
   obtain rfl : v = v' := Except.ok.inj (inner.symm.trans inner')
   refine ⟨_, saw, fun made listed key writable signed => ?_⟩
   have who := signs made listed key writable signed
-  rw [(view_ok inner).2.2.2.2.2.1] at who
+  rw [(view_ok inner).2.2.2.2.2.2.2.1] at who
   exact who
 
 theorem signsOnlyAsItself : SignsOnlyAsItself := by

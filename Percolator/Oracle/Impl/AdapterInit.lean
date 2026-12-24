@@ -36,6 +36,12 @@ open Percolator Percolator.OracleAdapter
       exact (loadPubkeyAt_ok_iff _ 0 _ _ _).mpr
         ⟨by simpa [Key.ptr, Key.get, u64_add_0] using hk.symm, rfl⟩⟩
 
+/-- The DEX that a market was made under, as a value. -/
+@[inline] def readDex {ι : Type} {l : Nat} (mkt : ι) : Query ι l Pubkey := do
+  let off := Percolator.Rec.Market.dexOff
+  return ⟨← Query.word mkt off, ← Query.word mkt (off + 8), ← Query.word mkt (off + 16),
+    ← Query.word mkt (off + 24)⟩
+
 /-- What `InitAdapter` reads: the record it is about to write, without its bump and state words. -/
 structure AdapterSetup where
   feedType       : UInt8
@@ -43,6 +49,8 @@ structure AdapterSetup where
   flags          : UInt8
   percProg       : Pubkey
   market         : Pubkey
+  dex            : Pubkey
+  marketId       : UInt64
   feedAccount    : Pubkey
   maxFeedAge     : UInt64
   maxConfBps     : UInt64
@@ -97,6 +105,7 @@ structure QuotePins where
     (if hybrid != 0 then FLAG_HYBRID_AH else 0)
   return { feedType, quoteFeedType, flags, percProg := ← readKey percProg,
            market := ← readKey mkt, feedAccount := ← readKey feed, maxFeedAge, maxConfBps,
+           dex := ← readDex mkt, marketId := ← Percolator.Rec.Market.q.marketId mkt,
            fundingBps, feedOwner := ← readOwner feed, feedId, quoteFeed := q.account,
            quoteFeedOwner := q.owner, quoteFeedId := q.id, alpha, maxDev }
 
@@ -115,7 +124,7 @@ structure QuotePins where
     average := 0, ewmaMaxDevBps := s.maxDev, movedAt := 0,
     baseSeen := 0, baseLive := 0, baseId := 0, basePrice := 0, baseConf := 0, baseTime := 0,
     baseLookedAt := 0, quoteSeen := 0, quoteLive := 0, quoteId := 0, quotePrice := 0,
-    quoteConf := 0, quoteTime := 0, quoteLookedAt := 0 }
+    quoteConf := 0, quoteTime := 0, quoteLookedAt := 0, dex := s.dex, marketId := s.marketId }
 
 /-- A new adapter: this program's, of the record's size, all zero in its first word, signing. -/
 @[inline] def freshAdapter {ι : Type} : AccountSpec ι :=

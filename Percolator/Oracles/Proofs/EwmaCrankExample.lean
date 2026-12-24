@@ -167,7 +167,8 @@ theorem cranks {c : Chain} {kind state : UInt8} {q : Quote} {o : CrankOut}
   obtain ⟨c', made, step, -⟩ := works EwmaExample.dep rfl core [] (fun _ _ => none)
     (calleeModel_policy core_kept (by decide) (by decide) _) unlinked_nil c ewoCrankMetas [] _
     (fun _ listed => absurd listed List.not_mem_nil) fits rfl rfl (Nat.le_refl 2) count (by decide +kernel) _ q o saw
-    ⟨all.writable, all.funded, all.oracle, all.inState, all.core, all.named, all.market, all.held, all.open_,
+    ⟨all.writable, all.funded, all.oracle, all.inState, all.core, all.named, all.sameMarket,
+      all.market, all.held, all.open_,
       all.authority, feed _, all.decided⟩
     fun c₁ wrote => calleeModel_accepts core_kept (fun a listed => by
       have key : a.1 ∈ [ewoMktKey, ewoPdaKey] := List.mem_map_of_mem (f := Prod.fst) listed

@@ -50,12 +50,15 @@ theorem view_eval {x : Inputs (Fin 5)} {st : UInt8} {quote : CrankCfg → Query 
     {q : Quote} (inState : byteArrayRead (x.acct 0).data Rec.Oracle.stateOff.toNat = st)
     (core : x.key 4 = (Key.field 0 Rec.Oracle.percProgOff).get x)
     (named : x.key 1 = (Key.field 0 Rec.Oracle.marketOff).get x)
+    (same : (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Oracle.dexOff).get x ∧
+      byteArrayReadU64 (x.acct 1).data Percolator.Rec.Market.marketIdOff.toNat =
+        byteArrayReadU64 (x.acct 0).data Rec.Oracle.marketIdOff.toNat)
     (feed : (quote (cfgOf (x.acct 0).data)).eval x = .ok q) :
     (crankViewQ st quote).eval x =
       .ok ⟨byteArrayReadU64 (x.acct 0).data 0, st, cfgOf (x.acct 0).data, mktOf (x.acct 1).data, q⟩ := by
   unfold crankViewQ crankStateQ crankCfgQ crankMktQ
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16]
-  exact ⟨⟨inState, decide_eq_true core, decide_eq_true named⟩, q, feed, rfl⟩
+  exact ⟨⟨inState, decide_eq_true core, decide_eq_true named, decide_eq_true same.1, same.2⟩, q, feed, rfl⟩
 
 theorem live_eval {x : Inputs (Fin 5)} {kind : UInt8} (pinned : Pinned x kind) :
     (liveFeedQ (l := 2) kind).eval x = .ok () := by
@@ -116,7 +119,8 @@ theorem works_of {kind state : UInt8}
     rfl
   have ok : Crankable state quoted x ⟨c.slot, c.unixTimestamp⟩ q o := by
     rw [same] at ok₀
-    exact ⟨ok₀.writable, ok₀.funded, ok₀.oracle, ok₀.inState, ok₀.core, ok₀.named, ok₀.market, ok₀.held, ok₀.open_,
+    exact ⟨ok₀.writable, ok₀.funded, ok₀.oracle, ok₀.inState, ok₀.core, ok₀.named, ok₀.sameMarket, ok₀.market,
+    ok₀.held, ok₀.open_,
       ok₀.authority, moves _ _ _ _ _ ok₀.feed, ok₀.decided⟩
   have accepts : ∀ c₁, Wrote c c₁ d.progId (written x c.slot state o) →
       LeanSVM.Verify.Accepts cpi (x.key 4) (callData o) [(x.key 1, true, false), (x.key 3, false, true)] c₁ := by
@@ -223,7 +227,7 @@ theorem customWorks : Works FEED_CUSTOM STATE_LIVE (FeedQuoted FEED_CUSTOM) := b
   refine works_of (entry := crankCustom) (fun _ _ _ _ _ h => h) (List.Mem.head _) (fun _ => customRead)
     (fun c => custom_bounded c.slot) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl) (fun c x q o ok => ?_)
   obtain ⟨pinned, quote⟩ := ok.feed
-  refine view_eval ok.inState ok.core ok.named ?_
+  refine view_eval ok.inState ok.core ok.named ok.sameMarket ?_
   exact Query.query_bind.mpr ⟨(), live_eval pinned, quoted_eval quote⟩
 
 theorem chainlinkWorks : Works FEED_CHAINLINK STATE_LIVE (FeedQuoted FEED_CHAINLINK) := by
@@ -231,7 +235,7 @@ theorem chainlinkWorks : Works FEED_CHAINLINK STATE_LIVE (FeedQuoted FEED_CHAINL
     (fun _ => chainlinkRead) (fun c => chainlink_bounded c.slot) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
     (fun c x q o ok => ?_)
   obtain ⟨pinned, quote⟩ := ok.feed
-  refine view_eval ok.inState ok.core ok.named ?_
+  refine view_eval ok.inState ok.core ok.named ok.sameMarket ?_
   exact Query.query_bind.mpr ⟨(), live_eval pinned, quoted_eval quote⟩
 
 theorem switchboardWorks : Works FEED_SWITCHBOARD STATE_LIVE (FeedQuoted FEED_SWITCHBOARD) := by
@@ -240,7 +244,7 @@ theorem switchboardWorks : Works FEED_SWITCHBOARD STATE_LIVE (FeedQuoted FEED_SW
     (fun _ => switchboardRead) (fun c => switchboard_bounded c.slot) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
     (fun c x q o ok => ?_)
   obtain ⟨pinned, quote⟩ := ok.feed
-  refine view_eval ok.inState ok.core ok.named ?_
+  refine view_eval ok.inState ok.core ok.named ok.sameMarket ?_
   exact Query.query_bind.mpr ⟨(), live_eval pinned, quoted_eval quote⟩
 
 theorem pythWorks : Works FEED_PYTH_V2 STATE_LIVE (FeedQuoted FEED_PYTH_V2) := by
@@ -251,7 +255,7 @@ theorem pythWorks : Works FEED_PYTH_V2 STATE_LIVE (FeedQuoted FEED_PYTH_V2) := b
         cpi linked returns bounds count unique)
     (fun c x q o ok => ?_)
   obtain ⟨pinned, quote⟩ := ok.feed
-  refine view_eval ok.inState ok.core ok.named ?_
+  refine view_eval ok.inState ok.core ok.named ok.sameMarket ?_
   refine Query.query_bind.mpr ⟨(), live_eval pinned, ?_⟩
   exact Query.query_bind.mpr ⟨_, rfl, quoted_eval quote⟩
 
@@ -260,7 +264,7 @@ theorem settlingWorks : Works KIND_SETTLING STATE_SETTLING NoQuote := by
     (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))))
     (fun _ => settlingRead) (fun c => settling_bounded c.slot) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl)
     (fun c x q o ok => ?_)
-  refine view_eval ok.inState ok.core ok.named ?_
+  refine view_eval ok.inState ok.core ok.named ok.sameMarket ?_
   rw [show q = ⟨false, 0, 0⟩ from ok.feed]
   rfl
 

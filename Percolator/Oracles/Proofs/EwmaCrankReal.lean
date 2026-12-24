@@ -253,6 +253,12 @@ theorem crankable_of (settling : Bool) {state : UInt8}
         rw [cfg, one]
         cases settling
         all_goals decide +kernel
+      sameMarket := by
+        change byteArrayReadPubkey (x.acct 1).data Percolator.Rec.Market.dexOff.toNat =
+            byteArrayReadPubkey (x.acct 0).data Rec.Oracle.dexOff.toNat ∧ _
+        rw [cfg, mkt]
+        cases settling
+        all_goals exact ⟨by decide +kernel, by decide +kernel⟩
       market := by
         rw [mkt, four]
         cases settling

@@ -67,12 +67,15 @@ theorem state_eval {x : Inputs (Fin 4)} {slot : UInt64}
     (live : byteArrayRead (x.acct 0).data Rec.Oracle.stateOff.toNat = STATE_LIVE)
     (program : x.key 3 = (Key.field 0 Rec.Oracle.percProgOff).get x)
     (market : x.key 1 = (Key.field 0 Rec.Oracle.marketOff).get x)
+    (same : (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Oracle.dexOff).get x ∧
+      byteArrayReadU64 (x.acct 1).data Percolator.Rec.Market.marketIdOff.toNat = cfgWord x Rec.Oracle.marketIdOff)
     (active : byteArrayRead (x.acct 1).data Percolator.Rec.Market.statusOff.toNat = STATUS_ACTIVE)
     (expired : cfgWord x Rec.Oracle.expirySlotOff ≤ slot) :
     (settleStateQ (l := 2) slot).eval x = .ok (cfgWord x Rec.Oracle.expirySlotOff) := by
   unfold settleStateQ
   svm_query_ok [LeanSVM.Verify.DslIxSysvar.queryU16]
-  exact ⟨terminal, live, decide_eq_true program, decide_eq_true market, active, expired, rfl⟩
+  exact ⟨terminal, live, decide_eq_true program, decide_eq_true market, decide_eq_true same.1, same.2, active,
+    expired, rfl⟩
 
 theorem feed_eval {x : Inputs (Fin 4)} {kind : UInt8} (pinned : Pinned x kind) :
     (settleFeedQ (l := 2) kind).eval x = .ok (ageLimit x kind) := by
@@ -168,7 +171,8 @@ theorem customWorks : SettleWorks FEED_CUSTOM (FeedQuoted FEED_CUSTOM) := by
     (fun c => custom_bounded c.slot) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl) (fun c x q ok => ?_)
   obtain ⟨pinned, quote⟩ := ok.feed
   unfold settleCustomRead
-  refine Query.query_bind.mpr ⟨_, state_eval ok.terminal ok.live ok.program ok.market ok.marketActive ok.expired, ?_⟩
+  refine Query.query_bind.mpr ⟨_,
+    state_eval ok.terminal ok.live ok.program ok.market ok.sameMarket ok.marketActive ok.expired, ?_⟩
   refine Query.query_bind.mpr ⟨_, feed_eval pinned, ?_⟩
   refine Query.query_bind.mpr ⟨_, rfl, ?_⟩
   refine Query.query_bind.mpr ⟨_, quoted_eval quote, ?_⟩
@@ -180,7 +184,8 @@ theorem chainlinkWorks : SettleWorks FEED_CHAINLINK (FeedQuoted FEED_CHAINLINK) 
     (fun c => chainlink_bounded c.slot) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl) (fun c x q ok => ?_)
   obtain ⟨pinned, quote⟩ := ok.feed
   unfold settleChainlinkRead
-  refine Query.query_bind.mpr ⟨_, state_eval ok.terminal ok.live ok.program ok.market ok.marketActive ok.expired, ?_⟩
+  refine Query.query_bind.mpr ⟨_,
+    state_eval ok.terminal ok.live ok.program ok.market ok.sameMarket ok.marketActive ok.expired, ?_⟩
   refine Query.query_bind.mpr ⟨_, feed_eval pinned, ?_⟩
   refine Query.query_bind.mpr ⟨_, rfl, ?_⟩
   refine Query.query_bind.mpr ⟨_, quoted_eval quote, ?_⟩
@@ -192,7 +197,8 @@ theorem switchboardWorks : SettleWorks FEED_SWITCHBOARD (FeedQuoted FEED_SWITCHB
     (fun c => switchboard_bounded c.slot) (fun _ _ _ _ _ _ _ _ _ _ _ => rfl) (fun c x q ok => ?_)
   obtain ⟨pinned, quote⟩ := ok.feed
   unfold settleSwitchboardRead
-  refine Query.query_bind.mpr ⟨_, state_eval ok.terminal ok.live ok.program ok.market ok.marketActive ok.expired, ?_⟩
+  refine Query.query_bind.mpr ⟨_,
+    state_eval ok.terminal ok.live ok.program ok.market ok.sameMarket ok.marketActive ok.expired, ?_⟩
   refine Query.query_bind.mpr ⟨_, feed_eval pinned, ?_⟩
   refine Query.query_bind.mpr ⟨_, rfl, ?_⟩
   refine Query.query_bind.mpr ⟨_, quoted_eval quote, ?_⟩
@@ -207,7 +213,8 @@ theorem pythWorks : SettleWorks FEED_PYTH_V2 PythQuoted := by
     (fun c x q ok => ?_)
   obtain ⟨pinned, quote, posted, published⟩ := ok.feed
   unfold settlePythRead
-  refine Query.query_bind.mpr ⟨_, state_eval ok.terminal ok.live ok.program ok.market ok.marketActive ok.expired, ?_⟩
+  refine Query.query_bind.mpr ⟨_,
+    state_eval ok.terminal ok.live ok.program ok.market ok.sameMarket ok.marketActive ok.expired, ?_⟩
   refine Query.query_bind.mpr ⟨_, feed_eval pinned, ?_⟩
   refine Query.query_bind.mpr ⟨_, rfl, ?_⟩
   refine Query.query_bind.mpr ⟨_, rfl, ?_⟩

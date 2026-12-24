@@ -10,6 +10,9 @@ import Percolator.EwmaOracle
 in a terminal market, possibly a settle feed of its own. The market must already name the oracle's
 `authority` as its oracle authority: whoever creates a market picks the oracle's key first.
 
+The market is that one and no later one: the record keeps its address, its DEX and its number, and a crank refuses a
+market that differs in any of them, such as a new one made at the same address after this one is closed.
+
 `Crankable`, `Band`, `Ages`, `FeeBudget` and `Limits` say which choices are accepted for a market.
 
 Init reads nothing of a feed account but its lamports. A feed account in another format than the
@@ -118,7 +121,8 @@ def Init.record (d : Init) (bump : UInt8) (decay : UInt64) : Percolator.EwmaOrac
   let a := d.args
   { state := STATE_LIVE, pdaBump := bump, feedKind := a.feedKind, settleFeedKind := a.settleKind,
     flags := flagsOf d, mode := a.mode, ahBandBps := a.band, reserved := 0,
-    percProg := d.core.key, market := d.market.key, liveFeed := d.feed.key,
+    percProg := d.core.key, market := d.market.key, dex := d.market.before.dex, marketId := d.market.before.marketId,
+    liveFeed := d.feed.key,
     liveFeedOwner := d.feed.old.owner, liveFeedId := d.feedId, settleFeed := d.settle.key,
     settleFeedOwner := d.settle.old.owner, settleFeedId := d.settleFeedId,
     maxFeedAge := a.maxAge, maxConfBps := a.maxConf, markHorizonSlots := a.horizon,

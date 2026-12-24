@@ -64,7 +64,7 @@ theorem crank_words {a : ChainAcct} {slot mark live : UInt64} {st : UInt8}
         368 (u64ToLeBytes live)) 336 (u64ToLeBytes mark)) 352 (u64ToLeBytes slot) := by
     simp only [data, afterWrites, Writes.put, Writes.nil, Contract.words, Contract.apply, ↓reduceIte]
     rfl
-  have size' : a.data.size = 376 := size
+  have size' : a.data.size = 416 := size
   have word : byteArrayReadU64 data 0 = patchStateWord0 (byteArrayReadU64 a.data 0) st := by
     rw [shape, LeanSVM.Verify.HandlerCpiWriteback.byteArrayReadU64_patch_disjoint
         (by (try simp only [HandlerContract.patch_size]); omega) (by omega),
@@ -98,14 +98,14 @@ theorem crank_words {a : ChainAcct} {slot mark live : UInt64} {st : UInt8}
 /-! ### What the writes of a crank and a settlement leave -/
 
 /-- The bytes of an oracle that only Init writes. -/
-def Fixed (i : Nat) : Prop := i < 376 ∧ i ≠ 4 ∧ ¬ (336 ≤ i ∧ i < 360) ∧ i < 368
+def Fixed (i : Nat) : Prop := i < 416 ∧ i ≠ 4 ∧ ¬ (336 ≤ i ∧ i < 360) ∧ (i < 368 ∨ 376 ≤ i)
 
 theorem settings_congr {a b : ByteArray} (h : ∀ i, Fixed i → byteArrayRead a i = byteArrayRead b i) :
     settings a = settings b := by
-  have at_ : ∀ (o n : Nat), (o + n ≤ 4 ∨ (5 ≤ o ∧ o + n ≤ 336) ∨ (360 ≤ o ∧ o + n ≤ 368)) →
+  have at_ : ∀ (o n : Nat), (o + n ≤ 4 ∨ (5 ≤ o ∧ o + n ≤ 336) ∨ (360 ≤ o ∧ o + n ≤ 368) ∨ (376 ≤ o ∧ o + n ≤ 416)) →
       ∀ k < n, byteArrayRead a (o + k) = byteArrayRead b (o + k) :=
     fun o n span k hk => h _ (by unfold Fixed; omega)
-  have one : ∀ o : Nat, (o + 1 ≤ 4 ∨ (5 ≤ o ∧ o + 1 ≤ 336) ∨ (360 ≤ o ∧ o + 1 ≤ 368)) →
+  have one : ∀ o : Nat, (o + 1 ≤ 4 ∨ (5 ≤ o ∧ o + 1 ≤ 336) ∨ (360 ≤ o ∧ o + 1 ≤ 368) ∨ (376 ≤ o ∧ o + 1 ≤ 416)) →
       byteArrayRead a o = byteArrayRead b o := fun o span => at_ o 1 span 0 (by decide)
   dsimp only [settings, Percolator.EwmaOracle.Rec.Oracle.readBytes]
   congr 1 <;> first
@@ -115,7 +115,7 @@ theorem settings_congr {a b : ByteArray} (h : ∀ i, Fixed i → byteArrayRead a
     | (refine byteArrayReadU64_congr (at_ _ 8 ?_); decide)
     | (refine byteArrayReadPubkey_congr (at_ _ 32 ?_); decide)
 
-theorem settings_word {d : ByteArray} {off : Nat} {v : UInt64} (long : d.size = 376)
+theorem settings_word {d : ByteArray} {off : Nat} {v : UInt64} (long : d.size = 416)
     (changing : off = 336 ∨ off = 344 ∨ off = 352 ∨ off = 368) :
     settings (patch d off (u64ToLeBytes v)) = settings d := by
   refine settings_congr fun i fixed => ?_
@@ -129,7 +129,7 @@ theorem settings_word {d : ByteArray} {off : Nat} {v : UInt64} (long : d.size = 
     rfl
   · rfl
 
-theorem settings_state {d : ByteArray} {st : UInt8} (long : d.size = 376) :
+theorem settings_state {d : ByteArray} {st : UInt8} (long : d.size = 416) :
     settings (patch d 0 (u64ToLeBytes (patchStateWord0 (byteArrayReadU64 d 0) st))) = settings d := by
   refine settings_congr fun i fixed => ?_
   have same : patchStateWord0 (byteArrayReadU64 d 0) st = patchWordU8 (byteArrayReadU64 d 0) (UInt64.ofNat 4) st := by
@@ -152,7 +152,7 @@ theorem crank_settings {a : ChainAcct} {slot mark live : UInt64} {st : UInt8}
         368 (u64ToLeBytes live)) 336 (u64ToLeBytes mark)) 352 (u64ToLeBytes slot) := by
     simp only [afterWrites, Writes.put, Writes.nil, Contract.words, Contract.apply, ↓reduceIte]
     rfl
-  have size' : a.data.size = 376 := size
+  have size' : a.data.size = 416 := size
   rw [shape, settings_word (by simp only [HandlerContract.patch_size]; exact size') (by omega),
     settings_word (by simp only [HandlerContract.patch_size]; exact size') (by omega),
     settings_word (by simp only [HandlerContract.patch_size]; exact size') (by omega), settings_state size']
@@ -168,7 +168,7 @@ theorem settle_settings {a : ChainAcct} {price : UInt64} {st : UInt8} (size : a.
       344 (u64ToLeBytes price) := by
     simp only [data, afterWrites, Writes.put, Writes.nil, Contract.words, Contract.apply, ↓reduceIte]
     rfl
-  have size' : a.data.size = 376 := size
+  have size' : a.data.size = 416 := size
   have word : byteArrayReadU64 data 0 = patchStateWord0 (byteArrayReadU64 a.data 0) st := by
     rw [shape, LeanSVM.Verify.HandlerCpiWriteback.byteArrayReadU64_patch_disjoint
         (by (try simp only [HandlerContract.patch_size]); omega) (by omega),
@@ -204,7 +204,7 @@ theorem ours {c c' : Chain} {ms : List TxAccMeta} {sg : List Pubkey} {ix : ByteA
         (st = STATE_LIVE ∨ st = STATE_SETTLING) → Latched pid key price c' := by
       intro kind st quoted sentence is which
       obtain ⟨x, saw, rest⟩ := sentence c c' ms sg ix pid calls bounds ran one is
-      obtain ⟨_, _, _, _, state, _, _, _, _, mktMagic, q, o, made, _, computed, _, _, wrote⟩ := rest
+      obtain ⟨_, _, _, _, state, _, _, _, _, _, _, mktMagic, q, o, made, _, computed, _, _, wrote⟩ := rest
       unfold Audit.EwmaCrankProgram.written at wrote
       have notPassed : key ∉ [x.key 1] := by
         intro m
@@ -280,7 +280,7 @@ theorem ours_settings {c c' : Chain} {ms : List TxAccMeta} {sg : List Pubkey} {i
           byteArrayReadU32 data (0 : UInt64).toNat = MAGIC_EWMA_ORACLE ∧ settings data = settings a.data := by
       intro kind st quoted sentence is
       obtain ⟨x, saw, rest⟩ := sentence c c' ms sg ix pid calls bounds ran one is
-      obtain ⟨_, _, _, _, _, _, _, _, _, mktMagic, q, o, made, _, _, _, _, wrote⟩ := rest
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, mktMagic, q, o, made, _, _, _, _, wrote⟩ := rest
       unfold Audit.EwmaCrankProgram.written at wrote
       have notPassed : key ∉ [x.key 1] := by
         intro m

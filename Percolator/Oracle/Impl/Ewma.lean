@@ -238,6 +238,11 @@ variable {ι : Type} {l : Nat}
   Query.check ((← Query.byte 0 Rec.Oracle.stateOff) == st) EErr.terminated
   Query.check (← Query.same (.account 4) (.field 0 Rec.Oracle.percProgOff)) OErr.progMismatch
   Query.check (← Query.same (.account 1) (.field 0 Rec.Oracle.marketOff)) PErr.marketMismatch
+  -- the same market as at Init: an address can get a new market after the old one is closed, and another
+  -- DEX counts its own numbers
+  Query.check (← Query.same (.field 1 Percolator.Rec.Market.dexOff) (.field 0 Rec.Oracle.dexOff)) PErr.marketMismatch
+  Query.check ((← Query.word 1 Percolator.Rec.Market.marketIdOff) == (← Query.word 0 Rec.Oracle.marketIdOff))
+    PErr.marketMismatch
 
 /-- The live feed: the account and owner fixed at Init, in the format `kind`. -/
 @[inline] def liveFeedQ (kind : UInt8) : Query (Fin 5) l Unit := do
@@ -387,6 +392,11 @@ structure SettleView where
   Query.check ((← Query.byte 0 Rec.Oracle.stateOff) == STATE_LIVE) EErr.alreadySettling
   Query.check (← Query.same (.account 3) (.field 0 Rec.Oracle.percProgOff)) OErr.progMismatch
   Query.check (← Query.same (.account 1) (.field 0 Rec.Oracle.marketOff)) PErr.marketMismatch
+  -- the same market as at Init: an address can get a new market after the old one is closed, and another
+  -- DEX counts its own numbers
+  Query.check (← Query.same (.field 1 Percolator.Rec.Market.dexOff) (.field 0 Rec.Oracle.dexOff)) PErr.marketMismatch
+  Query.check ((← Query.word 1 Percolator.Rec.Market.marketIdOff) == (← Query.word 0 Rec.Oracle.marketIdOff))
+    PErr.marketMismatch
   Query.check ((← Query.byte 1 Percolator.Rec.Market.statusOff) == STATUS_ACTIVE) PErr.invalidStatus
   let expiry ← Query.word 0 Rec.Oracle.expirySlotOff
   Query.check (slot >= expiry) EErr.notExpired

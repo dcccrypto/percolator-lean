@@ -79,6 +79,9 @@ structure Allowed (quoted : Query.Inputs (Fin 4) → Handler.ClockNow → Quote 
   live     : byteArrayRead (x.acct 0).data Rec.Oracle.stateOff.toNat = STATE_LIVE
   program  : x.key 3 = (Key.field 0 Rec.Oracle.percProgOff).get x
   market   : x.key 1 = (Key.field 0 Rec.Oracle.marketOff).get x
+  /-- The market that the oracle was set up for: its DEX and its number, not only its address. -/
+  sameMarket : (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Oracle.dexOff).get x ∧
+    byteArrayReadU64 (x.acct 1).data Percolator.Rec.Market.marketIdOff.toNat = cfgWord x Rec.Oracle.marketIdOff
   marketOwner  : (x.acct 1).owner = x.key 3
   marketFunded : (x.acct 1).lamports ≠ 0
   marketSize   : UInt64.ofNat (x.acct 1).data.size = Percolator.Rec.Market.size

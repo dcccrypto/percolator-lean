@@ -173,7 +173,9 @@ def expected (x : Query.Inputs (Fin n)) (core mkt feed settle : Fin n) : Setup :
   { args := argsOf x.ix, mkt := mktOf (x.acct mkt).data,
     flags := (if nonZero (byteArrayReadPubkey x.ix 77) then FLAG_PIN_LIVE_FID else 0) |||
       (if nonZero (byteArrayReadPubkey x.ix 109) then FLAG_PIN_SETTLE_FID else 0),
-    core := x.key core, market := x.key mkt, liveFeed := x.key feed,
+    core := x.key core, market := x.key mkt,
+    dex := byteArrayReadPubkey (x.acct mkt).data Percolator.Rec.Market.dexOff.toNat,
+    marketId := byteArrayReadU64 (x.acct mkt).data Percolator.Rec.Market.marketIdOff.toNat, liveFeed := x.key feed,
     liveFeedOwner := (x.acct feed).owner, liveFeedId := byteArrayReadPubkey x.ix 77,
     settleFeed := x.key settle, settleFeedOwner := (x.acct settle).owner,
     settleFeedId := byteArrayReadPubkey x.ix 109 }
@@ -212,7 +214,7 @@ theorem setup_ok {x : Query.Inputs (Fin n)} {s : Setup}
     obtain ⟨_, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
   obtain ⟨_, h1, h⟩ := bind_inv h; have cPin := check_inv h1
   obtain ⟨_, h1, h⟩ := bind_inv h; have cSettlePin := check_inv h1
-  iterate 6
+  iterate 8
     obtain ⟨_, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
   cases Except.ok.inj h
   refine ⟨?_, rfl⟩
@@ -265,13 +267,13 @@ theorem setup_run {x : Query.Inputs (Fin n)} (c : Conds x auth core mkt feed set
   iterate 19 (apply bind_run; rfl)
   apply bind_run; exact check_run pin
   apply bind_run; exact check_run settlePin
-  iterate 6 (apply bind_run; rfl)
+  iterate 8 (apply bind_run; rfl)
   exact rfl
 
 theorem setup_bounded (x : Query.Inputs (Fin n)) (long : 141 ≤ x.ix.size)
     (size : UInt64.ofNat (x.acct mkt).data.size = Percolator.Rec.Market.size) :
     (setup auth core mkt feed settle).bounded x := by
-  unfold setup
+  unfold setup Percolator.Oracle.readDex
   repeat' first
     | exact trivial
     | apply And.intro
@@ -510,7 +512,9 @@ theorem expected_record (d : Init) (bump : UInt8) (decay : UInt64) {n : Nat}
     simp only [nonZero_iff]
   unfold newOracle Init.record
   simp only [flags, args, mkts]
-  simp only [expected, data, hcore, hmkt, hfeed, howner, side.1, side.2.1, Init.feedId, Init.settleFeedId]
+  simp only [expected, data, hcore, hmkt, hfeed, howner, side.1, side.2.1, Init.feedId, Init.settleFeedId, market,
+    before]
+  rfl
 
 /-- The two handlers, given what they checked. -/
 theorem allowed_of (d : Init) {n : Nat} (x : Query.Inputs (Fin n)) (auth core mkt feed settle : Fin n)

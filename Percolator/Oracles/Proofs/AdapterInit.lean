@@ -71,6 +71,8 @@ structure Checked {n : Nat} (x : Query.Inputs (Fin n)) (auth percProg mkt feed :
   percProg      : s.percProg = x.key percProg
   market        : s.market = x.key mkt
   feedAccount   : s.feedAccount = x.key feed
+  dex           : s.dex = byteArrayReadPubkey (x.acct mkt).data Percolator.Rec.Market.dexOff.toNat
+  marketId      : s.marketId = byteArrayReadU64 (x.acct mkt).data Percolator.Rec.Market.marketIdOff.toNat
   feedOwner     : s.feedOwner = (x.acct feed).owner
   feedAlive     : (x.acct feed).lamports ≠ 0
   named         : byteArrayReadPubkey (x.acct mkt).data Percolator.Rec.Market.oracleAuthOff.toNat = x.key auth
@@ -124,6 +126,8 @@ theorem setup_ok {auth percProg mkt feed : Fin n} {hasQuote : Bool} {quote : Que
   obtain ⟨k1, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
   obtain ⟨k2, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
   obtain ⟨k3, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
+  obtain ⟨dex, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
+  obtain ⟨number, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
   obtain ⟨k4, h1, h⟩ := bind_inv h; cases Except.ok.inj h1
   cases Except.ok.inj h
   refine ⟨q, hq, ?_, rfl, rfl, rfl⟩
@@ -131,7 +135,7 @@ theorem setup_ok {auth percProg mkt feed : Fin n} {hasQuote : Bool} {quote : Que
     gt_iff_lt] at cLen cLive cNamed cFt cLim cAvg cPyth cQuotePyth
   obtain ⟨⟨⟨age1, age2⟩, conf1⟩, fund1⟩ := cLim
   obtain ⟨⟨⟨hyb1, alpha1⟩, dev1⟩, avg⟩ := cAvg
-  refine { length := cLen, percProg := rfl, market := rfl, feedAccount := rfl,
+  refine { length := cLen, percProg := rfl, market := rfl, feedAccount := rfl, dex := rfl, marketId := rfl,
            feedOwner := rfl, feedAlive := cLive, named := cNamed, feedType := ⟨rfl, cFt⟩,
            quoteFeedType := ⟨rfl, ?_⟩, maxFeedAge := ⟨rfl, age1, age2⟩, maxConfBps := ⟨rfl, conf1⟩,
            fundingBps := ⟨rfl, fund1⟩, feedId := rfl, pinned := fun t => cPyth.resolve_left fun n => n t,
@@ -152,7 +156,7 @@ theorem setup_bounded {auth percProg mkt feed : Fin n} {hasQuote : Bool} {quote 
     (inside : ∀ x : Query.Inputs (Fin n), 109 ≤ x.ix.size → quote.bounded x) (x : Query.Inputs (Fin n))
     (long : 109 ≤ x.ix.size) (size : UInt64.ofNat (x.acct mkt).data.size = Percolator.Rec.Market.size) :
     (adapterSetup auth percProg mkt feed hasQuote quote).bounded x := by
-  unfold adapterSetup
+  unfold adapterSetup readDex
   repeat' first
     | exact trivial
     | exact inside x long
@@ -318,7 +322,8 @@ theorem record_eq (d : Init) (s : AdapterSetup) (bump : UInt8) (hasQuote : Bool)
       exact side
   unfold newAdapter Init.record
   simp only [flags, quoteFields.1, quoteFields.2.1, quoteFields.2.2, checked.percProg,
-    checked.market, checked.feedAccount, checked.feedOwner, checked.feedType.1, checked.quoteFeedType.1,
+    checked.market, checked.dex, checked.marketId, checked.feedAccount, checked.feedOwner, checked.feedType.1,
+    checked.quoteFeedType.1,
     checked.maxFeedAge.1, checked.maxConfBps.1, checked.fundingBps.1, checked.feedId, checked.alpha.1,
     checked.maxDev.1]
   rfl

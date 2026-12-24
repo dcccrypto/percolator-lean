@@ -9,6 +9,9 @@ import Percolator.Oracle.Impl.Adapter
 **The adapter's Init (op 0), as sentences.** It sets up one adapter for one market and its feeds.
 The market must already name the adapter's `authority` as its oracle authority: whoever creates a
 market picks the adapter's key first.
+
+The market is that one and no later one: the record keeps its address, its DEX and its number, and a crank refuses a
+market that differs in any of them, such as a new one made at the same address after this one is closed.
 -/
 
 set_option autoImplicit false
@@ -118,6 +121,7 @@ def Init.record (d : Init) (bump : UInt8) : Percolator.Oracle.Rec.Adapter :=
     quoteFeedId := if a.hasQuote = 1 then a.quoteFeedId else default,
     ewmaAlphaBps := a.alphaBps, average := 0, ewmaMaxDevBps := a.maxDevBps,
     movedAt := 0,
+    dex := d.market.before.dex, marketId := d.market.before.marketId,
     baseSeen := 0, baseLive := 0, baseId := 0, basePrice := 0, baseConf := 0, baseTime := 0,
     baseLookedAt := 0, quoteSeen := 0, quoteLive := 0, quoteId := 0, quotePrice := 0,
     quoteConf := 0, quoteTime := 0, quoteLookedAt := 0 }

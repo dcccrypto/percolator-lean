@@ -224,7 +224,7 @@ theorem one_instruction {c c' : Chain} {ms : List TxAccMeta} {sg : List Pubkey} 
   · refine .inl ((init_quiet bounds run).2 key a get ?_)
     rw [marked]
     decide
-  · obtain ⟨x, u, made, saw, _, _, _, _, _, _, _, _, mktMagic, _, _, _, wrote⟩ :=
+  · obtain ⟨x, u, made, saw, _, _, _, _, _, _, _, _, _, _, mktMagic, _, _, _, wrote⟩ :=
       AdapterCrankProgram.cranked c c' ms sg ix pid calls bounds run
     refine .inl (wrote.kept key a get (by simp) fun m => ?_)
     rw [List.mem_singleton] at m
@@ -243,14 +243,14 @@ theorem one_instruction {c c' : Chain} {ms : List TxAccMeta} {sg : List Pubkey} 
 /-! ### What the words of a record leave -/
 
 /-- The bytes of an adapter that only Init writes. -/
-def Fixed (i : Nat) : Prop := i < 296 ∨ (304 ≤ i ∧ i < 312)
+def Fixed (i : Nat) : Prop := i < 296 ∨ (304 ≤ i ∧ i < 312) ∨ (432 ≤ i ∧ i < 472)
 
 theorem settings_congr {a b : ByteArray} (h : ∀ i, Fixed i → byteArrayRead a i = byteArrayRead b i) :
     settings a = settings b := by
-  have at_ : ∀ (o n : Nat), (o + n ≤ 296 ∨ (304 ≤ o ∧ o + n ≤ 312)) →
+  have at_ : ∀ (o n : Nat), (o + n ≤ 296 ∨ (304 ≤ o ∧ o + n ≤ 312) ∨ (432 ≤ o ∧ o + n ≤ 472)) →
       ∀ k < n, byteArrayRead a (o + k) = byteArrayRead b (o + k) :=
     fun o n span k hk => h _ (by unfold Fixed; omega)
-  have one : ∀ o : Nat, (o + 1 ≤ 296 ∨ (304 ≤ o ∧ o + 1 ≤ 312)) →
+  have one : ∀ o : Nat, (o + 1 ≤ 296 ∨ (304 ≤ o ∧ o + 1 ≤ 312) ∨ (432 ≤ o ∧ o + 1 ≤ 472)) →
       byteArrayRead a o = byteArrayRead b o := fun o span => at_ o 1 span 0 (by decide)
   dsimp only [settings, Percolator.Oracle.Rec.Adapter.readBytes]
   congr 1 <;> first
@@ -260,7 +260,7 @@ theorem settings_congr {a b : ByteArray} (h : ∀ i, Fixed i → byteArrayRead a
     | (refine byteArrayReadU64_congr (at_ _ 8 ?_); decide)
     | (refine byteArrayReadPubkey_congr (at_ _ 32 ?_); decide)
 
-theorem settings_word {d : ByteArray} {off : Nat} {v : UInt64} (long : d.size = 432)
+theorem settings_word {d : ByteArray} {off : Nat} {v : UInt64} (long : d.size = 472)
     (changing : off = 296 ∨ (312 ≤ off ∧ off + 8 ≤ 432)) :
     settings (patch d off (u64ToLeBytes v)) = settings d := by
   refine settings_congr fun i fixed => ?_
@@ -281,10 +281,10 @@ theorem record_keeps {a : ChainAcct} {quote : Bool} {r : Reading} {slot : UInt64
     data.size = a.data.size ∧ byteArrayReadU32 data 0 = byteArrayReadU32 a.data 0 ∧
       settings data = settings a.data := by
   intro data
-  have size' : a.data.size = 432 := size
-  have word : ∀ (d : ByteArray) (off : Nat) (v : UInt64), d.size = 432 → 296 ≤ off → off + 8 ≤ 432 →
+  have size' : a.data.size = 472 := size
+  have word : ∀ (d : ByteArray) (off : Nat) (v : UInt64), d.size = 472 → 296 ≤ off → off + 8 ≤ 432 →
       off = 296 ∨ 312 ≤ off →
-      (patch d off (u64ToLeBytes v)).size = 432 ∧
+      (patch d off (u64ToLeBytes v)).size = 472 ∧
       byteArrayReadU32 (patch d off (u64ToLeBytes v)) 0 = byteArrayReadU32 d 0 ∧
       settings (patch d off (u64ToLeBytes v)) = settings d := by
     intro d off v long low high which
@@ -293,8 +293,8 @@ theorem record_keeps {a : ChainAcct} {quote : Bool} {r : Reading} {slot : UInt64
     rw [byteArrayReadU32_eq_u64_toUInt32, byteArrayReadU32_eq_u64_toUInt32 d,
       LeanSVM.Verify.HandlerCpiWriteback.byteArrayReadU64_patch_disjoint (by omega) (by omega)]
   have shape : ∀ (ws : Contract.Words) (db : AccountDb) (k : Pubkey),
-      (∀ w ∈ ws, w.1.toNat = 296 ∨ (312 ≤ w.1.toNat ∧ w.1.toNat + 8 ≤ 432)) → (db k).data.size = 432 →
-      (((Contract.words k ws).apply db k).data).size = 432 ∧
+      (∀ w ∈ ws, w.1.toNat = 296 ∨ (312 ≤ w.1.toNat ∧ w.1.toNat + 8 ≤ 432)) → (db k).data.size = 472 →
+      (((Contract.words k ws).apply db k).data).size = 472 ∧
       byteArrayReadU32 ((Contract.words k ws).apply db k).data 0 = byteArrayReadU32 (db k).data 0 ∧
       settings ((Contract.words k ws).apply db k).data = settings (db k).data := by
     intro ws db k all long
@@ -464,7 +464,7 @@ theorem quote_keeps_average {a : ChainAcct} {r : Reading} {slot : UInt64} (size 
         wordAt a.data Rec.Adapter.averageOff := by
   have keep : ∀ (v : UInt64) (ws : Contract.Words) (db : AccountDb) (k : Pubkey),
       (∀ w ∈ ws, (w.1.toNat = 296 ∧ w.2 = v) ∨ (312 ≤ w.1.toNat ∧ w.1.toNat + 8 ≤ 432)) →
-      (db k).data.size = 432 → byteArrayReadU64 (db k).data 296 = v →
+      (db k).data.size = 472 → byteArrayReadU64 (db k).data 296 = v →
       byteArrayReadU64 ((Contract.words k ws).apply db k).data 296 = v := by
     intro v ws db k all long is
     induction ws generalizing db with

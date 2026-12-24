@@ -37,6 +37,8 @@ structure Setup where
   flags           : UInt8
   core            : Pubkey
   market          : Pubkey
+  dex             : Pubkey
+  marketId        : UInt64
   liveFeed        : Pubkey
   liveFeedOwner   : Pubkey
   liveFeedId      : Pubkey
@@ -75,6 +77,7 @@ feed's account, the live feed itself when there is no other. -/
   let flags := (if nonZero feedId then FLAG_PIN_LIVE_FID else 0) |||
     (if nonZero settleId then FLAG_PIN_SETTLE_FID else 0)
   return { args, mkt := m, flags, core := ← readKey core, market := ← readKey mkt,
+           dex := ← readDex mkt, marketId := ← Percolator.Rec.Market.q.marketId mkt,
            liveFeed := ← readKey feed, liveFeedOwner := ← readOwner feed, liveFeedId := feedId,
            settleFeed := ← readKey settle, settleFeedOwner := ← readOwner settle,
            settleFeedId := settleId }
@@ -92,7 +95,7 @@ settled, cranked "now". -/
     minSettlePrice := s.args.minSettle, maxSettlePrice := s.args.maxSettle,
     settleMaxAge := s.args.settleAge, settleMaxConfBps := s.args.settleConf,
     ewmaPrice := s.mkt.mark, settledPrice := 0, lastCrankSlot := slot, decaySlots := decay,
-    lastLivePrice := s.mkt.mark }
+    lastLivePrice := s.mkt.mark, dex := s.dex, marketId := s.marketId }
 
 @[inline] def initHandler {n : Nat} (oracle core mkt : Fin n) (read : Query (Fin n) 141 Setup)
     (signer : PdaSigner (Fin n)) : LeanSVM.Verify.Handler 1 (Fin n) 141 Setup UInt64 where

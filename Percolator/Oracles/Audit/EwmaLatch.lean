@@ -44,7 +44,8 @@ def settings (data : ByteArray) : Percolator.EwmaOracle.Rec.Oracle :=
   { Percolator.EwmaOracle.Rec.Oracle.readBytes data with
     state := 0, ewmaPrice := 0, settledPrice := 0, lastCrankSlot := 0, lastLivePrice := 0 }
 
-/-- **An oracle stays, and its settings never change:** market, feeds, limits, band, mode, bump. -/
+/-- **An oracle stays, and its settings never change:** market (address, DEX and number), feeds, limits,
+band, mode, bump. -/
 def SettingsFixed : Prop :=
   ∀ (d : Deployment), d.entrypoint = dispatch →
   ∀ (c c' : Chain) (history : List TxEntry) (key : Pubkey),

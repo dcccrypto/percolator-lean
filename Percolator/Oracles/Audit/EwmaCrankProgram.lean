@@ -128,6 +128,8 @@ def Cranked (state : UInt8)
     byteArrayRead cfg Rec.Oracle.stateOff.toNat = state ∧
     x.key 4 = (Key.field 0 Rec.Oracle.percProgOff).get x ∧
     x.key 1 = (Key.field 0 Rec.Oracle.marketOff).get x ∧
+    (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Oracle.dexOff).get x ∧
+    byteArrayReadU64 mkt Percolator.Rec.Market.marketIdOff.toNat = byteArrayReadU64 cfg Rec.Oracle.marketIdOff.toNat ∧
     (x.acct 1).owner = x.key 4 ∧ UInt64.ofNat mkt.size = Percolator.Rec.Market.size ∧
     byteArrayReadU32 mkt (0 : UInt64).toNat = MAGIC_MARKET ∧
     ∃ (q : Quote) (o : CrankOut) (made : CpiCall),
@@ -196,6 +198,10 @@ structure Crankable (state : UInt8)
   inState   : byteArrayRead (x.acct 0).data Rec.Oracle.stateOff.toNat = state
   core      : x.key 4 = (Key.field 0 Rec.Oracle.percProgOff).get x
   named     : x.key 1 = (Key.field 0 Rec.Oracle.marketOff).get x
+  /-- The market that the oracle was set up for: its DEX and its number, not only its address. -/
+  sameMarket : (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Oracle.dexOff).get x ∧
+                byteArrayReadU64 (x.acct 1).data Percolator.Rec.Market.marketIdOff.toNat =
+                  byteArrayReadU64 (x.acct 0).data Rec.Oracle.marketIdOff.toNat
   market    : (x.acct 1).owner = x.key 4 ∧ (x.acct 1).data.size = Percolator.Rec.Market.size.toNat ∧
                 byteArrayReadU32 (x.acct 1).data (0 : UInt64).toNat = MAGIC_MARKET
   held      : (x.acct 1).lamports ≠ 0

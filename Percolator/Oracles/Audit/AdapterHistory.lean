@@ -80,8 +80,8 @@ def settings (data : ByteArray) : Percolator.Oracle.Rec.Adapter :=
     baseLookedAt := 0, quoteSeen := 0, quoteLive := 0, quoteId := 0, quotePrice := 0,
     quoteConf := 0, quoteTime := 0, quoteLookedAt := 0 }
 
-/-- **An adapter stays, and its settings never change:** market and its program, feeds, their owners
-and formats, limits, average weight and limit, funding, and the bump of its oracle authority. -/
+/-- **An adapter stays, and its settings never change:** market (address, DEX and number) and its program,
+feeds, their owners and formats, limits, average weight and limit, funding, and the bump of its oracle authority. -/
 def SettingsFixed : Prop :=
   ∀ (d : Deployment), d.entrypoint = Percolator.Oracle.Adapter.dispatch →
   ∀ (c c' : Chain) (history : List TxEntry) (key : Pubkey),

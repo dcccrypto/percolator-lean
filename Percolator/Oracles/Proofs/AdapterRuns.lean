@@ -34,6 +34,7 @@ abbrev market : Pubkey := ⟨30, 31, 32, 33⟩
 abbrev feed : Pubkey := ⟨40, 41, 42, 43⟩
 abbrev quoteFeed : Pubkey := ⟨44, 45, 46, 47⟩
 abbrev source : Pubkey := ⟨50, 51, 52, 53⟩
+abbrev dex : Pubkey := ⟨70, 71, 72, 73⟩
 /-- `["orac", adapter]` of this program. -/
 def authority : Pubkey := byteArrayReadPubkey ⟨⟨[6, 161, 79, 251, 31, 51, 39, 188, 220, 4, 227, 249, 153, 48, 173,
   54, 25, 16, 111, 42, 238, 195, 180, 57, 242, 120, 1, 93, 130, 244, 250, 203]⟩⟩ 0
@@ -48,7 +49,7 @@ def u64 (v : UInt64) : List UInt8 := u64ToLeBytes v
 def key (k : Pubkey) : List UInt8 := pubkeyToBytes k
 
 def marketAccount : ChainAcct :=
-  ⟨market, core, 1_000_000, bytes 424 [(0, u32ToLeBytes MAGIC_MARKET), (48, key authority),
+  ⟨market, core, 1_000_000, bytes 424 [(0, u32ToLeBytes MAGIC_MARKET), (8, u64 7), (16, key dex), (48, key authority),
     (Percolator.Rec.Market.maxStalenessOff.toNat, u64 1000), (Percolator.Rec.Market.maxMoveBpsOff.toNat, u64 100)],
     false⟩
 
@@ -74,7 +75,8 @@ def feedAccount (k : Pubkey) (data : ByteArray) : ChainAcct := ⟨k, source, 1_0
 
 /-- The setup words of an adapter for `feed` in `format`, and no publication yet. -/
 def setup (format flags : UInt8) (extra : List (Nat × List UInt8)) : ByteArray :=
-  bytes 432 ([(0, u32ToLeBytes Percolator.Oracle.Rec.Adapter.marker), (4, [bump]), (5, [format]), (7, [flags]),
+  bytes 472 ([(432, key dex), (464, u64 7), (0, u32ToLeBytes Percolator.Oracle.Rec.Adapter.marker), (4, [bump]), (5,
+    [format]), (7, [flags]),
     (8, key core), (40, key market), (72, key feed), (104, u64 50), (112, u64 100), (128, key source),
     (160, key pythId)] ++ extra)
 
@@ -88,7 +90,7 @@ def initData (hasQuote : UInt8) : ByteArray :=
   ⟨⟨[0, hasQuote, FEED_CUSTOM, if hasQuote = 1 then FEED_CUSTOM else 0] ++ u64 50 ++ u64 100 ++ u64 0 ++
     List.replicate 64 0 ++ [0] ++ u64 0 ++ u64 0⟩⟩
 
-def fresh : ByteArray := bytes 432 []
+def fresh : ByteArray := bytes 472 []
 
 def initChain : Chain :=
   chain [adapterAccount fresh, ⟨authority, systemProgId, 0, ⟨⟨[]⟩⟩, false⟩, ⟨core, systemProgId, 1, ⟨⟨[]⟩⟩, true⟩,

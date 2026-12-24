@@ -98,7 +98,8 @@ theorem crank_allowed (rest : List Query.TrailEntry) : Crankable { crankSeen wit
       change tryFindPda _ _ = some _
       decide +kernel
     all_goals decide +kernel
-  exact ⟨all.funded, all.adapter, all.core, all.named, all.market, all.held, all.writable, all.authority, all.decided⟩
+  exact ⟨all.funded, all.adapter, all.core, all.named, all.sameMarket, all.market, all.held, all.writable,
+    all.authority, all.decided⟩
 
 /-- The market's program takes every call and changes nothing. -/
 theorem core_kept : OnlyOwnData core fun mem _ => some mem := by

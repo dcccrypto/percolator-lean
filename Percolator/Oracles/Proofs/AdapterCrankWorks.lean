@@ -47,7 +47,7 @@ theorem read_ok {x : Query.Inputs (Fin 4)} {now : Now} {u : Update} (ok : Cranka
   unfold crankStateRead sideQ
   simp only [Query.query_bind, Query.query_pure, Query.check_ok, Query.same, Query.byte, Query.word,
     Query.key_account, Query.key_field, Except.ok.injEq, exists_eq_left', exists_and_left, decide_eq_true_eq]
-  exact ⟨ok.core, ok.named, _, default, default, rfl⟩
+  exact ⟨ok.core, ok.named, ok.sameMarket.1, beq_iff_eq.mpr ok.sameMarket.2, _, default, default, default, default, rfl⟩
 
 /-- What was read gives the decision on the account bytes, and the stored bump. -/
 theorem read_plan {x : Query.Inputs (Fin 4)} {s : CrankState} (now : Now)
@@ -56,7 +56,7 @@ theorem read_plan {x : Query.Inputs (Fin 4)} {s : CrankState} (now : Now)
       s.bump = byteArrayRead (x.acct 0).data Rec.Adapter.pdaBumpOff.toNat := by
   unfold crankStateRead sideQ at done
   svm_query_ok [Nat.add_zero] at done
-  obtain ⟨_, _, rfl⟩ := done
+  obtain ⟨_, _, _, _, rfl⟩ := done
   exact ⟨rfl, rfl⟩
 
 /-- `Crankable` reads the keys, the accounts, the writable flags and the program only. -/
@@ -67,7 +67,8 @@ theorem Crankable.same {x y : Query.Inputs (Fin 4)} {now : Now} {u : Update} (ok
   obtain ⟨key', acct', writable', signer', ix', program', rest'⟩ := y
   dsimp only at keys accts flags pid
   subst keys accts flags pid
-  exact ⟨ok.funded, ok.adapter, ok.core, ok.named, ok.market, ok.held, ok.writable, ok.authority, ok.decided⟩
+  exact ⟨ok.funded, ok.adapter, ok.core, ok.named, ok.sameMarket, ok.market, ok.held, ok.writable, ok.authority,
+    ok.decided⟩
 
 theorem works : Works := by
   intro d at_ cpi linked returns policy unlinked c ms sg ix signed bounds op long count unique x₀ u saw₀ ok₀ accepts₀

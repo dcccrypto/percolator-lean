@@ -35,7 +35,7 @@ fn matchers() {
     w.needs_sol(&book, program, crate::amm::BOOK_SIZE, init, &[&owner]);
 }
 
-const ADAPTER_SIZE: usize = 432;
+const ADAPTER_SIZE: usize = 472;
 const FEED_ID: [u8; 32] = [0x28; 32];
 
 /// A Pyth price of 100 in this slot.

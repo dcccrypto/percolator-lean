@@ -48,9 +48,9 @@ def callData (u : Update) : List UInt8 :=
   (IxBytes.u8 IxOp.updateOracle
     (IxBytes.u64 u.mark (IxBytes.u8 u.fundSign (IxBytes.u64 u.fund IxBytes.nil)))).toBytes
 
-/-- **What one accepted crank did:** the accounts were this adapter, the market it names and that
-market's program; the price is `decision` of the two accounts; exactly one `UpdateOracle` call
-was made with it, to that program, with the market writable and account 2 marked as signer; no
+/-- **What one accepted crank did:** the accounts were this adapter, the market it was set up for
+(address, DEX and number) and that market's program; the price is `decision` of the two accounts; exactly one
+`UpdateOracle` call was made with it, to that program, with the market writable and account 2 marked as signer; no
 account outside the call changed. Who can sign as account 2 is `SignsOnlyAsItself`. -/
 def Cranked : Prop :=
   ∀ (c c' : Chain) (ms : List TxAccMeta) (sg : List Pubkey) (ix : ByteArray) (pid : Pubkey)
@@ -59,6 +59,8 @@ def Cranked : Prop :=
       Saw x c ms sg ix pid ∧ (x.acct 0).owner = pid ∧ UInt64.ofNat (x.acct 0).data.size = Rec.Adapter.size ∧
       byteArrayReadU32 (x.acct 0).data (0 : UInt64).toNat = MAGIC_ADAPTER ∧
       x.key 3 = (Key.field 0 Rec.Adapter.percProgOff).get x ∧ x.key 1 = (Key.field 0 Rec.Adapter.marketOff).get x ∧
+      (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Adapter.dexOff).get x ∧
+      wordAt (x.acct 1).data Percolator.Rec.Market.marketIdOff = wordAt (x.acct 0).data Rec.Adapter.marketIdOff ∧
       (x.acct 1).owner = x.key 3 ∧ x.writable 1 = true ∧
       UInt64.ofNat (x.acct 1).data.size = Percolator.Rec.Market.size ∧
           byteArrayReadU32 (x.acct 1).data (0 : UInt64).toNat = MAGIC_MARKET ∧
@@ -128,14 +130,18 @@ def Runs (feed : UInt8) (afterHours : Bool) : Prop :=
 hours. -/
 def Example : Prop := Runs FEED_CUSTOM false ∧ Runs FEED_PYTH_V2 false ∧ Runs FEED_CUSTOM true
 
-/-- What a crank asks, on the accounts as they are: the adapter, the market it names and that market's program, with
-the adapter's signing address at account 2, and a price decision `u`. -/
+/-- What a crank asks, on the accounts as they are: the adapter, the market it was set up for and
+that market's program, with the adapter's signing address at account 2, and a price decision `u`. -/
 structure Crankable (x : Query.Inputs (Fin 4)) (now : Now) (u : Update) : Prop where
   funded     : (x.acct 0).lamports ≠ 0
   adapter    : (x.acct 0).owner = x.pid ∧ (x.acct 0).data.size = Rec.Adapter.size.toNat ∧
                  byteArrayReadU32 (x.acct 0).data (0 : UInt64).toNat = MAGIC_ADAPTER
   core       : x.key 3 = (Key.field 0 Rec.Adapter.percProgOff).get x
   named      : x.key 1 = (Key.field 0 Rec.Adapter.marketOff).get x
+  /-- The market that the adapter was set up for: its DEX and its number, not only its address. -/
+  sameMarket : (Key.field 1 Percolator.Rec.Market.dexOff).get x = (Key.field 0 Rec.Adapter.dexOff).get x ∧
+                wordAt (x.acct 1).data Percolator.Rec.Market.marketIdOff = wordAt (x.acct 0).data
+                Rec.Adapter.marketIdOff
   market     : (x.acct 1).owner = x.key 3 ∧ (x.acct 1).data.size = Percolator.Rec.Market.size.toNat ∧
                  byteArrayReadU32 (x.acct 1).data (0 : UInt64).toNat = MAGIC_MARKET
   held       : (x.acct 1).lamports ≠ 0

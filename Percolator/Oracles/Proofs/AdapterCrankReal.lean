@@ -30,7 +30,8 @@ def data : ByteArray := setup FEED_CUSTOM 0 (recorded 1 100 100 100)
 
 /-- A market of Core with no price yet and nobody in it. Its price key is the adapter's address. -/
 def coreMarket : ChainAcct :=
-  ⟨market, core, 1_000_000, bytes 424 [(0, u32ToLeBytes MAGIC_MARKET), (48, key authority),
+  ⟨market, core, 1_000_000, bytes 424 [(0, u32ToLeBytes MAGIC_MARKET), (8, u64 7),
+    (16, key AdapterRuns.dex), (48, key authority),
     (Percolator.Rec.Market.maxStalenessOff.toNat, u64 1000), (Percolator.Rec.Market.maxMoveBpsOff.toNat, u64 100),
     (304, u64 K_ZERO), (312, u64 K_ZERO)], false⟩
 
@@ -142,6 +143,11 @@ theorem realExample : RealExample := by
           change x.key 1 = byteArrayReadPubkey (x.acct 0).data Rec.Adapter.marketOff.toNat
           rw [adp, ← one]
           decide +kernel
+        sameMarket := by
+          change byteArrayReadPubkey (x.acct 1).data Percolator.Rec.Market.dexOff.toNat =
+              byteArrayReadPubkey (x.acct 0).data Rec.Adapter.dexOff.toNat ∧ _
+          rw [adp, mkt]
+          exact ⟨by decide +kernel, by decide +kernel⟩
         market := by
           rw [mkt, ← three]
           exact ⟨rfl, by decide +kernel, by decide +kernel⟩

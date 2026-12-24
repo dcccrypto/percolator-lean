@@ -115,6 +115,7 @@ theorem settles {c : Chain} {kind : UInt8} {quoted : Query.Inputs (Fin 4) → Ha
     unlinked_nil c ewoSettleMetas [] _ (fun _ listed => absurd listed List.not_mem_nil) fits rfl rfl (Nat.le_refl 2)
     (by decide) (by decide) fun x saw => ⟨q, (sees saw (rfl : _ = List.ofFn (seen c kind).key)).symm ▸ ?_⟩
   exact ⟨all.writable, all.owned, all.funded, all.size, all.magic, all.terminal, all.live, all.program, all.market,
+    all.sameMarket,
     all.marketOwner, all.marketFunded, all.marketSize, all.marketMagic, all.marketActive, all.expired, feed _,
     all.fresh, all.inRange, all.narrow, all.low, all.high⟩
 
