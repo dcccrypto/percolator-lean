@@ -248,11 +248,11 @@ fn limit_9_a_reduced_side_on_a_relay_market() {
     });
 }
 
-/// Raw basis and open interest of both sides, as a bankruptcy leaves them (state words injected): `rl` and `rs` paper units per 10 units of open interest.
-fn reduce(sc: &mut Scenario, fr: &FeedRelayStack, rl: u64, rs: u64) {
+/// Raw basis and open interest of both sides, as a bankruptcy leaves them (state words injected): `rl` and `rs` paper units on `oi` units of open interest.
+fn reduce(sc: &mut Scenario, fr: &FeedRelayStack, oi: u64, rl: u64, rs: u64) {
     let mkt = sc.w.mkt(fr.market);
     let mut a = sc.w.svm.get_account(&mkt).unwrap();
-    for (off, v) in [(MKT_OI_LONG, 10), (MKT_OI_SHORT, 10), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
+    for (off, v) in [(MKT_OI_LONG, oi), (MKT_OI_SHORT, oi), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
         a.data[off..off + 8].copy_from_slice(&(v * POS_SCALE).to_le_bytes());
     }
     sc.w.svm.set_account(mkt, a).unwrap();
@@ -290,31 +290,33 @@ fn quiet(sc: &mut Scenario, fr: &mut FeedRelayStack, slots: u64, rate: i64) -> (
 
 /// Limit 9, sides that do not divide evenly (council repros: the previous relay charged 1.6 times what is due in the first row). With a quiet source the payers pay what is due
 /// (at most what the carry holds apart) and the other side gets at least 15/16 of it: the relay waits while Core's rounding would keep more. 7,200 slots.
-/// (price, rate: below 0 the shorts pay, long and short paper units per 10 units of open interest, paid and received per 10 units, carry x 7,200,000).
+/// (price, rate: below 0 the shorts pay, open interest, long and short paper units, paid and received in K units times the open interest, carry x 7,200,000).
+/// On 7 units of open interest the last fraction does not divide evenly either: the carry gives up the whole fraction.
 #[test]
 fn limit_9_uneven_sides_pay_what_is_due() {
     run("relay-limit-9-uneven", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
         sc.w.auto_check = false;
-        for (price, rate, rl, rs, want) in [
-            (10_000u64, 100i64, 19u64, 10u64, (9_975i128, 9_450i128, 4_000_000u64)),
-            (10_000, -100, 10, 19, (9_975, 9_450, 4_000_000)),
-            (10_000, 300, 19, 10, (29_925, 28_350, 6_000_000)),
-            (30_000, 100, 19, 10, (29_925, 28_350, 6_000_000)),
-            (100_000, 100, 19, 10, (99_978, 98_040, 15_840_000)),
-            (1_000_000, 100, 19, 10, (999_989, 995_020, 7_920_000)),
-            (10_000, 100, 10, 11, (9_860, 9_570, 800_000)),
-            (10_000, -100, 11, 10, (9_860, 9_570, 800_000)),
-            (100_000, 300, 100, 190, (300_000, 285_000, 0)),
-            (100_000, 100, 100, 190, (99_600, 94_620, 8_000_000)),
-            (100_000, -100, 100, 190, (99_180, 95_700, 400_000)),
-            (1_000_000, 300, 1_000, 1_010, (3_000_000, 2_828_000, 0)),
-            (58_000_000, 300, 9_900, 9_990, (173_992_500, 168_381_450, 5_400_000_000)),
-            (58_000_000, 300, 10, 9_990, (173_995_830, 173_995_830, 3_002_400_000)),
+        for (price, rate, oi, rl, rs, want) in [
+            (10_000u64, 100i64, 10u64, 19u64, 10u64, (9_975i128, 9_450i128, 4_000_000u64)),
+            (10_000, -100, 10, 10, 19, (9_975, 9_450, 4_000_000)),
+            (10_000, 300, 10, 19, 10, (29_925, 28_350, 6_000_000)),
+            (30_000, 100, 10, 19, 10, (29_925, 28_350, 6_000_000)),
+            (100_000, 100, 10, 19, 10, (99_978, 98_040, 15_840_000)),
+            (1_000_000, 100, 10, 19, 10, (999_989, 995_020, 7_920_000)),
+            (10_000, 100, 10, 10, 11, (9_860, 9_570, 800_000)),
+            (10_000, -100, 10, 11, 10, (9_860, 9_570, 800_000)),
+            (100_000, 300, 10, 100, 190, (300_000, 285_000, 0)),
+            (100_000, 100, 10, 100, 190, (99_600, 94_620, 8_000_000)),
+            (100_000, -100, 10, 100, 190, (99_180, 95_700, 400_000)),
+            (1_000_000, 300, 10, 1_000, 1_010, (3_000_000, 2_828_000, 0)),
+            (58_000_000, 300, 10, 9_900, 9_990, (173_992_500, 168_381_450, 5_400_000_000)),
+            (58_000_000, 300, 10, 10, 9_990, (173_995_830, 173_995_830, 3_002_400_000)),
+            (10_000, 100, 7, 19, 7, (6_954, 6_832, 6_314_216)),
         ] {
-            let name = format!("${} rate {rate}, {rl}:{rs} on 10", price as f64 / 1e6);
+            let name = format!("${} rate {rate}, {rl}:{rs} on {oi}", price as f64 / 1e6);
             let mut fr = relay_with(sc, price, 100, 300, &name);
             set_rate(sc, &fr, rate);
-            reduce(sc, &fr, rl, rs);
+            reduce(sc, &fr, oi, rl, rs);
             let (pay, get, due, oi) = quiet(sc, &mut fr, 7_200, rate);
             let c = fr.cfg_state(&sc.w);
             println!("[relay-units] {name}: paid {pay}, received {get}, due {due}, landed {}, carry {} [{pay}, {get}, {}]", c.crank_count, c.fund_carry / DEN as u64, c.fund_carry);
@@ -322,6 +324,31 @@ fn limit_9_uneven_sides_pay_what_is_due() {
             sc.expect(&format!("{name}: paid + carry = due"), (pay + oi * (c.fund_carry as i128 / DEN) - due).abs() <= oi, format!("{pay} + {} of {due}", c.fund_carry as i128 / DEN));
             sc.expect(&format!("{name}: the other side gets at least 15/16"), get <= pay && get * 16 >= pay * 15, format!("{get} of {pay}"));
             sc.expect_eq(&format!("{name}: (paid, received, carry)"), (pay, get, c.fund_carry), want);
+        }
+    });
+}
+
+/// Open interest 0 with positions left on paper, as after a bankruptcy that took all of it: the relay keeps the price going and nobody is charged.
+#[test]
+fn a_wiped_out_market_keeps_its_price() {
+    run("relay-wiped-out", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        sc.w.auto_check = false;
+        for (rate, rl, rs) in [(100i64, 10u64, 0u64), (100, 0, 10), (100, 19, 10), (-100, 10, 0), (-100, 0, 10), (-100, 10, 19)] {
+            let name = format!("rate {rate}, {rl}:{rs} on 0");
+            let mut fr = relay_with(sc, 58_000_000, 100, 300, &name);
+            set_rate(sc, &fr, rate);
+            reduce(sc, &fr, 0, rl, rs);
+            let m = fr.market;
+            let k = |sc: &Scenario| [(rl, MKT_K_LONG), (rs, MKT_K_SHORT)].map(|(r, o)| if r > 0 { sc.w.mkt_u64(m, o) } else { 0 });
+            let before = k(sc);
+            for i in 1..=300u64 {
+                sc.w.warp(1);
+                fr.set_feed_price(&mut sc.w, 58_000_000 + 58_000 * i, 0);
+                fr.crank(&mut sc.w).unwrap();
+            }
+            println!("[relay-units] {name}: mark {} landed {}", fr.mark(&sc.w), fr.cfg_state(&sc.w).crank_count);
+            sc.expect(&format!("{name}: the mark follows"), fr.mark(&sc.w) >= 58_000_000 + 58_000 * 299, format!("{}", fr.mark(&sc.w)));
+            sc.expect_eq(&format!("{name}: no position gains or loses"), k(sc), before);
         }
     });
 }
@@ -369,7 +396,7 @@ fn a_rate_below_the_cap_can_still_lose() {
             let name = format!("${} rate {base}, {rl} on 10", price as f64 / 1e6);
             let mut fr = relay_with(sc, price, 100, 300, &name);
             set_rate(sc, &fr, base as i64);
-            reduce(sc, &fr, rl, 10);
+            reduce(sc, &fr, 10, rl, 10);
             let (m, k0) = (fr.market, sc.w.mkt_u64(fr.market, MKT_K_SHORT) as i64);
             for i in 1..=3_000u64 {
                 sc.w.warp(1);
