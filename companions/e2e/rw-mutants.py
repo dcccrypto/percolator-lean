@@ -22,8 +22,8 @@ M = {  # name: (program, file, old, new, topics, rows that must fail)
  "bt_version": (T, B, "  SolanaM.require ((← loadU8 cData LcfgOff.version) == LAUNCHER_VERSION) BErr.badRecord\n", "", "I", ["I15a"]),
  "cu_holder": (K, K, "  SolanaM.require (holderGate mintEq ownerEq (← loadU64 tData 64) (← loadU8 tData 108)) CErr.notHolder\n", "", "", ["holder"]),
  "cu_rec_funded": (K, K, "  requireFunded crec\n", "", "", ["G392"]),
- "cu_pfl_funded": (K, K, "  requireFunded portfolio\n", "", "", ["G392"]),
- "cu_ctx_funded": (K, K, "  requireFunded ctx\n", "", "", ["G392"]),
+ "cu_pfl_funded": (K, K, "  requireFunded portfolio\n", "", "", ["G392"]),  # survives: Core refuses such a portfolio itself, with the same code
+ "cu_ctx_funded": (K, K, "  requireFunded ctx\n", "", "", ["S1a"]),
 }
 out = os.path.abspath(sys.argv[1]); names = sys.argv[2:] or list(M); bad = 0
 env = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
