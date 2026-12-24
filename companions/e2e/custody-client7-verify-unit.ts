@@ -16,15 +16,15 @@ const has = (r: string[], s: string) => r.some((x) => x.includes(s));
 type Acct = { owner: PublicKey; data: Buffer } | null;
 
 function market(o: { status?: number; bps?: number; R?: bigint; I?: bigint; P?: bigint; F?: bigint; kLong?: bigint; kShort?: bigint; oracle?: PublicKey; ins?: PublicKey; buf?: PublicKey } = {}) {
-  const m = Buffer.alloc(464); m[4] = o.status ?? 0; m.writeUInt16LE(o.bps ?? 0, 6);
+  const m = Buffer.alloc(424); m[4] = o.status ?? 0; m.writeUInt16LE(o.bps ?? 0, 6);
   (o.oracle ?? K(40)).toBuffer().copy(m, 48);
-  m.writeBigUInt64LE(o.R ?? 0n, 176); m.writeBigUInt64LE(o.I ?? 0n, 184); m.writeBigUInt64LE(o.P ?? 0n, 192);
-  m.writeBigUInt64LE(o.kLong ?? 10n ** 12n, 256); m.writeBigUInt64LE(o.kShort ?? 10n ** 12n, 264); m.writeBigUInt64LE(o.F ?? 0n, 360);
-  if (o.ins) o.ins.toBuffer().copy(m, 368); if (o.buf) o.buf.toBuffer().copy(m, 408); return m;
+  m.writeBigUInt64LE(o.R ?? 0n, 360); m.writeBigUInt64LE(o.I ?? 0n, 368); m.writeBigUInt64LE(o.P ?? 0n, 376);
+  m.writeBigUInt64LE(o.kLong ?? 10n ** 12n, 304); m.writeBigUInt64LE(o.kShort ?? 10n ** 12n, 312); m.writeBigUInt64LE(o.F ?? 0n, 384);
+  if (o.ins) o.ins.toBuffer().copy(m, 112); if (o.buf) o.buf.toBuffer().copy(m, 144); return m;
 }
 function portfolio(o: { side?: number; rawBasis?: bigint; entryK?: bigint; posPnl?: bigint } = {}) {   // one leg in slot 0
-  const d = Buffer.alloc(976); DEX.toBuffer().copy(d, 24); PDA.toBuffer().copy(d, 56);
-  const l = 144; d[l] = 1; d[l + 1] = o.side ?? 1; MKT.toBuffer().copy(d, l + 16);
+  const d = Buffer.alloc(904); DEX.toBuffer().copy(d, 8); PDA.toBuffer().copy(d, 40);
+  const l = 136; d[l] = 1; d[l + 1] = o.side ?? 1; MKT.toBuffer().copy(d, l + 16);
   d.writeBigUInt64LE(o.rawBasis ?? 20_000_000n, l + 48); d.writeBigUInt64LE(o.entryK ?? 10n ** 12n, l + 56); d.writeBigUInt64LE(o.posPnl ?? 0n, l + 64); return d;
 }
 function world(o: { mk?: Buffer; pf?: Buffer } = {}) {
@@ -71,19 +71,19 @@ async function main() {
   row("VF2a.portfolio-missing-flagged", eq(r, ["portfolio is not owned by the record's Core"]), seq(r));
   w = world(); at(w, PFL)!.owner = OTHER; r = await vl(w);
   row("VF2b.portfolio-owned-by-other-flagged", eq(r, ["portfolio is not owned by the record's Core"]), seq(r));
-  w = world(); K(64).toBuffer().copy(pfls(w), 24); r = await vl(w);
+  w = world(); K(64).toBuffer().copy(pfls(w), 8); r = await vl(w);
   row("VF2c.portfolio-dex-differs-flagged", eq(r, ["portfolio Dex differs"]), seq(r));
-  w = world(); pfls(w)[23] = 1; r = await vl(w);
+  w = world(); pfls(w)[7] = 1; r = await vl(w);
   row("VF2d.byte-before-dex-field-is-not-part-of-the-dex", r.length === 0, seq(r));
-  w = world(); K(65).toBuffer().copy(pfls(w), 56); r = await vl(w);
+  w = world(); K(65).toBuffer().copy(pfls(w), 40); r = await vl(w);
   row("VF2e.portfolio-owner-not-custody-pda-flagged", eq(r, ["portfolio owner is not the custody PDA"]), seq(r));
-  for (const [id, off] of [["first", 112], ["middle", 130], ["last", 143]] as const) {
+  for (const [id, off] of [["first", 72], ["middle", 90], ["last", 103]] as const) {
     w = world(); pfls(w)[off] = 1; r = await vl(w);
     row(`VF2f.matcher-binding-byte-${id}-flagged`, eq(r, ["portfolio has a matcher binding (an LP matcher can trade it)"]), seq(r));
   }
-  w = world(); pfls(w)[111] = 1; r = await vl(w);
-  row("VF2g.byte-111-is-not-matcher-binding", r.length === 0, seq(r));
-  w = world(); pfls(w)[144 + 15] = 1; r = await vl(w);
+  w = world(); pfls(w)[104] = 1; r = await vl(w);
+  row("VF2g.byte-104-is-not-matcher-binding", r.length === 0, seq(r));
+  w = world(); pfls(w)[136 + 15] = 1; r = await vl(w);
   row("VF2h.byte-15-of-a-leg-is-not-the-market-key", r.length === 0, seq(r));
 
   // ---- VF3: snapshot
@@ -91,16 +91,16 @@ async function main() {
   w = world(); pfls(w)[900] = 1; r = await vl(w, { snapshot: snap });
   row("VF3a.changed-bytes-same-length-flagged", eq(r, ["portfolio bytes changed since the snapshot"]), seq(r));
   w = world(); at(w, PFL)!.data = Buffer.concat([portfolio(), Buffer.alloc(8)]); r = await vl(w, { snapshot: snap });
-  row("VF3b.longer-portfolio-flagged-not-thrown", eq(r, ["portfolio bytes changed since the snapshot"]), seq(r));
+  row("VF3b.longer-portfolio-flagged-not-thrown", eq(r, ["portfolio has 912 bytes, want 904"]), seq(r));
   w = world(); r = await vl(w, { snapshot: snap });
   row("VF3c.matching-snapshot-quiet", r.length === 0, seq(r));
   w = world(); at(w, PFL)!.data = Buffer.concat([portfolio(), Buffer.alloc(8)]); r = await vl(w);
-  row("VF3d.without-snapshot-length-not-checked", r.length === 0, seq(r));
+  row("VF3d.the-length-is-checked-without-a-snapshot-too", eq(r, ["portfolio has 912 bytes, want 904"]), seq(r));
 
   // ---- VF4: market account and authorities
   w = world(); w.delete(MKT.toBase58()); r = await vl(w);
   row("VF4a.market-missing-flagged", eq(r, [`leg 0: market ${MKT.toBase58()} missing`]), seq(r));
-  for (const len of [463, 465]) { w = world(); at(w, MKT)!.data = Buffer.alloc(len); r = await vl(w);
+  for (const len of [423, 425]) { w = world(); at(w, MKT)!.data = Buffer.alloc(len); r = await vl(w);
     row(`VF4b.market-${len}B-flagged-not-thrown`, eq(r, [`leg 0: market ${MKT.toBase58()} missing`]), seq(r)); }
   w = world({ mk: market({ oracle: OTHER }) }); r = await vl(w, { seller: SELLER });
   row("VF4c.seller-given-oracle-authority-is-someone-else-quiet", r.length === 0, seq(r));

@@ -125,9 +125,9 @@ async function main() {
   const cL: H6.SaleCommit = { ...commit, legs: [leg] };
   r = honest(cL, cL); row("SA9a.one-leg-honest-empty", r.length === 0, seq(r));
   r = chk(tx(buyer.publicKey, [pay(), withKeys(op7L(cL), 11)]), { commit: cL });
-  row("SA9b.leg-without-market-account-flagged-exact", r.some((x) => x === "custody Transfer has 11 accounts, want 12 (11 + one per committed leg)"), seq(r));
+  row("SA9b.leg-without-market-account-flagged-exact", r.some((x) => x === "custody Transfer has 11 accounts, want 13 (12 + one per committed leg)"), seq(r));
   r = chk(tx(buyer.publicKey, [pay(), op7x(commit, { markets: [M1] })]));
-  row("SA9c.extra-account-flagged-exact", r.some((x) => x === "custody Transfer has 12 accounts, want 11 (11 + one per committed leg)"), seq(r));
+  row("SA9c.extra-account-flagged-exact", r.some((x) => x === "custody Transfer has 13 accounts, want 12 (12 + one per committed leg)"), seq(r));
   r = chk(tx(buyer.publicKey, [pay(), op7x(commit, { rec: undefined })]));   // sanity: still honest
   row("SA9d.honest-no-count-flag", !has(r, "accounts, want"), seq(r));
   // k.length 11: the account checks run (>= 11, not > 11)
@@ -135,7 +135,7 @@ async function main() {
   row("SA10a.eleven-accounts-rec-checked", has(r, "another position record"), seq(r));
   // k.length 10: block skipped, no throw
   let r10: any; try { r10 = chk(tx(buyer.publicKey, [pay(), withKeys(op7x(), 10)])); } catch (e: any) { r10 = [`throws ${e.message}`]; }
-  row("SA10b.ten-accounts-flagged-no-throw", has(r10, "custody Transfer has 10 accounts, want 11") && !has(r10, "another position record") && !has(r10, "throws"), seq(r10));
+  row("SA10b.ten-accounts-flagged-no-throw", has(r10, "custody Transfer has 10 accounts, want 12") && !has(r10, "another position record") && !has(r10, "throws"), seq(r10));
   let r10b: any; try { r10b = chk(tx(buyer.publicKey, [pay(), withKeys(op7x(), 10)]), { rec: k().publicKey, destTok: k().publicKey }); } catch (e: any) { r10b = [`throws ${e.message}`]; }
   row("SA10c.ten-accounts-account-checks-skipped", has(r10b, "10 accounts") && !has(r10b, "another") && !has(r10b, "throws"), seq(r10b));
   // each account check on its own
@@ -176,9 +176,9 @@ async function main() {
 
   // ---- L417 expected signers from Op 7 account count
   let r1: any; try { r1 = chk(tx(seller.publicKey, [withKeys(op7x(), 1)]), { payment: undefined }); } catch (e: any) { r1 = [`throws ${e.message}`]; }
-  row("SA15a.one-account-op7-no-throw", !has(r1, "throws") && has(r1, "signer ") && has(r1, "1 accounts, want 11"), seq(r1));
+  row("SA15a.one-account-op7-no-throw", !has(r1, "throws") && has(r1, "signer ") && has(r1, "1 accounts, want 12"), seq(r1));
   r = chk(tx(seller.publicKey, [withKeys(op7x(), 2)]), { payment: undefined });
-  row("SA15b.two-accounts-holder-is-expected-signer", !has(r, "is not the holder, the buyer") && has(r, "2 accounts, want 11"), seq(r));
+  row("SA15b.two-accounts-holder-is-expected-signer", !has(r, "is not the holder, the buyer") && has(r, "2 accounts, want 12"), seq(r));
   r = chk(tx(buyer.publicKey, [pay(), op7x()]));
   row("SA15c.full-op7-holder-expected-signer", !has(r, "is not the holder, the buyer"), seq(r));
 

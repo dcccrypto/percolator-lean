@@ -11,7 +11,7 @@ import { C, balance, check, conn, data, fresh, lands, payer, refused, run, say, 
 import { BT, FR, LaunchWorld, PARAMS, Tranche, type Launch } from "./rw-launch.js";
 
 const E = BT.BERR, U = 1_000_000n, DEAD = 1_000n;
-const NO_LAMPORTS = "AccountNotRentExempt", NO_SIG = "MissingRequiredSignature", BAD_IX = "InvalidInstructionData", BAD_DATA = "InvalidAccountData", USED = "AccountAlreadyInitialized", OWNER = "IllegalOwner";
+const NO_LAMPORTS = "AccountNotRentExempt", NO_SIG = "MissingRequiredSignature", BAD_IX = "InvalidInstructionData", USED = "AccountAlreadyInitialized", OWNER = "IllegalOwner";
 const ALIAS = 109, BAD_STATUS = 101, CORE_OWNER = 111;
 let X: LaunchWorld, creator: Keypair, alice: Keypair, bob: Keypair, eve: Keypair;
 const topics = (process.env.TOPICS ?? "").split(",").filter(Boolean), on = (t: string) => topics.length === 0 || topics.includes(t);
@@ -250,6 +250,8 @@ async function money() {
 async function losses() {
   const l = await X.launch(creator); await X.activate(l); const t = await Tranche.make(X, l); await t.junior(40n * U); const ra = await t.senior(alice, 60n * U), rb = await t.senior(bob, 40n * U);
   const maker = await X.W.trader(100_000n * U); traderKeys.push(maker.pfl);
+  // another buyer who stays: a side whose last position is closed by the buffer takes no new contracts until the other side's dead legs are cleared
+  const base = await X.W.trader(100_000n * U); traderKeys.push(base.pfl); await X.crank(l); await X.trade(base, maker, l, 200n * U);
   const victim = async (money: bigint, qty: bigint) => { await X.crank(l); const v = await X.W.trader(money); traderKeys.push(v.pfl); await X.trade(v, maker, l, qty); return v; };
   let s = await t.state(); const s0 = s; const v1 = await victim(52n * U, 5n * U);
   // the junior is locked while a position is open, also with a notice
@@ -258,7 +260,7 @@ async function losses() {
   // Alice's ticket from before the loss
   await X.moveTo(l, 85n * U); await send([t.request(ra, alice, 10n * U)], [alice]); const rq = await t.rec(ra);
   const o1 = await X.liquidate(v1); check("L2.liquidation", o1.ok, `Core closes the broke position: ${say(o1)}`); s = await t.state(); const loss1 = s0.m.buffer - s.m.buffer; check("L2b.charge", loss1 > 5n * U && loss1 < 40n * U, `the buffer paid ${loss1}`);
-  await sync(t); s = await t.state(); eq("L3a.stakers-whole", s.c.sv, s0.c.sv, "the stakers' value after the loss"); eq("L3b.junior-pays", s0.c.jv - s.c.jv, s0.V - s.V, "the junior bears all of it"); near("L3c.size", s0.c.jv - s.c.jv, loss1, 2n, "the junior's loss");
+  await sync(t); s = await t.state(); eq("L3a.stakers-whole", s.c.sv, s0.c.sv, "the stakers' value after the loss"); eq("L3b.junior-pays", s0.c.jv - s.c.jv, s0.V - s.V, "the junior bears all of it"); near("L3c.size", s0.c.jv - s.c.jv, loss1, 200n, "the junior's loss (the module's 1000 dead shares bear their part)");
   await K.goTo(rq.unlock); const to = await dest(alice.publicKey); await lands("L4.exit-with-open-positions", [t.complete(ra, alice, to)], [alice], "a staker leaves while positions are open"); near("L4b.paid", await balance(to), 10n * U, 2n, "paid in full");
   { const d = await t.seniorParts(eve, 100n * U); await refused("L5.cushion-after-loss", d.ixs, d.signers, E.ratioBreached, "a deposit that the smaller junior does not cover"); }
   // the second loss is larger than the junior
@@ -287,7 +289,7 @@ async function final() {
   await lands("F2.wind-down", [C.startWindDown(X.core, { market: l.market.publicKey })], [], "anybody starts the wind-down"); { const d = await t.seniorParts(bob, U), o = await run(d.ixs, d.signers); check("F3.no-deposit", !o.ok && o.code === BAD_STATUS, `a deposit in a market that winds down: ${say(o)}`); }
   await K.goTo((await t.rec(ra)).unlock); const to = await dest(alice.publicKey); await lands("F4.exit-while-winding-down", [t.complete(ra, alice, to)], [alice], "CompleteExit in WINDDOWN"); near("F4b.paid", await balance(to), 10n * U, 2n, "paid");
   const jto = await dest(creator.publicKey); await refused("F5.still-needs-notice", [t.withdraw(jto, U)], [creator], E.noticeRequired, "the creator before the market is resolved");
-  await lands("F6.resolve", [C.resolveMarket(X.core, { market: l.market.publicKey })], [], "ResolveMarket"); s = await t.state(); eq("F6b.buffer-stays", s.m.buffer, s.V + (s.m.buffer - s.V), "Core leaves the buffer to the pool's key"); check("F6c.value", s.V >= s.c.sv + s.c.jv, `live value ${s.V}`);
+  const held = (await t.state()).m.buffer; await lands("F6.resolve", [C.resolveMarket(X.core, { market: l.market.publicKey })], [], "ResolveMarket"); s = await t.state(); eq("F6b.buffer-stays", s.m.buffer, held, "Core leaves the buffer to the pool's key"); check("F6c.value", s.V >= s.c.sv + s.c.jv, `live value ${s.V}`);
   await lands("F7.junior-free", [t.withdraw(jto, s.c.jv)], [creator], "the creator takes all of the junior without a notice"); near("F7b.paid", await balance(jto), s.c.jv, 2n, "paid"); await refused("F8.not-the-stakers-money", [t.withdraw(jto, U)], [creator], E.insufficient, "more than the junior");
   { const h = (await t.rec(ra)).shares, got = await exit(t, ra, alice, h); near("F9.last-staker", got, h, 3n, "Alice's rest"); } s = await t.state(); check("F10.dead-shares", s.c.seniorShares === DEAD, `shares ${s.c.seniorShares}, sv ${s.c.sv}`);
   if (s.c.sv + s.c.jv >= 2n) { const j2 = await dest(creator.publicKey); await lands("F11.rest-to-the-creator", [t.withdraw(j2, s.c.sv + s.c.jv - 1n)], [creator], "the dead shares' value goes to the creator"); }
@@ -298,11 +300,11 @@ async function final() {
 async function random() {
   let seed = Number(process.env.SEED ?? 20261224); const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) / 2 ** 24; }, pick = (n: number) => Math.floor(rnd() * n), big = (lo: bigint, hi: bigint) => lo + (BigInt(Math.floor(rnd() * 2 ** 40)) * (hi - lo)) / 2n ** 40n;
   const l = await X.launch(creator); await X.activate(l); const t = await Tranche.make(X, l, { seniorGainBps: 3333n, juniorMinBps: 1000n, exitDelay: 20n, exitWindow: 5n }); await t.junior(big(30n * U, 90n * U));
-  const who = [alice, bob, eve], n = Number(process.env.RANDOM ?? 60); let paidBad = 0, booksBad = 0, done = { deposit: 0, exit: 0, gain: 0, loss: 0, refused: 0 }; const notes: string[] = [];
+  const who = [alice, bob, eve], n = Number(process.env.RANDOM ?? 160); let paidBad = 0, booksBad = 0, done = { deposit: 0, exit: 0, gain: 0, loss: 0, refused: 0 }; const notes: string[] = [];
   for (let i = 0; i < n; i++) {
     const s = await t.state(), k = pick(10), st = await t.payout(), led = BT.settle(st.hasSenior, st.gBps, st.led, s.V);
     if (k < 4) {
-      const w = who[pick(3)], amount = big(1_000n, 60n * U), own = t.receipts.find((r) => r.owner === w), q = BT.mintQuote({ L: led, seniorShares: s.c.seniorShares, decimals: 6, cushion: { kept: BT.juniorKept(led.jv, s.c.jPending), minBps: s.c.juniorMinBps } }, amount), had = own ? (await t.rec(own.key)).shares : 0n;
+      const w = who[pick(3)], amount = pick(8) === 0 ? big(1_000n, 20_000n) : big(1_000n, 40n * U), own = t.receipts.find((r) => r.owner === w), q = BT.mintQuote({ L: led, seniorShares: s.c.seniorShares, decimals: 6, cushion: { kept: BT.juniorKept(led.jv, s.c.jPending), minBps: s.c.juniorMinBps } }, amount), had = own ? (await t.rec(own.key)).shares : 0n;
       const p = await t.seniorParts(w, amount, { receipt: own?.key }), o = await run(p.ixs, p.signers); if (o.ok && !own) t.receipts.push({ key: p.receipt, owner: w });
       if (o.ok) { done.deposit++; const got = (await t.rec(p.receipt)).shares - had, d = got > q.shares ? got - q.shares : q.shares - got; if (q.refusal !== null || d > 5n + q.shares / 1_000_000n) { paidBad++; notes.push(`#${i} deposit ${amount}: ${got} shares, quote ${q.shares} ${q.refusal}`); } }
       else { done.refused++; if (q.refusal === null) { paidBad++; notes.push(`#${i} deposit ${amount} refused ${say(o)}`); } }
@@ -316,18 +318,18 @@ async function random() {
   }
   /** a gain, or a loss written into the market (buffer to pool, so that the books still add up); then the sync must match the model */
   async function change() {
-    const gain = pick(2) === 0, s = await t.state(); if (gain) { done.gain++; await donate(l, big(1n, 20n * U)); }
-    else { done.loss++; const a = big(1n, s.m.buffer / 2n), b = await data(l.market.publicKey); b.writeBigUInt64LE(s.m.buffer - a, C.MktOff.buffer); b.writeBigUInt64LE(s.m.realizedPool + a, C.MktOff.realizedPool); await K.setAccount(l.market.publicKey, { data: b, owner: X.core }); }
+    const gain = pick(2) === 0, s = await t.state(); if (gain) { done.gain++; await donate(l, big(1n, pick(3) === 0 ? 30n * U : 6n * U)); }
+    else { done.loss++; const a = big(1n, s.m.buffer / (pick(6) === 0 ? 2n : 15n)), b = await data(l.market.publicKey); b.writeBigUInt64LE(s.m.buffer - a, C.MktOff.buffer); b.writeBigUInt64LE(s.m.realizedPool + a, C.MktOff.realizedPool); await K.setAccount(l.market.publicKey, { data: b, owner: X.core }); }
     const st = await t.payout(), V = (await t.state()).V, m = BT.settle(st.hasSenior, st.gBps, st.led, V); await sync(t); const c = (await t.state()).c;
     if (c.sv !== m.sv || c.jv !== m.jv || c.claim !== m.claim || c.jclaim !== m.jclaim) { booksBad++; notes.push(`sync sv ${c.sv}/${m.sv} jv ${c.jv}/${m.jv} claim ${c.claim}/${m.claim} jclaim ${c.jclaim}/${m.jclaim}`); }
   }
   check("R1.payouts", paidBad === 0, `${n} random calls (${JSON.stringify(done)}): every deposit and exit as the model says${paidBad ? `; ${paidBad} not: ${notes.slice(0, 6).join(" | ")}` : ""}`); check("R2.books", booksBad === 0, `every sync as the model says, shares add up${booksBad ? `; ${booksBad} not: ${notes.slice(0, 6).join(" | ")}` : ""}`);
-  check("R3.both-ways", done.exit > 3 && done.deposit > 3 && done.gain > 1 && done.loss > 1, "the run had deposits, exits, gains and losses"); await books("R4.books");
+  check("R3.both-ways", done.exit > 9 && done.deposit > 9 && done.gain > 9 && done.loss > 9, "the run had deposits, exits, gains and losses"); await books("R4.books");
 }
 
 async function main() {
   X = await LaunchWorld.make(); [creator, alice, bob, eve] = [await wallet(), await wallet(), await wallet(), await wallet()]; await K.fund(creator.publicKey, 20_000_000_000);
   await pins(); if (on("I")) await init(); if (on("M")) await money(); if (on("L")) await losses(); if (on("F")) await final(); if (on("R")) await random();
-  void PARAMS; void OWNER; void BAD_DATA; K.finish("btranche-rw-e2e");
+  K.finish("btranche-rw-e2e");
 }
 main().catch((e) => { console.error(e); process.exit(1); });

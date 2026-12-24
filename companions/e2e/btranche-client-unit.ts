@@ -97,7 +97,7 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
 { const q = stakerQuoteOf(cfgKey, view(), []);
   const sd = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n });
   const ms = sd.ix.data.readBigUInt64LE(9);
-  check("u16.minShares-from-live-quote", BT_VERSION === 7 && ms === (60_000_000n * 9950n) / 10_000n && ms > 0n && sd.minShares === ms && sd.mint.shares === 60_000_000n,
+  check("u16.minShares-from-live-quote", BT_VERSION === 8 && ms === (60_000_000n * 9950n) / 10_000n && ms > 0n && sd.minShares === ms && sd.mint.shares === 60_000_000n,
     `price 1.0, deposit 60: minShares word ${ms} (= 60 less 0.5%), quoted shares ${sd.mint.shares}`);
   const sd2 = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n, slippageBps: 100n });
   const sd3 = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n, minShares: 7n });
@@ -127,8 +127,8 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   // price 10 atoms/share (ss 1000.., sv = 10 ss): credit 99_999 -> 9_999 shares (rounding loss 9 atoms); at 1 bp of 99_999 = 9.99 atoms the loss 9 passes; credit 99_990 -> loss 0
   check("u20.client-guard-equals-spec", bad === 0 && flips > 0 && b(100_000n, 100_000n, 1_000_000n) === null && b(99_999n, 100_000n, 1_000_000n) === null && b(9_999n, 100_000n, 1_000_009n) === "price-guard" && b(10_009n, 100_000n, 1_000_009n) === "price-guard" && b(10_001n, 100_000n, 1_000_009n) === null && BERR.priceGuard === 1090,
     `${flips} refusing and ${bad} mismatching cases over the grid; error code ${BERR.priceGuard}`); }
-{ const q6 = stakerQuoteOf(cfgKey, view({ version: 6 }), ["cfg version 6 != 7"]);   // r14 (pre-review v7 LOW-3): the program does not read the version byte
-  check("u21.v6-cfg-text-exact", q6.disclosure.some((l) => l.includes("cfg is version 6, not 7: verifyTranche refuses it and the staker path does not run on it") && l.includes("The program does not read the version byte")) && !q6.disclosure.some((l) => l.includes("the program has no deposit price guard")) && thrown(() => stakerDeposit(env, q6, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1_000_000n })),
+{ const q6 = stakerQuoteOf(cfgKey, view({ version: 6 }), ["cfg version 6 != 8"]);   // r14 (pre-review v7 LOW-3): the program does not read the version byte
+  check("u21.v6-cfg-text-exact", q6.disclosure.some((l) => l.includes("cfg is version 6, not 8: verifyTranche refuses it and the staker path does not run on it") && l.includes("The program does not read the version byte")) && !q6.disclosure.some((l) => l.includes("the program has no deposit price guard")) && thrown(() => stakerDeposit(env, q6, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1_000_000n })),
     "a v6 cfg says that the program does not read the version byte (no claim about the program's guard) and fails closed on the verification problem"); }
 { // r14 (pre-review v7 LOW-1): the staker path never builds a deposit with minShares 0 on its own, also not against an open deficit
   const a = { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 50_000_000n };
@@ -217,8 +217,8 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("Your exit pays the smaller of two amounts, each rounded down to the atom, less the payout rounding stated below.") && all.includes("times the recorded senior value (sv) divided by the senior shares") && all.includes("times the recorded senior claim (claim) divided by the senior shares, after the settle of that request")
     && stakerQuoteOf(cfgKey, view({ sv: 60_000_000n, claim: 70_000_000n }), []).disclosure.join(" ").includes(`senior (stakers) value ${U(60_000_000n)}, recorded senior claim ${U(70_000_000n)}.`)
     && all.includes("a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom") && !all.includes("by up to one InsuranceModule share's value")
-    && all.includes("Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share (1077;") && all.includes("An amount of 0 is not one of those refusals") && all.includes("the ticket is early (1071) or expired (1080)")
-    && all.includes("Core refuses to close a market that has a nonzero buffer"),
+    && all.includes("Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share, or pays 0 after the payout rounding (1077;") && all.includes("An amount of 0 is not one of those refusals") && all.includes("the ticket is early (1071) or expired (1080)")
+    && all.includes("Core closes a market only when its buffer is 0 (then anybody can close it)"),
     `buffer ${B}, pool shares ${T}, debit ${d}: burns ${ims}, pays ${paid}, short ${d - paid} > ${B}/${T} = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and that Core keeps a funded market open`); }
 
 // ---- the client's payout check (PR #29): an exit or a junior withdrawal that would pay 0 is not built. `G` counts what the client did on the states of the histories against the model's payout.
