@@ -111,7 +111,9 @@ case $STEP in
 check) checks any || die "check failed"; log "authority $AUTH balance $(lim 60 "$S" --config "$CFG" -u "$RPC_URL" balance "$AUTH")"; [ -z "$VID" ] || vaults status; [ -z "$MIG" ] || must_live "$VID" $(new_vault) || no_old_exit || die "$EXIT_RUNS"; need=$(rows | awk -F'\t' '{s+=$6+45; if ($6>$4) s+=$6-$4+10240; if ($1=="vault_migrator") s+=$4+$6+90} END {printf "%.2f", s*2575/1e9}'); log "SOL held by buffers and extensions while running: about $need (buffers come back at cutover)";;
 prepare) checks any || die "check failed"
   while IFS=$'\t' read -r name id os oz ns nz f; do
-    if { [ "$name" != percolator_vault ] || [ -z "$MIG" ]; } && [ ! -f "$WORK/old/$name.so" ]; then must_live "$id" "$os" "$oz" || die "$name: live program is not the planned old one"; head -c "$oz" "$WORK/tmp/$id.so" > "$WORK/old/$name.so"; fi
+    if { [ "$name" != percolator_vault ] || [ -z "$MIG" ]; } && { [ ! -f "$WORK/old/$name.so" ] || [ "$(sha "$WORK/old/$name.so")" != "$os" ]; }; then   # the way back: a file cut short is saved again
+      must_live "$id" "$os" "$oz" || die "$name: the old program is not saved (or the file is damaged) and the live one is not the planned old one"
+      head -c "$oz" "$WORK/tmp/$id.so" > "$WORK/old/$name.tmp" && [ "$(sha "$WORK/old/$name.tmp")" = "$os" ] && mv "$WORK/old/$name.tmp" "$WORK/old/$name.so" || die "$name: the old program could not be saved"; fi
     room "$name" "$id" "$nz"
   done < <(rows)
   while IFS=$'\t' read -r name id os oz ns nz f; do echo "$name|$f|$ns|$nz"; done < <(rows) > "$WORK/tmp/bufs"
@@ -123,14 +125,14 @@ prepare) checks any || die "check failed"
 cutover) [ "${SERVICES_STOPPED:-}" = yes ] || die "stop the keeper, pushers and bots first, then set SERVICES_STOPPED=yes"
   T0=$(date +%s); mv_=$(rows | awk -F'\t' '$1=="vault_migrator"{print $3" "$4}')
   # before anything is replaced: no exit running on the old vault program, and everything the vault step needs is there
-  if [ -n "$MIG" ] && must_live "$VID" $mv_; then no_old_exit || die "$EXIT_RUNS. Nothing was changed"; have percolator_vault $(new_vault); have rb-vault_migrator $mv_; fi
+  if [ -n "$MIG" ] && must_live "$VID" $mv_; then no_old_exit || die "$EXIT_RUNS. Nothing was changed"; have vault_migrator $(rows | awk -F'\t' '$1=="vault_migrator"{print $5" "$6}'); have percolator_vault $(new_vault); have rb-vault_migrator $mv_; fi
   need new
   while IFS=$'\t' read -r -u 9 name id os oz ns nz f; do
     if [ "$name" = vault_migrator ]; then if must_live "$id" $(new_vault); then log "vault already new"; continue; fi
       if must_live "$id" "$os" "$oz"; then have percolator_vault $(new_vault); have rb-vault_migrator "$os" "$oz"; fi; fi   # never put the migrator in without the ways forward and back
     if [ "$name" = percolator_vault ] && [ -n "$MIG" ] && ! must_live "$id" "$ns" "$nz"; then
       # the migrator is live, so no exit can start any more: this look is final
-      no_old_exit || { log "an AMM exit started just before the vault calls stopped: putting the old vault program back"; vaults shrink || die "the vaults are not all at 304 B; run cutover again"; all_vaults 304
+      no_old_exit || { vaults can-shrink; case $? in 0) false;; 3) log "that exit was armed on the new program, only the way forward keeps it: going on";; *) die "cannot check the vaults; run cutover again";; esac; } || { log "an AMM exit started just before the vault calls stopped: putting the old vault program back"; vaults shrink || die "the vaults are not all at 304 B; run cutover again"; all_vaults 304
         swap "percolator_vault (old)" "$id" $mv_ rb-vault_migrator "$os" "$oz"; die "the old vault program is live again, the programs before it in the plan are new. Go back: rollback-prepare, rollback. Then finish or cancel that exit and start again with prepare"; }
       vaults grow || die "the vaults are not all at 320 B yet; run cutover again"; all_vaults 320; fi
     swap "$name" "$id" "$ns" "$nz" "$name" "$os" "$oz"
@@ -143,10 +145,11 @@ rollback) [ "${SERVICES_STOPPED:-}" = yes ] || die "stop the services first, the
   IN_USE="a vault uses the new fields (an AMM exit was armed on the new program), the old program cannot hold them"
   need old; mv_=$(rows | awk -F'\t' '$1=="vault_migrator"{print $3" "$4}'); mg=$(rows | awk -F'\t' '$1=="vault_migrator"{print $5" "$6}'); stuck=
   if [ -n "$MIG" ]; then
-    if must_live "$VID" $mv_; then chain expect 304 > /dev/null 2>&1; case $? in 0) ;; 1) stuck=1; have rb-migrator $mg; have rb-vault_migrator $mv_;; *) die "vault sizes are not confirmed (304 B); run rollback again";; esac
+    if must_live "$VID" $mv_; then chain expect 304 > /dev/null 2>&1; case $? in 0) ;; 1) vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. If you went back with LEAVE_USED=yes, every later step needs it too. Nothing was changed";; *) die "cannot check the vaults; run rollback again";; esac
+        stuck=1; have rb-migrator $mg; have rb-vault_migrator $mv_; have fw-percolator_vault $(new_vault);; *) die "vault sizes are not confirmed (304 B); run rollback again";; esac
     elif is "$WORK/tmp/$VID.so" $mg; then have rb-vault_migrator $mv_
     else have rb-migrator $mg; have rb-vault_migrator $mv_; have fw-percolator_vault $(new_vault)
-      vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. Nothing was changed";; *) die "cannot check the vaults; run rollback again";; esac; fi; fi
+      vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. Nothing was changed. Go forward: prepare, then cutover";; *) die "cannot check the vaults; run rollback again";; esac; fi; fi
   while IFS=$'\t' read -r -u 9 name id os oz ns nz f; do
     # the old vault program over longer vaults (its calls fail there): the migrator goes in once more and shortens them
     [ "$name" = vault_migrator ] && [ -n "$stuck" ] && { log "the old vault program is live over 320 B vaults: putting the migrator back to shorten them"; swap "vault_migrator (repair)" "$id" "$ns" "$nz" rb-migrator "$os" "$oz"; }

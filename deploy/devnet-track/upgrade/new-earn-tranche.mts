@@ -1,7 +1,8 @@
 // new-earn-tranche.mts : after the cutover, make one Earn tranche that takes deposits: a vault without a withdraw delay and a tranche on it.
 // The tranches from before the upgrade sit on vaults with a delay; the new EarnTranche keeps their exits open and refuses deposits (1116).
 // Run: node new-earn-tranche.mjs (one file with everything in it; source new-earn-tranche.mts, made by bin/bundle-tranche.sh)     env: RPC_URL KEY MANIFEST (stack manifest) CLUSTER=devnet|local
-// Optional: DELAY (slots between launch and payout, 750 = 5 min), EXIT_WINDOW (slots in which owners collect, 750; at most DELAY: somebody who does not collect keeps the next batch waiting that long), LAUNCH_EVERY 750, LAUNCH_WINDOW 150, SENIOR_BPS 3000, JUNIOR_MIN_BPS 1000
+// Optional: DELAY (slots from a withdrawal request to the payout, 750 = 5 min), LAUNCH_EVERY 750 and LAUNCH_WINDOW 600 (deposits are taken in the first 600 slots of every 750, the rest is free for withdrawals), SENIOR_BPS 3000, JUNIOR_MIN_BPS 1000
+// EXIT_WINDOW 750 is only checked by the program (1 to DELAY): these tranches have no batches
 // Never on mainnet (genesis check). Plain HTTP. A failed run leaves at most some empty accounts; run it again.
 import fs from 'node:fs'; import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, type TransactionInstruction } from '@solana/web3.js';
 import { MINT_SIZE, TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, createInitializeAccount3Instruction, createInitializeMintInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
@@ -31,10 +32,11 @@ const cfg = Keypair.generate(), receipt = Keypair.generate(), s = Keypair.genera
 await send('share mints', [mk(s, MINT_SIZE, r, TOKEN_PROGRAM_ID), createInitializeMintInstruction(s.publicKey, 6, pda, null), mk(j, MINT_SIZE, r, TOKEN_PROGRAM_ID), createInitializeMintInstruction(j.publicKey, 6, pda, null), createAssociatedTokenAccountIdempotentInstruction(kp.publicKey, cash, pda, MINT)], [s, j]);
 await send('tranche', [mk(cfg, t.TRANCHE_CFG_SIZE, await rent(t.TRANCHE_CFG_SIZE), TP), mk(receipt, lib.PV_RECEIPT_SIZE, await rent(lib.PV_RECEIPT_SIZE), PV),
   t.initTranche(TP, { cfg: cfg.publicKey, percolator: P, dex: DEX, quoteMint: MINT, pvProgram: PV, pvVault: vault.publicKey, pvReceipt: receipt.publicKey, seniorMint: s.publicKey, juniorMint: j.publicKey, pda, pvPortfolio: pfl.publicKey, bump,
-    seniorTargetBps: n('SENIOR_BPS', 3000), juniorMinBps: n('JUNIOR_MIN_BPS', 1000), withdrawDelay: n('DELAY', 750), exitWindow: n('EXIT_WINDOW', 750), launchEvery: n('LAUNCH_EVERY', 750), launchWindow: n('LAUNCH_WINDOW', 150), cashTok: cash })], [cfg, receipt]);
+    seniorTargetBps: n('SENIOR_BPS', 3000), juniorMinBps: n('JUNIOR_MIN_BPS', 1000), withdrawDelay: n('DELAY', 750), exitWindow: n('EXIT_WINDOW', 750), launchEvery: n('LAUNCH_EVERY', 750), launchWindow: n('LAUNCH_WINDOW', 600), cashTok: cash })], [cfg, receipt]);
 const c = t.parseCfg((await acct(cfg.publicKey))!), v = lib.parsePvVault((await acct(vault.publicKey))!); if (v.withdrawDelaySlots !== 0n) throw new Error('the vault has a delay');
 console.log(JSON.stringify({ tranche: cfg.publicKey.toBase58(), vault: vault.publicKey.toBase58(), seniorMint: s.publicKey.toBase58(), juniorMint: j.publicKey.toBase58(), withdrawDelay: String(c.withdrawDelay ?? ''), exitWindow: String(c.exitWindow ?? '') }));
 // the first deposit into a vault receipt needs the receipt's own signature: make it here (a junior deposit), or no user could ever start
+for (;;) { const at = BigInt(await rpc('getSlot', [{ commitment: 'confirmed' }])) % c.launchEvery; if (at + 20n < c.launchWindow) break; console.log(`deposits open again in ${c.launchEvery - at} slots`); await new Promise((ok) => setTimeout(ok, 5000)); } // outside: 1100
 const usdc = getAssociatedTokenAddressSync(MINT, kp.publicKey), amount = n('SEED', 2_000_000), jt = getAssociatedTokenAddressSync(j.publicKey, kp.publicKey);
 await send('first deposit (junior)', [createAssociatedTokenAccountIdempotentInstruction(kp.publicKey, jt, kp.publicKey, j.publicKey), ...t.deposit(TP, { cfg: cfg.publicKey, user: kp.publicKey, userTok: usdc, shareMint: j.publicKey, userShareTok: jt, pvProgram: PV, pda, cls: t.Class.junior, amount,
   pvIx: lib.pvDeposit(PV, { dex: DEX, mint: MINT, vault: lib.deriveDexVault(P, DEX)[0] }, { vault: vault.publicKey, receipt: receipt.publicKey, owner: pda, vaultPortfolio: pfl.publicKey, percolatorProgram: P, openLegMarkets: [], sourceToken: usdc, amount, receiptSigner: true }) })], [receipt]);

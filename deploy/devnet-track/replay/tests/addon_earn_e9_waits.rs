@@ -72,19 +72,13 @@ fn addon_earn_e9a_worthless_ticket_closes() {
         sc.w.warp(1);
         let t = b.e.request_exit(&mut sc.w, &b.sam, CLASS_SENIOR, 1).unwrap();
         sc.w.warp(1);
-        b.e.to_launch_window(&mut sc.w, 1);
-        let r = b.e.launch(&mut sc.w); sc.expect_ok("launch", r);
-        b.e.to_unlock(&mut sc.w);
-        let _ = b.e.materialize(&mut sc.w, &t);
-        sc.expect("the ticket holds one vault share", b.e.ticket_state(&sc.w, &t.addr()).map(|k| k.pv_shares) == Some(1), "");
+        b.e.to_ripe(&mut sc.w, &t);
         let r = b.e.complete(&mut sc.w, &t, false, None);
         sc.expect("a stranger cannot close it: its value may come back", r.is_err(), format!("{:?}", r.as_ref().map(|_| ()).map_err(|f| f.code)));
         let w = sc.w.wallet_usdc(b.sam.u);
         let r = b.e.complete(&mut sc.w, &t, true, None);
         sc.expect_ok("its owner can", r);
         sc.expect("it pays 0 and is gone", sc.w.wallet_usdc(b.sam.u) == w && b.e.ticket_state(&sc.w, &t.addr()).is_none(), "");
-        let r = b.e.close_batch(&mut sc.w);
-        sc.expect_ok("and the batch closes at once", r);
         sc.expect("Core invariants clean", sc.w.invariant_violations().is_empty(), format!("{:?}", sc.w.invariant_violations()));
     });
 }
@@ -95,6 +89,7 @@ fn next_launch(sc: &mut Scenario, tiny: bool, window: u64) -> u64 {
     let mut e = EarnStack::deploy(&mut sc.w, p, 0, MarketParams::default());
     let (jane, sam, mal) = (e.holder(&mut sc.w, "jane", 1_000), e.holder(&mut sc.w, "sam", 1_000), e.holder(&mut sc.w, "mal", 1_000));
     e.deposit(&mut sc.w, &jane, CLASS_JUNIOR, 200_000_000, 0).unwrap(); e.deposit(&mut sc.w, &sam, CLASS_SENIOR, 100_000_000, 0).unwrap(); e.deposit(&mut sc.w, &mal, CLASS_SENIOR, 10, 0).unwrap();
+    e.set_delay(&mut sc.w, 6); // batches are for tranches on a vault with a delay
     sc.w.warp(1);
     let half = sc.w.tok_balance(&sam.s_tok) / 2;
     let t = e.request_exit(&mut sc.w, &sam, CLASS_SENIOR, half).unwrap();
@@ -130,10 +125,10 @@ fn full_book(sc: &mut Scenario, queue: bool) {
     sc.w.warp(1);
     let j = sc.w.tok_balance(&b.jane.j_tok); let j0 = sc.w.wallet_usdc(b.jane.u);
     let t = e.request_exit(&mut sc.w, &b.jane, CLASS_JUNIOR, j / 10 * 9).unwrap();
-    sc.w.warp(1); e.to_launch_window(&mut sc.w, 1); e.launch(&mut sc.w).unwrap_or_else(|f| panic!("launch {f}")); tick(sc, e, &a, p);
+    sc.w.warp(1); if queue { e.to_launch_window(&mut sc.w, 1); e.launch(&mut sc.w).unwrap_or_else(|f| panic!("launch {f}")); } tick(sc, e, &a, p);
     let r = take(sc, e, &a, mal, 0, true, 5_800_000, p); sc.expect("mal fills the market maker", r.is_ok(), format!("{r:?}"));
     let r = arm(sc, e, &a); sc.expect("stopping new trades works only with a queue", r.is_ok() == queue, format!("{r:?}"));
-    e.to_unlock(&mut sc.w); tick(sc, e, &a, p);
+    if queue { e.to_unlock(&mut sc.w); } else { e.to_ripe(&mut sc.w, &t); } tick(sc, e, &a, p);
     let r = done(sc, e, &a, &t, None); sc.expect("the whole exit is refused: the vault's 20 % margin line (510)", r == Err(Some(510)), format!("{r:?}"));
     let r = take(sc, e, &a, rita, 4, false, 5_800_000, p); sc.expect("rita takes the position down", r.is_ok(), format!("{r:?}"));
     let r = take(sc, e, &a, mal2, 0, true, 5_800_000, p); sc.expect("mal can fill it again only without a queue", r.is_ok() != queue, format!("{r:?}"));

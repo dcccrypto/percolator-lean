@@ -197,8 +197,16 @@ def cases():
         for i in range(8): c[f'turn-{st}-mix{i}'] = (led, {'single': ('TERM', 'KILL')[i % 2], **({'hang': .3, 'lag': .3, 'lagsec': 8} if i < 4 else MIX)}, 1, turn)
     # a buffer for the way back is missing: refused before anything is replaced
     c['nobuffer'] = ('B', {}, 0, [('rollback', 2, {'NOKEY': 'rb-oracle_amm_matcher'}), ('=new', 0, {}), ('verify', 0, {})])
+    # a buffer for the cutover is missing, the migrator's or a program's: refused before anything is replaced; prepare writes it again
+    for n in ('vault_migrator', 'percolator'): c['cut-no-' + n] = ('A', {}, 0, [('cutover', 2, {'NOKEY': n}), ('=old', 0, {}), ('verify-old', 0, {}), ('prepare', 0, {}), ('cutover', 0, {}), ('verify', 0, {})])
     # the old vault program over long vaults, however that came about: the documented steps repair it
     c['repair'] = ('F', {}, 0, [('=old', 0, {}), ('rollback', 0, {}), ('verify-old', 0, {}), ('=old', 0, {})])
+    # a rollback is stopped with the migrator live, and one of our vaults has an exit of the NEW program that nobody saw before: only forward is left, and cutover gets there
+    c['cut-new-exit'] = ('C', {'mask': 'tx'}, 0, [('rollback', 'cut', {'STOPMIG': '1'}), ('=mig', 0, {}), ('cutover', 2, {'UNMASK': '1'}), ('prepare', 0, {}), ('cutover', 0, {}), ('verify', 0, {}), ('=new', 0, {})])
+    # back with LEAVE_USED=yes, then a step without it: refused, nothing is replaced (the repair of a stuck chain must not start here)
+    c['stranger-forgot'] = ('S', {}, 0, [('rollback', 0, Y), ('verify-old', 2, {}), ('rollback-prepare', 0, {}), ('rollback', 2, {}), ('=old', 0, {}), ('verify-old', 0, Y)])
+    # a saved old program is cut short (a kill or a full disk): prepare saves it again, so there is a way back
+    c['old-elf-cut'] = ('A', {}, 0, [('prepare', 0, {'CUT': 'percolator'}), ('cutover', 0, {}), ('verify', 0, {}), *back])
     return c
 def run(name, slot, scripts, keep):
     led, f, kills, todo = cases()[name]; port = int(os.environ.get('PORT0', 22000)) + slot * 100; w = f"{R}/w{os.environ.get('RUN_TAG', '')}-{name}"; shutil.rmtree(w, ignore_errors=True); os.makedirs(w); t0 = time.time()
@@ -212,8 +220,15 @@ def run(name, slot, scripts, keep):
                 if k != s[1:]: why.append(f'{k} program live, wanted {s[1:]}')
                 continue
             if env.get('NOKEY'): os.remove(f"{w}/work/keys/{env['NOKEY']}.json")
+            if env.get('CUT'): os.truncate(f"{w}/work/old/{env['CUT']}.so", 50000)
+            if env.get('UNMASK'): px.mask = None; px.f['late'] = 0
+            if env.get('STOPMIG'):
+                def watch():
+                    while live(port)[0] != 'mig': time.sleep(.1)
+                    os.killpg(px.pg, signal.SIGKILL)
+                threading.Thread(target=watch, daemon=True).start()
             for t in range(kills + 8):
-                tries += 1; px.kill_at = px.n + rng.randint(3, 160 if want == 'cut' else 70) if kills and t < kills and (want == 'cut' or not f.get('single')) else None; rc, last = step(s, port + 50, w + '/work', scripts, env, pg, w + '/out.txt')
+                tries += 1; px.kill_at = px.n + rng.randint(3, 160 if want == 'cut' else 70) if kills and t < kills and (want == 'cut' or want == 'again' and not f.get('single')) else None; rc, last = step(s, port + 50, w + '/work', scripts, env, pg, w + '/out.txt')
                 if want != 'again' or rc == 0: break
                 if env.get('PREP') and ('prepare' in last or 'is there' in last): step(env['PREP'], port + 50, w + '/work', scripts, {}, pg, w + '/out.txt')
             if want == 'cut': continue

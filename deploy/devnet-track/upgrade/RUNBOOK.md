@@ -6,7 +6,7 @@ Do not start before "Ready when" is all true.
 ## Ready when
 - [ ] `plan.tsv` was made from the final certified ELFs, and RESULT.md lists the same hashes. The copy in git has no file paths and is for reading only. Make a runnable one with
       `python3 make-plan.py <stack manifest> <dir with today's devnet ELFs> <dir with the new ELFs> <vault_grow.so> plan.tsv`
-- [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it
+- [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it; its vaults are the ones in `vaults.txt`
 - [ ] proofs are green in CI for the track commit named in RESULT.md
 - [ ] the lite councils named in RESULT.md passed
 - [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to `fd0d63f3` (#587)
@@ -38,20 +38,20 @@ Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview (if the deplo
 
 Make an Earn tranche that takes deposits. The ones from before the upgrade are closed for deposits (error 1116); their holders can still get out:
 ```
-shasum -a 256 new-earn-tranche.mjs   # must be 5aabaf1799fab1df1ff316366d2b1eb8b472d1e3542900834d87b9579becdae8; made from the reviewed new-earn-tranche.mts by bin/bundle-tranche.sh
+shasum -a 256 new-earn-tranche.mjs   # must be 242547c9733bc97bbbbcff3457cde9ba319ab8fc36ce584296cf769cf1f74222; made from the reviewed new-earn-tranche.mts by bin/bundle-tranche.sh
 CLUSTER=devnet RPC_URL=http://127.0.0.1:8821/pusher MANIFEST=$M node new-earn-tranche.mjs   # needs KEY and 2 USDC of the devnet mint in its account
 ```
 Add the `vault` it prints as a new line to `vaults.txt`: the script then treats that vault as ours.
 
 Tell the follow job what devnet runs now:
 ```
-mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-final/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
+mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-v10/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
 ```
 
 ## Stop and go back
 A stopped step can be run again; it continues. You can also turn round at any point, from a cutover to a rollback or back. Stop a step with Ctrl-C or `kill <pid>`; what it leaves behind sends nothing more once the next step runs. It first finds out what became of the last transaction, which can take up to two minutes. To go back to the old programs:
 
-First look at the Earn tranches made after the upgrade. A batch of theirs that is launched but not paid out cannot be completed (1106) or cancelled (1108) on the old programs. Let it finish and its owners collect before the rollback. If that cannot wait, no money is lost, but each owner has to start again: wait for the unlock and the exit window, `CloseBatch`, `Materialize` each ticket, launch again, complete. Going forward to the new programs before the batch is closed also pays in full. Deposits and tickets that are not launched survive a rollback.
+The Earn tranches made after the upgrade have no batches. Their deposits and waiting tickets survive a rollback; on the old programs an owner can cancel a ticket and gets the shares back. (tested, both classes)
 ```
 ./upgrade.sh rollback-prepare
 SERVICES_STOPPED=yes ./upgrade.sh rollback
@@ -69,9 +69,11 @@ The script never uses an answer from before its own last transaction. When it ca
 | not everything this step needs is there. Nothing was changed | a buffer is missing | run the prepare step (`prepare`, or `rollback-prepare` for the way back), then the step again |
 | vault sizes are not confirmed | a vault has another length than this point needs | run the same step again. If it then asks for a buffer: its prepare step, then the step |
 | a vault uses the new fields, some are ours | an AMM exit was armed on the new vault program | go forward: `prepare`, then `cutover` |
-| a vault uses the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`, also for `verify-old`: their vault then does not work until the next upgrade |
+| a vault uses the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`. EVERY later step needs the same flag (`rollback-prepare`, `rollback`, `verify-old`): export it. Their vault then does not work until the next upgrade |
 | one of our vaults has an AMM exit running on the old program | the upgrade would forget it | finish or cancel that exit first |
 | the old vault program is live again, the programs before it in the plan are new | an exit was started just before vault calls stopped | `rollback-prepare`, `rollback`, finish or cancel that exit, start again with `prepare` |
+| that exit was armed on the new program ... going on | a stopped rollback had left the migrator live, and an exit was armed on the new vault program | nothing: this cutover goes forward and keeps that exit |
+| the old program is not saved (or the file is damaged) | a saved old ELF in `run-devnet/old` was cut short and the live program is already the new one | copy the file from the directory with today's devnet ELFs (its hash is `old_sha` in plan.tsv), then the prepare step again |
 | the live program is neither ... | somebody deployed another program | find out who, then make a new plan |
 | another step is running | two copies of the script | wait for the first one |
 
