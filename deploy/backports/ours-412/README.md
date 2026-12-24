@@ -1,6 +1,6 @@
 # Crank timing does not choose who pays funding (our fix for upstream issue #412)
 
-**Bug in the old set** (oracle_adapter `daac91ea` and every earlier one). Alice is long SOL and Bob is short, and by the market's funding rule Bob owes Alice. The adapter took the direction
+**Bug in the old set** (oracle_adapter `1ac67453` and every earlier one). Alice is long SOL and Bob is short, and by the market's funding rule Bob owes Alice. The adapter took the direction
 of each charge from the difference between the feed and the mark, and charged nothing when they were equal. Cranking is permissionless, so:
 - one extra crank just before a price change, at the unchanged price, resets the wait and Alice gets nothing for it;
 - whoever picks the moment of the crank picks the last tick, and the last tick chose who pays for the whole wait;
@@ -18,9 +18,9 @@ of each charge from the difference between the feed and the mark, and charged no
 
 | | old | bytes | new | bytes |
 |---|---|---|---|---|
-| oracle_adapter.so | daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba | 25448 | e1747e41eb47038323d704618815fba6d0cff9840a8629a384182b4be159b248 | 27544 |
+| oracle_adapter.so | 1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8 | 25632 | 3d0acdfbea0b1bf4a8f2da5174eced5e23540a73b822a7a6ef387208a705afd9 | 27728 |
 
-"Old" is the set of `../ours-405`. percolator `bad1b7b1` and feed_relay `0aff61bf` do not change. No account layout change. The adapter can be upgraded alone, before or after a crank.
+"Old" is the set of `../ours-392-core`. percolator `fd9db8c6` and feed_relay `0aff61bf` do not change. No account layout change. The adapter can be upgraded alone, before or after a crank.
 
 **What operators and users will notice**
 - A market whose fills are all at the mark, or that has no trading fee, pays no funding beyond the base rate. Before, it paid whenever the price moved.

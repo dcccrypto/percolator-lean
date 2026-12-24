@@ -1,5 +1,5 @@
 diff --git a/Percolator/OracleAdapter.lean b/Percolator/OracleAdapter.lean
-index 013a98289..8dcafee74 100644
+index 8477a4c9f..99b5694c0 100644
 --- a/Percolator/OracleAdapter.lean
 +++ b/Percolator/OracleAdapter.lean
 @@ -20,8 +20,8 @@
@@ -149,7 +149,7 @@ index 013a98289..8dcafee74 100644
    invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
    commitBasePublication aData newBaseId curSlot
 diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
-index 28a858467..51637cc5a 100644
+index d79277438..5b79e784d 100644
 --- a/svm-runner/src/boring_tests.rs
 +++ b/svm-runner/src/boring_tests.rs
 @@ -10617,11 +10617,11 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(

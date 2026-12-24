@@ -1,11 +1,11 @@
 # name	sha256	bytes	tier	source (what certified it); tier draft = not released, never required (scenarios that need it report BLOCKED when absent)
-# Core: percolator-lean release-src/core-406-1223 (Toly a653dcf + #236/#237 + our #406, #405, #412) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
-core_percolator	bad1b7b1a9904ba5e59d1a1d59c1cfe268e8d61d5afd3aa5209648d66179dffc	114136	certified	Core bp1223 TypedCertifiedIndex (a653dcf + #236/#237 + our #406, #405, #412)
-core_percolator_vault	593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066	63288	certified	Core a653dcf TypedCertifiedIndex (vault unchanged in the Core-only set)
-core_insurance_module	6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164	28056	certified	Core a653dcf TypedCertifiedIndex
-core_reward_module	90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097	38280	certified	Core a653dcf TypedCertifiedIndex
-core_oracle_adapter	e1747e41eb47038323d704618815fba6d0cff9840a8629a384182b4be159b248	27544	certified	Core bp1223 TypedCertifiedIndex (our #406, #405, #412)
-core_oracle_amm_matcher	763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc	35472	certified	Core a653dcf TypedCertifiedIndex
+# Core: percolator-lean fix412/rc (Toly a653dcf + #236/#237 + our #405, #406, #412, #389/#404, #392, #408) + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
+core_percolator	fd9db8c63d8214c68efbeb9ab075af6703a406ba996c17badff74a5b386b9516	114528	certified	Core bp1223 TypedCertifiedIndex (a653dcf + #236/#237 + our #405, #406, #412, #389/#404, #392, #408)
+core_percolator_vault	84040ad304aa09b585628d507ac0ec3d2c738322bc623a08c9c3c3589cf0fd00	63456	certified	Core bp1223 TypedCertifiedIndex (our #392)
+core_insurance_module	44cb24e7cdbf745e4bbe122c37ececf4c3fe41ad632b106c4b6af5bb799750b9	28112	certified	Core bp1223 TypedCertifiedIndex (our #392)
+core_reward_module	02d536f010946e5459e013f019c017ce9d6feeedc5c049d375aa5068fee8ddb2	38448	certified	Core bp1223 TypedCertifiedIndex (our #392, #408)
+core_oracle_adapter	3d0acdfbea0b1bf4a8f2da5174eced5e23540a73b822a7a6ef387208a705afd9	27728	certified	Core bp1223 TypedCertifiedIndex (our #405, #406, #412, #392)
+core_oracle_amm_matcher	406f95eeba75e8d5ec4a7a3119bb371cd283a510f203c31570a796db69e23ce6	35600	certified	Core bp1223 TypedCertifiedIndex (our #392)
 # Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
 launcher	c037740537d0181c89e12655018de20a57f59b0a48c380885c9c5911006255a5	76048	certified	READINESS C-LAUNCHER (PR #26)
 feed_relay	0aff61bffc5cc2e034bc1d3bbbbe9f6a96d1c5cb78ebf8ae927f70988c83cd37	53128	certified	READINESS C-FEEDRELAY (PR #27) + #406 funding unit, #405 half step
