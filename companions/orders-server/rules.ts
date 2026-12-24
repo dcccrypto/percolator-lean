@@ -2,7 +2,7 @@
  * The rules of a price server, without any network. Three servers hold one key each of the pinned pusher set; two of them must sign a fill
  * (RiskController op 14). An honest server
  *   1. gives an order ONE price: the first that the exchange (or the DEX) made after the order had arrived here. Never a second one, also not for another
- *      order with the same number;
+ *      order with the same number, unless it refused the first one and never signed it;
  *   2. gives nobody but the other servers that price before the fill is on its way;
  *   3. signs only a transaction that it has built itself from the order it holds, its own price and its own limit.
  */
@@ -23,7 +23,7 @@ const same = (x: Signed, y: Signed) => ord.orderMessage(x.o).equals(ord.orderMes
 
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
-  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; dead?: No; told: { ok: (px: bigint) => void; no: (e: No) => void }[] }>();
+  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; dead?: No; signed?: boolean; told: { ok: (px: bigint) => void; no: (e: No) => void }[] }>();
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint) {}
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
@@ -32,6 +32,7 @@ export class Answers {
     if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
     if (!ed25519.verify(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new No("form", "wrong signature");
     const id = idOf(s.o); let e = this.open.get(id);
+    if (e?.dead && !e.signed && !same(e.s, s)) { this.open.delete(id); e = undefined; }              // refused and never signed here: it can never be
     if (e && !same(e.s, s)) throw new No("number", "another order has this number");
     if (e?.dead) throw e.dead;
     if (!e) this.open.set(id, (e = { s, arrived, told: [] }));
@@ -41,9 +42,12 @@ export class Answers {
   tick(t: Tick) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { e.px = t.px; e.told.forEach((f) => f.ok(t.px)); e.told = []; } }
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
+  /** this server signs it: from now on no other order may have its number here. Any two pairs of three servers share one, so two orders with one number
+   *  are never both signed twice */
+  sign(id: string) { const e = this.open.get(id); if (e) e.signed = true; }
   get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px } : undefined; }
   /** what is over can never land, so its number is free again */
-  clean(slot: bigint) { for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 32n < slot) this.open.delete(id); } }
+  clean(slot: bigint) { for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 8n < slot) this.open.delete(id); } }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. Three in a day, and the
@@ -73,6 +77,6 @@ export function coSign(me: { idx: number; key: Keypair; keys: PublicKey[]; m: Ma
   if (f.pb !== e.px) throw new Error("sign: not the price given here");
   if (f.cap > me.cap) throw new Error("sign: over the limit seen here");
   if (f.seen > me.slot + 2n || f.seen + 5n < me.slot) throw new Error("sign: slot");
-  const tx = fillTx(me.m, me.keys, e.s, f); tx.sign([me.key]);
+  a.sign(id); const tx = fillTx(me.m, me.keys, e.s, f); tx.sign([me.key]);
   return tx.signatures[tx.message.staticAccountKeys.findIndex((k) => k.equals(me.key.publicKey))];
 }

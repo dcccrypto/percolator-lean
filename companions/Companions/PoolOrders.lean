@@ -96,9 +96,10 @@ def FRESH_SLOTS : UInt64 := 10
 def ASK_DELAY : UInt64 := 3
 /-- SettleClose works for this long after the wish, DropClose from then on. -/
 def ASK_LIFE  : UInt64 := 10
-/-- With a feed of our pushers: at least this many slots after the wish, and at most `PUSH_AGE` slots old. -/
-def PUSH_DELAY : UInt64 := 25
-def PUSH_AGE   : UInt64 := 10
+/-- With a feed of our pushers the oldest post that the price counts was made at least `PUSH_DELAY` slots after the wish (so none of them can be from
+    before it) and is at most `PUSH_AGE` slots old: each pusher posts every 10.5 s, so right after a post the oldest one of three is about 7 s old. -/
+def PUSH_DELAY : UInt64 := 15
+def PUSH_AGE   : UInt64 := 60
 
 theorem seat_layout : SeatOff.owner + 32 = SeatOff.rcfg ∧ SeatOff.rcfg + 32 = SeatOff.pfl ∧ SeatOff.pfl + 32 = SeatOff.askQty ∧
     SeatOff.askTime + 8 = SeatOff.keys ∧ SeatOff.keys + KEYS * SeatOff.keySize + 16 = SeatOff.size ∧ SeatOff.size % 8 = 0 ∧

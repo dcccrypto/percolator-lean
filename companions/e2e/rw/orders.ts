@@ -113,8 +113,10 @@ section("ask", () => {
 });
 // ---- the same on a feed of our pushers ----
 section("askpush", () => {
-  const { W, p } = start({ user: true }), s = W.sit(p, 5_000n * U); ok("PSH.long", W.fast(s, { buys: true, qty: 5n * U }, { px: 100n * U })); W.settle(); ok("PSH.asks", W.ask(s)); W.wait(20); W.all(p.src.key, 100n * U); no("PSH.post-too-early", W.settleAsk(s), E.notYet); W.wait(5); W.all(p.src.key, 98n * U); W.wait(11); no("PSH.post-too-old", W.settleAsk(s), E.notYet);
-  W.all(p.src.key, 98n * U); const m0 = W.money(s.pfl); ok("PSH.filled", W.settleAsk(s)); W.settle(); const lost = m0 - W.money(s.pfl); check("PSH.at-the-post", W.size(p, s) === 0n && lost >= D(10) && lost < D(10.6), `lost ${f(lost)}`);
+  const { W, p } = start({ user: true }), s = W.sit(p, 5_000n * U); ok("PSH.long", W.fast(s, { buys: true, qty: 5n * U }, { px: 100n * U })); W.settle(); ok("PSH.asks", W.ask(s)); W.wait(10); W.all(p.src.key, 100n * U); no("PSH.post-too-early", W.settleAsk(s), E.notYet); W.wait(5); for (const i of [0, 1]) { W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 100n * U : null))); W.wait(29); } no("PSH.one-old-post-is-too-old", W.settleAsk(s), E.notYet); // the third one is from before
+  W.all(p.src.key, 98n * U); W.wait(61); no("PSH.post-too-old", W.settleAsk(s), E.notYet);
+  for (const i of [0, 1, 2]) { W.wait(28); W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 98n * U : null))); } // the pushers' real rhythm: one post every 3.5 s, so the oldest of three is 7 s old
+  const m0 = W.money(s.pfl); ok("PSH.filled", W.settleAsk(s)); W.settle(); const lost = m0 - W.money(s.pfl); check("PSH.at-the-post", W.size(p, s) === 0n && lost >= D(10) && lost < D(10.6), `lost ${f(lost)}`);
 });
 // ---- pools that an older program made, and pools of this one ----
 section("kinds", () => {
