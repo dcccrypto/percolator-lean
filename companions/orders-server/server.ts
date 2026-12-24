@@ -53,7 +53,14 @@ async function serve(x: any) {
   conn.onLogs(pool.cfg, (l) => landed(l.signature, l.err, l.logs), "processed"); log("serves", id);
 }
 let readAt = 0; async function readMarkets() { const t = fs.statSync(cfg.markets).mtimeMs; if (t === readAt) return; readAt = t; for (const x of JSON.parse(fs.readFileSync(cfg.markets, "utf8"))) await serve(x).catch((e) => { readAt = 0; log("market:", e.message); }); }
-function feed() { const w = new WebSocket(cfg.feed); w.on("message", (d) => { const t = JSON.parse(String(d)), m = markets.get(t.m); if (!m) return; const px = BigInt(t.px); m.px = px; m.at = t.at; if (t.capUsd) m.cap = BigInt(t.capUsd); m.answers.tick({ at: t.at, px }); }); w.on("close", () => setTimeout(feed, 200)); w.on("error", () => {}); }
+const priced = (line: string) => { const t = JSON.parse(line), m = markets.get(t.m); if (!m) return; const px = BigInt(t.px); m.px = px; m.at = t.at; if (t.capUsd) m.cap = BigInt(t.capUsd); m.answers.tick({ at: t.at, px }); };
+/** prices: from a web socket, or (http://) one JSON line each from the feed service next to this server (keeper: lean-orders-feed.ts), which is told what is open */
+function feed() {
+  if (!cfg.feed.startsWith("http")) { const w = new WebSocket(cfg.feed); w.on("message", (d) => priced(String(d))); w.on("close", () => setTimeout(feed, 200)); w.on("error", () => {}); return; }
+  let rest = "", again = () => { again = () => {}; setTimeout(feed, 200); };
+  http.get(`${cfg.feed}/ticks`, (r) => { r.setEncoding("utf8"); r.on("data", (d: string) => { const l = (rest + d).split("\n"); rest = l.pop()!; l.forEach((x) => { try { priced(x); } catch {} }); }); r.on("close", () => again()); r.on("error", () => again()); }).on("error", () => again());
+}
+const toldHot = new Map<string, number>(), hot = (id: string) => { if (!cfg.feed.startsWith("http") || now() - (toldHot.get(id) ?? 0) < 60_000) return; toldHot.set(id, now()); fetch(`${cfg.feed}/hot?m=${id}`).catch(() => toldHot.delete(id)); };
 
 // ---- the other servers ----
 type Job = { m?: Served; s?: Signed; prices: Map<number, bigint>; sent: string; steps: Record<string, number>; tell: Set<(x: any) => void>; go?: () => void; over: boolean };
@@ -93,7 +100,7 @@ function landed(sig: string, err: any, logs: string[]) {
 async function order(x: any, back: (x: any) => void) {
   const at = now(); let s: Signed, id = ""; const m = markets.get(String(x.pool)); try { s = { key: pk(x.key), sig: Buffer.from(String(x.sig), "base64"), o: ord.parseOrder(Buffer.from(String(x.order), "base64")), portfolio: pk(x.portfolio) }; id = idOf(s.o); } catch (e: any) { return back({ t: "no", id, code: "form", why: "not an order" }); }
   try {
-    if (!m) throw new No("pool", "this server does not serve the pool"); const got = m.answers.take(s, at, slot); got.catch(() => {});
+    if (!m) throw new No("pool", "this server does not serve the pool"); hot(String(x.pool)); const got = m.answers.take(s, at, slot); got.catch(() => {});
     const j = jobOf(id); j.tell.add(back); if (j.s) { if (j.sent) back({ t: "sent", id, sig: j.sent }); return; } j.m = m; j.s = s; j.steps.arrived = at;
     try {
       if (at - m.at > PRICE_AGE_MS) throw new No("price", "no live price"); const seat = s.o.seat.toBase58();
@@ -112,7 +119,7 @@ wss.on("connection", (w: WebSocket, req: http.IncomingMessage) => {
   w.on("message", (d) => { let x: any; try { x = JSON.parse(String(d)); } catch { return; }
     if (x.t !== "order" && x.t !== "hello") { if (peer) try { hear(x); } catch (e: any) { log("peer:", e.message); } return; } if (left-- <= 0) return back({ t: "no", id: "", code: "busy", why: "too many messages" });
     if (x.t === "order") { order(x, back).catch((e) => log("order:", e.message)); return; }
-    const m = markets.get(String(x.pool)); if (!m) return back({ t: "no", id: "", code: "pool", why: "this server does not serve the pool" });
+    const m = markets.get(String(x.pool)); if (!m) return back({ t: "no", id: "", code: "pool", why: "this server does not serve the pool" }); hot(String(x.pool));
     (async () => { if (x.seat) await Promise.all([watch(pk(x.seat)), watch(pk(x.portfolio))]); back({ t: "ready", pool: x.pool, slot: `${slot}`, price: `${m.px}`, capUsd: `${m.cap}`, minUsd: `${m.min}` }); })().catch((e) => back({ t: "no", id: "", code: e.code ?? "seat", why: e.message })); });
 });
 let last = 0; conn.onSlotChange((s) => { slot = BigInt(s.slot); for (const m of markets.values()) m.answers.clean(slot); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => { if (w.readyState === WebSocket.OPEN) w.send(y); }); } });
