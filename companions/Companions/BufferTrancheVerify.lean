@@ -255,6 +255,7 @@ def OwnReceipt (s : SvmState) (cfg pool imRec : AccountView) : Prop :=
   ∃ t, pda3Eq TAG_BTRN (AccountView.keyPtr cfg) (s.readU8 (AccountView.dataPtr cfg + CfgOff.bump)) (AccountView.ownerPtr cfg)
     (AccountView.dataPtr imRec + ImRec.owner) s = .ok true t
 
+set_option maxHeartbeats 1000000 in
 /-- `ownReceipt_spec`: the statement is the signature below. -/
 theorem ownReceipt_spec {cfg pool imRec : AccountView} {s t : SvmState}
     (h : ownReceipt cfg pool imRec s = .ok 1 t) : OwnReceipt s cfg pool imRec := by
