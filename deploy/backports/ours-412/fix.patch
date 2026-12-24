@@ -1,5 +1,5 @@
 diff --git a/Percolator/OracleAdapter.lean b/Percolator/OracleAdapter.lean
-index 013a98289..ff04768bc 100644
+index 013a98289..8dcafee74 100644
 --- a/Percolator/OracleAdapter.lean
 +++ b/Percolator/OracleAdapter.lean
 @@ -20,8 +20,8 @@
@@ -67,7 +67,7 @@ index 013a98289..ff04768bc 100644
  @[inline] def computeCrankStep
      (oldP feedPrice rawMaxMove fundBps mktFundCfg curSlot lastSlot : UInt64) (isEmpty : Bool) (maxStale : UInt64 := 2) :
      SolanaM (UInt64 × UInt8 × UInt64) := do
-@@ -691,6 +691,54 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
+@@ -691,6 +691,63 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
      else pure (0, 0)
    return (np, fSign, fK)
  
@@ -119,10 +119,19 @@ index 013a98289..ff04768bc 100644
 +  let (np, _, _) ← computeCrankStep oldP target rawMaxMove 0 0 curSlot lastSlot isEmpty maxStale
 +  return (np, sign, fundK)
 +
++/-- Core charges a side per raw unit: `⌈oi * fundK / raw⌉` to the payer, `⌊oi * fundK / raw⌋` to the receiver. On a side cut by a bankruptcy
++    (`raw > oi`) that rounding can be many times the funding itself. This gives the largest amount that is a whole number of K units per raw unit
++    on both sides, so nobody pays for rounding and what one side pays the other gets. Unreduced sides: `fundK` as it is. -/
++def wholeFunding (sign : UInt8) (fundK oiL oiS rL rS : UInt64) : SolanaM UInt64 := do
++  if fundK == 0 || (rL <= oiL && rS <= oiS) then return fundK
++  let (oiP, rP, oiR, rR) := if sign == 0 then (oiL, rL, oiS, rS) else (oiS, rS, oiL, rL)
++  let got ← if rR <= oiR || oiR == 0 then pure fundK else mulDiv64Ceil (← mulDiv64 oiR fundK rR) rR oiR
++  if rP <= oiP || oiP == 0 then return got else mulDiv64 (← mulDiv64 oiP got rP) rP oiP
++
  /-- The current base publication identifier, read after successful format and freshness validation.
      Pyth's publish time survives reposts. Chainlink's round ID identifies the report independently
      of its storage slot. Both slot-based formats identify updates by their publication slot. -/
-@@ -857,11 +905,13 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
+@@ -857,11 +914,14 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
    let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
  
    -- Fast-snap when market has ZERO open/dead positions (`OI == 0 ∧ rawBasis == 0`),
@@ -134,12 +143,13 @@ index 013a98289..ff04768bc 100644
 -  let (newP, fundSign, fundK) ← computeCrankStep oldP feedPrice rawMaxMove rawFundBps mktFundCfg curSlot lastSlot isEmpty (← loadU64 mData MktOff.maxStaleness)
 +  let prem ← loadU64 mData MktOff.premiumEwma
 +  let maxStale ← loadU64 mData MktOff.maxStaleness
-+  let (newP, fundSign, fundK) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
++  let (newP, fundSign, fundDue) ← crankStepAndFunding oldP feedPrice rawMaxMove rawFundBps mktFundCfg prem curSlot lastSlot maxStale isEmpty
++  let fundK ← wholeFunding fundSign fundDue oiL oiS rL rS
  
    invokeOracleUpdate adp mkt oracAuthPda percProg newP fundSign fundK
    commitBasePublication aData newBaseId curSlot
 diff --git a/svm-runner/src/boring_tests.rs b/svm-runner/src/boring_tests.rs
-index 28a858467..07f416f4c 100644
+index 28a858467..51637cc5a 100644
 --- a/svm-runner/src/boring_tests.rs
 +++ b/svm-runner/src/boring_tests.rs
 @@ -10617,11 +10617,11 @@ pub fn test_56_issue25_oracle_adapter_funding_gate_and_clamp(
@@ -279,7 +289,7 @@ index 28a858467..07f416f4c 100644
          // At most 1 K unit per update, plus the drift: the slow crank charges on a mark up to 30 slots old.
          let path = drift.unsigned_abs() as i128 * 30 * 5 * 1_800 / 72_000 + 1;
          assert!((one - thirty).abs() <= 1_800 + path, "#406: every slot {one} K, every 30 slots {thirty} K");
-@@ -10759,6 +10773,90 @@ pub fn test_406_funding_does_not_depend_on_crank_spacing(elf: &[u8], oracle_adap
+@@ -10759,6 +10773,135 @@ pub fn test_406_funding_does_not_depend_on_crank_spacing(elf: &[u8], oracle_adap
      }
  }
  
@@ -367,16 +377,62 @@ index 28a858467..07f416f4c 100644
 +    assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "an empty market follows the feed");
 +}
 +
++/// A side cut by a bankruptcy has more raw basis than open interest, and Core rounds its charge up per raw unit. Cranked every slot at a flat price that was
++/// 8 times the cap at $0.0177 (1/10 left) and 64 times at $0.0225 (1/100 left). Now no side pays more than its cap, and what it pays the other side gets.
++pub fn test_412d_a_reduced_side_pays_no_rounding(elf: &[u8], oracle_adapter_elf: &[u8]) {
++    let (oi, slots) = (1_000 * POS_SCALE, 900u64);
++    // (price, raw * 10 / oi of the payer and of the receiver, longs pay, a crank every .. slots, least share of the cap in percent)
++    for (price, cut_p, cut_r, longs_pay, every, least) in [
++        (17_742u64, 100u64, 10u64, true, 1u64, 0i128), (17_742, 100, 10, true, 30, 75), (22_518, 1_000, 10, true, 1, 0), (22_518, 1_000, 10, true, 90, 70),
++        (886_401, 100, 10, true, 1, 95), (886_401, 10, 100, false, 1, 95), (50_000, 10, 100, false, 1, 0), (50_000, 10, 100, false, 30, 95),
++        (58_000_000, 100, 10, true, 1, 99), (58_000_000, 10, 100, false, 1, 99), (58_000_000, 10_000, 10, true, 1, 74), (58_000_000, 10_000, 10, true, 30, 99),
++        // raw / oi not a whole number, and both sides cut
++        (886_401, 33, 10, true, 1, 95), (886_401, 33, 10, false, 1, 95), (886_401, 10, 33, true, 1, 95), (886_401, 10, 33, false, 1, 95), (58_000_000, 33, 47, true, 1, 99), (58_000_000, 47, 33, false, 1, 99),
++    ] {
++        let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, 100, 9_000, oi);
++        let adp = crank.accounts[0].pubkey;
++        let mut put = |key: Address, off: usize, v: u64| {
++            let mut acc = e.svm.get_account(&key).unwrap();
++            acc.data[off..off + 8].copy_from_slice(&v.to_le_bytes());
++            e.svm.set_account(key, acc).unwrap();
++        };
++        put(mkt, MKT_FUNDING_CFG, pack_funding_cfg(0, 0, 5, 0));
++        put(adp, ADP_FUNDING_BPS_PER_STEP, 1);
++        let (cut_l, cut_s) = if longs_pay { (cut_p, cut_r) } else { (cut_r, cut_p) };
++        put(mkt, MKT_RAW_BASIS_LONG, oi / 10 * cut_l); // the state after a bankruptcy: only the open interest shrinks
++        put(mkt, MKT_RAW_BASIS_SHORT, oi / 10 * cut_s);
++        set_premium(&mut e, &mkt, if longs_pay { 900 } else { -900 });
++        let k = |e: &BoringEnv| [MKT_K_LONG, MKT_K_SHORT].map(|o| read_u64(&e.svm, &mkt, o) as i128);
++        let k0 = k(&e);
++        for _ in 0..slots / every {
++            e.advance_slot(every);
++            feed_405(&mut e, &feed, price);
++            send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
++        }
++        let k1 = k(&e);
++        let (long, short) = ((k1[0] - k0[0]) * cut_l as i128, (k1[1] - k0[1]) * cut_s as i128); // per 10 units of open interest
++        let (paid, got) = if longs_pay { (-long, short) } else { (-short, long) };
++        let cap = price as i128 * 5_000 * slots as i128 / 7_200_000;
++        println!("       [t412d] price {price:>9}, raw/OI x10: payer {cut_p}, receiver {cut_r}, longs pay {longs_pay}, every {every:>2}: pays {paid}, other side gets {got}, cap {cap}");
++        assert!(paid <= cap, "a side pays {paid}, its cap is {cap} (K / 10)");
++        // the other side gets it, up to one K unit an update (one per raw unit where both sides are cut)
++        let unit = 10 + if cut_p > 10 && cut_r > 10 { cut_r as i128 } else { 0 };
++        assert!(got <= paid && paid - got <= unit * (slots / every) as i128, "pays {paid}, the other side gets {got}");
++        assert!(paid * 100 >= cap * least, "pays {paid}, less than {least}% of {cap}");
++    }
++}
++
  /// #405: a market on oracle_adapter with a custom feed, one long and one short open. Returns (env, market, crank(feed price) -> result).
  fn adapter_405(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, max_move: u64, stale: u64, qty: u64) -> (BoringEnv, Address, Address, Instruction, Address) {
      let mut e = BoringEnv::new(elf);
-@@ -20253,6 +20351,9 @@ mod tests {
+@@ -20253,6 +20396,10 @@ mod tests {
      #[test] fn boring_empty_market_survives_dust_405() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_empty_market_survives_dust_405(&e, &adp); }
      #[test] fn boring_405d_refused_at_one_price_only() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_405d_refused_at_one_price_only(&e, &adp); }
      #[test] fn boring_406_funding_does_not_depend_on_crank_spacing() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_406_funding_does_not_depend_on_crank_spacing(&e, &adp); }
 +    #[test] fn boring_412_crank_timing_does_not_change_funding() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412_crank_timing_does_not_change_funding(&e, &adp); }
 +    #[test] fn boring_412b_funding_before_the_price_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412b_funding_before_the_price_step(&e, &adp); }
 +    #[test] fn boring_412c_funding_edges() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412c_funding_edges(&e, &adp); }
++    #[test] fn boring_412d_a_reduced_side_pays_no_rounding() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412d_a_reduced_side_pays_no_rounding(&e, &adp); }
      #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }
      #[test] fn boring_57_issue25_clear_dead_leg_blocks_selective_bankruptcy() { let e = load_elf("percolator.so"); test_57_issue25_clear_dead_leg_blocks_selective_bankruptcy(&e); }
      #[test] fn boring_58_issue30_oracle_amm_rejects_attacker_portfolio_op22() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); let oamm = load_elf("oracle_amm_matcher.so"); test_58_issue30_oracle_amm_rejects_attacker_portfolio_op22(&e, &adp, &oamm); }

@@ -1,5 +1,5 @@
 diff --git a/AUDIT_CORE.md b/AUDIT_CORE.md
-index b04708aaa..81bcc7c42 100644
+index b04708aaa..a20034106 100644
 --- a/AUDIT_CORE.md
 +++ b/AUDIT_CORE.md
 @@ -273,7 +273,7 @@ An external auditor can reproduce the proofs, the certified ELFs and the tests w
@@ -7,12 +7,12 @@ index b04708aaa..81bcc7c42 100644
  | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 -| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
-+| `OracleAdapter` | `oracle_adapter.so` (`26,616` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`27,544` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 diff --git a/INVARIANTS.md b/INVARIANTS.md
-index 3031bd938..67942d564 100644
+index 3031bd938..3350c8c6f 100644
 --- a/INVARIANTS.md
 +++ b/INVARIANTS.md
 @@ -89,7 +89,7 @@ in a state satisfying it. Matched deltas across all successful Core opcodes rema
@@ -20,7 +20,7 @@ index 3031bd938..67942d564 100644
  | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 -| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
-+| `OracleAdapter` | `oracle_adapter.so` (`26,616` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`27,544` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
@@ -29,12 +29,12 @@ index 3031bd938..67942d564 100644
  | 8 | **Censorship survival** (`mm = 1000`, `liqFee = 50`, window starting at gap ≥ 2): safe for **K = 71** at `m = 25`, **89** at `m = 20`, **149** at `m = 12`, **224** at `m = 8`; each tight — a legal schedule breaks it at `K + 1` (72/90/150/225). | [`AbstractCensorshipBounds.censorship_schedule_m25_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L141), [`AbstractCensorshipBounds.censorship_schedule_m20_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L142), [`AbstractCensorshipBounds.censorship_schedule_m12_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L143), [`AbstractCensorshipBounds.censorship_schedule_m8_exact`](Percolator/Verify/AbstractCensorshipBounds.lean#L144), `_tight` variants, generic [`AbstractCensorshipBounds.window_survival`](Percolator/Verify/AbstractCensorshipBounds.lean#L126) | C | Tight only for these parameters; other `(m, mm, liq)` need the generic theorem. `decide +kernel` side conditions. | — |
  | 9 | **Margin firewall, 5 moves:** given `maxMoveBps ≤ 1500` and `k5MoveBps ≤ mmBps` (enforced by `handleCreateMarket`, `SimpleOps.lean` L102–106), a leg's `lockedMm` covers its ceil-rounded loss over any 5 clamped price+funding moves, on unreduced and reduced (`raw ≤ 1000·oi`) sides, zero `hHead`. | [`TypedAdlSafety.reduced_adl_five_move_keeper_firewall_zero_hHead`](Percolator/Verify/TypedAdlSafety.lean#L185) | C | Pure-`Nat` formulas; tied to compiled kernels by [`TypedAdlSafety.effQtyCeil_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L204), [`TypedAdlSafety.winnerGainK_core_refines`](Percolator/Verify/TypedAdlSafety.lean#L213), [`TypedAdlSafety.effQtyCeil_core_covers_true_notional`](Percolator/Verify/TypedAdlSafety.lean#L220). No single chain theorem. | `boring_50`, `boring_51`, `boring_62` |
 -| 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge < 1 k-unit per raw per update, and ≤ 10 % of the honest charge once `dK ≥ K_SCALE`; at a fixed price and rate, splitting an interval into `n` equal updates lowers the funding cap by at most `n` k-units and never raises it (`fundingK_crank_spacing`; the rate cap only, not the adapter's own `fundingBpsPerStep` limit); post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L308), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L224), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L270), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L244) | C / D | | `boring_52`, `boring_62` |
-+| 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge < 1 k-unit per raw per update, and ≤ 10 % of the honest charge once `dK ≥ K_SCALE`; at a fixed price and rate, splitting an interval into `n` equal updates lowers the funding cap by at most `n` k-units and never raises it (`fundingK_crank_spacing`; Core's rate cap only. What oracle_adapter charges below the cap follows the trade premium: `premiumFunding`, `crankStepAndFunding` in `Percolator/OracleAdapter.lean`); post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L308), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L224), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L270), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L244) | C / D | | `boring_52`, `boring_62` |
++| 10 | **ADL rounding & `ADL_MIN`:** unreduced side exact; reduced side round-trip bleed ≤ 1 k-unit per raw; funding overcharge < 1 k-unit per raw per update, and ≤ 10 % of the honest charge once `dK ≥ K_SCALE`; at a fixed price and rate, splitting an interval into `n` equal updates lowers the funding cap by at most `n` k-units and never raises it (`fundingK_crank_spacing`; Core's rate cap only. What oracle_adapter charges below the cap follows the trade premium: `premiumFunding`, `crankStepAndFunding` in `Percolator/OracleAdapter.lean`; it cuts the funding to whole k-units per raw on reduced sides, so the overcharge of this row does not arise there: `wholeFunding`, `wholeNat_payer`); post-ADL kernels keep `adl ≥ ADL_MIN`. | [`TypedAdlSafety.applySidePay_usd_roundtrip_bleed_bound`](Percolator/Verify/TypedAdlSafety.lean#L83), [`TypedAdlSafety.gain_le_loss_le_gain_add_one`](Percolator/Verify/TypedAdlSafety.lean#L79), [`AbstractCensorshipBounds.active_funding_overcharge_bounded`](Percolator/Verify/AbstractCensorshipBounds.lean#L308), [`AbstractCensorshipBounds.wholeNat_payer`](Percolator/Verify/AbstractCensorshipBounds.lean#L425), [`AbstractCensorshipBounds.wholeFunding_ok`](Percolator/Verify/AbstractCensorshipBounds.lean#L489), [`AbstractCensorshipBounds.postAdl_open_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L224), [`AbstractCensorshipBounds.postAdl_close_preserves_adl_min`](Percolator/Verify/AbstractCensorshipBounds.lean#L270), [`AbstractCensorshipBounds.sideCapAndRedU64_spec`](Percolator/Verify/AbstractCensorshipBounds.lean#L244) | C / D | | `boring_52`, `boring_62`, `boring_412d` |
  | 11 | **`ADL_MIN = 1_000_000` wind-down branch** (`TradeAndLiqOps.lean` L346–360): a bankruptcy that would shrink a side past 1000:1, or take all matched OI while same-side legs remain (`eff == minOi && sameSideRem > 0`), switches mode-0 liquidation to `STATUS_WINDDOWN` and closes only the bankrupt leg. | [`TypedLiqPhases.liq_mode0_phase_preserves`](Percolator/Verify/TypedLiqPhases.lean#L147) (the branch preserves `MktGlobalInv`, authorities, conservation, `PflMmExact`) | D | Compiled mode-0 `handleLiquidate` either winds down (closing only the liquidated leg) or keeps the `ADL_MIN` healthy-leg invariant: [`TypedCoreExactRules.handleLiquidate_active_preserves_adl_min_or_winddown`](Percolator/Verify/TypedCoreExactRules.lean#L947) (not guarded: the opposite side when the liquidated side is fully drained, `eff = minOi ∧ sameSideRem = 0`). The exact trigger predicate is part of that dichotomy, not a stand-alone ⇒ statement. `boring_62` covers a >1000:1 breach preserving the healthy same-side leg; no test found for the `eff == minOi` sub-case. | `boring_62` |
  | 12 | **Waterfall & buffer:** loss order own-profit → free collateral → own `lockedMm` → buffer `min(sf, buffer)` → wind-down on empty buffer; insurance repaid senior; insurance never pays bad debt directly. | kernel specs in `TypedKernelSpecs` (`settleFirewallLoss_spec`, `writeOffShortfall_spec`, `creditMarketFromLoser_spec`, `realizeFrontedPnl_spec`, `realizeWinnerPnl_spec`), frames [`TypedKernelInvMkt.settleAndRefreshLeg_preserves_inv`](Percolator/Verify/TypedKernelInvMkt.lean#L180), [`TypedKernelInvMkt.creditMarketFromLoser_preserves_mktInv`](Percolator/Verify/TypedKernelInvMkt.lean#L16), exact compiled charge & 21-opcode trace conservation [`AbstractBufferShortfallKernels.compiled_bankruptcy_settle_buffer_charge_exact`](Percolator/Verify/AbstractBufferShortfallKernels.lean#L255), [`AbstractBufferShortfall.compiled_core21_nonbankrupt_ops_never_charge_buffer`](Percolator/Verify/AbstractBufferShortfall.lean#L132), [`AbstractBufferShortfall.compiled_takeover_counter_frame`](Percolator/Verify/AbstractBufferShortfall.lean#L147), [`AbstractBufferShortfall.compiled_core21_buffer_shortfall_trace_conservation`](Percolator/Verify/AbstractBufferShortfall.lean#L227), [`AbstractBufferShortfall.cross_bankruptcy_sibling_lockedMm_isolated_and_order_witness`](Percolator/Verify/AbstractBufferShortfall.lean#L57) | A / D | Whole-trace `MarketPnlSolvent` is **not** proven: [`TypedPnlSolvent.settled_positive_pnl_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L105), [`TypedPnlSolvent.uncovered_settlement_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L383), [`TypedPnlSolvent.winddown_close_counterexample`](Percolator/Verify/TypedPnlSolvent.lean#L413). Kernel preservation under premises: [`TypedPnlSolvent.kernel_settle_preserves_pnlSolvent`](Percolator/Verify/TypedPnlSolvent.lean#L283). | `boring_45`–`49`, `boring_55` |
  | 13 | **Per-leg `lockedMm` isolation:** margin sync on one leg leaves other legs' `lockedMm` unchanged. | [`TypedKernelInvPfl.syncLegMargins_preserves_lockedMm`](Percolator/Verify/TypedKernelInvPfl.lean#L29), [`TypedKernelInvPfl.pflMmExact_iff_read`](Percolator/Verify/TypedKernelInvPfl.lean#L441) | D | | `boring_50` |
 diff --git a/PROOFS.md b/PROOFS.md
-index 66718761c..1ea4e6900 100644
+index 66718761c..da1c45cd5 100644
 --- a/PROOFS.md
 +++ b/PROOFS.md
 @@ -302,7 +302,7 @@ Freezing changes the vault's state from initialized to frozen and blocks SPL tra
@@ -42,15 +42,26 @@ index 66718761c..1ea4e6900 100644
  | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 -| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
-+| `OracleAdapter` | `oracle_adapter.so` (`26,616` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`27,544` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 diff --git a/Percolator/Verify/AbstractCensorshipBounds.lean b/Percolator/Verify/AbstractCensorshipBounds.lean
-index 15651b3d6..94f2e5285 100644
+index 15651b3d6..c4e14ed9b 100644
 --- a/Percolator/Verify/AbstractCensorshipBounds.lean
 +++ b/Percolator/Verify/AbstractCensorshipBounds.lean
-@@ -352,5 +352,29 @@ theorem refusesStuck_iff (p m ms : UInt64) (hp : p.toNat ≤ 1_000_000_000_000)
+@@ -183,8 +183,8 @@ theorem effU64_div (p slot l m den : UInt64) (hlt : l < slot)
+   have h2 : m > 1 ↔ 1 < m.toNat := UInt64.lt_iff_toNat_lt
+   simp only [effMove, beq_iff_eq, h1, h2] at hDen ⊢
+   split at hDen <;> rename_i h <;> rw [hDen]
+-  · rw [if_pos h]; rfl
+-  · rw [if_neg h, Nat.mul_left_comm]
++  · rw [ite_eq_left h]; rfl
++  · rw [ite_eq_right h, Nat.mul_left_comm]
+     exact (Nat.mul_div_mul_left (p.toNat * m.toNat) 10000 (by decide : 0 < 2)).symm
+ abbrev NonEmptyMkt (m : Market) : Prop := ¬ (m.oiLong = 0 ∧ m.oiShort = 0 ∧ m.rawBasisLong = 0 ∧ m.rawBasisShort = 0)
+ open Percolator.TypedAccounts in
+@@ -352,5 +352,157 @@ theorem refusesStuck_iff (p m ms : UInt64) (hp : p.toNat ≤ 1_000_000_000_000)
    unfold Percolator.OracleAdapter.refusesStuck
    rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, ge_iff_le, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le, h2]
    exact Iff.rfl
@@ -78,10 +89,138 @@ index 15651b3d6..94f2e5285 100644
 +  · rw [← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul hd, Nat.succ_mul, Nat.add_mul, Nat.add_mul, Nat.one_mul]
 +    rw [Nat.mul_comm] at hx hy
 +    omega
++/-! ### Funding on a side cut by a bankruptcy: `OracleAdapter.wholeFunding` -/
++/-- Payer: `p` whole K units per raw unit, and the amount `p * raw / oi` for which Core charges at most `p`. -/
++theorem whole_payer (oi raw f : Nat) :
++    oi * f / raw * raw / oi ≤ f ∧ oi * f / raw * raw ≤ oi * f ∧
++    oi * (oi * f / raw * raw / oi) ≤ oi * f / raw * raw := by
++  have h1 : oi * f / raw * raw ≤ oi * f := Nat.div_mul_le_self ..
++  exact ⟨Nat.div_le_of_le_mul h1, h1, Nat.mul_div_le ..⟩
++/-- Receiver: the least amount that still gives the whole number of K units per raw unit it gets for `f`. -/
++theorem whole_receiver (oi raw f : Nat) (ho : 0 < oi) (hr : 0 < raw) :
++    (oi * f / raw * raw + oi - 1) / oi ≤ f ∧ oi * ((oi * f / raw * raw + oi - 1) / oi) / raw = oi * f / raw := by
++  have h1 : oi * f / raw * raw ≤ oi * f := Nat.div_mul_le_self ..
++  have hle : (oi * f / raw * raw + oi - 1) / oi ≤ f := by
++    rw [← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul ho, Nat.succ_mul, Nat.mul_comm f]
++    omega
++  refine ⟨hle, Nat.le_antisymm (Nat.div_le_div_right (Nat.mul_le_mul_left _ hle)) ?_⟩
++  rw [Nat.le_div_iff_mul_le hr]
++  have h3 := Nat.div_add_mod (oi * f / raw * raw + oi - 1) oi
++  have h4 := Nat.mod_lt (oi * f / raw * raw + oi - 1) ho
++  omega
++/-- The amount `f`, cut to a whole number of K units per raw unit on the receiving side `(oiR, rR)` and then on the paying side `(oiP, rP)`. -/
++def wholeNat (f oiP rP oiR rR : Nat) : Nat :=
++  let got := if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR
++  if rP ≤ oiP ∨ oiP = 0 then got else oiP * got / rP * rP / oiP
++theorem wholeNat_le (f oiP rP oiR rR : Nat) : wholeNat f oiP rP oiR rR ≤ f := by
++  unfold wholeNat
++  have hg : (if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR) ≤ f := by
++    split
++    · exact Nat.le_refl _
++    · exact (whole_receiver oiR rR f (by omega) (by omega)).1
++  dsimp only
++  split
++  · exact hg
++  · exact Nat.le_trans (whole_payer oiP rP _).1 hg
++/-- What an amount `A ≤ p * raw` costs beside a price move `x` of the same update: at most `p` K units per raw unit, whichever way the price goes. -/
++theorem costs_at_most (A p raw : Nat) (hr : 0 < raw) (h : A ≤ p * raw) (x : Nat) :
++    (x + A + raw - 1) / raw ≤ (x + raw - 1) / raw + p ∧ (A ≤ x → x / raw ≤ (x - A) / raw + p) ∧ (x ≤ A → x / raw + (A - x + raw - 1) / raw ≤ p) := by
++  refine ⟨?_, fun hx => ?_, fun hx => ?_⟩
++  · rw [← Nat.add_mul_div_right _ _ hr]
++    exact Nat.div_le_div_right (by omega)
++  · rw [← Nat.add_mul_div_right _ _ hr]
++    exact Nat.div_le_div_right (by omega)
++  · have h1 := Nat.div_mul_le_self x raw
++    rw [Nat.add_comm, ← Nat.add_mul_div_right _ _ hr, ← Nat.lt_succ_iff, Nat.div_lt_iff_lt_mul hr, Nat.succ_mul]
++    omega
++/-- **No side pays Core's rounding.** A payer cut by a bankruptcy pays, per raw unit and on top of a price move `x` (loss, gain larger than the
++    funding, gain smaller than it) of the same update, at most `p` K units, and `p` over all its raw units is at most the funding of its open interest. -/
++theorem wholeNat_payer (f oiP rP oiR rR : Nat) (ho : 0 < oiP) (hr : oiP < rP) :
++    ∃ p, p * rP ≤ oiP * f ∧
++      ∀ x, (x + oiP * wholeNat f oiP rP oiR rR + rP - 1) / rP ≤ (x + rP - 1) / rP + p ∧
++        (oiP * wholeNat f oiP rP oiR rR ≤ x → x / rP ≤ (x - oiP * wholeNat f oiP rP oiR rR) / rP + p) ∧
++        (x ≤ oiP * wholeNat f oiP rP oiR rR → x / rP + (oiP * wholeNat f oiP rP oiR rR - x + rP - 1) / rP ≤ p) := by
++  have hg := wholeNat_le f 0 0 oiR rR
++  unfold wholeNat at hg ⊢
++  simp only [Nat.le_refl, true_or, ↓reduceIte] at hg
++  rw [ite_eq_right (by omega : ¬ (rP ≤ oiP ∨ oiP = 0))]
++  obtain ⟨_, h2, h3⟩ := whole_payer oiP rP (if rR ≤ oiR ∨ oiR = 0 then f else (oiR * f / rR * rR + oiR - 1) / oiR)
++  exact ⟨_, Nat.le_trans h2 (Nat.mul_le_mul_left _ hg), costs_at_most _ _ _ (by omega) h3⟩
++private theorem room_next {s t : SvmState} {n : Nat} (hr : MathSpecs.StackRoom s (n + 8)) (h : t.stackSp = s.stackSp ∨ t.stackSp = s.stackSp - 8) :
++    MathSpecs.StackRoom t n := by
++  obtain ⟨h1, h2⟩ := hr
++  have h8 : (s.stackSp - 8).toNat = s.stackSp.toNat - 8 := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by change 8 ≤ _; omega))
++  rcases h with h | h <;> rw [MathSpecs.StackRoom, h] <;> omega
++private theorem floor_step {a b d q : UInt64} {s t : SvmState} {n : Nat} (hr : MathSpecs.StackRoom s (n + 8)) (h : Math.mulDiv64 a b d s = .ok q t) :
++    q.toNat = a.toNat * b.toNat / d.toNat ∧ MathSpecs.StackRoom t n := by
++  obtain ⟨_, hq, hs, _⟩ := Math.mulDiv64_ok_spec a b d q s t (Nat.le_trans (Nat.le_add_left ..) hr.1) h
++  exact ⟨hq, room_next hr hs⟩
++private theorem ceil_step {a b d q : UInt64} {s t : SvmState} {n : Nat} (hr : MathSpecs.StackRoom s (n + 8)) (h : Math.mulDiv64Ceil a b d s = .ok q t) :
++    q.toNat = (a.toNat * b.toNat + d.toNat - 1) / d.toNat ∧ MathSpecs.StackRoom t n := by
++  obtain ⟨_, hq, hs, _⟩ := Math.mulDiv64Ceil_ok_spec a b d q s t (Nat.le_trans (Nat.le_add_left ..) hr.1) h
++  exact ⟨hq, room_next hr hs⟩
++private theorem skip_iff (r o : UInt64) : (decide (r ≤ o) || o == 0) = true ↔ r.toNat ≤ o.toNat ∨ o.toNat = 0 := by
++  rw [Bool.or_eq_true, decide_eq_true_iff, beq_iff_eq, UInt64.le_iff_toNat_le, ← UInt64.toNat_inj]
++  exact Iff.rfl
++private theorem sides_ok {f oiP rP oiR rR r : UInt64} {s t : SvmState} (room : MathSpecs.StackRoom s 32)
++    (h : (do
++      let got ← if rR <= oiR || oiR == 0 then pure f else Math.mulDiv64Ceil (← Math.mulDiv64 oiR f rR) rR oiR
++      if rP <= oiP || oiP == 0 then return got else Math.mulDiv64 (← Math.mulDiv64 oiP got rP) rP oiP : SolanaM UInt64) s = .ok r t) :
++    r.toNat = wholeNat f.toNat oiP.toNat rP.toNat oiR.toNat rR.toNat := by
++  obtain ⟨got, s1, hg, h2⟩ : ∃ got s1, (got.toNat = (if rR.toNat ≤ oiR.toNat ∨ oiR.toNat = 0 then f.toNat
++      else (oiR.toNat * f.toNat / rR.toNat * rR.toNat + oiR.toNat - 1) / oiR.toNat) ∧ MathSpecs.StackRoom s1 16) ∧
++      (if (decide (rP ≤ oiP) || oiP == 0) = true then pure got
++        else Math.mulDiv64 oiP got rP >>= fun q => Math.mulDiv64 q rP oiP : SolanaM UInt64) s1 = .ok r t := by
++    dsimp only at h
++    split at h
++    · rename_i hc
++      obtain ⟨got, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
++      obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h1
++      refine ⟨_, _, ⟨?_, room.mono (by decide)⟩, h2⟩
++      rw [ite_eq_left ((skip_iff ..).mp hc)]
++    · rename_i hc
++      obtain ⟨q, s2, h3, h⟩ := (bind_ok_iff ..).mp h
++      obtain ⟨got, s1, h4, h2⟩ := (bind_ok_iff ..).mp h
++      obtain ⟨hq, r2⟩ := floor_step (n := 24) room h3
++      obtain ⟨hc2, r3⟩ := ceil_step (n := 16) r2 h4
++      refine ⟨_, _, ⟨?_, r3⟩, h2⟩
++      rw [ite_eq_right (fun x => hc ((skip_iff ..).mpr x)), hc2, hq]
++  obtain ⟨hg, r1⟩ := hg
++  unfold wholeNat
++  dsimp only
++  rw [← hg]
++  split at h2
++  · rename_i hc
++    obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h2
++    rw [ite_eq_left ((skip_iff ..).mp hc)]
++  · rename_i hc
++    obtain ⟨q, s2, h3, h4⟩ := (bind_ok_iff ..).mp h2
++    obtain ⟨hq, r2⟩ := floor_step (n := 8) r1 h3
++    obtain ⟨hc2, _⟩ := floor_step (n := 0) r2 h4
++    rw [ite_eq_right (fun x => hc ((skip_iff ..).mpr x)), hc2, hq]
++/-- `wholeFunding` computes `wholeNat`: longs pay at sign 0, shorts at any other. -/
++theorem wholeFunding_ok {sign : UInt8} {f oiL oiS rL rS r : UInt64} {s t : SvmState} (room : MathSpecs.StackRoom s 32)
++    (h : OracleAdapter.wholeFunding sign f oiL oiS rL rS s = .ok r t) :
++    r.toNat = if sign == 0 then wholeNat f.toNat oiL.toNat rL.toNat oiS.toNat rS.toNat
++      else wholeNat f.toNat oiS.toNat rS.toNat oiL.toNat rL.toNat := by
++  unfold OracleAdapter.wholeFunding at h
++  split at h
++  · rename_i hc
++    obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h
++    rw [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_iff, decide_eq_true_iff, UInt64.le_iff_toNat_le, UInt64.le_iff_toNat_le] at hc
++    rcases hc with hc | ⟨h1, h2⟩
++    · subst hc
++      split <;> exact (Nat.le_zero.mp (wholeNat_le ..)).symm
++    · split <;> simp [wholeNat, h1, h2]
++  · cases hs : sign == 0
++    · rw [hs] at h
++      exact sides_ok room h
++    · rw [hs] at h
++      exact sides_ok room h
  end Percolator.Verify.AbstractCensorshipBounds
  #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.AbstractCensorshipBounds."
 diff --git a/Percolator/Verify/TypedCertifiedIndex.lean b/Percolator/Verify/TypedCertifiedIndex.lean
-index 1d7e2318f..38bee1f31 100644
+index 1d7e2318f..8282b8815 100644
 --- a/Percolator/Verify/TypedCertifiedIndex.lean
 +++ b/Percolator/Verify/TypedCertifiedIndex.lean
 @@ -81,7 +81,7 @@ def CertifiedTarget.expectedSize : CertifiedTarget → Nat
@@ -89,7 +228,7 @@ index 1d7e2318f..38bee1f31 100644
    | .governanceModule => 24912
    | .incentivesModule => 38760
 -  | .oracleAdapter => 25448
-+  | .oracleAdapter => 26616
++  | .oracleAdapter => 27544
    | .oracleAmmMatcher => 35472
    | .ewmaOracle => 27008
    | .matcher => 12256
@@ -98,12 +237,12 @@ index 1d7e2318f..38bee1f31 100644
    | .governanceModule => "3fafe1206ad823152c1b6c02e26ac04c38ac6281ef17f78a57b72397faa3fe9b"
    | .incentivesModule => "36c38222afeb5c38f306da7b2a212e22a8621beafdab2c2583535d5f9a721cbe"
 -  | .oracleAdapter => "daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba"
-+  | .oracleAdapter => "a44776f74701a10a917fe9678f3211b21f2b6481c1050d0a6942a9e3466fb9e0"
++  | .oracleAdapter => "e1747e41eb47038323d704618815fba6d0cff9840a8629a384182b4be159b248"
    | .oracleAmmMatcher => "763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc"
    | .ewmaOracle => "11bcb45e44836b54aeb7c9ddb47ee4d000dfdfd3f1e0450f1dfadce233a64f5e"
    | .matcher => "54e478a0a3c63238912ce51a9230a515c4d947a391a7354afe4b3e6d4afe994f"
 diff --git a/Percolator/Verify/TypedCertifiedOracleAdapter.lean b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
-index 7fb02b267..7784b9085 100644
+index 7fb02b267..9c04aa1f0 100644
 --- a/Percolator/Verify/TypedCertifiedOracleAdapter.lean
 +++ b/Percolator/Verify/TypedCertifiedOracleAdapter.lean
 @@ -15,9 +15,9 @@ open LeanSVM.Compiler LeanSVM.Compiler.LowerObservation LeanSVM.Compiler.Program
@@ -111,15 +250,15 @@ index 7fb02b267..7784b9085 100644
  open Percolator Percolator.OracleAdapter
  open Percolator.Verify.TypedCertifiedElfBridge Percolator.Verify.TypedOracleAdapterSpecs
 -def expectedElfSize : Nat := 25448
-+def expectedElfSize : Nat := 26616
++def expectedElfSize : Nat := 27544
  def expectedSha256Hex : String :=
 -  "daac91eae75ce92fdea51629606a34dac809e15f6640ba1c58ce352b49d8bbba"
-+  "a44776f74701a10a917fe9678f3211b21f2b6481c1050d0a6942a9e3466fb9e0"
++  "e1747e41eb47038323d704618815fba6d0cff9840a8629a384182b4be159b248"
  theorem entry_ok_iff {input : Ptr} {s post : SvmState} :
      OracleAdapter.entrypoint input s = (0, post) ↔ OracleAdapter.dispatch input s = .ok () post :=
    runEntry_ok_iff
 diff --git a/README.md b/README.md
-index 6f8208454..4dc777bdb 100644
+index 6f8208454..49cb6c749 100644
 --- a/README.md
 +++ b/README.md
 @@ -353,7 +353,7 @@ The table and boundary list below separate what the Lean kernel checks today fro
@@ -127,7 +266,7 @@ index 6f8208454..4dc777bdb 100644
  | `GovernanceModule` | `governance_module.so` (`24,912` B) | [`TypedCertifiedGovernanceModule.lean`](Percolator/Verify/TypedCertifiedGovernanceModule.lean) | Escrow/vote specs, conditional `ProgramMachine` unlock liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `IncentivesModule` | `incentives_module.so` (`38,760` B) | [`TypedCertifiedIncentivesModule.lean`](Percolator/Verify/TypedCertifiedIncentivesModule.lean) | Cap/epoch specs, conditional `ProgramMachine` claim liveness, unknown-op reject, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
 -| `OracleAdapter` | `oracle_adapter.so` (`25,448` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
-+| `OracleAdapter` | `oracle_adapter.so` (`26,616` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
++| `OracleAdapter` | `oracle_adapter.so` (`27,544` B) | [`TypedCertifiedOracleAdapter.lean`](Percolator/Verify/TypedCertifiedOracleAdapter.lean) | Init/crank specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `OracleAmmMatcher` | `oracle_amm_matcher.so` (`35,472` B) | [`TypedCertifiedOracleAmmMatcher.lean`](Percolator/Verify/TypedCertifiedOracleAmmMatcher.lean) | Quote/risk specs, conditional `ProgramMachine` quote/config soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `EwmaOracle` | `ewma_oracle.so` (`27,008` B) | [`TypedCertifiedEwmaOracle.lean`](Percolator/Verify/TypedCertifiedEwmaOracle.lean) | Init/crank/settle specs, conditional `ProgramMachine` init/crank soundness, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |
  | `Matcher` | `matcher.so` (`12,256` B) | [`TypedCertifiedMatcher.lean`](Percolator/Verify/TypedCertifiedMatcher.lean) | Config/quote specs, conditional `ProgramMachine` config/quote bounds, `Chain` commit | `StrictElfArtifact`, `SourceCorrespondence`, `CursorScratchRuntimeObligations` |

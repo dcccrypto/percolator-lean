@@ -23,7 +23,7 @@ In between, an old sender on the new Core pays 1/10,000 of the funding (no wrong
 `maxStaleness` (1,500 slots, about 10 minutes, in our test) any trader can start the wind-down. Keep the gap between the three upgrades short: funding skipped by an old sender in between is not caught up later.
 Anything else that signs Op 4 with nonzero funding must multiply by 10,000. No account layout changes.
 Two off-chain readers must change before the new set goes live: `percolator-indexer` `src/lean/decode.ts:886` compares the relay's `EVT_CRANK.fundE6` (price units) with the Core CPI amount
-(now K units), so it would drop the row of every funded relay crank; and `oracleFundingNetE6` in the SDK / CLI (`src/lean/abi.ts:129`, used by the prize monitor) returns null when K is not a multiple of 10,000. The relay `12089dc4` logs K units itself (`EVT_CRANK.fundK`, `cumFundK`), so with it the indexer compares the two numbers as they are.
+(now K units), so it would drop the row of every funded relay crank; and `oracleFundingNetE6` in the SDK / CLI (`src/lean/abi.ts:129`, used by the prize monitor) returns null when K is not a multiple of 10,000. The relay `72bcd314` logs K units itself (`EVT_CRANK.fundK`, `cumFundK`), so with it the indexer compares the two numbers as they are.
 
 **Tests** (`verify.sh`, filter `boring_406`; both fail on the old ELFs and pass on the new ones):
 - `boring_406_funding_does_not_depend_on_crank_spacing`: adapter + Core at $5, $58 (up and down), $100, $1,371; 1,800 slots cranked every slot and every 30 slots.

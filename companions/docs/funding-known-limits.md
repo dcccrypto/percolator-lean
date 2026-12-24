@@ -1,7 +1,7 @@
 # Funding: known limits (for users)
 
 Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can trade and anyone can crank, so traders have some influence on funding.
-The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, apart from rounding: a few units per settlement (limit 8), and more on a cheap token after a bankruptcy (limit 9).
+The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, apart from rounding: a unit per settlement (limit 8).
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
 Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (2, 3, 4, 5, 7 and 9), in `tools/scenario-harness/tests/`;
 the FeedRelay part of 7 and 9 is in `relay_funding_units.rs`. The settlement example of limit 8 and limit 10 have no test of their own.
@@ -44,11 +44,14 @@ the FeedRelay part of 7 and 9 is in `relay_funding_units.rs`. The settlement exa
      Rate at a cap of 5 bps, a crank every slot, 6 bp jumps: $0.01 pays 0, $0.028 51%, $0.10 86%, $1 99.3%, $58 all but 0.02%. At $0.0099 with `maxMoveBps` 2 and a quiet source, tried every 2 slots, it pays 87%, or 73% with `minFundDt` 1.
 8. **Settlement rounding.** Each settlement rounds against the trader, by up to one unit of the quote token ($0.000001): who pays is rounded up, who receives is rounded down, and the difference stays in the pool.
    Anyone can settle a position after every crank, so on a small one this adds up: 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Nobody gains from it.
-9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and each update rounds per paper unit: up by at most 1/10,000 of a price unit when that side pays, down when it receives.
-   With a cheap token cranked every slot this adds up. Reduced to 1/10: at $0.0177 it pays 8 times the cap, at $0.03 4.8 times (cranked every 30 slots: 1.12 times), at $0.89 1.14 times. Reduced to 1/100 at $0.0225: 64 times. Core allows a reduction to 1/1,000 before it winds the market down.
-   At $0.05 a side reduced to 1/10 that should receive gets nothing while the other side pays (every 30 slots: 96%). At $58 and 1/10 the difference is below 0.1%. The excess goes to the pool, not to a trader. The other side never pays more than the cap.
-   The old adapter did the same on a feed that moves; now it also happens on a flat feed. A FeedRelay market does it when the source moves more than 5 bp between cranks (same factors: 4.8 at $0.03 and 1/10, 48 at 1/100);
-   with a quiet source the relay waits between updates and the factor at $0.03 is 1.2. The old relay charged such markets nothing at all, so this is new there.
+9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and Core rounds each update per paper unit.
+   - The oracle_adapter and the FeedRelay cut the funding to what divides evenly, so no side pays more than its cap because of it and the other side gets what is paid.
+   - oracle_adapter: the cut part is lost, up to 1/10,000 of a price unit per paper unit and update.
+     It only matters for a cheap token cranked often. Reduced to 1/10 and cranked every slot at 5 bps: at $58 it pays 99.8% of the cap, at $0.89 97%, below $0.144 nothing. Cranked every 30 slots it pays 81% at $0.0177.
+     Reduced to 1/1,000 (the most Core allows before it winds the market down) it pays 99% at $58. Whoever owes can crank every slot to pay less.
+   - FeedRelay: the cut part is carried and paid later, with the limits of 7. Reduced to 1/10 with a quiet source it pays 99% of the cap at $1 and 80% at $0.03 over 900 slots; the rest is still owed.
+     When the source moves more than 5 bp between cranks and every slot is cranked, $58 pays 99.9%, $1 86%, and $0.03 nothing.
+   - Price moves are rounded the same way in Core, on every market and with or without funding: a reduced side can lose up to 1/10,000 of a price unit per paper unit each time the price changes. It goes to the pool.
 10. **`maxStaleness` 1.** On an oracle_adapter market with this setting a mark frozen just below the price floor is confirmed, not refused, so nobody can wind that market down while it is cranked. The launcher asks for at least 300.
 
 Fixed on oracle_adapter markets (percolator-lean#412): the adapter used to take the direction of each charge from the last price difference and to charge nothing at an unchanged price.
