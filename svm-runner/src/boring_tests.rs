@@ -10830,6 +10830,33 @@ pub fn test_412b_funding_before_the_price_step(elf: &[u8], oracle_adapter_elf: &
     assert_eq!(run(900, 0, 1, 7_200, price + 10_000, 7_200).0, 0);
 }
 
+/// The edges: part of a price unit, a premium word that was never written, a wait longer than ten funding periods, an empty market.
+pub fn test_412c_funding_edges(elf: &[u8], oracle_adapter_elf: &[u8]) {
+    let price = 58_000_000u64;
+    let run = |prem: i64, max_8h: u16, slots: u64, to: u64| funding_run(elf, oracle_adapter_elf,
+        &Funding412 { price, prem, cfg: pack_funding_cfg(0, 0, max_8h, 0), step: 1, slots }, |_| to, |i| i == slots);
+    // One slot at 5 bps per 8 h is 4,027 K, less than one price unit: the saturated half step leaves a whole unit for it.
+    let (paid, _, mark) = run(900, 5, 1, price * 11 / 10);
+    assert_eq!((paid, mark), (-4_027, price + 290_000 - 1), "part of a unit takes a whole unit of room");
+    // Core writes the neutral premium at creation; a word of 0 means the same: nobody pays.
+    assert_eq!(run(-(PREM_ZERO as i64), 5, 7_200, price).0, 0, "premium word 0 is neutral");
+    // 20 periods at 1 bps: Core admits 10 of them, so the adapter charges 10 and the crank lands.
+    assert_eq!(run(900, 1, 1_440_000, price).0, -580_000_000, "a very long wait");
+    // An empty market with a base rate still takes the feed price at once.
+    let (mut e, mkt, feed, crank, _) = adapter_405(elf, oracle_adapter_elf, price, 5, 200, 0);
+    let mut acc = e.svm.get_account(&mkt).unwrap();
+    acc.data[MKT_FUNDING_CFG..MKT_FUNDING_CFG + 8].copy_from_slice(&pack_funding_cfg(500, 0, 5, 0).to_le_bytes());
+    e.svm.set_account(mkt, acc).unwrap();
+    let adp = crank.accounts[0].pubkey;
+    let mut acc = e.svm.get_account(&adp).unwrap();
+    acc.data[ADP_FUNDING_BPS_PER_STEP..ADP_FUNDING_BPS_PER_STEP + 8].copy_from_slice(&1u64.to_le_bytes());
+    e.svm.set_account(adp, acc).unwrap();
+    e.advance_slot(100);
+    feed_405(&mut e, &feed, price * 2);
+    send_ok(&mut e.svm, crank.clone(), &e.payer, &[&e.payer]);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_MARK_PRICE), price * 2, "an empty market follows the feed");
+}
+
 /// #405: a market on oracle_adapter with a custom feed, one long and one short open. Returns (env, market, crank(feed price) -> result).
 fn adapter_405(elf: &[u8], oracle_adapter_elf: &[u8], price: u64, max_move: u64, stale: u64, qty: u64) -> (BoringEnv, Address, Address, Instruction, Address) {
     let mut e = BoringEnv::new(elf);
@@ -20326,6 +20353,7 @@ mod tests {
     #[test] fn boring_406_funding_does_not_depend_on_crank_spacing() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_406_funding_does_not_depend_on_crank_spacing(&e, &adp); }
     #[test] fn boring_412_crank_timing_does_not_change_funding() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412_crank_timing_does_not_change_funding(&e, &adp); }
     #[test] fn boring_412b_funding_before_the_price_step() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412b_funding_before_the_price_step(&e, &adp); }
+    #[test] fn boring_412c_funding_edges() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); test_412c_funding_edges(&e, &adp); }
     #[test] fn boring_406b_clamp_in_k_units() { let e = load_elf("percolator.so"); test_406b_clamp_in_k_units(&e); }
     #[test] fn boring_57_issue25_clear_dead_leg_blocks_selective_bankruptcy() { let e = load_elf("percolator.so"); test_57_issue25_clear_dead_leg_blocks_selective_bankruptcy(&e); }
     #[test] fn boring_58_issue30_oracle_amm_rejects_attacker_portfolio_op22() { let e = load_elf("percolator.so"); let adp = load_elf("oracle_adapter.so"); let oamm = load_elf("oracle_amm_matcher.so"); test_58_issue30_oracle_amm_rejects_attacker_portfolio_op22(&e, &adp, &oamm); }
