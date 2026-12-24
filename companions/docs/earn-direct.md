@@ -94,7 +94,7 @@ Two more ways in, both through accounts whose key the tranche's maker holds. Bot
 **TESTED** (certified ELFs of the devnet track, LiteSVM)
 - `earn_direct_attacks.rs` (26): the tables above. On v9, v10 and v11 the named checks and no others fail; on EarnDirect all hold.
 - `earn_direct_guards.rs` (5): one account, flag or number wrong at a time, the right error each time. `ci/earndirect-mutants.py` deletes every guard and changes
-  nine rules: 207 of 240 mutants are noticed by a named test; the other 33 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
+  nine rules: 212 of 245 mutants are noticed by a named test; the other 33 cannot show, each with its reason (`ci/earndirect-mutants.tsv`).
 - `earn_direct_core.rs` (11): the limits; the split of gains and losses by hand; the same amounts asked by a ticket and by a direct holder, with
   positions up to the vault's limit and prices moved; a vault with a lockup and a stranger who deposits in the last slot of every window; the
   stranger who fills the market maker.
@@ -105,6 +105,8 @@ Two more ways in, both through accounts whose key the tranche's maker holds. Bot
 - Not covered: a live cluster.
 
 **ASSUMED**
+- The certificate says the ELF does what the Lean source says. lean-svm's separate read-bounds check finds no certificate for it (nor for BetaGate); every
+  account's length is checked by hand before it is read.
 - Loads, stores, account checks and CPIs in the handlers are linked to the model by reading and by the tests, not by a theorem.
 - The vault and Core do what their own certified code says; the vault's formulas in the model were read from its source.
 - Whoever offers tranches picks the vault. Making vaults and tranches is open to anybody, and a vault with a bad matcher loses money for all its holders.

@@ -121,7 +121,7 @@ def build(m):
 def tests(so):
     """the first test binary that fails on this ELF: its failed tests; None if all pass"""
     for b in os.environ['TEST_BINS'].split(','):
-        sel = ['new', 'r6_4', 'lows', 'no_tranche'] if 'attacks' in b else []
+        sel = ['new', 'r6_4', 'lows', 'no_tranche', 's1_', 's2_'] if 'attacks' in b else []
         p = subprocess.run([b, *sel, '--test-threads=2'], cwd=C + '/tools/scenario-harness', capture_output=True, text=True, timeout=900,
                            env=dict(os.environ, SCENARIO_ELF_OVERRIDE=f'earn_direct={so}', SCENARIO_REQUIRE_ELFS='1', EARN_DIRECT_SEEDS=os.environ.get('EARN_DIRECT_SEEDS', '2')))
         if p.returncode: return ','.join(re.findall(r'^test (\S+) \.\.\. FAILED', p.stdout, re.M)) or 'no test name'

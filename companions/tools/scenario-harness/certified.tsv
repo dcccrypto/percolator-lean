@@ -21,4 +21,4 @@ pushfeed	0dff700fcac870c62403f3ec684cdc33cb249c7f55b1e9ff18b47acc6585bb33	48536	
 earn_tranche_v9	d8d72fa9247c26a59c071c2cbe737354ba68dc38ca52f0267e8d64889bcd30d8	90080	certified	EarnTranche v9, refused by council r5; test data only
 earn_tranche_v10	73bb884e1410cc154349c72f831bfb7037050fe869891e464183681773795716	95176	certified	EarnTranche v10, refused by council r6; test data only
 earn_tranche_v11	10996db37c9ffbac61eb5a7eb1f93d1f20a887c2e50c08d1946cd5c6b4d590e5	96488	certified	EarnTranche v11, refused by council r7; test data only
-earn_direct	dfe1cf489267329b9ae7bec712b61060bc5b0e08ce6087271a44b5358daf926b	58088	certified	devnet track build (ci/earndirect-elf-hashes.txt)
+earn_direct	50ac20d75e64da31116c0081588fe6ef5b4cb8f5954b8f2ea5be2ac62f680ef2	58592	certified	devnet track build (ci/earndirect-elf-hashes.txt)
