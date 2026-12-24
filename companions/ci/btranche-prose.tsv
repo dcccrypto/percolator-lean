@@ -619,6 +619,7 @@ client/btranche.ts	cmt	PLAIN	the program's liveness test (`liveNav` / `marketGat
 client/btranche.ts	cmt	PLAIN	shares in the pool that are neither the tranche's nor IM's dead shares: direct IM stakers. They are NEVER counted in the
 client/btranche.ts	cmt	CL-foreign	junior that stays (only jv is; theorem foreign_stakers_never_hurt: they can only add buffer while they stay) [CL-foreign].
 client/btranche.ts	str	PLAIN	confirmed
+client/btranche.ts	cmt	PLAIN	a closed market: V is 0, as the program reads it
 client/btranche.ts	cmt	PLAIN	An amount in quote-token units, scaled by the quote mint's own decimals (exact bigint arithmetic); with no decimals read, raw atoms.
 client/btranche.ts	str	PLAIN	${n} atoms
 client/btranche.ts	str	PLAIN	${w}
@@ -822,7 +823,7 @@ client/btranche.ts	code	PLAIN	function liveMarketOf sha256:ca1cd1cf8fe0ae4e5c58b
 client/btranche.ts	code	PLAIN	function readPayoutState sha256:2e49ba1a92ae615d343571bfe4c8e77e25e60801d5cb5539ee8da3135ac6310e
 client/btranche.ts	code	PLAIN	function completeExit sha256:877df1ba5b7795f52a0bf5fde2e3653323e926ba473eaa8f3a7e0e9dbd4a6a84
 client/btranche.ts	code	PLAIN	function juniorWithdraw sha256:3fab6fd42720d14d03106790101a6ba3bcb36f922cc74099f14778168f3b6d6c
-client/btranche.ts	code	PLAIN	function readTranche sha256:fb30b1b052493ea9a864c317feda3ab4b91f554e847407993701fc17a0f711dc
+client/btranche.ts	code	PLAIN	function readTranche sha256:3c869452993172f88a0097dbcffea8c2f0ecabe8101847af540c6ec5c084b93f
 client/btranche.ts	code	PLAIN	function fmtUnits sha256:6f7411e3b793bb88575459c83980d78782b089bf90e35d6e9bda5b2e885c9da0
 client/btranche.ts	code	PLAIN	function trancheDisclosure sha256:7374d6390c49d8234afa5ed7516cb44fd493f424badd22e8098750fa4f528dbd
 client/btranche.ts	code	PLAIN	interface StakerQuote sha256:2b38f7ea637fd89b6c247d59d16d6ff0984417fb38dfc30e6cfac843fb44bf3e

@@ -7,7 +7,8 @@
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { run, pins, depositSenior as modelDeposit, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BT_CFG_SIZE, readTranche, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
+import { INS_POOL_SIZE, MAGIC, MODULE_INS_RECEIPT_SIZE } from "../core2/index.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -336,7 +337,18 @@ async function u43() { // u43: the app builders read the chain themselves and re
   check("u45.a-dear-pool-share", why.includes("rounds this amount down to full pool shares") && near.mint.credit === 10_000_109n && near.mint.shares === 9_999_109n && near.mint.lossAtoms === 10_890n && near.minShares === ((10_008_999n * 9_950n) / 10_000n) && forced.ix.data.readBigUInt64LE(9) === 1n,
     `a pool share worth 10000 atoms, 1% of the pool the tranche's: a deposit of 1.009999 would lose 0.98% and is not built (${why}); one of 10.009999 is quoted ${near.mint.shares} shares, ${near.mint.lossAtoms} atoms of rounding shown, minShares ${near.minShares}`); }
 
-u43().then(() => {
+// a market that is closed (no account at its address): the program settles to a live value of 0 before it pays the junior, so nothing of it can leave
+async function u10c() {
+  const cfgAt = k(), pool = k(), rec = k(), im = k(), c = Buffer.alloc(BT_CFG_SIZE), p = Buffer.alloc(INS_POOL_SIZE), r = Buffer.alloc(MODULE_INS_RECEIPT_SIZE);
+  c.writeUInt32LE(0x46435442, 0); c[5] = BT_VERSION; p.writeUInt32LE(MAGIC.INS_POOL, 0); r.writeUInt32LE(MAGIC.INS_RECEIPT, 0);
+  [k(), im, pool, k(), k(), k(), k(), k(), k(), k(), rec].forEach((x, i) => x.toBuffer().copy(c, 8 + 32 * i));
+  for (const [o, v] of [[368, 2000n], [376, D], [456, W], [400, 60n], [408, 60n], [416, 40n], [424, 5_000n], [464, 40n]] as const) c.writeBigUInt64LE(v, o);   // sv, claim 60; jv, jclaim 40; 5,000 senior shares
+  const at = (x: PublicKey) => (x.equals(cfgAt) ? { data: c, owner: env.prog } : x.equals(pool) ? { data: p, owner: im } : x.equals(rec) ? { data: r, owner: im } : null);
+  const t = await readTranche({ getAccountInfo: async (x: PublicKey) => at(x), getMultipleAccountsInfo: async (xs: PublicKey[]) => xs.map(at), getSlot: async () => 1_000 } as any, cfgAt);
+  check("u10c.nothing-of-the-junior-leaves-a-closed-market", t.gate === GATE.final && t.V === 0n && t.juniorWithdrawable === 0n && t.juniorKept === 0n, `books 60/40, no market account: withdrawable ${t.juniorWithdrawable}, kept ${t.juniorKept} (want 0, 0)`);
+}
+
+u43().then(u10c).then(() => {
   const failed = rows.filter((x) => !x.ok).length;
   console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
   process.exit(failed ? 1 : 0);
