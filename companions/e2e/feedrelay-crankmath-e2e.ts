@@ -3,8 +3,8 @@
  * handleCrank 2530-2605) pinned to exact values. One world (root, one Pyth push source, one mode-1 relay on one Core market), then each row
  * of feedrelay-crankmath-rows.ts writes an exact relay cfg + Core market state and a fresh source print at a FROZEN cluster clock
  * (surfnet_pauseClock), simulates one Crank (nothing committed) and compares what the relay did with the BigInt mirror
- * (feedrelay-crankmath-mirror.ts, head formula): hold vs Core call, the EVT_HOLD (target, dt, need, fundE6) or EVT_CRANK (np, fundSign,
- * fundE6, count) log, the cfg words the crank writes (ewmaPrice, ewmaTag, crankCount, fundCarry, carrySign, cumFundE6) and Core's new
+ * (feedrelay-crankmath-mirror.ts, head formula): hold vs Core call, the EVT_HOLD (target, dt, need, fundK) or EVT_CRANK (np, fundSign,
+ * fundK, count) log, the cfg words the crank writes (ewmaPrice, ewmaTag, crankCount, fundCarry, carrySign, cumFundK) and Core's new
  * markPrice / lastOracleSlot. Rows marked `travel` run last, after a forward surfnet_timeTravel.
  * Env: SOLANA_RPC_URL, V2_MANIFEST, FEED_RELAY_ID, FEED_RELAY_SO (optional: ELF hash row), HOME (funder = upgrade authority), OUT_JSON.
  * Prints `ok   <row>: ...` / `FAIL <row>: ...` and ends with `FEEDRELAY E2E: N ok / M failed` (` (fatal)` when the world could not be built).
@@ -132,15 +132,15 @@ async function main() {
     const cpi = res.logs.some((l) => l.startsWith(`Program ${P.toBase58()} invoke [2]`)), ev = events(res.logs);
     const cp = res.post[0] ? parseRelayCfg(res.post[0]) : null, mp = res.post[1];
     const got = res.err !== "ok" ? `error ${res.err}` : !cp || !mp ? "no post-state"
-      : `${ev.length === 1 ? (ev[0][0] === 123n ? "crank" : "hold") : `${ev.length} events`} [${ev[0]?.slice(1).join(",")}] cpi ${cpi} cfg ewma ${cp.ewmaPrice} tag ${cp.ewmaTag} cnt ${cp.crankCount} carry ${cp.fundCarry} sign ${cp.carrySign} cum ${cp.cumFundE6} | mark ${mp.readBigUInt64LE(MK.markPrice)} last ${mp.readBigUInt64LE(MK.lastSlot)}`;
+      : `${ev.length === 1 ? (ev[0][0] === 123n ? "crank" : "hold") : `${ev.length} events`} [${ev[0]?.slice(1).join(",")}] cpi ${cpi} cfg ewma ${cp.ewmaPrice} tag ${cp.ewmaTag} cnt ${cp.crankCount} carry ${cp.fundCarry} sign ${cp.carrySign} cum ${cp.cumFundK} | mark ${mp.readBigUInt64LE(MK.markPrice)} last ${mp.readBigUInt64LE(MK.lastSlot)}`;
     let ok = false;
     if (res.err === "ok" && cp && mp && ev.length === 1) {
       const e = ev[0];
-      if (h.kind === "hold") ok = e[0] === 127n && !cpi && e[1] === h.target && e[2] === h.dt && e[3] === h.need && e[4] === h.fundE6 && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
-        && cp.crankCount === st.c.crankCount && cp.fundCarry === st.c.carry && cp.carrySign === st.c.carrySign && cp.cumFundE6 === st.c.cumFund
+      if (h.kind === "hold") ok = e[0] === 127n && !cpi && e[1] === h.target && e[2] === h.dt && e[3] === h.need && e[4] === h.fundK && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
+        && cp.crankCount === st.c.crankCount && cp.fundCarry === st.c.carry && cp.carrySign === st.c.carrySign && cp.cumFundK === st.c.cumFund
         && mp.readBigUInt64LE(MK.markPrice) === st.mk.markPrice && mp.readBigUInt64LE(MK.lastSlot) === st.mk.lastSlot;
-      if (h.kind === "crank") ok = e[0] === 123n && cpi && e[1] === h.np && e[2] === BigInt(h.fundSign) && e[3] === h.fundE6 && e[4] === h.cnt && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
-        && cp.crankCount === h.cnt && cp.fundCarry === h.carry && cp.carrySign === h.carrySign && cp.cumFundE6 === h.cumFund
+      if (h.kind === "crank") ok = e[0] === 123n && cpi && e[1] === h.np && e[2] === BigInt(h.fundSign) && e[3] === h.fundK && e[4] === h.cnt && cp.ewmaPrice === h.ewma && BigInt(cp.ewmaTag) === h.tag
+        && cp.crankCount === h.cnt && cp.fundCarry === h.carry && cp.carrySign === h.carrySign && cp.cumFundK === h.cumFund
         && mp.readBigUInt64LE(MK.markPrice) === h.np && mp.readBigUInt64LE(MK.lastSlot) === slot;
     }
     const design = h.kind === r.want;
@@ -155,7 +155,7 @@ async function main() {
  * CM.fake-core-huge-mark-*: a relay bound to a FAKE Core (targets L2576CMP1, L2576IFT1). InitRelay copies any percProg (FeedRelay.lean 2310)
  * and Crank checks only market owner == cfg.percProg, so an attacker's program (here Toly's d8dee78 noop.so, which accepts any instruction)
  * can own a market whose markPrice is above Core's MAX_PRICE. setAccount stands in for that program writing its own market account.
- * State: empty market, maxFund8hBps 65535 (maxFundE6 6553500), markPrice 281478880800599000, dt >= 720000 (dtCap 720000). The head's
+ * State: empty market, maxFund8hBps 65535 (maxFundE6 6553500), markPrice 28147907627204, dt >= 720000 (dtCap 720000). The head's
  * pNext (dtNext 720000) fits u64; the mutants' dtNext 720001 makes mulDiv64 overflow (ArithmeticOverflow, no CPI, nothing written).
  * Runs last (after the travel rows, clock >= 720005). Source of the state: review-fr2 REVIEW.md / sim/l2576.ts.
  */
@@ -194,10 +194,10 @@ async function fakeCoreRows() {
     deployed ? `deploy failed: ${deployed}` : init ? `InitRelay failed: ${init}` : worldOk ? "accepted, market pinned, crankCount 0" : "cfg not as expected"}`)) return;
   const cTplF = Buffer.from((await acct(C2.publicKey)).data);
   const ixF = crankIx(RP, { cfg: C2.publicKey, market: M2, source: SRC, relayPda: PDA2, percolator: FAKE });
-  const HUGE = 281_478_880_800_599_000n;
+  const HUGE = 28_147_907_627_204n;
   const fRows: { id: string; mark: bigint; dt: bigint; why: string; mutFail: boolean }[] = [
     { id: "CM.fake-core-huge-mark-control", mark: 100_000_000n, dt: 720_005n, mutFail: false, why: "control: fake Core, markPrice 1e8, dt 720005 (all ELFs crank)" },
-    { id: "CM.fake-core-huge-mark-dt-720005", mark: HUGE, dt: 720_005n, mutFail: true, why: "fake Core, markPrice 281478880800599000, maxFund8hBps 65535, dt 720005 (dtCap 720000): head pNext fits, dtNext 720001 overflows" },
+    { id: "CM.fake-core-huge-mark-dt-720005", mark: HUGE, dt: 720_005n, mutFail: true, why: "fake Core, markPrice 28147907627204, maxFund8hBps 65535, dt 720005 (dtCap 720000): head pNext fits, dtNext 720001 overflows" },
     { id: "CM.fake-core-huge-mark-dt-720000", mark: HUGE, dt: 720_000n, mutFail: true, why: "same at dt exactly 720000" },
   ];
   const cfgBase = { ...BASE_CFG_F };
@@ -221,16 +221,16 @@ async function fakeCoreRows() {
     const design = h.kind === "crank" && (r.mutFail ? mc.kind === "fail" && mi.kind === "fail" : mc.kind === "crank" && mi.kind === "crank");
     const cpi = res.logs.some((l) => l.startsWith(`Program ${FAKE.toBase58()} invoke [2]`)), ev = events(res.logs);
     const cp = res.post[0] ? parseRelayCfg(res.post[0]) : null, mp = res.post[1];
-    // head's exact result: success, one CPI into the fake Core, EVT_CRANK (np 1e8 = empty-market snap to the source, sign 0, fundE6 0, count 1),
-    // cfg words written (crankCount 1, fundCarry 0, carrySign 0, cumFundE6 0; EWMA off), market untouched (noop writes nothing)
+    // head's exact result: success, one CPI into the fake Core, EVT_CRANK (np 1e8 = empty-market snap to the source, sign 0, fundK 0, count 1),
+    // cfg words written (crankCount 1, fundCarry 0, carrySign 0, cumFundK 0; EWMA off), market untouched (noop writes nothing)
     const ok = res.err === "ok" && cpi && ev.length === 1 && !!cp && !!mp && h.kind === "crank"
       && ev[0][0] === 123n && ev[0][1] === 100_000_000n && ev[0][2] === 0n && ev[0][3] === 0n && ev[0][4] === 1n
-      && ev[0][1] === h.np && ev[0][2] === BigInt(h.fundSign) && ev[0][3] === h.fundE6 && ev[0][4] === h.cnt
-      && cp.crankCount === 1n && cp.fundCarry === h.carry && cp.carrySign === h.carrySign && cp.cumFundE6 === h.cumFund
+      && ev[0][1] === h.np && ev[0][2] === BigInt(h.fundSign) && ev[0][3] === h.fundK && ev[0][4] === h.cnt
+      && cp.crankCount === 1n && cp.fundCarry === h.carry && cp.carrySign === h.carrySign && cp.cumFundK === h.cumFund
       && cp.ewmaPrice === 0n && cp.ewmaTag === 0
       && mp.readBigUInt64LE(MK.markPrice) === r.mark && mp.readBigUInt64LE(MK.lastSlot) === slot - r.dt;
     const got = res.err !== "ok" ? `error ${res.err}` : !cp || !mp ? "no post-state"
-      : `${ev.length} events [${ev[0]?.join(",")}] cpi ${cpi} cnt ${cp.crankCount} carry ${cp.fundCarry} sign ${cp.carrySign} cum ${cp.cumFundE6} ewma ${cp.ewmaPrice} tag ${cp.ewmaTag} | mark ${mp.readBigUInt64LE(MK.markPrice)}`;
+      : `${ev.length} events [${ev[0]?.join(",")}] cpi ${cpi} cnt ${cp.crankCount} carry ${cp.fundCarry} sign ${cp.carrySign} cum ${cp.cumFundK} ewma ${cp.ewmaPrice} tag ${cp.ewmaTag} | mark ${mp.readBigUInt64LE(MK.markPrice)}`;
     check(r.id, ok && design, `${r.why} @slot ${slot}: want ${show(h)}${design ? "" : ` (ROW DESIGN: mirror L2576CMP1 ${mc.kind}, L2576IFT1 ${mi.kind})`}; got ${got}${ok ? "" : " | " + res.logs.filter((l) => /failed|error|overflow/i.test(l)).slice(-2).join(" | ")}`);
   }
 }

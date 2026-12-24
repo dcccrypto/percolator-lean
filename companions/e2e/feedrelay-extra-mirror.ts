@@ -8,11 +8,11 @@
  */
 import {
   mulDiv, mulDivCeil, ewmaBlend, netCarry, fundSplit, pricePlan, nearU, farTrack, gateRefuses, holdHzn, crankStep, coreRefusal, ArithFail,
-  BPS, FUND_DEN, PREM_ZERO, HOLD_DIST_BPS, MASK, Cfg, Mkt, Outcome,
+  BPS, K_SCALE, unitsCeil, FUND_DEN, PREM_ZERO, HOLD_DIST_BPS, MASK, Cfg, Mkt, Outcome,
 } from "./feedrelay-crankmath-mirror.js";
 
 const w = (x: bigint) => ((x % (1n << 64n)) + (1n << 64n)) % (1n << 64n);
-const S8H = 72_000n, DT_MAX = S8H * 10n, DT_MUT = S8H + 10n, CARRY_MAX = 0x8000000n;
+const S8H = 72_000n, DT_MAX = S8H * 10n, DT_MUT = S8H + 10n, CARRY_MAX = 0x8000000n * K_SCALE;
 export const EX_MUTANTS = ["L2444MDC1", "L2460MDC1", "L2471MDC1", "L2534MDC1", "L2552MUL1", "L2556MUL1", "L2576MUL1"] as const;
 
 function smooth(c: Cfg, rawP: bigint, cur: bigint, m?: string) {
@@ -58,6 +58,7 @@ export function crankX(c: Cfg, mk: Mkt, rawP: bigint, conf: bigint, maxConfBps: 
     const dt = cur > last ? cur - last : 0n;
     const halved = cur === w(last + 1n) && rawMaxMove > 1n;
     const maxAllowed = mulDiv(oldP, rawMaxMove, halved ? 2n * BPS : BPS);
+    if (halved && !isEmpty && maxAllowed === 0n) return { kind: "hold", target, dt, need: 0n, fundK: 0n, ...ew };
     const mf = ((fc >> 32n) & 0xFFFFn) * 100n;
     const dtCap = dt < (m === "L2552MUL1" ? DT_MUT : DT_MAX) ? dt : DT_MAX;
     const pCap = dtCap === 0n ? 0n : mulDiv(oldP, w(mf * dtCap), FUND_DEN);
@@ -71,23 +72,23 @@ export function crankX(c: Cfg, mk: Mkt, rawP: bigint, conf: bigint, maxConfBps: 
     const carryIn = active ? c.carry : 0n, cW = carryIn / FUND_DEN;
     const [oDir, oW, oF] = netCarry(c.carrySign, cW, carryIn % FUND_DEN, rSign, aW, aF);
     const holdCapP = mulDivCeil(oldP, HOLD_DIST_BPS, BPS);
-    const [, t2, trackLim] = pricePlan(oldP, target, maxAllowed, pCap, oW, holdCapP, halved && !isEmpty, isEmpty);
+    const [, t2, trackLim] = pricePlan(oldP, target, maxAllowed, unitsCeil(pCap), unitsCeil(oW), holdCapP, halved && !isEmpty, isEmpty);
     const maxFull = mulDiv(oldP, rawMaxMove, BPS);
     const dtNext = dtCap < (m === "L2576MUL1" ? DT_MUT : DT_MAX) ? w(dtCap + 1n) : dtCap;
-    const fits = mulDiv(oldP, w(mf * dtNext), FUND_DEN) <= (maxFull >> 1n);
+    const fits = unitsCeil(mulDiv(oldP, w(mf * dtNext), FUND_DEN)) <= (maxFull >> 1n);
     const np = crankStep(oldP, t2, rawMaxMove, cur, last, isEmpty);
-    const diff = np >= oldP ? np - oldP : oldP - np, rem = maxAllowed >= diff ? maxAllowed - diff : 0n;
+    const diff = np >= oldP ? np - oldP : oldP - np, rem = (maxAllowed >= diff ? maxAllowed - diff : 0n) * K_SCALE;
     const mfd = rem === 0n ? 0n : pCap, fundCap = mfd < rem ? mfd : rem;
-    const [fundE6, , carryStore] = fundSplit(oW, oF, fundCap, carryMaxW);
-    const carryOut = active ? carryStore : 0n, fundSign = fundE6 === 0n ? 0 : oDir;
+    const [fundK, , carryStore] = fundSplit(oW, oF, fundCap, carryMaxW);
+    const carryOut = active ? carryStore : 0n, fundSign = fundK === 0n ? 0 : oDir;
     const need = oW > cW ? oW - cW : 0n, owes = oW !== 0n || oF !== 0n;
     const near = nearU(oldP, target, holdCapP) || farTrack(halved && !isEmpty, trackLim, oldP, target, maxAllowed, maxFull, holdCapP);
-    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundE6));
-    if (hold) return { kind: "hold", target, dt, need, fundE6, ...ew };
-    const ref = coreRefusal(mk, cur, np, fundSign, fundE6);
+    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundK));
+    if (hold) return { kind: "hold", target, dt, need, fundK, ...ew };
+    const ref = coreRefusal(mk, cur, np, fundSign, fundK);
     if (ref) return { kind: "fail", why: "Core " + ref };
-    if (c.crankCount + 1n > MASK || c.cumFund + fundE6 > MASK) return { kind: "fail", why: "checkedAdd64" };
-    return { kind: "crank", np, fundSign, fundE6, cnt: c.crankCount + 1n, ...ew, carry: carryOut, carrySign: active ? oDir : 0, cumFund: c.cumFund + fundE6 };
+    if (c.crankCount + 1n > MASK || c.cumFund + fundK > MASK) return { kind: "fail", why: "checkedAdd64" };
+    return { kind: "crank", np, fundSign, fundK, cnt: c.crankCount + 1n, ...ew, carry: carryOut, carrySign: active ? oDir : 0, cumFund: c.cumFund + fundK };
   } catch (e) {
     if (e instanceof ArithFail) return { kind: "fail", why: e.message };
     throw e;

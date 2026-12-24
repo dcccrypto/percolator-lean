@@ -21,13 +21,12 @@ export const BASE_MKT: Omit<Mkt, "lastSlot"> = { markPrice: 100_000_000n, oiL: 1
   fundingCfg: 0n, prem: PZ, maxStal: 600n };
 const EMPTY = { oiL: 0n, oiS: 0n, rL: 0n, rS: 0n };
 const FUND = packFunding({ maxFundBps: 1000n });            // maxFundE6 = 100000 (Core MAX_FUND_8H_BPS), no base / deadband / decay
-/** netCarry rows: accrual of a NEGATIVE premium 3610 E6 (direction 1, rate 3610) over dt 10 at mark 1e8: aW = 50, aF = 1e10; carry direction 0 */
-const NC = (cW: bigint, cF: bigint): Pick<Row, "cfg" | "mkt"> => ({ cfg: { carry: cW * F + cF, carrySign: 0 }, mkt: { fundingCfg: FUND, prem: PZ - 3_610n } });
-/** fits rows: mark 2000001, maxMoveBps 2 (maxFull 400, half 200), maxFundE6 100000, rate = cap (premium +100000); carry fraction F - aF(dt) so that
- *  the crank's accrual carries one bump unit (need = pCap + 1) */
-const FIT_P = 2_000_001n;
-const fitRow = (dt: bigint): Pick<Row, "cfg" | "mkt" | "rawP" | "dt"> => ({ dt, rawP: FIT_P + 100n,
-  cfg: { carry: F - ((FIT_P * 100_000n * dt) % F), carrySign: 0 }, mkt: { markPrice: FIT_P, maxMove: 2n, fundingCfg: FUND, prem: PZ + 100_000n } });
+/** netCarry rows: accrual of a NEGATIVE premium 100 E6 (direction 1, rate 100) over dt 10 at mark 361000: aW = 50 K units, aF = 1e6 (of F = 7.2e6); carry direction 0 */
+const NC = (cW: bigint, cF: bigint): Pick<Row, "cfg" | "mkt"> => ({ cfg: { carry: cW * F + cF, carrySign: 0 }, mkt: { markPrice: 361_000n, fundingCfg: FUND, prem: PZ - 100n } });
+/** fits rows (dt 2, source at the mark, rate = cap = premium): the hold needs pCap < 256 K units, so the next slot's cap is at most one price unit and `fits` can only turn on
+ *  a full step of 0 or 1 units (half 0) against 2 or 3 (half 1). Carry fraction F - aF, so that the accrual carries one bump unit (need = pCap + 1). */
+const fitRow = (markPrice: bigint, maxMove: bigint, cap: bigint): Pick<Row, "cfg" | "mkt" | "rawP" | "dt"> => ({ dt: 2n, rawP: markPrice,
+  cfg: { carry: F - ((markPrice * cap * 2n) % F), carrySign: 0 }, mkt: { markPrice, maxMove, fundingCfg: packFunding({ maxFundBps: cap / 100n }), prem: PZ + cap } });
 
 export const ROWS: Row[] = [
   // ---------------------------------------------------------------- smoothSource (FeedRelay.lean:2436-2455)
@@ -56,42 +55,42 @@ export const ROWS: Row[] = [
     mkt: { fundingCfg: packFunding({ base: 1_000n, maxFundBps: 10n }), prem: PZ - 5_000n } },
   { id: "CM.forged.premium-word-zero", targets: ["L2464IFF1"], want: "crank", why: "premiumEwma word 0 (Core writes PREM_ZERO +- 150000 only): read as zero premium, rate 0",
     mkt: { fundingCfg: FUND, prem: 0n } },
-  // ---------------------------------------------------------------- netCarry (2482-2492): carry direction 0 vs accrual direction 1 (aW 50, aF 1e10)
-  { id: "CM.carry-ge-frac-ge", targets: ["L2488LOG1", "L2489IFF1", "L2490IFF1", "L2490ARI1", "L2490ARI2"], want: "crank", why: "carry 100 units + 3e10 vs accrual 50 + 1e10: net (0, 50, 2e10)", ...NC(100n, 30_000_000_000n) },
-  { id: "CM.carry-ge-frac-lt", targets: ["L2490IFT1", "L2490ARI3", "L2490ARI4", "L2490ARI5", "L2490ARI6"], want: "crank", why: "carry 100 + 5e9 vs 50 + 1e10: borrow, net (0, 49, 6.7e10)", ...NC(100n, 5_000_000_000n) },
-  { id: "CM.carry-ge-frac-eq", targets: ["L2490CMP1"], want: "crank", why: "carry 100 + 1e10 vs 50 + 1e10: net (0, 50, 0)", ...NC(100n, 10_000_000_000n) },
-  { id: "CM.carry-equal-cancels", targets: ["L2488CMP3"], want: "crank", why: "carry 50 + 1e10 vs 50 + 1e10: net zero; the stored carry sign keeps the carry's direction 0", ...NC(50n, 10_000_000_000n) },
-  { id: "CM.carry-lt-frac-lt", targets: ["L2492ARI1"], want: "crank", why: "carry 10 + 5e9 vs 50 + 1e10: accrual wins, net (1, 40, 5e9)", ...NC(10n, 5_000_000_000n) },
-  { id: "CM.carry-lt-frac-eq", targets: ["L2492CMP1"], want: "crank", why: "carry 10 + 1e10 vs 50 + 1e10: net (1, 40, 0)", ...NC(10n, 10_000_000_000n) },
-  { id: "CM.carry-lt-frac-gt", targets: ["L2492ARI3", "L2492ARI4", "L2492ARI5", "L2492ARI6"], want: "crank", why: "carry 10 + 3e10 vs 50 + 1e10: borrow, net (1, 39, 5.2e10)", ...NC(10n, 30_000_000_000n) },
+  // ---------------------------------------------------------------- netCarry (2482-2492): carry direction 0 vs accrual direction 1 (aW 50 K units, aF 1e6)
+  { id: "CM.carry-ge-frac-ge", targets: ["L2488LOG1", "L2489IFF1", "L2490IFF1", "L2490ARI1", "L2490ARI2"], want: "crank", why: "carry 100 units + 3e6 vs accrual 50 + 1e6: net (0, 50, 2e6)", ...NC(100n, 3_000_000n) },
+  { id: "CM.carry-ge-frac-lt", targets: ["L2490IFT1", "L2490ARI3", "L2490ARI4", "L2490ARI5", "L2490ARI6"], want: "crank", why: "carry 100 + 5e5 vs 50 + 1e6: borrow, net (0, 49, 6.7e6)", ...NC(100n, 500_000n) },
+  { id: "CM.carry-ge-frac-eq", targets: ["L2490CMP1"], want: "crank", why: "carry 100 + 1e6 vs 50 + 1e6: net (0, 50, 0)", ...NC(100n, 1_000_000n) },
+  { id: "CM.carry-equal-cancels", targets: ["L2488CMP3"], want: "crank", why: "carry 50 + 1e6 vs 50 + 1e6: net zero; the stored carry sign keeps the carry's direction 0", ...NC(50n, 1_000_000n) },
+  { id: "CM.carry-lt-frac-lt", targets: ["L2492ARI1"], want: "crank", why: "carry 10 + 5e5 vs 50 + 1e6: accrual wins, net (1, 40, 5e5)", ...NC(10n, 500_000n) },
+  { id: "CM.carry-lt-frac-eq", targets: ["L2492CMP1"], want: "crank", why: "carry 10 + 1e6 vs 50 + 1e6: net (1, 40, 0)", ...NC(10n, 1_000_000n) },
+  { id: "CM.carry-lt-frac-gt", targets: ["L2492ARI3", "L2492ARI4", "L2492ARI5", "L2492ARI6"], want: "crank", why: "carry 10 + 3e6 vs 50 + 1e6: borrow, net (1, 39, 5.2e6)", ...NC(10n, 3_000_000n) },
   // ---------------------------------------------------------------- handleCrank (2537-2605)
-  { id: "CM.carry-cap-at-max-units", targets: ["L1608CST1", "L2558IFT1"], want: "crank", why: "mark 1e11, maxStaleness 9000 (capHold 1.09e10 > CARRY_MAX_UNITS), carry 2^27 units, accrual 1388888 units, price takes the whole budget (fundE6 0): kept carry = 2^27 units",
-    cfg: { carry: 0x8000000n * F }, mkt: { markPrice: 100_000_000_000n, maxStal: 9_000n, fundingCfg: FUND, prem: PZ + 100_000n }, rawP: 101_000_000_000n },
-  { id: "CM.empty-market-carry-ignored", targets: ["L2569IFT1"], want: "crank", why: "empty market (OI and basis 0), funding on, carry 5 units: the carry is not read (fundE6 0, carry cleared)",
+  { id: "CM.carry-cap-at-max-units", targets: ["L1608CST1", "L2558IFT1"], want: "crank", why: "mark 1e11, maxStaleness 9000 (capHold 1.09e13 K units > CARRY_MAX_UNITS), carry 2^27 * 1e4 K units, accrual 1.39e10, price takes the whole budget (fundK 0): kept carry = 2^27 * 1e4 K units",
+    cfg: { carry: 0x8000000n * 10_000n * F }, mkt: { markPrice: 100_000_000_000n, maxStal: 9_000n, fundingCfg: FUND, prem: PZ + 100_000n }, rawP: 101_000_000_000n },
+  { id: "CM.empty-market-carry-ignored", targets: ["L2569IFT1"], want: "crank", why: "empty market (OI and basis 0), funding on, carry 5 units: the carry is not read (fundK 0, carry cleared)",
     cfg: { carry: 5n * F }, mkt: { ...EMPTY, fundingCfg: FUND }, rawP: 100_100_000n },
   { id: "CM.empty-market-carry-sign-cleared", targets: ["L2603IFT1", "L2586IFF1"], want: "crank", why: "empty market, carry 0 with sign 1: fundSign 0 sent, stored carry sign 0",
     cfg: { carry: 0n, carrySign: 1 }, mkt: { ...EMPTY, fundingCfg: FUND }, rawP: 100_100_000n },
   { id: "CM.forged.isempty-short-basis-only", targets: ["L2543LOG1", "L2543LOG2", "L2543LOG3"], want: "crank", why: "OI long/short 0, basis long 0, basis short 1: not empty, the step is clamped to maxMove (5e5)",
     mkt: { oiL: 0n, oiS: 0n, rL: 0n, rS: 1n }, rawP: 102_000_000n },
   { id: "CM.forged.last-oracle-slot-ahead", targets: ["L2546IFT1"], want: "hold", why: "lastOracleSlot 5 slots after the clock slot: dt 0, a hold", dt: -5n, rawP: 102_000_000n },
-  { id: "CM.forged.max-move-1-next-slot", targets: ["L2548CMP2"], want: "crank", why: "maxMoveBps 1 (Core allows it; InitRelay refuses < 2), dt 1: no halving at 1 bp, step 1e4",
-    dt: 1n, mkt: { maxMove: 1n }, rawP: 102_000_000n },
-  { id: "CM.forged.staleness-over-dt-cap", targets: ["L2556IFT1"], want: "crank", why: "maxStaleness 1e6 (> MAX_STALENESS; hold horizon 875000 > 720000), mark 1e6, maxFund8hBps 1, carry 5000 units: carry kept = capHold at 720000 slots = 1000",
-    cfg: { carry: 5_000n * F }, mkt: { markPrice: 1_000_000n, maxStal: 1_000_000n, fundingCfg: packFunding({ maxFundBps: 1n }), prem: PZ + 100n }, rawP: 1_020_000n },
-  { id: "CM.fits-false-lands", targets: ["L2576IFF1", "L2576ARI1"], want: "crank", why: "dt 72: pCap 200, next-slot cap 202 > maxFull/2 200 (fits false): the gate does not hold, lands", ...fitRow(72n) },
-  { id: "CM.fits-at-half-holds", targets: ["L2578CMP1"], want: "hold", why: "dt 71: pCap 197, next-slot cap 200 = maxFull/2 (fits true), need 198 > pCap: held", ...fitRow(71n) },
+  { id: "CM.forged.max-move-1-next-slot", targets: ["L2548CMP2"], want: "crank", why: "maxMoveBps 1 (Core allows it; InitRelay refuses < 2), dt 1: no halving at 1 bp: the source 4900 away is inside the full step 1e4, lands and pays (with a half step of 5000 it would be tracking-limited and held)",
+    dt: 1n, mkt: { maxMove: 1n, fundingCfg: FUND, prem: PZ + 100_000n }, rawP: 100_004_900n },
+  { id: "CM.forged.staleness-over-dt-cap", targets: ["L2556IFT1"], want: "crank", why: "maxStaleness 1e6 (> MAX_STALENESS; hold horizon 875000 > 720000), mark 1e6, maxFund8hBps 1, carry 5e7 K units: carry kept = capHold at 720000 slots = 1e7 K units",
+    cfg: { carry: 50_000_000n * F }, mkt: { markPrice: 1_000_000n, maxStal: 1_000_000n, fundingCfg: packFunding({ maxFundBps: 1n }), prem: PZ + 100n }, rawP: 1_020_000n },
+  { id: "CM.fits-false-lands", targets: ["L2576ARI1"], want: "crank", why: "mark 5000, maxMoveBps 2 (full step 1, half 0), cap 1000: pCap 1 K unit (0 one slot earlier), next-slot cap 2 K units needs 1 price unit > 0 (fits false): the gate does not hold need 2, lands", ...fitRow(5_000n, 2n, 1_000n) },
+  { id: "CM.fits-at-half-holds", targets: ["L2578CMP1"], want: "hold", why: "mark 10000, maxMoveBps 2 (full step 2, half 1), cap 1000: pCap 2 K units, next-slot cap 4 needs 1 price unit = the half (fits true), need 3 > pCap: held", ...fitRow(10_000n, 2n, 1_000n) },
   { id: "CM.need-below-carry-halved", targets: ["L2592IFT1"], want: "crank", why: "dt 1 (halved), near, carry 100 units dir 0 vs accrual 10 units dir 1: owed 90 < carry 100, need 0, lands",
-    dt: 1n, cfg: { carry: 100n * F + 30_000_000_000n }, mkt: { fundingCfg: FUND, prem: PZ - 7_300n }, rawP: 100_001_000n },
-  { id: "CM.down-move-funds", targets: ["L2580IFT1", "L2580ARI2"], want: "crank", why: "source 1e5 below the mark, premium +100000: price step down 1e5, remaining budget 4e5, funding 1388",
+    dt: 1n, cfg: { carry: 100n * F + 3_000_000n }, mkt: { markPrice: 730_000n, fundingCfg: FUND, prem: PZ - 100n }, rawP: 730_010n },
+  { id: "CM.down-move-funds", targets: ["L2580IFT1", "L2580ARI2"], want: "crank", why: "source 1e5 below the mark, premium +100000: price step down 1e5, remaining budget 4e5, funding 13888888 K units",
     mkt: { fundingCfg: FUND, prem: PZ + 100_000n }, rawP: 99_900_000n },
   { id: "CM.same-slot-holds", targets: [], want: "hold", why: "dt 0 (Core already updated this slot): a hold", dt: 0n, rawP: 102_000_000n },
   { id: "CM.min-fund-dt-holds", targets: [], want: "hold", why: "minFundDt 20, dt 10, price unchanged: a hold", cfg: { minFundDt: 20n } },
   // ---------------------------------------------------------------- forward clock jumps (run last, in this order)
-  { id: "CM.dt-past-ten-8h-windows", targets: ["L2552IFT1"], want: "crank", travel: "past-720k", why: "dt 800000 > 720000: funding over 720000 slots = 1000 (Core's own cap)",
+  { id: "CM.dt-past-ten-8h-windows", targets: ["L2552IFT1"], want: "crank", travel: "past-720k", why: "dt 800000 > 720000: funding over 720000 slots = 1e7 K units (Core's own cap)",
     dt: 800_000n, mkt: { markPrice: 1_000_000n, fundingCfg: packFunding({ maxFundBps: 1n }), prem: PZ + 100n }, rawP: 1_000_000n },
   { id: "CM.ewma-first-crank-at-tag-wrap-slot", targets: ["L2441CMP1"], want: "crank", travel: "tag-wrap", why: "fresh EWMA (0, tag 0) cranked at a slot s with s + 1 = 0 mod 2^32 (tag 0): blend from the source",
     cfg: { alpha: 5_000n }, rawP: 100_100_000n },
-  { id: "CM.forged.prem-avg-dt-past-2^40", targets: ["L2458IFT1"], want: "crank", travel: "plus-2^41", why: "premium +1e9 (forged), decay 65535, dt 2^41: average uses dt 2^40 -> 29, funding 290",
+  { id: "CM.forged.prem-avg-dt-past-2^40", targets: ["L2458IFT1"], want: "crank", travel: "plus-2^41", why: "premium +1e9 (forged), decay 65535, dt 2^41: average uses dt 2^40 -> 29, funding 2900000 K units",
     dt: 1n << 41n, mkt: { markPrice: 1_000_000n, fundingCfg: packFunding({ maxFundBps: 1000n, decay: 65_535n }), prem: PZ + 1_000_000_000n }, rawP: 1_000_000n },
 ];
 
