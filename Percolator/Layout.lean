@@ -28,6 +28,7 @@ def MAX_RAW          : UInt64 := 10_000_000_000_000_000 -- 1000x MAX_OI post-ADL
 def MAX_STALENESS    : UInt64 := 1_512_000          -- longest maxStaleness a market may choose (~1 week at 400ms/slot)
 def MAX_LEGS         : UInt64 := 8                  -- max cross-margin legs per Portfolio
 def SLOTS_PER_8H          : UInt64 := 72_000        -- 8 hours at 400ms/slot (Percolator funding normalization window)
+def FUND_DEN_K            : UInt64 := 7_200_000     -- `POS_SCALE * SLOTS_PER_8H / K_SCALE`: funding is counted in 1/10,000 of a price unit
 def PREM_ZERO             : UInt64 := 0x4000000000000000 -- 2^62 biased zero for signed E6 perp premium (100 = 1 bps = 0.01%)
 def MAX_FUND_8H_BPS       : UInt64 := 1_000         -- hard cap on maxFunding8hBps (±10% per 8h)
 def MAX_PREM_WEIGHT_E6    : UInt64 := 250_000       -- max 25% EWMA weight per single trade (anti-manipulation)
