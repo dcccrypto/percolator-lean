@@ -371,6 +371,21 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
   Where this is pointed to from: BufferTranche.lean header and the CompleteExit docstring, client/btranche.ts (`completeExit` docstring and
   the staker text in `trancheDisclosure`), the requirement R4 in section 3, e2e/out/btranche-fix10-CLAIMS.tsv.
 <!-- canon:end EXIT-LIVENESS -->
+<!-- canon:begin EXIT-TESTED -->
+**Exit refusals that a test drives (table; `ci/btranche_claims.py` checks every row: the code is defined in BufferTranche.lean, the function exists, the test row is in the file with its `ok` line, and every refusal code that limit 7 of docs/btranche-known-limits.md names is a row here).** Each row ran on the head ELF 5c8374a4: the e2e stdout files print it (`btranche = ... 5c8374a4`, line 16) and sit next to their `.result` files with the full hash; the harness file runs against the buffer_tranche ELF pinned in tools/scenario-harness/certified.tsv (5c8374a4), in CI on every push, and its run log in the review pack prints the hash. The items of the list above that have no row here (X2, X3, X4, X6, X7, X8, X9, X11) are code reads and disclosures, not tested refusals: the refusal moves no value only where X1, X5, X10 and X12 say so.
+
+| Item | Condition | Code | Function | Test row | File |
+|---|---|---|---|---|---|
+| X1 | the smaller exit amount is at least 1 atom and worth less than one IM pool share | dustExit 1077 | exitIm | Y4.dust-exit | e2e/out/btranche-r16g-runs/head-f11-f11.stdout |
+| X5 | the ticket has not matured | timerActive 1071 | requireTicketLive | X4.complete-before-delay | e2e/out/btranche-r16g-runs/d25-main.stdout |
+| X5 | the ticket is held past unlock + exitWindow | ticketExpired 1080 | requireTicketLive | X4.held-ticket-expired | e2e/out/btranche-r16g-runs/d25-main.stdout |
+| X5 | the ticket is above the receipt's shares | insufficient 1076 | handleCompleteExit | Y3.complete-over-shares | e2e/out/btranche-r16g-runs/head-f11-f11.stdout |
+| X5 | the ticket is above the senior shares | birthMismatch 1078 | handleCompleteExit | Y3.complete-over-ss | e2e/out/btranche-r16g-runs/head-f11-f11.stdout |
+| X10 | a settle gain would wrap the claim | arithmeticOverflow | applySettle | Y4.settle-wrap | e2e/out/btranche-r16g-runs/head-f11-f11.stdout |
+| X12 | the pinned receipt belongs to another program | badImReceipt 1064 | liveNav | addon_392_buffertranche_sync_foreign_owned_funded_receipt | tools/scenario-harness/tests/addon_392_buffertranche_sync_imrec.rs |
+| X12 | the pinned receipt names another pool | pinMismatch 1061 | liveNav | addon_392_buffertranche_sync_other_pool_receipt | tools/scenario-harness/tests/addon_392_buffertranche_sync_imrec.rs |
+| X12 | the pinned receipt is IM-owned but its owner is not the tranche PDA | pinMismatch 1061 | liveNav | addon_392_buffertranche_sync_creator_owned_genuine_receipt | tools/scenario-harness/tests/addon_392_buffertranche_sync_imrec.rs |
+<!-- canon:end EXIT-TESTED -->
 - Cost: a market launched with a non-canonical buffer bump can never get a tranche (our SDK always derives the canonical bump).
 
 ### 8.2 Other r6 findings
