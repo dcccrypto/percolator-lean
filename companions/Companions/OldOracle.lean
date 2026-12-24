@@ -329,6 +329,17 @@ def getClockSlotAndTs : SolanaM (UInt64 × UInt64) := do
     else pure (0, 0)
   return (np, fSign, fK)
 
+/-- Core charges a side per raw unit: `⌈oi * fundK / raw⌉` to the payer, `⌊oi * fundK / raw⌋` to the receiver. On a side cut by a bankruptcy
+    (`raw > oi`) that rounding can be many times the funding itself. This cuts the amount so that the payer is never charged more than `fundK` over its
+    whole side, and then sends the least that gives the receiver the same, so nothing is charged that gives the receiver nothing. What the payer is
+    charged beyond what the receiver gets (less than one K unit per raw unit it holds plus one per unit of its open interest) stays in the
+    vault. Unreduced sides: `fundK` as it is. -/
+def wholeFunding (sign : UInt8) (fundK oiL oiS rL rS : UInt64) : SolanaM UInt64 := do
+  if fundK == 0 || (rL <= oiL && rS <= oiS) then return fundK
+  let (oiP, rP, oiR, rR) := if sign == 0 then (oiL, rL, oiS, rS) else (oiS, rS, oiL, rL)
+  let pay ← if rP <= oiP || oiP == 0 then pure fundK else mulDiv64 (← mulDiv64 oiP fundK rP) rP oiP
+  if rR <= oiR || oiR == 0 then return pay else mulDiv64Ceil (← mulDiv64 oiR pay rR) rR oiR
+
 /-- An account that a caller supplies as a new record, or as a record to trust, holds lamports. An account without lamports lives only until
     the transaction ends (percolator-lean#392). -/
 def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt

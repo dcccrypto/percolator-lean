@@ -73,7 +73,8 @@ for (let i = 0; i < N; i++) {
   const mark = pick([rnd(300n), rnd(20_000n), rnd(1_000_000n), 1_000_000n + rnd(200_000_000n), 100_000_000_000n + rnd(100_000_000_000n), MAX_PRICE - rnd(1000n)]), empty = rnd(8n) === 0n;
   const oi = pick([1n, 1_000_000n, rnd(1_000_000_000_000n)]), maxMove = pick([1n, 2n, 3n, 5n, 50n, 100n, rnd(1500n) + 1n]), step = (mark * maxMove) / 10_000n;
   const maxFund = pick([1n, 10n, 100n, 1000n]), dt = pick([0n, 1n, 1n, 2n, 3n, rnd(50n), rnd(700n), rnd(9_000n), 700_000n + rnd(40_000n)]);
-  const mk: Mkt = { markPrice: mark, lastSlot: wd.slot - dt, oiL: empty ? 0n : oi, oiS: empty ? 0n : oi, rL: empty ? 0n : oi * 100n, rS: empty ? 0n : oi * 100n, maxMove,
+  const paper = () => pick([oi, oi, oi + rnd(oi) + 1n, (oi * 19n) / 10n, oi * 100n, oi * 1_000n + rnd(oi)]);   // raw units of a side: whole, or cut by a bankruptcy
+  const mk: Mkt = { markPrice: mark, lastSlot: wd.slot - dt, oiL: empty ? 0n : oi, oiS: empty ? 0n : oi, rL: empty ? 0n : paper(), rS: empty ? 0n : paper(), maxMove,
     fundingCfg: rnd(5n) === 0n ? 0n : packFunding({ base: pick([0n, rnd(3000n)]), dead: pick([0n, rnd(500n)]), maxFundBps: maxFund, decay: pick([0n, 10n, rnd(9_000n)]) }),
     prem: pick([PZ, PZ + rnd(150_001n), PZ - rnd(150_001n)]), maxStal: pick([2n, 300n, 600n, 1500n, 9_000n]) };
   const alpha = pick([0n, 0n, 5_000n, 10_000n, rnd(10_001n)]), ewma = alpha === 0n ? 0n : pick([0n, mark, mark + rnd(step * 3n + 2n)]);

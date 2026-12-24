@@ -185,7 +185,8 @@ export class World {
     return this.ix(Buffer.concat(d), [r(this.dex), w(buyer.pfl), w(seller.pfl), r(buyer.kp.publicKey, true), r(seller.kp.publicKey, true), ...all.map((x) => w(x))]);
   }
   trade(m: PublicKey, buyer: Owner, seller: Owner, units: bigint, price = 0n, reduce = false) { return this.must(this.tradeIx(m, buyer, seller, units, price, reduce), [buyer.kp, seller.kp]); }
-  refresh(o: Owner) { this.must(this.ix([10], [r(this.dex), w(o.pfl), ...this.marketsOf(o.pfl).map((m) => w(m))])); }
+  refreshIx(o: Owner) { return this.ix([10], [r(this.dex), w(o.pfl), ...this.marketsOf(o.pfl).map((m) => w(m))]); }
+  refresh(o: Owner) { this.must(this.refreshIx(o)); }
   /** free and locked money, and the profit that is not paid yet */
   equity(o: Owner) { const b = this.data(o.pfl); return num(b, PFL.capital) + num(b, PFL.totalLockedMm) + this.legs(o.pfl).filter((l) => l[0] !== 0).reduce((a, l) => a + BigInt.asIntN(64, num(l, LEG.posPnl)), 0n); }
   windDownIx(m: PublicKey) { return this.ix([14], [w(m)]); }

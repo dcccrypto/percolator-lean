@@ -178,6 +178,21 @@ export function coreRefusal(mk: Mkt, cur: bigint, np: bigint, sign: number, fund
   return null;
 }
 
+/** OldOracle.wholeFunding: what can be charged on sides cut by a bankruptcy, so that the payer pays at most `k` and nothing is charged for nothing */
+export function wholeFunding(sign: number, k: bigint, oiL: bigint, oiS: bigint, rL: bigint, rS: bigint): bigint {
+  if (k === 0n || (rL <= oiL && rS <= oiS)) return k;
+  const [oiP, rP, oiR, rR] = sign === 0 ? [oiL, rL, oiS, rS] : [oiS, rS, oiL, rL];
+  const pay = rP <= oiP || oiP === 0n ? k : mulDiv(mulDiv(oiP, k, rP), rP, oiP);
+  return rR <= oiR || oiR === 0n ? pay : mulDivCeil(mulDiv(oiR, pay, rR), rR, oiR);
+}
+/** what Core's rounding charges the payers beyond `sent`, per contract, over FUND_DEN */
+export function payerExtra(oi: bigint, raw: bigint, sent: bigint): bigint {
+  if (sent === 0n || raw <= oi || oi === 0n) return 0n;
+  return mulDivCeil(w(w(mulDivCeil(oi, sent, raw) * raw) - w(sent * oi)), FUND_DEN, oi);
+}
+/** Core's rounding would keep a sixteenth of the payment or more */
+export const lossyPay = (sent: bigint, extra: bigint, oiR: bigint, rR: bigint) => w(extra + (rR > oiR ? FUND_DEN : 0n)) / (FUND_DEN / 16n) >= sent;
+
 /** handleCrank (FeedRelay.lean:2530-2605) after the account / identity guards, for a Pyth reading `rawP` at slot `cur` */
 export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): Outcome {
   let ew = { ewma: c.ewma, tag: c.tag };
@@ -224,14 +239,17 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
     const rem = ((m === "L2581IFT1" ? true : m === "L2581CMP1" ? maxAllowed > diff : maxAllowed >= diff) ? w(maxAllowed - diff) : 0n) * K_SCALE;
     const mfd = (m === "L2582IFF1" ? false : rem === 0n) ? 0n : pCap;
     const fundCap = (m === "L2583CMP1" ? mfd <= rem : mfd < rem) ? mfd : rem;
-    const [fundK, , carryStore] = fundSplit(oW, oF, fundCap, carryMaxW);
+    const [oiP, rP, oiR, rR] = oDir === 0 ? [oiL, rL, oiS, rS] : [oiS, rS, oiL, rL];
+    const whole = wholeFunding(oDir, min(oW, fundCap), oiL, oiS, rL, rS), extra = payerExtra(oiP, rP, whole);
+    const [, nW, nF] = netCarry(oDir, oW, oF, oDir === 0 ? 1 : 0, extra / FUND_DEN, extra % FUND_DEN);
+    const [fundK, , carryStore] = fundSplit(nW, nF, whole, carryMaxW);
     const carryOut = (m === "L2585IFT1" ? true : active) ? carryStore : 0n;
     const fundSign = (m === "L2586IFF1" ? false : fundK === 0n) ? 0 : oDir;
     const need = (m === "L2592IFT1" ? true : m === "L2592CMP1" ? oW >= cW : oW > cW) ? w(oW - cW) : 0n;
     const owes = oW !== 0n || oF !== 0n;
     const nH = m === "L2594LOG2" ? (halved || !isEmpty) : (halved && !isEmpty);
     const near = nearU(oldP, target, holdCapP) || farTrack(nH, trackLim, oldP, target, maxAllowed, maxFull, holdCapP);
-    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, fundK));
+    const hold = dt === 0n || (near && gateRefuses(dt, c.minFundDt, holdDt, np === oldP, halved && !isEmpty, trackLim, fits, owes, oW !== 0n, pCap, rem, need, capHold, lossyPay(fundK, extra, oiR, rR) ? 0n : fundK));
     if (hold) return { kind: "hold", target, dt, need, fundK, ...ew };
     const ref = coreRefusal(mk, cur, np, fundSign, fundK);
     if (ref) return { kind: "fail", why: "Core " + ref };
