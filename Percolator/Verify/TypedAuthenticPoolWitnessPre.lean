@@ -121,6 +121,7 @@ private theorem depPreInit_ok_gen {s : SvmState} {p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 
     (hNav : depositNav 0 (dataPtr p4) s = .ok 500 s)
     (hPkRO : pubkeyEq (ownerPtr p1) prP s = .ok true s)
     (hRDl : s.readU64 (p1 + ABI.accDataLenOffset) = 136)
+    (hRLm : s.readU64 (p1 + ABI.accLamportsOffset) = 1000)
     (hTot : s.readU64 (dataPtr p0 + InsPoolOff.totalShares) = 500) :
     depPreInit 0 ACC_MEM_LO s =
       .ok (⟨10, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, { ptr := ixP, len := 9 }, prP⟩,
@@ -139,7 +140,7 @@ private theorem depPreInit_ok_gen {s : SvmState} {p0 p1 p2 p3 p4 p5 p6 p7 p8 p9 
     hN0, hN1, hN2, hN3, hN4, hN5, hN6, hN7, hN8, hN9,
     hW0, hW1, hS2, hW3, hW4, hW5, hW7, hPool, hTok,
     loadU64, rawLoadU64, hAmt, hPkC, hPkD, hPkM, hPkQ, hPkMO,
-    AccountView.dataLen, hMDl, loadU32, rawLoadU32, hMMg, hMId,
+    AccountView.dataLen, AccountView.lamports, hRLm, show ((1000 : UInt64) != 0) = true from rfl, hMDl, loadU32, rawLoadU32, hMMg, hMId,
     loadU8, rawLoadU8, hMSt, hNav, hPkRO, hRDl, hTot, hMd, hAdd, Pure.pure, SolanaM.pure]
 
 theorem wit_depPreInit_ok :
@@ -210,6 +211,7 @@ theorem wit_depPreInit_ok :
     hNav (flat_pkEq (flat_rdPk (ownerPtr (witA 1)) witModId (by decide))
       (flat_rdPk witProgPtr witModId (by decide)))
     (flat_rdU64 (witA 1 + ABI.accDataLenOffset) 136 (by decide))
+    (flat_rdU64 (witA 1 + ABI.accLamportsOffset) 1000 (by decide))
     (flat_rdU64 (dataPtr (witA 0) + InsPoolOff.totalShares) 500 (by decide))
 
 theorem wit_depInitReceipt_ok :
