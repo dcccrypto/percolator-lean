@@ -257,35 +257,41 @@ def OwnReceipt (s : SvmState) (cfg pool imRec : AccountView) : Prop :=
 
 /-- `ownReceipt_spec`: the statement is the signature below. -/
 theorem ownReceipt_spec {cfg pool imRec : AccountView} {s t : SvmState}
-    (h : ownReceipt cfg pool imRec s = .ok true t) : OwnReceipt s cfg pool imRec := by
+    (h : ownReceipt cfg pool imRec s = .ok 1 t) : OwnReceipt s cfg pool imRec := by
+  have h01 : ∀ {a b : SvmState}, (SvmStep.ok (0 : UInt64) a) = SvmStep.ok 1 b → False := by
+    intro a b e; injection e with e1 _; exact absurd e1 (by decide)
   unfold ownReceipt at h
   svm_peel_ext_all h
   split at h
-  · cases h
+  · exact (h01 h).elim
   rename_i h1
   svm_peel_ext_all h
   split at h
-  · cases h
+  · exact (h01 h).elim
   rename_i h2
   svm_peel_ext_all h
   split at h
-  · cases h
+  · exact (h01 h).elim
   rename_i h3
   svm_peel_ext_all h
   split at h
-  · cases h
+  · exact (h01 h).elim
   rename_i h4
   svm_peel_ext_all h
-  refine ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4, t, h⟩
+  obtain ⟨b, s5, hb, h5⟩ := (bind_ok_iff ..).mp h
+  cases b with
+  | false => exact (h01 h5).elim
+  | true => exact ⟨by simpa using h1, by simpa using h2, by simpa using h3, by simpa using h4, s5, hb⟩
 
 /-- `liveNav_foreign_receipt`: the statement is the signature below. -/
 theorem liveNav_foreign_receipt {cfg pool imRec mkt : AccountView} {s t : SvmState} {v : UInt64}
     (h : liveNav cfg pool imRec mkt s = .ok v t) (hn : ¬ OwnReceipt s cfg pool imRec) : v = 0 := by
   unfold liveNav at h
   obtain ⟨b, s1, hb, h1⟩ := (bind_ok_iff ..).mp h
-  cases b with
-  | true => exact absurd (ownReceipt_spec hb) hn
-  | false => simp only [Bool.not_false, ↓reduceIte] at h1; cases h1; rfl
+  by_cases hb1 : b = 1
+  · subst hb1; exact absurd (ownReceipt_spec hb) hn
+  · have hc : (b != 1) = true := by simpa using hb1
+    simp only [hc, ↓reduceIte] at h1; cases h1; rfl
 
 /-- `syncNow_foreign_receipt`: the statement is the signature below. -/
 theorem syncNow_foreign_receipt {cfg pool imRec mkt : AccountView} {s t : SvmState} {v : UInt64}

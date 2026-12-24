@@ -213,6 +213,7 @@ Companions/BufferTranche.lean	doc	PLAIN	`acc`'s key equals the key stored in cfg
 Companions/BufferTranche.lean	doc	PLAIN	The account at the cfg's receipt key is the tranche's own IM receipt: IM owns the account, and the receipt names this pool and this tranche's PDA.
 Companions/BufferTranche.lean	doc	PLAIN	The key alone does not say that: until the first deposit the creator holds the key, and can put a receipt of their own, or an account of
 Companions/BufferTranche.lean	doc	PLAIN	another program, there. The PDA is derived from the cfg key and its bump; the program of the PDA is the owner of the cfg account (`checkCfg`).
+Companions/BufferTranche.lean	doc	PLAIN	1 = it is, 0 = it is not: a `Bool` result is refused by lean-svm's strict replay (no 8-bit mask fact, see `juniorGateChk`).
 Companions/BufferTranche.lean	doc	PLAIN	owner and size first: a load past the data_len of a deleted or foreign account faults (SIMD-0460)
 Companions/BufferTranche.lean	doc	PLAIN	Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
 Companions/BufferTranche.lean	doc	PLAIN	0 if the receipt is not the tranche's own (`ownReceipt`; before the first deposit it is not yet initialised), or the market account is not a

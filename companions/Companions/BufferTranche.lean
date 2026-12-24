@@ -875,22 +875,24 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
 
 /-- The account at the cfg's receipt key is the tranche's own IM receipt: IM owns the account, and the receipt names this pool and this tranche's PDA.
     The key alone does not say that: until the first deposit the creator holds the key, and can put a receipt of their own, or an account of
-    another program, there. The PDA is derived from the cfg key and its bump; the program of the PDA is the owner of the cfg account (`checkCfg`). -/
-@[noinline] def ownReceipt (cfg pool imRec : AccountView) : SolanaM Bool := do
+    another program, there. The PDA is derived from the cfg key and its bump; the program of the PDA is the owner of the cfg account (`checkCfg`).
+    1 = it is, 0 = it is not: a `Bool` result is refused by lean-svm's strict replay (no 8-bit mask fact, see `juniorGateChk`). -/
+@[noinline] def ownReceipt (cfg pool imRec : AccountView) : SolanaM UInt64 := do
   let cData := AccountView.dataPtr cfg
   let rData := AccountView.dataPtr imRec
   -- owner and size first: a load past the data_len of a deleted or foreign account faults (SIMD-0460)
-  if !(← pubkeyEq (AccountView.ownerPtr imRec) (cData + CfgOff.imProg)) then return false
-  if (← AccountView.dataLen imRec) < ImRec.size then return false
-  if (← loadU32 rData 0) != ImRec.marker then return false
-  if !(← pubkeyEq (rData + ImRec.pool) (AccountView.keyPtr pool)) then return false
-  pda3Eq TAG_BTRN (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.bump) (AccountView.ownerPtr cfg) (rData + ImRec.owner)
+  if !(← pubkeyEq (AccountView.ownerPtr imRec) (cData + CfgOff.imProg)) then return 0
+  if (← AccountView.dataLen imRec) < ImRec.size then return 0
+  if (← loadU32 rData 0) != ImRec.marker then return 0
+  if !(← pubkeyEq (rData + ImRec.pool) (AccountView.keyPtr pool)) then return 0
+  if (← pda3Eq TAG_BTRN (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.bump) (AccountView.ownerPtr cfg) (rData + ImRec.owner)) then return 1
+  else return 0
 
 /-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
     0 if the receipt is not the tranche's own (`ownReceipt`; before the first deposit it is not yet initialised), or the market account is not a
     live Core market of the pool's id (IM then pays 0 for the shares). -/
 @[noinline] def liveNav (cfg pool imRec mkt : AccountView) : SolanaM UInt64 := do
-  if !(← ownReceipt cfg pool imRec) then return 0
+  if (← ownReceipt cfg pool imRec) != 1 then return 0
   let pData := AccountView.dataPtr pool
   let rData := AccountView.dataPtr imRec
   let recSh ← loadU64 rData ImRec.shares
