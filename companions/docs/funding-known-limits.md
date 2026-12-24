@@ -1,9 +1,10 @@
 # Funding: known limits (for users)
 
 Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can trade and anyone can crank, so traders have some influence on funding.
-The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap.
-Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours. Whatever happens below, no side pays more than the cap.
-Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (2, 3, 4, 5 and 7), in `tools/scenario-harness/tests/`. Limit 8 has no test of its own.
+The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, except after a bankruptcy (limit 9).
+Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
+Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (2, 3, 4, 5, 7 and 9), in
+`tools/scenario-harness/tests/`. Limits 8 and 10 have no test of their own.
 
 1. **Traders can set the premium with their own fills, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark. Any fill that pays the trading fee counts,
    also one between two accounts of the same owner. One fill moves the premium by at most a quarter of the way to its own price (counted as at most `maxMoveBps` from the mark).
@@ -28,12 +29,23 @@ Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs
    and so does opening or closing a position. Anyone can crank to keep the gap short: over 30 slots a fill can change at most $0.04 on $100,000, over 1,500 slots $2.08 (from paying to receiving). A higher cap raises this in proportion.
 5. **A long wait at a high cap, on oracle_adapter markets.** One update pays at most half of the largest price step; what is due beyond that is lost. That needs a wait of more than
    36,000 x `maxMoveBps` / (rate in bps per 8 h) slots without any crank: 36,000 slots (4 hours) at 5 and 5, 720 slots at the launcher's extremes (2 and 100). Anyone can crank earlier.
-   Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big, so a base rate pays nothing below twice those prices.
-6. **A FeedRelay market whose source moves faster than the per-update price limit.** The price uses the whole limit and nothing is left for funding. With the source
-   jumping 6 bp between cranks (limit 100 bps), over 1,800 slots every-slot cranks pay 0 of 725 units and cranks every 30 slots pay 720. With a steady source they pay 720 and 712.
-7. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
+   Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big (except at `maxMoveBps` 1), so nothing at all is paid below twice those prices.
+6. **A FeedRelay market whose source moves further than the largest step at each update.** The price uses the whole step and that update pays no funding. What it could not pay is carried,
+   but a later update pays at most its own cap, so in a market that keeps moving like that it is lost. At `maxMoveBps` 100, source jumping back and forth, 1,800 slots, 725 units due:
+   jumps of 45 bp with a crank every slot pay 726, 55 bp pay 364 (the largest step is 50 bp there); 98 bp with a crank every 30 slots pay 729, 105 bp pay 366. Smaller jumps cost nothing.
+   Below twice the prices of limit 5 nothing is reserved for funding either: it is paid only by updates that leave part of the step unused.
+7. **Very low prices, on oracle_adapter markets.** Each charge is rounded down to 1/10,000 of a price unit, and the rest is lost. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
+   FeedRelay carries the rest to the next update.
 8. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
+9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and each update rounds per paper unit: up by at most 1/10,000 of a price unit when that side pays, down when it receives.
+   With a cheap token cranked every slot this adds up. Reduced to 1/10 at $0.03: it pays 4.8 times the cap (cranked every 30 slots: 1.12 times). At $0.05: it receives nothing while the other side pays (every 30 slots: 96%).
+   At $58 the difference is below 0.1%. The excess goes to the pool, not to a trader. The other side never pays more than the cap.
+10. **`maxStaleness` 1.** On an oracle_adapter market with this setting a mark frozen just below the price floor is confirmed, not refused, so nobody can wind that market down while it is cranked. The launcher asks for at least 300.
 
 Fixed on oracle_adapter markets (percolator-lean#412): the adapter used to take the direction of each charge from the last price difference and to charge nothing at an unchanged price.
 On a noisy feed the charges cancelled (2 bp of noise: 5% of the cap cranked every slot, 32% every 30 slots), an extra crank before a price change erased the wait, and the last
 tick chose the payer. Now it charges the premium rate for every slot since the last update, before it moves the price.
+
+Fixed on FeedRelay markets: the relay used to count funding in whole price units ($0.000001). What was below one unit was lost at every crank while the source moved more than 5 bp or the price was low,
+so whoever owed funding could crank often and pay nothing ($58 with 6 bp jumps, every slot: 0 of 725 units; $0.10, every 30 slots: 0). Now it counts in the same 1/10,000 units as Core and carries the fraction: what is
+paid plus what is carried equals price x rate x time at any crank spacing (`relay_funding_units.rs`).

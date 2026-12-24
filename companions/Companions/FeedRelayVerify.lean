@@ -52,7 +52,7 @@ theorem relay_cap_eq_core_cap (oldP maxFundE6 dt remBudget : Nat) :
 
 theorem relay_fundK_le_core_cap (oldP maxFundE6 dt remBudget f : Nat)
     (hf : f ≤ coreFundCap oldP maxFundE6 dt remBudget) :
-    f ≤ coreFundCapK oldP maxFundE6 dt remBudget := relay_cap_eq_core_cap oldP maxFundE6 dt remBudget ▸ hf
+    f ≤ coreFundCapK oldP maxFundE6 dt remBudget := Nat.le_trans hf (Nat.le_of_eq (relay_cap_eq_core_cap oldP maxFundE6 dt remBudget))
 
 /-- `unitsCeil` is `ceilK`: the runtime reserve is the model's. -/
 theorem unitsCeil_eq (k : UInt64) : (unitsCeil k).toNat = ceilK k.toNat := by

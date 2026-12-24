@@ -1,4 +1,4 @@
-//! The numbers of `companions/docs/funding-known-limits.md`, limits 2, 3, 4, 5 and 7, on an oracle_adapter market (release programs). Limits 1 and 6 are in
+//! The numbers of `companions/docs/funding-known-limits.md`, limits 2, 3, 4, 5, 7 and 9, on an oracle_adapter market (release programs). Limits 1 and 6 are in
 //! `funding_spacing_limits.rs`. A change of any number here is a change of behaviour: update the document with it.
 use scenario_harness::addons::pushfeed::{derive_oracle_auth, ix_adapter_crank, ix_adapter_init};
 use scenario_harness::core::*;
@@ -162,6 +162,32 @@ fn limit_7_very_low_prices() {
         for (mark, want) in [(14_399u64, 0i64), (14_400, 100), (28_799, 100), (28_800, 200)] {
             let got = paid(sc, mark, 100, pack(0, 0, 5, 0), 500, 100, 1);
             sc.expect_eq(&format!("mark {mark}: paid over 100 slots cranked in every slot"), got, want);
+        }
+    });
+}
+
+/// Limit 9. The longs were reduced to 1/10 by a bankruptcy (state words injected: open interest 1/10 of the raw positions). Core rounds per raw unit on every funded crank:
+/// up for a reduced side that pays, down for one that receives. Amounts in K units per unit of open interest, as (longs, shorts).
+#[test]
+fn limit_9_a_side_reduced_by_a_bankruptcy() {
+    run("limit-9-reduced-side", file!(), Expect::Pass, NEEDS, |sc| {
+        sc.w.auto_check = false;
+        for (price, prem, slots, every, want) in [
+            (30_000u64, 500i64, 900u64, 1u64, (-9_000i64, 1_800i64)), (30_000, 500, 900, 30, (-2_100, 1_860)), (SOL, 500, 900, 1, (-3_627_000, 3_624_300)),
+            (50_000, -500, 720, 1, (0, -2_160)), (50_000, -500, 720, 30, (2_400, -2_496)),
+        ] {
+            let k = market(sc, price, 100, pack(0, 0, 5, 0), 0);
+            set_premium(sc, &k, prem);
+            let mkt = sc.w.mkt(k.m);
+            let mut a = sc.w.svm.get_account(&mkt).unwrap();
+            for (off, v) in [(MKT_OI_LONG, POS_SCALE), (MKT_OI_SHORT, POS_SCALE), (MKT_RAW_BASIS_LONG, 10 * POS_SCALE), (MKT_RAW_BASIS_SHORT, POS_SCALE)] {
+                a.data[off..off + 8].copy_from_slice(&v.to_le_bytes());
+            }
+            sc.w.svm.set_account(mkt, a).unwrap();
+            let k0 = [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(k.m, o) as i64);
+            for _ in 0..slots / every { sc.w.warp(every); crank(sc, &k); }
+            let d = [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(k.m, o) as i64);
+            sc.expect_eq(&format!("price {price}, premium {prem}, {slots} slots, a crank every {every}: longs (1/10 left), shorts"), ((d[0] - k0[0]) * 10, d[1] - k0[1]), want);
         }
     });
 }
