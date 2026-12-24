@@ -100,6 +100,9 @@ def ASK_LIFE  : UInt64 := 10
     before it) and is at most `PUSH_AGE` slots old: each pusher posts every 10.5 s, so right after a post the oldest one of three is about 7 s old. -/
 def PUSH_DELAY : UInt64 := 15
 def PUSH_AGE   : UInt64 := 60
+/-- An opening needs the mark this close to both prices (bps). It protects the trader from paying for a mark that lags; the pool does not need it, the trader
+    pays the worse of the two anyway. 30 as for fills at the mark would close quiet tokens: after a trade their sources differ by the DEX's own fee. -/
+def ORDER_GAP  : UInt64 := 100
 
 theorem seat_layout : SeatOff.owner + 32 = SeatOff.rcfg ∧ SeatOff.rcfg + 32 = SeatOff.pfl ∧ SeatOff.pfl + 32 = SeatOff.askQty ∧
     SeatOff.askTime + 8 = SeatOff.keys ∧ SeatOff.keys + KEYS * SeatOff.keySize + 16 = SeatOff.size ∧ SeatOff.size % 8 = 0 ∧
@@ -511,11 +514,11 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   thirdQuote sd d b k ib now out
   SolanaM.require (agreeU (← loadU64 out 0) (← loadU64 out 8) (← loadU64 sd (PushFeed.SetOff.params + PushFeed.ParOff.bandBps))) OErr.apart
 
-/-- An opening needs: no halt, and the mark no further from both prices than the pool's gap. -/
-@[noinline] def openGate (cData mData rl : Ptr) (lo hi : UInt64) : SolanaM Unit := do
+/-- An opening needs: no halt, and the mark within `ORDER_GAP` of both prices. -/
+@[noinline] def openGate (mData rl : Ptr) (lo hi : UInt64) : SolanaM Unit := do
   SolanaM.require ((← loadU8 rl FeedRelay.CfgOff.halt) == 0) RErr.feedGate
   let mark ← loadU64 mData MktOff.markPrice
-  let d ← mulDiv64 mark (gapBps (← loadU64 cData CfgOff.spreadBps)) BPS_DEN
+  let d ← mulDiv64 mark ORDER_GAP BPS_DEN
   SolanaM.require (hi <= mark + d) OErr.far
   SolanaM.require (mark <= lo + d) OErr.far
 
@@ -543,7 +546,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
 /-- The price of a FastFill: `base` for a covered exit; an opening passes `openGate` and pays the spread and the crowd fee. -/
 @[noinline] def fastPx (cData mData lpData rl sim q : Ptr) (base cap exitQ : UInt64) (buys : Bool) : SolanaM UInt64 := do
   if exitQ == 1 then return base
-  openGate cData mData rl (← loadU64 q 0) (← loadU64 q 8)
+  openGate mData rl (← loadU64 q 0) (← loadU64 q 8)
   let uf ← quoteFee cData mData lpData sim (← capUnits mData cap)
   feePx base ((← loadU64 cData CfgOff.spreadBps) + uf) buys
 
