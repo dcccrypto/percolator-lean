@@ -28,7 +28,7 @@ const HELP: Readonly<Record<number, string>> = {
   103: "a number in this call is out of its range, or there is nothing it could do",
   104: "the price moved further than one update may move it",
   105: "the price is not too old: only a market without a new price for its longest time can be wound down",
-  106: "a market in this transaction has no young price: the one asked for, or another one in which the account has a position. Crank its price and retry, or wind that market down",
+  106: "a market in this transaction has no young price: the one asked for, or another one in which the account has a position. Crank its price and retry, or wind that market down, which ends it for everybody",
   107: "not enough margin",
   108: "not enough money",
   116: "the position is healthy: nothing to take over or close",
@@ -53,7 +53,7 @@ const HELP: Readonly<Record<number, string>> = {
 export const errorHelp = (code: number): string => HELP[code] ?? "";
 /** the same numbers when the transaction trades against a maker */
 const TRADE_HELP: Readonly<Record<number, string>> = {
-  106: "a market in this trade has no young price: the one traded, or another one in which you or the maker have a position. Crank its price and retry, or wind that market down",
+  106: "a market in this trade has no young price: the one traded, or another one in which you or the maker have a position. Crank its price and retry, or wind that market down, which ends it for everybody",
   107: "one side of the trade, you or the maker, has not enough margin: try a smaller size, or preview the trade to see whose",
   108: "one side of the trade, you or the maker, has not enough money: try a smaller size, or preview the trade to see whose",
 };

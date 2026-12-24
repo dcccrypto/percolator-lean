@@ -132,7 +132,7 @@ export const isUserMarket = (m: { maxMoveBps: bigint }): boolean => m.maxMoveBps
 export const gapBps = (spreadBps: bigint): bigint => (spreadBps < GAP_MAX_BPS ? spreadBps : GAP_MAX_BPS);
 /** `ended` (Core's 101) and `asleep` (Core's 106) are about the market, the others (1034) about the source of its price. */
 export type Refusal = "halted" | "no-price" | "old" | "far" | "cap" | "ended" | "asleep";
-/** What to tell the user. Closing what was opened with the pool works in every one of these states. */
+/** What to tell the user. None of these states stops a close of what was opened with the pool. */
 export const REFUSAL_TEXT: Record<Refusal, string> = {
   far: "The price is catching up. New positions open again when it has arrived: seconds, after a big jump minutes. This does not stop you from closing.",
   old: "No fresh price right now. You can close, not open.",
@@ -140,7 +140,7 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
   halted: "This market is paused for new positions. You can close.",
   cap: "This market is full.",
   ended: "This market is ending. You can close, not open.",
-  asleep: "This market's price has not been updated for a while. New positions open again with the next update. You can close at any time.",
+  asleep: "This market's price has not been updated for a while. New positions open again with the next update. This does not stop you from closing.",
 };
 /** The source as FeedCheck reads it. `price`: 0 = none (also: too uncertain); `capUsd`: user markets only. */
 export type SourceNow = { price: bigint; old: boolean; halted: boolean; capUsd?: bigint };
