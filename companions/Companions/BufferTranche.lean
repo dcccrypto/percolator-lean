@@ -1,19 +1,17 @@
 /-
   Companions.BufferTranche
-  Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; Khubair PROD-005).
-  A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM). Core and IM lines are cited at d8dee78;
-  CI builds this ELF against Toly's a653dcf, whose Layout and InsuranceModule (the only Core modules this file imports) equal d8dee78's, and the e2e
-  runs deploy Toly's d8dee78 Core and IM ELFs.
+  Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; decision PROD-005).
+  An add-on over the rewritten Core and InsuranceModule (IM) of the pin (`deploy/`; add-on lane rw/addons-c). It calls IM only; what it reads
+  of IM, our launcher and FeedRelay is in `Companions/BufferTrancheLink.lean`.
   Design record: `docs/btranche-design.md` in this repo (v7; DESIGN.md below means that file).
 
   Facts it builds on (all read at the pin):
-  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`) by `Liquidate` mode 0 (ACTIVE)
-    or `ClearDeadLeg` (ACTIVE / WINDDOWN) (`Core/TradeAndLiqOps.lean:203,220,391-403`, `Core/Kernels.lean:697-707`); an empty
-    buffer winds the market down (`:810-813`). Core charges LATE: it gives no bound on the time between "the loss exists" and the charge.
-  - `RESOLVED` needs zero OI, raw basis and active legs (`Core/SimpleOps.lean:294-297`), has no charge path, and is absorbing
-    (Toly's `MktBufStepLaw` first conjunct, defined `Verify/TypedBufferNavAndBounty.lean:110-115` and proven for the compiled Core
-    ops in `Verify/TypedCoreLiveOpsDischarge.lean`, `compiled_core_liveOps_discharge_ins_buf_laws` :2842).
-  - `B_m` is owned by the market's immutable `bufferAuth`, which the launcher pins to Toly's IM kind-1 pool PDA (IM:444). That pool
+  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`) by a liquidation (Op 12, ACTIVE) or by clearing a dead
+    position (Op 13, ACTIVE / WINDDOWN) (`Core/Impl`); an empty buffer winds the market down. Core charges LATE: it gives no bound on the time
+    between "the loss exists" and the charge.
+  - `RESOLVED` needs zero OI, raw basis and active legs (`Core/Impl/Resolve.lean`) and has no charge path. In RESOLVED the buffer falls only by
+    its own key, which is IM's pool (Core's own audit statement on the buffer, `Percolator/Core/Audit`).
+  - `B_m` is owned by the market's immutable `bufferAuth`, which the launcher pins to IM's buffer pool (IM op 7 needs it). That pool
     is a plain pro-rata share pool, so the tranche sits ABOVE it as a DEPOSITOR: the tranche PDA `["btrn", cfg, bump]` is this program's single IM depositor (one IM receipt) and keeps a ledger of two classes over the NAV of that receipt:
       senior = stakers (per-user `TrancheReceipt`, shares), junior = the market creator (no shares, one number).
   - NAV is never trusted from our own books: `V = floor(receiptShares * Market.buffer / pool.totalShares)` is read live from IM +
@@ -52,14 +50,14 @@
 
 
   HOW LONG THE BOND CAN BE HELD (stated plainly): with real stakers, ANY single open position (any size, anyone's, a dead leg
-  included) keeps the market OPEN [CL-open]. Core reaches `final` through WINDDOWN. Core starts WINDDOWN when the oracle goes stale (permissionless
-  `StartWindDown`, `Core/SimpleOps.lean:272-284`), when a charge empties the buffer (`Core/Kernels.lean:810-813`), and in a Liquidate whose wipeout would
-  leave the remaining OI below `ADL_MIN` (the ADL floor, `Core/TradeAndLiqOps.lean:351-362`); these are the start paths this record found. So
+  included) keeps the market OPEN [CL-open]. Core reaches `final` through WINDDOWN, and Core starts WINDDOWN when the oracle goes stale
+  (permissionless `StartWindDown`, `Core/Impl/StartWindDown.lean`) or when a liquidation empties the buffer or closes too much of a side
+  (`Core/Impl/PortfolioWalk.lean`). So
   while the oracle authority keeps the price fresh and one leg stays open, the junior stays locked unless one of those paths fires, possibly for the
   market's life. That is the product trade-off: the creator's capital stays in the ledger as the first loss for as long as Core could still charge (a rule of the ledger; its scope: docs/btranche-design.md section 8.1).
   STAKER EXITS: request, wait `exitDelay`, complete within `exitWindow` or expire (`ticket_no_standing_option`) [CL-ticket-window]; paid `min(live share, claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`) [CL-exit-capped]. What can still refuse a completion is written in ONE place:
   docs/btranche-design.md section 8.1 (EXIT-LIVENESS). This header makes no liveness promise of its own.
-  STAKER RESIDUAL beyond the junior (inherited from Toly's IM delayed exits, IM:615-645,777-779,786-833): a staker's shares stay
+  STAKER RESIDUAL beyond the junior (the same as in IM's own delayed exits): a staker's shares stay
   exposed from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots); a Core charge that lands after the completion is
   not theirs. For a charge no bigger than the junior, in the ledger model, an earlier completion costs the stayers nothing (`exit_before_charge_within_junior`) [CL-within-junior]. If a loss is LARGER than
   the whole junior and Core charges it only after a staker completed, its excess `e = c - jv` is shared by the stakers still present:
@@ -88,9 +86,8 @@
 
   v6 r12 (council lean-buffertranche-r6 #1, owner patch by lane lean-launcher-fix12): InitTranche binds the market INSTANCE.
   - `verifiedNow` (launcher r12, `Launcher.instanceBound`) requires the market Core-owned with the record's dex, the record's marketId
-    and `oracleAuth` = the record's oracle PDA. BufferTranche's own `pool.marketId == mkt.marketId` does not bind the RECORD: a market
-    closed and re-created at the same address gets a second IM pool at a lower bump (IM takes the bump from ix data, IM:421, :459)
-    that names the new marketId (council r6 repro A1-A8).
+    and `oracleAuth` = the record's oracle PDA. BufferTranche's own `pool.marketId == mkt.marketId` does not bind the RECORD to a market that was
+    closed and created again at the same address.
   - `requireCanonicalBufPool`: the pool must be the market address's canonical kind-1 buffer pool PDA (badPool).
   - After InitTranche (r13, council lean-buffertranche-r7 note 2): `liveNav` and `marketGate` compare the market's owner, size, magic and
     marketId with the tranche's pool, NOT its dex. What that means for a market closed and re-created at the same address (on the same
@@ -98,15 +95,20 @@
     btranche-findings8) are written in ONE place: docs/btranche-design.md section 8.1 (FRESH-DEX RE-CREATE). Nothing is restated here.
     The identity rows BT17-BT20 and their mutants are listed in section 8.1 (rows) and in the next bullet.
 
-  - r13 rows (lane lean-launcher-fix13): BT18b isolates verifiedNow's marketId conjunct (council r7 ATK-R7-1: M1 on a non-canonical pool,
-    M2 re-created on the free canonical pool with the record's oracle PDA) and BT18c its dex conjunct (M2 on a fresh dex numbered up to
-    the recorded marketId, canonical pool, the record's oracle PDA). Comments only; the ELF is r12c's (ci/btranche-elf-hashes.txt).
+  v8 (lane rw/addons-c): the rewritten Core and IM.
+  - The cash is taken out with IM op 8 (op 2 is the insurance pool's). IM refuses a payout of 0; before, such an exit burned the shares and paid
+    0. This program refuses it first (`dustExit`): the ticket and its shares stay.
+  - IM takes the classic SPL Token program and not Token-2022; this program does the same.
+  - A launcher record of oracle class 0 (Toly's OracleAdapter) is refused at InitTranche; class 1 (FeedRelay) is accepted.
+  - The tranche's IM receipt is safe from strangers: each IM op that touches a receipt needs the receipt owner's signature, here `tranchePda`,
+    and this program signs IM's `Deposit` and `Withdraw` only.
+  - `CfgOff.version` is 8. The account layouts are those of v7.
 -/
 import LeanSVM
 import LeanSVM.Token2022
 import Percolator.Layout
-import Percolator.InsuranceModule
-import Companions.Launcher
+import Companions.CoreCompat
+import Companions.BufferTrancheLink
 
 /-! ### Pure ledger model and its proofs (0 `sorry`, 0 custom axioms)
 
@@ -735,8 +737,9 @@ open Percolator
 def MAGIC_BCFG : UInt32 := 0x46435442 -- "BTCF"
 def MAGIC_BREC : UInt32 := 0x52525442 -- "BTRR"
 def TAG_BTRN   : UInt32 := 0x6e727462 -- "btrn"
-def MAGIC_PLMR : UInt32 := 0x524D4C50 -- "PLMR": the launcher's MarketRecord (Launcher.lean RecOff.magic)
-def DEAD_SHARES : UInt64 := 1_000     -- first senior deposit locks these (as IM:149); they bound the first-deposit inflation only, later deposits: `requirePriceGuard`
+/-- `TrancheCfg.version`: 8 = on the rewritten Core and InsuranceModule (op 8 withdraw, 128 B receipt, class 1 records). -/
+def CFG_VERSION : UInt8 := 8
+def DEAD_SHARES : UInt64 := 1_000     -- first senior deposit locks these (as IM does); they bound the first-deposit inflation only, later deposits: `requirePriceGuard`
 def MAX_DELAY : UInt64 := 1_512_000
 -- v2 Init floors (council lean-buffertranche-r1 #1; model `paramsOk`)
 def MIN_JUNIOR_BPS : UInt64 := 1_000  -- the creator's cushion is at least 10% of the senior value
@@ -761,48 +764,6 @@ def EVT_JR_REQ     : UInt64 := 147 -- v5: JuniorNotice (v4: retired)
 def EVT_JR_EXIT    : UInt64 := 148
 def EVT_CANCEL     : UInt64 := 149
 -- v2: event 149 is also used for InitPins (tag 2 in the second word); the 141-149 band is full
-
-namespace BErr
-  def progMismatch   : UInt64 := 1060 -- percProg / imProg / launcher pins
-  def pinMismatch    : UInt64 := 1061 -- an account differs from the one pinned in cfg
-  def badPda         : UInt64 := 1062 -- tranchePda is not PDA["btrn", cfg, bump] (or signs at top level)
-  def badStaging     : UInt64 := 1063 -- staging token account not fresh/ours/clean
-  def badImReceipt   : UInt64 := 1064 -- IM receipt not fresh / not ours
-  def badPool        : UInt64 := 1065 -- IM pool is not the market's kind-1 bufferAuth with cooldown 0 and delay 0
-  def badRecord      : UInt64 := 1066 -- launcher record missing / not verified / other market
-  def notJuniorOwner : UInt64 := 1067 -- junior must be the launcher record's creator
-  def badParams      : UInt64 := 1068
-  def ratioBreached  : UInt64 := 1069 -- the creator's cushion would fall below juniorMinBps
-  def notOwner       : UInt64 := 1070 -- receipt owner / junior owner mismatch
-  def timerActive    : UInt64 := 1071 -- exit ticket not matured
-  def exitPending    : UInt64 := 1072 -- one pending exit per receipt
-  def nothingPending : UInt64 := 1073
-  def belowMin       : UInt64 := 1074 -- amount < minDeposit, or credit 0
-  def wipedOut       : UInt64 := 1075 -- senior class value is 0 while shares exist: no new senior deposits
-  def insufficient   : UInt64 := 1076
-  def dustExit       : UInt64 := 1077 -- payout below one IM pool share
-  def birthMismatch  : UInt64 := 1078 -- read-back after a CPI disagrees / ledger invariant broken
-  def minSharesNotMet : UInt64 := 1079
-  -- v2 (band extension 1080-1089, council lean-buffertranche-r1)
-  def ticketExpired  : UInt64 := 1080 -- exit ticket past unlock + exitWindow: request again
-  def deficitOpen    : UInt64 := 1081 -- senior deposit while the senior class has an open deficit (claim > sv)
-  def notUpgradeAuth : UInt64 := 1082 -- InitPins not signed by this program's upgrade authority
-  def badPins        : UInt64 := 1083 -- pins account missing / not ours / not initialised / not the canonical PDA (v3)
-  -- v3 (council lean-buffertranche-r2)
-  def sweepIncomplete : UInt64 := 1084 -- the trailing portfolios do not hold ALL of the market's open legs (Market.activeLegs)
-  def lossPending    : UInt64 := 1085 -- senior deposit while a pending (uncharged) loss reaches into the senior class
-  def staleOracle    : UInt64 := 1086 -- exit completion while the ACTIVE market's oracle is stale (StartWindDown is permissionless)
-  def badPortfolio   : UInt64 := 1087 -- a trailing account is not a Core portfolio of this dex (or is a duplicate)
-  -- v4 (council lean-buffertranche-r3): 1084-1087 are retired (no sweep, no oracle gate); v5 reuses 1084 and 1085 (below)
-  def juniorLocked   : UInt64 := 1088 -- junior withdrawal while Core can still charge the buffer (open positions, not resolved)
-  def seniorLocked   : UInt64 := 1089 -- v4 strict mode only; v5: retired (no strict mode, no path raises it)
-  -- v5 (council lean-buffertranche-r4), reusing two retired v3 codes
-  def noticeRequired : UInt64 := 1084 -- junior release on a market that is not FINAL: no matured, unexpired JuniorNotice covers it
-  def juniorBelowMin : UInt64 := 1085 -- senior deposit: the junior left is below the depositor's `minJunior` (v6: mandatory)
-  def releaseWindow  : UInt64 := 1086 -- v6: senior deposit while an announced junior release is usable (retired v3 code reused)
-  -- v7 (council lean-buffertranche-r12 veto A5, decision PROD-028)
-  def priceGuard     : UInt64 := 1090 -- senior deposit: the minted shares are worth more than 1 bp less than the credit (share price too high for this amount)
-end BErr
 
 /-! ### Exact byte offsets: `TrancheCfg` (480 B), `TrancheReceipt` (104 B), `Pins` (104 B); v2 appended fields -/
 
@@ -861,15 +822,6 @@ namespace PinsOff
   def launcherProg : UInt64 := 72  -- our Launcher on this cluster
 end PinsOff
 
--- Launcher `MarketRecord` fields read here (Launcher.lean RecOff v3): verified u8@5, market@40, creator@72, size 256.
-namespace LrecOff
-  def minSize  : UInt64 := 208
-  def verified : UInt64 := 5
-  def oracleClass : UInt64 := 6  -- u8 (Launcher RecOff.oracleClass: 0 = OracleAdapter, 1 = FeedRelay)
-  def market   : UInt64 := 40
-  def creator  : UInt64 := 72
-end LrecOff
-
 theorem tranche_layout_sizes_valid :
     CfgOff.jReqSlot + 8 = CfgOff.size ∧ CfgOff.size % 8 == 0 ∧ CfgOff.lastSync + 8 = CfgOff.exitWindow ∧
     RecOff.capVal + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧ RecOff.unlock + 8 = RecOff.capVal ∧
@@ -880,15 +832,6 @@ theorem tranche_layout_sizes_valid :
   decide
 
 /-! ### Runtime helpers -/
-
-def requireNonDup (acc : AccountView) : SolanaM Unit :=
-  AccountView.requireNonDup acc PErr.aliasedAccounts
-
-def getSlot : SolanaM UInt64 := do
-  let buf ← stackAlloc 40
-  let rc ← sysGetClock buf
-  SolanaM.require (rc == 0) Err.invalidAccountData
-  loadU64 buf 0
 
 /-- Seeds `["btrn", cfgKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array (shape of `Launcher.writeSplitSeeds`). -/
 def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := do
@@ -903,26 +846,10 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
   storeU64 signersArr 8 3
   return signersArr
 
-/-- `SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr` (copy of `Launcher.verifyPda3`). -/
+/-- `SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`, else refused with `err`. -/
 @[noinline] def verifyPda3 (tag : UInt32) (keyPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr)
     (err : UInt64) : SolanaM Unit := do
-  let buf ← stackAlloc 144
-  storeU32 buf 0  tag
-  storeU8  buf 4  bump
-  storeU64 buf 8  0x446d6172676f7250 -- "ProgramD"
-  storeU64 buf 16 0x6441646576697265 -- "erivedAd"
-  storeU32 buf 24 0x73657264         -- "dres"
-  storeU8  buf 28 0x73               -- "s"
-  let vec := buf + 32
-  storeU64 vec 0  buf;       storeU64 vec 8  4
-  storeU64 vec 16 keyPtr;    storeU64 vec 24 32
-  storeU64 vec 32 (buf + 4); storeU64 vec 40 1
-  storeU64 vec 48 progPtr;   storeU64 vec 56 32
-  storeU64 vec 64 (buf + 8); storeU64 vec 72 21
-  let outPtr := buf + 112
-  let rc ← sysSha256 vec 5 outPtr
-  SolanaM.require (rc == 0) Err.invalidAccountData
-  SolanaM.require (← pubkeyEq outPtr expectPtr) err
+  SolanaM.require (← pda3Eq tag keyPtr bump progPtr expectPtr) err
 
 /-- `acc`'s key equals the key stored in cfg at `off`. -/
 @[noinline] def pin (acc : AccountView) (cData : Ptr) (off : UInt64) (err : UInt64) : SolanaM Unit := do
@@ -946,22 +873,22 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
 
 /-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
     0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
-    (the IM rule, IM:703-711: worthless shares can be burnt). -/
+    (IM then pays 0 for the shares). -/
 @[noinline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := do
   let pData := AccountView.dataPtr pool
   let rData := AccountView.dataPtr imRec
-  if (← loadU32 rData 0) != InsuranceModule.MAGIC_INS_RECPT then return 0
-  let recSh ← loadU64 rData InsuranceModule.InsRecOff.shares
-  let totSh ← loadU64 pData InsuranceModule.InsPoolOff.totalShares
+  if (← loadU32 rData 0) != ImRec.marker then return 0
+  let recSh ← loadU64 rData ImRec.shares
+  let totSh ← loadU64 pData ImPool.total
   if recSh == 0 || totSh == 0 then return 0
   let mData := AccountView.dataPtr mkt
   -- SIMD-0460 / direct mapping: a load past the market's data_len faults (no zero padding), and Lean runs every `(← …)` of a
   -- condition before testing it. So owner and size are tested first, and the market is read when it is full size.
   -- A closed (deleted) market has data_len 0: it reads as not live (NAV 0), it does not abort the instruction.
-  if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&
+  if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + ImPool.percProg)) &&
      (← AccountView.dataLen mkt) >= MktOff.size then
     if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
-       (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
+       (← loadU64 mData MktOff.marketId) == (← loadU64 pData ImPool.marketId) then
       mulDiv64 recSh (← loadU64 mData MktOff.buffer) totSh
     else return 0
   else return 0
@@ -1067,13 +994,11 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
 
 /-! #### v4: the market gate (council lean-buffertranche-r3; DESIGN.md §1)
 
-  Core charges `Market.buffer` in `Liquidate` mode 0 (ACTIVE, `Core/TradeAndLiqOps.lean:203,220`) and `ClearDeadLeg`
-  (ACTIVE or WINDDOWN, `:391-392,403`; Core code read); `RESOLVED` needs `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0`
-  (`Core/SimpleOps.lean:294-297`) and is absorbing (Toly's `MktBufStepLaw` first conjunct, proven per compiled op in
-  `Verify/TypedCoreLiveOpsDischarge.lean`, e.g. `compiled_core_liveOps_discharge_ins_buf_laws` :2842).
+  Core charges `Market.buffer` in a liquidation (Op 12, ACTIVE) and when a dead position is cleared (Op 13, ACTIVE or WINDDOWN) (Core code read);
+  `RESOLVED` needs `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0` (`Core/Impl/Resolve.lean`).
   So with O(1) reads of the pinned market: `final` (RESOLVED, or the market is not the pool's live Core market: IM then pays 0)
   means Core has no path that charges the buffer again (Core code read); `flat` (the same five counters at zero) means no charge is possible until a
-  new leg opens (at `entryK = kSide`, `Kernels.lean:866-871`; Core code read). Otherwise a loss may exist on chain that Core has not charged. -/
+  new leg opens (at the side's price index of that moment; Core code read). Otherwise a loss may exist on chain that Core has not charged. -/
 
 def GATE_OPEN  : UInt8 := 0  -- open positions, not resolved: a charge is possible
 def GATE_FLAT  : UInt8 := 1  -- live market with no open position
@@ -1121,15 +1046,15 @@ theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64
   cases live <;> by_cases hs : st = STATUS_RESOLVED <;> simp_all <;>
     (split at h <;> simp_all)
 
-/-- Read the pinned market (same liveness test as `liveNav` and IM:703-711) and classify it with `gateCode`. Pure: no writes. -/
+/-- Read the pinned market (same liveness test as `liveNav`) and classify it with `gateCode`. Pure: no writes. -/
 @[noinline] def marketGate (pool mkt : AccountView) : SolanaM UInt8 := do
   let pData := AccountView.dataPtr pool
   let mData := AccountView.dataPtr mkt
   -- SIMD-0460: owner and size first, market loads on a full-size account (see `liveNav`). A closed market answers FINAL.
-  if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&
+  if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + ImPool.percProg)) &&
      (← AccountView.dataLen mkt) >= MktOff.size then
     if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
-       (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
+       (← loadU64 mData MktOff.marketId) == (← loadU64 pData ImPool.marketId) then
       return gateCode true (← loadU8 mData MktOff.status) (← loadU64 mData MktOff.oiLong) (← loadU64 mData MktOff.oiShort)
         (← loadU64 mData MktOff.rawBasisLong) (← loadU64 mData MktOff.rawBasisShort) (← loadU64 mData MktOff.activeLegs)
     else return gateCode false 0 0 0 0 0 0
@@ -1253,22 +1178,21 @@ def key4Eq (p q : Ptr) : SolanaM Bool := do
   SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr pins)) BErr.badPins
   return (← loadU8 bumpOut 0).toUInt64 -- repin: was `loadU8 bumpOut 0`
 
-/-- v6 r12 (council lean-buffertranche-r6 #1, lane lean-launcher-fix12): `pool` must be the CANONICAL kind-1 buffer pool PDA of the
-    market address, `find_program_address(["buf_pool", mkt, cooldown_le8 = 0], imProg)` (IM's seeds with cooldown 0 and delay 0,
-    IM:276-289; InitTranche already requires both 0). IM's `InitPool` takes the bump from instruction data (IM:421, :459), so a market
-    re-created at the same address can get a SECOND pool at a lower bump that names the new marketId. Only one address per market is
-    accepted here. Refused `badPool`. -/
+/-- `pool` must be the address of the market's buffer pool with no cooldown and no delay:
+    `find_program_address(["bufp", mkt, cooldown = 0 u64, delay = 0 u64], imProg)` (`Insurance/Impl/InitPool.lean`). The module itself creates
+    a pool at this canonical address and at no other; the check stays so that this program does not depend on that. Refused `badPool`. -/
 @[noinline] def requireCanonicalBufPool (mktKeyPtr imProgPtr poolKeyPtr : Ptr) : SolanaM Unit := do
-  let buf ← stackAlloc 112
+  let buf ← stackAlloc 136
   let seedsArr := buf + 16
-  let addrOut  := buf + 64
-  let bumpOut  := buf + 96
-  storeU64 buf 0 InsuranceModule.TAG_BUF_POOL
+  let addrOut  := buf + 80
+  let bumpOut  := buf + 112
+  storeU32 buf 0 TAG_BUF_POOL
   storeU64 buf 8 0
-  storeU64 seedsArr 0 buf;         storeU64 seedsArr 8 8
+  storeU64 seedsArr 0 buf;         storeU64 seedsArr 8 4
   storeU64 seedsArr 16 mktKeyPtr;  storeU64 seedsArr 24 32
   storeU64 seedsArr 32 (buf + 8);  storeU64 seedsArr 40 8
-  let rc ← tryFindProgramAddress seedsArr 3 imProgPtr addrOut bumpOut
+  storeU64 seedsArr 48 (buf + 8);  storeU64 seedsArr 56 8
+  let rc ← tryFindProgramAddress seedsArr 4 imProgPtr addrOut bumpOut
   SolanaM.require (rc == 0) BErr.badPool
   SolanaM.require (← pubkeyEq addrOut poolKeyPtr) BErr.badPool
 
@@ -1334,7 +1258,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     0 cfg, 1 staging, 2 tranchePda, 3 imRec, 4 pool, 5 dex, 6 mkt, 7 mint, 8 dexVault, 9 tokProg, 10 imProg, 11 percProg,
     12 payTok (deposit: the payer's source token account; exit: the payee's destination), 13 owner (used by deposits). -/
 
-/-- Outlined 10-account PDA-signed CPI into Toly's InsuranceModule `Deposit` (op 1):
+/-- PDA-signed CPI into InsuranceModule `Deposit` (op 1, exactly 10 accounts and 17 bytes):
     `[pool(w), imRec(w,s?), tranchePda(s), dex(w), mkt(w), staging(w), mint, dexVault(w), tokProg, percProg]`. -/
 @[noinline] def cpiImDeposit (accs : Ptr) (amount : UInt64) (bump : UInt8) : SolanaM Unit := do
   let cfg        ← loadU64 accs 0
@@ -1355,7 +1279,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let data  := buf + 760
   let sbuf  := buf + 784
   let rsig : UInt8 := if (← AccountView.isSigner imRec) then 1 else 0
-  storeU8  data 0 1
+  storeU8  data 0 IM_OP_DEPOSIT
   storeU64 data 1 amount
   storeU64 data 9 0  -- minShares: this program checks what it was minted itself
   writeMeta metas         pool       1 0
@@ -1383,10 +1307,10 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let rc ← sysInvokeSignedC buf infos 10 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Outlined 10-account PDA-signed CPI into IM `Withdraw` (op 2): burns `burn` shares of the tranche's receipt and pays
-    the cash to the staging account:
-    `[pool(w), imRec(w), tranchePda(s), dex(w), mkt(w), staging(w), mint, dexVault(w), tokProg, percProg]`. -/
-@[noinline] def cpiImWithdraw (accs : Ptr) (burn : UInt64) (bump : UInt8) : SolanaM Unit := do
+/-- PDA-signed CPI into InsuranceModule `Withdraw` of a buffer pool (op 8, exactly 10 accounts and 17 bytes): burns `burn` shares of the
+    tranche's receipt and pays the cash to the staging account; the module refuses a payout below `least`, and a `least` of 0:
+    `[pool(w), imRec(w), tranchePda(s), dex, mkt(w), staging(w), mint, dexVault(w), tokProg, percProg]`. -/
+@[noinline] def cpiImWithdraw (accs : Ptr) (burn least : UInt64) (bump : UInt8) : SolanaM Unit := do
   let cfg        ← loadU64 accs 0
   let staging    ← loadU64 accs 8
   let tranchePda ← loadU64 accs 16
@@ -1399,17 +1323,18 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let tokProg    ← loadU64 accs 72
   let imProg     ← loadU64 accs 80
   let percProg   ← loadU64 accs 88
-  let buf ← stackAlloc 848
+  let buf ← stackAlloc 856
   let metas := buf + 40
   let infos := buf + 200
   let data  := buf + 760
-  let sbuf  := buf + 776
-  storeU8  data 0 2
+  let sbuf  := buf + 784
+  storeU8  data 0 IM_OP_WITHDRAW_BUFFER
   storeU64 data 1 burn
+  storeU64 data 9 least
   writeMeta metas         pool       1 0
   writeMeta (metas + 16)  imRec      1 0
   writeMeta (metas + 32)  tranchePda 0 1
-  writeMeta (metas + 48)  dex        1 0
+  writeMeta (metas + 48)  dex        0 0
   writeMeta (metas + 64)  mkt        1 0
   writeMeta (metas + 80)  staging    1 0
   writeMeta (metas + 96)  mint       0 0
@@ -1426,12 +1351,18 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   writeAccountInfo (infos + 392)  dexVault
   writeAccountInfo (infos + 448)  tokProg
   writeAccountInfo (infos + 504)  percProg
-  writeInstruction buf (AccountView.keyPtr imProg) metas 10 data 9
+  writeInstruction buf (AccountView.keyPtr imProg) metas 10 data 17
   let signersArr ← writeTrSeeds sbuf (AccountView.keyPtr cfg) bump
   let rc ← sysInvokeSignedC buf infos 10 signersArr 1
   SolanaM.require (rc == 0) rc
 
 /-! ### Shared checks and flows -/
+
+/-- The classic SPL Token program: the InsuranceModule refuses another, so a tranche over another token program could not pay out. -/
+@[noinline] def requireSplToken (tokProg : AccountView) : SolanaM Unit := do
+  let k := AccountView.keyPtr tokProg
+  SolanaM.require ((← loadU64 k 0) == SPL_TOK_W0 && (← loadU64 k 8) == SPL_TOK_W1 && (← loadU64 k 16) == SPL_TOK_W2 &&
+    (← loadU64 k 24) == SPL_TOK_W3) PErr.invalidTokenProg
 
 /-- Bind every account an IM-touching op uses to the cfg pins (accounts in the `accs` array, see above). -/
 @[noinline] def checkIm (accs : Ptr) (progId : Ptr) : SolanaM Unit := do
@@ -1458,10 +1389,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   pin staging cData CfgOff.staging BErr.pinMismatch
   pin imRec cData CfgOff.imReceipt BErr.pinMismatch
   checkPda cfg tranchePda progId
-  LeanSVM.Token2022.checkTokenOr2022ProgWithErr tokProg PErr.invalidTokenProg
+  requireSplToken tokProg
   SolanaM.require (← AccountView.isWritable pool) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable imRec) Err.invalidAccountData
-  SolanaM.require (← AccountView.isWritable dex) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable mkt) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable staging) Err.invalidAccountData
 
@@ -1483,6 +1413,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let cData := AccountView.dataPtr cfg
   SolanaM.require (amount >= (← loadU64 cData CfgOff.minDeposit)) BErr.belowMin
   SolanaM.require (← AccountView.isWritable srcTok) Err.invalidAccountData
+  SolanaM.require (← AccountView.isWritable dex) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable dexVault) Err.invalidAccountData
   let v0 ← syncNow cData pool imRec mkt
   let dec ← loadU8 (AccountView.dataPtr dex) DexOff.decimals
@@ -1490,9 +1421,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   cpiImDeposit accs amount (← loadU8 cData CfgOff.bump)
   -- IM must now hold a receipt that is the tranche's
   let rData := AccountView.dataPtr imRec
-  SolanaM.require ((← loadU32 rData 0) == InsuranceModule.MAGIC_INS_RECPT) BErr.birthMismatch
-  requireKeyEq (rData + InsuranceModule.InsRecOff.owner) (AccountView.keyPtr tranchePda) BErr.birthMismatch
-  requireKeyEq (rData + InsuranceModule.InsRecOff.pool) (AccountView.keyPtr pool) BErr.birthMismatch
+  SolanaM.require ((← loadU32 rData 0) == ImRec.marker) BErr.birthMismatch
+  requireKeyEq (rData + ImRec.owner) (AccountView.keyPtr tranchePda) BErr.birthMismatch
+  requireKeyEq (rData + ImRec.pool) (AccountView.keyPtr pool) BErr.birthMismatch
   let v1 ← liveNav pool imRec mkt
   let credit ← checkedSub64 v1 v0 BErr.birthMismatch
   SolanaM.require (credit > 0) BErr.belowMin
@@ -1516,14 +1447,18 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isWritable destTok) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable dexVault) Err.invalidAccountData
   let cData := AccountView.dataPtr cfg
-  let totSh ← loadU64 (AccountView.dataPtr pool) InsuranceModule.InsPoolOff.totalShares
+  let totSh ← loadU64 (AccountView.dataPtr pool) ImPool.total
   let buffer ← loadU64 (AccountView.dataPtr mkt) MktOff.buffer
   let ims ← mulDiv64 outVal totSh buffer
   SolanaM.require (ims > 0) BErr.dustExit
-  SolanaM.require (ims <= (← loadU64 (AccountView.dataPtr imRec) InsuranceModule.InsRecOff.shares)) BErr.insufficient
+  -- What the module will pay for `ims` (its own formula, delay 0). It refuses to burn shares for a payout of 0, and so does this program: the
+  -- exit is refused and the ticket and its shares stay.
+  let least ← mulDiv64 ims buffer totSh
+  SolanaM.require (least > 0) BErr.dustExit
+  SolanaM.require (ims <= (← loadU64 (AccountView.dataPtr imRec) ImRec.shares)) BErr.insufficient
   let bump ← loadU8 cData CfgOff.bump
   let before ← loadU64 (AccountView.dataPtr staging) 64
-  cpiImWithdraw accs ims bump
+  cpiImWithdraw accs ims least bump
   let after ← loadU64 (AccountView.dataPtr staging) 64
   let paid ← checkedSub64 after before BErr.birthMismatch
   if paid > 0 then
@@ -1547,21 +1482,24 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
     window <= (exitDly >>> 2)) BErr.badParams
 
+/-- #392: an account without lamports is deleted when the transaction ends, so no record may be bound or written on one. -/
+def requireFunded (a : AccountView) : SolanaM Unit := do SolanaM.require ((← AccountView.lamports a) != 0) Err.accountNotRentExempt
+
 /-- Op 0 (`InitTranche`): bind a tranche to ONE launcher market, its IM kind-1 buffer pool, and its creator.
-    Accounts (14): `0. cfg (W,S)` fresh 480 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
+    Accounts (exactly 18): `0. cfg (W,S)` fresh 480 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
     cooldown 0, delay 0, the market's bufferAuth), `4. mkt`, `5. dex`, `6. mint`, `7. launcherProg`,
     `8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (== record.creator),
-    `10. staging (W)` token account of the mint owned by tranchePda, `11. imReceipt (W,S)` fresh 136 B owned by imProg,
+    `10. staging (W)` token account of the mint owned by tranchePda, `11. imReceipt (W,S)` fresh 128 B owned by imProg,
     `12. tranchePda` (`["btrn", cfg, bump]`), `13. tokProg`, `14. pins` (v2: the program-id pins singleton; `percProg`, `imProg`
     and `launcherProg` must be the pinned ids, council r1 #4), v6 r8 (council lean-launcher-r8 #3): `15. launcherCfg` (record.cfg),
-    `16. oracleCfg` (record.adapterCfg), `17. leg0` (adapter base feed or relay source), `18. leg1` (adapter quote feed, only when the
-    adapter has one): the launcher's `verifiedNow` (live Core state AND the mark within 2% of the oracle's live price) must hold.
+    `16. relayCfg` (record.oracleCfg, FeedRelay's config), `17. source` (the relay's Pyth source account): the launcher's `verifiedNow` (live
+    Core state AND the mark within 2% of the oracle's live price) must hold.
     Ix data (56 B): `[0, bump, pad×6, seniorGainBps, juniorMinBps, exitDelay, exitMode, minDeposit, exitWindow]` (u64 each).
     Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;
     v5: `exitMode` must be 0 (`checkInitParams`, theorem `BufferTrancheVerify.init_exit_mode_live`). -/
 @[noinline] def handleInit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 18 && ix.len >= 56) Err.invalidInstructionData -- v6 r8: + launcher cfg, oracle cfg, leg 0 [, leg 1]
+  SolanaM.require (n == 18 && ix.len == 56) Err.invalidInstructionData
   checkInitParams ix.ptr
   let percProg   ← AccountView.nextCursor cfg
   let imProg     ← AccountView.nextCursor percProg
@@ -1581,18 +1519,16 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let lcfg       ← AccountView.nextCursor pins
   let oc         ← AccountView.nextCursor lcfg
   let f0         ← AccountView.nextCursor oc
-  let f1         ← if n >= 19 then AccountView.nextCursor f0 else pure f0
   requireNonDup cfg; requireNonDup percProg; requireNonDup imProg; requireNonDup pool; requireNonDup mkt
   requireNonDup dex; requireNonDup mint; requireNonDup lProg; requireNonDup mrec; requireNonDup jOwner
   requireNonDup staging; requireNonDup imRec; requireNonDup tranchePda; requireNonDup tokProg; requireNonDup pins
-  -- v6 r9 (council lean-launcher-r9 #5): the launcher's verify accounts 15-18 too, as Launcher Op 9 does
   requireNonDup lcfg; requireNonDup oc; requireNonDup f0
-  if n >= 19 then requireNonDup f1
   -- cfg: fresh, program-owned, signs its own init
   SolanaM.require (← AccountView.isSigner cfg) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  requireFunded cfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
   -- params
   let gainBps  ← loadU64 ix.ptr 8
@@ -1615,30 +1551,30 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   requireKeyEq (AccountView.dataPtr dex + DexOff.quoteMint) (AccountView.keyPtr mint) PErr.dexMismatch
   -- the IM kind-1 pool of this market, instant (cooldown 0, delay 0), and it is the market's bufferAuth
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr pool) (AccountView.keyPtr imProg)) BErr.badPool
-  SolanaM.require ((← AccountView.dataLen pool) == InsuranceModule.InsPoolOff.size) BErr.badPool
+  SolanaM.require ((← AccountView.dataLen pool) == ImPool.size) BErr.badPool
   let pData := AccountView.dataPtr pool
-  SolanaM.require ((← loadU32 pData InsuranceModule.InsPoolOff.magic) == InsuranceModule.MAGIC_INS_POOL) BErr.badPool
-  SolanaM.require ((← loadU8 pData InsuranceModule.InsPoolOff.poolKind) == 1) BErr.badPool
-  SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.cooldownSlots) == 0) BErr.badPool
-  SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.withdrawDelaySlots) == 0) BErr.badPool
-  requireKeyEq (pData + InsuranceModule.InsPoolOff.percolatorProg) (AccountView.keyPtr percProg) BErr.badPool
-  requireKeyEq (pData + InsuranceModule.InsPoolOff.dex) (AccountView.keyPtr dex) BErr.badPool
-  requireKeyEq (pData + InsuranceModule.InsPoolOff.market) (AccountView.keyPtr mkt) BErr.badPool
-  requireKeyEq (pData + InsuranceModule.InsPoolOff.quoteMint) (AccountView.keyPtr mint) BErr.badPool
-  SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.marketId) == (← loadU64 mData MktOff.marketId)) BErr.badPool
+  SolanaM.require ((← loadU32 pData 0) == ImPool.marker) BErr.badPool
+  SolanaM.require ((← loadU8 pData ImPool.poolKind) == 1) BErr.badPool
+  SolanaM.require ((← loadU64 pData ImPool.cooldown) == 0) BErr.badPool
+  SolanaM.require ((← loadU64 pData ImPool.delay) == 0) BErr.badPool
+  requireKeyEq (pData + ImPool.percProg) (AccountView.keyPtr percProg) BErr.badPool
+  requireKeyEq (pData + ImPool.dex) (AccountView.keyPtr dex) BErr.badPool
+  requireKeyEq (pData + ImPool.market) (AccountView.keyPtr mkt) BErr.badPool
+  requireKeyEq (pData + ImPool.mint) (AccountView.keyPtr mint) BErr.badPool
+  SolanaM.require ((← loadU64 pData ImPool.marketId) == (← loadU64 mData MktOff.marketId)) BErr.badPool
   requireKeyEq (mData + MktOff.bufferAuth) (AccountView.keyPtr pool) BErr.badPool
   -- the creator: the verified launcher record of THIS market names `jOwner` as creator, and jOwner signs
   SolanaM.require (← AccountView.isSigner jOwner) Err.missingRequiredSignature
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mrec) (AccountView.keyPtr lProg)) BErr.badRecord
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr lProg) progId)) BErr.progMismatch
-  SolanaM.require ((← AccountView.dataLen mrec) >= LrecOff.minSize) BErr.badRecord
+  SolanaM.require ((← AccountView.dataLen mrec) == LrecOff.size) BErr.badRecord
   let lData := AccountView.dataPtr mrec
   SolanaM.require ((← loadU32 lData 0) == MAGIC_PLMR) BErr.badRecord
   SolanaM.require ((← loadU8 lData LrecOff.verified) != 0) BErr.badRecord
   -- v6 r8 (council lean-launcher-r8 #3): the record's `verified` byte is not trusted alone: the launcher's own whole rule NOW
   -- (`Launcher.verifiedNow`: `markLiveU` of the Core market AND the mark within 2% of the price the pinned oracle reads now, `markBandU`)
   requireKeyEq (lData + LrecOff.market) (AccountView.keyPtr mkt) BErr.badRecord
-  SolanaM.require (← Companions.Launcher.verifiedNow (AccountView.keyPtr lProg) lcfg lData mData oc f0 f1 (n >= 19)) BErr.badRecord
+  SolanaM.require (← verifiedNow (AccountView.keyPtr lProg) lcfg lData mData oc f0) BErr.badRecord
   -- v6 r12 (council lean-buffertranche-r6 #1): `verifiedNow` (launcher r12) binds the record to the market INSTANCE (dex, marketId,
   -- oracleAuth = the record's oracle PDA, `Launcher.instanceBound`); the pool must also be the market address's canonical buffer pool
   requireCanonicalBufPool (AccountView.keyPtr mkt) (AccountView.keyPtr imProg) (AccountView.keyPtr pool)
@@ -1647,7 +1583,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let bump ← loadU8 ix.ptr 1
   SolanaM.require (!(← AccountView.isSigner tranchePda)) BErr.badPda
   verifyPda3 TAG_BTRN (AccountView.keyPtr cfg) bump progId (AccountView.keyPtr tranchePda) BErr.badPda
-  LeanSVM.Token2022.checkTokenOr2022ProgWithErr tokProg PErr.invalidTokenProg
+  requireSplToken tokProg
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr staging) (AccountView.keyPtr tokProg)) BErr.badStaging
   SolanaM.require ((← AccountView.dataLen staging) >= 165) BErr.badStaging
   let tData := AccountView.dataPtr staging
@@ -1659,14 +1595,15 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isSigner imRec) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable imRec) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr imRec) (AccountView.keyPtr imProg)) BErr.badImReceipt
-  SolanaM.require ((← AccountView.dataLen imRec) == InsuranceModule.InsRecOff.size) BErr.badImReceipt
+  SolanaM.require ((← AccountView.dataLen imRec) == ImRec.size) BErr.badImReceipt
   SolanaM.require ((← loadU32 (AccountView.dataPtr imRec) 0) == 0) BErr.badImReceipt
+  requireFunded imRec; requireFunded pool; requireFunded mkt; requireFunded mrec
 
   let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_BCFG
   storeU8  cData CfgOff.bump bump
-  storeU8  cData CfgOff.version 7
+  storeU8  cData CfgOff.version CFG_VERSION
   pubkeyCopy (cData + CfgOff.percProg)     (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.imProg)       (AccountView.keyPtr imProg)
   pubkeyCopy (cData + CfgOff.pool)         (AccountView.keyPtr pool)
@@ -1770,6 +1707,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   else
     checkRecv rec_ cfg progId
     requireKeyEq (rData + RecOff.owner) (AccountView.keyPtr owner) BErr.notOwner
+  requireFunded rec_
   let amount    ← loadU64 ix.ptr 1
   let minShares ← loadU64 ix.ptr 9
   let credit ← depositIm accs amount
@@ -1926,7 +1864,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 /-- Op 5 (`CompleteExit`): after the ticket matured, burn the pending shares for their value at the settled class price.
     Accounts (15): `0. cfg (W)`, `1. rec (W)`, `2. owner (S)`, `3. destTok (W)`, `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`,
     `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`, `12. tokProg`, `13. imProg`, `14. percProg`.
-    Pays `min(cap, x * sv / SS)` on the settled books (Toly's IM exit rule one level up, IM:615-631, theorem `senior_exit_capped`).
+    Pays `min(cap, x * sv / SS)` on the settled books (IM's exit rule one level up, theorem `senior_exit_capped`).
     v4: fixed accounts, no sweep (council r3 #2). In the ledger model, an exit before a charge no bigger than the junior costs the stayers nothing (`exit_before_charge_within_junior`) [CL-within-junior]; the excess of a charge larger than the whole junior is shared by the stakers present when Core charges it (`exit_before_charge_bound`, the disclosed residual) [CL-exit-bound]. v5: no strict mode; CompleteExit reads `liveNav` and does not read `marketGate`. What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
     Ix data: `[5]`. -/
 @[noinline] def handleCompleteExit (input : Ptr) : SolanaM Unit := do
@@ -2187,7 +2125,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isExecutable percProg) BErr.progMismatch
   SolanaM.require (← AccountView.isExecutable imProg) BErr.progMismatch
   SolanaM.require (← AccountView.isExecutable lProg) BErr.progMismatch
-  -- one-shot creation (IM:453-461 pattern): the runtime derives the PDA from the seeds, so a pins key that is not
+  -- one-shot creation: the runtime derives the PDA from the seeds, so a pins key that is not
   -- PDA["btpn", bump] fails the signed CPIs
   SolanaM.require ((← AccountView.dataLen pins) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr pins) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized

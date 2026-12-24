@@ -1,12 +1,13 @@
 /**
  * Client for Companions.PositionCustody (position_custody.so): instruction builders + record parser.
  * Account orders and data layouts mirror Companions/PositionCustody.lean (RecOff, op table in the file header).
- * Core instructions are NOT rebuilt here: `twm` wraps an instruction produced by Toly's `tradeWithMatcher` /
- * `oracleAmmTradeFresh` builders, so the market list and extra accounts stay his.
+ * Core instructions are NOT rebuilt here: `twm` wraps an instruction made by the SDK's `tradeWithMatcher` (core2), and the byte offsets of
+ * Core's accounts are core2's. This file speaks the rewritten Core only (portfolio 904 B, market 424 B).
  */
 import { Connection, PublicKey, TransactionInstruction, AccountMeta, SystemProgram, Transaction, SYSVAR_INSTRUCTIONS_PUBKEY, ComputeBudgetProgram,
   VersionedTransaction, VersionedMessage, Message, MessageV0, Keypair } from "@solana/web3.js";
 import { sha256 } from "@noble/hashes/sha256";
+import { MktOff, PflOff, LegOff, PORTFOLIO_SIZE, PORTFOLIO_HEADER_SIZE, LEG_SIZE, MARKET_SIZE, MAX_LEGS, MAX_PASSED_MARKETS, STATUS, decodeMatcherOrders, type TradeOrder } from "../core2/index.js";
 /** browser-safe little-endian u64 read (no Buffer BigInt method; keeps the app's vendoring rewrite from mangling `ix.data.readBigUInt64LE`). */
 const u64le = (b: Uint8Array, o: number): bigint => new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(o, true);
 
@@ -20,8 +21,9 @@ export const CUSTODY_CFG_SIZE = 80;
 export const CFG_SEED = Buffer.from("pccf");
 export const BPF_LOADER_UPGRADEABLE = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-/** custody's trailing-account limit on Withdraw / Trade / TradeWithMatcher (spec: Trailing accounts); these builders throw above MAX_TRAILING */
-export const MAX_TRAILING = 8;
+/** the most markets after the fixed accounts (spec: Trailing accounts); the builders throw above it. Withdraw: the open positions of one
+ *  portfolio. Trade / TradeWithMatcher: all markets of both sides. */
+export const MAX_WITHDRAW_MARKETS = MAX_LEGS, MAX_TRADE_MARKETS = MAX_PASSED_MARKETS;
 export const CERR = {
   progMismatch: 980, dexMismatch: 981, notHolder: 982, badMint: 983, badPda: 984, pflMismatch: 985, badTokenAcct: 986,
   badParams: 987, badSide: 988, birthMismatch: 989, mintMismatch: 990, badCfg: 991, notUpgradeAuth: 992,
@@ -61,18 +63,19 @@ const prefix = (h: Holder, o: { recWritable?: boolean; holderWritable?: boolean;
 ];
 const u64 = (v: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; };
 
+/** Op 0. `rec` (144 B, owned by this program) and `portfolio` (904 B, owned by Core) are new zeroed accounts, and both sign. */
 export function open(program: PublicKey, a: {
   rec: PublicKey; opener: PublicKey; percolator: PublicKey; custodyPda: PublicKey; dex: PublicKey; portfolio: PublicKey;
   nftMint: PublicKey; openerTok: PublicKey; tokenProgram: PublicKey; bump: number;
-  /** v2: the config PDA (`deriveCfgPda`). Omitting it targets the v1 ELF (a9e12c23, 9 accounts), for RED runs. */
+  /** the config PDA; default `deriveCfgPda` */
   cfg?: PublicKey;
   /** test hooks: mark the opener as a non-signer / the custody PDA slot as a signer */
   openerSigns?: boolean; custodyPdaSigns?: boolean;
 }) {
   return new TransactionInstruction({
     programId: program, data: Buffer.from([0, a.bump]),
-    keys: [w(a.rec, true), r(a.opener, a.openerSigns ?? true), r(a.percolator), r(a.custodyPda, a.custodyPdaSigns ?? false), w(a.dex), w(a.portfolio), w(a.nftMint), w(a.openerTok), r(a.tokenProgram),
-      ...(a.cfg ? [r(a.cfg)] : [])],
+    keys: [w(a.rec, true), r(a.opener, a.openerSigns ?? true), r(a.percolator), r(a.custodyPda, a.custodyPdaSigns ?? false), r(a.dex), w(a.portfolio, true), w(a.nftMint), w(a.openerTok), r(a.tokenProgram),
+      r(a.cfg ?? deriveCfgPda(program)[0])],
   });
 }
 
@@ -87,14 +90,14 @@ export function initConfig(program: PublicKey, a: { authority: PublicKey; percol
 
 /** Op 7 sale commitment (v4 council lean-custody-r3, v5 r4, v6 r5). Op 7 data:
  *  `[7, snapshot:32, deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64]` + one `(kSide:u64, status:u8, markPrice:u64)` per active
- *  leg in leg-slot order (57 + 17n B), and the accounts after the Instructions sysvar are those legs' Core markets. What the
+ *  leg in leg-slot order (57 + 17n B), and the accounts after the System program are those legs' Core markets. What the
  *  program refuses, what it does not commit to, and the rows: spec: Sale commitment checks, Sale value check, Priced sale,
  *  How `maxMarkMove` (E6 price units) applies to the legs: spec: Disclosed residuals (R-3). */
 export interface LegCommit { market: PublicKey; k: bigint; status: number; mark: bigint }
 export interface SaleCommit { snapshot: Buffer; deadlineSlot: bigint; maxValueDrop: bigint; maxMarkMove: bigint; legs: LegCommit[] }
 export const TRANSFER_BASE_LEN = 57;
 export const TRANSFER_LEG_LEN = 17;
-export const PORTFOLIO_BYTES = 976;
+export const PORTFOLIO_BYTES = PORTFOLIO_SIZE; // 904
 export const U64_MAX = 0xffff_ffff_ffff_ffffn;
 /** Core fixed-point scales (Percolator/Layout.lean): a leg's unrealised PnL is rawBasis * dK / (POS_SCALE * K_SCALE). */
 export const POS_SCALE = 1_000_000n, K_SCALE = 10_000n;
@@ -110,7 +113,7 @@ export function encodeTransfer(c: SaleCommit): Buffer {
   return Buffer.concat([Buffer.from([7]), c.snapshot, u64(c.deadlineSlot), u64(c.maxValueDrop), u64(c.maxMarkMove),
     ...c.legs.map((l) => Buffer.concat([u64(l.k), Buffer.from([l.status]), u64(l.mark)]))]);
 }
-/** Decode Op 7 data; `markets` are the instruction's accounts 11.. (the leg markets), if known. */
+/** Decode Op 7 data; `markets` are the instruction's accounts 12.. (the leg markets), if known. */
 export function parseTransfer(data: Buffer, markets: PublicKey[] = []): SaleCommit {
   if (data[0] !== 7) throw new Error("not a custody Transfer instruction");
   const n = (data.length - TRANSFER_BASE_LEN) / TRANSFER_LEG_LEN;
@@ -132,70 +135,59 @@ export function transfer(program: PublicKey, h: Holder, a: { portfolio: PublicKe
   return new TransactionInstruction({
     programId: program, data: encodeTransfer(a.commit),
     keys: [...prefix(h, { tokWritable: true }), w(a.portfolio), r(a.nftMint), w(a.destTok), r(a.tokenProgram ?? TOKEN_PROGRAM), r(a.destOwner, a.destOwnerSigns ?? true),
-      r(a.ixSysvar ?? SYSVAR_INSTRUCTIONS_PUBKEY), ...(a.markets ?? a.commit.legs.map((l) => l.market)).map((m) => r(m))],
+      r(a.ixSysvar ?? SYSVAR_INSTRUCTIONS_PUBKEY), r(SystemProgram.programId), ...(a.markets ?? a.commit.legs.map((l) => l.market)).map((m) => r(m))],
   });
 }
 
-/** One active leg as a buyer prices it (Core layouts: leg = 104 B at 144 + 104 i; market 464 B). */
+/** One active leg as a buyer prices it (Core `Percolator/Records.lean`; offsets from core2). */
 export interface LegView { slot: number; market: PublicKey; side: number; rawBasis: bigint; entryK: bigint; posPnl: bigint; lockedMm: bigint;
-  lastRefreshSlot: bigint; k: bigint; status: number; markPrice: bigint; lastOracleSlot: bigint; oracleAuth: PublicKey;
-  /** lazy PnL since the leg's last settle: floor(rawBasis * (K - entryK) / 1e10) if K rose, -ceil(..) if it fell (Core settleAndRefreshLeg) */
+  k: bigint; status: number; markPrice: bigint; lastOracleSlot: bigint; oracleAuth: PublicKey;
+  /** PnL since the leg's last settle: floor(rawBasis * (K - entryK) / 1e10) if K rose, -ceil(..) if it fell (Core `Impl/Settle.lean`, `settle`) */
   lazyPnl: bigint;
-  /** what backs the market's PnL claims (council lean-custody-r5 finding 3; r6 #2: `marketBacking` reads the market inputs of Core
-   *  `realizeWinnerPnl`; Core's decision for this leg is mirrored by `legRefreshOutcome` / `corePaysNow`, which set `covered` here).
-   *  The backing is not in the sale commitment (spec: Pending claims, R-4). */
+  /** what backs the market's PnL claims: `marketBacking` reads the market's numbers, `legRefreshOutcome` mirrors what a refresh does with this
+   *  leg and sets `covered` here. The backing is not in the sale commitment (spec: Pending claims, R-4). */
   backing: MarketBacking & { claimAfterRefresh: bigint } }
-/** Core's realisation rule for one market's PnL claims (Percolator/Core/Kernels.lean `realizeWinnerPnl`, pin d8dee78), from the 464 B
- *  market account, as computed here: `covered` is true when the market is active and `R_m >= P+_m`, or `maxFrontBps > 0` and
- *  `R_m + availIns >= P+_m` with that sum not past 2^64-1 (Core adds them with checkedAdd64, which errors), where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
- *  `capIns = floor((I_m + insFronted, saturating at 2^64-1) * maxFrontBps / 10000)`. `covered` is about claims in P+_m now (true
- *  when `P+_m = 0`); a leg's lazy gain / loss changes P+_m first, so for a leg use `LegView.backing.covered` (= `legRefreshOutcome`).
- *  A non-active market defers payouts to ResolveMarket / ClaimResolved (`deferred`). Rows and the mirror check:
- *  spec: Client coverage mirror. */
+/** Core's rule for paying one market's PnL claims (`Impl/Settle.lean`, `poolFunds` and `payGains`), from the 424 B market account, as computed
+ *  here: `covered` is true when the market is active and `totalPosPnl <= realizedPool + availIns` with that sum not past 2^64-1 (past it Core
+ *  refuses the refresh), where `availIns = min(I, capIns - insFronted)` (0 if `capIns <= insFronted`) and `capIns = floor((I + insFronted,
+ *  saturating at 2^64-1) * maxFrontBps / 10000)`. `covered` is about claims owed now (true when `totalPosPnl = 0`); a leg's lazy gain / loss
+ *  changes them first, so for a leg use `LegView.backing.covered` (= `legRefreshOutcome`). A non-active market pays at ClaimResolved
+ *  (`deferred`). Rows and the mirror check: spec: Client coverage mirror. */
 export interface MarketBacking { realizedPool: bigint; insurance: bigint; totalPosPnl: bigint; insFronted: bigint; maxFrontBps: bigint; availIns: bigint;
   covered: boolean; deferred: boolean; insuranceAuth: PublicKey; bufferAuth: PublicKey }
+const key32 = (b: Uint8Array, o: number) => new PublicKey(b.subarray(o, o + 32));
 export function marketBacking(m: Buffer): MarketBacking {
-  if (m.length !== 464) throw new Error("not a Core market (464 B)");
-  const status = m[4], maxFrontBps = BigInt(m.readUInt16LE(6)), R = m.readBigUInt64LE(176), I = m.readBigUInt64LE(184), P = m.readBigUInt64LE(192), F = m.readBigUInt64LE(360);
-  let availIns = 0n;
-  if (maxFrontBps > 0n) {
-    const nav = I > U64_MAX - F ? U64_MAX : I + F;
-    const capIns = maxFrontBps === 10_000n ? nav : (nav * maxFrontBps) / 10_000n;
-    availIns = capIns > F ? (capIns - F < I ? capIns - F : I) : 0n;
-  }
-  const deferred = status !== 0;
-  // Core: `R >= P && P > 0` pays 1:1; else `maxFrontBps > 0 && P > 0` and checkedAdd64(R, availIns) >= P (an overflowing add errors: not paid)
-  const covered = !deferred && (P === 0n || R >= P || (maxFrontBps > 0n && R + availIns <= U64_MAX && R + availIns >= P));
+  if (m.length !== MARKET_SIZE) throw new Error(`not a Core market (${MARKET_SIZE} B)`);
+  const status = m[MktOff.status], maxFrontBps = BigInt(m.readUInt16LE(MktOff.maxFrontBps)), R = u64le(m, MktOff.realizedPool), I = u64le(m, MktOff.insurance),
+    P = u64le(m, MktOff.totalPosPnl), F = u64le(m, MktOff.insFronted);
+  const nav = I > U64_MAX - F ? U64_MAX : I + F, capIns = (nav * maxFrontBps) / 10_000n, room = capIns > F ? capIns - F : 0n, availIns = I < room ? I : room;
+  const deferred = status !== STATUS.ACTIVE;
+  const covered = !deferred && (P === 0n || (R + availIns <= U64_MAX && R + availIns >= P));
   return { realizedPool: R, insurance: I, totalPosPnl: P, insFronted: F, maxFrontBps, availIns, covered, deferred,
-    insuranceAuth: new PublicKey(m.subarray(368, 400)), bufferAuth: new PublicKey(m.subarray(408, 440)) };
+    insuranceAuth: key32(m, MktOff.insuranceAuth), bufferAuth: key32(m, MktOff.bufferAuth) };
 }
-/** What one refresh of this leg does in Core (Kernels.lean `settleAndRefreshLeg`, pin d8dee78), from the current bytes, as
- *  mirrored here: a lazy GAIN is credited first (`mulDiv64Sat`, capped by `satAddGain` at 2^64-1 for posPnl and P+; Core code read)
- *  to posPnl and to the market's P+; a lazy LOSS burns posPnl (and P+) first (capital / lockedMm debits come after posPnl reaches 0);
- *  then `realizeWinnerPnl` decides on the new posPnl and P+ (council lean-custody-r6 self-attack). `paidNow`: the refresh moves the
- *  leg's posPnl into capital (true when posPnl is 0 after the refresh), in the market state read now. What can change it before
- *  the buyer's first refresh: spec: Pending claims. */
+/** What one refresh of the portfolio does with this leg, from the current bytes, as mirrored here (`Impl/Settle.lean`, `settle` then `payGains`):
+ *  a lazy GAIN is credited first (capped at 2^64-1 for posPnl and totalPosPnl) to both; a lazy LOSS uses up posPnl (and totalPosPnl) first, then
+ *  the money; then the market pays the whole posPnl or nothing. `paidNow`: posPnl is 0 after the refresh, in the market state read now. It says
+ *  nothing about a portfolio that owes more than it has: Core refuses to refresh that one. What can change it before the buyer's first refresh:
+ *  spec: Pending claims. */
 export function legRefreshOutcome(side: number, rawBasis: bigint, entryK: bigint, k: bigint, posPnl: bigint, m: Buffer): { claim: bigint; totalPosPnl: bigint; paidNow: boolean } {
   const bk = marketBacking(m);
   let pp = posPnl, P = bk.totalPosPnl;
   if (side !== 0 && rawBasis > 0n) {
     if (k > entryK) { let raw = (rawBasis * (k - entryK)) / KDEN; if (raw > U64_MAX) raw = U64_MAX;
-      const roomPos = U64_MAX - pp, roomTot = U64_MAX - P, room = roomPos < roomTot ? roomPos : roomTot; const gain = raw < room ? raw : room; pp += gain; P += gain; }
+      const room = U64_MAX - (pp > P ? pp : P); const gain = raw < room ? raw : room; pp += gain; P += gain; }
     else if (entryK > k) { let loss = (rawBasis * (entryK - k) + KDEN - 1n) / KDEN; if (loss > U64_MAX) loss = U64_MAX;
       const burned = loss < pp ? loss : pp; pp -= burned; P -= burned; }
   }
   if (pp === 0n) return { claim: 0n, totalPosPnl: P, paidNow: true };
-  return { claim: pp, totalPosPnl: P, paidNow: corePaysNow(bk, P, pp) };
-}
-/** Core `realizeWinnerPnl`'s decision for a winner with `posPnl` when the market's P+ is `P` (the other inputs from `bk`). */
-function corePaysNow(bk: MarketBacking, P: bigint, posPnl: bigint): boolean {
-  if (bk.deferred) return false;
-  if (bk.realizedPool >= P && P > 0n) return true;
-  if (bk.maxFrontBps > 0n && P > 0n) { const tot = bk.realizedPool + bk.availIns; return tot <= U64_MAX && tot >= P && posPnl <= P; }
-  return false;
+  const money = bk.realizedPool + bk.availIns;
+  return { claim: pp, totalPosPnl: P, paidNow: !bk.deferred && money <= U64_MAX && pp <= P && P <= money };
 }
 const legsOf = (d: Buffer) => { const out: { slot: number; o: number }[] = [];
-  for (let i = 0; i < 8; i++) { const o = 144 + 104 * i; if (d.length >= o + 104 && d[o] !== 0) out.push({ slot: i, o }); } return out; };
+  for (let i = 0; i < MAX_LEGS; i++) { const o = PORTFOLIO_HEADER_SIZE + LEG_SIZE * i; if (d.length >= o + LEG_SIZE && d[o] !== 0) out.push({ slot: i, o }); } return out; };
+const legMarket = (d: Buffer, o: number) => key32(d, o + LegOff.market);
+const sideK = (m: Buffer, side: number) => u64le(m, side === 1 ? MktOff.kLong : MktOff.kShort);
 /** Lazy K-delta PnL of one leg as Core settles it (gain floored, loss ceiled; mirror check logs/custody-coverage-diff-head.log). */
 export function lazyLegPnl(rawBasis: bigint, entryK: bigint, k: bigint): bigint {
   if (rawBasis === 0n) return 0n;
@@ -206,37 +198,36 @@ export function lazyLegPnl(rawBasis: bigint, entryK: bigint, k: bigint): bigint 
 /** Decode the active legs of portfolio bytes `d` against their market accounts (`markets` keyed by base58). */
 export function legViews(d: Buffer, markets: Map<string, Buffer>): LegView[] {
   return legsOf(d).map(({ slot, o }) => {
-    const market = new PublicKey(d.subarray(o + 16, o + 48)); const m = markets.get(market.toBase58());
-    if (!m || m.length !== 464) throw new Error(`leg ${slot}: market ${market.toBase58()} not supplied`);
-    const side = d[o + 1], rawBasis = d.readBigUInt64LE(o + 48), entryK = d.readBigUInt64LE(o + 56);
-    const k = m.readBigUInt64LE(side === 1 ? 256 : 264);
-    return { slot, market, side, rawBasis, entryK, posPnl: d.readBigUInt64LE(o + 64), lockedMm: d.readBigUInt64LE(o + 96), lastRefreshSlot: d.readBigUInt64LE(o + 88),
-      k, status: m[4], markPrice: m.readBigUInt64LE(80), lastOracleSlot: m.readBigUInt64LE(88), oracleAuth: new PublicKey(m.subarray(48, 80)),
+    const market = legMarket(d, o); const m = markets.get(market.toBase58());
+    if (!m || m.length !== MARKET_SIZE) throw new Error(`leg ${slot}: market ${market.toBase58()} not supplied`);
+    const side = d[o + LegOff.side], rawBasis = u64le(d, o + LegOff.rawBasis), entryK = u64le(d, o + LegOff.entryK), posPnl = u64le(d, o + LegOff.posPnl);
+    const k = sideK(m, side);
+    return { slot, market, side, rawBasis, entryK, posPnl, lockedMm: u64le(d, o + LegOff.lockedMm),
+      k, status: m[MktOff.status], markPrice: u64le(m, MktOff.markPrice), lastOracleSlot: u64le(m, MktOff.lastOracleSlot), oracleAuth: key32(m, MktOff.oracleAuth),
       lazyPnl: side === 0 ? 0n : lazyLegPnl(rawBasis, entryK, k),
-      backing: (() => { const lo = legRefreshOutcome(side, rawBasis, entryK, k, d.readBigUInt64LE(o + 64), m);
+      backing: (() => { const lo = legRefreshOutcome(side, rawBasis, entryK, k, posPnl, m);
         return { ...marketBacking(m), covered: lo.paidNow, claimAfterRefresh: lo.claim }; })() };
   });
 }
-/** Position value (council lean-custody-r4 finding 4): free capital + totalLockedMm + the legs' stored posPnl + the legs' LAZY
- *  K-delta PnL since their last settle (lastRefreshSlot), floored at 0. An estimate of what a refresh of the legs would settle the
- *  book to; it ignores rounding, gain saturation and Core's per-leg loss rule (a leg's loss reaches capital and that leg's lockedMm,
- *  not another leg's lockedMm: Core/Kernels.lean:755-781 at d8dee78), so with a leg in shortfall it is below Core's figure. A PnL claim is counted at face: how Core pays it is in spec: Claim payout (see `unbackedClaims`). */
+/** Position value (council lean-custody-r4 finding 4): free capital + totalLockedMm + the legs' stored posPnl + the legs' LAZY PnL since their
+ *  last settle, floored at 0. An estimate of what a refresh would settle the book to; it ignores rounding, gain saturation and Core's rule that a
+ *  leg's loss takes that leg's unpaid gain and locked money, then free money, but not another leg's lock, so with a leg in shortfall it is below
+ *  Core's figure. A PnL claim is counted at face: how Core pays it is in spec: Claim payout (see `unbackedClaims`). */
 export function positionValue(d: Buffer, legs: LegView[]): bigint {
-  const v = d.readBigUInt64LE(88) + d.readBigUInt64LE(16) + legs.reduce((a, l) => a + l.posPnl + l.lazyPnl, 0n);
+  const v = u64le(d, PflOff.capital) + u64le(d, PflOff.totalLockedMm) + legs.reduce((a, l) => a + l.posPnl + l.lazyPnl, 0n);
   return v > 0n ? v : 0n;
 }
 
 /** The part of `positionValue` that is a PnL claim Core would not pay on a refresh of the leg now: the leg's posPnl after Core credits
  *  its lazy gain / burns its lazy loss (`legRefreshOutcome`), on legs where `LegView.backing.covered` is false (maxFrontBps cap on
- *  insurance, R_m vs the new P+, market status). The sum is at face. How Core pays such a claim (pin d8dee78), with the Core line
- *  cites and the row: spec: Claim payout. */
+ *  insurance, the market's cash against all claims, market status). The sum is at face. How Core pays such a claim: spec: Claim payout. */
 export function unbackedClaims(legs: LegView[]): bigint {
   return legs.reduce((a, l) => (l.backing.covered ? a : a + l.backing.claimAfterRefresh), 0n);
 }
 
 /** The position state right now, at `confirmed` (after reading the record and the portfolio, the portfolio and its leg markets are read again in one
- *  RPC call, same slot; the values come from that call): the raw 976
- *  portfolio bytes (decode them with Toly's `parsePortfolio`), their commitment hash, the context slot, the legs with their market
+ *  RPC call, same slot; the values come from that call): the raw 904
+ *  portfolio bytes (decode them with core2's `parsePortfolio`), their commitment hash, the context slot, the legs with their market
  *  K / status / mark / oracle authority, and `value` (`positionValue`, including the lazy K-delta PnL). */
 export async function snapshotPosition(conn: Connection, program: PublicKey, rec: PublicKey) {
   const ri = await conn.getAccountInfo(rec, "confirmed");
@@ -244,15 +235,15 @@ export async function snapshotPosition(conn: Connection, program: PublicKey, rec
   const cr = parseCustodyRec(ri.data as Buffer);
   const p0 = await conn.getAccountInfo(cr.portfolio, "confirmed");
   if (!p0 || p0.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
-  const mkts = legsOf(p0.data as Buffer).map(({ o }) => new PublicKey((p0.data as Buffer).subarray(o + 16, o + 48)));
+  const mkts = legsOf(p0.data as Buffer).map(({ o }) => legMarket(p0.data as Buffer, o));
   const all = await conn.getMultipleAccountsInfoAndContext([cr.portfolio, ...mkts], "confirmed");
   const pi = all.value[0]; if (!pi || pi.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
   const data = Buffer.from(pi.data as Buffer);
   const mm = new Map<string, Buffer>(); mkts.forEach((m, i) => { const a = all.value[i + 1]; if (a) mm.set(m.toBase58(), Buffer.from(a.data as Buffer)); });
   const legs = legViews(data, mm);   // throws if a leg's market was not in the second read (the legs changed between the reads: re-run)
-  const capital = data.readBigUInt64LE(88), totalLockedMm = data.readBigUInt64LE(16);
+  const capital = u64le(data, PflOff.capital), totalLockedMm = u64le(data, PflOff.totalLockedMm);
   return { rec: cr, portfolio: cr.portfolio, data, snapshot: portfolioSnapshot(cr.portfolio, data), slot: BigInt(all.context.slot),
-    capital, totalLockedMm, bookCollateral: capital + totalLockedMm, totalMm: data.readBigUInt64LE(96), totalIm: data.readBigUInt64LE(104),
+    capital, totalLockedMm, bookCollateral: capital + totalLockedMm, totalMm: u64le(data, PflOff.totalMm), totalIm: u64le(data, PflOff.totalIm),
     activeLegs: legs.length, legs, value: positionValue(data, legs), unbackedClaims: unbackedClaims(legs) };
 }
 export type PositionSnapshot = Awaited<ReturnType<typeof snapshotPosition>>;
@@ -393,13 +384,14 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
   if (!op7) { bad.push("no custody Transfer (Op 7) in the transaction"); return bad; }
   if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
   const k = op7.ix.acc, want = expect.commit;
-  let c: SaleCommit | null = null; try { c = parseTransfer(op7.ix.data, k.slice(11).map(key)); } catch (e: any) { bad.push(String(e.message ?? e)); }
-  if (k.length !== 11 + want.legs.length) bad.push(`custody Transfer has ${k.length} accounts, want ${11 + want.legs.length} (11 + one per committed leg)`);
-  if (k.length >= 11) {
+  let c: SaleCommit | null = null; try { c = parseTransfer(op7.ix.data, k.slice(12).map(key)); } catch (e: any) { bad.push(String(e.message ?? e)); }
+  if (k.length !== 12 + want.legs.length) bad.push(`custody Transfer has ${k.length} accounts, want ${12 + want.legs.length} (12 + one per committed leg)`);
+  if (k.length >= 12) {
     if (!key(k[0]).equals(expect.rec)) bad.push("custody Transfer is for another position record");
     if (!key(k[7]).equals(expect.destTok)) bad.push("custody Transfer sends the NFT to another token account");
     if (!key(k[9]).equals(expect.buyer) || !signer(k[9])) bad.push("custody Transfer destOwner is not the buyer (signing)");
     if (!key(k[10]).equals(SYSVAR_INSTRUCTIONS_PUBKEY)) bad.push("custody Transfer account 10 is not the Instructions sysvar");
+    if (!key(k[11]).equals(SystemProgram.programId)) bad.push("custody Transfer account 11 is not the System program");
   }
   if (c) {
     if (!c.snapshot.equals(want.snapshot)) bad.push("custody Transfer commits to a different portfolio state than the one the buyer checked");
@@ -491,8 +483,8 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
   return bad;
 }
 
-/** active leg slots of a Core portfolio account (976 B: 144 B header + 8 x 104 B legs, `active` is the first byte of a leg) */
-export const activeLegs = (d: Buffer): number => { let n = 0; for (let i = 0; i < 8; i++) if (d.length >= 144 + 104 * (i + 1) && d[144 + 104 * i] !== 0) n++; return n; };
+/** active leg slots of a Core portfolio account (`active` is the first byte of a leg) */
+export const activeLegs = (d: Buffer): number => legsOf(d).length;
 /** Header totals of the position (informational; the sale checks are the snapshot + value commitment, not these fields, and the commitment has limits: spec: Disclosed residuals, Pending claims). */
 export async function readPositionState(conn: Connection, program: PublicKey, rec: PublicKey): Promise<{ capital: bigint; totalLockedMm: bigint; totalIm: bigint; legCount: number }> {
   const s = await snapshotPosition(conn, program, rec);
@@ -522,34 +514,35 @@ export async function verifyPosition(conn: Connection, program: PublicKey, rec: 
   const [pda] = deriveCustodyPda(program, rec);
   const pi = await conn.getAccountInfo(cr.portfolio, "confirmed");
   if (!pi || !pi.owner.equals(cr.percolator)) bad.push("portfolio is not owned by the record's Core");
-  else { const d = pi.data as Buffer;
-    if (!new PublicKey(d.subarray(24, 56)).equals(cr.dex)) bad.push("portfolio Dex differs");
-    if (!new PublicKey(d.subarray(56, 88)).equals(pda)) bad.push("portfolio owner is not the custody PDA");
-    if (!d.subarray(112, 144).every((x) => x === 0)) bad.push("portfolio has a matcher binding (an LP matcher can trade it)");
+  else if (pi.data.length !== PORTFOLIO_BYTES) bad.push(`portfolio has ${pi.data.length} bytes, want ${PORTFOLIO_BYTES}`);
+  else { const d = Buffer.from(pi.data);
+    if (!key32(d, PflOff.dex).equals(cr.dex)) bad.push("portfolio Dex differs");
+    if (!key32(d, PflOff.owner).equals(pda)) bad.push("portfolio owner is not the custody PDA");
+    if (!d.subarray(PflOff.matcherCtx, PflOff.matcherCtx + 32).every((x) => x === 0)) bad.push("portfolio has a matcher binding (an LP matcher can trade it)");
     if (expect.snapshot && (d.length !== PORTFOLIO_BYTES || !portfolioSnapshot(cr.portfolio, d).equals(expect.snapshot))) bad.push("portfolio bytes changed since the snapshot");
     // v5 (council lean-custody-r4 finding 2): who can move each leg's price. During the sale window the commitment's mark and
     // K-drop bounds apply; for what happens after the sale see spec: R-7.
     for (const { slot, o } of legsOf(d)) {
-      const mk = new PublicKey(d.subarray(o + 16, o + 48)); const m = (await conn.getAccountInfo(mk, "confirmed"))?.data as Buffer | undefined;
-      if (!m || m.length !== 464) { bad.push(`leg ${slot}: market ${mk.toBase58()} missing`); continue; }
-      const auth = new PublicKey(m.subarray(48, 80));
+      const mk = legMarket(d, o); const mi = await conn.getAccountInfo(mk, "confirmed"); const m = mi ? Buffer.from(mi.data) : undefined;
+      if (!m || m.length !== MARKET_SIZE) { bad.push(`leg ${slot}: market ${mk.toBase58()} missing`); continue; }
+      const auth = key32(m, MktOff.oracleAuth);
       if (expect.seller && auth.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s oracle authority (spec: R-7)`);
       if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(auth))) bad.push(`leg ${slot}: market ${mk.toBase58()} oracle authority ${auth.toBase58()} is not trusted`);
-      if (m[4] !== 0) bad.push(`leg ${slot}: market ${mk.toBase58()} is not active (status ${m[4]})`);
+      if (m[MktOff.status] !== STATUS.ACTIVE) bad.push(`leg ${slot}: market ${mk.toBase58()} is not active (status ${m[MktOff.status]})`);
       // council lean-custody-r5 finding 3: the insurance / buffer authorities (spec: R-4); a zero key is not flagged.
       const zero = (k: PublicKey) => k.equals(PublicKey.default);
-      for (const [nm, off] of [["insurance", 368], ["buffer", 408]] as const) {
-        const au = new PublicKey(m.subarray(off, off + 32)); if (zero(au)) continue;
+      for (const [nm, off] of [["insurance", MktOff.insuranceAuth], ["buffer", MktOff.bufferAuth]] as const) {
+        const au = key32(m, off); if (zero(au)) continue;
         if (expect.seller && au.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s ${nm} authority (spec: R-4)`);
         else if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(au))) bad.push(`leg ${slot}: market ${mk.toBase58()} ${nm} authority ${au.toBase58()} is not trusted`);
       }
       // council lean-custody-r6 #2: Core's own rule (marketBacking), not R_m + I_m: with maxFrontBps = 0 insurance is not counted
       const bk = marketBacking(m);
-      const side = d[o + 1], kNow = m.readBigUInt64LE(side === 1 ? 256 : 264);
-      const lo = legRefreshOutcome(side, d.readBigUInt64LE(o + 48), d.readBigUInt64LE(o + 56), kNow, d.readBigUInt64LE(o + 64), m);
+      const side = d[o + LegOff.side], kNow = sideK(m, side);
+      const lo = legRefreshOutcome(side, u64le(d, o + LegOff.rawBasis), u64le(d, o + LegOff.entryK), kNow, u64le(d, o + LegOff.posPnl), m);
       if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (${bk.realizedPool + bk.availIns > U64_MAX ? `R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} passes 2^64-1, and Core's checkedAdd64 of the two makes this leg's refresh fail` : `R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh`}); how Core pays it from here: spec: Claim payout`);
       // self-attack run 2 (BROKE-A; council lean-custody-r7 #2, r8 #4): "paid now" is about the market state read here (spec: Pending claims).
-      else if (lo.paidNow && lo.claim > 0n && !bk.deferred) bad.push(`leg ${slot}: PnL claim ${lo.claim} is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot`);
+      else if (lo.paidNow && lo.claim > 0n && !bk.deferred) bad.push(`leg ${slot}: PnL claim ${lo.claim} is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshPortfolio, Op 10) BEFORE you take the snapshot`);
     } }
   const mi = await conn.getAccountInfo(cr.nftMint, "confirmed");
   if (!mi || !mi.owner.equals(TOKEN_PROGRAM) || mi.data.length !== 82) bad.push("NFT mint is not a classic SPL mint");
@@ -562,55 +555,58 @@ export async function verifyPosition(conn: Connection, program: PublicKey, rec: 
   return bad;
 }
 
+/** Op 1. `markets`: those of the open positions (core2 `openMarketsOf`), ascending in market number. Put a Core refresh of the portfolio before it
+ *  in the same transaction: Core pays only when each open position is settled and its price is young. */
 export function withdraw(program: PublicKey, h: Holder, a: {
-  dex: PublicKey; portfolio: PublicKey; destTok: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey; amount: bigint; markets?: PublicKey[];
+  dex: PublicKey; portfolio: PublicKey; destTok: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram?: PublicKey; amount: bigint; markets?: readonly PublicKey[];
 }) {
   const m = a.markets ?? [];
-  if (m.length > MAX_TRAILING) throw new Error(`withdraw: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+  if (m.length > MAX_WITHDRAW_MARKETS) throw new Error(`withdraw: at most ${MAX_WITHDRAW_MARKETS} trailing markets`); // (client check; code read)
   return new TransactionInstruction({
     programId: program, data: Buffer.concat([Buffer.from([1]), u64(a.amount)]),
-    keys: [...prefix(h), w(a.dex), w(a.portfolio), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), ...m.map((k) => r(k))],
+    keys: [...prefix(h), r(a.dex), w(a.portfolio), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram ?? TOKEN_PROGRAM), ...m.map((k) => r(k))],
   });
 }
 
+/** Op 2: the custody portfolio trades with `otherPortfolio`, whose owner signs. `orders` as for Core's Trade: one per market that is traded or held
+ *  by either side, ascending in market number; `qty` 0 = only look; `price` 0 = the mark. */
 export function trade(program: PublicKey, h: Holder, a: {
-  dex: PublicKey; market: PublicKey; custodyPortfolio: PublicKey; otherPortfolio: PublicKey; otherOwner: PublicKey;
-  side: 0 | 1; mode: number; qty: bigint; execPrice?: bigint; markets?: PublicKey[];
+  dex: PublicKey; custodyPortfolio: PublicKey; otherPortfolio: PublicKey; otherOwner: PublicKey; side: 0 | 1; orders: readonly TradeOrder[];
 }) {
-  const m = a.markets ?? [];
-  if (m.length > MAX_TRAILING) throw new Error(`trade: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+  if (a.orders.length < 1 || a.orders.length > MAX_TRADE_MARKETS) throw new Error(`trade: 1 to ${MAX_TRADE_MARKETS} markets`); // (client check; code read)
   return new TransactionInstruction({
-    programId: program, data: Buffer.concat([Buffer.from([2, a.side, a.mode]), u64(a.qty), u64(a.execPrice ?? 0n)]),
-    keys: [...prefix(h), w(a.dex), w(a.market), w(a.custodyPortfolio), w(a.otherPortfolio), r(a.otherOwner, true), ...m.map((k) => r(k))],
+    programId: program,
+    data: Buffer.concat([Buffer.from([2, a.side]), ...a.orders.map((o) => Buffer.concat([Buffer.from([o.buyerOnlyReduces ? 1 : 0, o.sellerOnlyReduces ? 1 : 0]), u64(o.qty), u64(o.price ?? 0n)]))]),
+    keys: [...prefix(h), r(a.dex), w(a.custodyPortfolio), w(a.otherPortfolio), r(a.otherOwner, true), ...a.orders.map((o) => w(o.market))],
   });
 }
 
-/** Wrap a Core `TradeWithMatcher` instruction (built by Toly's `tradeWithMatcher`) so that the custody portfolio is the taker:
- *  Core keys `[dex, takerPfl, taker(S), lpPfl, matcherProg, matcherCtx, ...rest]` -> `[prefix, dex, takerPfl, lpPfl, matcherProg, matcherCtx, ...rest]`. */
+/** Op 3: wrap a Core `TradeWithMatcher` instruction (core2 `tradeWithMatcher`) so that the custody portfolio is the taker:
+ *  Core keys `[dex, takerPfl, taker(S), makerPfl, matcherProg, matcherCtx, ixSysvar, ...markets]` -> the same without `taker`, after the prefix. */
 export function twm(program: PublicKey, h: Holder, core: TransactionInstruction) {
-  const k = core.keys;
-  if (core.data[0] !== 23 || k.length < 6) throw new Error("twm: expected a Core TradeWithMatcher instruction");
-  const rest = k.slice(6);
-  if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
+  const k = core.keys, orders = decodeMatcherOrders(core);
+  if (!orders || orders.length < 1) throw new Error("twm: expected a Core TradeWithMatcher instruction");
+  if (orders.length > MAX_TRADE_MARKETS) throw new Error(`twm: at most ${MAX_TRADE_MARKETS} markets`); // (client check; code read)
   return new TransactionInstruction({
     programId: program, data: Buffer.concat([Buffer.from([3]), core.data.subarray(1)]),
-    keys: [...prefix(h), k[0], k[1], k[3], k[4], k[5], ...rest],
+    keys: [...prefix(h), k[0], k[1], ...k.slice(3)],
   });
 }
 
+/** Op 4. Without `matcherCtx` the binding is removed (Core's way: the System program in its place). */
 export function setMatcher(program: PublicKey, h: Holder, a: { portfolio: PublicKey; matcherCtx?: PublicKey }) {
   return new TransactionInstruction({
     programId: program, data: Buffer.from([4]),
-    keys: [...prefix(h), w(a.portfolio), ...(a.matcherCtx ? [r(a.matcherCtx)] : [])],
+    keys: [...prefix(h), w(a.portfolio), r(a.matcherCtx ?? SystemProgram.programId)],
   });
 }
 
-/** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no portfolio-owner signature, so an outsider's 1-unit deposit
+/** Op 5 Close. Core's ClosePortfolio needs an empty portfolio, and Core Deposit takes no portfolio-owner signature, so an outsider's 1-unit deposit
  *  before the holder's [withdraw(capital), close] makes Close fail 119 (council lean-custody-r7 #1). What was measured, the cost
- *  and the residual: spec: Close. */
-export function close(program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; tokenProgram: PublicKey }) {
+ *  and the residual: spec: Close. The rent of the portfolio, the record and the NFT account goes to the holder. */
+export function close(program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; tokenProgram?: PublicKey }) {
   return new TransactionInstruction({
     programId: program, data: Buffer.from([5]),
-    keys: [...prefix(h, { recWritable: true, holderWritable: true, tokWritable: true }), w(a.portfolio), w(a.nftMint), r(a.tokenProgram)],
+    keys: [w(h.rec), w(h.holder, true), w(h.holderTok), r(h.percolator), w(h.custodyPda), w(a.portfolio), w(a.nftMint), r(a.tokenProgram ?? TOKEN_PROGRAM), r(SystemProgram.programId)],
   });
 }

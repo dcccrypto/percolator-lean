@@ -28,10 +28,10 @@ instance (a : AccountView) : PureOp (Companions.BufferTranche.requireNonDup a) :
 /-- The gate facts, read in state `s`: the market account is not the pool's live Core market (then IM pays 0 for the pool and Core has no charge path to it), or it is RESOLVED, or it holds no open position (zero OI, raw basis and active legs). That Core then cannot charge the buffer is Core's code, not a theorem here. -/
 def NoChargePossible (s : SvmState) (pool mkt : AccountView) : Prop :=
   let m := AccountView.dataPtr mkt
-  ¬ (readPubkey s (AccountView.ownerPtr mkt) = readPubkey s (AccountView.dataPtr pool + InsuranceModule.InsPoolOff.percolatorProg) ∧
+  ¬ (readPubkey s (AccountView.ownerPtr mkt) = readPubkey s (AccountView.dataPtr pool + ImPool.percProg) ∧
      MktOff.size ≤ s.readU64 (mkt + ABI.accDataLenOffset) ∧
      s.readU32 (m + MktOff.magic) = MAGIC_MARKET ∧
-     s.readU64 (m + MktOff.marketId) = s.readU64 (AccountView.dataPtr pool + InsuranceModule.InsPoolOff.marketId)) ∨
+     s.readU64 (m + MktOff.marketId) = s.readU64 (AccountView.dataPtr pool + ImPool.marketId)) ∨
   s.readU8 (m + MktOff.status) = STATUS_RESOLVED ∨
   (s.readU64 (m + MktOff.oiLong) = 0 ∧ s.readU64 (m + MktOff.oiShort) = 0 ∧ s.readU64 (m + MktOff.rawBasisLong) = 0 ∧
    s.readU64 (m + MktOff.rawBasisShort) = 0 ∧ s.readU64 (m + MktOff.activeLegs) = 0)

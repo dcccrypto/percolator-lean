@@ -6,8 +6,8 @@
  */
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { run, pins, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState } from "../client/btranche.js";
+import { run, pins, depositSenior as modelDeposit, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -16,11 +16,12 @@ const k = () => Keypair.generate().publicKey;
 const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
-function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null; V?: bigint; jclaim?: bigint } = {}) {
+function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null; V?: bigint; jclaim?: bigint; poolState?: PoolState } = {}) {
   const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
     exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n, seniorGainBps: 8000n } as any;
   cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = o.jclaim ?? cfg.jv;
-  return { cfg, V: o.V ?? cfg.sv + cfg.jv, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
+  const V = o.V ?? cfg.sv + cfg.jv, poolState = o.poolState ?? { imShares: V, totalShares: V + 1_000n, buffer: V + 1_000n };   // a pool share is worth 1 atom
+  return { cfg, V, poolState, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
 const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);   // sample tranches use 6 decimals
 
@@ -97,7 +98,7 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
 { const q = stakerQuoteOf(cfgKey, view(), []);
   const sd = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n });
   const ms = sd.ix.data.readBigUInt64LE(9);
-  check("u16.minShares-from-live-quote", BT_VERSION === 7 && ms === (60_000_000n * 9950n) / 10_000n && ms > 0n && sd.minShares === ms && sd.mint.shares === 60_000_000n,
+  check("u16.minShares-from-live-quote", BT_VERSION === 8 && ms === (60_000_000n * 9950n) / 10_000n && ms > 0n && sd.minShares === ms && sd.mint.shares === 60_000_000n,
     `price 1.0, deposit 60: minShares word ${ms} (= 60 less 0.5%), quoted shares ${sd.mint.shares}`);
   const sd2 = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n, slippageBps: 100n });
   const sd3 = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n, minShares: 7n });
@@ -127,8 +128,8 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   // price 10 atoms/share (ss 1000.., sv = 10 ss): credit 99_999 -> 9_999 shares (rounding loss 9 atoms); at 1 bp of 99_999 = 9.99 atoms the loss 9 passes; credit 99_990 -> loss 0
   check("u20.client-guard-equals-spec", bad === 0 && flips > 0 && b(100_000n, 100_000n, 1_000_000n) === null && b(99_999n, 100_000n, 1_000_000n) === null && b(9_999n, 100_000n, 1_000_009n) === "price-guard" && b(10_009n, 100_000n, 1_000_009n) === "price-guard" && b(10_001n, 100_000n, 1_000_009n) === null && BERR.priceGuard === 1090,
     `${flips} refusing and ${bad} mismatching cases over the grid; error code ${BERR.priceGuard}`); }
-{ const q6 = stakerQuoteOf(cfgKey, view({ version: 6 }), ["cfg version 6 != 7"]);   // r14 (pre-review v7 LOW-3): the program does not read the version byte
-  check("u21.v6-cfg-text-exact", q6.disclosure.some((l) => l.includes("cfg is version 6, not 7: verifyTranche refuses it and the staker path does not run on it") && l.includes("The program does not read the version byte")) && !q6.disclosure.some((l) => l.includes("the program has no deposit price guard")) && thrown(() => stakerDeposit(env, q6, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1_000_000n })),
+{ const q6 = stakerQuoteOf(cfgKey, view({ version: 6 }), ["cfg version 6 != 8"]);   // r14 (pre-review v7 LOW-3): the program does not read the version byte
+  check("u21.v6-cfg-text-exact", q6.disclosure.some((l) => l.includes("cfg is version 6, not 8: verifyTranche refuses it and the staker path does not run on it") && l.includes("The program does not read the version byte")) && !q6.disclosure.some((l) => l.includes("the program has no deposit price guard")) && thrown(() => stakerDeposit(env, q6, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1_000_000n })),
     "a v6 cfg says that the program does not read the version byte (no claim about the program's guard) and fails closed on the verification problem"); }
 { // r14 (pre-review v7 LOW-1): the staker path never builds a deposit with minShares 0 on its own, also not against an open deficit
   const a = { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 50_000_000n };
@@ -217,8 +218,8 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
     && all.includes("Your exit pays the smaller of two amounts, each rounded down to the atom, less the payout rounding stated below.") && all.includes("times the recorded senior value (sv) divided by the senior shares") && all.includes("times the recorded senior claim (claim) divided by the senior shares, after the settle of that request")
     && stakerQuoteOf(cfgKey, view({ sv: 60_000_000n, claim: 70_000_000n }), []).disclosure.join(" ").includes(`senior (stakers) value ${U(60_000_000n)}, recorded senior claim ${U(70_000_000n)}.`)
     && all.includes("a payout can be less than the ledger debits by less than one InsuranceModule share's value plus 1 atom") && !all.includes("by up to one InsuranceModule share's value")
-    && all.includes("Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share (1077;") && all.includes("An amount of 0 is not one of those refusals") && all.includes("the ticket is early (1071) or expired (1080)")
-    && all.includes("Core refuses to close a market that has a nonzero buffer"),
+    && all.includes("Exit refusals that move no value: the smaller amount of the line above is at least 1 atom but worth less than one InsuranceModule pool share, or pays 0 after the payout rounding (1077;") && all.includes("An amount of 0 is not one of those refusals") && all.includes("the ticket is early (1071) or expired (1080)")
+    && all.includes("Core closes a market only when its buffer is 0 (then anybody can close it)"),
     `buffer ${B}, pool shares ${T}, debit ${d}: burns ${ims}, pays ${paid}, short ${d - paid} > ${B}/${T} = 1.667 and < 1.667 + 1; the disclosure states the exit cap, the payout bound with the plus 1 atom, exit refusals 1077/1071/1080 and that Core keeps a funded market open`); }
 
 // ---- the client's payout check (PR #29): an exit or a junior withdrawal that would pay 0 is not built. `G` counts what the client did on the states of the histories against the model's payout.
@@ -232,7 +233,7 @@ const guardOn = (h: Parameters<NonNullable<Parameters<typeof run>[1]>>[0], e: Pa
   const st = stateOf(h.b, h.p, e.g, e.dead), miss = (why: string, x: object) => { if (G.bad++ === 0) G.first = `${why} ${JSON.stringify({ history: h.path, ...x }, (_, v) => (typeof v === "bigint" ? Number(v) : v))}`; };
   for (const t of h.t) { if (t.x === 0n) continue; const m = modelExit(h.b, h.p, t, 0n, 2n, e); if (!m.lands && m.code !== 1077) continue;
     const paid = m.lands ? m.paid : 0n, said = msgOf(() => completeExitOn(st, { pending: t.x, capVal: t.cap }, env, ce));
-    if (paid === 0n) { if (!m.lands) G.dust++; else if (m.out === 0n) G.zero++; else G.zeroRound++; } else if (paid === 1n) G.one++; else G.more++;
+    if (paid === 0n) { if (m.lands) G.zero++; else if (exitPayout(st, { pending: t.x, capVal: t.cap }).ims === 0n) G.dust++; else G.zeroRound++; } else if (paid === 1n) G.one++; else G.more++;
     if (paid === 0n ? !said.includes(refusal) : said !== "") miss(paid === 0n ? "a payout of 0 was built" : "a paying exit was refused", { t, paid, said });
     else if (paid > 0n && exitPayout(st, { pending: t.x, capVal: t.cap }).paid !== paid) miss("the quote is off", { t, paid }); }
   const s = settleTo(h.b, nav(h.p), e); if (!s) return;
@@ -252,9 +253,9 @@ const guardOn = (h: Parameters<NonNullable<Parameters<typeof run>[1]>>[0], e: Pa
   const prop = (id: string, ids: string[], need: string[]) => { const bad = ids.filter((p) => !t[p] || t[p].bad > 0 || t[p].n === 0), gone = need.filter((x) => !text.client.includes(x));
     check(id, bad.length === 0 && gone.length === 0, `${ids.map((p) => `${p} ${t[p]?.n ?? "?"}`).join(", ")} states, ${bad.length} properties contradicted${bad.length ? `: ${bad[0]} ${t[bad[0]]?.first}` : ""}${gone.length ? `; not shown: ${gone[0]}` : ""}`); };
   prop("u31.exit-amount-cap-refusal-rounding", ["exit-amount", "exit-cap", "exit-refusals", "exit-rounding", "charge-residual", "charge-example", "settle-overflow"],
-    ["the smaller of two amounts, each rounded down to the atom", "is at least 1 atom but worth less than one InsuranceModule pool share (1077;", "both taken as if they had stayed"]);
+    ["the smaller of two amounts, each rounded down to the atom", "is at least 1 atom but worth less than one InsuranceModule pool share, or pays 0 after the payout rounding (1077;", "both taken as if they had stayed"]);
   prop("u32.payout-0-lands-and-burns", ["exit-zero-lands", "exit-one-atom", "burned-shares-out"],
-    ["a completion that lands with an amount of 0 burns the shares in the ticket and pays 0", "An amount of 1 atom can also land, burn the shares and pay 0", "The burned shares take no part in what the buffer receives later.", "refuses to build a completion that would pay 0"]);
+    ["a completion that lands with an amount of 0 burns the shares in the ticket and pays 0", "An amount of at least 1 atom that pays 0 after the payout rounding is refused (1077) and you keep the shares.", "The burned shares take no part in what the buffer receives later.", "refuses to build a completion that would pay 0"]);
   // the enumeration must be able to fail: each wrong sentence is contradicted by a state, and its text is in neither the client nor the page
   { const held = Object.keys(WRONG).filter((w) => t[w].bad === 0), back = Object.keys(WRONG).filter((w) => [WRONG[w].old].flat().some((o) => o && (text.client.includes(o) || flat(md).includes(o))));
     check("u33.wrong-sentences-refuted-and-gone", held.length === 0 && back.length === 0, `${Object.keys(WRONG).length} wrong sentences: ${held.length} not contradicted${held.length ? ` (${held.join()})` : ""}, ${back.length} still in the client or the page${back.length ? ` (${back.join()})` : ""}`); }
@@ -272,9 +273,9 @@ const guardOn = (h: Parameters<NonNullable<Parameters<typeof run>[1]>>[0], e: Pa
     check("u37.every-sentence-has-a-check", missing.length + stale.length + badRow.length + idle.length === 0 && shown.size > 70 && listed.size > 50,
       `${shown.size} disclosure and ${listed.size} limits sentences, ${modelled} of ${table.length} rows name a property (the rest: code read, display or pointer); without a row ${missing.length}, stale ${stale.length}, malformed ${badRow.length}, idle properties ${idle.length}${[...missing, ...stale, ...badRow.map((r) => r[1]), ...idle].slice(0, 2).map((x) => ` | ${x}`).join("")}`); }
   // the test rows the page cites exist, and limits 1 to 11 have their sentence in the client too
-  { const cited: [string, string][] = [["W9.exit-pays-0", "e2e/btranche-findings13-e2e.ts"], ["W9.client-refuses", "e2e/btranche-findings13-e2e.ts"], ["W10.dead-share-deficit", "e2e/btranche-findings13-e2e.ts"], ["W10.newcomer-after-deficit-exits", "e2e/btranche-findings13-e2e.ts"], ["W7.reseed-dead-shares-at-0", "e2e/btranche-findings13-e2e.ts"],
+  { const cited: [string, string][] = [["L10c.model", "e2e/btranche-rw-e2e.ts"], ["L10d.dust-below-par", "e2e/btranche-rw-e2e.ts"], ["W10.dead-share-deficit", "e2e/btranche-findings13-e2e.ts"], ["W10.newcomer-after-deficit-exits", "e2e/btranche-findings13-e2e.ts"], ["W7.reseed-dead-shares-at-0", "e2e/btranche-findings13-e2e.ts"],
       ["Y4.dust-exit", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-shares", "e2e/btranche-findings11-e2e.ts"], ["Y3.complete-over-ss", "e2e/btranche-findings11-e2e.ts"], ["Y4.settle-wrap", "e2e/btranche-findings11-e2e.ts"], ["Y4.wiped-out", "e2e/btranche-findings11-e2e.ts"], ["closed_market_complete_exit_then_close_receipt", "tools/live-svm/tests/btranche_reaped.rs"]];
-    const src = new Map([...new Set(cited.map((c) => c[1]))].map((f) => [f, read(f)])), named = [...md.matchAll(/\b[WYZX]\d+\.[a-z0-9-]+/g)].map((m) => m[0]);
+    const src = new Map([...new Set(cited.map((c) => c[1]))].map((f) => [f, read(f)])), named = [...md.matchAll(/\b[LWYZX]\d+[a-z]?\.[a-z0-9-]+/g)].map((m) => m[0]);
     const noRow = cited.filter(([r, f]) => !md.includes(r) || !(f.endsWith(".rs") ? src.get(f)!.includes(`fn ${r}(`) : src.get(f)!.includes(`"${r}"`))).map((c) => c[0]), unknown = named.filter((n) => !cited.some((c) => c[0] === n));
     const both: [number, string, string][] = [[1, "takes a loss that Core charges", "a loss that Core charges to the buffer is taken from the junior first"], [2, "a new request, which sets a new cap, and wait a full `exitDelay` again", "to exit you make a new request, which sets a new cap, and wait 40 slots again"], [3, "A deposit that is not a re-seed is priced at the value Core has charged", "A deposit that is not a re-seed is priced at the value Core has charged"],
       [4, "is refused (1090)", "is refused (1090)"], [5, "1081: real stakers hold shares and the recorded senior value, after the settle, is above 0 and below the recorded senior claim", "with 1081 when it is above 0 and below the recorded senior claim"], [6, "single open position", "single open position"], [7, "An amount of 0 is not refused", "An amount of 0 is not one of those refusals"], [8, "allowFreeze == 1", "allowFreeze 1"],
@@ -291,7 +292,7 @@ const guardOn = (h: Parameters<NonNullable<Parameters<typeof run>[1]>>[0], e: Pa
 
 // u41: over the histories the client refuses the exits whose model payout is 0 and builds the ones that pay (the sentence "This client works out the payout ..." rests on it)
 check("u41.client-refuses-payout-0", G.bad === 0 && G.zero > 100 && G.zeroRound > 100 && G.one > 100 && G.more > 1_000 && G.jZero > 100 && G.jPay > 1_000,
-  `tickets of the histories: ${G.zero} with a ledger amount of 0, ${G.zeroRound} with 1 atom that the pool rounds to 0, ${G.dust} below one pool share (1077): each one throws; ${G.one} that pay 1 atom and ${G.more} that pay more are built; junior withdrawals: ${G.jZero} pay 0 and throw, ${G.jPay} pay and are built; wrong ${G.bad}${G.bad ? `, first: ${G.first}` : ""}`);
+  `tickets of the histories: ${G.zero} with a ledger amount of 0, ${G.zeroRound} that the pool rounds to 0 and ${G.dust} below one pool share (both 1077): each one throws; ${G.one} that pay 1 atom and ${G.more} that pay more are built; junior withdrawals: ${G.jZero} pay 0 and throw, ${G.jPay} pay and are built; wrong ${G.bad}${G.bad ? `, first: ${G.first}` : ""}`);
 { // u42: the boundary with the program's constants, on both ways to 0 (the ledger amount, the pool's rounding), and the stale-books case
   const M = 1_000_000n, lossy = stateOf({ sv: 75n * M, claim: 100n * M, jv: 0n, jclaim: 40n * M, ss: 100n * M }, { r: 75n * M, T: 75n * M + 1_000n, B: 75n * M + 1_000n, live: true }, 8000n, 1000n);
   const w9 = stateOf({ sv: 112_999_437n, claim: 160_000_000n, jv: 44_998_999n, jclaim: 44_998_999n, ss: 160_000_000n }, { r: 280_354_357n, T: 280_355_357n, B: 157_999_000n, live: true }, 8000n, 1000n);   // books of the on-chain row W9.exit-pays-0
@@ -308,6 +309,28 @@ async function u43() { // u43: the app builders read the chain themselves and re
   const fails = async (f: () => Promise<unknown>) => { try { await f(); return false; } catch { return true; } }, conn = (r: unknown[]) => ({ getMultipleAccountsInfo: async () => r }) as any, junk = { owner: k(), data: Buffer.alloc(8) };
   const r = [await fails(() => (completeExit as any)(env, ce)), await fails(() => (juniorWithdraw as any)(env, { ...jo, amount: 5n })), await fails(() => completeExit(conn([null, null, null, null, null]), env, ce)), await fails(() => completeExit(conn([junk, junk, junk, junk, junk]), env, ce)), await fails(() => juniorWithdraw(conn([junk, junk, junk, junk]), env, { ...jo, amount: 5n }))];
   check("u43.no-instruction-without-the-chain-state", r.every(Boolean) && juniorWithdrawUnsafe(env, { ...jo, amount: 5n }).data.readBigUInt64LE(1) === 5n, `${r.filter(Boolean).length} of ${r.length} calls without a readable state are refused`); }
+
+{ // u44: the quote follows the money through the InsuranceModule's pool: on random books and pools the client quotes exactly the shares that the model (which does not import the client) mints,
+  // refuses what it refuses, and quotes fewer shares than the bare share price gives when a pool share is worth many atoms. The repro is deposit #73 of the e2e random run, seed 20261224.
+  let x = 7n; const rnd = (n: bigint) => { x = (x * 6364136223846793005n + 1442695040888963407n) % 2n ** 64n; return (x >> 20n) % n; }, dead = 1_000n;
+  const code: Record<string, number[]> = { "zero-shares": [103, 1074], "wiped-out": [508, 1075, 103, 1074], "deficit-open": [508, 1081, 103, 1074], "price-guard": [1090], "below-dead-shares": [508, 103, 1074], "junior-cushion": [1069], "pool-rounding": [1079] };
+  const seen: Record<string, number> = {}, bad: string[] = []; let lands = 0, fewer = 0;
+  for (let i = 0; i < 60_000; i++) {
+    const T = i % 50 === 0 ? 0n : dead + 1n + rnd(10n ** (3n + rnd(6n))), B = T === 0n ? rnd(3n) * rnd(10n ** 6n) : rnd(20n) === 0n ? 0n : (T * (1n + rnd(10n ** (1n + rnd(7n))))) / (1n + rnd(20n)), r = T === 0n ? 0n : rnd(4n) === 0n ? rnd(T - dead + 1n) : T - dead;
+    const p = { r, T, B, live: true, active: true }, V = nav(p), sv = rnd(3n) === 0n ? rnd(V + 1n) : (V * (1n + rnd(83n))) / 100n, jv = V - sv, ss = rnd(6n) === 0n ? dead * rnd(2n) : dead + 1n + rnd(10n ** (1n + rnd(8n)));
+    const b = { sv: ss === 0n ? 0n : sv, claim: ss === 0n ? 0n : rnd(8n) === 0n ? sv + rnd(1_000n) : sv, jv: ss === 0n ? V : jv, jclaim: ss === 0n ? V : jv, ss }, amount = 1n + rnd(10n ** (1n + rnd(9n)));
+    const q = stakerQuoteOf(cfgKey, view({ version: 8, sv: b.sv, claim: b.claim, jv: b.jv, jclaim: b.jclaim, seniorShares: ss, V, poolState: { imShares: r, totalShares: T, buffer: B } }), []), m = mintQuote(q.books, amount), full = mintQuote({ ...q.books, pool: undefined }, amount);
+    const d = modelDeposit(b, p, { amount, minShares: m.minShares, minJunior: 0n, jPending: 0n, usable: false, minBps: 2_000n }, { g: 8_000n, dead, max: 2n ** 64n - 1n });
+    const same = d.lands ? m.refusal === null && m.shares === d.minted && m.credit === d.credit : m.refusal !== null && code[m.refusal].includes(d.code);
+    if (!same) bad.push(`${JSON.stringify({ b, p, amount }, (_, v) => (typeof v === "bigint" ? `${v}` : v))}: client ${m.shares} ${m.refusal}, model ${d.lands ? d.minted : d.code}`);
+    if (d.lands) { lands++; if (m.shares < full.shares) fewer++; } else seen[m.refusal ?? "none"] = (seen[m.refusal ?? "none"] ?? 0) + 1;
+  }
+  check("u44.quote-through-the-pool", bad.length === 0 && lands > 3_000 && fewer > 500 && Object.keys(code).every((c) => (seen[c] ?? 0) > 20), `60000 random books and pools: ${lands} deposits land with exactly the quoted shares, ${fewer} of them with fewer than the bare share price gives; refusals ${JSON.stringify(seen)}; ${bad.length} differ${bad.length ? ": " + bad.slice(0, 2).join(" | ") : ""}`);
+  const dear = stakerQuoteOf(cfgKey, view({ version: 8, sv: 0n, claim: 0n, seniorShares: 0n, jv: 100_000_000n, poolState: { imShares: 10_000n, totalShares: 1_001_000n, buffer: 10_010_000_000n } }), []), a = { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k() };
+  let why = ""; try { stakerDeposit(env, dear, { ...a, amount: 1_009_999n }); } catch (e) { why = String((e as Error).message); }
+  const near = stakerDeposit(env, dear, { ...a, amount: 10_009_999n }), forced = stakerDeposit(env, dear, { ...a, amount: 1_009_999n, minShares: 1n });
+  check("u45.a-dear-pool-share", why.includes("rounds this amount down to full pool shares") && near.mint.credit === 10_000_109n && near.mint.shares === 9_999_109n && near.mint.lossAtoms === 10_890n && near.minShares === ((10_008_999n * 9_950n) / 10_000n) && forced.ix.data.readBigUInt64LE(9) === 1n,
+    `a pool share worth 10000 atoms, 1% of the pool the tranche's: a deposit of 1.009999 would lose 0.98% and is not built (${why}); one of 10.009999 is quoted ${near.mint.shares} shares, ${near.mint.lossAtoms} atoms of rounding shown, minShares ${near.minShares}`); }
 
 u43().then(() => {
   const failed = rows.filter((x) => !x.ok).length;

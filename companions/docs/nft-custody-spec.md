@@ -1,6 +1,11 @@
 updated: 2026-12-21 (v7.13, checklist lane; v7.12 was after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
+Rewritten Core (24 Dec 2026, branch rw/addons-c). The rules below still hold; the Core line cites, sizes, ELF hashes and evidence rows named below are those of the
+Core before the rewrite. New: the portfolio is 904 bytes and signs Open; a trade names each traded or held market in one list; the System program as matcher
+clears the binding (Op 4, and the first step of a sale); Close returns the portfolio's rent through custPda. Formats: the header of `Companions/PositionCustody.lean`.
+Rows on the rewritten Core: `e2e/custody-rw-e2e.ts`.
+
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
 council RESULT files. Claim rule (v7.4): a sentence about a limit or a bound names a theorem with its statement, or GREEN rows as
 `suite:ID` (see "Evidence ids"). Other sentences describe the code and are not claims.
