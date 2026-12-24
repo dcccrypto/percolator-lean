@@ -11,7 +11,7 @@ export const fx = (q: bigint) => { const s = q < 0n ? "-" : "", a = q < 0n ? -q 
 export type OrderOpt = { limitPx?: bigint; reduceOnly?: boolean; edit?: (ix: TransactionInstruction) => void; signers?: Keypair[] };
 
 export function order(w: World, p: Pool, m: Mkt, u: User, buys: boolean, qty: bigint, o: OrderOpt = {}): TransactionInstruction[] {
-  const ixs = orderIxs({ ...p, market: m.key, marketId: m.id, taker: w.P(u.pfl), takerPortfolio: u.pfl, takerOwner: u.key, buys, qty, limitPx: o.limitPx, reduceOnly: o.reduceOnly });
+  const ixs = orderIxs({ ...p, market: m.key, marketId: m.id, taker: w.P(u.pfl), takerPortfolio: u.pfl, takerOwner: u.key, buys, qty, limitPx: o.limitPx ?? (o.reduceOnly ? undefined : rc.NO_LIMIT), reduceOnly: o.reduceOnly });
   o.edit?.(ixs[ixs.length - 1]); return ixs;
 }
 /** an order through the pool, paid and signed by its owner alone */

@@ -3,6 +3,8 @@
  * while records are open (e2e/v8/rc-optb-e2e.ts OBA OBE OBR OBX OBD OBW OBV OBY OBF), the closed market (v8d). New: the taker's other
  * markets, `pos`, both signatures, a second Dex.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { World, U, check, equal, lands, refused, report, type Mkt, type Pool, type Sent, type User } from "./world.js";
 import { E, fx, go, order, closeAll, sync, crank, lpWithdraw, state, sumsMatch, books, section, core, rc } from "./risk-kit.js";
@@ -36,6 +38,9 @@ await section("SUB", () => { // every account of every instruction replaced by a
   const s = (o: Partial<{ cfg: PublicKey; pfl: PublicKey; rec: PublicKey; market: PublicKey }>) => w.send([rc.syncRec(w.rc, { cfg: o.cfg ?? p.cfg, takerPortfolio: o.pfl ?? a.pfl, market: o.market ?? m.key, takerRec: o.rec ?? w.recKey(p, a) })]);
   refused("SUB6.sync-other-portfolio", s({ pfl: b.pfl }), E.recMismatch); refused("SUB6.sync-other-market", s({ market: m2.key }), E.bindMismatch); refused("SUB6.sync-other-cfg", s({ cfg: p2.cfg, market: m2.key }), E.recMismatch); lands("SUB6.sync-right", s({})); equal("SUB6.record-stays", w.rec(p, a)!.mag, 5n * U);
   for (const [n, i, k] of [["cfg", 0, p2.cfg], ["core", 1, w.rc], ["dex", 2, m2.key], ["lp", 3, p2.lpPortfolio], ["user-as-lp", 3, a.pfl], ["rcPda", 4, p2.rcPda], ["vault", 8, p.lpTok], ["mint", 7, m2.key], ["market", 10, m2.key]] as [string, number, PublicKey][]) anyNo(`SUB7.lpwd-${n}`, lpWithdraw(w, p, U, { edit: (ix) => { ix.keys[i].pubkey = k; } }));
+  { // a program of the trader's choice in Core's place would get the pool's signature; noop.so takes any call
+    const fake = Keypair.generate().publicKey; w.svm.addProgram(fake.toBase58() as any, fs.readFileSync(path.join(path.dirname(process.env.CORE_SO!), "noop.so")));
+    const c = user(1000n * U); refused("SUB1.fake-core-never-gets-the-pool-signature", go(w, p, m, c, true, U, { edit: (ix) => { ix.keys[1].pubkey = fake; } }), E.progMismatch); }
   lands("SUB8.close", closeAll(w, p, m, a)); lands("SUB8b.close", closeAll(w, p2, m2, b)); lands("SUB9.lpwd-right", lpWithdraw(w, p, U));
   anyNo("SUB9.lpwd-unsigned", lpWithdraw(w, p, U, { edit: (ix) => { ix.keys[5].isSigner = false; } })); refused("SUB9.lpwd-src-byte", lpWithdraw(w, p, U, { edit: (ix) => { ix.data[1] = 1; } }), E.badParams); anyNo("SUB9.lpwd-zero", lpWithdraw(w, p, 0n)); anyNo("SUB9.lpwd-more-than-all", lpWithdraw(w, p, 60_000n * U));
   books("SUB", w);
@@ -66,6 +71,18 @@ await section("LOCK", () => { // the LP's money while records are open
   const x = w.M(m); if (x.rewardAccrued) w.must([core.claimReward(w.core, { ...w.V(), market: m.key, auth: w.admin.publicKey, destToken: w.tokenAccount(w.admin.publicKey) })], [w.admin]);
   const cl = w.send([core.closeMarket(w.core, { market: m.key, rentTo: w.admin.publicKey })]); lands("CM0.market-closed", cl); const all = w.eq(p.lpPortfolio), t0 = w.tokens(p.lpTok); refused("CM1.needs-the-authority", lpWithdraw(w, p, U, { auth: Keypair.generate() }), E.unauthorized);
   lands("CM2.lp-takes-everything", lpWithdraw(w, p, all)); equal("CM2b", w.tokens(p.lpTok) - t0, all); equal("CM2c", w.eq(p.lpPortfolio), 0n); books("LOCK", w);
+});
+
+await section("EXQ", () => { // only the units the record covers leave at the mark
+  const m = w.market(), p = w.pool(m, 100_000n * U, D), h = user(5000n * U), a = user(5000n * U), b = user(5000n * U);
+  lands("EXQ0.holder", go(w, p, m, h, true, 20n * U)); lands("EXQ1.one-unit-through-the-pool", go(w, p, m, a, true, U)); lands("EXQ2.ten-more-from-a-user", w.p2p(m, a, b, 10n * U));
+  const before = w.eq(a.pfl); lands("EXQ3.close-all", closeAll(w, p, m, a)); check("EXQ4.uncovered-units-pay-the-spread", w.eq(a.pfl) < before, `${w.eq(a.pfl) - before}`); books("EXQ", w);
+});
+
+await section("LPW", () => { // the LP's own open position keeps its margin at the stressed price, not only the size limit
+  const m = w.market(), p = w.pool(m, 1000n * U, { ...D, lambdaBps: 100_000n }), a = user(5000n * U), b = user(5000n * U);
+  lands("LPW0.open", go(w, p, m, a, true, 20n * U)); lands("LPW1.moved-to-another-user", w.p2p(m, b, a, 20n * U)); lands("LPW2.sync", sync(w, p, a));
+  refused("LPW3.withdraw-inside-the-size-limit-below-the-stressed-margin", lpWithdraw(w, p, 700n * U), E.oiLock); lands("LPW4.a-smaller-withdrawal", lpWithdraw(w, p, 100n * U)); books("LPW", w);
 });
 
 await section("LOOP", () => { // open and close in circles takes nothing from the LP; nobody gets paid by the pool for nothing

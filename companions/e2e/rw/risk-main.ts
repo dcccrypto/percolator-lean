@@ -3,6 +3,7 @@
  * A5 / N / M books of e2e/risk-exits-e2e.ts. Every section has its own market and pool.
  */
 import { Keypair, SystemProgram } from "@solana/web3.js";
+import { buildTrade } from "../../client/risk-exit.js";
 import { World, U, check, equal, lands, refused, report, type Mkt, type Pool, type User } from "./world.js";
 import { E, fx, go, closeAll, sync, crank, lpWithdraw, state, sumsMatch, books, section, core, rc } from "./risk-kit.js";
 
@@ -27,6 +28,14 @@ await section("I0", () => {
   refused("I1.no-second-init", (() => { const t = w.initPool(m, D); return w.send(t.ixs, t.signers); })(), "AlreadyInitialized");
   let foreign = false; try { rc.assertCfgBound(c, { percolator: w.rc }); } catch { foreign = true; }
   rc.assertCfgBound(c, { percolator: w.core, dex: w.dex, market: m.key }); check("I1.client-checks-core-binding", foreign);
+});
+
+await section("LIMIT", async () => { // the client never leaves an opening order without a limit unless the caller says so
+  const m = w.market(T), p = w.pool(m, 10_000n * U, D), u = user(1000n * U), a = { ...p, takerPortfolio: u.pfl, takerOwner: u.key, buys: true, qty: U };
+  const built = async (o: object) => { try { return w.send(await buildTrade(w.conn, { ...a, ...o }), [u.kp], u.kp); } catch (e) { return String((e as Error).message); } };
+  for (const [id, o] of [["omitted", {}], ["zero", { limitPx: 0n }]] as const) { const r = await built(o); check(`L1.open-${id}-is-not-built`, typeof r === "string" && /limitPx/.test(r), typeof r === "string" ? r : r.ok ? "LANDED" : `sent, ${r.code}`); }
+  const r2 = await built({ limitPx: rc.NO_LIMIT }); check("L2.no-limit-said", typeof r2 !== "string" && r2.ok, typeof r2 === "string" ? r2 : `${r2.code}`);
+  const r3 = await built({ buys: false, reduceOnly: true }); check("L3.reduce-only-needs-none", typeof r3 !== "string" && r3.ok && !w.leg(u.pfl, m), typeof r3 === "string" ? r3 : `${r3.code}`);
 });
 
 await section("MAIN", () => {

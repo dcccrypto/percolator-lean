@@ -19,7 +19,7 @@ await section("INIT", () => {
 await section("TAKER", () => {
   const m = w.market(), p = w.pool(m, 10_000n * U), kp = Keypair.generate(), tok = w.tokenAccount(kp.publicKey, 1000n * U); w.sol(kp.publicKey); w.wait(500n);
   const g = ghost(w, w.core, core.PORTFOLIO_SIZE), made = core.initPortfolio(w.core, { dex: w.dex, portfolio: g.key, owner: kp.publicKey });
-  const trade = rc.trade(w.rc, { ...p, marketId: m.id, held: [], takerPortfolio: g.key, takerOwner: kp.publicKey, takerBuys: true, qty: U }), rec = rc.initRec(w.rc, { cfg: p.cfg, payer: kp.publicKey, takerPortfolio: g.key });
+  const trade = rc.trade(w.rc, { ...p, marketId: m.id, held: [], takerPortfolio: g.key, takerOwner: kp.publicKey, takerBuys: true, qty: U, limitPx: rc.NO_LIMIT }), rec = rc.initRec(w.rc, { cfg: p.cfg, payer: kp.publicKey, takerPortfolio: g.key });
   const before = [w.data(p.cfg), w.data(p.lpPortfolio), w.data(m.key)], same = (id: string) => check(id, before.every((b, i) => b.equals(w.data([p.cfg, p.lpPortfolio, m.key][i]))));
   const r = w.send([...g.ixs, made, w.depositIx(g.key, kp, tok, 500n * U), trade], [g.kp, kp], kp); check("G4.core-makes-no-portfolio-on-a-ghost", !r.ok, r.err.slice(0, 120)); check("G4b.our-program-was-not-reached", !r.perProgram.some((x) => x.program === w.rc.toBase58())); same("G4c.nothing-moved"); equal("G4d.tokens", w.tokens(tok), 1000n * U);
   refused("G5.trade-with-a-ghost", w.send([...g.ixs, trade], [g.kp, kp], kp), R); same("G5b.nothing-moved"); refused("G6.record-for-a-ghost", w.send([...g.ixs, rec], [g.kp, kp], kp), R); check("G6b.no-record", !w.has(rc.deriveTakerRec(w.rc, p.cfg, g.key)[0]));
