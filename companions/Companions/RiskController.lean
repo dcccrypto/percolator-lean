@@ -2080,7 +2080,7 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
 /-- Op 6 `SyncRec` (permissionless): clamp a record to its portfolio's live RAW leg on the cfg's market
     (`r ≤ rawBasis`, same side, else 0). ADL never changes a leg's raw basis, so a sync after ADL changes nothing; it
     clears records of positions moved away P2P or liquidated. A record never grows here. A portfolio that is no longer a live Core
-    portfolio counts as flat. -/
+    portfolio of the cfg's dex counts as flat. -/
 def handleSyncRec (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 4) Err.invalidInstructionData
@@ -2104,7 +2104,9 @@ def handleSyncRec (input : Ptr) : SolanaM Unit := do
     (← AccountView.dataLen takerPfl) == PflOff.size
   let mid ← loadU64 cData CfgOff.marketId
   let pM ← if live then do
-      if (← loadU32 (AccountView.dataPtr takerPfl) 0) == MAGIC_PORTFOLIO then
+      -- market numbers count per dex, and an owner can close a portfolio and make it again at the same key in another dex
+      if (← loadU32 (AccountView.dataPtr takerPfl) 0) == MAGIC_PORTFOLIO &&
+         (← pubkeyEq (AccountView.dataPtr takerPfl + PflOff.dex) (cData + CfgOff.dex)) then
         legRawMag (AccountView.dataPtr takerPfl) mid
       else pure 0
     else pure 0
