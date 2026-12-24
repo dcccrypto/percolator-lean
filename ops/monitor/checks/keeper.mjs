@@ -36,6 +36,8 @@ export function keeperFile(ctx, file, roles = ["crank", "relay"]) {
   else if (fileAge >= th.keeperFileWarnSec) out.push(warn(C, "KEEPER_FILE_AGE", name, `health file is ${fileAge}s old (warn at ${th.keeperFileWarnSec}s)`, data));
   if (h.code === 2 || h.code === 3) out.push(crit(C, "KEEPER_CODE_DOWN", name, `keeper reports code ${h.code}: ${(h.reasons ?? [])[0] ?? "no reason given"}`, data));
   else if (h.code === 1) out.push(warn(C, "KEEPER_CODE_DEGRADED", name, `keeper reports degraded (code 1): ${(h.reasons ?? [])[0] ?? "no reason given"}`, data));
+  // the rewrite-v1 keeper says whether it signs: a dry one reads and decides and does nothing, with code 0
+  if (h.rules === "rewrite-v1" && h.mode !== "live") out.push(crit(C, "KEEPER_NOT_LIVE", name, `the keeper runs in ${h.mode ?? "an unknown"} mode: it sends no transaction (start it live, RB-1)`, data));
   for (const role of roles) {
     const r = h[role];
     if (!r || typeof r !== "object") continue;

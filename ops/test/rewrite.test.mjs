@@ -260,10 +260,13 @@ test("integrity RED: one wrong program byte, in each program of the manifest", a
 });
 
 // ------------------------------------------------------------------ keeper
-test("keeper RED: a dead keeper (its health file stops)", async () => {
+test("keeper RED: a dead keeper (its health file stops, is gone, says it is down, or it signs nothing)", async () => {
   const w = rewriteWorld(), now = Number(w.rpc.ts) * 1000;
-  const r = await pass(w, { opts: { keeperHealthFiles: [healthFile(now, { ageSec: 600, crankAgeSec: 600 })] } });
-  has(r, "CRIT:KEEPER_FILE_STALE"); has(r, "CRIT:KEEPER_LAST_OK_CRIT");
+  const run = (f) => pass(w, { names: ["keeper"], opts: { keeperHealthFiles: [f] } });
+  has(await run(healthFile(now, { ageSec: 600 })), "CRIT:KEEPER_FILE_STALE");
+  has(await run(path.join(os.tmpdir(), "mon-rw-no-such-health.json")), "CRIT:KEEPER_FILE_MISSING");
+  has(await run(healthFile(now, { code: 2, reasons: ["no round worked for 90 s"] })), "CRIT:KEEPER_CODE_DOWN");
+  has(await run(healthFile(now, { mode: "dry" })), "CRIT:KEEPER_NOT_LIVE");
 });
 test("keeper RED: a portfolio that owes more than it has stays open", async () => {
   const w = rewriteWorld(), state = {};
