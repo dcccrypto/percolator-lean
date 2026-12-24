@@ -1248,8 +1248,11 @@ async function main() {
       if (rate > 0n && cB.fundCarry > 0n && cB.carrySign !== rSign) netted++;
       signedPaid += fs_ === 0 ? f : -f; signedAccr += rSign === 0 ? accr : -accr;
     };
-    for (let i = 0; i < 4; i++) { await openAt(4n); await sleep(300); await stepCheck(); }
-    for (let i = 0; i < 7; i++) { await openAt(-4n); await sleep(300); await stepCheck(); }
+    // The carry is a remainder: for some slot counts it is exactly 0 when the premium flips, and then there is nothing to net. Flip again, at most 5 times.
+    for (let round = 0; round === 0 || (netted === 0 && round < 5); round++) {
+      for (let i = 0; i < 4; i++) { await openAt(4n); await sleep(300); await stepCheck(); }
+      for (let i = 0; i < 7; i++) { await openAt(-4n); await sleep(300); await stepCheck(); }
+    }
     const cEk = parseRelayCfg(await acct(m.CFG)), sv = (d: number, x: bigint) => (d === 0 ? x : -x);
     const signedOk = signedPaid * FUND_D + sv(cEk.carrySign, cEk.fundCarry) === sv(c0k.carrySign, c0k.fundCarry) + signedAccr;
     check("FR-K2.carry-direction", allExact && signedOk && sawPos > 0 && sawNeg > 0 && netted > 0, `${sawPos} longs-pay and ${sawNeg} shorts-pay cranks, every fundK / carry / direction == formula; ${netted} crank(s) netted a non-zero opposite carry; signed paid*D + carry == signed carry0 + accruals: ${signedOk} ${bad}`);

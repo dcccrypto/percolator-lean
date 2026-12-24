@@ -212,34 +212,37 @@ fn shorts_pay_a_negative_premium() {
 }
 
 /// Limit 9 on a relay market. The longs were reduced to 1/10, 1/100 or 1/1000 by a bankruptcy (state words injected) and owe the cap. Core rounds up per raw unit on every paying crank,
-/// so the relay sends a whole number of K units per raw unit and carries the rest: the longs pay at most the cap (price / 16), and the shorts get what they pay.
+/// so the relay sends a whole number of K units per raw unit and carries the rest: the longs pay at most what is due at their rate (price / 16 at the cap), and the shorts get what they pay.
 /// K units per unit of open interest over 900 slots. With a quiet source the relay waits until something can be charged; with a jumping one (a crank lands every slot) a cheap market pays nothing.
 #[test]
 fn limit_9_a_reduced_side_on_a_relay_market() {
     run("relay-limit-9", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
         sc.w.auto_check = false;
-        for (price, r, jump, every, want) in [
-            (30_000u64, 10u64, 6u64, 1u64, (0i64, 0i64)), (30_000, 10, 0, 1, (-1_500, 1_500)), (30_000, 100, 6, 1, (0, 0)), (30_000, 100, 0, 1, (-1_800, 1_800)), (17_742, 10, 0, 1, (-890, 890)), (1_000_000, 10, 6, 1, (-54_000, 54_000)), (1_000_000, 10, 0, 1, (-62_100, 62_100)),
-            (58_000_000, 10, 6, 1, (-3_622_500, 3_622_500)), (58_000_000, 1_000, 6, 1, (-3_600_000, 3_600_000)), (58_000_000, 1_000, 0, 1, (-3_600_000, 3_600_000)),
+        for (price, r, jump, rate, want) in [
+            (30_000u64, 10u64, 6u64, 500u64, (0i64, 0i64)), (30_000, 10, 0, 500, (-1_500, 1_500)), (30_000, 100, 6, 500, (0, 0)), (30_000, 100, 0, 500, (-1_800, 1_800)), (17_742, 10, 0, 500, (-890, 890)), (1_000_000, 10, 6, 500, (-54_000, 54_000)), (1_000_000, 10, 0, 500, (-62_100, 62_100)),
+            (58_000_000, 10, 6, 500, (-3_622_500, 3_622_500)), (58_000_000, 1_000, 6, 500, (-3_600_000, 3_600_000)), (58_000_000, 1_000, 0, 500, (-3_600_000, 3_600_000)),
+            (58_000_000, 1_000, 6, 300, (-2_175_000, 2_175_000)), (1_000_000, 100, 0, 300, (-37_500, 37_500)), // a rate below the cap: 3 bps per 8 h
         ] {
-            let name = format!("${} 1/{r} jump {jump} bp every {every}", price as f64 / 1e6);
+            let name = format!("${} 1/{r} jump {jump} bp rate {rate}", price as f64 / 1e6);
             let mut fr = relay_with(sc, price, 100, 300, &name);
             let (m, mkt) = (fr.market, sc.w.mkt(fr.market));
             let mut a = sc.w.svm.get_account(&mkt).unwrap();
             for (off, v) in [(MKT_OI_LONG, POS_SCALE), (MKT_OI_SHORT, POS_SCALE), (MKT_RAW_BASIS_LONG, r * POS_SCALE), (MKT_RAW_BASIS_SHORT, POS_SCALE)] {
                 a.data[off..off + 8].copy_from_slice(&v.to_le_bytes());
             }
+            a.data[344..352].copy_from_slice(&(rate | (5 << 32)).to_le_bytes()); // fundingCfg
             sc.w.svm.set_account(mkt, a).unwrap();
             let k = |sc: &Scenario| [MKT_K_LONG, MKT_K_SHORT].map(|o| sc.w.mkt_u64(m, o) as i64);
             let k0 = k(sc);
-            for i in 1..=900 / every {
-                sc.w.warp(every);
+            for i in 1..=900 {
+                sc.w.warp(1);
                 fr.set_feed_price(&mut sc.w, if i % 2 == 1 { price + price * jump / 10_000 } else { price }, price / 2_500);
                 fr.crank(&mut sc.w).unwrap();
             }
             let (d, moved) = (k(sc), (fr.mark(&sc.w) as i64 - price as i64) * 10_000);
-            println!("[relay-units] limit 9 {name}: longs {}, shorts {}, cap {}, moved {moved}, landed {}", (d[0] - k0[0]) * r as i64, d[1] - k0[1], price / 16, fr.cfg_state(&sc.w).crank_count);
-            sc.expect(&format!("{name}: at most the cap"), (k0[0] - d[0]) * r as i64 <= price as i64 / 16, "");
+            let due = (price * rate * 900 / 7_200_000) as i64;
+            println!("[relay-units] limit 9 {name}: longs {}, shorts {}, due {due}, moved {moved}, landed {}", (d[0] - k0[0]) * r as i64, d[1] - k0[1], fr.cfg_state(&sc.w).crank_count);
+            sc.expect(&format!("{name}: at most what is due"), (k0[0] - d[0]) * r as i64 <= due, "");
             sc.expect_eq(&format!("{name}: (longs, shorts)"), ((d[0] - k0[0]) * r as i64, d[1] - k0[1]), want);
         }
     });
