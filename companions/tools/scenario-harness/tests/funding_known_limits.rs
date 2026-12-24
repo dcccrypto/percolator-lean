@@ -148,6 +148,11 @@ fn limit_5_long_waits_and_no_room() {
         let f = pack(10_000, 0, 100, 0);
         let got = [719u64, 720, 1_440].map(|gap| paid(sc, SOL, 2, f, 0, gap, gap));
         sc.expect_eq("one wait of 719, 720, 1,440 slots", got, [(SOL * 10_000 * 719 / 7_200_000) as i64, half, half]);
+        // half a step rounds down to a whole price unit: at 5 bps and a largest step of 5 bps the cut starts after 18,000 slots just below $0.008 and after 36,000 at $0.008
+        for (mark, want) in [(7_999u64, [9_998i64, 10_000, 10_000]), (8_000, [10_000, 20_000, 20_000])] {
+            let got = [18_000u64, 36_000, 45_000].map(|gap| paid(sc, mark, 5, pack(0, 0, 5, 0), 500, gap, gap));
+            sc.expect_eq(&format!("mark {mark}: one wait of 18,000, 36,000, 45,000 slots"), got, want);
+        }
         for (mark, want) in [(9_999u64, [0i64, 0]), (10_000, [0, 24_300]), (19_999, [0, 49_500]), (20_000, [48_600, 49_500])] {
             let got = [1u64, 2].map(|every| paid(sc, mark, 2, f, 0, 1_800, every));
             sc.expect_eq(&format!("mark {mark}, base rate: paid over 1,800 slots with a crank every slot, every second slot"), got, want);
@@ -228,6 +233,58 @@ fn limit_9_uneven_sides() {
             println!("limit 9 price {price}, {rl}:{rs} on 10, a crank every {every}: longs pay {p}, shorts get {g}, due {due}");
             sc.expect_eq(&format!("price {price}, {rl}:{rs} on 10, a crank every {every}: longs pay, shorts get"), (p, g), (pay, get));
             sc.expect("never more than what is due, and never charged for nothing", p <= due && (p == 0 || g > 0) && g <= p, format!("{p}, {g} of {due}"));
+        }
+    });
+}
+
+/// Limit 9, the rest of its numbers (council round 2). In one update Core rounds the price move and the funding of a side together, so a moving price changes what a reduced side is charged.
+/// Per 900 slots, rate at the cap, a crank every slot, K units times open interest: (price, open interest, long and short paper units, jump in bp, longs pay, shorts get).
+/// The longs never pay more than what is due. Per update less than one K unit per paper unit of each reduced side and per unit of open interest is not charged, and as much again per paper unit of
+/// the payer when the price moves; of what is charged, less than one per paper unit of the receiver and per unit of open interest stays in the pool.
+#[test]
+fn limit_9_deep_uneven_and_moving() {
+    run("limit-9-deep", file!(), Expect::Pass, NEEDS, |sc| {
+        sc.w.auto_check = false;
+        for (price, oi, rl, rs, jump, pay, get) in [
+            (SOL, 1u64, 806u64, 1u64, 0u64, 2_901_600i64, 2_901_600i64), (SOL, 1, 1, 806, 0, 2_901_600, 2_901_600),
+            (18_000, 10_000, 10_000, 10_000, 0, 9_000_000, 9_000_000), (18_000, 10_000, 10_001, 10_000, 0, 0, 0),
+            (50_000, 10, 29, 11, 0, 26_100, 9_900), (45_000, 1_000_000, 2_990_000, 1_000_001, 0, 2_691_000_000, 900_000_900),
+            (50_000, 10, 19, 10, 0, 17_100, 9_000), (50_000, 10, 19, 10, 6, 8_550, 9_000), (100_000, 10, 18, 10, 6, 48_600, 45_000), (1_000_000, 10, 19, 10, 6, 615_600, 612_000),
+            (SOL, 10, 19, 10, 6, 36_252_000, 36_247_500), (1_000_000, 10, 10, 19, 6, 621_000, 624_150),
+        ] {
+            let mut k = market(sc, price, 100, pack(0, 0, 5, 0), 0);
+            set_premium(sc, &k, 500);
+            let mkt = sc.w.mkt(k.m);
+            let mut a = sc.w.svm.get_account(&mkt).unwrap();
+            let unit = if oi > 1_000 { POS_SCALE / 1_000 } else { POS_SCALE };
+            for (off, v) in [(MKT_OI_LONG, oi), (MKT_OI_SHORT, oi), (MKT_RAW_BASIS_LONG, rl), (MKT_RAW_BASIS_SHORT, rs)] {
+                a.data[off..off + 8].copy_from_slice(&(v * unit).to_le_bytes());
+            }
+            sc.w.svm.set_account(mkt, a).unwrap();
+            // what a side with `raw` paper units gains in one update that moves it by `x` K units: down is rounded up, up is rounded down
+            let side = |raw: u64, x: i128| { let (o, r) = (oi as i128, raw as i128); if raw <= oi { x } else if x >= 0 { x * o / r } else { -((-x * o + r - 1) / r) } };
+            let w = |sc: &Scenario, o: usize| sc.w.mkt_u64(k.m, o) as i64 as i128;
+            let (mut p, mut g, mut due, mut cut, mut kept, mut n) = (0i128, 0i128, 0i128, 0f64, 0f64, 0);
+            let (l, s, o) = (rl as i128, rs as i128, oi as i128);
+            for i in 0..900 {
+                let (p0, l0, s0) = (w(sc, MKT_MARK_PRICE), w(sc, MKT_K_LONG), w(sc, MKT_K_SHORT));
+                k.price = if jump > 0 && i % 2 == 0 { price + price * jump / 10_000 } else { price };
+                sc.w.warp(1);
+                crank(sc, &k);
+                let mv = (w(sc, MKT_MARK_PRICE) - p0) * 10_000;
+                let (dp, dg) = ((side(rl, mv) - (w(sc, MKT_K_LONG) - l0)) * l, ((w(sc, MKT_K_SHORT) - s0) - side(rs, -mv)) * s);
+                let d = p0 * 500 * o / 7_200_000;
+                let red = |r: i128| if r > o { r } else { 0 };
+                cut = cut.max((d - dp) as f64 / (red(l) * (1 + (mv != 0) as i128) + red(s) + o) as f64);
+                kept = kept.max((dp - dg) as f64 / (s + o) as f64);
+                if dp > d || (dp > 0 && dg <= 0) { n += 1; }
+                p += dp; g += dg; due += d;
+            }
+            println!("limit 9 price {price}, {rl}:{rs} on {oi}, jump {jump} bp: longs pay {p}, shorts get {g}, due {due}: {:.1}%, {:.1}% of it arrives", p as f64 / due as f64 * 100.0, g as f64 / p as f64 * 100.0);
+            let name = format!("price {price}, {rl}:{rs} on {oi}, jump {jump} bp");
+            sc.expect_eq(&format!("{name}: updates that charge more than is due, or for nothing"), n, 0);
+            sc.expect(&format!("{name}: within the bounds of limit 9"), cut < 1.0 && kept < 1.0, format!("not charged {cut:.3}, kept {kept:.3} of the bound"));
+            sc.expect_eq(&format!("{name}: longs pay, shorts get"), (p as i64, g as i64), (pay, get));
         }
     });
 }

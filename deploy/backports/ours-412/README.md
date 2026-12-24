@@ -13,7 +13,7 @@ of each charge from the difference between the feed and the mark, and charged no
 - Funding is taken before the price step and gets at most half of the largest step. The price moves in the rest.
 - Where the largest step is under 2 price units ($0.004 at 5 bps) no funding is charged.
 - On a side cut by a bankruptcy (more raw basis than open interest) Core rounds a charge up per raw unit. The adapter first cuts the payer's charge to a whole number of K units per raw unit, then sends the least amount that gives the other side as much as that charge would.
-  So nobody pays more than what is due, and nothing is charged while the other side gets nothing. What Core's rounding keeps on the way (under one K unit per raw unit of the receiving side and update) stays in the pool: limit 9.
+  So nobody pays more than what is due, and nothing is charged while the other side gets nothing. What Core's rounding keeps on the way stays in the pool: under one K unit per raw unit of the receiving side plus one per unit of its open interest, each update. What the cut leaves out is not charged later: limit 9.
   Without this a side cut to 1/10 paid 8 times its cap at $0.0177, cranked every slot, and one cut to 1/100 64 times.
 - `fundingBpsPerStep` of the adapter is now only an on/off switch: 0 = no funding.
 
@@ -35,7 +35,7 @@ of each charge from the difference between the feed and the mark, and charged no
 - `boring_412_crank_timing_does_not_change_funding`: the same price path and premium with different crank times gives the same payer and the same amount.
 - `boring_412b_funding_before_the_price_step`: funding first, at most half of the step, the price in the rest.
 - `boring_412c_funding_edges`: less than a price unit of funding, a premium word that was never written, a wait of 20 funding periods, an empty market with a base rate.
-- `boring_412d_a_reduced_side_pays_no_rounding`: 21 cases of price, cut (1/1.9 to 1/1,000, either side or both) and crank spacing. Nobody pays more than the cap, and every charge reaches the other side.
+- `boring_412d_a_reduced_side_pays_no_rounding`: 21 cases of price, cut (1/1.9 to 1/1,000, either side or both) and crank spacing. Nobody pays more than the cap, and no charge leaves the other side with nothing.
 - Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`). `core_stuck_mark_refusal.rs` (the #405 low-price table) gives the same rows on this adapter. `funding_known_limits.rs`: the numbers of the limits, and `a_wiped_out_market_keeps_its_price` (open interest 0 with positions left on paper: the crank lands, nobody is charged).
 - Changed tests, each because of the new rule:
   - `boring_406` sets a trade premium, without which nothing is charged. The payer it expects now follows the premium, not the direction of the feed.

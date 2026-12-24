@@ -2592,7 +2592,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let need := if oW > cW then oW - cW else 0
   let owes := oW != 0 || oF != 0
   let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP
-  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK (if less then 0 else extra) (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
+  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK extra (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
     log64 EVT_HOLD target dt need fundK
     return
 

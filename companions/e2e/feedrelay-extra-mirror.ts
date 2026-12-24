@@ -79,7 +79,7 @@ export function crankX(c: Cfg, mk: Mkt, rawP: bigint, conf: bigint, maxConfBps: 
     const np = crankStep(oldP, t2, rawMaxMove, cur, last, isEmpty);
     const diff = np >= oldP ? np - oldP : oldP - np, rem = (maxAllowed >= diff ? maxAllowed - diff : 0n) * K_SCALE;
     const mfd = rem === 0n ? 0n : pCap, fundCap = mfd < rem ? mfd : rem;
-    const [fundK, fundG, carryStore] = relayFunding(oDir, oW, oF, fundCap, carryMaxW, mk);
+    const [fundK, fundG, carryStore] = relayFunding(oDir, oW, oF, fundCap, carryMaxW, mk, oldP, np);
     const carryOut = active ? carryStore : 0n, fundSign = fundK === 0n ? 0 : oDir;
     const need = oW > cW ? oW - cW : 0n, owes = oW !== 0n || oF !== 0n;
     const near = nearU(oldP, target, holdCapP) || farTrack(halved && !isEmpty, trackLim, oldP, target, maxAllowed, maxFull, holdCapP);
