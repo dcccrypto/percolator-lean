@@ -4,7 +4,7 @@ Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can tr
 The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, except after a bankruptcy (limit 9).
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
 Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (2, 3, 4, 5, 7 and 9), in
-`tools/scenario-harness/tests/`. Limits 8 and 10 have no test of their own.
+`tools/scenario-harness/tests/`; the FeedRelay part of 7 is in `relay_funding_units.rs`. Limits 8 and 10 have no test of their own.
 
 1. **Traders can set the premium with their own fills, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark. Any fill that pays the trading fee counts,
    also one between two accounts of the same owner. One fill moves the premium by at most a quarter of the way to its own price (counted as at most `maxMoveBps` from the mark).
@@ -34,8 +34,11 @@ Tests that fix these numbers on the shipped programs: `funding_spacing_limits.rs
    but a later update pays at most its own cap, so in a market that keeps moving like that it is lost. At `maxMoveBps` 100, source jumping back and forth, 1,800 slots, 725 units due:
    jumps of 45 bp with a crank every slot pay 726, 55 bp pay 364 (the largest step is 50 bp there); 98 bp with a crank every 30 slots pay 729, 105 bp pay 366. Smaller jumps cost nothing.
    Below twice the prices of limit 5 nothing is reserved for funding either: it is paid only by updates that leave part of the step unused.
-7. **Very low prices, on oracle_adapter markets.** Each charge is rounded down to 1/10,000 of a price unit, and the rest is lost. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
-   FeedRelay carries the rest to the next update.
+7. **Low prices.** Core rounds each charge down to 1/10,000 of a price unit, so with many cranks a low price pays less.
+   - oracle_adapter: the fraction is lost at every update. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
+   - FeedRelay carries the fraction and pays it when a later update has room under the cap. While the rate is at the cap no update has room: once the carry is full (150 slots of funding at `maxStaleness` 300), up to
+     1/10,000 of a price unit is lost per update. Normally the relay waits long enough between updates for this to be nothing. It does not wait when the source moves more than 5 bp between cranks, or when the largest step is under 2 price units.
+     Rate at a cap of 5 bps, a crank every slot, 6 bp jumps: $0.01 pays 0, $0.028 51%, $0.10 86%, $1 99.3%, $58 all but 0.02%. At $0.0099 with `maxMoveBps` 2 and a quiet source, tried every 2 slots, it pays 87%, or 73% with `minFundDt` 1.
 8. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
 9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper, and each update rounds per paper unit: up by at most 1/10,000 of a price unit when that side pays, down when it receives.
    With a cheap token cranked every slot this adds up. Reduced to 1/10 at $0.03: it pays 4.8 times the cap (cranked every 30 slots: 1.12 times). At $0.05: it receives nothing while the other side pays (every 30 slots: 96%).
@@ -47,5 +50,6 @@ On a noisy feed the charges cancelled (2 bp of noise: 5% of the cap cranked ever
 tick chose the payer. Now it charges the premium rate for every slot since the last update, before it moves the price.
 
 Fixed on FeedRelay markets: the relay used to count funding in whole price units ($0.000001). What was below one unit was lost at every crank while the source moved more than 5 bp or the price was low,
-so whoever owed funding could crank often and pay nothing ($58 with 6 bp jumps, every slot: 0 of 725 units; $0.10, every 30 slots: 0). Now it counts in the same 1/10,000 units as Core and carries the fraction: what is
-paid plus what is carried equals price x rate x time at any crank spacing (`relay_funding_units.rs`).
+so whoever owed funding could crank often and pay nothing ($58 with 6 bp jumps, every slot: 0 of 725 units; $0.10, every 30 slots: 0). Now it counts in the same 1/10,000 units as Core and carries the fraction:
+nothing is lost while the rate is below the cap or the carry is not full (limits 6 and 7 for the rest; `relay_funding_units.rs`). An upgrade in place cuts a carry left by the old relay to the new limit at the first crank. That can cost up to one
+price unit, once per market: nothing at $58, 0.89 of a unit at $0.10 with `maxStaleness` 300.

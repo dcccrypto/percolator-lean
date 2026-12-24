@@ -9,9 +9,11 @@ const DEN: i128 = 7_200_000; // price * rate * slots per K unit
 
 struct Paid { k: i128, landed: u64, carry: i128, due: i128 }
 
-fn relay(sc: &mut Scenario, price: u64, name: &str) -> FeedRelayStack {
-    let mp = MarketParams { init_price: price, funding_cfg: 500 | (5 << 32), max_oi: 10_000_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100,
-        max_staleness: 1_500, ..Default::default() };
+fn relay(sc: &mut Scenario, price: u64, name: &str) -> FeedRelayStack { relay_with(sc, price, 100, 1_500, name) }
+
+fn relay_with(sc: &mut Scenario, price: u64, max_move: u64, stale: u64, name: &str) -> FeedRelayStack {
+    let mp = MarketParams { init_price: price, funding_cfg: 500 | (5 << 32), max_oi: 10_000_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: max_move,
+        max_staleness: stale, ..Default::default() };
     let fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
     let (a, b) = (sc.w.user(&format!("a{name}"), 10_000), sc.w.user(&format!("b{name}"), 10_000));
     sc.w.deposit(a, 5_000).unwrap();
@@ -93,5 +95,40 @@ fn carry_of_the_old_relay_survives_an_upgrade() {
         println!("[relay-units] upgrade: paid {} K, {} landed, carry {} K", p.k, p.landed, p.carry / DEN);
         sc.expect_eq("paid + carry = owed, the old carry included", p.k * DEN + p.carry, p.due);
         sc.expect("the crank pays", p.k > 0 && p.landed > 0, format!("{} K", p.k));
+    });
+}
+
+/// Limit 7 of `docs/funding-known-limits.md`. With the rate at the cap a later update has no room for the fraction Core rounds off, so it is lost once the carry is full:
+/// at most one K unit per landed crank. The relay waits for a better spacing, except when the source moves more than 5 bp or the largest step is under 2 price units.
+#[test]
+fn limit_7_rate_at_the_cap() {
+    run("relay-limit-7", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        for (price, max_move, jump, every, want) in [(10_000u64, 100u64, 6u64, 1u64, 0i128), (28_000, 100, 6, 1, 9_000), (100_000, 100, 6, 1, 54_000), (1_000_000, 100, 6, 1, 621_000), (9_900, 2, 0, 2, 5_400)] {
+            let name = format!("${} move {max_move} jump {jump} bp every {every}", price as f64 / 1e6);
+            let mut fr = relay_with(sc, price, max_move, 300, &name);
+            let p = paid(sc, &mut fr, jump, 9_000, every);
+            let (due, lost) = (p.due / DEN, (p.due - p.carry) / DEN - p.k);
+            println!("[relay-units] {name}: paid {} of {due} K, {} landed, carry {} K, lost {lost} K", p.k, p.landed, p.carry / DEN);
+            sc.expect_eq(&format!("{name}: paid"), p.k, want);
+            sc.expect(&format!("{name}: at most 1 K unit lost per crank"), lost <= p.landed as i128, format!("{lost} K, {} landed", p.landed));
+        }
+    });
+}
+
+/// The first crank of the new relay cuts a carry of the old one to its own limit. That costs at most one price unit (10,000 K), once; at $58 nothing (test above).
+#[test]
+fn upgrade_cuts_at_most_one_price_unit() {
+    run("relay-units-upgrade-low", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        for (price, want) in [(10_000u64, 9_827i128), (100_000, 8_895)] {
+            let mut fr = relay_with(sc, price, 100, 300, &format!("low{price}"));
+            let mut acc = sc.w.svm.get_account(&fr.cfg).unwrap();
+            acc.data[CARRY..CARRY + 8].copy_from_slice(&(9_930 * DEN as u64).to_le_bytes());
+            sc.w.svm.set_account(fr.cfg, acc).unwrap();
+            let p = paid(sc, &mut fr, 0, 300, 10);
+            let lost = (p.due - p.carry) / DEN - p.k;
+            println!("[relay-units] upgrade at {price}: paid {} K, carry {} K, lost {lost} K", p.k, p.carry / DEN);
+            sc.expect_eq(&format!("price {price}: lost of the old carry"), lost, want);
+            sc.expect("less than one price unit", lost < 10_000, format!("{lost} K"));
+        }
     });
 }
