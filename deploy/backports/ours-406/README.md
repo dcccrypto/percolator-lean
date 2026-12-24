@@ -45,7 +45,7 @@ The whole library is built by the `proofs` workflow on branch `ci/proofs-bp406-f
 - The adapter charged funding only when the feed price differed from the mark, and took the direction from the last price difference, so crank timing still mattered. Fixed after this change: `../ours-412`.
 - FeedRelay: while the source moves faster than the per-update limit, every-slot cranks use the whole limit for the price and pay 0 of 725 units; every 30
   slots pays 720. Same as before this change.
-- The limit above is pinned by `companions/tools/scenario-harness/tests/funding_spacing_limits.rs` and written up for users in `companions/docs/funding-known-limits.md`.
+- The relay `a4cfc7ab` pays these 6 bp moves in full (`a_jumping_source_at_two_spacings`). What still costs funding there is in limit 6 of `companions/docs/funding-known-limits.md`, pinned by `limit_6_beyond_the_step`.
 - A settlement can cost each side up to 1 price atom of rounding, now also for whole-unit sizes. It is never paid short: the difference stays in the pool.
 - Funding uses the mark at the start of each update, so spacing still matters by the price move inside the gap.
 - A price move that uses the whole per-update limit leaves no room for funding, as before.
