@@ -124,7 +124,7 @@ namespace CfgOff
   def multBps       : UInt64 := 304
   def minFundDt     : UInt64 := 312 -- u64 (mode 1: min slots between price-unchanged cranks)
   def crankCount    : UInt64 := 320 -- u64
-  def cumFundE6     : UInt64 := 328
+  def cumFundK      : UInt64 := 328 -- u64 (total funding sent, K units; before percolator-lean#406's relay fix: price units)
   def fundCarry     : UInt64 := 336
   def carrySign     : UInt64 := 344
   def rootIdx       : UInt64 := 346 -- u8 (v2: index of the source's entry in the relay root)
@@ -148,8 +148,8 @@ namespace InitIx
 end InitIx
 
 theorem relay_layout_sizes_valid :
-    CfgOff.cumFundE6 + 8 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
-    CfgOff.fundCarry = CfgOff.cumFundE6 + 8 ∧ CfgOff.carrySign = CfgOff.fundCarry + 8 ∧
+    CfgOff.cumFundK + 8 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
+    CfgOff.fundCarry = CfgOff.cumFundK + 8 ∧ CfgOff.carrySign = CfgOff.fundCarry + 8 ∧
     CfgOff.carrySign + 1 ≤ CfgOff.rootIdx ∧ CfgOff.rootIdx + 1 ≤ CfgOff.size ∧
     CfgOff.pdaBump + 1 ≤ CfgOff.ewmaAlphaBps ∧
     CfgOff.marketId + 8 ≤ CfgOff.pdaBump ∧
@@ -234,13 +234,13 @@ theorem price_provenance (m : RelayModel) (ops : List RelayOp) :
 
 def SLOTS_8H_NAT : Nat := 72_000
 def POS_SCALE_NAT : Nat := 1_000_000
-
+def K_SCALE_NAT : Nat := 10_000 -- Core counts funding in K units: 1/10,000 of a price unit
 def coreMaxFundDelta (oldP maxFundE6 dt remBudget : Nat) : Nat :=
   if min dt (SLOTS_8H_NAT * 10) = 0 ∨ remBudget = 0 then 0
-  else oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT)
+  else oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT)
 
 def coreFundCap (oldP maxFundE6 dt remBudget : Nat) : Nat :=
-  min (coreMaxFundDelta oldP maxFundE6 dt remBudget) remBudget
+  min (coreMaxFundDelta oldP maxFundE6 dt remBudget) (remBudget * K_SCALE_NAT)
 
 def relayRate (premPos : Bool) (premAbs dead mult base cap : Nat) : Bool × Nat :=
   let mag := (premAbs - dead) * mult / 10_000
@@ -250,7 +250,7 @@ def relayRate (premPos : Bool) (premAbs dead mult base cap : Nat) : Bool × Nat 
 
 def relayFund (empty off : Bool) (oldP rate dt capCore : Nat) : Nat :=
   if empty ∨ off ∨ rate = 0 then 0
-  else min (oldP * (rate * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT)) capCore
+  else min (oldP * (rate * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT)) capCore
 
 /-- **F4 (`relay_rate_bounded`)**: the statement is the signature below. -/
 theorem relay_rate_bounded (premPos : Bool) (premAbs dead mult base cap : Nat) :
@@ -318,8 +318,8 @@ theorem relay_fund_mono (empty off : Bool) (oldP r1 r2 dt capCore : Nat) (h : r1
       · exact Or.inr (Or.inl a)
       · exact Or.inr (Or.inr (by omega))
     simp only [h1, h2, ↓reduceIte]
-    have hd : oldP * (r1 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT) ≤
-        oldP * (r2 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT) :=
+    have hd : oldP * (r1 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT) ≤
+        oldP * (r2 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT) :=
       Nat.div_le_div_right (Nat.mul_le_mul_left oldP (Nat.mul_le_mul_right _ h))
     omega
 
@@ -328,7 +328,7 @@ theorem relay_fund_core_cap_not_binding (oldP maxFundE6 rate dt remBudget : Nat)
     (hr : rate ≤ maxFundE6) (hne : rate ≠ 0) :
     relayFund false false oldP rate dt (coreFundCap oldP maxFundE6 dt remBudget) =
     if min dt (SLOTS_8H_NAT * 10) = 0 ∨ remBudget = 0 then 0
-    else min (oldP * (rate * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT)) remBudget := by
+    else min (oldP * (rate * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT)) (remBudget * K_SCALE_NAT) := by
   unfold relayFund coreFundCap coreMaxFundDelta
   have hrate : ¬ (false = true ∨ false = true ∨ rate = 0) := by simp [hne]
   simp only [hrate, ↓reduceIte]
@@ -339,16 +339,16 @@ theorem relay_fund_core_cap_not_binding (oldP maxFundE6 rate dt remBudget : Nat)
     · simp [a]
     · simp [a]
   · simp only [hz, ↓reduceIte]
-    have hraw : oldP * (rate * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT) ≤
-        oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT) :=
+    have hraw : oldP * (rate * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT) ≤
+        oldP * (maxFundE6 * min dt (SLOTS_8H_NAT * 10)) / (POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT) :=
       Nat.div_le_div_right (Nat.mul_le_mul_left oldP (Nat.mul_le_mul_right _ hr))
     omega
 
 /-! ### Funding carry, crank gate and premium average -/
 
-def FUND_DEN_NAT : Nat := POS_SCALE_NAT * SLOTS_8H_NAT
+def FUND_DEN_NAT : Nat := POS_SCALE_NAT * SLOTS_8H_NAT / K_SCALE_NAT
 
-theorem fund_den_eq : FUND_DEN_NAT = 72_000_000_000 := by decide
+theorem fund_den_eq : FUND_DEN_NAT = 7_200_000 := by decide
 
 def sgnAmt (longsPay : Bool) (x : Nat) : Int := if longsPay then (x : Int) else -(x : Int)
 
@@ -380,8 +380,8 @@ theorem fundStep_exact_residual (o capCore bound : Nat) :
     (fundStep o capCore bound).1 * FUND_DEN_NAT + (fundStep o capCore bound).2 +
       ((o - (fundStep o capCore bound).1 * FUND_DEN_NAT) / FUND_DEN_NAT - bound) * FUND_DEN_NAT = o := by
   simp only [fundStep]; rw [fund_den_eq]
-  have hp : min (o / 72000000000) capCore ≤ o / 72000000000 := Nat.min_le_left _ _
-  generalize min (o / 72000000000) capCore = p at *
+  have hp : min (o / 7200000) capCore ≤ o / 7200000 := Nat.min_le_left _ _
+  generalize min (o / 7200000) capCore = p at *
   split <;> omega
 
 /-- **K4 (`fundStep_binding_cap_carries`)**: the statement is the signature below. -/
@@ -398,7 +398,7 @@ theorem fundStep_cap_slack (o capCore bound : Nat) (h : o / FUND_DEN_NAT ≤ cap
     (fundStep o capCore bound).1 = o / FUND_DEN_NAT ∧ (fundStep o capCore bound).2 = o % FUND_DEN_NAT := by
   have hm : min (o / FUND_DEN_NAT) capCore = o / FUND_DEN_NAT := Nat.min_eq_left h
   simp only [fundStep, hm]; rw [fund_den_eq] at *
-  have h1 : (o - o / 72000000000 * 72000000000) / 72000000000 = 0 := by omega
+  have h1 : (o - o / 7200000 * 7200000) / 7200000 = 0 := by omega
   simp only [h1, Nat.zero_le, ↓reduceIte]
   refine ⟨by simp, ?_⟩; omega
 
@@ -407,9 +407,9 @@ theorem fundStep_whole_nonincreasing (o c capCore bound : Nat)
     (hn : o / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ capCore) :
     (fundStep o capCore bound).2 / FUND_DEN_NAT ≤ c / FUND_DEN_NAT := by
   simp only [fundStep]; rw [fund_den_eq] at *
-  have hp1 : min (o / 72000000000) capCore ≤ o / 72000000000 := Nat.min_le_left _ _
-  have hp2 : o / 72000000000 - c / 72000000000 ≤ min (o / 72000000000) capCore := by omega
-  generalize min (o / 72000000000) capCore = p at *
+  have hp1 : min (o / 7200000) capCore ≤ o / 7200000 := Nat.min_le_left _ _
+  have hp2 : o / 7200000 - c / 7200000 ≤ min (o / 7200000) capCore := by omega
+  generalize min (o / 7200000) capCore = p at *
   split <;> omega
 
 def fundRun (c : Nat) : List Nat → Nat × Nat
@@ -449,9 +449,9 @@ theorem fundStep_gated (c a k bound : Nat) (hn : (c + a) / FUND_DEN_NAT - c / FU
     (hb : c / FUND_DEN_NAT ≤ bound) :
     dropOf (c + a) k bound = 0 ∧ (fundStep (c + a) k bound).2 / FUND_DEN_NAT ≤ c / FUND_DEN_NAT := by
   simp only [dropOf, fundStep]; rw [fund_den_eq] at *
-  have hp1 : min ((c + a) / 72000000000) k ≤ (c + a) / 72000000000 := Nat.min_le_left _ _
-  have hp2 : (c + a) / 72000000000 - c / 72000000000 ≤ min ((c + a) / 72000000000) k := by omega
-  generalize min ((c + a) / 72000000000) k = p at *
+  have hp1 : min ((c + a) / 7200000) k ≤ (c + a) / 7200000 := Nat.min_le_left _ _
+  have hp2 : (c + a) / 7200000 - c / 7200000 ≤ min ((c + a) / 7200000) k := by omega
+  generalize min ((c + a) / 7200000) k = p at *
   constructor
   · omega
   · split <;> omega
@@ -642,11 +642,11 @@ def growOf (c a k : Nat) : Nat := (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT - k
 theorem fundStep_keep_drop_le (c a k b : Nat) :
     dropOf (c + a) k b + (fundStep (c + a) k b).2 / FUND_DEN_NAT ≤ c / FUND_DEN_NAT + growOf c a k := by
   simp only [dropOf, fundStep, growOf]; rw [fund_den_eq]
-  have hp : min ((c + a) / 72000000000) k ≤ (c + a) / 72000000000 := Nat.min_le_left _ _
-  have hq : min ((c + a) / 72000000000) k ≤ k := Nat.min_le_right _ _
-  have hm : min ((c + a) / 72000000000) k = (c + a) / 72000000000 ∨ min ((c + a) / 72000000000) k = k := by
+  have hp : min ((c + a) / 7200000) k ≤ (c + a) / 7200000 := Nat.min_le_left _ _
+  have hq : min ((c + a) / 7200000) k ≤ k := Nat.min_le_right _ _
+  have hm : min ((c + a) / 7200000) k = (c + a) / 7200000 ∨ min ((c + a) / 7200000) k = k := by
     simp only [Nat.min_def]; split <;> simp
-  generalize min ((c + a) / 72000000000) k = p at *
+  generalize min ((c + a) / 7200000) k = p at *
   split <;> omega
 
 def fundRunB (c : Nat) : List (Nat × Nat × Nat) → Nat × Nat × Nat × Nat
@@ -909,7 +909,7 @@ def stepNat (oldP target maxAllowed reserve : Nat) : Nat :=
   min (distNat oldP target) (maxAllowed - min reserve maxAllowed)
 
 def fundCapNat (pCap maxAllowed step : Nat) : Nat :=
-  let rem := maxAllowed - step
+  let rem := (maxAllowed - step) * K_SCALE_NAT
   min (if rem = 0 then 0 else pCap) rem
 
 /-- **V1 (`reserve_room`)**: the statement is the signature below. -/
@@ -929,7 +929,7 @@ theorem reserve_zero (oldP target maxAllowed : Nat) :
   unfold stepNat; simp
 
 def reserveOf (pCap oW maxAllowed : Nat) : Nat := min (min pCap oW) (maxAllowed / 2)
-
+def ceilK (x : Nat) : Nat := (x + (K_SCALE_NAT - 1)) / K_SCALE_NAT
 /-- **V3b (`reserveOf_eq`)**: the statement is the signature below. -/
 theorem reserveOf_eq (pCap oW maxAllowed : Nat) (h : 2 * pCap ≤ maxAllowed) : reserveOf pCap oW maxAllowed = min pCap oW := by
   unfold reserveOf; omega
@@ -939,32 +939,32 @@ theorem reserve_progress (oldP target maxAllowed pCap oW : Nat) :
     min (distNat oldP target) (maxAllowed - maxAllowed / 2) ≤ stepNat oldP target maxAllowed (reserveOf pCap oW maxAllowed) := by
   unfold stepNat reserveOf; omega
 
-/-- **V4 (`reserve_pays`)**: the statement is the signature below. -/
-theorem reserve_pays (pCap maxAllowed oW oldP target : Nat) (h : pCap ≤ maxAllowed) :
-    min pCap oW ≤ fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min pCap oW)) ∧
-    fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min pCap oW)) ≤ pCap := by
-  have hr := reserve_room oldP target maxAllowed (min pCap oW)
-  unfold fundCapNat
+/-- **V4 (`reserve_pays`)**: the statement is the signature below. `ceilK`: price units that hold `x` K units. -/
+theorem reserve_pays (pCap maxAllowed oW oldP target : Nat) (h : ceilK pCap ≤ maxAllowed) :
+    min pCap oW ≤ fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min (ceilK pCap) (ceilK oW))) ∧
+    fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min (ceilK pCap) (ceilK oW))) ≤ pCap := by
+  have hr := reserve_room oldP target maxAllowed (min (ceilK pCap) (ceilK oW))
+  unfold fundCapNat; unfold ceilK at *; unfold K_SCALE_NAT at *
   dsimp only
   constructor <;> split <;> omega
 
 /-- **V5 (`reserve_pays_exact`)**: the statement is the signature below. -/
-theorem reserve_pays_exact (pCap maxAllowed oW oldP target : Nat) (h : pCap ≤ maxAllowed) :
-    min oW (fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min pCap oW))) = min oW pCap := by
+theorem reserve_pays_exact (pCap maxAllowed oW oldP target : Nat) (h : ceilK pCap ≤ maxAllowed) :
+    min oW (fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min (ceilK pCap) (ceilK oW)))) = min oW pCap := by
   have := reserve_pays pCap maxAllowed oW oldP target h
   omega
 
 
 /-- **V6 (`reserved_landing_grow`)**: the statement is the signature below. -/
-theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hP : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
-    growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 := by
-  have hr := reserveOf_eq (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed hP
+theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hP : 2 * ceilK (b / FUND_DEN_NAT) ≤ maxAllowed) :
+    growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (ceilK (b / FUND_DEN_NAT)) (ceilK ((c + a) / FUND_DEN_NAT)) maxAllowed))) ≤ 1 := by
+  have hr := reserveOf_eq (ceilK (b / FUND_DEN_NAT)) (ceilK ((c + a) / FUND_DEN_NAT)) maxAllowed hP
   rw [hr]
   have hp := reserve_pays (b / FUND_DEN_NAT) maxAllowed ((c + a) / FUND_DEN_NAT) oldP target (by omega)
   have hn := need_le_accr_add_one c a
   have h2 : a / FUND_DEN_NAT ≤ b / FUND_DEN_NAT := Nat.div_le_div_right hab
   unfold growOf
-  generalize fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (min (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT))) = k at *
+  generalize fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (min (ceilK (b / FUND_DEN_NAT)) (ceilK ((c + a) / FUND_DEN_NAT)))) = k at *
   generalize b / FUND_DEN_NAT = pc at *
   rw [fund_den_eq] at *
   omega
@@ -972,14 +972,14 @@ theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ 
 /-! ### Gate lemmas (`trackLim`, `fits`, `HOLD_UNITS_NAT`, the no-op refusal) -/
 
 /-- **R1 (`fits_next_reserve`)**: the statement is the signature below. -/
-theorem fits_next_reserve (oldP mf dt oW maxAllowed : Nat) (hf : 2 * pCapNat oldP mf (dt + 1) ≤ maxAllowed) :
-    reserveOf (pCapNat oldP mf (dt + 1)) oW maxAllowed = min (pCapNat oldP mf (dt + 1)) oW :=
+theorem fits_next_reserve (oldP mf dt oW maxAllowed : Nat) (hf : 2 * ceilK (pCapNat oldP mf (dt + 1)) ≤ maxAllowed) :
+    reserveOf (ceilK (pCapNat oldP mf (dt + 1))) (ceilK oW) maxAllowed = min (ceilK (pCapNat oldP mf (dt + 1))) (ceilK oW) :=
   reserveOf_eq _ _ _ hf
 
 /-- **R2 (`held_landing_grow`)**: statement and premises: spec §Theorems R2. -/
-theorem held_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
+theorem held_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hf : 2 * ceilK (b / FUND_DEN_NAT) ≤ maxAllowed) :
     growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed
-      (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 :=
+      (stepNat oldP target maxAllowed (reserveOf (ceilK (b / FUND_DEN_NAT)) (ceilK ((c + a) / FUND_DEN_NAT)) maxAllowed))) ≤ 1 :=
   reserved_landing_grow c a b maxAllowed oldP target hab hf
 
 /-- **R3 (`pCap_zero_below_G`)**: the statement is the signature below. -/
@@ -1605,13 +1605,13 @@ def getClock : SolanaM (UInt64 × UInt64) := OracleAdapter.getClockSlotAndTs
 
 def minFundDtOk (minFundDt maxStal : UInt64) : Bool := minFundDt >= 1 && minFundDt <= (maxStal >>> 1)
 
-def CARRY_MAX_UNITS : UInt64 := 0x8000000
+def CARRY_MAX_UNITS : UInt64 := 0x8000000 * K_SCALE -- K units
 
-def FUND_DEN : UInt64 := POS_SCALE * SLOTS_PER_8H
+def FUND_DEN : UInt64 := FUND_DEN_K
 
 /-! ### The runtime gate and funding split as pure functions -/
 
-/-- The whole-unit constant of the crank gate `gateRefusesU` (its term `pCap < HOLD_UNITS`). -/
+/-- The constant (in K units) of the crank gate `gateRefusesU` (its term `pCap < HOLD_UNITS`). -/
 def HOLD_UNITS : UInt64 := 256
 
 def gateRefusesU (dt minFundDt holdDt : UInt64) (priceUnchanged halved trackLim fits owes owesW : Bool) (pCap remBudget need capHold fundE6 : UInt64) : Bool :=
@@ -1650,20 +1650,20 @@ def fundSplitU (oW oF fundCap carryMaxW : UInt64) : UInt64 × UInt64 × UInt64 :
 
 /-- **L2 (`fundSplitU_eq`)**: the statement is the signature below. -/
 theorem fundSplitU_eq (oW oF fundCap carryMaxW : UInt64) (hF : oF.toNat < FUND_DEN_NAT)
-    (hb : carryMaxW.toNat ≤ 0x8000000) :
+    (hb : carryMaxW.toNat ≤ 0x8000000 * 10000) :
     (fundSplitU oW oF fundCap carryMaxW).1.toNat = (fundStep (oW.toNat * FUND_DEN_NAT + oF.toNat) fundCap.toNat carryMaxW.toNat).1 ∧
     (fundSplitU oW oF fundCap carryMaxW).2.2.toNat = (fundStep (oW.toNat * FUND_DEN_NAT + oF.toNat) fundCap.toNat carryMaxW.toNat).2 := by
-  have hD : FUND_DEN.toNat = 72000000000 := by decide
+  have hD : FUND_DEN.toNat = 7200000 := by decide
   unfold fundSplitU fundStep
   rw [fund_den_eq] at *
-  have hk : ∀ x : UInt64, x.toNat ≤ 0x8000000 → (x * FUND_DEN).toNat = x.toNat * 72000000000 := fun x hx => by
+  have hk : ∀ x : UInt64, x.toNat ≤ 0x8000000 * 10000 → (x * FUND_DEN).toNat = x.toNat * 7200000 := fun x hx => by
     rw [UInt64.toNat_mul, hD]; exact Nat.mod_eq_of_lt (by omega)
   have hlt1 : ∀ a b : UInt64, (if a < b then a else b).toNat = min a.toNat b.toNat := fun a b => by
     split
     · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
     · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
   have hf := hlt1 oW fundCap
-  have hdiv : (oW.toNat * 72000000000 + oF.toNat) / 72000000000 = oW.toNat := by omega
+  have hdiv : (oW.toNat * 7200000 + oF.toNat) / 7200000 = oW.toNat := by omega
   simp only [hdiv]
   have hr : (oW - (if oW < fundCap then oW else fundCap)).toNat = oW.toNat - min oW.toNat fundCap.toNat := by
     rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, hf]; omega), hf]
@@ -1731,7 +1731,7 @@ theorem reserveTargetU_dist (oldP target maxAllowed reserve : UInt64)
     rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
     simp only [hg', ite_false]
     split <;> omega
-
+@[inline] def unitsCeil (k : UInt64) : UInt64 := k / K_SCALE + (if k % K_SCALE == 0 then 0 else 1) -- price units that hold `k` K units
 def reserveOfU (pCap oW maxAllowed : UInt64) : UInt64 :=
   let r := if pCap < oW then pCap else oW
   let h := maxAllowed >>> 1
@@ -2414,7 +2414,7 @@ def writeRelaySeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   return signersArr
 
 @[noinline] def cpiUpdateOracle (cfg mkt relayPda percProg : AccountView)
-    (newP : UInt64) (fundSign : UInt8) (fundE6 : UInt64) (bump : UInt8) : SolanaM Unit := do
+    (newP : UInt64) (fundSign : UInt8) (fundK : UInt64) (bump : UInt8) : SolanaM Unit := do
   let buf ← stackAlloc 280
   let metas := buf + 40
   let infos := buf + 72
@@ -2423,7 +2423,7 @@ def writeRelaySeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   storeU8  data 0  IxOp.updateOracle
   storeU64 data 1  newP
   storeU8  data 9  fundSign
-  storeU64 data 10 (← checkedMul64 fundE6 K_SCALE)
+  storeU64 data 10 fundK
   writeMeta metas        mkt      1 0
   writeMeta (metas + 16) relayPda 0 1
   writeAccountInfo infos        mkt
@@ -2459,7 +2459,7 @@ def avgPremU64 (p0 dt0 S : UInt64) : SolanaM UInt64 := do
   if S == 0 || dt == 0 then return p0
   else if dt <= S then mulDiv64 p0 (2 * S - dt) (2 * S)
   else mulDiv64 p0 S (2 * dt)
-
+def payerCharge (oi raw sent mv : UInt64) (up : Bool) : SolanaM UInt64 := do if up then (do let b ← mulDiv64Ceil oi mv raw; let n ← mulDiv64Ceil oi (mv + sent) raw; return n - b) else (do let b ← mulDiv64 oi mv raw; if mv < sent then (do let n ← mulDiv64Ceil oi (sent - mv) raw; return b + n) else (do let n ← mulDiv64 oi (mv - sent) raw; return b - n))  -- `payerCharge`: see the spec
 @[inline] def relayRateU64 (prem fundingCfg multBps dt : UInt64) : SolanaM (UInt8 × UInt64) := do
   let stored  := if prem == 0 then PREM_ZERO else prem
   let dead    := (fundingCfg >>> 16) &&& 0xFFFF
@@ -2478,7 +2478,7 @@ def avgPremU64 (p0 dt0 S : UInt64) : SolanaM UInt64 := do
   else
     let r := mag - base
     return (1, if r < cap then r else cap)
-
+def lossyPay (sent extra oiR rR : UInt64) : Bool := (extra + (if rR > oiR then FUND_DEN else 0)) / (FUND_DEN / 16) >= sent  -- `lossyPay`: see the spec
 @[inline] def netCarry (cDir : UInt8) (cW cF : UInt64) (aDir : UInt8) (aW aF : UInt64) : SolanaM (UInt8 × UInt64 × UInt64) := do
   if cDir == aDir then
     let tot := cF + aF
@@ -2490,7 +2490,7 @@ def avgPremU64 (p0 dt0 S : UInt64) : SolanaM UInt64 := do
       if cF >= aF then return (cDir, cW - aW, cF - aF) else return (cDir, cW - aW - 1, cF + FUND_DEN - aF)
     else
       if aF >= cF then return (aDir, aW - cW, aF - cF) else return (aDir, aW - cW - 1, aF + FUND_DEN - cF)
-
+def payerExtra (oi raw sent c : UInt64) : SolanaM UInt64 := do if c * raw - sent * oi < raw then mulDiv64Ceil (c * raw - sent * oi) FUND_DEN oi else mulDiv64 (sent * oi - c * raw) FUND_DEN oi  -- `payerExtra`: see the spec
 def handleCrank (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 6) Err.notEnoughAccountKeys
@@ -2550,7 +2550,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let maxAllowed ← mulDiv64 oldP rawMaxMove moveDen; if halved && !isEmpty && maxAllowed == 0 then { log64 EVT_HOLD target dt 0 0; return }  -- no room in this slot: hold (e2e FR-HD6)
   let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
   let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
-  let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
+  let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) FUND_DEN
 
   let holdDt := holdHznOf (← loadU64 mData MktOff.maxStaleness)
   let holdCap := if holdDt < SLOTS_PER_8H * 10 then holdDt else SLOTS_PER_8H * 10
@@ -2571,19 +2571,19 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let (oDir, oW, oF) ← netCarry (← loadU8 cData CfgOff.carrySign) cW (carryIn % FUND_DEN) rSign aW aF
 
   let holdCapP ← mulDiv64Ceil oldP HOLD_DIST_BPS BPS_DEN
-  let (_, target', trackLim) := pricePlanU oldP target maxAllowed pCap oW holdCapP (halved && !isEmpty) isEmpty
+  let (_, target', trackLim) := pricePlanU oldP target maxAllowed (unitsCeil pCap) (unitsCeil oW) holdCapP (halved && !isEmpty) isEmpty
   let maxFull ← mulDiv64 oldP rawMaxMove BPS_DEN
   let dtNext := if dtCap < SLOTS_PER_8H * 10 then dtCap + 1 else dtCap
   let pNext ← mulDiv64 oldP (maxFundE6 * dtNext) FUND_DEN
-  let fits := pNext <= (maxFull >>> 1)
+  let fits := unitsCeil pNext <= (maxFull >>> 1)
   let (np, _, _) ← OracleAdapter.computeCrankStep oldP target' rawMaxMove 0 0 curSlot lastSlot isEmpty
   let diff := if np >= oldP then np - oldP else oldP - np
-  let remBudget := if maxAllowed >= diff then maxAllowed - diff else 0
+  let remBudget ← checkedMul64 (if maxAllowed >= diff then maxAllowed - diff else 0) K_SCALE
   let maxFundDelta := if remBudget == 0 then 0 else pCap
   let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
-  let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW
+  let whole ← OracleAdapter.wholeFunding oDir (if oW < fundCap then oW else fundCap) oiL oiS rL rS; let (oiP, rP) := if oDir == 0 then (oiL, rL) else (oiS, rS); let cut := !(whole == 0 || rP <= oiP || oiP == 0); let c ← (if cut then payerCharge oiP rP whole (diff * K_SCALE) (decide (np < oldP) == (oDir == 0)) else pure 0); let less := cut && c * rP - whole * oiP >= rP; let extra ← (if cut then payerExtra oiP rP whole c else pure 0); let (_, nW, nF) ← netCarry oDir oW oF (if less then oDir else if oDir == 0 then 1 else 0) (extra / FUND_DEN) (extra % FUND_DEN); let (fundK, _, carryStore) := fundSplitU nW nF whole carryMaxW
   let carryOut := if active then carryStore else 0
-  let fundSign : UInt8 := if fundE6 == 0 then 0 else oDir
+  let fundSign : UInt8 := if fundK == 0 then 0 else oDir
 
   -- gate: `gateRefusesU` (L1 `gateRefusesU_eq`). A refused crank is a hold (no Core call; e2e `*.holds-write-only-ewma`).
   -- dt = 0: `crank_same_slot_held`. dt ≥ 1: `crankHoldsU` (L6 `crankHoldsU_eq`; G15 `crankHolds_near`, spec §Theorems G15);
@@ -2592,17 +2592,17 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let need := if oW > cW then oW - cW else 0
   let owes := oW != 0 || oF != 0
   let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP
-  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold fundE6 then
-    log64 EVT_HOLD target dt need fundE6
+  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK extra (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
+    log64 EVT_HOLD target dt need fundK
     return
 
-  cpiUpdateOracle cfg mkt relayPda percProg np fundSign fundE6 (← loadU8 cData CfgOff.pdaBump)
+  cpiUpdateOracle cfg mkt relayPda percProg np fundSign fundK (← loadU8 cData CfgOff.pdaBump)
   let cnt ← checkedAdd64 (← loadU64 cData CfgOff.crankCount) 1
   storeU64 cData CfgOff.crankCount cnt
   storeU64 cData CfgOff.fundCarry carryOut
   storeU8  cData CfgOff.carrySign (if active then oDir else 0)
-  storeU64 cData CfgOff.cumFundE6 (← checkedAdd64 (← loadU64 cData CfgOff.cumFundE6) fundE6)
-  log64 EVT_CRANK np fundSign.toUInt64 fundE6 cnt
+  storeU64 cData CfgOff.cumFundK (← checkedAdd64 (← loadU64 cData CfgOff.cumFundK) fundK)
+  log64 EVT_CRANK np fundSign.toUInt64 fundK cnt
 
 /-! ### Relay root (fix round 3) -/
 

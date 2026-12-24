@@ -1,0 +1,8 @@
+  OK   percolator          114528 B sha256 fd9db8c63d8214c6… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      27728 B sha256 d07239a614503974… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38448 B sha256 02d536f010946e54… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28112 B sha256 44cb24e7cdbf745e… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35600 B sha256 406f95eeba75e8d5… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63456 B sha256 84040ad304aa09b5… == certified manifest (abi.ts LEAN_CODE)
+feed-relay a4cfc7ab6bc9520eaa252903db175c4f2e214c4b387ec7dca4d4e6856d685ba7    56632 /Users/khubair/leanmig/lanes/fix406-1223/scratch/r4-rel5/r3e.so
+feature set (live mainnet): flags sha256 0c93193e5008405c452718ed0fc7f61d068f7be49620db667b85a57e196ebabb (516 words); 2 in-repo files + 6 external modules bound in evidence-manifest.json

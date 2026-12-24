@@ -21,7 +21,7 @@ of each charge from the difference between the feed and the mark, and charged no
 |---|---|---|---|---|
 | oracle_adapter.so | 1ac67453658119133ef393e7c177f49a6b195662b1895fb96c1993a0478f90b8 | 25632 | d07239a61450397417c2e2d40001b350d6a480763f386e5281a139ab1d64c99c | 27728 |
 
-"Old" is the set of `../ours-392-core`. percolator `fd9db8c6` and feed_relay `0aff61bf` do not change. No account layout change. The adapter can be upgraded alone, before or after a crank.
+"Old" is the set of `../ours-392-core`. percolator `fd9db8c6` and feed_relay `0aff61bf` do not change here (the release set has the later relay `a4cfc7ab`, which counts funding in K units inside). No account layout change. The adapter can be upgraded alone, before or after a crank.
 
 **What operators and users will notice**
 - A market whose fills are all at the mark, or that has no trading fee, pays no funding beyond the base rate. Before, it paid whenever the price moved.

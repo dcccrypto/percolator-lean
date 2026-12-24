@@ -5,7 +5,8 @@
 // --pin-dir also requires the tree's git HEAD to start with release.json coreRev and the tree to be clean (no edits, no untracked files);
 // --pin-git-only checks only that (build-certified.sh uses it before a rebuild).
 // Exit 0 = consistent, 1 = findings, 2 = usage / unreadable input. Zero dependencies.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,20 @@ export function parseHashFile(text) {
   }
   return rows;
 }
+
+/** sha256 -> byte length of every ELF committed for the scenario harness: the real file, so a wrong `len` in release.json is caught whatever the hash files carry. */
+export function committedElfLens(root, dir = resolve(root, 'companions/tools/scenario-harness/elfs')) {
+  const out = new Map();
+  if (existsSync(dir)) for (const f of readdirSync(dir).filter((x) => x.endsWith('.so'))) { const b = readFileSync(resolve(dir, f)); out.set(createHash('sha256').update(b).digest('hex'), b.length); }
+  return out;
+}
+/** sha256 -> length from deploy/elf-lengths.txt (ELFs that are not committed here and whose hash file has no size). */
+export function sidecarLens(root) {
+  const f = resolve(root, 'deploy/elf-lengths.txt');
+  return new Map(existsSync(f) ? parseHashFile(readFileSync(f, 'utf8')).filter((r) => r.size != null).map((r) => [r.sha256, r.size]) : []);
+}
+/** The two length tables checkRelease needs, read from the repo at `root`. */
+export function repoLens(root) { return { elfLens: committedElfLens(root), lenTable: sidecarLens(root) }; }
 
 /** Parse the Lean TypedCertifiedIndex (size, digest, elf file, entry) for cross-checking Core. */
 export function parseLeanIndex(text) {
@@ -62,7 +77,7 @@ export function checkPinGit(rel, pinGit) {
   return errs;
 }
 
-export function checkRelease(rel, { root, stackManifest = null, pinIndexText = null, pinGit = null, allowWalletSquads = false, readFile = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
+export function checkRelease(rel, { root, elfLens = null, lenTable = null, stackManifest = null, pinIndexText = null, pinGit = null, allowWalletSquads = false, readFile = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
   const errs = [];
   const E = (m) => errs.push(m);
   if (rel?.schema !== 'percolator-lean-release/1') E(`schema is ${JSON.stringify(rel?.schema)}, want percolator-lean-release/1`);
@@ -110,7 +125,13 @@ export function checkRelease(rel, { root, stackManifest = null, pinIndexText = n
     if (rows.length > 1) E(`${w}: ${p.hashFile} has ${rows.length} entries for ${p.hashFileEntry}`);
     const row = rows[0];
     if (row.sha256 !== p.sha256) E(`${w}: HASH DRIFT release.json ${p.sha256} != ${p.hashFile} ${row.sha256}`);
-    if (row.size != null && row.size !== p.len) E(`${w}: LEN DRIFT release.json ${p.len} != ${p.hashFile} ${row.size}`);
+    // the length: every program needs at least one independent source, and every source must agree with release.json
+    const lens = [];
+    if (elfLens?.has(p.sha256)) lens.push(['the committed ELF', elfLens.get(p.sha256)]);
+    if (row.size != null) lens.push([p.hashFile, row.size]);
+    if (lenTable?.has(p.sha256)) lens.push(['deploy/elf-lengths.txt', lenTable.get(p.sha256)]);
+    if (lens.length === 0) E(`${w}: LEN MISSING release.json ${p.len} has nothing to compare with (no committed ELF with this sha256, no size in ${p.hashFile}, no row in deploy/elf-lengths.txt)`);
+    for (const [src, n] of lens) if (n !== p.len) E(`${w}: LEN DRIFT release.json ${p.len} != ${src} ${n}`);
   }
   if (stackManifest) {
     for (const p of rel.programs) {
@@ -170,7 +191,7 @@ function main(argv) {
     console.log(`check-release: pin OK (HEAD ${pinGit.head.slice(0, 12)} is coreRev ${rel.coreRev}, tree clean)`);
     return;
   }
-  const errs = checkRelease(rel, { root: opt.root, stackManifest: stack, pinIndexText: pinText, pinGit, allowWalletSquads: !!opt.allowWallet });
+  const errs = checkRelease(rel, { root: opt.root, ...repoLens(opt.root), stackManifest: stack, pinIndexText: pinText, pinGit, allowWalletSquads: !!opt.allowWallet });
   if (errs.length) { console.error(`check-release: ${errs.length} finding(s)`); for (const e of errs) console.error(`  FAIL ${e}`); process.exit(1); }
   const n = rel.programs.length, r = rel.programs.filter((p) => p.inReleaseSet).length;
   console.log(`check-release: OK (${n} programs, ${r} in release set; hash files${stack ? ', devnet manifest' : ''}${pinText ? `, pin index, pin HEAD ${pinGit.head.slice(0, 12)} clean = coreRev ${rel.coreRev}` : ''} agree)`);

@@ -92,66 +92,30 @@ fn adapter_noisy_feed_pays_in_full() {
     });
 }
 
-/// Limit 6. A fast source on a relay market: whole price units only, no waiting when the source is far from the mark, and nothing at all in an update whose price takes the whole step.
-/// Writes the table of limit 6: the source goes up and down by `bp10` tenths of a bp, or one way by that much at every crank.
+/// A relay market whose source jumps further than the largest step (100 bps, 50 in the slot after an update): that update pays no funding.
+/// Below that size, crank timing changes nothing (until the relay counted K units, 6 bp jumps cranked every slot paid 0).
 #[test]
-fn limit_relay_fast_source() {
-    run("limit-relay-fast-source", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
-        let mut lines = vec![];
-        for (max_move, bp10, one_way, every, want) in [(100u64, 0u64, false, 1u64, 720u64), (100, 0, false, 30, 712), (100, 60, false, 1, 0), (100, 60, false, 30, 720), (100, 1_500, false, 1, 0), (100, 1_500, false, 30, 360),
-            (5, 60, false, 1, 651), (5, 60, false, 30, 720), (5, 100, false, 30, 360), (5, 300, false, 30, 60), (5, 50, true, 30, 720), (5, 60, true, 30, 24)] {
-            let mp = MarketParams { init_price: SOL, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: max_move, ..Default::default() };
+fn a_jumping_source_at_two_spacings() {
+    run("relay-jumping-source", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
+        for (jump, every, want) in [(0u64, 1u64, 7_249_860u64), (0, 30, 7_249_980), (6, 1, 7_251_300), (45, 1, 7_264_800), (55, 1, 3_642_300), (98, 30, 7_285_500), (105, 30, 3_661_230)] {
+            let mp = MarketParams { init_price: SOL, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, ..Default::default() };
             let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
             let m = fr.market;
-            let n = format!("{max_move}-{bp10}-{one_way}-{every}");
-            let (a, b) = (sc.w.user(&format!("a{n}"), 100_000), sc.w.user(&format!("b{n}"), 100_000));
+            let (a, b) = (sc.w.user(&format!("a{jump}{every}"), 100_000), sc.w.user(&format!("b{jump}{every}"), 100_000));
             sc.w.deposit(a, 50_000).unwrap();
             sc.w.deposit(b, 50_000).unwrap();
             sc.w.trade(m, a, b, TRADE_OPEN, POS_SCALE).unwrap();
-            let c0 = fr.cfg_state(&sc.w).cum_fund_e6;
-            let (mut f, mut due) = (SOL, 0u128);
+            let c0 = fr.cfg_state(&sc.w).cum_fund_k;
             for i in 1..=SLOTS / every {
-                due += sc.w.mkt_u64(m, MKT_MARK_PRICE) as u128 * 500 * every as u128;
                 sc.w.warp(every);
-                f = if one_way { f + f * bp10 / 100_000 } else if i % 2 == 1 { SOL + SOL * bp10 / 100_000 } else { SOL };
+                let f = if i % 2 == 1 { SOL + SOL * jump / 10_000 } else { SOL };
                 fr.set_feed_price(&mut sc.w, f, f / 2_500);
                 fr.crank(&mut sc.w).unwrap();
             }
-            let got = fr.cfg_state(&sc.w).cum_fund_e6 - c0;
-            sc.expect_eq(&format!("largest step {max_move} bps, source {} bp, one way {one_way}, every {every}", bp10 as f64 / 10.0), got, want);
-            let source = if bp10 == 0 { "still".to_string() } else { format!("{} bp {}", bp10 as f64 / 10.0, if one_way { "up" } else { "up and down" }) };
-            let line = format!("| {max_move} | {source} | {every} | {got} | {} |", due / 72_000_000_000);
-            lines.push(line);
+            let got = fr.cfg_state(&sc.w).cum_fund_k - c0;
+            println!("[relay] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 7,250,000 K");
+            sc.expect_eq(&format!("jump {jump} bp, every {every}"), got, want);
         }
-        table_is(sc, "limit 6 table", &lines);
-    });
-}
-
-/// Limit 7 on a relay market with a steady source, cranked every slot: it waits for a whole price unit, but not longer than part of `maxStaleness`.
-#[test]
-fn limit_relay_low_prices() {
-    run("limit-relay-low-prices", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
-        let mut at = vec![];
-        for (stale, first) in [(300u64, 960_000u64), (600, 480_000), (1_500, 120_000)] {
-            let paid = [first - 1, first].map(|price| {
-                let mp = MarketParams { init_price: price, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, max_staleness: stale, ..Default::default() };
-                let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
-                let (a, b) = (sc.w.user(&format!("a{price}"), 100_000), sc.w.user(&format!("b{price}"), 100_000));
-                sc.w.deposit(a, 50_000).unwrap();
-                sc.w.deposit(b, 50_000).unwrap();
-                sc.w.trade(fr.market, a, b, TRADE_OPEN, POS_SCALE).unwrap();
-                let c0 = fr.cfg_state(&sc.w).cum_fund_e6;
-                for _ in 0..4 * stale {
-                    sc.w.warp(1);
-                    fr.set_feed_price(&mut sc.w, price, price / 2_500);
-                    fr.crank(&mut sc.w).unwrap();
-                }
-                fr.cfg_state(&sc.w).cum_fund_e6 - c0
-            });
-            sc.expect(&format!("maxStaleness {stale}: nothing at {} and something at {first}", first - 1), paid[0] == 0 && paid[1] > 0, format!("{paid:?}"));
-            at.push(format!("${:.2}", first as f64 / 1e6));
-        }
-        doc_says(sc, &format!("with a still source and a crank every slot nothing below {} at `maxStaleness` 300, {} at 600 and {} at 1,500.", at[0], at[1], at[2]));
     });
 }
 

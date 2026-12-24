@@ -59,7 +59,7 @@ function randomState(): { c: Cfg; mk: Mkt; rawP: bigint; cur: bigint } {
   const alpha = pick([0n, 1n, 5_000n, 9_999n, 10_000n, rnd(10_001n)]), maxDev = pick([0n, 1n, 100n, 10_000n, rnd(10_001n)]);
   const ewma = pick([0n, markPrice, near(markPrice, markPrice / 50n + 2n), 1n]);
   const tag = pick([0n, (cur + 1n) & 0xFFFFFFFFn, rnd(1n << 32n)]);
-  const cW = pick([0n, 1n, rnd(1000n), 0x8000000n, rnd(0x8000001n)]), cF = pick([0n, rnd(FUND_DEN), FUND_DEN - 1n]);
+  const cW = pick([0n, 1n, rnd(1000n), 0x8000000n * 10_000n, rnd(0x8000001n * 10_000n)]), cF = pick([0n, rnd(FUND_DEN), FUND_DEN - 1n]);
   const c: Cfg = { alpha, maxDev, ewma, tag, mult: pick([0n, 10_000n, rnd(1_000_001n)]), minFundDt: pick([1n, 2n, 20n, rnd(301n)]), crankCount: rnd(1000n), cumFund: rnd(1n << 40n),
     carry: cW * FUND_DEN + cF, carrySign: Number(rnd(2n)) };
   const md = ewma > 0n ? (ewma * maxDev + 9_999n) / 10_000n : 0n;

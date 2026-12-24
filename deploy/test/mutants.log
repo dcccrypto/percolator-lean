@@ -48,6 +48,11 @@ KILLED   M39 plan: verify-authority step without --cluster
 KILLED   M40 plan: post-flight verify with a placeholder cluster
 KILLED   M41 plan: keep: authority change unchecked (skip flag back)
 KILLED   M42 plan: keep: keypair pubkey not tested
+KILLED   M43a check-release: a program with no length source accepted
+KILLED   M43b check-release: lengths of committed ELFs not compared
+KILLED   M43c check-release: elf-lengths.txt not compared
+KILLED   M43d check-release: a differing length source ignored
+KILLED   M43e check-release: committed ELFs of the repo not read
 KILLED   M43 check-release: on-curve squads target accepted
 KILLED   M44 check-release: non-plain elf name accepted
 KILLED   M45 check-release: dirty pin accepted
@@ -104,5 +109,5 @@ KILLED   N1f check-cluster: main guard by hand (no realpath)
 KILLED   N1g plan: main guard by hand (no realpath)
 KILLED   N1h verify-onchain: CLI never runs (exit 0, no output)
 
-mutants: 105 killed, 0 survived, 0 pattern errors (of 105)
+mutants: 110 killed, 0 survived, 0 pattern errors (of 110)
 EXIT 0

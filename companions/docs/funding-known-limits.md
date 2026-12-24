@@ -40,31 +40,49 @@ Unless a line says otherwise: SOL at $58, a funding cap of 5 bps per 8 hours, or
    who closes before the crank pays no funding for it. Test: `limit_4_whole_gap_at_the_crank`.
 5. **One update pays at most half of the largest price step and counts at most 720,000 slots;** the rest is lost. At `maxMoveBps` 5 and a rate of 5 bps that starts at a gap of 36,000 slots (4 hours), at `maxMoveBps` 2 and a base rate of 100 bps at 720 slots.
    Where the largest step is under 2 price units nothing is paid at all: below $0.004 at `maxMoveBps` 5 and below $0.01 at 2, and below twice that when every slot is cranked. Test: `limit_5_long_waits_and_no_room`.
-6. **A fast source on a FeedRelay market.** Such a market can pay much less than what is due. 1,800 slots:
+6. **A fast source on a FeedRelay market (no smoothing).** An update at which the source is further from the mark than the largest step plus 5 bp (or plus half a step, if that is less) pays no funding: the price takes the whole step. The unpaid part is carried; once the carry is full the rest is lost.
+   The largest step is `maxMoveBps`, and half of it in an update one slot after the last. Tests: `limit_6_beyond_the_step`, and the table in limit 7.
+7. **Low prices.** Core counts funding in 1/10,000 of a price unit. An oracle_adapter update drops the fraction: cranked every slot, it charges nothing below $0.0144 (`limit_7_very_low_prices`).
+   A FeedRelay carries it and pays it when a later update has room, so while a market is open and has positions it loses something only when the carry is full or the gap is over 720,000 slots. A gap over 720,000 slots counts 720,000 slots: the funding of the rest is lost, not carried (at 1% of the cap, a gap of 1,440,000 slots pays 50.0% of what is due). The first update that lands on an empty market drops the carry; a crank held within `minFundDt` slots at an unchanged price (it succeeds without an update) leaves it. 9,000 slots, `maxStaleness` 300, `minFundDt` 10, no smoothing; the source goes up and down by the given amount at every crank (at `maxMoveBps` 2 at every second one), or one way where it says so:
 
-   | `maxMoveBps` | source, per crank | slots between cranks | paid, price units | due |
-   |---|---|---|---|---|
-   | 100 | still | 1 | 720 | 725 |
-   | 100 | still | 30 | 712 | 725 |
-   | 100 | 6 bp up and down | 1 | 0 | 725 |
-   | 100 | 6 bp up and down | 30 | 720 | 725 |
-   | 100 | 150 bp up and down | 1 | 0 | 726 |
-   | 100 | 150 bp up and down | 30 | 360 | 728 |
-   | 5 | 6 bp up and down | 1 | 651 | 725 |
-   | 5 | 6 bp up and down | 30 | 720 | 725 |
-   | 5 | 10 bp up and down | 30 | 360 | 725 |
-   | 5 | 30 bp up and down | 30 | 60 | 725 |
-   | 5 | 5 bp up | 30 | 720 | 735 |
-   | 5 | 6 bp up | 30 | 24 | 735 |
+   | price | `maxMoveBps` | source moves, bp | rate, of the cap | slots between cranks | paid, of what is due | still owed | lost |
+   |---|---|---|---|---|---|---|---|
+   | $58 | 100 | 0 | 100% | 1 | 99.9% | 0.0% | 0.0% |
+   | $58 | 100 | 0 | 100% | 30 | 99.9% | 0.0% | 0.0% |
+   | $58 | 100 | 45.0 | 100% | 1 | 99.9% | 0.0% | 0.0% |
+   | $58 | 100 | 55.0 | 100% | 1 | 50.1% | 1.6% | 48.2% |
+   | $58 | 100 | 98.0 | 100% | 30 | 99.9% | 0.0% | 0.0% |
+   | $58 | 100 | 105.0 | 100% | 30 | 50.2% | 1.6% | 48.0% |
+   | $58 | 100 | 6.0 | 100% | 1 | 99.9% | 0.0% | 0.0% |
+   | $1 | 100 | 6.0 | 100% | 1 | 99.3% | 0.6% | 0.0% |
+   | $0.10 | 100 | 6.0 | 100% | 1 | 86.3% | 1.6% | 11.9% |
+   | $0.028 | 100 | 5.7 | 100% | 1 | 51.4% | 1.6% | 46.9% |
+   | $0.01 | 100 | 6.0 | 100% | 1 | 0.0% | 1.6% | 98.3% |
+   | $1 | 100 | 6.0 | 90% | 1 | 99.9% | 0.0% | 0.0% |
+   | $0.10 | 100 | 6.0 | 90% | 1 | 95.9% | 1.8% | 2.1% |
+   | $0.028 | 100 | 5.7 | 60% | 1 | 85.6% | 2.7% | 11.5% |
+   | $0.028 | 100 | 5.7 | 50% | 1 | 99.9% | 0.0% | 0.0% |
+   | $0.01 | 100 | 6.0 | 50% | 1 | 0.0% | 3.3% | 96.6% |
+   | $58 | 100 | 150.0 | 100% | 1 | 50.1% | 1.6% | 48.2% |
+   | $58 | 100 | 150.0 | 100% | 30 | 50.2% | 1.6% | 48.0% |
+   | $58 | 5 | 6.0 | 100% | 1 | 65.8% | 1.6% | 32.4% |
+   | $58 | 5 | 6.0 | 100% | 30 | 99.9% | 0.0% | 0.0% |
+   | $58 | 5 | 10.0 | 100% | 30 | 50.0% | 1.6% | 48.3% |
+   | $58 | 5 | 30.0 | 100% | 30 | 50.0% | 1.6% | 48.3% |
+   | $58 | 5 | 5.0 one way | 100% | 30 | 99.9% | 0.0% | 0.0% |
+   | $58 | 5 | 6.0 one way | 100% | 30 | 0.6% | 1.7% | 97.5% |
+   | $58 | 100 | 6.0 | 1% | 1 | 99.9% | 0.0% | 0.0% |
+   | $0.10 | 2 | 2.0 | 100% | 1 | 93.5% | 1.6% | 4.7% |
+   | $0.028 | 2 | 1.8 | 100% | 1 | 77.1% | 1.6% | 21.1% |
+   | $0.0143 | 2 | 1.4 | 100% | 1 | 50.3% | 1.6% | 47.9% |
+   | $0.0099 | 2 | 0 | 100% | 2 | 87.2% | 1.6% | 11.0% |
 
-   Test: `limit_relay_fast_source`.
-7. **Low prices.** An oracle_adapter update charges whole 1/10,000 of a price unit: cranked every slot, it charges nothing below $0.0144. A FeedRelay charges whole price units: with a still source and a crank every slot nothing below $0.96 at `maxStaleness` 300, $0.48 at 600 and $0.12 at 1,500.
-   Tests: `limit_7_very_low_prices`, `limit_relay_low_prices`.
-8. **Settlement rounding.** Each settlement rounds against the trader by less than one unit of the quote token ($0.000001), and anyone can settle a position after every crank. 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Test: `limit_8_settlement_rounding`.
-9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper ("1/10": a tenth), and Core rounds each update per paper unit. On oracle_adapter markets no side pays more than what is due because of it, and nothing is charged while the other side gets nothing.
+   Tests: `limits_6_and_7_table`, `limit_6_beyond_the_step`, `every_crank_books_what_core_applied`, `an_empty_market_drops_the_carry`.
+8. **Settlement rounding.** Each settlement rounds against the trader by less than one unit of the quote token ($0.000001). 1 SOL settled 1,000 times in 1,000 slots pays $0.001 where the cap is $0.0004, and the other side gets nothing. Test: `limit_8_settlement_rounding`.
+9. **A side reduced by a bankruptcy.** Its open interest is then smaller than its positions on paper ("1/10": a tenth), and Core rounds each update per paper unit. On oracle_adapter and FeedRelay markets no side pays more than what is due because of it, and nothing is charged while the other side gets nothing.
    What rounding takes is lost, or stays in the pool. On oracle_adapter markets, per update, in 1/10,000 of a price unit: the payer is charged less than what is due (after limit 5) by up to one per paper unit of each reduced side plus two per unit of open interest, and one more per paper unit of the payer when the price moves;
    the other side gets less than what is paid by up to one per paper unit it holds plus one per unit of its open interest. Core also rounds each price move against a reduced side, by less than one per paper unit, with or without funding.
-   So it matters for cheap tokens cranked often and for very deep cuts. oracle_adapter, rate at the cap ("6 bp": the price goes up and down by 6 bp; more arrives than is paid because the rounding of the price move already covers part of the funding):
+   oracle_adapter, rate at the cap ("6 bp": the price goes up and down by 6 bp; more arrives than is paid because the rounding of the price move already covers part of the funding):
 
    | price | side that pays | side that receives | slots between cranks | price moves each crank | paid, of the cap | arrives, of what is paid |
    |---|---|---|---|---|---|---|
@@ -92,4 +110,42 @@ Unless a line says otherwise: SOL at $58, a funding cap of 5 bps per 8 hours, or
    | $0.0177 | whole | 10/19 | 30 | no | 94.9% | 97.7% |
 
    Tests: `limit_9_random_updates`, `limit_9_deep_uneven_and_moving`, `limit_9_table`.
-   These limits do not hold for the relay of this version.
+
+   FeedRelay markets carry what they do not charge (limit 7). `maxMoveBps` 100, `maxStaleness` 300, `minFundDt` 10, a crank tried in every slot, 3,600 slots:
+
+   | price | side that pays | side that receives | source moves, bp | rate, of the cap | charged, of what is due | still owed | lost | arrives, of what is charged |
+   |---|---|---|---|---|---|---|---|---|
+   | $0.01 | whole | 1/1.5 | 0 | 2% | 100.0% | 0.0% | 0.0% | 78.0% |
+   | $0.03 | 1/1.9 | whole | 0 | 20% | 99.9% | 0.0% | 0.0% | 94.7% |
+   | $1 | 1/990 | 1/999 | 0 | 50% | 99.7% | 0.2% | 0.0% | 81.6% |
+   | $1 | 1/1.9 | whole | 3 | 50% | 99.9% | 0.0% | 0.0% | 99.5% |
+   | $1 | whole | 1/10 | 3 | 50% | 99.9% | 0.0% | 0.0% | 100.0% |
+   | $1 | 1/10.3 | 1/9.7 | 3 | 50% | 99.9% | 0.0% | 0.0% | 101.1% |
+   | $1 | 1/101 | 1/103 | 0 | 50% | 99.9% | 0.0% | 0.0% | 94.6% |
+   | $1 | 1/101 | 1/103 | 3 | 50% | 96.8% | 3.1% | 0.0% | 101.9% |
+   | $58 | 1/1.9 | 1/3.3 | 3 | 50% | 99.9% | 0.0% | 0.0% | 99.9% |
+   | $58 | whole | 1/999 | 3 | 50% | 99.9% | 0.0% | 0.0% | 100.0% |
+   | $58 | 1/101 | 1/103 | 0 | 50% | 99.9% | 0.0% | 0.0% | 99.9% |
+   | $58 | 1/101 | 1/103 | 3 | 50% | 99.9% | 0.0% | 0.0% | 99.4% |
+   | $58 | 1/990 | 1/999 | 0 | 50% | 99.9% | 0.0% | 0.0% | 95.9% |
+   | $58 | 1/990 | 1/999 | 3 | 50% | 99.9% | 0.0% | 0.0% | 100.9% |
+   | $58 | 1/990 | 1/999 | 3 | 100% | 88.9% | 4.1% | 6.9% | 100.9% |
+   | $58 | 1/101 | 1/103 | 8 | 100% | 97.7% | 2.2% | 0.0% | 99.3% |
+   | $0.1 | 1/10.3 | 1/9.7 | 8 | 100% | 0.0% | 4.1% | 95.8% | - |
+   | $0.1 | 1/10.3 | 1/9.7 | 8 | 50% | 0.0% | 8.3% | 91.6% | - |
+   | $1 | 1/10.3 | 1/9.7 | 8 | 100% | 81.5% | 4.1% | 14.2% | 102.7% |
+   | $1 | 1/101 | 1/103 | 8 | 100% | 0.0% | 4.1% | 95.8% | - |
+   | $0.05 | 1/1.89 | whole | 6 | 60% | 45.3% | 6.9% | 47.7% | 105.8% |
+   | $0.1 | 1/1.89 | whole | 9.8 | 20% | 99.9% | 0.0% | 0.0% | 52.9% |
+   | $1 | 1/10.3 | 1/9.7 | 8.9 | 20% | 99.9% | 0.0% | 0.0% | 94.1% |
+   | $58 | 1/10.3 | 1/9.7 | 9.8 | 20% | 99.9% | 0.0% | 0.0% | 99.5% |
+   | $58 | 1/50 | 1/52.5 | 8 | 1% | 99.9% | 0.0% | 0.0% | 52.5% |
+   | $58 | 1/50 | 1/52.5 | 0 | 1% | 100.0% | 0.0% | 0.0% | 94.5% |
+   | $58 | 1/62.5 | 1/74.3 | 8 | 100% | 99.2% | 0.7% | 0.0% | 98.4% |
+   | $58 | 1/10 | whole | 6 | 100% | 99.9% | 0.0% | 0.0% | 100.0% |
+   | $1 | 1/10 | whole | 6 | 100% | 86.3% | 4.1% | 9.4% | 100.0% |
+   | $0.03 | 1/10 | whole | 6 | 100% | 0.0% | 4.1% | 95.8% | - |
+   | $1 | 1/10 | whole | 0 | 100% | 99.3% | 0.6% | 0.0% | 100.0% |
+   | $0.03 | 1/10 | whole | 0 | 100% | 80.0% | 4.1% | 15.7% | 100.0% |
+
+   Tests: `every_crank_books_what_core_applied`, `limit_9_what_the_other_side_gets`.

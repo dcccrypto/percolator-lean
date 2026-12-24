@@ -9,7 +9,7 @@ Cranking is permissionless, so the side that owes can switch funding off. Below 
 `K` index already has. Funding is rounded once, in K units.
 - Core (`Core/SimpleOps.lean`): rate cap `floor(oldPrice * rate * slots / 7,200,000)` K, shared budget `move * 10,000 + funding <= largest move * 10,000`. The cap is the same amount in finer units.
 - Adapter (`OracleAdapter.lean`): computes and sends K units under the same two caps.
-- FeedRelay (`companions/Companions/FeedRelay.lean:2426`): it has its own remainder carry and still works in price units; it now sends `amount * 10,000`.
+- FeedRelay (`companions/Companions/FeedRelay.lean:2426`): it has its own remainder carry. With this fix alone (relay `0aff61bf`) it still works in price units and sends `amount * 10,000`; the relay `a4cfc7ab` counts in K units itself and sends them as they are.
   `relay_fundK_le_core_cap` (FeedRelayVerify.lean) proves Core's cap admits it. EwmaOracle always sends 0.
 
 | | old | bytes | new | bytes |
@@ -23,7 +23,7 @@ In between, an old sender on the new Core pays 1/10,000 of the funding (no wrong
 `maxStaleness` (1,500 slots, about 10 minutes, in our test) any trader can start the wind-down. Keep the gap between the three upgrades short: funding skipped by an old sender in between is not caught up later.
 Anything else that signs Op 4 with nonzero funding must multiply by 10,000. No account layout changes.
 Two off-chain readers must change before the new set goes live: `percolator-indexer` `src/lean/decode.ts:886` compares the relay's `EVT_CRANK.fundE6` (price units) with the Core CPI amount
-(now K units), so it would drop the row of every funded relay crank; and `oracleFundingNetE6` in the SDK / CLI (`src/lean/abi.ts:129`, used by the prize monitor) returns null when K is not a multiple of 10,000.
+(now K units), so it would drop the row of every funded relay crank; and `oracleFundingNetE6` in the SDK / CLI (`src/lean/abi.ts:129`, used by the prize monitor) returns null when K is not a multiple of 10,000. The relay `a4cfc7ab` logs K units itself (`EVT_CRANK.fundK`; its total `cumFundK` is in the config at byte 328), so with it the indexer compares the two numbers as they are, and must store them as K units.
 
 **Tests** (`verify.sh`, filter `boring_406`; both fail on the old ELFs and pass on the new ones):
 - `boring_406_funding_does_not_depend_on_crank_spacing`: adapter + Core at $5, $58 (up and down), $100, $1,371; 1,800 slots cranked every slot and every 30 slots.
@@ -45,7 +45,7 @@ The whole library is built by the `proofs` workflow on branch `ci/proofs-bp406-f
 - The adapter charged funding only when the feed price differed from the mark, and took the direction from the last price difference, so crank timing still mattered. Fixed after this change: `../ours-412`.
 - FeedRelay: while the source moves faster than the per-update limit, every-slot cranks use the whole limit for the price and pay 0 of 725 units; every 30
   slots pays 720. Same as before this change.
-- The limit above is pinned by `companions/tools/scenario-harness/tests/funding_spacing_limits.rs` and written up for users in `companions/docs/funding-known-limits.md`.
+- The relay `a4cfc7ab` pays these 6 bp moves in full (`a_jumping_source_at_two_spacings`). What still costs funding there is in limit 6 of `companions/docs/funding-known-limits.md`, pinned by `limit_6_beyond_the_step`.
 - A settlement can cost each side up to 1 price atom of rounding, now also for whole-unit sizes. It is never paid short: the difference stays in the pool.
 - Funding uses the mark at the start of each update, so spacing still matters by the price move inside the gap.
 - A price move that uses the whole per-update limit leaves no room for funding, as before.
