@@ -107,7 +107,9 @@ else if (cmd === "trade") {
   const l = await readPf(loser), k = await readPf(taker), m = await readM(M), leg = l.legs.find((x: any) => x.market.equals(M))!;
   const contracts = H.legCloseCapU64(leg.rawBasis, m.oiLong, m.rawBasisLong);
   const markets = MK.passedMarkets([l, k], [{ market: M, marketId: m.marketId }]).map((x: any) => x.market);
-  await chain.send(`takeover of t1 by k: ${contracts} contracts`, [IX.takeover(core, { dex: st.dex.publicKey, loserPortfolio: loser, takerPortfolio: taker, taker: keys.get("k-wallet").publicKey, markets, market: M, contracts })], [keys.get("k-wallet")], { payer: funder });
+  // Core takes over only between two portfolios that are up to date
+  const refresh = [[loser, l], [taker, k]].filter(([, p]: any) => p.legs.length).map(([key, p]: any) => IX.refreshPortfolio(core, { dex: st.dex.publicKey, portfolio: key, markets: MK.marketsOf(p).map((x: any) => x.market) }));
+  await chain.send(`takeover of t1 by k: ${contracts} contracts`, [...refresh, IX.takeover(core, { dex: st.dex.publicKey, loserPortfolio: loser, takerPortfolio: taker, taker: keys.get("k-wallet").publicKey, markets, market: M, contracts })], [keys.get("k-wallet")], { payer: funder });
   await report();
 } else if (cmd === "liquidate") {
   await keep();
