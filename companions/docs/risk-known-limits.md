@@ -22,6 +22,10 @@ so after a jump it is behind the source until enough cranks have landed.
    no Pyth delay or averaging) gives 0 to 0.6% of the pool per week with a crank every 0.8 s and 4.3 to 5.0% with one every 60 s. It is a model, and
    the week had no large jump.
 
+   **Not so in markets of users on a pusher feed** (Core's `maxMoveBps` 90). There every order that can open needs a check in the same slot that
+   the mark is within 2 % of the pushers' price and that this price is at most 100 slots old (`docs/risk-spec-2.11.md`, "User markets"). The most
+   that is left is about 2.9 % and what the price did in those 100 slots. Point 1 is the same there, and a crash takes longer to reach the mark.
+
 ## The pool's money can be locked
 
 3. **One open unit blocks `LpWithdraw`.** While any holder has a record (`rcLong` or `rcShort` not 0) and the market is ACTIVE, `LpWithdraw` is
