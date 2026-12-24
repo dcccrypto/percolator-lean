@@ -1,0 +1,3 @@
+#!/bin/bash
+R=${AGAVE:?}/solana
+case " $* " in *" write-buffer "*) exec python3 -I "$(dirname "$0")/wb.py" "$@";; *" balance "*) echo "5 SOL";; *) exec "$R" "$@";; esac

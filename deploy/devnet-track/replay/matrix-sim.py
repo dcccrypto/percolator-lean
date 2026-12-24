@@ -26,7 +26,7 @@ class Chain:
         open(W+'/plan.tsv','w').write('#x\n'+''.join(f'{n}\t{i}\t{h(o)}\t{len(s.elf[o])}\t{h(w)}\t{len(s.elf[w])}\t{W}/{w}.so\n' for n,i,o,w in rows))
         s.st={'slot':0,'prog':{p:[s.elf[k],len(s.elf[k]),0] for p,k in ((CORE,'core0'),(AMM,'amm0'),(VID,'old'),(TR,'tr0'))},'buf':{},'v':{},'ctx':{}}
         for i,p in enumerate(PINS):
-            d=bytearray(304); d[:4]=b'PVLT'; d[72:104]=random.Random(i).randbytes(32); s.st['v'][p]=bytes(d); s.st['ctx'][p]=0
+            d=bytearray(304); d[:4]=b'PVLT'; d[8:40]=d58(CORE); d[72:104]=random.Random(i).randbytes(32); s.st['v'][p]=bytes(d); s.st['ctx'][p]=0
         s.hist=[(0,copy.deepcopy(s.st))]; s.pda={}
         s.seen()
         o=s

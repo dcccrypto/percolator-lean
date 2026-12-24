@@ -61,7 +61,8 @@ buffer() { # NAME FILE SHA SIZE : write (resumable) and check a buffer
   local t=0 q=0 r o=$WORK/tmp/write-$1.log end=$((SECONDS + ${BUF_MAX:-3600})); while :; do
     dump "$b" "$WORK/tmp/$b.so"; r=$?
     # a used buffer is gone, and anybody can send SOL to its address: then the CLI refuses it for ever. The same for a buffer that is not ours: take a new address
-    if [ $r = 9 ] || { [ $r = 0 ] && ! ours "$b"; }; then n=$((n + 1)); [ $n -le 3 ] || die "$1: no usable buffer address"; mv "$k" "$k.unusable-$(date +%s)-$n" && "$S"-keygen new --no-bip39-passphrase --silent -o "$k" > /dev/null || die keygen
+    if [ $r = 9 ] || { [ $r = 0 ] && ! ours "$b"; }; then mine || exit 2; [ "$(sol address -k "$k")" = "$b" ] || { b=$(sol address -k "$k"); continue; }   # a late answer about an older address decides nothing
+      n=$((n + 1)); [ $n -le 3 ] || die "$1: no usable buffer address"; mv "$k" "$k.unusable-$(date +%s)-$n" && "$S"-keygen new --no-bip39-passphrase --silent -o "$k" > /dev/null || die keygen
       log "$1: $b is not a buffer of ours, taking a new address"; b=$(sol address -k "$k"); continue; fi
     [ $r = 0 ] && is "$WORK/tmp/$b.so" "$3" "$4" && { log "$1: buffer $b ok (${3:0:8})"; return 0; }
     [ $r = 6 ] && die "$1: no answer from the RPC, run this step again"
@@ -161,7 +162,7 @@ rollback) [ "${SERVICES_STOPPED:-}" = yes ] || die "stop the services first, the
     if must_live "$VID" $mv_; then chain expect 304 > /dev/null 2>&1; case $? in 0) ;; 1) vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. If you went back with LEAVE_USED=yes, every later step needs it too. Nothing was changed";; *) die "cannot check the vaults; run rollback again";; esac
         stuck=1; have rb-migrator $mg; have rb-vault_migrator $mv_; have fw-percolator_vault $(new_vault);; *) die "vault sizes are not confirmed (304 B); run rollback again";; esac
     elif is "$WORK/tmp/$VID.so" $mg; then have rb-vault_migrator $mv_   # no new exit can start any more: this look is final
-      vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. Nothing was changed. Go forward: prepare, then cutover";; *) die "cannot check the vaults; run rollback again";; esac
+      vaults can-shrink; case $? in 0) ;; 3) no_old_exit || die "$IN_USE, and another vault has an exit from the old program: neither way is open. Nothing was changed. Do not run it again, tell the lead"; die "$IN_USE. Nothing was changed. Go forward: prepare, then cutover";; *) die "cannot check the vaults; run rollback again";; esac
     else have rb-migrator $mg; have rb-vault_migrator $mv_; have fw-percolator_vault $(new_vault)
       vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. Nothing was changed. Go forward: prepare, then cutover";; *) die "cannot check the vaults; run rollback again";; esac; fi; fi
   while IFS=$'\t' read -r -u 9 name id os oz ns nz f; do
