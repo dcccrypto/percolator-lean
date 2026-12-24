@@ -11,7 +11,7 @@ Do not start before "Ready when" is all true.
 - [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it with the ELFs of the plan; its vaults are the ones in `vaults.txt`
 - [ ] proofs are green in CI for the track commit named in RESULT.md
 - [ ] the lite councils named in RESULT.md passed
-- [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to `007d915d` (#587, and #588 for the new funding unit)
+- [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to the merge of percolator-indexer#589 (it reads the relay's new funding unit from the slot in the manifest)
 - [ ] keeper, indexer, SDK and app changes are deployed on devnet, still with `coreRules` = `leg-v1`. They work with the old and the new programs.
 - [ ] the app has #4122 (Earn deposits closed on the upgraded programs)
 - [ ] every open market can take its next price step: `python3 mark-floor.py <the snapshot of today>` prints none in the refused band (the new oracle adapter and FeedRelay refuse a step for a mark just below one full step, 104). It also lists markets with funding and a side that a bankruptcy has reduced: crank those every 30 slots or more, not every slot, or the payer pays more than the cap
@@ -44,7 +44,8 @@ SERVICES_STOPPED=yes ./upgrade.sh cutover   # users see errors on vault calls be
 Then switch the services over:
 ```
 M=~/leanmig/svc/lean-devnet/stack-manifest.public.json; cp $M $M.pre-track
-python3 flip-manifest.py $M.pre-track plan.tsv b59cff0 b235c69 portfolio-v1 $M   # checks every id and old hash first
+SLOT=$(~/leanmig/tools/agave-4.4.2-dl/solana-release/bin/solana --config /dev/null program show 4DYXnrWiFhCf6Xj85yf94HHXZMc5TxEFbdvGJLLnrtfH -u devnet | awk '/Last Deployed In Slot/{print $5}')   # from here on the FeedRelay counts funding in Core's unit; the indexer needs it
+python3 flip-manifest.py $M.pre-track plan.tsv b59cff0 b235c69 portfolio-v1 $M $SLOT   # checks every id and old hash first
 ```
 Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview and leave `NEXT_PUBLIC_LEAN_EARN_RULES` unset, which closes Earn deposits (if the deployment manifest the app reads has a `coreRules` key, change it in the same step: the app stops when the two differ), start the services again, and watch keeper health for 15 minutes.
 
