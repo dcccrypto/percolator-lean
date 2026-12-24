@@ -82,7 +82,7 @@ def depPreInit (kind : UInt8) (input : Ptr) :
   SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) PErr.invalidStatus
   let nav ← depositNav kind mData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr receipt) progId) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen receipt) == InsRecOff.size) Err.invalidAccountData
+  SolanaM.require ((← AccountView.dataLen receipt) == InsRecOff.size) Err.invalidAccountData; SolanaM.require ((← AccountView.lamports receipt) != 0) Err.accountNotRentExempt
   let totSh ← loadU64 pData InsPoolOff.totalShares
   let (minted, newTotSh) ←
     if totSh == 0 then do
