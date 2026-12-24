@@ -125,7 +125,8 @@ fn stuck_mark_1_one_crank() {
     });
 }
 
-/// An outsider opens a tiny position against himself in an EMPTY market; the keeper cranks in every slot. The market can be ended only at the first frozen price.
+/// An outsider opens a tiny position against himself in an EMPTY market and the feed then rises; the keeper cranks in every slot. The market ends only where the
+/// position was opened at the first frozen price. A feed that FALLS through the floor afterwards is `stuck_mark_5`.
 #[test]
 fn stuck_mark_2_dust_in_an_empty_market() {
     run("stuck-mark-dust", file!(), Expect::Pass, NEEDS, |sc| {
@@ -145,47 +146,93 @@ fn stuck_mark_2_dust_in_an_empty_market() {
     });
 }
 
-/// maxStaleness 10. The keeper cranks every `every` slots, an outsider cranks ONCE, one slot before the keeper's first crank.
+/// maxStaleness 10. The keeper cranks every `every` slots, an outsider cranks ONCE, one slot before the keeper's first crank. `off`: how far the source
+/// stays above the current mark, in units (0 = at 4 times the first mark). Near the mark the relay's hold gate also stops the crank one slot after an update at prices with room to move.
 #[test]
 fn stuck_mark_3_keeper_gap() {
     run("stuck-mark-keeper-gap", file!(), Expect::Pass, NEEDS, |sc| {
-        for (relay, mark, every, ends) in [
-            (false, 1_000u64, 10u64, false), (false, 1_998, 10, false), (false, 3_000, 10, true), (false, 3_000, 9, false), (false, 4_000, 10, false),
-            (true, 1_000, 10, true), (true, 1_998, 10, true), (true, 3_000, 10, true), (true, 1_000, 9, false), (true, 1_998, 9, false), (true, 3_000, 9, false), (true, 4_000, 10, false),
+        for (relay, mark, every, off, ends) in [
+            (false, 1_000u64, 10u64, 0u64, false), (false, 1_998, 10, 0, false), (false, 3_000, 10, 0, true), (false, 3_000, 9, 0, false), (false, 4_000, 10, 0, false),
+            (true, 1_000, 10, 0, true), (true, 1_998, 10, 0, true), (true, 3_000, 10, 0, true), (true, 1_000, 9, 0, false), (true, 1_998, 9, 0, false), (true, 3_000, 9, 0, false), (true, 4_000, 10, 0, false),
+            (true, 4_000, 10, 1, true), (true, 4_000, 10, 2, true), (true, 4_000, 9, 1, false), (true, 100_000_000, 10, 30_000, true), (true, 100_000_000, 9, 30_000, false),
         ] {
             let mut k = market(sc, relay, mark, 10, 0);
-            let u = dust(sc, k.m, &format!("k{relay}{mark}{every}"));
+            let u = dust(sc, k.m, &format!("k{relay}{mark}{every}{off}"));
             let mut ended = false;
             for i in 1..=60u64 {
                 sc.w.warp(1);
                 ended = sc.w.start_wind_down(k.m, u).is_ok();
                 if ended { break }
-                if i % every == 0 || i == every - 1 { crank(sc, &mut k, 4 * mark); }
+                if i % every == 0 || i == every - 1 { let now = sc.w.mkt_u64(k.m, MKT_MARK_PRICE); crank(sc, &mut k, if off == 0 { 4 * mark } else { now + off }); }
             }
-            sc.expect_eq(&format!("relay {relay}, mark {mark}, keeper every {every} slots: an outsider can end the market"), ended, ends);
+            sc.expect_eq(&format!("relay {relay}, mark {mark}, keeper every {every} slots, source +{off}: an outsider can end the market"), ended, ends);
         }
     });
 }
 
-/// At the first frozen price with smoothing on, a feed that returns to the mark does not help: the refused crank also undoes the stored average.
+/// At the first frozen price with smoothing on, a feed that returns to the mark after a CRASH does not help: the refused crank also undoes the stored average.
+/// After a slow fall the stored average is at the mark and the cranks land again.
 #[test]
 fn stuck_mark_4_smoothing() {
     run("stuck-mark-smoothing", file!(), Expect::Pass, NEEDS, |sc| {
-        for (alpha, want) in [(0u64, 20u64), (10_000, 20), (5_000, 0), (100, 0)] {
+        for (alpha, low, want) in [(0u64, 1_000u64, 20u64), (10_000, 1_000, 20), (5_000, 1_000, 0), (100, 1_000, 0), (100, 1_998, 20), (1_000, 1_998, 20), (5_000, 1_998, 20), (9_000, 1_998, 20)] {
             let mut k = market(sc, false, 2_001, 200, alpha);
-            dust(sc, k.m, &format!("s{alpha}"));
+            dust(sc, k.m, &format!("s{alpha}-{low}"));
             for _ in 0..200 {
                 if sc.w.mkt_u64(k.m, MKT_MARK_PRICE) == 1_999 { break }
                 sc.w.warp(2);
-                crank(sc, &mut k, 1_000);
+                crank(sc, &mut k, low);
             }
-            sc.expect_eq(&format!("alpha {alpha}: the mark fell to the first frozen price"), sc.w.mkt_u64(k.m, MKT_MARK_PRICE), 1_999);
+            sc.expect_eq(&format!("alpha {alpha}, feed {low}: the mark fell to the first frozen price"), sc.w.mkt_u64(k.m, MKT_MARK_PRICE), 1_999);
             let mut landed = 0;
             for _ in 0..20 {
                 sc.w.warp(2);
                 landed += (crank(sc, &mut k, 1_999) == "confirmed") as u64;
             }
-            sc.expect_eq(&format!("alpha {alpha}: cranks that land in 40 slots with the feed back at 1,999"), landed, want);
+            sc.expect_eq(&format!("alpha {alpha}, feed {low}: cranks that land in 40 slots with the feed back at 1,999"), landed, want);
+        }
+    });
+}
+
+/// maxStaleness 300, a crank in every slot, the feed drops to 999. A tiny position opened while the market was empty at a WORKING price makes the mark walk down and stop
+/// at the first frozen price: the outsider starts the wind-down there. Without the position the empty market follows the feed and lives.
+#[test]
+fn stuck_mark_5_dust_before_the_fall() {
+    run("stuck-mark-dust-before-fall", file!(), Expect::Pass, NEEDS, |sc| {
+        for (relay, mark, with_dust, ends) in [
+            (false, 2_100u64, true, Some(503u64)), (false, 4_000, true, Some(4_302)), (false, 4_000, false, None),
+            (true, 2_100, true, Some(503)), (true, 4_000, true, Some(4_302)), (true, 4_000, false, None),
+        ] {
+            let mut k = market(sc, relay, mark, 300, 0);
+            let u = if with_dust { dust(sc, k.m, &format!("f{relay}{mark}")) } else { sc.w.user(&format!("f{relay}{mark}-none"), 1) };
+            let mut ended = None;
+            for i in 1..=4_400u64 {
+                sc.w.warp(1);
+                if sc.w.start_wind_down(k.m, u).is_ok() { ended = Some(i); break }
+                crank(sc, &mut k, 999);
+            }
+            sc.expect_eq(&format!("relay {relay}, empty at {mark}, dust {with_dust}, feed 999: slot in which the wind-down starts"), ended, ends);
+            sc.expect_eq("the mark", sc.w.mkt_u64(k.m, MKT_MARK_PRICE), if with_dust { 1_999 } else { 999 });
+        }
+    });
+}
+
+/// A quiet market: open positions, mark and source both at the first frozen price. The mark has nowhere to go, so the crank confirms it and nobody can end the market.
+#[test]
+fn stuck_mark_6_quiet_at_the_first_frozen_price() {
+    run("stuck-mark-quiet", file!(), Expect::Pass, NEEDS, |sc| {
+        for relay in [false, true] {
+            let mut k = market(sc, relay, 1_999, 60, 0);
+            let u = dust(sc, k.m, &format!("q{relay}"));
+            let (mut confirmed, mut ended) = (0, false);
+            for _ in 0..300 {
+                sc.w.warp(1);
+                ended |= sc.w.start_wind_down(k.m, u).is_ok();
+                let got = crank(sc, &mut k, 1_999);
+                sc.expect(&format!("relay {relay}: never refused"), got != "refused", got.clone());
+                confirmed += (got == "confirmed") as u64;
+            }
+            sc.expect(&format!("relay {relay}: confirmed, never stale"), confirmed >= 5 && !ended, format!("{confirmed} confirmed in 300 slots, ended {ended}"));
         }
     });
 }
