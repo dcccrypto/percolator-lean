@@ -45,7 +45,7 @@ Add the `vault` it prints as a new line to `vaults.txt`: the script then treats 
 
 Tell the follow job what devnet runs now:
 ```
-mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-v10/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
+mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-v11/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
 ```
 
 ## Stop and go back
