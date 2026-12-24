@@ -52,7 +52,7 @@ function round(id: string, before: Path) {
   const j = x.send(BT.depositJunior(x.e, { owner: x.creator.publicKey, sourceToken: x.ctok, amount: 100n * U, imReceiptSigner: true }), [x.creator, x.im]); check(`${id}.junior-lands`, j.ok, `DepositJunior $100: ${j.code}`);
   const alice = Keypair.generate(), rec = Keypair.generate(); x.lamports(alice.publicKey, 1_000_000_000); const atok = x.token(alice.publicKey, 50n * U);
   const s = x.send([x.createIx(rec.publicKey, x.bt, BT.BT_REC_SIZE), BT.depositSenior(x.e, { receipt: rec.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: atok, amount: 50n * U, minShares: 0n, minJunior: 0n })], [rec, alice]); check(`${id}.senior-lands`, s.ok, `DepositSenior $50: ${s.code}`);
-  const c0 = x.books; check(`${id}.claim-is-the-junior-value`, c0.jclaim === c0.jv, `jclaim ${usd(c0.jclaim)}, jv ${usd(c0.jv)}`);
+  seen(x, `${id}.funded`); const c0 = x.books; check(`${id}.claim-is-the-junior-value`, c0.jclaim === c0.jv, `jclaim ${usd(c0.jclaim)}, jv ${usd(c0.jv)}`);
   x.donate(24, x.l.market.publicKey, 30n * U); x.must(x.sync()); const c1 = x.books;
   // the exit: request (its cap is the claim of now), wait, complete
   x.must(BT.requestExit(x.e, { receipt: rec.publicKey, owner: alice.publicKey, shares: BT.parseTrReceipt(x.data(rec.publicKey)).shares }), [alice]); x.wait(81);
@@ -61,7 +61,14 @@ function round(id: string, before: Path) {
   console.log(`${id}: jclaim ${usd(c0.jclaim)} with jv ${usd(c0.jv)}; of the $30, seniors ${usd(r.gain)}, junior ${usd(r.junior)}; Alice put in $50 and her exit paid ${usd(r.paid)}; DepositSenior ${s.cu} CU`); return r;
 }
 
-const synced = (x: TrancheWorld, id: string, ixs: TransactionInstruction[], signers: Keypair[]) => { const s = x.send(ixs, signers); check(`${id}.sync-lands`, s.ok, `the transaction with Sync: ${s.code} (${s.bytes} bytes)`); return s; };
+/** the client's view of the same accounts (`readTranche`), to be compared with what the program's `Sync` booked. The accounts are copied now, the view is read at the end */
+const views: { id: string; jv: bigint; conn: any; cfg: PublicKey; prog: PublicKey }[] = [];
+const seen = (x: TrancheWorld, id: string) => {
+  const c = x.books, at = new Map([x.cfg.publicKey, c.pool, c.market, c.imReceipt, c.dex].map((k) => { const a = x.get(k); return [k.toBase58(), a && { data: Buffer.from(a.data), owner: a.owner }] as const; })), slot = Number(x.slot);
+  const get = (k: PublicKey) => at.get(k.toBase58()) ?? null;
+  views.push({ id, jv: c.jv, cfg: x.cfg.publicKey, prog: x.bt, conn: { getAccountInfo: async (k: PublicKey) => get(k), getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map(get), getSlot: async () => slot } });
+};
+const synced = (x: TrancheWorld, id: string, ixs: TransactionInstruction[], signers: Keypair[]) => { const s = x.send(ixs, signers); check(`${id}.sync-lands`, s.ok, `the transaction with Sync: ${s.code} (${s.bytes} bytes)`); seen(x, id); return s; };
 
 /** 1: the creator's own deposit in the InsuranceModule, in the receipt that the tranche names */
 const ownDeposit: Path = (x, id) => {
@@ -96,5 +103,11 @@ const cases: [string, Path][] = [["short-account", shortAccount], ["own-deposit"
   ["other-program-that-names-the-tranche", otherProgram((b, x) => { x.l.pool.toBuffer().copy(b, 16); x.pda.toBuffer().copy(b, 48); })]];
 for (const [id, p] of cases) { const r = round(id, p); check(`${id}.seniors-lose-nothing`, control.gain - r.gain <= 1000n && control.paid - r.paid <= 1000n, `gain ${usd(r.gain)}, exit ${usd(r.paid)}; control ${usd(control.gain)}, ${usd(control.paid)}`); }
 
+(async () => { for (const v of views) {
+  let t; try { t = await BT.readTranche(v.conn, v.cfg, v.prog); } catch (e) { check(`${v.id}.client-shows-what-the-program-booked`, false, `readTranche: ${(e as Error).message}`); continue; }
+  const L = BT.settledOf(t.cfg, t.V);
+  check(`${v.id}.client-shows-what-the-program-booked`, t.inSync && L.jv === v.jv && t.juniorKept === v.jv, `the client settles the junior to ${usd(L.jv)} and shows ${usd(t.juniorKept)}; the program booked ${usd(v.jv)}`);
+}
 console.log(`programs: ${Object.entries(new TrancheWorld().hashes).map(([n, h]) => `${n} ${h.slice(0, 8)}`).join(", ")}`);
 finish("btranche-receipt");
+})().catch((e) => { console.log(`FAIL btranche-receipt.fatal: ${e?.message ?? e}`); process.exit(1); });

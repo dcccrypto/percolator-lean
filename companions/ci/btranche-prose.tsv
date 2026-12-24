@@ -598,9 +598,12 @@ client/btranche.ts	str	PLAIN	completeExit: not sent, the payout would be 0. On t
 client/btranche.ts	cmt	PLAIN	`juniorWithdraw` on a state already read. Throws when the payout on that state is 0.
 client/btranche.ts	str	PLAIN	juniorWithdraw: not sent, the payout would be 0. On the chain state just read a withdrawal of ${a.amount} atoms pays 0 after the payout rounding, and the program refuses that (1077). Ask for a larger amount, or keep the junior in the tranche.
 client/btranche.ts	cmt	PLAIN	the pool's live Core market, or null: owned by the pool's Core, a Market, the pool's marketId (the test of `liveNav`, `marketGate` and the InsuranceModule)
+client/btranche.ts	cmt	PLAIN	the InsuranceModule receipt at the tranche's receipt key, or null when it is not the tranche's own: the test of the program's `ownReceipt`. Until the first
+client/btranche.ts	cmt	PLAIN	deposit the creator holds that key and can put a receipt of their own, or any account, there; the program counts none of it
 client/btranche.ts	cmt	PLAIN	Read the payout state in one RPC call (so from one slot), and `receipt` with it. Throws when an account is missing or is not the cfg's own.
 client/btranche.ts	str	PLAIN	confirmed
 client/btranche.ts	str	PLAIN	payout check: the tranche cfg, its pool or its InsuranceModule receipt is missing
+client/btranche.ts	str	PLAIN	payout check: the tranche cfg is not an account of the tranche program
 client/btranche.ts	str	PLAIN	payout check: the pool, market or InsuranceModule receipt is not the one in the tranche cfg
 client/btranche.ts	str	PLAIN	payout check: the staker receipt is missing
 client/btranche.ts	str	PLAIN	payout check: the receipt is for another tranche
@@ -609,9 +612,11 @@ client/btranche.ts	cmt	PLAIN	LIMITS: it speaks for the state read here. A change
 client/btranche.ts	cmt	PLAIN	transaction) can still make the payout 0, because the program has no minimum payout; so build it right before sending. Another client may not check.
 client/btranche.ts	cmt	PLAIN	Ticket slots, freezes and the other refusals are left to the program: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
 client/btranche.ts	cmt	PLAIN	Op 7 JuniorWithdraw for apps: the same check as `completeExit`, with the same limits.
-client/btranche.ts	cmt	PLAIN	read-only view: cfg + the live NAV from IM + Core, and whether the books are in sync with it
+client/btranche.ts	cmt	PLAIN	read-only view: cfg + the live NAV from IM + Core, and whether the books are in sync with it. With `prog` it throws when the cfg is not an account of
+client/btranche.ts	cmt	PLAIN	that program; without it, compare `program` in the result yourself (`verifyTranche` checks it too)
 client/btranche.ts	str	PLAIN	confirmed
 client/btranche.ts	str	PLAIN	tranche cfg missing
+client/btranche.ts	str	PLAIN	tranche cfg: not an account of the tranche program
 client/btranche.ts	str	PLAIN	confirmed
 client/btranche.ts	cmt	PLAIN	the dex's allowFreeze byte, and the quote mint's decimals as Core stored them
 client/btranche.ts	cmt	PLAIN	not a Core dex: both stay unknown
@@ -620,6 +625,7 @@ client/btranche.ts	cmt	PLAIN	shares in the pool that are neither the tranche's n
 client/btranche.ts	cmt	CL-foreign	junior that stays (only jv is; theorem foreign_stakers_never_hurt: they can only add buffer while they stay) [CL-foreign].
 client/btranche.ts	str	PLAIN	confirmed
 client/btranche.ts	cmt	PLAIN	a closed market: V is 0, as the program reads it
+client/btranche.ts	cmt	PLAIN	a market made again on another dex with the old number still counts for the books; the InsuranceModule refuses the pool's instructions there (127)
 client/btranche.ts	cmt	PLAIN	An amount in quote-token units, scaled by the quote mint's own decimals (exact bigint arithmetic); with no decimals read, raw atoms.
 client/btranche.ts	str	PLAIN	${n} atoms
 client/btranche.ts	str	PLAIN	${w}
@@ -739,7 +745,7 @@ client/btranche.ts	str	PLAIN	buffer pool missing
 client/btranche.ts	str	PLAIN	pool marketId ${pool.marketId} != market ${m.marketId}
 client/btranche.ts	str	PLAIN	pool / market unreadable
 client/btranche.ts	code	PLAIN	import "@solana/web3.js" sha256:55f17dde88731f9f76c8a741a339ba41998dc0c0c5aed8e71cbbaa600625131a
-client/btranche.ts	code	PLAIN	import "../core2/index.js" sha256:70b1a5a6bf56d1e69af9d7ff63c22b8161f35642a71ca6eb93555be4f51111ad
+client/btranche.ts	code	PLAIN	import "../core2/index.js" sha256:284a35d25628dda23cda25e66ab7c3e8a6a80094510938c777d5bdc0bc0de28f
 client/btranche.ts	code	PLAIN	const w sha256:209bbb4a89a073bb05e98f4723a20d5c5a4fa5ae7141a8211a4bfd3ba7dd808d
 client/btranche.ts	code	PLAIN	const r sha256:5c09ff306b06c9b83d92bcbe00771d5e056a9d2fb232f34ffd60d71b9edfcbcd
 client/btranche.ts	code	PLAIN	const BT_CFG_SIZE sha256:3a026e14b5fbbe373091eb55c959aa38258b116c6f40d171fd5a2572e5ce195e
@@ -820,10 +826,11 @@ client/btranche.ts	code	PLAIN	const juniorPayout sha256:46a3d043a3cca728c629619b
 client/btranche.ts	code	PLAIN	function completeExitOn sha256:d487a74197239588fbd722700ffedd957d28934ab9ee19487009b3b4d72d79ec
 client/btranche.ts	code	PLAIN	function juniorWithdrawOn sha256:441089604e5085366b6ba01e1ef19a0542e90bda529576c5133133aff8ca6395
 client/btranche.ts	code	PLAIN	function liveMarketOf sha256:ca1cd1cf8fe0ae4e5c58b299b1da2257e3362b1597450c0c77cfd4045dda06f8
-client/btranche.ts	code	PLAIN	function readPayoutState sha256:2e49ba1a92ae615d343571bfe4c8e77e25e60801d5cb5539ee8da3135ac6310e
+client/btranche.ts	code	PLAIN	function ownReceiptOf sha256:419650f76fe59eec1df8abf59796ec4d839f285b471ba02d78996b71b313b77c
+client/btranche.ts	code	PLAIN	function readPayoutState sha256:9e55b94fba8b78bb9240f99710ce2da22be06d06c58e44626c11f6f3fc9f1e82
 client/btranche.ts	code	PLAIN	function completeExit sha256:877df1ba5b7795f52a0bf5fde2e3653323e926ba473eaa8f3a7e0e9dbd4a6a84
 client/btranche.ts	code	PLAIN	function juniorWithdraw sha256:3fab6fd42720d14d03106790101a6ba3bcb36f922cc74099f14778168f3b6d6c
-client/btranche.ts	code	PLAIN	function readTranche sha256:3c869452993172f88a0097dbcffea8c2f0ecabe8101847af540c6ec5c084b93f
+client/btranche.ts	code	PLAIN	function readTranche sha256:5255f26d29f819893dc7bf91f46d2eb7822818c042e24c762f2662dd5bde803c
 client/btranche.ts	code	PLAIN	function fmtUnits sha256:6f7411e3b793bb88575459c83980d78782b089bf90e35d6e9bda5b2e885c9da0
 client/btranche.ts	code	PLAIN	function trancheDisclosure sha256:7374d6390c49d8234afa5ed7516cb44fd493f424badd22e8098750fa4f528dbd
 client/btranche.ts	code	PLAIN	interface StakerQuote sha256:2b38f7ea637fd89b6c247d59d16d6ff0984417fb38dfc30e6cfac843fb44bf3e
@@ -831,7 +838,7 @@ client/btranche.ts	code	PLAIN	const settledOf sha256:73c43f1f796bd8cb33bfe889f7e
 client/btranche.ts	code	PLAIN	const juniorNow sha256:47868e3e2c994b9cd30bdc48c0ab842edaa0dec8c15b69079f473794a51b679e
 client/btranche.ts	code	PLAIN	function booksOf sha256:0eaa1561a949b1d956940d4d14d52bf8bf4d51a425aaa36ed62863e72f06889e
 client/btranche.ts	code	PLAIN	function stakerQuoteOf sha256:f64c7bcd762cdd516208ddfc7ef4dbf657bc9e94510b340cdb3eef0e13b50041
-client/btranche.ts	code	PLAIN	function quoteStakerDeposit sha256:2cb9c49c4623828453b97a8e808b9114c334e8e56c492e9590e4ac89f054c866
+client/btranche.ts	code	PLAIN	function quoteStakerDeposit sha256:25a9f4f7221790eca5906e8865ca4f97d9162b5f67e6733c9328b785d64a4ecf
 client/btranche.ts	code	PLAIN	function mintLines sha256:b6f3def57f86706a98e177cbb6c42081f0e2eaea3113d6ee7991710973097b89
 client/btranche.ts	code	PLAIN	function stakerDeposit sha256:19117ab6e2a9e9346f8f5137819b9ce167738d5650580e1f4a6f1c6570fa01c5
 client/btranche.ts	code	PLAIN	function verifyTranche sha256:25a73f532a5ced1835c6b52b8e9fa2d24913a1091f8ce03c5736a484813afd21

@@ -7,8 +7,8 @@
 import fs from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { run, pins, depositSenior as modelDeposit, completeExit as modelExit, exitIm, settleTo, nav, sentencesOf, limitsOf, settlingOps, finding1, HIST, PROPS, WRONG } from "./btranche-sentence-model.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BT_CFG_SIZE, readTranche, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
-import { INS_POOL_SIZE, MAGIC, MODULE_INS_RECEIPT_SIZE } from "../core2/index.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, juniorNow, settledOf, seniorMint, trancheDisclosure, exitPayout, completeExit, completeExitOn, completeExitUnsafe, juniorWithdraw, juniorWithdrawOn, juniorWithdrawUnsafe, BERR, BT_VERSION, BT_CFG_SIZE, readTranche, deriveTranchePda, STATUS_RESOLVED, BIX, type TrEnv, type PayoutState, type PoolState } from "../client/btranche.js";
+import { INS_POOL_SIZE, MAGIC, MARKET_SIZE, MktOff, MODULE_INS_RECEIPT_SIZE } from "../core2/index.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -348,7 +348,37 @@ async function u10c() {
   check("u10c.nothing-of-the-junior-leaves-a-closed-market", t.gate === GATE.final && t.V === 0n && t.juniorWithdrawable === 0n && t.juniorKept === 0n, `books 60/40, no market account: withdrawable ${t.juniorWithdrawable}, kept ${t.juniorKept} (want 0, 0)`);
 }
 
-u43().then(u10c).then(() => {
+// what stands at the tranche's receipt key counts only when it is the tranche's own InsuranceModule receipt (the program's `ownReceipt`); a cfg counts only
+// under its own program; and a market made again on another dex pays nothing out
+async function u10d() {
+  const cfgAt = k(), pool = k(), recAt = k(), im = k(), core = k(), dex = k(), market = k(), pda = deriveTranchePda(env.prog, cfgAt)[0], amount = 400n * 10n ** 6n;
+  const c = Buffer.alloc(BT_CFG_SIZE), p = Buffer.alloc(INS_POOL_SIZE), m = Buffer.alloc(MARKET_SIZE);
+  c.writeUInt32LE(0x46435442, 0); c[5] = BT_VERSION; [core, im, pool, market, dex, k(), k(), k(), k(), k(), recAt].forEach((x, i) => x.toBuffer().copy(c, 8 + 32 * i));
+  for (const [o, v] of [[368, 2000n], [376, D], [456, W]] as const) c.writeBigUInt64LE(v, o);   // empty books, as before the first deposit
+  p.writeUInt32LE(MAGIC.INS_POOL, 0); p.writeBigUInt64LE(1_010_000_000n, 16); core.toBuffer().copy(p, 24); dex.toBuffer().copy(p, 56); p.writeBigUInt64LE(7n, 160);
+  m.writeUInt32LE(MAGIC.MARKET, 0); m.writeBigUInt64LE(7n, MktOff.marketId); dex.toBuffer().copy(m, MktOff.dex); m.writeBigUInt64LE(1_010_000_000n, MktOff.buffer);
+  const receipt = (o: { pool?: PublicKey; owner?: PublicKey; size?: number; marker?: number } = {}) => { const r = Buffer.alloc(MODULE_INS_RECEIPT_SIZE); r.writeUInt32LE(o.marker ?? MAGIC.INS_RECEIPT, 0); r.writeBigUInt64LE(1_000_000_000n, 8); (o.pool ?? pool).toBuffer().copy(r, 16); (o.owner ?? pda).toBuffer().copy(r, 48); return r.subarray(0, o.size ?? r.length); };
+  const read = async (r: Buffer, owner: PublicKey, cfgOwner = env.prog) => {
+    const at = (x: PublicKey) => (x.equals(cfgAt) ? { data: c, owner: cfgOwner } : x.equals(pool) ? { data: p, owner: im } : x.equals(recAt) ? { data: r, owner } : x.equals(market) ? { data: m, owner: core } : null);
+    return readTranche({ getAccountInfo: async (x: PublicKey) => at(x), getMultipleAccountsInfo: async (xs: PublicKey[]) => xs.map(at), getSlot: async () => 1_000 } as any, cfgAt, env.prog); };
+  const builds = (q: ReturnType<typeof stakerQuoteOf>) => { try { stakerDeposit({ ...env, cfg: cfgAt }, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount }); return true; } catch { return false; } };
+  const own = await read(receipt(), im), ownBuilds = builds(stakerQuoteOf(cfgAt, own, []));
+  check("u10d.the-tranches-own-receipt-counts", own.V === 1_000_000_000n && own.poolState.imShares === 1_000_000_000n && own.foreignShares === 9_999_000n && ownBuilds, `value ${own.V}, shares ${own.poolState.imShares}, shares of others ${own.foreignShares}, a deposit of 400 is ${ownBuilds ? "built" : "refused"}`);
+  const bad: string[] = [];
+  const cases: [string, Buffer, PublicKey][] = [["the creator's own receipt", receipt({ owner: k() }), im], ["a receipt of another pool", receipt({ pool: k() }), im], ["an account of another program", receipt(), k()], ["a short account", receipt({ size: 127 }), im], ["another marker", receipt({ marker: 1 }), im], ["an empty account", Buffer.alloc(0), im]];
+  for (const [what, r, owner] of cases) try {
+    const t = await read(r, owner), q = stakerQuoteOf(cfgAt, t, []), built = builds(q);
+    if (t.V !== 0n || t.poolState.imShares !== 0n || t.juniorKept !== 0n || t.juniorWithdrawable !== 0n || q.books.L.jv !== 0n || t.foreignShares !== 1_009_999_000n || built) bad.push(`${what}: value ${t.V}, junior ${q.books.L.jv}, deposit ${built ? "built" : "refused"}`);
+  } catch (x) { bad.push(`${what}: ${(x as Error).message}`); }
+  check("u10d.nothing-else-at-that-key-counts", bad.length === 0, `${cases.length} other accounts at the receipt key: value 0, no junior shown, no deposit built${bad.length ? "; WRONG: " + bad.join(" | ") : ""}`);
+  let why = ""; try { await read(receipt(), im, k()); } catch (x) { why = String((x as Error).message); }
+  check("u10d.a-cfg-of-another-program-is-refused", why.includes("not an account of the tranche program"), why || "it was read");
+  for (const [o, v] of [[416, 1_000_000_000n], [464, 1_000_000_000n]] as const) c.writeBigUInt64LE(v, o);   // the junior is in, no senior
+  m[MktOff.status] = STATUS_RESOLVED; const same = await read(receipt(), im); k().toBuffer().copy(m, MktOff.dex); const other = await read(receipt(), im);
+  check("u10d.a-market-on-another-dex-pays-nothing-out", same.juniorWithdrawable === 1_000_000_000n && other.V === 1_000_000_000n && other.juniorWithdrawable === 0n, `withdrawable ${same.juniorWithdrawable} on the pool's dex, ${other.juniorWithdrawable} on another; the books' value stays ${other.V}`);
+}
+
+u43().then(u10c).then(u10d).then(() => {
   const failed = rows.filter((x) => !x.ok).length;
   console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
   process.exit(failed ? 1 : 0);
