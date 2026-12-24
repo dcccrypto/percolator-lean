@@ -4,6 +4,8 @@
     Spec: docs/feed-relay-spec.md.
     Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
     7 `SetPush`: the registrar names the PushFeed program and the pusher set whose feeds new relays may read (source type 4, mode 1 only).
+    8 `FastCrank`: `Crank` with a newer price that two pushers signed in this transaction, within a band round the Pyth price. 9 `SetFast`: the registrar opens or
+    shuts that for a source (docs/fast-lane.md).
     Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's adapter. Mode 1: this program is the market's `oracleAuth` (`Crank`).
     Theorems: spec §Theorems; named rows: spec §Named-row facts.
 -/
@@ -12,6 +14,7 @@ import Percolator.Layout
 import Companions.CoreCompat
 import Companions.OldOracle
 import Companions.PushFeed
+import Companions.FastLane
 
 namespace Companions.FeedRelay
 
@@ -55,6 +58,11 @@ namespace RErr
   def notPinnable    : UInt64 := 981 -- fix round 4: a Chainlink / Switchboard source (launcher v8: only a Pyth push feed can be pinned)
   def userTerms      : UInt64 := 982 -- source type 4 without the user-market terms (`userTermsU`), or a Pyth market that has their marker
   def oiCap          : UInt64 := 983 -- the market's maxOi at the feed's price is over the feed's capUsd
+  def older          : UInt64 := 984 -- Crank: this Pyth price is older than the last fast price
+  def fastOff        : UInt64 := 985 -- the source has no fast lane; SetFast: not a set of our PushFeed program that wants two of its keys
+  def fastSigner     : UInt64 := 986 -- FastCrank: not the source's set, or not two different live keys of it that signed
+  def fastSplit      : UInt64 := 987 -- FastCrank: the two prices are not prices, or too far apart
+  def fastTime       : UInt64 := 988 -- FastCrank: not newer than the last one, older than the Pyth price, from the future, or landed too late
 end RErr
 
 def MAGIC_FRRT : UInt32 := 0x54525246
@@ -64,6 +72,8 @@ def EVT_ROOT     : UInt64 := 124
 def EVT_REGISTER : UInt64 := 125
 def EVT_RETIRE   : UInt64 := 126
 def EVT_SETPUSH  : UInt64 := 128
+def EVT_FAST     : UInt64 := 129
+def EVT_SETFAST  : UInt64 := 130
 
 /-! ### Source type 4: a feed of our PushFeed program, for tokens without a Pyth feed ("user markets") -/
 def SRC_PUSH : UInt8 := 4
@@ -124,6 +134,8 @@ namespace EntOff
   def ctl2        : UInt64 := 128 -- [u8;32] (Chainlink writer / Switchboard feed_hash; zero for Pyth)
   def feedType    : UInt64 := 160 -- u8 (OracleAdapter enum: 1 Pyth V2, 2 Chainlink, 3 Switchboard)
   def status      : UInt64 := 161 -- u8 (1 = live, 2 = retired; retired is final)
+  def fastSet     : UInt64 := 96  -- Pubkey (Pyth: the pusher set of the fast lane, `SetFast`; the bytes of `ctl1`, which a Pyth entry does not use)
+  def fastBand    : UInt64 := 128 -- u64 (Pyth: the band of the fast lane in bps, 0 = shut; the bytes of `ctl2`)
   def shard       : UInt64 := 162 -- u16 (Pyth push-oracle shard)
   def regSlot     : UInt64 := 168 -- u64
 end EntOff
@@ -144,6 +156,10 @@ namespace CfgOff
   def halt          : UInt64 := 7   -- u8 (written by SetHalt)
   def percProg      : UInt64 := 8   -- Pubkey (info; mode 1: checked on every Crank)
   def feed          : UInt64 := 40  -- Pubkey (mode 0: the FEED this program owns and writes)
+  def fastMs        : UInt64 := 40  -- u64 (mode 1: when the last fast price was seen, unix ms; 0 = none yet. These bytes are mode 0's `feed`)
+  def fastPx        : UInt64 := 48  -- u64 (mode 1: that price, held within the band)
+  def fastSlot      : UInt64 := 56  -- u64 (mode 1: the slot in which it landed)
+  def fastSeen      : UInt64 := 64  -- u64 (mode 1: the slot that its signers had seen before they read it: an order of an earlier slot was made before this price)
   def sourceAccount : UInt64 := 72
   def sourceOwner   : UInt64 := 104
   def sourceFeedId  : UInt64 := 136 -- [u8;32] (Pyth feed id; PushFeed: the pusher set)
@@ -2342,6 +2358,107 @@ decreasing_by
   if srcType == SRC_PUSH then checkUserMarket mData fd lim
   else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms
 
+-- `FastCrank` data (40 B): the places of the two signers in the set, the slot that they saw, the moment of the older of their prices, their prices.
+namespace FastIx
+  def size   : UInt64 := 40
+  def idxA   : UInt64 := 1
+  def idxB   : UInt64 := 2
+  def slot   : UInt64 := 8
+  def timeMs : UInt64 := 16
+  def priceA : UInt64 := 24
+  def priceB : UInt64 := 32
+end FastIx
+
+theorem fast_layout_valid :
+    CfgOff.fastMs = CfgOff.feed ∧ CfgOff.fastSeen + 8 = CfgOff.feed + 32 ∧ CfgOff.feed + 32 = CfgOff.sourceAccount ∧
+    EntOff.fastSet = EntOff.ctl1 ∧ EntOff.fastBand = EntOff.ctl2 ∧ EntOff.fastBand + 8 ≤ EntOff.feedType ∧ FastIx.priceB + 8 = FastIx.size := by decide
+
+/-- `signer` signed and is live key `ki` of the set at `sd`. -/
+@[noinline] def fastSigner (sd : Ptr) (signer : AccountView) (ki curSlot : UInt64) : SolanaM Unit := do
+  SolanaM.require (ki < PushFeed.KEYS_MAX) RErr.fastSigner
+  let e := PushFeed.keyEnt sd ki
+  SolanaM.require ((← loadU8 e PushFeed.KeyOff.live) == 1) RErr.fastSigner
+  SolanaM.require ((← loadU64 e PushFeed.KeyOff.activeFrom) <= curSlot) RErr.fastSigner
+  requireKeyEq (AccountView.keyPtr signer) (e + PushFeed.KeyOff.key) RErr.fastSigner
+  SolanaM.require (← AccountView.isSigner signer) Err.missingRequiredSignature
+
+/-- The accounts after `root`: the source's pusher set (a PushFeed source: the set of its feed), and two different keys of it that signed this transaction. -/
+@[noinline] def fastSigners (cData : Ptr) (root : AccountView) (ixp : Ptr) (curSlot : UInt64) : SolanaM Unit := do
+  let set ← AccountView.nextCursor root
+  let a   ← AccountView.nextCursor set
+  let b   ← AccountView.nextCursor a
+  requireNonDup set; requireNonDup a; requireNonDup b
+  let g := AccountView.dataPtr root
+  let e := g + RootOff.entries + (← loadU8 cData CfgOff.rootIdx).toUInt64 * EntOff.size
+  if (← loadU8 cData CfgOff.sourceType) == SRC_PUSH then
+    requireKeyEq (AccountView.keyPtr set) (cData + CfgOff.sourceFeedId) RErr.fastSigner
+    requireKeyEq (AccountView.ownerPtr set) (cData + CfgOff.sourceOwner) RErr.fastSigner
+  else
+    SolanaM.require ((← loadU64 e EntOff.fastBand) != 0) RErr.fastOff
+    requireKeyEq (AccountView.keyPtr set) (e + EntOff.fastSet) RErr.fastSigner
+    requireKeyEq (AccountView.ownerPtr set) (g + RootOff.pushProg) RErr.fastSigner
+  SolanaM.require ((← AccountView.dataLen set) == PushFeed.SetOff.size) RErr.fastSigner
+  let sd := AccountView.dataPtr set
+  SolanaM.require ((← loadU64 sd (PushFeed.SetOff.params + PushFeed.ParOff.k)) == 2) RErr.fastSigner
+  let ia ← loadU8 ixp FastIx.idxA
+  let ib ← loadU8 ixp FastIx.idxB
+  SolanaM.require (ia != ib) RErr.fastSigner
+  fastSigner sd a ia.toUInt64 curSlot
+  fastSigner sd b ib.toUInt64 curSlot
+
+/-- When the source's own price was published (Pyth: unix seconds). A PushFeed feed has no such moment. -/
+@[noinline] def sourceTime (source : Ptr) (srcType : UInt8) : SolanaM UInt64 := do
+  if srcType == OracleAdapter.FEED_PYTH_V2 then loadU64 source OracleAdapter.PythOff.publishTime else return 0
+
+/-- The pair is newer than every price this relay used, and it landed soon. -/
+@[noinline] def fastTimes (cData ixp : Ptr) (pub curSlot curTs : UInt64) : SolanaM Unit := do
+  let ms ← loadU64 ixp FastIx.timeMs
+  let last ← loadU64 cData CfgOff.fastMs
+  let slot ← loadU64 ixp FastIx.slot
+  -- `FastLane.timeOkU`, one comparison at a time (the certifier does not follow a longer condition)
+  SolanaM.require (ms > last) RErr.fastTime
+  SolanaM.require (ms / 1000 >= pub) RErr.fastTime
+  SolanaM.require (ms / 1000 <= curTs + FastLane.FUTURE_SECS) RErr.fastTime
+  SolanaM.require (slot <= curSlot) RErr.fastTime
+  SolanaM.require (curSlot - slot <= FastLane.SLOTS_MAX) RErr.fastTime
+
+/-- The price of the pair, held within the source's band round the Pyth price `p`. The relay keeps it with its time and slot, and as the smoothed price of this slot:
+    so `smoothSource` returns it unchanged, and goes on from it if a plain `Crank` comes next.
+    With a PushFeed source the mark goes on following the limited price `p`; the pair's price is only kept, unlimited, for whoever fills an order at it. -/
+@[noinline] def fastPrice (cData root ixp : Ptr) (p curSlot : UInt64) : SolanaM UInt64 := do
+  let a ← loadU64 ixp FastIx.priceA
+  let b ← loadU64 ixp FastIx.priceB
+  let lo := if a < b then a else b
+  let hi := if a < b then b else a
+  -- `FastLane.agreeU`, one comparison at a time
+  SolanaM.require (lo > 0) RErr.fastSplit
+  SolanaM.require (hi <= MAX_PRICE) RErr.fastSplit
+  SolanaM.require ((hi - lo) * BPS_DEN <= lo * FastLane.AGREE_BPS) RErr.fastSplit
+  let band ← loadU64 (root + RootOff.entries + (← loadU8 cData CfgOff.rootIdx).toUInt64 * EntOff.size) EntOff.fastBand
+  -- `FastLane.fastTargetU`, written out (the certifier does not join the exits of its nested form)
+  let mid := lo + (hi - lo) / 2
+  let d := p * band / BPS_DEN
+  let up := if mid > p + d then p + d else mid
+  let held := if up < p - d then p - d else up
+  let user := (← loadU8 cData CfgOff.sourceType) == SRC_PUSH
+  let t := if user then mid else held
+  SolanaM.require (t != 0) RErr.fastSplit
+  storeU64 cData CfgOff.fastMs (← loadU64 ixp FastIx.timeMs)
+  storeU64 cData CfgOff.fastPx t
+  storeU64 cData CfgOff.fastSlot curSlot
+  storeU64 cData CfgOff.fastSeen (← loadU64 ixp FastIx.slot)
+  storeU64 cData CfgOff.ewmaPrice t
+  storeU32 cData CfgOff.ewmaTag (curSlot + 1).toUInt32
+  log64 EVT_FAST a b p t
+  return if user then p else t
+
+/-- `Crank`: a Pyth price that is older than the last fast one is refused, so nobody can pull the mark back to it. -/
+@[noinline] def requirePythNewer (cData source : Ptr) (srcType : UInt8) : SolanaM Unit := do
+  if srcType == OracleAdapter.FEED_PYTH_V2 then
+    let pub ← loadU64 source OracleAdapter.PythOff.publishTime
+    let ms ← loadU64 cData CfgOff.fastMs
+    SolanaM.require (FastLane.secCeilU ms <= pub) RErr.older
+
 /-- Op 0 (`InitRelay`). Accounts (6):
     `0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
     feed account), `3. guardian`,
@@ -2594,8 +2711,10 @@ def lossyPay (sent extra oiR rR : UInt64) : Bool := (extra + (if rR > oiR then F
       if aF >= cF then return (aDir, aW - cW, aF - cF) else return (aDir, aW - cW - 1, aF + FUND_DEN - cF)
 def payerExtra (oi raw sent : UInt64) : SolanaM UInt64 := do if sent == 0 || raw <= oi || oi == 0 then return 0 else let m ← mulDiv64Ceil oi sent raw; mulDiv64Ceil (m * raw - sent * oi) FUND_DEN oi  -- `payerExtra`: see the spec
 def handleCrank (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 6) Err.notEnoughAccountKeys
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 6 && ix.len >= 1) Err.notEnoughAccountKeys
+  -- op 3 `Crank` or op 8 `FastCrank`
+  let op ← loadU8 ix.ptr 0
   let mkt      ← AccountView.nextCursor cfg
   let source   ← AccountView.nextCursor mkt
   let relayPda ← AccountView.nextCursor source
@@ -2638,7 +2757,17 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
       SolanaM.require (p > 0) RErr.badSource
       SolanaM.require (c <= (← mulDiv64 p (← loadU64 cData CfgOff.maxConfBps) BPS_DEN)) RErr.wideConf
       pure p
-  let target ← smoothSource cData rawP curSlot
+  let srcP ← if op == 8 then do
+      SolanaM.require (n >= 9) Err.notEnoughAccountKeys
+      SolanaM.require (ix.len >= FastIx.size) Err.notEnoughAccountKeys
+      fastSigners cData root ix.ptr curSlot
+      let pub ← sourceTime (AccountView.dataPtr source) srcType
+      fastTimes cData ix.ptr pub curSlot curTs
+      fastPrice cData (AccountView.dataPtr root) ix.ptr rawP curSlot
+    else do
+      requirePythNewer cData (AccountView.dataPtr source) srcType
+      pure rawP
+  let target ← smoothSource cData srcP curSlot  -- a fast price passes as it is: `fastPrice` made it the smoothed price of this slot
 
   let oldP     ← loadU64 mData MktOff.markPrice
   -- no first price below $0.01, as in Toly's adapter: at such a mark Core's step rounds to 0, so positions would freeze it
@@ -2870,18 +2999,55 @@ def handleSetPush (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (g + RootOff.pushSet) (ix.ptr + 40)
   log64 EVT_SETPUSH 0 0 0 0
 
+/-- Op 9 (`SetFast`): the registrar opens the fast lane of live Pyth entry `idx` for the keys of `set`, or shuts it (`bandBps` 0; then `set` is not read). It acts at
+    once and on every market of that source. The set belongs to the root's PushFeed program and wants two of its keys.
+    Accounts (3): `0. root (W)`, `1. registrar (S)`, `2. set`. Ix data (16 B): `[9, idx, pad×6, bandBps]`. -/
+def handleSetFast (input : Ptr) : SolanaM Unit := do
+  let (n, root, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 3 && ix.len >= 16) Err.invalidInstructionData
+  let registrar ← AccountView.nextCursor root
+  let set ← AccountView.nextCursor registrar
+  requireNonDup root; requireNonDup registrar; requireNonDup set
+  SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
+  let g ← checkRoot root progId
+  SolanaM.require (← AccountView.isSigner registrar) RErr.notRegistrar
+  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar
+  let idx := (← loadU8 ix.ptr 1).toUInt64
+  let band ← loadU64 ix.ptr 8
+  SolanaM.require (band <= FastLane.BAND_MAX) RErr.badParams
+  SolanaM.require (idx < ROOT_MAX) RErr.notRegistered
+  SolanaM.require (idx < (← loadU64 g RootOff.count)) RErr.notRegistered
+  let e := g + RootOff.entries + idx * EntOff.size
+  SolanaM.require ((← loadU8 e EntOff.feedType) == OracleAdapter.FEED_PYTH_V2) RErr.notPinnable
+  if band == 0 then
+    zeroWords e EntOff.fastSet 4
+    storeU64 e EntOff.fastBand 0
+  else
+    SolanaM.require ((← loadU8 e EntOff.status) == 1) RErr.sourceRetired
+    SolanaM.require (!(← keyIsZero (g + RootOff.pushProg))) RErr.fastOff
+    requireKeyEq (AccountView.ownerPtr set) (g + RootOff.pushProg) RErr.fastOff
+    SolanaM.require ((← AccountView.dataLen set) == PushFeed.SetOff.size) RErr.fastOff
+    let sd := AccountView.dataPtr set
+    SolanaM.require ((← loadU32 sd PushFeed.SetOff.magic) == PushFeed.MAGIC_PSET) RErr.fastOff
+    SolanaM.require ((← loadU64 sd (PushFeed.SetOff.params + PushFeed.ParOff.k)) == 2) RErr.fastOff
+    pubkeyCopy (e + EntOff.fastSet) (AccountView.keyPtr set)
+    storeU64 e EntOff.fastBand band
+  log64 EVT_SETFAST idx band 0 0
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
   let op ← loadU8 ix.ptr 0
+  let crank : UInt64 := if op == 3 then 1 else if op == 8 then 1 else 0  -- one call: the certifier follows the handler once
   if op == 0 then handleInitRelay input
   else if op == 1 then handlePush input
   else if op == 2 then handleSetHalt input
-  else if op == 3 then handleCrank input
+  else if crank == 1 then handleCrank input
   else if op == 4 then handleInitRoot input
   else if op == 5 then handleRegisterSource input
   else if op == 6 then handleRetireSource input
   else if op == 7 then handleSetPush input
+  else if op == 9 then handleSetFast input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

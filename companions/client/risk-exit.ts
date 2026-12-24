@@ -20,7 +20,7 @@
  */
 import { Connection, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { clearDeadLeg, marketsOf, parseMarket, parsePortfolio, refreshPortfolio, startWindDown, type Leg, type Market, type Portfolio } from "../core2/index.js";
-import { parseRelayCfg } from "./feedrelay.js";
+import { fastNow, parseRelayCfg } from "./feedrelay.js";
 import { pythLegE6 } from "./launcher.js";
 import { FEED_SIZE, parseFeed } from "./pushfeed.js";
 import * as rc from "./risk.js";
@@ -56,6 +56,8 @@ export async function openGate(conn: Reader, a: Pick<PoolKeys, "cfg" | "market">
     const b = f.data as Buffer, pin = { key: relay.sourceAccount, owner: relay.sourceOwner, feedId: relay.sourceFeedId.equals(Buffer.alloc(32)) ? null : relay.sourceFeedId };
     const at = (age: bigint) => pythLegE6({ key: a.feedProof.feed, owner: f.owner, data: b }, pin, age, relay.maxConfBps, ts, slot), p = at(relay.maxSourceAge < rc.PYTH_AGE_SECS ? relay.maxSourceAge : rc.PYTH_AGE_SECS);
     source = { ...source, price: typeof p === "bigint" ? p : 0n, old: typeof p !== "bigint" && typeof at(1n << 40n) === "bigint" };
+    const readable = typeof pythLegE6({ key: a.feedProof.feed, owner: f.owner, data: b }, pin, 1n << 40n, 1n << 40n, ts, slot) === "bigint", fast = readable ? fastNow(relay, b.readBigInt64LE(93), slot) : null;
+    if (fast) source = { ...source, ...fast };
   }
   const refusal = rc.openRefusal(source, mkt.markPrice, spread, oi); return { refusal, text: refusal ? rc.REFUSAL_TEXT[refusal] : "", source, mark: mkt.markPrice, gapBps: rc.gapBps(spread) };
 }
