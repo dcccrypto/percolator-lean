@@ -369,7 +369,7 @@ def doc_structure():
             if m: xs[m.group(1)] += 1
     for nm in CANON:
         if seen.get(nm, 0) != 1: err(f"{DOC}: canonical block {nm} appears {seen.get(nm, 0)} times (need exactly 1)")
-    for i in range(1, 12):
+    for i in range(1, 13):
         if xs["X%d" % i] != 1: err(f"{DOC}: STAKER-RISK item X{i} appears {xs['X%d' % i]} times in the EXIT-LIVENESS block (need exactly 1, as '  - X{i} ')")
     if xs["D1"] != 1: err(f"{DOC}: deposit item D1 appears {xs['D1']} times in the EXIT-LIVENESS block (need exactly 1, as '  D1 ')")
     blk = re.search(r"<!-- canon:begin EXIT-LIVENESS -->(.*?)<!-- canon:end EXIT-LIVENESS -->", "\n".join(L), re.S)
