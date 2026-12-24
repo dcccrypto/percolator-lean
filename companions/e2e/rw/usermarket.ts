@@ -65,7 +65,7 @@ section("ticket", () => {
   // covered closes need nothing; what was opened in Core directly counts as an opening for the pool
   ok("T8.close-without-a-check", W.close(u, a)); ok("T8.b-opens-here", W.open(u, b, true, 50n * U)); W.trade(W.mkt(u), a, b, 50n * U); W.must(rc.syncRec(W.rc, { cfg: u.rcfg, takerPortfolio: b.pfl, market: W.mkt(u) })); W.refused("T9.uncovered-close-into-the-pool-without-a-check", W.orderIx(u, a, false, rc.U64_MAX, true), [a.kp], E.feedGate);
   ok("T9.with-a-check", W.send([W.checkIx(u), W.orderIx(u, a, false, rc.U64_MAX, true)], [a.kp])); check("T10.money", W.conserved());
-  // a Pyth market of the same programs needs no ticket, and has no FeedCheck
+  // a Pyth market is no user market; its gate: opengate.ts
   { const l = W.live(W.feed(0xb1), 1, {}); W.wait(1); eq("T11.a-pyth-market-launches", W.of(l.market.publicKey, "maxMoveBps"), 50n); }
 });
 
@@ -176,13 +176,15 @@ async function clientBuilders() {
   let threw = ""; try { await trade(a, true, U, { feedProof: undefined }); } catch (e: any) { threw = e.message; } check("X1.an-order-without-the-price-accounts-is-not-built", /feedProof/.test(threw), threw);
   ok("X2.open-long", W.send(await trade(a, true, 100n * U), [a.kp])); ok("X2.open-short", W.send(await trade(b, false, 60n * U), [b.kp]));
   // the client's refusal text and the program agree at the edges of the age and of the distance
-  const says = (oi = 0n) => rc.feedRefusal(W.feedOf(u.feed), W.slot, W.mark(u), oi), chain = () => W.send(W.checkIx(u));
+  const says = (oi = 0n) => (() => { const x = W.feedOf(u.feed); return rc.openRefusal({ price: x.price, old: x.price !== 0n && W.slot - x.publishSlot > rc.FEED_AGE, halted: false, capUsd: x.capUsd }, W.mark(u), 20n, oi); })(), chain = () => W.send(W.checkIx(u));
   eq("X3.cap-text", says(CAP + 1n), "cap"); W.wait(100 - Number(W.slot - W.feedOf(u.feed).publishSlot)); eq("X3.a-hundred-slots", says(), null); ok("X3.a-hundred-slots-chain", chain()); W.wait(1); eq("X3.one-more", says(), "old"); no("X3.one-more-chain", chain(), E.feedGate);
   { const x = await exit(a); check("X4.an-exit-without-a-price-asks-for-none", x.steps.map((s) => s.op).join() === "trade", x.desc.join("; ")); ok("X4.it-lands", W.send(x.ixs, [a.kp])); }
-  for (const [id, d, far] of [["on-the-edge", ONE / 333n, false], ["one-past-it", ONE / 333n + 1n, true]] as [string, bigint, boolean][]) { // mark M, quorum price p with M = p + p/333 (+ 1)
+  let edge = 0n; while (edge + 1n <= ((ONE + edge + 1n) * 20n) / 10_000n) edge++; // the mark M is the quorum price plus floor(0.2 % of M), the spread of this pool
+  for (const [id, d, far] of [["on-the-edge", edge, false], ["one-past-it", edge + 1n, true]] as [string, bigint, boolean][]) {
     W.all(u.feed, ONE); W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE + d, MktOff.markPrice)); eq(`X5.${id}`, says(), far ? "far" : null); const s = chain(); check(`X5.${id}-chain`, s.ok === !far, `${s.code}`); W.wait(1); }
   W.patch(W.mkt(u), (m: Buffer) => m.writeBigUInt64LE(ONE, MktOff.markPrice)); W.all(u.feed, ONE);
-  { const x = await exit(b); check("X6.with-a-good-price-the-exit-brings-the-check", x.steps.map((s) => s.op).join() === "feedCheck,trade", x.desc.join("; ")); ok("X6.it-lands", W.send(x.ixs, [b.kp])); check("X6.money", W.conserved()); }
+  { const x = await exit(b); check("X6.what-was-opened-here-leaves-without-the-check", x.steps.map((s) => s.op).join() === "trade", x.desc.join("; ")); ok("X6.it-lands", W.send(x.ixs, [b.kp])); check("X6.money", W.conserved()); }
+  { const c = W.owner(5000n * U), d = W.owner(5000n * U); ok("X7.somebody-is-short-against-the-pool", W.open(u, d, false, 50n * U)); W.trade(W.mkt(u), d, c, 20n * U); const x = await exit(c); check("X7.a-position-made-in-core-brings-it", x.steps.map((s) => s.op).join() === "feedCheck,trade", x.desc.join("; ")); ok("X7.it-lands", W.send(x.ixs, [c.kp])); }
 }
 void settle; void USER_TERMS; void le;
 (async () => { if (!ONLY.length || ONLY.includes("client")) try { await clientBuilders(); } catch (e: any) { check("client.crash", false, String(e?.stack ?? e).slice(0, 900)); } finish("usermarket"); })();

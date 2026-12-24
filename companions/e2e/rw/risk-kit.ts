@@ -10,8 +10,10 @@ export const E = rc.RERR;
 export const fx = (q: bigint) => { const s = q < 0n ? "-" : "", a = q < 0n ? -q : q; return `${s}${a / 1_000_000n}${a % 1_000_000n ? "." + (a % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "") : ""}`; };
 export type OrderOpt = { limitPx?: bigint; reduceOnly?: boolean; edit?: (ix: TransactionInstruction) => void; signers?: Keypair[] };
 
+/** does the holder's record cover what a reduce-only order closes? Then the order goes without the price accounts, in every suite */
+const covered = (w: World, p: Pool, m: Mkt, u: User, buys: boolean, qty: bigint) => { const r = w.rec(p, u), x = w.units(u.pfl, m), n = x < 0n ? -x : x; return !!r && x !== 0n && r.isLong === x > 0n && buys === x < 0n && r.mag >= (qty < n ? qty : n); };
 export function order(w: World, p: Pool, m: Mkt, u: User, buys: boolean, qty: bigint, o: OrderOpt = {}): TransactionInstruction[] {
-  const ixs = orderIxs({ ...p, market: m.key, marketId: m.id, taker: w.P(u.pfl), takerPortfolio: u.pfl, takerOwner: u.key, buys, qty, limitPx: o.limitPx ?? (o.reduceOnly ? undefined : rc.NO_LIMIT), reduceOnly: o.reduceOnly });
+  const ixs = orderIxs({ ...p, feedProof: o.reduceOnly && covered(w, p, m, u, buys, qty) ? undefined : m.proof, market: m.key, marketId: m.id, taker: w.P(u.pfl), takerPortfolio: u.pfl, takerOwner: u.key, buys, qty, limitPx: o.limitPx ?? (o.reduceOnly ? undefined : rc.NO_LIMIT), reduceOnly: o.reduceOnly });
   o.edit?.(ixs[ixs.length - 1]); return ixs;
 }
 /** an order through the pool, paid and signed by its owner alone */
