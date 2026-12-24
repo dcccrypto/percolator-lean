@@ -185,6 +185,7 @@ export function crank(c: Cfg, mk: Mkt, rawP: bigint, cur: bigint, m?: string): O
     const sm = smoothSource(c, rawP, cur, m); ew = { ewma: sm.ewma, tag: sm.tag }; const target = sm.target;
     const oldP = mk.markPrice, last = mk.lastSlot, fc = mk.fundingCfg, rawMaxMove = mk.maxMove;
     const { oiL, oiS, rL, rS } = mk;
+    if (oldP === 0n && target < BPS) return { kind: "fail", why: "badSource (first price below $0.01)" };
     const isEmpty = m === "L2543LOG1" ? (oiL === 0n || (oiS === 0n && rL === 0n && rS === 0n))
       : m === "L2543LOG2" ? ((oiL === 0n && oiS === 0n) || (rL === 0n && rS === 0n))
       : m === "L2543LOG3" ? ((oiL === 0n && oiS === 0n && rL === 0n) || rS === 0n)

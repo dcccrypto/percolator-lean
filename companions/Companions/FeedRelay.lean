@@ -2539,6 +2539,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let target ← smoothSource cData rawP curSlot
 
   let oldP     ← loadU64 mData MktOff.markPrice
+  -- no first price below $0.01, as in Toly's adapter: at such a mark Core's step rounds to 0, so positions would freeze it
+  SolanaM.require (oldP != 0 || target >= BPS_DEN) RErr.badSource
   let lastSlot ← loadU64 mData MktOff.lastOracleSlot
   let oiL ← loadU64 mData MktOff.oiLong
   let oiS ← loadU64 mData MktOff.oiShort
