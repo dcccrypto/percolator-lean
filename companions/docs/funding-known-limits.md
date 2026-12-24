@@ -26,14 +26,18 @@ Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limit
    A trade that names the mark as its price pulls the premium towards 0.
 4. **Whoever holds a position at the crank pays or receives for the whole gap.** An update charges the time since the last one at the premium it finds. So a fill just before a crank counts for the full gap,
    and so does opening or closing a position. Anyone can crank to keep the gap short: over 30 slots a fill can change at most $0.04 on $100,000, over 1,500 slots $2.08 (from paying to receiving). A higher cap raises this in proportion.
+   On a FeedRelay market the holder at the crank also pays or receives what the relay still carries from earlier updates, up to about 1,200 slots of funding at the cap (`maxStaleness` 1,500), even if the premium is 0 by then.
+   The carry goes to 0 only when a crank lands while nobody holds a position. Measured at a cap of 100 bps after large source jumps: a new long was charged $0.14 per $100,000 in 10 slots, with $12.50 still carried. At 5 bps it is about $0.63.
 5. **A long wait at a high cap, on oracle_adapter markets.** One update pays at most half of the largest price step; what is due beyond that is lost. That needs a wait of more than
    36,000 x `maxMoveBps` / (rate in bps per 8 h) slots without any crank: 36,000 slots (4 hours) at 5 and 5, 720 slots at the launcher's extremes (2 and 100). Anyone can crank earlier.
    Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big, so below twice those prices no funding is paid at all then, neither base rate nor premium ($0.015 at 2 bps with 100 bps due: a crank every slot pays 0, one every 2 slots pays 14,760 of 1/10,000 units).
 6. **A FeedRelay source that jumps further than the largest step.** Then the price takes the whole step (half of it in the slot right after another update) and that update pays no funding. Smaller jumps cost nothing,
    however often the market is cranked. $58, `maxMoveBps` 100, 1,800 slots, 7,250,000 of 1/10,000 units due: jumps of 45 bp at each slot pay all of it, 55 bp at each slot half, 98 bp every 30 slots all, 105 bp every 30 slots half.
+   Where the largest step is a single price unit (below $0.01 at 2 bps) every update that moves the price pays no funding, only updates at an unchanged price do.
    Until 24 Dec 2026 the relay counted whole price units: at $1.00 with 6 bp jumps, or at a flat $0.10, frequent cranks paid nothing at all.
 7. **Very low prices.** Each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144, and at $0.10 it loses up to 14%. On oracle_adapter markets this is so from the
    first crank. A FeedRelay carries the rest over and pays it when the rate drops below the cap; only what is more than its carry can hold (about 1,300 slots of funding) is lost, so with the rate at the cap at $0.10 after about an hour.
+   At extreme settings the carry holds less: at $1,000,000 with a cap of 1,000 bps about 97 slots.
 8. **Settlement rounding.** Each settlement can cost each side up to one price unit ($0.000001). It is never paid short: the difference stays in the pool.
 9. **A side reduced by a bankruptcy is rounded against, on every crank with funding.** Its open interest is then below its raw positions, and Core rounds per raw unit, also at an unchanged price. With a cheap token cranked every
    slot that adds up, both when that side pays and when it receives. The difference goes to nobody (it stays in the pool):
