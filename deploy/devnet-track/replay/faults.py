@@ -78,7 +78,7 @@ class Proxy:
     def val(s, r): x = r['result']; return x['value'] if isinstance(x, dict) else x
     def arm(s, r):   # an AMM exit started on our first vault
         pf = base64.b64decode(rpc(s.up, 'getAccountInfo', [PINS[0], {'encoding': 'base64'}])['result']['value']['data'][0])[72:104]
-        d = bytearray(400); d[40:72] = pf; struct.pack_into('<Q', d, 320, 9); s.val(r).append({'pubkey': PINS[1], 'account': {'data': [base64.b64encode(d).decode(), 'base64'], 'executable': False, 'lamports': 1, 'owner': AMM, 'rentEpoch': 0, 'space': 400}})
+        d = bytearray(1856); d[:4] = b'MRET'; d[80:112] = pf; struct.pack_into('<Q', d, 320, 9); s.val(r).append({'pubkey': PINS[1], 'account': {'data': [base64.b64encode(d).decode(), 'base64'], 'executable': False, 'lamports': 1, 'owner': AMM, 'rentEpoch': 0, 'space': 1856}})
     def hide(s, r):  # an exit armed after this look: until the migrator is live ('mig') or always ('tx'), the answer shows empty fields
         if s.mask == 'mig' and live(s.up)[0] == 'mig': return
         for x in s.val(r):

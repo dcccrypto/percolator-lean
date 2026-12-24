@@ -12,13 +12,14 @@ def d58(s):
     return n.to_bytes(32,'big')
 LD='BPFLoaderUpgradeab1e11111111111111111111111'; SYS='1'*32
 CORE='ELSn3t5badMariYPY9TLsKzTtEiu65EyvhCBxZNAyeDT'; AMM='ETWjNLCCfc6XNJYHrdbRwZ1Ds43tMdTseA5GkRfbHJjf'; VID='9WMBu7CpDBv6bAnDjzJPH6p5kEiQTgqffZfDUcrpkuDC'; TR='6EHdZbHXRmsY8tpoYfLga7QX58Py3kgVn3SNm3qE63DK'
+STR='9i2CiumFW9NUCaqscH47YTqihQu1GnbaRXhwruyWwWbp'   # a stranger's vault
 PINS=open(E+'/s/vaults.txt').read().split(); W3='/Users/khubair/leanmig/lanes/repin-latest-1223/w/comp/companions/node_modules/@solana/web3.js'
 SLOT=.04
 class Chain:
     def __init__(s,W,f,seed):
         s.f=f; s.r=random.Random(seed); s.L=threading.RLock(); s.t0=time.time(); s.W=W; s.bh={}; s.sig={}; s.bad=[]; s.trace=[]; s.hold=None; s.sends=0; s.armed=False
         def elf(n,size): b=bytearray(random.Random(n).randbytes(size-1)+b'\1'); b[48:52]=struct.pack('<I',3); return bytes(b)
-        s.elf={'core0':elf('core0',3000),'core1':elf('core1',9000),'amm0':elf('amm0',3000),'amm1':elf('amm1',3100),'old':elf('old',6000),'mig':elf('mig',1300),'new':elf('new',7000),'tr0':elf('tr0',4000),'tr1':elf('tr1',4100)}
+        s.elf={'rogue':elf('rogue',6100),'core0':elf('core0',3000),'core1':elf('core1',9000),'amm0':elf('amm0',3000),'amm1':elf('amm1',3100),'old':elf('old',6000),'mig':elf('mig',1300),'new':elf('new',7000),'tr0':elf('tr0',4000),'tr1':elf('tr1',4100)}
         for k,v in s.elf.items(): open(f'{W}/{k}.so','wb').write(v)
         rows=[('percolator',CORE,'core0','core1'),('oracle_amm_matcher',AMM,'amm0','amm1'),('vault_migrator',VID,'old','mig'),('percolator_vault',VID,'mig','new'),('earn_tranche',TR,'tr0','tr1')]
         h=lambda k: hashlib.sha256(s.elf[k]).hexdigest()
@@ -41,9 +42,9 @@ class Chain:
                 except OSError: pass
         s.srv=ThreadingHTTPServer(('127.0.0.1',0),H); s.srv.daemon_threads=True; s.port=s.srv.server_address[1]; threading.Thread(target=s.srv.serve_forever,daemon=True).start()
     def slot(s): return int((time.time()-s.t0)/SLOT)+10
-    def live(s): return next((k for k in('old','mig','new') if s.elf[k]==s.st['prog'][VID][0]),'?')
+    def live(s): return next((k for k in('old','mig','new','rogue') if s.elf[k]==s.st['prog'][VID][0]),'?')
     def seen(s):
-        k=s.live(); z=sorted({len(d) for d in s.st['v'].values()}); t=f"{k}/{'+'.join(map(str,z))}"
+        k=s.live(); z=sorted({len(s.st['v'][p]) for p in PINS}); t=f"{k}/{'+'.join(map(str,z))}"
         if not s.trace or s.trace[-1]!=t: s.trace.append(t)
         if (k=='old' and 320 in z) or (k=='new' and 304 in z): s.bad.append(f'SIZE {t}')
         if k=='new' and any(s.st['ctx'][p] and not any(d[304:]) for p,d in s.st['v'].items()): s.bad.append('FORGOTTEN EXIT')
@@ -121,7 +122,9 @@ class Chain:
                 if p[0]==VID: return wrap([{'pubkey':k,'account':A(VID,d)} for k,d in t['v'].items()])
                 out=[]
                 for k,e in t['ctx'].items():
-                    d=bytearray(400); d[40:72]=t['v'][k][72:104]; struct.pack_into('<Q',d,320,e); out.append({'pubkey':k,'account':A(AMM,bytes(d))})
+                    d=bytearray(1856); d[:4]=b'MRET'; d[80:112]=t['v'][k][72:104]; struct.pack_into('<Q',d,320,e); out.append({'pubkey':k,'account':A(AMM,bytes(d))})
+                # somebody else's running exit that carries the portfolio key of one of our vaults in a field its owner is free to fill (feedId)
+                d=bytearray(1856); d[:4]=b'MRET'; d[80:112]=b'\7'*32; struct.pack_into('<Q',d,320,5); d[488:520]=t['v'][PINS[2]][72:104]; out.append({'pubkey':STR,'account':A(AMM,bytes(d))})
                 return wrap(out)
             if m=='getAccountInfo':
                 k=p[0]; au=d58(s.auth) if getattr(s,'auth',None) else bytes(32)
@@ -154,7 +157,7 @@ def step(c,name,kill=None,env={}):
     try: rc=q.wait(240)
     except subprocess.TimeoutExpired: os.killpg(q.pid,9); q.wait(); rc='TIMEOUT'
     c.cb=None; o.close(); t=open(c.W+'/out.txt').read()[pos:].strip().split('\n'); last=[x for x in t if 'STOP' in x or 'done' in x or 'ok' in x][-1:] or t[-1:]
-    return rc,last[0][:230]
+    c.out='\n'.join(t); return rc,last[0][:330]
 def mk(tag,f,seed):
     W=f'{E}/runs/{tag}'; shutil.rmtree(W,ignore_errors=True); os.makedirs(W+'/work'); c=Chain(W,f,seed); c.cb=None; return c
 def converge(c,d,log,n=8):

@@ -73,9 +73,10 @@ const busy = l => l.filter(v => uses(v) && !left(v)); const used = l => `STOP: $
 if (op === 'status') end(0, `vaults using the new fields: ${all.filter(uses).length}`);
 if (op === 'expect') { if (!['304', '320'].includes(a1)) end(2, 'expect 304|320'); const bad = all.filter(v => v.d.length !== Number(a1) && !left(v)); end(bad.length ? 1 : 0, bad.length ? `STOP: ${bad.length} vaults are not ${a1} B` : `all vaults are ${a1} B`); }
 if (op === 'can-shrink') end(busy(all).length ? 3 : 0, busy(all).length ? `${used(all)}. If none is ours, LEAVE_USED=yes goes back without them; they stay unusable on the old program` : 'vaults can shrink');
-if (op === 'armed') { // the matcher context of a vault names the vault's portfolio; exitRequestSlot is at byte 320 in both versions
-  const ctx = (await read('getProgramAccounts', a1)).map(x => bytes(x.account)).filter(d => d.length >= 336 && d.readBigUInt64LE(320) !== 0n);
-  const hit = all.filter(v => ctx.some(d => d.includes(v.d.subarray(72, 104)))), ours = hit.filter(isPin).length; end(ours ? 5 : 0, `AMM exits running: ${ours} of our vaults, ${hit.length - ours} others`); }
+if (op === 'armed') { // the matcher context of a vault names the vault's portfolio at byte 80 (only the portfolio's owner can request an exit in it); exitRequestSlot is at byte 320 in both versions
+  const ctx = (await read('getProgramAccounts', a1)).map(x => bytes(x.account)).filter(d => d.length >= 336 && d.subarray(0, 4).toString() === 'MRET' && d.readBigUInt64LE(320) !== 0n);
+  const hit = all.filter(v => ctx.some(d => d.subarray(80, 112).equals(v.d.subarray(72, 104)))), ours = hit.filter(isPin), old = ours.filter(v => !uses(v)).length; // the old program leaves the new fields empty: judged vault by vault
+  end(old ? 5 : ours.length ? 3 : 0, `AMM exits running: ${ours.length} of our vaults (${old} started on the old program), ${hit.length - ours.length} others`); }
 if (op !== 'grow' && op !== 'shrink') end(2, `unknown op ${op}`);
 const shrink = op === 'shrink', to = shrink ? 304 : 320; if (shrink && busy(all).length) end(3, used(all));
 const todo = all.filter(v => v.d.length !== to && !left(v)); if (!todo.length) end(0, 'nothing to do');

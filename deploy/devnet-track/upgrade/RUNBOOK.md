@@ -5,16 +5,18 @@ EarnTranche is NOT in this upgrade. It stays what it is and takes no new money (
 Do not start before "Ready when" is all true.
 
 ## Ready when
+- [ ] a full rehearsal of THIS plan and THIS script passed on a local copy of devnet (cutover, verify, rollback, verify-old, cutover again), after the last change to either
 - [ ] `plan.tsv` was made from the final certified ELFs, and RESULT.md lists the same hashes. The copy in git has no file paths and is for reading only. Make a runnable one with
       `python3 make-plan.py <stack manifest> <dir with today's devnet ELFs> <dir with the new ELFs> <vault_grow.so> plan.tsv`
-- [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it; its vaults are the ones in `vaults.txt`
+- [ ] a fresh snapshot was taken today and both replays (`devnet_replay`, `exit_replay`) passed on it with the ELFs of the plan; its vaults are the ones in `vaults.txt`
 - [ ] proofs are green in CI for the track commit named in RESULT.md
 - [ ] the lite councils named in RESULT.md passed
 - [ ] indexer: `supabase/migrations/20261223000000_lean_events_repin_kinds.sql` applied to the devnet database (adds two event kinds, safe to run twice), then the service updated to `007d915d` (#587, and #588 for the new funding unit)
 - [ ] keeper, indexer, SDK and app changes are deployed on devnet, still with `coreRules` = `leg-v1`. They work with the old and the new programs.
 - [ ] the app has #4122 (Earn deposits closed on the upgraded programs)
 - [ ] every open market can take its next price step: `python3 mark-floor.py <the snapshot of today>` prints none in the refused band (the new oracle adapter and FeedRelay refuse a step for a mark just below one full step, 104). It also lists markets with funding and a side that a bankruptcy has reduced: crank those every 30 slots or more, not every slot, or the payer pays more than the cap
-- [ ] our own test holders have withdrawn from the Earn tranches and collected, or it is written down who has not ("Earn" below)
+- [ ] the FeedRelay state test (`relay_upgrade_rollback`: relay accounts of the old program used by the new one, back, and forward again) passed on the relay of the plan
+- [ ] our own test holders have withdrawn from the Earn tranches and collected. Take the list of who still holds tickets, and in which tranche, just before the cutover and put it in RESULT.md; empty is a valid list ("Earn" below)
 
 ## Which program set
 `plan.tsv`: upstream `7c96c4eb` without #342 and with our funding fixes (#406, #405, #412), Core source `b59cff02` (`release-src/track-7c96c4eb-412`). The fixes change the unit of funding in Core, the oracle adapter and the FeedRelay together. While Core is new and the adapter or the FeedRelay is still old, cranks land and marks move, but almost no funding is charged (1/10,000 of it). The other way round, old Core with a new adapter or FeedRelay, every crank with funding is refused (104) and those markets go stale. So they are three rows in a row in the plan, Core first, and the rollback runs the plan backwards. A market that gets no crank for `maxStaleness` slots can be wound down by anybody: 1,500 slots (10 minutes) on most open markets, 600 (4 minutes) on `DRRvC5`. The whole cutover took 2 minutes in the rehearsal, with all services stopped, so start the pushers again as soon as `verify` is through. Never put the old Core back alone: use `rollback`.
@@ -48,7 +50,7 @@ Set `NEXT_PUBLIC_LEAN_CORE_RULES=portfolio-v1` for the app preview and leave `NE
 
 Tell the follow job what devnet runs now:
 ```
-mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-412/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
+mkdir -p ~/leanmig/follow-toly/deployed && cp ../rehearsal/elfs-412k/*.so ~/leanmig/follow-toly/deployed/   # the directory plan.tsv was made from
 ```
 
 ## Stop and go back
@@ -71,12 +73,13 @@ The script never uses an answer from before its own last transaction. When it ca
 | not everything this step needs is there. Nothing was changed | a buffer is missing | run the prepare step (`prepare`, or `rollback-prepare` for the way back), then the step again |
 | vault sizes are not confirmed | a vault has another length than this point needs | run the same step again. If it then asks for a buffer: its prepare step, then the step |
 | a vault uses the new fields, some are ours | an AMM exit was armed on the new vault program | go forward: `prepare`, then `cutover` |
-| a vault uses the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`. EVERY later step needs the same flag (`rollback-prepare`, `rollback`, `verify-old`): export it. Their vault then does not work until the next upgrade |
-| one of our vaults has an AMM exit running on the old program | the upgrade would forget it | finish or cancel that exit first |
+| a vault uses the new fields, 0 of ours | somebody else's vault has one | go forward, or go back with `LEAVE_USED=yes`. EVERY later step needs the same flag (`rollback-prepare`, `rollback`, `verify-old`): export it. Their vault then does not work until the next upgrade. The next `cutover` needs no flag for it: it takes their vault as it is, and their exit goes on |
+| one of our vaults has an AMM exit running on the old program | the upgrade would forget it | finish or cancel that exit first. `vaults.txt` is the list of our vaults; exits of other people's vaults do not stop the upgrade |
+| (at `verify`) one of our vaults has an AMM exit that the new vault program does not know | an exit from before the upgrade was not carried over | do not start the services; its owner cancels the exit and starts it again on the new program |
 | the old vault program is live again, the programs before it in the plan are new | an exit was started just before vault calls stopped | `rollback-prepare`, `rollback`, finish or cancel that exit, start again with `prepare` |
-| that exit was armed on the new program ... going on | a stopped rollback had left the migrator live, and an exit was armed on the new vault program | nothing: this cutover goes forward and keeps that exit |
+| the AMM exits running on our vaults were started on the new program | a stopped rollback had left the migrator live, and an exit was armed on the new vault program | nothing: this cutover goes forward and keeps that exit |
 | the old program is not saved (or the file is damaged) | a saved old ELF in `run-devnet/old` was cut short and the live program is already the new one | copy the file from the directory with today's devnet ELFs (its hash is `old_sha` in plan.tsv), then the prepare step again |
-| the live program is neither ... | somebody deployed another program | find out who, then make a new plan |
+| the live program is neither ... / is none of the three this plan knows | somebody deployed another program | find out who, then make a new plan |
 | another step is running | two copies of the script | wait for the first one |
 
 ## Money
