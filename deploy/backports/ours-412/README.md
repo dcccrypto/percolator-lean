@@ -31,7 +31,7 @@ of each charge from the difference between the feed and the mark, and charged no
 - `boring_412_crank_timing_does_not_change_funding`: the same price path and premium with different crank times gives the same payer and the same amount.
 - `boring_412b_funding_before_the_price_step`: funding first, at most half of the step, the price in the rest.
 - `boring_412c_funding_edges`: less than a price unit of funding, a premium word that was never written, a wait of 20 funding periods, an empty market with a base rate.
-- Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`).
+- Scenario harness: `core_funding_crank_order.rs` (six crank schedules on a zigzag feed, amounts within 0.01% of what is owed; 4 of 5 tests fail on the old adapter) and `funding_spacing_limits.rs` (`adapter_noisy_feed_pays_in_full`). `core_stuck_mark_refusal.rs` (the #405 low-price table) gives the same rows on this adapter.
 - Changed tests: `boring_406` and part 2 of `boring_56` now set a trade premium, because the adapter charges nothing without one.
 
     deploy/backports/ours-412/verify.sh /path/to/clone

@@ -156,7 +156,7 @@ const cfgAt = async (k: PublicKey) => parseRelayCfg((await acct(k)).data as Buff
  *  (SO:221-229), the relay's carry limit there (pCap at the hold horizon, FeedRelay `carryMaxW`), plus one price unit. */
 function carryBound(pre: ReturnType<typeof parseMarket>, post: ReturnType<typeof parseMarket>) {
   const oldP = pre.markPrice, dt = post.lastOracleSlot - pre.lastOracleSlot, mf = BigInt(pre.maxFund8hBps) * 100n, ms = pre.maxStaleness;
-  const maxAllowed = (oldP * (dt === 1n && pre.maxMoveBps > 1n ? pre.maxMoveBps / 2n : pre.maxMoveBps)) / 10_000n;
+  const maxAllowed = (oldP * pre.maxMoveBps) / (dt === 1n && pre.maxMoveBps > 1n ? 20_000n : 10_000n);
   const step = post.markPrice > oldP ? post.markPrice - oldP : oldP - post.markPrice, remBudget = maxAllowed > step ? maxAllowed - step : 0n;
   const fundCap = minB((oldP * mf * minB(dt, 720_000n)) / FD, remBudget);
   const hold = ms - maxB(maxB(1n, ms / 8n), minB(ms / 2n, 300n));

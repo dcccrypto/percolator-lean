@@ -14,11 +14,11 @@ Now the step is `floor(price * maxMoveBps / 20,000)` in back-to-back slots, whic
 
 **Why one price.** With positions open the mark falls one unit at a time near the floor, so it always stops at that first price (`stuck_price_is_first_below`, kernel-checked). Its holders
 came from a working price: they get the wind-down. At a lower mark the positions were opened on a price that could not move, for example after an empty market followed the feed down.
-There the crank confirms the mark, as before the fix. Refusing it would let an outsider end an empty market with one tiny position against himself (test `boring_empty_market_survives_dust_405`).
+There the crank confirms the mark, as before the fix. Refusing it would let an outsider end a market that was empty at any of these prices, with one tiny position against themselves (test `boring_empty_market_survives_dust_405`).
 For the same reason the adapter refuses nothing when `maxStaleness` is 1: the next slot's crank could come too late.
 
 Code: `Core/SimpleOps.lean` (op 4), `OracleAdapter.lean` (`computeCrankStep`), `companions/Companions/FeedRelay.lean:2549-2550`.
-Not changed: `EwmaOracle` (not in our release set) keeps the old half step, which is never larger than Core's, and the stuck mark.
+Not changed: `EwmaOracle` (not in our release set) keeps the old half step, which is never larger than Core's, and the stuck mark. E2e scripts that were not rerun (`launcher-relay-e2e*.ts`, `feedrelay-selfattack-10-farb.ts`, `launcher-findings5-e2e.ts`) still predict the old half step.
 
 | | old | bytes | new | bytes |
 |---|---|---|---|---|
@@ -32,10 +32,29 @@ A new sender on the old Core is refused with 104 only at odd `maxMoveBps`, one s
 **Before the upgrade, check every live market with open positions:** `mark * maxMoveBps` in price units.
 - 20,000 or more: moves in every slot. At 5 bps that is $0.004. Steps are whole price units, so cranking every slot is still slower where the full step is a small odd number: 67% of full speed at 3 units ($0.006), 80% at 5 ($0.01), 91% at 11 ($0.022).
 - 10,000 to 19,999: moves every second slot.
-- Below 10,000 ($0.002 at 5 bps): the mark cannot move while positions are open, before and after this fix.
-  - At the first such price ($0.001999 at 5 bps) every crank with the feed elsewhere is now refused, and after `maxStaleness` **anyone can start the wind-down**. Closing and withdrawing work before,
-    during and after. This is the exit for holders whose market fell through the floor. It works the same whoever holds the last position, so it also ends such a market when only a tiny position is left.
-  - At any lower price nothing changes: the mark is confirmed and stays frozen until the market is empty again. Do not list a market below 20,000; the launcher refuses one.
+- Below 10,000 ($0.002 at 5 bps): the mark cannot move while positions are open, before and after this fix. Do not list a market below 20,000; the launcher refuses one.
+
+**What a crank does at a very low price, before and after** (5 bps, positions open, feed elsewhere, `maxStaleness` 300; `core_stuck_mark_refusal.rs` runs every row on the shipped programs):
+
+| mark, units | slots since the update | adapter before | adapter now | relay before | relay now |
+|---|---|---|---|---|---|
+| 1,998 and lower | 1 | confirmed | confirmed | confirmed | **held** |
+| 1,998 and lower | 2 or more | confirmed | confirmed | confirmed | confirmed |
+| 1,999 (first price without a full step) | 1 | confirmed | **refused** | confirmed | **held** |
+| 1,999 | 2 or more | confirmed | **refused** | confirmed | **refused** |
+| 2,000 to 3,999 (no half step) | 1 | confirmed | **refused** | held | held |
+| 2,000 to 3,999 | 2 or more | moves | moves | moves | moves |
+| 4,000 | 1 | confirmed | **moves** | held | **moves** |
+
+"Confirmed" renews the update slot at the same mark. "Refused" (104) and "held" do not. At `maxStaleness` 1 the adapter refuses nothing. An empty market takes the feed price at once at every mark.
+
+**What follows for a market**
+- **At 1,999 anyone can start the wind-down after `maxStaleness`**, whoever holds the last position. This is the exit for holders whose market fell through the floor: closing and withdrawing work before, during and after.
+  It also ends a market that was **empty** there: an outsider can wait until the feed of an empty market prints exactly that price and open a tiny position between two own accounts. They get their deposit back; nobody loses funds.
+  At every other price a tiny position cannot end an empty market.
+- **Keepers need one slot of margin.** Where a crank one slot after an update is refused or held, a keeper that cranks exactly every `maxStaleness` slots can miss: one crank by an outsider in the slot before makes the keeper's crank do nothing,
+  and the market is stale before the next one. New on the adapter from 1,999 to 3,999 and on the relay at 1,999 and lower; the relay already did this from 2,000 to 3,999, and at 4,000 it no longer does. A keeper one slot faster is safe. The launcher asks for a `maxStaleness` of at least 300; Core and `InitRelay` accept 2, where one missed slot is enough.
+- **Smoothing** (`ewmaAlphaBps` 1 to 9,999) at 1,999: a feed that comes back to the mark does not help. A refused crank also undoes the update of the stored average, so cranks stay refused until the wind-down. Without smoothing they land again.
 
 **Bundles.** `[crank, liquidate]` or `[crank, close]` in one transaction now fails as a whole if the crank is refused (adapter: one slot after an update with a half step of 0; both: at the first frozen price).
 The liquidation or close alone works. Clients that put a crank first need a retry without it (`buildAtomicBundle` in the SDK).
@@ -49,7 +68,8 @@ The launcher (`Launcher.lean` `resolvedU`/`headroomU`, `client/launcher.ts`) als
 - `boring_405b_crank_without_room_is_refused`: the price halves with positions open, the mark stops at 1,999 units: 104, the last-update slot does not change, and the wind-down opens. An empty market still takes the feed price.
 - `boring_405c_core_limit_is_exact`: Core's own limit at 1, 2, 3, 5, 7 and 99 bps: the largest step passes, one price unit more fails with 104.
 - `boring_405d_refused_at_one_price_only`: 1, 3, 5, 7 and 100 bps, up and down: 104 at the first frozen price, lower ones are confirmed.
-- `boring_empty_market_survives_dust_405` (not in the filter: it also passes on the old ELFs): an outsider's tiny position on an empty market cannot start the wind-down, 4 markets, one with `maxStaleness` 1.
+- `boring_empty_market_survives_dust_405` (not in the filter: it also passes on the old ELFs): an outsider's tiny position on a market that was empty below the first frozen price cannot start the wind-down, 4 markets, one with `maxStaleness` 1.
+- Scenario harness: `core_stuck_mark_refusal.rs` (the table above, `maxStaleness` 1, 2, 3 and 300, empty markets, keeper gaps, smoothing).
 - FeedRelay end to end: `FR-HD6` (half step 0: held, smoothing kept), `FR-HD7` (mark 1,999: 104, market unchanged), `FR-HD8` (empty market lands), `FR-HD9` (mark 1,500: confirmed).
 
     deploy/backports/ours-405/verify.sh /path/to/clone
@@ -59,10 +79,10 @@ windows stay 71, 89, 149 and 224 slots at 25, 20, 12 and 8 bps.
 
 **Changed relay rows** (515 simulation rows, 517 before).
 - Lag against the source: lower on 105 rows, the same on 376, higher on 34 (at most 1.9%).
-- Funding paid: higher on 19 rows (up to 96 points of the owed amount), more than half a point lower on 8 (at most 2.4), and within half a point on the rest (6 rows 0.2 to 0.4 points lower).
-- The 15 `FALL` rows compared the relay's lag with Core alone's, which could not follow the source at odd `maxMoveBps`. Now it can, so they check that the relay stays within one full step at the row's start price (on the 8,000-slot falls that is 2.9 to 5.2 steps at the final, lower price; before 7.8 to 32.7). The relay's own lag is the same or lower on all 15.
+- Funding paid: more than half a point higher on 19 rows (up to 96 points of the owed amount), more than half a point lower on 8 (at most 2.4), and within half a point on the rest (6 rows 0.2 to 0.4 points lower).
+- The 15 `FALL` rows compared the relay's lag with Core alone's, which could not follow the source at odd `maxMoveBps`. Now it can, so they check that the relay stays within one full step at the row's start price (on the 8,000-slot falls that is 2.9 to 5.2 steps at the final, lower price; before 7.8 to 32.7). The relay's own lag is the same or lower on all 15. The long run's `FALL5`, `FALL7` and `FALL9` rows changed in the same way (`max-lag-le-core-alone` became `max-lag-le-full-step`).
 - 12 rows showed that the relay can lag more than Core alone plus 5 bp. That is no longer true on them: 10 run as ordinary rows. The other 2 (relay without its far hold, which does not ship) had no other assertion and are removed.
 - End to end: `FR-HC2` moves its source by 2.499 bps instead of 1.9995 (just inside the new half step). `FR-HD3`, `FR-HD4` and `FR-HD5` wait for a mark whose full step is odd or even, because the far hold now depends on that.
-  The long run's `no-far-hold` row allows a hold at one slot when the half step is 0, and prints the count.
+  The long run's `no-far-hold` row allows a hold at one slot when the half step is 0, and prints the count. Its text still says "odd maxMove <= 11"; the right condition is the one above (an odd full step). The committed evidence is bound to that script, so the text changes with the next evidence run.
 
 **Known limit.** The relay's far tracking hold (`farTrackU`) now applies only when the full step is an odd number of price units, where two half steps are one unit short of a full step.
