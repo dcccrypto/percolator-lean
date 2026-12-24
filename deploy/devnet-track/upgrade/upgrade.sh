@@ -53,12 +53,18 @@ is() { [ "$(head -c "$3" "$1" | shasum -a 256 | cut -c1-64)" = "$2" ] && [ "$(ta
 # for decisions: a failed read stops the script, it never counts as "another program"
 must_live() { dump "$1" "$WORK/tmp/$1.so" || die "cannot read program $1 ($(head -1 "$WORK/tmp/$1.so.meta")); nothing was decided on it, run this step again"; is "$WORK/tmp/$1.so" "$2" "$3"; }
 cap() { cut -d' ' -f2 "$WORK/tmp/$1.so.meta"; }
+ours() { [ "$(cut -d' ' -f3 "$WORK/tmp/$1.so.meta")" = "$AUTH" ]; }   # the authority of a buffer just dumped is KEY
 buffer() { # NAME FILE SHA SIZE : write (resumable) and check a buffer
-  local k=$WORK/keys/$1.json b; [ -f "$k" ] || "$S"-keygen new --no-bip39-passphrase --silent -o "$k" > /dev/null || die keygen; b=$(sol address -k "$k")
+  local k=$WORK/keys/$1.json b n=0; [ -f "$k" ] || "$S"-keygen new --no-bip39-passphrase --silent -o "$k" > /dev/null || die keygen; b=$(sol address -k "$k")
   [ "$(sha "$2")" = "$3" ] || die "$1: file hash is not the planned one"
   # one HTTP error ends the CLI at once. That says nothing about the buffer, so only other endings use up a try; BUF_MAX seconds end it in any case
   local t=0 q=0 r o=$WORK/tmp/write-$1.log end=$((SECONDS + ${BUF_MAX:-3600})); while :; do
-    dump "$b" "$WORK/tmp/$b.so"; r=$?; [ $r = 0 ] && is "$WORK/tmp/$b.so" "$3" "$4" && { log "$1: buffer $b ok (${3:0:8})"; return 0; }
+    dump "$b" "$WORK/tmp/$b.so"; r=$?
+    # a used buffer is gone, and anybody can send SOL to its address: then the CLI refuses it for ever. The same for a buffer that is not ours: take a new address
+    if [ $r = 9 ] || { [ $r = 0 ] && ! ours "$b"; }; then mine || exit 2; [ "$(sol address -k "$k")" = "$b" ] || { b=$(sol address -k "$k"); continue; }   # a late answer about an older address decides nothing
+      n=$((n + 1)); [ $n -le 3 ] || die "$1: no usable buffer address"; mv "$k" "$k.unusable-$(date +%s)-$n" && "$S"-keygen new --no-bip39-passphrase --silent -o "$k" > /dev/null || die keygen
+      log "$1: $b is not a buffer of ours, taking a new address"; b=$(sol address -k "$k"); continue; fi
+    [ $r = 0 ] && is "$WORK/tmp/$b.so" "$3" "$4" && { log "$1: buffer $b ok (${3:0:8})"; return 0; }
     [ $r = 6 ] && die "$1: no answer from the RPC, run this step again"
     [ $t -lt "$TRIES" ] && [ $SECONDS -lt $end ] || break
     local h=0; while ! keeper_ok && [ $h -lt 40 ]; do [ $h = 0 ] && log "keeper health is bad: waiting before the next write"; h=$((h + 1)); sleep 15; done
@@ -95,7 +101,7 @@ checks() { local bad=0 name id os oz ns nz f p
       if is "$WORK/tmp/$id.so" "$ns" "$nz"; then log "$name: new (${ns:0:8})"; [ "$1" = old ] && [ "$ns" != "$os" ] && bad=1; elif { [ "$name" = percolator_vault ] && [ "$1" != old ] && is "$WORK/tmp/$id.so" "$os" "$oz"; } || is "$WORK/tmp/$id.so" $(was "$name" "$os" "$oz"); then log "$name: not upgraded yet"; [ "$1" = new ] && bad=1; else log "$name: unknown program on chain"; bad=1; fi; fi
   done < <(rows); return $bad; }
 AMM=$(rows | awk -F'\t' '$1=="oracle_amm_matcher"{print $2}')
-have() { local b; b=$(sol address -k "$WORK/keys/$1.json" 2>/dev/null) && dump "$b" "$WORK/tmp/$b.so" && is "$WORK/tmp/$b.so" "$2" "$3" || die "$1: buffer is missing or wrong; run the prepare step"; }
+have() { local b; b=$(sol address -k "$WORK/keys/$1.json" 2>/dev/null) && dump "$b" "$WORK/tmp/$b.so" && is "$WORK/tmp/$b.so" "$2" "$3" && ours "$b" || die "$1: buffer is missing, wrong or not ours; run the prepare step"; }
 # nothing is replaced before all that the step needs is there: a missing buffer must not stop it half way, with old and new programs live together
 need() { local r=0 n=0 p= name id os oz ns nz f a s z t u   # new: buffers NAME for programs that are not new yet | old: rb-NAME for programs that are not old yet
   while IFS=$'\t' read -r name id os oz ns nz f; do case $name in vault_migrator|percolator_vault) [ -n "$MIG" ] && continue;; esac
@@ -140,7 +146,7 @@ cutover) [ "${SERVICES_STOPPED:-}" = yes ] || die "stop the keeper, pushers and 
     if [ "$name" = percolator_vault ] && [ -n "$MIG" ] && ! must_live "$id" "$ns" "$nz"; then
       # the migrator is live, so no exit can start any more: this look is final
       # strangers' vaults that already use the new fields stay as they are: the old program did not take them before either
-      no_old_exit || { log "an AMM exit started just before the vault calls stopped: putting the old vault program back"; export LEAVE_USED=yes; vaults shrink || die "the vaults are not all at 304 B; run cutover again"; all_vaults 304
+      no_old_exit || { log "an AMM exit started just before the vault calls stopped: putting the old vault program back"; export LEAVE_USED=yes; vaults shrink; r=$?; [ $r = 3 ] && die "one of our vaults already uses the new fields and another has an exit from the old program: neither way is open. Do not run it again, tell the lead"; [ $r = 0 ] || die "the vaults are not all at 304 B; run cutover again"; all_vaults 304
         swap "percolator_vault (old)" "$id" $mv_ rb-vault_migrator "$os" "$oz"; die "the old vault program is live again, the programs before it in the plan are new. $BACK"; }
       vaults grow || die "the vaults are not all at 320 B yet; run cutover again"; all_vaults 320; fi
     swap "$name" "$id" "$ns" "$nz" "$name" "$os" "$oz"
@@ -156,7 +162,7 @@ rollback) [ "${SERVICES_STOPPED:-}" = yes ] || die "stop the services first, the
     if must_live "$VID" $mv_; then chain expect 304 > /dev/null 2>&1; case $? in 0) ;; 1) vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. If you went back with LEAVE_USED=yes, every later step needs it too. Nothing was changed";; *) die "cannot check the vaults; run rollback again";; esac
         stuck=1; have rb-migrator $mg; have rb-vault_migrator $mv_; have fw-percolator_vault $(new_vault);; *) die "vault sizes are not confirmed (304 B); run rollback again";; esac
     elif is "$WORK/tmp/$VID.so" $mg; then have rb-vault_migrator $mv_   # no new exit can start any more: this look is final
-      vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. Nothing was changed. Go forward: prepare, then cutover";; *) die "cannot check the vaults; run rollback again";; esac
+      vaults can-shrink; case $? in 0) ;; 3) no_old_exit || die "$IN_USE, and another vault has an exit from the old program: neither way is open. Nothing was changed. Do not run it again, tell the lead"; die "$IN_USE. Nothing was changed. Go forward: prepare, then cutover";; *) die "cannot check the vaults; run rollback again";; esac
     else have rb-migrator $mg; have rb-vault_migrator $mv_; have fw-percolator_vault $(new_vault)
       vaults can-shrink; case $? in 0) ;; 3) die "$IN_USE. Nothing was changed. Go forward: prepare, then cutover";; *) die "cannot check the vaults; run rollback again";; esac; fi; fi
   while IFS=$'\t' read -r -u 9 name id os oz ns nz f; do

@@ -1,5 +1,5 @@
-//! Core and FeedRelay are replaced in place and put back, with a running relay market: what the relay has stored (carry, total) means the same to both, so nobody pays
-//! a jump at the switch and every crank lands. Phases: today's devnet programs, new, today's (rollback), new.
+//! Core and FeedRelay are replaced in place and put back, with a running relay market: the carry the relay has stored means the same to both, so nobody pays
+//! a jump at the switch and every crank lands. The running total (offset 328) is not checked: on such a market it adds old and new units, and no program reads it. Phases: today's devnet programs, new, today's (rollback), new.
 use scenario_harness::addons::feedrelay::*;
 use scenario_harness::core::*;
 use scenario_harness::scenario::{run, Expect};
