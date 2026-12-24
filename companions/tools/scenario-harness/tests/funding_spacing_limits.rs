@@ -80,32 +80,40 @@ fn adapter_noisy_feed_pays_in_full() {
     });
 }
 
-/// Limit 6. A relay market whose source is more than 5 bp from the mark: the relay takes every crank without waiting for a whole price unit of funding, and in one slot at $58 less than one is due.
+/// Limit 6. A fast source on a relay market: whole price units only, no waiting when the source is far from the mark, and nothing at all in an update whose price takes the whole step.
+/// Writes the table of limit 6: the source goes up and down by `bp10` tenths of a bp, or one way by that much at every crank.
 #[test]
 fn limit_relay_fast_source() {
     run("limit-relay-fast-source", file!(), Expect::Pass, &["core_percolator", "feed_relay"], |sc| {
-        let mut paid = vec![];
-        for (jump, every, want) in [(0u64, 1u64, 720u64), (0, 30, 712), (6, 1, 0), (6, 30, 720)] {
-            let mp = MarketParams { init_price: SOL, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: 100, ..Default::default() };
+        let mut missing = 0;
+        for (max_move, bp10, one_way, every, want) in [(100u64, 0u64, false, 1u64, 720u64), (100, 0, false, 30, 712), (100, 60, false, 1, 0), (100, 60, false, 30, 720), (100, 1_500, false, 1, 0), (100, 1_500, false, 30, 360),
+            (5, 60, false, 1, 651), (5, 60, false, 30, 720), (5, 100, false, 30, 360), (5, 300, false, 30, 60), (5, 50, true, 30, 720), (5, 60, true, 30, 24)] {
+            let mp = MarketParams { init_price: SOL, funding_cfg: 500 | (5 << 32), max_oi: 10_000 * POS_SCALE, im_bps: 1_000, mm_bps: 600, max_move_bps: max_move, ..Default::default() };
             let mut fr = FeedRelayStack::deploy_with(&mut sc.w, InitRelayParams::default(), mp);
             let m = fr.market;
-            let (a, b) = (sc.w.user(&format!("a{jump}{every}"), 100_000), sc.w.user(&format!("b{jump}{every}"), 100_000));
+            let n = format!("{max_move}-{bp10}-{one_way}-{every}");
+            let (a, b) = (sc.w.user(&format!("a{n}"), 100_000), sc.w.user(&format!("b{n}"), 100_000));
             sc.w.deposit(a, 50_000).unwrap();
             sc.w.deposit(b, 50_000).unwrap();
             sc.w.trade(m, a, b, TRADE_OPEN, POS_SCALE).unwrap();
             let c0 = fr.cfg_state(&sc.w).cum_fund_e6;
+            let (mut f, mut due) = (SOL, 0u128);
             for i in 1..=SLOTS / every {
+                due += sc.w.mkt_u64(m, MKT_MARK_PRICE) as u128 * 500 * every as u128;
                 sc.w.warp(every);
-                let f = if i % 2 == 1 { SOL + SOL * jump / 10_000 } else { SOL };
+                f = if one_way { f + f * bp10 / 100_000 } else if i % 2 == 1 { SOL + SOL * bp10 / 100_000 } else { SOL };
                 fr.set_feed_price(&mut sc.w, f, f / 2_500);
                 fr.crank(&mut sc.w).unwrap();
             }
             let got = fr.cfg_state(&sc.w).cum_fund_e6 - c0;
-            println!("[limit 6] source jumps {jump} bp each crank, cranked every {every}: paid {got} of 725 units");
-            sc.expect_eq(&format!("jump {jump} bp, every {every}"), got, want);
-            paid.push(got);
+            sc.expect_eq(&format!("largest step {max_move} bps, source {} bp, one way {one_way}, every {every}", bp10 as f64 / 10.0), got, want);
+            let source = if bp10 == 0 { "still".to_string() } else { format!("{} bp {}", bp10 as f64 / 10.0, if one_way { "up" } else { "up and down" }) };
+            let line = format!("| {max_move} | {source} | {every} | {got} | {} |", due / 72_000_000_000);
+            println!("[limit 6 table] {line}");
+            missing += usize::from(!DOC.lines().any(|l| l.trim() == line));
         }
-        doc_says(sc, &format!("over 1,800 slots every-slot cranks pay {} of {} units and cranks every 30 slots pay {}. With a steady source they pay {} and {}.", paid[2], SOL * 5 * SLOTS / 10_000 / 72_000, paid[3], paid[0], paid[1]));
+        sc.expect_eq("table lines that are not in the document", missing, 0);
+        sc.expect_eq("lines of the table", DOC.lines().filter(|l| l.trim().starts_with("| ") && l.trim().ends_with(" |") && l.matches('|').count() == 6).count(), 13);
     });
 }
 

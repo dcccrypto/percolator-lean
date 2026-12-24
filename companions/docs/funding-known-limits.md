@@ -3,7 +3,7 @@
 Applies to the release Core, its oracle_adapter and the FeedRelay. Anyone can trade and anyone can crank, so traders have some influence on funding.
 The cases below list how much. Funding only moves money between the two sides of a market, and never more than its cap, apart from rounding: a unit per settlement (limit 8) and, on FeedRelay markets after a bankruptcy, limit 9.
 Unless a line says otherwise, numbers are for SOL at $58 and a funding cap of 5 bps per 8 hours.
-Tests on the shipped programs: `funding_spacing_limits.rs` (limits 1 and 6) and `funding_known_limits.rs` (1 to 5 and 7 to 9), in `tools/scenario-harness/tests/`. They build most sentences with numbers, and the whole table of limit 9, from what they measure,
+Tests on the shipped programs: `funding_spacing_limits.rs` (limits 1, 6 and the FeedRelay part of 7) and `funding_known_limits.rs` (1 to 5 and 7 to 9), in `tools/scenario-harness/tests/`. They build most sentences with numbers, and the tables of limits 6 and 9, from what they measure,
 and fail if this text says something else. Limit 10 and the FeedRelay figures of limit 9 have no such test.
 
 1. **Traders can set the premium with their own fills, on oracle_adapter and FeedRelay markets.** Funding follows the premium of recent fills over the mark (on a FeedRelay market times its `multBps`; at 0 only the base rate counts). Any fill that has a price and pays the trading fee counts,
@@ -23,7 +23,7 @@ and fail if this text says something else. Limit 10 and the FeedRelay figures of
 2. **Premium decay, on oracle_adapter and FeedRelay markets.** With `decaySlots` above 0 crank timing changes the funding, in both directions:
    - Core rounds the stored premium down on every price update, so each update takes off at least one unit (a millionth of the price), however short the gap. With `decaySlots` 9,000, a premium of 500 units is
      gone after 500 updates in a row, and is still 442 after 900 slots with an update every 60 slots. A crank that the relay holds is not an update.
-   - One long wait fades the premium faster than several short ones. One update every 9,000 slots pays 45% less than one every 900. With a deadband a long wait can pay nothing. With a base rate against the premium the timing can even change which side pays.
+   - One long wait fades the premium faster than several short ones. With `decaySlots` 9,000 and a premium of 500, over 8 hours one update every 9,000 slots pays 45% less than one every 900. With a deadband a long wait can pay nothing. With a base rate against the premium the timing can even change which side pays.
 
    **`decaySlots` 0 or not?** With 0 and a steady price, extra cranks between two fills change nothing beyond rounding, but a premium set as in limit 1 stays. When the price moves, each update charges on the mark before it, so a market that is cranked often follows the price more closely;
    when the cranks come relative to the fills still counts (limit 4), and so do limits 5, 6, 7 and 9. Above 0 it fades, but the side that owes can crank it away. With a low cap we recommend 0.
@@ -36,9 +36,27 @@ and fail if this text says something else. Limit 10 and the FeedRelay figures of
    Half a step is rounded down to a whole price unit, so near the lowest prices the cut comes sooner: just below $0.008 after 18,000 slots, at $0.008 again after 36,000. An update also counts at most 720,000 slots (80 hours).
    If nobody cranks for longer than `maxStaleness`, anyone can start the wind-down instead, and the whole wait is never charged.
    Where the largest step is under 2 price units there is no room for funding at all (below $0.004 at 5 bps, $0.01 at 2 bps). Cranked every slot, the largest step is half as big (except at `maxMoveBps` 1), so nothing is paid below twice those prices.
-6. **A FeedRelay market whose source is more than 5 bp from the mark.** The relay charges whole price units only, and normally waits until one is due. With the source further away it takes every crank without waiting, and one slot of funding
-   is less than a unit below $144 (at 5 bps per 8 h). With the source jumping 6 bp between cranks (limit 100 bps), over 1,800 slots every-slot cranks pay 0 of 725 units and cranks every 30 slots pay 720. With a steady source they pay 720 and 712.
-   A source that keeps moving further than the largest step also leaves nothing for funding.
+6. **A fast source on a FeedRelay market.** Two things cost funding there:
+   - The relay charges whole price units only. It normally waits until one is due, but not always when the source is more than 5 bp from the mark. With a crank every slot less than one unit is due below $144 (at 5 bps per 8 h); above that a part can be lost.
+   - An update at which the source is further from the mark than the largest step plus 5 bp (plus half a step, if that is less) pays no funding: the price takes the whole step. (With smoothing on, the smoothed source counts.)
+
+   What this costs depends on how the source moves. Examples at $58 with a cap of 5 bps, 1,800 slots, written by a test:
+
+   | `maxMoveBps` | source, per crank | slots between cranks | paid, price units | due |
+   |---|---|---|---|---|
+   | 100 | still | 1 | 720 | 725 |
+   | 100 | still | 30 | 712 | 725 |
+   | 100 | 6 bp up and down | 1 | 0 | 725 |
+   | 100 | 6 bp up and down | 30 | 720 | 725 |
+   | 100 | 150 bp up and down | 1 | 0 | 726 |
+   | 100 | 150 bp up and down | 30 | 360 | 728 |
+   | 5 | 6 bp up and down | 1 | 651 | 725 |
+   | 5 | 6 bp up and down | 30 | 720 | 725 |
+   | 5 | 10 bp up and down | 30 | 360 | 725 |
+   | 5 | 30 bp up and down | 30 | 60 | 725 |
+   | 5 | 5 bp up | 30 | 720 | 735 |
+   | 5 | 6 bp up | 30 | 24 | 735 |
+
 7. **Low prices.** On oracle_adapter markets each charge is rounded down to 1/10,000 of a price unit. At 5 bps per 8 h an every-slot crank charges 0 below $0.0144.
    A FeedRelay waits for a whole price unit, but not longer than part of `maxStaleness`. At 5 bps per 8 h it charges nothing below $0.96 at `maxStaleness` 300, $0.48 at 600 and $0.12 at 1,500 when it is cranked every slot, and whoever owes can do that.
 8. **Settlement rounding.** Each settlement rounds against the trader, by up to one unit of the quote token ($0.000001): who pays is rounded up, who receives is rounded down, and the difference stays in the pool.
@@ -49,7 +67,7 @@ and fail if this text says something else. Limit 10 and the FeedRelay figures of
      There the payer is also charged less than what is due (after limit 5) by up to one unit per paper unit of each reduced side plus two per unit of open interest, and that part is lost.
      When the price moves in the same update Core rounds the two together, and it can be one more per paper unit of the paying side.
    - So it matters for cheap tokens that are cranked often, and for very deep cuts at any price. On a cheap token a small cut is enough. The table is for oracle_adapter markets with the rate at the cap of 5 bps, and is written by a test.
-     "1/10" is a side whose open interest is a tenth of its positions on paper. Shares are rounded down. In the row with a moving price more arrives than is paid: the rounding of the price move, which the pool keeps, already covers part of the funding.
+     "1/10" is a side whose open interest is a tenth of its positions on paper. Shares are rounded down. "6 bp" is a price that goes up and down by 6 bp. In that row more arrives than is paid: the rounding of the price move, which the pool keeps, already covers part of the funding.
 
      | price | side that pays | side that receives | slots between cranks | price moves each crank | paid, of the cap | arrives, of what is paid |
      |---|---|---|---|---|---|---|
