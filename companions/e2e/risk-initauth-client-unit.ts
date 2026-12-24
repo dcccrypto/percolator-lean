@@ -39,6 +39,7 @@ const base = { cfg: k(), payer: k(), percolator: CORE, dex: DEX, market: MKT, lp
 { const [a, b, c] = [k(), k(), k()], h = [{ market: c, marketId: 9n }, { market: MKT, marketId: 5n }, { market: a, marketId: 2n }, { market: b, marketId: 4n }], o = rc.otherMarkets(MKT, 5n, h);
   check("U12.other-markets", o.pos === 2 && o.others.length === 3 && o.others[0].equals(a) && o.others[1].equals(b) && o.others[2].equals(c), "ascending, without the traded one, and its place among them");
   check("U13.two-markets-one-number", throws(() => rc.otherMarkets(MKT, 5n, [{ market: a, marketId: 5n }]), /one number/), "a stale read is refused");
-  const t = rc.trade(RP, { ...base, marketId: 5n, takerPortfolio: k(), takerOwner: k(), takerBuys: true, qty: 7n, held: h });
+  const t = rc.trade(RP, { ...base, marketId: 5n, takerPortfolio: k(), takerOwner: k(), takerBuys: true, qty: 7n, limitPx: rc.NO_LIMIT, held: h });
   check("U14.trade-accounts", t.keys.length === 13 && t.data.length === 24 && t.data[2] === 2 && t.keys.slice(10).every((x) => x.isWritable && !x.isSigner) && t.keys.filter((x) => x.isSigner).length === 1 && t.keys[7].isSigner, "10 fixed accounts, then the others; the taker's owner is the only signer"); }
+check("U15.an-open-names-its-limit", throws(() => rc.trade(RP, { ...base, marketId: 5n, takerPortfolio: k(), takerOwner: k(), takerBuys: true, qty: 7n, held: [] }), /needs limitPx/), "an order that is not reduce-only without a limit is refused by the client");
 console.log(failed ? `\nCLIENT UNIT: ${failed} FAILED` : "\nCLIENT UNIT: all ok"); process.exit(failed ? 1 : 0);
