@@ -10,7 +10,7 @@ import * as core from "../../core2/index.js";
 export { MAX, type GPool };
 export type Seat = { kp: Keypair; key: Keypair; tok: PublicKey; pfl: PublicKey; seat: PublicKey; pool: GPool; /** its first order number */ first: bigint };
 export type Ask = { rest?: boolean; trigger?: bigint; above?: boolean; buys: boolean; qty: bigint; worst?: bigint; ro?: boolean; seq?: bigint; made?: bigint; last?: bigint; signer?: Keypair; seat?: PublicKey };
-export type Prices = { px: bigint | bigint[]; idx?: number[]; cap?: bigint; seen?: bigint; keys?: Keypair[]; set?: PublicKey; root?: PublicKey; relayCfg?: PublicKey };
+export type Prices = { px: bigint | bigint[]; idx?: number[]; cap?: bigint; seen?: bigint; keys?: Keypair[]; set?: PublicKey; root?: PublicKey; relayCfg?: PublicKey; source?: PublicKey };
 export const NO_CAP = 100_000_000_000_000n;
 
 /** `fastFill` with prices and keys that the client refuses to put together */
@@ -53,7 +53,7 @@ export class OrderWorld extends UserWorld {
   /** not `orderMessage`: tests sign what the client refuses, too */ signed(s: Seat, a: Ask) { return rawOrder(a.signer ?? s.key, this.order(s, a)); }
   fillIx(s: Seat, q: Prices) {
     const p = s.pool, idx = q.idx ?? [0, 1], keys = q.keys ?? idx.map((i) => this.pushers[i] ?? this.pushers[0]), px = Array.isArray(q.px) ? q.px : idx.map(() => q.px as bigint);
-    return rawFill(this.at(p), { seat: s.seat, portfolio: s.pfl, relayCfg: q.relayCfg ?? p.l.oracleCfg.publicKey, relayRoot: q.root ?? this.root, pusherSet: q.set ?? this.set_, quotes: idx.map((k, i) => ({ keyIdx: k, key: keys[i].publicKey, price: px[i] })), capUsd: q.cap ?? NO_CAP, seenSlot: q.seen ?? this.slot });
+    return rawFill(this.at(p), { seat: s.seat, portfolio: s.pfl, relayCfg: q.relayCfg ?? p.l.oracleCfg.publicKey, relayRoot: q.root ?? this.root, pusherSet: q.set ?? this.set_, source: q.source ?? p.src.key, quotes: idx.map((k, i) => ({ keyIdx: k, key: keys[i].publicKey, price: px[i] })), capUsd: q.cap ?? NO_CAP, seenSlot: q.seen ?? this.slot });
   }
   /** as the price servers send it: the first of them pays */
   by(payer: Keypair, ixs: TransactionInstruction[], signers: Keypair[]): Sent { const was = this.payer; this.payer = payer; try { return this.send(ixs, signers); } finally { this.payer = was; } }

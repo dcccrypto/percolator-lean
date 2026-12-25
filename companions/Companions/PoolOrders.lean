@@ -483,10 +483,18 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
     (AccountView.dataPtr mkt + MktOff.oracleAuth) RErr.feedProof
   requireKeyEq (rl + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) RErr.feedProof
 
+/-- The root of the relay's program. -/
+@[noinline] def checkRootOf (relay root : AccountView) : SolanaM Unit := do
+  requireKeyEq (AccountView.ownerPtr root) (AccountView.ownerPtr relay) OErr.badQuote
+  SolanaM.require ((← AccountView.dataLen root) == FeedRelay.RootOff.size) OErr.badQuote
+  -- the relay program makes one account of this size and magic, its root
+  SolanaM.require ((← loadU32 (AccountView.dataPtr root) 0) == FeedRelay.MAGIC_FRRT) OErr.badQuote
+
 /-- The pusher set that may price this market's orders: the one that the registrar named in the root of the relay's program. A user market's feed is bound
     to its own set for good, so there it is that one. -/
 @[noinline] def checkSetOf (relay root set : AccountView) : SolanaM Unit := do
   nonDup root; nonDup set
+  checkRootOf relay root
   let rl := AccountView.dataPtr relay
   SolanaM.require ((← AccountView.dataLen set) == PushFeed.SetOff.size) OErr.badQuote
   SolanaM.require ((← loadU32 (AccountView.dataPtr set) 0) == PushFeed.MAGIC_PSET) OErr.badQuote
@@ -494,11 +502,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
     requireKeyEq (AccountView.keyPtr set) (rl + FeedRelay.CfgOff.sourceFeedId) OErr.badQuote
     requireKeyEq (AccountView.ownerPtr set) (rl + FeedRelay.CfgOff.sourceOwner) OErr.badQuote
   else
-    requireKeyEq (AccountView.ownerPtr root) (AccountView.ownerPtr relay) OErr.badQuote
-    SolanaM.require ((← AccountView.dataLen root) == FeedRelay.RootOff.size) OErr.badQuote
     let g := AccountView.dataPtr root
-    -- the relay program makes one account of this size and magic, its root
-    SolanaM.require ((← loadU32 g 0) == FeedRelay.MAGIC_FRRT) OErr.badQuote
     requireKeyEq (AccountView.keyPtr set) (g + FeedRelay.RootOff.pushSet) OErr.badQuote
     requireKeyEq (AccountView.ownerPtr set) (g + FeedRelay.RootOff.pushProg) OErr.badQuote
 
@@ -543,7 +547,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
     prices at 8, 16, 24. The set's quorum decides whether two or three are needed; a set that wants more cannot price orders. -/
 @[noinline] def readQuotes (sd d : Ptr) (a b : AccountView) (n now : UInt64) (out : Ptr) : SolanaM Unit := do
   let k ← loadU64 sd (PushFeed.SetOff.params + PushFeed.ParOff.k)
-  SolanaM.require (n == 13 + k) OErr.badQuote
+  SolanaM.require (n == 14 + k) OErr.badQuote
   let ia := (← loadU8 d 1).toUInt64
   let ib := (← loadU8 d 2).toUInt64
   let pa ← loadU64 d 8
@@ -563,6 +567,38 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   let d ← mulDiv64 mark ORDER_GAP BPS_DEN
   SolanaM.require (hi <= mark + d) OErr.far
   SolanaM.require (mark <= lo + d) OErr.far
+
+/-- An opening on a public feed: the registrar has not retired it. -/
+@[noinline] def liveLimit (rl root out : Ptr) (cap : UInt64) : SolanaM Unit := do
+  let idx := (← loadU8 rl FeedRelay.CfgOff.rootIdx).toUInt64
+  SolanaM.require (idx < FeedRelay.ROOT_MAX) RErr.feedGate
+  let e := root + FeedRelay.RootOff.entries + idx * FeedRelay.EntOff.size
+  requireKeyEq (e + FeedRelay.EntOff.feedAccount) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedGate
+  SolanaM.require ((← loadU8 e FeedRelay.EntOff.status) == 1) RErr.feedGate
+  storeU64 out 0 cap
+
+@[noinline] def storeLower (a b : UInt64) (out : Ptr) : SolanaM Unit := do
+  if a < b then storeU64 out 0 a
+  else storeU64 out 0 b
+
+/-- An opening on a feed of our pushers: it is not paused, and its own limit counts beside the signed one. So whoever may lower the limit of a feed
+    does it for the pool at once, without the price servers. -/
+@[noinline] def feedLimit (rl out : Ptr) (source : AccountView) (cap : UInt64) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.dataLen source) == PushFeed.FeedOff.size) RErr.feedProof
+  let fd := AccountView.dataPtr source
+  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof
+  SolanaM.require ((← loadU8 fd PushFeed.FeedOff.paused) == 0) RErr.feedGate
+  storeLower (← loadU64 fd PushFeed.FeedOff.capUsd) cap out
+
+@[noinline] def openLimit (rl root out : Ptr) (source : AccountView) (cap : UInt64) : SolanaM Unit := do
+  requireKeyEq (AccountView.keyPtr source) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedProof
+  if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then feedLimit rl out source cap
+  else liveLimit rl root out cap
+
+/-- Writes the limit on the open interest that this fill has to keep to `out`. A covered exit has none, and needs no source. -/
+@[noinline] def limitOf (rl root out : Ptr) (source : AccountView) (cap exitQ : UInt64) : SolanaM Unit := do
+  if exitQ == 1 then storeU64 out 0 cap
+  else openLimit rl root out source cap
 
 /-- After an opening: the open interest of the market is worth no more than the signed limit. -/
 @[noinline] def capGate (mData : Ptr) (cap exitQ : UInt64) : SolanaM Unit := do
@@ -593,12 +629,12 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   feePx base ((← loadU64 cData CfgOff.spreadBps) + uf) buys
 
 /-- Op 14 `FastFill` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, pfl(W), seat(W), rec(W), relayCfg, relayRoot, pusherSet, instructionsSysvar,
-    price key(S) x k]`, data 48 bytes: `[14, key index x3, 0 x4, price x3 @8, limit on the open interest @32 (1e-6 USD), slot seen @40]`. Anybody may send it.
+    source, price key(S) x k]`, data 48 bytes: `[14, key index x3, 0 x4, price x3 @8, limit on the open interest @32 (1e-6 USD), slot seen @40]`. Anybody may send it.
     The order itself is not repeated: it is read from the signed message. Before it in the same transaction: Core Refresh (Op 10) of the portfolio and the LP
     where they hold a position. The record of the portfolio is there from the start (`InitRec`, op 7). -/
 def handleFastFill (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 15) Err.invalidInstructionData
+  SolanaM.require (n >= 16) Err.invalidInstructionData
   SolanaM.require (ix.len == 48) Err.invalidInstructionData
   let percProg ← AccountView.nextCursor rcfg
   let dex      ← AccountView.nextCursor percProg
@@ -612,10 +648,11 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   let root     ← AccountView.nextCursor relay
   let set      ← AccountView.nextCursor root
   let ixs      ← AccountView.nextCursor set
-  let a        ← AccountView.nextCursor ixs
+  let source   ← AccountView.nextCursor ixs
+  let a        ← AccountView.nextCursor source
   let b        ← AccountView.nextCursor a
   checkFillAccounts rcfg percProg dex mkt lp rcPda pfl seat rec progId
-  nonDup ixs
+  nonDup ixs; nonDup source
   let s := AccountView.dataPtr seat
   requireState s 0
   let now ← OldKernels.getClockSlot
@@ -624,7 +661,7 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   checkOrder seat sig (← loadU64 ix.ptr 40) now
   checkRelay mkt relay
   checkSetOf relay root set
-  let q ← stackAlloc 16
+  let q ← stackAlloc 24
   readQuotes (AccountView.dataPtr set) ix.ptr a b n now q
   triggerHit o q
   let cData := AccountView.dataPtr rcfg
@@ -637,7 +674,8 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   let buys := (flags &&& 1) != 0
   let exitQ ← fillPre cData mData lpData tData rData sim (← loadU64 o OrdOff.qty) flags now
   let base := baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) buys
-  let cap ← loadU64 ix.ptr 32
+  limitOf (AccountView.dataPtr relay) (AccountView.dataPtr root) (q + 16) source (← loadU64 ix.ptr 32) exitQ
+  let cap ← loadU64 q 16
   let px ← fastPx cData mData lpData (AccountView.dataPtr relay) sim q base cap exitQ buys
   SolanaM.require (worstOk px (← loadU64 o OrdOff.worst) buys) OErr.worstPrice
   let qty ← loadU64 sim Sim.qty

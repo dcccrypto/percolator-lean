@@ -95,8 +95,8 @@ section("quotes", () => { for (const user of [false, true]) {
   const { W, p } = start({ user }), t = user ? "user" : "pyth", s = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, px = 100n * U, k = W.pushers;
   no(`QUO.${t}.one-key-twice`, W.fast(s, go, { px, idx: [0, 0] }), null); no(`QUO.${t}.wrong-order-of-keys`, W.fast(s, go, { px, idx: [1, 0] }), E.badQuote);
   no(`QUO.${t}.not-the-key`, W.fast(s, go, { px, keys: [k[0], Keypair.generate()].map((x, i) => { if (i) W.lamports(x.publicKey, 1e9); return x; }) }), E.badQuote);
-  const ix = W.fillIx(s, { px }); ix.keys[14] = { ...ix.keys[14], isSigner: false }; no(`QUO.${t}.did-not-sign`, W.by(k[0], [W.signed(s, go), ...W.fresh_(p, s), ix], [k[0]]), E.badQuote);
-  const one = W.fillIx(s, { px }); one.keys = one.keys.slice(0, 14); no(`QUO.${t}.one-price`, W.by(k[0], [W.signed(s, go), ...W.fresh_(p, s), one], [k[0]]), null);
+  const ix = W.fillIx(s, { px }); ix.keys[15] = { ...ix.keys[15], isSigner: false }; no(`QUO.${t}.did-not-sign`, W.by(k[0], [W.signed(s, go), ...W.fresh_(p, s), ix], [k[0]]), E.badQuote);
+  const one = W.fillIx(s, { px }); one.keys = one.keys.slice(0, 15); no(`QUO.${t}.one-price`, W.by(k[0], [W.signed(s, go), ...W.fresh_(p, s), one], [k[0]]), null);
   no(`QUO.${t}.apart`, W.fast(s, go, { px: [px, D(100.51)] }), E.apart); no(`QUO.${t}.zero`, W.fast(s, go, { px: [0n, 0n] }), E.badQuote);
   const other = W.newSet([Keypair.generate(), Keypair.generate(), Keypair.generate()]); no(`QUO.${t}.other-set`, W.fast(s, go, { px, set: other }), E.badQuote);
   if (!user) { const g = W.fresh(W.relay, W.data(W.root).length).publicKey; no(`QUO.${t}.other-root`, W.fast(s, go, { px, root: g }), E.badQuote); const p2 = W.pyth(); no(`QUO.${t}.relay-of-another-market`, W.fast(s, go, { px, relayCfg: p2.l.oracleCfg.publicKey }), 1033); }
@@ -275,6 +275,20 @@ section("push", () => {
     const { W, p } = start({ money: 50_000n * U }), s = W.sit(p, 100_000n * U); ok("PUSH.pyth-no-book", W.fast(s, { buys: true, qty: 200n * U }, { px: 100n * U })); walk(W, p, 104n * U); no("PUSH.pyth-nobody-is-closed", W.closeWinner(s), E.calm); check("PUSH.pyth-report-key", !rc.parseRiskCfg(W.data(p.rcfg)).riskKey.equals(PublicKey.default));
   }
 });
+// ---- whoever may stop a market stops its openings in the same slot; closing goes on ----
+section("shut", () => { for (const user of [false, true]) {
+  const { W, p } = start({ user }), t = `SHUT.${user ? "user" : "pyth"}`, s = W.sit(p, 5_000n * U), px = 100n * U, go = { buys: true, qty: U }, open = () => W.fast(s, go, { px }), base = W.seatOf(s).restBase, relay = p.l.oracleCfg.publicKey, g = user ? W.registrar : W.owner_; ok(`${t}.long`, W.fast(s, { buys: true, qty: 5n * U }, { px }));
+  const rest = (o: any) => W.fast(s, { qty: U, rest: true, last: W.slot + 1_000n, ...o }, { px }), halt = (on: boolean) => W.must(fr.setHalt(W.relay, { cfg: relay, guardian: g.publicKey, halt: on }), [g]);
+  halt(true); no(`${t}.halted`, open(), 1034); no(`${t}.halted-resting`, rest({ buys: true, seq: base }), 1034); ok(`${t}.halted-stop-loss`, rest({ buys: false, ro: true, seq: base + 1n })); halt(false); ok(`${t}.goes-on`, open());
+  no(`${t}.other-source`, W.fast(s, go, { px, source: user ? W.newFeed(NO_CAP / 100n) : W.pyth().src.key }), 1033);
+  if (user) {
+    const feed = p.src.key, set = W.set_, low = (capUsd: bigint) => W.must(PF.lowerCap(W.pf, { feed, set, signer: W.pfGuardian.publicKey, capUsd }), [W.pfGuardian]), pause = (on: boolean) => W.must(PF.setPause(W.pf, { signer: W.pfGuardian.publicKey, feeds: [feed], on }), [W.pfGuardian]);
+    pause(true); no(`${t}.paused`, open(), 1034); no(`${t}.paused-resting`, rest({ buys: true, seq: base + 2n }), 1034); ok(`${t}.paused-close`, W.fast(s, { buys: false, qty: U, ro: true }, { px })); pause(false); W.all(feed, px); ok(`${t}.after-the-pause`, open());
+    low(1_000n * U); ok(`${t}.inside-the-feeds-own-limit`, open()); low(500n * U); no(`${t}.the-lower-limit-counts`, open(), E.full); low(0n); no(`${t}.limit-0`, open(), E.full); no(`${t}.limit-0-resting`, rest({ buys: true, seq: base + 3n }), E.full); ok(`${t}.limit-0-close`, W.exit(s, px));
+  } else {
+    const idx = W.data(relay)[346]; W.must(fr.retireSource(W.relay, { registrar: W.registrar.publicKey, idx }), [W.registrar]); no(`${t}.retired`, open(), 1034); no(`${t}.retired-resting`, rest({ buys: true, seq: base + 2n }), 1034); ok(`${t}.retired-stop-loss`, rest({ buys: false, ro: true, seq: base + 3n })); ok(`${t}.retired-close`, W.exit(s, px));
+  }
+} });
 // ---- outside of the band, below margin ----
 section("margin", () => {
   const { W, p, z } = start({ terms: { maxMoveBps: 40n } }), s = W.sit(p, 5_000n * U); ok("MAR.long", W.fast(s, { buys: true, qty: 50n * U }, { px: 100n * U })); W.settle(); const l0 = W.money(p.lp);
@@ -285,7 +299,7 @@ section("margin", () => {
 section("forge", () => {
   const { W, p } = start(), s = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, q = { px: 100n * U }, two = () => W.pushers.slice(0, 2), thief = Keypair.generate();
   const noop = Keypair.generate().publicKey; W.program(noop, CORE_DIR, "noop.so");
-  const run = (first: any[], fill = W.fillIx(s, q)) => W.by(W.pushers[0], [...first, ...W.fresh_(p, s), fill], two());
+  const run = (first: any[], fill = W.fillIx(s, q)) => W.by(W.pushers[0], [...first, ...(first.length > 1 ? [] : W.fresh_(p, s)), fill], two());
   const other = (data: Buffer) => ({ keys: [], programId: noop, data }) as any;
   const u16 = (b: Buffer, at: number, v: number) => b.writeUInt16LE(v, at);
   // an account that looks like the instructions sysvar, and no signature check at all
@@ -299,7 +313,7 @@ section("forge", () => {
     const holder = Buffer.alloc(48); thief.publicKey.toBuffer().copy(holder, 16); const ix = { keys: [], programId: Ed25519Program.programId, data: d } as any;
     no("FORGE.key-in-another-instruction", run([ix, other(holder)]), E.badOrder); }
   { const good = Buffer.from(W.signed(s, go).data), d = Buffer.from(good); d.fill(0, 48, 112); u16(d, 4, 1); // the runtime takes the signature from instruction 1
-    no("FORGE.signature-in-another-instruction", run([{ keys: [], programId: Ed25519Program.programId, data: d } as any, other(good)]), E.badOrder); }
+    no("FORGE.signature-in-another-instruction", run([{ keys: [], programId: Ed25519Program.programId, data: d } as any, other(good.subarray(0, 112))]), E.badOrder); }
   { const m = ord.orderMessage(W.order(s, go)); m.write("PLORDER2", 0); no("FORGE.another-kind-of-message", run([Ed25519Program.createInstructionWithPrivateKey({ privateKey: s.key.secretKey, message: m })]), E.badOrder); }
   no("FORGE.no-worst-price", W.fast(s, { buys: false, qty: U, worst: 0n }, q), E.badOrder);
   // other programs and accounts in the places of the pool's
