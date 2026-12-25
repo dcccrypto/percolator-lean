@@ -128,6 +128,12 @@ theorem seat_layout : SeatOff.owner + 32 = SeatOff.rcfg ∧ SeatOff.rcfg + 32 = 
 /-! ### The price of a fill, as pure functions (theorems: PoolOrdersVerify.lean) -/
 
 def lower (a b : UInt64) : UInt64 := if a < b then a else b
+
+/-- `lower a b`, as its own function: the compiler's checker does not take one `if` value inside another. -/
+@[noinline] def lowerOf (a b : UInt64) : SolanaM UInt64 := do
+  if a < b then return a
+  return b
+
 def higher (a b : UInt64) : UInt64 := if a < b then b else a
 
 /-- The worst for the trader of the mark and the prices, whose lowest and highest are `lo` and `hi`. -/
@@ -758,11 +764,6 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   SolanaM.require (qty != 0) RErr.badParams
   startAsk s qty (← loadU64 ix.ptr 16) now ts
 
-/-- At most what an order can name as a price. -/
-@[noinline] def priceTop (x : UInt64) : SolanaM UInt64 := do
-  if MAX_PRICE < x then return MAX_PRICE
-  return x
-
 @[noinline] def storeTwo (a b : UInt64) (out : Ptr) : SolanaM Unit := do
   storeU64 out 0 a
   storeU64 out 8 b
@@ -771,7 +772,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
 @[noinline] def storeAround (p c most : UInt64) (out : Ptr) : SolanaM Unit := do
   if c <= most then storeTwo p p out
   else
-    let top ← priceTop (p + c)
+    let top ← lowerOf MAX_PRICE (p + c) -- at most what an order can name as a price
     storeTwo (p - c) top out
 
 /-- Of all prices of a feed, each with its own time and the time of the one before, only the first at or after `t` passes. -/
@@ -893,7 +894,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) != FORCED then return want
   let ours ← poolSide mData tData lpData mid
   let his ← sideWorth mData long (← clampRec (← loadU64 t 24) tData mid)
-  return lower want (lower ours his)
+  lowerOf want (← lowerOf ours his)
 
 /-- Op 16 `SettleClose` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, pfl(W), seat(W), rec(W), relayCfg, price]` (anybody). It fills the wish at the worse of
     mark and price, without a fee, or ends it: there is no position any more, the worst price is missed, or the pool would have to take over contracts
@@ -1107,8 +1108,8 @@ A seat with enough margin is left out and does not refuse the transaction, so no
 @[noinline] def underPx (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
   let most ← mulDiv64 can POS_SCALE qty
   let base ← underBase mData q buys
-  let px ← nearer (← loadU64 mData MktOff.markPrice) base most buys
-  return higher 1 (lower MAX_PRICE px) -- what Core takes as a price
+  let px ← lowerOf MAX_PRICE (← nearer (← loadU64 mData MktOff.markPrice) base most buys)
+  return higher 1 px -- what Core takes as a price
 
 /-- Core Op 12 on a seat's portfolio. -/
 @[noinline] def cpiCloseBroke (percProg dex pfl mkt : AccountView) : SolanaM Unit := do

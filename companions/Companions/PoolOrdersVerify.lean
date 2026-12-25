@@ -662,10 +662,18 @@ private theorem lower_le (a b : UInt64) : (lower a b).toNat ≤ a.toNat ∧ (low
   · exact ⟨Nat.le_refl _, Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h)⟩
   · exact ⟨Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x), Nat.le_refl _⟩
 
-/-- What a forced close may take: no more than `poolSide`, so the pool's position never turns round, and no more than the contracts of the record, so no rule for
-    openings can refuse it. (Stated on the last step of `askNow`.) -/
-theorem forced_part (want ours his : UInt64) : (lower want (lower ours his)).toNat ≤ ours.toNat ∧ (lower want (lower ours his)).toNat ≤ his.toNat ∧
-    (lower want (lower ours his)).toNat ≤ want.toNat := by
+theorem lowerOf_ok {a b r : UInt64} {s t : SvmState} (h : lowerOf a b s = .ok r t) : r = lower a b ∧ t = s := by
+  unfold lowerOf at h; unfold lower
+  split at h <;> rename_i c
+  · rw [if_pos c]; exact bpure h
+  · rw [if_neg c]; exact bpure h
+
+/-- What a forced close may take, the last step of `askNow`: no more than `poolSide`, so the pool's position never turns round, and no more than the contracts
+    of the record, so no rule for openings can refuse it. -/
+theorem forced_part {want ours his r : UInt64} {s t : SvmState} (h : (do lowerOf want (← lowerOf ours his) : SolanaM UInt64) s = .ok r t) :
+    r.toNat ≤ ours.toNat ∧ r.toNat ≤ his.toNat ∧ r.toNat ≤ want.toNat := by
+  obtain ⟨x, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e1, -⟩ := lowerOf_ok h1; obtain ⟨e2, -⟩ := lowerOf_ok h2; subst e1; subst e2
   have a := lower_le want (lower ours his); have b := lower_le ours his
   omega
 
