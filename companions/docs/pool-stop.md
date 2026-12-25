@@ -58,7 +58,27 @@ Refused: another key, another pool, a loss smaller than the real one by more tha
 
 ## What it costs
 
-NUMBERS
+330 runs on the real programs (25 Dec), 11 tokens, up to 7 days each, every run equal to a second calculation.
+
+| | no rule | stop only (`room: 0`) | as built (`room: 2`) |
+|---|---|---|---|
+| a pusher (+50 % twice a day or +80 % once) took, share of the pool, before his DEX fees | 33 % | 14 % | 12 % |
+| the pool's lowest point, worst run | 63 % | 83 % | 83 % |
+| honest markets: openings kept / volume kept | 100 % | 87 % / 90 % | 86 % / 87 % |
+| honest markets stopped at least once in the week | - | 19 of 55 | 18 of 55 |
+| of these still shut at the end, waiting for the owner | - | 15 | 14 |
+
+The honest markets that waited were all on new or jumpy tokens: a pool there loses a tenth without any pusher. A line at 15 % stops 8 of 55 and lets a pusher take 18 % (measured with an earlier version of the rule).
+
+**What it costs to shut a market with it.** The loss has to be real: somebody must win a tenth of the pool. So the price is the DEX fee of the pushes less what they win.
+
+| market | the coin's creator pushes (0.25 % of the DEX fee is lost) | anybody else (1 % is lost) |
+|---|---|---|
+| $1,000 in the pool, side limit 0.035 % of the token's DEX pools (`OF_CAP_SHARE` on mainnet) | costs them $38 to $1,937, median $314 | $435 to $8,026, median $1,544 |
+| $1,000, side limit a tenth (devnet) | pays them on 6 to 8 of 11 tokens | pays on 4 of 11 with a push of 50 % |
+| $5,000, side limit a tenth | pays them on 7 to 10 of 11 | pays on 6 to 8 of 11 |
+
+With the size limit it always costs something, and each go-on makes them pay again. Without it the stop is not a new weapon: whoever could shut the market that way could also just take the money.
 
 ## What it does not do
 
