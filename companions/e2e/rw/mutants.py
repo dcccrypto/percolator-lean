@@ -127,6 +127,7 @@ w("pw_pool_key", L, *drop("  requireKeyEq (AccountView.keyPtr pool) (mData + Mkt
 w("pw_pool_owner", L, "  if (← pubkeyEq (AccountView.ownerPtr pool) (cData + CfgOff.insModuleProg)) then\n    SolanaM.require ((← AccountView.dataLen pool)", "  if true then\n    SolanaM.require ((← AccountView.dataLen pool)", ["PW3."], "lands", "no payout at all before the pool is made")
 w("pw_pool_size", L, *drop("    SolanaM.require ((← AccountView.dataLen pool) == PoolOff.size) LErr.badBufferAuth"), ["PW10.pool-of-another-size"], "911", "shares are read from an account that is no pool")
 w("pw_dead", L, "    if total >= MIN_POOL_SHARES then return total else return 0", "    if total > InsuranceModule.DEAD_INS_SHARES then return total else return 0", ["PW7.a-cent-is-no-pool", "PW7.one-below"], "-", "a stranger puts $0.001 in first, and nearly all of the fees belong to nobody")
+w("pw_thousand", L, "def MIN_POOL_SHARES : UInt64 := 20 *", "def MIN_POOL_SHARES : UInt64 := 1000 *", ["PW7.a-gift-of", "PW7.at-the-line"], "-", "a gift of $1.01 keeps a pool of $1,000 from earning")
 w("pw_held", L, "  let bufOk := held != 0 && (st", "  let bufOk := held != 1 && (st", ["PW3.", "PW4.", "PW6."], "-", "fees paid before the first deposit belong to nobody, and the market cannot be closed")
 u("um_spread_init", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) spread"), ["SP1."], "1023", "a pool for a thin token at 20 bps: it pays for every late price")
 u("um_spread_dials", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) (← loadU64 cData CfgOff.spreadBps)"), ["SP2.a-pool-from-before"], "1023", "a pool from before the rule goes on as if there were none")
@@ -144,6 +145,15 @@ v("pg_close_to", P, *drop("      requireKeyEq (AccountView.keyPtr recip) (g + Ro
 v("pg_pauser_once", P, *drop("    SolanaM.require (on == 1) PFErr.notPauser"), ["P1.and-cannot-undo-it"], "-", "a pauser key lifts a pause of the guardian")
 v("pg_gate_set", R, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof"), ["F4.other-pushers"], "1033", "the pool opens on the price of pushers that the market did not choose")
 v("pg_relay_set", F, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (cData + CfgOff.sourceFeedId) RErr.sourceDrift"), ["F4."], "978", "a feed at the same address under other pushers moves a running market")
+
+v("pf_oldest", P, "let minS ← kthNewestU (buf + Scr.aSlots) nA k", "let minS ← kthNewestU (buf + Scr.aSlots) nA nA", ["N1.", "N3.", "N5."], "-", "one silent pusher makes a fresh price look old: closes that need a new price are refused")
+v("pf_newest", P, "let minS ← kthNewestU (buf + Scr.aSlots) nA k", "let minS ← kthNewestU (buf + Scr.aSlots) nA 1", ["N2.", "N3."], "-", "one pusher alone makes an old price look new")
+v("pf_least", P, "def LIM_LEAST        : UInt64 := 10", "def LIM_LEAST        : UInt64 := 9", ["Z1.", "Z2.", "Z3."], "-", "the limited price of a fallen token never moves again")
+
+# ---- the Launcher and a halted relay (suite ../litesvm/launcher) ----
+LAU = "launcher"
+def h(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = LAU
+h("la_halt", L, *drop("  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.halt) == 0) LErr.badRelay"), ["RH1.nobody-activates-it-while-halted"], "913", "anybody makes a market verified again while its price is halted")
 
 # ---- funding on sides that a bankruptcy cut, while the price moves (suite ../litesvm/fundbooks) ----
 BOOKS = "fundbooks"
@@ -184,7 +194,7 @@ def user_suite(d, prog=None, so=None, UM=UM):
         if not f.endswith(".so"): continue
         if os.path.lexists(t): os.remove(t)
         os.symlink(so if prog and f == FILE[prog] + ".so" else os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
-    cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM in (WAITS, GOV, BOOKS) else ["bash", f"{HERE}/run.sh", UM]
+    cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM in (WAITS, GOV, LAU, BOOKS) else ["bash", f"{HERE}/run.sh", UM]
     r = sh(cmd, CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours); open(f"{d}/{UM}.log", "w").write(r.stdout)
     return {f"{UM}:{n}": x.strip()[:200] for n, x in re.findall(r"^FAIL ([^:\n]+):?(.*)$", r.stdout, re.M)}, ([] if re.search(r"\d+ ok / \d+ failed", r.stdout) else [UM])
 
@@ -201,7 +211,7 @@ def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=LAU); fails.update(f5); fails.update(f6); b4 += b5 + b6; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:
@@ -218,7 +228,7 @@ def one(out, name):
     if name in USER: fails, broken = user_suite(d, prog, so, SUITE_OF.get(name, UM))
     else: real[SO[prog][0]] = so; fails, broken = suites(d, [prog], real)
     hit = [f for f in fails if any(f.split(":", 1)[1].startswith(w) for w in want)]
-    status = "killed" if hit else ("other-rows" if fails or broken else "SURVIVED")
+    status = "killed" if hit else ("BROKEN" if broken else "other-rows" if fails else "SURVIVED")
     json.dump({"name": name, "status": status, "where": where(prog, old, new), "hit": hit, "fails": fails, "broken": broken}, open(f"{d}/result.json", "w"), indent=1)
     print(f"{name}: {status}; named: {', '.join(hit[:4]) or 'none'}; all failed ({len(fails)}): {', '.join(list(fails)[:4]) or 'none'}{' BROKEN ' + str(broken) if broken else ''}", flush=True)
     return status == "killed"

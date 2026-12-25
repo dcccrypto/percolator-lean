@@ -64,6 +64,9 @@ def LIM_SLOTS        : UInt64 := 150
 def LIM_DIV          : UInt64 := 1_500     -- 10_000 * LIM_SLOTS / LIM_BPS
 /-- A feed gets no first limited price below this: its steps would round to nothing. -/
 def LIM_FIRST_MIN    : UInt64 := 10_000
+/-- The limited price follows a quorum price below this only down to this: from less than 10 a tenth rounds to nothing, and the limited price
+    could never move again. -/
+def LIM_LEAST        : UInt64 := 10
 def CAP_MAX          : UInt64 := 100_000_000_000_000 -- capUsd: at most $100M in 1e-6 USD
 
 def EVT_ROOT    : UInt64 := 160
@@ -281,6 +284,9 @@ def limitU (lim raw dt : UInt64) : UInt64 :=
     if raw >= lim then (if raw - lim > room then lim + room else raw)
     else (if lim - raw > room then lim - room else raw)
 
+/-- The quorum price as the limited price follows it. -/
+def limRaw (raw : UInt64) : UInt64 := if raw < LIM_LEAST then LIM_LEAST else raw
+
 /-- The slot from which the limit counts next: now, except when the step rounded to nothing (then the time is not lost). -/
 def limitSlotU (lim raw next limSlot nowSlot : UInt64) : UInt64 := if next == lim && raw != lim then limSlot else nowSlot
 
@@ -468,15 +474,9 @@ def bandLoop (buf : Ptr) (n i nA : UInt64) : SolanaM UInt64 := do
 termination_by (n - i).toNat
 decreasing_by exact loop_dec i n h
 
-/-- Least of `arr[i..n)` and `best` (model `minOf`). -/
-def minLoop (arr : Ptr) (n i best : UInt64) : SolanaM UInt64 := do
-  if h : i >= n then
-    return best
-  else
-    let x ← loadU64 arr (slotOff i)
-    minLoop arr n (i + 1) (if x < best then x else best)
-termination_by (n - i).toNat
-decreasing_by exact loop_dec i n h
+/-- The `k`-th newest of the slots `arr[0..n)`, `1 ≤ k ≤ n ≤ 8`: at least `k` of them are as new (model `kthNewest`). -/
+def kthNewestU (arr : Ptr) (n k : UInt64) : SolanaM UInt64 :=
+  medLoop arr n (n - k + 1) 0 0xFFFFFFFFFFFFFFFF
 
 /-- Run the aggregation for the feed at `fd` under the set at `sd` and write the raw price on quorum (SPEC §5).
     Returns 1 if the record was written, 0 otherwise. -/
@@ -496,7 +496,8 @@ decreasing_by exact loop_dec i n h
   let nA ← bandLoop buf nF 0 0
   if nA < k then return 0
   let c ← lowerMedianU (buf + Scr.aConfs) nA
-  let minS ← minLoop (buf + Scr.aSlots) nA 1 (← loadU64 buf Scr.aSlots)
+  -- as new as the k-th newest of the posts that agree: an old post beside a fresh quorum does not make the price old
+  let minS ← kthNewestU (buf + Scr.aSlots) nA k
   let prevS ← loadU64 fd OracleAdapter.FeedOff.publishSlot
   let pubS := if minS < prevS then prevS else minS
   storeU64 fd OracleAdapter.FeedOff.price m
@@ -508,7 +509,7 @@ decreasing_by exact loop_dec i n h
 
 /-- After a quorum: move the limited price. The only place besides `InitFeed` and `CloseFeed` that writes it. -/
 @[noinline] def limitFeed (fd : Ptr) (nowSlot : UInt64) : SolanaM Unit := do
-  let raw ← loadU64 fd OracleAdapter.FeedOff.price
+  let raw := limRaw (← loadU64 fd OracleAdapter.FeedOff.price)
   let lim ← loadU64 fd FeedOff.limPrice
   let ls ← loadU64 fd FeedOff.limSlot
   let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)
