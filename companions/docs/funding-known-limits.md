@@ -43,8 +43,8 @@ Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limit
    the receiver. Without such a cut this rounding does not occur.
    - **FeedRelay markets.** The relay charges less to make up for it, so the payer is not charged more than is due and the vault is never short. The
      receiver can get less than the payer pays (at least 15/16 of it in the tested rows with uneven sides, all at an unchanged price). Funding is lost when the sides are cut
-     unevenly and the price moves in the same crank: Core takes one step less than the relay books. Largest share lost, measured on the deployed relay
-     (`74c50cd7`) with a crank in every slot for 1,200 slots and the source moving 3 or 8 bp, at half / at a tenth of the cap (BTC: the larger of the two):
+     unevenly and the price moves in the same crank: Core takes one step less than the relay books. Largest share lost, measured on an earlier build of the relay
+     (`74c50cd7`; the build of `ci/rw-elfs.sha256` has the same code here and was not measured again) with a crank in every slot for 1,200 slots and the source moving 3 or 8 bp, at half / at a tenth of the cap (BTC: the larger of the two):
 
      | Paper units : open interest (payer) | BTC $87,000 | ETH $2,900 | SOL $58 |
      |---|---|---|---|
@@ -54,11 +54,11 @@ Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limit
      | 100 : 1 | 0.015% | 0.07% / 0.07% | 3.2% / 24% |
      | 1,000 : 1 | 0.08% | 0.09% / 4.1% | 49% / 50% |
 
-     In the last three rows both sides are cut. At $1 and below the shares are larger. A fixed relay (`75479c47`) exists and is not deployed. With it,
+     In the last three rows both sides are cut. At $1 and below the shares are larger. A correction (build `75479c47`) exists and is not part of this version. With it,
      a full carry still drops funding on very deep cuts (1,000 : 1, SOL's price, rate at the cap: 4% to 8%).
    - **oracle_adapter markets.** Core's rounding applies as it is: with a cheap token cranked often a reduced payer can pay more than the cap, and a
      reduced receiver less, or nothing. This has not been measured again on the rewritten Core.
-10. **`maxStaleness` 1.** On an oracle_adapter market with this setting (the launcher's smallest is 300) a frozen mark below the price floor is not refused, so nobody can wind that market down while it is cranked.
+10. **`maxStaleness` 1.** On an oracle_adapter market with this setting (the launcher's smallest is 316 there) a frozen mark below the price floor is not refused, so nobody can wind that market down while it is cranked.
 11. **`maxMoveBps` 1.** The smallest value Core accepts (the launcher's smallest is 2) is not halved in the slot right after another update; 2 and more are.
 12. **oracle_adapter markets on the rewritten Core: funding does not follow the premium (percolator-lean#412 is open there).** The adapter charges only when the price source differs from the mark, at the
     fixed rate in its settings (`fundingBps`, at most the cap), and the side the price moves towards decides who pays: source above the mark, shorts pay. At an unchanged price it charges nothing, however long the wait.

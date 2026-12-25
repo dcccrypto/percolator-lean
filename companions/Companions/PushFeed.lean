@@ -6,7 +6,8 @@
     - raw (bytes 8..31): that median, no limit. FeedRelay checks its age and confidence, RiskController compares the mark with it.
     - limited (`limPrice`): what a market follows. It moves towards raw by at most `LIM_BPS` in `LIM_SLOTS` slots, counted by slots and
       never by posts, and by no more than that in one step after any gap. A pause clears raw and never touches limited.
-    `capUsd` is the largest open interest, in quote atoms, that a market on this feed may have; only the feed admin sets it.
+    `capUsd` is the open interest, in quote atoms, up to which the pool of a market on this feed opens; only the feed admin raises it. Trades
+    between two wallets in Core are bound by the market's `maxOi` alone, which is compared with it once, when the relay is set up.
     Trust-loosening changes wait `addDelaySlots` on chain; removing a key, pausing and lowering a cap act at once.
     The first word is "PFR2", not Toly's "FEED": his adapter cannot read the unlimited price.
     Spec: docs/pushfeed-spec.md. Model: Companions/PushFeedModel.lean. Proofs: Companions/PushFeedVerify.lean, Companions/PushFeedLimit.lean.
@@ -57,7 +58,7 @@ def DELAY_MIN        : UInt64 := 216_000   -- ≈ 24 h at 400 ms
 def DELAY_MAX        : UInt64 := 2_160_000
 def TTL_MULT         : UInt64 := 7         -- a pending change expires `7 · addDelaySlots` after it became effective
 
-/-- The limited price moves by at most `LIM_BPS` of itself in `LIM_SLOTS` slots (10 % in about 60 s). -/
+/-- The limited price moves by at most `LIM_BPS` of itself in `LIM_SLOTS` slots (10 % in 36 to 60 s). -/
 def LIM_BPS          : UInt64 := 1_000
 def LIM_SLOTS        : UInt64 := 150
 def LIM_DIV          : UInt64 := 1_500     -- 10_000 * LIM_SLOTS / LIM_BPS
@@ -1356,7 +1357,8 @@ def handleSetPausers (input : Ptr) : SolanaM Unit := do
   storeU8 g RootOff.armed1 1
   log64 EVT_PAUSERS 0 0 0 0
 
-/-- Op 12 (`LowerCap`): the admin or the guardian lowers the feed's `capUsd` at once (0 = no new positions). Raising it is a SetPolicy.
+/-- Op 12 (`LowerCap`): the admin or the guardian lowers the feed's `capUsd` at once (0 = no new positions in the pool). Raising it is a
+    SetPolicy. A SetPolicy that waits is cancelled with it: it carries the cap of the day it was proposed, and anybody could apply it.
     Accounts (4): `0. feed (W)`, `1. set`, `2. root`, `3. signer (S)`. Data (16 B): `[12, pad×7, capUsd u64]`. -/
 def handleLowerCap (input : Ptr) : SolanaM Unit := do
   let (n, feed, ix, progId) ← parseIxOnly input
@@ -1374,6 +1376,7 @@ def handleLowerCap (input : Ptr) : SolanaM Unit := do
   let old ← loadU64 fd FeedOff.capUsd
   SolanaM.require (cap <= old) PFErr.notTighter
   storeU64 fd FeedOff.capUsd cap
+  if (← loadU8 fd FeedOff.pKind) == Kind.setPolicy then zeroWords fd FeedOff.pKind PENDING_FEED_WORDS
   log64 EVT_CAP cap old 0 0
 
 def dispatch (input : Ptr) : SolanaM Unit := do

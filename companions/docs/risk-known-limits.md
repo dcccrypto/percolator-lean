@@ -6,7 +6,7 @@ of the council of 24 Dec 2026 on a local simulator, in test dollars. This page l
 **In short, for the devnet launch of tokens without a Pyth feed (test money).** Somebody puts his own money into the pool of a token. A bot that sees
 the price move before our servers post it can win from that pool again and again. In a model of one week it wins 1 to 50 % of the pool; if it is the
 creator's own bot, which gets the trading fees back, the pool loses 1 to 87 % (point 2, the table). A sudden jump that the price servers have not
-seen yet is lost in full. **Put into such a pool only what may be gone.** The money of traders does not go this way.
+seen yet is lost in full. **Whoever can move the token's own price, for example its maker, can empty the pool in less than an hour.** **Put into such a pool only what may be gone.** The money of traders does not go this way.
 
 ## The price is the mark, and the mark can lag
 
@@ -19,6 +19,9 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    LP lock's stress band (`padBps`, the pad) does **not** limit it. **The gate does not stop this.** Somebody who has held both sides since before
    the jump closes the losing one at the old price and keeps the winning one. With 200 contracts a side he pays 231.70 to be in. The source falls to 95:
    he wins 756.30 in all and the pool makes -836.29; to 90: 1,756.30 and -1,836.29; to 70: 5,756.30 and -5,836.29 (rows `STR`).
+   **He need not hold anything while he waits.** His record at the pool stays when he hands the position to another wallet in Core and that one closes it. The record still counts as cover: after the
+   jump he takes the position again in Core at the old mark and closes it into the pool, also while the gate is shut. He wins the same as above, less 10 on 5,000 contracts. Once somebody has called
+   `SyncRec` for that record (anybody may) it is refused (1031).
 2. **New positions behind the source: closed by the gate**, for markets on a Pyth feed and on a pusher feed. Before it, a jump from 100 to 105 cost the
    pool 880.40 and eight moves of 5 % 5,912.79. With it the pool keeps its fees: +68.42 and +510.56, and the trader loses (rows `LAG`, `SIL`, `REP`).
    That a fill is never better for the trader than the public price is proved (`Companions/OpenGateVerify.lean`, `never_behind_the_source`).
@@ -26,24 +29,28 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    - **After a jump nobody can open for a while**, in either direction: until the mark has almost arrived: it takes 81 cranks for 5 %, 437 for 30 %
      (rows `LAG`). It ends by itself.
    - **A position made in Core and closed into the pool counts as an opening**, also when the order is reduce-only. While the gate is shut it can only
-     be closed against another trader (rows `ROUTE`). For what was opened with the pool the gate asks nothing when it closes, in every state of the source (rows
+     be closed against another trader (rows `ROUTE`), unless an old record covers it (point 1). For what was opened with the pool the gate asks nothing when it closes, in every state of the source (rows
      `CLOSES`). The pool must still be able to take the position over: point 9.
    - **OPEN: the source is late too, and the gate only compares with the last price on chain.** Who watches the exchange opens before the next post and keeps
      the difference less 0.30 %. How often we post decides what the gate is worth. A model of one week without a large jump (BTC, ETH, SOL; a bot that
-     never misses, half the pool per order, a crank every 5 s; `tools/open-gate-model/early.py`), loss of the pool in 7 days:
+     never misses and also picks its moment to close, half the pool per order, a crank every 1 or 5 s; `tools/open-gate-model/week.c`, `week.log`), in 7 days:
 
-     | a Pyth price on chain every | without the gate | with it |
-     |---|---|---|
-     | 1 s | 4.8 to 9.8 % | nothing from opening; 4 to 10 % and every sudden jump if the bot also picks its moment to close |
-     | 20 s | 11.0 to 17.2 % | 10.0 to 14.1 % |
+     | a Pyth price on chain every | a stranger's best bot wins | the pool loses to it | the pool loses to its creator's own bot |
+     |---|---|---|---|
+     | 1 s | 4 to 10 % | more than that | 43 to 64 % |
+     | 20 s (ours) | 11 to 20 % | 25 to 40 % | 72 to 94 % |
+
+     **At 20 s the gate changes nothing in these numbers.** It stops the sudden jumps of the rows above. The same bot on the programs themselves, ETH, seven days, the pool set
+     back to 20,000 each day: it wins 14.9 % and the pool loses 30.8 %; the creator's own bot takes 13 to 15 % of the pool a day. An earlier version of this page
+     said 10.0 to 14.1 %: that bot did not choose when to close.
 
      The bot may also post a price itself that is some seconds old. The gate takes one of up to 40 s, or the relay's `maxSourceAge` if that is less. With our post
-     every 20 s, a limit of 2 s would leave 4.0 to 7.7 % (`age.py`); every order would then have to bring its own fresh price. It is a model, not a
+     every 20 s, a limit of 2 s would leave 4.0 to 7.7 % to a bot that does not choose when to close (`age.py`); every order would then have to bring its own fresh price. It is a model, not a
      test on the program.
    - **A token on a pusher feed: its price is an average of about 25 s, so whoever watches the token's own pools is always ahead.** The spread is what
      protects the pool, so it is at least 1 % there: `InitRisk` and `SetDials` refuse less (1023). At a jump of 3 % he keeps 1.88 % of the order, at 6 % 4.86 %; at
      1 % he loses 0.10 % (`usermarket.ts`, rows `J2`). A model of one week, a post every 5 s, half the pool per order, stand-ins for thin tokens
-     because none was recorded (`pool-price-design-1224/model/week2.log`); a real token can be worse:
+     because none was recorded (`tools/open-gate-model/week.log`; WIF, PEPE and BONK on an exchange were not worse); a real token can be:
 
      | stand-in | the bot wins | the pool loses to its creator's own bot | the same at a spread of 0.2 % |
      |---|---|---|---|
@@ -51,7 +58,12 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      | ZEC | 12 % | 20 % | 87 %, 291 % |
      | SOL with four times its moves | 50 % | 87 % | 506 %, 1,058 % |
 
-     (More than 100 % means a pool that is filled up again.) What bounds a single loss is the cap on open interest, which follows the depth of the token's own pools.
+     (More than 100 % means a pool that is filled up again.) What bounds a single loss is the feed's cap on what the pool opens. Our launch server sets it by the depth of
+     the token's own pools on the day of the launch; no program checks that, and nobody lowers it by himself when those pools get thinner.
+   - **Who moves the token's price takes the whole pool.** He buys from the pool at the fair price, moves the token's own pools up by 25 % until the mark is there, closes, sells,
+     lets the price fall back, closes, and again. The gate lets every one of these orders in, because mark and source agree. A pool of 50,000 with a cap of 20,000 had 41,619 left after 5 minutes,
+     16,877 after 18 and 1,882 after 41; with moves of 50 % 1,013 after 41 minutes; a pool of 20,000 had 927 after 32. What it costs him to move the token's own pools for some minutes is not in
+     these numbers. It decides whether he gains, not whether the pool loses.
      Accepted by the owner on 24 Dec 2026 for the devnet launch: test money, with a warning in the app. Never for mainnet.
      An order priced by a later post would end all of this (`docs/open-gate-later-price.md`) and does not exist.
    - **At the edge of the band the pool is a little down.** It pays Core's fee of 0.10 % itself. An order at a gap of 15 bps costs the trader 1.50 on $1,000 and
