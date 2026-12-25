@@ -444,7 +444,8 @@ function world(run: number) {
     else if (judge("settle", s, no, true, detail)) {
       const ev = events(s.logs).filter((v: bigint[]) => v[0] === 171n), moved = (W.size(p, x.s) as bigint) - x.pos;
       // a wish that ends without a fill attempt books nothing: the next look then fades over the whole time
-      if (q.user) { if (moved !== 0n) keep(x.m, loss); sameBook(x.m, detail); }
+      if (q.user && moved === 0n) console.log(`PROBE missed ${missed} qty ${qty} pos ${x.pos} far ${abs(price - m0) * 10_000n > m0 * 40n} looked ${W.data(p.rcfg).readBigUInt64LE(408) === W.slot && chain0 !== W.slot} markmoved ${m0 !== q.seenMark} poolpos ${poolPos(x.m)} chain ${W.data(p.rcfg).readBigUInt64LE(392)} model ${q.loss} look ${loss}`);
+      if (q.user) { if (moved !== 0n || (W.data(p.rcfg).readBigUInt64LE(408) === W.slot && chain0 !== W.slot)) keep(x.m, loss); sameBook(x.m, detail); }
       if (moved === 0n) {
         // it may end without a fill: nothing to close, the worst price missed, or Core will not trade so far from its mark
         if (qty > 0n && !missed) { if (abs(price - m0) * 10_000n <= m0 * 40n) fail(`the wish ended without a fill ${detail}\n     ${s.logs.slice(-6).join("\n     ")}`); note("settle-ended-far-from-mark"); undecided++; }
@@ -618,7 +619,7 @@ function world(run: number) {
       else if (poor) { want = "out"; why = "pool-too-poor"; if (close) unsure = "pool-money"; }
       else if (abs(E) <= 5n) { want = E < 0n ? "broke" : "closed"; unsure = "broke"; }
       else want = E < 0n ? "broke" : "closed";
-      if (close && !unsure) unsure = "pool-money";
+      if (close && !unsure && want !== "out") unsure = "pool-money";
       const got: "out" | "closed" | "broke" = !e ? "out" : e[1] === 2n ? "broke" : "closed";
       if (unsure) uUndecided++; else if (got !== want) fail_(`the model says ${want}${why ? ` (${why})` : ""}, the program ${got}`);
       if (got === "out") { uOut++; uWhy[why || "undecided"] = (uWhy[why || "undecided"] ?? 0) + 1; continue; }

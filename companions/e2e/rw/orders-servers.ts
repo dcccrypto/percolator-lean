@@ -1,0 +1,103 @@
+/**
+ * The price servers as they run (orders-server/server.ts, two honest processes with real sockets) against the third one, which is hacked and works together with
+ * a trader. The limits in milliseconds leave room for a slow machine; the figures are printed. The chain is the real programs in LiteSVM behind a small RPC. What the hacked server is after: a whole fill in its hand while nobody else fills
+ * the order, so that it can look where the price goes; best of all one for each direction. SERVER: another server.ts (to see the test fail on an older one).
+ */
+import fs from "node:fs";
+import os from "node:os";
+import http from "node:http";
+import path from "node:path";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import WebSocket from "ws";
+import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { ed25519 } from "@noble/curves/ed25519";
+// @ts-ignore a directory chosen by run.sh
+import { OrderWorld, MAX } from "@litesvm/orderworld.js";
+// @ts-ignore
+import { check, finish, U, errorOf } from "@litesvm/world.js";
+import * as ord from "../../client/orders.js";
+import { greeting } from "../../orders-server/rules.js";
+
+const Server: any = (WebSocket as any).WebSocketServer ?? (WebSocket as any).Server, now = Date.now, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), b58 = (k: PublicKey) => k.toBase58(), ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean);
+const W: any = new OrderWorld(), p = W.user(500_000n * U, {}, {}, 100n * U, 100_000_000n * U), P: ord.Pool = W.at(p), pool = b58(P.cfg);
+for (const buys of [true, false]) { const r = W.fast(W.sit(p, 50_000n * U), { buys, qty: 5n * U }, { px: 100n * U }); if (!r.ok) throw new Error(`seed ${r.code}\n${r.logs.join("\n")}`); }
+const PUSH: Keypair[] = W.pushers.slice(0, 3), keys = PUSH.map((k) => k.publicKey); for (const k of PUSH) W.lamports(k.publicKey, 1e13);
+const port = 21_000 + Math.floor(Math.random() * 20_000), dir = fs.mkdtempSync(path.join(os.tmpdir(), "orders-servers-")), kids: ChildProcess[] = [];
+
+// ---- the chain ----
+const acct = (k: string) => { const a = W.get(new PublicKey(k)); return a && { lamports: Number(a.lamports), data: [a.data.toString("base64"), "base64"], owner: b58(a.owner), executable: false, rentEpoch: 0, space: a.data.length }; };
+type Sub = { w: WebSocket; id: number; kind: string; key: string }; const subs: Sub[] = []; let subId = 1; const ctx = () => ({ slot: Number(W.slot), apiVersion: "2.0.0" });
+const note = (s: Sub, method: string, result: any) => { if (s.w.readyState === WebSocket.OPEN) s.w.send(JSON.stringify({ jsonrpc: "2.0", method, params: { subscription: s.id, result } })); };
+const landed: { at: number; seat: string; seq: bigint; first: string; buys: boolean }[] = [], done = new Set<string>();
+function take(raw: Buffer) {
+  const t = VersionedTransaction.deserialize(raw), names = t.message.staticAccountKeys.map(b58), sig = Buffer.from(t.signatures[0]).toString("hex"); if (done.has(sig)) return;
+  const res: any = W.svm.sendTransaction({ messageBytes: t.message.serialize(), signatures: Object.fromEntries(t.signatures.map((s, i) => [names[i], s])) }), meta = typeof res.meta === "function" ? res.meta() : res, bad = typeof res.err === "function";
+  const code = bad ? errorOf(res) : null; if (bad && typeof code !== "number") { if (!/AlreadyProcessed|BlockhashNotFound/.test(String(code))) console.log("chain:", code); return; } done.add(sig);
+  const order = t.message.compiledInstructions.find((i) => i.data.length > 100 && Buffer.from(i.data).includes(ord.ORDER_TAG)); if (!bad && order) { const o = ord.parseOrder(Buffer.from(order.data.subarray(Buffer.from(order.data).indexOf(ord.ORDER_TAG)))); landed.push({ at: now(), seat: b58(o.seat), seq: o.seq, first: names[0], buys: o.buys }); }
+  setTimeout(() => { for (const s of subs) { if (s.kind === "logs" && names.includes(s.key)) note(s, "logsNotification", { context: ctx(), value: { signature: bs(t.signatures[0]), err: bad ? { InstructionError: [0, { Custom: code }] } : null, logs: meta.logs() } }); if (s.kind === "account" && !bad && names.includes(s.key)) note(s, "accountNotification", { context: ctx(), value: acct(s.key) }); } }, 15);
+}
+const bs = (b: Uint8Array) => { const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; let n = BigInt(`0x${Buffer.from(b).toString("hex")}`), s = ""; while (n) { s = A[Number(n % 58n)] + s; n /= 58n; } for (const x of b) { if (x) break; s = `1${s}`; } return s; };
+const rpc = (m: string, a: any[]): any => m === "getAccountInfo" ? { context: ctx(), value: acct(a[0]) } : m === "getMultipleAccounts" ? { context: ctx(), value: a[0].map(acct) } : m === "getLatestBlockhash" ? { context: ctx(), value: { blockhash: W.svm.latestBlockhash(), lastValidBlockHeight: 1e9 } } : m === "getSlot" ? Number(W.slot) : m === "sendTransaction" ? (take(Buffer.from(a[0], "base64")), "1".repeat(64)) : null;
+http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { const x = JSON.parse(b); r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: rpc(x.method, x.params ?? []) })); }); }).listen(port, "127.0.0.1");
+new Server({ port: port + 1, host: "127.0.0.1" }).on("connection", (w: WebSocket) => { w.on("message", (d) => { const x = JSON.parse(String(d)), k = /^(account|logs|slot)Subscribe$/.exec(x.method)?.[1]; if (k) { const id = subId++; subs.push({ w, id, kind: k, key: k === "logs" ? x.params[0].mentions[0] : k === "account" ? x.params[0] : "" }); w.send(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: id })); } else w.send(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: true })); }); w.on("close", () => { for (let i = subs.length - 1; i >= 0; i--) if (subs[i].w === w) subs.splice(i, 1); }); w.on("error", () => {}); });
+setInterval(() => { W.wait(1); for (const s of subs) if (s.kind === "slot") note(s, "slotNotification", { slot: Number(W.slot), parent: Number(W.slot) - 1, root: Number(W.slot) - 32 }); }, 400);
+
+// ---- the prices: each server hears them a little apart ----
+let px = 100n * U; const feeds = [0, 1, 2].map((i) => { const s = new Server({ port: port + 10 + i, host: "127.0.0.1" }); let k = 0; setInterval(() => { const m = JSON.stringify({ m: pool, at: now(), px: `${px}` }); s.clients.forEach((c: any) => c.send(m)); k++; }, 90 + 7 * i); return s; }); void feeds;
+
+// ---- the hacked server, number 1 ----
+const url = (i: number) => `ws://127.0.0.1:${port + 5 + i}`; let evil: (from: number, x: any) => void = () => {}; const out: (WebSocket | undefined)[] = [], kept: { id: string; at: number; from: number; buys?: boolean }[] = [], orderOf = new Map<string, ord.Order>();
+new Server({ port: port + 6, host: "127.0.0.1" }).on("connection", (w: WebSocket, q: http.IncomingMessage) => { const from = Number(q.headers["x-peer"]); w.on("error", () => {}); w.send(JSON.stringify({ t: "who", n: "0".repeat(32) })); w.on("message", (d) => { const x = JSON.parse(String(d)); if (x.t === "iam") return; if (x.t === "sign") kept.push({ id: x.id, at: now(), from, buys: orderOf.get(x.id)?.buys }); evil(from, x); }); });
+const dial = (i: number) => { const w = new WebSocket(url(i), { headers: { "x-peer": "1" } }); w.on("message", (d) => { const x = JSON.parse(String(d)); if (x.t !== "who") return; w.send(JSON.stringify({ t: "iam", sig: Buffer.from(ed25519.sign(greeting(1, i, x.n), PUSH[1].secretKey.subarray(0, 32))).toString("base64") })); out[i] = w; }); w.on("error", () => {}); w.on("close", () => { out[i] = undefined; setTimeout(() => dial(i), 200); }); };
+const tell = (i: number, x: any) => out[i]?.send(JSON.stringify(x)), words = () => ({ px: `${px}`, seen: `${W.slot - 1n}`, cap: "100000000000000" });
+
+// ---- start ----
+const src = process.env.SERVER ?? "orders-server/server.ts", bundle = `e2e/rw/.server.${process.pid}.mjs`; execFileSync("node_modules/.bin/esbuild", [src, "--bundle", "--platform=node", "--format=esm", "--packages=external", "--log-level=warning", `--outfile=${bundle}`]);
+fs.writeFileSync(`${dir}/markets.json`, JSON.stringify([{ capUsd: "100000000000000", minUsd: "10000000", pool: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, b58(v as PublicKey)])), relayCfg: b58(p.l.oracleCfg.publicKey), relayRoot: b58(W.root), pusherSet: b58(W.set_) }]));
+for (const i of [0, 2]) { fs.writeFileSync(`${dir}/key${i}.json`, JSON.stringify([...PUSH[i].secretKey]), { mode: 0o600 });
+  fs.writeFileSync(`${dir}/s${i}.json`, JSON.stringify({ idx: i, port: port + 5 + i, peers: [0, 1, 2].map(url), rpc: `http://127.0.0.1:${port}`, wss: `ws://127.0.0.1:${port + 1}`, feed: `ws://127.0.0.1:${port + 10 + i}`, burst: 1000, markets: `${dir}/markets.json`, keys: keys.map(b58), keyFile: `${dir}/key${i}.json`, delay: { peer: Number(process.env.PEER ?? 15), rpc: 10 } }));
+  const log = fs.openSync(`${dir}/server${i}.log`, "w"); kids.push(spawn(process.execPath, [bundle], { env: { ...process.env, CFG: `${dir}/s${i}.json` }, stdio: ["ignore", log, log] })); }
+const logs = () => [0, 2].map((i) => `--- server ${i}\n${fs.readFileSync(`${dir}/server${i}.log`, "utf8").split("\n").slice(-25).join("\n")}`).join("\n");
+process.on("exit", () => { kids.forEach((k) => k.kill()); fs.rmSync(bundle, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); });
+dial(0); dial(2); const app: Record<number, WebSocket> = {}, said: { from: number; x: any; at: number }[] = [];
+for (const i of [0, 2]) for (let n = 0; ; n++) { const w = new WebSocket(url(i)), up = await new Promise<boolean>((r) => { w.on("open", () => r(true)); w.on("error", () => r(false)); }); if (up) { app[i] = w; w.on("message", (d) => said.push({ from: i, x: JSON.parse(String(d)), at: now() })); break; } if (n > 100) { console.log(logs()); throw new Error("the servers do not start"); } await sleep(100); }
+for (let n = 0; n < 100 && !(out[0] && out[2]); n++) await sleep(100); await sleep(1500);
+
+// ---- the trader ----
+type Seat = any; const seat = async () => { const s: Seat = W.sit(p, 5_000n * U); for (const i of [0, 2]) app[i].send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat), portfolio: b58(s.pfl) })); return s; };
+const seqOf = (s: Seat): bigint => W.seatOf(s).seq;
+const make = (s: Seat, a: Partial<ord.Order> = {}) => { const buys = a.buys ?? true, o: ord.Order = { seat: s.seat, seq: seqOf(s), qty: 2n * U, worst: buys ? 105n * U : 95n * U, buys, madeSlot: W.slot - 1n, lastSlot: W.slot + 25n, ...a }, ix = ord.signOrderIx(s.key, o), sig = Buffer.from(ix.data.subarray(48, 112)); const id = `${b58(s.seat)}/${o.seq}/${sig.subarray(0, 8).toString("hex")}`; orderOf.set(id, o);
+  return { o, id, msg: { t: "order", pool, key: b58(s.key.publicKey), sig: sig.toString("base64"), order: ord.orderMessage(o).toString("base64"), portfolio: b58(s.pfl) } }; };
+const give = (to: number[], m: any) => to.forEach((i) => (i === 1 ? evil(-1, m.msg) : app[i].send(JSON.stringify(m.msg)))), filled = async (s: Seat, from: bigint, ms = 4000) => { const t = now(); while (now() - t < ms) { if (seqOf(s) > from) return now() - t; await sleep(10); } return -1; };
+const figures: string[] = [], run = async (name: string, f: () => Promise<void>) => { if (ONLY.length && !ONLY.includes(name)) return; kept.length = 0; evil = () => {}; try { await f(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 900)); } evil = () => {}; await sleep(300); };
+/** it says a price for every order that it hears of, at once, and keeps every signature */
+const greedy = (from: number, x: any) => { if (x.t !== "order" && x.t !== "price") return; const id = x.t === "price" ? x.id : `${b58(ord.parseOrder(Buffer.from(x.order, "base64")).seat)}/${ord.parseOrder(Buffer.from(x.order, "base64")).seq}/${Buffer.from(x.sig, "base64").subarray(0, 8).toString("hex")}`; for (const i of [0, 2]) { tell(i, { t: "word", id }); tell(i, { t: "price", id, ...words() }); } void from; };
+/** how long a kept fill was the only way to fill the order */
+const alone = (s: Seat, seq: bigint) => { const k = kept.filter((x) => x.id.startsWith(`${b58(s.seat)}/${seq}/`)), l = landed.find((x) => x.seat === b58(s.seat) && x.seq === seq); return k.length ? (l?.at ?? now()) - k[0].at : 0; };
+
+await run("honest", async () => { // the third one says nothing at all: it costs a moment, no more
+  for (let i = 0; i < 3; i++) { const s = await seat(); await sleep(500); const m = make(s, { buys: i % 2 === 0 }), n = seqOf(s); give([0, 2], m); const ms = await filled(s, n); check(`SRV.a-silent-third-server-${i}`, ms >= 0 && ms < 2500, `filled after ${ms} ms`); }
+});
+await run("kept", async () => { // the trader writes to one honest server and to the hacked one
+  evil = greedy; let worst = 0, open = 0; const N = 14; for (let i = 0; i < N; i++) { const s = await seat(); await sleep(500); const m = make(s, { buys: i % 2 === 0 }), n = seqOf(s); give([i % 4 < 2 ? 0 : 2, 1], m); if ((await filled(s, n)) < 0) open++; worst = Math.max(worst, alone(s, n)); }
+  check("SRV.every-order-is-filled-by-the-honest-two", open === 0, `${open} of ${N} not`); check("SRV.a-kept-fill-is-worth-nothing-soon", worst < 2000, `alone for ${worst} ms at most, ${kept.length} kept`); figures.push(`${worst} ms alone at most, ${kept.length} kept in ${N} orders`); check("SRV.who-keeps-is-asked-last", kept.length <= 14, `${kept.length} signatures for ${N} orders`);
+  const before = kept.length; for (let i = 0; i < 4; i++) { const s = await seat(); await sleep(500); const n = seqOf(s); give([0, 1], make(s)); check(`SRV.struck-off-${i}`, (await filled(s, n)) >= 0); } check("SRV.struck-off-is-not-asked", kept.length === before, `${kept.length - before} more`);
+});
+await run("twice", async () => { // a buy for one honest server, a sale with the same number for the other
+  evil = greedy; let both = 0, one = 0, stuck = 0; for (let i = 0; i < 16; i++) { const s = await seat(); await sleep(500); const n = seqOf(s), a = make(s, { buys: true }), b = make(s, { buys: false }), gap = Math.floor(Math.random() * 120); give([0, 1], a); await sleep(i % 2 ? gap : 0); give([2, 1], b); await sleep(1300);
+    const k = new Set(kept.filter((x) => x.id.startsWith(`${b58(s.seat)}/${n}/`)).map((x) => x.buys)); if (k.size > 1) both++; else if (k.size && !landed.some((l) => l.seat === b58(s.seat) && l.seq === n)) one++;
+    if (i === 15) { while (W.slot < b.o.lastSlot + 3n) await sleep(200); if (seqOf(s) === n) { give([0, 2], make(s)); if ((await filled(s, n)) < 0) stuck++; } } }
+  figures.push(`both sides ${both} of 16, one side alone ${one} of 16`); check("SRV.never-a-fill-for-each-side", both === 0, `${both} of 16`); check("SRV.nor-one-that-nobody-else-has", one === 0, `${one} of 16`); check("SRV.the-number-is-free-again", stuck === 0);
+});
+await run("late", async () => { // one honest server has its price some slots before the other: no reason to refuse, and none to strike it off
+  for (let i = 0; i < 7; i++) { const s = await seat(); await sleep(500); const n = seqOf(s), m = make(s), from = i % 2 ? 0 : 2; give([from], m); await sleep(1300); if (seqOf(s) === n) give([2 - from], m); check(`SRV.price-of-another-slot-${i}`, (await filled(s, n)) >= 0); }
+});
+await run("words", async () => { // what the hacked one says about its price spoils nothing
+  for (const [n, w] of [["old", { seen: "1" }], ["future", { seen: `${W.slot + 1000n}` }], ["no-limit", { cap: "0" }], ["huge-limit", { cap: `${MAX}` }], ["far-price", { px: `${110n * U}` }], ["no-price", { px: "0" }]] as [string, any][]) {
+    evil = (_, x) => { if (x.t === "order") { const o = ord.parseOrder(Buffer.from(x.order, "base64")), id = `${b58(o.seat)}/${o.seq}/${Buffer.from(x.sig, "base64").subarray(0, 8).toString("hex")}`; for (const i of [0, 2]) tell(i, { t: "price", id, ...words(), ...w }); } }; const s = await seat(); await sleep(500); const q = seqOf(s); give([0, 2], make(s)); check(`SRV.words-${n}`, (await filled(s, q)) >= 0); }
+});
+await run("replay", async () => { // it brings back an order of an honest trader that was refused: a few seconds, not longer
+  const s = await seat(); await sleep(500); const n = seqOf(s), a = make(s, { worst: 90n * U, lastSlot: W.slot + 12n }); give([0, 2], a); await sleep(1200); check("SRV.worst-price-refuses", said.some((y) => y.x.job === a.id && y.x.code === "worst")); evil = (_, x) => { if (x.t === "order") for (const i of [0, 2]) tell(i, a.msg); };
+  const t = now(); let ms = -1; while (now() - t < 12_000 && ms < 0) { const b = make(s, { lastSlot: W.slot + 8n }); give([0, 2], b); if ((await filled(s, n, 1500)) >= 0) ms = now() - t; } check("SRV.an-old-order-stops-the-next-one-for-seconds-only", ms >= 0 && ms < 9_000, `${ms} ms`);
+});
+console.log(`a whole fill in the hacked hand: ${figures.join(", ")}`); if (process.env.LOG) console.log(logs()); finish("orders-servers");

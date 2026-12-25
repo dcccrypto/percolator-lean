@@ -248,7 +248,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: companions
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders orders-fuzz orders-attack > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders orders-fuzz orders-attack orders-servers > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() }}
         working-directory: companions

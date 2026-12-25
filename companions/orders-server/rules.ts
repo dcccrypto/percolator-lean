@@ -5,7 +5,9 @@
  *      order with the same number while anything that it signed for the first one can land. "Arrived" is the moment when nothing is left to decide but the
  *      price: the seat, the key and the number have been checked, so the trader has no answer in their hand that they could give later;
  *   2. gives nobody but the other servers that price before the fill is on its way;
- *   3. signs only a transaction that it has built itself from the order it holds, its own price and its own limit.
+ *   3. signs only a transaction that it has built itself from the order it holds, its own price and its own limit;
+ *   4. passes every order that it has taken on to the other two, whoever the trader sent it to, and signs neither of two orders with one number. So a
+ *      server that keeps a whole fill in its hand does not keep it for long: the honest two have the same order and fill it without the third.
  */
 import { ComputeBudgetProgram, Keypair, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
@@ -13,7 +15,7 @@ import * as ord from "../client/orders.js";
 
 export type Tick = { at: number; px: bigint };
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
-export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat";
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
@@ -64,9 +66,12 @@ export class Answers {
   bury(s: Signed, why: No, at: number, gave = false) { const k = whole(s); if (this.buried.has(k)) return true; if (this.buried.size >= this.mostBuried) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at, gave }); return true; }
   /** this server signs it: no other order may have its number here while this can land. Any two pairs of three servers share one, so with honest servers two
    *  orders with one number are never both signed twice. A bad server can be the one that both pairs share: it can get the second signature for one order from
-   *  each of the others, and then choose for `FRESH_SLOTS` which one it sends, or none. So whoever signs second sends the fill at once and itself (`coSign`
-   *  asks for the leader's signature first), and a server that takes a signature and does not answer is soon not asked any more (`Partners`). */
+   *  each of the others, and then choose for `FRESH_SLOTS` which one it sends, or none. So the servers pass every order on, the leader hears the third one before it
+   *  signs (`rival`: neither of two orders with one number is signed), whoever signs second sends the fill at once and itself (`coSign` asks for the
+   *  leader's signature first), and a server that takes a signature and keeps it is asked last (`Partners`). */
   sign(id: string, g: Given) { const e = this.open.get(id); if (!e || e.dead) throw new Error("sign: no such order here"); e.gave = true; e.out.push(g); }
+  /** another order with the number of this one that can still fill: open here, or signed here a moment ago */
+  rival(s: Signed, slot: bigint, now: number): Signed | undefined { const e = this.open.get(idOf(s.o)); return e && !same(e.s, s) && (!e.dead || this.live(e, slot, now)) ? e.s : undefined; }
   /** the chain took a transaction and refused it: that one can never come again. `sig`: its first signature; it counts only if it is one that was signed here */
   fell(id: string, sig: Uint8Array) { const e = this.open.get(id); if (e) e.out = e.out.filter((g) => { try { return !ed25519.verify(sig, g.msg, g.lead.toBytes()); } catch { return true; } }); }
   /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
@@ -106,15 +111,25 @@ export class Spoilt {
   note(seat: string, now: number) { this.at.set(seat, [...(this.at.get(seat) ?? []).filter((x) => now - x < this.span), now]); }
   mayOpen(seat: string, now: number) { const v = (this.at.get(seat) ?? []).filter((x) => now - x < this.span); if (v.length) this.at.set(seat, v); else this.at.delete(seat); return v.length < this.most; }
 }
-/** Who gets this server's signature first and has a whole fill in its hand: it can hold it back to see where the price goes. It is asked no more for an hour
- *  after more than `most` requests without an answer in time, if that is more than one in five; as long as there is another one to ask. */
+/** Who gets this server's signature first and has a whole fill in its hand: it can hold it back to see where the price goes. After more than `most` requests
+ *  in an hour that it did not answer in time, if that is more than one in five (one in fifty for an order that the third server has no price for), it is
+ *  asked only if no better one is connected. */
 export class Partners {
   private v = new Map<number, { at: number; lost: boolean }[]>();
   constructor(private most = 5, private span = 3_600_000) {}
   note(i: number, lost: boolean, now: number) { this.v.set(i, [...(this.v.get(i) ?? []).filter((x) => now - x.at < this.span).slice(-999), { at: now, lost }]); }
-  may(i: number, now: number) { const v = (this.v.get(i) ?? []).filter((x) => now - x.at < this.span), n = v.filter((x) => x.lost).length; return n <= this.most || n * 5 <= v.length; }
-  /** whom to ask, in this order */
-  of(all: number[], now: number) { const good = all.filter((i) => this.may(i, now)); return good.length ? good : all; }
+  may(i: number, now: number, oneIn = 5) { const v = (this.v.get(i) ?? []).filter((x) => now - x.at < this.span), n = v.filter((x) => x.lost).length; return n <= this.most || n * oneIn <= v.length; }
+  /** whom to ask now. `told`: who has told a price for the order; `up`: the others that are connected. The trader decides whom he sends an order to, and
+   *  so who has a price first: a good server without a price is waited for, it has the order from us. */
+  of(told: number[], up: number[], now: number) { const one = up.some((i) => !told.includes(i)) ? 50 : 5, good = [...new Set([...told, ...up])].filter((i) => this.may(i, now, one)); return good.length ? told.filter((i) => good.includes(i)) : told; }
+}
+/** What a server says with its price: the slot in which it came and the pool's limit there. */
+export type Words = { seen: bigint; cap: bigint };
+/** What both signers can stand behind: the older of the two slots and the smaller limit, so an honest one never has to refuse a fill for them. Nothing if the
+ *  other one's words would only spoil the fill (too old to land, or less than half of our limit). */
+export function terms(o: ord.Order, mine: Words, other: Words, slot: bigint): Words | undefined {
+  const older = other.seen < mine.seen ? other.seen : mine.seen, seen = older > o.madeSlot ? older : o.madeSlot, cap = other.cap < mine.cap ? other.cap : mine.cap;
+  return seen + ord.FRESH_SLOTS >= slot + 2n && cap * 2n >= mine.cap ? { seen, cap } : undefined;
 }
 /** how far the prices of two servers may be apart (bps): what our pusher sets say (`bandBps`), and the program refuses more */
 export const SERVER_GAP = 50n;

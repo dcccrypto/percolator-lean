@@ -242,6 +242,7 @@ o("po_busy_ask", "  requireState s 0\n  let qty", "  let qty", ["ASK.not-twice"]
 o("po_busy_settle", "  SolanaM.require ((← loadU8 s SeatOff.state) != 0) OErr.busy\n  checkRelay mkt relay\n", "  checkRelay mkt relay\n", ["ASK.no-wish-no-fill", "ASK.once"], "1042", "a settled wish is filled again by anybody")
 o("po_ask_ends_orders", "  storeU8 s SeatOff.state ASKED\n  nextSeq s\n", "  storeU8 s SeatOff.state ASKED\n", ["STR.a-wish-ends-orders"], "1045", "an order from before the wish fills after it")
 o("po_push_delay", *drop("  SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet"), ["PSH.post-too-early"], "1052", "a wish is filled at a price that was known when it was made")
+o("rc_age_wraps", "  SolanaM.require (satAdd (← loadU64 cData CfgOff.t0Slot) (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung", "  SolanaM.require ((← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung", ["ENDS.too-young-the-largest"], "1026", "a minimum age near 2^64 wraps, and the market opens at once", prog=R)
 o("po_push_age", *drop("  SolanaM.require (now - pub <= PUSH_AGE) OErr.notYet"), ["PSH.post-too-old"], "1052", "the filler picks an old price")
 o("po_pyth_delay", "firstPyth rl price (asked + ASK_DELAY)", "firstPyth rl price asked", ["STR.ask.first-price-before-the-delay-is-over"], "1052", "a price from the second of the wish")
 o("po_pyth_after", *drop("  SolanaM.require (t <= made) OErr.notYet"), ["ASK.price-too-early"], "1052", "a price from before the wish")
@@ -473,7 +474,7 @@ def suites(d, progs, elves):
     return fails, broken
 
 SECTIONS = {"UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
-    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "HALF": "force", "GONE": "gone"}
+    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "HALF": "force", "GONE": "gone", "ENDS": "ends"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""
     return ",".join(sorted({SECTIONS.get(w.split(".")[0], "breaks") for w in want}))

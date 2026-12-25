@@ -166,6 +166,16 @@ section("gone", () => {
   const { W, p } = start({ money: 100_000n * U, terms: { maxMoveBps: 40n }, dials: {} }), s = W.sit(p, 1_050n * U), l = W.sit(p, 20_000n * U), qty = 30n * U, liq = W.owner(20_000n * U); ok("GONE.long", W.fast(s, { buys: true, qty }, { px: 100n * U })); walk(W, p, D(65.4));
   no("GONE.op-18", W.op18(l, s.pfl, qty), "InvalidInstructionData"); check("GONE.nothing-moved", W.size(p, l) === 0n && W.size(p, s) === qty); ok("GONE.core-takes-it-over", W.coreTake(p, s.pfl, liq, qty)); check("GONE.into-a-wallet", W.size(p, liq) > 0n);
 });
+// ---- the end of a market: the pool takes all its money although records are left; and a market's minimum age does not wrap ----
+section("ends", () => {
+  const W = new OrderWorld(), p = W.user(20_000n * U, {}, {}, 100n * U), lp = p.l.creator, dest = W.token(lp.publicKey, 0n), out = (amount: bigint) => W.send(rc.lpWithdraw(W.rc, { cfg: p.rcfg, percolator: W.core, dex: W.dex, lpPortfolio: p.lp, rcPda: p.rcPda, lpAuth: lp.publicKey, destTok: dest, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: W.mkt(p), amount }), [lp]), claim = (k: PublicKey) => { if (W.held(k).length) W.must(W.claimIx(W.mkt(p), k)); };
+  W.donate(24, W.mkt(p), 1_000n); const s = Array.from({ length: 4 }, () => W.sit(p, 500n * U)); s.forEach((x, i) => ok(`ENDS.open-${i}`, W.fast(x, { buys: i % 2 === 0, qty: U }, { px: 100n * U })));
+  check("ENDS.pool-is-flat", W.size(p, { pfl: p.lp }) === 0n); no("ENDS.live-market-keeps-the-money", out(W.money(p.lp)), rc.RERR.recordsOpen); ok("ENDS.one-more", W.fast(s[0], { buys: true, qty: U }, { px: 100n * U }));
+  W.wait(5_000); W.must(W.windDownIx(W.mkt(p))); 
+  for (const k of [...s.map((x) => x.pfl), p.lp]) W.must([W.refreshOf(k), W.clearIx(W.mkt(p), k)]); W.must(W.resolveIx(W.mkt(p))); claim(p.lp); check("ENDS.records-are-left", s.every((x) => W.recOf(p, x.pfl) !== 0n)); const all = W.money(p.lp); ok("ENDS.pool-takes-all", out(all)); check("ENDS.all-of-it", W.money(p.lp) === 0n && all > 0n);
+  for (const x of s) { claim(x.pfl); ok("ENDS.a-seat-takes-its-money", W.takeOut(x, W.money(x.pfl))); ok("ENDS.a-seat-leaves-after-the-pool", W.leave(x)); }
+  for (const [n, age] of [["1000", 1000n], ["the-largest", MAX]] as const) { const V = new OrderWorld(), q = V.user(20_000n * U, {}, { minAgeSlots: age }, 100n * U); no(`ENDS.too-young-${n}`, V.fast(V.sit(q, 5_000n * U), { buys: true, qty: U }, { px: 100n * U }), rc.RERR.tooYoung); }
+});
 // ---- leaving: everything comes back ----
 section("leave", () => {
   const { W, p } = start(), s = W.sit(p, 1_000n * U); ok("LEAVE.long", W.fast(s, { buys: true, qty: U }, { px: 100n * U })); no("LEAVE.not-with-a-position", W.leave(s), null); const replay = W.signed(s, { buys: true, qty: U, seq: W.seatOf(s).seq + 1n, last: W.slot + 1000n }); ok("LEAVE.close", W.exit(s, 100n * U)); W.settle(); no("LEAVE.not-with-money", W.leave(s), null); const was = W.seatOf(s).seq;
