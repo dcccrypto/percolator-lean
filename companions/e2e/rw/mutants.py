@@ -269,6 +269,7 @@ o("po_cap_units", "  nCap cap BPS_DEN mark --", "  mulDiv64 cap 1000000 mark --"
 
 # ---- the loss book of a user market's pool (RiskController.lean), seen by priced orders ----
 def k(name, old, new, *a): o(name, old, new, *a, prog=R)
+k("po_bk_none", "  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0\n  return 1\n", "  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0\n  return 0\n", ["PUSH.loss-is-booked"], "-", "no loss book: twelve pushes empty the pool (F2)")
 k("po_bk_day_short", "def BOOK_DAY   : UInt64 := 216000", "def BOOK_DAY   : UInt64 := 21600", ["PUSH.half-a-day"], "-", "the book forgets a tenth in a tenth of a day")
 k("po_bk_day_long", "def BOOK_DAY   : UInt64 := 216000", "def BOOK_DAY   : UInt64 := 2160000", ["PUSH.half-a-day"], "-", "the book forgets ten times too slowly")
 k("po_bk_fade_whole", "mulDiv64 (eq / LOSS_PARTS) (if", "mulDiv64 eq (if", ["PUSH.half-a-day"], "-", "the book forgets the whole pool a day")
