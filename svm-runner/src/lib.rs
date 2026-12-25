@@ -25,6 +25,7 @@ mod core_withdraw_tests;
 mod ewma_band_tests;
 mod ewma_crank_tests;
 mod governance_and_incentives_tests;
+mod insurance_deposit_floor_tests;
 mod insurance_tests;
 mod sol_bid_tests;
 mod unfunded_companion_tests;
