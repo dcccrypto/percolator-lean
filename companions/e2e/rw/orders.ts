@@ -172,6 +172,15 @@ section("halt", () => {
     const { W, p } = start({ user: true, money: 50_000n * U }), a = W.sit(p, 100_000n * U), b = W.sit(p, 100_000n * U); ok("HALT.two.a", W.fast(a, { buys: true, qty: 80n * U }, { px: 100n * U })); ok("HALT.two.b", W.fast(b, { buys: false, qty: 80n * U }, { px: 100n * U })); walk(W, p, 460n * U);
     check("HALT.two.there-is-something-over", W.over(p) > 0n); stop(W, 17_895n); no("HALT.two.old-price", W.two(p, a, b), E.notYet); W.wait(1); W.all(p.src.key, 460n * U); ok("HALT.two.new-price", W.two(p, a, b)); check("HALT.two.money", W.conserved());
   }
+  // a token that moves more than 0.5 % between two posts: the pushers agree only now and then, and whoever made the post of the price has posted again since. The price is still good for as many slots as ever
+  const runs = (n: string, W: OrderWorld, p: GPool, px: bigint, way: bigint) => { const at = (k: bigint) => px + (way * k * px) / 1_000n; for (const [i, k] of [[2, 0n], [0, 0n], [1, 6n], [2, 12n]] as const) { W.wait(9); one(W, p, i, at(k)); } const d = W.feedOf(p.src.key); check(`HALT.runs.${n}.no-post-from-the-slot-of-the-price`, d.price === px && d.publishSlot === W.slot - 27n && d.lastAggSlot === W.slot - 9n && d.posts.every((x: any) => x.postSlot === 0n || x.postSlot > d.publishSlot), `${d.price} ${W.slot - d.publishSlot} ${W.slot - d.lastAggSlot}`); };
+  for (const way of [1n, -1n]) { const t = way > 0n ? "up" : "down";
+    { const { W, p, s } = asked(); runs(`${t}.16`, W, p, 100n * U, way); W.wait(33); ok(`HALT.runs.${t}.16.lands-at-60-slots`, W.settleAsk(s)); check(`HALT.runs.${t}.16.closed`, W.size(p, s) === 0n); }
+    { const { W, p, s } = asked(); runs(`${t}.16-late`, W, p, 100n * U, way); W.wait(34); no(`HALT.runs.${t}.16.not-at-61`, W.settleAsk(s), E.notYet); }
+    { const { W, p, s } = asked(); runs(`${t}.16-halt`, W, p, 100n * U, way); stop(W, 61n); no(`HALT.runs.${t}.16.not-after-a-halt`, W.settleAsk(s), E.notYet); W.wait(1); one(W, p, 0, 50n * U); no(`HALT.runs.${t}.16.nor-with-one-new-post`, W.settleAsk(s), E.notYet); }
+    { const x = start({ user: true, money: 100_000n * U, dials: { lLaunch: 300n } }), { W, p } = x, s = W.sit(p, 105n * U); ok(`HALT.runs.${t}.short`, W.fast(s, { buys: false, qty: 3n * U }, { px: 100n * U })); walk(W, p, 122n * U); runs(`${t}.22`, W, p, 122n * U, way); ok(`HALT.runs.${t}.22.lands`, W.under(p, [s])); check(`HALT.runs.${t}.22.closed`, W.size(p, s) === 0n); }
+    { const { W, p } = start({ user: true, money: 50_000n * U }), a = W.sit(p, 100_000n * U), b = W.sit(p, 100_000n * U); ok(`HALT.runs.${t}.a`, W.fast(a, { buys: true, qty: 80n * U }, { px: 100n * U })); ok(`HALT.runs.${t}.b`, W.fast(b, { buys: false, qty: 80n * U }, { px: 100n * U })); walk(W, p, 460n * U); runs(`${t}.23`, W, p, 460n * U, way); ok(`HALT.runs.${t}.23.lands`, W.two(p, a, b)); }
+  }
 });
 // ---- pools that an older program made, and pools of this one ----
 section("kinds", () => {

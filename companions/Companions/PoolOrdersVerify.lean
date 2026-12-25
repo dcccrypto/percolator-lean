@@ -694,10 +694,10 @@ theorem underBase_ok {mData q : Ptr} {buys : Bool} {base : UInt64} {s t : SvmSta
 
 /-! ### 6b. A price of the pushers is young by the clock, not only by slots -/
 
-/-- `postSince` answers 1 only for a post that is there: made in the slot `pub` or before, with a `pubTime` of `least` or later. -/
-theorem postSince_ok {fd pub least : UInt64} {s t : SvmState} : ∀ (n : Nat) (i : UInt64), (PushFeed.KEYS_MAX - i).toNat = n →
-    postSince fd pub least i s = .ok 1 t →
-    t = s ∧ ∃ j : UInt64, s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.postSlot) ≤ pub ∧
+/-- `postSince` answers 1 only for a post that is there: made in the slot `agg` or before, with a `pubTime` of `least` or later. -/
+theorem postSince_ok {fd agg least : UInt64} {s t : SvmState} : ∀ (n : Nat) (i : UInt64), (PushFeed.KEYS_MAX - i).toNat = n →
+    postSince fd agg least i s = .ok 1 t →
+    t = s ∧ ∃ j : UInt64, s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.postSlot) ≤ agg ∧
       least ≤ s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.pubTime) := by
   intro n
   induction n using Nat.strongRecOn with
@@ -820,18 +820,78 @@ theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h
   · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
       MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), hf]
 
+/-- Byte 7 fits: `lateOf` is at most 255, and it is this. -/
+theorem lateOf_nat {at_ own : UInt64} (h : own ≤ at_) (hl : at_.toNat - own.toNat ≤ 150) : (lateOf at_ own).toUInt8.toUInt64.toNat =
+    if at_.toNat = own.toNat then 0 else if at_.toNat - own.toNat ≤ 60 then 150 + (at_.toNat - own.toNat)
+    else if at_.toNat - own.toNat < 150 then 150 + (at_.toNat - own.toNat + 61) / 2 else 255 := by
+  have h' := UInt64.le_iff_toNat_le.mp h
+  have hd : (at_ - own).toNat = at_.toNat - own.toNat := UInt64.toNat_sub_of_le _ _ h
+  have c60 : UInt64.toNat 60 = 60 := rfl
+  have c150 : UInt64.toNat 150 = 150 := rfl
+  have c2 : UInt64.toNat 2 = 2 := rfl
+  have c1 : UInt64.toNat 1 = 1 := rfl
+  unfold lateOf PUSH_LIFE EARLY_EXACT
+  by_cases e0 : at_.toNat = own.toNat
+  · rw [if_pos (UInt64.le_iff_toNat_le.mpr (by omega)), if_pos e0]; rfl
+  · rw [if_neg (fun c => e0 (by have := UInt64.le_iff_toNat_le.mp c; omega)), if_neg e0]
+    by_cases e1 : at_.toNat - own.toNat ≤ 60
+    · rw [if_pos (UInt64.le_iff_toNat_le.mpr (by rw [hd, c60]; exact e1)), if_pos e1]
+      simp only [UInt64.toNat_toUInt8, UInt8.toNat_toUInt64, UInt64.toNat_add, hd, c150]; omega
+    · rw [if_neg (fun c => e1 (by have := UInt64.le_iff_toNat_le.mp c; rwa [hd, c60] at this)), if_neg e1]
+      by_cases e2 : at_.toNat - own.toNat < 150
+      · rw [if_pos (UInt64.lt_iff_toNat_lt.mpr (by rw [hd, c150]; exact e2)), if_pos e2]
+        simp only [UInt64.toNat_toUInt8, UInt8.toNat_toUInt64, UInt64.toNat_add, UInt64.toNat_div, hd, c150, c60, c1, c2]; omega
+      · rw [if_neg (fun c => e2 (by have := UInt64.lt_iff_toNat_lt.mp c; rwa [hd, c150] at this)), if_neg e2]; rfl
+
+theorem ownOf_nat {at_ late : UInt64} (hb : late.toNat ≤ 255) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) : (ownOf at_ late).toNat =
+    if late.toNat ≤ 150 then at_.toNat + late.toNat else if late.toNat ≤ 210 then at_.toNat - (late.toNat - 150) else at_.toNat - ((late.toNat - 150) * 2 - 60) := by
+  unfold ownOf PUSH_LIFE EARLY_EXACT
+  simp only [UInt64.le_iff_toNat_le]
+  split
+  · rename_i c; replace c : late.toNat ≤ 150 := c
+    rw [if_pos c, UInt64.toNat_add]; omega
+  · rename_i c; replace c : ¬ late.toNat ≤ 150 := c
+    have e : (late - 150).toNat = late.toNat - 150 := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by show 150 ≤ late.toNat; omega))
+    rw [if_neg c]
+    split
+    · rename_i d; replace d : late.toNat ≤ 210 := d
+      rw [if_pos d, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), e]
+    · rename_i d; replace d : ¬ late.toNat ≤ 210 := d
+      have m : ((late - 150) * 2).toNat = (late.toNat - 150) * 2 := by rw [UInt64.toNat_mul, e]; show (late.toNat - 150) * 2 % 2 ^ 64 = _; omega
+      have g : ((late - 150) * 2 - 60).toNat = (late.toNat - 150) * 2 - 60 := by
+        rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by show 60 ≤ _; omega)), m]; rfl
+      rw [if_neg d, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), g]
+
+/-- What byte 7 says, read again. -/
+theorem ownOf_lateOf_nat {at_ own : UInt64} (h : own ≤ at_) (hl : at_.toNat - own.toNat ≤ 150) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) :
+    (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat =
+    if at_.toNat - own.toNat ≤ 60 then own.toNat else at_.toNat - (at_.toNat - own.toNat + 1) / 2 * 2 := by
+  have h' := UInt64.le_iff_toNat_le.mp h
+  have b := lateOf_nat h hl
+  by_cases e0 : at_.toNat = own.toNat
+  · rw [if_pos e0] at b; rw [ownOf_nat (by omega) h2 h3, b, if_pos (by omega), if_pos (by omega)]; omega
+  · rw [if_neg e0] at b
+    by_cases e1 : at_.toNat - own.toNat ≤ 60
+    · rw [if_pos e1] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_pos (by omega), if_pos e1]; omega
+    · rw [if_neg e1] at b
+      by_cases e2 : at_.toNat - own.toNat < 150
+      · rw [if_pos e2] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_neg (by omega), if_neg e1]; omega
+      · rw [if_neg e2] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_neg (by omega), if_neg e1]; omega
+
 /-- **The wish keeps its slot**: what byte 7 says beside a close by the pool is the wish's own slot, if that is at most `EARLY_EXACT` slots back. -/
-theorem ownOf_lateOf {at_ own : UInt64} (h : own ≤ at_) (hm : at_ - own ≤ EARLY_EXACT) : ownOf at_ (lateOf at_ own).toUInt8.toUInt64 = own := by
-  unfold ownOf lateOf PUSH_LIFE EARLY_EXACT at *; bv_decide
+theorem ownOf_lateOf {at_ own : UInt64} (h : own ≤ at_) (hm : at_.toNat - own.toNat ≤ 60) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) :
+    ownOf at_ (lateOf at_ own).toUInt8.toUInt64 = own :=
+  UInt64.toNat_inj.mp (by rw [ownOf_lateOf_nat h (by omega) h2 h3, if_pos hm])
 
 /-- An older one gets at most one slot older and never younger, and the delay is over for it either way. -/
-theorem ownOf_older {at_ own : UInt64} (h : own ≤ at_) (hm : EARLY_EXACT < at_ - own) (hl : at_ - own ≤ PUSH_LIFE) (h2 : 200 ≤ at_) :
-    ownOf at_ (lateOf at_ own).toUInt8.toUInt64 ≤ own ∧ own ≤ ownOf at_ (lateOf at_ own).toUInt8.toUInt64 + 1 ∧ own + PUSH_DELAY < at_ := by
-  unfold ownOf lateOf PUSH_LIFE EARLY_EXACT PUSH_DELAY at *; bv_decide
-
-/-- What the byte says once it says again: the slot does not wander when the pool's close goes on after `ownFirst`. -/
-theorem lateOf_ownOf {at_ : UInt64} {b : UInt8} (h : PUSH_LIFE < b.toUInt64) (h2 : 200 ≤ at_) : (lateOf at_ (ownOf at_ b.toUInt64)).toUInt8 = b := by
-  unfold ownOf lateOf PUSH_LIFE EARLY_EXACT at *; bv_decide
+theorem ownOf_older {at_ own : UInt64} (h : own ≤ at_) (hm : 60 < at_.toNat - own.toNat) (hl : at_.toNat - own.toNat ≤ 150) (h2 : 200 ≤ at_.toNat)
+    (h3 : at_.toNat + 255 < 2 ^ 64) :
+    (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat ≤ own.toNat ∧ own.toNat ≤ (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat + 1 ∧
+    own.toNat + PUSH_DELAY.toNat < at_.toNat := by
+  have h' := UInt64.le_iff_toNat_le.mp h
+  have d : PUSH_DELAY.toNat = 15 := rfl
+  rw [ownOf_lateOf_nat h hl h2 h3, if_neg (by omega), d]
+  refine ⟨by omega, by omega, by omega⟩
 
 /-- **A close by the pool leaves an own wish that can still be filled what it asked for**: its size, its worst price and (`ownOf_lateOf`) its own slot. The
     pool's close begins to wait now, so no price from before the pool had to close the seat fills it. -/

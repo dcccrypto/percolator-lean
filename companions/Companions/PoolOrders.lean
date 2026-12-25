@@ -1016,17 +1016,19 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
 
 /-- Slots do not count while the chain stands still: on 6 Feb 2024 mainnet went on five hours later in the next slot, where a price from before is one slot
     old. The seconds are in the posts: PushFeed takes none whose `pubTime` is more than `maxFutureSecs` after the clock (`skipCode`). So one
-    post made in the slot of the price or before, with a `pubTime` of `least` or later, shows that the clock stood at least there when the price was made.
-    That is so whoever made the post, and whether it counts for the price or not. 1 if there is one. -/
-def postSince (fd pub least i : UInt64) : SolanaM UInt64 := do
+    post made no later than slot `agg`, in which the pushers agreed on the price, with a `pubTime` of `least` or later, shows that the clock stood at least there
+    when they did. That is so whoever made the post, and whether it counts for the price or not. 1 if there is one. Not the slot of the price itself
+    (`publishSlot`): a pusher keeps only its last post, so the one of that slot is gone as soon as the pusher has posted again, and while a price moves too fast
+    for them to agree each time, a price of 27 slots was refused and no seat could be closed. -/
+def postSince (fd agg least i : UInt64) : SolanaM UInt64 := do
   if h : i >= PushFeed.KEYS_MAX then
     return 0
   else
     let p := PushFeed.postEnt fd i
     let made ← loadU64 p PushFeed.PostOff.postSlot
     let time ← loadU64 p PushFeed.PostOff.pubTime
-    if made <= pub && least <= time then return 1
-    else postSince fd pub least (i + 1)
+    if made <= agg && least <= time then return 1
+    else postSince fd agg least (i + 1)
 termination_by (PushFeed.KEYS_MAX - i).toNat
 decreasing_by exact PushFeed.loop_dec i PushFeed.KEYS_MAX h
 
@@ -1043,7 +1045,7 @@ decreasing_by exact PushFeed.loop_dec i PushFeed.KEYS_MAX h
   SolanaM.require (raw <= MAX_PRICE) OErr.notYet
   SolanaM.require (pub <= now) OErr.notYet
   SolanaM.require (now - pub <= age) OErr.notYet
-  SolanaM.require ((← postSince fd pub (ts - age) 0) == 1) OErr.notYet -- a clock below `age` wraps to a time that no post has
+  SolanaM.require ((← postSince fd (← loadU64 fd PushFeed.FeedOff.lastAggSlot) (ts - age) 0) == 1) OErr.notYet -- a clock below `age` wraps to a time that no post has
   storeU64 out 0 raw
   storeU64 out 8 raw
 

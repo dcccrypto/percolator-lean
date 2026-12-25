@@ -972,10 +972,10 @@ function world(run: number) {
     for (let m = 0; m < nm; m++) {
       const q = mk[m], p = q.p; if (!q.user || cut.has(m) || q.stopped || q.feedCap < 100_000n * U || core.parseMarket(W.data(p.l.market.publicKey)).status !== 0 || open().some((x) => x.m === m && x.pos !== 0n)) continue;
       const E0 = 50_000n * U, sit_ = () => { const w = wallets.push(Keypair.generate()) - 1; W.lamports(wallets[w].publicKey, 1_000_000_000); const x = sit(w, m); x.name = `g${w}m${m}`; seats.push(x); return x; }, x = sit_(), y = sit_();
-      for (const kind of shuffled(["forced", "forced", "forced", "forced", "late", "late", "alone", "alone", "alone", "alone", "under", "under", "under", "two", "two"])) {
+      for (const kind of shuffled(["forced", "forced", "forced", "forced", "late", "late", "first", "first", "alone", "alone", "alone", "alone", "under", "under", "under", "two", "two"])) {
         where = `edge ${m} ${kind}`; W.wait(Number(11n * DAY)); tick(1); q.truth = 100n * U; converge(900); if (![p.lp, x.s.pfl, y.s.pfl].every((k) => settled(k))) break;
         setMoney(p.lp, E0); setMoney(x.s.pfl, 30_000n * U, x); setMoney(y.s.pfl, 30_000n * U, y);
-        const buys = rnd(2) === 0, Q = BigInt(20 + rnd(50)) * U + BigInt(rnd(1_000_000)), ours = kind === "two" ? BigInt(rnd(3)) * U : (Q * BigInt(pick(kind === "forced" || kind === "late" ? [100, 62, 40, 25, 10] : [90, 62, 40, 25, 0]))) / 100n;
+        const buys = rnd(2) === 0, Q = BigInt(20 + rnd(50)) * U + BigInt(rnd(1_000_000)), ours = kind === "two" ? BigInt(rnd(3)) * U : (Q * BigInt(pick(kind === "forced" || kind === "late" || kind === "first" ? [100, 62, 40, 25, 10] : [90, 62, 40, 25, 0]))) / 100n;
         const enter = (z: MSeat, b: boolean, n: bigint) => fill(z, goodIntent(z, { buys: b, ro: false, qty: n, signer: z.s.kp, px: [q.truth, q.truth] }));
         if (!enter(x, buys, Q) || (Q > ours && !enter(y, !buys, Q - ours))) { note("edge-not-filled"); if (x.pos !== 0n) exitSeat(x); continue; } settleAll_(); note(`edge-${kind}`);
         const t = core.parseMarket(W.data(p.l.market.publicKey)), m0 = mark(m), off = (bps: number) => m0 + ((buys ? -1n : 1n) * m0 * BigInt(bps)) / 10_000n, worth = (n: bigint, tenthsOfPercent: number) => (n * m0 * BigInt(tenthsOfPercent)) / (1_000n * U);
@@ -992,6 +992,10 @@ function world(run: number) {
           if (rnd(3) === 0) setMoney(p.lp, about(Q - ours, Q)); const poor = rnd(3) === 0; if (poor) setMoney(x.s.pfl, worth(Q, 30 + rnd(90)), x);
           const w = x.wish!; if (kind === "late") { W.wait(Number(w.slot - W.slot) + 151 + rnd(later)); note("edge-the-pools-time-is-over"); withdraw(x, U, x.s.kp); if (W.slot < w.own + 145n) { post(true); settle(x, "asis"); W.wait(2); } const how = rnd(8); if (how === 0) { marked(); W.wait(16); } else if (how === 1) drop(x, x.s.kp); else if (how === 2) setKey(x, rnd(4), rnd(2) === 0); else if (how === 3) withdraw(x, U, x.s.kp); else if (how === 4) fill(x, goodIntent(x, { buys: x.pos < 0n, ro: true, qty: MAX })); if (x.wish) { W.wait(1); post(); settle(x, "asis"); } }
           else { const first = w.slot + 15n, own = w.own + 15n, at = w.own > w.slot && rnd(2) ? first + BigInt(rnd(Number(own - first))) : own + BigInt(rnd(3)); if (W.slot + 1n < at) W.wait(Number(at - W.slot) - 1); post(poor && rnd(4) !== 0); settle(x, rnd(6) ? "asis" : "part"); }
+          rest();
+        } else if (kind === "first") { // the wish is older than the pool's close: a price that is late enough for it and not for the close, one slot more or less
+          ask(x, rnd(4) ? { ...wish(), worst: 0n } : wish()); W.wait(pick([1, 5, 14, 15, 20, 40, 59, 60, 61, 62, 100, 149, 150, 151])); marked(); const w = x.wish!; if (!w.forced) fail("a seat that the pool may close is not marked"); if (rnd(4) === 0) setMoney(p.lp, about(Q - ours, Q)); const lo = max(w.own + 14n, W.slot), hi = w.slot + 14n;
+          for (let i = 0; i < 2 && x.wish?.forced; i++) { const at = lo + BigInt(rnd(Number(max0(hi - lo)) + 1)); if (W.slot < at) W.wait(Number(at - W.slot)); post(rnd(4) === 0); settle(x, rnd(6) ? "asis" : "part"); W.wait(1); if (rnd(4) === 0) rnd(2) ? setKey(x, rnd(4), rnd(2) === 0) : withdraw(x, U, x.s.kp); }
           rest();
         } else if (kind === "alone") { ask(x, wish()); if (rnd(4)) setMoney(p.lp, about(ours + (Q - ours) / BigInt(1 + rnd(3)), Q)); if (rnd(4) === 0) setMoney(x.s.pfl, worth(Q, 80 + rnd(150)), x); W.wait(rnd(6) ? 15 : 14); if (rnd(3) === 0) setKey(x, rnd(4), rnd(2) === 0); if (x.wish && W.slot < x.wish.slot + 15n) W.wait(1); post(); settle(x, "asis"); rest(); }
         else if (kind === "under") { setMoney(x.s.pfl, worth(Q, 20 + rnd(105)), x); setMoney(p.lp, rnd(3) ? about(Q - ours, Q) : about(Q + ours, Q)); postOnly(q, off(pick([0, 100, 400, 1_500]))); closeUnder(m, rnd(3) ? [x] : [x, y]); }
@@ -1072,7 +1076,7 @@ function world(run: number) {
 const t0 = Date.now();
 /** has the test tried enough of each thing to say something about it? */
 const enough = () => { const [rl, rr] = counts.restFill ?? [0, 0], [cl, cr] = counts.cancelResting ?? [0, 0]; return twoLanded > 0 && twoRefused > 0 && landedFills > 80 && (seen["settle-filled"] ?? 0) > 1 && (seen.replays ?? 0) > 2 && rl > 8 && rr > 40 && cl > 10 && cr > 0
-  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "near-only", "own-wish-first", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0; };
+  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "near-only", "own-wish-first", "own-wish-first-ended", "old-wish-kept", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0; };
 // a seed that has not gets up to four more lives
 for (let run = 0; (run < RUNS || (RUNS >= 4 && ONLYRUN === undefined && !enough() && run < RUNS + 4)) && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
 
