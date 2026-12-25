@@ -9,6 +9,7 @@ Being fixed now unless it says otherwise. A new way to the same harm, or a fix t
 - A forced close and the owner's own wish on one seat get in each other's way: a partial close, a dropped price limit, a wish that keeps an old clock.
 - A thin seat and a fall of 40 % cost a pool 3 to 4 %. Rows 1 to 7 of docs/closed-dex.md, up to 26 % with a keeper.
 - Pushing the price of a token with little liquidity pays against a large pool. No rule removes it; size against depth does (docs/pool-orders.md).
+- Our app makes markets whose funding never decays: one trade pins it on one side (#20, found by 0x-SquidSol).
 - The upgrade key is one key on devnet and can lock or take the money.
 - Upgrade and way back: controller first, then keeper and SDK; no way back while a forced close is open.
 
