@@ -148,6 +148,31 @@ section("askpush", () => {
   walk(W, p, 98n * U); const o = W.sit(p, 5_000n * U); ok("PSH.another-long", W.fast(o, { buys: true, qty: U }, { px: 98n * U })); W.all(p.src.key, 98n * U); ok("PSH.another-asks", W.ask(o)); W.wait(14); W.posts(p.src.key, [98n * U, null, null]); W.wait(1); W.posts(p.src.key, [null, 98n * U, null]); no("PSH.one-of-two-a-slot-too-early", W.settleAsk(o), E.notYet); W.wait(1); W.posts(p.src.key, [98n * U, null, null]); ok("PSH.two-new-posts-beside-an-old-one", W.settleAsk(o)); W.settle(); check("PSH.another-is-out", W.size(p, o) === 0n);
   ok("PSH.in-its-last-slot", after(150)); no("PSH.one-slot-past-its-life", after(151), E.notYet);
 });
+// ---- the chain stood still: slots say one, the clock says hours (mainnet, 6 Feb 2024: 17,895 s between slot 246464042 and the next) ----
+section("halt", () => {
+  const stop = (W: OrderWorld, sec: bigint, slots = 1n) => W.clock(W.slot + slots, W.ts + sec), one = (W: OrderWorld, p: GPool, i: number, px: bigint) => W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? px : null)));
+  const asked = (px = 100n * U) => { const x = start({ user: true }), s = x.W.sit(x.p, 5_000n * U); ok("HALT.long", x.W.fast(s, { buys: true, qty: 5n * U }, { px: 100n * U })); x.W.settle(); ok("HALT.asks", x.W.ask(s)); x.W.wait(16); x.W.all(x.p.src.key, px); return { ...x, s }; };
+  for (const sec of [600n, 17_895n, 68_400n]) { // op 16: whoever is first after the restart gets no price from before it
+    const { W, p, s } = asked(); stop(W, sec); no(`HALT.ask-${sec}s.old-price`, W.settleAsk(s), E.notYet); check(`HALT.ask-${sec}s.keeps-his-position`, W.size(p, s) === 5n * U);
+    W.wait(1); one(W, p, 0, 95n * U); no(`HALT.ask-${sec}s.one-pusher-is-not-enough`, W.settleAsk(s), E.notYet); W.wait(1); one(W, p, 1, 80n * U); no(`HALT.ask-${sec}s.two-that-disagree-are-not`, W.settleAsk(s), E.notYet);
+    W.wait(1); one(W, p, 2, 95n * U); const m0 = W.money(s.pfl); ok(`HALT.ask-${sec}s.new-price`, W.settleAsk(s)); W.settle(); const lost = m0 - W.money(s.pfl); check(`HALT.ask-${sec}s.at-the-new-price`, W.size(p, s) === 0n && lost >= D(25) && lost < D(25.6), f(lost)); check(`HALT.ask-${sec}s.money`, W.conserved());
+  }
+  { const a = asked(); stop(a.W, 60n); ok("HALT.sixty-seconds-are-still-fine", a.W.settleAsk(a.s)); const b = asked(); stop(b.W, 61n); no("HALT.one-more-is-too-old", b.W.settleAsk(b.s), E.notYet); }
+  { // the pushers at their own rhythm, one of them dead for hours, slow slots: a price that is only late still closes
+    const { W, p, s } = asked(); for (let i = 0; i < 6; i++) { W.clock(W.slot + 13n, W.ts + 8n); one(W, p, i % 2, 100n * U); } W.clock(W.slot + 25n, W.ts + 15n); ok("HALT.late-is-not-a-halt", W.settleAsk(s));
+  }
+  { // op 22: a short that the last price before the halt makes thin, and the token has fallen since
+    const mk = () => { const x = start({ user: true, money: 100_000n * U, dials: { lLaunch: 300n } }), s = x.W.sit(x.p, 105n * U); ok("HALT.short", x.W.fast(s, { buys: false, qty: 3n * U }, { px: 100n * U })); walk(x.W, x.p, 122n * U); return { ...x, s }; };
+    { const { W, p, s } = mk(); stop(W, 17_895n); no("HALT.thin.old-price", W.under(p, [s]), E.notYet); check("HALT.thin.keeps-it", W.size(p, s) === -3n * U); W.wait(1); W.all(p.src.key, 70n * U); ok("HALT.thin.new-price-lands", W.under(p, [s])); }
+    { const { W, p, s } = mk(); stop(W, 150n); ok("HALT.thin.150-seconds-land", W.under(p, [s])); check("HALT.thin.and-close", W.size(p, s) === 0n); }
+    { const { W, p, s } = mk(); stop(W, 151n); no("HALT.thin.151-do-not", W.under(p, [s]), E.notYet); }
+    { const { W, p, s } = mk(); W.clock(W.slot + 145n, W.ts + 87n); ok("HALT.thin.a-late-feed-closes", W.under(p, [s])); check("HALT.thin.late-and-closed", W.size(p, s) === 0n); } // slots of 0.6 s
+  }
+  { // op 23: a side at more than half of the pool
+    const { W, p } = start({ user: true, money: 50_000n * U }), a = W.sit(p, 100_000n * U), b = W.sit(p, 100_000n * U); ok("HALT.two.a", W.fast(a, { buys: true, qty: 80n * U }, { px: 100n * U })); ok("HALT.two.b", W.fast(b, { buys: false, qty: 80n * U }, { px: 100n * U })); walk(W, p, 460n * U);
+    check("HALT.two.there-is-something-over", W.over(p) > 0n); stop(W, 17_895n); no("HALT.two.old-price", W.two(p, a, b), E.notYet); W.wait(1); W.all(p.src.key, 460n * U); ok("HALT.two.new-price", W.two(p, a, b)); check("HALT.two.money", W.conserved());
+  }
+});
 // ---- pools that an older program made, and pools of this one ----
 section("kinds", () => {
   const W = new OrderWorld({ open: true }), older = W.pyth(20_000n * U, {}, {}, 100n * U, true), p = W.pyth(), who = W.owner(5_000n * U), kp = Keypair.generate(), pf = Keypair.generate(); W.lamports(kp.publicKey, 1e9);

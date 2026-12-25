@@ -692,6 +692,30 @@ theorem underBase_ok {mData q : Ptr} {buys : Bool} {base : UInt64} {s t : SvmSta
   · simp only [Bool.false_eq_true, if_false] at b w ⊢; exact ⟨w, b.1, b.2⟩
   · simp only [if_true] at b w ⊢; exact ⟨w, b.1, b.2⟩
 
+/-! ### 6b. A price of the pushers is young by the clock, not only by slots -/
+
+/-- `postSince` answers 1 only for a post that is there: made in the slot `pub` or before, with a `pubTime` of `least` or later. -/
+theorem postSince_ok {fd pub least : UInt64} {s t : SvmState} : ∀ (n : Nat) (i : UInt64), (PushFeed.KEYS_MAX - i).toNat = n →
+    postSince fd pub least i s = .ok 1 t →
+    t = s ∧ ∃ j : UInt64, s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.postSlot) ≤ pub ∧
+      least ≤ s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.pubTime) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro i hn h
+    rw [postSince] at h
+    split at h
+    · cases h
+    · rename_i hi
+      replace h := SvmPeel.bind_loadU64_ok h
+      replace h := SvmPeel.bind_loadU64_ok h
+      split at h
+      · rename_i c
+        rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at c
+        cases h
+        exact ⟨rfl, i, c.1, c.2⟩
+      · exact ih _ (by rw [← hn]; exact PushFeed.loop_dec i PushFeed.KEYS_MAX hi) (i + 1) rfl h
+
 /-! ### 7. The pool closes a seat, and nothing that its owner does keeps the position -/
 
 /-- **A close by the pool is not dropped while it can still be filled**: `laterPush` fills until `askSlot + PUSH_LIFE`, and dropping starts one slot after. -/

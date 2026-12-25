@@ -989,8 +989,27 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   let most ← mulDiv64 p (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN
   storeAround p c most out
 
-/-- The price that our pushers agreed on, at most `age` slots ago. -/
-@[noinline] def pushNow (rl : Ptr) (feed : AccountView) (now age : UInt64) (out : Ptr) : SolanaM Unit := do
+/-- Slots do not count while the chain stands still: on 6 Feb 2024 mainnet went on five hours later in the next slot, where a price from before is one slot
+    old. The seconds are in the posts: PushFeed takes none whose `pubTime` is more than `maxFutureSecs` after the clock (`skipCode`). So one
+    post made in the slot of the price or before, with a `pubTime` of `least` or later, shows that the clock stood at least there when the price was made.
+    That is so whoever made the post, and whether it counts for the price or not. 1 if there is one. -/
+def postSince (fd pub least i : UInt64) : SolanaM UInt64 := do
+  if h : i >= PushFeed.KEYS_MAX then
+    return 0
+  else
+    let p := PushFeed.postEnt fd i
+    let made ← loadU64 p PushFeed.PostOff.postSlot
+    let time ← loadU64 p PushFeed.PostOff.pubTime
+    if made <= pub && least <= time then return 1
+    else postSince fd pub least (i + 1)
+termination_by (PushFeed.KEYS_MAX - i).toNat
+decreasing_by exact PushFeed.loop_dec i PushFeed.KEYS_MAX h
+
+/-- The price that our pushers agreed on, at most `age` slots ago, and at most `age` seconds (`postSince`): a slot takes 0.2 to 0.6 s. `out` holds the clock's
+    seconds and `age` (a function that is not copied takes five values at most), then the price, twice. -/
+@[noinline] def pushNow (rl : Ptr) (feed : AccountView) (now : UInt64) (out : Ptr) : SolanaM Unit := do
+  let ts ← loadU64 out 0
+  let age ← loadU64 out 8
   let _ ← FeedRelay.readPush rl feed
   let fd := AccountView.dataPtr feed
   let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
@@ -999,12 +1018,13 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   SolanaM.require (raw <= MAX_PRICE) OErr.notYet
   SolanaM.require (pub <= now) OErr.notYet
   SolanaM.require (now - pub <= age) OErr.notYet
+  SolanaM.require ((← postSince fd pub (ts - age) 0) == 1) OErr.notYet -- a clock below `age` wraps to a time that no post has
   storeU64 out 0 raw
   storeU64 out 8 raw
 
 /-- The same, and they agreed on it at least `PUSH_DELAY` slots after the wish. -/
 @[noinline] def laterPush (rl : Ptr) (feed : AccountView) (asked now : UInt64) (out : Ptr) : SolanaM Unit := do
-  pushNow rl feed now PUSH_AGE out
+  pushNow rl feed now out
   SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet
   SolanaM.require (now <= asked + PUSH_LIFE) OErr.notYet
 
@@ -1031,6 +1051,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
 /-- The price that a wish may be filled at, by the market's kind of feed. -/
 @[noinline] def askPrice (s rl : Ptr) (price : AccountView) (now ts : UInt64) (out : Ptr) : SolanaM Unit := do
   if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then
+    storeTwo ts PUSH_AGE out
     laterPush rl price (← loadU64 s SeatOff.askSlot) now out
   else
     let asked ← loadU64 s SeatOff.askTime
@@ -1760,7 +1781,8 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
     the mark moves on a price, seats can be closed at it. -/
 @[noinline] def sourceNow (rl : Ptr) (source : AccountView) (now ts : UInt64) (out : Ptr) (old : Bool) : SolanaM Unit := do
   if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then
-    pushNow rl source now (← if old then loadU64 rl FeedRelay.CfgOff.maxSourceAge else pure PUSH_AGE) out
+    storeTwo ts (← if old then loadU64 rl FeedRelay.CfgOff.maxSourceAge else pure PUSH_AGE) out
+    pushNow rl source now out
   else
     let (p, c) ← FeedRelay.readSource rl source false now ts
     SolanaM.require (c < p) OErr.notYet
