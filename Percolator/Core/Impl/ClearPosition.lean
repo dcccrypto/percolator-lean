@@ -12,8 +12,10 @@ import Percolator.Core.Impl.Portfolio
 # ClearDeadLeg (Op 13): close one position without a counterparty
 
 Accounts: market, portfolio. Anybody may call. The position must be settled with its market (`entryK` is the market's
-index), so no loss is open. In an active market it must be worth no contract; in a market that winds down any position
-can be closed.
+index), so no loss is open. It can be closed
+* in a market that winds down, always;
+* in an active market if it is worth no contract, or if it is **under the floor**: all that protects it is less than
+  three fifths of its margin, and the price is young. Then the other side gives up as many contracts.
 -/
 set_option autoImplicit false
 
@@ -45,8 +47,9 @@ structure Seen where
   (windsDown : Bool)
   (kLong kShort oiLong oiShort rawLong rawShort activeLegs : UInt64)
   (capital totalLocked totalMm totalIm : UInt64)
+  (mark last maxAge mmBps minMargin : UInt64)
 
-/-- What it computes: both sides of the market (one is unchanged) and the portfolio's sums. -/
+/-- What it computes: both sides of the market and the portfolio's sums. -/
 structure Closed where
   (oiLong oiShort rawLong rawShort activeLegs : UInt64)
   (capital totalLocked totalMm totalIm : UInt64)
@@ -54,22 +57,38 @@ structure Closed where
 /-- A choice as a call: several choices on one condition do not certify inline. -/
 @[noinline] def pick (c : Bool) (a b : UInt64) : UInt64 := if c then a else b
 
-/-- The contracts of the position leave its side only if the market winds down. -/
-@[inline] def closeOne (s : Seen) : Scalar Closed := do
+/-- **Under the floor**: the free money, the lock and the unpaid gain of the position together are less than three fifths
+    of the margin that its contracts need now. Such a position can be taken over (`Takeover.allowed`), but nobody has
+    to: the fee is at most a share of the lock. -/
+@[inline] def underFloor (s : Seen) (contracts units : UInt64) : Scalar Bool := do
+  let side : Settle.Side := ⟨0, contracts, units⟩
+  let mm ← Settle.marginFor ⟨s.mark, 0, s.mmBps, s.minMargin, 0, true⟩ side s.units
+    (← Settle.contractsOf side s.units) s.mmBps
+  let limit ← mulDivFloor mm 3 5
+  return Settle.plus (Settle.plus s.capital s.locked) s.gain < limit
+
+/-- The contracts of the position leave its side only if the market winds down or the position is under the floor. In
+    the second case the other side gives up as many, and neither side may be cut too far. -/
+@[inline] def closeOne (s : Seen) (slot : UInt64) : Scalar Closed := do
   let long := s.side == SIDE_LONG
   Scalar.require (s.entryK == pick long s.kLong s.kShort) PErr.stalePortfolioLeg
   let contracts := pick long s.oiLong s.oiShort
   let units := pick long s.rawLong s.rawShort
   let held ← Scalar.ite (units ≤ contracts) (Scalar.pure s.units) (mulDivFloor s.units contracts units)
-  Scalar.require (s.windsDown || held == 0) PErr.nonzeroOi
+  let low ← underFloor s contracts units
+  Scalar.require (s.windsDown || held == 0 || (low && Portfolio.young s.mark slot s.last s.maxAge)) PErr.nonzeroOi
+  let cut := pick s.windsDown 0 held
+  let others ← checkedSub (pick long s.oiShort s.oiLong) cut
   let contracts' ← checkedSub contracts held
   let units' ← checkedSub units s.units
+  Scalar.require (cut == 0 || Portfolio.staysActive true 1 contracts contracts' units' (pick long s.rawShort s.rawLong))
+    PErr.nonzeroOi
   let activeLegs ← checkedSub s.activeLegs 1
   let capital ← checkedAdd s.capital s.locked
   let totalLocked ← checkedSub s.totalLocked s.locked
   let totalMm ← checkedSub s.totalMm s.mm
   let totalIm ← checkedSub s.totalIm s.im
-  return ⟨pick long contracts' s.oiLong, pick long s.oiShort contracts', pick long units' s.rawLong,
+  return ⟨pick long contracts' others, pick long others contracts', pick long units' s.rawLong,
     pick long s.rawShort units', activeLegs,
     capital, totalLocked, totalMm, totalIm⟩
 
@@ -107,8 +126,10 @@ open Clear in
              rawLong := ← Market.q.rawBasisLong mkt, rawShort := ← Market.q.rawBasisShort mkt
              activeLegs := ← Market.q.activeLegs mkt
              capital := ← Portfolio.q.capital pfl, totalLocked := ← Portfolio.q.totalLockedMm pfl
-             totalMm := ← Portfolio.q.totalMm pfl, totalIm := ← Portfolio.q.totalIm pfl }
-  compute := fun s _ => closeOne s
+             totalMm := ← Portfolio.q.totalMm pfl, totalIm := ← Portfolio.q.totalIm pfl
+             mark := ← Market.q.markPrice mkt, last := ← Market.q.lastOracleSlot mkt
+             maxAge := ← Market.q.maxStaleness mkt, mmBps := ← Market.q.mmBps mkt, minMargin := ← Market.q.minMm mkt }
+  compute := closeOne
   fields := fun i s _ n =>
     if i = 0 then
       Market.set [.oiLong n.oiLong, .oiShort n.oiShort, .rawBasisLong n.rawLong, .rawBasisShort n.rawShort,
