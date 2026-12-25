@@ -26,6 +26,9 @@ L = Companions/Launcher.lean, I = Percolator/Insurance/Impl; documents: pool-ord
   M13 fees: 20 % protocol, 12 % buffer (to the protocol if the buffer has under 20,000 shares or the market is over), the rest creator (L handleDistribute; split: launch terms)
   M14 buffer: first deposit leaves 1,000 dead shares, then shares = amount x all shares / money, down; pay = the smaller of the share now and when asked, down (I Deposit, Request, Withdraw; no doc)
   M15 at the very end what rounding left in the pot goes out as fees (C HandOn.lean; no doc)
+  M17 (c30, op 22) a seat whose money and gains, less debts, at the mark are under Core's margin (10 %) is under, whatever the source says; between that and 12.5 % a better source still saves it (O isUnder)
+  M18 (c30, op 14) units of the pool that stand for no contract any more go before an order is filled (O clearDeadPool, C ClearPosition); units of a seat go by Core op 13, by anybody
+  M19 (c30 with Core baf7946f) a closed dex: a pool or a seat of the controller has a portfolio there, nobody else; a second MakeDex, a wallet's portfolio, a wallet as the other side and a pool in an open dex are refused (O, K cpiInitPortfolio, C ops 0 and 5; docs/closed-dex.md)
   M16 money out: a trader down to the opening margin (20 %) and not while a close is asked; the creator only while no trader holds a position (C WithdrawCollateral, O, K LpWithdraw)
 """
 import copy, json, sys
@@ -33,9 +36,10 @@ U = 10**6; B = 10**4; DEN = 7_200_000                # DEN: price x rate x slots
 up = lambda a, b: -(-a // b)
 class Red(Exception): pass
 # the number that the program must give for a reason of the model (Layout.lean PErr, PoolOrders OErr, RiskController RErr); 107 and 108 differ only in which part of the money is locked
-CODES = (('what stays does not carry', (1025,)), ('more open than the room', (1024,)), ('opened', (1025,)), ('prices of the servers', (1050,)), ('the servers do not agree', (1048,)), ('more open than the limit', (1051,)), ('while a wish', (1042,)), ('while a close is asked', (1042,)),
+CODES = (('units without a contract', ('ArithmeticOverflow',)), ('what stays does not carry', (1025,)), ('more open than the room', (1024,)), ('opened', (1025,)), ('prices of the servers', (1050,)), ('the servers do not agree', (1048,)), ('more open than the limit', (1051,)), ('while a wish', (1042,)), ('while a close is asked', (1042,)),
          ('below the margin of Core', (107, 108)), ('cannot pay', (107,)), ('cash below zero', (108,)), ('more contracts than the market allows', (114,)), ('the mark is too old', (106, 1050)), ('too far from the mark', (130,)), ('while traders hold', (1036,)),
          ('the pool may come', (1031,)), ('a move of a fifth', (1035,)), ('the pool holds more', (107, 1031, 1035)), ('took', (107, 108)))
+DOOR = {'a wallet asks Core for a portfolio': 'MissingRequiredSignature', 'a second MakeDex': 'AccountAlreadyInitialized', "a wallet of an open dex trades with the pool": None, 'a wallet of an open dex takes a seat over': 'InvalidAccountData', 'a pool in an open dex': '1021'}
 def code_ok(x, c):
     for w, cs in CODES:
         if w in str(x): return int(c) in cs
@@ -45,7 +49,7 @@ class Acc:
     def __init__(s): s.cash = s.gain = s.n = s.k = 0; s.side = 0      # n units on side +1 long, -1 short
 class Market:
     def __init__(s, st):
-        s.c26 = st.get('head') not in (None, 'now', 'c23', 'c24', 'c25', 'elfs'); s.c26f = s.c26 and st.get('head') != 'c26'
+        s.c26 = st.get('head') not in (None, 'now', 'c23', 'c24', 'c25', 'elfs'); s.c26f = s.c26 and st.get('head') != 'c26'; s.c30 = s.c26f and st.get('head') != 'c26f'; s.first = {}
         T = {k: int(v) for k, v in st['terms'].items()}; s.T = T; s.mark = int(st['px0']); s.t = int(st['lastCrank']); s.K = {1: 0, -1: 0}; s.oi = {1: 0, -1: 0}; s.raw = {1: 0, -1: 0}
         s.a = {}; s.pot = s.owed = s.fee = s.buf = s.prem = 0; s.due = 0; s.loss = 0; s.lossM = s.mark; s.lossT = None; s.minDt = int(st['minFundDt']); s.fadeMost = 216_000 if st.get('head') in (None, 'now', 'c23', 'c24') else 78_840_000;      # the book forgets a tenth a day; until c24 at most one day a look (ECO-1)
         s.shares = {}; s.total = 0; s.lim = {}; s.vault = 0; s.status = 0; s.wal = []; s.low = 1 << 62; s.big = 0; s.dir = 0
@@ -171,7 +175,9 @@ class Market:
         chA, chB = op + (ov if bt else 0), op + (0 if bt else ov)
         new = []
         for z, off, held, on, taker, giver in ((1, q - chB, hl, chA, a, b), (-1, q - chA, hs, chB, b, a)):
-            c, r = s.oi[z], s.raw[z]; add = on if not on or r == c else on * r // c
+            c, r = s.oi[z], s.raw[z]
+            if on and r and not c: raise Red(f'units without a contract on side {z} at {t}')      # Core cannot add to it (until c30: until somebody sends op 13)
+            add = on if not on or r == c else on * r // c
             had = giver.n if giver.side == z else 0; tk = had if off == held else up(off * r, c); s.oi[z] = c - off + on; s.raw[z] = r - tk + add; giver.n -= tk; new.append((taker, z, add))
         for taker, z, add in new:
             if add:
@@ -220,6 +226,7 @@ class Market:
         if e['ro']:
             if not red: raise Red(f'reduce-only order of {i} at {t} does not reduce')
             q = min(q, held)
+        s.clearPool(t)
         ex = bool(red and q <= held); base = (max if buys else min)(qs + [s.mark]); was = (s.posUp(i) * x.side, s.posUp(0) * s.acc(0).side, s.risk()[0])
         if ex: px = base
         else:
@@ -251,14 +258,32 @@ class Market:
         if i in s.wish and s.wish[i]['forced'] and t <= s.wish[i]['t'] + 150: raise Red('forced twice')
         s.wish[i] = dict(t=t, qty=1 << 63, worst=0, forced=True)
     def need(s, side, q, bps): return 0 if not q else max(up(up(q * s.mark, U) * bps, B) + ((q - 1) // 2_000_000 + 1 if s.raw[side] > s.oi[side] else 0), s.T['minMm'])
+    def isUnder(s, i, src):                            # M11, M17: q, money left, debt, under?, under only since c30?
+        x = s.acc(i); T = s.T; d = (s.K[x.side] - x.k) * x.n; lost = up(-d, U * B) if d < 0 else 0; won = up(d, U * B) if d > 0 else 0; net = max(0, lost - x.gain - won); left = max(0, x.cash - net); debt = max(0, net - x.cash)
+        qu = s.posUp(i); ahead = up(qu * max(0, (src - s.mark) * x.side), U); at = left + max(0, x.gain + won - lost)
+        old = s.need(x.side, qu, T['mmBps'] + (T['imBps'] - T['mmBps']) // 4) > at + ahead - debt or (s.c26f and debt > 0); floor = s.c30 and max(0, at - debt) < s.need(x.side, qu, T['mmBps'])
+        return left, debt, old or floor, floor and not old
+    def note(s, k, t): s.add(k); s.first.setdefault(k, t)
+    def underNo(s, e):                                 # op 22 closed nobody: then nobody whom it was sent for is under, or the pool cannot take the contracts
+        t = int(e['t']); src = s.now_price(t)
+        for i in e['seats']:
+            x = s.acc(i); q = s.pos(i)
+            if s.status or not q: continue
+            left, debt, yes, _ = s.isUnder(i, src); ours = s.pos(0) if s.acc(0).n and s.acc(0).side != x.side else 0
+            if yes and (debt or q <= ours): raise Red(f'seat {i} is under at {t} and could be closed, but op 22 was refused with {e["code"]}')
+    def clearPool(s, t):                               # M18
+        y = s.acc(0)
+        if s.c30 and y.n and not s.pos(0):
+            if y.k != s.K[y.side]: raise Red(f'the pool was cleared without a settlement at {t}')
+            s.raw[y.side] -= y.n; y.n = y.side = 0; s.note('deadPool', t)
     def under(s, e):                                   # M11, M12
         t, res = int(e['t']), []; T = s.T; s.young(t); src = s.now_price(t)
         for i in e['seats']:
             x = s.acc(i); q = s.pos(i)
             if s.status or not q: continue
-            d = (s.K[x.side] - x.k) * x.n; lost = up(-d, U * B) if d < 0 else 0; won = up(d, U * B) if d > 0 else 0; net = max(0, lost - x.gain - won); left = max(0, x.cash - net); debt = max(0, net - x.cash)
-            qu = s.posUp(i); ahead = up(qu * max(0, (src - s.mark) * x.side), U); have = left + max(0, x.gain + won - lost) + ahead - debt
-            if s.need(x.side, qu, T['mmBps'] + (T['imBps'] - T['mmBps']) // 4) <= have and not (s.c26f and debt): continue
+            left, debt, yes, new = s.isUnder(i, src)
+            if not yes: continue
+            if new: s.note('floor', t)
             if debt:
                 s.look(t); short = s.lose(x); pays = min(short, s.buf); s.buf -= pays; s.pot += pays; s.add('badDebt', pays); z = x.side; s.oi[z] -= q; s.raw[z] -= x.n; o = -z
                 far = lambda c, r: r != 0 if c == 0 else c * 1000 < r
@@ -327,6 +352,10 @@ def run(path):
                 kl, ks = I(e['kl']), I(e['ks']); eq("the feed's price and limited price", t, (s.raw_, s.lim_), (I(e['src']), I(e['lim']))); eq('did the crank count', t, s.crank(t), e['moved']); eq('mark', t, s.mark, I(e['m'])); eq('funding and price, longs', t, s.K[1], kl - base[0]); eq('funding and price, shorts', t, s.K[-1], ks - base[1])
             elif k == 'set': s.settle(e['who'])
             elif k == 'order': eq(f'order of {e["who"]} (price, contracts, exit)', t, s.order(e), (I(e['px']), I(e['qty']), bool(e['exit']))); s.add('orders'); s.add('openings', 0 if e['ro'] else 1)
+            elif k == 'underno': s.underNo(e)
+            elif k == 'dex':                           # M19: who has a portfolio in the market's dex
+                eq('the dex is closed and has the address of the controller', t, (bool(e['closed']), bool(e['ours'])), (s.c30, s.c30)); eq('owners of the portfolios: pool and seats', t, e['owners'], ['pool'] + ['seat'] * (len(e['owners']) - 1)); eq('all in this dex', t, e['here'], len(e['owners']))
+            elif k == 'door': eq(f'{e["what"]} (only pools and seats)', t, str(e['code']), DOOR[e['what']]); s.add('doors')
             elif k == 'orderno':                       # refused: the model must refuse it too
                 z = copy.copy(s); z.a = {i: copy.copy(x) for i, x in s.a.items()}; z.oi = dict(s.oi); z.raw = dict(s.raw); z.wish = dict(s.wish); z.stat = {}; seen += 1
                 try: z.settle(e['who']); z.settle(0); r = z.order(e); bad.append(f'order of {e["who"]} at {t} was refused ({e["code"]}) although it is allowed: {r}')
