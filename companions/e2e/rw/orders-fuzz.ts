@@ -968,7 +968,7 @@ function world(run: number) {
     for (let m = 0; m < nm; m++) {
       const q = mk[m], p = q.p; if (!q.user || cut.has(m) || q.stopped || q.feedCap < 100_000n * U || core.parseMarket(W.data(p.l.market.publicKey)).status !== 0 || open().some((x) => x.m === m && x.pos !== 0n)) continue;
       const E0 = 50_000n * U, sit_ = () => { const w = wallets.push(Keypair.generate()) - 1; W.lamports(wallets[w].publicKey, 1_000_000_000); const x = sit(w, m); x.name = `g${w}m${m}`; seats.push(x); return x; }, x = sit_(), y = sit_();
-      for (const kind of shuffled(["forced", "forced", "forced", "forced", "late", "alone", "alone", "alone", "alone", "under", "under", "under", "two", "two"])) {
+      for (const kind of shuffled(["forced", "forced", "forced", "forced", "late", "late", "alone", "alone", "alone", "alone", "under", "under", "under", "two", "two"])) {
         where = `edge ${m} ${kind}`; W.wait(Number(11n * DAY)); tick(1); q.truth = 100n * U; converge(900); if (![p.lp, x.s.pfl, y.s.pfl].every((k) => settled(k))) break;
         setMoney(p.lp, E0); setMoney(x.s.pfl, 30_000n * U, x); setMoney(y.s.pfl, 30_000n * U, y);
         const buys = rnd(2) === 0, Q = BigInt(20 + rnd(50)) * U + BigInt(rnd(1_000_000)), ours = kind === "two" ? BigInt(rnd(3)) * U : (Q * BigInt(pick(kind === "forced" || kind === "late" ? [100, 62, 40, 25, 10] : [90, 62, 40, 25, 0]))) / 100n;
@@ -983,10 +983,10 @@ function world(run: number) {
         /** until nothing of the wish is left, a few times: each at a price of its own */
         const rest = () => { for (let i = 0; i < 3 && x.wish && x.pos !== 0n; i++) { const due = x.wish.own + 15n; if (W.slot < due) W.wait(Number(due - W.slot)); post(); settle(x, rnd(4) ? "asis" : "part"); if (rnd(2)) setMoney(p.lp, E0); } };
         if (kind === "forced" || kind === "late") {
-          const before = rnd(3) === 0; if (before) { ask(x, wish()); if (rnd(2)) W.wait(1 + rnd(12)); } marked(); if (!x.wish?.forced) fail("a seat that the pool may close is not marked");
-          const later = 1 + rnd(kind === "late" ? 60 : 30); if (!before && (kind === "late" || rnd(5))) { W.wait(later); ask(x, wish()); }
+          const before = kind === "forced" && rnd(3) === 0; if (before) { ask(x, wish()); if (rnd(2)) W.wait(1 + rnd(12)); } marked(); if (!x.wish?.forced) fail("a seat that the pool may close is not marked");
+          const later = 1 + rnd(kind === "late" ? 60 : 30); if (!before && (kind === "late" || rnd(5))) { W.wait(later); ask(x, kind === "late" && rnd(3) ? { signer: x.s.kp, qty: MAX, worst: 0n } : wish()); }
           if (rnd(3) === 0) setMoney(p.lp, about(Q - ours, Q)); const poor = rnd(3) === 0; if (poor) setMoney(x.s.pfl, worth(Q, 30 + rnd(90)), x);
-          const w = x.wish!; if (kind === "late") { W.wait(Number(w.slot - W.slot) + 151 + rnd(later)); note("edge-the-pools-time-is-over"); const how = rnd(8); if (how === 0) { marked(); W.wait(16); } else if (how === 1) drop(x, x.s.kp); else if (how === 2) setKey(x, rnd(4), rnd(2) === 0); else if (how === 3) withdraw(x, U, x.s.kp); else if (how === 4) fill(x, goodIntent(x, { buys: x.pos < 0n, ro: true, qty: MAX })); if (x.wish) { post(); settle(x, "asis"); } }
+          const w = x.wish!; if (kind === "late") { W.wait(Number(w.slot - W.slot) + 151 + rnd(later)); note("edge-the-pools-time-is-over"); withdraw(x, U, x.s.kp); if (W.slot < w.own + 145n) { post(true); settle(x, "asis"); W.wait(2); } const how = rnd(8); if (how === 0) { marked(); W.wait(16); } else if (how === 1) drop(x, x.s.kp); else if (how === 2) setKey(x, rnd(4), rnd(2) === 0); else if (how === 3) withdraw(x, U, x.s.kp); else if (how === 4) fill(x, goodIntent(x, { buys: x.pos < 0n, ro: true, qty: MAX })); if (x.wish) { W.wait(1); post(); settle(x, "asis"); } }
           else { const first = w.slot + 15n, own = w.own + 15n, at = w.own > w.slot && rnd(2) ? first + BigInt(rnd(Number(own - first))) : own + BigInt(rnd(3)); if (W.slot + 1n < at) W.wait(Number(at - W.slot) - 1); post(poor && rnd(4) !== 0); settle(x, rnd(6) ? "asis" : "part"); }
           rest();
         } else if (kind === "alone") { ask(x, wish()); if (rnd(4)) setMoney(p.lp, about(ours + (Q - ours) / BigInt(1 + rnd(3)), Q)); if (rnd(4) === 0) setMoney(x.s.pfl, worth(Q, 80 + rnd(150)), x); W.wait(rnd(6) ? 15 : 14); if (rnd(3) === 0) setKey(x, rnd(4), rnd(2) === 0); if (x.wish && W.slot < x.wish.slot + 15n) W.wait(1); post(); settle(x, "asis"); rest(); }
