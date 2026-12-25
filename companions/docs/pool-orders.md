@@ -15,7 +15,7 @@ transaction with the order, its price and that of a second server; both sign the
 nothing is locked, nobody is fined.
 **Without our servers: closing only.** `AskClose` writes the wish down. Anybody settles it (`SettleClose`): on a Pyth market at the one update that is the first of
 its feed at least 12 s later (the chain's clock is up to 9.4 s behind, so less would be a price that is already known); on a market of our own pushers at a price that two of the pushers have posted at least 15 slots after the wish (a third, older post may count beside them), for 150 slots. After 20 s the trader may
-drop it, free. Opening needs the servers.
+drop it, free. One wish at a time; a new key ends it. A wish for more than the pool has money to take is filled as far as that goes, and the rest stays asked for. Opening needs the servers.
 If no price comes at all, Core's wind-down (after `maxStaleness`) is the last way out, as before. The same after a retired source, whose
 mark stands for good: the price signers' prices still let out everybody whose other side the pool holds, at any distance from the mark; the rest leaves in the wind-down.
 
@@ -56,32 +56,31 @@ recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes b
 - **Size**: a side of the market may be worth `2 x (a tenth of the pool - loss)`: a fifth of the pool at first, nothing after a loss of a tenth. It counts all open interest of the side
   except the pool's own. The creator's dials cannot raise it.
 - **Stop**: when more than a fifth of what is left is lost, or the pool's own position is worth more than half of its money, anybody may have the positions against the pool closed (op 21
-  `CloseWinner`). They are filled like a trader's own wish: at the next price of the pushers or the mark, whichever is worse for them, but **never more than 10 % from the mark** (Core's band), without a fee: such a close
+  `CloseWinner`). They are filled like a trader's own wish: at the next price of the pushers or the mark, whichever is worse for them, but **never more than 10 % from the mark** (less where Core's band is narrower), and never further than the seat can pay, without a fee: such a close
   never makes the pool take contracts over, for which Core would charge its 0.1 %. The gain up to there is theirs; it only ends there. So somebody who pushes the token's price for the seconds of such a close can cost its owner
-  up to 10 % of the position, not more. An owner's own wish has no such end: they set a worst price themselves. What the market still owes the pool counts as its money here, so nobody makes a calm pool look poor by not settling it.
+  up to 10 % of the position, not more. So it is never refused because the seat or the pool is short of money. Two things can hold it up: a gain that Core still owes the seat, until those who owe it are settled (108, anybody may send Core's Refresh),
+  and a mark that nobody has moved for `maxStaleness` slots, until the next Crank (106). An owner's own wish has no such end: they set a worst price themselves. What the market still owes the pool counts as its money here, so nobody makes a calm pool look poor by not settling it.
 - **Two sides**: a pool with as many longs as shorts holds nothing and its book sees no loss, however far the price runs. When one side then leaves, the pool takes its place at the price of that moment, and a close has no limit of
   size. So when a side is worth more than **half of the pool's money**, anybody may have what is above closed against seats of the other side, as far as those hold contracts (op 23 `CloseTwo`), both only to close, in one Core trade without the pool and without a fee, at the source's
-  price but at most 1 % from the mark. A side opens at a fifth of the pool at most, so this begins when the price is at two and a half times what it was. A seat keeps the rest of its position, its order numbers and its wish.
+  price but at most 1 % from the mark, and nearer where the seat that pays has less than that. A side opens at a fifth of the pool at most, so this begins when the price is at two and a half times what it was. A seat keeps the rest of its position, its order numbers and its wish.
   Whoever sends it names the seats: it can cost a seat up to 1 % of the part that is closed, and the position. With seats on one side only it does nothing: one long seat after a rise to four times the
   price was worth $39,206 against a pool of $20,776. That side stands against the pool itself, so the stop closes it. **For a keeper: op 23 before op 22.** An op 22 on a thin seat first puts all of its contracts on the pool,
   and op 23 can no longer pair them.
 
-**A close by the pool ends by a fill, when the last slot in which it could be filled has passed** (150 slots; then it may be asked for again), or without a fill when nothing is left for it to close. Its owner cannot drop it, nor open anything, nor
-take money out meanwhile (`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
+**A close by the pool ends by a fill, when the last slot in which it could be filled has passed** (150 slots; then it may be asked for again), or without a fill when nothing is left for it to close. Its owner cannot drop it, nor open anything
+(`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). Money above the margin can still be taken out, and op 21 uses no order number, so a close that is on its way still lands. The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
 
 **Its owner can still close all of it, with or without the price servers,** as long as the price is within 10 % of the mark and the pool has the margin to take it over. After a larger jump they have to wait until the mark has followed
 ("A close can be refused for some minutes" below), as everybody does.
 - *With the servers:* by a reduce-only order, in part or whole. The seat is free as soon as nothing is left. That needs no price on chain, so a silent feed does not lock anybody in, however often somebody marks them.
-- *Without them:* by the wish on chain (op 15). It needs somebody who still posts prices. **A wish stays when the pool closes the seat**: its size, its worst price, and its place in time while it can be filled (`ownWish_ok`, `ownWorst_ok`).
-  The pool's own part goes in any case and never gets smaller by it (`withOwn_ok`); the rest of what was asked for goes with it at the same price, if that price holds the wish's worst price and within the two conditions above.
-  Before this rule somebody on the other side could hand the pool a millionth of a contract at a time and mark the winner again after each: after 8,100 slots 6.7 of 8 contracts were still there. In the same test the seat is
-  now out after 45 slots, as without that person (`orders.ts`, "kept", has such rows). With a price that has jumped against it by more than 10 % from the mark it stays in until the mark has followed, with or without that person.
-- **A seat that is already marked takes only one request: all of it, at any price** (every contract, no worst price; `mayWiden_ok`), once. The wait of 15 slots starts again, then the whole position goes at the next price, the owner's part at most
-  10 % from the mark. Whoever insists on a worst price there is refused (1042) and can be kept in. The reason: a worst price that is never met would put the pool's own close off for nothing. Also a wish that already has a worst price can be
-  changed into this one.
-- If one of the two conditions fails or the worst price is missed when the wish is settled, only the pool's part is closed, and the wish ends as it would without the pool: the owner asks again. So an app looks at the seat again after each price.
-- A wish that nobody tried to settle stays until its owner drops it (op 17, after 20 s): if the pool closes the seat days later, all that the wish asked for goes, within its worst price, and not only the pool's
-  part. So drop a wish that you no longer want.
+- *Without them:* by the wish on chain (op 15). It needs somebody who still posts prices. **The wish and the pool's close stand side by side, each with a clock of its own** (`askOwn_forced`, `takeOver_keeps`): the wish may come before the pool marks the seat or after, for any
+  size and at any worst price. It does not put the pool's close off, and a mark does not put the wish off. The pool's part goes at the first price for its clock; what the owner asked for on top goes at a price for theirs.
+  So whoever marks a seat again and again does not keep its owner in, and nobody holds the pool's close up with a wish.
+- The owner's part goes with the pool's if the price holds their worst price and is within 10 % of the mark, the mark is young, and the seat's and the pool's money carry it. Otherwise the pool's part goes alone and never gets smaller by it (`withOwn_ok`).
+  **What is left of the wish stays asked for**, as an ordinary wish with its own time. Without a worst price it gets one there: 10 % from the mark of that moment. So an app looks at the seat again after each price, and offers the drop after 20 s.
+- A wish whose time (150 slots) is over does not come back when the pool marks the seat. It stays until its owner drops it, a new key ends it or the pool marks the seat.
+- **For a keeper:** op 16 with data `[16, 1]` closes the pool's part and leaves the wish. That is for the case that Core refuses the owner's part for a reason that the program did not foresee. An op 16 for a rest that the pool has no room for answers 107 until there is room: that is no error of the keeper.
+- One wish for all can fill the pool up to its opening margin in one step. With a keeper the numbers of `closed-dex.md` hold; without one a pool that is that full can lose everything in a fall.
 
 **A new pool of a user's market stands in a closed dex** (pools from before stay where they are, in an open one). In Core a dex can be made closed, once and for good. There Core opens a portfolio only if the dex's own key signs, and that key is an address of this program,
 which signs only to make the dex (op 26), for a pool (op 0) and for a seat (op 11). So nobody but pools and seats holds a position there, and a wallet can neither trade in Core nor take a position over. Clearing, refreshing, closing a
@@ -171,7 +170,8 @@ signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in
 1. Money and gains, booked or not, reach the line at the mark, or would with the gain up to the source's price now: **left out, without an error**, so a gift to one seat does not protect the others,
    and nobody loses a position for a price that is over. On a user's market the source's price counts only while the seat has the maintenance margin at the mark. The line is the maintenance margin; on a user's market a quarter of the way from there to the opening margin (12.5 % with 10 and 20), about 34 slots
    of the mark's way before Core's. Also left out: no position; a position worth no contract; it did not come from the pool (no record for all of it); the seat before has ended the market; and the pool does
-   not hold the other side of all of it: on a public feed always, on a user's market only if the pool's money does not reach the opening margin of all that it would hold and Core's fee for it.
+   not hold the other side of all of it: on a public feed always, on a user's market only if the pool's money does not reach the opening margin of what it holds after the close and Core's fee for it. On a user's market a price of up to 150 slots is taken here, as
+   long as the relay lets it move the mark; ops 16 and 23 want one of the last 60.
 2. It owes more than it has at the mark: Core Op 12, whatever the source says (anybody can do the same in Core). The buffer pays, and Core may end the market.
 3. Else all of it is closed against the pool, at **the worse of the mark less Core's liquidation fee and the price of the market's own source now**, but never at a price that takes more than the
    seat's money (`under_pays_at_most`). A gain since its last settlement counts for 1, not here: it stays with the seat, and the pool bears that much more of a jump. The mark of a user token moves 0.9 % a step. In a crash it is above the price of the token, and closing at the mark would let the trader leave at an old
