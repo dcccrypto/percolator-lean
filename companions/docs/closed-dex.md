@@ -52,8 +52,9 @@ side, and while the feed is for a moment better than the mark; and here no walle
 ## Old markets
 
 A dex that was made open stays open, and wallets can still trade there: two of them took 95 to 98 % of a user's pool in our tests (`docs/pool-orders.md`). After the switch our app opens nothing new there. The programs refuse only a new pool of a
-user's market (1021); new seats, orders and positions of wallets they take. We will stop the prices of the users' markets there once they are empty, or after notice:
+user's market (1021); new seats, orders and positions of wallets they take. We end the users' markets there ourselves, after notice in the app:
 
-1. Close your position in the app while the market still has a price.
-2. When the prices have stopped, anybody can start the wind-down (Core Op 14) after the market's `maxStaleness`, close every position at the last mark, and then have the gains paid, as far as the market's money reaches.
-3. Take your money out of your seat or portfolio. There is no deadline for this.
+1. Until the date in the notice: close your position in the app, while the market still has a price.
+2. After it we stop the prices for good and end each market: wind-down once the last price is older than the market's `maxStaleness`, every position closed at the last mark, then the gains that are still owed paid, as far as the market's
+   money reaches. You do not have to do anything. All of these are steps that anybody may send, so it does not depend on us.
+3. Take your money out of your seat or portfolio, with one withdrawal. There is no deadline for this.
