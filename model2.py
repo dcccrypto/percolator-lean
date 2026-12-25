@@ -33,7 +33,7 @@ U = 10**6; B = 10**4; DEN = 7_200_000                # DEN: price x rate x slots
 up = lambda a, b: -(-a // b)
 class Red(Exception): pass
 # the number that the program must give for a reason of the model (Layout.lean PErr, PoolOrders OErr, RiskController RErr); 107 and 108 differ only in which part of the money is locked
-CODES = (('more open than the room', (1024,)), ('opened', (1025,)), ('prices of the servers', (1050,)), ('the servers do not agree', (1048,)), ('more open than the limit', (1051,)), ('while a wish', (1042,)), ('while a close is asked', (1042,)),
+CODES = (('what stays does not carry', (1025,)), ('more open than the room', (1024,)), ('opened', (1025,)), ('prices of the servers', (1050,)), ('the servers do not agree', (1048,)), ('more open than the limit', (1051,)), ('while a wish', (1042,)), ('while a close is asked', (1042,)),
          ('below the margin of Core', (107, 108)), ('cannot pay', (107,)), ('cash below zero', (108,)), ('more contracts than the market allows', (114,)), ('the mark is too old', (106, 1050)), ('too far from the mark', (130,)), ('while traders hold', (1036,)),
          ('the pool may come', (1031,)), ('a move of a fifth', (1035,)), ('the pool holds more', (107, 1031, 1035)), ('took', (107, 108)))
 def code_ok(x, c):
@@ -45,7 +45,7 @@ class Acc:
     def __init__(s): s.cash = s.gain = s.n = s.k = 0; s.side = 0      # n units on side +1 long, -1 short
 class Market:
     def __init__(s, st):
-        s.c26 = st.get('head') not in (None, 'now', 'c23', 'c24', 'c25', 'elfs')
+        s.c26 = st.get('head') not in (None, 'now', 'c23', 'c24', 'c25', 'elfs'); s.c26f = s.c26 and st.get('head') != 'c26'
         T = {k: int(v) for k, v in st['terms'].items()}; s.T = T; s.mark = int(st['px0']); s.t = int(st['lastCrank']); s.K = {1: 0, -1: 0}; s.oi = {1: 0, -1: 0}; s.raw = {1: 0, -1: 0}
         s.a = {}; s.pot = s.owed = s.fee = s.buf = s.prem = 0; s.due = 0; s.loss = 0; s.lossM = s.mark; s.lossT = None; s.minDt = int(st['minFundDt']); s.fadeMost = 216_000 if st.get('head') in (None, 'now', 'c23', 'c24') else 78_840_000;      # the book forgets a tenth a day; until c24 at most one day a look (ECO-1)
         s.shares = {}; s.total = 0; s.lim = {}; s.vault = 0; s.status = 0; s.wal = []; s.low = 1 << 62; s.big = 0; s.dir = 0
@@ -80,6 +80,9 @@ class Market:
         x = s.acc(i); d = s.K[x.side] - x.k if x.n else 0
         if d >= 0: return x.cash
         return x.cash - min(x.cash, max(0, up(x.n * -d, U * B) - x.gain))
+    def worth(s):                                      # c26f: with the gains that the market still owes the pool; only for closing winners and M16
+        if not s.c26f: return s.equity()
+        x = s.acc(0); d = (s.K[x.side] - x.k) * x.n if x.n else 0; return s.equity() + max(0, x.gain + (up(d, U * B) if d > 0 else 0) - (up(-d, U * B) if d < 0 else 0))
     def post(s, t, ts, ps):
         for i, q in ps:
             old = s.posts.get(i)
@@ -241,7 +244,7 @@ class Market:
         if bad or (abs(px - s.mark) > s.mark * (s.T['imBps'] - s.T['mmBps']) // B and ours < q): return False, px, q
         s.fill(i, buys, q, px, t); s.after(i, t, False); return True, px, q
     def force(s, e):                                   # M10
-        i, t = e['who'], int(e['t']); s.look(t); eq = s.equity(); x = s.acc(i)
+        i, t = e['who'], int(e['t']); s.look(t); eq = s.worth(); x = s.acc(i)
         if s.c26 and s.status: raise Red(f'winner {i} closed at {t} in a market that ends')
         if not (eq // 5 < s.loss or eq // 2 < up(s.posUp(0) * s.mark, U)): raise Red(f'winner {i} closed at {t} although the pool is well: loss {s.loss} of {eq}')
         if not (x.n and s.acc(0).n and x.side != s.acc(0).side): raise Red(f'forced close of {i}, who holds nothing against the pool')
@@ -255,7 +258,7 @@ class Market:
             if s.status or not q: continue
             d = (s.K[x.side] - x.k) * x.n; lost = up(-d, U * B) if d < 0 else 0; won = up(d, U * B) if d > 0 else 0; net = max(0, lost - x.gain - won); left = max(0, x.cash - net); debt = max(0, net - x.cash)
             qu = s.posUp(i); ahead = up(qu * max(0, (src - s.mark) * x.side), U); have = left + max(0, x.gain + won - lost) + ahead - debt
-            if s.need(x.side, qu, T['mmBps'] + (T['imBps'] - T['mmBps']) // 4) <= have: continue
+            if s.need(x.side, qu, T['mmBps'] + (T['imBps'] - T['mmBps']) // 4) <= have and not (s.c26f and debt): continue
             if debt:
                 s.look(t); short = s.lose(x); pays = min(short, s.buf); s.buf -= pays; s.pot += pays; s.add('badDebt', pays); z = x.side; s.oi[z] -= q; s.raw[z] -= x.n; o = -z
                 far = lambda c, r: r != 0 if c == 0 else c * 1000 < r
@@ -271,7 +274,7 @@ class Market:
             px = max(1, base if abs(base - s.mark) < far_ else s.mark + (far_ if buys else -far_)); s.fill(i, buys, q, px, t); s.after(i, t, False); s.wish.pop(i, None); res.append([i, 1, px, q]); s.add('under')
         return res
     def over(s):                                       # M16 (c26, op 23): what the larger side of the users holds above half of the pool's money, in contracts
-        most = s.equity() // 2 * U // s.mark; o = s.acc(0); held = lambda z: min(s.con(z, s.raw[z] - (o.n if o.side == z else 0)), max(0, s.oi[z] - (s.pos(0) if o.side == z else 0)))
+        most = s.worth() // 2 * U // s.mark; o = s.acc(0); held = lambda z: min(s.con(z, s.raw[z] - (o.n if o.side == z else 0)), max(0, s.oi[z] - (s.pos(0) if o.side == z else 0)))
         return max(0, held(1) - most, held(-1) - most)
     def two(s, e):                                     # a long seat against a short one: the source's price, at most 1 % from the mark, without the pool and its book
         a, b, t = e['long'], e['short'], int(e['t'])
@@ -290,6 +293,7 @@ class Market:
         if a > x.cash: raise Red(f'{i} took {a} of {x.cash} at {t}')
         if x.n and not s.status: s.young(t)
         if x.n and x.cash - a < s.need(x.side, s.posUp(i), s.T['imBps']): raise Red(f'{i} took {a} of {x.cash} at {t}, the margin is {s.need(x.side, s.posUp(i), s.T["imBps"])}')
+        if i and x.n and s.c26f and x.cash - a < s.need(x.side, s.posUp(i), max(up(B * 100, s.ceil), s.T['imBps'])): raise Red(f'{i} took {a} of {x.cash} at {t}, what stays does not carry the position at {s.ceil / 100}x')
         if i == 0 and not s.status and any(x.n for j, x in s.a.items() if j): raise Red(f'the creator took {a} at {t} while traders hold positions')
         if i in s.wish: raise Red(f'{i} took {a} at {t} while a close is asked')
     def home(s):                                       # M15
