@@ -1105,11 +1105,16 @@ A seat with enough margin is left out and does not refuse the transaction, so no
 
 /-- The price at which such a position is closed: `underBase`, but never further from the mark than its money `can` pays for. So a jump that the mark has not
     followed yet is his loss, as in every other close, not the pool's. -/
-@[noinline] def underPx (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
+@[noinline] def underNear (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
   let most ← mulDiv64 can POS_SCALE qty
   let base ← underBase mData q buys
-  let px ← lowerOf MAX_PRICE (← nearer (← loadU64 mData MktOff.markPrice) base most buys)
-  return higher 1 px -- what Core takes as a price
+  nearer (← loadU64 mData MktOff.markPrice) base most buys
+
+/-- The same as a price that Core takes: from 1 to `MAX_PRICE`. -/
+@[noinline] def underPx (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
+  let top ← lowerOf MAX_PRICE (← underNear mData q can qty buys)
+  if top == 0 then return 1
+  return top
 
 /-- Core Op 12 on a seat's portfolio. -/
 @[noinline] def cpiCloseBroke (percProg dex pfl mkt : AccountView) : SolanaM Unit := do
