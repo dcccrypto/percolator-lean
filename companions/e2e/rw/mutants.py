@@ -241,7 +241,7 @@ o("po_busy_withdraw", "  requireState s 0\n  requireKeyEq (s + SeatOff.pfl) (Acc
 o("po_busy_ask", "  requireState s 0\n  let qty", "  let qty", ["ASK.not-twice"], "1042", "a wish is renewed for ever")
 o("po_busy_settle", "  requireState s 1\n  checkRelay mkt relay\n", "  checkRelay mkt relay\n", ["ASK.no-wish-no-fill", "ASK.once"], "1042", "a settled wish is filled again by anybody")
 o("po_ask_ends_orders", "  storeU8 s SeatOff.state 1\n  nextSeq s\n", "  storeU8 s SeatOff.state 1\n", ["STR.a-wish-ends-orders"], "1045", "an order from before the wish fills after it")
-o("po_push_delay", *drop("  SolanaM.require (asked + PUSH_DELAY <= pub) OErr.notYet"), ["PSH.post-too-early"], "1052", "a wish is filled at a price that was known when it was made")
+o("po_push_delay", *drop("  SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet"), ["PSH.post-too-early"], "1052", "a wish is filled at a price that was known when it was made")
 o("po_push_age", *drop("  SolanaM.require (now - pub <= PUSH_AGE) OErr.notYet"), ["PSH.post-too-old"], "1052", "the filler picks an old price")
 o("po_pyth_delay", "firstPyth rl price (asked + ASK_DELAY)", "firstPyth rl price asked", ["STR.ask.first-price-before-the-delay-is-over"], "1052", "a price from the second of the wish")
 o("po_pyth_after", *drop("  SolanaM.require (t <= made) OErr.notYet"), ["ASK.price-too-early"], "1052", "a price from before the wish")
@@ -336,7 +336,38 @@ o("po_cw_pfl_size", "  SolanaM.require ((← AccountView.dataLen pfl) == PflOff.
 o("po_cw_count", "  SolanaM.require (n >= 5) Err.invalidInstructionData\n  let mkt  ← AccountView.nextCursor rcfg", "  SolanaM.require (n >= 4) Err.invalidInstructionData\n  let mkt  ← AccountView.nextCursor rcfg", ["FORGE.cw.four-accounts"], "InvalidInstructionData", "the accounts are read past the last one")
 
 # no row can fail: another check refuses the same case (they were run and survived, as expected)
+# ---- CloseUnder (op 22) ----
+o("pu_healthy", *drop("  if (← isUnder mData tData st mid) == 0 then return ()"), ["UNDER.pyth.the-others-keep-theirs", "UNDER.user.the-others-keep-theirs", "UNDER.pyth.and-does-nothing"], "-", "anybody closes healthy positions for a fee")
+o("pu_line", "  if need <= (← loadU64 st 8) then return 0", "  if need < (← loadU64 st 8) then return 0", ["UNDER.pyth.exactly-enough-stays"], "-", "a seat with exactly its margin is closed")
+o("pu_line_low", "  if need <= (← loadU64 st 8) then return 0", "  if need <= (← loadU64 st 8) + 1 then return 0", ["UNDER.pyth.one-atom-less-goes"], "-", "a seat that is short of its margin stays")
+o("pu_im", "(← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.mmBps)", "(← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.imBps)", ["UNDER.pyth.the-others-keep-theirs", "UNDER.pyth.unbooked-gain-protects", "UNDER.user.unbooked-gain-protects", "UNDER.pyth.exactly-enough-stays"], "-", "a seat below its initial margin is closed")
+o("pu_gain", "need <= (← loadU64 st 8)", "need <= (← loadU64 st 0)", ["UNDER.pyth.unbooked-gain-protects", "UNDER.user.unbooked-gain-protects"], "-", "a gain that nobody booked does not count: closed too early")
+o("pu_loss", "  let loss ← movedBy mData pData mid false", "  let loss : UInt64 := 0", ["UNDER.pyth.closed-whole", "UNDER.pyth.broke-in-the-same-one"], "-", "a loss that nobody booked is not seen")
+o("pu_broke", "  if (← loadU64 st 16) != 0 then closeBroke c t qty\n  else if", "  if", ["UNDER.pyth.broke", "UNDER.user.broke", "UNDER.pyth.closed"], "107", "one broke seat refuses the whole list")
+o("pu_broke_record", *drop("  putRec cData (AccountView.dataPtr rec_) false 0"), ["UNDER.pyth.broke-by-op-12", "UNDER.user.broke-by-op-12"], "-", "the record of a closed position stays in the sums: the pool counts a holder who is gone")
+o("pu_broke_look", *drop("  lookFirst cData mData lpData sim (← loadU64 c 48)"), ["UNDER.user.broke-looks-at-the-book"], "-", "Core cuts the pool's position before the book has counted its loss")
+o("pu_fee", "feePx (← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.liqFeeBps) buys", "feePx (← loadU64 mData MktOff.markPrice) 0 buys", ["UNDER.pyth.says-which", "UNDER.user.says-which"], "-", "no liquidation fee for the pool")
+o("pu_source", "  return baseU px (← loadU64 q 0) (← loadU64 q 8) buys", "  return px", ["UNDER.pyth.at-the-source", "UNDER.user.at-the-source", "UNDER.pyth.jump-is-his-loss", "UNDER.user.jump-is-his-loss"], "-", "a jump that the mark does not show yet is paid by the pool")
+o("pu_most_buy", "then base else mark + most)", "then base else base)", ["UNDER.pyth.short-jump"], "-", "a short in a jump is asked for more than it has: Core refuses the list")
+o("pu_most_sell", "then base else mark - most)", "then base else base)", ["UNDER.pyth.jump", "UNDER.user.jump"], "-", "a long in a jump is asked for more than it has: Core refuses the list")
+o("pu_holds", "  if (← sideWorth mData (← legLong lpData mid) (← legRawMag lpData mid)) < qty then return 0\n  return 1", "  return 1", ["UNDER.pyth.only-what-the-pool-holds", "UNDER.user.only-what-the-pool-holds"], "-", "the pool takes over contracts when it closes a seat")
+o("pu_side", "  if (← againstPool tData lpData mid) == 0 then return 0\n  if (← sideWorth", "  if (← sideWorth", ["UNDER.pyth.same-side", "UNDER.user.same-side", "UNDER.pyth.the-pool-never-takes-more"], "-", "a seat on the pool's own side is closed: its position grows")
+o("pu_uncovered", "  if exitQ == 1 then\n    let px ← underPx", "  if exitQ <= 1 then\n    let px ← underPx", ["UNDER.pyth.uncovered-is-left-out", "UNDER.pyth.uncovered"], "-", "a position that did not come from the pool ends at the pool")
+o("pu_number", "  storeU8 s SeatOff.state 0\n  nextSeq s\n  log64 EVT_UNDER", "  storeU8 s SeatOff.state 0\n  log64 EVT_UNDER", ["UNDER.pyth.next-number", "UNDER.user.next-number"], "1045", "an order from before fills after the seat was closed")
+o("pu_wish", "  storeU8 s SeatOff.state 0\n  nextSeq s\n  log64 EVT_UNDER", "  nextSeq s\n  log64 EVT_UNDER", ["UNDER.pyth.the-wish-ends", "UNDER.user.the-wish-ends"], "-", "a wish without a position holds the seat")
+o("pu_ended", *drop("  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return () -- the one before has ended the market"), ["UNDER.pyth.the-market-ends", "UNDER.user.the-market-ends"], "-", "goes on in a market that the seat before has ended")
+o("pu_no_position", *drop("  if qty == 0 then return ()"), ["UNDER.pyth.dust", "UNDER.user.dust"], "1023", "a position worth no contract refuses the whole list")
+o("pu_old_mark", *drop("  SolanaM.require (now <= satAdd (← loadU64 mData MktOff.lastOracleSlot) (← loadU64 mData MktOff.maxStaleness)) PErr.oracleStale"), ["UNDER.pyth.old-mark-judges-nobody", "UNDER.user.old-mark-judges-nobody"], "106", "judges seats by an old mark")
+o("pu_push_age", "  SolanaM.require (now - pub <= PUSH_AGE) OErr.notYet\n", "", ["UNDER.user.old-source"], "1052", "an old pusher price counts")
+o("pu_pyth_age", "FeedRelay.readSource rl source false now ts", "FeedRelay.readSource rl source true now ts", [], "-", "-")
+o("pu_relay", "  nonDup relay; nonDup source\n  checkRelay mkt relay", "  nonDup relay; nonDup source", ["UNDER.pyth.other-relay", "UNDER.user.other-relay"], "1033", "the sender brings his own relay account and with it his own price")
+# no mutant for the lowest number of accounts of op 22: without it the program does not build ("unsafe destination")
+o("pu_odd", *drop("  SolanaM.require ((n - 8) % 3 == 0) Err.invalidInstructionData"), ["UNDER.pyth.odd-list"], "-", "a list that ends in the middle of a seat")
+o("pu_seat", "  checkSeatAccounts rcfg pfl seat rec_ progId\n  storeU64 t at_ pfl", "  storeU64 t at_ pfl", ["UNDER.pyth.seat-of-another-pool", "UNDER.pyth.anothers-portfolio", "UNDER.pyth.other-record"], "1041", "the sender pairs a seat with another portfolio or record")
+o("pu_eight", "close7 c t; closeOne c (t + 168)", "close7 c t", ["UNDER.pyth.all-8", "UNDER.user.all-8"], "-", "the last seat of a full list is forgotten")
+
 EQUIV = {
+    "pu_pyth_age": "an old Pyth price is read as (0, 0), and the next line refuses that",
     "po_ed_accounts": "with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds",
     "po_zero_key": "an empty place has last slot 0 (refused as over), and no signature of the key of zeros passes the runtime",
     "po_seen_future": "now - seen wraps far past FRESH_SLOTS: po_seen_old's line refuses with the same 1046",
@@ -344,6 +375,8 @@ EQUIV = {
     "po_relay_market": "the PDA check binds the relay account to this market's oracleAuth (both removed lets a copy in: po_relay_pda)",
     "po_cap_long": "Core's open interest is the same on both sides: the short line refuses the same fill (both removed: po_cap_both)",
     "po_cap_short": "the long line refuses the same fill (both removed: po_cap_both)",
+    "rc_mkt_key": "the market number and the dex lines refuse every other market with the same 1021; Core makes no second account with one market's number",
+    "rc_funded_taker": "Core refuses a portfolio without rent itself in the same transaction",
     "po_limit_index": "the relay writes rootIdx only for an entry below ROOT_MAX; an index past the entries reads bytes whose key is not the source: the next line refuses with the same 1034",
     "po_two_different": "one index twice means one account twice: a duplicate entry, which is read as not signing (1047); two accounts cannot hold one index",
 }
@@ -420,7 +453,7 @@ def suites(d, progs, elves):
             if not re.search(rf"\d+ ok, \d+ failed", r.stdout): broken.append(s)
     return fails, broken
 
-SECTIONS = {"LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
+SECTIONS = {"UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
     "KEYS": "keys", "TAKE": "takeover", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "NOREC": "norecord"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""

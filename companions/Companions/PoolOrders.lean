@@ -1,6 +1,6 @@
 /-
   Companions.PoolOrders
-    Orders against a pool, filled at a price that did not exist when they were sent. Part of the RiskController program: this file adds ops 10 to 21 to
+    Orders against a pool, filled at a price that did not exist when they were sent. Part of the RiskController program: this file adds ops 10 to 22 to
     its dispatcher and holds the program's entry point. Why and how: docs/pool-orders.md.
 
     A trader has a SEAT in a pool: PDA ["seat", rcfg, wallet], the Core owner of one portfolio that is used in this pool's market only. Only the ops below
@@ -15,7 +15,7 @@
     at the worse of that and the mark; or `DropClose` after `ASK_LIFE` s, free of charge. In between the seat can do nothing else.
 
     Ops (first byte): 10 PrepareSeat, 11 OpenSeat, 12 SetKey, 13 SeatWithdraw, 14 FastFill, 15 AskClose, 16 SettleClose, 17 DropClose, 18 SeatTakeover,
-    19 CloseSeat, 20 Cancel (resting orders), 21 CloseWinner (a pool that loses too much).
+    19 CloseSeat, 20 Cancel (resting orders), 21 CloseWinner (a pool that loses too much), 22 CloseUnder (seats whose margin is too small).
     Accounts and data at each handler.
 -/
 import Companions.RiskController
@@ -34,6 +34,7 @@ local notation "nonDup" => Companions.RiskController.requireNonDup
 def TAG_SEAT   : UInt32 := 0x74616573 -- "seat"
 def MAGIC_SEAT : UInt32 := 0x54534C50 -- "PLST"
 def EVT_ORDER  : UInt64 := 170 -- [170, order number, price, quantity, 1 = covered exit]
+def EVT_UNDER  : UInt64 := 172 -- [172, 1 closed against the pool | 2 it owed more than it had: Core Op 12, price, quantity, the first 8 bytes of its portfolio's address]
 def EVT_ASK    : UInt64 := 171 -- [171, 1 asked | 2 settled | 3 ended without a fill | 4 dropped, price, quantity, chain time of the wish]
 
 namespace OErr
@@ -385,12 +386,11 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   let rc ← sysInvokeSignedC buf infos 6 two 2
   SolanaM.require (rc == 0) rc
 
-/-- What a fill needs, checked: the pool's accounts, the seat's portfolio and its record. -/
-@[noinline] def checkFillAccounts (rcfg percProg dex mkt lp rcPda pfl seat rec : AccountView) (progId : Ptr) : SolanaM Unit := do
-  nonDup rcfg; nonDup percProg; nonDup dex; nonDup mkt; nonDup lp; nonDup rcPda; nonDup pfl; nonDup seat; nonDup rec
+/-- The pool's side of a fill, checked. -/
+@[noinline] def checkPoolAccounts (rcfg percProg dex mkt lp rcPda : AccountView) (progId : Ptr) : SolanaM Unit := do
+  nonDup rcfg; nonDup percProg; nonDup dex; nonDup mkt; nonDup lp; nonDup rcPda
   checkCfg rcfg progId
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
-  SolanaM.require (← AccountView.isWritable rec) Err.invalidAccountData
   let cData := AccountView.dataPtr rcfg
   checkOrders cData
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
@@ -398,11 +398,21 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   checkBoundMkt mkt cData
   checkLp lp cData
   verifyPda3 TAG_RC (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump) progId (AccountView.keyPtr rcPda) RErr.badPda
+
+/-- The trader's side: the seat, its portfolio and the portfolio's record. -/
+@[noinline] def checkSeatAccounts (rcfg pfl seat rec : AccountView) (progId : Ptr) : SolanaM Unit := do
+  nonDup pfl; nonDup seat; nonDup rec
+  SolanaM.require (← AccountView.isWritable rec) Err.invalidAccountData
   checkSeat seat rcfg progId
   requireKeyEq (AccountView.dataPtr seat + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat
-  requireKeyEq (AccountView.ownerPtr pfl) (cData + CfgOff.percProg) RErr.progMismatch
+  requireKeyEq (AccountView.ownerPtr pfl) (AccountView.dataPtr rcfg + CfgOff.percProg) RErr.progMismatch
   SolanaM.require ((← AccountView.dataLen pfl) == PflOff.size) Err.invalidAccountData
   checkRec rec (AccountView.keyPtr rcfg) (AccountView.keyPtr pfl) progId
+
+/-- What a fill needs, checked: the pool's accounts, the seat's portfolio and its record. -/
+@[noinline] def checkFillAccounts (rcfg percProg dex mkt lp rcPda pfl seat rec : AccountView) (progId : Ptr) : SolanaM Unit := do
+  checkPoolAccounts rcfg percProg dex mkt lp rcPda progId
+  checkSeatAccounts rcfg pfl seat rec progId
 
 /-- The pool's loss up to now, before the fill changes its position. -/
 @[noinline] def lookFirst (cData mData lpData sim : Ptr) (now : UInt64) : SolanaM Unit := do
@@ -767,20 +777,24 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   let most ← mulDiv64 p (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN
   storeAround p c most out
 
-/-- A price that our pushers agreed on at least `PUSH_DELAY` slots after the wish, and just now. -/
-@[noinline] def laterPush (rl : Ptr) (feed : AccountView) (asked now : UInt64) (out : Ptr) : SolanaM Unit := do
+/-- The price that our pushers agreed on just now. -/
+@[noinline] def pushNow (rl : Ptr) (feed : AccountView) (now : UInt64) (out : Ptr) : SolanaM Unit := do
   let _ ← FeedRelay.readPush rl feed
   let fd := AccountView.dataPtr feed
   let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
   let raw ← loadU64 fd OracleAdapter.FeedOff.price
   SolanaM.require (raw != 0) OErr.notYet
   SolanaM.require (raw <= MAX_PRICE) OErr.notYet
-  SolanaM.require (asked + PUSH_DELAY <= pub) OErr.notYet
   SolanaM.require (pub <= now) OErr.notYet
   SolanaM.require (now - pub <= PUSH_AGE) OErr.notYet
-  SolanaM.require (now <= asked + PUSH_LIFE) OErr.notYet
   storeU64 out 0 raw
   storeU64 out 8 raw
+
+/-- The same, and they agreed on it at least `PUSH_DELAY` slots after the wish. -/
+@[noinline] def laterPush (rl : Ptr) (feed : AccountView) (asked now : UInt64) (out : Ptr) : SolanaM Unit := do
+  pushNow rl feed now out
+  SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet
+  SolanaM.require (now <= asked + PUSH_LIFE) OErr.notYet
 
 /-- `a - b`, or 0. -/
 @[noinline] def overOr0 (a b : UInt64) : SolanaM UInt64 := do
@@ -1015,6 +1029,248 @@ def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   else
     cpiSeatTakeover percProg dex loser pfl seat mkt qty
 
+/-! ### Seats whose margin is too small, several in one transaction
+
+Core leaves such a position to whoever takes it over with his own money (Op 15). A seat needs nobody: the other side is the pool, and this program signs
+for both. A seat with enough margin is left out and does not refuse the transaction, so nobody can protect the others with a gift to one of them. -/
+
+/-- What the position in market `mid` won (`won`) or lost since it was last settled, in money, rounded up. -/
+@[noinline] def movedBy (mData pData mid : UInt64) (won : Bool) : SolanaM UInt64 := do
+  let slot ← OldKernels.findLegLoop pData mid 0
+  if slot >= MAX_LEGS then return 0
+  let l := OldKernels.legPtrAt pData slot
+  let k ← loadU64 mData (if (← loadU8 l LegOff.side) == SIDE_LONG then MktOff.kLong else MktOff.kShort)
+  let e ← loadU64 l LegOff.entryK
+  let d ← overOr0 (if won then k else e) (if won then e else k)
+  OldKernels.mulDiv64CeilSat (← loadU64 l LegOff.rawBasis) d (POS_SCALE * K_SCALE)
+
+/-- The gain that the market still owes the position. -/
+@[noinline] def unpaidOf (pData mid : UInt64) : SolanaM UInt64 := do
+  let slot ← OldKernels.findLegLoop pData mid 0
+  if slot >= MAX_LEGS then return 0
+  loadU64 (OldKernels.legPtrAt pData slot) LegOff.posPnl
+
+/-- What a portfolio with one position has after a settlement. `out`: its money; its money and the gains that it is owed; what it owes on top. -/
+@[noinline] def settledNow (mData pData mid : UInt64) (out : Ptr) : SolanaM Unit := do
+  let eq ← lpEquity pData
+  let loss ← movedBy mData pData mid false
+  let gains := satAdd (← unpaidOf pData mid) (← movedBy mData pData mid true)
+  let left := settledEq eq loss gains
+  storeU64 out 0 left
+  storeU64 out 8 (satAdd left (← overOr0 gains loss))
+  storeU64 out 16 (settledDebt eq loss gains)
+
+/-- 1 if the money and the gains of a seat do not reach the maintenance margin of its position. `st`: from `settledNow`. -/
+@[noinline] def isUnder (mData tData st : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+  let need ← sideMarginAdl mData (← legLong tData mid) (← legPosMag tData mData mid) (← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.mmBps)
+  if need <= (← loadU64 st 8) then return 0
+  return 1
+
+/-- The mark less Core's liquidation fee or the source's price (`q`: lowest, highest), whichever is worse for the position. -/
+@[noinline] def underBase (mData q : Ptr) (buys : Bool) : SolanaM UInt64 := do
+  let px ← feePx (← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.liqFeeBps) buys
+  return baseU px (← loadU64 q 0) (← loadU64 q 8) buys
+
+/-- `base`, but at most `most` from the mark. `base` is on the side of the mark that is worse for the position, so nothing wraps. -/
+@[noinline] def nearer (mark base most : UInt64) (buys : Bool) : SolanaM UInt64 := do
+  if buys then return (if base - mark < most then base else mark + most)
+  return (if mark - base < most then base else mark - most)
+
+/-- The price at which such a position is closed: `underBase`, but never further from the mark than its money `can` pays for. So a jump that the mark has not
+    followed yet is his loss, as in every other close, not the pool's. -/
+@[noinline] def underPx (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
+  let most ← mulDiv64 can POS_SCALE qty
+  let base ← underBase mData q buys
+  nearer (← loadU64 mData MktOff.markPrice) base most buys
+
+/-- Core Op 12 on a seat's portfolio. -/
+@[noinline] def cpiCloseBroke (percProg dex pfl mkt : AccountView) : SolanaM Unit := do
+  let buf ← stackAlloc 264
+  let metas := buf + 40
+  let infos := buf + 88
+  let data  := buf + 256
+  storeU8 data 0 12
+  writeMeta metas        dex 0 0
+  writeMeta (metas + 16) pfl 1 0
+  writeMeta (metas + 32) mkt 1 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  pfl
+  writeAccountInfo (infos + 112) mkt
+  writeInstruction buf (AccountView.keyPtr percProg) metas 3 data 1
+  let rc ← sysInvokeSignedC buf infos 3 0 0
+  SolanaM.require (rc == 0) rc
+
+/-- The seat's position is gone: orders signed for it are used up, and a wish to close ends. -/
+@[noinline] def endUnder (s : Ptr) (how px qty : UInt64) : SolanaM Unit := do
+  storeU8 s SeatOff.state 0
+  nextSeq s
+  log64 EVT_UNDER how px qty (← loadU64 s SeatOff.pfl)
+
+/-! The accounts of the pool are in a table `c`: percProg, dex, mkt, lp, rcPda, rcfg, then the slot of now, then the lowest and the highest price of the
+    source. Those of one seat are in `t`: its portfolio, the seat, the record. The compiler takes at most five parameters without copying the function. -/
+
+/-- A seat that owes more than it has. The pool looks at its book first, because Core may cut its position. -/
+@[noinline] def closeBroke (c t : Ptr) (qty : UInt64) : SolanaM Unit := do
+  let percProg : AccountView := ← loadU64 c 0
+  let dex : AccountView := ← loadU64 c 8
+  let mkt : AccountView := ← loadU64 c 16
+  let lp : AccountView := ← loadU64 c 24
+  let rcfg : AccountView := ← loadU64 c 40
+  let pfl : AccountView := ← loadU64 t 0
+  let seat : AccountView := ← loadU64 t 8
+  let rec_ : AccountView := ← loadU64 t 16
+  let cData := AccountView.dataPtr rcfg
+  let mData := AccountView.dataPtr mkt
+  let lpData := AccountView.dataPtr lp
+  let sim ← stackAlloc 256
+  storeU64 sim Sim.mid (← loadU64 cData CfgOff.marketId)
+  tradePreLegs mData (AccountView.dataPtr pfl) lpData sim
+  lookFirst cData mData lpData sim (← loadU64 c 48)
+  cpiCloseBroke percProg dex pfl mkt
+  putRec cData (AccountView.dataPtr rec_) false 0
+  endUnder (AccountView.dataPtr seat) 2 0 qty
+
+/-- 1 if the pool holds the other side of all `qty` contracts. -/
+@[noinline] def poolHolds (mData tData lpData mid qty : UInt64) : SolanaM UInt64 := do
+  if (← againstPool tData lpData mid) == 0 then return 0
+  if (← sideWorth mData (← legLong lpData mid) (← legRawMag lpData mid)) < qty then return 0
+  return 1
+
+/-- A seat that can still pay: closed whole against the pool, if the pool holds the other side and the record covers it. -/
+@[noinline] def closeThin (c t : Ptr) (can qty : UInt64) : SolanaM Unit := do
+  let percProg : AccountView := ← loadU64 c 0
+  let dex : AccountView := ← loadU64 c 8
+  let mkt : AccountView := ← loadU64 c 16
+  let lp : AccountView := ← loadU64 c 24
+  let rcPda : AccountView := ← loadU64 c 32
+  let rcfg : AccountView := ← loadU64 c 40
+  let pfl : AccountView := ← loadU64 t 0
+  let seat : AccountView := ← loadU64 t 8
+  let rec_ : AccountView := ← loadU64 t 16
+  let now ← loadU64 c 48
+  let cData := AccountView.dataPtr rcfg
+  let mData := AccountView.dataPtr mkt
+  let lpData := AccountView.dataPtr lp
+  let tData := AccountView.dataPtr pfl
+  let rData := AccountView.dataPtr rec_
+  let long ← legLong tData (← loadU64 cData CfgOff.marketId)
+  let flags : UInt64 := if long then 2 else 3
+  let sim ← stackAlloc 256
+  let exitQ ← fillPre cData mData lpData tData rData sim qty flags now
+  if exitQ == 1 then
+    let px ← underPx mData (c + 56) can qty (!long)
+    cpiSeatTrade percProg dex mkt pfl seat lp rcPda (!long) 1 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
+    fillPost cData mData lpData tData rData sim now
+    endUnder (AccountView.dataPtr seat) 1 px qty
+
+/-- One seat: closed if it is under its margin, otherwise nothing. -/
+@[noinline] def closeOne (c t : Ptr) : SolanaM Unit := do
+  let mkt : AccountView := ← loadU64 c 16
+  let lp : AccountView := ← loadU64 c 24
+  let rcfg : AccountView := ← loadU64 c 40
+  let pfl : AccountView := ← loadU64 t 0
+  let mData := AccountView.dataPtr mkt
+  let tData := AccountView.dataPtr pfl
+  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return () -- the one before has ended the market
+  let mid ← loadU64 (AccountView.dataPtr rcfg) CfgOff.marketId
+  let qty ← sideWorth mData (← legLong tData mid) (← legRawMag tData mid)
+  if qty == 0 then return ()
+  let st ← stackAlloc 24
+  settledNow mData tData mid st
+  if (← isUnder mData tData st mid) == 0 then return ()
+  if (← loadU64 st 16) != 0 then closeBroke c t qty
+  else if (← poolHolds mData tData (AccountView.dataPtr lp) mid qty) == 0 then return ()
+  else closeThin c t (← loadU64 st 0) qty
+
+/-- The next seat of the list after the account `prev`, checked; its three accounts go to `t + at_`. In line, eight times and not a loop: the compiler
+    wants to know which account is written to. -/
+@[inline] def noteSeat (prev rcfg : AccountView) (progId t : Ptr) (at_ : UInt64) : SolanaM AccountView := do
+  let pfl  ← AccountView.nextCursor prev
+  let seat ← AccountView.nextCursor pfl
+  let rec_ ← AccountView.nextCursor seat
+  checkSeatAccounts rcfg pfl seat rec_ progId
+  storeU64 t at_ pfl
+  storeU64 t (at_ + 8) seat
+  storeU64 t (at_ + 16) rec_
+  return rec_
+
+/-! `closeK`: the first `K` seats of the table `t`, one after the other. -/
+@[noinline] def close2 (c t : Ptr) : SolanaM Unit := do closeOne c t; closeOne c (t + 24)
+@[noinline] def close3 (c t : Ptr) : SolanaM Unit := do close2 c t; closeOne c (t + 48)
+@[noinline] def close4 (c t : Ptr) : SolanaM Unit := do close3 c t; closeOne c (t + 72)
+@[noinline] def close5 (c t : Ptr) : SolanaM Unit := do close4 c t; closeOne c (t + 96)
+@[noinline] def close6 (c t : Ptr) : SolanaM Unit := do close5 c t; closeOne c (t + 120)
+@[noinline] def close7 (c t : Ptr) : SolanaM Unit := do close6 c t; closeOne c (t + 144)
+@[noinline] def close8 (c t : Ptr) : SolanaM Unit := do close7 c t; closeOne c (t + 168)
+
+/-- All seats are found before the first is closed: after a call to Core the compiler does not know any more where the next account starts. Then the
+    chain for this many seats, because it does not know either that a place of the table was filled earlier. -/
+@[noinline] def closeSeats (source rcfg : AccountView) (progId c : Ptr) (n : UInt64) : SolanaM Unit := do
+  let t ← stackAlloc 192
+  let r ← noteSeat source rcfg progId t 0
+  if n < 14 then closeOne c t
+  else
+    let r ← noteSeat r rcfg progId t 24
+    if n < 17 then close2 c t
+    else
+      let r ← noteSeat r rcfg progId t 48
+      if n < 20 then close3 c t
+      else
+        let r ← noteSeat r rcfg progId t 72
+        if n < 23 then close4 c t
+        else
+          let r ← noteSeat r rcfg progId t 96
+          if n < 26 then close5 c t
+          else
+            let r ← noteSeat r rcfg progId t 120
+            if n < 29 then close6 c t
+            else
+              let r ← noteSeat r rcfg progId t 144
+              if n < 32 then close7 c t
+              else
+                let _ ← noteSeat r rcfg progId t 168
+                close8 c t
+
+/-- The price of the market's own source now, at both ends if it is unsure. -/
+@[noinline] def sourceNow (rl : Ptr) (source : AccountView) (now ts : UInt64) (out : Ptr) : SolanaM Unit := do
+  if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then pushNow rl source now out
+  else
+    let (p, c) ← FeedRelay.readSource rl source false now ts
+    SolanaM.require (c < p) OErr.notYet
+    storeAround p c (← mulDiv64 p (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN) out
+
+/-- Op 22 `CloseUnder` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, relayCfg, source, then n x (pfl(W), seat(W), rec(W))]`, data `[22]`, n = 1 to 8
+    (anybody): closes the seats that do not reach the maintenance margin of their position, each whole and against the pool; Core Op 12 for those that owe
+    more than they have. Left out without an error: enough margin, no position, or the pool does not hold the other side of all of it. No Refresh is needed. -/
+def handleCloseUnder (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 11) Err.invalidInstructionData
+  SolanaM.require (n <= 32) Err.invalidInstructionData
+  SolanaM.require ((n - 8) % 3 == 0) Err.invalidInstructionData
+  let percProg ← AccountView.nextCursor rcfg
+  let dex      ← AccountView.nextCursor percProg
+  let mkt      ← AccountView.nextCursor dex
+  let lp       ← AccountView.nextCursor mkt
+  let rcPda    ← AccountView.nextCursor lp
+  let relay    ← AccountView.nextCursor rcPda
+  let source   ← AccountView.nextCursor relay
+  checkPoolAccounts rcfg percProg dex mkt lp rcPda progId
+  nonDup relay; nonDup source
+  checkRelay mkt relay
+  let mData := AccountView.dataPtr mkt
+  let (now, ts) ← FeedRelay.getClock
+  SolanaM.require (now <= satAdd (← loadU64 mData MktOff.lastOracleSlot) (← loadU64 mData MktOff.maxStaleness)) PErr.oracleStale
+  let c ← stackAlloc 72
+  storeU64 c 0 percProg
+  storeU64 c 8 dex
+  storeU64 c 16 mkt
+  storeU64 c 24 lp
+  storeU64 c 32 rcPda
+  storeU64 c 40 rcfg
+  storeU64 c 48 now
+  sourceNow (AccountView.dataPtr relay) source now ts (c + 56)
+  closeSeats source rcfg progId c n
+
 /-- Core Op 19 `CloseAccount` `[pfl(W), owner = seat (S,W)]`. -/
 @[noinline] def cpiSeatClose (percProg pfl seat : AccountView) : SolanaM Unit := do
   let buf ← stackAlloc 392
@@ -1109,6 +1365,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 19 then handleCloseSeat input
   else if op == 20 then handleCancel input
   else if op == 21 then handleCloseWinner input
+  else if op == 22 then handleCloseUnder input
   else RiskController.dispatch input
 
 /-- The entry point of the RiskController program. -/

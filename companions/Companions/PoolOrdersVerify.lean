@@ -7,6 +7,9 @@
      `restCancel_all`); `triggerHit_ok`: a stop or a limit waits until every signed price is there.
   3. `first_price_is_unique`: of all updates of a Pyth feed exactly one can settle a wish, so nobody can choose.
   4. `quotes_ok`: two or three different keys of the set signed; the range covers every signed price.
+  5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price.
+  6. `under_pays_at_most`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and never pays
+     more than it has.
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
@@ -569,5 +572,62 @@ theorem round_is_the_program (eq loss fade v : UInt64) (h : 2 * v.toNat ≤ (boo
   rw [bookRoom_eq, bookNext_loses] at h
   simp only [UInt64.toNat_zero, Nat.add_zero] at h
   omega
+
+/-! ### Closing a seat whose margin is too small -/
+
+/-- The price is on the worse side of the mark, not past `base`, and at most `most` from the mark. -/
+theorem nearer_ok {mark base most px : UInt64} {buys : Bool} {s t : SvmState} (h : nearer mark base most buys s = .ok px t)
+    (hside : if buys then mark.toNat ≤ base.toNat else base.toNat ≤ mark.toNat) :
+    t = s ∧ if buys then mark.toNat ≤ px.toNat ∧ px.toNat ≤ base.toNat ∧ px.toNat - mark.toNat ≤ most.toNat
+    else px.toNat ≤ mark.toNat ∧ base.toNat ≤ px.toNat ∧ mark.toNat - px.toNat ≤ most.toNat := by
+  have hb := base.toNat_lt; have hm := mark.toNat_lt
+  unfold nearer at h
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at h hside ⊢
+    obtain ⟨e, st⟩ := bpure h
+    have d := UInt64.toNat_sub_of_le mark base (UInt64.le_iff_toNat_le.mpr hside)
+    refine ⟨st, ?_⟩
+    split at e <;> rename_i c <;> rw [UInt64.lt_iff_toNat_lt, d] at c
+    · subst e; omega
+    · have x := UInt64.toNat_sub_of_le mark most (UInt64.le_iff_toNat_le.mpr (by omega)); subst e; omega
+  · simp only [if_true] at h hside ⊢
+    obtain ⟨e, st⟩ := bpure h
+    have d := UInt64.toNat_sub_of_le base mark (UInt64.le_iff_toNat_le.mpr hside)
+    refine ⟨st, ?_⟩
+    split at e <;> rename_i c <;> rw [UInt64.lt_iff_toNat_lt, d] at c
+    · subst e; omega
+    · have x : (mark + most).toNat = mark.toNat + most.toNat := by rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]
+      subst e; omega
+
+/-- **A seat that is closed for too small a margin never pays more than it has**: what Core takes for closing `qty` contracts at `px`, the difference to
+    the mark rounded up, is at most `can`, the seat's money after its loss. -/
+theorem under_pays_at_most {can qty most d : UInt64} {s t : SvmState} (h : mulDiv64 can POS_SCALE qty s = .ok most t) (hd : d.toNat ≤ most.toNat) :
+    (qty.toNat * d.toNat + (POS_SCALE.toNat - 1)) / POS_SCALE.toNat ≤ can.toNat := by
+  have eP : POS_SCALE.toNat = 1000000 := by decide
+  obtain ⟨hq, e, -⟩ := (Math.mulDiv64_ok_iff ..).mp h
+  rw [eP] at e ⊢
+  have h1 : qty.toNat * d.toNat ≤ can.toNat * 1000000 := by
+    calc qty.toNat * d.toNat ≤ qty.toNat * (can.toNat * 1000000 / qty.toNat) := Nat.mul_le_mul_left _ (by omega)
+      _ ≤ can.toNat * 1000000 := Nat.mul_div_le _ _
+  omega
+
+/-- The price that it is closed at is never better for it than the mark less the liquidation fee, nor than the source's price. -/
+theorem underBase_ok {mData q : Ptr} {buys : Bool} {base : UInt64} {s t : SvmState} (h : underBase mData q buys s = .ok base t) (hsp : 8 ≤ s.stackSp.toNat) :
+    ∃ px s1, feePx (s.readU64 (mData + MktOff.markPrice)) (s.readU64 (mData + MktOff.liqFeeBps)) buys s = .ok px s1 ∧
+      (if buys then (s.readU64 (mData + MktOff.markPrice)).toNat ≤ px.toNat ∧ px.toNat ≤ base.toNat ∧ (s1.readU64 (q + 8)).toNat ≤ base.toNat
+       else px.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat ∧ base.toNat ≤ px.toNat ∧ base.toNat ≤ (s1.readU64 (q + 0)).toNat) := by
+  unfold underBase at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨px, s1, hf, h⟩ := (bind_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨rfl, -⟩ := bpure h
+  have w := feePx_never_better hf hsp
+  have b := baseU_worst px (s1.readU64 (q + 0)) (s1.readU64 (q + 8)) buys
+  refine ⟨px, s1, hf, ?_⟩
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at b w ⊢; exact ⟨w, b.1, b.2⟩
+  · simp only [if_true] at b w ⊢; exact ⟨w, b.1, b.2⟩
 
 end Companions.PoolOrders.Verify
