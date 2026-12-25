@@ -2,7 +2,7 @@
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
-import { accept, Addresses, Answers, big, check, coSign, fillTx, greeting, idOf, jobId, KEEP_MS, LEADERS_DOING, LIVE_MS, MAYBE_OWN, No, OWN_DOING, Partners, Places, signedBy, sigOf, Slots, Spoilt, STALE, terms, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
+import { accept, Addresses, Answers, big, check, coSign, fillTx, greeting, idOf, jobId, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MAYBE_OWN, No, off, OWN_DOING, Partners, Places, signedBy, sigOf, Slots, Spoilt, STALE, terms, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -57,6 +57,9 @@ const main = async () => {
   { ok("whose-doing", [...OWN_DOING].every((c) => !MAYBE_OWN.has(c) && !LEADERS_DOING.has(c)) && [1042, 1045, 107, 108, 1023, 1025].every((c) => MAYBE_OWN.has(c)) && [1051, STALE, 1046].every((c) => LEADERS_DOING.has(c)) && OWN_DOING.size === 2); }
   { const s = new Spoilt(2, 1000); s.note("a", 0); ok("under-the-limit-at-once", s.mayTry("a", 1, 100)); s.note("a", 10); ok("over-it-one-try-in-a-while", !s.mayTry("a", 109, 100) && s.mayTry("a", 110, 100) && !s.mayOpen("a", 110) && s.mayTry("b", 11, 100)); s.note("a", 110); ok("and-again", !s.mayTry("a", 209, 100) && s.mayTry("a", 210, 100) && s.mayTry("a", 1010, 1e9)); }
   { const l = new Partners(2, 1000); for (let i = 0; i < 3; i++) l.note(0, true, 0); ok("a-bad-leader-is-turned-down", l.turned(0, [0, 1], 1) && !l.turned(1, [0, 1], 1)); ok("not-if-nobody-better-is-there", !l.turned(0, [0], 1)); for (let i = 0; i < 3; i++) l.note(1, true, 1); ok("nor-if-the-other-is-as-bad", !l.turned(0, [0, 1], 2) && !l.turned(0, [0, 1], 1001)); }
+  // (aw2-prices) what costs the trader something without breaking a rule
+  { const m = { px: 100n * U, cap: 100n }, o = (px: bigint, cap = 100n, opening = true) => off(m, px, cap, opening); ok("off-by-the-price", !o(100n * U) && !o(100n * U + 50_000n) && !o(100n * U - 50_000n) && o(100n * U + 50_001n) && o(100n * U - 50_001n) && o(100n * U + 50_001n, 100n, false)); ok("off-by-the-limit", !o(100n * U, 90n) && o(100n * U, 89n) && !o(100n * U, 1n, false) && !o(100n * U, 900n)); }
+  { const l = new Leaning(5, 2, 1000), put = (i: number, v: number[], at = 0) => v.forEach((x) => l.note(i, x, at)); put(0, [4, 4, 4, 4]); ok("too-few-to-say", !l.is(0, 1)); put(0, [4]); ok("always-a-little", l.is(0, 1) && !l.is(1, 1)); put(1, [4, 4, 2, 0, -4]); ok("to-both-sides-is-chance", !l.is(1, 1)); put(1, [2.1, 2.1, 2.1, 2.1]); ok("the-middle-counts", l.is(1, 1)); ok("an-hour-later", !l.is(0, 1000)); put(2, Array(300).fill(9)); put(2, Array(101).fill(0)); ok("the-last-200", !l.is(2, 1)); put(3, [0, 0, 0, 90, 90]); ok("some-far-ones-are-not-always", !l.is(3, 1)); }
   // the slot of the node, and who speaks
   { const s = new Slots(); ok("first-slot", s.hear(1000n, 0) && s.slot === 1000n); ok("forward-only", !s.hear(1000n, 1) && !s.hear(999n, 1)); ok("no-jump", !s.hear(1051n, 99) && s.slot === 1000n && s.hear(1050n, 99)); ok("time-explains-it", !s.hear(1201n, 10_198) && s.hear(1200n, 10_199)); }
   { const g = [greeting(0, 1, "ab"), greeting(1, 0, "ab"), greeting(0, 2, "ab"), greeting(0, 1, "ac")].map(String); ok("a-greeting-is-for-one-server-once", new Set(g).size === 4 && g.every((x) => x.startsWith("PLPEER1/"))); }

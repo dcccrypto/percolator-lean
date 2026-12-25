@@ -163,6 +163,17 @@ export class Partners {
    *  so who has a price first: a good server without a price is waited for, it has the order from us. */
   of(told: number[], up: number[], now: number) { const one = up.some((i) => !told.includes(i)) ? 50 : 5, good = [...new Set([...told, ...up])].filter((i) => this.may(i, now, one)); return good.length ? told.filter((i) => good.includes(i)) : told; }
 }
+/** The words of another server that cost the trader something and break no rule: a price more than 0.05 % from ours, or for an opening a limit under nine tenths of ours (the fee for a crowded side is counted from it). One
+ *  such order can be chance, so it is no reason to refuse; but somebody better comes first. */
+export const off = (mine: { px: bigint; cap: bigint }, px: bigint, cap: bigint, opening: boolean) => (px > mine.px ? px - mine.px : mine.px - px) * 10_000n > mine.px * 5n || (opening && cap * 10n < mine.cap * 9n);
+/** Always a little, always against the trader: honest servers hear the same prices, so half of the time the one is higher and half of the time the other. `note`: how much worse for the trader its price was than ours (bps).
+ *  Ten orders of a day are enough: a bad server can divide its orders between the two others, and a quiet market has few. A wrong guess costs nothing, it only decides who is asked first. */
+export class Leaning {
+  private v = new Map<number, { at: number; bps: number }[]>();
+  constructor(private least = 10, private most = 2, private span = 86_400_000) {}
+  note(i: number, bps: number, now: number) { this.v.set(i, [...(this.v.get(i) ?? []).filter((x) => now - x.at < this.span).slice(-199), { at: now, bps }]); }
+  is(i: number, now: number) { const v = (this.v.get(i) ?? []).filter((x) => now - x.at < this.span).map((x) => x.bps).sort((x, y) => x - y); return v.length >= this.least && v[(v.length - 1) >> 1] > this.most; }
+}
 /** What a server says with its price: the slot in which it came and the pool's limit there. */
 export type Words = { seen: bigint; cap: bigint };
 /** What both signers can stand behind: the older of the two slots and the smaller limit, so an honest one never has to refuse a fill for them. Nothing if the
