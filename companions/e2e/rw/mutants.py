@@ -127,6 +127,7 @@ w("pw_pool_key", L, *drop("  requireKeyEq (AccountView.keyPtr pool) (mData + Mkt
 w("pw_pool_owner", L, "  if (← pubkeyEq (AccountView.ownerPtr pool) (cData + CfgOff.insModuleProg)) then\n    SolanaM.require ((← AccountView.dataLen pool)", "  if true then\n    SolanaM.require ((← AccountView.dataLen pool)", ["PW3."], "lands", "no payout at all before the pool is made")
 w("pw_pool_size", L, *drop("    SolanaM.require ((← AccountView.dataLen pool) == PoolOff.size) LErr.badBufferAuth"), ["PW10.pool-of-another-size"], "911", "shares are read from an account that is no pool")
 w("pw_dead", L, "    if total >= MIN_POOL_SHARES then return total else return 0", "    if total > InsuranceModule.DEAD_INS_SHARES then return total else return 0", ["PW7.a-cent-is-no-pool", "PW7.one-below"], "-", "a stranger puts $0.001 in first, and nearly all of the fees belong to nobody")
+w("pw_thousand", L, "def MIN_POOL_SHARES : UInt64 := 20 *", "def MIN_POOL_SHARES : UInt64 := 1000 *", ["PW7.a-gift-of", "PW7.at-the-line"], "-", "a gift of $1.01 keeps a pool of $1,000 from earning")
 w("pw_held", L, "  let bufOk := held != 0 && (st", "  let bufOk := held != 1 && (st", ["PW3.", "PW4.", "PW6."], "-", "fees paid before the first deposit belong to nobody, and the market cannot be closed")
 u("um_spread_init", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) spread"), ["SP1."], "1023", "a pool for a thin token at 20 bps: it pays for every late price")
 u("um_spread_dials", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) (← loadU64 cData CfgOff.spreadBps)"), ["SP2.a-pool-from-before"], "1023", "a pool from before the rule goes on as if there were none")
@@ -144,6 +145,15 @@ v("pg_close_to", P, *drop("      requireKeyEq (AccountView.keyPtr recip) (g + Ro
 v("pg_pauser_once", P, *drop("    SolanaM.require (on == 1) PFErr.notPauser"), ["P1.and-cannot-undo-it"], "-", "a pauser key lifts a pause of the guardian")
 v("pg_gate_set", R, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof"), ["F4.other-pushers"], "1033", "the pool opens on the price of pushers that the market did not choose")
 v("pg_relay_set", F, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (cData + CfgOff.sourceFeedId) RErr.sourceDrift"), ["F4."], "978", "a feed at the same address under other pushers moves a running market")
+
+v("pf_oldest", P, "let minS ← kthNewestU (buf + Scr.aSlots) nA k", "let minS ← kthNewestU (buf + Scr.aSlots) nA nA", ["N1.", "N3.", "N5."], "-", "one silent pusher makes a fresh price look old: closes that need a new price are refused")
+v("pf_newest", P, "let minS ← kthNewestU (buf + Scr.aSlots) nA k", "let minS ← kthNewestU (buf + Scr.aSlots) nA 1", ["N2.", "N3."], "-", "one pusher alone makes an old price look new")
+v("pf_least", P, "def LIM_LEAST        : UInt64 := 10", "def LIM_LEAST        : UInt64 := 9", ["Z1.", "Z2.", "Z3."], "-", "the limited price of a fallen token never moves again")
+
+# ---- the Launcher and a halted relay (suite ../litesvm/launcher) ----
+LAU = "launcher"
+def h(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = LAU
+h("la_halt", L, *drop("  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.halt) == 0) LErr.badRelay"), ["RH1.nobody-activates-it-while-halted"], "913", "anybody makes a market verified again while its price is halted")
 
 # ---- funding on sides that a bankruptcy cut, while the price moves (suite ../litesvm/fundbooks) ----
 BOOKS = "fundbooks"

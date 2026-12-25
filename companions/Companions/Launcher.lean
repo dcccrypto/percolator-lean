@@ -1814,9 +1814,11 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.marketCount cnt
   log64 EVT_LAUNCH marketId protocolBps tradeFeeBps cnt
 
-/-- The smallest pool that the fees go to, in shares: $1 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and which
-    stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a thousandth. -/
-def MIN_POOL_SHARES : UInt64 := 1000 * InsuranceModule.DEAD_INS_SHARES
+/-- The smallest pool that the fees go to, in shares: $0.02 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and
+    which stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a twentieth.
+    Not more than 20 times: whoever is first in with $0.001 and gives the buffer `D` makes every later share dearer, and a later deposit of 19 `D`
+    must still get the pool over this line. With 1,000 times, a gift of $1.01 held off a deposit of $1,000. -/
+def MIN_POOL_SHARES : UInt64 := 20 * InsuranceModule.DEAD_INS_SHARES
 
 /-- The shares of the market's buffer pool, 0 if there are too few to pay it or it was not made yet. -/
 @[noinline] def bufHeld (pool : AccountView) (cData mData : Ptr) : SolanaM UInt64 := do
