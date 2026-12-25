@@ -57,8 +57,9 @@ recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes b
 - **Stop**: when more than a fifth of what is left is lost, or the pool's own position is worth more than half of its money, anybody may have the positions against the pool closed (op 21
   `CloseWinner`). They are filled like a trader's own wish: at the next price of the pushers or the mark, whichever is worse for them, no fee. The gain is theirs; it only ends there.
 
-**A position that the pool closes ends only by the fill, or when the last slot in which it could be filled has passed** (150 slots; then it is asked for again). Its owner cannot drop it, nor put a wish of
-their own in front of it, nor trade, nor take money out meanwhile (`mayDrop_forced`, `noLiveForce_ok`). It closes at most what the pool holds of the other side and what was opened here, so no rule for openings can
+**A position that the pool closes ends only by a fill, or when the last slot in which it could be filled has passed** (150 slots; then it is asked for again). Its owner cannot drop it, nor put a wish of
+their own in front of it, nor open anything, nor take money out meanwhile (`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). They can close it themselves with a reduce-only order, in part or whole: the seat is
+free as soon as nothing is left. That needs the price servers but no price on chain, so nobody is locked in while the feed is silent, however often somebody marks them. It closes at most what the pool holds of the other side and what was opened here, so no rule for openings can
 refuse it (`forced_part`).
 
 **What the pool owes at most, whoever holds what.** All that it can owe sits in seats: no contract gets into a seat but from its own pool, and a seat that runs out of margin is closed against the pool before

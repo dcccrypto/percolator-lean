@@ -57,7 +57,7 @@ async function seatReady(m: Served, s: Signed) {
   for (;;) {
     let x: ord.Seat; try { x = ord.seatFields(rc, e.a); } catch { throw new No("seat", "not a seat"); }
     if (!x.portfolio.equals(s.portfolio) || !x.rcfg.equals(m.pool.cfg)) throw new No("seat", "not a seat of this pool, or another portfolio");
-    if (!ord.mayTrade(x, s.key, slot)) throw new No("key", "this key may not trade for the seat"); if (x.asked) throw new No("asked", x.forced ? "the pool is closing this position" : "the seat waits for a close on chain");
+    if (!ord.mayTrade(x, s.key, slot)) throw new No("key", "this key may not trade for the seat"); if (x.asked && !(x.forced && s.o.reduceOnly)) throw new No("asked", x.forced ? "the pool is closing this position: only closes" : "the seat waits for a close on chain");
     if (!pf) { await watch(s.portfolio, any); pf = acc.get(s.portfolio.toBase58()); if (!pf) throw new No("busy", "try again"); continue; } // only now: it is the seat's own, and the key is right
     if (x.seq === s.o.seq) break; if (x.seq > s.o.seq || now() > end) throw new No("number", `the next number is ${x.seq}`);
     await change(e, 200);

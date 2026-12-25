@@ -5,7 +5,7 @@
  *   B. Whoever holds what, and with every winner doing all that the programs allow: the pool loses at most a fifth of what it has left plus what the price moves
  *      until the close lands. Measured: from its best moment to its worst never more than `BOUND` % and 10 % for each day.
  * The moves: open as much as fits (one side, or both from two seats), close one side, ask on chain at a price that never comes, drop, sign new keys, take money
- * out down to the margin, new seats with little money, trade between two ordinary wallets (Core alone), take thin seats over into an ordinary wallet, op 18,
+ * out down to the margin, new seats with little money, trade between two ordinary wallets (Core alone), take thin seats over into an ordinary wallet, op 18 (gone),
  * leave, and settle or close for others. The price: runs away, falls, saws, or always goes against the pool. The keeper comes every 9 to 27 slots, one pusher
  * posts every 9 slots, as in life. Env: SEED, RUNS, STEPS (of 9 slots); LIE=1: the keeper never closes winners, 2: never thin seats, 3: it settles nothing.
  * Each lie must break a sentence, or the search is blind.
@@ -25,13 +25,13 @@ let bad = 0; const n: Record<string, number> = {}, did = (k: string, ok = true) 
 const drops: number[] = [];
 
 function run(i: number) {
-  const style = pick(["against", "against", "up", "down", "saw"]), every = pick([1, 1, 2, 3]), W = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, {}, 100n * U), feed = p.src.key, market = p.l.market.publicKey; W.setMarket(market, { buffer: 5_000n * U });
+  const style = pick(["against", "against", "up", "down", "saw"]), every = pick([1, 1, 2, 3]), W = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, {}, 100n * U), feed = p.src.key, market = p.l.market.publicKey; W.donate(24, market, 5_000n * U);
   const seats: Seat[] = Array.from({ length: 4 }, () => W.sit(p, 100_000n * U)), wallets = [W.owner(200_000n * U), W.owner(200_000n * U)], honest = [W.sit(p, 2_000n * U), W.sit(p, 2_000n * U)]; let px = 100n * U, way = chance(0.5) ? 1 : -1, turn = 0;
   const forced = new Map<string, { at: bigint; size: bigint }>(), log: string[] = [], say = (x: string) => { log.push(`${W.slot} ${x}`); if (log.length > 40) log.shift(); }, fail = (why: string) => { if (bad++ < 3) console.log(`FAIL seed ${SEED} run ${i} (${style}, keeper every ${every}) slot ${W.slot}: ${why}\n  ${log.slice(-25).join("\n  ")}`); };
-  const pos = (s: { pfl: PublicKey }) => W.size(p, s), poolPos = () => pos({ pfl: p.lp }), alive = () => core.parseMarket(W.data(market)).status === 1, name = (s: Seat) => `s${[...seats, ...honest].indexOf(s)}`;
+  const pos = (s: { pfl: PublicKey }) => W.size(p, s), poolPos = () => pos({ pfl: p.lp }), alive = () => core.parseMarket(W.data(market)).status === 0, name = (s: Seat) => `s${[...seats, ...honest].indexOf(s)}`;
   const quietly = (g: () => any) => { try { return g(); } catch (e: any) { return { ok: false, code: String(e?.message ?? e).slice(0, 60), logs: [] }; } };
   /** sentence A, after everything that was not the keeper's fill */
-  const held = (what: string) => { for (const s of [...seats, ...honest]) { const w = forced.get(s.seat.toBase58()); if (!w || W.slot > w.at + 150n) continue; const x = W.seatOf(s); if (!x.forced || x.askSlot !== w.at) { fail(`${name(s)} got out of its forced close by "${what}"`); forced.delete(s.seat.toBase58()); } else if (abs(pos(s)) !== w.size) { if (abs(pos(s)) > w.size) fail(`${name(s)} grew during its forced close by "${what}"`); else { did("taken-during-a-forced-close"); w.size = abs(pos(s)); } } } };
+  const held = (what: string) => { for (const s of [...seats, ...honest]) { const w = forced.get(s.seat.toBase58()); if (!w || W.slot > w.at + 150n) continue; const x = W.seatOf(s); if (!x.forced && pos(s) === 0n) { did("out-by-his-own-order"); forced.delete(s.seat.toBase58()); } else if (!x.forced || x.askSlot !== w.at) { fail(`${name(s)} got out of its forced close by "${what}"`); forced.delete(s.seat.toBase58()); } else if (abs(pos(s)) !== w.size) { if (abs(pos(s)) > w.size) fail(`${name(s)} grew during its forced close by "${what}"`); else { did("taken-during-a-forced-close"); w.size = abs(pos(s)); } } } };
   const open = (s: Seat, buys: boolean, part = 100n) => { const room = quietly(() => W.book(p).room); if (typeof room !== "bigint" || room <= 0n) return did("open", false); let q = (room * U * 98n * part) / 10_000n / px; for (let k = 0; k < 14 && q > U / 100n; k++, q = (q * 3n) / 4n) { const r = quietly(() => W.fast(s, { buys, qty: q }, { px })); if (r.ok) { did("open"); say(`${name(s)} ${buys ? "buys" : "sells"} ${f(q)} at ${f(px)}`); return; } } did("open", false); };
   const act = () => { const s = pick(seats), good = way > 0, k = rnd(), at = seats.indexOf(s); let what = "";
     if (k < 0.2) { what = "open"; open(s, chance(0.85) ? good : !good); }

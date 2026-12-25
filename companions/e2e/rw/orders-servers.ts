@@ -78,6 +78,10 @@ const alone = (s: Seat, seq: bigint) => { const k = kept.filter((x) => x.id.star
 await run("honest", async () => { // the third one says nothing at all: it costs a moment, no more
   for (let i = 0; i < 3; i++) { const s = await seat(); await sleep(500); const m = make(s, { buys: i % 2 === 0 }), n = seqOf(s); give([0, 2], m); const ms = await filled(s, n); check(`SRV.a-silent-third-server-${i}`, ms >= 0 && ms < 2500, `filled after ${ms} ms`); }
 });
+await run("marked", async () => { // while the pool closes a seat its owner can close it; nothing else (AL-56)
+  const s = await seat(); await sleep(500); let n = seqOf(s); give([0, 2], make(s)); check("SRV.marked-has-a-position", (await filled(s, n)) >= 0); W.patch(s.seat, (b: Buffer) => { b[6] = 2; b.writeBigUInt64LE(W.slot, 128); }); await sleep(500); n = seqOf(s);
+  give([0, 2], make(s)); check("SRV.marked-opens-nothing", (await filled(s, n, 1500)) < 0); await sleep(3000); give([0, 2], make(s, { buys: false, reduceOnly: true, qty: ord.ALL })); const ms = await filled(s, n); check("SRV.marked-closes", ms >= 0 && W.size(p, s) === 0n && !W.seatOf(s).asked, `after ${ms} ms`);
+});
 await run("kept", async () => { // the trader writes to one honest server and to the hacked one
   evil = greedy; let worst = 0, open = 0; const N = 14; for (let i = 0; i < N; i++) { const s = await seat(); await sleep(500); const m = make(s, { buys: i % 2 === 0 }), n = seqOf(s); give([i % 4 < 2 ? 0 : 2, 1], m); if ((await filled(s, n)) < 0) open++; worst = Math.max(worst, alone(s, n)); }
   check("SRV.every-order-is-filled-by-the-honest-two", open === 0, `${open} of ${N} not`); check("SRV.a-kept-fill-is-worth-nothing-soon", worst < 2000, `alone for ${worst} ms at most, ${kept.length} kept`); figures.push(`${worst} ms alone at most, ${kept.length} kept in ${N} orders`); check("SRV.who-keeps-is-asked-last", kept.length <= 14, `${kept.length} signatures for ${N} orders`);

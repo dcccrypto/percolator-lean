@@ -657,6 +657,21 @@ theorem noLiveForce_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : noLiveFor
   obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
   exact ⟨e, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
 
+/-- While the pool closes a seat, only closes are filled: no order makes the position bigger. An owner's own wish stops them all. -/
+theorem mayFill_ok {sd : Ptr} {flags : UInt64} {s t : SvmState} (h : mayFill sd flags s = .ok () t) :
+    t = s ∧ (s.readU8 (sd + SeatOff.state) = 0 ∨ (s.readU8 (sd + SeatOff.state) = FORCED ∧ flags &&& 2 ≠ 0)) := by
+  unfold mayFill at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  by_cases c0 : s.readU8 (sd + SeatOff.state) = 0
+  · simp only [c0, beq_self_eq_true, if_true] at h
+    cases h
+    exact ⟨rfl, .inl c0⟩
+  · have e0 : (s.readU8 (sd + SeatOff.state) == 0) = false := by simpa using c0
+    simp only [e0, Bool.false_eq_true, if_false] at h
+    obtain ⟨c1, h⟩ := SvmPeel.bind_require_ok h
+    obtain ⟨c2, e⟩ := (require_ok_iff ..).mp h
+    exact ⟨e, .inr ⟨by simpa using c1, by simpa using c2⟩⟩
+
 private theorem lower_le (a b : UInt64) : (lower a b).toNat ≤ a.toNat ∧ (lower a b).toNat ≤ b.toNat := by
   unfold lower; split <;> rename_i h
   · exact ⟨Nat.le_refl _, Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h)⟩

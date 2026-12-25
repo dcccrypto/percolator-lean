@@ -656,6 +656,24 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   let uf ← quoteFee cData mData lpData sim (← capUnits mData cap)
   feePx base ((← loadU64 cData CfgOff.spreadBps) + uf) buys
 
+@[noinline] def endAsk (s : Ptr) (how px qty : UInt64) : SolanaM Unit := do
+  storeU8 s SeatOff.state 0
+  log64 EVT_ASK how px qty (← loadU64 s SeatOff.askTime)
+
+/-- The owner's own wish to close stops every order: he may drop it. While the pool closes the seat (`FORCED`), closes pass: `CloseWinner` needs no price, so
+    without this anybody could mark a winner again and again while no price comes, and he could not get out. -/
+@[noinline] def mayFill (s : Ptr) (flags : UInt64) : SolanaM Unit := do
+  let st ← loadU8 s SeatOff.state
+  if st == 0 then return ()
+  SolanaM.require (st == FORCED) OErr.busy
+  SolanaM.require (flags &&& 2 != 0) OErr.busy
+
+/-- The last contract is closed: there is nothing left to wait for. -/
+@[noinline] def endIfFlat (s tData mid : UInt64) : SolanaM Unit := do
+  if (← loadU8 s SeatOff.state) == 0 then return ()
+  if (← legRawMag tData mid) != 0 then return ()
+  endAsk s 3 0 0
+
 /-- Op 14 `FastFill` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, pfl(W), seat(W), rec(W), relayCfg, relayRoot, pusherSet, instructionsSysvar,
     source, price key(S) x k]`, data 48 bytes: `[14, key index x3, 0 x4, price x3 @8, limit on the open interest @32 (1e-6 USD), slot seen @40]`. Anybody may send it.
     The order itself is not repeated: it is read from the signed message. Before it in the same transaction: Core Refresh (Op 10) of the portfolio and the LP
@@ -682,10 +700,10 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   checkFillAccounts rcfg percProg dex mkt lp rcPda pfl seat rec progId
   nonDup ixs; nonDup source
   let s := AccountView.dataPtr seat
-  requireState s 0
   let now ← OldKernels.getClockSlot
   let sig ← signedOrder ixs
   let o := sig + 112
+  mayFill s (← loadU64 o OrdOff.flags)
   checkOrder seat sig (← loadU64 ix.ptr 40) now
   checkRelay mkt relay
   checkSetOf relay root set
@@ -711,6 +729,7 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   cpiSeatTrade percProg dex mkt pfl seat lp rcPda buys ((flags >>> 1) &&& 1).toUInt8 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
   fillPost cData mData lpData tData rData sim now
   capGate mData cap exitQ
+  endIfFlat s tData (← loadU64 cData CfgOff.marketId)
   log64 EVT_ORDER (← loadU64 o OrdOff.seq) px qty exitQ
 
 @[noinline] def restCancel (s : Ptr) (which : UInt64) : SolanaM Unit := do
@@ -852,10 +871,6 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   if worst == 0 then return 1
   if worstOk px worst buys then return 1
   return 0
-
-@[noinline] def endAsk (s : Ptr) (how px qty : UInt64) : SolanaM Unit := do
-  storeU8 s SeatOff.state 0
-  log64 EVT_ASK how px qty (← loadU64 s SeatOff.askTime)
 
 /-- 1 if this position is against the pool's: closing it makes the pool's smaller. -/
 @[noinline] def againstPool (tData lpData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
