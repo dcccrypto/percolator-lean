@@ -7,6 +7,7 @@ permissions:
   contents: read
   statuses: write
 env:
+  LEAN_NUM_THREADS: 2   # four at once lost the runner (memory)
   TESTED: 516acf0421cb19a8a704341cdd4a3c5f08ea15be
 jobs:
   proofs:
@@ -20,13 +21,21 @@ jobs:
       - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
         with: { path: .lake, key: core73-none, restore-keys: core73- }
+      - name: The six modules that this PR changes
+        run: |
+          set -o pipefail
+          timeout 160m lake build Percolator.Core.Audit.Takeover Percolator.Core.Proofs.TakeoverAccepted Percolator.Core.Proofs.TakeoverExampleCredit \
+            Percolator.Core.Proofs.TakeoverExampleCreditChain Percolator.Core.Proofs.TakeoverExamples Percolator.Core.Proofs.TakeoverTaker Percolator.Core.Proofs.TradeCalls 2>&1 | tail -30
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .lake, key: "core73-${{ github.run_id }}-a" }
       - name: Every module
-        run: set -o pipefail; lake build Percolator 2>&1 | tail -60
+        run: set -o pipefail; timeout 170m lake build Percolator 2>&1 | tail -60
       - name: No sorry, standard axioms only
         run: lake env lean scripts/AxiomAudit.lean | tail -20
       - uses: actions/cache/save@v4
         if: always()
-        with: { path: .lake, key: "core73-${{ github.run_id }}" }
+        with: { path: .lake, key: "core73-${{ github.run_id }}-b" }
       - if: always()
         env: { GH_TOKEN: "${{ github.token }}", RESULT: "${{ job.status }}" }
         run: |
