@@ -15,7 +15,8 @@
  * hold a full position through a doubling, so without these the search did not notice a keeper that never closes winners.
  * Every third run is "both": one person fills both sides from one to four seats each, the price runs to ten to three hundred times what it was (or to a fifth), and then one side (the loser's or, after a
  * turn, the other) leaves in parts of any size while the price goes on; the keeper is 0 to 2 rounds late. Review rw-public-1225-r1 took 91 % of a pool this way
- * and this search had not found it: its random moves never kept both sides full.
+ * and this search had not found it: its random moves never kept both sides full. BOUND (21) is what this search itself may find at most (worst so far 18.5); a person
+ * who plans the parts does better, up to 25.9 % at a thousandfold: closed-swing.ts, docs/closed-dex.md 2c.
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
