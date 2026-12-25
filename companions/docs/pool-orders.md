@@ -93,6 +93,10 @@ them. They cannot cost the pool anything (its position does not change); if one 
 $22.50; more is refused by Core (114). It binds before the pool's own limits from a fall of about 91 % on (cap $2,500, pool $1,000; calculated). Holders can always leave and nothing is lost; for new
 trading the token needs a new market.
 
+**A close can be refused for some minutes when the price jumps by more than 10 % against you (130).** A close is filled at the worse of the servers' prices and the mark, and Core takes no fill further
+than 10 % from the mark unless both sides close. The mark follows by at most 0.9 % a step. In 16 market runs on real prices of thin tokens: 6 of 6,929 closes, one to six minutes each, all ended by
+themselves. A wish on chain has the same limit.
+
 **A price under 112 atoms ($0.000112) no longer moves the mark**: 0.9 % of it is less than one atom. From a first price of a cent that is a fall of 98.9 %. Openings and closes that need the price are
 refused (1050); the way out is the wind-down, which anybody may start after 4,500 slots without a price and which pays everybody at the last mark.
 
