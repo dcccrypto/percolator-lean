@@ -462,8 +462,8 @@ function world(run: number) {
     }
     where = `settle(${how}) ${x.name}`; const m0 = mark(x.m), sells = x.pos > 0n, worseOf = sells ? min(price, m0) : max(price, m0), poor = !settled(x.s.pfl) || !settled(p.lp), t = core.parseMarket(W.data(p.l.market.publicKey));
     const has = poor ? 0n : moneyOf(x.s.pfl), gain = poor ? 0n : owedTo(x.s.pfl), all = abs(x.pos), band = (m0 * (t.imBps - t.mmBps)) / 10_000n, tenth = min(band, m0 / 10n), far = abs(worseOf - m0), odd = cut.has(x.m);
-    /** the margin of what is left of the position, and how far from the mark the seat can pay for a close of `n` with `money`. Who pays a price outside the band needs the opening margin of the rest (Core's rule) */
-    const keeps = (n: bigint) => { const y = all - n; return y <= 0n ? 0n : max(t.minMm, (y * m0 * (far > band ? t.imBps : t.mmBps)) / (U * 10_000n) + 1n); }, reach = (n: bigint, money: bigint) => (n === 0n ? 0n : (max0(money - keeps(n)) * U) / n);
+    /** the margin of what is left of the position, and how far from the mark the seat can pay for a close of `n` with `money`. Who pays a price outside the band needs the opening margin of the rest (Core's rule); a close by the pool never has such a price */
+    const keeps = (n: bigint) => { const y = all - n; return y <= 0n ? 0n : max(t.minMm, (y * m0 * (far > band && !w?.forced ? t.imBps : t.mmBps)) / (U * 10_000n) + 1n); }, reach = (n: bigint, money: bigint) => (n === 0n ? 0n : (max0(money - keeps(n)) * U) / n);
     // what the pool can take: what it holds of the other side always; more as far as its money has the opening margin of what it then holds, and Core's fee at the band's end
     const pool = lpSize(x.m), ours = max0(sells ? -pool : pool), poolHas = poor ? 0n : poolMoney(x.m), needs = (n: bigint) => { const y = ours > 0n ? max0(n - ours) : abs(pool) + n; return (y === 0n ? 0n : max(t.minMm, (y * m0 * t.imBps) / (U * 10_000n))) + (n * (m0 + band) * t.tradeFeeBps) / (U * 10_000n); };
     /** least and most that the pool takes of `n`: the least for a program that keeps a thousandth back */
@@ -972,15 +972,15 @@ function world(run: number) {
         const about = (n: bigint, f: bigint) => { const v = max(t.minMm, (n * m0 * t.imBps) / (U * 10_000n)) + (f * (m0 + m0 / 10n) * t.tradeFeeBps) / (U * 10_000n) + 2n; return (v * BigInt(pick([70, 97, 103, 130]))) / 100n; };
         const wish = () => ({ signer: x.s.kp, qty: rnd(3) ? MAX : (Q * BigInt(30 + rnd(71))) / 100n, worst: rnd(2) ? 0n : off(pick([-300, 100, 500, 900, 1_100])) });
         const marked = () => { q.loss = E0 / 2n; q.seenMark = m0; q.seenSlot = W.slot; W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(q.loss, 392); b.writeBigUInt64LE(m0, 400); b.writeBigUInt64LE(W.slot, 408); }); closeWinner(x); };
-        const post = () => postOnly(q, off(rnd(3) ? pick([0, 0, 200, 600, 990]) : pick([-800, 1_050, 1_900, 2_500, 3_500])));
+        const post = (far = false) => postOnly(q, off(!far && rnd(3) ? pick([0, 0, 200, 600, 990]) : pick([-800, 1_050, 1_900, 2_500, 3_500])));
         /** until nothing of the wish is left, a few times: each at a price of its own */
         const rest = () => { for (let i = 0; i < 3 && x.wish && x.pos !== 0n; i++) { const due = x.wish.own + 15n; if (W.slot < due) W.wait(Number(due - W.slot)); post(); settle(x, rnd(4) ? "asis" : "part"); if (rnd(2)) setMoney(p.lp, E0); } };
         if (kind === "forced" || kind === "late") {
           const before = rnd(3) === 0; if (before) { ask(x, wish()); if (rnd(2)) W.wait(1 + rnd(12)); } marked(); if (!x.wish?.forced) fail("a seat that the pool may close is not marked");
           const later = 1 + rnd(kind === "late" ? 60 : 30); if (!before && (kind === "late" || rnd(5))) { W.wait(later); ask(x, wish()); }
-          if (rnd(3) === 0) setMoney(p.lp, about(Q - ours, Q)); if (rnd(3) === 0) setMoney(x.s.pfl, worth(Q, 30 + rnd(120)), x);
+          if (rnd(3) === 0) setMoney(p.lp, about(Q - ours, Q)); const poor = rnd(3) === 0; if (poor) setMoney(x.s.pfl, worth(Q, 30 + rnd(90)), x);
           const w = x.wish!; if (kind === "late") { W.wait(Number(w.slot - W.slot) + 151 + rnd(later)); note("edge-the-pools-time-is-over"); const how = rnd(4); if (how === 0) { marked(); W.wait(16); } else if (how === 1) drop(x, x.s.kp); if (x.wish) { post(); settle(x, "asis"); } }
-          else { const first = w.slot + 15n, own = w.own + 15n, at = w.own > w.slot && rnd(2) ? first + BigInt(rnd(Number(own - first))) : own + BigInt(rnd(3)); if (W.slot + 1n < at) W.wait(Number(at - W.slot) - 1); post(); settle(x, rnd(6) ? "asis" : "part"); }
+          else { const first = w.slot + 15n, own = w.own + 15n, at = w.own > w.slot && rnd(2) ? first + BigInt(rnd(Number(own - first))) : own + BigInt(rnd(3)); if (W.slot + 1n < at) W.wait(Number(at - W.slot) - 1); post(poor && rnd(4) !== 0); settle(x, rnd(6) ? "asis" : "part"); }
           rest();
         } else if (kind === "alone") { ask(x, wish()); if (rnd(4)) setMoney(p.lp, about(ours + (Q - ours) / BigInt(1 + rnd(3)), Q)); if (rnd(4) === 0) setMoney(x.s.pfl, worth(Q, 80 + rnd(150)), x); W.wait(15); post(); settle(x, "asis"); rest(); }
         else if (kind === "under") { setMoney(x.s.pfl, worth(Q, 20 + rnd(105)), x); setMoney(p.lp, rnd(3) ? about(Q - ours, Q) : about(Q + ours, Q)); postOnly(q, off(pick([0, 100, 400, 1_500]))); closeUnder(m, rnd(3) ? [x] : [x, y]); }
