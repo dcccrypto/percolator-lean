@@ -66,6 +66,10 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      these numbers. It decides whether he gains, not whether the pool loses.
      Accepted by the owner on 24 Dec 2026 for the devnet launch: test money, with a warning in the app. Never for mainnet.
      An order priced by a later post would end all of this (`docs/open-gate-later-price.md`) and does not exist.
+   - **A check is good until the end of its slot.** If a new price, a pause, a halt or a lower cap lands in the same slot after the check, one order can still open on it.
+     It is no more than an order that lands just before. The check is used up by one order.
+   - **Retiring a source is not a halt.** `RetireSource` of the relay stops the price of a market, not the pool's openings: they go on while the last mark is near the source, until the price is older than
+     `maxStaleness`. Whoever retires a source has to call `SetHalt` for its markets as well.
    - **At the edge of the band the pool is a little down.** It pays Core's fee of 0.10 % itself. An order at a gap of 15 bps costs the trader 1.50 on $1,000 and
      the pool 0.50 (rows `SMALL`). Nobody wins by it.
    - The gate is shut 0.3 to 0.6 % of the time with a crank every 5 s, 2 to 3 % with one every 20 s (`band.py`, the same week).

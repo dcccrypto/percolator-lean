@@ -34,7 +34,8 @@ counterparty.
 Whoever opens at a mark that is behind takes the difference from the LP. So:
 - Op 9 `FeedCheck` `[cfg(W), market, relay cfg, price account]`, sent by anybody. The market names the relay's address (`oracleAuth`), which is made from
   the relay cfg's key and its owner program; the cfg names the price account. So nobody can bring another source (else 1033). A market with Core's
-  `maxMoveBps` 90 is a market of a user and must have a PushFeed source, any other a Pyth source.
+  `maxMoveBps` 90 is a market of a user and must have a PushFeed source, any other a Pyth source. A PushFeed
+  feed must still belong to the set of pushers that the relay was set up with (1033).
 - It refuses (1034) if the relay is halted; if there is no price; if a Pyth price is more than 40 s old or less sure than the relay's `maxConfBps`, or
   a pushers' price more than 100 slots old; and if the mark is further from the price than the **band**: the pool's `spreadBps`, at most 30 bps, of the
   mark, in both directions. An account that is not a fully verified price of the right feed is refused with the reader's own code.

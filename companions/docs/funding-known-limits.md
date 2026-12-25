@@ -42,20 +42,21 @@ Limits 1 and 6 are pinned by `tools/scenario-harness/tests/funding_spacing_limit
 9. **A side reduced by a bankruptcy.** Its open interest is then below its raw positions, and Core rounds per raw unit: up for the payer, down for
    the receiver. Without such a cut this rounding does not occur.
    - **FeedRelay markets.** The relay charges less to make up for it, so the payer is not charged more than is due and the vault is never short. The
-     receiver can get less than the payer pays (at least 15/16 of it in the tested rows with uneven sides, all at an unchanged price). Funding is lost when the sides are cut
-     unevenly and the price moves in the same crank: Core takes one step less than the relay books. Largest share lost, measured on an earlier build of the relay
-     (`74c50cd7`; the build of `ci/rw-elfs.sha256` has the same code here and was not measured again) with a crank in every slot for 1,200 slots and the source moving 3 or 8 bp, at half / at a tenth of the cap (BTC: the larger of the two):
+     receiver can get less than the payer pays (at least 15/16 of it in the tested rows with uneven sides, all at an unchanged price). What the relay books is what Core takes, also when
+     the price moves in the same crank (rows `BOOKS` of `e2e/litesvm/fundbooks.ts`, five prices from $0.01 to $87,000). Until 25 Dec 2026 it was not: with uneven cuts a part was lost at each crank.
+     **On a deep cut a cheap contract still loses funding**, because the carry gets full (limit 7). Largest share lost with a crank in every slot for 1,200 slots and the source moving 3 or 8 bp
+     in each, rate at the cap / at half of it:
 
-     | Paper units : open interest (payer) | BTC $87,000 | ETH $2,900 | SOL $58 |
-     |---|---|---|---|
-     | no cut | 0 | 0 | 0 |
-     | 1.9 : 1 | below 0.0001% | 0.0005% / 0.003% | 0.03% / 0.09% |
-     | 10 : 1 | 0.0008% | 0.006% / 0.04% | 0.03% / 0.93% |
-     | 100 : 1 | 0.015% | 0.07% / 0.07% | 3.2% / 24% |
-     | 1,000 : 1 | 0.08% | 0.09% / 4.1% | 49% / 50% |
+     | Paper units : open interest | $0.01 | $0.05 | $1 | $58 |
+     |---|---|---|---|---|
+     | no cut | 29% / 0 | 0 | 0 | 0 |
+     | 1.9 : 1 | 60% / 16% | 21% / 0 | 0 | 0 |
+     | 10 : 1 | 86% / 75% | 64% / 19% | 0 | 0 |
+     | 100 : 1 | 87% / 75% | 87% / 75% | 67% / 30% | 0 |
+     | 1,000 : 1 | 87% / 75% | 87% / 75% | 87% / 75% | 7.5% / 0 |
 
-     In the last three rows both sides are cut. At $1 and below the shares are larger. A correction (build `75479c47`) exists and is not part of this version. With it,
-     a full carry still drops funding on very deep cuts (1,000 : 1, SOL's price, rate at the cap: 4% to 8%).
+     In the last three rows both sides are cut. At a tenth of the cap nothing was lost at these prices. "$1" is the price of one contract, which for a token is the price of the number of tokens in one unit.
+     Our launch server picks the unit so that one contract costs at least $0.10, for the very cheapest tokens at least $0.01.
    - **oracle_adapter markets.** Core's rounding applies as it is: with a cheap token cranked often a reduced payer can pay more than the cap, and a
      reduced receiver less, or nothing. This has not been measured again on the rewritten Core.
 10. **`maxStaleness` 1.** On an oracle_adapter market with this setting (the launcher's smallest is 316 there) a frozen mark below the price floor is not refused, so nobody can wind that market down while it is cranked.

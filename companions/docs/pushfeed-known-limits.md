@@ -102,7 +102,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 14. **A closed feed's address can be reused.** CloseFeed moves all lamports out, so the account disappears. Whoever holds the feed
     keypair (the operator who created it), together with the admin's signature (InitFeed is admin-only), could then create a new
     feed at the same address under another set. FeedRelay records the set when the relay is made and refuses a record of another set
-    (978; `e2e/litesvm/pushgov.ts` F4), so a running market does not take the new price. It has no price at all then, and ends as in 6.
+    (978), and the pool's price check does the same (1033; `e2e/litesvm/pushgov.ts` F4), so a running market takes nothing from it. It has no price at all then, and ends as in 6.
     So close a feed only after the markets that read it are wound down.
 15. **Small key sets cannot grow.** Adding a key needs `2k > nLive + 1` and `k <= nLive + 1`; setting a new `k` (SetParams or
     Tighten) needs, for that new `k`, `2k > nLive` and `k + 1 <= nLive`. So a 2-of-3 set (the beta minimum and both devnet sets) can never have more than 3 live keys or raise `k` (after a

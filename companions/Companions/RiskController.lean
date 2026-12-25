@@ -1979,10 +1979,12 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
   log64 EVT_FILL qty px ufFill (if takerBuys == 1 then 1 else 0)
 
-/-- FeedCheck, a feed of our PushFeed program: the price the pushers agree on, before its limit, at most `FEED_AGE` slots old; and the cap. -/
-@[noinline] def pushSource (feed : AccountView) (now : UInt64) : SolanaM (UInt64 × UInt64) := do
+/-- FeedCheck, a feed of our PushFeed program, still under the pushers that the relay `rl` was set up with (a closed feed's address can be used
+    again under others): the price they agree on, before its limit, at most `FEED_AGE` slots old; and the cap. -/
+@[noinline] def pushSource (rl : Ptr) (feed : AccountView) (now : UInt64) : SolanaM (UInt64 × UInt64) := do
   SolanaM.require ((← AccountView.dataLen feed) == PushFeed.FeedOff.size) RErr.feedProof
   let fd := AccountView.dataPtr feed
+  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof
   let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
   SolanaM.require (pub <= now) RErr.feedGate
   SolanaM.require (now - pub <= FEED_AGE) RErr.feedGate
@@ -2025,7 +2027,7 @@ def handleFeedCheck (input : Ptr) : SolanaM Unit := do
   let (now, ts) ← FeedRelay.getClock
   let (raw, cap) ← if mv == USER_MOVE_BPS then do
       SolanaM.require (srcType == FeedRelay.SRC_PUSH) RErr.feedProof
-      pushSource feed now
+      pushSource rl feed now
     else do
       SolanaM.require (srcType == OracleAdapter.FEED_PYTH_V2) RErr.feedProof
       let (p, c) ← FeedRelay.readSource rl feed true now ts

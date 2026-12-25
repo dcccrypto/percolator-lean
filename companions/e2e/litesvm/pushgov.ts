@@ -93,7 +93,8 @@ const opens = (W: UserWorld, id: string, u: User, a: Owner, want: boolean) => { 
   opens(W, "F3.nobody-opens-without-the-feed", u, b, false); const crank = W.crankUser(u); check("F3.no-price-without-it", !crank.ok, `refused with ${crank.code}`);
   // the same address, in a set of somebody who has the admin key and other pushers
   const mine = [0, 1, 2].map(() => Keypair.generate()); for (const m of mine) W.lamports(m.publicKey, 1_000_000_000); const set2 = W.newSet(mine); make(set2);
-  mine.forEach((m, i) => W.must(PF.post(pf, { pusher: m.publicKey, set: set2, keyIdx: i, entries: [{ feed, price: P0 * 3n, conf: 0n, pubTime: W.ts, policyTag: PF.policyTagOf(W.policy) }] }), [m]));
+  const post2 = (price: bigint) => mine.forEach((m, i) => W.must(PF.post(pf, { pusher: m.publicKey, set: set2, keyIdx: i, entries: [{ feed, price, conf: 0n, pubTime: W.ts, policyTag: PF.policyTagOf(W.policy) }] }), [m]));
+  W.wait(1); post2(P0); W.refused("F4.other-pushers-open-nothing-at-the-same-price-either", W.checkIx(u), [], 1033, "the pool takes a price from pushers that nobody chose for this market"); W.wait(1); post2(P0 * 3n);
   const again = W.crankUser(u); check("F4.another-set-at-the-same-address-does-not-move-the-mark", !again.ok && W.mark(u) === P0, `refused with ${again.code}, mark ${W.mark(u)}`); opens(W, "F4.and-opens-nothing", u, b, false);
   const c = W.close(u, a); check("F5.the-holder-still-closes", c.ok, c.ok ? "landed" : `refused with ${c.code}`); check("F6.money", W.conserved());
 }
