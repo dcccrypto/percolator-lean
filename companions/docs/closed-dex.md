@@ -12,14 +12,25 @@ RiskController, which signs only for its pools and its seats. So only pools and 
 
 | | what | how much | script |
 |---|---|---|---|
-| 1 | Two seats of one person; the token's own price is pushed to 30 times | the pool lost 16.35 % | `closed-pushed.ts`, A |
+| 1 | Two seats of one person; the token's own price is pushed to 30 times | the pool lost 16.71 % | `closed-pushed.ts`, A |
 | 2 | One seat; the price is pushed to 15 times | the pool lost 16.9 % | `closed-pushed.ts`, B |
 | 2a | One person fills both sides, the price runs up to 300 times, the losing side leaves in parts | at most 6.1 % with a keeper that sends Ops 16, 21, 22, 23 within 27 slots; **26 % at 100 times and 98 % at 300 times if it leaves out Op 23**; 52 % at 100 times if the other three come 18 slots late as well | `orders-sides.ts` |
-| 3 | Two seats of one person; the token's price is lifted just before each Op 22, so the thin seat stays open until it is broke | the loss buffer paid 0.45 % of the position's value: $8.95 for $2,000, $35.81 for $8,000. Opening the two seats cost $44 to $84 and $272, so an outsider loses. **Who owns the pool gets most of that cost back and can gain** | `closed-buffer.ts` |
+| 2b | One person fills both sides, the price goes to 2.5 times, the whole winning side leaves, then the price falls | the pool lost 17.3 %, and 17.7 % with a keeper 27 slots late. The person won $8,900 from a pool of $50,000 | `closed-turn.ts` |
+| 3 | A seat gets thin and Op 22 comes late | nothing while it is no more than 196 slots late (about 80 seconds); at 210 slots the loss buffer paid $8.95 for a position of $2,000. That is for a price that falls as fast as the mark can follow | `closed-late.ts` |
 | 4 | Two seats, the price falls 53 %, nobody closes anybody for all that time | the buffer paid $1.38. With a keeper that comes at every 8th price: nothing | `closed-rings.ts`, 1 to 3 |
 | 5 | The same in a market where nobody else holds more than dust | **the market ends**, for $94 put in and $93 got back. The money is paid out, but the market is gone. With a keeper it goes on; without one also if others hold about $10 each | `closed-rings.ts`, 4 to 4e |
 
-1, 2 and 2a are the limit of every pool whose token somebody can push: a pool can lose that again in the next run-up. `docs/pool-orders.md` says what it costs to push a price, and how often.
+1, 2, 2a and 2b are the limit of every pool whose token somebody can push: a pool can lose that again in the next run-up. `docs/pool-orders.md` says what it costs to push a price, and how often.
+
+**Lifting the token's price for a moment before each Op 22 does not keep a thin seat open**: below Core's maintenance margin at the mark the seat is closed whatever the source says. The buffer paid nothing, a nearly empty market went on,
+and the person who tried lost money (`closed-buffer.ts`).
+
+**When the last position on a side was closed broke in Core (Op 12), the market takes no new position at all** (`ArithmeticOverflow`): units that are worth no contract are left on the other side. Units of the pool go with the next order. For
+units of a seat somebody has to send Core Op 13 and then Op 6; anybody may, and the keeper does. Until then nobody opens a position in this market and the pool's owner takes no money out (1036). The seat's owner can. If somebody else still holds
+a position on the side of the broke one, all goes on as before (`closed-dead.ts`; the pool's units: `orders.ts`, "bounce").
+
+**A pool without money cannot take a thin seat over.** If nobody else is on the other side either, the seat stays until it is broke and the buffer pays: $20.75 for a short of $500 after a rise of 25 % at once, with the pool set to $150 by hand
+and a keeper that leaves out Op 23; with Op 23 nothing (keeper test `U_ALLY`).
 
 **6. If RiskController stops** (`closed-stopped.ts`): strangers can wind the market down, close every position and have every gain paid, in a calm market and after a fall of 65 %. The money then lies in the seats' own portfolios.
 **It leaves them only when RiskController runs again**: the portfolio belongs to an address of that program. Whoever holds the key that upgrades it can therefore lock this money, or take it.

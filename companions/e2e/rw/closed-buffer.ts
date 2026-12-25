@@ -1,6 +1,6 @@
-// docs/closed-dex.md, 3.
+// docs/closed-dex.md, "Lifting the token's price".
 // The buffer drain with two seats of one person, by size. "net" = everything the person has at the end less what they put in (test dollars).
-// QS=80,200 contracts at 100; POOL, BUF dollars; the source is bounced up just before every op 22 (the best case of buf-seats.ts).
+// QS=80,200 contracts at 100; POOL, BUF dollars; the source is lifted just before every op 22. DUST=1: nobody else holds more than 0.001 contracts.
 // @ts-ignore
 import { OrderWorld, MAX, type GPool } from "@litesvm/orderworld.js";
 // @ts-ignore
@@ -11,6 +11,7 @@ const lev = 205n, drop = 60n, px = 100n * U;
 for (const pool of env("POOL", "50000").split(",").map(BigInt)) for (const b0 of env("BUF", "1000").split(",").map(BigInt)) for (const qs of env("QS", "80,200,400").split(",").map(BigInt)) for (const bounce of [true, false]) {
   const W: any = new OrderWorld(), p: GPool = W.user(pool * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, 100n * U), mkt = p.l.market.publicKey; W.donate(24, mkt, b0 * U);
   const put = qs * 250n * U, cash = (k: any) => { try { return W.money(k) as bigint; } catch { return 0n; } }, buf = () => core.parseMarket(W.data(mkt)).buffer;
+  if (process.env.DUST) { const d = W.sit(p, 100n * U), r = W.fast(d, { buys: false, qty: 1_000n }, { px }); if (!r.ok) throw new Error(`dust ${r.code}`); } // 0.001 contracts: all that others hold
   const l = W.sit(p, put), s = W.sit(p, put), q = qs * U; let a = W.fast(s, { buys: false, qty: q }, { px }), b = W.fast(l, { buys: true, qty: q }, { px });
   if (!a.ok || !b.ok) { console.log(`pool ${pool}, buffer ${b0}, ${qs} contracts: opening refused ${a.code} ${b.code}`); break; }
   const out = W.money(l.pfl) - (q * px * lev) / U / 1000n; W.takeOut(l, out); const open = 2n * put - out - cash(l.pfl) - cash(s.pfl), bb = buf(), pp = W.money(p.lp); let n = 0, at = 0n;

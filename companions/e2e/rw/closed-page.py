@@ -9,10 +9,14 @@ N = int(sys.argv[1]) if len(sys.argv) > 1 else 4
 # script, extra environment, [(what must be printed, what the page says)]
 RUNS = [
     ("closed-dex", {}, [("closed-dex: 39 ok / 0 failed", None)]),
-    ("closed-pushed", {"SOFT": "1"}, [("DRAIN = 16.35%", "16.35 %"), ("(16.9 % lost)", "16.9 %")]),
-    ("closed-buffer", {"QS": "20"}, [("bounced 15: opening cost 44.00, buffer paid 8.95", "$8.95")]),
-    ("closed-buffer", {"QS": "80"}, [("bounced 15: opening cost 272.00, buffer paid 35.81", "$35.81"), ("net of the person -236.19", None)]),
-    ("closed-buffer", {"QS": "20", "POOL": "10000"}, [("bounced 15: opening cost 84.00, buffer paid 8.95", "$84")]),
+    ("closed-pushed", {"SOFT": "1"}, [("DRAIN = 16.71%", "16.71 %"), ("(16.9 % lost)", "16.9 %")]),
+    ("closed-turn", {}, [("(17.29 % lost)", "17.3 %"), ("closed-turn: worst 17.7 %", "17.7 %"), ("the person 8876.54", "$8,900")]),
+    ("closed-late", {}, [("late 196: closed at 79.77 with 5.41 left; buffer paid 0.00", "196 slots"), ("late 210: closed at 79.05 with 0.00 left; buffer paid 8.95", "210 slots")]),
+    ("closed-buffer", {"QS": "20"}, [("bounced 4: opening cost 44.00, buffer paid 0.00", "The buffer paid nothing"), ("net of the person -52.81, closed at 88.11, position left false, active true", None)]),
+    ("closed-buffer", {"QS": "80"}, [("bounced 4: opening cost 272.00, buffer paid 0.00", None), ("net of the person -307.24", "lost money")]),
+    ("closed-buffer", {"QS": "2", "DUST": "1", "BUF": "5000"}, [("bounced 4: opening cost 4.40, buffer paid 0.00, pool 0.69, net of the person -5.28, closed at 88.11, position left false, active true", "a nearly empty market went on")]),
+    ("closed-dead", {}, [("another long is there: op 22 works; short side: 1000000 contracts, 21000000 units; active; the pool's owner takes money out refused 1036; a new short works; a new long works", "all goes on as before"),
+                         ("a new short refused ArithmeticOverflow; a new long refused ArithmeticOverflow; the short's owner takes money out works; op 13 by a stranger works; op 6 by a stranger works; then the pool's owner takes money out works; a new long works", "takes no new position at all")]),
     ("closed-rings", {}, [("ring only, no keeper: op 12 at $46.62; op22 0; market ACTIVE; buffer $5000.00 -> $4998.62", "$1.38"),
                           ("keeper every 8th price: nobody went broke", "every 8th price"),
                           ("small ring and dust, no keeper: op 12 at $44.79; op22 0; market RESOLVED", None), ("ring in $94.00 out $93.04", "$94"),
