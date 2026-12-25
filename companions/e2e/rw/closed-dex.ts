@@ -1,6 +1,6 @@
 /**
  * The closed dex: op 26 makes it, only pools and seats get a portfolio in it, and a pool of a user's market needs it.
- * CLOSED=1 (the world's dex is the closed one). Every refusal has its control beside it.
+ * Every refusal has its control beside it.
  */
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 // @ts-ignore
@@ -31,6 +31,9 @@ const change = (i: TransactionInstruction, at: number, k: any) => { const keys =
   ok("MAKE.a-stranger-steps-first", W.send(change(one, 1, { pubkey: stranger.publicKey }), [stranger]).ok);
   ok("MAKE.then-we-go-on", W.send([pay, two, three]).ok && rc.dexIsClosed(W.data(dex)) && W.get(dex).owner.equals(W.core));
   ok("MAKE.vault", W.get(vaultOf(dex)) !== null);
+  for (const paid of [1_000_000, 3_000_000, 900_000_000]) { // somebody pays the vault's address before there is a dex
+    const v = newMint(), ixs = make(v), at = vaultOf(ixs[1].keys[0].pubkey); W.must(SystemProgram.transfer({ fromPubkey: W.payer.publicKey, toPubkey: at, lamports: paid }));
+    const s = W.send(ixs); ok(`MAKE.vault-address-paid-before-${paid}`, s.ok && W.get(at)!.owner.equals(TOKEN) && rc.dexIsClosed(W.data(ixs[1].keys[0].pubkey)), `refused with ${s.code}`); }
   const n = newMint(), k = make(n);
   no("MAKE.other-address", W.send([k[0], change(k[1], 0, { pubkey: rc.deriveClosedDex(W.rc, W.core, m) })]), BAD_PDA);
   no("MAKE.address-of-another-mint", W.send([k[0], change(k[1], 3, { pubkey: m })]), BAD_PDA);

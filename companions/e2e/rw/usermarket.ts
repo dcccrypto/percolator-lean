@@ -7,7 +7,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { UserWorld, USER_TERMS, type User } from "@litesvm/userworld.js";
 // @ts-ignore
-import { check, finish, U, withKey, le, type Owner } from "@litesvm/world.js";
+import { DEX_MODE, check, finish, U, withKey, le, type Owner } from "@litesvm/world.js";
 import * as PF from "../../client/pushfeed.js";
 import * as FR from "../../client/feedrelay.js";
 import * as rc from "../../client/risk.js";
@@ -147,7 +147,7 @@ section("halt", () => {
 });
 section("spread", () => {
   // the smallest spread of a pool in such a market; a pool on a Pyth feed keeps the old rule (opengate.ts and risk-main.ts make theirs with 20)
-  for (const x of [20n, 99n]) { let m = ""; try { start(50_000n * U, CAP, {}, { spreadBps: x }); } catch (e: any) { m = String(e.message); } check(`SP1.no-pool-with-a-spread-of-${x}`, m.startsWith(`refused with ${E.badParams}`), m.slice(0, 80) || "the pool was made"); }
+  for (const x of [20n, 99n]) { let m = ""; DEX_MODE.closed = true; try { start(50_000n * U, CAP, {}, { spreadBps: x }); } catch (e: any) { m = String(e.message); } check(`SP1.no-pool-with-a-spread-of-${x}`, m.startsWith(`refused with ${E.badParams}`), m.slice(0, 80) || "the pool was made"); }
   const { W, u } = start(), C = u.l.creator, dials = (o = {}) => rc.setDials(W.rc, { cfg: u.rcfg, riskAuth: C.publicKey, market: W.mkt(u), ...W.dials(C.publicKey), ...o }), at = 264;
   if (W.data(u.rcfg).readBigUInt64LE(at) !== 100n) throw new Error("offset");
   ok("SP2.a-pool-with-100-sets-its-dials", W.send(dials({ kinkBps: 4000n }), [C]));

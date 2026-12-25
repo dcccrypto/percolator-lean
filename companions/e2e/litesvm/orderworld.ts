@@ -2,7 +2,7 @@
 import { Ed25519Program, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { UserWorld, type User } from "./userworld.js";
 import { GateWorld, MAX, type GPool } from "./gateworld.js";
-import { PORTFOLIO_SIZE, TOKEN, U, type Sent } from "./world.js";
+import { DEX_MODE, PORTFOLIO_SIZE, TOKEN, U, type Sent } from "./world.js";
 import * as ord from "../../client/orders.js";
 import * as rc from "../../client/risk.js";
 import * as core from "../../core2/index.js";
@@ -18,7 +18,8 @@ const rawFill = (p: ord.Pool, a: Parameters<typeof ord.fastFill>[1]) => { const 
 const rawOrder = (k: Keypair, o: ord.Order) => { const w = (v: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; }; return Ed25519Program.createInstructionWithPrivateKey({ privateKey: k.secretKey, message: Buffer.concat([ord.ORDER_TAG, o.seat.toBuffer(), w(o.seq), w(o.qty), w(o.worst), w((o.buys ? 1n : 0n) | (o.reduceOnly ? 2n : 0n) | (o.resting ? 4n : 0n) | (o.above ? 8n : 0n)), w(o.madeSlot), w(o.lastSlot), w(o.trigger ?? 0n)]) }); };
 
 export class OrderWorld extends UserWorld {
-  constructor() { super(); (this as any).tag = 0x20; this.oldPools = false; }
+  /** `open`: an open dex, where ordinary wallets are too. A pool of a user's market is refused there, but for one of the older program (`oldPools`). */
+  constructor(o: { open?: boolean } = {}) { super((DEX_MODE.closed = !o.open, {})); (this as any).tag = 0x20; this.oldPools = false; }
   /** a pool on a Pyth feed, as GateWorld makes it, with its terms */
   pyth(money = 20_000n * U, terms: any = {}, dials: any = {}, px = 100n * U, old = false): GPool {
     this.oldPools = old; const p: GPool = GateWorld.prototype.pool_.call(this as any, money, terms, { spreadBps: 20n, lLaunch: 300n, lev: [500n, 700n, 1000n], ...dials }, px); this.oldPools = false; return p;

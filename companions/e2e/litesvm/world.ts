@@ -8,6 +8,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, AccountMeta } from "@solana/web3.js";
+import * as RC from "../../client/risk.js";
 import { LiteSVM, FailedTransactionMetadata, FeatureSet, Clock } from "litesvm";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,6 +25,8 @@ export const U = 1_000_000n;
 export const PREM_ZERO = 1n << 62n;
 export const ACTIVE = 0, WINDDOWN = 1, RESOLVED = 2;
 
+/** The next world's dex: closed, made by the controller's op 26 at its own address (every world for priced orders; all worlds with CLOSED=1), or an open one. */
+export const DEX_MODE = { closed: process.env.CLOSED === "1" }, RC_ID = Keypair.generate().publicKey;
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
 export const le = (v: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; };
@@ -82,7 +85,7 @@ export class World {
     if (fs.existsSync(path.join(OURS_DIR, "launcher.so"))) this.program(this.launcher, OURS_DIR, "launcher.so");
     const m = Buffer.alloc(82); m.writeUInt32LE(1, 0); this.admin.publicKey.toBuffer().copy(m, 4); m.writeBigUInt64LE(1n << 62n, 36); m[44] = 6; m[45] = 1;
     this.set(this.mint, m, TOKEN);
-    this.newDex();
+    this.closed = DEX_MODE.closed; DEX_MODE.closed = process.env.CLOSED === "1"; this.newDex();
   }
   /** An upgradeable program whose upgrade authority is `admin`. */
   program(id: PublicKey, dir: string, name: string) {
@@ -118,7 +121,7 @@ export class World {
     const all = [this.payer, ...signers.filter((s, i) => needed(s) && signers.findIndex((x) => x.publicKey.equals(s.publicKey)) === i && !s.publicKey.equals(this.payer.publicKey))];
     t.sign(...all);
     const messageBytes = new Uint8Array(t.serializeMessage()), signatures: Record<string, Uint8Array> = {};
-    for (const s of t.signatures) signatures[s.publicKey.toBase58()] = new Uint8Array(s.signature!);
+    for (const s of t.signatures) signatures[s.publicKey.toBase58()] = new Uint8Array(s.signature ?? Buffer.alloc(64));
     return { tx: { messageBytes, signatures } as any, keys: t.compileMessage().accountKeys, bytes: messageBytes.length + 1 + 64 * t.signatures.length };
   }
   private read(res: any, bytes: number): Sent {
@@ -146,7 +149,17 @@ export class World {
   ix(data: Buffer | number[], keys: AccountMeta[]) { return new TransactionInstruction({ programId: this.core, keys, data: Buffer.from(data) }); }
   /** A zeroed account of a program, made without a transaction. */
   fresh(owner: PublicKey, size: number): Keypair { const k = Keypair.generate(); this.set(k.publicKey, Buffer.alloc(size), owner); return k; }
+  closed = false; refusedOwners: any[] = []; openDex?: { dex: PublicKey; vault: PublicKey };
   newDex() {
+    if (this.closed && !this.openDex) { this.openDexNew(); this.openDex = { dex: this.dex, vault: this.vault }; }
+    if (this.closed) {
+      this.program(RC_ID, OURS_DIR, "risk_controller.so"); const ixs = RC.makeDexIxs(RC_ID, { percolator: this.core, mint: this.mint, payer: this.payer.publicKey, tokenProgram: TOKEN, lamports: Number(this.svm.minimumBalanceForRentExemption(BigInt(DEX_SIZE))) });
+      this.must(ixs); const d = RC.deriveClosedDex(RC_ID, this.core, this.mint);
+      this.dex = d; this.vault = PublicKey.findProgramAddressSync([Buffer.from("dvlt"), d.toBuffer()], this.core)[0]; this.markets = []; this.portfolios = []; return;
+    }
+    this.openDexNew();
+  }
+  openDexNew() {
     const d = this.fresh(this.core, DEX_SIZE); this.dex = d.publicKey; this.vault = PublicKey.findProgramAddressSync([Buffer.from("dvlt"), d.publicKey.toBuffer()], this.core)[0];
     this.markets = []; this.portfolios = [];
     this.must(this.ix([0, 0], [w(d.publicKey, true), w(this.payer.publicKey, true), r(this.mint), w(this.vault), r(TOKEN), r(SystemProgram.programId)]), [d]);
@@ -173,6 +186,12 @@ export class World {
   owner(money: bigint): Owner {
     const kp = Keypair.generate(); this.lamports(kp.publicKey, 1_000_000_000);
     const tok = this.token(kp.publicKey, money), p = this.fresh(this.core, PORTFOLIO_SIZE);
+    if (this.closed) { // refused in the closed dex; so the wallet gets its portfolio in an open dex of the same Core and the same money
+      const no = this.send(this.ix([5], [r(this.dex), w(p.publicKey, true), r(kp.publicKey, true)]), [p, kp]); if (no.ok) throw new Error("AN ORDINARY WALLET IS IN THE CLOSED DEX"); this.refusedOwners.push(no.code);
+      const was = [this.dex, this.vault] as const; this.dex = this.openDex!.dex; this.vault = this.openDex!.vault;
+      try { this.must(this.ix([5], [r(this.dex), w(p.publicKey, true), r(kp.publicKey, true)]), [p, kp]); if (money > 0n) this.must(this.payIx(6, p.publicKey, kp.publicKey, tok, money), [kp]); } finally { [this.dex, this.vault] = was; }
+      return { kp, tok, pfl: p.publicKey };
+    }
     this.must(this.ix([5], [r(this.dex), w(p.publicKey, true), r(kp.publicKey, true)]), [p, kp]); this.portfolios.push(p.publicKey);
     const o = { kp, tok, pfl: p.publicKey }; if (money > 0n) this.must(this.payIx(6, o.pfl, kp.publicKey, tok, money), [kp]); return o;
   }
