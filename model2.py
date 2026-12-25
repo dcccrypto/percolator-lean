@@ -29,6 +29,8 @@ L = Companions/Launcher.lean, I = Percolator/Insurance/Impl; documents: pool-ord
   M17 (c30, op 22) a seat whose money and gains, less debts, at the mark are under Core's margin (10 %) is under, whatever the source says; between that and 12.5 % a better source still saves it (O isUnder)
   M18 (c30, op 14) units of the pool that stand for no contract any more go before an order is filled (O clearDeadPool, C ClearPosition); units of a seat go by Core op 13, by anybody
   M19 (c30 with Core baf7946f) a closed dex: a pool or a seat of the controller has a portfolio there, nobody else; a second MakeDex, a wallet's portfolio, a wallet as the other side and a pool in an open dex are refused (O, K cpiInitPortfolio, C ops 0 and 5; docs/closed-dex.md)
+  M20 (c31, ops 15, 16, 21) a close by the pool keeps what the owner asked for at any price, and its slot while that can still be filled (150 slots); while the pool closes the seat the owner may ask once more, for everything and at any price (1042 else);
+     the close then takes all that the owner asked for, if the worse of mark and source is inside Core's 10 % of the mark and the pool's money carries it, else the pool's part as before (O mayWiden, ownWish, takeOver, withOwn)
   M16 money out: a trader down to the opening margin (20 %) and not while a close is asked; the creator only while no trader holds a position (C WithdrawCollateral, O, K LpWithdraw)
 """
 import copy, json, sys
@@ -36,7 +38,7 @@ U = 10**6; B = 10**4; DEN = 7_200_000                # DEN: price x rate x slots
 up = lambda a, b: -(-a // b)
 class Red(Exception): pass
 # the number that the program must give for a reason of the model (Layout.lean PErr, PoolOrders OErr, RiskController RErr); 107 and 108 differ only in which part of the money is locked
-CODES = (('units without a contract', ('ArithmeticOverflow',)), ('what stays does not carry', (1025,)), ('more open than the room', (1024,)), ('opened', (1025,)), ('prices of the servers', (1050,)), ('the servers do not agree', (1048,)), ('more open than the limit', (1051,)), ('while a wish', (1042,)), ('while a close is asked', (1042,)),
+CODES = (('keep the least margin', (108,)), ('units without a contract', ('ArithmeticOverflow',)), ('what stays does not carry', (1025,)), ('more open than the room', (1024,)), ('opened', (1025,)), ('prices of the servers', (1050,)), ('the servers do not agree', (1048,)), ('more open than the limit', (1051,)), ('while a wish', (1042,)), ('the pool closes the seat', (1042,)), ('while a close is asked', (1042,)),
          ('below the margin of Core', (107, 108)), ('cannot pay', (107,)), ('cash below zero', (108,)), ('more contracts than the market allows', (114,)), ('the mark is too old', (106, 1050)), ('too far from the mark', (130,)), ('while traders hold', (1036,)),
          ('the pool may come', (1031,)), ('a move of a fifth', (1035,)), ('the pool holds more', (107, 1031, 1035)), ('took', (107, 108)))
 DOOR = {'a wallet asks Core for a portfolio': 'MissingRequiredSignature', 'a second MakeDex': 'AccountAlreadyInitialized', "a wallet of an open dex trades with the pool": None, 'a wallet of an open dex takes a seat over': 'InvalidAccountData', 'a pool in an open dex': '1021'}
@@ -49,7 +51,7 @@ class Acc:
     def __init__(s): s.cash = s.gain = s.n = s.k = 0; s.side = 0      # n units on side +1 long, -1 short
 class Market:
     def __init__(s, st):
-        s.c26 = st.get('head') not in (None, 'now', 'c23', 'c24', 'c25', 'elfs'); s.c26f = s.c26 and st.get('head') != 'c26'; s.c30 = s.c26f and st.get('head') != 'c26f'; s.first = {}
+        s.c26 = st.get('head') not in (None, 'now', 'c23', 'c24', 'c25', 'elfs'); s.c26f = s.c26 and st.get('head') != 'c26'; s.c30 = s.c26f and st.get('head') != 'c26f'; s.c31 = s.c30 and st.get('head') != 'c30'; s.first = {}
         T = {k: int(v) for k, v in st['terms'].items()}; s.T = T; s.mark = int(st['px0']); s.t = int(st['lastCrank']); s.K = {1: 0, -1: 0}; s.oi = {1: 0, -1: 0}; s.raw = {1: 0, -1: 0}
         s.a = {}; s.pot = s.owed = s.fee = s.buf = s.prem = 0; s.due = 0; s.loss = 0; s.lossM = s.mark; s.lossT = None; s.minDt = int(st['minFundDt']); s.fadeMost = 216_000 if st.get('head') in (None, 'now', 'c23', 'c24') else 78_840_000;      # the book forgets a tenth a day; until c24 at most one day a look (ECO-1)
         s.shares = {}; s.total = 0; s.lim = {}; s.vault = 0; s.status = 0; s.wal = []; s.low = 1 << 62; s.big = 0; s.dir = 0
@@ -243,20 +245,37 @@ class Market:
         if not w: raise Red(f'no wish of {i} at {t}')
         src = s.now_price(t, w['t'])
         x = s.acc(i); held = s.pos(i); s.look1(t) if held else None; ours = s.pos(0) if x.n and s.acc(0).n and s.acc(0).side != x.side else 0; q = min(w['qty'], held)
-        if w['forced']: q = min(q, ours)
-        if not q: return False, 0, 0
         buys = x.side == -1; px = (max if buys else min)(s.mark, src); far_ = s.mark * (s.T['imBps'] - s.T['mmBps']) // B
+        if w['forced']: q = s.withOwn(x, min(held, ours), min(w['qty'], held) if s.c31 else 0, ours, abs(px - s.mark) <= far_, t)
+        if not q: return False, 0, 0
         if s.c26 and w['forced']: px = min(px, s.mark + far_) if buys else max(px, s.mark - far_)
         bad = px > w['worst'] if buys and w['worst'] else px < w['worst'] and not buys
         if bad or (abs(px - s.mark) > s.mark * (s.T['imBps'] - s.T['mmBps']) // B and ours < q): return False, px, q
         s.fill(i, buys, q, px, t); s.after(i, t, False); return True, px, q
+    def withOwn(s, x, part, own, ours, near, t):        # M20: the pool's part, or all that the owner asked for
+        if own <= part: return part
+        after = max(0, own - ours) if ours else s.posUp(0) + own; most = up(up(own * (s.mark + s.mark * (s.T['imBps'] - s.T['mmBps']) // B), U) * s.T['tradeFeeBps'], B)
+        if not near: s.note('ownFar', t); return part
+        if s.need(x.side, after, s.T['imBps']) + most > s.equity(): s.note('ownHeavy', t); return part
+        s.note('ownAll', t); return own
+    def wishes(s, e, t):                                # an own wish, M20
+        i, q, worst = e['who'], int(e['qty']), int(e['worst']); w = s.wish.get(i); ts = int(e['ts']) if 'ts' in e else None
+        if q <= 0: raise Red(f'{i} asked for nothing at {t}')
+        if w:
+            if not w['forced']: raise Red(f'{i} asked for a close at {t} while a wish of theirs is open')
+            if not s.c31 or q != ALL or worst or w['qty'] == ALL: raise Red(f'{i} asked for {q} at {t} although the pool closes the seat')
+            s.note('widened', t)
+        s.wish[i] = dict(t=t, qty=q, worst=worst, forced=bool(w), ts=ts)
     def force(s, e):                                   # M10
         i, t = e['who'], int(e['t']); s.look(t); eq = s.worth(); x = s.acc(i)
         if s.c26 and s.status: raise Red(f'winner {i} closed at {t} in a market that ends')
         if not (eq // 5 < s.loss or eq // 2 < up(s.posUp(0) * s.mark, U)): raise Red(f'winner {i} closed at {t} although the pool is well: loss {s.loss} of {eq}')
         if not (x.n and s.acc(0).n and x.side != s.acc(0).side): raise Red(f'forced close of {i}, who holds nothing against the pool')
         if i in s.wish and s.wish[i]['forced'] and t <= s.wish[i]['t'] + 150: raise Red('forced twice')
-        s.wish[i] = dict(t=t, qty=1 << 63, worst=0, forced=True)
+        w = s.wish.get(i); own = w['qty'] if s.c31 and w and not w['worst'] else 0      # until c30 it wrote over the owner's own wish
+        if w and not w['forced']: s.note('overOwn', t)
+        if own and t <= w['t'] + 150: w['forced'] = True; s.note('kept', t)
+        else: s.wish[i] = dict(t=t, qty=own, worst=0, forced=True); own and s.note('keptLate', t)
     def need(s, side, q, bps): return 0 if not q else max(up(up(q * s.mark, U) * bps, B) + ((q - 1) // 2_000_000 + 1 if s.raw[side] > s.oi[side] else 0), s.T['minMm'])
     def isUnder(s, i, src):                            # M11, M17: q, money left, debt, under?, under only since c30?
         x = s.acc(i); T = s.T; d = (s.K[x.side] - x.k) * x.n; lost = up(-d, U * B) if d < 0 else 0; won = up(d, U * B) if d > 0 else 0; net = max(0, lost - x.gain - won); left = max(0, x.cash - net); debt = max(0, net - x.cash)
@@ -265,7 +284,10 @@ class Market:
         return left, debt, old or floor, floor and not old
     def note(s, k, t): s.add(k); s.first.setdefault(k, t)
     def underNo(s, e):                                 # op 22 closed nobody: then nobody whom it was sent for is under, or the pool cannot take the contracts
-        t = int(e['t']); src = s.now_price(t)
+        t = int(e['t']); old = not s.raw_ or t - s.pub > 60
+        if old != (e['code'] == 1052): raise Red(f'op 22 at {t} answered {e["code"]}, the price is of {s.pub}')      # no close on a price older than 60 slots
+        if old: s.add('underOld'); return
+        src = s.now_price(t)
         for i in e['seats']:
             x = s.acc(i); q = s.pos(i)
             if s.status or not q: continue
@@ -317,6 +339,7 @@ class Market:
         if a <= 0: raise Red(f'{i} took nothing at {t}')
         if a > x.cash: raise Red(f'{i} took {a} of {x.cash} at {t}')
         if x.n and not s.status: s.young(t)
+        if x.n and not s.pos(i) and x.cash - a < s.T['minMm']: raise Red(f'{i} took {a} of {x.cash} at {t}: cash below zero, units without a contract keep the least margin')
         if x.n and x.cash - a < s.need(x.side, s.posUp(i), s.T['imBps']): raise Red(f'{i} took {a} of {x.cash} at {t}, the margin is {s.need(x.side, s.posUp(i), s.T["imBps"])}')
         if i and x.n and s.c26f and x.cash - a < s.need(x.side, s.posUp(i), max(up(B * 100, s.ceil), s.T['imBps'])): raise Red(f'{i} took {a} of {x.cash} at {t}, what stays does not carry the position at {s.ceil / 100}x')
         if i == 0 and not s.status and any(x.n for j, x in s.a.items() if j): raise Red(f'the creator took {a} at {t} while traders hold positions')
@@ -361,8 +384,12 @@ def run(path):
                 try: z.settle(e['who']); z.settle(0); r = z.order(e); bad.append(f'order of {e["who"]} at {t} was refused ({e["code"]}) although it is allowed: {r}')
                 except Red as x: s.add('refusedOrders'); code_ok(x, e['code']) or bad.append(f'order of {e["who"]} at {t} was refused with {e["code"]}, the model says: {x}'); why = ' '.join(w for w in str(x).split() if not any(c.isdigit() for c in w))[:60]; s.why[(e['code'], why)] = s.why.get((e['code'], why), 0) + 1
             elif k == 'wish':
-                if e['who'] in s.wish or I(e['qty']) <= 0: raise Red(f'{e["who"]} asked for a close at {t} while one is open, or for nothing')
-                s.wish[e['who']] = dict(t=t, qty=I(e['qty']), worst=I(e['worst']), forced=False, ts=I(e['ts']) if 'ts' in e else None)
+                s.wishes(e, t)
+            elif k == 'wishno':                        # refused: the model must refuse it too
+                was, st_ = dict(s.wish), (dict(s.stat), dict(s.first)); seen += 1
+                try: s.wishes(e, t); bad.append(f'a wish of {e["who"]} at {t} was refused ({e["code"]}) although it is allowed')
+                except Red as x: code_ok(x, e['code']) or bad.append(f'a wish of {e["who"]} at {t} was refused with {e["code"]}, the model says: {x}')
+                s.wish = was; s.stat, s.first = st_; s.add('refusedWishes')
             elif k == 'drop':
                 w = s.wish.get(e['who'])
                 if not w: raise Red(f'{e["who"]} called off a close at {t}, but none is open')
@@ -426,7 +453,7 @@ def run(path):
         if len(bad) > 40: break
     if rows[-1]['k'] != 'end': bad.append('the journal has no end')
     s.seen, s.money, s.st, s.days = seen, money, st, (last - T0) / 216_000; return s, bad
-PREM = 1 << 62
+PREM = 1 << 62; ALL = (1 << 64) - 1
 if __name__ == '__main__':
     fail = 0
     for p in sys.argv[1:]:
