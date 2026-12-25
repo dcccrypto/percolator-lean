@@ -15,7 +15,7 @@ import * as ord from "../client/orders.js";
 
 export type Tick = { at: number; px: bigint };
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
-export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice";
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | "stop";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
@@ -102,8 +102,8 @@ export const KEEP_MS = 30_000, /** 10 slots of 0.4 s and a bit */ LIVE_MS = 6_00
 /** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
  *  spare). Forward only. */
 export class Slots {
-  slot = 0n; private at = 0;
-  hear(s: bigint, now: number) { if (s <= this.slot) return false; if (this.slot && s - this.slot > 50n + BigInt(Math.floor(Math.max(0, now - this.at) / 100))) return false; this.slot = s; this.at = now; return true; }
+  slot = 0n; private at = 0; constructor(private fastest = 100) {}
+  hear(s: bigint, now: number) { if (s <= this.slot) return false; if (this.slot && s - this.slot > 50n + BigInt(Math.floor(Math.max(0, now - this.at) / this.fastest))) return false; this.slot = s; this.at = now; return true; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. Three in a day, and the
@@ -138,6 +138,8 @@ export function terms(o: ord.Order, mine: Words, other: Words, slot: bigint): Wo
 export const SERVER_GAP = 50n;
 /** `pos`: contracts that the seat holds now (long > 0) */
 export const idle = (o: ord.Order, pos: bigint): No | undefined => (o.reduceOnly && (pos === 0n || pos > 0n === o.buys) ? new No("flat", "there is no position that this order would close") : undefined);
+/** does it leave the seat with contracts that it does not hold now? A close or a part of one never does, whatever flag it has */
+export const opens = (o: ord.Order, pos: bigint) => !o.reduceOnly && (pos === 0n || pos > 0n === o.buys || o.qty > (pos < 0n ? -pos : pos));
 /** A fill that the chain would refuse for certain is not signed: then the order's number is free at once. `pos`: contracts that the seat holds now (long > 0).
  *  `band`: how far the prices may be apart. */
 export function check(o: ord.Order, mark: bigint, prices: bigint[], pos: bigint, band = SERVER_GAP): No | undefined {
