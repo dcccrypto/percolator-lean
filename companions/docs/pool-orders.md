@@ -71,7 +71,7 @@ refuse it (`forced_part`).
 
 **A new pool of a user's market stands in a closed dex** (pools from before stay where they are, in an open one). In Core a dex can be made closed, once and for good. There Core opens a portfolio only if the dex's own key signs, and that key is an address of this program,
 which signs only to make the dex (op 26), for a pool (op 0) and for a seat (op 11). So nobody but pools and seats holds a position there, and a wallet can neither trade in Core nor take a position over. Clearing, refreshing, closing a
-broke position and the wind-down of a market without a price work as in any dex, by anybody. Everything else needs this program: a healthy position is closed, and money leaves a seat, only through it. Op 0 refuses a pool of a user's market in an open dex. The reason: in an open dex two wallets can trade past the pool, and when one of them
+broke position and the wind-down of a market without a price work as in any dex, by anybody. While the market runs, only this program closes a healthy position directly (Core's Op 12 on a broke one can take contracts from it), and money leaves a seat only through this program. Op 0 refuses a pool of a user's market in an open dex. The reason: in an open dex two wallets can trade past the pool, and when one of them
 goes broke Core cuts the other side. The pool then stands against the wallet that is left and not against a seat, and no op here reaches a wallet: it lost 95 to 98 % in our tests.
 
 **What the pool owes at most, whoever holds what.** In a closed dex all that it can owe sits in seats, since nobody else has a portfolio there. So once the pool has lost a fifth of what it has left, or holds more than half of its money, every position against it is closed at the next price:
@@ -106,7 +106,7 @@ leaves with one side at the top and lets the price turn: 17.3 % with a keeper on
 15 tokens with a crowd that always follows the last hour, a pool at full size was gone on 7 of 15 tokens, with only the size rule on 3, with the stop on none (worst fall 23 %). The price: on such
 tokens openings were mostly closed 22 % of the time.
 Not covered: an attack that goes on for days takes a tenth a day until somebody sets the feed's cap to 0; pools on public feeds have no book, so the registrar must take only coins there that are too large to be moved.
-**Funding does not enter the book.** Who just holds the larger side pays it, to the pool. But it can be turned: with a position of 8,000 against a pool of 50,000, eight small trades back and forth on the other side
+**Funding does not enter the book.** Who just holds the larger side pays it, to the pool. But it can be turned: with a position of 8,000 against a pool of 50,000, eight round trips of 4,000 on the other side
 ($352 in spread and fees) made the pool pay the seat from then on, with the price standing still: $12 a day at the limit of the app's markets (5 per 10,000 in 8 hours), $91 a day at the highest limit that the relay takes for
 a user's market (100). `orders-funding.ts`. The most that a limit allows, on the value of the pool's own position, is 0.15 % a day at 5 and 3 % at 100: with a fifth of its money in a position 0.03 % or 0.6 % of the pool a day,
 with a half 0.075 % or 1.5 %. The creator of the market chooses the limit, and it is the creator's own pool.
@@ -128,13 +128,13 @@ refused (1050); the way out is the wind-down, which anybody may start after 4,50
 **In an open dex somebody who trades in Core directly can drain the market's loss buffer.** Two wallets of one person take opposite sides; when the loser is broke, the buffer pays the last step of the price to the
 winner: $1.81 to $10.24 for positions of $2,000 to $8,000 after a fall of 20 %. With a second market of their own (Toly's percolator-lean#457) a small move is enough each time, about 0.7 % of the
 position. When the buffer is empty the market ends with the next broke position and all are settled at its last price. Seats and the pool's own money are not taken by this: a seat holds one market only
-and this program alone signs for it. In a closed dex there are no such wallets. Two seats of one person do not do it either while somebody sends op 22 at every step: a seat of
+and this program alone signs for it. In a closed dex there are no such wallets. Two seats of one person do not do it either while somebody sends op 22 at every step and the pool has the money to take the seat over: such a seat of
 a user's market is closed below the maintenance margin whatever the source says. Before that rule a price lifted just before every op 22 kept the thin seat open until it was broke, and the buffer paid $35 for a position of $8,000
 (`orders.ts`, "bounce"). On a public feed the source still saves a seat at any margin: whoever could lift such a price could keep a seat open until it is broke.
 
-**When the last position on one side went broke in Core, units are left on the other that are worth no contract**, and Core takes no new trade, long or short (`ArithmeticOverflow`), until they are gone. Units of the pool go with the next
-order by themselves. Units of a seat go with Core Op 13 and then op 6, which anybody may send; the keeper does. Until then nobody can open, and the owner of the pool cannot take money out (1036). Closing works all the time
-(`orders.ts`, "bounce").
+**When the last position on one side went broke in Core, units are left on the other that are worth no contract**, and Core takes no new trade, long or short (`ArithmeticOverflow`), until they are gone. If only the pool holds them, the next
+order clears them. Units of a seat go with Core Op 13 and then op 6, which anybody may send; the keeper does. Until then nobody can open, and the owner of the pool cannot take money out (1036;
+`orders.ts`, "bounce").
 
 ## A seat whose margin is too small
 Core leaves a position under its maintenance margin to somebody who takes it over with their own money, one at a time. A seat does not need anybody: the other side is the pool, and this program

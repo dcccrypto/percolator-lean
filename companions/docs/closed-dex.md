@@ -23,7 +23,7 @@ That the controller uses the key for nothing else is read from its code, not pro
 | 3 | A seat gets thin and Op 22 comes late, prices all the time | nothing at up to 196 slots late (about 80 seconds); at 210 slots the loss buffer paid $8.95 for a position of $2,000 | `closed-late.ts` |
 | 4 | Two seats, the price falls, nobody sends Op 22, but somebody closes the broke seat in Core at once (Op 12) | the buffer paid $1.38 for a position of $500. With a keeper that comes at every 8th price: nothing | `closed-rings.ts`, 1 to 3 |
 | 4b | **The same, but nobody closes the broke seat until the price is far down** | **the buffer pays the shortfall, as far as it reaches, and one person can win it.** Two seats with $2,421 in them got $3,836 after a fall of 95 %; the buffer of $5,000 paid $1,416 | `closed-silent.ts` |
-| 5 | Case 4 in a market where nobody else holds more than dust | **the market ends**, for $94 put in and $93 got back. The money is paid out, but the market is gone. With a keeper it goes on; without one also if others hold about $10 each | `closed-rings.ts`, 4 to 4e |
+| 5 | Case 4 where a speck of a third position is all that is left beside the broke seat | **the market ends**, for $94 put in and $93 got back. The money is paid out, but the market is gone. With a keeper it goes on; without one also if others hold about $10 each | `closed-rings.ts`, 4 to 4e |
 
 Whoever can push a token's price can do 1, 2, 2a and 2b again in the next run-up. `docs/pool-orders.md` says from what size a push pays and how fast a pool opens again; its worst day so far cost a pool 21 %. In our random attack runs with a keeper up to 27 slots late the worst was 18.5 % (`orders-attack.ts`).
 
@@ -42,7 +42,7 @@ for the pools of such a market we claim no limit. Our app shows only markets of 
 
 **6. If RiskController stops.**
 - **And the price servers stop as well:** after 4,500 slots without a price strangers can wind the market down, close every position and have every gain paid, in a calm market and after a fall of 65 % (`closed-stopped.ts`).
-- **While somebody still posts prices, nobody can start the wind-down (Op 14: 105), and a healthy position cannot be closed**, unless a broke one ends the market first (`closed-posted.ts`). So whoever runs the price servers has to stop them then.
+- **While somebody still posts prices, nobody can start the wind-down (Op 14: 105), and nobody can close a healthy position directly** (`closed-posted.ts`). Op 12 on a broke one can still take contracts from it, or end the market. So whoever runs the price servers has to stop them then.
 - In both cases the money lies in the portfolios of the seats and of the pool, and **leaves them only when RiskController runs again**: they belong to addresses of that program. Whoever holds the key that upgrades it can therefore lock this money, or take it.
 
 **7. Markets on a public price feed (BTC, ETH, SOL) do not belong in a closed dex yet** (`closed-feed.ts`). The programs do not refuse them; we do not make any. On such a feed Op 22 leaves a thin seat alone if the pool does not hold the other
