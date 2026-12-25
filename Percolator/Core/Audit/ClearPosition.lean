@@ -5,8 +5,9 @@ import Percolator.Core.Program
 /-!
 # ClearDeadLeg (Op 13)
 
-It closes one position without a counterparty: one that is worth no contract any more, or any position in a market that
-winds down. Anybody may call it for anybody. Accounts: market, portfolio, both writable, and no others. Data: `[13]`.
+It closes one position without a counterparty: one that is worth no contract any more, one that is **under the floor**, or
+any position in a market that winds down. Anybody may call it for anybody. Accounts: market, portfolio, both writable, and
+no others. Data: `[13]`.
 -/
 namespace Percolator.Core.Audit.ClearPosition
 open LeanSVM LeanSVM.Verify Percolator Percolator.Core Percolator.Core.Audit.Positions
@@ -25,16 +26,35 @@ def dex : Pubkey := r.h.dex
 def Happened : Prop := r.ok ∧ Sane r.c r.pid r.dex
 end Call
 
-/-- 1. Which position can be closed: mine in this market, if it is worth no contract at all, or if the market winds
-    down. What the price did must be booked already. Otherwise refresh first, in the same transaction. If I am broke,
-    only mode 0 of Liquidate closes the position. My other positions do not matter.
-    WARNING: a stranger may choose the moment at which my position ends. That costs me nothing in this market: its price
-    does not move any more, or my position is worth no contract. But the money locked here becomes free, and free money
-    pays my losses in other markets. While it was locked here, it did not. -/
-def OnlyDeadOrWindingDown (r : Call) (l : Rec.Leg) : Prop :=
+/-- **Under the floor**: my free money, the money locked for the position and its own unpaid gain together are less than
+    three fifths of the margin that it needs now. Unpaid gains in other markets do not count, booked or not. -/
+def UnderFloor (r : Call) (l : Rec.Leg) : Prop :=
+  r.h.capital.toNat + l.lockedMm.toNat + l.posPnl.toNat < mm l r.m * 3 / 5
+
+/-- After the closing neither side is cut too far: Op 12 would end the market then, this call is refused. The last
+    position of a side can be closed. The other side has no contract left then, and the market takes no new position
+    until everybody there is refreshed and cleared. -/
+def BothSidesLive (r : Call) (l : Rec.Leg) : Prop :=
+  let other := if l.side = SIDE_LONG then r.m.rawBasisShort else r.m.rawBasisLong
+  ¬ CutTooFar ((sideContracts l r.m).toNat - contracts l r.m) ((sideUnits l r.m).toNat - l.rawBasis.toNat) other.toNat
+
+/-- 1. Which position can be closed: mine in this market, if it is worth no contract at all, if it is under the floor
+    at a young price, or if the market winds down. What the price did must be booked already. Otherwise refresh first,
+    in the same transaction. If a loss of mine is more than I can pay, the refresh is refused. Then Op 12 closes the
+    broke position, at a young price only, and this call closes only one that is settled already. My other positions
+    do not matter.
+    WARNING: a stranger may choose the moment at which my position ends. If the market winds down or my position is worth
+    no contract, that costs me nothing in this market. If I am under the floor, I am out at the last price, without a
+    fee, and do not take part in a recovery. Free money that reaches three fifths of the margin prevents it.
+    WARNING: the money locked here becomes free, and free money pays my losses in other markets. While it was locked
+    here, it did not.
+    WARNING: under the floor it is refused if a side would be cut too far. Then nothing here stops the position from
+    running on until the buffer pays. -/
+def MayBeClosed (r : Call) (l : Rec.Leg) : Prop :=
   r.ix.size = 1 ∧ MarketOf r.c r.pid r.dex r.mkt.key ∧
   l ∈ positions r.c r.pfl.key ∧ l.market = r.mkt.key ∧ l.side ≠ SIDE_FLAT ∧ l.entryK = index r.m l.side ∧
-  (r.m.status = STATUS_WINDDOWN ∨ (r.m.status = STATUS_ACTIVE ∧ contracts l r.m = 0))
+  (r.m.status = STATUS_WINDDOWN ∨ (r.m.status = STATUS_ACTIVE ∧
+    (contracts l r.m = 0 ∨ (UnderFloor r l ∧ Young r.c r.m ∧ BothSidesLive r l))))
 
 /-- 2. What I have afterwards: the money locked for the position is free. A gain that was not paid yet stays booked for
     me. Without one, nothing is left of the position, and its place is free. My other positions stay as they are.
@@ -46,28 +66,30 @@ def MyMoneyIsFree (r : Call) (l : Rec.Leg) : Prop :=
   ∀ x, x ∈ positions r.after r.pfl.key ↔
     (x ∈ positions r.c r.pfl.key ∧ x.marketId ≠ l.marketId) ∨ (x = flat ∧ 0 < l.posPnl)
 
-/-- 3. What the others in the market notice: my side has fewer units, by mine. In an active market it keeps all its
-    contracts, so the units of the others there become worth slightly more. In a market that winds down it has
-    fewer, by those that I held. The other side, all money, the price, the rules and the status stay. -/
+/-- 3. What the others in the market notice: my side has fewer units, by mine, and fewer contracts, by those that I held.
+    In an active market the other side keeps its units and gives up as many contracts. In a market that winds down it
+    keeps those too. All money, the buffer, the price, the rules and the status stay: nobody pays for the closing, and
+    it never ends a market. -/
 def OthersKeepTheirs (r : Call) (l : Rec.Leg) : Prop :=
   let m := r.m
   let m' := r.m'
   let long := l.side = SIDE_LONG
-  let gone := if m.status = STATUS_WINDDOWN then contracts l m else 0
+  let gone := contracts l m
+  let given := if m.status = STATUS_WINDDOWN then 0 else gone
   m' = { m with oiLong := m'.oiLong, oiShort := m'.oiShort, rawBasisLong := m'.rawBasisLong,
                 rawBasisShort := m'.rawBasisShort, activeLegs := m'.activeLegs } ∧
   m'.activeLegs.toNat + 1 = m.activeLegs.toNat ∧
   (if long then m'.oiLong.toNat + gone = m.oiLong.toNat ∧
       m'.rawBasisLong.toNat + l.rawBasis.toNat = m.rawBasisLong.toNat ∧
-      m'.oiShort = m.oiShort ∧ m'.rawBasisShort = m.rawBasisShort
+      m'.oiShort.toNat + given = m.oiShort.toNat ∧ m'.rawBasisShort = m.rawBasisShort
     else m'.oiShort.toNat + gone = m.oiShort.toNat ∧ m'.rawBasisShort.toNat + l.rawBasis.toNat = m.rawBasisShort.toNat ∧
-      m'.oiLong = m.oiLong ∧ m'.rawBasisLong = m.rawBasisLong)
+      m'.oiLong.toNat + given = m.oiLong.toNat ∧ m'.rawBasisLong = m.rawBasisLong)
 
 /-- **What a call that succeeded did**: sentences 1 to 3 about one position. 4. The money that the DEX owes stays in its
     vault. The two accounts are still a market and a portfolio of this DEX, only their data changes, no other account
     changes, and what these sentences assume is true again. -/
 def ClosesOnePosition : Prop := ∀ r : Call, r.Happened →
-  (∃ l, OnlyDeadOrWindingDown r l ∧ MyMoneyIsFree r l ∧ OthersKeepTheirs r l) ∧
+  (∃ l, MayBeClosed r l ∧ MyMoneyIsFree r l ∧ OthersKeepTheirs r l) ∧
   (∀ dex vault, vault ∉ [r.mkt.key, r.pfl.key] → MoneyBooked r.pid dex vault [r.mkt.key, r.pfl.key] r.c r.after) ∧
   MarketOf r.after r.pid r.dex r.mkt.key ∧ PortfolioOf r.after r.pid r.dex r.pfl.key ∧
   r.mkt.OnlyDataChanges ∧ r.pfl.OnlyDataChanges ∧ r.OnlyChanges [r.mkt.key, r.pfl.key] ∧ Sane r.after r.pid r.dex
@@ -85,12 +107,14 @@ def OnlyIf : Prop := (∀ r : Call, r.ok → r.Distinct ∧ r.mkt.writable ∧ r
 def ItWorks : Prop := ∀ (r : Call) (l : Rec.Leg) (vault : Pubkey),
   r.metas.length = 2 → r.mkt.writable → r.pfl.writable →
   Sane r.c r.pid r.dex → VaultCovers r.c r.pid r.dex vault → PortfolioOf r.c r.pid r.dex r.pfl.key →
-  OnlyDeadOrWindingDown r l → r.ok
+  MayBeClosed r l → r.ok
 
-/-- 7. Examples that must exist: a dead position in an active market; the winding-down market with a gain that stays,
+/-- 7. Examples that must exist: a dead position in an active market; one under the floor; the winding-down market with a
+    gain that stays,
     and without one. -/
 def Examples : Prop :=
-  (∃ r : Call, r.Happened ∧ r.sg = [] ∧ r.m.status = STATUS_ACTIVE) ∧
+  (∃ r : Call, r.Happened ∧ r.sg = [] ∧ r.m.status = STATUS_ACTIVE ∧ r.m'.oiLong = r.m.oiLong) ∧
+  (∃ r : Call, r.Happened ∧ r.sg = [] ∧ r.m.status = STATUS_ACTIVE ∧ r.m'.oiLong < r.m.oiLong) ∧
   (∃ r : Call, r.Happened ∧ r.sg = [] ∧ r.m.status = STATUS_WINDDOWN ∧ positions r.after r.pfl.key ≠ []) ∧
   (∃ r : Call, r.Happened ∧ r.sg = [] ∧ r.m.status = STATUS_WINDDOWN ∧ positions r.after r.pfl.key = [])
 

@@ -35,29 +35,29 @@ byte is refused. For each row read the promises, then the code.
 |---|---|---|
 | 0 set up a DEX and its vault | [InitDex](Percolator/Core/Audit/InitDex.lean) 113 | [InitDex](Percolator/Core/Impl/InitDex.lean) 95 |
 | 2 create a market | [CreateMarket](Percolator/Core/Audit/CreateMarket.lean) 165 | [CreateMarket](Percolator/Core/Impl/CreateMarket.lean) 110 |
-| 4 give a market its price | [Cranks](Percolator/Core/Audit/Cranks.lean) 157 | [NewPrice](Percolator/Core/Impl/NewPrice.lean) 119 |
-| 5 open a portfolio | [Cranks](Percolator/Core/Audit/Cranks.lean) 157 | [NewPortfolio](Percolator/Core/Impl/NewPortfolio.lean) 54 |
+| 4 give a market its price | [Cranks](Percolator/Core/Audit/Cranks.lean) 158 | [NewPrice](Percolator/Core/Impl/NewPrice.lean) 123 |
+| 5 open a portfolio | [Cranks](Percolator/Core/Audit/Cranks.lean) 158 | [NewPortfolio](Percolator/Core/Impl/NewPortfolio.lean) 54 |
 | 6, 8, 24 pay in: collateral, insurance, buffer | [PayIn](Percolator/Core/Audit/PayIn.lean) 145 | [Deposit](Percolator/Core/Impl/Deposit.lean) 99 |
 | 7 withdraw collateral | [WithdrawCollateral](Percolator/Core/Audit/WithdrawCollateral.lean) 149 | [WithdrawCollateral](Percolator/Core/Impl/WithdrawCollateral.lean) 70 |
 | 9, 25 take out insurance or buffer | [PotPayout](Percolator/Core/Audit/PotPayout.lean) 128 | [PotPayout](Percolator/Core/Impl/PotPayout.lean) 91 |
 | 10, 12 refresh a portfolio, close broke positions | [Portfolio](Percolator/Core/Audit/Portfolio.lean) 287 | [PortfolioWalk](Percolator/Core/Impl/PortfolioWalk.lean) 181, [PortfolioProgram](Percolator/Core/Impl/PortfolioProgram.lean) 12 |
-| 11, 23 trade: two signers, or a matcher | [TradeOp11](Percolator/Core/Audit/TradeOp11.lean) 111, [TradeOp23](Percolator/Core/Audit/TradeOp23.lean) 200 | [Trade](Percolator/Core/Impl/Trade.lean) 138, [TradeWithMatcher](Percolator/Core/Impl/TradeWithMatcher.lean) 217 |
-| 15 take a position over | [Takeover](Percolator/Core/Audit/Takeover.lean) 226 | [TakeoverProgram](Percolator/Core/Impl/TakeoverProgram.lean) 218 |
-| 13 clear a dead position | [ClearPosition](Percolator/Core/Audit/ClearPosition.lean) 97 | [ClearPosition](Percolator/Core/Impl/ClearPosition.lean) 122 |
-| 14 start a market's wind-down | [Cranks](Percolator/Core/Audit/Cranks.lean) 157 | [StartWindDown](Percolator/Core/Impl/StartWindDown.lean) 40 |
+| 11, 23 trade: two signers, or a matcher | [TradeOp11](Percolator/Core/Audit/TradeOp11.lean) 113, [TradeOp23](Percolator/Core/Audit/TradeOp23.lean) 202 | [Trade](Percolator/Core/Impl/Trade.lean) 138, [TradeWithMatcher](Percolator/Core/Impl/TradeWithMatcher.lean) 217 |
+| 15 take a position over | [Takeover](Percolator/Core/Audit/Takeover.lean) 227 | [TakeoverProgram](Percolator/Core/Impl/TakeoverProgram.lean) 218 |
+| 13 clear a position that is dead, under its floor, or in a winding-down market | [ClearPosition](Percolator/Core/Audit/ClearPosition.lean) 121 | [ClearPosition](Percolator/Core/Impl/ClearPosition.lean) 143 |
+| 14 start a market's wind-down | [Cranks](Percolator/Core/Audit/Cranks.lean) 158 | [StartWindDown](Percolator/Core/Impl/StartWindDown.lean) 40 |
 | 16, 17 resolve a market, claim from it | [Resolve](Percolator/Core/Audit/Resolve.lean) 132 | [Resolve](Percolator/Core/Impl/Resolve.lean) 53, [Claim](Percolator/Core/Impl/Claim.lean) 72 |
 | 19 close a portfolio | [OwnerOps](Percolator/Core/Audit/OwnerOps.lean) 79 | [ClosePortfolio](Percolator/Core/Impl/ClosePortfolio.lean) 52 |
 | 21 claim a reward | [ClaimReward](Percolator/Core/Audit/ClaimReward.lean) 113 | [ClaimReward](Percolator/Core/Impl/ClaimReward.lean) 60 |
 | 22 name a matcher | [OwnerOps](Percolator/Core/Audit/OwnerOps.lean) 79 | [SetMatcher](Percolator/Core/Impl/SetMatcher.lean) 34 |
 | 26 close a market | [OwnerOps](Percolator/Core/Audit/OwnerOps.lean) 79 | [CloseMarket](Percolator/Core/Impl/CloseMarket.lean) 45 |
 
-The three pages of part 1: [Exit](Percolator/Core/Audit/Exit.lean) 116, [Headline](Percolator/Core/Audit/Headline.lean) 287, [Never](Percolator/Core/Audit/Never.lean) 178.
+The three pages of part 1: [Exit](Percolator/Core/Audit/Exit.lean) 110, [Headline](Percolator/Core/Audit/Headline.lean) 346, [Never](Percolator/Core/Audit/Never.lean) 177.
 
-Shared code: [HandOn](Percolator/Core/Impl/HandOn.lean) 39, [Keys](Percolator/Core/Impl/Keys.lean) 33, [Portfolio](Percolator/Core/Impl/Portfolio.lean) 144, [Position](Percolator/Core/Impl/Position.lean) 151, [Settle](Percolator/Core/Impl/Settle.lean) 140, [Takeover](Percolator/Core/Impl/Takeover.lean) 113, [TakeoverProgramPointers](Percolator/Core/Impl/TakeoverProgramPointers.lean) 147, [TradeBook](Percolator/Core/Impl/TradeBook.lean) 40, [TradeFill](Percolator/Core/Impl/TradeFill.lean) 166, [TradeMoney](Percolator/Core/Impl/TradeMoney.lean) 56, [TradeRecords](Percolator/Core/Impl/TradeRecords.lean) 266, [TradeSides](Percolator/Core/Impl/TradeSides.lean) 25, [TradeStep](Percolator/Core/Impl/TradeStep.lean) 30, [TradeWithMatcherPointers](Percolator/Core/Impl/TradeWithMatcherPointers.lean) 324, [ZeroWrites](Percolator/Core/Impl/ZeroWrites.lean) 54, [Program](Percolator/Core/Program.lean) 61, [Layout](Percolator/Layout.lean) 120, [MatcherRequest](Percolator/MatcherRequest.lean) 254, [Records](Percolator/Records.lean) 99.
+Shared code: [HandOn](Percolator/Core/Impl/HandOn.lean) 39, [Keys](Percolator/Core/Impl/Keys.lean) 33, [Portfolio](Percolator/Core/Impl/Portfolio.lean) 144, [Position](Percolator/Core/Impl/Position.lean) 151, [Settle](Percolator/Core/Impl/Settle.lean) 138, [Takeover](Percolator/Core/Impl/Takeover.lean) 113, [TakeoverProgramPointers](Percolator/Core/Impl/TakeoverProgramPointers.lean) 147, [TradeBook](Percolator/Core/Impl/TradeBook.lean) 40, [TradeFill](Percolator/Core/Impl/TradeFill.lean) 166, [TradeMoney](Percolator/Core/Impl/TradeMoney.lean) 56, [TradeRecords](Percolator/Core/Impl/TradeRecords.lean) 266, [TradeSides](Percolator/Core/Impl/TradeSides.lean) 25, [TradeStep](Percolator/Core/Impl/TradeStep.lean) 30, [TradeWithMatcherPointers](Percolator/Core/Impl/TradeWithMatcherPointers.lean) 324, [ZeroWrites](Percolator/Core/Impl/ZeroWrites.lean) 54, [Program](Percolator/Core/Program.lean) 61, [Layout](Percolator/Layout.lean) 120, [MatcherRequest](Percolator/MatcherRequest.lean) 254, [Records](Percolator/Records.lean) 99.
 
-Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 108, [ExactCounts](Percolator/Core/Audit/ExactCounts.lean) 31, [Payment](Percolator/Core/Audit/Payment.lean) 48, [Plain](Percolator/Core/Audit/Plain.lean) 51, [Positions](Percolator/Core/Audit/Positions.lean) 142, [TakeoverWords](Percolator/Core/Audit/TakeoverWords.lean) 67, [Trade](Percolator/Core/Audit/Trade.lean) 256, [TradeWords](Percolator/Core/Audit/TradeWords.lean) 181.
+Shared words of the promises: [Accounts](Percolator/Core/Audit/Accounts.lean) 108, [ExactCounts](Percolator/Core/Audit/ExactCounts.lean) 31, [Payment](Percolator/Core/Audit/Payment.lean) 48, [Plain](Percolator/Core/Audit/Plain.lean) 51, [Positions](Percolator/Core/Audit/Positions.lean) 142, [TakeoverWords](Percolator/Core/Audit/TakeoverWords.lean) 67, [Trade](Percolator/Core/Audit/Trade.lean) 258, [TradeWords](Percolator/Core/Audit/TradeWords.lean) 173.
 
-**In all: promises 3,567 lines, code 4,144 lines, each file counted once.**
+**In all: promises 3,643 lines, code 4,167 lines, each file counted once.**
 <!-- end guide -->
 
 ## 4. What is assumed about Solana
@@ -138,7 +138,9 @@ python3 -B scripts/check_certified_artifacts.py --check-build-dir build
 * [older markets are paid from your free money first, and a hedge can lose one side while your worth is positive](Percolator/Core/Audit/Portfolio.lean) (`ClosesExactlyTheBroke`)
 * [a gain elsewhere protects a position only down to three fifths of its own margin](Percolator/Core/Audit/Takeover.lean) (`CanBeTaken`)
 * [how old a "young" price can be](Percolator/Core/Audit/Portfolio.lean) (`ClosedAtAYoungPrice`)
-* [a stranger may choose when a dead position ends](Percolator/Core/Audit/ClearPosition.lean) (`OnlyDeadOrWindingDown`)
+* [a stranger may choose when a position ends that is dead, under its floor, or in a market that winds down; its lock can then pay losses elsewhere](Percolator/Core/Audit/ClearPosition.lean) (`MayBeClosed`)
+* [a position under its floor cannot be closed where that cuts a side too far; one person can make the buffer pay there](docs/closing-under-the-floor.md)
+* [a position of somebody who is broke in a second market with an old price can run on until the buffer pays](docs/closing-under-the-floor.md)
 * [an unpaid gain counts nothing when a position is opened, also if the market could pay it](Percolator/Core/Audit/TradeWords.lean) (`credit`)
 * [a second market with an old price can hold up your exit](Percolator/Core/Audit/Exit.lean) (`OthersAreYoung`)
 * [what is left of cross margin](Percolator/Core/Audit/Headline.lean) ("WHAT IS LEFT" at the top)

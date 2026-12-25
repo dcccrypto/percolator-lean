@@ -222,7 +222,7 @@ theorem clear_records {n : Proofs.ClearPosition.Numbers} (f : Proofs.ClearPositi
   rw [m, h] at c
   rw [m, ite_eq_left (show annLast.side = SIDE_LONG from rfl)] at newM
   rw [h] at newH
-  obtain ⟨-, contracts, units, open_, free, locked, mm, im⟩ := c
+  obtain ⟨contracts, units, open_, free, locked, mm, im, others⟩ := c
   have value {x : UInt64} {n : Nat} (y : UInt64) (is : x.toNat = n) (eq : n = y.toNat) : x = y :=
     UInt64.toNat_inj.mp (is.trans eq)
   have contracts : n.contracts = 0 := value _ (Nat.eq_sub_of_add_eq contracts) (by decide +kernel)
@@ -232,7 +232,9 @@ theorem clear_records {n : Proofs.ClearPosition.Numbers} (f : Proofs.ClearPositi
   have locked : n.locked = 0 := value _ (Nat.eq_sub_of_add_eq locked) (by decide +kernel)
   have mm : n.mm = 0 := value _ (Nat.eq_sub_of_add_eq mm) (by decide +kernel)
   have im : n.im = 0 := value _ (Nat.eq_sub_of_add_eq im) (by decide +kernel)
-  rw [contracts, units, open_] at newM
+  have others : n.others = (Rec.Market.readBytes broken.market.data).oiShort :=
+    value _ (Nat.eq_sub_of_add_eq others) (by decide +kernel)
+  rw [contracts, units, open_, others] at newM
   rw [free, locked, mm, im] at newH
   exact ⟨newM.trans cleared_market_is, newH.trans cleared_ann_is⟩
 

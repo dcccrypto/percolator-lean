@@ -432,13 +432,6 @@ theorem limits_after (f : Facts r i l n') (q : Pubkey) (hq : MarketOf r.after r.
         change _ + l.rawBasis.toNat * (sideContracts l r.m).toNat / (sideUnits l r.m).toNat = _ at h1
         have := side_after whole (show l.rawBasis.toNat ≤ (sideUnits l r.m).toNat by omega)
         omega
-    have active (s : r.m.status = STATUS_ACTIVE) : n'.contracts = sideContracts l r.m := by
-      have none_ := cl.allowed.resolve_left fun w => by
-        have : r.m.status = STATUS_WINDDOWN := beq_iff_eq.mp w
-        rw [s] at this
-        exact absurd this (by decide)
-      rw [none_, Nat.add_zero] at h1
-      exact UInt64.toNat_inj.mp h1
     have smaller : n'.contracts ≤ sideContracts l r.m := by
       rw [UInt64.le_iff_toNat_le]
       exact h1 ▸ Nat.le_add_right _ _
@@ -454,22 +447,67 @@ theorem limits_after (f : Facts r i l n') (q : Pubkey) (hq : MarketOf r.after r.
     have m := market_eq f
     unfold Limits
     rw [show marketAt r.after r.mkt.key = r.m' from rfl, m]
+    -- in an active market both sides give up the same contracts, and neither is cut too far
+    have both (s : r.m.status = STATUS_ACTIVE) : n'.contracts = n'.others ∧
+        ShareKept n'.contracts.toNat n'.units.toNat ∧
+        ShareKept n'.others.toNat (if l.side = SIDE_LONG then r.m.rawBasisShort else r.m.rawBasisLong).toNat := by
+      have even : (numbersOf l r.m r.h).contracts = (numbersOf l r.m r.h).others := by
+        have a1 := a1 s
+        simp only [numbersOf, sideContracts]
+        split
+        · exact a1
+        · exact a1.symm
+      have h4 := cl.others
+      have on : (mineOf l r.m (byteArrayReadU64 (r.c.acctOrEmpty r.pfl.key).data (136 + i * 96))).windsDown = false := by
+        change (r.m.status == STATUS_WINDDOWN) = false
+        rw [s]
+        decide
+      rw [on, ite_eq_right Bool.false_ne_true, ← even] at h4
+      have same : n'.contracts = n'.others := UInt64.toNat_inj.mp (by omega)
+      refine ⟨same, ?_⟩
+      rw [← same]
+      have old := b11 s
+      rcases f.reason with w | z | ⟨-, -, live⟩
+      · rw [s] at w
+        exact absurd w (by decide)
+      · have z : held (mineOf l r.m (byteArrayReadU64 (r.c.acctOrEmpty r.pfl.key).data (136 + i * 96)))
+            (numbersOf l r.m r.h) = 0 := z
+        rw [z, Nat.add_zero] at h1
+        have unchanged : n'.contracts = sideContracts l r.m := UInt64.toNat_inj.mp h1
+        have fewer_ := UInt64.le_iff_toNat_le.mp fewer
+        have a1 := a1 s
+        rw [unchanged]
+        unfold sideContracts sideUnits at *
+        by_cases d : l.side = SIDE_LONG
+        · simp only [d, beq_self_eq_true, ↓reduceIte] at fewer_ ⊢
+          exact ⟨old.1.fewer fewer_, a1 ▸ old.2⟩
+        · simp only [d, beq_iff_eq, ↓reduceIte] at fewer_ ⊢
+          exact ⟨old.2.fewer fewer_, a1 ▸ old.1⟩
+      · have kept := shareKept_of_not_cut live
+        have e1 : (sideContracts l r.m).toNat - contracts l r.m = n'.contracts.toNat := by
+          change _ + contracts l r.m = (sideContracts l r.m).toNat at h1
+          omega
+        have e2 : (sideUnits l r.m).toNat - l.rawBasis.toNat = n'.units.toNat := by
+          change _ + l.rawBasis.toNat = (sideUnits l r.m).toNat at h2
+          omega
+        rw [e1, e2] at kept
+        exact kept
+    have lessOther : n'.others ≤ (numbersOf l r.m r.h).others := by
+      rw [UInt64.le_iff_toNat_le]
+      exact cl.others ▸ Nat.le_add_right _ _
     have big := UInt64.le_iff_toNat_le.mp smaller
+    have big' := UInt64.le_iff_toNat_le.mp lessOther
     by_cases s : l.side = SIDE_LONG
-    · simp only [sideContracts, sideUnits, s, beq_self_eq_true, ↓reduceIte] at active smaller fewer big ⊢
-      have kept (a : r.m.status = STATUS_ACTIVE) :
-          ShareKept n'.contracts.toNat n'.units.toNat ∧ ShareKept r.m.oiShort.toNat r.m.rawBasisShort.toNat :=
-        ⟨active a ▸ (b11 a).1.fewer (UInt64.le_iff_toNat_le.mp fewer), (b11 a).2⟩
-      exact ⟨fun h => (active h).trans (a1 h), UInt64.le_trans smaller a2, a3, less, a5, UInt64.le_trans fewer a6, a7,
+    · simp only [numbersOf, sideContracts, sideUnits, s, beq_self_eq_true, ↓reduceIte] at both smaller fewer big big' lessOther ⊢
+      exact ⟨fun h => (both h).1, UInt64.le_trans smaller a2, UInt64.le_trans lessOther a3, less,
+        UInt64.le_trans lessOther a5, UInt64.le_trans fewer a6, a7,
         Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) a12, b1, b2, b3,
-        b4, b5, b6, b7, b8, b9, fun z => absurd z hasPrice, b10, kept, keys⟩
-    · simp only [sideContracts, sideUnits, s, beq_iff_eq, ↓reduceIte] at active smaller fewer big ⊢
-      have kept (a : r.m.status = STATUS_ACTIVE) :
-          ShareKept r.m.oiLong.toNat r.m.rawBasisLong.toNat ∧ ShareKept n'.contracts.toNat n'.units.toNat :=
-        ⟨(b11 a).1, active a ▸ (b11 a).2.fewer (UInt64.le_iff_toNat_le.mp fewer)⟩
-      exact ⟨fun h => (a1 h).trans (active h).symm, a2, UInt64.le_trans smaller a3, a4, less, a6,
-        UInt64.le_trans fewer a7, Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) a12, b1, b2, b3,
-        b4, b5, b6, b7, b8, b9, fun z => absurd z hasPrice, b10, kept, keys⟩
+        b4, b5, b6, b7, b8, b9, fun z => absurd z hasPrice, b10, fun h => (both h).2, keys⟩
+    · simp only [numbersOf, sideContracts, sideUnits, s, beq_iff_eq, ↓reduceIte] at both smaller fewer big big' lessOther ⊢
+      exact ⟨fun h => (both h).1.symm, UInt64.le_trans lessOther a2, UInt64.le_trans smaller a3,
+        UInt64.le_trans lessOther a4, less, a6, UInt64.le_trans fewer a7,
+        Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) a12, b1, b2, b3,
+        b4, b5, b6, b7, b8, b9, fun z => absurd z hasPrice, b10, fun h => ⟨(both h).2.2, (both h).2.1⟩, keys⟩
   · rw [other_market f hq e]
     exact f.sane.2.2.1 q hq
 

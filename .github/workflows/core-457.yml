@@ -1,0 +1,36 @@
+# The changed Core program: certified build, then Core's own suite on it. The ten other programs are the certified files of the pin.
+name: core-457
+on:
+  push:
+    branches: ['rw/core-457**']
+permissions:
+  contents: read
+  actions: read
+env:
+  LEAN_NUM_THREADS: 3
+  ELF_RUN: "51619253736"
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - run: sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with: { path: .lake, key: "core457-${{ github.sha }}", restore-keys: core457- }
+      - run: set -o pipefail; lake build Percolator.Core.Program lean-svm:lean-svm 2>&1 | tail -20
+      - name: Certify
+        run: |
+          mkdir -p build; S=.lake/packages/lean-svm/.lake/build
+          LEAN_PATH="$S/lib/lean:.lake/build/lib/lean" "$S/bin/lean-svm" build Percolator.Core.Program Percolator.Core.program -o build/percolator.so --certify 2>&1 | tail -20
+          test -s build/percolator.so; sha256sum build/percolator.so | tee build/NEW.sha256; cp build/percolator.so /tmp/new.so
+      - uses: actions/upload-artifact@v4
+        with: { name: core-457-elf, path: build }
+      - name: The other programs of the pin
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download "$ELF_RUN" -n core-elfs -R "$GITHUB_REPOSITORY" -D /tmp/pin && cp /tmp/pin/*.so build/ && cp /tmp/new.so build/percolator.so && ls -l build
+      - name: Suite
+        working-directory: svm-runner
+        run: set -o pipefail; r=0; cargo test --release --no-fail-fast --locked -- --test-threads 4 2>&1 | tee /tmp/t.log | tail -60 || r=$?; grep '^test result' /tmp/t.log; grep -E '^test .*FAILED' /tmp/t.log || true; exit $r

@@ -9,7 +9,7 @@ import Percolator.Core.Proofs.GrowthRows
 # Headline 1a: what is covered is not taken, for every row of the table
 
 Without my signature, a row leaves my positions as they are, or (refresh, mode 0, clearing, claim) keeps each one that
-is live: in an active market and worth contracts. A new row makes `coveredSteps` fail until it has its own.
+is live: in an active market and worth contracts. Clearing also takes one that is alone under its floor. A new row makes `coveredSteps` fail until it has its own.
 -/
 set_option autoImplicit false
 
@@ -228,32 +228,36 @@ theorem liquidate_covered : CoveredStep IxOp.liquidate :=
     let r : PortfolioText.Call IxOp.liquidate := { d with enough := Proofs.PortfolioRan.close_count ok }
     exact portfolio_stays r (.inr rfl) ok sane is free covered⟩
 
-/-! ### Clearing a dead position, and a claim -/
+/-! ### Clearing a position that is dead or under its floor, and a claim -/
 
-theorem clear_covered : CoveredStep IxOp.clearDeadLeg :=
+theorem clear_covered : CoveredBut IxOp.clearDeadLeg :=
   ⟨_, Percolator.Core.itself, fun d ok dex p sane is _ _ _ => by
     let r : Audit.ClearPosition.Call :=
       { d with enough := Nat.le_of_eq (Proofs.ClearPosition.exactCount d ok).symm }
     have isMkt := (Proofs.ClearPosition.onlyIf.1 r ok).2.2.2.1
-    refine of_keys [r.mkt.key, r.pfl.key]
-      (fun k out => r.after_of_onlyChanges ok (Proofs.ClearPosition.only r ok) out) fun m => ?_
+    by_cases m : p ∈ [r.mkt.key, r.pfl.key]
+    case neg =>
+      exact fun l listed active live _ =>
+        Stays.account (r.after_of_onlyChanges ok (Proofs.ClearPosition.only r ok) m) l listed active live
     rcases List.mem_cons.mp m with first | m
     · exact absurd first (not_size is isMkt.2.2.1 sizes.2.1)
     rw [List.mem_singleton.mp m] at is ⊢
     have sameDex : r.dex = dex := is.2.2.2
     obtain ⟨⟨gone, dead, free, -⟩, -⟩ := Proofs.ClearPosition.closesOnePosition r ⟨ok, sameDex ▸ sane⟩
-    intro l listed active live
+    intro l listed active live above
     obtain ⟨member, -⟩ := List.mem_filter.mp listed
     refine ⟨l, (free.2.2 l).mpr (.inl ⟨member, fun id => ?_⟩), rfl, rfl, rfl⟩
-    obtain ⟨-, -, held, at_, -, -, state⟩ := dead
+    obtain ⟨-, -, held, at_, -, settled, state⟩ := dead
     obtain rfl : l = gone := one_of (sane.2.1 _ is).2.2.1 member held id
     have market : marketAt d.c l.market = r.m := by
       rw [at_]
       rfl
-    rw [market] at active live
-    rcases state with down | ⟨-, none_⟩
+    unfold Headline.AloneUnderFloor at above
+    rw [market] at active live above
+    rcases state with down | ⟨-, none_ | ⟨low, -⟩⟩
     · exact absurd (active.symm.trans down) (by decide)
-    · exact live none_⟩
+    · exact live none_
+    · exact above ⟨settled, low⟩⟩
 
 open Percolator.Core.Audit.Resolve in
 theorem claim_covered : CoveredStep IxOp.claimResolved :=
@@ -284,13 +288,18 @@ theorem claim_covered : CoveredStep IxOp.claimResolved :=
 /-! ### Every row -/
 
 /-- A new row of the table makes this fail until it has its own. -/
-theorem coveredSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, CoveredStep op := by
+theorem coveredSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, CoveredBut op := by
   intro op listed
   obtain ⟨⟨_, run⟩, member, rfl⟩ := List.mem_map.mp listed
   simp only [Percolator.Core.rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
   rcases member with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ |
     ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
+  all_goals first
+    | exact clear_covered
+    -- every other row needs no exception
+    | refine Exists.imp (fun _ all => ⟨all.1, fun d ok dex p sane is alone free covered l listed active live _ =>
+        all.2 d ok dex p sane is alone free covered l listed active live⟩) (?_ : CoveredStep _)
   all_goals first
     | exact initDex_covered
     | exact createMarket_covered
@@ -303,7 +312,6 @@ theorem coveredSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, CoveredStep
     | exact refresh_covered
     | exact ⟨_, Percolator.Core.itself, TradeSignedAttempts.laterRows.covered⟩
     | exact liquidate_covered
-    | exact clear_covered
     | exact windDown_covered
     | exact ⟨_, Percolator.Core.itself, TakeoverAttempts.laterRows.covered⟩
     | exact resolve_covered
@@ -334,8 +342,8 @@ theorem nobodyTakesWhatIsCovered : Audit.Headline.NobodyTakesWhatIsCovered := by
       unfold Attempt.committed
       rw [(routed _ _ _ _ _ d.start d.fits rfl long rfl).symm.trans (entry ▸ done)]
     have stays := each d ok dex p sane is ⟨unsigned, alone⟩ free covered
-    intro l listed_ active live
-    obtain ⟨l', now, same⟩ := stays l listed_ active live
+    intro l listed_ active live above
+    obtain ⟨l', now, same⟩ := stays l listed_ active live above
     -- the transaction removes no account that still holds a position
     have eq : d.after.acctOrEmpty p = d.committed.acctOrEmpty p := by
       rcases InitDex.emptied d.c d.committed p with e | empty

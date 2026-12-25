@@ -53,7 +53,7 @@ ROWS = [
     ((10, 12), 'refresh a portfolio, close broke positions', 'Portfolio', 'PortfolioWalk PortfolioProgram'),
     ((11, 23), 'trade: two signers, or a matcher', 'TradeOp11 TradeOp23', 'Trade TradeWithMatcher'),
     ((15,), 'take a position over', 'Takeover', 'TakeoverProgram'),
-    ((13,), 'clear a dead position', 'ClearPosition', 'ClearPosition'),
+    ((13,), 'clear a position that is dead, under its floor, or in a winding-down market', 'ClearPosition', 'ClearPosition'),
     ((14,), "start a market's wind-down", 'Cranks', 'StartWindDown'),
     ((16, 17), 'resolve a market, claim from it', 'Resolve', 'Resolve Claim'),
     ((19,), 'close a portfolio', 'OwnerOps', 'ClosePortfolio'),

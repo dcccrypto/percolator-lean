@@ -2,8 +2,10 @@ import LeanSVM.Verify.TransactionStepFacts
 import LeanSVM.Verify.ExactAccounts
 import LeanSVM.Verify.PromiseHandler
 import Percolator.Core.Audit.ClearPosition
+import Percolator.Core.Proofs.PortfolioClose
 import Percolator.Core.Proofs.Program
 import Percolator.Core.Proofs.Resolve
+import Percolator.Core.Proofs.TradeWorks
 
 /-!
 # Proofs about the Op 13 handler: what it reads, that its reads stay in bounds, and what a run wrote
@@ -19,6 +21,8 @@ open LeanSVM.Verify.DslArith LeanSVM.Verify.DslBranch LeanSVM.Verify.DslLoop Lea
 open LeanSVM.Verify.TransactionStep
 open Percolator.Core.Audit.Resolve
 open Percolator Percolator.Core Percolator.Core.Impl Percolator.Core.Impl.ClearPosition
+open Percolator.Core.Proofs.Settle (marginNat marginFor_ok contractsOf_ok)
+open Percolator.Core.Proofs.Portfolio (TooFar staysActive_iff)
 
 /-! ### Reads -/
 
@@ -57,7 +61,8 @@ def seenOf (x : Inputs (Fin Clear.count)) (j : UInt64) : Seen :=
     gain := l.posPnl, windsDown := m.status == STATUS_WINDDOWN, kLong := m.kLong, kShort := m.kShort,
     oiLong := m.oiLong, oiShort := m.oiShort, rawLong := m.rawBasisLong, rawShort := m.rawBasisShort,
     activeLegs := m.activeLegs, capital := p.capital,
-    totalLocked := p.totalLockedMm, totalMm := p.totalMm, totalIm := p.totalIm }
+    totalLocked := p.totalLockedMm, totalMm := p.totalMm, totalIm := p.totalIm,
+    mark := m.markPrice, last := m.lastOracleSlot, maxAge := m.maxStaleness, mmBps := m.mmBps, minMargin := m.minMm }
 
 /-- The checks of Op 13 on the place `j`. -/
 structure Read (x : Inputs (Fin Clear.count)) (j : UInt64) : Prop where
@@ -77,7 +82,8 @@ theorem read_iff (now : UInt64) (x : Inputs (Fin Clear.count)) (v : Seen) :
     Rec.Leg.qAt.cachedIm, Rec.Leg.qAt.posPnl, Rec.Market.q.kLong, Rec.Market.q.kShort, Rec.Market.q.oiLong,
     Rec.Market.q.oiShort, Rec.Market.q.rawBasisLong, Rec.Market.q.rawBasisShort, 
     Rec.Market.q.activeLegs, Rec.Portfolio.q.capital, Rec.Portfolio.q.totalLockedMm,
-    Rec.Portfolio.q.totalMm, Rec.Portfolio.q.totalIm, find_eval]
+    Rec.Portfolio.q.totalMm, Rec.Portfolio.q.totalIm, Rec.Market.q.markPrice, Rec.Market.q.lastOracleSlot,
+    Rec.Market.q.maxStaleness, Rec.Market.q.mmBps, Rec.Market.q.minMm, find_eval]
   constructor
   · rintro ⟨len, status, _, _, a, ⟨j, first, rfl⟩, market, side, _, _, value⟩
     exact ⟨j, ⟨len, status, first, market, side⟩, value.symm⟩
@@ -237,7 +243,7 @@ theorem exactCount : Call.ExactlyThisManyAccounts := fun d ok =>
 /-- What every successful call did. -/
 theorem did (d : Call) (ok : d.ok) : ∃ j new, Saw d.inputs d.c d.metas d.sg d.ix d.pid ∧
     (∀ q ∈ (clear d.c.slot).specs, q.2.Sat d.inputs q.1) ∧ Read d.inputs j ∧
-    (closeOne (seenOf d.inputs j)).eval = .ok new ∧ d.mkt.key ≠ d.pfl.key ∧
+    (closeOne (seenOf d.inputs j) d.c.slot).eval = .ok new ∧ d.mkt.key ≠ d.pfl.key ∧
     WroteBut d.c d.committed d.pid
       [(d.mkt.key, (marketPuts new).words), (d.pfl.key, (portfolioPuts (seenOf d.inputs j) new).words)] [] := by
   obtain ⟨_, ran⟩ := RanCalling.exactly d.fits (d.ran_routed routed ok) (show 2 < 2 ^ 64 by decide)
@@ -257,32 +263,44 @@ structure Mine where
   (word0 units locked mm im : UInt64)
   windsDown : Bool
 
-/-- The numbers of the closed side and of the portfolio. -/
+/-- The numbers of the closed side and of the portfolio, and the contracts of the other side. -/
 structure Numbers where
-  (contracts units openPositions free locked mm im : UInt64)
+  (contracts units openPositions free locked mm im others : UInt64)
 
 def mineSeen (s : Seen) : Mine := ⟨s.word0, s.units, s.locked, s.mm, s.im, s.windsDown⟩
 
 def numbersSeen (s : Seen) : Numbers :=
   ⟨if s.side == SIDE_LONG then s.oiLong else s.oiShort, if s.side == SIDE_LONG then s.rawLong else s.rawShort,
-    s.activeLegs, s.capital, s.totalLocked, s.totalMm, s.totalIm⟩
+    s.activeLegs, s.capital, s.totalLocked, s.totalMm, s.totalIm, if s.side == SIDE_LONG then s.oiShort else s.oiLong⟩
 
 def numbersOut (s : Seen) (n : Impl.ClearPosition.Closed) : Numbers :=
   ⟨if s.side == SIDE_LONG then n.oiLong else n.oiShort, if s.side == SIDE_LONG then n.rawLong else n.rawShort,
-    n.activeLegs, n.capital, n.totalLocked, n.totalMm, n.totalIm⟩
+    n.activeLegs, n.capital, n.totalLocked, n.totalMm, n.totalIm, if s.side == SIDE_LONG then n.oiShort else n.oiLong⟩
 
-/-- The other side of the market keeps its numbers. -/
+/-- The other side of the market keeps its units. -/
 def OtherSide (s : Seen) (n : Impl.ClearPosition.Closed) : Prop :=
-  if s.side == SIDE_LONG then n.oiShort = s.oiShort ∧ n.rawShort = s.rawShort
-  else n.oiLong = s.oiLong ∧ n.rawLong = s.rawLong
+  if s.side == SIDE_LONG then n.rawShort = s.rawShort else n.rawLong = s.rawLong
 
 /-- Contracts of the position, rounded down. -/
 def held (x : Mine) (n : Numbers) : Nat :=
   if n.units ≤ n.contracts then x.units.toNat else x.units.toNat * n.contracts.toNat / n.units.toNat
 
+/-- The units of the other side. -/
+def otherUnits (s : Seen) : UInt64 := if s.side == SIDE_LONG then s.rawShort else s.rawLong
+
+/-- The margin that the position needs now. -/
+def needs (s : Seen) : Nat :=
+  marginNat ⟨s.mark, 0, s.mmBps, s.minMargin, 0, true⟩ ⟨0, (numbersSeen s).contracts, (numbersSeen s).units⟩ s.units s.mmBps
+
+/-- Which positions can be closed: any in a market that winds down, one without a contract, one under the floor. -/
+def Allowed (s : Seen) (slot : UInt64) : Prop :=
+  let gone := held (mineSeen s) (numbersSeen s)
+  s.windsDown = true ∨ gone = 0 ∨ (s.capital.toNat + s.locked.toNat + s.gain.toNat < needs s * 3 / 5 ∧
+    Impl.Portfolio.young s.mark slot s.last s.maxAge = true ∧
+    ¬ TooFar ((numbersSeen s).contracts.toNat - gone) ((numbersSeen s).units.toNat - s.units.toNat) (otherUnits s).toNat)
+
 /-- What the numbers are after closing. -/
 structure Closed (x : Mine) (n n' : Numbers) : Prop where
-  allowed : x.windsDown = true ∨ held x n = 0
   contracts : n'.contracts.toNat + held x n = n.contracts.toNat
   units : n'.units.toNat + x.units.toNat = n.units.toNat
   openPositions : n'.openPositions.toNat + 1 = n.openPositions.toNat
@@ -290,6 +308,8 @@ structure Closed (x : Mine) (n n' : Numbers) : Prop where
   locked : n'.locked.toNat + x.locked.toNat = n.locked.toNat
   mm : n'.mm.toNat + x.mm.toNat = n.mm.toNat
   im : n'.im.toNat + x.im.toNat = n.im.toNat
+  /-- The other side gives up as many contracts, unless the market winds down. -/
+  others : n'.others.toNat + (if x.windsDown then 0 else held x n) = n.others.toNat
 
 theorem ite_ok {c : Prop} [Decidable c] {a : UInt64} {s : Scalar UInt64} {v : UInt64} :
     (Scalar.ite (decide c) (Scalar.pure a) s).eval = .ok v ↔ if c then a = v else s.eval = .ok v := by
@@ -309,18 +329,44 @@ theorem held_ok {x : Mine} {n : Numbers} {gone : UInt64}
   · rename_i c
     rw [ite_eq_right c, (mulDivFloor_exact h).2.2.1]
 
-theorem closeOne_ok {s : Seen} {n : Impl.ClearPosition.Closed} (h : (closeOne s).eval = .ok n) :
+private theorem plus_toNat (x y : UInt64) : (Impl.Settle.plus x y).toNat = min (x.toNat + y.toNat) (2 ^ 64 - 1) := by
+  have top : Impl.Settle.most.toNat = 2 ^ 64 - 1 := rfl
+  have := x.toNat_lt
+  have s : (Impl.Settle.most - x).toNat = Impl.Settle.most.toNat - x.toNat :=
+    MathAuto.toNat_sub_eq (by omega)
+  have l := Proofs.Settle.least_toNat y (Impl.Settle.most - x)
+  unfold Impl.Settle.plus
+  rw [UInt64.toNat_add, l, s, top, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+theorem underFloor_ok {s : Seen} {contracts units : UInt64} {low : Bool}
+    (h : (underFloor s contracts units).eval = .ok low) :
+    low = true ↔ s.capital.toNat + s.locked.toNat + s.gain.toNat <
+      marginNat ⟨s.mark, 0, s.mmBps, s.minMargin, 0, true⟩ ⟨0, contracts, units⟩ s.units s.mmBps * 3 / 5 := by
+  simp only [underFloor, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
+  obtain ⟨n, hn, mm, hm, limit, hl, rfl⟩ := h
+  have e := marginFor_ok (contractsOf_ok hn) hm
+  have f := (mulDivFloor_exact hl).2.2.1
+  rw [e] at f
+  change limit.toNat = _ * 3 / 5 at f
+  have := limit.toNat_lt
+  rw [decide_eq_true_eq, UInt64.lt_iff_toNat_lt, plus_toNat, plus_toNat, ← f]
+  omega
+
+theorem closeOne_ok {s : Seen} {slot : UInt64} {n : Impl.ClearPosition.Closed}
+    (small : (numbersSeen s).contracts.toNat < 2 ^ 50) (h : (closeOne s slot).eval = .ok n) :
     s.entryK = (if s.side == SIDE_LONG then s.kLong else s.kShort) ∧
-    Closed (mineSeen s) (numbersSeen s) (numbersOut s n) ∧
-    OtherSide s n := by
-  unfold OtherSide mineSeen numbersSeen numbersOut
+    Allowed s slot ∧ Closed (mineSeen s) (numbersSeen s) (numbersOut s n) ∧ OtherSide s n := by
+  unfold OtherSide Allowed needs otherUnits
+  unfold mineSeen numbersSeen numbersOut at *
   unfold closeOne at h
   unfold pick at h
-  generalize (s.side == SIDE_LONG) = long at h ⊢
+  generalize (s.side == SIDE_LONG) = long at h small ⊢
   simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure, Scalar.eval_ok_require, beq_iff_eq, Bool.or_eq_true,
-    exists_and_left, exists_const] at h
-  obtain ⟨settled, gone, h0, ok, a, h1, b, h2, d, h3, e, h4, f, h5, g, h6, k, h7, eq⟩ := h
+    Bool.and_eq_true, exists_and_left, exists_const] at h
+  obtain ⟨settled, gone, h0, low, hlow, ok, o, ho, a, h1, b, h2, far, d, h3, e, h4, f, h5, g, h6, k, h7, eq⟩ := h
   subst eq
+  obtain ⟨io, eo⟩ := checkedSub_exact ho
   obtain ⟨i1, e1⟩ := checkedSub_exact h1
   obtain ⟨i2, e2⟩ := checkedSub_exact h2
   obtain ⟨i3, e3⟩ := checkedSub_exact h3
@@ -329,30 +375,74 @@ theorem closeOne_ok {s : Seen} {n : Impl.ClearPosition.Closed} (h : (closeOne s)
   obtain ⟨i6, e6⟩ := checkedSub_exact h6
   obtain ⟨i7, e7⟩ := checkedSub_exact h7
   have one : (1 : UInt64).toNat = 1 := rfl
+  have zero : (0 : UInt64).toNat = 0 := rfl
+  have under := underFloor_ok hlow
   cases long
   all_goals
-    simp only [Bool.false_eq_true, ↓reduceIte] at settled h0 ok h1 h2 i1 i2 e1 e2 ⊢
-    have gone_ := held_ok (x := mineSeen s) (n := ⟨_, _, 0, 0, 0, 0, 0⟩) h0
-    refine ⟨settled, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, by simp⟩
-    · exact ok.imp_right fun z => by
-        simp only [held, mineSeen] at gone_ ⊢
-        rw [← gone_, z]
-        rfl
-    · simp only [held, mineSeen] at gone_ ⊢
-      rw [← gone_]
+    simp only [Bool.false_eq_true, ↓reduceIte] at settled h0 ok ho h1 h2 io i1 i2 eo e1 e2 far under small ⊢
+    have gone_ := held_ok (x := mineSeen s) (n := ⟨_, _, 0, 0, 0, 0, 0, 0⟩) h0
+    generalize hg : held _ _ = all
+    have gone_ : gone.toNat = all := gone_.trans hg
+    subst gone_
+    refine ⟨settled, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, trivial⟩
+    · by_cases w : s.windsDown = true
+      · exact .inl w
+      refine .inr ?_
+      by_cases z : gone = 0
+      · exact .inl (z ▸ rfl)
+      refine .inr ?_
+      obtain ⟨hl, hy⟩ := (ok.resolve_left fun c => c.elim w z)
+      refine ⟨under.mp hl, hy, ?_⟩
+      have cut : (if s.windsDown = true then 0 else gone) = gone := ite_eq_right w
+      rw [cut] at far
+      have no := ((staysActive_iff (by omega)).mp (far.resolve_left z)).2.2
+      rw [← e1.2, ← e2.2]
+      refine fun t => no ⟨?_, t⟩
+      intro c
+      exact z (UInt64.toNat_inj.mp (by omega))
+    all_goals try first | omega | (dsimp only; omega)
+    by_cases w : s.windsDown = true
+    · simp only [w, ↓reduceIte] at eo io ⊢
       omega
-    all_goals try (dsimp only; omega)
+    · have w : s.windsDown = false := Bool.eq_false_iff.mpr w
+      simp only [w, Bool.false_eq_true, ↓reduceIte] at eo io hg ⊢
+      omega
+
+/-- Within the program's limits the margin can always be computed. -/
+theorem underFloor_works {s : Seen} {contracts units : UInt64} (oi : contracts.toNat ≤ 10 ^ 13)
+    (value : contracts.toNat * s.mark.toNat ≤ 10 ^ 23) (bps : s.mmBps.toNat ≤ 10000)
+    (minimum : s.minMargin.toNat ≤ 10 ^ 17) (mine : s.units.toNat ≤ units.toNat) :
+    ∃ low, (underFloor s contracts units).eval = .ok low := by
+  obtain ⟨_, h, small, -⟩ := Proofs.TradeWorks.setMargins_works (t := ⟨s.mark, 0, s.mmBps, s.minMargin, 0, true⟩)
+    (s := ⟨0, contracts, units⟩) (x := ⟨0, s.units, 0, 0, 0, 0⟩) ⟨bps, Nat.zero_le _⟩ minimum oi value mine
+  simp only [Impl.Settle.setMargins, Scalar.eval_ok_bind, Scalar.eval_ok_pure] at h
+  obtain ⟨n, hn, mm, hm, _, -, rfl⟩ := h
+  have three : (3 : UInt64).toNat = 3 := rfl
+  have five : (5 : UInt64).toNat = 5 := rfl
+  have fits : mm.toNat * (3 : UInt64).toNat / (5 : UInt64).toNat < 2 ^ 64 := by
+    change mm.toNat ≤ _ at small
+    rw [three, five]
+    omega
+  simp only [underFloor, Scalar.eval_ok_bind, Scalar.eval_ok_pure]
+  exact ⟨_, n, hn, mm, hm, _, (mulDivFloor_eval_ok_iff ..).mpr ⟨by decide, fits, rfl, by
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt fits]⟩, rfl⟩
 
 /-- It works whenever the sums hold the position's parts and the free money fits in 64 bits. -/
-theorem closeOne_works {s : Seen} (settled : s.entryK = (if s.side == SIDE_LONG then s.kLong else s.kShort))
-    (allowed : (mineSeen s).windsDown = true ∨ held (mineSeen s) (numbersSeen s) = 0)
+theorem closeOne_works {s : Seen} {slot : UInt64} (settled : s.entryK = (if s.side == SIDE_LONG then s.kLong else s.kShort))
+    (allowed : Allowed s slot) (oi : (numbersSeen s).contracts.toNat ≤ 10 ^ 13)
+    (value : (numbersSeen s).contracts.toNat * s.mark.toNat ≤ 10 ^ 23) (bps : s.mmBps.toNat ≤ 10000)
+    (minimum : s.minMargin.toNat ≤ 10 ^ 17)
+    (others : s.windsDown = false → (numbersSeen s).contracts.toNat ≤ (numbersSeen s).others.toNat)
     (units : (mineSeen s).units.toNat ≤ (numbersSeen s).units.toNat)
     (openPositions : 1 ≤ (numbersSeen s).openPositions.toNat)
     (free : (numbersSeen s).free.toNat + (mineSeen s).locked.toNat < 2 ^ 64)
     (locked : (mineSeen s).locked.toNat ≤ (numbersSeen s).locked.toNat)
     (mm : (mineSeen s).mm.toNat ≤ (numbersSeen s).mm.toNat)
     (im : (mineSeen s).im.toNat ≤ (numbersSeen s).im.toNat) :
-    ∃ new, (closeOne s).eval = .ok new := by
+    ∃ new, (closeOne s slot).eval = .ok new := by
+  obtain ⟨low, hlow⟩ := underFloor_works (s := s) oi value bps minimum units
+  have under := underFloor_ok hlow
+  unfold Allowed needs otherUnits at allowed
   generalize hx : mineSeen s = x at *
   generalize hn : numbersSeen s = n at *
   have hc := n.contracts.toNat_lt
@@ -379,14 +469,37 @@ theorem closeOne_works {s : Seen} (settled : s.entryK = (if s.side == SIDE_LONG 
   have sub {a b e : UInt64} (h : b.toNat ≤ a.toNat) : (checkedSub a b e).eval = .ok (a - b) :=
     (checkedSub_eval_ok_iff ..).mpr ⟨h, rfl, MathAuto.toNat_sub_eq h⟩
   subst hx hn
+  have zero : (0 : UInt64).toNat = 0 := rfl
+  have w : (mineSeen s).windsDown = s.windsDown := rfl
   unfold closeOne pick
   unfold mineSeen numbersSeen at *
   generalize (s.side == SIDE_LONG) = long at *
   simp only [Scalar.eval_ok_bind, Scalar.eval_ok_pure, Scalar.eval_ok_require, beq_iff_eq, Bool.or_eq_true,
     exists_and_left, exists_const]
-  refine ⟨settled, _, gone, h0, allowed.imp_right fun z => UInt64.toNat_inj.mp (hg.trans z), _,
-    sub (Nat.le_trans (Nat.le_of_eq hg) fits), _, sub units, _, sub openPositions, _,
+  simp only [Bool.and_eq_true]
+  have cutLe : (if s.windsDown = true then 0 else gone).toNat ≤ (if long = true then s.oiShort else s.oiLong).toNat := by
+    split
+    · exact Nat.zero_le _
+    · next d => exact Nat.le_trans (Nat.le_trans (Nat.le_of_eq hg) fits) (others (Bool.eq_false_iff.mpr d))
+  refine ⟨settled, _, gone, h0, low, hlow, ?_, _, sub cutLe, _,
+    sub (Nat.le_trans (Nat.le_of_eq hg) fits), _, sub units, ?_, _, sub openPositions, _,
     (checkedAdd_eval_ok_iff ..).mpr ⟨free, rfl, MathAuto.toNat_add_eq free⟩, _,
     sub locked, _, sub mm, _, sub im, rfl⟩
+  · rcases allowed with d | z | ⟨a, b, -⟩
+    · exact .inl (.inl d)
+    · exact .inl (.inr (UInt64.toNat_inj.mp (hg.trans z)))
+    · exact .inr ⟨under.mpr a, b⟩
+  · by_cases d : s.windsDown = true
+    · exact .inl (ite_eq_left d)
+    rw [ite_eq_right d]
+    rcases allowed with d' | z | ⟨-, -, c⟩
+    · exact absurd d' d
+    · exact .inl (UInt64.toNat_inj.mp (hg.trans z))
+    · have e1 : ((if long = true then s.oiLong else s.oiShort) - gone).toNat = _ := MathAuto.toNat_sub_eq
+        (Nat.le_trans (Nat.le_of_eq hg) fits)
+      have e2 : ((if long = true then s.rawLong else s.rawShort) - s.units).toNat = _ := MathAuto.toNat_sub_eq units
+      refine .inr ((staysActive_iff (by rw [e1]; dsimp only at oi; omega)).mpr ⟨rfl, by decide, fun t => c ?_⟩)
+      rw [← hg, ← e1, ← e2]
+      exact t.2
 
 end Percolator.Core.Proofs.ClearPosition
