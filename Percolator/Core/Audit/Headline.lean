@@ -15,8 +15,9 @@ what a loser cannot. Anybody may open a market; it is as good as the capital beh
    a) Book every result at the current prices. If my paid money then covers all my maintenance margins, nobody takes
       over or closes a position of mine, whatever each single market did.
       EXCEPTION: a position that is settled and alone under its floor (free money, its lock and its own unpaid gain are
-      less than three fifths of its margin) can be closed by anybody at a young price (`ClearPosition`). A gain of mine in
-      another market prevents this only once it is booked. Anybody can book it: a refresh of my portfolio.
+      less than three fifths of its margin) can be closed by anybody at a young price, unless that cuts a side too far
+      (`ClearPosition`). A gain of mine in another market prevents this only once it is PAID. A refresh of my portfolio
+      books it, and pays it if that market can pay it now. Booked and unpaid, it does not protect the position.
    b) Unpaid gains count too: if my paid money and my unpaid gains in active markets with a young price cover all
       margins, a position can be taken over, or closed without a counterparty, only while my free money, its lock and its
       own unpaid gain cover less than three fifths of its margin. (Proved in part, see **1b** below.)
@@ -31,11 +32,15 @@ what a loser cannot. Anybody may open a market; it is as good as the capital beh
    it winds down. A portfolio with no position in it is not touched.
 3. PERMISSIONLESS. Anybody can create a market, whatever markets exist already (`CreateMarket.Works`: the call succeeds
    exactly when allowed, and what is allowed asks nothing about any other market or any admin's key).
-4. SAFE POOLS. Only price risk costs a market's capital, no trader's trick. The buffer pays only the part of a loss
-   that is larger than the position's unpaid gain and locked money, and a lock shrinks only by its own loss or with its
-   units. A position under its floor needs no taker: anybody can close it (`ClearPosition`), and nobody pays for that. Lent insurance is back once every position is settled, while the market is active (with one exception,
-   4b). With a keeper that refreshes and takes over everything at least every 3 price updates, the buffer pays
-   nothing. (5 updates, if nobody holds an unpaid gain. An update moves price and funding together at most
+4. SAFE POOLS. Only price risk costs a market's capital, no trader's trick but the one below. The buffer pays only the
+   part of a loss that is larger than the position's unpaid gain and locked money, and a lock shrinks only by its own
+   loss or with its units. A position under its floor needs no taker: if it is settled and the price is young, anybody
+   can close it (`ClearPosition`), and nobody pays for the closing. But this is refused where it would cut a side too
+   far. Then the position runs on, and if nobody takes it over, the buffer pays what its lock does not cover. One
+   person who holds both sides can arrange that, and is paid the buffer's money, where all others hold less than about
+   a thousandth of a side. Lent insurance is back once every position is settled, while the market is active (with one
+   exception, 4b). With a keeper that refreshes and takes over everything at least every 3 price updates, the buffer
+   pays nothing. (5 updates, if nobody holds an unpaid gain. An update moves price and funding together at most
    `maxMoveBps`, half of it in the slot after the last one.) Insurance is lent against the limit above only, whoever
    owes the money. It is lost only if the market winds down with debts beyond its buffer.
    WARNING: a market's losers may not be able to pay its winners in full. What a loser cannot pay from their own
@@ -61,7 +66,9 @@ WHAT IS LEFT, and is not a bug:
   pays no loss: it can hold off a takeover, not the closing of a broke position. Both matter only while a gain is
   unpaid.
 * So who trades in A and B and goes broke through B has less free money for A. A scam market can take all free money of
-  those who trade in it, and that position's lock. Never another lock. Older markets are paid from free money first.
+  those who trade in it, and that position's lock. Never another lock while that other position is open. Once it is
+  closed, its lock is free money too, and a stranger can close it if it is under its floor (1a): then a loss in B can
+  take what was locked in A. Older markets are paid from free money first.
 * An unpaid gain in any active market with a young price (my own market too) holds off a takeover of my other positions
   until that position has less than three fifths of its margin. Traders of that other market carry this.
 * The first time somebody else's closed position cuts my side of a market, my maintenance margin there can rise, by at
@@ -151,8 +158,8 @@ def AloneUnderFloor (c : Chain) (p : Pubkey) (l : Rec.Leg) : Prop :=
   l.entryK = index m l.side ∧ (portfolioAt c p).capital.toNat + l.lockedMm.toNat + l.posPnl.toNat < mm l m * 3 / 5
 
 /-- **1a.** I have no matcher, I am covered at the current prices and no gain waits: a call that I did not sign keeps
-    every live position, except one that is alone under its floor. Right after a refresh I have no such position: every
-    gain is paid then, and money that covers all margins fills every lock. -/
+    every live position, except one that is alone under its floor. Right after a refresh I have no such position: no gain
+    waits here, so every gain is paid then, and money that covers all margins fills every lock. -/
 def NobodyTakesWhatIsCovered : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (c c' : Chain) metas sg,
   Call dep dex c metas sg c' → PortfolioOf c dep.progId dex p →
   (portfolioAt c p).owner ∉ sg → (portfolioAt c p).matcherCtx = Pubkey.zero →

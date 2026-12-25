@@ -27,7 +27,7 @@ def Happened : Prop := r.ok ∧ Sane r.c r.pid r.dex
 end Call
 
 /-- **Under the floor**: my free money, the money locked for the position and its own unpaid gain together are less than
-    three fifths of the margin that it needs now. Unpaid gains in other markets do not count. -/
+    three fifths of the margin that it needs now. Unpaid gains in other markets do not count, booked or not. -/
 def UnderFloor (r : Call) (l : Rec.Leg) : Prop :=
   r.h.capital.toNat + l.lockedMm.toNat + l.posPnl.toNat < mm l r.m * 3 / 5
 
@@ -43,7 +43,9 @@ def BothSidesLive (r : Call) (l : Rec.Leg) : Prop :=
     no contract, that costs me nothing in this market. If I am under the floor, I am out at the last price, without a
     fee, and do not take part in a recovery. Free money that reaches three fifths of the margin prevents it.
     WARNING: the money locked here becomes free, and free money pays my losses in other markets. While it was locked
-    here, it did not. -/
+    here, it did not.
+    WARNING: it is refused if a side would be cut too far. Then nothing here stops the position from running on until
+    the buffer pays. -/
 def MayBeClosed (r : Call) (l : Rec.Leg) : Prop :=
   r.ix.size = 1 ∧ MarketOf r.c r.pid r.dex r.mkt.key ∧
   l ∈ positions r.c r.pfl.key ∧ l.market = r.mkt.key ∧ l.side ≠ SIDE_FLAT ∧ l.entryK = index r.m l.side ∧

@@ -33,4 +33,4 @@ jobs:
         run: gh run download "$ELF_RUN" -n core-elfs -R "$GITHUB_REPOSITORY" -D /tmp/pin && cp /tmp/pin/*.so build/ && cp /tmp/new.so build/percolator.so && ls -l build
       - name: Suite
         working-directory: svm-runner
-        run: cargo test --release --no-fail-fast --locked -- --test-threads 4 2>&1 | tee /tmp/t.log | tail -60; grep '^test result' /tmp/t.log; grep -E '^test .*FAILED' /tmp/t.log || true
+        run: set -o pipefail; r=0; cargo test --release --no-fail-fast --locked -- --test-threads 4 2>&1 | tee /tmp/t.log | tail -60 || r=$?; grep '^test result' /tmp/t.log; grep -E '^test .*FAILED' /tmp/t.log || true; exit $r
