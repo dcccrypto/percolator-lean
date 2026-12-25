@@ -8,6 +8,7 @@ mod prop_amm_price_tests;
 mod world;
 mod incentives_kit;
 mod canonical_address_tests;
+mod outage_slot_freshness_tests;
 mod close_checkpoint_tests;
 mod core_create_market_tests;
 mod core_flat_record_tests;
