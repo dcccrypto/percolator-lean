@@ -362,7 +362,7 @@ o("po_cw_count", "  SolanaM.require (n >= 6) Err.invalidInstructionData\n  let m
 o("pu_healthy", *drop("  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()"), ["UNDER.pyth.the-others-keep-theirs", "UNDER.user.the-others-keep-theirs", "UNDER.pyth.and-does-nothing"], "-", "anybody closes healthy positions for a fee")
 o("pu_line", "  if need <= (← overOr0 all (← loadU64 st 16)) then return 0", "  if need < (← overOr0 all (← loadU64 st 16)) then return 0", ["UNDER.pyth.exactly-enough-stays"], "-", "a seat with exactly its margin is closed")
 o("pu_line_low", "  if need <= (← overOr0 all (← loadU64 st 16)) then return 0", "  if need <= (← overOr0 all (← loadU64 st 16)) + 1 then return 0", ["UNDER.pyth.one-atom-less-goes"], "-", "a seat that is short of its margin stays")
-o("pu_im", "(← loadU64 mData MktOff.markPrice) line", "(← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.imBps)", ["UNDER.pyth.the-others-keep-theirs", "UNDER.pyth.unbooked-gain-protects", "UNDER.user.unbooked-gain-protects", "UNDER.pyth.exactly-enough-stays"], "-", "a seat below its initial margin is closed")
+o("pu_im", "let need ← sideMarginAdl mData long qty mark line", "let need ← sideMarginAdl mData long qty mark (← loadU64 mData MktOff.imBps)", ["UNDER.pyth.the-others-keep-theirs", "UNDER.pyth.unbooked-gain-protects", "UNDER.user.unbooked-gain-protects", "UNDER.pyth.exactly-enough-stays"], "-", "a seat below its initial margin is closed")
 o("pu_gain", "let all := satAdd (← loadU64 st 8)", "let all := satAdd (← loadU64 st 0)", ["UNDER.pyth.unbooked-gain-protects", "UNDER.user.unbooked-gain-protects"], "-", "a gain that nobody booked does not count: closed too early")
 o("pu_loss", "  let loss ← movedBy mData pData mid false", "  let loss : UInt64 := 0", ["UNDER.pyth.closed-whole", "UNDER.pyth.broke-in-the-same-one"], "-", "a loss that nobody booked is not seen")
 o("pu_broke", "  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty --", "  --", ["UNDER.pyth.broke", "UNDER.user.broke", "UNDER.pyth.closed"], "107", "one broke seat refuses the whole list")
@@ -424,6 +424,34 @@ o("pc_out_lever", *drop("    staysCovered cData (AccountView.dataPtr mkt) (Accou
 o("pc_out_report", "let l ← lInForce cData (← loadU64 cData CfgOff.ceilX100) now\n  let need", "let l ← loadU64 cData CfgOff.ceilX100\n  let need", ["LEVER.pyth.report"], "1025", "the risk report's lower leverage binds openings only")
 o("pc_ticket", "  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly -- a pool of priced orders takes no tickets\n", "", ["LEVER.no-ticket"], "1040", "anybody overwrites the ceiling that a pool of priced orders shows", prog=R)
 o("pc_fee", "satAdd need (← mostFee mData qty)", "satAdd need 0", ["EDGE.never-refused"], "-", "a pool without Core's fee refuses the whole list")
+
+# ---- the closed dex, op 26 (suite closed-dex, and section dex of orders), and what came with it ----
+CLOSED = "closed-dex"
+def cd(name, old, new, *a): M.append((name, R, old, new) + a); USER.add(name); SUITE_OF[name] = CLOSED
+_POOL, _SEAT = ["DEX.a-pool-opens"], ["DEX.a-seat-opens"]
+k("cd_pool_not_signing", "  writeMeta metas        dex   0 (if shut then 1 else 0)", "  writeMeta metas        dex   0 0", _POOL, "-", "no pool opens in the closed dex")
+k("cd_pool_second_signer", "storeU64 two 16 (buf + 352)", "storeU64 two 16 (buf + 360)", _POOL, "-", "no pool opens in the closed dex")
+k("cd_pool_one_signer", "let rc ← sysInvokeSignedC buf infos 3 two 2", "let rc ← sysInvokeSignedC buf infos 3 two 1", _POOL, "-", "no pool opens in the closed dex")
+k("cd_pool_first_signer", "storeU64 two 0  (buf + 272)", "storeU64 two 0  (buf + 280)", _POOL, "-", "no pool opens in the closed dex")
+o("cd_seat_not_signing", "  writeMeta metas        dex  0 (if shut then 1 else 0)", "  writeMeta metas        dex  0 0", _SEAT, "-", "nobody gets a seat")
+o("cd_seat_second_signer", "storeU64 two 16 (buf + 368)", "storeU64 two 16 (buf + 376)", _SEAT, "-", "nobody gets a seat")
+o("cd_seat_one_signer", "let rc ← sysInvokeSignedC buf infos 3 two 2", "let rc ← sysInvokeSignedC buf infos 3 two 1", _SEAT, "-", "nobody gets a seat")
+cd("cd_open_pool", *drop("  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then SolanaM.require (← dexClosed dex) RErr.bindMismatch"), ["POOL.user-market-in-an-open-dex"], "1021", "a pool of a user's market stands where ordinary wallets trade: two of them take nearly all of it")
+cd("cd_make_open", "storeU8 data 1 3", "storeU8 data 1 1", ["MAKE.closed-and-freeze"], "-", "op 26 makes an open dex at the address of the closed one")
+cd("cd_make_no_freeze", "storeU8 data 1 3", "storeU8 data 1 2", ["MAKE.closed-and-freeze"], "-", "no closed dex for USDC")
+cd("cd_make_any_core", "  SolanaM.require (← AccountView.isExecutable percProg) RErr.progMismatch\n  let core :=", "  let core :=", ["MAKE.core-no-program"], "1040", "the dex goes to an address that is no program")
+cd("cd_make_core_is_us", "  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) RErr.progMismatch\n  SolanaM.require (← AccountView.isExecutable percProg) RErr.progMismatch\n  let core", "  SolanaM.require (← AccountView.isExecutable percProg) RErr.progMismatch\n  let core", ["MAKE.core-is-this-program"], "1040", "the dex is given to this program itself")
+cd("cd_make_readonly", "  SolanaM.require (← AccountView.isWritable dex) Err.invalidAccountData\n  SolanaM.require (!", "  SolanaM.require (!", ["MAKE.not-writable"], "InvalidAccountData", "another refusal, later")
+cd("cd_make_any_system", "  checkSystemProg sysProg\n  if (← pubkeyEq (AccountView.ownerPtr dex) core)", "  if (← pubkeyEq (AccountView.ownerPtr dex) core)", ["MAKE.false-system-program"], "-", "a false System program gets the signature of the dex")
+_FLOOR = "  if mm < line then\n    if (← overOr0 (← loadU64 st 8) (← loadU64 st 16)) < (← sideMarginAdl mData long qty mark mm) then return 1\n"
+o("po_floor", *cut(_FLOOR), ["BOUNCE.buffer.", "UNDER.user.bounced"], "-", "who lifts the source for a moment before every call keeps a seat until it is broke, and the buffer pays")
+o("po_floor_at_the_line", "(← sideMarginAdl mData long qty mark mm) then return 1", "(← sideMarginAdl mData long qty mark line) then return 1", ["UNDER.user.source-above"], "-", "a seat with Core's margin is closed for a price that is over")
+o("po_floor_everywhere", "  if mm < line then\n    if (← overOr0", "  if mm <= line then\n    if (← overOr0", ["UNDER.pyth."], "-", "on a public feed too the source no longer saves a seat")
+o("po_floor_without_debts", "if (← overOr0 (← loadU64 st 8) (← loadU64 st 16)) < (← sideMarginAdl mData long qty mark mm)", "if (← loadU64 st 8) < (← sideMarginAdl mData long qty mark mm)", ["UNDER.user.bounced", "BOUNCE."], "-", "a loss that is not booked yet does not count, the seat stays")
+_DEADP = "  clearDeadPool percProg mkt lp (← loadU64 cData CfgOff.marketId)\n"
+o("po_dead_kept", *cut(_DEADP), ["DEAD-UNITS.pool.the-next-order"], "ArithmeticOverflow", "after a seat went broke alone against the pool, nobody can open on that side until somebody finds Core's op 13")
+o("po_dead_any", *drop("  if (← legPosMag lpData mData mid) != 0 then return ()"), ["BOUNCE.", "DEAD-UNITS."], "-", "an order asks Core to clear a living position and is refused")
+o("po_dead_none", *drop("  if (← legRawMag lpData mid) == 0 then return ()"), ["BOUNCE.", "DEAD-UNITS."], "-", "the first order of a pool asks Core to clear nothing and is refused")
 
 EQUIV = {
     "po_cap_units": "overflows only at a mark under 6: a feed's cap is at most 10^14, a first price at least 10,000, and a mark that falls stands still at 111",
@@ -524,7 +552,7 @@ def suites(d, progs, elves):
             if not re.search(rf"\d+ ok, \d+ failed", r.stdout): broken.append(s)
     return fails, broken
 
-SECTIONS = {"UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
+SECTIONS = {"DEX": "dex", "BOUNCE": "bounce", "DEAD-UNITS": "bounce", "UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
     "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "NOREC": "norec", "OWN": "force", "HALF": "force", "GAP": "force", "TWO": "two", "CALM": "calm", "BROKE": "calm", "DEAD": "calm", "EDGE": "calm", "LEVER": "lever", "GONE": "gone", "ENDS": "ends"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""

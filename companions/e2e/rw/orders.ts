@@ -484,6 +484,12 @@ section("margin", () => {
 });
 // ---- seats below their maintenance margin, several in one transaction (op 22) ----
 // ---- the source is lifted just before every op 22, and what a broke seat leaves behind (gem-attack-closed-1225, NOTE-1) ----
+section("dex", () => { // the closed dex signs for a pool and for a seat; each has its own row, so that a program that forgets one is named
+  const W = new OrderWorld(), t = (id: string, g: () => boolean) => { let r = false, why = ""; try { r = g(); } catch (e: any) { why = String(e?.message ?? e).slice(0, 200); } check(id, r, why); }; let p: GPool | undefined, s: Seat | undefined;
+  t("DEX.a-pool-opens", () => { p = W.user(10_000n * U); return core.parsePortfolio(W.data(p.lp)).dex.equals(W.dex); });
+  t("DEX.a-seat-opens", () => { s = W.sit(p!, 500n * U); return core.parsePortfolio(W.data(s.pfl)).dex.equals(W.dex); });
+  t("DEX.it-trades", () => W.fast(s!, { buys: true, qty: U }, { px: 100n * U }).ok);
+});
 section("bounce", () => {
   const thin = (lone: boolean, other = 80n * U, qty = 80n * U, buffer = 1_000n) => { // a long at a fifth of its value in margin, a short of the same person or of nobody
     const W = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, 100n * U), m = W.at(p).market, l = W.sit(p, 20_000n * U), s = W.sit(p, 20_000n * U); W.donate(24, m, buffer * U);
