@@ -81,6 +81,12 @@ section("end", () => { for (const [t, user] of KINDS) {
   const { W, p, C } = make(user), all = W.money(p.lp); ok(`END.${t}.lock`, lock(W, p, C, rc.STAY_TO_THE_END)); W.wait(1000); W.step(p, px); no(`END.${t}.runs`, out(W, p, C), E.moneyStays);
   W.wait(9100); no(`END.${t}.a-stale-price-is-not-the-end`, out(W, p, C), E.moneyStays); ok(`END.${t}.anybody-winds-down`, W.send(W.windDownIx(W.at(p).market))); ok(`END.${t}.all-of-it`, out(W, p, C, all)); check(`END.${t}.empty`, W.money(p.lp) === 0n && W.conserved());
 } });
+// ---- nothing is stuck: anybody ends and closes the market without him, and his money still comes out (Toly's old program refuses to give up the admin key for this reason) ----
+section("closed", () => { for (const [t, user] of KINDS) {
+  const { W, p, C } = make(user), all = W.money(p.lp), m = W.at(p).market; ok(`CLOSED.${t}.lock`, lock(W, p, C, rc.STAY_TO_THE_END)); W.wait(9100); ok(`CLOSED.${t}.wind-down`, W.send(W.windDownIx(m))); ok(`CLOSED.${t}.resolve-by-anybody`, W.send(W.resolveIx(m))); ok(`CLOSED.${t}.close-by-anybody`, W.send(W.closeMarketIx(m, C.publicKey)));
+  check(`CLOSED.${t}.gone`, W.get(m) === null); const to = W.token(C.publicKey, 0n), a = W.at(p); ok(`CLOSED.${t}.all-of-it`, W.send(rc.lpWithdraw(W.rc, { cfg: p.rcfg, percolator: W.core, dex: W.dex, lpPortfolio: p.lp, rcPda: p.rcPda, lpAuth: C.publicKey, destTok: to, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: a.market, amount: all }), [C]));
+  check(`CLOSED.${t}.paid`, W.balance(to) === all, `${W.balance(to)} of ${all}`);
+} });
 // ---- who may press ----
 section("who", () => {
   const a = Keypair.generate(), k = Keypair.generate(), l = Keypair.generate(), none = PublicKey.default; const pay = (W: any) => [a, k, l].forEach((x) => W.lamports(x.publicKey, 1_000_000_000));

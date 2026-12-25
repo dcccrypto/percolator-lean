@@ -385,7 +385,7 @@ EQUIV = {
 LOCK = "lock"
 def lk(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = LOCK
 lk("lk_who", R, "    checkLocker cData key\n", "", ["WHO.stranger", "WHO.lp"], "1028", "anybody takes the dials away from a creator")
-lk("lk_half_who", R, "  requireKeyEq key (cData + (if a == 0 then CfgOff.riskKey else CfgOff.riskAuth)) RErr.unauthorized", "  if a != 0 then requireKeyEq key (cData + CfgOff.riskAuth) RErr.unauthorized", ["WHO.half.stranger"], "1028", "anybody takes away the report key of a pool without a dial setter")
+lk("lk_half_who", R, "  requireKeyEq key (cData + (if a == 0 then CfgOff.riskKey else CfgOff.riskAuth)) RErr.unauthorized", "  if a != 0 then requireKeyEq key (cData + CfgOff.riskAuth) RErr.unauthorized", ["WHO.half.lp"], "1028", "anybody takes away the report key of a pool without a dial setter")
 lk("lk_signer", R, "  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature\n  let stay", "  let stay", ["WHO.unsigned"], "MissingRequiredSignature", "anybody names the creator without his signature")
 lk("lk_money_owner", R, "    if stay != 0 then requireKeyEq key (cData + CfgOff.lpAuth) RErr.unauthorized\n", "", ["WHO.not-the-lp's-money"], "1028", "a dial setter binds money that is not his")
 lk("lk_later_who", R, "    requireKeyEq key (cData + CfgOff.lpAuth) RErr.unauthorized\n    SolanaM.require ((←", "    SolanaM.require ((←", ["MONEY.user.not-by-others"], "1028", "anybody keeps the money of a locked pool in for ever")
