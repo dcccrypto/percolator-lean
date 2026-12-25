@@ -1,0 +1,48 @@
+/** Servers that do not see the same: another feed, a lost message, a lie, a restart, an order that only one of them holds. */
+import { PUBLIC_RULE, USER_RULE } from "../resting/types.js";
+import { cancelOf, Cluster, E, held, isLive, Rng, SEED, stopOf, Suite, U, usd, type Opts } from "./resting-world.js";
+
+const S = new Suite("resting-disagree"), ok = S.ok.bind(S), P = usd, rng = new Rng(SEED);
+const world = (o: Partial<Opts> = {}, to?: number[]) => { const w = new Cluster({ rule: USER_RULE, ...o }), s = w.chain.add(rng, 10n * U), o1 = stopOf(s, 0, P(27), P(25.5)), a = w.accept(o1, to).find(held); if (!a) throw new Error("refused"); w.run(2000, () => P(30)); return { w, s, o: o1, id: a.id }; };
+const IN = P(26.9), OUT = P(30);
+
+S.part("one feed never reaches it", () => {
+  { const { w, id } = world(); w.run(60_000, (i) => (i === 0 ? IN : OUT)); ok("one of three: no fire", w.started.length === 0 && isLive(w.books[0]!.get(id)) && w.armedAt(0, id)); }
+  { const { w } = world(); w.run(60_000, (i) => (i === 0 ? IN : i === 1 ? OUT : undefined)); ok("one through, one not, one dead: no fire", w.started.length === 0); }
+  { const { w, s } = world(); w.run(20_000, (i) => (i === 1 ? OUT : IN), { mark: () => IN }); ok("two of three with the third stuck: one fill", w.chain.fills.length === 1 && s.pos === 0n && w.started[0].who.join() === "0,2"); ok("the stuck server knows that it is over", w.books.every((b) => b!.size() === 0)); }
+  { const { w } = world(); w.run(20_000, (i) => (i === 1 ? undefined : IN), { mark: () => IN }); ok("two of three with the third dead: one fill", w.chain.fills.length === 1); }
+  { const { w } = world(); w.run(60_000, (i, t) => ((Math.floor(t / 4000) % 3) === i ? IN : OUT)); ok("each for 4 s in turn: no fire", w.started.length === 0); }
+  { const { w } = world(); w.run(60_000, (i, t) => (Math.floor(t / 7000) % 2 === i ? IN : OUT), { mark: () => IN }); ok("two servers armed one after the other, never at once: no fill", w.chain.fills.length === 0); }
+});
+S.part("a false alarm", () => {
+  for (const [n, back, err] of [["both near, one back outside", P(27.05), E.notHit], ["one back far outside", P(28), E.apart]] as const) { const { w, s, id } = world(), near = P(26.98); let t0 = 0; for (let i = 0; i < 40 && !w.fires.size; i++) w.run(500, (i) => (i === 2 ? OUT : near), { mark: () => near }); t0 = w.t; w.run(500, (i) => (i === 2 ? OUT : i === 1 ? back : near), { mark: () => near }); ok(`${n}: dropped`, w.started.length === 1 && w.drops.length === 1 && w.drops[0].err === err && w.chain.fills.length === 0); ok(`${n}: watching goes on`, w.books.every((b) => isLive(b!.get(id))));
+    w.run(500, () => P(27.2)); w.run(20_000, () => P(27.2)); ok(`${n}: nothing while outside`, w.chain.fills.length === 0 && w.started.every((x) => x.t <= t0 + 1000)); const t1 = w.t; w.run(6000, () => near); ok(`${n}: a new move needs a whole run`, w.chain.fills.length === 0); w.run(4000, () => near); ok(`${n}: then it fills once`, w.chain.fills.length === 1 && s.pos === 0n && w.filled[0].t > t1 + 6000); }
+  { const { w, s } = world(); w.run(20_000, () => P(25)); ok("a jump past the worst price: tried, not filled", w.started.length > 0 && w.drops.every((d) => d.err === E.worstPrice) && w.chain.fills.length === 0 && s.pos === 10n * U); const n = w.t; w.run(3000, () => P(26)); ok("back inside [worst, trigger]: filled soon, without waiting for a new run", w.chain.fills.length === 1 && w.chain.fills[0].price === P(26) && w.filled[0].t <= n + 3000); }
+  { const { w } = world(); w.run(8000, () => P(25)); w.run(20_000, () => P(28)); ok("a jump past the worst and out again: not filled", w.chain.fills.length === 0 && w.books.every((b) => b!.size() === 1)); }
+});
+S.part("lies", () => {
+  { const { w, id } = world({}, [0]); for (let i = 0; i < 60; i++) { w.books[0]!.peerArmed(id, 2); w.run(500, () => OUT); } ok("armed for an order it never held, price outside: nothing", w.started.length === 0); for (let i = 0; i < 60; i++) { w.books[0]!.peerArmed(id, 2); w.run(500, () => IN); } ok("price inside: no second signature, no fill", w.chain.fills.length === 0 && isLive(w.books[0]!.get(id))); }
+  { const { w, id } = world(); for (let i = 0; i < 60; i++) { for (const j of [0, 1]) w.books[j]!.peerArmed(id, 2); w.run(500, () => OUT); } ok("a liar alone does not make the honest ones fire", w.started.length === 0); }
+  { const { w, id } = world(); w.each((b, i) => { b.peerArmed("x/9223372036854775809", (i + 1) % 3); b.peerDisarmed("x/9223372036854775809", 9); }); ok("an order that nobody holds", w.books.every((b) => b!.size() === 1 && b!.due(w.views).length === 0) && isLive(w.books[0]!.get(id))); }
+  { const { w, s, o, id } = world(); w.run(5000, () => IN); const a = w.cancel(cancelOf(s, o)); ok("cancelled everywhere before it was armed", a.every((x) => x.length === 1 && x[0].state === "stopped")); for (let i = 0; i < 60; i++) { w.each((b, j) => { b.peerArmed(id, (j + 1) % 3); b.peerArmed(id, (j + 2) % 3); }); w.run(500, () => IN); } ok("an old armed played again after the cancel", w.started.length === 0 && w.chain.fills.length === 0); }
+  { const { w, s, o, id } = world(); w.cancel(cancelOf(s, o), [0, 1]); for (let i = 0; i < 60; i++) { w.books[2]!.peerArmed(id, 0); w.run(500, () => IN); } ok("cancelled on two, the third not told, old words played to it: no fill", w.chain.fills.length === 0); }
+  { const { w, s, o } = world(); let done = false; for (let i = 0; i < 40 && !done; i++) { w.run(500, () => IN); if (w.fires.size) { w.cancel(cancelOf(s, o)).forEach((x) => ok("cancelled between armed and the next price: stopped", x[0].state === "stopped")); done = true; } } w.run(20_000, () => IN); ok("and it does not fill", done && w.chain.fills.length === 0); }
+  { const { w, s, o, id } = world({ land: 5000 }); for (let i = 0; i < 40 && !w.flights.length; i++) w.run(500, () => IN); const a = w.cancel(cancelOf(s, o)); ok("cancelled with a fill in the air: inflight", w.flights.length === 1 && a.every((x) => x[0].state === "inflight")); w.run(20_000, () => IN); ok("that fill lands, and no other", w.chain.fills.length === 1 && s.pos === 0n && w.started.length === 1 && w.books.every((b) => !isLive(b!.get(id)))); }
+});
+S.part("a cascade", () => {
+  const many = (rule = USER_RULE) => { const w = new Cluster({ rule }); w.chain.oi = undefined; const seats = Array.from({ length: 5 }, () => w.chain.add(rng, 10n * U)); seats.slice(0, 3).forEach((s) => w.accept(stopOf(s, 0, P(27), P(25.5)))); w.run(2000, () => OUT); return w; };                // 60 % of the open interest
+  { const w = many(); w.run(60_000, (i) => (i === 2 ? OUT : IN), { mark: () => IN }); ok("two of three do not fire a cascade", w.started.length === 0); const t = w.t; w.run(5500, () => IN); ok("the third must be armed", w.started.length === 0); w.run(22_000, () => IN); ok("then all fill", w.chain.fills.length === 3 && w.filled[0].t > t + 6000); }   // whether the third needs 18 s too: QUESTIONS-tests.md
+  { const w = many(); const t = w.t; w.run(18_000, () => IN); ok("all three under it from the same moment: nothing for 18 s", w.started.length === 0); w.run(5000, () => IN); ok("then soon", w.chain.fills.length === 3 && w.filled[0].t > t + 18_000); }
+  { const w = many(PUBLIC_RULE); w.run(5500, () => IN); ok("public: not in 5.5 s", w.started.length === 0); w.run(4000, () => IN); ok("public: soon after 6 s", w.chain.fills.length === 3); }
+  { const w = many(); w.run(17_000, () => IN); w.run(500, () => OUT); w.run(17_000, () => IN); ok("one reading outside ends the long run", w.started.length === 0); }
+});
+S.part("restarts and missed orders", () => {
+  { const { w } = world(); w.run(3000, (i) => (i === 2 ? OUT : IN), { mark: () => IN }); w.crash(1); w.restart(1); const t = w.t; w.run(6000, (i) => (i === 2 ? OUT : IN), { mark: () => IN }); ok("restarted while arming: its run begins again", w.started.length === 0); w.run(4000, (i) => (i === 2 ? OUT : IN), { mark: () => IN }); ok("then it fires with the other, whose word it was told again", w.chain.fills.length === 1 && w.filled[0].t > t + 6000); }
+  { const { w } = world(); w.run(3000, () => IN); w.crash(1); w.run(20_000, () => IN); ok("one away: the other two do it", w.chain.fills.length === 1 && w.started[0].who.join() === "0,2"); const r = w.restart(1); ok("it comes back and sees that it is over", r.length === 1 && w.books[1]!.size() === 0); }
+  { const { w } = world(); for (let i = 0; i < 40 && !w.fires.size; i++) w.run(500, () => IN); w.crash(0); w.run(20_000, () => IN); ok("the first signer dies during the fire: the others fill it, once", w.chain.fills.length === 1 && w.filled[0].who!.join() === "1,2"); }
+  { const { w, o, s } = world({}, [1]); w.run(60_000, () => IN); ok("held by one of three: never", w.started.length === 0 && s.pos === 10n * U); w.accept(o, [2]); const t = w.t; w.run(6000, () => IN); ok("now by two: not before the second has a run", w.chain.fills.length === 0); w.run(4000, () => IN); ok("then one fill", w.chain.fills.length === 1 && w.filled[0].t > t + 6000); }
+});
+S.part("lost and late messages", () => {
+  let one = 0, wrong = 0; const N = 60; for (let i = 0; i < N; i++) { const g = new Rng(SEED * 77 + i), { w, s } = world({ lose: () => g.yes(0.5), delay: () => g.int(0, 8) * 100, resync: 1000, land: g.pick([0, 400]) }); w.run(4000, (j) => (g.yes(0.3) ? OUT : j === 1 && g.yes(0.5) ? undefined : IN), { mark: () => IN }); const early = w.chain.fills.length; w.run(8000, () => OUT); w.run(25_000, () => IN); if (early) wrong++; if (w.chain.fills.length === 1 && s.pos === 0n) one++; } ok(`half of the messages lost: one fill each time (${one} of ${N})`, one === N); ok("none during the noise", wrong === 0);
+});
+S.end();

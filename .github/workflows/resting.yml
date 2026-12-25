@@ -1,0 +1,35 @@
+name: resting
+on:
+  pull_request:
+    paths:
+      - companions/resting/**
+      - companions/orders-server/**
+      - companions/e2e/resting-*.ts
+      - companions/e2e/orders-server-unit.ts
+      - .github/workflows/resting.yml
+permissions:
+  contents: read
+concurrency:
+  group: resting-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  units:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: "The price server compiles (its hook into resting orders)"
+        working-directory: companions
+        run: node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=/tmp/server-check.mjs
+      - name: "Resting orders and order servers (suites without a chain, one at a time)"
+        working-directory: companions/e2e
+        run: |
+          R=0
+          for f in orders-server-unit resting-unit resting-hook resting-crash resting-disagree resting-fuzz resting-push resting-load; do
+            echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log
+          done; exit $R

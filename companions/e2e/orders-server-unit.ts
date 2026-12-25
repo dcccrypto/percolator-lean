@@ -60,6 +60,12 @@ const main = async () => {
   // a no stays with the order, whatever the number does since and however it is signed again; one that was signed here is never "never"
   { const a = new Answers(900n, 2), s = sign(), t = sign({ qty: 2n * U }), u = sign({ qty: 3n * U }), v = sign({ qty: 4n * U }), far = new No("far", ""); a.take(s, 1, 1001n).catch(() => {}); a.refuse(s, far); a.take(t, 9000, 1001n).catch(() => {}); ok("no-stays-no-behind-another", code(() => a.take(s, 9001, 1002n)) === "far" && a.never(s) && a.get(idOf(s.o))?.s === t);
     a.refuse(t, new No("worst", "")); a.take(u, 9002, 1002n).catch(() => {}); ok("no-stays-no-after-another", code(() => a.take(s, 9003, 1002n)) === "far" && code(() => a.take(t, 9003, 1002n)) === "worst"); a.refuse(u, far); ok("full-forgets-nothing", code(() => a.take(v, 9004, 1002n)) === "busy" && code(() => a.take(u, 9005, 1002n)) === "far" && a.never(u) && !a.never(v)); }
+  // resting orders reach `Answers` only through the book (resting/book.ts): take(.., true); an ordinary order is never one
+  { const a = new Answers(900n), r = sign({ resting: true, seq: ord.REST_BIT + 7n, reduceOnly: true, qty: ord.ALL, worst: 1n, buys: false, madeSlot: 100n, lastSlot: 5_000_000n, trigger: 90n * U }), id = idOf(r.o);
+    ok("rest-direct-is-form", code(() => a.take(r, 1, 1001n)) === "form"); ok("rest-in-the-order-lane-is-form", code(() => a.take(sign({ trigger: 90n * U, reduceOnly: true, buys: false }), 1, 1001n)) === "form"); ok("not-rest-from-the-book", code(() => a.take(sign(), 1, 1001n, true)) === "form");
+    const p = a.take(r, 1, 1001n, true); p.catch(() => {}); ok("rest-old-and-long-are-fine", !!a.get(id)); a.tick({ at: 2, px: 89n * U }, 1001n); ok("rest-gets-the-next-price", a.get(id)?.px === 89n * U);
+    a.refuse(r, new No("failed", "")); a.reset(id, 1001n, 10); ok("reset-forgets-a-refused-one", !a.get(id) && code(() => a.take(r, 3, 1001n, true)) === "none");
+    const b = new Answers(900n); b.take(r, 1, 1001n, true).catch(() => {}); b.sign(id, { msg: new Uint8Array(1), lead: k().publicKey, seen: 1001n, at: 5 }); b.refuse(r, new No("failed", "")); b.reset(id, 1001n, 6); ok("reset-keeps-what-may-still-land", code(() => b.take(r, 3, 1001n, true)) === "failed"); b.reset(id, 1100n, 5 + 7_000); ok("and-forgets-it-later", code(() => b.take(r, 3, 1100n, true)) === "none"); }
   console.log(`orders-server: ${good} ok / ${bad} failed`); process.exit(bad ? 1 : 0);
 };
 main();
