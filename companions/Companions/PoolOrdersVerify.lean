@@ -13,7 +13,7 @@
      more than it has.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `mayWiden_ok`, `ownWish_ok`, `withOwn_ok`: what the owner asked for goes with
+     closes no more than the pool holds of the other side and than the record covers; `mayWiden_ok`, `ownWish_ok`, `ownWorst_ok`, `withOwn_ok`: what the owner asked for goes with
      it, the owner can ask for all of it once, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
@@ -714,25 +714,37 @@ theorem forced_part {ours his r : UInt64} {s t : SvmState} (h : lowerOf ours his
 /-- The owner widens a close by the pool only to all of it, at any price, and only once: `startAsk` then writes `ALL`. So nobody puts such a close off again and
     again, or for a unit. -/
 theorem mayWiden_ok {sd : Ptr} {qty worst : UInt64} {s t : SvmState} (h : mayWiden sd qty worst s = .ok () t) :
-    t = s ∧ qty = ALL ∧ worst = 0 ∧ s.readU64 (sd + SeatOff.askQty) ≠ ALL := by
+    t = s ∧ qty = ALL ∧ worst = 0 ∧ (s.readU64 (sd + SeatOff.askQty) ≠ ALL ∨ s.readU64 (sd + SeatOff.askWorst) ≠ 0) := by
   unfold mayWiden at h
   obtain ⟨c1, h⟩ := SvmPeel.bind_require_ok h
   obtain ⟨c2, h⟩ := SvmPeel.bind_require_ok h
   replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨c3, e⟩ := (require_ok_iff ..).mp h
-  exact ⟨e, by simpa using c1, by simpa using c2, by simpa using c3⟩
+  split at h <;> rename_i c
+  · obtain ⟨-, e⟩ := bpure h; exact ⟨e, by simpa using c1, by simpa using c2, .inl (by simpa using c)⟩
+  · replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨c3, e⟩ := (require_ok_iff ..).mp h
+    exact ⟨e, by simpa using c1, by simpa using c2, .inr (by simpa using c3)⟩
 
-/-- **A close by the pool keeps the owner's own wish at any price**, however often it is asked for. -/
-theorem ownWish_ok {sd : Ptr} {q : UInt64} {s t : SvmState} (h : ownWish sd s = .ok q t) (hs : s.readU8 (sd + SeatOff.state) ≠ 0)
-    (hw : s.readU64 (sd + SeatOff.askWorst) = 0) : t = s ∧ q = s.readU64 (sd + SeatOff.askQty) := by
+/-- **A close by the pool keeps the owner's own wish**, however often it is asked for. -/
+theorem ownWish_ok {sd : Ptr} {q : UInt64} {s t : SvmState} (h : ownWish sd s = .ok q t) (hs : s.readU8 (sd + SeatOff.state) ≠ 0) :
+    t = s ∧ q = s.readU64 (sd + SeatOff.askQty) := by
   unfold ownWish at h
   replace h := SvmPeel.bind_loadU8_ok h
   have e0 : (s.readU8 (sd + SeatOff.state) == 0) = false := by simpa using hs
   simp only [e0, Bool.false_eq_true, if_false] at h
-  replace h := SvmPeel.bind_loadU64_ok h
-  simp only [hw, bne_self_eq_false, Bool.false_eq_true, if_false] at h
   simp only [loadU64] at h
   injection h with a b; exact ⟨b.symm, a.symm⟩
+
+/-- **And its worst price.** -/
+theorem ownWorst_ok {sd : Ptr} {own w : UInt64} {s t : SvmState} (h : ownWorst sd own s = .ok w t) :
+    t = s ∧ w = if own = 0 then 0 else s.readU64 (sd + SeatOff.askWorst) := by
+  unfold ownWorst at h
+  split at h <;> rename_i c
+  · obtain ⟨e, e2⟩ := bpure h; have c' : own = 0 := by simpa using c
+    exact ⟨e2, by rw [if_pos c']; exact e⟩
+  · have c' : ¬ own = 0 := by simpa using c
+    simp only [loadU64] at h
+    injection h with a b; exact ⟨b.symm, by rw [if_neg c']; exact a.symm⟩
 
 /-- **What the owner asked for never makes the pool's own part smaller.** -/
 theorem withOwn_ok {sd tb q : Ptr} {mid part r : UInt64} {s t : SvmState} (h : withOwn sd tb q mid part s = .ok r t) : part.toNat ≤ r.toNat := by
