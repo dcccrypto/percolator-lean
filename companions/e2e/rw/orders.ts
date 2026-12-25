@@ -239,7 +239,7 @@ section("breaks", () => {
 section("cap", () => {
   const { W, p } = start({ user: true }), s = W.sit(p, 50_000n * U), cap = 2_000n * U; ok("CAP.inside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap })); no("CAP.outside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap }), E.full); W.settle(); const m = W.money(s.pfl); ok("CAP.near", W.fast(s, { buys: true, qty: 8n * U }, { px: 100n * U, cap })); W.settle(); const paid = m - W.money(s.pfl);
   const w = start({ user: true }), t = w.W.sit(w.p, 50_000n * U); ok("CAP.wide-1", w.W.fast(t, { buys: true, qty: 10n * U }, { px: 100n * U })); w.W.settle(); const m2 = w.W.money(t.pfl); ok("CAP.wide-2", w.W.fast(t, { buys: true, qty: 8n * U }, { px: 100n * U })); w.W.settle(); const wide = m2 - w.W.money(t.pfl); check("CAP.dearer-near-the-limit", paid > wide, `${f(paid)} near the limit, ${f(wide)} far from it`);
-  { const w = new OrderWorld(), p = w.user(20_000n * U, {}, {}, 10_000n), t = w.sit(p, 5_000n * U), qty = 2_000n * U; ok("CAP.tiny-price", w.fast(t, { buys: true, qty }, { px: 10_000n })); check("CAP.tiny-price-size", w.size(p, t) === qty); ok("CAP.tiny-price-out", w.exit(t, 10_000n)); } // one cent: the relay takes no lower first price
+  { const w = new OrderWorld(), p = w.user(20_000n * U, {}, {}, 10_000n), t = w.sit(p, 5_000n * U), qty = 4_000_000n * U; walk(w, p, 5n); check("CAP.falls-that-far", w.markOf(p) === 5n, `${w.markOf(p)}`); ok("CAP.tiny-price", w.fast(t, { buys: true, qty }, { px: 5n })); check("CAP.tiny-price-size", w.size(p, t) === qty); ok("CAP.tiny-price-out", w.exit(t, 5n)); } // the relay takes no first price below one cent; it may fall to five millionths of a dollar
   ok("CAP.a-close-needs-no-room", W.fast(s, { buys: false, qty: MAX, ro: true }, { px: 100n * U, cap: 0n }));
 });
 // ---- somebody moves the token's own price: what the pool of a user's market can lose ----
@@ -282,7 +282,7 @@ section("push", () => {
     const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), l0 = W.money(p.lp); most(W, p, s, false, 100n * U); walk(W, p, U); no("RUG.a-flat-seat-is-left", W.closeWinner(W.sit(p, 100n * U)), E.calm); ok("RUG.out", W.exit(s, U)); W.settle(); const lost = 100 - pc(W.money(p.lp), l0); check("RUG.a-fifth-at-most", lost < 20, `lost ${lost.toFixed(1)} %`); check("RUG.money", W.conserved());
   }
   { // what the book writes: the forgetting, a gain that pays back, one look a slot
-    const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), at = (o: number) => W.data(p.rcfg).readBigUInt64LE(o), loss = () => at(392), fade = (eq: bigint) => { const dt = W.slot - at(408); return ((eq / 10n) * (dt < 216_000n ? dt : 216_000n)) / 216_000n; };
+    const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), at = (o: number) => W.data(p.rcfg).readBigUInt64LE(o), loss = () => at(392), fade = (eq: bigint) => { const dt = W.slot - at(408); return ((eq / 10n) * dt) / 216_000n; };
     most(W, p, s, true, 100n * U); walk(W, p, 140n * U); W.exit(s, 140n * U); W.wait(108_000); walk(W, p, 140n * U); W.step(p, 140n * U);
     let was = loss(), f0 = fade(W.money(p.lp)); ok("PUSH.later-fill", W.fast(s, { buys: true, qty: 10_000_001n }, { px: 140n * U })); check("PUSH.half-a-day-fades-half-a-tenth", loss() === was - f0 && f0 > 2_000n * U, `${f(was)} -> ${f(loss())}, fade ${f(f0)}`);
     was = loss(); W.fast(s, { buys: true, qty: U }, { px: 140n * U }); check("PUSH.the-same-time-fades-once", loss() === was, `${f(was)} -> ${f(loss())}`);
@@ -295,9 +295,17 @@ section("push", () => {
     ok("PUSH.exact-long-2", buy(110_000_001n)); walk(W, p, 105n * U); const was = at(392), f0 = fade(W.money(p.lp)); ok("PUSH.exact-out-2", W.exit(s, 105n * U)); check("PUSH.a-gain-is-rounded-down", at(392) === was - f0 - 50_000_015n, `${was} -> ${at(392)}, fade ${f0}`);
     ok("PUSH.exact-long-3", buy(105n * U)); walk(W, p, 90n * U); ok("PUSH.exact-out-3", W.exit(s, 90n * U)); check("PUSH.no-gain-counts-ahead", at(392) === 0n, `${at(392)}`);
   }
-  { // forgetting stops at a tenth, however long nobody looked
+  { // it forgets for all the time since the last look
     const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), at = (o: number) => W.data(p.rcfg).readBigUInt64LE(o);
-    most(W, p, s, true, 100n * U); walk(W, p, 200n * U); W.exit(s, 200n * U); W.wait(432_000); for (let i = 0; i < 3; i++) W.step(p, 200n * U); W.settle(); const was = at(392), eq = W.money(p.lp); ok("PUSH.a-look-after-two-days", W.exit(z[0], 200n * U)); check("PUSH.two-days-forget-one-tenth", at(392) === was - eq / 10n && at(392) > 0n, `${f(was)} -> ${f(at(392))} of ${f(eq)}`);
+    most(W, p, s, true, 100n * U); walk(W, p, 200n * U); W.exit(s, 200n * U); W.wait(324_000); for (let i = 0; i < 3; i++) W.step(p, 200n * U); W.settle(); const was = at(392), eq = W.money(p.lp), dt = W.slot - at(408), gone = ((eq / 10n) * dt) / 216_000n; ok("PUSH.a-look-after-a-day-and-a-half", W.exit(z[0], 200n * U)); check("PUSH.forgets-for-all-the-time", dt > 324_000n && at(392) === was - gone && at(392) > 0n, `${f(was)} -> ${f(at(392))} of ${f(eq)}`);
+  }
+  { // AL-58: a pump took more than a fifth and nobody holds anything any more, so nobody can leave a look. The market opens again as soon as less than a tenth is left of the loss
+    const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), o = W.sit(p, 5_000n * U), px = 400n * U, open = () => W.fast(o, { buys: true, qty: U }, { px }), on = (n: bigint) => { W.wait(Number(n)); W.step(p, px); };
+    most(W, p, s, true, 100n * U); walk(W, p, px); for (const k of [s, ...z]) ok("SHUT-UP.out", W.exit(k, px)); W.settle(); const at0 = W.slot, b = W.book(p), eq = W.money(p.lp), day = (b.loss * 100n) / eq; check("SHUT-UP.lost-more-than-a-fifth", b.loss > eq / 5n && W.size(p, { pfl: p.lp }) === 0n, `${f(b.loss)} of ${f(eq)}`); no("SHUT-UP.at-once", open(), 1024);
+    const opens = at0 + (216_000n * (b.loss - eq / 10n)) / (eq / 10n); on(216_000n); no("SHUT-UP.a-day-later", open(), 1024); on(opens - W.slot - 600n); no("SHUT-UP.just-before", open(), 1024); check("SHUT-UP.the-client-says-so", W.book(p).room === 0n); on(2_600n); check("SHUT-UP.room-again", W.book(p).room > 0n, f(W.book(p).room)); ok("SHUT-UP.opens-again", open(), `after ${(Number(W.slot - at0) / 216_000).toFixed(2)} days, a loss of ${day} %`);
+  }
+  { // a year and more in one look: no overflow, nothing left of the loss
+    const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U); most(W, p, s, true, 100n * U); walk(W, p, 200n * U); W.exit(s, 200n * U); W.wait(200_000_000); W.step(p, 200n * U); W.settle(); ok("PUSH.a-look-after-years", W.exit(z[0], 200n * U)); check("PUSH.years-forget-all", W.book(p).loss === 0n, f(W.book(p).loss));
   }
   { // the creator's lower lambda counts, the fee rises near the book's limit
     const low = start({ user: true, money: 50_000n * U, dials: { lambdaBps: 5_000n } }); no("PUSH.a-lower-lambda-counts", low.W.fast(low.W.sit(low.p, 100_000n * U), { buys: true, qty: 60n * U }, { px: 100n * U }), 1024);

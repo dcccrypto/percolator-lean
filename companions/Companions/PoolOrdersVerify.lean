@@ -8,10 +8,11 @@
   3. `first_price_is_unique`: of all updates of a Pyth feed exactly one can settle a wish, so nobody can choose.
   4. `isKey_ok`, `checkPusher_ok`: a price counts only with the signature of a live key of the pinned set; `storeRange_ok`, `widen_ok`, `thirdQuote_ok`: the range
      covers the first two prices and a third one. That the keys differ (`readQuotes`: indices in rising order) and all of the handlers around are tested, not proved.
-  5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price.
+  5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price; `fadeOf_ok`, `room_comes_back`: no loss shuts it for good.
   6. `under_pays_at_most`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and never pays
      more than it has.
-  7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `forced_part`: it
+  7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
+     only closes are filled; `forced_part`: it
      closes no more than the pool holds of the other side and than the record covers; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
@@ -527,6 +528,26 @@ theorem bookRoom_eq (eq loss : UInt64) : (bookRoom eq loss).toNat = 2 * (eq.toNa
     have hs : (eq / LOSS_PARTS - loss).toNat = eq.toNat / 10 - loss.toNat := by rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hq]
     have h2 : (LOSS_LEVER : UInt64).toNat = 2 := rfl
     rw [UInt64.toNat_mul, hs, h2, Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- What the book forgets: a tenth of the pool for each day since the last look, for up to a year, and for a part of a day its part. -/
+theorem fadeOf_ok {eq dt r : UInt64} {s t : SvmState} (h : fadeOf eq dt s = .ok r t) :
+    r.toNat = eq.toNat / 10 * min dt.toNat (365 * 216000) / 216000 := by
+  unfold fadeOf at h
+  obtain ⟨-, e, -⟩ := (Math.mulDiv64_ok_iff ..).mp h
+  have hq : (eq / LOSS_PARTS).toNat = eq.toNat / 10 := by simp [LOSS_PARTS, UInt64.toNat_div]
+  have hd : (BOOK_DAY : UInt64).toNat = 216000 := rfl
+  have hy : (BOOK_YEAR : UInt64).toNat = 365 * 216000 := rfl
+  have hm : (if dt < BOOK_YEAR then dt else BOOK_YEAR).toNat = min dt.toNat (365 * 216000) := by
+    split <;> rename_i c <;> simp only [UInt64.lt_iff_toNat_lt, hy] at c <;> omega
+  rw [e, hq, hd, hm]
+
+/-- **No loss shuts a market for good**: when the time since the last look has forgotten the loss, a side may be worth a fifth of the pool again, also when
+    every opening before was refused and nobody holds a position. -/
+theorem room_comes_back {eq loss fade : UInt64} (h : loss.toNat ≤ fade.toNat) :
+    (bookRoom eq (bookNext loss fade 0 true)).toNat = 2 * (eq.toNat / 10) := by
+  rw [bookRoom_eq, bookNext_loses]
+  simp only [UInt64.toNat_zero, Nat.add_zero]
+  omega
 
 /-- One round: a side is worth no more than the room, and the price moves by at most a half of what it was. Then the book stays within the tenth. -/
 theorem one_push {eq loss fade w v : UInt64} (hroom : w.toNat ≤ (bookRoom eq (bookNext loss fade 0 true)).toNat) (hmove : 2 * v.toNat ≤ w.toNat)

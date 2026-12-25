@@ -1020,18 +1020,20 @@ def USER_MOVE_BPS : UInt64 := 90
     The price of a thin token can be moved by whoever pays for it, and no rule about prices sees the difference to a real move. So the
     pool of a user's market counts what it loses. The loss of a pool between two looks is its position times the move of the mark: only a
     fill changes the position, and every fill looks first. Deposits and withdrawals do not enter, so nobody can hide a loss with money.
-    A gain pays back a loss and never counts ahead. The book forgets a tenth of the pool a day.
+    A gain pays back a loss and never counts ahead. The book forgets a tenth of the pool a day, for all the time since the last look: a refused
+    opening leaves no look, so with a limit of one day a pool that lost a fifth would never open again.
     A side of the market may be worth `(a tenth of the pool - the loss) * 2`: a fifth of the pool with an empty book, nothing after a
     loss of a tenth. So moves of up to 50 % take no more than a tenth of the pool and what the book forgets meanwhile
     (`PoolOrdersVerify.pushes_take_a_tenth`). What a larger move can still take is cut by `lostTooMuch`: then anybody may
     have the winners closed. -/
 def BOOK_DAY   : UInt64 := 216000 -- slots
+def BOOK_YEAR  : UInt64 := 78840000 -- 365 days: longer than any loss lasts, and nothing overflows
 def LOSS_PARTS : UInt64 := 10     -- a tenth of the pool a day
 def LOSS_STOP  : UInt64 := 5      -- from a fifth of what is left on, the winners are closed
 def LOSS_LEVER : UInt64 := 2      -- 1 / the largest move (50 %) that the tenth is meant for
 
 /-- What the book forgets in `dt` slots. -/
-def fadeOf (eq dt : UInt64) : SolanaM UInt64 := mulDiv64 (eq / LOSS_PARTS) (if dt < BOOK_DAY then dt else BOOK_DAY) BOOK_DAY
+def fadeOf (eq dt : UInt64) : SolanaM UInt64 := mulDiv64 (eq / LOSS_PARTS) (if dt < BOOK_YEAR then dt else BOOK_YEAR) BOOK_DAY
 
 /-- The loss after a move by which the pool lost (`lost`) or gained `v`. -/
 def bookNext (loss fade v : UInt64) (lost : Bool) : UInt64 :=

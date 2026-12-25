@@ -272,7 +272,8 @@ def k(name, old, new, *a): o(name, old, new, *a, prog=R)
 k("po_bk_day_short", "def BOOK_DAY   : UInt64 := 216000", "def BOOK_DAY   : UInt64 := 21600", ["PUSH.half-a-day"], "-", "the book forgets a tenth in a tenth of a day")
 k("po_bk_day_long", "def BOOK_DAY   : UInt64 := 216000", "def BOOK_DAY   : UInt64 := 2160000", ["PUSH.half-a-day"], "-", "the book forgets ten times too slowly")
 k("po_bk_fade_whole", "mulDiv64 (eq / LOSS_PARTS) (if", "mulDiv64 eq (if", ["PUSH.half-a-day"], "-", "the book forgets the whole pool a day")
-k("po_bk_fade_unbounded", "(if dt < BOOK_DAY then dt else BOOK_DAY) BOOK_DAY", "dt BOOK_DAY", ["PUSH.two-days-forget-one-tenth"], "-", "a quiet pool forgets more than a tenth at once")
+k("po_bk_fade_one_day", "def BOOK_YEAR  : UInt64 := 78840000", "def BOOK_YEAR  : UInt64 := 216000", ["SHUT-UP.opens-again", "PUSH.forgets-for-all-the-time"], "1024", "AL-58: after a loss of a fifth the market never opens again")
+k("po_bk_fade_unbounded", "(if dt < BOOK_YEAR then dt else BOOK_YEAR) BOOK_DAY", "dt BOOK_DAY", ["PUSH.years-forget-all"], "-", "the sum overflows and every fill is refused")
 k("po_bk_no_fade", "  let l := if loss < fade then 0 else loss - fade\n", "  let l := loss\n", ["PUSH.half-a-day"], "-", "the book never forgets")
 k("po_bk_fade_wraps", "  let l := if loss < fade then 0 else loss - fade\n", "  let l := loss - fade\n", ["PUSH.first-fill-of-a-fresh-pool"], "-", "a small loss fades into a huge one")
 k("po_bk_gain_lost", "  if lost then satAdd l v else if l < v then 0 else l - v", "  if lost then satAdd l v else l", ["PUSH.a-gain-pays-back"], "-", "a gain does not pay a loss back")
@@ -393,6 +394,7 @@ o("pu_seat", "  checkSeatAccounts rcfg pfl seat rec_ progId\n  storeU64 t at_ pf
 o("pu_eight", "close7 c t; closeOne c (t + 168)", "close7 c t", ["UNDER.pyth.all-8", "UNDER.user.all-8"], "-", "the last seat of a full list is forgotten")
 
 EQUIV = {
+    "po_bk_fade_unbounded": "a tenth of the pool x days fits in 64 bits for 10^12 dollars and four centuries",
     "pu_pyth_age": "an old Pyth price is read as (0, 0), and the next line refuses that",
     "po_ed_accounts": "with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds",
     "po_zero_key": "an empty place has last slot 0 (refused as over), and no signature of the key of zeros passes the runtime",
@@ -489,7 +491,7 @@ def suites(d, progs, elves):
     return fails, broken
 
 SECTIONS = {"UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
-    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "HALF": "force", "GONE": "gone", "ENDS": "ends"}
+    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "OWN": "force", "HALF": "force", "GONE": "gone", "ENDS": "ends"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""
     return ",".join(sorted({SECTIONS.get(w.split(".")[0], "breaks") for w in want}))

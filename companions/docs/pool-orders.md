@@ -51,11 +51,12 @@ recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes b
 (`RiskController.bookLoss`):
 
 - **Loss**: the pool's position x the move of the mark since the last fill. Every fill looks first, and only fills change the position, so nothing is missed; money paid in or out does not enter,
-  so nobody hides a loss with a deposit. A gain pays back a loss and never counts ahead. A tenth of the pool is forgotten a day, evenly.
+  so nobody hides a loss with a deposit. A gain pays back a loss and never counts ahead. A tenth of the pool is forgotten a day, evenly, for all the time since the last look: after a loss of a fifth of what is left the market
+  takes openings again after a day, after a half in four (`(loss / money - 10 %) / 10 %` days).
 - **Size**: a side of the market may be worth `2 x (a tenth of the pool - loss)`: a fifth of the pool at first, nothing after a loss of a tenth. It counts all open interest of the side
   except the pool's own. The creator's dials cannot raise it.
 - **Stop**: when more than a fifth of what is left is lost, or the pool's own position is worth more than half of its money, anybody may have the positions against the pool closed (op 21
-  `CloseWinner`). They are filled like a trader's own wish: at the next price of the pushers or the mark, whichever is worse for them, no fee. The gain is theirs; it only ends there.
+  `CloseWinner`). They are filled like a trader's own wish: at the next price of the pushers or the mark, whichever is worse for them, without a fee: such a close never makes the pool take contracts over, for which Core would charge its 0.1 %. The gain is theirs; it only ends there.
 
 **A position that the pool closes ends only by a fill, or when the last slot in which it could be filled has passed** (150 slots; then it is asked for again). Its owner cannot drop it, nor put a wish of
 their own in front of it, nor open anything, nor take money out meanwhile (`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). They can close it themselves with a reduce-only order, in part or whole: the seat is
@@ -85,7 +86,7 @@ Not covered: an attack that goes on for days takes a tenth a day until somebody 
 must take only coins there that are too large to be moved.
 
 The cap counts all open interest of the market, but binds only openings against the pool. **Two users who trade with each other in Core do not pass this program**, and no program of ours can refuse
-them. They cannot cost the pool anything (its position does not change); if one of them goes broke, the market's insurance pays first, then the other's gain is cut. What binds them is Core's
+them. They cannot cost the pool anything (its position does not change); if one of them goes broke, the market's loss buffer pays first, then the other's gain is cut. What binds them is Core's
 `maxOi`, in contracts, fixed when the market is made: set it to about the cap at the first price.
 
 ## A seat whose margin is too small
