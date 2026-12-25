@@ -74,7 +74,7 @@ const toldHot = new Map<string, number>(), hot = (id: string) => { if (!cfg.feed
 type Job = { m?: Served; s?: Signed; prices: Map<number, bigint>; sent: string; steps: Record<string, number>; tell: Set<(x: any) => void>; go?: () => void; over: boolean; /** how often it was tried once more */ again: number; /** which refreshes the last try had */ flags?: string };
 /** keyed by `jobId`: an order that failed and the next one with the same number have nothing to do with each other */
 const jobs = new Map<string, Job>(), bySig = new Map<string, string>(), jobOf = (id: string) => { let j = jobs.get(id); if (!j) { if (jobs.size > 20_000) throw new No("busy", "too many orders"); jobs.set(id, (j = { prices: new Map(), sent: "", steps: {}, tell: new Set(), over: false, again: 0 })); setTimeout(() => { bySig.delete(j!.sent); jobs.delete(id); }, 30_000); } return j; };
-const say = (id: string, x: any) => jobs.get(id)?.tell.forEach((f) => f({ ...x, id: pubOf(id) })), pubOf = (id: string) => id.slice(0, id.lastIndexOf("/")), held = (id: string) => { const j = jobs.get(id), e = j?.m?.answers.get(pubOf(id)); return e && j!.s && Buffer.compare(e.s.sig, j!.s.sig) === 0 ? e : undefined; }, spoilt = new Spoilt();
+const say = (id: string, x: any) => jobs.get(id)?.tell.forEach((f) => f({ ...x, id: pubOf(id), job: id })), pubOf = (id: string) => id.slice(0, id.lastIndexOf("/")), held = (id: string) => { const j = jobs.get(id), e = j?.m?.answers.get(pubOf(id)); return e && j!.s && Buffer.compare(e.s.sig, j!.s.sig) === 0 ? e : undefined; }, spoilt = new Spoilt();
 const peers: (WebSocket | undefined)[] = [], asks = new Map<string, (s: Uint8Array | null) => void>();
 function dial(i: number) { const w = new WebSocket(cfg.peers[i], { headers: cfg.peerToken ? { "x-peer": cfg.peerToken } : {} }); w.on("open", () => { peers[i] = w; }); w.on("message", (d) => hear(JSON.parse(String(d)))); w.on("close", () => { peers[i] = undefined; setTimeout(() => dial(i), 200); }); w.on("error", () => {}); }
 const tell = (i: number, x: any) => later(D.peer, () => { const w = peers[i]; if (w?.readyState === WebSocket.OPEN) w.send(JSON.stringify(x)); }), tellAll = (x: any) => keys.forEach((_, i) => i !== me && tell(i, x));
@@ -128,17 +128,17 @@ function landed(sig: string, err: any, logs: string[]) {
   const e = ord.fillEvent(logs); say(id, { t: "done", sig, slot: `${slot}`, px: `${e?.px ?? 0n}`, qty: `${e?.qty ?? 0n}`, exit: e?.exit ?? false });
 }
 async function order(x: any, back: (x: any) => void) {
-  const at = now(); let s: Signed, id = ""; const m = markets.get(String(x.pool)); try { s = { key: pk(x.key), sig: Buffer.from(String(x.sig), "base64"), o: ord.parseOrder(Buffer.from(String(x.order), "base64")), portfolio: pk(x.portfolio) }; id = idOf(s.o); } catch (e: any) { return back({ t: "no", id, code: "form", why: "not an order" }); }
+  const at = now(); let s: Signed, id = "", job = ""; const m = markets.get(String(x.pool)); try { s = { key: pk(x.key), sig: Buffer.from(String(x.sig), "base64"), o: ord.parseOrder(Buffer.from(String(x.order), "base64")), portfolio: pk(x.portfolio) }; id = idOf(s.o); job = jobId(s); } catch (e: any) { return back({ t: "no", id, code: "form", why: "not an order" }); }
   try {
     if (!m) throw new No("pool", "this server does not serve the pool"); hot(String(x.pool)); const got = m.answers.take(s, at, slot); got.catch(() => {}); wanted(String(x.pool));
-    const job = jobId(s), j = jobOf(job); j.tell.add(back); if (j.s) { if (j.sent) back({ t: "sent", id, sig: j.sent }); return; } j.m = m; j.s = s; j.steps.arrived = at; setTimeout(() => { if (!j.over) log("open after 6 s:", id, JSON.stringify(j.steps), j.prices.size, j.sent, !!held(job)); }, 6000);
+    const j = jobOf(job); j.tell.add(back); if (j.s) { if (j.sent) back({ t: "sent", id, job, sig: j.sent }); return; } j.m = m; j.s = s; j.steps.arrived = at; setTimeout(() => { if (!j.over) log("open after 6 s:", id, JSON.stringify(j.steps), j.prices.size, j.sent, !!held(job)); }, 6000);
     try {
       if (at - m.at > PRICE_AGE_MS) throw new No("price", "no live price"); const seat = s.o.seat.toBase58();
       if (!s.o.reduceOnly) { if ((s.o.qty * m.px) / 1_000_000n < m.min) throw new No("small", `openings from ${m.min} (1e-6 USD)`); if (!spoilt.mayOpen(seat, at)) throw new No("spoil", "this seat broke several of its own fills"); }
       await seatReady(m, s); j.steps.checked = now(); const px = await Promise.race([got, new Promise<never>((_, no) => setTimeout(() => no(new No("price", "no live price")), Math.max(1, at + WAIT_MS - now())))]); j.steps.priced = now(); j.prices.set(me, px); tellAll({ t: "price", id: job, from: me, px: `${px}` });
     } catch (e: any) { const no = e instanceof No ? e : new No("busy", "try again"); if (no !== e) log("order:", e.message); m.answers.refuse(s, no); throw no; }
     let on = false; j.go = () => { if (on || j.prices.size < 2) return; on = true; first(job); }; j.go();
-  } catch (e: any) { back({ t: "no", id, code: e.code ?? "busy", why: e.message, never: !m || m.answers.never(s), by: me }); }
+  } catch (e: any) { back({ t: "no", id, job, code: e.code ?? "busy", why: e.message, never: !m || m.answers.never(s), by: me }); }
 }
 
 // ---- the door ----

@@ -21,11 +21,15 @@ export type Fill = { a: number; b: number; pa: bigint; pb: bigint; cap: bigint; 
 export const idOf = (o: ord.Order) => `${o.seat.toBase58()}/${o.seq}`;
 /** one signed order, between the servers; the same number may come again in another order after a refusal */
 export const jobId = (s: Signed) => `${idOf(s.o)}/${Buffer.from(s.sig.subarray(0, 8)).toString("hex")}`;
-const same = (x: Signed, y: Signed) => ord.orderMessage(x.o).equals(ord.orderMessage(y.o)) && x.key.equals(y.key) && x.portfolio.equals(y.portfolio);
+/** the whole order: what is signed, by whom, for which portfolio */
+const nameOf = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.key.toBase58()}/${s.portfolio.toBase58()}`, same = (x: Signed, y: Signed) => nameOf(x) === nameOf(y);
 
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
-  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; dead?: No; signed?: boolean; /** a signature of it has left this server, whatever became of it */ gave?: boolean; told: { ok: (px: bigint) => void; no: (e: No) => void }[] }>();
+  /** by seat and number: the order that waits here, or that this server has signed (`dead`: and refused since) */
+  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; dead?: boolean; signed?: boolean; told: { ok: (px: bigint) => void; no: (e: No) => void }[] }>();
+  /** by the whole order: a no stays a no until the order's last slot, whatever other order takes its number. `gave`: a signature of it had left this server */
+  private noes = new Map<string, { why: No; last: bigint; gave: boolean }>();
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint) {}
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
@@ -34,28 +38,34 @@ export class Answers {
     if (s.o.lastSlot < slot) throw new No("over", "its last slot has passed");
     if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
     if (!ed25519.verify(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new No("form", "wrong signature");
+    const was = this.noes.get(nameOf(s)); if (was) throw was.why;
     const id = idOf(s.o); let e = this.open.get(id);
-    if (e?.dead && !e.signed && !same(e.s, s)) { this.open.delete(id); e = undefined; }              // refused and never signed here: it can never be
     if (e && !same(e.s, s)) throw new No("number", "another order has this number");
-    if (e?.dead) throw e.dead;
     if (!e) this.open.set(id, (e = { s, arrived, told: [] }));
     return e.px !== undefined ? Promise.resolve(e.px) : new Promise((ok, no) => e!.told.push({ ok, no }));
   }
   /** a new price of the market; every order that arrived before it was made and has none yet gets it */
   tick(t: Tick) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { e.px = t.px; e.told.forEach((f) => f.ok(t.px)); e.told = []; } }
-  /** from now on this order gets no signature here */
-  refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
+  /** from now on this order gets no signature here; its number is free, if it has none yet */
+  refuse(s: Signed, why: No) {
+    const id = idOf(s.o), x = this.open.get(id), e = x && same(x.s, s) ? x : undefined, name = nameOf(s);
+    if (!this.noes.has(name)) this.noes.set(name, { why, last: s.o.lastSlot, gave: !!e?.signed });
+    if (!e) return; e.dead = true; e.told.forEach((f) => f.no(why)); e.told = []; if (!e.signed) this.open.delete(id);
+  }
   /** this server signs it: from now on no other order may have its number here. Any two pairs of three servers share one, so two orders with one number
    *  are never both signed twice */
-  sign(id: string) { const e = this.open.get(id); if (e) e.signed = e.gave = true; }
+  sign(id: string) { const e = this.open.get(id); if (e) e.signed = true; }
   /** the chain took the signed fill and refused it: the same signatures can never come again, so the number is free */
-  failed(id: string) { const e = this.open.get(id); if (e) { e.signed = false; e.dead ??= new No("failed", "the program refused the fill"); } }
+  failed(id: string) { const e = this.open.get(id); if (e) { this.refuse(e.s, new No("failed", "the program refused the fill")); this.open.delete(id); } }
   /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
    *  once. After a signature a no is not that: the other signer can keep the transaction and send it until the order's last slot */
-  never(s: Signed) { const e = this.open.get(idOf(s.o)); return !!e && same(e.s, s) && !!e.dead && !e.gave; }
+  never(s: Signed) { const n = this.noes.get(nameOf(s)); return !!n && !n.gave; }
   get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px } : undefined; }
   /** what is over can never land, so its number is free again */
-  clean(slot: bigint) { for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 8n < slot) this.open.delete(id); } }
+  clean(slot: bigint) {
+    for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 8n < slot) this.open.delete(id); }
+    for (const [name, n] of this.noes) if (n.last + 8n < slot) this.noes.delete(name);
+  }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. Three in a day, and the
