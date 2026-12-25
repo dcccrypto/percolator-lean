@@ -5,7 +5,7 @@ import Percolator.Core.Audit.Never
 
 Over the same histories as the page of what never happens: whatever anybody does, other programs included. A DEX is
 closed if its byte 7 (`Rec.Dex.closed`) is not 0. Op 0 sets it when it makes the DEX. If the key of the DEX is an
-address that only one program signs for, then that program decides about every portfolio in it.
+address that only one program signs for, then that program decides who gets a portfolio in it.
 
 Not said here: what that program does. And a closed DEX does not make a price right or a trader solvent. -/
 set_option autoImplicit false

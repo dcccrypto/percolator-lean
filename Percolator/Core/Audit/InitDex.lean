@@ -22,8 +22,8 @@ any time. Then nobody can move any money of this dex, and nothing in this progra
 the program takes only a mint that nobody can freeze. The dex keeps the choice, so read it before you deposit.
 
 **A closed dex** (`closed = 1`, for good). In it a new portfolio needs the signature of the dex's own key (Op 5). If
-that key is an address of another program, only that program decides who may hold a position there. All other
-operations are as in every dex. But a position is closed against somebody who has a portfolio too.
+that key is an address of another program, only that program decides who gets a portfolio, and nobody holds a position
+without one. All other operations are as in every dex.
 -/
 set_option autoImplicit false
 
