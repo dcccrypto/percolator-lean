@@ -15,7 +15,7 @@ when the holder's record does not cover the position, so an exit never waits for
 | `old` | No fresh price right now. You can close, not open. |
 | `no-price` | No price right now. You can close, not open. |
 | `halted` | This market is paused for new positions. You can close. |
-| `cap` | This market is full. |
+| `cap` | This market is full. (Below the price at which the market was made Core's own limit of contracts binds first: 114.) |
 
 1033 means wrong accounts: a bug in the client. "You can close" is true for positions opened with the pool, not for those made directly in Core.
 
