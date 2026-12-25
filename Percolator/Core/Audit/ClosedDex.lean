@@ -33,7 +33,7 @@ def ClosedForGood : Prop := ∀ (dep : Deployment) (dex : Pubkey) (c c' : Chain)
   DexOf c' dep.progId dex ∧ (Closed c' dex ↔ Closed c dex)
 
 /-- **3. Every portfolio in a closed DEX was let in by its key.** From the first moment of the program: the history
-    holds the Op 5 for this account that the DEX's key signed. -/
+    holds an Op 5, signed by the DEX's key, that names this account. -/
 def EverybodyWasLetIn : Prop := ∀ (dep : Deployment) (dex p : Pubkey) (first c : Chain) (history : List TxEntry),
   dep.entrypoint = Percolator.Core.program → dep.progId ≠ systemProgId →
   (∀ k, (first.acctOrEmpty k).owner ≠ dep.progId) → HistoryPath (EntryStep dep) first history c →
