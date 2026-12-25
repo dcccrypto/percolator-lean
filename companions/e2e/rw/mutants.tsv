@@ -1,16 +1,16 @@
 mutant	file:line	killing row	expected code	status	mutant answered	first run	what a missing guard allows
-rc_report_key	Companions/RiskController.lean:2070	risk-main:L0.report-needs-risk-key	1028	killed	LANDED	killed	anybody sends the risk report: capacity and leverage of any pool
-rc_dials_key	Companions/RiskController.lean:2095	risk-main:D2.dials-need-risk-authority	1028	killed	LANDED	killed	anybody sets lambda, tiers and stress pad of a pool
-rc_lpwd_key	Companions/RiskController.lean:2180	risk-main:W0.withdraw-needs-lp-authority, risk-attacks:CM1.needs-the-authority	1028	killed	refused with 1036	killed	any signer withdraws the pool's money to his own token account
-rc_lpwd_signer	Companions/RiskController.lean:2181	risk-attacks:SUB9.lpwd-unsigned	MissingRequiredSignature	killed	LANDED	killed	anybody names the LP authority without his signature and withdraws the pool
+rc_report_key	Companions/RiskController.lean:2072	risk-main:L0.report-needs-risk-key	1028	killed	LANDED	killed	anybody sends the risk report: capacity and leverage of any pool
+rc_dials_key	Companions/RiskController.lean:2097	risk-main:D2.dials-need-risk-authority	1028	killed	LANDED	killed	anybody sets lambda, tiers and stress pad of a pool
+rc_lpwd_key	Companions/RiskController.lean:2182	risk-main:W0.withdraw-needs-lp-authority, risk-attacks:CM1.needs-the-authority	1028	killed	refused with 1036	killed	any signer withdraws the pool's money to his own token account
+rc_lpwd_signer	Companions/RiskController.lean:2183	risk-attacks:SUB9.lpwd-unsigned	MissingRequiredSignature	killed	LANDED	killed	anybody names the LP authority without his signature and withdraws the pool
 rc_init_authority	Companions/RiskController.lean:1332	risk-init-auth:W1.stranger-refused, risk-init-auth:W2.admin-not-recipient-refused, risk-init-auth:Z1.zero-recipient-stranger	1039	killed	LANDED	killed	anybody binds a controller (and its dials) to somebody else's market
 rc_core_key	Companions/RiskController.lean:1912	risk-attacks:SUB1.fake-core-never-gets-the-pool-signature	1020	killed	LANDED	b	Trade calls a program of the trader's choice WITH the pool's signature: it can then empty the pool in Core
 rc_mkt_key	Companions/RiskController.lean:691	-	1021	SURVIVED	-	a: RiskController.lean:683 (market number) and :685 (dex), same code 1021	a pool is run on the numbers of another market
 rc_lp_key	Companions/RiskController.lean:736	risk-attacks:SUB1.trade-lp-copy	1021	killed	LANDED	killed	gates are computed on a portfolio that is not the pool's
-rc_sync_pfl	Companions/RiskController.lean:2232	risk-attacks:SUB6.sync-other-portfolio	1032	killed	LANDED	killed	anybody syncs a holder's record against an empty portfolio: the pool unlocks while he is in
+rc_sync_pfl	Companions/RiskController.lean:2234	risk-attacks:SUB6.sync-other-portfolio	1032	killed	LANDED	killed	anybody syncs a holder's record against an empty portfolio: the pool unlocks while he is in
 rc_trade_rec_pfl	Companions/RiskController.lean:1425	risk-main:RC2.foreign-record-refused	1032	killed	LANDED	killed	a trader uses another's record: exits at the mark without spread or gates
-rc_lock_1036	Companions/RiskController.lean:2194	risk-main:W1.records-open, risk-main:RC7.stale-record-locks-withdraw, risk-attacks:OBA1.locked-1	1036	killed	LANDED	killed	the LP takes money out while holders are in
-rc_lpwd_cover	Companions/RiskController.lean:2207	risk-attacks:LPW3.withdraw-inside-the-size-limit-below-the-stressed-margin	1029	killed	LANDED	b	the LP withdraws the margin of his own open position (LP withdraw limit, stress lock)
+rc_lock_1036	Companions/RiskController.lean:2196	risk-main:W1.records-open, risk-main:RC7.stale-record-locks-withdraw, risk-attacks:OBA1.locked-1	1036	killed	LANDED	killed	the LP takes money out while holders are in
+rc_lpwd_cover	Companions/RiskController.lean:2209	risk-attacks:LPW3.withdraw-inside-the-size-limit-below-the-stressed-margin	1029	killed	LANDED	b	the LP withdraws the margin of his own open position (LP withdraw limit, stress lock)
 rc_wgate	Companions/RiskController.lean:1699	risk-main:X4.close-into-lp-past-N-refused, risk-main:X4b.handoff-growing-W-refused-within-N, risk-main:X6c.handoff-beyond-refused	1031	killed	LANDED	killed	a position opened elsewhere is pushed into the pool past its size limit
 rc_lplock_trade	Companions/RiskController.lean:1700	risk-exits:WINL19.at-the-lock, risk-exits:WINS19.at-the-lock	1035	killed	outsider 303.0625	killed	a fill the pool cannot margin on its stressed worst side lands
 rc_capacity	Companions/RiskController.lean:1641	risk-main:B1.capacity-full	1024	killed	LANDED	killed	one side grows past the size limit N = lambda*C/P
@@ -19,7 +19,7 @@ rc_spread	Companions/RiskController.lean:1879	risk-main:A1.limit-price, risk-mai
 rc_reduce_only	Companions/RiskController.lean:1827	risk-exits:GRID.long.lp-opposite-equal, risk-exits:GRID.long.lp-opposite-equal.flat, risk-exits:GRID.long.lp-opposite-one-more	-	killed	InvalidArgument	killed	a reduce-only order opens the other side
 rc_exit_quote	Companions/RiskController.lean:1847	risk-attacks:EXQ4.uncovered-units-pay-the-spread	-	killed	0	b	units the record does not cover leave at the mark: no spread, no margin
 rc_stress	Companions/RiskController.lean:893	risk-main:ST5.target-falls-at-once	-	killed	target 2000 -> 500	killed	after bad debt leverage stays at the top tier (no stress window)
-rc_pad_lower	Companions/RiskController.lean:2127	risk-main:P3.lower-pad-while-records-open, risk-attacks:OBD1.lowering-refused	1036	killed	LANDED	killed	the stress pad is lowered under open holders, who lose the band they were given
+rc_pad_lower	Companions/RiskController.lean:2129	risk-main:P3.lower-pad-while-records-open, risk-attacks:OBD1.lowering-refused	1036	killed	LANDED	killed	the stress pad is lowered under open holders, who lose the band they were given
 ltv_junior_key	Companions/LongTailVault.lean:1469	ltv-main:SB3.junior-owner-own-token	1044	killed	LANDED	killed	any signer takes the junior tranche to his own token account
 ltv_holder_owner	Companions/LongTailVault.lean:942	ltv-main:SB4b.stranger-redeems-the-creators-receipt	1044	killed	LANDED	b	any signer redeems somebody's shares to his own token account
 ltv_holder_cfg	Companions/LongTailVault.lean:941	ltv-main:SB4c.receipt-of-another-vault	1041	killed	LANDED	b	shares of one vault are redeemed from another vault's money
@@ -44,12 +44,12 @@ um_ticket	Companions/RiskController.lean:1773	usermarket:T1.open-without-a-check
 um_ticket_cap	Companions/RiskController.lean:1779	usermarket:C3.worth-more-than-the-cap-now, usermarket:C6.nothing-opens	1034	killed	LANDED	killed	open interest grows past the cap when the token goes up
 um_ticket_spent	Companions/RiskController.lean:936	usermarket:T4.one-ticket-one-trade, usermarket:T6.a-crank-uses-the-ticket-up	1034	killed	: LANDED (want 1034)	killed	one check serves many trades and cranks of a slot
 um_exit_free	Companions/RiskController.lean:1770	usermarket:T8.close-without-a-check, usermarket:O4.closing-works, usermarket:H3.closing-works	lands	killed	REFUSED 1034	killed	a holder cannot leave while there is no price
-um_fc_age	Companions/RiskController.lean:1988	usermarket:O2.no-opening-after-a-hundred-slots	1034	killed	LANDED	killed	opening on a price that nobody has posted for minutes
+um_fc_age	Companions/RiskController.lean:1990	usermarket:O2.no-opening-after-a-hundred-slots	1034	killed	LANDED	killed	opening on a price that nobody has posted for minutes
 um_fc_high	Companions/RiskController.lean:1757	usermarket:R1.no-short-at-the-old-price, usermarket:R1.no-long	1034	killed	LANDED	killed	shorting a dead token at the old price
 um_fc_low	Companions/RiskController.lean:1756	usermarket:Q2.no-opening, usermarket:Q2.no-opening-long, usermarket:P1.no-buying-behind-the-price	1034	killed	LANDED	killed	buying behind a price that has already moved
-um_fc_halt	Companions/RiskController.lean:2022	usermarket:H2.no-opening	1034	killed	LANDED	killed	opening in a halted market
-um_fc_feed	Companions/RiskController.lean:2020	usermarket:T7.feed-of-another-market	1033	killed	: LANDED (want 1033)	killed	the check reads a feed of the trader's choice
-um_fc_relay	Companions/RiskController.lean:2017	usermarket:T7.copy-of-the-relay-cfg	1033	killed	: LANDED (want 1033)	killed	the check reads a forged relay cfg that names a forged feed
+um_fc_halt	Companions/RiskController.lean:2024	usermarket:H2.no-opening	1034	killed	LANDED	killed	opening in a halted market
+um_fc_feed	Companions/RiskController.lean:2022	usermarket:T7.feed-of-another-market	1033	killed	: LANDED (want 1033)	killed	the check reads a feed of the trader's choice
+um_fc_relay	Companions/RiskController.lean:2019	usermarket:T7.copy-of-the-relay-cfg	1033	killed	: LANDED (want 1033)	killed	the check reads a forged relay cfg that names a forged feed
 um_guardian	Companions/FeedRelay.lean:2085	usermarket:L3.creator-as-guardian	982	killed	a creator that can halt could freeze a f	killed	the creator halts his own market and freezes a falling price
 um_push_prog	Companions/FeedRelay.lean:2087	usermarket:L6.copy-of-a-feed-under-another-program	976	killed	: LANDED (want 976)	killed	a feed written by the creator's own program
 um_push_set	Companions/FeedRelay.lean:2088	usermarket:L5.feed-of-another-set-named	976	killed	: LANDED (want 976)	killed	a feed whose pushers are the creator's own keys
@@ -72,13 +72,13 @@ og_band_spread	Companions/RiskController.lean:1746	opengate:EDGE.2.above-by-one-
 og_band_cap	Companions/RiskController.lean:1746	opengate:EDGE.31.above-by-one-more, opengate:EDGE.100.above-by-one-more	1034	killed	passes	killed	a wide spread, meant against who knows the price early, is given away to the lag
 og_low	Companions/RiskController.lean:1756	opengate:LAG.105.no-opening-towards-the-source, opengate:EDGE.20.above-by-one-more	1034	killed	opened 199.75 at mark 100.06	killed	buying below a price that has gone up
 og_high	Companions/RiskController.lean:1757	opengate:LAG.95.no-opening-towards-the-source, opengate:EDGE.20.below-by-one-more	1034	killed	opened 200.00 at mark 99.94	killed	selling above a price that has gone down
-og_stepped	Companions/RiskController.lean:1756	opengate:TK.a-price-between-the-check-and-the-order, opengate:TK.the-price-of-this-slot-is-in-it	1034	killed	LANDED	killed	the mark moves between the check and the order
-og_slot	Companions/RiskController.lean:1766	opengate:TK.of-an-earlier-slot	1034	killed	LANDED	killed	a check from calm times opens the pool after a jump
-og_age	Companions/RiskController.lean:1989	opengate:SRC.age-41-s	1034	killed	passes	killed	opening on a price that the relay still takes but that is up to 60 s old
-og_conf	Companions/RiskController.lean:1991	opengate:CLOSES.unsure.no-new-long, opengate:CLOSES.unsure.no-new-short, opengate:SRC.one-atom-wider	1034	killed	with the check null	killed	opening on a price that its publishers do not agree on
-og_halt	Companions/RiskController.lean:2015	opengate:CLOSES.halted.no-new-long, opengate:CLOSES.halted.no-new-short	1034	killed	with the check null	killed	opening in a halted market
-og_relay_pda	Companions/RiskController.lean:2010	opengate:SRC.copy-of-the-relay-under-another-program, opengate:SRC.copy-of-the-relay-at-another-address	1033	killed	LANDED	killed	anybody brings a relay cfg of his own that names a price account of his own
-og_feed_key	Companions/RiskController.lean:2013	opengate:SRC.feed-of-another-market, opengate:SRC.copy-of-the-price-account	1033	killed	refused with 302	killed	the check reads a price account of the trader's choice
+og_stepped	Companions/RiskController.lean:1763	opengate:TK.a-price-between-the-check-and-the-order, opengate:TK.the-price-of-this-slot-is-in-it	1034	killed	LANDED	killed	the mark moves between the check and the order
+og_slot	Companions/RiskController.lean:1773	opengate:TK.of-an-earlier-slot	1034	killed	LANDED	killed	a check from calm times opens the pool after a jump
+og_age	Companions/RiskController.lean:1998	opengate:SRC.age-41-s	1034	killed	passes	killed	opening on a price that the relay still takes but that is up to 60 s old
+og_conf	Companions/RiskController.lean:2000	opengate:CLOSES.unsure.no-new-long, opengate:CLOSES.unsure.no-new-short, opengate:SRC.one-atom-wider	1034	killed	with the check null	killed	opening on a price that its publishers do not agree on
+og_halt	Companions/RiskController.lean:2024	opengate:CLOSES.halted.no-new-long, opengate:CLOSES.halted.no-new-short	1034	killed	with the check null	killed	opening in a halted market
+og_relay_pda	Companions/RiskController.lean:2019	opengate:SRC.copy-of-the-relay-under-another-program, opengate:SRC.copy-of-the-relay-at-another-address	1033	killed	LANDED	killed	anybody brings a relay cfg of his own that names a price account of his own
+og_feed_key	Companions/RiskController.lean:2022	opengate:SRC.feed-of-another-market, opengate:SRC.copy-of-the-price-account	1033	killed	refused with 302	killed	the check reads a price account of the trader's choice
 og_spread_dial	Companions/RiskController.lean:1171	opengate:NEG.no-pool-with-a-spread-below-zero	1023	killed	the pool was made	killed	a pool whose spread is minus one percent: it sells below the mark and buys above it
 og_spread_old	Companions/RiskController.lean:1754	opengate:EDGE.an-old-pool-with-spread-10001, opengate:EDGE.an-old-pool-with-spread-18446744073709551516	1034	killed	null	killed	the same for a pool made before the dial was bounded
 pw_cooldown	Companions/Launcher.lean:450	poolwaits:PW1.launcher-with-waits-149-1500, poolwaits:PW2.launch-on-an-old-cfg-149-1500	907	killed	: LANDED (want 907)	killed	a pool with no wait after the deposit
@@ -91,7 +91,7 @@ pw_pool_size	Companions/Launcher.lean:1825	poolwaits:PW10.pool-of-another-size	9
 pw_dead	Companions/Launcher.lean:1827	poolwaits:PW7.a-cent-is-no-pool, poolwaits:PW7.one-below	-	killed	$4.000000	killed	a stranger puts $0.001 in first, and nearly all of the fees belong to nobody
 pw_held	Companions/Launcher.lean:1876	poolwaits:PW3.no-pool-yet, poolwaits:PW3.lamports-on-the-address-are-no-pool, poolwaits:PW4.empty-pool	-	killed	$20.000000: protocol $6.000000	killed	fees paid before the first deposit belong to nobody, and the market cannot be closed
 um_spread_init	Companions/RiskController.lean:1359	usermarket:SP1.no-pool-with-a-spread-of-20, usermarket:SP1.no-pool-with-a-spread-of-99	1023	killed	the pool was made	killed	a pool for a thin token at 20 bps: it pays for every late price
-um_spread_dials	Companions/RiskController.lean:2110	usermarket:SP2.a-pool-from-before-the-rule-does-not	1023	killed	LANDED	killed	a pool from before the rule goes on as if there were none
+um_spread_dials	Companions/RiskController.lean:2112	usermarket:SP2.a-pool-from-before-the-rule-does-not	1023	killed	LANDED	killed	a pool from before the rule goes on as if there were none
 um_spread_99	Companions/RiskController.lean:1182	usermarket:SP1.no-pool-with-a-spread-of-99	1023	killed	the pool was made	killed	one below the smallest
 pg_cap_cancel	Companions/PushFeed.lean:1379	pushgov:L3.the-cut-cancels-the-waiting-change, pushgov:L3.so-nobody-applies-the-old-cap, pushgov:L3.the-cap-stays-down	1310	killed	-	killed	the guardian cuts the cap, and anybody applies an older change that puts it back
 pg_cap_cancel_all	Companions/PushFeed.lean:1379	pushgov:L4.a-waiting-close-of-the-feed-stays	-	killed	-	killed	cutting the cap also stops the closing of the feed
@@ -100,4 +100,9 @@ pg_tighten_band	Companions/PushFeed.lean:1180	pushgov:G1.tighten-cannot-loosen-b
 pg_expiry	Companions/PushFeed.lean:1024	pushgov:G3.too-late	1312	killed	: LANDED (want 1312)	killed	a forgotten change is applied months later
 pg_close_to	Companions/PushFeed.lean:1091	pushgov:F2.the-rent-goes-to-nobody-else	-	killed	: LANDED (want 1318)	killed	whoever applies the closing of a feed keeps its rent
 pg_pauser_once	Companions/PushFeed.lean:1333	pushgov:P1.and-cannot-undo-it	-	killed	: LANDED (want 1314)	killed	a pauser key lifts a pause of the guardian
+pg_gate_set	Companions/RiskController.lean:1987	pushgov:F4.other-pushers-open-nothing-at-the-same-price-either	1033	killed	the pool takes a price from pushers that	killed	the pool opens on the price of pushers that the market did not choose
 pg_relay_set	Companions/FeedRelay.lean:2068	pushgov:F4.another-set-at-the-same-address-does-not-move-the-mark	978	killed	refused with null	killed	a feed at the same address under other pushers moves a running market
+fb_alone	Companions/FeedRelay.lean:2692	fundbooks:BOOKS.$0.01, fundbooks:BOOKS.$0.05, fundbooks:BOOKS.$1	-	killed	3497 cranks	killed	the relay books the funding as if Core rounded it apart from the price move: a part is lost at each crank
+fb_direction	Companions/FeedRelay.lean:2692	fundbooks:BOOKS.$0.01, fundbooks:BOOKS.$0.05, fundbooks:BOOKS.$1	-	killed	3473 cranks	killed	the rounding is taken for a gain where it is a loss
+fb_less	Companions/FeedRelay.lean:2692	fundbooks:BOOKS.$0.01, fundbooks:BOOKS.$0.05, fundbooks:BOOKS.$1	-	killed	3495 cranks	killed	what Core did not take is booked as paid twice
+fb_no_cut	Companions/FeedRelay.lean:2692	fundbooks:BOOKS.$0.01, fundbooks:BOOKS.$0.05, fundbooks:BOOKS.$1	-	killed	3655 cranks	killed	a cut side is booked like a whole one: the payers pay more than is due

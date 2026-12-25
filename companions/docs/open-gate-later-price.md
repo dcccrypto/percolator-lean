@@ -3,7 +3,7 @@
 The open gate (`docs/risk-spec-2.11.md`) stops orders at a mark that is behind the last price on chain. It cannot stop somebody who knows the next price
 before it is posted. With pushers that post an average of 15 to 30 s this is worth most of a jump (`e2e/rw/usermarket.ts`, rows `J2`: 2.7 % of the
 order at a jump of 3 % with a spread of 0.2 %). A wider spread helps only if it is as wide as the jump.
-On Pyth markets the same holds between two posts: with a post every 20 s the pool still loses 10 to 14 % in a modelled week (`docs/risk-known-limits.md`,
+On Pyth markets the same holds between two posts: with a post every 20 s the pool still loses 25 to 40 % in a modelled week (`docs/risk-known-limits.md`,
 point 2).
 
 **Idea.** The order is written down first and filled later, at a price that did not exist when it was written.

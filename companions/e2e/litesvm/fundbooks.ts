@@ -1,7 +1,7 @@
 /**
  * The books of the relay's funding, crank by crank: what was due plus the carry before = what Core took from the payers plus the carry after. Also on sides that a
  * bankruptcy cut (more raw units than open contracts), also when the price moves in the same crank, where Core rounds price move and funding once, together.
- * PRICES (micro dollars, comma separated) replaces the default prices. `LOSS=1` also prints the share of the funding that is lost over 1,200 slots (docs/funding-known-limits.md, 9).
+ * PRICES (micro dollars, comma separated) replaces the default prices. `LOSS=1` also prints what the payers pay of what is due (docs/funding-known-limits.md, 9); SLOTS, STALE, MOVE (a tenth of a basis point).
  * From fix406-1223 (percolator-lean#66, #83).
  */
 import { Relay, RelayWorld, Source } from "./relayworld.js";
@@ -69,12 +69,13 @@ for (const price of PRICES) {
   check(`BOOKS.${usd(price)}`, wrong === 0 && cranks > 1_000 && moved > 1_000, `${cranks} cranks, ${moved} with a moving price, ${dropped} with a full carry, ${wrong} wrong${worst ? `, first: ${worst}` : ""}`);
 }
 if (process.env.LOSS) {
+  // what the payers pay of what is due, in the second half of the run, when the carry has filled up as far as it goes
   let seed = 77n; const rnd = (n: bigint) => { seed = (seed * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n); return ((seed >> 20n) * n) >> 44n; };
-  for (const price of PRICES) for (const [rp, rr] of [[1000n, 1000n], [1889n, 1000n], [10300n, 9700n], [101000n, 103000n], [990000n, 999000n]]) for (const rate of [500n, 250n, 50n]) for (const bp10 of [30n, 80n]) {
-    const W = new Bench(), { x } = W.relayAt(price, 100n, 300n, { maxOi: maxOi(price) }); W.rate(x, rate); put(W, x, rp, rr);
-    let fee = 0n, owed = 0n, d = 0n; for (let i = 0; i < 1200; i++) { const o = step(W, x, 1n, rp, rate, 1n, price + ((rnd(2n * bp10 + 1n) - bp10) * price) / 100_000n); if (o) { fee += o.fee; owed += o.owed; d += o.d; } }
-    const f = (a: bigint) => (Number((a * 1_000_000n) / (owed * 1000n)) / 10_000).toFixed(4);
-    console.log(`LOSS ${usd(price)}\t${Number(rp) / 1000}:${Number(rr) / 1000}\trate ${rate}/500\t${Number(bp10) / 10} bp\tpaid ${f(fee * DEN)}%\tcarry ${f(d * 1000n)}%\tlost ${f((owed - d) * 1000n - fee * DEN)}%`);
+  const SLOTS = Number(process.env.SLOTS ?? 18_000), STALE = BigInt(process.env.STALE ?? 4_500), MOVE = BigInt(process.env.MOVE ?? 30);
+  for (const price of PRICES) for (const [rp, rr] of [[1000n, 1000n], [1889n, 1000n], [10300n, 9700n], [101000n, 103000n], [990000n, 999000n]]) for (const rate of [500n, 50n]) {
+    const W = new Bench(), { x } = W.relayAt(price, 89n, STALE, { maxOi: maxOi(price), im: 2_000n, mm: 1_000n }); W.rate(x, rate); put(W, x, rp, rr);
+    let fee = 0n, owed = 0n; for (let i = 0; i < SLOTS; i++) { const o = step(W, x, 1n, rp, rate, 1n, price + ((rnd(2n * MOVE + 1n) - MOVE) * price) / 100_000n); if (o && 2 * i >= SLOTS) { fee += o.fee; owed += o.owed; } }
+    console.log(`LOSS ${usd(price)}\t${Number(rp) / 1000}:${Number(rr) / 1000}\trate ${rate}/500\tpaid ${(Number((fee * DEN * 10_000n) / (owed * 1000n)) / 100).toFixed(2)} % of what was due in slots ${SLOTS / 2} to ${SLOTS}`);
   }
 }
 finish("fundbooks");

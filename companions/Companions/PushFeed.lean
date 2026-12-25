@@ -4,11 +4,11 @@
     `Post`; on every post the program takes the lower median of the fresh posts and accepts it only when at least `k` posts are fresh and
     at least `k` of them agree within `bandBps` of that median. A feed account stores two prices:
     - raw (bytes 8..31): that median, no limit. FeedRelay checks its age and confidence, RiskController compares the mark with it.
-    - limited (`limPrice`): what a market follows. It moves towards raw by at most `LIM_BPS` in `LIM_SLOTS` slots, counted by slots and
-      never by posts, and by no more than that in one step after any gap. A pause clears raw and never touches limited.
+    - limited (`limPrice`): what a market follows. It moves towards raw in proportion to the slots since its last step, at most `LIM_BPS` in
+      one step, however long the gap was; steps add up (10.5 % in `LIM_SLOTS` slots). A pause clears raw and never touches limited.
     `capUsd` is the open interest, in quote atoms, up to which the pool of a market on this feed opens; only the feed admin raises it. Trades
     between two wallets in Core are bound by the market's `maxOi` alone, which is compared with it once, when the relay is set up.
-    Trust-loosening changes wait `addDelaySlots` on chain; removing a key, pausing and lowering a cap act at once.
+    Most loosening waits `addDelaySlots`; unpausing, new pausers and RevertTighten act at once, as do removing a key, a pause, a lower cap.
     The first word is "PFR2", not Toly's "FEED": his adapter cannot read the unlimited price.
     Spec: docs/pushfeed-spec.md. Model: Companions/PushFeedModel.lean. Proofs: Companions/PushFeedVerify.lean, Companions/PushFeedLimit.lean.
     Instructions (1-byte opcode): 0 InitRoot, 1 InitSet, 2 InitFeed, 3 Post, 4 Propose, 5 Apply, 6 Cancel, 7 RemoveKey,
