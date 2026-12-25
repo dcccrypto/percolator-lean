@@ -79,7 +79,7 @@ theorem itWorks : ItWorks := by
       rfl
     · rw [a0]
       have al : (marketAt r.c r.mkt.key).status = STATUS_WINDDOWN ∨
-          ((marketAt r.c r.mkt.key).status = STATUS_ACTIVE ∧ contracts l (marketAt r.c r.mkt.key) = 0) := allowed
+          ((marketAt r.c r.mkt.key).status = STATUS_ACTIVE ∧ _) := allowed
       rw [mr] at al
       exact al.elim .inr fun h => .inl h.1
     · rw [a0, a1]
@@ -131,10 +131,36 @@ theorem itWorks : ItWorks := by
     · simp only [units, s, ↓reduceIte] at nS
       rw [s, ite_eq_right (by decide)]
       exact Nat.le_trans nS sS
-  have wound : (mineSeen (seenOf r.inputs (UInt64.ofNat j))).windsDown = true ∨
-      held (mineSeen (seenOf r.inputs (UInt64.ofNat j))) (numbersSeen (seenOf r.inputs (UInt64.ofNat j))) = 0 := by
-    rw [ex, en]
-    exact allowed.imp (fun h => beq_iff_eq.mpr h) fun h => h.2
+  have reason : Allowed (seenOf r.inputs (UInt64.ofNat j)) r.c.slot :=
+    (reason_iff a0 a1 small (by rw [nat]; exact here) mine).mpr (allowed.imp id fun h => h.2)
+  -- the market is within the limits
+  obtain ⟨c1, c2, c3, -, -, -, -, c4, ⟨-, c5⟩, c6, -, -, c7, -⟩ := sane.2.2.1 r.mkt.key isMkt
+  have oneSide : sideContracts l (marketAt r.c r.mkt.key) = (marketAt r.c r.mkt.key).oiLong ∨
+      sideContracts l (marketAt r.c r.mkt.key) = (marketAt r.c r.mkt.key).oiShort := by
+    unfold sideContracts
+    split
+    · exact .inl rfl
+    · exact .inr rfl
+  rw [UInt64.le_iff_toNat_le] at c2 c3 c5 c6 c7
+  have cap : MAX_OI.toNat = 10 ^ 13 := by decide
+  have worth : MAX_MKT_NOTIONAL.toNat * POS_SCALE.toNat = 10 ^ 23 := by decide
+  have notional : MAX_MKT_NOTIONAL.toNat = 10 ^ 17 := by decide
+  have whole : BPS_DEN.toNat = 10000 := by decide
+  have few : (sideContracts l (marketAt r.c r.mkt.key)).toNat ≤
+      max (marketAt r.c r.mkt.key).oiLong.toNat (marketAt r.c r.mkt.key).oiShort.toNat := by
+    rcases oneSide with e | e
+    · rw [e]
+      exact Nat.le_max_left _ _
+    · rw [e]
+      exact Nat.le_max_right _ _
+  have seenMarket : (seenOf r.inputs (UInt64.ofNat j)).mark = (marketAt r.c r.mkt.key).markPrice ∧
+      (seenOf r.inputs (UInt64.ofNat j)).mmBps = (marketAt r.c r.mkt.key).mmBps ∧
+      (seenOf r.inputs (UInt64.ofNat j)).minMargin = (marketAt r.c r.mkt.key).minMm ∧
+      (seenOf r.inputs (UInt64.ofNat j)).windsDown = ((marketAt r.c r.mkt.key).status == STATUS_WINDDOWN) := by
+    unfold seenOf
+    rw [a0]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨s1, s2, s3, s4⟩ := seenMarket
   have settled' : (seenOf r.inputs (UInt64.ofNat j)).entryK =
       (if (seenOf r.inputs (UInt64.ofNat j)).side == SIDE_LONG
       then (seenOf r.inputs (UInt64.ofNat j)).kLong else (seenOf r.inputs (UInt64.ofNat j)).kShort) := by
@@ -148,7 +174,28 @@ theorem itWorks : ItWorks := by
     rw [leg, mr] at st
     simp only [beq_iff_eq]
     exact st
-  obtain ⟨new, compute⟩ := closeOne_works settled' wound (by rw [ex, en]; exact mine)
+  obtain ⟨new, compute⟩ := closeOne_works settled' reason
+    (by rw [en]; change (sideContracts l _).toNat ≤ _; omega)
+    (by
+      rw [en, s1]
+      change (sideContracts l _).toNat * _ ≤ _
+      exact Nat.le_trans (Nat.mul_le_mul_right _ few) (Nat.le_trans c4 (Nat.le_of_eq worth)))
+    (by rw [s2]; omega) (by rw [s3]; omega)
+    (fun up => by
+      rw [s4] at up
+      have on : (marketAt r.c r.mkt.key).status = STATUS_ACTIVE := by
+        rcases allowed with w | w
+        · have w : (marketAt r.c r.mkt.key).status = STATUS_WINDDOWN := w
+          rw [w] at up
+          exact absurd up (by decide)
+        · exact w.1
+      have even := c1 on
+      rw [en]
+      simp only [numbersOf, sideContracts]
+      split
+      · exact Nat.le_of_eq (congrArg UInt64.toNat even)
+      · exact Nat.le_of_eq (congrArg UInt64.toNat even.symm))
+    (by rw [ex, en]; exact mine)
     (by rw [en]; exact Nat.le_trans nN sN) (by rw [ex, en]; exact room)
     (by rw [ex, en]; exact Nat.le_trans (inHeader Rec.Leg.lockedMm) (Nat.le_of_eq totals.1.symm))
     (by rw [ex, en]; exact Nat.le_trans (inHeader Rec.Leg.cachedMm) (Nat.le_of_eq totals.2.1.symm))

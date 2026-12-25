@@ -34,6 +34,23 @@ def Keeps {entry : Ptr → SolanaM Unit} {op : UInt8} {n : Nat} (d : Attempt ent
 def CoveredStep (op : UInt8) : Prop := ∃ run : Ptr → SolanaM Unit,
   Attempt.Routes Percolator.Core.program op run ∧ ∀ d : Attempt run op 0, d.ok → Keeps d
 
+/-- The same, except for a position that is alone under its floor. Only clearing needs the exception. -/
+def StaysBut (c c' : Chain) (p : Pubkey) : Prop :=
+  ∀ l ∈ sided c p, (marketAt c l.market).status = STATUS_ACTIVE → contracts l (marketAt c l.market) ≠ 0 →
+    ¬ Headline.AloneUnderFloor c p l →
+    ∃ l' ∈ positions c' p, l'.market = l.market ∧ l'.side = l.side ∧ l'.rawBasis = l.rawBasis
+
+def CoveredBut (op : UInt8) : Prop := ∃ run : Ptr → SolanaM Unit,
+  Attempt.Routes Percolator.Core.program op run ∧ ∀ d : Attempt run op 0, d.ok →
+    ∀ dex p, Sane d.c d.pid dex → PortfolioOf d.c d.pid dex p →
+      (portfolioAt d.c p).owner ∉ d.sg ∧ (portfolioAt d.c p).matcherCtx = Pubkey.zero →
+      NoGainWaits d.c p → (marginNow d.c p : Int) ≤ worthNow d.c p → StaysBut d.c d.after p
+
+theorem CoveredStep.but {op : UInt8} (all : CoveredStep op) : CoveredBut op := by
+  obtain ⟨run, routes, each⟩ := all
+  exact ⟨run, routes, fun d ok dex p sane is alone free covered l listed active live _ =>
+    each d ok dex p sane is alone free covered l listed active live⟩
+
 theorem Stays.same {c c' : Chain} {p : Pubkey} (same : positions c' p = positions c p) : Stays c c' p :=
   fun l mem _ _ => ⟨l, by rw [same]; exact (List.mem_filter.mp mem).1, rfl, rfl, rfl⟩
 

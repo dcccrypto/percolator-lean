@@ -1,6 +1,7 @@
 import LeanSVM.Verify.DslCreateRecordChain
 import Percolator.Core.Audit.ClearPosition
 import Percolator.Core.Proofs.ClearPosition
+import Percolator.Core.Proofs.PortfolioLegs
 import Percolator.Core.Proofs.Words
 
 /-! # ClearDeadLeg: what a call that succeeded did, in the words of `Audit/ClearPosition.lean` -/
@@ -14,7 +15,12 @@ open Percolator.Core.Audit.ClearPosition
 def mineOf (l : Rec.Leg) (m : Rec.Market) (w : UInt64) : Mine :=
   ⟨w, l.rawBasis, l.lockedMm, l.cachedMm, l.cachedIm, m.status == STATUS_WINDDOWN⟩
 def numbersOf (l : Rec.Leg) (m : Rec.Market) (h : Rec.Portfolio) : Numbers :=
-  ⟨sideContracts l m, sideUnits l m, m.activeLegs, h.capital, h.totalLockedMm, h.totalMm, h.totalIm⟩
+  ⟨sideContracts l m, sideUnits l m, m.activeLegs, h.capital, h.totalLockedMm, h.totalMm, h.totalIm,
+    if l.side == SIDE_LONG then m.oiShort else m.oiLong⟩
+
+/-- Why the position could be closed, in the words of sentence 1. -/
+def Reason (r : Call) (l : Rec.Leg) : Prop :=
+  r.m.status = STATUS_WINDDOWN ∨ contracts l r.m = 0 ∨ (UnderFloor r l ∧ Young r.c r.m ∧ BothSidesLive r l)
 
 /-- Clearing byte 1 of the first word of a position leaves its other bytes, and makes the side flat. -/
 theorem flat_word (d : ByteArray) (o : UInt64) (small : o.toNat < 136 + 8 * 96) :
@@ -90,6 +96,7 @@ structure Facts (r : Call) (i : Nat) (l : Rec.Leg) (n' : Numbers) : Prop where
   marketMarker : byteArrayReadU32 (r.c.acctOrEmpty r.mkt.key).data 0 = Rec.Market.marker
   marketSize : (r.c.acctOrEmpty r.mkt.key).data.size = 424
   portfolioSize : (r.c.acctOrEmpty r.pfl.key).data.size = 904
+  reason : Reason r l
   closed : Closed (mineOf l r.m (byteArrayReadU64 (r.c.acctOrEmpty r.pfl.key).data (136 + i * 96)))
     (numbersOf l r.m r.h) n'
   /-- Only the data of the two accounts changes, not their lengths. -/
@@ -99,8 +106,10 @@ structure Facts (r : Call) (i : Nat) (l : Rec.Leg) (n' : Numbers) : Prop where
     byteArrayReadU32 data 0 = byteArrayReadU32 (r.c.acctOrEmpty r.pfl.key).data 0 ∧
     r.after.acctOrEmpty r.pfl.key = { r.c.acctOrEmpty r.pfl.key with data := data }
   newMarket : r.m' = if l.side = SIDE_LONG
-    then { r.m with oiLong := n'.contracts, rawBasisLong := n'.units, activeLegs := n'.openPositions }
-    else { r.m with oiShort := n'.contracts, rawBasisShort := n'.units, activeLegs := n'.openPositions }
+    then { r.m with oiLong := n'.contracts, oiShort := n'.others, rawBasisLong := n'.units,
+                    activeLegs := n'.openPositions }
+    else { r.m with oiShort := n'.contracts, oiLong := n'.others, rawBasisShort := n'.units,
+                    activeLegs := n'.openPositions }
   newHeader : r.h' = { r.h with capital := n'.free, totalLockedMm := n'.locked, totalMm := n'.mm, totalIm := n'.im }
   places : (∀ j, j < 8 → j ≠ i →
       positionIn (r.after.acctOrEmpty r.pfl.key).data j = positionIn (r.c.acctOrEmpty r.pfl.key).data j) ∧
@@ -153,6 +162,61 @@ theorem seen_eq {x : Query.Inputs (Fin Impl.ClearPosition.Clear.count)} {c : Cha
   refine ⟨rfl, ?_⟩
   simp only [beq_iff_eq]
 
+/-- The program's test and sentence 1 say the same. -/
+theorem reason_iff {r : Call} {x : Query.Inputs (Fin Impl.ClearPosition.Clear.count)} {j : UInt64}
+    (a0 : x.acct Impl.ClearPosition.Clear.mkt = r.c.acctOrEmpty r.mkt.key)
+    (a1 : x.acct Impl.ClearPosition.Clear.pfl = r.c.acctOrEmpty r.pfl.key) (hj : j.toNat < 8) {l : Rec.Leg}
+    (here : positionIn (r.c.acctOrEmpty r.pfl.key).data j.toNat = l)
+    (inside : l.rawBasis.toNat ≤ (sideUnits l r.m).toNat) :
+    Allowed (seenOf x j) r.c.slot ↔ Reason r l := by
+  rw [position_at _ hj] at here
+  have capital : (seenOf x j).capital = r.h.capital := by
+    unfold seenOf
+    rw [a1]
+    rfl
+  have mine : (seenOf x j).side = l.side ∧ (seenOf x j).units = l.rawBasis ∧ (seenOf x j).locked = l.lockedMm ∧
+      (seenOf x j).gain = l.posPnl := by
+    unfold seenOf
+    rw [a1, here]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  have market : (seenOf x j).windsDown = (r.m.status == STATUS_WINDDOWN) ∧ (seenOf x j).mark = r.m.markPrice ∧
+      (seenOf x j).last = r.m.lastOracleSlot ∧ (seenOf x j).maxAge = r.m.maxStaleness ∧
+      (seenOf x j).mmBps = r.m.mmBps ∧ (seenOf x j).minMargin = r.m.minMm ∧
+      (seenOf x j).oiLong = r.m.oiLong ∧ (seenOf x j).oiShort = r.m.oiShort ∧
+      (seenOf x j).rawLong = r.m.rawBasisLong ∧ (seenOf x j).rawShort = r.m.rawBasisShort := by
+    unfold seenOf
+    rw [a0]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨m1, m2, m3, m4⟩ := mine
+  obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, k9, k10⟩ := market
+  have margin := PortfolioLegs.margin_same (l := l) (m := r.m) (slot := r.c.slot) (bps := r.m.mmBps) (by omega)
+  have cut (n own other : Nat) : Portfolio.TooFar n own other ↔ CutTooFar n own other := by
+    have one : ADL_ONE.toNat = 1000000000 := rfl
+    have least : ADL_MIN.toNat = 1000000 := rfl
+    unfold CutTooFar Portfolio.TooFar
+    rw [one, least]
+    omega
+  have needs_ : needs (seenOf x j) = mm l r.m := by
+    unfold needs numbersSeen
+    rw [k2, k5, k6, k7, k8, k9, k10, m1, m2]
+    exact margin
+  have gone : held (mineSeen (seenOf x j)) (numbersSeen (seenOf x j)) = contracts l r.m := by
+    unfold held mineSeen numbersSeen
+    rw [k7, k8, k9, k10, m1, m2]
+    rfl
+  have others : otherUnits (seenOf x j) = if l.side = SIDE_LONG then r.m.rawBasisShort else r.m.rawBasisLong := by
+    unfold otherUnits
+    rw [k9, k10, m1]
+    simp only [beq_iff_eq]
+  have sides : (numbersSeen (seenOf x j)).contracts = sideContracts l r.m ∧
+      (numbersSeen (seenOf x j)).units = sideUnits l r.m := by
+    unfold numbersSeen
+    rw [k7, k8, k9, k10, m1]
+    exact ⟨rfl, rfl⟩
+  unfold Allowed Reason UnderFloor BothSidesLive
+  dsimp only
+  rw [gone, needs_, others, sides.1, sides.2, capital, m2, m3, m4, k1, k2, k3, k4, cut, PortfolioLegs.young_iff, beq_iff_eq]
+
 /-- Sentence 5. -/
 theorem onlyIf : OnlyIf := by
   refine ⟨fun r ok => ?_, exactCount⟩
@@ -178,7 +242,7 @@ theorem is_portfolio (r : Call) (ok : r.ok) : PortfolioOf r.c r.pid r.dex r.pfl.
   ⟨is.2.1, is.2.2.1, is.2.2.2, rfl⟩
 
 /-- What a call that succeeded read, and the words it wrote. -/
-private theorem written (r : Call) (ok : r.ok) : ∃ x j new, Read x j ∧ (closeOne (seenOf x j)).eval = .ok new ∧
+private theorem written (r : Call) (ok : r.ok) : ∃ x j new, Read x j ∧ (closeOne (seenOf x j) r.c.slot).eval = .ok new ∧
     r.mkt.key ≠ r.pfl.key ∧ r.ix.size = 1 ∧ x.key Clear.mkt = r.mkt.key ∧
     x.acct Clear.mkt = r.c.acctOrEmpty r.mkt.key ∧ x.acct Clear.pfl = r.c.acctOrEmpty r.pfl.key ∧
     r.after.acctOrEmpty r.mkt.key = { r.c.acctOrEmpty r.mkt.key with
@@ -273,6 +337,45 @@ theorem market_after (r : Call) (ok : r.ok) : MarketOf r.after r.pid r.m.dex r.m
     rw [now]
   · rw [now]
 
+/-- A side has fewer than `2 ^ 50` contracts. -/
+theorem few_contracts {c : Chain} {pid dex p k : Pubkey} (sane : Sane c pid dex) (isP : PortfolioOf c pid dex p)
+    {j mid : UInt64} (hj : j.toNat < 8) (found : hit (c.acctOrEmpty p).data mid j = true)
+    (market : (positionIn (c.acctOrEmpty p).data j.toNat).market = k) :
+    (sideContracts (positionIn (c.acctOrEmpty p).data j.toNat) (marketAt c k)).toNat < 2 ^ 50 := by
+  unfold hit at found
+  rw [Bool.and_eq_true, bne_iff_ne, ← position_at _ hj] at found
+  have mine : positionIn (c.acctOrEmpty p).data j.toNat ∈ positions c p :=
+    List.mem_filter.mpr ⟨List.mem_map.mpr ⟨j.toNat, List.mem_range.mpr hj, rfl⟩, by simpa using found.1⟩
+  have is := ((sane.2.1 p isP).2.2.2 _ mine).1
+  rw [market] at is
+  obtain ⟨-, a2, a3, -⟩ := sane.2.2.1 k is
+  have most : MAX_OI.toNat < 2 ^ 50 := by decide
+  rw [UInt64.le_iff_toNat_le] at a2 a3
+  unfold sideContracts
+  split
+  · exact Nat.lt_of_le_of_lt a2 most
+  · exact Nat.lt_of_le_of_lt a3 most
+
+theorem few_seen {x : Query.Inputs (Fin Impl.ClearPosition.Clear.count)} {c : Chain} {pid dex p k : Pubkey}
+    {j mid : UInt64} (sane : Sane c pid dex) (isP : PortfolioOf c pid dex p)
+    (a0 : x.acct Impl.ClearPosition.Clear.mkt = c.acctOrEmpty k)
+    (a1 : x.acct Impl.ClearPosition.Clear.pfl = c.acctOrEmpty p) (hj : j.toNat < 8)
+    (found : hit (c.acctOrEmpty p).data mid j = true)
+    (market : (positionIn (c.acctOrEmpty p).data j.toNat).market = k) :
+    (numbersSeen (seenOf x j)).contracts.toNat < 2 ^ 50 := by
+  have few := few_contracts sane isP hj found market
+  rw [(seen_eq a0 a1 hj).2]
+  unfold numbersOf
+  dsimp only
+  exact few
+
+/-- The position's units are part of its side. -/
+theorem Closed.inside {l : Rec.Leg} {m : Rec.Market} {h : Rec.Portfolio} {w : UInt64} {n' : Numbers}
+    (c : Closed (mineOf l m w) (numbersOf l m h) n') : l.rawBasis.toNat ≤ (sideUnits l m).toNat := by
+  have := c.units
+  simp only [mineOf, numbersOf] at this
+  omega
+
 /-- What a call that succeeded did, position `i` being the closed one. -/
 theorem facts (r : Call) (done : r.Happened) : ∃ i l n', Facts r i l n' := by
   obtain ⟨ok, sane⟩ := done
@@ -297,13 +400,16 @@ theorem facts (r : Call) (done : r.Happened) : ∃ i l n', Facts r i l n' := by
   have hj := among_eight rf
   have pj := place_nat hj
   obtain ⟨found, before⟩ := among rf
-  obtain ⟨settled, closed, other⟩ := closeOne_ok compute
   have here := position_at b.data hj
   have seenClosed : mineSeen (seenOf x j) = mineOf (positionIn b.data j.toNat) r.m
         (byteArrayReadU64 b.data (136 + j.toNat * 96)) ∧
       numbersSeen (seenOf x j) = numbersOf (positionIn b.data j.toNat) r.m r.h := by
     have := seen_eq (c := r.c) (k0 := r.mkt.key) (k1 := r.pfl.key) (j := j) (isa.trans ea.symm) (isb.trans eb.symm) hj
     rwa [eb] at this
+  have few := few_seen (x := x) (j := j) sane (p := r.pfl.key) (k := r.mkt.key)
+    ⟨isPfl.2.1, isPfl.2.2.1, isPfl.2.2.2, rfl⟩ (isa.trans ea.symm) (isb.trans eb.symm) hj (by rw [eb]; exact found)
+    (by rw [eb, here, rm.trans k0])
+  obtain ⟨settled, allowed, closed, other⟩ := closeOne_ok few compute
   -- the words written
   have mine : (seenOf x j).side = (Rec.Leg.readBytesAt b.data (Rec.Portfolio.placeOff j)).side := by
     change (Rec.Leg.readBytesAt (x.acct Clear.pfl).data (Rec.Portfolio.placeOff j)).side = _
@@ -417,6 +523,9 @@ theorem facts (r : Call) (done : r.Happened) : ∃ i l n', Facts r i l n' := by
   case marketMarker => rw [ea]; exact marker
   case marketSize => rw [ea, sa]
   case portfolioSize => rw [eb, sb]
+  case reason =>
+    rw [seenClosed.1, seenClosed.2] at closed
+    exact (reason_iff (isa.trans ea.symm) (isb.trans eb.symm) hj (by rw [eb]) closed.inside).mp allowed
   case closed =>
     rw [eb, ← seenClosed.1, ← seenClosed.2]
     exact closed
@@ -441,16 +550,14 @@ theorem facts (r : Call) (done : r.Happened) : ∃ i l n', Facts r i l n' := by
     by_cases long : (Rec.Leg.readBytesAt b.data (Rec.Portfolio.placeOff j)).side = SIDE_LONG
     · rw [ite_eq_left long]
       simp only [long, beq_self_eq_true, ↓reduceIte] at other ⊢
-      obtain ⟨o1, o2⟩ := other
-      rw [o1, o2]
+      rw [other]
       simp only [seenOf, isa]
       rfl
     · have no : ((Rec.Leg.readBytesAt b.data (Rec.Portfolio.placeOff j)).side == SIDE_LONG) = false := beq_false_of_ne
         long
       rw [ite_eq_right long]
       simp only [no, Bool.false_eq_true, ↓reduceIte] at other ⊢
-      obtain ⟨o1, o2⟩ := other
-      rw [o1, o2]
+      rw [other]
       simp only [seenOf, isa]
       rfl
   case newHeader =>
