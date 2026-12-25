@@ -25,7 +25,7 @@ const Server: any = (WebSocket as any).WebSocketServer ?? (WebSocket as any).Ser
 const W: any = new OrderWorld(), p = W.user(500_000n * U, {}, {}, 100n * U, 100_000_000n * U), P: ord.Pool = W.at(p), pool = b58(P.cfg);
 for (const buys of [true, false]) { const r = W.fast(W.sit(p, 50_000n * U), { buys, qty: 5n * U }, { px: 100n * U }); if (!r.ok) throw new Error(`seed ${r.code}\n${r.logs.join("\n")}`); }
 const PUSH: Keypair[] = W.pushers.slice(0, 3), keys = PUSH.map((k) => k.publicKey); for (const k of PUSH) W.lamports(k.publicKey, 1e13);
-const port = 21_000 + Math.floor(Math.random() * 20_000), dir = fs.mkdtempSync(path.join(os.tmpdir(), "orders-servers-")), kids: ChildProcess[] = [];
+const port = 21_000 + Math.floor(Math.random() * 20_000), dir = fs.mkdtempSync(path.join(os.tmpdir(), "orders-servers-")), kids: Record<number, ChildProcess> = {};
 
 // ---- the chain ----
 const acct = (k: string) => { const a = W.get(new PublicKey(k)); return a && { lamports: Number(a.lamports), data: [a.data.toString("base64"), "base64"], owner: b58(a.owner), executable: false, rentEpoch: 0, space: a.data.length }; };
@@ -57,13 +57,15 @@ const tell = (i: number, x: any) => out[i]?.send(JSON.stringify(x)), words = () 
 // ---- start ----
 const src = process.env.SERVER ?? "orders-server/server.ts", bundle = `e2e/rw/.server.${process.pid}.mjs`; execFileSync("node_modules/.bin/esbuild", [src, "--bundle", "--platform=node", "--format=esm", "--packages=external", "--log-level=warning", `--outfile=${bundle}`]);
 fs.writeFileSync(`${dir}/markets.json`, JSON.stringify([{ capUsd: "100000000000000", minUsd: "10000000", rule: "user", pool: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, b58(v as PublicKey)])), relayCfg: b58(p.l.oracleCfg.publicKey), relayRoot: b58(W.root), pusherSet: b58(W.set_) }]));
+const boot = (i: number) => { const log = fs.openSync(`${dir}/server${i}.log`, "a"); return spawn(process.execPath, [bundle], { env: { ...process.env, CFG: `${dir}/s${i}.json` }, stdio: ["ignore", log, log] }); };
 for (const i of [0, 2]) { fs.writeFileSync(`${dir}/key${i}.json`, JSON.stringify([...PUSH[i].secretKey]), { mode: 0o600 });
   fs.writeFileSync(`${dir}/s${i}.json`, JSON.stringify({ idx: i, port: port + 5 + i, peers: [0, 1, 2].map(url), rpc: `http://127.0.0.1:${port}`, wss: `ws://127.0.0.1:${port + 1}`, feed: `ws://127.0.0.1:${port + 10 + i}`, burst: 1000, restDir: `${dir}/rest${i}`, markets: `${dir}/markets.json`, keys: keys.map(b58), keyFile: `${dir}/key${i}.json`, delay: { peer: Number(process.env.PEER ?? 15), rpc: 10 } }));
-  const log = fs.openSync(`${dir}/server${i}.log`, "w"); kids.push(spawn(process.execPath, [bundle], { env: { ...process.env, CFG: `${dir}/s${i}.json` }, stdio: ["ignore", log, log] })); }
+  kids[i] = boot(i); }
 const logs = () => [0, 2].map((i) => `--- server ${i}\n${fs.readFileSync(`${dir}/server${i}.log`, "utf8").split("\n").slice(-25).join("\n")}`).join("\n");
-process.on("exit", () => { kids.forEach((k) => k.kill()); fs.rmSync(bundle, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); });
+process.on("exit", () => { Object.values(kids).forEach((k) => k.kill()); fs.rmSync(bundle, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); });
 dial(0); dial(2); const app: Record<number, WebSocket> = {}, said: { from: number; x: any; at: number }[] = [];
-for (const i of [0, 2]) for (let n = 0; ; n++) { const w = new WebSocket(url(i)), up = await new Promise<boolean>((r) => { w.on("open", () => r(true)); w.on("error", () => r(false)); }); if (up) { app[i] = w; w.on("message", (d) => said.push({ from: i, x: JSON.parse(String(d)), at: now() })); break; } if (n > 100) { console.log(logs()); throw new Error("the servers do not start"); } await sleep(100); }
+const connect = async (i: number) => { for (let n = 0; ; n++) { const w = new WebSocket(url(i)), up = await new Promise<boolean>((r) => { w.on("open", () => r(true)); w.on("error", () => r(false)); }); if (up) { app[i] = w; w.on("message", (d) => said.push({ from: i, x: JSON.parse(String(d)), at: now() })); break; } if (n > 100) { console.log(logs()); throw new Error("the servers do not start"); } await sleep(100); } };
+for (const i of [0, 2]) await connect(i);
 for (let n = 0; n < 100 && !(out[0] && out[2]); n++) await sleep(100); await sleep(1500);
 
 // ---- the trader ----
@@ -101,6 +103,13 @@ await run("cancel", async () => { // cancelled by a key of the seat: the price f
   give([0, 2], { t: "cancel", pool, cancel: Buffer.from((await import("../../resting/wire.js")).cancelMessage(c)).toString("base64"), sig: Buffer.from(c.sig).toString("base64"), key: b58(c.key) }); await sleep(800);
   const a = [0, 2].map((i) => heard("cancelled", i, t)[0]?.x?.answers?.[0]?.state); check("RSRV.cancel-stopped-on-both", a.every((x) => x === "stopped"), JSON.stringify(a));
   await walk(96_500_000n); await sleep(9_000); check("RSRV.cancelled-never-fires", W.size(p, s) === ONE && ord.restOpen(W.seatOf(s), base));
+});
+await run("restart", async () => { // a server is killed with an order held and the price already falling; it comes back, reads its journal, and the order fills once
+  const { s, base } = await long(), o = stopOf(s, base); give([0, 2], sign(s, o)); await sleep(700); kids[0].kill("SIGKILL"); await sleep(800);
+  kids[0] = boot(0); await connect(0); app[0].send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat), portfolio: b58(s.pfl) })); await sleep(2500);
+  check("RSRV.restart-reads-its-journal", fs.readFileSync(`${dir}/server0.log`, "utf8").includes("1 orders held"), fs.readFileSync(`${dir}/server0.log`, "utf8").split("\n").filter((l) => l.includes("rest:")).join(" | ").slice(0, 300));
+  await walk(96_500_000n); const ms = await until(() => W.size(p, s) === 0n, 40_000); check("RSRV.restart-the-order-fills", ms >= 0, `after ${ms} ms`);
+  await sleep(1500); check("RSRV.restart-fills-once", landed.filter((l) => l.seat === b58(s.seat) && l.seq === base).length === 1 && !ord.restOpen(W.seatOf(s), base), `${landed.filter((l) => l.seat === b58(s.seat)).length} landed`);
 });
 await run("limit", async () => { // a buy limit below the price waits; the price falls through it; the order opens
   const s = await seat(); await sleep(500); const base = W.seatOf(s).restBase as bigint, o: ord.Order = { seat: s.seat, seq: base, qty: ONE, worst: 98n * U, buys: true, madeSlot: W.slot, lastSlot: far(), resting: true };
