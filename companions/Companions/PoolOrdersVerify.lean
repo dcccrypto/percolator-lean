@@ -13,7 +13,8 @@
      more than it has.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `numbersOver_ok`: a seat that closes leaves no number to the next one.
+     closes no more than the pool holds of the other side and than the record covers; `mayWiden_ok`, `ownWish_ok`, `withOwn_ok`: what the owner asked for goes with
+     it, the owner can ask for all of it once, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
@@ -704,14 +705,61 @@ theorem lowerOf_ok {a b r : UInt64} {s t : SvmState} (h : lowerOf a b s = .ok r 
   · rw [if_pos c]; exact bpure h
   · rw [if_neg c]; exact bpure h
 
-/-- What a forced close may take, the last step of `askNow`: no more than `poolSide`, so the pool's position never turns round, and no more than the contracts
-    of the record, so no rule for openings can refuse it. -/
-theorem forced_part {want ours his r : UInt64} {s t : SvmState} (h : (do lowerOf want (← lowerOf ours his) : SolanaM UInt64) s = .ok r t) :
-    r.toNat ≤ ours.toNat ∧ r.toNat ≤ his.toNat ∧ r.toNat ≤ want.toNat := by
-  obtain ⟨x, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e1, -⟩ := lowerOf_ok h1; obtain ⟨e2, -⟩ := lowerOf_ok h2; subst e1; subst e2
-  have a := lower_le want (lower ours his); have b := lower_le ours his
-  omega
+/-- What the pool's own part of a forced close may be, the last step of `askNow`: no more than `poolSide`, so it never turns the pool's position round, and no
+    more than the contracts of the record, so no rule for openings can refuse it. -/
+theorem forced_part {ours his r : UInt64} {s t : SvmState} (h : lowerOf ours his s = .ok r t) :
+    r.toNat ≤ ours.toNat ∧ r.toNat ≤ his.toNat := by
+  obtain ⟨e, -⟩ := lowerOf_ok h; subst e; exact lower_le ours his
+
+/-- The owner widens a close by the pool only to all of it, at any price, and only once: `startAsk` then writes `ALL`. So nobody puts such a close off again and
+    again, or for a unit. -/
+theorem mayWiden_ok {sd : Ptr} {qty worst : UInt64} {s t : SvmState} (h : mayWiden sd qty worst s = .ok () t) :
+    t = s ∧ qty = ALL ∧ worst = 0 ∧ s.readU64 (sd + SeatOff.askQty) ≠ ALL := by
+  unfold mayWiden at h
+  obtain ⟨c1, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨c2, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨c3, e⟩ := (require_ok_iff ..).mp h
+  exact ⟨e, by simpa using c1, by simpa using c2, by simpa using c3⟩
+
+/-- **A close by the pool keeps the owner's own wish at any price**, however often it is asked for. -/
+theorem ownWish_ok {sd : Ptr} {q : UInt64} {s t : SvmState} (h : ownWish sd s = .ok q t) (hs : s.readU8 (sd + SeatOff.state) ≠ 0)
+    (hw : s.readU64 (sd + SeatOff.askWorst) = 0) : t = s ∧ q = s.readU64 (sd + SeatOff.askQty) := by
+  unfold ownWish at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  have e0 : (s.readU8 (sd + SeatOff.state) == 0) = false := by simpa using hs
+  simp only [e0, Bool.false_eq_true, if_false] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  simp only [hw, bne_self_eq_false, Bool.false_eq_true, if_false] at h
+  simp only [loadU64] at h
+  injection h with a b; exact ⟨b.symm, a.symm⟩
+
+/-- **What the owner asked for never makes the pool's own part smaller.** -/
+theorem withOwn_ok {sd tb q : Ptr} {mid part r : UInt64} {s t : SvmState} (h : withOwn sd tb q mid part s = .ok r t) : part.toNat ≤ r.toNat := by
+  unfold withOwn at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  split at h
+  · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
+  · replace h := SvmPeel.bind_loadU64_ok h
+    replace h := SvmPeel.bind_loadU64_ok h
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨long, s1, -, h⟩ := (bind_ok_iff ..).mp h
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨m, s2, -, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨w, s3, -, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨own, s4, -, h⟩ := (bind_ok_iff ..).mp h
+    split at h <;> rename_i c
+    · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
+    · have c := Nat.le_of_not_le fun x => c (UInt64.le_iff_toNat_le.mpr x)
+      obtain ⟨b, s5, -, h⟩ := (bind_ok_iff ..).mp h
+      split at h
+      · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
+      · obtain ⟨ps, s6, -, h⟩ := (bind_ok_iff ..).mp h
+        obtain ⟨af, s7, -, h⟩ := (bind_ok_iff ..).mp h
+        obtain ⟨k, s8, -, h⟩ := (bind_ok_iff ..).mp h
+        split at h
+        · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
+        · obtain ⟨e, -⟩ := bpure h; subst e; exact c
 
 /-- **A seat that closes has used no number that a seat opened in this slot or later begins with**: numbers begin at the slot times 65,536. -/
 theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok () t) :
@@ -771,7 +819,10 @@ theorem pairPx_ok {mark lo hi px : UInt64} {s t : SvmState} (h : pairPx mark lo 
     position turns round, and no side gets under half of the pool's money by it. -/
 theorem pair_part {over a b r : UInt64} {s t : SvmState} (h : (do lowerOf over (← lowerOf a b) : SolanaM UInt64) s = .ok r t) :
     r.toNat ≤ over.toNat ∧ r.toNat ≤ a.toNat ∧ r.toNat ≤ b.toNat := by
-  have x := forced_part h; exact ⟨x.2.2, x.1, x.2.1⟩
+  obtain ⟨x, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e1, -⟩ := lowerOf_ok h1; obtain ⟨e2, -⟩ := lowerOf_ok h2; subst e1; subst e2
+  have p := lower_le over (lower a b); have q := lower_le a b
+  omega
 
 /-- What a pool can lose when one side of `have` (worth at most half of its money `eq`) leaves and the price runs on until the pool is told to stop
     (its loss is a fifth of what is left): no more than a sixth of its money, whoever holds what. `e2e/rw/orders-attack.ts` measures what the time
