@@ -7,7 +7,7 @@ import { Ed25519Program, Keypair, PublicKey, SystemProgram } from "@solana/web3.
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX, NO_CAP, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
-import { check, finish, U, withKey, TOKEN } from "@litesvm/world.js";
+import { check, finish, U, withKey, TOKEN, CORE_DIR } from "@litesvm/world.js";
 import * as ord from "../../client/orders.js";
 import * as rc from "../../client/risk.js";
 import * as fr from "../../client/feedrelay.js";
@@ -238,6 +238,111 @@ section("margin", () => {
   const { W, p, z } = start({ terms: { maxMoveBps: 40n } }), s = W.sit(p, 5_000n * U); ok("MAR.long", W.fast(s, { buys: true, qty: 50n * U }, { px: 100n * U })); W.settle(); const l0 = W.money(p.lp);
   // a fall of 10 % that the mark does not show yet: the pool holds the other side, so he gets out at once, at the new price
   ok("MAR.out-at-once-in-a-fall", W.exit(s, 90n * U)); W.settle(); check("MAR.pool-keeps-it", W.money(p.lp) - l0 >= D(499), `pool ${f(W.money(p.lp) - l0)}`); void z;
+});
+// ---- forged accounts and instructions ----
+section("forge", () => {
+  const { W, p } = start(), s = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, q = { px: 100n * U }, two = () => W.pushers.slice(0, 2), thief = Keypair.generate();
+  const noop = Keypair.generate().publicKey; W.program(noop, CORE_DIR, "noop.so");
+  const run = (first: any[], fill = W.fillIx(s, q)) => W.by(W.pushers[0], [...first, ...W.fresh_(p, s), fill], two());
+  const other = (data: Buffer) => ({ keys: [], programId: noop, data }) as any;
+  const u16 = (b: Buffer, at: number, v: number) => b.writeUInt16LE(v, at);
+  // an account that looks like the instructions sysvar, and no signature check at all
+  { const unsigned = Buffer.from(W.signed(s, go).data); unsigned.fill(5, 48, 112); const head = Buffer.alloc(4); u16(head, 0, 1); u16(head, 2, 4);
+    const ixd = Buffer.alloc(36 + unsigned.length); Ed25519Program.programId.toBuffer().copy(ixd, 2); u16(ixd, 34, unsigned.length); unsigned.copy(ixd, 36);
+    const fake = Keypair.generate().publicKey; W.set(fake, Buffer.concat([head, ixd]), noop); const fill = W.fillIx(s, q); fill.keys[12] = { ...fill.keys[12], pubkey: fake };
+    no("FORGE.own-instructions-account", run([], fill), E.badOrder);
+    no("FORGE.another-program-holds-the-order", run([other(unsigned)]), E.badOrder); }
+  // the signature is good, but it is not over what the program reads
+  { const d = Buffer.from(W.signed(s, { ...go, signer: thief }).data); s.key.publicKey.toBuffer().copy(d, 16); u16(d, 8, 1); // the runtime takes the key from instruction 1
+    const holder = Buffer.alloc(48); thief.publicKey.toBuffer().copy(holder, 16); const ix = { keys: [], programId: Ed25519Program.programId, data: d } as any;
+    no("FORGE.key-in-another-instruction", run([ix, other(holder)]), E.badOrder); }
+  { const good = Buffer.from(W.signed(s, go).data), d = Buffer.from(good); d.fill(0, 48, 112); u16(d, 4, 1); // the runtime takes the signature from instruction 1
+    no("FORGE.signature-in-another-instruction", run([{ keys: [], programId: Ed25519Program.programId, data: d } as any, other(good)]), E.badOrder); }
+  { const m = ord.orderMessage(W.order(s, go)); m.write("PLORDER2", 0); no("FORGE.another-kind-of-message", run([Ed25519Program.createInstructionWithPrivateKey({ privateKey: s.key.secretKey, message: m })]), E.badOrder); }
+  no("FORGE.no-worst-price", W.fast(s, { buys: false, qty: U, worst: 0n }, q), E.badOrder);
+  // other programs and accounts in the places of the pool's
+  { const fill = W.fillIx(s, q); fill.keys[1] = { ...fill.keys[1], pubkey: noop }; no("FORGE.other-core", run([W.signed(s, go)], fill), 1020); }
+  { const fill = W.fillIx(s, q); fill.keys[4] = { ...fill.keys[4], pubkey: W.owner(100n * U).pfl }; no("FORGE.other-pool-portfolio", run([W.signed(s, go)], fill), 1021); }
+  { const copy = Keypair.generate().publicKey; W.set(copy, W.data(s.seat), noop);
+    const ix = ord.cancelResting(W.at(p), { seat: copy, signer: s.key.publicKey, restBase: W.seatOf(s).restBase, which: "all" }); ix.data.writeBigUInt64LE(0n, 8); no("FORGE.seat-of-another-program", W.send(ix, [s.key]), E.badSeat); }
+  // the seat's portfolio is for this pool only
+  { const r2 = W.pyth(), there = { ...s, pool: r2 }; W.must(rc.initRec(W.rc, { cfg: r2.rcfg, payer: W.payer.publicKey, takerPortfolio: s.pfl }), []);
+    no("FORGE.seat-in-another-pool", W.by(W.pushers[0], [W.signed(s, go), W.fillIx(there, q)], two()), E.badSeat); }
+  // relay, root and pusher set of his own
+  const evil = [0, 1, 2].map(() => { const k = Keypair.generate(); W.lamports(k.publicKey, 1e9); return k; }), own = W.newSet(evil);
+  const swap = (b: Buffer) => { let n = 0; for (let i = b.indexOf(W.set_.toBuffer()); i >= 0; i = b.indexOf(W.set_.toBuffer(), i + 32)) { own.toBuffer().copy(b, i); n++; } if (!n) throw new Error("no set in this account"); return b; };
+  no("FORGE.own-set", W.fast(s, go, { ...q, set: own, keys: evil.slice(0, 2) }), E.badQuote);
+  { const g = Keypair.generate().publicKey; W.set(g, swap(Buffer.from(W.data(W.root))), noop); no("FORGE.own-root", W.fast(s, go, { ...q, set: own, root: g, keys: evil.slice(0, 2) }), E.badQuote); }
+  { const u = start({ user: true }), t = u.W.sit(u.p, 5_000n * U), bad = [0, 1, 2].map(() => { const k = Keypair.generate(); u.W.lamports(k.publicKey, 1e9); return k; }), mine = u.W.newSet(bad);
+    no("FORGE.user.own-set", u.W.fast(t, go, { ...q, set: mine, keys: bad.slice(0, 2) }), E.badQuote);
+    const at = u.p.l.oracleCfg.publicKey, b = Buffer.from(u.W.data(at)); let n = 0; for (let i = b.indexOf(u.W.set_.toBuffer()); i >= 0; i = b.indexOf(u.W.set_.toBuffer(), i + 32)) { mine.toBuffer().copy(b, i); n++; }
+    const copy = Keypair.generate().publicKey; u.W.set(copy, b, u.W.relay); check("FORGE.user.the-copy-names-his-set", n > 0); no("FORGE.user.own-relay", u.W.fast(t, go, { ...q, relayCfg: copy, set: mine, keys: bad.slice(0, 2) }), 1033); }
+});
+// ---- one check, one row ----
+section("strict", () => {
+  const { W, p } = start(), s = W.sit(p, 5_000n * U), x = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, q = { px: 100n * U }, a = () => W.at(p), two = () => W.pushers.slice(0, 2), U100 = 100n * U;
+  const unsigned = (ix: any, i: number) => { ix.keys[i] = { ...ix.keys[i], isSigner: false }; return ix; }, MRS = "MissingRequiredSignature";
+  const send = (o: any, fill = W.fillIx(s, q)) => W.by(W.pushers[0], [o, ...W.fresh_(p, s), fill], two());
+  // the wallet has to sign
+  no("STR.unsigned-set-key", W.send(unsigned(ord.setKey(a(), { wallet: s.kp.publicKey, place: 0, key: x.key.publicKey, keyEnd: MAX }), 2)), MRS);
+  no("STR.unsigned-withdrawal", W.send(unsigned(ord.seatWithdraw(a(), { wallet: s.kp.publicKey, portfolio: s.pfl, holds: false, dest: x.tok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, amount: U })[0], 2)), MRS);
+  { const kp = Keypair.generate(), pfl = Keypair.generate(), mine = Keypair.generate(); W.lamports(kp.publicKey, 1e9); const ixs = W.seatIxs(p, kp, pfl, mine); ixs[ixs.length - 2] = unsigned(ixs[ixs.length - 2], 2);
+    ixs.slice(0, 3).forEach((i: any) => i.keys.forEach((k: any) => { if (k.pubkey.equals(kp.publicKey)) { k.isSigner = false; } })); ixs[0] = SystemProgram.transfer({ fromPubkey: W.payer.publicKey, toPubkey: ord.deriveSeat(W.rc, p.rcfg, kp.publicKey)[0], lamports: W.rent(ord.SEAT_SIZE) });
+    ixs[3] = core.createProgramAccount({ payer: W.payer.publicKey, account: pfl.publicKey, programId: W.core, space: W.data(s.pfl).length, lamports: 50_000_000 }); ixs[ixs.length - 1] = ord.seatRecord(a(), { payer: W.payer.publicKey, portfolio: pfl.publicKey }); no("STR.unsigned-opening", W.send(ixs, [pfl]), MRS); }
+  // an order for one seat is not one for another, with the same key
+  { W.must(ord.setKey(a(), { wallet: x.kp.publicKey, place: 1, key: s.key.publicKey, keyEnd: MAX }), [x.kp]);
+    no("STR.order-for-another-seat", W.fast(s, { ...go, seat: x.seat }, q), E.badSeat); }
+  // prices
+  { const seller = W.sit(p, 5_000n * U), at = (buys: boolean, px: bigint) => W.fast(buys ? s : seller, { buys, qty: U }, { px }); no("STR.gap.buy-above", at(true, U100 + D(1) + 1n), E.far); no("STR.gap.sell-below", at(false, U100 - D(1) - 1n), E.far);
+    const paid = (id: string, buys: boolean, px: bigint, good: (v: bigint) => boolean) => { const r = at(buys, px), e = ord.fillEvent(r.logs); check(id, r.ok && !!e && good(e.px), `${r.ok ? "landed" : `refused ${r.code}`} at ${e ? f(e.px) : "-"}`); };
+    paid("STR.gap.buy-at-the-edge", true, U100 + D(1), (v) => v >= D(101 * 1.002)); paid("STR.gap.sell-at-the-edge", false, U100 - D(1), (v) => v <= D(99 * 0.998));
+    paid("STR.buy-not-below-the-mark", true, D(99.5), (v) => v >= D(100.2)); paid("STR.sell-not-above-the-mark", false, D(100.5), (v) => v <= D(99.8));
+  }
+  { // the spread is rounded against the trader: one atom off the round price
+    const t = W.sit(p, 5_000n * U), u = W.sit(p, 5_000n * U), one = (who: any, buys: boolean, px: bigint) => { const e = ord.fillEvent(W.fast(who, { buys, qty: 1_000n }, { px }).logs); return e ? e.px : 0n; };
+    const b = one(t, true, U100 + 1n), fee = ((b - U100 - 1n) * 10_000n + (U100 + 1n) / 2n) / (U100 + 1n); check("STR.rounded-up-for-a-buyer", b > 0n && b * 10_000n >= (U100 + 1n) * (10_000n + fee), `${b}, fee ${fee}`);
+    const c = one(u, false, U100 - 1n), g = ((U100 - 1n - c) * 10_000n + (U100 - 1n) / 2n) / (U100 - 1n); check("STR.rounded-down-for-a-seller", c > 0n && c * 10_000n <= (U100 - 1n) * (10_000n - g), `${c}, fee ${g}`);
+  }
+  // two keys change: orders on their way end
+  { const t = W.sit(p, 5_000n * U), sign = () => W.signed(t, { ...go, signer: t.kp }), late = (o: any) => W.by(W.pushers[0], [o, W.fillIx(t, q)], two());
+    const o = sign(); W.must(ord.setKey(a(), { wallet: t.kp.publicKey, place: 0, key: x.key.publicKey, keyEnd: MAX }), [t.kp]); no("STR.set-key-ends-orders", late(o), E.usedUp);
+    no("STR.stranger-cannot-ask", W.ask(t, { signer: Keypair.generate() }), E.notTrader);
+    no("STR.unsigned-ask", W.send(unsigned(ord.askClose(a(), { seat: t.seat, signer: t.kp.publicKey, qty: U }), 2)), MRS);
+    const before = W.seatOf(t).seq; W.must(ord.askClose(a(), { seat: t.seat, signer: t.kp.publicKey, qty: U }), [t.kp]); W.wait(30); no("STR.unsigned-drop", W.send(unsigned(ord.dropClose(a(), { seat: t.seat, signer: t.kp.publicKey }), 2)), MRS);
+    W.must(ord.dropClose(a(), { seat: t.seat, signer: t.kp.publicKey }), [t.kp]); no("STR.a-wish-ends-orders", late(W.signed(t, { ...go, signer: t.kp, seq: before })), E.usedUp); }
+  // the window of resting numbers, on a seat that has used none
+  { const t = W.sit(p, 5_000n * U), base = W.seatOf(t).restBase, at = (seq: bigint) => W.fast(t, { ...go, seq, rest: true, last: W.slot + 1000n }, q); no("STR.rest.number-64-of-a-fresh-seat", at(base + 64n), E.usedUp); no("STR.rest.number-before-of-a-fresh-seat", at(base - 1n), E.usedUp); }
+  // cancel
+  { const base = W.seatOf(s).restBase, rest = (i: bigint) => W.signed(s, { ...go, seq: base + i, rest: true, last: W.slot + 1000n }), filled = rest(2n); ok("STR.resting", send(filled)); ok("STR.cancel-another", W.cancel(s, [base + 3n])); no("STR.filled-stays-filled", send(filled), E.usedUp);
+    no("STR.unsigned-cancel", W.send(unsigned(ord.cancelResting(a(), { seat: s.seat, signer: s.kp.publicKey, restBase: base, which: [base + 4n] }), 2)), MRS); }
+  // a price that no token has, from the pushers themselves
+  { const t = W.sit(p, 5_000n * U); ok("STR.long", W.fast(t, go, q)); W.settle(); no("STR.absurd-price", W.exit(t, ord.MAX_PRICE + 1n), E.badQuote); }
+  // the ask, at its edges
+  { const t = W.sit(p, 5_000n * U), bid = () => { W.must(W.refreshOf(t.pfl)); W.ask(t); return W.ts; }; ok("STR.ask.long", W.fast(t, { buys: true, qty: 10n * U }, q)); W.settle();
+    let t0 = bid(); W.clock(W.slot + 30n, t0 + 12n); no("STR.ask.over-after-10-s", W.settleAsk(t, W.pythAt(p, U100, t0 + 3n)), E.notYet); W.must(ord.dropClose(a(), { seat: t.seat, signer: t.key.publicKey }), [t.key]);
+    t0 = bid(); W.wait(10); no("STR.ask.first-price-before-the-delay-is-over", W.settleAsk(t, W.pythAt(p, U100, t0 + 2n, t0 - 1n)), E.notYet); W.wait(20); W.must(ord.dropClose(a(), { seat: t.seat, signer: t.key.publicKey }), [t.key]);
+    t0 = bid(); W.wait(10); W.settle(); const m = W.money(t.pfl); ok("STR.ask.price-above-the-mark", W.settleAsk(t, W.pythAt(p, D(101), t0 + 3n))); W.settle(); check("STR.ask.no-better-than-the-mark", W.money(t.pfl) - m <= 0n && W.size(p, t) === 0n, `won ${f(W.money(t.pfl) - m)}`); }
+  // open interest on the short side
+  { const u = start({ user: true }), t = u.W.sit(u.p, 50_000n * U), cap = 2_000n * U; ok("STR.short.inside", u.W.fast(t, { buys: false, qty: 10n * U }, { px: U100, cap })); no("STR.short.outside", u.W.fast(t, { buys: false, qty: 10n * U }, { px: U100, cap }), E.full); }
+});
+// ---- three prices, where the set wants three ----
+section("three", () => {
+  const { W, p } = start(), s = W.sit(p, 5_000n * U), go = { buys: true, qty: U }, U100 = 100n * U;
+  W.patch(W.set_, (b: Buffer) => b.writeBigUInt64LE(3n, 8)); const all = [0, 1, 2];
+  ok("K3.three", W.fast(s, go, { px: U100, idx: all })); no("K3.two-are-not-enough", W.fast(s, go, { px: U100 }), E.badQuote);
+  no("K3.third-apart", W.fast(s, go, { px: [U100, U100, D(100.6)], idx: all }), E.apart);
+  no("K3.third-is-the-worst", W.fast(s, { ...go, worst: D(100.5) }, { px: [U100, U100, D(100.4)], idx: all }), E.worstPrice);
+  no("K3.third-twice", W.fast(s, go, { px: U100, idx: [0, 1, 1] }), null); no("K3.third-before-the-second", W.fast(s, go, { px: U100, idx: [0, 2, 1] }), E.badQuote);
+});
+// ---- a takeover of a position that has no record ----
+section("norecord", () => {
+  const { W, p } = start({ terms: { maxMoveBps: 40n } }), l = W.sit(p, 20_000n * U), c = W.sit(p, 20_000n * U), P = W.at(p), U100 = 100n * U;
+  const loser = W.owner(1_050n * U), other = W.owner(20_000n * U); W.must(W.tradeIx(P.market, loser, other, 30n * U), [loser.kp, other.kp]);
+  ok("NOREC.a-record-of-the-taker", W.fast(c, { buys: true, qty: 10n * U }, { px: U100 })); walk(W, p, D(65.4));
+  { const ix = ord.seatTakeover(P, { seat: l.seat, portfolio: l.pfl, signer: l.key.publicKey, loser: loser.pfl, qty: 30n * U }); ix.keys[5] = { ...ix.keys[5], pubkey: rc.deriveTakerRec(W.rc, p.rcfg, c.pfl)[0] }; no("NOREC.record-of-another", W.send([W.refreshOf(loser.pfl), ix], [l.key]), 1032); }
+  no("NOREC.unsigned-takeover", W.send([W.refreshOf(loser.pfl), (() => { const ix = ord.seatTakeover(P, { seat: l.seat, portfolio: l.pfl, signer: l.key.publicKey, loser: loser.pfl, qty: 30n * U }); ix.keys[9] = { ...ix.keys[9], isSigner: false }; return ix; })()]), "MissingRequiredSignature");
+  ok("NOREC.taken", W.takeOver(l, loser.pfl, 30n * U)); const got = W.size(p, l); check("NOREC.no-record-comes", got > 0n && W.recOf(p, l.pfl) === 0n, `${f(got)}, record ${f(W.recOf(p, l.pfl))}`);
+  W.settle(); const m = W.markOf(p), r = W.fast(l, { buys: false, ro: true, qty: U }, { px: m }), e = ord.fillEvent(r.logs); ok("NOREC.out", r); check("NOREC.pays-the-spread", !!e && !e.exit && e.px <= (m * 9_980n) / 10_000n, `at ${e ? f(e.px) : "-"}, mark ${f(m)}`);
 });
 void TOKEN; void PublicKey; void NO_CAP;
 finish("orders");

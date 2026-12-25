@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Mutants of RiskController, LongTailVault, Launcher (pool waits, Distribute), FeedRelay (source type 4) and PushFeed against the suites of this folder: each removes (or widens) one guard, and a NAMED row must
+"""Mutants of RiskController, PoolOrders (suite orders), LongTailVault, Launcher (pool waits, Distribute), FeedRelay (source type 4) and PushFeed against the suites of this folder: each removes (or widens) one guard, and a NAMED row must
 fail. Builds are uncertified and local only; nothing is written outside OUT_DIR (run.sh bundles into e2e/rw and removes it).
 Usage: mutants.py OUT_DIR [NAME ...]        all mutants, or the named ones; `control` = the unmodified programs built the same way,
                                            `published` = the published ELFs
        mutants.py OUT_DIR --table TSV       write the table from the results in OUT_DIR; rows without a result stay as they are
-Env: PIN_TREE (the Core tree the companions build against), CORE_SO, ELFS (published add-on ELFs), JOBS (default 2, ~2 GB each)."""
-import json, os, re, subprocess, sys
+Env: PIN_TREE (the Core tree the companions build against), CORE_SO, ELFS (published add-on ELFs), JOBS (default 2, ~2 GB each), HEAVY (a queue command that each build is run under, e.g. "heavy run --prio 8 --mem 6").
+RiskController and PoolOrders are one program (risk_controller.so, entry Companions.PoolOrders.entrypoint): a mutant of either is built with the other."""
+import json, os, re, shlex, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); COMP = os.path.dirname(os.path.dirname(HERE))
 R, V, F, P, L = "RiskController", "LongTailVault", "FeedRelay", "PushFeed", "Launcher"
+O = "PoolOrders"
 UM = "usermarket"  # the suite for markets on a pusher feed; it takes the add-ons from a folder (OURS_DIR)
 SUITES = {R: ["risk-main", "risk-exits", "risk-attacks", "risk-init-auth", "addon-392-risk"], V: ["ltv-main", "addon-392-ltv"]}
 SO = {R: ("RISK_SO", "risk_controller"), V: ("LTV_SO", "long_tail_vault")}
-FILE = {R: "risk_controller", V: "long_tail_vault", F: "feed_relay", P: "push_feed", L: "launcher"}
+FILE = {R: "risk_controller", V: "long_tail_vault", F: "feed_relay", P: "push_feed", L: "launcher", O: "risk_controller"}
 NOTHING = "  pure ()\n"
 M = []  # (name, program, old, new, rows expected to fail (prefixes), code the real program answers, what a missing guard allows)
 def m(*a): M.append(a)
@@ -24,8 +26,8 @@ m("rc_dials_key", R, *drop("  requireKeyEq (AccountView.keyPtr auth) (cData + Cf
 m("rc_lpwd_key", R, *drop("  requireKeyEq (AccountView.keyPtr lpAuth) (cData + CfgOff.lpAuth) RErr.unauthorized"), ["W0.withdraw-needs-lp-authority", "CM1.needs-the-authority"], "1028", "any signer withdraws the pool's money to his own token account")
 m("rc_lpwd_signer", R, *drop("  SolanaM.require (← AccountView.isSigner lpAuth) Err.missingRequiredSignature"), ["SUB9.lpwd-unsigned"], "MissingRequiredSignature", "anybody names the LP authority without his signature and withdraws the pool")
 m("rc_init_authority", R, *drop("  recAuthority n isRecip rcPda mkt payer"), ["W1.stranger-refused", "W2.admin-not-recipient-refused", "Z1.zero-recipient-stranger"], "1039", "anybody binds a controller (and its dials) to somebody else's market")
-m("rc_core_key", R, "  checkCfg rcfg progId\n  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData\n  SolanaM.require (← AccountView.isWritable takerRec) Err.invalidAccountData\n  let cData := AccountView.dataPtr rcfg\n  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch\n",
-  "  checkCfg rcfg progId\n  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData\n  SolanaM.require (← AccountView.isWritable takerRec) Err.invalidAccountData\n  let cData := AccountView.dataPtr rcfg\n", ["SUB1.fake-core"], "1020", "Trade calls a program of the trader's choice WITH the pool's signature: it can then empty the pool in Core")
+m("rc_core_key", R, "  checkCfg rcfg progId\n  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData\n  SolanaM.require (← AccountView.isWritable takerRec) Err.invalidAccountData\n  let cData := AccountView.dataPtr rcfg\n  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly\n  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch\n",
+  "  checkCfg rcfg progId\n  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData\n  SolanaM.require (← AccountView.isWritable takerRec) Err.invalidAccountData\n  let cData := AccountView.dataPtr rcfg\n  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly\n", ["SUB1.fake-core"], "1020", "Trade calls a program of the trader's choice WITH the pool's signature: it can then empty the pool in Core")
 m("rc_mkt_key", R, *drop("  requireKeyEq (AccountView.keyPtr mkt) (cData + CfgOff.market) RErr.bindMismatch"), ["SUB1.trade-market", "SUB6.sync-other-market", "Y2.cfg-market-binding"], "1021", "a pool is run on the numbers of another market")
 m("rc_lp_key", R, *drop("  requireKeyEq (AccountView.keyPtr book) (cData + off) RErr.bindMismatch"), ["SUB1.trade-lp", "SUB7.lpwd"], "1021", "gates are computed on a portfolio that is not the pool's")
 m("rc_sync_pfl", R, *drop("  requireKeyEq (rData + RecOff.pfl) (AccountView.keyPtr takerPfl) RErr.recMismatch"), ["SUB6.sync-other-portfolio"], "1032", "anybody syncs a holder's record against an empty portfolio: the pool unlocks while he is in")
@@ -132,6 +134,143 @@ u("um_spread_init", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps)
 u("um_spread_dials", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) (← loadU64 cData CfgOff.spreadBps)"), ["SP2.a-pool-from-before"], "1023", "a pool from before the rule goes on as if there were none")
 u("um_spread_99", R, "SolanaM.require (spread >= USER_MIN_SPREAD_BPS)", "SolanaM.require (spread >= USER_MIN_SPREAD_BPS - 1)", ["SP1.no-pool-with-a-spread-of-99"], "1023", "one below the smallest")
 
+# ---- pool orders (PoolOrders.lean, the program's entry point; suite orders, only the sections that hold the named rows) ----
+ORDERS = "orders"
+def o(name, old, new, *a, prog=O): M.append((name, prog, old, new) + a); USER.add(name); SUITE_OF[name] = ORDERS
+def cut(text): return (text, "")
+# the form of the signed order
+o("po_ixs_account", "  SolanaM.require ((← loadU64 k 0)  == 0x66d17b1817d5a706) OErr.badOrder\n  SolanaM.require ((← loadU64 k 8)  == 0xc0c2fd5504d4da35) OErr.badOrder\n  SolanaM.require ((← loadU64 k 16) == 0xa57556218fc624c1) OErr.badOrder\n  SolanaM.require ((← loadU64 k 24) == 0x000000085fcbbadb) OErr.badOrder\n", "", ["FORGE.own-instructions-account"], "1043", "an account of the sender's own stands for the instructions sysvar: orders without a signature trade any seat")
+o("po_ed_program", "  SolanaM.require ((← loadU64 e 2)  == 0xbefb937cd6467d03) OErr.badOrder\n  SolanaM.require ((← loadU64 e 10) == 0xff408d838f42f912) OErr.badOrder\n  SolanaM.require ((← loadU64 e 18) == 0x648af42749747005) OErr.badOrder\n  SolanaM.require ((← loadU64 e 26) == 0x000000804470cafc) OErr.badOrder\n", "", ["FORGE.another-program-holds-the-order"], "1043", "instruction 0 of any program is read as a signed order: nobody checked the signature")
+o("po_ed_sig_place", *drop("  SolanaM.require ((← loadU64 b 0) == ED_HEAD0) OErr.badOrder"), ["FORGE.signature-in-another-instruction"], "1043", "signature and key offsets are free")
+o("po_ed_msg_place", *drop("  SolanaM.require ((← loadU64 b 8) == ED_HEAD1) OErr.badOrder"), ["FORGE.key-in-another-instruction"], "1043", "the signature is the sender's own key over the message, the program reads the trader's key: any seat is traded")
+o("po_ed_tag", *drop("  SolanaM.require ((← loadU64 b 112) == ORDER_TAG) OErr.badOrder"), ["FORGE.another-kind-of-message"], "1043", "a signature over another kind of message counts as an order")
+o("po_ed_accounts", *drop("  SolanaM.require ((← loadU16 e 0) == 0) OErr.badOrder"), [], "1043", "-")
+o("po_order_seat", *drop("  requireKeyEq (o + OrdOff.seat) (AccountView.keyPtr seat) OErr.badSeat"), ["STR.order-for-another-seat"], "1041", "an order is replayed on another seat where its key may trade")
+o("po_who", *drop("  mayTrade s (b + 16) now"), ["WHO.stranger-signs"], "1044", "anybody's signature trades a seat")
+o("po_key_end", *drop("  if (← loadU64 e 32) < now then return 0"), ["WHO.key-ends"], "1044", "a trading key lasts for ever")
+o("po_zero_key", *drop("  SolanaM.require (!(← OldKernels.pubkeyIsZero k)) OErr.notTrader"), [], "1044", "-")
+o("po_flags", *drop("  SolanaM.require ((← loadU64 o OrdOff.flags) <= 15) OErr.badOrder"), ["REST.pyth.unknown-flag", "REST.user.unknown-flag"], "1043", "bits that mean nothing yet are accepted")
+o("po_worst_zero", *drop("  SolanaM.require ((← loadU64 o OrdOff.worst) != 0) OErr.badOrder"), ["FORGE.no-worst-price"], "1043", "a sell without a worst price")
+o("po_last_slot", *drop("  SolanaM.require (now <= (← loadU64 o OrdOff.last)) OErr.expired"), ["ORD.over"], "1046", "an order never ends")
+o("po_seen_before_order", *drop("  SolanaM.require ((← loadU64 o OrdOff.made) <= seen) OErr.expired"), ["ORD.price-from-before-the-order"], "1046", "prices from before the order fill it")
+o("po_seen_future", *drop("  SolanaM.require (seen <= now) OErr.expired"), [], "1046", "-")
+o("po_seen_old", *drop("  SolanaM.require (now - seen <= FRESH_SLOTS) OErr.expired"), ["ORD.old-price"], "1046", "old prices fill an order")
+o("po_seen_old_by_one", "def FRESH_SLOTS : UInt64 := 10", "def FRESH_SLOTS : UInt64 := 11", ["ORD.old-price"], "1046", "prices one slot older")
+# order numbers
+o("po_number", "SolanaM.require ((← loadU64 o OrdOff.seq) == (← loadU64 s SeatOff.seq)) OErr.usedUp", "pure ()", ["ORD.not-twice"], "1045", "a signed order is filled again and again")
+o("po_number_kept", *drop("  numberUse s o"), ["ORD.not-twice"], "1045", "a signed order is filled again and again")
+o("po_rest_window", *drop("  SolanaM.require (n - base < 64) OErr.usedUp"), ["STR.rest.number-64-of-a-fresh-seat", "REST.pyth.number-64", "REST.user.number-64"], "1045", "numbers past the window share the bits of others")
+o("po_rest_base", *drop("  SolanaM.require (base <= n) OErr.usedUp"), [], "1045", "-")
+o("po_rest_outside", "  SolanaM.require (base <= n) OErr.usedUp\n  SolanaM.require (n - base < 64) OErr.usedUp\n", "", ["STR.rest.number-before-of-a-fresh-seat", "STR.rest.number-64-of-a-fresh-seat"], "1045", "orders of numbers that are over are filled")
+o("po_rest_used", *drop("  SolanaM.require (((← loadU64 s SeatOff.restUsed) >>> (n - base)) &&& 1 == 0) OErr.usedUp"), ["REST.pyth.cancelled", "REST.user.cancelled", "STR.filled-stays-filled"], "1045", "a filled or cancelled resting order is filled again")
+o("po_cancel_none", "((← loadU64 s SeatOff.restUsed) ||| which)", "(← loadU64 s SeatOff.restUsed)", ["REST.pyth.cancelled", "REST.user.cancelled"], "1045", "cancel does nothing")
+o("po_cancel_forgets", "((← loadU64 s SeatOff.restUsed) ||| which)", "which", ["STR.filled-stays-filled"], "1045", "a cancel frees the numbers of filled orders: they fill again")
+o("po_cancel_all_base", *drop("    storeU64 s SeatOff.restBase (← checkedAdd64 (← loadU64 s SeatOff.restBase) 64)"), ["REST.pyth.next-64", "REST.pyth.old-ones-are-over"], "1045", "cancel all brings every old order back")
+o("po_first_number", "let first := (← OldKernels.getClockSlot) * 65536", "let first ← pure (0 : UInt64)", ["LEAVE.same-seat-new-numbers"], "-", "a seat that is opened again takes orders of its earlier life")
+o("po_rest_bit", "(first ||| 0x8000000000000000)", "first", ["REST.pyth.numbers", "REST.user.numbers"], "-", "resting and ordinary numbers meet")
+# triggers
+o("po_trigger_first", "SolanaM.require ((← loadU64 q 8) <= t) OErr.notHit", "SolanaM.require ((← loadU64 q 0) <= t) OErr.notHit", ["REST.pyth.one-price-is-not-enough", "REST.user.one-price-is-not-enough"], "1054", "one price server alone triggers a stop")
+o("po_trigger_second", "SolanaM.require (t <= (← loadU64 q 0)) OErr.notHit", "SolanaM.require (t <= (← loadU64 q 8)) OErr.notHit", ["REST.pyth.above-waits", "REST.user.above-waits"], "1054", "one price server alone triggers a buy stop")
+o("po_trigger_off", *drop("  triggerHit o q"), ["REST.pyth.stop-waits", "REST.user.stop-waits"], "1054", "a stop fills at once")
+o("po_trigger_direction", "  if t == 0 then SolanaM.require (up == 0) OErr.badOrder\n", "  if t == 0 then pure ()\n", ["REST.pyth.direction-alone", "REST.user.direction-alone"], "1043", "a direction without a trigger")
+# the prices
+o("po_relay_pda", "  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rl FeedRelay.CfgOff.pdaBump) (AccountView.ownerPtr relay)\n    (AccountView.dataPtr mkt + MktOff.oracleAuth) RErr.feedProof\n", "", ["FORGE.user.own-relay"], "1033", "a relay cfg of the sender's own names his pusher set: he sets every price")
+o("po_relay_market", *drop("  requireKeyEq (rl + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) RErr.feedProof"), [], "1033", "-")
+o("po_set_push", *drop("    requireKeyEq (AccountView.keyPtr set) (rl + FeedRelay.CfgOff.sourceFeedId) OErr.badQuote"), ["FORGE.user.own-set"], "1047", "a user market takes the prices of the sender's own pusher set")
+o("po_set_root", *drop("    requireKeyEq (AccountView.keyPtr set) (g + FeedRelay.RootOff.pushSet) OErr.badQuote"), ["FORGE.own-set"], "1047", "a Pyth market takes the prices of the sender's own pusher set")
+o("po_root_owner", *drop("    requireKeyEq (AccountView.ownerPtr root) (AccountView.ownerPtr relay) OErr.badQuote"), ["FORGE.own-root"], "1047", "a root of the sender's own names his pusher set")
+o("po_root_magic", *drop("    SolanaM.require ((← loadU32 g 0) == FeedRelay.MAGIC_FRRT) OErr.badQuote"), [], "1047", "-")
+o("po_push_signer", *drop("  SolanaM.require (← AccountView.isSigner who) OErr.badQuote"), ["QUO.pyth.did-not-sign", "QUO.user.did-not-sign"], "1047", "the sender writes a pusher's price himself")
+o("po_push_live", *drop("  SolanaM.require ((← loadU8 e PushFeed.KeyOff.live) == 1) OErr.badQuote"), ["QUO.pyth.removed-key", "QUO.user.removed-key"], "1047", "a removed price key still prices")
+o("po_push_key", *drop("  requireKeyEq (e + PushFeed.KeyOff.key) (AccountView.keyPtr who) OErr.badQuote"), ["QUO.pyth.not-the-key", "QUO.user.not-the-key"], "1047", "any signer is a price server")
+o("po_push_max", *drop("  SolanaM.require (px <= MAX_PRICE) OErr.badQuote"), ["STR.absurd-price"], "1047", "prices outside of the range of the arithmetic")
+o("po_two_order", *drop("  SolanaM.require (ia < ib) OErr.badQuote"), ["QUO.pyth.wrong-order-of-keys", "QUO.user.wrong-order-of-keys"], "1047", "the keys in any order")
+o("po_two_different", "  nonDup a; nonDup b\n  SolanaM.require (ia < ib) OErr.badQuote\n", "  SolanaM.require (ia <= ib) OErr.badQuote\n", ["QUO.pyth.one-key-twice", "QUO.user.one-key-twice"], "-", "one price server is the quorum")
+o("po_third_order", *drop("  SolanaM.require (ib < ic) OErr.badQuote"), ["K3.third-before-the-second"], "1047", "the third key may be one of the two")
+o("po_third_price", *drop("  widen pc out"), ["K3.third-apart", "K3.third-is-the-worst"], "1048", "the third price does not count")
+o("po_apart", *drop("  SolanaM.require (agreeU (← loadU64 out 0) (← loadU64 out 8) (← loadU64 sd (PushFeed.SetOff.params + PushFeed.ParOff.bandBps))) OErr.apart"), ["QUO.pyth.apart", "QUO.user.apart"], "1048", "prices that disagree fill")
+o("po_halt", *drop("  SolanaM.require ((← loadU8 rl FeedRelay.CfgOff.halt) == 0) RErr.feedGate"), ["R7.no-opening"], "1034", "opening in a halted market")
+o("po_gap_high", *drop("  SolanaM.require (hi <= mark + d) OErr.far"), ["STR.gap.buy-above", "JUMP.pyth.5.no-opening"], "1050", "opening while the mark is far below the prices")
+o("po_gap_low", *drop("  SolanaM.require (mark <= lo + d) OErr.far"), ["STR.gap.sell-below", "JUMP.pyth.-5.no-opening"], "1050", "opening while the mark is far above the prices")
+o("po_gap_wide", "def ORDER_GAP  : UInt64 := 100", "def ORDER_GAP  : UInt64 := 101", ["STR.gap.buy-above", "STR.gap.sell-below"], "1050", "one bps more gap")
+# the price of a fill
+o("po_base_mark_buy", "if buys then higher mark hi else lower mark lo", "if buys then hi else lower mark lo", ["STR.buy-not-below-the-mark"], "-", "a buyer pays less than the mark")
+o("po_base_mark_sell", "if buys then higher mark hi else lower mark lo", "if buys then higher mark hi else lo", ["STR.sell-not-above-the-mark"], "-", "a seller gets more than the mark")
+o("po_base_one_price", "(← loadU64 q 0) (← loadU64 q 8) buys\n  let cap", "(← loadU64 q 0) (← loadU64 q 0) buys\n  let cap", ["QUO.pyth.buys-at-the-higher", "QUO.user.buys-at-the-higher"], "-", "a buyer gets the lower of the two prices")
+o("po_spread", "((← loadU64 cData CfgOff.spreadBps) + uf)", "uf", ["LIFE.pyth.costs-the-spread", "LIFE.user.costs-the-spread"], "-", "openings pay no spread")
+o("po_crowd_fee", "((← loadU64 cData CfgOff.spreadBps) + uf)", "(← loadU64 cData CfgOff.spreadBps)", ["CAP.dearer-near-the-limit", "R8.same-fee"], "-", "no crowd fee on priced orders")
+o("po_exit_pays", *drop("  if exitQ == 1 then return base"), ["TAKE.pyth.out-at-the-mark", "TAKE.user.out-at-the-mark"], "-", "a covered close pays the spread (the trader's loss, and it meets the opening gates)")
+o("po_exit_free", "  if exitQ == 1 then return base\n", "  if exitQ == 1 || (← loadU64 sim Sim.capT) != 0 then return base\n", ["NOREC.pays-the-spread"], "-", "a position that was not opened against the pool is closed into it without spread and without the opening's price gap")
+o("po_round_buy", "if buys then mulDiv64Ceil base", "if buys then mulDiv64 base", ["STR.rounded-up-for-a-buyer"], "-", "the pool loses the rounding")
+o("po_round_sell", "else mulDiv64 base (BPS_DEN - fee) BPS_DEN", "else mulDiv64Ceil base (BPS_DEN - fee) BPS_DEN", ["STR.rounded-down-for-a-seller"], "-", "the pool loses the rounding")
+o("po_worst", *drop("  SolanaM.require (worstOk px (← loadU64 o OrdOff.worst) buys) OErr.worstPrice"), ["ORD.worst-price", "R2.never-past-the-worst-price"], "1049", "a fill past the trader's worst price")
+o("po_worst_short", "else worst <= px", "else true", ["ORD.worst-price-short"], "1049", "a sell below the trader's worst price")
+o("po_reduce_only", "((flags &&& 3) ||| 4)", "((flags &&& 1) ||| 4)", ["R9.flat", "R9.wrong-side"], "1023", "a reduce-only order opens")
+o("po_post_gate", *drop("  postFillGate cData mData lpData tData sim"), ["R1a.keeper"], "1025", "no leverage, size or LP gates on a priced fill")
+o("po_cap_long", *drop("  SolanaM.require (usdL <= cap) OErr.full"), ["CAP.outside"], "1051", "open interest past the signed limit")
+o("po_cap_short", *drop("  SolanaM.require (usdS <= cap) OErr.full"), ["STR.short.outside"], "1051", "short open interest past the signed limit")
+# the pool's accounts and the seat
+o("po_cap_both", "  SolanaM.require (usdL <= cap) OErr.full\n  SolanaM.require (usdS <= cap) OErr.full\n", "  pure ()\n", ["CAP.outside", "STR.short.outside"], "1051", "open interest past the signed limit")
+o("po_old_pool", "SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_ORDERS) OErr.notOrders", "pure ()", ["KIND.no-seat-in-an-old-pool"], "1053", "a pool from before trades by orders and by op 1")
+o("po_plain_op1", *drop("  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly"), ["KIND.no-trade-at-the-mark"], "1040", "a pool of priced orders trades at the mark too: the late mark is for sale again", prog=R)
+o("po_fill_core", "  checkOrders cData\n  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch\n  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch\n  checkBoundMkt", "  checkOrders cData\n  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch\n  checkBoundMkt", ["FORGE.other-core"], "1020", "a program of the sender's choice gets the signatures of the pool and the seat")
+o("po_fill_lp", *drop("  checkLp lp cData"), ["FORGE.other-pool-portfolio"], "1021", "gates are computed on a portfolio that is not the pool's")
+o("po_seat_pool", *drop("  requireKeyEq (s + SeatOff.rcfg) (AccountView.keyPtr rcfg) OErr.badSeat"), ["FORGE.seat-in-another-pool"], "1041", "a seat's portfolio is used in another pool's market")
+o("po_seat_owner", "  requireKeyEq (AccountView.ownerPtr seat) progId OErr.badSeat\n  SolanaM.require ((← AccountView.dataLen seat) == SeatOff.size) OErr.badSeat\n  let s := AccountView.dataPtr seat\n  SolanaM.require ((← loadU32 s SeatOff.magic) == MAGIC_SEAT)", "  SolanaM.require ((← AccountView.dataLen seat) == SeatOff.size) OErr.badSeat\n  let s := AccountView.dataPtr seat\n  SolanaM.require ((← loadU32 s SeatOff.magic) == MAGIC_SEAT)", ["FORGE.seat-of-another-program"], "1041", "an account of another program is read as a seat")
+o("po_seat_pfl", "  requireKeyEq (AccountView.dataPtr seat + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat\n", "", ["WHO.portfolio-of-another"], "1041", "a fill with another seat's portfolio")
+o("po_open_twice", *drop("  SolanaM.require ((← loadU32 s SeatOff.magic) == 0) Err.accountAlreadyInitialized"), ["WHO.no-second-opening"], "AccountAlreadyInitialized", "a seat is opened over itself: the old portfolio is orphaned")
+o("po_open_unsigned", "  SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature\n  SolanaM.require (← AccountView.isWritable seat)", "  SolanaM.require (← AccountView.isWritable seat)", ["STR.unsigned-opening"], "MissingRequiredSignature", "a stranger opens a wallet's seat with a trading key of his own")
+# wallet only
+o("po_owner_signer", "@[noinline] def byOwner (s : Ptr) (who : AccountView) : SolanaM Unit := do\n  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature\n", "@[noinline] def byOwner (s : Ptr) (who : AccountView) : SolanaM Unit := do\n", ["STR.unsigned-withdrawal", "STR.unsigned-set-key"], "MissingRequiredSignature", "anybody names the wallet without its signature: sets keys, withdraws to his own account")
+_AS_KEY = "  byOwner s owner\n", "  SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature\n  mayTrade s (AccountView.keyPtr owner) (← OldKernels.getClockSlot)\n"
+o("po_setkey_wallet", "  checkSeat seat rcfg progId\n  let s := AccountView.dataPtr seat\n" + _AS_KEY[0] + "  let i", "  checkSeat seat rcfg progId\n  let s := AccountView.dataPtr seat\n" + _AS_KEY[1] + "  let i", ["KEYS.0-cannot-set-keys"], "1044", "a trading key sets keys")
+o("po_withdraw_wallet", _AS_KEY[0] + "  requireState s 0\n  requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat\n  let units", _AS_KEY[1] + "  requireState s 0\n  requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat\n  let units", ["WHO.key-cannot-withdraw", "KEYS.0-cannot-withdraw"], "1044", "a trading key withdraws")
+o("po_close_wallet", _AS_KEY[0] + "  SolanaM.require (← AccountView.isWritable owner)", _AS_KEY[1] + "  SolanaM.require (← AccountView.isWritable owner)", ["LEAVE.only-the-owner"], "1044", "a trading key closes the seat and takes the rent")
+o("po_key_place", "  SolanaM.require (i < KEYS) RErr.badParams\n", "", ["KEYS.four-are-the-most"], "-", "a fifth key is written over the order numbers")
+o("po_setkey_orders", "  storeU64 e 32 (← loadU64 ix.ptr 8)\n  nextSeq s\n", "  storeU64 e 32 (← loadU64 ix.ptr 8)\n", ["STR.set-key-ends-orders"], "1045", "orders on their way outlive a change of keys")
+# cancel, ask, settle, drop
+o("po_cancel_signer", "  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature\n  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClockSlot)\n  restCancel", "  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClockSlot)\n  restCancel", ["STR.unsigned-cancel"], "MissingRequiredSignature", "anybody cancels a trader's stop loss")
+o("po_cancel_who", "  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClockSlot)\n  restCancel", "  restCancel", ["REST.pyth.stranger-cannot-cancel", "REST.user.stranger-cannot-cancel"], "1044", "any signer cancels a trader's stop loss")
+_ASK = "  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature\n  let (now, ts) ← FeedRelay.getClock\n  mayTrade s (AccountView.keyPtr who) now\n  requireState s "
+o("po_ask_signer", _ASK + "0", _ASK[_ASK.index("  let"):] + "0", ["STR.unsigned-ask"], "MissingRequiredSignature", "anybody writes a wish to close for a trader")
+o("po_ask_who", "  mayTrade s (AccountView.keyPtr who) now\n  requireState s 0", "  requireState s 0", ["STR.stranger-cannot-ask"], "1044", "any signer writes a wish to close for a trader")
+o("po_drop_signer", _ASK + "1", _ASK[_ASK.index("  let"):] + "1", ["STR.unsigned-drop"], "MissingRequiredSignature", "anybody drops a trader's wish")
+o("po_drop_who", "  mayTrade s (AccountView.keyPtr who) now\n  requireState s 1", "  requireState s 1", ["ASK.stranger-cannot-drop"], "1044", "any signer drops a trader's wish")
+o("po_busy_fill", "  requireState s 0\n  let now ← OldKernels.getClockSlot", "  let now ← OldKernels.getClockSlot", ["REST.pyth.not-during-a-wish", "REST.user.not-during-a-wish"], "1042", "orders fill while a wish is open")
+o("po_busy_withdraw", "  requireState s 0\n  requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat\n  let units", "  requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat\n  let units", ["ASK.no-withdrawal-now"], "1042", "margin leaves while a close waits")
+o("po_busy_ask", "  requireState s 0\n  let qty", "  let qty", ["ASK.not-twice"], "1042", "a wish is renewed for ever")
+o("po_busy_settle", "  requireState s 1\n  checkRelay mkt relay\n", "  checkRelay mkt relay\n", ["ASK.no-wish-no-fill", "ASK.once"], "1042", "a settled wish is filled again by anybody")
+o("po_ask_ends_orders", "  storeU8 s SeatOff.state 1\n  nextSeq s\n", "  storeU8 s SeatOff.state 1\n", ["STR.a-wish-ends-orders"], "1045", "an order from before the wish fills after it")
+o("po_push_delay", *drop("  SolanaM.require (asked + PUSH_DELAY <= pub) OErr.notYet"), ["PSH.post-too-early"], "1052", "a wish is filled at a price that was known when it was made")
+o("po_push_age", *drop("  SolanaM.require (now - pub <= PUSH_AGE) OErr.notYet"), ["PSH.post-too-old"], "1052", "the filler picks an old price")
+o("po_pyth_delay", "firstPyth rl price (asked + ASK_DELAY)", "firstPyth rl price asked", ["STR.ask.first-price-before-the-delay-is-over"], "1052", "a price from the second of the wish")
+o("po_pyth_after", *drop("  SolanaM.require (t <= made) OErr.notYet"), ["ASK.price-too-early"], "1052", "a price from before the wish")
+o("po_pyth_first", *drop("  SolanaM.require (before < t) OErr.notYet"), ["ASK.second-price"], "1052", "the filler picks a later price")
+o("po_ask_life", *drop("    SolanaM.require (ts <= asked + ASK_LIFE) OErr.notYet"), ["STR.ask.over-after-10-s"], "1052", "the filler waits and settles when it pays")
+o("po_unsure", "  if c <= most then\n", "  if true then\n", ["ASK.unsure-at-its-worse-end"], "-", "an unsure price counts at its middle")
+o("po_settle_mark", "let px := baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) (!long)", "let px ← loadU64 q 0", ["STR.ask.no-better-than-the-mark"], "-", "a settled wish ignores the mark")
+o("po_ask_worst", "    if !(worstOk px worst buys) then return 0\n", "    pure ()\n", ["ASK.limit-kept"], "-", "a wish is filled past its worst price")
+o("po_ask_band", "  closeFits mData sim px qty buys\n", "  return 1\n", ["R11.ends"], "103", "a wish that Core refuses stays open instead of ending")
+o("po_drop_early", *drop("  SolanaM.require (ts > (← loadU64 s SeatOff.askTime) + ASK_LIFE) OErr.notYet"), ["ASK.not-dropped-at-once"], "1052", "a wish is taken back after seeing the price")
+# takeover
+o("po_take_signer", "  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature\n  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClockSlot)\n  requireState s 0", "  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClockSlot)\n  requireState s 0", ["NOREC.unsigned-takeover"], "MissingRequiredSignature", "anybody makes a seat take over a losing position")
+o("po_take_who", "  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClockSlot)\n  requireState s 0", "  requireState s 0", ["TAKE.pyth.stranger-signs", "TAKE.user.stranger-signs"], "1044", "any signer makes a seat take over a losing position")
+o("po_take_record", "    checkRec lRec cfgKey (AccountView.keyPtr loser) progId\n", "", ["NOREC.record-of-another"], "1032", "another holder's record is moved to the sender: the pool unlocks while that holder is in")
+o("po_take_record_stays", "    moveRec cData l rData lData tData mid had\n", "", ["TAKE.pyth.the-record-comes-with-them", "TAKE.user.the-record-comes-with-them"], "-", "the taker gets no record and pays the spread to get out; the loser's record stays")
+
+# no row can fail: another check refuses the same case (they were run and survived, as expected)
+EQUIV = {
+    "po_ed_accounts": "with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds",
+    "po_zero_key": "an empty place has last slot 0 (refused as over), and no signature of the key of zeros passes the runtime",
+    "po_seen_future": "now - seen wraps far past FRESH_SLOTS: po_seen_old's line refuses with the same 1046",
+    "po_rest_base": "n - base wraps past 64: the window line refuses with the same 1045 (both removed: po_rest_outside)",
+    "po_relay_market": "the PDA check binds the relay account to this market's oracleAuth (both removed lets a copy in: po_relay_pda)",
+    "po_root_magic": "an account of the relay program and of the root's size that is no root is zero: its pusher set is the zero key",
+    "po_cap_long": "Core's open interest is the same on both sides: the short line refuses the same fill (both removed: po_cap_both)",
+    "po_cap_short": "the long line refuses the same fill (both removed: po_cap_both)",
+    "po_two_different": "one index twice means one account twice: a duplicate entry, which is read as not signing (1047); two accounts cannot hold one index",
+}
+
 # ---- who may change what in PushFeed (suite ../litesvm/pushgov) ----
 GOV = "pushgov"
 def v(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = GOV
@@ -168,16 +307,23 @@ def build(d, name, prog, text):
     mod = f"Mut{prog}"; path = ":".join([d] + LIBS); so = f"{d}/{name}.so"
     src = f"{d}/{mod}.lean"   # REUSE=1: only the suites changed, take the program that was built from this same text
     if os.environ.get("REUSE") and os.path.exists(so) and os.path.exists(src) and open(src).read() == text: return so
-    open(f"{d}/{mod}.lean", "w").write(text)
-    r = sh(["lean", f"--root={d}", "-o", f"{d}/{mod}.olean", f"{d}/{mod}.lean"], LEAN_PATH=path)
-    if r.returncode == 0: r = sh([f"{SVM}/bin/lean-svm", "build", mod, f"Companions.{prog}.entrypoint", "-o", so], LEAN_PATH=path)
+    open(src, "w").write(text)
+    mods, entry = [mod], f"Companions.{prog}.entrypoint"
+    if prog == R:   # the program's entry point is PoolOrders: built against the mutated RiskController, under another module name
+        was = "import Companions.RiskController\n"; top = source(O); assert top.count(was) == 1
+        open(f"{d}/Mut{O}.lean", "w").write(top.replace(was, f"import {mod}\n")); mods.append(f"Mut{O}")
+    if prog in (R, O): entry = f"Companions.{O}.entrypoint"
+    q = []
+    if os.environ.get("HEAVY"): q = shlex.split(os.environ["HEAVY"]) + ["--name", f"po-mut-{name}", "--"]
+    steps = [["lean", f"--root={d}", "-o", f"{d}/{m_}.olean", f"{d}/{m_}.lean"] for m_ in mods] + [[f"{SVM}/bin/lean-svm", "build", mods[-1], entry, "-o", so]]
+    r = sh(q + ["bash", "-c", " && ".join(shlex.join(c) for c in steps)], LEAN_PATH=path)
     open(f"{d}/build.log", "w").write(r.stdout)
-    for f in (f"{d}/{mod}.olean",):
-        if os.path.exists(f): os.remove(f)
+    for m_ in mods:
+        if os.path.exists(f"{d}/{m_}.olean"): os.remove(f"{d}/{m_}.olean")
     return so if r.returncode == 0 and os.path.exists(so) else None
 
-def user_suite(d, prog=None, so=None, UM=UM):
-    """usermarket (or opengate) on the published ELFs, with one of them replaced"""
+def user_suite(d, prog=None, so=None, UM=UM, only=""):
+    """usermarket (or opengate, or orders: `only` names its sections) on the published ELFs, with one of them replaced"""
     ours = f"{d}/ours"; os.makedirs(ours, exist_ok=True)
     for f in os.listdir(os.environ["ELFS"]):
         t = f"{ours}/{f}"
@@ -185,7 +331,7 @@ def user_suite(d, prog=None, so=None, UM=UM):
         if os.path.lexists(t): os.remove(t)
         os.symlink(so if prog and f == FILE[prog] + ".so" else os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
     cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM in (WAITS, GOV, BOOKS) else ["bash", f"{HERE}/run.sh", UM]
-    r = sh(cmd, CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours); open(f"{d}/{UM}.log", "w").write(r.stdout)
+    r = sh(cmd, CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours, RISK_SO=f"{ours}/{FILE[R]}.so", ONLY=only); open(f"{d}/{UM}.log", "w").write(r.stdout)
     return {f"{UM}:{n}": x.strip()[:200] for n, x in re.findall(r"^FAIL ([^:\n]+):?(.*)$", r.stdout, re.M)}, ([] if re.search(r"\d+ ok / \d+ failed", r.stdout) else [UM])
 
 def suites(d, progs, elves):
@@ -197,34 +343,43 @@ def suites(d, progs, elves):
             if not re.search(rf"\d+ ok, \d+ failed", r.stdout): broken.append(s)
     return fails, broken
 
+SECTIONS = {"LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
+    "KEYS": "keys", "TAKE": "takeover", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "STR": "strict", "K3": "three", "NOREC": "norecord"}
+def sections(want):
+    """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""
+    return ",".join(sorted({SECTIONS.get(w.split(".")[0], "breaks") for w in want}))
+
 def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=BOOKS); fails.update(f5); fails.update(f6); b4 += b5 + b6; f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:
-            so = build(d, SO[p][1], p, source(p))
+            so = build(d, SO[p][1], O if p == R else p, source(O if p == R else p))
             if not so: print(f"control: BAD, {p} does not build"); return False
             real[SO[p][0]] = so
         fails, broken = suites(d, [R, V], real)
+        for um in (ORDERS, UM, GATE):
+            f2, b2 = user_suite(d, R, real[SO[R][0]], um); fails.update(f2); broken += b2
         print(f"control (unmodified, uncertified build): {len(fails)} failed rows {list(fails)[:8]} {broken}", flush=True); return not fails and not broken
     _, prog, old, new, want, code, _ = next(x for x in M if x[0] == name)
     src = source(prog)
     if src.count(old) != 1: print(f"{name}: BAD, the text occurs {src.count(old)} times"); return False
     so = build(d, name, prog, src.replace(old, new))
     if not so: print(f"{name}: BAD, does not build (see {d}/build.log)"); return False
-    if name in USER: fails, broken = user_suite(d, prog, so, SUITE_OF.get(name, UM))
+    if name in USER: fails, broken = user_suite(d, prog, so, SUITE_OF.get(name, UM), sections(want) if SUITE_OF.get(name) == ORDERS and name not in EQUIV else "")
     else: real[SO[prog][0]] = so; fails, broken = suites(d, [prog], real)
     hit = [f for f in fails if any(f.split(":", 1)[1].startswith(w) for w in want)]
-    status = "killed" if hit else ("other-rows" if fails or broken else "SURVIVED")
+    status = "killed" if hit else ("other-rows" if fails or broken else ("equivalent" if name in EQUIV else "SURVIVED"))
     json.dump({"name": name, "status": status, "where": where(prog, old, new), "hit": hit, "fails": fails, "broken": broken}, open(f"{d}/result.json", "w"), indent=1)
     print(f"{name}: {status}; named: {', '.join(hit[:4]) or 'none'}; all failed ({len(fails)}): {', '.join(list(fails)[:4]) or 'none'}{' BROKEN ' + str(broken) if broken else ''}", flush=True)
-    return status == "killed"
+    return status in ("killed", "equivalent")
 
 # survivors of the first run (suites as they were at 48394c734): "a" = another check refuses the same case, "b" = no row covered it
 FIRST = {"um_agree": "b", "rc_core_key": "b", "rc_lpwd_cover": "b", "rc_exit_quote": "b", "ltv_holder_owner": "b", "ltv_holder_cfg": "b", "ltv_lp_auth": "b",
+  "po_round_buy": "b", "po_round_sell": "b", "po_ask_ends_orders": "b", "po_pyth_delay": "b", "po_rest_window": "b", "po_rest_outside": "b",
   "rc_mkt_key": "a: RiskController.lean:683 (market number) and :685 (dex), same code 1021",
   "rc_funded_taker": "a: Core refuses it, AccountNotRentExempt (Core TradeRecords.lean:116 portfolioSpec; lean-svm VerifiedHandler.lean:406)",
   "ltv_rcprog_key": "a: LongTailVault.lean:1372 (rcfg must be owned by rcProg), IllegalOwner; a row now asks for 1040",
@@ -243,7 +398,7 @@ def table(out, tsv):
         f = f"{out}/{name}/result.json"
         if name in had and not os.path.exists(f): rows.append(had[name]); continue
         r = json.load(open(f)) if os.path.exists(f) else {"status": "not run", "hit": [], "fails": {}}
-        rows.append("\t".join([name, where(prog, old, new), ", ".join(r["hit"][:3]) or "-", code, r["status"], answer(r), FIRST.get(name, "killed"), allows]))
+        rows.append("\t".join([name, where(prog, old, new), ", ".join(r["hit"][:3]) or "-", code, r["status"], answer(r), FIRST.get(name, "killed") if name not in EQUIV else "a: " + EQUIV[name], allows]))
     open(tsv, "w").write("\n".join(rows) + "\n")
 
 if __name__ == "__main__":
