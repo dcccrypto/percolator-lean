@@ -63,7 +63,7 @@ export class OrderWorld extends UserWorld {
   settleAsk(s: Seat, price = s.pool.src.key): Sent { return this.send([...this.fresh_(s.pool, s), ord.settleClose(this.at(s.pool), { seat: s.seat, portfolio: s.pfl, relayCfg: s.pool.l.oracleCfg.publicKey, price })]); }
   closeWinner(s: Seat): Sent { return this.send([...this.fresh_(s.pool, s), ord.closeWinner(this.at(s.pool), { seat: s.seat, portfolio: s.pfl })]); }
   /** the pool's loss book as the client reads it */
-  book(p: GPool) { const l = core.parsePortfolio(this.data(p.lp)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return ord.lossBook(this.data(p.rcfg), { mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), position: l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n }); }
+  book(p: GPool) { const l = core.parsePortfolio(this.data(p.lp)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return ord.lossBook(this.data(p.rcfg), { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), position: l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n }); }
   drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }
   /** `s` takes over the position of `loser` */
   takeOver(s: Seat, loser: PublicKey, qty: bigint, k = s.key): Sent { const p = s.pool; return this.send([...[loser, s.pfl].filter((x) => this.held(x).length).map((x) => this.refreshOf(x)), ord.seatTakeover(this.at(p), { seat: s.seat, portfolio: s.pfl, signer: k.publicKey, loser, qty })], [k]); }
