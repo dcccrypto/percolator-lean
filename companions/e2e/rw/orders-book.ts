@@ -28,7 +28,10 @@ function run(i: number) {
   /** A: what this step may have stored */
   const look = (what: string, g: () => any) => {
     const E = W.money(p.lp), l0 = word(392), m0 = word(400), s0 = word(408), q = pos(), mark = W.markOf(p), r = g(); if (word(408) === s0 && word(392) === l0) return r;
-    const dt = W.slot - s0, capped = LIE === 2 && dt > DAY ? DAY : dt > YEAR ? YEAR : dt, left = max0(l0 - ((E / (LIE === 1 ? 5n : 10n)) * capped) / DAY), gone = q * (m0 - mark), want = gone > 0n ? left + (gone + U - 1n) / U : max0(left - -gone / U), got = word(392);
+    const dt = W.slot - s0, capped = LIE === 2 && dt > DAY ? DAY : dt > YEAR ? YEAR : dt, gone = q * (m0 - mark), got = word(392),
+      rule = (money: bigint) => { const left = max0(l0 - ((money / (LIE === 1 ? 5n : 10n)) * capped) / DAY); return gone > 0n ? left + (gone + U - 1n) / U : max0(left - -gone / U); },
+      // the pool's gain counts as money from the moment the losing side has paid it in, which the exit itself may do
+      early = rule(E), want = gone < 0n && abs(got - early) > 2n ? rule(E + -gone / U) : early; if (want !== early) did("looks-with-a-gain-just-paid-in");
     did("looks"); if (dt > DAY) did("looks-after-more-than-a-day"); if (abs(got - want) > 2n) fail(`${what}: the book says ${got}, the rule ${want} (before ${l0}, ${dt} slots, pool ${E}, position ${q}, mark ${m0} -> ${mark})`); return r;
   };
   const walk = (to: bigint) => { for (let k = 0; k < 900 && W.markOf(p) !== to && alive(); k++) W.step(p, to); px = W.markOf(p); W.all(p.src.key, px); }, live = () => { W.wait(1); W.step(p, px); };
