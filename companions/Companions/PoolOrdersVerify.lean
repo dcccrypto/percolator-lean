@@ -13,7 +13,7 @@
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `takeOver_keeps`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
+     closes no more than the pool holds of the other side and than the record covers; `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
@@ -796,16 +796,58 @@ theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h
   · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
       MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), hf]
 
-/-- **A close by the pool takes over an own wish that can still be filled as it is**: only the state changes, so size, worst price and slot stay. -/
-theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOver sd now ts s = .ok () t) (ha : s.readU8 (sd + SeatOff.state) = ASKED)
-    (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) : t = s.writeU8 (sd + SeatOff.state) FORCED := by
+/-- **A close by the pool leaves an own wish that can still be filled what it asked for**, its size and its worst price, and both begin to wait now: no price
+    from before the pool had to close the seat fills either. -/
+theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOver sd now ts s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
+    (ha : s.readU8 (sd + SeatOff.state) = ASKED) (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) :
+    t.readU64 (sd + SeatOff.askSlot) = now ∧ t.readU8 (sd + SeatOff.askLate) = 0 ∧ t.readU8 (sd + SeatOff.state) = FORCED ∧
+    t.readU64 (sd + SeatOff.askQty) = s.readU64 (sd + SeatOff.askQty) ∧ t.readU64 (sd + SeatOff.askWorst) = s.readU64 (sd + SeatOff.askWorst) := by
+  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd
+  have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
+  have a128 := at_ sd SeatOff.askSlot (by decide) hsd
+  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askLate.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
+    show SeatOff.askSlot.toNat = 128 from rfl] at a6 a7 a112 a120 a128
   unfold takeOver at h
   replace h := SvmPeel.bind_loadU8_ok h
   simp only [ha, beq_self_eq_true, if_true] at h
   replace h := SvmPeel.bind_loadU64_ok h
   rw [if_pos (UInt64.le_iff_toNat_le.mpr hl)] at h
+  replace h := SvmPeel.bind_storeU64_ok h
   replace h := SvmPeel.bind_storeU8_ok h
-  exact (bpure h).2
+  replace h := SvmPeel.bind_storeU8_ok h
+  have e := (bpure h).2
+  subst e
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), SvmState.readU64_writeU64_same]
+  · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU8_self]
+  · rw [MemBytes.readU8_writeU8_self]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
+
+/-- How far from the mark a close by force may be: a tenth at most. -/
+theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forcedMost mData mark s = .ok r t) : r.toNat ≤ mark.toNat / 10 := by
+  unfold forcedMost at h
+  obtain ⟨b, s1, -, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, -⟩ := lowerOf_ok h
+  have l := (lower_le b (mark / 10)).2
+  rw [← e, UInt64.toNat_div, show (10 : UInt64).toNat = 10 from rfl] at l
+  exact l
+
+/-- **A wish that stood beside a close by the pool closes at most a tenth from the mark**, like that close, also when its owner named no worst price. -/
+theorem nearOnly_ok {sd mData : Ptr} {px : UInt64} {s t : SvmState} (h : nearOnly sd mData px s = .ok () t) (hs : s.readU8 (sd + SeatOff.state) ≠ FORCED)
+    (hn : s.readU8 (sd + SeatOff.askLate) ≠ 0) :
+    ∃ s1 s2 most far, forcedMost mData (s.readU64 (mData + MktOff.markPrice)) s1 = .ok most s2 ∧ far.toNat ≤ most.toNat ∧ most.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat / 10 ∧
+      ∃ s0, apartBy px (s.readU64 (mData + MktOff.markPrice)) s0 = .ok far s1 := by
+  unfold nearOnly at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_neg (by simpa using hs)] at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_neg (by simpa using hn)] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨far, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨most, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  exact ⟨s1, s2, most, far, h2, le_nat c, forcedMost_ok h2, _, h1⟩
 
 /-- What `askFits` says is the rule for the worst price. -/
 theorem askFits_ok {sd : Ptr} {px : UInt64} {buys : Bool} {s t : SvmState} (h : askFits sd px buys s = .ok 1 t) :
@@ -863,15 +905,6 @@ theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok (
 
 /-! ### 8. Two seats against each other, and the end of a forced close's price -/
 
-/-- How far from the mark a close by force may be: a tenth at most. -/
-theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forcedMost mData mark s = .ok r t) : r.toNat ≤ mark.toNat / 10 := by
-  unfold forcedMost at h
-  obtain ⟨b, s1, -, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e, -⟩ := lowerOf_ok h
-  have l := (lower_le b (mark / 10)).2
-  rw [← e, UInt64.toNat_div, show (10 : UInt64).toNat = 10 from rfl] at l
-  exact l
-
 /-- **A close by force is at most a tenth from the mark**, never better for the position than the mark, and no further from it than the seat is worth. -/
 theorem forcedNear_ok {sd mData tData : Ptr} {base qty px : UInt64} {buys : Bool} {s t : SvmState} (h : forcedNear sd mData tData base qty buys s = .ok px t)
     (hf : s.readU8 (sd + SeatOff.state) = FORCED)
@@ -921,9 +954,10 @@ theorem pairPx_ok {mark lo hi px : UInt64} {s t : SvmState} (h : pairPx mark lo 
       simp only [Bool.false_eq_true, if_false] at n; omega
     · obtain ⟨e, -⟩ := bpure h; subst e; omega
 
-/-- **For a seat that has nearly nothing left it is nearer to the mark**, never past the price before, and no further from the mark than that seat is worth. -/
+/-- **For a seat that has nearly nothing left it is nearer to the mark**, never past the price before, and no further from the mark than that seat's
+    money goes. -/
 theorem pairNear_ok {mData tb mark base qty px : UInt64} {s t : SvmState} (h : pairNear mData tb mark base qty s = .ok px t) (hne : base ≠ mark) :
-    ∃ s1 s2 p can, payMost mData p qty true s1 = .ok can s2 ∧
+    ∃ s1 s2 p can, payMost mData p qty false s1 = .ok can s2 ∧
       if mark < base then mark.toNat ≤ px.toNat ∧ px.toNat ≤ base.toNat ∧ px.toNat - mark.toNat ≤ can.toNat
       else px.toNat ≤ mark.toNat ∧ base.toNat ≤ px.toNat ∧ mark.toNat - px.toNat ≤ can.toNat := by
   unfold pairNear at h
