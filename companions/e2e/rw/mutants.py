@@ -265,7 +265,7 @@ o("po_leave_same_window", *drop("  SolanaM.require ((← checkedAdd64 (← loadU
 o("po_limit_owner", *drop("  requireKeyEq (AccountView.ownerPtr source) (rl + FeedRelay.CfgOff.sourceOwner) RErr.feedProof -- a closed feed's address can come back under another program"), ["FORGE.feed-of-another-program"], "1033", "whoever holds the key of a closed feed writes the feed's limit himself")
 o("po_limit_magic", *drop("  SolanaM.require ((← loadU32 fd OracleAdapter.FeedOff.magic) == PushFeed.MAGIC_PFR2) RErr.feedProof"), ["FORGE.feed-without-its-mark-0"], "1033", "an account that is no feed gives the limit")
 o("po_limit_magic2", *drop("  SolanaM.require ((← loadU32 fd PushFeed.FeedOff.magic2) == PushFeed.MAGIC_PFDA) RErr.feedProof"), ["FORGE.feed-without-its-mark-32"], "1033", "the same, second word")
-o("po_cap_units", "  nCap cap BPS_DEN mark --", "  mulDiv64 cap 1000000 mark --", ["CAP.tiny-price"], "-", "no opening on a token that costs a few millionths")
+o("po_cap_units", "  nCap cap BPS_DEN mark --", "  mulDiv64 cap 1000000 mark --", ["CAP.tiny-price"], "-", "no opening on a token that costs a cent")
 
 # ---- the loss book of a user market's pool (RiskController.lean), seen by priced orders ----
 def k(name, old, new, *a): o(name, old, new, *a, prog=R)
