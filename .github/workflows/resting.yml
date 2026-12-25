@@ -23,7 +23,7 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: companions
-      - name: Resting orders and order servers: suites without a chain, one at a time
+      - name: "Resting orders and order servers (suites without a chain, one at a time)"
         working-directory: companions/e2e
         run: |
           R=0
