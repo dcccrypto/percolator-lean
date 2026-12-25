@@ -11,6 +11,7 @@ import * as C from "../../core2/index.js";
 
 const E = LC.LERR, P = 100_000_000n, W = new LauncherWorld(), A = W.feed(1), WAIT = 505, usd = (x: bigint) => `$${(Number(x) / 1e6).toFixed(6)}`;
 const total = (l: Launch) => C.parseInsPool(W.data(l.pool)).totalShares, buffer = (l: Launch) => W.of(l.market.publicKey, "buffer");
+const MIN_SHARES = 20_000n; // Launcher.lean, MIN_POOL_SHARES
 /** a trade of 10 contracts: fees of 1 % of $1,000 wait in the market */
 const fees = (l: Launch, a = W.owner(10_000n * U), b = W.owner(10_000n * U)) => { W.trade(l.market.publicKey, a, b, 10n * U); return W.of(l.market.publicKey, "rewardAccrued"); };
 /** pays out; what the protocol, the creator and the buffer got */
@@ -80,8 +81,13 @@ const split = (f: bigint) => ({ p: (f * 3000n) / 10_000n, b: (f * 2000n) / 10_00
 { // a stranger puts the smallest deposit in first: he does not switch the payouts on, and the next holder is not diluted
   W.post(A, P); const l = W.live(A, 1), a = W.owner(10_000n * U), b = W.owner(10_000n * U), x = W.stake(l, 1001n); check("PW7.one-share", x.shares() === 1n && total(l) === 1001n);
   const f = fees(l, a, b), r = pay(l); check("PW7.a-cent-is-no-pool", r.buffer === 0n && r.protocol === split(f).p + split(f).b, usd(r.buffer));
-  W.stake(l, LC.MIN_POOL_SHARES - 1002n); const f1 = fees(l, a, b), r1 = pay(l); check("PW7.one-below", total(l) === LC.MIN_POOL_SHARES - 1n && r1.buffer === 0n && r1.protocol === split(f1).p + split(f1).b, `${total(l)} shares`);
-  W.stake(l, 1n); const f2 = fees(l, a, b), r2 = pay(l); check("PW7.at-the-line", total(l) === LC.MIN_POOL_SHARES && r2.buffer === split(f2).b, `${total(l)} shares`);
+  W.stake(l, MIN_SHARES - 1002n); const f1 = fees(l, a, b), r1 = pay(l); check("PW7.one-below", total(l) === MIN_SHARES - 1n && r1.buffer === 0n && r1.protocol === split(f1).p + split(f1).b, `${total(l)} shares`);
+  W.stake(l, 1n); const f2 = fees(l, a, b), r2 = pay(l); check("PW7.at-the-line", total(l) === MIN_SHARES && r2.buffer === split(f2).b, `${total(l)} shares`);
+}
+// a stranger is first in with one share and gives the buffer money, so that the shares of everybody after him are dear
+for (const [gift, later] of [[1_010_000n, 1000n * U], [50n * U, 1000n * U], [5n * U, 100n * U]] as [bigint, bigint][]) {
+  W.post(A, P); const l = W.live(A, 1); W.stake(l, 1001n); W.donate(24, l.market.publicKey, gift); W.stake(l, later); const f = fees(l), r = pay(l);
+  check(`PW7.a-gift-of-${usd(gift)}-does-not-stop-the-fees-of-${usd(later)}`, r.buffer === split(f).b && r.protocol === split(f).p, `${total(l)} shares, buffer ${usd(r.buffer)} of ${usd(split(f).b)}`);
 }
 { // one holder leaves while fees come in: what he may not take goes to those who stay, here a deposit of $1 that never leaves (docs/launcher-known-limits.md, 8)
   W.post(A, P); const l = W.live(A, 1), a = W.owner(10_000n * U), b = W.owner(10_000n * U), seed = W.stake(l, U), x = W.stake(l, 100n * U), n = x.shares();
