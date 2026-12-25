@@ -245,7 +245,6 @@ function world(run: number) {
     else if (nearRoom && !no.length && !s.ok && s.code === 1024) { undecided++; noRoom++; count(kind, false); }
     // an order that also breaks the room may hear of its worst price first: the crowd fee that decides it is not ours to know
     else if (unsure && !s.ok && (no.every((n) => n.why === "room" || n.why === "cap") && s.code === ord.OERR.worstPrice || !no.length && s.code === ord.OERR.full)) { undecided++; count(kind, false); }
-    else if (!s.ok && !no.length && s.code === 1042) { console.log("DBG", new Error().stack, x.name, "wish", x.wish, "chain", W.data(x.s.seat)[6], x.seq, W.data(x.s.seat).readBigUInt64LE(8), W.data(x.s.seat).readBigUInt64LE(128), W.slot, "q", q.qty, q.ro, x.s.seat.toBase58(), q.orderSeat.toBase58(), open().filter((y) => y.name === x.name).map((y) => y === x)); process.exit(3); }
     else if (judge(kind, s, no, true, detail)) {
       const ev = events(s.logs).filter((v: bigint[]) => v[0] === 170n); if (ev.length !== 1) fail(`${ev.length} fill events ${detail}`);
       const [, num, px, qty, exit] = ev[0]; landedFills++;
