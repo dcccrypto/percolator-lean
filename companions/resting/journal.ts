@@ -16,7 +16,8 @@ export class MemJournal implements Journal {
 export class FileJournal implements Journal {
   private fd: number;
   constructor(private path: string) {
-    this.fd = fs.openSync(path, "a+"); const had = this.read(); fs.ftruncateSync(this.fd, had.good); this.size = had.good;   // a torn last line goes, so the next record does not stick to it
+    this.fd = fs.openSync(path, "a+");
+    try { const had = this.read(); fs.ftruncateSync(this.fd, had.good); this.size = had.good; } catch (e) { try { fs.closeSync(this.fd); } catch { /* gone anyway */ } throw e; }   // no descriptor is left behind when the file cannot be read   // a torn last line goes, so the next record does not stick to it
     try { const d = fs.openSync(dirname(path), "r"); fs.fsyncSync(d); fs.closeSync(d); } catch { /* the directory entry of a new file: best effort */ }
   }
   private size = 0;

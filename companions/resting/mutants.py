@@ -35,7 +35,7 @@ M = [
  ("fires-every-reading", "(this.last && this.last.at <= e.dropAt)", "false"),
  ("disarm-not-told", "this.disarmed.push(e.id); }\n    }\n    return armed;", "}\n    }\n    return armed;"),
  ("sent-not-journaled", 'e.state = "sent"; e.inflight = true; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S"', 'e.state = "sent"; e.inflight = true; e.sentAt = this.cfg.now(); try { if (false) this.cfg.journal.append({ k: "S"'),
- ("gave-does-nothing", 'if (e && this.live(e) && !e.inflight) { e.inflight = true;', 'if (false) { e.inflight = true;'),
+ ("gave-does-nothing", 'if (e && this.live(e) && (!e.inflight || this.cfg.now() - (e.sentAt ?? 0) > SENT_MS / 2)) { e.inflight = true;', 'if (false) { e.inflight = true;'),
  ("second-cancel-is-late", 'e.why !== "cancelled" ? "late" : e.outUntil !== undefined && this.cfg.now() < e.outUntil ? "inflight" : "stopped"', '"late"'),
  ("old-number-blocks-the-new-order", 'have = this.by.get(id); if (have && this.live(have)) return;', 'have = this.by.get(id); if (have) return;'),
  ("inflight-says-stopped", 'e.state === "sent" || (e.inflight && this.cfg.now() - (e.sentAt ?? 0) <= SENT_MS) ? "inflight" : "stopped"', '"stopped"'),

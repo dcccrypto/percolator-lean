@@ -27,13 +27,15 @@ const view = (): SeatView => ({ exists: chain.exists, slot: chain.slot, keys: ch
 
 /** what the servers were asked to watch (review of 25 Dec: nothing for a wrong signature, a seat before anything else, nothing for orders that ended) */
 const watched: { k: string; seat: boolean }[] = [];
+/** seats whose openings the server refuses (spoilt), and with `/all` its closings too (costly) */
+const refused = new Set<string>();
 class Net {
   servers: { rest: RestMarket; up: boolean; fired: Info[]; app: any[]; t: number }[] = []; queue: { to: number; x: any }[] = []; lose = false;
   add(journal: Journal, i: number) {
     const me = i, st = { rest: undefined as any as RestMarket, up: true, fired: [] as Info[], app: [] as any[], t: 0 }, net = this;
     const env: Env = { me, now: () => st.t, slot: () => chain.slot, tell: (to, x) => net.queue.push({ to, x }), tellAll: (x) => [0, 1, 2].forEach((to) => to !== me && net.queue.push({ to, x })),
       watch: async (k, isSeat) => { watched.push({ k: k.toBase58(), seat: !!isSeat }); if (!chain.exists && k.equals(seat)) throw Object.assign(new Error("no such account"), { code: "seat" }); }, isWatched: () => true,
-      view: () => view(), portfolioOf: () => pfl, last: () => ({ at: st.t, px: 100n * U, mark: 100n * U }), hot: () => {}, fire: (x) => st.fired.push(x), reset: () => {}, log: () => {} };
+      view: () => view(), portfolioOf: () => pfl, last: () => ({ at: st.t, px: 100n * U, mark: 100n * U }), hot: () => {}, linked: () => [0, 1, 2].filter((j) => j !== me && net.servers[j]?.up && net.servers[j].rest?.ready), refuse: (s, reduceOnly) => (refused.has(s) && (!reduceOnly || refused.has(`${s}/all`)) ? "too many own fills" : undefined), fire: (x) => st.fired.push(x), reset: () => {}, log: () => {} };
     const book = new Book({ me, servers: 3, pool: POOL, rule: USER_RULE, limits: LIMITS, journal, now: () => st.t });
     st.rest = new RestMarket(POOL, book, env); this.servers[i] = st; return st;
   }
@@ -105,6 +107,21 @@ const bootAll = async (net: Net, js: Journal[]) => { js.forEach((j, i) => net.ad
     await net.app(0, sign(key, stop(0n))); S.ok("a good order: the seat is watched first and as a seat, then the portfolio", watched.length >= 2 && watched[0].k === seat.toBase58() && watched[0].seat && watched[1].k === pfl.toBase58() && !watched[1].seat, JSON.stringify(watched));
     const c = signCancel({ seat, number: REST, orderHash: orderHash(stop(0n)), slot: chain.slot, all: false }, key); await net.app(0, { t: "cancel", pool: POOL, cancel: b64(cancelMessage(c)), sig: b64(c.sig), key: c.key.toBase58() });
     watched.length = 0; const again = new Net(); again.add(net.servers[0].rest.book.cfg.journal, 0); await again.servers[0].rest.recover(); S.ok("after a restart nothing is watched for orders that have ended", again.servers[0].rest.book.size() === 0 && watched.length === 0, JSON.stringify(watched)); }
+
+  // ---- second read of 25 Dec: a server that starts late says who it is when it is ready, and hears what it missed (orders, cancels, who is armed) ----
+  { const net = new Net(), js = [new MemJournal(), new MemJournal(), new MemJournal()]; js.forEach((j, i) => net.add(j, i)); for (const i of [0, 1]) await net.servers[i].rest.recover(); [[0, 1], [1, 0]].forEach(([a, b]) => net.servers[a].rest.open(b)); await net.run();
+    await net.app(0, sign(key, stop(0n, 99n * U))); await net.app(0, sign(key, stop(1n, 50n * U))); const o1 = stop(1n, 50n * U), c1 = signCancel({ seat, number: o1.seq, orderHash: orderHash(o1), slot: chain.slot, all: false }, key);
+    await net.app(0, { t: "cancel", pool: POOL, cancel: b64(cancelMessage(c1)), sig: b64(c1.sig), key: c1.key.toBase58() });
+    for (let t = 1000; t <= 8000; t += 1000) { for (const i of [0, 1]) net.servers[i].rest.tick({ at: t, px: 98n * U, mark: 98n * U }); await net.run(); }
+    S.ok("the third was not ready: it knows nothing yet", net.servers[2].rest.book.size() === 0);
+    await net.servers[2].rest.recover(); await net.run();
+    S.ok("when it is ready it gets the order, the cancel and who is armed, without anybody reconnecting", net.servers[2].rest.book.get(ids(0n))?.state === "waiting" && net.servers[2].rest.book.get(ids(0n))!.armedBy.join() === "0,1" && net.servers[2].rest.book.cancelList().length === 1, net.servers[2].rest.book.get(ids(0n))?.state); }
+
+  // ---- second read: the limits for junk hold for resting orders as well ----
+  { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); refused.add(seat.toBase58());
+    const r1 = await net.app(0, sign(key, stop(0n, 90n * U, { reduceOnly: false, trigger: 0n, qty: 5n * U, worst: 100n * U, buys: true }))); S.ok("a seat that broke its own fills may not open with a resting order", r1[0].t === "no" && r1[0].code === "spoil", JSON.stringify(r1));
+    const r2 = await net.app(0, sign(key, stop(1n))); S.ok("but a stop (closing) is held", r2[0].t === "held"); refused.add(`${seat.toBase58()}/all`);
+    const r3 = await net.app(0, sign(key, stop(2n))); S.ok("unless too many of its fills were refused in the last hour", r3[0].t === "no" && r3[0].code === "spoil", JSON.stringify(r3)); S.ok("nothing refused was kept", net.servers[0].rest.book.size() === 1); refused.clear(); }
 
   // ---- seat gone: the seat check at the door and `seat` when the account is closed ----
   { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); chain.exists = false; const r = await net.app(0, sign(key, stop(0n))); S.ok("no seat: refused", r[0].t === "no" && (r[0].code === "seat")); chain.exists = true; }

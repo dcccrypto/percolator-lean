@@ -15,12 +15,12 @@ export type BookCfg = { me: number; servers: number; pool: string; rule: Rule; l
 /** a resting order may live at most this many slots (7 days, as a trading key); the servers give 600 slots (4 min) more, because the app and the server read the slot a little differently */
 export const MOST_REST_SLOTS = 1_512_000n;
 /** program errors after which a fill is tried again from a fresh run (the price moved between the signature and the fill); anything else is the trader's own doing and ends the order */
-export const RETRY_CODES = new Set<number>([ord.OERR.busy, ord.OERR.apart, ord.OERR.worstPrice, ord.OERR.far, ord.OERR.notYet, ord.OERR.notHit, ord.OERR.full, 1024, 1034, 122]);
-export const SENT_MS = 90_000, FIRE_MS = 5_000; const MAX_TRIES = 5, MAX_CANCELS_PER_SEAT = 200;
+export const RETRY_CODES = new Set<number>([ord.OERR.busy, ord.OERR.apart, ord.OERR.worstPrice, ord.OERR.far, ord.OERR.notYet, ord.OERR.notHit, ord.OERR.full, ord.OERR.expired, ord.OERR.badQuote, ord.OERR.calm, 1024, 1034, 122]);
+export const SENT_MS = 90_000, FIRE_MS = 5_000, TRIES_FORGOTTEN_MS = 3_600_000; const MAX_TRIES = 5, MAX_CANCELS_PER_SEAT = 200;
 
 type Run = { startAt: number; lastAt: number; count: number };
 type Entry = { id: string; seat: string; s: Signed; hash: string; state: State; why?: EndWhy; armedBy: Set<number>; receivedAt: number; endedAt?: number; run?: Run;
-  /** a fill signed here is on its way */ inflight: boolean; sentAt?: number; firingAt?: number; /** cancelled while a fill may have been out: until then a cancel is still `inflight` */ outUntil?: number; /** reading time after which a new try may be made */ dropAt: number; tries: number };
+  /** a fill signed here is on its way */ inflight: boolean; sentAt?: number; firingAt?: number; /** cancelled while a fill may have been out: until then a cancel is still `inflight` */ outUntil?: number; /** reading time after which a new try may be made */ dropAt: number; tries: number; triedAt?: number };
 const no = (code: string, why: string): RestNo => ({ code, why });
 const hex = (b: Buffer) => b.toString("hex");
 
@@ -129,21 +129,26 @@ export class Book {
   /** A peer link is down: what it said is no more. */
   peerGone(from: number): void { for (const e of this.by.values()) if (from !== this.cfg.me) e.armedBy.delete(from); }
 
-  /** cascade (DESIGN: push): the orders that are armed and reduce the same side close more than `cascadeShare` of that side's open interest */
-  private cascade(e: Entry, views: Views): boolean {
-    const R = this.cfg.rule, oi = views(e.seat)?.sideOi ?? 0n; let sum = 0n;
-    for (const x of this.by.values()) if (this.live(x) && (x.state === "armed" || x.state === "firing" || x.state === "sent") && x.s.o.buys === e.s.o.buys && x.s.o.reduceOnly) { const p = abs(views(x.seat)?.position ?? 0n); sum += x.s.o.qty < p ? x.s.o.qty : p; }
+  /** cascade (DESIGN: push): the orders that are armed and reduce the same side close more than `cascadeShare` of that side's open interest. `sums` is read once per pass, not once per order */
+  private sums(views: Views): { buy: bigint; sell: bigint } {
+    const s = { buy: 0n, sell: 0n };
+    for (const x of this.by.values()) if (this.live(x) && (x.state === "armed" || x.state === "firing" || x.state === "sent") && x.s.o.reduceOnly) { const p = abs(views(x.seat)?.position ?? 0n); s[x.s.o.buys ? "buy" : "sell"] += x.s.o.qty < p ? x.s.o.qty : p; }
+    return s;
+  }
+  private cascade(e: Entry, views: Views, sums = this.sums(views)): boolean {
+    const R = this.cfg.rule, oi = views(e.seat)?.sideOi ?? 0n, sum = e.s.o.buys ? sums.buy : sums.sell;
     return sum > 0n && (oi <= 0n || sum * 1_000_000n > BigInt(Math.round(R.cascadeShare * 1_000_000)) * oi);   // side unknown: careful
   }
-  private need(e: Entry, views: Views): { servers: number; long: boolean } { const c = this.cascade(e, views); return { servers: c ? this.cfg.servers : 2, long: c }; }
+  private need(e: Entry, views: Views, sums?: { buy: bigint; sell: bigint }): { servers: number; long: boolean } { const c = this.cascade(e, views, sums); return { servers: c ? this.cfg.servers : 2, long: c }; }
   private longEnough(e: Entry, long: boolean) { const R = this.cfg.rule, f = long ? R.cascadeFactor : 1; return !!e.run && e.run.count >= R.readings * f && e.run.lastAt - e.run.startAt >= R.ms * f; }
 
   /** Orders that this server should now build a fill for: armed here, armed on enough others (two, or all three in a cascade), seat free. Each is returned once until `fireDropped`/`landed`. */
   due(views: Views): Info[] {
-    const out: Info[] = [];
+    const out: Info[] = []; let sums: { buy: bigint; sell: bigint } | undefined;
     for (const e of this.by.values()) {
       if (e.state !== "armed" || !e.armedBy.has(this.cfg.me) || (this.last && this.last.at <= e.dropAt)) continue;
-      const v = views(e.seat); if (!v || !v.exists || v.asked) continue; const n = this.need(e, views);
+      if (e.armedBy.size < 2) continue;                                      // two are needed in any case: nothing else is worked out before
+      const v = views(e.seat); if (!v || !v.exists || v.asked) continue; const n = this.need(e, views, (sums ??= this.sums(views)));
       if (e.armedBy.size < n.servers || !this.longEnough(e, n.long)) continue;
       e.state = "firing"; e.firingAt = this.cfg.now(); out.push(this.info(e));
     }
@@ -155,9 +160,9 @@ export class Book {
     const n = this.need(e, views); return e.armedBy.size >= n.servers && this.longEnough(e, n.long);
   }
   /** The fill for `id` was dropped before it went out (the next price was back outside, the worst price passed, no second signature): watching goes on. */
-  fireDropped(id: string): void { const e = this.by.get(id); if (!e || !this.live(e)) return; e.dropAt = this.last?.at ?? -1; e.inflight = false; e.state = e.run && e.armedBy.has(this.cfg.me) ? "armed" : "waiting"; }
+  fireDropped(id: string): void { const e = this.by.get(id); if (!e || !this.live(e)) return; e.dropAt = this.last?.at ?? -1; e.state = e.run && e.armedBy.has(this.cfg.me) ? "armed" : "waiting"; }   // `inflight` stays: a signature that was given can still be used by the other server
   /** This server has given a signature of a fill of `id` to another one (or has taken one): from now on the fill can go out without it, so a cancel is `inflight` until the blockhash is dead. */
-  gave(id: string): void { const e = this.by.get(id); if (e && this.live(e) && !e.inflight) { e.inflight = true; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S", id, at: e.sentAt }); } catch { /* the cancel answers `inflight` for a while after a start anyway */ } } }
+  gave(id: string): void { const e = this.by.get(id); if (e && this.live(e) && (!e.inflight || this.cfg.now() - (e.sentAt ?? 0) > SENT_MS / 2)) { e.inflight = true; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S", id, at: e.sentAt }); } catch { /* the cancel answers `inflight` for a while after a start anyway */ } } }
   /** The fill was signed and sent. */
   sent(id: string): void { const e = this.by.get(id); if (e && this.live(e)) { e.state = "sent"; e.inflight = true; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S", id, at: e.sentAt }); } catch { /* the cancel answers `inflight` for a while after a start anyway */ } } }
   /** A fill that was sent and has not landed after `ms` (its blockhash is dead) is over: watching starts again from a fresh run. */
@@ -170,7 +175,7 @@ export class Book {
     const e = this.by.get(id); if (!e) return;
     if (err === undefined) { this.end(e, "filled"); return; }
     if (!this.live(e)) return;
-    e.inflight = false; e.tries++;
+    e.inflight = false; const t = this.cfg.now(); if (e.triedAt !== undefined && t - e.triedAt > TRIES_FORGOTTEN_MS) e.tries = 0; e.tries++; e.triedAt = t;   // five refusals in an hour end it, not five in a week
     if (RETRY_CODES.has(err) && e.tries < MAX_TRIES) { e.dropAt = this.last?.at ?? -1; e.run = undefined; e.armedBy.delete(this.cfg.me); e.state = "waiting"; this.disarmed.push(e.id); return; }
     if (err === ord.OERR.usedUp) { this.end(e, "burnt"); return; }
     this.end(e, "failed");

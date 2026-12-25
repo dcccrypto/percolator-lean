@@ -263,6 +263,7 @@ function restMarket(m: Served, x: any): RestMarket {
   const id = poolId(m), dir: string = cfg.restDir ?? "rest"; fs.mkdirSync(dir, { recursive: true });
   const book = new Book({ me, servers: keys.length, pool: id, rule: x.rule === "public" ? PUBLIC_RULE : USER_RULE, limits: { perSeat: cfg.rest?.perSeat ?? LIMITS.perSeat, perPool: cfg.rest?.perPool ?? LIMITS.perPool, minUsd: BigInt(x.minUsd) }, journal: new FileJournal(`${dir}/${id}.jsonl`), now });
   return new RestMarket(id, book, { me, now, slot: () => slot, tell, tellAll, watch: (k, seat) => watch(k, seat ? isSeat : any), keep: (k) => { const y = acc.get(k.toBase58()); if (y) y.keep = true; }, isWatched: (k) => acc.has(k.toBase58()), view: (seat) => viewOf(m, seat),
+    linked: () => keys.map((_, k) => k).filter((k) => k !== me && !!peers[k]), refuse: (seat, reduceOnly) => (!reduceOnly && !spoilt.mayOpen(seat, now()) ? "this seat broke several of its own fills" : !costly.mayOpen(seat, now()) ? "too many fills of this seat were refused in the last hour" : undefined),
     portfolioOf: (seat) => { try { return ord.seatFields(rc, acc.get(seat)!.a).portfolio; } catch { return undefined; } }, last: () => (m.px ? { at: m.at, px: m.px, mark: markOf(m) } : undefined), hot: () => hot(id),
     fire: (i) => { fire(m, i).catch((e) => log("fire:", e.message)); },
     reset: (rid) => { const i = m.rest.book.get(rid), j = i && jobs.get(jobId(i.s)); if (j) { j.sent = ""; j.over = false; } m.answers.reset(rid, slot, now()); }, log });
@@ -281,6 +282,7 @@ async function fire(m: Served, i: Info) {
     j = jobOf(job);
     if (j.sent && !j.over) return;                                                    // a fill is on its way: the book waits for the chain
     if (at - m.at > PRICE_AGE_MS) throw new No("price", "no live price");
+    { const seat = s.o.seat.toBase58(); if ((!s.o.reduceOnly && !spoilt.mayOpen(seat, at)) || !costly.mayOpen(seat, at)) throw new No("spoil", "this seat's fills were refused too often"); }   // the same gate as an ordinary order
     const got = m.answers.take(s, at, slot, true); got.catch(() => {}); wanted(poolId(m)); touch(job);
     // all three have this order (the book passes it on), so the leader need not wait for anybody's word on it
     j.m = m; j.s = s; j.over = false; j.sent = ""; j.steps = { arrived: at }; j.again = 0; j.passed = 0; keys.forEach((_, k) => { if (k !== me) j!.word.add(k); }); if (!j.rest) { j.rest = true; j.tell.add(restSink(m, id)); }

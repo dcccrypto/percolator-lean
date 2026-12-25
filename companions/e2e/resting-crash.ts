@@ -77,4 +77,11 @@ S.part("cancel then crash", () => {
   const rng = new Rng(SEED + 5); for (const kind of ["one", "all", "before the order"] as const) { const w = new Cluster({ rule: USER_RULE }), s = w.chain.add(rng, 10n * U), o = stopOf(s, 0, P(27), P(25.5)), c = kind === "all" ? cancelAllOf(s, 1000n) : cancelOf(s, o); if (kind !== "before the order") w.accept(o); w.run(1000, () => P(30)); w.cancel(c); w.crashAll(); for (const i of [0, 1, 2]) w.restart(i);
     if (kind !== "before the order") ok(`${kind}: still cancelled`, w.books.every((b) => b!.size() === 0 && b!.list(s.id).length === 1 && b!.list(s.id)[0].state === "cancelled")); ok(`${kind}: refused when it comes (again)`, w.books.every((b) => codeOf(b!.accept(o, w.views(s.id), w.lastRead[0])) !== "held")); w.run(30_000, () => P(26.9)); ok(`${kind}: never fires`, w.started.length === 0 && w.chain.fills.length === 0); }
 });
+// ---- second read of 25 Dec: a journal that cannot be read leaves no open file behind ----
+S.part("unreadable journal", () => {
+  const f = file(), j = new FileJournal(f); for (let i = 0; i < 3; i++) j.append({ k: "E", id: `a${i}`, why: "key", at: i }); j.close(); const all = fs.readFileSync(f); all[40] ^= 1; fs.writeFileSync(f, all);
+  const fds = () => fs.readdirSync("/dev/fd").length, before = fds(); let threw = 0; for (let i = 0; i < 30; i++) try { new FileJournal(f).close(); } catch { threw++; }
+  ok("it is refused every time", threw === 30); ok("and no descriptor is left open", fds() <= before + 1);
+});
+
 S.end();
