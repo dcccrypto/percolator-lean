@@ -13,8 +13,8 @@ const words = (...x: bigint[]) => { const b = Buffer.alloc(8 * x.length); x.forE
 const head = (op: number, rest: Buffer = Buffer.alloc(0)) => { const b = Buffer.alloc(8); b[0] = op; return Buffer.concat([b, rest]); };
 
 export const SEAT_SIZE = 320, KEYS = 4, SEAT_SEED = Buffer.from("seat"), ORDER_SIZE = 96, ORDER_TAG = Buffer.from("PLORDER1");
-export const FRESH_SLOTS = 10n, ASK_DELAY = 3n, ASK_LIFE = 10n, PUSH_DELAY = 15n, PUSH_AGE = 60n, /** bps between the mark and a price, for openings */ ORDER_GAP = 100n;
-export const OERR = { ordersOnly: 1040, badSeat: 1041, busy: 1042, badOrder: 1043, notTrader: 1044, usedUp: 1045, expired: 1046, badQuote: 1047, apart: 1048, worstPrice: 1049, far: 1050, full: 1051, notYet: 1052, notOrders: 1053, notHit: 1054 } as const;
+export const FRESH_SLOTS = 10n, ASK_DELAY = 3n, ASK_LIFE = 10n, PUSH_DELAY = 15n, PUSH_AGE = 60n, PUSH_LIFE = 150n, /** bps between the mark and a price, for openings */ ORDER_GAP = 100n;
+export const OERR = { ordersOnly: 1040, badSeat: 1041, busy: 1042, badOrder: 1043, notTrader: 1044, usedUp: 1045, expired: 1046, badQuote: 1047, apart: 1048, worstPrice: 1049, far: 1050, full: 1051, notYet: 1052, notOrders: 1053, notHit: 1054, calm: 1055 } as const;
 
 export const deriveSeat = (program: PublicKey, rcfg: PublicKey, wallet: PublicKey) => PublicKey.findProgramAddressSync([SEAT_SEED, rcfg.toBuffer(), wallet.toBuffer()], program);
 
@@ -79,6 +79,17 @@ export const askClose = (p: Pool, a: { seat: PublicKey; signer: PublicKey; qty: 
 /** `price`: a Pyth price account with the first update of the right second, or the market's PushFeed feed */
 export const settleClose = (p: Pool, a: { seat: PublicKey; portfolio: PublicKey; relayCfg: PublicKey; price: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([16]), keys: [...fillKeys(p, a.seat, a.portfolio), r(a.relayCfg), r(a.price)] });
 export const dropClose = (p: Pool, a: { seat: PublicKey; signer: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([17]), keys: [w(a.seat), r(p.cfg), r(a.signer, true)] });
+/** Anybody, when `lossBook(..).closeWinners`: the seat's position is against the pool's, so it is closed at the next price, as after `askClose` at any price. Then `settleClose`. */
+export const closeWinner = (p: Pool, a: { seat: PublicKey; portfolio: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([21]), keys: [w(p.cfg), r(p.market), r(p.lpPortfolio), w(a.seat), r(a.portfolio)] });
+/**
+ * What the pool of a user's market lost lately (docs/pool-orders.md, "Whoever can move the price"), as the next fill will count it. `cfg`: the pool's account; `equity`: the
+ * pool's settled money (capital + locked margin); `position`: its contracts, long above 0. `room`: how much, in collateral atoms, a side of the market may be worth now.
+ */
+export function lossBook(cfg: Uint8Array, x: { mark: bigint; slot: bigint; equity: bigint; position: bigint }): { loss: bigint; room: bigint; closeWinners: boolean } {
+  const q = (o: number) => Buffer.from(cfg).readBigUInt64LE(o), P = 1_000_000n, max0 = (v: bigint) => (v > 0n ? v : 0n), dt = max0(x.slot - q(408));
+  const gone = x.position * (q(400) - x.mark), fade = ((x.equity / 10n) * (dt < 216_000n ? dt : 216_000n)) / 216_000n, was = max0(q(392) - fade);
+  const loss = gone > 0n ? was + (gone + P - 1n) / P : max0(was - -gone / P); return { loss, room: 2n * max0(x.equity / 10n - loss), closeWinners: loss > x.equity / 5n };
+}
 /** A seat takes over (a part of) a position whose margin is too small. Before it: Core Refresh of both portfolios. */
 export const seatTakeover = (p: Pool, a: { seat: PublicKey; portfolio: PublicKey; signer: PublicKey; loser: PublicKey; qty: bigint }) => new TransactionInstruction({ programId: p.program, data: head(18, words(a.qty)),
   keys: [w(p.cfg), r(p.percolator), r(p.dex), w(p.market), w(a.loser), w(deriveTakerRec(p.program, p.cfg, a.loser)[0]), w(a.portfolio), w(a.seat), w(deriveTakerRec(p.program, p.cfg, a.portfolio)[0]), r(a.signer, true)] });

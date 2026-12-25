@@ -164,6 +164,10 @@ namespace CfgOff
   def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
   def lastTarget    : UInt64 := 456  -- the last target of the ceiling, for display; between FeedCheck and the next Trade or Crank: the ticket
   def padBps        : UInt64 := 464  -- the stress band of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+  -- The loss book of a user market's pool (`bookLoss`). It stands in the words of the LevGuard report: such a pool has no report key.
+  def bookLossAt    : UInt64 := 392  -- what the pool lost lately, collateral atoms
+  def bookMark      : UInt64 := 400  -- the mark at the last look
+  def bookSlot      : UInt64 := 408  -- the slot of the last look
 end CfgOff
 
 /-! ### `TakerRec` (80 B) = PDA["plrt", rcfg, takerPfl, bump] owned by this program -/
@@ -1009,6 +1013,67 @@ def settledDebt (eq loss posPnl : UInt64) : UInt64 :=
   let pp ← loadU64 lp LegOff.posPnl
   return settledEq eq loss pp
 
+/-- Core's largest move of a user's market a step, bps: only markets of users have it. -/
+def USER_MOVE_BPS : UInt64 := 90
+
+/-! ### The loss book of a user market's pool (docs/pool-orders.md, "Whoever can move the price")
+    The price of a thin token can be moved by whoever pays for it, and no rule about prices sees the difference to a real move. So the
+    pool of a user's market counts what it loses. The loss of a pool between two looks is its position times the move of the mark: only a
+    fill changes the position, and every fill looks first. Deposits and withdrawals do not enter, so nobody can hide a loss with money.
+    A gain pays back a loss and never counts ahead. The book forgets a tenth of the pool a day.
+    A side of the market may be worth `(a tenth of the pool - the loss) * 2`: a fifth of the pool with an empty book, nothing after a
+    loss of a tenth. So moves of up to 50 % take no more than a tenth of the pool and what the book forgets meanwhile
+    (`PoolOrdersVerify.pushes_take_a_tenth`). What a larger move can still take is cut by `lostTooMuch`: then anybody may
+    have the winners closed. -/
+def BOOK_DAY   : UInt64 := 216000 -- slots
+def LOSS_PARTS : UInt64 := 10     -- a tenth of the pool a day
+def LOSS_STOP  : UInt64 := 5      -- from a fifth of what is left on, the winners are closed
+def LOSS_LEVER : UInt64 := 2      -- 1 / the largest move (50 %) that the tenth is meant for
+
+/-- What the book forgets in `dt` slots. -/
+def fadeOf (eq dt : UInt64) : SolanaM UInt64 := mulDiv64 (eq / LOSS_PARTS) (if dt < BOOK_DAY then dt else BOOK_DAY) BOOK_DAY
+
+/-- The loss after a move by which the pool lost (`lost`) or gained `v`. -/
+def bookNext (loss fade v : UInt64) (lost : Bool) : UInt64 :=
+  let l := if loss < fade then 0 else loss - fade
+  if lost then satAdd l v else if l < v then 0 else l - v
+
+/-- What the money at risk is, for the size of a side: all of the pool, or for a pool with a book twice what is left of its tenth. -/
+def bookRoom (eq loss : UInt64) : UInt64 :=
+  let most := eq / LOSS_PARTS
+  if most < loss then 0 else (most - loss) * LOSS_LEVER
+
+/-- 1 for a pool with a loss book: a pool of priced orders on a market of a user. -/
+@[noinline] def hasBook (cData mData : Ptr) : SolanaM UInt64 := do
+  if (← loadU8 cData CfgOff.version) != CFG_ORDERS then return 0
+  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0
+  return 1
+
+/-- What `m` contracts are worth over a move from `was` to `mark`; rounded against the pool's room. -/
+@[noinline] def moveWorth (m was mark : UInt64) (lost : Bool) : SolanaM UInt64 := do
+  let d := if was < mark then mark - was else was - mark
+  if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE
+
+/-- Look before a fill: the pool holds `m` contracts since the last look. -/
+@[noinline] def bookLoss (cData mData : Ptr) (eq m : UInt64) (long : Bool) (now : UInt64) : SolanaM Unit := do
+  if (← hasBook cData mData) == 0 then return ()
+  let mark ← loadU64 mData MktOff.markPrice
+  let was ← loadU64 cData CfgOff.bookMark
+  let last ← loadU64 cData CfgOff.bookSlot
+  storeU64 cData CfgOff.bookMark mark
+  storeU64 cData CfgOff.bookSlot now
+  let lost := long == (mark < was)
+  let v ← moveWorth m was mark lost
+  let fade ← fadeOf eq (now - last)
+  storeU64 cData CfgOff.bookLossAt (bookNext (← loadU64 cData CfgOff.bookLossAt) fade v lost)
+
+/-- How many contracts a side of the market may hold: `λ` times the pool, or for a pool with a book no more than once its room, whatever `λ` the
+    creator sets. -/
+@[noinline] def sideMost (cData mData : Ptr) (eq mark : UInt64) : SolanaM UInt64 := do
+  let lam ← loadU64 cData CfgOff.lambdaBps
+  if (← hasBook cData mData) == 0 then nCap eq lam mark
+  else nCap (bookRoom eq (← loadU64 cData CfgOff.bookLossAt)) (if lam < BPS_DEN then lam else BPS_DEN) mark
+
 /-! ### CPIs -/
 
 /-- Core Op 5 `InitPortfolio` `[dex, pfl(W,S), owner = rcPda (S)]`. The new account signed the outer transaction, `rcPda` signs here. -/
@@ -1181,8 +1246,6 @@ def dialsOk (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UIn
   t0 >= 1 && t0 < t1 && t1 < t2 &&
   launch <= l1 && l1 <= l2 && l2 <= l3 && l3 <= lTier)
 
-/-- `maxMoveBps` of a market of a user (what it stands for: "The open gate" below). -/
-def USER_MOVE_BPS : UInt64 := 90
 /-- The smallest spread of a pool in such a market. Its price comes later and jumps more than that of a coin on a big exchange. -/
 def USER_MIN_SPREAD_BPS : UInt64 := 100
 @[noinline] def userSpread (mv spread : UInt64) : SolanaM Unit := do
@@ -1298,6 +1361,11 @@ theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e
 
 /-! ### Handlers -/
 
+/-- The report key; the pool of a user's market gets none, whatever was asked for: its loss book stands in the report's words. -/
+@[noinline] def initReportKey (mData cData key : Ptr) : SolanaM Unit := do
+  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then return ()
+  pubkeyCopy (cData + CfgOff.riskKey) key
+
 /-- Op 0 `InitRisk`. Data (232 bytes):
     `[0, bump, venueMode, attMaxTier, 0 u32, lambda@8, kink@16, utilMax@24, spread@32, lLaunch@40, thr0@48, thr1@56, thr2@64, lev1@72,
       lev2@80, lev3@88, epochSlots@96, minAgeSlots@104, reportTtl@112, nFloorAtoms@120, riskAuth@128(32), lpAuth@160(32),
@@ -1390,7 +1458,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (cData + CfgOff.lpPfl)    (AccountView.keyPtr lpPfl)
   pubkeyCopy (cData + CfgOff.riskAuth) (ix.ptr + 128)
   pubkeyCopy (cData + CfgOff.lpAuth)   (ix.ptr + 160)
-  pubkeyCopy (cData + CfgOff.riskKey)  (ix.ptr + 192)
+  initReportKey mData cData (ix.ptr + 192)
   storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
   storeU64 cData CfgOff.lambdaBps lam
   storeU64 cData CfgOff.kinkBps kink
@@ -1720,7 +1788,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let mid ← loadU64 sim Sim.mid
   let mark ← loadU64 mData MktOff.markPrice
   let c ← freshEquity mData lpData mid
-  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
+  let n0 ← sideMost cData mData c mark
   storeU64 sim Sim.c c
   storeU64 sim Sim.n0 n0
   storeU64 sim Sim.mark mark
@@ -1870,7 +1938,7 @@ def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
   if opening == 0 then return 0
   let mark ← loadU64 mData MktOff.markPrice
   let c ← freshEquity mData lpData mid
-  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
+  let n0 ← sideMost cData mData c mark
   let nPool ← nEff cData n0 mark now
   let nPre := if most < nPool then most else nPool
   let usersPre ← usersSide mData buys lbL lbM

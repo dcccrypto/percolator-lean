@@ -1,6 +1,6 @@
 /-
   Companions.PoolOrders
-    Orders against a pool, filled at a price that did not exist when they were sent. Part of the RiskController program: this file adds ops 10 to 20 to
+    Orders against a pool, filled at a price that did not exist when they were sent. Part of the RiskController program: this file adds ops 10 to 21 to
     its dispatcher and holds the program's entry point. Why and how: docs/pool-orders.md.
 
     A trader has a SEAT in a pool: PDA ["seat", rcfg, wallet], the Core owner of one portfolio that is used in this pool's market only. Only the ops below
@@ -15,7 +15,7 @@
     at the worse of that and the mark; or `DropClose` after `ASK_LIFE` s, free of charge. In between the seat can do nothing else.
 
     Ops (first byte): 10 PrepareSeat, 11 OpenSeat, 12 SetKey, 13 SeatWithdraw, 14 FastFill, 15 AskClose, 16 SettleClose, 17 DropClose, 18 SeatTakeover,
-    19 CloseSeat, 20 Cancel (resting orders).
+    19 CloseSeat, 20 Cancel (resting orders), 21 CloseWinner (a pool that loses too much).
     Accounts and data at each handler.
 -/
 import Companions.RiskController
@@ -51,6 +51,7 @@ namespace OErr
   def notYet     : UInt64 := 1052 -- SettleClose: not the first price after the delay, or too late; DropClose: too early
   def notOrders  : UInt64 := 1053 -- a pool that is older than this program: it trades by op 1
   def notHit     : UInt64 := 1054 -- an order with a trigger: not all signed prices have reached it
+  def calm       : UInt64 := 1055 -- CloseWinner: the pool has not lost that much, or this position does not win from it
 end OErr
 
 /-! ### Seat, 320 bytes -/
@@ -104,6 +105,8 @@ def ASK_LIFE  : UInt64 := 10
     before it) and is at most `PUSH_AGE` slots old: each pusher posts every 10.5 s, so right after a post the oldest one of three is about 7 s old. -/
 def PUSH_DELAY : UInt64 := 15
 def PUSH_AGE   : UInt64 := 60
+/-- and this is the last slot after the wish in which it can be filled. A pusher that fell silent may hold the time of the feed back for a while. -/
+def PUSH_LIFE  : UInt64 := 150
 /-- An opening needs the mark this close to both prices (bps). It protects the trader from paying for a mark that lags; the pool does not need it, the trader
     pays the worse of the two anyway. 30 as for fills at the mark would close quiet tokens: after a trade their sources differ by the DEX's own fee. -/
 def ORDER_GAP  : UInt64 := 100
@@ -401,12 +404,18 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen pfl) == PflOff.size) Err.invalidAccountData
   checkRec rec (AccountView.keyPtr rcfg) (AccountView.keyPtr pfl) progId
 
+/-- The pool's loss up to now, before the fill changes its position. -/
+@[noinline] def lookFirst (cData mData lpData sim : Ptr) (now : UInt64) : SolanaM Unit := do
+  let eq ← freshEquity mData lpData (← loadU64 sim Sim.mid)
+  bookLoss cData mData eq (← loadU64 sim Sim.lbM) ((← loadU8 sim Sim.lbL) == 1) now
+
 /-- Before the fill: the positions, the record and the quantity. Returns 1 for a covered exit. -/
 @[noinline] def fillPre (cData mData lpData tData rData sim : Ptr) (qty flags now : UInt64) : SolanaM UInt64 := do
   noteBadDebt cData mData now
   storeU64 sim Sim.mid (← loadU64 cData CfgOff.marketId)
   storeU64 sim Sim.now now
   tradePreLegs mData tData lpData sim
+  lookFirst cData mData lpData sim now
   tradePreW cData mData sim
   storeU8  sim Sim.rL (← loadU8 rData RecOff.isLong)
   storeU64 sim Sim.rM (← loadU64 rData RecOff.mag)
@@ -661,6 +670,15 @@ def handleCancel (input : Ptr) : SolanaM Unit := do
 
 /-! ### Fallback: a close without our servers -/
 
+@[noinline] def startAsk (s : Ptr) (qty worst now ts : UInt64) : SolanaM Unit := do
+  storeU64 s SeatOff.askQty qty
+  storeU64 s SeatOff.askWorst worst
+  storeU64 s SeatOff.askSlot now
+  storeU64 s SeatOff.askTime ts
+  storeU8 s SeatOff.state 1
+  nextSeq s
+  log64 EVT_ASK 1 0 qty ts
+
 /-- Op 15 `AskClose` `[seat(W), rcfg, wallet or trading key(S)]`, data `[15, 0 x7, qty @8, worst price @16 (0 = any)]`. Orders on their way end. -/
 def handleAskClose (input : Ptr) : SolanaM Unit := do
   let (n, seat, ix, progId) ← parseIxOnly input
@@ -677,13 +695,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   requireState s 0
   let qty ← loadU64 ix.ptr 8
   SolanaM.require (qty != 0) RErr.badParams
-  storeU64 s SeatOff.askQty qty
-  storeU64 s SeatOff.askWorst (← loadU64 ix.ptr 16)
-  storeU64 s SeatOff.askSlot now
-  storeU64 s SeatOff.askTime ts
-  storeU8 s SeatOff.state 1
-  nextSeq s
-  log64 EVT_ASK 1 0 qty ts
+  startAsk s qty (← loadU64 ix.ptr 16) now ts
 
 /-- A price that is surer than `most` counts as it is, another one at both of its ends. -/
 @[noinline] def storeAround (p c most : UInt64) (out : Ptr) : SolanaM Unit := do
@@ -728,6 +740,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   SolanaM.require (asked + PUSH_DELAY <= pub) OErr.notYet
   SolanaM.require (pub <= now) OErr.notYet
   SolanaM.require (now - pub <= PUSH_AGE) OErr.notYet
+  SolanaM.require (now <= asked + PUSH_LIFE) OErr.notYet
   storeU64 out 0 raw
   storeU64 out 8 raw
 
@@ -834,6 +847,61 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
   requireState s 1
   SolanaM.require (ts > (← loadU64 s SeatOff.askTime) + ASK_LIFE) OErr.notYet
   endAsk s 4 0 0
+
+/-! ### A pool that loses too much closes the winners -/
+
+/-- A pool that lost more than a fifth of what it still has. -/
+@[noinline] def lostTooMuch (cData mData lpData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+  if (← hasBook cData mData) == 0 then return 0
+  let eq ← freshEquity mData lpData mid
+  if (← loadU64 cData CfgOff.bookLossAt) <= eq / LOSS_STOP then return 0
+  return 1
+
+/-- 1 if this position is against the pool's: closing it makes the pool's smaller. -/
+@[noinline] def againstPool (tData lpData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+  if (← legRawMag tData mid) == 0 then return 0
+  if (← legRawMag lpData mid) == 0 then return 0
+  let t ← legLong tData mid
+  let l ← legLong lpData mid
+  if t == l then return 0
+  return 1
+
+/-- A wish that is open and can still be filled stays. -/
+@[noinline] def noLiveAsk (s : Ptr) (now : UInt64) : SolanaM Unit := do
+  if (← loadU8 s SeatOff.state) == 0 then return ()
+  SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy
+
+/-- Op 21 `CloseWinner` `[rcfg(W), mkt, lp, seat(W), pfl]` (anybody), data `[21]`: the pool of a user's market lost more than a fifth of what it has left
+    (`bookLoss`), and this seat's position is against the pool's. It is closed as if its owner had asked for it at any price: SettleClose fills it at
+    the next price that our pushers agree on or at the mark, whichever is worse for the position, without a fee. The gain up to there is the owner's. -/
+def handleCloseWinner (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 5) Err.invalidInstructionData
+  let mkt  ← AccountView.nextCursor rcfg
+  let lp   ← AccountView.nextCursor mkt
+  let seat ← AccountView.nextCursor lp
+  let pfl  ← AccountView.nextCursor seat
+  nonDup rcfg; nonDup mkt; nonDup lp; nonDup seat; nonDup pfl
+  checkCfg rcfg progId
+  let cData := AccountView.dataPtr rcfg
+  checkOrders cData
+  checkBoundMkt mkt cData
+  checkLp lp cData
+  checkSeat seat rcfg progId
+  let s := AccountView.dataPtr seat
+  requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat
+  requireKeyEq (AccountView.ownerPtr pfl) (cData + CfgOff.percProg) RErr.progMismatch
+  SolanaM.require ((← AccountView.dataLen pfl) == PflOff.size) Err.invalidAccountData
+  let mData := AccountView.dataPtr mkt
+  let lpData := AccountView.dataPtr lp
+  let mid ← loadU64 cData CfgOff.marketId
+  let (now, ts) ← FeedRelay.getClock
+  let eq ← freshEquity mData lpData mid
+  bookLoss cData mData eq (← legPosMag lpData mData mid) (← legLong lpData mid) now
+  SolanaM.require ((← lostTooMuch cData mData lpData mid) == 1) OErr.calm
+  SolanaM.require ((← againstPool (AccountView.dataPtr pfl) lpData mid) == 1) OErr.calm
+  noLiveAsk s now
+  startAsk s 0x7FFFFFFFFFFFFFFF 0 now ts -- all of it
 
 /-! ### Taking over a position whose margin is too small, and leaving -/
 
@@ -1002,6 +1070,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 18 then handleSeatTakeover input
   else if op == 19 then handleCloseSeat input
   else if op == 20 then handleCancel input
+  else if op == 21 then handleCloseWinner input
   else RiskController.dispatch input
 
 /-- The entry point of the RiskController program. -/

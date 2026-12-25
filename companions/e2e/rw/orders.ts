@@ -137,7 +137,7 @@ section("ask", () => {
 // ---- the same on a feed of our pushers ----
 section("askpush", () => {
   const { W, p } = start({ user: true }), s = W.sit(p, 5_000n * U); ok("PSH.long", W.fast(s, { buys: true, qty: 5n * U }, { px: 100n * U })); W.settle(); ok("PSH.asks", W.ask(s)); W.wait(10); W.all(p.src.key, 100n * U); no("PSH.post-too-early", W.settleAsk(s), E.notYet); W.wait(5); for (const i of [0, 1]) { W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 100n * U : null))); W.wait(29); } no("PSH.one-old-post-is-too-old", W.settleAsk(s), E.notYet); // the third one is from before
-  W.all(p.src.key, 98n * U); W.wait(61); no("PSH.post-too-old", W.settleAsk(s), E.notYet);
+  W.all(p.src.key, 98n * U); W.wait(61); no("PSH.post-too-old", W.settleAsk(s), E.notYet); W.wait(90); W.all(p.src.key, 98n * U); no("PSH.wish-too-old", W.settleAsk(s), E.notYet); ok("PSH.dropped", W.drop(s)); ok("PSH.asks-again", W.ask(s));
   for (const i of [0, 1, 2]) { W.wait(28); W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 98n * U : null))); } // the pushers' real rhythm: one post every 3.5 s, so the oldest of three is 7 s old
   const m0 = W.money(s.pfl); ok("PSH.filled", W.settleAsk(s)); W.settle(); const lost = m0 - W.money(s.pfl); check("PSH.at-the-post", W.size(p, s) === 0n && lost >= D(10) && lost < D(10.6), `lost ${f(lost)}`);
 });
@@ -160,7 +160,7 @@ section("keys", () => {
 });
 // ---- a position without enough margin goes to another seat ----
 section("takeover", () => { for (const user of [false, true]) {
-  const { W, p } = start({ user, terms: user ? {} : { maxMoveBps: 40n }, dials: user ? { lLaunch: 300n } : {} }), t = `TAKE.${user ? "user" : "pyth"}`, s = W.sit(p, 1_050n * U), l = W.sit(p, 20_000n * U), x = W.sit(p, 1_000n * U), qty = 30n * U, sum = () => W.recOf(p, s.pfl) + W.recOf(p, l.pfl);
+  const { W, p } = start({ user, money: 100_000n * U, terms: user ? {} : { maxMoveBps: 40n }, dials: user ? { lLaunch: 300n } : {} }), t = `TAKE.${user ? "user" : "pyth"}`, s = W.sit(p, 1_050n * U), l = W.sit(p, 20_000n * U), x = W.sit(p, 1_000n * U), qty = 30n * U, sum = () => W.recOf(p, s.pfl) + W.recOf(p, l.pfl);
   ok(`${t}.long`, W.fast(s, { buys: true, qty }, { px: 100n * U })); no(`${t}.healthy-is-safe`, W.takeOver(l, s.pfl, qty), null); walk(W, p, user ? D(72) : D(65.4)); no(`${t}.stranger-signs`, W.takeOver(l, s.pfl, qty, x.key), E.notTrader);
   const g = W.takeOver(l, s.pfl, qty); ok(`${t}.taken`, g); console.log(`${t}: takeover ${g.bytes} B, ${g.cu} CU`); const got = W.size(p, l); check(`${t}.contracts`, got > 0n && got + W.size(p, s) === qty, f(got)); check(`${t}.the-record-comes-with-them`, W.recOf(p, l.pfl) === got && sum() === qty, `records ${f(W.recOf(p, s.pfl))} + ${f(W.recOf(p, l.pfl))}`);
   // and so he gets out at the mark, without spread
@@ -232,6 +232,48 @@ section("cap", () => {
   const { W, p } = start({ user: true }), s = W.sit(p, 50_000n * U), cap = 2_000n * U; ok("CAP.inside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap })); no("CAP.outside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap }), E.full); W.settle(); const m = W.money(s.pfl); ok("CAP.near", W.fast(s, { buys: true, qty: 8n * U }, { px: 100n * U, cap })); W.settle(); const paid = m - W.money(s.pfl);
   const w = start({ user: true }), t = w.W.sit(w.p, 50_000n * U); ok("CAP.wide-1", w.W.fast(t, { buys: true, qty: 10n * U }, { px: 100n * U })); w.W.settle(); const m2 = w.W.money(t.pfl); ok("CAP.wide-2", w.W.fast(t, { buys: true, qty: 8n * U }, { px: 100n * U })); w.W.settle(); const wide = m2 - w.W.money(t.pfl); check("CAP.dearer-near-the-limit", paid > wide, `${f(paid)} near the limit, ${f(wide)} far from it`);
   ok("CAP.a-close-needs-no-room", W.fast(s, { buys: false, qty: MAX, ro: true }, { px: 100n * U, cap: 0n }));
+});
+// ---- somebody moves the token's own price: what the pool of a user's market can lose ----
+section("push", () => {
+  const pc = (a: bigint, b: bigint) => (Number(a) / Number(b)) * 100;
+  /** buy as much as the pool takes, a little less if it is too much */
+  const most = (W: OrderWorld, p: GPool, s: Seat, buys: boolean, px: bigint) => { let q = (W.book(p).room * U * 98n) / 100n / px, r = W.fast(s, { buys, qty: q }, { px }); for (let i = 0; i < 25 && !r.ok && q > U / 100n; i++) { q = (q * 9n) / 10n; r = W.fast(s, { buys, qty: q }, { px }); } return r; };
+  { // the size of a side: a fifth of the pool
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), room = W.book(p).room; check("PUSH.a-fifth-of-the-pool", room >= 9_990n * U && room <= 10_001n * U, f(room));
+    const e = W.fast(s, { buys: true, qty: 101n * U }, { px: 100n * U }); no("PUSH.not-more", e, 1024);
+    ok("PUSH.up-to-it", W.fast(s, { buys: true, qty: 98n * U }, { px: 100n * U })); no("PUSH.other-user-neither", W.fast(W.sit(p, 50_000n * U), { buys: true, qty: 3n * U }, { px: 100n * U }), null); ok("PUSH.other-side-has-its-own", W.fast(W.sit(p, 50_000n * U), { buys: false, qty: 90n * U }, { px: 100n * U }));
+    { const w = start({ user: true, money: 50_000n * U, dials: { lambdaBps: 40_000n } }); no("PUSH.whatever-the-creator-sets", w.W.fast(w.W.sit(w.p, 100_000n * U), { buys: true, qty: 101n * U }, { px: 100n * U }), 1024); }
+    check("PUSH.no-report-key", rc.parseRiskCfg(W.data(p.rcfg)).riskKey.equals(PublicKey.default));
+  }
+  for (const move of [10n, 25n, 50n]) for (const gap of [0, 9_000]) { // the council's rk-push.ts: up and down again, twelve times, two wallets; at once or with an hour between
+    const { W, p } = start({ user: true, money: 50_000n * U }), a = W.sit(p, 100_000n * U), b = W.sit(p, 100_000n * U), hi = U * (100n + move), l0 = W.money(p.lp), t0 = W.slot, id = `PUSH.${move}.${gap ? "hours" : "at-once"}`; let fills = 0, shut = true, low = l0;
+    for (let c = 0; c < 12; c++) {
+      if (most(W, p, a, true, 100n * U).ok) fills++; walk(W, p, hi); if (W.size(p, a)) shut = W.exit(a, hi).ok && shut;
+      if (most(W, p, b, false, hi).ok) fills++; walk(W, p, 100n * U); if (W.size(p, b)) shut = W.exit(b, 100n * U).ok && shut; const m = W.money(p.lp); if (m < low) low = m; if (gap) { W.wait(gap); walk(W, p, 100n * U); }
+    }
+    const days = Number(W.slot - t0) / 216_000, lost = 100 - pc(low, l0); check(`${id}.the-pool-keeps-its-money`, lost <= 10 + 10 * days, `lost ${lost.toFixed(2)} % at most in ${(days * 24).toFixed(1)} h, ${fills} fills`); check(`${id}.closes-always`, shut); check(`${id}.money`, W.conserved());
+  }
+  { // money paid into the pool does not hide a loss
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U); most(W, p, s, true, 100n * U); walk(W, p, 140n * U); ok("PUSH.gain-taken", W.exit(s, 140n * U)); W.settle(); const b0 = W.book(p); check("PUSH.loss-is-booked", b0.loss > 3_700n * U && b0.loss < 4_100n * U, f(b0.loss)); check("PUSH.room-falls", b0.room < 2_000n * U, f(b0.room));
+    W.must(W.payIx(6, p.lp, W.pushers[0].publicKey, W.token(W.pushers[0].publicKey, 4_000n * U), 4_000n * U), [W.pushers[0]]); const b1 = W.book(p); check("PUSH.a-payment-hides-nothing", b1.loss >= b0.loss - U && b1.room - b0.room <= 801n * U, `${f(b0.room)} -> ${f(b1.room)}`);
+    no("PUSH.full", W.fast(s, { buys: true, qty: 25n * U }, { px: 140n * U }), null); W.wait(216_000); W.step(p, 140n * U); check("PUSH.a-day-later", W.book(p).loss === 0n); ok("PUSH.opens-again", W.fast(s, { buys: true, qty: 25n * U }, { px: 140n * U }));
+  }
+  { // a pump of many times: the winners are closed at the market's price
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), x = W.sit(p, 100_000n * U), l0 = W.money(p.lp); most(W, p, s, true, 100n * U); ok("PUMP.a-small-short", W.fast(x, { buys: false, qty: 10n * U }, { px: 100n * U }));
+    walk(W, p, 180n * U); no("PUMP.not-yet", W.closeWinner(s), E.calm); let px = 180n * U, n = 0; while (!W.book(p).closeWinners && n++ < 60) { px += 5n * U; walk(W, p, px); } check("PUMP.a-fifth-is-lost", W.book(p).loss * 5n >= W.money(p.lp) && px > 180n * U && px <= 200n * U, `at ${f(px)}`);
+    no("PUMP.not-the-loser", W.closeWinner(x), E.calm); const early = W.signed(s, { buys: true, qty: U }); ok("PUMP.anybody-asks", W.closeWinner(s)); no("PUMP.not-twice", W.closeWinner(s), E.busy); void early;
+    const m0 = W.money(s.pfl); for (let i = 0; i < 9; i++) W.step(p, px); const c = W.settleAsk(s); ok("PUMP.closed", c); check("PUMP.flat", W.size(p, s) === 0n); W.settle(); check("PUMP.keeps-the-gain", W.money(s.pfl) >= m0 && W.money(s.pfl) - 100_000n * U > 8_000n * U, `won ${f(W.money(s.pfl) - 100_000n * U)}`);
+    const low = 100 - pc(W.money(p.lp), l0); check("PUMP.the-pool-lives", low < 19, `lost ${low.toFixed(1)} %`); no("PUMP.shut-for-openings", W.fast(s, { buys: true, qty: U }, { px }), null); walk(W, p, px * 3n); W.settle(); check("PUMP.the-rest-costs-nothing", W.money(p.lp) >= l0 - (l0 * 19n) / 100n, f(W.money(p.lp))); check("PUMP.money", W.conserved());
+  }
+  { // nobody settles in time: it can be asked for again, and the owner can always trade when no wish is open
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U); most(W, p, s, true, 100n * U); walk(W, p, 400n * U); ok("LATE.asked", W.closeWinner(s)); W.wait(140); for (let i = 0; i < 6; i++) W.step(p, 400n * U); no("LATE.too-late", W.settleAsk(s), E.notYet); ok("LATE.again", W.closeWinner(s)); for (let i = 0; i < 9; i++) W.step(p, 400n * U); ok("LATE.closed", W.settleAsk(s));
+  }
+  { // a rug: the price goes to a hundredth, the pool holds the other side of a full short
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), l0 = W.money(p.lp); most(W, p, s, false, 100n * U); walk(W, p, U); ok("RUG.out", W.exit(s, U)); W.settle(); const lost = 100 - pc(W.money(p.lp), l0); check("RUG.a-fifth-at-most", lost < 20, `lost ${lost.toFixed(1)} %`); check("RUG.money", W.conserved());
+  }
+  { // a pool on a public feed has no book: nobody moves the price of a large coin for its sake
+    const { W, p } = start({ money: 50_000n * U }), s = W.sit(p, 100_000n * U); ok("PUSH.pyth-no-book", W.fast(s, { buys: true, qty: 200n * U }, { px: 100n * U })); walk(W, p, 104n * U); no("PUSH.pyth-nobody-is-closed", W.closeWinner(s), E.calm); check("PUSH.pyth-report-key", !rc.parseRiskCfg(W.data(p.rcfg)).riskKey.equals(PublicKey.default));
+  }
 });
 // ---- outside of the band, below margin ----
 section("margin", () => {

@@ -492,4 +492,82 @@ theorem thirdQuote_ok {sd d : Ptr} {b : AccountView} {k ib now : UInt64} {out : 
     subst q
     exact ⟨by simpa using a1, c, _, _, _, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true a2), sg, widen_ok h4 hout r hle⟩
 
+/-! ### Whoever can move the price: what a pool of a user's market can lose -/
+
+/-- The book never counts less than the loss before, without what it forgot, plus what the pool lost since. -/
+theorem bookNext_loses (loss fade v : UInt64) :
+    (bookNext loss fade v true).toNat = min (loss.toNat - fade.toNat + v.toNat) (2 ^ 64 - 1) := by
+  have hl := loss.toNat_lt; have hf := fade.toNat_lt; have hv := v.toNat_lt
+  unfold bookNext satAdd
+  have hm : (0xFFFFFFFFFFFFFFFF : UInt64).toNat = 2 ^ 64 - 1 := by decide
+  by_cases h : loss < fade
+  · have h' := UInt64.lt_iff_toNat_lt.mp h
+    simp only [h, ↓reduceIte]
+    split <;> rename_i c <;> simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.toNat_sub, UInt64.toNat_add, UInt64.toNat_zero, hm] at * <;> omega
+  · have h' : fade.toNat ≤ loss.toNat := Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x)
+    have hs : (loss - fade).toNat = loss.toNat - fade.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h')
+    simp only [h, ↓reduceIte]
+    split <;> rename_i c <;> simp only [UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.toNat_sub, UInt64.toNat_add, hs, hm] at * <;> omega
+
+/-- The room in numbers: twice what is left of the tenth. -/
+theorem bookRoom_eq (eq loss : UInt64) : (bookRoom eq loss).toNat = 2 * (eq.toNat / 10 - loss.toNat) := by
+  have he := eq.toNat_lt
+  have hq : (eq / LOSS_PARTS).toNat = eq.toNat / 10 := by simp [LOSS_PARTS, UInt64.toNat_div]
+  unfold bookRoom
+  simp only
+  split <;> rename_i c
+  · have := UInt64.lt_iff_toNat_lt.mp c; simp only [UInt64.toNat_zero]; omega
+  · have c' : loss.toNat ≤ eq.toNat / 10 := by rw [← hq]; exact Nat.le_of_not_lt fun x => c (UInt64.lt_iff_toNat_lt.mpr x)
+    have hs : (eq / LOSS_PARTS - loss).toNat = eq.toNat / 10 - loss.toNat := by rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hq]
+    have h2 : (LOSS_LEVER : UInt64).toNat = 2 := rfl
+    rw [UInt64.toNat_mul, hs, h2, Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- One round: a side is worth no more than the room, and the price moves by at most a half of what it was. Then the book stays within the tenth. -/
+theorem one_push {eq loss fade w v : UInt64} (hroom : w.toNat ≤ (bookRoom eq (bookNext loss fade 0 true)).toNat) (hmove : 2 * v.toNat ≤ w.toNat)
+    (hin : (bookNext loss fade 0 true).toNat ≤ eq.toNat / 10) :
+    (bookNext (bookNext loss fade 0 true) 0 v true).toNat ≤ eq.toNat / 10 := by
+  rw [bookRoom_eq] at hroom
+  rw [bookNext_loses (bookNext loss fade 0 true) 0 v]
+  simp only [UInt64.toNat_zero, Nat.sub_zero]
+  omega
+
+/-- A round of a push: what the book forgot since the last one, and what the pool lost in it. -/
+abbrev Round := Nat × Nat
+
+/-- The pool's money and its book after some rounds. Money comes in by nothing but the rounds (what is paid in raises the pool, not the book). -/
+def after : List Round → Nat × Nat → Nat × Nat
+  | [], x => x
+  | (fade, v) :: rs, (e, l) => after rs (e - v, l - fade + v)
+
+/-- Every round obeys the size rule: with the money and the book of its beginning, its loss is at most half of the room. -/
+def Sized : List Round → Nat × Nat → Prop
+  | [], _ => True
+  | (fade, v) :: rs, (e, l) => 2 * v ≤ 2 * (e / 10 - (l - fade)) ∧ Sized rs (e - v, l - fade + v)
+
+private theorem push_sum (rs : List Round) : ∀ (e l m : Nat), Sized rs (e, l) → e / 10 ≤ m → l ≤ m →
+    (rs.map Prod.snd).sum + l ≤ m + (rs.map Prod.fst).sum := by
+  induction rs with
+  | nil => intro e l m _ _ hl; simpa using hl
+  | cons r rs ih =>
+    obtain ⟨fade, v⟩ := r
+    intro e l m h he hl
+    obtain ⟨h1, h2⟩ := h
+    have h3 := ih (e - v) (l - fade + v) m h2 (by omega) (by omega)
+    simp only [List.map_cons, List.sum_cons]
+    omega
+
+/-- **However often somebody lifts and drops the price by up to 50 %, the pool loses at most a tenth of what it had and what its book forgets meanwhile**
+    (a tenth of the pool a day). No assumption about who trades, with how many wallets, or what the move costs him. -/
+theorem pushes_take_a_tenth (rs : List Round) (e : Nat) (h : Sized rs (e, 0)) :
+    (rs.map Prod.snd).sum ≤ e / 10 + (rs.map Prod.fst).sum := by
+  simpa using push_sum rs e 0 (e / 10) h (Nat.le_refl _) (Nat.zero_le _)
+
+/-- What the program computes is what the rounds above count: the room of a pool with `eq` and the book after forgetting. -/
+theorem round_is_the_program (eq loss fade v : UInt64) (h : 2 * v.toNat ≤ (bookRoom eq (bookNext loss fade 0 true)).toNat) :
+    2 * v.toNat ≤ 2 * (eq.toNat / 10 - (loss.toNat - fade.toNat)) := by
+  have hl := loss.toNat_lt
+  rw [bookRoom_eq, bookNext_loses] at h
+  simp only [UInt64.toNat_zero, Nat.add_zero] at h
+  omega
+
 end Companions.PoolOrders.Verify
