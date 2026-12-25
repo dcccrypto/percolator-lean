@@ -25,7 +25,7 @@ const same = (x: Signed, y: Signed) => ord.orderMessage(x.o).equals(ord.orderMes
 
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
-  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; dead?: No; signed?: boolean; told: { ok: (px: bigint) => void; no: (e: No) => void }[] }>();
+  private open = new Map<string, { s: Signed; arrived: number; px?: bigint; dead?: No; signed?: boolean; /** a signature of it has left this server, whatever became of it */ gave?: boolean; told: { ok: (px: bigint) => void; no: (e: No) => void }[] }>();
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint) {}
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
@@ -47,9 +47,12 @@ export class Answers {
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** this server signs it: from now on no other order may have its number here. Any two pairs of three servers share one, so two orders with one number
    *  are never both signed twice */
-  sign(id: string) { const e = this.open.get(id); if (e) e.signed = true; }
+  sign(id: string) { const e = this.open.get(id); if (e) e.signed = e.gave = true; }
   /** the chain took the signed fill and refused it: the same signatures can never come again, so the number is free */
   failed(id: string) { const e = this.open.get(id); if (e) { e.signed = false; e.dead ??= new No("failed", "the program refused the fill"); } }
+  /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
+   *  once. After a signature a no is not that: the other signer can keep the transaction and send it until the order's last slot */
+  never(s: Signed) { const e = this.open.get(idOf(s.o)); return !!e && same(e.s, s) && !!e.dead && !e.gave; }
   get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px } : undefined; }
   /** what is over can never land, so its number is free again */
   clean(slot: bigint) { for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 8n < slot) this.open.delete(id); } }

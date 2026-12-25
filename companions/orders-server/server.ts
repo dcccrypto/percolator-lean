@@ -91,7 +91,7 @@ async function lead(id: string) {
   const j = jobs.get(id)!, m = j.m!, s = j.s!;
   // the other two in turn, then again with more patience
   for (const wait of [SIGN_MS, 3 * SIGN_MS, 6 * SIGN_MS]) for (const [b, pb] of [...j.prices]) {
-    if (b === me || j.sent || !held(id)) continue; const pa = j.prices.get(me)!, no = check(s.o, parsed(m.pool.market, core.parseMarket).markPrice, [pa, pb], posOf(s.portfolio, m.pool.market)); if (no) { m.answers.refuse(s, no); j.over = true; say(id, { t: "no", code: no.code, why: no.message, by: me }); return; }
+    if (b === me || j.sent || !held(id)) continue; const pa = j.prices.get(me)!, no = check(s.o, parsed(m.pool.market, core.parseMarket).markPrice, [pa, pb], posOf(s.portfolio, m.pool.market)); if (no) { m.answers.refuse(s, no); j.over = true; say(id, { t: "no", code: no.code, why: no.message, never: m.answers.never(s), by: me }); return; }
     const f: Fill = { a: me, b, pa, pb, cap: m.cap, seen: slot > s.o.madeSlot ? slot : s.o.madeSlot, blockhash, refreshTrader: holds(s.portfolio), refreshPool: holds(m.pool.lpPortfolio) }, ask = `${id}/${me}/${b}`, tx = fillTx(m, keys, s, f); m.answers.sign(pubOf(id)); j.flags = `${f.refreshTrader},${f.refreshPool}`; tx.sign([key]);
     const sig = await new Promise<Uint8Array | null>((ok) => { const t = setTimeout(() => ok(null), wait); asks.set(ask, (x) => { clearTimeout(t); ok(x); }); tell(b, { t: "sign", ask, id, f: wire(f) }); }); asks.delete(ask); if (!sig || j.sent) continue;
     tx.addSignature(keys[b], sig); j.steps.signed = now(); const raw = Buffer.from(tx.serialize()).toString("base64"); j.sent = bs58.encode(tx.signatures[0]); bySig.set(j.sent, id);
@@ -138,7 +138,7 @@ async function order(x: any, back: (x: any) => void) {
       await seatReady(m, s); j.steps.checked = now(); const px = await Promise.race([got, new Promise<never>((_, no) => setTimeout(() => no(new No("price", "no live price")), Math.max(1, at + WAIT_MS - now())))]); j.steps.priced = now(); j.prices.set(me, px); tellAll({ t: "price", id: job, from: me, px: `${px}` });
     } catch (e: any) { const no = e instanceof No ? e : new No("busy", "try again"); if (no !== e) log("order:", e.message); m.answers.refuse(s, no); throw no; }
     let on = false; j.go = () => { if (on || j.prices.size < 2) return; on = true; first(job); }; j.go();
-  } catch (e: any) { back({ t: "no", id, code: e.code ?? "busy", why: e.message, by: me }); }
+  } catch (e: any) { back({ t: "no", id, code: e.code ?? "busy", why: e.message, never: !m || m.answers.never(s), by: me }); }
 }
 
 // ---- the door ----
