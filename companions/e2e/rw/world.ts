@@ -55,10 +55,13 @@ export class World {
     const dex = Keypair.generate(); this.dex = dex.publicKey; this.vault = core.deriveDexVault(this.core, this.dex)[0];
     this.must(core.createDexIxs(this.core, { dex: this.dex, payer: this.payer.publicKey, mint: this.mint, lamports: this.rent(core.DEX_SIZE) }), [dex]);
     this.conn = {
-      getAccountInfo: async (k: PublicKey) => { this.source(k); const a = this.svm.getAccount(k.toBase58() as any) as any; return a.exists ? { data: Buffer.from(a.data), owner: new PublicKey(a.programAddress), lamports: Number(a.lamports), executable: a.executable } : null; },
+      getMultipleAccountsInfo: async (ks: PublicKey[]) => Promise.all(ks.map((k) => (this.conn as any).getAccountInfo(k))),
+      getAccountInfo: async (k: PublicKey) => this.account(k),
       getSlot: async () => Number(this.now()),
     } as unknown as Reader;
   }
+  /** an account as an RPC node answers it, null = none */
+  account(k: PublicKey) { this.source(k); const a = this.svm.getAccount(k.toBase58() as any) as any; return a.exists ? { data: Buffer.from(a.data), owner: new PublicKey(a.programAddress), lamports: Number(a.lamports), executable: a.executable as boolean } : null; }
   addProgram(id: PublicKey, env: string) { this.svm.addProgram(id.toBase58() as any, elf(env)); }
   /** the loader's record of a program names `auth` as its upgrade authority */
   setUpgradeAuthority(id: PublicKey, auth: PublicKey) { const k = PublicKey.findProgramAddressSync([id.toBuffer()], LOADER)[0], d = this.data(k); d[12] = 1; auth.toBuffer().copy(d, 13); this.put(k, LOADER, d); }

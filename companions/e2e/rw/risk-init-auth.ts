@@ -31,7 +31,7 @@ await section("M", () => {
   { const s = split(), m = w.market({ rewardRecipient: s.pda }); w.put(s.rec, P2, recBytes({ market: m.key, creator: creatorW.publicKey, bump: s.bump === 255 ? 254 : s.bump + 1 })); no("M9.wrong-split-bump", m, creatorW, s.rec); }
   refused("M14.creator-key-unsigned-refused", attempt(R1.m, creatorW, R1.rec, true), "MissingRequiredSignature");
   lands("M10.creator-lands", attempt(R1.m, creatorW, R1.rec)); lands("M11.creator2-lands", attempt(R2.m, creator2, R2.rec)); no("M12.creator-second-cfg", R1.m, creatorW, R1.rec, "AlreadyInitialized");
-  const pins = (m: Mkt) => ({ rcProgram: w.rc, percolator: w.core, dex: w.dex, market: m.key }), cands = (m: Mkt) => made.filter((x) => x.m === m).map((x) => ({ key: x.cfg, owner: w.rc, data: w.data(x.cfg) })), msg = (f: () => unknown) => { try { f(); return ""; } catch (e: any) { return String(e.message); } };
+  const pins = (m: Mkt) => ({ rcProgram: w.rc, percolator: w.core, dex: w.dex, market: m.key, marketId: m.id }), cands = (m: Mkt) => made.filter((x) => x.m === m).map((x) => ({ key: x.cfg, owner: w.rc, data: w.data(x.cfg) })), msg = (f: () => unknown) => { try { f(); return ""; } catch (e: any) { return String(e.message); } };
   check("CL1.single-cfg-canonical", rc.pickCanonicalCfg(cands(R2.m), pins(R2.m)).key.equals(cands(R2.m)[0].key)); check("CL2.two-cfgs-ambiguous", /ambiguous/.test(msg(() => rc.pickCanonicalCfg([...cands(R1.m), ...cands(R1.m)], pins(R1.m))))); check("CL3.other-rc-program-not-canonical", /no RiskCfg/.test(msg(() => rc.pickCanonicalCfg(cands(R2.m), { ...pins(R2.m), rcProgram: P2 }))));
   books("AUTH", w);
 });
