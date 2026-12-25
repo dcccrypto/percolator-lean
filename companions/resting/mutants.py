@@ -34,8 +34,11 @@ M = [
  ("asked-seat-fires", "if (!v || !v.exists || v.asked) continue;", "if (!v || !v.exists) continue;"),
  ("fires-every-reading", "(this.last && this.last.at <= e.dropAt)", "false"),
  ("disarm-not-told", "this.disarmed.push(e.id); }\n    }\n    return armed;", "}\n    }\n    return armed;"),
- ("sent-not-journaled", 'try { this.cfg.journal.append({ k: "S"', 'try { if (false) this.cfg.journal.append({ k: "S"'),
- ("inflight-says-stopped", 'e.inflight && this.cfg.now() - (e.sentAt ?? 0) <= SENT_MS ? "inflight" : "stopped"', '"stopped"'),
+ ("sent-not-journaled", 'e.state = "sent"; e.inflight = true; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S"', 'e.state = "sent"; e.inflight = true; e.sentAt = this.cfg.now(); try { if (false) this.cfg.journal.append({ k: "S"'),
+ ("gave-does-nothing", 'if (e && this.live(e) && !e.inflight) { e.inflight = true;', 'if (false) { e.inflight = true;'),
+ ("second-cancel-is-late", 'e.why !== "cancelled" ? "late" : e.outUntil !== undefined && this.cfg.now() < e.outUntil ? "inflight" : "stopped"', '"late"'),
+ ("old-number-blocks-the-new-order", 'have = this.by.get(id); if (have && this.live(have)) return;', 'have = this.by.get(id); if (have) return;'),
+ ("inflight-says-stopped", 'e.state === "sent" || (e.inflight && this.cfg.now() - (e.sentAt ?? 0) <= SENT_MS) ? "inflight" : "stopped"', '"stopped"'),
  ("peer-armed-unheld", "if (e && this.live(e) && from !== this.cfg.me && from >= 0 && from < this.cfg.servers) e.armedBy.add(from);", "if (e) e.armedBy.add(from);"),
  ("old-readings-count", "if (this.last && r.at <= this.last.at) return [];", ""),
 ]
