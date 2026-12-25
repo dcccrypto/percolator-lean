@@ -70,13 +70,14 @@ Local chain, press to the notice of the fill. Added network delay: 40 ms each wa
 
 With 40 ms between the servers too (three places far apart), on a busy machine, a token without a feed: 637 ms and 869 ms on slots of 240 ms, 100 of 100. With one server down: 347 ms and 485 ms, 100 of 100.
 
-With real reads of the token's pools the price step takes longer than there. An order gets the state of the pools at the end of a slot that began after it arrived;
-on a free public node this took 671 ms (median), 981 ms (95 %) for 40 orders, 40 of 40. So on a token without a feed count on about 1.0 s and 1.5 s in all.
+With real reads of the token's pools the price step takes longer than there. An order gets the state of the pools at the end of
+a slot that ended at least 0.12 s after it arrived; on a free public node this took 511 ms (median), 782 ms (95 %) for 40 orders, 40 of 40. So on a token without a feed count on
+about 0.85 s and 1.3 s in all.
 Real devnet: a transaction of this size landed in 278 ms (median), 451 ms (95 %), 30 of 30.
 
 **Why the slot matters.** With a price that is one slot older than what the bot sees, the bots win 17 % of a pool in 1.6 hours; with a price of the same slot or later
-nothing (`LAG.md` of the lane). So the feed (`percolator-oracle-keeper`, `src/lean/orders-feed.ts`) takes the running slot from the first shreds, and never gives an order a
-slot that was running or over when it arrived.
+nothing (`LAG.md` of the lane). So the feed (`percolator-oracle-keeper`, `src/lean/orders-feed.ts`) knows from the first shreds when a slot begins and ends, and never gives an order the state
+of a slot that was over when it arrived.
 
 **No averaging of the fill price.** The mark is the average, and the fill is at the worse of both, so a short push of the token's price never makes a fill better. Averaging the
 fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that much time; it did not take anything away from the bots. The same for deep and
@@ -90,6 +91,6 @@ thin tokens.
    the lowest of the last hour): both are settings, not in this program.
 2. **All three servers away: no opening.** Closing takes 5 to 10 s on Pyth markets, 10 to 20 s on ours.
 3. **After a jump of more than 1 % openings wait** until the mark is near again. Closes against the pool do not, as long as Core's band and the pool's margin allow them.
-4. **A seat that is still owed a gain from a market with bad debt cannot be closed** (Core 119). Its money can be taken out.
+4. **Closing a seat gives back the rent of the seat and its portfolio, not that of the pool's record** (0.0014 SOL). **A seat that is still owed a gain from a market with bad debt cannot be closed** (Core 119). Its money can be taken out.
 5. **The servers see orders before they are filled.** They could trade on it elsewhere. Orders wait a third of a second there.
 6. The points of `docs/risk-known-limits.md` on the pool's money, on terms and on the end of a market stay.

@@ -1,5 +1,5 @@
 /**
- * Priced orders against a pool (RiskController ops 10 to 19, Companions/PoolOrders.lean, docs/pool-orders.md).
+ * Priced orders against a pool (RiskController ops 10 to 20, Companions/PoolOrders.lean, docs/pool-orders.md).
  * A trader's app signs an order; the price servers put their prices and signatures next to it and send one transaction.
  */
 import { Ed25519Program, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, TransactionInstruction } from "@solana/web3.js";

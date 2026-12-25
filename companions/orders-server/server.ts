@@ -80,7 +80,7 @@ const tell = (i: number, x: any) => later(D.peer, () => { const w = peers[i]; if
 const wire = (f: Fill) => ({ ...f, pa: `${f.pa}`, pb: `${f.pb}`, cap: `${f.cap}`, seen: `${f.seen}` }), unwire = (f: any): Fill => ({ ...f, pa: BigInt(f.pa), pb: BigInt(f.pb), cap: BigInt(f.cap), seen: BigInt(f.seen) });
 function hear(x: any) {
   if (x.t === "price") { const j = jobOf(x.id); if (!j.prices.has(x.from)) j.prices.set(x.from, BigInt(x.px)); j.go?.(); }
-  else if (x.t === "sent") { const j = jobOf(x.id); if (!j.sent) { j.sent = x.sig; bySig.set(x.sig, x.id); say(x.id, { t: "sent", sig: x.sig }); } }
+  else if (x.t === "sent") { const j = jobOf(x.id); bySig.set(x.sig, x.id); if (!j.sent) { j.sent = x.sig; say(x.id, { t: "sent", sig: x.sig }); } }
   else if (x.t === "sig") asks.get(x.ask)?.(x.sig ? Buffer.from(x.sig, "base64") : null);
   else if (x.t === "sign") { const f = unwire(x.f), m = jobs.get(x.id)?.m; let sig: string | null = null; try { if (!m || !held(x.id)) throw new Error("sign: no such order here"); sig = Buffer.from(coSign({ idx: me, key, keys, m, cap: m.cap, slot }, m.answers, pubOf(x.id), f)).toString("base64"); } catch (e: any) { log("no signature:", e.message); } tell(f.a, { t: "sig", ask: x.ask, sig }); }
 }
@@ -107,18 +107,20 @@ const STALE = 122;
 const first = (id: string) => later(keys.filter((_, i) => i < me && peers[i]).length * LEAD_MS, () => { const j = jobs.get(id); if (j && !j.sent) lead(id).catch((e) => log("lead:", e.message)); });
 /** the same order at the same price once more, after a new look at both portfolios */
 async function again(id: string) {
-  const j = jobs.get(id)!, ks = [j.s!.portfolio, j.m!.pool.lpPortfolio]; j.again++;
+  const j = jobs.get(id)!, ks = [j.s!.portfolio, j.m!.pool.lpPortfolio], sig = j.sent; j.again++;
+  j.over = false; j.sent = ""; // at once: another server may be faster, and its news of a new try must stay
   const got = await conn.getMultipleAccountsInfo(ks, "processed").catch(() => []); got.forEach((a, i) => { const y = acc.get(ks[i].toBase58()); if (a && y) y.a = a as any; });
   // this server led and nothing has changed since: the news is late, or it was not that
   if (ks.map(holds).join() === j.flags) await new Promise((r) => setTimeout(r, 200));
-  if (ks.map(holds).join() === j.flags) { j.m!.answers.failed(pubOf(id)); say(id, { t: "failed", sig: j.sent, error: STALE }); return; }
-  j.over = false; j.sent = ""; first(id);
+  if (j.sent || j.over) return;
+  if (ks.map(holds).join() === j.flags) { j.over = true; j.m!.answers.failed(pubOf(id)); say(id, { t: "failed", sig, error: STALE }); return; }
+  first(id);
 }
 /** what the chain says about a fill that we know: its own log line, or the program's refusal */
 function landed(sig: string, err: any, logs: string[]) {
   const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!id || !j || j.over) return; j.over = true;
   if (err) {
-    const code = Number(err?.InstructionError?.[1]?.Custom ?? -1); log("refused:", id, code);
+    const code = Number(err?.InstructionError?.[1]?.Custom ?? -1); log("refused:", id, code, j.flags ?? "");
     // somebody else's fill gave the pool its first position (or took its last) meanwhile, so the refresh was wrong: the same order at the same price once more
     if (code === STALE && j.again < 2 && j.s && j.prices.size > 1) { again(id); return; }
     j.m?.answers.failed(pubOf(id)); if (OWN_DOING.has(code) && j.s) spoilt.note(j.s.o.seat.toBase58(), now()); say(id, { t: "failed", sig, error: code }); return; }
