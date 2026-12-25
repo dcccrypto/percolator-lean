@@ -102,7 +102,7 @@ the program files with the review's script (`e2e/rw/orders-week.ts`, pool 50,000
 | 25 %, an hour between | 536 | 43,961 | 13 h |
 
 One move, one side full: +10 % costs the pool 2 %, +50 % 10 %, a rug to zero 20 %; from about +83 % on the winners are closed, so a hundredfold costs about 17 %. One person on both sides who
-leaves with one side at the top and lets the price turn: 17.3 to 17.7 %, however fast the keeper is (`closed-dex.md`). On 7 days of real prices of the
+leaves with one side at the top and lets the price turn: 17.3 % with a keeper on time, 17.7 % with one 27 slots late (`closed-dex.md`). On 7 days of real prices of the
 15 tokens with a crowd that always follows the last hour, a pool at full size was gone on 7 of 15 tokens, with only the size rule on 3, with the stop on none (worst fall 23 %). The price: on such
 tokens openings were mostly closed 22 % of the time.
 Not covered: an attack that goes on for days takes a tenth a day until somebody sets the feed's cap to 0; pools on public feeds have no book, so the registrar must take only coins there that are too large to be moved.
