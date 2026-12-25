@@ -25,7 +25,7 @@
  * a seat that owes more than it has goes whatever the source says; op 21 answers 1055 in a wind-down. Op 23 (CloseTwo) closes a long seat against a short one,
  * down to where the larger side is worth half of the pool's money, at the source's price held within 1 % of the mark, without a fee.
  * Env: SEED (1), RUNS (4), STEPS (260); LIE=1 (price rule off by one), 2 (numbers may repeat), 3 (key ends ignored), 4 (cancelled orders may still fill),
- * 5 (loss book ignored), 6 (CloseUnder fills at the mark less the fee, whatever the source says), 7 (a forced close can be dropped after 20 s, like an owner's wish), 8 (no order at all while the pool closes a seat), 9 (a look forgets a day at most), 10 (op 23 closes the whole smaller seat), 11 (a forced close has no limit) must fail; TRACE=1 prints the Core decisions.
+ * 5 (loss book ignored), 6 (CloseUnder fills at the mark less the fee, whatever the source says), 7 (a forced close can be dropped after 20 s, like an owner's wish), 8 (no order at all while the pool closes a seat), 9 (a look forgets a day at most), 10 (op 23 closes the whole smaller seat), 11 (a forced close has no limit), 12 (the source saves a seat under the maintenance margin too) must fail; TRACE=1 prints the Core decisions.
  */
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -618,6 +618,8 @@ function world(run: number) {
     for (const { x, E, gain, need, n, up, rec } of pre) {
       const e = at < ev.length && ev[at][4] === id8(x) ? ev[at] : null, pos = x.pos === 0n ? 0n : n, fail_ = (what: string) => fail(`${what}: seat ${x.name}, position ${pos}, money+gains ${E}, margin ${need}, pool ${pool}, event ${e ? e.slice(1, 4).join("/") : "none"} ${facts()}`);
       let want: "out" | "closed" | "broke", why = "", unsure = "";
+      // under Core's maintenance margin at the mark the source saves no seat of a user's market (LIE 12: it does)
+      const floor = q.user && pos !== 0n && LIE !== 12 ? (abs(n) * m0 * core.parseMarket(W.data(market)).mmBps + U * 10_000n - 1n) / (U * 10_000n) : 0n, low = floor > 0n && E < floor;
       // the pool does not hold the other side of all of it: on a user's market it takes contracts over, if its money reaches the opening margin of all it holds plus these
       const takes = !(pool * pos < 0n && abs(pool) >= abs(pos)), t = core.parseMarket(W.data(market)), poolMoneyNow = h0!.equity + paid - coreFee, poolMargin = ((abs(pool) + abs(pos)) * m0 * t.imBps) / (U * 10_000n);
       // the margin, and Core's fee on what the pool opens by this, at the highest price of the band
@@ -627,8 +629,9 @@ function world(run: number) {
       if (!active) { want = "out"; why = "market-ended"; }
       else if (pos === 0n) { want = "out"; why = "no-position"; }
       else if (abs(rec) < abs(pos)) { want = "out"; why = "record-covers-less"; if (cut.has(m) && abs(pos) - abs(rec) <= 2n) unsure = "record"; }
-      else if (!owesMore && abs(E + up - need) <= 5n) { want = E + up >= need ? "out" : "closed"; why = "margin"; unsure = "margin"; }
-      else if (!owesMore && E + up >= need) { want = "out"; why = E < need ? "healthy-at-the-source" : "healthy"; if (E < need) uSpared++; }
+      else if (!owesMore && floor > 0n && abs(E - floor) <= 5n && E + up >= need - 5n) { want = low ? "closed" : "out"; why = "floor"; unsure = "floor"; }
+      else if (!owesMore && !low && abs(E + up - need) <= 5n) { want = E + up >= need ? "out" : "closed"; why = "margin"; unsure = "margin"; }
+      else if (!owesMore && !low && E + up >= need) { want = "out"; why = E < need ? "healthy-at-the-source" : "healthy"; if (E < need) uSpared++; }
       else if (takes && !q.user) { want = "out"; why = "pool-holds-less"; if (cut.has(m) && pool * pos < 0n && abs(pos) - abs(pool) <= 2n) unsure = "pool"; }
       else if (poor) { want = "out"; why = "pool-too-poor"; if (close || (E < 0n && poolMoneyNow >= poolMargin)) unsure = "pool-money"; /* Core's op 12 asks no fee of the pool: the text does not say whether it counts for a broke seat */ }
       else if (abs(E) <= 5n) { want = E < 0n ? "broke" : "closed"; unsure = "broke"; }

@@ -445,7 +445,7 @@ cd("cd_make_readonly", "  SolanaM.require (← AccountView.isWritable dex) Err.i
 cd("cd_make_any_system", "  checkSystemProg sysProg\n  if (← pubkeyEq (AccountView.ownerPtr dex) core)", "  if (← pubkeyEq (AccountView.ownerPtr dex) core)", ["MAKE.false-system-program"], "-", "a false System program gets the signature of the dex")
 _FLOOR = "  if mm < line then\n    if (← overOr0 (← loadU64 st 8) (← loadU64 st 16)) < (← sideMarginAdl mData long qty mark mm) then return 1\n"
 o("po_floor", *cut(_FLOOR), ["BOUNCE.buffer.", "UNDER.user.bounced"], "-", "who lifts the source for a moment before every call keeps a seat until it is broke, and the buffer pays")
-o("po_floor_at_the_line", "(← sideMarginAdl mData long qty mark mm) then return 1", "(← sideMarginAdl mData long qty mark line) then return 1", ["UNDER.user.source-above"], "-", "a seat with Core's margin is closed for a price that is over")
+o("po_floor_at_the_line", "(← sideMarginAdl mData long qty mark mm) then return 1", "(← sideMarginAdl mData long qty mark line) then return 1", ["UNDER.user.a-price-that-is-over", "UNDER.user.short-is-left-too"], "-", "a seat with Core's margin is closed for a price that is over")
 o("po_floor_everywhere", "  if mm < line then\n    if (← overOr0", "  if mm <= line then\n    if (← overOr0", ["UNDER.pyth."], "-", "on a public feed too the source no longer saves a seat")
 o("po_floor_without_debts", "if (← overOr0 (← loadU64 st 8) (← loadU64 st 16)) < (← sideMarginAdl mData long qty mark mm)", "if (← loadU64 st 8) < (← sideMarginAdl mData long qty mark mm)", ["UNDER.user.bounced", "BOUNCE."], "-", "a loss that is not booked yet does not count, the seat stays")
 _DEADP = "  clearDeadPool percProg mkt lp (← loadU64 cData CfgOff.marketId)\n"
@@ -454,6 +454,7 @@ o("po_dead_any", *drop("  if (← legPosMag lpData mData mid) != 0 then return (
 o("po_dead_none", *drop("  if (← legRawMag lpData mid) == 0 then return ()"), ["BOUNCE.", "DEAD-UNITS."], "-", "the first order of a pool asks Core to clear nothing and is refused")
 
 EQUIV = {
+    "po_floor_without_debts": "a portfolio that owes something has nothing at `st 8` (`settledEq` and `settledDebt` are the two sides of one difference), so the floor is not reached either way",
     "po_cap_units": "overflows only at a mark under 6: a feed's cap is at most 10^14, a first price at least 10,000, and a mark that falls stands still at 111",
     "po_cw_flat_seat": "the next check refuses a flat seat with the same code (`clampRec` gives 0), and `askNow` takes the least of that and `poolSide`",
     "po_bk_fade_unbounded": "a tenth of the pool x days fits in 64 bits for 10^12 dollars and four centuries",
