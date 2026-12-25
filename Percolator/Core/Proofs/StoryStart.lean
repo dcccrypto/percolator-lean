@@ -81,7 +81,8 @@ theorem init_step (small : Small w) (dk v : Pubkey) (once : ((initMetas dk v).ma
     have dec : byteArrayRead d.mint.old.data 44 = 6 := by
       rw [show d.mint.old = mintBody.at_ mint from holds (mint_in (w := w))]
       rfl
-    rw [dec]
+    have open_ : d.flags = 0 := rfl
+    rw [dec, InitDex.Call.allowFreeze, open_, ite_eq_right (show ¬ (2 : UInt8) ≤ 0 by decide)]
     rfl
   · have is := made.payerKept
     rw [paidNow, payerBefore, payerWas] at is

@@ -2,6 +2,7 @@ import LeanSVM.Verify.CheckedDispatch
 import Percolator.Core.Program
 import Percolator.Core.Proofs.ApartRows
 import Percolator.Core.Proofs.BufferRows
+import Percolator.Core.Proofs.ClosedDex
 import Percolator.Core.Proofs.CoveredRows
 import Percolator.Core.Proofs.CrossMarginFull
 import Percolator.Core.Proofs.GrowthRows
@@ -53,7 +54,7 @@ theorem certified_core_refines_dispatch_err {code : UInt64}
 theorem certified_core_chain_txn_commit : CursorChainCommit art Core.program :=
   lift_chain_txn_cursor_to_checked_elf art
 
-/-- Every sentence of `Core/Audit/Never.lean` and `Headline.lean`, about every history of `Core.program`. -/
+/-- Every sentence of `Core/Audit/Never.lean`, `Headline.lean` and `ClosedDex.lean`, about every history of `Core.program`. -/
 structure HistorySentences : Prop where
   vaultFallsOnlyForSigners : Audit.Never.VaultFallsOnlyForSigners
   rulesNeverChange : Audit.Never.RulesNeverChange
@@ -66,6 +67,10 @@ structure HistorySentences : Prop where
   positionsGrowOnlyWithConsent : Audit.Never.PositionsGrowOnlyWithConsent
   lendsOnlyUpToTheLimit : Audit.Never.LendsOnlyUpToTheLimit
   pricesMoveOnlyInAPriceUpdate : Audit.Never.PricesMoveOnlyInAPriceUpdate
+  onlyItsKeyLetsIn : Audit.ClosedDex.OnlyItsKeyLetsIn
+  closedForGood : Audit.ClosedDex.ClosedForGood
+  everybodyWasLetIn : Audit.ClosedDex.EverybodyWasLetIn
+  everyPositionIsOfSomebodyLetIn : Audit.ClosedDex.EveryPositionIsOfSomebodyLetIn
   staysSane : Audit.Headline.StaysSane
   nobodyTakesWhatIsCovered : Audit.Headline.NobodyTakesWhatIsCovered
   everyGainBecomesCash : Audit.Headline.EveryGainBecomesCash
@@ -90,6 +95,10 @@ theorem historySentences : HistorySentences :=
     positionsGrowOnlyWithConsent := Proofs.Growth.positionsGrowOnlyWithConsent,
     lendsOnlyUpToTheLimit := Proofs.Lend.lendsOnlyUpToTheLimit,
     pricesMoveOnlyInAPriceUpdate := Proofs.Lend.pricesMoveOnlyInAPriceUpdate,
+    onlyItsKeyLetsIn := Proofs.ClosedDex.onlyItsKeyLetsIn,
+    closedForGood := Proofs.ClosedDex.closedForGood,
+    everybodyWasLetIn := Proofs.ClosedDex.everybodyWasLetIn,
+    everyPositionIsOfSomebodyLetIn := Proofs.ClosedDex.everyPositionIsOfSomebodyLetIn,
     staysSane := Proofs.Never.staysSane,
     nobodyTakesWhatIsCovered := Proofs.Covered.nobodyTakesWhatIsCovered,
     everyGainBecomesCash := Proofs.CrossMarginFull.everyGainBecomesCash,

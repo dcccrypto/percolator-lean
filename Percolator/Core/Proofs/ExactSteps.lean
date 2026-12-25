@@ -142,7 +142,7 @@ theorem windDown_keeps (d : WindDown) (ok : d.ok) (dex : Pubkey) (sane : Sane d.
 open Percolator.Core.Audit.Cranks in
 theorem newPfl_keeps (d : NewPfl) (ok : d.ok) (dex : Pubkey) (sane : Sane d.c d.pid dex)
     (was : ExactCounts d.c d.pid dex) : ExactCounts d.after d.pid dex := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, unused⟩ := (init_works d).mp ok
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, unused, -⟩ := (init_works d).mp ok
   obtain ⟨-, empty, record, -, only⟩ := init_effect d ok
   refine of_accounts was sane [d.pfl.key] (fun k out => d.after_of_onlyChanges ok only out) fun k m => ?_
   obtain rfl := List.mem_singleton.mp m

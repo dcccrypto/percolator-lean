@@ -492,7 +492,7 @@ theorem createMarket_owes (d : Audit.CreateMarket.Call) (ok : d.ok) (dex k : Pub
 open Percolator.Core.Audit.Cranks in
 theorem newPfl_owes (d : NewPfl) (ok : d.ok) (dex k : Pubkey) (owes : Owes d.c d.pid dex k) :
     Owes d.after d.pid dex k := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, unused⟩ := (init_works d).mp ok
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, unused, -⟩ := (init_works d).mp ok
   obtain ⟨-, empty, record, -, only⟩ := init_effect d ok
   have rest : ∀ a ∉ [d.pfl.key], d.after.acctOrEmpty a = d.c.acctOrEmpty a :=
     fun a out => d.after_of_onlyChanges ok only out

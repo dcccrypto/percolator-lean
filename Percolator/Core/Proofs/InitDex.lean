@@ -189,7 +189,7 @@ theorem dexWritten (d : Call) (ok : d.ok) :
 /-- What the handler read. -/
 theorem readValues (d : Call) (ok : d.ok) (v : InitDexRead)
     (read : (initDex (dexVault.address.gate.signer (seen d)) d.c.slot).read.eval (seen d) = .ok v) :
-    v = { ixLen := UInt64.ofNat d.ix.size, allowFreeze := d.allowFreeze, decimals := byteArrayRead d.mint.old.data 44
+    v = { ixLen := UInt64.ofNat d.ix.size, allowFreeze := d.flags, decimals := byteArrayRead d.mint.old.data 44
           ready := byteArrayRead d.mint.old.data 45, freezeTag := byteArrayReadU32 d.mint.old.data 46
           quoteMint := d.mint.key, vault := d.vault.key } := by
   obtain ⟨-, -, -, -, saw, -⟩ := did d ok
@@ -490,13 +490,13 @@ theorem onlyIfAllowed (d : Call) (ok : d.ok) : d.Allowed := by
   have signed : ∀ i : Fin InitDexAcc.count, (seen d).signer i = true → d.key i ∈ d.sg := fun i h => by
     rw [keys d ok]
     exact of_decide_eq_true ((saw.signer i).symm.trans h)
-  have fine : (v.ixLen == 2) = true ∧ decide (v.allowFreeze ≤ 1) = true ∧ (v.ready == 1) = true ∧
-      (v.allowFreeze != 0 || v.freezeTag == 0) = true := by
+  have fine : (v.ixLen == 2) = true ∧ decide (v.allowFreeze ≤ 3) = true ∧ (v.ready == 1) = true ∧
+      ((v.allowFreeze &&& 1) != 0 || v.freezeTag == 0) = true := by
     obtain ⟨a, computed⟩ := passed_ _ _ _ _ computed
     obtain ⟨b, computed⟩ := passed_ _ _ _ _ computed
     obtain ⟨c, computed⟩ := passed_ _ _ _ _ computed
     refine ⟨a, b, c, ?_⟩
-    generalize (v.allowFreeze != 0 || v.freezeTag == 0) = e at computed ⊢
+    generalize ((v.allowFreeze &&& 1) != 0 || v.freezeTag == 0) = e at computed ⊢
     cases e
     · cases computed
     · rfl
@@ -709,7 +709,7 @@ theorem ifAllowed (d : Call) (chain : d.OnChain) (allowed : d.Allowed) : d.ok :=
     chain.notToken d.fits d.enough unique (by
       rw [two]
       decide) (x := seen d) rfl (safe _ _) (bounded _ _)
-    (v := ⟨UInt64.ofNat d.ix.size, d.allowFreeze, byteArrayRead d.mint.old.data 44, byteArrayRead d.mint.old.data 45,
+    (v := ⟨UInt64.ofNat d.ix.size, d.flags, byteArrayRead d.mint.old.data 44, byteArrayRead d.mint.old.data 45,
       byteArrayReadU32 d.mint.old.data 46, d.mint.key, d.vault.key⟩) (new := ()) (fun p member => ?_)
     (fun p member => by cases member) ?_ ?_ can (by seeds_apart)
   · simp only [initDex, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -740,7 +740,7 @@ theorem ifAllowed (d : Call) (chain : d.OnChain) (allowed : d.Allowed) : d.ok :=
       · rw [Bool.or_eq_true]
         exact .inl (bne_iff_ne.mpr none_)
     change (Scalar.require (UInt64.ofNat d.ix.size == 2) _ >>= fun _ =>
-      Scalar.require (decide (d.allowFreeze ≤ 1)) _ >>= fun _ =>
+      Scalar.require (decide (d.flags ≤ 3)) _ >>= fun _ =>
       Scalar.require (byteArrayRead d.mint.old.data 45 == 1) _ >>= fun _ =>
       Scalar.require (d.allowFreeze != 0 || byteArrayReadU32 d.mint.old.data 46 == 0) _).eval = .ok ()
     rw [first, decide_eq_true atMost, third, last]
@@ -923,7 +923,7 @@ theorem exampleCall (vault : Pubkey) (atSeeds : AtCanonical (vaultSeeds exampleD
     simp [metaIsWritable, metas]
   have allowed : d.Allowed := by
     refine ⟨rfl, ?_, rfl, writableDex, show exampleDex ∈ signers by decide, ?_, writablePayer,
-      show examplePayer ∈ signers by decide, ?_, rfl, rfl, ?_, show (0 : UInt8) ≤ 1 by decide, fun _ => ?_,
+      show examplePayer ∈ signers by decide, ?_, rfl, rfl, ?_, show (0 : UInt8) ≤ 3 by decide, fun _ => ?_,
         atSeeds, writableVault, ?_⟩
     · change [exampleDex, examplePayer, exampleMint, vault, splTokenProgId, systemProgId].Nodup
       simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, List.nodup_nil,

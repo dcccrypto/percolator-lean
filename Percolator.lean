@@ -354,6 +354,7 @@ import Percolator.Core.Proofs.HistoryMoneyPayments
 import Percolator.Core.Proofs.HistoryMoneyAll
 import Percolator.Core.Proofs.HistoryOps
 import Percolator.Core.Proofs.CoveredStays
+import Percolator.Core.Proofs.ClosedDex
 import Percolator.Core.Proofs.CoveredRows
 import Percolator.Core.Proofs.CoveredTrade
 import Percolator.Core.Proofs.TradeAttempts

@@ -163,7 +163,7 @@ theorem newPfl_covered : CoveredStep IxOp.initPortfolio :=
     let call : NewPfl := { d with enough := Nat.le_of_eq count.symm }
     have done : call.ok := ok
     have blank : byteArrayReadU32 call.pfl.old.data 0 = 0 :=
-      ((init_works call).mp done).2.2.2.2.2.2.2.2.2.2
+      ((init_works call).mp done).2.2.2.2.2.2.2.2.2.2.1
     obtain ⟨-, -, -, -, only⟩ := init_effect call done
     refine of_keys [call.pfl.key] (fun k out => call.after_of_onlyChanges done only out) fun m => ?_
     refine absurd (List.mem_singleton.mp m) (not_blank is ?_)
