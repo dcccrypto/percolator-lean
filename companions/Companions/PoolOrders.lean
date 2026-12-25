@@ -1678,9 +1678,12 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
 /-- The same, but never further from the mark than the seat that pays is worth (`payMost`): one that has nearly nothing left is closed at the mark, not
     refused. -/
 @[noinline] def pairNear (mData t mark base qty : UInt64) : SolanaM UInt64 := do
-  if base == mark then return mark
-  let pfl : AccountView := ← loadU64 (if base < mark then t else t + 24) 0
-  nearer mark base (← payMost mData (AccountView.dataPtr pfl) qty true) (mark < base)
+  if base < mark then
+    let pfl : AccountView := ← loadU64 t 0
+    nearer mark base (← payMost mData (AccountView.dataPtr pfl) qty true) false
+  else
+    let pfl : AccountView := ← loadU64 t 24
+    nearer mark base (← payMost mData (AccountView.dataPtr pfl) qty true) true
 
 /-- After the trade: the record is no more than the position that is left, and a wish to close ends with the last contract. The next number does not go up:
     else anybody could stop a close that is on its way with a close of one contract. -/

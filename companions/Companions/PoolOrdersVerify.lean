@@ -927,15 +927,22 @@ theorem pairNear_ok {mData tb mark base qty px : UInt64} {s t : SvmState} (h : p
       if mark < base then mark.toNat ≤ px.toNat ∧ px.toNat ≤ base.toNat ∧ px.toNat - mark.toNat ≤ can.toNat
       else px.toNat ≤ mark.toNat ∧ base.toNat ≤ px.toNat ∧ mark.toNat - px.toNat ≤ can.toNat := by
   unfold pairNear at h
-  rw [if_neg (by simpa using hne)] at h
-  replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨can, s2, hc, h⟩ := (bind_ok_iff ..).mp h
-  refine ⟨_, s2, _, can, hc, ?_⟩
-  by_cases c : mark < base
-  · have n := (nearer_ok h (by simp only [c, decide_true, if_true]; exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp c))).2
-    simp only [c, decide_true, if_true] at n ⊢; exact n
-  · have n := (nearer_ok h (by simp only [c, decide_false, Bool.false_eq_true, if_false]; exact Nat.le_of_not_lt fun x => c (UInt64.lt_iff_toNat_lt.mpr x))).2
-    simp only [c, decide_false, Bool.false_eq_true, if_false] at n ⊢; exact n
+  by_cases c : base < mark
+  · rw [if_pos c] at h
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨can, s2, hc, h⟩ := (bind_ok_iff ..).mp h
+    have lt := UInt64.lt_iff_toNat_lt.mp c
+    have n := (nearer_ok h (by simpa using Nat.le_of_lt lt)).2
+    refine ⟨_, s2, _, can, hc, ?_⟩
+    rw [if_neg fun x => Nat.lt_asymm lt (UInt64.lt_iff_toNat_lt.mp x)]; simpa using n
+  · rw [if_neg c] at h
+    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨can, s2, hc, h⟩ := (bind_ok_iff ..).mp h
+    have le : mark.toNat ≤ base.toNat := Nat.le_of_not_lt fun x => c (UInt64.lt_iff_toNat_lt.mpr x)
+    have lt : mark < base := UInt64.lt_iff_toNat_lt.mpr (Nat.lt_of_le_of_ne le fun x => hne (UInt64.toNat_inj.mp x.symm))
+    have n := (nearer_ok h (by simpa using le)).2
+    refine ⟨_, s2, _, can, hc, ?_⟩
+    rw [if_pos lt]; simpa using n
 
 /-- **Such a close takes no more than either seat holds, and no more than what the side is above its limit**: the last step of `pairQty`. So neither seat's
     position turns round, and no side gets under half of the pool's money by it. -/
