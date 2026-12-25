@@ -221,7 +221,7 @@ export function countsPost(p: Params, nowSlot: bigint, nowTs: bigint, k: KeyEnt,
   return k.live && k.activeFrom <= nowSlot && s.gen === k.gen && s.postSlot <= nowSlot && nowSlot - s.postSlot <= p.maxAgeSlots &&
     (nowTs <= s.pubTime || nowTs - s.pubTime <= p.maxAgeSecs) && s.price > 0n && s.price <= MAX_PRICE && s.conf <= (s.price * p.confCapBps) / 10_000n;
 }
-/** The limited price after an aggregate `raw`, `dt` slots after the last (Lean `limitU`): at most 10 % per 150 slots, never more than one such step. */
+/** The limited price after an aggregate `raw`, `dt` slots after the last (Lean `limitU`): at most 10 % per 150 slots and update; many small steps add up to 10.5 %. */
 export const LIMIT = { bps: 1000n, slots: 150n, div: 1500n, firstMin: 10_000n } as const;
 export function limitPrice(lim: bigint, raw: bigint, dt: bigint): bigint {
   if (lim === 0n) return raw >= LIMIT.firstMin ? raw : 0n;
