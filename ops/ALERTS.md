@@ -99,6 +99,8 @@ The table above applies for the codes both rule sets use. `CONS_SUM`, `CONS_MARK
 | `PRICE_UNSERVED_MARKET` | markets somebody else made, which the keeper does not serve, have no young price. WARN if somebody holds a position in one, else OK (only said) | none needed |
 | `STATE_MARKET_NOT_SERVED`, `STATE_MARKET_MISSING` | CRIT: a market of the manifest that the keeper will refuse, or that is not there | RB-9 |
 | `STATE_MAKER_BROKEN` / `STATE_MAKER_MARKET` | CRIT: the stack's PropAmm maker cannot quote / WARN: does not quote a manifest market | RB-9 |
+| `STATE_BUFFER_FELL` | WARN: the loss buffer of a served market lost a fifth or more (and at least $1) within about an hour. Either positions went broke (Core #457: one person can do that on purpose with two wallets), or its owners withdrew | look at the op 12 transactions of the market |
+| `STATE_BUFFER_EMPTY` | CRIT: it is empty while positions are open: the next broke position ends the market | RB-5 |
 | `KEEPER_NOT_LIVE` | CRIT: the keeper's health file says it does not sign (dry mode) | RB-1 |
 | `KEEPER_MARKETS_LEFT_OUT` | CRIT: the keeper has no room for all markets (`markets.cut` in its health file); the price stands still in those left out | RB-1 |
 | `KEEPER_BROKE_OPEN`, `KEEPER_TAKEOVER_OPEN` | WARN after `keeperOpenWarnSlots` (300), CRIT after `keeperOpenCritSlots` (750): a portfolio Core would let the keeper liquidate or take over is still open (takeovers in user markets stay WARN: the keeper caps them) | RB-1 |
