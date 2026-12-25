@@ -15,7 +15,7 @@ function fake(leg0: bigint, o: { cap: bigint; opp?: bigint; otherCode?: number; 
   const qtyOf = new Map<TransactionInstruction, bigint>();
   const deps: ExitDeps = {
     legQty: async () => leg,
-    build: async (qty) => { if (leg === 0n) return { ixs: [] }; const q = qty === MAXQ || qty > leg ? leg : qty; const i = ix(q); qtyOf.set(i, q); return { ixs: [i] }; },
+    build: async (qty) => { if (leg === 0n) return { ixs: [], steps: [] }; const q = qty === MAXQ || qty > leg ? leg : qty; const i = ix(q); qtyOf.set(i, q); return { ixs: [i], steps: [{ op: "trade" }] }; },
     send: async (ixs): Promise<SendResult> => {
       const q = qtyOf.get(ixs[0])!; sent.push(q); if (o.otherCode !== undefined) return { landed: false, code: o.otherCode };
       const net = q < opp ? q : opp, rest = q - net;           // netted against the opposite LP leg: free
@@ -43,7 +43,7 @@ function fake(leg0: bigint, o: { cap: bigint; opp?: bigint; otherCode?: number; 
     check("U10.landed-close-with-rest-continues", r.flat && r.stop === "flat" && f.left() === 0n && f.sent.length === 2, `a landed full close that leaves a rest is repeated until flat (sent ${f.sent}, left ${f.left()}, stop ${r.stop}, flat ${r.flat})`); }
   { // a cut side: 10,000 raw units worth 100 contracts; the program cuts every order to 100, and the LP can carry 60
     let worth = 100n; const sent: bigint[] = [];
-    const deps: ExitDeps = { legQty: async () => worth * 100n, worthQty: async () => worth, build: async (qty) => ({ ixs: [ix(qty > worth ? worth : qty)] }),
+    const deps: ExitDeps = { legQty: async () => worth * 100n, worthQty: async () => worth, build: async (qty) => ({ ixs: [ix(qty > worth ? worth : qty)], steps: [{ op: "trade" }] }),
       send: async (ixs) => { const q = BigInt("0x" + ixs[0].data.toString()); sent.push(q); if (q > 60n) return { landed: false, code: 107 }; worth -= q; return { landed: true, code: null }; } };
     const r = await exitWithSplitFallback(deps);
     check("U11.cut-side-pieces-are-contracts", r.flat && sent[1] === 90n && sent[2] === 50n, `pieces of what the leg is worth (sent ${sent}, flat ${r.flat})`); }

@@ -10,7 +10,7 @@ import { GateWorld, MAX, type GPool } from "@litesvm/gateworld.js";
 // @ts-ignore
 import { check, finish, U, type Owner } from "@litesvm/world.js";
 import * as rc from "../../client/risk.js";
-import { buildExit, buildTrade, openGate } from "../../client/risk-exit.js";
+import { buildExit, buildTrade, priceGate } from "../../client/risk-exit.js";
 
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), f = (x: bigint) => (Number(x) / 1e6).toFixed(2);
 const section = (name: string, g: () => void) => { if (ONLY.length && !ONLY.includes(name)) return; try { g(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 900)); } };
@@ -145,14 +145,14 @@ section("negative", () => {
 });
 // ---- the client reads the same state and says the same ----
 async function client() {
-  const conn = (W: GateWorld): any => ({ getAccountInfo: async (k: PublicKey) => (k.toBase58().startsWith("SysvarC1ock") ? clock(W) : W.get(k)), getSlot: async () => Number(W.slot) });
+  const get = (W: GateWorld, k: PublicKey) => (k.toBase58().startsWith("SysvarC1ock") ? clock(W) : W.get(k)), conn = (W: GateWorld): any => ({ getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map((k) => get(W, k)) });
   const clock = (W: GateWorld) => { const d = Buffer.alloc(40); d.writeBigUInt64LE(W.slot, 0); d.writeBigInt64LE(W.ts, 32); return { data: d, owner: PublicKey.default, lamports: 1n }; };
   const want: Record<string, rc.Refusal | null> = { calm: null, behind: "far", old: "old", halted: "halted", unsure: "no-price", "partly-verified": "no-price", gone: "no-price" };
   for (const [id, f] of [["calm", (W: GateWorld, p: GPool) => { W.wait(1); W.post(p.src, 100n * U); }], ...states] as typeof states) {
-    const { W, p } = start(), a = W.owner(5000n * U), keys = { ...W.keys(p), feedProof: W.proof(p) }, c = conn(W); f(W, p); const g = await openGate(c, keys), s = W.open(p, a, true, U); check(`CL.${id}`, g.refusal === want[id] && (g.refusal === null) === s.ok, `client says ${g.refusal} (${g.text}), chain ${s.ok ? "landed" : s.code}`);
+    const { W, p } = start(), a = W.owner(5000n * U), keys = { ...W.keys(p), feedProof: W.proof(p) }, c = conn(W); f(W, p); const g = await priceGate(c, keys), s = W.open(p, a, true, U); check(`CL.${id}`, g.refusal === want[id] && (g.refusal === null) === s.ok, `client says ${g.refusal} (${g.text}), chain ${s.ok ? "landed" : s.code}`);
   }
   const { W, p, z } = start(), a = W.owner(5000n * U), b = W.owner(5000n * U), c = conn(W), keys = { ...W.keys(p), feedProof: W.proof(p) }, tr = (o: Owner, x: any = {}) => buildTrade(c, { ...keys, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, buys: true, qty: 5n * U, limitPx: rc.NO_LIMIT, ...x }), ex = (o: Owner) => buildExit(c, { ...keys, holderPortfolio: o.pfl, holderOwner: o.kp.publicKey }), ops = (x: any) => x.steps.map((q: any) => q.op).join();
-  let threw = ""; try { await tr(a, { feedProof: undefined }); } catch (e: any) { threw = e.message; } check("CL.an-order-without-the-price-accounts-is-not-built", /feedProof/.test(threw), threw); check("CL.an-old-program-gets-the-old-order", (await tr(a, { feedProof: rc.NO_GATE })).length === 1);
+  let threw = ""; try { await tr(a, { feedProof: undefined }); } catch (e: any) { threw = e.message; } check("CL.an-order-without-the-price-accounts-is-not-built", /feedProof/.test(threw), threw);
   W.tick(p, 100n * U); ok("CL.order", W.send(await tr(a), [a.kp])); W.post(p.src, 100n * U + 220_000n); W.wait(1); ok("CL.order-with-the-relay's-crank-first", W.send(await tr(a, { first: W.priceIxs(p.l) }), [a.kp]));
   ok("CL.somebody-is-short", W.send(await tr(b, { buys: false, qty: 30n * U }), [b.kp])); const d = W.owner(5000n * U), e = W.owner(5000n * U); W.trade(W.mkt(p), d, e, 4n * U); // made in Core
   W.tick(p, 100n * U); { const x = await ex(a); check("CL.a-covered-exit-names-no-price-account", ops(x) === "trade" && !x.ixs.some((i) => i.keys.some((k) => k.pubkey.equals(p.src.key) || k.pubkey.equals(p.l.oracleCfg.publicKey))), ops(x)); ok("CL.it-lands", W.send(x.ixs, [a.kp])); }

@@ -177,7 +177,8 @@ section("jumps", () => {
 // the client's own exit and trade builders (async: they read accounts)
 async function clientBuilders() {
   const { W, u } = start(), a = W.owner(5000n * U), b = W.owner(5000n * U), feedProof = { relayCfg: u.l.oracleCfg.publicKey, feed: u.feed };
-  const conn: any = { getAccountInfo: async (k: PublicKey) => W.get(k), getSlot: async () => Number(W.slot) };
+  const clock = () => { const d = Buffer.alloc(40); d.writeBigUInt64LE(W.slot, 0); d.writeBigInt64LE(W.ts, 32); return { data: d, owner: PublicKey.default, lamports: 1n }; };
+  const conn: any = { getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map((k) => (k.toBase58().startsWith("SysvarC1ock") ? clock() : W.get(k))) };
   const keys = { program: W.rc, cfg: u.rcfg, percolator: W.core, dex: W.dex, market: W.mkt(u), lpPortfolio: u.lp, rcPda: u.rcPda, feedProof };
   const trade = (o: Owner, buys: boolean, qty: bigint, x: any = {}) => buildTrade(conn, { ...keys, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, buys, qty, limitPx: rc.NO_LIMIT, ...x });
   const exit = (o: Owner) => buildExit(conn, { ...keys, holderPortfolio: o.pfl, holderOwner: o.kp.publicKey });
