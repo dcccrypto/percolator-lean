@@ -113,7 +113,7 @@ export class Book {
     for (const e of this.by.values()) {
       if (!this.live(e)) continue;
       if (this.reached(e.s.o, r)) { e.run = e.run && r.at - e.run.lastAt <= R.maxGap ? { ...e.run, lastAt: r.at, count: e.run.count + 1 } : { startAt: r.at, lastAt: r.at, count: 1 }; } else e.run = undefined;
-      const ok = !!e.run && e.run.count >= R.readings && e.run.lastAt - e.run.startAt >= R.ms;
+      const ok = !!e.run && e.run.count > R.readings && e.run.lastAt - e.run.startAt >= R.ms;
       if (ok && e.state === "waiting") { e.state = "armed"; e.armedBy.add(this.cfg.me); armed.push(e.id); }
       else if (!ok && (e.state === "armed" || e.state === "firing")) { e.state = "waiting"; e.armedBy.delete(this.cfg.me); this.disarmed.push(e.id); }
     }
@@ -173,7 +173,9 @@ export class Book {
   /** The chain's word about a fill of ours: ok, or the program's error code (own doing: no margin, used up...). */
   landed(id: string, err?: number): void {
     const e = this.by.get(id); if (!e) return;
-    if (err === undefined) { this.end(e, "filled"); return; }
+    // The fill landed, as far as this server has read the chain: that is `processed`, and the cluster may drop that block (the fill is then sent on, but it may not land again).
+    // So the order is not over yet: it is `sent`, and the seat that shows its number used (`chain`) ends it; if that never comes, `expire` watches again after the blockhash is dead.
+    if (err === undefined) { if (this.live(e)) { if (e.state !== "sent") { e.state = "sent"; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S", id, at: e.sentAt }); } catch { /* see `sent` */ } } e.inflight = true; } return; }
     if (!this.live(e)) return;
     e.inflight = false; const t = this.cfg.now(); if (e.triedAt !== undefined && t - e.triedAt > TRIES_FORGOTTEN_MS) e.tries = 0; e.tries++; e.triedAt = t;   // five refusals in an hour end it, not five in a week
     if (RETRY_CODES.has(err) && e.tries < MAX_TRIES) { e.dropAt = this.last?.at ?? -1; e.run = undefined; e.armedBy.delete(this.cfg.me); e.state = "waiting"; this.disarmed.push(e.id); return; }

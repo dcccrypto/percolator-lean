@@ -19,6 +19,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 - **`capUsd` limits what the pool opens, not all open interest.** It is checked when somebody opens with the pool (`FeedCheck`, `Trade`). For two wallets that trade
   with each other in Core only the market's `maxOi` counts: contracts, not dollars, compared with the cap once, at the price of the day the relay is set up. After a doubling they took open interest to
   $10,000 on a feed with a cap of $5,000. The insurance pool stands behind those positions too. Lowering the cap closes nothing.
+  The other way round it stays small: after a fall of 99 % the same contracts are worth a hundredth, and nothing raises their number (`docs/pool-orders.md`).
 - **The posted price is late, and the pool pays for it.** For a user's token it is made from a 20 s average of the token's one or two pools and Jupiter's current price, and posted when it has moved by 0.4 %
   or every 8 s. Who watches the DEX pools himself can open before it moves
   and keeps the jump less his costs, again and again on a volatile token. Only a wide spread and a small cap hold it down (`docs/risk-spec-2.11.md`).
