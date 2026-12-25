@@ -468,15 +468,9 @@ def bandLoop (buf : Ptr) (n i nA : UInt64) : SolanaM UInt64 := do
 termination_by (n - i).toNat
 decreasing_by exact loop_dec i n h
 
-/-- Least of `arr[i..n)` and `best` (model `minOf`). -/
-def minLoop (arr : Ptr) (n i best : UInt64) : SolanaM UInt64 := do
-  if h : i >= n then
-    return best
-  else
-    let x ← loadU64 arr (slotOff i)
-    minLoop arr n (i + 1) (if x < best then x else best)
-termination_by (n - i).toNat
-decreasing_by exact loop_dec i n h
+/-- The `k`-th largest of `arr[0..n)`, `1 ≤ k ≤ n ≤ 8` (model `newest`): `k` of them are at or above it. -/
+def newestU (arr : Ptr) (n k : UInt64) : SolanaM UInt64 :=
+  medLoop arr n (n - k + 1) 0 0xFFFFFFFFFFFFFFFF
 
 /-- Run the aggregation for the feed at `fd` under the set at `sd` and write the raw price on quorum (SPEC §5).
     Returns 1 if the record was written, 0 otherwise. -/
@@ -496,7 +490,8 @@ decreasing_by exact loop_dec i n h
   let nA ← bandLoop buf nF 0 0
   if nA < k then return 0
   let c ← lowerMedianU (buf + Scr.aConfs) nA
-  let minS ← minLoop (buf + Scr.aSlots) nA 1 (← loadU64 buf Scr.aSlots)
+  -- as new as the `k` newest that agree: a pusher that fell silent holds nothing up, and fewer than `k` cannot make it look newer
+  let minS ← newestU (buf + Scr.aSlots) nA k
   let prevS ← loadU64 fd OracleAdapter.FeedOff.publishSlot
   let pubS := if minS < prevS then prevS else minS
   storeU64 fd OracleAdapter.FeedOff.price m

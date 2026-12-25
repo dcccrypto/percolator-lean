@@ -750,7 +750,7 @@ theorem propose_sets_effective {input : Ptr} {s t : SvmState} (h : handlePropose
 /-! ## L4 loop links: scratch-array views and the pure aggregation loops -/
 
 section Agg
-open Companions.PushFeedModel (cntLe lowerMedian minOf midIdx)
+open Companions.PushFeedModel (cntLe lowerMedian newest minOf midIdx)
 
 /-- Word `j` of the 8-slot scratch array at `arr`, read the way the loops read it (`arr + slotOff j`), as a Nat. -/
 def wAt (s : SvmState) (arr : Ptr) (j : Nat) : Nat := (s.readU64 (arr + slotOff (UInt64.ofNat j))).toNat
@@ -870,33 +870,6 @@ theorem medLoop_ok (arr : Ptr) (n need i best : UInt64) {r : UInt64} {s s' : Svm
 termination_by (n - i).toNat
 decreasing_by all_goals (apply loop_dec; assumption)
 
-/-- `minLoop arr n i best` (n ≤ 8) returns `min best arr[i..n)` (as a `foldl min`); state unchanged. -/
-theorem minLoop_ok (arr : Ptr) (n i best : UInt64) {r : UInt64} {s s' : SvmState} (hn : n.toNat ≤ 8)
-    (hi : i.toNat ≤ n.toNat) (h : minLoop arr n i best s = .ok r s') :
-    s' = s ∧ r.toNat = ((listAt s arr n.toNat).drop i.toNat).foldl min best.toNat := by
-  rw [minLoop] at h
-  split at h
-  · rename_i hge
-    cases h
-    rw [eq_of_ge' hge hi, listAt_drop_self]
-    exact ⟨rfl, rfl⟩
-  · rename_i hlt
-    have hlt' := lt_of_not_ge' hlt
-    have h1 := SvmPeel.bind_loadU64_ok h
-    have hi1 := toNat_succ_of_lt hlt'
-    obtain ⟨hs, hr⟩ := minLoop_ok arr n (i + 1) _ hn (by omega) h1
-    refine ⟨hs, ?_⟩
-    rw [hr, hi1, listAt_drop_cons (i := i.toNat) (n := n.toNat) hlt', List.foldl_cons]
-    congr 1
-    rw [wAt_toNat]
-    generalize s.readU64 (arr + slotOff i) = x
-    by_cases hx : x < best
-    · have := UInt64.lt_iff_toNat_lt.mp hx; rw [if_pos hx]; omega
-    · have : ¬ x.toNat < best.toNat := fun y => hx (UInt64.lt_iff_toNat_lt.mpr y)
-      rw [if_neg hx]; omega
-termination_by (n - i).toNat
-decreasing_by all_goals (apply loop_dec; assumption)
-
 /-! ### Folds vs the model's `lowerMedian` / `minOf` -/
 
 theorem foldl_medStep (L : List Nat) (need : Nat) (xs : List Nat) (B : Nat) :
@@ -924,44 +897,32 @@ theorem foldl_min_top (xs : List Nat) (B : Nat) (hB : ∀ x ∈ xs, x ≤ B) (hn
     rw [List.foldl_cons, Nat.min_eq_right (hB x List.mem_cons_self)]
     rfl
 
-theorem lowerMedian_filter_ne (xs : List Nat) (h : xs ≠ []) :
-    xs.filter (fun v => decide (midIdx xs.length + 1 ≤ cntLe xs v)) ≠ [] := by
+/-- The filter of the selection is not empty: the largest element is in it. -/
+theorem select_ne (xs : List Nat) (h : xs ≠ []) (need : Nat) (hn : need ≤ xs.length) :
+    xs.filter (fun v => decide (need ≤ cntLe xs v)) ≠ [] := by
   obtain ⟨v, hv, hmax⟩ := PushFeedModel.exists_max xs h
   have hc : cntLe xs v = xs.length := by
     unfold cntLe
     rw [List.filter_eq_self.mpr (fun x hx => by simpa using hmax x hx)]
-  have hlen : midIdx xs.length + 1 ≤ xs.length := by
-    unfold midIdx; have := List.length_pos_iff.mpr h; omega
   intro he
-  have hmem : v ∈ xs.filter (fun v => decide (midIdx xs.length + 1 ≤ cntLe xs v)) :=
-    List.mem_filter.mpr ⟨hv, by rw [hc]; simpa using hlen⟩
+  have hmem : v ∈ xs.filter (fun v => decide (need ≤ cntLe xs v)) :=
+    List.mem_filter.mpr ⟨hv, by rw [hc]; simpa using hn⟩
   rw [he] at hmem
   simp at hmem
 
-/-- The `medStep` fold over a nonempty list `L` from any `B ≥ max L` is the model's `lowerMedian L`. -/
-theorem medFold_eq (L : List Nat) (B : Nat) (hL : L ≠ []) (hb : ∀ x ∈ L, x ≤ B) :
-    L.foldl (medStep L (midIdx L.length + 1)) B = lowerMedian L := by
-  rw [foldl_medStep, foldl_min_top _ _ (fun x hx => hb x (List.mem_filter.mp hx).1) (lowerMedian_filter_ne L hL)]
-  rfl
+/-- The `medStep` fold over a nonempty list `L` from any `B ≥ max L` is the model's selection. -/
+theorem medFold_eq (L : List Nat) (B need : Nat) (hL : L ≠ []) (hb : ∀ x ∈ L, x ≤ B) (hn : need ≤ L.length) :
+    L.foldl (medStep L need) B = minOf (L.filter (fun v => decide (need ≤ cntLe L v))) := by
+  rw [foldl_medStep, foldl_min_top _ _ (fun x hx => hb x (List.mem_filter.mp hx).1) (select_ne L hL need hn)]
 
-/-- **L4 (`lowerMedianU_ok`)**: `lowerMedianU arr n` with `1 ≤ n ≤ 8` returns the model's `lowerMedian` of the view
-    `listAt s arr n`, state unchanged. -/
-theorem lowerMedianU_ok (arr : Ptr) (n : UInt64) {r : UInt64} {s s' : SvmState} (hn : n.toNat ≤ 8) (hn1 : 1 ≤ n.toNat)
-    (h : lowerMedianU arr n s = .ok r s') : s' = s ∧ r.toNat = lowerMedian (listAt s arr n.toNat) := by
-  unfold lowerMedianU at h
+/-- `medLoop arr n need 0 (2^64 - 1)` is the model's selection on the view `listAt s arr n`; state unchanged. -/
+theorem medLoop_select (arr : Ptr) (n need : UInt64) {r : UInt64} {s s' : SvmState} (hn : n.toNat ≤ 8) (hn1 : 1 ≤ n.toNat)
+    (hneed : need.toNat ≤ n.toNat) (h : medLoop arr n need 0 0xFFFFFFFFFFFFFFFF s = .ok r s') :
+    s' = s ∧ r.toNat = minOf ((listAt s arr n.toNat).filter (fun v => decide (need.toNat ≤ cntLe (listAt s arr n.toNat) v))) := by
   obtain ⟨hs, hr⟩ := medLoop_ok arr n _ 0 _ hn (by simp) h
   refine ⟨hs, ?_⟩
   rw [hr]
-  have hneed : ((n - 1) / 2 + 1).toNat = midIdx (listAt s arr n.toNat).length + 1 := by
-    rw [listAt_length]; unfold midIdx
-    have h1 : (n - 1).toNat = n.toNat - 1 := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using hn1))
-    rw [UInt64.toNat_add, UInt64.toNat_div, h1]
-    have : (2 : UInt64).toNat = 2 := rfl
-    have : (1 : UInt64).toNat = 1 := rfl
-    simp only [*]
-    omega
   simp only [UInt64.toNat_zero, List.drop_zero]
-  rw [hneed]
   apply medFold_eq
   · intro he; have := congrArg List.length he; rw [listAt_length] at this; simp at this; omega
   · intro x hx
@@ -971,19 +932,41 @@ theorem lowerMedianU_ok (arr : Ptr) (n : UInt64) {r : UInt64} {s s' : SvmState} 
     have := (s.readU64 (arr + slotOff (UInt64.ofNat j))).toNat_lt
     have : (0xFFFFFFFFFFFFFFFF : UInt64).toNat = 2 ^ 64 - 1 := rfl
     omega
+  · rw [listAt_length]; exact hneed
 
-/-- **L4 (`minLoop_from_first`)**: `minLoop arr n 1 arr[0]` with `1 ≤ n ≤ 8` returns the model's `minOf` of the view. -/
-theorem minLoop_from_first (arr : Ptr) (n : UInt64) {r : UInt64} {s s' : SvmState} (hn : n.toNat ≤ 8) (hn1 : 1 ≤ n.toNat)
-    (h : minLoop arr n 1 (s.readU64 arr) s = .ok r s') : s' = s ∧ r.toNat = minOf (listAt s arr n.toNat) := by
-  obtain ⟨hs, hr⟩ := minLoop_ok arr n 1 _ hn (by simpa using hn1) h
+/-- **L4 (`lowerMedianU_ok`)**: `lowerMedianU arr n` with `1 ≤ n ≤ 8` returns the model's `lowerMedian` of the view
+    `listAt s arr n`, state unchanged. -/
+theorem lowerMedianU_ok (arr : Ptr) (n : UInt64) {r : UInt64} {s s' : SvmState} (hn : n.toNat ≤ 8) (hn1 : 1 ≤ n.toNat)
+    (h : lowerMedianU arr n s = .ok r s') : s' = s ∧ r.toNat = lowerMedian (listAt s arr n.toNat) := by
+  unfold lowerMedianU at h
+  have hneed : ((n - 1) / 2 + 1).toNat = midIdx n.toNat + 1 := by
+    unfold midIdx
+    have h1 : (n - 1).toNat = n.toNat - 1 := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using hn1))
+    rw [UInt64.toNat_add, UInt64.toNat_div, h1]
+    have : (2 : UInt64).toNat = 2 := rfl
+    have : (1 : UInt64).toNat = 1 := rfl
+    simp only [*]
+    omega
+  obtain ⟨hs, hr⟩ := medLoop_select arr n _ hn hn1 (by rw [hneed]; unfold midIdx; omega) h
   refine ⟨hs, ?_⟩
-  rw [hr]
-  have h0 := listAt_drop_cons (s := s) (arr := arr) (i := 0) (n := n.toNat) (by omega)
-  rw [List.drop_zero] at h0
-  rw [h0]
-  have : wAt s arr 0 = (s.readU64 arr).toNat := by
-    unfold wAt slotOff; simp
-  rw [this]; rfl
+  rw [hr, hneed]
+  unfold lowerMedian
+  rw [listAt_length]
+
+/-- **L4 (`newestU_ok`)**: `newestU arr n k` with `1 ≤ k ≤ n ≤ 8` returns the model's `newest k` of the view; state unchanged. -/
+theorem newestU_ok (arr : Ptr) (n k : UInt64) {r : UInt64} {s s' : SvmState} (hn : n.toNat ≤ 8) (hk1 : 1 ≤ k.toNat)
+    (hk : k.toNat ≤ n.toNat) (h : newestU arr n k s = .ok r s') : s' = s ∧ r.toNat = newest k.toNat (listAt s arr n.toNat) := by
+  unfold newestU at h
+  have hneed : (n - k + 1).toNat = n.toNat - k.toNat + 1 := by
+    have h1 : (n - k).toNat = n.toNat - k.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr hk)
+    have : (1 : UInt64).toNat = 1 := rfl
+    rw [UInt64.toNat_add, h1, this]
+    omega
+  obtain ⟨hs, hr⟩ := medLoop_select arr n _ hn (by omega) (by rw [hneed]; omega) h
+  refine ⟨hs, ?_⟩
+  rw [hr, hneed]
+  unfold newest
+  rw [listAt_length]
 
 end Agg
 
@@ -1412,7 +1395,7 @@ decreasing_by all_goals (apply loop_dec; assumption)
 /-! ## L5 `aggregateFeed_refines` -/
 
 section L5
-open Companions.PushFeedModel (freshPosts counts aggregate lowerMedian minOf)
+open Companions.PushFeedModel (freshPosts counts aggregate lowerMedian newest)
 
 theorem wspan_disj {a b : UInt64} {n m : Nat} (hab : a.toNat + n ≤ b.toNat) (hb : b.toNat + m ≤ 2 ^ 64) :
     ∀ x, WSpan a n x → ¬ WSpan b m x := by
@@ -1746,9 +1729,8 @@ theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs : UInt64) (hon : Nat 
         obtain ⟨hs8, hc⟩ := lowerMedianU_ok _ nA (by omega) (by omega) hcm
         rw [hs8] at h
         rw [hc1] at hc
-        replace h := SvmPeel.bind_loadU64_ok h
         obtain ⟨minS, s9, hmn, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-        obtain ⟨hs9, hmin⟩ := minLoop_from_first _ nA (by omega) (by omega) hmn
+        obtain ⟨hs9, hmin⟩ := newestU_ok _ nA k (by omega) (Nat.one_le_iff_ne_zero.mpr hk0') hge2' hmn
         rw [hs9] at h
         rw [hc2] at hmin
         replace h := SvmPeel.bind_loadU64_ok h
@@ -1777,7 +1759,7 @@ theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs : UInt64) (hon : Nat 
             · rw [if_neg hlt]
               have : ¬ minS.toNat < P.toNat := fun y => hlt (UInt64.lt_iff_toNat_lt.mpr y)
               omega
-          rw [hpv, hm, hc, hmin]
+          rw [hpv, hm, hc, hmin, hpk]
 
 end L5
 
@@ -1803,16 +1785,9 @@ theorem medLoop_pure (arr : Ptr) (n need i best : UInt64) : PureM (medLoop arr n
 termination_by (n - i).toNat
 decreasing_by all_goals (apply loop_dec; assumption)
 
-theorem minLoop_pure (arr : Ptr) (n i best : UInt64) : PureM (minLoop arr n i best) := by
-  rw [minLoop]
-  split
-  · exact PureM.pure _
-  · exact PureM.bind (inferInstance : PureOp (loadU64 arr (slotOff i))).pureM
-      (fun x => minLoop_pure arr n (i + 1) _)
-termination_by (n - i).toNat
-decreasing_by all_goals (apply loop_dec; assumption)
-
 theorem lowerMedianU_pure (arr : Ptr) (n : UInt64) : PureM (lowerMedianU arr n) := medLoop_pure _ _ _ _ _
+
+theorem newestU_pure (arr : Ptr) (n k : UInt64) : PureM (newestU arr n k) := medLoop_pure _ _ _ _ _
 
 /-- A store into slot `m` (masked) of a scratch array at offset `A` (`A + 64 ≤ 192`, or `≤ 352`) stays in the scratch. -/
 theorem frame_slot_write (s : SvmState) (buf A m v : UInt64) (K : Nat) (hK : K ≤ 352) (hA : A.toNat + 64 ≤ K) :
@@ -1924,9 +1899,8 @@ theorem aggregateFeed_frame (sd fd nowSlot nowTs : UInt64) {r : UInt64} {s t : S
       · cases h; exact ⟨hW f07, hsp7', Or.inl rfl⟩
       · obtain ⟨c, s8, hcm, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
         rw [lowerMedianU_pure _ _ _ _ _ hcm] at h
-        replace h := SvmPeel.bind_loadU64_ok h
         obtain ⟨minS, s9, hmn, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-        rw [minLoop_pure _ _ _ _ _ _ _ hmn] at h
+        rw [newestU_pure _ _ _ _ _ _ hmn] at h
         replace h := SvmPeel.bind_loadU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
@@ -5219,18 +5193,11 @@ theorem medLoop_total (arr : Ptr) (n need i best : UInt64) (s : SvmState) : ∃ 
 termination_by (n - i).toNat
 decreasing_by all_goals (apply loop_dec; assumption)
 
-theorem minLoop_total (arr : Ptr) (n i best : UInt64) (s : SvmState) : ∃ r, minLoop arr n i best s = .ok r s := by
-  rw [minLoop]
-  split
-  · exact ⟨_, rfl⟩
-  · obtain ⟨r, hr⟩ := minLoop_total arr n (i + 1)
-      (if s.readU64 (arr + slotOff i) < best then s.readU64 (arr + slotOff i) else best) s
-    exact ⟨r, (bind_ok_iff ..).mpr ⟨_, _, (loadU64_ok_iff ..).mpr ⟨rfl, rfl⟩, hr⟩⟩
-termination_by (n - i).toNat
-decreasing_by all_goals (apply loop_dec; assumption)
-
 theorem lowerMedianU_total (arr : Ptr) (n : UInt64) (s : SvmState) : ∃ r, lowerMedianU arr n s = .ok r s := by
   unfold lowerMedianU; exact medLoop_total _ _ _ _ _ s
+
+theorem newestU_total (arr : Ptr) (n k : UInt64) (s : SvmState) : ∃ r, newestU arr n k s = .ok r s := by
+  unfold newestU; exact medLoop_total _ _ _ _ _ s
 
 theorem collectLoop_total (sd fd buf : Ptr) (i nF : UInt64) (s : SvmState) : ∃ r t, collectLoop sd fd buf i nF s = .ok r t := by
   rw [collectLoop]
@@ -5280,7 +5247,7 @@ theorem aggregateFeed_total (sd fd nowSlot nowTs : UInt64) (s : SvmState)
     | (refine tot_bind' (collectLoop_total _ _ _ _ _ _) (fun _ _ _ => ?_); try dsimp only)
     | (refine tot_bind' (bandLoop_total _ _ _ _ _) (fun _ _ _ => ?_); try dsimp only)
     | (refine tot_bind' (tot_of_pure (lowerMedianU_total _ _ _)) (fun _ _ _ => ?_); try dsimp only)
-    | (refine tot_bind' (tot_of_pure (minLoop_total _ _ _ _ _)) (fun _ _ _ => ?_); try dsimp only)
+    | (refine tot_bind' (tot_of_pure (newestU_total _ _ _ _)) (fun _ _ _ => ?_); try dsimp only)
     | split)
 
 /-! ### Witnesses -/
@@ -5304,15 +5271,12 @@ example : ∃ (r : UInt64) (s' : SvmState), (3 : UInt64).toNat ≤ 8 ∧ (0 : UI
 example : ∃ (r : UInt64) (s' : SvmState), (3 : UInt64).toNat ≤ 8 ∧ (0 : UInt64).toNat ≤ (3 : UInt64).toNat ∧
     medLoop 0 3 2 0 0xFFFFFFFFFFFFFFFF zst = .ok r s' := by
   obtain ⟨r, h⟩ := medLoop_total 0 3 2 0 0xFFFFFFFFFFFFFFFF zst; exact ⟨r, zst, by decide, by decide, h⟩
-example : ∃ (r : UInt64) (s' : SvmState), (3 : UInt64).toNat ≤ 8 ∧ (1 : UInt64).toNat ≤ (3 : UInt64).toNat ∧
-    minLoop 0 3 1 7 zst = .ok r s' := by
-  obtain ⟨r, h⟩ := minLoop_total 0 3 1 7 zst; exact ⟨r, zst, by decide, by decide, h⟩
 example : ∃ (r : UInt64) (s' : SvmState), (3 : UInt64).toNat ≤ 8 ∧ 1 ≤ (3 : UInt64).toNat ∧
     lowerMedianU 0 3 zst = .ok r s' := by
   obtain ⟨r, h⟩ := lowerMedianU_total 0 3 zst; exact ⟨r, zst, by decide, by decide, h⟩
-example : ∃ (r : UInt64) (s' : SvmState), (3 : UInt64).toNat ≤ 8 ∧ 1 ≤ (3 : UInt64).toNat ∧
-    minLoop 0 3 1 (zst.readU64 0) zst = .ok r s' := by
-  obtain ⟨r, h⟩ := minLoop_total 0 3 1 (zst.readU64 0) zst; exact ⟨r, zst, by decide, by decide, h⟩
+example : ∃ (r : UInt64) (s' : SvmState), (3 : UInt64).toNat ≤ 8 ∧ 1 ≤ (2 : UInt64).toNat ∧ (2 : UInt64).toNat ≤ (3 : UInt64).toNat ∧
+    newestU 0 3 2 zst = .ok r s' := by
+  obtain ⟨r, h⟩ := newestU_total 0 3 2 zst; exact ⟨r, zst, by decide, by decide, by decide, h⟩
 
 theorem wit_disjoint : ∀ x, WSpan 0x200000000 192 x → ¬ WSpan 0x400000000 640 x ∧ ¬ WSpan 0x400001000 512 x := by
   intro x hx

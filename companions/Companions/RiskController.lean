@@ -1710,7 +1710,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let n0 ← loadU64 sim Sim.n0
   let mark ← loadU64 sim Sim.mark
   -- LevGuard: no opens before t0 + minAge
-  SolanaM.require (now >= (← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots)) RErr.tooYoung
+  SolanaM.require (satAdd (← loadU64 cData CfgOff.t0Slot) (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung
   let n ← nEff cData n0 mark now
   let users ← usersSide mData taL laL laM
   SolanaM.require (n > 0 && users <= n) RErr.capacityFull
@@ -2276,16 +2276,19 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
     let lpData := AccountView.dataPtr lp
     let units ← legRawMag lpData mid
     cpiWithdraw percProg dex lp rcPda destTok mint vaultPda tokProg mkt (if units == 0 then 0 else 1) amount (AccountView.keyPtr rcfg) bump
-    let lL ← legLong lpData mid
-    let lM ← legPosMag lpData mData mid
-    let rcLraw ← loadU64 cData CfgOff.rcLong
-    let rcSraw ← loadU64 cData CfgOff.rcShort
-    let w ← wLive mData lL lM rcLraw rcSraw
-    let c ← freshEquity mData lpData mid
-    let nc ← nCap c (← loadU64 cData CfgOff.lambdaBps) (← loadU64 mData MktOff.markPrice)
-    SolanaM.require (w <= nc) RErr.oiLock
-    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw) RErr.oiLock
-    log64 EVT_LPWD amount c nc w
+    -- nobody trades in a resolved market any more: records that are left there bind nothing, and a pool without a position is free to go
+    if units == 0 && (← loadU8 mData MktOff.status) == STATUS_RESOLVED then log64 EVT_LPWD amount 0 0 0
+    else
+      let lL ← legLong lpData mid
+      let lM ← legPosMag lpData mData mid
+      let rcLraw ← loadU64 cData CfgOff.rcLong
+      let rcSraw ← loadU64 cData CfgOff.rcShort
+      let w ← wLive mData lL lM rcLraw rcSraw
+      let c ← freshEquity mData lpData mid
+      let nc ← nCap c (← loadU64 cData CfgOff.lambdaBps) (← loadU64 mData MktOff.markPrice)
+      SolanaM.require (w <= nc) RErr.oiLock
+      SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw) RErr.oiLock
+      log64 EVT_LPWD amount c nc w
 
 /-- Op 6 `SyncRec` (permissionless): clamp a record to its portfolio's live RAW leg on the cfg's market
     (`r ≤ rawBasis`, same side, else 0). ADL never changes a leg's raw basis, so a sync after ADL changes nothing; it
