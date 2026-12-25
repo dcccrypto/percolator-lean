@@ -21,6 +21,25 @@ theorem gapBps_toNat (spread : UInt64) : (gapBps spread).toNat = min spread.toNa
   · have : ¬ spread.toNat < GAP_MAX_BPS.toNat := fun x => h (UInt64.lt_iff_toNat_lt.mpr x)
     rw [if_neg h]; omega
 
+/-- What `FeedCheck` reads from a PushFeed feed: the price as it stands in the record, at most `FEED_AGE` slots old, and the feed's cap. With
+    `feedNumbers_ok` (the price is not 0): **a paused feed gives no ticket, so nobody opens with the pool.** -/
+theorem pushSource_ok {rl : Ptr} {feed : AccountView} {now : UInt64} {r : UInt64 × UInt64} {s t : SvmState}
+    (h : pushSource rl feed now s = .ok r t) :
+    r = (s.readU64 (AccountView.dataPtr feed + OracleAdapter.FeedOff.price), s.readU64 (AccountView.dataPtr feed + PushFeed.FeedOff.capUsd)) ∧
+      s.readU64 (AccountView.dataPtr feed + OracleAdapter.FeedOff.publishSlot) ≤ now ∧
+      now - s.readU64 (AccountView.dataPtr feed + OracleAdapter.FeedOff.publishSlot) ≤ FEED_AGE := by
+  unfold pushSource at h
+  obtain ⟨_, _, h⟩ := SvmPeel.bind_pureM_ok h
+  obtain ⟨_, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨_, _, h⟩ := SvmPeel.bind_pureM_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨h1, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨h2, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  cases h
+  exact ⟨rfl, by simpa using h1, by simpa using h2⟩
+
 /-- **What a ticket stands for.** There is a source price, and on both sides the mark is no further from it than the pool's spread, at most
     30 bps, in bps of the mark, rounded down. The spread is a real one (no wrapped negative number). -/
 theorem feedNumbers_ok {raw mark spread now cap : UInt64} {s t : SvmState} (h : feedNumbers raw mark spread now cap s = .ok () t) :

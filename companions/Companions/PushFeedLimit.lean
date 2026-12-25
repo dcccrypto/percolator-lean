@@ -94,6 +94,25 @@ theorem limit_progress (lim raw dt : Nat) (h : lim ≠ 0) (hne : raw ≠ lim) (h
   have : 1 ≤ lim * cnt dt / 1500 := (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)
   unfold limitN; rw [if_neg h]; split <;> omega
 
+/-! ### It never sticks (`limRaw`) -/
+
+theorem limRaw_ge (raw : UInt64) : 10 ≤ (limRaw raw).toNat := by
+  have e : LIM_LEAST.toNat = 10 := rfl
+  unfold limRaw; split
+  · omega
+  · rename_i h; exact Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr (by omega))
+
+/-- From 10 units a price of at least 10 units leaves the limited price at 10 or more. -/
+theorem limit_floor (lim raw dt : Nat) (h : 10 ≤ lim) (hr : 10 ≤ raw) : 10 ≤ limitN lim raw dt := by
+  have := (limit_between lim raw dt (by omega)).1; omega
+
+/-- **The limited price can always move again**: every run of posts as the program takes them (`limRaw`: 10 units or more) leaves it at 10 or
+    more, and from there a step after `LIM_SLOTS` slots moves whenever the quorum price differs. -/
+theorem limit_never_stuck (lim raw dt : Nat) (h : 10 ≤ lim) (hne : raw ≠ lim) (hd : 150 ≤ dt) : limitN lim raw dt ≠ lim := by
+  refine limit_progress lim raw dt (by omega) hne ?_
+  have : cnt dt = 150 := Nat.min_eq_right hd
+  rw [this]; omega
+
 /-! ### Any run of posts -/
 
 /-- The limited price, the slot from which the limit counts, and (ghost) the slots that were used. -/
@@ -186,6 +205,16 @@ theorem run_bound (l : List (Nat × Nat)) (hr : ∀ e ∈ l, e.1 ≠ 0) : ∀ s 
               _ = _ := (Nat.mul_assoc _ _ _).symm
           exact Nat.le_of_mul_le_mul_right a3 hpos
 
+theorem run_floor (l : List (Nat × Nat)) (hr : ∀ e ∈ l, 10 ≤ e.1) : ∀ s : St, 10 ≤ s.lim → 10 ≤ (run s l).lim := by
+  induction l with
+  | nil => intro s h; exact h
+  | cons e l ih =>
+    intro s h
+    refine ih (fun x hx => hr x (by simp [hx])) (step s e) ?_
+    unfold step; dsimp only; split
+    · exact h
+    · exact limit_floor _ _ _ h (hr e (by simp))
+
 /-- The slots of a run never go back. -/
 def ordered : Nat → List (Nat × Nat) → Prop
   | _, [] => True
@@ -227,6 +256,7 @@ theorem run_used_window (e : Nat × Nat) (l : List (Nat × Nat)) (s : St) (b : N
 /-! Examples (the kernel computes them): a price that trebles at once, a rug, a rug after a long silence, one post per slot. -/
 example : limitN 1000000 3000000 150 = 1100000 ∧ limitN 1000000 3000000 75 = 1050000 := by decide
 example : limitN 1000000 50000 150 = 900000 ∧ limitN 1000000 50000 100000 = 900000 := by decide
+example : limitN 9 1000000 100000 = 9 ∧ limitN 10 1000000 150 = 11 := by decide
 example : limitN 0 5000 0 = 0 ∧ limitN 0 10000 0 = 10000 := by decide
 example : (run ⟨1000000, 0, 0⟩ ((List.range 150).map fun i => (3000000, i + 1))).lim ≤ 1105171 := by decide +kernel
 

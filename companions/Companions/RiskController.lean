@@ -87,7 +87,7 @@ def EVT_LPWD_CLOSED : UInt64 := 169 -- LpWithdraw after the market was closed [a
 def PAD_MAX    : UInt64 := 5000
 /-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
     that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
-    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path` (made for the old Core: a model only). -/
 def PAD_MIN    : UInt64 := 2000
 /-- An admissible stress σ (InitRisk, SetDials). -/
 def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
@@ -1561,7 +1561,7 @@ theorem lpWdUnlocked_iff (l s : UInt64) (st : UInt8) :
 /-- v8b stress requirement of the LP lock (owner decision PROD-016): with `up = ⌈mark·σ/1e4⌉` and `pS = mark + up`,
     `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
     gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is stated only in
-    docs/risk-spec-2.11.md ("The risk window"); `CapitalV8.window_path` is the theorem. Nothing here restates it. -/
+    docs/risk-spec-2.11.md ("The risk window"); `CapitalV8.window_path` is the theorem (old Core, model only). Nothing here restates it. -/
 @[noinline] def stressReq (mData : Ptr) (w l sigma : UInt64) : SolanaM UInt64 := do
   let mark ← loadU64 mData MktOff.markPrice
   let up ← mulDiv64Ceil mark sigma BPS_DEN
@@ -1575,7 +1575,7 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
 /-- The LP lock: `stressReq` on W = max(wL, wS) and L* = max(wL + rcL, wS + rcS), at the cfg's `padBps`, is within the LP's settled
     equity (`freshEquity`). `wL = s + rcL` and `wS = rcS - s` (at least 0), with `s` the LP's signed position and the records at the
     live ratio. Which calls run it and what it buys: docs/risk-spec-2.11.md ("The anchor", "The risk window"). Why L*:
-    `CapitalV8.Path.path_drain`, `tv_le_lstar`. -/
+    `CapitalV8.Path.path_drain`, `tv_le_lstar` (old Core, model only). -/
 @[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw : UInt64) :
     SolanaM Bool := do
   let pad ← loadU64 cData CfgOff.padBps
@@ -1710,7 +1710,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let n0 ← loadU64 sim Sim.n0
   let mark ← loadU64 sim Sim.mark
   -- LevGuard: no opens before t0 + minAge
-  SolanaM.require (now >= (← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots)) RErr.tooYoung
+  SolanaM.require (satAdd (← loadU64 cData CfgOff.t0Slot) (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung
   let n ← nEff cData n0 mark now
   let users ← usersSide mData taL laL laM
   SolanaM.require (n > 0 && users <= n) RErr.capacityFull

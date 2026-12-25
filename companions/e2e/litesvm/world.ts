@@ -216,7 +216,7 @@ function mainnetFeatures(): FeatureSet {
   return f;
 }
 
-function errorOf(res: any): number | string {
+export function errorOf(res: any): number | string {
   const e = res.err(); let x: any = e;
   if (typeof e?.err === "function") x = e.err();
   if (typeof x?.code === "number") return x.code;
