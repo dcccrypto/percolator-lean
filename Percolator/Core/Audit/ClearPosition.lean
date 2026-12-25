@@ -31,21 +31,24 @@ end Call
 def UnderFloor (r : Call) (l : Rec.Leg) : Prop :=
   r.h.capital.toNat + l.lockedMm.toNat + l.posPnl.toNat < mm l r.m * 3 / 5
 
-/-- After the closing neither side is cut too far: Op 12 would end the market then, this call is refused. -/
+/-- After the closing neither side is cut too far: Op 12 would end the market then, this call is refused. The last
+    position of a side can be closed. The other side has no contract left then, and the market takes no new position
+    until everybody there is refreshed and cleared. -/
 def BothSidesLive (r : Call) (l : Rec.Leg) : Prop :=
   let other := if l.side = SIDE_LONG then r.m.rawBasisShort else r.m.rawBasisLong
   ¬ CutTooFar ((sideContracts l r.m).toNat - contracts l r.m) ((sideUnits l r.m).toNat - l.rawBasis.toNat) other.toNat
 
 /-- 1. Which position can be closed: mine in this market, if it is worth no contract at all, if it is under the floor at
     a young price, or if the market winds down. What the price did must be booked already. Otherwise refresh first, in
-    the same transaction. If I am broke, only mode 0 of Liquidate closes the position. My other positions do not matter.
+    the same transaction. If a loss of mine is more than I can pay, the refresh is refused. Then Op 12 closes the broke
+    position, and this call only one that is settled already. My other positions do not matter.
     WARNING: a stranger may choose the moment at which my position ends. If the market winds down or my position is worth
     no contract, that costs me nothing in this market. If I am under the floor, I am out at the last price, without a
     fee, and do not take part in a recovery. Free money that reaches three fifths of the margin prevents it.
     WARNING: the money locked here becomes free, and free money pays my losses in other markets. While it was locked
     here, it did not.
-    WARNING: it is refused if a side would be cut too far. Then nothing here stops the position from running on until
-    the buffer pays. -/
+    WARNING: under the floor it is refused if a side would be cut too far. Then nothing here stops the position from
+    running on until the buffer pays. -/
 def MayBeClosed (r : Call) (l : Rec.Leg) : Prop :=
   r.ix.size = 1 ∧ MarketOf r.c r.pid r.dex r.mkt.key ∧
   l ∈ positions r.c r.pfl.key ∧ l.market = r.mkt.key ∧ l.side ≠ SIDE_FLAT ∧ l.entryK = index r.m l.side ∧
