@@ -42,7 +42,7 @@ CODES = (('units without a contract', ('ArithmeticOverflow',)), ('what stays doe
 DOOR = {'a wallet asks Core for a portfolio': 'MissingRequiredSignature', 'a second MakeDex': 'AccountAlreadyInitialized', "a wallet of an open dex trades with the pool": None, 'a wallet of an open dex takes a seat over': 'InvalidAccountData', 'a pool in an open dex': '1021'}
 def code_ok(x, c):
     for w, cs in CODES:
-        if w in str(x): return int(c) in cs
+        if w in str(x): return (int(c) if str(c).isdigit() else c) in cs
     return False
 class Acc:
     __slots__ = ('cash', 'gain', 'n', 'side', 'k', 'rec')
