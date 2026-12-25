@@ -7,7 +7,8 @@
  * Resting orders (limit, stop loss, take profit) have a number of their own out of 64 (restBase, one bit each in restUsed), may wait long, and any order may
  * carry a trigger that every signed price has to reach. They are signed into a list, tried later (some must land, some must not) and cancelled at random.
  * Pools of a user's market keep a loss book (the model keeps its own, from its own positions and marks) that limits openings (1024) and lets anybody close
- * winners (op 21). Openings stop while the relay is halted, the feed paused or the Pyth source retired (1034); the feed's own cap counts too (1051).
+ * winners (op 21). Besides at a fill, a CloseWinner and a CloseUnder that closes, the book is looked at (and kept) by every SettleClose that has contracts to
+ * close, also one that then ends without a trade at its worst price; a SettleClose with nothing to close leaves it alone. Openings stop while the relay is halted, the feed paused or the Pyth source retired (1034); the feed's own cap counts too (1051).
  * In phases the outside price of a user's market runs far one way while a rich seat fills the room.
  * Seats under their line are closed by lists (op 22, IFACE.md): the model says for each seat of the list, in order, whether it is left out,
  * closed against the pool (and at what price) or broke (Core's op 12). In the life of a run no broke seat is put in a list, because Core then scales a side of
@@ -410,7 +411,7 @@ function world(run: number) {
   const until = (w: { time: bigint }, s: bigint) => { while (W.ts < w.time + s) W.wait(3); };
   const drop = (x: MSeat, signer?: Keypair) => {
     where = `drop ${x.name}`; const k = signer ?? (rnd(8) ? (rnd(2) ? x.keys.find((y) => y)?.kp ?? x.s.kp : x.s.kp) : pick([...x.old, stranger])), no: { why: string; code: number | null }[] = [];
-    if (!isLive(x, k.publicKey)) no.push({ why: "key", code: ord.OERR.notTrader }); if (!x.wish) no.push({ why: "no-wish", code: null }); else if (x.wish.forced && LIE !== 7) { if (liveForced(x)) no.push({ why: "forced", code: ord.OERR.notYet }); } else if (W.ts - x.wish.time <= 10n) no.push({ why: "too-early", code: ord.OERR.notYet });
+    if (!isLive(x, k.publicKey)) no.push({ why: "key", code: ord.OERR.notTrader }); if (!x.wish) no.push({ why: "no-wish", code: null }); else if (x.wish.forced && LIE !== 7) { if (liveForced(x)) no.push({ why: "forced", code: ord.OERR.notYet }); } else if (W.ts - x.wish.time <= 20n) no.push({ why: "too-early", code: ord.OERR.notYet });
     const before = snap(), s = W.drop(x.s, k);
     if (judge("drop", s, no, false, x.wish ? `[${x.wish.forced ? "forced, " : ""}${W.ts - x.wish.time} s, ${W.slot - x.wish.slot} slots since]` : "")) { if (x.wish!.forced) note("drop-of-a-forced-wish"); x.wish = null; }
     after(before, s.ok, [x]);
@@ -428,24 +429,23 @@ function world(run: number) {
     } else {
       price = near(q.truth, rnd(3) ? 5 : 60);
       if (w) {
-        const due = w.time + 3n;
-        if (how === "late") until(w, 11n); else { until(w, 3n); }
+        const due = w.time + 12n;
+        if (how === "late") until(w, 21n); else { until(w, 12n); if (rnd(6) === 0) until(w, 20n + BigInt(rnd(2))); }
         let ts = due, prev = due - 1n; if (how === "early") { ts = due - 1n - BigInt(rnd(2)); prev = ts - 1n; } else if (how === "second") { prev = due + BigInt(rnd(2)); ts = prev + 1n; if (ts > W.ts) W.wait(5); } else if (how !== "asis") { ts = due + BigInt(rnd(2)); if (ts > W.ts) ts = due; prev = due - 1n - BigInt(rnd(2)); }
         if (W.slot - ticked > 20n) tick(1); // the wait was long: a young mark again (the clock of seconds stays)
         account = W.pythAt(p, price, ts, prev);
-        if (!(prev < due && due <= ts)) no.push({ why: "not-the-first-price", code: ord.OERR.notYet }); if (W.ts > w.time + 10n) no.push({ why: "too-late", code: ord.OERR.notYet });
+        if (!(prev < due && due <= ts)) no.push({ why: "not-the-first-price", code: ord.OERR.notYet }); if (W.ts > w.time + 20n) no.push({ why: "too-late", code: ord.OERR.notYet });
       } else account = W.pythAt(p, price, W.ts);
       if (how === "foreign") { W.patch(account, (b: Buffer) => b.fill(9, 41, 73)); no.push({ why: "other-feed", code: null }); }
     }
     where = `settle(${how}) ${x.name}`; const m0 = mark(x.m), sells = x.pos > 0n, bpx = sells ? min(price, m0) : max(price, m0), held = w?.forced ? min(max0(sells ? -lpSize(x.m) : lpSize(x.m)), abs(recFor(x))) : abs(x.pos), qty = w ? min(min(w.qty, abs(x.pos)), held) : 0n;
-    const missed = !!w && w.worst !== 0n && (sells ? bpx < w.worst : bpx > w.worst), poor = !settled(x.s.pfl) || !settled(p.lp), loss = q.user && !poor ? look(x.m, poolMoney(x.m)) : 0n, before = snap(), chain0 = W.data(p.rcfg).readBigUInt64LE(408), s = W.settleAsk(x.s, account);
+    const missed = !!w && w.worst !== 0n && (sells ? bpx < w.worst : bpx > w.worst), poor = !settled(x.s.pfl) || !settled(p.lp), loss = q.user && !poor ? look(x.m, poolMoney(x.m)) : 0n, before = snap(), s = W.settleAsk(x.s, account);
     const detail = `[pos ${x.pos} price ${price} mark ${m0} wish ${w?.qty}/${w?.worst}${w?.forced ? ` forced, may close ${held}` : ""} ${w ? `asked slot ${w.slot} time ${w.time}` : ""} now ${W.slot}/${W.ts}]`;
     if (poor) { if (s.ok || s.code !== 107) fail(`a settle of a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); count("settle", false); core_["settle:107:broke"] = (core_["settle:107:broke"] ?? 0) + 1; }
     else if (judge("settle", s, no, true, detail)) {
       const ev = events(s.logs).filter((v: bigint[]) => v[0] === 171n), moved = (W.size(p, x.s) as bigint) - x.pos;
-      // a wish that ends without a fill attempt books nothing: the next look then fades over the whole time
-      if (q.user && moved === 0n) console.log(`PROBE missed ${missed} qty ${qty} pos ${x.pos} far ${abs(price - m0) * 10_000n > m0 * 40n} looked ${W.data(p.rcfg).readBigUInt64LE(408) === W.slot && chain0 !== W.slot} markmoved ${m0 !== q.seenMark} poolpos ${poolPos(x.m)} chain ${W.data(p.rcfg).readBigUInt64LE(392)} model ${q.loss} look ${loss}`);
-      if (q.user) { if (moved !== 0n || (W.data(p.rcfg).readBigUInt64LE(408) === W.slot && chain0 !== W.slot)) keep(x.m, loss); sameBook(x.m, detail); }
+      // a wish with something to close looks at the book even when no trade comes of it (worst price missed, too far from the mark); an empty one does not
+      if (q.user) { if (qty > 0n) keep(x.m, loss); sameBook(x.m, detail); }
       if (moved === 0n) {
         // it may end without a fill: nothing to close, the worst price missed, or Core will not trade so far from its mark
         if (qty > 0n && !missed) { if (abs(price - m0) * 10_000n <= m0 * 40n) fail(`the wish ended without a fill ${detail}\n     ${s.logs.slice(-6).join("\n     ")}`); note("settle-ended-far-from-mark"); undecided++; }
@@ -457,13 +457,12 @@ function world(run: number) {
         if (sells ? px > bpx : px < bpx) fail(`settled at ${px}, better than price or mark ${bpx} ${detail}`); if (conf === 0n && px !== want) fail(`settled at ${px}, the model ${want} ${detail}`);
         trade(x, dq, px); note("settle-filled"); if (w!.forced) note(x.pos !== 0n ? "settle-forced-part" : "settle-forced-all");
       }
-      if (q.user && moved === 0n) console.log(`PROBE missed ${missed} qty ${qty} pos ${x.pos} forced ${w!.forced} far ${abs(price - m0) * 10_000n > m0 * 40n} looked ${W.data(p.rcfg).readBigUInt64LE(408) === W.slot && chain0 !== W.slot} before ${chain0} now ${W.slot} poolpos ${poolPos(x.m)}`);
       x.wish = null;
     }
     after(before, s.ok, [x]);
   };
   /** op 18 is gone: whoever asks, the program knows no such instruction and nothing changes */
-  const op18 = () => { return;
+  const op18 = () => {
     const held = open().filter((l) => l.pos !== 0n); if (!held.length) return; const l = pick(held), takers = open().filter((y) => y.m === l.m && y !== l); if (!takers.length) return; const x = pick(takers);
     where = `op18 ${x.name} of ${l.name}`; if (!settled(l.s.pfl) || !settled(x.s.pfl)) { note("op18-of-a-broke-position-skipped"); return; } const qty = rnd(2) ? abs(l.pos) : max(1n, abs(l.pos) / 2n);
     const before = snap(), s = W.op18(x.s, l.s.pfl, qty);
@@ -473,7 +472,7 @@ function world(run: number) {
     where = `close-seat ${x.name}`; if (!settled(x.s.pfl)) { note("close-of-a-broke-seat-skipped"); return false; } const c = core.parsePortfolio(W.data(x.s.pfl)), money = c.capital + c.totalLockedMm, who = by ?? (rnd(10) ? x.s.kp : x.keys.find((y) => y)?.kp ?? stranger), no: { why: string; code: number | null }[] = [];
     const ix = ord.closeSeat(W.at(M(x).p), { wallet: x.s.kp.publicKey, portfolio: x.s.pfl }); if (who !== x.s.kp) { ix.keys[2] = { ...ix.keys[2], pubkey: who.publicKey }; no.push({ why: "not-the-wallet", code: ord.OERR.notTrader }); }
     if (x.wish) no.push({ why: "asked", code: ord.OERR.busy }); if (x.pos !== 0n) no.push({ why: "position", code: null });
-    const now = W.slot * 65_536n; if (x.seq >= now || x.rbase + 64n > (now | REST0)) ; if (money !== 0n) no.push({ why: "money", code: null }); if (unpaid(x.s.pfl) !== 0n) no.push({ why: "gain-not-paid-yet", code: null });
+    const now = W.slot * 65_536n; if (x.seq >= now || x.rbase + 64n > (now | REST0)) no.push({ why: "slot-of-the-opening", code: ord.OERR.notYet }); if (money !== 0n) no.push({ why: "money", code: null }); if (unpaid(x.s.pfl) !== 0n) no.push({ why: "gain-not-paid-yet", code: null });
     const before = snap(), s = W.send(ix, [who]);
     if (judge("closeSeat", s, no, false, `[money ${money}]`)) {
       // model check of the money: what came out is no more than what went in plus the trades at their real prices (no funding here)
@@ -495,7 +494,7 @@ function world(run: number) {
     settleAll_(); where = `leave ${x.name}`; const cap = core.parsePortfolio(W.data(x.s.pfl)).capital; if (cap > 0n && !withdraw(x, cap, x.s.kp)) return; if (!leave(x, x.s.kp)) return;
     let y = comeBack(x);
     // empty again and gone again in the slot of the opening: refused until the next slot
-    if (rnd(3) === 0) { where = `empty ${y.name}`; const all = core.parsePortfolio(W.data(y.s.pfl)).capital as bigint; if (!withdraw(y, all, y.s.kp)) fail(`a new seat cannot take out its ${all}`); if (false) fail("closed in the slot of its opening"); W.wait(1); if (!leave(y, y.s.kp)) return; y = comeBack(y); }
+    if (rnd(3) === 0) { where = `empty ${y.name}`; const all = core.parsePortfolio(W.data(y.s.pfl)).capital as bigint; if (!withdraw(y, all, y.s.kp)) fail(`a new seat cannot take out its ${all}`); if (leave(y, y.s.kp)) fail("closed in the slot of its opening"); W.wait(1); if (!leave(y, y.s.kp)) return; y = comeBack(y); }
     // what the wallet signed for the seat that is gone must not fill the new one
     const old = list.filter((r) => r.x === y && r.q.signer === y.s.kp); if (old.length) { note("resting-of-the-old-seat"); tick(1); fill(y, nowFor(pick(old))); }
   };

@@ -27,6 +27,8 @@ export const jobId = (s: Signed) => `${idOf(s.o)}/${Buffer.from(s.sig.subarray(0
 /** the whole order: what is signed, by whom, for which portfolio */
 const whole = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.key.toBase58()}/${s.portfolio.toBase58()}`;
 export const same = (x: Signed, y: Signed) => whole(x) === whole(y);
+/** what the trader has signed. Portfolio and pool come beside it and anybody can change them on the way, so a copy with another portfolio is not another order */
+const signed = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.key.toBase58()}`;
 
 /** a transaction that this server has signed: `lead` pays, and its signature is the transaction's name */
 type Given = { msg: Uint8Array; lead: PublicKey; seen: bigint; /** this machine's clock when it was signed */ at: number };
@@ -71,7 +73,7 @@ export class Answers {
    *  leader's signature first), and a server that takes a signature and keeps it is asked last (`Partners`). */
   sign(id: string, g: Given) { const e = this.open.get(id); if (!e || e.dead) throw new Error("sign: no such order here"); e.gave = true; e.out.push(g); }
   /** another order with the number of this one that can still fill: open here, or signed here a moment ago */
-  rival(s: Signed, slot: bigint, now: number): Signed | undefined { const e = this.open.get(idOf(s.o)); return e && !same(e.s, s) && (!e.dead || this.live(e, slot, now)) ? e.s : undefined; }
+  rival(s: Signed, slot: bigint, now: number): Signed | undefined { const e = this.open.get(idOf(s.o)); return e && signed(e.s) !== signed(s) && (!e.dead || this.live(e, slot, now)) ? e.s : undefined; }
   /** the chain took a transaction and refused it: that one can never come again. `sig`: its first signature; it counts only if it is one that was signed here */
   fell(id: string, sig: Uint8Array) { const e = this.open.get(id); if (e) e.out = e.out.filter((g) => { try { return !ed25519.verify(sig, g.msg, g.lead.toBytes()); } catch { return true; } }); }
   /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
