@@ -13,7 +13,7 @@
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
+     closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
@@ -820,11 +820,25 @@ theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h
   · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
       MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), hf]
 
-/-- **A close by the pool leaves an own wish that can still be filled what it asked for**, its size and its worst price, and both begin to wait now: no price
-    from before the pool had to close the seat fills either. -/
+/-- **The wish keeps its slot**: what byte 7 says beside a close by the pool is the wish's own slot, if that is at most `EARLY_EXACT` slots back. -/
+theorem ownOf_lateOf {at_ own : UInt64} (h : own ≤ at_) (hm : at_ - own ≤ EARLY_EXACT) : ownOf at_ (lateOf at_ own).toUInt8.toUInt64 = own := by
+  unfold ownOf lateOf PUSH_LIFE EARLY_EXACT at *; bv_decide
+
+/-- An older one gets at most one slot older and never younger, and the delay is over for it either way. -/
+theorem ownOf_older {at_ own : UInt64} (h : own ≤ at_) (hm : EARLY_EXACT < at_ - own) (hl : at_ - own ≤ PUSH_LIFE) (h2 : 200 ≤ at_) :
+    ownOf at_ (lateOf at_ own).toUInt8.toUInt64 ≤ own ∧ own ≤ ownOf at_ (lateOf at_ own).toUInt8.toUInt64 + 1 ∧ own + PUSH_DELAY < at_ := by
+  unfold ownOf lateOf PUSH_LIFE EARLY_EXACT PUSH_DELAY at *; bv_decide
+
+/-- What the byte says once it says again: the slot does not wander when the pool's close goes on after `ownFirst`. -/
+theorem lateOf_ownOf {at_ : UInt64} {b : UInt8} (h : PUSH_LIFE < b.toUInt64) (h2 : 200 ≤ at_) : (lateOf at_ (ownOf at_ b.toUInt64)).toUInt8 = b := by
+  unfold ownOf lateOf PUSH_LIFE EARLY_EXACT at *; bv_decide
+
+/-- **A close by the pool leaves an own wish that can still be filled what it asked for**: its size, its worst price and (`ownOf_lateOf`) its own slot. The
+    pool's close begins to wait now, so no price from before the pool had to close the seat fills it. -/
 theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOver sd now ts s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
     (ha : s.readU8 (sd + SeatOff.state) = ASKED) (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) :
-    t.readU64 (sd + SeatOff.askSlot) = now ∧ t.readU8 (sd + SeatOff.askLate) = 0 ∧ t.readU8 (sd + SeatOff.state) = FORCED ∧
+    t.readU64 (sd + SeatOff.askSlot) = now ∧ t.readU8 (sd + SeatOff.askLate) = (lateOf now (s.readU64 (sd + SeatOff.askSlot))).toUInt8 ∧
+    t.readU8 (sd + SeatOff.state) = FORCED ∧
     t.readU64 (sd + SeatOff.askQty) = s.readU64 (sd + SeatOff.askQty) ∧ t.readU64 (sd + SeatOff.askWorst) = s.readU64 (sd + SeatOff.askWorst) := by
   have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd
   have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
@@ -836,17 +850,21 @@ theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOv
   simp only [ha, beq_self_eq_true, if_true] at h
   replace h := SvmPeel.bind_loadU64_ok h
   rw [if_pos (UInt64.le_iff_toNat_le.mpr hl)] at h
-  replace h := SvmPeel.bind_storeU64_ok h
+  unfold forceBeside at h
+  simp only [bind_assoc] at h
+  replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_storeU8_ok h
+  replace h := SvmPeel.bind_storeU64_ok h
   replace h := SvmPeel.bind_storeU8_ok h
   have e := (bpure h).2
   subst e
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), SvmState.readU64_writeU64_same]
-  · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU8_self]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), SvmState.readU64_writeU64_same]
+  · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
+      MemBytes.readU8_writeU8_self]
   · rw [MemBytes.readU8_writeU8_self]
-  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
-  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
 
 /-- How far from the mark a close by force may be: a tenth at most. -/
 theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forcedMost mData mark s = .ok r t) : r.toNat ≤ mark.toNat / 10 := by
