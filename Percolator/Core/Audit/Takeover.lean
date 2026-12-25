@@ -61,7 +61,7 @@ def TheseAccounts : Prop :=
     - All your money and all your unpaid gains, in full, in active markets with a young price, are less than your
       maintenance margins together.
     - Your free money, this position's lock and its own unpaid gain are less than three fifths of its margin.
-    Opening counts only what a market can pay now, because opening can wait. Here the whole gain counts, because a
+    Opening counts no unpaid gain, because opening can wait. Here the whole gain counts, because a
     takeover cannot be undone, and the gain is usually paid as soon as the losers are refreshed.
     WARNING: a gain in another market protects you down to three fifths of this margin, not further, and only while that
     market is active and has a young price. So a hedge can lose its losing side while your worth is positive. Anybody
@@ -177,8 +177,8 @@ def OthersKeepTheirs : Prop := ∀ r : Call, r.Happened → ∀ p, PortfolioOf r
     new ≤ onSide r.c SIDE_LONG r.hit.market p + onSide r.c SIDE_SHORT r.hit.market p
 
 /-- 11. The taker needs what somebody who opens a position needs: afterwards all the taker's locks are full with paid
-    money, and the initial margins of all positions are covered by money and by the credit for unpaid gains, the same
-    `credit` as in a trade. -/
+    money, and the initial margins of all positions are covered by money. The `credit` for unpaid gains is 0, as in a
+    trade. -/
 def TakerCanCarryIt : Prop := ∀ r : Call, r.Happened → let t := r.taker.after
   t.totalLockedMm = t.totalMm ∧
   TradeText.initialMargins r.after r.taker.key ≤ cash t + TradeText.credit r.after r.taker.key
@@ -210,8 +210,9 @@ def PromisesNV : Prop :=
     ∃ vault, 0 < tokens r.c vault ∧ VaultCovers r.c r.pid r.dex.key vault) ∧
   -- money and unpaid gains cover all margins: only the rule of three fifths allows this one
   (∃ r : Call, r.Happened ∧ r.loser.before.totalMm.toNat ≤ cash r.loser.before + r.hit.gains r.loser.key) ∧
-  -- the taker can carry it only with an unpaid gain: the money is less than the initial margins
-  (∃ r : Call, r.Happened ∧ cash r.taker.after < TradeText.initialMargins r.after r.taker.key) ∧
+  -- the taker has an unpaid gain, which counts nothing: the money alone covers the initial margins
+  (∃ r : Call, r.Happened ∧ (∃ l ∈ positions r.after r.taker.key, 0 < l.posPnl) ∧
+    TradeText.initialMargins r.after r.taker.key ≤ cash r.taker.after) ∧
   -- the loser has a position in a second market, and a third portfolio holds the market that is taken
   (∃ r : Call, r.Happened ∧ (∃ l ∈ positions r.c r.loser.key, l.side ≠ SIDE_FLAT ∧ l.market ≠ r.hit.market) ∧
     ∃ p, PortfolioOf r.c r.pid r.dex.key p ∧ p ≠ r.loser.key ∧ p ≠ r.taker.key ∧

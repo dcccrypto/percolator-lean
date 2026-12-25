@@ -87,11 +87,9 @@ structure Trader where
 /-- `a + b`, or `most`. -/
 @[inline] def plus (a b : UInt64) : UInt64 := a + least b (most - a)
 
-/-- What an unpaid gain counts towards initial margins: of everything that the market owes it can pay `funds` now, and
-    each gain counts in that share. A market that is not active counts nothing. -/
-@[inline] def credit (t : Terms) (p : Pool) (unpaid : UInt64) : Scalar UInt64 := do
-  let money ← poolFunds t p
-  Scalar.ite (!t.active || p.owed = 0) (Scalar.pure 0) (shareDown unpaid (least money p.owed) p.owed)
+/-- What an unpaid gain counts towards initial margins: nothing. Only paid money opens a position (our devnet track; upstream
+    counts the share that the market can pay now). -/
+@[inline] def credit (_t : Terms) (_p : Pool) (_unpaid : UInt64) : Scalar UInt64 := Scalar.pure 0
 
 /-- Pay the trader's gains if the pool can pay everything it owes. Insurance may be lent for this, up to the
     market's limit. Otherwise nothing is paid now. -/

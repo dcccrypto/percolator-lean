@@ -125,7 +125,7 @@ theorem atMark_happened : atMark.Happened :=
 
 theorem _root_.Percolator.Core.Audit.TradeOp11.promisesNV : PromisesNV :=
   ⟨fun part hp => ⟨trade, happened, parts part hp⟩, ⟨trade, happened, onlyReduces⟩,
-    ⟨trade, happened, twoMarkets⟩, ⟨trade, happened, opens, short⟩, atMark, key 14, atMark_happened, covered,
+    ⟨trade, happened, twoMarkets⟩, ⟨trade, happened, opens, exact_⟩, atMark, key 14, atMark_happened, covered,
     atMark_setup, by rw [atMark_fills]; exact List.cons_ne_nil _ _, below, only_reduces⟩
 
 end Percolator.Core.Audit.TradeOp11.Example

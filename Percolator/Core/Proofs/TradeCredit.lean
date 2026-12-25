@@ -145,8 +145,7 @@ theorem credit_le {t : Impl.TradeStep.Terms} {o : Order} {m m' : Book} {a b a' b
   split
   · have share : shareNat (fundsNat t.toTerms m'.pool) u.toNat m'.pool.owed.toNat ≤
         fundsNat t.toTerms m'.pool := by
-      refine Nat.le_trans ?_ (Nat.min_le_left _ m'.pool.owed.toNat)
-      exact Nat.div_le_of_le_mul (Nat.mul_le_mul_right _ within)
+      exact Nat.zero_le _
     refine Nat.le_trans share ?_
     unfold fundsNat
     omega
