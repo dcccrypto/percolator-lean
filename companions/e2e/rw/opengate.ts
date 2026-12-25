@@ -10,7 +10,7 @@ import { GateWorld, MAX, type GPool } from "@litesvm/gateworld.js";
 // @ts-ignore
 import { check, finish, U, type Owner } from "@litesvm/world.js";
 import * as rc from "../../client/risk.js";
-import { buildExit, buildTrade, openGate } from "../../client/risk-exit.js";
+import { buildExit, buildTrade, priceGate } from "../../client/risk-exit.js";
 
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), f = (x: bigint) => (Number(x) / 1e6).toFixed(2);
 const section = (name: string, g: () => void) => { if (ONLY.length && !ONLY.includes(name)) return; try { g(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 900)); } };
@@ -149,7 +149,7 @@ async function client() {
   const clock = (W: GateWorld) => { const d = Buffer.alloc(40); d.writeBigUInt64LE(W.slot, 0); d.writeBigInt64LE(W.ts, 32); return { data: d, owner: PublicKey.default, lamports: 1n }; };
   const want: Record<string, rc.Refusal | null> = { calm: null, behind: "far", old: "old", halted: "halted", unsure: "no-price", "partly-verified": "no-price", gone: "no-price" };
   for (const [id, f] of [["calm", (W: GateWorld, p: GPool) => { W.wait(1); W.post(p.src, 100n * U); }], ...states] as typeof states) {
-    const { W, p } = start(), a = W.owner(5000n * U), keys = { ...W.keys(p), feedProof: W.proof(p) }, c = conn(W); f(W, p); const g = await openGate(c, keys), s = W.open(p, a, true, U); check(`CL.${id}`, g.refusal === want[id] && (g.refusal === null) === s.ok, `client says ${g.refusal} (${g.text}), chain ${s.ok ? "landed" : s.code}`);
+    const { W, p } = start(), a = W.owner(5000n * U), keys = { ...W.keys(p), feedProof: W.proof(p) }, c = conn(W); f(W, p); const g = await priceGate(c, keys), s = W.open(p, a, true, U); check(`CL.${id}`, g.refusal === want[id] && (g.refusal === null) === s.ok, `client says ${g.refusal} (${g.text}), chain ${s.ok ? "landed" : s.code}`);
   }
   const { W, p, z } = start(), a = W.owner(5000n * U), b = W.owner(5000n * U), c = conn(W), keys = { ...W.keys(p), feedProof: W.proof(p) }, tr = (o: Owner, x: any = {}) => buildTrade(c, { ...keys, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, buys: true, qty: 5n * U, limitPx: rc.NO_LIMIT, ...x }), ex = (o: Owner) => buildExit(c, { ...keys, holderPortfolio: o.pfl, holderOwner: o.kp.publicKey }), ops = (x: any) => x.steps.map((q: any) => q.op).join();
   let threw = ""; try { await tr(a, { feedProof: undefined }); } catch (e: any) { threw = e.message; } check("CL.an-order-without-the-price-accounts-is-not-built", /feedProof/.test(threw), threw);
