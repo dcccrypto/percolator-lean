@@ -132,6 +132,27 @@ u("um_spread_init", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps)
 u("um_spread_dials", R, *drop("  userSpread (← loadU64 mData MktOff.maxMoveBps) (← loadU64 cData CfgOff.spreadBps)"), ["SP2.a-pool-from-before"], "1023", "a pool from before the rule goes on as if there were none")
 u("um_spread_99", R, "SolanaM.require (spread >= USER_MIN_SPREAD_BPS)", "SolanaM.require (spread >= USER_MIN_SPREAD_BPS - 1)", ["SP1.no-pool-with-a-spread-of-99"], "1023", "one below the smallest")
 
+# ---- who may change what in PushFeed (suite ../litesvm/pushgov) ----
+GOV = "pushgov"
+def v(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = GOV
+v("pg_cap_cancel", P, *drop("  if (← loadU8 fd FeedOff.pKind) == Kind.setPolicy then zeroWords fd FeedOff.pKind PENDING_FEED_WORDS"), ["L3."], "1310", "the guardian cuts the cap, and anybody applies an older change that puts it back")
+v("pg_cap_cancel_all", P, "  if (← loadU8 fd FeedOff.pKind) == Kind.setPolicy then zeroWords fd FeedOff.pKind PENDING_FEED_WORDS", "  zeroWords fd FeedOff.pKind PENDING_FEED_WORDS", ["L4."], "-", "cutting the cap also stops the closing of the feed")
+v("pg_tighten_cancel", P, "  copyParams cur par\n  zeroWords sd SetOff.pKind PENDING_SET_WORDS\n", "  copyParams cur par\n", ["G1.and-a-waiting-change-is-gone"], "-", "an older, looser change undoes a tightening")
+v("pg_tighten_band", P, *drop("    (← loadU64 par ParOff.bandBps) <= (← loadU64 cur ParOff.bandBps) &&"), ["G1.tighten-cannot-loosen-bandBps"], "1313", "the admin widens the band at once")
+v("pg_expiry", P, *drop("  SolanaM.require (nowSlot - eff < (← loadU64 g RootOff.addDelaySlots) * TTL_MULT) PFErr.expired"), ["G3.too-late"], "1312", "a forgotten change is applied months later")
+v("pg_close_to", P, *drop("      requireKeyEq (AccountView.keyPtr recip) (g + RootOff.admin) PFErr.badRecipient"), ["F2.the-rent-goes-to-nobody-else"], "-", "whoever applies the closing of a feed keeps its rent")
+v("pg_pauser_once", P, *drop("    SolanaM.require (on == 1) PFErr.notPauser"), ["P1.and-cannot-undo-it"], "-", "a pauser key lifts a pause of the guardian")
+v("pg_gate_set", R, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof"), ["F4.other-pushers"], "1033", "the pool opens on the price of pushers that the market did not choose")
+v("pg_relay_set", F, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (cData + CfgOff.sourceFeedId) RErr.sourceDrift"), ["F4."], "978", "a feed at the same address under other pushers moves a running market")
+
+# ---- funding on sides that a bankruptcy cut, while the price moves (suite ../litesvm/fundbooks) ----
+BOOKS = "fundbooks"
+def b(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = BOOKS
+b("fb_alone", F, "let c ← (if cut then payerCharge oiP rP whole (diff * K_SCALE)", "let c ← (if cut then payerCharge oiP rP whole (0 * K_SCALE)", ["BOOKS."], "-", "the relay books the funding as if Core rounded it apart from the price move: a part is lost at each crank")
+b("fb_direction", F, "(decide (np < oldP) == (oDir == 0)) else pure 0)", "(decide (np < oldP) != (oDir == 0)) else pure 0)", ["BOOKS."], "-", "the rounding is taken for a gain where it is a loss")
+b("fb_less", F, "(if less then oDir else if oDir == 0 then 1 else 0)", "(if oDir == 0 then 1 else 0)", ["BOOKS."], "-", "what Core did not take is booked as paid twice")
+b("fb_no_cut", F, "let cut := !(whole == 0 || rP <= oiP || oiP == 0);", "let cut := !(whole == 0 || rP <= oiP || oiP == 0 || true);", ["BOOKS."], "-", "a cut side is booked like a whole one: the payers pay more than is due")
+
 PIN = os.path.abspath(os.environ["PIN_TREE"]); SVM = PIN + "/.lake/packages/lean-svm/.lake/build"
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
 LIBS = [f"{SVM}/lib/lean", f"{PIN}/.lake/build/lib/lean", f"{COMP}/.lake/build/lib/lean"]
@@ -163,7 +184,7 @@ def user_suite(d, prog=None, so=None, UM=UM):
         if not f.endswith(".so"): continue
         if os.path.lexists(t): os.remove(t)
         os.symlink(so if prog and f == FILE[prog] + ".so" else os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
-    cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM == WAITS else ["bash", f"{HERE}/run.sh", UM]
+    cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM in (WAITS, GOV, BOOKS) else ["bash", f"{HERE}/run.sh", UM]
     r = sh(cmd, CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours); open(f"{d}/{UM}.log", "w").write(r.stdout)
     return {f"{UM}:{n}": x.strip()[:200] for n, x in re.findall(r"^FAIL ([^:\n]+):?(.*)$", r.stdout, re.M)}, ([] if re.search(r"\d+ ok / \d+ failed", r.stdout) else [UM])
 
@@ -180,7 +201,7 @@ def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:

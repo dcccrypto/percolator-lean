@@ -8,8 +8,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 ## Where it runs
 
 1. **Devnet only.** On the devnet stack of 24 Dec 2026 the Launcher is `AcJrdUVAEEvxg7StF7LvyWf6ALH2wY7kKf7vkxR2T5Rt`. It is not deployed on mainnet.
-2. **Core is not changed by the Launcher.** The Launcher is a companion over the rewritten Core, `dcccrypto/percolator-lean` at `81cc0621` (Toly's
-   `78333d06` with one change: an unpaid gain counts 0 towards initial margin). A market the Launcher created follows Core's rules for trading,
+2. **Core is not changed by the Launcher.** The Launcher is a companion over the rewritten Core, `dcccrypto/percolator-lean` at `516acf04` (Toly's
+   `78333d06` with one change in the program: an unpaid gain counts 0 towards initial margin). A market the Launcher created follows Core's rules for trading,
    takeover, settlement and resolution; the Launcher's checks apply at its own instructions.
 3. **The program is upgradeable.** The devnet program has an upgrade authority, which can replace the file. `ci/rw-elfs.sha256` is the build of this
    repository; anyone who relies on it must compare the on-chain bytes (`solana program dump`, then `shasum -a 256`).
@@ -45,6 +45,10 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    capped at what the shares were worth when he asked. The rest goes to those who stay. If nobody stays, it belongs to nobody, for good: 120 of fees in the test, and it dilutes every
    later holder. Our launch step therefore puts $1 of ours into each pool and leaves it there (row `PW7.the-rest-has-an-owner`). A pool without such a deposit has this fault.
    (c) Markets made by a Launcher from before this rule keep their pool without waits.
+   **What a crash costs the insurance pool.** It pays for accounts that went broke before somebody closed them. Somebody can trade with himself in Core at the late mark and let the losing side go
+   broke, again and again while the mark follows the price. A fall of 95 %, 20,000 contracts, 5,000 in the insurance pool: closed one crank late it has 4,563 left, three late 4,119, ten late 2,750. A pool
+   of the market that goes broke against its creator's own second wallet cost it 1.80 when closed within 12 cranks, 782 after 40, and all 5,000 when nobody closed it until the end.
+   So the money there depends on a keeper that closes broke accounts within seconds. We run one; nothing on chain makes sure of it.
    BufferTranche needs a pool without waits, so it does not work with this Launcher; it is not part of the devnet launch, and neither is PositionCustody.
 
 ## What "verified" means

@@ -6,8 +6,9 @@ Version 2 is for the stack on the rewritten Core. A feed has 576 bytes. The firs
 - **Two prices.** `price` is what the pushers agree on, as in v1, with no limit. `limPrice` is what markets follow: after each agreement it moves towards
   `price` by at most 10 % in 150 slots, in proportion to the slots since the last move, and never by more than 10 % at once, however long the gap was.
   The number of posts makes no difference. A pause sets `price` to 0 and leaves `limPrice` alone. The first agreement of a feed sets it.
-- **`capUsd`.** The most open interest that a market on this feed may have, in 1e-6 USD, at most $100M. The admin sets it with InitFeed; a raise is
-  a SetPolicy (a day's notice); op 12 `LowerCap` (admin or guardian) lowers it at once.
+- **`capUsd`.** The open interest up to which the pool of a market on this feed opens, in 1e-6 USD, at most $100M. The admin sets it with InitFeed; a raise is
+  a SetPolicy (a day's notice); op 12 `LowerCap` (admin or guardian) lowers it at once and cancels a SetPolicy that waits, so that an older raise
+  cannot be applied after a cut (`e2e/litesvm/pushgov.ts`, rows `L3`).
 - **Evidence.** PROVEN: `limit_between`, `limit_step`, `limit_step_tenth`, `limit_progress` (`Companions/PushFeedLimit.lean`), `limitFeed_ok`, `limitFeed_frame` (`PushFeedVerify.lean`), and the claims below, whose proofs were
   built again on this version. TESTED: `e2e/rw/usermarket.ts` on the certified program (one and two bad pushers, a pump, a rug, an outage, the cap), with
   mutants `um_limit`, `um_limit_per_post`, `um_agree`, `um_cap_raise`, `um_cap_delay`. The Rust rows named below (`tools/scenario-harness`) ran on v1 only.

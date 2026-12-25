@@ -7,10 +7,16 @@ theorem statements in `Companions/PushFeedModel.lean` and `Companions/PushFeedVe
 ## Version 2, markets of users (read this first)
 
 What is different from the points below for a feed of version 2 (FeedRelay source type 4, RiskController `FeedCheck`):
-- **Two stolen pusher keys of three** still make the price. The mark then moves by at most 10 % a minute, nobody can open with the pool once it is further than the pool's spread (at most 0.3 %) from
+- **Two stolen pusher keys of three** still make the price. The mark then moves by at most 10 % in 150 slots, nobody can open with the pool once it is further than the pool's spread (at most 0.3 %) from
   the posted price, and the guardian can halt the market or pause the feed. It goes on until somebody does. Nothing halts by itself.
+- **What "10 % in 150 slots" means.** 150 slots are 36 to 60 s, by how fast the network makes slots. The steps add up: 10.1 % in 150 slots with steady posts. After a silence of 150 slots or more
+  the first step may be the whole 10 % at once, so the 150 slots after a gap can bring 21 %.
+- **Whoever moves the token's own price moves ours.** With a token he can move, its maker for example, he can empty the pool in less than an hour (`docs/risk-known-limits.md`, point 2).
 - **A real crash is paid in full.** The limit slows the mark down, it does not change where it ends. Who was short before a fall of 95 % is paid for it by
-  the pool, up to `capUsd` of open interest. `capUsd` is per feed and each market has the cap for itself: five markets on one feed can lose five times.
+  the pool. `capUsd` is per feed and each market has the cap for itself: five markets on one feed can lose five times.
+- **`capUsd` limits what the pool opens, not all open interest.** It is checked when somebody opens with the pool (`FeedCheck`, `Trade`). For two wallets that trade
+  with each other in Core only the market's `maxOi` counts: contracts, not dollars, compared with the cap once, at the price of the day the relay is set up. After a doubling they took open interest to
+  $10,000 on a feed with a cap of $5,000. The insurance pool stands behind those positions too. Lowering the cap closes nothing.
 - **The posted price is late, and the pool pays for it.** It is an average over 15 to 30 s. Who watches the DEX pools himself can open before it moves
   and keeps the jump less his costs, again and again on a volatile token. Only a wide spread and a small cap hold it down (`docs/risk-spec-2.11.md`).
 - **The mark is late.** A token that loses 95 % at once needs about half an hour until the mark is there. All that time nobody can open, and
@@ -27,8 +33,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 
 ## Where it runs
 
-1. **Devnet only.** PushFeed is not deployed on mainnet. Markets on it are beta candidates only if it clears its gate (council PASS and a clean
-   7-day devnet soak).
+1. **Devnet only, with test money.** PushFeed is not deployed on mainnet. On devnet the markets that users launch run on it. It had no long soak before that.
 2. **The program is upgradeable.** The upgrade authority can replace the ELF at once: on devnet it is a plain key held by us, with no
    timelock and no multisig (the add/loosen timelock of claim 10 in the spec covers keys and parameters, not the program). Compare the
    on-chain bytes with the certified hash (`solana program dump`, then `shasum -a 256`, see ci/pushfeed-elf-hashes.txt) before relying on it.
@@ -39,17 +44,15 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
    price per market. The program publishes the lower median of the fresh posts only when at least `k` posts are fresh and at least `k` of them
    agree within `bandBps` (at most 1 %) of that median. With fewer than `k` dishonest keys the published price is within the band of an honest
    post; with dishonest posts a strict minority of the fresh posts it lies between two honest prices. **If `k` or more keys are compromised, they
-   set the price.** For a market with open positions, what then bounds the damage is the market's per-slot price clamp in Core (`maxMoveBps`,
-   chosen when the market is created: the devnet soak-market script `e2e/pushfeed-soak-markets.ts` defaults to 20 bps; PushFeed does not
-   check it) and how fast we pause the feed. A market with no open positions can take the feed price in one step, so the first trader into
-   an empty market can trade at the attackers' price.
+   set the price.** What markets follow then moves by at most 10 % in 150 slots (`limPrice`), with or without open positions, and what bounds the damage
+   is how fast we pause the feed. (In version 1 there was no such limit: a market without open positions took the feed price in one step.)
 4. **Same code, same sources.** All pushers run our code and read similar sources. A bug shared by all pushers, or a manipulated source all of
    them read, is not caught by the quorum. Our pusher refuses a market unless a policy file it read at start-up hashes to the feed's on-chain policy hash. The
    program itself checks only a 4-byte tag of that hash on each post, so a key running other software can post
    with a matching tag. No automatic monitor pauses a feed today: a pause is a manual action.
 5. **Thin pools can be pushed.** For long-tail tokens the pushers read DEX pools with a 15-30 s TWAP plus aggregator APIs. Someone who moves the
-   pools and the aggregators for longer than that can move our price. Open-interest caps are not sized per market yet: the devnet
-   soak-market script defaults to one flat cap ($100,000) for every market.
+   pools and the aggregators for longer than that can move our price. The cap of a feed is set by our launch server from the depth of the token's
+   own pools on the day of the launch; the program only checks that it is at most $100M. It does not follow the pools when they get thinner: somebody has to lower it.
    **One moved source can stop a long-tail market.** A pusher posts nothing for a market whose fresh sources disagree by more than the policy's
    `maxSpreadBps` (200 bps for long-tail). The test includes every fresh source, so holding one pinned pool just over 2 % away (longer than its
    TWAP) stops all pushers for that market even when the other sources agree. Held past the market's staleness limit, this leads to 6.
@@ -57,16 +60,16 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 ## Liveness
 
 6. **No quorum, no price.** If fewer than `k` pushers post fresh agreeing prices (outage, disagreement > band, pause), the record stops updating.
-   Core then treats the market as stale: once the price is older than the market's `maxStaleness` (set at creation: 600 slots, about 4 min,
-   by default in the devnet soak-market script; for these markets (oracle class 0) the Launcher requires at least 316 slots, about 2 min; Core counts the age from its last
-   accepted crank, which may itself use a record up to 150 slots old) it becomes reduce-only and anyone may start its wind-down,
+   The pool stops opening at once (its price check needs a fresh agreement). Core treats the market as stale once the price is older than the market's `maxStaleness`
+   (set at creation, 1,500 to 9,000 slots for the markets of users, we use 4,500; Core counts the age from its last
+   accepted crank, which may itself use a record up to 150 slots old): it becomes reduce-only and anyone may start its wind-down,
    which is final. This is the same rule Pyth-priced markets follow today.
 7. **A pause stops the price at once.** The guardian, the admin, or one of two pauser keys can pause feeds. A pause makes the record unreadable
    at once (the same transaction sets price and publish slot to 0), so the market goes stale as in 6. A pauser key can pause once (up to 28 feeds in that one
    call) and is then disarmed until the guardian re-arms it; with more than 28 feeds one pauser key cannot stop them all. Pausers cannot unpause.
 8. **The publish slot is when posts landed, not when the price was observed.** Source data behind a fresh record can be up to the pusher's TWAP
-   window plus `maxAgeSecs` (at most 60 s) plus the source's own age old, plus whatever record age the reader accepts (Toly's OracleAdapter:
-   its `maxFeedAge`, 150 slots for our markets).
+   window plus `maxAgeSecs` (at most 60 s) plus the source's own age old, plus whatever record age the reader accepts (FeedRelay: its
+   `maxSourceAge`, 150 slots for our markets; the pool's price check: 100 slots).
 
 ## Governance
 
@@ -77,7 +80,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
    Three immediate actions loosen: unpausing a feed (admin or guardian), SetPausers (the guardian replaces both pauser keys and re-arms
    them), and the guardian's RevertTighten, which puts back the parameters that were in force before the admin's last Tighten
    (only that one earlier set, re-checked against the limits and the live key count). The next Tighten or an applied SetParams
-   replaces that saved set.
+   replaces that saved set. LowerCap (admin or guardian) lowers a feed's `capUsd` at once and cancels a SetPolicy that waits for that feed.
 10. **The guardian can stop markets but cannot set a price.** A compromised guardian can pause feeds or remove keys, which can end push markets
     (see 6); it can also unpause a feed that was paused for a reason, replace the pauser keys, and RevertTighten (see 9), which puts back
     the `k` and limits saved before the last Tighten at once (a lower `k` only if that Tighten raised it). It has no instruction that writes
@@ -98,14 +101,13 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
     record unless a reader asks for stale data (`allowStale`); then it gets `(0, 0)` and must treat that as no price.
 14. **A closed feed's address can be reused.** CloseFeed moves all lamports out, so the account disappears. Whoever holds the feed
     keypair (the operator who created it), together with the admin's signature (InitFeed is admin-only), could then create a new
-    feed at the same address under another set. Nothing on chain
-    detects that in this version: Toly's OracleAdapter pins the feed address and its owner program, not the set, and FeedRelay and the
-    Launcher cannot register a PushFeed feed yet. The planned FeedRelay/Launcher identity change (a separate PR) is designed to record the
-    set at registration and refuse a changed set. Until then, close a feed only after the markets that read it are wound down.
+    feed at the same address under another set. FeedRelay records the set when the relay is made and refuses a record of another set
+    (978), and the pool's price check does the same (1033; `e2e/litesvm/pushgov.ts` F4), so a running market takes nothing from it. It has no price at all then, and ends as in 6.
+    So close a feed only after the markets that read it are wound down.
 15. **Small key sets cannot grow.** Adding a key needs `2k > nLive + 1` and `k <= nLive + 1`; setting a new `k` (SetParams or
     Tighten) needs, for that new `k`, `2k > nLive` and `k + 1 <= nLive`. So a 2-of-3 set (the beta minimum and both devnet sets) can never have more than 3 live keys or raise `k` (after a
     removal it can add a replacement): moving to the mainnet plan of 5 keys needs a new set, new feeds and new markets. A set with fewer than
     3 live keys and fewer than `k - 1` of them (e.g. `k = 3` with 1 live key) cannot be revived by AddKey or SetParams. Feeds stay bound to their set for life.
-16. **Units.** A feed's price is an integer in the feed's own `unitExp` (fixed at InitFeed: SOL-USD -6, JUP-USD -9, BONK-USD -12 on devnet).
-    Toly's OracleAdapter reads it as-is and no reader checks `unitExp`, so a market's position unit follows it: for JUP one unit is 1,000 JUP
-    and for BONK 1,000,000 BONK.
+16. **Units.** A feed's price is an integer in the feed's own `unitExp` (fixed at InitFeed; our launch server picks it by the token's price).
+    FeedRelay reads it as-is and no program checks `unitExp`, so a market's position unit follows it: with -9 one unit is 1,000 tokens,
+    with -12 it is 1,000,000. The app has to say so.
