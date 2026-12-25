@@ -7,7 +7,7 @@ transaction: 72 bytes and 1,267 compute units more (587 to 659 bytes, 12,339 to 
 `client/risk-exit.ts`: pass both as `feedProof` in the pool's keys. `buildTrade` throws without it for an order that can open. `buildExit` adds the check only
 when the holder's record does not cover the position, so an exit never waits for a price that it does not need.
 
-**What to tell the user** (`openGate(conn, keys)` reads the state; texts: `REFUSAL_TEXT` in `client/risk.ts`). On chain all of them are 1034:
+**What to tell the user** (`priceGate(conn, keys)` reads the state; texts: `REFUSAL_TEXT` in `client/risk.ts`). On chain all of them are 1034:
 
 | reason | text |
 |---|---|
@@ -26,7 +26,7 @@ when the holder's record does not cover the position, so an exit never waits for
 - The Pyth price must be posted at least every 40 s, or nothing opens. **That is the least, not the goal.** With a post every 20 s a bot that watches the
   exchange still takes nearly as much as without the gate; with one every second it finds nothing (`docs/risk-known-limits.md`, point 2). Before real money:
   post every 1 to 2 s, or let the app post a fresh price with each order and give the relay a small `maxSourceAge`.
-- Watch the share of time in which `openGate` refuses. A market that is shut for minutes without a jump has a keeper or poster problem.
+- Watch the share of time in which `priceGate` refuses. A market that is shut for minutes without a jump has a keeper or poster problem.
 
 **Order of the upgrade.** 1. Clients that know both programs, with `feedProof: NO_GATE`. 2. The program. 3. Clients with the two accounts. Between 2 and 3 new
 positions are refused and closing works. No account is changed and nothing has to be migrated. A client that forgets step 3 cannot open; it cannot lose money.
