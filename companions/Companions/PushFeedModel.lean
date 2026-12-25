@@ -553,7 +553,8 @@ theorem agg_slot_quorum (p : Params) (now : Now) (keys : List KeyEnt) (posts : L
     (h : aggregate p now keys posts prevSlot = some (m, c, s)) (hs : prevSlot < s) :
     p.k ≤ cntGe (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) s := by
   obtain ⟨_, _, hs', hk1, hkA⟩ := agg_some_shape p now keys posts prevSlot m c s h
-  have := (kthNewest_spec p.k _ hk1 (by rw [List.length_map]; exact hkA)).2
+  have := (kthNewest_spec p.k (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) hk1
+    (by rw [List.length_map]; exact hkA)).2
   have he : s = kthNewest p.k (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) := by omega
   rw [he]; exact this
 
