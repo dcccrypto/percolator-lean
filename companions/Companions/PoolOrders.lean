@@ -232,13 +232,14 @@ def handlePrepareSeat (input : Ptr) : SolanaM Unit := do
   nonDup seat; nonDup rcfg; nonDup owner; nonDup sysProg
   stepToEmpty sysProg seat TAG_SEAT (AccountView.keyPtr rcfg) (AccountView.keyPtr owner) progId SeatOff.size OErr.badSeat
 
-@[noinline] def cpiSeatPortfolio (percProg dex pfl seat : AccountView) (rcfgKey ownerKey : Ptr) (bump : UInt8) : SolanaM Unit := do
-  let buf ← stackAlloc 360
+@[noinline] def cpiSeatPortfolio (percProg dex pfl seat : AccountView) (rcfgKey ownerKey progId : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 488
   let metas := buf + 40
   let infos := buf + 88
   let data  := buf + 256
   storeU8 data 0 IxOp.initPortfolio
-  writeMeta metas        dex  0 0
+  let shut ← dexClosed dex
+  writeMeta metas        dex  0 (if shut then 1 else 0)
   writeMeta (metas + 16) pfl  1 1
   writeMeta (metas + 32) seat 0 1
   writeAccountInfo infos         dex
@@ -246,8 +247,18 @@ def handlePrepareSeat (input : Ptr) : SolanaM Unit := do
   writeAccountInfo (infos + 112) seat
   writeInstruction buf (AccountView.keyPtr percProg) metas 3 data 1
   let signersArr ← writePdaSigner4 (buf + 264) TAG_SEAT rcfgKey ownerKey bump
-  let rc ← sysInvokeSignedC buf infos 3 signersArr 1
-  SolanaM.require (rc == 0) rc
+  if shut then
+    let _ ← dexSigner (buf + 360) percProg dex (← dexBump percProg dex progId)
+    let two := buf + 456
+    storeU64 two 0  (buf + 272)
+    storeU64 two 8  4
+    storeU64 two 16 (buf + 368)
+    storeU64 two 24 4
+    let rc ← sysInvokeSignedC buf infos 3 two 2
+    SolanaM.require (rc == 0) rc
+  else
+    let rc ← sysInvokeSignedC buf infos 3 signersArr 1
+    SolanaM.require (rc == 0) rc
 
 /-- Op 11 `OpenSeat` `[seat(W), rcfg, wallet(S), percProg, dex, pfl(W,S new Core portfolio)]`, data `[11, 0 x7, keyEnd @8, key @16]`. -/
 def handleOpenSeat (input : Ptr) : SolanaM Unit := do
@@ -274,7 +285,7 @@ def handleOpenSeat (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 s SeatOff.magic) == 0) Err.accountAlreadyInitialized
   let bump ← canonBump TAG_SEAT (AccountView.keyPtr rcfg) (AccountView.keyPtr owner) progId (AccountView.keyPtr seat) OErr.badSeat
   requireFunded pfl
-  cpiSeatPortfolio percProg dex pfl seat (AccountView.keyPtr rcfg) (AccountView.keyPtr owner) bump.toUInt8
+  cpiSeatPortfolio percProg dex pfl seat (AccountView.keyPtr rcfg) (AccountView.keyPtr owner) progId bump.toUInt8
   storeU32 s SeatOff.magic MAGIC_SEAT
   storeU8  s SeatOff.bump bump.toUInt8
   storeU8  s SeatOff.version 1

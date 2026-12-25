@@ -1078,16 +1078,31 @@ def bookRoom (eq loss : UInt64) : UInt64 :=
 
 /-! ### CPIs -/
 
+/-- "pldx": the closed dex of a Core program and a mint, at an address of this program. In a closed dex Core opens a portfolio only if the
+    dex's own key signs, so every portfolio there is a pool or a seat of this program. -/
+def TAG_DEX : UInt32 := 0x78646c70
+
+/-- Is the dex closed? Its byte 7 says so, for good. -/
+@[inline] def dexClosed (dex : AccountView) : SolanaM Bool := do return (← loadU8 (AccountView.dataPtr dex) 7) != 0
+
+/-- The signer entry of the closed dex, with its bump looked for. In line, as `seatSigner`. -/
+@[inline] def dexSigner (sbuf : Ptr) (percProg dex : AccountView) (bump : UInt64) : SolanaM Ptr := do
+  writePdaSigner4 sbuf TAG_DEX (AccountView.keyPtr percProg) (AccountView.dataPtr dex + DexOff.quoteMint) bump.toUInt8
+
+@[noinline] def dexBump (percProg dex : AccountView) (progId : Ptr) : SolanaM UInt64 := do
+  canonBump TAG_DEX (AccountView.keyPtr percProg) (AccountView.dataPtr dex + DexOff.quoteMint) progId (AccountView.keyPtr dex) RErr.badPda
+
 /-- Core Op 5 `InitPortfolio` `[dex, pfl(W,S), owner = rcPda (S)]`. The new account signed the outer transaction, `rcPda` signs here. -/
 @[noinline] def cpiInitPortfolio (percProg dex pfl rcPda : AccountView)
-    (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  let buf ← stackAlloc 336
+    (cfgKeyPtr progId : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 480
   let metas := buf + 40
   let infos := buf + 88
   let data  := buf + 256
   let sbuf  := buf + 264
   storeU8 data 0 IxOp.initPortfolio
-  writeMeta metas        dex   0 0
+  let shut ← dexClosed dex
+  writeMeta metas        dex   0 (if shut then 1 else 0)
   writeMeta (metas + 16) pfl   1 1
   writeMeta (metas + 32) rcPda 0 1
   writeAccountInfo infos         dex
@@ -1095,8 +1110,18 @@ def bookRoom (eq loss : UInt64) : UInt64 :=
   writeAccountInfo (infos + 112) rcPda
   writeInstruction buf (AccountView.keyPtr percProg) metas 3 data 1
   let signersArr ← writeRcSeeds sbuf cfgKeyPtr bump
-  let rc ← sysInvokeSignedC buf infos 3 signersArr 1
-  SolanaM.require (rc == 0) rc
+  if shut then
+    let _ ← dexSigner (buf + 344) percProg dex (← dexBump percProg dex progId)
+    let two := buf + 440
+    storeU64 two 0  (buf + 272)
+    storeU64 two 8  3
+    storeU64 two 16 (buf + 352)
+    storeU64 two 24 4
+    let rc ← sysInvokeSignedC buf infos 3 two 2
+    SolanaM.require (rc == 0) rc
+  else
+    let rc ← sysInvokeSignedC buf infos 3 signersArr 1
+    SolanaM.require (rc == 0) rc
 
 /-- The taker's other markets, all writable. Their metas go to the places of a Core trade's markets; place `pos` is left out, it is for
     the market that is traded. Their account infos go to fixed places, in the order given: the runtime finds an info by its key, and the
@@ -1442,7 +1467,9 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← OldKernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
   -- LP portfolio: Core Op 5 with owner = rcPda
   requireFunded lpPfl
-  cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) bump
+  -- a pool of a user's market only in a closed dex: no ordinary wallet may stand on the other side
+  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then SolanaM.require (← dexClosed dex) RErr.bindMismatch
+  cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) progId bump
   let fData := AccountView.dataPtr lpPfl
   SolanaM.require ((← loadU32 fData 0) == MAGIC_PORTFOLIO) RErr.birthMismatch
   requireKeyEq (fData + PflOff.owner) (AccountView.keyPtr rcPda) RErr.birthMismatch
