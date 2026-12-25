@@ -6,8 +6,11 @@
  * still owed an unpaid gain there may stay open (Core refuses its CloseSeat, 119).
  * Resting orders (limit, stop loss, take profit) have a number of their own out of 64 (restBase, one bit each in restUsed), may wait long, and any order may
  * carry a trigger that every signed price has to reach. They are signed into a list, tried later (some must land, some must not) and cancelled at random.
- * Env: SEED (1), RUNS (4), STEPS (190); LIE=1 (price rule off by one), 2 (numbers may repeat), 3 (key ends ignored), 4 (cancelled orders may still fill)
- * must fail; TRACE=1 prints the Core decisions.
+ * Pools of a user's market keep a loss book (the model keeps its own, from its own positions and marks) that limits openings (1024) and lets anybody close
+ * winners (op 21). Openings stop while the relay is halted, the feed paused or the Pyth source retired (1034); the feed's own cap counts too (1051).
+ * In phases the outside price of a user's market runs far one way while a rich seat fills the room.
+ * Env: SEED (1), RUNS (4), STEPS (220); LIE=1 (price rule off by one), 2 (numbers may repeat), 3 (key ends ignored), 4 (cancelled orders may still fill),
+ * 5 (loss book ignored) must fail; TRACE=1 prints the Core decisions.
  */
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -17,9 +20,10 @@ import { check, finish, events, U, TOKEN } from "@litesvm/world.js";
 import * as ord from "../../client/orders.js";
 import * as rc from "../../client/risk.js";
 import * as PF from "../../client/pushfeed.js";
+import * as fr from "../../client/feedrelay.js";
 import * as core from "../../core2/index.js";
 
-const SEED = Number(process.env.SEED ?? 1), RUNS = Number(process.env.RUNS ?? 4), STEPS = Number(process.env.STEPS ?? 190), LIE = Number(process.env.LIE ?? 0), ONLYRUN = process.env.ONLYRUN;
+const SEED = Number(process.env.SEED ?? 1), RUNS = Number(process.env.RUNS ?? 4), STEPS = Number(process.env.STEPS ?? 220), LIE = Number(process.env.LIE ?? 0), ONLYRUN = process.env.ONLYRUN;
 let seed = 0n; const rnd = (n: number) => { seed = (seed * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n); return Number((seed >> 33n) % BigInt(n)); };
 const pick = <T>(x: T[]): T => x[rnd(x.length)], abs = (x: bigint) => (x < 0n ? -x : x), min = (a: bigint, b: bigint) => (a < b ? a : b), max = (a: bigint, b: bigint) => (a > b ? a : b);
 
@@ -28,14 +32,15 @@ const pick = <T>(x: T[]): T => x[rnd(x.length)], abs = (x: bigint) => (x < 0n ? 
 const coreCode = (c: any) => [103, 106, 107, 108, 114, 116, 130, 1025].includes(c);
 const counts: Record<string, [number, number]> = {}, core_: Record<string, number> = {}, refusedBy: Record<string, number> = {};
 const bad: string[] = []; const seen: Record<string, number> = {};
-let fills = 0, landedFills = 0, undecided = 0, takeovers = 0, lost = 0, waiting = 0, cuts = 0, outSeats = 0, totalSteps = 0, runsDone = 0, broke = 0;
+let fills = 0, landedFills = 0, undecided = 0, takeovers = 0, winnersClosed = 0, noRoom = 0, lossChecks = 0, lost = 0, waiting = 0, cuts = 0, outSeats = 0, totalSteps = 0, runsDone = 0, broke = 0;
 const note = (k: string) => { seen[k] = (seen[k] ?? 0) + 1; };
 class Disagree extends Error {}
 
 type MSeat = { s: Seat; w: number; m: number; name: string; seq: bigint; used: Set<bigint>; keys: ({ kp: Keypair; end: bigint } | null)[]; wish: null | { qty: bigint; worst: bigint; slot: bigint; time: bigint };
   pos: bigint; entry: bigint; cash: bigint; dep: bigint; out: bigint; taken: boolean; old: Keypair[]; open: boolean;
   /** resting numbers: where the 64 begin, the bits of those that are over; cancelled: those that a cancel ended; gone: every one ever filled or cancelled */ rbase: bigint; rused: bigint; cancelled: Set<bigint>; gone: Set<bigint> };
-type Mkt = { p: GPool; user: boolean; spread: bigint; truth: bigint };
+type Mkt = { p: GPool; user: boolean; spread: bigint; truth: bigint; /** the loss book as of the last look */ loss: bigint; seenMark: bigint; seenSlot: bigint; /** openings are stopped */ stopped: string; feedCap: bigint };
+const DAY = 216_000n, max0 = (v: bigint) => (v > 0n ? v : 0n);
 type Intent = { seq: bigint; signer: Keypair; qty: bigint; worst: bigint | null; buys: boolean; ro: boolean; made: bigint; last: bigint; seen: bigint; px: bigint[]; idx: number[]; keys: Keypair[]; set: PublicKey; cap: bigint; orderSeat: PublicKey; ixSigned?: any; rest?: boolean; trigger?: bigint; above?: boolean; /** a flag that does not exist is set in the signed bytes */ flag16?: boolean };
 const REST0 = 1n << 63n, FULL = (1n << 64n) - 1n;
 const isFree = (x: MSeat, n: bigint) => n >= x.rbase && n < x.rbase + 64n && !((x.rused >> (n - x.rbase)) & 1n);
@@ -47,7 +52,7 @@ function world(run: number) {
   for (const user of kinds) {
     const spread = BigInt(user ? pick([100, 100, 120, 200]) : pick([20, 20, 25, 30, 60, 100])), money = BigInt(5_000 + rnd(45_000)) * U;
     const p: GPool = user ? W.user(money, { fundingCfg: 0n }, { spreadBps: spread }) : W.pyth(money, { maxMoveBps: 40n, fundingCfg: 0n }, { spreadBps: spread });
-    mk.push({ p, user, spread, truth: 100n * U });
+    mk.push({ p, user, spread, truth: 100n * U, loss: 0n, seenMark: 0n, seenSlot: 0n, stopped: "", feedCap: user ? PF.parseFeed(W.data(p.src.key)).capUsd : NO_CAP });
   }
   const otherSet = W.newSet(W.pushers), stranger = Keypair.generate(); W.lamports(stranger.publicKey, 1_000_000_000);
   const live = [true, true, true], wallets = Array.from({ length: 3 + rnd(3) }, () => Keypair.generate()), /** markets where Core closed a broke position: what is left of its book is Core's */ cut = new Set<number>(), seats: MSeat[] = [], replays: { x: MSeat; q: Intent }[] = [];
@@ -105,7 +110,7 @@ function world(run: number) {
   const judge = (kind: string, s: any, no: { why: string; code: number | null }[], mayCore: boolean, detail = "") => {
     count(kind, s.ok);
     // the cap is looked at after the trade: Core may refuse the trade before that
-    if (no.length && !s.ok && no.every((n) => n.why === "cap") && coreCode(s.code)) { core_[`${kind}:${s.code}:over-the-cap`] = (core_[`${kind}:${s.code}:over-the-cap`] ?? 0) + 1; }
+    if (no.length && !s.ok && no.every((n) => n.why === "cap" || n.why === "room") && (coreCode(s.code) || (no.some((n) => n.why === "room") && (s.code === 1031 || s.code === 1035)))) { core_[`${kind}:${s.code}:over-the-cap`] = (core_[`${kind}:${s.code}:over-the-cap`] ?? 0) + 1; }
     else if (no.length) {
       if (s.ok) fail(`${kind} LANDED, the model refuses it: ${no.map((n) => n.why).join(", ")} ${detail}`);
       if (!no.some((n) => n.code === null || n.code === s.code)) fail(`${kind} refused with ${s.code}, the model expects ${no.map((n) => `${n.code} (${n.why})`).join(" or ")} ${detail}\n     ${s.logs.slice(-5).join("\n     ")}`);
@@ -121,6 +126,21 @@ function world(run: number) {
   const trade = (x: MSeat, dq: bigint, px: bigint) => {
     const z = x.pos + dq; if (x.pos === 0n || (x.pos > 0n) === (dq > 0n)) x.entry = (x.entry * abs(x.pos) + px * abs(dq)) / abs(z || 1n); else if (abs(dq) > abs(x.pos)) x.entry = px;
     x.pos = z; x.cash -= (dq * px) / U;
+  };
+
+  // ---- the loss book of a user's pool: the model's own, from its positions and the marks ----
+  const poolPos = (m: number) => -open().filter((y) => y.m === m).reduce((a, y) => a + y.pos, 0n);
+  /** the pool's settled money; the caller has refreshed it */
+  const poolMoney = (m: number) => { const c = core.parsePortfolio(W.data(mk[m].p.lp)); return (c.capital + c.totalLockedMm) as bigint; };
+  /** the loss as a look of now would book it, before a trade changes the pool's position */
+  const look = (m: number, E: bigint) => {
+    if (LIE === 5) return 0n; const q = mk[m], fade = ((E / 10n) * min(W.slot - q.seenSlot, DAY)) / DAY, was = max0(q.loss - fade), gone = poolPos(m) * (q.seenMark - mark(m));
+    return gone > 0n ? was + (gone + U - 1n) / U : max0(was - -gone / U);
+  };
+  const keep = (m: number, loss: bigint) => { const q = mk[m]; q.loss = loss; q.seenMark = mark(m); q.seenSlot = W.slot; };
+  const sameBook = (m: number, detail: string) => {
+    if (!mk[m].user || cut.has(m) || LIE === 5) return; const chain = W.data(mk[m].p.rcfg).readBigUInt64LE(392) as bigint; lossChecks++;
+    if (abs(chain - mk[m].loss) > 3n) fail(`market ${m}: the pool's book says loss ${chain}, the model ${mk[m].loss} ${detail}`);
   };
 
   // ---- time and prices ----
@@ -141,8 +161,8 @@ function world(run: number) {
   const settleAll_ = () => { for (let i = 0; i < 3; i++) for (const k of W.portfolios) settled(k); };
   const moneyOf = (k: PublicKey): bigint | null => { if (!settled(k)) return null; const c = core.parsePortfolio(W.data(k)); return c.capital + c.totalLockedMm; };
   const move = () => {
-    const q = pick(mk), jump = rnd(14) === 0, bps = BigInt(jump ? 100 + rnd(1401) : rnd(4) ? rnd(15) : rnd(60));
-    q.truth = rnd(2) ? q.truth + (q.truth * bps) / 10_000n : q.truth - (q.truth * bps) / 10_000n; q.truth = max(50n * U, min(200n * U, q.truth));
+    const q = pick(mk), was = q.truth, jump = rnd(14) === 0, bps = BigInt(jump ? 100 + rnd(1401) : rnd(4) ? rnd(15) : rnd(60));
+    q.truth = rnd(2) ? q.truth + (q.truth * bps) / 10_000n : q.truth - (q.truth * bps) / 10_000n; q.truth = max(min(50n * U, was), min(max(200n * U, was), q.truth));
     note(jump ? "jumps" : "moves"); if (rnd(3)) converge(jump && rnd(3) ? 60 : 8); else tick(1 + rnd(3));
   };
 
@@ -179,18 +199,35 @@ function world(run: number) {
     const worst = q.worst ?? (q.buys ? 1_000_000_000_000n : 1n);
     rule(past(atLeast, worst), "worst-price", ord.OERR.worstPrice);
     let unsure = e.opening && !past(atLeast, worst) && past(withSpread(x, q.buys, b) + (q.buys ? 1n : -1n) * ((b * 200n) / 10_000n), worst); // the crowd fee is not ours to know
+    let nearRoom = false, roomText = "";
     if (e.opening) {
+      rule(M(x).stopped !== "", "stopped", 1034);
       const band = 100n; rule(q.px.some((v) => abs(v - m0) * 10_000n > m0 * band), "far", ord.OERR.far);
       let longs = 0n, sum = 0n; for (const y of open().filter((y) => y.m === x.m)) { const z = y === x ? y.pos + e.dq : y.pos; sum += z; if (z > 0n) longs += z; }
-      const value = (longs + (sum < 0n ? -sum : 0n)) * m0, limit = q.cap * U; if (value > limit && value - limit < U) unsure = true; else rule(value > limit, "cap", ord.OERR.full);
+      const value = (longs + (sum < 0n ? -sum : 0n)) * m0, limit = min(q.cap, M(x).feedCap) * U; if (value > limit && value - limit < U) unsure = true; else rule(value > limit, "cap", ord.OERR.full);
     }
     const poor = !settled(x.s.pfl) || !settled(p.lp); // Core's Refresh in front of the fill then refuses the transaction
+    let loss = 0n;
+    if (M(x).user && !poor) {
+      const E = poolMoney(x.m); loss = look(x.m, E);
+      if (e.opening && !cut.has(x.m)) { // the taker's side without the pool's own, after the trade, against 2 x (a tenth of the pool - loss)
+        const side = open().filter((y) => y.m === x.m).reduce((a, y) => { const z = y === x ? y.pos + e.dq : y.pos; return a + max0(q.buys ? z : -z); }, 0n), value = side * m0;
+        // what the pool earns by this fill itself may count in E or not
+        const more = (e.goes * (abs(b - m0) + (b * (M(x).spread + 200n)) / 10_000n)) / U, lo = 2n * max0(E / 10n - loss) * U, hi = 2n * max0((E + more) / 10n - loss) * U;
+        roomText = ` room ${lo / U} side ${value / U} loss ${loss} E ${E}`;
+        if (value * 1000n > hi * 1005n) no.push({ why: "room", code: 1024 }); else if (value * 1000n >= lo * 995n) nearRoom = true;
+      }
+    }
     const before = snap(), signed = q.ixSigned ?? sign(x, q, worst);
     const ix = W.fillIx(x.s, { px: q.px, idx: q.idx, keys: q.keys, set: q.set, cap: q.cap, seen: q.seen });
     const s = W.by(q.keys[0], [signed, ...W.fresh_(p, x.s), ix], q.keys); fills++;
-    const detail = `[${q.buys ? "buy" : "sell"} ${q.qty}${q.ro ? " ro" : ""} pos ${x.pos} px ${q.px.join("/")} mark ${m0} spread ${M(x).spread} worst ${q.worst} cap ${q.cap} slot ${slot} seen ${q.seen} made ${q.made} last ${q.last} number ${q.seq}/${x.seq}${q.rest ? ` resting, base ${x.rbase} used ${x.rused.toString(16)}` : ""}${trig || q.above ? ` trigger ${q.above ? ">=" : "<="} ${trig}` : ""}]`;
+    const detail = `[${q.buys ? "buy" : "sell"} ${q.qty}${q.ro ? " ro" : ""} pos ${x.pos} px ${q.px.join("/")} mark ${m0} spread ${M(x).spread} worst ${q.worst} cap ${q.cap} slot ${slot} seen ${q.seen} made ${q.made} last ${q.last} number ${q.seq}/${x.seq}${q.rest ? ` resting, base ${x.rbase} used ${x.rused.toString(16)}` : ""}${trig || q.above ? ` trigger ${q.above ? ">=" : "<="} ${trig}` : ""}${roomText}${M(x).stopped}]`;
     if (poor) { if (s.ok || s.code !== 107) fail(`a fill of a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); undecided++; count(kind, false); core_[`${kind}:107:broke`] = (core_[`${kind}:107:broke`] ?? 0) + 1; }
-    else if (unsure && !no.length && !s.ok && (s.code === ord.OERR.worstPrice || s.code === ord.OERR.full)) { undecided++; count(kind, false); }
+    // a Pyth pool has no book, but its own limits of size, leverage and lock answer 1024 or 1035 too: margin's matter, not predicted
+    else if (!M(x).user && e.opening && !no.length && !s.ok && (s.code === 1024 || s.code === 1035)) { undecided++; count(kind, false); core_[`${kind}:${s.code}:pool-limit`] = (core_[`${kind}:${s.code}:pool-limit`] ?? 0) + 1; }
+    else if (nearRoom && !no.length && !s.ok && s.code === 1024) { undecided++; noRoom++; count(kind, false); }
+    // an order that also breaks the room may hear of its worst price first: the crowd fee that decides it is not ours to know
+    else if (unsure && !s.ok && (no.every((n) => n.why === "room" || n.why === "cap") && s.code === ord.OERR.worstPrice || !no.length && s.code === ord.OERR.full)) { undecided++; count(kind, false); }
     else if (judge(kind, s, no, true, detail)) {
       const ev = events(s.logs).filter((v: bigint[]) => v[0] === 170n); if (ev.length !== 1) fail(`${ev.length} fill events ${detail}`);
       const [, num, px, qty, exit] = ev[0]; landedFills++;
@@ -200,8 +237,10 @@ function world(run: number) {
       if (e.opening ? past(atLeast, px) : px !== atLeast) fail(`${e.opening ? "an opening" : "a close"} at ${px}, the model ${e.opening ? "at least" : ""} ${atLeast} ${detail}`);
       if (exit !== (e.opening ? 0n : 1n)) fail(`the fill says exit ${exit} of ${e.opening ? "an opening" : "a close"} ${detail}`);
       if (q.rest) { if (x.gone.has(q.seq)) fail(`seat ${x.name}: resting number ${q.seq} was filled or cancelled before and filled again ${detail}`); x.gone.add(q.seq); x.rused |= 1n << (q.seq - x.rbase); } else bump(x);
+      if (M(x).user) { keep(x.m, loss); sameBook(x.m, detail); }
       trade(x, e.dq, px); replays.push({ x, q: { ...q, ixSigned: signed } }); if (replays.length > 30) replays.shift();
     } else if (!no.length) undecided++;
+    if (!s.ok && s.code === 1024 && no.some((n) => n.why === "room")) noRoom++;
     after(before, s.ok, [x]); return s.ok as boolean;
   };
   /** not the client's `orderMessage` alone: it refuses some of what has to be tried */
@@ -366,6 +405,7 @@ function world(run: number) {
       if (how === "foreign") { const other = mk.find((y) => y !== q)!; account = other.p.src.key; no.push({ why: "other-feed", code: null }); }
       const f = PF.parseFeed(W.data(p.src.key)); price = f.price; conf = f.conf;
       if (w && !(f.publishSlot >= w.slot + 15n && W.slot - f.publishSlot <= 60n)) no.push({ why: "post-time", code: ord.OERR.notYet });
+      if (w && W.slot - w.slot > 150n) no.push({ why: "wish-too-old", code: ord.OERR.notYet });
     } else {
       price = near(q.truth, rnd(3) ? 5 : 60);
       if (w) {
@@ -378,11 +418,13 @@ function world(run: number) {
       if (how === "foreign") { W.patch(account, (b: Buffer) => b.fill(9, 41, 73)); no.push({ why: "other-feed", code: null }); }
     }
     where = `settle(${how}) ${x.name}`; const m0 = mark(x.m), sells = x.pos > 0n, bpx = sells ? min(price, m0) : max(price, m0), qty = w ? min(w.qty, abs(x.pos)) : 0n;
-    const missed = !!w && w.worst !== 0n && (sells ? bpx < w.worst : bpx > w.worst), poor = !settled(x.s.pfl) || !settled(p.lp), before = snap(), s = W.settleAsk(x.s, account);
+    const missed = !!w && w.worst !== 0n && (sells ? bpx < w.worst : bpx > w.worst), poor = !settled(x.s.pfl) || !settled(p.lp), loss = q.user && !poor ? look(x.m, poolMoney(x.m)) : 0n, before = snap(), s = W.settleAsk(x.s, account);
     const detail = `[pos ${x.pos} price ${price} mark ${m0} wish ${w?.qty}/${w?.worst} ${w ? `asked slot ${w.slot} time ${w.time}` : ""} now ${W.slot}/${W.ts}]`;
     if (poor) { if (s.ok || s.code !== 107) fail(`a settle of a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); count("settle", false); core_["settle:107:broke"] = (core_["settle:107:broke"] ?? 0) + 1; }
     else if (judge("settle", s, no, true, detail)) {
       const ev = events(s.logs).filter((v: bigint[]) => v[0] === 171n), moved = (W.size(p, x.s) as bigint) - x.pos;
+      // a wish that ends without a fill attempt books nothing: the next look then fades over the whole time
+      if (q.user) { if (moved !== 0n) keep(x.m, loss); sameBook(x.m, detail); }
       if (moved === 0n) {
         // it may end without a fill: nothing to close, the worst price missed, or Core will not trade so far from its mark
         if (qty > 0n && !missed) { if (abs(price - m0) * 10_000n <= m0 * 40n) fail(`the wish ended without a fill ${detail}\n     ${s.logs.slice(-6).join("\n     ")}`); note("settle-ended-far-from-mark"); undecided++; }
@@ -417,7 +459,7 @@ function world(run: number) {
     where = `squeeze ${x.name}`; const money = moneyOf(x.s.pfl) ?? 0n, buys = rnd(2) === 0, size = (tenths: bigint) => (money * tenths * U) / (10n * q.truth);
     const go = (tenths: bigint) => size(tenths) >= U / 10n && fill(x, goodIntent(x, { buys, ro: false, qty: size(tenths), signer: x.s.kp, px: [q.truth, q.truth] }));
     if (!go(BigInt(40 + rnd(8))) && !go(28n)) return;
-    for (let i = 0; i < 12 && x.pos !== 0n; i++) { q.truth = max(50n * U, min(200n * U, buys ? (q.truth * 97n) / 100n : (q.truth * 103n) / 100n)); converge(30); note("jumps"); where = `squeeze ${x.name}`; if (takeover(x) || !settled(x.s.pfl)) return; }
+    for (let i = 0; i < 12 && x.pos !== 0n; i++) { q.truth = max(min(50n * U, q.truth), min(max(200n * U, q.truth), buys ? (q.truth * 97n) / 100n : (q.truth * 103n) / 100n)); converge(30); note("jumps"); where = `squeeze ${x.name}`; if (takeover(x) || !settled(x.s.pfl)) return; }
   };
   const leave = (x: MSeat, by?: Keypair): boolean => {
     where = `close-seat ${x.name}`; if (!settled(x.s.pfl)) { note("close-of-a-broke-seat-skipped"); return false; } const c = core.parsePortfolio(W.data(x.s.pfl)), money = c.capital + c.totalLockedMm, who = by ?? (rnd(10) ? x.s.kp : x.keys.find((y) => y)?.kp ?? stranger), no: { why: string; code: number | null }[] = [];
@@ -443,6 +485,61 @@ function world(run: number) {
     // what the wallet signed for the seat that is gone must not fill the new one
     const old = list.filter((r) => r.x === y && r.q.signer === y.s.kp); if (old.length) { note("resting-of-the-old-seat"); tick(1); fill(y, nowFor(pick(old))); }
   };
+  /** anybody asks to have a winner closed (op 21) */
+  const closeWinner = (x: MSeat) => {
+    where = `closeWinner ${x.name}`; const q = M(x), no: { why: string; code: number | null }[] = [], poor = !settled(x.s.pfl) || !settled(q.p.lp), pool = poolPos(x.m);
+    let loss = 0n, E = 0n, unsure = false;
+    if (!q.user) no.push({ why: "no-book", code: ord.OERR.calm });
+    else if (!poor) { E = poolMoney(x.m); loss = look(x.m, E); const edge = E / 5n; if (LIE !== 5 && abs(loss - edge) * 1000n <= edge * 5n) unsure = true; else if (loss <= edge) no.push({ why: "calm", code: ord.OERR.calm }); }
+    if (!(x.pos !== 0n && pool !== 0n && x.pos > 0n !== pool > 0n)) no.push({ why: "not-against", code: ord.OERR.calm });
+    if (x.wish && !(q.user && W.slot - x.wish.slot > 150n)) no.push({ why: "asked", code: ord.OERR.busy });
+    const replaced = !!x.wish, before = snap(), s = W.closeWinner(x.s), detail = `[pos ${x.pos} pool ${pool} loss ${loss} E ${E} mark ${mark(x.m)} wish ${x.wish ? W.slot - x.wish.slot : "none"}]`;
+    if (poor) { if (s.ok || s.code !== 107) fail(`CloseWinner with a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); count("closeWinner", false); }
+    else if (unsure && !no.length && !s.ok && s.code === ord.OERR.calm) { undecided++; count("closeWinner", false); }
+    else if (judge("closeWinner", s, no, false, detail)) {
+      // "the whole position": the rules do not say which number stands for it, so any that can never be less than a position will do
+      const qty = W.seatOf(x.s).askQty as bigint; if (qty < (1n << 63n) - 1n) fail(`CloseWinner's wish is for ${qty}, not for the whole position ${detail}`);
+      x.wish = { qty, worst: 0n, slot: W.slot, time: W.ts }; bump(x); keep(x.m, loss); winnersClosed++; if (replaced) note("winner-wish-replaced"); }
+    after(before, s.ok, [x]);
+  };
+  const winnerStep = () => {
+    const against = open().filter((x) => x.pos !== 0n && x.pos > 0n !== poolPos(x.m) > 0n), heavy = against.filter((x) => M(x).user && mk[x.m].loss * 10n > 0n), x = heavy.length && rnd(5) ? pick(heavy) : against.length && rnd(4) ? pick(against) : anySeat(); if (!x) return;
+    closeWinner(x); if (x.wish && rnd(3) === 0) { if (rnd(5) === 0) { W.wait(140 + rnd(30)); tick(1); closeWinner(x); } else settle(x, "right"); }
+  };
+  /** a seat with money takes about all the room that the pool of a user's market has, or more */
+  const whale = (m = rnd(nm), buys = rnd(2) === 0) => {
+    const q = mk[m]; if (!q.user) return; const there = open().filter((x) => x.m === m && !x.wish), rich = there.filter((x) => x.dep - x.out >= 3_000n * U), x = rich.length ? pick(rich) : there.length ? pick(there) : null; if (!x) return;
+    converge(40); if (W.slot - ticked > 20n) tick(1); if (!settled(x.s.pfl) || !settled(q.p.lp)) return;
+    if (x.dep - x.out < 3_000n * U && (W.balance(x.s.tok) as bigint) >= 5_000n * U) { where = `deposit ${x.name}`; const before = snap(), s = W.send(W.payIx(6, x.s.pfl, x.s.kp.publicKey, x.s.tok, 5_000n * U), [x.s.kp]); if (!s.ok) fail(`deposit refused ${s.code}`); x.dep += 5_000n * U; after(before, true, [x]); }
+    const E = poolMoney(m), room = 2n * max0(E / 10n - look(m, E)), side = open().filter((y) => y.m === m).reduce((a, y) => a + max0(buys ? y.pos : -y.pos), 0n);
+    const want = (room * U * BigInt(pick([60, 80, 90, 97, 103, 120]))) / 100n / mark(m) - side + (x.pos !== 0n && x.pos > 0n !== buys ? abs(x.pos) : 0n); if (want < U / 10n) { fill(x, goodIntent(x, { buys, ro: false, qty: U, signer: x.s.kp, px: [q.truth, q.truth] })); return; }
+    note("whales"); fill(x, goodIntent(x, { buys, ro: false, qty: want, signer: x.s.kp, px: [q.truth, q.truth] }));
+  };
+  /** halt, pause or retire: openings are refused at once, closing goes on. A retired source stays retired, so only near the end. */
+  const shut = () => {
+    const m = rnd(nm), q = mk[m], p = q.p, relay = p.l.oracleCfg.publicKey, g = q.user ? W.registrar : W.owner_; if (q.stopped) return;
+    const how = q.user ? pick(["halted", "paused"]) : step > STEPS - 30 ? pick(["halted", "retired"]) : "halted"; if (W.slot - ticked > 20n) tick(1); where = `shut(${how}) market ${m}`;
+    const set = (on: boolean) => { if (how === "halted") W.must(fr.setHalt(W.relay, { cfg: relay, guardian: g.publicKey, halt: on }), [g]); else if (how === "paused") W.must(PF.setPause(W.pf, { signer: W.pfGuardian.publicKey, feeds: [p.src.key], on }), [W.pfGuardian]); else W.must(fr.retireSource(W.relay, { registrar: W.registrar.publicKey, idx: W.data(relay)[346] }), [W.registrar]); };
+    set(true); q.stopped = ` ${how}`; note(how);
+    for (let i = 2 + rnd(4); i > 0; i--) { const there = open().filter((x) => x.m === m); if (!there.length) break; const x = pick(there);
+      if (rnd(6) === 0) closeWinner(x); else if (x.pos !== 0n && rnd(2)) fill(x, goodIntent(x, { buys: x.pos < 0n, ro: true, qty: MAX })); else fill(x, goodIntent(x)); }
+    if (how !== "retired") { set(false); q.stopped = ""; tick(1); }
+  };
+  const lowerCap = () => {
+    const m = rnd(nm), q = mk[m]; if (!q.user || rnd(3)) return; const side = open().filter((y) => y.m === m).reduce((a, y) => a + max0(y.pos), 0n) + max0(poolPos(m));
+    const to = min(q.feedCap, max(500n * U, (side * mark(m) * BigInt(pick([8, 12, 20, 40]))) / 10n / U));
+    where = `lowerCap market ${m}`; W.must(PF.lowerCap(W.pf, { feed: q.p.src.key, set: W.set_, signer: W.pfGuardian.publicKey, capUsd: to }), [W.pfGuardian]); q.feedCap = to; note("cap-lowered");
+  };
+  /** a stretch in which the outside price of a user's market runs one way, a few percent at a step */
+  let drift: null | { m: number; up: boolean; left: number } = null, drifted = false;
+  const driftStep = () => {
+    if (!drift) {
+      const users = mk.map((q, m) => (q.user ? m : -1)).filter((m) => m >= 0); if (drifted || !users.length || step > STEPS - 60 || rnd(50)) return;
+      drifted = true; drift = { m: pick(users), up: mk[users[0]].truth < 250n * U && rnd(3) !== 0, left: 25 + rnd(30) }; note("drifts"); where = "drift-start"; whale(drift.m, drift.up); return;
+    }
+    const q = mk[drift.m], bps = BigInt(150 + rnd(350)); q.truth = max(8n * U, min(600n * U, (q.truth * (drift.up ? 10_000n + bps : 10_000n - bps)) / 10_000n)); where = "drift"; converge(12);
+    if (rnd(6) === 0) whale(drift.m, drift.up); if (rnd(3) === 0) winnerStep(); if (--drift.left <= 0) drift = null;
+  };
   const removePusher = () => {
     if (live.filter(Boolean).length < 3 || rnd(3)) return; const i = rnd(3); where = `remove pusher ${i}`;
     W.must(PF.removeKey(W.pf, { set: W.set_, signer: W.pfGuardian.publicKey, idx: i }), [W.pfGuardian]); live[i] = false; note("pusher-removed");
@@ -451,7 +548,7 @@ function world(run: number) {
   try {
     const stuck: MSeat[] = []; tick(2);
     for (step = 0; step < STEPS; step++) {
-      const k = rnd(136); where = `op ${k}`; totalSteps++;
+      driftStep(); const k = rnd(152); where = `op ${k}`; totalSteps++;
       if (k < 14) move(); else if (k < 18) { note("waits"); W.wait(1 + rnd(k === 14 ? 60 : 8)); }
       else if (k < 58) fillStep(); else if (k < 65) setKey(); else if (k < 68) deposit(); else if (k < 73) { const x = anySeat(); if (x) withdraw(x); }
       else if (k < 80) { const x = usual(); if (x) ask(x); }
@@ -459,7 +556,8 @@ function world(run: number) {
       else if (k < 93) { const asked = open().filter((x) => x.wish), x = asked.length && rnd(8) ? pick(asked) : anySeat(); if (x) drop(x); }
       else if (k < 97) { if (rnd(3) === 0) squeeze(); else takeover(); }
       else if (k < 99) leaveAndBack(); else if (k < 100) removePusher();
-      else if (k < 112) signRest(); else if (k < 130) restStep(); else cancelStep();
+      else if (k < 112) signRest(); else if (k < 130) restStep(); else if (k < 136) cancelStep();
+      else if (k < 144) winnerStep(); else if (k < 148) whale(); else if (k < 151) shut(); else lowerCap();
       for (const x of open()) { const c = W.seatOf(x.s); if (c.seq !== x.seq || c.restBase !== x.rbase || c.restUsed !== x.rused) fail(`seat ${x.name}: number ${c.seq}, resting ${c.restBase} used ${c.restUsed.toString(16)}; the model ${x.seq}, ${x.rbase} used ${x.rused.toString(16)}`); }
       if (step % 25 === 0 && !W.conserved()) fail("money: the vault is not what portfolios and markets say");
     }
@@ -509,6 +607,6 @@ console.log(`Core decided (not predicted): ${JSON.stringify(core_)}; ${undecided
 console.log(`other: ${JSON.stringify(seen)}; takeovers ${takeovers}, seats out at the end ${outSeats}, left broke in a position (lost all its money) ${lost}, not closable for an unpaid gain ${waiting}, markets where Core closed a broke position ${cuts}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 check("ORDERSFUZZ.the-program-does-what-the-model-says", bad.length === 0, bad.length ? bad.join("\n     ") : `${runsDone} runs`);
 check("ORDERSFUZZ.the-test-says-something", bad.length > 0 || ONLYRUN !== undefined || (share < 1 / 3 && (RUNS < 4 || (landedFills > 80 && (seen["settle-filled"] ?? 0) > 4 && (seen.replays ?? 0) > 2 && rl > 20 && rr > 40 && cl > 10 && cr > 0))), `share ${share}, fills landed ${landedFills}`);
-console.log(`NUM seed ${SEED}, ${runsDone} runs of ${STEPS} steps (${totalSteps} steps, ${broke} stopped): ${fills} fills sent, ${landedFills} landed, ${seen["settle-filled"] ?? 0} wishes filled, ${takeovers} takeovers, ${bad.length} disagreements`);
+console.log(`NUM seed ${SEED}, ${runsDone} runs of ${STEPS} steps (${totalSteps} steps, ${broke} stopped): ${fills} fills sent, ${landedFills} landed, ${seen["settle-filled"] ?? 0} wishes filled, ${takeovers} takeovers, ${bad.length} disagreements; CloseWinner landed ${winnersClosed}, openings refused by 1024 ${noRoom}, loss book compared ${lossChecks} times`);
 finish("orders-fuzz");
 void TOKEN;

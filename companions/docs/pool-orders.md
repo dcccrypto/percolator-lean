@@ -1,21 +1,22 @@
 # Pool orders: a fill at the first price made after the order
 
-Program: `Companions/PoolOrders.lean` (ops 10 to 20 of the RiskController; every other op goes on to `RiskController.lean`). Client: `client/orders.ts`. Price
+Program: `Companions/PoolOrders.lean` (ops 10 to 22 of the RiskController; every other op goes on to `RiskController.lean`). Client: `client/orders.ts`. Price
 server: `orders-server/`. Proofs: `Companions/PoolOrdersVerify.lean`. Tests: `e2e/rw/orders.ts`, `e2e/rw/orders-fuzz.ts`, `e2e/orders-server-unit.ts`, `e2e/speed/`.
 A pool that `InitRisk` makes is of version 8 and trades only like this: op 1 answers 1040. Older pools keep op 1.
 
 ## Why
 A pool that fills at the mark sells a price that is already old. A bot that reads the token's own market takes it: on 15 recorded thin tokens the best simple bot
-won 20 % of a pool in 1.6 hours. Filled at the next price the same bots lose (numbers below).
+won 23 % of a pool in 2.0 hours. Filled at the next price the same bots lose (numbers below).
 
 ## The two ways
 **Fast.** The trader signs an order (96 bytes, Ed25519). Three price servers each wait for the first price made after the order reached them. One builds a
 transaction with the order, its price and that of a second server; both sign the whole transaction. One transaction, one block. Nothing is written down before,
 nothing is locked, nobody is fined.
 **Without our servers: closing only.** `AskClose` writes the wish down. Anybody settles it (`SettleClose`): on a Pyth market at the one update that is the first of
-its feed 3 s later; on a market of our own pushers at a price whose oldest counted post was made at least 15 slots after the wish. After 10 s the trader may
+its feed 3 s later; on a market of our own pushers at a price whose oldest counted post was made at least 15 slots after the wish, for 150 slots. After 10 s the trader may
 drop it, free. Opening needs the servers.
-If no price comes at all, Core's wind-down (after `maxStaleness`) is the last way out, as before.
+If no price comes at all, Core's wind-down (after `maxStaleness`) is the last way out, as before. The same after a retired source, whose
+mark stands for good: the price signers' prices still let out everybody whose other side the pool holds, at any distance from the mark; the rest leaves in the wind-down.
 
 ## Price of a fill
 Base = the worst for the trader of the two signed prices and the mark. A close of what was opened with the pool: base. Everything else: base x (1 + spread + crowd fee),
@@ -36,9 +37,61 @@ depth of the token's own pools. Core's trade fee comes on top.
 | a trigger: both prices have reached it | 1054 |
 | reduce-only closes, never opens or turns | 1043 |
 | the worst price of the order | 1049 |
-| open interest of the pool within the cap that the servers name | 1051 |
+| an opening: the market is not halted, its feed not paused, its Pyth source not retired, all as of this slot | 1034 |
+| an opening: open interest of the market within the cap that the servers name and, on our own feeds, within the feed's own `capUsd` (`LowerCap` counts at once) | 1051 |
 | no close is asked on chain | 1042 |
-| the pool's own limits: size, leverage, lock | 1024, 1025, 1035 |
+| the pool's own limits: size (on user markets by the loss book, below), leverage, lock | 1024, 1025, 1035 |
+
+## Whoever can move the price
+The price of a thin token follows whoever pays for it, and to the program a push looks like any other move. In review rw-programs-1224-r3 a script lifted a price by 25 % and let it fall
+twelve times and took 50,000 down to 1,881 in 41 minutes. The next price does not help: the push is the next price. Nor does a cap by itself: in a constant-product pool a push pays as soon as
+the position is worth more than 0.13 to 1 % of the depth, 60 to 550 dollars for a token with 50,000 of depth, and in a DEX pool of his own the push is free. After a move of 3 to 50 % the
+recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes back in time either. What can be fixed is **how much there is to win**. So the pool of a user's market keeps a book
+(`RiskController.bookLoss`):
+
+- **Loss**: the pool's position x the move of the mark since the last fill. Every fill looks first, and only fills change the position, so nothing is missed; money paid in or out does not enter,
+  so nobody hides a loss with a deposit. A gain pays back a loss and never counts ahead. A tenth of the pool is forgotten a day, evenly.
+- **Size**: a side of the market may be worth `2 x (a tenth of the pool - loss)`: a fifth of the pool at first, nothing after a loss of a tenth. It counts all open interest of the side
+  except the pool's own. The creator's dials cannot raise it.
+- **Stop**: when more than a fifth of what is left is lost, anybody may ask to close the positions against the pool (op 21 `CloseWinner`). They are filled like a trader's own wish: at the next
+  price of the pushers or the mark, whichever is worse for them, no fee. The gain is theirs; it only ends there.
+
+Proved (`pushes_take_a_tenth`): moves of up to 50 %, however many, however slow, with any number of wallets, take at most a tenth of the pool plus what the book forgets meanwhile. Measured on
+the program files with the review's script (`e2e/rw/orders-week.ts`, pool 50,000):
+
+| the price goes up and back 12 times by | before | now | in |
+|---|---|---|---|
+| 10 % | 14,826 left | 46,217 left | 0.4 h |
+| 25 % | 536 | 45,657 | 0.9 h |
+| 50 % | 1 | 45,360 | 1.6 h |
+| 100 % | 0 | 40,884 | 2.8 h |
+| 25 %, an hour between | 536 | 43,961 | 13 h |
+
+One move, one side full: +10 % costs the pool 2 %, +50 % 10 %, a rug to zero 20 %; from about +83 % on the winners are closed, so a hundredfold costs about 17 %. On 7 days of real prices of the
+15 tokens with a crowd that always follows the last hour, a pool at full size was gone on 7 of 15 tokens, with only the size rule on 3, with the stop on none (worst fall 23 %). The price: on such
+tokens openings were mostly closed 22 % of the time.
+Not covered: an attack that goes on for days takes a tenth a day until somebody sets the feed's cap to 0; funding does not enter the book; pools on public feeds have none, so the registrar
+must take only coins there that are too large to be moved.
+
+The cap counts all open interest of the market, but binds only openings against the pool. **Two users who trade with each other in Core do not pass this program**, and no program of ours can refuse
+them. They cannot cost the pool anything (its position does not change); if one of them goes broke, the market's insurance pays first, then the other's gain is cut. What binds them is Core's
+`maxOi`, in contracts, fixed when the market is made: set it to about the cap at the first price.
+
+## A seat whose margin is too small
+Core leaves a position under its maintenance margin to somebody who takes it over with his own money, one at a time. A seat does not need anybody: the other side is the pool, and this program
+signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
+
+1. Money and gains, booked or not, reach the maintenance margin at the mark: **left out, without an error**, so a gift to one seat does not protect the others. Also left out: no position; a
+   position worth no contract; the pool does not hold the other side of all of it; it did not come from the pool (no record); the seat before has ended the market.
+2. It owes more than it has: Core Op 12. The buffer pays, and Core may end the market.
+3. Else all of it is closed against the pool, at **the worse of the mark less Core's liquidation fee and the price of the market's own source now**, but never at a price that takes more than the
+   seat's money (`under_pays_at_most`). A gain since its last settlement counts for 1, not here: it stays with the seat, and the pool bears that much more of a jump. The mark of a user token moves 0.9 % a step. In a crash it is above the price of the token, and closing at the mark would let the trader leave at an old
+   price, which is what these pools were made against. In a slow fall both are the same: a trader at 5x keeps about half of his margin.
+
+The next number goes up, so orders from before are dead, and an open wish ends. The pool only ever gets rid of contracts here. What is left when the pool is on the same side goes on until it is
+broke; so on a market with as many longs as shorts the buffer is still needed. Closing seats this way also keeps the market alive in a crash: Op 12 takes contracts from the other side but not
+their units, and ends the market when less than a thousandth is left. The mark decides who is closed, so a push must hold for as long as the mark needs to follow; the source's price decides only
+how much of the margin is lost.
 
 ## Accounts
 A **seat** is an address of the program for one wallet and one pool; it owns a Core portfolio that is used in this one market. So a trader cannot make his own order
@@ -54,7 +107,7 @@ do not hold them yet and answer `form`.
 |---|---|---|
 | the trader | nothing after the order is sent, except take money out within the third of a second before it lands; the fill then fails, he has not seen the price, and after several of these the servers take no more openings from the seat | 0 |
 | one server | delay or refuse; name a price against the trader, within 0.50 % of the second server's and within the worst price of the order | 0, or if it is with the owner of the pool, up to 0.50 % of an order |
-| two servers, or two stolen keys | sign any price within 1 % of the mark for openings, any for closes; a fill is never better for the trader than the mark, so what they can earn is what trading at the mark earned before (20 % of a thin pool in 1.6 h, one sudden jump up to the cap) until the guardian removes the key; they can also drop the servers' own cap: the limits of the pool still hold | see left |
+| two servers, or two stolen keys | sign any price within 1 % of the mark for openings, any for closes; a fill is never better for the trader than the mark, so what they can earn is what trading at the mark earned before until the guardian removes the key: on a user market at most what the loss book lets go (a tenth, a tenth a day, a fifth in one large move), on BTC, ETH, SOL about 50 to 80 % of the pool a week; they can also drop the servers' own cap, not the feed's and not the pool's | see left |
 | a trading key that was stolen | trade badly: spread, fees, up to the price the thief signs as the worst (openings within 1 % of the mark, closes within what the two servers sign) | not the money: it cannot leave |
 "First price after the order" is a rule of the servers; the program cannot see when an order arrived. That is why it takes two of them.
 
@@ -75,7 +128,7 @@ a slot that ended at least 0.12 s after it arrived; on a free public node this t
 about 0.85 s and 1.3 s in all.
 Real devnet: a transaction of this size landed in 278 ms (median), 451 ms (95 %), 30 of 30.
 
-**Why the slot matters.** With a price that is one slot older than what the bot sees, the bots win 17 % of a pool in 1.6 hours; with a price of the same slot or later
+**Why the slot matters.** With a price that is one slot older than what the bot sees, the bots win 20 % of a pool in 2.0 hours; with a price of the same slot or later
 nothing (`LAG.md` of the lane). So the feed (`percolator-oracle-keeper`, `src/lean/orders-feed.ts`) knows from the first shreds when a slot begins and ends, and never gives an order the state
 of a slot that was over when it arrived.
 
@@ -84,13 +137,12 @@ fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that
 thin tokens.
 
 ## Known limits
-1. **Who can move the token's price can still take money from the pool.** He opens, lifts the price of the token, waits until the mark has followed (at most 10 % a minute), and
-   closes at the mark. If nobody trades against him, lifting a constant-product pool by 10 % and back costs about 0.05 % of its depth, and at a cap of 10 % of the
-   depth he wins 0.8 % of it; by 100 % (7 minutes, a fifth of the depth tied up) 9.8 %. Next-price fills do not change this. What bounds it is the cap, the money in the
-   pool, and people who sell into the push. For real money the cap should be 5 % of the depth or less, and the depth must be one that cannot be pulled out (locked, or
-   the lowest of the last hour): both are settings, not in this program.
+1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
+   (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.
 2. **All three servers away: no opening.** Closing takes 5 to 10 s on Pyth markets, 10 to 20 s on ours.
 3. **After a jump of more than 1 % openings wait** until the mark is near again. Closes against the pool do not, as long as Core's band and the pool's margin allow them.
 4. **Closing a seat gives back the rent of the seat and its portfolio, not that of the pool's record** (0.0014 SOL). **A seat that is still owed a gain from a market with bad debt cannot be closed** (Core 119). Its money can be taken out.
 5. **The servers see orders before they are filled.** They could trade on it elsewhere. Orders wait a third of a second there.
-6. The points of `docs/risk-known-limits.md` on the pool's money, on terms and on the end of a market stay.
+6. **A trader under his margin can lose all of what is left**, when the source's price is far on the other side of the mark in the moment he is closed. Whoever pushes the price down to there takes it
+   from him; the push must hold for as long as the mark needs, 36 to 60 s for 10 %. If the pool is on the same side as the trader, he goes on until he is broke.
+7. The points of `docs/risk-known-limits.md` on the pool's money, on terms and on the end of a market stay.

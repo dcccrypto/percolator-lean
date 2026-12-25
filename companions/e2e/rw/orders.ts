@@ -140,6 +140,8 @@ section("askpush", () => {
   W.all(p.src.key, 98n * U); W.wait(61); no("PSH.post-too-old", W.settleAsk(s), E.notYet); W.wait(90); W.all(p.src.key, 98n * U); no("PSH.wish-too-old", W.settleAsk(s), E.notYet); ok("PSH.dropped", W.drop(s)); ok("PSH.asks-again", W.ask(s));
   for (const i of [0, 1, 2]) { W.wait(28); W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 98n * U : null))); } // the pushers' real rhythm: one post every 3.5 s, so the oldest of three is 7 s old
   const m0 = W.money(s.pfl); ok("PSH.filled", W.settleAsk(s)); W.settle(); const lost = m0 - W.money(s.pfl); check("PSH.at-the-post", W.size(p, s) === 0n && lost >= D(10) && lost < D(10.6), `lost ${f(lost)}`);
+  const after = (slots: number) => { ok(`PSH.asks-${slots}`, W.ask(s)); W.wait(slots - 50); W.all(p.src.key, 98n * U); W.wait(50); return W.settleAsk(s); };
+  ok("PSH.in-its-last-slot", after(150)); no("PSH.one-slot-past-its-life", after(151), E.notYet);
 });
 // ---- pools that an older program made, and pools of this one ----
 section("kinds", () => {
@@ -238,6 +240,7 @@ section("push", () => {
   const pc = (a: bigint, b: bigint) => (Number(a) / Number(b)) * 100;
   /** buy as much as the pool takes, a little less if it is too much */
   const most = (W: OrderWorld, p: GPool, s: Seat, buys: boolean, px: bigint) => { let q = (W.book(p).room * U * 98n) / 100n / px, r = W.fast(s, { buys, qty: q }, { px }); for (let i = 0; i < 25 && !r.ok && q > U / 100n; i++) { q = (q * 9n) / 10n; r = W.fast(s, { buys, qty: q }, { px }); } return r; };
+  { const W = new OrderWorld(), p = W.user(50_000n * U), s = W.sit(p, 5_000n * U); ok("PUSH.first-fill-of-a-fresh-pool", W.fast(s, { buys: true, qty: U }, { px: 100n * U })); } // nothing lost yet: forgetting takes nothing below 0
   { // the size of a side: a fifth of the pool
     const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), room = W.book(p).room; check("PUSH.a-fifth-of-the-pool", room >= 9_990n * U && room <= 10_001n * U, f(room));
     const e = W.fast(s, { buys: true, qty: 101n * U }, { px: 100n * U }); no("PUSH.not-more", e, 1024);
@@ -261,18 +264,51 @@ section("push", () => {
   { // a pump of many times: the winners are closed at the market's price
     const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), x = W.sit(p, 100_000n * U), l0 = W.money(p.lp); most(W, p, s, true, 100n * U); ok("PUMP.a-small-short", W.fast(x, { buys: false, qty: 10n * U }, { px: 100n * U }));
     walk(W, p, 180n * U); no("PUMP.not-yet", W.closeWinner(s), E.calm); let px = 180n * U, n = 0; while (!W.book(p).closeWinners && n++ < 60) { px += 5n * U; walk(W, p, px); } check("PUMP.a-fifth-is-lost", W.book(p).loss * 5n >= W.money(p.lp) && px > 180n * U && px <= 200n * U, `at ${f(px)}`);
-    no("PUMP.not-the-loser", W.closeWinner(x), E.calm); const early = W.signed(s, { buys: true, qty: U }); ok("PUMP.anybody-asks", W.closeWinner(s)); no("PUMP.not-twice", W.closeWinner(s), E.busy); void early;
+    no("PUMP.not-the-loser", W.closeWinner(x), E.calm); no("PUMP.anothers-portfolio", W.send([...W.fresh_(p, s), ord.closeWinner(W.at(p), { seat: x.seat, portfolio: s.pfl })]), E.badSeat); const early = W.signed(s, { buys: true, qty: U }); ok("PUMP.anybody-asks", W.closeWinner(s)); no("PUMP.not-twice", W.closeWinner(s), E.busy); void early;
     const m0 = W.money(s.pfl); for (let i = 0; i < 9; i++) W.step(p, px); const c = W.settleAsk(s); ok("PUMP.closed", c); check("PUMP.flat", W.size(p, s) === 0n); W.settle(); check("PUMP.keeps-the-gain", W.money(s.pfl) >= m0 && W.money(s.pfl) - 100_000n * U > 8_000n * U, `won ${f(W.money(s.pfl) - 100_000n * U)}`);
     const low = 100 - pc(W.money(p.lp), l0); check("PUMP.the-pool-lives", low < 19, `lost ${low.toFixed(1)} %`); no("PUMP.shut-for-openings", W.fast(s, { buys: true, qty: U }, { px }), null); walk(W, p, px * 3n); W.settle(); check("PUMP.the-rest-costs-nothing", W.money(p.lp) >= l0 - (l0 * 19n) / 100n, f(W.money(p.lp))); check("PUMP.money", W.conserved());
   }
   { // nobody settles in time: it can be asked for again, and the owner can always trade when no wish is open
-    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U); most(W, p, s, true, 100n * U); walk(W, p, 400n * U); ok("LATE.asked", W.closeWinner(s)); W.wait(140); for (let i = 0; i < 6; i++) W.step(p, 400n * U); no("LATE.too-late", W.settleAsk(s), E.notYet); ok("LATE.again", W.closeWinner(s)); for (let i = 0; i < 9; i++) W.step(p, 400n * U); ok("LATE.closed", W.settleAsk(s));
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U); most(W, p, s, true, 100n * U); walk(W, p, 400n * U); ok("LATE.asked", W.closeWinner(s)); W.wait(140); for (let i = 0; i < 5; i++) W.step(p, 400n * U); no("LATE.still-live-in-its-last-slot", W.closeWinner(s), E.busy); W.step(p, 400n * U); no("LATE.too-late", W.settleAsk(s), E.notYet); ok("LATE.again", W.closeWinner(s)); for (let i = 0; i < 9; i++) W.step(p, 400n * U); ok("LATE.closed", W.settleAsk(s));
   }
   { // a rug: the price goes to a hundredth, the pool holds the other side of a full short
-    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), l0 = W.money(p.lp); most(W, p, s, false, 100n * U); walk(W, p, U); ok("RUG.out", W.exit(s, U)); W.settle(); const lost = 100 - pc(W.money(p.lp), l0); check("RUG.a-fifth-at-most", lost < 20, `lost ${lost.toFixed(1)} %`); check("RUG.money", W.conserved());
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), l0 = W.money(p.lp); most(W, p, s, false, 100n * U); walk(W, p, U); no("RUG.a-flat-seat-is-left", W.closeWinner(W.sit(p, 100n * U)), E.calm); ok("RUG.out", W.exit(s, U)); W.settle(); const lost = 100 - pc(W.money(p.lp), l0); check("RUG.a-fifth-at-most", lost < 20, `lost ${lost.toFixed(1)} %`); check("RUG.money", W.conserved());
+  }
+  { // what the book writes: the forgetting, a gain that pays back, one look a slot
+    const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), at = (o: number) => W.data(p.rcfg).readBigUInt64LE(o), loss = () => at(392), fade = (eq: bigint) => { const dt = W.slot - at(408); return ((eq / 10n) * (dt < 216_000n ? dt : 216_000n)) / 216_000n; };
+    most(W, p, s, true, 100n * U); walk(W, p, 140n * U); W.exit(s, 140n * U); W.wait(108_000); walk(W, p, 140n * U); W.step(p, 140n * U);
+    let was = loss(), f0 = fade(W.money(p.lp)); ok("PUSH.later-fill", W.fast(s, { buys: true, qty: 10_000_001n }, { px: 140n * U })); check("PUSH.half-a-day-fades-half-a-tenth", loss() === was - f0 && f0 > 2_000n * U, `${f(was)} -> ${f(loss())}, fade ${f(f0)}`);
+    was = loss(); W.fast(s, { buys: true, qty: U }, { px: 140n * U }); check("PUSH.the-same-time-fades-once", loss() === was, `${f(was)} -> ${f(loss())}`);
+    walk(W, p, 120_000_001n); was = loss(); f0 = fade(W.money(p.lp)); ok("PUSH.gain-closed", W.exit(s, 120_000_001n)); check("PUSH.a-gain-pays-back", was - loss() >= 200n * U && loss() > 0n, `${f(was)} -> ${f(loss())}`);
+    walk(W, p, 140n * U); W.exit(z[0], 140n * U); walk(W, p, 250n * U); ok("PUSH.big-again", W.exit(z[1], 250n * U));
+  }
+  { // exact amounts: a loss is rounded up, a gain down; a larger gain leaves nothing
+    const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), at = (o: number) => W.data(p.rcfg).readBigUInt64LE(o), buy = (px: bigint) => W.fast(s, { buys: true, qty: 10_000_001n }, { px }), fade = (eq: bigint) => ((eq / 10n) * (W.slot - at(408))) / 216_000n;
+    ok("PUSH.exact-long", buy(100n * U)); walk(W, p, 110_000_001n); ok("PUSH.exact-out", W.exit(s, 110_000_001n)); check("PUSH.a-loss-is-rounded-up", at(392) === 100_000_021n, `${at(392)}`);
+    ok("PUSH.exact-long-2", buy(110_000_001n)); walk(W, p, 105n * U); const was = at(392), f0 = fade(W.money(p.lp)); ok("PUSH.exact-out-2", W.exit(s, 105n * U)); check("PUSH.a-gain-is-rounded-down", at(392) === was - f0 - 50_000_015n, `${was} -> ${at(392)}, fade ${f0}`);
+    ok("PUSH.exact-long-3", buy(105n * U)); walk(W, p, 90n * U); ok("PUSH.exact-out-3", W.exit(s, 90n * U)); check("PUSH.no-gain-counts-ahead", at(392) === 0n, `${at(392)}`);
+  }
+  { // forgetting stops at a tenth, however long nobody looked
+    const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U), at = (o: number) => W.data(p.rcfg).readBigUInt64LE(o);
+    most(W, p, s, true, 100n * U); walk(W, p, 200n * U); W.exit(s, 200n * U); W.wait(432_000); for (let i = 0; i < 3; i++) W.step(p, 200n * U); W.settle(); const was = at(392), eq = W.money(p.lp); ok("PUSH.a-look-after-two-days", W.exit(z[0], 200n * U)); check("PUSH.two-days-forget-one-tenth", at(392) === was - eq / 10n && at(392) > 0n, `${f(was)} -> ${f(at(392))} of ${f(eq)}`);
+  }
+  { // the creator's lower lambda counts, the fee rises near the book's limit
+    const low = start({ user: true, money: 50_000n * U, dials: { lambdaBps: 5_000n } }); no("PUSH.a-lower-lambda-counts", low.W.fast(low.W.sit(low.p, 100_000n * U), { buys: true, qty: 60n * U }, { px: 100n * U }), 1024);
+    const paid = (first: bigint) => { const { W, p } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 100_000n * U); W.fast(s, { buys: true, qty: first }, { px: 100n * U }); W.settle(); const m = W.money(s.pfl); ok(`PUSH.eight-after-${first / U}`, W.fast(s, { buys: true, qty: 8n * U }, { px: 100n * U })); W.settle(); return m - W.money(s.pfl); };
+    const near = paid(90n * U), far = paid(10n * U); check("PUSH.dearer-near-the-books-limit", near > far + D(4), `${f(near)} near, ${f(far)} far`);
+  }
+  { // a pool of the older program on a user's market has no book
+    const W = new OrderWorld(); W.oldPools = true; const p = W.user(50_000n * U); W.oldPools = false; ok("PUSH.old-pool-has-no-book", W.open(p as any, W.owner(100_000n * U), true, 200n * U));
+  }
+  { // the edges of CloseWinner, on a book written by hand
+    const { W, p, z } = start({ user: true, money: 50_000n * U }), s = W.sit(p, 5_000n * U), book = (loss: bigint) => W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(loss, 392); b.writeBigUInt64LE(W.markOf(p), 400); b.writeBigUInt64LE(W.slot, 408); });
+    book(W.money(p.lp)); no("PUMP.a-flat-pool-closes-nobody", W.closeWinner(z[0]), E.calm); book(0n);
+    ok("PUMP.long", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U })); W.settle(); ok("LATE.own-wish", W.ask(s)); W.wait(30); ok("LATE.own-wish-dropped", W.drop(s));
+    const fifth = W.money(p.lp) / 5n; book(fifth); no("PUMP.exactly-a-fifth", W.closeWinner(s), E.calm); book(fifth + 1n); ok("LATE.after-a-dropped-wish", W.closeWinner(s));
   }
   { // a pool on a public feed has no book: nobody moves the price of a large coin for its sake
-    const { W, p } = start({ money: 50_000n * U }), s = W.sit(p, 100_000n * U); ok("PUSH.pyth-no-book", W.fast(s, { buys: true, qty: 200n * U }, { px: 100n * U })); walk(W, p, 104n * U); no("PUSH.pyth-nobody-is-closed", W.closeWinner(s), E.calm); check("PUSH.pyth-report-key", !rc.parseRiskCfg(W.data(p.rcfg)).riskKey.equals(PublicKey.default));
+    const { W, p } = start({ money: 50_000n * U }), s = W.sit(p, 100_000n * U); ok("PUSH.pyth-no-book", W.fast(s, { buys: true, qty: 200n * U }, { px: 100n * U })); walk(W, p, 104n * U); W.patch(p.rcfg, (b: Buffer) => b.writeBigUInt64LE(1n << 62n, 392)); // a word of the risk report, not a loss
+    no("PUSH.pyth-nobody-is-closed", W.closeWinner(s), E.calm); check("PUSH.pyth-report-key", !rc.parseRiskCfg(W.data(p.rcfg)).riskKey.equals(PublicKey.default));
   }
 });
 // ---- whoever may stop a market stops its openings in the same slot; closing goes on ----
@@ -330,9 +366,22 @@ section("forge", () => {
   no("FORGE.own-set", W.fast(s, go, { ...q, set: own, keys: evil.slice(0, 2) }), E.badQuote);
   { const g = Keypair.generate().publicKey; W.set(g, swap(Buffer.from(W.data(W.root))), noop); no("FORGE.own-root", W.fast(s, go, { ...q, set: own, root: g, keys: evil.slice(0, 2) }), E.badQuote); }
   { const u = start({ user: true }), t = u.W.sit(u.p, 5_000n * U), bad = [0, 1, 2].map(() => { const k = Keypair.generate(); u.W.lamports(k.publicKey, 1e9); return k; }), mine = u.W.newSet(bad);
+    { const g = Keypair.generate().publicKey; u.W.set(g, Buffer.from(u.W.data(u.W.root)), noop); no("FORGE.user.own-root", u.W.fast(t, go, { ...q, root: g }), E.badQuote); no("FORGE.user.blank-root", u.W.fast(t, go, { ...q, root: u.W.fresh(u.W.relay, u.W.data(u.W.root).length).publicKey }), E.badQuote); }
+    { const feed = u.p.src.key, was = u.W.data(feed), i = was.indexOf(u.W.set_.toBuffer()); if (i < 0) throw new Error("no set in the feed");
+      u.W.patch(feed, (b: Buffer) => { b[i] ^= 1; }); no("FORGE.feed-of-another-set", u.W.fast(t, go, q), 1033); u.W.set(feed, Buffer.concat([was, Buffer.alloc(8)]), u.W.pf); no("FORGE.feed-of-another-size", u.W.fast(t, go, q), 1033); u.W.set(feed, was, u.W.pf); ok("FORGE.the-feed-as-it-was", u.W.fast(t, go, q)); }
     no("FORGE.user.own-set", u.W.fast(t, go, { ...q, set: mine, keys: bad.slice(0, 2) }), E.badQuote);
     const at = u.p.l.oracleCfg.publicKey, b = Buffer.from(u.W.data(at)); let n = 0; for (let i = b.indexOf(u.W.set_.toBuffer()); i >= 0; i = b.indexOf(u.W.set_.toBuffer(), i + 32)) { mine.toBuffer().copy(b, i); n++; }
     const copy = Keypair.generate().publicKey; u.W.set(copy, b, u.W.relay); check("FORGE.user.the-copy-names-his-set", n > 0); no("FORGE.user.own-relay", u.W.fast(t, go, { ...q, relayCfg: copy, set: mine, keys: bad.slice(0, 2) }), 1033); }
+  // the relay's root on a public feed
+  { const good = Buffer.from(W.data(W.root)), g = Keypair.generate().publicKey; W.set(g, Buffer.concat([good, Buffer.alloc(8)]), W.relay); no("FORGE.root-of-another-size", W.fast(s, go, { ...q, root: g }), E.badQuote);
+    const i = good.indexOf(p.src.key.toBuffer()); if (i < 0) throw new Error("no feed in the root"); W.patch(W.root, (b: Buffer) => { b[i] ^= 1; }); no("FORGE.entry-of-another-feed", W.fast(s, go, q), 1034); W.patch(W.root, (b: Buffer) => { b[i] ^= 1; }); ok("FORGE.the-root-as-it-was", W.fast(s, go, q)); }
+  // the accounts of CloseWinner
+  { const u = start({ user: true }), V = u.W, t = V.sit(u.p, 5_000n * U), other = V.user(), old = (() => { V.oldPools = true; const x = V.user(); V.oldPools = false; return x; })();
+    const cw = (at: Record<number, PublicKey> = {}, n = 5) => { const ix = ord.closeWinner(V.at(u.p), { seat: t.seat, portfolio: t.pfl }); for (const [i, k] of Object.entries(at)) ix.keys[+i] = { ...ix.keys[+i], pubkey: k }; ix.keys = ix.keys.slice(0, n); return V.send([ix]); };
+    const forged = Keypair.generate().publicKey; V.set(forged, V.data(u.p.rcfg), noop); no("FORGE.cw.cfg-of-another-program", cw({ 0: forged }), "IllegalOwner");
+    no("FORGE.cw.old-pool", cw({ 0: old.rcfg, 1: old.l.market.publicKey, 2: old.lp }), E.notOrders); no("FORGE.cw.other-market", cw({ 1: other.l.market.publicKey }), 1021); no("FORGE.cw.other-pool-portfolio", cw({ 2: other.lp }), 1021);
+    const o = V.sit(other, 5_000n * U); no("FORGE.cw.seat-of-another-pool", cw({ 3: o.seat, 4: o.pfl }), E.badSeat); no("FORGE.cw.four-accounts", cw({}, 4), "InvalidInstructionData"); no("FORGE.cw.calm", cw(), E.calm);
+    const was = V.data(t.pfl); V.set(t.pfl, was, noop); no("FORGE.cw.portfolio-of-another-program", cw(), 1020); V.set(t.pfl, Buffer.concat([was, Buffer.alloc(8)]), V.core); no("FORGE.cw.portfolio-of-another-size", cw(), "InvalidAccountData"); }
 });
 // ---- one check, one row ----
 section("strict", () => {

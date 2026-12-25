@@ -178,8 +178,8 @@ o("po_relay_pda", "  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (�
 o("po_relay_market", *drop("  requireKeyEq (rl + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) RErr.feedProof"), [], "1033", "-")
 o("po_set_push", *drop("    requireKeyEq (AccountView.keyPtr set) (rl + FeedRelay.CfgOff.sourceFeedId) OErr.badQuote"), ["FORGE.user.own-set"], "1047", "a user market takes the prices of the sender's own pusher set")
 o("po_set_root", *drop("    requireKeyEq (AccountView.keyPtr set) (g + FeedRelay.RootOff.pushSet) OErr.badQuote"), ["FORGE.own-set"], "1047", "a Pyth market takes the prices of the sender's own pusher set")
-o("po_root_owner", *drop("    requireKeyEq (AccountView.ownerPtr root) (AccountView.ownerPtr relay) OErr.badQuote"), ["FORGE.own-root"], "1047", "a root of the sender's own names his pusher set")
-o("po_root_magic", *drop("    SolanaM.require ((← loadU32 g 0) == FeedRelay.MAGIC_FRRT) OErr.badQuote"), [], "1047", "-")
+o("po_root_owner", *drop("  requireKeyEq (AccountView.ownerPtr root) (AccountView.ownerPtr relay) OErr.badQuote"), ["FORGE.own-root"], "1047", "a root of the sender's own names his pusher set")
+o("po_root_magic", *drop("  SolanaM.require ((← loadU32 (AccountView.dataPtr root) 0) == FeedRelay.MAGIC_FRRT) OErr.badQuote"), ["FORGE.user.blank-root"], "1047", "a blank account of the root's size stands for the root of a user market")
 o("po_push_signer", *drop("  SolanaM.require (← AccountView.isSigner who) OErr.badQuote"), ["QUO.pyth.did-not-sign", "QUO.user.did-not-sign"], "1047", "the sender writes a pusher's price himself")
 o("po_push_live", *drop("  SolanaM.require ((← loadU8 e PushFeed.KeyOff.live) == 1) OErr.badQuote"), ["QUO.pyth.removed-key", "QUO.user.removed-key"], "1047", "a removed price key still prices")
 o("po_push_key", *drop("  requireKeyEq (e + PushFeed.KeyOff.key) (AccountView.keyPtr who) OErr.badQuote"), ["QUO.pyth.not-the-key", "QUO.user.not-the-key"], "1047", "any signer is a price server")
@@ -196,7 +196,7 @@ o("po_gap_wide", "def ORDER_GAP  : UInt64 := 100", "def ORDER_GAP  : UInt64 := 1
 # the price of a fill
 o("po_base_mark_buy", "if buys then higher mark hi else lower mark lo", "if buys then hi else lower mark lo", ["STR.buy-not-below-the-mark"], "-", "a buyer pays less than the mark")
 o("po_base_mark_sell", "if buys then higher mark hi else lower mark lo", "if buys then higher mark hi else lo", ["STR.sell-not-above-the-mark"], "-", "a seller gets more than the mark")
-o("po_base_one_price", "(← loadU64 q 0) (← loadU64 q 8) buys\n  let cap", "(← loadU64 q 0) (← loadU64 q 0) buys\n  let cap", ["QUO.pyth.buys-at-the-higher", "QUO.user.buys-at-the-higher"], "-", "a buyer gets the lower of the two prices")
+o("po_base_one_price", "(← loadU64 q 0) (← loadU64 q 8) buys\n  limitOf", "(← loadU64 q 0) (← loadU64 q 0) buys\n  limitOf", ["QUO.pyth.buys-at-the-higher", "QUO.user.buys-at-the-higher"], "-", "a buyer gets the lower of the two prices")
 o("po_spread", "((← loadU64 cData CfgOff.spreadBps) + uf)", "uf", ["LIFE.pyth.costs-the-spread", "LIFE.user.costs-the-spread"], "-", "openings pay no spread")
 o("po_crowd_fee", "((← loadU64 cData CfgOff.spreadBps) + uf)", "(← loadU64 cData CfgOff.spreadBps)", ["CAP.dearer-near-the-limit", "R8.same-fee"], "-", "no crowd fee on priced orders")
 o("po_exit_pays", *drop("  if exitQ == 1 then return base"), ["TAKE.pyth.out-at-the-mark", "TAKE.user.out-at-the-mark"], "-", "a covered close pays the spread (the trader's loss, and it meets the opening gates)")
@@ -214,7 +214,7 @@ o("po_cap_both", "  SolanaM.require (usdL <= cap) OErr.full\n  SolanaM.require (
 o("po_old_pool", "SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_ORDERS) OErr.notOrders", "pure ()", ["KIND.no-seat-in-an-old-pool"], "1053", "a pool from before trades by orders and by op 1")
 o("po_plain_op1", *drop("  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly"), ["KIND.no-trade-at-the-mark"], "1040", "a pool of priced orders trades at the mark too: the late mark is for sale again", prog=R)
 o("po_fill_core", "  checkOrders cData\n  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch\n  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch\n  checkBoundMkt", "  checkOrders cData\n  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch\n  checkBoundMkt", ["FORGE.other-core"], "1020", "a program of the sender's choice gets the signatures of the pool and the seat")
-o("po_fill_lp", *drop("  checkLp lp cData"), ["FORGE.other-pool-portfolio"], "1021", "gates are computed on a portfolio that is not the pool's")
+o("po_fill_lp", "  checkLp lp cData\n  verifyPda3 TAG_RC", "  verifyPda3 TAG_RC", ["FORGE.other-pool-portfolio"], "1021", "gates are computed on a portfolio that is not the pool's")
 o("po_seat_pool", *drop("  requireKeyEq (s + SeatOff.rcfg) (AccountView.keyPtr rcfg) OErr.badSeat"), ["FORGE.seat-in-another-pool"], "1041", "a seat's portfolio is used in another pool's market")
 o("po_seat_owner", "  requireKeyEq (AccountView.ownerPtr seat) progId OErr.badSeat\n  SolanaM.require ((← AccountView.dataLen seat) == SeatOff.size) OErr.badSeat\n  let s := AccountView.dataPtr seat\n  SolanaM.require ((← loadU32 s SeatOff.magic) == MAGIC_SEAT)", "  SolanaM.require ((← AccountView.dataLen seat) == SeatOff.size) OErr.badSeat\n  let s := AccountView.dataPtr seat\n  SolanaM.require ((← loadU32 s SeatOff.magic) == MAGIC_SEAT)", ["FORGE.seat-of-another-program"], "1041", "an account of another program is read as a seat")
 o("po_seat_pfl", "  requireKeyEq (AccountView.dataPtr seat + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat\n", "", ["WHO.portfolio-of-another"], "1041", "a fill with another seat's portfolio")
@@ -258,6 +258,83 @@ o("po_take_who", "  mayTrade s (AccountView.keyPtr who) (← OldKernels.getClock
 o("po_take_record", "    checkRec lRec cfgKey (AccountView.keyPtr loser) progId\n", "", ["NOREC.record-of-another"], "1032", "another holder's record is moved to the sender: the pool unlocks while that holder is in")
 o("po_take_record_stays", "    moveRec cData l rData lData tData mid had\n", "", ["TAKE.pyth.the-record-comes-with-them", "TAKE.user.the-record-comes-with-them"], "-", "the taker gets no record and pays the spread to get out; the loser's record stays")
 
+# ---- the loss book of a user market's pool (RiskController.lean), seen by priced orders ----
+def k(name, old, new, *a): o(name, old, new, *a, prog=R)
+k("po_bk_day_short", "def BOOK_DAY   : UInt64 := 216000", "def BOOK_DAY   : UInt64 := 21600", ["PUSH.half-a-day"], "-", "the book forgets a tenth in a tenth of a day")
+k("po_bk_day_long", "def BOOK_DAY   : UInt64 := 216000", "def BOOK_DAY   : UInt64 := 2160000", ["PUSH.half-a-day"], "-", "the book forgets ten times too slowly")
+k("po_bk_fade_whole", "mulDiv64 (eq / LOSS_PARTS) (if", "mulDiv64 eq (if", ["PUSH.half-a-day"], "-", "the book forgets the whole pool a day")
+k("po_bk_fade_unbounded", "(if dt < BOOK_DAY then dt else BOOK_DAY) BOOK_DAY", "dt BOOK_DAY", ["PUSH.two-days-forget-one-tenth"], "-", "a quiet pool forgets more than a tenth at once")
+k("po_bk_no_fade", "  let l := if loss < fade then 0 else loss - fade\n", "  let l := loss\n", ["PUSH.half-a-day"], "-", "the book never forgets")
+k("po_bk_fade_wraps", "  let l := if loss < fade then 0 else loss - fade\n", "  let l := loss - fade\n", ["PUSH.first-fill-of-a-fresh-pool"], "-", "a small loss fades into a huge one")
+k("po_bk_gain_lost", "  if lost then satAdd l v else if l < v then 0 else l - v", "  if lost then satAdd l v else l", ["PUSH.a-gain-pays-back"], "-", "a gain does not pay a loss back")
+k("po_bk_gain_ahead", "  if lost then satAdd l v else if l < v then 0 else l - v", "  if lost then satAdd l v else l - v", ["PUSH.no-gain-counts-ahead"], "-", "a gain larger than the loss wraps round")
+k("po_bk_sign", "let lost := long == (mark < was)", "let lost := long != (mark < was)", ["PUSH.loss-is-booked"], "-", "gains are booked as losses and losses as gains")
+k("po_bk_round_loss", "if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE", "mulDiv64 m d POS_SCALE", ["PUSH.a-loss-is-rounded-up"], "-", "a loss is rounded for the winner")
+k("po_bk_round_gain", "if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE", "OldKernels.mulDiv64CeilSat m d POS_SCALE", ["PUSH.a-gain-is-rounded-down"], "-", "a gain is rounded up")
+k("po_bk_mark_kept", "  storeU64 cData CfgOff.bookMark mark\n", "", ["PUSH.loss-is-booked"], "-", "a move is counted against an old mark")
+k("po_bk_slot_kept", "  storeU64 cData CfgOff.bookSlot now\n", "", ["PUSH.the-same-time-fades-once"], "-", "the same time is forgotten at every look")
+k("po_bk_tenth_wide", "let most := eq / LOSS_PARTS", "let most := eq / 9", ["PUSH.not-more"], "1024", "more than a tenth of the pool is at risk")
+k("po_bk_tenth_narrow", "let most := eq / LOSS_PARTS", "let most := eq / 11", ["PUSH.up-to-it"], "-", "less than a tenth")
+k("po_bk_factor_3", "def LOSS_LEVER : UInt64 := 2", "def LOSS_LEVER : UInt64 := 3", ["PUSH.not-more"], "1024", "a side is three times the tenth")
+k("po_bk_factor_1", "def LOSS_LEVER : UInt64 := 2", "def LOSS_LEVER : UInt64 := 1", ["PUSH.up-to-it"], "-", "a side is only the tenth")
+k("po_bk_room_wraps", "if most < loss then 0 else (most - loss) * LOSS_LEVER", "(most - loss) * LOSS_LEVER", ["PUMP.shut-for-openings"], "-", "past a tenth of loss the room wraps to no limit")
+k("po_bk_version", "  if (← loadU8 cData CfgOff.version) != CFG_ORDERS then return 0\n", "", ["PUSH.old-pool-has-no-book"], "-", "an older pool's report words are read and written as a loss book")
+k("po_bk_market", "  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0\n", "", ["PUSH.pyth-no-book", "PUSH.pyth-nobody-is-closed"], "-", "a pool on a public feed gets a book in its report words")
+k("po_bk_lambda_cap", "(if lam < BPS_DEN then lam else BPS_DEN) mark", "lam mark", ["PUSH.whatever-the-creator-sets"], "1024", "the creator's lambda multiplies the room")
+k("po_bk_lambda_ignored", "(if lam < BPS_DEN then lam else BPS_DEN) mark", "BPS_DEN mark", ["PUSH.a-lower-lambda-counts"], "1024", "the creator's lower lambda does not count")
+k("po_bk_gate_no_room", "  let n0 ← sideMost cData mData c mark\n  storeU64 sim Sim.c c", "  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark\n  storeU64 sim Sim.c c", ["PUSH.not-more"], "1024", "the gate after a fill does not know the book")
+k("po_bk_fee_no_room", "  let n0 ← sideMost cData mData c mark\n  let nPool", "  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark\n  let nPool", ["PUSH.dearer-near-the-books-limit"], "-", "no crowd fee near the book's limit")
+k("po_bk_report_key", "  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then return ()\n", "", ["PUSH.no-report-key"], "-", "a report key that writes over the loss book")
+k("po_bk_report_key_none", "if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then return ()", "if (← loadU64 mData MktOff.maxMoveBps) != 0 then return ()", ["PUSH.pyth-report-key"], "-", "no pool gets its report key")
+
+# ---- the limits of an opening and the age of a wish ----
+o("po_push_life", *drop("  SolanaM.require (now <= asked + PUSH_LIFE) OErr.notYet"), ["PSH.wish-too-old", "PSH.one-slot-past-its-life"], "1052", "a wish is filled long after it was made")
+o("po_push_life_151", "SolanaM.require (now <= asked + PUSH_LIFE)", "SolanaM.require (now <= asked + PUSH_LIFE + 1)", ["PSH.one-slot-past-its-life"], "1052", "one slot more")
+o("po_look", *drop("  lookFirst cData mData lpData sim now"), ["PUSH.loss-is-booked"], "-", "fills do not count the pool's loss")
+o("po_look_openings_only", "  lookFirst cData mData lpData sim now\n", "  if (flags &&& 2) == 0 then lookFirst cData mData lpData sim now\n", ["PUSH.loss-is-booked"], "-", "a reduce-only close changes the position without a look: the gain it takes is never booked")
+_ROOT = "  nonDup root; nonDup set\n  checkRootOf relay root\n"
+o("po_root_user", _ROOT, "  nonDup root; nonDup set\n  if (← loadU8 (AccountView.dataPtr relay) FeedRelay.CfgOff.sourceType) != FeedRelay.SRC_PUSH then checkRootOf relay root\n", ["FORGE.user.own-root"], "1047", "a user market takes any account as the root")
+o("po_root_size", *drop("  SolanaM.require ((← AccountView.dataLen root) == FeedRelay.RootOff.size) OErr.badQuote"), ["FORGE.root-of-another-size"], "1047", "an account of another size is read as the root")
+o("po_limit_index", *drop("  SolanaM.require (idx < FeedRelay.ROOT_MAX) RErr.feedGate"), [], "1034", "-")
+o("po_limit_entry", *drop("  requireKeyEq (e + FeedRelay.EntOff.feedAccount) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedGate"), ["FORGE.entry-of-another-feed"], "1034", "the entry of another feed answers for this one")
+o("po_limit_retired", *drop("  SolanaM.require ((← loadU8 e FeedRelay.EntOff.status) == 1) RErr.feedGate"), ["SHUT.pyth.retired"], "1034", "a retired source still opens")
+o("po_limit_higher", "  if a < b then storeU64 out 0 a\n  else storeU64 out 0 b", "  if a < b then storeU64 out 0 b\n  else storeU64 out 0 a", ["SHUT.user.the-lower-limit-counts"], "1051", "the higher of the two limits counts")
+o("po_limit_signed_only", "storeLower (← loadU64 fd PushFeed.FeedOff.capUsd) cap out", "storeU64 out 0 cap", ["SHUT.user.the-lower-limit-counts"], "1051", "the feed's own limit does not count")
+o("po_limit_feed_only", "storeLower (← loadU64 fd PushFeed.FeedOff.capUsd) cap out", "storeU64 out 0 (← loadU64 fd PushFeed.FeedOff.capUsd)", ["CAP.outside", "STR.short.outside"], "1051", "the signed limit does not count")
+o("po_limit_unused", "let cap ← loadU64 q 16", "let cap ← loadU64 ix.ptr 32", ["SHUT.user.the-lower-limit-counts"], "1051", "the computed limit is not used")
+o("po_limit_paused", *drop("  SolanaM.require ((← loadU8 fd PushFeed.FeedOff.paused) == 0) RErr.feedGate"), ["SHUT.user.paused"], "1034", "a paused feed still opens")
+o("po_limit_set", *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof"), ["FORGE.feed-of-another-set"], "1033", "a feed re-made under other pushers gives its limit")
+o("po_limit_size", *drop("  SolanaM.require ((← AccountView.dataLen source) == PushFeed.FeedOff.size) RErr.feedProof"), ["FORGE.feed-of-another-size"], "1033", "an account of another size is read as a feed")
+o("po_limit_source", *drop("  requireKeyEq (AccountView.keyPtr source) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedProof"), ["SHUT.user.other-source", "SHUT.pyth.other-source"], "1033", "the sender picks the feed whose limit and pause count")
+o("po_limit_exit", "  if exitQ == 1 then storeU64 out 0 cap\n  else openLimit rl root out source cap", "  openLimit rl root out source cap", ["SHUT.user.paused-close", "SHUT.pyth.retired-close", "SHUT.pyth.retired-stop-loss"], "1034", "a stopped source holds the holders in")
+
+# ---- CloseWinner (op 21) ----
+o("po_cw_book", *drop("  bookLoss cData mData eq (← legPosMag lpData mData mid) (← legLong lpData mid) now"), ["PUMP.anybody-asks"], "1055", "the loss since the last fill is not seen: the winners stay")
+o("po_cw_calm_book", *drop("  if (← hasBook cData mData) == 0 then return 0"), ["PUSH.pyth-nobody-is-closed"], "1055", "report words of a public-feed pool are read as a loss: its winners are closed")
+o("po_cw_quarter", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 4", ["PUMP.anybody-asks"], "1055", "closes from a quarter only", prog=R)
+o("po_cw_sixth", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 6", ["PUMP.not-yet", "PUMP.exactly-a-fifth"], "1055", "closes from a sixth", prog=R)
+o("po_cw_at_a_fifth", "(← loadU64 cData CfgOff.bookLossAt) <= eq / LOSS_STOP", "(← loadU64 cData CfgOff.bookLossAt) < eq / LOSS_STOP", ["PUMP.exactly-a-fifth"], "1055", "closes at exactly a fifth")
+o("po_cw_calm", *drop("  SolanaM.require ((← lostTooMuch cData mData lpData mid) == 1) OErr.calm"), ["PUMP.not-yet"], "1055", "anybody closes winners of a pool that has lost little")
+o("po_cw_against", *drop("  SolanaM.require ((← againstPool (AccountView.dataPtr pfl) lpData mid) == 1) OErr.calm"), ["PUMP.not-the-loser"], "1055", "anybody closes any seat once the pool has lost")
+o("po_cw_same_side", *drop("  if t == l then return 0"), ["PUMP.not-the-loser"], "1055", "seats on the pool's own side are closed: its position grows")
+o("po_cw_flat_seat", *drop("  if (← legRawMag tData mid) == 0 then return 0"), ["RUG.a-flat-seat-is-left"], "1055", "a flat seat gets a wish and is held")
+o("po_cw_flat_pool", *drop("  if (← legRawMag lpData mid) == 0 then return 0"), ["PUMP.a-flat-pool-closes-nobody"], "1055", "a pool with no position closes holders")
+o("po_cw_live_ask", *drop("  noLiveAsk s now"), ["PUMP.not-twice"], "1042", "anybody renews a wish for ever")
+o("po_cw_idle_seat", *drop("  if (← loadU8 s SeatOff.state) == 0 then return ()"), ["LATE.after-a-dropped-wish"], "1042", "a settled or dropped wish still protects the winner")
+o("po_cw_ask_149", "SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", "SolanaM.require (now >= (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", ["LATE.still-live-in-its-last-slot"], "1042", "a wish is replaced in the last slot it can be filled")
+_CW = "  checkCfg rcfg progId\n  let cData := AccountView.dataPtr rcfg\n  checkOrders cData\n  checkBoundMkt mkt cData\n  checkLp lp cData\n  checkSeat seat rcfg progId\n"
+def cw(name, drop_, *a): o(name, _CW, _CW.replace(drop_, ""), *a)
+cw("po_cw_cfg", "  checkCfg rcfg progId\n", ["FORGE.cw.cfg-of-another-program"], "IllegalOwner", "an account of another program is read as the pool (the seat check still binds the key)")
+cw("po_cw_orders", "  checkOrders cData\n", ["FORGE.cw.old-pool"], "1053", "an older pool is taken for one of priced orders")
+cw("po_cw_market", "  checkBoundMkt mkt cData\n", ["FORGE.cw.other-market"], "1021", "the loss is computed on another market's mark")
+cw("po_cw_lp", "  checkLp lp cData\n", ["FORGE.cw.other-pool-portfolio"], "1021", "another portfolio decides what the pool lost and holds")
+cw("po_cw_seat", "  checkSeat seat rcfg progId\n", ["FORGE.cw.seat-of-another-pool"], "1041", "a seat of another pool is written")
+o("po_cw_seat_pfl", "  requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat\n  requireKeyEq (AccountView.ownerPtr pfl)", "  requireKeyEq (AccountView.ownerPtr pfl)", ["PUMP.anothers-portfolio"], "1041", "the loser's seat is closed by showing the winner's portfolio")
+_PFL = "  SolanaM.require ((← AccountView.dataLen pfl) == PflOff.size) Err.invalidAccountData\n  let mData := AccountView.dataPtr mkt\n  let lpData"
+o("po_cw_pfl_owner", "  requireKeyEq (AccountView.ownerPtr pfl) (cData + CfgOff.percProg) RErr.progMismatch\n" + _PFL, _PFL, ["FORGE.cw.portfolio-of-another-program"], "1020", "an account of another program is read as the portfolio")
+o("po_cw_pfl_size", "  SolanaM.require ((← AccountView.dataLen pfl) == PflOff.size) Err.invalidAccountData\n  let mData := AccountView.dataPtr mkt\n  let lpData", "  let mData := AccountView.dataPtr mkt\n  let lpData", ["FORGE.cw.portfolio-of-another-size"], "InvalidAccountData", "an account of another size is read as the portfolio")
+o("po_cw_count", "  SolanaM.require (n >= 5) Err.invalidInstructionData\n  let mkt  ← AccountView.nextCursor rcfg", "  SolanaM.require (n >= 4) Err.invalidInstructionData\n  let mkt  ← AccountView.nextCursor rcfg", ["FORGE.cw.four-accounts"], "InvalidInstructionData", "the accounts are read past the last one")
+
 # no row can fail: another check refuses the same case (they were run and survived, as expected)
 EQUIV = {
     "po_ed_accounts": "with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds",
@@ -265,9 +342,9 @@ EQUIV = {
     "po_seen_future": "now - seen wraps far past FRESH_SLOTS: po_seen_old's line refuses with the same 1046",
     "po_rest_base": "n - base wraps past 64: the window line refuses with the same 1045 (both removed: po_rest_outside)",
     "po_relay_market": "the PDA check binds the relay account to this market's oracleAuth (both removed lets a copy in: po_relay_pda)",
-    "po_root_magic": "an account of the relay program and of the root's size that is no root is zero: its pusher set is the zero key",
     "po_cap_long": "Core's open interest is the same on both sides: the short line refuses the same fill (both removed: po_cap_both)",
     "po_cap_short": "the long line refuses the same fill (both removed: po_cap_both)",
+    "po_limit_index": "the relay writes rootIdx only for an entry below ROOT_MAX; an index past the entries reads bytes whose key is not the source: the next line refuses with the same 1034",
     "po_two_different": "one index twice means one account twice: a duplicate entry, which is read as not signing (1047); two accounts cannot hold one index",
 }
 
@@ -344,7 +421,7 @@ def suites(d, progs, elves):
     return fails, broken
 
 SECTIONS = {"LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
-    "KEYS": "keys", "TAKE": "takeover", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "STR": "strict", "K3": "three", "NOREC": "norecord"}
+    "KEYS": "keys", "TAKE": "takeover", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "NOREC": "norecord"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""
     return ",".join(sorted({SECTIONS.get(w.split(".")[0], "breaks") for w in want}))
