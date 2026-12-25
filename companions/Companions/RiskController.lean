@@ -52,7 +52,9 @@
   9 FeedCheck `[rcfg(W), mkt, relayCfg, feed]` (anybody): right before a Trade that is not a covered exit, in the same transaction. It
               checks the mark against the market's public source (Pyth or PushFeed) and leaves a ticket for this slot in the cfg; the next
               Trade or Crank uses the ticket up.
-  10 .. 14    removed (12 to 14 were InitReceiver, Split and Drain)
+  10 .. 22    Companions/PoolOrders.lean
+  23 Lock     `[rcfg(W), who(S)]`, data `[23, 0 x7, stay @8]`: whoever sets the dials gives that up, and the reports with it, for good. `stay`: a unix
+              second before which `LpWithdraw` is refused on an ACTIVE market (0 = none). The LP authority may set a later one, never an earlier one.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -83,6 +85,7 @@ def EVT_SYNC   : UInt64 := 157
 def EVT_ROUTE  : UInt64 := 161 -- Trade, before the gates: [1 = quoted as a covered exit, qty sent, what the reduced position was worth, units it gives up]
 def EVT_FEED   : UInt64 := 162 -- FeedCheck: [source price, mark, cap, spread]
 def EVT_LPWD_CLOSED : UInt64 := 169 -- LpWithdraw after the market was closed [amount, 0, 0, 0]
+def EVT_LOCK   : UInt64 := 158 -- Lock: [the time until which the pool's money stays, 0, 0, 0]
 /-- The largest stress σ (bps of the mark) a cfg may set. -/
 def PAD_MAX    : UInt64 := 5000
 /-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
@@ -116,6 +119,7 @@ namespace RErr
   def feedGate       : UInt64 := 1034 -- the price is catching up: relay halted, source old or unsure, or further from the mark than the pool's spread (at most
                                       --  0.3 %); or a fill that needs a ticket has none, or (user market) leaves more open interest than the feed's cap
   def ordersOnly     : UInt64 := 1040 -- Trade in a pool that takes priced orders only (Companions/PoolOrders.lean)
+  def moneyStays     : UInt64 := 1019 -- LpWithdraw before the time that the creator set with Lock, on an ACTIVE market
   def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
 
@@ -131,7 +135,7 @@ namespace CfgOff
   def dex           : UInt64 := 40
   def market        : UInt64 := 72
   def lpPfl         : UInt64 := 104  -- the LP
-  def riskAuth      : UInt64 := 136  -- dial setter (zero = frozen)
+  def riskAuth      : UInt64 := 136  -- dial setter (zero = nobody, for good: only InitRisk ever writes a key here)
   def lpAuth        : UInt64 := 168  -- LP withdrawal authority (LongTailVault PDA / Squads)
   def riskKey       : UInt64 := 200  -- LevGuard report key (zero = no reports)
   def marketId      : UInt64 := 232
@@ -158,7 +162,7 @@ namespace CfgOff
   def repNMult      : UInt64 := 400
   def repDepth      : UInt64 := 408
   def repSlot       : UInt64 := 416  -- 0 = no report
-  def reportTtl     : UInt64 := 424
+  def reportTtl     : UInt64 := 424  -- in a locked pool (`openBits` = 0), which has no reports: the unix second until which its money stays
   def nFloorAtoms   : UInt64 := 432  -- LevGuard N_floor ($200 in collateral atoms)
   def rcLong        : UInt64 := 440  -- v3: Σ long records, raw-basis units (RC-routed long raw still held)
   def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
@@ -2223,13 +2227,83 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
         RErr.lpLock
   log64 EVT_DIALS lam kink util (← loadU64 cData CfgOff.padBps)
 
+/-! ### Lock: the creator gives up his rights -/
+
+/-- 0 if the 32 bytes at `p` are zero: nobody. -/
+@[noinline] def keyBits (p : Ptr) : SolanaM UInt64 := do
+  let a ← loadU64 p 0
+  let b ← loadU64 p 8
+  let c ← loadU64 p 16
+  let d ← loadU64 p 24
+  return a ||| b ||| c ||| d
+
+/-- 0 in a locked pool: nobody sets its dials and nobody reports. No instruction writes a key into the two fields after InitRisk, so this is for good. Any
+    reader can check it: both keys in the cfg are zero. A pool may also be made like this. -/
+@[noinline] def openBits (cData : Ptr) : SolanaM UInt64 := do
+  let a ← keyBits (cData + CfgOff.riskAuth)
+  let b ← keyBits (cData + CfgOff.riskKey)
+  return a ||| b
+
+/-- The pool's money may leave: the market has ended, or the time has come. -/
+def leaveOk (stay ts : UInt64) (status : UInt8) : Bool := (if status == STATUS_ACTIVE then stay else 0) <= ts
+
+/-- LpWithdraw from a locked pool. -/
+@[noinline] def checkStay (cData mData : Ptr) : SolanaM Unit := do
+  if (← openBits cData) == 0 then
+    let stay ← loadU64 cData CfgOff.reportTtl
+    let status ← loadU8 mData MktOff.status
+    let (_, ts) ← FeedRelay.getClock
+    SolanaM.require (leaveOk stay ts status) RErr.moneyStays
+
+/-- Who may lock: the dial setter, or where there is none the report key. -/
+@[noinline] def checkLocker (cData key : Ptr) : SolanaM Unit := do
+  let a ← keyBits (cData + CfgOff.riskAuth)
+  requireKeyEq key (cData + (if a == 0 then CfgOff.riskKey else CfgOff.riskAuth)) RErr.unauthorized
+
+/-- Both keys go, and the last report with them. The loss book (@392 to @415) stays. -/
+@[noinline] def writeLock (cData : Ptr) (stay : UInt64) : SolanaM Unit := do
+  storeU64 cData CfgOff.riskAuth 0
+  storeU64 cData (CfgOff.riskAuth + 8) 0
+  storeU64 cData (CfgOff.riskAuth + 16) 0
+  storeU64 cData (CfgOff.riskAuth + 24) 0
+  storeU64 cData CfgOff.riskKey 0
+  storeU64 cData (CfgOff.riskKey + 8) 0
+  storeU64 cData (CfgOff.riskKey + 16) 0
+  storeU64 cData (CfgOff.riskKey + 24) 0
+  storeU64 cData CfgOff.repSlot 0
+  storeU64 cData CfgOff.reportTtl stay
+
+/-- What `Lock` checks about the key and the time. Only the LP authority binds the money, and in a locked pool only for longer. -/
+@[noinline] def checkLock (cData key : Ptr) (stay : UInt64) : SolanaM Unit := do
+  if (← openBits cData) == 0 then
+    requireKeyEq key (cData + CfgOff.lpAuth) RErr.unauthorized
+    SolanaM.require ((← loadU64 cData CfgOff.reportTtl) <= stay) RErr.badParams
+  else
+    checkLocker cData key
+    if stay != 0 then requireKeyEq key (cData + CfgOff.lpAuth) RErr.unauthorized
+
+/-- Op 23 `Lock` `[rcfg(W), who(S)]`, data `[23, 0 x7, stay @8]`. -/
+def handleLock (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 2) Err.invalidInstructionData
+  SolanaM.require (ix.len == 16) Err.invalidInstructionData
+  let who ← AccountView.nextCursor rcfg
+  requireNonDup rcfg; requireNonDup who
+  checkCfg rcfg progId
+  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
+  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature
+  let stay ← loadU64 ix.ptr 8
+  checkLock (AccountView.dataPtr rcfg) (AccountView.keyPtr who) stay
+  writeLock (AccountView.dataPtr rcfg) stay
+  log64 EVT_LOCK stay 0 0 0
+
 /-- LpWithdraw after the bound market was closed (`boundMktClosed`): no market is read; Core refuses unless every position is flat. -/
 @[noinline] def lpWithdrawClosed (percProg dex pfl rcPda destTok mint vaultPda tokProg mkt : AccountView)
     (amount : UInt64) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
   cpiWithdraw percProg dex pfl rcPda destTok mint vaultPda tokProg mkt 0 amount cfgKeyPtr bump
   log64 EVT_LPWD_CLOSED amount 0 0 0
 
-/-- Op 5 `LpWithdraw` (the LP authority): Core Op 7 from the LP. Refused with 1036 while holders have records on an ACTIVE market
+/-- Op 5 `LpWithdraw` (the LP authority): Core Op 7 from the LP. Refused with 1019 before the time of a locked pool (`checkStay`), and with 1036 while holders have records on an ACTIVE market
     (`lpWdUnlocked`, docs/risk-spec-2.11.md "The LP lock while records are open"); after it `W ≤ N` and the LP lock must hold (1029).
     P2P positions never enter W, and a stale record is cleared by anybody with `SyncRec`. If `mkt` is at the cfg's market key but is no
     longer the bound market, `lpWithdrawClosed` runs instead. -/
@@ -2254,7 +2328,9 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
   requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch
   let closed ← boundMktClosed mkt cData
-  if !closed then checkBoundMkt mkt cData
+  if !closed then
+    checkBoundMkt mkt cData
+    checkStay cData (AccountView.dataPtr mkt)
   checkLp lp cData
   SolanaM.require (!(← OldKernels.pubkeyIsZero (cData + CfgOff.lpAuth))) RErr.unauthorized
   requireKeyEq (AccountView.keyPtr lpAuth) (cData + CfgOff.lpAuth) RErr.unauthorized
@@ -2396,6 +2472,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 7 then handleInitRec input
   else if op == 8 then handlePrepareCfg input
   else if op == 9 then handleFeedCheck input
+  else if op == 23 then handleLock input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

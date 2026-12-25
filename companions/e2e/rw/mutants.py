@@ -381,6 +381,27 @@ EQUIV = {
     "po_two_different": "one index twice means one account twice: a duplicate entry, which is read as not signing (1047); two accounts cannot hold one index",
 }
 
+# ---- a creator gives up his rights (RiskController op 23, suite lock) ----
+LOCK = "lock"
+def lk(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = LOCK
+lk("lk_who", R, "    checkLocker cData key\n", "", ["WHO.stranger", "WHO.lp"], "1028", "anybody takes the dials away from a creator")
+lk("lk_half_who", R, "  requireKeyEq key (cData + (if a == 0 then CfgOff.riskKey else CfgOff.riskAuth)) RErr.unauthorized", "  if a != 0 then requireKeyEq key (cData + CfgOff.riskAuth) RErr.unauthorized", ["WHO.half.lp"], "1028", "anybody takes away the report key of a pool without a dial setter")
+lk("lk_signer", R, "  SolanaM.require (← AccountView.isSigner who) Err.missingRequiredSignature\n  let stay", "  let stay", ["WHO.unsigned"], "MissingRequiredSignature", "anybody names the creator without his signature")
+lk("lk_money_owner", R, "    if stay != 0 then requireKeyEq key (cData + CfgOff.lpAuth) RErr.unauthorized\n", "", ["WHO.not-the-lp's-money"], "1028", "a dial setter binds money that is not his")
+lk("lk_later_who", R, "    requireKeyEq key (cData + CfgOff.lpAuth) RErr.unauthorized\n    SolanaM.require ((←", "    SolanaM.require ((←", ["MONEY.user.not-by-others"], "1028", "anybody keeps the money of a locked pool in for ever")
+lk("lk_earlier", R, "    SolanaM.require ((← loadU64 cData CfgOff.reportTtl) <= stay) RErr.badParams\n", "", ["MONEY.user.not-earlier", "MONEY.user.not-dropped"], "1023", "the promised date is taken back")
+lk("lk_dials_stay", R, "  storeU64 cData CfgOff.riskAuth 0\n  storeU64 cData (CfgOff.riskAuth + 8) 0\n  storeU64 cData (CfgOff.riskAuth + 16) 0\n  storeU64 cData (CfgOff.riskAuth + 24) 0\n", "", ["GONE.user.keys-are-zero", "GONE.user.dials"], "1028", "the creator keeps the dials after the lock")
+lk("lk_part_of_key", R, "  storeU64 cData (CfgOff.riskAuth + 24) 0\n", "", ["GONE.user.keys-are-zero"], "-", "a rest of the key stays: the pool never counts as locked")
+lk("lk_report_stays", R, "  storeU64 cData CfgOff.riskKey 0\n  storeU64 cData (CfgOff.riskKey + 8) 0\n  storeU64 cData (CfgOff.riskKey + 16) 0\n  storeU64 cData (CfgOff.riskKey + 24) 0\n", "", ["GONE.pyth.keys-are-zero", "GONE.pyth.report"], "1028", "the creator goes on reporting on a pool of a Pyth market")
+lk("lk_last_report", R, "  storeU64 cData CfgOff.repSlot 0\n  storeU64 cData CfgOff.reportTtl stay", "  storeU64 cData CfgOff.reportTtl stay", ["OLD.report-is-gone"], "-", "the last report counts as fresh until the promised date")
+lk("lk_date", R, "  storeU64 cData CfgOff.reportTtl stay\n", "", ["MONEY.user.shown", "MONEY.user.not-yet"], "1019", "the date is not kept")
+lk("lk_no_stay", R, "    checkStay cData (AccountView.dataPtr mkt)\n", "", ["MONEY.user.not-yet", "END.user.runs"], "1019", "the money leaves before the date")
+lk("lk_second_early", R, "then stay else 0) <= ts", "then stay else 0) <= ts + 1", ["MONEY.user.one-second-early"], "1019", "one second early")
+lk("lk_second_late", R, "then stay else 0) <= ts", "then stay else 0) < ts", ["MONEY.user.in-time"], "-", "one second late")
+lk("lk_never_out", R, "(if status == STATUS_ACTIVE then stay else 0) <= ts", "stay <= ts", ["END.user.all-of-it"], "-", "money that was promised to the end stays for ever when the market has ended")
+lk("lk_unlocked_too", R, "  if (← openBits cData) == 0 then\n    let stay ←", "  if (← openBits cData) != 1 then\n    let stay ←", ["WAIT.not-locked"], "-", "an open pool's report time is read as a date")
+lk("lk_half_is_locked", R, "  let b ← keyBits (cData + CfgOff.riskKey)\n  return a ||| b", "  return a", ["WHO.half.report-key"], "-", "a pool that still takes reports counts as locked and cannot be locked")
+
 # ---- who may change what in PushFeed (suite ../litesvm/pushgov) ----
 GOV = "pushgov"
 def v(*a): M.append(a); USER.add(a[0]); SUITE_OF[a[0]] = GOV

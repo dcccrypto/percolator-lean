@@ -385,7 +385,7 @@ function world(run: number) {
     where = `ask ${x.name}`; const dead = [...x.old, stranger], signer = o.signer ?? (rnd(8) ? (rnd(3) ? x.keys.find((y) => y)?.kp ?? x.s.kp : x.s.kp) : pick(dead));
     const qty = o.qty ?? (rnd(3) ? MAX : BigInt(1 + rnd(5)) * U), t = M(x).truth, worst = o.worst ?? (rnd(4) ? 0n : near(t, 100)), no: { why: string; code: number | null }[] = [];
     if (!isLive(x, signer.publicKey)) no.push({ why: "key", code: ord.OERR.notTrader }); if (x.wish) no.push({ why: "asked", code: ord.OERR.busy });
-    const before = snap(), s = W.ask(x.s, { qty, worst, signer });
+    const before = snap(), s = W.ask(x.s, { qty, worst: worst || undefined, signer });
     if (judge("ask", s, no, false)) { x.wish = { qty, worst, slot: W.slot, time: W.ts }; bump(x); }
     after(before, s.ok, [x]);
   };

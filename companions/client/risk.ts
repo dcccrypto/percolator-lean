@@ -4,6 +4,7 @@
  * Account orders / data layouts mirror the op table in the Lean file header and `CfgOff`.
  */
 import { PublicKey, TransactionInstruction, AccountMeta, SystemProgram } from "@solana/web3.js";
+import { parseRelayCfg } from "./feedrelay.js";
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
@@ -33,6 +34,7 @@ export const RERR = {
   /** no opening now: the price is catching up (mark further from the source than the pool's spread, at most 0.3 %), the source is old, unsure or halted, there is no FeedCheck in this slot, or (user market) open interest over the cap; a covered close still works */ feedGate: 1034,
   /** v8h (option B): LpWithdraw or a SetDials σ lowering while holder records are open (rcLong + rcShort > 0) on an ACTIVE market. docs/risk-spec-2.11.md "The LP lock while records are open" */
   recordsOpen: 1036,
+  /** LpWithdraw before the time that the creator set with `lock`, on an ACTIVE market */ moneyStays: 1019,
   /** InitRisk (op 0) payer does not control the market's immutable rewardRecipient (directly, or through a Launcher MarketRecord that names it creator) */
   notAuthority: 1039,
 } as const;
@@ -298,6 +300,32 @@ export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: 
   return new TransactionInstruction({ programId: program, data: d, keys: [
     r(a.cfg), r(a.percolator), r(a.dex), w(a.lpPortfolio), r(a.rcPda), r(a.lpAuth, true), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
   ] });
+}
+
+/** `stay` of `lock`: the pool's money stays until the market ends. */
+export const STAY_TO_THE_END = (1n << 64n) - 1n;
+/** Op 23 Lock `[cfg(W), who(S)]`: the dial setter gives up the dials and the reports, for good. `stay`: a unix second before which the pool's money cannot be
+ *  taken out while the market runs (0: none); only the LP authority may set one, and later again only a later one. There is no way back. */
+export function lock(program: PublicKey, a: { cfg: PublicKey; who: PublicKey; stay?: bigint }) {
+  const d = Buffer.alloc(16); d.writeUInt8(23, 0); u64(d, 8, a.stay ?? 0n);
+  return new TransactionInstruction({ programId: program, data: d, keys: [w(a.cfg), r(a.who, true)] });
+}
+
+export interface CreatorPowers {
+  /** nobody can change this pool's dials or report on it, ever (unless we replace the program) */ locked: boolean;
+  /** unix second until which the pool's money stays; 0 = not promised; STAY_TO_THE_END = until the market ends */ stay: bigint;
+  /** the creator can stop the price: he is the guardian of the relay */ halts: boolean;
+  /** the badge "creator cannot change this market" */ badge: boolean;
+}
+/** What a creator can still change, from the accounts alone: the pool's cfg and the market's relay account, each with its address and its owner. Throws if they are not the
+ *  accounts of this market and creator: a page must not show a badge then. `creator` comes from the launcher's market record. */
+export function creatorPowers(a: { program: PublicKey; relayProgram: PublicKey; market: PublicKey; creator: PublicKey;
+  cfg: { key: PublicKey; owner: PublicKey; data: Buffer }; relayCfg: { owner: PublicKey; data: Buffer } }): CreatorPowers {
+  if (!a.cfg.owner.equals(a.program) || !a.cfg.key.equals(deriveRiskCfg(a.program, a.market, a.creator)[0])) throw new Error("not the pool of this market's creator");
+  const c = parseRiskCfg(a.cfg.data), rl = parseRelayCfg(a.relayCfg.data); if (!c.market.equals(a.market)) throw new Error("the pool is for another market");
+  if (!a.relayCfg.owner.equals(a.relayProgram) || !rl.market.equals(a.market)) throw new Error("not the relay account of this market");
+  const none = PublicKey.default, locked = c.riskAuth.equals(none) && c.riskKey.equals(none), halts = rl.guardian.equals(a.creator);
+  return { locked, stay: locked ? c.reportTtl : 0n, halts, badge: locked && !halts };
 }
 
 /** v8h (option B, `lpWdUnlocked`): true while LpWithdraw and a SetDials σ lowering are refused (RErr.recordsOpen 1036): the cfg has an open holder
