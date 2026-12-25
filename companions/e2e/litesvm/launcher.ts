@@ -180,8 +180,8 @@ let adapted: Launch;
   W.must(W.markIx(relayed)); check("RH1.unverify-halted-relay", strip(relayed));
   W.refused("RH1.nobody-activates-it-while-halted", W.activateIx(relayed), [], E.badRelay);
   { const y = W.launch(A, 1); W.wait(1); W.price(y, P); const c = W.relayOf(y).cfg; W.must(W.haltIx(c, true, W.owner_.publicKey), [W.owner_]); W.refused("RH1.nor-for-the-first-time", W.activateIx(y), [], E.badRelay);
-    W.must(W.haltIx(c, false, W.owner_.publicKey), [W.owner_]); W.must(W.activateIx(y)); check("RH1.the-same-one-after-the-halt", W.rec(y).verified === 2); }
-  W.wait(1); W.must(W.haltIx(x.cfg, false, W.owner_.publicKey), [W.owner_]); again(relayed); check("RH2.reactivate-after-unhalt", W.rec(relayed).verified === 2);
+    W.must(W.haltIx(c, false, W.owner_.publicKey), [W.owner_]); W.send(W.activateIx(y)); check("RH1.the-same-one-after-the-halt", W.rec(y).verified === 2); }
+  W.wait(1); W.must(W.haltIx(x.cfg, false, W.owner_.publicKey), [W.owner_]); W.wait(1); W.price(relayed, P); W.send(W.activateIx(relayed)); check("RH2.reactivate-after-unhalt", W.rec(relayed).verified === 2);
   { // the oracle of the record's bump byte: an all-zero byte is not proof
     const o = W.data(relayed.record.publicKey); W.patch(relayed.record.publicKey, (b) => { b[7] = 0; }); W.must(W.markShortIx(relayed)); check("X1.bump0-fails-closed", strip(relayed)); again(relayed); check("X1.then-reactivates", W.data(relayed.record.publicKey)[7] === o[7]); }
 }
