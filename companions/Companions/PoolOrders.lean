@@ -1220,7 +1220,7 @@ A seat with enough margin is left out and does not refuse the transaction, so no
     if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()
     if (← poolCarries mData lpData mid qty) == 0 then return ()
     let most ← mulDiv64 (← bandOf mData (← loadU64 mData MktOff.markPrice)) qty POS_SCALE
-    closeThin c t (lower most (← loadU64 st 0)) qty
+    closeThin c t (← lowerOf most (← loadU64 st 0)) qty
 
 /-- The next seat of the list after the account `prev`, checked; its three accounts go to `t + at_`. In line, eight times and not a loop: the compiler
     wants to know which account is written to. -/

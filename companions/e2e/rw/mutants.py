@@ -368,7 +368,7 @@ o("pu_holds", "  else if qty <= (← poolSide mData tData lpData mid) then close
 o("pu_side", "  if (← againstPool tData lpData mid) == 0 then return 0\n  sideWorth", "  sideWorth", ["UNDER.pyth.the-pool-never-takes-more", "UNDER.pyth.same-side"], "-", "a seat on the pool's own side is closed as if the pool held the other one")
 o("pu_take_public", *drop("    if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()"), ["UNDER.pyth.the-pool-never-takes-more"], "-", "the same on a public feed, where nobody can move the price and no book stops the loss")
 o("pu_take_poor", *drop("    if (← poolCarries mData lpData mid qty) == 0 then return ()"), ["UNDER.user.a-poor-pool"], "-", "a pool that cannot carry the contracts refuses the whole list")
-o("pu_take_band", "closeThin c t (lower most (← loadU64 st 0)) qty", "closeThin c t (← loadU64 st 0) qty", ["UNDER.user.the-pool-takes-it-in-a-jump"], "103", "a price outside of Core's band refuses the whole list")
+o("pu_take_band", "closeThin c t (← lowerOf most (← loadU64 st 0)) qty", "closeThin c t (← loadU64 st 0) qty", ["UNDER.user.the-pool-takes-it-in-a-jump"], "103", "a price outside of Core's band refuses the whole list")
 o("pu_line_core", "  return mm + (← overOr0 (← loadU64 mData MktOff.imBps) mm) / 4", "  return mm", ["UNDER.user.closed-before-cores-line"], "-", "a position goes to an ordinary wallet, where nothing stops its gains against the pool")
 o("pu_line_public", *drop("  if (← hasBook cData mData) == 0 then return mm"), ["UNDER.pyth.exactly-enough-stays"], "-", "seats on public feeds are closed before their maintenance margin")
 o("pu_ahead", "satAdd (← loadU64 st 8) (← aheadBy mData q qty long)", "satAdd (← loadU64 st 8) 0", ["UNDER.pyth.a-price-that-is-over", "UNDER.user.a-price-that-is-over"], "-", "a mark that is behind a jump closes a seat whose price is over")
@@ -470,7 +470,7 @@ def user_suite(d, prog=None, so=None, UM=UM, only=""):
         if not f.endswith(".so"): continue
         if os.path.lexists(t): os.remove(t)
         os.symlink(so if prog and f == FILE[prog] + ".so" else os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
-    cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM in (WAITS, GOV, BOOKS) else ["bash", f"{HERE}/run.sh", UM]
+    cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM in (WAITS, GOV, LAU, BOOKS) else ["bash", f"{HERE}/run.sh", UM]
     r = sh(cmd, CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours, RISK_SO=f"{ours}/{FILE[R]}.so", ONLY=only); open(f"{d}/{UM}.log", "w").write(r.stdout)
     return {f"{UM}:{n}": x.strip()[:200] for n, x in re.findall(r"^FAIL ([^:\n]+):?(.*)$", r.stdout, re.M)}, ([] if re.search(r"\d+ ok / \d+ failed", r.stdout) else [UM])
 
@@ -493,7 +493,7 @@ def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=BOOKS); fails.update(f5); fails.update(f6); b4 += b5 + b6; f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=BOOKS); f8, b8 = user_suite(d, UM=LAU); fails.update(f8); fails.update(f5); fails.update(f6); b4 += b5 + b6 + b8; f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:
@@ -512,7 +512,7 @@ def one(out, name):
     if name in USER: fails, broken = user_suite(d, prog, so, SUITE_OF.get(name, UM), sections(want) if SUITE_OF.get(name) == ORDERS and name not in EQUIV else "")
     else: real[SO[prog][0]] = so; fails, broken = suites(d, [prog], real)
     hit = [f for f in fails if any(f.split(":", 1)[1].startswith(w) for w in want)]
-    status = "killed" if hit else ("other-rows" if fails or broken else ("equivalent" if name in EQUIV else "SURVIVED"))
+    status = "killed" if hit else ("BROKEN" if broken else "other-rows" if fails else ("equivalent" if name in EQUIV else "SURVIVED"))
     json.dump({"name": name, "status": status, "where": where(prog, old, new), "hit": hit, "fails": fails, "broken": broken}, open(f"{d}/result.json", "w"), indent=1)
     print(f"{name}: {status}; named: {', '.join(hit[:4]) or 'none'}; all failed ({len(fails)}): {', '.join(list(fails)[:4]) or 'none'}{' BROKEN ' + str(broken) if broken else ''}", flush=True)
     return status in ("killed", "equivalent")
