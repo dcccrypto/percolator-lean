@@ -35,10 +35,10 @@ export class Answers {
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint, private mostBuried = 20_000) {}
   /** what an order must be before anything is done for it; also for one that comes a second time */
-  door(s: Signed, slot: bigint) {
+  door(s: Signed, slot: bigint, ahead = 2n) {
     if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
     if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
-    if (s.o.madeSlot > slot + 2n) throw new No("form", "signed for a slot that has not come");
+    if (s.o.madeSlot > slot + ahead) throw new No("busy", "signed for a slot that has not come here yet"); // a price must not be older than the slot from which the fill counts
     if (s.o.lastSlot < slot) throw new No("over", "its last slot has passed");
     if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
     if (!ed25519.verify(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new No("form", "wrong signature");
@@ -82,10 +82,10 @@ export class Answers {
     for (const [k, b] of this.buried) if (b.last + 8n < slot && now - b.at > KEEP_MS) this.buried.delete(k);
   }
 }
-/** The way of an order into a server: the checks that need no chain, then `ready` (the seat waits for exactly this order), and only then the moment from which
+/** The way of an order into a server: the checks that need no chain, then `ready` (the slot of the order has come, the seat waits for exactly this order), and only then the moment from which
  *  its price counts. An order that `ready` refuses can never come back. */
 export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, now: () => number, slot: () => bigint): Promise<{ arrived: number; got: Promise<bigint> }> {
-  a.door(s, slot());
+  a.door(s, slot(), ord.FRESH_SLOTS); // our node may be behind the one that the trader reads: `ready` waits for the slot, and `take` asks for it
   try { await ready(); } catch (e) { const no = e instanceof No ? e : new No("busy", "try again"); a.bury(s, no, now()); throw no; }
   const arrived = now(), got = a.take(s, arrived, slot()); got.catch(() => {}); return { arrived, got };
 }

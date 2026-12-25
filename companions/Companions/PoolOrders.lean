@@ -61,7 +61,7 @@ namespace SeatOff
   def magic   : UInt64 := 0   -- u32
   def bump    : UInt64 := 4   -- u8
   def version : UInt64 := 5   -- u8 = 1
-  def state   : UInt64 := 6   -- u8: 0 free, 1 a wish to close is open
+  def state   : UInt64 := 6   -- u8: 0 free, 1 the owner wants to close (`ASKED`), 2 the pool closes this seat (`FORCED`)
   def seq     : UInt64 := 8   -- the number of the next order
   def owner   : UInt64 := 16  -- the wallet
   def rcfg    : UInt64 := 48
@@ -606,6 +606,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen source) == PushFeed.FeedOff.size) RErr.feedProof
   let fd := AccountView.dataPtr source
   SolanaM.require ((← loadU32 fd OracleAdapter.FeedOff.magic) == PushFeed.MAGIC_PFR2) RErr.feedProof
+  SolanaM.require ((← loadU32 fd PushFeed.FeedOff.magic2) == PushFeed.MAGIC_PFDA) RErr.feedProof
   requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof
   SolanaM.require ((← loadU8 fd PushFeed.FeedOff.paused) == 0) RErr.feedGate
   storeLower (← loadU64 fd PushFeed.FeedOff.capUsd) cap out
@@ -1022,8 +1023,12 @@ def handleCloseWinner (input : Ptr) : SolanaM Unit := do
 
 /-! ### Seats whose margin is too small, several in one transaction
 
-Core leaves such a position to whoever takes it over with his own money (Op 15). A seat needs nobody: the other side is the pool, and this program signs
-for both. A seat with enough margin is left out and does not refuse the transaction, so nobody can protect the others with a gift to one of them. -/
+Core leaves such a position to whoever takes it over with money of their own (Op 15). A seat needs nobody: the other side is the pool, and this program signs
+for both. On a user's market this also keeps all that the pool can owe in seats, where `CloseWinner` reaches it, so the pool takes contracts over if it must
+(`poolCarries`). So whoever holds what: once the pool has lost a fifth of what it has left, or its own position is worth more than half of its money, every
+position against it can be closed, and it loses no more than the price moves until that lands. Somebody has to send both ops in time; anybody may.
+
+A seat with enough margin is left out and does not refuse the transaction, so nobody can protect the others with a gift to one of them. -/
 
 /-- What the position in market `mid` won (`won`) or lost since it was last settled, in money, rounded up. -/
 @[noinline] def movedBy (mData pData mid : UInt64) (won : Bool) : SolanaM UInt64 := do

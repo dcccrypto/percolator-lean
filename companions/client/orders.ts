@@ -1,5 +1,5 @@
 /**
- * Priced orders against a pool (RiskController ops 10 to 20, Companions/PoolOrders.lean, docs/pool-orders.md).
+ * Priced orders against a pool (RiskController ops 10 to 22, Companions/PoolOrders.lean, docs/pool-orders.md).
  * A trader's app signs an order; the price servers put their prices and signatures next to it and send one transaction.
  */
 import { Ed25519Program, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, TransactionInstruction } from "@solana/web3.js";
@@ -96,12 +96,11 @@ export function lossBook(cfg: Uint8Array, x: { maxMoveBps: bigint; mark: bigint;
   const gone = x.position * (q(400) - x.mark), fade = ((x.equity / 10n) * (dt < 216_000n ? dt : 216_000n)) / 216_000n, was = max0(q(392) - fade);
   const loss = gone > 0n ? was + (gone + P - 1n) / P : max0(was - -gone / P); return { loss, room: 2n * max0(x.equity / 10n - loss), closeWinners: loss > x.equity / 5n || ((x.position < 0n ? -x.position : x.position) * x.mark + P - 1n) / P > x.equity / 2n };
 }
-/** A seat takes over (a part of) a position whose margin is too small. Before it: Core Refresh of both portfolios. Only by the wallet. */
-export const seatTakeover = (p: Pool, a: { seat: PublicKey; portfolio: PublicKey; wallet: PublicKey; loser: PublicKey; qty: bigint }) => new TransactionInstruction({ programId: p.program, data: head(18, words(a.qty)),
-  keys: [w(p.cfg), r(p.percolator), r(p.dex), w(p.market), w(a.loser), w(deriveTakerRec(p.program, p.cfg, a.loser)[0]), w(a.portfolio), w(a.seat), w(deriveTakerRec(p.program, p.cfg, a.portfolio)[0]), r(a.wallet, true)] });
+/** The margin (bps of the position's value) under which `closeUnder` closes a seat. On a user's market (`book`: `lossBook` is not null) that is before Core's own line. */
+export const closeLineBps = (x: { book: boolean; imBps: bigint; mmBps: bigint }) => x.mmBps + (x.book && x.imBps > x.mmBps ? (x.imBps - x.mmBps) / 4n : 0n);
 /**
- * Anybody: closes the seats whose margin is too small, up to 8 (7 in a transaction without a lookup table), and leaves out the others without an error. The largest
- * first: the pool must hold the other side of all of a position. `source`: the relay's source account, as for `fastFill`. No Refresh before it.
+ * Anybody: closes the seats whose margin is under `closeLineBps` at the mark and at the source's price, up to 8 (7 in a transaction without a lookup table), and leaves out the others
+ * without an error. The largest first: on a market with a public feed the pool must hold the other side of all of a position; on a user's market it takes contracts over, as far as its money allows. `source`: the relay's source account, as for `fastFill`. No Refresh before it.
  */
 export const closeUnder = (p: Pool, a: { relayCfg: PublicKey; source: PublicKey; seats: { seat: PublicKey; portfolio: PublicKey }[] }) => {
   if (a.seats.length < 1 || a.seats.length > 8) throw new Error("1 to 8 seats");

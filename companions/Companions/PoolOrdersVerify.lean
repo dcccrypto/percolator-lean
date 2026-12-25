@@ -11,6 +11,8 @@
   5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price.
   6. `under_pays_at_most`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and never pays
      more than it has.
+  7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `forced_part`: it
+     closes no more than the pool holds of the other side and than the record covers; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
@@ -630,5 +632,50 @@ theorem underBase_ok {mData q : Ptr} {buys : Bool} {base : UInt64} {s t : SvmSta
   cases buys
   · simp only [Bool.false_eq_true, if_false] at b w ⊢; exact ⟨w, b.1, b.2⟩
   · simp only [if_true] at b w ⊢; exact ⟨w, b.1, b.2⟩
+
+/-! ### 7. The pool closes a seat, and nothing that its owner does keeps the position -/
+
+/-- **A close by the pool is not dropped while it can still be filled**: `laterPush` fills until `askSlot + PUSH_LIFE`, and dropping starts one slot after. -/
+theorem mayDrop_forced {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : mayDrop sd now ts s = .ok () t) (hf : s.readU8 (sd + SeatOff.state) = FORCED) :
+    t = s ∧ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat < now.toNat := by
+  unfold mayDrop at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [hf] at h
+  simp only [beq_self_eq_true, if_true] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
+  exact ⟨e, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
+
+/-- Nor is it asked for anew, which would put the time of the fill off. -/
+theorem noLiveForce_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : noLiveForce sd now s = .ok () t) (hf : s.readU8 (sd + SeatOff.state) = FORCED) :
+    t = s ∧ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat < now.toNat := by
+  unfold noLiveForce at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [hf] at h
+  simp only [bne_self_eq_false, Bool.false_eq_true, if_false] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
+  exact ⟨e, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
+
+private theorem lower_le (a b : UInt64) : (lower a b).toNat ≤ a.toNat ∧ (lower a b).toNat ≤ b.toNat := by
+  unfold lower; split <;> rename_i h
+  · exact ⟨Nat.le_refl _, Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h)⟩
+  · exact ⟨Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x), Nat.le_refl _⟩
+
+/-- What a forced close may take: no more than `poolSide`, so the pool's position never turns round, and no more than the contracts of the record, so no rule for
+    openings can refuse it. (Stated on the last step of `askNow`.) -/
+theorem forced_part (want ours his : UInt64) : (lower want (lower ours his)).toNat ≤ ours.toNat ∧ (lower want (lower ours his)).toNat ≤ his.toNat ∧
+    (lower want (lower ours his)).toNat ≤ want.toNat := by
+  have a := lower_le want (lower ours his); have b := lower_le ours his
+  omega
+
+/-- **A seat that closes has used no number that a seat opened in this slot or later begins with**: numbers begin at the slot times 65,536. -/
+theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok () t) :
+    ∃ slot s1, OldKernels.getClockSlot s = .ok slot s1 ∧ (s1.readU64 (sd + SeatOff.seq)).toNat < (slot * 65536).toNat := by
+  unfold numbersOver at h
+  obtain ⟨slot, s1, h0, h⟩ := (bind_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨c, -⟩ := SvmPeel.bind_require_ok h
+  exact ⟨slot, s1, h0, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
 
 end Companions.PoolOrders.Verify

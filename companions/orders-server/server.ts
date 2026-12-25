@@ -52,6 +52,7 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
 async function seatReady(m: Served, s: Signed) {
   await watch(s.o.seat, isSeat); const e = acc.get(s.o.seat.toBase58()); if (!e) throw new No("busy", "try again"); const end = now() + 1500; let pf: Acc | undefined;
   const change = (y: Acc, ms: number) => new Promise<void>((ok) => { const f = () => { y.wake.delete(f); clearTimeout(t); ok(); }, t = setTimeout(f, ms); y.wake.add(f); });
+  while (s.o.madeSlot > slot + 2n && now() < end) await sleep(50);
   for (;;) {
     let x: ord.Seat; try { x = ord.seatFields(rc, e.a); } catch { throw new No("seat", "not a seat"); }
     if (!x.portfolio.equals(s.portfolio) || !x.rcfg.equals(m.pool.cfg)) throw new No("seat", "not a seat of this pool, or another portfolio");

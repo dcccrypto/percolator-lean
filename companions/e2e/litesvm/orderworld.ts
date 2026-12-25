@@ -67,9 +67,14 @@ export class OrderWorld extends UserWorld {
   /** the pool's loss book as the client reads it */
   book(p: GPool) { const l = core.parsePortfolio(this.data(p.lp)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return ord.lossBook(this.data(p.rcfg), { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), position: l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n }); }
   drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }
-  /** `s` takes over the position of `loser` */
-  takeOver(s: Seat, loser: PublicKey, qty: bigint, k = s.key): Sent { const p = s.pool; return this.send([...[loser, s.pfl].filter((x) => this.held(x).length).map((x) => this.refreshOf(x)), ord.seatTakeover(this.at(p), { seat: s.seat, portfolio: s.pfl, signer: k.publicKey, loser, qty })], [k]); }
+  /** op 18, which this program does not have any more: a seat takes over the position of `loser` */
+  op18(s: Seat, loser: PublicKey, qty: bigint): Sent { const p = s.pool, d = Buffer.alloc(16), rec = (x: PublicKey) => rc.deriveTakerRec(this.rc, p.rcfg, x)[0], k = (pubkey: PublicKey, isWritable = true, isSigner = false) => ({ pubkey, isWritable, isSigner }); d[0] = 18; d.writeBigUInt64LE(qty, 8);
+    return this.send([...[loser, s.pfl].filter((x) => this.held(x).length).map((x) => this.refreshOf(x)), new TransactionInstruction({ programId: this.rc, data: d, keys: [k(p.rcfg), k(this.core, false), k(this.dex, false), k(p.l.market.publicKey), k(loser), k(rec(loser)), k(s.pfl), k(s.seat), k(rec(s.pfl)), k(s.kp.publicKey, false, true)] })], [s.kp]); }
+  /** Core Op 15: an ordinary wallet takes over the position of a seat */
+  coreTake(p: GPool, loser: PublicKey, taker: { kp: Keypair; pfl: PublicKey }, qty: bigint): Sent { const m = p.l.market.publicKey; return this.send([...[loser, taker.pfl].filter((x) => this.held(x).length).map((x) => this.refreshOf(x)), core.takeover(this.core, { dex: this.dex, loserPortfolio: loser, takerPortfolio: taker.pfl, taker: taker.kp.publicKey, markets: [m], market: m, contracts: qty })], [taker.kp]); }
   leave(s: Seat, k = s.kp): Sent { return this.send(ord.closeSeat(this.at(s.pool), { wallet: s.kp.publicKey, portfolio: s.pfl }), [k]); }
+  /** writes a record by hand, and the sum of all records with it */
+  setRec(p: GPool, pfl: PublicKey, mag: bigint) { const k = rc.deriveTakerRec(this.rc, p.rcfg, pfl)[0], b = this.data(k), at = b[5] === 1 ? 440 : 448, was = b.readBigUInt64LE(8); this.patch(k, (x) => x.writeBigUInt64LE(mag, 8)); this.patch(p.rcfg, (x) => x.writeBigUInt64LE(x.readBigUInt64LE(at) - was + mag, at)); }
   recOf(p: GPool, pfl: PublicKey) { const b = this.data(rc.deriveTakerRec(this.rc, p.rcfg, pfl)[0]); return (b[5] === 1 ? 1n : -1n) * b.readBigUInt64LE(8); }
   cancel(s: Seat, which: "all" | bigint[], k = s.key): Sent { return this.send(ord.cancelResting(this.at(s.pool), { seat: s.seat, signer: k.publicKey, restBase: this.seatOf(s).restBase, which }), [k]); }
   takeOut(s: Seat, amount: bigint, by = s.kp): Sent {
