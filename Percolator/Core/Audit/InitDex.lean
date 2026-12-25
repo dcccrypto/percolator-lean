@@ -21,7 +21,7 @@ nobody else can use the account that you prepared. The vault does not exist yet:
 any time. Then nobody can move any money of this dex, and nothing in this program can undo it. With `allowFreeze = 0`
 the program takes only a mint that nobody can freeze. The dex keeps the choice, so read it before you deposit.
 
-**A closed dex** (`reserved = 1`, for good). In it a new portfolio needs the signature of the dex's own key (Op 5). If
+**A closed dex** (`closed = 1`, for good). In it a new portfolio needs the signature of the dex's own key (Op 5). If
 that key is an address of a program, only this program decides who may hold a position there. Everything else is as in
 every dex: whoever has a portfolio needs nobody's leave to pay in, close or take money out.
 -/
@@ -82,7 +82,7 @@ def ExactlyThisDex : Prop := ∀ d : Call, d.ok → d.dex.OnlyDataChanges ∧
   ∃ bump, CanonicalBump (vaultSeeds d.dex.key) d.pid d.vault.key bump ∧
     d.dex.after = { Rec.Dex.readBytes ByteArray.empty with
       vaultBump := bump, decimals := byteArrayRead d.mint.old.data 44, allowFreeze := d.allowFreeze
-      reserved := if 2 ≤ d.flags then 1 else 0
+      closed := if 2 ≤ d.flags then 1 else 0
       quoteMint := d.mint.key, vaultPda := d.vault.key, nextMarketId := 1 }
 
 /-- 3. The vault is a new token account of the mint, and these are all of its bytes: it is empty, its owner is its own

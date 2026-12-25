@@ -52,7 +52,7 @@ structure InitDexRead where
 /-- Every field of a new dex. -/
 @[inline] def newDex (bump : UInt8) (v : InitDexRead) : Writes :=
   Rec.Dex.init { vaultBump := bump, decimals := v.decimals, allowFreeze := v.allowFreeze &&& 1
-                 reserved := if 2 <= v.allowFreeze then 1 else 0
+                 closed := if 2 <= v.allowFreeze then 1 else 0
                  quoteMint := v.quoteMint, vaultPda := v.vault, nextMarketId := 1 }
 
 @[inline] def initDex (signer : PdaSigner (Fin InitDexAcc.count)) (_now : UInt64) :

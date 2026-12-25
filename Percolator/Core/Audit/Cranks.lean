@@ -127,7 +127,7 @@ def NewPfl.Allowed (d : NewPfl) : Prop :=
   d.pfl.old.lamports ≠ 0 ∧ d.pfl.old.owner = d.pid ∧ d.pfl.old.data.size = Rec.Portfolio.accountSize.toNat ∧
   byteArrayReadU32 d.pfl.old.data 0 = 0 ∧
   -- in a closed dex the dex's own key signs, too
-  (d.dex.before.reserved = 0 ∨ d.dex.signed)
+  (d.dex.before.closed = 0 ∨ d.dex.signed)
 def NewPfl.Works : Prop := ∀ d : NewPfl, d.ok ↔ d.Allowed
 /-- Exactly an empty portfolio of this dex and this owner: no money, no matcher, no position, whatever the account held
 before. Header and places are the whole account. -/

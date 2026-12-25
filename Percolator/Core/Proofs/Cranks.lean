@@ -276,26 +276,26 @@ private theorem dex_signed (d : NewPfl) : d.inputs.signer Impl.NewPortfolio.Init
 
 private theorem init_reads (d : NewPfl) (v : Impl.NewPortfolio.Seen)
     (read : (init d.c.slot).read.eval d.inputs = .ok v) :
-    UInt64.ofNat d.ix.size = 1 ∧ (d.dex.before.reserved = 0 ∨ d.dex.signed) ∧ v = ⟨d.dex.key, d.owner.key⟩ := by
+    UInt64.ofNat d.ix.size = 1 ∧ (d.dex.before.closed = 0 ∨ d.dex.signed) ∧ v = ⟨d.dex.key, d.owner.key⟩ := by
   simp only [init] at read
-  reads_ok [readKey_eval, Rec.Dex.q.reserved] at read
+  reads_ok [readKey_eval, Rec.Dex.q.closed] at read
   obtain ⟨len, _, _, signs, closed, _, rfl⟩ := read
   refine ⟨len, closed.imp id fun yes => ?_, rfl⟩
   have signed : d.inputs.signer Impl.NewPortfolio.Init.dex = true := (Except.ok.inj signs).trans yes
   exact dex_signed d |>.mp signed
 
 private theorem init_reads_ok (d : NewPfl) (len : UInt64.ofNat d.ix.size = 1)
-    (closed : d.dex.before.reserved = 0 ∨ d.dex.signed) :
+    (closed : d.dex.before.closed = 0 ∨ d.dex.signed) :
     (init d.c.slot).read.eval d.inputs = .ok ⟨d.dex.key, d.owner.key⟩ := by
   simp only [init]
-  reads_ok [readKey_eval, Rec.Dex.q.reserved]
+  reads_ok [readKey_eval, Rec.Dex.q.closed]
   exact ⟨len, default, _, rfl, closed.imp id (dex_signed d).mpr, default, rfl⟩
 
 private theorem init_meets_iff (d : NewPfl) : d.Meets (init d.c.slot) ↔
     d.metas.length = 3 ∧ d.Distinct ∧
     (IsRecord d.dex.old d.pid Rec.Dex.size Rec.Dex.marker ∧
       (d.pfl.writable ∧ d.pfl.signed ∧ IsRecord d.pfl.old d.pid Rec.Portfolio.accountSize 0) ∧ d.owner.signed) ∧
-    UInt64.ofNat d.ix.size = 1 ∧ (d.dex.before.reserved = 0 ∨ d.dex.signed) := by
+    UInt64.ofNat d.ix.size = 1 ∧ (d.dex.before.closed = 0 ∨ d.dex.signed) := by
   have specs : (∀ p ∈ (init d.c.slot).specs, p.2.Sat d.inputs p.1) ↔
       IsRecord d.dex.old d.pid Rec.Dex.size Rec.Dex.marker ∧
       (d.pfl.writable ∧ d.pfl.signed ∧ IsRecord d.pfl.old d.pid Rec.Portfolio.accountSize 0) ∧ d.owner.signed := by

@@ -117,7 +117,7 @@ theorem claim_kept (d : ClaimCall) (ok : d.ok) : Kept d.pid d.mkt.before.dex d.s
 /-- Op 5. -/
 theorem newPfl_kept (d : Audit.Cranks.NewPfl) (ok : d.ok) : Kept d.pid d.dex.key d.sg d.c d.after := by
   intro k
-  obtain ⟨-, -, -, -, -, -, -, lives, owned, size, unused⟩ := (Audit.Cranks.init_works d).mp ok
+  obtain ⟨-, -, -, -, -, -, -, lives, owned, size, unused, -⟩ := (Audit.Cranks.init_works d).mp ok
   obtain ⟨now, -, record, data, only⟩ := Audit.Cranks.init_effect d ok
   by_cases mine : k = d.pfl.key
   · subst mine

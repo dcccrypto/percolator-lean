@@ -45,7 +45,7 @@ open Init in
   read := do
     check ((← ixLen) == 1) Err.invalidInstructionData
     -- a closed dex: its own key signs for every portfolio in it
-    let closed ← Dex.q.reserved dex
+    let closed ← Dex.q.closed dex
     check (closed == 0 || (← signer dex)) Err.missingRequiredSignature
     return ⟨← readKey dex, ← readKey owner⟩
   compute := fun _ _ => pure ()
