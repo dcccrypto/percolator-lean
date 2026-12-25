@@ -23,6 +23,9 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: companions
+      - name: "The price server compiles (its hook into resting orders)"
+        working-directory: companions
+        run: node_modules/.bin/esbuild orders-server/server.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=/tmp/server-check.mjs
       - name: "Resting orders and order servers (suites without a chain, one at a time)"
         working-directory: companions/e2e
         run: |

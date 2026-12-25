@@ -113,7 +113,7 @@ export class Book {
     for (const e of this.by.values()) {
       if (!this.live(e)) continue;
       if (this.reached(e.s.o, r)) { e.run = e.run && r.at - e.run.lastAt <= R.maxGap ? { ...e.run, lastAt: r.at, count: e.run.count + 1 } : { startAt: r.at, lastAt: r.at, count: 1 }; } else e.run = undefined;
-      const ok = !!e.run && e.run.count > R.readings && e.run.lastAt - e.run.startAt >= R.ms;
+      const ok = !!e.run && e.run.count >= R.readings && e.run.lastAt - e.run.startAt >= R.ms;
       if (ok && e.state === "waiting") { e.state = "armed"; e.armedBy.add(this.cfg.me); armed.push(e.id); }
       else if (!ok && (e.state === "armed" || e.state === "firing")) { e.state = "waiting"; e.armedBy.delete(this.cfg.me); this.disarmed.push(e.id); }
     }
