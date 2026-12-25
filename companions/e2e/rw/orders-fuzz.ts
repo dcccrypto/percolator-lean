@@ -249,7 +249,7 @@ function world(run: number) {
     if (poor) { if (s.ok || s.code !== 107) fail(`a fill of a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); undecided++; count(kind, false); core_[`${kind}:107:broke`] = (core_[`${kind}:107:broke`] ?? 0) + 1; }
     // a Pyth pool has no book, but its own limits of size, leverage and lock answer 1024 or 1035 too: margin's matter, not predicted
     else if (!M(x).user && e.opening && !no.length && !s.ok && (s.code === 1024 || s.code === 1035)) { undecided++; count(kind, false); core_[`${kind}:${s.code}:pool-limit`] = (core_[`${kind}:${s.code}:pool-limit`] ?? 0) + 1; }
-    else if (nearRoom && !no.length && !s.ok && s.code === 1024) { undecided++; noRoom++; count(kind, false); }
+    else if (nearRoom && no.every((n) => n.why === "cap") && !s.ok && s.code === 1024) { undecided++; noRoom++; count(kind, false); }
     // an order that also breaks the room may hear of its worst price first: the crowd fee that decides it is not ours to know
     else if (unsure && !s.ok && (no.every((n) => n.why === "room" || n.why === "cap") && s.code === ord.OERR.worstPrice || !no.length && s.code === ord.OERR.full)) { undecided++; count(kind, false); }
     else if (judge(kind, s, no, true, detail)) {
@@ -615,7 +615,7 @@ function world(run: number) {
     if (new Set(list).size !== list.length) no.push({ why: "twice", code: null });
     const uniq = [...new Set(list)], pre = no.length ? [] : uniq.map((x) => { const h = health(p, x.s.pfl); const n = contractsOf(p, x.s.pfl), better = n > 0n ? src.price - m0 : m0 - src.price; return { x, E: h.equity as bigint, gain: max0(h.legs.reduce((a: bigint, l: any) => a + l.unsettledPnl, 0n)), need: lineNeed(q, n, h.maintenanceMargin), n, /** the gain on the way from the mark to the source's price, when that is better for the position */ up: better > 0n ? (abs(n) * better + U - 1n) / U : 0n, rec: recFor(x) }; });
     let pool = no.length ? 0n : contractsOf(p, p.lp);
-    const h0 = no.length ? null : health(p, p.lp), loss = h0 && q.user ? look(m, h0.free + h0.locked) : 0n, buffer0 = W.of(market, "buffer") as bigint;
+    const h0 = no.length ? null : health(p, p.lp), /* what the pool has, less a loss that nobody has booked; a gain that nobody has booked does not count */ loss = h0 && q.user ? look(m, min(poolMoney(m), h0.free + h0.locked)) : 0n, buffer0 = W.of(market, "buffer") as bigint;
     const before = snap(), s = W.under(p, list.map((x) => x.s), source);
     const facts = () => `[mark ${m0} source ${src.price} liqFee ${W.of(market, "liqFeeBps")} pool ${no.length ? "?" : pool} seats ${pre.map((y) => `${y.x.name}: pos ${y.x.pos} money+gains ${y.E}${y.up ? ` up to the source ${y.up}` : ""} margin ${y.need}`).join("; ")} slot ${W.slot}]`;
     if (!judge("closeUnder", s, no, false, facts())) { after(before, false, list); return false; }
