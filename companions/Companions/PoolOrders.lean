@@ -1568,6 +1568,14 @@ A seat with enough margin is left out and does not refuse the transaction, so no
     fillPost cData mData lpData tData rData sim now
     endUnder (AccountView.dataPtr seat) 1 px qty
 
+/-- 1 if `can` pays for a close at `underBase`. After a jump that the mark has not followed yet it may not, and then the pool must not take contracts over: it would
+    owe the whole way to the source's price to those who won, with no more in hand than what this seat has left. The seat waits until the mark is near enough, or
+    until it is broke; then Core takes both sides away. -/
+@[noinline] def reaches (mData q : Ptr) (can qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
+  let base ← underBase mData q buys
+  if (← apartBy base (← loadU64 mData MktOff.markPrice)) <= (← perOne can qty) then return 1
+  return 0
+
 /-- One seat: closed if it is under its margin, otherwise nothing. -/
 @[noinline] def closeOne (c t : Ptr) : SolanaM Unit := do
   let mkt : AccountView := ← loadU64 c 16
@@ -1592,7 +1600,9 @@ A seat with enough margin is left out and does not refuse the transaction, so no
     if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()
     if (← carries mData lpData (← poolAfter mData lpData ours qty) qty (← legLong tData mid)) == 0 then return ()
     let most ← mulDiv64 (← bandOf mData (← loadU64 mData MktOff.markPrice)) qty POS_SCALE
-    closeThin c t (← lowerOf most (← loadU64 st 0)) qty
+    let can ← lowerOf most (← loadU64 st 0)
+    if (← reaches mData (c + 56) can qty (!(← legLong tData mid))) == 0 then return ()
+    closeThin c t can qty
 
 /-- The next seat of the list after the account `prev`, checked; its three accounts go to `t + at_`. In line, eight times and not a loop: the compiler
     wants to know which account is written to. -/
