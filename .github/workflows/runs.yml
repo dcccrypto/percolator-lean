@@ -1,7 +1,7 @@
 name: economy-runs
 on:
   push:
-    branches: ['rw/economy-runs']
+    branches: ['rw/economy-runs-c33']
 permissions: { contents: read }
 jobs:
   run:
@@ -17,7 +17,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --no-audit --no-fund
         working-directory: companions
-      - run: for d in elfs30 elfs31 elfs32 core30; do (cd $d && sha256sum -c SHA256SUMS); done && bash shard.sh ${{ matrix.i }} 14
+      - run: for d in elfs30 elfs31 elfs32 elfs33 core30; do (cd $d && sha256sum -c SHA256SUMS); done && bash shard.sh ${{ matrix.i }} 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
