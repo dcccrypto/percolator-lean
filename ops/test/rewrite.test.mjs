@@ -270,6 +270,17 @@ test("integrity RED: one wrong program byte, in each program of the manifest", a
   }
 });
 
+test("state RED: the loss buffer of a market is drained", async () => {
+  const w = rewriteWorld(), state = {}, buf = (v, o = {}) => w.put.market(1, { buffer: v, lastOracleSlot: w.rpc.slot - 50n, ...o }), run = async () => (await pass(w, { state, names: ["state"] })).codes;
+  buf(200_000_000n); assert.deepEqual(await run(), []);
+  elapse(w, 150); buf(190_000_000n); assert.deepEqual(await run(), []);
+  elapse(w, 150); buf(160_000_000n); assert.deepEqual(await run(), ["WARN:STATE_BUFFER_FELL"]); // step by step counts, too
+  elapse(w, 9_001); buf(160_000_000n); assert.deepEqual(await run(), []); // an hour later
+  elapse(w, 150); buf(0n, { oiLong: 5n, oiShort: 5n }); assert.deepEqual(await run(), ["CRIT:STATE_BUFFER_EMPTY"]);
+  elapse(w, 9_001); buf(0n, { oiLong: 5n, oiShort: 5n }); assert.deepEqual(await run(), ["CRIT:STATE_BUFFER_EMPTY"]); // as long as it is so
+  const small = rewriteWorld(), s2 = {}; await pass(small, { state: s2, names: ["state"] }); small.put.market(1, { buffer: 0n }); assert.deepEqual((await pass(small, { state: s2, names: ["state"] })).codes, []); // 700 atoms and nobody in it
+});
+
 // ------------------------------------------------------------------ keeper
 test("keeper RED: a dead keeper (its health file stops, is gone, says it is down, or it signs nothing)", async () => {
   const w = rewriteWorld(), now = Number(w.rpc.ts) * 1000;

@@ -7,11 +7,22 @@ import { loadPause } from "../paused.mjs";
 import { ok, warn, crit } from "../result.mjs";
 
 const C = "state";
+const HOUR = 9_000n, DOLLAR = 1_000_000n;
+
+/** The loss buffer of a market pays what broke positions owe, and an empty one ends the market with the next of them. `seen`: the highest amount of about the last hour */
+function buffer(m, subject, seen, slot, data) {
+  const x = seen[m.pubkey], old = !x || slot - BigInt(x.slot) > HOUR || m.buffer >= BigInt(x.top), top = old ? m.buffer : BigInt(x.top);
+  seen[m.pubkey] = { top: String(top), slot: old ? String(slot) : x.slot, had: x?.had || m.buffer > 0n };
+  const usd = (v) => `$${(Number(v) / 1e6).toFixed(2)}`, d = { ...data, buffer: m.buffer, top };
+  if (m.buffer === 0n && seen[m.pubkey].had && (m.oiLong > 0n || m.oiShort > 0n)) return [crit(C, "STATE_BUFFER_EMPTY", subject, "the loss buffer is empty and positions are open: the next broke position ends the market (RB-5)", d)];
+  if (m.buffer * 5n <= top * 4n && top - m.buffer >= DOLLAR) return [warn(C, "STATE_BUFFER_FELL", subject, `the loss buffer fell from ${usd(top)} to ${usd(m.buffer)} within an hour: broke positions, or its owners took money out. Look who was closed (op 12) in this market`, d)];
+  return [];
+}
 
 export async function checkState(ctx) {
   const out = [], clock = await ctx.clock(), snap = await core(ctx), sv = await serving(ctx);
   const pause = loadPause(ctx.opts ?? {}), acked = new Set([...(ctx.opts.ackHalted ?? []), ...(ctx.cfg.expectedHalted ?? [])]);
-  const all = [];
+  const all = [], seen = (ctx.state.buffers ??= {});
   for (const { label, dex } of ctx.cfg.dexes) {
     const markets = await marketsFor(ctx, dex), winding = [];
     all.push(...markets);
@@ -24,6 +35,7 @@ export async function checkState(ctx) {
         out.push((isAck ? warn : crit)(C, isAck ? "RELAY_HALTED_ACKED" : "RELAY_HALTED", subject, `FeedRelay ${relay.pubkey} is HALTED (halt=${relay.halt}, guardian ${relay.guardian}): no crank lands, the price ages to maxStaleness${isAck ? " [acknowledged]" : " [not acknowledged]"}`, { ...data, relay: relay.pubkey }));
       }
       if (s.required && s.why) out.push(crit(C, "STATE_MARKET_NOT_SERVED", subject, `a market of the manifest that the keeper will not serve: ${s.why}`, { ...data, why: s.why }));
+      if (s.served && m.status === STATUS.ACTIVE) out.push(...buffer(m, subject, seen, clock.slot, data));
       if (m.status === STATUS.WINDDOWN) {
         if (s.required) out.push(warn(C, "STATE_WINDDOWN", subject, `market ${m.marketId} is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)`, data));
         else winding.push(m.marketId);
