@@ -1,4 +1,4 @@
-// docs/closed-dex.md, 4 and 5. CLOSED=1.
+// docs/closed-dex.md, 4 and 5.
 /** The strongest form of the buffer and market-end attacks that is left in a closed dex: the ring sits in seats. One line per case. */
 // @ts-ignore
 import { OrderWorld, type Seat } from "@litesvm/orderworld.js";

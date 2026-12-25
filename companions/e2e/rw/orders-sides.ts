@@ -2,7 +2,7 @@
  * What a pool of a user's market loses at most to one person who holds BOTH sides (review rw-public-1225-r1, F1). Both sides are filled, the price runs, then the
  * loser's side leaves in parts, as large as the program takes them, and the price goes on 8 % ahead of the mark; the seats of the other side win. The keeper sends
  * ops 21, 16, 22 and 23 LATE turns of 9 slots after it could. Each line is one market. Env: RUNS_ (how far the price runs, times 1,000), LATES, SEATS, BOUND (%).
- * Without op 23 (KEEPER=no23) the same lines lose 12 % at 50 times, 26 % at 100 and 91 % at 300.
+ * Without op 23 (KEEPER=no23) the same lines lose 12 % at 50 times, 26 % at 100 and 98 % at 300.
  */
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX, type GPool, type Seat } from "@litesvm/orderworld.js";

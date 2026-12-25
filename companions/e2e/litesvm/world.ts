@@ -136,7 +136,8 @@ export class World {
     return s;
   }
   must(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent {
-    const s = this.send(ixs, signers); if (!s.ok) throw new Error(`refused with ${s.code}\n${s.logs.join("\n")}`); return s;
+    const s = this.send(ixs, signers); if (!s.ok && process.env.SOFT === "1") return s; // SOFT=1: a script of an attack goes on after a refused step
+    if (!s.ok) throw new Error(`refused with ${s.code}\n${s.logs.join("\n")}`); return s;
   }
   /** `code`: a custom error, a name of the runtime, or null for any refusal by a program. No account of the instructions may change. */
   refused(id: string, ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[], code: number | string | null, why = "") {

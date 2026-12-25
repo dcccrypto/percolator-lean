@@ -1,4 +1,4 @@
-// docs/closed-dex.md, 7. CLOSED=1.
+// docs/closed-dex.md, 7.
 /** A public feed in a closed dex: a seat against a seat, the pool holds nothing. Who closes the thin one? */
 // @ts-ignore
 import { OrderWorld } from "@litesvm/orderworld.js";

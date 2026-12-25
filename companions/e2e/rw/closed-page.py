@@ -8,7 +8,7 @@ page = (here / "../../docs/closed-dex.md").read_text()
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 4
 # script, extra environment, [(what must be printed, what the page says)]
 RUNS = [
-    ("closed-dex", {}, [("closed-dex: 36 ok / 0 failed", None)]),
+    ("closed-dex", {}, [("closed-dex: 39 ok / 0 failed", None)]),
     ("closed-pushed", {"SOFT": "1"}, [("DRAIN = 16.35%", "16.35 %"), ("(16.9 % lost)", "16.9 %")]),
     ("closed-buffer", {"QS": "20"}, [("bounced 15: opening cost 44.00, buffer paid 8.95", "$8.95")]),
     ("closed-buffer", {"QS": "80"}, [("bounced 15: opening cost 272.00, buffer paid 35.81", "$35.81"), ("net of the person -236.19", None)]),
@@ -28,7 +28,7 @@ RUNS = [
 ]
 def one(job):
     name, env, want = job
-    r = subprocess.run([str(here / "run.sh"), name], cwd=here / "../..", env={**os.environ, "CLOSED": "1", **env}, capture_output=True, text=True)
+    r = subprocess.run([str(here / "run.sh"), name], cwd=here / "../..", env={**os.environ, **env}, capture_output=True, text=True)
     out = r.stderr + r.stdout; miss = [w for w, _ in want if w not in out] + [f"page: {p}" for _, p in want if p and p not in page]
     if r.returncode: miss.append(f"exit {r.returncode}")
     last = [l for l in out.splitlines() if l.strip()][-1:] or [""]

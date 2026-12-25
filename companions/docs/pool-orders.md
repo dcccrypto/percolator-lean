@@ -125,15 +125,19 @@ refused (1050); the way out is the wind-down, which anybody may start after 4,50
 **In an open dex somebody who trades in Core directly can drain the market's loss buffer.** Two wallets of one person take opposite sides; when the loser is broke, the buffer pays the last step of the price to the
 winner: $1.81 to $10.24 for positions of $2,000 to $8,000 after a fall of 20 %. With a second market of their own (Toly's percolator-lean#457) a small move is enough each time, about 0.7 % of the
 position. When the buffer is empty the market ends with the next broke position and all are settled at its last price. Seats and the pool's own money are not taken by this: a seat holds one market only
-and this program alone signs for it. In a closed dex there are no such wallets. With two seats it still works a little: whoever lifts the token's price just before every op 22 and drops it again keeps a
-thin seat open until it is broke. Measured with 80 contracts at $100 on each side: the buffer paid $36 to $37, and the two openings cost $248 in fees. So it does not pay, but it can empty a buffer.
+and this program alone signs for it. In a closed dex there are no such wallets. Two seats of one person do not do it either while somebody sends op 22 at every step: a seat is
+closed below the maintenance margin whatever the source says. Before that rule a price lifted just before every op 22 kept the thin seat open until it was broke: $200 of buffer gone in six rounds, at a cost of $3,077 (`orders.ts`,
+"bounce").
+
+**When the last position against the pool went broke in Core, units are left that are worth no contract**, and Core takes no new trade on that side (`ArithmeticOverflow`). Units of the pool go with the next order
+by themselves. Units of a seat go with Core Op 13 and then op 6, which anybody may send; the keeper does. Closing works all the time (`orders.ts`, "bounce").
 
 ## A seat whose margin is too small
 Core leaves a position under its maintenance margin to somebody who takes it over with their own money, one at a time. A seat does not need anybody: the other side is the pool, and this program
 signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
 
 1. Money and gains, booked or not, reach the line at the mark, or would with the gain up to the source's price now: **left out, without an error**, so a gift to one seat does not protect the others,
-   and nobody loses a position for a price that is over. The line is the maintenance margin; on a user's market a quarter of the way from there to the opening margin (12.5 % with 10 and 20), about 34 slots
+   and nobody loses a position for a price that is over. On a user's market the source's price counts only while the seat has the maintenance margin at the mark. The line is the maintenance margin; on a user's market a quarter of the way from there to the opening margin (12.5 % with 10 and 20), about 34 slots
    of the mark's way before Core's. Also left out: no position; a position worth no contract; it did not come from the pool (no record for all of it); the seat before has ended the market; and the pool does
    not hold the other side of all of it: on a public feed always, on a user's market only if the pool's money does not reach the opening margin of all that it would hold and Core's fee for it.
 2. It owes more than it has at the mark: Core Op 12, whatever the source says (anybody can do the same in Core). The buffer pays, and Core may end the market.

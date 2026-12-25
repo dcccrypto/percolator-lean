@@ -1,5 +1,5 @@
 # Companions on the rewritten Core (public repo, GitHub-hosted runners only).
-# Core = branch rw/devnet-pin2 at CORE_REV (lean-svm 74adc5bc, from its lakefile). Every program is built and certified from source and
+# Core = branch rw/closed-dex at CORE_REV (lean-svm 74adc5bc, from its lakefile). Every program is built and certified from source and
 # its sha256 compared with the file we deploy: companions/ci/rw-elfs.sha256 (add-ons), companions/ci/rw-core-elfs.sha256 (Core).
 # PositionCustody and BufferTranche are in only when their port is in the tree (companions/e2e/run-rw.sh); the plan says so.
 #
@@ -18,7 +18,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CORE_REV: 81cc062182be937ce0acd0f1bad572b039f7315d
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
 jobs:
   core:
@@ -49,7 +49,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-81cc0621-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
       - name: Compile Core and lean-svm
         working-directory: ${{ env.PIN }}
         run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -20
@@ -92,7 +92,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-81cc0621-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Build and certify
         working-directory: companions
@@ -141,7 +141,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-81cc0621-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Proof files (import list Companions.lean), no sorry, standard axioms only
         working-directory: companions
@@ -248,7 +248,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: companions
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders orders-fuzz orders-book orders-attack orders-servers > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh closed-dex orders orders-fuzz orders-book orders-attack orders-servers > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() }}
         working-directory: companions

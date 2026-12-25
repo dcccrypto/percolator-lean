@@ -1,6 +1,6 @@
 # A closed dex: who is in it, and what is still possible there
 
-For traders, people who fund pools, and keeper authors. Test dollars, local simulator, the Core and controller of this commit. Each number names the script that gives it (`e2e/rw/`, run with `CLOSED=1`).
+For traders, people who fund pools, and keeper authors. Test dollars, local simulator, the Core and controller of this commit. Each number names the script that gives it (`e2e/rw/`; all at once: `closed-page.py`).
 
 **What it is.** A Core dex can be closed when it is made (Op 0), and then for good. In it Core opens a portfolio only if the dex's own key signs. The key of our closed dex is an address of
 RiskController, which signs only for its pools and its seats. So only pools and seats hold positions there. This is proved for the program, over every history (`Percolator/Core/Audit/ClosedDex.lean`).

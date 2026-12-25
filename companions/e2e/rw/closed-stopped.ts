@@ -1,4 +1,4 @@
-// docs/closed-dex.md, 6. CLOSED=1.
+// docs/closed-dex.md, 6.
 /** The controller stops while seats hold positions (its program is replaced by one that does nothing). Who gets out, and how far? */
 // @ts-ignore
 import { OrderWorld, type Seat } from "@litesvm/orderworld.js";

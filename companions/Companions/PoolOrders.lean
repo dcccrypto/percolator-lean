@@ -530,6 +530,30 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
   storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
 
+/-- Core Op 13 `[mkt(W), pfl(W)]`: a position that is worth no contract goes. Anybody may do it. -/
+@[noinline] def cpiClearDead (percProg mkt pfl : AccountView) : SolanaM Unit := do
+  let buf ← stackAlloc 192
+  let metas := buf + 40
+  let infos := buf + 72
+  let data  := buf + 184
+  storeU8 data 0 13
+  writeMeta metas        mkt 1 0
+  writeMeta (metas + 16) pfl 1 0
+  writeAccountInfo infos        mkt
+  writeAccountInfo (infos + 56) pfl
+  writeInstruction buf (AccountView.keyPtr percProg) metas 2 data 1
+  let rc ← sysInvokeSignedC buf infos 2 buf 0
+  SolanaM.require (rc == 0) rc
+
+/-- When the last position against the pool went broke in Core, the pool keeps units that are worth no contract, and Core takes no new trade on that side
+    until they are gone. So the next order clears them. -/
+@[noinline] def clearDeadPool (percProg mkt lp : AccountView) (mid : UInt64) : SolanaM Unit := do
+  let mData := AccountView.dataPtr mkt
+  let lpData := AccountView.dataPtr lp
+  if (← legRawMag lpData mid) == 0 then return ()
+  if (← legPosMag lpData mData mid) != 0 then return ()
+  cpiClearDead percProg mkt lp
+
 /-! ### Fast lane -/
 
 /-- The signed order at index 0 of the transaction: returns the Ed25519 instruction's data (`+16` the key, `+112` the order). The runtime has checked the
@@ -791,6 +815,7 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   let sim ← stackAlloc 256
   let flags ← loadU64 o OrdOff.flags
   let buys := (flags &&& 1) != 0
+  clearDeadPool percProg mkt lp (← loadU64 cData CfgOff.marketId)
   let exitQ ← fillPre cData mData lpData tData rData sim (← loadU64 o OrdOff.qty) flags now
   let base := baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) buys
   limitOf (AccountView.dataPtr relay) (AccountView.dataPtr root) (q + 16) source (← loadU64 ix.ptr 32) exitQ
@@ -1187,12 +1212,18 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   return mm + (← overOr0 (← loadU64 mData MktOff.imBps) mm) / 4
 
 /-- 1 if the money and the gains of a seat do not reach the margin `line` of its position, at the mark and at the source's price as well: the mark follows a
-    jump slowly, and nobody loses a position for a price that is over. `st`: from `settledNow`. -/
+    jump slowly, and nobody loses a position for a price that is over. On a user's market (the line is above Core's) the source counts only while the
+    seat has Core's maintenance margin at the mark: whoever lifts the token's price for a moment before every call would else keep a seat open until it
+    is broke and the buffer pays. `st`: from `settledNow`. -/
 @[noinline] def isUnder (mData tData st q : Ptr) (line : UInt64) : SolanaM UInt64 := do
   let mid ← loadU64 mData MktOff.marketId
   let long ← legLong tData mid
   let qty ← legPosMag tData mData mid
-  let need ← sideMarginAdl mData long qty (← loadU64 mData MktOff.markPrice) line
+  let mark ← loadU64 mData MktOff.markPrice
+  let mm ← loadU64 mData MktOff.mmBps
+  if mm < line then
+    if (← overOr0 (← loadU64 st 8) (← loadU64 st 16)) < (← sideMarginAdl mData long qty mark mm) then return 1
+  let need ← sideMarginAdl mData long qty mark line
   let all := satAdd (← loadU64 st 8) (← aheadBy mData q qty long)
   if need <= (← overOr0 all (← loadU64 st 16)) then return 0
   return 1

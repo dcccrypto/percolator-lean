@@ -1,4 +1,4 @@
-// docs/closed-dex.md, 3. CLOSED=1.
+// docs/closed-dex.md, 3.
 // The buffer drain with two seats of one person, by size. "net" = everything the person has at the end less what they put in (test dollars).
 // QS=80,200 contracts at 100; POOL, BUF dollars; the source is bounced up just before every op 22 (the best case of buf-seats.ts).
 // @ts-ignore

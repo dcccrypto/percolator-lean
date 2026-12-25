@@ -1,5 +1,5 @@
 /**
- * What pushing the price still takes from a pool in a closed dex (docs/closed-dex.md, 1 and 2). CLOSED=1 SOFT=1.
+ * What pushing the price still takes from a pool in a closed dex (docs/closed-dex.md, 1 and 2). SOFT=1.
  * A: two seats of one person, and a wallet that wants to take the short over (Core op 15) while the source is bounced; in an open dex this took 96 %.
  * B: one long seat, the price goes to 15 times.
  */
