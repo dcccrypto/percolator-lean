@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Mutation check of resting/book.ts: each mutant changes one rule; the suites must fail on it. Usage: python3 resting/mutants.py [suite ...] (default: unit hook crash disagree, then fuzz for survivors).
+"""Mutation check of resting/book.ts, market.ts and journal.ts: each mutant changes one rule; the suites must fail on it. Usage: python3 resting/mutants.py [suite ...] (default: unit hook crash disagree, then fuzz for survivors).
 One tsx process at a time. A mutant that no suite catches is printed as SURVIVED and the exit code is 1."""
 import subprocess, sys, shutil, os
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); SRC = os.path.join(HERE, "book.ts"); TSX = os.path.join(ROOT, "node_modules/.bin/tsx")
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); FILES = {f: os.path.join(HERE, f) for f in ("book.ts", "market.ts", "journal.ts")}; TSX = os.path.join(ROOT, "node_modules/.bin/tsx")
 M = [
  ("run-count", "e.run.count >= R.readings &&", "e.run.count > R.readings &&"),
  ("run-length", "e.run.lastAt - e.run.startAt >= R.ms;", "e.run.lastAt - e.run.startAt > R.ms;"),
@@ -41,21 +41,43 @@ M = [
  ("inflight-says-stopped", 'e.state === "sent" || (e.inflight && this.cfg.now() - (e.sentAt ?? 0) <= SENT_MS) ? "inflight" : "stopped"', '"stopped"'),
  ("peer-armed-unheld", "if (e && this.live(e) && from !== this.cfg.me && from >= 0 && from < this.cfg.servers) e.armedBy.add(from);", "if (e) e.armedBy.add(from);"),
  ("old-readings-count", "if (this.last && r.at <= this.last.at) return [];", ""),
+ # council round 1 (25 Dec) and the clerk's survivors
+ ("cascade-counts-a-position-per-order", "s[k.endsWith(\"/true\") ? \"buy\" : \"sell\"] += q < p ? q : p;", "s[k.endsWith(\"/true\") ? \"buy\" : \"sell\"] += q;"),
+ ("refusal-clears-inflight", "if (RETRY_CODES.has(err)) { e.backoffUntil", "if (RETRY_CODES.has(err)) { e.inflight = false; e.backoffUntil"),
+ ("no-backoff", "|| this.cfg.now() < (e.backoffUntil ?? 0)) continue;", ") continue;"),
+ ("late-refusal-ends-the-stop", "ord.OERR.expired, ord.OERR.badQuote, ord.OERR.calm, ", "ord.OERR.badQuote, "),
+ ("no-code-ends-the-stop", "new Set<number>([NO_CODE, ", "new Set<number>([", "book.ts"),
+ ("same-cancel-journaled-again", "if (!(mine.length === 0 && this.knows(c))) try {", "if (true) try {"),
+ ("peer-disarmed-noop", "if (from !== this.cfg.me) e.armedBy.delete(from); }\n\n", "if (false) e.armedBy.delete(from); }\n\n"),
+ ("cosign-asked-ok", "!view.exists || view.asked) return false;\n    const n", "!view.exists) return false;\n    const n"),
+ ("cosign-short-cascade", "return e.armedBy.size >= n.servers && this.longEnough(e, n.long);", "return true;"),
+ ("max-life-unbounded", "if (o.lastSlot > view.slot + MOST_REST_SLOTS + 600n)", "if (false)"),
+ ("firing-never-times-out", "t - (e.firingAt ?? t) > FIRE_MS", "false"),
+ ("rhave-in-one-message", "const IDS_PER_PART = 30,", "const IDS_PER_PART = 1000000,", "market.ts"),
+ ("rhave-answered-on-the-first-part", "if (h.parts.size < of) return;", "", "market.ts"),
+ ("accounts-never-let-go", "this.env.release?.(pk(seat)); this.env.release?.(pf);", "", "market.ts"),
+ ("cosign-without-remembering", "this.book.gave(pub); return true; }", "return true; }", "market.ts"),
+ ("fill-always-wanted", 'return st === "firing" || st === "sent"; }', "return true; }", "market.ts"),
+ ("early-never-dropped", "if (t - e.at > 60_000) this.early.delete(id);", "", "market.ts"),
+ ("list-ended-unbounded", ".slice(0, 50)", "", "market.ts"),
+ ("no-fsync", "fs.fsyncSync(this.fd); this.size", "this.size", "journal.ts"),
+ ("landed-ends-at-once", "if (err === undefined) { if (this.live(e)) { if (e.state !== \"sent\")", "if (err === undefined) { this.end(e, \"filled\"); return; } if (false) { if (e.state !== \"sent\")"),
 ]
 suites = sys.argv[1:] or ["unit", "hook", "crash", "disagree"]
 # Equivalent mutants (the same behaviour by another path): the oi<=0 term is also true by sum*1e6 > share*0; an unarmed run is also too short in longEnough.
 EQUIV = {"cascade-unknown-oi", "cosign-unarmed"}
-orig = open(SRC).read(); shutil.copy(SRC, SRC + ".orig"); survived = []
+ORIG = {f: open(s).read() for f, s in FILES.items()}; survived = []
 def run(s):
     r = subprocess.run([TSX, os.path.join(ROOT, f"e2e/resting-{s}.ts")], capture_output=True, text=True, timeout=300, cwd=ROOT); return r.returncode != 0
 try:
-    for name, a, b in M:
-        if orig.count(a) != 1: print(f"BAD MUTANT {name}: pattern found {orig.count(a)} times"); survived.append(name + " (pattern)"); continue
-        open(SRC, "w").write(orig.replace(a, b)); caught = None
+    for m in M:
+        name, a, b = m[:3]; f = m[3] if len(m) > 3 else "book.ts"; orig = ORIG[f]
+        if orig.count(a) != 1: print(f"BAD MUTANT {name}: pattern found {orig.count(a)} times in {f}"); survived.append(name + " (pattern)"); continue
+        open(FILES[f], "w").write(orig.replace(a, b)); caught = None
         for s in suites + ["fuzz"]:
             if run(s): caught = s; break
         print(f"{'caught' if caught else 'SURVIVED'} {name}" + (f" by {caught}" if caught else ""), flush=True)
         if not caught and name not in EQUIV: survived.append(name)
 finally:
-    open(SRC, "w").write(orig); os.remove(SRC + ".orig")
+    for f, s in FILES.items(): open(s, "w").write(ORIG[f])
 print(f"{len(M) - len(survived)} of {len(M)} mutants caught" + (f"; survived: {', '.join(survived)}" if survived else "")); sys.exit(1 if survived else 0)

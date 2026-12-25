@@ -184,7 +184,7 @@ function hear(from: number, x: any) {
   else if (x.t === "sig") asks.get(x.ask)?.(from, x.sig ? Buffer.from(x.sig, "base64") : null);
   else if (x.t === "sign") {
     const f = unwire(x.f), j = jobs.get(x.id), m = j?.m; let tx: VersionedTransaction | null = null;
-    try { if (!m || !held(x.id) || f.a !== from || often(j!, from)) throw new Error("sign: no such order here"); if (j!.s!.o.resting && !m.rest.book.mayCoSign(pubOf(x.id), viewOf(m, j!.s!.o.seat.toBase58()) ?? NOSEAT, (q) => viewOf(m, q))) throw new Error("sign: not armed here"); if (j!.s!.o.resting) m.rest.book.gave(pubOf(x.id)); tx = coSign({ idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(j!.s!.portfolio, m.pool.market) }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); } catch (e: any) { log("no signature:", e.message); }
+    try { if (!m || !held(x.id) || f.a !== from || often(j!, from)) throw new Error("sign: no such order here"); if (j!.s!.o.resting && !m.rest.cosign(pubOf(x.id), j!.s!.o.seat.toBase58())) throw new Error("sign: not armed here"); tx = coSign({ idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(j!.s!.portfolio, m.pool.market) }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); } catch (e: any) { log("no signature:", e.message); }
     tell(from, { t: "sig", ask: x.ask, sig: tx && Buffer.from(sigOf(tx, key.publicKey)).toString("base64") }); if (tx) launch(x.id, tx, f);
   }
 }
@@ -194,7 +194,7 @@ const markOf = (m: Served) => parsed(m.pool.market, core.parseMarket).markPrice;
 async function lead(id: string) {
   const j = jobs.get(id)!, m = j.m!, s = j.s!, mine = held(id);
   /** a resting order is signed only while its book still has it firing (or sent: the same fill once more); a cancel that came meanwhile, or any end, stops it here */
-  const wanted = () => { if (!s.o.resting) return true; const st = m.rest.book.get(pubOf(id))?.state; if (st === "firing" || st === "sent") return true; m.answers.refuse(s, new No("cancelled", "the order ended meanwhile")); j.over = true; return false; };
+  const wanted = () => { if (!s.o.resting) return true; if (m.rest.wanted(pubOf(id))) return true; m.answers.refuse(s, new No("cancelled", "the order ended meanwhile")); j.over = true; return false; };
   if (!mine || j.over || j.sent || !wanted()) return; const pa = j.prices.get(me)!, own = mine.pxSlot > s.o.madeSlot ? mine.pxSlot : s.o.madeSlot;
   const look = (...px: bigint[]) => check(s.o, markOf(m), px, posOf(s.portfolio, m.pool.market)), no = (e: No) => { m.answers.refuse(s, e); j.over = true; say(id, { t: "no", code: e.code, why: e.message, never: m.answers.never(s), by: me }); };
   { const e = look(pa); if (e) return no(e); } let apart: No | undefined, asked = false;
@@ -285,10 +285,12 @@ function viewOf(m: Served, seat: string): SeatView | undefined {
   // `asked`: a close on chain is open, also the pool's own (state 2): nothing fires then, and a stop ends with the position
   return { exists: true, slot, keys: f.keys.map((k) => ({ key: k.key, end: k.end })), wallet: f.wallet, restBase: f.restBase, restUsed: f.restUsed, asked: f.asked, position, sideOi: oi };
 }
+/** which markets keep an account loaded for a live resting order (a portfolio or a seat may serve several) */
+const keepers = new Map<string, Set<string>>();
 function restMarket(m: Served, x: any): RestMarket {
   const id = poolId(m), dir: string = cfg.restDir ?? "rest"; fs.mkdirSync(dir, { recursive: true });
   const book = new Book({ me, servers: keys.length, pool: id, rule: x.rule === "public" ? PUBLIC_RULE : USER_RULE, limits: { perSeat: cfg.rest?.perSeat ?? LIMITS.perSeat, perPool: cfg.rest?.perPool ?? LIMITS.perPool, minUsd: BigInt(x.minUsd) }, journal: new FileJournal(`${dir}/${id}.jsonl`), now });
-  return new RestMarket(id, book, { me, now, slot: () => slot, tell, tellAll, watch: (k, seat) => watch(k, seat ? isSeat : any), keep: (k) => { const y = acc.get(k.toBase58()); if (y) y.keep = true; }, isWatched: (k) => acc.has(k.toBase58()), view: (seat) => viewOf(m, seat),
+  return new RestMarket(id, book, { me, now, slot: () => slot, tell, tellAll, watch: (k, seat) => watch(k, seat ? isSeat : any), keep: (k) => { const s = k.toBase58(), w = keepers.get(s) ?? new Set<string>(); keepers.set(s, w.add(id)); const y = acc.get(s); if (y) y.keep = true; }, release: (k) => { const s = k.toBase58(), w = keepers.get(s); w?.delete(id); if (!w?.size) { keepers.delete(s); const y = acc.get(s); if (y) y.keep = false; } }, isWatched: (k) => acc.has(k.toBase58()), view: (seat) => viewOf(m, seat),
     linked: () => keys.map((_, k) => k).filter((k) => k !== me && !!peers[k]), refuse: (seat, reduceOnly) => (!reduceOnly && !spoilt.mayOpen(seat, now()) ? "this seat broke several of its own fills" : !costly.mayOpen(seat, now()) ? "too many fills of this seat were refused in the last hour" : undefined),
     portfolioOf: (seat) => { try { return ord.seatFields(rc, acc.get(seat)!.a).portfolio; } catch { return undefined; } }, last: () => (m.px ? { at: m.at, px: m.px, mark: markOf(m) } : undefined), hot: () => hot(id),
     fire: (i) => { fire(m, i).catch((e) => log("fire:", e.message)); },

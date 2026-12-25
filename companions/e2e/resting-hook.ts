@@ -29,13 +29,15 @@ const view = (): SeatView => ({ exists: chain.exists, slot: chain.slot, keys: ch
 const watched: { k: string; seat: boolean }[] = [];
 /** seats whose openings the server refuses (spoilt), and with `/all` its closings too (costly) */
 const refused = new Set<string>();
+/** accounts kept loaded and let go; and the biggest message that one server told another */
+const kept: string[] = [], released: string[] = []; let biggest = 0;
 class Net {
   servers: { rest: RestMarket; up: boolean; fired: Info[]; app: any[]; t: number }[] = []; queue: { to: number; x: any }[] = []; lose = false;
   add(journal: Journal, i: number) {
     const me = i, st = { rest: undefined as any as RestMarket, up: true, fired: [] as Info[], app: [] as any[], t: 0 }, net = this;
-    const env: Env = { me, now: () => st.t, slot: () => chain.slot, tell: (to, x) => net.queue.push({ to, x }), tellAll: (x) => [0, 1, 2].forEach((to) => to !== me && net.queue.push({ to, x })),
+    const env: Env = { me, now: () => st.t, slot: () => chain.slot, tell: (to, x) => { biggest = Math.max(biggest, JSON.stringify(x).length); net.queue.push({ to, x }); }, tellAll: (x) => [0, 1, 2].forEach((to) => { if (to !== me) { biggest = Math.max(biggest, JSON.stringify(x).length); net.queue.push({ to, x }); } }),
       watch: async (k, isSeat) => { watched.push({ k: k.toBase58(), seat: !!isSeat }); if (!chain.exists && k.equals(seat)) throw Object.assign(new Error("no such account"), { code: "seat" }); }, isWatched: () => true,
-      view: () => view(), portfolioOf: () => pfl, last: () => ({ at: st.t, px: 100n * U, mark: 100n * U }), hot: () => {}, linked: () => [0, 1, 2].filter((j) => j !== me && net.servers[j]?.up && net.servers[j].rest?.ready), refuse: (s, reduceOnly) => (refused.has(s) && (!reduceOnly || refused.has(`${s}/all`)) ? "too many own fills" : undefined), fire: (x) => st.fired.push(x), reset: () => {}, log: () => {} };
+      view: () => view(), portfolioOf: () => pfl, last: () => ({ at: st.t, px: 100n * U, mark: 100n * U }), release: (k) => { released.push(k.toBase58()); }, keep: (k) => { kept.push(k.toBase58()); }, hot: () => {}, linked: () => [0, 1, 2].filter((j) => j !== me && net.servers[j]?.up && net.servers[j].rest?.ready), refuse: (s, reduceOnly) => (refused.has(s) && (!reduceOnly || refused.has(`${s}/all`)) ? "too many own fills" : undefined), fire: (x) => st.fired.push(x), reset: () => {}, log: () => {} };
     const book = new Book({ me, servers: 3, pool: POOL, rule: USER_RULE, limits: LIMITS, journal, now: () => st.t });
     st.rest = new RestMarket(POOL, book, env); this.servers[i] = st; return st;
   }
@@ -116,6 +118,35 @@ const bootAll = async (net: Net, js: Journal[]) => { js.forEach((j, i) => net.ad
     S.ok("the third was not ready: it knows nothing yet", net.servers[2].rest.book.size() === 0);
     await net.servers[2].rest.recover(); await net.run();
     S.ok("when it is ready it gets the order, the cancel and who is armed, without anybody reconnecting", net.servers[2].rest.book.get(ids(0n))?.state === "waiting" && net.servers[2].rest.book.get(ids(0n))!.armedBy.join() === "0,1" && net.servers[2].rest.book.cancelList().length === 1, net.servers[2].rest.book.get(ids(0n))?.state); }
+
+  // ---- council round 1, finding 1: what one server tells another is at most 4,096 bytes, however many orders it holds (70 orders: 7 seats of 10) ----
+  { const net = new Net(), js = [new MemJournal(), new MemJournal(), new MemJournal()]; js.forEach((j, i) => net.add(j, i)); for (const i of [0, 1]) await net.servers[i].rest.recover(); [[0, 1], [1, 0]].forEach(([a, b]) => net.servers[a].rest.open(b)); await net.run();
+    const seats = Array.from({ length: 7 }, () => Keypair.generate().publicKey); biggest = 0;
+    for (const s of seats) for (let n = 0n; n < 10n; n++) await net.app(0, sign(key, stop(n, 90n * U, { seat: s })));
+    S.ok("70 orders are held by both servers", net.servers[0].rest.book.size() === 70 && net.servers[1].rest.book.size() === 70);
+    biggest = 0; await net.servers[2].rest.recover(); for (const i of [0, 1]) net.servers[i].rest.open(2); await net.run();   // the links come up on both ends: each side says what it holds
+    S.ok("a server that starts late gets all 70 and no message was over 4,096 bytes", net.servers[2].rest.book.size() === 70 && biggest > 0 && biggest <= 4096, `size ${net.servers[2].rest.book.size()} biggest ${biggest}`); }
+
+  // ---- council round 1: a `rarmed` that came for an order that never came is forgotten after a minute ----
+  { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); net.servers[0].rest.hear({ t: "rarmed", pool: POOL, id: ids(0n), from: 1 }); net.servers[0].t = 61_000; net.servers[0].rest.sweep();
+    await net.app(0, sign(key, stop(0n))); S.ok("an old claim of armed is not counted when the order comes", !net.servers[0].rest.book.get(ids(0n))!.armedBy.includes(1)); }
+
+  // ---- clerk's mutants: the list holds the last 50 ended; a portfolio that is not the seat's is refused; accounts are let go ----
+  { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); const L = (k: Keypair) => ({ t: "list", pool: POOL, seat: seat.toBase58(), slot: `${chain.slot}`, sig: b64(ed25519.sign(listMessage(seat, chain.slot), k.secretKey.slice(0, 32))), key: k.publicKey.toBase58() });
+    for (let n = 0n; n < 56n; n++) { await net.app(0, sign(key, stop(n))); const o = stop(n), c = signCancel({ seat, number: o.seq, orderHash: orderHash(o), slot: chain.slot, all: false }, key); await net.app(0, { t: "cancel", pool: POOL, cancel: b64(cancelMessage(c)), sig: b64(c.sig), key: c.key.toBase58() }); }
+    await net.app(0, sign(key, stop(60n))); const l = await net.app(0, L(wallet)); S.ok("56 ended and one live: the list has the live one and the last 50 ended", l[0].orders.length === 51, `${l[0].orders.length}`);
+    const wrong = await net.app(1, { ...sign(key, stop(61n)), portfolio: other.publicKey.toBase58() }); S.ok("a portfolio that is not the seat's is refused", wrong[0].t === "no" && wrong[0].code === "seat", JSON.stringify(wrong[0])); }
+  { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); kept.length = 0; released.length = 0; await net.app(0, sign(key, stop(0n))); S.ok("a live order keeps its seat and portfolio loaded", kept.includes(seat.toBase58()) && kept.includes(pfl.toBase58()));
+    net.servers[0].rest.sweep(); S.ok("while it lives nothing is let go", released.length === 0); chain.position = 0n; net.servers[0].rest.sweep(); net.servers[0].rest.sweep(); chain.position = 4n * U;
+    S.ok("when the order has ended the accounts are let go (council round 1, finding 7)", released.includes(seat.toBase58()) && released.includes(pfl.toBase58()), JSON.stringify(released)); }
+
+  // ---- council round 1 (clerk, finding 8): the two guards of the fill, now in the market, are tested here ----
+  { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); await net.app(0, sign(key, stop(0n, 99n * U))); const r = net.servers[0].rest, pub = ids(0n);
+    S.ok("a server that is not armed does not give its signature", r.cosign(pub, seat.toBase58()) === false && r.wanted(pub) === false);
+    for (let t0 = 1000; t0 <= 8000; t0 += 1000) { for (const i of [0, 1]) net.servers[i].rest.tick({ at: t0, px: 98n * U, mark: 98n * U }); await net.run(); }
+    S.ok("armed here and on another: it does", net.servers[0].rest.cosign(pub, seat.toBase58()) === true);
+    const o0 = stop(0n, 99n * U), c = signCancel({ seat, number: o0.seq, orderHash: orderHash(o0), slot: chain.slot, all: false }, key); await net.app(0, { t: "cancel", pool: POOL, cancel: b64(cancelMessage(c)), sig: b64(c.sig), key: c.key.toBase58() });
+    S.ok("after a cancel the fill is no longer wanted and no signature is given", net.servers[1].rest.wanted(pub) === false && net.servers[1].rest.cosign(pub, seat.toBase58()) === false); }
 
   // ---- second read: the limits for junk hold for resting orders as well ----
   { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); refused.add(seat.toBase58());

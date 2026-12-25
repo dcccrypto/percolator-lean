@@ -84,4 +84,11 @@ S.part("unreadable journal", () => {
   ok("it is refused every time", threw === 30); ok("and no descriptor is left open", fds() <= before + 1);
 });
 
+// ---- clerk's mutant: every record is flushed to disk before the call returns (one fsync each) ----
+S.part("fsync", () => {
+  const f = file(), j = new FileJournal(f), real = fs.fsyncSync; let n = 0; (fs as any).fsyncSync = (fd: number) => { n++; return real(fd); };
+  try { for (let i = 0; i < 5; i++) j.append({ k: "E", id: `a${i}`, why: "key", at: i }); } finally { (fs as any).fsyncSync = real; j.close(); }
+  ok("five records, at least five fsyncs", n >= 5, `${n}`);
+});
+
 S.end();
