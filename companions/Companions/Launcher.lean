@@ -2129,6 +2129,8 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   SolanaM.require ((← loadU32 rData FeedRelay.CfgOff.magic) == FeedRelay.MAGIC_FRLY) LErr.badRelay
   SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.version) == FeedRelay.RELAY_VERSION) LErr.badRelay
   SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.mode) == 1) LErr.badRelay
+  -- a halted relay takes no price: such a market is not verified (`relayReadInto` calls its price unreadable)
+  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.halt) == 0) LErr.badRelay
   requireKeyEq (rData + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) LErr.badRelay
   SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.marketId) == marketId) LErr.badRelay
   requireKeyEq (rData + FeedRelay.CfgOff.percProg) (cData + CfgOff.percProg) LErr.badRelay

@@ -63,6 +63,10 @@ def minOf : List Nat → Nat
 def lowerMedian (xs : List Nat) : Nat :=
   minOf (xs.filter (fun v => decide (midIdx xs.length + 1 ≤ cntLe xs v)))
 
+/-- The `k`-th newest slot: the least element with at least `length - k + 1` elements at or below it. -/
+def kthNewest (k : Nat) (xs : List Nat) : Nat :=
+  minOf (xs.filter (fun v => decide (xs.length - k + 1 ≤ cntLe xs v)))
+
 def distN (a b : Nat) : Nat := if a ≤ b then b - a else a - b
 def within (bandBps m x : Nat) : Bool := decide (distN x m * BPS ≤ bandBps * m)
 
@@ -72,7 +76,8 @@ def maxOf : List Nat → Nat
 
 /-- Aggregate: quorum of fresh posts, lower median `m` of their prices, agreement set `A` (posts within `bandBps` of `m`)
     must also reach the quorum. Output `(price, conf, publishSlot)` for Toly's Custom FEED record.
-    v2 (review H3, M7): `conf` is the lower median of A's confs (no spread term); `publishSlot = max prevSlot (min postSlot A)`. -/
+    v2 (review H3, M7): `conf` is the lower median of A's confs (no spread term); `publishSlot = max prevSlot (the k-th newest postSlot of A)`:
+    `k` keys agreed on the price in posts at least that new, and an old post beside them does not make it older. -/
 def aggregate (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot : Nat := 0) :
     Option (Nat × Nat × Nat) :=
   let F := freshPosts p now keys posts
@@ -80,7 +85,7 @@ def aggregate (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) 
   let m := lowerMedian (F.map (·.price))
   let A := F.filter (fun s => within p.bandBps m s.price)
   if A.length < p.k then none else
-  some (m, lowerMedian (A.map (·.conf)), max prevSlot (minOf (A.map (·.postSlot))))
+  some (m, lowerMedian (A.map (·.conf)), max prevSlot (kthNewest p.k (A.map (·.postSlot))))
 
 /-! ## Promises. Every theorem in this file is proved (no `sorry`; `lean PushFeedModel.lean` exit 0, axioms standard).
     Handler-level promises (PF4-PF9, refinement `aggU_eq`) are listed in SPEC.md §8 as build-plan items. -/
@@ -397,7 +402,7 @@ theorem agg_some_shape (p : Params) (now : Now) (keys : List KeyEnt) (posts : Li
     let F := freshPosts p now keys posts
     let A := F.filter (fun x => within p.bandBps m x.price)
     m = lowerMedian (F.map (·.price)) ∧ c = lowerMedian (A.map (·.conf)) ∧
-    s = max prevSlot (minOf (A.map (·.postSlot))) ∧ 1 ≤ p.k ∧ p.k ≤ A.length := by
+    s = max prevSlot (kthNewest p.k (A.map (·.postSlot))) ∧ 1 ≤ p.k ∧ p.k ≤ A.length := by
   unfold aggregate at h; simp only at h
   split at h
   · cases h
@@ -456,6 +461,76 @@ theorem agg_conf_passes_relay (p : Params) (now : Now) (keys : List KeyEnt) (pos
       _ = m * rcb * BPS := by rw [Nat.mul_comm (rcb * BPS) m, Nat.mul_assoc]
   exact Nat.le_of_mul_le_mul_right h3 (by decide : 0 < BPS)
 
+/-- The `k`-th newest slot is one of the slots, and at least `k` of them are as new. -/
+theorem kthNewest_spec (k : Nat) (xs : List Nat) (hk : 1 ≤ k) (hn : k ≤ xs.length) :
+    kthNewest k xs ∈ xs ∧ k ≤ cntGe xs (kthNewest k xs) := by
+  have h : xs ≠ [] := by intro he; subst he; simp at hn; omega
+  generalize hj : xs.length - k = j
+  have hjn : j + 1 ≤ xs.length := by omega
+  obtain ⟨v, hv, hvmax⟩ := exists_max xs h
+  have hvS : v ∈ xs.filter (fun w => decide (j + 1 ≤ cntLe xs w)) := by
+    rw [List.mem_filter]; refine ⟨hv, ?_⟩
+    have : cntLe xs v = xs.length := by
+      unfold cntLe; rw [List.filter_eq_self.mpr (fun x hx => by simpa using hvmax x hx)]
+    simp [this, hjn]
+  have hSne : xs.filter (fun w => decide (j + 1 ≤ cntLe xs w)) ≠ [] := List.ne_nil_of_mem hvS
+  have hmS := minOf_mem _ hSne
+  have hmin := fun s hs => minOf_le (xs.filter (fun w => decide (j + 1 ≤ cntLe xs w))) s hs
+  unfold kthNewest; rw [hj]
+  generalize hm : minOf (xs.filter (fun w => decide (j + 1 ≤ cntLe xs w))) = m at hmS hmin
+  rw [List.mem_filter] at hmS
+  obtain ⟨hmx, _⟩ := hmS
+  refine ⟨hmx, ?_⟩
+  have hlt : (xs.filter (fun x => !decide (m ≤ x))).length ≤ j := by
+    apply Classical.byContradiction
+    intro hc
+    have hpos : 0 < (xs.filter (fun x => !decide (m ≤ x))).length := by omega
+    have hLne : xs.filter (fun x => !decide (m ≤ x)) ≠ [] := List.ne_nil_of_length_pos hpos
+    obtain ⟨u, hu, humax⟩ := exists_max _ hLne
+    rw [List.mem_filter] at hu
+    have hum : u < m := by simpa using hu.2
+    have hcnt : (xs.filter (fun x => !decide (m ≤ x))).length ≤ cntLe xs u := by
+      unfold cntLe
+      exact filter_len_mono xs _ _ (fun x hx hp => by
+        have : x ∈ xs.filter (fun x => !decide (m ≤ x)) := List.mem_filter.mpr ⟨hx, hp⟩
+        exact decide_eq_true (humax x this))
+    have huS : u ∈ xs.filter (fun w => decide (j + 1 ≤ cntLe xs w)) := by
+      rw [List.mem_filter]; exact ⟨hu.1, by simp; omega⟩
+    have := hmin u huS
+    omega
+  have hpart := (List.filter_append_perm (fun x => decide (m ≤ x)) xs).length_eq
+  rw [List.length_append] at hpart
+  unfold cntGe
+  omega
+
+/-- If `k` of the slots are not older than `T`, the `k`-th newest is not older than `T`, whatever the others are. -/
+theorem kthNewest_ge (k T : Nat) (xs : List Nat) (hk : 1 ≤ k) (hT : k ≤ cntGe xs T) : T ≤ kthNewest k xs := by
+  have hn : k ≤ xs.length := Nat.le_trans hT (List.length_filter_le _ _)
+  have h : xs ≠ [] := by intro he; subst he; simp at hn; omega
+  obtain ⟨v, hv, hvmax⟩ := exists_max xs h
+  have hvS : v ∈ xs.filter (fun w => decide (xs.length - k + 1 ≤ cntLe xs w)) := by
+    rw [List.mem_filter]; refine ⟨hv, ?_⟩
+    have : cntLe xs v = xs.length := by
+      unfold cntLe; rw [List.filter_eq_self.mpr (fun x hx => by simpa using hvmax x hx)]
+    simp only [this, decide_eq_true_eq]; omega
+  have hmS := minOf_mem _ (List.ne_nil_of_mem hvS)
+  unfold kthNewest
+  generalize minOf (xs.filter (fun w => decide (xs.length - k + 1 ≤ cntLe xs w))) = m at hmS ⊢
+  rw [List.mem_filter] at hmS
+  have hc : xs.length - k + 1 ≤ cntLe xs m := by simpa using hmS.2
+  apply Classical.byContradiction
+  intro hlt
+  have hpart := (List.filter_append_perm (fun x => decide (x ≤ m)) xs).length_eq
+  rw [List.length_append] at hpart
+  have hsub : cntGe xs T ≤ (xs.filter (fun x => !decide (x ≤ m))).length := by
+    unfold cntGe
+    exact filter_len_mono xs _ _ (fun x _ hp => by
+      have : T ≤ x := by simpa using hp
+      have : ¬ x ≤ m := by omega
+      simpa using this)
+  unfold cntLe at hc
+  omega
+
 /-- PF4 (publishSlot, review M7): the written `publishSlot` never goes below the previous one and never exceeds the
     current slot when the previous one did not. -/
 theorem agg_slot_mono (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot m c s : Nat)
@@ -464,14 +539,67 @@ theorem agg_slot_mono (p : Params) (now : Now) (keys : List KeyEnt) (posts : Lis
   obtain ⟨_, _, hs, hk1, hkA⟩ := agg_some_shape p now keys posts prevSlot m c s h
   generalize hF : freshPosts p now keys posts = F at *
   generalize hA : F.filter (fun x => within p.bandBps m x.price) = A at *
-  have hne : A ≠ [] := by intro he; subst he; simp at hkA; omega
-  obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil A hne
+  have hmem := (kthNewest_spec p.k (A.map (·.postSlot)) hk1 (by rw [List.length_map]; exact hkA)).1
+  obtain ⟨x, hx, hxe⟩ := List.mem_map.mp hmem
   have hxF : x ∈ F := by rw [← hA] at hx; exact (List.mem_filter.mp hx).1
   obtain ⟨_, _, _, _, _, hxs, _⟩ := mem_freshPosts p now keys posts x (hF ▸ hxF)
-  have hmin : minOf (A.map (·.postSlot)) ≤ x.postSlot := minOf_le _ _ (List.mem_map.mpr ⟨x, hx, rfl⟩)
   subst hs
   constructor
   · exact Nat.le_max_left _ _
-  · exact Nat.max_le.mpr ⟨hprev, by omega⟩
+  · exact Nat.max_le.mpr ⟨hprev, by rw [← hxe]; exact hxs⟩
+
+/-- PF4b (a quorum is as new as it says): a `publishSlot` that moved is backed by `k` agreeing posts that are not older. -/
+theorem agg_slot_quorum (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot m c s : Nat)
+    (h : aggregate p now keys posts prevSlot = some (m, c, s)) (hs : prevSlot < s) :
+    p.k ≤ cntGe (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) s := by
+  obtain ⟨_, _, hs', hk1, hkA⟩ := agg_some_shape p now keys posts prevSlot m c s h
+  have := (kthNewest_spec p.k _ hk1 (by rw [List.length_map]; exact hkA)).2
+  have he : s = kthNewest p.k (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) := by omega
+  rw [he]; exact this
+
+/-- PF4c (one old post does not hold the price back): with `k` agreeing posts from slot `T` or later, `publishSlot` is at least `T`,
+    whatever the other keys posted and when. -/
+theorem agg_slot_live (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot m c s T : Nat)
+    (h : aggregate p now keys posts prevSlot = some (m, c, s))
+    (hT : p.k ≤ cntGe (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) T) : T ≤ s := by
+  obtain ⟨_, _, hs', hk1, _⟩ := agg_some_shape p now keys posts prevSlot m c s h
+  have := kthNewest_ge p.k T _ hk1 hT
+  omega
+
+/-- PF4d (the price is as new as its slot): when a quorum is a strict majority of the posts that count, a price whose `publishSlot` moved lies
+    between the prices of two posts that are not older than `publishSlot`. Older posts beside them cannot take it out of that range. -/
+theorem agg_price_new (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot m c s : Nat)
+    (h : aggregate p now keys posts prevSlot = some (m, c, s)) (hs : prevSlot < s)
+    (hq : (freshPosts p now keys posts).length < 2 * p.k) :
+    (∃ x ∈ freshPosts p now keys posts, s ≤ x.postSlot ∧ x.price ≤ m) ∧
+    (∃ x ∈ freshPosts p now keys posts, s ≤ x.postSlot ∧ m ≤ x.price) := by
+  have hcnt := agg_slot_quorum p now keys posts prevSlot m c s h hs
+  obtain ⟨hm, _, _, hk1, hkA⟩ := agg_some_shape p now keys posts prevSlot m c s h
+  generalize hF : freshPosts p now keys posts = F at *
+  have hN : p.k ≤ (F.filter (fun x => decide (s ≤ x.postSlot))).length := by
+    refine Nat.le_trans hcnt ?_
+    unfold cntGe
+    rw [List.filter_map, List.length_map]
+    exact (List.filter_sublist.filter _).length_le
+  let H := (F.filter (fun x => decide (s ≤ x.postSlot))).map (·.price)
+  let C := (F.filter (fun x => !decide (s ≤ x.postSlot))).map (·.price)
+  have hperm : (F.map (·.price)).Perm (H ++ C) := by
+    rw [← List.map_append]
+    exact (List.filter_append_perm (fun x => decide (s ≤ x.postSlot)) F).symm.map _
+  have hne : F.map (·.price) ≠ [] := by
+    intro he; rw [List.map_eq_nil_iff] at he; subst he; simp at hN; omega
+  have hmed : IsLowerMedian (H ++ C) m := by
+    rw [hm]; exact isLowerMedian_perm (lowerMedian_spec _ hne) hperm
+  have hlenHC : (H ++ C).length = F.length := by
+    rw [← hperm.length_eq]; simp
+  have hH : p.k ≤ H.length := by simpa [H] using hN
+  have hmaj : 2 * C.length < (H ++ C).length := by
+    have e : (H ++ C).length = H.length + C.length := List.length_append
+    omega
+  obtain ⟨⟨a, ha, hal⟩, ⟨b, hb, hbl⟩⟩ := median_honest_bracket H C m hmed hmaj
+  simp only [H, List.mem_map, List.mem_filter, decide_eq_true_eq] at ha hb
+  obtain ⟨x, ⟨hxF, hxh⟩, rfl⟩ := ha
+  obtain ⟨y, ⟨hyF, hyh⟩, rfl⟩ := hb
+  exact ⟨⟨x, hxF, hxh, hal⟩, ⟨y, hyF, hyh, hbl⟩⟩
 
 end Companions.PushFeedModel
