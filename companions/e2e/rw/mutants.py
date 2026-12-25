@@ -61,7 +61,7 @@ m("ltv_unsettled", V, *drop("    SolanaM.require (bad == 0) PErr.stalePortfolioL
 m("ltv_cooldown", V, *drop("  SolanaM.require (now >= (← loadU64 hData ShOff.reqSlot) + (← loadU64 cData CfgOff.cooldown)) LErr.cooldown"), ["FL16.cooldown"], "1049", "redeem in the same slot as the request: no notice period")
 
 # ---- extras beyond the 35: requireFunded (an account without lamports is gone after the transaction) and the mint binding ----
-m("rc_funded_cfg", R, "  requireFunded rcfg\n  SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized\n", "  SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized\n", ["G1.ghost-cfg"], "NotRentExempt", "a controller cfg that vanishes after the transaction, leaving its LP portfolio behind")
+m("rc_funded_cfg", R, "  requireFunded rcfg\n  SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized\n", "  SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized\n", ["G1.ghost-cfg", "INIT.crash", "ONCE.crash"], "NotRentExempt", "a controller cfg that vanishes after the transaction, leaving its LP portfolio behind")
 m("rc_funded_taker", R, "  requireFunded takerPfl\n  let takerBuys", "  let takerBuys", ["G5.trade-with-a-ghost"], "NotRentExempt", "a trade against a portfolio that vanishes after the transaction")
 m("ltv_funded_cfg", V, "  requireFunded cfg\n  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0)", "  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0)", ["H3.ghost-cfg"], "NotRentExempt", "a vault that vanishes after the transaction")
 m("ltv_funded_holder", V, *drop("  requireFunded holder"), ["H8.ghost-receipt"], "NotRentExempt", "a share receipt that vanishes: the deposit stays, the shares are lost")
@@ -175,7 +175,7 @@ o("po_trigger_second", "SolanaM.require (t <= (← loadU64 q 0)) OErr.notHit", "
 o("po_trigger_off", *drop("  triggerHit o q"), ["REST.pyth.stop-waits", "REST.user.stop-waits"], "1054", "a stop fills at once")
 o("po_trigger_direction", "  if t == 0 then SolanaM.require (up == 0) OErr.badOrder\n", "  if t == 0 then pure ()\n", ["REST.pyth.direction-alone", "REST.user.direction-alone"], "1043", "a direction without a trigger")
 # the prices
-o("po_relay_pda", "  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rl FeedRelay.CfgOff.pdaBump) (AccountView.ownerPtr relay)\n    (AccountView.dataPtr mkt + MktOff.oracleAuth) RErr.feedProof\n", "", ["FORGE.user.own-relay"], "1033", "a relay cfg of the sender's own names his pusher set: he sets every price")
+o("po_relay_pda", "  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rl FeedRelay.CfgOff.pdaBump) (AccountView.ownerPtr relay)\n    (AccountView.dataPtr mkt + MktOff.oracleAuth) RErr.feedProof\n", "", ["FORGE.user.own-relay-and-feed"], "1033", "a relay cfg of the sender's own names his pusher set: he sets every price")
 o("po_relay_market", *drop("  requireKeyEq (rl + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) RErr.feedProof"), [], "1033", "-")
 o("po_set_push", *drop("    requireKeyEq (AccountView.keyPtr set) (rl + FeedRelay.CfgOff.sourceFeedId) OErr.badQuote"), ["FORGE.user.own-set"], "1047", "a user market takes the prices of the sender's own pusher set")
 o("po_set_root", *drop("    requireKeyEq (AccountView.keyPtr set) (g + FeedRelay.RootOff.pushSet) OErr.badQuote"), ["FORGE.own-set"], "1047", "a Pyth market takes the prices of the sender's own pusher set")
@@ -200,7 +200,7 @@ o("po_base_mark_sell", "if buys then higher mark hi else lower mark lo", "if buy
 o("po_base_one_price", "(← loadU64 q 0) (← loadU64 q 8) buys\n  limitOf", "(← loadU64 q 0) (← loadU64 q 0) buys\n  limitOf", ["QUO.pyth.buys-at-the-higher", "QUO.user.buys-at-the-higher"], "-", "a buyer gets the lower of the two prices")
 o("po_spread", "((← loadU64 cData CfgOff.spreadBps) + uf)", "uf", ["LIFE.pyth.costs-the-spread", "LIFE.user.costs-the-spread"], "-", "openings pay no spread")
 o("po_crowd_fee", "((← loadU64 cData CfgOff.spreadBps) + uf)", "(← loadU64 cData CfgOff.spreadBps)", ["CAP.dearer-near-the-limit", "R8.same-fee"], "-", "no crowd fee on priced orders")
-o("po_exit_pays", *drop("  if exitQ == 1 then return base"), ["TAKE.pyth.out-at-the-mark", "TAKE.user.out-at-the-mark"], "-", "a covered close pays the spread (the trader's loss, and it meets the opening gates)")
+o("po_exit_pays", *drop("  if exitQ == 1 then return base"), ["NOREC.a-covered-close-pays-no-spread", "NOREC.covered.out"], "-", "a covered close pays the spread (the trader's loss, and it meets the opening gates)")
 o("po_exit_free", "  if exitQ == 1 then return base\n", "  if exitQ == 1 || (← loadU64 sim Sim.capT) != 0 then return base\n", ["NOREC.pays-the-spread"], "-", "a position that was not opened against the pool is closed into it without spread and without the opening's price gap")
 o("po_round_buy", "if buys then mulDiv64Ceil base", "if buys then mulDiv64 base", ["STR.rounded-up-for-a-buyer"], "-", "the pool loses the rounding")
 o("po_round_sell", "else mulDiv64 base (BPS_DEN - fee) BPS_DEN", "else mulDiv64Ceil base (BPS_DEN - fee) BPS_DEN", ["STR.rounded-down-for-a-seller"], "-", "the pool loses the rounding")
@@ -258,10 +258,10 @@ o("po_unsure", "  if c <= most then storeTwo p p out", "  if true then storeTwo 
 o("po_settle_mark", "let px := baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) (!long)", "let px ← loadU64 q 0", ["STR.ask.no-better-than-the-mark"], "-", "a settled wish ignores the mark")
 o("po_ask_worst", "  if worstOk px worst buys then return 1\n  return 0\n", "  return 1\n", ["ASK.limit-kept"], "-", "a wish is filled past its worst price")
 o("po_ask_band", "  if ours < qty then return 0\n  return 1\n", "  return 1\n", ["R11.ends"], "103", "a wish that Core refuses stays open instead of ending")
-o("po_drop_early", *drop("    SolanaM.require (ts > (← loadU64 s SeatOff.askTime) + ASK_LIFE) OErr.notYet"), ["ASK.not-dropped-at-once"], "1052", "a wish is taken back after seeing the price")
+o("po_drop_early", "    SolanaM.require (ts > (← loadU64 s SeatOff.askTime) + ASK_LIFE) OErr.notYet", "    SolanaM.require (ts > 0) OErr.notYet", ["ASK.not-dropped-at-once"], "1052", "a wish is taken back after seeing the price")
 # a seat that closes, and a feed that was closed
 o("po_leave_same_slot", *drop("  SolanaM.require ((← loadU64 s SeatOff.seq) < first) OErr.notYet"), ["LEAVE.not-with-more-numbers-than-a-slot-has"], "1052", "a seat closes in the slot of its opening, is opened again with the same numbers, and a filled order fills once more")
-o("po_leave_same_window", *drop("  SolanaM.require ((← checkedAdd64 (← loadU64 s SeatOff.restBase) 64) <= first ||| 0x8000000000000000) OErr.notYet"), ["LEAVE.not-in-its-first-slot"], "1052", "the same for resting orders")
+o("po_leave_same_window", *drop("  SolanaM.require ((← checkedAdd64 (← loadU64 s SeatOff.restBase) 64) <= first ||| 0x8000000000000000) OErr.notYet"), ["LEAVE.not-with-more-resting-numbers"], "1052", "the same for resting orders")
 o("po_limit_owner", *drop("  requireKeyEq (AccountView.ownerPtr source) (rl + FeedRelay.CfgOff.sourceOwner) RErr.feedProof -- a closed feed's address can come back under another program"), ["FORGE.feed-of-another-program"], "1033", "whoever holds the key of a closed feed writes the feed's limit himself")
 o("po_limit_magic", *drop("  SolanaM.require ((← loadU32 fd OracleAdapter.FeedOff.magic) == PushFeed.MAGIC_PFR2) RErr.feedProof"), ["FORGE.feed-without-its-mark-0"], "1033", "an account that is no feed gives the limit")
 o("po_limit_magic2", *drop("  SolanaM.require ((← loadU32 fd PushFeed.FeedOff.magic2) == PushFeed.MAGIC_PFDA) RErr.feedProof"), ["FORGE.feed-without-its-mark-32"], "1033", "the same, second word")
@@ -394,6 +394,7 @@ o("pu_seat", "  checkSeatAccounts rcfg pfl seat rec_ progId\n  storeU64 t at_ pf
 o("pu_eight", "close7 c t; closeOne c (t + 168)", "close7 c t", ["UNDER.pyth.all-8", "UNDER.user.all-8"], "-", "the last seat of a full list is forgotten")
 
 EQUIV = {
+    "po_cap_units": "overflows only at a mark under 6: a feed's cap is at most 10^14, a first price at least 10,000, and a mark that falls stands still at 111",
     "po_bk_fade_unbounded": "a tenth of the pool x days fits in 64 bits for 10^12 dollars and four centuries",
     "pu_pyth_age": "an old Pyth price is read as (0, 0), and the next line refuses that",
     "po_ed_accounts": "with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds",
@@ -491,7 +492,7 @@ def suites(d, progs, elves):
     return fails, broken
 
 SECTIONS = {"UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
-    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "OWN": "force", "HALF": "force", "GONE": "gone", "ENDS": "ends"}
+    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "NOREC": "norec", "OWN": "force", "HALF": "force", "GONE": "gone", "ENDS": "ends"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""
     return ",".join(sorted({SECTIONS.get(w.split(".")[0], "breaks") for w in want}))

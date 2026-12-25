@@ -89,6 +89,18 @@ The cap counts all open interest of the market, but binds only openings against 
 them. They cannot cost the pool anything (its position does not change); if one of them goes broke, the market's loss buffer pays first, then the other's gain is cut. What binds them is Core's
 `maxOi`, in contracts, fixed when the market is made: set it to about the cap at the first price.
 
+**After a deep fall the market stays small.** `maxOi` is a number of contracts and nothing raises it. After a fall of 95 % a market with a cap of $2,500 has room for $112.50 in all, after 99 % for
+$22.50; more is refused by Core (114). It binds before the pool's own limits from a fall of about 91 % on (cap $2,500, pool $1,000; calculated). Holders can always leave and nothing is lost; for new
+trading the token needs a new market.
+
+**A price under 112 atoms ($0.000112) no longer moves the mark**: 0.9 % of it is less than one atom. From a first price of a cent that is a fall of 98.9 %. Openings and closes that need the price are
+refused (1050); the way out is the wind-down, which anybody may start after 4,500 slots without a price and which pays everybody at the last mark.
+
+**Somebody who trades in Core directly can drain the market's loss buffer.** Two wallets of one person take opposite sides; when the loser is broke, the buffer pays the last step of the price to the
+winner: $1.81 to $10.24 for positions of $2,000 to $8,000 after a fall of 20 %. With a second market of their own (Toly's percolator-lean#457) a small move is enough each time, about 0.7 % of the
+position. When the buffer is empty the market ends with the next broke position and all are settled at its last price. Seats and the pool's own money are not taken by this: a seat holds one market only
+and this program alone signs for it. No program of ours can refuse it; it has to be closed in Core before mainnet. Until then keep buffers small and watch them.
+
 ## A seat whose margin is too small
 Core leaves a position under its maintenance margin to somebody who takes it over with their own money, one at a time. A seat does not need anybody: the other side is the pool, and this program
 signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in a transaction without a lookup table, about 10,500 CU each, no Refresh before it. For each seat:
