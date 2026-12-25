@@ -24,7 +24,15 @@ const LEAD_MS = 150, SIGN_MS = 120, SEND_MS = 150, /** a signature that comes la
 const D = { peer: cfg.delay?.peer ?? 0, rpc: cfg.delay?.rpc ?? 0 }, later = (ms: number, f: () => void) => { if (ms) setTimeout(f, ms); else f(); };
 
 // ---- the chain ----
-const conn = new Connection(cfg.rpc, { wsEndpoint: cfg.wss, commitment: "processed" }); let slot = 0n, blockhash = ""; const slots = new Slots(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** `wssKeyFile`: a file with the key of a paid node (its address up to the key: `wssPaid`). That one is asked first and `wss` is the second; the address is never logged */
+const wsAddr: string[] = [...(cfg.wssKeyFile ? [`${cfg.wssPaid ?? "wss://devnet.helius-rpc.com/?api-key="}${fs.readFileSync(cfg.wssKeyFile, "utf8").trim()}`] : []), cfg.wss]; let wsAt = 0, wsUp = 0, wsDrops = 0; const wsName = () => (wsAt === wsAddr.length - 1 ? "free" : "paid");
+const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed" });
+{ // web3.js reconnects to its first address for ever, so the address is put in where the socket is made. A connection that lived less than 10 s sends us to the other one; after a good one we start at the first again
+  const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, next = (good: boolean) => { wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log("websocket closed, next:", wsName()); }; if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way");
+  w.webSocketFactory = (_: string, o: any) => make(wsAddr[wsAt], o); w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
+  w.on("close", () => next(wsUp > 0 && now() - wsUp > 10_000)); w.on("error", () => { if (!wsUp) next(false); }); // one that never opened says only this
+}
+let slot = 0n, blockhash = ""; const slots = new Slots(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 type Acc = { a: { owner: PublicKey; data: Buffer }; /** slot of the last change that we heard of */ at: number; sub: number; used: number; keep: boolean; wake: Set<() => void> }; const acc = new Map<string, Acc>(), loading = new Map<string, Promise<void>>(); const MOST_ACC = 20_000, MOST_LOADING = 300;
 /** `fits`: what the account must be; anybody can name one */
 function watch(k: PublicKey, fits: (a: { owner: PublicKey; data: Buffer }) => boolean, keep = false): Promise<void> {
@@ -112,12 +120,12 @@ const toldHot = new Map<string, number>(), hot = (id: string) => { if (!cfg.feed
 // ---- the other servers ----
 type Job = { m?: Served; s?: Signed; prices: Map<number, bigint>; /** what the others said with their prices */ words: Map<number, Words>; /** which of the others know this order: they have it, or can do nothing with it */ word: Set<number>; /** when it was passed on */ passed: number; /** the transaction that is on its way */ sent: string; /** all that were on their way */ sigs: Set<string>; steps: Record<string, number>; tell: Set<(x: any) => void>; go?: () => void; over: boolean; /** over because its fill landed, in a block that may still be dropped */ filled?: boolean; /** how often it was tried once more */ again: number; /** which refreshes the last try had */ flags?: string; /** what the others said before the order was here */ early: { from: number; f: () => void }[]; /** how often each of the others has asked or told something that costs a signature check */ heard: Map<number, number> };
 /** keyed by `jobId`: an order that failed and the next one with the same number have nothing to do with each other */
-const jobs = new Map<string, Job>(), bySig = new Map<string, string>(), fromPeer = keys.map(() => 0);
+const /** what became of the fills of the last 10 minutes, for whoever watches the server; null: sent, and nothing was heard of it in 30 s */ ends: { at: number; ok: boolean | null }[] = [], jobs = new Map<string, Job>(), bySig = new Map<string, string>(), fromPeer = keys.map(() => 0);
 /** `from`: another server speaks of an order that is not here (yet); each has its own share, so none can fill the table for all */
 function jobOf(id: string, from?: number) {
   let j = jobs.get(id); if (j) return j; if (typeof id !== "string" || id.length > 120) throw new Error("no order's name");
   if (from === undefined ? jobs.size > 40_000 : fromPeer[from] >= 10_000) throw new No("busy", "too many orders"); if (from !== undefined) fromPeer[from]++;
-  jobs.set(id, (j = { prices: new Map(), words: new Map(), word: new Set(), passed: 0, sent: "", sigs: new Set(), steps: {}, tell: new Set(), over: false, again: 0, early: [], heard: new Map() })); setTimeout(() => { j!.sigs.forEach((x) => bySig.delete(x)); jobs.delete(id); if (from !== undefined) fromPeer[from]--; }, 30_000); return j;
+  jobs.set(id, (j = { prices: new Map(), words: new Map(), word: new Set(), passed: 0, sent: "", sigs: new Set(), steps: {}, tell: new Set(), over: false, again: 0, early: [], heard: new Map() })); setTimeout(() => { if (j!.sent && !j!.over) ends.push({ at: now(), ok: null }); j!.sigs.forEach((x) => bySig.delete(x)); jobs.delete(id); if (from !== undefined) fromPeer[from]--; }, 30_000); return j;
 }
 const say = (id: string, x: any) => jobs.get(id)?.tell.forEach((f) => f({ ...x, id: pubOf(id), job: id })), pubOf = (id: string) => id.slice(0, id.lastIndexOf("/")), held = (id: string) => { const j = jobs.get(id), e = j?.m?.answers.get(pubOf(id)); return e && j!.s && Buffer.compare(e.s.sig, j!.s.sig) === 0 ? e : undefined; }, spoilt = new Spoilt(), /** fills of a seat that the program refused, closing ones too: the servers paid for them */ costly = new Spoilt(20, 3_600_000), partners = new Partners();
 const peers: (WebSocket | undefined)[] = [], asks = new Map<string, (from: number, s: Uint8Array | null) => void>();
@@ -215,7 +223,7 @@ async function again(id: string) {
 const FAILED = new No("failed", "the program refused the fill");
 /** what the chain says about a fill that we know: its own log line, or the program's refusal */
 function landed(sig: string, err: any, logs: string[]) {
-  const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!id || !j) return; if (err) j.m?.answers.fell(pubOf(id), bs58.decode(sig)); if (j.over) return;
+  const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!id || !j) return; if (err) j.m?.answers.fell(pubOf(id), bs58.decode(sig)); if (j.over) return; ends.push({ at: now(), ok: !err });
   if (err) {
     const code = Number(err?.InstructionError?.[1]?.Custom ?? -1), s = j.s; log("refused:", id, code, j.flags ?? "");
     if (code === ord.OERR.usedUp && j.sigs.size > 1) return; // two servers sent it: the other one's has landed, and that news is on its way
@@ -250,7 +258,8 @@ async function order(x: any, back: (x: any) => void) {
 const waiting = new Set<string>();
 
 // ---- the door ----
-const web = http.createServer((_, r) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, peers: keys.filter((_, i) => peers[i]).length, markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
+const matching = () => { while (ends.length && now() - ends[0].at > 600_000) ends.shift(); const n = (ok: boolean | null) => ends.filter((x) => x.ok === ok).length; return { filled: n(true), failed: n(false), unheard: n(null) }; };
+const web = http.createServer((_, r) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, peers: keys.filter((_, i) => peers[i]).length, ws: wsUp ? wsName() : "down", wsDrops, matching: matching(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
 const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ server: web, maxPayload: 4096 }), apps = new Set<WebSocket>();
 /** what does not read what it gets is cut off */
 const put = (w: WebSocket, y: any) => { if (w.readyState !== WebSocket.OPEN) return; if (w.bufferedAmount > 1_000_000) return w.terminate(); w.send(typeof y === "string" ? y : JSON.stringify(y)); };
