@@ -161,6 +161,7 @@ jobs:
           lake env lean --run ci/check-identity-native.lean
           lake env lean --run ci/check-ltv-relay-native.lean
           ./ci/check-rc-launcher-layout.sh
+          python3 ci/check-lock-fields.py
 
   client:
     runs-on: ubuntu-latest
@@ -248,7 +249,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: companions
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders orders-fuzz > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders lock orders-fuzz > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() }}
         working-directory: companions
