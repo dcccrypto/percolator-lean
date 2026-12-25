@@ -14,6 +14,7 @@ RUNS = [
     ("closed-late", {}, [("late 196: closed at 79.77 with 5.41 left; buffer paid 0.00", "196 slots"), ("late 210: closed at 79.05 with 0.00 left; buffer paid 8.95", "210 slots")]),
     ("closed-late", {"SIDE": "short"}, [("short late 168: closed at 119.63 with 17.49 left; buffer paid 0.00", "168 slots"), ("short late 182: closed at 120.70 with 0.00 left; buffer paid 4.04", "$4.04")]),
     ("closed-swing", {"LATES": "3"}, [("SWING x100 late 27", "2c"), ("lost 22.1 %", "22.1 % at 100 times"), ("lost 24.0 %", "24 % at 300"), ("lost 25.9 %", "25.9 % at 1,000")]),
+    ("closed-swing", {"LATES": "3", "RUNS": "3000,6000"}, [("lost 27.7 %", "27.7 % at 3,000 times"), ("lost 28.8 %", "28.8 % at 6,000")]),
     ("closed-swing", {"LATES": "0"}, [("lost 19.9 %", "19.9 %, 21 % and 22.3 % with one on time"), ("lost 21.0 %", None), ("lost 22.3 %", None)]),
     ("closed-buffer", {"QS": "20"}, [("bounced 4: opening cost 44.00, buffer paid 0.00", "The buffer paid nothing"), ("net of the person -52.81, closed at 88.11, position left false, active true", None)]),
     ("closed-buffer", {"QS": "80"}, [("bounced 4: opening cost 272.00, buffer paid 0.00", None), ("net of the person -307.24", "lost money")]),
