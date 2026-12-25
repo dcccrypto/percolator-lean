@@ -104,11 +104,27 @@ export const closeLineBps = (x: { book: boolean; imBps: bigint; mmBps: bigint })
  */
 export const closeUnder = (p: Pool, a: { relayCfg: PublicKey; source: PublicKey; seats: { seat: PublicKey; portfolio: PublicKey }[] }) => {
   if (a.seats.length < 1 || a.seats.length > 8) throw new Error("1 to 8 seats");
-  return new TransactionInstruction({ programId: p.program, data: Buffer.from([22]), keys: [w(p.cfg), r(p.percolator), r(p.dex), w(p.market), w(p.lpPortfolio), r(p.rcPda), r(a.relayCfg), r(a.source),
-    ...a.seats.flatMap((s) => [w(s.portfolio), w(s.seat), w(deriveTakerRec(p.program, p.cfg, s.portfolio)[0])])] });
+  return overSeats(p, 22, a);
 };
-/** What `closeUnder` did, out of a transaction's `[172, how, price, contracts, portfolio]` lines; `portfolio`: the first 8 bytes of its address. */
-export const UNDER = { event: 172n, closed: 1n, broke: 2n } as const;
+const overSeats = (p: Pool, op: number, a: Parameters<typeof closeUnder>[1]) => new TransactionInstruction({ programId: p.program, data: Buffer.from([op]), keys: [w(p.cfg), r(p.percolator), r(p.dex), w(p.market), w(p.lpPortfolio), r(p.rcPda), r(a.relayCfg), r(a.source),
+    ...a.seats.flatMap((s) => [w(s.portfolio), w(s.seat), w(deriveTakerRec(p.program, p.cfg, s.portfolio)[0])])] });
+/**
+ * Anybody, when `sideOver(..)` is above 0: closes a long seat against a short seat, as far as the larger side is worth more than half of the pool's money. The pool has no part in it.
+ * Price: the source's, at most 1 % from the mark; without a fee of the pool. The largest seats first. Refused with 1047 when there is nothing to do. No Refresh before it.
+ */
+export const closeTwo = (p: Pool, a: { relayCfg: PublicKey; source: PublicKey; long: { seat: PublicKey; portfolio: PublicKey }; short: { seat: PublicKey; portfolio: PublicKey } }) => overSeats(p, 23, { ...a, seats: [a.long, a.short] });
+/**
+ * How many contracts `closeTwo` may close now, over all seats: what the larger side of a user's market holds above half of the pool's money. 0: nothing. `cfg`, `equity`, `position` as for
+ * `lossBook`; the rest are the market's fields. The pool must not lose more when one side leaves after a run than when there had been only the other.
+ */
+export function sideOver(cfg: Uint8Array, x: { maxMoveBps: bigint; markPrice: bigint; oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint; equity: bigint; position: bigint }): bigint {
+  if (parseRiskCfg(Buffer.from(cfg)).version !== RC_CFG_ORDERS || !isUserMarket(x) || x.markPrice === 0n) return 0n;
+  const rec = (o: number) => Buffer.from(cfg).readBigUInt64LE(o), max0 = (v: bigint) => (v > 0n ? v : 0n), least = (a: bigint, b: bigint) => (a < b ? a : b), most = ((x.equity / 2n) * 1_000_000n) / x.markPrice;
+  const held = (units: bigint, oi: bigint, raw: bigint, pool: bigint) => least(raw <= oi ? units : (units * oi) / raw, max0(oi - max0(pool)));
+  const l = held(rec(440), x.oiLong, x.rawBasisLong, x.position), s = held(rec(448), x.oiShort, x.rawBasisShort, -x.position); return max0((l < s ? s : l) - most);
+}
+/** What `closeUnder` and `closeTwo` did, out of a transaction's `[172, how, price, contracts, portfolio]` lines; `portfolio`: the first 8 bytes of its address. */
+export const UNDER = { event: 172n, closed: 1n, broke: 2n, two: 3n } as const;
 /** the empty seat and its portfolio go, their lamports come back to the wallet; not in the slot in which it was opened (1052) */
 export const closeSeat = (p: Pool, a: { wallet: PublicKey; portfolio: PublicKey }) => new TransactionInstruction({ programId: p.program, data: Buffer.from([19]), keys: [w(deriveSeat(p.program, p.cfg, a.wallet)[0]), r(p.cfg), w(a.wallet, true), r(p.percolator), w(a.portfolio)] });
 

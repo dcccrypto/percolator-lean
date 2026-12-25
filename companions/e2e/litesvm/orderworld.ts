@@ -64,6 +64,10 @@ export class OrderWorld extends UserWorld {
   closeWinner(s: Seat): Sent { return this.send([...this.fresh_(s.pool, s), ord.closeWinner(this.at(s.pool), { seat: s.seat, portfolio: s.pfl })]); }
   /** closes those of the seats that are under their margin, without a Refresh */
   under(p: GPool, seats: Seat[], source = p.src.key): Sent { return this.send(ord.closeUnder(this.at(p), { relayCfg: p.l.oracleCfg.publicKey, source, seats: seats.map((s) => ({ seat: s.seat, portfolio: s.pfl })) })); }
+  /** closes a long seat against a short one (op 23), without a Refresh */
+  two(p: GPool, long: Seat, short: Seat, source = p.src.key): Sent { const k = (s: Seat) => ({ seat: s.seat, portfolio: s.pfl }); return this.send(ord.closeTwo(this.at(p), { relayCfg: p.l.oracleCfg.publicKey, source, long: k(long), short: k(short) })); }
+  /** what op 23 may close now, as the client reads it */
+  over(p: GPool): bigint { return ord.sideOver(this.data(p.rcfg), { ...core.parseMarket(this.data(p.l.market.publicKey)), equity: this.money(p.lp), position: this.size(p, { pfl: p.lp }) }); }
   /** the pool's loss book as the client reads it */
   book(p: GPool) { const l = core.parsePortfolio(this.data(p.lp)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return ord.lossBook(this.data(p.rcfg), { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), position: l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n }); }
   drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }
