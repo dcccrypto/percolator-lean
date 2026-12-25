@@ -338,8 +338,17 @@ def handleSetKey (input : Ptr) : SolanaM Unit := do
   let rc ← sysInvokeSignedC buf infos (7 + nMkt) signersArr 1
   SolanaM.require (rc == 0) rc
 
+/-- What stays in a seat with a position carries it at the leverage in force of the pool, as after an opening (without the extra for a crowded side): Core alone
+    would let it go to its own limit. The ceiling is the stored one; every fill brings it up to date. -/
+@[noinline] def staysCovered (cData mData tData mid : UInt64) : SolanaM Unit := do
+  let now ← OldKernels.getClockSlot
+  let l ← lInForce cData (← loadU64 cData CfgOff.ceilX100) now
+  let need ← sideMarginAdl mData (← legLong tData mid) (← legPosMag tData mData mid) (← loadU64 mData MktOff.markPrice) (baseImr (← loadU64 mData MktOff.imBps) l)
+  SolanaM.require (need <= (← lpEquity tData)) RErr.leverage
+
 /-- Op 13 `SeatWithdraw` `[rcfg, seat(W), wallet(S), percProg, dex, pfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt]`, data `[13, 0 x7, amount @8]`.
-    With a position the portfolio needs a Core Refresh before it in the same transaction. Not while a wish to close is open. -/
+    With a position the portfolio needs a Core Refresh before it in the same transaction, and what stays has to carry it (`staysCovered`, 1025). Not while a
+    wish to close is open. Without a position everything can go. -/
 def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 11) Err.invalidInstructionData
@@ -363,8 +372,13 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   byOwner s owner
   requireState s 0
   requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat
-  let units ← legRawMag (AccountView.dataPtr pfl) (← loadU64 cData CfgOff.marketId)
-  cpiSeatWithdraw percProg dex pfl seat destTok mint vaultPda tokProg mkt (if units == 0 then 0 else 1) (← loadU64 ix.ptr 8)
+  let mid ← loadU64 cData CfgOff.marketId
+  let units ← legRawMag (AccountView.dataPtr pfl) mid
+  if units == 0 then cpiSeatWithdraw percProg dex pfl seat destTok mint vaultPda tokProg mkt 0 (← loadU64 ix.ptr 8)
+  else
+    checkBoundMkt mkt cData
+    cpiSeatWithdraw percProg dex pfl seat destTok mint vaultPda tokProg mkt 1 (← loadU64 ix.ptr 8)
+    staysCovered cData (AccountView.dataPtr mkt) (AccountView.dataPtr pfl) mid
 
 /-! ### The fill, the same for both lanes -/
 

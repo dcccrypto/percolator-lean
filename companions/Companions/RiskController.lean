@@ -2092,6 +2092,7 @@ def handleFeedCheck (input : Ptr) : SolanaM Unit := do
   checkCfg rcfg progId
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
   let cData := AccountView.dataPtr rcfg
+  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly -- a pool of priced orders takes no tickets
   checkBoundMkt mkt cData
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) RErr.feedProof
