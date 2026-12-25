@@ -3,7 +3,7 @@
  * (RiskController op 14). An honest server
  *   1. gives an order ONE price: the first that the exchange (or the DEX) made after the order had arrived here. Never a second one, also not for another
  *      order with the same number while anything that it signed for the first one can land. "Arrived" is the moment when nothing is left to decide but the
- *      price: the seat, the key and the number have been checked, so the trader has no answer in his hand that he could give later;
+ *      price: the seat, the key and the number have been checked, so the trader has no answer in their hand that they could give later;
  *   2. gives nobody but the other servers that price before the fill is on its way;
  *   3. signs only a transaction that it has built itself from the order it holds, its own price and its own limit.
  */
@@ -22,14 +22,16 @@ export type Fill = { a: number; b: number; pa: bigint; pb: bigint; cap: bigint; 
 export const idOf = (o: ord.Order) => `${o.seat.toBase58()}/${o.seq}`;
 /** one signed order, between the servers; the same number may come again in another order after a refusal */
 export const jobId = (s: Signed) => `${idOf(s.o)}/${Buffer.from(s.sig.subarray(0, 8)).toString("hex")}`;
-export const same = (x: Signed, y: Signed) => ord.orderMessage(x.o).equals(ord.orderMessage(y.o)) && x.key.equals(y.key) && x.portfolio.equals(y.portfolio);
+/** the whole order: what is signed, by whom, for which portfolio */
+const whole = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.key.toBase58()}/${s.portfolio.toBase58()}`;
+export const same = (x: Signed, y: Signed) => whole(x) === whole(y);
 
 /** a transaction that this server has signed: `lead` pays, and its signature is the transaction's name */
 type Given = { msg: Uint8Array; lead: PublicKey; seen: bigint; /** this machine's clock when it was signed */ at: number };
 type Entry = { s: Signed; arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** those that may still land */ out: Given[]; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
-  private open = new Map<string, Entry>(); private buried = new Map<string, { no: No; last: bigint; at: number }>();
+  private open = new Map<string, Entry>(); /** by the whole order: a no stays a no until the order's last slot, whatever other order takes its number */ private buried = new Map<string, { no: No; last: bigint; at: number; gave: boolean }>();
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint, private mostBuried = 20_000) {}
   /** what an order must be before anything is done for it; also for one that comes a second time */
@@ -46,7 +48,7 @@ export class Answers {
    *  (seat, key, number: `seatReady`), so no answer of the chain that he brings about decides later whether this price counts. */
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
     this.door(s, slot); const id = idOf(s.o); let e = this.open.get(id);
-    if (e?.dead && !this.live(e, slot, arrived) && !same(e.s, s)) { this.bury(e.s, e.dead, arrived); this.open.delete(id); e = undefined; } // refused, and nothing that was signed for it can land
+    if (e?.dead && !this.live(e, slot, arrived) && !same(e.s, s)) { if (!this.bury(e.s, e.dead, arrived, e.gave)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined; } // refused, and nothing that was signed for it can land
     if (e && !same(e.s, s)) throw new No("number", "another order has this number");
     if (e?.dead) throw e.dead;
     if (!e) this.open.set(id, (e = { s, arrived, pxSlot: 0n, out: [], told: [] }));
@@ -59,15 +61,17 @@ export class Answers {
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead */
-  bury(s: Signed, why: No, at: number) { const k = whole(s); if (this.buried.has(k)) return true; if (this.buried.size >= this.mostBuried) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at }); return true; }
-  /** this server signs it: no other order may have its number here while this can land. Any two pairs of three servers share one, so two orders with one
-   *  number are never both signed twice */
+  bury(s: Signed, why: No, at: number, gave = false) { const k = whole(s); if (this.buried.has(k)) return true; if (this.buried.size >= this.mostBuried) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at, gave }); return true; }
+  /** this server signs it: no other order may have its number here while this can land. Any two pairs of three servers share one, so with honest servers two
+   *  orders with one number are never both signed twice. A bad server can be the one that both pairs share: it can get the second signature for one order from
+   *  each of the others, and then choose for `FRESH_SLOTS` which one it sends, or none. So whoever signs second sends the fill at once and itself (`coSign`
+   *  asks for the leader's signature first), and a server that takes a signature and does not answer is soon not asked any more (`Partners`). */
   sign(id: string, g: Given) { const e = this.open.get(id); if (!e || e.dead) throw new Error("sign: no such order here"); e.gave = true; e.out.push(g); }
   /** the chain took a transaction and refused it: that one can never come again. `sig`: its first signature; it counts only if it is one that was signed here */
   fell(id: string, sig: Uint8Array) { const e = this.open.get(id); if (e) e.out = e.out.filter((g) => { try { return !ed25519.verify(sig, g.msg, g.lead.toBytes()); } catch { return true; } }); }
   /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
    *  once. After a signature a no is not that: the other signer can keep the transaction and send it until the order's last slot */
-  never(s: Signed) { if (this.buried.has(whole(s))) return true; const e = this.open.get(idOf(s.o)); return !!e && same(e.s, s) && !!e.dead && !e.gave; }
+  never(s: Signed) { const b = this.buried.get(whole(s)); if (b) return !b.gave; const e = this.open.get(idOf(s.o)); return !!e && same(e.s, s) && !!e.dead && !e.gave; }
   /** the slot in which its price came; 0: none */
   pxSlotOf(s: Signed) { const e = this.open.get(idOf(s.o)); return e && same(e.s, s) ? e.pxSlot : 0n; }
   get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxSlot: e.pxSlot } : undefined; }
@@ -87,7 +91,6 @@ export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, 
 }
 /** 58 slots of 0.4 s and a bit */
 export const KEEP_MS = 30_000, /** 10 slots of 0.4 s and a bit */ LIVE_MS = 6_000;
-const whole = (s: Signed) => `${s.key.toBase58()}/${Buffer.from(s.sig).toString("base64")}/${s.portfolio.toBase58()}`;
 /** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
  *  spare). Forward only. */
 export class Slots {
@@ -102,6 +105,16 @@ export class Spoilt {
   constructor(private most = 3, private span = 86_400_000) {}
   note(seat: string, now: number) { this.at.set(seat, [...(this.at.get(seat) ?? []).filter((x) => now - x < this.span), now]); }
   mayOpen(seat: string, now: number) { const v = (this.at.get(seat) ?? []).filter((x) => now - x < this.span); if (v.length) this.at.set(seat, v); else this.at.delete(seat); return v.length < this.most; }
+}
+/** Who gets this server's signature first and has a whole fill in its hand: it can hold it back to see where the price goes. It is asked no more for an hour
+ *  after more than `most` requests without an answer in time, if that is more than one in five; as long as there is another one to ask. */
+export class Partners {
+  private v = new Map<number, { at: number; lost: boolean }[]>();
+  constructor(private most = 5, private span = 3_600_000) {}
+  note(i: number, lost: boolean, now: number) { this.v.set(i, [...(this.v.get(i) ?? []).filter((x) => now - x.at < this.span).slice(-999), { at: now, lost }]); }
+  may(i: number, now: number) { const v = (this.v.get(i) ?? []).filter((x) => now - x.at < this.span), n = v.filter((x) => x.lost).length; return n <= this.most || n * 5 <= v.length; }
+  /** whom to ask, in this order */
+  of(all: number[], now: number) { const good = all.filter((i) => this.may(i, now)); return good.length ? good : all; }
 }
 /** how far the prices of two servers may be apart (bps): what our pusher sets say (`bandBps`), and the program refuses more */
 export const SERVER_GAP = 50n;
@@ -136,8 +149,9 @@ export function fillTx(m: Market, keys: PublicKey[], s: Signed, f: Fill): Versio
 /** What a server says to another one when it connects: it signs the other one's fresh number with its price key. No transaction begins like this. */
 export const greeting = (from: number, to: number, nonce: string) => Buffer.from(`PLPEER1/${from}/${to}/${nonce}`);
 
-/** Rule 3: the second signer's signature, or an error. `mark` and `pos` as this server sees them. */
-export function coSign(me: { idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint }, a: Answers, id: string, f: Fill): Uint8Array {
+/** Rule 3: the whole fill with the second signer's signature, or an error. The leader has signed it before (`first`), so the second signer can send it itself:
+ *  nobody gets a signature here that they could keep in their hand. `mark` and `pos` as this server sees them. */
+export function coSign(me: { idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
   const e = a.get(id); if (!e || e.px === undefined) throw new Error("sign: no price for this order here");
   if (f.b !== me.idx || f.a === f.b || !me.keys[f.a]) throw new Error("sign: not for this server");
   if (f.pb !== e.px) throw new Error("sign: not the price given here");
@@ -145,6 +159,8 @@ export function coSign(me: { idx: number; now: number; key: Keypair; keys: Publi
   // a price is good for `FRESH_SLOTS` from the slot in which it came, not from the slot in which somebody asks: else he could wait and choose
   if (f.seen > e.pxSlot + 2n || f.seen + ord.FRESH_SLOTS < me.slot) throw new Error("sign: slot");
   const no = check(e.s.o, me.mark, [f.pa, f.pb], me.pos); if (no) throw new Error(`sign: ${no.message}`);
-  const tx = fillTx(me.m, me.keys, e.s, f); a.sign(id, { msg: tx.message.serialize(), lead: me.keys[f.a], seen: f.seen, at: me.now }); tx.sign([me.key]);
-  return tx.signatures[tx.message.staticAccountKeys.findIndex((k) => k.equals(me.key.publicKey))];
+  const tx = fillTx(me.m, me.keys, e.s, f), msg = tx.message.serialize(); if (first.length !== 64 || !ed25519.verify(first, msg, me.keys[f.a].toBytes())) throw new Error("sign: the leader has not signed it");
+  a.sign(id, { msg, lead: me.keys[f.a], seen: f.seen, at: me.now }); tx.sign([me.key]); tx.addSignature(me.keys[f.a], first); return tx;
 }
+/** the signature of one of the signers in a transaction */
+export const sigOf = (tx: VersionedTransaction, k: PublicKey) => tx.signatures[tx.message.staticAccountKeys.findIndex((x) => x.equals(k))];
