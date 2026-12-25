@@ -462,8 +462,8 @@ function world(run: number) {
     }
     where = `settle(${how}) ${x.name}`; const m0 = mark(x.m), sells = x.pos > 0n, worseOf = sells ? min(price, m0) : max(price, m0), poor = !settled(x.s.pfl) || !settled(p.lp), t = core.parseMarket(W.data(p.l.market.publicKey));
     const has = poor ? 0n : moneyOf(x.s.pfl), gain = poor ? 0n : owedTo(x.s.pfl), all = abs(x.pos), band = (m0 * (t.imBps - t.mmBps)) / 10_000n, tenth = min(band, m0 / 10n), far = abs(worseOf - m0), odd = cut.has(x.m);
-    /** the margin of what is left of the position, and how far from the mark the seat can pay for a close of `n` with `money` */
-    const keeps = (n: bigint) => { const y = all - n; return y <= 0n ? 0n : max(t.minMm, (y * m0 * t.mmBps) / (U * 10_000n) + 1n); }, reach = (n: bigint, money: bigint) => (n === 0n ? 0n : (max0(money - keeps(n)) * U) / n);
+    /** the margin of what is left of the position, and how far from the mark the seat can pay for a close of `n` with `money`. Who pays a price outside the band needs the opening margin of the rest (Core's rule) */
+    const keeps = (n: bigint) => { const y = all - n; return y <= 0n ? 0n : max(t.minMm, (y * m0 * (far > band ? t.imBps : t.mmBps)) / (U * 10_000n) + 1n); }, reach = (n: bigint, money: bigint) => (n === 0n ? 0n : (max0(money - keeps(n)) * U) / n);
     // what the pool can take: what it holds of the other side always; more as far as its money has the opening margin of what it then holds, and Core's fee at the band's end
     const pool = lpSize(x.m), ours = max0(sells ? -pool : pool), poolHas = poor ? 0n : poolMoney(x.m), needs = (n: bigint) => { const y = ours > 0n ? max0(n - ours) : abs(pool) + n; return (y === 0n ? 0n : max(t.minMm, (y * m0 * t.imBps) / (U * 10_000n))) + (n * (m0 + band) * t.tradeFeeBps) / (U * 10_000n); };
     /** least and most that the pool takes of `n`: the least for a program that keeps a thousandth back */
@@ -961,7 +961,7 @@ function world(run: number) {
     for (let m = 0; m < nm; m++) {
       const q = mk[m], p = q.p; if (!q.user || cut.has(m) || q.stopped || q.feedCap < 100_000n * U || core.parseMarket(W.data(p.l.market.publicKey)).status !== 0 || open().some((x) => x.m === m && x.pos !== 0n)) continue;
       const E0 = 50_000n * U, sit_ = () => { const w = wallets.push(Keypair.generate()) - 1; W.lamports(wallets[w].publicKey, 1_000_000_000); const x = sit(w, m); x.name = `g${w}m${m}`; seats.push(x); return x; }, x = sit_(), y = sit_();
-      for (const kind of shuffled(["forced", "forced", "forced", "forced", "late", "alone", "alone", "under", "under", "under", "two", "two"])) {
+      for (const kind of shuffled(["forced", "forced", "forced", "forced", "late", "alone", "alone", "alone", "alone", "under", "under", "under", "two", "two"])) {
         where = `edge ${m} ${kind}`; W.wait(Number(11n * DAY)); tick(1); q.truth = 100n * U; converge(900); if (![p.lp, x.s.pfl, y.s.pfl].every((k) => settled(k))) break;
         setMoney(p.lp, E0); setMoney(x.s.pfl, 30_000n * U, x); setMoney(y.s.pfl, 30_000n * U, y);
         const buys = rnd(2) === 0, Q = BigInt(20 + rnd(50)) * U + BigInt(rnd(1_000_000)), ours = kind === "two" ? BigInt(rnd(3)) * U : (Q * BigInt(pick(kind === "forced" || kind === "late" ? [100, 62, 40, 25, 10] : [90, 62, 40, 25, 0]))) / 100n;
