@@ -83,7 +83,7 @@ const src = () => parseFeed(W.data(f) as any).price as bigint;
 /** a crank: the source's price goes in; what the chain made of it stands beside it, for the comparison only */
 const crankEv = () => { const m = W.market(M); ev({ k: "crank", t: now(), src: src(), lim: (parseFeed(W.data(f) as any) as any).limPrice, moved: m.lastOracleSlot === now(), m: m.markPrice, kl: m.kLong, ks: m.kShort }); };
 const [gLine, gBack, gRoom, gOn] = env("GUARD", "0:0:0:-1").split(":").map(Number), G = gLine > 0 ? new Loss({ line: gLine, back: gBack, room: gRoom, hours: 168 }) : null; const gs = { stops: 0, since: -1, off: 0, ons: 0, worst: 0, flow: 0, v0: 0, self: 0, refused: 0 };
-const atMs = () => Number(now()) * 400, gsee = () => { if (!G) return; const x = core.parsePortfolio(W.data(u.lp)), l: any = x.legs.find((y: any) => y.market.equals(M) && y.side !== 0), s = state(u.lp), was = !!G.stopped; G.see({ money: s.cap + s.unp + s.pend, raw: s.raw, entry: l?.entryK ?? 0n, kLong: mk("kLong"), kShort: mk("kShort"), mark: mk("markPrice"), open: mk("oiLong") + mk("oiShort"), slot: now(), at: atMs() }); gturn(was); };
+const cq = (o: number) => Buffer.from(W.data(u.rcfg)).readBigUInt64LE(o), gsee = () => { if (!G) return; const x = core.parsePortfolio(W.data(u.lp)), l: any = x.legs.find((y: any) => y.market.equals(M) && y.side !== 0), s = state(u.lp), was = !!G.stopped; G.see({ money: s.cap + s.unp + s.pend, raw: s.raw, entry: l?.entryK ?? 0n, kLong: mk("kLong"), kShort: mk("kShort"), mark: mk("markPrice"), held: cq(440) + cq(448), fill: cq(408), own: now(), slot: now() }); gturn(was); };
 const gturn = (was: boolean) => { if (!G) return; const is = !!G.stopped; gs.worst = Math.max(gs.worst, G.down); if (!was && is) { gs.stops++; gs.since = minute; ev({ k: "guard", t: now(), stop: true, down: G.down }); } if (was && !is) { gs.off += minute - gs.since; gs.self++; ev({ k: "guard", t: now(), stop: false, down: G.down }); } };
 let lastMark = "";
 const mark = (why = "") => { gsee(); const m = mk("markPrice"), kl = mk("kLong"), ks = mk("kShort"); const id = `${m} ${kl} ${ks}`; if (id !== lastMark || why) { ev({ k: "mark", t: now(), m, kl, ks, ol: mk("oiLong"), os: mk("oiShort"), rl: mk("rawBasisLong"), rs: mk("rawBasisShort") }); lastMark = id; } return m; };
@@ -178,7 +178,7 @@ for (let i = 1; i <= MIN; i++) {
   for (const g of grow) if (i === g.at) { if (g.amt > 0n) { W.must(W.payIx(6, u.lp, C.publicKey, W.token(C.publicKey, g.amt), g.amt), [C]); ev({ k: "dep", who: 0, amt: g.amt, t: now() }); hit("lpIn"); } else { const s = lpOut(-g.amt); if (!s.ok) { g.at = i + 60; lpBlocked++; } } }
   if (i % 1440 === 0) distribute();
   if (i % 60 === 0) bal("hour");
-  if (G?.stopped && gOn >= 0 && i - gs.since >= gOn) { gs.off += i - gs.since; gs.ons++; G.goOn(now(), atMs()); ev({ k: "guard", t: now(), stop: false, said: true }); }
+  if (G?.stopped && gOn >= 0 && i - gs.since >= gOn) { gs.off += i - gs.since; gs.ons++; G.goOn(now()); ev({ k: "guard", t: now(), stop: false, said: true }); }
   if (STOP > 0 && stopped < 0 && i % 5 === 0) { const v = worth(u.lp); tops.push(v); if (Number(v) < (1 - STOP) * Number(tops.slice(-2016).reduce((a, b) => (a > b ? a : b)))) { stopped = i; ev({ k: "stopped", min: i }); } }
 }
 if (ended >= 0) { console.log(`market ended by itself in minute ${ended}, status ${status()}`); ev({ k: "ended", t: now(), min: ended }); }
