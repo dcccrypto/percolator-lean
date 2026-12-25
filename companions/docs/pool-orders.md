@@ -72,14 +72,15 @@ take money out meanwhile (`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). The
 **Its owner can still close all of it, with or without the price servers,** as long as the price is within 10 % of the mark and the pool has the margin to take it over. After a larger jump they have to wait until the mark has followed
 ("A close can be refused for some minutes" below), as everybody does.
 - *With the servers:* by a reduce-only order, in part or whole. The seat is free as soon as nothing is left. That needs no price on chain, so a silent feed does not lock anybody in, however often somebody marks them.
-- *Without them:* by the wish on chain (op 15). It needs somebody who still posts prices. A wish at any price stays when the pool closes the seat: its size, and its place in time while it can be filled (`ownWish_ok`). If the pool was first, the owner may ask once for all of it
-  (every contract, no worst price; `mayWiden_ok`), and the wait of 15 slots starts again. Then the whole position goes at the next price, within the two conditions above, and the pool's part never gets smaller by it (`withOwn_ok`). Before this rule somebody on the other side
-  could hand the pool a millionth of a contract at a time and mark the winner again after each: after 8,100 slots 6.7 of 8 contracts were still there. In the same test the seat is now out after 45 slots, as without that
-  person (`orders.ts`, "kept", has such rows). With a price that has jumped against it by more than 10 % from the mark it stays in until the mark has followed, with or without that person.
-- If one of the two conditions fails when the wish is settled, only the pool's part is closed, and the owner asks again.
-- **A wish with a worst price ends when the pool closes the seat, so it is no sure way out.** While the pool's stop is on and the price servers are away, somebody on the other side can hand the pool a millionth of a contract, have
-  the seat marked and so end each such wish: in our test 6.7 of 8 contracts were still there after 20 tries. What gets out then is a wish for all at any price. An app must look at the seat again after each price and say this to its user.
-- A wish at any price that nobody tried to settle stays until its owner drops it (op 17, after 20 s): if the pool closes the seat days later, all that the wish asked for goes and not only the pool's
+- *Without them:* by the wish on chain (op 15). It needs somebody who still posts prices. **A wish stays when the pool closes the seat**: its size, its worst price, and its place in time while it can be filled (`ownWish_ok`, `ownWorst_ok`).
+  The pool's own part goes in any case and never gets smaller by it (`withOwn_ok`); the rest of what was asked for goes with it at the same price, if that price holds the wish's worst price and within the two conditions above.
+  Before this rule somebody on the other side could hand the pool a millionth of a contract at a time and mark the winner again after each: after 8,100 slots 6.7 of 8 contracts were still there. In the same test the seat is
+  now out after 45 slots, as without that person (`orders.ts`, "kept", has such rows). With a price that has jumped against it by more than 10 % from the mark it stays in until the mark has followed, with or without that person.
+- **A seat that is already marked takes only one request: all of it, at any price** (every contract, no worst price; `mayWiden_ok`), once. The wait of 15 slots starts again, then the whole position goes at the next price, the owner's part at most
+  10 % from the mark. Whoever insists on a worst price there is refused (1042) and can be kept in. The reason: a worst price that is never met would put the pool's own close off for nothing. Also a wish that already has a worst price can be
+  changed into this one.
+- If one of the two conditions fails or the worst price is missed when the wish is settled, only the pool's part is closed, and the wish ends as it would without the pool: the owner asks again. So an app looks at the seat again after each price.
+- A wish that nobody tried to settle stays until its owner drops it (op 17, after 20 s): if the pool closes the seat days later, all that the wish asked for goes, within its worst price, and not only the pool's
   part. So drop a wish that you no longer want.
 
 **A new pool of a user's market stands in a closed dex** (pools from before stay where they are, in an open one). In Core a dex can be made closed, once and for good. There Core opens a portfolio only if the dex's own key signs, and that key is an address of this program,

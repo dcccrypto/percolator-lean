@@ -16,9 +16,9 @@
  * A close on chain: on a Pyth feed the first price at least 12 s after the ask, settled until 20 s after it; an owner's own wish is dropped after more than 20 s.
  * Op 21 lands when the pool has lost more than a fifth of its money or its own position is worth (rounded up) more than half of it, for a seat against the pool
  * with a record; it turns the owner's wish into a forced one (state 2), which for 150 slots can be neither asked again nor dropped, beside which only orders to close are filled (the seat is free when nothing is left), and whose settle closes
- * no more than the pool holds of the other side and the record covers, or what the owner asked for if that is more: a wish at any price keeps its size, and its slot while it
- * can be filled, and once in a forced close the owner may ask for all of it (ask with every contract and no worst price; the wait begins anew). That more is filled only at a price
- * within a tenth of the mark and only if the pool has the margin for what it then holds, and Core's fee. Op 18 is gone: always refused. CloseSeat not in the slot of the opening.
+ * no more than the pool holds of the other side and the record covers, or what the owner asked for if that is more: a wish keeps its size and worst price, and its slot while it
+ * can be filled, and in a forced close the owner may ask for all of it at any price (ask with every contract and no worst price; the wait begins anew), once. That more is filled only at a
+ * price that holds the worst price and is within a tenth of the mark, and only if the pool has the margin for what it then holds, and Core's fee. Op 18 is gone: always refused. CloseSeat not in the slot of the opening.
  * Op 22 judges at the mark plus the gain up to a better source price, against a line above Core's on user markets, where the pool also takes contracts over.
  * A pool that takes contracts over pays Core's trade fee (at the mark) on what it opens by that; the seats pay none.
  * Not covered: Core's own takeover of a seat by an ordinary wallet (the outsider's position would enter every sum of the model).
@@ -27,7 +27,7 @@
  * a seat that owes more than it has goes whatever the source says; op 21 answers 1055 in a wind-down. Op 23 (CloseTwo) closes a long seat against a short one,
  * down to where the larger side is worth half of the pool's money, at the source's price held within 1 % of the mark, without a fee.
  * Env: SEED (1), RUNS (4), STEPS (260); LIE=1 (price rule off by one), 2 (numbers may repeat), 3 (key ends ignored), 4 (cancelled orders may still fill),
- * 5 (loss book ignored), 6 (CloseUnder fills at the mark less the fee, whatever the source says), 7 (a forced close can be dropped after 20 s, like an owner's wish), 8 (no order at all while the pool closes a seat), 9 (a look forgets a day at most), 10 (op 23 closes the whole smaller seat), 11 (a forced close has no limit), 12 (the source saves a seat under the maintenance margin too), 13 (a forced close takes only the pool's part, whatever the owner asked for) must fail; TRACE=1 prints the Core decisions.
+ * 5 (loss book ignored), 6 (CloseUnder fills at the mark less the fee, whatever the source says), 7 (a forced close can be dropped after 20 s, like an owner's wish), 8 (no order at all while the pool closes a seat), 9 (a look forgets a day at most), 10 (op 23 closes the whole smaller seat), 11 (a forced close has no limit), 12 (the source saves a seat under the maintenance margin too), 13 (a forced close takes only the pool's part, whatever the owner asked for), 14 (their worst price does not count in it) must fail; TRACE=1 prints the Core decisions.
  */
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -409,7 +409,7 @@ function world(run: number) {
   const ask = (x: MSeat, o: { qty?: bigint; worst?: bigint; signer?: Keypair } = {}) => {
     where = `ask ${x.name}`; const dead = [...x.old, stranger], signer = o.signer ?? (rnd(8) ? (rnd(3) ? x.keys.find((y) => y)?.kp ?? x.s.kp : x.s.kp) : pick(dead));
     const qty = o.qty ?? (rnd(3) ? MAX : BigInt(1 + rnd(5)) * U), t = M(x).truth, worst = o.worst ?? (rnd(4) ? 0n : near(t, 100)), no: { why: string; code: number | null }[] = [];
-    if (!isLive(x, signer.publicKey)) no.push({ why: "key", code: ord.OERR.notTrader }); const widens = !!x.wish?.forced && qty === MAX && worst === 0n && x.wish.qty !== MAX; if (x.wish && !widens) no.push({ why: "asked", code: ord.OERR.busy });
+    if (!isLive(x, signer.publicKey)) no.push({ why: "key", code: ord.OERR.notTrader }); const widens = !!x.wish?.forced && qty === MAX && worst === 0n && (x.wish.qty !== MAX || x.wish.worst !== 0n); if (x.wish && !widens) no.push({ why: "asked", code: ord.OERR.busy });
     const before = snap(), s = W.ask(x.s, { qty, worst: worst || undefined, signer });
     if (judge("ask", s, no, false)) { if (widens) note("asked-for-all-in-a-forced-close"); x.wish = { qty, worst, slot: W.slot, time: W.ts, forced: widens }; bump(x); }
     after(before, s.ok, [x]);
@@ -449,10 +449,10 @@ function world(run: number) {
     }
     where = `settle(${how}) ${x.name}`; const m0 = mark(x.m), sells = x.pos > 0n, worseOf = sells ? min(price, m0) : max(price, m0), limit = sells ? m0 - m0 / 10n : m0 + m0 / 10n, limited = !!w?.forced && LIE !== 11 && (sells ? worseOf < limit : worseOf > limit), bpx = limited ? limit : worseOf, slack = limited ? 1n : 0n, held = w?.forced ? min(max0(sells ? -lpSize(x.m) : lpSize(x.m)), abs(recFor(x))) : abs(x.pos), wants = w ? min(w.qty, abs(x.pos)) : 0n;
     // what the owner asked for beyond the pool's part: inside the band, and what the pool then holds has its margin and Core's fee at the band's end
-    const t = core.parseMarket(W.data(p.l.market.publicKey)), ours = max0(sells ? -lpSize(x.m) : lpSize(x.m)), then = ours > 0n ? max0(wants - ours) : abs(lpSize(x.m)) + wants, costs = (then * m0 * t.imBps) / (U * 10_000n) + (wants * (m0 + m0 / 10n) * t.tradeFeeBps) / (U * 10_000n), has = w?.forced ? poolMoney(x.m) : 0n, near_ = abs(worseOf - m0) * 10n <= m0;
-    const more = !!w?.forced && LIE !== 13 && wants > held && near_ && costs <= has, doubt = !!w?.forced && wants > held && near_ && abs(costs - has) <= 10n; if (more) note("forced-with-the-owners-own"); else if (w?.forced && wants > held) note(near_ ? "forced-own-too-much-for-the-pool" : "forced-own-too-far-from-the-mark");
+    const t = core.parseMarket(W.data(p.l.market.publicKey)), ours = max0(sells ? -lpSize(x.m) : lpSize(x.m)), then = ours > 0n ? max0(wants - ours) : abs(lpSize(x.m)) + wants, costs = (then * m0 * t.imBps) / (U * 10_000n) + (wants * (m0 + m0 / 10n) * t.tradeFeeBps) / (U * 10_000n), has = w?.forced ? poolMoney(x.m) : 0n, near_ = abs(worseOf - m0) * 10n <= m0, holds = !w || w.worst === 0n || LIE === 14 || !(sells ? worseOf < w.worst : worseOf > w.worst);
+    const more = !!w?.forced && LIE !== 13 && wants > held && near_ && holds && costs <= has, doubt = !!w?.forced && wants > held && near_ && holds && abs(costs - has) <= 10n; if (more) note(w!.worst ? "forced-with-the-owners-own-at-a-worst-price" : "forced-with-the-owners-own"); else if (w?.forced && wants > held) note(!holds ? "forced-own-worst-price-missed" : near_ ? "forced-own-too-much-for-the-pool" : "forced-own-too-far-from-the-mark");
     const qty = !w ? 0n : w.forced ? (more ? wants : min(held, abs(x.pos))) : wants;
-    const missed = !!w && w.worst !== 0n && (sells ? bpx < w.worst : bpx > w.worst), poor = !settled(x.s.pfl) || !settled(p.lp), loss = q.user && !poor ? look(x.m, poolMoney(x.m)) : 0n, before = snap(), s = W.settleAsk(x.s, account);
+    const missed = !!w && !w.forced && w.worst !== 0n && (sells ? bpx < w.worst : bpx > w.worst), poor = !settled(x.s.pfl) || !settled(p.lp), loss = q.user && !poor ? look(x.m, poolMoney(x.m)) : 0n, before = snap(), s = W.settleAsk(x.s, account);
     const detail = `[pos ${x.pos} price ${price} mark ${m0} wish ${w?.qty}/${w?.worst}${w?.forced ? ` forced, may close ${held}` : ""} ${w ? `asked slot ${w.slot} time ${w.time}` : ""} now ${W.slot}/${W.ts}]`;
     if (poor) { if (s.ok || s.code !== 107) fail(`a settle of a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); count("settle", false); core_["settle:107:broke"] = (core_["settle:107:broke"] ?? 0) + 1; }
     else if (judge("settle", s, no, true, detail)) {
@@ -530,15 +530,17 @@ function world(run: number) {
     if (poor) { if (s.ok || s.code !== 107) fail(`CloseWinner with a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); count("closeWinner", false); }
     else if (unsure && !no.length && !s.ok && s.code === ord.OERR.calm) { undecided++; count("closeWinner", false); }
     else if (judge("closeWinner", s, no, false, detail)) {
-      const own = was && was.worst === 0n ? was.qty : 0n, qty = W.seatOf(x.s).askQty as bigint; if (qty !== own) fail(`a forced close keeps ${qty} of the owner's wish, the model ${own} ${detail}`);
-      if (own > 0n && !was!.forced && W.slot - was!.slot <= 150n) { x.wish = { ...was!, forced: true }; note("winner-wish-kept"); } else { x.wish = { qty: own, worst: 0n, slot: W.slot, time: W.ts, forced: true }; bump(x); } keep(x.m, loss); sameBook(x.m, detail); winnersClosed++;
+      const own = was ? was.qty : 0n, qty = W.seatOf(x.s).askQty as bigint; if (qty !== own) fail(`a forced close keeps ${qty} of the owner's wish, the model ${own} ${detail}`);
+      if (own > 0n && !was!.forced && W.slot - was!.slot <= 150n) { x.wish = { ...was!, forced: true }; note("winner-wish-kept"); } else { x.wish = { qty: own, worst: own > 0n ? was!.worst : 0n, slot: W.slot, time: W.ts, forced: true }; bump(x); } keep(x.m, loss); sameBook(x.m, detail); winnersClosed++;
       if (bySize) note("winner-by-size-alone"); if (was) note(was.forced ? "winner-again" : "winner-wish-replaced"); }
     after(before, s.ok, [x]);
   };
   const poolHeavy = (m: number) => { const c = core.parsePortfolio(W.data(mk[m].p.lp)); return (abs(lpSize(m)) * mark(m)) / U > (c.capital + c.totalLockedMm + (W.owed(mk[m].p) as bigint)) / 2n; };
+  /** a worst price round the outside price for this position: it holds, it just holds, it is missed */
+  const someWorst = (x: MSeat): bigint => { const t = M(x).truth, by = (t * BigInt(rnd(140))) / 1_000n; return rnd(3) === 0 ? (x.pos > 0n ? t + by / 4n : t - by / 4n) : x.pos > 0n ? t - by : t + by; };
   const winnerStep = () => {
     const against = open().filter((x) => x.pos !== 0n && x.pos > 0n !== poolPos(x.m) > 0n), heavy = against.filter((x) => M(x).user && (mk[x.m].loss > 0n || poolHeavy(x.m))), x = heavy.length && rnd(5) ? pick(heavy) : against.length && rnd(4) ? pick(against) : anySeat(); if (!x) return;
-    if (!x.wish && rnd(4) === 0) { ask(x, { signer: x.s.kp, worst: 0n }); if (rnd(2)) W.wait(rnd(160)); } closeWinner(x); if (!x.wish?.forced || rnd(2)) return;
+    if (!x.wish && rnd(4) === 0) { ask(x, { signer: x.s.kp, worst: rnd(2) ? 0n : someWorst(x) }); if (rnd(2)) W.wait(rnd(160)); } closeWinner(x); if (!x.wish?.forced || rnd(2)) return;
     const what = rnd(10); if (rnd(4) === 0) fill(x, goodIntent(x)); // while the pool closes a seat, only an order to close is filled for it
     if (what > 7) { fill(x, goodIntent(x, { buys: x.pos < 0n, ro: true, qty: rnd(2) ? MAX : max(1n, abs(x.pos) / 3n) })); if (x.wish && rnd(2)) settle(x, "right"); }
     else if (what === 0) { W.wait(151 + rnd(30)); tick(1); if (rnd(2)) closeWinner(x); else drop(x, x.s.kp); } // over: both are possible again
@@ -909,8 +911,8 @@ function world(run: number) {
       const more = rnd(4), short_ = rnd(2) ? 18n : 120n; // what the owner asks for himself, before or after the pool marks him: more than the pool holds of the other side
       days(); if (!open_(against, !buys, short_) || !open_(a, buys, 180n) || !open_(b, buys, 12n)) continue;
       q.truth = buys ? (q.truth * 27n) / 10n : (q.truth * 3n) / 10n; converge(600); note("big-pool"); days();
-      if (more === 1 || more === 2) { ask(a, { qty: more === 1 ? MAX : (abs(a.pos) * 9n) / 10n, worst: 0n, signer: a.s.kp }); if (rnd(2)) tick(1 + rnd(12)); }
-      closeWinner(a); closeWinner(b); if (more === 3 && a.wish?.forced) { if (rnd(2)) tick(1 + rnd(20)); ask(a, { qty: MAX, worst: 0n, signer: a.s.kp }); }
+      if (more === 1 || more === 2) { ask(a, { qty: more === 1 ? MAX : (abs(a.pos) * 9n) / 10n, worst: rnd(2) ? 0n : someWorst(a), signer: a.s.kp }); if (rnd(2)) tick(1 + rnd(12)); }
+      closeWinner(a); closeWinner(b); if ((more === 3 || (a.wish?.worst && rnd(3) === 0)) && a.wish?.forced) { if (rnd(2)) tick(1 + rnd(20)); ask(a, { qty: MAX, worst: 0n, signer: a.s.kp }); }
       if (a.wish?.forced && !more) fill(a, goodIntent(a, { buys: a.pos < 0n, ro: true, qty: abs(a.pos) / 5n, signer: a.s.kp, px: [q.truth, q.truth] })); // his own close, beside the pool's
       if (b.wish) { W.wait(55 + rnd(60)); tick(1); where = `big pool ${m} drop`; drop(b, b.s.kp); } // over 20 s and under 150 slots: a forced wish stays
       if (a.wish) { const t = q.truth; if (more && rnd(4) === 0) jumpAgainst(a); settle(a, "right"); q.truth = t; converge(60); if (a.wish === null && a.pos !== 0n && more) note("big-pool-own-close-left-a-part"); } if (b.wish) { const t = q.truth; if (b.wish.forced) jumpAgainst(b); settle(b, "right"); q.truth = t; converge(60); } tick(1);
@@ -986,7 +988,8 @@ function world(run: number) {
 }
 
 const t0 = Date.now();
-for (let run = 0; run < RUNS && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
+// a seed in which no op 23 has landed gets up to four more lives: the test has to say something about each op
+for (let run = 0; (run < RUNS || (RUNS >= 4 && ONLYRUN === undefined && twoLanded === 0 && run < RUNS + 4)) && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
 
 const table = Object.entries(counts).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", "), share = fills ? undecided / fills : 0;
 console.log(`counts (landed/refused): ${table}`);

@@ -13,7 +13,7 @@
      more than it has.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `mayWiden_ok`, `ownWish_ok`, `ownWorst_ok`, `withOwn_ok`: what the owner asked for goes with
+     closes no more than the pool holds of the other side and than the record covers; `mayWiden_ok`, `ownWish_ok`, `ownWorst_ok`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, the owner can ask for all of it once, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
@@ -745,6 +745,25 @@ theorem ownWorst_ok {sd : Ptr} {own w : UInt64} {s t : SvmState} (h : ownWorst s
   · have c' : ¬ own = 0 := by simpa using c
     simp only [loadU64] at h
     injection h with a b; exact ⟨b.symm, by rw [if_neg c']; exact a.symm⟩
+
+/-- What `askFits` says is the rule for the worst price. -/
+theorem askFits_ok {sd : Ptr} {px : UInt64} {buys : Bool} {s t : SvmState} (h : askFits sd px buys s = .ok 1 t) :
+    s.readU64 (sd + SeatOff.askWorst) = 0 ∨ worstOk px (s.readU64 (sd + SeatOff.askWorst)) buys = true := by
+  unfold askFits at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h <;> rename_i c
+  · exact .inl (by simpa using c)
+  · split at h <;> rename_i c2
+    · exact .inr c2
+    · obtain ⟨e, -⟩ := bpure h; exact absurd e (by decide)
+
+/-- **A worst price never stops the pool's own close**: while the pool closes the seat, the wish's worst price is not asked again. -/
+theorem wishFits_forced {sd : Ptr} {px r : UInt64} {buys : Bool} {s t : SvmState} (h : wishFits sd px buys s = .ok r t)
+    (hs : s.readU8 (sd + SeatOff.state) = FORCED) : t = s ∧ r = 1 := by
+  unfold wishFits at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  simp only [hs, beq_self_eq_true, if_true] at h
+  obtain ⟨e, e2⟩ := bpure h; exact ⟨e2, e⟩
 
 /-- **What the owner asked for never makes the pool's own part smaller.** -/
 theorem withOwn_ok {sd tb q : Ptr} {mid part r : UInt64} {s t : SvmState} (h : withOwn sd tb q mid part s = .ok r t) : part.toNat ≤ r.toNat := by
