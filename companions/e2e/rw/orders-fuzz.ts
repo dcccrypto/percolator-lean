@@ -721,6 +721,8 @@ function world(run: number) {
   /** the source gets a price that the mark does not show, mostly worse by more than the fee for a seat of the list that is under its margin */
   const worseSource = (q: Mkt, list: MSeat[]) => {
     const weak = list.filter((x) => x.pos !== 0n && weakNow(q, x)), t = W.markOf(q.p) as bigint; if (!weak.length) return;
+    // or somebody lifts the source far in favour of a seat to save it (LIE 12 says that this always works)
+    if (q.user && rnd(4) === 0) { const lift = BigInt(500 + rnd(2_500)); note("source-lifted-for-a-seat"); return void postOnly(q, pick(weak).pos > 0n ? t + (t * lift) / 10_000n : t - (t * lift) / 10_000n); }
     const bps = BigInt(rnd(5) ? 60 + rnd(rnd(3) ? 150 : 900) : rnd(50)), up = (pick(weak).pos < 0n) !== (rnd(8) === 0);
     postOnly(q, up ? t + (t * bps) / 10_000n : t - (t * bps) / 10_000n);
   };

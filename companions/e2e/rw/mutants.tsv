@@ -34,7 +34,7 @@ ltv_pay_min	Companions/LongTailVault.lean:1428	ltv-main:LO10b	-	killed	400000000
 ltv_stale_price	Companions/LongTailVault.lean:837	ltv-main:OP9.old-price-junior, ltv-main:OP10.old-price-senior-deposit	106	killed	refused with 122	killed	junior withdraws and deposits are valued at a dead price
 ltv_unsettled	Companions/LongTailVault.lean:834	ltv-main:LO2.unsettled-lp-is-not-priced	122	killed	LANDED	killed	money moves while the LP's loss is not booked: shares are mispriced
 ltv_cooldown	Companions/LongTailVault.lean:1416	ltv-main:FL16.cooldown	1049	killed	LANDED	killed	redeem in the same slot as the request: no notice period
-rc_funded_cfg	Companions/RiskController.lean:1415	risk-init-auth:ONCE.crash, addon-392-risk:INIT.crash	NotRentExempt	killed	Error: no account 4qG5FRUxW65iayh52ccKBv	killed	a controller cfg that vanishes after the transaction, leaving its LP portfolio behind
+rc_funded_cfg	Companions/RiskController.lean:1415	risk-init-auth:ONCE.crash, addon-392-risk:INIT.crash	NotRentExempt	killed	Error: no account CdbFTbz7icGGt9o4scLKC5	killed	a controller cfg that vanishes after the transaction, leaving its LP portfolio behind
 rc_funded_taker	Companions/RiskController.lean:2029	-	NotRentExempt	equivalent	-	a: Core refuses a portfolio without rent itself in the same transaction	a trade against a portfolio that vanishes after the transaction
 ltv_funded_cfg	Companions/LongTailVault.lean:1052	addon-392-ltv:H3.ghost-cfg	NotRentExempt	killed	LANDED	killed	a vault that vanishes after the transaction
 ltv_funded_holder	Companions/LongTailVault.lean:1143	addon-392-ltv:H8.ghost-receipt	NotRentExempt	killed	LANDED	killed	a share receipt that vanishes: the deposit stays, the shares are lost
@@ -94,129 +94,129 @@ pw_held	Companions/Launcher.lean:1878	poolwaits:PW3.no-pool-yet, poolwaits:PW3.l
 um_spread_init	Companions/RiskController.lean:1462	usermarket:SP1.no-pool-with-a-spread-of-20, usermarket:SP1.no-pool-with-a-spread-of-99	1023	killed	the pool was made	killed	a pool for a thin token at 20 bps: it pays for every late price
 um_spread_dials	Companions/RiskController.lean:2221	usermarket:SP2.a-pool-from-before-the-rule-does-not	1023	killed	LANDED	killed	a pool from before the rule goes on as if there were none
 um_spread_99	Companions/RiskController.lean:1280	usermarket:SP1.no-pool-with-a-spread-of-99	1023	killed	the pool was made	killed	one below the smallest
-po_ixs_account	Companions/PoolOrders.lean:564	orders:FORGE.own-instructions-account	1043	killed	LANDED (want 1043)	killed	an account of the sender's own stands for the instructions sysvar: orders without a signature trade any seat
-po_ed_program	Companions/PoolOrders.lean:574	orders:FORGE.another-program-holds-the-order	1043	killed	LANDED (want 1043)	killed	instruction 0 of any program is read as a signed order: nobody checked the signature
-po_ed_sig_place	Companions/PoolOrders.lean:580	orders:FORGE.signature-in-another-instruction	1043	killed	LANDED (want 1043)	killed	signature and key offsets are free
-po_ed_msg_place	Companions/PoolOrders.lean:581	orders:FORGE.key-in-another-instruction	1043	killed	LANDED (want 1043)	killed	the signature is the sender's own key over the message, the program reads the trader's key: any seat is traded
-po_ed_tag	Companions/PoolOrders.lean:582	orders:FORGE.another-kind-of-message	1043	killed	LANDED (want 1043)	killed	a signature over another kind of message counts as an order
-po_ed_accounts	Companions/PoolOrders.lean:573	-	1043	equivalent	-	a: with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds	-
-po_order_seat	Companions/PoolOrders.lean:589	orders:STR.order-for-another-seat	1041	killed	LANDED (want 1041)	killed	an order is replayed on another seat where its key may trade
-po_who	Companions/PoolOrders.lean:590	orders:WHO.stranger-signs	1044	killed	LANDED (want 1044)	killed	anybody's signature trades a seat
-po_key_end	Companions/PoolOrders.lean:173	orders:WHO.key-ends	1044	killed	LANDED (want 1044)	killed	a trading key lasts for ever
-po_zero_key	Companions/PoolOrders.lean:179	-	1044	equivalent	-	a: an empty place has last slot 0 (refused as over), and no signature of the key of zeros passes the runtime	-
-po_flags	Companions/PoolOrders.lean:592	orders:REST.pyth.unknown-flag, orders:REST.user.unknown-flag	1043	killed	LANDED (want 1043)	killed	bits that mean nothing yet are accepted
-po_worst_zero	Companions/PoolOrders.lean:593	orders:FORGE.no-worst-price	1043	killed	LANDED (want 1043)	killed	a sell without a worst price
-po_last_slot	Companions/PoolOrders.lean:594	orders:ORD.over	1046	killed	LANDED (want 1046)	killed	an order never ends
-po_seen_before_order	Companions/PoolOrders.lean:595	orders:ORD.price-from-before-the-order	1046	killed	LANDED (want 1046)	killed	prices from before the order fill it
-po_seen_future	Companions/PoolOrders.lean:596	-	1046	equivalent	-	a: now - seen wraps far past FRESH_SLOTS: po_seen_old's line refuses with the same 1046	-
-po_seen_old	Companions/PoolOrders.lean:597	orders:ORD.old-price	1046	killed	LANDED (want 1046)	killed	old prices fill an order
+po_ixs_account	Companions/PoolOrders.lean:566	orders:FORGE.own-instructions-account	1043	killed	LANDED (want 1043)	killed	an account of the sender's own stands for the instructions sysvar: orders without a signature trade any seat
+po_ed_program	Companions/PoolOrders.lean:576	orders:FORGE.another-program-holds-the-order	1043	killed	LANDED (want 1043)	killed	instruction 0 of any program is read as a signed order: nobody checked the signature
+po_ed_sig_place	Companions/PoolOrders.lean:582	orders:FORGE.signature-in-another-instruction	1043	killed	LANDED (want 1043)	killed	signature and key offsets are free
+po_ed_msg_place	Companions/PoolOrders.lean:583	orders:FORGE.key-in-another-instruction	1043	killed	LANDED (want 1043)	killed	the signature is the sender's own key over the message, the program reads the trader's key: any seat is traded
+po_ed_tag	Companions/PoolOrders.lean:584	orders:FORGE.another-kind-of-message	1043	killed	LANDED (want 1043)	killed	a signature over another kind of message counts as an order
+po_ed_accounts	Companions/PoolOrders.lean:575	-	1043	equivalent	-	a: with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds	-
+po_order_seat	Companions/PoolOrders.lean:591	orders:STR.order-for-another-seat	1041	killed	LANDED (want 1041)	killed	an order is replayed on another seat where its key may trade
+po_who	Companions/PoolOrders.lean:592	orders:WHO.stranger-signs	1044	killed	LANDED (want 1044)	killed	anybody's signature trades a seat
+po_key_end	Companions/PoolOrders.lean:175	orders:WHO.key-ends	1044	killed	LANDED (want 1044)	killed	a trading key lasts for ever
+po_zero_key	Companions/PoolOrders.lean:181	-	1044	equivalent	-	a: an empty place has last slot 0 (refused as over), and no signature of the key of zeros passes the runtime	-
+po_flags	Companions/PoolOrders.lean:594	orders:REST.pyth.unknown-flag, orders:REST.user.unknown-flag	1043	killed	LANDED (want 1043)	killed	bits that mean nothing yet are accepted
+po_worst_zero	Companions/PoolOrders.lean:595	orders:FORGE.no-worst-price	1043	killed	LANDED (want 1043)	killed	a sell without a worst price
+po_last_slot	Companions/PoolOrders.lean:596	orders:ORD.over	1046	killed	LANDED (want 1046)	killed	an order never ends
+po_seen_before_order	Companions/PoolOrders.lean:597	orders:ORD.price-from-before-the-order	1046	killed	LANDED (want 1046)	killed	prices from before the order fill it
+po_seen_future	Companions/PoolOrders.lean:598	-	1046	equivalent	-	a: now - seen wraps far past FRESH_SLOTS: po_seen_old's line refuses with the same 1046	-
+po_seen_old	Companions/PoolOrders.lean:599	orders:ORD.old-price	1046	killed	LANDED (want 1046)	killed	old prices fill an order
 po_seen_old_by_one	Companions/PoolOrders.lean:100	orders:ORD.old-price	1046	killed	LANDED (want 1046)	killed	prices one slot older
-po_number	Companions/PoolOrders.lean:200	orders:ORD.not-twice	1045	killed	LANDED (want 1045)	killed	a signed order is filled again and again
-po_number_kept	Companions/PoolOrders.lean:826	orders:ORD.not-twice	1045	killed	LANDED (want 1045)	killed	a signed order is filled again and again
-po_rest_window	Companions/PoolOrders.lean:192	orders:STR.rest.number-64-of-a-fresh-seat	1045	killed	LANDED (want 1045)	b	numbers past the window share the bits of others
-po_rest_base	Companions/PoolOrders.lean:191	-	1045	equivalent	-	a: n - base wraps past 64: the window line refuses with the same 1045 (both removed: po_rest_outside)	-
-po_rest_outside	Companions/PoolOrders.lean:191	orders:STR.rest.number-64-of-a-fresh-seat, orders:STR.rest.number-before-of-a-fresh-seat	1045	killed	LANDED (want 1045)	b	orders of numbers that are over are filled
-po_rest_used	Companions/PoolOrders.lean:193	orders:REST.pyth.cancelled, orders:REST.user.cancelled, orders:STR.filled-stays-filled	1045	killed	LANDED (want 1045)	killed	a filled or cancelled resting order is filled again
-po_cancel_none	Companions/PoolOrders.lean:211	orders:REST.pyth.cancelled, orders:REST.user.cancelled	1045	killed	LANDED (want 1045)	killed	cancel does nothing
-po_cancel_forgets	Companions/PoolOrders.lean:211	orders:STR.filled-stays-filled	1045	killed	LANDED (want 1045)	killed	a cancel frees the numbers of filled orders: they fill again
-po_cancel_all_base	Companions/PoolOrders.lean:209	orders:REST.pyth.next-64, orders:REST.pyth.old-ones-are-over	1045	killed	-	killed	cancel all brings every old order back
-po_first_number	Companions/PoolOrders.lean:298	orders:LEAVE.same-seat-new-numbers	-	killed	-	killed	a seat that is opened again takes orders of its earlier life
-po_rest_bit	Companions/PoolOrders.lean:300	orders:REST.pyth.numbers	-	killed	-	killed	resting and ordinary numbers meet
-po_trigger_first	Companions/PoolOrders.lean:218	orders:REST.pyth.one-price-is-not-enough, orders:REST.user.one-price-is-not-enough	1054	killed	LANDED (want 1054)	killed	one price server alone triggers a stop
-po_trigger_second	Companions/PoolOrders.lean:219	orders:REST.pyth.above-waits, orders:REST.user.above-waits	1054	killed	LANDED (want 1054)	killed	one price server alone triggers a buy stop
-po_trigger_off	Companions/PoolOrders.lean:809	orders:REST.pyth.stop-waits, orders:REST.user.stop-waits	1054	killed	LANDED (want 1054)	killed	a stop fills at once
-po_trigger_direction	Companions/PoolOrders.lean:217	orders:REST.pyth.direction-alone, orders:REST.user.direction-alone	1043	killed	LANDED (want 1043)	killed	a direction without a trigger
-po_relay_pda	Companions/PoolOrders.lean:604	orders:FORGE.user.own-relay-and-feed	1033	killed	LANDED (want 1033)	killed	a relay cfg of the sender's own names his pusher set: he sets every price
-po_relay_market	Companions/PoolOrders.lean:606	-	1033	equivalent	-	a: the PDA check binds the relay account to this market's oracleAuth (both removed lets a copy in: po_relay_pda)	-
-po_set_push	Companions/PoolOrders.lean:624	orders:FORGE.user.own-set	1047	killed	LANDED (want 1047)	killed	a user market takes the prices of the sender's own pusher set
-po_set_root	Companions/PoolOrders.lean:628	orders:FORGE.own-set	1047	killed	LANDED (want 1047)	killed	a Pyth market takes the prices of the sender's own pusher set
-po_root_owner	Companions/PoolOrders.lean:610	orders:FORGE.own-root	1047	killed	LANDED (want 1047)	killed	a root of the sender's own names his pusher set
-po_root_magic	Companions/PoolOrders.lean:613	orders:FORGE.user.blank-root	1047	killed	LANDED (want 1047)	killed	a blank account of the root's size stands for the root of a user market
-po_push_signer	Companions/PoolOrders.lean:633	orders:QUO.pyth.did-not-sign, orders:QUO.user.did-not-sign	1047	killed	LANDED (want 1047)	killed	the sender writes a pusher's price himself
-po_push_live	Companions/PoolOrders.lean:636	orders:QUO.pyth.removed-key, orders:QUO.user.removed-key	1047	killed	LANDED (want 1047)	killed	a removed price key still prices
-po_push_key	Companions/PoolOrders.lean:638	orders:QUO.pyth.not-the-key, orders:QUO.user.not-the-key	1047	killed	LANDED (want 1047)	killed	any signer is a price server
-po_push_max	Companions/PoolOrders.lean:640	orders:STR.absurd-price	1047	killed	LANDED (want 1047)	killed	prices outside of the range of the arithmetic
-po_two_order	Companions/PoolOrders.lean:678	orders:QUO.pyth.wrong-order-of-keys, orders:QUO.user.wrong-order-of-keys	1047	killed	LANDED (want 1047)	killed	the keys in any order
-po_two_different	Companions/PoolOrders.lean:677	-	-	equivalent	-	a: one index twice means one account twice: a duplicate entry, which is read as not signing (1047); two accounts cannot hold one index	one price server is the quorum
-po_third_order	Companions/PoolOrders.lean:664	orders:K3.third-before-the-second	1047	killed	LANDED (want 1047)	killed	the third key may be one of the two
-po_third_price	Companions/PoolOrders.lean:666	orders:K3.third-apart, orders:K3.third-is-the-worst	1048	killed	LANDED (want 1048)	killed	the third price does not count
-po_apart	Companions/PoolOrders.lean:683	orders:QUO.pyth.apart, orders:QUO.user.apart	1048	killed	LANDED (want 1048)	killed	prices that disagree fill
-po_halt	Companions/PoolOrders.lean:687	orders:R7.no-opening	1034	killed	LANDED (want 1034)	killed	opening in a halted market
-po_gap_high	Companions/PoolOrders.lean:690	orders:JUMP.pyth.5.no-opening-at-the-late-mark, orders:STR.gap.buy-above	1050	killed	-	killed	opening while the mark is far below the prices
-po_gap_low	Companions/PoolOrders.lean:691	orders:JUMP.pyth.-5.no-opening-at-the-late-mark, orders:STR.gap.sell-below	1050	killed	-	killed	opening while the mark is far above the prices
+po_number	Companions/PoolOrders.lean:202	orders:ORD.not-twice	1045	killed	LANDED (want 1045)	killed	a signed order is filled again and again
+po_number_kept	Companions/PoolOrders.lean:828	orders:ORD.not-twice	1045	killed	LANDED (want 1045)	killed	a signed order is filled again and again
+po_rest_window	Companions/PoolOrders.lean:194	orders:STR.rest.number-64-of-a-fresh-seat	1045	killed	LANDED (want 1045)	b	numbers past the window share the bits of others
+po_rest_base	Companions/PoolOrders.lean:193	-	1045	equivalent	-	a: n - base wraps past 64: the window line refuses with the same 1045 (both removed: po_rest_outside)	-
+po_rest_outside	Companions/PoolOrders.lean:193	orders:STR.rest.number-64-of-a-fresh-seat, orders:STR.rest.number-before-of-a-fresh-seat	1045	killed	LANDED (want 1045)	b	orders of numbers that are over are filled
+po_rest_used	Companions/PoolOrders.lean:195	orders:REST.pyth.cancelled, orders:REST.user.cancelled, orders:STR.filled-stays-filled	1045	killed	LANDED (want 1045)	killed	a filled or cancelled resting order is filled again
+po_cancel_none	Companions/PoolOrders.lean:213	orders:REST.pyth.cancelled, orders:REST.user.cancelled	1045	killed	LANDED (want 1045)	killed	cancel does nothing
+po_cancel_forgets	Companions/PoolOrders.lean:213	orders:STR.filled-stays-filled	1045	killed	LANDED (want 1045)	killed	a cancel frees the numbers of filled orders: they fill again
+po_cancel_all_base	Companions/PoolOrders.lean:211	orders:REST.pyth.next-64, orders:REST.pyth.old-ones-are-over	1045	killed	-	killed	cancel all brings every old order back
+po_first_number	Companions/PoolOrders.lean:300	orders:LEAVE.same-seat-new-numbers	-	killed	-	killed	a seat that is opened again takes orders of its earlier life
+po_rest_bit	Companions/PoolOrders.lean:302	orders:REST.pyth.numbers	-	killed	-	killed	resting and ordinary numbers meet
+po_trigger_first	Companions/PoolOrders.lean:220	orders:REST.pyth.one-price-is-not-enough, orders:REST.user.one-price-is-not-enough	1054	killed	LANDED (want 1054)	killed	one price server alone triggers a stop
+po_trigger_second	Companions/PoolOrders.lean:221	orders:REST.pyth.above-waits, orders:REST.user.above-waits	1054	killed	LANDED (want 1054)	killed	one price server alone triggers a buy stop
+po_trigger_off	Companions/PoolOrders.lean:811	orders:REST.pyth.stop-waits, orders:REST.user.stop-waits	1054	killed	LANDED (want 1054)	killed	a stop fills at once
+po_trigger_direction	Companions/PoolOrders.lean:219	orders:REST.pyth.direction-alone, orders:REST.user.direction-alone	1043	killed	LANDED (want 1043)	killed	a direction without a trigger
+po_relay_pda	Companions/PoolOrders.lean:606	orders:FORGE.user.own-relay-and-feed	1033	killed	LANDED (want 1033)	killed	a relay cfg of the sender's own names his pusher set: he sets every price
+po_relay_market	Companions/PoolOrders.lean:608	-	1033	equivalent	-	a: the PDA check binds the relay account to this market's oracleAuth (both removed lets a copy in: po_relay_pda)	-
+po_set_push	Companions/PoolOrders.lean:626	orders:FORGE.user.own-set	1047	killed	LANDED (want 1047)	killed	a user market takes the prices of the sender's own pusher set
+po_set_root	Companions/PoolOrders.lean:630	orders:FORGE.own-set	1047	killed	LANDED (want 1047)	killed	a Pyth market takes the prices of the sender's own pusher set
+po_root_owner	Companions/PoolOrders.lean:612	orders:FORGE.own-root	1047	killed	LANDED (want 1047)	killed	a root of the sender's own names his pusher set
+po_root_magic	Companions/PoolOrders.lean:615	orders:FORGE.user.blank-root	1047	killed	LANDED (want 1047)	killed	a blank account of the root's size stands for the root of a user market
+po_push_signer	Companions/PoolOrders.lean:635	orders:QUO.pyth.did-not-sign, orders:QUO.user.did-not-sign	1047	killed	LANDED (want 1047)	killed	the sender writes a pusher's price himself
+po_push_live	Companions/PoolOrders.lean:638	orders:QUO.pyth.removed-key, orders:QUO.user.removed-key	1047	killed	LANDED (want 1047)	killed	a removed price key still prices
+po_push_key	Companions/PoolOrders.lean:640	orders:QUO.pyth.not-the-key, orders:QUO.user.not-the-key	1047	killed	LANDED (want 1047)	killed	any signer is a price server
+po_push_max	Companions/PoolOrders.lean:642	orders:STR.absurd-price	1047	killed	LANDED (want 1047)	killed	prices outside of the range of the arithmetic
+po_two_order	Companions/PoolOrders.lean:680	orders:QUO.pyth.wrong-order-of-keys, orders:QUO.user.wrong-order-of-keys	1047	killed	LANDED (want 1047)	killed	the keys in any order
+po_two_different	Companions/PoolOrders.lean:679	orders:QUO.pyth.one-key-twice, orders:QUO.user.one-key-twice	-	killed	refused 1047 (want 109)	killed	one price server is the quorum
+po_third_order	Companions/PoolOrders.lean:666	orders:K3.third-before-the-second	1047	killed	LANDED (want 1047)	killed	the third key may be one of the two
+po_third_price	Companions/PoolOrders.lean:668	orders:K3.third-apart, orders:K3.third-is-the-worst	1048	killed	LANDED (want 1048)	killed	the third price does not count
+po_apart	Companions/PoolOrders.lean:685	orders:QUO.pyth.apart, orders:QUO.user.apart	1048	killed	LANDED (want 1048)	killed	prices that disagree fill
+po_halt	Companions/PoolOrders.lean:689	orders:R7.no-opening	1034	killed	LANDED (want 1034)	killed	opening in a halted market
+po_gap_high	Companions/PoolOrders.lean:692	orders:JUMP.pyth.5.no-opening-at-the-late-mark, orders:STR.gap.buy-above	1050	killed	-	killed	opening while the mark is far below the prices
+po_gap_low	Companions/PoolOrders.lean:693	orders:JUMP.pyth.-5.no-opening-at-the-late-mark, orders:STR.gap.sell-below	1050	killed	-	killed	opening while the mark is far above the prices
 po_gap_wide	Companions/PoolOrders.lean:115	orders:STR.gap.buy-above, orders:STR.gap.sell-below	1050	killed	LANDED (want 1050)	killed	one bps more gap
-po_base_mark_buy	Companions/PoolOrders.lean:140	orders:STR.buy-not-below-the-mark	-	killed	landed at 99.70	killed	a buyer pays less than the mark
-po_base_mark_sell	Companions/PoolOrders.lean:140	orders:STR.sell-not-above-the-mark	-	killed	landed at 100.30	killed	a seller gets more than the mark
-po_base_one_price	Companions/PoolOrders.lean:820	orders:QUO.pyth.buys-at-the-higher, orders:QUO.user.buys-at-the-higher	-	killed	paid 3.00	killed	a buyer gets the lower of the two prices
-po_spread	Companions/PoolOrders.lean:754	orders:LIFE.pyth.costs-the-spread, orders:LIFE.user.costs-the-spread	-	killed	cost 1.00	killed	openings pay no spread
-po_crowd_fee	Companions/PoolOrders.lean:754	orders:R8.same-fee, orders:CAP.dearer-near-the-limit	-	killed	3.00 and 6.00	killed	no crowd fee on priced orders
-po_exit_pays	Companions/PoolOrders.lean:751	orders:NOREC.a-covered-close-pays-no-spread	-	killed	paid 10.00 of 1	killed	a covered close pays the spread (the trader's loss, and it meets the opening gates)
-po_exit_free	Companions/PoolOrders.lean:751	orders:NOREC.pays-the-spread	-	killed	paid 0.00 of 1	killed	a position that was not opened against the pool is closed into it without spread and without the opening's price gap
-po_round_buy	Companions/PoolOrders.lean:740	orders:STR.rounded-up-for-a-buyer	-	killed	100200001	b	the pool loses the rounding
-po_round_sell	Companions/PoolOrders.lean:740	orders:STR.rounded-down-for-a-seller	-	killed	99800000	b	the pool loses the rounding
-po_worst	Companions/PoolOrders.lean:824	orders:ORD.worst-price, orders:ORD.worst-price-short	1049	killed	LANDED (want 1049)	killed	a fill past the trader's worst price
-po_worst_short	Companions/PoolOrders.lean:143	orders:ORD.worst-price-short	1049	killed	LANDED (want 1049)	killed	a sell below the trader's worst price
-po_reduce_only	Companions/PoolOrders.lean:521	orders:R9.flat, orders:R9.wrong-side	1023	killed	refused InvalidArgument (want 1023)	killed	a reduce-only order opens
-po_post_gate	Companions/PoolOrders.lean:527	orders:R1a.keeper	1025	killed	LANDED (want 1025)	killed	no leverage, size or LP gates on a priced fill
-po_cap_long	Companions/PoolOrders.lean:734	-	1051	equivalent	-	a: Core's open interest is the same on both sides: the short line refuses the same fill (both removed: po_cap_both)	open interest past the signed limit
-po_cap_short	Companions/PoolOrders.lean:735	-	1051	equivalent	-	a: the long line refuses the same fill (both removed: po_cap_both)	short open interest past the signed limit
-po_cap_both	Companions/PoolOrders.lean:734	orders:CAP.outside, orders:STR.short.outside	1051	killed	LANDED (want 1051)	killed	open interest past the signed limit
-po_old_pool	Companions/PoolOrders.lean:151	orders:KIND.no-seat-in-an-old-pool	1053	killed	LANDED (want 1053)	killed	a pool from before trades by orders and by op 1
+po_base_mark_buy	Companions/PoolOrders.lean:142	orders:STR.buy-not-below-the-mark	-	killed	landed at 99.70	killed	a buyer pays less than the mark
+po_base_mark_sell	Companions/PoolOrders.lean:142	orders:STR.sell-not-above-the-mark	-	killed	landed at 100.30	killed	a seller gets more than the mark
+po_base_one_price	Companions/PoolOrders.lean:822	orders:QUO.pyth.buys-at-the-higher, orders:QUO.user.buys-at-the-higher	-	killed	paid 3.00	killed	a buyer gets the lower of the two prices
+po_spread	Companions/PoolOrders.lean:756	orders:LIFE.pyth.costs-the-spread, orders:LIFE.user.costs-the-spread	-	killed	cost 1.00	killed	openings pay no spread
+po_crowd_fee	Companions/PoolOrders.lean:756	orders:R8.same-fee, orders:CAP.dearer-near-the-limit	-	killed	3.00 and 6.00	killed	no crowd fee on priced orders
+po_exit_pays	Companions/PoolOrders.lean:753	orders:NOREC.a-covered-close-pays-no-spread	-	killed	paid 10.00 of 1	killed	a covered close pays the spread (the trader's loss, and it meets the opening gates)
+po_exit_free	Companions/PoolOrders.lean:753	orders:NOREC.pays-the-spread	-	killed	paid 0.00 of 1	killed	a position that was not opened against the pool is closed into it without spread and without the opening's price gap
+po_round_buy	Companions/PoolOrders.lean:742	orders:STR.rounded-up-for-a-buyer	-	killed	100200001	b	the pool loses the rounding
+po_round_sell	Companions/PoolOrders.lean:742	orders:STR.rounded-down-for-a-seller	-	killed	99800000	b	the pool loses the rounding
+po_worst	Companions/PoolOrders.lean:826	orders:ORD.worst-price, orders:ORD.worst-price-short	1049	killed	LANDED (want 1049)	killed	a fill past the trader's worst price
+po_worst_short	Companions/PoolOrders.lean:145	orders:ORD.worst-price-short	1049	killed	LANDED (want 1049)	killed	a sell below the trader's worst price
+po_reduce_only	Companions/PoolOrders.lean:523	orders:R9.flat, orders:R9.wrong-side	1023	killed	refused InvalidArgument (want 1023)	killed	a reduce-only order opens
+po_post_gate	Companions/PoolOrders.lean:529	orders:R1a.keeper	1025	killed	LANDED (want 1025)	killed	no leverage, size or LP gates on a priced fill
+po_cap_long	Companions/PoolOrders.lean:736	-	1051	equivalent	-	a: Core's open interest is the same on both sides: the short line refuses the same fill (both removed: po_cap_both)	open interest past the signed limit
+po_cap_short	Companions/PoolOrders.lean:737	-	1051	equivalent	-	a: the long line refuses the same fill (both removed: po_cap_both)	short open interest past the signed limit
+po_cap_both	Companions/PoolOrders.lean:736	orders:CAP.outside, orders:STR.short.outside	1051	killed	LANDED (want 1051)	killed	open interest past the signed limit
+po_old_pool	Companions/PoolOrders.lean:153	orders:KIND.no-seat-in-an-old-pool	1053	killed	LANDED (want 1053)	killed	a pool from before trades by orders and by op 1
 po_plain_op1	Companions/RiskController.lean:2019	orders:KIND.no-trade-at-the-mark	1040	killed	refused 1034 (want 1040)	killed	a pool of priced orders trades at the mark too: the late mark is for sale again
 po_no_ticket	Companions/RiskController.lean:2123	orders:LEVER.no-ticket	1040	killed	LANDED (want 1040)	killed	anybody writes tickets into the record of a pool of priced orders
-po_fill_core	Companions/PoolOrders.lean:484	orders:FORGE.other-core	1020	killed	LANDED (want 1020)	killed	a program of the sender's choice gets the signatures of the pool and the seat
-po_fill_lp	Companions/PoolOrders.lean:487	orders:FORGE.other-pool-portfolio	1021	killed	refused InvalidAccountData (want 1021)	killed	gates are computed on a portfolio that is not the pool's
-po_seat_pool	Companions/PoolOrders.lean:159	orders:FORGE.seat-in-another-pool	1041	killed	LANDED (want 1041)	killed	a seat's portfolio is used in another pool's market
-po_seat_owner	Companions/PoolOrders.lean:155	orders:FORGE.seat-of-another-program	1041	killed	refused ExternalAccountDataModified (wan	killed	an account of another program is read as a seat
-po_seat_pfl	Companions/PoolOrders.lean:495	orders:WHO.portfolio-of-another	1041	killed	refused IllegalOwner (want 1041)	killed	a fill with another seat's portfolio
-po_open_twice	Companions/PoolOrders.lean:285	orders:WHO.no-second-opening	AccountAlreadyInitialized	killed	LANDED (want a refusal)	killed	a seat is opened over itself: the old portfolio is orphaned
-po_open_unsigned	Companions/PoolOrders.lean:279	orders:STR.unsigned-opening	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	a stranger opens a wallet's seat with a trading key of his own
-po_owner_signer	Companions/PoolOrders.lean:166	orders:STR.unsigned-set-key, orders:STR.unsigned-withdrawal	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody names the wallet without its signature: sets keys, withdraws to his own account
-po_setkey_wallet	Companions/PoolOrders.lean:313	orders:KEYS.0-cannot-set-keys	1044	killed	LANDED (want 1044)	killed	a trading key sets keys
-po_withdraw_wallet	Companions/PoolOrders.lean:383	orders:WHO.key-cannot-withdraw, orders:KEYS.0-cannot-withdraw	1044	killed	LANDED (want 1044)	killed	a trading key withdraws
-po_close_wallet	Companions/PoolOrders.lean:1573	orders:LEAVE.only-the-owner	1044	killed	refused 1052 (want 1044)	killed	a trading key closes the seat and takes the rent
-po_key_place	Companions/PoolOrders.lean:315	orders:KEYS.four-are-the-most	-	killed	LANDED (want 1023)	killed	a fifth key is written over the order numbers
-po_setkey_orders	Companions/PoolOrders.lean:319	orders:STR.set-key-ends-orders	1045	killed	LANDED (want 1045)	killed	orders on their way outlive a change of keys
-po_cancel_signer	Companions/PoolOrders.lean:844	orders:STR.unsigned-cancel	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody cancels a trader's stop loss
-po_cancel_who	Companions/PoolOrders.lean:845	orders:REST.pyth.stranger-cannot-cancel, orders:REST.user.stranger-cannot-cancel	1044	killed	LANDED (want 1044)	killed	any signer cancels a trader's stop loss
-po_ask_signer	Companions/PoolOrders.lean:870	orders:STR.unsigned-ask	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody writes a wish to close for a trader
-po_ask_who	Companions/PoolOrders.lean:872	orders:STR.stranger-cannot-ask	1044	killed	LANDED (want 1044)	killed	any signer writes a wish to close for a trader
-po_drop_signer	Companions/PoolOrders.lean:1087	orders:STR.unsigned-drop	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody drops a trader's wish
-po_drop_who	Companions/PoolOrders.lean:1089	orders:ASK.stranger-cannot-drop	1044	killed	LANDED (want 1044)	killed	any signer drops a trader's wish
-po_busy_fill	Companions/PoolOrders.lean:803	orders:REST.pyth.not-during-a-wish, orders:REST.user.not-during-a-wish	1042	killed	LANDED (want 1042)	killed	orders fill while a wish is open
-po_forced_open	Companions/PoolOrders.lean:766	orders:FORCE.no-order, orders:FORCE.no-order-from-before, orders:OWN.nothing-but-a-close	1042	killed	refused 1024 (want 1042)	killed	a winner grows while the pool closes him
-po_own_wish_and_close	Companions/PoolOrders.lean:765	orders:ASK.nor-a-close	1042	killed	LANDED (want 1042)	killed	a close is filled beside the owner's own wish
-po_forced_locked	Companions/PoolOrders.lean:765	orders:OWN.closes-a-part	1042	killed	REFUSED 1042	killed	AL-56: without a price a stranger locks a winner in for ever
-po_flat_stays_marked	Companions/PoolOrders.lean:830	orders:OWN.free-at-once	-	killed	-	killed	his money waits behind a close of nothing
-po_part_ends_the_close	Companions/PoolOrders.lean:771	orders:OWN.a-part-does-not-end-it	-	killed	-	killed	AL-1 again: a winner sells one contract and keeps the rest
-po_busy_withdraw	Companions/PoolOrders.lean:384	orders:ASK.no-withdrawal-now	1042	killed	LANDED (want 1042)	killed	margin leaves while a close waits
-po_busy_ask	Companions/PoolOrders.lean:873	orders:ASK.not-twice	1042	killed	LANDED (want 1042)	killed	a wish is renewed for ever
-po_busy_settle	Companions/PoolOrders.lean:1037	orders:ASK.no-wish-no-fill, orders:ASK.once	1042	killed	refused 1052 (want 1042)	killed	a settled wish is filled again by anybody
-po_ask_ends_orders	Companions/PoolOrders.lean:857	orders:STR.a-wish-ends-orders	1045	killed	LANDED (want 1045)	b	an order from before the wish fills after it
-po_push_delay	Companions/PoolOrders.lean:928	orders:PSH.post-too-early	1052	killed	LANDED (want 1052)	killed	a wish is filled at a price that was known when it was made
+po_fill_core	Companions/PoolOrders.lean:486	orders:FORGE.other-core	1020	killed	LANDED (want 1020)	killed	a program of the sender's choice gets the signatures of the pool and the seat
+po_fill_lp	Companions/PoolOrders.lean:489	orders:FORGE.other-pool-portfolio	1021	killed	refused InvalidAccountData (want 1021)	killed	gates are computed on a portfolio that is not the pool's
+po_seat_pool	Companions/PoolOrders.lean:161	orders:FORGE.seat-in-another-pool	1041	killed	LANDED (want 1041)	killed	a seat's portfolio is used in another pool's market
+po_seat_owner	Companions/PoolOrders.lean:157	orders:FORGE.seat-of-another-program	1041	killed	refused ExternalAccountDataModified (wan	killed	an account of another program is read as a seat
+po_seat_pfl	Companions/PoolOrders.lean:497	orders:WHO.portfolio-of-another	1041	killed	refused IllegalOwner (want 1041)	killed	a fill with another seat's portfolio
+po_open_twice	Companions/PoolOrders.lean:287	orders:WHO.no-second-opening	AccountAlreadyInitialized	killed	LANDED (want AccountAlreadyInitialized)	killed	a seat is opened over itself: the old portfolio is orphaned
+po_open_unsigned	Companions/PoolOrders.lean:281	orders:STR.unsigned-opening	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	a stranger opens a wallet's seat with a trading key of his own
+po_owner_signer	Companions/PoolOrders.lean:168	orders:STR.unsigned-set-key, orders:STR.unsigned-withdrawal	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody names the wallet without its signature: sets keys, withdraws to his own account
+po_setkey_wallet	Companions/PoolOrders.lean:315	orders:KEYS.0-cannot-set-keys	1044	killed	LANDED (want 1044)	killed	a trading key sets keys
+po_withdraw_wallet	Companions/PoolOrders.lean:385	orders:WHO.key-cannot-withdraw, orders:KEYS.0-cannot-withdraw	1044	killed	LANDED (want 1044)	killed	a trading key withdraws
+po_close_wallet	Companions/PoolOrders.lean:1633	orders:LEAVE.only-the-owner	1044	killed	refused 1052 (want 1044)	killed	a trading key closes the seat and takes the rent
+po_key_place	Companions/PoolOrders.lean:317	orders:KEYS.four-are-the-most	-	killed	LANDED (want 1023)	killed	a fifth key is written over the order numbers
+po_setkey_orders	Companions/PoolOrders.lean:321	orders:STR.set-key-ends-orders	1045	killed	LANDED (want 1045)	killed	orders on their way outlive a change of keys
+po_cancel_signer	Companions/PoolOrders.lean:846	orders:STR.unsigned-cancel	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody cancels a trader's stop loss
+po_cancel_who	Companions/PoolOrders.lean:847	orders:REST.pyth.stranger-cannot-cancel, orders:REST.user.stranger-cannot-cancel	1044	killed	LANDED (want 1044)	killed	any signer cancels a trader's stop loss
+po_ask_signer	Companions/PoolOrders.lean:881	orders:STR.unsigned-ask	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody writes a wish to close for a trader
+po_ask_who	Companions/PoolOrders.lean:883	orders:STR.stranger-cannot-ask	1044	killed	LANDED (want 1044)	killed	any signer writes a wish to close for a trader
+po_drop_signer	Companions/PoolOrders.lean:1142	orders:STR.unsigned-drop	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody drops a trader's wish
+po_drop_who	Companions/PoolOrders.lean:1144	orders:ASK.stranger-cannot-drop	1044	killed	LANDED (want 1044)	killed	any signer drops a trader's wish
+po_busy_fill	Companions/PoolOrders.lean:805	orders:REST.pyth.not-during-a-wish, orders:REST.user.not-during-a-wish	1042	killed	LANDED (want 1042)	killed	orders fill while a wish is open
+po_forced_open	Companions/PoolOrders.lean:768	orders:FORCE.no-order, orders:FORCE.no-order-from-before, orders:OWN.nothing-but-a-close	1042	killed	refused 1024 (want 1042)	killed	a winner grows while the pool closes him
+po_own_wish_and_close	Companions/PoolOrders.lean:767	orders:ASK.nor-a-close	1042	killed	LANDED (want 1042)	killed	a close is filled beside the owner's own wish
+po_forced_locked	Companions/PoolOrders.lean:767	orders:OWN.closes-a-part	1042	killed	REFUSED 1042	killed	AL-56: without a price a stranger locks a winner in for ever
+po_flat_stays_marked	Companions/PoolOrders.lean:832	orders:OWN.free-at-once	-	killed	-	killed	his money waits behind a close of nothing
+po_part_ends_the_close	Companions/PoolOrders.lean:773	orders:OWN.a-part-does-not-end-it	-	killed	-	killed	AL-1 again: a winner sells one contract and keeps the rest
+po_busy_withdraw	Companions/PoolOrders.lean:386	orders:ASK.no-withdrawal-now	1042	killed	LANDED (want 1042)	killed	margin leaves while a close waits
+po_busy_ask	Companions/PoolOrders.lean:892	orders:ASK.not-twice	1042	killed	LANDED (want 1042)	killed	a wish is renewed for ever
+po_busy_settle	Companions/PoolOrders.lean:1092	orders:ASK.no-wish-no-fill, orders:ASK.once	1042	killed	refused 1052 (want 1042)	killed	a settled wish is filled again by anybody
+po_ask_ends_orders	Companions/PoolOrders.lean:859	orders:STR.a-wish-ends-orders	1045	killed	LANDED (want 1045)	b	an order from before the wish fills after it
+po_push_delay	Companions/PoolOrders.lean:945	orders:PSH.post-too-early	1052	killed	LANDED (want 1052)	killed	a wish is filled at a price that was known when it was made
 rc_age_wraps	Companions/RiskController.lean:1743	orders:ENDS.too-young-the-largest	1026	killed	LANDED (want 1026)	killed	a minimum age near 2^64 wraps, and the market opens at once
-po_push_age	Companions/PoolOrders.lean:921	orders:PSH.post-too-old	1052	killed	LANDED (want 1052)	killed	the filler picks an old price
-po_pyth_delay	Companions/PoolOrders.lean:958	orders:STR.ask.first-price-before-the-delay-is-over	1052	killed	LANDED (want 1052)	b	a price from the second of the wish
-po_pyth_after	Companions/PoolOrders.lean:891	orders:ASK.price-too-early	1052	killed	LANDED (want 1052)	killed	a price from before the wish
-po_pyth_first	Companions/PoolOrders.lean:892	orders:ASK.second-price	1052	killed	LANDED (want 1052)	killed	the filler picks a later price
-po_ask_life	Companions/PoolOrders.lean:957	orders:STR.ask.over-after-20-s	1052	killed	LANDED (want 1052)	killed	the filler waits and settles when it pays
-po_unsure	Companions/PoolOrders.lean:884	orders:ASK.unsure-at-its-worse-end	-	killed	lost 0.00	killed	an unsure price counts at its middle
-po_settle_mark	Companions/PoolOrders.lean:1061	orders:STR.ask.no-better-than-the-mark	-	killed	won 10.00	killed	a settled wish ignores the mark
-po_ask_worst	Companions/PoolOrders.lean:964	orders:ASK.limit-kept	-	killed	-	killed	a wish is filled past its worst price
-po_ask_band	Companions/PoolOrders.lean:948	orders:R11.ends	103	killed	REFUSED 130	killed	a wish that Core refuses stays open instead of ending
-po_drop_early	Companions/PoolOrders.lean:1076	orders:ASK.not-dropped-at-once	1052	killed	LANDED (want 1052)	killed	a wish is taken back after seeing the price
-po_leave_same_slot	Companions/PoolOrders.lean:1557	orders:LEAVE.not-with-more-numbers-than-a-slot-has	1052	killed	LANDED (want 1052)	killed	a seat closes in the slot of its opening, is opened again with the same numbers, and a filled order fills once more
-po_leave_same_window	Companions/PoolOrders.lean:1558	orders:LEAVE.not-with-more-resting-numbers	1052	killed	LANDED (want 1052)	killed	the same for resting orders
-po_limit_owner	Companions/PoolOrders.lean:709	orders:FORGE.feed-of-another-program	1033	killed	LANDED (want 1033)	killed	whoever holds the key of a closed feed writes the feed's limit himself
-po_limit_magic	Companions/PoolOrders.lean:712	orders:FORGE.feed-without-its-mark-0	1033	killed	LANDED (want 1033)	killed	an account that is no feed gives the limit
-po_limit_magic2	Companions/PoolOrders.lean:713	orders:FORGE.feed-without-its-mark-32	1033	killed	LANDED (want 1033)	killed	the same, second word
-po_cap_units	Companions/PoolOrders.lean:747	-	-	equivalent	-	a: overflows only at a mark under 6: a feed's cap is at most 10^14, a first price at least 10,000, and a mark that falls stands still at 111	no opening on a token that costs a cent
+po_push_age	Companions/PoolOrders.lean:938	orders:PSH.post-too-old	1052	killed	LANDED (want 1052)	killed	the filler picks an old price
+po_pyth_delay	Companions/PoolOrders.lean:975	orders:STR.ask.first-price-before-the-delay-is-over	1052	killed	LANDED (want 1052)	b	a price from the second of the wish
+po_pyth_after	Companions/PoolOrders.lean:908	orders:ASK.price-too-early	1052	killed	LANDED (want 1052)	killed	a price from before the wish
+po_pyth_first	Companions/PoolOrders.lean:909	orders:ASK.second-price	1052	killed	LANDED (want 1052)	killed	the filler picks a later price
+po_ask_life	Companions/PoolOrders.lean:974	orders:STR.ask.over-after-20-s	1052	killed	LANDED (want 1052)	killed	the filler waits and settles when it pays
+po_unsure	Companions/PoolOrders.lean:901	orders:ASK.unsure-at-its-worse-end	-	killed	lost 0.00	killed	an unsure price counts at its middle
+po_settle_mark	Companions/PoolOrders.lean:1116	orders:STR.ask.no-better-than-the-mark	-	killed	won 10.00	killed	a settled wish ignores the mark
+po_ask_worst	Companions/PoolOrders.lean:981	orders:ASK.limit-kept	-	killed	-	killed	a wish is filled past its worst price
+po_ask_band	Companions/PoolOrders.lean:965	orders:R11.ends	103	killed	REFUSED 130	killed	a wish that Core refuses stays open instead of ending
+po_drop_early	Companions/PoolOrders.lean:1131	orders:ASK.not-dropped-at-once	1052	killed	LANDED (want 1052)	killed	a wish is taken back after seeing the price
+po_leave_same_slot	Companions/PoolOrders.lean:1617	orders:LEAVE.not-with-more-numbers-than-a-slot-has	1052	killed	LANDED (want 1052)	killed	a seat closes in the slot of its opening, is opened again with the same numbers, and a filled order fills once more
+po_leave_same_window	Companions/PoolOrders.lean:1618	orders:LEAVE.not-with-more-resting-numbers	1052	killed	LANDED (want 1052)	killed	the same for resting orders
+po_limit_owner	Companions/PoolOrders.lean:711	orders:FORGE.feed-of-another-program	1033	killed	LANDED (want 1033)	killed	whoever holds the key of a closed feed writes the feed's limit himself
+po_limit_magic	Companions/PoolOrders.lean:714	orders:FORGE.feed-without-its-mark-0	1033	killed	LANDED (want 1033)	killed	an account that is no feed gives the limit
+po_limit_magic2	Companions/PoolOrders.lean:715	orders:FORGE.feed-without-its-mark-32	1033	killed	LANDED (want 1033)	killed	the same, second word
+po_cap_units	Companions/PoolOrders.lean:749	-	-	equivalent	-	a: overflows only at a mark under 6: a feed's cap is at most 10^14, a first price at least 10,000, and a mark that falls stands still at 111	no opening on a token that costs a cent
 po_bk_none	Companions/RiskController.lean:1053	orders:PUSH.loss-is-booked	-	killed	0.00	killed	no loss book: twelve pushes empty the pool (F2)
 po_bk_day_short	Companions/RiskController.lean:1030	orders:PUSH.half-a-day-fades-half-a-tenth	-	killed	3920.15 -> 0.00	killed	the book forgets a tenth in a tenth of a day
 po_bk_day_long	Companions/RiskController.lean:1030	orders:PUSH.half-a-day-fades-half-a-tenth	-	killed	3920.15 -> 3688.81	killed	the book forgets ten times too slowly
 po_bk_fade_whole	Companions/RiskController.lean:1037	orders:PUSH.half-a-day-fades-half-a-tenth	-	killed	3920.15 -> 0.00	killed	the book forgets the whole pool a day
 po_bk_fade_one_day	Companions/RiskController.lean:1031	orders:PUSH.forgets-for-all-the-time, orders:SHUT-UP.opens-again	1024	killed	9800.37 -> 5761.79 of 40385.77	killed	AL-58: after a loss of a fifth the market never opens again
-po_bk_fade_unbounded	Companions/RiskController.lean:1037	-	-	equivalent	-	a: a tenth of the pool x days fits in 64 bits for 10^12 dollars and four centuries	the sum overflows and every fill is refused
+po_bk_fade_unbounded	Companions/RiskController.lean:1037	-	-	equivalent	-	a: a tenth of the pool x days fits in 64 bits for a pool of a billion dollars (10^14 atoms a day) for 500 years	the sum overflows and every fill is refused
 po_bk_no_fade	Companions/RiskController.lean:1041	orders:PUSH.half-a-day-fades-half-a-tenth	-	killed	3920.15 -> 3920.15	killed	the book never forgets
 po_bk_fade_wraps	Companions/RiskController.lean:1041	orders:PUSH.first-fill-of-a-fresh-pool	-	killed	REFUSED 1024	killed	a small loss fades into a huge one
 po_bk_gain_lost	Companions/RiskController.lean:1042	orders:PUSH.a-gain-pays-back	-	killed	1606.81 -> 1601.77	killed	a gain does not pay a loss back
@@ -239,139 +239,160 @@ po_bk_gate_no_room	Companions/RiskController.lean:1821	orders:PUSH.not-more	1024
 po_bk_fee_no_room	Companions/RiskController.lean:1971	orders:PUSH.dearer-near-the-books-limit	-	killed	8.80 near	killed	no crowd fee near the book's limit
 po_bk_report_key	Companions/RiskController.lean:1394	orders:PUSH.no-report-key	-	killed	-	killed	a report key that writes over the loss book
 po_bk_report_key_none	Companions/RiskController.lean:1394	orders:PUSH.pyth-report-key	-	killed	-	killed	no pool gets its report key
-po_push_life	Companions/PoolOrders.lean:929	orders:PSH.wish-too-old, orders:PSH.one-slot-past-its-life	1052	killed	LANDED (want 1052)	killed	a wish is filled long after it was made
-po_push_life_151	Companions/PoolOrders.lean:929	orders:PSH.one-slot-past-its-life	1052	killed	LANDED (want 1052)	killed	one slot more
-po_look	Companions/PoolOrders.lean:516	orders:PUSH.loss-is-booked	-	killed	0.00	killed	fills do not count the pool's loss
-po_look_openings_only	Companions/PoolOrders.lean:516	orders:PUSH.loss-is-booked	-	killed	0.00	killed	a reduce-only close changes the position without a look: the gain it takes is never booked
-po_root_user	Companions/PoolOrders.lean:619	orders:FORGE.user.own-root	1047	killed	LANDED (want 1047)	killed	a user market takes any account as the root
-po_root_size	Companions/PoolOrders.lean:611	orders:FORGE.root-of-another-size	1047	killed	LANDED (want 1047)	killed	an account of another size is read as the root
-po_limit_index	Companions/PoolOrders.lean:696	-	1034	equivalent	-	a: the relay writes rootIdx only for an entry below ROOT_MAX; an index past the entries reads bytes whose key is not the source: the next line refuses with the same 1034	-
-po_limit_entry	Companions/PoolOrders.lean:698	orders:FORGE.entry-of-another-feed	1034	killed	LANDED (want 1034)	killed	the entry of another feed answers for this one
-po_limit_retired	Companions/PoolOrders.lean:699	orders:SHUT.pyth.retired, orders:SHUT.pyth.retired-resting	1034	killed	LANDED (want 1034)	killed	a retired source still opens
-po_limit_higher	Companions/PoolOrders.lean:703	orders:SHUT.user.the-lower-limit-counts	1051	killed	LANDED (want 1051)	killed	the higher of the two limits counts
-po_limit_signed_only	Companions/PoolOrders.lean:716	orders:SHUT.user.the-lower-limit-counts	1051	killed	LANDED (want 1051)	killed	the feed's own limit does not count
-po_limit_feed_only	Companions/PoolOrders.lean:716	orders:CAP.outside, orders:STR.short.outside	1051	killed	LANDED (want 1051)	killed	the signed limit does not count
-po_limit_unused	Companions/PoolOrders.lean:822	orders:SHUT.user.the-lower-limit-counts	1051	killed	LANDED (want 1051)	killed	the computed limit is not used
-po_limit_paused	Companions/PoolOrders.lean:715	orders:SHUT.user.paused, orders:SHUT.user.paused-resting	1034	killed	LANDED (want 1034)	killed	a paused feed still opens
-po_limit_set	Companions/PoolOrders.lean:714	orders:FORGE.feed-of-another-set	1033	killed	LANDED (want 1033)	killed	a feed re-made under other pushers gives its limit
-po_limit_size	Companions/PoolOrders.lean:710	orders:FORGE.feed-of-another-size	1033	killed	LANDED (want 1033)	killed	an account of another size is read as a feed
-po_limit_source	Companions/PoolOrders.lean:719	orders:SHUT.pyth.other-source, orders:SHUT.user.other-source	1033	killed	LANDED (want 1033)	killed	the sender picks the feed whose limit and pause count
-po_limit_exit	Companions/PoolOrders.lean:725	orders:SHUT.pyth.retired-stop-loss, orders:SHUT.pyth.retired-close, orders:SHUT.user.paused-close	1034	killed	REFUSED 1034	killed	a stopped source holds the holders in
-po_cw_book	Companions/PoolOrders.lean:1170	orders:PUMP.anybody-asks	1055	killed	REFUSED 1055	killed	the loss since the last fill is not seen: the winners stay
-po_cw_calm_book	Companions/PoolOrders.lean:1133	orders:PUSH.pyth-nobody-is-closed	1055	killed	LANDED (want 1055)	killed	report words of a public-feed pool are read as a loss: its winners are closed
+po_push_life	Companions/PoolOrders.lean:946	orders:PSH.wish-too-old, orders:PSH.one-slot-past-its-life	1052	killed	LANDED (want 1052)	killed	a wish is filled long after it was made
+po_push_life_151	Companions/PoolOrders.lean:946	orders:PSH.one-slot-past-its-life	1052	killed	LANDED (want 1052)	killed	one slot more
+po_look	Companions/PoolOrders.lean:518	orders:PUSH.loss-is-booked	-	killed	0.00	killed	fills do not count the pool's loss
+po_look_openings_only	Companions/PoolOrders.lean:518	orders:PUSH.loss-is-booked	-	killed	0.00	killed	a reduce-only close changes the position without a look: the gain it takes is never booked
+po_root_user	Companions/PoolOrders.lean:621	orders:FORGE.user.own-root	1047	killed	LANDED (want 1047)	killed	a user market takes any account as the root
+po_root_size	Companions/PoolOrders.lean:613	orders:FORGE.root-of-another-size	1047	killed	LANDED (want 1047)	killed	an account of another size is read as the root
+po_limit_index	Companions/PoolOrders.lean:698	-	1034	equivalent	-	a: the relay writes rootIdx only for an entry below ROOT_MAX; an index past the entries reads bytes whose key is not the source: the next line refuses with the same 1034	-
+po_limit_entry	Companions/PoolOrders.lean:700	orders:FORGE.entry-of-another-feed	1034	killed	LANDED (want 1034)	killed	the entry of another feed answers for this one
+po_limit_retired	Companions/PoolOrders.lean:701	orders:SHUT.pyth.retired, orders:SHUT.pyth.retired-resting	1034	killed	LANDED (want 1034)	killed	a retired source still opens
+po_limit_higher	Companions/PoolOrders.lean:705	orders:SHUT.user.the-lower-limit-counts	1051	killed	LANDED (want 1051)	killed	the higher of the two limits counts
+po_limit_signed_only	Companions/PoolOrders.lean:718	orders:SHUT.user.the-lower-limit-counts	1051	killed	LANDED (want 1051)	killed	the feed's own limit does not count
+po_limit_feed_only	Companions/PoolOrders.lean:718	orders:CAP.outside, orders:STR.short.outside	1051	killed	LANDED (want 1051)	killed	the signed limit does not count
+po_limit_unused	Companions/PoolOrders.lean:824	orders:SHUT.user.the-lower-limit-counts	1051	killed	LANDED (want 1051)	killed	the computed limit is not used
+po_limit_paused	Companions/PoolOrders.lean:717	orders:SHUT.user.paused, orders:SHUT.user.paused-resting	1034	killed	LANDED (want 1034)	killed	a paused feed still opens
+po_limit_set	Companions/PoolOrders.lean:716	orders:FORGE.feed-of-another-set	1033	killed	LANDED (want 1033)	killed	a feed re-made under other pushers gives its limit
+po_limit_size	Companions/PoolOrders.lean:712	orders:FORGE.feed-of-another-size	1033	killed	LANDED (want 1033)	killed	an account of another size is read as a feed
+po_limit_source	Companions/PoolOrders.lean:721	orders:SHUT.pyth.other-source, orders:SHUT.user.other-source	1033	killed	LANDED (want 1033)	killed	the sender picks the feed whose limit and pause count
+po_limit_exit	Companions/PoolOrders.lean:727	orders:SHUT.pyth.retired-stop-loss, orders:SHUT.pyth.retired-close, orders:SHUT.user.paused-close	1034	killed	REFUSED 1034	killed	a stopped source holds the holders in
+po_cw_book	Companions/PoolOrders.lean:1240	orders:PUMP.anybody-asks	1055	killed	REFUSED 1055	killed	the loss since the last fill is not seen: the winners stay
+po_cw_calm_book	Companions/PoolOrders.lean:1188	orders:PUSH.pyth-nobody-is-closed	1055	killed	LANDED (want 1055)	killed	report words of a public-feed pool are read as a loss: its winners are closed
 po_cw_quarter	Companions/RiskController.lean:1033	orders:PUMP.anybody-asks	1055	killed	REFUSED 1055	killed	closes from a quarter only
 po_cw_sixth	Companions/RiskController.lean:1033	orders:PUMP.exactly-a-fifth	1055	killed	LANDED (want 1055)	killed	closes from a sixth
-po_cw_at_a_fifth	Companions/PoolOrders.lean:1135	orders:PUMP.exactly-a-fifth	1055	killed	LANDED (want 1055)	killed	closes at exactly a fifth
-po_cw_calm	Companions/PoolOrders.lean:1171	orders:PUMP.not-yet	1055	killed	LANDED (want 1055)	killed	anybody closes winners of a pool that has lost little
-po_cw_against	Companions/PoolOrders.lean:1172	orders:PUMP.not-the-loser	1055	killed	LANDED (want 1055)	killed	anybody closes any seat once the pool has lost
-po_cw_same_side	Companions/PoolOrders.lean:973	orders:PUMP.not-the-loser	1055	killed	LANDED (want 1055)	killed	seats on the pool's own side are closed: its position grows
-po_cw_flat_seat	Companions/PoolOrders.lean:969	-	1055	equivalent	-	a: the next check refuses a flat seat with the same code (`clampRec` gives 0), and `askNow` takes the least of that and `poolSide`	a flat seat gets a wish and is held
-po_cw_flat_pool	Companions/PoolOrders.lean:970	orders:PUMP.a-flat-pool-closes-nobody	1055	killed	LANDED (want 1055)	killed	a pool with no position closes holders
-po_cw_live_ask	Companions/PoolOrders.lean:1174	orders:PUMP.not-twice, orders:FORCE.not-asked-anew	1042	killed	LANDED (want 1042)	killed	anybody renews a forced close for ever: it is never filled
-po_cw_own_ask	Companions/PoolOrders.lean:1142	orders:FORCE.over-his-own-wish	1042	killed	REFUSED 1042	killed	a wish at a price that never comes shelters the winner
-po_cw_half	Companions/PoolOrders.lean:1137	orders:HALF.asked	1055	killed	REFUSED 1055	killed	a pool whose own position is worth far more than its money waits for the loss
+po_cw_at_a_fifth	Companions/PoolOrders.lean:1190	orders:PUMP.exactly-a-fifth	1055	killed	LANDED (want 1055)	killed	closes at exactly a fifth
+po_cw_calm	Companions/PoolOrders.lean:1241	orders:PUMP.not-yet	1055	killed	LANDED (want 1055)	killed	anybody closes winners of a pool that has lost little
+po_cw_against	Companions/PoolOrders.lean:1242	orders:PUMP.not-the-loser	1055	killed	LANDED (want 1055)	killed	anybody closes any seat once the pool has lost
+po_cw_same_side	Companions/PoolOrders.lean:990	orders:PUMP.not-the-loser	1055	killed	LANDED (want 1055)	killed	seats on the pool's own side are closed: its position grows
+po_cw_flat_seat	Companions/PoolOrders.lean:986	-	1055	equivalent	-	a: the next check refuses a flat seat with the same code (`clampRec` gives 0), and `askNow` takes the least of that and `poolSide`	a flat seat gets a wish and is held
+po_cw_flat_pool	Companions/PoolOrders.lean:987	orders:PUMP.a-flat-pool-closes-nobody	1055	killed	LANDED (want 1055)	killed	a pool with no position closes holders
+po_cw_live_ask	Companions/PoolOrders.lean:1244	orders:PUMP.not-twice, orders:FORCE.not-asked-anew	1042	killed	LANDED (want 1042)	killed	anybody renews a forced close for ever: it is never filled
+po_cw_own_ask	Companions/PoolOrders.lean:1197	orders:FORCE.over-his-own-wish	1042	killed	REFUSED 1042	killed	a wish at a price that never comes shelters the winner
+po_cw_half	Companions/PoolOrders.lean:1192	orders:HALF.asked	1055	killed	REFUSED 1055	killed	a pool whose own position is worth far more than its money waits for the loss
 po_cw_half_share	Companions/PoolOrders.lean:118	orders:HALF.client-and-chain-400, orders:HALF.client-and-chain-375, orders:HALF.client-and-chain-350	1055	killed	client false	killed	winners are closed from a third
-po_cw_record	Companions/PoolOrders.lean:1173	orders:FORCE.rec.none	1055	killed	LANDED (want 1055)	killed	a seat is held by a close that can take nothing
-po_cw_not_forced	Companions/PoolOrders.lean:1176	orders:FORCE.it-says-so, orders:FORCE.no-drop-after-a-minute-of-clock, orders:FORCE.no-drop-in-its-last-slot	1052	killed	-	killed	the winner drops the pool's close and keeps the position
-po_fc_drop_clock	Companions/PoolOrders.lean:1073	orders:FORCE.no-drop-after-a-minute-of-clock	1052	killed	LANDED (want 1052)	killed	a forced close is dropped after 20 s, while it can be filled
-po_fc_drop_last_slot	Companions/PoolOrders.lean:1074	orders:FORCE.no-drop-in-its-last-slot	1052	killed	LANDED (want 1052)	killed	one slot too early
-po_fc_whole	Companions/PoolOrders.lean:1001	orders:FORCE.part.as-far-as-the-pool, orders:FORCE.rec.covered-part	-	killed	pool 20.00 -> 60.00	killed	a forced close turns the pool's position round, or meets a gate for openings and never lands
-po_fc_pool_side	Companions/PoolOrders.lean:1004	orders:FORCE.part.as-far-as-the-pool	-	killed	pool 20.00 -> 60.00	killed	more than the pool holds
-po_fc_record	Companions/PoolOrders.lean:1004	orders:FORCE.rec.covered-part	-	killed	0.00	killed	more than was opened here
-po_cw_ask_149	Companions/PoolOrders.lean:1143	orders:LATE.still-live-in-its-last-slot	1042	killed	LANDED (want 1042)	killed	a wish is replaced in the last slot it can be filled
-po_cw_cfg	Companions/PoolOrders.lean:1158	orders:FORGE.cw.cfg-of-another-program	IllegalOwner	killed	refused 1041 (want IllegalOwner)	killed	an account of another program is read as the pool (the seat check still binds the key)
-po_cw_orders	Companions/PoolOrders.lean:1160	orders:FORGE.cw.old-pool	1053	killed	refused 1041 (want 1053)	killed	an older pool is taken for one of priced orders
-po_cw_market	Companions/PoolOrders.lean:1161	orders:FORGE.cw.other-market	1021	killed	refused 1055 (want 1021)	killed	the loss is computed on another market's mark
-po_cw_lp	Companions/PoolOrders.lean:1162	orders:FORGE.cw.other-pool-portfolio	1021	killed	refused 1055 (want 1021)	killed	another portfolio decides what the pool lost and holds
-po_cw_seat	Companions/PoolOrders.lean:1163	orders:FORGE.cw.seat-of-another-pool	1041	killed	refused 1055 (want 1041)	killed	a seat of another pool is written
-po_cw_seat_pfl	Companions/PoolOrders.lean:495	orders:PUMP.anothers-portfolio	1041	killed	LANDED (want 1041)	killed	the loser's seat is closed by showing the winner's portfolio
-po_cw_pfl_owner	Companions/PoolOrders.lean:496	orders:FORGE.cw.portfolio-of-another-program	1020	killed	refused 1055 (want 1020)	killed	an account of another program is read as the portfolio
-po_cw_pfl_size	Companions/PoolOrders.lean:497	orders:FORGE.cw.portfolio-of-another-size	InvalidAccountData	killed	refused 1055 (want InvalidAccountData)	killed	an account of another size is read as the portfolio
-po_cw_rec	Companions/PoolOrders.lean:498	orders:FORGE.cw.record-of-another	1032	killed	refused 1055 (want 1032)	killed	another holder's record decides what is closed
-po_cw_count	Companions/PoolOrders.lean:1151	orders:FORGE.cw.five-accounts	InvalidInstructionData	killed	refused 109 (want InvalidInstructionData	killed	the accounts are read past the last one
-pu_healthy	Companions/PoolOrders.lean:1353	orders:UNDER.pyth.and-does-nothing, orders:UNDER.pyth.the-others-keep-theirs	-	killed	-	killed	anybody closes healthy positions for a fee
-pu_line	Companions/PoolOrders.lean:1228	orders:UNDER.pyth.exactly-enough-stays	-	killed	-	killed	a seat with exactly its margin is closed
-pu_line_low	Companions/PoolOrders.lean:1228	orders:UNDER.pyth.one-atom-less-goes	-	killed	-	killed	a seat that is short of its margin stays
-pu_im	Companions/PoolOrders.lean:1226	orders:UNDER.pyth.unbooked-gain-protects, orders:UNDER.pyth.exactly-enough-stays	-	killed	-	killed	a seat below its initial margin is closed
-pu_gain	Companions/PoolOrders.lean:1227	orders:UNDER.pyth.unbooked-gain-protects, orders:UNDER.user.unbooked-gain-protects	-	killed	-	killed	a gain that nobody booked does not count: closed too early
-pu_loss	Companions/PoolOrders.lean:1115	orders:UNDER.pyth.closed-whole, orders:UNDER.pyth.broke-in-the-same-one	-	killed	sum of records 13.00 -> 10.00	killed	a loss that nobody booked is not seen
-pu_broke	Companions/PoolOrders.lean:1352	orders:UNDER.pyth.closed, orders:UNDER.pyth.closed-whole, orders:UNDER.pyth.broke-in-the-same-one	107	killed	REFUSED 107	killed	one broke seat refuses the whole list
-pu_broke_record	Companions/PoolOrders.lean:1294	orders:UNDER.pyth.broke-by-op-12, orders:UNDER.user.broke-by-op-12	-	killed	"172	killed	the record of a closed position stays in the sums: the pool counts a holder who is gone
-pu_broke_look	Companions/PoolOrders.lean:1292	orders:UNDER.user.broke-looks-at-the-book	-	killed	-	killed	Core cuts the pool's position before the book has counted its loss
-pu_fee	Companions/PoolOrders.lean:1233	orders:UNDER.pyth.says-which, orders:UNDER.user.says-which	-	killed	"172	killed	no liquidation fee for the pool
-pu_source	Companions/PoolOrders.lean:1234	orders:UNDER.pyth.jump-is-his-loss, orders:UNDER.pyth.at-the-source, orders:UNDER.user.jump-is-his-loss	-	killed	left 7.98 of 9.00	killed	a jump that the mark does not show yet is paid by the pool
-pu_most_buy	Companions/PoolOrders.lean:1008	orders:UNDER.pyth.short-jump, orders:UNDER.pyth.short-jump-is-his-loss	-	killed	REFUSED 108	killed	a short in a jump is asked for more than it has: Core refuses the list
-pu_most_sell	Companions/PoolOrders.lean:1009	orders:UNDER.pyth.jump, orders:UNDER.pyth.jump-is-his-loss, orders:UNDER.pyth.jump-to-the-pool	-	killed	REFUSED 108	killed	a long in a jump is asked for more than it has: Core refuses the list
-pu_holds	Companions/PoolOrders.lean:1354	orders:UNDER.pyth.only-what-the-pool-holds	-	killed	2 closed	killed	a pool on a public feed takes over contracts when it closes a seat
-pu_side	Companions/PoolOrders.lean:978	orders:UNDER.pyth.the-pool-never-takes-more	-	killed	-	killed	a seat on the pool's own side is closed as if the pool held the other one
-pu_take_public	Companions/PoolOrders.lean:1357	orders:UNDER.pyth.the-pool-never-takes-more	-	killed	-	killed	the same on a public feed, where nobody can move the price and no book stops the loss
-pu_take_poor	Companions/PoolOrders.lean:1358	orders:UNDER.user.a-poor-pool	-	killed	REFUSED 107	killed	a pool that cannot carry the contracts refuses the whole list
-pu_take_band	Companions/PoolOrders.lean:1360	orders:UNDER.user.the-pool-takes-it-in-a-jump	103	killed	REFUSED 130	killed	a price outside of Core's band refuses the whole list
-pu_line_core	Companions/PoolOrders.lean:1212	orders:UNDER.user.closed-before-cores-line	-	killed	25.50	killed	a position goes to an ordinary wallet, where nothing stops its gains against the pool
-pu_line_public	Companions/PoolOrders.lean:1211	orders:UNDER.pyth.exactly-enough-stays	-	killed	-	killed	seats on public feeds are closed before their maintenance margin
-pu_ahead	Companions/PoolOrders.lean:1227	orders:UNDER.pyth.a-price-that-is-over-costs-nobody-the-position, orders:UNDER.user.a-price-that-is-over-costs-nobody-the-position	-	killed	-	killed	a mark that is behind a jump closes a seat whose price is over
-pu_ahead_short	Companions/PoolOrders.lean:1202	orders:UNDER.pyth.short-is-left-too, orders:UNDER.user.short-is-left-too	-	killed	-	killed	the same for shorts
-pu_uncovered	Companions/PoolOrders.lean:1331	orders:UNDER.pyth.uncovered-is-left-out	-	killed	-	killed	a position that did not come from the pool ends at the pool
-pu_number	Companions/PoolOrders.lean:1269	orders:UNDER.pyth.next-number, orders:UNDER.user.next-number	1045	killed	-	killed	an order from before fills after the seat was closed
-pu_wish	Companions/PoolOrders.lean:1268	orders:UNDER.pyth.the-wish-ends, orders:UNDER.user.the-wish-ends	-	killed	-	killed	a wish without a position holds the seat
-pu_ended	Companions/PoolOrders.lean:1346	orders:UNDER.pyth.the-market-ends, orders:UNDER.user.the-market-ends	-	killed	-	killed	goes on in a market that the seat before has ended
-pu_no_position	Companions/PoolOrders.lean:1349	orders:UNDER.pyth.dust, orders:UNDER.user.dust	1023	killed	REFUSED 1023	killed	a position worth no contract refuses the whole list
-pu_old_mark	Companions/PoolOrders.lean:1524	orders:UNDER.pyth.old-mark-judges-nobody, orders:UNDER.user.old-mark-judges-nobody	106	killed	LANDED (want 106)	killed	judges seats by an old mark
-pu_push_age	Companions/PoolOrders.lean:921	orders:UNDER.user.old-source	1052	killed	LANDED (want 1052)	killed	an old pusher price counts
-pu_pyth_age	Companions/PoolOrders.lean:1498	orders:UNDER.pyth.old-source	300	killed	refused 1052 (want 300)	killed	nothing: the next line refuses the pair (0, 0) that is read then, with another code (1052)
-pu_relay	Companions/PoolOrders.lean:1520	orders:UNDER.pyth.other-relay, orders:UNDER.user.other-relay	1033	killed	refused 302 (want 1033)	killed	the sender brings his own relay account and with it his own price
-pu_odd	Companions/PoolOrders.lean:1511	orders:UNDER.pyth.odd-list	-	killed	LANDED (want InvalidInstructionData)	killed	a list that ends in the middle of a seat
-pu_seat	Companions/PoolOrders.lean:1368	orders:UNDER.pyth.seat-of-another-pool, orders:UNDER.pyth.anothers-portfolio, orders:UNDER.pyth.other-record	1041	killed	LANDED (want 1041)	killed	the sender pairs a seat with another portfolio or record
-pu_eight	Companions/PoolOrders.lean:1381	orders:UNDER.pyth.all-8, orders:UNDER.user.all-8	-	killed	-	killed	the last seat of a full list is forgotten
-p2_limit	Companions/PoolOrders.lean:1456	orders:TWO.calm-at-the-double	1055	killed	LANDED (want 1055)	killed	anybody closes any two seats against each other at any time
-p2_share	Companions/PoolOrders.lean:1430	orders:TWO.client-and-chain-230, orders:TWO.230.exactly-what-is-over, orders:TWO.230.side-is-half-the-pool	1055	killed	client 0	killed	sides are cut from a third of the pool's money on
-p2_short_part	Companions/PoolOrders.lean:1456	orders:TWO.on-a-forced-seat	-	killed	REFUSED InvalidArgument	killed	the short seat's size is not looked at
-p2_long_part	Companions/PoolOrders.lean:1456	orders:TWO.small, orders:TWO.small-is-gone, orders:TWO.small-takes-his-money	-	killed	REFUSED InvalidArgument	killed	the long seat's size is not looked at
-p2_record	Companions/PoolOrders.lean:1442	orders:TWO.no-record	1055	killed	LANDED (want 1055)	killed	contracts that were not opened here are closed
-p2_side	Companions/PoolOrders.lean:1441	orders:TWO.wrong-way-round, orders:TWO.two-longs	1055	killed	refused InvalidArgument (want 1055)	killed	the first seat may be the short one: the trade runs the wrong way round
-p2_status	Companions/PoolOrders.lean:1451	orders:TWO.wind-down-with-a-price	1055	killed	LANDED (want 1055)	killed	goes on to Core in a wind-down
-p2_book	Companions/PoolOrders.lean:1452	orders:TWO.pyth	1055	killed	LANDED (want 1055)	killed	seats on a public feed are closed against each other
-p2_market_limit	Companions/PoolOrders.lean:1425	orders:TWO.records-too-high	1055	killed	LANDED (want 1055)	killed	a record that a broke seat left behind makes a side look larger than the market
-p2_pools_part	Companions/PoolOrders.lean:1424	orders:TWO.open-dex.pools-own-part	1055	killed	LANDED (want 1055)	killed	the pool's own contracts count as a seat's
-p2_px_gap	Companions/PoolOrders.lean:1462	orders:TWO.price.pushed-up.says	-	killed	172	killed	a push of the source takes the short seat's money
-p2_px_gap_down	Companions/PoolOrders.lean:1463	orders:TWO.price.pushed-down.says	-	killed	172	killed	a push of the source takes the long seat's money
-p2_px_mark	Companions/PoolOrders.lean:1462	orders:TWO.price.near-above.says	-	killed	172	killed	the long seat is closed at a mark that is behind
-p2_wish	Companions/PoolOrders.lean:1475	orders:TWO.small-is-gone	-	killed	-	killed	a wish without a position holds the seat
-p2_records	Companions/PoolOrders.lean:1474	orders:TWO.small-is-gone	-	killed	-	killed	the records keep what was closed: the limit never comes down
-p2_count	Companions/PoolOrders.lean:1480	orders:TWO.three-seats	InvalidInstructionData	killed	LANDED (want InvalidInstructionData)	killed	a third seat is passed and nothing happens to it
-pg2_gap	Companions/PoolOrders.lean:1016	orders:GAP.long-pushed-down.price, orders:GAP.short-pushed-up.price	-	killed	171	killed	whoever pushes the price for some seconds takes a winner's gain and margin
-pg2_own	Companions/PoolOrders.lean:1014	orders:GAP.own.at-the-source	-	killed	400.00	killed	an owner who sees a crash gets out at a tenth under the old mark
-pc_owed	Companions/PoolOrders.lean:1134	orders:CALM.never-settled-again.op21, orders:CALM.owed.op21	1055	killed	LANDED (want 1055)	killed	not settling a calm pool closes its winners
-pc_owed_two	Companions/PoolOrders.lean:1429	orders:CALM.two.owed	1055	killed	LANDED (want 1055)	killed	the same for seats against each other
-pc_wind_down	Companions/PoolOrders.lean:1132	orders:TWO.wind-down.op21	1055	killed	LANDED (want 1055)	killed	a winner is held for 150 slots in a market that has no price any more
-pc_broke_first	Companions/PoolOrders.lean:1352	orders:UNDER.pyth.broke-and-bounced.closed	-	killed	""	killed	a bounce of the source keeps a broke seat in the list's way
-pc_key_rest	Companions/PoolOrders.lean:320	orders:DEAD.its-old-order-does-not	1045	killed	LANDED (want 1045)	killed	a key that comes back brings its old resting orders back
-pc_under_rest	Companions/PoolOrders.lean:1270	orders:DEAD.closed, orders:DEAD.a-resting-opening-after-op22	1045	killed	-	killed	a resting order from before opens a new position after the close
-pc_out_lever	Companions/PoolOrders.lean:392	orders:LEVER.user.far-too-much	1025	killed	LANDED (want 1025)	killed	a seat opens at the pool's leverage and takes the money out down to Core's: 2x becomes 5x, 3x becomes 20x
-pc_out_report	Companions/PoolOrders.lean:356	orders:LEVER.pyth.report	1025	killed	LANDED (want 1025)	killed	the risk report's lower leverage binds openings only
+po_cw_record	Companions/PoolOrders.lean:1243	orders:FORCE.rec.none	1055	killed	LANDED (want 1055)	killed	a seat is held by a close that can take nothing
+po_cw_not_forced	Companions/PoolOrders.lean:1212	orders:FORCE.it-says-so, orders:FORCE.no-drop-after-a-minute-of-clock, orders:FORCE.no-drop-in-its-last-slot	1052	killed	-	killed	the winner drops the pool's close and keeps the position
+po_fc_drop_clock	Companions/PoolOrders.lean:1128	orders:FORCE.no-drop-after-a-minute-of-clock	1052	killed	LANDED (want 1052)	killed	a forced close is dropped after 20 s, while it can be filled
+po_fc_drop_last_slot	Companions/PoolOrders.lean:1129	orders:FORCE.no-drop-in-its-last-slot	1052	killed	LANDED (want 1052)	killed	one slot too early
+po_fc_whole	Companions/PoolOrders.lean:1017	orders:FORCE.part.as-far-as-the-pool, orders:FORCE.rec.covered-part	-	killed	pool 20.00 -> 60.00	killed	a forced close turns the pool's position round, or meets a gate for openings and never lands
+po_fc_pool_side	Companions/PoolOrders.lean:1020	orders:FORCE.part.as-far-as-the-pool	-	killed	pool 20.00 -> 60.00	killed	more than the pool holds
+po_fc_record	Companions/PoolOrders.lean:1020	orders:FORCE.rec.covered-part	-	killed	0.00	killed	more than was opened here
+po_cw_ask_149	Companions/PoolOrders.lean:1198	orders:LATE.still-live-in-its-last-slot	1042	killed	LANDED (want 1042)	killed	a wish is replaced in the last slot it can be filled
+po_cw_cfg	Companions/PoolOrders.lean:1228	orders:FORGE.cw.cfg-of-another-program	IllegalOwner	killed	refused 1041 (want IllegalOwner)	killed	an account of another program is read as the pool (the seat check still binds the key)
+po_cw_orders	Companions/PoolOrders.lean:1230	orders:FORGE.cw.old-pool	1053	killed	refused 1041 (want 1053)	killed	an older pool is taken for one of priced orders
+po_cw_market	Companions/PoolOrders.lean:1231	orders:FORGE.cw.other-market	1021	killed	refused 1055 (want 1021)	killed	the loss is computed on another market's mark
+po_cw_lp	Companions/PoolOrders.lean:1232	orders:FORGE.cw.other-pool-portfolio	1021	killed	refused 1055 (want 1021)	killed	another portfolio decides what the pool lost and holds
+po_cw_seat	Companions/PoolOrders.lean:1233	orders:FORGE.cw.seat-of-another-pool	1041	killed	refused 1055 (want 1041)	killed	a seat of another pool is written
+po_cw_seat_pfl	Companions/PoolOrders.lean:497	orders:PUMP.anothers-portfolio	1041	killed	LANDED (want 1041)	killed	the loser's seat is closed by showing the winner's portfolio
+po_cw_pfl_owner	Companions/PoolOrders.lean:498	orders:FORGE.cw.portfolio-of-another-program	1020	killed	refused 1055 (want 1020)	killed	an account of another program is read as the portfolio
+po_cw_pfl_size	Companions/PoolOrders.lean:499	orders:FORGE.cw.portfolio-of-another-size	InvalidAccountData	killed	refused 1055 (want InvalidAccountData)	killed	an account of another size is read as the portfolio
+po_cw_rec	Companions/PoolOrders.lean:500	orders:FORGE.cw.record-of-another	1032	killed	refused 1055 (want 1032)	killed	another holder's record decides what is closed
+po_cw_count	Companions/PoolOrders.lean:1221	orders:FORGE.cw.five-accounts	InvalidInstructionData	killed	refused 109 (want InvalidInstructionData	killed	the accounts are read past the last one
+pu_healthy	Companions/PoolOrders.lean:1413	orders:UNDER.pyth.and-does-nothing, orders:UNDER.pyth.the-others-keep-theirs	-	killed	-	killed	anybody closes healthy positions for a fee
+pu_line	Companions/PoolOrders.lean:1297	orders:UNDER.pyth.exactly-enough-stays	-	killed	-	killed	a seat with exactly its margin is closed
+pu_line_low	Companions/PoolOrders.lean:1297	orders:UNDER.pyth.one-atom-less-goes	-	killed	-	killed	a seat that is short of its margin stays
+pu_im	Companions/PoolOrders.lean:1295	orders:UNDER.pyth.unbooked-gain-protects, orders:UNDER.pyth.exactly-enough-stays	-	killed	-	killed	a seat below its initial margin is closed
+pu_gain	Companions/PoolOrders.lean:1296	orders:UNDER.pyth.unbooked-gain-protects, orders:UNDER.user.unbooked-gain-protects	-	killed	-	killed	a gain that nobody booked does not count: closed too early
+pu_loss	Companions/PoolOrders.lean:1170	orders:UNDER.pyth.closed-whole, orders:UNDER.pyth.broke-in-the-same-one	-	killed	sum of records 13.00 -> 10.00	killed	a loss that nobody booked is not seen
+pu_broke	Companions/PoolOrders.lean:1412	orders:UNDER.pyth.closed, orders:UNDER.pyth.closed-whole, orders:UNDER.pyth.broke-in-the-same-one	107	killed	REFUSED 107	killed	one broke seat refuses the whole list
+pu_broke_record	Companions/PoolOrders.lean:1363	orders:UNDER.pyth.broke-by-op-12, orders:UNDER.user.broke-by-op-12	-	killed	"172	killed	the record of a closed position stays in the sums: the pool counts a holder who is gone
+pu_broke_look	Companions/PoolOrders.lean:1361	orders:UNDER.user.broke-looks-at-the-book	-	killed	-	killed	Core cuts the pool's position before the book has counted its loss
+pu_fee	Companions/PoolOrders.lean:1302	orders:UNDER.pyth.says-which, orders:UNDER.user.says-which	-	killed	"172	killed	no liquidation fee for the pool
+pu_source	Companions/PoolOrders.lean:1303	orders:UNDER.pyth.jump-is-his-loss, orders:UNDER.pyth.at-the-source, orders:UNDER.user.jump-is-his-loss	-	killed	left 7.98 of 9.00	killed	a jump that the mark does not show yet is paid by the pool
+pu_most_buy	Companions/PoolOrders.lean:1063	orders:UNDER.pyth.short-jump, orders:UNDER.pyth.short-jump-is-his-loss	-	killed	REFUSED 108	killed	a short in a jump is asked for more than it has: Core refuses the list
+pu_most_sell	Companions/PoolOrders.lean:1064	orders:UNDER.pyth.jump, orders:UNDER.pyth.jump-is-his-loss, orders:UNDER.pyth.jump-to-the-pool	-	killed	REFUSED 108	killed	a long in a jump is asked for more than it has: Core refuses the list
+pu_holds	Companions/PoolOrders.lean:1414	orders:UNDER.pyth.only-what-the-pool-holds	-	killed	2 closed	killed	a pool on a public feed takes over contracts when it closes a seat
+pu_side	Companions/PoolOrders.lean:995	orders:UNDER.pyth.the-pool-never-takes-more	-	killed	-	killed	a seat on the pool's own side is closed as if the pool held the other one
+pu_take_public	Companions/PoolOrders.lean:1417	orders:UNDER.pyth.the-pool-never-takes-more	-	killed	-	killed	the same on a public feed, where nobody can move the price and no book stops the loss
+pu_take_poor	Companions/PoolOrders.lean:1418	orders:UNDER.user.a-poor-pool	-	killed	REFUSED 107	killed	a pool that cannot carry the contracts refuses the whole list
+pu_take_band	Companions/PoolOrders.lean:1420	orders:UNDER.user.the-pool-takes-it-in-a-jump	103	killed	REFUSED 130	killed	a price outside of Core's band refuses the whole list
+pu_line_core	Companions/PoolOrders.lean:1281	orders:UNDER.user.closed-before-cores-line	-	killed	25.50	killed	a position goes to an ordinary wallet, where nothing stops its gains against the pool
+pu_line_public	Companions/PoolOrders.lean:1280	orders:UNDER.pyth.exactly-enough-stays	-	killed	-	killed	seats on public feeds are closed before their maintenance margin
+pu_ahead	Companions/PoolOrders.lean:1296	orders:UNDER.pyth.a-price-that-is-over-costs-nobody-the-position, orders:UNDER.user.a-price-that-is-over-costs-nobody-the-position	-	killed	-	killed	a mark that is behind a jump closes a seat whose price is over
+pu_ahead_short	Companions/PoolOrders.lean:1271	orders:UNDER.pyth.short-is-left-too, orders:UNDER.user.short-is-left-too	-	killed	-	killed	the same for shorts
+pu_uncovered	Companions/PoolOrders.lean:1391	orders:UNDER.pyth.uncovered-is-left-out	-	killed	-	killed	a position that did not come from the pool ends at the pool
+pu_number	Companions/PoolOrders.lean:1338	orders:UNDER.pyth.next-number, orders:UNDER.user.next-number	1045	killed	-	killed	an order from before fills after the seat was closed
+pu_wish	Companions/PoolOrders.lean:1337	orders:UNDER.pyth.the-wish-ends, orders:UNDER.user.the-wish-ends	-	killed	-	killed	a wish without a position holds the seat
+pu_ended	Companions/PoolOrders.lean:1406	orders:UNDER.pyth.the-market-ends, orders:UNDER.user.the-market-ends	-	killed	-	killed	goes on in a market that the seat before has ended
+pu_no_position	Companions/PoolOrders.lean:1409	orders:UNDER.pyth.dust, orders:UNDER.user.dust	1023	killed	REFUSED 1023	killed	a position worth no contract refuses the whole list
+pu_old_mark	Companions/PoolOrders.lean:1584	orders:UNDER.pyth.old-mark-judges-nobody, orders:UNDER.user.old-mark-judges-nobody	106	killed	LANDED (want 106)	killed	judges seats by an old mark
+pu_push_age	Companions/PoolOrders.lean:938	orders:UNDER.user.old-source	1052	killed	LANDED (want 1052)	killed	an old pusher price counts
+pu_pyth_age	Companions/PoolOrders.lean:1558	orders:UNDER.pyth.old-source	300	killed	refused 1052 (want 300)	killed	nothing: the next line refuses the pair (0, 0) that is read then, with another code (1052)
+pu_relay	Companions/PoolOrders.lean:1580	orders:UNDER.pyth.other-relay, orders:UNDER.user.other-relay	1033	killed	refused 302 (want 1033)	killed	the sender brings his own relay account and with it his own price
+pu_odd	Companions/PoolOrders.lean:1571	orders:UNDER.pyth.odd-list	-	killed	LANDED (want InvalidInstructionData)	killed	a list that ends in the middle of a seat
+pu_seat	Companions/PoolOrders.lean:1428	orders:UNDER.pyth.seat-of-another-pool, orders:UNDER.pyth.anothers-portfolio, orders:UNDER.pyth.other-record	1041	killed	LANDED (want 1041)	killed	the sender pairs a seat with another portfolio or record
+pu_eight	Companions/PoolOrders.lean:1441	orders:UNDER.pyth.all-8, orders:UNDER.user.all-8	-	killed	-	killed	the last seat of a full list is forgotten
+p2_limit	Companions/PoolOrders.lean:1516	orders:TWO.calm-at-the-double	1055	killed	LANDED (want 1055)	killed	anybody closes any two seats against each other at any time
+p2_share	Companions/PoolOrders.lean:1490	orders:TWO.client-and-chain-230, orders:TWO.230.exactly-what-is-over, orders:TWO.230.side-is-half-the-pool	1055	killed	client 0	killed	sides are cut from a third of the pool's money on
+p2_short_part	Companions/PoolOrders.lean:1516	orders:TWO.on-a-forced-seat	-	killed	REFUSED InvalidArgument	killed	the short seat's size is not looked at
+p2_long_part	Companions/PoolOrders.lean:1516	orders:TWO.small, orders:TWO.small-is-gone, orders:TWO.small-takes-his-money	-	killed	REFUSED InvalidArgument	killed	the long seat's size is not looked at
+p2_record	Companions/PoolOrders.lean:1502	orders:TWO.no-record	1055	killed	LANDED (want 1055)	killed	contracts that were not opened here are closed
+p2_side	Companions/PoolOrders.lean:1501	orders:TWO.wrong-way-round, orders:TWO.two-longs	1055	killed	refused InvalidArgument (want 1055)	killed	the first seat may be the short one: the trade runs the wrong way round
+p2_status	Companions/PoolOrders.lean:1511	orders:TWO.wind-down-with-a-price	1055	killed	LANDED (want 1055)	killed	goes on to Core in a wind-down
+p2_book	Companions/PoolOrders.lean:1512	orders:TWO.pyth	1055	killed	LANDED (want 1055)	killed	seats on a public feed are closed against each other
+p2_market_limit	Companions/PoolOrders.lean:1485	orders:TWO.records-too-high	1055	killed	LANDED (want 1055)	killed	a record that a broke seat left behind makes a side look larger than the market
+p2_pools_part	Companions/PoolOrders.lean:1484	orders:TWO.open-dex.pools-own-part	1055	killed	LANDED (want 1055)	killed	the pool's own contracts count as a seat's
+p2_px_gap	Companions/PoolOrders.lean:1522	orders:TWO.price.pushed-up.says	-	killed	172	killed	a push of the source takes the short seat's money
+p2_px_gap_down	Companions/PoolOrders.lean:1523	orders:TWO.price.pushed-down.says	-	killed	172	killed	a push of the source takes the long seat's money
+p2_px_mark	Companions/PoolOrders.lean:1522	orders:TWO.price.near-above.says	-	killed	172	killed	the long seat is closed at a mark that is behind
+p2_wish	Companions/PoolOrders.lean:1535	orders:TWO.small-is-gone	-	killed	-	killed	a wish without a position holds the seat
+p2_records	Companions/PoolOrders.lean:1534	orders:TWO.small-is-gone	-	killed	-	killed	the records keep what was closed: the limit never comes down
+p2_count	Companions/PoolOrders.lean:1540	orders:TWO.three-seats	InvalidInstructionData	killed	LANDED (want InvalidInstructionData)	killed	a third seat is passed and nothing happens to it
+pg2_gap	Companions/PoolOrders.lean:1071	orders:GAP.long-pushed-down.price, orders:GAP.short-pushed-up.price	-	killed	171	killed	whoever pushes the price for some seconds takes a winner's gain and margin
+pg2_own	Companions/PoolOrders.lean:1069	orders:GAP.own.at-the-source	-	killed	400.00	killed	an owner who sees a crash gets out at a tenth under the old mark
+pc_owed	Companions/PoolOrders.lean:1189	orders:CALM.never-settled-again.op21, orders:CALM.owed.op21	1055	killed	LANDED (want 1055)	killed	not settling a calm pool closes its winners
+pc_owed_two	Companions/PoolOrders.lean:1489	orders:CALM.two.owed	1055	killed	LANDED (want 1055)	killed	the same for seats against each other
+pc_wind_down	Companions/PoolOrders.lean:1187	orders:TWO.wind-down.op21	1055	killed	LANDED (want 1055)	killed	a winner is held for 150 slots in a market that has no price any more
+pc_broke_first	Companions/PoolOrders.lean:1412	orders:UNDER.pyth.broke-and-bounced.closed	-	killed	""	killed	a bounce of the source keeps a broke seat in the list's way
+pc_key_rest	Companions/PoolOrders.lean:322	orders:DEAD.its-old-order-does-not	1045	killed	LANDED (want 1045)	killed	a key that comes back brings its old resting orders back
+pc_under_rest	Companions/PoolOrders.lean:1339	orders:DEAD.closed, orders:DEAD.a-resting-opening-after-op22	1045	killed	-	killed	a resting order from before opens a new position after the close
+pc_out_lever	Companions/PoolOrders.lean:394	orders:LEVER.user.far-too-much	1025	killed	LANDED (want 1025)	killed	a seat opens at the pool's leverage and takes the money out down to Core's: 2x becomes 5x, 3x becomes 20x
+pc_out_report	Companions/PoolOrders.lean:358	orders:LEVER.pyth.report	1025	killed	LANDED (want 1025)	killed	the risk report's lower leverage binds openings only
 pc_ticket	Companions/RiskController.lean:2123	orders:LEVER.no-ticket	1040	killed	LANDED (want 1040)	killed	anybody overwrites the ceiling that a pool of priced orders shows
-pc_fee	Companions/PoolOrders.lean:1307	orders:EDGE.never-refused	-	killed	26 closed	killed	a pool without Core's fee refuses the whole list
+pc_fee	Companions/PoolOrders.lean:1031	orders:EDGE.never-refused	-	killed	26 closed	killed	a pool without Core's fee refuses the whole list
+pk_forgets	Companions/PoolOrders.lean:1204	orders:KEPT.long.is-the-pools-and-keeps-size-and-slot, orders:KEPT.story.owner-first.9.gets-out, orders:KEPT.story.owner-first.27.gets-out	-	killed	-	killed	N1: a stranger hands the pool a unit at a time and keeps a winner in
+pk_forgets_late	Companions/PoolOrders.lean:1211	orders:KEPT.one-later, orders:KEPT.one-later.his-part, orders:KEPT.again.keeps-it	-	killed	151 slots	killed	a wish that nobody filled in its time is lost when the pool closes the seat
+pk_worst	Companions/PoolOrders.lean:1203	orders:KEPT.worst.is-gone, orders:KEPT.worst.the-pools-part-only	-	killed	-	killed	a wish at a worst price is filled at any price
+pk_old_wish	Companions/PoolOrders.lean:1200	orders:KEPT.dropped.is-over, orders:KEPT.dropped.the-pools-part-only	-	killed	-	killed	a wish that was dropped long ago closes the whole seat
+pk_waits_anew	Companions/PoolOrders.lean:1209	orders:KEPT.long.is-the-pools-and-keeps-size-and-slot, orders:KEPT.last-slot, orders:KEPT.last-slot.filled	-	killed	-	killed	a stranger makes the owner of a wish wait a second time
+pk_slot_kept_on	Companions/PoolOrders.lean:1209	orders:KEPT.one-later, orders:KEPT.one-later.filled, orders:KEPT.one-later.his-part	-	killed	151 slots	killed	a wish that is over is closed by the pool in a time that has passed: it is never filled
+pk_slot_one_less	Companions/PoolOrders.lean:1209	orders:KEPT.last-slot, orders:KEPT.last-slot.filled, orders:KEPT.last-slot.his-part	-	killed	150 slots	killed	one slot too few
+pk_slot_any_wish	Companions/PoolOrders.lean:1209	orders:FORCE.own-wish-flat, orders:KEPT.worst.is-gone	-	killed	-	killed	a seat without a wish is closed with the slot, size and worst price of an old one
+pk_widen_no	Companions/PoolOrders.lean:887	orders:KEPT.long.asks-for-all, orders:KEPT.long.asks-for-all.says, orders:KEPT.story.stranger-first.0.gets-out	-	killed	REFUSED 1042	killed	whoever marks first keeps the owner in
+pk_widen_part	Companions/PoolOrders.lean:866	orders:FORCE.no-wish-for-a-part	1042	killed	LANDED (want 1042)	killed	a winner puts the pool's close off for a unit
+pk_widen_worst	Companions/PoolOrders.lean:867	orders:FORCE.nor-at-a-worst-price	1042	killed	LANDED (want 1042)	killed	a worst price that is not kept
+pk_widen_twice	Companions/PoolOrders.lean:868	orders:KEPT.long.not-twice	1042	killed	LANDED (want 1042)	killed	a winner puts the pool's close off for ever
+pk_widen_free	Companions/PoolOrders.lean:890	orders:KEPT.long.asks-for-all.says, orders:KEPT.long.not-marked-instead	1042	killed	-	killed	a winner turns the pool's close into a wish of their own and drops it
+pk_widen_old_slot	Companions/PoolOrders.lean:889	orders:KEPT.long.asks-for-all.says, orders:KEPT.long.not-at-a-price-from-before	1052	killed	-	killed	a winner asks for all of it when the price that fills it is known
+pk_band	Companions/PoolOrders.lean:1056	orders:KEPT.long.far.the-pools-part-only	-	killed	0.00	killed	the pool takes over contracts at a tenth from the mark while the source is much further
+pk_carries	Companions/PoolOrders.lean:1058	orders:KEPT.long.carries.-60.not-refused, orders:KEPT.long.carries.-60.the-pools-part, orders:KEPT.long.carries.-8.not-refused	108	killed	107	killed	a winner asks for more than the pool can carry: Core refuses, the pool's own close never lands
+pk_after_ours	Companions/PoolOrders.lean:1036	orders:KEPT.long.gives-back.all-of-it	-	killed	15.00 left	killed	what the pool gives back is counted as if it took it on top
+pk_after_same_side	Companions/PoolOrders.lean:1037	orders:KEPT.long.turned.not-both.settled, orders:KEPT.long.turned.not-both	108	killed	REFUSED 107	killed	the pool's position on the owner's side is left out: Core refuses
+pk_part_less	Companions/PoolOrders.lean:1055	orders:FORCE.flat, orders:FORCE.last.flat, orders:FORCE.own-wish-flat	-	killed	-	killed	a winner asks for a unit and the pool's close takes only that
+pk_own_all	Companions/PoolOrders.lean:1054	orders:KEPT.long.all-of-it	-	killed	40.00 left	killed	what is asked for is not held against what is there: no pool carries it
+pk_own_wish_too	Companions/PoolOrders.lean:1049	-	-	equivalent	-	a: for an own wish `askNow` gives `askQty` itself, and `own` is at most that, so `own <= part` returns the same	an own wish goes through the rule for forced ones
 cd_pool_not_signing	Companions/RiskController.lean:1106	orders:DEX.a-pool-opens	-	killed	refused with MissingRequiredSignature	killed	no pool opens in the closed dex
 cd_pool_second_signer	Companions/RiskController.lean:1119	orders:DEX.a-pool-opens	-	killed	refused with ProgramFailedToComplete	killed	no pool opens in the closed dex
 cd_pool_one_signer	Companions/RiskController.lean:1121	orders:DEX.a-pool-opens	-	killed	refused with PrivilegeEscalation	killed	no pool opens in the closed dex
 cd_pool_first_signer	Companions/RiskController.lean:1117	orders:DEX.a-pool-opens	-	killed	refused with ProgramFailedToComplete	killed	no pool opens in the closed dex
-cd_seat_not_signing	Companions/PoolOrders.lean:242	orders:DEX.a-seat-opens	-	killed	refused with MissingRequiredSignature	killed	nobody gets a seat
-cd_seat_second_signer	Companions/PoolOrders.lean:255	orders:DEX.a-seat-opens	-	killed	refused with ProgramFailedToComplete	killed	nobody gets a seat
-cd_seat_one_signer	Companions/PoolOrders.lean:257	orders:DEX.a-seat-opens	-	killed	refused with PrivilegeEscalation	killed	nobody gets a seat
+cd_seat_not_signing	Companions/PoolOrders.lean:244	orders:DEX.a-seat-opens	-	killed	refused with MissingRequiredSignature	killed	nobody gets a seat
+cd_seat_second_signer	Companions/PoolOrders.lean:257	orders:DEX.a-seat-opens	-	killed	refused with ProgramFailedToComplete	killed	nobody gets a seat
+cd_seat_one_signer	Companions/PoolOrders.lean:259	orders:DEX.a-seat-opens	-	killed	refused with PrivilegeEscalation	killed	nobody gets a seat
 cd_open_pool	Companions/RiskController.lean:1472	closed-dex:POOL.user-market-in-an-open-dex	1021	killed	LANDED	killed	a pool of a user's market stands where ordinary wallets trade: two of them take nearly all of it
-cd_make_open	Companions/RiskController.lean:2424	closed-dex:MAKE.closed-and-freeze	-	killed	254	killed	op 26 makes an open dex at the address of the closed one
+cd_make_open	Companions/RiskController.lean:2424	closed-dex:MAKE.closed-and-freeze	-	killed	255	killed	op 26 makes an open dex at the address of the closed one
 cd_make_no_freeze	Companions/RiskController.lean:2424	closed-dex:MAKE.closed-and-freeze	-	killed	254	killed	no closed dex for USDC
 cd_make_any_core	Companions/RiskController.lean:2458	closed-dex:MAKE.core-no-program	1040	killed	refused with 1022	killed	the dex goes to an address that is no program
 cd_make_core_is_us	Companions/RiskController.lean:2457	closed-dex:MAKE.core-is-this-program	1040	killed	LANDED	killed	the dex is given to this program itself
 cd_make_readonly	Companions/RiskController.lean:2456	closed-dex:MAKE.not-writable	InvalidAccountData	killed	refused with PrivilegeEscalation	killed	another refusal, later
 cd_make_any_system	Companions/RiskController.lean:2462	closed-dex:MAKE.false-system-program	-	killed	refused with 123	killed	a false System program gets the signature of the dex
-po_floor	Companions/PoolOrders.lean:1224	orders:BOUNCE.buffer.closed-with-money-left, orders:BOUNCE.buffer.buffer-pays-nothing, orders:UNDER.user.bounced-true.closed-near-the-mark	-	killed	after 28	killed	who lifts the source for a moment before every call keeps a seat until it is broke, and the buffer pays
-po_floor_at_the_line	Companions/PoolOrders.lean:1225	orders:UNDER.user.a-price-that-is-over-costs-nobody-the-position, orders:UNDER.user.short-is-left-too	-	killed	-	killed	a seat with Core's margin is closed for a price that is over
-po_floor_everywhere	Companions/PoolOrders.lean:1224	orders:UNDER.pyth.a-price-that-is-over-costs-nobody-the-position, orders:UNDER.pyth.not-better-than-the-mark, orders:UNDER.pyth.short-is-left-too	-	killed	-	killed	on a public feed too the source no longer saves a seat
-po_floor_without_debts	Companions/PoolOrders.lean:1225	-	-	equivalent	-	a: a portfolio that owes something has nothing at `st 8` (`settledEq` and `settledDebt` are the two sides of one difference), so the floor is not reached either way	a loss that is not booked yet does not count, the seat stays
-po_dead_kept	Companions/PoolOrders.lean:818	orders:DEAD-UNITS.pool.the-next-order-clears-the-pool	ArithmeticOverflow	killed	REFUSED ArithmeticOverflow	killed	after a seat went broke alone against the pool, nobody can open on that side until somebody finds Core's op 13
-po_dead_any	Companions/PoolOrders.lean:554	orders:BOUNCE.long, orders:BOUNCE.dust, orders:DEAD-UNITS.seat.left	-	killed	REFUSED 118	killed	an order asks Core to clear a living position and is refused
-po_dead_none	Companions/PoolOrders.lean:553	orders:BOUNCE.short, orders:BOUNCE.long, orders:BOUNCE.dust	-	killed	REFUSED 125	killed	the first order of a pool asks Core to clear nothing and is refused
+po_floor	Companions/PoolOrders.lean:1293	orders:BOUNCE.buffer.closed-with-money-left, orders:BOUNCE.buffer.buffer-pays-nothing, orders:UNDER.user.bounced-true.closed-near-the-mark	-	killed	after 28	killed	who lifts the source for a moment before every call keeps a seat until it is broke, and the buffer pays
+po_floor_at_the_line	Companions/PoolOrders.lean:1294	orders:UNDER.user.a-price-that-is-over-costs-nobody-the-position, orders:UNDER.user.short-is-left-too	-	killed	-	killed	a seat with Core's margin is closed for a price that is over
+po_floor_everywhere	Companions/PoolOrders.lean:1293	orders:UNDER.pyth.a-price-that-is-over-costs-nobody-the-position, orders:UNDER.pyth.not-better-than-the-mark, orders:UNDER.pyth.short-is-left-too	-	killed	-	killed	on a public feed too the source no longer saves a seat
+po_floor_without_debts	Companions/PoolOrders.lean:1294	-	-	equivalent	-	a: a portfolio that owes something has nothing at `st 8` (`settledEq` and `settledDebt` are the two sides of one difference), so the floor is not reached either way	a loss that is not booked yet does not count, the seat stays
+po_dead_kept	Companions/PoolOrders.lean:820	orders:DEAD-UNITS.pool.the-next-order-clears-the-pool	ArithmeticOverflow	killed	REFUSED ArithmeticOverflow	killed	after a seat went broke alone against the pool, nobody can open on that side until somebody finds Core's op 13
+po_dead_any	Companions/PoolOrders.lean:556	orders:BOUNCE.long, orders:BOUNCE.dust, orders:DEAD-UNITS.seat.left	-	killed	REFUSED 118	killed	an order asks Core to clear a living position and is refused
+po_dead_none	Companions/PoolOrders.lean:555	orders:BOUNCE.short, orders:BOUNCE.long, orders:BOUNCE.dust	-	killed	REFUSED 125	killed	the first order of a pool asks Core to clear nothing and is refused
 pg_cap_cancel	Companions/PushFeed.lean:1380	pushgov:L3.the-cut-cancels-the-waiting-change, pushgov:L3.so-nobody-applies-the-old-cap, pushgov:L3.the-cap-stays-down	1310	killed	-	killed	the guardian cuts the cap, and anybody applies an older change that puts it back
 pg_cap_cancel_all	Companions/PushFeed.lean:1380	pushgov:L4.a-waiting-close-of-the-feed-stays	-	killed	-	killed	cutting the cap also stops the closing of the feed
 pg_tighten_cancel	Companions/PushFeed.lean:1187	pushgov:G1.and-a-waiting-change-is-gone	-	killed	-	killed	an older, looser change undoes a tightening
