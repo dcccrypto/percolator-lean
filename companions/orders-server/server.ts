@@ -83,7 +83,7 @@ async function seatReady(m: Served, s: Signed, end: number) {
 }
 /** All that the state kept here has to say against an order. It may be the state of a block that is gone, so nobody is refused for it before it was read again. */
 async function stateReady(m: Served, s: Signed) {
-  const end = now() + 1500, look = async () => { await seatReady(m, s, end); const pos = posOf(s.portfolio, m.pool.market), g = m.guard, e = idle(s.o, pos) ?? (g?.loss.stopped && opens(s.o, pos) ? stopWords(g) : undefined) ?? big(s.o, m.px, pos, m.min); if (e) throw e; };
+  const end = now() + 1500, look = async () => { await seatReady(m, s, end); const pos = posOf(s.portfolio, m.pool.market), g = m.guard, e = idle(s.o, pos) ?? (g && shut(m) && opens(s.o, pos) ? stopWords(g) : undefined) ?? big(s.o, m.px, pos, m.min); if (e) throw e; };
   try { await look(); } catch (e: any) {
     if (!acc.has(s.o.seat.toBase58())) throw e; // nothing is kept of it: the node has just said so
     // a key that may trade, or anybody at all: strangers share a small part of the reads, so they cannot use up those of the others
@@ -124,12 +124,14 @@ if (cfg.stop) {
   setInterval(async () => { const ks = [...markets.values()].flatMap((m) => (m.guard ? [m.pool.lpPortfolio, m.pool.market] : [])); for (let i = 0; i < ks.length; i += 100) await fresh(ks.slice(i, i + 100)); }, 30_000);
 }
 const stopWords = (g: Guard) => new No("stop", `the pool has lost ${(g.loss.down * 100).toFixed(1)} % of its best value of the last ${Math.round(g.loss.rule.hours / 24)} days: no new positions until it has won it back or its owner says go on. Closing works`);
+/** no new positions: stopped, or so near to it that what is left takes not even the smallest order */
+const shut = (m: Served) => { const l = m.guard?.loss, r = l?.room; return !!l?.stopped || (r !== undefined && r < m.min); };
 /** what this server lets a side of the market be worth now */
 const capOf = (m: Served) => { const r = m.guard?.loss.room; return r !== undefined && r < m.cap ? r : m.cap; };
-const stopOf = (m: Served) => m.guard && { stopped: !!m.guard.loss.stopped, since: m.guard.loss.stopped?.at ?? null, lostPct: Math.round(m.guard.loss.down * 1000) / 10, line: m.guard.loss.rule.line * 100, owner: m.guard.owner.toBase58() };
+const stopOf = (m: Served) => m.guard && { stopped: shut(m), since: m.guard.loss.stopped?.at ?? null, lostPct: Math.round(m.guard.loss.down * 1000) / 10, line: m.guard.loss.rule.line * 100, owner: m.guard.owner.toBase58() };
 /** The owner's word, from an app or from another server. Whoever takes it tells the others. */
 function goOn(x: any): { t: string; pool: string; by: number; open: boolean; why?: string } {
-  const pool = String(x.pool), m = markets.get(pool), g = m?.guard, no = (why: string) => ({ t: "goon", pool, by: me, open: !!g && !g.loss.stopped, why }); if (!g) return no(m ? "this server has no such rule" : "this server does not serve the pool");
+  const pool = String(x.pool), m = markets.get(pool), g = m?.guard, no = (why: string) => ({ t: "goon", pool, by: me, open: !!g && !shut(m!), why }); if (!g) return no(m ? "this server has no such rule" : "this server does not serve the pool");
   const w: GoOn = { pool: m!.pool.cfg, shown: Number(x.shown), slot: BigInt(x.slot) }, sig = Buffer.from(String(x.sig), "base64"), said = g.loss.lastSaid, why = hearGoOn(g.loss, w, sig, g.owner, slot, now()); if (why) return no(why);
   if (g.loss.lastSaid !== said) { g.word = { t: "goon", pool, shown: w.shown, slot: `${w.slot}`, sig: sig.toString("base64") }; log("the owner says go on:", pool, `${w.shown / 10} %`); keep(g); tellAll(g.word); }
   return { t: "goon", pool, by: me, open: true };
@@ -316,6 +318,9 @@ wss.on("connection", (w: WebSocket, req: http.IncomingMessage) => {
 let last = 0, slotAt = now(); const heard = (s: number) => { if (!slots.hear(BigInt(s) - 1n, now())) return; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } }; conn.onSlotChange((s) => heard(s.slot));
 setInterval(() => { if (now() - slotAt > 120_000) { log("no slot for two minutes: starting again"); process.exit(1); } }, 10_000);
 const hash = async () => { try { blockhash = (await conn.getLatestBlockhash("processed")).blockhash; } catch {} setTimeout(hash, 400); };
+// real money: not without the rule that stops a pool which loses too much
+// (a node that does not say which chain it is: no start either)
+if (!cfg.stop && (await conn.getGenesisHash()) === "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") throw new Error("on mainnet the configuration needs `stop` (docs/pool-stop.md)");
 await hash(); heard(await conn.getSlot("processed")); while (!slot) await new Promise((r) => setTimeout(r, 20)); await readMarkets(); setInterval(() => readMarkets().catch((e) => log("markets:", e.message)), 5000); feed(); keys.forEach((_, i) => i !== me && dial(i));
 // the first signature check of a fresh process takes 50 times as long as the later ones
 { const k = Keypair.generate(); for (let i = 0; i < 20; i++) { const o: ord.Order = { seat: k.publicKey, seq: BigInt(i), qty: 1n, worst: 1n, buys: true, madeSlot: 1n, lastSlot: 2n }, ix = ord.signOrderIx(k, o); try { new Answers(0n).take({ key: k.publicKey, sig: ix.data.subarray(48, 112), o, portfolio: k.publicKey }, 0, 1n).catch(() => {}); } catch {} } }
