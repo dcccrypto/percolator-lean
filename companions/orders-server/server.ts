@@ -14,6 +14,10 @@ import { Connection, Keypair, PublicKey, type VersionedTransaction } from "@sola
 import * as ord from "../client/orders.js";
 import * as core from "../core2/index.js";
 import { ed25519 } from "@noble/curves/ed25519";
+import { Book, triggerReached } from "../resting/book.js";
+import { RestMarket } from "../resting/market.js";
+import { FileJournal } from "../resting/journal.js";
+import { LIMITS, PUBLIC_RULE, USER_RULE, type Info, type SeatView } from "../resting/types.js";
 import { accept, Answers, big, check, coSign, fillTx, greeting, idOf, jobId, No, OWN_DOING, Partners, same, sigOf, Slots, Spoilt, terms, type Fill, type Market, type Signed, type Words } from "./rules.js";
 
 const cfg = JSON.parse(fs.readFileSync(process.env.CFG!, "utf8")), pk = (s: string) => new PublicKey(s), me: number = cfg.idx;
@@ -28,7 +32,7 @@ const conn = new Connection(cfg.rpc, { wsEndpoint: cfg.wss, commitment: "process
 type Acc = { a: { owner: PublicKey; data: Buffer }; /** slot of the last change that we heard of */ at: number; sub: number; used: number; keep: boolean; wake: Set<() => void> }; const acc = new Map<string, Acc>(), loading = new Map<string, Promise<void>>(); const MOST_ACC = 20_000, MOST_LOADING = 300;
 /** `fits`: what the account must be; anybody can name one */
 function watch(k: PublicKey, fits: (a: { owner: PublicKey; data: Buffer }) => boolean, keep = false): Promise<void> {
-  const id = k.toBase58(), x = acc.get(id); if (x) { x.used = now(); return Promise.resolve(); } const going = loading.get(id); if (going) return going;
+  const id = k.toBase58(), x = acc.get(id); if (x) { x.used = now(); if (keep) x.keep = true; return Promise.resolve(); } const going = loading.get(id); if (going) return going;
   if (!keep) {
     if (loading.size >= MOST_LOADING) return Promise.reject(new No("busy", "too many new accounts at once"));
     if (acc.size >= MOST_ACC) { const old = [...acc].filter(([, y]) => !y.keep && now() - y.used > 10_000).sort((y, z) => y[1].used - z[1].used).slice(0, MOST_ACC / 10); if (!old.length) return Promise.reject(new No("busy", "too many accounts")); old.forEach(([i, y]) => forget(i, y)); }
@@ -66,16 +70,16 @@ async function seatReady(m: Served, s: Signed) {
 }
 
 // ---- markets and prices ----
-type Served = Market & { cap: bigint; min: bigint; answers: Answers; px: bigint; at: number }; const markets = new Map<string, Served>(); let rc!: PublicKey;
+type Served = Market & { cap: bigint; min: bigint; answers: Answers; px: bigint; at: number; /** resting orders */ rest: RestMarket }; const markets = new Map<string, Served>(); let rc!: PublicKey;
 async function serve(x: any) {
-  const id: string = x.pool.cfg, old = markets.get(id); if (old) { old.cap = BigInt(x.capUsd); old.min = BigInt(x.minUsd); return; }
+  const id: string = x.pool.cfg, old = markets.get(id); if (old) { old.cap = BigInt(x.capUsd); old.min = BigInt(x.minUsd); old.rest.book.cfg.limits.minUsd = old.min; return; }
   const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; rc = pool.program; await Promise.all([watch(pool.lpPortfolio, any, true), watch(pool.market, any, true)]);
   const relay = await conn.getAccountInfo(pk(x.relayCfg)); if (!relay) throw new Error(`${x.relayCfg}: no relay account`); const source = new PublicKey(relay.data.subarray(72, 104));
-  markets.set(id, { pool, relayCfg: pk(x.relayCfg), relayRoot: pk(x.relayRoot), pusherSet: pk(x.pusherSet), source, cap: BigInt(x.capUsd), min: BigInt(x.minUsd), answers: new Answers(slot), px: 0n, at: 0 });
-  conn.onLogs(pool.cfg, (l) => landed(l.signature, l.err, l.logs), "processed"); log("serves", id);
+  markets.set(id, { pool, relayCfg: pk(x.relayCfg), relayRoot: pk(x.relayRoot), pusherSet: pk(x.pusherSet), source, cap: BigInt(x.capUsd), min: BigInt(x.minUsd), answers: new Answers(slot), px: 0n, at: 0, rest: undefined as any });
+  conn.onLogs(pool.cfg, (l) => landed(l.signature, l.err, l.logs), "processed"); log("serves", id); const sm = markets.get(id)!; sm.rest = restMarket(sm, x); await sm.rest.recover();
 }
 let readAt = 0; async function readMarkets() { const t = fs.statSync(cfg.markets).mtimeMs; if (t === readAt) return; readAt = t; for (const x of JSON.parse(fs.readFileSync(cfg.markets, "utf8"))) await serve(x).catch((e) => { readAt = 0; log("market:", e.message); }); }
-const priced = (line: string) => { const t = JSON.parse(line), m = markets.get(t.m); if (!m) return; const px = BigInt(t.px); if (px <= 0n || typeof t.at !== "number") return; m.px = px; m.at = t.at; if (t.capUsd !== undefined && t.capUsd !== null) m.cap = BigInt(t.capUsd); m.answers.tick({ at: t.at, px }, slot); };
+const priced = (line: string) => { const t = JSON.parse(line), m = markets.get(t.m); if (!m) return; const px = BigInt(t.px); if (px <= 0n || typeof t.at !== "number") return; m.px = px; m.at = t.at; if (t.capUsd !== undefined && t.capUsd !== null) m.cap = BigInt(t.capUsd); m.answers.tick({ at: t.at, px }, slot); m.rest?.tick({ at: t.at, px, mark: markOf(m) }); };
 /** prices: from a web socket, or (http://) one JSON line each from the feed service next to this server (keeper: lean-orders-feed.ts), which is told what is open */
 function feed() {
   if (!cfg.feed.startsWith("http")) { const w = new WebSocket(cfg.feed); w.on("message", (d) => { try { priced(String(d)); } catch (e: any) { log("feed:", e.message); } }); w.on("close", () => setTimeout(feed, 200)); w.on("error", () => {}); return; }
@@ -87,22 +91,24 @@ const wanted = (id: string) => { if (cfg.feed.startsWith("http")) fetch(`${cfg.f
 const toldHot = new Map<string, number>(), hot = (id: string) => { if (!cfg.feed.startsWith("http") || now() - (toldHot.get(id) ?? 0) < 60_000) return; toldHot.set(id, now()); fetch(`${cfg.feed}/hot?m=${id}`).catch(() => toldHot.delete(id)); };
 
 // ---- the other servers ----
-type Job = { m?: Served; s?: Signed; prices: Map<number, bigint>; /** what the others said with their prices */ words: Map<number, Words>; /** which of the others know this order: they have it, or can do nothing with it */ word: Set<number>; /** when it was passed on */ passed: number; /** the transaction that is on its way */ sent: string; /** all that were on their way */ sigs: Set<string>; steps: Record<string, number>; tell: Set<(x: any) => void>; go?: () => void; over: boolean; /** how often it was tried once more */ again: number; /** which refreshes the last try had */ flags?: string; /** what the others said before the order was here */ early: { from: number; f: () => void }[]; /** how often each of the others has asked or told something that costs a signature check */ heard: Map<number, number> };
+type Job = { m?: Served; s?: Signed; prices: Map<number, bigint>; /** what the others said with their prices */ words: Map<number, Words>; /** which of the others know this order: they have it, or can do nothing with it */ word: Set<number>; /** when it was passed on */ passed: number; /** the transaction that is on its way */ sent: string; /** all that were on their way */ sigs: Set<string>; steps: Record<string, number>; tell: Set<(x: any) => void>; go?: () => void; over: boolean; /** how often it was tried once more */ again: number; /** which refreshes the last try had */ flags?: string; /** a resting order's job (resting/book.ts) */ rest?: boolean; timer?: ReturnType<typeof setTimeout>; /** what the others said before the order was here */ early: { from: number; f: () => void }[]; /** how often each of the others has asked or told something that costs a signature check */ heard: Map<number, number> };
 /** keyed by `jobId`: an order that failed and the next one with the same number have nothing to do with each other */
 const jobs = new Map<string, Job>(), bySig = new Map<string, string>(), fromPeer = keys.map(() => 0);
 /** `from`: another server speaks of an order that is not here (yet); each has its own share, so none can fill the table for all */
 function jobOf(id: string, from?: number) {
   let j = jobs.get(id); if (j) return j; if (typeof id !== "string" || id.length > 120) throw new Error("no order's name");
   if (from === undefined ? jobs.size > 40_000 : fromPeer[from] >= 10_000) throw new No("busy", "too many orders"); if (from !== undefined) fromPeer[from]++;
-  jobs.set(id, (j = { prices: new Map(), words: new Map(), word: new Set(), passed: 0, sent: "", sigs: new Set(), steps: {}, tell: new Set(), over: false, again: 0, early: [], heard: new Map() })); setTimeout(() => { j!.sigs.forEach((x) => bySig.delete(x)); jobs.delete(id); if (from !== undefined) fromPeer[from]--; }, 30_000); return j;
+  jobs.set(id, (j = { prices: new Map(), words: new Map(), word: new Set(), passed: 0, sent: "", sigs: new Set(), steps: {}, tell: new Set(), over: false, again: 0, early: [], heard: new Map() })); j.timer = setTimeout(() => { j!.sigs.forEach((x) => bySig.delete(x)); jobs.delete(id); if (from !== undefined) fromPeer[from]--; }, 30_000); (j as any).from = from; return j;
 }
+/** a resting order's job lives as long as tries are made at it */
+const touch = (id: string) => { const j = jobs.get(id); if (!j) return; clearTimeout(j.timer); const from: number | undefined = (j as any).from; j.timer = setTimeout(() => { j.sigs.forEach((x) => bySig.delete(x)); jobs.delete(id); if (from !== undefined) fromPeer[from]--; }, 30_000); };
 const say = (id: string, x: any) => jobs.get(id)?.tell.forEach((f) => f({ ...x, id: pubOf(id), job: id })), pubOf = (id: string) => id.slice(0, id.lastIndexOf("/")), held = (id: string) => { const j = jobs.get(id), e = j?.m?.answers.get(pubOf(id)); return e && j!.s && Buffer.compare(e.s.sig, j!.s.sig) === 0 ? e : undefined; }, spoilt = new Spoilt(), /** fills of a seat that the program refused, closing ones too: the servers paid for them */ costly = new Spoilt(20, 3_600_000), partners = new Partners();
 const peers: (WebSocket | undefined)[] = [], asks = new Map<string, (from: number, s: Uint8Array | null) => void>();
 /** The two servers know each other by their price keys: the one that is called sends a fresh number, the other one signs it. Nothing that comes back this way
  *  is believed: another server speaks over its own call. */
 function dial(i: number) {
-  const w = new WebSocket(cfg.peers[i], { headers: { "x-peer": `${me}` } }); w.on("close", () => { if (peers[i] === w) peers[i] = undefined; setTimeout(() => dial(i), 200); }); w.on("error", () => {});
-  w.on("message", (d) => { try { const x = JSON.parse(String(d)); if (x.t !== "who" || !/^[0-9a-f]{32}$/.test(x.n)) return; w.send(JSON.stringify({ t: "iam", sig: Buffer.from(ed25519.sign(greeting(me, i, x.n), key.secretKey.subarray(0, 32))).toString("base64") })); peers[i] = w; } catch (e: any) { log("peer:", e.message); } });
+  const w = new WebSocket(cfg.peers[i], { headers: { "x-peer": `${me}` } }); w.on("close", () => { if (peers[i] === w) { peers[i] = undefined; markets.forEach((m) => m.rest?.gone(i)); } setTimeout(() => dial(i), 200); }); w.on("error", () => {});
+  w.on("message", (d) => { try { const x = JSON.parse(String(d)); if (x.t !== "who" || !/^[0-9a-f]{32}$/.test(x.n)) return; w.send(JSON.stringify({ t: "iam", sig: Buffer.from(ed25519.sign(greeting(me, i, x.n), key.secretKey.subarray(0, 32))).toString("base64") })); peers[i] = w; markets.forEach((m) => m.rest?.open(i)); } catch (e: any) { log("peer:", e.message); } });
 }
 const tell = (i: number, x: any) => later(D.peer, () => { const w = peers[i]; if (w?.readyState === WebSocket.OPEN) w.send(JSON.stringify(x)); }), tellAll = (x: any) => keys.forEach((_, i) => i !== me && tell(i, x));
 const wire = (f: Fill) => ({ ...f, pa: `${f.pa}`, pb: `${f.pb}`, cap: `${f.cap}`, seen: `${f.seen}` }), unwire = (f: any): Fill => ({ ...f, pa: BigInt(f.pa), pb: BigInt(f.pb), cap: BigInt(f.cap), seen: BigInt(f.seen) });
@@ -142,14 +148,17 @@ function launch(id: string, tx: VersionedTransaction, f: Fill) {
   keys.forEach((_, i) => i !== f.a && i !== f.b && tell(i, { t: "sent", id, sigs: [name, bs58.encode(sigOf(tx, keys[f.b]))], f: wire(f) })); onWay(id, name, { by: me, steps: j.steps }); // no price before the fill is on its way
 }
 function hear(from: number, x: any) {
-  if (x.t === "price") { const j = jobOf(x.id, from), px = BigInt(x.px), w = { seen: BigInt(x.seen), cap: BigInt(x.cap) }; j.word.add(from); if (px <= 0n) return; if (!j.prices.has(from)) { j.prices.set(from, px); j.words.set(from, w); } j.go?.(); }
+  if (x.t === "price") { const j = jobOf(x.id, from), px = BigInt(x.px), w = { seen: BigInt(x.seen), cap: BigInt(x.cap) }; j.word.add(from); if (px <= 0n) return;
+    // a resting order is tried again and again: a newer price of the same server replaces its older one, and a price from another moment than ours is none (x.r)
+    if (x.r === 1 && !near(w.seen)) return; if (!j.prices.has(from) || (x.r === 1 && w.seen > (j.words.get(from)?.seen ?? 0n))) { j.prices.set(from, px); j.words.set(from, w); } j.go?.(); }
+  else if (typeof x.t === "string" && x.t.startsWith("r")) markets.get(String(x.pool))?.rest?.hear({ ...x, from });
   else if (x.t === "order") { if (mayPass[from]()) passed(from, x); }
   else if (x.t === "word") jobOf(x.id, from).word.add(from);
   else if (x.t === "sent") { const j = jobOf(x.id, from), f = unwire(x.f), go = () => { if (!often(j, from)) theirs(x.id, f, x.sigs.slice(0, 2).map(String)); }; if (j.s) go(); else if (j.early.filter((y) => y.from === from).length < 2) j.early.push({ from, f: go }); }
   else if (x.t === "sig") asks.get(x.ask)?.(from, x.sig ? Buffer.from(x.sig, "base64") : null);
   else if (x.t === "sign") {
     const f = unwire(x.f), j = jobs.get(x.id), m = j?.m; let tx: VersionedTransaction | null = null;
-    try { if (!m || !held(x.id) || f.a !== from || often(j!, from)) throw new Error("sign: no such order here"); tx = coSign({ idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(j!.s!.portfolio, m.pool.market) }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); } catch (e: any) { log("no signature:", e.message); }
+    try { if (!m || !held(x.id) || f.a !== from || often(j!, from)) throw new Error("sign: no such order here"); if (j!.s!.o.resting && !m.rest.book.mayCoSign(pubOf(x.id), viewOf(m, j!.s!.o.seat.toBase58()) ?? NOSEAT, (q) => viewOf(m, q))) throw new Error("sign: not armed here"); tx = coSign({ idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(j!.s!.portfolio, m.pool.market) }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); } catch (e: any) { log("no signature:", e.message); }
     tell(from, { t: "sig", ask: x.ask, sig: tx && Buffer.from(sigOf(tx, key.publicKey)).toString("base64") }); if (tx) launch(x.id, tx, f);
   }
 }
@@ -205,6 +214,7 @@ function landed(sig: string, err: any, logs: string[]) {
 }
 async function order(x: any, back: (x: any) => void) {
   const at = now(); let s: Signed, id = "", job = ""; const m = markets.get(String(x.pool)); try { s = read(x); id = idOf(s.o); job = jobId(s); } catch (e: any) { return back({ t: "no", id, code: "form", why: "not an order" }); }
+  if (m && s.o.resting) return m.rest.take(x, back, true); // a resting order waits in the book of this market: it comes back through `fire`
   try {
     if (!m) throw new No("pool", "this server does not serve the pool"); const seat = s.o.seat.toBase58(), wait = `${job}/${randomBytes(4).toString("hex")}`;
     { const j = jobs.get(job); if (j?.s && same(j.s, s)) { j.tell.add(back); if (j.sent) back({ t: "sent", id, job, sig: j.sent }); return; } }
@@ -222,6 +232,60 @@ async function order(x: any, back: (x: any) => void) {
 }
 /** orders whose seat is being looked at */
 const waiting = new Set<string>();
+
+// ---- resting orders (resting/book.ts; DESIGN.md): a limit, a stop loss, a take profit. They wait here; the book finds them due; the rest is an ordinary fill ----
+const NOSEAT: SeatView = { exists: false, slot: 0n, keys: [], wallet: PublicKey.default, restBase: 0n, restUsed: 0n, asked: false, position: 0n, sideOi: 0n };
+/** a price of another moment than this one (a slot or three of difference at most) is no price for a fill that is built now */
+const near = (sl: bigint) => { const d = slot - sl; return d <= 3n && d >= -3n; };
+/** the servers whose price for this try of a resting order is of this moment (each try has new prices; an older one stays in the job until the server says a new one) */
+const freshPrices = (j: Job) => [...j.prices.keys()].filter((b) => (b === me ? (j.m?.answers.pxSlotOf(j.s!) ?? 0n) : j.words.get(b)?.seen ?? 0n) + ord.FRESH_SLOTS >= slot + 2n);
+const poolId = (m: Served) => m.pool.cfg.toBase58();
+/** what the chain says of a seat, or undefined while it has not been read (then nothing is decided about it) */
+function viewOf(m: Served, seat: string): SeatView | undefined {
+  const x = acc.get(seat); if (!x) return undefined;
+  let f: ord.Seat; try { f = ord.seatFields(rc, x.a); } catch {
+    // a closed account is no seat; an account that this code cannot read (a state it does not know yet) decides nothing: its orders are not ended on a guess
+    return x.a.data.length === 0 || x.a.data.every((b) => b === 0) || !x.a.owner.equals(rc) ? { ...NOSEAT, slot } : undefined;
+  }
+  if (!acc.get(f.portfolio.toBase58())) return undefined;
+  let position = 0n; try { position = posOf(f.portfolio, m.pool.market); } catch { return undefined; }
+  let oi = 0n; try { const mk = parsed(m.pool.market, core.parseMarket); oi = position > 0n ? mk.oiLong : mk.oiShort; } catch { /* unknown: the book is careful */ }
+  // `asked`: a close on chain is open, also the pool's own (state 2): nothing fires then, and a stop ends with the position
+  return { exists: true, slot, keys: f.keys.map((k) => ({ key: k.key, end: k.end })), wallet: f.wallet, restBase: f.restBase, restUsed: f.restUsed, asked: f.asked, position, sideOi: oi };
+}
+function restMarket(m: Served, x: any): RestMarket {
+  const id = poolId(m), dir: string = cfg.restDir ?? "rest"; fs.mkdirSync(dir, { recursive: true });
+  const book = new Book({ me, servers: keys.length, pool: id, rule: x.rule === "public" ? PUBLIC_RULE : USER_RULE, limits: { perSeat: cfg.rest?.perSeat ?? LIMITS.perSeat, perPool: cfg.rest?.perPool ?? LIMITS.perPool, minUsd: BigInt(x.minUsd) }, journal: new FileJournal(`${dir}/${id}.jsonl`), now });
+  return new RestMarket(id, book, { me, now, slot: () => slot, tell, tellAll, watch: (k) => watch(k, any), keep: (k) => { const y = acc.get(k.toBase58()); if (y) y.keep = true; }, isWatched: (k) => acc.has(k.toBase58()), view: (seat) => viewOf(m, seat),
+    portfolioOf: (seat) => { try { return ord.seatFields(rc, acc.get(seat)!.a).portfolio; } catch { return undefined; } }, last: () => (m.px ? { at: m.at, px: m.px, mark: markOf(m) } : undefined), hot: () => hot(id),
+    fire: (i) => { fire(m, i).catch((e) => log("fire:", e.message)); },
+    reset: (rid) => { const i = m.rest.book.get(rid), j = i && jobs.get(jobId(i.s)); if (j) { j.sent = ""; j.over = false; } m.answers.reset(rid, slot, now()); }, log });
+}
+/** twice a second: what the chain says of the seats (rule 6), fills that never landed, orders that are due */
+setInterval(() => { for (const m of markets.values()) m.rest?.sweep(); }, 500);
+/** what happens to the fill of a resting order tells the book */
+const restSink = (m: Served, id: string) => (x: any) => {
+  if (x.t === "sent") m.rest.book.sent(id); else if (x.t === "done") m.rest.book.landed(id);
+  else if (x.t === "failed") { m.rest.book.landed(id, Number(x.error)); m.answers.reset(id, slot, now()); } else if (x.t === "no") { m.rest.book.fireDropped(id); m.answers.reset(id, slot, now()); }
+};
+/** A due order: the first price after now, like any order; then the ordinary fill (two prices, two signatures, `lead`). Several tries are made at one job, each with new prices. */
+async function fire(m: Served, i: Info) {
+  const s = i.s, id = idOf(s.o), job = jobId(s), at = now(); let j: Job | undefined;
+  try {
+    j = jobOf(job);
+    if (j.sent && !j.over) return;                                                    // a fill is on its way: the book waits for the chain
+    if (at - m.at > PRICE_AGE_MS) throw new No("price", "no live price");
+    const got = m.answers.take(s, at, slot, true); got.catch(() => {}); wanted(poolId(m)); touch(job);
+    // all three have this order (the book passes it on), so the leader need not wait for anybody's word on it
+    j.m = m; j.s = s; j.over = false; j.sent = ""; j.steps = { arrived: at }; j.again = 0; j.passed = 0; keys.forEach((_, k) => { if (k !== me) j!.word.add(k); }); if (!j.rest) { j.rest = true; j.tell.add(restSink(m, id)); }
+    const px = await Promise.race([got, new Promise<never>((_, no) => setTimeout(() => no(new No("price", "no live price")), WAIT_MS))]);
+    if (!triggerReached(s.o, px)) throw new No("hit", "the next price is back outside the trigger");
+    if (m.rest.book.get(id)?.state !== "firing") throw new No("hit", "this server's own run broke meanwhile");
+    j.prices.set(me, px); tellAll({ t: "price", id: job, px: `${px}`, seen: `${m.answers.pxSlotOf(s)}`, cap: `${m.cap}`, r: 1 });
+    const jb = j; let on = false; j.go = () => { if (on || freshPrices(jb).length < 2) return; on = true; first(job); }; j.go();
+  } catch (e: any) { if (!(e instanceof No)) log("fire:", e.message); m.rest.book.fireDropped(id); m.answers.reset(id, slot, now()); j?.prices.delete(me); }
+}
+
 
 // ---- the door ----
 const web = http.createServer((_, r) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, peers: keys.filter((_, i) => peers[i]).length, markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
@@ -241,11 +305,12 @@ wss.on("connection", (w: WebSocket, req: http.IncomingMessage) => {
     w.on("message", (d) => { try { if (!mayPeer()) return; const x = JSON.parse(String(d)); if (known) return hear(from, x); known = x.t === "iam" && ed25519.verify(Buffer.from(String(x.sig), "base64"), greeting(from, me, n), keys[from].toBytes()); if (!known) { log("not server", from); w.close(); } } catch (e: any) { log("peer:", from, e.message); } }); return;
   }
   apps.add(w); w.on("close", () => apps.delete(w));
-  w.on("message", (d) => { let x: any; try { x = JSON.parse(String(d)); } catch { return; } if (x?.t !== "order" && x?.t !== "hello") return;
+  w.on("message", (d) => { let x: any; try { x = JSON.parse(String(d)); } catch { return; } if (x?.t !== "order" && x?.t !== "hello" && x?.t !== "cancel" && x?.t !== "list") return;
     if (!may()) { let id = "", job = ""; try { const o = ord.parseOrder(Buffer.from(String(x.order), "base64")); id = idOf(o); job = jobId({ o, sig: Buffer.from(String(x.sig), "base64") } as Signed); } catch {} return back({ t: "no", id, job, code: "busy", why: "too many messages", by: me }); }
     if (x.t === "order") { order(x, back).catch((e) => log("order:", e.message)); return; }
+    if (x.t === "cancel" || x.t === "list") { const m = markets.get(String(x.pool)); if (!m) return back({ t: "no", id: "", code: "pool", why: "this server does not serve the pool" }); hot(String(x.pool)); (x.t === "cancel" ? m.rest.cancel(x, back, true) : m.rest.list(x, back)).catch((e) => log(x.t + ":", e.message)); return; }
     const m = markets.get(String(x.pool)); if (!m) return back({ t: "no", id: "", code: "pool", why: "this server does not serve the pool" }); hot(String(x.pool));
-    (async () => { if (x.seat) { const seat = pk(x.seat); await watch(seat, isSeat); await watch(ord.seatFields(rc, acc.get(seat.toBase58())!.a).portfolio, any); } back({ t: "ready", pool: x.pool, slot: `${slot}`, price: `${m.px}`, capUsd: `${m.cap}`, minUsd: `${m.min}` }); })().catch((e) => back({ t: "no", id: "", code: e.code ?? "seat", why: e.message })); });
+    (async () => { if (x.seat) { const seat = pk(x.seat); await watch(seat, isSeat); await watch(ord.seatFields(rc, acc.get(seat.toBase58())!.a).portfolio, any); } back({ t: "ready", pool: x.pool, slot: `${slot}`, price: `${m.px}`, capUsd: `${m.cap}`, minUsd: `${m.min}`, rest: m.rest?.ready ? 1 : 0 }); })().catch((e) => back({ t: "no", id: "", code: e.code ?? "seat", why: e.message })); });
 });
 // one less than the node says: it announces a slot while the one before may still take transactions, and a price "from the future" is refused (1046)
 let last = 0, slotAt = now(); const heard = (s: number) => { if (!slots.hear(BigInt(s) - 1n, now())) return; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } }; conn.onSlotChange((s) => heard(s.slot));

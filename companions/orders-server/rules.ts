@@ -15,7 +15,7 @@ import * as ord from "../client/orders.js";
 
 export type Tick = { at: number; px: bigint };
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
-export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice";
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | "hit";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
@@ -39,19 +39,20 @@ export class Answers {
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
   constructor(private startSlot: bigint, private mostBuried = 20_000) {}
   /** what an order must be before anything is done for it; also for one that comes a second time */
-  door(s: Signed, slot: bigint, ahead = 2n) {
-    if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
-    if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
+  door(s: Signed, slot: bigint, ahead = 2n, resting = false) {
+    // a resting order comes only through the book of resting orders (resting/book.ts), which has found it due; an ordinary order never is one
+    if (resting !== !!s.o.resting || (!resting && s.o.trigger)) throw new No("form", resting ? "resting orders come only from the book" : "a resting order goes to the book: send it as a resting order");
+    if (!resting && s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
     if (s.o.madeSlot > slot + ahead) throw new No("busy", "signed for a slot that has not come here yet"); // a price must not be older than the slot from which the fill counts
     if (s.o.lastSlot < slot) throw new No("over", "its last slot has passed");
-    if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
+    if (!resting && s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
     if (!ed25519.verify(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new No("form", "wrong signature");
     const b = this.buried.get(whole(s)); if (b) throw b.no;
   }
   /** `arrived`: the moment from which the trader can do nothing any more to stop the fill for nothing. The seat was waiting for exactly this order then
    *  (seat, key, number: `seatReady`), so no answer of the chain that he brings about decides later whether this price counts. */
-  take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
-    this.door(s, slot); const id = idOf(s.o); let e = this.open.get(id);
+  take(s: Signed, arrived: number, slot: bigint, resting = false): Promise<bigint> {
+    this.door(s, slot, 2n, resting); const id = idOf(s.o); let e = this.open.get(id);
     if (e?.dead && !this.live(e, slot, arrived) && !same(e.s, s)) { if (!this.bury(e.s, e.dead, arrived, e.gave)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined; } // refused, and nothing that was signed for it can land
     if (e && !same(e.s, s)) throw new No("number", "another order has this number");
     if (e?.dead) throw e.dead;
@@ -62,6 +63,9 @@ export class Answers {
   private live(e: Entry, slot: bigint, now: number) { return e.out.some((g) => now - g.at < LIVE_MS || (e.s.o.lastSlot >= slot && g.seen + ord.FRESH_SLOTS >= slot)); }
   /** a new price of the market; every order that arrived before it was made and has none yet gets it */
   tick(t: Tick, slot: bigint) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { e.px = t.px; e.pxSlot = slot; e.told.forEach((f) => f.ok(t.px)); e.told = []; } }
+  /** A try of a resting order is over (dropped before a signature left, or the chain refused the fill): the next try takes the order afresh. Not while a signature of it
+   *  may still land: then the entry stays and the next try waits (`take` says no). */
+  reset(id: string, slot: bigint, now: number) { const e = this.open.get(id); if (e && !this.live(e, slot, now)) this.open.delete(id); }
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead. A second copy of an order that waits here

@@ -1,0 +1,116 @@
+/**
+ * The resting orders of ONE market on one price server: the messages (order, cancel, list; between servers: armed, orders and cancels that one has missed), recovery after a start, the
+ * twice-a-second look at the chain. Everything it needs from the server comes in through `Env`, so the same code runs in tests with three servers in one process
+ * (e2e/resting-hook.ts) and in orders-server/server.ts. The fill itself (two prices, two signatures) is the server's: `env.fire`.
+ */
+import { PublicKey } from "@solana/web3.js";
+import * as ord from "../client/orders.js";
+import { idOf, jobId, type Signed } from "../orders-server/rules.js";
+import { Book } from "./book.js";
+import { cancelMessage, listOk, parseCancel } from "./wire.js";
+import type { Info, Reading, SeatView } from "./types.js";
+
+export interface Env {
+  me: number; now(): number; slot(): bigint;
+  tell(to: number, x: unknown): void; tellAll(x: unknown): void;
+  /** reads the account and keeps it up to date; rejects (with a `code`) when there is none */
+  watch(k: PublicKey): Promise<void>; isWatched(k: PublicKey): boolean;
+  /** an account that holds a resting order stays loaded (the watch alone may be dropped when the table is full) */
+  keep?(k: PublicKey): void;
+  /** what the chain says of a seat, or undefined while it has not been read */
+  view(seat: string): SeatView | undefined;
+  /** the portfolio that the seat owns, when the seat is read */
+  portfolioOf(seat: string): PublicKey | undefined;
+  /** the last reading of the market (price, mark) */
+  last(): Reading | undefined;
+  /** the feed reads a market that nobody has open only rarely: say that orders wait here */
+  hot(): void;
+  /** the server builds the fill of a due order: two prices, two signatures */
+  fire(i: Info): void;
+  /** the fill of `id` is over, whichever way: the server forgets what it held for it */
+  reset(id: string): void;
+  log(...a: unknown[]): void;
+}
+type Back = (x: unknown) => void;
+const pk = (s: unknown) => new PublicKey(String(s));
+
+export class RestMarket {
+  ready = false; private forgot = 0;
+  constructor(public pool: string, public book: Book, private env: Env) {}
+
+  /** after a start: read the seats that the journal names, end what ended while the server was away, then take orders */
+  async recover() {
+    const seats = new Set<string>(); for (const r of this.book.cfg.journal.load()) if (r.k === "O") { seats.add(new PublicKey(Buffer.from(r.order, "base64").subarray(8, 40)).toBase58()); seats.add(r.portfolio); }
+    await Promise.all([...seats].map((k) => this.env.watch(pk(k)).catch((e) => this.env.log("rest: seat", k, e?.message))));
+    for (const s of this.book.held()) { this.env.keep?.(s.o.seat); this.env.keep?.(s.portfolio); }
+    const ended = this.book.recover((s) => this.env.view(s)); this.ready = true; this.env.log("rest:", this.pool, `${this.book.size()} orders held, ${ended.length} ended while away`);
+  }
+
+  /** `back`: where the answer goes (the app's socket); none for what a server tells another. `gossip`: pass it on to the other servers */
+  async take(x: any, back: Back | undefined, gossip: boolean) {
+    const say = (y: unknown) => back?.(y); let s: Signed;
+    try { s = { key: pk(x.key), sig: Buffer.from(String(x.sig), "base64"), o: ord.parseOrder(Buffer.from(String(x.order), "base64")), portfolio: pk(x.portfolio) }; } catch { return say({ t: "no", id: "", code: "form", why: "not an order" }); }
+    const id = idOf(s.o), job = jobId(s), seat = s.o.seat.toBase58(), me = this.env.me;
+    if (!this.ready) return say({ t: "no", id, job, code: "busy", why: "this server is starting", by: me });
+    try { await Promise.all([this.env.watch(s.o.seat), this.env.watch(s.portfolio)]); } catch (e: any) { return say({ t: "no", id, job, code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
+    const view = this.env.view(seat); if (!view) return say({ t: "no", id, job, code: "busy", why: "try again", by: me });
+    const pf = this.env.portfolioOf(seat); if (view.exists && pf && !pf.equals(s.portfolio)) return say({ t: "no", id, job, code: "seat", why: "not the portfolio of this seat", by: me });
+    const r = this.book.accept(s, view, this.env.last());
+    if ("held" in r) { this.env.keep?.(s.o.seat); this.env.keep?.(s.portfolio); say({ t: "held", id, job, by: me, state: this.book.get(id)?.state }); if (gossip) this.env.tellAll({ t: "rorder", pool: this.pool, order: x.order, sig: x.sig, key: x.key, portfolio: x.portfolio }); }
+    else say({ t: "no", id, job, code: r.code, why: r.why, by: me });
+  }
+  async cancel(x: any, back: Back | undefined, gossip: boolean) {
+    let c; try { c = parseCancel(Buffer.from(String(x.cancel), "base64"), Buffer.from(String(x.sig), "base64"), pk(x.key)); } catch { return back?.({ t: "no", id: "", code: "form", why: "not a cancel" }); }
+    const me = this.env.me; if (!this.ready) return back?.({ t: "no", id: "", code: "busy", why: "this server is starting", by: me });
+    try { await this.env.watch(c.seat); } catch (e: any) { return back?.({ t: "no", id: "", code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
+    const view = this.env.view(c.seat.toBase58()); if (!view) return back?.({ t: "no", id: "", code: "busy", why: "try again", by: me });
+    const answers = this.book.cancel(c, view); if (!answers.length) return back?.({ t: "no", id: "", code: "key", why: "this cancel is not signed by a key of the seat", by: me });
+    back?.({ t: "cancelled", pool: this.pool, answers, by: me }); if (gossip) this.env.tellAll({ t: "rcancel", pool: this.pool, cancel: x.cancel, sig: x.sig, key: x.key });
+  }
+  /** the trader's own list, from any device: asked with a message that a key of the seat has signed (the trigger levels are not for everybody) */
+  async list(x: any, back: Back) {
+    let seat: PublicKey, key: PublicKey, sig: Buffer, at: bigint; const me = this.env.me;
+    try { seat = pk(x.seat); key = pk(x.key); sig = Buffer.from(String(x.sig), "base64"); at = BigInt(x.slot); } catch { return back({ t: "no", id: "", code: "form", why: "not a list request" }); }
+    try { await this.env.watch(seat); } catch (e: any) { return back({ t: "no", id: "", code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
+    const v = this.env.view(seat.toBase58()), slot = this.env.slot(); if (!v || !v.exists) return back({ t: "no", id: "", code: "seat", why: "no such seat", by: me });
+    if (!listOk(seat, at, sig, key, slot) || !(v.wallet.equals(key) || v.keys.some((k) => k.key.equals(key) && slot <= k.end))) return back({ t: "no", id: "", code: "key", why: "not signed by a key of the seat, or too old", by: me });
+    back({ t: "orders", pool: this.pool, seat: x.seat, slot: `${slot}`, by: me, orders: this.rows(seat.toBase58()).map((i) => ({ id: i.id, number: `${i.s.o.seq}`, order: ord.orderMessage(i.s.o).toString("base64"), sig: Buffer.from(i.s.sig).toString("base64"), key: i.s.key.toBase58(), portfolio: i.s.portfolio.toBase58(), state: i.state, why: i.why, armedBy: i.armedBy, at: i.receivedAt, endedAt: i.endedAt })) });
+  }
+  /** every live order and the 50 that ended last */
+  private rows(seat: string): Info[] { const all = this.book.list(seat), live = (i: Info) => i.state === "waiting" || i.state === "armed" || i.state === "firing" || i.state === "sent"; return [...all.filter(live), ...all.filter((i) => !live(i)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0)).slice(0, 50)].sort((a, b) => (a.s.o.seq < b.s.o.seq ? -1 : 1)); }
+  /** news between the servers: who is armed; orders and cancels that a server has missed (they check themselves: a signature and the chain) */
+  hear(x: any) {
+    if (!this.ready) return;
+    if (x.t === "rarmed") { this.book.peerArmed(String(x.id), Number(x.from)); this.due(); } else if (x.t === "rdis") this.book.peerDisarmed(String(x.id), Number(x.from));
+    else if (x.t === "rorder") this.take(x, undefined, false).catch((e) => this.env.log("rorder:", e.message)); else if (x.t === "rcancel") this.cancel(x, undefined, false).catch((e) => this.env.log("rcancel:", e.message));
+    else if (x.t === "rhave") {
+      const have = new Set<string>((x.ids as unknown[]).map(String)), from = Number(x.from);
+      for (const s of this.book.held()) if (!have.has(idOf(s.o))) this.env.tell(from, { t: "rorder", pool: this.pool, order: ord.orderMessage(s.o).toString("base64"), sig: Buffer.from(s.sig).toString("base64"), key: s.key.toBase58(), portfolio: s.portfolio.toBase58() });
+      for (const c of this.book.cancelList()) this.env.tell(from, { t: "rcancel", pool: this.pool, cancel: cancelMessage(c).toString("base64"), sig: Buffer.from(c.sig).toString("base64"), key: c.key.toBase58() });
+    }
+  }
+  /** a peer link is up: say what is held and armed here */
+  open(i: number) {
+    if (!this.ready) return; this.env.tell(i, { t: "rhave", pool: this.pool, from: this.env.me, ids: this.book.held().map((s) => idOf(s.o)) });
+    for (const id of this.book.armed()) this.env.tell(i, { t: "rarmed", pool: this.pool, id, from: this.env.me });
+  }
+  gone(i: number) { this.book.peerGone(i); }
+  /** a reading of this server's own feed */
+  tick(r: Reading) {
+    if (!this.ready) return;
+    for (const id of this.book.reading(r)) this.env.tellAll({ t: "rarmed", pool: this.pool, id, from: this.env.me });
+    for (const id of this.book.takeDisarmed()) this.env.tellAll({ t: "rdis", pool: this.pool, id, from: this.env.me });
+    this.due();
+  }
+  due() { if (this.ready) for (const i of this.book.due((s) => this.env.view(s))) this.env.fire(i); }
+  /** twice a second: what the chain says of the seats (rule 6), fills that never landed, orders that are due */
+  sweep() {
+    if (!this.ready) return;
+    for (const s of this.book.held()) for (const k of [s.o.seat, s.portfolio]) if (!this.env.isWatched(k)) this.env.watch(k).catch(() => {});
+    for (const seat of this.book.seats()) { const v = this.env.view(seat); if (v) this.book.chain(seat, v); }
+    for (const id of this.book.expire()) this.env.reset(id);
+    if (this.book.size() > 0) this.env.hot();
+    const t = this.env.now(); if (t - this.forgot > 600_000) { this.forgot = t; this.book.forget(t - 7 * 86_400_000); }
+    this.due();
+  }
+}
