@@ -988,8 +988,10 @@ function world(run: number) {
 }
 
 const t0 = Date.now();
-// a seed in which no op 23 has landed gets up to four more lives: the test has to say something about each op
-for (let run = 0; (run < RUNS || (RUNS >= 4 && ONLYRUN === undefined && twoLanded === 0 && run < RUNS + 4)) && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
+/** has the test tried enough of each thing to say something about it? */
+const enough = () => { const [rl, rr] = counts.restFill ?? [0, 0], [cl, cr] = counts.cancelResting ?? [0, 0]; return twoLanded > 0 && twoRefused > 0 && landedFills > 80 && (seen["settle-filled"] ?? 0) > 1 && (seen.replays ?? 0) > 2 && rl > 8 && rr > 40 && cl > 10 && cr > 0; };
+// a seed that has not gets up to four more lives
+for (let run = 0; (run < RUNS || (RUNS >= 4 && ONLYRUN === undefined && !enough() && run < RUNS + 4)) && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
 
 const table = Object.entries(counts).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", "), share = fills ? undecided / fills : 0;
 console.log(`counts (landed/refused): ${table}`);
@@ -1001,7 +1003,7 @@ console.log(`refused as predicted: ${JSON.stringify(refusedBy)}`);
 console.log(`Core decided (not predicted): ${JSON.stringify(core_)}; ${undecided} undecided of ${fills} fills (${(100 * share).toFixed(1)} %)`);
 console.log(`other: ${JSON.stringify(seen)}; seats out at the end ${outSeats}, left broke in a position (lost all its money) ${lost}, not closable for an unpaid gain ${waiting}, markets where Core closed a broke position ${cuts}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 check("ORDERSFUZZ.the-program-does-what-the-model-says", bad.length === 0, bad.length ? bad.join("\n     ") : `${runsDone} runs`);
-check("ORDERSFUZZ.the-test-says-something", bad.length > 0 || ONLYRUN !== undefined || (share < 1 / 3 && (RUNS < 4 || (twoLanded > 0 && twoRefused > 0 && landedFills > 80 && (seen["settle-filled"] ?? 0) > 1 && (seen.replays ?? 0) > 2 && rl > 8 && rr > 40 && cl > 10 && cr > 0))), `share ${share}, fills landed ${landedFills}, closeTwo ${twoLanded}/${twoRefused}`);
+check("ORDERSFUZZ.the-test-says-something", bad.length > 0 || ONLYRUN !== undefined || (share < 1 / 3 && (RUNS < 4 || enough())), `share ${share}, fills landed ${landedFills}, closeTwo ${twoLanded}/${twoRefused}`);
 console.log(`NUM seed ${SEED}, ${runsDone} runs of ${STEPS} steps (${totalSteps} steps, ${broke} stopped): ${fills} fills sent, ${landedFills} landed, ${seen["settle-filled"] ?? 0} wishes filled, ${bad.length} disagreements; CloseWinner landed ${winnersClosed}, openings refused by 1024 ${noRoom}, loss book compared ${lossChecks} times; CloseUnder closed ${uClosed} (at the source's price ${uAtSource}, at all the seat's money ${uCapped}), (with an unbooked gain left to the seat ${uBookedOnly}), broke ${uBroke}, left out ${uOut} (saved by the source's price ${uSpared}), pool took over ${uTaken} (at the band ${uBand}), undecided ${uUndecided}, old orders 1045 ${uOldOrders}`);
 finish("orders-fuzz");
 void TOKEN;
