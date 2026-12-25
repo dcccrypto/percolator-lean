@@ -287,6 +287,12 @@ theorem claim_covered : CoveredStep IxOp.claimResolved :=
 
 /-! ### Every row -/
 
+/-- A row that needs no exception. -/
+theorem CoveredStep.but {op : UInt8} (all : CoveredStep op) : CoveredBut op := by
+  obtain ⟨run, routes, each⟩ := all
+  exact ⟨run, routes, fun d ok dex p sane is alone free covered l listed active live _ =>
+    each d ok dex p sane is alone free covered l listed active live⟩
+
 /-- A new row of the table makes this fail until it has its own. -/
 theorem coveredSteps : ∀ op ∈ Percolator.Core.rows.map Prod.fst, CoveredBut op := by
   intro op listed
