@@ -63,10 +63,6 @@ def minOf : List Nat → Nat
 def lowerMedian (xs : List Nat) : Nat :=
   minOf (xs.filter (fun v => decide (midIdx xs.length + 1 ≤ cntLe xs v)))
 
-/-- The `k`-th largest: the least element with at least `n - k + 1` elements at or below it. -/
-def newest (k : Nat) (xs : List Nat) : Nat :=
-  minOf (xs.filter (fun v => decide (xs.length - k + 1 ≤ cntLe xs v)))
-
 def distN (a b : Nat) : Nat := if a ≤ b then b - a else a - b
 def within (bandBps m x : Nat) : Bool := decide (distN x m * BPS ≤ bandBps * m)
 
@@ -76,8 +72,7 @@ def maxOf : List Nat → Nat
 
 /-- Aggregate: quorum of fresh posts, lower median `m` of their prices, agreement set `A` (posts within `bandBps` of `m`)
     must also reach the quorum. Output `(price, conf, publishSlot)` for Toly's Custom FEED record.
-    v2 (review H3, M7): `conf` is the lower median of A's confs (no spread term); `publishSlot = max prevSlot (newest k postSlots of A)`, the `k`-th newest: `k`
-    posts of A are at least as new (`newest_spec`), and `k` posts from slot `T` on make it at least `T` (`newest_ge`). -/
+    v2 (review H3, M7): `conf` is the lower median of A's confs (no spread term); `publishSlot = max prevSlot (min postSlot A)`. -/
 def aggregate (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot : Nat := 0) :
     Option (Nat × Nat × Nat) :=
   let F := freshPosts p now keys posts
@@ -85,7 +80,7 @@ def aggregate (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) 
   let m := lowerMedian (F.map (·.price))
   let A := F.filter (fun s => within p.bandBps m s.price)
   if A.length < p.k then none else
-  some (m, lowerMedian (A.map (·.conf)), max prevSlot (newest p.k (A.map (·.postSlot))))
+  some (m, lowerMedian (A.map (·.conf)), max prevSlot (minOf (A.map (·.postSlot))))
 
 /-! ## Promises. Every theorem in this file is proved (no `sorry`; `lean PushFeedModel.lean` exit 0, axioms standard).
     Handler-level promises (PF4-PF9, refinement `aggU_eq`) are listed in SPEC.md §8 as build-plan items. -/
@@ -196,11 +191,12 @@ theorem isLowerMedian_perm {xs ys : List Nat} {m : Nat} (h : IsLowerMedian xs m)
   · unfold cntLe; rw [← (hp.filter _).length_eq, ← hp.length_eq]; exact h2
   · unfold cntGe; rw [← (hp.filter _).length_eq, ← hp.length_eq]; exact h3
 
-/-- The O(N²) selection: the least element with at least `j + 1` elements at or below it is an element, and `n - j` are at or above it. -/
-theorem select_spec (xs : List Nat) (h : xs ≠ []) (j : Nat) (hjn : j + 1 ≤ xs.length) :
-    minOf (xs.filter (fun w => decide (j + 1 ≤ cntLe xs w))) ∈ xs ∧
-    j + 1 ≤ cntLe xs (minOf (xs.filter (fun w => decide (j + 1 ≤ cntLe xs w)))) ∧
-    xs.length - j ≤ cntGe xs (minOf (xs.filter (fun w => decide (j + 1 ≤ cntLe xs w)))) := by
+/-- PF-MED (selection meets spec): the O(N²) selection returns a lower median. -/
+theorem lowerMedian_spec (xs : List Nat) (h : xs ≠ []) : IsLowerMedian xs (lowerMedian xs) := by
+  generalize hj : midIdx xs.length = j
+  have hjn : j + 1 ≤ xs.length := by
+    have : 0 < xs.length := List.length_pos_iff.mpr h
+    rw [← hj]; unfold midIdx; omega
   -- S is nonempty: the maximum of xs is in it
   obtain ⟨v, hv, hvmax⟩ := exists_max xs h
   have hvS : v ∈ xs.filter (fun w => decide (j + 1 ≤ cntLe xs w)) := by
@@ -211,10 +207,12 @@ theorem select_spec (xs : List Nat) (h : xs ≠ []) (j : Nat) (hjn : j + 1 ≤ x
   have hSne : xs.filter (fun w => decide (j + 1 ≤ cntLe xs w)) ≠ [] := List.ne_nil_of_mem hvS
   have hmS := minOf_mem _ hSne
   have hmin := fun s hs => minOf_le (xs.filter (fun w => decide (j + 1 ≤ cntLe xs w))) s hs
+  unfold lowerMedian; rw [hj]
   generalize hm : minOf (xs.filter (fun w => decide (j + 1 ≤ cntLe xs w))) = m at hmS hmin
   rw [List.mem_filter] at hmS
   obtain ⟨hmx, hmc⟩ := hmS
   simp only [decide_eq_true_eq] at hmc
+  unfold IsLowerMedian; rw [hj]
   refine ⟨hmx, hmc, ?_⟩
   -- elements below m number at most j
   have hlt : (xs.filter (fun x => !decide (m ≤ x))).length ≤ j := by
@@ -237,41 +235,6 @@ theorem select_spec (xs : List Nat) (h : xs ≠ []) (j : Nat) (hjn : j + 1 ≤ x
   have hpart := (List.filter_append_perm (fun x => decide (m ≤ x)) xs).length_eq
   rw [List.length_append] at hpart
   unfold cntGe
-  omega
-
-/-- PF-MED (selection meets spec): the O(N²) selection returns a lower median. -/
-theorem lowerMedian_spec (xs : List Nat) (h : xs ≠ []) : IsLowerMedian xs (lowerMedian xs) := by
-  have hjn : midIdx xs.length + 1 ≤ xs.length := by
-    have : 0 < xs.length := List.length_pos_iff.mpr h
-    unfold midIdx; omega
-  exact select_spec xs h (midIdx xs.length) hjn
-
-/-- PF14 (`newest`): it is one of the slots, and at least `k` of them are at or above it. So fewer than `k` pushers cannot make a price look newer. -/
-theorem newest_spec (k : Nat) (xs : List Nat) (hk1 : 1 ≤ k) (hk : k ≤ xs.length) :
-    newest k xs ∈ xs ∧ k ≤ cntGe xs (newest k xs) := by
-  have h : xs ≠ [] := by intro he; subst he; simp at hk; omega
-  obtain ⟨h1, _, h3⟩ := select_spec xs h (xs.length - k) (by omega)
-  exact ⟨h1, by unfold newest; omega⟩
-
-/-- PF14 (`newest`): `k` slots from `T` on are enough, whatever the others are. So a pusher that fell silent, or one that posts just before `T`, holds
-    nothing up. -/
-theorem newest_ge (k T : Nat) (xs : List Nat) (hk1 : 1 ≤ k) (hk : k ≤ xs.length) (hT : k ≤ cntGe xs T) :
-    T ≤ newest k xs := by
-  have h : xs ≠ [] := by intro he; subst he; simp at hk; omega
-  obtain ⟨_, h2, _⟩ := select_spec xs h (xs.length - k) (by omega)
-  change xs.length - k + 1 ≤ cntLe xs (newest k xs) at h2
-  generalize newest k xs = v at *
-  apply Classical.byContradiction
-  intro hc
-  have hle : cntLe xs v ≤ (xs.filter (fun x => !decide (T ≤ x))).length := by
-    unfold cntLe
-    exact filter_len_mono xs _ _ (fun x _ hp => by
-      have : x ≤ v := by simpa using hp
-      have : ¬ T ≤ x := by omega
-      simp [this])
-  have hpart := (List.filter_append_perm (fun x => decide (T ≤ x)) xs).length_eq
-  rw [List.length_append] at hpart
-  unfold cntGe at hT
   omega
 
 /-- PF1 (quorum): an aggregate exists only with at least `k ≥ 1` fresh counted posts and at least `k` of them in the band. -/
@@ -434,7 +397,7 @@ theorem agg_some_shape (p : Params) (now : Now) (keys : List KeyEnt) (posts : Li
     let F := freshPosts p now keys posts
     let A := F.filter (fun x => within p.bandBps m x.price)
     m = lowerMedian (F.map (·.price)) ∧ c = lowerMedian (A.map (·.conf)) ∧
-    s = max prevSlot (newest p.k (A.map (·.postSlot))) ∧ 1 ≤ p.k ∧ p.k ≤ A.length := by
+    s = max prevSlot (minOf (A.map (·.postSlot))) ∧ 1 ≤ p.k ∧ p.k ≤ A.length := by
   unfold aggregate at h; simp only at h
   split at h
   · cases h
@@ -501,9 +464,11 @@ theorem agg_slot_mono (p : Params) (now : Now) (keys : List KeyEnt) (posts : Lis
   obtain ⟨_, _, hs, hk1, hkA⟩ := agg_some_shape p now keys posts prevSlot m c s h
   generalize hF : freshPosts p now keys posts = F at *
   generalize hA : F.filter (fun x => within p.bandBps m x.price) = A at *
-  obtain ⟨x, hx, hxs'⟩ := List.mem_map.mp (newest_spec p.k (A.map (·.postSlot)) hk1 (by rw [List.length_map]; exact hkA)).1
+  have hne : A ≠ [] := by intro he; subst he; simp at hkA; omega
+  obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil A hne
   have hxF : x ∈ F := by rw [← hA] at hx; exact (List.mem_filter.mp hx).1
   obtain ⟨_, _, _, _, _, hxs, _⟩ := mem_freshPosts p now keys posts x (hF ▸ hxF)
+  have hmin : minOf (A.map (·.postSlot)) ≤ x.postSlot := minOf_le _ _ (List.mem_map.mpr ⟨x, hx, rfl⟩)
   subst hs
   constructor
   · exact Nat.le_max_left _ _

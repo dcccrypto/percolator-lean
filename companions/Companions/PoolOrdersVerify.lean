@@ -6,7 +6,8 @@
      slot, on prices that are no older than itself; `nextSeq_ok`: the number then goes up by one, so the same order cannot pass again (`once`; resting orders: `restUse_ok`,
      `restCancel_all`); `triggerHit_ok`: a stop or a limit waits until every signed price is there.
   3. `first_price_is_unique`: of all updates of a Pyth feed exactly one can settle a wish, so nobody can choose.
-  4. `quotes_ok`: two or three different keys of the set signed; the range covers every signed price.
+  4. `isKey_ok`, `checkPusher_ok`: a price counts only with the signature of a live key of the pinned set; `storeRange_ok`, `widen_ok`, `thirdQuote_ok`: the range
+     covers the first two prices and a third one. That the keys differ (`readQuotes`: indices in rising order) and all of the handlers around are tested, not proved.
   5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price.
   6. `under_pays_at_most`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and never pays
      more than it has.
@@ -94,7 +95,7 @@ theorem fastPx_ok {cData mData lpData rl sim q : Ptr} {base cap exitQ px : UInt6
     exact ⟨uf, s3, SvmPeel.bind_loadU64_ok h⟩
 
 /-- **A fill is never better for the trader than the mark, nor than any price that a server signed.** `lo` and `hi` span the signed prices
-    (`quotes_ok`). `hsp`: the program's stack is not used up. -/
+    (`storeRange_ok`, `widen_ok`). `hsp`: the program's stack is not used up. -/
 theorem fill_never_better {cData mData lpData rl sim q : Ptr} {mark lo hi cap exitQ px : UInt64} {buys : Bool} {s t : SvmState}
     (h : fastPx cData mData lpData rl sim q (baseU mark lo hi buys) cap exitQ buys s = .ok px t)
     (hsp : ∀ (uf : UInt64) (s1 : SvmState), feePx (baseU mark lo hi buys) (s1.readU64 (cData + CfgOff.spreadBps) + uf) buys s1 = .ok px t → 8 ≤ s1.stackSp.toNat) :

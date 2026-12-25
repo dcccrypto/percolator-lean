@@ -14,8 +14,8 @@
     Fallback, ops 15 to 17, only to get out: `AskClose` writes the wish down, `SettleClose` (anybody) fills it at the first public price `ASK_DELAY` s later,
     at the worse of that and the mark; or `DropClose` after `ASK_LIFE` s, free of charge. In between the seat can do nothing else.
 
-    Ops (first byte): 10 PrepareSeat, 11 OpenSeat, 12 SetKey, 13 SeatWithdraw, 14 FastFill, 15 AskClose, 16 SettleClose, 17 DropClose, 18 SeatTakeover,
-    19 CloseSeat, 20 Cancel (resting orders), 21 CloseWinner (a pool that loses too much), 22 CloseUnder (seats whose margin is too small).
+    Ops (first byte): 10 PrepareSeat, 11 OpenSeat, 12 SetKey, 13 SeatWithdraw, 14 FastFill, 15 AskClose, 16 SettleClose, 17 DropClose, 19 CloseSeat,
+    20 Cancel (resting orders), 21 CloseWinner (a pool that loses too much), 22 CloseUnder (seats whose margin is too small).
     Accounts and data at each handler.
 -/
 import Companions.RiskController
@@ -639,7 +639,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require (cap <= PushFeed.CAP_MAX) OErr.badQuote
   let mark ← loadU64 mData MktOff.markPrice
   SolanaM.require (mark != 0) RErr.feedGate
-  mulDiv64 cap POS_SCALE mark
+  nCap cap BPS_DEN mark -- cap * 10^6 / mark, and no overflow at a mark of a few units
 
 /-- The price of a FastFill: `base` for a covered exit; an opening passes `openGate` and pays the spread and the crowd fee. -/
 @[noinline] def fastPx (cData mData lpData rl sim q : Ptr) (base cap exitQ : UInt64) (buys : Bool) : SolanaM UInt64 := do
@@ -763,7 +763,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
     storeU64 out 8 p
   else
     storeU64 out 0 (p - c)
-    storeU64 out 8 (p + c)
+    storeU64 out 8 (lower MAX_PRICE (p + c))
 
 /-- Of all prices of a feed, each with its own time and the time of the one before, only the first at or after `t` passes. -/
 @[noinline] def firstAfter (t before made : UInt64) : SolanaM Unit := do
@@ -816,16 +816,15 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   if a <= b then return b - a
   return a - b
 
-/-- 1 if Core takes a close at `px`: inside its band round the mark, or the pool holds the other side of all of it. -/
-@[noinline] def closeFits (mData sim : Ptr) (px qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
+/-- How far from the mark Core lets a price be that the pool's position does not cover. -/
+@[noinline] def bandOf (mData : Ptr) (mark : UInt64) : SolanaM UInt64 := do
+  mulDiv64 mark (← overOr0 (← loadU64 mData MktOff.imBps) (← loadU64 mData MktOff.mmBps)) BPS_DEN
+
+/-- 1 if Core takes a close at `px`: inside its band round the mark, or the pool holds the other side of all of it. `ours`: what the pool holds of it. -/
+@[noinline] def closeFits (mData : Ptr) (ours px qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
   let mark ← loadU64 mData MktOff.markPrice
-  let im0 ← loadU64 mData MktOff.imBps
-  let mm0 ← loadU64 mData MktOff.mmBps
-  let slip ← mulDiv64 mark (← overOr0 im0 mm0) BPS_DEN
-  if (← apartBy px mark) <= slip then return 1
-  let lbL := (← loadU8 sim Sim.lbL) == 1
-  if lbL != buys then return 0
-  if (← loadU64 sim Sim.lbM) < qty then return 0
+  if (← apartBy px mark) <= (← bandOf mData mark) then return 1
+  if ours < qty then return 0
   return 1
 
 /-- The price that a wish may be filled at, by the market's kind of feed. -/
@@ -837,12 +836,12 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
     SolanaM.require (ts <= asked + ASK_LIFE) OErr.notYet
     firstPyth rl price (asked + ASK_DELAY) ASK_LIFE now ts out
 
-/-- 1 if the wish can be filled at `px`: its worst price holds and Core takes it. -/
-@[noinline] def askFits (s mData sim : Ptr) (px qty : UInt64) (buys : Bool) : SolanaM UInt64 := do
+/-- 1 if the wish's worst price holds. -/
+@[noinline] def askFits (s : Ptr) (px : UInt64) (buys : Bool) : SolanaM UInt64 := do
   let worst ← loadU64 s SeatOff.askWorst
-  if worst != 0 then
-    if !(worstOk px worst buys) then return 0
-  closeFits mData sim px qty buys
+  if worst == 0 then return 1
+  if worstOk px worst buys then return 1
+  return 0
 
 @[noinline] def endAsk (s : Ptr) (how px qty : UInt64) : SolanaM Unit := do
   storeU8 s SeatOff.state 0
@@ -856,6 +855,11 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   let l ← legLong lpData mid
   if t == l then return 0
   return 1
+
+/-- The contracts that the pool holds of the other side of this position. -/
+@[noinline] def poolSide (mData tData lpData mid : UInt64) : SolanaM UInt64 := do
+  if (← againstPool tData lpData mid) == 0 then return 0
+  sideWorth mData (← legLong lpData mid) (← legRawMag lpData mid)
 
 /-- What a record may be at most now: the live leg of its portfolio on its own side, else 0. -/
 @[noinline] def clampRec (rData pData mid : UInt64) : SolanaM UInt64 := do
@@ -878,8 +882,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   if (← sideWorth mData long (← legRawMag tData mid)) == 0 then return 0 -- nothing, or less than one contract
   let want ← loadU64 s SeatOff.askQty
   if (← loadU8 s SeatOff.state) != FORCED then return want
-  if (← againstPool tData lpData mid) == 0 then return 0
-  let ours ← sideWorth mData (← legLong lpData mid) (← legRawMag lpData mid)
+  let ours ← poolSide mData tData lpData mid
   let his ← sideWorth mData long (← clampRec (← loadU64 t 24) tData mid)
   return lower want (lower ours his)
 
@@ -928,8 +931,9 @@ def handleSettleClose (input : Ptr) : SolanaM Unit := do
     let _ ← fillPre cData mData lpData tData rData sim want flags now
     let px := baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) (!long)
     let qty ← loadU64 sim Sim.qty
-    let fits ← askFits s mData sim px qty (!long)
-    if fits == 0 then endAsk s 3 px qty
+    let ours ← poolSide mData tData lpData mid
+    if (← askFits s px (!long)) == 0 then endAsk s 3 px qty
+    else if (← closeFits mData ours px qty (!long)) == 0 then endAsk s 3 px qty
     else
       endAsk s 2 px qty
       cpiSeatTrade percProg dex mkt pfl seat lp rcPda (!long) 1 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
@@ -1007,31 +1011,6 @@ def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   startAsk s 0x7FFFFFFFFFFFFFFF 0 now ts -- all of it, as far as `askNow` lets it
   storeU8 s SeatOff.state FORCED
 
-/-! ### Taking over a position whose margin is too small, and leaving -/
-
-/-- Core Op 15 with a seat's portfolio as the taker; the loser, too, holds nothing outside this market. -/
-@[noinline] def cpiSeatTakeover (percProg dex loser pfl seat mkt : AccountView) (qty : UInt64) : SolanaM Unit := do
-  let buf ← stackAlloc 584
-  let metas := buf + 40
-  let infos := buf + 120
-  let data  := buf + 400
-  storeU8  data 0 15
-  storeU64 data 1 qty
-  writeMeta metas        dex   0 0
-  writeMeta (metas + 16) loser 1 0
-  writeMeta (metas + 32) pfl   1 0
-  writeMeta (metas + 48) seat  0 1
-  writeMeta (metas + 64) mkt   1 0
-  writeAccountInfo infos         dex
-  writeAccountInfo (infos + 56)  loser
-  writeAccountInfo (infos + 112) pfl
-  writeAccountInfo (infos + 168) seat
-  writeAccountInfo (infos + 224) mkt
-  writeInstruction buf (AccountView.keyPtr percProg) metas 5 data 9
-  let signersArr ← seatSigner (buf + 416) (AccountView.dataPtr seat)
-  let rc ← sysInvokeSignedC buf infos 5 signersArr 1
-  SolanaM.require (rc == 0) rc
-
 @[noinline] def oneIf (b : Bool) : SolanaM UInt8 := do
   if b then return 1
   return 0
@@ -1040,64 +1019,6 @@ def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   updateAgg cData ((← loadU8 rData RecOff.isLong) == 1) (← loadU64 rData RecOff.mag) isLong mag
   storeU8  rData RecOff.isLong (← oneIf (isLong && mag != 0))
   storeU64 rData RecOff.mag mag
-
-/-- The taker's record after the takeover: what it covered before (`kept`), at most what is left of that side. -/
-@[noinline] def keepRec (cData rData tData mid kept : UInt64) : SolanaM Unit := do
-  let mine ← legLong tData mid
-  if ((← loadU8 rData RecOff.isLong) == 1) != mine then
-    putRec cData rData mine 0
-    return ()
-  putRec cData rData mine (lower kept (← legRawMag tData mid))
-
-/-- The part of the loser's record that left with the contracts is now the taker's. The sum of all records does not grow. -/
-@[noinline] def addRec (cData rData tData mid came : UInt64) : SolanaM Unit := do
-  let sum ← checkedAdd64 (← loadU64 rData RecOff.mag) came
-  putRec cData rData (← legLong tData mid) (lower sum (← legRawMag tData mid))
-
-/-! The accounts of a takeover are in a table `a`: percProg, dex, loser, pfl, seat, mkt, the loser's record, the taker's, rcfg; then the market's number and
-    the contracts. `kept` and `had`: what the two records covered before. -/
-
-@[noinline] def takeOver (a : Ptr) : SolanaM Unit := do
-  cpiSeatTakeover (← loadU64 a 0) (← loadU64 a 8) (← loadU64 a 16) (← loadU64 a 24) (← loadU64 a 32) (← loadU64 a 40) (← loadU64 a 80)
-
-/-- After the takeover from a loser who has a record. -/
-@[noinline] def moveRec (a : Ptr) (kept had : UInt64) : SolanaM Unit := do
-  let loser : AccountView := ← loadU64 a 16
-  let pfl : AccountView := ← loadU64 a 24
-  let lRec : AccountView := ← loadU64 a 48
-  let rec_ : AccountView := ← loadU64 a 56
-  let rcfg : AccountView := ← loadU64 a 64
-  let mid ← loadU64 a 72
-  let cData := AccountView.dataPtr rcfg
-  let l := AccountView.dataPtr lRec
-  let tData := AccountView.dataPtr pfl
-  let was := (← loadU8 l RecOff.isLong) == 1
-  let left ← clampRec l (AccountView.dataPtr loser) mid
-  putRec cData l was left
-  keepRec cData (AccountView.dataPtr rec_) tData mid kept
-  if (← legLong tData mid) == was then addRec cData (AccountView.dataPtr rec_) tData mid (← overOr0 had left)
-
-/-- The takeover, with the loser's record if there is one: the account at its address belongs to this program or there is none. The taker's own record is
-    cut to its position first: whatever it held too much would otherwise cover contracts that come now and were never opened here. -/
-@[noinline] def takeWithRec (a progId : Ptr) : SolanaM Unit := do
-  let loser : AccountView := ← loadU64 a 16
-  let pfl : AccountView := ← loadU64 a 24
-  let lRec : AccountView := ← loadU64 a 48
-  let rec_ : AccountView := ← loadU64 a 56
-  let rcfg : AccountView := ← loadU64 a 64
-  let mid ← loadU64 a 72
-  let rData := AccountView.dataPtr rec_
-  let tData := AccountView.dataPtr pfl
-  let kept ← clampRec rData tData mid
-  if (← pubkeyEq (AccountView.ownerPtr lRec) progId) then
-    checkRec lRec (AccountView.keyPtr rcfg) (AccountView.keyPtr loser) progId
-    let had ← clampRec (AccountView.dataPtr lRec) (AccountView.dataPtr loser) mid
-    takeOver a
-    moveRec a kept had
-  else
-    let _ ← canonBump TAG_REC (AccountView.keyPtr rcfg) (AccountView.keyPtr loser) progId (AccountView.keyPtr lRec) RErr.recMismatch
-    takeOver a
-    keepRec (AccountView.dataPtr rcfg) rData tData mid kept
 
 /-! ### Seats whose margin is too small, several in one transaction
 
@@ -1138,12 +1059,22 @@ for both. A seat with enough margin is left out and does not refuse the transact
   let d ← overOr0 (if long then lo else mark) (if long then mark else hi)
   OldKernels.mulDiv64CeilSat qty d POS_SCALE
 
-/-- 1 if the money and the gains of a seat do not reach the maintenance margin of its position, at the mark and at the source's price as well: the mark
-    follows a jump slowly, and nobody loses a position for a price that is over. `st`: from `settledNow`. -/
-@[noinline] def isUnder (mData tData st q : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+/-- The margin at which a seat is closed. On a user's market it is a quarter of the way from the maintenance margin to the opening margin above Core's: under
+    Core's line anybody may take the position over into an account that is no seat, and `CloseWinner` would not reach it there. The mark needs about 30
+    slots from this line to Core's (`PushFeed.limitU`: a 1500th a slot), and nothing else can bring a seat between the two: opening and taking money out
+    leave the opening margin. -/
+@[noinline] def lineBps (cData mData : Ptr) : SolanaM UInt64 := do
+  let mm ← loadU64 mData MktOff.mmBps
+  if (← hasBook cData mData) == 0 then return mm
+  return mm + (← overOr0 (← loadU64 mData MktOff.imBps) mm) / 4
+
+/-- 1 if the money and the gains of a seat do not reach the margin `line` of its position, at the mark and at the source's price as well: the mark follows a
+    jump slowly, and nobody loses a position for a price that is over. `st`: from `settledNow`. -/
+@[noinline] def isUnder (mData tData st q : Ptr) (line : UInt64) : SolanaM UInt64 := do
+  let mid ← loadU64 mData MktOff.marketId
   let long ← legLong tData mid
   let qty ← legPosMag tData mData mid
-  let need ← sideMarginAdl mData long qty (← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.mmBps)
+  let need ← sideMarginAdl mData long qty (← loadU64 mData MktOff.markPrice) line
   let all := satAdd (← loadU64 st 8) (← aheadBy mData q qty long)
   if need <= (← overOr0 all (← loadU64 st 16)) then return 0
   return 1
@@ -1213,13 +1144,14 @@ for both. A seat with enough margin is left out and does not refuse the transact
   putRec cData (AccountView.dataPtr rec_) false 0
   endUnder (AccountView.dataPtr seat) 2 0 qty
 
-/-- 1 if the pool holds the other side of all `qty` contracts. -/
-@[noinline] def poolHolds (mData tData lpData mid qty : UInt64) : SolanaM UInt64 := do
-  if (← againstPool tData lpData mid) == 0 then return 0
-  if (← sideWorth mData (← legLong lpData mid) (← legRawMag lpData mid)) < qty then return 0
-  return 1
+/-- 1 if the pool's money reaches the margin of `qty` contracts more than it holds now, whatever the side: Core will take the trade then. -/
+@[noinline] def poolCarries (mData lpData mid qty : UInt64) : SolanaM UInt64 := do
+  let all := satAdd (← legPosMag lpData mData mid) qty
+  let need ← sideMarginAdl mData (← legLong lpData mid) all (← loadU64 mData MktOff.markPrice) (← loadU64 mData MktOff.imBps)
+  if need <= (← freshEquity mData lpData mid) then return 1
+  return 0
 
-/-- A seat that can still pay: closed whole against the pool, if the pool holds the other side and the record covers it. -/
+/-- A seat that can still pay: closed whole against the pool, if the record covers it. `can`: the money that the price may cost it. -/
 @[noinline] def closeThin (c t : Ptr) (can qty : UInt64) : SolanaM Unit := do
   let percProg : AccountView := ← loadU64 c 0
   let dex : AccountView := ← loadU64 c 8
@@ -1254,16 +1186,22 @@ for both. A seat with enough margin is left out and does not refuse the transact
   let pfl : AccountView := ← loadU64 t 0
   let mData := AccountView.dataPtr mkt
   let tData := AccountView.dataPtr pfl
+  let lpData := AccountView.dataPtr lp
   if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return () -- the one before has ended the market
   let mid ← loadU64 (AccountView.dataPtr rcfg) CfgOff.marketId
   let qty ← sideWorth mData (← legLong tData mid) (← legRawMag tData mid)
   if qty == 0 then return ()
   let st ← stackAlloc 24
   settledNow mData tData mid st
-  if (← isUnder mData tData st (c + 56) mid) == 0 then return ()
+  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()
   if (← loadU64 st 16) != 0 then closeBroke c t qty
-  else if (← poolHolds mData tData (AccountView.dataPtr lp) mid qty) == 0 then return ()
-  else closeThin c t (← loadU64 st 0) qty
+  else if qty <= (← poolSide mData tData lpData mid) then closeThin c t (← loadU64 st 0) qty
+  else
+    -- the pool has to take contracts over: only on a user's market, inside Core's band, and if it can carry them
+    if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()
+    if (← poolCarries mData lpData mid qty) == 0 then return ()
+    let most ← mulDiv64 (← bandOf mData (← loadU64 mData MktOff.markPrice)) qty POS_SCALE
+    closeThin c t (lower most (← loadU64 st 0)) qty
 
 /-- The next seat of the list after the account `prev`, checked; its three accounts go to `t + at_`. In line, eight times and not a loop: the compiler
     wants to know which account is written to. -/
@@ -1323,8 +1261,9 @@ for both. A seat with enough margin is left out and does not refuse the transact
     storeAround p c (← mulDiv64 p (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN) out
 
 /-- Op 22 `CloseUnder` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, relayCfg, source, then n x (pfl(W), seat(W), rec(W))]`, data `[22]`, n = 1 to 8
-    (anybody): closes the seats that do not reach the maintenance margin of their position at the mark nor at the source's price, each whole and against the pool; Core Op 12 for those that owe
-    more than they have. Left out without an error: enough margin, no position, or the pool does not hold the other side of all of it. No Refresh is needed. -/
+    (anybody): closes the seats that do not reach the margin `lineBps` of their position, at the mark nor at the source's price, each whole and against
+    the pool; Core Op 12 for those that owe more than they have. Left out without an error: enough margin, no position, a pool that could not carry the
+    contracts; and on a market with a public feed a position of which the pool does not hold the other side. No Refresh is needed. -/
 def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 11) Err.invalidInstructionData
@@ -1370,55 +1309,6 @@ def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Op 18 `SeatTakeover` `[rcfg(W), percProg, dex, mkt(W), loser's portfolio(W), loser's record(W), pfl(W), seat(W), rec(W), wallet(S)]`,
-    data `[18, 0 x7, contracts @8]`: Core Op 15 for a seat. The position comes with its record, so the seat can give it back to the pool as the loser
-    could have: at the mark, without a fee. A loser without a record: the empty address of it. Refresh both portfolios before it. Only the wallet: the
-    contracts come at the mark, not at a price of the servers, so a stolen trading key could hand the thief's own bad position to this seat. -/
-def handleSeatTakeover (input : Ptr) : SolanaM Unit := do
-  let (n, rcfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 10) Err.invalidInstructionData
-  SolanaM.require (ix.len == 16) Err.invalidInstructionData
-  let percProg ← AccountView.nextCursor rcfg
-  let dex      ← AccountView.nextCursor percProg
-  let mkt      ← AccountView.nextCursor dex
-  let loser    ← AccountView.nextCursor mkt
-  let lRec     ← AccountView.nextCursor loser
-  let pfl      ← AccountView.nextCursor lRec
-  let seat     ← AccountView.nextCursor pfl
-  let rec      ← AccountView.nextCursor seat
-  let who      ← AccountView.nextCursor rec
-  nonDup rcfg; nonDup percProg; nonDup dex; nonDup mkt; nonDup loser; nonDup lRec; nonDup pfl; nonDup seat; nonDup rec; nonDup who
-  checkCfg rcfg progId
-  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
-  SolanaM.require (← AccountView.isWritable rec) Err.invalidAccountData
-  SolanaM.require (← AccountView.isWritable lRec) Err.invalidAccountData
-  let cData := AccountView.dataPtr rcfg
-  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
-  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch
-  checkBoundMkt mkt cData
-  requireKeyEq (AccountView.ownerPtr loser) (cData + CfgOff.percProg) RErr.progMismatch
-  SolanaM.require ((← AccountView.dataLen loser) == PflOff.size) Err.invalidAccountData
-  checkSeat seat rcfg progId
-  let s := AccountView.dataPtr seat
-  requireKeyEq (s + SeatOff.pfl) (AccountView.keyPtr pfl) OErr.badSeat
-  byOwner s who
-  requireState s 0
-  checkRec rec (AccountView.keyPtr rcfg) (AccountView.keyPtr pfl) progId
-  let a ← stackAlloc 88
-  storeU64 a 0 percProg
-  storeU64 a 8 dex
-  storeU64 a 16 loser
-  storeU64 a 24 pfl
-  storeU64 a 32 seat
-  storeU64 a 40 mkt
-  storeU64 a 48 lRec
-  storeU64 a 56 rec
-  storeU64 a 64 rcfg
-  storeU64 a 72 (← loadU64 cData CfgOff.marketId)
-  storeU64 a 80 (← loadU64 ix.ptr 8)
-  takeWithRec a progId
-  nextSeq s
-
 /-- The numbers that a seat opened now would begin with are all above the ones that this seat has used. So it cannot close in the slot in which it was
     opened: the next one would begin with the same numbers, and its orders could be filled once more. -/
 @[noinline] def numbersOver (s : Ptr) : SolanaM Unit := do
@@ -1463,7 +1353,6 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 15 then handleAskClose input
   else if op == 16 then handleSettleClose input
   else if op == 17 then handleDropClose input
-  else if op == 18 then handleSeatTakeover input
   else if op == 19 then handleCloseSeat input
   else if op == 20 then handleCancel input
   else if op == 21 then handleCloseWinner input
