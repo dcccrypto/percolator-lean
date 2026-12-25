@@ -69,10 +69,10 @@ export const fresh = (p: Pool, portfolio: PublicKey) => refreshPortfolio(p.perco
 const fillKeys = (p: Pool, seat: PublicKey, portfolio: PublicKey) => [w(p.cfg), r(p.percolator), r(p.dex), w(p.market), w(p.lpPortfolio), r(p.rcPda), w(portfolio), w(seat), w(deriveTakerRec(p.program, p.cfg, portfolio)[0])];
 export type Quote = { keyIdx: number; key: PublicKey; price: bigint };
 /** `quotes` in rising order of `keyIdx`; every key signs the transaction. `capUsd`: the most open interest a side may have after an opening. */
-export function fastFill(p: Pool, a: { seat: PublicKey; portfolio: PublicKey; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** the account that the market's relay reads: its Pyth price account or its PushFeed feed */ source: PublicKey; quotes: Quote[]; capUsd: bigint; seenSlot: bigint }) {
+export function fastFill(p: Pool, a: { seat: PublicKey; portfolio: PublicKey; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** the account that the market's relay reads: its Pyth price account or its PushFeed feed */ source: PublicKey; quotes: Quote[]; capUsd: bigint; seenSlot: bigint; /** the signers' clock, unix s: the fill lands at most `FRESH_TIME` s after it (1046 later) */ time: number }) {
   if (a.quotes.length < 2 || a.quotes.length > 3) throw new RangeError("fill: two or three prices");
   a.quotes.forEach((q, i) => { if (!Number.isInteger(q.keyIdx) || q.keyIdx < 0 || q.keyIdx > 255 || (i > 0 && q.keyIdx <= a.quotes[i - 1].keyIdx)) throw new RangeError("fill: keys in rising order"); });
-  const d = Buffer.alloc(48); d[0] = 14; a.quotes.forEach((q, i) => { d[1 + i] = q.keyIdx; d.writeBigUInt64LE(q.price, 8 + 8 * i); }); d.writeBigUInt64LE(a.capUsd, 32); d.writeBigUInt64LE(a.seenSlot, 40);
+  const d = Buffer.alloc(48); d[0] = 14; a.quotes.forEach((q, i) => { d[1 + i] = q.keyIdx; d.writeBigUInt64LE(q.price, 8 + 8 * i); }); d.writeUInt32LE(a.time, 4); d.writeBigUInt64LE(a.capUsd, 32); d.writeBigUInt64LE(a.seenSlot, 40);
   return new TransactionInstruction({ programId: p.program, data: d, keys: [...fillKeys(p, a.seat, a.portfolio), r(a.relayCfg), r(a.relayRoot), r(a.pusherSet), r(SYSVAR_INSTRUCTIONS_PUBKEY), r(a.source), ...a.quotes.map((q) => r(q.key, true))] });
 }
 /** The wish to close, written on chain. `worst`: the least a seller or the most a buyer accepts; left out = any price. It stays until all of it is filled or it is dropped: one

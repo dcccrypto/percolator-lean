@@ -43,7 +43,7 @@ namespace OErr
   def badOrder   : UInt64 := 1043 -- no signed order at index 0, or not in this form
   def notTrader  : UInt64 := 1044 -- neither the owner nor the trading key
   def usedUp     : UInt64 := 1045 -- not the next order number, or a resting order's number that is used, cancelled or not of the 64 of now
-  def expired    : UInt64 := 1046 -- the order's last slot has passed, or the prices are older than the order or than `FRESH_SLOTS`
+  def expired    : UInt64 := 1046 -- the order's last slot has passed, or the prices are older than the order, than `FRESH_SLOTS` or than `FRESH_TIME`
   def badQuote   : UInt64 := 1047 -- a price key that is not live in the pinned set, or used twice, or did not sign; not the set's quorum
   def apart      : UInt64 := 1048 -- the prices disagree by more than the set's band
   def worstPrice : UInt64 := 1049
@@ -100,6 +100,9 @@ def ED_SIZE  : UInt64 := 208
 
 /-- A price may be this many slots old when it lands (2 s at 0.2 s a slot). -/
 def FRESH_SLOTS : UInt64 := 10
+/-- And this many seconds on the chain's clock after the time that its signers put into the fill. Slots do not pass while the chain stands still, so without
+    this a fill from before a halt of hours lands in the first slot after it, at the old price. The chain's clock is up to 10 s behind, never far ahead. -/
+def FRESH_TIME  : UInt64 := 20
 /-- SettleClose: the price is made at least this many seconds after the wish. Both are chain time, and the chain's clock is behind: on mainnet by less than
     1 s half of the time, 3.6 s in 5 of 100, 9.4 s at worst in a day. So 12 s here is a price that nobody has seen when he asks. -/
 def ASK_DELAY : UInt64 := 12
@@ -649,6 +652,10 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require (seen <= now) OErr.expired
   SolanaM.require (now - seen <= FRESH_SLOTS) OErr.expired
 
+/-- The fill was signed at most `FRESH_TIME` s ago. `d`: its data, with the signers' clock at 4 (s, u32). -/
+@[noinline] def signedNow (d : Ptr) (ts : UInt64) : SolanaM Unit := do
+  SolanaM.require (ts <= (← loadU32 d 4).toUInt64 + FRESH_TIME) OErr.expired
+
 /-- The market's own relay account (as in `FeedCheck`). -/
 @[noinline] def checkRelay (mkt relay : AccountView) : SolanaM Unit := do
   nonDup relay
@@ -826,7 +833,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   endAsk s 3 0 0
 
 /-- Op 14 `FastFill` `[rcfg(W), percProg, dex, mkt(W), lp(W), rcPda, pfl(W), seat(W), rec(W), relayCfg, relayRoot, pusherSet, instructionsSysvar,
-    source, price key(S) x k]`, data 48 bytes: `[14, key index x3, 0 x4, price x3 @8, limit on the open interest @32 (1e-6 USD), slot seen @40]`. Anybody may send it.
+    source, price key(S) x k]`, data 48 bytes: `[14, key index x3, the servers' time @4 (s, u32), price x3 @8, limit on the open interest @32 (1e-6 USD), slot seen @40]`. Anybody may send it.
     The order itself is not repeated: it is read from the signed message. Before it in the same transaction: Core Refresh (Op 10) of the portfolio and the LP
     where they hold a position. The record of the portfolio is there from the start (`InitRec`, op 7). -/
 def handleFastFill (input : Ptr) : SolanaM Unit := do
@@ -851,7 +858,8 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   checkFillAccounts rcfg percProg dex mkt lp rcPda pfl seat rec progId
   nonDup ixs; nonDup source
   let s := AccountView.dataPtr seat
-  let now ← OldKernels.getClockSlot
+  let (now, ts) ← FeedRelay.getClock
+  signedNow ix.ptr ts
   let sig ← signedOrder ixs
   let o := sig + 112
   forceOver s now
