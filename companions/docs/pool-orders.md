@@ -77,7 +77,9 @@ take money out meanwhile (`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). The
   could hand the pool a millionth of a contract at a time and mark the winner again after each: after 8,100 slots 6.7 of 8 contracts were still there. In the same test the seat is now out after 45 slots, as without that
   person (`orders.ts`, "kept", has such rows). With a price that has jumped against it by more than 10 % from the mark it stays in until the mark has followed, with or without that person.
 - If one of the two conditions fails when the wish is settled, only the pool's part is closed, and the owner asks again.
-- **A wish with a worst price ends when the pool closes the seat.** A wish at any price that nobody tried to settle stays until its owner drops it (op 17, after 20 s): if the pool closes the seat days later, all that the wish asked for goes and not only the pool's
+- **A wish with a worst price ends when the pool closes the seat, so it is no sure way out.** While the pool's stop is on and the price servers are away, somebody on the other side can hand the pool a millionth of a contract, have
+  the seat marked and so end each such wish: in our test 6.7 of 8 contracts were still there after 20 tries. What gets out then is a wish for all at any price. An app must look at the seat again after each price and say this to its user.
+- A wish at any price that nobody tried to settle stays until its owner drops it (op 17, after 20 s): if the pool closes the seat days later, all that the wish asked for goes and not only the pool's
   part. So drop a wish that you no longer want.
 
 **A new pool of a user's market stands in a closed dex** (pools from before stay where they are, in an open one). In Core a dex can be made closed, once and for good. There Core opens a portfolio only if the dex's own key signs, and that key is an address of this program,
@@ -111,7 +113,7 @@ leaves with one side in parts, while the price goes on (pool 50,000):
 | the same, x3,000 | 23.4 % | 27.7 % |
 | the same, x6,000 | | 28.8 % |
 
-(`orders-sides.ts`, `closed-swing.ts`; about 70 settings tried.) This is what we measured, not a limit: the further the price runs, the more such parts fit in, about one percent more each time it doubles. Without op 23 the same person took 26 % at x100 with the other closes in time, and 52 % with them 18 slots late: the keeper has to send all four.
+(`orders-sides.ts`, `closed-swing.ts`; about 70 settings tried.) This is what we measured, not a limit: the further the price runs, the more such parts fit in, about one percent more each time it doubles. A search over 181 settings of the attacker added less than one percent, and longer runs gave 30 % at x10,000 and 37 % at x1,000,000 with closes 27 slots late, 25 % and 30 % on time (economics-1225). Without op 23 the same person took 26 % at x100 with the other closes in time, and 52 % with them 18 slots late: the keeper has to send all four.
 With both sides half full before the price moved, short leaves in between and one last push of 80 %, a day cost 21 %.
 
 Proved (`pushes_take_a_tenth`, about rounds in which one side is opened within the size rule and the price moves; without funding, and for one side at a time): moves of up to 50 %, however many, however slow, with any number of wallets, take at most a tenth of the pool plus what the book forgets meanwhile. Measured on
@@ -227,7 +229,7 @@ fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that
 thin tokens.
 
 ## Known limits
-1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a fifth, and more than a quarter if they hold both sides and leave in parts (28.8 % measured, no limit proved)** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
+1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a fifth, and more than a quarter if they hold both sides and leave in parts (30 % when the price went to 10,000 times; no limit proved)** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
    (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.
 2. **All three servers away: no opening.** Closing takes 13 to 18 s on Pyth markets, 10 to 20 s on ours, while the price is within 10 % of the mark; also while the pool closes winners. If the pool marked the seat before its owner asked, the time counts from the owner's own request.
 3. **After a jump of more than 1 % openings wait** until the mark is near again. Closes against the pool do not, as long as Core's band and the pool's margin allow them.
