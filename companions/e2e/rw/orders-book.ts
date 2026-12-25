@@ -27,7 +27,8 @@ function run(i: number) {
   const word = (o: number) => W.data(p.rcfg).readBigUInt64LE(o), pos = () => W.size(p, { pfl: p.lp }), alive = () => core.parseMarket(W.data(p.l.market.publicKey)).status === 0;
   /** A: what this step may have stored */
   const look = (what: string, g: () => any) => {
-    const E = W.money(p.lp), l0 = word(392), m0 = word(400), s0 = word(408), q = pos(), mark = W.markOf(p), r = g(); if (word(408) === s0 && word(392) === l0) return r;
+    // op 21 counts what the market still owes the pool as its money
+    const E = W.money(p.lp) + (what === "op 21" ? W.owed(p) : 0n), l0 = word(392), m0 = word(400), s0 = word(408), q = pos(), mark = W.markOf(p), r = g(); if (word(408) === s0 && word(392) === l0) return r;
     const dt = W.slot - s0, capped = LIE === 2 && dt > DAY ? DAY : dt > YEAR ? YEAR : dt, gone = q * (m0 - mark), got = word(392),
       rule = (money: bigint) => { const left = max0(l0 - ((money / (LIE === 1 ? 5n : 10n)) * capped) / DAY); return gone > 0n ? left + (gone + U - 1n) / U : max0(left - -gone / U); },
       // the pool's gain counts as money from the moment the losing side has paid it in, which the exit itself may do
