@@ -8,14 +8,14 @@ permissions:
   statuses: write
 env:
   LEAN_NUM_THREADS: 2
-  TESTED: 12a9ef76cb611a7221f2c858381a1d03f9d9576b
+  TESTED: e5b114ea16082b5bf16a2a1b807c4a58d42caca8
 jobs:
   proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 1, ref: "12a9ef76cb611a7221f2c858381a1d03f9d9576b" }
+        with: { fetch-depth: 1, ref: "e5b114ea16082b5bf16a2a1b807c4a58d42caca8" }
       - run: '[ "$(git rev-parse HEAD)" = "$TESTED" ]'
       - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
       - run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/e.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/e.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
