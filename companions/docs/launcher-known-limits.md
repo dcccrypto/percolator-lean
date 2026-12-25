@@ -7,7 +7,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 
 ## Where it runs
 
-1. **Devnet only.** On the devnet stack of 24 Dec 2026 the Launcher is `AcJrdUVAEEvxg7StF7LvyWf6ALH2wY7kKf7vkxR2T5Rt`. It is not deployed on mainnet.
+1. **Devnet only.** On the devnet stack of 24 Dec 2026 the Launcher is `AcJrdUVAEEvxg7StF7LvyWf6ALH2wY7kKf7vkxR2T5Rt`. It is not deployed on mainnet. **That program is an earlier build
+   (`338149ef`) without the waiting times and without the rule on shares of points 7 and 8.** They hold there only after the upgrade to the file of `ci/rw-elfs.sha256`.
 2. **Core is not changed by the Launcher.** The Launcher is a companion over the rewritten Core, `dcccrypto/percolator-lean` at `516acf04` (Toly's
    `78333d06` with one change in the program: an unpaid gain counts 0 towards initial margin). A market the Launcher created follows Core's rules for trading,
    takeover, settlement and resolution; the Launcher's checks apply at its own instructions.
@@ -22,7 +23,7 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    (a) Trade fees: a trader pays on the contracts he opens or takes over from the other side; closing and handing over are free. The fee of a
    takeover (liquidation) goes to the taker, not to `rewardAccrued`.
    (b) In a RESOLVED market, once no unpaid gain is left (`totalPosPnl == 0`), the dust of the pool and the whole insurance go to `rewardAccrued`,
-   because a Launcher market has no `insuranceAuth`. Insurance that anyone deposited into such a market and that is left at that point is split too.
+   because a Launcher market has no `insuranceAuth`. Insurance that anyone deposited straight into such a market is split too: **he can never take it out again.** (The insurance pool, point 8, is another pot; from that one people can leave.)
    The buffer does not move this way: a Launcher market's `bufferAuth` is its buffer pool.
    Traders' collateral and open positions never pass through the Launcher.
 5. **The split uses floor division.** The protocol and buffer shares are floored; the creator receives the remainder (`planCreator`, theorems
@@ -30,7 +31,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 6. **No longer applies** (the LP share). There is no LP share, LP bucket or `BindVault`; the bytes that held them are reserved and zero.
 7. **The buffer share can go to the protocol owner.** That is so when the market's status is neither ACTIVE nor WINDDOWN, and while the market's
    insurance pool has fewer than 1,000,000 shares, about $1 (no pool yet, no deposit yet, or nearly everybody has left). Otherwise most of that money would belong to nobody:
-   the first 1,000 shares ($0.001) are locked, nobody holds them, and they own their part of whatever is paid in. **So a pool of less than $1 earns nothing.**
+   the first 1,000 shares ($0.001) are locked, nobody holds them, and they own their part of whatever is paid in. **So a pool with fewer than 1,000,000 shares earns nothing**, about $1 in a new one. After losses that can be less than $1,
+   after fees or gifts more.
    Money that somebody gives to the buffer directly, before the first deposit, does stay there for good.
    **A market whose insurance pool ever had a deposit can be resolved but not closed** (Core wants an empty buffer, 119): the creator does not get the rent of the market account back.
 8. **Anyone may call `Distribute`, and it pays all shares or none.** A stranger can pay for it; the destination accounts are checked, so the caller
@@ -42,14 +44,16 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    (a) somebody deposits while fees wait, calls `Distribute`, requests at once and leaves after the wait with his part of those fees; meanwhile a loss would hit him too.
    The less often `Distribute` is called, the more there is to take.
    (b) A request does not expire. Whoever has waited it out can leave at any moment, also just before a loss that he sees coming. While he waits he earns nothing: his payout is
-   capped at what the shares were worth when he asked. The rest goes to those who stay. If nobody stays, it belongs to nobody, for good: 120 of fees in the test, and it dilutes every
-   later holder. Our launch step therefore puts $1 of ours into each pool and leaves it there (row `PW7.the-rest-has-an-owner`). A pool without such a deposit has this fault.
+   capped at what the shares were worth when he asked. The rest goes to those who stay. If nobody stays, it belongs to nobody, for good, and one share is then so dear that the pool earns nothing until somebody has put in about
+   1,000 times what was left behind ($120 in a review test: about $120,000). A deposit that stays prevents it (row `PW7.the-rest-has-an-owner`). For the devnet launch we put $1 of ours into each new pool; no program does it, so look whether a
+   pool has it.
    (c) Markets made by a Launcher from before this rule keep their pool without waits.
-   **What a crash costs the insurance pool.** It pays for accounts that went broke before somebody closed them. Somebody can trade with himself in Core at the late mark and let the losing side go
+   **What a crash costs the insurance pool** (measured on markets of users' tokens, rows `LATE` and `CRASH` of `e2e/litesvm/poolloss.ts`). It pays for accounts that went broke before somebody closed them. Somebody can trade with himself in Core at the late mark and let the losing side go
    broke, again and again while the mark follows the price. A fall of 95 %, 20,000 contracts, 5,000 in the insurance pool: closed one crank late it has 4,563 left, three late 4,119, ten late 2,750. A pool
    of the market that goes broke against its creator's own second wallet cost it 1.80 when closed within 12 cranks, 782 after 40, and all 5,000 when nobody closed it until the end.
-   So the money there depends on a keeper that closes broke accounts within seconds. We run one; nothing on chain makes sure of it.
+   So the money there depends on a keeper that closes broke accounts within seconds. We mean to run one; nothing on chain makes sure of it.
    BufferTranche needs a pool without waits, so it does not work with this Launcher; it is not part of the devnet launch, and neither is PositionCustody.
+   An earlier BufferTranche with a known fault is on devnet: do not use it.
 
 ## What "verified" means
 
@@ -65,7 +69,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 11. **The protocol owner has powers.** One key (`protocolOwner`, set at `InitLauncher` by the upgrade authority) signs `RegisterFeed`, `RetireFeed`
     and `RefreshFeed`. A retired feed can make markets that use it unverifiable; `RefreshFeed` puts it back in use. A FeedRelay market is only
     verified if this key is also the relay's guardian, and a guardian can halt the relay: no new price until it is lifted. Where the key is also the
-    relay's registrar it can retire a source for good. Under a verified FeedRelay market the owner can therefore stop the price.
+    relay's registrar it can retire a source for good. Under a verified FeedRelay market the owner can therefore stop the price,
+    and once it is older than `maxStaleness` anybody can end the market at that old price.
 
 ## What is proved and what is tested
 

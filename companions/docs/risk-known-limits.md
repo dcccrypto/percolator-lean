@@ -4,9 +4,8 @@ Applies to `Companions/RiskController.lean` on the rewritten Core. The pool is t
 of the council of 24 Dec 2026 on a local simulator, in test dollars. This page lists limits, not guarantees.
 
 **In short, for the devnet launch of tokens without a Pyth feed (test money).** Somebody puts his own money into the pool of a token. A bot that sees
-the price move before our servers post it can win from that pool again and again. In a model of one week it wins 1 to 50 % of the pool; if it is the
-creator's own bot, which gets the trading fees back, the pool loses 1 to 87 % (point 2, the table). A sudden jump that the price servers have not
-seen yet is lost in full. **Whoever can move the token's own price, for example its maker, can empty the pool in less than an hour.** **Put into such a pool only what may be gone.** The money of traders does not go this way.
+the price move before our servers post it can win from that pool again and again. **On 15 real thin tokens, recorded for two hours, a model bot took 23 % of the pool on average, on one token 86 %** (point 2). A sudden jump that the price servers have not
+seen yet is lost, less the spread and the fee. **Whoever can move the token's own price, for example its maker, can empty the pool in less than an hour.** **Put into such a pool only what may be gone.** The collateral of traders does not go this way. Money in a market's insurance pool can be lost in a crash (`docs/launcher-known-limits.md`, point 8).
 
 ## The price is the mark, and the mark can lag
 
@@ -38,19 +37,21 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      | a Pyth price on chain every | a stranger's best bot wins | the pool loses to it | the pool loses to its creator's own bot |
      |---|---|---|---|
      | 1 s | 4 to 10 % | more than that | 43 to 64 % |
-     | 20 s (ours) | 11 to 20 % | 25 to 40 % | 72 to 94 % |
+     | 20 s | 11 to 20 % | 25 to 40 % | 72 to 94 % |
 
-     **At 20 s the gate changes nothing in these numbers.** It stops the sudden jumps of the rows above. The same bot on the programs themselves, ETH, seven days, the pool set
-     back to 20,000 each day: it wins 14.9 % and the pool loses 30.8 %; the creator's own bot takes 13 to 15 % of the pool a day. An earlier version of this page
+     **On 24 Dec our devnet posted every 30 s, which is worse than the last row and was not modelled.** At 20 s the gate changes nothing in these numbers. It stops the sudden jumps of the rows above. The same bot on the programs themselves, ETH, seven days, the pool set
+     back to 20,000 each day: it wins 14.9 % and the pool loses 30.8 %; the creator's own bot took 13 and 15 % of the pool on the two days tried. An earlier version of this page
      said 10.0 to 14.1 %: that bot did not choose when to close.
 
-     The bot may also post a price itself that is some seconds old. The gate takes one of up to 40 s, or the relay's `maxSourceAge` if that is less. With our post
-     every 20 s, a limit of 2 s would leave 4.0 to 7.7 % to a bot that does not choose when to close (`age.py`); every order would then have to bring its own fresh price. It is a model, not a
+     The bot may also post a price itself that is some seconds old. The gate takes one of up to 40 s, or the relay's `maxSourceAge` if that is less. With a post every 20 s and a limit of 2 s the pool would still lose 4.0 to 7.7 % to a bot that does not choose when to close (`age.py`); every order would then have to bring its own fresh price. It is a model, not a
      test on the program.
    - **A token on a pusher feed: its price is an average of about 25 s, so whoever watches the token's own pools is always ahead.** The spread is what
      protects the pool, so it is at least 1 % there: `InitRisk` and `SetDials` refuse less (1023). At a jump of 3 % he keeps 1.88 % of the order, at 6 % 4.86 %; at
-     1 % he loses 0.10 % (`usermarket.ts`, rows `J2`). A model of one week, a post every 5 s, half the pool per order, stand-ins for thin tokens
-     because none was recorded (`tools/open-gate-model/week.log`; WIF, PEPE and BONK on an exchange were not worse); a real token can be:
+     1 % he loses 0.10 % (`usermarket.ts`, rows `J2`). **Fifteen real thin tokens** (depth $18,000 to $1.4 million) were recorded for two hours on one evening. A model bot that fills
+     at the mark, with a rule chosen on the other fourteen, half the pool per order, spread 1 %, the gate and a post every 5 s, took 23 % of the pool on average (standard error 7): less than half a percent on four of them, 2 to 15 % on five, 29 to 86 % on six
+     (`tools/open-gate-model/thin-tokens.md`). At that pace such a pool is gone within a day. It is one evening and a model, not a run on the programs.
+
+     Larger tokens over one week in the same kind of model (`tools/open-gate-model/week.log`; the last column is from an earlier run that is not in the tree):
 
      | stand-in | the bot wins | the pool loses to its creator's own bot | the same at a spread of 0.2 % |
      |---|---|---|---|
@@ -58,14 +59,15 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      | ZEC | 12 % | 20 % | 87 %, 291 % |
      | SOL with four times its moves | 50 % | 87 % | 506 %, 1,058 % |
 
-     (More than 100 % means a pool that is filled up again.) What bounds a single loss is the feed's cap on what the pool opens. Our launch server sets it by the depth of
+     WIF and PEPE were like AAVE; on BONK a stranger wins 4 % and the creator's own bot takes 50 %. (More than 100 % means a pool that is filled up again.) What bounds a single loss is the feed's cap on what the pool opens; five markets on one token have it five times. Our launch server sets it by the depth of
      the token's own pools on the day of the launch; no program checks that, and nobody lowers it by himself when those pools get thinner.
    - **Who moves the token's price takes the whole pool.** He buys from the pool at the fair price, moves the token's own pools up by 25 % until the mark is there, closes, sells,
      lets the price fall back, closes, and again. The gate lets every one of these orders in, because mark and source agree. A pool of 50,000 with a cap of 20,000 had 41,619 left after 5 minutes,
      16,877 after 18 and 1,882 after 41; with moves of 50 % 1,013 after 41 minutes; a pool of 20,000 had 927 after 32. What it costs him to move the token's own pools for some minutes is not in
      these numbers. It decides whether he gains, not whether the pool loses.
-     Accepted by the owner on 24 Dec 2026 for the devnet launch: test money, with a warning in the app. Never for mainnet.
-     An order priced by a later post would end all of this (`docs/open-gate-later-price.md`) and does not exist.
+     The owner accepted a loss of 1 to 87 % a week on 24 Dec 2026, for test money on devnet, with a warning in the app, never for mainnet. The two hours of real tokens and the loss to
+     somebody who moves the price came later and are larger; he was told on 25 Dec.
+     An order priced by a later post would end nearly all of this (`docs/open-gate-later-price.md`; in the same model the bot then gains nothing). It is not in this version.
    - **A check is good until the end of its slot.** If a new price, a pause, a halt or a lower cap lands in the same slot after the check, one order can still open on it.
      It is no more than an order that lands just before. The check is used up by one order.
    - **Retiring a source is not a halt.** `RetireSource` of the relay stops the price of a market, not the pool's openings: they go on while the last mark is near the source, until the price is older than
@@ -81,9 +83,9 @@ open gate"): the mark is no further from the source than the pool's spread, at m
      with a relay program of his own; then the gate compares with his own price. Such a market is not from our Launcher.
    - Users who trade with each other directly in Core are not checked.
 
-   **The controller that ran on devnet from 24 Dec 2026 (`b431e494`) is from before the gate.** Point 2 was accepted for it on 24 Dec: 11 to 24 % of the
-   pool in a week at the pace devnet had then, a 5 % jump about 4.4 %, a 30 % jump about 29 %. That is for the devnet launch, test money, BTC, ETH and SOL and
-   our own pools, not for tokens of users and not for mainnet. The program of this tree has the gate.
+   **The controller that ran on devnet from 24 Dec 2026 (`b431e494`) is from before the gate.** It loses at least as much as the table: 25 to 40 % of the
+   pool in a week to a stranger's best bot at a post every 20 s, not the 11 to 24 % on which the owner accepted it on 24 Dec; a 5 % jump costs it about 4.4 %, a 30 % jump about 29 %. BTC, ETH and SOL are our own test
+   markets with our own pools, not offered to the public. The program of this tree has the gate.
 
    Which markets can get a pool: the Launcher verifies only markets priced from feeds in its registry: one feed through a
    FeedRelay (`checkRelayOracle`), or through an OracleAdapter one feed or one divided by another, such as ETH/BTC (`checkAdapterOracle`). Only the
@@ -121,17 +123,15 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    on a pool of 20,000: 201 contracts, 40 in fees and 4,020 of his own money locked; then openings are refused (1024). Closing is not affected, and the room is back when he closes or
    when the pool gets more money.
 7. **The first unpaid loss ends a market whose buffer is empty** (Core's rule). In a new market a stranger can make such a loss on purpose for some cents. Then nobody can open
-   there, and everybody closes in the wind-down. A deposit into the insurance pool at the launch makes it dearer, not impossible: the loss must be larger than the buffer. Against a
-   buffer of 1 it took a position of 250 between two wallets of one person and a fall of just over 20 %, and cost him nothing; against a buffer of 100 the market stayed open.
-8. **The mark of "verified" can be lost for a while** when a Pyth feed is quiet for some minutes or jumps by 15 %. Anybody may remove it then, and anybody may set it again once the price is
+   there, and everybody closes in the wind-down. A deposit into the insurance pool at the launch makes it dearer, not impossible: the loss must be larger than the buffer. In a review test, against a buffer of 1 it took a position of 250 between two wallets of one person and a fall of just over 20 %, and cost him nothing; against a buffer of 100 the market stayed open.
+8. **The mark of "verified" can be lost for a while** when a Pyth feed is quiet for some minutes or the mark is more than 2 % away from it. Anybody may remove it then, and anybody may set it again once the price is
    fresh. No money moves.
 
 ## After a large rise a winner may not get out at once
 
 9. **The pool must have the margin to take a position over.** While other holders are on the other side, the close of a winner makes the pool's own position larger, and Core asks for
    its initial margin at the new price. The size limits prepare for a move of the pad (20 % in our launch terms), not for more. Measured, pool of 10,000, one holder long
-   8,000 and one short 4,000 from 1: at 2 the long closes all; at 3 "close all" is refused (107), in pieces 7,520 of 8,000 go; at 3.4 only 4,760, and 3,240 contracts worth 11,016 stay
-   open. If the price comes back, that gain is gone. It ends when the pool gets money, when somebody takes the other side in Core, or in a wind-down, which cannot be started while
+   8,000 and one short 4,000 from 1: at 2 the long closes all; at 3 "close all" is refused (107), in pieces about 7,500 of 8,000 go; at 3.4 only about 4,800, and some 3,200 contracts worth 11,000 stay open. If the price comes back, that gain is gone. It ends when the pool gets money, when somebody takes the other side in Core, or in a wind-down, which cannot be started while
    the price is fresh. **A token that triples within minutes is not rare.**
 10. **Somebody with a cent in the insurance pool can keep the highest leverage of new orders one step down** (4x to 3x in the test), by taking out a single share again and again:
    the controller reads every fall of the buffer as an unpaid loss (`noteBadDebt`). Closing is not affected and no money moves.

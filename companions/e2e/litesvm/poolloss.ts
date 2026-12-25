@@ -24,6 +24,22 @@ const closeBroke = (W: UserWorld, u: User, pfl: any) => W.send(core.liquidatePor
   check("PUMP.money", W.conserved(), `he made ${usd(equity(W, a) - a0)}`);
 }
 
+// ================================================================ two stolen pusher keys of three: the gate compares the mark with the price that they post
+{
+  const { W, u } = start(50_000n * U, 20_000n * U), a = W.owner(20_000n * U), e0 = W.equity(a), two = (p: bigint) => [p, p, null], hold = (p: bigint, n: number) => W.run(u, n, () => two(p));
+  hold(3n * U, 700); const top = W.mark(u); check("TWO.the-mark-follows-them", top > (15n * U) / 10n, `mark ${usd(top)}`); const far = W.open(u, a, false, 1_000n * U); check("TWO.shut-while-they-post-far-away", !far.ok, `${far.code}`);
+  W.wait(1); W.posts(u.feed, two(top)); W.wait(1); W.crankUser(u); const m = W.mark(u); W.wait(1); W.posts(u.feed, two(m)); const s = W.open(u, a, false, 1_000n * U); check("TWO.open-when-they-post-the-mark", s.ok, s.ok ? "landed" : `refused with ${s.code}`);
+  hold(U, 900); const c = W.close(u, a); check("TWO.they-win-from-the-pool", c.ok && equity(W, a) - e0 > 500n * U, `he made ${usd(equity(W, a) - e0)} on 1,000 contracts`); check("TWO.money", W.conserved());
+}
+
+// ================================================================ how fast and how old the price can be
+{
+  const { W, u } = start(50_000n * U, 20_000n * U), a = W.owner(20_000n * U), lim = () => W.feedOf(u.feed).limPrice; W.crankUser(u);
+  W.wait(90); const old = W.open(u, a, true, U); check("AGE.the-pool-opens-on-a-price-of-90-slots", old.ok, old.ok ? "landed" : `refused with ${old.code}`); W.wait(11); const gone = W.open(u, a, true, U); check("AGE.not-on-one-of-101", !gone.ok, `${gone.code}`);
+  W.all(u.feed, U); W.wait(1); W.all(u.feed, U); const l0 = lim(); for (let i = 0; i < 150; i++) { W.wait(1); W.all(u.feed, 3n * U); } check("LIMIT.a-post-every-slot", lim() > (l0 * 1_100n) / 1_000n && lim() <= (l0 * 1_052n * 1_052n) / 1_000_000n, `${l0} to ${lim()} in 150 slots`);
+  for (let i = 0; i < 30; i++) { W.wait(30); W.all(u.feed, 3n * U); } const m0 = W.mark(u); for (let i = 0; i < 75; i++) { W.wait(2); W.all(u.feed, 3n * U); W.crankUser(u); } check("LIMIT.a-mark-that-nobody-cranked-catches-up-faster", W.mark(u) > (m0 * 15n) / 10n, `${m0} to ${W.mark(u)} in 150 slots`);
+}
+
 // ================================================================ a record at the pool without a position behind it, used after a jump
 for (const mode of ["held", "old-record", "synced"]) {
   const N = 5_000n * U, { W, u } = start(50_000n * U, 20_000n * U), a = W.owner(10_000n * U), b = W.owner(10_000n * U), lp = { pfl: u.lp }, t0 = W.equity(a) + W.equity(b), l0 = equity(W, lp), fall = (U * 80n) / 100n;

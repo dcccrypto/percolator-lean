@@ -24,7 +24,7 @@ when the holder's record does not cover the position, so an exit never waits for
   `GAP_EMPTY_BPS` 25 becomes 10. It sends no orders to pools, so nothing else changes there.) At 25 bps in an empty market the first order is refused at a
   spread of 20 bps. Or the app puts the relay's crank before the order (`first` of `buildTrade`).
 - The Pyth price must be posted at least every 40 s, or nothing opens. **That is the least, not the goal.** With a post every 20 s a bot that watches the
-  exchange still takes nearly as much as without the gate; with one every second it finds nothing (`docs/risk-known-limits.md`, point 2). Before real money:
+  exchange still takes nearly as much as without the gate; with one every second a bot that also picks its moment to close still takes 4 to 10 % a week (`docs/risk-known-limits.md`, point 2). Before real money:
   post every 1 to 2 s, or let the app post a fresh price with each order and give the relay a small `maxSourceAge`.
 - Watch the share of time in which `priceGate` refuses. A market that is shut for minutes without a jump has a keeper or poster problem.
 
