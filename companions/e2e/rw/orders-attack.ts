@@ -78,5 +78,5 @@ function run(i: number) {
   console.log(`run ${i}: ${style}, keeper every ${every * 9} slots, pool at worst -${worst.toFixed(1)} %, mark ${f(W.markOf(p))}`);
 }
 for (let i = 0; i < RUNS; i++) run(i);
-if (!LIE && RUNS >= 6 && ((n["forced-filled"] ?? 0) < 2 || (n["under-closed"] ?? 0) < 1)) { bad++; console.log("FAIL too little happened"); }
+if (!LIE && RUNS >= 6 && (process.env.STYLE === "both" ? (n["two"] ?? 0) < 50 || (n["leaves-in-parts"] ?? 0) < 5 : (n["forced-filled"] ?? 0) < 2 || (n["under-closed"] ?? 0) < 1)) { bad++; console.log("FAIL too little happened"); }
 console.log(`orders-attack seed ${SEED}${LIE ? ` LIE ${LIE}` : ""}: ${RUNS} runs of ${STEPS} steps, worst -${Math.max(...drops).toFixed(1)} %, ${bad} found ${JSON.stringify(n)}`); process.exit(bad ? 1 : 0);

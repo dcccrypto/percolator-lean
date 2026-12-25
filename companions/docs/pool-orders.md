@@ -1,6 +1,6 @@
 # Pool orders: a fill at the first price made after the order
 
-Program: `Companions/PoolOrders.lean` (ops 10 to 22 of the RiskController; every other op goes on to `RiskController.lean`). Client: `client/orders.ts`. Price
+Program: `Companions/PoolOrders.lean` (ops 10 to 23 of the RiskController; every other op goes on to `RiskController.lean`). Client: `client/orders.ts`. Price
 server: `orders-server/`. Proofs: `Companions/PoolOrdersVerify.lean`. Tests: `e2e/rw/orders.ts`, `e2e/rw/orders-fuzz.ts` (random life against a second model), `e2e/rw/orders-attack.ts` (random attacker
 against the rules of the pool's loss), `e2e/orders-server-unit.ts`, `e2e/orders-server-fuzz.ts` (random trader and a bad server against the rule of the price), `e2e/speed/`.
 A pool that `InitRisk` makes is of version 8 and trades only like this: op 1 answers 1040. Older pools keep op 1.
@@ -76,7 +76,15 @@ That needs somebody who sends ops 21, 16, 22 and 23 within about 25 slots; anybo
 `orders-attack.ts` looks for a way round both sentences with random moves of somebody who has all the money, many wallets and the price in their hand. `orders-sides.ts` measures one person who holds both sides, lets the price run and then
 leaves with one side in parts, while the price goes on (pool 50,000):
 
-@@SIDES@@
+| the price goes to | keeper late by | one seat a side | two | five |
+|---|---|---|---|---|
+| x10, x50, x100, x300 | 0 slots | 0.7 % | 1.3 % | 3.1 % |
+| the same | 18 slots | 1.3 % | 2.2 % | 5.1 % |
+| the same | 27 slots | 1.6 % | 2.7 % | 6.1 % |
+| x0.05 | 0 to 27 slots | 0.3 % | 0.3 % | 0.3 % |
+
+(The largest loss of the pool in each run.) Without op 23 the same person took 26 % at x100 with the other closes in time, and 52 % with them 18 slots late: the keeper has to send all four.
+The worst single day that anybody found, with both sides half full before the price moved, short leaves in between and one last push of 80 %, cost 21 %.
 
 Proved (`pushes_take_a_tenth`, about rounds in which one side is opened within the size rule and the price moves; without funding, and for one side at a time): moves of up to 50 %, however many, however slow, with any number of wallets, take at most a tenth of the pool plus what the book forgets meanwhile. Measured on
 the program files with the review's script (`e2e/rw/orders-week.ts`, pool 50,000):
