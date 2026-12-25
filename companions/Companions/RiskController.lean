@@ -53,6 +53,7 @@
               checks the mark against the market's public source (Pyth or PushFeed) and leaves a ticket for this slot in the cfg; the next
               Trade or Crank uses the ticket up.
   10 .. 14    removed (12 to 14 were InitReceiver, Split and Drain)
+  26 MakeDex  `[dex(W), payer(S,W), percProg, mint, vault(W), token program, System program]` (anybody): one step towards the closed dex
 -/
 import LeanSVM
 import Percolator.Layout
@@ -2412,6 +2413,57 @@ def handlePrepareCfg (input : Ptr) : SolanaM Unit := do
   requireNonDup rcfg; requireNonDup mkt; requireNonDup creator; requireNonDup sysProg
   stepToEmpty sysProg rcfg TAG_CFG (AccountView.keyPtr mkt) (AccountView.keyPtr creator) progId CfgOff.size RErr.badPda
 
+/-- Core Op 0 `InitDex` `[dex(W,S), payer(W,S), mint, vault(W), token program, System program]`, data `[0, 3]`: a closed dex, and its mint may
+    have a freeze authority, as USDC has. The dex signs here, the payer signed the outer transaction. -/
+@[noinline] def cpiInitDex (percProg dex payer mint vault tokProg sysProg : AccountView) (bump : UInt64) : SolanaM Unit := do
+  let buf ← stackAlloc 576
+  let metas := buf + 40
+  let infos := buf + 136
+  let data  := buf + 472
+  storeU8 data 0 IxOp.initDex
+  storeU8 data 1 3
+  writeMeta metas        dex     1 1
+  writeMeta (metas + 16) payer   1 1
+  writeMeta (metas + 32) mint    0 0
+  writeMeta (metas + 48) vault   1 0
+  writeMeta (metas + 64) tokProg 0 0
+  writeMeta (metas + 80) sysProg 0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  payer
+  writeAccountInfo (infos + 112) mint
+  writeAccountInfo (infos + 168) vault
+  writeAccountInfo (infos + 224) tokProg
+  writeAccountInfo (infos + 280) sysProg
+  writeInstruction buf (AccountView.keyPtr percProg) metas 6 data 2
+  let signersArr ← writePdaSigner4 (buf + 480) TAG_DEX (AccountView.keyPtr percProg) (AccountView.keyPtr mint) bump.toUInt8
+  let rc ← sysInvokeSignedC buf infos 6 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- Op 26 `MakeDex` `[dex(W), payer(S,W), percProg, mint, vault(W), token program, System program]` (anybody): one step towards the closed dex of
+    this Core program and mint, at `["pldx", percProg, mint]`: Allocate, then Assign to Core, then Core's InitDex. Before it somebody sends the
+    rent of 80 bytes. Nothing of the result is up to the caller, so it does not matter who calls first. -/
+def handleMakeDex (input : Ptr) : SolanaM Unit := do
+  let (n, dex, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 7) Err.invalidInstructionData
+  let payer    ← AccountView.nextCursor dex
+  let percProg ← AccountView.nextCursor payer
+  let mint     ← AccountView.nextCursor percProg
+  let vault    ← AccountView.nextCursor mint
+  let tokProg  ← AccountView.nextCursor vault
+  let sysProg  ← AccountView.nextCursor tokProg
+  requireNonDup dex; requireNonDup payer; requireNonDup percProg; requireNonDup mint; requireNonDup vault; requireNonDup tokProg
+  requireNonDup sysProg
+  SolanaM.require (← AccountView.isWritable dex) Err.invalidAccountData
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) RErr.progMismatch
+  SolanaM.require (← AccountView.isExecutable percProg) RErr.progMismatch
+  let core := AccountView.keyPtr percProg
+  let key := AccountView.keyPtr mint
+  let bump ← canonBump TAG_DEX core key progId (AccountView.keyPtr dex) RErr.badPda
+  checkSystemProg sysProg
+  if (← pubkeyEq (AccountView.ownerPtr dex) core) then cpiInitDex percProg dex payer mint vault tokProg sysProg bump
+  else if (← AccountView.dataLen dex) == 0 then pdaSystemCpi sysProg dex dex TAG_DEX core key core bump DexOff.size 0 8
+  else pdaSystemCpi sysProg dex dex TAG_DEX core key core bump DexOff.size 0 1
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
@@ -2426,6 +2478,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 7 then handleInitRec input
   else if op == 8 then handlePrepareCfg input
   else if op == 9 then handleFeedCheck input
+  else if op == 26 then handleMakeDex input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
