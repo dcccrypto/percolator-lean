@@ -758,14 +758,21 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   SolanaM.require (qty != 0) RErr.badParams
   startAsk s qty (← loadU64 ix.ptr 16) now ts
 
+/-- At most what an order can name as a price. -/
+@[noinline] def priceTop (x : UInt64) : SolanaM UInt64 := do
+  if MAX_PRICE < x then return MAX_PRICE
+  return x
+
+@[noinline] def storeTwo (a b : UInt64) (out : Ptr) : SolanaM Unit := do
+  storeU64 out 0 a
+  storeU64 out 8 b
+
 /-- A price that is surer than `most` counts as it is, another one at both of its ends. -/
 @[noinline] def storeAround (p c most : UInt64) (out : Ptr) : SolanaM Unit := do
-  if c <= most then
-    storeU64 out 0 p
-    storeU64 out 8 p
+  if c <= most then storeTwo p p out
   else
-    storeU64 out 0 (p - c)
-    storeU64 out 8 (lower MAX_PRICE (p + c))
+    let top ← priceTop (p + c)
+    storeTwo (p - c) top out
 
 /-- Of all prices of a feed, each with its own time and the time of the one before, only the first at or after `t` passes. -/
 @[noinline] def firstAfter (t before made : UInt64) : SolanaM Unit := do
