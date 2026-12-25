@@ -108,6 +108,8 @@ const NT = N("NT", 12), RATE = N("RATE", 6), BIAS = N("BIAS", 0), STYLE = env("S
 for (let i = 0; i < NT; i++) { const m = usd(pick([20, 50, 100, 300])), s: Seat = W.sit(p, m, m); names.push(`t${i + 1}`); pfls.push(s.pfl); T.push({ open: false, s, style: STYLE === "mix" ? pick(["trend", "random", "contra"]) : STYLE, put: m, until: 0, id: i + 1 }); ev({ k: "dep", who: i + 1, amt: m }); }
 if (atkHow) for (let i = NT; i < NT + 2; i++) { const m = pool0 * 3n, s: Seat = W.sit(p, m, m); names.push(`t${i + 1}`); pfls.push(s.pfl); T.push({ open: false, s, style: "atk", put: m, until: 1e9, id: i + 1 }); ev({ k: "dep", who: i + 1, amt: m }); }
 if (pushX > 0) { const m = pool0 * 3n, s: Seat = W.sit(p, m, m); names.push(`t${NT + 1}`); pfls.push(s.pfl); T.push({ open: false, s, style: "atk", put: m, until: 1e9, id: NT + 1 }); ev({ k: "dep", who: NT + 1, amt: m }); }
+/** BOTH="run:lift": one person holds the full long and the full short, waits until the price has gone `run` times up or down (or two days), then leaves with the losing side in parts, the winner at the end. lift > 0: they push the DEX pool there themselves, 8 % more at each part, and back at the end */
+const [bothRun, bothLift] = env("BOTH", "0:0").split(":").map(Number), BI = T.length; if (bothRun > 0) for (const z of [0, 1]) { const m = pool0 * BigInt(z ? Math.ceil(Math.max(bothRun, 3) * 0.4) + 2 : 3), s: Seat = W.sit(p, m, m); names.push(`t${BI + z + 1}`); pfls.push(s.pfl); T.push({ open: false, s, style: "atk", put: m, until: 1e9, id: BI + z + 1 }); ev({ k: "dep", who: BI + z + 1, amt: m }); }
 ev({ k: "names", names, styles: T.map((x) => x.style), spare: T.map((x) => W.balance(x.s.tok)) }); bal("start");
 const logf = (s: any, tag: string) => { const rows: bigint[][] = s.logs.filter((l: string) => /^Program log: 0x/.test(l)).map((l: string) => l.slice(13).split(", ").map((h: string) => BigInt(h))); return rows.filter((r) => String(r[0]) === tag); };
 const fillEv = (who: number, buys: boolean, qty: bigint, px_: bigint, how: string, raw: bigint, exit: boolean, x: any = {}) => { mark(); ev({ k: "fill", t: now(), who, buys, qty, px: px_, how, raw, exit, ...x }); hit(how); if (who) T[who - 1].open = W.size(p, T[who - 1].s) !== 0n; };
@@ -141,6 +143,11 @@ let step = 0, since = 0, pushes = 0; const hold = AVG > 60 ? 1 + Math.ceil(AVG /
   if (step === 0 && i - since >= pushGap && there()) { const n = room(); if (n > U && openPos(x, true, n, q)) { mul = [1, 1 + pushX]; step = 1; since = i; pushes++; hit("push"); } else since = i - pushGap + 10; }
   else if (step === 1 && i > since + hold && (there() || i > since + 30)) { if (sz === 0n || closePos(x, q)) { const n = room(); if (n > U) openPos(x, false, n, q); mul = [1 + pushX, 1]; step = 2; since = i; } }
   else if (step === 2 && i > since + hold && (there() || i > since + 30)) { if (sz === 0n || closePos(x, q)) { step = 0; since = i; } } };
+let bs = 0, bt = 0, bq = 0n, bothRounds = 0, bothParts = 0, path = 0; const lift = (x: number) => { path += Math.abs(Math.sqrt(x) - Math.sqrt(mul[1])); mul = [mul[1], x]; };
+const bothMinute = (i: number, q: bigint) => { const [a, b] = [T[BI], T[BI + 1]], za = W.size(p, a.s), zb = W.size(p, b.s), near = () => { const m = mk("markPrice"), d = m > q ? m - q : q - m; return d * 100n <= m; }; if (a.asked || b.asked) return;
+  if (bs === 0 && i - bt >= 240 && near() && za === 0n && zb === 0n) { const n = ((book()?.room ?? 0n) * 95n) / 100n, c = (CAP * 95n) / 100n, x = n < c ? n : c; if (x > 5n * U && openPos(a, true, x, q)) { openPos(b, false, x, q); bs = 1; bt = i; bq = q; bothRounds++; hit("both"); if (bothLift > 0) lift(bothLift); } else bt = i - 230; }
+  else if (bs === 1) { const g = Number(q) / Number(bq); if (near() && ((bothLift > 0 && i > bt + 1) || g >= bothRun || g <= 1 / bothRun || i - bt > 2880)) { bs = g >= 1 ? 2 : 3; bt = i; } }
+  else if (bs === 2 || bs === 3) { const [lose, win] = bs === 2 ? [b, a] : [a, b]; if (W.size(p, lose.s) !== 0n) { const eq = worth(u.lp), sz = W.size(p, lose.s), n = sz < 0n ? -sz : sz, big = (n * q) / U > eq * 5n; if (closePos(lose, q, big)) { bothParts++; hit("bothPart"); if (bothLift > 0) lift(mul[1] * 1.08); } } else if (W.size(p, win.s) === 0n || i - bt > 60) { if (W.size(p, win.s) === 0n || closePos(win, q)) { bs = 0; bt = i; if (bothLift > 0) lift(1); } } } };
 // ---- the weeks
 let mret = 0, ended = -1, lpBlocked = 0;
 for (let i = 1; i <= MIN; i++) {
@@ -149,7 +156,7 @@ for (let i = 1; i <= MIN; i++) {
   for (let k = 0; k < subs; k++) { W.wait(150 / subs); if (moves) { const y = made(i, (k + 1) / subs); priced = y !== 0n; if (priced) { pub = y; q = y; } else { q = pub || q; noPrice++; keeper(q); continue; } } else pub = q; if (A) postOne(k % 3, q); else post(q); if (A) atkMove(); if (A || k % 5 === 4 || subs === 2) keeper(q); if (status() !== 0) break; } void base;
   mark(); if (status() !== 0) { ended = i; break; }
   if (A) atkMinute(i, q);
-  mul = [mul[1], mul[1]]; if (pushX > 0 && priced) pushMinute(i, q);
+  mul = [mul[1], mul[1]]; if (pushX > 0 && priced) pushMinute(i, q); if (bothRun > 0 && priced) bothMinute(i, q);
   if (!priced) { hit("minuteWithoutPrice"); }
   mret = i > 60 ? Number(q) / Number(price(i - 60)) - 1 : 0;
   if (priced) for (const x of T) { if (x.style === "atk") continue; const sz = x.open ? W.size(p, x.s) : 0n;
@@ -181,6 +188,6 @@ if (status() === 1) { const s = W.send(W.resolveIx(M)); if (s.ok) ev({ k: "resol
 for (const x of order) takeAll(x); { const a = state(u.lp).cap; if (a > 0n) lpOut(a); } for (const y of stakers) if (!y.done) { if (y.asked === undefined) { unstake(y, 0); W.wait(4600); } unstake(y, 0); } distribute(); bal("end");
 const stuck = T.filter((x) => worth(x.s.pfl) !== 0n).length; for (const x of T) { const s = W.leave(x.s); if (!s.ok) no("closeSeat", s.code); else hit("seatClosed"); }
 const cl = W.get(M) ? W.send(W.closeMarketIx(M, C.publicKey)) : null; if (cl && !cl.ok) no("closeMarket", cl.code);
-ev({ k: "end", noPrice, pushes, pushX, t: now(), cut, vault: W.balance(W.vault), prot: W.balance(pay.protocol), cre: W.balance(pay.creator), wallets: T.map((x) => W.balance(x.s.tok)), stuck, closed: cl?.ok ?? false, lpBlocked, tot, refusals, stakers: stakers.map((y) => ({ who: y.who, put: y.put, done: !!y.done, left: y.done ? 0n : y.x.shares() })) });
+ev({ k: "end", noPrice, bothRounds, bothParts, path, pushes, pushX, t: now(), cut, vault: W.balance(W.vault), prot: W.balance(pay.protocol), cre: W.balance(pay.creator), wallets: T.map((x) => W.balance(x.s.tok)), stuck, closed: cl?.ok ?? false, lpBlocked, tot, refusals, stakers: stakers.map((y) => ({ who: y.who, put: y.put, done: !!y.done, left: y.done ? 0n : y.x.shares() })) });
 console.log(JSON.stringify({ name: process.env.NAME ?? syn, tot, refusals, vaultLeft: W.balance(W.vault).toString(), stuck, closed: cl?.ok, code: cl?.code, open: open_, lpBlocked }));
 process.exit(0);

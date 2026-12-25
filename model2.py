@@ -34,7 +34,7 @@ up = lambda a, b: -(-a // b)
 class Red(Exception): pass
 # the number that the program must give for a reason of the model (Layout.lean PErr, PoolOrders OErr, RiskController RErr); 107 and 108 differ only in which part of the money is locked
 CODES = (('more open than the room', (1024,)), ('opened', (1025,)), ('prices of the servers', (1050,)), ('the servers do not agree', (1048,)), ('more open than the limit', (1051,)), ('while a wish', (1042,)), ('while a close is asked', (1042,)),
-         ('below the margin of Core', (107,)), ('cannot pay', (107,)), ('cash below zero', (108,)), ('more contracts than the market allows', (114,)), ('the mark is too old', (106, 1050)), ('too far from the mark', (130,)), ('while traders hold', (1036,)),
+         ('below the margin of Core', (107, 108)), ('cannot pay', (107,)), ('cash below zero', (108,)), ('more contracts than the market allows', (114,)), ('the mark is too old', (106, 1050)), ('too far from the mark', (130,)), ('while traders hold', (1036,)),
          ('the pool may come', (1031,)), ('a move of a fifth', (1035,)), ('the pool holds more', (107, 1031, 1035)), ('took', (107, 108)))
 def code_ok(x, c):
     for w, cs in CODES:
