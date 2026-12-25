@@ -9,12 +9,12 @@
   4. `isKey_ok`, `checkPusher_ok`: a price counts only with the signature of a live key of the pinned set; `storeRange_ok`, `widen_ok`, `thirdQuote_ok`: the range
      covers the first two prices and a third one. That the keys differ (`readQuotes`: indices in rising order) and all of the handlers around are tested, not proved.
   5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price; `fadeOf_ok`, `room_comes_back`: no loss shuts it for good.
-  6. `under_pays_at_most`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and never pays
-     more than it has.
+  6. `under_pays_at_most`, `perOne_ok`, `perOne_total`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and
+     never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `mayWiden_ok`, `ownWish_ok`, `ownWorst_ok`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
-     it, the owner can ask for all of it once, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
+     closes no more than the pool holds of the other side and than the record covers; `takeOver_keeps`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
+     it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
@@ -624,16 +624,53 @@ theorem nearer_ok {mark base most px : UInt64} {buys : Bool} {s t : SvmState} (h
     · have x : (mark + most).toNat = mark.toNat + most.toNat := by rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]
       subst e; omega
 
-/-- **A seat that is closed for too small a margin never pays more than it has**: what Core takes for closing `qty` contracts at `px`, the difference to
-    the mark rounded up, is at most `can`, the seat's money after its loss. -/
-theorem under_pays_at_most {can qty most d : UInt64} {s t : SvmState} (h : mulDiv64 can POS_SCALE qty s = .ok most t) (hd : d.toNat ≤ most.toNat) :
+/-- `perOne` is the quotient rounded down, or the largest number there is if that does not fit. It is never refused, but for no contracts at all. -/
+theorem perOne_ok {can qty most : UInt64} {s t : SvmState} (h : perOne can qty s = .ok most t) :
+    t = s ∧ (most.toNat = can.toNat * 1000000 / qty.toNat ∨ (most.toNat = 2 ^ 64 - 1 ∧ qty.toNat * 2 ^ 64 ≤ can.toNat * 1000000)) := by
+  have eP : POS_SCALE.toNat = 1000000 := by decide
+  have eM : OldKernels.mulHi64 can POS_SCALE = LeanSVM.Verify.DslArithU128.mulHi64 can POS_SCALE := rfl
+  have hi := LeanSVM.Verify.DslArithU128.mulHi64_toNat can POS_SCALE
+  rw [← eM, eP] at hi
+  unfold perOne at h
+  split at h <;> rename_i c
+  · obtain ⟨e, e2⟩ := bpure h
+    refine ⟨e2, .inr ⟨by rw [e]; decide, ?_⟩⟩
+    have c := UInt64.le_iff_toNat_le.mp c
+    rw [hi] at c
+    calc qty.toNat * 2 ^ 64 ≤ can.toNat * 1000000 / 2 ^ 64 * 2 ^ 64 := Nat.mul_le_mul_right _ c
+      _ ≤ can.toNat * 1000000 := Nat.div_mul_le_self _ _
+  · obtain ⟨-, e, e2⟩ := (Math.mulDiv64_ok_iff ..).mp h
+    rw [eP] at e
+    exact ⟨e2, .inl e⟩
+
+theorem perOne_total (can qty : UInt64) (s : SvmState) (hq : qty ≠ 0) : ∃ most, perOne can qty s = .ok most s := by
+  have eP : POS_SCALE.toNat = 1000000 := by decide
+  have eM : OldKernels.mulHi64 can POS_SCALE = LeanSVM.Verify.DslArithU128.mulHi64 can POS_SCALE := rfl
+  have hi := LeanSVM.Verify.DslArithU128.mulHi64_toNat can POS_SCALE
+  rw [← eM] at hi
+  have hp : 0 < qty.toNat := Nat.pos_of_ne_zero fun e => hq (UInt64.toNat_inj.mp e)
+  unfold perOne
+  split <;> rename_i c
+  · exact ⟨_, rfl⟩
+  · have c : can.toNat * POS_SCALE.toNat / 2 ^ 64 < qty.toNat := by
+      rw [← hi]; exact Nat.lt_of_not_le fun x => c (UInt64.le_iff_toNat_le.mpr x)
+    have fits : can.toNat * POS_SCALE.toNat / qty.toNat < 2 ^ 64 := by
+      rw [Nat.div_lt_iff_lt_mul hp, Nat.mul_comm (2 ^ 64)]
+      exact (Nat.div_lt_iff_lt_mul (by decide)).mp c
+    refine ⟨UInt64.ofNat (can.toNat * POS_SCALE.toNat / qty.toNat), (Math.mulDiv64_ok_iff ..).mpr ⟨hp, ?_, rfl⟩⟩
+    rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt fits]
+
+/-- **A seat that the pool closes never pays more than it has** (ops 16, 22 and 23): what Core takes for closing `qty` contracts at `d` from the mark, rounded
+    up, is at most `can`: the seat's money after its loss, less the margin of what is left. -/
+theorem under_pays_at_most {can qty most d : UInt64} {s t : SvmState} (h : perOne can qty s = .ok most t) (hd : d.toNat ≤ most.toNat) :
     (qty.toNat * d.toNat + (POS_SCALE.toNat - 1)) / POS_SCALE.toNat ≤ can.toNat := by
   have eP : POS_SCALE.toNat = 1000000 := by decide
-  obtain ⟨hq, e, -⟩ := (Math.mulDiv64_ok_iff ..).mp h
-  rw [eP] at e ⊢
+  rw [eP]
   have h1 : qty.toNat * d.toNat ≤ can.toNat * 1000000 := by
-    calc qty.toNat * d.toNat ≤ qty.toNat * (can.toNat * 1000000 / qty.toNat) := Nat.mul_le_mul_left _ (by omega)
-      _ ≤ can.toNat * 1000000 := Nat.mul_div_le _ _
+    rcases (perOne_ok h).2 with e | ⟨e, big⟩
+    · calc qty.toNat * d.toNat ≤ qty.toNat * (can.toNat * 1000000 / qty.toNat) := Nat.mul_le_mul_left _ (by omega)
+        _ ≤ can.toNat * 1000000 := Nat.mul_div_le _ _
+    · exact Nat.le_trans (Nat.mul_le_mul_left _ (by have := d.toNat_lt; omega)) big
   omega
 
 /-- The price that it is closed at is never better for it than the mark less the liquidation fee, nor than the source's price. -/
@@ -711,40 +748,64 @@ theorem forced_part {ours his r : UInt64} {s t : SvmState} (h : lowerOf ours his
     r.toNat ≤ ours.toNat ∧ r.toNat ≤ his.toNat := by
   obtain ⟨e, -⟩ := lowerOf_ok h; subst e; exact lower_le ours his
 
-/-- The owner widens a close by the pool only to all of it, at any price, and only once: `startAsk` then writes `ALL`. So nobody puts such a close off again and
-    again, or for a unit. -/
-theorem mayWiden_ok {sd : Ptr} {qty worst : UInt64} {s t : SvmState} (h : mayWiden sd qty worst s = .ok () t) :
-    t = s ∧ qty = ALL ∧ worst = 0 ∧ (s.readU64 (sd + SeatOff.askQty) ≠ ALL ∨ s.readU64 (sd + SeatOff.askWorst) ≠ 0) := by
-  unfold mayWiden at h
-  obtain ⟨c1, h⟩ := SvmPeel.bind_require_ok h
-  obtain ⟨c2, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_loadU64_ok h
-  split at h <;> rename_i c
-  · obtain ⟨-, e⟩ := bpure h; exact ⟨e, by simpa using c1, by simpa using c2, .inl (by simpa using c)⟩
-  · replace h := SvmPeel.bind_loadU64_ok h
-    obtain ⟨c3, e⟩ := (require_ok_iff ..).mp h
-    exact ⟨e, by simpa using c1, by simpa using c2, .inr (by simpa using c3)⟩
-
-/-- **A close by the pool keeps the owner's own wish**, however often it is asked for. -/
-theorem ownWish_ok {sd : Ptr} {q : UInt64} {s t : SvmState} (h : ownWish sd s = .ok q t) (hs : s.readU8 (sd + SeatOff.state) ≠ 0) :
-    t = s ∧ q = s.readU64 (sd + SeatOff.askQty) := by
-  unfold ownWish at h
+/-- 1 says: the pool closes this seat, and the last slot for that is not over. -/
+theorem stillForced_ok {sd : Ptr} {now r : UInt64} {s t : SvmState} (h : stillForced sd now s = .ok r t) :
+    t = s ∧ (r = 1 ↔ s.readU8 (sd + SeatOff.state) = FORCED ∧ now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) := by
+  unfold stillForced at h
   replace h := SvmPeel.bind_loadU8_ok h
-  have e0 : (s.readU8 (sd + SeatOff.state) == 0) = false := by simpa using hs
-  simp only [e0, Bool.false_eq_true, if_false] at h
-  simp only [loadU64] at h
-  injection h with a b; exact ⟨b.symm, a.symm⟩
-
-/-- **And its worst price.** -/
-theorem ownWorst_ok {sd : Ptr} {own w : UInt64} {s t : SvmState} (h : ownWorst sd own s = .ok w t) :
-    t = s ∧ w = if own = 0 then 0 else s.readU64 (sd + SeatOff.askWorst) := by
-  unfold ownWorst at h
   split at h <;> rename_i c
-  · obtain ⟨e, e2⟩ := bpure h; have c' : own = 0 := by simpa using c
-    exact ⟨e2, by rw [if_pos c']; exact e⟩
-  · have c' : ¬ own = 0 := by simpa using c
-    simp only [loadU64] at h
-    injection h with a b; exact ⟨b.symm, by rw [if_neg c']; exact a.symm⟩
+  · obtain ⟨e, e2⟩ := bpure h; subst e
+    exact ⟨e2, by simp only [show ((0 : UInt64) = 1) = False from by decide, false_iff]; exact fun x => absurd x.1 (by simpa using c)⟩
+  · have c : s.readU8 (sd + SeatOff.state) = FORCED := by simpa using c
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h <;> rename_i c2 <;> obtain ⟨e, e2⟩ := bpure h <;> subst e
+    · have c2 := UInt64.lt_iff_toNat_lt.mp c2
+      exact ⟨e2, by simp only [show ((0 : UInt64) = 1) = False from by decide, false_iff]; exact fun x => absurd x.2 (by omega)⟩
+    · exact ⟨e2, by simp only [true_iff]; exact ⟨c, Nat.le_of_not_lt fun x => c2 (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
+
+private theorem at_ (sd : Ptr) (o : UInt64) (ho : o.toNat < 320) (hsd : sd.toNat + 320 ≤ 2 ^ 64) : (sd + o).toNat = sd.toNat + o.toNat := by
+  rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]
+
+/-- **What the owner asks for does not put the pool's close off**: its slot and its state stay as they were, and there is one wish at a time. -/
+theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h : askOwn sd qty worst now ts s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
+    (hf : s.readU8 (sd + SeatOff.state) = FORCED) (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) :
+    t.readU64 (sd + SeatOff.askSlot) = s.readU64 (sd + SeatOff.askSlot) ∧ t.readU8 (sd + SeatOff.state) = FORCED ∧ s.readU64 (sd + SeatOff.askQty) = 0 := by
+  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd
+  have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
+  have a128 := at_ sd SeatOff.askSlot (by decide) hsd; have a136 := at_ sd SeatOff.askTime (by decide) hsd
+  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askLate.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
+    show SeatOff.askSlot.toNat = 128 from rfl, show SeatOff.askTime.toNat = 136 from rfl] at a6 a7 a112 a120 a128 a136
+  unfold askOwn at h
+  obtain ⟨r, s1, h0, g⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain ⟨e, i⟩ := stillForced_ok h0
+  rw [e, i.mpr ⟨hf, hl⟩] at g
+  have h := g
+  simp only [beq_self_eq_true, if_true] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨c, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_storeU64_ok h
+  replace h := SvmPeel.bind_storeU64_ok h
+  replace h := SvmPeel.bind_storeU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  have e := (storeU8_ok_iff ..).mp h
+  subst e
+  refine ⟨?_, ?_, by simpa using c⟩
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
+      MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
+  · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
+      MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), hf]
+
+/-- **A close by the pool takes over an own wish that can still be filled as it is**: only the state changes, so size, worst price and slot stay. -/
+theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOver sd now ts s = .ok () t) (ha : s.readU8 (sd + SeatOff.state) = ASKED)
+    (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) : t = s.writeU8 (sd + SeatOff.state) FORCED := by
+  unfold takeOver at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  simp only [ha, beq_self_eq_true, if_true] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  rw [if_pos (UInt64.le_iff_toNat_le.mpr hl)] at h
+  replace h := SvmPeel.bind_storeU8_ok h
+  exact (bpure h).2
 
 /-- What `askFits` says is the rule for the worst price. -/
 theorem askFits_ok {sd : Ptr} {px : UInt64} {buys : Bool} {s t : SvmState} (h : askFits sd px buys s = .ok 1 t) :
@@ -766,31 +827,30 @@ theorem wishFits_forced {sd : Ptr} {px r : UInt64} {buys : Bool} {s t : SvmState
   obtain ⟨e, e2⟩ := bpure h; exact ⟨e2, e⟩
 
 /-- **What the owner asked for never makes the pool's own part smaller.** -/
-theorem withOwn_ok {sd tb q : Ptr} {mid part r : UInt64} {s t : SvmState} (h : withOwn sd tb q mid part s = .ok r t) : part.toNat ≤ r.toNat := by
+theorem withOwn_ok {sd tb q : Ptr} {now part have_ r : UInt64} {s t : SvmState} (h : withOwn sd tb q now part have_ s = .ok r t)
+    (hf : s.readU8 (sd + SeatOff.state) = FORCED) : part.toNat ≤ r.toNat := by
   unfold withOwn at h
   replace h := SvmPeel.bind_loadU8_ok h
+  rw [hf] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨long, s1, -, h⟩ := (bind_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨own, s2, -, h⟩ := (bind_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  simp only [bne_self_eq_false, Bool.false_eq_true, if_false] at h
   split at h
   · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
-  · replace h := SvmPeel.bind_loadU64_ok h
-    replace h := SvmPeel.bind_loadU64_ok h
-    replace h := SvmPeel.bind_loadU64_ok h
-    obtain ⟨long, s1, -, h⟩ := (bind_ok_iff ..).mp h
-    replace h := SvmPeel.bind_loadU64_ok h
-    obtain ⟨m, s2, -, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨w, s3, -, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨own, s4, -, h⟩ := (bind_ok_iff ..).mp h
+  · obtain ⟨most, s3, -, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨w, s4, -, h⟩ := (bind_ok_iff ..).mp h
     split at h <;> rename_i c
     · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
     · have c := Nat.le_of_not_le fun x => c (UInt64.le_iff_toNat_le.mpr x)
-      obtain ⟨b, s5, -, h⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨k, s5, -, h⟩ := (bind_ok_iff ..).mp h
       split at h
       · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
-      · obtain ⟨ps, s6, -, h⟩ := (bind_ok_iff ..).mp h
-        obtain ⟨af, s7, -, h⟩ := (bind_ok_iff ..).mp h
-        obtain ⟨k, s8, -, h⟩ := (bind_ok_iff ..).mp h
-        split at h
-        · obtain ⟨e, -⟩ := bpure h; subst e; exact Nat.le_refl _
-        · obtain ⟨e, -⟩ := bpure h; subst e; exact c
+      · obtain ⟨e, -⟩ := bpure h; subst e; exact c
 
 /-- **A seat that closes has used no number that a seat opened in this slot or later begins with**: numbers begin at the slot times 65,536. -/
 theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok () t) :
@@ -803,24 +863,39 @@ theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok (
 
 /-! ### 8. Two seats against each other, and the end of a forced close's price -/
 
-/-- **A close by force is at most Core's band from the mark**, and never better for the position than the mark. -/
-theorem forcedNear_ok {sd mData : Ptr} {base px : UInt64} {buys : Bool} {s t : SvmState} (h : forcedNear sd mData base buys s = .ok px t)
+/-- How far from the mark a close by force may be: a tenth at most. -/
+theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forcedMost mData mark s = .ok r t) : r.toNat ≤ mark.toNat / 10 := by
+  unfold forcedMost at h
+  obtain ⟨b, s1, -, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, -⟩ := lowerOf_ok h
+  have l := (lower_le b (mark / 10)).2
+  rw [← e, UInt64.toNat_div, show (10 : UInt64).toNat = 10 from rfl] at l
+  exact l
+
+/-- **A close by force is at most a tenth from the mark**, never better for the position than the mark, and no further from it than the seat is worth. -/
+theorem forcedNear_ok {sd mData tData : Ptr} {base qty px : UInt64} {buys : Bool} {s t : SvmState} (h : forcedNear sd mData tData base qty buys s = .ok px t)
     (hf : s.readU8 (sd + SeatOff.state) = FORCED)
     (hside : if buys then (s.readU64 (mData + MktOff.markPrice)).toNat ≤ base.toNat else base.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat) :
-    ∃ most s1, bandOf mData (s.readU64 (mData + MktOff.markPrice)) s = .ok most s1 ∧
-      if buys then (s.readU64 (mData + MktOff.markPrice)).toNat ≤ px.toNat ∧ px.toNat - (s.readU64 (mData + MktOff.markPrice)).toNat ≤ most.toNat
-      else px.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat ∧ (s.readU64 (mData + MktOff.markPrice)).toNat - px.toNat ≤ most.toNat := by
+    ∃ s1 s2 can, payMost mData tData qty true s1 = .ok can s2 ∧
+      if buys then (s.readU64 (mData + MktOff.markPrice)).toNat ≤ px.toNat ∧ px.toNat - (s.readU64 (mData + MktOff.markPrice)).toNat ≤ min can.toNat ((s.readU64 (mData + MktOff.markPrice)).toNat / 10)
+      else px.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat ∧ (s.readU64 (mData + MktOff.markPrice)).toNat - px.toNat ≤ min can.toNat ((s.readU64 (mData + MktOff.markPrice)).toNat / 10) := by
   unfold forcedNear at h
   replace h := SvmPeel.bind_loadU8_ok h
   rw [hf] at h
   simp only [bne_self_eq_false, Bool.false_eq_true, if_false] at h
   replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨most, s1, hb, h⟩ := (bind_ok_iff ..).mp h
-  refine ⟨most, s1, hb, ?_⟩
+  obtain ⟨fm, s1, hm, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨can, s2, hc, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨most, s3, hl, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, -⟩ := lowerOf_ok hl
+  have l := lower_le fm can
+  have m := forcedMost_ok hm
+  rw [← e] at l
+  refine ⟨s1, s2, can, hc, ?_⟩
   have n := (nearer_ok h hside).2
   cases buys
-  · simp only [Bool.false_eq_true, if_false] at n ⊢; exact ⟨n.1, n.2.2⟩
-  · simp only [if_true] at n ⊢; exact ⟨n.1, n.2.2⟩
+  · simp only [Bool.false_eq_true, if_false] at n ⊢; exact ⟨n.1, by omega⟩
+  · simp only [if_true] at n ⊢; exact ⟨n.1, by omega⟩
 
 /-- **The price at which two seats are closed against each other is at most a hundredth from the mark**, whatever the source says; and it is never past
     the source. -/
@@ -845,6 +920,22 @@ theorem pairPx_ok {mark lo hi px : UInt64} {s t : SvmState} (h : pairPx mark lo 
       have n := (nearer_ok h (by simp only [Bool.false_eq_true, if_false]; omega)).2
       simp only [Bool.false_eq_true, if_false] at n; omega
     · obtain ⟨e, -⟩ := bpure h; subst e; omega
+
+/-- **For a seat that has nearly nothing left it is nearer to the mark**, never past the price before, and no further from the mark than that seat is worth. -/
+theorem pairNear_ok {mData tb mark base qty px : UInt64} {s t : SvmState} (h : pairNear mData tb mark base qty s = .ok px t) (hne : base ≠ mark) :
+    ∃ s1 s2 p can, payMost mData p qty true s1 = .ok can s2 ∧
+      if mark < base then mark.toNat ≤ px.toNat ∧ px.toNat ≤ base.toNat ∧ px.toNat - mark.toNat ≤ can.toNat
+      else px.toNat ≤ mark.toNat ∧ base.toNat ≤ px.toNat ∧ mark.toNat - px.toNat ≤ can.toNat := by
+  unfold pairNear at h
+  rw [if_neg (by simpa using hne)] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨can, s2, hc, h⟩ := (bind_ok_iff ..).mp h
+  refine ⟨_, s2, _, can, hc, ?_⟩
+  by_cases c : mark < base
+  · have n := (nearer_ok h (by simp only [c, decide_true, if_true]; exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp c))).2
+    simp only [c, decide_true, if_true] at n ⊢; exact n
+  · have n := (nearer_ok h (by simp only [c, decide_false, Bool.false_eq_true, if_false]; exact Nat.le_of_not_lt fun x => c (UInt64.lt_iff_toNat_lt.mpr x))).2
+    simp only [c, decide_false, Bool.false_eq_true, if_false] at n ⊢; exact n
 
 /-- **Such a close takes no more than either seat holds, and no more than what the side is above its limit**: the last step of `pairQty`. So neither seat's
     position turns round, and no side gets under half of the pool's money by it. -/
