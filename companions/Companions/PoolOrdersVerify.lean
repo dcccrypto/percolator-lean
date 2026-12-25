@@ -722,4 +722,60 @@ theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok (
   obtain ⟨c, -⟩ := SvmPeel.bind_require_ok h
   exact ⟨slot, s1, h0, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
 
+/-! ### 8. Two seats against each other, and the end of a forced close's price -/
+
+/-- **A close by force is at most Core's band from the mark**, and never better for the position than the mark. -/
+theorem forcedNear_ok {sd mData : Ptr} {base px : UInt64} {buys : Bool} {s t : SvmState} (h : forcedNear sd mData base buys s = .ok px t)
+    (hf : s.readU8 (sd + SeatOff.state) = FORCED)
+    (hside : if buys then (s.readU64 (mData + MktOff.markPrice)).toNat ≤ base.toNat else base.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat) :
+    ∃ most s1, bandOf mData (s.readU64 (mData + MktOff.markPrice)) s = .ok most s1 ∧
+      if buys then (s.readU64 (mData + MktOff.markPrice)).toNat ≤ px.toNat ∧ px.toNat - (s.readU64 (mData + MktOff.markPrice)).toNat ≤ most.toNat
+      else px.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat ∧ (s.readU64 (mData + MktOff.markPrice)).toNat - px.toNat ≤ most.toNat := by
+  unfold forcedNear at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [hf] at h
+  simp only [bne_self_eq_false, Bool.false_eq_true, if_false] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨most, s1, hb, h⟩ := (bind_ok_iff ..).mp h
+  refine ⟨most, s1, hb, ?_⟩
+  have n := (nearer_ok h hside).2
+  cases buys
+  · simp only [Bool.false_eq_true, if_false] at n ⊢; exact ⟨n.1, n.2.2⟩
+  · simp only [if_true] at n ⊢; exact ⟨n.1, n.2.2⟩
+
+/-- **The price at which two seats are closed against each other is at most a hundredth from the mark**, whatever the source says; and it is never past
+    the source. -/
+theorem pairPx_ok {mark lo hi px : UInt64} {s t : SvmState} (h : pairPx mark lo hi s = .ok px t) :
+    px.toNat ≤ mark.toNat + mark.toNat * 100 / 10000 ∧ mark.toNat ≤ px.toNat + mark.toNat * 100 / 10000 ∧
+    (mark.toNat < px.toNat → px.toNat ≤ lo.toNat) ∧ (px.toNat < mark.toNat → hi.toNat ≤ px.toNat) := by
+  have e1 : ORDER_GAP.toNat = 100 := by decide
+  have e2 : BPS_DEN.toNat = 10000 := by decide
+  unfold pairPx at h
+  obtain ⟨most, s1, hm, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨-, em, -⟩ := (Math.mulDiv64_ok_iff ..).mp hm
+  rw [e1, e2] at em
+  split at h
+  · rename_i c
+    have c := UInt64.lt_iff_toNat_lt.mp c
+    have n := (nearer_ok h (by simp only [if_true]; omega)).2
+    simp only [if_true] at n; omega
+  · rename_i c
+    split at h
+    · rename_i c2
+      have c2 := UInt64.lt_iff_toNat_lt.mp c2
+      have n := (nearer_ok h (by simp only [Bool.false_eq_true, if_false]; omega)).2
+      simp only [Bool.false_eq_true, if_false] at n; omega
+    · obtain ⟨e, -⟩ := bpure h; subst e; omega
+
+/-- **Such a close takes no more than either seat holds, and no more than what the side is above its limit**: the last step of `pairQty`. So neither seat's
+    position turns round, and no side gets under half of the pool's money by it. -/
+theorem pair_part {over a b r : UInt64} {s t : SvmState} (h : (do lowerOf over (← lowerOf a b) : SolanaM UInt64) s = .ok r t) :
+    r.toNat ≤ over.toNat ∧ r.toNat ≤ a.toNat ∧ r.toNat ≤ b.toNat := by
+  have x := forced_part h; exact ⟨x.2.2, x.1, x.2.1⟩
+
+/-- What a pool can lose when one side of `have` (worth at most half of its money `eq`) leaves and the price runs on until the pool is told to stop
+    (its loss is a fifth of what is left): no more than a sixth of its money, whoever holds what. `e2e/rw/orders-attack.ts` measures what the time
+    until the close adds. -/
+theorem stop_is_a_sixth (eq loss : Nat) (h : loss * 5 ≤ eq - loss) : loss * 6 ≤ eq := by omega
+
 end Companions.PoolOrders.Verify

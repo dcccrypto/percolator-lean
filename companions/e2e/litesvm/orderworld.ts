@@ -66,10 +66,12 @@ export class OrderWorld extends UserWorld {
   under(p: GPool, seats: Seat[], source = p.src.key): Sent { return this.send(ord.closeUnder(this.at(p), { relayCfg: p.l.oracleCfg.publicKey, source, seats: seats.map((s) => ({ seat: s.seat, portfolio: s.pfl })) })); }
   /** closes a long seat against a short one (op 23), without a Refresh */
   two(p: GPool, long: Seat, short: Seat, source = p.src.key): Sent { const k = (s: Seat) => ({ seat: s.seat, portfolio: s.pfl }); return this.send(ord.closeTwo(this.at(p), { relayCfg: p.l.oracleCfg.publicKey, source, long: k(long), short: k(short) })); }
+  /** the gains that the market still owes the pool, after a settlement */
+  owed(p: GPool): bigint { return core.parsePortfolio(this.data(p.lp)).legs.filter((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0).reduce((a: bigint, x: any) => a + x.posPnl, 0n); }
   /** what op 23 may close now, as the client reads it */
-  over(p: GPool): bigint { return ord.sideOver(this.data(p.rcfg), { ...core.parseMarket(this.data(p.l.market.publicKey)), equity: this.money(p.lp), position: this.size(p, { pfl: p.lp }) }); }
+  over(p: GPool): bigint { return ord.sideOver(this.data(p.rcfg), { ...core.parseMarket(this.data(p.l.market.publicKey)), equity: this.money(p.lp), owed: this.owed(p), position: this.size(p, { pfl: p.lp }) }); }
   /** the pool's loss book as the client reads it */
-  book(p: GPool) { const l = core.parsePortfolio(this.data(p.lp)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return ord.lossBook(this.data(p.rcfg), { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), position: l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n }); }
+  book(p: GPool) { const l = core.parsePortfolio(this.data(p.lp)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return ord.lossBook(this.data(p.rcfg), { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), owed: this.owed(p), position: l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n }); }
   drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }
   /** op 18, which this program does not have any more: a seat takes over the position of `loser` */
   op18(s: Seat, loser: PublicKey, qty: bigint): Sent { const p = s.pool, d = Buffer.alloc(16), rec = (x: PublicKey) => rc.deriveTakerRec(this.rc, p.rcfg, x)[0], k = (pubkey: PublicKey, isWritable = true, isSigner = false) => ({ pubkey, isWritable, isSigner }); d[0] = 18; d.writeBigUInt64LE(qty, 8);

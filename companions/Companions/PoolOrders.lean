@@ -204,6 +204,12 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
   if (← loadU64 o OrdOff.flags) &&& 4 == 0 then nextSeq s
   else restUse s (← loadU64 o OrdOff.seq)
 
+@[noinline] def restCancel (s : Ptr) (which : UInt64) : SolanaM Unit := do
+  if which == 0xFFFFFFFFFFFFFFFF then
+    storeU64 s SeatOff.restBase (← checkedAdd64 (← loadU64 s SeatOff.restBase) 64)
+    storeU64 s SeatOff.restUsed 0
+  else storeU64 s SeatOff.restUsed ((← loadU64 s SeatOff.restUsed) ||| which)
+
 /-- Every signed price has reached the order's trigger. `q`: the lowest price, then the highest. -/
 @[noinline] def triggerHit (o q : Ptr) : SolanaM Unit := do
   let t ← loadU64 o OrdOff.trigger
@@ -283,7 +289,7 @@ def handleOpenSeat (input : Ptr) : SolanaM Unit := do
   storeU64 s SeatOff.restBase (first ||| 0x8000000000000000) -- never a number of the other kind
 
 /-- Op 12 `SetKey` `[seat(W), rcfg, wallet(S)]`, data `[12, place 0 to 3, 0 x6, keyEnd @8, key @16]`: another trading key at this place, or none
-    (zero). Orders on their way end. -/
+    (zero). Orders on their way end, resting ones too: else a key that comes back would bring the orders back that it signed before. -/
 def handleSetKey (input : Ptr) : SolanaM Unit := do
   let (n, seat, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 3) Err.invalidInstructionData
@@ -300,6 +306,7 @@ def handleSetKey (input : Ptr) : SolanaM Unit := do
   pubkeyCopy e (ix.ptr + 16)
   storeU64 e 32 (← loadU64 ix.ptr 8)
   nextSeq s
+  restCancel s 0xFFFFFFFFFFFFFFFF
 
 /-- Core Op 7 from a seat's portfolio; `nMkt` as in `RiskController.cpiWithdraw`. -/
 @[noinline] def cpiSeatWithdraw (percProg dex pfl seat destTok mint vaultPda tokProg mkt : AccountView) (nMkt amount : UInt64) : SolanaM Unit := do
@@ -773,12 +780,6 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   endIfFlat s tData (← loadU64 cData CfgOff.marketId)
   log64 EVT_ORDER (← loadU64 o OrdOff.seq) px qty exitQ
 
-@[noinline] def restCancel (s : Ptr) (which : UInt64) : SolanaM Unit := do
-  if which == 0xFFFFFFFFFFFFFFFF then
-    storeU64 s SeatOff.restBase (← checkedAdd64 (← loadU64 s SeatOff.restBase) 64)
-    storeU64 s SeatOff.restUsed 0
-  else storeU64 s SeatOff.restUsed ((← loadU64 s SeatOff.restUsed) ||| which)
-
 /-- Op 20 `Cancel` `[seat(W), rcfg, wallet or trading key(S)]`, data `[20, 0 x7, which @8]`: ends resting orders. Bit i of `which`: number restBase + i.
     All bits: every one, and the next 64 numbers begin. -/
 def handleCancel (input : Ptr) : SolanaM Unit := do
@@ -1042,11 +1043,45 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
 
 /-! ### A pool that loses too much closes the winners -/
 
+/-- What the position in market `mid` won (`won`) or lost since it was last settled, in money, rounded up. -/
+@[noinline] def movedBy (mData pData mid : UInt64) (won : Bool) : SolanaM UInt64 := do
+  let slot ← OldKernels.findLegLoop pData mid 0
+  if slot >= MAX_LEGS then return 0
+  let l := OldKernels.legPtrAt pData slot
+  let k ← loadU64 mData (if (← loadU8 l LegOff.side) == SIDE_LONG then MktOff.kLong else MktOff.kShort)
+  let e ← loadU64 l LegOff.entryK
+  let d ← overOr0 (if won then k else e) (if won then e else k)
+  OldKernels.mulDiv64CeilSat (← loadU64 l LegOff.rawBasis) d (POS_SCALE * K_SCALE)
+
+/-- The gain that the market still owes the position. -/
+@[noinline] def unpaidOf (pData mid : UInt64) : SolanaM UInt64 := do
+  let slot ← OldKernels.findLegLoop pData mid 0
+  if slot >= MAX_LEGS then return 0
+  loadU64 (OldKernels.legPtrAt pData slot) LegOff.posPnl
+
+/-- What a portfolio with one position has after a settlement. `out`: its money; its money and the gains that it is owed; what it owes on top. -/
+@[noinline] def settledNow (mData pData mid : UInt64) (out : Ptr) : SolanaM Unit := do
+  let eq ← lpEquity pData
+  let loss ← movedBy mData pData mid false
+  let gains := satAdd (← unpaidOf pData mid) (← movedBy mData pData mid true)
+  let left := settledEq eq loss gains
+  storeU64 out 0 left
+  storeU64 out 8 (satAdd left (← overOr0 gains loss))
+  storeU64 out 16 (settledDebt eq loss gains)
+
+/-- What the pool has, with the gains that the market still owes it, settled or not. `freshEquity` leaves them out, which is right for how much may be
+    opened. Here it would close winners of a pool that has lost little: whoever settles the pool at the worst price and not after it came back, or not the
+    losers, would make it look poorer than it is. -/
+@[noinline] def poolWorth (mData lpData mid : UInt64) : SolanaM UInt64 := do
+  let st ← stackAlloc 24
+  settledNow mData lpData mid st
+  loadU64 st 8
+
 /-- A pool that lost more than a fifth of what it still has, or whose own position is worth more than half of it. Not in a wind-down: no price moves there. -/
 @[noinline] def lostTooMuch (cData mData lpData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
   if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0
   if (← hasBook cData mData) == 0 then return 0
-  let eq ← freshEquity mData lpData mid
+  let eq ← poolWorth mData lpData mid
   if eq / LOSS_STOP < (← loadU64 cData CfgOff.bookLossAt) then return 1
   let worth ← OldKernels.mulDiv64CeilSat (← legPosMag lpData mData mid) (← loadU64 mData MktOff.markPrice) POS_SCALE
   if eq / POOL_SHARE < worth then return 1
@@ -1108,32 +1143,6 @@ position against it can be closed, and it loses no more than the price moves unt
 can put more on the pool at once. Somebody has to send the ops in time; anybody may.
 
 A seat with enough margin is left out and does not refuse the transaction, so nobody can protect the others with a gift to one of them. -/
-
-/-- What the position in market `mid` won (`won`) or lost since it was last settled, in money, rounded up. -/
-@[noinline] def movedBy (mData pData mid : UInt64) (won : Bool) : SolanaM UInt64 := do
-  let slot ← OldKernels.findLegLoop pData mid 0
-  if slot >= MAX_LEGS then return 0
-  let l := OldKernels.legPtrAt pData slot
-  let k ← loadU64 mData (if (← loadU8 l LegOff.side) == SIDE_LONG then MktOff.kLong else MktOff.kShort)
-  let e ← loadU64 l LegOff.entryK
-  let d ← overOr0 (if won then k else e) (if won then e else k)
-  OldKernels.mulDiv64CeilSat (← loadU64 l LegOff.rawBasis) d (POS_SCALE * K_SCALE)
-
-/-- The gain that the market still owes the position. -/
-@[noinline] def unpaidOf (pData mid : UInt64) : SolanaM UInt64 := do
-  let slot ← OldKernels.findLegLoop pData mid 0
-  if slot >= MAX_LEGS then return 0
-  loadU64 (OldKernels.legPtrAt pData slot) LegOff.posPnl
-
-/-- What a portfolio with one position has after a settlement. `out`: its money; its money and the gains that it is owed; what it owes on top. -/
-@[noinline] def settledNow (mData pData mid : UInt64) (out : Ptr) : SolanaM Unit := do
-  let eq ← lpEquity pData
-  let loss ← movedBy mData pData mid false
-  let gains := satAdd (← unpaidOf pData mid) (← movedBy mData pData mid true)
-  let left := settledEq eq loss gains
-  storeU64 out 0 left
-  storeU64 out 8 (satAdd left (← overOr0 gains loss))
-  storeU64 out 16 (settledDebt eq loss gains)
 
 /-- What `qty` contracts win on the way from the mark to the source's price (`q`: lowest, highest; the worse end counts), rounded up. A loss is 0. -/
 @[noinline] def aheadBy (mData q : Ptr) (qty : UInt64) (long : Bool) : SolanaM UInt64 := do
@@ -1284,9 +1293,9 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   if qty == 0 then return ()
   let st ← stackAlloc 24
   settledNow mData tData mid st
+  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty -- whatever the source says: Core lets anybody do this, but would leave the record
   if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()
-  if (← loadU64 st 16) != 0 then closeBroke c t qty
-  else if qty <= (← poolSide mData tData lpData mid) then closeThin c t (← loadU64 st 0) qty
+  if qty <= (← poolSide mData tData lpData mid) then closeThin c t (← loadU64 st 0) qty
   else
     -- the pool has to take contracts over: only on a user's market, inside Core's band, and if it can carry them
     if (← hasBook (AccountView.dataPtr rcfg) mData) == 0 then return ()
@@ -1361,7 +1370,7 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
 
 /-- The contracts by which the larger side is worth more than its part of the pool's money. -/
 @[noinline] def sideOver (cData mData lpData : Ptr) : SolanaM UInt64 := do
-  let eq ← freshEquity mData lpData (← loadU64 cData CfgOff.marketId)
+  let eq ← poolWorth mData lpData (← loadU64 cData CfgOff.marketId)
   let most ← mulDiv64 (eq / POOL_SHARE) POS_SCALE (← loadU64 mData MktOff.markPrice)
   let l ← overOr0 (← heldBy cData mData lpData true) most
   let s ← overOr0 (← heldBy cData mData lpData false) most
