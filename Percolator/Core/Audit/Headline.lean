@@ -15,10 +15,11 @@ what a loser cannot. Anybody may open a market; it is as good as the capital beh
    a) Book every result at the current prices. If my paid money then covers all my maintenance margins, nobody takes
       over or closes a position of mine, whatever each single market did.
       EXCEPTIONS: anybody can close (`ClearPosition`) a settled position that is worth no contract, or that is in a
-      market which winds down, whatever covers it. In an active market also a settled one that is alone under its floor
-      (free money, its lock and its own unpaid gain are less than three fifths of its margin), at a young price, unless
-      that cuts a side too far. A gain of mine in another market prevents this only once it is PAID. A refresh of my portfolio
-      books it, and pays it if that market can pay it now. Booked and unpaid, it does not protect the position.
+      market which winds down, whatever covers it. In an active market also a settled one that is alone under its
+      floor (free money, its lock and its own unpaid gain are less than three fifths of its margin), at a young price,
+      unless that cuts a side too far. A gain of mine in another market prevents this last closing only once it is
+      PAID. A refresh of my portfolio books it, and pays it if that market can pay it now. Booked and unpaid, it does
+      not protect the position.
    b) Unpaid gains count too: if my paid money and my unpaid gains in active markets with a young price cover all
       margins, a position in an active market that is worth a contract can be taken over, or closed without a
       counterparty, only while my free money, its lock and its own unpaid gain cover less than three fifths of its
@@ -79,9 +80,10 @@ WHAT IS LEFT, and is not a bug:
 * The first time somebody else's closed position cuts my side of a market, my maintenance margin there can rise, by at
   most a millionth of a dollar per started 2 coins (2,000,000 contracts). Covered to the last unit, I am short at the
   next call.
-* If a position that was closed without a counterparty held every contract of its side, the other side is out too: its units are worth nothing,
-  and the market takes no new position until every one of them is cleared. Anybody may clear them, after a refresh.
-  Each clearing takes its units off, and a side on which nobody holds a position has none left.
+* If a position that was closed without a counterparty held every contract of its side, and the market stays active,
+  the other side is out too: its units are worth nothing, and the market takes no new position until every one of them
+  is cleared. Anybody may clear them, after a refresh. Each clearing takes its units off, and a side on which nobody
+  holds a position has none left.
 * A market whose oracle stops blocks my new positions until someone starts its wind-down (its `maxStaleness`).
 * At most 8 positions. -/
 set_option autoImplicit false

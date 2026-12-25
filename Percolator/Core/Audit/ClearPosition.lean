@@ -38,10 +38,11 @@ def BothSidesLive (r : Call) (l : Rec.Leg) : Prop :=
   let other := if l.side = SIDE_LONG then r.m.rawBasisShort else r.m.rawBasisLong
   ¬ CutTooFar ((sideContracts l r.m).toNat - contracts l r.m) ((sideUnits l r.m).toNat - l.rawBasis.toNat) other.toNat
 
-/-- 1. Which position can be closed: mine in this market, if it is worth no contract at all, if it is under the floor at
-    a young price, or if the market winds down. What the price did must be booked already. Otherwise refresh first, in
-    the same transaction. If a loss of mine is more than I can pay, the refresh is refused. Then Op 12 closes the broke
-    position, and this call only one that is settled already. My other positions do not matter.
+/-- 1. Which position can be closed: mine in this market, if it is worth no contract at all, if it is under the floor
+    at a young price, or if the market winds down. What the price did must be booked already. Otherwise refresh first,
+    in the same transaction. If a loss of mine is more than I can pay, the refresh is refused. Then Op 12 closes the
+    broke position, at a young price only, and this call closes only one that is settled already. My other positions
+    do not matter.
     WARNING: a stranger may choose the moment at which my position ends. If the market winds down or my position is worth
     no contract, that costs me nothing in this market. If I am under the floor, I am out at the last price, without a
     fee, and do not take part in a recovery. Free money that reaches three fifths of the margin prevents it.
