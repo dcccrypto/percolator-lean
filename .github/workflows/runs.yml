@@ -20,4 +20,7 @@ jobs:
       - run: (cd elfs && sha256sum -c SHA256SUMS) && bash shard.sh ${{ matrix.i }} 14
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: out-${{ matrix.i }}, path: out/, retention-days: 7 }
+        with:
+          name: out-${{ matrix.i }}
+          path: out/
+          retention-days: 7
