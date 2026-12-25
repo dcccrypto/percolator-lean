@@ -15,7 +15,7 @@ transaction with the order, its price and that of a second server; both sign the
 nothing is locked, nobody is fined.
 **Without our servers: closing only.** `AskClose` writes the wish down. Anybody settles it (`SettleClose`): on a Pyth market at the one update that is the first of
 its feed at least 12 s later (the chain's clock is up to 9.4 s behind, so less would be a price that is already known); on a market of our own pushers at a price that two of the pushers have posted at least 15 slots after the wish (a third, older post may count beside them), for 150 slots. After 20 s the trader may
-drop it, free. One wish at a time; a new key ends it. A wish for more than the pool has money to take is filled as far as that goes, and the rest stays asked for. Opening needs the servers.
+drop it, free. One wish at a time; a new key ends it in its first 15 slots and after its 20 s. A wish for more than the pool has money to take is filled as far as that goes, and the rest stays asked for. Opening needs the servers.
 If no price comes at all, Core's wind-down (after `maxStaleness`) is the last way out, as before. The same after a retired source, whose
 mark stands for good: the price signers' prices still let out everybody whose other side the pool holds, at any distance from the mark; the rest leaves in the wind-down.
 
@@ -31,7 +31,7 @@ depth of the token's own pools. Core's trade fee comes on top.
 | the signer is the wallet or one of four trading keys of the seat, not past its last slot | 1044 |
 | the seat belongs to this pool and owns the portfolio; the order names this seat | 1041 |
 | the number: the next one, or for a resting order a free one of the 64 of its window | 1045 |
-| the order's last slot; the prices were seen at most 10 slots ago, not in the future, not before the order | 1046 |
+| the order's last slot; the prices were seen at most 10 slots ago, not in the future, not before the order; the two servers signed at most 20 s ago by the chain's clock (slots do not count while the chain stands still) | 1046 |
 | two different live keys of the pinned pusher set signed the transaction | 1047 |
 | the two prices are within 0.50 % of each other | 1048 |
 | an opening: both within 1 % of the mark | 1050 |
@@ -58,27 +58,31 @@ recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes b
 - **Stop**: when more than a fifth of what is left is lost, or the pool's own position is worth more than half of its money, anybody may have the positions against the pool closed (op 21
   `CloseWinner`). They are filled like a trader's own wish: at the next price of the pushers or the mark, whichever is worse for them, but **never more than 10 % from the mark** (less where Core's band is narrower), and never further than the seat can pay, without a fee: such a close
   never makes the pool take contracts over, for which Core would charge its 0.1 %. The gain up to there is theirs; it only ends there. So somebody who pushes the token's price for the seconds of such a close can cost its owner
-  up to 10 % of the position, not more. So it is never refused because the seat or the pool is short of money. Two things can hold it up: a gain that Core still owes the seat, until those who owe it are settled (108, anybody may send Core's Refresh),
+  up to 10 % of the position, not more. No lack of money of the seat or the pool refuses it. Two things can hold it up: a gain that Core still owes the seat, until those who owe it are settled (108, anybody may send Core's Refresh),
   and a mark that nobody has moved for `maxStaleness` slots, until the next Crank (106). An owner's own wish has no such end: they set a worst price themselves. What the market still owes the pool counts as its money here, so nobody makes a calm pool look poor by not settling it.
 - **Two sides**: a pool with as many longs as shorts holds nothing and its book sees no loss, however far the price runs. When one side then leaves, the pool takes its place at the price of that moment, and a close has no limit of
   size. So when a side is worth more than **half of the pool's money**, anybody may have what is above closed against seats of the other side, as far as those hold contracts (op 23 `CloseTwo`), both only to close, in one Core trade without the pool and without a fee, at the source's
-  price but at most 1 % from the mark, and nearer where the seat that pays has less than that. A side opens at a fifth of the pool at most, so this begins when the price is at two and a half times what it was. A seat keeps the rest of its position, its order numbers and its wish.
+  price but at most 1 % from the mark, and nearer where the seat that pays has less than that (a gain that nobody has paid yet does not count for it, and Core's Refresh is not needed before). A side opens at a fifth of the pool at most, so this begins when the price is at two and a half times what it was. A seat keeps the rest of its position, its order numbers and its wish.
   Whoever sends it names the seats: it can cost a seat up to 1 % of the part that is closed, and the position. With seats on one side only it does nothing: one long seat after a rise to four times the
   price was worth $39,206 against a pool of $20,776. That side stands against the pool itself, so the stop closes it. **For a keeper: op 23 before op 22.** An op 22 on a thin seat first puts all of its contracts on the pool,
   and op 23 can no longer pair them.
 
 **A close by the pool ends by a fill, when the last slot in which it could be filled has passed** (150 slots; then it may be asked for again), or without a fill when nothing is left for it to close. Its owner cannot drop it, nor open anything
-(`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). Money above the margin can still be taken out, and op 21 uses no order number, so a close that is on its way still lands. The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
+(`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). Money above the margin can still be taken out until then, and op 21 uses no order number, so a close that is on its way still lands. The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
 
 **Its owner can still close all of it, with or without the price servers,** as long as the price is within 10 % of the mark and the pool has the margin to take it over. After a larger jump they have to wait until the mark has followed
 ("A close can be refused for some minutes" below), as everybody does.
 - *With the servers:* by a reduce-only order, in part or whole. The seat is free as soon as nothing is left. That needs no price on chain, so a silent feed does not lock anybody in, however often somebody marks them.
 - *Without them:* by the wish on chain (op 15). It needs somebody who still posts prices. **The wish and the pool's close stand side by side, each with a clock of its own** (`askOwn_forced`, `takeOver_keeps`): the wish may come before the pool marks the seat or after, for any
-  size and at any worst price. It does not put the pool's close off, and a mark does not put the wish off. The pool's part goes at the first price for its clock; what the owner asked for on top goes at a price for theirs.
+  size and at any worst price. It does not put the pool's close off, and a mark does not put the wish off. The pool's part goes at the first price made 15 slots after the mark; what the owner asked for goes at the first one made 15 slots after they asked.
+  If that one comes first, the wish is filled alone and the pool's close goes on (`ownFirst`, `forceOn`). So a small wish or one at a price that never comes gives nobody a look at the price of the pool's close.
   So whoever marks a seat again and again does not keep its owner in, and nobody holds the pool's close up with a wish.
 - The owner's part goes with the pool's if the price holds their worst price and is within 10 % of the mark, the mark is young, and the seat's and the pool's money carry it. Otherwise the pool's part goes alone and never gets smaller by it (`withOwn_ok`).
-  **What is left of the wish stays asked for**, as an ordinary wish with its own time. Without a worst price it gets one there: 10 % from the mark of that moment. So an app looks at the seat again after each price, and offers the drop after 20 s.
-- A wish whose time (150 slots) is over does not come back when the pool marks the seat. It stays until its owner drops it, a new key ends it or the pool marks the seat.
+  **What is left of the wish stays asked for**, as an ordinary wish with its own time. A wish that stood beside a close by the pool is filled only within 10 % of the mark from then on: further away op 16 answers 1052 and the wish stays (`nearOnly`). So an app looks at the seat again after each price, and offers the drop after 20 s.
+  While such a wish stands alone no order fills and no money leaves the seat, as with any wish.
+- A wish whose time (150 slots) is over does not come back when the pool marks the seat. It stays until its owner drops it, a new key ends it or the pool marks the seat. Marking a seat again and again does not make its wish last longer: beside a close by the pool its age is kept exactly up to 60 slots, and to two slots above that, rounded up.
+- **A new trading key** ends an open wish in its first 15 slots, when no price for it can exist yet, and after its 20 s. In between it stays, or a key change would be a look at the price first; from then on it is filled only within 10 % of the mark.
+- A wish that is larger than the pool can take over is filled as far as the pool's money goes, Core's fee for that part included, and the rest stays asked for.
 - **When the chain stands still** (mainnet, 6 Feb 2024: five hours between two slots) a price from before is one slot old. So ops 16, 22 and 23 also count seconds on a feed of our pushers: at most 60 for ops 16 and 23, 150 for op 22, one for each slot allowed (`pushNow`, `postSince_ok`). After a longer halt they answer 1052 until two pushers that agree have posted again, whoever comes first. PushFeed takes a post whose time is up to `maxFutureSecs` (10 s) ahead of the clock, so the true limit is up to 10 s longer.
 - **For a keeper:** op 16 with data `[16, 1]` closes the pool's part and leaves the wish. That is for the case that Core refuses the owner's part for a reason that the program did not foresee. An op 16 for a rest that the pool has no room for answers 107 until there is room: that is no error of the keeper.
 - One wish for all can fill the pool up to its opening margin in one step. With a keeper the numbers of `closed-dex.md` hold; without one a pool that is that full can lose everything in a fall.
