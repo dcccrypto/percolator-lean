@@ -166,7 +166,7 @@ o("po_rest_used", *drop("  SolanaM.require (((← loadU64 s SeatOff.restUsed) >>
 o("po_cancel_none", "((← loadU64 s SeatOff.restUsed) ||| which)", "(← loadU64 s SeatOff.restUsed)", ["REST.pyth.cancelled", "REST.user.cancelled"], "1045", "cancel does nothing")
 o("po_cancel_forgets", "((← loadU64 s SeatOff.restUsed) ||| which)", "which", ["STR.filled-stays-filled"], "1045", "a cancel frees the numbers of filled orders: they fill again")
 o("po_cancel_all_base", *drop("    storeU64 s SeatOff.restBase (← checkedAdd64 (← loadU64 s SeatOff.restBase) 64)"), ["REST.pyth.next-64", "REST.pyth.old-ones-are-over"], "1045", "cancel all brings every old order back")
-o("po_first_number", "let first := (← OldKernels.getClockSlot) * 65536", "let first ← pure (0 : UInt64)", ["LEAVE.same-seat-new-numbers"], "-", "a seat that is opened again takes orders of its earlier life")
+o("po_first_number", "let first := (← OldKernels.getClockSlot) * 65536\n  storeU64 s SeatOff.seq first", "let first ← pure (0 : UInt64)\n  storeU64 s SeatOff.seq first", ["LEAVE.same-seat-new-numbers"], "-", "a seat that is opened again takes orders of its earlier life")
 o("po_rest_bit", "(first ||| 0x8000000000000000)", "first", ["REST.pyth.numbers", "REST.user.numbers"], "-", "resting and ordinary numbers meet")
 # triggers
 o("po_trigger_first", "SolanaM.require ((← loadU64 q 8) <= t) OErr.notHit", "SolanaM.require ((← loadU64 q 0) <= t) OErr.notHit", ["REST.pyth.one-price-is-not-enough", "REST.user.one-price-is-not-enough"], "1054", "one price server alone triggers a stop")

@@ -228,6 +228,7 @@ section("breaks", () => {
 section("cap", () => {
   const { W, p } = start({ user: true }), s = W.sit(p, 50_000n * U), cap = 2_000n * U; ok("CAP.inside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap })); no("CAP.outside", W.fast(s, { buys: true, qty: 10n * U }, { px: 100n * U, cap }), E.full); W.settle(); const m = W.money(s.pfl); ok("CAP.near", W.fast(s, { buys: true, qty: 8n * U }, { px: 100n * U, cap })); W.settle(); const paid = m - W.money(s.pfl);
   const w = start({ user: true }), t = w.W.sit(w.p, 50_000n * U); ok("CAP.wide-1", w.W.fast(t, { buys: true, qty: 10n * U }, { px: 100n * U })); w.W.settle(); const m2 = w.W.money(t.pfl); ok("CAP.wide-2", w.W.fast(t, { buys: true, qty: 8n * U }, { px: 100n * U })); w.W.settle(); const wide = m2 - w.W.money(t.pfl); check("CAP.dearer-near-the-limit", paid > wide, `${f(paid)} near the limit, ${f(wide)} far from it`);
+  { const w = new OrderWorld(), p = w.user(20_000n * U, {}, {}, 5n), t = w.sit(p, 5_000n * U), qty = 4_000_000n * U; ok("CAP.tiny-price", w.fast(t, { buys: true, qty }, { px: 5n })); check("CAP.tiny-price-size", w.size(p, t) === qty); ok("CAP.tiny-price-out", w.exit(t, 5n)); } // a token for five millionths of a dollar
   ok("CAP.a-close-needs-no-room", W.fast(s, { buys: false, qty: MAX, ro: true }, { px: 100n * U, cap: 0n }));
 });
 // ---- somebody moves the token's own price: what the pool of a user's market can lose ----

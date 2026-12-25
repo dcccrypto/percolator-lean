@@ -191,7 +191,7 @@ jobs:
           R=0; n=0; bt="btranche-client-unit btranche-render-unit"
           [ -f run-rw.sh ] || { bt=; echo "::warning::BufferTranche is not ported in this tree: its client units are not run"; }
           for f in $bt custody-client{5,6}-unit custody-client7-{cov,misc,read,sale-a,sale-b,verify}-unit \
-                   launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit orders-server-unit; do
+                   launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit orders-server-unit orders-server-fuzz; do
             echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log; n=$((n+1))
           done; echo "$n suites"; exit $R
       - name: Custody fee code against the Agave reference (fixed and random seed)
@@ -248,7 +248,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: companions
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders orders-fuzz > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh orders orders-fuzz orders-attack > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() }}
         working-directory: companions
