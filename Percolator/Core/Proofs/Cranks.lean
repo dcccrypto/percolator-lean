@@ -252,34 +252,50 @@ theorem init_bounded (now : UInt64) : (init now).toUpdateN.Bounded := by
     · exact ⟨trivial, show 0 + 4 ≤ Rec.Dex.size.toNat by decide⟩
     · exact ⟨trivial, show 0 + 4 ≤ Rec.Portfolio.accountSize.toNat by decide⟩
     · exact ⟨trivial, trivial⟩
-  · simp only [init]
+  · have held : UInt64.ofNat (x.acct Impl.NewPortfolio.Init.dex).data.size = Rec.Dex.size :=
+      (sat _ (List.Mem.head _)).exactSize _ rfl
+    simp only [init]
     repeat' first
       | exact trivial
       | apply And.intro
       | intro _ _
+    all_goals
+      show (_ : Nat) ≤ (UInt64.ofNat (x.acct Impl.NewPortfolio.Init.dex).data.size).toNat
+      rw [held]
+      decide
 
 theorem readKey_eval (x : Query.Inputs (Fin Impl.NewPortfolio.Init.count)) (i : Fin Impl.NewPortfolio.Init.count) :
     (DslPubkeyQuery.readKey (l := 1) i).eval x = .ok (x.key i) := rfl
 
+private theorem dex_signed (d : NewPfl) : d.inputs.signer Impl.NewPortfolio.Init.dex = true ↔ d.dex.signed := by
+  have spec : ({ signer := true } : AccountSpec (Fin Impl.NewPortfolio.Init.count)).Sat d.inputs
+      Impl.NewPortfolio.Init.dex ↔ d.dex.signed := by
+    spec_facts []
+    exact Iff.rfl
+  exact ⟨fun h => spec.mp (by constructor <;> simp_all [OwnerReq.needsLamports]), fun h => (spec.mpr h).signer rfl⟩
+
 private theorem init_reads (d : NewPfl) (v : Impl.NewPortfolio.Seen)
     (read : (init d.c.slot).read.eval d.inputs = .ok v) :
-    UInt64.ofNat d.ix.size = 1 ∧ v = ⟨d.dex.key, d.owner.key⟩ := by
+    UInt64.ofNat d.ix.size = 1 ∧ (d.dex.before.reserved = 0 ∨ d.dex.signed) ∧ v = ⟨d.dex.key, d.owner.key⟩ := by
   simp only [init] at read
-  reads_ok [readKey_eval] at read
-  obtain ⟨len, _, rfl, _, rfl, rfl⟩ := read
-  exact ⟨len, rfl⟩
+  reads_ok [readKey_eval, Rec.Dex.q.reserved] at read
+  obtain ⟨len, _, _, signs, closed, _, rfl⟩ := read
+  refine ⟨len, closed.imp id fun yes => ?_, rfl⟩
+  have signed : d.inputs.signer Impl.NewPortfolio.Init.dex = true := (Except.ok.inj signs).trans yes
+  exact dex_signed d |>.mp signed
 
-private theorem init_reads_ok (d : NewPfl) (len : UInt64.ofNat d.ix.size = 1) :
+private theorem init_reads_ok (d : NewPfl) (len : UInt64.ofNat d.ix.size = 1)
+    (closed : d.dex.before.reserved = 0 ∨ d.dex.signed) :
     (init d.c.slot).read.eval d.inputs = .ok ⟨d.dex.key, d.owner.key⟩ := by
   simp only [init]
-  reads_ok [readKey_eval]
-  exact ⟨len, default, rfl⟩
+  reads_ok [readKey_eval, Rec.Dex.q.reserved]
+  exact ⟨len, default, _, rfl, closed.imp id (dex_signed d).mpr, default, rfl⟩
 
 private theorem init_meets_iff (d : NewPfl) : d.Meets (init d.c.slot) ↔
     d.metas.length = 3 ∧ d.Distinct ∧
     (IsRecord d.dex.old d.pid Rec.Dex.size Rec.Dex.marker ∧
       (d.pfl.writable ∧ d.pfl.signed ∧ IsRecord d.pfl.old d.pid Rec.Portfolio.accountSize 0) ∧ d.owner.signed) ∧
-    UInt64.ofNat d.ix.size = 1 := by
+    UInt64.ofNat d.ix.size = 1 ∧ (d.dex.before.reserved = 0 ∨ d.dex.signed) := by
   have specs : (∀ p ∈ (init d.c.slot).specs, p.2.Sat d.inputs p.1) ↔
       IsRecord d.dex.old d.pid Rec.Dex.size Rec.Dex.marker ∧
       (d.pfl.writable ∧ d.pfl.signed ∧ IsRecord d.pfl.old d.pid Rec.Portfolio.accountSize 0) ∧ d.owner.signed := by
@@ -287,9 +303,9 @@ private theorem init_meets_iff (d : NewPfl) : d.Meets (init d.c.slot) ↔
     exact Iff.rfl
   constructor
   · rintro ⟨count, distinct, sat, v, w, read, _⟩
-    exact ⟨count, distinct, specs.mp sat, (init_reads d v read).1⟩
-  · rintro ⟨count, distinct, sat, len⟩
-    exact ⟨count, distinct, specs.mpr sat, _, (), init_reads_ok d len, rfl⟩
+    exact ⟨count, distinct, specs.mp sat, (init_reads d v read).1, (init_reads d v read).2.1⟩
+  · rintro ⟨count, distinct, sat, len, closed⟩
+    exact ⟨count, distinct, specs.mpr sat, _, (), init_reads_ok d len closed, rfl⟩
 
 theorem init_met (d : NewPfl) (ok : d.ok) : d.Meets (init d.c.slot) :=
   d.met_routed init routes_init (init_safe _) (init_bounded _) ok
@@ -298,15 +314,15 @@ theorem init_works : NewPfl.Works := by
   intro d
   constructor
   · intro ok
-    obtain ⟨count, distinct, ⟨dex, ⟨writable, signed, live, owned, size, blank⟩, owner⟩, len⟩ :=
+    obtain ⟨count, distinct, ⟨dex, ⟨writable, signed, live, owned, size, blank⟩, owner⟩, len, closed⟩ :=
       (init_meets_iff d).mp (init_met d ok)
     exact ⟨count, distinct, (d.ix_size_iff 1 (by decide)).mp len, writable, signed, owner, dex, live, owned, size,
-      blank⟩
-  · intro ⟨count, distinct, one, writable, signed, owner, dex, live, owned, size, blank⟩
+      blank, closed⟩
+  · intro ⟨count, distinct, one, writable, signed, owner, dex, live, owned, size, blank, closed⟩
     refine d.meets_routed init routes_init (init_safe _) (init_bounded _) (fun _ _ _ => rfl)
       (fun p listed => (List.not_mem_nil listed).elim) (show UInt64.toNat 1 ≤ d.ix.size by rw [one]; decide) ?_
     exact (init_meets_iff d).mpr ⟨count, distinct, ⟨dex, ⟨writable, signed, live, owned, size, blank⟩, owner⟩,
-      (d.ix_size_iff 1 (by decide)).mpr one⟩
+      (d.ix_size_iff 1 (by decide)).mpr one, closed⟩
 
 theorem init_effect : NewPfl.Effect := by
   intro d ok
@@ -318,7 +334,7 @@ theorem init_effect : NewPfl.Effect := by
   have key := d.key_eq saw
   have target : d.key Impl.NewPortfolio.Init.pfl =
       (trailingInputs d.c d.metas d.sg d.ix d.pid (prefixIndex 3 count) 3).key Impl.NewPortfolio.Init.pfl := key _
-  have value : v = ⟨d.dex.key, d.owner.key⟩ := (init_reads d v read).2
+  have value : v = ⟨d.dex.key, d.owner.key⟩ := (init_reads d v read).2.2
   subst value
   obtain ⟨live, owned, size, _⟩ := record
   have size' : d.pfl.old.data.size = 904 := size
@@ -554,6 +570,7 @@ theorem init_example : NewPfl.Example := by
     | exact rfl
     | exact List.mem_cons_self
     | exact List.mem_cons_of_mem _ List.mem_cons_self
+    | exact .inl (by decide +kernel)
 
 /-! ## Op 14 -/
 
