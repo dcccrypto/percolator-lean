@@ -395,6 +395,7 @@ o("pu_eight", "close7 c t; closeOne c (t + 168)", "close7 c t", ["UNDER.pyth.all
 
 EQUIV = {
     "po_cap_units": "overflows only at a mark under 6: a feed's cap is at most 10^14, a first price at least 10,000, and a mark that falls stands still at 111",
+    "po_cw_flat_seat": "the next check refuses a flat seat with the same code (`clampRec` gives 0), and `askNow` takes the least of that and `poolSide`",
     "po_bk_fade_unbounded": "a tenth of the pool x days fits in 64 bits for 10^12 dollars and four centuries",
     "pu_pyth_age": "an old Pyth price is read as (0, 0), and the next line refuses that",
     "po_ed_accounts": "with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds",
