@@ -48,7 +48,7 @@ M = [
  ("late-refusal-ends-the-stop", "ord.OERR.expired, ord.OERR.badQuote, ord.OERR.calm, ", "ord.OERR.badQuote, "),
  ("no-code-ends-the-stop", "new Set<number>([NO_CODE, ", "new Set<number>([", "book.ts"),
  ("same-cancel-journaled-again", "if (!(mine.length === 0 && this.knows(c))) try {", "if (true) try {"),
- ("peer-disarmed-noop", "if (from !== this.cfg.me) e.armedBy.delete(from); }\n\n", "if (false) e.armedBy.delete(from); }\n\n"),
+ ("peer-gone-noop", "if (from !== this.cfg.me) e.armedBy.delete(from); }\n\n", "if (false) e.armedBy.delete(from); }\n\n"),
  ("cosign-asked-ok", "!view.exists || view.asked) return false;\n    const n", "!view.exists) return false;\n    const n"),
  ("cosign-short-cascade", "return e.armedBy.size >= n.servers && this.longEnough(e, n.long);", "return true;"),
  ("max-life-unbounded", "if (o.lastSlot > view.slot + MOST_REST_SLOTS + 600n)", "if (false)"),

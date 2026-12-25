@@ -102,6 +102,7 @@ S.part("cancel", () => {
   { const w = world(), c = cancelOf(w.seat, sl(w.seat, 9)); for (let i = 0; i < 50; i++) w.cancel(c); ok("one cancel, repeated 50 times, is one record", w.journal.recs.filter((r) => r.k === "C").length === 1); }
   // clerk's mutants of round 1
   { const w = world(), id = w.id(sl(w.seat)); w.feed(...FALL); w.book.peerArmed(id, 1); w.book.peerDisarmed(id, 1); ok("a server that says it is not armed any more is not counted", !w.book.get(id)!.armedBy.includes(1) && w.due().length === 0); }
+  { const w = world(), id = w.id(sl(w.seat)); w.feed(...FALL); w.book.peerArmed(id, 1); (w.book as any).peerGone(1); ok("a link that went down: what that server said is not counted", !w.book.get(id)!.armedBy.includes(1) && w.due().length === 0); }
   { const w = world(), id = w.id(sl(w.seat)); w.feed(...FALL); w.book.peerArmed(id, 1); const b = w.book as any; ok("may sign when armed here and on another", b.mayCoSign(id, w.views(w.seat.id), w.views) === true); w.seat.asked = true; ok("not for a seat that the pool is closing (asked)", b.mayCoSign(id, w.views(w.seat.id), w.views) === false); w.seat.asked = false;
     const bare = w.id(sl(w.seat, 1)); ok("not for an order that is armed on no other server", b.mayCoSign(bare, w.views(w.seat.id), w.views) === false); }
   { const w = world(7n * U), more = [1, 2, 3].map(() => w.chain.add(rng, 7n * U)); w.chain.oi = 100n * U; const all = [w.seat, ...more].map((s) => w.id(sl(s, 0), s)); w.feed(...FALL); all.forEach((x) => w.book.peerArmed(x, 1)); const b = w.book as any;
