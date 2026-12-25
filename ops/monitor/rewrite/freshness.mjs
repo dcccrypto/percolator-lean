@@ -52,7 +52,8 @@ export async function checkFreshness(ctx) {
       if (relay && !relayChecked.has(relay.pubkey)) { relayChecked.add(relay.pubkey); relayRes.push(...(await relaySource(ctx, relay, subject, clock, read))); }
     }
     if (paused.length) out.push(warn(C, "PRICE_PAUSED_UNSERVED", `${label}/paused`, `${paused.length} market(s) are paused by the paused / served file, their oracle is stale by design (${paused.slice(0, 6).map((p) => p.subject.split("/")[1]).join(", ")})`, { count: paused.length }));
-    if (unserved.length) out.push(warn(C, "PRICE_UNSERVED_MARKET", `${label}/unserved`, `${unserved.length} active market(s) without a young price that the keeper does not serve (made by others): ${unserved.slice(0, 5).map((u) => `${u.subject.split("/")[1]} (${u.why}${u.openInterest ? `, open interest ${u.openInterest}` : ""})`).join("; ")}${unserved.length > 5 ? "; ..." : ""}`, { count: unserved.length, markets: unserved.slice(0, 20) }));
+    // nobody holds anything there: nothing to act on, and a WARN that is always on hides the others
+    if (unserved.length) out.push((unserved.some((u) => u.openInterest) ? warn : ok)(C, "PRICE_UNSERVED_MARKET", `${label}/unserved`, `${unserved.length} active market(s) without a young price that the keeper does not serve (made by others): ${unserved.slice(0, 5).map((u) => `${u.subject.split("/")[1]} (${u.why}${u.openInterest ? `, open interest ${u.openInterest}` : ""})`).join("; ")}${unserved.length > 5 ? "; ..." : ""}`, { count: unserved.length, markets: unserved.slice(0, 20) }));
     for (const [pk, subject] of Object.entries(prevSeen)) {
       if (pk in nowSeen || markets.some((m) => m.pubkey === pk)) continue;
       out.push(warn(C, "PRICE_MARKET_VANISHED", subject, `market ${pk} was active on the previous pass and is not on chain now: closed, or the RPC left it out. Its price alerts are left as they are`, { market: pk, dex }));

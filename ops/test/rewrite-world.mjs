@@ -123,9 +123,9 @@ export function rewriteWorld({ n = 3, surplus = 0n, manifest = {} } = {}) {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mon-rw-"));
 let files = 0;
 /** what the rewrite-v1 keeper writes (src/cross-cluster/health-file.ts around Keeper.health()): one process, no per-role blocks */
-export function healthFile(nowMs, { ageSec = 5, code = 0, mode = "live", reasons = [] } = {}) {
+export function healthFile(nowMs, { ageSec = 5, code = 0, mode = "live", reasons = [], markets } = {}) {
   const f = path.join(tmp, `health-${files++}.json`);
-  fs.writeFileSync(f, JSON.stringify({ writtenAt: new Date(nowMs - ageSec * 1000).toISOString(), source: "lean-keeper", health: { code, reasons, rules: "rewrite-v1", mode, uptimeSec: 100, rounds: 50, roundsFailed: 0 } }));
+  fs.writeFileSync(f, JSON.stringify({ writtenAt: new Date(nowMs - ageSec * 1000).toISOString(), source: "lean-keeper", health: { code, reasons, rules: "rewrite-v1", mode, uptimeSec: 100, rounds: 50, roundsFailed: 0, markets } }));
   return f;
 }
 

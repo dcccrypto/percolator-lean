@@ -14,5 +14,8 @@
 
 **Done when:** `mon` shows no `KEEPER_*`/`FEEPAYER_*` WARN/CRIT for 10 minutes and RESOLVED notifications arrived.
 
+## Markets left out
+`KEEPER_MARKETS_LEFT_OUT`: the keeper runs, but serves only `LEAN_MAX_MARKETS` markets. Raise it above the number of markets, and `LEAN_RPC_PER_MIN` with it (100 and 240 were enough for 56 markets), restart the keeper, and check `cut: 0` in its health file. On 25 Dec 16 of 56 markets stood still for at least 19 minutes behind a WARN.
+
 ## Slow tick vs failing tick (22 Dec soak finding)
 `KEEPER_CODE_DEGRADED` with "tick slow: running Ns" is not an outage: the tick is progressing but RPC calls are paced (relay: one `getSignatureStatuses` per crank). Check `delayed N (S s)` in the keeper's `health code` log line. If the primary is a keyed provider, make sure `LEAN_RPC_HOST_SCALE=<host>=<factor>` raises the pacer's free-tier limits for it; otherwise 40+ relay markets cannot all be cranked inside 60 s. `KEEPER_CODE_DOWN` ("ticks failing (N in a row)" or "no tick completed for N s") is the real outage: go to step 1.
