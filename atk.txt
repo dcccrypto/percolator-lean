@@ -1,0 +1,76 @@
+hill-mix-on-1 zz-hill PROFILE=mix KEEPER=on SEED=5129 RESTARTS=8 ITERS=14
+hill-mix-late27-1 zz-hill PROFILE=mix KEEPER=late27 SEED=5123 RESTARTS=8 ITERS=14
+hill-mix-off-1 zz-hill PROFILE=mix KEEPER=off SEED=5119 RESTARTS=8 ITERS=14
+hill-launch-on-1 zz-hill PROFILE=launch KEEPER=on SEED=5138 RESTARTS=8 ITERS=14
+hill-launch-late27-1 zz-hill PROFILE=launch KEEPER=late27 SEED=5138 RESTARTS=8 ITERS=14
+hill-launch-off-1 zz-hill PROFILE=launch KEEPER=off SEED=5136 RESTARTS=8 ITERS=14
+hill-vol-on-1 zz-hill PROFILE=vol KEEPER=on SEED=5125 RESTARTS=8 ITERS=14
+hill-vol-late27-1 zz-hill PROFILE=vol KEEPER=late27 SEED=5166 RESTARTS=8 ITERS=14
+hill-vol-off-1 zz-hill PROFILE=vol KEEPER=off SEED=5126 RESTARTS=8 ITERS=14
+hill-mix-on-2 zz-hill PROFILE=mix KEEPER=on SEED=5229 RESTARTS=8 ITERS=14
+hill-mix-late27-2 zz-hill PROFILE=mix KEEPER=late27 SEED=5223 RESTARTS=8 ITERS=14
+hill-mix-off-2 zz-hill PROFILE=mix KEEPER=off SEED=5219 RESTARTS=8 ITERS=14
+hill-launch-on-2 zz-hill PROFILE=launch KEEPER=on SEED=5238 RESTARTS=8 ITERS=14
+hill-launch-late27-2 zz-hill PROFILE=launch KEEPER=late27 SEED=5238 RESTARTS=8 ITERS=14
+hill-launch-off-2 zz-hill PROFILE=launch KEEPER=off SEED=5236 RESTARTS=8 ITERS=14
+hill-vol-on-2 zz-hill PROFILE=vol KEEPER=on SEED=5225 RESTARTS=8 ITERS=14
+hill-vol-late27-2 zz-hill PROFILE=vol KEEPER=late27 SEED=5266 RESTARTS=8 ITERS=14
+hill-vol-off-2 zz-hill PROFILE=vol KEEPER=off SEED=5226 RESTARTS=8 ITERS=14
+lock-201 zz-lockfuzz SEEDS=201-300
+lock-301 zz-lockfuzz SEEDS=301-400
+lock-401 zz-lockfuzz SEEDS=401-500
+lock-501 zz-lockfuzz SEEDS=501-600
+lock-601 zz-lockfuzz SEEDS=601-700
+lock-701 zz-lockfuzz SEEDS=701-800
+lock-801 zz-lockfuzz SEEDS=801-900
+lock-901 zz-lockfuzz SEEDS=901-1000
+lock-1001 zz-lockfuzz SEEDS=1001-1100
+lock-1101 zz-lockfuzz SEEDS=1101-1200
+lock-1201 zz-lockfuzz SEEDS=1201-1300
+lock-1301 zz-lockfuzz SEEDS=1301-1400
+lock-1401 zz-lockfuzz SEEDS=1401-1500
+lock-1501 zz-lockfuzz SEEDS=1501-1600
+lock-1601 zz-lockfuzz SEEDS=1601-1700
+lock-1701 zz-lockfuzz SEEDS=1701-1800
+lock-1801 zz-lockfuzz SEEDS=1801-1900
+lock-1901 zz-lockfuzz SEEDS=1901-2000
+lock-2001 zz-lockfuzz SEEDS=2001-2100
+price-41 zz-fuzz34 SEEDS=41-50
+price-51 zz-fuzz34 SEEDS=51-60
+price-61 zz-fuzz34 SEEDS=61-70
+price-71 zz-fuzz34 SEEDS=71-80
+price-81 zz-fuzz34 SEEDS=81-90
+price-91 zz-fuzz34 SEEDS=91-100
+price-101 zz-fuzz34 SEEDS=101-110
+price-111 zz-fuzz34 SEEDS=111-120
+price-121 zz-fuzz34 SEEDS=121-130
+price-131 zz-fuzz34 SEEDS=131-140
+price-141 zz-fuzz34 SEEDS=141-150
+price-151 zz-fuzz34 SEEDS=151-160
+price-161 zz-fuzz34 SEEDS=161-170
+price-171 zz-fuzz34 SEEDS=171-180
+price-181 zz-fuzz34 SEEDS=181-190
+price-191 zz-fuzz34 SEEDS=191-200
+price-201 zz-fuzz34 SEEDS=201-210
+price-211 zz-fuzz34 SEEDS=211-220
+price-221 zz-fuzz34 SEEDS=221-230
+price-231 zz-fuzz34 SEEDS=231-240
+price-241 zz-fuzz34 SEEDS=241-250
+price-251 zz-fuzz34 SEEDS=251-260
+price-261 zz-fuzz34 SEEDS=261-270
+price-271 zz-fuzz34 SEEDS=271-280
+price-281 zz-fuzz34 SEEDS=281-290
+price-291 zz-fuzz34 SEEDS=291-300
+price-301 zz-fuzz34 SEEDS=301-310
+price-311 zz-fuzz34 SEEDS=311-320
+price-321 zz-fuzz34 SEEDS=321-330
+price-331 zz-fuzz34 SEEDS=331-340
+price-341 zz-fuzz34 SEEDS=341-350
+price-351 zz-fuzz34 SEEDS=351-360
+price-361 zz-fuzz34 SEEDS=361-370
+price-371 zz-fuzz34 SEEDS=371-380
+price-381 zz-fuzz34 SEEDS=381-390
+price-391 zz-fuzz34 SEEDS=391-400
+price-401 zz-fuzz34 SEEDS=401-410
+price-411 zz-fuzz34 SEEDS=411-420
+price-421 zz-fuzz34 SEEDS=421-430
