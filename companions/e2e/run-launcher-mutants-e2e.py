@@ -8,7 +8,7 @@ Each batch runs under `heavy run` (the shared capacity gate)."""
 import sys, os, subprocess, threading, queue
 W = os.environ.get('C') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 H = os.path.expanduser('~'); HEAD_ELF = os.environ.get('HEAD_ELF', f'{W}/build/percolator_launcher_c0377405.so')
-def testfile(s): return 'launcher-e2e.ts' if s == 'L' else 'launcher-alias-e2e.ts' if s == 'A' else ('launcher-funding-longrun-e2e.ts' if s == 'FL' else f'launcher-findings{s[1:]}-e2e.ts')
+def testfile(s): return 'launcher-e2e.ts' if s == 'L' else 'launcher-alias-e2e.ts' if s == 'A' else ('launcher-funding-longrun-e2e.ts' if s == 'FL' else f'launcher-guards-{s}-e2e.ts' if s[:2] in ('GA','GB','GC','GD','GE','GF') else f'launcher-findings{s[1:]}-e2e.ts')
 def main():
     a = sys.argv[1:]; idf, elfd, outp = a[0], a[1], a[2]; opt = lambda k, d: a[a.index(k) + 1] if k in a else d
     suite = opt('--suite', 'L'); nw = int(opt('--workers', '3')); ck = int(opt('--chunk', '12')); base = '--base' in a

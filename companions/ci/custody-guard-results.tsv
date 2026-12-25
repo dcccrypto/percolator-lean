@@ -1,4 +1,4 @@
-# program sha256 346d59f8b37e26fe4e1dd41e4eab0b93b234d023bc7f4501916434d8706e3367
+# program sha256 60acebdc6b91af099298e30e9e116f9b8f64a4bdc11629b189f7422c5f81404a
 # name	line	kind	function	text	result	killer	reason
 G000	212	require	getSlot	(rc == 0)	EQUIVALENT		sol_get_clock_sysvar: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
 G001	248	require	verifyPda3	(rc == 0)	EQUIVALENT		sol_sha256: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
@@ -83,346 +83,347 @@ G079	902	require	checkFinalNftMint	(← keyAtEq (m + 50) (AccountView.keyPtr cus
 G080	904	require	checkFinalNftMint	((← loadU64 t 64) == 1 && (← loadU8 t 108) == TOK_FROZEN)	EQUIVALENT		checkFinalNftMint: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
 G081	904	require-clause	checkFinalNftMint	(← loadU64 t 64) == 1	EQUIVALENT		checkFinalNftMint: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
 G082	904	require-clause	checkFinalNftMint	(← loadU8 t 108) == TOK_FROZEN	EQUIVALENT		checkFinalNftMint: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G083	915	require	handleOpen	(n >= 10 && ix.len >= 2)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G083.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G083.entrypoint': Companions.Variants.G083.dispa
-G084	915	require-clause	handleOpen	n >= 10	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G084.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G084.entrypoint': Companions.Variants.G084.dispa
-G085	915	require-clause	handleOpen	ix.len >= 2	KILLED	e2e/custody-guards-e2e.ts: open.data.len1[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cus	
-G086	925	nodup	handleOpen	requireNonDup crec; requireNonDup opener; r	EQUIVALENT		account 0 of an instruction can never be marked a duplicate (nothing precedes it); the check on this account is vacuous
-G087	925	nodup	handleOpen	requireNonDup opener; requireNonDup percPro	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a1[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G088	925	nodup	handleOpen	requireNonDup percProg; requireNonDup custP	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a2[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G089	925	nodup	handleOpen	requireNonDup custPda requireNonDup dex;	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a3[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G090	926	nodup	handleOpen	requireNonDup dex; requireNonDup portfolio;	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a4[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G091	926	nodup	handleOpen	requireNonDup portfolio; requireNonDup nftM	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a5[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G092	926	nodup	handleOpen	requireNonDup nftMint; requireNonDup opener	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G093	926	nodup	handleOpen	requireNonDup openerTok requireNonDup tok	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G094	927	nodup	handleOpen	requireNonDup tokProg; requireNonDup cfg	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G095	927	nodup	handleOpen	requireNonDup cfg -- crec: fresh, program	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
-G096	929	require	handleOpen	(← AccountView.isSigner crec)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.signer-cleared[{"InstructionError":["ix","MissingRequir -> ok]	
-G097	930	require	handleOpen	(← AccountView.isWritable crec)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"InstructionErro	
-G098	931	require	handleOpen	(← pubkeyEq (AccountView.ownerPtr crec) progId)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.fresh[{"InstructionError":["ix","IllegalOwner" -> {"InstructionError":["ix","I	
-G099	932	require	handleOpen	((← AccountView.dataLen crec) == RecOff.size)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.cust100[{"InstructionError":["ix","InvalidAccoun -> {"InstructionError":["ix",	
-G100	933	require	handleOpen	((← loadU32 (AccountView.dataPtr crec) 0) == 0)	KILLED	scenario-harness: custody_p4a_open_refusals	
-G101	934	require	handleOpen	(← AccountView.isSigner opener)	KILLED	scenario-harness: custody_p4a_open_refusals	
-G102	939	keyeq	handleOpen	requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) CErr.progMismatch	KILLED	scenario-harness: custody_p4a_open_refusals	
-G103	940	keyeq	handleOpen	requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) CErr.dexMismatch	KILLED	scenario-harness: custody_p4a_open_refusals	
-G104	941	require	handleOpen	(!(← pubkeyEq (AccountView.keyPtr percProg) progId))	EQUIVALENT		Open already requires percProg == cfg.percProg, and InitConfig pins a percProg that is not this program (InitConfig percProg == selfProg == progId is refused as a duplicate, id initconfig.x.percprog-self); a second check of the same fact
-G105	945	require	handleOpen	(!(← AccountView.isSigner custPda))	EQUIVALENT		custPda/cfg is an off-curve program-derived address: no signature exists for it, so a transaction the runtime accepts never has it as a top-level signer
-G106	951	keyeq	handleOpen	requireKeyEq (AccountView.dataPtr openerTok + 32) (AccountView.keyPtr opener) CErr.badToke	KILLED	scenario-harness: custody_p4a_open_refusals	
-G107	956	require	handleOpen	((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO)	EQUIVALENT		Open portfolio read-back after Core InitPortfolio: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G108	957	keyeq	handleOpen	requireKeyEq (fData + PflOff.owner) (AccountView.keyPtr custPda) CErr.birthMismatch	EQUIVALENT		Open portfolio read-back after Core InitPortfolio: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G109	958	keyeq	handleOpen	requireKeyEq (fData + PflOff.dex) (AccountView.keyPtr dex) CErr.birthMismatch	EQUIVALENT		Open portfolio read-back after Core InitPortfolio: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G110	983	require	handleWithdraw	(n >= 11 && n <= 27 && ix.len >= 9)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G110.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G110.entrypoint': Companions.Variants.G110.dispa
-G111	983	require-clause	handleWithdraw	n >= 11	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G111.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G111.entrypoint': Companions.Variants.G111.dispa
-G112	983	require-clause	handleWithdraw	n <= 27	KILLED	e2e/custody-guards-e2e.ts: withdraw.accts.n28[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{	
-G113	983	require-clause	handleWithdraw	ix.len >= 9	KILLED	e2e/custody-guards-e2e.ts: withdraw.data.len8[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{	
-G114	995	nodup	handleWithdraw	requireNonDup dex; requireNonDup pfl; requi	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
-G115	995	nodup	handleWithdraw	requireNonDup pfl; requireNonDup destTok; r	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
-G116	995	nodup	handleWithdraw	requireNonDup destTok; requireNonDup mint	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
-G117	995	nodup	handleWithdraw	requireNonDup mint requireNonDup vaultPda	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
-G118	996	nodup	handleWithdraw	requireNonDup vaultPda; requireNonDup tokPr	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
-G119	996	nodup	handleWithdraw	requireNonDup tokProg let rData := Accoun	KILLED	e2e/custody-guards-e2e.ts: withdraw.a10-tokProg.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
-G120	998	keyeq	handleWithdraw	requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.cust100[{"InstructionError":["ix",{"Custom":981} -> {"InstructionError":["	
-G121	999	keyeq	handleWithdraw	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	scenario-harness: custody_p4b_holder_gate_refusals	
-G122	1012	require	handleTrade	(n >= 10 && n <= 26 && ix.len >= 11)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G122.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G122.entrypoint': Companions.Variants.G122.dispa
-G123	1012	require-clause	handleTrade	n >= 10	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G123.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G123.entrypoint': Companions.Variants.G123.dispa
-G124	1012	require-clause	handleTrade	n <= 26	KILLED	e2e/custody-guards-e2e.ts: trade.accts.n27[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cu	
-G125	1012	require-clause	handleTrade	ix.len >= 11	KILLED	e2e/custody-guards-e2e.ts: trade.data.len10[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix","In	
-G126	1023	nodup	handleTrade	requireNonDup dex; requireNonDup mkt; requi	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G127	1023	nodup	handleTrade	requireNonDup mkt; requireNonDup custPfl; r	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G128	1023	nodup	handleTrade	requireNonDup custPfl; requireNonDup otherP	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G129	1023	nodup	handleTrade	requireNonDup otherPfl requireNonDup othe	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G130	1024	nodup	handleTrade	requireNonDup otherOwner let side ← loadU	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G131	1026	require	handleTrade	(side <= 1)	KILLED	scenario-harness: custody_p4b_holder_gate_refusals	
-G132	1028	require	handleTrade	(← AccountView.isSigner otherOwner)	KILLED	e2e/custody-guards-e2e.ts: trade.a9-otherOwner.signer-cleared[{"InstructionError":["ix","MissingRequir -> {"Instructi	
-G133	1030	keyeq	handleTrade	requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.cust100[{"InstructionError":["ix",{"Custom":981} -> {"InstructionError":["ix"	
-G134	1031	keyeq	handleTrade	requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	scenario-harness: custody_p4b_holder_gate_refusals	
-G135	1048	require	handleTradeWithMatcher	(n >= 11 && n <= 26 && ix.len >= 2)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G135.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G135.entrypoint': Companions.Variants.G135.dispa
-G136	1048	require-clause	handleTradeWithMatcher	n >= 11	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G136.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G136.entrypoint': Companions.Variants.G136.dispa
-G137	1048	require-clause	handleTradeWithMatcher	n <= 26	KILLED	e2e/custody-guards-e2e.ts: twm.accts.n27[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cust	
-G138	1048	require-clause	handleTradeWithMatcher	ix.len >= 2	KILLED	e2e/custody-guards-e2e.ts: twm.data.len1[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cust	
-G139	1059	nodup	handleTradeWithMatcher	requireNonDup dex; requireNonDup custPfl; r	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
-G140	1059	nodup	handleTradeWithMatcher	requireNonDup custPfl; requireNonDup lpPfl;	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
-G141	1059	nodup	handleTradeWithMatcher	requireNonDup lpPfl; requireNonDup matcherP	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
-G142	1059	nodup	handleTradeWithMatcher	requireNonDup matcherProg requireNonDup m	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
-G143	1060	nodup	handleTradeWithMatcher	requireNonDup matcherCtx let rData := Acc	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
-G144	1062	keyeq	handleTradeWithMatcher	requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.cust100[{"InstructionError":["ix",{"Custom":981} -> {"InstructionError":["ix","	
-G145	1063	keyeq	handleTradeWithMatcher	requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: twm.a6-custPfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionError":["i	
-G146	1073	require	handleSetMatcher	(n >= 6 && n <= 7 && ix.len >= 1)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G146.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G146.entrypoint': Companions.Variants.G146.dispa
-G147	1073	require-clause	handleSetMatcher	n >= 6	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G147.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G147.entrypoint': Companions.Variants.G147.dispa
-G148	1073	require-clause	handleSetMatcher	n <= 7	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.accts.n8[{"InstructionError":["ix","InvalidInstru -> ok]	
-G149	1073	require-clause	handleSetMatcher	ix.len >= 1	EQUIVALENT		the dispatcher / handler minimum instruction length (checked earlier, same refusal code) already implies it
-G150	1080	nodup	handleSetMatcher	requireNonDup pfl let rData := AccountVie	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.a5-pfl.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Instruction	
-G151	1082	keyeq	handleSetMatcher	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.a5-pfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionEr	
-G152	1086	nodup	handleSetMatcher	requireNonDup matcherCtx cpiBindMatcher	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.a6-matcherCtx.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Inst	
-G153	1097	require	handleClose	(n >= 8 && ix.len >= 1)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G153.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G153.entrypoint': Companions.Variants.G153.dispa
-G154	1097	require-clause	handleClose	n >= 8	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G154.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G154.entrypoint': Companions.Variants.G154.dispa
-G155	1097	require-clause	handleClose	ix.len >= 1	EQUIVALENT		the dispatcher / handler minimum instruction length (checked earlier, same refusal code) already implies it
-G156	1106	nodup	handleClose	requireNonDup pfl; requireNonDup nftMint; r	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G157	1106	nodup	handleClose	requireNonDup nftMint; requireNonDup tokPro	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G158	1106	nodup	handleClose	requireNonDup tokProg SolanaM.require (←	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
-G159	1107	require	handleClose	(← AccountView.isWritable crec)	KILLED	e2e/custody-guards-e2e.ts: close.a0-rec.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"InstructionErr	
-G160	1108	require	handleClose	(← AccountView.isWritable holder)	KILLED	e2e/custody-guards-e2e.ts: close.a1-holder.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"Instruction	
-G161	1110	keyeq	handleClose	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionError":["ix"	
-G162	1111	keyeq	handleClose	requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch	KILLED	e2e/custody-guards-e2e.ts: close.a6-nftMint.cust100[{"InstructionError":["ix",{"Custom":990} -> {"InstructionError":[	
-G163	1136	require	handleInitConfig	(n >= 7 && ix.len >= 2)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G163.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G163.entrypoint': Companions.Variants.G163.dispa
-G164	1136	require-clause	handleInitConfig	n >= 7	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G164.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G164.entrypoint': Companions.Variants.G164.dispa
-G165	1136	require-clause	handleInitConfig	ix.len >= 2	KILLED	e2e/custody-guards-e2e.ts: initconfig.data.len1[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix"	
-G166	1143	nodup	handleInitConfig	requireNonDup cfg; requireNonDup authority;	EQUIVALENT		account 0 of an instruction can never be marked a duplicate (nothing precedes it); the check on this account is vacuous
-G167	1143	nodup	handleInitConfig	requireNonDup authority; requireNonDup self	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a1[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
-G168	1143	nodup	handleInitConfig	requireNonDup selfProg; requireNonDup progD	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a2[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
-G169	1143	nodup	handleInitConfig	requireNonDup progData requireNonDup perc	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a3[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
-G170	1144	nodup	handleInitConfig	requireNonDup percProg; requireNonDup dex;	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a4[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
-G171	1144	nodup	handleInitConfig	requireNonDup dex; requireNonDup sysProg	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a5[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
-G172	1144	nodup	handleInitConfig	requireNonDup sysProg checkSystemProg sys	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
-G173	1146	require	handleInitConfig	(← AccountView.isSigner authority)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a1-authority.signer-cleared[{"InstructionError":["ix","MissingRequir -> {"Instr	
-G174	1147	require	handleInitConfig	(← AccountView.isWritable authority)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a1-authority.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"Ins	
-G175	1148	require	handleInitConfig	(← AccountView.isWritable cfg)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"Instructi	
-G176	1149	require	handleInitConfig	(!(← AccountView.isSigner cfg))	EQUIVALENT		custPda/cfg is an off-curve program-derived address: no signature exists for it, so a transaction the runtime accepts never has it as a top-level signer
-G177	1152	keyeq	handleInitConfig	requireKeyEq (AccountView.keyPtr selfProg) progId CErr.notUpgradeAuth	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.self-and-programdata-of-other[{"InstructionError":["ix",{"Custom":992} -> ok]	
-G178	1153	require	handleInitConfig	(← keyIsUpgradeableLoader (AccountView.ownerPtr selfProg))	EQUIVALENT		selfProg is the running program's own account (key == progId is required just before): the runtime runs this instruction only if it is an upgradeable-loader Program record (owner, 36 B, tag 2), and the simnet ignores edits to the executing program's account (ids initconfig.x.ip-selfprog-* stay ok on the certified ELF), so no input can present another state (ASSUMED loader behaviour)
-G179	1154	require	handleInitConfig	((← AccountView.dataLen selfProg) >= 36)	EQUIVALENT		selfProg is the running program's own account (key == progId is required just before): the runtime runs this instruction only if it is an upgradeable-loader Program record (owner, 36 B, tag 2), and the simnet ignores edits to the executing program's account (ids initconfig.x.ip-selfprog-* stay ok on the certified ELF), so no input can present another state (ASSUMED loader behaviour)
-G180	1156	require	handleInitConfig	((← loadU32 spData 0) == 2)	EQUIVALENT		selfProg is the running program's own account (key == progId is required just before): the runtime runs this instruction only if it is an upgradeable-loader Program record (owner, 36 B, tag 2), and the simnet ignores edits to the executing program's account (ids initconfig.x.ip-selfprog-* stay ok on the certified ELF), so no input can present another state (ASSUMED loader behaviour)
-G181	1157	require	handleInitConfig	(← key4Eq (spData + 4) (AccountView.keyPtr progData))	KILLED	e2e/custody-guards-e2e.ts: initconfig.a3-progData.flip10[{"InstructionError":["ix",{"Custom":992} -> ok] initconfig.a	
-G182	1158	require	handleInitConfig	(← keyIsUpgradeableLoader (AccountView.ownerPtr progData))	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.ip-progdata-owner[{"InstructionError":["ix",{"Custom":992} -> ok]	
-G183	1159	require	handleInitConfig	((← AccountView.dataLen progData) >= 45)	EQUIVALENT		progData must equal the programdata key stored in selfProg and is the 45-byte header plus the ELF; a ProgramData account shorter than 45 B cannot be the one the loader wrote for this program (ids initconfig.x.ip-progdata-size* stay ok: they cannot go below 45 B)
-G184	1161	require	handleInitConfig	((← loadU32 pdData 0) == 3 && (← loadU8 pdData 12) == 1)	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.immutable-program-former-authority[{"InstructionError":["ix",{"Custom":992} -	
-G185	1161	require-clause	handleInitConfig	(← loadU32 pdData 0) == 3	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.ip-progdata-flip0[{"InstructionError":["ix",{"Custom":992} -> ok] initconfig.	
-G186	1161	require-clause	handleInitConfig	(← loadU8 pdData 12) == 1	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.immutable-program-former-authority[{"InstructionError":["ix",{"Custom":992} -	
-G187	1162	require	handleInitConfig	(← keyAtEq (pdData + 13) (AccountView.keyPtr authority))	KILLED	e2e/custody-guards-e2e.ts: initconfig.a1-authority.cust100[{"InstructionError":["ix",{"Custom":992} -> {"InstructionE	
-G188	1164	require	handleInitConfig	(!(← pubkeyEq (AccountView.keyPtr percProg) progId))	EQUIVALENT		InitConfig requires selfProg == progId and refuses duplicate accounts (109), so percProg == progId is refused before this line (id initconfig.x.percprog-self): a second check of the same fact
-G189	1165	require	handleInitConfig	(← AccountView.isExecutable percProg)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a4-percProg.cust100[{"InstructionError":["ix",{"Custom":980} -> {"InstructionEr	
-G190	1169	require	handleInitConfig	((← AccountView.dataLen cfg) == 0)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.size+8[{"InstructionError":["ix","AccountAlread -> {"InstructionError":[	
-G191	1170	require	handleInitConfig	(← pubkeyEq (AccountView.ownerPtr cfg) (AccountView.keyPtr sysProg))	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.owner-swap[{"InstructionError":["ix","AccountAlread -> {"InstructionErro	
-G192	1195	require	checkSaleSnapshot	((← AccountView.dataLen pfl) == PflOff.size)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-pfl-size+8[{"InstructionError":["ix",{"Custom":985} -> {"InstructionE	
-G193	1201	require	checkSaleSnapshot	(rc == 0)	EQUIVALENT		sol_sha256: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
-G194	1202	require	checkSaleSnapshot	(← keyAtEq snapPtr buf)	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment	
-G195	1212	require	requireLastInstruction	((← loadU64 k 0) == IXS_W0 && (← loadU64 k 8) == IXS_W1 && (← loadU64 k 16) == IXS_W2 && (← loadU64 k 24) == I	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.x.ixsysvar-forged[{"InstructionError":["ix",{"Custom":995} -> ok] transfer-p	
-G196	1212	require-clause	requireLastInstruction	(← loadU64 k 0) == IXS_W0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word0[{"InstructionError":["ix",{"Custom":995} -> ok]	
-G197	1212	require-clause	requireLastInstruction	(← loadU64 k 8) == IXS_W1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word1[{"InstructionError":["ix",{"Custom":995} -> ok]	
-G198	1212	require-clause	requireLastInstruction	(← loadU64 k 16) == IXS_W2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word2[{"InstructionError":["ix",{"Custom":995} -> ok]	
-G199	1213	require-clause	requireLastInstruction	(← loadU64 k 24) == IXS_W3	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word3[{"InstructionError":["ix",{"Custom":995} -> ok]	
-G200	1215	require	requireLastInstruction	(len >= 4)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
-G201	1219	require	requireLastInstruction	(cur + 1 == num)	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G202	1239	require	requireTopLevelSelf	(len >= 4)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
-G203	1242	require	requireTopLevelSelf	(cur < num && 2 + 2 * num + 2 <= len)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
-G204	1242	require-clause	requireTopLevelSelf	cur < num	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
-G205	1242	require-clause	requireTopLevelSelf	2 + 2 * num + 2 <= len	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
-G206	1244	require	requireTopLevelSelf	(off + 2 <= len)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
-G207	1247	require	requireTopLevelSelf	(p + 34 <= len)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
-G208	1248	require	requireTopLevelSelf	(← keyAtEq (d + p) progId)	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.x.wrapped-same-bytes[{"InstructionError":["ix",{"Custom":995} -> ok] transfe	
-G209	1250	require	requireTopLevelSelf	(dlen == ix.len && p + 34 + dlen <= len)	EQUIVALENT		the top-level program id equals this program (guard G208, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
-G210	1250	require-clause	requireTopLevelSelf	dlen == ix.len	EQUIVALENT		the top-level program id equals this program (guard G208, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
-G211	1250	require-clause	requireTopLevelSelf	p + 34 + dlen <= len	EQUIVALENT		the top-level program id equals this program (guard G208, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
-G212	1255	require	requireTopLevelSelf	(rc1 == 0)	EQUIVALENT		sol_sha256: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
-G213	1258	require	requireTopLevelSelf	(rc2 == 0)	EQUIVALENT		sol_sha256: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
-G214	1259	require	requireTopLevelSelf	(← pubkeyEq buf (buf + 32))	EQUIVALENT		the top-level program id equals this program (guard G208, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
-G215	1271	require	checkMarkBound	(markWithin markNow markC (← loadU64 acc 16))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G216	1298	require	mulDiv64CeilC	(denom != 0)	EQUIVALENT		mulDiv64CeilC is called only with the constant denominator POS_SCALE * K_SCALE (10^10), which is neither 0 nor 1, so the denominator guard cannot fire
-G217	1319	require	checkLegValue	(j < nLegs)	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G218	1320	nodup	checkLegValue	requireNonDup mkt SolanaM.require (← pubk	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.a11-legMkt0.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Instru	
-G219	1321	require	checkLegValue	(← pubkeyEq (AccountView.keyPtr mkt) (lp + LegOff.market))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G220	1322	require	checkLegValue	(← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg))	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-mkt-owner[{"InstructionError":["ix",{"Custom":996} -> ok]	
-G221	1323	require	checkLegValue	((← AccountView.dataLen mkt) == MktOff.size)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-mkt-size+8[{"InstructionError":["ix",{"Custom":996} -> ok] transfer-p	
-G222	1325	require	checkLegValue	((← loadU32 md MktOff.magic) == MAGIC_MARKET)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-mkt-flip0[{"InstructionError":["ix",{"Custom":996} -> ok] transfer-pr	
-G223	1327	require	checkLegValue	((← loadU8 md MktOff.status) == (← loadU8 c 8))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G224	1373	require	checkSaleValue	((← loadU64 acc 0) == nLegs)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.two-commits-two-markets[{"InstructionError":["ix",{"Custom":987} -> ok]	
-G225	1374	require	checkSaleValue	((← loadU64 acc 8) <= (← loadU64 ix.ptr 41))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G226	1401	require	requireBeforeDeadline	((← getSlot) <= (← loadU64 ix.ptr 33))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G227	1406	require	requireMatcherCleared	((← loadU64 d PflOff.matcherCtx) == 0 && (← loadU64 d (PflOff.matcherCtx + 8)) == 0 && (← loadU64 d (PflOff.ma	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G228	1406	require-clause	requireMatcherCleared	(← loadU64 d PflOff.matcherCtx) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G229	1406	require-clause	requireMatcherCleared	(← loadU64 d (PflOff.matcherCtx + 8)) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G230	1406	require-clause	requireMatcherCleared	(← loadU64 d (PflOff.matcherCtx + 16)) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G231	1407	require-clause	requireMatcherCleared	(← loadU64 d (PflOff.matcherCtx + 24)) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
-G232	1424	require	handleTransfer	(n >= 11 && ix.len >= 1)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G232.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G232.entrypoint': Companions.Variants.G232.dispa
-G233	1424	require-clause	handleTransfer	n >= 11	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G233.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G233.entrypoint': Companions.Variants.G233.dispa
-G234	1424	require-clause	handleTransfer	ix.len >= 1	EQUIVALENT		the dispatcher / handler minimum instruction length (checked earlier, same refusal code) already implies it
-G235	1436	nodup	handleTransfer	requireNonDup pfl; requireNonDup nftMint; r	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
-G236	1436	nodup	handleTransfer	requireNonDup nftMint; requireNonDup destTo	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
-G237	1436	nodup	handleTransfer	requireNonDup destTok; requireNonDup tokPro	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
-G238	1436	nodup	handleTransfer	requireNonDup tokProg; requireNonDup destOw	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
-G239	1436	nodup	handleTransfer	requireNonDup destOwner requireNonDup ixS	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
-G240	1437	nodup	handleTransfer	requireNonDup ixSysvar let rData := Accou	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a10-ixSysvar.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Instruc	
-G241	1439	keyeq	handleTransfer	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionErro	
-G242	1440	keyeq	handleTransfer	requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a6-nftMint.cust100[{"InstructionError":["ix",{"Custom":990} -> {"Instruction	
-G243	1445	require	handleTransfer	(← AccountView.isSigner destOwner)	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G244	1446	keyeq	handleTransfer	requireKeyEq (AccountView.dataPtr destTok + 32) (AccountView.keyPtr destOwner) CErr.badTok	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G245	1449	require	handleTransfer	(xferLenOk ix.len)	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.len1[{"InstructionError":["ix",{"Custom":987} -> {"InstructionError":["	
-G246	1451	require	handleTransfer	(n >= 11 + nLegs)	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.len74[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":[	
-G247	1466	require	dispatch	(ix.len >= 1)	KILLED	e2e/custody-guards-e2e.ts: close.data.len0[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cu	
-G248	1264	arith	markWithin	if-condition negated	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 703412 mismatches	
-G249	1264	arith	markWithin	>= -> >	EQUIVALENT		markWithin: when markNow == markC both branches give 0, so markNow >= markC versus markNow > markC cannot change the distance (tests/CustodyArithSim.lean: 0 mismatches)
-G250	1264	arith	markWithin	- -> +	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G251	1264	arith	markWithin	- -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 4257 mismatches	
-G252	1264	arith	markWithin	<= -> <	KILLED	scenario-harness: c3_launcher_buffer_custody	
-G253	1270	arith	checkMarkBound	9 -> 10	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G254	1270	arith	checkMarkBound	9 -> 8	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G255	1271	arith	checkMarkBound	16 -> 15	KILLED	e2e-suites: find6 Ku1.mark-up-1001-refused-997 Kd1.mark-down-1001-refused-997	
-G256	1271	arith	checkMarkBound	16 -> 17	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G256.entrypoint): outlined helper 'Companions.Variants.G256.checkSaleValue' passes a stackAlloc-derived pointer to
-G257	1277	arith	satAdd64	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G258	1277	arith	satAdd64	> -> >=	EQUIVALENT		satAdd64: when a == U64_MAX - b, a + b == U64_MAX, which is also the saturated value, so a > U64_MAX - b versus >= gives the same sum (tests/CustodyArithSim.lean: 0 mismatches)
-G259	1277	arith	satAdd64	- -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 191869 mismatches	
-G260	1277	arith	satAdd64	+ -> -	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G261	1284	arith	mulHi64	0xFFFFFFFF -> 0xFFFFFFFE	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 42961 mismatches	
-G262	1285	arith	mulHi64	&&& -> |||	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 83755 mismatches	
-G263	1285	arith	mulHi64	* -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 25787 mismatches	
-G264	1285	arith	mulHi64	&&& -> |||	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 82121 mismatches	
-G265	1286	arith	mulHi64	&&& -> |||	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G266	1286	arith	mulHi64	* -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 140138 mismatches	
-G267	1286	arith	mulHi64	>>> -> <<<	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 196155 mismatches	
-G268	1286	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 94447 mismatches	
-G269	1286	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 91784 mismatches	
-G270	1287	arith	mulHi64	>>> -> <<<	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G271	1287	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G272	1287	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G273	1287	arith	mulHi64	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G274	1287	arith	mulHi64	&&& -> |||	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G275	1288	arith	mulHi64	>>> -> <<<	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G276	1288	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G277	1288	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G278	1288	arith	mulHi64	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d1099511627776-eq[ok -> {"InstructionE	
-G279	1288	arith	mulHi64	>>> -> <<<	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d100000-eq[ok -> {"InstructionError":["ix",{"C	
-G280	1288	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G281	1288	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G282	1289	arith	mulHi64	>>> -> <<<	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 196112 mismatches	
-G283	1289	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 26149 mismatches	
-G284	1289	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 12984 mismatches	
-G285	1289	arith	mulHi64	+ -> -	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 71989 mismatches	
-G286	1289	arith	mulHi64	&&& -> |||	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 192983 mismatches	
-G287	1289	arith	mulHi64	+ -> -	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 170323 mismatches	
-G288	1289	arith	mulHi64	&&& -> |||	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G289	1290	arith	mulHi64	+ -> -	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb2000000000-d1099511627776-eq[ok -> {"InstructionError":["i	
-G290	1290	arith	mulHi64	>>> -> <<<	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G291	1290	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 92813 mismatches	
-G292	1290	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 89601 mismatches	
-G293	1290	arith	mulHi64	+ -> -	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d100000-eq[ok -> {"InstructionError":[	
-G294	1290	arith	mulHi64	>>> -> <<<	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d100000-eq[ok -> {"InstructionError":["ix",{"C	
-G295	1290	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G296	1290	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G297	1290	arith	mulHi64	+ -> -	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb2000000000-d10000000000-eq[ok -> {"InstructionError":["ix"	
-G298	1290	arith	mulHi64	>>> -> <<<	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G299	1290	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 142655 mismatches	
-G300	1290	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 68338 mismatches	
-G301	1298	arith	mulDiv64CeilC	!= -> ==	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G302	1298	arith	mulDiv64CeilC	0 -> 1	EQUIVALENT		mulDiv64CeilC is called only with the constant denominator POS_SCALE * K_SCALE (10^10), which is neither 0 nor 1, so the denominator guard cannot fire
-G303	1299	arith	mulDiv64CeilC	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G304	1299	arith	mulDiv64CeilC	== -> !=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G305	1299	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1-m1[{"InstructionError":["ix",{"Custom":997} -> ok] tr	
-G306	1299	arith	mulDiv64CeilC	|| -> &&	EQUIVALENT		mulDiv64CeilC: if exactly one of a, b is 0 the quotient q is 0 and both the small and the big path return q (the exact ceiling of 0 is 0), so a == 0 && b == 0 versus || returns the same value; b = kc - kNow is never 0 here and a == 0 is covered by the grid row rb0
-G307	1299	arith	mulDiv64CeilC	== -> !=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G308	1299	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
-G309	1300	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb0-d1-eq[ok -> {"InstructionError":["ix",{"Custom":997}] tr	
-G310	1302	arith	mulDiv64CeilC	if-condition negated	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d10000000000-eq[ok -> {"InstructionError":["ix	
-G311	1302	arith	mulDiv64CeilC	||| -> &&&	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d1099511627776-eq[ok -> {"InstructionError":["	
-G312	1302	arith	mulDiv64CeilC	<= -> <	EQUIVALENT		mulDiv64CeilC: the small path (a ||| b <= 0xFFFFFFFF, no wrap of a * b) and the big path (q * denom == a * b, wrapped) are both exact ceilings, so moving the threshold by one only changes which path an input with a ||| b == 0xFFFFFFFF takes, not the result
-G313	1302	arith	mulDiv64CeilC	0xFFFFFFFF -> 0xFFFFFFFE	EQUIVALENT		mulDiv64CeilC: the small path (a ||| b <= 0xFFFFFFFF, no wrap of a * b) and the big path (q * denom == a * b, wrapped) are both exact ceilings, so moving the threshold by one only changes which path an input with a ||| b == 0xFFFFFFFF takes, not the result
-G314	1303	arith	mulDiv64CeilC	if-condition negated	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
-G315	1303	arith	mulDiv64CeilC	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb100000-d100000-eq[ok -> {"InstructionError":["ix",{"Custom	
-G316	1303	arith	mulDiv64CeilC	== -> !=	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
-G317	1303	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1-m1[{"InstructionError":["ix",{"Custom":997} -> ok] tr	
-G318	1304	arith	mulDiv64CeilC	1 -> 0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
-G319	1304	arith	mulDiv64CeilC	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1-eq[ok -> {"InstructionError":["ix",{"Custom":997}] tr	
-G320	1306	arith	mulDiv64CeilC	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G321	1306	arith	mulDiv64CeilC	* -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G322	1306	arith	mulDiv64CeilC	== -> !=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G323	1306	arith	mulDiv64CeilC	* -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G324	1307	arith	mulDiv64CeilC	1 -> 0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1099511627776-m1[{"InstructionError":["ix",{"Custom":99	
-G325	1307	arith	mulDiv64CeilC	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1099511627776-eq[ok -> {"InstructionError":["ix",{"Cust	
-G326	1318	arith	checkLegValue	0 -> 1	KILLED	e2e-suites: find6 O3.summed-cost-beyond-u64-refused-997 O4.summed-cost-beyond-u64-with-unbounded-maxVa	
-G327	1319	arith	checkLegValue	< -> <=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G328	1321	arith	checkLegValue	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G329	1323	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G330	1325	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G331	1326	arith	checkLegValue	+ -> -	KILLED	e2e-suites: find6 O4.summed-cost-beyond-u64-with-unbounded-maxValueDrop-lands	
-G332	1326	arith	checkLegValue	* -> +	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G333	1327	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G334	1327	arith	checkLegValue	8 -> 7	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G335	1327	arith	checkLegValue	8 -> 9	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G336	1330	arith	checkLegValue	if-condition negated	KILLED	scenario-harness: custody_p5b_winddown_dead_leg_resolve_claim	
-G337	1330	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p5b_winddown_dead_leg_resolve_claim	
-G338	1331	arith	checkLegValue	0 -> 1	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G339	1332	arith	checkLegValue	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G340	1332	arith	checkLegValue	< -> <=	EQUIVALENT		checkLegValue: with kNow == kc the cost is mulDiv(rb, 0) = 0 and satAdd64 adds 0, so kNow < kc versus kNow <= kc leaves the running total unchanged
-G341	1335	arith	checkLegValue	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G342	1335	arith	checkLegValue	- -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d1-eq[ok -> {"InstructionError":["ix",	
-G343	1335	arith	checkLegValue	< -> <=	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G344	1335	arith	checkLegValue	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d10000000000-eq[ok -> {"InstructionErr	
-G345	1335	arith	checkLegValue	- -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G346	1335	arith	checkLegValue	1 -> 0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
-G347	1335	arith	checkLegValue	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
-G348	1335	arith	checkLegValue	- -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G349	1335	arith	checkLegValue	* -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G350	1336	arith	checkLegValue	8 -> 7	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
-G351	1336	arith	checkLegValue	8 -> 9	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G352	1336	arith	checkLegValue	8 -> 7	KILLED	e2e-suites: find8 RS6.control-sum-equal-and-mark-1000-lands RS6d.control-sum-equal-and-mark-minus-1000	
-G353	1336	arith	checkLegValue	8 -> 9	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G354	1337	arith	checkLegValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G355	1337	arith	checkLegValue	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G356	1337	arith	checkLegValue	1 -> 0	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G357	1337	arith	checkLegValue	1 -> 2	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G358	1341	arith	saleValueLoop	< -> <=	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G358.lean:1350:28: Type mismatch
-G359	1341	arith	saleValueLoop	8 -> 7	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G359.lean:1350:28: Type mismatch
-G360	1341	arith	saleValueLoop	8 -> 9	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G360.lean:1350:28: Type mismatch
-G361	1342	arith	saleValueLoop	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G362	1342	arith	saleValueLoop	* -> +	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G363	1343	arith	saleValueLoop	!= -> ==	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G364	1343	arith	saleValueLoop	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G365	1344	arith	saleValueLoop	if-condition negated	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G366	1345	arith	saleValueLoop	0 -> 1	KILLED	e2e-suites: find6 O3.summed-cost-beyond-u64-refused-997 O4.summed-cost-beyond-u64-with-unbounded-maxVa	
-G367	1346	arith	saleValueLoop	if-condition negated	KILLED	e2e-suites: find6 O3.summed-cost-beyond-u64-refused-997 O4.summed-cost-beyond-u64-with-unbounded-maxVa	
-G368	1346	arith	saleValueLoop	&& -> ||	KILLED	e2e-suites: find9 GP1.after-gap-leg-k-drop-alone-refused-997 GP2.after-gap-leg-committed-mark-plus-100	
-G369	1346	arith	saleValueLoop	< -> <=	EQUIVALENT		saleValueLoop: the cursor is only dereferenced by the next ACTIVE leg after its j < nLegs check (987 first), so advancing it differently once all commitments are used (used >= nLegs) changes nothing observable
-G370	1347	arith	saleValueLoop	+ -> -	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G370.lean:1354:2: omega could not prove the goal:
-G371	1347	arith	saleValueLoop	1 -> 0	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G371.lean:1354:2: omega could not prove the goal:
-G372	1347	arith	saleValueLoop	1 -> 2	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G372.lean:1354:2: omega could not prove the goal:
-G373	1370	arith	checkSaleValue	24 -> 23	EQUIVALENT		checkSaleValue: stackAlloc 24 versus 23 / 25 bytes: the u64 at acc + 16 sits in the same 8-byte-aligned allocation and the frame holds no later allocation; the SBF stack allocation is rounded to 8 bytes (ASSUMED stackAlloc rounding; no observable difference in any run)
-G374	1370	arith	checkSaleValue	24 -> 25	EQUIVALENT		checkSaleValue: stackAlloc 24 versus 23 / 25 bytes: the u64 at acc + 16 sits in the same 8-byte-aligned allocation and the frame holds no later allocation; the SBF stack allocation is rounded to 8 bytes (ASSUMED stackAlloc rounding; no observable difference in any run)
-G375	1371	arith	checkSaleValue	0 -> 1	EQUIVALENT		checkSaleValue: the explicit store of 0 at acc + 0 (G375: acc + 1) or acc + 8 (G378: acc + 9) writes into stackAlloc memory that is already zero in the SolanaM semantics, and the lean-svm compiler reproduces that zero in the ELF by zero-filling in its prologue every frame word that may be read before it is written (Compiler uninitZeroWords, lean-svm#48); the runtime does not re-zero a reused frame, so this rests on the compiler (ASSUMED: the certifier checks only that the zero stores present are whole, aligned and in frame, not that the zero-fill covers every word); honest sales pass on the mutant ELF, 3 of 3 (council seat runs of G375 in round 2 and of G378 in round 3)
-G376	1371	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G377	1371	arith	checkSaleValue	8 -> 7	EQUIVALENT		checkSaleValue: storeU64 acc 7 0 writes zero over acc + 7 .. acc + 14 instead of acc + 8 .. acc + 15; acc + 7 is already zero from the store at acc + 0, and acc + 8 .. acc + 15 start as zero (SolanaM stackAlloc semantics, reproduced in the ELF by the compiler's prologue zero-fill, uninitZeroWords) and are only changed by the loop, so the mutant sees the same accumulator in every run
-G378	1371	arith	checkSaleValue	8 -> 9	EQUIVALENT		checkSaleValue: the explicit store of 0 at acc + 0 (G375: acc + 1) or acc + 8 (G378: acc + 9) writes into stackAlloc memory that is already zero in the SolanaM semantics, and the lean-svm compiler reproduces that zero in the ELF by zero-filling in its prologue every frame word that may be read before it is written (Compiler uninitZeroWords, lean-svm#48); the runtime does not re-zero a reused frame, so this rests on the compiler (ASSUMED: the certifier checks only that the zero stores present are whole, aligned and in frame, not that the zero-fill covers every word); honest sales pass on the mutant ELF, 3 of 3 (council seat runs of G375 in round 2 and of G378 in round 3)
-G379	1371	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G380	1371	arith	checkSaleValue	16 -> 15	KILLED	scenario-harness: custody_p3_priced_sale_exact_amounts_and_rounding custody_p3_sale_is_atomic_with	
-G381	1371	arith	checkSaleValue	16 -> 17	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G381.entrypoint): outlined helper 'Companions.Variants.G381.checkSaleValue' accesses memory through a stackAlloc-de
-G382	1371	arith	checkSaleValue	49 -> 48	KILLED	e2e-suites: find6 Ku1.mark-up-1001-refused-997 Kd1.mark-down-1001-refused-997	
-G383	1371	arith	checkSaleValue	49 -> 50	KILLED	e2e-suites: find6 Ku2.mark-up-1000-lands Kd2.mark-down-1000-lands L1.lazy-gain-lands-with-maxValueDrop	
-G384	1372	arith	checkSaleValue	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G083	905	require	requireFunded	((← AccountView.lamports a) != 0)	KILLED	scenario-harness: addon_392_custody_unfunded_records	
+G084	915	require	handleOpen	(n >= 10 && ix.len >= 2)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G084.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G084.entrypoint': Companions.Variants.G084.dispa
+G085	915	require-clause	handleOpen	n >= 10	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G085.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G085.entrypoint': Companions.Variants.G085.dispa
+G086	915	require-clause	handleOpen	ix.len >= 2	KILLED	e2e/custody-guards-e2e.ts: open.data.len1[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cus	
+G087	925	nodup	handleOpen	requireNonDup crec; requireNonDup opener; r	EQUIVALENT		account 0 of an instruction can never be marked a duplicate (nothing precedes it); the check on this account is vacuous
+G088	925	nodup	handleOpen	requireNonDup opener; requireNonDup percPro	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a1[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G089	925	nodup	handleOpen	requireNonDup percProg; requireNonDup custP	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a2[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G090	925	nodup	handleOpen	requireNonDup custPda requireNonDup dex;	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a3[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G091	926	nodup	handleOpen	requireNonDup dex; requireNonDup portfolio;	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a4[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G092	926	nodup	handleOpen	requireNonDup portfolio; requireNonDup nftM	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a5[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G093	926	nodup	handleOpen	requireNonDup nftMint; requireNonDup opener	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G094	926	nodup	handleOpen	requireNonDup openerTok requireNonDup tok	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G095	927	nodup	handleOpen	requireNonDup tokProg; requireNonDup cfg	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G096	927	nodup	handleOpen	requireNonDup cfg -- crec: fresh, program	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix	
+G097	929	require	handleOpen	(← AccountView.isSigner crec)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.signer-cleared[{"InstructionError":["ix","MissingRequir -> ok]	
+G098	930	require	handleOpen	(← AccountView.isWritable crec)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"InstructionErro	
+G099	931	require	handleOpen	(← pubkeyEq (AccountView.ownerPtr crec) progId)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.fresh[{"InstructionError":["ix","IllegalOwner" -> {"InstructionError":["ix","I	
+G100	932	require	handleOpen	((← AccountView.dataLen crec) == RecOff.size)	KILLED	e2e/custody-guards-e2e.ts: open.a0-rec.cust100[{"InstructionError":["ix","InvalidAccoun -> {"InstructionError":["ix",	
+G101	933	require	handleOpen	((← loadU32 (AccountView.dataPtr crec) 0) == 0)	KILLED	scenario-harness: custody_p4a_open_refusals	
+G102	934	require	handleOpen	(← AccountView.isSigner opener)	KILLED	scenario-harness: custody_p4a_open_refusals	
+G103	939	keyeq	handleOpen	requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) CErr.progMismatch	KILLED	scenario-harness: custody_p4a_open_refusals	
+G104	940	keyeq	handleOpen	requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) CErr.dexMismatch	KILLED	scenario-harness: custody_p4a_open_refusals	
+G105	941	require	handleOpen	(!(← pubkeyEq (AccountView.keyPtr percProg) progId))	EQUIVALENT		Open already requires percProg == cfg.percProg, and InitConfig pins a percProg that is not this program (InitConfig percProg == selfProg == progId is refused as a duplicate, id initconfig.x.percprog-self); a second check of the same fact
+G106	945	require	handleOpen	(!(← AccountView.isSigner custPda))	EQUIVALENT		custPda/cfg is an off-curve program-derived address: no signature exists for it, so a transaction the runtime accepts never has it as a top-level signer
+G107	951	keyeq	handleOpen	requireKeyEq (AccountView.dataPtr openerTok + 32) (AccountView.keyPtr opener) CErr.badToke	KILLED	scenario-harness: custody_p4a_open_refusals	
+G108	956	require	handleOpen	((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO)	EQUIVALENT		Open portfolio read-back after Core InitPortfolio: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G109	957	keyeq	handleOpen	requireKeyEq (fData + PflOff.owner) (AccountView.keyPtr custPda) CErr.birthMismatch	EQUIVALENT		Open portfolio read-back after Core InitPortfolio: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G110	958	keyeq	handleOpen	requireKeyEq (fData + PflOff.dex) (AccountView.keyPtr dex) CErr.birthMismatch	EQUIVALENT		Open portfolio read-back after Core InitPortfolio: post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G111	983	require	handleWithdraw	(n >= 11 && n <= 27 && ix.len >= 9)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G111.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G111.entrypoint': Companions.Variants.G111.dispa
+G112	983	require-clause	handleWithdraw	n >= 11	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G112.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G112.entrypoint': Companions.Variants.G112.dispa
+G113	983	require-clause	handleWithdraw	n <= 27	KILLED	e2e/custody-guards-e2e.ts: withdraw.accts.n28[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{	
+G114	983	require-clause	handleWithdraw	ix.len >= 9	KILLED	e2e/custody-guards-e2e.ts: withdraw.data.len8[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{	
+G115	995	nodup	handleWithdraw	requireNonDup dex; requireNonDup pfl; requi	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
+G116	995	nodup	handleWithdraw	requireNonDup pfl; requireNonDup destTok; r	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
+G117	995	nodup	handleWithdraw	requireNonDup destTok; requireNonDup mint	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
+G118	995	nodup	handleWithdraw	requireNonDup mint requireNonDup vaultPda	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
+G119	996	nodup	handleWithdraw	requireNonDup vaultPda; requireNonDup tokPr	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":	
+G120	996	nodup	handleWithdraw	requireNonDup tokProg let rData := Accoun	KILLED	e2e/custody-guards-e2e.ts: withdraw.a10-tokProg.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
+G121	998	keyeq	handleWithdraw	requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch	KILLED	e2e/custody-guards-e2e.ts: withdraw.a5-dex.cust100[{"InstructionError":["ix",{"Custom":981} -> {"InstructionError":["	
+G122	999	keyeq	handleWithdraw	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	scenario-harness: custody_p4b_holder_gate_refusals	
+G123	1012	require	handleTrade	(n >= 10 && n <= 26 && ix.len >= 11)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G123.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G123.entrypoint': Companions.Variants.G123.dispa
+G124	1012	require-clause	handleTrade	n >= 10	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G124.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G124.entrypoint': Companions.Variants.G124.dispa
+G125	1012	require-clause	handleTrade	n <= 26	KILLED	e2e/custody-guards-e2e.ts: trade.accts.n27[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cu	
+G126	1012	require-clause	handleTrade	ix.len >= 11	KILLED	e2e/custody-guards-e2e.ts: trade.data.len10[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix","In	
+G127	1023	nodup	handleTrade	requireNonDup dex; requireNonDup mkt; requi	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G128	1023	nodup	handleTrade	requireNonDup mkt; requireNonDup custPfl; r	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G129	1023	nodup	handleTrade	requireNonDup custPfl; requireNonDup otherP	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G130	1023	nodup	handleTrade	requireNonDup otherPfl requireNonDup othe	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G131	1024	nodup	handleTrade	requireNonDup otherOwner let side ← loadU	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G132	1026	require	handleTrade	(side <= 1)	KILLED	scenario-harness: custody_p4b_holder_gate_refusals	
+G133	1028	require	handleTrade	(← AccountView.isSigner otherOwner)	KILLED	e2e/custody-guards-e2e.ts: trade.a9-otherOwner.signer-cleared[{"InstructionError":["ix","MissingRequir -> {"Instructi	
+G134	1030	keyeq	handleTrade	requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch	KILLED	e2e/custody-guards-e2e.ts: trade.a5-dex.cust100[{"InstructionError":["ix",{"Custom":981} -> {"InstructionError":["ix"	
+G135	1031	keyeq	handleTrade	requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	scenario-harness: custody_p4b_holder_gate_refusals	
+G136	1048	require	handleTradeWithMatcher	(n >= 11 && n <= 26 && ix.len >= 2)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G136.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G136.entrypoint': Companions.Variants.G136.dispa
+G137	1048	require-clause	handleTradeWithMatcher	n >= 11	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G137.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G137.entrypoint': Companions.Variants.G137.dispa
+G138	1048	require-clause	handleTradeWithMatcher	n <= 26	KILLED	e2e/custody-guards-e2e.ts: twm.accts.n27[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cust	
+G139	1048	require-clause	handleTradeWithMatcher	ix.len >= 2	KILLED	e2e/custody-guards-e2e.ts: twm.data.len1[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cust	
+G140	1059	nodup	handleTradeWithMatcher	requireNonDup dex; requireNonDup custPfl; r	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
+G141	1059	nodup	handleTradeWithMatcher	requireNonDup custPfl; requireNonDup lpPfl;	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
+G142	1059	nodup	handleTradeWithMatcher	requireNonDup lpPfl; requireNonDup matcherP	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
+G143	1059	nodup	handleTradeWithMatcher	requireNonDup matcherProg requireNonDup m	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
+G144	1060	nodup	handleTradeWithMatcher	requireNonDup matcherCtx let rData := Acc	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["ix"	
+G145	1062	keyeq	handleTradeWithMatcher	requireKeyEq (AccountView.keyPtr dex) (rData + RecOff.dex) CErr.dexMismatch	KILLED	e2e/custody-guards-e2e.ts: twm.a5-dex.cust100[{"InstructionError":["ix",{"Custom":981} -> {"InstructionError":["ix","	
+G146	1063	keyeq	handleTradeWithMatcher	requireKeyEq (AccountView.keyPtr custPfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: twm.a6-custPfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionError":["i	
+G147	1073	require	handleSetMatcher	(n >= 6 && n <= 7 && ix.len >= 1)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G147.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G147.entrypoint': Companions.Variants.G147.dispa
+G148	1073	require-clause	handleSetMatcher	n >= 6	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G148.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G148.entrypoint': Companions.Variants.G148.dispa
+G149	1073	require-clause	handleSetMatcher	n <= 7	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.accts.n8[{"InstructionError":["ix","InvalidInstru -> ok]	
+G150	1073	require-clause	handleSetMatcher	ix.len >= 1	EQUIVALENT		the dispatcher / handler minimum instruction length (checked earlier, same refusal code) already implies it
+G151	1080	nodup	handleSetMatcher	requireNonDup pfl let rData := AccountVie	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.a5-pfl.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Instruction	
+G152	1082	keyeq	handleSetMatcher	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.a5-pfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionEr	
+G153	1086	nodup	handleSetMatcher	requireNonDup matcherCtx requireFunded	KILLED	e2e/custody-guards-e2e.ts: setmatcher-bind.a6-matcherCtx.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Inst	
+G154	1097	require	handleClose	(n >= 8 && ix.len >= 1)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G154.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G154.entrypoint': Companions.Variants.G154.dispa
+G155	1097	require-clause	handleClose	n >= 8	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G155.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G155.entrypoint': Companions.Variants.G155.dispa
+G156	1097	require-clause	handleClose	ix.len >= 1	EQUIVALENT		the dispatcher / handler minimum instruction length (checked earlier, same refusal code) already implies it
+G157	1106	nodup	handleClose	requireNonDup pfl; requireNonDup nftMint; r	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G158	1106	nodup	handleClose	requireNonDup nftMint; requireNonDup tokPro	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G159	1106	nodup	handleClose	requireNonDup tokProg SolanaM.require (←	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError":["i	
+G160	1107	require	handleClose	(← AccountView.isWritable crec)	KILLED	e2e/custody-guards-e2e.ts: close.a0-rec.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"InstructionErr	
+G161	1108	require	handleClose	(← AccountView.isWritable holder)	KILLED	e2e/custody-guards-e2e.ts: close.a1-holder.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"Instruction	
+G162	1110	keyeq	handleClose	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: close.a5-pfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionError":["ix"	
+G163	1111	keyeq	handleClose	requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch	KILLED	e2e/custody-guards-e2e.ts: close.a6-nftMint.cust100[{"InstructionError":["ix",{"Custom":990} -> {"InstructionError":[	
+G164	1136	require	handleInitConfig	(n >= 7 && ix.len >= 2)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G164.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G164.entrypoint': Companions.Variants.G164.dispa
+G165	1136	require-clause	handleInitConfig	n >= 7	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G165.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G165.entrypoint': Companions.Variants.G165.dispa
+G166	1136	require-clause	handleInitConfig	ix.len >= 2	KILLED	e2e/custody-guards-e2e.ts: initconfig.data.len1[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix"	
+G167	1143	nodup	handleInitConfig	requireNonDup cfg; requireNonDup authority;	EQUIVALENT		account 0 of an instruction can never be marked a duplicate (nothing precedes it); the check on this account is vacuous
+G168	1143	nodup	handleInitConfig	requireNonDup authority; requireNonDup self	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a1[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
+G169	1143	nodup	handleInitConfig	requireNonDup selfProg; requireNonDup progD	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a2[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
+G170	1143	nodup	handleInitConfig	requireNonDup progData requireNonDup perc	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a3[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
+G171	1144	nodup	handleInitConfig	requireNonDup percProg; requireNonDup dex;	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a4[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
+G172	1144	nodup	handleInitConfig	requireNonDup dex; requireNonDup sysProg	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a5[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
+G173	1144	nodup	handleInitConfig	requireNonDup sysProg checkSystemProg sys	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionError	
+G174	1146	require	handleInitConfig	(← AccountView.isSigner authority)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a1-authority.signer-cleared[{"InstructionError":["ix","MissingRequir -> {"Instr	
+G175	1147	require	handleInitConfig	(← AccountView.isWritable authority)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a1-authority.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"Ins	
+G176	1148	require	handleInitConfig	(← AccountView.isWritable cfg)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.writable-cleared[{"InstructionError":["ix","InvalidAccoun -> {"Instructi	
+G177	1149	require	handleInitConfig	(!(← AccountView.isSigner cfg))	EQUIVALENT		custPda/cfg is an off-curve program-derived address: no signature exists for it, so a transaction the runtime accepts never has it as a top-level signer
+G178	1152	keyeq	handleInitConfig	requireKeyEq (AccountView.keyPtr selfProg) progId CErr.notUpgradeAuth	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.self-and-programdata-of-other[{"InstructionError":["ix",{"Custom":992} -> ok]	
+G179	1153	require	handleInitConfig	(← keyIsUpgradeableLoader (AccountView.ownerPtr selfProg))	EQUIVALENT		selfProg is the running program's own account (key == progId is required just before): the runtime runs this instruction only if it is an upgradeable-loader Program record (owner, 36 B, tag 2), and the simnet ignores edits to the executing program's account (ids initconfig.x.ip-selfprog-* stay ok on the certified ELF), so no input can present another state (ASSUMED loader behaviour)
+G180	1154	require	handleInitConfig	((← AccountView.dataLen selfProg) >= 36)	EQUIVALENT		selfProg is the running program's own account (key == progId is required just before): the runtime runs this instruction only if it is an upgradeable-loader Program record (owner, 36 B, tag 2), and the simnet ignores edits to the executing program's account (ids initconfig.x.ip-selfprog-* stay ok on the certified ELF), so no input can present another state (ASSUMED loader behaviour)
+G181	1156	require	handleInitConfig	((← loadU32 spData 0) == 2)	EQUIVALENT		selfProg is the running program's own account (key == progId is required just before): the runtime runs this instruction only if it is an upgradeable-loader Program record (owner, 36 B, tag 2), and the simnet ignores edits to the executing program's account (ids initconfig.x.ip-selfprog-* stay ok on the certified ELF), so no input can present another state (ASSUMED loader behaviour)
+G182	1157	require	handleInitConfig	(← key4Eq (spData + 4) (AccountView.keyPtr progData))	KILLED	e2e/custody-guards-e2e.ts: initconfig.a3-progData.flip10[{"InstructionError":["ix",{"Custom":992} -> ok] initconfig.a	
+G183	1158	require	handleInitConfig	(← keyIsUpgradeableLoader (AccountView.ownerPtr progData))	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.ip-progdata-owner[{"InstructionError":["ix",{"Custom":992} -> ok]	
+G184	1159	require	handleInitConfig	((← AccountView.dataLen progData) >= 45)	EQUIVALENT		progData must equal the programdata key stored in selfProg and is the 45-byte header plus the ELF; a ProgramData account shorter than 45 B cannot be the one the loader wrote for this program (ids initconfig.x.ip-progdata-size* stay ok: they cannot go below 45 B)
+G185	1161	require	handleInitConfig	((← loadU32 pdData 0) == 3 && (← loadU8 pdData 12) == 1)	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.immutable-program-former-authority[{"InstructionError":["ix",{"Custom":992} -	
+G186	1161	require-clause	handleInitConfig	(← loadU32 pdData 0) == 3	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.ip-progdata-flip0[{"InstructionError":["ix",{"Custom":992} -> ok] initconfig.	
+G187	1161	require-clause	handleInitConfig	(← loadU8 pdData 12) == 1	KILLED	e2e/custody-guards-e2e.ts: initconfig.x.immutable-program-former-authority[{"InstructionError":["ix",{"Custom":992} -	
+G188	1162	require	handleInitConfig	(← keyAtEq (pdData + 13) (AccountView.keyPtr authority))	KILLED	e2e/custody-guards-e2e.ts: initconfig.a1-authority.cust100[{"InstructionError":["ix",{"Custom":992} -> {"InstructionE	
+G189	1164	require	handleInitConfig	(!(← pubkeyEq (AccountView.keyPtr percProg) progId))	EQUIVALENT		InitConfig requires selfProg == progId and refuses duplicate accounts (109), so percProg == progId is refused before this line (id initconfig.x.percprog-self): a second check of the same fact
+G190	1165	require	handleInitConfig	(← AccountView.isExecutable percProg)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a4-percProg.cust100[{"InstructionError":["ix",{"Custom":980} -> {"InstructionEr	
+G191	1169	require	handleInitConfig	((← AccountView.dataLen cfg) == 0)	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.size+8[{"InstructionError":["ix","AccountAlread -> {"InstructionError":[	
+G192	1170	require	handleInitConfig	(← pubkeyEq (AccountView.ownerPtr cfg) (AccountView.keyPtr sysProg))	KILLED	e2e/custody-guards-e2e.ts: initconfig.a0-cfg.owner-swap[{"InstructionError":["ix","AccountAlread -> {"InstructionErro	
+G193	1195	require	checkSaleSnapshot	((← AccountView.dataLen pfl) == PflOff.size)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-pfl-size+8[{"InstructionError":["ix",{"Custom":985} -> {"InstructionE	
+G194	1201	require	checkSaleSnapshot	(rc == 0)	EQUIVALENT		sol_sha256: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
+G195	1202	require	checkSaleSnapshot	(← keyAtEq snapPtr buf)	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment	
+G196	1212	require	requireLastInstruction	((← loadU64 k 0) == IXS_W0 && (← loadU64 k 8) == IXS_W1 && (← loadU64 k 16) == IXS_W2 && (← loadU64 k 24) == I	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.x.ixsysvar-forged[{"InstructionError":["ix",{"Custom":995} -> ok] transfer-p	
+G197	1212	require-clause	requireLastInstruction	(← loadU64 k 0) == IXS_W0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word0[{"InstructionError":["ix",{"Custom":995} -> ok]	
+G198	1212	require-clause	requireLastInstruction	(← loadU64 k 8) == IXS_W1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word1[{"InstructionError":["ix",{"Custom":995} -> ok]	
+G199	1212	require-clause	requireLastInstruction	(← loadU64 k 16) == IXS_W2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word2[{"InstructionError":["ix",{"Custom":995} -> ok]	
+G200	1213	require-clause	requireLastInstruction	(← loadU64 k 24) == IXS_W3	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.syn-ixsysvar-word3[{"InstructionError":["ix",{"Custom":995} -> ok]	
+G201	1215	require	requireLastInstruction	(len >= 4)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
+G202	1219	require	requireLastInstruction	(cur + 1 == num)	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G203	1239	require	requireTopLevelSelf	(len >= 4)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
+G204	1242	require	requireTopLevelSelf	(cur < num && 2 + 2 * num + 2 <= len)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
+G205	1242	require-clause	requireTopLevelSelf	cur < num	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
+G206	1242	require-clause	requireTopLevelSelf	2 + 2 * num + 2 <= len	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
+G207	1244	require	requireTopLevelSelf	(off + 2 <= len)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
+G208	1247	require	requireTopLevelSelf	(p + 34 <= len)	EQUIVALENT		the Instructions sysvar is built by the runtime (Agave construct_instructions_data) so these bounds always hold; an attacker-written lookalike is refused earlier by the sysvar key check (killed guard)
+G209	1248	require	requireTopLevelSelf	(← keyAtEq (d + p) progId)	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.x.wrapped-same-bytes[{"InstructionError":["ix",{"Custom":995} -> ok] transfe	
+G210	1250	require	requireTopLevelSelf	(dlen == ix.len && p + 34 + dlen <= len)	EQUIVALENT		the top-level program id equals this program (guard G209, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
+G211	1250	require-clause	requireTopLevelSelf	dlen == ix.len	EQUIVALENT		the top-level program id equals this program (guard G209, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
+G212	1250	require-clause	requireTopLevelSelf	p + 34 + dlen <= len	EQUIVALENT		the top-level program id equals this program (guard G209, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
+G213	1255	require	requireTopLevelSelf	(rc1 == 0)	EQUIVALENT		sol_sha256: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
+G214	1258	require	requireTopLevelSelf	(rc2 == 0)	EQUIVALENT		sol_sha256: the syscall's return value is 0 for the fixed, valid arguments used here; a nonzero return is not reachable by any input
+G215	1259	require	requireTopLevelSelf	(← pubkeyEq buf (buf + 32))	EQUIVALENT		the top-level program id equals this program (guard G209, killed by wrapped-same-bytes) and custody never CPIs itself, so the top-level data equals the running data: a second check of the same fact
+G216	1271	require	checkMarkBound	(markWithin markNow markC (← loadU64 acc 16))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G217	1298	require	mulDiv64CeilC	(denom != 0)	EQUIVALENT		mulDiv64CeilC is called only with the constant denominator POS_SCALE * K_SCALE (10^10), which is neither 0 nor 1, so the denominator guard cannot fire
+G218	1319	require	checkLegValue	(j < nLegs)	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G219	1320	nodup	checkLegValue	requireNonDup mkt SolanaM.require (← pubk	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.a11-legMkt0.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Instru	
+G220	1321	require	checkLegValue	(← pubkeyEq (AccountView.keyPtr mkt) (lp + LegOff.market))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G221	1322	require	checkLegValue	(← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg))	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-mkt-owner[{"InstructionError":["ix",{"Custom":996} -> ok]	
+G222	1323	require	checkLegValue	((← AccountView.dataLen mkt) == MktOff.size)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-mkt-size+8[{"InstructionError":["ix",{"Custom":996} -> ok] transfer-p	
+G223	1325	require	checkLegValue	((← loadU32 md MktOff.magic) == MAGIC_MARKET)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-mkt-flip0[{"InstructionError":["ix",{"Custom":996} -> ok] transfer-pr	
+G224	1327	require	checkLegValue	((← loadU8 md MktOff.status) == (← loadU8 c 8))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G225	1373	require	checkSaleValue	((← loadU64 acc 0) == nLegs)	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.two-commits-two-markets[{"InstructionError":["ix",{"Custom":987} -> ok]	
+G226	1374	require	checkSaleValue	((← loadU64 acc 8) <= (← loadU64 ix.ptr 41))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G227	1401	require	requireBeforeDeadline	((← getSlot) <= (← loadU64 ix.ptr 33))	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G228	1406	require	requireMatcherCleared	((← loadU64 d PflOff.matcherCtx) == 0 && (← loadU64 d (PflOff.matcherCtx + 8)) == 0 && (← loadU64 d (PflOff.ma	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G229	1406	require-clause	requireMatcherCleared	(← loadU64 d PflOff.matcherCtx) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G230	1406	require-clause	requireMatcherCleared	(← loadU64 d (PflOff.matcherCtx + 8)) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G231	1406	require-clause	requireMatcherCleared	(← loadU64 d (PflOff.matcherCtx + 16)) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G232	1407	require-clause	requireMatcherCleared	(← loadU64 d (PflOff.matcherCtx + 24)) == 0	EQUIVALENT		requireMatcherCleared read-back after Core Op 22 (clear): post-CPI read-back of fields the pinned callee (SPL Token / Core) just wrote itself; it can only differ if the callee deviates from its specification, which no input to custody can cause
+G233	1424	require	handleTransfer	(n >= 11 && ix.len >= 1)	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G233.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G233.entrypoint': Companions.Variants.G233.dispa
+G234	1424	require-clause	handleTransfer	n >= 11	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G234.entrypoint): TraceSpillSafe violation in 'Companions.Variants.G234.entrypoint': Companions.Variants.G234.dispa
+G235	1424	require-clause	handleTransfer	ix.len >= 1	EQUIVALENT		the dispatcher / handler minimum instruction length (checked earlier, same refusal code) already implies it
+G236	1436	nodup	handleTransfer	requireNonDup pfl; requireNonDup nftMint; r	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
+G237	1436	nodup	handleTransfer	requireNonDup nftMint; requireNonDup destTo	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a6[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
+G238	1436	nodup	handleTransfer	requireNonDup destTok; requireNonDup tokPro	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a7[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
+G239	1436	nodup	handleTransfer	requireNonDup tokProg; requireNonDup destOw	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a8[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
+G240	1436	nodup	handleTransfer	requireNonDup destOwner requireNonDup ixS	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.dup-of-a9[{"InstructionError":["ix",{"Custom":109} -> {"InstructionEr	
+G241	1437	nodup	handleTransfer	requireNonDup ixSysvar let rData := Accou	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a10-ixSysvar.dup-of-a0[{"InstructionError":["ix",{"Custom":109} -> {"Instruc	
+G242	1439	keyeq	handleTransfer	requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a5-pfl.cust100[{"InstructionError":["ix",{"Custom":985} -> {"InstructionErro	
+G243	1440	keyeq	handleTransfer	requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.a6-nftMint.cust100[{"InstructionError":["ix",{"Custom":990} -> {"Instruction	
+G244	1445	require	handleTransfer	(← AccountView.isSigner destOwner)	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G245	1446	keyeq	handleTransfer	requireKeyEq (AccountView.dataPtr destTok + 32) (AccountView.keyPtr destOwner) CErr.badTok	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G246	1449	require	handleTransfer	(xferLenOk ix.len)	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.len1[{"InstructionError":["ix",{"Custom":987} -> {"InstructionError":["	
+G247	1451	require	handleTransfer	(n >= 11 + nLegs)	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.len74[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":[	
+G248	1466	require	dispatch	(ix.len >= 1)	KILLED	e2e/custody-guards-e2e.ts: close.data.len0[{"InstructionError":["ix","InvalidInstru -> {"InstructionError":["ix",{"Cu	
+G249	1264	arith	markWithin	if-condition negated	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 703412 mismatches	
+G250	1264	arith	markWithin	>= -> >	EQUIVALENT		markWithin: when markNow == markC both branches give 0, so markNow >= markC versus markNow > markC cannot change the distance (tests/CustodyArithSim.lean: 0 mismatches)
+G251	1264	arith	markWithin	- -> +	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G252	1264	arith	markWithin	- -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 4257 mismatches	
+G253	1264	arith	markWithin	<= -> <	KILLED	scenario-harness: c3_launcher_buffer_custody	
+G254	1270	arith	checkMarkBound	9 -> 10	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G255	1270	arith	checkMarkBound	9 -> 8	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G256	1271	arith	checkMarkBound	16 -> 15	KILLED	e2e-suites: find5 K1a.k-neutral-mark-step-beyond-bound-refused	
+G257	1271	arith	checkMarkBound	16 -> 17	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G257.entrypoint): outlined helper 'Companions.Variants.G257.checkSaleValue' passes a stackAlloc-derived pointer to
+G258	1277	arith	satAdd64	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G259	1277	arith	satAdd64	> -> >=	EQUIVALENT		satAdd64: when a == U64_MAX - b, a + b == U64_MAX, which is also the saturated value, so a > U64_MAX - b versus >= gives the same sum (tests/CustodyArithSim.lean: 0 mismatches)
+G260	1277	arith	satAdd64	- -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 191869 mismatches	
+G261	1277	arith	satAdd64	+ -> -	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G262	1284	arith	mulHi64	0xFFFFFFFF -> 0xFFFFFFFE	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 42961 mismatches	
+G263	1285	arith	mulHi64	&&& -> |||	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 83755 mismatches	
+G264	1285	arith	mulHi64	* -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 25787 mismatches	
+G265	1285	arith	mulHi64	&&& -> |||	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 82121 mismatches	
+G266	1286	arith	mulHi64	&&& -> |||	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G267	1286	arith	mulHi64	* -> +	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 140138 mismatches	
+G268	1286	arith	mulHi64	>>> -> <<<	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 196155 mismatches	
+G269	1286	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 94447 mismatches	
+G270	1286	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 91784 mismatches	
+G271	1287	arith	mulHi64	>>> -> <<<	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G272	1287	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G273	1287	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G274	1287	arith	mulHi64	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G275	1287	arith	mulHi64	&&& -> |||	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G276	1288	arith	mulHi64	>>> -> <<<	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G277	1288	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G278	1288	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G279	1288	arith	mulHi64	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d1099511627776-eq[ok -> {"InstructionE	
+G280	1288	arith	mulHi64	>>> -> <<<	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d100000-eq[ok -> {"InstructionError":["ix",{"C	
+G281	1288	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G282	1288	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G283	1289	arith	mulHi64	>>> -> <<<	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 196112 mismatches	
+G284	1289	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 26149 mismatches	
+G285	1289	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 12984 mismatches	
+G286	1289	arith	mulHi64	+ -> -	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 71989 mismatches	
+G287	1289	arith	mulHi64	&&& -> |||	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 192983 mismatches	
+G288	1289	arith	mulHi64	+ -> -	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 170323 mismatches	
+G289	1289	arith	mulHi64	&&& -> |||	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G290	1290	arith	mulHi64	+ -> -	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb2000000000-d1099511627776-eq[ok -> {"InstructionError":["i	
+G291	1290	arith	mulHi64	>>> -> <<<	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G292	1290	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 92813 mismatches	
+G293	1290	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 89601 mismatches	
+G294	1290	arith	mulHi64	+ -> -	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d100000-eq[ok -> {"InstructionError":[	
+G295	1290	arith	mulHi64	>>> -> <<<	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d100000-eq[ok -> {"InstructionError":["ix",{"C	
+G296	1290	arith	mulHi64	32 -> 31	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G297	1290	arith	mulHi64	32 -> 33	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G298	1290	arith	mulHi64	+ -> -	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb2000000000-d10000000000-eq[ok -> {"InstructionError":["ix"	
+G299	1290	arith	mulHi64	>>> -> <<<	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G300	1290	arith	mulHi64	32 -> 31	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 142655 mismatches	
+G301	1290	arith	mulHi64	32 -> 33	KILLED	arith-sim: custody arith sim: 200441 (a,b) pairs x 21 mark bounds, 128 giftMode combos: 68338 mismatches	
+G302	1298	arith	mulDiv64CeilC	!= -> ==	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G303	1298	arith	mulDiv64CeilC	0 -> 1	EQUIVALENT		mulDiv64CeilC is called only with the constant denominator POS_SCALE * K_SCALE (10^10), which is neither 0 nor 1, so the denominator guard cannot fire
+G304	1299	arith	mulDiv64CeilC	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G305	1299	arith	mulDiv64CeilC	== -> !=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G306	1299	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1-m1[{"InstructionError":["ix",{"Custom":997} -> ok] tr	
+G307	1299	arith	mulDiv64CeilC	|| -> &&	EQUIVALENT		mulDiv64CeilC: if exactly one of a, b is 0 the quotient q is 0 and both the small and the big path return q (the exact ceiling of 0 is 0), so a == 0 && b == 0 versus || returns the same value; b = kc - kNow is never 0 here and a == 0 is covered by the grid row rb0
+G308	1299	arith	mulDiv64CeilC	== -> !=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G309	1299	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
+G310	1300	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb0-d1-eq[ok -> {"InstructionError":["ix",{"Custom":997}] tr	
+G311	1302	arith	mulDiv64CeilC	if-condition negated	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d10000000000-eq[ok -> {"InstructionError":["ix	
+G312	1302	arith	mulDiv64CeilC	||| -> &&&	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb10000000000-d1099511627776-eq[ok -> {"InstructionError":["	
+G313	1302	arith	mulDiv64CeilC	<= -> <	EQUIVALENT		mulDiv64CeilC: the small path (a ||| b <= 0xFFFFFFFF, no wrap of a * b) and the big path (q * denom == a * b, wrapped) are both exact ceilings, so moving the threshold by one only changes which path an input with a ||| b == 0xFFFFFFFF takes, not the result
+G314	1302	arith	mulDiv64CeilC	0xFFFFFFFF -> 0xFFFFFFFE	EQUIVALENT		mulDiv64CeilC: the small path (a ||| b <= 0xFFFFFFFF, no wrap of a * b) and the big path (q * denom == a * b, wrapped) are both exact ceilings, so moving the threshold by one only changes which path an input with a ||| b == 0xFFFFFFFF takes, not the result
+G315	1303	arith	mulDiv64CeilC	if-condition negated	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
+G316	1303	arith	mulDiv64CeilC	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb100000-d100000-eq[ok -> {"InstructionError":["ix",{"Custom	
+G317	1303	arith	mulDiv64CeilC	== -> !=	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
+G318	1303	arith	mulDiv64CeilC	0 -> 1	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1-m1[{"InstructionError":["ix",{"Custom":997} -> ok] tr	
+G319	1304	arith	mulDiv64CeilC	1 -> 0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
+G320	1304	arith	mulDiv64CeilC	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1-eq[ok -> {"InstructionError":["ix",{"Custom":997}] tr	
+G321	1306	arith	mulDiv64CeilC	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G322	1306	arith	mulDiv64CeilC	* -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G323	1306	arith	mulDiv64CeilC	== -> !=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G324	1306	arith	mulDiv64CeilC	* -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G325	1307	arith	mulDiv64CeilC	1 -> 0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1099511627776-m1[{"InstructionError":["ix",{"Custom":99	
+G326	1307	arith	mulDiv64CeilC	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1099511627776-eq[ok -> {"InstructionError":["ix",{"Cust	
+G327	1318	arith	checkLegValue	0 -> 1	KILLED	e2e-suites: find6 O3.summed-cost-beyond-u64-refused-997 O4.summed-cost-beyond-u64-with-unbounded-maxVa	
+G328	1319	arith	checkLegValue	< -> <=	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G329	1321	arith	checkLegValue	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G330	1323	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G331	1325	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G332	1326	arith	checkLegValue	+ -> -	KILLED	e2e-suites: find6 O4.summed-cost-beyond-u64-with-unbounded-maxValueDrop-lands	
+G333	1326	arith	checkLegValue	* -> +	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G334	1327	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G335	1327	arith	checkLegValue	8 -> 7	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G336	1327	arith	checkLegValue	8 -> 9	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G337	1330	arith	checkLegValue	if-condition negated	KILLED	scenario-harness: custody_p5b_winddown_dead_leg_resolve_claim	
+G338	1330	arith	checkLegValue	== -> !=	KILLED	scenario-harness: custody_p5b_winddown_dead_leg_resolve_claim	
+G339	1331	arith	checkLegValue	0 -> 1	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G340	1332	arith	checkLegValue	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G341	1332	arith	checkLegValue	< -> <=	EQUIVALENT		checkLegValue: with kNow == kc the cost is mulDiv(rb, 0) = 0 and satAdd64 adds 0, so kNow < kc versus kNow <= kc leaves the running total unchanged
+G342	1335	arith	checkLegValue	if-condition negated	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G343	1335	arith	checkLegValue	- -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d1-eq[ok -> {"InstructionError":["ix",	
+G344	1335	arith	checkLegValue	< -> <=	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G345	1335	arith	checkLegValue	* -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1000000000000000000-d10000000000-eq[ok -> {"InstructionErr	
+G346	1335	arith	checkLegValue	- -> +	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G347	1335	arith	checkLegValue	1 -> 0	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999998-m1[{"InstructionError":["	
+G348	1335	arith	checkLegValue	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb9223372036854775808-d19999999996-eq[ok -> {"InstructionErr	
+G349	1335	arith	checkLegValue	- -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G350	1335	arith	checkLegValue	* -> +	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G351	1336	arith	checkLegValue	8 -> 7	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.data.b57x1[{"InstructionError":["ix",{"Custom":997} -> ok] transfer-priced	
+G352	1336	arith	checkLegValue	8 -> 9	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G353	1336	arith	checkLegValue	8 -> 7	KILLED	e2e-suites: find8 RS6.control-sum-equal-and-mark-1000-lands RS6d.control-sum-equal-and-mark-minus-1000	
+G354	1336	arith	checkLegValue	8 -> 9	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G355	1337	arith	checkLegValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G356	1337	arith	checkLegValue	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G357	1337	arith	checkLegValue	1 -> 0	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G358	1337	arith	checkLegValue	1 -> 2	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G359	1341	arith	saleValueLoop	< -> <=	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G359.lean:1350:28: Type mismatch
+G360	1341	arith	saleValueLoop	8 -> 7	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G360.lean:1350:28: Type mismatch
+G361	1341	arith	saleValueLoop	8 -> 9	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G361.lean:1350:28: Type mismatch
+G362	1342	arith	saleValueLoop	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G363	1342	arith	saleValueLoop	* -> +	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G364	1343	arith	saleValueLoop	!= -> ==	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G365	1343	arith	saleValueLoop	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G366	1344	arith	saleValueLoop	if-condition negated	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G367	1345	arith	saleValueLoop	0 -> 1	EQUIVALENT		saleValueLoop: the cursor is only dereferenced by the next ACTIVE leg after its j < nLegs check (987 first), so advancing it differently once all commitments are used (used >= nLegs) changes nothing observable
+G368	1346	arith	saleValueLoop	if-condition negated	KILLED	e2e-suites: find6 O3.summed-cost-beyond-u64-refused-997 O4.summed-cost-beyond-u64-with-unbounded-maxVa	
+G369	1346	arith	saleValueLoop	&& -> ||	KILLED	e2e-suites: find9 GP1.after-gap-leg-k-drop-alone-refused-997 GP2.after-gap-leg-committed-mark-plus-100	
+G370	1346	arith	saleValueLoop	< -> <=	EQUIVALENT		saleValueLoop: the cursor is only dereferenced by the next ACTIVE leg after its j < nLegs check (987 first), so advancing it differently once all commitments are used (used >= nLegs) changes nothing observable
+G371	1347	arith	saleValueLoop	+ -> -	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G371.lean:1354:2: omega could not prove the goal:
+G372	1347	arith	saleValueLoop	1 -> 0	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G372.lean:1354:2: omega could not prove the goal:
+G373	1347	arith	saleValueLoop	1 -> 2	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: error: Companions/Variants/G373.lean:1354:2: omega could not prove the goal:
+G374	1370	arith	checkSaleValue	24 -> 23	EQUIVALENT		checkSaleValue: stackAlloc 24 versus 23 / 25 bytes: the u64 at acc + 16 sits in the same 8-byte-aligned allocation and the frame holds no later allocation; the SBF stack allocation is rounded to 8 bytes (ASSUMED stackAlloc rounding; no observable difference in any run)
+G375	1370	arith	checkSaleValue	24 -> 25	EQUIVALENT		checkSaleValue: stackAlloc 24 versus 23 / 25 bytes: the u64 at acc + 16 sits in the same 8-byte-aligned allocation and the frame holds no later allocation; the SBF stack allocation is rounded to 8 bytes (ASSUMED stackAlloc rounding; no observable difference in any run)
+G376	1371	arith	checkSaleValue	0 -> 1	EQUIVALENT		checkSaleValue: the explicit store of 0 at acc + 0 (G376: acc + 1) or acc + 8 (G379: acc + 9) writes into stackAlloc memory that is already zero in the SolanaM semantics, and the lean-svm compiler reproduces that zero in the ELF by zero-filling in its prologue every frame word that may be read before it is written (Compiler uninitZeroWords, lean-svm#48); the runtime does not re-zero a reused frame, so this rests on the compiler (ASSUMED: the certifier checks only that the zero stores present are whole, aligned and in frame, not that the zero-fill covers every word); honest sales pass on the mutant ELF, 3 of 3 (council seat runs of G376 in round 2 and of G379 in round 3)
+G377	1371	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G378	1371	arith	checkSaleValue	8 -> 7	EQUIVALENT		checkSaleValue: storeU64 acc 7 0 writes zero over acc + 7 .. acc + 14 instead of acc + 8 .. acc + 15; acc + 7 is already zero from the store at acc + 0, and acc + 8 .. acc + 15 start as zero (SolanaM stackAlloc semantics, reproduced in the ELF by the compiler's prologue zero-fill, uninitZeroWords) and are only changed by the loop, so the mutant sees the same accumulator in every run
+G379	1371	arith	checkSaleValue	8 -> 9	EQUIVALENT		checkSaleValue: the explicit store of 0 at acc + 0 (G376: acc + 1) or acc + 8 (G379: acc + 9) writes into stackAlloc memory that is already zero in the SolanaM semantics, and the lean-svm compiler reproduces that zero in the ELF by zero-filling in its prologue every frame word that may be read before it is written (Compiler uninitZeroWords, lean-svm#48); the runtime does not re-zero a reused frame, so this rests on the compiler (ASSUMED: the certifier checks only that the zero stores present are whole, aligned and in frame, not that the zero-fill covers every word); honest sales pass on the mutant ELF, 3 of 3 (council seat runs of G376 in round 2 and of G379 in round 3)
+G380	1371	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G381	1371	arith	checkSaleValue	16 -> 15	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G382	1371	arith	checkSaleValue	16 -> 17	BUILDFAIL		the mutant does not build and is refused by Lean or the lean-svm certifier: compile error (Companions.Variants.G382.entrypoint): outlined helper 'Companions.Variants.G382.checkSaleValue' accesses memory through a stackAlloc-de
+G383	1371	arith	checkSaleValue	49 -> 48	KILLED	e2e-suites: find5 K1a.k-neutral-mark-step-beyond-bound-refused	
+G384	1371	arith	checkSaleValue	49 -> 50	KILLED	e2e-suites: find5 K1b.k-neutral-mark-step-inside-bound-lands	
 G385	1372	arith	checkSaleValue	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G386	1372	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G387	1373	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G388	1373	arith	checkSaleValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G389	1374	arith	checkSaleValue	8 -> 7	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G390	1374	arith	checkSaleValue	8 -> 9	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G391	1374	arith	checkSaleValue	<= -> <	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
-G392	1374	arith	checkSaleValue	41 -> 40	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1099511627776-m1[{"InstructionError":["ix",{"Custom":99	
-G393	1374	arith	checkSaleValue	41 -> 42	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G394	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G395	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G396	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G397	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G398	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G399	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G400	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G401	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G402	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G403	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G404	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G405	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G406	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G407	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G408	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G409	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
-G410	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G411	1385	arith	isGift	1 -> 0	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G412	1385	arith	isGift	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b1x1[{"InstructionError":["ix",{"Custom":993} -> ok] transfer-gift.x.sn	
-G413	1385	arith	isGift	9 -> 10	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b9x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
-G414	1385	arith	isGift	9 -> 8	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b16x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
-G415	1385	arith	isGift	17 -> 16	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b24x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
-G416	1385	arith	isGift	17 -> 18	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b17x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
-G417	1385	arith	isGift	25 -> 24	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b32x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
-G418	1385	arith	isGift	25 -> 26	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G419	1386	arith	isGift	41 -> 40	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
-G420	1386	arith	isGift	41 -> 42	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b41x1[{"InstructionError":["ix",{"Custom":993} -> ok] transfer-gift.x.d	
-G421	1386	arith	isGift	49 -> 48	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b56x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
-G422	1386	arith	isGift	49 -> 50	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G386	1372	arith	checkSaleValue	+ -> -	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G387	1372	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G388	1373	arith	checkSaleValue	0 -> 1	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G389	1373	arith	checkSaleValue	== -> !=	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G390	1374	arith	checkSaleValue	8 -> 7	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G391	1374	arith	checkSaleValue	8 -> 9	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G392	1374	arith	checkSaleValue	<= -> <	KILLED	scenario-harness: custody_p3_sale_is_atomic_with_its_payment custody_p3_priced_sale_exact_amounts_	
+G393	1374	arith	checkSaleValue	41 -> 40	KILLED	e2e/custody-guards-e2e.ts: transfer-priced.x.ip-arith-s1-rb1-d1099511627776-m1[{"InstructionError":["ix",{"Custom":99	
+G394	1374	arith	checkSaleValue	41 -> 42	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G395	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G396	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G397	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G398	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G399	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G400	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G401	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G402	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G403	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G404	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G405	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G406	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G407	1381	arith	giftMode	0 -> 1	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G408	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G409	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G410	1381	arith	giftMode	&& -> ||	KILLED	scenario-harness: custody_p4c_sale_commitment_refusals	
+G411	1381	arith	giftMode	== -> !=	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G412	1385	arith	isGift	1 -> 0	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G413	1385	arith	isGift	1 -> 2	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b1x1[{"InstructionError":["ix",{"Custom":993} -> ok] transfer-gift.x.sn	
+G414	1385	arith	isGift	9 -> 10	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b9x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
+G415	1385	arith	isGift	9 -> 8	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b16x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
+G416	1385	arith	isGift	17 -> 16	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b24x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
+G417	1385	arith	isGift	17 -> 18	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b17x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
+G418	1385	arith	isGift	25 -> 24	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b32x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
+G419	1385	arith	isGift	25 -> 26	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G420	1386	arith	isGift	41 -> 40	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
+G421	1386	arith	isGift	41 -> 42	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b41x1[{"InstructionError":["ix",{"Custom":993} -> ok] transfer-gift.x.d	
+G422	1386	arith	isGift	49 -> 48	KILLED	e2e/custody-guards-e2e.ts: transfer-gift.data.b56x1[{"InstructionError":["ix",{"Custom":993} -> ok]	
+G423	1386	arith	isGift	49 -> 50	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
 CustNoHolder	0	named	-	make-variants-custody.sh	KILLED	scenario-harness: custody_p2_transfer_new_owner_old_owner	
 CustNoLock	0	named	-	make-variants-custody.sh	KILLED	scenario-harness: custody_p1_open_and_trade	
 CustNoPda	0	named	-	make-variants-custody.sh	KILLED	scenario-harness: custody_p4a_open_refusals	

@@ -1,16 +1,16 @@
-=================================================================================
+================================================================================
 Recover the intermediate account's ephemeral keypair file with
 `solana-keygen recover` and the following 12-word seed phrase:
-=================================================================================
-swarm auction decrease animal wagon disagree can afford brain swarm venture phone
-=================================================================================
+================================================================================
+moment okay label garment traffic echo until fog frame decorate interest quantum
+================================================================================
 To resume a deploy, pass the recovered keypair as the
 [BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
 Or to recover the account's lamports, use:
-=================================================================================
-solana program close DGjXq1nWTTXbPLKZJ6yKBvsmuNkTEPkXyPfyYtVHgG2q
-=================================================================================
-Program Id: r5UidBPaHKEqgYvDyEtqFnJr2me4T3f1KYBHDbssiVo
+================================================================================
+solana program close 4ovZaYSPHXtJz7S6Yiw5MivjYuEZbwGejzHbxcYF6jQC
+================================================================================
+Program Id: 21rbm2Grqj9J1k2Wz3had2SsYrDRoi2VfX79JUHGxpfG
 
-Signature: 5daV6tv17TKMZEg6GmCvXCWBBjPykzDWAeX9U4XDuGuzaUsuTvkfrkRVnSfZxugSptnRRdJeWLFLCMrTFMkjC5UW
+Signature: 4UFGpVHLYkJb3Yy2ntEPYvHP6TtH1cZG2y54gjmFdVXDXPdfAUUd73gKeQ6ZY6uLYncDxv8XCgM28M5bZWqZQG5f
 

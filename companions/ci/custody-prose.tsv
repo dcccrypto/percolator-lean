@@ -561,7 +561,7 @@ client/custody.ts	592	if (core.data[0] !== 23 || k.length < 6) throw new Error("
 client/custody.ts	608	/** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no portfolio-owner signature, so an outsider's 1-unit deposit
 client/custody.ts	609	*  before the holder's [withdraw(capital), close] makes Close fail 119 (council lean-custody-r7 #1). What was measured, the cost
 client/custody.ts	610	*  and the residual: spec: Close. */
-docs/nft-custody-spec.md	1	updated: 2026-12-21 (v7.13, checklist lane; v7.12 was after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+docs/nft-custody-spec.md	1	updated: 2026-12-21 (v7.13, checklist lane; v7.12 was after council lean-custody-r19; ELF 52588f10 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf; df831cf6 before the #392 funded-account checks)
 docs/nft-custody-spec.md	2	# Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 docs/nft-custody-spec.md	4	This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
 docs/nft-custody-spec.md	5	council RESULT files. Claim rule (v7.4): a sentence about a limit or a bound names a theorem with its statement, or GREEN rows as

@@ -20,7 +20,8 @@ plus the pure ledger functions `lossSplitU` / `gainRemU` / `gainSplitU`. One edi
   J  inline / multi-line `if` negated   `if C then X`, `let v := if C then a else b`, `return (if C then a else b)` and an `if` whose condition spans lines
   K  condition operator flipped          one operator (<= < >= > == != && ||) of a condition outside `SolanaM.require (..) E` lines (those are class B)
   R  arithmetic call mutated             `mulDiv64` <-> `mulDiv64Ceil` (rounding direction), `checkedAdd64 a b` -> `pure a` / `pure b`, `checkedSub64 a b E` -> `pure a` / swapped operands
-  Q J K R are appended after the older classes, so the ids of the first 467 mutants do not change.
+  V  PDA check removed   a `verifyPda3 ...` call becomes `pure ()` (CALL_RE does not match it; appended last)
+  Q J K R V are appended after the older classes, so the ids of the first 467 mutants do not change.
 A mutant that does not compile is not "killed by a test": the sweep reports it separately (killed by the Lean kernel when the first
 error is inside a `theorem`, else REJECTED), and it does not count as a kill by the on-chain suites.
 
@@ -274,6 +275,15 @@ def gen(src):
                 reps = [f'pure {a0}', f'pure {a1}'] if name == 'checkedAdd64' else [f'pure {a0}', f'{name} {a1} {a0} {part[av[2][0]:av[2][1]]}']
                 for r in reps:
                     extra.append(('R', [(i, pi, part[:m.start()] + r + part[endc:])]))
+    # V (appended last, earlier ids stay stable): a `verifyPda3 ...` PDA check call (CALL_RE does not match it) becomes `pure ()`
+    for i in scope:
+        if i not in parts_of or in_pure(i) or i in thm:
+            continue
+        ind, parts, cm = parts_of[i]
+        for pi, part in enumerate(parts):
+            if part.startswith('verifyPda3 ') and not (i + 1 < len(lines) and len(lines[i + 1]) - len(lines[i + 1].lstrip()) > len(ind)):
+                # single-line calls only: a call that continues on the next (more indented) line cannot be replaced by `pure ()` line by line
+                extra.append(('V', [(i, pi, 'pure ()')]))
     for cls, edits in extra:
         merged.append((cls, edits))
     res, seen = [], set()

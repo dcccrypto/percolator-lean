@@ -146,11 +146,11 @@ test('REAL release.json: the length of every program has a source, and every com
   const lens = repoLens(ROOT);
   const elf = committedElfLens(ROOT);
   const relay = r.programs.find((p) => p.name === 'feed_relay');
-  assert.equal(elf.get(relay.sha256), 56632, 'the committed relay ELF');
-  assert.equal(relay.len, 56632);
+  assert.equal(elf.get(relay.sha256), 56936, 'the committed relay ELF');
+  assert.equal(relay.len, 56936);
   for (const p of r.programs.filter((x) => x.inReleaseSet)) assert.ok(elf.has(p.sha256) || lens.lenTable.has(p.sha256), `${p.name}: no length source`);
   const bad = JSON.parse(JSON.stringify(r)); bad.programs.find((p) => p.name === 'feed_relay').len = 55344; // the value of 7242ea0bc
-  assert.match(checkRelease(bad, { root: ROOT, ...lens }).join(), /feed_relay: LEN DRIFT release.json 55344 != the committed ELF 56632/);
-  const gone = { ...lens, lenTable: new Map() }; // without the sidecar the two ELFs that are not committed have no length
-  assert.match(checkRelease(r, { root: ROOT, ...gone }).join(), /LEN MISSING/);
+  assert.match(checkRelease(bad, { root: ROOT, ...lens }).join(), /feed_relay: LEN DRIFT release.json 55344 != the committed ELF 56936/);
+  const gone = { elfLens: new Map([...elf].filter(([h]) => h !== relay.sha256)), lenTable: new Map() }; // every ELF is committed here; without the relay's its length has no source
+  assert.match(checkRelease(r, { root: ROOT, ...gone }).join(), /feed_relay: LEN MISSING/);
 });

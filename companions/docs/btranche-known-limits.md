@@ -47,11 +47,11 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
    oracle can keep the junior locked for the market's life. A release needs a notice and is limited as section 6.2 and the
    JUNIOR-RELEASE rule in section 7.1 say; on a final market the creator can release at once.
 
-## What can stop or reduce an exit (section 8.1, X1-X11)
+## What can stop or reduce an exit (section 8.1, X1-X12)
 
 7. **Exit refusals that move no value:** the amount of limit 2 is at least 1 atom but worth less than one pool share (1077; anyone can
    raise that floor with a donation), the ticket is early (1071) or expired (1080), the pool or Core refuse the withdraw, the token
-   program refuses the transfer, or a settle gain would wrap past 2^64 - 1. Your shares and the books stay as they were.
+   program refuses the transfer, the tranche's pinned InsuranceModule receipt is not its own (1064, 1061; only a receipt key prepared before the first deposit can cause it), or a settle gain would wrap past 2^64 - 1. Your shares and the books stay as they were.
    **An amount of 0 is not refused:** a completion that lands with an amount of 0 burns the shares in the ticket and pays 0. The amount is
    0 when one of the two amounts of limit 2 rounds down to 0, for example when the buffer is empty. An amount of 1 atom can also land,
    burn the shares and pay 0 after the payout rounding. The burned shares take no part in what the buffer receives later. A completion
@@ -63,7 +63,7 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
    tools/live-svm/tests/btranche_reaped.rs `closed_market_complete_exit_then_close_receipt` (0, closed market); refusals:
    btranche-findings11 Y4.dust-exit (1077, on the creator's withdrawal, which pays through the same `exitIm`), Y3.complete-over-shares and
    Y3.complete-over-ss (class limits), Y4.settle-wrap (the `claim` wrap, in a sync), each on account data the test wrote; the others are a
-   code read (section 8.1, X1-X10).
+   code read (section 8.1, X1-X12).
 8. **Issuer powers on a dex created with `allowFreeze == 1`** (USDC is one such mint): the token issuer can freeze the dex vault, your
    token account or the tranche's staging account, which blocks exits that pay more than 0, and a Token-2022 issuer or its permanent
    delegate can move or burn tokens outside this program. InitTranche does not check `allowFreeze`; check the dex and the mint yourself.
@@ -88,5 +88,5 @@ code read, or a note that it is a printed number, a pointer or a list of test ro
     a nonzero buffer is covered by the client mirror (u26), not by an on-chain row. The last-exit cases have on-chain rows:
     btranche-findings13 W10.dead-share-deficit and W10.newcomer-after-deficit-exits (real path: each staker leaves while the recorded
     claim is above the senior value, then a newcomer's deposit lands) and W7.reseed-dead-shares-at-0 (a re-seed at senior value 0, on
-    books the test wrote); the client mirror is u27. X1-X11 are a code read, except the rows named in section 8.1 and above
-    (btranche-findings11: 1077, class limits, the `claim` wrap; btranche-findings13 W9: the payout rounding).
+    books the test wrote); the client mirror is u27. X1-X12 are a code read, except the rows named in section 8.1 and above
+    (btranche-findings11: 1077, class limits, the `claim` wrap; btranche-findings13 W9: the payout rounding; addon_392_buffertranche_sync_imrec: 1064 and 1061 in a Sync).

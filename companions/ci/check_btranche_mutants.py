@@ -5,7 +5,7 @@ Inputs (all committed):
   ci/btranche-mutants.tsv          the manifest the generator makes from Companions/BufferTranche.lean (ci/btranche_mutants.py check)
   ci/btranche-mutants-result.tsv   one row per manifest id: id <TAB> status <TAB> detail
   ci/btranche-mutants-equiv.tsv    id <TAB> reason: a mutant that no suite kills and that is argued equivalent (ASSUMED by reading, listed)
-Statuses: KILLED (detail = "<suite> <first failing row> | elf <sha256>"), PROOF-KILLED (the Lean kernel refused it), SAME-AS-HEAD (the certified
+Statuses: KILLED (detail = "<suite> <first failing row> | elf <sha256>"; suite `harness` = a test of tools/scenario-harness run with the mutant ELF as SCENARIO_ELF_OVERRIDE, row = the failing test function), PROOF-KILLED (the Lean kernel refused it), SAME-AS-HEAD (the certified
 ELF is byte-identical, so the edit changes no behaviour), DUP-OF:<id> (byte-identical to another mutant that is KILLED), REJECTED (does not
 compile or certify: not a kill, never counts), SURVIVED (must be in the equivalence list, else this check fails).
 This is a consistency check of builder-written files, not an attestation: the kills are the builder's local runs (e2e/run-btranche-mutant.sh,
@@ -49,7 +49,7 @@ for i, (st, det) in res.items():
     cnt[base] += 1
     if base not in ('KILLED', 'PROOF-KILLED', 'SAME-AS-HEAD', 'DUP-OF', 'REJECTED', 'SURVIVED'):
         bad.append(f'{i}: unknown status {st}')
-    if base == 'KILLED' and not re.match(r'^(main|f[3-9]|f10|f11|f12|f13|refine) \S+', det):
+    if base == 'KILLED' and not re.match(r'^(main|f[3-9]|f10|f11|f12|f13|refine|harness) \S+', det):
         bad.append(f'{i}: KILLED without "<suite> <row>": {det[:60]!r}')
     if base == 'DUP-OF':
         tgt = st.split(':', 1)[1]

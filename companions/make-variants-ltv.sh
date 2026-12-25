@@ -96,7 +96,7 @@ variant('LtvNoWorseOf', [("  let pay := minU64 reqVal nowVal\n","  let pay := no
 variant('LtvNoLpAuthPin', [("  requireKeyEq (rData + 168) (AccountView.keyPtr ltvPda)   LErr.bindMismatch\n","  -- (mutant: RC lpAuth not pinned to our PDA)\n")])
 variant('LtvNoRootPin', [("  requireKeyEq (AccountView.keyPtr percProg) (rt + RootOff.percProg) LErr.progMismatch\n  requireKeyEq (AccountView.keyPtr rcProg)   (rt + RootOff.rcProg)   LErr.progMismatch\n","  -- (mutant: program ids not pinned)\n")])
 variant('LtvNoUpgradeAuth', [("  requireUpgradeAuthority selfProg progData authority progId\n","  -- (mutant: anyone may write the root)\n")])
-variant('LtvNoRelayPin', [("  checkRelayOracle rt relay mkt mData\n","  -- (mutant: any oracle)\n")])
+variant('LtvNoRelayPin', [("  requireFunded relay; checkRelayOracle rt relay mkt mData\n","  requireFunded relay; -- (mutant: any oracle)\n")])
 variant('LtvNoPostOracle', [("  Core.Kernels.checkAllLegsFreshLoop lpData ctx now 0 true\n","  Core.Kernels.checkAllLegsFreshLoop lpData 0 now 0 false -- (mutant: v1 freshness)\n")])
 variant('LtvNoOracleAge', [("  if needOracle && isOpen then\n","  if needOracle && isOpen && false then\n")])
 variant('LtvDeadFloor', [("  let fl ← floorNeed live (← loadU64 cData CfgOff.floorBps)\n","  let fl ← floorNeed c (← loadU64 cData CfgOff.floorBps) -- (mutant: v1 floor incl. dead claim)\n")])

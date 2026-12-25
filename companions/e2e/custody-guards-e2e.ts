@@ -38,7 +38,7 @@ const V = { dex: DEX, mint: MINT, vault: VAULT };
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const GOLDEN = process.env.GUARDS_GOLDEN ?? `${process.cwd()}/custody-guards-golden.json`;
 const MIRROR = new PublicKey(process.env.MIRROR_ID ?? (() => { throw new Error("MIRROR_ID unset: run with EXTRA_PROGRAMS=\"mirror=<build/cpi_mirror.so>\" (e2e/mirror/build.sh)"); })());
-const CERTIFIED = "df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01";
+const CERTIFIED = "52588f108716d20681d8519ba2d5cc5c64e572ab9aa06557dccf444bf9582908";
 
 type Row = { id: string; ok: boolean; detail: string };
 const rows: Row[] = [];
@@ -157,6 +157,7 @@ async function altsFor(form: Form, i: number, m: AccountMeta, role: string): Pro
     const d = Buffer.from(info.data), n = d.length;
     if (n > 0 && !d.every((x) => x === 0)) out.push(["zeroed", await setAcct(info.owner, Buffer.alloc(n))]);
     out.push(["size+8", await setAcct(info.owner, Buffer.alloc(n + 8))]);
+    if (n === 0 && role === "matcherCtx") out.push(["owner-swap", await setAcct(ATTACKER, Buffer.alloc(0))]);  // #392: the matcherCtx base form is now an existing empty account, so keep its former absent-branch variant (an empty account of another owner)
     if (n > 0) {
       out.push(["owner-swap", await setAcct(ATTACKER, d)]);
       out.push(["syn-copy", await setAcct(info.owner, d)]);
@@ -390,7 +391,7 @@ async function main() {
     }
     return out;
   };
-  const ctxKey = fresh();
+  const ctxKey = fresh(); const ctxBind = await setAcctAt(fresh(), SystemProgram.programId, Buffer.alloc(0));  // #392: ctxBind = an existing funded system account for the setmatcher-bind base form; ctxKey (absent) stays the twm peer
   let CP3 = PublicKey.default;
 
   const forms: Form[] = [
@@ -414,7 +415,7 @@ async function main() {
       build: twmBase, minData: 2, dataLens: [1, 2, 152, 153], minAccts: 11, countLens: [18, 19, 26, 27],
       peers: { ...prefixPeers, rec: A.rec.publicKey, holderTok: A.tok, custPda: A.pda, dex: FD, custPfl: A.pfl, lpPfl: PC, matcherProg: VAULTPROG, matcherCtx: ctxKey } },
     { name: "setmatcher-bind", roles: [...PREFIX, "pfl", "matcherCtx"],
-      build: async () => ({ pre: [], ix: custody.setMatcher(CP, H(A), { portfolio: A.pfl, matcherCtx: ctxKey }) }), minData: 1, dataLens: [0, 1, 2], minAccts: 6, countLens: [8],
+      build: async () => ({ pre: [], ix: custody.setMatcher(CP, H(A), { portfolio: A.pfl, matcherCtx: ctxBind }) }), minData: 1, dataLens: [0, 1, 2], minAccts: 6, countLens: [8],
       peers: { ...prefixPeers, pfl: B.pfl, matcherCtx: fresh() } },
     { name: "setmatcher-clear", roles: [...PREFIX, "pfl"],
       build: async () => ({ pre: [], ix: custody.setMatcher(CP, H(A), { portfolio: A.pfl }) }), minData: 1, dataLens: [0, 1, 2], minAccts: 6,

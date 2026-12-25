@@ -1,6 +1,6 @@
 {
  "abi": 5,
- "custody": "3pHDp8CgJM5jduf4cSUvzVweBvBUARUjntaq69YamsnV",
+ "custody": "ruqdiaq1PniVQm2P6v5aTWRCWoEQCHh5218pb1NM3aD",
  "rows": [
   {
    "id": "G0.client-flags-other-snapshot",
@@ -75,12 +75,12 @@
   {
    "id": "D1.transfer-to-program-id-owner-refused",
    "ok": true,
-   "detail": "destTok owned by the custody program id (destOwner does not sign): refused (8CgJM5jduf4cSUvzVweBvBUARUjntaq69YamsnV failed: missing required signature for instruction)"
+   "detail": "destTok owned by the custody program id (destOwner does not sign): refused (iaq1PniVQm2P6v5aTWRCWoEQCHh5218pb1NM3aD failed: missing required signature for instruction)"
   },
   {
    "id": "D2.new-owner-must-sign",
    "ok": true,
-   "detail": "bob does not sign: refused (8CgJM5jduf4cSUvzVweBvBUARUjntaq69YamsnV failed: missing required signature for instruction)"
+   "detail": "bob does not sign: refused (iaq1PniVQm2P6v5aTWRCWoEQCHh5218pb1NM3aD failed: missing required signature for instruction)"
   },
   {
    "id": "D3.destOwner-must-be-the-token-owner",
@@ -110,7 +110,7 @@
   {
    "id": "C0.second-cfg-noncanonical-bump-refused",
    "ok": true,
-   "detail": "InitConfig at bump 254 (canonical 255) with the same pins: refused 991 (want 991)"
+   "detail": "InitConfig at bump 252 (canonical 253) with the same pins: refused 991 (want 991)"
   },
   {
    "id": "C1.open-via-lookalike-cfg-refused",
@@ -150,7 +150,7 @@
   {
    "id": "C5.canonical-cfg-opens",
    "ok": true,
-   "detail": "Open through the canonical cfg EYTr7PP1…: landed"
+   "detail": "Open through the canonical cfg DcBz4hfx…: landed"
   },
   {
    "id": "S1.reown-frozen-account-refused",
