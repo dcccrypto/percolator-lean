@@ -7,7 +7,7 @@ of the council of 24 Dec 2026 on a local simulator, in test dollars. This page l
 op 1 answers 1040. Points 1 and 2 below, and the summary that follows, are about pools of version 7 and older.** Point 1 of `docs/pool-orders.md`
 (somebody who moves the token's price himself) is what is left of them.
 
-**The pool of a user's market stands in a closed dex: what is possible there, with numbers, is in `docs/closed-dex.md`.**
+**A new pool of a user's market stands in a closed dex: what we measured there is in `docs/closed-dex.md`. Pools made before stay in the open dex.**
 
 **In short, for the devnet launch of tokens without a Pyth feed (test money).** Somebody puts his own money into the pool of a token. A bot that sees
 the price move before our servers post it can win from that pool again and again. **On 15 real thin tokens, recorded for two hours, a model bot took 23 % of the pool on average, on one token 86 %** (point 2). A sudden jump that the price servers have not
