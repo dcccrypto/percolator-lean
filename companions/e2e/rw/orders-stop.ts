@@ -103,10 +103,10 @@ try {
   { const r = await order(late, {}); check("STOP.open-again", r.ok, show(r)); }
   { const x = JSON.parse(fs.readFileSync(memory(2), "utf8")); x.loss.stop = { at: now(), slot: Number(W.slot), best: x.loss.idx * 1.3 }; await end(2); fs.writeFileSync(memory(2), JSON.stringify(x)); await again(2); check("STOP.one-alone-is-stopped", (await state(2)).stop?.stopped === true); const r = await order(late, {}, ALL, 5000); check("STOP.one-alone-holds-nothing-up", r.ok, show(r)); }
   // a rule that makes no sense
-  for (const bad of [{ line: 10 }, { line: "10%" }]) { await end(2); begin(2, { dir: `${dir}/memory2`, ...bad }); const k = kids[2]!, code = await Promise.race([new Promise<number | null>((r) => k.on("exit", (c) => r(c))), sleep(15_000).then(() => 0)]); check(`STOP.no-start-with-${JSON.stringify(bad)}`, !!code, `${code}`); begin(2); await connect(2); await sleep(500); }
+  for (const bad of [{ line: 10 }, { line: "10%" }]) { await end(2); begin(2, { dir: `${dir}/memory2`, ...bad }); const k = kids[2]!, code = await Promise.race([new Promise<number | null>((r) => k.on("exit", (c) => r(c))), sleep(15_000).then(() => 0)]); check(`STOP.no-start-with-${JSON.stringify(bad)}`, !!code, `${code}`); if (code === 0) await end(2); begin(2); await connect(2); await sleep(500); }
   // without the rule in the configuration there is none
   await end(2); await again(2, null); { const x = await state(2); check("STOP.off-by-default", x.t === "ready" && x.stop === undefined, show(x)); }
   // on the chain with real money no server runs without it
-  await end(2); genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"; begin(2, null); { const k = kids[2]!, code = await Promise.race([new Promise<number | null>((r) => k.on("exit", (c) => r(c))), sleep(15_000).then(() => 0)]); check("STOP.no-start-on-mainnet-without-it", !!code && /needs `stop`/.test(fs.readFileSync(`${dir}/server2.log`, "utf8")), `${code}`); }
+  await end(2); genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"; begin(2, null); { const k = kids[2]!, code = await Promise.race([new Promise<number | null>((r) => k.on("exit", (c) => r(c))), sleep(15_000).then(() => 0)]); if (code === 0) await end(2); check("STOP.no-start-on-mainnet-without-it", !!code && /needs `stop`/.test(fs.readFileSync(`${dir}/server2.log`, "utf8")), `${code}`); }
 } catch (e: any) { check("STOP.crash", false, String(e?.stack ?? e).slice(0, 900)); }
 if (process.env.LOG) console.log(logs()); finish("orders-stop");
