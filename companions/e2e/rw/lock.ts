@@ -72,7 +72,7 @@ section("money", () => { for (const [t, user] of KINDS) {
   const { W, p, C } = make(user), day = W.ts + 400n; ok(`MONEY.${t}.lock`, lock(W, p, C, day)); check(`MONEY.${t}.shown`, powers(W, p).stay === day); no(`MONEY.${t}.not-yet`, out(W, p, C), E.moneyStays);
   no(`MONEY.${t}.not-earlier`, lock(W, p, C, day - 1n), E.badParams); no(`MONEY.${t}.not-dropped`, lock(W, p, C), E.badParams); no(`MONEY.${t}.not-by-others`, lock(W, p, W.stranger, day + 9n), E.unauthorized);
   ok(`MONEY.${t}.later`, lock(W, p, C, day + 400n)); W.wait(1000); check(`MONEY.${t}.clock`, W.ts === day); no(`MONEY.${t}.still-not`, out(W, p, C), E.moneyStays);
-  W.wait(997); check(`MONEY.${t}.last-second`, W.ts < day + 400n); no(`MONEY.${t}.one-second-early`, out(W, p, C), E.moneyStays); W.clock(W.slot, day + 400n); W.step(p, px); ok(`MONEY.${t}.in-time`, out(W, p, C)); no(`MONEY.${t}.others-never`, out(W, p, W.stranger), E.unauthorized);
+  W.wait(990); W.clock(W.slot, day + 399n); check(`MONEY.${t}.last-second`, W.ts === day + 399n); no(`MONEY.${t}.one-second-early`, out(W, p, C), E.moneyStays); W.clock(W.slot, day + 400n); W.step(p, px); ok(`MONEY.${t}.in-time`, out(W, p, C)); no(`MONEY.${t}.others-never`, out(W, p, W.stranger), E.unauthorized);
 } });
 // ---- an open pool has no date, whatever its report time says ----
 section("wait", () => { const { W, p, C } = make(true, { reportTtl: MAX }); ok("WAIT.not-locked", out(W, p, C)); check("WAIT.no-date-shown", powers(W, p).stay === 0n); });

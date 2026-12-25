@@ -294,6 +294,23 @@ pu_relay	Companions/PoolOrders.lean:1258	orders:UNDER.pyth.other-relay, orders:U
 pu_odd	Companions/PoolOrders.lean:1249	orders:UNDER.pyth.odd-list	-	killed	LANDED (want a refusal)	killed	a list that ends in the middle of a seat
 pu_seat	Companions/PoolOrders.lean:1191	orders:UNDER.pyth.seat-of-another-pool, orders:UNDER.pyth.anothers-portfolio, orders:UNDER.pyth.other-record	1041	killed	LANDED (want 1041)	killed	the sender pairs a seat with another portfolio or record
 pu_eight	Companions/PoolOrders.lean:1204	orders:UNDER.pyth.all-8, orders:UNDER.user.all-8	-	killed	-	killed	the last seat of a full list is forgotten
+lk_who	Companions/RiskController.lean:2282	lock:WHO.stranger, lock:WHO.lp	1028	killed	LANDED (want 1028)	killed	anybody takes the dials away from a creator
+lk_half_who	Companions/RiskController.lean:2261	lock:WHO.half.lp	1028	killed	LANDED (want 1028)	killed	anybody takes away the report key of a pool without a dial setter
+lk_signer	Companions/RiskController.lean:2294	lock:WHO.unsigned	MissingRequiredSignature	killed	LANDED (want MissingRequiredSignature)	killed	anybody names the creator without his signature
+lk_money_owner	Companions/RiskController.lean:2283	lock:WHO.not-the-lp's-money	1028	killed	LANDED (want 1028)	killed	a dial setter binds money that is not his
+lk_later_who	Companions/RiskController.lean:2279	lock:MONEY.user.not-by-others	1028	killed	LANDED (want 1028)	killed	anybody keeps the money of a locked pool in for ever
+lk_earlier	Companions/RiskController.lean:2280	lock:MONEY.user.not-earlier, lock:MONEY.user.not-dropped	1023	killed	LANDED (want 1023)	killed	the promised date is taken back
+lk_dials_stay	Companions/RiskController.lean:2265	lock:GONE.user.keys-are-zero, lock:GONE.user.dials	1028	killed	-	killed	the creator keeps the dials after the lock
+lk_part_of_key	Companions/RiskController.lean:2268	lock:GONE.user.keys-are-zero	-	killed	-	killed	a rest of the key stays: the pool never counts as locked
+lk_report_stays	Companions/RiskController.lean:2269	lock:GONE.pyth.keys-are-zero, lock:GONE.pyth.report	1028	killed	-	killed	the creator goes on reporting on a pool of a Pyth market
+lk_last_report	Companions/RiskController.lean:2273	lock:OLD.report-is-gone	-	killed	-	killed	the last report counts as fresh until the promised date
+lk_date	Companions/RiskController.lean:2274	lock:MONEY.user.shown, lock:MONEY.user.not-yet	1019	killed	-	killed	the date is not kept
+lk_no_stay	Companions/RiskController.lean:2333	lock:MONEY.user.not-yet, lock:END.user.runs	1019	killed	LANDED (want 1019)	killed	the money leaves before the date
+lk_second_early	Companions/RiskController.lean:2248	lock:MONEY.user.one-second-early	1019	killed	LANDED (want 1019)	killed	one second early
+lk_second_late	Companions/RiskController.lean:2248	lock:MONEY.user.in-time	-	killed	REFUSED 1019	killed	one second late
+lk_never_out	Companions/RiskController.lean:2248	lock:END.user.all-of-it	-	killed	REFUSED 1019	killed	money that was promised to the end stays for ever when the market has ended
+lk_unlocked_too	Companions/RiskController.lean:2252	lock:WAIT.not-locked	-	killed	REFUSED 1019	killed	an open pool's report time is read as a date
+lk_half_is_locked	Companions/RiskController.lean:2244	lock:WHO.half.report-key	-	killed	REFUSED 1028	killed	a pool that still takes reports counts as locked and cannot be locked
 pg_cap_cancel	Companions/PushFeed.lean:1379	pushgov:L3.the-cut-cancels-the-waiting-change, pushgov:L3.so-nobody-applies-the-old-cap, pushgov:L3.the-cap-stays-down	1310	killed	-	killed	the guardian cuts the cap, and anybody applies an older change that puts it back
 pg_cap_cancel_all	Companions/PushFeed.lean:1379	pushgov:L4.a-waiting-close-of-the-feed-stays	-	killed	-	killed	cutting the cap also stops the closing of the feed
 pg_tighten_cancel	Companions/PushFeed.lean:1186	pushgov:G1.and-a-waiting-change-is-gone	-	killed	-	killed	an older, looser change undoes a tightening
