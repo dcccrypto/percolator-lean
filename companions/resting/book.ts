@@ -20,7 +20,7 @@ export const SENT_MS = 90_000, FIRE_MS = 5_000; const MAX_TRIES = 5, MAX_CANCELS
 
 type Run = { startAt: number; lastAt: number; count: number };
 type Entry = { id: string; seat: string; s: Signed; hash: string; state: State; why?: EndWhy; armedBy: Set<number>; receivedAt: number; endedAt?: number; run?: Run;
-  /** a fill signed here is on its way */ inflight: boolean; sentAt?: number; firingAt?: number; /** reading time after which a new try may be made */ dropAt: number; tries: number };
+  /** a fill signed here is on its way */ inflight: boolean; sentAt?: number; firingAt?: number; /** cancelled while a fill may have been out: until then a cancel is still `inflight` */ outUntil?: number; /** reading time after which a new try may be made */ dropAt: number; tries: number };
 const no = (code: string, why: string): RestNo => ({ code, why });
 const hex = (b: Buffer) => b.toString("hex");
 
@@ -31,7 +31,9 @@ export class Book {
   private info(e: Entry): Info { return { id: e.id, s: e.s, state: e.state, ...(e.why ? { why: e.why } : {}), armedBy: [...e.armedBy].sort((a, b) => a - b), receivedAt: e.receivedAt, ...(e.endedAt !== undefined ? { endedAt: e.endedAt } : {}) }; }
   private live = (e: Entry) => e.state !== "done" && e.state !== "cancelled" && e.state !== "ended";
   private end(e: Entry, why: EndWhy, journal = true) {
-    if (!this.live(e) && e.why === why) return; e.state = why === "cancelled" ? "cancelled" : why === "filled" ? "done" : "ended"; e.why = why; e.endedAt = this.cfg.now(); e.armedBy.clear(); e.run = undefined; e.inflight = false;
+    if (!this.live(e) && e.why === why) return;
+    if (why === "cancelled" && (e.inflight || e.state === "sent")) e.outUntil = (e.sentAt ?? this.cfg.now()) + SENT_MS;
+    e.state = why === "cancelled" ? "cancelled" : why === "filled" ? "done" : "ended"; e.why = why; e.endedAt = this.cfg.now(); e.armedBy.clear(); e.run = undefined; e.inflight = false;
     if (journal) try { this.cfg.journal.append({ k: "E", id: e.id, why, at: e.endedAt }); } catch { /* recomputed from the chain at the next start */ }
   }
   private mayTradeKey(view: SeatView, key: PublicKey) { return view.wallet.equals(key) || view.keys.some((k) => k.key.equals(key) && view.slot <= k.end); }
@@ -43,7 +45,7 @@ export class Book {
   private count(seat: string) { let n = 0; for (const e of this.by.values()) if (e.seat === seat && this.live(e)) n++; return n; }
 
   private load(r: Rec) {
-    if (r.k === "O") { const s: Signed = { key: new PublicKey(r.key), sig: Buffer.from(r.sig, "base64"), o: ord.parseOrder(Buffer.from(r.order, "base64")), portfolio: new PublicKey(r.portfolio) }, id = idOf(s.o); if (this.by.has(id)) return;
+    if (r.k === "O") { const s: Signed = { key: new PublicKey(r.key), sig: Buffer.from(r.sig, "base64"), o: ord.parseOrder(Buffer.from(r.order, "base64")), portfolio: new PublicKey(r.portfolio) }, id = idOf(s.o), have = this.by.get(id); if (have && this.live(have)) return;
       this.by.set(id, { id, seat: s.o.seat.toBase58(), s, hash: hex(orderHash(s.o)), state: "waiting", armedBy: new Set(), receivedAt: r.at, inflight: false, dropAt: -1, tries: 0 }); }
     else if (r.k === "C") { const msg = Buffer.from(r.cancel, "base64"), c = parseCancelBytes(msg, Buffer.from(r.sig, "base64"), new PublicKey(r.key)); this.addCancel(c); }
     else if (r.k === "S") { const e = this.by.get(r.id); if (e && this.live(e) && this.cfg.now() - r.at < SENT_MS) { e.inflight = true; e.sentAt = r.at; } }   // not `sent`: it watches again at once, but a cancel is still `inflight` until the blockhash of that fill is dead
@@ -56,8 +58,11 @@ export class Book {
   }
 
   /** Replay the journal, then `chain` for every seat. Safe to call once at start. Returns what ended while the server was away. */
-  recover(views: Views): Info[] {
-    for (const r of this.cfg.journal.load()) if (r.k === "E" || r.k === "S" || r.pool === this.cfg.pool) this.load(r);
+  recover(views: Views): Info[] { this.replay(); return this.settle(views); }
+  /** the journal alone: no chain needed. Afterwards `seats()` names the seats that have live orders */
+  replay(): void { for (const r of this.cfg.journal.load()) if (r.k === "E" || r.k === "S" || r.pool === this.cfg.pool) this.load(r); }
+  /** the chain's word about every seat that has orders: ends what ended while the server was away */
+  settle(views: Views): Info[] {
     const out: Info[] = []; for (const seat of new Set([...this.by.values()].map((e) => e.seat))) { const v = views(seat); if (v) for (const id of this.chain(seat, v)) out.push(this.info(this.by.get(id)!)); }
     return out;
   }
@@ -93,8 +98,9 @@ export class Book {
     const out: CancelAnswer[] = [];
     try { this.cfg.journal.append({ k: "C", pool: this.cfg.pool, cancel: msg.toString("base64"), sig: Buffer.from(c.sig).toString("base64"), key: c.key.toBase58(), at: this.cfg.now() }); } catch { return []; }
     for (const e of mine) {
-      if (!this.live(e)) { out.push({ state: "late", id: e.id }); continue; }
-      out.push({ state: e.inflight && this.cfg.now() - (e.sentAt ?? 0) <= SENT_MS ? "inflight" : "stopped", id: e.id }); // "inflight": a fill may land until its blockhash dies; the chain has the last word
+      if (!this.live(e)) { out.push({ state: e.why !== "cancelled" ? "late" : e.outUntil !== undefined && this.cfg.now() < e.outUntil ? "inflight" : "stopped", id: e.id }); continue; }
+      // "inflight": a fill may land until its blockhash dies (it is being built here, or it is out); the chain has the last word
+      out.push({ state: e.state === "sent" || (e.inflight && this.cfg.now() - (e.sentAt ?? 0) <= SENT_MS) ? "inflight" : "stopped", id: e.id });
     }
     this.addCancel(c); // ends the live ones (not journaled again: the C record says it)
     if (!mine.length) out.push({ state: "unknown", id: c.all ? "all" : `${seat}/${c.number}` });
@@ -150,6 +156,8 @@ export class Book {
   }
   /** The fill for `id` was dropped before it went out (the next price was back outside, the worst price passed, no second signature): watching goes on. */
   fireDropped(id: string): void { const e = this.by.get(id); if (!e || !this.live(e)) return; e.dropAt = this.last?.at ?? -1; e.inflight = false; e.state = e.run && e.armedBy.has(this.cfg.me) ? "armed" : "waiting"; }
+  /** This server has given a signature of a fill of `id` to another one (or has taken one): from now on the fill can go out without it, so a cancel is `inflight` until the blockhash is dead. */
+  gave(id: string): void { const e = this.by.get(id); if (e && this.live(e) && !e.inflight) { e.inflight = true; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S", id, at: e.sentAt }); } catch { /* the cancel answers `inflight` for a while after a start anyway */ } } }
   /** The fill was signed and sent. */
   sent(id: string): void { const e = this.by.get(id); if (e && this.live(e)) { e.state = "sent"; e.inflight = true; e.sentAt = this.cfg.now(); try { this.cfg.journal.append({ k: "S", id, at: e.sentAt }); } catch { /* the cancel answers `inflight` for a while after a start anyway */ } } }
   /** A fill that was sent and has not landed after `ms` (its blockhash is dead) is over: watching starts again from a fresh run. */

@@ -14,7 +14,7 @@ import { Book } from "../resting/book.js";
 import { FileJournal, MemJournal } from "../resting/journal.js";
 import { RestMarket, type Env } from "../resting/market.js";
 import { LIMITS, USER_RULE, type Info, type Journal, type SeatView } from "../resting/types.js";
-import { listMessage, signCancel, orderHash } from "../resting/wire.js";
+import { cancelMessage, listMessage, signCancel, orderHash } from "../resting/wire.js";
 import { Suite } from "./resting-world.js";
 
 const S = new Suite("resting-hook"), U = 1_000_000n, b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
@@ -25,12 +25,14 @@ const REST = ord.REST_BIT, POOL = Keypair.generate().publicKey.toBase58();
 const chain = { slot: 1000n, exists: true, position: 4n * U, keys: [{ key: key.publicKey, end: 1n << 60n }], restBase: REST, restUsed: 0n, asked: false, oi: 100n * U };
 const view = (): SeatView => ({ exists: chain.exists, slot: chain.slot, keys: chain.keys, wallet: wallet.publicKey, restBase: chain.restBase, restUsed: chain.restUsed, asked: chain.asked, position: chain.position, sideOi: chain.oi });
 
+/** what the servers were asked to watch (review of 25 Dec: nothing for a wrong signature, a seat before anything else, nothing for orders that ended) */
+const watched: { k: string; seat: boolean }[] = [];
 class Net {
   servers: { rest: RestMarket; up: boolean; fired: Info[]; app: any[]; t: number }[] = []; queue: { to: number; x: any }[] = []; lose = false;
   add(journal: Journal, i: number) {
     const me = i, st = { rest: undefined as any as RestMarket, up: true, fired: [] as Info[], app: [] as any[], t: 0 }, net = this;
     const env: Env = { me, now: () => st.t, slot: () => chain.slot, tell: (to, x) => net.queue.push({ to, x }), tellAll: (x) => [0, 1, 2].forEach((to) => to !== me && net.queue.push({ to, x })),
-      watch: async (k) => { if (!chain.exists && k.equals(seat)) throw Object.assign(new Error("no such account"), { code: "seat" }); }, isWatched: () => true,
+      watch: async (k, isSeat) => { watched.push({ k: k.toBase58(), seat: !!isSeat }); if (!chain.exists && k.equals(seat)) throw Object.assign(new Error("no such account"), { code: "seat" }); }, isWatched: () => true,
       view: () => view(), portfolioOf: () => pfl, last: () => ({ at: st.t, px: 100n * U, mark: 100n * U }), hot: () => {}, fire: (x) => st.fired.push(x), reset: () => {}, log: () => {} };
     const book = new Book({ me, servers: 3, pool: POOL, rule: USER_RULE, limits: LIMITS, journal, now: () => st.t });
     st.rest = new RestMarket(POOL, book, env); this.servers[i] = st; return st;
@@ -96,6 +98,13 @@ const bootAll = async (net: Net, js: Journal[]) => { js.forEach((j, i) => net.ad
       S.ok("after a restart both orders are there", net.servers[0].rest.book.size() === 2 && net.servers[0].rest.book.get(ids(1n))?.state === "waiting");
       chain.position = 0n; net.servers[0].rest.sweep(); S.ok("and the chain news that came meanwhile ends them (position closed)", net.servers[0].rest.book.get(ids(0n))?.why === "position" && net.servers[0].rest.book.size() === 0); chain.position = 4n * U;
     } finally { fs.rmSync(dir, { recursive: true, force: true }); } }
+
+  // ---- review of 25 Dec: what is watched ----
+  { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); watched.length = 0;
+    const bad = sign(key, stop(0n)); bad.sig = b64(Buffer.alloc(64, 5)); const r1 = await net.app(0, bad); S.ok("a wrong signature is refused and nothing is watched for it", r1[0].t === "no" && r1[0].code === "form" && watched.length === 0, JSON.stringify(watched));
+    await net.app(0, sign(key, stop(0n))); S.ok("a good order: the seat is watched first and as a seat, then the portfolio", watched.length >= 2 && watched[0].k === seat.toBase58() && watched[0].seat && watched[1].k === pfl.toBase58() && !watched[1].seat, JSON.stringify(watched));
+    const c = signCancel({ seat, number: REST, orderHash: orderHash(stop(0n)), slot: chain.slot, all: false }, key); await net.app(0, { t: "cancel", pool: POOL, cancel: b64(cancelMessage(c)), sig: b64(c.sig), key: c.key.toBase58() });
+    watched.length = 0; const again = new Net(); again.add(net.servers[0].rest.book.cfg.journal, 0); await again.servers[0].rest.recover(); S.ok("after a restart nothing is watched for orders that have ended", again.servers[0].rest.book.size() === 0 && watched.length === 0, JSON.stringify(watched)); }
 
   // ---- seat gone: the seat check at the door and `seat` when the account is closed ----
   { const net = new Net(); await bootAll(net, [new MemJournal(), new MemJournal(), new MemJournal()]); chain.exists = false; const r = await net.app(0, sign(key, stop(0n))); S.ok("no seat: refused", r[0].t === "no" && (r[0].code === "seat")); chain.exists = true; }

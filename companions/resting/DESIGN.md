@@ -25,3 +25,6 @@ Two lying servers can fire or ignore anything (as for every order); one liar plu
 
 ## Built on
 `rw/pool-orders` a7681d424 (program c24). A seat in state 2 (the pool closes it) counts as `asked`: nothing of ours fires then, and a stop ends with the position. `e2e/rw/resting-servers.ts` runs two real server processes on the LiteSVM chain: stop (fires after >= 6 s of readings, closes), one bad tick (nothing), cancel (final on both, never fires), limit (opens at its price).
+
+## Read-through of 25 Dec (pre-council, six points, all fixed with tests that fail on the old code)
+A server that has given its signature to another one answers a cancel `inflight` (`gave`), and its `lead` signs only while its book still has the order firing; a second cancel says `inflight` as long as the first one did. A number whose old order ended and was forgotten can be taken again, also after a restart (journal replay keeps the newer order). Nothing is watched for a wrong signature; the seat is watched first and as a seat, its portfolio only when it is the seat's own. Recovery reads only seats with live orders, in the background; resting orders get `busy` until it is done. A journal that cannot be read means the market is not served and the next look at the markets file tries again.

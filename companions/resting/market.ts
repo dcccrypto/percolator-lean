@@ -4,6 +4,7 @@
  * (e2e/resting-hook.ts) and in orders-server/server.ts. The fill itself (two prices, two signatures) is the server's: `env.fire`.
  */
 import { PublicKey } from "@solana/web3.js";
+import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
 import { idOf, jobId, type Signed } from "../orders-server/rules.js";
 import { Book } from "./book.js";
@@ -13,8 +14,8 @@ import type { Info, Reading, SeatView } from "./types.js";
 export interface Env {
   me: number; now(): number; slot(): bigint;
   tell(to: number, x: unknown): void; tellAll(x: unknown): void;
-  /** reads the account and keeps it up to date; rejects (with a `code`) when there is none */
-  watch(k: PublicKey): Promise<void>; isWatched(k: PublicKey): boolean;
+  /** reads the account and keeps it up to date; rejects (with a `code`) when there is none. `isSeat`: it must be a seat of the program (else one read and no subscription) */
+  watch(k: PublicKey, isSeat?: boolean): Promise<void>; isWatched(k: PublicKey): boolean;
   /** an account that holds a resting order stays loaded (the watch alone may be dropped when the table is full) */
   keep?(k: PublicKey): void;
   /** what the chain says of a seat, or undefined while it has not been read */
@@ -38,12 +39,14 @@ export class RestMarket {
   ready = false; private forgot = 0;
   constructor(public pool: string, public book: Book, private env: Env) {}
 
-  /** after a start: read the seats that the journal names, end what ended while the server was away, then take orders */
+  /** after a start: the journal first (nothing needs the chain), then the seats that still have live orders, a few at a time (a free node is slow), then take orders. Ended orders cost nothing. */
   async recover() {
-    const seats = new Set<string>(); for (const r of this.book.cfg.journal.load()) if (r.k === "O") { seats.add(new PublicKey(Buffer.from(r.order, "base64").subarray(8, 40)).toBase58()); seats.add(r.portfolio); }
-    await Promise.all([...seats].map((k) => this.env.watch(pk(k)).catch((e) => this.env.log("rest: seat", k, e?.message))));
+    this.book.replay(); const seats = this.book.seats(), pf = new Set<string>();
+    for (let i = 0; i < seats.length; i += 40) await Promise.all(seats.slice(i, i + 40).map(async (k) => {
+      try { await this.env.watch(pk(k), true); const p = this.env.portfolioOf(k); if (p) { pf.add(p.toBase58()); await this.env.watch(p); } } catch (e: any) { this.env.log("rest: seat", k, e?.message); }
+    }));
     for (const s of this.book.held()) { this.env.keep?.(s.o.seat); this.env.keep?.(s.portfolio); }
-    const ended = this.book.recover((s) => this.env.view(s)); this.ready = true; this.env.log("rest:", this.pool, `${this.book.size()} orders held, ${ended.length} ended while away`);
+    const ended = this.book.settle((s) => this.env.view(s)); this.ready = true; this.env.log("rest:", this.pool, `${this.book.size()} orders held, ${ended.length} ended while away`);
   }
 
   /** `back`: where the answer goes (the app's socket); none for what a server tells another. `gossip`: pass it on to the other servers */
@@ -52,7 +55,10 @@ export class RestMarket {
     try { s = { key: pk(x.key), sig: Buffer.from(String(x.sig), "base64"), o: ord.parseOrder(Buffer.from(String(x.order), "base64")), portfolio: pk(x.portfolio) }; } catch { return say({ t: "no", id: "", code: "form", why: "not an order" }); }
     const id = idOf(s.o), job = jobId(s), seat = s.o.seat.toBase58(), me = this.env.me;
     if (!this.ready) return say({ t: "no", id, job, code: "busy", why: "this server is starting", by: me });
-    try { await Promise.all([this.env.watch(s.o.seat), this.env.watch(s.portfolio)]); } catch (e: any) { return say({ t: "no", id, job, code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
+    // nothing is watched for a signature that is wrong; an account that is no seat costs one read and no subscription; the portfolio only when it is the seat's own
+    let msg: Buffer; try { msg = ord.orderMessage(s.o); } catch (e: any) { return say({ t: "no", id, job, code: "form", why: e.message, by: me }); }
+    if (!ed25519.verify(s.sig, msg, s.key.toBytes())) return say({ t: "no", id, job, code: "form", why: "wrong signature", by: me });
+    try { await this.env.watch(s.o.seat, true); const own = this.env.portfolioOf(seat); if (own && !own.equals(s.portfolio)) return say({ t: "no", id, job, code: "seat", why: "not the portfolio of this seat", by: me }); await this.env.watch(s.portfolio); } catch (e: any) { return say({ t: "no", id, job, code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
     const view = this.env.view(seat); if (!view) return say({ t: "no", id, job, code: "busy", why: "try again", by: me });
     const pf = this.env.portfolioOf(seat); if (view.exists && pf && !pf.equals(s.portfolio)) return say({ t: "no", id, job, code: "seat", why: "not the portfolio of this seat", by: me });
     const r = this.book.accept(s, view, this.env.last());
@@ -62,7 +68,7 @@ export class RestMarket {
   async cancel(x: any, back: Back | undefined, gossip: boolean) {
     let c; try { c = parseCancel(Buffer.from(String(x.cancel), "base64"), Buffer.from(String(x.sig), "base64"), pk(x.key)); } catch { return back?.({ t: "no", id: "", code: "form", why: "not a cancel" }); }
     const me = this.env.me; if (!this.ready) return back?.({ t: "no", id: "", code: "busy", why: "this server is starting", by: me });
-    try { await this.env.watch(c.seat); } catch (e: any) { return back?.({ t: "no", id: "", code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
+    try { await this.env.watch(c.seat, true); } catch (e: any) { return back?.({ t: "no", id: "", code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
     const view = this.env.view(c.seat.toBase58()); if (!view) return back?.({ t: "no", id: "", code: "busy", why: "try again", by: me });
     const answers = this.book.cancel(c, view); if (!answers.length) return back?.({ t: "no", id: "", code: "key", why: "this cancel is not signed by a key of the seat", by: me });
     back?.({ t: "cancelled", pool: this.pool, answers, by: me }); if (gossip) this.env.tellAll({ t: "rcancel", pool: this.pool, cancel: x.cancel, sig: x.sig, key: x.key });
@@ -71,7 +77,7 @@ export class RestMarket {
   async list(x: any, back: Back) {
     let seat: PublicKey, key: PublicKey, sig: Buffer, at: bigint; const me = this.env.me;
     try { seat = pk(x.seat); key = pk(x.key); sig = Buffer.from(String(x.sig), "base64"); at = BigInt(x.slot); } catch { return back({ t: "no", id: "", code: "form", why: "not a list request" }); }
-    try { await this.env.watch(seat); } catch (e: any) { return back({ t: "no", id: "", code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
+    try { await this.env.watch(seat, true); } catch (e: any) { return back({ t: "no", id: "", code: e?.code ?? "busy", why: e?.message ?? "try again", by: me }); }
     const v = this.env.view(seat.toBase58()), slot = this.env.slot(); if (!v || !v.exists) return back({ t: "no", id: "", code: "seat", why: "no such seat", by: me });
     if (!listOk(seat, at, sig, key, slot) || !(v.wallet.equals(key) || v.keys.some((k) => k.key.equals(key) && slot <= k.end))) return back({ t: "no", id: "", code: "key", why: "not signed by a key of the seat, or too old", by: me });
     back({ t: "orders", pool: this.pool, seat: x.seat, slot: `${slot}`, by: me, orders: this.rows(seat.toBase58()).map((i) => ({ id: i.id, number: `${i.s.o.seq}`, order: ord.orderMessage(i.s.o).toString("base64"), sig: Buffer.from(i.s.sig).toString("base64"), key: i.s.key.toBase58(), portfolio: i.s.portfolio.toBase58(), state: i.state, why: i.why, armedBy: i.armedBy, at: i.receivedAt, endedAt: i.endedAt })) });

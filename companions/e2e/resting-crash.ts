@@ -12,6 +12,14 @@ import { cancelAllOf, cancelOf, ChainModel, Cluster, codeOf, E, held, isLive, ne
 const S = new Suite("resting-crash"), ok = S.ok.bind(S), P = usd, dir = fs.mkdtempSync(path.join(os.tmpdir(), "resting-crash-")); let files = 0; process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
 const file = () => path.join(dir, `j${files++}`), str = (x: unknown) => JSON.stringify(x), open = (f: string): Rec[] => { const j = new FileJournal(f); try { return j.load(); } finally { j.close(); } };
 
+// ---- review of 25 Dec: a number that is taken again after the old order was forgotten must survive a restart ----
+S.part("number taken again", () => {
+  const rng = new Rng(SEED + 7), c = new ChainModel(), f = file(), mk = (j: Journal, t = 5) => newBook({ me: 0, servers: 3, pool: "pool", rule: USER_RULE, limits: LIMITS, journal: j, now: () => t }), s = c.add(rng, 10n * U), last = { at: 0, px: P(30), mark: P(30) };
+  const j = new FileJournal(f), b = mk(j), old = stopOf(s, 0, P(27), P(25.5)), r = b.accept(old, c.view(s.id), last); if (!held(r)) throw new Error(r.code); b.cancel(cancelOf(s, old), c.view(s.id)); b.forget(1e9);
+  const again = stopOf(s, 0, P(26), P(24), ord.ALL, { madeSlot: 1001n }), r2 = b.accept(again, c.view(s.id), last); ok("a number whose old order was forgotten is taken again", held(r2)); j.close();
+  const j2 = new FileJournal(f), b2 = mk(j2, 6); b2.recover((x) => c.view(x)); ok("and after a restart the new order is still held, not lost behind the old one's end", held(r2) && isLive(b2.get(r2.id)) && b2.size() === 1, `${b2.size()} held`); j2.close();
+});
+
 // ---- (a) and (e): the file ----
 S.part("journal", () => {
   const rng = new Rng(SEED), f = file(), j = new FileJournal(f), ends: number[] = [], recs: Rec[] = Array.from({ length: 30 }, (_, i): Rec => { const x = Buffer.from(Array.from({ length: rng.int(3, 24) }, () => rng.int(0, 255))).toString("base64"); return i % 3 === 0 ? { k: "O", pool: "p", order: x, sig: "s", key: "k", portfolio: "f", at: i } : i % 3 === 1 ? { k: "C", pool: "p", cancel: x, sig: "s", key: "k", at: i } : { k: "E", id: `a/${i}`, why: "position", at: i }; });
