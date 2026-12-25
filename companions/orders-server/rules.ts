@@ -33,6 +33,8 @@ export const same = (x: Signed, y: Signed) => whole(x) === whole(y);
 /** what the trader has signed. Portfolio and pool come beside it and anybody can change them on the way, so a copy with another portfolio is not another order */
 const signed = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.key.toBase58()}`;
 
+/** so many slots an order must have left when it comes */
+export const LEFT = 2n;
 /** a transaction that this server has signed: `lead` pays, and its signature is the transaction's name */
 type Given = { msg: Uint8Array; lead: PublicKey; seen: bigint; /** this machine's clock when it was signed */ at: number };
 type Entry = { s: Signed; arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** those that may still land */ out: Given[]; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
@@ -47,7 +49,7 @@ export class Answers {
     if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
     if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
     if (s.o.madeSlot > slot + ahead) throw new No("busy", "signed for a slot that has not come here yet"); // a price must not be older than the slot from which the fill counts
-    if (s.o.lastSlot < slot) throw new No("over", "its last slot has passed");
+    if (s.o.lastSlot < slot + LEFT) throw new No("over", "its last slot has passed, or is too near"); // the fill would come too late and cost the servers a fee
     if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
     if (!this.sure.has(s)) { if (!signedBy(s.sig, ord.orderMessage(s.o), s.key.toBytes())) throw new No("form", WRONG); this.sure.add(s); } // last: it costs the most
     const b = this.buried.get(whole(s)); if (b) throw b.no;
@@ -101,8 +103,8 @@ export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, 
   try { await ready(); } catch (e) { const no = e instanceof No ? e : new No("busy", "try again"); a.bury(s, no, now()); throw no; }
   const arrived = now(), got = a.take(s, arrived, slot()); got.catch(() => {}); return { arrived, got };
 }
-/** 58 slots of 0.4 s and a bit */
-export const KEEP_MS = 30_000, /** 10 slots of 0.4 s and a bit */ LIVE_MS = 6_000;
+/** 58 slots, also of a slow chain (0.6 s) and a bit */
+export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
 /** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
  *  spare). Forward only. */
 export class Slots {
@@ -157,8 +159,6 @@ export class Partners {
   constructor(private most = 5, private span = 3_600_000) {}
   note(i: number, lost: boolean, now: number) { this.v.set(i, [...(this.v.get(i) ?? []).filter((x) => now - x.at < this.span).slice(-999), { at: now, lost }]); }
   may(i: number, now: number, oneIn = 5) { const v = (this.v.get(i) ?? []).filter((x) => now - x.at < this.span), n = v.filter((x) => x.lost).length; return n <= this.most || n * oneIn <= v.length; }
-  /** The same for whoever leads: a server whose fills the chain refuses for what a leader decides, or that never land, gets no second signature while a better one is connected */
-  turned(i: number, up: number[], now: number) { return !this.may(i, now) && up.some((x) => x !== i && this.may(x, now)); }
   /** whom to ask now. `told`: who has told a price for the order; `up`: the others that are connected. The trader decides whom he sends an order to, and
    *  so who has a price first: a good server without a price is waited for, it has the order from us. */
   of(told: number[], up: number[], now: number) { const one = up.some((i) => !told.includes(i)) ? 50 : 5, good = [...new Set([...told, ...up])].filter((i) => this.may(i, now, one)); return good.length ? told.filter((i) => good.includes(i)) : told; }
