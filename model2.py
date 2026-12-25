@@ -45,6 +45,7 @@ class Acc:
     def __init__(s): s.cash = s.gain = s.n = s.k = 0; s.side = 0      # n units on side +1 long, -1 short
 class Market:
     def __init__(s, st):
+        s.c26 = st.get('head') not in (None, 'now', 'c23', 'c24', 'c25', 'elfs')
         T = {k: int(v) for k, v in st['terms'].items()}; s.T = T; s.mark = int(st['px0']); s.t = int(st['lastCrank']); s.K = {1: 0, -1: 0}; s.oi = {1: 0, -1: 0}; s.raw = {1: 0, -1: 0}
         s.a = {}; s.pot = s.owed = s.fee = s.buf = s.prem = 0; s.due = 0; s.loss = 0; s.lossM = s.mark; s.lossT = None; s.minDt = int(st['minFundDt']); s.fadeMost = 216_000 if st.get('head') in (None, 'now', 'c23', 'c24') else 78_840_000;      # the book forgets a tenth a day; until c24 at most one day a look (ECO-1)
         s.shares = {}; s.total = 0; s.lim = {}; s.vault = 0; s.status = 0; s.wal = []; s.low = 1 << 62; s.big = 0; s.dir = 0
@@ -155,10 +156,10 @@ class Market:
     def young(s, t):
         if t > s.t + s.T['maxStaleness']: raise Red(f'the mark is too old: of {s.t}, now {t}')
     # ---- a fill of the trader i against the pool, M4 to M6
-    def fill(s, i, buys, q, px, t):
+    def fill(s, i, buys, q, px, t, j=0):               # j: the other side, the pool unless two seats are closed against each other (M16)
         if q <= 0: raise Red(f'a fill of nothing at {t}')
         s.young(t)
-        x, y = s.acc(i), s.acc(0); a, b = (x, y) if buys else (y, x); T = s.T
+        x, y = s.acc(i), s.acc(j); a, b = (x, y) if buys else (y, x); T = s.T
         if abs(px - s.mark) > s.mark * (T['imBps'] - T['mmBps']) // B and not (a.side == -1 and a.n and b.side == 1 and b.n and min(s.con(-1, a.n), s.con(1, b.n)) >= q): raise Red(f'price {px} too far from the mark {s.mark}')
         da, db = s.lose(a), s.lose(b)
         if da or db: raise Red(f'a side cannot pay at {t}')
@@ -177,8 +178,8 @@ class Market:
             z.k = s.K[z.side] if z.n else 0
             if not z.n: z.side = 0
         diff = up(q * abs(px - s.mark), U); p, g = (a, b) if px >= s.mark else (b, a); p.cash -= diff; g.cash += diff
-        for z, ch in ((a, chA), (b, chB)): f = up(up(ch * s.mark, U) * T['tradeFeeBps'], B); z.cash -= f; s.fee += f; s.add('feePool' if z is y else 'feeTraders', f)
-        s.add('spread', diff if g is y else -diff); s.add('volume', q * s.mark // U)
+        for z, ch in ((a, chA), (b, chB)): f = up(up(ch * s.mark, U) * T['tradeFeeBps'], B); z.cash -= f; s.fee += f; s.add('feePool' if z is y and not j else 'feeTraders', f)
+        j or s.add('spread', diff if g is y else -diff); s.add('volume', q * s.mark // U)
         if ov + op:
             c = max(s.oi[1], s.oi[-1]); gap = min(abs(px - s.mark) * U // s.mark, T['maxMoveBps'] * 100); tg = gap if px >= s.mark else -gap; w = min((ov + op) * U // c, 250_000)
             s.prem += (tg - s.prem) * w // U if s.prem <= tg else -((s.prem - tg) * w // U)
@@ -234,11 +235,14 @@ class Market:
         x = s.acc(i); held = s.pos(i); s.look1(t) if held else None; ours = s.pos(0) if x.n and s.acc(0).n and s.acc(0).side != x.side else 0; q = min(w['qty'], held)
         if w['forced']: q = min(q, ours)
         if not q: return False, 0, 0
-        buys = x.side == -1; px = (max if buys else min)(s.mark, src); bad = px > w['worst'] if buys and w['worst'] else px < w['worst'] and not buys
+        buys = x.side == -1; px = (max if buys else min)(s.mark, src); far_ = s.mark * (s.T['imBps'] - s.T['mmBps']) // B
+        if s.c26 and w['forced']: px = min(px, s.mark + far_) if buys else max(px, s.mark - far_)
+        bad = px > w['worst'] if buys and w['worst'] else px < w['worst'] and not buys
         if bad or (abs(px - s.mark) > s.mark * (s.T['imBps'] - s.T['mmBps']) // B and ours < q): return False, px, q
         s.fill(i, buys, q, px, t); s.after(i, t, False); return True, px, q
     def force(s, e):                                   # M10
         i, t = e['who'], int(e['t']); s.look(t); eq = s.equity(); x = s.acc(i)
+        if s.c26 and s.status: raise Red(f'winner {i} closed at {t} in a market that ends')
         if not (eq // 5 < s.loss or eq // 2 < up(s.posUp(0) * s.mark, U)): raise Red(f'winner {i} closed at {t} although the pool is well: loss {s.loss} of {eq}')
         if not (x.n and s.acc(0).n and x.side != s.acc(0).side): raise Red(f'forced close of {i}, who holds nothing against the pool')
         if i in s.wish and s.wish[i]['forced'] and t <= s.wish[i]['t'] + 150: raise Red('forced twice')
@@ -260,11 +264,26 @@ class Market:
                 x.n = x.side = x.k = 0; s.wish.pop(i, None); res.append([i, 2, 0, q]); s.add('broke'); continue
             buys = x.side == -1; ours = s.pos(0) if s.acc(0).n and s.acc(0).side != x.side else 0; can = left
             if q > ours:
-                if s.need(s.acc(0).side or -1, s.posUp(0) + q, T['imBps']) > s.equity(): continue
+                most = up(up(q * (s.mark + s.mark * (T['imBps'] - T['mmBps']) // B), U) * T['tradeFeeBps'], B) if s.c26 else 0      # and Core's fee (c26)
+                if s.need(s.acc(0).side or -1, s.posUp(0) + q, T['imBps']) + most > s.equity(): continue
                 can = min(can, s.mark * (T['imBps'] - T['mmBps']) // B * q // U)
             s.look1(t); far_ = can * U // q; base = max(up(s.mark * (B + T['liqFeeBps']), B), src) if buys else min(s.mark * (B - T['liqFeeBps']) // B, src)
             px = max(1, base if abs(base - s.mark) < far_ else s.mark + (far_ if buys else -far_)); s.fill(i, buys, q, px, t); s.after(i, t, False); s.wish.pop(i, None); res.append([i, 1, px, q]); s.add('under')
         return res
+    def over(s):                                       # M16 (c26, op 23): what the larger side of the users holds above half of the pool's money, in contracts
+        most = s.equity() // 2 * U // s.mark; o = s.acc(0); held = lambda z: min(s.con(z, s.raw[z] - (o.n if o.side == z else 0)), max(0, s.oi[z] - (s.pos(0) if o.side == z else 0)))
+        return max(0, held(1) - most, held(-1) - most)
+    def two(s, e):                                     # a long seat against a short one: the source's price, at most 1 % from the mark, without the pool and its book
+        a, b, t = e['long'], e['short'], int(e['t'])
+        if not s.c26 or s.status: raise Red(f'two seats closed against each other at {t}: not in this program, or the market ends')
+        x, y = s.acc(a), s.acc(b)
+        if not (x.n and y.n and x.side == 1 and y.side == -1): raise Red(f'{a} and {b} are not a long and a short at {t}')
+        q = min(s.over(), s.pos(a), s.pos(b)); src = s.now_price(t); gap = s.mark // 100
+        if not q: raise Red(f'{a} and {b} closed at {t} although no side is over half of the pool')
+        px = min(src, s.mark + gap) if src > s.mark else max(src, s.mark - gap); s.fill(b, True, q, px, t, a)
+        for i in (a, b):
+            if not s.acc(i).n: s.wish.pop(i, None)
+        s.add('two'); return px, q
     def mayTake(s, i, a, t):                           # who may take money out (Core WithdrawCollateral, RiskController LpWithdraw, PoolOrders seat withdraw)
         x = s.acc(i); s.settle(i)
         if a <= 0: raise Red(f'{i} took nothing at {t}')
@@ -318,6 +337,8 @@ def run(path):
                 s.wish.pop(e['who'], None)
             elif k == 'settle': m = s.settleWish(e); eq(f'asked close of {e["who"]}', t, m[0], e['done']); eq('source price at the close', t, s.raw_, I(e['src'])); eq(f'price of the asked close of {e["who"]}', t, m[1:], (I(e['px']), I(e['qty']))); s.add('wishes')
             elif k == 'force': s.force(e); s.add('forced')
+            elif k == 'two': eq(f'{e["long"]} against {e["short"]} (price, contracts)', t, s.two(e), (I(e['px']), I(e['qty'])))
+            elif k == 'calm': eq('nothing to close between two seats', t, s.over() > 0, False)
             elif k == 'under': eq('source price at the line', t, s.raw_, I(e['src'])); eq('seats under the line (who, how, price, contracts)', t, s.under(e), [[r[0], I(r[1]), I(r[2]), I(r[3])] for r in e['res']]); eq('buffer', t, s.buf, I(e['buf'])); eq('status', t, s.status, e['status'])
             elif k == 'stake':
                 a = I(e['amt']); s.staked[e['who']] = t

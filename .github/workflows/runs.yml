@@ -9,15 +9,15 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 6
-      matrix: { i: [0, 1, 2, 3, 4, 5] }
+      max-parallel: 12
+      matrix: { i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci --no-audit --no-fund
         working-directory: companions
-      - run: (cd elfs && sha256sum -c SHA256SUMS) && bash shard.sh ${{ matrix.i }} 6
+      - run: (cd elfs && sha256sum -c SHA256SUMS) && bash shard.sh ${{ matrix.i }} 12
       - uses: actions/upload-artifact@v4
         if: always()
         with:
