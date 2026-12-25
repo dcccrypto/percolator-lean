@@ -3,6 +3,7 @@ import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@sola
 import { RelayWorld, Source, ADAPTER_SIZE } from "./relayworld.js";
 import { MARKET_SIZE, TOKEN, le, r, w, withKey } from "./world.js";
 import * as LC from "../../client/launcher.js";
+import * as C from "../../core2/index.js";
 import { deriveRelayPda, RELAY_CFG_SIZE } from "../../client/feedrelay.js";
 
 export const TERMS: LC.LaunchParams = { imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 100n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 600n, minMm: 1000n, fundingCfg: 0n };
@@ -11,7 +12,7 @@ type InitOpts = Partial<{ protocolBps: bigint; bufferBps: bigint; minTradeFeeBps
 
 export class LauncherWorld extends RelayWorld {
   owner_ = Keypair.generate(); lcfg = Keypair.generate(); registry = Keypair.generate(); regIdx = new Map<string, number>();
-  readonly bps = { protocol: 3000n, buffer: 2000n }; readonly pool = { cooldown: 100n, delay: 50n };
+  readonly bps = { protocol: 3000n, buffer: 2000n }; readonly pool = { cooldown: 150n, delay: 1500n };
   constructor(o: { init?: boolean; gateCfg?: PublicKey } = {}) {
     super(); this.lamports(this.owner_.publicKey, 10_000_000_000);
     if (o.init === false) return;
@@ -74,8 +75,17 @@ export class LauncherWorld extends RelayWorld {
   markIx(l: Launch) { return LC.unverifyMarkDeviation(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey, oracleCfg: l.oracleCfg.publicKey, feeds: this.feedLegs(l).map((x) => x.feed) }); }
   payees(l: Launch) { return { protocol: this.token(this.owner_.publicKey, 0n), creator: this.token(l.creator.publicKey, 0n), transit: this.token(l.split, 0n) }; }
   distributeIx(l: Launch, t: { protocol: PublicKey; creator: PublicKey; transit: PublicKey }) {
-    return LC.distribute(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit });
+    return LC.distribute(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit, bufPool: l.pool });
   }
+  /** somebody with `amount` and an empty receipt for the market's buffer pool */
+  staker(l: Launch, amount: bigint) {
+    const k = Keypair.generate(), receipt = Keypair.generate(), tok = this.token(k.publicKey, amount), i = this.insurance; this.lamports(k.publicKey, 1_000_000_000);
+    const own = { pool: l.pool, receipt: receipt.publicKey, owner: k.publicKey, dex: this.dex, market: l.market.publicKey, mint: this.mint, vault: this.vault, percolatorProgram: this.core };
+    return { k, receipt, tok, shares: () => C.parseModuleInsReceipt(this.data(receipt.publicKey)).shares, new_: this.createIx(receipt.publicKey, i, C.MODULE_INS_RECEIPT_SIZE),
+      put: (a = amount, fresh = true) => C.insDeposit(i, { ...own, sourceToken: tok, amount: a, minShares: 0n, freshReceipt: fresh }), ask: (shares: bigint) => C.insRequestWithdraw(i, { ...own, shares }),
+      take: (shares: bigint) => C.insWithdraw(i, { ...own, destToken: tok, shares, minPayout: 1n, poolKind: 1 }) };
+  }
+  stake(l: Launch, amount: bigint) { const s = this.staker(l, amount); this.must([s.new_, s.put()], [s.receipt, s.k]); return s; }
   /** the client's listing rule on what is on chain now */
   ours(l: Launch) {
     const feeds = this.feedLegs(l).map((x) => { const a = this.get(x.feed)!; return { key: x.feed, owner: a.owner, data: a.data }; }), m = this.get(l.market.publicKey);

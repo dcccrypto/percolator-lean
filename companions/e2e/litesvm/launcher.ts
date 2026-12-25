@@ -34,7 +34,7 @@ const ghost = (k: Keypair, program: PublicKey, size: number) => [SystemProgram.a
   W.refused("392.init-registry-without-lamports", [...ghost(g, W.launcher, LC.FEED_REGISTRY_SIZE), W.initIx({}, W.lcfg.publicKey, g.publicKey)], [W.lcfg, g, W.admin], null);
   W.must(W.initIx(), S); const c = LC.parseLauncherCfg(W.data(W.lcfg.publicKey)), reg = LC.parseFeedRegistry(W.data(W.registry.publicKey));
   check("L0.init", c.version === 11 && c.dex.equals(W.dex) && c.quoteMint.equals(W.mint) && c.protocolOwner.equals(W.owner_.publicKey) && c.insuranceModule.equals(W.insurance) && c.oracleAdapter.equals(W.adapter) && c.feedRelay.equals(W.relay)
-    && c.protocolBps === 3000n && c.bufferBps === 2000n && c.bufCooldown === 100n && c.bufDelay === 50n && c.feedRegistry.equals(W.registry.publicKey) && W.data(W.lcfg.publicKey).subarray(408, 472).every((b) => b === 0));
+    && c.protocolBps === 3000n && c.bufferBps === 2000n && c.bufCooldown === 150n && c.bufDelay === 1500n && c.feedRegistry.equals(W.registry.publicKey) && W.data(W.lcfg.publicKey).subarray(408, 472).every((b) => b === 0));
   check("FR0.registry-initialized", reg.count === 0 && reg.cfg.equals(W.lcfg.publicKey) && reg.version === 11);
   W.refused("L0.reinit-refused", W.initIx(), S, null);
 }
@@ -66,7 +66,7 @@ const W = new LauncherWorld(), A = W.feed(0xb7), B = W.feed(0xc8);
   W.refused("L1.buffer-bump-byte-mismatch", poke(ok(), 2, ok().data[2] - 1), S, E.badBufferAuth);
   W.refused("L1.oracle-bump-byte-mismatch", poke(ok(), 4, ok().data[4] - 1), S, E.badAdapter);
   W.refused("L1.foreign-buffer-auth", W.launchIx(l, { terms: { bufferAuth: l.creator.publicKey } }), S, E.badBufferAuth);
-  W.refused("L1.buffer-pool-wrong-delay", W.launchIx(l, { terms: { bufferAuth: LC.deriveBufferPool(W.insurance, l.market.publicKey, 100n, 51n)[0] } }), S, E.badBufferAuth);
+  W.refused("L1.buffer-pool-wrong-delay", W.launchIx(l, { terms: { bufferAuth: LC.deriveBufferPool(W.insurance, l.market.publicKey, 150n, 1501n)[0] } }), S, E.badBufferAuth);
   W.refused("L1.no-buffer-auth", W.launchIx(l, { terms: { bufferAuth: PublicKey.default } }), S, E.badBufferAuth);
   W.refused("L1.insurance-auth-set", W.launchIx(l, { terms: { insuranceAuth: l.creator.publicKey } }), S, E.badInsuranceAuth);
   W.refused("L1.oracle-auth-wallet", W.launchIx(l, { oracleAuth: W.stranger.publicKey }), S, E.badAdapter);
@@ -86,7 +86,7 @@ const W = new LauncherWorld(), A = W.feed(0xb7), B = W.feed(0xc8);
   for (let i = 1; i < 9; i++) W.refused(`AL.launch-${i}`, alias(ok(), i, i - 1), S, null);
   { const g = Keypair.generate(), q = W.prepare(W.plan(A, 1));
     W.refused("392.launch-record-without-lamports", [...ghost(g, W.launcher, LC.MARKET_RECORD_SIZE), W.launchIx({ ...q, record: g, split: LC.deriveSplitPda(W.launcher, g.publicKey)[0] })], [q.market, g, q.creator], null);
-    W.refused("392.launch-market-without-lamports", [...ghost(g, W.core, MARKET_SIZE), W.launchIx({ ...q, market: g, pool: LC.deriveBufferPool(W.insurance, g.publicKey, 100n, 50n)[0] })], [g, q.record, q.creator], null); }
+    W.refused("392.launch-market-without-lamports", [...ghost(g, W.core, MARKET_SIZE), W.launchIx({ ...q, market: g, pool: LC.deriveBufferPool(W.insurance, g.publicKey, 150n, 1500n)[0] })], [g, q.record, q.creator], null); }
   const n = LC.parseLauncherCfg(W.data(W.lcfg.publicKey)).marketCount, real = W.plan(A, 1), sent = W.must([...W.accountIxs(real), W.launchIx(real)], W.signers(real)); W.markets.push(real.market.publicKey);
   const m = W.data(real.market.publicKey), rec = W.rec(real);
   check("L1.launch-birth", W.of(real.market.publicKey, "markPrice") === 0n && W.of(real.market.publicKey, "tradeFeeBps") === 100n && W.of(real.market.publicKey, "maxFrontBps") === 0n && key(m, MKT.oracleAuth).equals(real.auth), "no price at launch, the oracle is the relay PDA");
@@ -186,10 +186,12 @@ let adapted: Launch;
 for (const cls of [1, 0] as const) {
   const nm = cls ? "relay" : "adapter"; W.post(A, P); const l = W.live(A, cls), M = l.market.publicKey, t = W.payees(l), a = W.owner(10_000n * U), b = W.owner(10_000n * U);
   W.refused(`D0.${nm}-nothing-accrued`, W.distributeIx(l, t), [], E.nothingAccrued);
+  // relay market: somebody holds a share of the pool; adapter market: nobody does, and the protocol gets the buffer's part
+  const held = cls === 1, stake = held ? 100n * U : 0n; if (held) W.stake(l, stake);
   let sumP = 0n, sumB = 0n, sumC = 0n;
   for (const units of [10n * U, 1n, 3n * U + 7n, 123_457n]) {
     W.trade(M, a, b, units); const fee = W.of(M, "rewardAccrued"); if (fee === 0n) { check(`T1.${nm}-fee-${units}`, false, "no fee"); continue; }
-    const buf = W.of(M, "buffer"), vault = W.balance(W.vault), s = W.must(W.distributeIx(l, t)), p = (fee * 3000n) / 10_000n, q = (fee * 2000n) / 10_000n, c = fee - p - q; sumP += p; sumB += q; sumC += c;
+    const buf = W.of(M, "buffer"), vault = W.balance(W.vault), s = W.must(W.distributeIx(l, t)), p0 = (fee * 3000n) / 10_000n, q0 = (fee * 2000n) / 10_000n, c = fee - p0 - q0, p = held ? p0 : p0 + q0, q = held ? q0 : 0n; sumP += p; sumB += q; sumC += c;
     check(`D2.${nm}-split-exact-${units}`, W.balance(t.protocol) === sumP && W.balance(t.creator) === sumC && W.of(M, "buffer") === buf + q && W.balance(t.transit) === 0n && W.of(M, "rewardAccrued") === 0n && vault - W.balance(W.vault) === p + c && W.conserved(), `fee ${fee}: ${p}/${q}/${c}, ${s.cu} CU`);
   }
   const rec = W.rec(l); check(`D2.${nm}-record-adds-up`, rec.cumProtocol === sumP && rec.cumBuffer === sumB && rec.cumCreator === sumC && rec.distributions === 4n);
@@ -200,7 +202,7 @@ for (const cls of [1, 0] as const) {
   W.refused(`D1.${nm}-token-2022`, withKey(W.distributeIx(l, u), 10, TOKEN_2022), [], null);
   W.refused(`T2.${nm}-direct-claim-refused`, W.ix(Buffer.concat([Buffer.from([21]), le(0n)]), [r(W.dex), w(M), r(l.creator.publicKey, true), r(W.mint), w(W.vault), w(u.creator), r(TOKEN)]), [l.creator], null);
   W.refused(`D1.${nm}-record-of-another-market`, withKey(W.distributeIx(l, u), 1, (cls ? adapted : relayed).record.publicKey), [], null);
-  for (let i = 1; i < 12; i++) W.refused(`AL.${nm}-distribute-${i}`, alias(W.distributeIx(l, u), i, i - 1), [], null);
+  for (let i = 1; i < 13; i++) W.refused(`AL.${nm}-distribute-${i}`, alias(W.distributeIx(l, u), i, i - 1), [], null);
 
   // ---- the end: silence, wind-down, everybody closes, what is left has an owner, and the rent goes back to the creator ----
   W.wait(601); W.must(W.windDownIx(M)); check(`E.${nm}-winds-down`, W.of(M, "status") === BigInt(WINDDOWN)); W.must(W.markShortIx(l)); check(`W1.${nm}-unverify-winddown`, W.rec(l).verified === 0); W.refused(`ST1.${nm}-activate-winddown-refused`, W.activateIx(l), [], E.mktNotActive);
@@ -209,8 +211,9 @@ for (const cls of [1, 0] as const) {
   const left = W.of(M, "rewardAccrued"), kept = W.of(M, "buffer"); W.refused(`E.${nm}-close-waits-for-the-fees`, W.closeMarketIx(M, l.creator.publicKey), [], null);
   W.must(W.distributeIx(l, t)); const pc = (left * 3000n) / 10_000n + (left * 2000n) / 10_000n;
   check(`R1.${nm}-resolved-buffer-share-to-protocol`, W.balance(t.protocol) - p0 === pc && W.balance(t.creator) - c0 === left - pc && W.of(M, "buffer") === kept && W.of(M, "rewardAccrued") === 0n && W.conserved(), `${left}`);
-  check(`R1.${nm}-buffer-without-stakers-stays`, kept === sumB, `${kept} in the buffer`);
-  W.refused(`E.${nm}-close-with-money-in-the-buffer`, W.closeMarketIx(M, l.creator.publicKey), [], null, "known limit: nobody staked, so nobody can take the buffer out");
+  check(`R1.${nm}-the-buffer-holds-the-stake-and-its-part`, kept === stake + sumB, `${kept} in the buffer`);
+  if (held) W.refused(`E.${nm}-close-with-money-in-the-buffer`, W.closeMarketIx(M, l.creator.publicKey), [], null, "the stakers' money is still in it");
+  else { W.must(W.closeMarketIx(M, l.creator.publicKey)); check(`E.${nm}-closes-without-stakers`, W.get(M) === null); W.markets = W.markets.filter((k) => !k.equals(M)); }
 }
 { // a market whose fees never came: it closes, the rent goes to the creator and to nobody else
   W.post(A, P); const l = W.live(A, 1), M = l.market.publicKey; W.wait(601); W.must(W.windDownIx(M)); W.must(W.resolveIx(M)); W.refused("E.rent-only-to-the-creator", W.closeMarketIx(M, W.stranger.publicKey), [], null);

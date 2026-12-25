@@ -5,7 +5,7 @@ Sections 2.11 and 2.12 below describe v8 on Core a653dcf. They stay for the reas
 `Companions/RiskController.lean` and `client/risk.ts`.
 
 **One order closes everything.** A Core fill (`TradeFill.fill`) closes, hands over and opens in one step, and a rest that is worth no contract
-goes with the last contract. So the two receivers and everything built on them are gone: ops 9 to 14, errors 1033, 1034, 1037, 1038. They could
+goes with the last contract. So the two receivers and everything built on them are gone: ops 9 to 14, errors 1033, 1034, 1037, 1038 (op 9 and errors 1033 and 1034 have a new meaning now, see "The open gate"). They could
 not stay as they were: `Drain` traded between two portfolios of one owner, which Core now refuses.
 
 | v8 | v9 |
@@ -30,7 +30,40 @@ That sentence is TESTED for v9 (`e2e/rw/risk-exits.ts`, `risk-fuzz.ts`), not pro
 Core, and there is no theorem about `TradeFill.fill` here. In a market that winds down Core ClearPosition closes any settled position without a
 counterparty.
 
-**Tests.** `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.
+**The open gate: a check of the source before every order that gives the pool new contracts.** The mark follows its public source by limited steps.
+Whoever opens at a mark that is behind takes the difference from the LP. So:
+- Op 9 `FeedCheck` `[cfg(W), market, relay cfg, price account]`, sent by anybody. The market names the relay's address (`oracleAuth`), which is made from
+  the relay cfg's key and its owner program; the cfg names the price account. So nobody can bring another source (else 1033). A market with Core's
+  `maxMoveBps` 90 is a market of a user and must have a PushFeed source, any other a Pyth source. A PushFeed
+  feed must still belong to the set of pushers that the relay was set up with (1033).
+- It refuses (1034) if the relay is halted; if there is no price; if a Pyth price is more than 40 s old or less sure than the relay's `maxConfBps`, or
+  a pushers' price more than 100 slots old; and if the mark is further from the price than the **band**: the pool's `spreadBps`, at most 30 bps, of the
+  mark, in both directions. An account that is not a fully verified price of the right feed is refused with the reader's own code.
+- Then it leaves a ticket in the cfg: this slot, whether the mark had its price of this slot already, and for a user market the feed's `capUsd`.
+- `Trade` needs that ticket (else 1034). One ticket is good for one Trade; a Trade or a `Crank` uses it up. Core takes one price a slot, so a
+  price between the check and the order changes the second item, and the ticket is void. In a user market the open interest of each side at
+  the mark must afterwards be inside the cap.
+- **A close that the holder's record covers needs no ticket and no account more**, in every state of the source. A close of contracts that were opened
+  outside the pool is an opening for the pool and needs one: two own accounts could otherwise trade in Core at the late mark, and one of them close into the
+  pool (measured before the gate: +432.98 at a move of 5 %).
+
+**Why the spread.** An opening order pays at least the spread, so with a mark within the spread of the source the pool never sells below the public price
+and never buys above it (`never_behind_the_source`). A fixed band of 40 bps would not do: a small order pays 30 bps to open (spread 20, Core's fee 10) and no
+crowd fee, so between 30 and 40 bps he wins (rows `SMALL`). The largest band is 30 bps because a wider spread is there against people who know the
+price early, and the lag must not use it up. Both directions are refused: an order the wrong way has a loss coming for certain, and what it cannot pay the
+market's buffer pays.
+
+For user markets the distance is against the pushers' price before the limit, not after it: in a crash the limited price and the mark go down together for
+minutes, and an order that is let in on that would be a free bet against the pool.
+
+**The spread dial** is at most 10,000 (1023). Before, `spread + util` could wrap, and a creator could make a pool with a spread of -1 % (row `NEG`).
+In a market of a user (`maxMoveBps` 90) it is at least 100 (`userSpread`, 1023; InitRisk and SetDials; rows `SP1`, `SP2` of `usermarket.ts`): the price of such a token
+comes later and jumps more. What that leaves: docs/risk-known-limits.md, 2.
+
+**Upgrade.** No account changes. A new program refuses every opening without the check, so clients go first: they take `feedProof` = `NO_GATE` while the
+old program runs and the two accounts afterwards. The old program refuses the check on a Pyth market.
+
+**Tests.** `e2e/rw/opengate.ts` and `opengate-fuzz.ts` (the open gate; mutants `og_*`), `e2e/rw/usermarket.ts` (user markets, on the real programs of the whole stack; mutants `um_*` in `e2e/rw/mutants.tsv`), and `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.
 
 ### 2.11 RiskController v8b: the stress-padded LP lock (PROD-016, PROD-018, PROD-020, PROD-022; lanes lean-risk-v8b / v8c / v8d / v8e / v8f, branch feat/rc-v8)
 **Why.** Owner decision PROD-016: no RC holder may ever need to deposit more than their own position's IM to exit. Under v8,

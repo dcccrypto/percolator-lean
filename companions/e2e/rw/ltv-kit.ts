@@ -32,8 +32,7 @@ export class Ltv {
     d.writeBigUInt64LE(o.age ?? 60n, 200); d.writeBigUInt64LE(o.conf ?? 200n, 208); (o.market ?? m.key).toBuffer().copy(d, 232); d.writeBigUInt64LE(o.marketId ?? m.id, 264); d[272] = bump; d.writeBigUInt64LE(o.alpha ?? 5000n, 280);
     this.w.put(k, o.prog ?? this.relay, d, o.lamports); return { k, pda };
   }
-  /** the market's record names `auth` as its price source while `f` runs */
-  as<T>(m: Mkt, auth: PublicKey, f: () => T): T { const w = this.w, put = (k: PublicKey) => { const d = w.data(m.key); k.toBuffer().copy(d, 48); w.put(m.key, w.core, d); }, was = w.M(m).oracleAuth; put(auth); try { return f(); } finally { put(was); } }
+  as<T>(m: Mkt, auth: PublicKey, f: () => T): T { return this.w.as(m, auth, f); }
   /** everything up to InitVault, which is not sent */
   prepare(o: VaultOpt = {}) {
     const w = this.w, creator = Keypair.generate(); w.sol(creator.publicKey);

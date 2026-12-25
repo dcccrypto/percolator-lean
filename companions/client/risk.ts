@@ -27,6 +27,8 @@ export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
   lpLock: 1035,
+  /** FeedCheck: not this market's relay account and price account */ feedProof: 1033,
+  /** no opening now: the price is catching up (mark further from the source than the pool's spread, at most 0.3 %), the source is old, unsure or halted, there is no FeedCheck in this slot, or (user market) open interest over the cap; a covered close still works */ feedGate: 1034,
   /** v8h (option B): LpWithdraw or a SetDials σ lowering while holder records are open (rcLong + rcShort > 0) on an ACTIVE market. docs/risk-spec-2.11.md "The LP lock while records are open" */
   recordsOpen: 1036,
   /** InitRisk (op 0) payer does not control the market's immutable rewardRecipient (directly, or through a Launcher MarketRecord that names it creator) */
@@ -115,6 +117,41 @@ export function otherMarkets(market: PublicKey, marketId: bigint, held: readonly
 /** `limitPx: NO_LIMIT` = take any price inside Core's band around the mark. It has to be said: see `limitWord`. */
 export const NO_LIMIT = "none";
 /** the worst price taken (above 0), or `NO_LIMIT` */
+/** The price accounts of a market: its FeedRelay cfg (= the market's `oracleCfg` of the launch) and the price account that the cfg names (`sourceAccount`). */
+export type FeedProof = { relayCfg: PublicKey; feed: PublicKey };
+/** Said instead of a `FeedProof` for a RiskController from before the open gate (it has no FeedCheck for Pyth markets). */
+export const NO_GATE = "no-gate";
+export const USER_MOVE_BPS = 90n, FEED_AGE = 100n, PYTH_AGE_SECS = 40n, GAP_MAX_BPS = 30n;
+/** Op 9 FeedCheck (anybody): right before every `trade` that is not a covered close, in the same transaction. One check serves one trade. */
+export function feedCheck(program: PublicKey, a: { cfg: PublicKey; market: PublicKey } & FeedProof) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([9]), keys: [w(a.cfg), r(a.market), r(a.relayCfg), r(a.feed)] });
+}
+/** The ticket that `feedCheck` leaves in `lastTarget` until the next trade or crank: null = none. `stepped`: the mark had its price update of the slot. */
+export const parseTicket = (lastTarget: bigint): { slot: bigint; stepped: boolean; capUsd: bigint } | null =>
+  (lastTarget >> 27n === 0n ? null : { slot: lastTarget >> 28n, stepped: ((lastTarget >> 27n) & 1n) === 1n, capUsd: (lastTarget & 0x7ffffffn) * 1_000_000n });
+/** A market of a user on a PushFeed feed. */
+export const isUserMarket = (m: { maxMoveBps: bigint }): boolean => m.maxMoveBps === USER_MOVE_BPS;
+/** How far the mark may be from the source for an opening order, bps of the mark: the pool's spread, at most 0.3 %. */
+export const gapBps = (spreadBps: bigint): bigint => (spreadBps < GAP_MAX_BPS ? spreadBps : GAP_MAX_BPS);
+export type Refusal = "halted" | "no-price" | "old" | "far" | "cap";
+/** What to tell the user; all of them are error 1034 on chain. Closing what was opened with the pool works in every one of these states. */
+export const REFUSAL_TEXT: Record<Refusal, string> = {
+  far: "The price is catching up. New positions open again when it has arrived: seconds, after a big jump minutes. This does not stop you from closing.",
+  old: "No fresh price right now. You can close, not open.",
+  "no-price": "No price right now. You can close, not open.",
+  halted: "This market is paused for new positions. You can close.",
+  cap: "This market is full.",
+};
+/** The source as FeedCheck reads it. `price`: 0 = none (also: too uncertain); `capUsd`: user markets only. */
+export type SourceNow = { price: bigint; old: boolean; halted: boolean; capUsd?: bigint };
+/** Mirror of FeedCheck and of the gate in Trade; null = allowed, else the reason. `oi`: the larger side after the order, contract atoms. */
+export function openRefusal(s: SourceNow, mark: bigint, spreadBps: bigint, oi = 0n): Refusal | null {
+  if (s.halted) return "halted";
+  if (s.old) return "old";
+  if (s.price === 0n) return "no-price";
+  if ((mark >= s.price ? mark - s.price : s.price - mark) > (mark * gapBps(spreadBps)) / BPS) return "far";
+  return s.capUsd !== undefined && (oi * mark + 999_999n) / 1_000_000n > (s.capUsd / 1_000_000n) * 1_000_000n ? "cap" : null;
+}
 export type LimitPx = bigint | typeof NO_LIMIT;
 /**
  * The limit word of a Trade. The program reads 0 as no limit, so 0 is written only when the caller says `NO_LIMIT`, or for a

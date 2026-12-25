@@ -1,18 +1,22 @@
 /-
-  Companions.PushFeed
-    Prices pushed by our own pushers, k-of-N on chain. Each market has a PushFeed feed account whose first 32 bytes are Toly's
-    Custom `FEED` record (`OracleAdapter.FeedOff`: magic "FEED", price @8, conf @16, publishSlot @24), read unchanged by
-    `OracleAdapter.parseOracleFeed` (feed type 0) and, through it, by FeedRelay mode 1.
-    N registered pusher keys post `(price, conf, pubTime)` per market in one batched `Post`; on every post the program takes the
-    lower median of the fresh posts and writes the record only when at least `k` posts are fresh and at least `k` of them agree
-    within `bandBps` of that median. Trust-loosening changes wait `addDelaySlots` on chain; removing a key and pausing act at once.
-    Spec: docs/pushfeed-spec.md (design SPEC v2, lane pushfeed-design, plus the build notes). Model: Companions/PushFeedModel.lean.
+  Companions.PushFeed (v2, for the rewritten Core)
+    Prices pushed by our own pushers, k-of-N on chain. N registered pusher keys post `(price, conf, pubTime)` per feed in one batched
+    `Post`; on every post the program takes the lower median of the fresh posts and accepts it only when at least `k` posts are fresh and
+    at least `k` of them agree within `bandBps` of that median. A feed account stores two prices:
+    - raw (bytes 8..31): that median, no limit. FeedRelay checks its age and confidence, RiskController compares the mark with it.
+    - limited (`limPrice`): what a market follows. It moves towards raw in proportion to the slots since its last step, at most `LIM_BPS` in
+      one step, however long the gap was; steps add up (10.5 % in `LIM_SLOTS` slots). A pause clears raw and never touches limited.
+    `capUsd` is the open interest, in quote atoms, up to which the pool of a market on this feed opens; only the feed admin raises it. Trades
+    between two wallets in Core are bound by the market's `maxOi` alone, which is compared with it once, when the relay is set up.
+    Most loosening waits `addDelaySlots`; unpausing, new pausers and RevertTighten act at once, as do removing a key, a pause, a lower cap.
+    The first word is "PFR2", not Toly's "FEED": his adapter cannot read the unlimited price.
+    Spec: docs/pushfeed-spec.md. Model: Companions/PushFeedModel.lean. Proofs: Companions/PushFeedVerify.lean, Companions/PushFeedLimit.lean.
     Instructions (1-byte opcode): 0 InitRoot, 1 InitSet, 2 InitFeed, 3 Post, 4 Propose, 5 Apply, 6 Cancel, 7 RemoveKey,
-    8 Tighten, 9 RevertTighten, 10 SetPause, 11 SetPausers.
+    8 Tighten, 9 RevertTighten, 10 SetPause, 11 SetPausers, 12 LowerCap.
 -/
 import LeanSVM
 import Percolator.Layout
-import Percolator.OracleAdapter
+import Companions.OldOracle
 
 namespace Companions.PushFeed
 
@@ -28,14 +32,15 @@ def MAGIC_PFRT : UInt32 := 0x54524650 -- "PFRT"
 def TAG_PFRT   : UInt32 := 0x74726670 -- "pfrt" (root PDA seed)
 def MAGIC_PSET : UInt32 := 0x54455350 -- "PSET"
 def MAGIC_PFDA : UInt32 := 0x41444650 -- "PFDA"
-def MAGIC_CLOSED : UInt32 := 0x44534c43 -- "CLSD" (tombstone of a closed feed: Toly's parser refuses it, magic != "FEED")
-def PF_VERSION : UInt8 := 1
+def MAGIC_CLOSED : UInt32 := 0x44534c43 -- "CLSD" (tombstone of a closed feed)
+def MAGIC_PFR2 : UInt32 := 0x32524650 -- "PFR2" (first word of a feed)
+def PF_VERSION : UInt8 := 2
 
 def KEYS_MAX : UInt64 := 8
 /-- Pending-change blocks, cleared as a whole by Apply / Cancel / Tighten: set bytes 104..176 (kind, idx, propose, effective,
     payload), feed bytes 440..496 (kind, propose, effective, policy). -/
 def PENDING_SET_WORDS : UInt64 := 9
-def PENDING_FEED_WORDS : UInt64 := 7
+def PENDING_FEED_WORDS : UInt64 := 8
 
 -- Canon, the same for every cluster (devnet soaks the ELF that ships).
 def K_MIN            : UInt64 := 2
@@ -53,6 +58,14 @@ def DELAY_MIN        : UInt64 := 216_000   -- ≈ 24 h at 400 ms
 def DELAY_MAX        : UInt64 := 2_160_000
 def TTL_MULT         : UInt64 := 7         -- a pending change expires `7 · addDelaySlots` after it became effective
 
+/-- The limited price moves by at most `LIM_BPS` of itself in `LIM_SLOTS` slots (10 % in 36 to 60 s). -/
+def LIM_BPS          : UInt64 := 1_000
+def LIM_SLOTS        : UInt64 := 150
+def LIM_DIV          : UInt64 := 1_500     -- 10_000 * LIM_SLOTS / LIM_BPS
+/-- A feed gets no first limited price below this: its steps would round to nothing. -/
+def LIM_FIRST_MIN    : UInt64 := 10_000
+def CAP_MAX          : UInt64 := 100_000_000_000_000 -- capUsd: at most $100M in 1e-6 USD
+
 def EVT_ROOT    : UInt64 := 160
 def EVT_SET     : UInt64 := 161
 def EVT_FEED    : UInt64 := 162
@@ -67,6 +80,7 @@ def EVT_TIGHTEN : UInt64 := 170
 def EVT_REVERT  : UInt64 := 171
 def EVT_PAUSE   : UInt64 := 172
 def EVT_PAUSERS : UInt64 := 173
+def EVT_CAP     : UInt64 := 174
 
 namespace PFErr
   def badRoot        : UInt64 := 1300 -- not THE root (owner / size / magic)
@@ -167,10 +181,10 @@ namespace KeyOff
   def live       : UInt64 := 44  -- u8
 end KeyOff
 
-/- PushFeed feed: 512 B per market, owned by this program. Bytes 0..31 are Toly's Custom FEED record. -/
+/- PushFeed feed: 576 B per token, owned by this program. Bytes 8..31 (raw price, conf, publishSlot) sit where Toly's Custom FEED has them. -/
 namespace FeedOff
-  def size       : UInt64 := 512
-  -- 0..31: OracleAdapter.FeedOff (magic "FEED", price, conf, publishSlot)
+  def size       : UInt64 := 576
+  -- 0..31: OracleAdapter.FeedOff (magic "PFR2", raw price, conf, publishSlot)
   def magic2     : UInt64 := 32  -- u32 "PFDA"
   def version    : UInt64 := 36  -- u8
   def paused     : UInt64 := 37  -- u8
@@ -184,6 +198,10 @@ namespace FeedOff
   def pPropose   : UInt64 := 448 -- u64
   def pEffective : UInt64 := 456 -- u64
   def pPolicy    : UInt64 := 464 -- [32], to 496
+  def pCap       : UInt64 := 496 -- u64 (SetPolicy: the new capUsd)
+  def limPrice   : UInt64 := 512 -- u64 the limited price (0 = none yet)
+  def limSlot    : UInt64 := 520 -- u64 the slot from which the limit counts
+  def capUsd     : UInt64 := 528 -- u64 largest open interest of a market on this feed, 1e-6 USD
 end FeedOff
 
 namespace PostOff
@@ -211,18 +229,20 @@ def BATCH_MAX : UInt64 := 28
 
 theorem layout_sizes_valid :
     SetOff.keys + KEYS_MAX * KeyOff.size ≤ SetOff.size ∧ SetOff.pPayload + ParOff.size ≤ SetOff.keys ∧
-    FeedOff.posts + KEYS_MAX * PostOff.size ≤ FeedOff.pKind ∧ FeedOff.pPolicy + 32 ≤ FeedOff.size ∧
+    FeedOff.posts + KEYS_MAX * PostOff.size ≤ FeedOff.pKind ∧ FeedOff.pCap + 8 ≤ FeedOff.limPrice ∧
+    FeedOff.limPrice + 8 = FeedOff.limSlot ∧ FeedOff.limSlot + 8 = FeedOff.capUsd ∧ FeedOff.capUsd + 8 ≤ FeedOff.size ∧
     OracleAdapter.FeedOff.size ≤ FeedOff.magic2 ∧ RootOff.feedCount + 8 ≤ RootOff.size := by decide
 
-/-- PF12 `layout_custom_compatible`: the feed's first 32 bytes are exactly Toly's Custom FEED record. -/
-theorem layout_custom_compatible :
+/-- PF12 `layout_custom_words`: raw price, conf and publishSlot are where Toly's Custom FEED record has them; the magic is another one,
+    so his parser refuses a feed of this program. -/
+theorem layout_custom_words : MAGIC_PFR2 ≠ OracleAdapter.MAGIC_FEED ∧ MAGIC_CLOSED ≠ MAGIC_PFR2 ∧
     OracleAdapter.FeedOff.magic = 0 ∧ OracleAdapter.FeedOff.price = 8 ∧ OracleAdapter.FeedOff.conf = 16 ∧
     OracleAdapter.FeedOff.publishSlot = 24 ∧ OracleAdapter.FeedOff.size = 32 ∧ OracleAdapter.FEED_CUSTOM = 0 := by decide
 
-/-- The pending blocks cleared by Apply / Cancel / Tighten are exactly kind..payload (set) and kind..policy (feed), 8-aligned. -/
+/-- The pending blocks cleared by Apply / Cancel / Tighten are exactly kind..payload (set) and kind..cap (feed), 8-aligned. -/
 theorem layout_pending_blocks :
     SetOff.pKind % 8 = 0 ∧ SetOff.pKind + 8 * PENDING_SET_WORDS = SetOff.pPayload + ParOff.size ∧
-    FeedOff.pKind % 8 = 0 ∧ FeedOff.pKind + 8 * PENDING_FEED_WORDS = FeedOff.pPolicy + 32 := by decide
+    FeedOff.pKind % 8 = 0 ∧ FeedOff.pKind + 8 * PENDING_FEED_WORDS = FeedOff.pCap + 8 := by decide
 
 /-! ### Pure parts (UInt64), linked to the Nat model in Companions.PushFeedVerify -/
 
@@ -251,12 +271,25 @@ def paramsCanon (k aSl aSe fut band cap : UInt64) : Bool :=
 /-- PF15: a strict majority of the live keys is needed and a quorum is reachable: `2k > nLive` and `k ≤ nLive`. -/
 def keysOk (k nLive : UInt64) : Bool := k * 2 > nLive && k <= nLive
 
+/-- The next limited price: from `lim` towards the quorum price `raw`, at most `lim * min dt LIM_SLOTS / LIM_DIV`. Without a limited price
+    the quorum price is taken as it is, unless it is too small to be limited. -/
+def limitU (lim raw dt : UInt64) : UInt64 :=
+  if lim == 0 then (if raw >= LIM_FIRST_MIN then raw else 0)
+  else
+    let d := if dt < LIM_SLOTS then dt else LIM_SLOTS
+    let room := lim * d / LIM_DIV
+    if raw >= lim then (if raw - lim > room then lim + room else raw)
+    else (if lim - raw > room then lim - room else raw)
+
+/-- The slot from which the limit counts next: now, except when the step rounded to nothing (then the time is not lost). -/
+def limitSlotU (lim raw next limSlot nowSlot : UInt64) : UInt64 := if next == lim && raw != lim then limSlot else nowSlot
+
 /-! ### Runtime helpers -/
 
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
-def getClock : SolanaM (UInt64 × UInt64) := OracleAdapter.getClockSlotAndTs
+def getClock : SolanaM (UInt64 × UInt64) := OldOracle.getClockSlotAndTs
 
 @[inline] def keyIsZero (p : Ptr) : SolanaM Bool := do
   let a ← loadU64 p 0; let b ← loadU64 p 8; let c ← loadU64 p 16; let d ← loadU64 p 24
@@ -292,7 +325,7 @@ theorem loop_dec (i count : UInt64) (h : ¬ (i >= count)) : (count - (i + 1)).to
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) progId) PFErr.badFeed
   SolanaM.require ((← AccountView.dataLen feed) == FeedOff.size) PFErr.badFeed
   let fd := AccountView.dataPtr feed
-  SolanaM.require ((← loadU32 fd OracleAdapter.FeedOff.magic) == OracleAdapter.MAGIC_FEED) PFErr.badFeed
+  SolanaM.require ((← loadU32 fd OracleAdapter.FeedOff.magic) == MAGIC_PFR2) PFErr.badFeed
   SolanaM.require ((← loadU32 fd FeedOff.magic2) == MAGIC_PFDA) PFErr.badFeed
   requireKeyEq (fd + FeedOff.set) (AccountView.keyPtr set) PFErr.setMismatch
   return fd
@@ -445,7 +478,7 @@ def minLoop (arr : Ptr) (n i best : UInt64) : SolanaM UInt64 := do
 termination_by (n - i).toNat
 decreasing_by exact loop_dec i n h
 
-/-- Run the aggregation for the feed at `fd` under the set at `sd` and write the FEED record on quorum (SPEC §5).
+/-- Run the aggregation for the feed at `fd` under the set at `sd` and write the raw price on quorum (SPEC §5).
     Returns 1 if the record was written, 0 otherwise. -/
 @[noinline] def aggregateFeed (sd fd : Ptr) (nowSlot nowTs : UInt64) : SolanaM UInt64 := do
   let buf ← stackAlloc Scr.size
@@ -472,6 +505,15 @@ decreasing_by exact loop_dec i n h
   storeU64 fd FeedOff.lastAggSlot nowSlot
   storeU64 fd FeedOff.aggCount ((← loadU64 fd FeedOff.aggCount) + 1)
   return 1
+
+/-- After a quorum: move the limited price. The only place besides `InitFeed` and `CloseFeed` that writes it. -/
+@[noinline] def limitFeed (fd : Ptr) (nowSlot : UInt64) : SolanaM Unit := do
+  let raw ← loadU64 fd OracleAdapter.FeedOff.price
+  let lim ← loadU64 fd FeedOff.limPrice
+  let ls ← loadU64 fd FeedOff.limSlot
+  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)
+  storeU64 fd FeedOff.limPrice next
+  storeU64 fd FeedOff.limSlot (limitSlotU lim raw next ls nowSlot)
 
 /-! ### Post (SPEC §4) -/
 
@@ -516,7 +558,8 @@ def skipCode (price conf pubTime nowSlot nowTs cap fut ageS : UInt64) (sameGen :
   if (← loadU8 fd FeedOff.paused) != 0 then return 0
   let w ← aggregateFeed sd fd nowSlot nowTs
   if w == 1 then
-    log64 EVT_AGG (← loadU64 fd OracleAdapter.FeedOff.price) (← loadU64 fd OracleAdapter.FeedOff.conf)
+    limitFeed fd nowSlot
+    log64 EVT_AGG (← loadU64 fd OracleAdapter.FeedOff.price) (← loadU64 fd FeedOff.limPrice)
       (← loadU64 fd OracleAdapter.FeedOff.publishSlot) (← loadU64 fd FeedOff.aggCount)
   return w
 
@@ -866,12 +909,14 @@ def handleInitSet (input : Ptr) : SolanaM Unit := do
   storeU64 g RootOff.setCount ((← loadU64 g RootOff.setCount) + 1)
   log64 EVT_SET nKeys k 0 0
 
-/-- Op 2 (`InitFeed`): the admin initialises a fresh 512 B feed bound to `set`.
-    Accounts (4): `0. feed (W)`, `1. set`, `2. root (W)`, `3. admin (S)`. Data (40 B): `[2, unitExp, pad×6, policyHash[32]]`.
-    The FEED record starts as magic "FEED", price 0, conf 0, publishSlot 0 (Toly's parser refuses it until the first quorum). -/
+/-- Op 2 (`InitFeed`): the admin initialises a fresh 576 B feed bound to `set`.
+    Accounts (4): `0. feed (W)`, `1. set`, `2. root (W)`, `3. admin (S)`. Data (48 B): `[2, unitExp, pad×6, policyHash[32], capUsd u64]`.
+    The FEED record starts as magic "PFR2", price 0, conf 0, publishSlot 0 (Toly's parser refuses it until the first quorum). -/
 def handleInitFeed (input : Ptr) : SolanaM Unit := do
   let (n, feed, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 4 && ix.len >= 40) Err.invalidInstructionData
+  SolanaM.require (n >= 4 && ix.len >= 48) Err.invalidInstructionData
+  let cap ← loadU64 ix.ptr 40
+  SolanaM.require (cap <= CAP_MAX) PFErr.badParams
   let set   ← AccountView.nextCursor feed
   let root  ← AccountView.nextCursor set
   let admin ← AccountView.nextCursor root
@@ -890,8 +935,9 @@ def handleInitFeed (input : Ptr) : SolanaM Unit := do
   storeU8 fd FeedOff.unitExp (← loadU8 ix.ptr 1)
   pubkeyCopy (fd + FeedOff.set) (AccountView.keyPtr set)
   pubkeyCopy (fd + FeedOff.policyHash) (ix.ptr + 8)
+  storeU64 fd FeedOff.capUsd cap
   storeU32 fd FeedOff.magic2 MAGIC_PFDA
-  storeU32 fd OracleAdapter.FeedOff.magic OracleAdapter.MAGIC_FEED
+  storeU32 fd OracleAdapter.FeedOff.magic MAGIC_PFR2
   storeU64 g RootOff.feedCount ((← loadU64 g RootOff.feedCount) + 1)
   log64 EVT_FEED 0 0 0 0
 
@@ -910,7 +956,7 @@ end Kind
       `[4, 1 (AddKey), idx, pad×5, newKey]`: index `idx` not live, newKey non-zero and not a live key;
       `[4, 2 (SetParams), pad×6, params (48 B)]`: params in the canon.
     Feed changes — accounts (4): `0. feed (W)`, `1. set`, `2. root`, `3. admin (S)`:
-      `[4, 3 (SetPolicy), pad×6, policyHash[32]]`; `[4, 4 (CloseFeed)]`. -/
+      `[4, 3 (SetPolicy), pad×6, policyHash[32], capUsd u64]`; `[4, 4 (CloseFeed)]`. -/
 def handlePropose (input : Ptr) : SolanaM Unit := do
   let (n, tgt, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 3 && ix.len >= 2) Err.invalidInstructionData
@@ -958,10 +1004,13 @@ def handlePropose (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isWritable tgt) Err.invalidAccountData
     let fd ← checkFeed tgt set progId
     SolanaM.require ((← loadU8 fd FeedOff.pKind) == 0) PFErr.pendingBusy
-    zeroWords fd FeedOff.pPolicy 4
+    zeroWords fd FeedOff.pPolicy 5
     if kind == Kind.setPolicy then
-      SolanaM.require (ix.len >= 40) Err.invalidInstructionData
+      SolanaM.require (ix.len >= 48) Err.invalidInstructionData
+      let cap ← loadU64 ix.ptr 40
+      SolanaM.require (cap <= CAP_MAX) PFErr.badParams
       pubkeyCopy (fd + FeedOff.pPolicy) (ix.ptr + 8)
+      storeU64 fd FeedOff.pCap cap
     let d ← loadU64 g RootOff.addDelaySlots
     storeU64 fd FeedOff.pPropose nowSlot
     storeU64 fd FeedOff.pEffective (nowSlot + d)
@@ -980,7 +1029,7 @@ def handlePropose (input : Ptr) : SolanaM Unit := do
       with `gen + 1`. SetParams: params replace the current ones and `prev` (so RevertTighten cannot go back past them);
       `keysOk k nLive` and `k ≤ nLive − 1` (the InitSet / Tighten liveness margin). The whole pending block is zeroed.
     Feed: accounts (4) `0. feed (W)`, `1. set`, `2. root`, `3. recipient (W)`; data `[5, 1]`.
-      SetPolicy: the policy hash changes. CloseFeed: the record is tombstoned (magic "CLSD", so Toly's parser refuses it) and its
+      SetPolicy: the policy hash and `capUsd` change. CloseFeed: the record is tombstoned (magic "CLSD") and its
       lamports go to `recipient`, which must be the root's admin. -/
 def handleApply (input : Ptr) : SolanaM Unit := do
   let (n, tgt, ix, progId) ← parseIxOnly input
@@ -1035,6 +1084,7 @@ def handleApply (input : Ptr) : SolanaM Unit := do
     requireApplicable g (← loadU64 fd FeedOff.pEffective) nowSlot
     if kind == Kind.setPolicy then
       pubkeyCopy (fd + FeedOff.policyHash) (fd + FeedOff.pPolicy)
+      storeU64 fd FeedOff.capUsd (← loadU64 fd FeedOff.pCap)
       zeroWords fd FeedOff.pKind PENDING_FEED_WORDS
       log64 EVT_APPLY kind.toUInt64 nowSlot 1 0
     else
@@ -1307,6 +1357,28 @@ def handleSetPausers (input : Ptr) : SolanaM Unit := do
   storeU8 g RootOff.armed1 1
   log64 EVT_PAUSERS 0 0 0 0
 
+/-- Op 12 (`LowerCap`): the admin or the guardian lowers the feed's `capUsd` at once (0 = no new positions in the pool). Raising it is a
+    SetPolicy. A SetPolicy that waits is cancelled with it: it carries the cap of the day it was proposed, and anybody could apply it.
+    Accounts (4): `0. feed (W)`, `1. set`, `2. root`, `3. signer (S)`. Data (16 B): `[12, pad×7, capUsd u64]`. -/
+def handleLowerCap (input : Ptr) : SolanaM Unit := do
+  let (n, feed, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 4 && ix.len >= 16) Err.invalidInstructionData
+  let set    ← AccountView.nextCursor feed
+  let root   ← AccountView.nextCursor set
+  let signer ← AccountView.nextCursor root
+  requireNonDup feed; requireNonDup set; requireNonDup root; requireNonDup signer
+  let g ← checkRoot root progId
+  requireAdminOrGuardian g signer
+  let _ ← checkSet set progId
+  SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
+  let fd ← checkFeed feed set progId
+  let cap ← loadU64 ix.ptr 8
+  let old ← loadU64 fd FeedOff.capUsd
+  SolanaM.require (cap <= old) PFErr.notTighter
+  storeU64 fd FeedOff.capUsd cap
+  if (← loadU8 fd FeedOff.pKind) == Kind.setPolicy then zeroWords fd FeedOff.pKind PENDING_FEED_WORDS
+  log64 EVT_CAP cap old 0 0
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
@@ -1323,6 +1395,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 9 then handleRevertTighten input
   else if op == 10 then handleSetPause input
   else if op == 11 then handleSetPausers input
+  else if op == 12 then handleLowerCap input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

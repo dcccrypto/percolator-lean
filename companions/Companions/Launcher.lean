@@ -166,6 +166,7 @@ namespace PoolOff
   abbrev poolKind : UInt64 := InsuranceModule.Rec.Pool.poolKindOff
   abbrev market   : UInt64 := InsuranceModule.Rec.Pool.marketOff
   abbrev marketId : UInt64 := InsuranceModule.Rec.Pool.marketIdOff
+  abbrev totalShares : UInt64 := InsuranceModule.Rec.Pool.totalSharesOff
 end PoolOff
 
 def MAGIC_POOL   : UInt32 := InsuranceModule.Rec.Pool.marker
@@ -440,6 +441,14 @@ theorem plan_conserves (a pb bb : UInt64) (bufOk : Bool) (h : pb.toNat + bb.toNa
 /-- THEOREM 10 (`plan_creator_independent`): the creator's part is what the terms say, whether or not the buffer can take its part. -/
 theorem plan_creator_independent (a pb bb : UInt64) (h : pb.toNat + bb.toNat ≤ 10000) :
     (planCreator a pb bb).toNat = creatorShare3Nat a.toNat pb.toNat bb.toNat := (planCreator_toNat a pb bb h).1
+
+/-- The shortest waits of the buffer pool of a launched market, in slots: from the last deposit to the exit, and from the request to the
+    exit. Without them somebody can be in the pool for one transaction: take a part of the fees, or step out of a loss and come back. -/
+def MIN_BUF_COOLDOWN : UInt64 := 150
+def MIN_BUF_DELAY    : UInt64 := 1500
+@[noinline] def bufWaits (cooldown delay : UInt64) : SolanaM Unit := do
+  SolanaM.require (cooldown >= MIN_BUF_COOLDOWN) LErr.badParams
+  SolanaM.require (delay >= MIN_BUF_DELAY) LErr.badParams
 
 /-! ## Runtime helpers -/
 /-! ## Mark state -/
@@ -1678,6 +1687,7 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   SolanaM.require (minTradeFeeBps >= 1 && minTradeFeeBps <= 1000) LErr.badParams
   SolanaM.require (bufCooldown <= InsuranceModule.MAX_COOLDOWN_SLOTS &&
                    bufDelay <= InsuranceModule.MAX_WITHDRAW_DELAY_SLOTS) LErr.badParams
+  bufWaits bufCooldown bufDelay
   let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_LCFG
@@ -1745,6 +1755,8 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   let tradeFeeBps ← loadU64 ix.ptr LaunchIx.tradeFeeBps
   SolanaM.require (tradeFeeBps >= (← loadU64 cData CfgOff.minTradeFeeBps)) LErr.feeTooLow
   SolanaM.require (← keyIsZero (ix.ptr + LaunchIx.insuranceAuth)) LErr.badInsuranceAuth
+  -- a config from before the rule in InitLauncher may still have none
+  bufWaits (← loadU64 cData CfgOff.bufCooldown) (← loadU64 cData CfgOff.bufDelay)
   verifyBufPoolPda (AccountView.keyPtr mkt) (← loadU64 cData CfgOff.bufCooldown)
     (← loadU64 cData CfgOff.bufDelay) (← loadU8 ix.ptr LaunchIx.bufBump)
     (cData + CfgOff.insModuleProg) (ix.ptr + LaunchIx.bufferAuth)
@@ -1802,10 +1814,24 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.marketCount cnt
   log64 EVT_LAUNCH marketId protocolBps tradeFeeBps cnt
 
-/-- Op 2 (`Distribute`). -/
+/-- The smallest pool that the fees go to, in shares: $1 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and which
+    stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a thousandth. -/
+def MIN_POOL_SHARES : UInt64 := 1000 * InsuranceModule.DEAD_INS_SHARES
+
+/-- The shares of the market's buffer pool, 0 if there are too few to pay it or it was not made yet. -/
+@[noinline] def bufHeld (pool : AccountView) (cData mData : Ptr) : SolanaM UInt64 := do
+  requireKeyEq (AccountView.keyPtr pool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
+  if (← pubkeyEq (AccountView.ownerPtr pool) (cData + CfgOff.insModuleProg)) then
+    SolanaM.require ((← AccountView.dataLen pool) == PoolOff.size) LErr.badBufferAuth
+    let total ← loadU64 (AccountView.dataPtr pool) PoolOff.totalShares
+    if total >= MIN_POOL_SHARES then return total else return 0
+  else return 0
+
+/-- Op 2 (`Distribute`). The buffer's part goes to the buffer while the market is open and its pool has `MIN_POOL_SHARES`, else to the
+    protocol. -/
 def handleDistribute (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 12) Err.notEnoughAccountKeys
+  SolanaM.require (n >= 13) Err.notEnoughAccountKeys
   let mrec        ← AccountView.nextCursor cfg
   let percProg    ← AccountView.nextCursor mrec
   let dex         ← AccountView.nextCursor percProg
@@ -1817,9 +1843,11 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let creatorTok  ← AccountView.nextCursor protocolTok
   let tokProg     ← AccountView.nextCursor creatorTok
   let bufTok      ← AccountView.nextCursor tokProg
+  let bufPool     ← AccountView.nextCursor bufTok
   requireNonDup cfg; requireNonDup mrec; requireNonDup percProg; requireNonDup dex
   requireNonDup mkt; requireNonDup splitPda; requireNonDup mint; requireNonDup dexVault
   requireNonDup protocolTok; requireNonDup creatorTok; requireNonDup tokProg; requireNonDup bufTok
+  requireNonDup bufPool
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   checkCfg cfg progId
   checkRec mrec cfg progId
@@ -1844,7 +1872,8 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let bb ← loadU64 rData RecOff.bufferBps
   SolanaM.require (pb <= BPS_DEN && bb <= BPS_DEN && pb + bb <= BPS_DEN) LErr.badParams
   let st ← loadU8 mData MktOff.status
-  let bufOk := st == STATUS_ACTIVE || st == STATUS_WINDDOWN
+  let held ← bufHeld bufPool cData mData
+  let bufOk := held != 0 && (st == STATUS_ACTIVE || st == STATUS_WINDDOWN)
   let pAmt := planProtocol a pb bb bufOk
   let bAmt := planBuffer a bb bufOk
   let cAmt := planCreator a pb bb

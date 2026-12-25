@@ -49,10 +49,15 @@
   8 PrepareCfg `[rcfg(W), mkt, creator, systemProgram]` (anybody): one step towards an empty `rcfg` of this program at its PDA: Allocate,
               then Assign, then nothing. Before it somebody sends the rent (a plain transfer). So nobody can block the address by
               sending lamports to it or by calling this first.
-  9 .. 14     removed (12 to 14 were InitReceiver, Split and Drain)
+  9 FeedCheck `[rcfg(W), mkt, relayCfg, feed]` (anybody): right before a Trade that is not a covered exit, in the same transaction. It
+              checks the mark against the market's public source (Pyth or PushFeed) and leaves a ticket for this slot in the cfg; the next
+              Trade or Crank uses the ticket up.
+  10 .. 14    removed (12 to 14 were InitReceiver, Split and Drain)
 -/
 import LeanSVM
 import Percolator.Layout
+import Companions.FeedRelay
+import Companions.PushFeed
 import Companions.CoreCompat
 import Companions.OldKernels
 import Companions.PdaAccounts
@@ -76,6 +81,7 @@ def EVT_DIALS  : UInt64 := 155
 def EVT_LPWD   : UInt64 := 156
 def EVT_SYNC   : UInt64 := 157
 def EVT_ROUTE  : UInt64 := 161 -- Trade, before the gates: [1 = quoted as a covered exit, qty sent, what the reduced position was worth, units it gives up]
+def EVT_FEED   : UInt64 := 162 -- FeedCheck: [source price, mark, cap, spread]
 def EVT_LPWD_CLOSED : UInt64 := 169 -- LpWithdraw after the market was closed [amount, 0, 0, 0]
 /-- The largest stress σ (bps of the mark) a cfg may set. -/
 def PAD_MAX    : UInt64 := 5000
@@ -103,9 +109,12 @@ namespace RErr
   def birthMismatch  : UInt64 := 1030
   def lpCapacity     : UInt64 := 1031 -- a non-exit RC fill would grow W past N = λ·C/P, or grow it off an ACTIVE market
   def recMismatch    : UInt64 := 1032 -- takerRec is not this (rcfg, takerPfl)'s record / not a record
-  -- 1033, 1034, 1037 and 1038 are retired (receivers, smallest leg, Split)
+  -- 1037 and 1038 are retired (Split); 1033 and 1034 had another meaning before v9
   def lpLock         : UInt64 := 1035 -- a fill (or a higher stress band) that the LP cannot margin on its worst side
   def recordsOpen    : UInt64 := 1036 -- LpWithdraw or a lower stress band while holders have records on an ACTIVE market
+  def feedProof      : UInt64 := 1033 -- FeedCheck: not this market's relay account and feed
+  def feedGate       : UInt64 := 1034 -- the price is catching up: relay halted, source old or unsure, or further from the mark than the pool's spread (at most
+                                      --  0.3 %); or a fill that needs a ticket has none, or (user market) leaves more open interest than the feed's cap
   def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
 
@@ -152,7 +161,7 @@ namespace CfgOff
   def nFloorAtoms   : UInt64 := 432  -- LevGuard N_floor ($200 in collateral atoms)
   def rcLong        : UInt64 := 440  -- v3: Σ long records, raw-basis units (RC-routed long raw still held)
   def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
-  def lastTarget    : UInt64 := 456
+  def lastTarget    : UInt64 := 456  -- the last target of the ceiling, for display; between FeedCheck and the next Trade or Crank: the ticket
   def padBps        : UInt64 := 464  -- the stress band of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
 end CfgOff
 
@@ -1159,11 +1168,18 @@ def tieOk (lam im fee : UInt64) : Bool :=
 
 def dialsOk (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UInt64) : Bool :=
   tieOk lam im fee &&
-  (lam >= 1 && kink < BPS_DEN && util <= 2000 &&
+  (lam >= 1 && kink < BPS_DEN && util <= 2000 && spread <= BPS_DEN && -- so that the next sum cannot wrap: a spread of -1 % sells below the mark
   im > mm && spread + util < im - mm && 2 * fee <= spread &&
   launch >= 100 && launch <= lTier &&
   t0 >= 1 && t0 < t1 && t1 < t2 &&
   launch <= l1 && l1 <= l2 && l2 <= l3 && l3 <= lTier)
+
+/-- `maxMoveBps` of a market of a user (what it stands for: "The open gate" below). -/
+def USER_MOVE_BPS : UInt64 := 90
+/-- The smallest spread of a pool in such a market. Its price comes later and jumps more than that of a coin on a big exchange. -/
+def USER_MIN_SPREAD_BPS : UInt64 := 100
+@[noinline] def userSpread (mv spread : UInt64) : SolanaM Unit := do
+  if mv == USER_MOVE_BPS then SolanaM.require (spread >= USER_MIN_SPREAD_BPS) RErr.badParams
 
 /-- `tieOk` is exactly `λ·(im + fee) ≤ 1e8` on the naturals (no wrap). -/
 theorem tieOk_nat (lam im fee : UInt64) (h : tieOk lam im fee = true) :
@@ -1340,6 +1356,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let am ← loadU8 ix.ptr 3
   SolanaM.require (dialsOk lam kink util spread im mm (← loadU64 mData MktOff.tradeFeeBps) launch lTier t0 t1 t2 l1 l2 l3)
     RErr.badParams
+  userSpread (← loadU64 mData MktOff.maxMoveBps) spread
   SolanaM.require (ep >= 1 && ep <= 216000 && vm <= 1 && am <= 3) RErr.badParams
   let pad0 ← loadU64 ix.ptr 224
   let pad := if pad0 == 0 then PAD_DEFAULT else pad0
@@ -1708,6 +1725,60 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
 /-- Trade flags: bit 0 reduce-only; every other bit is refused. -/
 def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) == 0
 
+/-! ### The open gate (docs/risk-spec-2.11.md, "The open gate")
+    The mark follows its public source by limited steps, so after a jump it is behind for a while. Whoever then opens at the mark takes the
+    difference from the LP. So every fill that is not a covered exit needs a ticket of this slot from FeedCheck (Op 9): the source is young
+    and the mark is no further from it than the pool's own spread. Then the LP never sells below the public price and never buys above it
+    (`OpenGateVerify`). A covered exit needs none of it.
+    A market with `maxMoveBps = 90` is a market of a user on a PushFeed feed (Core never changes the number; FeedRelay gives such a source
+    to exactly these markets). There the source is the pushers' price before its limit, and after the fill the open interest is worth no
+    more than the feed's `capUsd`. -/
+/-- The oldest price that lets somebody open: PushFeed counts slots, Pyth seconds. -/
+def FEED_AGE      : UInt64 := 100
+def PYTH_AGE_SECS : UInt64 := 40
+def TICKET_SLOT_MAX : UInt64 := 0xFFFFFFFFF  -- 2^36 - 1
+/-- The mark may be as far from the source as the pool's spread, and never further than this. A wider spread protects against who sees the
+    price before the source does; the gate does not give that away. -/
+def GAP_MAX_BPS   : UInt64 := 30
+def TICKET_USD    : UInt64 := 0x7FFFFFF      -- 2^27 - 1, above `PushFeed.CAP_MAX` in dollars
+
+/-- How far the mark may be from the source: bps of the mark. -/
+def gapBps (spread : UInt64) : UInt64 := if spread < GAP_MAX_BPS then spread else GAP_MAX_BPS
+
+/-- There is a price, the mark is within `gapBps` of it on both sides, and the ticket can hold the numbers.
+    (One comparison at a time: the certifier does not follow a longer condition here.) -/
+@[noinline] def feedNumbers (raw mark spread now cap : UInt64) : SolanaM Unit := do
+  SolanaM.require (raw != 0) RErr.feedGate
+  SolanaM.require (raw <= MAX_PRICE) RErr.feedGate
+  SolanaM.require (mark <= MAX_PRICE) RErr.feedGate
+  SolanaM.require (spread <= BPS_DEN) RErr.feedGate -- a pool from before `dialsOk` bounded it
+  let d := mark * gapBps spread / BPS_DEN
+  SolanaM.require (raw <= mark + d) RErr.feedGate
+  SolanaM.require (mark <= raw + d) RErr.feedGate
+  SolanaM.require (now <= TICKET_SLOT_MAX) RErr.feedGate
+  SolanaM.require (cap <= PushFeed.CAP_MAX) RErr.feedGate
+
+/-- What a ticket of slot `now` starts with: the slot, and whether the mark already had its one step of this slot (`last` =
+    `lastOracleSlot`; Core takes one price a slot). So a price update between the check and the order makes the ticket worthless. -/
+def ticketHead (now last : UInt64) : UInt64 := (now <<< 1) ||| (if last == now then 1 else 0)
+/-- The ticket: its head, and the cap in whole dollars, rounded down (0 in a market on a Pyth feed). -/
+def ticket (now last cap : UInt64) : UInt64 := (ticketHead now last <<< 27) ||| (cap / 1_000_000)
+/-- The cap that a ticket holds, in atoms. -/
+def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
+/-- After the fill, never for a covered exit: the ticket of this slot and this mark; in a user market also the open interest inside its cap. -/
+@[noinline] def feedGate (cData mData : Ptr) (now exitQ : UInt64) : SolanaM Unit := do
+  if exitQ != 1 then
+    let t ← loadU64 cData CfgOff.lastTarget
+    let last ← loadU64 mData MktOff.lastOracleSlot
+    SolanaM.require (t >>> 27 == ticketHead now last) RErr.feedGate
+    let mv ← loadU64 mData MktOff.maxMoveBps
+    if mv == USER_MOVE_BPS then
+      let mark ← loadU64 mData MktOff.markPrice
+      let usdL ← OldKernels.mulDiv64CeilSat (← loadU64 mData MktOff.oiLong) mark POS_SCALE
+      let usdS ← OldKernels.mulDiv64CeilSat (← loadU64 mData MktOff.oiShort) mark POS_SCALE
+      SolanaM.require (usdL <= ticketCap t) RErr.feedGate
+      SolanaM.require (usdS <= ticketCap t) RErr.feedGate
+
 /-- What a position of `units` on side `long` is worth in contracts, rounded down: all that Core lets its holder trade away. -/
 @[noinline] def sideWorth (mData : Ptr) (long : Bool) (units : UInt64) : SolanaM UInt64 := do
   let oi  ← loadU64 mData (if long then MktOff.oiLong else MktOff.oiShort)
@@ -1896,6 +1967,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
     (← loadU8 cData CfgOff.bump)
   log64 EVT_ROUTE exitQ qty (← loadU64 sim Sim.capT) (← loadU64 sim Sim.burn)
   postFillGate cData mData lpData tData sim
+  feedGate cData mData now exitQ
   -- move the leverage ceiling towards its target (best effort)
   let c' ← freshEquity mData lpData (← loadU64 sim Sim.mid)
   let tgt ← liveTarget cData mData c' now
@@ -1906,6 +1978,65 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
   storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
   log64 EVT_FILL qty px ufFill (if takerBuys == 1 then 1 else 0)
+
+/-- FeedCheck, a feed of our PushFeed program, still under the pushers that the relay `rl` was set up with (a closed feed's address can be used
+    again under others): the price they agree on, before its limit, at most `FEED_AGE` slots old; and the cap. -/
+@[noinline] def pushSource (rl : Ptr) (feed : AccountView) (now : UInt64) : SolanaM (UInt64 × UInt64) := do
+  SolanaM.require ((← AccountView.dataLen feed) == PushFeed.FeedOff.size) RErr.feedProof
+  let fd := AccountView.dataPtr feed
+  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof
+  let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
+  SolanaM.require (pub <= now) RErr.feedGate
+  SolanaM.require (now - pub <= FEED_AGE) RErr.feedGate
+  let raw ← loadU64 fd OracleAdapter.FeedOff.price
+  let cap ← loadU64 fd PushFeed.FeedOff.capUsd
+  return (raw, cap)
+
+/-- FeedCheck, a Pyth price: at most `PYTH_AGE_SECS` old (the relay's own limit may be longer) and as sure as the relay wants it. -/
+@[noinline] def pythYoung (rl feed : Ptr) (raw conf ts : UInt64) : SolanaM Unit := do
+  let pub ← loadU64 feed OracleAdapter.PythOff.publishTime
+  SolanaM.require (ts <= pub + PYTH_AGE_SECS) RErr.feedGate
+  let most ← mulDiv64 raw (← loadU64 rl FeedRelay.CfgOff.maxConfBps) BPS_DEN
+  SolanaM.require (conf <= most) RErr.feedGate
+
+/-- Op 9 `FeedCheck` `[rcfg(W), mkt, relayCfg, feed]` (anybody): checks the mark against the market's source and leaves the ticket for this slot.
+    The market names the relay's address, which is made from the relay account's key and its owner program, and the relay account names the
+    feed: so nobody can bring another feed. A market whose price does not come from a relay of this form gets no ticket. -/
+def handleFeedCheck (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 4) Err.invalidInstructionData
+  let mkt   ← AccountView.nextCursor rcfg
+  let relay ← AccountView.nextCursor mkt
+  let feed  ← AccountView.nextCursor relay
+  requireNonDup rcfg; requireNonDup mkt; requireNonDup relay; requireNonDup feed
+  checkCfg rcfg progId
+  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
+  let cData := AccountView.dataPtr rcfg
+  checkBoundMkt mkt cData
+  let mData := AccountView.dataPtr mkt
+  SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) RErr.feedProof
+  let rl := AccountView.dataPtr relay
+  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rl FeedRelay.CfgOff.pdaBump) (AccountView.ownerPtr relay)
+    (mData + MktOff.oracleAuth) RErr.feedProof
+  requireKeyEq (rl + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) RErr.feedProof
+  requireKeyEq (AccountView.keyPtr feed) (rl + FeedRelay.CfgOff.sourceAccount) RErr.feedProof
+  requireKeyEq (AccountView.ownerPtr feed) (rl + FeedRelay.CfgOff.sourceOwner) RErr.feedProof
+  SolanaM.require ((← loadU8 rl FeedRelay.CfgOff.halt) == 0) RErr.feedGate
+  let srcType ← loadU8 rl FeedRelay.CfgOff.sourceType
+  let mv ← loadU64 mData MktOff.maxMoveBps
+  let (now, ts) ← FeedRelay.getClock
+  let (raw, cap) ← if mv == USER_MOVE_BPS then do
+      SolanaM.require (srcType == FeedRelay.SRC_PUSH) RErr.feedProof
+      pushSource rl feed now
+    else do
+      SolanaM.require (srcType == OracleAdapter.FEED_PYTH_V2) RErr.feedProof
+      let (p, c) ← FeedRelay.readSource rl feed true now ts
+      pythYoung rl (AccountView.dataPtr feed) p c ts
+      pure (p, 0)
+  let mark ← loadU64 mData MktOff.markPrice
+  feedNumbers raw mark (← loadU64 cData CfgOff.spreadBps) now cap
+  storeU64 cData CfgOff.lastTarget (ticket now (← loadU64 mData MktOff.lastOracleSlot) cap)
+  log64 EVT_FEED raw mark cap (← loadU64 cData CfgOff.spreadBps)
 
 /-- Op 2 `Crank` `[rcfg(W), mkt, lp]` (permissionless): stress snapshot + ratchet toward the live target. -/
 def handleCrank (input : Ptr) : SolanaM Unit := do
@@ -1978,6 +2109,7 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   SolanaM.require (dialsOk lam kink util (← loadU64 cData CfgOff.spreadBps) (← loadU64 mData MktOff.imBps)
     (← loadU64 mData MktOff.mmBps) (← loadU64 mData MktOff.tradeFeeBps) (← loadU64 cData CfgOff.lLaunch) (← loadU64 cData CfgOff.lTier)
     t0 t1 t2 l1 l2 l3) RErr.badParams
+  userSpread (← loadU64 mData MktOff.maxMoveBps) (← loadU64 cData CfgOff.spreadBps)
   storeU64 cData CfgOff.lambdaBps lam
   storeU64 cData CfgOff.kinkBps kink
   storeU64 cData CfgOff.utilMaxBps util
@@ -2185,6 +2317,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 6 then handleSyncRec input
   else if op == 7 then handleInitRec input
   else if op == 8 then handlePrepareCfg input
+  else if op == 9 then handleFeedCheck input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

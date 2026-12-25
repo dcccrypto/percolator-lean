@@ -1,5 +1,22 @@
 # PushFeed: what it promises and why we believe it
 
+## Version 2 (read this first)
+Version 2 is for the stack on the rewritten Core. A feed has 576 bytes. The first 512 are laid out as in v1, except the version byte (2), the cap that waits (bytes 496 to 503)
+  and the first four: "PFR2" instead of "FEED", so that Toly's OracleAdapter cannot read it. Its readers are FeedRelay (source type 4) and RiskController (`FeedCheck`).
+- **Two prices.** `price` is what the pushers agree on, as in v1, with no limit. `limPrice` is what markets follow: after each agreement it moves towards
+  `price` in proportion to the slots since the last move, 10 % for 150 slots, and never by more than 10 % at once, however long the gap was.
+  Steps add up: 10.5 % in 150 slots with a post in each. A pause sets `price` to 0 and leaves `limPrice` alone. The first agreement of a feed
+  on at least 10,000 units sets it.
+- **`capUsd`.** The open interest up to which the pool of a market on this feed opens, in 1e-6 USD, at most $100M. The admin sets it with InitFeed; a raise is
+  a SetPolicy (it waits 216,000 slots, 14 to 24 h); op 12 `LowerCap` (admin or guardian) lowers it at once and cancels a SetPolicy that waits, so that an older raise
+  cannot be applied after a cut (`e2e/litesvm/pushgov.ts`, rows `L3`).
+- **Evidence.** PROVEN: `limit_between`, `limit_step`, `limit_step_tenth`, `limit_progress` (`Companions/PushFeedLimit.lean`), `limitFeed_ok`, `limitFeed_frame` (`PushFeedVerify.lean`), and the claims below, whose proofs were
+  built again on this version, except claim 14: a feed of version 2 is not Toly's record (`layout_custom_words`). TESTED: `e2e/rw/usermarket.ts` on the certified program (one and two bad pushers, a pump, a rug, an outage, the cap), with
+  mutants `um_limit`, `um_limit_per_post`, `um_agree`, `um_cap_raise`, `um_cap_delay`. The Rust rows named below (`tools/scenario-harness`) ran on v1 only.
+- Certified ELF: `ci/rw-elfs.sha256`. The hashes, sizes and test reports named below are those of v1.
+
+## Version 1.1
+
 PushFeed is our devnet oracle program. A fixed set of pusher keys post signed prices. The program writes Toly's Custom FEED record
 (`"FEED"`, price, conf, publishSlot: bytes 0..31 of each 512 B feed account) from the lower median of the fresh posts. Toly's
 OracleAdapter (type 0) and, after the identity change, our FeedRelay (mode 1) and Launcher (relay class) read that record.

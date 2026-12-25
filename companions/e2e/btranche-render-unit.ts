@@ -37,7 +37,7 @@ const TEXT_FUNCS = ["fmtUnits", "trancheDisclosure", "mintLines", "depositSenior
 const COVERED_FUNCS = ["trancheDisclosure", "mintLines"];
 const src = fs.readFileSync(CLIENT, "utf8");
 const sf = ts.createSourceFile("btranche.ts", src, ts.ScriptTarget.ES2022, true);
-const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares|junior-cushion|pool-rounding";
+const REFUSALS = "zero-shares|wiped-out|deficit-open|price-guard|below-dead-shares|junior-cushion|market-not-active|below-min-deposit|pool-rounding";
 const VAL = "-?[0-9]+(?:\\.[0-9]+)?(?: atoms)?";
 const esc = (s: string) => coll(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isLit = (n: ts.Node): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n);
@@ -147,11 +147,14 @@ const mlCases: [string, MintBooks, bigint][] = [
   ["zero-shares", books(1_000_000_000n, 1_000_000_000n, 39_999_000n, 1_001n), 1n],
   ["price-guard", books(1_000_000_000_000n, 1_000_000_000_000n, 400_000_000_000n, 1_001n), 1_990_000_000n],
   ["pool-rounding", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), pool: DEAR }, 1_009_999n],
+  ["market-not-active", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), open: false }, 1_000_000n],
+  ["below-min-deposit", { ...books(100_000_000n, 100_000_000n, 39_999_000n, 100_000_000n), minDeposit: 1_000n }, 999n],
 ];
 const mlLines: Record<string, string[]> = {};
 for (const [n, b, c] of mlCases) mlLines[n] = mintLines(mintQuote(b, c), c);
-check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard", "pool-rounding"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
-  "mintLines scenarios reach the six refusals, the reseed line and the plain line");
+for (const [n, b, c] of mlCases.filter(([n]) => n === "pool-rounding" || n === "deficit-open")) mlLines[`own-${n}`] = mintLines(mintQuote(b, c), c, 1n);
+check("r1.mintLines-refusals-reached", ["below-dead-shares", "wiped-out", "deficit-open", "zero-shares", "price-guard", "pool-rounding", "market-not-active", "below-min-deposit"].every((r) => mlLines[r][0].includes(`(${r})`)) && mlLines.reseed[1].includes("1000 dead shares") && mlLines.ok.length === 2,
+  "mintLines scenarios reach the eight refusals, the reseed line and the plain line");
 
 // error texts of the staker path (thrown, shown by the app)
 const errs: string[] = [];
@@ -192,12 +195,12 @@ const ALL_V7 = new Set(["on a dex created with allowFreeze 1", "the quote-token 
   "These are the values the tranche has stored", "the smaller of two amounts, each rounded down to the atom", "divided by the senior shares, after the settle of that request", "read them there, do not work them out from past losses and gains", "Exit refusals that move no value",
   "less than one InsuranceModule share's value plus 1 atom", "Core closes a market only when its buffer is 0", "for a buffer of 1 atom", "If you miss that window the ticket expires (1080) and you keep the shares", "An amount of 0 is not one of those refusals",
   "burns the shares in the ticket and pays 0", "refuses to build a completion that would pay 0", "The check does not see a loss or another change that lands after that read, and another client may not make it", "with 1081 when it is above 0 and below the recorded senior claim",
-  "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
+  "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms", "Do not count on fee income: a stranger can, in one transaction,",
   "is also refused (1069) when the junior that stays would be less than", "Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final", "the deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"]);
 // entries that hold for every version of the cfg, so for the v4 - v6 scenarios as well
 const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced releases:", "Residual (inherited from the InsuranceModule delayed exits)", "Core charges to the buffer is taken from the junior first",
   "not a promise that no staker loses anything", "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)",
-  "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
+  "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms", "Do not count on fee income: a stranger can, in one transaction,",
   "These are the values the tranche has stored", "the smaller of two amounts, each rounded down to the atom", "divided by the senior shares, after the settle of that request", "read them there, do not work them out from past losses and gains", "Exit refusals that move no value",
   "less than one InsuranceModule share's value plus 1 atom", "Core closes a market only when its buffer is 0", "An amount of 0 is not one of those refusals", "burns the shares in the ticket and pays 0", "refuses to build a completion that would pay 0", "The check does not see a loss or another change that lands after that read, and another client may not make it"]);
 const SPECIAL: Record<string, { in: string[]; notIn: string[] }> = {
