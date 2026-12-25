@@ -36,13 +36,18 @@ def Locked (s : SvmState) (c : Ptr) : Prop := NoKey s (c + CfgOff.riskAuth) ∧ 
 private theorem bpure {α : Type} {x y : α} {s t : SvmState} (h : (pure x : SolanaM α) s = .ok y t) : y = x ∧ t = s := by
   simp only [Pure.pure, SolanaM.pure] at h; injection h with a b; exact ⟨a.symm, b.symm⟩
 
-private theorem or4 (a b c d : UInt64) : ((a ||| b ||| c ||| d) == 0) = true ↔ a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0 := by
-  rw [beq_iff_eq]; constructor
+private theorem or4 (a b c d : UInt64) : (a ||| b ||| c ||| d) = 0 ↔ a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0 := by
+  constructor
   · intro h; bv_decide
   · rintro ⟨rfl, rfl, rfl, rfl⟩; rfl
 
-theorem isZero_ok {p : Ptr} {b : Bool} {s t : SvmState} (h : OldKernels.pubkeyIsZero p s = .ok b t) : t = s ∧ (b = true ↔ NoKey s p) := by
-  unfold OldKernels.pubkeyIsZero at h
+private theorem or2 (a b : UInt64) : (a ||| b) = 0 ↔ a = 0 ∧ b = 0 := by
+  constructor
+  · intro h; bv_decide
+  · rintro ⟨rfl, rfl⟩; rfl
+
+theorem keyBits_ok {p : Ptr} {b : UInt64} {s t : SvmState} (h : keyBits p s = .ok b t) : t = s ∧ (b = 0 ↔ NoKey s p) := by
+  unfold keyBits at h
   replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_loadU64_ok h
@@ -51,17 +56,17 @@ theorem isZero_ok {p : Ptr} {b : Bool} {s t : SvmState} (h : OldKernels.pubkeyIs
   subst e
   exact ⟨e', by rw [or4]; simp only [NoKey, u64_add_0]⟩
 
-theorem isLocked_ok {c : Ptr} {b : Bool} {s t : SvmState} (h : isLocked c s = .ok b t) : t = s ∧ (b = true ↔ Locked s c) := by
-  unfold isLocked at h
-  obtain ⟨z, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e, i⟩ := isZero_ok h0
+theorem openBits_ok {c : Ptr} {b : UInt64} {s t : SvmState} (h : openBits c s = .ok b t) : t = s ∧ (b = 0 ↔ Locked s c) := by
+  unfold openBits at h
+  obtain ⟨x, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, i⟩ := keyBits_ok h0
   subst e
-  cases z
-  · obtain ⟨e, e'⟩ := bpure (by simpa using h1)
-    subst e
-    exact ⟨e', by simp only [Bool.false_eq_true, false_iff]; exact fun l => absurd (i.mpr l.1) (by decide)⟩
-  · obtain ⟨e, j⟩ := isZero_ok (by simpa using h1)
-    exact ⟨e, j.trans ⟨fun k => ⟨i.mp rfl, k⟩, fun l => l.2⟩⟩
+  obtain ⟨y, s2, h2, h3⟩ := (bind_ok_iff ..).mp h1
+  obtain ⟨e, j⟩ := keyBits_ok h2
+  subst e
+  obtain ⟨e, e'⟩ := bpure h3
+  subst e
+  exact ⟨e', by rw [or2, i, j]; rfl⟩
 
 /-! ### 1. Without a key -/
 
@@ -125,22 +130,29 @@ theorem checkLock_ok {c key : Ptr} {stay : UInt64} {s t : SvmState} (h : checkLo
       (stay ≠ 0 → readPubkey s key = readPubkey s (c + CfgOff.lpAuth))) := by
   unfold checkLock at h
   obtain ⟨b, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e, i⟩ := isLocked_ok h0
+  obtain ⟨e, i⟩ := openBits_ok h0
   subst e
-  cases b
-  · have nl : ¬ Locked s1 c := fun l => absurd (i.mpr l) (by decide)
-    simp only [Bool.false_eq_true, if_false] at h1
+  by_cases hb : b = 0
+  · have l := i.mp hb
+    rw [if_pos (by simpa using hb)] at h1
+    obtain ⟨u, s2, h2, h3⟩ := (bind_ok_iff ..).mp h1
+    obtain ⟨a, e⟩ := (requireKeyEq_ok_iff ..).mp h2
+    subst e
+    replace h3 := SvmPeel.bind_loadU64_ok h3
+    obtain ⟨g, e⟩ := (require_ok_iff ..).mp h3
+    exact ⟨e, fun _ => ⟨a, u64le g⟩, fun x => absurd l x⟩
+  · have nl : ¬ Locked s1 c := fun l => hb (i.mpr l)
+    rw [if_neg (by simpa using hb)] at h1
     obtain ⟨u, s2, h2, h3⟩ := (bind_ok_iff ..).mp h1
     have w : s2 = s1 ∧ (readPubkey s1 key = readPubkey s1 (c + CfgOff.riskAuth) ∨ (NoKey s1 (c + CfgOff.riskAuth) ∧ readPubkey s1 key = readPubkey s1 (c + CfgOff.riskKey))) := by
       unfold checkLocker at h2
       obtain ⟨z, s3, k0, k1⟩ := (bind_ok_iff ..).mp h2
-      obtain ⟨e, j⟩ := isZero_ok k0
+      obtain ⟨e, j⟩ := keyBits_ok k0
       subst e
-      cases z
-      · obtain ⟨a, e⟩ := (requireKeyEq_ok_iff ..).mp (by simpa using k1)
-        exact ⟨e, Or.inl a⟩
-      · obtain ⟨a, e⟩ := (requireKeyEq_ok_iff ..).mp (by simpa using k1)
-        exact ⟨e, Or.inr ⟨j.mp rfl, a⟩⟩
+      obtain ⟨a, e⟩ := (requireKeyEq_ok_iff ..).mp k1
+      by_cases hz : z = 0
+      · rw [if_pos (by simpa using hz)] at a; exact ⟨e, Or.inr ⟨j.mp hz, a⟩⟩
+      · rw [if_neg (by simpa using hz)] at a; exact ⟨e, Or.inl a⟩
     obtain ⟨e, w⟩ := w
     subst e
     by_cases z : stay = 0
@@ -148,14 +160,6 @@ theorem checkLock_ok {c key : Ptr} {stay : UInt64} {s t : SvmState} (h : checkLo
       exact ⟨by simpa using h3, fun l => absurd l nl, fun _ => ⟨w, fun x => absurd rfl x⟩⟩
     · obtain ⟨a, e⟩ := (requireKeyEq_ok_iff ..).mp (by simpa [z] using h3)
       exact ⟨e, fun l => absurd l nl, fun _ => ⟨w, fun _ => a⟩⟩
-  · have l := i.mp rfl
-    simp only [if_true] at h1
-    obtain ⟨u, s2, h2, h3⟩ := (bind_ok_iff ..).mp h1
-    obtain ⟨a, e⟩ := (requireKeyEq_ok_iff ..).mp h2
-    subst e
-    replace h3 := SvmPeel.bind_loadU64_ok h3
-    obtain ⟨g, e⟩ := (require_ok_iff ..).mp h3
-    exact ⟨e, fun _ => ⟨a, u64le g⟩, fun x => absurd l x⟩
 
 /-- **Lock, the whole instruction**: signed by the key that goes (or, in a locked pool, by the LP authority for a later time); then both keys are gone. The
     last step only writes the log. -/
@@ -166,13 +170,13 @@ theorem lock_ok (input : Ptr) (s t : SvmState) (h : handleLock input s = .ok () 
         ((AccountView.dataPtr r.2.1).toNat + 472 ≤ 2 ^ 64 →
           Locked t (AccountView.dataPtr r.2.1) ∧ t.readU64 (AccountView.dataPtr r.2.1 + CfgOff.reportTtl) = s.readU64 (r.2.2.1.ptr + 8)) := by
   unfold handleLock at h
-  svm_peel_ext_all h
+  iterate 10 (svm_peel_step_ext h)
   rename_i r _ _ who cw _ _ _ _ _
   obtain ⟨u, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
   have e := (checkLock_ok h1).1
   subst e
   obtain ⟨u', s2, h3, h4⟩ := (bind_ok_iff ..).mp h2
-  refine ⟨r, hp, who, cw, by assumption, h1, fun hc => ?_⟩
+  refine ⟨r, hp, who, cw, hg, h1, fun hc => ?_⟩
   obtain ⟨l, -, q⟩ := writeLock_ok h3 hc
   have e : t = { s2 with logs := t.logs } := by
     simp only [log64, sysLog64] at h4; injection h4 with _ h4; subst h4; rfl
@@ -194,9 +198,9 @@ theorem checkStay_ok {c m : Ptr} {s t : SvmState} (h : checkStay c m s = .ok () 
     ∃ slot ts s1, FeedRelay.getClock s = .ok (slot, ts) s1 ∧ s.readU64 (c + CfgOff.reportTtl) ≤ ts := by
   unfold checkStay at h
   obtain ⟨b, s1, h0, h1⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e, i⟩ := isLocked_ok h0
+  obtain ⟨e, i⟩ := openBits_ok h0
   subst e
-  rw [if_pos (i.mpr hl)] at h1
+  rw [if_pos (by simpa using i.mpr hl)] at h1
   replace h1 := SvmPeel.bind_loadU64_ok h1
   replace h1 := SvmPeel.bind_loadU8_ok h1
   obtain ⟨⟨slot, ts⟩, s2, h2, h3⟩ := (bind_ok_iff ..).mp h1

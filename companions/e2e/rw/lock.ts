@@ -6,8 +6,9 @@ import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX, type GPool } from "@litesvm/orderworld.js";
 // @ts-ignore
-import { check, finish, U, withKey, TOKEN } from "@litesvm/world.js";
+import { check, finish, U, withKey, TOKEN, PORTFOLIO_SIZE } from "@litesvm/world.js";
 import * as rc from "../../client/risk.js";
+import * as ord from "../../client/orders.js";
 import * as core from "../../core2/index.js";
 
 const E = rc.RERR, ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), px = 100n * U;
@@ -32,7 +33,7 @@ section("gone", () => { for (const [t, user] of KINDS) {
   check(`GONE.${t}.keys-are-zero`, now.subarray(136, 168).equals(z) && now.subarray(200, 232).equals(z)); check(`GONE.${t}.badge`, powers(W, p).badge && powers(W, p).stay === 0n);
   const rest = (b: Buffer) => Buffer.concat([b.subarray(0, 136), b.subarray(168, 200), b.subarray(232, 416), b.subarray(432)]); check(`GONE.${t}.nothing-else-changed`, rest(was).equals(rest(now)));
   no(`GONE.${t}.dials`, W.send(dialsIx(W, p, C.publicKey, { lambdaBps: 8000n }), [C]), E.unauthorized); no(`GONE.${t}.report`, W.send(reportIx(W, p, C.publicKey), [C]), E.unauthorized);
-  const d = dialsIx(W, p, PublicKey.default); d.keys[1].isSigner = false; no(`GONE.${t}.nobody-is-not-a-signer`, W.send(d, []), null); check(`GONE.${t}.same-bytes`, cfg(W, p).equals(now));
+  const d = dialsIx(W, p, PublicKey.default); d.keys[1].isSigner = false; no(`GONE.${t}.nobody-is-not-a-signer`, W.send(d, []), E.unauthorized); check(`GONE.${t}.same-bytes`, cfg(W, p).equals(now));
 } });
 // ---- every instruction number, signed by him, with the accounts of his market ----
 section("every", () => { for (const [t, user] of KINDS) {
@@ -47,7 +48,17 @@ section("every", () => { for (const [t, user] of KINDS) {
   }
   const now = cfg(W, p), same = (x: number, y: number) => now.subarray(x, y).equals(was.subarray(x, y));
   check(`EVERY.${t}.keys-and-date`, same(136, 232) && same(416, 432), `${n} sent, landed: ${[...new Set(landed)].join(" ") || "none"}`); check(`EVERY.${t}.dials`, same(0, 136) && same(232, 352) && same(432, 440) && same(464, 472));
-  no(`EVERY.${t}.init-again`, W.send(rc.initRisk(W.rc, { cfg: p.rcfg, payer: C.publicKey, percolator: W.core, dex: W.dex, market: a.market, lpPortfolio: p.lp, rcPda: p.rcPda, bump: was[4], dials: W.dials(C.publicKey), launcherRecord: p.l.record.publicKey }), [C]), null);
+  const again = Keypair.generate(), rent = W.rent(PORTFOLIO_SIZE); ok(`EVERY.${t}.a-new-portfolio`, W.send(core.createProgramAccount({ payer: C.publicKey, account: again.publicKey, programId: W.core, space: PORTFOLIO_SIZE, lamports: rent }), [C, again]));
+  const init = (lp: PublicKey) => rc.initRisk(W.rc, { cfg: p.rcfg, payer: C.publicKey, percolator: W.core, dex: W.dex, market: a.market, lpPortfolio: lp, rcPda: p.rcPda, bump: was[4], dials: W.dials(C.publicKey), launcherRecord: p.l.record.publicKey });
+  const s = W.send(init(again.publicKey), [C, again]); check(`EVERY.${t}.init-again`, !s.ok && s.code !== "MissingRequiredSignature" && s.logs.length > 0, `${s.ok ? "LANDED" : `refused ${s.code}`}`); check(`EVERY.${t}.init-changed-nothing`, cfg(W, p).equals(now));
+  const pre = W.send(rc.prepareCfgIxs(W.rc, { market: a.market, creator: C.publicKey, payer: C.publicKey, lamports: W.rent(rc.RC_CFG_SIZE) }), [C]); check(`EVERY.${t}.prepare-again-changed-nothing`, cfg(W, p).equals(now), pre.ok ? "landed" : `refused ${pre.code}`);
+} });
+// ---- he goes on as a trader of his own market; whatever lands, the lock stays ----
+section("trader", () => { for (const [t, user] of KINDS) {
+  const { W, p, C } = make(user); ok(`TRADER.${t}.lock`, lock(W, p, C, MAX)); const was = cfg(W, p), keep = (id: string, r: any) => { ok(`TRADER.${t}.${id}`, r); const b = cfg(W, p); check(`TRADER.${t}.${id}-keeps-the-lock`, [[0, 352], [424, 440], [464, 472]].every(([x, y]) => b.subarray(x, y).equals(was.subarray(x, y)))); };
+  const s = W.sit(p, 5000n * U, 0n, C), k = Keypair.generate(); keep("opens", W.fast(s, { buys: true, qty: U }, { px })); keep("signs-as-owner", W.fast(s, { buys: true, qty: U, signer: C }, { px }));
+  keep("asks", W.ask(s)); W.wait(30); W.step(p, px); const d = W.settleAsk(s); if (d.ok) keep("settles", d); else { W.wait(200); keep("drops", W.drop(s)); } if (W.size(p, s) !== 0n) keep("closes", W.exit(s, px));
+  keep("sets-a-key", W.send(ord.setKey(W.at(p), { wallet: C.publicKey, place: 0, key: k.publicKey, keyEnd: MAX }), [C])); W.settle(); keep("withdraws", W.takeOut(s, core.parsePortfolio(W.data(s.pfl)).capital)); keep("leaves", W.leave(s)); keep("cranks", W.step(p, px)); no(`TRADER.${t}.pool-money-stays`, out(W, p, C), E.moneyStays);
 } });
 // ---- the market goes on ----
 section("on", () => { for (const [t, user] of KINDS) {
@@ -82,10 +93,10 @@ section("who", () => {
 // ---- forged input ----
 section("forged", () => {
   const { W, p, C } = make(true), ix = () => lockIx(W, p, C.publicKey), x = make(false);
-  for (const n of [1, 8, 15, 17, 24]) { const i = ix(); i.data = Buffer.concat([i.data, Buffer.alloc(16)]).subarray(0, n); no(`FORGED.length-${n}`, W.send(i, [C]), null); }
-  { const i = ix(); i.keys[0].isWritable = false; no("FORGED.read-only", W.send(i, [C]), null); } { const i = ix(); i.keys.pop(); no("FORGED.one-account", W.send(i, [C]), null); }
-  { const i = ix(); i.keys[1] = { ...i.keys[0] }; no("FORGED.the-pool-signs", W.send(i, []), null); } for (const [t, key] of [["market", W.at(p).market], ["lp", p.lp], ["seat", W.sit(p, U).seat]] as const) no(`FORGED.cfg-is-${t}`, W.send(withKey(ix(), 0, key), [C]), null);
-  { const fake = Keypair.generate().publicKey; W.set(fake, cfg(W, p), W.core); no("FORGED.owned-by-another-program", W.send(withKey(ix(), 0, fake), [C]), null); }
+  for (const n of [1, 8, 15, 17, 24]) { const i = ix(); i.data = Buffer.concat([i.data, Buffer.alloc(16)]).subarray(0, n); no(`FORGED.length-${n}`, W.send(i, [C]), "InvalidInstructionData"); }
+  { const i = ix(); i.keys[0].isWritable = false; no("FORGED.read-only", W.send(i, [C]), "InvalidAccountData"); } { const i = ix(); i.keys.pop(); no("FORGED.one-account", W.send(i, [C]), "InvalidInstructionData"); }
+  { const i = ix(); i.keys[1] = { ...i.keys[0] }; no("FORGED.the-pool-signs", W.send(i, []), 109); } for (const [t, key, code] of [["market", W.at(p).market, "IllegalOwner"], ["lp", p.lp, "IllegalOwner"], ["seat", W.sit(p, U).seat, "InvalidAccountData"]] as const) no(`FORGED.cfg-is-${t}`, W.send(withKey(ix(), 0, key), [C]), code);
+  { const fake = Keypair.generate().publicKey; W.set(fake, cfg(W, p), W.core); no("FORGED.owned-by-another-program", W.send(withKey(ix(), 0, fake), [C]), "IllegalOwner"); }
   check("FORGED.unchanged", !powers(W, p).locked); void x;
   const bad = (id: string, o: any) => { let t = false; try { powers(W, p, o); } catch { t = true; } check(id, t); }, c = { key: p.rcfg, owner: W.rc, data: cfg(W, p) }, r = { owner: W.relay, data: Buffer.from(W.data(p.l.oracleCfg.publicKey)) };
   bad("BADGE.cfg-of-another-program", { cfg: { ...c, owner: W.core } }); bad("BADGE.cfg-elsewhere", { cfg: { ...c, key: p.lp } }); bad("BADGE.another-creator", { creator: W.stranger.publicKey }); bad("BADGE.another-relay", { relayCfg: { ...r, owner: W.core } });
@@ -94,4 +105,4 @@ section("forged", () => {
 // ---- an older pool, where a report counts ----
 section("old", () => { const { W, p, C } = make(false, {}, true); ok("OLD.report", W.send(reportIx(W, p, C.publicKey), [C])); check("OLD.report-is-there", see(W, p).repSlot > 0n); ok("OLD.lock", lock(W, p, C, MAX)); check("OLD.report-is-gone", see(W, p).repSlot === 0n);
   const o = W.owner(1000n * U); ok("OLD.trades", (W as any).send([...W.priceIxs(p.l), rc.feedCheck(W.rc, { cfg: p.rcfg, market: W.at(p).market, relayCfg: p.l.oracleCfg.publicKey, feed: p.src.key }), rc.trade(W.rc, { cfg: p.rcfg, percolator: W.core, dex: W.dex, market: W.at(p).market, marketId: p.id, lpPortfolio: p.lp, rcPda: p.rcPda, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, takerBuys: true, qty: U, limitPx: rc.NO_LIMIT, held: core.marketsOf(core.parsePortfolio(W.data(o.pfl))), reduceOnly: false })], [o.kp])); no("OLD.stays", out(W, p, C), E.moneyStays); });
-finish();
+finish("lock");

@@ -162,7 +162,7 @@ namespace CfgOff
   def repNMult      : UInt64 := 400
   def repDepth      : UInt64 := 408
   def repSlot       : UInt64 := 416  -- 0 = no report
-  def reportTtl     : UInt64 := 424  -- in a locked pool (`isLocked`), which has no reports: the unix second until which its money stays
+  def reportTtl     : UInt64 := 424  -- in a locked pool (`openBits` = 0), which has no reports: the unix second until which its money stays
   def nFloorAtoms   : UInt64 := 432  -- LevGuard N_floor ($200 in collateral atoms)
   def rcLong        : UInt64 := 440  -- v3: Σ long records, raw-basis units (RC-routed long raw still held)
   def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
@@ -2229,18 +2229,27 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
 
 /-! ### Lock: the creator gives up his rights -/
 
-/-- Nobody sets the dials of this pool and nobody reports. No instruction writes a key into the two fields after InitRisk, so this is for good. Any reader
-    can check it: both keys in the cfg are zero. A pool may also be made like this. -/
-@[noinline] def isLocked (cData : Ptr) : SolanaM Bool := do
-  if !(← OldKernels.pubkeyIsZero (cData + CfgOff.riskAuth)) then return false
-  OldKernels.pubkeyIsZero (cData + CfgOff.riskKey)
+/-- 0 if the 32 bytes at `p` are zero: nobody. -/
+@[noinline] def keyBits (p : Ptr) : SolanaM UInt64 := do
+  let a ← loadU64 p 0
+  let b ← loadU64 p 8
+  let c ← loadU64 p 16
+  let d ← loadU64 p 24
+  return a ||| b ||| c ||| d
+
+/-- 0 in a locked pool: nobody sets its dials and nobody reports. No instruction writes a key into the two fields after InitRisk, so this is for good. Any
+    reader can check it: both keys in the cfg are zero. A pool may also be made like this. -/
+@[noinline] def openBits (cData : Ptr) : SolanaM UInt64 := do
+  let a ← keyBits (cData + CfgOff.riskAuth)
+  let b ← keyBits (cData + CfgOff.riskKey)
+  return a ||| b
 
 /-- The pool's money may leave: the market has ended, or the time has come. -/
-def leaveOk (stay ts : UInt64) (status : UInt8) : Bool := if status == STATUS_ACTIVE then stay <= ts else true
+def leaveOk (stay ts : UInt64) (status : UInt8) : Bool := (if status == STATUS_ACTIVE then stay else 0) <= ts
 
 /-- LpWithdraw from a locked pool. -/
 @[noinline] def checkStay (cData mData : Ptr) : SolanaM Unit := do
-  if (← isLocked cData) then
+  if (← openBits cData) == 0 then
     let stay ← loadU64 cData CfgOff.reportTtl
     let status ← loadU8 mData MktOff.status
     let (_, ts) ← FeedRelay.getClock
@@ -2248,8 +2257,8 @@ def leaveOk (stay ts : UInt64) (status : UInt8) : Bool := if status == STATUS_AC
 
 /-- Who may lock: the dial setter, or where there is none the report key. -/
 @[noinline] def checkLocker (cData key : Ptr) : SolanaM Unit := do
-  if (← OldKernels.pubkeyIsZero (cData + CfgOff.riskAuth)) then requireKeyEq key (cData + CfgOff.riskKey) RErr.unauthorized
-  else requireKeyEq key (cData + CfgOff.riskAuth) RErr.unauthorized
+  let a ← keyBits (cData + CfgOff.riskAuth)
+  requireKeyEq key (cData + (if a == 0 then CfgOff.riskKey else CfgOff.riskAuth)) RErr.unauthorized
 
 /-- Both keys go, and the last report with them. The loss book (@392 to @415) stays. -/
 @[noinline] def writeLock (cData : Ptr) (stay : UInt64) : SolanaM Unit := do
@@ -2266,7 +2275,7 @@ def leaveOk (stay ts : UInt64) (status : UInt8) : Bool := if status == STATUS_AC
 
 /-- What `Lock` checks about the key and the time. Only the LP authority binds the money, and in a locked pool only for longer. -/
 @[noinline] def checkLock (cData key : Ptr) (stay : UInt64) : SolanaM Unit := do
-  if (← isLocked cData) then
+  if (← openBits cData) == 0 then
     requireKeyEq key (cData + CfgOff.lpAuth) RErr.unauthorized
     SolanaM.require ((← loadU64 cData CfgOff.reportTtl) <= stay) RErr.badParams
   else

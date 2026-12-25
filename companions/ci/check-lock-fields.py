@@ -6,7 +6,7 @@ Every function of the program's two source files that names one of these fields 
 write goes into a cfg at a plain number. This is a check of the text, not a proof: e2e/rw/lock.ts "every" sends each instruction to the real program and compares the bytes."""
 import os, re, sys
 C = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Companions")
-LOCK = {"isLocked", "checkLocker", "writeLock"}
+LOCK = {"openBits", "checkLocker", "writeLock"}
 MAY = {"riskAuth": LOCK | {"handleInit", "handleSetDials"},                    # InitRisk writes it, SetDials reads it
        "riskKey": LOCK | {"initReportKey", "handleReport"},                     # initReportKey is a part of InitRisk; Report reads it
        "reportTtl": {"writeLock", "checkLock", "checkStay", "handleInit", "reportFresh"}}  # reportFresh and the last two of the lock read it
