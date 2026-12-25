@@ -130,7 +130,8 @@ winner: $1.81 to $10.24 for positions of $2,000 to $8,000 after a fall of 20 %. 
 position. When the buffer is empty the market ends with the next broke position and all are settled at its last price. Seats and the pool's own money are not taken by this: a seat holds one market only
 and this program alone signs for it. In a closed dex there are no such wallets. Two seats of one person do not do it either while somebody sends op 22 at every step and the pool has the money to take the seat over: such a seat of
 a user's market is closed below the maintenance margin whatever the source says. Before that rule a price lifted just before every op 22 kept the thin seat open until it was broke, and the buffer paid $35 for a position of $8,000
-(`orders.ts`, "bounce"). On a public feed the source still saves a seat at any margin: whoever could lift such a price could keep a seat open until it is broke.
+(`orders.ts`, "bounce"). The price of this rule: an honest trader under that margin can be closed just before a recovery reaches the mark. In made-up jumps there and back that cost them about 21 % of the position's size, and the pool got it;
+on recorded minute prices of real tokens the rule decided none of 1,624 closes for margin (888 market runs of a second calculation, economics-1225). On a public feed the source still saves a seat at any margin: whoever could lift such a price could keep a seat open until it is broke.
 
 **When the last position on one side went broke in Core, units are left on the other that are worth no contract**, and Core takes no new trade, long or short (`ArithmeticOverflow`), until they are gone. If only the pool holds them, the next
 order clears them. Units of a seat go with Core Op 13 and then op 6, which anybody may send; the keeper does. Until then nobody can open, and the owner of the pool cannot take money out (1036;

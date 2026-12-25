@@ -388,7 +388,7 @@ o("pu_ended", *drop("  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then
 o("pu_no_position", *drop("  if qty == 0 then return ()"), ["UNDER.pyth.dust", "UNDER.user.dust"], "1023", "a position worth no contract refuses the whole list")
 o("pu_old_mark", *drop("  SolanaM.require (now <= satAdd (← loadU64 mData MktOff.lastOracleSlot) (← loadU64 mData MktOff.maxStaleness)) PErr.oracleStale"), ["UNDER.pyth.old-mark-judges-nobody", "UNDER.user.old-mark-judges-nobody"], "106", "judges seats by an old mark")
 o("pu_push_age", "  SolanaM.require (now - pub <= PUSH_AGE) OErr.notYet\n", "", ["UNDER.user.old-source"], "1052", "an old pusher price counts")
-o("pu_pyth_age", "FeedRelay.readSource rl source false now ts", "FeedRelay.readSource rl source true now ts", [], "-", "-")
+o("pu_pyth_age", "FeedRelay.readSource rl source false now ts", "FeedRelay.readSource rl source true now ts", ["UNDER.pyth.old-source"], "300", "nothing: the next line refuses the pair (0, 0) that is read then, with another code (1052)")
 o("pu_relay", "  nonDup relay; nonDup source\n  checkRelay mkt relay", "  nonDup relay; nonDup source", ["UNDER.pyth.other-relay", "UNDER.user.other-relay"], "1033", "the sender brings his own relay account and with it his own price")
 # no mutant for the lowest number of accounts of op 22: without it the program does not build ("unsafe destination")
 o("pu_odd", *drop("  SolanaM.require ((n - 8) % 3 == 0) Err.invalidInstructionData"), ["UNDER.pyth.odd-list"], "-", "a list that ends in the middle of a seat")
@@ -405,7 +405,7 @@ o("p2_side", *drop("  if (← legLong tData mid) != long then return 0"), ["TWO.
 o("p2_status", *drop("  SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) OErr.calm"), ["TWO.wind-down-with-a-price"], "1055", "goes on to Core in a wind-down")
 o("p2_book", *drop("  SolanaM.require ((← hasBook cData mData) == 1) OErr.calm"), ["TWO.pyth"], "1055", "seats on a public feed are closed against each other")
 o("p2_market_limit", "  else lowerOf recs oi\n", "  else return recs\n", ["TWO.records-too-high"], "1055", "a record that a broke seat left behind makes a side look larger than the market")
-o("p2_pools_part", "lowerOf recs (← overOr0 oi (← legPosMag lpData mData mid))", "lowerOf recs oi", ["TWO.pools-own-part"], "1055", "the pool's own contracts count as a seat's")
+o("p2_pools_part", "lowerOf recs (← overOr0 oi (← legPosMag lpData mData mid))", "lowerOf recs oi", ["TWO.open-dex.pools-own-part"], "1055", "the pool's own contracts count as a seat's")
 o("p2_px_gap", "nearer mark lo most true", "nearer mark lo 0xFFFFFFFFFFFF true", ["TWO.price.pushed-up.says"], "-", "a push of the source takes the short seat's money")
 o("p2_px_gap_down", "nearer mark hi most false", "nearer mark hi mark false", ["TWO.price.pushed-down.says"], "-", "a push of the source takes the long seat's money")
 o("p2_px_mark", "  if mark < lo then nearer mark lo most true\n  else if hi < mark", "  if hi < mark", ["TWO.price.near-above.says"], "-", "the long seat is closed at a mark that is behind")
@@ -417,7 +417,7 @@ o("pg2_own", *drop("  if (← loadU8 s SeatOff.state) != FORCED then return base
 o("pc_owed", "  let eq ← poolWorth mData lpData mid\n", "  let eq ← freshEquity mData lpData mid\n", ["CALM.never-settled-again.op21", "CALM.owed.op21"], "1055", "not settling a calm pool closes its winners")
 o("pc_owed_two", "  let eq ← poolWorth mData lpData (← loadU64 cData CfgOff.marketId)\n", "  let eq ← freshEquity mData lpData (← loadU64 cData CfgOff.marketId)\n", ["CALM.two.owed"], "1055", "the same for seats against each other")
 o("pc_wind_down", *drop("  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0"), ["TWO.wind-down.op21"], "1055", "a winner is held for 150 slots in a market that has no price any more")
-o("pc_broke_first", "  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty -- whatever the source says: Core lets anybody do this, but would leave the record\n  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()\n", "  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()\n  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty\n", ["BROKE.source-bounced.closed"], "-", "a bounce of the source keeps a broke seat in the list's way")
+o("pc_broke_first", "  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty -- whatever the source says: Core lets anybody do this, but would leave the record\n  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()\n", "  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()\n  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty\n", ["UNDER.pyth.broke-and-bounced.closed"], "-", "a bounce of the source keeps a broke seat in the list's way")
 o("pc_key_rest", "  storeU64 e 32 (← loadU64 ix.ptr 8)\n  nextSeq s\n  restCancel s 0xFFFFFFFFFFFFFFFF\n", "  storeU64 e 32 (← loadU64 ix.ptr 8)\n  nextSeq s\n", ["DEAD.its-old-order-does-not"], "1045", "a key that comes back brings its old resting orders back")
 o("pc_under_rest", "  nextSeq s\n  restCancel s 0xFFFFFFFFFFFFFFFF\n  log64 EVT_UNDER", "  nextSeq s\n  log64 EVT_UNDER", ["DEAD.closed", "DEAD.a-resting-opening-after-op22"], "1045", "a resting order from before opens a new position after the close")
 o("pc_out_lever", *drop("    staysCovered cData (AccountView.dataPtr mkt) (AccountView.dataPtr pfl) mid"), ["LEVER.user.far-too-much", "LEVER.user.one-atom-too-much", "LEVER.pyth.one-atom-too-much"], "1025", "a seat opens at the pool's leverage and takes the money out down to Core's: 2x becomes 5x, 3x becomes 20x")
@@ -458,7 +458,6 @@ EQUIV = {
     "po_cap_units": "overflows only at a mark under 6: a feed's cap is at most 10^14, a first price at least 10,000, and a mark that falls stands still at 111",
     "po_cw_flat_seat": "the next check refuses a flat seat with the same code (`clampRec` gives 0), and `askNow` takes the least of that and `poolSide`",
     "po_bk_fade_unbounded": "a tenth of the pool x days fits in 64 bits for 10^12 dollars and four centuries",
-    "pu_pyth_age": "an old Pyth price is read as (0, 0), and the next line refuses that",
     "po_ed_accounts": "with accounts, byte 2 of the instruction is a meta's flags: to equal the Ed25519 program id there it must be a signer with a fixed key that nobody holds",
     "po_zero_key": "an empty place has last slot 0 (refused as over), and no signature of the key of zeros passes the runtime",
     "po_seen_future": "now - seen wraps far past FRESH_SLOTS: po_seen_old's line refuses with the same 1046",

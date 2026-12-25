@@ -129,7 +129,7 @@ export class World {
     const failed = res instanceof FailedTransactionMetadata, meta = typeof res.meta === "function" ? res.meta() : res;
     return { ok: !failed, code: failed ? errorOf(res) : null, logs: meta.logs(), cu: meta.computeUnitsConsumed(), bytes, inner: () => meta.innerInstructions().flat().map((x: any) => x.instruction()) };
   }
-  /** Pools of the RiskController as an older program made them: they trade by its op 1. The program of today makes pools for priced orders (OrderWorld). */ oldPools = true;
+  /** Pools of the RiskController as an older program made them: they trade by its op 1. The program of today makes pools for priced orders (OrderWorld). */ oldPools = true; /** pools of users' markets of version 8 from before the rule that refuses an open dex */ openPools = false;
   send(ixs: TransactionInstruction | TransactionInstruction[], signers: Keypair[] = []): Sent {
     const t = this.tx([ixs].flat(), signers), s = this.read(this.svm.sendTransaction(t.tx), t.bytes);
     if (s.ok && this.oldPools) for (const i of [ixs].flat()) if (i.data[0] === 0 && i.data.length === 232 && this.data(i.keys[0].pubkey).readUInt32LE(0) === 0x43524c50) this.patch(i.keys[0].pubkey, (b) => { b[7] = 7; });
