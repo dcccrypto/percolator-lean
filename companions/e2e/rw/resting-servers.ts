@@ -107,7 +107,7 @@ await run("cancel", async () => { // cancelled by a key of the seat: the price f
 await run("restart", async () => { // a server is killed with an order held and the price already falling; it comes back, reads its journal, and the order fills once
   const { s, base } = await long(), o = stopOf(s, base); give([0, 2], sign(s, o)); await sleep(700); kids[0].kill("SIGKILL"); await sleep(800);
   kids[0] = boot(0); await connect(0); app[0].send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat), portfolio: b58(s.pfl) })); await sleep(2500);
-  check("RSRV.restart-reads-its-journal", fs.readFileSync(`${dir}/server0.log`, "utf8").includes("1 orders held"), fs.readFileSync(`${dir}/server0.log`, "utf8").split("\n").filter((l) => l.includes("rest:")).join(" | ").slice(0, 300));
+  const held = fs.readFileSync(`${dir}/server0.log`, "utf8").split("\n").filter((l) => l.includes(" rest: ")).map((l) => Number(/ (\d+) orders held/.exec(l)?.[1] ?? -1)); check("RSRV.restart-reads-its-journal", held.length >= 2 && held[held.length - 1] >= 1, `held at each start: ${held.join(",")}`);
   await walk(96_500_000n); const ms = await until(() => W.size(p, s) === 0n, 40_000); check("RSRV.restart-the-order-fills", ms >= 0, `after ${ms} ms`);
   await sleep(1500); check("RSRV.restart-fills-once", landed.filter((l) => l.seat === b58(s.seat) && l.seq === base).length === 1 && !ord.restOpen(W.seatOf(s), base), `${landed.filter((l) => l.seat === b58(s.seat)).length} landed`);
 });
