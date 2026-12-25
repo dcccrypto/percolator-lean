@@ -210,11 +210,10 @@ test("freshness RED: an old Pyth price in the source account", async () => {
   const r = await pass(w, { names: ["freshness"] });
   has(r, "CRIT:PYTH_STALE_CRIT"); has(r, "CRIT:RELAY_SOURCE_STALE");
 });
-test("a market somebody else made and nobody serves is one WARN, never a CRIT", async () => {
-  const w = rewriteWorld(), stranger = key("stranger-market");
-  w.rpc.set(stranger, marketBytes({ id: 9n, oracleAuth: key("their-oracle"), lastOracleSlot: 1n, markPrice: 0n }), CORE);
-  const r = await pass(w);
-  assert.deepEqual(r.codes, ["WARN:PRICE_UNSERVED_MARKET"]);
+test("a market somebody else made and nobody serves is only said while nobody holds anything there, then one WARN, never a CRIT", async () => {
+  const w = rewriteWorld(), stranger = key("stranger-market"), put = (oiLong) => w.rpc.set(stranger, marketBytes({ id: 9n, oracleAuth: key("their-oracle"), lastOracleSlot: 1n, markPrice: 0n, oiLong }), CORE);
+  put(0n); let r = await pass(w); green(r); assert.equal(r.of("PRICE_UNSERVED_MARKET")[0].severity, "OK");
+  put(5n); r = await pass(w, { names: ["freshness"] }); assert.deepEqual(r.codes, ["WARN:PRICE_UNSERVED_MARKET"]);
 });
 test("a paused market: one WARN instead of a CRIT", async () => {
   const w = rewriteWorld(); w.put.market(1, { lastOracleSlot: w.rpc.slot - 5_000n });
@@ -279,6 +278,9 @@ test("keeper RED: a dead keeper (its health file stops, is gone, says it is down
   has(await run(path.join(os.tmpdir(), "mon-rw-no-such-health.json")), "CRIT:KEEPER_FILE_MISSING");
   has(await run(healthFile(now, { code: 2, reasons: ["no round worked for 90 s"] })), "CRIT:KEEPER_CODE_DOWN");
   has(await run(healthFile(now, { mode: "dry" })), "CRIT:KEEPER_NOT_LIVE");
+  // 25 Dec: 16 of 56 markets stood still behind "degraded"
+  has(await run(healthFile(now, { code: 1, reasons: ["16 market(s) are not served: more than 40"], markets: { served: 40, cut: 16 } })), "CRIT:KEEPER_MARKETS_LEFT_OUT");
+  green(await run(healthFile(now, { markets: { served: 56, cut: 0 } })));
 });
 test("keeper RED: a portfolio that owes more than it has stays open", async () => {
   const w = rewriteWorld(), state = {};

@@ -96,10 +96,11 @@ The table above applies for the codes both rule sets use. `CONS_SUM`, `CONS_MARK
 | `CONS_VAULT_MOVING` | WARN: money moved during every reading, the sum was not compared (escalates as `CONS_NOT_CONFIRMED`) | RB-6 |
 | `CONS_LEG_MARKET`, `CONS_PORTFOLIO_LEGS`, `CONS_OI_IMBALANCE`, `CONS_OI_OVER_BASIS`, `CONS_MARKET_LIMITS`, `CONS_MARKET_PARTS` | CRIT: something Core keeps true of every account it wrote is not true | RB-3 |
 | `PRICE_NEVER_SET` | CRIT: a served market has no price at all | RB-2 |
-| `PRICE_UNSERVED_MARKET` | WARN: markets somebody else made, which the keeper does not serve, have no young price | none needed |
+| `PRICE_UNSERVED_MARKET` | markets somebody else made, which the keeper does not serve, have no young price. WARN if somebody holds a position in one, else OK (only said) | none needed |
 | `STATE_MARKET_NOT_SERVED`, `STATE_MARKET_MISSING` | CRIT: a market of the manifest that the keeper will refuse, or that is not there | RB-9 |
 | `STATE_MAKER_BROKEN` / `STATE_MAKER_MARKET` | CRIT: the stack's PropAmm maker cannot quote / WARN: does not quote a manifest market | RB-9 |
 | `KEEPER_NOT_LIVE` | CRIT: the keeper's health file says it does not sign (dry mode) | RB-1 |
+| `KEEPER_MARKETS_LEFT_OUT` | CRIT: the keeper has no room for all markets (`markets.cut` in its health file); the price stands still in those left out | RB-1 |
 | `KEEPER_BROKE_OPEN`, `KEEPER_TAKEOVER_OPEN` | WARN after `keeperOpenWarnSlots` (300), CRIT after `keeperOpenCritSlots` (750): a portfolio Core would let the keeper liquidate or take over is still open (takeovers in user markets stay WARN: the keeper caps them) | RB-1 |
 
 A pass is 10 RPC requests for any number of markets (20 when the program bytes are hashed again, once an hour): 1 genesis (+1 by the client), the Clock, 1 `getMultipleAccounts` (Dex and vault), 3 `getProgramAccounts` (Core, FeedRelay cfgs, Launcher records), 1 `getMultipleAccounts` per 100 price sources, 2 for integrity; +1 `getBalance` with a fee payer, +1 per extra vault reading when money moved. Run all five checks in one job: they share the reads.
