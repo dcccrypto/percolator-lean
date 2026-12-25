@@ -69,11 +69,15 @@ their own in front of it, nor open anything, nor take money out meanwhile (`mayD
 free as soon as nothing is left. That needs the price servers but no price on chain, so nobody is locked in while the feed is silent, however often somebody marks them. It closes at most what the pool holds of the other side and what was opened here, so no rule for openings can
 refuse it (`forced_part`).
 
-**What the pool owes at most, whoever holds what.** All that it can owe sits in seats: no contract gets into a seat but from its own pool, and a seat that runs out of margin is closed against the pool before
-Core would let an ordinary wallet take it over (below). So once the pool has lost a fifth of what it has left, or holds more than half of its money, every position against it is closed at the next price:
+**A market of a user stands in a closed dex.** In Core a dex can be made closed, once and for good. There Core opens a portfolio only if the dex's own key signs, and that key is an address of this program,
+which signs only for a pool (op 0) and for a seat (op 11). So nobody but pools and seats holds a position there. Trading, taking over, clearing, refreshing and the wind-down work as in any dex, and
+nobody needs a signature of this program to be closed out or paid. Op 0 refuses a pool of a user's market in an open dex. The reason: in an open dex two wallets can trade past the pool, and when one of them
+goes broke Core cuts the other side. The pool then stands against the wallet that is left and not against a seat, and no op here reaches a wallet: it lost 95 to 98 % in our tests.
+
+**What the pool owes at most, whoever holds what.** All that it can owe sits in seats, since nobody else has a portfolio there. So once the pool has lost a fifth of what it has left, or holds more than half of its money, every position against it is closed at the next price:
 it loses about a fifth of what is left, plus what the price moves until the close lands. No side is worth more than half of the pool's money for longer than op 23 takes, so nobody can put more than that half on it at once.
 That needs somebody who sends ops 21, 16, 22 and 23 within about 25 slots; anybody may.
-`orders-attack.ts` looks for a way round both sentences with random moves of somebody who has all the money, many wallets and the price in their hand. `orders-sides.ts` measures one person who holds both sides, lets the price run and then
+`orders-attack.ts` looks for a way round both sentences with random moves of somebody who has all the money, many seats and the price in their hand. `orders-sides.ts` measures one person who holds both sides, lets the price run and then
 leaves with one side in parts, while the price goes on (pool 50,000):
 
 | the price goes to | keeper late by | one seat a side | two | five |
@@ -101,12 +105,11 @@ One move, one side full: +10 % costs the pool 2 %, +50 % 10 %, a rug to zero 20 
 15 tokens with a crowd that always follows the last hour, a pool at full size was gone on 7 of 15 tokens, with only the size rule on 3, with the stop on none (worst fall 23 %). The price: on such
 tokens openings were mostly closed 22 % of the time.
 Not covered: an attack that goes on for days takes a tenth a day until somebody sets the feed's cap to 0; pools on public feeds have no book, so the registrar must take only coins there that are too large to be moved.
-**Funding does not enter the book.** Two wallets that trade with each other in Core can hold it at its limit, which the creator of the market chooses: the app's markets have 5 per 10,000 in 8 hours, the relay takes no user market with more than
+**Funding does not enter the book.** Who holds the larger side can hold it at its limit, which the creator of the market chooses: the app's markets have 5 per 10,000 in 8 hours, the relay takes no user market with more than
 100. The pool then pays, on the value of its own position, 0.15 % a day at 5 and 3 % at 100: with a fifth of its money in a position 0.03 % or 0.6 % of the pool a day, with a half 0.075 % or 1.5 %. It is the creator's own pool.
 
-The cap counts all open interest of the market, but binds only openings against the pool. **Two users who trade with each other in Core do not pass this program**, and no program of ours can refuse
-them. They cannot cost the pool anything (its position does not change); if one of them goes broke, the market's loss buffer pays first, then the other's gain is cut. What binds them is Core's
-`maxOi`, in contracts, fixed when the market is made: set it to about the cap at the first price.
+The cap counts all open interest of the market, but binds every opening: in a closed dex there is no other way to a position than this program. On a public feed's market in an open dex two users can trade with each other in Core and do not
+pass this program. What binds them is Core's `maxOi`, in contracts, fixed when the market is made: set it to about the cap at the first price.
 
 **After a deep fall the market stays small.** `maxOi` is a number of contracts and nothing raises it. After a fall of 95 % a market with a cap of $2,500 has room for $112.50 in all, after 99 % for
 $22.50; more is refused by Core (114). It binds before the pool's own limits from a fall of about 91 % on (cap $2,500, pool $1,000; calculated). Holders can always leave and nothing is lost; for new
@@ -119,10 +122,11 @@ themselves. A wish on chain has the same limit. In such a jump **a part can be r
 **A price under 112 atoms ($0.000112) no longer moves the mark**: 0.9 % of it is less than one atom. From a first price of a cent that is a fall of 98.9 %. Openings and closes that need the price are
 refused (1050); the way out is the wind-down, which anybody may start after 4,500 slots without a price and which pays everybody at the last mark.
 
-**Somebody who trades in Core directly can drain the market's loss buffer.** Two wallets of one person take opposite sides; when the loser is broke, the buffer pays the last step of the price to the
+**In an open dex somebody who trades in Core directly can drain the market's loss buffer.** Two wallets of one person take opposite sides; when the loser is broke, the buffer pays the last step of the price to the
 winner: $1.81 to $10.24 for positions of $2,000 to $8,000 after a fall of 20 %. With a second market of their own (Toly's percolator-lean#457) a small move is enough each time, about 0.7 % of the
 position. When the buffer is empty the market ends with the next broke position and all are settled at its last price. Seats and the pool's own money are not taken by this: a seat holds one market only
-and this program alone signs for it. No program of ours can refuse it; it has to be closed in Core before mainnet. Until then keep buffers small and watch them.
+and this program alone signs for it. In a closed dex there are no such wallets. With two seats it still works a little: whoever lifts the token's price just before every op 22 and drops it again keeps a
+thin seat open until it is broke. Measured with 80 contracts at $100 on each side: the buffer paid $36 to $37, and the two openings cost $248 in fees. So it does not pay, but it can empty a buffer.
 
 ## A seat whose margin is too small
 Core leaves a position under its maintenance margin to somebody who takes it over with their own money, one at a time. A seat does not need anybody: the other side is the pool, and this program
@@ -138,7 +142,7 @@ signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in
    price, which is what these pools were made against. In a slow fall both are the same: a trader at 5x keeps about half of his margin.
 
 The next number goes up and the 64 resting numbers are over, so all orders from before are dead, and an open wish ends. On a public feed the pool only ever gets rid of contracts here, and what is left when it is on the same side goes on until it
-is broke. On a user's market the pool takes such contracts over, within Core's band round the mark (10 %) and as far as its money allows: else a wallet would take them, and `CloseWinner` does not reach a wallet.
+is broke. On a user's market the pool takes such contracts over, within Core's band round the mark (10 %) and as far as its money allows: else nobody would take them until the seat is broke and the buffer pays.
 The buffer is still needed for what jumps past its margin. Closing seats this way also keeps the market alive in a crash: Op 12 takes contracts from the other side but not
 their units, and ends the market when less than a thousandth is left. The mark decides who is closed, so a push must hold for as long as the mark needs to follow; the source's price decides only
 how much of the margin is lost.
