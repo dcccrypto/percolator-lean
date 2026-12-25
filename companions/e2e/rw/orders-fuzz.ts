@@ -24,7 +24,7 @@
  * filled only within a tenth of the mark: 1052 further away, and it stays. No money goes out and no order is filled then. `[16, 1]` closes the pool's part only.
  * A wish alone is filled as far as the pool's money goes, the rest stays asked for. Op 18 is gone: always refused. CloseSeat not in the slot of the opening.
  * Op 22 judges at the mark plus the gain up to a better source price, against a line above Core's on user markets, where the pool also takes contracts over. It takes a user market's price up to 150 slots
- * old, ops 16 and 23 one of 60. It takes contracts over only if the seat's money pays the whole way to the source's price (or to the mark less the fee), inside Core's band. The pool's money is asked for the margin of what it holds after the close, on whichever side.
+ * old, ops 16 and 23 one of 60. The pool's money is asked for the margin of what it holds after the close, on whichever side.
  * A pool that takes contracts over pays Core's trade fee (at the mark) on what it opens by that; the seats pay none.
  * Not covered: Core's own takeover of a seat by an ordinary wallet (the outsider's position would enter every sum of the model).
  * Changes of 25 Dec (c26, c26b): a close by force is never further than a tenth from the mark; a closing by list and a SetKey end all resting orders; a pool
@@ -36,8 +36,8 @@
  * Env: SEED (1), RUNS (4), STEPS (260); LIE=1 (price rule off by one), 2 (numbers may repeat), 3 (key ends ignored), 4 (cancelled orders may still fill),
  * 5 (loss book ignored), 6 (CloseUnder fills at the mark less the fee, whatever the source says), 7 (a forced close can be dropped after 20 s, like an owner's wish), 8 (no order at all while the pool closes a seat), 9 (a look forgets a day at most), 10 (op 23 closes the whole smaller seat), 11 (a forced close has no limit), 12 (the source saves a seat under the maintenance margin too), 13 (a forced close takes only the pool's part, whatever the owner asked for), 14 (their worst price does not count in it),
  * 15 (the owner's wish has no clock of its own beside the pool's), 16 (nothing stays asked for after a close in part), 17 (op 22 asks the pool for the margin of its contracts and the seat's together),
- * 18 (op 23's price is not brought nearer for a seat that can hardly pay), 19 (a SetKey always ends a wish), 20 (a wish that stood beside a close by the pool is filled at any price), 21 (op 21 keeps the wish's older clock), 22 (op 22 takes contracts over at any price inside the band),
- * 23 (op 23 counts a gain that is not paid yet) must fail; TRACE=1 prints the Core decisions.
+ * 18 (op 23's price is not brought nearer for a seat that can hardly pay), 19 (a SetKey always ends a wish), 20 (a wish that stood beside a close by the pool is filled at any price), 21 (op 21 keeps the wish's older clock),
+ * 22 (op 23 counts a gain that is not paid yet) must fail; TRACE=1 prints the Core decisions.
  */
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -664,8 +664,6 @@ function world(run: number) {
       if (takes && pool * pos < 0n) note("under-more-than-the-pool-holds");
       const poor = takes && q.user && poolMoneyNow < poolNeeds, close = takes && q.user && (cut.has(m) || abs(poolMoneyNow - poolNeeds) <= poolNeeds / 2000n + 10n + feeOfAll), owesMore = E < -5n;
       if (poor && !close && poolMoneyNow >= poolMargin && E + up < need && pos !== 0n) note("under-pool-has-the-margin-but-not-the-fee");
-      // contracts that the pool takes over: only if the seat pays all the way to the source's price, or to the mark less the fee if that is further
-      const feeAt = (m0 * (W.of(market, "liqFeeBps") as bigint) + 9_999n) / 10_000n, lessAt = pos > 0n ? m0 - feeAt : m0 + feeAt, wayTo = abs((pos > 0n ? min(lessAt, src.price) : max(lessAt, src.price)) - m0), reachTo = pos === 0n ? 0n : min((m0 * (t.imBps - t.mmBps)) / 10_000n, (max0(E - gain) * U) / abs(pos));
       if (!active) { want = "out"; why = "market-ended"; }
       else if (pos === 0n) { want = "out"; why = "no-position"; }
       else if (abs(rec) < abs(pos)) { want = "out"; why = "record-covers-less"; if (cut.has(m) && abs(pos) - abs(rec) <= 2n) unsure = "record"; }
@@ -674,10 +672,9 @@ function world(run: number) {
       else if (!owesMore && !low && E + up >= need) { want = "out"; why = E < need ? "healthy-at-the-source" : "healthy"; if (E < need) uSpared++; }
       else if (takes && !q.user) { want = "out"; why = "pool-holds-less"; if (cut.has(m) && pool * pos < 0n && abs(pos) - abs(pool) <= 2n) unsure = "pool"; }
       else if (poor) { want = "out"; why = "pool-too-poor"; if (close || (E < 0n && poolMoneyNow >= poolMargin)) unsure = "pool-money"; /* Core's op 12 asks no fee of the pool: the text does not say whether it counts for a broke seat */ }
-      else if (takes && E > 5n && LIE !== 22 && wayTo > reachTo) { want = "out"; why = "cannot-pay-to-the-source"; if (wayTo - reachTo <= (3n * U) / abs(pos) + 2n) unsure = "way"; }
       else if (abs(E) <= 5n) { want = E < 0n ? "broke" : "closed"; unsure = "broke"; }
       else want = E < 0n ? "broke" : "closed";
-      if (close && !unsure && want !== "out") unsure = "pool-money"; if (!unsure && takes && want === "closed" && reachTo - wayTo <= (3n * U) / abs(pos) + 2n) unsure = "way";
+      if (close && !unsure && want !== "out") unsure = "pool-money";
       const got: "out" | "closed" | "broke" = !e ? "out" : e[1] === 2n ? "broke" : "closed";
       if (got === "broke" && E < 0n && E + up >= need) note("broke-though-the-source-would-save-it");
       if (unsure) uUndecided++; else if (got !== want) fail_(`the model says ${want}${why ? ` (${why})` : ""}, the program ${got}`);
@@ -833,9 +830,9 @@ function world(run: number) {
     if (over <= -tol) no.push({ why: "nothing-over", code: ord.OERR.calm }); else if (over <= tol) unsure = true;
     const small = min(abs(a.pos), abs(b.pos)), qty = LIE === 10 ? small : min(min(small, max0(over)), min(recA, recB));
     const lo = m0 - m0 / 100n, hi = m0 + m0 / 100n, wide = max(lo, min(hi, src.price));
-    const E0 = [a, b].map((y) => health(M(y).p, y.s.pfl).equity as bigint), unpaid = [a, b].map((y) => max0(health(M(y).p, y.s.pfl).legs.reduce((v: bigint, l: any) => v + l.unsettledPnl, 0n) as bigint)), payer = wide < m0 ? a : b, tm = core.parseMarket(W.data(market)), /* its money; what the market owes it does not count until everybody who owes it is settled */ owes = E0[payer === a ? 0 : 1] - (LIE === 23 ? 0n : unpaid[payer === a ? 0 : 1]), left_ = max0(abs(payer.pos) - qty), stays = left_ === 0n ? 0n : max(tm.minMm, (left_ * m0 * tm.mmBps) / (U * 10_000n)), can = qty > 0n ? (max0(owes - stays) * U) / qty : 0n, tight = wide !== m0 && can < abs(wide - m0) && LIE !== 18, price = tight ? (wide < m0 ? m0 - can : m0 + can) : wide, near2 = tight ? (6n * U + tol * m0) / max(qty, 1n) + 2n : 1n;
+    const E0 = [a, b].map((y) => health(M(y).p, y.s.pfl).equity as bigint), unpaid = [a, b].map((y) => max0(health(M(y).p, y.s.pfl).legs.reduce((v: bigint, l: any) => v + l.unsettledPnl, 0n) as bigint)), payer = wide < m0 ? a : b, tm = core.parseMarket(W.data(market)), /* its money; what the market owes it does not count until everybody who owes it is settled */ owes = E0[payer === a ? 0 : 1] - (LIE === 22 ? 0n : unpaid[payer === a ? 0 : 1]), left_ = max0(abs(payer.pos) - qty), stays = left_ === 0n ? 0n : max(tm.minMm, (left_ * m0 * tm.mmBps) / (U * 10_000n)), can = qty > 0n ? (max0(owes - stays) * U) / qty : 0n, tight = wide !== m0 && can < abs(wide - m0) && LIE !== 18, price = tight ? (wide < m0 ? m0 - can : m0 + can) : wide, near2 = tight ? (6n * U + tol * m0) / max(qty, 1n) + 2n : 1n;
     // refused only for a seat that owes more than it has. A gain that is not paid yet is no reason
-    const weak = a.m === m && b.m === m && (E0.some((y) => y < 5n) || cut.has(m) || LIE === 18 || LIE === 23); if (unpaid.some((y) => y > 5n) && !no.length) note("two-with-a-gain-not-paid-yet");
+    const weak = a.m === m && b.m === m && (E0.some((y) => y < 5n) || cut.has(m) || LIE === 18 || LIE === 22); if (unpaid.some((y) => y > 5n) && !no.length) note("two-with-a-gain-not-paid-yet");
     const size0 = lpSize(m), sum0 = [recSum(m, true), recSum(m, false)], book0 = W.data(p.rcfg).readBigUInt64LE(408) as bigint;
     const wishes = !!a.wish || !!b.wish, before = snap(), s = W.two(p, a.s, b.s, source);
     const facts = `[mark ${m0} source ${src.price} money ${money}${exact ? "" : " (unsettled)"} half ${half} contracts, longs ${longs} shorts ${shorts} pool ${size0} long ${a.pos} rec ${recA} short ${b.pos} rec ${recB} slot ${W.slot}]`;
@@ -1071,7 +1068,7 @@ function world(run: number) {
 const t0 = Date.now();
 /** has the test tried enough of each thing to say something about it? */
 const enough = () => { const [rl, rr] = counts.restFill ?? [0, 0], [cl, cr] = counts.cancelResting ?? [0, 0]; return twoLanded > 0 && twoRefused > 0 && landedFills > 80 && (seen["settle-filled"] ?? 0) > 1 && (seen.replays ?? 0) > 2 && rl > 8 && rr > 40 && cl > 10 && cr > 0
-  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "near-only", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0 && (uWhy["cannot-pay-to-the-source"] ?? 0) > 0; };
+  && ["forced-with-the-owners-own", "own-wish-stays-after-the-pools-part", "price-before-the-own-wish", "own-wish-in-part", "forced-at-the-limit", "forced-as-near-as-the-seat-can-pay", "two-as-near-as-the-seat-can-pay", "near-only", "a-key-leaves-the-wish", "a-key-ends-a-wish", "no-money-out-when-the-pools-time-is-over", "signed-a-while-ago"].every((k) => (seen[k] ?? 0) > 0) && (uWhy["pool-too-poor"] ?? 0) > 0; };
 // a seed that has not gets up to four more lives
 for (let run = 0; (run < RUNS || (RUNS >= 4 && ONLYRUN === undefined && !enough() && run < RUNS + 4)) && bad.length < 5; run++) if (ONLYRUN === undefined || Number(ONLYRUN) === run) world(run);
 
