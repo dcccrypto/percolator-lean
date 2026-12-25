@@ -4,7 +4,7 @@ Files: `orders-server/loss.ts` (the rule, no network), `orders-server/server.ts`
 
 ## Why
 
-Alice puts $5,000 into a market on a token with $50,000 in its DEX pools. Bob opens a long, buys the token on the DEX until the price is 50 % higher, closes, opens a short, sells the token back, closes. The DEX fee of the round trip is about $30. The program's own loss book forgets a tenth of the pool a day, so Bob can come back every day.
+Alice puts $5,000 into a market on a token with $50,000 in its DEX pools. Bob opens a long, buys the token on the DEX until the price is 50 % higher, closes, opens a short, sells the token back, closes. The DEX keeps about $110 of that round trip; if Bob made the coin and most of the fee comes back to him, about $30. The program's own loss book forgets a tenth of the pool a day, so Bob can come back every day.
 
 The stop does not prevent the first round. It ends the series.
 
@@ -16,10 +16,12 @@ The pool is treated like a fund: `idx` is what one dollar that was in the pool a
 |---|---|
 | the pool's contracts x the move of Core's counters (price and funding) | the owner's deposits |
 | what a fill paid the pool, at most 10 % of the contracts that changed hands | gifts by anybody |
-| money that is missing while somebody holds a position | the owner's withdrawals (the program allows them only while nobody holds one) |
+| any other money that is missing | the owner's withdrawals |
 
-- All of it is read from the pool's and the market's accounts. Logs are not used: anybody can write a line into a transaction that names the pool.
-- **Best** = the highest `idx` of the last 7 days, kept by the hour. A gain counts only once the position is closed; a loss counts at once, at the mark. Else a push and back would leave a high that never was money.
+- **What is a withdrawal:** the program lets the owner take money out only while its own records are empty, and it writes the slot of each fill into its loss book. Records empty and no fill since the state that the server knew: a withdrawal, however long nothing was heard. In doubt it is a loss, and the owner says go on. Open interest in Core is no sign: two wallets can trade there without the pool.
+- All of it is read from the accounts of the pool and the market. Logs are not used: anybody can write a line into a transaction that names the pool.
+- **Best** = the highest `idx` of the last 7 days, kept by the hour. A gain counts for nothing until the position is closed: not for the best, not for opening again, not for the room. Else a push and back would leave a high that never was money, or a push the other way would open a stopped pool. A loss counts at once, at the mark.
+- **Time** is counted in slots, not by the machine's clock.
 - **Younger than 7 days:** the best since the start. There is no grace time.
 - **Fees of the creator** are paid beside the pool and are not in it.
 
@@ -28,10 +30,10 @@ The pool is treated like a fund: `idx` is what one dollar that was in the pool a
 | Loss | Openings | Closing, reducing, taking money out |
 |---|---|---|
 | none to 10 % | a side may be worth 2 x what is left to the line, and never more than the feed's limit. The limit is signed into each fill and the program holds everybody to it | always |
-| too little left for the smallest order | refused, code `stop` | always |
+| too little left for the smallest order (a pool that is too small for it without any loss is not stopped; the program refuses there) | refused, code `stop` | always |
 | over 10 % | refused, code `stop`, with the loss in words | always |
 
-It opens again by itself when the pool has won back to 8 % under its best. The best does not age while it is stopped. Otherwise the owner says go on.
+It opens again by itself when the pool has won back to 8 % under its best. The best does not age while it is stopped; once open, the last 7 days count again. Otherwise the owner says go on.
 
 Turning a position round is an opening: refused. Without the reduce-only flag a close passes as long as it does not cross zero.
 
@@ -39,19 +41,20 @@ Turning a position round is an opening: refused. Without the reduce-only flag a 
 
 The key in `lpAuth` signs a text (`goOnText`): the pool, the loss that was shown, the slot. The app shows it in My Markets. It moves no money and needs no transaction. From then on the loss is counted anew.
 
-Refused: another key, another pool, a loss smaller than the real one by more than a point, a text signed before this stop began, one that was used before, one from more than 50 slots ahead. For a market that is still open (the owner wants the larger size back) the text is good for 150 slots.
+Refused: another key, another pool, a loss smaller than the real one by more than a point, a text signed before the loss, one that was used before, one from more than 50 slots ahead. For a market that is still open (the owner wants the larger size back) the text is good for 150 slots.
 
 ## Three servers
 
 - Each measures for itself. A fill needs two signatures, so one server that is stopped alone holds nothing up, and one that is open alone fills nothing.
 - Whoever hears the owner's word passes it on, and again to a server that comes back.
 - **Memory:** a JSON file per pool in `stop.dir`, written with a rename, at once when it stops or opens and otherwise every 5 s. The state includes the best of each hour.
-- **A server that was away:** what the counters did in between is worked out from the two states. Money that is missing after 90 s of silence counts as a loss, also if it was the owner's withdrawal: then the owner says go on.
-- **A lost file:** the loss that the program's own book still remembers. That one forgets a tenth of the pool a day, so do not lose two of the three files.
+- **A server that was away:** what the counters did in between is worked out from the two states. If the pool had fills meanwhile, missing money counts as a loss. If it missed a stop and the owner's word, it takes the word when another server passes it on.
+- **A lost file** can leave one server stopped alone, or open alone. Neither changes what fills; `stop` in the health answer shows it.
+- After it such a server starts from the loss that the program's own book still remembers. The book forgets a tenth of the pool a day, so do not lose two of the three files.
 
 ## Settings
 
-`stop: { dir, line: 0.1, back: 0.08, hours: 168, room: 2 }` in the server's configuration. Without it there is no rule; on mainnet (by genesis hash) the server does not start without it. Only for markets of users; a public feed has none.
+`stop: { dir, line: 0.1, back: 0.08, hours: 168, room: 2 }` in the server's configuration. Without it there is no rule; on mainnet (by genesis hash) the server does not start without it, and nowhere with a rule that makes no sense (0 < back < line < 1). Only for markets of users; a public feed has none.
 
 ## What it costs
 
@@ -59,6 +62,7 @@ NUMBERS
 
 ## What it does not do
 
+- **A high that somebody makes.** When a pool holds a gain on paper, a pusher can turn it into money for the pool with a trade in and out; if the price then goes back, the pool is under that high though it has what it began with. It costs them the push and the spread, and the owner a signature.
 - **The first loss.** It can pass the line by what the price moves between two looks, and by what positions opened before still win.
 - **A patient pusher** who stays above the line takes up to about a tenth of the pool in 7 days and is never stopped. Only a size at which a push does not pay ends that (`OF_CAP_SHARE` in percolator-oracle-keeper).
 - **An owner who always says go on** can lose a tenth each time.

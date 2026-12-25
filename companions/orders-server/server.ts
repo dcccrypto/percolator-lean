@@ -16,7 +16,7 @@ import { Connection, Keypair, PublicKey, type VersionedTransaction } from "@sola
 import * as ord from "../client/orders.js";
 import * as core from "../core2/index.js";
 import { ed25519 } from "@noble/curves/ed25519";
-import { hearGoOn, Loss, RULE, type GoOn, type Look } from "./loss.js";
+import { hearGoOn, Loss, RULE, type GoOn, type Look, type Rule } from "./loss.js";
 import { isUserMarket, parseRiskCfg } from "../client/risk.js";
 import { accept, Answers, big, check, coSign, fillTx, greeting, idle, idOf, jobId, No, opens, OWN_DOING, Partners, same, sigOf, Slots, Spoilt, terms, type Fill, type Market, type Signed, type Words } from "./rules.js";
 
@@ -40,8 +40,8 @@ function watch(k: PublicKey, fits: (a: { owner: PublicKey; data: Buffer }) => bo
   const p = (async () => {
     // an account that is not what it should be costs one question and no subscription
     if (!keep) { const a = await conn.getAccountInfo(k, "processed"); if (!a || !fits(a as any)) throw new No("seat", "no such account"); }
-    let early: any; const sub = conn.onAccountChange(k, (a, c) => { const y = acc.get(id); if (!y) { early = a; return; } y.a = a as any; y.at = c.slot; y.wake.forEach((f) => f()); }, "processed");
-    try { const a = early ?? (await conn.getAccountInfo(k, "processed")); if (!a || !fits(a as any)) throw new No("seat", "no such account"); acc.set(id, { a: early ?? a, at: 0, sub, used: now(), keep, wake: new Set() }); } catch (e) { conn.removeAccountChangeListener(sub).catch(() => {}); throw e; }
+    let early: any, from = 0; const sub = conn.onAccountChange(k, (a, c) => { const y = acc.get(id); if (!y) { early = a; from = c.slot; return; } y.a = a as any; y.at = c.slot; y.wake.forEach((f) => f()); }, "processed");
+    try { const b = early ? null : await conn.getAccountInfoAndContext(k, "processed"), a = early ?? b?.value; if (!a || !fits(a as any)) throw new No("seat", "no such account"); acc.set(id, { a, at: early ? from : b!.context.slot, sub, used: now(), keep, wake: new Set() }); } catch (e) { conn.removeAccountChangeListener(sub).catch(() => {}); throw e; }
   })().finally(() => loading.delete(id)); loading.set(id, p); return p;
 }
 const forget = (id: string, x: Acc) => { acc.delete(id); conn.removeAccountChangeListener(x.sub).catch(() => {}); }, isSeat = (a: { owner: PublicKey; data: Buffer }) => a.owner.equals(rc) && a.data.length === ord.SEAT_SIZE, any = () => true;
@@ -57,7 +57,7 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
  *  cache that may stand before the node (none answers a dataSlice). False: the node does not answer, or is behind what is known here of the first one. */
 async function fresh(ks: PublicKey[]): Promise<boolean> {
   const got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
-  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0); got.value.forEach((a, i) => { const y = acc.get(ks[i].toBase58()); if (a && y && got.context.slot >= y.at) { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
+  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0); const news = got.value.flatMap((a, i) => { const y = acc.get(ks[i].toBase58()); if (!a || !y || got.context.slot < y.at) return []; y.a = a as any; y.at = got.context.slot; return [...y.wake]; }); /* all of them first: they belong together */ new Set(news).forEach((f) => f()); return ok;
 }
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
@@ -97,44 +97,46 @@ type Guard = { loss: Loss; /** who may say go on */ owner: PublicKey; file: stri
 type Served = Market & { guard?: Guard; /** the feed's limit; what is signed is `capOf` */ cap: bigint; min: bigint; answers: Answers; px: bigint; at: number }; const markets = new Map<string, Served>(); let rc!: PublicKey;
 async function serve(x: any) {
   const id: string = x.pool.cfg, old = markets.get(id); if (old) { old.cap = BigInt(x.capUsd); old.min = BigInt(x.minUsd); return; }
-  const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; rc = pool.program; await Promise.all([watch(pool.lpPortfolio, any, true), watch(pool.market, any, true)]);
+  const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; rc = pool.program; await Promise.all([watch(pool.lpPortfolio, any, true), watch(pool.market, any, true), ...(cfg.stop ? [watch(pool.cfg, any, true)] : [])]);
   const relay = await conn.getAccountInfo(pk(x.relayCfg)); if (!relay) throw new Error(`${x.relayCfg}: no relay account`); const source = new PublicKey(relay.data.subarray(72, 104));
   markets.set(id, { pool, relayCfg: pk(x.relayCfg), relayRoot: pk(x.relayRoot), pusherSet: pk(x.pusherSet), source, guard: cfg.stop ? await guard(pool) : undefined, cap: BigInt(x.capUsd), min: BigInt(x.minUsd), answers: new Answers(slot), px: 0n, at: 0 });
   conn.onLogs(pool.cfg, (l) => landed(l.signature, l.err, l.logs), "processed"); log("serves", id);
 }
 /** the pool as `Loss` wants it. Null: the market has ended */
 function lookAt(pool: ord.Pool): Look | null {
-  const m = parsed(pool.market, core.parseMarket), p = parsed(pool.lpPortfolio, core.parsePortfolio), l = core.openLegs(p).find((x) => x.market.equals(pool.market)); if (m.status !== 0) return null; let pend = 0n;
+  const m = parsed(pool.market, core.parseMarket), p = parsed(pool.lpPortfolio, core.parsePortfolio), l = core.openLegs(p).find((x) => x.market.equals(pool.market)), c = Buffer.from(acc.get(pool.cfg.toBase58())!.a.data); if (m.status !== 0) return null; let pend = 0n;
   if (l) { const d = l.rawBasis * ((l.side === 1 ? m.kLong : m.kShort) - l.entryK), D = 10_000_000_000n; pend = d >= 0n ? d / D : -((-d + D - 1n) / D); }
-  return { money: p.capital + p.totalLockedMm + p.legs.reduce((a, x) => a + (x.market.equals(pool.market) ? x.posPnl : 0n), 0n) + pend, raw: l ? (l.side === 1 ? l.rawBasis : -l.rawBasis) : 0n, entry: l?.entryK ?? 0n, kLong: m.kLong, kShort: m.kShort, mark: m.markPrice, open: m.oiLong + m.oiShort, slot, at: now() };
+  return { money: p.capital + p.totalLockedMm + p.legs.reduce((a, x) => a + (x.market.equals(pool.market) ? x.posPnl : 0n), 0n) + pend, raw: l ? (l.side === 1 ? l.rawBasis : -l.rawBasis) : 0n, entry: l?.entryK ?? 0n, kLong: m.kLong, kShort: m.kShort, mark: m.markPrice, held: c.readBigUInt64LE(440) + c.readBigUInt64LE(448), fill: c.readBigUInt64LE(408), own: BigInt(acc.get(pool.lpPortfolio.toBase58())!.at), slot };
 }
 /** Without a file from before (a new server, a lost disk) the program's own book is what is left of the memory: it forgets a tenth of the pool a day. */
 async function guard(pool: ord.Pool): Promise<Guard | undefined> {
   if (!isUserMarket(parsed(pool.market, core.parseMarket))) return undefined; // a public feed: nobody pushes that one, and the pool has no book
-  const a = await conn.getAccountInfo(pool.cfg, "processed"); if (!a) throw new Error(`${pool.cfg.toBase58()}: no pool`); const g: Guard = { loss: new Loss({ ...RULE, ...Object.fromEntries(Object.keys(RULE).filter((k) => cfg.stop[k] !== undefined).map((k) => [k, Number(cfg.stop[k])])) }), owner: parseRiskCfg(a.data).lpAuth, file: path.join(cfg.stop.dir, `${pool.cfg.toBase58()}.json`), dirty: true }, x = lookAt(pool);
+  const a = acc.get(pool.cfg.toBase58())!.a, g: Guard = { loss: new Loss(stopRule()), owner: parseRiskCfg(a.data).lpAuth, file: path.join(cfg.stop.dir, `${pool.cfg.toBase58()}.json`), dirty: true }, x = lookAt(pool);
   let known = false; try { const y = JSON.parse(fs.readFileSync(g.file, "utf8")); known = g.loss.load(JSON.stringify(y.loss)); if (!known) throw new Error("not a state of this server"); g.word = y.word; } catch (e: any) { if (e.code !== "ENOENT") log("loss: the memory of this pool is lost:", g.file, e.message); }
   if (!known && x) g.loss.begin(x, ord.lossBook(a.data, { maxMoveBps: parsed(pool.market, core.parseMarket).maxMoveBps, mark: x.mark, slot, equity: x.money, position: x.raw })?.loss ?? 0n);
   if (x) g.loss.see(x); const see = () => { const y = lookAt(pool); if (!y) return; const was = !!g.loss.stopped; g.loss.see(y); g.dirty = true; if (was !== !!g.loss.stopped) { log(was ? "opens again, it has won back:" : "stopped:", pool.cfg.toBase58(), `${(g.loss.down * 100).toFixed(1)} % under its best`); keep(g); } };
-  for (const k of [pool.lpPortfolio, pool.market]) acc.get(k.toBase58())!.wake.add(() => { try { see(); } catch (e: any) { log("loss:", e.message); } }); keep(g); return g;
+  const wake = () => { try { see(); } catch (e: any) { log("loss:", e.message); } }; for (const k of [pool.lpPortfolio, pool.market, pool.cfg]) acc.get(k.toBase58())!.wake.add(wake); keep(g); return g;
 }
 const keep = (g: Guard) => { try { fs.writeFileSync(`${g.file}.new`, JSON.stringify({ loss: JSON.parse(g.loss.save()), word: g.word })); fs.renameSync(`${g.file}.new`, g.file); g.dirty = false; } catch (e: any) { log("loss: can not write:", e.message); } };
+/** throws when it makes no sense: a server with a wrong rule does not start */
+function stopRule() { const r: Rule = { ...RULE, ...Object.fromEntries(Object.keys(RULE).filter((k) => cfg.stop[k] !== undefined).map((k) => [k, Number(cfg.stop[k])])) }; new Loss(r); return r; }
 if (cfg.stop) {
-  fs.mkdirSync(cfg.stop.dir, { recursive: true }); setInterval(() => { for (const m of markets.values()) if (m.guard?.dirty) keep(m.guard); }, 5000);
+  stopRule(); fs.mkdirSync(cfg.stop.dir, { recursive: true }); setInterval(() => { for (const m of markets.values()) if (m.guard?.dirty) keep(m.guard); }, 5000);
   // news of an account can get lost: every pool is read again twice a minute
-  setInterval(async () => { const ks = [...markets.values()].flatMap((m) => (m.guard ? [m.pool.lpPortfolio, m.pool.market] : [])); for (let i = 0; i < ks.length; i += 100) await fresh(ks.slice(i, i + 100)); }, 30_000);
+  setInterval(async () => { const ks = [...markets.values()].flatMap((m) => (m.guard ? [m.pool.lpPortfolio, m.pool.market, m.pool.cfg] : [])); for (let i = 0; i < ks.length; i += 99) await fresh(ks.slice(i, i + 99)); }, 30_000);
 }
 const stopWords = (g: Guard) => new No("stop", `the pool has lost ${(g.loss.down * 100).toFixed(1)} % of its best value of the last ${Math.round(g.loss.rule.hours / 24)} days: no new positions until it has won it back or its owner says go on. Closing works`);
-/** no new positions: stopped, or so near to it that what is left takes not even the smallest order */
-const shut = (m: Served) => { const l = m.guard?.loss, r = l?.room; return !!l?.stopped || (r !== undefined && r < m.min); };
+/** no new positions: stopped, or so near to it that what is left takes not even the smallest order. A pool that is too small for it without any loss is not stopped: the program refuses there, and a go-on would not help */
+const shut = (m: Served) => { const l = m.guard?.loss, r = l?.room; return !!l?.stopped || (r !== undefined && r < m.min && l!.full! >= m.min); };
 /** what this server lets a side of the market be worth now */
 const capOf = (m: Served) => { const r = m.guard?.loss.room; return r !== undefined && r < m.cap ? r : m.cap; };
-const stopOf = (m: Served) => m.guard && { stopped: shut(m), since: m.guard.loss.stopped?.at ?? null, lostPct: Math.round(m.guard.loss.down * 1000) / 10, line: m.guard.loss.rule.line * 100, owner: m.guard.owner.toBase58() };
+const stopOf = (m: Served) => m.guard && { stopped: shut(m), since: m.guard.loss.stopped?.slot ?? null, lostPct: Math.round(m.guard.loss.down * 1000) / 10, line: m.guard.loss.rule.line * 100, owner: m.guard.owner.toBase58() };
 /** The owner's word, from an app or from another server. Whoever takes it tells the others. */
 function goOn(x: any): { t: string; pool: string; by: number; open: boolean; why?: string } {
   const pool = String(x.pool), m = markets.get(pool), g = m?.guard, no = (why: string) => ({ t: "goon", pool, by: me, open: !!g && !shut(m!), why }); if (!g) return no(m ? "this server has no such rule" : "this server does not serve the pool");
-  const w: GoOn = { pool: m!.pool.cfg, shown: Number(x.shown), slot: BigInt(x.slot) }, sig = Buffer.from(String(x.sig), "base64"), said = g.loss.lastSaid, why = hearGoOn(g.loss, w, sig, g.owner, slot, now()); if (why) return no(why);
+  const w: GoOn = { pool: m!.pool.cfg, shown: Number(x.shown), slot: BigInt(x.slot) }, sig = Buffer.from(String(x.sig), "base64"), said = g.loss.lastSaid, why = hearGoOn(g.loss, w, sig, g.owner, slot); if (why) return no(why);
   if (g.loss.lastSaid !== said) { g.word = { t: "goon", pool, shown: w.shown, slot: `${w.slot}`, sig: sig.toString("base64") }; log("the owner says go on:", pool, `${w.shown / 10} %`); keep(g); tellAll(g.word); }
-  return { t: "goon", pool, by: me, open: true };
+  return shut(m!) ? no("too little is left in the pool for the smallest order") : { t: "goon", pool, by: me, open: true };
 }
 let readAt = 0; async function readMarkets() { const t = fs.statSync(cfg.markets).mtimeMs; if (t === readAt) return; readAt = t; for (const x of JSON.parse(fs.readFileSync(cfg.markets, "utf8"))) await serve(x).catch((e) => { readAt = 0; log("market:", e.message); }); }
 const priced = (line: string) => { const t = JSON.parse(line), m = markets.get(t.m); if (!m) return; const px = BigInt(t.px); if (px <= 0n || typeof t.at !== "number") return; m.px = px; m.at = t.at; if (t.capUsd !== undefined && t.capUsd !== null) m.cap = BigInt(t.capUsd); m.answers.tick({ at: t.at, px }, slot); };

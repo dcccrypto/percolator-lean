@@ -12,8 +12,9 @@ import { Keypair, PublicKey, VersionedTransaction } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX } from "@litesvm/orderworld.js";
 // @ts-ignore
-import { check, finish, U, errorOf } from "@litesvm/world.js";
+import { check, finish, U, TOKEN, errorOf } from "@litesvm/world.js";
 import * as ord from "../../client/orders.js";
+import * as risk from "../../client/risk.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import { goOnText } from "../../orders-server/loss.js";
 
@@ -47,14 +48,16 @@ const told = () => news("account", [b58(P.market), b58(P.lpPortfolio)], acct);
 // ---- the servers ----
 const url = (i: number) => `ws://127.0.0.1:${port + 5 + i}`, src = process.env.SERVER ?? "orders-server/server.ts", bundle = `e2e/rw/.server-stop.${process.pid}.mjs`; execFileSync("node_modules/.bin/esbuild", [src, "--bundle", "--platform=node", "--format=esm", "--packages=external", "--log-level=warning", `--outfile=${bundle}`]);
 fs.writeFileSync(`${dir}/markets.json`, JSON.stringify([{ capUsd: "100000000000000", minUsd: "10000000", pool: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, b58(v as PublicKey)])), relayCfg: b58(p.l.oracleCfg.publicKey), relayRoot: b58(W.root), pusherSet: b58(W.set_) }]));
+// a server that signs whatever limit it likes: it knows the feed's only, and does not listen to the others
+const liar = bundle.replace(".mjs", ".liar.mjs"); { const t = fs.readFileSync(bundle, "utf8"), y = t.replace(/(capOf = \(m\) => \{)/, "$1 return m.cap;").replace(/cap: BigInt\(x\.cap\)/, "cap: 1n << 62n"); if (y.length < t.length + 10) console.log("the lying server is not one"); fs.writeFileSync(liar, y); }
 const app: Record<number, WebSocket> = {}, said: { from: number; x: any }[] = [], memory = (i: number) => `${dir}/memory${i}/${pool}.json`;
 const connect = async (i: number) => { for (let n = 0; ; n++) { const w = new WebSocket(url(i)), up = await new Promise<boolean>((r) => { w.on("open", () => r(true)); w.on("error", () => r(false)); }); if (up) { app[i] = w; w.on("message", (d) => said.push({ from: i, x: JSON.parse(String(d)) })); return; } if (n > 100) { console.log(logs()); throw new Error("the server does not start"); } await sleep(100); } };
-const begin = (i: number, stop: any = { dir: `${dir}/memory${i}` }) => { fs.writeFileSync(`${dir}/key${i}.json`, JSON.stringify([...PUSH[i].secretKey]), { mode: 0o600 });
+const begin = (i: number, stop: any = { dir: `${dir}/memory${i}` }, program = bundle) => { fs.writeFileSync(`${dir}/key${i}.json`, JSON.stringify([...PUSH[i].secretKey]), { mode: 0o600 });
   fs.writeFileSync(`${dir}/s${i}.json`, JSON.stringify({ idx: i, port: port + 5 + i, peers: ALL.map(url), rpc: `http://127.0.0.1:${port}`, wss: `ws://127.0.0.1:${port + 1}`, feed: `ws://127.0.0.1:${port + 10 + i}`, burst: 1000, markets: `${dir}/markets.json`, keys: keys.map(b58), keyFile: `${dir}/key${i}.json`, fastestSlotMs: 0.5, stop }));
-  const log = fs.openSync(`${dir}/server${i}.log`, "a"); kids[i] = spawn(process.execPath, [bundle], { env: { ...process.env, CFG: `${dir}/s${i}.json` }, stdio: ["ignore", log, log] }); };
+  const log = fs.openSync(`${dir}/server${i}.log`, "a"); kids[i] = spawn(process.execPath, [program], { env: { ...process.env, CFG: `${dir}/s${i}.json` }, stdio: ["ignore", log, log] }); };
 const end = async (i: number) => { const k = kids[i]!; kids[i] = undefined; await new Promise<void>((r) => { k.on("exit", () => r()); k.kill("SIGKILL"); }); };
-const logs = () => ALL.map((i) => `--- server ${i}\n${fs.readFileSync(`${dir}/server${i}.log`, "utf8").split("\n").slice(-25).join("\n")}`).join("\n"), again = async (i: number, stop?: any) => { begin(i, stop); await connect(i); await sleep(1200); };
-process.on("exit", () => { kids.forEach((k) => k?.kill()); fs.rmSync(bundle, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); });
+const logs = () => ALL.map((i) => `--- server ${i}\n${fs.readFileSync(`${dir}/server${i}.log`, "utf8").split("\n").slice(-25).join("\n")}`).join("\n"), again = async (i: number, stop?: any, program?: string) => { begin(i, stop, program); await connect(i); await sleep(1200); };
+process.on("exit", () => { kids.forEach((k) => k?.kill()); fs.rmSync(bundle, { force: true }); fs.rmSync(liar, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); });
 ALL.forEach((i) => begin(i)); for (const i of ALL) await connect(i); await sleep(1500);
 
 // ---- people ----
@@ -70,7 +73,14 @@ try {
   const honest = await seat(), pusher = await seat(), late = await seat();
   { const a = await order(honest, { qty: 2n * U }), b = await order(pusher, { qty: 15n * U }); check("STOP.before", a.ok && b.ok, show([a, b])); const x = await state(0); check("STOP.shown", x.stop?.stopped === false && x.stop?.owner === b58(owner.publicKey) && BigInt(x.capUsd) > 1_900n * U && BigInt(x.capUsd) < 2_100n * U, show(x)); }
   // the size goes down with the money: at half of the way to the line a side may be worth half as much, and the program holds everybody to what the servers signed
+  // two wallets that trade with each other in Core, without the pool, do not turn the owner's withdrawal into a loss. The seats' holders are out for it
+  for (const s of [honest, pusher]) await order(s, { buys: false, reduceOnly: true, qty: ord.ALL });
+  { if (!W.markets.some((x: any) => x.equals(P.market))) W.markets.push(P.market); const tr = W.trade(P.market, W.owner(1000n * U), W.owner(1000n * U), 1000n), oi = W.of(P.market, "oiLong"); check("STOP.they-hold-something-in-core", oi > 0n, show([tr?.ok, tr?.code, `${oi}`])); told(); await sleep(300); const t = W.token(owner.publicKey, 0n), w = W.send(risk.lpWithdraw(W.rc, { cfg: P.cfg, percolator: W.core, dex: W.dex, market: P.market, lpPortfolio: P.lpPortfolio, rcPda: P.rcPda, lpAuth: owner.publicKey, destTok: t, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, amount: 2_000n * U } as any), [owner]);
+    told(); await sleep(400); const x = await state(0); check("STOP.a-withdrawal-is-no-loss", w.ok && x.stop?.stopped === false && x.stop?.lostPct < 1, show([w.code, x])); W.must(W.payIx(6, p.lp, W.payer.publicKey, W.token(W.payer.publicKey, 2_000n * U), 2_000n * U), [W.payer]); told(); }
+  { const a = await order(honest, { qty: 2n * U }), b = await order(pusher, { qty: 15n * U }); check("STOP.in-again", a.ok && b.ok, show([a, b])); }
   await drive(125n * U); { const x = await state(1), c = BigInt(x.capUsd); check("STOP.room-goes-down", x.stop?.lostPct > 3.5 && x.stop?.lostPct < 4.5 && c > 1_000n * U && c < 1_300n * U, show(x)); const r = await order(late, { qty: 2n * U }), got = signedCap.at(-1) ?? 0n; check("STOP.the-smaller-size-is-what-they-sign", !r.ok && got > 1_000n * U && got <= c + U, show([r, `${got}`, `${c}`])); }
+  // one of the three signs too much: the other two hold to their own limit
+  { await end(0); await again(0, undefined, liar); const c = BigInt((await state(1)).capUsd), n = signedCap.length, big = await order(late, { qty: 14n * U }, [0], 5000), over = signedCap.slice(n).filter((x) => x > c + 5n * U); check("STOP.a-server-that-signs-too-much-finds-nobody", !big.ok && !over.length && BigInt((await state(0)).capUsd) > c * 2n, show([big, over.map(String), `${c}`])); await end(0); await again(0); }
   // what is left takes not even the smallest order: no new positions either, and it says so, though the loss is still over the line
   { const f = `${dir}/markets.json`, x = JSON.parse(fs.readFileSync(f, "utf8")), min = async (v: string) => { x[0].minUsd = v; fs.writeFileSync(f, JSON.stringify(x)); for (let k = 0; k < 90 && !(await Promise.all(ALL.map(state))).every((y) => y.minUsd === v); k++) await sleep(100); }, was = x[0].minUsd; await min(`${1_500n * U}`);
     const y = await state(0), r = await order(late, { qty: 14n * U }); check("STOP.too-little-left-is-a-stop", y.stop?.stopped === true && y.stop?.lostPct < 10 && !r.ok && r.codes.every((c) => c === "stop"), show([y, r])); await min(was); check("STOP.and-ends-with-it", (await stops()).every((z) => z === false)); }
@@ -86,11 +96,14 @@ try {
   await sleep(5200); await end(0); await again(0); check("STOP.after-a-restart", (await state(0)).stop?.stopped === true, show(await state(0)));
   // the servers do not agree: one that knows nothing alone can fill nothing, and one alone can hold nothing up
   await end(1); fs.rmSync(memory(1)); { const x = JSON.parse(fs.readFileSync(memory(2), "utf8")); void x; } await again(1); { const x = await state(1), r = await order(late, {}); check("STOP.a-lost-file-falls-back-to-the-book", x.stop && x.stop?.lostPct > 5, show(x)); if (!x.stop?.stopped) check("STOP.one-open-server-fills-nothing", !r.ok, show(r)); }
-  // the owner
+  // the owner. All three are stopped when they speak
+  await end(1); fs.copyFileSync(memory(0), memory(1)); await again(1); check("STOP.all-three-again", (await stops()).every((x) => x === true), show(await Promise.all(ALL.map(state))));
   const lost = Math.round((await state(0)).stop?.lostPct * 10), before = W.slot as bigint; check("STOP.a-stranger-is-not-heard", !!(await goon(0, lost, Keypair.generate())).why); check("STOP.a-loss-that-was-not-shown", !!(await goon(0, 20)).why); check("STOP.still-stopped", (await state(0)).stop?.stopped); void before;
   await end(2); { const y = await goon(0, lost); check("STOP.the-owner-is-heard", y.open === true && !y.why, show(y)); } await sleep(300); check("STOP.the-others-hear-it", (await state(1)).stop?.stopped === false); await again(2); await sleep(500); check("STOP.so-does-one-that-was-away", (await state(2)).stop?.stopped === false, show(await state(2)));
   { const r = await order(late, {}); check("STOP.open-again", r.ok, show(r)); }
   { const x = JSON.parse(fs.readFileSync(memory(2), "utf8")); x.loss.stop = { at: now(), slot: Number(W.slot), best: x.loss.idx * 1.3 }; await end(2); fs.writeFileSync(memory(2), JSON.stringify(x)); await again(2); check("STOP.one-alone-is-stopped", (await state(2)).stop?.stopped === true); const r = await order(late, {}, ALL, 5000); check("STOP.one-alone-holds-nothing-up", r.ok, show(r)); }
+  // a rule that makes no sense
+  for (const bad of [{ line: 10 }, { line: "10%" }]) { await end(2); begin(2, { dir: `${dir}/memory2`, ...bad }); const k = kids[2]!, code = await Promise.race([new Promise<number | null>((r) => k.on("exit", (c) => r(c))), sleep(15_000).then(() => 0)]); check(`STOP.no-start-with-${JSON.stringify(bad)}`, !!code, `${code}`); begin(2); await connect(2); await sleep(500); }
   // without the rule in the configuration there is none
   await end(2); await again(2, null); { const x = await state(2); check("STOP.off-by-default", x.t === "ready" && x.stop === undefined, show(x)); }
   // on the chain with real money no server runs without it
