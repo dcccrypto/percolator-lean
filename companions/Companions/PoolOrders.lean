@@ -103,8 +103,9 @@ def FRESH_SLOTS : UInt64 := 10
 def ASK_DELAY : UInt64 := 12
 /-- SettleClose works for this long after the wish, DropClose from then on. -/
 def ASK_LIFE  : UInt64 := 20
-/-- With a feed of our pushers the oldest post that the price counts was made at least `PUSH_DELAY` slots after the wish (so none of them can be from
-    before it) and is at most `PUSH_AGE` slots old: each pusher posts every 10.5 s, so right after a post the oldest one of three is about 7 s old. -/
+/-- With a feed of our pushers a quorum of the posts that the price counts was made at least `PUSH_DELAY` slots after the wish (`publishSlot` is the
+    slot of the k-th newest post that agrees, `PushFeedModel.agg_slot_quorum`) and is at most `PUSH_AGE` slots old: each pusher posts every 10.5 s,
+    so right after a post the second newest is about 3.5 s old. -/
 def PUSH_DELAY : UInt64 := 15
 def PUSH_AGE   : UInt64 := 60
 /-- and this is the last slot after the wish in which it can be filled. A pusher that fell silent may hold the time of the feed back for a while. -/

@@ -137,11 +137,12 @@ section("ask", () => {
 });
 // ---- the same on a feed of our pushers ----
 section("askpush", () => {
-  const { W, p } = start({ user: true }), s = W.sit(p, 5_000n * U); ok("PSH.long", W.fast(s, { buys: true, qty: 5n * U }, { px: 100n * U })); W.settle(); ok("PSH.asks", W.ask(s)); W.wait(10); W.all(p.src.key, 100n * U); no("PSH.post-too-early", W.settleAsk(s), E.notYet); W.wait(5); for (const i of [0, 1]) { W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 100n * U : null))); W.wait(29); } no("PSH.one-old-post-is-too-old", W.settleAsk(s), E.notYet); // the third one is from before
+  const { W, p } = start({ user: true }), s = W.sit(p, 5_000n * U); ok("PSH.long", W.fast(s, { buys: true, qty: 5n * U }, { px: 100n * U })); W.settle(); ok("PSH.asks", W.ask(s)); W.wait(10); W.all(p.src.key, 100n * U); no("PSH.post-too-early", W.settleAsk(s), E.notYet); W.wait(5); W.posts(p.src.key, [100n * U, null, null]); W.wait(29); no("PSH.one-new-post-is-not-enough", W.settleAsk(s), E.notYet); // the other two are from before
   W.all(p.src.key, 98n * U); W.wait(61); no("PSH.post-too-old", W.settleAsk(s), E.notYet); W.wait(90); W.all(p.src.key, 98n * U); no("PSH.wish-too-old", W.settleAsk(s), E.notYet); ok("PSH.dropped", W.drop(s)); ok("PSH.asks-again", W.ask(s));
-  for (const i of [0, 1, 2]) { W.wait(28); W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 98n * U : null))); } // the pushers' real rhythm: one post every 3.5 s, so the oldest of three is 7 s old
+  for (const i of [0, 1, 2]) { W.wait(28); W.posts(p.src.key, [0, 1, 2].map((j) => (j === i ? 98n * U : null))); } // the pushers' real rhythm: one post every 3.5 s, so the second newest is 3.5 s old
   const m0 = W.money(s.pfl); ok("PSH.filled", W.settleAsk(s)); W.settle(); const lost = m0 - W.money(s.pfl); check("PSH.at-the-post", W.size(p, s) === 0n && lost >= D(10) && lost < D(10.6), `lost ${f(lost)}`);
   const after = (slots: number) => { ok(`PSH.asks-${slots}`, W.ask(s)); W.wait(slots - 50); W.all(p.src.key, 98n * U); W.wait(50); return W.settleAsk(s); };
+  const o = W.sit(p, 5_000n * U); ok("PSH.another-long", W.fast(o, { buys: true, qty: U }, { px: 98n * U })); W.all(p.src.key, 98n * U); ok("PSH.another-asks", W.ask(o)); W.wait(14); W.posts(p.src.key, [98n * U, null, null]); W.wait(1); W.posts(p.src.key, [null, 98n * U, null]); no("PSH.one-of-two-a-slot-too-early", W.settleAsk(o), E.notYet); W.wait(1); W.posts(p.src.key, [98n * U, null, null]); ok("PSH.two-new-posts-beside-an-old-one", W.settleAsk(o)); W.settle(); check("PSH.another-is-out", W.size(p, o) === 0n);
   ok("PSH.in-its-last-slot", after(150)); no("PSH.one-slot-past-its-life", after(151), E.notYet);
 });
 // ---- pools that an older program made, and pools of this one ----

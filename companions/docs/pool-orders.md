@@ -14,7 +14,7 @@ won 23 % of a pool in 2.0 hours. Filled at the next price the same bots lose (nu
 transaction with the order, its price and that of a second server; both sign the whole transaction. One transaction, one block. Nothing is written down before,
 nothing is locked, nobody is fined.
 **Without our servers: closing only.** `AskClose` writes the wish down. Anybody settles it (`SettleClose`): on a Pyth market at the one update that is the first of
-its feed at least 12 s later (the chain's clock is up to 9.4 s behind, so less would be a price that is already known); on a market of our own pushers at a price whose oldest counted post was made at least 15 slots after the wish, for 150 slots. After 20 s the trader may
+its feed at least 12 s later (the chain's clock is up to 9.4 s behind, so less would be a price that is already known); on a market of our own pushers at a price that two of the pushers have posted at least 15 slots after the wish (a third, older post may count beside them), for 150 slots. After 20 s the trader may
 drop it, free. Opening needs the servers.
 If no price comes at all, Core's wind-down (after `maxStaleness`) is the last way out, as before. The same after a retired source, whose
 mark stands for good: the price signers' prices still let out everybody whose other side the pool holds, at any distance from the mark; the rest leaves in the wind-down.
