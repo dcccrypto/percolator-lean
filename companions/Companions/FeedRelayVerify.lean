@@ -3,6 +3,7 @@
     FeedRelay.lean changes the relay ELF.
 -/
 import Companions.FeedRelay
+import LeanSVM.Verify
 
 namespace Companions.FeedRelay
 
@@ -216,5 +217,28 @@ theorem lossyPay_false {sent extra oiR rR : UInt64} (he : extra.toNat < 2 ^ 63) 
   by_cases hr : oiR < rR
   · simp only [gt_iff_lt, hr, if_true, hD] at h ⊢; rw [hN] at h ⊢; omega
   · simp only [gt_iff_lt, hr, if_false, UInt64.toNat_zero] at h ⊢; rw [hN]; omega
+
+/-! ### Prices of PushFeed -/
+
+open LeanSVM LeanSVM.Verify Percolator in
+/-- **The relay takes no price from a paused feed** (a pause writes price 0), and none that is too old: what `Crank` asks of the record of a
+    PushFeed feed before it moves a mark. -/
+theorem checkPushFresh_ok {cData fd : Ptr} {cur : UInt64} {s t : SvmState} (h : checkPushFresh cData fd cur s = .ok () t) :
+    0 < (s.readU64 (fd + OracleAdapter.FeedOff.price)).toNat ∧ s.readU64 (fd + OracleAdapter.FeedOff.publishSlot) ≤ cur ∧
+      cur - s.readU64 (fd + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (cData + CfgOff.maxSourceAge) := by
+  unfold checkPushFresh at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨h1, h⟩ := SvmPeel.bind_require_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨h2, _⟩ := SvmPeel.bind_require_ok h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h1 h2
+  exact ⟨by simpa using UInt64.lt_iff_toNat_lt.mp h1.1, h1.2, h2⟩
+
+open LeanSVM LeanSVM.Verify Percolator in
+/-- The same, said the other way round. -/
+theorem paused_feed_refused {cData fd : Ptr} {cur : UInt64} {s : SvmState} (hp : s.readU64 (fd + OracleAdapter.FeedOff.price) = 0) :
+    ∀ t, checkPushFresh cData fd cur s ≠ .ok () t := by
+  intro t h; have := (checkPushFresh_ok h).1; rw [hp] at this; exact absurd this (by decide)
 
 end Companions.FeedRelay

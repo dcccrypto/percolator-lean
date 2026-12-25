@@ -12,7 +12,8 @@ Version 2 is for the stack on the rewritten Core. A feed has 576 bytes. The firs
   cannot be applied after a cut (`e2e/litesvm/pushgov.ts`, rows `L3`).
 - **Evidence.** PROVEN: `limit_between`, `limit_step`, `limit_step_tenth`, `limit_progress`, `run_floor`, `limit_never_stuck` (`Companions/PushFeedLimit.lean`), `limitFeed_ok`, `limitFeed_frame` (`PushFeedVerify.lean`), and the claims below, whose proofs were
   built again on this version, except claim 14: a feed of version 2 is not Toly's record (`layout_custom_words`). TESTED: `e2e/rw/usermarket.ts` on the certified program (one and two bad pushers, a pump, a rug, an outage, the cap), with
-  mutants `um_limit`, `um_limit_per_post`, `um_agree`, `um_cap_raise`, `um_cap_delay`. The Rust rows named below (`tools/scenario-harness`) ran on v1 only.
+  mutants `um_limit`, `um_limit_per_post`, `um_agree`, `um_cap_raise`, `um_cap_delay`, `pf_oldest`, `pf_newest`, `pf_least`.
+  NOT PROVED, tested only: LowerCap, InitFeed, InitRoot, Cancel, SetPausers, and that a post on a paused feed writes no price. The Rust rows named below (`tools/scenario-harness`) ran on v1 only.
 - Certified ELF: `ci/rw-elfs.sha256`. The hashes, sizes and test reports named below are those of v1.
 
 ## Version 1.1
@@ -92,8 +93,9 @@ So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, 
     PROVEN: `initSet_keys`, `initSet_distinct`, `apply_set_keys`, `tighten_keys`, `revertTighten_keys`, `removeKey_keys`.
 13. **Pause.** A pause sets `paused`, `price = 0` and `publishSlot = 0` on every listed feed. A pauser that is not admin or guardian
     may only pause, and only once: its armed byte goes 1 → 0. PROVEN: `pause_pauser_disarms`, `pause_zeroes_record`.
-    Toly's parser refuses the paused record unless the consumer passes `allowStale = true`, in which case it gets `(0, 0)`
-    (`paused_record_refused`). The two pausers must be different keys (v1.1; TESTED R0i, Q16i2).
+    Its two readers take no price of 0 and none that is too old: the relay (`checkPushFresh_ok`, `paused_feed_refused` in
+    `FeedRelayVerify.lean`), so the mark stands still, and the pool's price check (`pushSource_ok` with `feedNumbers_ok` in `UserMarketVerify.lean`),
+    so nobody opens with the pool. TESTED: `pushgov.ts` rows `P`. (`paused_record_refused` is about Toly's parser and feeds of version 1; it never reads one of version 2.) The two pausers must be different keys (v1.1; TESTED R0i, Q16i2).
 14. **Layout.** Bytes 0..31 of a feed are exactly Toly's Custom FEED record. PROVEN: `layout_custom_compatible`,
     `layout_sizes_valid`, `layout_pending_blocks` (PushFeed.lean).
 
