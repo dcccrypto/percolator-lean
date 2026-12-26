@@ -276,7 +276,7 @@ section("breaks", () => {
     const { W, p } = start(), s = W.sit(p, 5_000n * U), r = W.fast(s, { buys: true, qty: 1n }, { px: 100n * U }); console.log(`R10: one atom ${r.ok ? "lands" : `refused ${r.code}`}; the servers have a smallest order`); check("R10.no-order-waits-on-chain", !W.seatOf(s).asked);
   }
   { // R11: at the edge of Core's band the mark moves on: the wish ends free of charge
-    const { W, p } = start({ terms: { maxMoveBps: 40n } }), a = W.sit(p, 20_000n * U), b = W.sit(p, 20_000n * U); ok("R11.long", W.fast(a, { buys: true, qty: 50n * U }, { px: 100n * U })); ok("R11.short", W.fast(b, { buys: false, qty: 50n * U }, { px: 100n * U })); ok("R11.asks", W.ask(a)); const t = W.ts; W.wait(28); W.step(p, 105n * U, 5); W.settle(); const m = W.money(a.pfl); ok("R11.ends", W.settleAsk(a, W.pythAt(p, D(95.1), t + 12n))); check("R11.free", !W.seatOf(a).asked && W.money(a.pfl) === m && W.size(p, a) === 50n * U); no("R11.fast-lane-says-so", W.exit(a, D(95.1)), 130); ok("R11.fast-lane-inside-the-band", W.exit(a, D(95.6)));
+    const { W, p } = start({ before: true, terms: { maxMoveBps: 40n } }), a = W.sit(p, 20_000n * U), b = W.sit(p, 20_000n * U); ok("R11.long", W.fast(a, { buys: true, qty: 50n * U }, { px: 100n * U })); ok("R11.short", W.fast(b, { buys: false, qty: 50n * U }, { px: 100n * U })); ok("R11.asks", W.ask(a)); const t = W.ts; W.wait(28); W.step(p, 105n * U, 5); W.settle(); const m = W.money(a.pfl); ok("R11.ends", W.settleAsk(a, W.pythAt(p, D(95.1), t + 12n))); check("R11.free", !W.seatOf(a).asked && W.money(a.pfl) === m && W.size(p, a) === 50n * U); no("R11.fast-lane-says-so", W.exit(a, D(95.1)), 130); ok("R11.fast-lane-inside-the-band", W.exit(a, D(95.6)));
   }
 });
 // ---- the signed limit on open interest ----
