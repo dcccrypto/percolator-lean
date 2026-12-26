@@ -4,6 +4,7 @@ fail. Builds are uncertified and local only; nothing is written outside OUT_DIR 
 Usage: mutants.py OUT_DIR [NAME ...]        all mutants, or the named ones; `control` = the unmodified programs built the same way,
                                            `published` = the published ELFs
        mutants.py OUT_DIR --table TSV       write the table from the results in OUT_DIR; rows without a result stay as they are
+                                           (mutants.tsv in this folder: 483 mutants of controller feda1b01; the table of a9562aba is in the review's logs)
 Env: PIN_TREE (the Core tree the companions build against), CORE_SO, ELFS (published add-on ELFs), JOBS (default 2, ~2 GB each), HEAVY (a queue command that each build is run under, e.g. "heavy run --prio 8 --mem 6").
 RiskController and PoolOrders are one program (risk_controller.so, entry Companions.PoolOrders.entrypoint): a mutant of either is built with the other."""
 import json, os, re, shlex, subprocess, sys
