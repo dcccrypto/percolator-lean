@@ -13,7 +13,7 @@ export type Sitting = { id: string; asked: boolean; forced: boolean; askSlot: bi
 /** `cfg`: the pool's account; `lp`: its portfolio; `id`: the market; `relay`: its limits (`parseRelayCfg`) */
 export type Sight = { cfg: Uint8Array; id: string; m: Market; lp: Portfolio; seats: Sitting[]; feed?: Feed; relay?: { halt: number; maxSourceAge: bigint; maxConfBps: bigint }; slot: bigint; /** the chain's clock, in seconds */ unix?: bigint };
 /** an asked close fills at a price of a later second (op 16): not before so many slots */
-export const SETTLE = ord.PUSH_DELAY, /** and only at a price that is no older; a close by the pool takes one of `ord.FORCE_AGE` */ PUSH_AGE = ord.PUSH_AGE;
+export const SETTLE = ord.PUSH_DELAY, /** and only at a price that is no older; a close by the pool waits for nothing and takes one as old as the relay does */ PUSH_AGE = ord.PUSH_AGE;
 const P = 1_000_000n, abs = (x: bigint) => (x < 0n ? -x : x), max0 = (x: bigint) => (x > 0n ? x : 0n), up = (a: bigint, b: bigint) => (a + b - 1n) / b;
 /** contracts (long > 0) and money of a portfolio in this market, with everything that the market owes it or it owes the market; nothing has to be refreshed for it. `sure`: without what the market owes it; `raw`: units */
 function sum(p: Portfolio, id: string, m: Market): { pos: bigint; settled: bigint; all: bigint; sure: bigint; raw: bigint } {
@@ -29,21 +29,22 @@ const margin = (m: Market, long: boolean, q: bigint, bps: bigint) => { if (q ===
 /** How old the feed's price is for ops 16, 22 and 23 (`pushNow`): the slots since the one of the price, or the seconds since the newest post until they agreed, whichever is more: no slot passes while the chain stands still */
 const ageOf = ({ feed: f, slot, unix }: Sight): bigint => { const slots = slot - f!.publishSlot, secs = unix === undefined ? 0n : unix - f!.posts.reduce((t, x) => (x.postSlot <= f!.lastAggSlot && x.pubTime > t ? x.pubTime : t), 0n); return secs > slots ? secs : slots; };
 /** Core takes no trade at such a mark */ const stale = (x: Sight) => x.slot > x.m.lastOracleSlot + x.m.maxStaleness;
-/** The feed's price, if op 16 takes it in this slot for a close that an owner asked for (`age`: for one by the pool up to `ord.FORCE_AGE`, ops 22 and 23 as old as the relay does: as long as the mark moves on it) */
+/** The feed's price, if op 16 takes it in this slot for a close that an owner asked for (`age`: for one by the pool, and for ops 22 and 23, as old as the relay does: as long as the mark moves on it) */
 const fits = (x: Sight, age = PUSH_AGE) => !!x.feed && x.feed.price > 0n && x.feed.publishSlot <= x.slot && ageOf(x) <= age;
-/** ops 22 and 23 also want a mark that is not too old for Core (106); op 16 closes at such a mark as well */ const taken = (x: Sight) => fits(x, x.relay?.maxSourceAge ?? 0n) && !stale(x);
-/** A price that only a close by the pool takes, and not for long: it was 61 to 75 slots old when the pushers agreed on it, or op 16 did not come. Then nobody waits for anybody */
-export const brief = (x: Sight) => !fits(x) && fits(x, ord.FORCE_AGE);
+/** op 16 takes it for a close by the pool */ const closing = (x: Sight) => fits(x, x.relay?.maxSourceAge ?? 0n);
+/** ops 22 and 23 also want a mark that is not too old for Core (106); op 16 closes at such a mark as well */ const taken = (x: Sight) => closing(x) && !stale(x);
+/** The pool may close at this price, and not for long: it was 61 to 75 slots old when the pushers agreed on it, or op 16 did not come. Then nobody waits for anybody */
+export const brief = (x: Sight) => !fits(x) && closing(x);
 /** a crank would do something: the relay is not halted and its price is not too old and not unsure */
 const cranks = ({ feed: f, relay: r, slot }: Sight) => !!f && !!r && !r.halt && f.price > 0n && f.limPrice > 0n && f.publishSlot <= slot && slot - f.publishSlot <= r.maxSourceAge && f.conf <= (f.price * r.maxConfBps) / 10_000n;
 /** The mark waits on purpose, as the keeper lets it wait (rewrite/prices.ts): the price is too old for op 16 to close who asked, and the pool loses when the mark goes there, or a side is too large (`over`). With a crank a gain would grow that nobody can stop */
 const holds = (x: Sight, pos: bigint, over: bigint) => ageOf(x) > PUSH_AGE && !stale(x) && ((x.feed!.limPrice > x.m.markPrice ? pos < 0n : pos > 0n) || over > 0n);
 /** Work of this kind can not be done by anybody now, because its price is missing: what waits goes on waiting, and the slots do not count (`Silent.note`) */
-export const stopped = (x: Sight) => { const on = x.m.status === 0, f = on && !fits(x, ord.FORCE_AGE), u = on && !taken(x), c = on && !cranks(x); return (name: string) => (name.startsWith("forced/") ? f : /^(two|under)\//.test(name) ? u : name.startsWith("mark/") && c); };
+export const stopped = (x: Sight) => { const on = x.m.status === 0, f = on && !closing(x), u = on && !taken(x), c = on && !cranks(x); return (name: string) => (name.startsWith("forced/") ? f : /^(two|under)\//.test(name) ? u : name.startsWith("mark/") && c); };
 /**
  * The names of all that is due now, `kind/address`, as the keeper says them in its health file. Only what the program would do if somebody asked it: a seat that it leaves out is not work that nobody did, and
  * an op that it refuses, or that changes nothing, is not either.
- * under/portfolio (op 22), winner/portfolio (21: also a seat with a wish of its own, and a forced close that nobody filled: from `ord.FORCE_AGAIN` on op 21 makes it go on without a new wait), forced/portfolio (16, once a price of a later slot is there), two/market (23), dead/market
+ * under/portfolio (op 22), winner/portfolio (21: also a seat with a wish of its own, and a close by the pool that ran out), forced/portfolio (16, as soon as the relay's price is not too old), two/market (23), dead/market
  * (Core 13), mark/market: positions are open and the mark stands 1 % or more from the price that it follows, or it is too old for Core (also when nothing is open: then nobody can open); not while it waits on purpose (`holds`). Nobody is under a mark that nobody moves, so without the last one a silence of everybody
  * would look like a calm market. What follows a # is the mark, or the slot of a close by the pool: when it moves, the clock starts again. rec/market (op 6): a record says more than its seat holds, after somebody sent Core's op 12 alone; that stops the
  * pool's owner, not the safety, so it never stops openings.
@@ -52,7 +53,7 @@ export function due(x: Sight): string[] {
   const { m, cfg, slot, feed } = x; if (m.status !== 0 || m.markPrice === 0n) return [];
   const pool = sum(x.lp, x.id, m), out: string[] = [], book = ord.lossBook(cfg, { maxMoveBps: m.maxMoveBps, mark: m.markPrice, slot, equity: pool.settled, owed: pool.all - pool.settled, position: pool.pos });
   if (!book) return []; // a market on a public feed: these rules are not for it
-  const line = ord.closeLineBps({ book: true, imBps: m.imBps, mmBps: m.mmBps }), closes = fits(x, ord.FORCE_AGE), old = taken(x), sides = [0, 0], size = abs(pool.pos), units = (o: number) => Buffer.from(cfg).readBigUInt64LE(o);
+  const line = ord.closeLineBps({ book: true, imBps: m.imBps, mmBps: m.mmBps }), closes = closing(x), old = taken(x), sides = [0, 0], size = abs(pool.pos), units = (o: number) => Buffer.from(cfg).readBigUInt64LE(o);
   if ((m.oiLong === 0n && m.rawBasisLong > 0n) || (m.oiShort === 0n && m.rawBasisShort > 0n)) out.push(`dead/${x.id}`);
   if (units(440) > m.rawBasisLong - (pool.pos > 0n ? pool.raw : 0n) || units(448) > m.rawBasisShort - (pool.pos < 0n ? pool.raw : 0n)) out.push(`rec/${x.id}`);
   /** The pool's money reaches for closing so many contracts of a seat on this side, and Core's fee: for the margin of what it holds after that, less if it holds the other side now (`ours`) */
@@ -64,8 +65,8 @@ export function due(x: Sight): string[] {
       const ahead = up(q * max0(long ? feed!.price - m.markPrice : m.markPrice - feed!.price), P), under = (m.mmBps < line && y.all < margin(m, long, q, m.mmBps)) || y.all + ahead < margin(m, long, q, line);
       if (y.all < 0n || (under && ((against && q <= size) || carries(q, long, against ? size : 0n)))) out.push(`under/${s.id}`);
     }
-    if (closes && live && feed!.publishSlot >= s.askSlot + SETTLE) out.push(`forced/${s.id}`);
-    if (book.closeWinners && against && (!live || slot >= s.askSlot + ord.FORCE_AGAIN[0])) out.push(`winner/${s.id}${s.asked && s.forced ? `#${s.askSlot}` : ""}`);
+    if (closes && live) out.push(`forced/${s.id}`);
+    if (book.closeWinners && against && !live) out.push(`winner/${s.id}${s.asked && s.forced ? `#${s.askSlot}` : ""}`);
   }
   // The keeper cuts a side to exactly half of the pool's money and the price goes on, so a side is a little over it all the time: from a twentieth of the money on it is work that waits
   const over = sides[0] && sides[1] ? sideOver(x, pool) : 0n; if (old && over && (over * m.markPrice) / P > max0(pool.all) / 20n) out.push(`two/${x.id}`);
