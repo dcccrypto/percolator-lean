@@ -8,7 +8,7 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 ## Where it runs
 
 1. **Devnet only.** On the devnet stack of 24 Dec 2026 the Launcher is `AcJrdUVAEEvxg7StF7LvyWf6ALH2wY7kKf7vkxR2T5Rt`. It is not deployed on mainnet. **That program is an earlier build
-   (`338149ef`) without the waiting times and without the rule on shares of points 7 and 8.** They hold there only after the upgrade to the file of `ci/rw-elfs.sha256`.
+   (`94a559c2`, read there on 26 Dec): it does not ask whose a buffer pool is (point 7) and knows no liquidity share (points 4 to 7).** Both hold there only after the upgrade to the file of `ci/rw-elfs.sha256`.
 2. **Core is not changed by the Launcher.** The Launcher is a companion over the rewritten Core, `dcccrypto/percolator-lean` at `516acf04` (Toly's
    `78333d06` with one change in the program: an unpaid gain counts 0 towards initial margin). A market the Launcher created follows Core's rules for trading,
    takeover, settlement and resolution; the Launcher's checks apply at its own instructions.
@@ -28,7 +28,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    Traders' collateral and open positions never pass through the Launcher.
 5. **The split uses floor division.** The protocol and buffer shares are floored; the creator receives the remainder (`planCreator`, theorems
    `plan_conserves`, `plan_creator_independent`). A creator's share is therefore not exactly the percentage shown when the amount is small.
-   With a liquidity share the protocol, the buffer and the creator are rounded down and the liquidity gets the rest (`split_new`, `split_conserves`).
+   With a liquidity share the protocol and the buffer are rounded down too. If the creator has a pool, his share is rounded down as well and the liquidity gets the rest; without a pool
+   the creator gets the rest (`split_new`, `split_conserves`).
 6. **The liquidity share belongs to the owner of the pool, and that is the creator.** On a market with the split 48 % liquidity, 16 % creator, 16 % buffer, 20 % protocol, the 48 % are paid into the
    creator's pool on the RiskController, where they back the traders' gains until he withdraws them. The program does not keep them there. So a creator with a pool has 64 % of the fees, and pays 36 % of the fee when he trades with himself.
    A market without such a pool pays that share to the creator. The pool is found by its one address, from the market's key and the record's creator; a config there that was made for another dex, Core or market number counts as no pool.
@@ -36,6 +37,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    insurance pool has fewer than 20,000 shares, about $0.02 (no pool yet, no deposit yet, or nearly everybody has left). Otherwise most of that money would belong to nobody:
    the first 1,000 shares ($0.001) are locked, nobody holds them, and they own their part of whatever is paid in, at most a twentieth from there on. **So a pool with fewer than 20,000 shares earns nothing**, about $0.02 in a new one. After losses that can be less,
    after fees or gifts more: **a stranger who is first in with $0.001 and gives the pool some money keeps it from earning until others have put in 19 times his gift** (rows `PW7.a-gift-of` of `e2e/litesvm/poolwaits.ts`).
+   **On a market with a liquidity share the creator gains by that**: as long as the pool is under the line, the buffer's 16 % go to his side, and he has 80 % of the fees instead of 64 % (and pays 20 % of the fee instead of 36 % when he trades with himself). He can keep it so himself, with the same gift: measured with $0.001
+   and a gift of $1, somebody else's $10 left the pool under the line and $20 did not. The app and anyone else can read the number of shares; under 20,000 the loss buffer does not grow from fees.
    His gift stays in the pool. A launch that makes the pool and puts the first dollar in within one transaction leaves him no room.
    Money that somebody gives to the buffer directly, before the first deposit, does stay there for good.
    **A buffer pool that is not this market's gets nothing and cannot be verified.** The pool's address says only the market's key and the waits, and a key can be used again: first for a market on another dex, or for an older one on ours.
@@ -66,7 +69,9 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 9. **Verified is a checked state at one moment, not a promise about the future.** `Activate` sets it after the oracle, mark, identity and buffer
    pool checks. `Unverify` (a feed that was retired, or whose owner, format or id changed) and `UnverifyMark` (market identity, mark or distance to the source) are
    permissionless and clear it; until someone calls them the record can still say verified (theorems `unverify_*`, `verified_now_*`). A halted relay
-   cannot be activated (913; rows `RH1` of `e2e/litesvm/launcher.ts`). **Pyth markets only:** when Pyth's account no longer says "fully verified", neither of the two clears the
+   cannot be activated (913; rows `RH1` of `e2e/litesvm/launcher.ts`). **A label from before stays**: a market that the Launcher 94a559c2 verified with somebody else's buffer pool (point 7) is still verified
+   after the upgrade. `Activate` answers 915, neither of the two clears it for that reason, and `isOurMarket` does not look at the pool; ask `isOurBufferPool`. Its buffer gets nothing from fees any more.
+   On 26 Dec 2026 none of the 33 verified markets on devnet was such a market; the look is repeated at the upgrade. **Pyth markets only:** when Pyth's account no longer says "fully verified", neither of the two clears the
    record; it stays until the mark is too old (found by an audit on 25 Dec 2026; the launch has no Pyth markets for the public). A reader that
    needs the current state should use the client's `isOurMarket`, not the stored flag alone. The Launcher's `verifiedNow` rule is
    not an instruction: no transaction runs it. BufferTranche has its own copy, for FeedRelay markets only, and that copy does not look at the

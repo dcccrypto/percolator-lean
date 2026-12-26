@@ -51,6 +51,8 @@ function feesPaid(W: LauncherWorld, l: Launch) {
   const fee = W.of(M, "rewardAccrued"); W.must(W.distributeIx(l, t));
   return { fee, protocol: W.balance(t.protocol), creator: W.balance(t.creator), buffer: W.of(M, "buffer") - had, a, b };
 }
+/** what the client says about the pool of `l`, as it is or with other data or another owner */
+const own = (W: LauncherWorld, l: Launch, data = W.data(l.pool), owner = W.get(l.pool)!.owner) => LC.isOurBufferPool(LC.parseLauncherCfg(W.data(W.lcfg.publicKey)), { key: l.market.publicKey, data: W.data(l.market.publicKey) }, { owner, data });
 const shown = (x: { fee: bigint; protocol: bigint; creator: bigint; buffer: bigint }) => `fee ${usd(x.fee)}: protocol ${usd(x.protocol)}, creator ${usd(x.creator)}, buffer ${usd(x.buffer)}`;
 
 for (const kind of ["other-dex-other-coin", "other-dex-same-coin", "same-dex-older-market"] as const) {
@@ -65,6 +67,7 @@ for (const kind of ["other-dex-other-coin", "other-dex-same-coin", "same-dex-old
   console.log(`${kind}: the pool is of market number ${pool.marketId} and has ${pool.totalShares} shares; our market is number ${W.of(M, "marketId")}`);
   // Activate: no label for a market with somebody else's pool
   W.refused(`FP1.${kind}-is-not-verified`, W.activateIx(l), [], E.badBufferAuth); check(`FP1.${kind}-not-listed`, !W.ours(l).ours, `verified ${W.rec(l).verified}`);
+  check(`FP6.${kind}-the-client-says-it-is-not-ours`, !own(W, l));
   // Distribute: no part of the fees goes where nobody can take it out
   const got = feesPaid(W, l); check(`FP2.${kind}-gets-no-fees`, got.buffer === 0n, shown(got));
   // why it would be lost: nobody can get in
@@ -72,6 +75,9 @@ for (const kind of ["other-dex-other-coin", "other-dex-same-coin", "same-dex-old
   // the control: the same launch with a key that was never used
   launchOn(W, twin); W.must(W.poolIx(twin)); W.must(W.activateIx(twin)); W.stake(twin, 1_000n * U); const ok = feesPaid(W, twin);
   check(`FP4.${kind}-control`, W.rec(twin).verified === 2 && W.ours(twin).ours && ok.buffer === (ok.fee * 2000n) / 10_000n, shown(ok));
+  // the client compares every field that the program compares: magic, kind, Core, dex, market, coin, number, and the owner and the size of the account
+  const at = [0, 5, 24, 56, 88, 120, 160].filter((o) => { const b = Buffer.from(W.data(twin.pool)); b[o] ^= 1; return own(W, twin, b); }), d = W.data(twin.pool);
+  check(`FP6.${kind}-the-client-knows-our-own`, own(W, twin) && at.length === 0 && !own(W, twin, d, W.core) && !own(W, twin, Buffer.concat([d, Buffer.alloc(8)])), `fields not compared: ${at.length}`);
   // the end of the market: what went into the buffer stays there, and with it the market and its rent
   W.wait(601); W.must(W.windDownIx(M)); W.trade(M, got.b, got.a, 10n * U, 0n, true); W.must(W.resolveIx(M)); if (W.of(M, "rewardAccrued") > 0n) W.must(W.distributeIx(l, W.payees(l)));
   const left = W.of(M, "buffer"), end = W.send(W.closeMarketIx(M, l.creator.publicKey)); check(`FP5.${kind}-the-market-closes`, end.ok, `${usd(left)} in the buffer of the resolved market, close ${end.code ?? "landed"}`);
