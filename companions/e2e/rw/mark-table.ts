@@ -99,10 +99,11 @@ function run(id: string, s: S) {
 }
 /**
  * 30 random episodes: 6 worlds with 5 each, in every second one the pool is at its stop first. In an episode: 10 to 40 posts, each up to 30 % down or 40 % up from the one before, by all, by two or by nobody in agreement, 2 to 40 slots apart, a
- * crank after 7 of 10, a keeper's look after 1 of 10. Then one agreement on a price far away, and silence. wrong: the sum of all steps away from the agreed price (must be 0); top: the most that the mark went in the silence, after one agreement.
+ * crank after 7 of 10, a keeper's look after 1 of 10. Then one agreement on a price far away, and silence. wrong: the sum of all steps away from the agreed price (must be 0); top: the most that the mark went in the silence, after one agreement, while there are positions
+ * (an empty market follows the feed's limited price, that is a rule of its own).
  */
 function fuzz(no: number) {
-  let z = 20261226 + no * 977, wrong = 0, silent = 0, steps = 0, held = 0, ok = true; const rnd = () => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return z / 4294967296; }, pick = (a: number[]) => a[Math.floor(rnd() * a.length)];
+  let z = 20261226 + no * 977, wrong = 0, silent = 0, steps = 0, held = 0, empty = 0, ok = true; const rnd = () => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return z / 4294967296; }, pick = (a: number[]) => a[Math.floor(rnd() * a.length)];
   for (let w = 0; w < 6; w++) {
     const W: any = new OrderWorld(), p: GPool = W.user(50_000n * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, 100_000_000n, 100_000_000n * U), feed = p.src.key; W.donate(24, p.l.market.publicKey, 5_000n * U); W.all(feed, 100_000_000n); W.must(W.priceIxs(p.l));
     const dir = w % 4 < 2 ? 1 : -1, sit = (buys: boolean, q: number, eq: number) => { const x: Seat = W.sit(p, big(q * eq * 1e8)); let a = q * 1e6; for (let i = 0; i < 30 && !W.fast(x, { buys, qty: big(a) }, { px: 100_000_000n }).ok; i++) a *= 0.97; return x; };
@@ -116,11 +117,11 @@ function fuzz(no: number) {
         W.wait(pick([2, 6, 15, 40])); px = Math.min(1e9, Math.max(1e7, px * (0.7 + 0.7 * rnd()))); const k = rnd(); W.posts(feed, (k < 0.6 ? [px, px, px] : k < 0.85 ? [px, px, px * 1.3] : [px, px * 1.02, px * 1.05]).map(big));
         if (rnd() < 0.7) crank(); if (rnd() < 0.1) look();
       }
-      const to = Math.min(1e9, Math.max(1e7, mark() * pick([0.5, 0.8, 1.25, 2]))); W.wait(pick([2, 6, 15])); W.all(feed, big(to)); const m0 = mark(); for (let i = 0; i < 70; i++) { crank(); W.wait(2); } silent = Math.max(silent, Math.abs(mark() / m0 - 1));
+      const to = Math.min(1e9, Math.max(1e7, mark() * pick([0.5, 0.8, 1.25, 2]))); W.wait(pick([2, 6, 15])); W.all(feed, big(to)); const m0 = mark(); const open = seats.some((x) => W.size(p, x) !== 0n) || W.size(p, { pfl: p.lp } as any) !== 0n; for (let i = 0; i < 70; i++) { crank(); W.wait(2); } const went = Math.abs(mark() / m0 - 1); if (LOG && went > 0.0175) console.log(`  world ${w} episode ${e}: ${(went * 100).toFixed(2)} % in silence, positions ${open}`); if (open) silent = Math.max(silent, went); else empty++;
     }
     W.settle(); ok &&= W.conserved();
   }
-  console.log(`ROW fuzz.${no} | wrong ${(wrong * 100).toFixed(2)} | long - | short - | att - | pool 0.00 | buf 0.00 | far 0.00 | top ${(silent * 100).toFixed(2)} | steps ${steps} held ${held} | conserved ${ok} | rc-mark-a: random episodes`);
+  console.log(`ROW fuzz.${no} | wrong ${(wrong * 100).toFixed(2)} | long - | short - | att - | pool 0.00 | buf 0.00 | far 0.00 | top ${(silent * 100).toFixed(2)} | steps ${steps} held ${held} empty ${empty} | conserved ${ok} | rc-mark-a: random episodes`);
 }
 let bad = 0;
 for (let i = 0; i < FUZZ; i++) if (!ONLY.length || ONLY.includes(`fuzz.${i}$`) || ONLY.includes("fuzz")) try { fuzz(i); } catch (e: any) { bad++; console.log(`ROW fuzz.${i} | CRASH ${String(e?.stack ?? e).slice(0, 300).replace(/\n/g, " ")}`); }
