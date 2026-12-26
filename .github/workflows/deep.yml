@@ -1,0 +1,93 @@
+name: deep
+on:
+  push:
+    branches: ['rw/pool-orders-deep3']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: deep-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 24
+      matrix:
+        job: [g1]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD
+      - name: More memory
+        run: sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - name: elan
+        if: startsWith(matrix.job, 'm')
+        run: for i in 1 2 3 4 5; do curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && break; sleep 10; done; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        if: startsWith(matrix.job, 'm')
+        with:
+          path: |
+            src/percolator-lean-a653dcf/.lake
+            src/percolator-lean-a653dcf/build
+          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          fail-on-cache-miss: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: The program files of the pushed head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$PIN/build" companions/build
+          gh run download 51770288433 -R "$GITHUB_REPOSITORY" -D /tmp/a; cp /tmp/a/core-elfs/* "$PIN/build/"; find /tmp/a -path '*elf-*' -name '*.so' -not -path '*core-elfs*' -exec cp {} companions/build/ \;
+          gh run download 51779814450 -R "$GITHUB_REPOSITORY" -D /tmp/c; cp "$(find /tmp/c -name percolator.so | head -1)" "$PIN/build/percolator.so"
+          gh run download 51914446964 -R "$GITHUB_REPOSITORY" -D /tmp/d; cp "$(find /tmp/d -name risk_controller.so | head -1)" companions/build/
+          (cd "$PIN/build"; sha256sum -c "$GITHUB_WORKSPACE/companions/ci/rw-core-elfs.sha256"); cd companions/build; ls -l; sha256sum -c ../ci/rw-elfs.sha256
+      - name: ${{ matrix.job }}
+        working-directory: companions
+        env:
+          J: ${{ matrix.job }}
+        run: |
+          export PIN_TREE=$GITHUB_WORKSPACE/$PIN CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so CORE_DIR=$GITHUB_WORKSPACE/$PIN/build ELFS=$PWD/build OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so JOBS=2
+          mkdir -p /tmp/out; n=${J#?}; r=0
+          case $J in
+          m*) lake build Companions.PoolOrders Companions.LongTailVault Companions.FeedRelay Companions.PushFeed Companions.Launcher > /tmp/lake.log 2>&1 || tail -20 /tmp/lake.log
+              names=$(python3 -I - $n <<'P'
+          import re,sys
+          s=open('e2e/rw/mutants.py').read(); a=re.findall(r'^(?:m|u|g|w|o|k|cw|v|h|b|cd)\("([a-z0-9_]+)"',s,re.M); print(' '.join((['control'] if sys.argv[1]=='0' else [])+a[int(sys.argv[1])::16]))
+          P
+              ); python3 -I e2e/rw/mutants.py /tmp/mut $names > /tmp/out/mut-$n.log 2>&1 || r=1
+              mkdir -p /tmp/out/r; for d in /tmp/mut/*/; do [ -f $d/result.json ] && mkdir -p /tmp/out/r/$(basename $d) && cp $d/result.json /tmp/out/r/$(basename $d)/; [ -f $d/result.json ] || { mkdir -p /tmp/out/bad/$(basename $d); cp $d/*.log /tmp/out/bad/$(basename $d)/ || true; }; done ;;
+          f4) for x in 1:1 2:1 3:2 4:1 5:1 6:1 7:1 8:1 9:1 10:1 11:1 8:2 8:3 8:5 8:6 8:22 12:2 12:3 12:22 12:5 12:6 12:13 12:21 12:23 13:5 13:7 13:1 13:2 14:1 14:2 14:6 14:7 15:1 15:2 16:1 16:2 17:1 17:2 18:1 18:2 18:3; do echo $x; done | xargs -P 4 -I{} bash -c 'x={}; LIE=${x%:*} SEED=${x#*:} e2e/rw/run.sh orders-fuzz > /tmp/out/lie-${x%:*}.${x#*:}.log 2>&1' || true; for l in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do grep -h '^FAIL' /tmp/out/lie-$l.*.log | grep -v says-something | grep -q . || { echo LIE $l not caught; r=1; }; done ;;
+          f5) for x in 19:1 19:2 19:3 20:1 20:2 20:3 21:1 21:2 21:3 23:1 23:2 23:3 23:4 24:1 24:2 24:3 24:4 22:1 22:2 22:3 22:4 22:5 22:6 22:7 22:8 22:9 22:10 22:11 22:12 22:13 22:14 22:15 22:16 25:1 25:2 26:1 26:2; do echo $x; done | xargs -P 4 -I{} bash -c 'x={}; LIE=${x%:*} SEED=${x#*:} e2e/rw/run.sh orders-fuzz > /tmp/out/lie-${x%:*}.${x#*:}.log 2>&1' || true; for l in 19 20 21 22 23 24 25 26; do grep -h '^FAIL' /tmp/out/lie-$l.*.log | grep -v says-something | grep -q . || { echo LIE $l not caught; r=1; }; done ;;
+          f6|f7|f0|f1|f2|f3) seq $((n*20+1)) $((n*20+8)) | xargs -P 4 -I{} bash -c 'SEED={} e2e/rw/run.sh orders-fuzz > /tmp/out/fuzz-{}.log 2>&1' || r=1 ;;
+          b*) seq 1 12 | xargs -P 4 -I{} bash -c 'SEED={} e2e/rw/run.sh orders-book > /tmp/out/book-{}.log 2>&1' || r=1; for l in 1 2; do LIE=$l e2e/rw/run.sh orders-book > /tmp/out/booklie-$l.log 2>&1 || true; done; grep -L "^FAIL" /tmp/out/booklie-*.log | grep . && r=1 || true ;;
+          a4) for l in 1 2 3; do echo "$l"; done | xargs -P 3 -I{} bash -c 'SEED=1 LIE={} e2e/rw/run.sh orders-attack > /tmp/out/attlie-{}.log 2>&1' || true; grep -L "^FAIL" /tmp/out/attlie-*.log | grep . && r=1 || true ;;
+          a5) for i in 1 2 3; do echo 1$i; done | xargs -P 3 -I{} bash -c 'STYLE=both RUNS=8 SEED={} e2e/rw/run.sh orders-attack > /tmp/out/attack-both-{}.log 2>&1' || r=1 ;;
+          a6) for i in 11 12 13 14; do echo $i; done | xargs -P 4 -I{} bash -c 'STYLE=both LIE=4 RUNS=8 SEED={} e2e/rw/run.sh orders-attack > /tmp/out/attlie-4-{}.log 2>&1' || true; grep -l "^FAIL" /tmp/out/attlie-4-*.log | grep -q . || r=1 ;;
+          s*) for l in 0 2 3; do echo "$l 1,2"; echo "$l 5"; done | xargs -P 4 -L1 bash -c "RUNS_=$n LATES=\$0 SEATS=\$1 e2e/rw/run.sh orders-sides > /tmp/out/sides-$n-\$0-\$1.log 2>&1" || r=1; [ $n = 100000 ] && { KEEPER=no23 RUNS_=$n LATES=0 SEATS=1 e2e/rw/run.sh orders-sides > /tmp/out/sidesold-$n.log 2>&1 && r=1; } || true ;;
+          a*) seq $((n*4-3)) $((n*4)) | xargs -P 4 -I{} bash -c 'SEED={} e2e/rw/run.sh orders-attack > /tmp/out/attack-{}.log 2>&1' || r=1 ;;
+          g1) python3 -I e2e/rw/closed-page.py 4 > /tmp/out/page.log 2>&1 || r=1; tail -30 /tmp/out/page.log; e2e/rw/run.sh closed-dex > /tmp/out/closed-dex.log 2>&1 || r=1
+              for m in 5 100; do for c in 0 1; do MAX=$m CHURN=$c e2e/rw/run.sh orders-funding > /tmp/out/funding-$m-$c.log 2>&1 || r=1; done; done ;;
+          p1) sec=$(grep -oE '(^|[^a-z])section\("[a-z0-9]+"' e2e/rw/orders.ts | grep -oE '"[a-z0-9]+"' | tr -d '"' | sort -u); echo $sec; echo $sec | tr ' ' '\n' | VERBOSE=1 xargs -P 4 -I{} bash -c 'ONLY={} e2e/rw/run.sh orders > /tmp/out/orders-{}.log 2>&1' || r=1 ;;
+          p2) S="risk-main risk-exits risk-leave risk-gift risk-attacks syncrec-dex risk-init-auth risk-limits addon-392-risk ltv-main addon-392-ltv ltv-layout-unit launch-stack closed-dex"
+              (for a in devnet mainnet; do for s in $S; do echo "$a $s"; done; done; echo "mainnet opengate"; echo "mainnet opengate-fuzz"; echo "mainnet usermarket"; echo "devnet risk-fuzz"; echo "devnet ltv-fuzz") | xargs -P 4 -L1 bash -c 'NET=$0 e2e/rw/run.sh $1 > /tmp/out/old-$0-$1.log 2>&1' || r=1 ;;
+          p3) VERBOSE=1 e2e/rw/run.sh orders-servers > /tmp/out/servers.log 2>&1 || r=1; cd e2e; ../node_modules/.bin/tsx orders-server-unit.ts > /tmp/out/unit.log 2>&1 || r=1; SEED=2 RUNS=60 ../node_modules/.bin/tsx orders-server-fuzz.ts > /tmp/out/sfuzz.log 2>&1 || r=1
+              for l in 1 2 3; do LIE=$l SEED=2 RUNS=16 ../node_modules/.bin/tsx orders-server-fuzz.ts > /tmp/out/slie-$l.log 2>&1 && { echo "BAD server lie $l not noticed"; r=1; }; done || true ;;
+          esac
+          grep -hE "^FAIL|ok / |seed|orders-sides|^price|SURVIVED|BAD|BROKEN|other-rows" /tmp/out/*.log | cut -c1-500 | tail -60; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deep-${{ matrix.job }}
+          path: /tmp/out
