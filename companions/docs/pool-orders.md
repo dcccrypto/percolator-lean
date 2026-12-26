@@ -52,13 +52,13 @@ the position is worth more than 0.13 to 1 % of the depth, 60 to 550 dollars for 
 recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes back in time either. What can be fixed is **how much there is to win**. So the pool of a user's market keeps a book
 (`RiskController.bookLoss`):
 
-- **Loss**: the pool's position x the move of the mark since the last fill. Every fill looks first, and nearly only fills change the position. The one thing it misses: Core's Op 12 on a broke seat, sent straight to Core, makes the pool's position smaller without a look, so what the pool won on those contracts since the last look is not taken off its loss ($47 of $688 in the case we found; the pool is a little stricter than it had to be; known, for after the launch). Money paid in or out does not enter,
-  so nobody hides a loss with a deposit. A gain pays back a loss and never counts ahead. A tenth of the pool is forgotten a day, evenly, for all the time since the last look: after a loss of a fifth of what is left the market
+- **Loss**: the pool's position x the move of the mark since the last fill. Every fill looks first, and nearly only fills change the position. The one thing it misses: Core's Op 12 on a broke seat, sent straight to Core, makes the pool's position smaller without a look, so what the pool won on those contracts since the last look is not taken off its loss ($47 of $688 in the case we found; the pool is a little stricter than it had to be; known, for after the launch). Money paid in or out does not enter this number.
+  The stop below compares it with the money that the pool has now, though: somebody who pays into the pool before each look of the keeper puts the stop off. We found nobody who gains by it: the money stays in the pool and cost five to seven times what the seat won by it (160,000 paid into a pool of 50,000 kept a winner in until 66 % of the 50,000 was gone; known, for after the launch). A gain pays back a loss and never counts ahead. A tenth of the pool is forgotten a day, evenly, for all the time since the last look: after a loss of a fifth of what is left the market
   takes openings again after a day, after a half in four (`(loss / money - 10 %) / 10 %` days).
 - **Size**: a side of the market may be worth `2 x (a tenth of the pool - loss)`: a fifth of the pool at first, nothing after a loss of a tenth. It counts all open interest of the side
   except the pool's own. The creator's dials cannot raise it.
 - **Stop**: when more than a fifth of what is left is lost, or the pool's own position is worth more than half of its money, anybody may have the positions against the pool closed (op 21
-  `CloseWinner`). They are filled like a trader's own wish: at the next price of the pushers or the mark, whichever is worse for them, but **never more than 10 % from the mark** (less where Core's band is narrower), and never further than the seat can pay, without a fee: such a close
+  `CloseWinner`). They are filled at once, at the last price that the pushers agreed on or the mark, whichever is worse for them, but **never more than 10 % from the mark** (less where Core's band is narrower), and never further than the seat can pay, without a fee: such a close
   never makes the pool take contracts over, for which Core would charge its 0.1 %. The gain up to there is theirs; it only ends there. So somebody who pushes the token's price for the seconds of such a close can cost its owner
   up to 10 % of the position, not more. No lack of money of the seat or the pool refuses it. Two things can hold it up: a gain that Core still owes the seat, until those who owe it are settled (108, anybody may send Core's Refresh),
   and a mark that nobody has moved for `maxStaleness` slots, until the next Crank (106). An owner's own wish has no such end: they set a worst price themselves. What the market still owes the pool counts as its money here, so nobody makes a calm pool look poor by not settling it.
@@ -69,32 +69,49 @@ recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes b
   price was worth $39,206 against a pool of $20,776. That side stands against the pool itself, so the stop closes it. **For a keeper: op 23 before op 22.** An op 22 on a thin seat first puts all of its contracts on the pool,
   and op 23 can no longer pair them.
 
-**A close by the pool ends by a fill, when the last slot in which it could be filled has passed** (150 slots after it began, if nobody makes it last on), or without a fill when nothing is left for it to close. Its owner cannot drop it, nor open anything
+**A close by the pool ends by a fill, when the last slot in which it could be filled has passed** (150 slots after it began), or without a fill when nothing is left for it to close. Its owner cannot drop it, nor open anything
 (`mayDrop_forced`, `noLiveForce_ok`, `mayFill_ok`). Money above the margin can still be taken out until then, and op 21 uses no order number, so a close that is on its way still lands. The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
 After a close whose time is over the owner can close, take money out and ask again at once; for an opening they first send op 17 (1042 until then).
 
-**The pool's close waits once** (`forceAgain_ok`). It counts only prices made 15 slots after op 21, so that nobody picks one that is already known. While it stands, op 21 again, from 126 to 175 slots after it began (`askSlot`), makes it last on **without a new wait**. And it takes
-a price of up to 100 slots, since the mark follows prices of up to 75 (the setting of our feeds). So from 90 slots after the first op 21 on there is no price that moves the mark and cannot close the seat. Without this rule somebody who can make the pushers agree only now and then
-took 85 % of the pool past a close that began to wait anew each time (final review, 26 Dec); with it they took 17 to 19 %, as with pushers that always agree.
-**It needs a keeper that looks at least every 35 slots (14 s)** and sends op 21 again between 126 and 150 slots after `askSlot`. After 150 the owner can drop the close first and win a new wait. With a keeper that was 35 slots late every time the same person moved the mark by up to 13 %, with one that was 50 to 60 slots late every time by up to 47 %.
-Such a close does not last for good on purpose: when the pool is calm again nobody can renew it, and the seat is free.
+**The pool's close waits for nothing** (`askPrice_forced`). Op 16 may follow op 21 in the same transaction, and it takes any price of the pushers that the mark may still move on: up to 150 slots old, as ops 22 and 23. While a close stands, op 21 is refused (1042); from 151 slots after it began
+a new one can begin, again without a wait. An owner's own wish does wait: 15 slots, and its price is at most 60 slots old.
+*Why:* somebody who can make the pushers agree only now and then lets them agree when a close by the pool may not take the price. The mark goes on all the same, and the pool with it: 85 % of it with a wait at each op 21, 70 to 85 % with one wait and a keeper that looks every 26 to 35 slots (final review, 26 Dec, two rounds).
+
+**It needs a keeper that looks at least every 50 slots (12 s at 0.24 s a slot), and never leaves more than 75 slots between two looks:** one look that is missed can cost up to 4 % of the pool more (24.2 % in all). In each look: refresh, op 21 for every seat against the pool, then op 16 (then ops 23 and 22). 75 slots is the limit of the rule: the pushers may agree on posts that are 75 slots old, and 75 slots later such a price still counts. What a pool lost to one person who chooses every post, knows each look in advance and
+finds the pool at its stop (16.5 % lost) with no price that may be used (`closed-looks.ts`):
+
+| the keeper looks | the pool lost in all |
+|---|---|
+| in every slot | 17.0 % |
+| every 10 slots | 18.5 % |
+| every 25, 40, 50, 60 or 75 slots | 20.2 % |
+| at random, 5 to 75 slots apart | 20.2 % |
+| every 10 or 25 slots, and once not for 250 (60 s) | 22.4 %, 24.2 % |
+| every 76 or 90 slots | 66 %, 58 % after 1,500 slots, **and the seat was still open: this goes on until the pool is empty** |
+
+**What it gives away.** The pool's close goes at a price that is known, so whoever knows more than the pushers can choose its moment. That is possible once for a position, because at the stop nobody can open against the pool (`no_opening_at_the_stop`), and only until the keeper's next look:
+What we measured (`closed-moment.ts`):
+- The token has fallen by 10 or 30 % and the pushers have not posted it: the winner has the pool close them at the old mark. The pool misses up to 3.2 % of its money that it would have won back. It never loses more than the mark showed at the stop.
+- The token has risen: a stranger has the winner closed before the mark follows. An honest winner then has 2.5 % less gain than with a close 27 slots later.
+- When the pool has lost nothing but holds more than half of its money (somebody left the other side after the price went to 3 or 4.5 times): after a fall it misses 5.6 or 8.0 % that it would have won; after a rise the winner has up to 9.5 % less gain, the more the further the mark is behind. The pool is in profit then, and openings stay possible; the same again takes a price that goes to more than twice what it is.
+- The price dips for a moment, or somebody pushes it: the winner can be closed at the dip in the same slot, as long as the pushers have not agreed on a newer price (up to 150 slots). That costs them up to 10 % of the position against the mark, as it says above under "Stop": in our scene 24 % of the gain. Before, a dip had to last 15 slots.
+Such a close does not last for good on purpose: when the pool is calm again nobody can begin a new one, and the seat is free 150 slots after the last.
 
 **Its owner can still close all of it, with or without the price servers,** as long as the price is within 10 % of the mark and the pool has the margin to take it over. After a larger jump they have to wait until the mark has followed
 ("A close can be refused for some minutes" below), as everybody does.
 - *With the servers:* by a reduce-only order, in part or whole. The seat is free as soon as nothing is left. That needs no new price on chain, however often somebody marks them. When the feed has been silent for more than 4,500 slots it goes at the mark only, until somebody starts the wind-down (above).
 - *Without them:* by the wish on chain (op 15). It needs somebody who still posts prices. **The wish and the pool's close stand side by side, each with a clock of its own** (`askOwn_forced`, `takeOver_keeps`): the wish may come before the pool marks the seat or after, for any
-  size and at any worst price. It does not put the pool's close off, and a mark does not put the wish off. The pool's part goes at the first price made 15 slots after the mark; what the owner asked for goes at the first one made 15 slots after they asked.
-  If that one comes first, the wish is filled alone and the pool's close goes on (`ownFirst`, `forceOn`). So a small wish or one at a price that never comes gives nobody a look at the price of the pool's close.
+  size and at any worst price. It does not put the pool's close off, and a mark does not put the wish off. The pool's part goes at once; what the owner asked for goes at the first price made 15 slots after they asked, with the pool's part if that is still there, else alone.
   So whoever marks a seat again and again does not keep its owner in, and nobody holds the pool's close up with a wish.
 - The owner's part goes with the pool's if the price holds their worst price and is within 10 % of the mark, the mark is young, and the seat's and the pool's money carry it. Otherwise the pool's part goes alone and never gets smaller by it (`withOwn_ok`).
-  **What is left of the wish stays asked for**, as an ordinary wish with its own time. A wish that stood beside a close by the pool is filled only within 10 % of the mark from then on: further away op 16 answers 1052 and the wish stays (`nearOnly`). So an app looks at the seat again after each price, and offers the drop after 20 s.
+  **What is left of the wish stays asked for**, as an ordinary wish with its own time. As with every wish, anybody can send op 16 for it, and if its worst price is missed at that moment the wish ends without a fill: a worst price is good for one price, not for the next ones. A wish that stood beside a close by the pool is filled only within 10 % of the mark from then on: further away op 16 answers 1052 and the wish stays (`nearOnly`). So an app looks at the seat again after each price, and offers the drop after 20 s.
   While such a wish stands alone no order fills and no money leaves the seat, as with any wish.
 - A wish whose time (150 slots) is over does not come back when the pool marks the seat. It stays until its owner drops it, a new key ends it or the pool marks the seat. Marking a seat again and again does not make its wish last longer: beside a close by the pool its age is kept exactly up to 60 slots, and to two slots above that, rounded up.
-  **One exception (known, for after the launch):** a wish that the pool's close found still alive can be filled as long as that close stands, so up to 150 slots after its own time was over, by the same rules: at a new price, within 10 % of the mark. When op 21 makes the close last on, a wish whose time is over ends there. Its owner can take it back 20 s after asking (op 17), as always.
+  **One exception (known, for after the launch):** a wish that the pool's close found still alive can be filled as long as that close stands, so up to 150 slots after its own time was over, by the same rules: at a new price, within 10 % of the mark. Its owner can take it back 20 s after asking (op 17), as always.
 - **A new trading key** ends an open wish in its first 15 slots, when no price for it can exist yet, and after its 20 s. In between it stays, or a key change would be a look at the price first; from then on it is filled only within 10 % of the mark.
   **Known on public feeds (Pyth):** there the price comes 12 s after the wish, but the key change counts 15 slots too. With slots of a normal length a wish by a stolen key stays from the 15th slot on (such a key can also close at once by op 14); while the chain is slow (12 s in fewer than 15 slots) an owner can still end a wish whose price is already out.
 - A wish that is larger than the pool can take over is filled as far as the pool's money goes, Core's fee for that part included, and the rest stays asked for.
-- **When the chain stands still** (mainnet, 6 Feb 2024: five hours between two slots) a price from before is one slot old. So ops 16, 22 and 23 also count seconds on a feed of our pushers: at most 60 for an owner's wish, 100 for the pool's close, 150 for ops 22 and 23, one for each slot allowed (`pushNow`, `postSince_ok`). What counts is a post from the slot in which the pushers last agreed, or before. After a longer halt they answer 1052 until two pushers that agree have posted again, whoever comes first. The same when a token moves so fast (more than 0.5 % from one post to the next) that they have not agreed for a whole round, about 27 slots. The mark can still go on then, but only as far as the last limited price that was known before: with a keeper that cranks every few slots that is a small step (2 % in the scene we tried), without any keeper for minutes it can be the whole move (34 %), and what a closer then owes more than they have is the buffer's loss. PushFeed takes a post whose time is up to `maxFutureSecs` (10 s) ahead of the clock, so the true limit is up to 10 s longer.
+- **When the chain stands still** (mainnet, 6 Feb 2024: five hours between two slots) a price from before is one slot old. So ops 16, 22 and 23 also count seconds on a feed of our pushers: at most 60 for an owner's wish, 150 for the pool's close and ops 22 and 23, one for each slot allowed (`pushNow`, `postSince_ok`). What counts is a post from the slot in which the pushers last agreed, or before. After a longer halt they answer 1052 until two pushers that agree have posted again, whoever comes first. The same when a token moves so fast (more than 0.5 % from one post to the next) that they have not agreed for a whole round, about 27 slots. The mark can still go on then, but only as far as the last limited price that was known before: with a keeper that cranks every few slots that is a small step (2 % in the scene we tried), without any keeper for minutes it can be the whole move (34 %), and what a closer then owes more than they have is the buffer's loss. PushFeed takes a post whose time is up to `maxFutureSecs` (10 s) ahead of the clock, so the true limit is up to 10 s longer.
 - **For a keeper:** op 16 with data `[16, 1]` closes the pool's part and leaves the wish. That is for the case that Core refuses the owner's part for a reason that the program did not foresee. An op 16 for a rest that the pool has no room for answers 107 until there is room: that is no error of the keeper.
 - One wish for all can fill the pool up to its opening margin in one step. With a keeper the numbers of `closed-dex.md` hold; without one a pool that is that full can lose everything in a fall.
 
@@ -103,10 +120,10 @@ which signs only to make the dex (op 26), for a pool (op 0) and for a seat (op 1
 broke position and the wind-down of a market without a price work as in any dex, by anybody. While the market runs, only this program closes a healthy position directly (Core's Op 12 on a broke one can take contracts from it), and money leaves a seat only through this program. Op 0 refuses a pool of a user's market in an open dex. The reason: in an open dex two wallets can trade past the pool, and when one of them
 goes broke Core cuts the other side. The pool then stands against the wallet that is left and not against a seat, and no op here reaches a wallet: it lost 95 to 98 % in our tests.
 
-**What the pool owes at most, whoever holds what.** In a closed dex all that it can owe sits in seats, since nobody else has a portfolio there. So once the pool has lost a fifth of what it has left, or holds more than half of its money, every position against it is closed at the next price:
-it loses about a fifth of what is left, plus what the price moves until the close lands. **That last term comes again for every part of the losing side that leaves after the stop**: each puts the pool against the winners once more. With closes 27 slots late
-a small part cost about 0.15 % of the pool in our runs, a large one up to 0.9 %. While both sides have seats, op 23 brings a side that is worth more than half of the pool's money back to that half, as far as the other side holds contracts.
-That needs somebody who sends ops 21, 16, 22 and 23 within about 25 slots, and op 21 again while a close stands; anybody may.
+**What the pool owes at most, whoever holds what.** In a closed dex all that it can owe sits in seats, since nobody else has a portfolio there. So once the pool has lost a fifth of what it has left, or holds more than half of its money, every position against it is closed at the price of that moment:
+it loses about a fifth of what is left, plus what the price moves until the close lands. **That last term comes again for every part of the losing side that leaves after the stop**: each puts the pool against the winners once more. With a keeper in every slot that is next to nothing (59 parts on the way to 1,000 times: 0.2 % of the pool together), with closes 27 slots late
+a small part cost about 0.06 % of the pool in our runs, and up to 1 % when the person holds the price back and lets it jump right after the part (the last table below). While both sides have seats, op 23 brings a side that is worth more than half of the pool's money back to that half, as far as the other side holds contracts.
+That needs somebody who sends ops 21, 16, 23 and 22; anybody may. **For one seat a look every 75 slots is enough (above); against somebody on both sides each slot counts: look every 5 slots if you can.**
 **When nobody sends them** (the keeper is down, cut off, out of money, or runs and does nothing) a pool can lose everything: with one side full before the keeper died and a price that runs, 100 % (`orders-silent.ts`). The price servers can
 see it, each by itself from its own node: `orders-server/silent.ts` lists what is due (seats under their line, winners to close, a side over the half, asked closes of the pool, dead units, a mark that stands 1 % or more from the price that it follows) and since when. The age of a price counts as in the program: in slots and in seconds, whichever is more, so a halt of the chain makes it old. **The mark waits on purpose** while the price is too old for op 16 to close who asked (60 slots) and the pool would lose by the step, or a side is over the half: a gain would grow that nobody can stop. The keeper lets it wait as well. It names only what the program would do in that slot; the test compares each answer with the
 program. An owner's own asked close (op 15) is not on the list: it costs the pool nothing, and a signed order closes too. Slots in which nobody could do it, because no price came, do not count and are not forgotten; and nothing is sent in them that the program would refuse for want of a price. Two settings use it, both off unless they are set: `silent: { slots, work, act, most, rpc }`.
@@ -122,31 +139,44 @@ second keeper on another host: servers next to the keeper fail with it.
 seats. Worst loss 19.3 %; the first version of these files lost 100 % to each of the first three.
 One person on both sides who also chooses when the pushers agree (`closed-swing.ts` with AGE=62 SRV=21) takes more from servers that work alone than from a keeper on time: 20.7 % of the pool at x100, 22.4 % at x300, 24.2 % at x1,000, in place of 17.1, 17.3 and 17.5 %. Whoever chooses every post against a seat that the pool has to close moves the mark by 1 % while one server looks every 21 slots, by 13 % from a price that was too old at the start, by 21 % with a look every 60 slots.
 
-**The figures below assume pushers that agree on nearly every price they post.** Somebody who also chooses when they agree wins more: 24.1 % of the pool at x100, 27.0 % at x300, 29.8 % at x1,000 with a keeper on time (25.1, 27.7 and 30.4 % with one that comes once in 27 slots), in place of 19.9, 21.0 and 22.3 %, because the mark then moves 10 % at a time (`closed-swing.ts` with AGE=62).
+**The figures below assume pushers that agree on nearly every price they post.** Somebody who also chooses when they agree wins a little more, because the mark then moves 10 % at a time: 17.1 % of the pool at x100, 17.3 % at x300, 17.5 % at x1,000 with a keeper on time (20.1, 21.2 and 22.2 % with one that comes once in 27 slots), in place of 16.9, 16.9 and 17.0 % (`closed-swing.ts` with AGE=62).
 `orders-attack.ts` looks for a way round both sentences with random moves of somebody who has all the money, many seats and the price in their hand. `orders-sides.ts` measures one person who holds both sides, lets the price run and then
 leaves with one side in parts, while the price goes on (pool 50,000):
 
 | the price goes to | keeper late by | one seat a side | two | five |
 |---|---|---|---|---|
-| x10, x50, x100, x300 | 0 slots | 0.7 % | 1.3 % | 3.1 % |
-| the same | 18 slots | 1.3 % | 2.2 % | 5.1 % |
-| the same | 27 slots | 1.6 % | 2.7 % | 6.1 % |
+| x10, x50, x100, x300 | 0 slots | 0.0 % | 0.7 % | 2.5 % |
+| the same | 18 slots | 0.4 % | 1.3 % | 4.2 % |
+| the same | 27 slots | 0.7 % | 1.8 % | 5.2 % |
 | x0.05 | 0 to 27 slots | 0.3 % | 0.3 % | 0.3 % |
 
 (The largest loss of the pool in each run. One seat leaves after the other, each in the largest parts that the program takes.) **Smaller or earlier parts cost the pool more:**
 
 | the losing side leaves | keeper on time | 27 slots late |
 |---|---|---|
-| at the top, 7 seats a side | | 8.4 % |
-| at the top, a seat in 40 parts, x100 | 10.3 % | 14.5 % |
-| a first part early, the rest in many parts on the way up, x100 | 19.9 % | 22.1 % |
-| the same, x300 | 21.0 % | 24.0 % |
-| the same, x1,000 | 22.3 % | 25.9 % |
-| the same, x3,000 | 23.4 % | 27.7 % |
-| the same, x6,000 | | 28.8 % |
+| at the top, 7 seats a side | | 7.5 % |
+| at the top, a seat in 40 parts, x100 | 9.7 % | 13.7 % |
+| a first part early, the rest in many parts on the way up, x100 | 16.9 % | 18.9 % |
+| the same, x300 | 16.9 % | 19.7 % |
+| the same, x1,000 | 17.0 % | 20.6 % |
+| the same, x3,000 | 17.0 % | 21.4 % |
+| the same, x6,000 | | 21.9 % |
 
-(`orders-sides.ts`, `closed-swing.ts`; about 70 settings tried.) This is what we measured, not a limit: the further the price runs, the more such parts fit in, about one percent more each time it doubles. A search over 181 settings of the attacker added less than one percent, and longer runs gave 30 % at x10,000 and 37 % at x1,000,000 with closes 27 slots late, 25 % and 30 % on time (economics-1225). Without op 23 the same person took 26 % at x100 with the other closes in time, and 52 % with them 18 slots late: the keeper has to send all four.
-With both sides half full before the price moved, short leaves in between and one last push of 80 %, a day cost 21 %.
+(`orders-sides.ts`, `closed-swing.ts`.) This is what we measured, not a limit: with a late keeper every such part costs a little, so the further the price runs, the more it adds up: about half a percent more each time the price doubles, 27 slots late (tried from 100 to 6,000 times). With a keeper that looks only every 45 slots 20.9 % at x100 and 24.0 % at x1,000, every 72 slots 22.2 % and 26.7 %. The settings of the attacker are those that took most, out of about 250 that were tried on earlier files. Without op 23 the same person took 56 % at x300 with the other closes 18 slots late and 86 % with them 27 late: the keeper has to send all four.
+
+**The most that we found** (`closed-chase.ts`): the person lets the pushers agree only once in 150 slots, so the mark can go a tenth at once, leaves with a part right after a look of the keeper, and then lets them agree. The pool holds that part over the jump until the next look (108 runs, for the best of them):
+
+| the keeper looks | x100 | x1,000 |
+|---|---|---|
+| in every slot | 18.7 % | 19.9 % |
+| every 5 slots | 20.5 % | 22.7 % |
+| every 15 slots | 25.9 % | 31.9 % |
+| every 25 slots | 30.8 % | 37.9 % |
+| every 50 slots | 31.1 % | 38.6 % |
+| every 75 slots | 30.3 % | 37.7 % |
+
+It needs the power over every price of the token, both sides of the market, and 8,000 to 12,000 slots (32 to 48 minutes). Our own keeper looked every 5 slots in the middle and never left more than 25. No limit is proved for longer runs.
+With both sides half full before the price moved, short leaves in between and one last push of 80 %, a day cost 21 % (on an earlier file, whose closes came later).
 
 Proved (`pushes_take_a_tenth`, about rounds in which one side is opened within the size rule and the price moves; without funding, and for one side at a time): moves of up to 50 %, however many, however slow, with any number of wallets, take at most a tenth of the pool plus what the book forgets meanwhile. Measured on
 the program files with the review's script (`e2e/rw/orders-week.ts`, pool 50,000):
@@ -160,7 +190,7 @@ the program files with the review's script (`e2e/rw/orders-week.ts`, pool 50,000
 | 25 %, an hour between | 536 | 43,961 | 13 h |
 
 One move, one side full: +10 % costs the pool 2 %, +50 % 10 %, a rug to zero 20 %; from about +83 % on the winners are closed, so a hundredfold costs about 17 %. One person on both sides who
-leaves with one side at the top and lets the price turn: 17.3 % with a keeper on time, 17.7 % with one 27 slots late (`closed-dex.md`). On 7 days of real prices of the
+leaves with one side at the top and lets the price turn: 16.8 % with a keeper on time, 17.1 % with one 27 slots late (`closed-dex.md`). On 7 days of real prices of the
 15 tokens with a crowd that always follows the last hour, a pool at full size was gone on 7 of 15 tokens, with only the size rule on 3, with the stop on none (worst fall 23 %). The price: on such
 tokens openings were mostly closed 22 % of the time.
 Not covered: an attack that goes on for days takes a tenth a day until somebody sets the feed's cap to 0; pools on public feeds have no book, so the registrar must take only coins there that are too large to be moved.
@@ -203,7 +233,7 @@ signs for both. Op 22 `CloseUnder` (anybody) takes a list of up to 8 seats, 7 in
    and nobody loses a position for a price that is over. On a user's market the source's price counts only while the seat has the maintenance margin at the mark. The line is the maintenance margin; on a user's market a quarter of the way from there to the opening margin (12.5 % with 10 and 20), about 34 slots
    of the mark's way before Core's. Also left out: no position; a position worth no contract; it did not come from the pool (no record for all of it); the seat before has ended the market; and the pool does
    not hold the other side of all of it: on a public feed always, on a user's market only if the pool's money does not reach the opening margin of what it holds after the close and Core's fee for it. On a user's market a price of up to 150 slots is taken here, as
-   long as the relay lets it move the mark; so does op 23; an owner's wish wants one of the last 60, the pool's close one of the last 100.
+   long as the relay lets it move the mark; so do op 23 and the pool's close; an owner's wish wants one of the last 60.
 2. It owes more than it has at the mark: Core Op 12, whatever the source says (anybody can do the same in Core). The buffer pays, and Core may end the market.
 3. Else all of it is closed against the pool, at **the worse of the mark less Core's liquidation fee and the price of the market's own source now**, but never at a price that takes more than the
    seat's money (`under_pays_at_most`). A gain since its last settlement counts for 1, not here: it stays with the seat, and the pool bears that much more of a jump. The mark of a user token moves 0.9 % a step. In a crash it is above the price of the token, and closing at the mark would let the trader leave at an old
@@ -263,7 +293,7 @@ fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that
 thin tokens.
 
 ## Known limits
-1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a fifth, and more than a quarter if they hold both sides and leave in parts (30 % when the price went to 10,000 times, or to 1,000 times and they also chose when the price servers agree; no limit proved)** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
+1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a sixth, and more when they hold both sides, the more the seldomer a keeper looks (at 1,000 times 22.7 % with a look every 5 slots, 38.6 % every 50; no limit proved). If nobody looks for more than 75 slots again and again, all of it** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
    (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.
 2. **All three servers away: no opening.** Closing takes 13 to 18 s on Pyth markets, 10 to 20 s on ours (calculated from the waits and the time between two prices, not measured), while the price is within 10 % of the mark; also while the pool closes winners. If the pool marked the seat before its owner asked, the time counts from the owner's own request.
 3. **After a jump of more than 1 % openings wait** until the mark is near again. Closes against the pool do not, as long as Core's band and the pool's margin allow them.

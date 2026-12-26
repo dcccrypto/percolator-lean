@@ -348,7 +348,7 @@ o("po_fc_drop_last_slot", "    SolanaM.require (now > (← loadU64 s SeatOff.ask
 o("po_fc_whole", "  if (← loadU8 s SeatOff.state) != FORCED then return (← loadU64 s SeatOff.askQty)\n", "  if true then return 0xFFFFFFFFFFFFFFFF\n", ["FORCE.part.as-far-as-the-pool", "FORCE.rec.covered-part"], "-", "a forced close turns the pool's position round, or meets a gate for openings and never lands")
 o("po_fc_pool_side", "  lowerOf ours his\n", "  return his\n", ["FORCE.part.as-far-as-the-pool"], "-", "more than the pool holds")
 o("po_fc_record", "  lowerOf ours his\n", "  return ours\n", ["FORCE.rec.covered-part"], "-", "more than was opened here")
-o("po_cw_ask_149", "SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", "SolanaM.require (now >= (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", ["LATE.still-live-in-its-last-slot"], "1042", "a wish is replaced in the last slot it can be filled")
+o("po_cw_ask_149", "SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", "SolanaM.require (now >= (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", ["AGAIN.edge.150."], "1042", "a close by the pool is replaced in the last slot it can be filled")
 _CW = "  checkCfg rcfg progId\n  let cData := AccountView.dataPtr rcfg\n  checkOrders cData\n  checkBoundMkt mkt cData\n  checkLp lp cData\n  checkSeatAccounts rcfg pfl seat rec progId\n"
 def cw(name, drop_, *a): o(name, _CW, _CW.replace(drop_, ""), *a)
 cw("po_cw_cfg", "  checkCfg rcfg progId\n", ["FORGE.cw.cfg-of-another-program"], "IllegalOwner", "an account of another program is read as the pool (the seat check still binds the key)")
@@ -468,7 +468,7 @@ o("pw_no_wish_clock", "  storeU8 s SeatOff.askLate 0\n  if st == ASKED", "  if s
 o("pw_forced_withdraw", "  SolanaM.require ((← loadU8 s SeatOff.state) != ASKED) OErr.busy\n", "  requireState s 0\n", ["FORCE.his-money-is-his"], "-", "whoever marks a seat locks its money")
 o("pw_money_alone", *drop("  forceOver s (← OldKernels.getClockSlot)"), ["WAVE3.long.late.no-money-out"], "-", "fixes-02: the money leaves a seat whose own wish is still open")
 o("pw_fill_alone", "  forceOver s now\n  mayFill s", "  mayFill s", ["WAVE3.long.late.no-fast-close"], "-", "fixes-02: an order fills beside the owner's open wish")
-o("pw_mark_alone", "  forceOver s now\n  noLiveForce s now\n", "  noLiveForce s now\n", ["AGAIN.past."], "-", "a new mark takes the owner's younger wish away")
+o("pw_mark_alone", "  forceOver s now\n  noLiveForce s now\n", "  noLiveForce s now\n", ["AGAIN.own."], "-", "a new mark takes the owner's younger wish away")
 o("pw_drop_alone", "  forceOver s now\n  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", "  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", ["WAVE3.line.long.young"], "-", "a wish is taken back before its 20 s")
 o("pw_near_none", *drop("      nearOnly s mData px"), ["WAVE3.long.late.not-past-a-tenth"], "-", "move-01: the rest of a forced close goes at any distance from the mark")
 o("pw_near_band", "  SolanaM.require ((← apartBy px mark) <= (← forcedMost mData mark)) OErr.notYet\n", "  SolanaM.require ((← apartBy px mark) <= (← bandOf mData mark)) OErr.notYet\n", ["WAVE.long.wide."], "-", "in a market with little leverage the rest goes further than a tenth")
@@ -509,7 +509,7 @@ o("pa_own_old_less", "  if made + PUSH_AGE < now then return 1", "  if made + PU
 o("pa_own_soon", *drop("  if made < (← ownSlot s) + PUSH_DELAY then return 1"), ["AGAIN.part.14", "KEPT.long.only-the-pools-part-then"], "-", "with the pool's close the owner's wish is filled at a price that is known already")
 o("pa_own_soon_less", "  if made < (← ownSlot s) + PUSH_DELAY then return 1", "  if made < (← ownSlot s) + 14 then return 1", ["AGAIN.part.14", "KEPT.long.only-the-pools-part-then"], "-", "one slot too early for the owner's part")
 o("pa_own_soon_more", "  if made < (← ownSlot s) + PUSH_DELAY then return 1", "  if made < (← ownSlot s) + 16 then return 1", ["AGAIN.part.15"], "-", "one slot too late for the owner's part")
-o("pa_own_later", "  if at_ <= own then own - at_\n", "  if at_ <= own then 0\n", ["KEPT.long.asks-for-all.says"], "-", "a wish that came after the pool's close gets that one's slot: a price from before it counts")
+o("pa_own_later", "  if at_ <= own then own - at_\n", "  if at_ <= own then 0\n", [], "-", "a wish that came after the pool's close gets that one's slot: a price from before it counts")
 o("pw_young", *drop("  if (← markYoung mData now) == 0 then return 0"), ["WAVE."], "106", "on an old mark the owner's part stops the pool's")
 o("pw_seat_pays", *drop("  if (← payMost mData tData own false) < off then return 0"), ["WAVE3.line.long.cannot-pay"], "-", "edges-02: the owner's part, which the seat cannot pay, stops the pool's")
 o("pw_seat_owed", "(← payMost mData tData own false)", "(← payMost mData tData own true)", ["WAVE."], "108", "a gain that is not paid counts as money: Core refuses, the pool's part does not go")
@@ -555,7 +555,6 @@ o("po_dead_any", *drop("  if (← legPosMag lpData mData mid) != 0 then return (
 o("po_dead_none", *drop("  if (← legRawMag lpData mid) == 0 then return ()"), ["BOUNCE.", "DEAD-UNITS."], "-", "the first order of a pool asks Core to clear nothing and is refused")
 
 EQUIV = {
-    "po_cw_ask_149": "`forceAgain` takes all slots from 126 to 175 after the close began, so `noLiveForce` sees a close by the pool only before or after them, never in slot 150",
     "pk_exact_read": "210 is 60 slots back either way: 210 - 150, or (210 - 150) * 2 - 60",
     "pk_exact_less": "60 slots back are 210 either way: 150 + 60, or 150 + (60 + 60 + 1) / 2",
     "pk_oldest": "149 slots back are 255 either way: 150 + (149 + 60 + 1) / 2, or the last line",
@@ -576,6 +575,7 @@ EQUIV = {
     "po_cap_short": "the long line refuses the same fill (both removed: po_cap_both)",
     "rc_mkt_key": "the market number and the dex lines refuse every other market with the same 1021; Core makes no second account with one market's number",
     "rc_funded_taker": "Core refuses a portfolio without rent itself in the same transaction",
+    "pa_own_later": "only op 21 writes the byte by `lateOf`, for a wish of its own slot or an older one: the first branch gives 0 either way. A wish that comes later writes the byte itself (pw_clock_none, pw_clock_anew)",
     "po_limit_index": "the relay writes rootIdx only for an entry below ROOT_MAX; an index past the entries reads bytes whose key is not the source: the next line refuses with the same 1034",
 }
 
