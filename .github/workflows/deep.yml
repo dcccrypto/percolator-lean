@@ -1,0 +1,73 @@
+name: deep
+on:
+  push:
+    branches: ['rw/pool-orders-deep-red']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: deep-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: [r32,r33,r34c,r34e,r35]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD
+      - name: More memory
+        run: sudo fallocate -l 16G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - name: elan
+        if: startsWith(matrix.job, 'm')
+        run: for i in 1 2 3 4 5; do curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && break; sleep 10; done; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        if: startsWith(matrix.job, 'm')
+        with:
+          path: |
+            src/percolator-lean-a653dcf/.lake
+            src/percolator-lean-a653dcf/build
+          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          fail-on-cache-miss: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: The program files of the pushed head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$PIN/build" companions/build
+          gh run download 51770288433 -R "$GITHUB_REPOSITORY" -D /tmp/a; cp /tmp/a/core-elfs/* "$PIN/build/"; find /tmp/a -path '*elf-*' -name '*.so' -not -path '*core-elfs*' -exec cp {} companions/build/ \;
+          gh run download 51779814450 -R "$GITHUB_REPOSITORY" -D /tmp/c; cp "$(find /tmp/c -name percolator.so | head -1)" "$PIN/build/percolator.so"
+          case ${{ matrix.job }} in r32) id=51816474803;; r33) id=51841282430;; r34c) id=51855266151;; r35) id=51909724606;; *) id=51866025114;; esac; gh run download $id -R "$GITHUB_REPOSITORY" -D /tmp/d; cp "$(find /tmp/d -name risk_controller.so | head -1)" companions/build/
+          (cd "$PIN/build"; sha256sum -c "$GITHUB_WORKSPACE/companions/ci/rw-core-elfs.sha256"); cd companions/build; sha256sum *.so
+      - name: ${{ matrix.job }}
+        working-directory: companions
+        env:
+          J: ${{ matrix.job }}
+        run: |
+          export PIN_TREE=$GITHUB_WORKSPACE/$PIN CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so CORE_DIR=$GITHUB_WORKSPACE/$PIN/build ELFS=$PWD/build OURS_DIR=$PWD/build RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so JOBS=2
+          mkdir -p /tmp/out; n=${J#?}; r=0
+          case $J in
+          r32) S="kept wave wave2 wave3 halt again";; r33) S="kept wave wave2 wave3 halt again";; r34c) S="kept wave3 halt again";; r35) S="again wave3";; *) S="again kept force push";;
+          esac
+          echo $S | tr ' ' '\n' | xargs -P 4 -I{} bash -c 'ONLY={} e2e/rw/run.sh orders > /tmp/out/orders-{}.log 2>&1' || true
+          for x in $S; do grep -q "^FAIL" /tmp/out/orders-$x.log || echo "no red row in $x"; done
+          grep -hE "^FAIL|ok / |seed|orders-sides|^price|SURVIVED|BAD|BROKEN|other-rows" /tmp/out/*.log | cut -c1-500 | tail -60; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deep-${{ matrix.job }}
+          path: /tmp/out
