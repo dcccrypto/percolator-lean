@@ -18,8 +18,8 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 ## What the Launcher moves
 
 4. **What `Distribute` pays out is Core's `rewardAccrued`, which can be more than trade fees.** `Distribute` claims all of it (`ClaimReward`,
-   signed by the split PDA) and splits it into the protocol, buffer and creator shares. The buffer share is deposited into the market's buffer in
-   the same instruction. Core credits `rewardAccrued` in two ways.
+   signed by the split PDA) and splits it into the protocol, buffer and creator shares, and on a market launched with the split of four parts also the
+   liquidity share. The buffer share is deposited into the market's buffer and the liquidity share into the portfolio of the creator's pool in the same instruction. Core credits `rewardAccrued` in two ways.
    (a) Trade fees: a trader pays on the contracts he opens or takes over from the other side; closing and handing over are free. The fee of a
    takeover (liquidation) goes to the taker, not to `rewardAccrued`.
    (b) In a RESOLVED market, once no unpaid gain is left (`totalPosPnl == 0`), the dust of the pool and the whole insurance go to `rewardAccrued`,
@@ -28,13 +28,18 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    Traders' collateral and open positions never pass through the Launcher.
 5. **The split uses floor division.** The protocol and buffer shares are floored; the creator receives the remainder (`planCreator`, theorems
    `plan_conserves`, `plan_creator_independent`). A creator's share is therefore not exactly the percentage shown when the amount is small.
-6. **No longer applies** (the LP share). There is no LP share, LP bucket or `BindVault`; the bytes that held them are reserved and zero.
-7. **The buffer share can go to the protocol owner.** That is so when the market's status is neither ACTIVE nor WINDDOWN, and while the market's
+   With a liquidity share the protocol, the buffer and the creator are rounded down and the liquidity gets the rest (`split_new`, `split_conserves`).
+6. **The liquidity share belongs to the owner of the pool, and that is the creator.** On a market with the split 48 % liquidity, 16 % creator, 16 % buffer, 20 % protocol, the 48 % are paid into the
+   creator's pool on the RiskController, where they back the traders' gains until he withdraws them. The program does not keep them there. So a creator with a pool has 64 % of the fees, and pays 36 % of the fee when he trades with himself.
+   A market without such a pool pays that share to the creator. The pool is found by its one address, from the market's key and the record's creator; a config there that was made for another dex, Core or market number counts as no pool.
+7. **The buffer share can go to somebody else.** On a market with a liquidity share: to the liquidity, or without a pool to the creator, never to the protocol owner. On the older markets (three parts): to the protocol owner. That is so when the market's status is neither ACTIVE nor WINDDOWN, and while the market's
    insurance pool has fewer than 20,000 shares, about $0.02 (no pool yet, no deposit yet, or nearly everybody has left). Otherwise most of that money would belong to nobody:
    the first 1,000 shares ($0.001) are locked, nobody holds them, and they own their part of whatever is paid in, at most a twentieth from there on. **So a pool with fewer than 20,000 shares earns nothing**, about $0.02 in a new one. After losses that can be less,
    after fees or gifts more: **a stranger who is first in with $0.001 and gives the pool some money keeps it from earning until others have put in 19 times his gift** (rows `PW7.a-gift-of` of `e2e/litesvm/poolwaits.ts`).
    His gift stays in the pool. A launch that makes the pool and puts the first dollar in within one transaction leaves him no room.
    Money that somebody gives to the buffer directly, before the first deposit, does stay there for good.
+   **A buffer pool that is not this market's gets nothing and cannot be verified.** The pool's address says only the market's key and the waits, and a key can be used again: first for a market on another dex, or for an older one on ours.
+   `Activate` (911) and `Distribute` compare dex, Core, coin, market key and market number (`LauncherVerify.bufOurs_ok`, rows `FP` of `e2e/litesvm/foreignpool.ts`). The Launcher 94a559c2 did not: with it such a market could be verified, and its buffer's part was lost.
    **A market whose buffer ever got money can be resolved but not closed** (Core wants an empty buffer, 119): the creator does not get the rent of the market account back. Anybody can do that to him with a gift of $0.000001, also when no pool was made.
 8. **Anyone may call `Distribute`, and it pays all shares or none.** A stranger can pay for it; the destination accounts are checked, so the caller
    chooses the time, not the recipients. If one destination or the buffer deposit is refused, the fees stay in the market until a later call succeeds.
