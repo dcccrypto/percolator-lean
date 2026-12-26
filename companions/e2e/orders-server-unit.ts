@@ -2,7 +2,7 @@
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
-import { accept, Addresses, Answers, big, check, coSign, fillTx, greeting, idOf, jobId, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MAYBE_OWN, No, off, OWN_DOING, Partners, Places, signedBy, sigOf, Slots, Spoilt, STALE, terms, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
+import { accept, Addresses, Answers, big, check, coSign, fillTx, greeting, idOf, jobId, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MAYBE_OWN, No, off, OWN_DOING, Partners, Places, signedBy, sigOf, Slots, Spoilt, STALE, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -12,6 +12,12 @@ process.exitCode = 1; // until the last line: a promise that nobody answers ends
 const main = async () => {
   // one price, the first made after the order arrived; ticks of the same moment or before do not count
   { const a = new Answers(900n), s = sign(), id = idOf(s.o), p = a.take(s, 100, 1001n); a.tick({ at: 99, px: 1n }, 1001n); a.tick({ at: 100, px: 2n }, 1001n); ok("not-an-old-price", a.get(id)?.px === undefined); a.tick({ at: 101, px: 3n }, 1001n); a.tick({ at: 102, px: 4n }, 1001n); ok("first-after", (await p) === 3n); ok("never-a-second", (await a.take(s, 200, 1002n)) === 3n && a.get(id)?.px === 3n); }
+  // two prices in a tick: a buyer gets the higher one, a seller the lower one, whatever the order does with the position; without them the one price
+  { const one = async (o: Partial<ord.Order>, t: any) => { const a = new Answers(900n), p = a.take(sign(o), 100, 1001n); a.tick({ at: 101, ...t }, 1001n); return p; }, t = { px: 100n, long: 103n, short: 98n };
+    ok("side-buyer-pays-long", (await one({}, t)) === 103n); ok("side-seller-gets-short", (await one({ buys: false }, t)) === 98n); ok("side-closing-a-short-buys", (await one({ reduceOnly: true }, t)) === 103n); ok("side-closing-a-long-sells", (await one({ buys: false, reduceOnly: true }, t)) === 98n); ok("side-none-said", (await one({}, { px: 100n })) === 100n && (await one({ buys: false }, { px: 100n })) === 100n); }
+  { const r = (x: any) => { try { const t = tickOf({ at: 5, px: "100", ...x }); return t ? `${t.px}/${t.long}/${t.short}` : "none"; } catch { return "none"; } };
+    ok("line-one-price", r({}) === "100/100/100" && r({ long: null, short: null }) === "100/100/100"); ok("line-two", r({ long: "103", short: "98" }) === "100/103/98"); ok("line-half-is-none", r({ long: "103" }) === "none" && r({ short: "98" }) === "none");
+    ok("line-the-wrong-way-round-is-none", r({ long: "98", short: "103" }) === "none" && r({ long: "99", short: "98" }) === "none" && r({ long: "103", short: "101" }) === "none"); ok("line-no-price", r({ px: "0" }) === "none" && r({ long: "103", short: "0" }) === "none" && r({ long: "103", short: "-1" }) === "none" && r({ long: "x", short: "98" }) === "none" && r({ at: "5" }) === "none"); }
   // what is refused at the door
   { const a = new Answers(900n), r = (s: Signed, slot = 1001n) => code(() => a.take(s, 1, slot)); ok("signed-before-the-start", r(sign({ madeSlot: 900n, lastSlot: 930n })) === "old"); ok("resting-not-yet", r(sign({ resting: true, seq: ord.REST_BIT + 7n })) === "form" && r(sign({ trigger: U })) === "form"); ok("over", r(sign(), 1026n) === "over"); ok("too-long", r(sign({ madeSlot: 1003n, lastSlot: 1052n })) === "long"); ok("from-the-future", r(sign({ madeSlot: 1004n })) === "busy" && r(sign({ madeSlot: 1003n })) === "none"); const s = sign(); ok("forged", r({ ...s, key: pub() }) === "form"); ok("changed", r({ ...s, o: { ...s.o, qty: 2n * U } }) === "form"); }
   // (AL-3) the price counts from the moment when nothing is left to decide: seat, key and number were right. Not from the moment when the order came

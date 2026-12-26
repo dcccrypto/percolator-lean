@@ -19,6 +19,8 @@ drop it, free. One wish at a time; a new key ends it in its first 15 slots and a
 If no price comes at all, Core's wind-down (after `maxStaleness`) is the last way out, as before. The same after a retired source, whose
 mark stands for good: the price signers' prices still let out everybody whose other side the pool holds, at any distance from the mark; the rest leaves in the wind-down.
 Once the mark is older than `maxStaleness` (4,500 slots) and the market still runs, Core takes a close at the mark, but none at a worse price (106). Anybody may start the wind-down then, and after that the same closes go.
+A feed that asks three nodes needs longer: 2.1 s in the middle and 4.2 s at most (28 markets, measured by the feed's lane). A server gives an order up after 6 s, or after its last slot if that is sooner, and the trader hears
+that it is dead. While one of the nodes is away and the two others do not say the same, the feed says two prices: a buyer pays the higher one, a seller gets the lower one.
 
 ## Price of a fill
 Base = the worst for the trader of the two signed prices and the mark. A close of what was opened with the pool: base. Everything else: base x (1 + spread + crowd fee),
