@@ -109,10 +109,11 @@ export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, 
 /** 58 slots, also of a slow chain (0.6 s) and a bit */
 export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
 /** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
- *  spare). Forward only. */
+ *  spare). Forward only. A step of more than ten slots that no time explains counts only when the node goes on from there for three answers: one wrong number would refuse everybody's orders until the chain has come so far. */
 export class Slots {
-  slot = 0n; private at = 0;
-  hear(s: bigint, now: number) { if (s <= this.slot) return false; if (this.slot && s - this.slot > 50n + BigInt(Math.floor(Math.max(0, now - this.at) / 100))) return false; this.slot = s; this.at = now; return true; }
+  slot = 0n; private at = 0; private odd = { slot: 0n, n: 0 };
+  hear(s: bigint, now: number) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > 50n) return false;
+    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; return true; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. Three in a day, and the
@@ -150,6 +151,8 @@ export class Addresses {
   enter(ip: string, now: number): (() => void) | undefined { const x = this.one(ip, now); if (x.n >= this.most) return; x.n++; let in_ = true; return () => { if (in_) x.n--; in_ = false; }; }
   /** `cost`: more than one for what costs more */
   may(ip: string, now: number, cost = 1) { const x = this.one(ip, now); if (x.left < cost) return false; x.left -= cost; return true; }
+  /** a fine: also more than there is, up to a whole `burst`, so for a while nothing of this address is taken */
+  fine(ip: string, now: number, cost: number) { const x = this.one(ip, now); x.left = Math.max(-this.burst, x.left - cost); }
   /** who is gone and has everything back is forgotten */
   clean(now: number) { for (const [ip, x] of this.at) if (!x.n && x.left + (Math.max(0, now - x.t) * this.rate) / 1000 >= this.burst) this.at.delete(ip); }
   get size() { return this.at.size; }
@@ -189,6 +192,8 @@ export function terms(o: ord.Order, mine: Words, other: Words, slot: bigint): Wo
 export const SERVER_GAP = 50n;
 /** `pos`: contracts that the seat holds now (long > 0) */
 export const idle = (o: ord.Order, pos: bigint): No | undefined => (o.reduceOnly && (pos === 0n || pos > 0n === o.buys) ? new No("flat", "there is no position that this order would close") : undefined);
+/** does it open anything? What only makes a position smaller does not, also without `reduceOnly` */
+export const opens = (o: ord.Order, pos: bigint) => !(o.reduceOnly || (pos !== 0n && pos > 0n !== o.buys && o.qty <= (pos < 0n ? -pos : pos)));
 /** A fill that the chain would refuse for certain is not signed: then the order's number is free at once. `pos`: contracts that the seat holds now (long > 0).
  *  `band`: how far the prices may be apart. */
 export function check(o: ord.Order, mark: bigint, prices: bigint[], pos: bigint, band = SERVER_GAP): No | undefined {
