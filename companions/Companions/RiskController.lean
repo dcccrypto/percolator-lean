@@ -125,7 +125,7 @@ namespace CfgOff
   def size          : UInt64 := 472
   def magic         : UInt64 := 0    -- u32 "PLRC"
   def bump          : UInt64 := 4    -- u8 bump of rcPda = PDA["plrc", rcfg, bump]
-  def venueMode     : UInt64 := 5    -- u8: 0 = book tier only, 1 = venue (attested) tier required
+  def venueMode     : UInt64 := 5    -- u8: 0 = book tier only, 1 = venue (attested) tier required, 2 = `MODE_BOOK`
   def attMaxTier    : UInt64 := 6    -- u8: attested venue tier cap (v2.2 ATTESTED_MAX_TIER_DEFAULT = 1)
   def version       : UInt64 := 7    -- u8 = 7 (v9: the rewritten Core); `checkCfg` requires it
   def percProg      : UInt64 := 8
@@ -925,7 +925,7 @@ def liveTarget (cData mData : Ptr) (c now : UInt64) : SolanaM UInt64 := do
   let attMax := (← loadU8 cData CfgOff.attMaxTier).toUInt64
   let attTier := tierOf (← loadU64 cData CfgOff.repDepth) t0 t1 t2
   let venueTier : UInt64 :=
-    if vm == 0 then 3 else if fresh then (if attTier < attMax then attTier else attMax) else 0
+    if vm != 1 then 3 else if fresh then (if attTier < attMax then attTier else attMax) else 0
   let tier := if venueTier < bookTier then venueTier else bookTier
   let launch ← loadU64 cData CfgOff.lLaunch
   let lTier ← loadU64 cData CfgOff.lTier
@@ -1046,9 +1046,14 @@ def bookRoom (eq loss : UInt64) : UInt64 :=
   let most := eq / LOSS_PARTS
   if most < loss then 0 else (most - loss) * LOSS_LEVER
 
-/-- 1 for a pool with a loss book: a pool of priced orders on a market of a user. -/
+/-- `CfgOff.venueMode` of a pool on a public feed in a closed dex: it has a loss book too. Only InitRisk writes it, and nobody can ask for it, so no pool from
+    before has it. Such a pool has no report key, as that of a user's market. -/
+def MODE_BOOK : UInt8 := 2
+
+/-- 1 for a pool with a loss book: a pool of priced orders on a market of a user, or on a public feed in a closed dex. -/
 @[noinline] def hasBook (cData mData : Ptr) : SolanaM UInt64 := do
   if (← loadU8 cData CfgOff.version) != CFG_ORDERS then return 0
+  if (← loadU8 cData CfgOff.venueMode) == MODE_BOOK then return 1
   if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0
   return 1
 
@@ -1389,9 +1394,18 @@ theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e
 
 /-! ### Handlers -/
 
-/-- The report key; the pool of a user's market gets none, whatever was asked for: its loss book stands in the report's words. -/
+/-- The mode that a new pool gets: `MODE_BOOK` on a public feed in a closed dex, where no attested tier can be asked for; else the one asked for. -/
+@[noinline] def initMode (mData cData : Ptr) (dex : AccountView) (vm : UInt8) : SolanaM Unit := do
+  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then storeU8 cData CfgOff.venueMode vm
+  else if (← loadU8 (AccountView.dataPtr dex) 7) == 0 then storeU8 cData CfgOff.venueMode vm
+  else
+    SolanaM.require (vm == 0) RErr.badParams
+    storeU8 cData CfgOff.venueMode MODE_BOOK
+
+/-- The report key; a pool with a loss book gets none, whatever was asked for: the book stands in the report's words. -/
 @[noinline] def initReportKey (mData cData key : Ptr) : SolanaM Unit := do
   if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then return ()
+  if (← loadU8 cData CfgOff.venueMode) == MODE_BOOK then return ()
   pubkeyCopy (cData + CfgOff.riskKey) key
 
 /-- Op 0 `InitRisk`. Data (232 bytes):
@@ -1479,7 +1493,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_RCFG
   storeU8  cData CfgOff.bump bump
-  storeU8  cData CfgOff.venueMode vm
+  initMode mData cData dex vm
   storeU8  cData CfgOff.attMaxTier am
   storeU8  cData CfgOff.version CFG_ORDERS
   pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)

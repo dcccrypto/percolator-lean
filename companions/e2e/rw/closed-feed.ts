@@ -8,7 +8,7 @@ import * as core from "../../core2/index.js";
 
 const f = (x: bigint) => `$${(Number(x) / 1e6).toFixed(2)}`, P0 = 100n * U;
 for (const net of [true, false]) {
-  const W = new OrderWorld(), p = W.pyth(20_000n * U), m = p.l.market.publicKey;
+  const W = new OrderWorld(), p = W.pyth(50_000n * U), m = p.l.market.publicKey;
   W.donate(24, m, 1_000n * U);
   const mk = core.parseMarket(W.data(m)), a = W.sit(p, 1_200n * U), b = W.sit(p, 5_000n * U);
   W.must([W.signed(a, { buys: true, qty: 30n * U }), ...W.fresh_(p, a), W.fillIx(a, { px: P0 })], [W.pushers[0], W.pushers[1]]);
