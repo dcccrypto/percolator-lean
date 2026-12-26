@@ -1,0 +1,53 @@
+name: deep
+on:
+  push:
+    branches: ['rw/pool-orders-deep']
+permissions:
+  contents: read
+concurrency:
+  group: deep-${{ github.run_id }}
+env:
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  PIN: src/percolator-lean-a653dcf
+jobs:
+  cert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {program: PushFeed, so: push_feed}
+          - {program: FeedRelay, so: feed_relay}
+          - {program: PoolOrders, so: risk_controller}
+          - {program: LongTailVault, so: long_tail_vault}
+          - {program: Launcher, so: launcher}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD
+      - run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
+      - run: for i in 1 2 3 4 5; do curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && break; sleep 10; done; echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            src/percolator-lean-a653dcf/.lake
+            src/percolator-lean-a653dcf/build
+          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          fail-on-cache-miss: true
+      - working-directory: companions
+        env:
+          E: ${{ matrix.program }}
+          so: ${{ matrix.so }}.so
+        run: |
+          set -o pipefail; lake build Companions.$E | tail -5; P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
+          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.$E Companions.$E.entrypoint -o build/$so --certify | tee build/certify-$E.log
+          for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" build/certify-$E.log || { echo "FAIL: $c not certified"; exit 1; }; done
+          sha256sum build/$so; ls -l build/$so; (cd build; grep "  $so\$" ../ci/rw-elfs.sha256 | sha256sum -c -)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elf-${{ matrix.program }}
+          path: companions/build
