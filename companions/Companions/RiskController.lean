@@ -72,7 +72,6 @@ open LeanSVM.CPI
 open Percolator
 open Companions.PdaAccounts
 
-def MAGIC_RCFG : UInt32 := 0x43524C50 -- "PLRC"
 def TAG_RC     : UInt32 := 0x63726c70 -- "plrc"
 def EVT_INIT   : UInt64 := 151
 def EVT_FILL   : UInt64 := 152
@@ -120,57 +119,6 @@ namespace RErr
   def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
 
-/-! ### Exact byte offsets: `RiskCfg` (472 B, v9). All u64 fields 8-aligned. -/
-namespace CfgOff
-  def size          : UInt64 := 472
-  def magic         : UInt64 := 0    -- u32 "PLRC"
-  def bump          : UInt64 := 4    -- u8 bump of rcPda = PDA["plrc", rcfg, bump]
-  def venueMode     : UInt64 := 5    -- u8: 0 = book tier only, 1 = venue (attested) tier required
-  def attMaxTier    : UInt64 := 6    -- u8: attested venue tier cap (v2.2 ATTESTED_MAX_TIER_DEFAULT = 1)
-  def version       : UInt64 := 7    -- u8 = 7 (v9: the rewritten Core); `checkCfg` requires it
-  def percProg      : UInt64 := 8
-  def dex           : UInt64 := 40
-  def market        : UInt64 := 72
-  def lpPfl         : UInt64 := 104  -- the LP
-  def riskAuth      : UInt64 := 136  -- dial setter (zero = frozen)
-  def lpAuth        : UInt64 := 168  -- LP withdrawal authority (LongTailVault PDA / Squads)
-  def riskKey       : UInt64 := 200  -- LevGuard report key (zero = no reports)
-  def marketId      : UInt64 := 232
-  def lambdaBps     : UInt64 := 240
-  def kinkBps       : UInt64 := 248
-  def utilMaxBps    : UInt64 := 256
-  def spreadBps     : UInt64 := 264
-  def lLaunch       : UInt64 := 272  -- x100
-  def lTier         : UInt64 := 280  -- x100 = floor(1e6 / mkt.imBps)
-  def thr0          : UInt64 := 288  -- tier thresholds, collateral atoms
-  def thr1          : UInt64 := 296
-  def thr2          : UInt64 := 304
-  def lev1          : UInt64 := 312  -- tier leverage x100 (tier 0 = lLaunch)
-  def lev2          : UInt64 := 320
-  def lev3          : UInt64 := 328
-  def epochSlots    : UInt64 := 336  -- ratchet epoch (v2.2 RATCHET_EPOCH_SLOTS = 9000)
-  def minAgeSlots   : UInt64 := 344  -- LevGuard age gate (v2.2: 6 h = 54000)
-  def t0Slot        : UInt64 := 352
-  def ceilX100      : UInt64 := 360  -- stored ratcheted ceiling
-  def ceilSlot      : UInt64 := 368
-  def bufferSeen    : UInt64 := 376  -- last seen mkt.buffer (it falls when bad debt is paid)
-  def badDebtSlot   : UInt64 := 384  -- slot in which a fall was last seen (0 = never)
-  def repLCap       : UInt64 := 392
-  def repNMult      : UInt64 := 400
-  def repDepth      : UInt64 := 408
-  def repSlot       : UInt64 := 416  -- 0 = no report
-  def reportTtl     : UInt64 := 424
-  def nFloorAtoms   : UInt64 := 432  -- LevGuard N_floor ($200 in collateral atoms)
-  def rcLong        : UInt64 := 440  -- v3: Σ long records, raw-basis units (RC-routed long raw still held)
-  def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
-  def lastTarget    : UInt64 := 456  -- the last target of the ceiling, for display; between FeedCheck and the next Trade or Crank: the ticket
-  def padBps        : UInt64 := 464  -- the stress band of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
-  -- The loss book of a user market's pool (`bookLoss`). It stands in the words of the LevGuard report: such a pool has no report key.
-  def bookLossAt    : UInt64 := 392  -- what the pool lost lately, collateral atoms
-  def bookMark      : UInt64 := 400  -- the mark at the last look
-  def bookSlot      : UInt64 := 408  -- the slot of the last look
-end CfgOff
-
 /-! ### `TakerRec` (80 B) = PDA["plrt", rcfg, takerPfl, bump] owned by this program -/
 namespace RecOff
   def size    : UInt64 := 80
@@ -183,13 +131,6 @@ namespace RecOff
   def pfl     : UInt64 := 48
 end RecOff
 def MAGIC_REC : UInt32 := 0x54524C50 -- "PLRT"
-def CFG_VERSION : UInt8 := 7
-/-- What InitRisk makes: a pool that trades only by priced orders (Companions/PoolOrders.lean). `Trade` serves pools that an older program made. -/
-def CFG_ORDERS  : UInt8 := 8
-/-- The two versions that this program reads. (One subtraction: the certifier's replay rejects an inlined `||`.) -/
-def versionOk (v : UInt8) : Bool := v - CFG_VERSION <= 1
-theorem versionOk_iff (v : UInt8) : versionOk v = true ↔ v = CFG_VERSION ∨ v = CFG_ORDERS := by
-  revert v; decide
 def REC_VERSION : UInt8 := 2
 def TAG_REC   : UInt32 := 0x74726c70 -- "plrt"
 def TAG_CFG   : UInt32 := 0x6b726c70 -- "plrk"
@@ -477,7 +418,6 @@ theorem w_no_handoff (rcL rcS : Nat) :
   unfold wZ; split <;> split <;> omega
 
 /-- The runtime W (u64, saturating; `lpLong`/`m` = side and magnitude of the LP leg). -/
-def satAdd (a b : UInt64) : UInt64 := if a + b < a then 0xFFFFFFFFFFFFFFFF else a + b
 def wOf (lpLong : Bool) (m rcL rcS : UInt64) : UInt64 :=
   if lpLong then (let x := satAdd m rcL; let y := if rcS >= m then rcS - m else 0; if x < y then y else x)
   else (let x := if rcL >= m then rcL - m else 0; let y := satAdd rcS m; if x < y then y else x)
@@ -827,46 +767,6 @@ def targetCeil (grad : Bool) (stress launch lTier signal scap : UInt64) : UInt64
     let up := if launch' < s then s else launch'
     if up < lTier then up else lTier
 
-/-- v8: the leg helpers return scalars, not pairs. lean-svm 24dcb46's strict lowering replay rejects an inlined helper that returns a
-    pair from several exits ("replay inline returns disagree on resume location", logs/certify-v8.md); `legLong` / `legRawMag`
-    / `legPosMag` are exactly the components of v7b's `legRaw` / `legPos`.
-    `legLong`: the leg of `pflData` on market `mid` is long with a nonzero raw basis (flat / absent / zero raw = false). -/
-def legLong (pflData mid : UInt64) : SolanaM Bool := do
-  let slot ← OldKernels.findLegLoop pflData mid 0
-  if slot >= MAX_LEGS then return false
-  let lp := OldKernels.legPtrAt pflData slot
-  let side ← loadU8 lp LegOff.side
-  let rawB ← loadU64 lp LegOff.rawBasis
-  if side == SIDE_FLAT || rawB == 0 then return false
-  return side == SIDE_LONG
-
-/-- Raw basis `Leg.rawBasis` of the leg of `pflData` on market `mid` (flat / absent = 0). Unlike the effective quantity, a leg's
-    raw basis moves only with its holder's own fills / liquidation (r3 #1). -/
-def legRawMag (pflData mid : UInt64) : SolanaM UInt64 := do
-  let slot ← OldKernels.findLegLoop pflData mid 0
-  if slot >= MAX_LEGS then return 0
-  let lp := OldKernels.legPtrAt pflData slot
-  let side ← loadU8 lp LegOff.side
-  if side == SIDE_FLAT then return 0
-  loadU64 lp LegOff.rawBasis
-
-/-- Effective value of a raw quantity on a side at the live `(oi, raw)` (Core `effQtyCeil`, K:238). -/
-def sideEff (mData : Ptr) (long : Bool) (q : UInt64) : SolanaM UInt64 := do
-  let oi  ← loadU64 mData (if long then MktOff.oiLong else MktOff.oiShort)
-  let raw ← loadU64 mData (if long then MktOff.rawBasisLong else MktOff.rawBasisShort)
-  OldKernels.effQtyCeil q oi raw
-
-/-- `|eff|` of the leg of `pflData` on market `mid` with Core's own `effQtyCeil` (K:238-244) against the live market side
-    (flat / absent = 0); its side is `legLong`. -/
-def legPosMag (pflData mData mid : UInt64) : SolanaM UInt64 := do
-  let slot ← OldKernels.findLegLoop pflData mid 0
-  if slot >= MAX_LEGS then return 0
-  let lp := OldKernels.legPtrAt pflData slot
-  let side ← loadU8 lp LegOff.side
-  let rawB ← loadU64 lp LegOff.rawBasis
-  if side == SIDE_FLAT || rawB == 0 then return 0
-  sideEff mData (side == SIDE_LONG) rawB
-
 /-- Live W in contracts: the LP's position `(lpLong, m)` against the sums of the records, each at its side's live ratio. -/
 @[noinline] def wLive (mData : Ptr) (lpLong : Bool) (m rcLraw rcSraw : UInt64) : SolanaM UInt64 := do
   let rcL ← sideEff mData true rcLraw
@@ -977,98 +877,12 @@ def ratchetTouch (cData : Ptr) (target now : UInt64) : SolanaM Unit := do
   let v := if scaled < flN then flN else scaled
   return (if v < n then v else n)
 
-/-- LP conservative equity as Core counts it in its IM check (K:420-423): `capital + totalLockedMm`. -/
-def lpEquity (lpData : Ptr) : SolanaM UInt64 := do
-  checkedAdd64 (← loadU64 lpData PflOff.capital) (← loadU64 lpData PflOff.totalLockedMm)
-
-/-- v7b (council lean-risk-r8 #2): pure form of `freshEquity`: the IM equity `eq = capital + totalLockedMm` a book keeps after
-    Core settles a pending loss `loss` of its leg, which first burns the leg's unrealized `posPnl`, then free capital, then the
-    leg's `lockedMm` (`settleFirewallLoss` K:760-790); beyond that it is bad debt (eq 0). A pending GAIN is not counted. -/
-def settledEq (eq loss posPnl : UInt64) : UInt64 :=
-  let net := if loss > posPnl then loss - posPnl else 0
-  if net >= eq then 0 else eq - net
-
-/-- v7b: the bad debt the same settle would leave (Core's shortfall `sf`, refused 107 on a trade, K:697-699): `net − eq` when the loss
-    exceeds the book's equity, else 0. -/
-def settledDebt (eq loss posPnl : UInt64) : UInt64 :=
-  let net := if loss > posPnl then loss - posPnl else 0
-  if net > eq then net - eq else 0
-
-/-- v7b (council lean-risk-r8 #2): a book's IM equity as Core will count it once it settles: Core books a portfolio's mark and
-    funding loss into its capital only when that leg settles (`settleAndRefreshLeg` K:793-820: `loss = ⌈rawB·(entryK − kSide) /
-    (POS_SCALE·K_SCALE)⌉`, and UpdateOracle moves `kSide` by the price move and funding together, SO:217-247). The RC reads the
-    stored `capital + totalLockedMm` and subtracts the loss it would settle against the market's live `kSide`, so the per-book rule
-    and N never read a stale book. A book that is fresh (`entryK == kSide`, e.g. the book a fill just settled) reads as stored. -/
-@[noinline] def freshEquity (mData lpData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
-  let eq ← lpEquity lpData
-  let slot ← OldKernels.findLegLoop lpData mid 0
-  if slot >= MAX_LEGS then return eq
-  let lp := OldKernels.legPtrAt lpData slot
-  let side ← loadU8 lp LegOff.side
-  let rawB ← loadU64 lp LegOff.rawBasis
-  if side == SIDE_FLAT || rawB == 0 then return eq
-  let kSide ← loadU64 mData (if side == SIDE_LONG then MktOff.kLong else MktOff.kShort)
-  let entryK ← loadU64 lp LegOff.entryK
-  if entryK <= kSide then return eq
-  let loss ← OldKernels.mulDiv64CeilSat rawB (entryK - kSide) (POS_SCALE * K_SCALE)
-  let pp ← loadU64 lp LegOff.posPnl
-  return settledEq eq loss pp
-
-/-- Core's largest move of a user's market a step, bps: only markets of users have it. -/
-def USER_MOVE_BPS : UInt64 := 90
-
-/-! ### The loss book of a user market's pool (docs/pool-orders.md, "Whoever can move the price")
-    The price of a thin token can be moved by whoever pays for it, and no rule about prices sees the difference to a real move. So the
-    pool of a user's market counts what it loses. The loss of a pool between two looks is its position times the move of the mark: only a
-    fill changes the position, and every fill looks first. Deposits and withdrawals do not enter, so nobody can hide a loss with money.
-    A gain pays back a loss and never counts ahead. The book forgets a tenth of the pool a day, for all the time since the last look: a refused
-    opening leaves no look, so with a limit of one day a pool that lost a fifth would never open again.
-    A side of the market may be worth `(a tenth of the pool - the loss) * 2`: a fifth of the pool with an empty book, nothing after a
-    loss of a tenth. So moves of up to 50 % take no more than a tenth of the pool and what the book forgets meanwhile
-    (`PoolOrdersVerify.pushes_take_a_tenth`). What a larger move can still take is cut by `lostTooMuch`: then anybody may
-    have the winners closed. -/
-def BOOK_DAY   : UInt64 := 216000 -- slots
-def BOOK_YEAR  : UInt64 := 78840000 -- 365 days: longer than any loss lasts, and nothing overflows
-def LOSS_PARTS : UInt64 := 10     -- a tenth of the pool a day
-def LOSS_STOP  : UInt64 := 5      -- from a fifth of what is left on, the winners are closed
-def LOSS_LEVER : UInt64 := 2      -- 1 / the largest move (50 %) that the tenth is meant for
-
-/-- What the book forgets in `dt` slots. -/
-def fadeOf (eq dt : UInt64) : SolanaM UInt64 := mulDiv64 (eq / LOSS_PARTS) (if dt < BOOK_YEAR then dt else BOOK_YEAR) BOOK_DAY
-
-/-- The loss after a move by which the pool lost (`lost`) or gained `v`. -/
-def bookNext (loss fade v : UInt64) (lost : Bool) : UInt64 :=
-  let l := if loss < fade then 0 else loss - fade
-  if lost then satAdd l v else if l < v then 0 else l - v
-
-/-- What the money at risk is, for the size of a side: all of the pool, or for a pool with a book twice what is left of its tenth. -/
-def bookRoom (eq loss : UInt64) : UInt64 :=
-  let most := eq / LOSS_PARTS
-  if most < loss then 0 else (most - loss) * LOSS_LEVER
-
-/-- 1 for a pool with a loss book: a pool of priced orders on a market of a user. -/
-@[noinline] def hasBook (cData mData : Ptr) : SolanaM UInt64 := do
-  if (← loadU8 cData CfgOff.version) != CFG_ORDERS then return 0
-  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0
-  return 1
-
-/-- What `m` contracts are worth over a move from `was` to `mark`; rounded against the pool's room. -/
-@[noinline] def moveWorth (m was mark : UInt64) (lost : Bool) : SolanaM UInt64 := do
-  let d := if was < mark then mark - was else was - mark
-  if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE
-
 /-- Look before a fill: the pool holds `m` contracts since the last look. -/
 @[noinline] def bookLoss (cData mData : Ptr) (eq m : UInt64) (long : Bool) (now : UInt64) : SolanaM Unit := do
   if (← hasBook cData mData) == 0 then return ()
-  let mark ← loadU64 mData MktOff.markPrice
-  let was ← loadU64 cData CfgOff.bookMark
-  let last ← loadU64 cData CfgOff.bookSlot
-  storeU64 cData CfgOff.bookMark mark
+  storeU64 cData CfgOff.bookLossAt (← bookAt cData mData eq m long now)
+  storeU64 cData CfgOff.bookMark (← loadU64 mData MktOff.markPrice)
   storeU64 cData CfgOff.bookSlot now
-  let lost := long == (mark < was)
-  let v ← moveWorth m was mark lost
-  let fade ← fadeOf eq (now - last)
-  storeU64 cData CfgOff.bookLossAt (bookNext (← loadU64 cData CfgOff.bookLossAt) fade v lost)
 
 /-- How many contracts a side of the market may hold: `λ` times the pool, or for a pool with a book no more than once its room, whatever `λ` the
     creator sets. -/

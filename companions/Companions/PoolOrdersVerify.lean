@@ -11,8 +11,8 @@
   5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price; `fadeOf_ok`, `room_comes_back`: no loss shuts it for good.
   6. `under_pays_at_most`, `perOne_ok`, `perOne_total`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
-  7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or begun anew only after the last slot in which it can be filled; `askPrice_forced`: it waits for nothing and
-     takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
+  7. `the_mark_moves_only_on_a_price_that_closes`: the relay and the controller ask one function whether a price counts; `mayDrop_forced`, `stillForced_ok`, `forceGone_ok`: a close by the
+     pool can be dropped or begun anew only after the last slot in which it can be filled; `askPrice_forced`: it waits for nothing and takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
      closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
@@ -692,31 +692,73 @@ theorem underBase_ok {mData q : Ptr} {buys : Bool} {base : UInt64} {s t : SvmSta
   · simp only [Bool.false_eq_true, if_false] at b w ⊢; exact ⟨w, b.1, b.2⟩
   · simp only [if_true] at b w ⊢; exact ⟨w, b.1, b.2⟩
 
-/-! ### 6b. A price of the pushers is young by the clock, not only by slots -/
+private theorem bind_run {α β : Type} {m : SolanaM α} {f : α → SolanaM β} {a : α} {s t : SvmState} (h : m s = .ok a t) : (m >>= f) s = f a t := by
+  show SolanaM.bind m f s = _
+  unfold SolanaM.bind; rw [h]
 
-/-- `postSince` answers 1 only for a post that is there: made in the slot `agg` or before, with a `pubTime` of `least` or later. -/
-theorem postSince_ok {fd agg least : UInt64} {s t : SvmState} : ∀ (n : Nat) (i : UInt64), (PushFeed.KEYS_MAX - i).toNat = n →
-    postSince fd agg least i s = .ok 1 t →
-    t = s ∧ ∃ j : UInt64, s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.postSlot) ≤ agg ∧
-      least ≤ s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.pubTime) := by
-  intro n
-  induction n using Nat.strongRecOn with
-  | _ n ih =>
-    intro i hn h
-    rw [postSince] at h
-    split at h
-    · cases h
-    · rename_i hi
-      replace h := SvmPeel.bind_loadU64_ok h
-      replace h := SvmPeel.bind_loadU64_ok h
-      split at h
-      · rename_i c
-        rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at c
-        cases h
-        exact ⟨rfl, i, c.1, c.2⟩
-      · exact ih _ (by rw [← hn]; exact PushFeed.loop_dec i PushFeed.KEYS_MAX hi) (i + 1) rfl h
+/-! ### 6b. One function says whether a price of the pushers counts -/
 
-/-! ### 7. The pool closes a seat, and nothing that its owner does keeps the position -/
+/-- Reading the feed's limited price writes nothing. -/
+theorem readPush_same {rl : Ptr} {feed : AccountView} {q : UInt64} {s t : SvmState} (h : FeedRelay.readPush rl feed s = .ok q t) : t = s := by
+  unfold FeedRelay.readPush at h
+  obtain ⟨⟨⟩, s1, a, h1⟩ := (bind_ok_iff ..).mp h; clear h
+  obtain rfl := ((requireKeyEq_ok_iff ..).mp a).2; clear a
+  obtain ⟨⟨⟩, s1, a, h2⟩ := (bind_ok_iff ..).mp h1; clear h1
+  obtain rfl := ((requireKeyEq_ok_iff ..).mp a).2; clear a
+  obtain ⟨n, s1, a, h3⟩ := (bind_ok_iff ..).mp h2; clear h2
+  cases a
+  obtain ⟨-, h4⟩ := SvmPeel.bind_require_ok h3; clear h3
+  replace h4 := SvmPeel.bind_loadU32_ok h4
+  obtain ⟨-, h5⟩ := SvmPeel.bind_require_ok h4; clear h4
+  replace h5 := SvmPeel.bind_loadU32_ok h5
+  obtain ⟨-, h6⟩ := SvmPeel.bind_require_ok h5; clear h5
+  obtain ⟨⟨⟩, s1, a, h7⟩ := (bind_ok_iff ..).mp h6; clear h6
+  obtain rfl := ((requireKeyEq_ok_iff ..).mp a).2; clear a
+  replace h7 := SvmPeel.bind_loadU64_ok h7
+  obtain ⟨-, h8⟩ := SvmPeel.bind_require_ok h7
+  exact (bpure h8).2
+
+/-- **The mark moves only on a price that closes.** If the relay takes the pushers' price in a slot (`crankPush`), then the controller takes the same price in the
+    same slot for the pool's closes: ops 16, 22 and 23 with `maxSourceAge` ask `pushNow`, and it does not answer `notYet`. Both ask `FeedRelay.pushState`. So nobody can
+    choose posts on which the mark goes on while the seats that stand against a losing pool cannot be closed. -/
+theorem the_mark_moves_only_on_a_price_that_closes {rl out : Ptr} {feed : AccountView} {now ts p : UInt64} {s t : SvmState}
+    (h : FeedRelay.crankPush rl feed now ts s = .ok p t) (hts : s.readU64 (out + 0) = ts) (hage : s.readU64 (out + 8) = s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge)) :
+    ∃ u, pushNow rl feed now out s = .ok () u := by
+  unfold FeedRelay.crankPush at h
+  obtain ⟨lim, s1, h1, h'⟩ := (bind_ok_iff ..).mp h
+  clear h
+  obtain rfl := readPush_same h1
+  obtain ⟨⟨⟩, s2, h2, -⟩ := (bind_ok_iff ..).mp h'
+  unfold FeedRelay.checkPushFresh at h2
+  replace h2 := SvmPeel.bind_loadU64_ok h2
+  obtain ⟨r, s3, h3, h4⟩ := (bind_ok_iff ..).mp h2
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h4
+  have c : r = 0 := by simpa using c
+  subst c
+  have a1 : loadU64 out 0 s1 = .ok ts s1 := by rw [← hts]; rfl
+  have a2 : loadU64 out 8 s1 = .ok (s1.readU64 (rl + FeedRelay.CfgOff.maxSourceAge)) s1 := by rw [← hage]; rfl
+  have a3 : SolanaM.require ((0 : UInt64) == 0) OErr.notYet s3 = .ok () s3 := rfl
+  have e : pushNow rl feed now out s1 = (do
+      let raw ← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.price
+      storeU64 out 0 raw
+      storeU64 out 8 raw) s3 := (bind_run a1).trans ((bind_run a2).trans ((bind_run h1).trans ((bind_run h3).trans (bind_run a3))))
+  rw [e]
+  exact ⟨_, rfl⟩
+
+/-- 1 says: the pool closes this seat, and the last slot for that is not over. -/
+theorem stillForced_ok {sd : Ptr} {now r : UInt64} {s t : SvmState} (h : stillForced sd now s = .ok r t) :
+    t = s ∧ (r = 1 ↔ s.readU8 (sd + SeatOff.state) = FORCED ∧ now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) := by
+  unfold stillForced at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  split at h <;> rename_i c
+  · obtain ⟨e, e2⟩ := bpure h; subst e
+    exact ⟨e2, by simp only [show ((0 : UInt64) = 1) = False from by decide, false_iff]; exact fun x => absurd x.1 (by simpa using c)⟩
+  · have c : s.readU8 (sd + SeatOff.state) = FORCED := by simpa using c
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h <;> rename_i c2 <;> obtain ⟨e, e2⟩ := bpure h <;> subst e
+    · have c2 := UInt64.lt_iff_toNat_lt.mp c2
+      exact ⟨e2, by simp only [show ((0 : UInt64) = 1) = False from by decide, false_iff]; exact fun x => absurd x.2 (by omega)⟩
+    · exact ⟨e2, by simp only [true_iff]; exact ⟨c, Nat.le_of_not_lt fun x => c2 (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
 
 /-- **A close by the pool is not dropped while it can still be filled**: `laterPush` fills until `askSlot + PUSH_LIFE`, and dropping starts one slot after. -/
 theorem mayDrop_forced {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : mayDrop sd now ts s = .ok () t) (hf : s.readU8 (sd + SeatOff.state) = FORCED) :
@@ -729,20 +771,21 @@ theorem mayDrop_forced {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : mayDro
   obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
   exact ⟨e, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
 
-/-- Nor is it asked for anew, which would put the time of the fill off. -/
-theorem noLiveForce_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : noLiveForce sd now s = .ok () t) (hf : s.readU8 (sd + SeatOff.state) = FORCED) :
-    t = s ∧ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat < now.toNat := by
-  unfold noLiveForce at h
+/-- **Nor is it begun anew**, which would put the time of the fill off: while it can be filled `stillForced` says so (`stillForced_ok`) and op 21 returns. After that,
+    and only then, op 16 has nothing to do (`forceGone`). -/
+theorem forceGone_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceGone sd now s = .ok 1 t) :
+    s.readU8 (sd + SeatOff.state) = FORCED ∧ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat < now.toNat := by
+  unfold forceGone at h
   replace h := SvmPeel.bind_loadU8_ok h
-  rw [hf] at h
-  simp only [bne_self_eq_false, Bool.false_eq_true, if_false] at h
-  replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
-  exact ⟨e, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
-
-private theorem bind_run {α β : Type} {m : SolanaM α} {f : α → SolanaM β} {a : α} {s t : SvmState} (h : m s = .ok a t) : (m >>= f) s = f a t := by
-  show SolanaM.bind m f s = _
-  unfold SolanaM.bind; rw [h]
+  split at h
+  · cases h
+  rename_i c
+  have c : s.readU8 (sd + SeatOff.state) = FORCED := by simpa using c
+  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨-, i⟩ := stillForced_ok h1
+  split at h <;> rename_i g
+  · cases h
+  · exact ⟨c, Nat.lt_of_not_le fun x => g (by simpa using i.mpr ⟨c, x⟩)⟩
 
 /-- **A close by the pool waits for nothing.** While it lasts, op 16 takes for it exactly the prices of our pushers that ops 22 and 23 take (`sourceNow`): each one
     that the relay still moves the mark on. Neither the slot nor the second of the close is asked for, so nobody wins time by beginning one anew. -/
@@ -814,20 +857,6 @@ theorem forced_part {ours his r : UInt64} {s t : SvmState} (h : lowerOf ours his
     r.toNat ≤ ours.toNat ∧ r.toNat ≤ his.toNat := by
   obtain ⟨e, -⟩ := lowerOf_ok h; subst e; exact lower_le ours his
 
-/-- 1 says: the pool closes this seat, and the last slot for that is not over. -/
-theorem stillForced_ok {sd : Ptr} {now r : UInt64} {s t : SvmState} (h : stillForced sd now s = .ok r t) :
-    t = s ∧ (r = 1 ↔ s.readU8 (sd + SeatOff.state) = FORCED ∧ now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) := by
-  unfold stillForced at h
-  replace h := SvmPeel.bind_loadU8_ok h
-  split at h <;> rename_i c
-  · obtain ⟨e, e2⟩ := bpure h; subst e
-    exact ⟨e2, by simp only [show ((0 : UInt64) = 1) = False from by decide, false_iff]; exact fun x => absurd x.1 (by simpa using c)⟩
-  · have c : s.readU8 (sd + SeatOff.state) = FORCED := by simpa using c
-    replace h := SvmPeel.bind_loadU64_ok h
-    split at h <;> rename_i c2 <;> obtain ⟨e, e2⟩ := bpure h <;> subst e
-    · have c2 := UInt64.lt_iff_toNat_lt.mp c2
-      exact ⟨e2, by simp only [show ((0 : UInt64) = 1) = False from by decide, false_iff]; exact fun x => absurd x.2 (by omega)⟩
-    · exact ⟨e2, by simp only [true_iff]; exact ⟨c, Nat.le_of_not_lt fun x => c2 (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
 
 private theorem at_ (sd : Ptr) (o : UInt64) (ho : o.toNat < 320) (hsd : sd.toNat + 320 ≤ 2 ^ 64) : (sd + o).toNat = sd.toNat + o.toNat := by
   rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]

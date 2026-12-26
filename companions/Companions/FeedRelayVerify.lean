@@ -221,24 +221,94 @@ theorem lossyPay_false {sent extra oiR rR : UInt64} (he : extra.toNat < 2 ^ 63) 
 /-! ### Prices of PushFeed -/
 
 open LeanSVM LeanSVM.Verify Percolator in
-/-- **The relay takes no price from a paused feed** (a pause writes price 0), and none that is too old: what `Crank` asks of the record of a
-    PushFeed feed before it moves a mark. -/
-theorem checkPushFresh_ok {cData fd : Ptr} {cur : UInt64} {s t : SvmState} (h : checkPushFresh cData fd cur s = .ok () t) :
+/-- What answer 0 of `pushState` says, the one place where it is decided whether a price of our pushers counts: there is one, it is no older than `age` slots, and
+    the pushers agreed on it at most `age` seconds ago. -/
+theorem pushState_ok {cData fd : Ptr} {cur ts age : UInt64} {s t : SvmState} (h : pushState cData fd cur ts age s = .ok 0 t) :
+    s.readU64 (fd + OracleAdapter.FeedOff.price) ≠ 0 ∧ s.readU64 (fd + OracleAdapter.FeedOff.publishSlot) ≤ cur ∧
+      cur - s.readU64 (fd + OracleAdapter.FeedOff.publishSlot) ≤ age ∧ ts ≤ s.readU64 (fd + PushFeed.FeedOff.aggTime) + age := by
+  unfold pushState at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h
+  · cases h
+  rename_i h1
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i h3
+  split at h
+  · cases h
+  rename_i h4
+  replace h := SvmPeel.bind_loadU64_ok h
+  split at h
+  · cases h
+  rename_i h5
+  have le {a b : UInt64} (x : ¬ a > b) : a ≤ b := UInt64.le_iff_toNat_le.mpr (Nat.le_of_not_lt fun y => x (UInt64.lt_iff_toNat_lt.mpr y))
+  exact ⟨by simpa using h1, le h3, le h4, le h5⟩
+
+open LeanSVM LeanSVM.Verify Percolator in
+/-- **The relay takes no price from a paused feed** (a pause writes price 0), and none that is too old, by slots or by the clock: what `Crank` asks of the record of
+    a PushFeed feed before it moves a mark. -/
+theorem checkPushFresh_ok {cData fd : Ptr} {cur ts : UInt64} {s t : SvmState} (h : checkPushFresh cData fd cur ts s = .ok () t) :
     0 < (s.readU64 (fd + OracleAdapter.FeedOff.price)).toNat ∧ s.readU64 (fd + OracleAdapter.FeedOff.publishSlot) ≤ cur ∧
-      cur - s.readU64 (fd + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (cData + CfgOff.maxSourceAge) := by
+      cur - s.readU64 (fd + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (cData + CfgOff.maxSourceAge) ∧
+      ts ≤ s.readU64 (fd + PushFeed.FeedOff.aggTime) + s.readU64 (cData + CfgOff.maxSourceAge) := by
   unfold checkPushFresh at h
   replace h := SvmPeel.bind_loadU64_ok h
-  replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨h1, h⟩ := SvmPeel.bind_require_ok h
-  replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨h2, _⟩ := SvmPeel.bind_require_ok h
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h1 h2
-  exact ⟨by simpa using UInt64.lt_iff_toNat_lt.mp h1.1, h1.2, h2⟩
+  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  have c : r = 0 := by simpa using c
+  subst c
+  obtain ⟨a, b, c, d⟩ := pushState_ok h1
+  exact ⟨Nat.pos_of_ne_zero fun x => a (UInt64.toNat_inj.mp (by simpa using x)), b, c, d⟩
 
 open LeanSVM LeanSVM.Verify Percolator in
 /-- The same, said the other way round. -/
-theorem paused_feed_refused {cData fd : Ptr} {cur : UInt64} {s : SvmState} (hp : s.readU64 (fd + OracleAdapter.FeedOff.price) = 0) :
-    ∀ t, checkPushFresh cData fd cur s ≠ .ok () t := by
+theorem paused_feed_refused {cData fd : Ptr} {cur ts : UInt64} {s : SvmState} (hp : s.readU64 (fd + OracleAdapter.FeedOff.price) = 0) :
+    ∀ t, checkPushFresh cData fd cur ts s ≠ .ok () t := by
   intro t h; have := (checkPushFresh_ok h).1; rw [hp] at this; exact absurd this (by decide)
+
+/-! ### The mark of a user's market waits, and it never runs -/
+
+/-- **While the pool's closes are due the mark stays where it is**, and nothing is saved up for later. -/
+theorem waits_stays {cData : LeanSVM.Ptr} {mark target now r : UInt64} {s t : LeanSVM.SvmState} (h : pacedTarget cData mark target now 1 s = .ok r t) : r = mark := by
+  unfold pacedTarget at h
+  simp only [beq_self_eq_true, if_true] at h
+  obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
+  obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
+  obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
+  cases h; rfl
+
+/-- The room for the mark is a tenth of it at most (`PACE_SLOTS / PACE_DIV`), whatever was saved up and however long nothing moved. -/
+theorem paceRoomU_le (mark left dt : UInt64) : (paceRoomU mark left dt).toNat ≤ (mark * PACE_SLOTS).toNat := by
+  unfold paceRoomU
+  generalize left + mark * (if dt < PACE_SLOTS then dt else PACE_SLOTS) = got
+  simp only
+  split
+  · rename_i h; exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h)
+  · exact Nat.le_refl _
+
+/-- The mark goes towards the feed's price, not past it, and by `room` at most. -/
+theorem towardsU_near (mark target room : UInt64) :
+    (min mark.toNat target.toNat ≤ (towardsU mark target room).toNat ∧ (towardsU mark target room).toNat ≤ max mark.toNat target.toNat) ∧
+      (towardsU mark target room).toNat ≤ mark.toNat + room.toNat ∧ mark.toNat ≤ (towardsU mark target room).toNat + room.toNat := by
+  have hm := mark.toNat_lt; have ht := target.toNat_lt
+  unfold towardsU
+  split <;> rename_i h
+  · have h := UInt64.lt_iff_toNat_lt.mp h
+    have e : (target - mark).toNat = target.toNat - mark.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))
+    split <;> rename_i g
+    · have g := UInt64.lt_iff_toNat_lt.mp g; omega
+    · have g := Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x)
+      have a : (mark + room).toNat = mark.toNat + room.toNat := by rw [UInt64.toNat_add]; omega
+      omega
+  · have h := Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x)
+    have e : (mark - target).toNat = mark.toNat - target.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h)
+    split <;> rename_i g
+    · have g := UInt64.lt_iff_toNat_lt.mp g; omega
+    · have g := Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x)
+      have a : (mark - room).toNat = mark.toNat - room.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))
+      omega
 
 end Companions.FeedRelay

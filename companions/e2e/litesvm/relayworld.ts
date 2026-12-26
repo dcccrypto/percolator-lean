@@ -5,7 +5,7 @@ import { initRoot, registerSource, initRelay, crank, push, setHalt, derivePushFe
   SOURCE_PYTH_V2, InitRelayParams } from "../../client/feedrelay.js";
 
 export type Source = { key: PublicKey; feedId: Buffer; shard: number; bump: number; idx: number };
-export type Relay = { cfg: PublicKey; pda: PublicKey; market: PublicKey; src: Source };
+export type Relay = { cfg: PublicKey; pda: PublicKey; market: PublicKey; src: Source; pool?: { cfg: PublicKey; lpPortfolio: PublicKey } };
 /** size of an OracleAdapter record: 472 bytes on the final Core text, 432 on the first one (rewrite/elfs-core-first) */
 export const ADAPTER_SIZE = Number(process.env.ADAPTER_SIZE ?? 472);
 
@@ -41,7 +41,7 @@ export class RelayWorld extends World {
     const c = this.fresh(this.relay, RELAY_CFG_SIZE), [pda] = deriveRelayPda(this.relay, c.publicKey), market = this.market(pda, terms);
     this.must(this.relayIx(c.publicKey, market, s, o), [c]); return { cfg: c.publicKey, pda, market, src: s };
   }
-  crankIx(x: Relay) { return crank(this.relay, { cfg: x.cfg, market: x.market, source: x.src.key, relayPda: x.pda, percolator: this.core }); }
+  crankIx(x: Relay) { return crank(this.relay, { cfg: x.cfg, market: x.market, source: x.src.key, relayPda: x.pda, percolator: this.core, pool: x.pool }); }
   /** the publisher posts, and anybody cranks */
   crankAt(x: Relay, price: bigint) { this.post(x.src, price); return this.must(this.crankIx(x)); }
   cfg(x: { cfg: PublicKey }) { return parseRelayCfg(this.data(x.cfg)); }

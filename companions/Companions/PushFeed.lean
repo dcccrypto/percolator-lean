@@ -205,6 +205,7 @@ namespace FeedOff
   def limPrice   : UInt64 := 512 -- u64 the limited price (0 = none yet)
   def limSlot    : UInt64 := 520 -- u64 the slot from which the limit counts
   def capUsd     : UInt64 := 528 -- u64 largest open interest of a market on this feed, 1e-6 USD
+  def aggTime    : UInt64 := 536 -- u64 the clock (unix s) when the pushers last agreed. Slots do not count while the chain stands still
 end FeedOff
 
 namespace PostOff
@@ -233,7 +234,7 @@ def BATCH_MAX : UInt64 := 28
 theorem layout_sizes_valid :
     SetOff.keys + KEYS_MAX * KeyOff.size ≤ SetOff.size ∧ SetOff.pPayload + ParOff.size ≤ SetOff.keys ∧
     FeedOff.posts + KEYS_MAX * PostOff.size ≤ FeedOff.pKind ∧ FeedOff.pCap + 8 ≤ FeedOff.limPrice ∧
-    FeedOff.limPrice + 8 = FeedOff.limSlot ∧ FeedOff.limSlot + 8 = FeedOff.capUsd ∧ FeedOff.capUsd + 8 ≤ FeedOff.size ∧
+    FeedOff.limPrice + 8 = FeedOff.limSlot ∧ FeedOff.limSlot + 8 = FeedOff.capUsd ∧ FeedOff.capUsd + 8 = FeedOff.aggTime ∧ FeedOff.aggTime + 8 ≤ FeedOff.size ∧
     OracleAdapter.FeedOff.size ≤ FeedOff.magic2 ∧ RootOff.feedCount + 8 ≤ RootOff.size := by decide
 
 /-- PF12 `layout_custom_words`: raw price, conf and publishSlot are where Toly's Custom FEED record has them; the magic is another one,
@@ -504,6 +505,7 @@ def kthNewestU (arr : Ptr) (n k : UInt64) : SolanaM UInt64 :=
   storeU64 fd OracleAdapter.FeedOff.conf c
   storeU64 fd OracleAdapter.FeedOff.publishSlot pubS
   storeU64 fd FeedOff.lastAggSlot nowSlot
+  storeU64 fd FeedOff.aggTime nowTs
   storeU64 fd FeedOff.aggCount ((← loadU64 fd FeedOff.aggCount) + 1)
   return 1
 

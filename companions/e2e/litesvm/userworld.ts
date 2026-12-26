@@ -4,7 +4,7 @@ import { LauncherWorld, type Launch } from "./launcherworld.js";
 import { OURS_DIR, PORTFOLIO_SIZE, RC_ID, U, type Owner, type Sent } from "./world.js";
 import type { Source } from "./relayworld.js";
 import * as PF from "../../client/pushfeed.js";
-import { setPush, USER_MARKET, RELAY_CFG_SIZE, type InitRelayParams } from "../../client/feedrelay.js";
+import { setControl, setPush, USER_MARKET, RELAY_CFG_SIZE, type InitRelayParams } from "../../client/feedrelay.js";
 import * as LC from "../../client/launcher.js";
 import * as rc from "../../client/risk.js";
 import * as core from "../../core2/index.js";
@@ -20,10 +20,13 @@ export class UserWorld extends LauncherWorld {
     super(); this.program(this.pf, OURS_DIR, "push_feed.so"); this.program(this.rc, OURS_DIR, "risk_controller.so");
     for (const k of [this.pfAdmin, this.pfGuardian, ...this.pausers, ...this.pushers]) this.lamports(k.publicKey, 10_000_000_000);
     this.must(PF.initRoot(this.pf, { authority: this.admin.publicKey, admin: this.pfAdmin.publicKey, guardian: this.pfGuardian.publicKey, pauser0: this.pausers[0].publicKey, pauser1: this.pausers[1].publicKey, addDelaySlots: 216_000n }), [this.admin]);
-    this.set_ = this.newSet(this.pushers); if (o.setPush !== false) this.must(this.setPushIx(), [this.registrar]);
+    this.set_ = this.newSet(this.pushers); if (o.setPush !== false) this.must([this.setPushIx(), this.setControlIx()], [this.registrar]);
   }
   newSet(keys: Keypair[]) { const s = this.fresh(this.pf, PF.SET_SIZE); this.must(PF.initSet(this.pf, { set: s.publicKey, admin: this.pfAdmin.publicKey, params: PF.DEFAULT_PARAMS, keys: keys.map((k) => k.publicKey) }), [s, this.pfAdmin]); return s.publicKey; }
   setPushIx(by = this.registrar.publicKey, set = this.set_) { return setPush(this.relay, { registrar: by, pushProg: this.pf, pushSet: set }); }
+  setControlIx(by = this.registrar.publicKey, control = this.rc) { return setControl(this.relay, { registrar: by, control }); }
+  /** the pool of each market, for its relay's crank */ pools = new Map<string, { cfg: PublicKey; lpPortfolio: PublicKey }>();
+  override relayOf(l: Launch) { return { ...super.relayOf(l), pool: this.pools.get(l.market.publicKey.toBase58()) }; }
   /** a feed that the admin made; no price yet */
   newFeed(capUsd: bigint, set = this.set_) { const f = this.fresh(this.pf, PF.FEED_SIZE); this.must(PF.initFeed(this.pf, { feed: f.publicKey, set, admin: this.pfAdmin.publicKey, unitExp: 0, policyHash: this.policy, capUsd }), [f, this.pfAdmin]); return f.publicKey; }
   postIx(i: number, feed: PublicKey, price: bigint, o: { conf?: bigint; ts?: bigint } = {}) {
@@ -54,7 +57,7 @@ export class UserWorld extends LauncherWorld {
     const old = (this.oldPools || this.openPools) && !this.closed, step = this.of(m, "maxMoveBps"); if (old) this.setMarket(m, { maxMoveBps: 50n });
     this.must([...rc.prepareCfgIxs(this.rc, { market: m, creator: C.publicKey, payer: C.publicKey, lamports: this.rent(rc.RC_CFG_SIZE) }), core.createProgramAccount({ payer: C.publicKey, account: lp.publicKey, programId: this.core, space: PORTFOLIO_SIZE, lamports: this.rent(PORTFOLIO_SIZE) }),
       rc.initRisk(this.rc, { cfg: rcfg, payer: C.publicKey, percolator: this.core, dex: this.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: this.dials(C.publicKey, dials), launcherRecord: l.record.publicKey })], [C, lp]); if (old) this.setMarket(m, { maxMoveBps: step });
-    this.portfolios.push(lp.publicKey); this.must(this.payIx(6, lp.publicKey, C.publicKey, this.token(C.publicKey, money), money), [C]);
+    this.pools.set(m.toBase58(), { cfg: rcfg, lpPortfolio: lp.publicKey }); this.portfolios.push(lp.publicKey); this.must(this.payIx(6, lp.publicKey, C.publicKey, this.token(C.publicKey, money), money), [C]);
     return { l, feed, rcfg, rcPda, lp: lp.publicKey, id: core.parseMarket(this.data(m)).marketId };
   }
   mkt(u: User) { return u.l.market.publicKey; }
