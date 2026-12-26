@@ -144,6 +144,7 @@ namespace CfgOff
   def halt          : UInt64 := 7   -- u8 (written by SetHalt)
   def percProg      : UInt64 := 8   -- Pubkey (info; mode 1: checked on every Crank)
   def feed          : UInt64 := 40  -- Pubkey (mode 0: the FEED this program owns and writes)
+  def dex           : UInt64 := 40  -- Pubkey (mode 1: the market's dex, for which `InitRelay` looked at its terms; zero in a relay from before)
   def sourceAccount : UInt64 := 72
   def sourceOwner   : UInt64 := 104
   def sourceFeedId  : UInt64 := 136 -- [u8;32] (Pyth feed id; PushFeed: the pusher set)
@@ -2342,6 +2343,11 @@ decreasing_by
   if srcType == SRC_PUSH then checkUserMarket mData fd lim
   else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms
 
+/-- `Crank`: the market is on the dex of the one that `InitRelay` looked at. A key and a number alone can come back, on another dex and with
+    other terms. A relay from before this rule has no dex and is taken as it is. -/
+@[noinline] def checkDex (cData mData : Ptr) : SolanaM Unit := do
+  if !(← keyIsZero (cData + CfgOff.dex)) then requireKeyEq (mData + MktOff.dex) (cData + CfgOff.dex) RErr.marketMismatch
+
 /-- Op 0 (`InitRelay`). Accounts (6):
     `0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
     feed account), `3. guardian`,
@@ -2436,6 +2442,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     checkMarketKind mData (AccountView.dataPtr source) lim sourceType
     pubkeyCopy (cData + CfgOff.market) (AccountView.keyPtr mkt)
     storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
+    pubkeyCopy (cData + CfgOff.dex) (mData + MktOff.dex)
     storeU8  cData CfgOff.pdaBump pdaBump
     storeU64 cData CfgOff.ewmaAlphaBps alphaBps
     storeU64 cData CfgOff.ewmaMaxDevBps maxDevBps
@@ -2619,6 +2626,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
   SolanaM.require ((← loadU64 mData MktOff.marketId) == (← loadU64 cData CfgOff.marketId)) RErr.marketMismatch
+  checkDex cData mData
   SolanaM.require (!(← AccountView.isSigner relayPda)) RErr.badPda
   verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump) progId
     (AccountView.keyPtr relayPda) RErr.badPda
