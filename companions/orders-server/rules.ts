@@ -41,9 +41,9 @@ type Entry = { s: Signed; arrived: number; px?: bigint; /** the slot in which th
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
   /** whose signature was found good here: it is checked once for each order, however often the order comes to the door */ private sure = new WeakSet<Signed>();
-  private open = new Map<string, Entry>(); /** by the whole order: a no stays a no until the order's last slot, whatever other order takes its number */ private buried = new Map<string, { no: No; last: bigint; at: number; gave: boolean }>();
+  private open = new Map<string, Entry>(); /** by the whole order: a no stays a no until the order's last slot, whatever other order takes its number */ private buried = new Map<string, { no: No; last: bigint; at: number; gave: boolean; key: string }>(); /** how many of them each key has signed */ private by = new Map<string, number>();
   /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
-  constructor(private startSlot: bigint, private mostBuried = 20_000) {}
+  constructor(private startSlot: bigint, private mostBuried = 20_000, private eachBuried = 200) {}
   /** what an order must be before anything is done for it; also for one that comes a second time */
   door(s: Signed, slot: bigint, ahead = 2n) {
     if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
@@ -58,7 +58,7 @@ export class Answers {
    *  (seat, key, number: `seatReady`), so no answer of the chain that he brings about decides later whether this price counts. */
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
     this.door(s, slot); const id = idOf(s.o); let e = this.open.get(id);
-    if (e?.dead && !this.live(e, slot, arrived) && !same(e.s, s)) { if (!this.bury(e.s, e.dead, arrived, e.gave)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined; } // refused, and nothing that was signed for it can land
+    if (e?.dead && !this.live(e, slot, arrived) && !same(e.s, s)) { if (!this.bury(e.s, e.dead, arrived, e.gave, false, 2 * this.mostBuried)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined; } // refused, and nothing that was signed for it can land
     if (e && !same(e.s, s)) throw new No("number", "another order has this number");
     if (e?.dead) throw e.dead;
     if (!e) this.open.set(id, (e = { s, arrived, pxSlot: 0n, out: [], told: [] }));
@@ -71,8 +71,11 @@ export class Answers {
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead. A second copy of an order that waits here
-   *  says nothing about the first one: that one goes on, and it may be signed. `strange`: by a key that is not the seat's; those get half of the room */
-  bury(s: Signed, why: No, at: number, gave = false, strange = false) { const k = whole(s), e = this.open.get(idOf(s.o)); if (this.buried.has(k) || (e && !e.dead && same(e.s, s))) return true; if (this.buried.size >= (strange ? this.mostBuried / 2 : this.mostBuried)) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at, gave }); return true; }
+   *  says nothing about the first one: that one goes on, and it may be signed. `strange`: by a key that is not the seat's; those get half of the room. One key gets a hundredth of it, and what makes way for the next order with its number (`take`) finds as much room again */
+  bury(s: Signed, why: No, at: number, gave = false, strange = false, room = strange ? this.mostBuried / 2 : this.mostBuried) {
+    const k = whole(s), e = this.open.get(idOf(s.o)), key = s.key.toBase58(), n = this.by.get(key) ?? 0; if (this.buried.has(k) || (e && !e.dead && same(e.s, s))) return true;
+    if (this.buried.size >= room || n >= this.eachBuried * (room > this.mostBuried ? 2 : 1)) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at, gave, key }); this.by.set(key, n + 1); return true;
+  }
   /** this server signs it: no other order may have its number here while this can land. Any two pairs of three servers share one, so with honest servers two
    *  orders with one number are never both signed twice. A bad server can be the one that both pairs share: it can get the second signature for one order from
    *  each of the others, and then choose for `FRESH_SLOTS` which one it sends, or none. So the servers pass every order on, the leader hears the third one before it
@@ -93,7 +96,7 @@ export class Answers {
    *  slots, so what is younger than `KEEP_MS` stays. */
   clean(slot: bigint, now: number) {
     for (const [id, e] of this.open) if (e.s.o.lastSlot < slot) { this.refuse(e.s, new No("over", "no price came in time")); if (e.s.o.lastSlot + 8n < slot && now - e.arrived > KEEP_MS) this.open.delete(id); }
-    for (const [k, b] of this.buried) if (b.last + 8n < slot && now - b.at > KEEP_MS) this.buried.delete(k);
+    for (const [k, b] of this.buried) if (b.last + 8n < slot && now - b.at > KEEP_MS) { this.buried.delete(k); const n = this.by.get(b.key)! - 1; if (n) this.by.set(b.key, n); else this.by.delete(b.key); }
   }
 }
 /** The way of an order into a server: the checks that need no chain, then `ready` (the slot of the order has come, the seat waits for exactly this order), and only then the moment from which
