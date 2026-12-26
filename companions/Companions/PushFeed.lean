@@ -64,6 +64,9 @@ def LIM_SLOTS        : UInt64 := 150
 def LIM_DIV          : UInt64 := 1_500     -- 10_000 * LIM_SLOTS / LIM_BPS
 /-- A feed gets no first limited price below this: its steps would round to nothing. -/
 def LIM_FIRST_MIN    : UInt64 := 10_000
+/-- The limited price follows a quorum price below this only down to this: from less than 10 a tenth rounds to nothing, and the limited price
+    could never move again. -/
+def LIM_LEAST        : UInt64 := 10
 def CAP_MAX          : UInt64 := 100_000_000_000_000 -- capUsd: at most $100M in 1e-6 USD
 
 def EVT_ROOT    : UInt64 := 160
@@ -202,6 +205,7 @@ namespace FeedOff
   def limPrice   : UInt64 := 512 -- u64 the limited price (0 = none yet)
   def limSlot    : UInt64 := 520 -- u64 the slot from which the limit counts
   def capUsd     : UInt64 := 528 -- u64 largest open interest of a market on this feed, 1e-6 USD
+  def aggTime    : UInt64 := 536 -- u64 the clock (unix s) when the pushers last agreed anew. Slots do not count while the chain stands still
 end FeedOff
 
 namespace PostOff
@@ -230,7 +234,7 @@ def BATCH_MAX : UInt64 := 28
 theorem layout_sizes_valid :
     SetOff.keys + KEYS_MAX * KeyOff.size ≤ SetOff.size ∧ SetOff.pPayload + ParOff.size ≤ SetOff.keys ∧
     FeedOff.posts + KEYS_MAX * PostOff.size ≤ FeedOff.pKind ∧ FeedOff.pCap + 8 ≤ FeedOff.limPrice ∧
-    FeedOff.limPrice + 8 = FeedOff.limSlot ∧ FeedOff.limSlot + 8 = FeedOff.capUsd ∧ FeedOff.capUsd + 8 ≤ FeedOff.size ∧
+    FeedOff.limPrice + 8 = FeedOff.limSlot ∧ FeedOff.limSlot + 8 = FeedOff.capUsd ∧ FeedOff.capUsd + 8 = FeedOff.aggTime ∧ FeedOff.aggTime + 8 ≤ FeedOff.size ∧
     OracleAdapter.FeedOff.size ≤ FeedOff.magic2 ∧ RootOff.feedCount + 8 ≤ RootOff.size := by decide
 
 /-- PF12 `layout_custom_words`: raw price, conf and publishSlot are where Toly's Custom FEED record has them; the magic is another one,
@@ -280,6 +284,9 @@ def limitU (lim raw dt : UInt64) : UInt64 :=
     let room := lim * d / LIM_DIV
     if raw >= lim then (if raw - lim > room then lim + room else raw)
     else (if lim - raw > room then lim - room else raw)
+
+/-- The quorum price as the limited price follows it. -/
+def limRaw (raw : UInt64) : UInt64 := if raw < LIM_LEAST then LIM_LEAST else raw
 
 /-- The slot from which the limit counts next: now, except when the step rounded to nothing (then the time is not lost). -/
 def limitSlotU (lim raw next limSlot nowSlot : UInt64) : UInt64 := if next == lim && raw != lim then limSlot else nowSlot
@@ -468,19 +475,16 @@ def bandLoop (buf : Ptr) (n i nA : UInt64) : SolanaM UInt64 := do
 termination_by (n - i).toNat
 decreasing_by exact loop_dec i n h
 
-/-- Least of `arr[i..n)` and `best` (model `minOf`). -/
-def minLoop (arr : Ptr) (n i best : UInt64) : SolanaM UInt64 := do
-  if h : i >= n then
-    return best
-  else
-    let x ← loadU64 arr (slotOff i)
-    minLoop arr n (i + 1) (if x < best then x else best)
-termination_by (n - i).toNat
-decreasing_by exact loop_dec i n h
+/-- The `k`-th newest of the slots `arr[0..n)`, `1 ≤ k ≤ n ≤ 8`: at least `k` of them are as new (model `kthNewest`). -/
+def kthNewestU (arr : Ptr) (n k : UInt64) : SolanaM UInt64 :=
+  medLoop arr n (n - k + 1) 0 0xFFFFFFFFFFFFFFFF
 
-/-- Run the aggregation for the feed at `fd` under the set at `sd` and write the raw price on quorum (SPEC §5).
+/-- Run the aggregation for the feed at `fd` under the set at `sd` after a post of `price`, and write the raw price on a NEW agreement
+    (SPEC §5). An agreement is new only if this post is one of those that agree and the `k`-th newest of them is later than the last
+    agreement: a post outside the agreeing set, or one beside an old post, renews nothing. The slot of an agreement is that `k`-th newest
+    post, for every reader (`publishSlot`, `lastAggSlot`, the limit); its time is the clock at which the `k`-th of them had posted.
     Returns 1 if the record was written, 0 otherwise. -/
-@[noinline] def aggregateFeed (sd fd : Ptr) (nowSlot nowTs : UInt64) : SolanaM UInt64 := do
+@[noinline] def aggregateFeed (sd fd : Ptr) (nowSlot nowTs price : UInt64) : SolanaM UInt64 := do
   let buf ← stackAlloc Scr.size
   let k ← loadU64 sd (SetOff.params + ParOff.k)
   -- canon (k ≤ 8 = the scratch arrays' size); also makes this outlined helper fallible, which lean-svm#60 needs for its early returns
@@ -492,23 +496,26 @@ decreasing_by exact loop_dec i n h
   if nF < k then return 0
   let m ← lowerMedianU (buf + Scr.prices) nF
   storeU64 buf Scr.med m
-  storeU64 buf Scr.band (← loadU64 sd (SetOff.params + ParOff.bandBps))
+  let band ← loadU64 sd (SetOff.params + ParOff.bandBps)
+  storeU64 buf Scr.band band
+  if !(withinU band m price) then return 0
   let nA ← bandLoop buf nF 0 0
   if nA < k then return 0
   let c ← lowerMedianU (buf + Scr.aConfs) nA
-  let minS ← minLoop (buf + Scr.aSlots) nA 1 (← loadU64 buf Scr.aSlots)
-  let prevS ← loadU64 fd OracleAdapter.FeedOff.publishSlot
-  let pubS := if minS < prevS then prevS else minS
+  -- as new as the k-th newest of the posts that agree: an old post beside a fresh quorum does not make the price old
+  let pubS ← kthNewestU (buf + Scr.aSlots) nA k
+  if pubS <= (← loadU64 fd OracleAdapter.FeedOff.publishSlot) then return 0
   storeU64 fd OracleAdapter.FeedOff.price m
   storeU64 fd OracleAdapter.FeedOff.conf c
   storeU64 fd OracleAdapter.FeedOff.publishSlot pubS
-  storeU64 fd FeedOff.lastAggSlot nowSlot
+  storeU64 fd FeedOff.lastAggSlot pubS
+  storeU64 fd FeedOff.aggTime nowTs
   storeU64 fd FeedOff.aggCount ((← loadU64 fd FeedOff.aggCount) + 1)
   return 1
 
-/-- After a quorum: move the limited price. The only place besides `InitFeed` and `CloseFeed` that writes it. -/
+/-- After a new agreement: move the limited price; `nowSlot` is the slot of the agreement. The only place besides `InitFeed` and `CloseFeed` that writes it. -/
 @[noinline] def limitFeed (fd : Ptr) (nowSlot : UInt64) : SolanaM Unit := do
-  let raw ← loadU64 fd OracleAdapter.FeedOff.price
+  let raw := limRaw (← loadU64 fd OracleAdapter.FeedOff.price)
   let lim ← loadU64 fd FeedOff.limPrice
   let ls ← loadU64 fd FeedOff.limSlot
   let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)
@@ -556,9 +563,9 @@ def skipCode (price conf pubTime nowSlot nowTs cap fut ageS : UInt64) (sameGen :
   storeU64 p PostOff.postSlot nowSlot
   storeU32 p PostOff.gen keyGen.toUInt32
   if (← loadU8 fd FeedOff.paused) != 0 then return 0
-  let w ← aggregateFeed sd fd nowSlot nowTs
+  let w ← aggregateFeed sd fd nowSlot nowTs price
   if w == 1 then
-    limitFeed fd nowSlot
+    limitFeed fd (← loadU64 fd OracleAdapter.FeedOff.publishSlot)
     log64 EVT_AGG (← loadU64 fd OracleAdapter.FeedOff.price) (← loadU64 fd FeedOff.limPrice)
       (← loadU64 fd OracleAdapter.FeedOff.publishSlot) (← loadU64 fd FeedOff.aggCount)
   return w

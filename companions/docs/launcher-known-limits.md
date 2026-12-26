@@ -30,11 +30,12 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    `plan_conserves`, `plan_creator_independent`). A creator's share is therefore not exactly the percentage shown when the amount is small.
 6. **No longer applies** (the LP share). There is no LP share, LP bucket or `BindVault`; the bytes that held them are reserved and zero.
 7. **The buffer share can go to the protocol owner.** That is so when the market's status is neither ACTIVE nor WINDDOWN, and while the market's
-   insurance pool has fewer than 1,000,000 shares, about $1 (no pool yet, no deposit yet, or nearly everybody has left). Otherwise most of that money would belong to nobody:
-   the first 1,000 shares ($0.001) are locked, nobody holds them, and they own their part of whatever is paid in. **So a pool with fewer than 1,000,000 shares earns nothing**, about $1 in a new one. After losses that can be less than $1,
-   after fees or gifts more.
+   insurance pool has fewer than 20,000 shares, about $0.02 (no pool yet, no deposit yet, or nearly everybody has left). Otherwise most of that money would belong to nobody:
+   the first 1,000 shares ($0.001) are locked, nobody holds them, and they own their part of whatever is paid in, at most a twentieth from there on. **So a pool with fewer than 20,000 shares earns nothing**, about $0.02 in a new one. After losses that can be less,
+   after fees or gifts more: **a stranger who is first in with $0.001 and gives the pool some money keeps it from earning until others have put in 19 times his gift** (rows `PW7.a-gift-of` of `e2e/litesvm/poolwaits.ts`).
+   His gift stays in the pool. A launch that makes the pool and puts the first dollar in within one transaction leaves him no room.
    Money that somebody gives to the buffer directly, before the first deposit, does stay there for good.
-   **A market whose insurance pool ever had a deposit can be resolved but not closed** (Core wants an empty buffer, 119): the creator does not get the rent of the market account back.
+   **A market whose buffer ever got money can be resolved but not closed** (Core wants an empty buffer, 119): the creator does not get the rent of the market account back. Anybody can do that to him with a gift of $0.000001, also when no pool was made.
 8. **Anyone may call `Distribute`, and it pays all shares or none.** A stranger can pay for it; the destination accounts are checked, so the caller
    chooses the time, not the recipients. If one destination or the buffer deposit is refused, the fees stay in the market until a later call succeeds.
    Whoever has a share of the insurance pool at that moment gets a part of it.
@@ -45,12 +46,12 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    The less often `Distribute` is called, the more there is to take.
    (b) A request does not expire. Whoever has waited it out can leave at any moment, also just before a loss that he sees coming. While he waits he earns nothing: his payout is
    capped at what the shares were worth when he asked. The rest goes to those who stay. If nobody stays, it belongs to nobody, for good, and one share is then so dear that the pool earns nothing until somebody has put in about
-   1,000 times what was left behind ($120 in a review test: about $120,000). A deposit that stays prevents it (row `PW7.the-rest-has-an-owner`). For the devnet launch we put $1 of ours into each new pool; no program does it, so look whether a
+   19 times what was left behind ($120 in a review test: about $2,300). A deposit that stays prevents it (row `PW7.the-rest-has-an-owner`). For the devnet launch we put $1 of ours into each new pool; no program does it, so look whether a
    pool has it.
    (c) Markets made by a Launcher from before this rule keep their pool without waits.
-   **What a crash costs the insurance pool** (measured on markets of users' tokens, rows `LATE` and `CRASH` of `e2e/litesvm/poolloss.ts`). It pays for accounts that went broke before somebody closed them. Somebody can trade with himself in Core at the late mark and let the losing side go
-   broke, again and again while the mark follows the price. A fall of 95 %, 20,000 contracts, 5,000 in the insurance pool: closed one crank late it has 4,563 left, three late 4,119, ten late 2,750. A pool
-   of the market that goes broke against its creator's own second wallet cost it 1.80 when closed within 12 cranks, 782 after 40, and all 5,000 when nobody closed it until the end.
+   **What a crash costs the insurance pool** (measured on markets of users' tokens, rows `CRASH` of `e2e/litesvm/poolloss.ts`). It pays for accounts that went broke before somebody closed them. Somebody can trade with himself in Core at the late mark and let the losing side go
+   broke, again and again while the mark follows the price. A fall of 95 %, 20,000 contracts, 5,000 in the insurance pool: closed one crank late it has 4,558 left, three late 4,116, ten late 2,754. In a closed dex
+   (every market of a user that is made now) there are no such wallets; what happens there is in `docs/closed-dex.md`.
    So the money there depends on a keeper that closes broke accounts within seconds. We mean to run one; nothing on chain makes sure of it.
    BufferTranche needs a pool without waits, so it does not work with this Launcher; it is not part of the devnet launch, and neither is PositionCustody.
    An earlier BufferTranche with a known fault is on devnet: do not use it.
@@ -59,7 +60,9 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
 
 9. **Verified is a checked state at one moment, not a promise about the future.** `Activate` sets it after the oracle, mark, identity and buffer
    pool checks. `Unverify` (a feed that was retired, or whose owner, format or id changed) and `UnverifyMark` (market identity, mark or distance to the source) are
-   permissionless and clear it; until someone calls them the record can still say verified (theorems `unverify_*`, `verified_now_*`). A reader that
+   permissionless and clear it; until someone calls them the record can still say verified (theorems `unverify_*`, `verified_now_*`). A halted relay
+   cannot be activated (913; rows `RH1` of `e2e/litesvm/launcher.ts`). **Pyth markets only:** when Pyth's account no longer says "fully verified", neither of the two clears the
+   record; it stays until the mark is too old (found by an audit on 25 Dec 2026; the launch has no Pyth markets for the public). A reader that
    needs the current state should use the client's `isOurMarket`, not the stored flag alone. The Launcher's `verifiedNow` rule is
    not an instruction: no transaction runs it. BufferTranche has its own copy, for FeedRelay markets only, and that copy does not look at the
    registry, so it does not see a retired feed.

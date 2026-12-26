@@ -7,6 +7,7 @@ its own. If the two differ, the spec is right and this page is a bug.
 Status: beta add-on. The program is on devnet only; nothing here has been deployed to mainnet.
 
 ## If you hold a position NFT
+- PositionCustody does not work in a closed dex. There Core opens a portfolio only with the signature of the dex's own key, and RiskController uses that key to let in only its own pools and seats (`closed-dex.md`).
 - The NFT is the key. Whoever holds it can withdraw, trade and close the position. There is no recovery if you lose access to the wallet that holds it. [Purpose, Instructions]
 - Move the NFT only with custody's own Transfer. A plain token transfer, burn or approve on the NFT account is refused because the account is frozen. [Claims: Frozen NFT]
 - Other people can still act on your portfolio in the ways Core allows without the owner: they can deposit into it, a keeper can refresh it and a liquidator can liquidate it. A deposit of one unit before you close makes your Close fail until you read the new capital and retry. Each such attempt costs the other person the unit, which you receive, but they can repeat it before every retry and so delay your Close and the rent refund for as long as they keep doing it. If you send a griefed attempt without preflight you pay the base fee for it (three attempts cost 15000 lamports in the test). Read the capital again and retry in the same moment you sign. [Claims: Outside calls, Close]

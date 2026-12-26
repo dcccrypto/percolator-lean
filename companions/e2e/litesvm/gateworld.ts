@@ -1,7 +1,7 @@
 /** The LauncherWorld with the RiskController: markets on Pyth feeds with a pool, for opengate.ts and opengate-fuzz.ts. Launch terms of e2e/rw/launch-stack.ts. */
 import { Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { LauncherWorld, type Launch } from "./launcherworld.js";
-import { OURS_DIR, PORTFOLIO_SIZE, U, packFunding, type Owner, type Sent } from "./world.js";
+import { OURS_DIR, PORTFOLIO_SIZE, RC_ID, U, packFunding, type Owner, type Sent } from "./world.js";
 import type { Source } from "./relayworld.js";
 import * as LC from "../../client/launcher.js";
 import * as rc from "../../client/risk.js";
@@ -12,7 +12,7 @@ export type GPool = { l: Launch; rcfg: PublicKey; rcPda: PublicKey; lp: PublicKe
 export const MAX = (1n << 64n) - 1n;
 
 export class GateWorld extends LauncherWorld {
-  rc = Keypair.generate().publicKey; private tag = 0x20;
+  rc = RC_ID; private tag = 0x20;
   constructor() { super(); this.program(this.rc, OURS_DIR, "risk_controller.so"); }
   rent(n: number) { return Number(this.svm.minimumBalanceForRentExemption(BigInt(n))); }
   dials(auth: PublicKey, o: Partial<rc.Dials> = {}): rc.Dials {

@@ -98,4 +98,39 @@ const opens = (W: UserWorld, id: string, u: User, a: Owner, want: boolean) => { 
   const again = W.crankUser(u); check("F4.another-set-at-the-same-address-does-not-move-the-mark", !again.ok && W.mark(u) === P0, `refused with ${again.code}, mark ${W.mark(u)}`); opens(W, "F4.and-opens-nothing", u, b, false);
   const c = W.close(u, a); check("F5.the-holder-still-closes", c.ok, c.ok ? "landed" : `refused with ${c.code}`); check("F6.money", W.conserved());
 }
+
+// ================================================================ how old a price is: as the k-th newest of the posts that agree
+{
+  const { W } = world(), feed = W.newFeed(CAP), at = () => W.feedOf(feed).publishSlot; W.all(feed, P0); let held = 0;
+  for (let i = 0; i < 7; i++) { W.wait(10); W.posts(feed, [P0, P0, null]); if (at() !== W.slot) held++; } // the third is silent, its last post still counts (75 slots)
+  check("N1.a-silent-pusher-does-not-make-the-price-old", held === 0, `${held} of 7 times older than the two fresh posts`);
+  const two = W.slot; W.wait(5); W.posts(feed, [null, null, P0]); check("N2.one-new-post-does-not-make-it-new", at() === two, `${at()} for ${two}`);
+  W.wait(5); W.posts(feed, [P0, null, null]); check("N3.the-older-of-the-two-newest", at() === two + 5n); W.wait(5); W.posts(feed, [null, P0 * 2n, null]); check("N4.a-post-that-does-not-agree-changes-nothing", at() === two + 5n && W.feedOf(feed).price === P0);
+}
+// ================================================================ an agreement is as old as those who agree: nobody else's post renews its price, slot, time, count or limit (aw8-c43-a)
+{
+  const { W } = world(), feed = W.newFeed(CAP), all = () => { const f = W.feedOf(feed); return [f.price, f.conf, f.publishSlot, f.lastAggSlot, f.aggTime, f.aggCount, f.limPrice, f.limSlot].join(" "); };
+  const third = (v: () => bigint) => { const was = all(); let moved = 0; for (let i = 0; i < 10; i++) { W.wait(6); W.posts(feed, [null, null, v()]); if (all() !== was) moved++; } return moved; };
+  let up = false; W.all(feed, P0); W.wait(40); W.posts(feed, [P0 * 10n, P0 * 10n, null]); const first = all(); check("O1.two-agree-on-a-false-price", W.feedOf(feed).price === P0 * 10n && W.feedOf(feed).publishSlot === W.slot);
+  check("O1.the-third-goes-on-with-the-truth", third(() => P0) === 0, `${first} became ${all()}`);
+  W.wait(200); W.all(feed, P0); W.wait(20); W.posts(feed, [P0 * 10n, P0 * 10n, null]); const second = all(); check("O2.the-third-posts-rubbish", third(() => ((up = !up) ? 1n : P0 * 999n)) === 0, `${second} became ${all()}`);
+  W.wait(200); W.all(feed, P0); W.wait(6); W.posts(feed, [P0, null, null]); const third_ = all(); W.wait(6); W.posts(feed, [P0, null, null]); check("O3.one-that-agrees-with-old-posts-renews-nothing-alone", all() === third_, `${third_} became ${all()}`);
+  W.wait(200); W.posts(feed, [P0, null, null]); const older = W.slot; W.wait(9); W.posts(feed, [null, P0, null]); const f = W.feedOf(feed);
+  check("O4.the-slot-is-the-one-of-the-older-of-the-two", f.publishSlot === older && f.lastAggSlot === older && f.limSlot === older, `${f.publishSlot} ${f.lastAggSlot} ${f.limSlot} for ${older}`); check("O4.the-time-is-the-clock", f.aggTime === W.ts, `${f.aggTime}`);
+  W.wait(6); W.posts(feed, [null, null, P0]); check("O5.each-that-goes-on-renews-it", W.feedOf(feed).publishSlot === older + 9n);
+}
+{ // three of five: two who post at chosen moments cannot hold the price back from the other three
+  const { W, A, pf } = world(), keys = [0, 1, 2, 3, 4].map(() => Keypair.generate()), s = W.fresh(pf, PF.SET_SIZE); for (const k of keys) W.lamports(k.publicKey, 1_000_000_000);
+  W.must(PF.initSet(pf, { set: s.publicKey, admin: A.publicKey, params: { ...D, k: 3n, maxAgeSlots: 100n }, keys: keys.map((k) => k.publicKey) }), [s, A]); W.set_ = s.publicKey; W.pushers = keys;
+  const feed = W.newFeed(CAP, s.publicKey), n = null; W.all(feed, P0); W.wait(14); W.posts(feed, [n, n, n, P0, n]); let old = 0;
+  for (let i = 0; i < 60; i++) { W.wait(1); if (i === 40) W.posts(feed, [n, n, n, n, P0]); W.posts(feed, [P0, P0, P0]); if (W.feedOf(feed).publishSlot !== W.slot) old++; }
+  check("N5.two-of-five-cannot-hold-it-back", old === 0, `${old} of 60 slots`);
+}
+
+// ================================================================ the limited price can always move again
+{
+  const { W } = world(), feed = W.newFeed(CAP), lim = () => W.feedOf(feed).limPrice, step = (p: bigint) => { W.wait(150); W.all(feed, p); }; W.all(feed, 10_000n);
+  for (let i = 0; i < 90; i++) step(1n); check("Z1.a-price-of-one-unit-is-followed-down-to-ten", lim() === 10n && W.feedOf(feed).price === 1n, `${lim()}`);
+  step(P0); check("Z2.and-up-again", lim() === 11n, `${lim()}`); for (let i = 0; i < 140; i++) step(P0); check("Z3.to-the-price", lim() === P0, `${lim()}`);
+}
 finish("pushgov");

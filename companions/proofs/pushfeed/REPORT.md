@@ -1,5 +1,7 @@
 # PushFeed verify report (job 1222-044710-593a)
 
+**About version 1.1 (512 B feeds, magic "FEED"). For the program that is deployed (version 2) read `docs/pushfeed-spec.md`, "Version 2".**
+
 Program: `Companions/PushFeed.lean` v1.1, identical to the lead's 662cfbd69 (sha256 4575b9cd…, committed here as c94141ef6
 on the lead's instruction; not edited by me). Model: `Companions/PushFeedModel.lean` (unchanged).
 Proofs: `Companions/PushFeedVerify.lean` (one file, 5473 lines, 0 `sorry`).

@@ -3,6 +3,7 @@
     Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over the rewritten Core (`rw/devnet-core`).
     Spec: docs/feed-relay-spec.md.
     Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
+    8 `SetControl`: the registrar names the RiskController. `Crank` of a user's market with positions takes two accounts more, the pool's config and portfolio.
     7 `SetPush`: the registrar names the PushFeed program and the pusher set whose feeds new relays may read (source type 4, mode 1 only).
     Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's adapter. Mode 1: this program is the market's `oracleAuth` (`Crank`).
     Theorems: spec §Theorems; named rows: spec §Named-row facts.
@@ -12,6 +13,7 @@ import Percolator.Layout
 import Companions.CoreCompat
 import Companions.OldOracle
 import Companions.PushFeed
+import Companions.PoolBook
 
 namespace Companions.FeedRelay
 
@@ -55,6 +57,7 @@ namespace RErr
   def notPinnable    : UInt64 := 981 -- fix round 4: a Chainlink / Switchboard source (launcher v8: only a Pyth push feed can be pinned)
   def userTerms      : UInt64 := 982 -- source type 4 without the user-market terms (`userTermsU`), or a Pyth market that has their marker
   def oiCap          : UInt64 := 983 -- the market's maxOi at the feed's price is over the feed's capUsd
+  def noPool         : UInt64 := 984 -- Crank of a user's market in which there are positions: the accounts of its pool are missing or are not its own
 end RErr
 
 def MAGIC_FRRT : UInt32 := 0x54525246
@@ -64,6 +67,7 @@ def EVT_ROOT     : UInt64 := 124
 def EVT_REGISTER : UInt64 := 125
 def EVT_RETIRE   : UInt64 := 126
 def EVT_SETPUSH  : UInt64 := 128
+def EVT_WAIT     : UInt64 := 129 -- [129, the feed's limited price, 0, 0, 0]: the mark waits for the closes of a pool at its stop
 
 /-! ### Source type 4: a feed of our PushFeed program, for tokens without a Pyth feed ("user markets") -/
 def SRC_PUSH : UInt8 := 4
@@ -109,8 +113,9 @@ namespace RootOff
   def ownerSwitchboard : UInt64 := 144 -- Pubkey (never read for Switchboard: that type is refused)
   def pushSet   : UInt64 := 144   -- Pubkey (the pusher set whose feeds a new relay may read)
   def entries     : UInt64 := 192
+  def control     : UInt64 := 9872 -- Pubkey (our RiskController: the owner of the pools that `Crank` looks at), behind the last entry
 end RootOff
-def ROOT_MAX  : UInt64 := 56
+def ROOT_MAX  : UInt64 := 55
 /-- Rent-exempt minimum of the root: `(128 + size) · 3480 · 2` lamports (Rent::default). -/
 def ROOT_RENT : UInt64 := 70_824_960
 
@@ -144,14 +149,17 @@ namespace CfgOff
   def halt          : UInt64 := 7   -- u8 (written by SetHalt)
   def percProg      : UInt64 := 8   -- Pubkey (info; mode 1: checked on every Crank)
   def feed          : UInt64 := 40  -- Pubkey (mode 0: the FEED this program owns and writes)
+  def dex           : UInt64 := 40  -- Pubkey (mode 1: the market's dex, for which `InitRelay` looked at its terms; zero in a relay from before)
   def sourceAccount : UInt64 := 72
   def sourceOwner   : UInt64 := 104
   def sourceFeedId  : UInt64 := 136 -- [u8;32] (Pyth feed id; PushFeed: the pusher set)
   def guardian      : UInt64 := 168 -- Pubkey (Squads vault PDA in production)
   def maxSourceAge  : UInt64 := 200 -- u64 (Pyth: seconds; Switchboard: slots)
   def maxConfBps    : UInt64 := 208 -- u64
-  def lastPushSlot  : UInt64 := 216 -- u64
-  def pushCount     : UInt64 := 224 -- u64
+  def lastPushSlot  : UInt64 := 216 -- u64 (mode 0)
+  def pushCount     : UInt64 := 224 -- u64 (mode 0)
+  def paceSlot      : UInt64 := 216 -- u64 (mode 1, source type 4: up to this slot the mark has been paid, `paidU`)
+  def paceLeft      : UInt64 := 224 -- u64 (mode 1, source type 4: what was left of the payments then, `restU`)
   def market        : UInt64 := 232 -- Pubkey (mode 1)
   def marketId      : UInt64 := 264 -- u64 (mode 1: binds this Core market instance)
   def pdaBump       : UInt64 := 272 -- u8  (mode 1: bump of PDA ["frly", cfg])
@@ -191,7 +199,7 @@ theorem relay_layout_sizes_valid :
     CfgOff.pdaBump + 1 ≤ CfgOff.ewmaAlphaBps ∧
     CfgOff.marketId + 8 ≤ CfgOff.pdaBump ∧
     InitIx.minFundDt + 8 = InitIx.rootIdx ∧ InitIx.rootIdx + 1 ≤ InitIx.size ∧ ROOT_MAX ≤ 255 ∧
-    RootOff.entries + ROOT_MAX * EntOff.size = RootOff.size ∧ RootOff.size ≤ 10_240 ∧
+    RootOff.entries + ROOT_MAX * EntOff.size = RootOff.control ∧ RootOff.control + 32 ≤ RootOff.size ∧ RootOff.size ≤ 10_240 ∧
     RootOff.ownerSwitchboard + 32 ≤ RootOff.entries ∧ EntOff.regSlot + 8 = EntOff.size ∧
     ROOT_RENT = (128 + RootOff.size) * 6960 ∧
     InitIx.feedId + 32 ≤ InitIx.ewmaAlphaBps := by
@@ -2070,22 +2078,37 @@ def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot
   SolanaM.require (lim > 0 && lim <= MAX_PRICE) RErr.badSource
   return lim
 
-/-- The feed has a quorum price at most `maxSourceAge` slots old, with a confidence inside `maxConfBps`. -/
-@[noinline] def checkPushFresh (cData fd : Ptr) (curSlot : UInt64) : SolanaM Unit := do
+/-- **Does the price of our pushers count?** The one place where this is decided, for the relay, which moves the mark on it, and for the controller, which closes
+    seats at it. 0: yes. 1: there is none, 2: it is older than `age` slots or `age` seconds, 3: it is unsure. The seconds are those of the slot in which the pushers
+    agreed (`PushFeed.aggregateFeed`): on 6 Feb 2024 mainnet stood still for five hours, and then a price from before was one slot old. -/
+@[noinline] def pushState (cData fd curSlot curTs age : UInt64) : SolanaM UInt64 := do
   let raw ← loadU64 fd OracleAdapter.FeedOff.price
   let pub ← loadU64 fd OracleAdapter.FeedOff.publishSlot
-  SolanaM.require (raw > 0 && pub <= curSlot) RErr.badSource
-  SolanaM.require (curSlot - pub <= (← loadU64 cData CfgOff.maxSourceAge)) OracleAdapter.OErr.feedStale
-  let maxC ← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN
-  SolanaM.require ((← loadU64 fd OracleAdapter.FeedOff.conf) <= maxC) RErr.wideConf
+  if raw == 0 then return 1
+  if raw > MAX_PRICE then return 1
+  if pub > curSlot then return 1
+  if curSlot - pub > age then return 2
+  if curTs > (← loadU64 fd PushFeed.FeedOff.aggTime) + age then return 2
+  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN) then return 3
+  return 0
+
+/-- The error for each answer of `pushState`. -/
+def stateErr (r : UInt64) : UInt64 := if r == 1 then RErr.badSource else if r == 2 then OracleAdapter.OErr.feedStale else RErr.wideConf
+
+/-- The feed has a price that counts, at most `maxSourceAge` old. -/
+@[noinline] def checkPushFresh (cData fd : Ptr) (curSlot curTs : UInt64) : SolanaM Unit := do
+  let r ← pushState cData fd curSlot curTs (← loadU64 cData CfgOff.maxSourceAge)
+  SolanaM.require (r == 0) (stateErr r)
 
 /-- `InitRelay`: the feed belongs to the PushFeed program and the pusher set that the root names, and only the root's registrar can halt the
-    relay. (A creator that could halt it could stop a falling price, and end the market at the old one.) -/
+    relay. (A creator that could halt it could stop a falling price, and end the market at the old one.) The root knows the controller, else `Crank` could not
+    ask whether a pool is at its stop. -/
 @[noinline] def checkPushPins (cData root guardianKey : Ptr) : SolanaM Unit := do
   requireKeyEq guardianKey (root + RootOff.registrar) RErr.userTerms
   SolanaM.require (!(← keyIsZero (root + RootOff.pushProg)) && !(← keyIsZero (root + RootOff.pushSet))) RErr.notRegistered
   requireKeyEq (cData + CfgOff.sourceOwner) (root + RootOff.pushProg) RErr.notRegistered
   requireKeyEq (cData + CfgOff.sourceFeedId) (root + RootOff.pushSet) RErr.notRegistered
+  SolanaM.require (!(← keyIsZero (root + RootOff.control))) RErr.notRegistered
 
 /-- `InitRelay`: the market has the user terms, and its open-interest limit at the price of now is inside the feed's `capUsd`. Neither the
     market's limit nor the feed's cap can be raised by the market's creator. -/
@@ -2326,10 +2349,101 @@ decreasing_by
 /-! ### Instructions -/
 
 /-- `Crank`, source type 4: the limited price, only while the quorum price is fresh. -/
-@[noinline] def crankPush (cData : Ptr) (source : AccountView) (curSlot : UInt64) : SolanaM UInt64 := do
+@[noinline] def crankPush (cData : Ptr) (source : AccountView) (curSlot curTs : UInt64) : SolanaM UInt64 := do
   let lim ← readPush cData source
-  checkPushFresh cData (AccountView.dataPtr source) curSlot
+  checkPushFresh cData (AccountView.dataPtr source) curSlot curTs
   return lim
+
+/-! ### A user's market: the mark waits for the closes of its pool, and it never runs -/
+
+/-- What the mark goes towards. While there are positions (`empty` = 0): the price `raw` that the pushers agree on, at the mark's own speed (`paceRoomU`). The feed's
+    limited price `lim` goes on while the mark waits, so when the token has come back it is far away for minutes, and the mark would go there. In an empty market: the
+    limited price, since the mark goes there in one step, but never past `raw`. A market without a mark takes the limited price as it is. -/
+def aimU (mark lim raw empty : UInt64) : UInt64 :=
+  if empty == 0 then raw
+  else if mark == 0 then lim
+  else
+    let lo := if mark < raw then mark else raw
+    let hi := if mark < raw then raw else mark
+    if lim < lo then lo else if hi < lim then hi else lim
+
+/-- `aimU` with the price of the feed `fd` that the pushers agree on. -/
+@[noinline] def pushAim (fd : Ptr) (mark lim empty : UInt64) : SolanaM UInt64 := do
+  return aimU mark lim (← loadU64 fd OracleAdapter.FeedOff.price) empty
+
+/-- **Only an agreement of the pushers pays for a move of the mark.** It pays a 1500th of the mark for each slot since the last agreement that the mark was paid for
+    (`paceSlot`), 25 slots at most, once. What is not used stays only while the mark is still on its way (Core takes at most `maxMoveBps` a crank), 25 slots' worth at most;
+    when the mark is where it should be the rest is lost. So there is nothing beside the mark that goes on while the mark stands: not in a quiet market, not while the pushers
+    are silent or disagree, not while the mark waits. Why 25: with a pause before, and then a step in every slot of the 150 in which a keeper must
+    come, a seat above its line (`lineBps`, 12.5 %) is not broke: 1.00067^150 * (1 + 25/1500) < 1.125. -/
+def PAY_SLOTS : UInt64 := 25
+def PACE_DIV  : UInt64 := 1500
+
+/-- The slots that the agreement of slot `agreed` pays for, when the mark has been paid up to slot `seen`. -/
+def paidU (agreed seen : UInt64) : UInt64 :=
+  if agreed <= seen then 0 else if agreed - seen < PAY_SLOTS then agreed - seen else PAY_SLOTS
+
+/-- How far the mark may go now, in 1500ths of a price unit: the rest of the payment before and the new one, together no more than one full payment. -/
+def paceRoomU (mark left paid : UInt64) : UInt64 :=
+  let most := mark * PAY_SLOTS + PACE_DIV
+  if left < most then (if left + mark * paid < most then left + mark * paid else most) else most
+
+/-- What stays of `room` when the mark has gone `went` units and is `gap` units from the agreed price: all while it is on its way; the part of one unit when it has arrived
+    (0.05 % count as arrived, as for `HOLD_DIST_BPS`). Without that part a price of 300 units would never move. -/
+def restU (room went gap np : UInt64) : UInt64 :=
+  let rest := if went * PACE_DIV < room then room - went * PACE_DIV else 0
+  if gap * 2000 <= np then rest % PACE_DIV else rest
+
+/-- From `mark` towards `target`, by `room` at most. -/
+def towardsU (mark target room : UInt64) : UInt64 :=
+  if mark < target then (if target - mark < room then target else mark + room)
+  else (if mark - target < room then target else mark - room)
+
+/-- The room of now. `fd` is the feed. -/
+@[noinline] def paceRoom (cData fd : Ptr) (mark : UInt64) : SolanaM UInt64 := do
+  let seen ← loadU64 cData CfgOff.paceSlot
+  return paceRoomU mark (← loadU64 cData CfgOff.paceLeft) (paidU (← loadU64 fd PushFeed.FeedOff.lastAggSlot) seen)
+
+/-- The pool of the market: the controller's config, of the program that the root names, and the portfolio that it names. A market of our Launcher takes one config, its
+    creator's, and in a closed dex only this program makes positions. The key alone does not say which market it is: a creator can close one and make another with the same
+    key, and the pool of the first holds nothing in the second. So the dex and the number are compared as well (`checkBoundMkt`). Whoever leaves these accounts out names a market without a pool (`handleCrank` refuses that
+    while there are positions). A pool from before the priced
+    orders is refused: it has no loss book, so it would never wait. Answers whether the mark waits (`markWaits`). -/
+@[noinline] def poolHolds (mkt root : AccountView) (progId : Ptr) (now target : UInt64) : SolanaM UInt64 := do
+  let rcfg ← AccountView.nextCursor root
+  let lp   ← AccountView.nextCursor rcfg
+  let g ← checkRoot root progId
+  let c := AccountView.dataPtr rcfg
+  let m := AccountView.dataPtr mkt
+  requireKeyEq (AccountView.ownerPtr rcfg) (g + RootOff.control) RErr.noPool
+  SolanaM.require ((← AccountView.dataLen rcfg) == RiskController.CfgOff.size) RErr.noPool
+  SolanaM.require ((← loadU32 c RiskController.CfgOff.magic) == RiskController.MAGIC_RCFG) RErr.noPool
+  SolanaM.require ((← loadU8 c RiskController.CfgOff.version) == RiskController.CFG_ORDERS) RErr.noPool
+  requireKeyEq (c + RiskController.CfgOff.market) (AccountView.keyPtr mkt) RErr.noPool
+  requireKeyEq (c + RiskController.CfgOff.dex) (m + MktOff.dex) RErr.noPool
+  SolanaM.require ((← loadU64 c RiskController.CfgOff.marketId) == (← loadU64 m MktOff.marketId)) RErr.noPool
+  requireKeyEq (c + RiskController.CfgOff.lpPfl) (AccountView.keyPtr lp) RErr.noPool
+  let mark ← loadU64 m MktOff.markPrice
+  if target == mark then return 0
+  PoolOrders.markWaits c m (AccountView.dataPtr lp) now (if mark < target then 1 else 0)
+
+/-- What the pushers' price `target` becomes for a user's market: the mark itself while it waits, else a price that is not further away than the mark may go. The slots
+    of the wait are never paid for. `waits` is the slot of now when it waits, else 0. The rest of `handleCrank` sees a slower source, nothing else. -/
+@[noinline] def pacedTarget (cData fd : Ptr) (mark target waits : UInt64) : SolanaM UInt64 := do
+  if waits != 0 then
+    storeU64 cData CfgOff.paceLeft 0
+    storeU64 cData CfgOff.paceSlot waits
+    log64 EVT_WAIT target 0 0 0
+    return mark
+  return towardsU mark target ((← paceRoom cData fd mark) / PACE_DIV)
+
+/-- The mark has gone from `mark` to `np` on its way to `aim`: the agreement is paid out, and it will not pay again. -/
+@[noinline] def paceSpend (cData fd : Ptr) (mark np aim : UInt64) : SolanaM Unit := do
+  let room ← paceRoom cData fd mark
+  let agreed ← loadU64 fd PushFeed.FeedOff.lastAggSlot
+  let seen ← loadU64 cData CfgOff.paceSlot
+  storeU64 cData CfgOff.paceLeft (restU room (if mark < np then np - mark else mark - np) (if np < aim then aim - np else np - aim) np)
+  storeU64 cData CfgOff.paceSlot (if seen < agreed then agreed else seen)
 
 /-- `InitRelay`, source type 4: the feed is one that the root allows, and it has a limited price. -/
 @[noinline] def initPush (cData : Ptr) (source root guardian : AccountView) (progId : Ptr) : SolanaM UInt64 := do
@@ -2341,6 +2455,11 @@ decreasing_by
 @[noinline] def checkMarketKind (mData fd : Ptr) (lim : UInt64) (srcType : UInt8) : SolanaM Unit := do
   if srcType == SRC_PUSH then checkUserMarket mData fd lim
   else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms
+
+/-- `Crank`: the market is on the dex of the one that `InitRelay` looked at. A key and a number alone can come back, on another dex and with
+    other terms. A relay from before this rule has no dex and is taken as it is. -/
+@[noinline] def checkDex (cData mData : Ptr) : SolanaM Unit := do
+  if !(← keyIsZero (cData + CfgOff.dex)) then requireKeyEq (mData + MktOff.dex) (cData + CfgOff.dex) RErr.marketMismatch
 
 /-- Op 0 (`InitRelay`). Accounts (6):
     `0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
@@ -2436,6 +2555,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     checkMarketKind mData (AccountView.dataPtr source) lim sourceType
     pubkeyCopy (cData + CfgOff.market) (AccountView.keyPtr mkt)
     storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
+    pubkeyCopy (cData + CfgOff.dex) (mData + MktOff.dex)
     storeU8  cData CfgOff.pdaBump pdaBump
     storeU64 cData CfgOff.ewmaAlphaBps alphaBps
     storeU64 cData CfgOff.ewmaMaxDevBps maxDevBps
@@ -2619,6 +2739,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
   SolanaM.require ((← loadU64 mData MktOff.marketId) == (← loadU64 cData CfgOff.marketId)) RErr.marketMismatch
+  checkDex cData mData
   SolanaM.require (!(← AccountView.isSigner relayPda)) RErr.badPda
   verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump) progId
     (AccountView.keyPtr relayPda) RErr.badPda
@@ -2632,24 +2753,28 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
 
   let (curSlot, curTs) ← getClock
   -- (the certifier wants `readSource` called from here, not from a helper)
-  let rawP ← if srcType == SRC_PUSH then crankPush cData source curSlot
+  let rawP ← if srcType == SRC_PUSH then crankPush cData source curSlot curTs
     else do
       let (p, c) ← readSource cData source false curSlot curTs
       checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry
       SolanaM.require (p > 0) RErr.badSource
       SolanaM.require (c <= (← mulDiv64 p (← loadU64 cData CfgOff.maxConfBps) BPS_DEN)) RErr.wideConf
       pure p
-  let target ← smoothSource cData rawP curSlot
+  let smooth ← smoothSource cData rawP curSlot
 
   let oldP     ← loadU64 mData MktOff.markPrice
   -- no first price below $0.01, as in Toly's adapter: at such a mark Core's step rounds to 0, so positions would freeze it
-  SolanaM.require (oldP != 0 || target >= BPS_DEN) RErr.badSource
+  SolanaM.require (oldP != 0 || smooth >= BPS_DEN) RErr.badSource
   let lastSlot ← loadU64 mData MktOff.lastOracleSlot
   let oiL ← loadU64 mData MktOff.oiLong
   let oiS ← loadU64 mData MktOff.oiShort
   let rL  ← loadU64 mData MktOff.rawBasisLong
   let rS  ← loadU64 mData MktOff.rawBasisShort
   let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
+  let user := srcType == SRC_PUSH && !isEmpty
+  if user then SolanaM.require (n >= 8) RErr.noPool
+  let aim ← if srcType == SRC_PUSH then pushAim (AccountView.dataPtr source) oldP smooth (if isEmpty then 1 else 0) else pure smooth
+  let target ← if user then pacedTarget cData (AccountView.dataPtr source) oldP aim (curSlot * (← poolHolds mkt root progId curSlot aim)) else pure aim
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let fundingCfg ← loadU64 mData MktOff.fundingCfg
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
@@ -2701,6 +2826,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let owes := oW != 0 || oF != 0
   let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP
   if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK extra (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
+    -- the mark is where it should be, or may not go a whole unit: the agreement is paid out. Not in the slot of another crank, else whoever cranks around every post would use the payment up
+    if srcType == SRC_PUSH && dt != 0 then paceSpend cData (AccountView.dataPtr source) oldP oldP aim
     log64 EVT_HOLD target dt need fundK
     return
 
@@ -2709,6 +2836,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.crankCount cnt
   storeU64 cData CfgOff.fundCarry carryOut
   storeU8  cData CfgOff.carrySign (if active then oDir else 0)
+  if srcType == SRC_PUSH then paceSpend cData (AccountView.dataPtr source) oldP np aim
   storeU64 cData CfgOff.cumFundK (← checkedAdd64 (← loadU64 cData CfgOff.cumFundK) fundK)
   log64 EVT_CRANK np fundSign.toUInt64 fundK cnt
 
@@ -2871,6 +2999,23 @@ def handleSetPush (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (g + RootOff.pushSet) (ix.ptr + 40)
   log64 EVT_SETPUSH 0 0 0 0
 
+/-- Op 8 (`SetControl`): the registrar names our RiskController, whose pools `Crank` of a user's market looks at. Once: it counts for the markets that are there
+    already, so with another program the registrar could let their marks run past the closes of their pools.
+    Accounts (2): `0. root (W)`, `1. registrar (S)`. Ix data (40 B): `[8, pad×7, program]`. -/
+def handleSetControl (input : Ptr) : SolanaM Unit := do
+  let (n, root, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 2 && ix.len >= 40) Err.invalidInstructionData
+  let registrar ← AccountView.nextCursor root
+  requireNonDup root; requireNonDup registrar
+  SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
+  let g ← checkRoot root progId
+  SolanaM.require (← AccountView.isSigner registrar) RErr.notRegistrar
+  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar
+  SolanaM.require (← keyIsZero (g + RootOff.control)) RErr.badRoot
+  SolanaM.require (!(← keyIsZero (ix.ptr + 8))) RErr.badParams
+  pubkeyCopy (g + RootOff.control) (ix.ptr + 8)
+  log64 EVT_SETPUSH 1 0 0 0
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
@@ -2883,6 +3028,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 5 then handleRegisterSource input
   else if op == 6 then handleRetireSource input
   else if op == 7 then handleSetPush input
+  else if op == 8 then handleSetControl input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

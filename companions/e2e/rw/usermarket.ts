@@ -7,7 +7,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { UserWorld, USER_TERMS, type User } from "@litesvm/userworld.js";
 // @ts-ignore
-import { check, finish, U, withKey, le, type Owner } from "@litesvm/world.js";
+import { DEX_MODE, check, finish, U, withKey, le, type Owner } from "@litesvm/world.js";
 import * as PF from "../../client/pushfeed.js";
 import * as FR from "../../client/feedrelay.js";
 import * as rc from "../../client/risk.js";
@@ -30,7 +30,11 @@ section("launch", () => {
   const W = new UserWorld({ setPush: false }), f = W.newFeed(CAP), l = W.launched(f), init = (o: any = {}, x = l) => W.oracleIx(x, W.relayOpts(o)), S = [l.oracleCfg];
   W.all(f, ONE); W.refused("L1.no-pusher-set-named-yet", init(), S, F.notRegistered);
   W.refused("L2.only-the-registrar-names-the-set", W.setPushIx(l.creator.publicKey), [l.creator], F.notRegistrar); W.must(W.setPushIx(), [W.registrar]);
-  { const r = FR.parseRelayRoot(W.data(W.root)); check("L2.root", r.pushProg.equals(W.pf) && r.pushSet.equals(W.set_)); }
+  // without the controller in the root the relay could not ask whether a pool is past its stop
+  W.refused("L2.no-controller-named-yet", init(), S, F.notRegistered); W.refused("L2.only-the-registrar-names-the-controller", W.setControlIx(l.creator.publicKey), [l.creator], F.notRegistrar);
+  { const ix = W.setControlIx(); ix.keys[1].isSigner = false; W.refused("L2.the-registrar-signs", ix, [], F.notRegistrar); }
+  W.refused("L2.not-nobody", W.setControlIx(W.registrar.publicKey, PublicKey.default), [W.registrar], F.badParams); W.must(W.setControlIx(), [W.registrar]); W.refused("L2.once-and-for-all", W.setControlIx(W.registrar.publicKey, Keypair.generate().publicKey), [W.registrar], F.badRoot);
+  { const r = FR.parseRelayRoot(W.data(W.root)); check("L2.root", r.pushProg.equals(W.pf) && r.pushSet.equals(W.set_)); check("L2.root-controller", r.control.equals(W.rc)); }
   W.refused("L3.creator-as-guardian", init({ guardian: l.creator.publicKey }), S, F.userTerms, "a creator that can halt could freeze a falling price");
   for (const [id, o] of Object.entries({ "smoothed": { ewmaAlphaBps: 5000n }, "age": { maxSourceAge: 149n }, "conf": { maxConfBps: 201n }, "funding": { multBps: 20_001n } })) W.refused(`L4.relay-${id}`, init(o), S, F.userTerms);
   { const x = init(); x.data[2] = 0; W.refused("L4.relay-mode-0", x, S, F.userTerms); }
@@ -99,7 +103,7 @@ section("pump", () => {
   // the price trebles at once on every pool
   W.wait(5); W.all(u.feed, 3n * ONE); W.crankUser(u); no("P1.no-buying-behind-the-price", W.open(u, n, true, U), E.feedGate); no("P1.no-selling-either", W.open(u, n, false, U), E.feedGate); const lim0 = W.feedOf(u.feed).limPrice;
   check("P2.the-first-step", lim0 <= (ONE * 11n) / 10n, `limited price ${lim0}`);
-  const m = W.run(u, 150, () => [3n * ONE, 3n * ONE, 3n * ONE]); check("P3.one-minute", m.at(-1)! <= (ONE * 1210n) / 1000n && m.at(-1)! >= (ONE * 1080n) / 1000n, `mark ${m.at(-1)} after 150 slots`);
+  const m = W.run(u, 150, () => [3n * ONE, 3n * ONE, 3n * ONE]); check("P3.one-minute", m.at(-1)! <= (ONE * 1210n) / 1000n && m.at(-1)! >= (ONE * 1080n) / 1000n, `mark ${m.at(-1)} after 150 slots`); { const l = W.feedOf(u.feed).limPrice as bigint; check("P3.the-feeds-limited-price-too", l > ONE && l <= (ONE * 1160n) / 1000n, `limited ${l}`); }
   // a loan-sized pump that lasts half a minute moves the mark by a few percent only, and nobody can open on it
   ok("P4.the-old-long-leaves", W.close(u, old)); let i = 0; while (W.mark(u) !== 3n * ONE && i++ < 60) W.run(u, 150, () => [3n * ONE, 3n * ONE, 3n * ONE], 15);
   check("P5.it-arrives", W.mark(u) === 3n * ONE, `after about ${i + 1} minutes`); ok("P6.opening-again", W.open(u, n, true, U)); check("P7.money", W.conserved());
@@ -147,7 +151,7 @@ section("halt", () => {
 });
 section("spread", () => {
   // the smallest spread of a pool in such a market; a pool on a Pyth feed keeps the old rule (opengate.ts and risk-main.ts make theirs with 20)
-  for (const x of [20n, 99n]) { let m = ""; try { start(50_000n * U, CAP, {}, { spreadBps: x }); } catch (e: any) { m = String(e.message); } check(`SP1.no-pool-with-a-spread-of-${x}`, m.startsWith(`refused with ${E.badParams}`), m.slice(0, 80) || "the pool was made"); }
+  for (const x of [20n, 99n]) { let m = ""; DEX_MODE.closed = true; try { start(50_000n * U, CAP, {}, { spreadBps: x }); } catch (e: any) { m = String(e.message); } check(`SP1.no-pool-with-a-spread-of-${x}`, m.startsWith(`refused with ${E.badParams}`), m.slice(0, 80) || "the pool was made"); }
   const { W, u } = start(), C = u.l.creator, dials = (o = {}) => rc.setDials(W.rc, { cfg: u.rcfg, riskAuth: C.publicKey, market: W.mkt(u), ...W.dials(C.publicKey), ...o }), at = 264;
   if (W.data(u.rcfg).readBigUInt64LE(at) !== 100n) throw new Error("offset");
   ok("SP2.a-pool-with-100-sets-its-dials", W.send(dials({ kinkBps: 4000n }), [C]));
@@ -177,7 +181,8 @@ section("jumps", () => {
 // the client's own exit and trade builders (async: they read accounts)
 async function clientBuilders() {
   const { W, u } = start(), a = W.owner(5000n * U), b = W.owner(5000n * U), feedProof = { relayCfg: u.l.oracleCfg.publicKey, feed: u.feed };
-  const conn: any = { getAccountInfo: async (k: PublicKey) => W.get(k), getSlot: async () => Number(W.slot) };
+  const clock = () => { const d = Buffer.alloc(40); d.writeBigUInt64LE(W.slot, 0); d.writeBigInt64LE(W.ts, 32); return { data: d, owner: PublicKey.default, lamports: 1n }; };
+  const conn: any = { getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map((k) => (k.toBase58().startsWith("SysvarC1ock") ? clock() : W.get(k))) };
   const keys = { program: W.rc, cfg: u.rcfg, percolator: W.core, dex: W.dex, market: W.mkt(u), lpPortfolio: u.lp, rcPda: u.rcPda, feedProof };
   const trade = (o: Owner, buys: boolean, qty: bigint, x: any = {}) => buildTrade(conn, { ...keys, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, buys, qty, limitPx: rc.NO_LIMIT, ...x });
   const exit = (o: Owner) => buildExit(conn, { ...keys, holderPortfolio: o.pfl, holderOwner: o.kp.publicKey });

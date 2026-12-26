@@ -1814,9 +1814,11 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.marketCount cnt
   log64 EVT_LAUNCH marketId protocolBps tradeFeeBps cnt
 
-/-- The smallest pool that the fees go to, in shares: $1 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and which
-    stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a thousandth. -/
-def MIN_POOL_SHARES : UInt64 := 1000 * InsuranceModule.DEAD_INS_SHARES
+/-- The smallest pool that the fees go to, in shares: $0.02 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and
+    which stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a twentieth.
+    Not more than 20 times: whoever is first in with $0.001 and gives the buffer `D` makes every later share dearer, and a later deposit of 19 `D`
+    must still get the pool over this line. With 1,000 times, a gift of $1.01 held off a deposit of $1,000. -/
+def MIN_POOL_SHARES : UInt64 := 20 * InsuranceModule.DEAD_INS_SHARES
 
 /-- The shares of the market's buffer pool, 0 if there are too few to pay it or it was not made yet. -/
 @[noinline] def bufHeld (pool : AccountView) (cData mData : Ptr) : SolanaM UInt64 := do
@@ -2129,6 +2131,8 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   SolanaM.require ((← loadU32 rData FeedRelay.CfgOff.magic) == FeedRelay.MAGIC_FRLY) LErr.badRelay
   SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.version) == FeedRelay.RELAY_VERSION) LErr.badRelay
   SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.mode) == 1) LErr.badRelay
+  -- a halted relay takes no price: such a market is not verified (`relayReadInto` calls its price unreadable)
+  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.halt) == 0) LErr.badRelay
   requireKeyEq (rData + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) LErr.badRelay
   SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.marketId) == marketId) LErr.badRelay
   requireKeyEq (rData + FeedRelay.CfgOff.percProg) (cData + CfgOff.percProg) LErr.badRelay

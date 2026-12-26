@@ -19,9 +19,12 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 - **`capUsd` limits what the pool opens, not all open interest.** It is checked when somebody opens with the pool (`FeedCheck`, `Trade`). For two wallets that trade
   with each other in Core only the market's `maxOi` counts: contracts, not dollars, compared with the cap once, at the price of the day the relay is set up. After a doubling they took open interest to
   $10,000 on a feed with a cap of $5,000. The insurance pool stands behind those positions too. Lowering the cap closes nothing.
+  The other way round it stays small: after a fall of 99 % the same contracts are worth a hundredth, and nothing raises their number (`docs/pool-orders.md`).
 - **The posted price is late, and the pool pays for it.** For a user's token it is made from a 20 s average of the token's one or two pools and Jupiter's current price, and posted when it has moved by 0.4 %
   or every 8 s. Who watches the DEX pools himself can open before it moves
   and keeps the jump less his costs, again and again on a volatile token. Only a wide spread and a small cap hold it down (`docs/risk-spec-2.11.md`).
+- **A token that falls below 10 units of its feed keeps a mark of 10 units.** That is 99.9 % below the least price a feed can start with (10,000 units).
+  Below it the mark stands above the real price until the token is back (rows `Z` of `e2e/litesvm/pushgov.ts`).
 - **The mark is late.** A token that loses 95 % at once needs about half an hour until the mark is there. All that time nobody can open with a
   pool, and holders close at the late mark. **If the holder is losing, the pool pays the difference** (`docs/risk-known-limits.md`, point 1).
 - **A crash costs the market's buffer more than its traders' losses.** The price check is only at the pool. Somebody can trade with himself in Core at the late
@@ -78,7 +81,8 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 
 9. **Most loosening waits 24 hours; tightening does not.** Adding a key, lowering `k`, widening any limit, changing a market's source policy, raising a cap and closing
    a feed take effect only `addDelaySlots` (at least 216,000 slots, 14 to 24 h, by how fast the network makes slots) after they are proposed, and expire if not applied within 7 times
-   that after the effective slot (8 delays after the proposal). The guardian or the admin can cancel them. Removing a key, Tighten (no parameter looser; it also cancels a pending AddKey or
+   that after the effective slot (8 delays after the proposal). The guardian or the admin can cancel them. Removing a key leaves an AddKey or SetParams that waits in place: when its time comes anybody can
+   apply it, so whoever removes a key that may have been stolen should look for one and cancel it (read from the code, not tested). Removing a key, Tighten (no parameter looser; it also cancels a pending AddKey or
    SetParams) and pausing take effect immediately. A tightening SetParams still waits the delay.
    Three immediate actions loosen: unpausing a feed (admin or guardian), SetPausers (the guardian replaces both pauser keys and re-arms
    them), and the guardian's RevertTighten, which puts back the parameters that were in force before the admin's last Tighten

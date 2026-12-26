@@ -55,10 +55,13 @@ export class World {
     const dex = Keypair.generate(); this.dex = dex.publicKey; this.vault = core.deriveDexVault(this.core, this.dex)[0];
     this.must(core.createDexIxs(this.core, { dex: this.dex, payer: this.payer.publicKey, mint: this.mint, lamports: this.rent(core.DEX_SIZE) }), [dex]);
     this.conn = {
-      getAccountInfo: async (k: PublicKey) => { this.source(k); const a = this.svm.getAccount(k.toBase58() as any) as any; return a.exists ? { data: Buffer.from(a.data), owner: new PublicKey(a.programAddress), lamports: Number(a.lamports), executable: a.executable } : null; },
+      getMultipleAccountsInfo: async (ks: PublicKey[]) => Promise.all(ks.map((k) => (this.conn as any).getAccountInfo(k))),
+      getAccountInfo: async (k: PublicKey) => this.account(k),
       getSlot: async () => Number(this.now()),
     } as unknown as Reader;
   }
+  /** an account as an RPC node answers it, null = none */
+  account(k: PublicKey) { this.source(k); const a = this.svm.getAccount(k.toBase58() as any) as any; return a.exists ? { data: Buffer.from(a.data), owner: new PublicKey(a.programAddress), lamports: Number(a.lamports), executable: a.executable as boolean } : null; }
   addProgram(id: PublicKey, env: string) { this.svm.addProgram(id.toBase58() as any, elf(env)); }
   /** the loader's record of a program names `auth` as its upgrade authority */
   setUpgradeAuthority(id: PublicKey, auth: PublicKey) { const k = PublicKey.findProgramAddressSync([id.toBuffer()], LOADER)[0], d = this.data(k); d[12] = 1; auth.toBuffer().copy(d, 13); this.put(k, LOADER, d); }
@@ -93,6 +96,7 @@ export class World {
     const wire = { messageBytes: tx.serializeMessage(), signatures: Object.fromEntries(tx.signatures.map((s) => [s.publicKey.toBase58(), new Uint8Array(s.signature!)])) } as any;
     const r = (dry ? this.svm.simulateTransaction(wire) : this.svm.sendTransaction(wire)) as TransactionMetadata | FailedTransactionMetadata;
     const bad = "err" in r ? (r as FailedTransactionMetadata) : null, meta = bad || dry ? (r as FailedTransactionMetadata).meta() : (r as TransactionMetadata), logs = meta.logs();
+    if (!bad && !dry) for (const i of ixs) if (i.programId.equals(this.rc) && i.data[0] === 0) { const k = i.keys[0].pubkey, d = Buffer.from(this.data(k)); d[7] = 7; this.put(k, this.rc, d); } // these suites test pools that an older program made (op 1); the orders suite tests the pools of today
     const why = bad ? bad.toString() : "", m = logs.map((l) => /custom program error: 0x([0-9a-f]+)/i.exec(l)).find(Boolean);
     const perProgram = logs.flatMap((l) => { const x = /^Program (\w+) consumed (\d+) of/.exec(l); return x ? [{ program: x[1], cu: Number(x[2]) }] : []; });
     return { ok: !bad, code: bad && m ? parseInt(m[1], 16) : null, err: why, cu: Number(meta.computeUnitsConsumed()), bytes, logs, perProgram };

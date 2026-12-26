@@ -3,6 +3,12 @@
 Applies to `Companions/RiskController.lean` on the rewritten Core. The pool is the LP portfolio that trades against holders. Numbers are from runs
 of the council of 24 Dec 2026 on a local simulator, in test dollars. This page lists limits, not guarantees.
 
+**Since the priced orders (`docs/pool-orders.md`) a new pool (version 8) fills nothing at the mark: every order gets the first price made after it, and
+op 1 answers 1040. Points 1 and 2 below, and the summary that follows, are about pools of version 7 and older. For such a pool on a user's market the relay does not move the mark any more while there are positions (984, since 26 Dec 2026).** Point 1 of `docs/pool-orders.md`
+(somebody who moves the token's price himself) is what is left of them.
+
+**A new pool of a user's market stands in a closed dex: what we measured there is in `docs/closed-dex.md`. Pools made before stay in the open dex.**
+
 **In short, for the devnet launch of tokens without a Pyth feed (test money).** Somebody puts his own money into the pool of a token. A bot that sees
 the price move before our servers post it can win from that pool again and again. **On 15 real thin tokens, recorded for two hours, a model bot took 23 % of the pool on average, on one token 86 %** (point 2). A sudden jump that the price servers have not
 seen yet is lost, less the spread and the fee. **Whoever can move the token's own price, for example its maker, can empty the pool in less than an hour.** **Put into such a pool only what may be gone.** The collateral of traders does not go this way. Money in a market's insurance pool can be lost in a crash (`docs/launcher-known-limits.md`, point 8).
@@ -124,6 +130,8 @@ open gate"): the mark is no further from the source than the pool's spread, at m
    when the pool gets more money.
 7. **The first unpaid loss ends a market whose buffer is empty** (Core's rule). In a new market a stranger can make such a loss on purpose for some cents. Then nobody can open
    there, and everybody closes in the wind-down. A deposit into the insurance pool at the launch makes it dearer, not impossible: the loss must be larger than the buffer. In a review test, against a buffer of 1 it took a position of 250 between two wallets of one person and a fall of just over 20 %, and cost him nothing; against a buffer of 100 the market stayed open.
+   **A full buffer does not prevent it either** (Core's rule, percolator-lean#481): when a position is closed broke and almost nothing else is left on its side, Core ends the market, although the buffer paid the debt. In a test
+   one person with three wallets and about 14 dollars ended a market with 5,000 in the buffer, and one with 100,000, at no cost. Nobody's money is taken by it: everybody closes in the wind-down at the last mark. It has to be changed in Core.
 8. **The mark of "verified" can be lost for a while** when a Pyth feed is quiet for some minutes or the mark is more than 2 % away from it. Anybody may remove it then, and anybody may set it again once the price is
    fresh. No money moves.
 
