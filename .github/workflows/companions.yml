@@ -248,7 +248,7 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: companions
         run: |
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh closed-dex orders orders-funding orders-fuzz orders-book orders-attack orders-servers > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh closed-dex orders closed-waits closed-rounds orders-funding orders-fuzz orders-book orders-attack orders-servers > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() }}
         working-directory: companions

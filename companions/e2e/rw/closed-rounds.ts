@@ -1,12 +1,16 @@
-/** Convener, round 3. As closed-looks.ts, but the three pushers GO ON POSTING at their own fixed rhythm (key i at slots i*TICK/3 + n*TICK), as real ones do; closed-looks and AGAIN.rhythm let them fall silent after an agreement.
- *  One person chooses the values (the page's premise). MODE=round: right after a look the newest post says the same as the oldest one that still stands (made 2/3 TICK before), all others lie 1.2 % and more apart. MODE=silent: the same, but nobody posts in the TICK slots after an agreement (as closed-looks). MODE=agree: they always agree (control).
- *  The keeper looks every EVERY slots (LEAST: random from LEAST) and does: crank, 21, 16, 22. Anybody cranks in every slot. */
+/**
+ * As closed-looks.ts, but the three pushers GO ON POSTING at their own rhythm (key i at slots i*TICK/3 + n*TICK), as real ones do; there they fall silent after an agreement. Found by the review of 26 Dec: ops 16, 22 and 23 wanted a post that still
+ * stood from the last agreement, the relay did not, and with looks every 50 slots the pool lost 60 to 80 %.
+ * One person chooses the values. MODE=round: right after a look the newest post says the same as the oldest one that still stands (made 2/3 TICK before), all others lie 1.2 % and more apart. MODE=silent: nobody posts in the TICK slots after an agreement.
+ * MODE=agree: they always agree. The keeper looks every EVERY slots (LEAST: random from LEAST): Crank, ops 21, 16, 22. Anybody cranks in every slot. The pool may not lose more than MOST percent (18.5): its stop, and one step of the mark.
+ */
 // @ts-ignore
 import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
 import { U } from "@litesvm/world.js";
 const N = (k: string, d: number) => Number(process.env[k] ?? d), list = (k: string, d: string) => (process.env[k] ?? d).split(",").filter(Boolean), f = (x: any) => (Number(x) / 1e6).toFixed(2), E0 = 50_000n * U, SLOTS = N("SLOTS", 1500), LEAST = N("LEAST", 0), TICK = N("TICK", 42), GAP = TICK / 3;
-for (const every of list("EVERY", "50").map(Number)) for (const mode of list("MODES", "round")) for (const seed of list("SEEDS", "1").map(Number)) {
+let bad = 0, runs = 0; const MOST = N("MOST", 18.5);
+for (const every of list("EVERY", "5,25,50,75,150,300").map(Number)) for (const mode of list("MODES", "round,silent,agree")) for (const seed of list("SEEDS", "1").map(Number)) {
   const W: any = new OrderWorld(), p: GPool = W.user(E0, {}, {}, 100n * U, 100_000_000n * U), feed = p.src.key; W.donate(24, p.l.market.publicKey, E0 / 10n);
   const A: Seat = W.sit(p, E0 * 2n), size = (): bigint => W.size(p, A), lim = (): bigint => W.feedOf(feed).limPrice, now = () => Number(W.slot);
   W.all(feed, 100n * U); W.must(W.priceIxs(p.l)); const pool0 = W.money(p.lp);
@@ -31,6 +35,7 @@ for (const every of list("EVERY", "50").map(Number)) for (const mode of list("MO
     }
     W.wait(1); crank();
   }
-  const left = size() !== 0n, end = lost();
+  const left = size() !== 0n, end = lost(); runs++; if (end > MOST || !W.conserved()) { bad++; console.log(`FAIL ROUNDS.${mode}.${every}: the pool lost ${end.toFixed(1)} %`); }
   console.log(`ROUND ${mode} tick ${TICK} look every ${LEAST ? `${LEAST} to ` : ""}${every}${LEAST ? ` seed ${seed}` : ""}: stop at ${l0.toFixed(1)} %, mark ${f(m0)} -> ${f(W.markOf(p))}, ${left ? "STILL OPEN" : "closed"} after ${now() - s0} slots; pool lost ${end.toFixed(1)} %; op 21 ${n21} op 16 ${n16}; chosen agreements ${agreed}; conserved ${W.conserved()}; ${JSON.stringify(no)}`);
 }
+console.log(`closed-rounds: ${runs - bad} ok / ${bad} failed`); if (bad) process.exit(1);

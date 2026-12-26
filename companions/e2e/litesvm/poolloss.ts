@@ -37,7 +37,7 @@ const closeBroke = (W: UserWorld, u: User, pfl: any) => W.send(core.liquidatePor
   const { W, u } = start(50_000n * U, 20_000n * U), a = W.owner(20_000n * U), lim = () => W.feedOf(u.feed).limPrice; W.crankUser(u);
   W.wait(90); const old = W.open(u, a, true, U); check("AGE.the-pool-opens-on-a-price-of-90-slots", old.ok, old.ok ? "landed" : `refused with ${old.code}`); W.wait(11); const gone = W.open(u, a, true, U); check("AGE.not-on-one-of-101", !gone.ok, `${gone.code}`);
   W.all(u.feed, U); W.wait(1); W.all(u.feed, U); const l0 = lim(); for (let i = 0; i < 150; i++) { W.wait(1); W.all(u.feed, 3n * U); } check("LIMIT.a-post-every-slot", lim() > (l0 * 1_100n) / 1_000n && lim() <= (l0 * 1_052n * 1_052n) / 1_000_000n, `${l0} to ${lim()} in 150 slots`);
-  for (let i = 0; i < 30; i++) { W.wait(30); W.all(u.feed, 3n * U); } const m0 = W.mark(u); for (let i = 0; i < 75; i++) { W.wait(2); W.all(u.feed, 3n * U); W.crankUser(u); } check("LIMIT.a-mark-that-nobody-cranked-catches-up-faster", W.mark(u) > (m0 * 15n) / 10n, `${m0} to ${W.mark(u)} in 150 slots`);
+  for (let i = 0; i < 30; i++) { W.wait(30); W.all(u.feed, 3n * U); } const m0 = W.mark(u); for (let i = 0; i < 75; i++) { W.wait(2); W.all(u.feed, 3n * U); W.crankUser(u); } check("LIMIT.a-mark-that-nobody-cranked-goes-a-tenth-at-once-and-then-no-faster-than-the-feed", W.mark(u) > (m0 * 115n) / 100n && W.mark(u) <= (m0 * 1_100n * 1_106n) / 1_000_000n, `${m0} to ${W.mark(u)} in 150 slots`);
 }
 
 // ================================================================ a record at the pool without a position behind it, used after a jump

@@ -1023,9 +1023,9 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
 
 /-- The price that a wish may be filled at, by the market's kind of feed.
     **A price that moves the mark closes the seats that stand against a pool that lost too much.** So a close by the pool waits for nothing and takes a price as old
-    as the relay does (`maxSourceAge`, 150 slots), as ops 22 and 23. With any wait, or an age below that, somebody who chooses when the pushers agree lets them
-    agree only where op 16 may not take it, and the mark goes on without an end: 85 % of a pool with a wait at each op 21, 70 to 85 % with one wait and a keeper
-    that looks every 27 slots. Now whoever looks every 75 slots finds a price for every move of the mark: the pushers may agree on posts of up to 75.
+    as the relay does (`maxSourceAge`, 150 slots), as ops 22 and 23: the same function decides (`pushNow`). With any wait, a lower age or a rule of its own here,
+    somebody who chooses when the pushers agree lets them agree only where op 16 may not take it. How late the keeper looks does not matter to the pool: past its
+    stop the mark waits (`markWaits`).
     An owner's own wish waits, since nobody may trade at a price that is known already. The pool's close is no way to do so: at the worse of price and mark, once for
     a position (at the stop nobody opens against the pool, `no_opening_at_the_stop`), and never better for the seat than the mark that the pool has lost at. -/
 @[noinline] def askPrice (s rl : Ptr) (price : AccountView) (now ts : UInt64) (out : Ptr) : SolanaM Unit := do

@@ -39,7 +39,7 @@
  * 15 (the owner's wish has no clock of its own beside the pool's), 16 (nothing stays asked for after a close in part), 17 (op 22 asks the pool for the margin of its contracts and the seat's together),
  * 18 (op 23's price is not brought nearer for a seat that can hardly pay), 19 (a SetKey always ends a wish), 20 (a wish that stood beside a close by the pool is filled at any price), 21 (op 21 keeps the wish's older clock),
  * 22 (op 23 counts a gain that is not paid yet), 23 (op 21 starts the clock of the wish anew), 24 (the older wish waits for a price that is 15 slots younger than the pool's close),
- * 25 (the pool's close waits 15 slots, as an owner's wish), 26 (it takes no price over 60 slots), 27 (nor does op 23), 28 (op 21 passes again while the close still stands) must fail; TRACE=1 prints the Core decisions.
+ * 25 (the pool's close waits 15 slots, as an owner's wish), 26 (it takes no price over 60 slots), 27 (nor does op 23), 28 (op 21 passes again while the close still stands), 29 (the mark waits earlier) must fail; TRACE=1 prints the Core decisions.
  */
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -193,8 +193,18 @@ function world(run: number) {
     W.wait(slots); if (which === mk) ticked = W.slot;
     for (const q of which) {
       if (q.user) [0, 1, 2].filter((i) => live[i]).slice(0, 2).forEach((i) => W.send(W.postIx(i, q.p.src.key, q.truth), [W.pushers[i]])); else W.post(q.p.src, q.truth);
-      W.send((W as any).priceIxs(q.p.l));
+      waits(q, () => W.send((W as any).priceIxs(q.p.l)));
     }
+  };
+  /** the mark of a user's market never goes further against a pool that is past its stop and holds more than a 200th of its money, and never by more than a tenth or a 1500th a slot */
+  const waits = (q: Mkt, crank: () => any) => {
+    const m = mk.indexOf(q); if (!q.user || cut.has(m) || !settled(q.p.lp)) { crank(); return; }
+    const was = mark(m), pos = lpSize(m), E = poolMoney(m) + (W.owed(q.p) as bigint), loss = look(m, poolMoney(m)), held = (abs(pos) * was + U - 1n) / U, far = (a: bigint, b: bigint) => abs(a - b) * 1000n > b * 5n;
+    const line = LIE === 29 ? E / 7n : E / 5n, past = (loss > line && far(loss, line)) || (held > E / 2n && far(held, E / 2n)), dust = !(held > E / 200n && far(held, E / 200n)), r = crank(), now = mark(m);
+    if (now === was) { if (past && !dust && pos !== 0n && (q.truth > was) === (pos < 0n) && q.truth !== was && r.ok) note("the-mark-waits"); return; }
+    if (pos === 0n) return; // an empty pool: also an empty market, which goes where the feed is
+    if (past && !dust && (now > was) === (pos < 0n)) fail(`market ${m}: the mark went from ${was} to ${now} against a pool past its stop [holds ${pos}, loss ${loss} of ${E}]`);
+    if (abs(now - was) * 1500n > was * 150n + 1500n) fail(`market ${m}: the mark went from ${was} to ${now} at once`); note(past ? "the-mark-comes-back" : "the-mark-moves");
   };
   /** cranks until the marks are at the outside prices, or n times */
   const converge = (n: number) => { for (let i = 0; i < n; i++) { const late = mk.filter((q) => q.stopped !== " retired" && W.markOf(q.p) !== q.truth); /* a retired source's mark follows nothing: waiting for it only makes it too old to get out */ if (!late.length) return; tick(16 + rnd(5), i % 8 === 7 ? mk : late); } };
@@ -939,6 +949,21 @@ function world(run: number) {
     const held = open().filter((x) => x.pos !== 0n && !x.wish); if (!held.length) return; const x = pick(held), q = M(x); converge(30);
     ask(x, { qty: MAX, worst: x.pos > 0n ? (q.truth * 103n) / 100n : (q.truth * 97n) / 100n, signer: x.s.kp }); settle(x, "right");
   };
+  /** one side only, and the token runs away from the pool, with ways back, past the stop: `waits` looks at every step of the mark. Closes come late, or not at all for a long time */
+  const waitPhase = () => {
+    for (let m = 0; m < nm; m++) {
+      const q = mk[m]; if (!q.user || cut.has(m) || q.stopped || q.feedCap < 100_000n * U || core.parseMarket(W.data(q.p.l.market.publicKey)).status !== 0 || open().some((x) => x.m === m && x.pos !== 0n)) continue;
+      where = `wait ${m}`; W.wait(Number(11n * DAY)); tick(1); q.truth = 100n * U; converge(600); const buys = rnd(2) === 0, mine: MSeat[] = [];
+      for (let i = 0; i < 1 + rnd(3); i++) { const w = wallets.push(Keypair.generate()) - 1; W.lamports(wallets[w].publicKey, 1_000_000_000); const x = sit(w, m); x.name = `r${w}m${m}`; seats.push(x); mine.push(x); trim(x, 40_000n * U); }
+      if (!settled(q.p.lp)) continue; const E = poolMoney(m); for (const x of mine) { if (W.slot - ticked > 20n) tick(1); where = `wait ${m} ${x.name}`; fill(x, goodIntent(x, { buys, ro: false, qty: (E * 180n * U) / (1_000n * BigInt(mine.length) * mark(m)), signer: x.s.kp, px: [q.truth, q.truth] })); }
+      const late = rnd(3), there = () => mine.filter((x) => x.pos !== 0n);
+      for (let i = 0; i < 160 && there().length; i++) {
+        const away = rnd(6) !== 0; q.truth = away === buys ? (q.truth * BigInt(1010 + rnd(20))) / 1000n : (q.truth * BigInt(975 + rnd(15))) / 1000n; tick(5 + rnd(25), [q]); where = `wait ${m} step ${i}`;
+        if (rnd(late === 2 ? 40 : 8) === 0) { const x = pick(there()); if (rnd(4)) { closeWinner(x); if (x.wish?.forced && rnd(3)) settle(x, "right"); } else if (!x.wish) exitSeat(x); }
+      }
+      q.truth = mark(m); converge(60); for (const x of mine) { if (x.wish) { overWish(x); drop(x, x.s.kp); } if (x.pos !== 0n) { converge(60); exitSeat(x); } } note("wait-phase"); q.truth = 100n * U; converge(900);
+    }
+  };
   /**
    * after everybody is out: the pool of a user's market with much on one side, the price far against it, then days in which the book forgets (a look a day).
    * Its position is then worth more than half of its money and nothing else is left of the loss. Two winners, and the pool holds less than the first one has.
@@ -1087,7 +1112,7 @@ function world(run: number) {
     lost += stuck.length;
     where = "end"; if (!W.conserved()) fail("money at the end");
     mk.forEach((q, m) => { const oi = W.of(q.p.l.market.publicKey, "oiLong"), rest = open().filter((x) => x.m === m && x.pos !== 0n).length; if (!rest && oi !== 0n && !cut.has(m)) fail(`market ${m}: open interest ${oi} with every seat out`); });
-    cuts += cut.size; twoPhase(); bigPool(); edgePhase(); bandCase(); crash(); twoPhase(true); runsDone++;
+    cuts += cut.size; twoPhase(); waitPhase(); bigPool(); edgePhase(); bandCase(); crash(); twoPhase(true); runsDone++;
   } catch (e: any) {
     broke++; bad.push(e instanceof Disagree ? e.message : `seed ${SEED} run ${run} step ${step} ${where}: CRASH ${String(e?.stack ?? e).slice(0, 900)}`);
   }
