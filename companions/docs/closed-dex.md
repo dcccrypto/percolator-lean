@@ -47,8 +47,9 @@ for the pools of such a market we claim no limit. Our app shows only markets of 
 - **While somebody still posts prices, nobody can start the wind-down (Op 14: 105), and nobody can close a healthy position directly** (`closed-posted.ts`). Op 12 on a broke one can still take contracts from it, or end the market. So whoever runs the price servers has to stop them then.
 - In both cases the money lies in the portfolios of the seats and of the pool, and **leaves them only when RiskController runs again**: they belong to addresses of that program. Whoever holds the key that upgrades it can therefore lock this money, or take it. On devnet that is one key of ours.
 
-**7. Markets on a public price feed (BTC, ETH, SOL) do not belong in a closed dex yet** (`closed-feed.ts`). The programs do not refuse them; we do not make any. On such a feed Op 22 leaves a thin seat alone if the pool does not hold the other
-side, and while the feed is for a moment better than the mark; and here no wallet can take the seat over. The seat was closed only when it was broke, and the buffer paid $0.20.
+**7. Markets on a public price feed (BTC, ETH, SOL).** A pool that is made here on such a feed has the same rules as one of a token: the loss book, sides of a fifth of the pool, Ops 21, 22 and 23 (`docs/pool-orders.md`, "BTC, ETH and SOL in the closed dex";
+`closed-pyth.ts`, `closed-feed.ts`). The rows above are about prices that somebody pushes, and nobody pushes these. What is left for the creator is a real move of the price. Two things have to run: a keeper, and somebody who posts the price at least every 20 s, since a pool can not close anybody at a price
+that nobody brings. Pools from before this rule have no book, also in a closed dex; we have made none.
 
 ## Old markets
 

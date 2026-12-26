@@ -249,6 +249,15 @@ jobs:
         working-directory: companions
         run: |
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh closed-dex orders orders-funding orders-fuzz orders-book orders-attack orders-servers > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
+      - name: Pools of BTC, ETH and SOL in the closed dex, with the random attacker at 1x to 20x
+        if: ${{ !cancelled() }}
+        working-directory: companions
+        run: |
+          export CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so KIND=pyth; R=0
+          e2e/rw/run.sh closed-pyth > /tmp/py.log 2>&1 || R=1
+          for l in 0 1 2 3 4; do (LEV=$l e2e/rw/run.sh orders-attack > /tmp/py-$l.log 2>&1; echo $? > /tmp/py-$l.rc) & [ $((l % 2)) = 0 ] || wait; done; wait
+          for l in 0 1 2 3 4; do [ "$(cat /tmp/py-$l.rc)" = 0 ] || R=1; done
+          grep -hE "^FAIL|ok / |^orders-attack" /tmp/py.log /tmp/py-?.log | cut -c1-400; exit $R
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() }}
         working-directory: companions
