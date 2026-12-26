@@ -39,7 +39,7 @@
  * 15 (the owner's wish has no clock of its own beside the pool's), 16 (nothing stays asked for after a close in part), 17 (op 22 asks the pool for the margin of its contracts and the seat's together),
  * 18 (op 23's price is not brought nearer for a seat that can hardly pay), 19 (a SetKey always ends a wish), 20 (a wish that stood beside a close by the pool is filled at any price), 21 (op 21 keeps the wish's older clock),
  * 22 (op 23 counts a gain that is not paid yet), 23 (op 21 starts the clock of the wish anew), 24 (the older wish never goes before the pool's close),
- * 25 (op 21 again begins a new wait), 26 (the pool's close takes no price over 60 slots) must fail; TRACE=1 prints the Core decisions.
+ * 25 (op 21 again begins a new wait), 26 (the pool's close takes no price over 60 slots), 27 (nor does op 23), 28 (op 21 passes again only from slot 126) must fail; TRACE=1 prints the Core decisions.
  */
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
@@ -456,7 +456,7 @@ function world(run: number) {
       if (how === "foreign") { const other = mk.find((y) => y !== q)!; account = other.p.src.key; no.push({ why: "other-feed", code: null }); }
       const f = PF.parseFeed(W.data(p.src.key)); price = f.price; conf = f.conf; w = nowWish(x); ownTime = !w || LIE === 15 || (f.publishSlot >= w.own + 15n && (!w.forced || W.slot - f.publishSlot <= 60n)); if (w?.forced && !ownTime) note(f.publishSlot >= w.own + 15n ? "price-too-old-for-the-own-wish" : "price-before-the-own-wish");
       if (w?.forced && w.qty > 0n && how !== "part" && LIE !== 24 && f.publishSlot >= w.own + 15n && f.publishSlot < w.slot + 15n) { pools = w.slot; w = { ...w, forced: false, near: true, slot: w.own }; }
-      if (w?.forced && W.slot - f.publishSlot > 60n && W.slot - f.publishSlot <= 100n && f.publishSlot >= w.slot + 15n) note("pools-close-at-an-old-price"); if (w && !(f.publishSlot >= w.slot + 15n && W.slot - f.publishSlot <= (w.forced && LIE !== 26 ? 100n : 60n))) no.push({ why: "post-time", code: ord.OERR.notYet });
+      if (w?.forced && W.slot - f.publishSlot > 60n && W.slot - f.publishSlot <= 105n && f.publishSlot >= w.slot + 15n) note("pools-close-at-an-old-price"); if (w && !(f.publishSlot >= w.slot + 15n && W.slot - f.publishSlot <= (w.forced && LIE !== 26 ? 105n : 60n))) no.push({ why: "post-time", code: ord.OERR.notYet });
       if (w && W.slot - w.slot > 150n) no.push({ why: "wish-too-old", code: ord.OERR.notYet });
     } else {
       price = near(q.truth, rnd(3) ? 5 : 60);
@@ -560,13 +560,13 @@ function world(run: number) {
       if (LIE !== 5 && !heavy) { if (abs(loss - edge) * 1000n <= edge * 5n) unsure = true; else if (loss <= edge) no.push({ why: "calm", code: ord.OERR.calm }); }
     }
     if (!(x.pos !== 0n && pool !== 0n && x.pos > 0n !== pool > 0n)) no.push({ why: "not-against", code: ord.OERR.calm }); else if (recFor(x) === 0n) no.push({ why: "no-record", code: ord.OERR.calm });
-    const since = x.wish?.forced ? W.slot - x.wish.slot : 0n; if (x.wish?.forced && since <= 125n) no.push({ why: "asked", code: ord.OERR.busy });
+    const since = x.wish?.forced ? W.slot - x.wish.slot : 0n; if (x.wish?.forced && since <= (LIE === 28 ? 125n : 120n)) no.push({ why: "asked", code: ord.OERR.busy });
     const was = nowWish(x), before = snap(), s = W.closeWinner(x.s), detail = `[pos ${x.pos} pool ${pool} rec ${recFor(x)} loss ${loss} E ${E} mark ${mark(x.m)} wish ${x.wish ? `${x.wish.forced ? "forced " : ""}${W.slot - x.wish.slot}` : "none"}]`;
     if (poor) { if (s.ok || s.code !== 107) fail(`CloseWinner with a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); count("closeWinner", false); }
     else if (unsure && !no.length && !s.ok && s.code === ord.OERR.calm) { undecided++; count("closeWinner", false); }
     else if (judge("closeWinner", s, no, false, detail)) {
-      if (since > 125n && since <= 175n) { // it goes on: no new wait, and a wish beside it stays with its slot unless its time is over
-        const w = x.wish!, at = LIE === 25 ? W.slot : W.slot - 115n, lives = w.qty > 0n && W.slot - w.own <= 150n; note(lives ? "closed-again-with-a-wish" : w.qty > 0n ? "closed-again-and-the-wish-is-over" : since > 150n ? "closed-again-after-its-end" : "closed-again"); x.wish = lives ? { ...w, slot: at } : noOwn({ ...w, slot: at }); keep(x.m, loss); sameBook(x.m, detail); winnersClosed++; after(before, s.ok, [x]); return;
+      if (since > 120n && since <= 175n) { // it goes on: no new wait, and a wish beside it stays with its slot unless its time is over
+        const w = x.wish!, at = LIE === 25 ? W.slot : W.slot - 120n, lives = w.qty > 0n && W.slot - w.own <= 150n; note(lives ? "closed-again-with-a-wish" : w.qty > 0n ? "closed-again-and-the-wish-is-over" : since > 150n ? "closed-again-after-its-end" : "closed-again"); x.wish = lives ? { ...w, slot: at } : noOwn({ ...w, slot: at }); keep(x.m, loss); sameBook(x.m, detail); winnersClosed++; after(before, s.ok, [x]); return;
       }
       const lives = !!was && !was.forced && W.slot - was.slot <= 150n, own = lives ? was!.qty : 0n, qty = W.seatOf(x.s).askQty as bigint; if (qty !== own) fail(`a forced close keeps ${qty} of the owner's wish, the model ${own} ${detail}`);
       if (lives) { const age = W.slot - was!.slot, back = age > 60n ? age + (age % 2n) : age; if (age > 60n) note("old-wish-kept"); x.wish = { ...was!, slot: LIE === 21 ? was!.slot : W.slot, own: LIE === 23 ? W.slot : W.slot - back, near: false, forced: true }; note("winner-wish-kept"); } else x.wish = { qty: 0n, worst: 0n, slot: W.slot, own: W.slot, time: W.ts, near: false, forced: true }; keep(x.m, loss); sameBook(x.m, detail); winnersClosed++;
@@ -1009,7 +1009,7 @@ function world(run: number) {
           rest();
         } else if (kind === "again") { // op 21 again round the first and the last slot in which the close goes on, a wish beside it, and a price round 60 and 100 slots old
           if (rnd(3) === 0) { ask(x, { ...wish(), worst: rnd(2) ? 0n : off(pick([-300, 100, 500])) }); W.wait(1 + rnd(100)); } marked(); if (!x.wish?.forced) fail("a seat that the pool may close is not marked");
-          for (let i = 0; i < 2 && x.wish?.forced; i++) { const w = x.wish!, to = (n: bigint) => { if (W.slot < w.slot + n) W.wait(Number(w.slot + n - W.slot)); }, turn = BigInt(pick([125, 126, 126, 130, 140, 149, 150, 150, 151, 160, 174, 175, 175, 176])), old = BigInt(pick([3, 30, 59, 60, 61, 80, 99, 100, 101]));
+          for (let i = 0; i < 2 && x.wish?.forced; i++) { const w = x.wish!, to = (n: bigint) => { if (W.slot < w.slot + n) W.wait(Number(w.slot + n - W.slot)); }, turn = BigInt(pick([120, 121, 121, 123, 126, 140, 149, 150, 150, 151, 160, 174, 175, 175, 176])), old = BigInt(pick([3, 30, 59, 60, 61, 80, 100, 104, 105, 106]));
             if (w.qty === 0n && rnd(2)) { to(BigInt(rnd(Number(turn)))); ask(x, wish()); } const at = turn + BigInt(rnd(4)) - old; if (at > 0n) to(at); post(rnd(4) === 0); if (rnd(4) === 0) settle(x, "asis"); to(turn); marked(); const f = PF.parseFeed(W.data(p.src.key)); if (W.slot < f.publishSlot + old) W.wait(Number(f.publishSlot + old - W.slot)); if (rnd(5) === 0) drop(x, x.s.kp); if (rnd(4)) settle(x, rnd(5) ? "asis" : "part"); }
           rest();
         } else if (kind === "alone") { ask(x, wish()); if (rnd(4)) setMoney(p.lp, about(ours + (Q - ours) / BigInt(1 + rnd(3)), Q)); if (rnd(4) === 0) setMoney(x.s.pfl, worth(Q, 80 + rnd(150)), x); W.wait(rnd(6) ? 15 : 14); if (rnd(3) === 0) setKey(x, rnd(4), rnd(2) === 0); if (x.wish && W.slot < x.wish.slot + 15n) W.wait(1); post(); settle(x, "asis"); rest(); }

@@ -12,7 +12,7 @@
   6. `under_pays_at_most`, `perOne_ok`, `perOne_total`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or begun anew only after the last slot in which it can be filled; `forceAgain_ok`: asked for again near its
-     end it goes on without a second wait, and no price of the last 100 slots is refused; `mayFill_ok`: meanwhile
+     end it goes on without a second wait, and no price of the last 105 slots is refused; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
      closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
@@ -929,11 +929,11 @@ theorem noWish_slot {sd : Ptr} {s t : SvmState} {u : Unit} (h : noWish sd s = .o
       MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
 
 /-- **A close by the pool that is asked for again waits for nothing twice, and lets no price in that it refused before.** `forceAgain` is 1 only on a seat that
-    the pool closes, from 126 to 175 slots after its slot. From then on every price of the last `FORCE_AGE` slots is late enough, so none that moves the mark
+    the pool closes, from 121 to 175 slots after its slot. From then on every price of the last `FORCE_AGE` slots is late enough, so none that moves the mark
     is refused; and each that is late enough now was late enough for the slot from before. -/
 theorem forceAgain_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceAgain sd now s = .ok 1 t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
     (hw : (s.readU64 (sd + SeatOff.askSlot)).toNat + 175 < 2 ^ 64) :
-    s.readU8 (sd + SeatOff.state) = FORCED ∧ (s.readU64 (sd + SeatOff.askSlot)).toNat + 125 < now.toNat ∧
+    s.readU8 (sd + SeatOff.state) = FORCED ∧ (s.readU64 (sd + SeatOff.askSlot)).toNat + 120 < now.toNat ∧
     now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot)).toNat + 175 ∧ t.readU64 (sd + SeatOff.askSlot) = now - FORCE_BACK ∧
     (∀ made : UInt64, now.toNat ≤ made.toNat + FORCE_AGE.toNat → (t.readU64 (sd + SeatOff.askSlot)).toNat + PUSH_DELAY.toNat ≤ made.toNat) ∧
     (∀ made : UInt64, (t.readU64 (sd + SeatOff.askSlot)).toNat + PUSH_DELAY.toNat ≤ made.toNat →
@@ -943,10 +943,10 @@ theorem forceAgain_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceAgain
   have a128 := at_ sd SeatOff.askSlot (by decide) hsd
   simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askLate.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
     show SeatOff.askSlot.toNat = 128 from rfl] at a6 a7 a112 a120 a128
-  have k1 : FORCE_HELD.toNat = 125 := rfl
+  have k1 : FORCE_HELD.toNat = 120 := rfl
   have k2 : FORCE_LATE.toNat = 175 := rfl
-  have k3 : FORCE_BACK.toNat = 115 := rfl
-  have k4 : FORCE_AGE.toNat = 100 := rfl
+  have k3 : FORCE_BACK.toNat = 120 := rfl
+  have k4 : FORCE_AGE.toNat = 105 := rfl
   have k5 : PUSH_DELAY.toNat = 15 := rfl
   unfold forceAgain at h
   replace h := SvmPeel.bind_loadU8_ok h
@@ -963,7 +963,7 @@ theorem forceAgain_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : forceAgain
   rename_i c2
   rw [UInt64.le_iff_toNat_le, UInt64.toNat_add, k1] at c1
   rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_add, k2] at c2
-  have hb : (now - FORCE_BACK).toNat = now.toNat - 115 := by rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), k3]
+  have hb : (now - FORCE_BACK).toNat = now.toNat - 120 := by rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), k3]
   have h0 := (bind_ok_iff ..).mp h
   clear h
   obtain ⟨own, s1, h1, h⟩ := h0

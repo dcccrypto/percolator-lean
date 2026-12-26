@@ -120,13 +120,16 @@ def PUSH_LIFE  : UInt64 := 150
     105 values that byte 7 has above `PUSH_LIFE`). -/
 def EARLY_EXACT : UInt64 := 60
 /-- **A price that moves the mark closes the seats that stand against a pool that lost too much.** The mark follows each agreement of the pushers, with posts up to
-    75 slots old (`maxAgeSlots` of the set). So a close by the pool takes one that is `FORCE_AGE` slots old, 25 more for whoever sends op 16, and it waits
+    75 slots old (`maxAgeSlots` of the set). So a close by the pool takes one that is `FORCE_AGE` slots old, 30 more for whoever sends op 16, and it waits
     `PUSH_DELAY` slots only once: op 21 again, from `FORCE_HELD` slots after its slot until 25 after its end, makes it last on with the slot
     `FORCE_BACK` slots before now (`forceAgain`), which refuses no price of the last `FORCE_AGE` slots. Else whoever has the token's price in the hand
-    lets the pushers agree once in the first 15 slots after each op 21 and never otherwise: the mark goes on, and no seat can be closed. -/
-def FORCE_AGE  : UInt64 := 100
-def FORCE_BACK : UInt64 := 115
-def FORCE_HELD : UInt64 := 125
+    lets the pushers agree once in the first 15 slots after each op 21 and never otherwise: the mark goes on, and no seat can be closed.
+    `FORCE_HELD` is `FORCE_BACK`, so the slot of a close never goes back. **Whoever looks every 30 slots never comes too late, whatever others send in between:**
+    for op 16 there are `FORCE_AGE` - 75 slots after an agreement, for op 21 `PUSH_LIFE` - `FORCE_HELD` until the owner can end the close. Both are 30; more
+    for one is less for the other (`FORCE_BACK` = `FORCE_AGE` + `PUSH_DELAY`). -/
+def FORCE_AGE  : UInt64 := 105
+def FORCE_BACK : UInt64 := 120
+def FORCE_HELD : UInt64 := 120
 def FORCE_LATE : UInt64 := 175
 /-- An opening needs the mark this close to both prices (bps). It protects the trader from paying for a mark that lags; the pool does not need it, the trader
     pays the worse of the two anyway. 30 as for fills at the mark would close quiet tokens: after a trade their sources differ by the DEX's own fee. -/
