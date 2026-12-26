@@ -53,6 +53,7 @@
               checks the mark against the market's public source (Pyth or PushFeed) and leaves a ticket for this slot in the cfg; the next
               Trade or Crank uses the ticket up.
   10 .. 14    removed (12 to 14 were InitReceiver, Split and Drain)
+  26 MakeDex  `[dex(W), payer(S,W), percProg, mint, vault(W), token program, System program]` (anybody): one step towards the closed dex
 -/
 import LeanSVM
 import Percolator.Layout
@@ -87,7 +88,7 @@ def EVT_LPWD_CLOSED : UInt64 := 169 -- LpWithdraw after the market was closed [a
 def PAD_MAX    : UInt64 := 5000
 /-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
     that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
-    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path` (made for the old Core: a model only). -/
 def PAD_MIN    : UInt64 := 2000
 /-- An admissible stress σ (InitRisk, SetDials). -/
 def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
@@ -115,6 +116,7 @@ namespace RErr
   def feedProof      : UInt64 := 1033 -- FeedCheck: not this market's relay account and feed
   def feedGate       : UInt64 := 1034 -- the price is catching up: relay halted, source old or unsure, or further from the mark than the pool's spread (at most
                                       --  0.3 %); or a fill that needs a ticket has none, or (user market) leaves more open interest than the feed's cap
+  def ordersOnly     : UInt64 := 1040 -- Trade in a pool that takes priced orders only (Companions/PoolOrders.lean)
   def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
 
@@ -163,6 +165,10 @@ namespace CfgOff
   def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
   def lastTarget    : UInt64 := 456  -- the last target of the ceiling, for display; between FeedCheck and the next Trade or Crank: the ticket
   def padBps        : UInt64 := 464  -- the stress band of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+  -- The loss book of a user market's pool (`bookLoss`). It stands in the words of the LevGuard report: such a pool has no report key.
+  def bookLossAt    : UInt64 := 392  -- what the pool lost lately, collateral atoms
+  def bookMark      : UInt64 := 400  -- the mark at the last look
+  def bookSlot      : UInt64 := 408  -- the slot of the last look
 end CfgOff
 
 /-! ### `TakerRec` (80 B) = PDA["plrt", rcfg, takerPfl, bump] owned by this program -/
@@ -178,6 +184,12 @@ namespace RecOff
 end RecOff
 def MAGIC_REC : UInt32 := 0x54524C50 -- "PLRT"
 def CFG_VERSION : UInt8 := 7
+/-- What InitRisk makes: a pool that trades only by priced orders (Companions/PoolOrders.lean). `Trade` serves pools that an older program made. -/
+def CFG_ORDERS  : UInt8 := 8
+/-- The two versions that this program reads. (One subtraction: the certifier's replay rejects an inlined `||`.) -/
+def versionOk (v : UInt8) : Bool := v - CFG_VERSION <= 1
+theorem versionOk_iff (v : UInt8) : versionOk v = true ↔ v = CFG_VERSION ∨ v = CFG_ORDERS := by
+  revert v; decide
 def REC_VERSION : UInt8 := 2
 def TAG_REC   : UInt32 := 0x74726c70 -- "plrt"
 def TAG_CFG   : UInt32 := 0x6b726c70 -- "plrk"
@@ -681,7 +693,7 @@ def checkCfg (rcfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen rcfg) == CfgOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) CfgOff.magic) == MAGIC_RCFG) PErr.invalidMagic
   -- v3 aggregates are raw-basis units: an older cfg must not be read as one (council lean-risk-r3 note)
-  SolanaM.require ((← loadU8 (AccountView.dataPtr rcfg) CfgOff.version) == CFG_VERSION) Err.invalidAccountData
+  SolanaM.require (versionOk (← loadU8 (AccountView.dataPtr rcfg) CfgOff.version)) Err.invalidAccountData
 
 /-- Core accounts bound in the cfg: owner == percProg, size, magic, key == cfg field, marketId == cfg field, (v8d) dex == cfg field. -/
 @[noinline] def checkBoundMkt (mkt : AccountView) (cData : Ptr) : SolanaM Unit := do
@@ -1002,18 +1014,96 @@ def settledDebt (eq loss posPnl : UInt64) : UInt64 :=
   let pp ← loadU64 lp LegOff.posPnl
   return settledEq eq loss pp
 
+/-- Core's largest move of a user's market a step, bps: only markets of users have it. -/
+def USER_MOVE_BPS : UInt64 := 90
+
+/-! ### The loss book of a user market's pool (docs/pool-orders.md, "Whoever can move the price")
+    The price of a thin token can be moved by whoever pays for it, and no rule about prices sees the difference to a real move. So the
+    pool of a user's market counts what it loses. The loss of a pool between two looks is its position times the move of the mark: only a
+    fill changes the position, and every fill looks first. Deposits and withdrawals do not enter, so nobody can hide a loss with money.
+    A gain pays back a loss and never counts ahead. The book forgets a tenth of the pool a day, for all the time since the last look: a refused
+    opening leaves no look, so with a limit of one day a pool that lost a fifth would never open again.
+    A side of the market may be worth `(a tenth of the pool - the loss) * 2`: a fifth of the pool with an empty book, nothing after a
+    loss of a tenth. So moves of up to 50 % take no more than a tenth of the pool and what the book forgets meanwhile
+    (`PoolOrdersVerify.pushes_take_a_tenth`). What a larger move can still take is cut by `lostTooMuch`: then anybody may
+    have the winners closed. -/
+def BOOK_DAY   : UInt64 := 216000 -- slots
+def BOOK_YEAR  : UInt64 := 78840000 -- 365 days: longer than any loss lasts, and nothing overflows
+def LOSS_PARTS : UInt64 := 10     -- a tenth of the pool a day
+def LOSS_STOP  : UInt64 := 5      -- from a fifth of what is left on, the winners are closed
+def LOSS_LEVER : UInt64 := 2      -- 1 / the largest move (50 %) that the tenth is meant for
+
+/-- What the book forgets in `dt` slots. -/
+def fadeOf (eq dt : UInt64) : SolanaM UInt64 := mulDiv64 (eq / LOSS_PARTS) (if dt < BOOK_YEAR then dt else BOOK_YEAR) BOOK_DAY
+
+/-- The loss after a move by which the pool lost (`lost`) or gained `v`. -/
+def bookNext (loss fade v : UInt64) (lost : Bool) : UInt64 :=
+  let l := if loss < fade then 0 else loss - fade
+  if lost then satAdd l v else if l < v then 0 else l - v
+
+/-- What the money at risk is, for the size of a side: all of the pool, or for a pool with a book twice what is left of its tenth. -/
+def bookRoom (eq loss : UInt64) : UInt64 :=
+  let most := eq / LOSS_PARTS
+  if most < loss then 0 else (most - loss) * LOSS_LEVER
+
+/-- 1 for a pool with a loss book: a pool of priced orders on a market of a user. -/
+@[noinline] def hasBook (cData mData : Ptr) : SolanaM UInt64 := do
+  if (← loadU8 cData CfgOff.version) != CFG_ORDERS then return 0
+  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0
+  return 1
+
+/-- What `m` contracts are worth over a move from `was` to `mark`; rounded against the pool's room. -/
+@[noinline] def moveWorth (m was mark : UInt64) (lost : Bool) : SolanaM UInt64 := do
+  let d := if was < mark then mark - was else was - mark
+  if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE
+
+/-- Look before a fill: the pool holds `m` contracts since the last look. -/
+@[noinline] def bookLoss (cData mData : Ptr) (eq m : UInt64) (long : Bool) (now : UInt64) : SolanaM Unit := do
+  if (← hasBook cData mData) == 0 then return ()
+  let mark ← loadU64 mData MktOff.markPrice
+  let was ← loadU64 cData CfgOff.bookMark
+  let last ← loadU64 cData CfgOff.bookSlot
+  storeU64 cData CfgOff.bookMark mark
+  storeU64 cData CfgOff.bookSlot now
+  let lost := long == (mark < was)
+  let v ← moveWorth m was mark lost
+  let fade ← fadeOf eq (now - last)
+  storeU64 cData CfgOff.bookLossAt (bookNext (← loadU64 cData CfgOff.bookLossAt) fade v lost)
+
+/-- How many contracts a side of the market may hold: `λ` times the pool, or for a pool with a book no more than once its room, whatever `λ` the
+    creator sets. -/
+@[noinline] def sideMost (cData mData : Ptr) (eq mark : UInt64) : SolanaM UInt64 := do
+  let lam ← loadU64 cData CfgOff.lambdaBps
+  if (← hasBook cData mData) == 0 then nCap eq lam mark
+  else nCap (bookRoom eq (← loadU64 cData CfgOff.bookLossAt)) (if lam < BPS_DEN then lam else BPS_DEN) mark
+
 /-! ### CPIs -/
+
+/-- "pldx": the closed dex of a Core program and a mint, at an address of this program. In a closed dex Core opens a portfolio only if the
+    dex's own key signs, so every portfolio there is a pool or a seat of this program. -/
+def TAG_DEX : UInt32 := 0x78646c70
+
+/-- Is the dex closed? Its byte 7 says so, for good. -/
+@[inline] def dexClosed (dex : AccountView) : SolanaM Bool := do return (← loadU8 (AccountView.dataPtr dex) 7) != 0
+
+/-- The signer entry of the closed dex, with its bump looked for. In line, as `seatSigner`. -/
+@[inline] def dexSigner (sbuf : Ptr) (percProg dex : AccountView) (bump : UInt64) : SolanaM Ptr := do
+  writePdaSigner4 sbuf TAG_DEX (AccountView.keyPtr percProg) (AccountView.dataPtr dex + DexOff.quoteMint) bump.toUInt8
+
+@[noinline] def dexBump (percProg dex : AccountView) (progId : Ptr) : SolanaM UInt64 := do
+  canonBump TAG_DEX (AccountView.keyPtr percProg) (AccountView.dataPtr dex + DexOff.quoteMint) progId (AccountView.keyPtr dex) RErr.badPda
 
 /-- Core Op 5 `InitPortfolio` `[dex, pfl(W,S), owner = rcPda (S)]`. The new account signed the outer transaction, `rcPda` signs here. -/
 @[noinline] def cpiInitPortfolio (percProg dex pfl rcPda : AccountView)
-    (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  let buf ← stackAlloc 336
+    (cfgKeyPtr progId : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 480
   let metas := buf + 40
   let infos := buf + 88
   let data  := buf + 256
   let sbuf  := buf + 264
   storeU8 data 0 IxOp.initPortfolio
-  writeMeta metas        dex   0 0
+  let shut ← dexClosed dex
+  writeMeta metas        dex   0 (if shut then 1 else 0)
   writeMeta (metas + 16) pfl   1 1
   writeMeta (metas + 32) rcPda 0 1
   writeAccountInfo infos         dex
@@ -1021,8 +1111,18 @@ def settledDebt (eq loss posPnl : UInt64) : UInt64 :=
   writeAccountInfo (infos + 112) rcPda
   writeInstruction buf (AccountView.keyPtr percProg) metas 3 data 1
   let signersArr ← writeRcSeeds sbuf cfgKeyPtr bump
-  let rc ← sysInvokeSignedC buf infos 3 signersArr 1
-  SolanaM.require (rc == 0) rc
+  if shut then
+    let _ ← dexSigner (buf + 344) percProg dex (← dexBump percProg dex progId)
+    let two := buf + 440
+    storeU64 two 0  (buf + 272)
+    storeU64 two 8  3
+    storeU64 two 16 (buf + 352)
+    storeU64 two 24 4
+    let rc ← sysInvokeSignedC buf infos 3 two 2
+    SolanaM.require (rc == 0) rc
+  else
+    let rc ← sysInvokeSignedC buf infos 3 signersArr 1
+    SolanaM.require (rc == 0) rc
 
 /-- The taker's other markets, all writable. Their metas go to the places of a Core trade's markets; place `pos` is left out, it is for
     the market that is traded. Their account infos go to fixed places, in the order given: the runtime finds an info by its key, and the
@@ -1174,8 +1274,6 @@ def dialsOk (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UIn
   t0 >= 1 && t0 < t1 && t1 < t2 &&
   launch <= l1 && l1 <= l2 && l2 <= l3 && l3 <= lTier)
 
-/-- `maxMoveBps` of a market of a user (what it stands for: "The open gate" below). -/
-def USER_MOVE_BPS : UInt64 := 90
 /-- The smallest spread of a pool in such a market. Its price comes later and jumps more than that of a coin on a big exchange. -/
 def USER_MIN_SPREAD_BPS : UInt64 := 100
 @[noinline] def userSpread (mv spread : UInt64) : SolanaM Unit := do
@@ -1291,6 +1389,11 @@ theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e
 
 /-! ### Handlers -/
 
+/-- The report key; the pool of a user's market gets none, whatever was asked for: its loss book stands in the report's words. -/
+@[noinline] def initReportKey (mData cData key : Ptr) : SolanaM Unit := do
+  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then return ()
+  pubkeyCopy (cData + CfgOff.riskKey) key
+
 /-- Op 0 `InitRisk`. Data (232 bytes):
     `[0, bump, venueMode, attMaxTier, 0 u32, lambda@8, kink@16, utilMax@24, spread@32, lLaunch@40, thr0@48, thr1@56, thr2@64, lev1@72,
       lev2@80, lev3@88, epochSlots@96, minAgeSlots@104, reportTtl@112, nFloorAtoms@120, riskAuth@128(32), lpAuth@160(32),
@@ -1365,7 +1468,9 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← OldKernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
   -- LP portfolio: Core Op 5 with owner = rcPda
   requireFunded lpPfl
-  cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) bump
+  -- a pool of a user's market only in a closed dex: no ordinary wallet may stand on the other side
+  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then SolanaM.require (← dexClosed dex) RErr.bindMismatch
+  cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) progId bump
   let fData := AccountView.dataPtr lpPfl
   SolanaM.require ((← loadU32 fData 0) == MAGIC_PORTFOLIO) RErr.birthMismatch
   requireKeyEq (fData + PflOff.owner) (AccountView.keyPtr rcPda) RErr.birthMismatch
@@ -1376,14 +1481,14 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU8  cData CfgOff.bump bump
   storeU8  cData CfgOff.venueMode vm
   storeU8  cData CfgOff.attMaxTier am
-  storeU8  cData CfgOff.version CFG_VERSION
+  storeU8  cData CfgOff.version CFG_ORDERS
   pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.dex)      (AccountView.keyPtr dex)
   pubkeyCopy (cData + CfgOff.market)   (AccountView.keyPtr mkt)
   pubkeyCopy (cData + CfgOff.lpPfl)    (AccountView.keyPtr lpPfl)
   pubkeyCopy (cData + CfgOff.riskAuth) (ix.ptr + 128)
   pubkeyCopy (cData + CfgOff.lpAuth)   (ix.ptr + 160)
-  pubkeyCopy (cData + CfgOff.riskKey)  (ix.ptr + 192)
+  initReportKey mData cData (ix.ptr + 192)
   storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
   storeU64 cData CfgOff.lambdaBps lam
   storeU64 cData CfgOff.kinkBps kink
@@ -1486,7 +1591,7 @@ theorem lpWdUnlocked_iff (l s : UInt64) (st : UInt8) :
 /-- v8b stress requirement of the LP lock (owner decision PROD-016): with `up = ⌈mark·σ/1e4⌉` and `pS = mark + up`,
     `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
     gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is stated only in
-    docs/risk-spec-2.11.md ("The risk window"); `CapitalV8.window_path` is the theorem. Nothing here restates it. -/
+    docs/risk-spec-2.11.md ("The risk window"); `CapitalV8.window_path` is the theorem (old Core, model only). Nothing here restates it. -/
 @[noinline] def stressReq (mData : Ptr) (w l sigma : UInt64) : SolanaM UInt64 := do
   let mark ← loadU64 mData MktOff.markPrice
   let up ← mulDiv64Ceil mark sigma BPS_DEN
@@ -1500,7 +1605,7 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
 /-- The LP lock: `stressReq` on W = max(wL, wS) and L* = max(wL + rcL, wS + rcS), at the cfg's `padBps`, is within the LP's settled
     equity (`freshEquity`). `wL = s + rcL` and `wS = rcS - s` (at least 0), with `s` the LP's signed position and the records at the
     live ratio. Which calls run it and what it buys: docs/risk-spec-2.11.md ("The anchor", "The risk window"). Why L*:
-    `CapitalV8.Path.path_drain`, `tv_le_lstar`. -/
+    `CapitalV8.Path.path_drain`, `tv_le_lstar` (old Core, model only). -/
 @[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw : UInt64) :
     SolanaM Bool := do
   let pad ← loadU64 cData CfgOff.padBps
@@ -1635,7 +1740,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let n0 ← loadU64 sim Sim.n0
   let mark ← loadU64 sim Sim.mark
   -- LevGuard: no opens before t0 + minAge
-  SolanaM.require (now >= (← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots)) RErr.tooYoung
+  SolanaM.require (satAdd (← loadU64 cData CfgOff.t0Slot) (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung
   let n ← nEff cData n0 mark now
   let users ← usersSide mData taL laL laM
   SolanaM.require (n > 0 && users <= n) RErr.capacityFull
@@ -1713,7 +1818,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let mid ← loadU64 sim Sim.mid
   let mark ← loadU64 mData MktOff.markPrice
   let c ← freshEquity mData lpData mid
-  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
+  let n0 ← sideMost cData mData c mark
   storeU64 sim Sim.c c
   storeU64 sim Sim.n0 n0
   storeU64 sim Sim.mark mark
@@ -1847,8 +1952,9 @@ def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
   let exitQuote := rValid && (rM >= tbR || burn <= rM)
   return (if exitQuote then 1 else 0)
 
-/-- Before the fill, 5: the fee for a crowded side, bps of this order: only for its opening part, spread over the whole and rounded up. -/
-@[noinline] def quoteFee (cData mData lpData sim : Ptr) : SolanaM UInt64 := do
+/-- Before the fill, 5: the fee for a crowded side, bps of this order: only for its opening part, spread over the whole and rounded up.
+    `most`: a limit on the side from outside the pool, in contracts (a priced order: the depth of the token's own market). -/
+@[noinline] def quoteFee (cData mData lpData sim : Ptr) (most : UInt64) : SolanaM UInt64 := do
   let tbL := (← loadU8 sim Sim.tbL) == 1
   let tbM ← loadU64 sim Sim.tbM
   let lbL := (← loadU8 sim Sim.lbL) == 1
@@ -1862,8 +1968,9 @@ def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
   if opening == 0 then return 0
   let mark ← loadU64 mData MktOff.markPrice
   let c ← freshEquity mData lpData mid
-  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
-  let nPre ← nEff cData n0 mark now
+  let n0 ← sideMost cData mData c mark
+  let nPool ← nEff cData n0 mark now
+  let nPre := if most < nPool then most else nPool
   let usersPre ← usersSide mData buys lbL lbM
   let usersEst ← checkedAdd64 usersPre opening
   let uf ← utilFee usersEst nPre (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
@@ -1909,6 +2016,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable takerRec) Err.invalidAccountData
   let cData := AccountView.dataPtr rcfg
+  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
   requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch
   checkBoundMkt mkt cData
@@ -1959,7 +2067,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   storeU64 sim Sim.flags ((if takerBuys == 1 then 1 else 0) ||| (if ro then 2 else 0) ||| (if newBump == 256 then 4 else 0))
   tradeQty mData sim
   let exitQ ← quoteExit sim
-  let ufFill ← quoteFee cData mData lpData sim
+  let ufFill ← quoteFee cData mData lpData sim 0xFFFFFFFFFFFFFFFF
   let px ← quotePx cData mData sim exitQ ufFill
   let qty ← loadU64 sim Sim.qty
   let others ← if n > 10 then AccountView.nextCursor sysProg else pure 0
@@ -2012,6 +2120,7 @@ def handleFeedCheck (input : Ptr) : SolanaM Unit := do
   checkCfg rcfg progId
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
   let cData := AccountView.dataPtr rcfg
+  SolanaM.require ((← loadU8 cData CfgOff.version) == CFG_VERSION) RErr.ordersOnly -- a pool of priced orders takes no tickets
   checkBoundMkt mkt cData
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) RErr.feedProof
@@ -2304,6 +2413,57 @@ def handlePrepareCfg (input : Ptr) : SolanaM Unit := do
   requireNonDup rcfg; requireNonDup mkt; requireNonDup creator; requireNonDup sysProg
   stepToEmpty sysProg rcfg TAG_CFG (AccountView.keyPtr mkt) (AccountView.keyPtr creator) progId CfgOff.size RErr.badPda
 
+/-- Core Op 0 `InitDex` `[dex(W,S), payer(W,S), mint, vault(W), token program, System program]`, data `[0, 3]`: a closed dex, and its mint may
+    have a freeze authority, as USDC has. The dex signs here, the payer signed the outer transaction. -/
+@[noinline] def cpiInitDex (percProg dex payer mint vault tokProg sysProg : AccountView) (bump : UInt64) : SolanaM Unit := do
+  let buf ← stackAlloc 576
+  let metas := buf + 40
+  let infos := buf + 136
+  let data  := buf + 472
+  storeU8 data 0 IxOp.initDex
+  storeU8 data 1 3
+  writeMeta metas        dex     1 1
+  writeMeta (metas + 16) payer   1 1
+  writeMeta (metas + 32) mint    0 0
+  writeMeta (metas + 48) vault   1 0
+  writeMeta (metas + 64) tokProg 0 0
+  writeMeta (metas + 80) sysProg 0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  payer
+  writeAccountInfo (infos + 112) mint
+  writeAccountInfo (infos + 168) vault
+  writeAccountInfo (infos + 224) tokProg
+  writeAccountInfo (infos + 280) sysProg
+  writeInstruction buf (AccountView.keyPtr percProg) metas 6 data 2
+  let signersArr ← writePdaSigner4 (buf + 480) TAG_DEX (AccountView.keyPtr percProg) (AccountView.keyPtr mint) bump.toUInt8
+  let rc ← sysInvokeSignedC buf infos 6 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- Op 26 `MakeDex` `[dex(W), payer(S,W), percProg, mint, vault(W), token program, System program]` (anybody): one step towards the closed dex of
+    this Core program and mint, at `["pldx", percProg, mint]`: Allocate, then Assign to Core, then Core's InitDex. Before it somebody sends the
+    rent of 80 bytes. Nothing of the result is up to the caller, so it does not matter who calls first. -/
+def handleMakeDex (input : Ptr) : SolanaM Unit := do
+  let (n, dex, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 7) Err.invalidInstructionData
+  let payer    ← AccountView.nextCursor dex
+  let percProg ← AccountView.nextCursor payer
+  let mint     ← AccountView.nextCursor percProg
+  let vault    ← AccountView.nextCursor mint
+  let tokProg  ← AccountView.nextCursor vault
+  let sysProg  ← AccountView.nextCursor tokProg
+  requireNonDup dex; requireNonDup payer; requireNonDup percProg; requireNonDup mint; requireNonDup vault; requireNonDup tokProg
+  requireNonDup sysProg
+  SolanaM.require (← AccountView.isWritable dex) Err.invalidAccountData
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) RErr.progMismatch
+  SolanaM.require (← AccountView.isExecutable percProg) RErr.progMismatch
+  let core := AccountView.keyPtr percProg
+  let key := AccountView.keyPtr mint
+  let bump ← canonBump TAG_DEX core key progId (AccountView.keyPtr dex) RErr.badPda
+  checkSystemProg sysProg
+  if (← pubkeyEq (AccountView.ownerPtr dex) core) then cpiInitDex percProg dex payer mint vault tokProg sysProg bump
+  else if (← AccountView.dataLen dex) == 0 then pdaSystemCpi sysProg dex dex TAG_DEX core key core bump DexOff.size 0 8
+  else pdaSystemCpi sysProg dex dex TAG_DEX core key core bump DexOff.size 0 1
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
@@ -2318,6 +2478,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 7 then handleInitRec input
   else if op == 8 then handlePrepareCfg input
   else if op == 9 then handleFeedCheck input
+  else if op == 26 then handleMakeDex input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

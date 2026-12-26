@@ -16,7 +16,7 @@ const cfgBytes = (o: { percolator?: PublicKey; dex?: PublicKey; market?: PublicK
   (o.percolator ?? CORE).toBuffer().copy(b, 8); (o.dex ?? DEX).toBuffer().copy(b, 40); (o.market ?? MKT).toBuffer().copy(b, 72); return b;
 };
 const cand = (owner: PublicKey, data: Buffer) => ({ key: k(), owner, data });
-const pins = { rcProgram: RP, percolator: CORE, dex: DEX, market: MKT };
+const pins = { rcProgram: RP, percolator: CORE, dex: DEX, market: MKT, marketId: 0n };
 const throws = (f: () => unknown, re: RegExp) => { try { f(); return false; } catch (e: any) { return re.test(String(e?.message)); } };
 
 check("U1.error-code", RERR.notAuthority === 1039, `RERR.notAuthority = ${RERR.notAuthority}`);
@@ -29,7 +29,8 @@ check("U7.not-a-cfg", throws(() => pickCanonicalCfg([cand(RP, Buffer.alloc(RC_CF
 check("U8.ambiguous", throws(() => pickCanonicalCfg([cand(RP, cfgBytes()), cand(RP, cfgBytes())], pins), /ambiguous: 2 RiskCfgs/), "two cfgs of the pinned RC for one market: refuse to pick");
 { const good = cand(RP, cfgBytes()); const p = pickCanonicalCfg([cand(k(), cfgBytes()), good, cand(RP, cfgBytes({ market: k() }))], pins);
   check("U9.foreign-ignored", p.key.equals(good.key), "foreign-owner and other-market candidates do not make a market ambiguous"); }
-check("U10.assertCfgBound-kept", throws(() => assertCfgBound(rc.parseRiskCfg(cfgBytes()), { percolator: k() }), /bound to Core/), "assertCfgBound unchanged");
+check("U10.assertCfgBound-kept", throws(() => assertCfgBound(rc.parseRiskCfg(cfgBytes()), { ...pins, percolator: k() }), /bound to Core/), "a cfg of another Core refused");
+check("U11.remade-market", throws(() => pickCanonicalCfg([cand(RP, cfgBytes())], { ...pins, marketId: 7n }), /no RiskCfg/) && throws(() => assertCfgBound(rc.parseRiskCfg(cfgBytes()), { ...pins, marketId: 7n }), /closed and made again/), "the cfg of a closed market at the same address is not the cfg of the new one");
 const dials: Dials = { lambdaBps: 1n, kinkBps: 1n, utilMaxBps: 1n, spreadBps: 1n, lLaunch: 1n, thr: [1n, 2n, 3n], lev: [1n, 1n, 1n], epochSlots: 1n, minAgeSlots: 0n,
   reportTtl: 1n, nFloorAtoms: 1n, venueMode: 0, attMaxTier: 0, riskAuth: k(), lpAuth: k(), riskKey: k() };
 const base = { cfg: k(), payer: k(), percolator: CORE, dex: DEX, market: MKT, lpPortfolio: k(), rcPda: k(), bump: 255, dials };

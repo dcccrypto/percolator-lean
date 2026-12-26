@@ -7,7 +7,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { UserWorld, USER_TERMS, type User } from "@litesvm/userworld.js";
 // @ts-ignore
-import { check, finish, U, withKey, le, type Owner } from "@litesvm/world.js";
+import { DEX_MODE, check, finish, U, withKey, le, type Owner } from "@litesvm/world.js";
 import * as PF from "../../client/pushfeed.js";
 import * as FR from "../../client/feedrelay.js";
 import * as rc from "../../client/risk.js";
@@ -147,7 +147,7 @@ section("halt", () => {
 });
 section("spread", () => {
   // the smallest spread of a pool in such a market; a pool on a Pyth feed keeps the old rule (opengate.ts and risk-main.ts make theirs with 20)
-  for (const x of [20n, 99n]) { let m = ""; try { start(50_000n * U, CAP, {}, { spreadBps: x }); } catch (e: any) { m = String(e.message); } check(`SP1.no-pool-with-a-spread-of-${x}`, m.startsWith(`refused with ${E.badParams}`), m.slice(0, 80) || "the pool was made"); }
+  for (const x of [20n, 99n]) { let m = ""; DEX_MODE.closed = true; try { start(50_000n * U, CAP, {}, { spreadBps: x }); } catch (e: any) { m = String(e.message); } check(`SP1.no-pool-with-a-spread-of-${x}`, m.startsWith(`refused with ${E.badParams}`), m.slice(0, 80) || "the pool was made"); }
   const { W, u } = start(), C = u.l.creator, dials = (o = {}) => rc.setDials(W.rc, { cfg: u.rcfg, riskAuth: C.publicKey, market: W.mkt(u), ...W.dials(C.publicKey), ...o }), at = 264;
   if (W.data(u.rcfg).readBigUInt64LE(at) !== 100n) throw new Error("offset");
   ok("SP2.a-pool-with-100-sets-its-dials", W.send(dials({ kinkBps: 4000n }), [C]));
@@ -177,7 +177,8 @@ section("jumps", () => {
 // the client's own exit and trade builders (async: they read accounts)
 async function clientBuilders() {
   const { W, u } = start(), a = W.owner(5000n * U), b = W.owner(5000n * U), feedProof = { relayCfg: u.l.oracleCfg.publicKey, feed: u.feed };
-  const conn: any = { getAccountInfo: async (k: PublicKey) => W.get(k), getSlot: async () => Number(W.slot) };
+  const clock = () => { const d = Buffer.alloc(40); d.writeBigUInt64LE(W.slot, 0); d.writeBigInt64LE(W.ts, 32); return { data: d, owner: PublicKey.default, lamports: 1n }; };
+  const conn: any = { getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map((k) => (k.toBase58().startsWith("SysvarC1ock") ? clock() : W.get(k))) };
   const keys = { program: W.rc, cfg: u.rcfg, percolator: W.core, dex: W.dex, market: W.mkt(u), lpPortfolio: u.lp, rcPda: u.rcPda, feedProof };
   const trade = (o: Owner, buys: boolean, qty: bigint, x: any = {}) => buildTrade(conn, { ...keys, takerPortfolio: o.pfl, takerOwner: o.kp.publicKey, buys, qty, limitPx: rc.NO_LIMIT, ...x });
   const exit = (o: Owner) => buildExit(conn, { ...keys, holderPortfolio: o.pfl, holderOwner: o.kp.publicKey });
