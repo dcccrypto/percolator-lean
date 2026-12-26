@@ -4,7 +4,7 @@ Applies to `Companions/RiskController.lean` on the rewritten Core. The pool is t
 of the council of 24 Dec 2026 on a local simulator, in test dollars. This page lists limits, not guarantees.
 
 **Since the priced orders (`docs/pool-orders.md`) a new pool (version 8) fills nothing at the mark: every order gets the first price made after it, and
-op 1 answers 1040. Points 1 and 2 below, and the summary that follows, are about pools of version 7 and older.** Point 1 of `docs/pool-orders.md`
+op 1 answers 1040. Points 1 and 2 below, and the summary that follows, are about pools of version 7 and older. For such a pool on a user's market the relay does not move the mark any more while there are positions (984, since 26 Dec 2026).** Point 1 of `docs/pool-orders.md`
 (somebody who moves the token's price himself) is what is left of them.
 
 **A new pool of a user's market stands in a closed dex: what we measured there is in `docs/closed-dex.md`. Pools made before stay in the open dex.**

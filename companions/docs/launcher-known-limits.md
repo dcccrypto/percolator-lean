@@ -49,9 +49,9 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
    19 times what was left behind ($120 in a review test: about $2,300). A deposit that stays prevents it (row `PW7.the-rest-has-an-owner`). For the devnet launch we put $1 of ours into each new pool; no program does it, so look whether a
    pool has it.
    (c) Markets made by a Launcher from before this rule keep their pool without waits.
-   **What a crash costs the insurance pool** (measured on markets of users' tokens, rows `LATE` and `CRASH` of `e2e/litesvm/poolloss.ts`). It pays for accounts that went broke before somebody closed them. Somebody can trade with himself in Core at the late mark and let the losing side go
-   broke, again and again while the mark follows the price. A fall of 95 %, 20,000 contracts, 5,000 in the insurance pool: closed one crank late it has 4,563 left, three late 4,119, ten late 2,750. A pool
-   of the market that goes broke against its creator's own second wallet cost it 1.80 when closed within 12 cranks, 782 after 40, and all 5,000 when nobody closed it until the end.
+   **What a crash costs the insurance pool** (measured on markets of users' tokens, rows `CRASH` of `e2e/litesvm/poolloss.ts`). It pays for accounts that went broke before somebody closed them. Somebody can trade with himself in Core at the late mark and let the losing side go
+   broke, again and again while the mark follows the price. A fall of 95 %, 20,000 contracts, 5,000 in the insurance pool: closed one crank late it has 4,596 left, three late 4,151, ten late 2,779. In a closed dex
+   (every market of a user that is made now) there are no such wallets; what happens there is in `docs/closed-dex.md`.
    So the money there depends on a keeper that closes broke accounts within seconds. We mean to run one; nothing on chain makes sure of it.
    BufferTranche needs a pool without waits, so it does not work with this Launcher; it is not part of the devnet launch, and neither is PositionCustody.
    An earlier BufferTranche with a known fault is on devnet: do not use it.

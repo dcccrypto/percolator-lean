@@ -328,7 +328,7 @@ o("po_limit_source", *drop("  requireKeyEq (AccountView.keyPtr source) (rl + Fee
 o("po_limit_exit", "  if exitQ == 1 then storeU64 out 0 cap\n  else openLimit rl root out source cap", "  openLimit rl root out source cap", ["SHUT.user.paused-close", "SHUT.pyth.retired-close", "SHUT.pyth.retired-stop-loss"], "1034", "a stopped source holds the holders in")
 
 # ---- CloseWinner (op 21) ----
-o("po_cw_book", "(← bookAt cData mData eq m long now)) == 0", "(← loadU64 cData CfgOff.bookLossAt)) == 0", ["PUMP.anybody-asks"], "1055", "the loss since the last fill is not seen: the winners stay")
+o("po_cw_book", "(← bookAt cData mData eq m long now)) == 0", "(← loadU64 cData CfgOff.bookLossAt)) == 0", ["PUMP.anybody-asks", "PUMP.all-that"], "1055", "the loss since the last fill is not seen: the winners stay")
 o("po_cw_calm_book", "  if (← hasBook cData mData) == 0 then return 0\n  pastStop", "  pastStop", ["PUSH.pyth-nobody-is-closed"], "1055", "report words of a public-feed pool are read as a loss: its winners are closed")
 o("po_cw_quarter", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 4", ["PUMP.anybody-asks"], "1055", "closes from a quarter only", prog=R)
 o("po_cw_sixth", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 6", ["PUMP.not-yet", "PUMP.exactly-a-fifth"], "1055", "closes from a sixth", prog=R)
@@ -407,7 +407,7 @@ o("pu_eight", "close7 c t; closeOne c (t + 168)", "close7 c t", ["UNDER.pyth.all
 # ---- two seats against each other (op 23), the end of a forced close's price, and the reports of 25 Dec ----
 o("p2_limit", "  lowerOf (← sideOver cData mData (AccountView.dataPtr lp)) (← lowerOf a b)", "  lowerOf a b", ["TWO.calm-at-the-double"], "1055", "anybody closes any two seats against each other at any time")
 o("p2_share", "perOne (eq / POOL_SHARE)", "perOne (eq / 3)", ["TWO.client-and-chain", "TWO.2"], "1055", "sides are cut from a third of the pool's money on")
-o("p2_short_part", "(← lowerOf a b)", "(← lowerOf a a)", ["TWO.on-a-forced-seat", "TWO.larger-side", "TWO.with-a-pool-position"], "-", "the short seat's size is not looked at")
+o("p2_short_part", "(← lowerOf a b)", "(← lowerOf a a)", ["TWO.on-a-forced-seat", "TWO.larger-side", "TWO.with-a-pool-position", "TWO.two-longs"], "-", "the short seat's size is not looked at")
 o("p2_long_part", "(← lowerOf a b)", "(← lowerOf b b)", ["TWO.small", "TWO.no-record"], "-", "the long seat's size is not looked at")
 o("p2_record", "  sideWorth mData long (← clampRec (AccountView.dataPtr rec_) tData mid)", "  sideWorth mData long (← legRawMag tData mid)", ["TWO.no-record"], "1055", "contracts that were not opened here are closed")
 o("p2_side", *drop("  if (← legLong tData mid) != long then return 0"), ["TWO.wrong-way-round", "TWO.two-longs"], "1055", "the first seat may be the short one: the trade runs the wrong way round")
@@ -566,15 +566,16 @@ x("mw_calm", B, "  pastStop mData lpData mid (← bookAt cData mData (← freshE
 x("mw_crumb_all", B, *drop("  if (← poolHeld mData lpData mid) < (← poolWorth mData lpData mid) / CRUMB then return 0"), ["crumb.moves"], "-", "a position of one contract stops a market")
 x("mw_crumb_300", B, "def CRUMB : UInt64 := 200", "def CRUMB : UInt64 := 300", ["crumb.moves"], "-", "smaller positions stop it")
 x("mw_crumb_150", B, "def CRUMB : UInt64 := 200", "def CRUMB : UInt64 := 150", ["more.waits"], "-", "larger positions do not")
-x("mw_empty", F, "  let user := srcType == SRC_PUSH && !isEmpty\n", "  let user := srcType == SRC_PUSH\n", ["accounts.empty-market"], "984", "a market without positions needs the accounts of a pool")
+x("mw_empty", F, "  let user := srcType == SRC_PUSH && !isEmpty\n", "  let user := srcType == SRC_PUSH\n", ["accounts.empty-market", "accounts.crash"], "984", "a market without positions needs the accounts of a pool")
 x("mw_none", F, *drop("  if user then SolanaM.require (n >= 8) RErr.noPool"), ["accounts.none"], "984", "whoever leaves the pool's accounts out moves the mark past the stop")
 x("mw_owner", F, *drop("  requireKeyEq (AccountView.ownerPtr rcfg) (g + RootOff.control) RErr.noPool"), ["accounts.copy-of-another-program"], "984", "a forged config says that the pool has lost nothing")
 x("mw_root", F, "  let g ← checkRoot root progId\n  let c := AccountView.dataPtr rcfg\n", "  let g := AccountView.dataPtr root\n  let c := AccountView.dataPtr rcfg\n", ["accounts.another-root"], "975", "a forged root names a forged controller")
-x("mw_size", F, *drop("  SolanaM.require ((← AccountView.dataLen rcfg) == RiskController.CfgOff.size) RErr.noPool"), ["accounts."], "984", "another account of the controller stands in for the config")
+x("mw_size", F, *drop("  SolanaM.require ((← AccountView.dataLen rcfg) == RiskController.CfgOff.size) RErr.noPool"), ["accounts.a-pool"], "984", "another account of the controller stands in for the config")
 x("mw_magic", F, *drop("  SolanaM.require ((← loadU32 c RiskController.CfgOff.magic) == RiskController.MAGIC_RCFG) RErr.noPool"), ["accounts.no-config"], "984", "another account of the controller stands in for the config")
 x("mw_market", F, *drop("  requireKeyEq (c + RiskController.CfgOff.market) (AccountView.keyPtr mkt) RErr.noPool"), ["accounts.of-another-market"], "984", "the pool of another market, which has lost nothing, speaks for this one")
 x("mw_dex", F, *drop("  requireKeyEq (c + RiskController.CfgOff.dex) (m + MktOff.dex) RErr.noPool"), ["accounts.of-another-dex"], "984", "a creator makes the market on another dex first and keeps that config")
 x("mw_number", F, *drop("  SolanaM.require ((← loadU64 c RiskController.CfgOff.marketId) == (← loadU64 m MktOff.marketId)) RErr.noPool"), ["accounts.of-its-earlier-life"], "984", "a creator closes the market, makes it again with the same key and keeps the old config")
+x("mw_version", F, *drop("  SolanaM.require ((← loadU8 c RiskController.CfgOff.version) == RiskController.CFG_ORDERS) RErr.noPool"), ["accounts.a-pool-of-before"], "984", "review of 26 Dec: a pool from before the priced orders has no loss book, and loses 94 %")
 x("mw_lp", F, *drop("  requireKeyEq (c + RiskController.CfgOff.lpPfl) (AccountView.keyPtr lp) RErr.noPool"), ["accounts.anothers-portfolio"], "984", "a portfolio that holds nothing stands in for the pool's")
 x("mw_saved", F, *drop("    storeU64 cData CfgOff.paceLeft 0"), ["long.nothing-saved-up", "short.nothing-saved-up"], "-", "after the wait the mark jumps a tenth")
 x("mw_clock", F, "    storeU64 cData CfgOff.paceSlot now\n    log64 EVT_WAIT", "    log64 EVT_WAIT", ["long.well.goes-at-its-speed", "short.well.goes-at-its-speed"], "-", "the same: the slots of the wait count")
@@ -587,7 +588,7 @@ x("aim_first", F, "  else if mark == 0 then lim\n", "", ["B1.", "accounts.", "O5
 x("mp_not_spent", F, *drop("  if user then paceSpend cData oldP np curSlot"), ["pace."], "-", "a tenth in every step")
 x("mp_wider", F, "def PACE_DIV   : UInt64 := 1500", "def PACE_DIV   : UInt64 := 1499", ["pace.", "long.well."], "-", "not the speed that is written down")
 x("mp_longer", F, "def PACE_SLOTS : UInt64 := 50", "def PACE_SLOTS : UInt64 := 75", ["gap."], "-", "after a pause a seat above its line is broke before the keeper looks (review of 26 Dec)")
-x("mp_left_lost", F, "(if went < room then room - went else 0)", "0", ["pace."], "-", "what was left is lost: a mark that is moved each slot is slower than one that is not")
+x("mp_left_lost", F, "(if went < room then room - went else 0)", "0", ["pace.", "gap."], "-", "what was left is lost: a mark that is moved each slot is slower than one that is not")
 x("mp_down", F, "  else (if mark - target < room then target else mark - room)", "  else target", ["pace.", "short."], "-", "a falling mark has no limit")
 x("ps_relay_older", F, "  let r ← pushState cData fd curSlot curTs (← loadU64 cData CfgOff.maxSourceAge)\n", "  let r ← pushState cData fd curSlot curTs ((← loadU64 cData CfgOff.maxSourceAge) + 100)\n", ["same."], "-", "r3 F1 the other way round: the mark moves on a price at which nobody can be closed")
 x("ps_forced_60", O, "      storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) out\n", "      storeTwo ts PUSH_AGE out\n", ["same.16."], "1052", "r2 and r3: the close by the pool takes a younger price than the relay")
@@ -601,7 +602,7 @@ y("ps_unsure", *drop("  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mu
 # ops 16, 21 and 23 leave out who has nothing to do, without an error and without a trace
 o("sk_over_16", *drop("  if (← forceGone s now) == 1 then return ()"), ["AGAIN.over.", "FORCE.", "WAVE."], "1052", "a close whose time is over makes the keeper's whole transaction fail")
 o("sk_flat_23", "  if qty == 0 then return ()\n  let mkt : AccountView", "  let mkt : AccountView", ["TWO."], "-", "nothing to close makes the keeper's whole transaction fail")
-o("sk_book_21", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData eq m long now\n", "  bookLoss cData mData eq m long now\n  if (← stillForced s now) == 1 then return ()\n", ["PUMP.not-twice", "AGAIN."], "-", "a stranger writes the pool's book without closing anybody")
+o("sk_book_21", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData eq m long now\n", "  bookLoss cData mData eq m long now\n  if (← stillForced s now) == 1 then return ()\n", ["PUMP.not-twice", "AGAIN.", "LATE.not-again"], "-", "a stranger writes the pool's book without closing anybody")
 o("sk_no_book_21", *drop("  bookLoss cData mData eq m long now"), ["PUMP."], "-", "op 21 does not write the book")
 # the registrar names the controller, once
 u("sc_signer", F, "  SolanaM.require (← AccountView.isSigner registrar) RErr.notRegistrar\n  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", "  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", ["L2.the-registrar-signs"], "974", "a stranger names the controller")
@@ -616,6 +617,8 @@ for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short",
            "po_cw_half", "po_cw_half_share", "pu_loss", "pc_owed"): _i = next(i for i, x in enumerate(M) if x[0] == _n); M[_i] = (_n, B) + M[_i][2:]
 
 EQUIV = {
+    "mw_none": "without them the call is refused as well (984): what stands behind the accounts is no config, and a second account would begin 10,240 bytes further on, behind the data of any instruction",
+    "mw_size": "Core and the controller make no other account of 472 bytes or more that starts with this magic; the row that failed on the first run was a fault of the row",
     "mw_market": "the dex and the number name one market, and the next two lines compare both",
     "pk_exact_read": "210 is 60 slots back either way: 210 - 150, or (210 - 150) * 2 - 60",
     "pk_exact_less": "60 slots back are 210 either way: 150 + 60, or 150 + (60 + 60 + 1) / 2",
@@ -674,7 +677,7 @@ b("fb_no_cut", F, "let cut := !(whole == 0 || rP <= oiP || oiP == 0);", "let cut
 PIN = os.path.abspath(os.environ["PIN_TREE"]); SVM = PIN + "/.lake/packages/lean-svm/.lake/build"
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
 LIBS = [f"{SVM}/lib/lean", f"{PIN}/.lake/build/lib/lean", f"{COMP}/.lake/build/lib/lean"]
-def sh(cmd, **kw): return subprocess.run(cmd, env=dict(ENV, **kw), cwd=COMP, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+def sh(cmd, cwd=None, **kw): return subprocess.run(cmd, env=dict(ENV, **kw), cwd=cwd or COMP, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 def module(prog): return "FeedRelay" if prog == RULE else prog
 def source(prog): return open(f"{COMP}/Companions/{module(prog)}.lean").read()
 def where(prog, old, new):
@@ -715,7 +718,8 @@ def build_both(d, name, prog, text):
     for m_ in chain: open(f"{srcs}/{m_}.lean", "w").write(text if m_ == module(prog) else source(m_))
     steps = [["lean", f"--root={d}/src", "-o", f"{lib}/{m_}.olean", f"{srcs}/{m_}.lean"] for m_ in chain] + [[f"{SVM}/bin/lean-svm", "build", f"Companions.{m_}", f"Companions.{m_}.entrypoint", "-o", out[f]] for m_, f in ((F, TWO[0]), (O, TWO[1]))]
     q = shlex.split(os.environ["HEAVY"]) + ["--name", f"po-mut-{name}", "--"] if os.environ.get("HEAVY") else []
-    x = sh(q + ["bash", "-c", " && ".join(shlex.join(c) for c in steps)], LEAN_PATH=":".join([f"{d}/lib"] + LIBS[:2])); open(f"{d}/build.log", "w").write(x.stdout); shutil.rmtree(f"{d}/lib")
+    # not from COMP: `lean-svm build` looks in the .lake of the directory that it runs in first, and would find our unchanged files there
+    x = sh(q + ["bash", "-c", " && ".join(shlex.join(c) for c in steps)], cwd=d, ELAN_TOOLCHAIN=open(f"{COMP}/lean-toolchain").read().strip(), LEAN_PATH=":".join([f"{d}/lib"] + LIBS[:2])); open(f"{d}/build.log", "w").write(x.stdout); shutil.rmtree(f"{d}/lib")
     return out if x.returncode == 0 and all(os.path.exists(y) for y in out.values()) else None
 
 def user_suite(d, prog=None, so=None, UM=UM, only=""):

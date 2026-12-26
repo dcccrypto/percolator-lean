@@ -30,6 +30,7 @@ const says = (W: any, p: GPool, r: any) => (r.logs as string[]).some((l) => /^Pr
 
 section("waits", () => { for (const buys of [true, false]) {
   const t = buys ? "long" : "short", on = (px: bigint, pct: bigint) => (buys ? (px * (100n + pct)) / 100n : (px * (100n - pct)) / 100n), { W, p } = start(), feed = p.src.key, s = take(W, p, buys, 40n * U); W.settle();
+  W.wait(100); W.all(feed, on(1000n * W.markOf(p), 1n) / 1009n); ok(`${t}.small-step`, crank(W, p)); check(`${t}.something-was-left`, cfgOf(W, p).paceLeft > 0n);
   const lim = () => W.feedOf(feed).limPrice as bigint;
   stop(W, p); const m = W.markOf(p); let up = m, seen = 0, same = true;
   for (let i = 0; i < 40; i++) { W.wait(10); up = on(up, 1n); W.all(feed, up); const r = crank(W, p); ok(`${t}.crank-lands`, r); if (says(W, p, r)) seen++; if (W.markOf(p) !== m) same = false; }
@@ -77,6 +78,8 @@ section("accounts", () => {
   no("accounts.none", go(undefined), 984); no("accounts.of-another-market", go({ cfg: q.rcfg, lpPortfolio: q.lp }), 984); no("accounts.anothers-portfolio", go({ ...own, lpPortfolio: q.lp }), 984); no("accounts.anothers-config", go({ ...own, cfg: q.rcfg }), 984); no("accounts.swapped", go({ cfg: p.lp, lpPortfolio: p.rcfg }), 984);
   const copy = Keypair.generate().publicKey; W.set(copy, W.data(p.rcfg), Keypair.generate().publicKey); no("accounts.copy-of-another-program", go({ ...own, cfg: copy }), 984); W.set(copy, W.data(p.rcfg), W.core); no("accounts.copy-of-core", go({ ...own, cfg: copy }), 984);
   { const d = Buffer.from(W.data(p.rcfg)); W.patch(p.rcfg, (b: Buffer) => b.writeUInt32LE(0, 0)); no("accounts.no-config", go(own), 984); W.patch(p.rcfg, (b: Buffer) => d.copy(b)); }
+  { // a pool from before the priced orders has no loss book, so it would never wait: such a market does not go on under this relay (`InitPool` makes none)
+    W.patch(p.rcfg, (b: Buffer) => b.writeUInt8(7, 7)); no("accounts.a-pool-of-before", go(own), 984); check("accounts.a-pool-of-before.stays", W.markOf(p) === m); W.patch(p.rcfg, (b: Buffer) => b.writeUInt8(8, 7)); }
   { // another program's root names another controller, and that one's config says that the pool has lost nothing
     const evil = Keypair.generate().publicKey, root = Keypair.generate().publicKey, c = Buffer.from(W.data(p.rcfg)), g = Buffer.from(W.data(W.root)); c.writeBigUInt64LE(0n, 392); evil.toBuffer().copy(g, 9872); W.set(copy, c, evil); W.set(root, g, evil);
     const ix = W.crankIx({ ...R, pool: { ...own, cfg: copy } }); ix.keys[5].pubkey = root; no("accounts.another-root", W.send(ix), 975); }

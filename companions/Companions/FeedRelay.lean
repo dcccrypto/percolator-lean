@@ -2397,7 +2397,8 @@ def towardsU (mark target room : UInt64) : UInt64 :=
 /-- The pool of the market: the controller's config, of the program that the root names, and the portfolio that it names. A market of our Launcher takes one config, its
     creator's, and in a closed dex only this program makes positions. The key alone does not say which market it is: a creator can close one and make another with the same
     key, and the pool of the first holds nothing in the second. So the dex and the number are compared as well (`checkBoundMkt`). Whoever leaves these accounts out names a market without a pool (`handleCrank` refuses that
-    while there are positions). Answers whether the mark waits (`markWaits`). -/
+    while there are positions). A pool from before the priced
+    orders is refused: it has no loss book, so it would never wait. Answers whether the mark waits (`markWaits`). -/
 @[noinline] def poolHolds (mkt root : AccountView) (progId : Ptr) (now target : UInt64) : SolanaM UInt64 := do
   let rcfg ← AccountView.nextCursor root
   let lp   ← AccountView.nextCursor rcfg
@@ -2407,6 +2408,7 @@ def towardsU (mark target room : UInt64) : UInt64 :=
   requireKeyEq (AccountView.ownerPtr rcfg) (g + RootOff.control) RErr.noPool
   SolanaM.require ((← AccountView.dataLen rcfg) == RiskController.CfgOff.size) RErr.noPool
   SolanaM.require ((← loadU32 c RiskController.CfgOff.magic) == RiskController.MAGIC_RCFG) RErr.noPool
+  SolanaM.require ((← loadU8 c RiskController.CfgOff.version) == RiskController.CFG_ORDERS) RErr.noPool
   requireKeyEq (c + RiskController.CfgOff.market) (AccountView.keyPtr mkt) RErr.noPool
   requireKeyEq (c + RiskController.CfgOff.dex) (m + MktOff.dex) RErr.noPool
   SolanaM.require ((← loadU64 c RiskController.CfgOff.marketId) == (← loadU64 m MktOff.marketId)) RErr.noPool
