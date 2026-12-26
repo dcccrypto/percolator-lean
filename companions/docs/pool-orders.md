@@ -120,6 +120,7 @@ second keeper on another host: servers next to the keeper fail with it.
 
 `orders-silent-traps.ts` has the servers alone against somebody who works against them: a seat with a wish of its own (op 15, one millionth or all of it, once or again and again), closes that were marked and ran out, a pool full of refused ops, wrong slots, empty
 seats. Worst loss 19.3 %; the first version of these files lost 100 % to each of the first three.
+One person on both sides who also chooses when the pushers agree (`closed-swing.ts` with AGE=62 SRV=21) takes more from servers that work alone than from a keeper on time: 26.6 % of the pool at x100, 30.0 % at x300, 33.1 % at x1,000, in place of 24.1, 27.0 and 29.8 %. A smaller `work` than 40 hardly changes that (32.4 % at x1,000 with 20 or 0).
 
 **The figures below assume pushers that agree on nearly every price they post.** Somebody who also chooses when they agree wins more: 24.1 % of the pool at x100, 27.0 % at x300, 29.8 % at x1,000 with a keeper on time (25.1, 27.7 and 30.4 % with one that comes once in 27 slots), in place of 19.9, 21.0 and 22.3 %, because the mark then moves 10 % at a time (`closed-swing.ts` with AGE=62).
 `orders-attack.ts` looks for a way round both sentences with random moves of somebody who has all the money, many seats and the price in their hand. `orders-sides.ts` measures one person who holds both sides, lets the price run and then
