@@ -294,8 +294,8 @@ export function parseRelayCfg(b: Buffer) {
     /** `SOURCE_PUSH`: the slot of the mark's last move and what was left of its allowance then (`paceRoom`) */ paceSlot: u64(b, 216), paceLeft: u64(b, 224),
     /** fix round 7: low 32 bits of (slot + 1) of the slot whose crank last blended the EWMA (0 = none) */ ewmaTag: b.readUInt32LE(348) };
 }
-/** How far the mark of a user's market may go now, in price units (Lean `paceRoomU`): a 1500th for each slot, a tenth at most. */
-export const paceRoom = (c: { paceSlot: bigint; paceLeft: bigint }, mark: bigint, slot: bigint): bigint => { const dt = slot > c.paceSlot ? slot - c.paceSlot : 0n, got = c.paceLeft + mark * (dt < 150n ? dt : 150n), most = mark * 150n; return (got < most ? got : most) / 1500n; };
+/** How far the mark of a user's market may go now, in price units (Lean `paceRoomU`): a 1500th for each slot, 50 of them at most. */
+export const paceRoom = (c: { paceSlot: bigint; paceLeft: bigint }, mark: bigint, slot: bigint): bigint => { const dt = slot > c.paceSlot ? slot - c.paceSlot : 0n, got = c.paceLeft + mark * (dt < 50n ? dt : 50n), most = mark * 50n; return (got < most ? got : most) / 1500n; };
 /** Toly's Custom FEED (OracleAdapter.lean FeedOff): magic "FEED"@0, price@8, conf@16, publishSlot@24. */
 export function parseFeed(b: Buffer) {
   if (b.length !== FEED_SIZE || b.readUInt32LE(0) !== 0x44454546) throw new Error("not a FEED");

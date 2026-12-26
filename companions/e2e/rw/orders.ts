@@ -199,7 +199,7 @@ section("again", () => { // a price that moves the mark closes: somebody who can
       W.wait(1); let x = W.seatOf(s); if (t % 14 === 0) { const i = (t / 14) % 3, lim = W.feedOf(feed).limPrice as bigint, gain = (v: bigint) => (buys ? v > far(lim, 0.02) : v < far(lim, 0.02));
         const rest = live.filter((_, j) => j !== i), with_ = rest.find((q) => { const at = rest.filter((o) => o.v === q.v).reduce((m, o) => (o.at > m ? o.at : m), 0n); return gain(q.v) && W.slot - at <= 75n && (how === "old" ? W.slot - at > 60n : x.forced && at < x.askSlot + 15n); });
         if (with_ || how !== "old" || i !== 0 || W.slot - live[0].at > 75n || !gain(live[0].v)) { const v = with_ ? with_.v : [0.11, 0.13, 0.15, 0.17, 0.19].map((k) => far(lim, k)).find((v) => rest.every((q) => apart(v, q.v)))!; if (with_) agreed++; W.posts(feed, [0, 1, 2].map((j) => (j === i ? v : null))); live[i] = { at: W.slot, v }; } }
-      if (W.markOf(p) !== W.feedOf(feed).limPrice) W.send(W.priceIxs(p.l)); x = W.seatOf(s);
+      if (W.markOf(p) !== W.feedOf(feed).price) W.send(W.priceIxs(p.l)); x = W.seatOf(s);
       if (owner === "drop" && x.forced && W.slot > x.askSlot + 150n) W.drop(s); if (owner === "wish" && x.forced && x.askQty === 0n && W.slot > x.askSlot + 110n) W.ask(s, { worst: buys ? 1_000_000n * U : 1n });
       if (t % late === 0) { if (W.closeWinner(s).ok) n21++; if (W.seatOf(s).asked && W.settleAsk(s).ok) n16++; }
     }

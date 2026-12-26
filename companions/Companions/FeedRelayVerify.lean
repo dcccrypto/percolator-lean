@@ -280,7 +280,22 @@ theorem waits_stays {cData : LeanSVM.Ptr} {mark target now r : UInt64} {s t : Le
   obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
   cases h; rfl
 
-/-- The room for the mark is a tenth of it at most (`PACE_SLOTS / PACE_DIV`), whatever was saved up and however long nothing moved. -/
+/-- **While there are positions the mark goes towards what the pushers agree on, and nothing else.** -/
+theorem aimU_open (mark lim raw : UInt64) : aimU mark lim raw 0 = raw := by simp [aimU]
+
+/-- In an empty market it goes to a price between the mark and the one that they agree on: never away from it, never past it. -/
+theorem aimU_between {mark lim raw empty : UInt64} (hm : mark ≠ 0) :
+    min mark.toNat raw.toNat ≤ (aimU mark lim raw empty).toNat ∧ (aimU mark lim raw empty).toNat ≤ max mark.toNat raw.toNat := by
+  unfold aimU
+  split
+  · omega
+  · rw [if_neg (by simpa using hm)]
+    simp only
+    split <;> rename_i h <;> (first | have h := UInt64.lt_iff_toNat_lt.mp h | have h := Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x)) <;>
+      split <;> rename_i g <;> (first | have g := UInt64.lt_iff_toNat_lt.mp g | have g := Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x)) <;>
+      first | omega | (split <;> rename_i k <;> (first | have k := UInt64.lt_iff_toNat_lt.mp k | have k := Nat.le_of_not_lt fun x => k (UInt64.lt_iff_toNat_lt.mpr x)) <;> omega)
+
+/-- The room for the mark is a thirtieth of it at most (`PACE_SLOTS / PACE_DIV`), whatever was saved up and however long nothing moved. -/
 theorem paceRoomU_le (mark left dt : UInt64) : (paceRoomU mark left dt).toNat ≤ (mark * PACE_SLOTS).toNat := by
   unfold paceRoomU
   generalize left + mark * (if dt < PACE_SLOTS then dt else PACE_SLOTS) = got

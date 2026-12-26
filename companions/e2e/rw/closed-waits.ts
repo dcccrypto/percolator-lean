@@ -96,16 +96,32 @@ section("pace", () => { for (const buys of [true, false]) { const t = buys ? "lo
   for (let i = 0; i < 120; i++) { W.wait(1 + Math.floor(rnd() * (i % 20 === 19 ? 300 : 12))); W.all(feed, (W.feedOf(feed).limPrice * (rnd() < 0.7 ? 1300n : 800n)) / 1000n); stop(W, p, false);
     const c = cfgOf(W, p), m = W.markOf(p) as bigint, room = fr.paceRoom(c, m, W.slot); ok("pace.crank", crank(W, p)); const n = W.markOf(p) as bigint, went = n > m ? n - m : m - n; if (went > room) off ||= `step ${i}: ${went} of ${room}`; marks.push([W.slot, n]); }
   check(`pace.${t}.client-says-the-same`, off === "", off);
-  // over any stretch of time: a tenth, and a 1500th a slot (compounded, so with logarithms)
-  for (let i = 0; i < marks.length; i++) for (let j = i + 1; j < marks.length; j++) { const dt = Number(marks[j][0] - marks[i][0]), l = Math.abs(Math.log(Number(marks[j][1]) / Number(marks[i][1]))); worst = Math.max(worst, l / (-Math.log(0.9) + dt * 0.00074)); }
+  // over any stretch of time: a thirtieth, and a 1500th a slot (compounded, so with logarithms)
+  for (let i = 0; i < marks.length; i++) for (let j = i + 1; j < marks.length; j++) { const dt = Number(marks[j][0] - marks[i][0]), l = Math.abs(Math.log(Number(marks[j][1]) / Number(marks[i][1]))); worst = Math.max(worst, l / (-Math.log(1 - 1 / 30) + dt * 0.00074)); }
   check(`pace.${t}.never-faster`, worst <= 1, worst.toFixed(3)); console.log(`pace ${t}: at most ${(worst * 100).toFixed(0)} % of what the rule allows`); }
 });
+
+// The feed's limited price goes on while the mark waits. When the token comes back, that price is still far away and the pushers have long agreed on another: the mark goes to what they agree on
+section("back", () => { for (const buys of [true, false]) for (const [n, how] of [["held", 0], ["closed", 1], ["empty", 2]] as const) {
+  const t = `back.${buys ? "long" : "short"}.${n}`, { W, p } = start(), feed = p.src.key, home = 100n * U, away = buys ? 300n * U : 40n * U, s = take(W, p, buys, 40n * U), other = how === 2 ? null : take(W, p, !buys, 10n * U); W.settle();
+  const goTo = (px: bigint, until: () => boolean) => { for (let i = 0; i < 400 && !until(); i++) { W.wait(9); W.all(feed, px); crank(W, p); } }, m0 = buys ? 120n * U : 85n * U;
+  goTo(away, () => (buys ? W.markOf(p) >= m0 : W.markOf(p) <= m0)); stop(W, p); const m = W.markOf(p) as bigint; for (let i = 0; i < 90; i++) { W.wait(9); W.all(feed, away); crank(W, p); } const lim = W.feedOf(feed).limPrice as bigint;
+  check(`${t}.the-limit-is-far-away`, W.markOf(p) === m && (buys ? lim > (m * 14n) / 10n : lim < (m * 7n) / 10n), `${f(m)} ${f(lim)}`);
+  if (how) { ok(`${t}.op21`, W.closeWinner(s)); ok(`${t}.op16`, W.settleAsk(s)); check(`${t}.gone`, how === 2 ? W.size(p, s) === 0n : W.size(p, { pfl: p.lp } as any) === 0n, `${W.size(p, s)} ${W.size(p, { pfl: p.lp } as any)}`); }
+  let worst = m, last = m, steps = 0; for (let i = 0; i < 150; i++) { W.wait(9); W.all(feed, home); ok(`${t}.crank`, crank(W, p)); const x = W.markOf(p) as bigint; if (buys ? x > last : x < last) steps++; if (buys ? x > worst : x < worst) worst = x; last = x; if (i === 20 && how !== 2) check(`${t}.at-once`, buys ? x < (m * 95n) / 100n : x > (m * 105n) / 100n, `${f(m)} -> ${f(x)} in 189 slots`); }
+  check(`${t}.never-away-from-the-price`, steps === 0, `${steps} steps away, from ${f(m)} to ${f(worst)}, while everybody agrees on 100.00`); if (how !== 2) check(`${t}.comes-home`, last === home, `${f(m)} -> ${f(last)}`); void other; }
+});
+
+// Nobody sends a crank for a while, waiting or not: what the mark may do at once afterwards is what the longest pause that a keeper may make gives, 50 slots
+section("gap", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(500_000n * U), feed = p.src.key; take(W, p, buys, 40n * U); W.settle(); feedTo(W, feed, (W.markOf(p) as bigint)); crank(W, p);
+  const m = W.markOf(p) as bigint, at = W.slot as bigint; for (let i = 0; i < 40; i++) { W.wait(10); W.all(feed, buys ? 2n * m : m / 2n); } const gap = Number(W.slot - at); let k = 0; for (; k < 20; k++) { W.wait(2); W.all(feed, buys ? 2n * m : m / 2n); crank(W, p); }
+  const went = Math.abs(Number(W.markOf(p)) / Number(m) - 1) * 100; check(`gap.${t}.at-most-fifty-slots`, went < 6.2 && went > 5, `${gap} slots without a crank, then ${went.toFixed(1)} % in 40 slots`); } });
 
 section("alone", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(), feed = p.src.key; const pool0 = W.money(p.lp), s = take(W, p, buys, 95n * U); W.settle();
   for (let i = 0; i < (buys ? 400 : 800); i++) { W.wait(6); W.all(feed, buys ? (W.feedOf(feed).limPrice * 104n) / 100n : (W.feedOf(feed).limPrice * 96n) / 100n); crank(W, p); }
   const lost = (1 - Number(W.money(p.lp)) / Number(pool0)) * 100, m = W.markOf(p); check(`alone.${t}.at-most-its-stop`, lost < 18.5 && lost > 10, `${lost.toFixed(1)} %`); console.log(`alone ${t}: nobody looked for ${buys ? "2,400" : "4,800"} slots, feed at ${f(W.feedOf(feed).limPrice)}, mark ${f(m)}, the pool lost ${lost.toFixed(1)} %`);
   ok(`alone.${t}.op21`, W.closeWinner(s)); ok(`alone.${t}.op16`, W.settleAsk(s)); check(`alone.${t}.closed`, W.size(p, s) === 0n && W.conserved()); check(`alone.${t}.lost-no-more`, (1 - Number(W.money(p.lp)) / Number(pool0)) * 100 <= lost + 0.01);
-  W.wait(6); W.all(feed, W.feedOf(feed).limPrice); ok(`alone.${t}.goes-on`, crank(W, p)); check(`alone.${t}.empty-market-jumps-to-the-feed`, W.markOf(p) === W.feedOf(feed).limPrice, `${f(W.markOf(p))}`); }
+  W.wait(6); W.all(feed, W.feedOf(feed).limPrice); ok(`alone.${t}.goes-on`, crank(W, p)); check(`alone.${t}.empty-market-jumps-to-the-feed`, W.markOf(p) === W.feedOf(feed).price, `${f(W.markOf(p))}`); }
 });
 
 console.log(`closed-waits: ${good} ok / ${bad} failed`); if (bad) process.exit(1);

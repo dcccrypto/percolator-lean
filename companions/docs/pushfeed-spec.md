@@ -3,7 +3,7 @@
 ## Version 2 (read this first)
 Version 2 is for the stack on the rewritten Core. A feed has 576 bytes. The first 512 are laid out as in v1, except the version byte (2), the cap that waits (bytes 496 to 503)
   and the first four: "PFR2" instead of "FEED", so that Toly's OracleAdapter cannot read it. Its readers are FeedRelay (source type 4) and RiskController (`FeedCheck`).
-- **Two prices.** `price` is what the pushers agree on, as in v1, with no limit. `limPrice` is what markets follow: after each agreement it moves towards
+- **Two prices.** `price` is what the pushers agree on, as in v1, with no limit. `limPrice` is what a market gets as its first price and follows while it is empty (with positions the mark goes towards `price`, at the same speed: `docs/feed-relay-spec.md`): after each agreement it moves towards
   `price` in proportion to the slots since the last move, 10 % for 150 slots, and never by more than 10 % at once, however long the gap was.
   Steps add up: 10.5 % in 150 slots with a post in each. A pause sets `price` to 0 and leaves `limPrice` alone. The first agreement of a feed
   on at least 10,000 units sets it. It follows a `price` below 10 units only down to 10: from less than that, 10 % would round to nothing and it could never move again.
@@ -72,7 +72,8 @@ So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, 
 9. **What a Post writes.** A Post writes only, for each listed feed:
    - the pusher's own post slot;
    - the FEED record words, and only through the aggregation;
-   - `lastAggSlot` and `aggCount`.
+   - `lastAggSlot`, `aggCount` and `aggTime` (the clock when the keys agreed; it stands at 536, so a halt of the chain can be seen);
+   - the limited price and its slot.
    PROVEN: `post_frame`, `postOne_frame`, `aggregateFeed_frame`.
 10. **Timelocked loosening.** AddKey, SetParams, SetPolicy and CloseFeed are proposed with `effectiveSlot = now + addDelaySlots`
     (216,000 slots ≈ 24 h on devnet). They apply only for `now ≥ effectiveSlot` and before `effectiveSlot + 7·delay`.

@@ -2356,14 +2356,29 @@ decreasing_by
 
 /-! ### A user's market: the mark waits for the closes of its pool, and it never runs -/
 
-/-- The mark of a user's market moves by a 1500th a slot at most, and by a tenth at once: the numbers of the feed's own limit (`PushFeed.limitU`). The feed goes on
+/-- What the mark goes towards. While there are positions (`empty` = 0): the price `raw` that the pushers agree on, at the mark's own speed (`paceRoomU`). The feed's
+    limited price `lim` goes on while the mark waits, so when the token has come back it is far away for minutes, and the mark would go there. In an empty market: the
+    limited price, since the mark goes there in one step, but never past `raw`. A market without a mark takes the limited price as it is. -/
+def aimU (mark lim raw empty : UInt64) : UInt64 :=
+  if empty == 0 then raw
+  else if mark == 0 then lim
+  else
+    let lo := if mark < raw then mark else raw
+    let hi := if mark < raw then raw else mark
+    if lim < lo then lo else if hi < lim then hi else lim
+
+/-- `aimU` with the price of the feed `fd` that the pushers agree on. -/
+@[noinline] def pushAim (fd : Ptr) (mark lim empty : UInt64) : SolanaM UInt64 := do
+  return aimU mark lim (← loadU64 fd OracleAdapter.FeedOff.price) empty
+
+/-- The mark of a user's market moves by a 1500th a slot at most, and at once by what 50 slots give, the longest pause that a keeper may make. The feed goes on
     while the mark waits. Without a limit of its own the mark would run after it at 0.9 % a slot, and the seats of the other side would be broke before anybody could
-    close them. -/
-def PACE_SLOTS : UInt64 := 150
+    close them. With more than 50 slots at once a seat above its line (`lineBps`) could be broke before the keeper looks again. -/
+def PACE_SLOTS : UInt64 := 50
 def PACE_DIV   : UInt64 := 1500
 
 /-- How far the mark may go now, in 1500ths of a price unit, so that nothing is lost by rounding: what was left after the last move and a 1500th of the mark for each
-    slot since, a tenth of the mark at most. -/
+    slot since, `PACE_SLOTS` of them at most. -/
 def paceRoomU (mark left dt : UInt64) : UInt64 :=
   let most := mark * PACE_SLOTS
   let got := left + mark * (if dt < PACE_SLOTS then dt else PACE_SLOTS)
@@ -2400,7 +2415,7 @@ def towardsU (mark target room : UInt64) : UInt64 :=
   if target == mark then return 0
   PoolOrders.markWaits c m (AccountView.dataPtr lp) now (if mark < target then 1 else 0)
 
-/-- What the feed's limited price `target` becomes for a user's market: the mark itself while it waits, else a price that is not further away than the mark may go. While it
+/-- What the pushers' price `target` becomes for a user's market: the mark itself while it waits, else a price that is not further away than the mark may go. While it
     waits nothing is saved up for later. The rest of `handleCrank` sees a slower source, nothing else. -/
 @[noinline] def pacedTarget (cData : Ptr) (mark target now waits : UInt64) : SolanaM UInt64 := do
   if waits == 1 then
@@ -2745,7 +2760,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
   let user := srcType == SRC_PUSH && !isEmpty
   if user then SolanaM.require (n >= 8) RErr.noPool
-  let target ← if user then pacedTarget cData oldP smooth curSlot (← poolHolds mkt root progId curSlot smooth) else pure smooth
+  let aim ← if srcType == SRC_PUSH then pushAim (AccountView.dataPtr source) oldP smooth (if isEmpty then 1 else 0) else pure smooth
+  let target ← if user then pacedTarget cData oldP aim curSlot (← poolHolds mkt root progId curSlot aim) else pure aim
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let fundingCfg ← loadU64 mData MktOff.fundingCfg
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
