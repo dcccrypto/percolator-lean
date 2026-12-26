@@ -1077,10 +1077,11 @@ decreasing_by exact PushFeed.loop_dec i PushFeed.KEYS_MAX h
 
 /-- The price that a wish may be filled at, by the market's kind of feed.
     **A price that moves the mark closes the seats that stand against a pool that lost too much.** So a close by the pool waits for nothing and takes a price as old
-    as the relay does (`maxSourceAge`), as ops 22 and 23. With any wait, or an age below that, somebody who chooses when the pushers agree lets them agree only
-    where op 16 may not take it, and the mark goes on without an end: 85 % of a pool with a wait at each op 21, 70 to 85 % with one wait and a keeper that looks
-    every 27 slots (three rounds of the review of 26 Dec). What the wait was for: nobody should close at a price that is known already. The pool's close is
-    at the worse of price and mark, and its keeper does it as soon as the pool is past its stop, so there is no moment to choose. -/
+    as the relay does (`maxSourceAge`, 150 slots), as ops 22 and 23. With any wait, or an age below that, somebody who chooses when the pushers agree lets them
+    agree only where op 16 may not take it, and the mark goes on without an end: 85 % of a pool with a wait at each op 21, 70 to 85 % with one wait and a keeper
+    that looks every 27 slots. Now whoever looks every 75 slots finds a price for every move of the mark: the pushers may agree on posts of up to 75.
+    An owner's own wish waits, since nobody may trade at a price that is known already. The pool's close is no way to do so: at the worse of price and mark, once for
+    a position (at the stop nobody opens against the pool, `no_opening_at_the_stop`), and never better for the seat than the mark that the pool has lost at. -/
 @[noinline] def askPrice (s rl : Ptr) (price : AccountView) (now ts : UInt64) (out : Ptr) : SolanaM Unit := do
   if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then
     if (← loadU8 s SeatOff.state) == FORCED then
@@ -1440,7 +1441,8 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
   SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy
 
 /-- The seat is the pool's to close from now on, at the price of now (`askPrice`). An own wish that can still be filled stays, with its size, its worst price and
-    its own slot (`forceBeside`), and still waits for a price made `PUSH_DELAY` slots after it. With the new slot for both a stranger could put the wish off for ever. A wish that is over does not come back. No number is used: closes on their way still go. -/
+    its own slot (`forceBeside`), and still waits for a price made `PUSH_DELAY` slots after that: with the slot of the pool's close a stranger could put it off
+    for ever. A wish that is over does not come back. No number is used: closes on their way still go. -/
 @[noinline] def takeOver (s : Ptr) (now ts : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) == ASKED then
     if now <= (← loadU64 s SeatOff.askSlot) + PUSH_LIFE then
@@ -1452,8 +1454,8 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
 
 /-- Op 21 `CloseWinner` `[rcfg(W), mkt, lp, seat(W), pfl, rec(W)]` (anybody), data `[21]`: the pool of a user's market lost more than a fifth of what it has
     left (`bookLoss`) or holds too much of the market (`POOL_SHARE`), and this seat has a position against it that was opened here. It is closed, up to
-    what the pool holds, as if its owner had asked for it at any price: SettleClose fills it at the next price that our pushers agree on or at the mark,
-    whichever is worse for the position, but at most 10 % from the mark (`forcedNear`), without a fee. The gain up to there is the owner's. They cannot drop it
+    what the pool holds, as if its owner had asked for it at any price: SettleClose fills it, from this slot on, at the last price that our pushers agreed on or at
+    the mark, whichever is worse for the position, but at most 10 % from the mark (`forcedNear`), without a fee (`askPrice`). The gain up to there is the owner's. They cannot drop it
     while it can be filled, but what they asked for themselves stays and goes with it (`withOwn`), and they can still ask (`askOwn`). -/
 def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, _, progId) ← parseIxOnly input

@@ -11,9 +11,8 @@
   5. `pushes_take_a_tenth`: what a pool of a user's market can lose to whoever moves the price; `fadeOf_ok`, `room_comes_back`: no loss shuts it for good.
   6. `under_pays_at_most`, `perOne_ok`, `perOne_total`, `nearer_ok`, `underBase_ok`: a seat closed for too small a margin gets no price better than the mark or the source's, and
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
-  7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or begun anew only after the last slot in which it can be filled; `forceAgain_ok`: asked for again near its
-     end it goes on without a second wait, and no price of the last 105 slots is refused; `mayFill_ok`: meanwhile
-     only closes are filled; `forced_part`: it
+  7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or begun anew only after the last slot in which it can be filled; `askPrice_forced`: it waits for nothing and
+     takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
      closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
@@ -740,6 +739,48 @@ theorem noLiveForce_ok {sd : Ptr} {now : UInt64} {s t : SvmState} (h : noLiveFor
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨c, e⟩ := (require_ok_iff ..).mp h
   exact ⟨e, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
+
+private theorem bind_run {α β : Type} {m : SolanaM α} {f : α → SolanaM β} {a : α} {s t : SvmState} (h : m s = .ok a t) : (m >>= f) s = f a t := by
+  show SolanaM.bind m f s = _
+  unfold SolanaM.bind; rw [h]
+
+/-- **A close by the pool waits for nothing.** While it lasts, op 16 takes for it exactly the prices of our pushers that ops 22 and 23 take (`sourceNow`): each one
+    that the relay still moves the mark on. Neither the slot nor the second of the close is asked for, so nobody wins time by beginning one anew. -/
+theorem askPrice_forced {sd rl out : Ptr} {feed : AccountView} {now ts : UInt64} {s : SvmState}
+    (hp : s.readU8 (rl + FeedRelay.CfgOff.sourceType) = FeedRelay.SRC_PUSH) (hf : s.readU8 (sd + SeatOff.state) = FORCED)
+    (hl : ¬ s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE < now) :
+    askPrice sd rl feed now ts out s = sourceNow rl feed now ts out s := by
+  have h1 : stillForced sd now s = .ok 1 s := by
+    show (if s.readU8 (sd + SeatOff.state) != FORCED then (pure 0 : SolanaM UInt64) else (do
+      if now > (← loadU64 sd SeatOff.askSlot) + PUSH_LIFE then return 0
+      return 1)) s = .ok 1 s
+    rw [hf]
+    show (if s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE < now then (pure 0 : SolanaM UInt64) else pure 1) s = .ok 1 s
+    rw [if_neg hl]; rfl
+  have a1 : loadU8 rl FeedRelay.CfgOff.sourceType s = .ok (s.readU8 (rl + FeedRelay.CfgOff.sourceType)) s := rfl
+  have a2 : loadU8 sd SeatOff.state s = .ok (s.readU8 (sd + SeatOff.state)) s := rfl
+  have a3 : SolanaM.require ((1 : UInt64) == 1) OErr.notYet s = .ok () s := rfl
+  rw [hp] at a1; rw [hf] at a2
+  have r : sourceNow rl feed now ts out s = (do storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) out; pushNow rl feed now out) s := by
+    unfold sourceNow
+    refine (bind_run a1).trans ?_
+    simp only [beq_self_eq_true, if_true]
+  rw [r]
+  unfold askPrice
+  refine (bind_run a1).trans ?_
+  simp only [beq_self_eq_true, if_true]
+  refine (bind_run a2).trans ?_
+  simp only [beq_self_eq_true, if_true]
+  refine (bind_run h1).trans ?_
+  exact bind_run a3
+
+/-- **Nobody opens against the pool again where its closes can begin for a loss**: over a fifth of what is left there is no room for a side, also if the money at
+    risk were counted twice. So the pool's close at a price that is known already is a choice that a seat has once for a position, never a way to trade. -/
+theorem no_opening_at_the_stop {eq risk loss : UInt64} (h : eq / LOSS_STOP < loss) (hr : risk.toNat ≤ 2 * eq.toNat) : (bookRoom risk loss).toNat = 0 := by
+  have h := UInt64.lt_iff_toNat_lt.mp h
+  rw [UInt64.toNat_div, show LOSS_STOP.toNat = 5 from rfl] at h
+  rw [bookRoom_eq]
+  omega
 
 /-- While the pool closes a seat, only closes are filled: no order makes the position bigger. An owner's own wish stops them all. -/
 theorem mayFill_ok {sd : Ptr} {flags : UInt64} {s t : SvmState} (h : mayFill sd flags s = .ok () t) :
