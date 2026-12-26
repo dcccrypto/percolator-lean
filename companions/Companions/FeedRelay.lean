@@ -149,6 +149,7 @@ namespace CfgOff
   def halt          : UInt64 := 7   -- u8 (written by SetHalt)
   def percProg      : UInt64 := 8   -- Pubkey (info; mode 1: checked on every Crank)
   def feed          : UInt64 := 40  -- Pubkey (mode 0: the FEED this program owns and writes)
+  def dex           : UInt64 := 40  -- Pubkey (mode 1: the market's dex, for which `InitRelay` looked at its terms; zero in a relay from before)
   def sourceAccount : UInt64 := 72
   def sourceOwner   : UInt64 := 104
   def sourceFeedId  : UInt64 := 136 -- [u8;32] (Pyth feed id; PushFeed: the pusher set)
@@ -2379,7 +2380,8 @@ def towardsU (mark target room : UInt64) : UInt64 :=
   return paceRoomU mark (← loadU64 cData CfgOff.paceLeft) (if last < now then now - last else 0)
 
 /-- The pool of the market: the controller's config, of the program that the root names, and the portfolio that it names. A market of our Launcher takes one config, its
-    creator's, and in a closed dex only this program makes positions, so whoever leaves these accounts out names a market without a pool (`handleCrank` refuses that
+    creator's, and in a closed dex only this program makes positions. The key alone does not say which market it is: a creator can close one and make another with the same
+    key, and the pool of the first holds nothing in the second. So the dex and the number are compared as well (`checkBoundMkt`). Whoever leaves these accounts out names a market without a pool (`handleCrank` refuses that
     while there are positions). Answers whether the mark waits (`markWaits`). -/
 @[noinline] def poolHolds (mkt root : AccountView) (progId : Ptr) (now target : UInt64) : SolanaM UInt64 := do
   let rcfg ← AccountView.nextCursor root
@@ -2391,10 +2393,12 @@ def towardsU (mark target room : UInt64) : UInt64 :=
   SolanaM.require ((← AccountView.dataLen rcfg) == RiskController.CfgOff.size) RErr.noPool
   SolanaM.require ((← loadU32 c RiskController.CfgOff.magic) == RiskController.MAGIC_RCFG) RErr.noPool
   requireKeyEq (c + RiskController.CfgOff.market) (AccountView.keyPtr mkt) RErr.noPool
+  requireKeyEq (c + RiskController.CfgOff.dex) (m + MktOff.dex) RErr.noPool
+  SolanaM.require ((← loadU64 c RiskController.CfgOff.marketId) == (← loadU64 m MktOff.marketId)) RErr.noPool
   requireKeyEq (c + RiskController.CfgOff.lpPfl) (AccountView.keyPtr lp) RErr.noPool
   let mark ← loadU64 m MktOff.markPrice
   if target == mark then return 0
-  PoolOrders.markWaits c m (AccountView.dataPtr lp) now (mark < target)
+  PoolOrders.markWaits c m (AccountView.dataPtr lp) now (if mark < target then 1 else 0)
 
 /-- What the feed's limited price `target` becomes for a user's market: the mark itself while it waits, else a price that is not further away than the mark may go. While it
     waits nothing is saved up for later. The rest of `handleCrank` sees a slower source, nothing else. -/
@@ -2423,6 +2427,11 @@ def towardsU (mark target room : UInt64) : UInt64 :=
 @[noinline] def checkMarketKind (mData fd : Ptr) (lim : UInt64) (srcType : UInt8) : SolanaM Unit := do
   if srcType == SRC_PUSH then checkUserMarket mData fd lim
   else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms
+
+/-- `Crank`: the market is on the dex of the one that `InitRelay` looked at. A key and a number alone can come back, on another dex and with
+    other terms. A relay from before this rule has no dex and is taken as it is. -/
+@[noinline] def checkDex (cData mData : Ptr) : SolanaM Unit := do
+  if !(← keyIsZero (cData + CfgOff.dex)) then requireKeyEq (mData + MktOff.dex) (cData + CfgOff.dex) RErr.marketMismatch
 
 /-- Op 0 (`InitRelay`). Accounts (6):
     `0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
@@ -2518,6 +2527,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     checkMarketKind mData (AccountView.dataPtr source) lim sourceType
     pubkeyCopy (cData + CfgOff.market) (AccountView.keyPtr mkt)
     storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
+    pubkeyCopy (cData + CfgOff.dex) (mData + MktOff.dex)
     storeU8  cData CfgOff.pdaBump pdaBump
     storeU64 cData CfgOff.ewmaAlphaBps alphaBps
     storeU64 cData CfgOff.ewmaMaxDevBps maxDevBps
@@ -2701,6 +2711,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
   SolanaM.require ((← loadU64 mData MktOff.marketId) == (← loadU64 cData CfgOff.marketId)) RErr.marketMismatch
+  checkDex cData mData
   SolanaM.require (!(← AccountView.isSigner relayPda)) RErr.badPda
   verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump) progId
     (AccountView.keyPtr relayPda) RErr.badPda

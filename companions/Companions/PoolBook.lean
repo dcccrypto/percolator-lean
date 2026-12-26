@@ -103,14 +103,14 @@ def legRawMag (pflData mid : UInt64) : SolanaM UInt64 := do
   loadU64 lp LegOff.rawBasis
 
 /-- Effective value of a raw quantity on a side at the live `(oi, raw)` (Core `effQtyCeil`, K:238). -/
-def sideEff (mData : Ptr) (long : Bool) (q : UInt64) : SolanaM UInt64 := do
+@[noinline] def sideEff (mData : Ptr) (long : Bool) (q : UInt64) : SolanaM UInt64 := do
   let oi  ← loadU64 mData (if long then MktOff.oiLong else MktOff.oiShort)
   let raw ← loadU64 mData (if long then MktOff.rawBasisLong else MktOff.rawBasisShort)
   OldKernels.effQtyCeil q oi raw
 
 /-- `|eff|` of the leg of `pflData` on market `mid` with Core's own `effQtyCeil` (K:238-244) against the live market side
     (flat / absent = 0); its side is `legLong`. -/
-def legPosMag (pflData mData mid : UInt64) : SolanaM UInt64 := do
+@[noinline] def legPosMag (pflData mData mid : UInt64) : SolanaM UInt64 := do
   let slot ← OldKernels.findLegLoop pflData mid 0
   if slot >= MAX_LEGS then return 0
   let lp := OldKernels.legPtrAt pflData slot
@@ -118,6 +118,11 @@ def legPosMag (pflData mData mid : UInt64) : SolanaM UInt64 := do
   let rawB ← loadU64 lp LegOff.rawBasis
   if side == SIDE_FLAT || rawB == 0 then return 0
   sideEff mData (side == SIDE_LONG) rawB
+
+/-- `legLong` as a word: a function that is called and not copied may not answer with a `Bool` (the certifier). -/
+@[noinline] def longWord (pflData mid : UInt64) : SolanaM UInt64 := do
+  if (← legLong pflData mid) then return 1
+  return 0
 
 /-- LP conservative equity as Core counts it in its IM check (K:420-423): `capital + totalLockedMm`. -/
 def lpEquity (lpData : Ptr) : SolanaM UInt64 := do
@@ -299,17 +304,17 @@ def POOL_SHARE : UInt64 := 2
 /-- A position of the pool that is worth less than so small a part of its money keeps nobody waiting. -/
 def CRUMB : UInt64 := 200
 
-/-- **The mark waits for the close.** 1 if the mark may not move (`up`: higher) now, because the pool is at its stop and would lose by it: it holds more than
+/-- **The mark waits for the close.** 1 if the mark may not move (`up` = 1: higher) now, because the pool is at its stop and would lose by it: it holds more than
     crumbs on the other side. Then the seats that win against it are closed first, by ops 21 and 16, which anybody may send. The other way the mark is free. So
     however late the keeper is, the pool is never further past its stop than the last step that the mark made. -/
-@[noinline] def markWaits (cData mData lpData now : UInt64) (up : Bool) : SolanaM UInt64 := do
+@[noinline] def markWaits (cData mData lpData now up : UInt64) : SolanaM UInt64 := do
   if (← hasBook cData mData) == 0 then return 0
   let mid ← loadU64 mData MktOff.marketId
   let m ← legPosMag lpData mData mid
   if m == 0 then return 0
-  let long ← legLong lpData mid
+  let long ← longWord lpData mid
   if long == up then return 0
   if (← poolHeld mData lpData mid) < (← poolWorth mData lpData mid) / CRUMB then return 0
-  pastStop mData lpData mid (← bookAt cData mData (← freshEquity mData lpData mid) m long now)
+  pastStop mData lpData mid (← bookAt cData mData (← freshEquity mData lpData mid) m (long == 1) now)
 
 end Companions.PoolOrders

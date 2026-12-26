@@ -32,6 +32,7 @@ section("launch", () => {
   W.refused("L2.only-the-registrar-names-the-set", W.setPushIx(l.creator.publicKey), [l.creator], F.notRegistrar); W.must(W.setPushIx(), [W.registrar]);
   // without the controller in the root the relay could not ask whether a pool is past its stop
   W.refused("L2.no-controller-named-yet", init(), S, F.notRegistered); W.refused("L2.only-the-registrar-names-the-controller", W.setControlIx(l.creator.publicKey), [l.creator], F.notRegistrar);
+  { const ix = W.setControlIx(); ix.keys[1].isSigner = false; W.refused("L2.the-registrar-signs", ix, [], F.notRegistrar); }
   W.refused("L2.not-nobody", W.setControlIx(W.registrar.publicKey, PublicKey.default), [W.registrar], F.badParams); W.must(W.setControlIx(), [W.registrar]); W.refused("L2.once-and-for-all", W.setControlIx(W.registrar.publicKey, Keypair.generate().publicKey), [W.registrar], F.badRoot);
   { const r = FR.parseRelayRoot(W.data(W.root)); check("L2.root", r.pushProg.equals(W.pf) && r.pushSet.equals(W.set_)); check("L2.root-controller", r.control.equals(W.rc)); }
   W.refused("L3.creator-as-guardian", init({ guardian: l.creator.publicKey }), S, F.userTerms, "a creator that can halt could freeze a falling price");

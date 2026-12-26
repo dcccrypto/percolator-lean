@@ -40,6 +40,10 @@ section("waits", () => { for (const buys of [true, false]) {
   // nothing was saved up: with a position again the mark goes at its speed
   stop(W, p, false); const c0 = cfgOf(W, p); check(`${t}.nothing-saved-up`, c0.paceLeft === 0n, `${c0.paceLeft}`);
 }
+for (const buys of [true, false]) { // the pool is well again while the seat is still there: ten slots later the mark has gone ten 1500ths, not the tenth of the 400 slots before
+  const t = buys ? "long" : "short", { W, p } = start(), feed = p.src.key; take(W, p, buys, 40n * U); W.settle(); stop(W, p); const m = W.markOf(p); let px = m;
+  for (let i = 0; i < 40; i++) { W.wait(10); px = buys ? (px * 101n) / 100n : (px * 99n) / 100n; W.all(feed, px); ok(`${t}.well.crank`, crank(W, p)); } check(`${t}.well.waited`, W.markOf(p) === m); stop(W, p, false); W.wait(10); W.all(feed, px); ok(`${t}.well.crank`, crank(W, p));
+  const n = W.markOf(p) as bigint, went = buys ? n - m : m - n; check(`${t}.well.goes-at-its-speed`, went === (m * 10n) / 1500n, `${f(m)} -> ${f(n)}`); }
 for (const buys of [true, false]) { // the other way: the pool wins by it
   const t = buys ? "long" : "short", { W, p } = start(), feed = p.src.key; take(W, p, buys, 40n * U); W.settle(); stop(W, p); const m = W.markOf(p); feedTo(W, feed, buys ? (m * 98n) / 100n : (m * 102n) / 100n); ok(`${t}.back.crank`, crank(W, p)); check(`${t}.back.moves`, W.markOf(p) !== m, f(W.markOf(p)));
 }
@@ -73,6 +77,14 @@ section("accounts", () => {
   no("accounts.none", go(undefined), 984); no("accounts.of-another-market", go({ cfg: q.rcfg, lpPortfolio: q.lp }), 984); no("accounts.anothers-portfolio", go({ ...own, lpPortfolio: q.lp }), 984); no("accounts.anothers-config", go({ ...own, cfg: q.rcfg }), 984); no("accounts.swapped", go({ cfg: p.lp, lpPortfolio: p.rcfg }), 984);
   const copy = Keypair.generate().publicKey; W.set(copy, W.data(p.rcfg), Keypair.generate().publicKey); no("accounts.copy-of-another-program", go({ ...own, cfg: copy }), 984); W.set(copy, W.data(p.rcfg), W.core); no("accounts.copy-of-core", go({ ...own, cfg: copy }), 984);
   { const d = Buffer.from(W.data(p.rcfg)); W.patch(p.rcfg, (b: Buffer) => b.writeUInt32LE(0, 0)); no("accounts.no-config", go(own), 984); W.patch(p.rcfg, (b: Buffer) => d.copy(b)); }
+  { // another program's root names another controller, and that one's config says that the pool has lost nothing
+    const evil = Keypair.generate().publicKey, root = Keypair.generate().publicKey, c = Buffer.from(W.data(p.rcfg)), g = Buffer.from(W.data(W.root)); c.writeBigUInt64LE(0n, 392); evil.toBuffer().copy(g, 9872); W.set(copy, c, evil); W.set(root, g, evil);
+    const ix = W.crankIx({ ...R, pool: { ...own, cfg: copy } }); ix.keys[5].pubkey = root; no("accounts.another-root", W.send(ix), 975); }
+  // the market's key was used before, by a market that is closed, here or on another dex: the config of that time names the same key, and its pool holds nothing here
+  feedTo(W, feed, 101n * U);
+  for (const [n, at, v] of [["of-its-earlier-life", 232, null], ["of-another-dex", 40, Keypair.generate().publicKey.toBuffer()]] as const) {
+    const c = Buffer.from(W.data(p.rcfg)), lp = Keypair.generate().publicKey; if (v) v.copy(c, at); else c.writeBigUInt64LE(c.readBigUInt64LE(at) + 1n, at); c.writeBigUInt64LE(0n, 392); lp.toBuffer().copy(c, 104); W.set(copy, c, W.rc); W.set(lp, W.data(q.lp), W.core);
+    no(`accounts.${n}`, go({ cfg: copy, lpPortfolio: lp }), 984); check(`accounts.${n}.stays`, W.markOf(p) === m, `${f(m)} -> ${f(W.markOf(p))}`); }
   check("accounts.nothing-moved", W.markOf(p) === m); ok("accounts.its-own", go(own)); check("accounts.waits", W.markOf(p) === m);
   // an empty market needs none: nobody can win against a pool that holds nothing
   feedTo(W, q.src.key, 102n * U); ok("accounts.empty-market", W.send(W.crankIx({ ...W.relayOf(q.l), pool: undefined }))); check("accounts.empty-market-moves", W.markOf(q) === W.feedOf(q.src.key).limPrice && W.markOf(q) !== 100n * U, f(W.markOf(q)));

@@ -7,15 +7,17 @@ Usage: mutants.py OUT_DIR [NAME ...]        all mutants, or the named ones; `con
                                            (mutants.tsv in this folder: 483 mutants of controller feda1b01; the table of 590fddb0 is in the review's logs)
 Env: PIN_TREE (the Core tree the companions build against), CORE_SO, ELFS (published add-on ELFs), JOBS (default 2, ~2 GB each), HEAVY (a queue command that each build is run under, e.g. "heavy run --prio 8 --mem 6").
 RiskController and PoolOrders are one program (risk_controller.so, entry Companions.PoolOrders.entrypoint): a mutant of either is built with the other."""
-import json, os, re, shlex, subprocess, sys
+import json, os, re, shlex, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); COMP = os.path.dirname(os.path.dirname(HERE))
 R, V, F, P, L = "RiskController", "LongTailVault", "FeedRelay", "PushFeed", "Launcher"
 O = "PoolOrders"
+B, RULE = "PoolBook", "FeedRelay+"  # both programs contain them: the pool's book and stop, and `pushState` of the relay. The mutant is in both files
 UM = "usermarket"  # the suite for markets on a pusher feed; it takes the add-ons from a folder (OURS_DIR)
 SUITES = {R: ["risk-main", "risk-exits", "risk-attacks", "risk-init-auth", "addon-392-risk"], V: ["ltv-main", "addon-392-ltv"]}
 SO = {R: ("RISK_SO", "risk_controller"), V: ("LTV_SO", "long_tail_vault")}
 FILE = {R: "risk_controller", V: "long_tail_vault", F: "feed_relay", P: "push_feed", L: "launcher", O: "risk_controller"}
+TWO = ("feed_relay.so", "risk_controller.so")
 NOTHING = "  pure ()\n"
 M = []  # (name, program, old, new, rows expected to fail (prefixes), code the real program answers, what a missing guard allows)
 def m(*a): M.append(a)
@@ -90,7 +92,7 @@ u("um_terms", F, "  SolanaM.require (userTermsU (← loadU64 mData MktOff.maxMov
 u("um_relay_terms", F, *drop("  SolanaM.require (sourceType != SRC_PUSH || userRelayU mode alphaBps maxDevBps maxSourceAge maxConfBps multBps) RErr.userTerms"), ["L4."], "982", "a relay that takes old or uncertain prices")
 u("um_init_cap", F, *drop("  SolanaM.require (most <= (← loadU64 fd PushFeed.FeedOff.capUsd)) RErr.oiCap"), ["L9.open"], "983", "a market whose own limit is over the cap of the feed")
 u("um_pyth_marker", F, "  else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms", "  else pure ()", ["L10."], "982", "a Pyth market that the RiskController takes for a user market: nobody can open in it")
-u("um_crank_fresh", F, *drop("  checkPushFresh cData (AccountView.dataPtr source) curSlot"), ["O3.", "Q3.the-pause-stops-the-mark"], "stale", "the mark follows a price that nobody confirms, also in a pause")
+u("um_crank_fresh", F, *drop("  checkPushFresh cData (AccountView.dataPtr source) curSlot curTs"), ["O3.", "Q3.the-pause-stops-the-mark"], "stale", "the mark follows a price that nobody confirms, also in a pause")
 u("um_limit", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU 0 raw (if nowSlot > ls then nowSlot - ls else 0)", ["P2.", "P3.", "R3.", "O5.one", "Q1."], "-", "the mark jumps with the pool price: a pump of a minute is paid out in full")
 u("um_limit_per_post", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU lim raw (if nowSlot > ls then LIM_SLOTS else 0)", ["P3.", "R3.", "Q1."], "-", "each post moves the price by a whole minute's step")
 u("um_gap_wide", R, "  let d := mark * gapBps spread / BPS_DEN", "  let d := mark / 50", ["J1."], "-", "the last 2 % of every jump is certain money for whoever is let in, and the pool pays it")
@@ -247,15 +249,14 @@ o("po_flat_stays_marked", *drop("  endIfFlat s tData (← loadU64 cData CfgOff.m
 o("po_part_ends_the_close", *drop("  if (← legRawMag tData mid) != 0 then return ()"), ["OWN.a-part-does-not-end-it"], "-", "AL-1 again: a winner sells one contract and keeps the rest")
 o("po_busy_withdraw", *drop("  SolanaM.require ((← loadU8 s SeatOff.state) != ASKED) OErr.busy"), ["ASK.no-withdrawal-now"], "1042", "margin leaves while a close waits")
 o("po_busy_ask", "    else requireState s 0\n    startAsk s qty worst now ts\n", "    startAsk s qty worst now ts\n", ["ASK.not-twice"], "1042", "a wish is renewed for ever")
-o("po_busy_settle", "  SolanaM.require ((← loadU8 s SeatOff.state) != 0) OErr.busy\n  checkRelay mkt relay\n", "  checkRelay mkt relay\n", ["ASK.no-wish-no-fill", "ASK.once"], "1042", "a settled wish is filled again by anybody")
+o("po_busy_settle", "  if (← loadU8 s SeatOff.state) == 0 then return () -- somebody was faster\n", "", ["ASK.no-wish-no-fill", "ASK.once"], "1042", "a settled wish is filled again by anybody")
 o("po_ask_ends_orders", "  nextSeq s\n  askOwn s qty worst now ts\n", "  askOwn s qty worst now ts\n", ["STR.a-wish-ends-orders"], "1045", "an order from before the wish fills after it")
 o("po_push_delay", *drop("  SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet"), ["PSH.post-too-early"], "1052", "a wish is filled at a price that was known when it was made")
 o("rc_age_wraps", "  SolanaM.require (satAdd (← loadU64 cData CfgOff.t0Slot) (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung", "  SolanaM.require ((← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung", ["ENDS.too-young-the-largest"], "1026", "a minimum age near 2^64 wraps, and the market opens at once", prog=R)
 o("po_push_age", "      storeTwo ts PUSH_AGE out\n", "      storeTwo ts 100000 out\n", ["PSH.post-too-old"], "1052", "the filler picks an old price")
-o("po_push_since", *drop("  SolanaM.require ((← postSince fd (← loadU64 fd PushFeed.FeedOff.lastAggSlot) (ts - age) 0) == 1) OErr.notYet -- a clock below `age` wraps to a time that no post has"), ["HALT.ask-17895s.old-price", "HALT.thin.old-price", "HALT.two.old-price"], "1052", "after a halt the first transaction trades at a price that is hours old")
-o("po_push_since_any", "    if made <= agg && least <= time then return 1\n", "    if least <= time then return 1\n", ["HALT.ask-17895s.one-pusher-is-not-enough"], "1052", "one new post makes the price from before the halt look new")
-o("po_push_since_slot", "postSince fd (← loadU64 fd PushFeed.FeedOff.lastAggSlot)", "postSince fd pub", ["HALT.runs."], "1052", "while a token moves fast no seat can be closed at a price that is good: its pusher has posted again")
-o("po_push_since_long", "(← loadU64 fd PushFeed.FeedOff.lastAggSlot) (ts - age) 0)", "(← loadU64 fd PushFeed.FeedOff.lastAggSlot) (ts - age - 1) 0)", ["HALT.one-more-is-too-old", "HALT.thin.151-do-not"], "1052", "the age in seconds is not the one that is written down")
+o("po_push_since", *drop("  if curTs > (← loadU64 fd PushFeed.FeedOff.aggTime) + age then return 2"), ["HALT.ask-17895s.old-price", "HALT.thin.old-price", "HALT.two.old-price"], "1052", "after a halt the first transaction trades at a price that is hours old", prog=RULE)
+o("po_push_since_any", "  storeU64 p PostOff.postSlot nowSlot\n", "  storeU64 p PostOff.postSlot nowSlot\n  storeU64 fd FeedOff.aggTime nowTs\n", ["HALT.ask-17895s.one-pusher-is-not-enough"], "1052", "one new post makes the price from before the halt look new", prog=P)
+o("po_push_since_long", "PushFeed.FeedOff.aggTime) + age then", "PushFeed.FeedOff.aggTime) + age + 1 then", ["HALT.one-more-is-too-old", "HALT.thin.151-do-not"], "1052", "the age in seconds is not the one that is written down", prog=RULE)
 o("po_pyth_delay", "firstPyth rl price (asked + ASK_DELAY)", "firstPyth rl price asked", ["STR.ask.first-price-before-the-delay-is-over"], "1052", "a price from the second of the wish")
 o("po_pyth_after", *drop("  SolanaM.require (t <= made) OErr.notYet"), ["ASK.price-too-early"], "1052", "a price from before the wish")
 o("po_pyth_first", *drop("  SolanaM.require (before < t) OErr.notYet"), ["ASK.second-price"], "1052", "the filler picks a later price")
@@ -289,7 +290,7 @@ k("po_bk_gain_ahead", "  if lost then satAdd l v else if l < v then 0 else l - v
 k("po_bk_sign", "let lost := long == (mark < was)", "let lost := long != (mark < was)", ["PUSH.loss-is-booked"], "-", "gains are booked as losses and losses as gains")
 k("po_bk_round_loss", "if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE", "mulDiv64 m d POS_SCALE", ["PUSH.a-loss-is-rounded-up"], "-", "a loss is rounded for the winner")
 k("po_bk_round_gain", "if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE", "OldKernels.mulDiv64CeilSat m d POS_SCALE", ["PUSH.a-gain-is-rounded-down"], "-", "a gain is rounded up")
-k("po_bk_mark_kept", "  storeU64 cData CfgOff.bookMark mark\n", "", ["PUSH.loss-is-booked"], "-", "a move is counted against an old mark")
+k("po_bk_mark_kept", "  storeU64 cData CfgOff.bookMark (← loadU64 mData MktOff.markPrice)\n", "", ["PUSH.loss-is-booked"], "-", "a move is counted against an old mark")
 k("po_bk_slot_kept", "  storeU64 cData CfgOff.bookSlot now\n", "", ["PUSH.the-same-time-fades-once"], "-", "the same time is forgotten at every look")
 k("po_bk_tenth_wide", "let most := eq / LOSS_PARTS", "let most := eq / 9", ["PUSH.not-more"], "1024", "more than a tenth of the pool is at risk")
 k("po_bk_tenth_narrow", "let most := eq / LOSS_PARTS", "let most := eq / 11", ["PUSH.up-to-it"], "-", "less than a tenth")
@@ -327,28 +328,27 @@ o("po_limit_source", *drop("  requireKeyEq (AccountView.keyPtr source) (rl + Fee
 o("po_limit_exit", "  if exitQ == 1 then storeU64 out 0 cap\n  else openLimit rl root out source cap", "  openLimit rl root out source cap", ["SHUT.user.paused-close", "SHUT.pyth.retired-close", "SHUT.pyth.retired-stop-loss"], "1034", "a stopped source holds the holders in")
 
 # ---- CloseWinner (op 21) ----
-o("po_cw_book", *drop("  bookLoss cData mData eq (← legPosMag lpData mData mid) (← legLong lpData mid) now"), ["PUMP.anybody-asks"], "1055", "the loss since the last fill is not seen: the winners stay")
-o("po_cw_calm_book", *drop("  if (← hasBook cData mData) == 0 then return 0"), ["PUSH.pyth-nobody-is-closed"], "1055", "report words of a public-feed pool are read as a loss: its winners are closed")
+o("po_cw_book", "(← bookAt cData mData eq m long now)) == 0", "(← loadU64 cData CfgOff.bookLossAt)) == 0", ["PUMP.anybody-asks"], "1055", "the loss since the last fill is not seen: the winners stay")
+o("po_cw_calm_book", "  if (← hasBook cData mData) == 0 then return 0\n  pastStop", "  pastStop", ["PUSH.pyth-nobody-is-closed"], "1055", "report words of a public-feed pool are read as a loss: its winners are closed")
 o("po_cw_quarter", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 4", ["PUMP.anybody-asks"], "1055", "closes from a quarter only", prog=R)
 o("po_cw_sixth", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 6", ["PUMP.not-yet", "PUMP.exactly-a-fifth"], "1055", "closes from a sixth", prog=R)
-o("po_cw_at_a_fifth", "  if eq / LOSS_STOP < (← loadU64 cData CfgOff.bookLossAt) then return 1", "  if eq / LOSS_STOP <= (← loadU64 cData CfgOff.bookLossAt) then return 1", ["PUMP.exactly-a-fifth"], "1055", "closes at exactly a fifth")
-o("po_cw_calm", *drop("  SolanaM.require ((← lostTooMuch cData mData lpData mid) == 1) OErr.calm"), ["PUMP.not-yet"], "1055", "anybody closes winners of a pool that has lost little")
-o("po_cw_against", *drop("  SolanaM.require ((← againstPool (AccountView.dataPtr pfl) lpData mid) == 1) OErr.calm"), ["PUMP.not-the-loser"], "1055", "anybody closes any seat once the pool has lost")
+o("po_cw_at_a_fifth", "  if eq / LOSS_STOP < loss then return 1", "  if eq / LOSS_STOP <= loss then return 1", ["PUMP.exactly-a-fifth"], "1055", "closes at exactly a fifth")
+o("po_cw_calm", *drop("  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData eq m long now)) == 0 then return ()"), ["PUMP.not-yet"], "1055", "anybody closes winners of a pool that has lost little")
+o("po_cw_against", *drop("  if (← againstPool (AccountView.dataPtr pfl) lpData mid) == 0 then return ()"), ["PUMP.not-the-loser"], "1055", "anybody closes any seat once the pool has lost")
 o("po_cw_same_side", *drop("  if t == l then return 0"), ["PUMP.not-the-loser"], "1055", "seats on the pool's own side are closed: its position grows")
 o("po_cw_flat_seat", *drop("  if (← legRawMag tData mid) == 0 then return 0"), ["RUG.a-flat-seat-is-left"], "1055", "a flat seat gets a wish and is held")
 o("po_cw_flat_pool", *drop("  if (← legRawMag lpData mid) == 0 then return 0"), ["PUMP.a-flat-pool-closes-nobody"], "1055", "a pool with no position closes holders")
-o("po_cw_live_ask", *drop("  noLiveForce s now"), ["PUMP.not-twice", "FORCE.not-asked-anew"], "1042", "anybody renews a forced close for ever: it is never filled")
-o("po_cw_own_ask", "  if (← loadU8 s SeatOff.state) != FORCED then return ()\n  SolanaM.require (now >", "  if (← loadU8 s SeatOff.state) == 0 then return ()\n  SolanaM.require (now >", ["FORCE.over-his-own-wish"], "1042", "a wish at a price that never comes shelters the winner")
-o("po_cw_half", "  if eq / POOL_SHARE < worth then return 1\n", "", ["HALF.asked"], "1055", "a pool whose own position is worth far more than its money waits for the loss")
+o("po_cw_live_ask", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData eq m long now\n", "  bookLoss cData mData eq m long now\n", ["PUMP.not-twice", "FORCE.not-asked-anew"], "1042", "anybody renews a forced close for ever: it is never filled")
+o("po_cw_own_ask", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData eq m long now\n", "  if (← loadU8 s SeatOff.state) != 0 then return ()\n  bookLoss cData mData eq m long now\n", ["FORCE.at-any-price", "FORCE.over-his-own-wish"], "-", "a wish at a price that never comes shelters the winner")
+o("po_cw_half", *drop("  if eq / POOL_SHARE < (← poolHeld mData lpData mid) then return 1"), ["HALF."], "-", "a pool whose own position is worth far more than its money waits for the loss")
 o("po_cw_half_share", "def POOL_SHARE : UInt64 := 2", "def POOL_SHARE : UInt64 := 3", ["HALF.client-and-chain"], "1055", "winners are closed from a third")
-o("po_cw_record", *drop("  SolanaM.require ((← clampRec (AccountView.dataPtr rec) (AccountView.dataPtr pfl) mid) != 0) OErr.calm"), ["FORCE.rec.none"], "1055", "a seat is held by a close that can take nothing")
+o("po_cw_record", *drop("  if (← clampRec (AccountView.dataPtr rec) (AccountView.dataPtr pfl) mid) == 0 then return ()"), ["FORCE.rec.none"], "1055", "a seat is held by a close that can take nothing")
 o("po_cw_not_forced", "  startAsk s 0 0 now ts\n  storeU8 s SeatOff.state FORCED\n", "  startAsk s 0 0 now ts\n", ["FORCE.it-says-so", "FORCE.no-drop"], "1052", "the winner drops the pool's close and keeps the position")
 o("po_fc_drop_clock", "  if (← loadU8 s SeatOff.state) == FORCED then\n    SolanaM.require (now >", "  if (← loadU8 s SeatOff.state) == 9 then\n    SolanaM.require (now >", ["FORCE.no-drop-after-a-minute-of-clock"], "1052", "a forced close is dropped after 20 s, while it can be filled")
 o("po_fc_drop_last_slot", "    SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.notYet", "    SolanaM.require (now >= (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.notYet", ["FORCE.no-drop-in-its-last-slot"], "1052", "one slot too early")
 o("po_fc_whole", "  if (← loadU8 s SeatOff.state) != FORCED then return (← loadU64 s SeatOff.askQty)\n", "  if true then return 0xFFFFFFFFFFFFFFFF\n", ["FORCE.part.as-far-as-the-pool", "FORCE.rec.covered-part"], "-", "a forced close turns the pool's position round, or meets a gate for openings and never lands")
 o("po_fc_pool_side", "  lowerOf ours his\n", "  return his\n", ["FORCE.part.as-far-as-the-pool"], "-", "more than the pool holds")
 o("po_fc_record", "  lowerOf ours his\n", "  return ours\n", ["FORCE.rec.covered-part"], "-", "more than was opened here")
-o("po_cw_ask_149", "SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", "SolanaM.require (now >= (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.busy", ["AGAIN.edge.150."], "1042", "a close by the pool is replaced in the last slot it can be filled")
 _CW = "  checkCfg rcfg progId\n  let cData := AccountView.dataPtr rcfg\n  checkOrders cData\n  checkBoundMkt mkt cData\n  checkLp lp cData\n  checkSeatAccounts rcfg pfl seat rec progId\n"
 def cw(name, drop_, *a): o(name, _CW, _CW.replace(drop_, ""), *a)
 cw("po_cw_cfg", "  checkCfg rcfg progId\n", ["FORGE.cw.cfg-of-another-program"], "IllegalOwner", "an account of another program is read as the pool (the seat check still binds the key)")
@@ -392,9 +392,9 @@ o("pu_uncovered", "  if exitQ == 1 then\n    let px ← underPx", "  if exitQ <=
 o("pu_number", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\n  nextSeq s\n  restCancel s 0xFFFFFFFFFFFFFFFF\n  log64 EVT_UNDER", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\n  restCancel s 0xFFFFFFFFFFFFFFFF\n  log64 EVT_UNDER", ["UNDER.pyth.next-number", "UNDER.user.next-number"], "1045", "an order from before fills after the seat was closed")
 o("pu_wish", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\n  nextSeq s\n  restCancel s 0xFFFFFFFFFFFFFFFF\n  log64 EVT_UNDER", "  storeU8 s SeatOff.askLate 0\n  nextSeq s\n  restCancel s 0xFFFFFFFFFFFFFFFF\n  log64 EVT_UNDER", ["UNDER.pyth.the-wish-ends", "UNDER.user.the-wish-ends"], "-", "a wish without a position holds the seat")
 o("pu_ended", *drop("  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return () -- the one before has ended the market"), ["UNDER.pyth.the-market-ends", "UNDER.user.the-market-ends"], "-", "goes on in a market that the seat before has ended")
-o("pu_no_position", *drop("  if qty == 0 then return ()"), ["UNDER.pyth.dust", "UNDER.user.dust"], "1023", "a position worth no contract refuses the whole list")
+o("pu_no_position", "  if qty == 0 then return ()\n  let st ← stackAlloc 24", "  let st ← stackAlloc 24", ["UNDER.pyth.dust", "UNDER.user.dust"], "1023", "a position worth no contract refuses the whole list")
 o("pu_old_mark", *drop("  SolanaM.require (now <= satAdd (← loadU64 mData MktOff.lastOracleSlot) (← loadU64 mData MktOff.maxStaleness)) PErr.oracleStale"), ["UNDER.pyth.old-mark-judges-nobody", "UNDER.user.old-mark-judges-nobody"], "106", "judges seats by an old mark")
-o("pu_push_age", "  SolanaM.require (now - pub <= age) OErr.notYet\n", "", ["UNDER.user.old-source"], "1052", "an old pusher price counts")
+o("pu_push_age", *drop("  if curSlot - pub > age then return 2"), ["UNDER.user.old-source"], "1052", "an old pusher price counts", prog=RULE)
 o("pu_push_sixty", "    storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) out\n    pushNow rl source", "    storeTwo ts PUSH_AGE out\n    pushNow rl source", ["AGAIN.both.62.op-23", "WAVE3.line.two.150-slots"], "1052", "ops 22 and 23 stop for a price that still moves the mark: sides grow, seats go broke meanwhile")
 o("p2_push_old", "    storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) out\n    pushNow rl source", "    storeTwo ts ((← loadU64 rl FeedRelay.CfgOff.maxSourceAge) + 1) out\n    pushNow rl source", ["WAVE3.line.two.151-slots"], "1052", "one slot older than the relay takes it")
 o("pu_pyth_age", "FeedRelay.readSource rl source false now ts", "FeedRelay.readSource rl source true now ts", ["UNDER.pyth.old-source"], "300", "nothing: the next line refuses the pair (0, 0) that is read then, with another code (1052)")
@@ -411,8 +411,8 @@ o("p2_short_part", "(← lowerOf a b)", "(← lowerOf a a)", ["TWO.on-a-forced-s
 o("p2_long_part", "(← lowerOf a b)", "(← lowerOf b b)", ["TWO.small", "TWO.no-record"], "-", "the long seat's size is not looked at")
 o("p2_record", "  sideWorth mData long (← clampRec (AccountView.dataPtr rec_) tData mid)", "  sideWorth mData long (← legRawMag tData mid)", ["TWO.no-record"], "1055", "contracts that were not opened here are closed")
 o("p2_side", *drop("  if (← legLong tData mid) != long then return 0"), ["TWO.wrong-way-round", "TWO.two-longs"], "1055", "the first seat may be the short one: the trade runs the wrong way round")
-o("p2_status", *drop("  SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) OErr.calm"), ["TWO.wind-down-with-a-price"], "1055", "goes on to Core in a wind-down")
-o("p2_book", *drop("  SolanaM.require ((← hasBook cData mData) == 1) OErr.calm"), ["TWO.pyth"], "1055", "seats on a public feed are closed against each other")
+o("p2_status", "  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0\n  if (← hasBook cData mData) == 0 then return 0\n  let mid", "  if (← hasBook cData mData) == 0 then return 0\n  let mid", ["TWO.wind-down-with-a-price"], "1055", "goes on to Core in a wind-down")
+o("p2_book", "  if (← hasBook cData mData) == 0 then return 0\n  let mid", "  let mid", ["TWO.pyth"], "1055", "seats on a public feed are closed against each other")
 o("p2_market_limit", "  else lowerOf recs oi\n", "  else return recs\n", ["TWO.records-too-high"], "1055", "a record that a broke seat left behind makes a side look larger than the market")
 o("p2_pools_part", "lowerOf recs (← overOr0 oi (← legPosMag lpData mData mid))", "lowerOf recs oi", ["TWO.open-dex.pools-own-part"], "1055", "the pool's own contracts count as a seat's")
 o("p2_px_gap", "nearer mark lo most true", "nearer mark lo 0xFFFFFFFFFFFF true", ["TWO.price.pushed-up.says"], "-", "a push of the source takes the short seat's money")
@@ -425,7 +425,7 @@ o("pg2_gap", "  nearer mark base (← lowerOf (← forcedMost mData mark) (← p
 o("pg2_own", *drop("  if (← loadU8 s SeatOff.state) != FORCED then return base"), ["GAP.own.at-the-source"], "-", "an owner who sees a crash gets out at a tenth under the old mark")
 o("pc_owed", "  let eq ← poolWorth mData lpData mid\n", "  let eq ← freshEquity mData lpData mid\n", ["CALM.never-settled-again.op21", "CALM.owed.op21"], "1055", "not settling a calm pool closes its winners")
 o("pc_owed_two", "  let eq ← poolWorth mData lpData (← loadU64 cData CfgOff.marketId)\n", "  let eq ← freshEquity mData lpData (← loadU64 cData CfgOff.marketId)\n", ["CALM.two.owed"], "1055", "the same for seats against each other")
-o("pc_wind_down", *drop("  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0"), ["TWO.wind-down.op21"], "1055", "a winner is held for 150 slots in a market that has no price any more")
+o("pc_wind_down", "  if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0\n  if (← hasBook cData mData) == 0 then return 0\n  pastStop", "  if (← hasBook cData mData) == 0 then return 0\n  pastStop", ["TWO.wind-down.op21"], "1055", "a winner is held for 150 slots in a market that has no price any more")
 o("pc_broke_first", "  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty -- whatever the source says: Core lets anybody do this, but would leave the record\n  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()\n", "  if (← isUnder mData tData st (c + 56) (← lineBps (AccountView.dataPtr rcfg) mData)) == 0 then return ()\n  if (← loadU64 st 16) != 0 then return ← closeBroke c t qty\n", ["UNDER.pyth.broke-and-bounced.closed"], "-", "a bounce of the source keeps a broke seat in the list's way")
 o("pc_key_rest", "  storeU64 e 32 (← loadU64 ix.ptr 8)\n  nextSeq s\n  restCancel s 0xFFFFFFFFFFFFFFFF\n", "  storeU64 e 32 (← loadU64 ix.ptr 8)\n  nextSeq s\n", ["DEAD.its-old-order-does-not"], "1045", "a key that comes back brings its old resting orders back")
 o("pc_under_rest", "  nextSeq s\n  restCancel s 0xFFFFFFFFFFFFFFFF\n  log64 EVT_UNDER", "  nextSeq s\n  log64 EVT_UNDER", ["DEAD.closed", "DEAD.a-resting-opening-after-op22"], "1045", "a resting order from before opens a new position after the close")
@@ -468,7 +468,7 @@ o("pw_no_wish_clock", "  storeU8 s SeatOff.askLate 0\n  if st == ASKED", "  if s
 o("pw_forced_withdraw", "  SolanaM.require ((← loadU8 s SeatOff.state) != ASKED) OErr.busy\n", "  requireState s 0\n", ["FORCE.his-money-is-his"], "-", "whoever marks a seat locks its money")
 o("pw_money_alone", *drop("  forceOver s (← OldKernels.getClockSlot)"), ["WAVE3.long.late.no-money-out"], "-", "fixes-02: the money leaves a seat whose own wish is still open")
 o("pw_fill_alone", "  forceOver s now\n  mayFill s", "  mayFill s", ["WAVE3.long.late.no-fast-close"], "-", "fixes-02: an order fills beside the owner's open wish")
-o("pw_mark_alone", "  forceOver s now\n  noLiveForce s now\n", "  noLiveForce s now\n", ["AGAIN.own."], "-", "a new mark takes the owner's younger wish away")
+o("pw_mark_alone", "  forceOver s now\n  takeOver s now ts\n", "  takeOver s now ts\n", ["AGAIN.own."], "-", "a new mark takes the owner's younger wish away")
 o("pw_drop_alone", "  forceOver s now\n  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", "  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", ["WAVE3.line.long.young"], "-", "a wish is taken back before its 20 s")
 o("pw_near_none", *drop("      nearOnly s mData px"), ["WAVE3.long.late.not-past-a-tenth"], "-", "move-01: the rest of a forced close goes at any distance from the mark")
 o("pw_near_band", "  SolanaM.require ((← apartBy px mark) <= (← forcedMost mData mark)) OErr.notYet\n", "  SolanaM.require ((← apartBy px mark) <= (← bandOf mData mark)) OErr.notYet\n", ["WAVE.long.wide."], "-", "in a market with little leverage the rest goes further than a tenth")
@@ -486,7 +486,7 @@ o("pw_wait_own_more", "(← ownSlot s) + PUSH_DELAY then return 1", "(← ownSlo
 o("pw_part_asked", "    if (← loadU8 d 1) == 1 then return 1\n", "    if (← loadU8 d 1) == 9 then return 1\n", ["WAVE."], "-", "no way round a refusal of the owner's part that the program does not foresee")
 o("pw_part_any", "  if (← loadU8 s SeatOff.state) != FORCED then return 0\n  if len >= 2", "  if len >= 2", ["WAVE3.line."], "-", "anybody ends an owner's wish without a fill")
 o("pw_over", "  if (← stillForced s now) == 1 then return ()\n  if (← loadU64 s SeatOff.askQty) == 0 then return ()\n  if (← ownSlot s) + PUSH_LIFE < now then return ()\n  ownAlone s\n", "  return ()\n", ["WAVE3.long.late."], "1042", "the owner's wish dies with the pool's close, though its time is not over")
-o("pw_over_early", *drop("  if (← stillForced s now) == 1 then return ()"), ["WAVE.", "FORCE.", "KEPT."], "-", "a wish turns the pool's close into the owner's: he drops it")
+o("pw_over_early", "  if (← stillForced s now) == 1 then return ()\n  if (← loadU64 s SeatOff.askQty) == 0", "  if (← loadU64 s SeatOff.askQty) == 0", ["WAVE.", "FORCE.", "KEPT."], "-", "a wish turns the pool's close into the owner's: he drops it")
 o("pw_over_own_past", *drop("  if (← ownSlot s) + PUSH_LIFE < now then return ()"), ["WAVE3.line.long.young.both-over"], "-", "stuck-01: a wish that is over comes back as an ordinary one")
 o("pw_alone_slot", "  storeU64 s SeatOff.askSlot (← ownSlot s)\n", "", ["WAVE."], "-", "the owner's rest gets the pool's clock: a price from before the wish")
 o("pw_alone_late", "  storeU8 s SeatOff.askLate 1\n  storeU8 s SeatOff.state ASKED\n", "  storeU8 s SeatOff.state ASKED\n", ["KEPT.long.far."], "-", "the rest of a forced close goes at any distance from the mark")
@@ -554,7 +554,64 @@ o("po_dead_kept", *cut(_DEADP), ["DEAD-UNITS.pool.the-next-order"], "ArithmeticO
 o("po_dead_any", *drop("  if (← legPosMag lpData mData mid) != 0 then return ()"), ["BOUNCE.", "DEAD-UNITS."], "-", "an order asks Core to clear a living position and is refused")
 o("po_dead_none", *drop("  if (← legRawMag lpData mid) == 0 then return ()"), ["BOUNCE.", "DEAD-UNITS."], "-", "the first order of a pool asks Core to clear nothing and is refused")
 
+# ---- the mark waits for the closes of a pool at its stop, one function says whether a price counts, and the mark has a speed of its own (suite closed-waits) ----
+CWAITS = "closed-waits"
+def x(name, prog, *a): M.append((name, prog) + a); USER.add(name); SUITE_OF[name] = CWAITS
+_W = "  if target == mark then return 0\n"
+x("mw_never", F, "  if waits == 1 then\n", "  if waits == 9 then\n", ["long.the-mark-stays", "short.the-mark-stays"], "-", "r3: the mark runs away from a winner whom nobody can close: 74 % of the pool")
+x("mw_always", B, *drop("  if long == up then return 0"), ["long.back.moves", "short.back.moves"], "-", "the mark stands though the pool would win by the step")
+x("mw_other_way", B, "  if long == up then return 0\n", "  if long != up then return 0\n", ["long.the-mark-stays", "short.the-mark-stays"], "-", "the mark waits on the wrong side")
+x("mw_book_old", B, "(← bookAt cData mData (← freshEquity mData lpData mid) m (long == 1) now)", "(← loadU64 cData CfgOff.bookLossAt)", ["alone."], "-", "the loss since the last look is not seen: nobody looks, nothing waits")
+x("mw_calm", B, "  pastStop mData lpData mid (← bookAt cData mData (← freshEquity mData lpData mid) m (long == 1) now)\n", "  return 1\n", ["calm.moves"], "-", "the mark stands with a pool that has lost nothing")
+x("mw_crumb_all", B, *drop("  if (← poolHeld mData lpData mid) < (← poolWorth mData lpData mid) / CRUMB then return 0"), ["crumb.moves"], "-", "a position of one contract stops a market")
+x("mw_crumb_300", B, "def CRUMB : UInt64 := 200", "def CRUMB : UInt64 := 300", ["crumb.moves"], "-", "smaller positions stop it")
+x("mw_crumb_150", B, "def CRUMB : UInt64 := 200", "def CRUMB : UInt64 := 150", ["more.waits"], "-", "larger positions do not")
+x("mw_empty", F, "  let user := srcType == SRC_PUSH && !isEmpty\n", "  let user := srcType == SRC_PUSH\n", ["accounts.empty-market"], "984", "a market without positions needs the accounts of a pool")
+x("mw_none", F, *drop("  if user then SolanaM.require (n >= 8) RErr.noPool"), ["accounts.none"], "984", "whoever leaves the pool's accounts out moves the mark past the stop")
+x("mw_owner", F, *drop("  requireKeyEq (AccountView.ownerPtr rcfg) (g + RootOff.control) RErr.noPool"), ["accounts.copy-of-another-program"], "984", "a forged config says that the pool has lost nothing")
+x("mw_root", F, "  let g ← checkRoot root progId\n  let c := AccountView.dataPtr rcfg\n", "  let g := AccountView.dataPtr root\n  let c := AccountView.dataPtr rcfg\n", ["accounts.another-root"], "975", "a forged root names a forged controller")
+x("mw_size", F, *drop("  SolanaM.require ((← AccountView.dataLen rcfg) == RiskController.CfgOff.size) RErr.noPool"), ["accounts."], "984", "another account of the controller stands in for the config")
+x("mw_magic", F, *drop("  SolanaM.require ((← loadU32 c RiskController.CfgOff.magic) == RiskController.MAGIC_RCFG) RErr.noPool"), ["accounts.no-config"], "984", "another account of the controller stands in for the config")
+x("mw_market", F, *drop("  requireKeyEq (c + RiskController.CfgOff.market) (AccountView.keyPtr mkt) RErr.noPool"), ["accounts.of-another-market"], "984", "the pool of another market, which has lost nothing, speaks for this one")
+x("mw_dex", F, *drop("  requireKeyEq (c + RiskController.CfgOff.dex) (m + MktOff.dex) RErr.noPool"), ["accounts.of-another-dex"], "984", "a creator makes the market on another dex first and keeps that config")
+x("mw_number", F, *drop("  SolanaM.require ((← loadU64 c RiskController.CfgOff.marketId) == (← loadU64 m MktOff.marketId)) RErr.noPool"), ["accounts.of-its-earlier-life"], "984", "a creator closes the market, makes it again with the same key and keeps the old config")
+x("mw_lp", F, *drop("  requireKeyEq (c + RiskController.CfgOff.lpPfl) (AccountView.keyPtr lp) RErr.noPool"), ["accounts.anothers-portfolio"], "984", "a portfolio that holds nothing stands in for the pool's")
+x("mw_saved", F, *drop("    storeU64 cData CfgOff.paceLeft 0"), ["long.nothing-saved-up", "short.nothing-saved-up"], "-", "after the wait the mark jumps a tenth")
+x("mw_clock", F, "    storeU64 cData CfgOff.paceSlot now\n    log64 EVT_WAIT", "    log64 EVT_WAIT", ["long.well.goes-at-its-speed", "short.well.goes-at-its-speed"], "-", "the same: the slots of the wait count")
+x("mp_free", F, "  return towardsU mark target ((← paceRoom cData mark now) / PACE_DIV)\n", "  return target\n", ["pace.", "long.well.", "short.well."], "-", "after a wait the mark runs after the feed, and the other side is broke before anybody can close it")
+x("mp_not_spent", F, *drop("  if user then paceSpend cData oldP np curSlot"), ["pace."], "-", "a tenth in every step")
+x("mp_wider", F, "def PACE_DIV   : UInt64 := 1500", "def PACE_DIV   : UInt64 := 1499", ["pace.", "long.well."], "-", "not the speed that is written down")
+x("mp_longer", F, "def PACE_SLOTS : UInt64 := 150", "def PACE_SLOTS : UInt64 := 151", ["pace."], "-", "more than a tenth at once")
+x("mp_left_lost", F, "(if went < room then room - went else 0)", "0", ["pace."], "-", "what was left is lost: a mark that is moved each slot is slower than one that is not")
+x("mp_down", F, "  else (if mark - target < room then target else mark - room)", "  else target", ["pace.", "short."], "-", "a falling mark has no limit")
+x("ps_relay_older", F, "  let r ← pushState cData fd curSlot curTs (← loadU64 cData CfgOff.maxSourceAge)\n", "  let r ← pushState cData fd curSlot curTs ((← loadU64 cData CfgOff.maxSourceAge) + 100)\n", ["same."], "-", "r3 F1 the other way round: the mark moves on a price at which nobody can be closed")
+x("ps_forced_60", O, "      storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) out\n", "      storeTwo ts PUSH_AGE out\n", ["same.16."], "1052", "r2 and r3: the close by the pool takes a younger price than the relay")
+x("ps_source_60", O, "    storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) out\n    pushNow rl source now out\n", "    storeTwo ts PUSH_AGE out\n    pushNow rl source now out\n", ["same.22.", "same.23."], "1052", "the same for ops 22 and 23")
+def y(name, *a): o(name, *a, prog=RULE)
+y("ps_age_wide", "  if curSlot - pub > age then return 2\n", "  if curSlot - pub > age + 1 then return 2\n", ["HALT.runs.", "AGAIN.age.", "UNDER.user."], "1052", "one slot older")
+y("ps_none", *drop("  if raw == 0 then return 1"), ["PUSH.", "FEED."], "1052", "a feed that has no price yet")
+y("ps_max", *drop("  if raw > MAX_PRICE then return 1"), ["STR.absurd-price"], "1047", "a price outside of the arithmetic")
+y("ps_future", *drop("  if pub > curSlot then return 1"), ["PUSH."], "1052", "a price from a slot that has not been")
+y("ps_unsure", *drop("  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN) then return 3"), ["PSH.", "UNDER.user."], "1052", "a price that the pushers do not agree on")
+# ops 16, 21 and 23 leave out who has nothing to do, without an error and without a trace
+o("sk_over_16", *drop("  if (← forceGone s now) == 1 then return ()"), ["AGAIN.over.", "FORCE.", "WAVE."], "1052", "a close whose time is over makes the keeper's whole transaction fail")
+o("sk_flat_23", "  if qty == 0 then return ()\n  let mkt : AccountView", "  let mkt : AccountView", ["TWO."], "-", "nothing to close makes the keeper's whole transaction fail")
+o("sk_book_21", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData eq m long now\n", "  bookLoss cData mData eq m long now\n  if (← stillForced s now) == 1 then return ()\n", ["PUMP.not-twice", "AGAIN."], "-", "a stranger writes the pool's book without closing anybody")
+o("sk_no_book_21", *drop("  bookLoss cData mData eq m long now"), ["PUMP."], "-", "op 21 does not write the book")
+# the registrar names the controller, once
+u("sc_signer", F, "  SolanaM.require (← AccountView.isSigner registrar) RErr.notRegistrar\n  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", "  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", ["L2.the-registrar-signs"], "974", "a stranger names the controller")
+u("sc_who", F, "  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", "  SolanaM.require (← keyIsZero (g + RootOff.control))", ["L2.only-the-registrar-names-the-controller"], "974", "a stranger names the controller")
+u("sc_once", F, *drop("  SolanaM.require (← keyIsZero (g + RootOff.control)) RErr.badRoot"), ["L2.once-and-for-all"], "975", "the registrar changes the controller under markets that are there")
+u("sc_zero", F, *drop("  SolanaM.require (!(← keyIsZero (ix.ptr + 8))) RErr.badParams"), ["L2.not-nobody"], "963", "nobody is named")
+u("sc_needed", F, *drop("  SolanaM.require (!(← keyIsZero (root + RootOff.control))) RErr.notRegistered"), ["L2.no-controller-named-yet"], "976", "a market whose mark can never move again once somebody has a position")
+
+# the book and the stop of the pool stand in PoolBook.lean
+for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short", "po_bk_day_long", "po_bk_fade_whole", "po_bk_fade_one_day", "po_bk_fade_unbounded", "po_bk_no_fade", "po_bk_fade_wraps", "po_bk_gain_lost", "po_bk_gain_ahead",
+           "po_bk_sign", "po_bk_round_loss", "po_bk_round_gain", "po_bk_tenth_wide", "po_bk_tenth_narrow", "po_bk_factor_3", "po_bk_factor_1", "po_bk_room_wraps", "po_bk_version", "po_bk_market", "po_cw_quarter", "po_cw_sixth", "po_cw_at_a_fifth",
+           "po_cw_half", "po_cw_half_share", "pu_loss", "pc_owed"): _i = next(i for i, x in enumerate(M) if x[0] == _n); M[_i] = (_n, B) + M[_i][2:]
+
 EQUIV = {
+    "mw_market": "the dex and the number name one market, and the next two lines compare both",
     "pk_exact_read": "210 is 60 slots back either way: 210 - 150, or (210 - 150) * 2 - 60",
     "pk_exact_less": "60 slots back are 210 either way: 150 + 60, or 150 + (60 + 60 + 1) / 2",
     "pk_oldest": "149 slots back are 255 either way: 150 + (149 + 60 + 1) / 2, or the last line",
@@ -613,12 +670,13 @@ PIN = os.path.abspath(os.environ["PIN_TREE"]); SVM = PIN + "/.lake/packages/lean
 ENV = dict(os.environ, PATH=os.path.expanduser("~/.elan/bin") + ":" + os.environ["PATH"])
 LIBS = [f"{SVM}/lib/lean", f"{PIN}/.lake/build/lib/lean", f"{COMP}/.lake/build/lib/lean"]
 def sh(cmd, **kw): return subprocess.run(cmd, env=dict(ENV, **kw), cwd=COMP, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-def source(prog): return open(f"{COMP}/Companions/{prog}.lean").read()
+def module(prog): return "FeedRelay" if prog == RULE else prog
+def source(prog): return open(f"{COMP}/Companions/{module(prog)}.lean").read()
 def where(prog, old, new):
     """file:line of the first line the mutant changes"""
     src = source(prog); i = src.index(old); k = 0
     while k < min(len(old), len(new)) and old[k] == new[k]: k += 1
-    return f"Companions/{prog}.lean:{src[:i + k].count(chr(10)) + 1}"
+    return f"Companions/{module(prog)}.lean:{src[:i + k].count(chr(10)) + 1}"
 
 def build(d, name, prog, text):
     mod = f"Mut{prog}"; path = ":".join([d] + LIBS); so = f"{d}/{name}.so"
@@ -639,14 +697,30 @@ def build(d, name, prog, text):
         if os.path.exists(f"{d}/{m_}.olean"): os.remove(f"{d}/{m_}.olean")
     return so if r.returncode == 0 and os.path.exists(so) else None
 
+def build_both(d, name, prog, text):
+    """The mutant of a file that both programs contain, under its own module name: a library of links to our .olean files in which it and all that import it are built anew."""
+    lib, srcs = f"{d}/lib/Companions", f"{d}/src/Companions"; os.makedirs(lib, exist_ok=True); os.makedirs(srcs, exist_ok=True); out = {f: f"{d}/{f}" for f in TWO}
+    same = f"{srcs}/{module(prog)}.lean"
+    if os.environ.get("REUSE") and all(os.path.exists(x) for x in out.values()) and os.path.exists(same) and open(same).read() == text: return out
+    chain = [m_ for m_ in (B, F, R, O) if m_ != B or prog == B]
+    for f in os.listdir(f"{COMP}/.lake/build/lib/lean/Companions"):
+        t = f"{lib}/{f}"
+        if os.path.lexists(t): os.remove(t)
+        if f.endswith(".olean") and f[:-6] not in chain: os.symlink(f"{COMP}/.lake/build/lib/lean/Companions/{f}", t)
+    for m_ in chain: open(f"{srcs}/{m_}.lean", "w").write(text if m_ == module(prog) else source(m_))
+    steps = [["lean", f"--root={d}/src", "-o", f"{lib}/{m_}.olean", f"{srcs}/{m_}.lean"] for m_ in chain] + [[f"{SVM}/bin/lean-svm", "build", f"Companions.{m_}", f"Companions.{m_}.entrypoint", "-o", out[f]] for m_, f in ((F, TWO[0]), (O, TWO[1]))]
+    q = shlex.split(os.environ["HEAVY"]) + ["--name", f"po-mut-{name}", "--"] if os.environ.get("HEAVY") else []
+    x = sh(q + ["bash", "-c", " && ".join(shlex.join(c) for c in steps)], LEAN_PATH=":".join([f"{d}/lib"] + LIBS[:2])); open(f"{d}/build.log", "w").write(x.stdout); shutil.rmtree(f"{d}/lib")
+    return out if x.returncode == 0 and all(os.path.exists(y) for y in out.values()) else None
+
 def user_suite(d, prog=None, so=None, UM=UM, only=""):
     """usermarket (or opengate, or orders: `only` names its sections) on the published ELFs, with one of them replaced"""
-    ours = f"{d}/ours"; os.makedirs(ours, exist_ok=True)
+    ours = f"{d}/ours"; os.makedirs(ours, exist_ok=True); swap = so if isinstance(so, dict) else {FILE[prog] + ".so": so} if prog else {}
     for f in os.listdir(os.environ["ELFS"]):
         t = f"{ours}/{f}"
         if not f.endswith(".so"): continue
         if os.path.lexists(t): os.remove(t)
-        os.symlink(so if prog and f == FILE[prog] + ".so" else os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
+        os.symlink(swap.get(f) or os.path.abspath(f"{os.environ['ELFS']}/{f}"), t)
     cmd = [f"{COMP}/node_modules/.bin/tsx", f"{COMP}/e2e/litesvm/{UM}.ts"] if UM in (WAITS, GOV, LAU, BOOKS) else ["bash", f"{HERE}/run.sh", UM]
     r = sh(cmd, CORE_SO=os.path.abspath(os.environ["CORE_SO"]), CORE_DIR=os.path.dirname(os.path.abspath(os.environ["CORE_SO"])), OURS_DIR=ours, RISK_SO=f"{ours}/{FILE[R]}.so", ONLY=only); open(f"{d}/{UM}.log", "w").write(r.stdout)
     return {f"{UM}:{n}": x.strip()[:200] for n, x in re.findall(r"^FAIL ([^:\n]+):?(.*)$", r.stdout, re.M)}, ([] if re.search(r"\d+ ok / \d+ failed", r.stdout) else [UM])
@@ -670,7 +744,7 @@ def one(out, name):
     d = f"{out}/{name}"; os.makedirs(d, exist_ok=True)
     real = {SO[p][0]: f"{os.environ['ELFS']}/{SO[p][1]}.so" for p in SO}
     if name == "published":
-        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=BOOKS); f8, b8 = user_suite(d, UM=LAU); fails.update(f8); fails.update(f5); fails.update(f6); b4 += b5 + b6 + b8; f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
+        fails, broken = suites(d, [R, V], real); f2, b2 = user_suite(d); f3, b3 = user_suite(d, UM=GATE); f4, b4 = user_suite(d, UM=WAITS); f5, b5 = user_suite(d, UM=GOV); f6, b6 = user_suite(d, UM=BOOKS); f8, b8 = user_suite(d, UM=LAU); fails.update(f8); f9, b9 = user_suite(d, UM=CWAITS); fails.update(f9); b8 += b9; fails.update(f5); fails.update(f6); b4 += b5 + b6 + b8; f5, b5 = user_suite(d, UM=GOV); fails.update(f5); b4 += b5; fails.update(f2); fails.update(f3); fails.update(f4); broken += b2 + b3 + b4
         print(f"published ELFs: {len(fails)} failed rows {list(fails)[:8]} {broken} ({ENV.get('NET', 'devnet')} features)", flush=True); return not fails and not broken
     if name == "control":
         for p in SO:
@@ -678,13 +752,13 @@ def one(out, name):
             if not so: print(f"control: BAD, {p} does not build"); return False
             real[SO[p][0]] = so
         fails, broken = suites(d, [R, V], real)
-        for um in (ORDERS, UM, GATE):
+        for um in (ORDERS, UM, GATE, CWAITS):
             f2, b2 = user_suite(d, R, real[SO[R][0]], um); fails.update(f2); broken += b2
         print(f"control (unmodified, uncertified build): {len(fails)} failed rows {list(fails)[:8]} {broken}", flush=True); return not fails and not broken
     _, prog, old, new, want, code, _ = next(x for x in M if x[0] == name)
     src = source(prog)
     if src.count(old) != 1: print(f"{name}: BAD, the text occurs {src.count(old)} times"); return False
-    so = build(d, name, prog, src.replace(old, new))
+    so = (build_both if prog in (B, RULE) else build)(d, name, prog, src.replace(old, new))
     if not so: print(f"{name}: BAD, does not build (see {d}/build.log)"); return False
     if name in USER: fails, broken = user_suite(d, prog, so, SUITE_OF.get(name, UM), sections(want) if SUITE_OF.get(name) == ORDERS and name not in EQUIV else "")
     else: real[SO[prog][0]] = so; fails, broken = suites(d, [prog], real)
