@@ -152,15 +152,17 @@ function feed() {
 const wanted = (id: string) => { if (cfg.feed.startsWith("http")) fetch(`${cfg.feed}/order?m=${id}`).catch(() => {}); };
 const toldHot = new Map<string, number>(), hot = (id: string) => { if (!cfg.feed.startsWith("http") || now() - (toldHot.get(id) ?? 0) < 60_000) return; toldHot.set(id, now()); fetch(`${cfg.feed}/hot?m=${id}`).catch(() => toldHot.delete(id)); };
 
-/** `silent: { slots }`: no openings in a pool where work of the keeper has waited longer than that, or that this server can not see (undone.ts). Without it nothing is read or refused; with `act: false` it is only counted and shown */
-const undone = cfg.silent?.slots > 0 ? new Undone(conn, BigInt(cfg.silent.slots), log) : undefined, paused = (m: Served) => !!undone && cfg.silent.act !== false && undone.paused(m.pool.cfg.toBase58());
+/** `silent: { slots }`: no openings in a pool where work of the keeper has waited longer than that, or that this server can not see (undone.ts). Without it nothing is read or refused; with `act: false` it is only counted and shown. `silent.rpc`: the nodes to ask for that, and to send to, the next one when one does not answer; not the same first one for all servers */
+const eyes: Connection[] = (cfg.silent?.rpc ?? [cfg.rpc]).map((u: string) => (u === cfg.rpc ? conn : new Connection(u, "processed")));
+const undone = cfg.silent?.slots > 0 ? new Undone(eyes, BigInt(cfg.silent.slots), log) : undefined, paused = (m: Served) => !!undone && cfg.silent.act !== false && undone.paused(m.pool.cfg.toBase58());
 /** `silent: { work }`: what the keeper has not done after that many slots this server sends itself, the second one 12 slots later, the third one 24: anybody may. At most `most` (20) transactions a round, shared among the pools (`Turns`), and none that the node's own try refuses. What it did stands on the status page (`worked`), for an alarm: a server that has to work means a keeper that does not */
 const worked = new Map<string, { count: number; what: string; at: number; sig: string }>(), turns = new Turns(cfg.silent?.most ?? 20);
 async function round() {
   if (!undone) return; const all = [...markets].map(([id, m]) => ({ id, pool: m.pool, relayCfg: m.relayCfg, relayRoot: m.relayRoot, source: m.source })); if (!(await undone.look(all, now())) || !(cfg.silent.work > 0) || !blockhash) return;
+  const via = eyes[undone.node]; let hash = ""; // the node that has just answered
   for (const x of turns.pick(all.filter((p) => undone.seen(p.id)).map((p) => ({ id: p.id, work: undone.work(p, BigInt(cfg.silent.work + 12 * me)) })), now())) {
-    const tx = new VersionedTransaction(new TransactionMessage({ payerKey: key.publicKey, recentBlockhash: blockhash, instructions: x.ixs }).compileToLegacyMessage()); tx.sign([key]);
-    conn.sendRawTransaction(tx.serialize(), { preflightCommitment: "processed", maxRetries: 2 }).then((sig) => { worked.set(x.id, { count: (worked.get(x.id)?.count ?? 0) + 1, what: x.what, at: now(), sig }); log("the keeper is late, did", x.what, sig); }, (e) => log("the keeper is late, not done:", x.what, String(e.message).slice(0, 160)));
+    const tx = new VersionedTransaction(new TransactionMessage({ payerKey: key.publicKey, recentBlockhash: (hash ||= via === conn ? blockhash : (await via.getLatestBlockhash("processed")).blockhash), instructions: x.ixs }).compileToLegacyMessage()); tx.sign([key]);
+    via.sendRawTransaction(tx.serialize(), { preflightCommitment: "processed", maxRetries: 2 }).then((sig) => { worked.set(x.id, { count: (worked.get(x.id)?.count ?? 0) + 1, what: x.what, at: now(), sig }); log("the keeper is late, did", x.what, sig); }, (e) => log("the keeper is late, not done:", x.what, String(e.message).slice(0, 160)));
   }
 }
 if (undone) setInterval(() => void round().catch((e) => log("undone:", e.message)), cfg.silent.everyMs ?? 5000);

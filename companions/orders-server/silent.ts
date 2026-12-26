@@ -43,7 +43,7 @@ export const stopped = (x: Sight) => { const on = x.m.status === 0, f = on && !t
  * The names of all that is due now, `kind/address`, as the keeper says them in its health file. Only what the program would do if somebody asked it: a seat that it leaves out is not work that nobody did, and
  * an op that it refuses, or that changes nothing, is not either.
  * under/portfolio (op 22), winner/portfolio (21: also a seat with a wish of its own, and a forced close that nobody filled: from `ord.FORCE_AGAIN` on op 21 makes it go on without a new wait), forced/portfolio (16, once a price of a later slot is there), two/market (23), dead/market
- * (Core 13), mark/market: positions are open and the mark stands 1 % or more from the price that it follows, or is too old for Core; not while it waits on purpose (`holds`). Nobody is under a mark that nobody moves, so without the last one a silence of everybody
+ * (Core 13), mark/market: positions are open and the mark stands 1 % or more from the price that it follows, or it is too old for Core (also when nothing is open: then nobody can open); not while it waits on purpose (`holds`). Nobody is under a mark that nobody moves, so without the last one a silence of everybody
  * would look like a calm market. What follows a # is the mark, or the slot of a close by the pool: when it moves, the clock starts again. rec/market (op 6): a record says more than its seat holds, after somebody sent Core's op 12 alone; that stops the
  * pool's owner, not the safety, so it never stops openings.
  */
@@ -68,7 +68,7 @@ export function due(x: Sight): string[] {
   }
   // The keeper cuts a side to exactly half of the pool's money and the price goes on, so a side is a little over it all the time: from a twentieth of the money on it is work that waits
   const over = sides[0] && sides[1] ? sideOver(x, pool) : 0n; if (old && over && (over * m.markPrice) / P > max0(pool.all) / 20n) out.push(`two/${x.id}`);
-  if ((m.oiLong > 0n || m.oiShort > 0n) && cranks(x) && (m.markPrice * m.maxMoveBps) / 10_000n > 0n && (abs(feed!.limPrice - m.markPrice) * 100n >= m.markPrice || stale(x)) && !holds(x, pool.pos, over)) out.push(`mark/${x.id}#${m.markPrice}`);
+  if (cranks(x) && (m.markPrice * m.maxMoveBps) / 10_000n > 0n && (stale(x) || ((m.oiLong > 0n || m.oiShort > 0n) && abs(feed!.limPrice - m.markPrice) * 100n >= m.markPrice)) && !holds(x, pool.pos, over)) out.push(`mark/${x.id}#${m.markPrice}`);
   return out;
 }
 /** Since when each thing has been due without a break */
