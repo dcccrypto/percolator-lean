@@ -96,6 +96,11 @@ section("accounts", () => {
     W.wait(6); W.all(q.src.key, 60n * U); const e = W.feedOf(q.src.key); ok("accounts.first-price", W.send(W.crankIx({ ...W.relayOf(q.l), pool: undefined }))); check("accounts.first-price.is-the-limited-one", e.price === 60n * U && e.limPrice > 90n * U && W.markOf(q) === e.limPrice, `${f(W.markOf(q))}, limited ${f(e.limPrice)}`); }
 });
 
+section("unsure", () => { // PushFeed itself takes no post that is less sure than 1 %; the rule stands behind it: over 2 % a price moves nothing and closes nobody
+  const { W, p } = start(), feed = p.src.key, a = take(W, p, true, 40n * U); W.settle(); W.wait(14); W.all(feed, 100_400_000n); stop(W, p); ok("unsure.op21", W.closeWinner(a)); stop(W, p, false);
+  const conf = (x: bigint) => W.patch(feed, (b: Buffer) => b.writeBigUInt64LE(x, 16)), px = W.feedOf(feed).price as bigint, m = W.markOf(p); conf((px * 2n) / 100n + 1n); no("unsure.the-relay", crank(W, p), 965); no("unsure.op16", W.settleAsk(a), 1052); check("unsure.nothing-moved", W.markOf(p) === m && W.size(p, a) === 40n * U);
+  conf((px * 2n) / 100n); ok("unsure.at-the-limit", crank(W, p)); ok("unsure.at-the-limit.op16", W.settleAsk(a)); check("unsure.closed", W.size(p, a) === 0n); });
+
 section("pace", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(500_000n * U), feed = p.src.key; take(W, p, buys, 40n * U); W.settle();
   let worst = 0, off = "", z = buys ? 7 : 8; const rnd = () => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return z / 4294967296; };
   const first = W.slot as bigint, m0 = W.markOf(p) as bigint; const marks: [bigint, bigint][] = [[first, m0]];

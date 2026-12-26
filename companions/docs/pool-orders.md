@@ -115,6 +115,7 @@ Nobody closes at all: the pool lost 16.5 % after ten minutes (`closed-waits.ts`,
 | 40 | a keeper, 9 closes a look, a look every 13 slots | 43 slots (10 s) at a time, 122 in all |
 | 100 | the same | 95 slots (23 s) |
 | 300 | the same | 297 slots (71 s) |
+| 200 and 300, the script of a review with a keeper of its own | the seats' rent that is not paid back: 0.11 and 0.16 SOL | **299 and 442 to 467 slots (72 and up to 112 s)** |
 | 100 | a keeper that does 3 closes a look | 290 slots (70 s) |
 | 40 | no keeper, one trader who sends a transaction a slot | 27 slots (6 s) at a time, 169 in all |
 

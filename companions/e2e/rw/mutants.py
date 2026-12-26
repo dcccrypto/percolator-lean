@@ -94,7 +94,7 @@ u("um_init_cap", F, *drop("  SolanaM.require (most <= (← loadU64 fd PushFeed.F
 u("um_pyth_marker", F, "  else SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS) RErr.userTerms", "  else pure ()", ["L10."], "982", "a Pyth market that the RiskController takes for a user market: nobody can open in it")
 u("um_crank_fresh", F, *drop("  checkPushFresh cData (AccountView.dataPtr source) curSlot curTs"), ["O3.", "Q3.the-pause-stops-the-mark"], "stale", "the mark follows a price that nobody confirms, also in a pause")
 u("um_limit", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU 0 raw (if nowSlot > ls then nowSlot - ls else 0)", ["P2.", "P3.", "R3.", "O5.one", "Q1."], "-", "the mark jumps with the pool price: a pump of a minute is paid out in full")
-u("um_limit_per_post", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU lim raw (if nowSlot > ls then LIM_SLOTS else 0)", ["P3.", "R3.", "Q1."], "-", "each post moves the price by a whole minute's step")
+u("um_limit_per_post", P, "  let next := limitU lim raw (if nowSlot > ls then nowSlot - ls else 0)", "  let next := limitU lim raw (if nowSlot > ls then LIM_SLOTS else 0)", ["P3.the-feeds-limited-price-too"], "-", "each post moves the price by a whole minute's step")
 u("um_gap_wide", R, "  let d := mark * gapBps spread / BPS_DEN", "  let d := mark / 50", ["J1."], "-", "the last 2 % of every jump is certain money for whoever is let in, and the pool pays it")
 u("um_agree", P, *drop("  if nA < k then return 0"), ["B2.nor-from-a-low-one", "B2.no-opening"], "-", "two pushers that do not agree make a price")
 u("um_cap_raise", P, *drop("  SolanaM.require (cap <= old) PFErr.notTighter"), ["C5."], "1313", "the cap is raised at once, without the day's notice")
@@ -331,7 +331,7 @@ o("po_limit_exit", "  if exitQ == 1 then storeU64 out 0 cap\n  else openLimit rl
 o("po_cw_book", "(← bookAt cData mData eq m long now)) == 0", "(← loadU64 cData CfgOff.bookLossAt)) == 0", ["PUMP.anybody-asks", "PUMP.all-that"], "1055", "the loss since the last fill is not seen: the winners stay")
 o("po_cw_calm_book", "  if (← hasBook cData mData) == 0 then return 0\n  pastStop", "  pastStop", ["PUSH.pyth-nobody-is-closed"], "1055", "report words of a public-feed pool are read as a loss: its winners are closed")
 o("po_cw_quarter", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 4", ["PUMP.anybody-asks"], "1055", "closes from a quarter only", prog=R)
-o("po_cw_sixth", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 6", ["PUMP.not-yet", "PUMP.exactly-a-fifth"], "1055", "closes from a sixth", prog=R)
+o("po_cw_sixth", "def LOSS_STOP  : UInt64 := 5", "def LOSS_STOP  : UInt64 := 6", ["PUMP.a-fifth-is-lost"], "-", "closes from a sixth", prog=R)
 o("po_cw_at_a_fifth", "  if eq / LOSS_STOP < loss then return 1", "  if eq / LOSS_STOP <= loss then return 1", ["PUMP.exactly-a-fifth"], "1055", "closes at exactly a fifth")
 o("po_cw_calm", *drop("  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData eq m long now)) == 0 then return ()"), ["PUMP.not-yet"], "1055", "anybody closes winners of a pool that has lost little")
 o("po_cw_against", *drop("  if (← againstPool (AccountView.dataPtr pfl) lpData mid) == 0 then return ()"), ["PUMP.not-the-loser"], "1055", "anybody closes any seat once the pool has lost")
@@ -598,12 +598,12 @@ y("ps_age_wide", "  if curSlot - pub > age then return 2\n", "  if curSlot - pub
 y("ps_none", *drop("  if raw == 0 then return 1"), ["PUSH.", "FEED."], "1052", "a feed that has no price yet")
 y("ps_max", *drop("  if raw > MAX_PRICE then return 1"), ["STR.absurd-price"], "1047", "a price outside of the arithmetic")
 y("ps_future", *drop("  if pub > curSlot then return 1"), ["PUSH."], "1052", "a price from a slot that has not been")
-y("ps_unsure", *drop("  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN) then return 3"), ["PSH.", "UNDER.user."], "1052", "a price that the pushers do not agree on")
+y("ps_unsure", *drop("  if (← loadU64 fd OracleAdapter.FeedOff.conf) > (← mulDiv64 raw (← loadU64 cData CfgOff.maxConfBps) BPS_DEN) then return 3"), ["unsure."], "965", "a price that the pushers do not agree on"); SUITE_OF["ps_unsure"] = CWAITS
 # ops 16, 21 and 23 leave out who has nothing to do, without an error and without a trace
 o("sk_over_16", *drop("  if (← forceGone s now) == 1 then return ()"), ["AGAIN.over.", "FORCE.", "WAVE."], "1052", "a close whose time is over makes the keeper's whole transaction fail")
 o("sk_flat_23", "  if qty == 0 then return ()\n  let mkt : AccountView", "  let mkt : AccountView", ["TWO."], "-", "nothing to close makes the keeper's whole transaction fail")
 o("sk_book_21", "  if (← stillForced s now) == 1 then return ()\n  bookLoss cData mData eq m long now\n", "  bookLoss cData mData eq m long now\n  if (← stillForced s now) == 1 then return ()\n", ["PUMP.not-twice", "AGAIN.", "LATE.not-again"], "-", "a stranger writes the pool's book without closing anybody")
-o("sk_no_book_21", *drop("  bookLoss cData mData eq m long now"), ["PUMP."], "-", "op 21 does not write the book")
+o("sk_no_book_21", *drop("  bookLoss cData mData eq m long now"), ["PUMP.op21-writes-the-book"], "-", "op 21 does not write the book")
 # the registrar names the controller, once
 u("sc_signer", F, "  SolanaM.require (← AccountView.isSigner registrar) RErr.notRegistrar\n  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", "  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", ["L2.the-registrar-signs"], "974", "a stranger names the controller")
 u("sc_who", F, "  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  SolanaM.require (← keyIsZero (g + RootOff.control))", "  SolanaM.require (← keyIsZero (g + RootOff.control))", ["L2.only-the-registrar-names-the-controller"], "974", "a stranger names the controller")
@@ -617,6 +617,9 @@ for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short",
            "po_cw_half", "po_cw_half_share", "pu_loss", "pc_owed"): _i = next(i for i, x in enumerate(M) if x[0] == _n); M[_i] = (_n, B) + M[_i][2:]
 
 EQUIV = {
+    "pa_over": "op 16 asks `forceGone` first and leaves such a seat out (mutants sk_over_16 and po_fc_* hold that); the line stays as the rule of `askPrice` itself, which a theorem speaks about",
+    "ps_none": "a feed has no price only when it is new or paused, and then its slot is 0 as well (PushFeed `pauseOne`): too old, refused all the same",
+    "ps_future": "a slot of the future makes `curSlot - pub` larger than any age, so the price is refused all the same",
     "mw_none": "without them the call is refused as well (984): what stands behind the accounts is no config, and a second account would begin 10,240 bytes further on, behind the data of any instruction",
     "mw_size": "Core and the controller make no other account of 472 bytes or more that starts with this magic; the row that failed on the first run was a fault of the row",
     "mw_market": "the dex and the number name one market, and the next two lines compare both",

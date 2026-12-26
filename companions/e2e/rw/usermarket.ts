@@ -103,7 +103,7 @@ section("pump", () => {
   // the price trebles at once on every pool
   W.wait(5); W.all(u.feed, 3n * ONE); W.crankUser(u); no("P1.no-buying-behind-the-price", W.open(u, n, true, U), E.feedGate); no("P1.no-selling-either", W.open(u, n, false, U), E.feedGate); const lim0 = W.feedOf(u.feed).limPrice;
   check("P2.the-first-step", lim0 <= (ONE * 11n) / 10n, `limited price ${lim0}`);
-  const m = W.run(u, 150, () => [3n * ONE, 3n * ONE, 3n * ONE]); check("P3.one-minute", m.at(-1)! <= (ONE * 1210n) / 1000n && m.at(-1)! >= (ONE * 1080n) / 1000n, `mark ${m.at(-1)} after 150 slots`);
+  const m = W.run(u, 150, () => [3n * ONE, 3n * ONE, 3n * ONE]); check("P3.one-minute", m.at(-1)! <= (ONE * 1210n) / 1000n && m.at(-1)! >= (ONE * 1080n) / 1000n, `mark ${m.at(-1)} after 150 slots`); { const l = W.feedOf(u.feed).limPrice as bigint; check("P3.the-feeds-limited-price-too", l > ONE && l <= (ONE * 1160n) / 1000n, `limited ${l}`); }
   // a loan-sized pump that lasts half a minute moves the mark by a few percent only, and nobody can open on it
   ok("P4.the-old-long-leaves", W.close(u, old)); let i = 0; while (W.mark(u) !== 3n * ONE && i++ < 60) W.run(u, 150, () => [3n * ONE, 3n * ONE, 3n * ONE], 15);
   check("P5.it-arrives", W.mark(u) === 3n * ONE, `after about ${i + 1} minutes`); ok("P6.opening-again", W.open(u, n, true, U)); check("P7.money", W.conserved());

@@ -1,7 +1,7 @@
 /**
  * docs/closed-dex.md, 2c. One person on both sides (orders-sides.ts), but the losing side leaves a first part (PA of the pool's money) while the price still runs, so the pool loses up to its stop; then it leaves
  * PB of itself each time that it has grown back to REGROW of the pool's money. The keeper sends Op 23 at every (LATE+1)th step of the run; after each part it comes LATE times 9 slots late, and then at every step.
- * AGE=62: the same person also chooses when the pushers agree: one post, and another that says the same AGE slots later, 150 slots a round (the limiter's 10 % at once), with the keeper there in every slot after it, or only once in LATE times 9 slots.
+ * AGE=62: the same person also chooses when the pushers agree: one post, and another that says the same AGE slots later, 150 slots a round (the limiter's 10 % at once), with the keeper there in every slot after it, or only once in LATE times 9 slots. 1052 is op 23 while the pool waits for the next agreed price; every other refusal is counted as one.
  * The attack is the Risk seat's of the council rw-closed-1225-r1; these settings are the worst of about 70 that we tried. RUNS, LATES: lists.
  */
 // @ts-ignore
@@ -36,5 +36,5 @@ for (let i = 0; i < 6000 && mark() < top && sum(shorts) > 0n; i++) {
   life(); if (AGE && LATE) continue; if (wait > 0) wait--; else if (pos() !== 0n && stopAt) keeper(); else if (k++ % (LATE + 1) === 0) keeper(); }
 for (let i = 0; i < 60 && pos() !== 0n; i++) { life(); keeper(); }
 W.settle(); if (pool() < low) low = pool(); const out = all.reduce((a, s) => a + W.money(s.pfl), 0n);
-console.log(`SWING ${AGE ? `chosen ${AGE} ` : ""}x${RUN} late ${LATE * 9} seats ${SEATS} E0 ${f(E0)} P0 ${f(P0)}: ${stopAt}; pool ${f(start)} -> ${f(pool())}: lost ${lossOf()} % (lowest ${((1 - Number(low) / Number(start)) * 100).toFixed(1)}); the person ${f(out - put)}; parts ${parts}; op21 ${n21} op16 ${n16} op22 ${n22} op23 ${n23}${AGE ? `, refused ${Object.values(refused).reduce((a, b) => a + b, 0)}` : ""}; slots ${W.slot}; buffer ${f(buf0)} -> ${f(core.parseMarket(W.data(m)).buffer)}; market ${core.parseMarket(W.data(m)).status}; conserved ${W.conserved()}`);
+console.log(`SWING ${AGE ? `chosen ${AGE} ` : ""}x${RUN} late ${LATE * 9} seats ${SEATS} E0 ${f(E0)} P0 ${f(P0)}: ${stopAt}; pool ${f(start)} -> ${f(pool())}: lost ${lossOf()} % (lowest ${((1 - Number(low) / Number(start)) * 100).toFixed(1)}); the person ${f(out - put)}; parts ${parts}; op21 ${n21} op16 ${n16} op22 ${n22} op23 ${n23}${AGE ? `, refused ${Object.entries(refused).reduce((a, [k, b]) => a + (k === "1052" ? 0 : b), 0)}, asked in a wait ${refused[1052] ?? 0}` : ""}; slots ${W.slot}; buffer ${f(buf0)} -> ${f(core.parseMarket(W.data(m)).buffer)}; market ${core.parseMarket(W.data(m)).status}; conserved ${W.conserved()}`);
 }
