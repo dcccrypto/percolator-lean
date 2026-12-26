@@ -18,7 +18,7 @@ export function signedBy(sig: Uint8Array, msg: Uint8Array, key: Uint8Array): boo
 const SPKI = Buffer.from("302a300506032b6570032100", "hex");
 export type Tick = { at: number; px: bigint };
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
-export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice";
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | "paused";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
@@ -192,8 +192,6 @@ export function terms(o: ord.Order, mine: Words, other: Words, slot: bigint): Wo
 export const SERVER_GAP = 50n;
 /** `pos`: contracts that the seat holds now (long > 0) */
 export const idle = (o: ord.Order, pos: bigint): No | undefined => (o.reduceOnly && (pos === 0n || pos > 0n === o.buys) ? new No("flat", "there is no position that this order would close") : undefined);
-/** does it open anything? What only makes a position smaller does not, also without `reduceOnly` */
-export const opens = (o: ord.Order, pos: bigint) => !(o.reduceOnly || (pos !== 0n && pos > 0n !== o.buys && o.qty <= (pos < 0n ? -pos : pos)));
 /** A fill that the chain would refuse for certain is not signed: then the order's number is free at once. `pos`: contracts that the seat holds now (long > 0).
  *  `band`: how far the prices may be apart. */
 export function check(o: ord.Order, mark: bigint, prices: bigint[], pos: bigint, band = SERVER_GAP): No | undefined {
@@ -204,6 +202,10 @@ export function check(o: ord.Order, mark: bigint, prices: bigint[], pos: bigint,
   if (opens && prices.some((p) => p > mark + d || mark > p + d)) return new No("far", "the price has moved more than the market has followed yet: openings wait, closing works");
   if (o.buys ? base > o.worst : base < o.worst) return new No("worst", "the price has passed the worst price of the order");
 }
+/** does it open anything? What only makes a position smaller does not, also without `reduceOnly` */
+export const opens = (o: ord.Order, pos: bigint) => !(o.reduceOnly || (pos !== 0n && pos > 0n !== o.buys && o.qty <= (pos < 0n ? -pos : pos)));
+/** nobody does the keeper's work (silent.ts) */
+export const PAUSED = new No("paused", "Trading is paused for safety: closing works.");
 /** Openings from `min` (1e-6 USD) on. Closing a part from a fifth of that on, because each fill costs the servers money; closing all of it always. */
 export function big(o: ord.Order, px: bigint, pos: bigint, min: bigint): No | undefined {
   const usd = (o.qty * px) / 1_000_000n, held = pos < 0n ? -pos : pos;
@@ -236,7 +238,7 @@ export const greeting = (from: number, to: number, nonce: string) => Buffer.from
 export const TIME_OFF = 5;
 /** Rule 3: the whole fill with the second signer's signature, or an error. The leader has signed it before (`first`), so the second signer can send it itself:
  *  nobody gets a signature here that they could keep in their hand. `mark` and `pos` as this server sees them. */
-export function coSign(me: { idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
+export function coSign(me: { idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean }; paused?: boolean }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
   const e = a.get(id); if (!e || e.px === undefined) throw new Error("sign: no price for this order here");
   if (f.b !== me.idx || f.a === f.b || !me.keys[f.a]) throw new Error("sign: not for this server");
   if (f.pb !== e.px) throw new Error("sign: not the price given here");
@@ -246,7 +248,7 @@ export function coSign(me: { idx: number; now: number; key: Keypair; keys: Publi
   // a price is good for `FRESH_SLOTS` from the slot in which it came, not from the slot in which somebody asks: else he could wait and choose
   if (f.seen > e.pxSlot + 2n || f.seen + ord.FRESH_SLOTS < me.slot + 1n || f.seen < e.s.o.madeSlot) throw new Error("sign: slot");
   if (!Number.isInteger(f.time) || Math.abs(f.time - me.now / 1000) > TIME_OFF) throw new Error("sign: time");
-  const no = check(e.s.o, me.mark, [f.pa, f.pb], me.pos); if (no) throw new Error(`sign: ${no.message}`);
+  const no = me.paused && opens(e.s.o, me.pos) ? PAUSED : check(e.s.o, me.mark, [f.pa, f.pb], me.pos); if (no) throw new Error(`sign: ${no.message}`);
   const tx = fillTx(me.m, me.keys, e.s, f), msg = tx.message.serialize(); if (!signedBy(first, msg, me.keys[f.a].toBytes())) throw new Error("sign: the leader has not signed it");
   a.sign(id, { msg, lead: me.keys[f.a], seen: f.seen, at: me.now }); tx.sign([me.key]); tx.addSignature(me.keys[f.a], first); return tx;
 }
