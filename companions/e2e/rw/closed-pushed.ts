@@ -33,10 +33,10 @@ console.log("A");
   const keeper = () => {
     if (W.over(p) > 0n && W.size(p, sLong) > 0n && W.size(p, sShort) < 0n) W.two(p, sLong, sShort);
     W.under(p, [sLong, sShort]);
-    for (const s of [sLong, sShort]) if (W.seatOf(s).asked) W.settleAsk(s);
     if (W.book(p)?.closeWinners) {
       for (const s of [sLong, sShort]) if (W.size(p, s) !== 0n && !W.seatOf(s).asked) W.closeWinner(s);
     }
+    for (const s of [sLong, sShort]) if (W.seatOf(s).asked) W.settleAsk(s);
   };
 
   // Phase 1: Shield sShort via transient -5% DEX dips and let wShort take over ALL 95 contracts across a few steps!
