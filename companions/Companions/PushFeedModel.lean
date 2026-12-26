@@ -603,4 +603,68 @@ theorem agg_price_new (p : Params) (now : Now) (keys : List KeyEnt) (posts : Lis
   obtain ⟨y, ⟨hyF, hyh⟩, rfl⟩ := hb
   exact ⟨⟨x, hxF, hxh, hal⟩, ⟨y, hyF, hyh, hbl⟩⟩
 
+/-! ## What makes a new agreement -/
+
+/-- What a post of `price` writes (`PushFeed.aggregateFeed`): the aggregate, but only if the post itself is one of those that agree, and the
+    agreement is newer than the last one (`prevSlot`). Otherwise nothing: not the price, not the slot, not the time. -/
+def agree (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot price : Nat) : Option (Nat × Nat × Nat) :=
+  match aggregate p now keys posts prevSlot with
+  | some r => if within p.bandBps r.1 price = true ∧ prevSlot < r.2.2 then some r else none
+  | none => none
+
+theorem agree_some (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot price : Nat) (r : Nat × Nat × Nat)
+    (h : agree p now keys posts prevSlot price = some r) :
+    aggregate p now keys posts prevSlot = some r ∧ within p.bandBps r.1 price = true ∧ prevSlot < r.2.2 := by
+  unfold agree at h
+  split at h
+  · rename_i r' hr
+    split at h
+    · rename_i hc; cases h; exact ⟨hr, hc⟩
+    · cases h
+  · cases h
+
+/-- A post outside the agreeing set makes no agreement, whatever the others posted and however long ago. -/
+theorem agree_outsider (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot price m c s : Nat)
+    (ha : aggregate p now keys posts prevSlot = some (m, c, s)) (h : within p.bandBps m price = false) :
+    agree p now keys posts prevSlot price = none := by
+  unfold agree; rw [ha]; simp [h]
+
+/-- As long as fewer than `k` of the posts that agree are later than the last agreement, no post makes a new one: one robot that posts again and
+    again beside an old post of another renews nothing. -/
+theorem agree_needs_k_new (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot price m c s : Nat)
+    (ha : aggregate p now keys posts prevSlot = some (m, c, s))
+    (h : cntGe (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) (prevSlot + 1) < p.k) :
+    agree p now keys posts prevSlot price = none := by
+  cases hg : agree p now keys posts prevSlot price with
+  | none => rfl
+  | some r =>
+    obtain ⟨h1, -, h3⟩ := agree_some _ _ _ _ _ _ _ hg
+    rw [ha] at h1; cases h1
+    have h4 := agg_slot_quorum p now keys posts prevSlot m c s ha h3
+    have h5 : cntGe (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) s ≤
+        cntGe (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) (prevSlot + 1) := by
+      unfold cntGe
+      exact filter_len_mono _ _ _ (fun x _ hx => by simp only [decide_eq_true_eq] at *; omega)
+    omega
+
+/-- The slot of a new agreement is the `k`-th newest post of those that agree, exactly, and the last one was earlier. -/
+theorem agree_slot (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot price m c s : Nat)
+    (h : agree p now keys posts prevSlot price = some (m, c, s)) :
+    prevSlot < s ∧ s = kthNewest p.k (((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).map (·.postSlot)) := by
+  obtain ⟨h1, -, h3⟩ := agree_some _ _ _ _ _ _ _ h
+  have h3 : prevSlot < s := h3
+  obtain ⟨_, _, hs, _, _⟩ := agg_some_shape p now keys posts prevSlot m c s h1
+  exact ⟨h3, by omega⟩
+
+/-- The time of a new agreement (`now.ts`) is at most `maxAgeSecs` after the time that each of those who agree gave with its post. -/
+theorem agree_time (p : Params) (now : Now) (keys : List KeyEnt) (posts : List Post) (prevSlot price m c s : Nat)
+    (h : agree p now keys posts prevSlot price = some (m, c, s)) :
+    p.k ≤ ((freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price)).length ∧
+    ∀ x ∈ (freshPosts p now keys posts).filter (fun x => within p.bandBps m x.price), now.ts ≤ x.pubTime + p.maxAgeSecs := by
+  obtain ⟨h1, -, -⟩ := agree_some _ _ _ _ _ _ _ h
+  obtain ⟨_, _, _, _, hk⟩ := agg_some_shape p now keys posts prevSlot m c s h1
+  refine ⟨hk, fun x hx => ?_⟩
+  obtain ⟨_, _, _, _, _, _, _, ht, _⟩ := mem_freshPosts p now keys posts x (List.mem_filter.mp hx).1
+  exact ht
+
 end Companions.PushFeedModel

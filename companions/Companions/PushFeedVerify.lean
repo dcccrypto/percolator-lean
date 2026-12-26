@@ -1530,6 +1530,19 @@ theorem fdStores_pub (σ : SvmState) (fd m c p ns nt : UInt64) :
     readU64_frame_off (frame_writeU64 _ _ _) (by decide) (by decide) (Or.inr (by decide))]
   exact SvmState.readU64_writeU64_same _ _ _
 
+theorem fdStores_agg (σ : SvmState) (fd m c p ns nt : UInt64) :
+    (fdStores σ fd m c p ns nt).readU64 (fd + FeedOff.lastAggSlot) = ns := by
+  unfold fdStores; dsimp only
+  rw [readU64_frame_off (frame_writeU64 _ _ _) (by decide) (by decide) (Or.inr (by decide)),
+    readU64_frame_off (frame_writeU64 _ _ _) (by decide) (by decide) (Or.inr (by decide))]
+  exact SvmState.readU64_writeU64_same _ _ _
+
+theorem fdStores_time (σ : SvmState) (fd m c p ns nt : UInt64) :
+    (fdStores σ fd m c p ns nt).readU64 (fd + FeedOff.aggTime) = nt := by
+  unfold fdStores; dsimp only
+  rw [readU64_frame_off (frame_writeU64 _ _ _) (by decide) (by decide) (Or.inl (by decide))]
+  exact SvmState.readU64_writeU64_same _ _ _
+
 theorem fdStores_frame (σ : SvmState) (fd m c p ns nt : UInt64) :
     Frame σ (fdStores σ fd m c p ns nt)
       (fun x => WSpan (fd + Percolator.OracleAdapter.FeedOff.price) 24 x ∨ WSpan (fd + FeedOff.lastAggSlot) 16 x ∨ WSpan (fd + FeedOff.aggTime) 8 x) := by
@@ -1549,29 +1562,33 @@ theorem fdStores_frame (σ : SvmState) (fd m c p ns nt : UInt64) :
   refine Frame.trans' ?_ ((frame_writeU64 _ _ _).mono fun x hx => hA _ x (by decide) (by decide) hx)
   exact (frame_writeU64 _ _ _).mono fun x hx => hA _ x (by decide) (by decide) hx
 
-/-- **L5 (`aggregateFeed_refines`)**: a run of `aggregateFeed sd fd nowSlot nowTs` from `s` that succeeds with result `r`
-    either returns 1 and leaves the FEED words (price, conf, publishSlot) at `fd` equal to the model's `aggregate` of the
+/-- **L5 (`aggregateFeed_refines`)**: a run of `aggregateFeed sd fd nowSlot nowTs price` from `s` that succeeds with result `r`
+    either returns 1 and leaves the FEED words (price, conf, publishSlot) at `fd` equal to the model's `agree` of the
     memory views in `s` (live params, the 8 key entries, the 8 post slots, `now = (nowSlot, nowTs)`, prevSlot = the old
-    publishSlot word), which is `some`; or returns 0, the model's `aggregate` is `none`, and only the 352-byte scratch
-    below `s.stackSp` changed (so the FEED words are unchanged). In both cases only the scratch, `fd + [8, 32)` and
-    `fd + [104, 120)` (lastAggSlot, aggCount) and `fd + [536, 544)` (aggTime) can change. Hypotheses: the scratch fits below `s.stackSp` and lies below the
-    set data `sd` (640 B) and the feed data `fd` (512 B), neither of which wraps (sBPF memory map: stack frames are below
-    the input region); `bandBps, confCapBps ≤ 1e4` in `s` (canon, checked by `requireCanon` whenever params are written). -/
-theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs : UInt64) (hon : Nat → Bool) {r : UInt64} {s t : SvmState}
+    publishSlot word, the price just posted), which is `some`, with lastAggSlot the same slot and aggTime the clock; or returns 0, the
+    model's `agree` is `none`, and only the 352-byte scratch below `s.stackSp` changed (so every word of the feed is unchanged). In both
+    cases only the scratch, `fd + [8, 32)`, `fd + [104, 120)` (lastAggSlot, aggCount) and `fd + [536, 544)` (aggTime) can change.
+    Hypotheses: the scratch fits below `s.stackSp` and lies below the set data `sd` (640 B) and the feed data `fd` (512 B), neither of
+    which wraps (sBPF memory map: stack frames are below the input region); `bandBps, confCapBps ≤ 1e4` in `s` (canon, checked by
+    `requireCanon` whenever params are written); the posted price is in range (`skipCode`). -/
+theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs price : UInt64) (hon : Nat → Bool) {r : UInt64} {s t : SvmState}
     (hsp : 352 ≤ s.stackSp.toNat) (hS : s.stackSp.toNat ≤ sd.toNat) (hS' : sd.toNat + 640 ≤ 2 ^ 64)
     (hF : s.stackSp.toNat ≤ fd.toNat) (hF' : fd.toNat + 512 ≤ 2 ^ 64)
     (hcap : (s.readU64 (sd + (SetOff.params + ParOff.confCapBps))).toNat ≤ 10000)
     (hband : (s.readU64 (sd + (SetOff.params + ParOff.bandBps))).toNat ≤ 10000)
-    (h : aggregateFeed sd fd nowSlot nowTs s = .ok r t) :
+    (hpr : price.toNat ≤ 1000000000000)
+    (h : aggregateFeed sd fd nowSlot nowTs price s = .ok r t) :
     Frame s t (fun x => WSpan (s.stackSp - 352) 352 x ∨ WSpan (fd + Percolator.OracleAdapter.FeedOff.price) 24 x ∨
       WSpan (fd + FeedOff.lastAggSlot) 16 x ∨ WSpan (fd + FeedOff.aggTime) 8 x) ∧
-    ((r = 1 ∧ aggregate (paramsView s sd) { slot := nowSlot.toNat, ts := nowTs.toNat } (keysView s sd) (postsView s fd hon)
-          (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat =
+    ((r = 1 ∧ PushFeedModel.agree (paramsView s sd) { slot := nowSlot.toNat, ts := nowTs.toNat } (keysView s sd) (postsView s fd hon)
+          (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat price.toNat =
         some ((t.readU64 (fd + Percolator.OracleAdapter.FeedOff.price)).toNat,
           (t.readU64 (fd + Percolator.OracleAdapter.FeedOff.conf)).toNat,
-          (t.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat)) ∨
-     (r = 0 ∧ aggregate (paramsView s sd) { slot := nowSlot.toNat, ts := nowTs.toNat } (keysView s sd) (postsView s fd hon)
-          (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat = none ∧
+          (t.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat) ∧
+        t.readU64 (fd + FeedOff.lastAggSlot) = t.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) ∧
+        t.readU64 (fd + FeedOff.aggTime) = nowTs) ∨
+     (r = 0 ∧ PushFeedModel.agree (paramsView s sd) { slot := nowSlot.toNat, ts := nowTs.toNat } (keysView s sd) (postsView s fd hon)
+          (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat price.toNat = none ∧
         Frame s t (WSpan (s.stackSp - 352) 352) ∧
         t.readU64 (fd + Percolator.OracleAdapter.FeedOff.price) = s.readU64 (fd + Percolator.OracleAdapter.FeedOff.price) ∧
         t.readU64 (fd + Percolator.OracleAdapter.FeedOff.conf) = s.readU64 (fd + Percolator.OracleAdapter.FeedOff.conf) ∧
@@ -1647,7 +1664,7 @@ theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs : UInt64) (hon : Nat 
         s'.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) =
           s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) := fun hf =>
     ⟨hf, hkeep hf _ (by decide), hkeep hf _ (by decide), hkeep hf _ (by decide)⟩
-  unfold aggregate
+  unfold PushFeedModel.agree aggregate
   rw [hFd]
   dsimp only
   split at h
@@ -1682,11 +1699,32 @@ theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs : UInt64) (hon : Nat 
       replace h := SvmPeel.bind_storeU64_ok h
       replace h := SvmPeel.bind_loadU64_ok h
       replace h := SvmPeel.bind_storeU64_ok h
-      obtain ⟨nA, s7, hbl, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       have f35 := frame_buf_write s3 buf Scr.med m (by decide)
       have hbandv : (s3.writeU64 (buf + Scr.med) m).readU64 (sd + (SetOff.params + ParOff.bandBps)) =
           s.readU64 (sd + (SetOff.params + ParOff.bandBps)) := par_read64 (Frame.trans' f03 f35) hdS _ (by decide)
-      rw [hbandv] at hbl
+      rw [hbandv] at h
+      have hwin := withinU_eq (s.readU64 (sd + (SetOff.params + ParOff.bandBps))) m price hmb hpr hband
+      have hpb : (paramsView s sd).bandBps = (s.readU64 (sd + (SetOff.params + ParOff.bandBps))).toNat := rfl
+      split at h
+      · -- the post is not one of those that agree
+        rename_i hno
+        cases h
+        have f05 := Frame.trans' (Frame.trans' f03 f35) (frame_buf_write _ buf Scr.band
+          (s.readU64 (sd + (SetOff.params + ParOff.bandBps))) (by decide))
+        refine ⟨hzero f05, Or.inr ⟨rfl, ?_, hnone f05⟩⟩
+        have hf : PushFeedModel.within (paramsView s sd).bandBps (lowerMedian (F.map (·.price))) price.toNat = false := by
+          rw [hpb, ← hm, ← hwin]; simpa using hno
+        split
+        · rename_i r hr
+          split at hr
+          · cases hr
+          · cases hr
+            rw [if_neg (by rw [hf]; simp)]
+        · rfl
+      rename_i hin
+      have hin' : PushFeedModel.within (paramsView s sd).bandBps (lowerMedian (F.map (·.price))) price.toNat = true := by
+        rw [hpb, ← hm, ← hwin]; simpa using hin
+      obtain ⟨nA, s7, hbl, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       have hw36 : Frame s3 ((s3.writeU64 (buf + Scr.med) m).writeU64 (buf + Scr.band)
           (s.readU64 (sd + (SetOff.params + ParOff.bandBps)))) (WSpan (buf + Scr.med) 16) :=
         Frame.trans' ((frame_writeU64 _ _ _).mono fun x hx => wspan_sub (by decide) (Nat.le_refl _) (by omega) hx)
@@ -1748,6 +1786,19 @@ theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs : UInt64) (hon : Nat 
         rw [hs9] at h
         rw [hc2] at hmin
         replace h := SvmPeel.bind_loadU64_ok h
+        have hprev := hkeep f07 Percolator.OracleAdapter.FeedOff.publishSlot (by decide)
+        rw [hprev] at h
+        dsimp only
+        split at h
+        · -- not newer than the last agreement
+          rename_i hold
+          cases h
+          refine ⟨hzero f07, Or.inr ⟨rfl, ?_, hnone f07⟩⟩
+          have := UInt64.le_iff_toNat_le.mp hold
+          rw [if_neg (by rw [hpk, ← hmin]; omega)]
+        rename_i hnew
+        have hnew' : (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat < minS.toNat :=
+          Nat.lt_of_not_le (fun x => hnew (UInt64.le_iff_toNat_le.mpr x))
         replace h := SvmPeel.bind_storeU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
@@ -1755,23 +1806,41 @@ theorem aggregateFeed_refines (sd fd : Ptr) (nowSlot nowTs : UInt64) (hon : Nat 
         replace h := SvmPeel.bind_storeU64_ok h
         replace h := SvmPeel.bind_loadU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
-        have ht : t = fdStores s7 fd m c (if minS < s7.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) then
-            s7.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) else minS) nowSlot nowTs := by cases h; rfl
+        have ht : t = fdStores s7 fd m c minS minS nowTs := by cases h; rfl
         have hr : r = 1 := by cases h; rfl
-        have hprev := hkeep f07 Percolator.OracleAdapter.FeedOff.publishSlot (by decide)
-        rw [hprev] at ht
         subst ht hr
-        rw [fdStores_price, fdStores_conf, fdStores_pub]
-        refine ⟨(Frame.trans f07 (fdStores_frame _ _ _ _ _ _ _)).mono fun x hx => ?_, Or.inl ⟨rfl, ?_⟩⟩
-        · exact hx
-        · generalize s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) = P
-          have hpv : (if minS < P then P else minS).toNat = max P.toNat minS.toNat := by
-            by_cases hlt : minS < P
-            · rw [if_pos hlt]; have := UInt64.lt_iff_toNat_lt.mp hlt; omega
-            · rw [if_neg hlt]
-              have : ¬ minS.toNat < P.toNat := fun y => hlt (UInt64.lt_iff_toNat_lt.mpr y)
-              omega
-          rw [hpv, hm, hc, hmin, hpk]
+        rw [fdStores_price, fdStores_conf, fdStores_pub, fdStores_agg, fdStores_time]
+        refine ⟨(Frame.trans f07 (fdStores_frame _ _ _ _ _ _ _)).mono fun x hx => hx, Or.inl ⟨rfl, ?_, rfl, rfl⟩⟩
+        have e : max (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat
+            (kthNewest (paramsView s sd).k (A.map (·.postSlot))) = minS.toNat := by rw [hpk, ← hmin]; omega
+        rw [e, if_pos ⟨hin', hnew'⟩, ← hm, ← hc]
+
+/-- **A post outside the agreeing set changes nothing of the agreement**: if the posted price is not in the band of the price on which the
+    others agree (or no `k` agree at all), `aggregateFeed` returns 0 and every word of the feed is what it was: price, confidence, slot,
+    time, count, limited price and its slot. The same for a post that is no newer agreement. -/
+theorem outsider_renews_nothing (sd fd : Ptr) (nowSlot nowTs price : UInt64) (hon : Nat → Bool) {r : UInt64} {s t : SvmState}
+    (hsp : 352 ≤ s.stackSp.toNat) (hS : s.stackSp.toNat ≤ sd.toNat) (hS' : sd.toNat + 640 ≤ 2 ^ 64)
+    (hF : s.stackSp.toNat ≤ fd.toNat) (hF' : fd.toNat + FeedOff.size.toNat ≤ 2 ^ 64)
+    (hcap : (s.readU64 (sd + (SetOff.params + ParOff.confCapBps))).toNat ≤ 10000)
+    (hband : (s.readU64 (sd + (SetOff.params + ParOff.bandBps))).toNat ≤ 10000)
+    (hpr : price.toNat ≤ 1000000000000)
+    (h : aggregateFeed sd fd nowSlot nowTs price s = .ok r t)
+    (hout : ∀ m c x, aggregate (paramsView s sd) { slot := nowSlot.toNat, ts := nowTs.toNat } (keysView s sd) (postsView s fd hon)
+        (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat = some (m, c, x) →
+      PushFeedModel.within (paramsView s sd).bandBps m price.toNat = false ∨
+      x ≤ (s.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot)).toNat) :
+    r = 0 ∧ ∀ B : UInt64, B.toNat + 8 ≤ FeedOff.size.toNat → t.readU64 (fd + B) = s.readU64 (fd + B) := by
+  have hsz : FeedOff.size.toNat = 576 := rfl
+  obtain ⟨-, h1 | h0⟩ := aggregateFeed_refines sd fd nowSlot nowTs price hon hsp hS hS' hF (by omega) hcap hband hpr h
+  · obtain ⟨-, ha, -, -⟩ := h1
+    obtain ⟨h2, h3, h4⟩ := PushFeedModel.agree_some _ _ _ _ _ _ _ ha
+    rcases hout _ _ _ h2 with h5 | h5
+    · simp only at h3; rw [h5] at h3; cases h3
+    · simp only at h4; omega
+  · obtain ⟨hr, -, hf, -⟩ := h0
+    have e : (s.stackSp - 352).toNat = s.stackSp.toNat - 352 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using hsp))]; rfl
+    exact ⟨hr, fun B hB => readU64_cross hf (wspan_disj (by omega) hF') hB⟩
 
 end L5
 
@@ -1865,11 +1934,12 @@ termination_by (n - i).toNat
 decreasing_by all_goals (apply loop_dec; assumption)
 
 /-- **`aggregateFeed_frame`** (no hypotheses): `aggregateFeed sd fd …` returns 0 or 1, moves the stack pointer down by
-    its 352-byte scratch, and writes only that scratch, the FEED words `fd + [8, 32)`, `fd + [104, 120)` and `fd + [536, 544)`. -/
-theorem aggregateFeed_frame (sd fd nowSlot nowTs : UInt64) {r : UInt64} {s t : SvmState}
-    (h : aggregateFeed sd fd nowSlot nowTs s = .ok r t) :
+    its 352-byte scratch, and writes only that scratch, the FEED words `fd + [8, 32)`, `fd + [104, 120)` and `fd + [536, 544)`; when it returns 0,
+    only the scratch. -/
+theorem aggregateFeed_frame (sd fd nowSlot nowTs price : UInt64) {r : UInt64} {s t : SvmState}
+    (h : aggregateFeed sd fd nowSlot nowTs price s = .ok r t) :
     Frame s t (fun x => WSpan (s.stackSp - 352) 352 x ∨ WSpan (fd + Percolator.OracleAdapter.FeedOff.price) 24 x ∨
-      WSpan (fd + FeedOff.lastAggSlot) 16 x ∨ WSpan (fd + FeedOff.aggTime) 8 x) ∧ t.stackSp = s.stackSp - 352 ∧ (r = 0 ∨ r = 1) := by
+      WSpan (fd + FeedOff.lastAggSlot) 16 x ∨ WSpan (fd + FeedOff.aggTime) 8 x) ∧ t.stackSp = s.stackSp - 352 ∧ ((r = 0 ∧ Frame s t (WSpan (s.stackSp - 352) 352)) ∨ r = 1) := by
   unfold aggregateFeed at h
   obtain ⟨buf, s1, hsa, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
   obtain ⟨hbuf, hs1⟩ := (stackAlloc_ok_iff _ _ _ _).mp hsa
@@ -1894,26 +1964,33 @@ theorem aggregateFeed_frame (sd fd nowSlot nowTs : UInt64) {r : UInt64} {s t : S
     (hf23.mono fun x hx => wspan_mono (by decide) hx)
   have hsp3' : s3.stackSp = buf := by rw [hsp3]; exact hsp1
   split at h
-  · cases h; exact ⟨hW f03, hsp3', Or.inl rfl⟩
+  · cases h; exact ⟨hW f03, hsp3', Or.inl ⟨rfl, f03⟩⟩
   · split at h
-    · cases h; exact ⟨hW f03, hsp3', Or.inl rfl⟩
+    · cases h; exact ⟨hW f03, hsp3', Or.inl ⟨rfl, f03⟩⟩
     · obtain ⟨m, s4, hmed, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       rw [lowerMedianU_pure _ _ _ _ _ hmed] at h
       replace h := SvmPeel.bind_storeU64_ok h
       replace h := SvmPeel.bind_loadU64_ok h
+      generalize (s3.writeU64 (buf + Scr.med) m).readU64 (sd + (SetOff.params + ParOff.bandBps)) = bv at h
       replace h := SvmPeel.bind_storeU64_ok h
+      split at h
+      · cases h
+        have f05 := Frame.trans' (Frame.trans' f03 (frame_buf_write _ buf Scr.med m (by decide))) (frame_buf_write _ buf Scr.band bv (by decide))
+        exact ⟨hW f05, hsp3', Or.inl ⟨rfl, f05⟩⟩
       obtain ⟨nA, s7, hbl, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
       obtain ⟨hf67, hsp7⟩ := bandLoop_frame buf _ 0 0 hbl
       have f07 : Frame s s7 (WSpan buf 352) := Frame.trans' (Frame.trans' (Frame.trans' f03
         (frame_buf_write _ buf Scr.med m (by decide))) (frame_buf_write _ buf Scr.band _ (by decide))) hf67
       have hsp7' : s7.stackSp = buf := by rw [hsp7]; exact hsp3'
       split at h
-      · cases h; exact ⟨hW f07, hsp7', Or.inl rfl⟩
+      · cases h; exact ⟨hW f07, hsp7', Or.inl ⟨rfl, f07⟩⟩
       · obtain ⟨c, s8, hcm, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
         rw [lowerMedianU_pure _ _ _ _ _ hcm] at h
         obtain ⟨minS, s9, hmn, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
         rw [kthNewestU_pure _ _ _ _ _ _ hmn] at h
         replace h := SvmPeel.bind_loadU64_ok h
+        split at h
+        · cases h; exact ⟨hW f07, hsp7', Or.inl ⟨rfl, f07⟩⟩
         replace h := SvmPeel.bind_storeU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
@@ -1921,8 +1998,7 @@ theorem aggregateFeed_frame (sd fd nowSlot nowTs : UInt64) {r : UInt64} {s t : S
         replace h := SvmPeel.bind_storeU64_ok h
         replace h := SvmPeel.bind_loadU64_ok h
         replace h := SvmPeel.bind_storeU64_ok h
-        have ht : t = fdStores s7 fd m c (if minS < s7.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) then
-            s7.readU64 (fd + Percolator.OracleAdapter.FeedOff.publishSlot) else minS) nowSlot nowTs := by cases h; rfl
+        have ht : t = fdStores s7 fd m c minS minS nowTs := by cases h; rfl
         have hr : r = 1 := by cases h; rfl
         subst ht hr
         refine ⟨(Frame.trans f07 (fdStores_frame _ _ _ _ _ _ _)).mono fun x hx => ?_, ?_, Or.inr rfl⟩
@@ -1991,13 +2067,15 @@ theorem limitFeed_frame {fd : Ptr} {now : UInt64} {s t : SvmState} (h : limitFee
     non-duplicate, writable and passing `checkFeed` in `s`; it returns 0 or 1, leaves the stack pointer or moves it down
     by `aggregateFeed`'s 352-byte scratch, and changes no byte outside `postFoot s.stackSp (dataPtr feed) ki`:
     post slot `ki` of that feed, its FEED words (written only through `aggregateFeed`), its lastAggSlot / aggCount, limPrice / limSlot and aggTime, and
-    the scratch below `s.stackSp`. -/
+    the scratch below `s.stackSp`. When it returns 0 (the post was skipped, the feed is paused, or the post makes no new agreement), only
+    that post slot and the scratch: price, slot, time, count and limit of the last agreement stay. -/
 theorem postOne_frame {sd : Ptr} {set feed : AccountView} {progId ent : Ptr} {ki nowSlot nowTs keyGen w : UInt64}
     {s t : SvmState} (h : postOne sd set feed progId ent ki nowSlot nowTs keyGen s = .ok w t) :
     s.readU8 feed = 0xFF ∧ s.readU8 (feed + ABI.accIsWritableOffset) ≠ 0 ∧
     checkFeed feed set progId s = .ok (AccountView.dataPtr feed) s ∧
     Frame s t (postFoot s.stackSp (AccountView.dataPtr feed) ki) ∧
-    (t.stackSp = s.stackSp ∨ t.stackSp = s.stackSp - 352) ∧ (w = 0 ∨ w = 1) := by
+    (t.stackSp = s.stackSp ∨ t.stackSp = s.stackSp - 352) ∧
+    ((w = 0 ∧ Frame s t (fun x => WSpan (s.stackSp - 352) 352 x ∨ WSpan (postEnt (AccountView.dataPtr feed) ki) 36 x)) ∨ w = 1) := by
   unfold postOne at h
   replace h := (bind_ok_iff _ _ _ _ _).mp h
   obtain ⟨u, s1, hnd, h⟩ := h
@@ -2035,7 +2113,7 @@ theorem postOne_frame {sd : Ptr} {set feed : AccountView} {progId ent : Ptr} {ki
     obtain ⟨u, s4, hl, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
     obtain ⟨hm4, hsp4, -⟩ := log64_ok hl
     obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h
-    exact ⟨Frame.of_eq hm4 _, Or.inl hsp4, Or.inl rfl⟩
+    exact ⟨Frame.of_eq hm4 _, Or.inl hsp4, Or.inl ⟨rfl, Frame.of_eq hm4 _⟩⟩
   · replace h := SvmPeel.bind_storeU64_ok h
     replace h := SvmPeel.bind_storeU64_ok h
     replace h := SvmPeel.bind_storeU64_ok h
@@ -2044,9 +2122,9 @@ theorem postOne_frame {sd : Ptr} {set feed : AccountView} {progId ent : Ptr} {ki
     replace h := SvmPeel.bind_loadU8_ok h
     split at h
     · obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h
-      exact ⟨hW1 (frame_post_stores _ _ _ _ _ _ _), Or.inl rfl, Or.inl rfl⟩
+      exact ⟨hW1 (frame_post_stores _ _ _ _ _ _ _), Or.inl rfl, Or.inl ⟨rfl, (frame_post_stores _ _ _ _ _ _ _).mono fun x hx => Or.inr hx⟩⟩
     · obtain ⟨w', s6, hag, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
-      obtain ⟨hf6, hsp6, hw6⟩ := aggregateFeed_frame _ _ _ _ hag
+      obtain ⟨hf6, hsp6, hw6⟩ := aggregateFeed_frame _ _ _ _ _ hag
       have f6 : Frame s s6 (postFoot s.stackSp (AccountView.dataPtr feed) ki) :=
         (Frame.trans (frame_post_stores _ _ _ _ _ _ _) hf6).mono fun x hx => by
           rcases hx with hx | hx | hx | hx | hx
@@ -2056,7 +2134,10 @@ theorem postOne_frame {sd : Ptr} {set feed : AccountView} {progId ent : Ptr} {ki
           · exact Or.inr (Or.inr (Or.inr (Or.inl hx)))
           · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hx))))
       split at h
-      · obtain ⟨u0, s6b, hlf, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+      · rename_i hw1
+        have hw1 : w' = 1 := beq_iff_eq.mp hw1
+        replace h := SvmPeel.bind_loadU64_ok h
+        obtain ⟨u0, s6b, hlf, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
         obtain ⟨hf6b, hsp6b⟩ := limitFeed_frame hlf
         have f6 := Frame.trans' f6 (hf6b.mono fun x hx => (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hx)))) :
           postFoot s.stackSp (AccountView.dataPtr feed) ki x))
@@ -2068,9 +2149,15 @@ theorem postOne_frame {sd : Ptr} {set feed : AccountView} {progId ent : Ptr} {ki
         obtain ⟨u, s7, hl, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
         obtain ⟨hm7, hsp7, -⟩ := log64_ok hl
         obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h
-        exact ⟨Frame.trans' f6 (Frame.of_eq hm7 _), Or.inr (by rw [hsp7, hsp6]; rfl), hw6⟩
+        exact ⟨Frame.trans' f6 (Frame.of_eq hm7 _), Or.inr (by rw [hsp7, hsp6]; rfl), Or.inr hw1⟩
       · obtain ⟨rfl, rfl⟩ := (pure_ok_iff ..).mp h
-        exact ⟨f6, Or.inr (by rw [hsp6]; rfl), hw6⟩
+        refine ⟨f6, Or.inr (by rw [hsp6]; rfl), ?_⟩
+        rcases hw6 with ⟨h0, hf0⟩ | h1
+        · refine Or.inl ⟨h0, (Frame.trans (frame_post_stores _ _ _ _ _ _ _) hf0).mono fun x hx => ?_⟩
+          rcases hx with hx | hx
+          · exact Or.inr hx
+          · exact Or.inl hx
+        · exact Or.inr h1
 
 end H6
 
@@ -5249,8 +5336,8 @@ theorem tot_of_pure {α : Type} {m : SolanaM α} {s : SvmState} (h : ∃ r, m s 
   let ⟨r, h⟩ := h; ⟨r, s, h⟩
 
 /-- `aggregateFeed` succeeds whenever the set's `k ≤ 8` (its only `require`; canon, `requireCanon`). -/
-theorem aggregateFeed_total (sd fd nowSlot nowTs : UInt64) (s : SvmState)
-    (hk : s.readU64 (sd + (SetOff.params + ParOff.k)) ≤ KEYS_MAX) : ∃ r t, aggregateFeed sd fd nowSlot nowTs s = .ok r t := by
+theorem aggregateFeed_total (sd fd nowSlot nowTs price : UInt64) (s : SvmState)
+    (hk : s.readU64 (sd + (SetOff.params + ParOff.k)) ≤ KEYS_MAX) : ∃ r t, aggregateFeed sd fd nowSlot nowTs price s = .ok r t := by
   unfold aggregateFeed
   refine tot_bind ((stackAlloc_ok_iff ..).mpr ⟨rfl, rfl⟩) ?_
   refine tot_bind ((loadU64_ok_iff ..).mpr ⟨rfl, rfl⟩) ?_
@@ -5326,8 +5413,8 @@ example : ∃ (r : UInt64) (t : SvmState), 352 ≤ zst.stackSp.toNat ∧ zst.sta
     (0x400001000 : UInt64).toNat + 512 ≤ 2 ^ 64 ∧
     (zst.readU64 (0x400000000 + (SetOff.params + ParOff.confCapBps))).toNat ≤ 10000 ∧
     (zst.readU64 (0x400000000 + (SetOff.params + ParOff.bandBps))).toNat ≤ 10000 ∧
-    aggregateFeed 0x400000000 0x400001000 12 7 zst = .ok r t := by
-  obtain ⟨r, t, h⟩ := aggregateFeed_total 0x400000000 0x400001000 12 7 zst (by rw [zst_read64]; decide)
+    aggregateFeed 0x400000000 0x400001000 12 7 100 zst = .ok r t := by
+  obtain ⟨r, t, h⟩ := aggregateFeed_total 0x400000000 0x400001000 12 7 100 zst (by rw [zst_read64]; decide)
   exact ⟨r, t, by decide, by decide, by decide, by decide, by decide, by rw [zst_read64]; decide,
     by rw [zst_read64]; decide, h⟩
 

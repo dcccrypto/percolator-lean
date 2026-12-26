@@ -33,7 +33,7 @@ const closeBroke = (W: UserWorld, u: User, pfl: any) => W.send(core.liquidatePor
 }
 
 // ================================================================ what the insurance pool pays when broke accounts of an open dex are closed late
-for (const [late, left] of [[1, 4_556], [3, 4_112], [10, 2_744]]) {
+for (const [late, left] of [[1, 4_558], [3, 4_116], [10, 2_754]]) {
   const { W, u } = start(50_000n * U, 40_000n * U, 40_000n * U), M = W.mkt(u), low = U / 20n, q = 20_000n * U; W.stake(u.l, 5_000n * U); W.wait(5); W.all(u.feed, low); W.crankUser(u);
   let long: Owner | null = null, short: Owner | null = null, broke = -1;
   for (let i = 0; i < 1_000 && W.mark(u) > (U * 6n) / 100n && W.of(M, "status") === 0n && W.of(M, "buffer") > 0n; i++) {

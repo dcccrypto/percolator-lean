@@ -12,7 +12,7 @@ import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
 import { OURS_DIR, U } from "@litesvm/world.js";
 type P = (number | null)[] | null; // what each pusher posts, as a multiple of the first price
-type S = { from: string; pool?: number; px?: number; L?: [number, number]; S?: [number, number]; A?: [number, number]; quiet?: number; near?: [string, number, number?]; T: number; truth: (t: number) => number; posts?: (t: number, c: C) => P; crank?: number | ((t: number) => boolean); keep?: number | ((t: number) => boolean); under?: number | ((t: number) => boolean); act?: (t: number, c: C) => void; /** the program is changed from the one in FROM_DIR to the one of OURS_DIR in this slot */ up?: number };
+type S = { from: string; pool?: number; px?: number; L?: [number, number]; S?: [number, number]; A?: [number, number]; quiet?: number; near?: [string, number, number?]; T: number; truth: (t: number) => number; posts?: (t: number, c: C) => P; crank?: number | ((t: number) => boolean); keep?: number | ((t: number) => boolean); under?: number | ((t: number) => boolean); act?: (t: number, c: C) => void; /** the program is changed from the one in FROM_DIR to the one of OURS_DIR in this slot */ up?: number; /** the third pusher does not follow the scene: it posts this every 6 slots, between the posts of the others */ third?: (t: number) => number };
 type C = { W: any; p: GPool; m0: number; mark: () => number; lim: () => number; agreed: () => number; stop: () => boolean; leave: (k: string) => void; have: (k: string) => boolean };
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), LOG = !!process.env.LOG, scenes: Record<string, S> = {}, n = (x: bigint) => Number(x) / 1e6, big = (x: number) => BigInt(Math.max(1, Math.round(x)));
 const every = (k: number, v: (t: number) => number) => (t: number): P => (t % k === 0 ? [v(t), v(t), v(t)] : null);
@@ -67,6 +67,9 @@ both("rare-agreement42", (d) => ({ from: "r3: agreements every 42 slots", L: [20
 both("spike-and-back", (d) => ({ from: "aw5-b dip: the price really is 30 % away for 60 slots", L: H, S: H, T: 300, truth: (t) => (t < 60 ? jump(d, 1.3) : 1), crank: 2, under: 13 }));
 both("silence-then-new", (d) => ({ from: "outage: nobody posts for 400 slots, then 30 % away", L: [20, 1.3], S: [20, 1.3], T: 700, truth: (t) => (t < 400 ? 1 : jump(d, 1.3)), posts: (t) => (t < 400 ? null : every(6, () => jump(d, 1.3))(t)), crank: 2, under: 13 }));
 
+// ---- every scene twice more: the third pusher goes on with the truth, or posts rubbish, whatever the other two do (aw8-c43-a: a post that disagreed renewed the last agreement) ----
+for (const [id, s] of Object.entries(scenes)) { scenes[`${id}.third-true`] = { ...s, third: s.truth }; scenes[`${id}.third-junk`] = { ...s, third: (t) => s.truth(t) * (t % 12 < 6 ? 0.02 : 40) }; }
+
 const FUZZ = 10, FROM = process.env.NO_CONTROL ? "" : process.env.FROM_DIR ?? "";
 if (process.env.LIST) { for (const k of [...Object.keys(scenes), ...[...Array(FUZZ).keys()].map((i) => `fuzz.${i}`)]) console.log(k); process.exit(0); }
 
@@ -74,7 +77,7 @@ function run(id: string, s: S) {
   const W: any = new OrderWorld(); if (s.up && FROM) W.program(W.relay, FROM, "feed_relay.so"); const money = (s.pool ?? 50_000), P0 = (s.px ?? 100) * 1e6, p: GPool = W.user(BigInt(money) * U, {}, { lLaunch: 500n, lev: [500n, 500n, 500n] }, big(P0), 100_000_000n * U), m = p.l.market.publicKey, feed = p.src.key; W.donate(24, m, BigInt(money / 10) * U);
   const mark = () => Number(W.markOf(p)), post = (v: P, base: number) => v && W.posts(feed, v.map((x) => (x === null ? null : big(x * base)))), crank = () => W.send(W.priceIxs(p.l)), size = (x: Seat) => W.size(p, x);
   W.all(feed, big(P0)); W.must(W.priceIxs(p.l));
-  const seats: Record<string, Seat> = {}, qty: Record<string, number> = {}, dir = id.endsWith(".up") ? 1 : -1, unit = 100 / (s.px ?? 100);
+  const seats: Record<string, Seat> = {}, qty: Record<string, number> = {}, dir = id.includes(".up") ? 1 : -1, unit = 100 / (s.px ?? 100);
   const open = (k: string, buys: boolean, [q, eq]: [number, number]) => { const x: Seat = W.sit(p, big(q * unit * eq * P0)); let a = q * unit * 1e6, r: any; for (let i = 0; i < 30; i++) { r = W.fast(x, { buys, qty: big(a) }, { px: big(P0) }); if (r.ok) break; a *= 0.97; } if (!r.ok) throw new Error(`${k} opens: ${r.code}`); seats[k] = x; qty[k] = a / 1e6; };
   if (s.L) open("L", true, s.L); if (s.S) open("S", false, s.S); if (s.A) open("A", dir > 0, s.A); W.settle();
   const quiet = (k: number, px: number, c = 2) => { for (let t = 1; t <= k; t++) { W.wait(1); if (t % 6 === 0) W.all(feed, big(px)); if (t % c === 0) crank(); } };
@@ -89,7 +92,7 @@ function run(id: string, s: S) {
   const under = () => { for (const k in seats) if (size(seats[k]) !== 0n) { W.under(p, [seats[k]]); if (LOG) console.log(`  op 22 ${k}: ${size(seats[k])}, L ${seats.L && size(seats.L)} pool ${size({ pfl: p.lp } as any)} status ${W.of(m, 'status')} buf ${n(W.of(m, 'buffer'))}`); if (size(seats[k]) === 0n) { x[k] = true; n22++; } } };
   const look = () => { for (const k in seats) if (size(seats[k]) !== 0n && (size(seats[k]) > 0n) !== (size({ pfl: p.lp } as any) > 0n) && W.closeWinner(seats[k]).ok) n21++; for (const k in seats) if (W.seatOf(seats[k]).asked) W.settleAsk(seats[k]); under(); };
   const posts = s.posts ?? every(6, s.truth); let T = 0;
-  for (let t = 1; t <= s.T; t++) { W.wait(1); if (t === s.up) W.program(W.relay, OURS_DIR, "feed_relay.so"); post(posts(t, c), m0); if (on(s.crank ?? 2, t)) { crank(); see(s.truth(t), t); } if (on(s.under, t)) under(); s.act?.(t, c); if (on(s.keep, t)) look(); T = t; }
+  for (let t = 1; t <= s.T; t++) { W.wait(1); if (t === s.up) W.program(W.relay, OURS_DIR, "feed_relay.so"); { let v = posts(t, c); if (s.third) { if (v) v = [v[0], v[1], null]; if (t % 6 === 4) v = [v?.[0] ?? null, v?.[1] ?? null, s.third(t)]; } post(v, m0); } if (on(s.crank ?? 2, t)) { crank(); see(s.truth(t), t); } if (on(s.under, t)) under(); s.act?.(t, c); if (on(s.keep, t)) look(); T = t; }
   const end = s.truth(T), far = (mark() / m0 / end - 1) * 100, bufT = n(W.of(m, "buffer"));
   // the truth again, until the mark is there
   for (let t = 1; t <= 4000 && Math.abs(mark() / m0 / end - 1) > 0.0006; t++) { W.wait(1); if (t % 6 === 0) W.all(feed, big(end * m0)); if (t % 2 === 0) { crank(); see(end, T + t); } if (t % 13 === 0) look(); } void bufT;

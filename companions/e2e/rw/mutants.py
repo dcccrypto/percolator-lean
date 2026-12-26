@@ -671,8 +671,12 @@ v("pg_pauser_once", P, *drop("    SolanaM.require (on == 1) PFErr.notPauser"), [
 v("pg_gate_set", R, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (rl + FeedRelay.CfgOff.sourceFeedId) RErr.feedProof"), ["F4.other-pushers"], "1033", "the pool opens on the price of pushers that the market did not choose")
 v("pg_relay_set", F, *drop("  requireKeyEq (fd + PushFeed.FeedOff.set) (cData + CfgOff.sourceFeedId) RErr.sourceDrift"), ["F4."], "978", "a feed at the same address under other pushers moves a running market")
 
-v("pf_oldest", P, "let minS ← kthNewestU (buf + Scr.aSlots) nA k", "let minS ← kthNewestU (buf + Scr.aSlots) nA nA", ["N1.", "N3.", "N5."], "-", "one silent pusher makes a fresh price look old: closes that need a new price are refused")
-v("pf_newest", P, "let minS ← kthNewestU (buf + Scr.aSlots) nA k", "let minS ← kthNewestU (buf + Scr.aSlots) nA 1", ["N2.", "N3."], "-", "one pusher alone makes an old price look new")
+v("pf_oldest", P, "let pubS ← kthNewestU (buf + Scr.aSlots) nA k", "let pubS ← kthNewestU (buf + Scr.aSlots) nA nA", ["N1.", "N3.", "N5."], "-", "one silent pusher makes a fresh price look old: closes that need a new price are refused")
+v("pf_newest", P, "let pubS ← kthNewestU (buf + Scr.aSlots) nA k", "let pubS ← kthNewestU (buf + Scr.aSlots) nA 1", ["N2.", "N3."], "-", "one pusher alone makes an old price look new")
+v("pf_outsider", P, *drop("  if !(withinU band m price) then return 0"), ["O1.the-third", "O2."], "-", "a robot that disagrees renews what two others said long ago: one false agreement moves the mark by 5 to 9 % (aw8-c43-a)")
+v("pf_again", P, *drop("  if pubS <= (← loadU64 fd OracleAdapter.FeedOff.publishSlot) then return 0"), ["O3."], "-", "one robot alone renews what the others said long ago")
+v("pf_agreed_now", P, "  storeU64 fd FeedOff.lastAggSlot pubS", "  storeU64 fd FeedOff.lastAggSlot nowSlot", ["O4.the-slot"], "-", "the mark is paid for slots in which only one robot had posted")
+v("pf_limit_now", P, "    limitFeed fd (← loadU64 fd OracleAdapter.FeedOff.publishSlot)", "    limitFeed fd nowSlot", ["O4.the-slot"], "-", "the limited price counts slots in which only one robot had posted")
 v("pf_least", P, "def LIM_LEAST        : UInt64 := 10", "def LIM_LEAST        : UInt64 := 9", ["Z1.", "Z2.", "Z3."], "-", "the limited price of a fallen token never moves again")
 
 # ---- the Launcher and a halted relay (suite ../litesvm/launcher) ----

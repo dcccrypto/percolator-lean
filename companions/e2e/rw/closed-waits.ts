@@ -64,7 +64,7 @@ section("same", () => { // the posts are of slots 0, 14, 28 of a round of 42; th
       let a: Seat, b: Seat | null = null; if (op === "22") a = take(W, p, false, 3n * U, 105n * U); else a = take(W, p, true, op === "23" ? 80n * U : 40n * U); if (op === "23") b = take(W, p, false, 80n * U); W.settle();
       if (op === "22") for (let i = 0; i < 200 && W.markOf(p) < 121n * U; i++) { W.wait(9); W.all(feed, (W.markOf(p) * 1005n) / 1000n); crank(W, p); }
       if (op === "23") for (let i = 0; i < 4000 && W.over(p) === 0n; i++) { W.wait(9); W.all(feed, (W.markOf(p) * 1006n) / 1000n); crank(W, p); }
-      const v = W.feedOf(feed).limPrice as bigint; for (const [i, x] of [[0, 1004n], [1, 1060n]] as const) { W.wait(14); one(i, (v * x) / 1000n); } W.wait(14); one(2, (v * 1004n) / 1000n); const at = W.feedOf(feed).lastAggSlot === W.slot;
+      const v = W.feedOf(feed).limPrice as bigint; for (const [i, x] of [[0, 1004n], [1, 1060n]] as const) { W.wait(14); one(i, (v * x) / 1000n); } W.wait(14); one(2, (v * 1004n) / 1000n); const at = W.feedOf(feed).aggTime === W.ts;
       if (op === "16") { stop(W, p); ok("same.op21", W.closeWinner(a)); }
       if (pause) W.wait(110); for (let j = 0; j < more; j++) { W.wait(14); one(j % 3, (v * BigInt(1150 + 40 * j)) / 1000n); } W.wait(late); check("same.agreed", at);
       if (op === "16") stop(W, p, false); // so that the mark may move

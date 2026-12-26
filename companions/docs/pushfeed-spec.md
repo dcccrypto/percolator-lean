@@ -37,7 +37,8 @@ The certified ELF is tied to the Lean program by lean-svm `--certify` (strict lo
 | the band test matches | `withinU_eq` | PushFeedVerify |
 | an accepted post entry passes every per-entry check (price range, conf cap, not future, not old, no replay, policy tag) | `skipCode_zero` | PushFeedVerify |
 | the loops compute the model's counts, lower median, minimum, band set and fresh posts | `cntLeLoop_ok`, `medLoop_ok`, `lowerMedianU_ok`, `minLoop_ok`, `collectLoop_ok`, `bandLoop_ok` | PushFeedVerify |
-| a successful aggregation writes exactly `aggregate` of the stored posts, or writes nothing when `aggregate` is none | `aggregateFeed_refines` | PushFeedVerify |
+| a post writes exactly `agree` of the stored posts and its own price (the `aggregate`, if this post is in the band and the slot is later than the last one), or nothing when that is none | `aggregateFeed_refines` | PushFeedVerify |
+| a post outside the agreeing set, or one that makes no later agreement, leaves every word of the feed but its own post as it was | `outsider_renews_nothing`, `postOne_frame` | PushFeedVerify |
 
 So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, under the hypotheses of `aggregateFeed_refines`
 (scratch below the stack pointer and the account data, no address wrap, `bandBps` and `confCapBps` at most 1e4). The paused-feed gate is in
@@ -57,7 +58,9 @@ So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, 
    PROVEN: `agg_price_posted`.
 5. **Confidence.** The written conf satisfies `conf·1e8 ≤ confCap·(1e4 + band)·price`. With relay `maxConfBps ≥ 101`, the relay's
    wide-conf check never fires on a written record. PROVEN: `agg_conf_bound`, `agg_conf_passes_relay`.
-6. **publishSlot.** It is the slot of the `k`-th newest of the posts that agree: `k` keys agreed on the price in posts at least that new. (Until
+6. **publishSlot.** It is the slot of the `k`-th newest of the posts that agree: `k` keys agreed on the price in posts at least that new. A record is
+   written only when that slot is later than the one before and the post that comes is one of those that agree; so price, slot, `lastAggSlot` (the same slot),
+   `aggTime` and the limited price are never renewed by a key that disagrees or by one key alone (`agree_outsider`, `agree_needs_k_new`, `agree_slot`; rows `O`). (Until
    25 Dec 2026 it was the oldest of them, and one silent pusher of three made a fresh price look old.) A strict majority as quorum also puts the price
    between two posts that are not older than it. Between two aggregations with no pause in between it never goes backwards, and it never passes the current slot.
    PROVEN: `agg_slot_quorum`, `agg_slot_live` (whatever the other keys do), `agg_price_new`, `agg_slot_mono` (one aggregation step). TESTED: `e2e/litesvm/pushgov.ts`, rows `N`. A pause writes 0 (claim 13), and the first record after an unpause can carry a lower slot
@@ -72,7 +75,7 @@ So the model theorems of claims 1-6 hold for the record `aggregateFeed` writes, 
 9. **What a Post writes.** A Post writes only, for each listed feed:
    - the pusher's own post slot;
    - the FEED record words, and only through the aggregation;
-   - `lastAggSlot`, `aggCount` and `aggTime` (the clock when the keys agreed; it stands at 536, so a halt of the chain can be seen);
+   - `lastAggSlot`, `aggCount` and `aggTime` (the clock when the keys last agreed anew, at most `maxAgeSecs` after each post that counts, `agree_time`; it stands at 536, so a halt of the chain can be seen);
    - the limited price and its slot.
    PROVEN: `post_frame`, `postOne_frame`, `aggregateFeed_frame`.
 10. **Timelocked loosening.** AddKey, SetParams, SetPolicy and CloseFeed are proposed with `effectiveSlot = now + addDelaySlots`
