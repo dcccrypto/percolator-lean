@@ -1,0 +1,5 @@
+#!/bin/bash
+# one.sh NAME VAR=VALUE.. : one run (shard.sh without xargs, whose lines are too long for the Mac)
+cd "$(dirname "$0")"; export H=$PWD; mkdir -p j out; for z in companions30 companions31 companions33 companions34; do [ -e $z/node_modules ] || ln -s ../companions/node_modules $z/node_modules; done; export CORE_DIR=$H/core CORE_SO=$H/core/percolator.so RECORDS_LEAN=$H/core/Records.lean OURS_DIR=$H/elfs RISK_SO=$H/elfs/risk_controller.so
+one() { n=$1; shift; export NAME=$n OUT=$H/j/$n.jsonl; for a in "$@"; do case $a in PX=*) export PX=$H/${a#PX=};; *) export "${a?}";; esac; done; export OURS_DIR=$H/${ELFS:-elfs} RISK_SO=$H/${ELFS:-elfs}/risk_controller.so CORE_DIR=$H/${CORE:-core} CORE_SO=$H/${CORE:-core}/percolator.so RECORDS_LEAN=$H/${CORE:-core}/Records.lean; if bash ${TREE:-companions}/e2e/rw/run.sh economy > j/$n.log 2>&1; then python3 crowds.py $OUT > out/$n.json; else echo "{\"name\":\"$n\",\"bad\":98,\"first\":[\"the run failed\"]}" > out/$n.json; tail -c 600 j/$n.log; fi; [ "${KEEP:-0}" = 1 ] && gzip -c $OUT > out/$n.jsonl.gz; rm -f $OUT; cut -c1-160 out/$n.json; }
+one "$@"

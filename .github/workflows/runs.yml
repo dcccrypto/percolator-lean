@@ -1,7 +1,7 @@
 name: economy-runs
 on:
   push:
-    branches: ['rw/economy-runs-c34']
+    branches: ['rw/economy-runs-keeper-reads']
 permissions: { contents: read }
 jobs:
   run:
