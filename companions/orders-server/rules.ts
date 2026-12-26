@@ -109,10 +109,11 @@ export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, 
 /** 58 slots, also of a slow chain (0.6 s) and a bit */
 export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
 /** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
- *  spare). Forward only. */
+ *  spare). Forward only. A step of more than ten slots that no time explains counts only when the node goes on from there for three answers: one wrong number would refuse everybody's orders until the chain has come so far. */
 export class Slots {
-  slot = 0n; private at = 0;
-  hear(s: bigint, now: number) { if (s <= this.slot) return false; if (this.slot && s - this.slot > 50n + BigInt(Math.floor(Math.max(0, now - this.at) / 100))) return false; this.slot = s; this.at = now; return true; }
+  slot = 0n; private at = 0; private odd = { slot: 0n, n: 0 };
+  hear(s: bigint, now: number) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > 50n) return false;
+    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; return true; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. Three in a day, and the
