@@ -107,7 +107,7 @@ goes broke Core cuts the other side. The pool then stands against the wallet tha
 it loses about a fifth of what is left, plus what the price moves until the close lands. **That last term comes again for every part of the losing side that leaves after the stop**: each puts the pool against the winners once more. With closes 27 slots late
 a small part cost about 0.15 % of the pool in our runs, a large one up to 0.9 %. While both sides have seats, op 23 brings a side that is worth more than half of the pool's money back to that half, as far as the other side holds contracts.
 That needs somebody who sends ops 21, 16, 22 and 23 within about 25 slots, and op 21 again while a close stands; anybody may.
-**The figures below assume pushers that agree on nearly every price they post.** What somebody wins who makes them agree only now and then is measured apart (`AGAIN` in `orders.ts`: the mark moves 1 to 5 % before the seat is closed).
+**The figures below assume pushers that agree on nearly every price they post.** Somebody who also chooses when they agree wins more: 24.1 % of the pool at x100, 27.0 % at x300, 29.8 % at x1,000 with a keeper on time (25.1, 27.7 and 30.4 % with one that comes once in 27 slots), in place of 19.9, 21.0 and 22.3 %, because the mark then moves 10 % at a time (`closed-swing.ts` with AGE=62).
 `orders-attack.ts` looks for a way round both sentences with random moves of somebody who has all the money, many seats and the price in their hand. `orders-sides.ts` measures one person who holds both sides, lets the price run and then
 leaves with one side in parts, while the price goes on (pool 50,000):
 
@@ -248,7 +248,7 @@ fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that
 thin tokens.
 
 ## Known limits
-1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a fifth, and more than a quarter if they hold both sides and leave in parts (30 % when the price went to 10,000 times; no limit proved)** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
+1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one long run about a fifth, and more than a quarter if they hold both sides and leave in parts (30 % when the price went to 10,000 times, or to 1,000 times and they also chose when the price servers agree; no limit proved)** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
    (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.
 2. **All three servers away: no opening.** Closing takes 13 to 18 s on Pyth markets, 10 to 20 s on ours (calculated from the waits and the time between two prices, not measured), while the price is within 10 % of the mark; also while the pool closes winners. If the pool marked the seat before its owner asked, the time counts from the owner's own request.
 3. **After a jump of more than 1 % openings wait** until the mark is near again. Closes against the pool do not, as long as Core's band and the pool's margin allow them.
