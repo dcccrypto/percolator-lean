@@ -2,19 +2,18 @@
 
 Everything needed to attack the long-tail devnet launch on your own machine. Test money only.
 
-**Version in this branch:** controller c33 (`risk_controller.so` 2b40f484), Core baf7946f, code of percolator-lean#85 at 5ad4e37ce.
-**c34 replaces it on 26 December** (it fixes the first two rows of KNOWN.md). Pull again before you file.
+**Version in this branch:** controller c34e (`risk_controller.so` feda1b01), Core baf7946f, code of percolator-lean#85 at 30b0b6f3. This controller is final for the launch unless somebody finds something serious. The price servers, keeper, app and SDK still get fixes until 26 December, 20:00 London: read their pull requests for the newest code.
 
 ## Start (Node 22 or newer, git, macOS or Linux)
 ```
 git clone --depth 1 -b audit/kit https://github.com/dcccrypto/percolator-lean
 cd percolator-lean
 audit-kit/run.sh closed-dex          # 39 checks, seconds
-audit-kit/run.sh orders wave         # 316 checks, under a minute
+audit-kit/run.sh orders wave         # 320 checks, under a minute
 audit-kit/run.sh orders-attack       # our random attacker, about 4 minutes
+audit-kit/run.sh orders-fuzz         # random life against a second model, about 2 minutes
 ```
 The first run installs the packages and fetches the Core's source. Suites are files in `companions/e2e/rw/`; copy one, write your attack, run it by its name. `world.ts`, `launch-stack.ts` and `risk-kit.ts` build a dex, a pool and seats for you.
-Known: `orders-fuzz` stops with one difference between the program and our model at seed 1; we are looking at it.
 
 ## Where things are
 | Part | Code |

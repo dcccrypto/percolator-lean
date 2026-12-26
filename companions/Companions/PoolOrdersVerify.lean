@@ -13,7 +13,7 @@
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
   7. `mayDrop_forced`, `noLiveForce_ok`: a close by the pool can be dropped or asked for anew only after the last slot in which it can be filled; `mayFill_ok`: meanwhile
      only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `takeOver_keeps`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
+     closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
 -/
 import Companions.PoolOrders
@@ -692,6 +692,30 @@ theorem underBase_ok {mData q : Ptr} {buys : Bool} {base : UInt64} {s t : SvmSta
   · simp only [Bool.false_eq_true, if_false] at b w ⊢; exact ⟨w, b.1, b.2⟩
   · simp only [if_true] at b w ⊢; exact ⟨w, b.1, b.2⟩
 
+/-! ### 6b. A price of the pushers is young by the clock, not only by slots -/
+
+/-- `postSince` answers 1 only for a post that is there: made in the slot `agg` or before, with a `pubTime` of `least` or later. -/
+theorem postSince_ok {fd agg least : UInt64} {s t : SvmState} : ∀ (n : Nat) (i : UInt64), (PushFeed.KEYS_MAX - i).toNat = n →
+    postSince fd agg least i s = .ok 1 t →
+    t = s ∧ ∃ j : UInt64, s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.postSlot) ≤ agg ∧
+      least ≤ s.readU64 (PushFeed.postEnt fd j + PushFeed.PostOff.pubTime) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro i hn h
+    rw [postSince] at h
+    split at h
+    · cases h
+    · rename_i hi
+      replace h := SvmPeel.bind_loadU64_ok h
+      replace h := SvmPeel.bind_loadU64_ok h
+      split at h
+      · rename_i c
+        rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at c
+        cases h
+        exact ⟨rfl, i, c.1, c.2⟩
+      · exact ih _ (by rw [← hn]; exact PushFeed.loop_dec i PushFeed.KEYS_MAX hi) (i + 1) rfl h
+
 /-! ### 7. The pool closes a seat, and nothing that its owner does keeps the position -/
 
 /-- **A close by the pool is not dropped while it can still be filled**: `laterPush` fills until `askSlot + PUSH_LIFE`, and dropping starts one slot after. -/
@@ -796,16 +820,136 @@ theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h
   · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
       MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), hf]
 
-/-- **A close by the pool takes over an own wish that can still be filled as it is**: only the state changes, so size, worst price and slot stay. -/
-theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOver sd now ts s = .ok () t) (ha : s.readU8 (sd + SeatOff.state) = ASKED)
-    (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) : t = s.writeU8 (sd + SeatOff.state) FORCED := by
+/-- Byte 7 fits: `lateOf` is at most 255, and it is this. -/
+theorem lateOf_nat {at_ own : UInt64} (h : own ≤ at_) (hl : at_.toNat - own.toNat ≤ 150) : (lateOf at_ own).toUInt8.toUInt64.toNat =
+    if at_.toNat = own.toNat then 0 else if at_.toNat - own.toNat ≤ 60 then 150 + (at_.toNat - own.toNat)
+    else if at_.toNat - own.toNat < 150 then 150 + (at_.toNat - own.toNat + 61) / 2 else 255 := by
+  have h' := UInt64.le_iff_toNat_le.mp h
+  have hd : (at_ - own).toNat = at_.toNat - own.toNat := UInt64.toNat_sub_of_le _ _ h
+  have c60 : UInt64.toNat 60 = 60 := rfl
+  have c150 : UInt64.toNat 150 = 150 := rfl
+  have c2 : UInt64.toNat 2 = 2 := rfl
+  have c1 : UInt64.toNat 1 = 1 := rfl
+  unfold lateOf PUSH_LIFE EARLY_EXACT
+  by_cases e0 : at_.toNat = own.toNat
+  · rw [if_pos (UInt64.le_iff_toNat_le.mpr (by omega)), if_pos e0]; rfl
+  · rw [if_neg (fun c => e0 (by have := UInt64.le_iff_toNat_le.mp c; omega)), if_neg e0]
+    by_cases e1 : at_.toNat - own.toNat ≤ 60
+    · rw [if_pos (UInt64.le_iff_toNat_le.mpr (by rw [hd, c60]; exact e1)), if_pos e1]
+      simp only [UInt64.toNat_toUInt8, UInt8.toNat_toUInt64, UInt64.toNat_add, hd, c150]; omega
+    · rw [if_neg (fun c => e1 (by have := UInt64.le_iff_toNat_le.mp c; rwa [hd, c60] at this)), if_neg e1]
+      by_cases e2 : at_.toNat - own.toNat < 150
+      · rw [if_pos (UInt64.lt_iff_toNat_lt.mpr (by rw [hd, c150]; exact e2)), if_pos e2]
+        simp only [UInt64.toNat_toUInt8, UInt8.toNat_toUInt64, UInt64.toNat_add, UInt64.toNat_div, hd, c150, c60, c1, c2]; omega
+      · rw [if_neg (fun c => e2 (by have := UInt64.lt_iff_toNat_lt.mp c; rwa [hd, c150] at this)), if_neg e2]; rfl
+
+theorem ownOf_nat {at_ late : UInt64} (hb : late.toNat ≤ 255) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) : (ownOf at_ late).toNat =
+    if late.toNat ≤ 150 then at_.toNat + late.toNat else if late.toNat ≤ 210 then at_.toNat - (late.toNat - 150) else at_.toNat - ((late.toNat - 150) * 2 - 60) := by
+  unfold ownOf PUSH_LIFE EARLY_EXACT
+  simp only [UInt64.le_iff_toNat_le]
+  split
+  · rename_i c; replace c : late.toNat ≤ 150 := c
+    rw [if_pos c, UInt64.toNat_add]; omega
+  · rename_i c; replace c : ¬ late.toNat ≤ 150 := c
+    have e : (late - 150).toNat = late.toNat - 150 := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by show 150 ≤ late.toNat; omega))
+    rw [if_neg c]
+    split
+    · rename_i d; replace d : late.toNat ≤ 210 := d
+      rw [if_pos d, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), e]
+    · rename_i d; replace d : ¬ late.toNat ≤ 210 := d
+      have m : ((late - 150) * 2).toNat = (late.toNat - 150) * 2 := by rw [UInt64.toNat_mul, e]; show (late.toNat - 150) * 2 % 2 ^ 64 = _; omega
+      have g : ((late - 150) * 2 - 60).toNat = (late.toNat - 150) * 2 - 60 := by
+        rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by show 60 ≤ _; omega)), m]; rfl
+      rw [if_neg d, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), g]
+
+/-- What byte 7 says, read again. -/
+theorem ownOf_lateOf_nat {at_ own : UInt64} (h : own ≤ at_) (hl : at_.toNat - own.toNat ≤ 150) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) :
+    (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat =
+    if at_.toNat - own.toNat ≤ 60 then own.toNat else at_.toNat - (at_.toNat - own.toNat + 1) / 2 * 2 := by
+  have h' := UInt64.le_iff_toNat_le.mp h
+  have b := lateOf_nat h hl
+  by_cases e0 : at_.toNat = own.toNat
+  · rw [if_pos e0] at b; rw [ownOf_nat (by omega) h2 h3, b, if_pos (by omega), if_pos (by omega)]; omega
+  · rw [if_neg e0] at b
+    by_cases e1 : at_.toNat - own.toNat ≤ 60
+    · rw [if_pos e1] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_pos (by omega), if_pos e1]; omega
+    · rw [if_neg e1] at b
+      by_cases e2 : at_.toNat - own.toNat < 150
+      · rw [if_pos e2] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_neg (by omega), if_neg e1]; omega
+      · rw [if_neg e2] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_neg (by omega), if_neg e1]; omega
+
+/-- **The wish keeps its slot**: what byte 7 says beside a close by the pool is the wish's own slot, if that is at most `EARLY_EXACT` slots back. -/
+theorem ownOf_lateOf {at_ own : UInt64} (h : own ≤ at_) (hm : at_.toNat - own.toNat ≤ 60) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) :
+    ownOf at_ (lateOf at_ own).toUInt8.toUInt64 = own :=
+  UInt64.toNat_inj.mp (by rw [ownOf_lateOf_nat h (by omega) h2 h3, if_pos hm])
+
+/-- An older one gets at most one slot older and never younger, and the delay is over for it either way. -/
+theorem ownOf_older {at_ own : UInt64} (h : own ≤ at_) (hm : 60 < at_.toNat - own.toNat) (hl : at_.toNat - own.toNat ≤ 150) (h2 : 200 ≤ at_.toNat)
+    (h3 : at_.toNat + 255 < 2 ^ 64) :
+    (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat ≤ own.toNat ∧ own.toNat ≤ (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat + 1 ∧
+    own.toNat + PUSH_DELAY.toNat < at_.toNat := by
+  have h' := UInt64.le_iff_toNat_le.mp h
+  have d : PUSH_DELAY.toNat = 15 := rfl
+  rw [ownOf_lateOf_nat h hl h2 h3, if_neg (by omega), d]
+  refine ⟨by omega, by omega, by omega⟩
+
+/-- **A close by the pool leaves an own wish that can still be filled what it asked for**: its size, its worst price and (`ownOf_lateOf`) its own slot. The
+    pool's close begins to wait now, so no price from before the pool had to close the seat fills it. -/
+theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOver sd now ts s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
+    (ha : s.readU8 (sd + SeatOff.state) = ASKED) (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) :
+    t.readU64 (sd + SeatOff.askSlot) = now ∧ t.readU8 (sd + SeatOff.askLate) = (lateOf now (s.readU64 (sd + SeatOff.askSlot))).toUInt8 ∧
+    t.readU8 (sd + SeatOff.state) = FORCED ∧
+    t.readU64 (sd + SeatOff.askQty) = s.readU64 (sd + SeatOff.askQty) ∧ t.readU64 (sd + SeatOff.askWorst) = s.readU64 (sd + SeatOff.askWorst) := by
+  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd
+  have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
+  have a128 := at_ sd SeatOff.askSlot (by decide) hsd
+  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askLate.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
+    show SeatOff.askSlot.toNat = 128 from rfl] at a6 a7 a112 a120 a128
   unfold takeOver at h
   replace h := SvmPeel.bind_loadU8_ok h
   simp only [ha, beq_self_eq_true, if_true] at h
   replace h := SvmPeel.bind_loadU64_ok h
   rw [if_pos (UInt64.le_iff_toNat_le.mpr hl)] at h
+  unfold forceBeside at h
+  simp only [bind_assoc] at h
+  replace h := SvmPeel.bind_loadU64_ok h
   replace h := SvmPeel.bind_storeU8_ok h
-  exact (bpure h).2
+  replace h := SvmPeel.bind_storeU64_ok h
+  replace h := SvmPeel.bind_storeU8_ok h
+  have e := (bpure h).2
+  subst e
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), SvmState.readU64_writeU64_same]
+  · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
+      MemBytes.readU8_writeU8_self]
+  · rw [MemBytes.readU8_writeU8_self]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
+
+/-- How far from the mark a close by force may be: a tenth at most. -/
+theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forcedMost mData mark s = .ok r t) : r.toNat ≤ mark.toNat / 10 := by
+  unfold forcedMost at h
+  obtain ⟨b, s1, -, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨e, -⟩ := lowerOf_ok h
+  have l := (lower_le b (mark / 10)).2
+  rw [← e, UInt64.toNat_div, show (10 : UInt64).toNat = 10 from rfl] at l
+  exact l
+
+/-- **A wish that stood beside a close by the pool closes at most a tenth from the mark**, like that close, also when its owner named no worst price. -/
+theorem nearOnly_ok {sd mData : Ptr} {px : UInt64} {s t : SvmState} (h : nearOnly sd mData px s = .ok () t) (hs : s.readU8 (sd + SeatOff.state) ≠ FORCED)
+    (hn : s.readU8 (sd + SeatOff.askLate) ≠ 0) :
+    ∃ s1 s2 most far, forcedMost mData (s.readU64 (mData + MktOff.markPrice)) s1 = .ok most s2 ∧ far.toNat ≤ most.toNat ∧ most.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat / 10 ∧
+      ∃ s0, apartBy px (s.readU64 (mData + MktOff.markPrice)) s0 = .ok far s1 := by
+  unfold nearOnly at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_neg (by simpa using hs)] at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_neg (by simpa using hn)] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨far, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨most, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  exact ⟨s1, s2, most, far, h2, le_nat c, forcedMost_ok h2, _, h1⟩
 
 /-- What `askFits` says is the rule for the worst price. -/
 theorem askFits_ok {sd : Ptr} {px : UInt64} {buys : Bool} {s t : SvmState} (h : askFits sd px buys s = .ok 1 t) :
@@ -863,15 +1007,6 @@ theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok (
 
 /-! ### 8. Two seats against each other, and the end of a forced close's price -/
 
-/-- How far from the mark a close by force may be: a tenth at most. -/
-theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forcedMost mData mark s = .ok r t) : r.toNat ≤ mark.toNat / 10 := by
-  unfold forcedMost at h
-  obtain ⟨b, s1, -, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨e, -⟩ := lowerOf_ok h
-  have l := (lower_le b (mark / 10)).2
-  rw [← e, UInt64.toNat_div, show (10 : UInt64).toNat = 10 from rfl] at l
-  exact l
-
 /-- **A close by force is at most a tenth from the mark**, never better for the position than the mark, and no further from it than the seat is worth. -/
 theorem forcedNear_ok {sd mData tData : Ptr} {base qty px : UInt64} {buys : Bool} {s t : SvmState} (h : forcedNear sd mData tData base qty buys s = .ok px t)
     (hf : s.readU8 (sd + SeatOff.state) = FORCED)
@@ -921,9 +1056,10 @@ theorem pairPx_ok {mark lo hi px : UInt64} {s t : SvmState} (h : pairPx mark lo 
       simp only [Bool.false_eq_true, if_false] at n; omega
     · obtain ⟨e, -⟩ := bpure h; subst e; omega
 
-/-- **For a seat that has nearly nothing left it is nearer to the mark**, never past the price before, and no further from the mark than that seat is worth. -/
+/-- **For a seat that has nearly nothing left it is nearer to the mark**, never past the price before, and no further from the mark than that seat's
+    money goes. -/
 theorem pairNear_ok {mData tb mark base qty px : UInt64} {s t : SvmState} (h : pairNear mData tb mark base qty s = .ok px t) (hne : base ≠ mark) :
-    ∃ s1 s2 p can, payMost mData p qty true s1 = .ok can s2 ∧
+    ∃ s1 s2 p can, payMost mData p qty false s1 = .ok can s2 ∧
       if mark < base then mark.toNat ≤ px.toNat ∧ px.toNat ≤ base.toNat ∧ px.toNat - mark.toNat ≤ can.toNat
       else px.toNat ≤ mark.toNat ∧ base.toNat ≤ px.toNat ∧ mark.toNat - px.toNat ≤ can.toNat := by
   unfold pairNear at h
