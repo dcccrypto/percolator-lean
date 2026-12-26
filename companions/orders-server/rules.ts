@@ -71,8 +71,8 @@ export class Answers {
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead. A second copy of an order that waits here
-   *  says nothing about the first one: that one goes on, and it may be signed */
-  bury(s: Signed, why: No, at: number, gave = false) { const k = whole(s), e = this.open.get(idOf(s.o)); if (this.buried.has(k) || (e && !e.dead && same(e.s, s))) return true; if (this.buried.size >= this.mostBuried) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at, gave }); return true; }
+   *  says nothing about the first one: that one goes on, and it may be signed. `strange`: by a key that is not the seat's; those get half of the room */
+  bury(s: Signed, why: No, at: number, gave = false, strange = false) { const k = whole(s), e = this.open.get(idOf(s.o)); if (this.buried.has(k) || (e && !e.dead && same(e.s, s))) return true; if (this.buried.size >= (strange ? this.mostBuried / 2 : this.mostBuried)) return false; this.buried.set(k, { no: why, last: s.o.lastSlot, at, gave }); return true; }
   /** this server signs it: no other order may have its number here while this can land. Any two pairs of three servers share one, so with honest servers two
    *  orders with one number are never both signed twice. A bad server can be the one that both pairs share: it can get the second signature for one order from
    *  each of the others, and then choose for `FRESH_SLOTS` which one it sends, or none. So the servers pass every order on, the leader hears the third one before it
