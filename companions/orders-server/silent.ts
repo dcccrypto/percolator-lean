@@ -29,16 +29,16 @@ const margin = (m: Market, long: boolean, q: bigint, bps: bigint) => { if (q ===
 /** How old the feed's price is for ops 16, 22 and 23 (`pushNow`): the slots since the one of the price, or the seconds since the newest post until they agreed, whichever is more: no slot passes while the chain stands still */
 const ageOf = ({ feed: f, slot, unix }: Sight): bigint => { const slots = slot - f!.publishSlot, secs = unix === undefined ? 0n : unix - f!.posts.reduce((t, x) => (x.postSlot <= f!.lastAggSlot && x.pubTime > t ? x.pubTime : t), 0n); return secs > slots ? secs : slots; };
 /** Core takes no trade at such a mark */ const stale = (x: Sight) => x.slot > x.m.lastOracleSlot + x.m.maxStaleness;
-/** The feed's price, if op 23 takes it in this slot (`age`: op 22 takes one as old as the relay does, op 16 one of `ord.FORCE_AGE` for a close by the pool); and Core takes no trade at a mark that is too old */
+/** The feed's price, if op 16 takes it in this slot for a close that an owner asked for (`age`: for one by the pool up to `ord.FORCE_AGE`, ops 22 and 23 as old as the relay does: as long as the mark moves on it); and Core takes no trade at a mark that is too old */
 const taken = (x: Sight, age = PUSH_AGE) => !!x.feed && x.feed.price > 0n && x.feed.publishSlot <= x.slot && ageOf(x) <= age && !stale(x);
 /** A price that only a close by the pool takes, and not for long: it was 61 to 75 slots old when the pushers agreed on it, or op 16 did not come. Then nobody waits for anybody */
 export const brief = (x: Sight) => !taken(x) && taken(x, ord.FORCE_AGE);
 /** a crank would do something: the relay is not halted and its price is not too old and not unsure */
 const cranks = ({ feed: f, relay: r, slot }: Sight) => !!f && !!r && !r.halt && f.price > 0n && f.limPrice > 0n && f.publishSlot <= slot && slot - f.publishSlot <= r.maxSourceAge && f.conf <= (f.price * r.maxConfBps) / 10_000n;
-/** The mark waits on purpose, as the keeper lets it wait (rewrite/prices.ts): the price is too old for ops 16 and 23, and the pool loses when the mark goes there, or a side is too large (`over`). With a crank a gain would grow that nobody can stop */
+/** The mark waits on purpose, as the keeper lets it wait (rewrite/prices.ts): the price is too old for op 16 to close who asked, and the pool loses when the mark goes there, or a side is too large (`over`). With a crank a gain would grow that nobody can stop */
 const holds = (x: Sight, pos: bigint, over: bigint) => ageOf(x) > PUSH_AGE && !stale(x) && ((x.feed!.limPrice > x.m.markPrice ? pos < 0n : pos > 0n) || over > 0n);
 /** Work of this kind can not be done by anybody now, because its price is missing: what waits goes on waiting, and the slots do not count (`Silent.note`) */
-export const stopped = (x: Sight) => { const on = x.m.status === 0, t = on && !taken(x), f = on && !taken(x, ord.FORCE_AGE), u = on && !taken(x, x.relay?.maxSourceAge ?? 0n), c = on && !cranks(x); return (name: string) => (name.startsWith("two/") ? t : name.startsWith("forced/") ? f : name.startsWith("under/") ? u : name.startsWith("mark/") && c); };
+export const stopped = (x: Sight) => { const on = x.m.status === 0, f = on && !taken(x, ord.FORCE_AGE), u = on && !taken(x, x.relay?.maxSourceAge ?? 0n), c = on && !cranks(x); return (name: string) => (name.startsWith("forced/") ? f : /^(two|under)\//.test(name) ? u : name.startsWith("mark/") && c); };
 /**
  * The names of all that is due now, `kind/address`, as the keeper says them in its health file. Only what the program would do if somebody asked it: a seat that it leaves out is not work that nobody did, and
  * an op that it refuses, or that changes nothing, is not either.
@@ -51,7 +51,7 @@ export function due(x: Sight): string[] {
   const { m, cfg, slot, feed } = x; if (m.status !== 0 || m.markPrice === 0n) return [];
   const pool = sum(x.lp, x.id, m), out: string[] = [], book = ord.lossBook(cfg, { maxMoveBps: m.maxMoveBps, mark: m.markPrice, slot, equity: pool.settled, owed: pool.all - pool.settled, position: pool.pos });
   if (!book) return []; // a market on a public feed: these rules are not for it
-  const line = ord.closeLineBps({ book: true, imBps: m.imBps, mmBps: m.mmBps }), priced = taken(x), closes = taken(x, ord.FORCE_AGE), old = taken(x, x.relay?.maxSourceAge ?? 0n), sides = [0, 0], size = abs(pool.pos), units = (o: number) => Buffer.from(cfg).readBigUInt64LE(o);
+  const line = ord.closeLineBps({ book: true, imBps: m.imBps, mmBps: m.mmBps }), closes = taken(x, ord.FORCE_AGE), old = taken(x, x.relay?.maxSourceAge ?? 0n), sides = [0, 0], size = abs(pool.pos), units = (o: number) => Buffer.from(cfg).readBigUInt64LE(o);
   if ((m.oiLong === 0n && m.rawBasisLong > 0n) || (m.oiShort === 0n && m.rawBasisShort > 0n)) out.push(`dead/${x.id}`);
   if (units(440) > m.rawBasisLong - (pool.pos > 0n ? pool.raw : 0n) || units(448) > m.rawBasisShort - (pool.pos < 0n ? pool.raw : 0n)) out.push(`rec/${x.id}`);
   /** The pool's money reaches for closing so many contracts of a seat on this side, and Core's fee: for the margin of what it holds after that, less if it holds the other side now (`ours`) */
@@ -67,7 +67,7 @@ export function due(x: Sight): string[] {
     if (book.closeWinners && against && (!live || slot >= s.askSlot + ord.FORCE_AGAIN[0])) out.push(`winner/${s.id}${s.asked && s.forced ? `#${s.askSlot}` : ""}`);
   }
   // The keeper cuts a side to exactly half of the pool's money and the price goes on, so a side is a little over it all the time: from a twentieth of the money on it is work that waits
-  const over = sides[0] && sides[1] ? sideOver(x, pool) : 0n; if (priced && over && (over * m.markPrice) / P > max0(pool.all) / 20n) out.push(`two/${x.id}`);
+  const over = sides[0] && sides[1] ? sideOver(x, pool) : 0n; if (old && over && (over * m.markPrice) / P > max0(pool.all) / 20n) out.push(`two/${x.id}`);
   if ((m.oiLong > 0n || m.oiShort > 0n) && cranks(x) && (m.markPrice * m.maxMoveBps) / 10_000n > 0n && (abs(feed!.limPrice - m.markPrice) * 100n >= m.markPrice || stale(x)) && !holds(x, pool.pos, over)) out.push(`mark/${x.id}#${m.markPrice}`);
   return out;
 }
