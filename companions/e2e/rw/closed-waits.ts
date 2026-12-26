@@ -12,6 +12,7 @@ import { Keypair } from "@solana/web3.js";
 import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
 import { U } from "@litesvm/world.js";
+import * as core from "../../core2/index.js";
 import * as fr from "../../client/feedrelay.js";
 import * as ord from "../../client/orders.js";
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), f = (x: any) => (Number(x) / 1e6).toFixed(2), PLENTY = 100_000n * U; let good = 0, bad = 0;
@@ -90,7 +91,9 @@ section("accounts", () => {
     no(`accounts.${n}`, go({ cfg: copy, lpPortfolio: lp }), 984); check(`accounts.${n}.stays`, W.markOf(p) === m, `${f(m)} -> ${f(W.markOf(p))}`); }
   check("accounts.nothing-moved", W.markOf(p) === m); ok("accounts.its-own", go(own)); check("accounts.waits", W.markOf(p) === m);
   // an empty market needs none: nobody can win against a pool that holds nothing
-  feedTo(W, q.src.key, 102n * U); ok("accounts.empty-market", W.send(W.crankIx({ ...W.relayOf(q.l), pool: undefined }))); check("accounts.empty-market-moves", W.markOf(q) === W.feedOf(q.src.key).limPrice && W.markOf(q) !== 100n * U, f(W.markOf(q)));
+  feedTo(W, q.src.key, 102n * U); ok("accounts.empty-market", W.send(W.crankIx({ ...W.relayOf(q.l), pool: undefined }))); check("accounts.empty-market-moves", W.markOf(q) === W.feedOf(q.src.key).limPrice && W.markOf(q) !== 100n * U, f(W.markOf(q)));  // the first price of a market: the feed's limited one, also when the pushers already agree on one far below it
+  { const at = W.data(q.l.market.publicKey).indexOf(Buffer.from(new BigUint64Array([W.markOf(q)]).buffer), 8), was = W.markOf(q); W.patch(q.l.market.publicKey, (b: Buffer) => b.writeBigUInt64LE(0n, at)); check("accounts.first-price.no-mark", W.markOf(q) === 0n && was > 0n);
+    W.wait(6); W.all(q.src.key, 60n * U); const e = W.feedOf(q.src.key); ok("accounts.first-price", W.send(W.crankIx({ ...W.relayOf(q.l), pool: undefined }))); check("accounts.first-price.is-the-limited-one", e.price === 60n * U && e.limPrice > 90n * U && W.markOf(q) === e.limPrice, `${f(W.markOf(q))}, limited ${f(e.limPrice)}`); }
 });
 
 section("pace", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(500_000n * U), feed = p.src.key; take(W, p, buys, 40n * U); W.settle();
@@ -119,6 +122,17 @@ section("back", () => { for (const buys of [true, false]) for (const [n, how] of
 section("gap", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(500_000n * U), feed = p.src.key; take(W, p, buys, 40n * U); W.settle(); feedTo(W, feed, (W.markOf(p) as bigint)); crank(W, p);
   const m = W.markOf(p) as bigint, at = W.slot as bigint; for (let i = 0; i < 40; i++) { W.wait(10); W.all(feed, buys ? 2n * m : m / 2n); } const gap = Number(W.slot - at); let k = 0; for (; k < 20; k++) { W.wait(2); W.all(feed, buys ? 2n * m : m / 2n); crank(W, p); }
   const went = Math.abs(Number(W.markOf(p)) / Number(m) - 1) * 100; check(`gap.${t}.at-most-fifty-slots`, went < 6.2 && went > 5, `${gap} slots without a crank, then ${went.toFixed(1)} % in 40 slots`); } });
+
+// Who the mark waits for may be broke at it, though not at the price: op 21 refuses such a seat (107). Then op 22 ends the wait, which anybody may send, and the last trader gets out (seed 122 of orders-fuzz)
+section("shut", () => { for (const rich of [true, false]) {
+  const t = `shut.${rich ? "buffer-pays" : "market-ends"}`, { W, p } = start(100_000n * U, { lLaunch: 300n }), feed = p.src.key, mkt = p.l.market.publicKey; W.donate(24, mkt, rich ? 5_000n * U : 1n * U);
+  const honest = take(W, p, true, 1n * U, 5_000n * U), short = take(W, p, false, 30n * U, 1_100n * U), solid = take(W, p, false, 30n * U); W.settle(); const goTo = (px: bigint, until: () => boolean) => { for (let i = 0; i < 400 && !until(); i++) { W.wait(9); W.all(feed, px); crank(W, p); } };
+  goTo(150n * U, () => W.markOf(p) >= 140n * U); for (let i = 0; i < 40; i++) { W.wait(9); W.all(feed, 100n * U); if (i === 0) stop(W, p); crank(W, p); }
+  const m = W.markOf(p) as bigint; check(`${t}.the-mark-waits`, m > 135n * U && clientWaits(W, p) === "down", `${f(m)} ${clientWaits(W, p)}`); no(`${t}.the-honest-one-is-shut-in`, W.fast(honest, { buys: false, qty: 1n * U, ro: true }, { px: 100n * U }), 130); no(`${t}.op21-refuses-who-is-broke`, W.closeWinner(short), 107);
+  ok(`${t}.op22`, W.under(p, [short])); check(`${t}.op22-took-it`, W.size(p, short) === 0n); const status = W.of(mkt, "status"); check(`${t}.the-market`, rich ? status === 0n : status === 1n, `status ${status}`);
+  if (rich) { ok(`${t}.op21-for-the-other`, W.closeWinner(solid)); ok(`${t}.op16-for-the-other`, W.settleAsk(solid)); goTo(100n * U, () => W.markOf(p) === 100n * U); check(`${t}.the-mark-comes-home`, W.markOf(p) === 100n * U, f(W.markOf(p))); ok(`${t}.the-honest-one-closes`, W.fast(honest, { buys: false, qty: 2n ** 64n - 1n, ro: true }, { px: 100n * U })); }
+  else ok(`${t}.the-honest-one-is-paid-at-the-last-mark`, W.send([W.refreshOf(honest.pfl), core.clearDeadLeg(W.core, { market: mkt, portfolio: honest.pfl })]));
+  check(`${t}.out`, W.size(p, honest) === 0n && W.conserved(), `${W.size(p, honest)}`); } });
 
 section("alone", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(), feed = p.src.key; const pool0 = W.money(p.lp), s = take(W, p, buys, 95n * U); W.settle();
   for (let i = 0; i < (buys ? 400 : 800); i++) { W.wait(6); W.all(feed, buys ? (W.feedOf(feed).limPrice * 104n) / 100n : (W.feedOf(feed).limPrice * 96n) / 100n); crank(W, p); }

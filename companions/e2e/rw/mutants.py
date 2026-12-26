@@ -584,7 +584,7 @@ x("aim_limit", F, "  if empty == 0 then raw\n  else if mark == 0", "  if empty =
 x("aim_past_up", F, "if hi < lim then hi else lim", "lim", ["back.long.empty."], "-", "an empty market jumps away from the price")
 x("aim_past_down", F, "if lim < lo then lo else ", "", ["back.short.empty."], "-", "the same downwards")
 x("aim_empty_jumps", F, "  else if mark == 0 then lim\n  else\n    let lo", "  else if mark == 0 then lim\n  else if lim != 0 then raw\n  else\n    let lo", ["accounts.empty-market-moves", "O5.", "Q3."], "-", "an empty market goes to a price of one moment in one step")
-x("aim_first", F, "  else if mark == 0 then lim\n", "", ["B1.", "accounts.", "O5."], "-", "the first price of a market")
+x("aim_first", F, "  else if mark == 0 then lim\n", "", ["accounts.first-price.is-the-limited-one"], "-", "the first price of a market")
 x("mp_not_spent", F, *drop("  if user then paceSpend cData oldP np curSlot"), ["pace."], "-", "a tenth in every step")
 x("mp_wider", F, "def PACE_DIV   : UInt64 := 1500", "def PACE_DIV   : UInt64 := 1499", ["pace.", "long.well."], "-", "not the speed that is written down")
 x("mp_longer", F, "def PACE_SLOTS : UInt64 := 50", "def PACE_SLOTS : UInt64 := 75", ["gap."], "-", "after a pause a seat above its line is broke before the keeper looks (review of 26 Dec)")

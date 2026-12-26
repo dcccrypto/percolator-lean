@@ -7,7 +7,7 @@
 import { OrderWorld } from "@litesvm/orderworld.js";
 // @ts-ignore
 import { U } from "@litesvm/world.js";
-const N = (k: string, d: number) => Number(process.env[k] ?? d), E0 = 50_000n * U, SEATS = N("SEATS", 40), KEEP = N("KEEP", 13), FILLS = N("FILLS", 9), TOP = N("TOP", 2), BACK = N("BACK", 0), END = N("END", 3000);
+const N = (k: string, d: number) => Number(process.env[k] ?? d), E0 = 50_000n * U, SEATS = N("SEATS", 40), KEEP = N("KEEP", 13), FILLS = N("FILLS", 9), TOP = N("TOP", 4), BACK = N("BACK", 0), END = N("END", 3000);
 const W: any = new OrderWorld(), p: any = W.user(E0, {}, {}, 100n * U, 100_000_000n * U), m = p.l.market.publicKey, feed = p.src.key; W.donate(24, m, E0 / 10n); W.all(feed, 100n * U); W.must(W.priceIxs(p.l));
 const SELF = process.env.WHO === "self", all: any[] = [], open = (usd: bigint, buys: boolean, lev = 30n) => { const s = W.sit(p, usd); let r: any, q = (usd * lev) / 1000n; for (let j = 0; j < 25; j++) { r = W.fast(s, { buys, qty: q }, { px: 100n * U }); if (r.ok) break; q = (q * 95n) / 100n; } W.wait(1); W.all(feed, 100n * U); s.put = usd; return r.ok ? s : null; };
 const room = (W.book(p).room * 96n) / 100n, each = room / BigInt(SEATS); for (let i = 0; i < SEATS; i++) { const s = open(each / 3n, true); if (s) all.push(s); } const honest = open(6_000n * U, false, 3n);

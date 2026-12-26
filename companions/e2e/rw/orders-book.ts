@@ -19,7 +19,7 @@ import * as core from "../../core2/index.js";
 const SEED = Number(process.env.SEED ?? 1), RUNS = Number(process.env.RUNS ?? 24), LIE = Number(process.env.LIE ?? 0), DAY = 216_000n, YEAR = 365n * DAY;
 let z = (SEED * 2654435761) >>> 0; const rnd = () => { z = (z + 0x6d2b79f5) >>> 0; let t = z; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const chance = (p: number) => rnd() < p, pick = <T>(x: T[]) => x[Math.floor(rnd() * x.length)], big = (x: number) => BigInt(Math.floor(x)), f = (x: bigint) => (Number(x) / 1e6).toFixed(2), max0 = (x: bigint) => (x > 0n ? x : 0n), abs = (x: bigint) => (x < 0n ? -x : x);
-let bad = 0; const n: Record<string, number> = {}, did = (k: string) => { n[k] = (n[k] ?? 0) + 1; }, worst = { days: 0, loss: 0 };
+let bad = 0; const n: Record<string, number> = {}, did = (k: string) => { n[k] = (n[k] ?? 0) + 1; }, worst = { days: 0, loss: 0, back: 0 };
 
 function run(i: number) {
   let px = big(Math.exp(Math.log(20_000) + rnd() * Math.log(50_000))); const start = big(300 * Math.exp(rnd() * Math.log(700))) * U, W = new OrderWorld(), p: GPool = W.user(start, { fundingCfg: 0n }, {}, px, 100_000_000n * U), lp = p.l.creator;
@@ -53,10 +53,13 @@ function run(i: number) {
   // B
   const E = W.money(p.lp), L = word(392), s0 = word(408), tenth = E / 10n, after = (l: bigint) => (l > 0n ? s0 + (l * DAY + tenth - 1n) / tenth : s0), shut = L > tenth ? after(L - tenth) : 0n, opens = after(L - tenth + E / 1_000n), small = (E * U) / 10_000n / px + 1n, fresh = W.sit(p, 1_000_000n * U);
   if (E < 100n * U) return did("a-pool-of-nothing"); const days = Number(shut > W.slot ? shut - s0 : 0n) / 216_000; if (days > worst.days) worst.days = days; const share = Number((L * 1000n) / E) / 10; if (share > worst.loss) worst.loss = share;
-  const at = (slot: bigint) => { if (slot > W.slot) W.wait(Number(slot - W.slot)); W.step(p, px, 1); };
+  // After a pause the mark saves up 50 slots of movement at most, and with nobody in the market it follows the feed's own limited price. So the keeper's
+  // looks come every 25 slots before the asking, and an opening may be asked for as soon as the mark is at the price again.
+  const at = (slot: bigint, late = 0) => { const first = slot - 3_000n; if (first > W.slot) W.wait(Number(first - W.slot)); while (slot > W.slot + 26n) W.step(p, px, 25); if (slot > W.slot) W.wait(Number(slot - W.slot)); W.step(p, px, 1);
+    const from = W.slot; for (let k = 0; k < late && W.markOf(p) !== px; k++) W.step(p, px, 25); if (Number(W.slot - from) > worst.back) worst.back = Number(W.slot - from); };
   if (shut > W.slot + 40n) { did("shut"); for (const part of [rnd(), 1]) { const t = W.slot + big(Number(shut - W.slot - 20n) * part); at(t); if (W.slot >= shut) break; const r = W.fast(fresh, { buys: chance(0.5), qty: small }, { px }); if (r.ok || r.code !== 1024) fail(`an opening ${r.ok ? "lands" : `is refused with ${r.code}`} after ${Number(W.slot - s0) / 216_000} days, the loss is ${share} % of the pool: open after ${days}`); } }
-  at(opens + 5n + (chance(0.3) ? big(rnd() * 400) * DAY : 0n)); const r = open(fresh, true, small); if (!r.ok) return fail(`still shut (${r.code}) after ${(Number(W.slot - s0) / 216_000).toFixed(2)} days: a loss of ${share} % of ${f(E)}, the rule says ${days.toFixed(2)}`); out(fresh); const r2 = open(fresh, false, small); if (!r2.ok) fail(`a short is refused (${r2.code})`); did("opened-again");
+  at(opens + 5n + (chance(0.3) ? big(rnd() * 400) * DAY : 0n), 1_000); const r = open(fresh, true, small); if (!r.ok) return fail(`still shut (${r.code}) after ${(Number(W.slot - s0) / 216_000).toFixed(2)} days: a loss of ${share} % of ${f(E)}, the rule says ${days.toFixed(2)}`); out(fresh); const r2 = open(fresh, false, small); if (!r2.ok) fail(`a short is refused (${r2.code})`); did("opened-again");
 }
 for (let i = 0; i < RUNS; i++) try { run(i); } catch (e: any) { if (bad++ < 4) console.log(`FAIL seed ${SEED} run ${i}: ${String(e?.stack ?? e).slice(0, 700)}`); }
 if (!LIE && RUNS >= 24 && ((n["shut"] ?? 0) < 4 || (n["opened-again"] ?? 0) < RUNS / 2 || (n["looks-after-more-than-a-day"] ?? 0) < 5)) { bad++; console.log("FAIL too little happened"); }
-console.log(`orders-book seed ${SEED}${LIE ? ` LIE ${LIE}` : ""}: ${RUNS} states, the worst loss ${worst.loss} % of the pool, the longest shut ${worst.days.toFixed(2)} days, ${bad} found ${JSON.stringify(n)}`); process.exit(bad ? 1 : 0);
+console.log(`orders-book seed ${SEED}${LIE ? ` LIE ${LIE}` : ""}: ${RUNS} states, the worst loss ${worst.loss} % of the pool, the longest shut ${worst.days.toFixed(2)} days, the mark back at the price at most ${worst.back} slots after that, ${bad} found ${JSON.stringify(n)}`); process.exit(bad ? 1 : 0);

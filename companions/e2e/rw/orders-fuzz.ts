@@ -546,9 +546,10 @@ function world(run: number) {
     after(before, s.ok, s.ok ? [] : [x]); return s.ok as boolean;
   };
   const exitSeat = (x: MSeat) => fill(x, goodIntent(x, { buys: x.pos < 0n, ro: true, qty: MAX, signer: x.s.kp, px: [M(x).truth, M(x).truth] }), "exit");
-  /** what whoever is shut in by a mark that waits does, or anybody else: ops 21 and 16 for the seats that win against the pool */
+  /** what whoever is shut in by a mark that waits does, or anybody else: op 22 for the seats that are broke (op 21 answers 107 there), then ops 21 and 16 for those that win against the pool */
   const endWait = (m: number) => {
     if (!mk[m].user || mk[m].stopped) return; tick(1);
+    if (mark(m) !== W.feedOf(mk[m].p.src.key).price) for (const y of open()) if (y.m === m && broken(y)) { closeUnder(m, [y]); if (y.pos === 0n) note("a-wait-ended-by-op-22"); }
     for (const y of open()) if (y.m === m && y.pos !== 0n && y.pos > 0n !== poolPos(m) > 0n) { closeWinner(y); if (y.wish?.forced) { settle(y, "right"); note("a-wait-ended-by-hand"); } }
   };
   const comeBack = (x: MSeat) => {
@@ -662,6 +663,7 @@ function world(run: number) {
   /** the outside price moves and is posted, but nobody cranks: the mark does not show it */
   const postOnly = (q: Mkt, px: bigint) => { q.truth = px; W.wait(1); if (q.user) [0, 1, 2].filter((i) => live[i]).slice(0, 2).forEach((i) => W.send(W.postIx(i, q.p.src.key, px), [W.pushers[i]])); else W.post(q.p.src, px); };
   const id8 = (x: MSeat) => x.s.pfl.toBuffer().readBigUInt64LE(0);
+  /** markets whose buffer could not pay for a broke seat: somebody there waits for a gain that nobody pays */ const unpaidIn = new Set<number>();
   const closeUnder = (m: number, list: MSeat[], o: { source?: PublicKey; oldMarkOk?: boolean } = {}) => {
     if (!list.length) return; const q = mk[m], p = q.p, market = p.l.market.publicKey, source = o.source ?? p.src.key, no: { why: string; code: number | null }[] = [];
     where = `closeUnder market ${m} [${list.map((x) => x.name).join(" ")}]`;
@@ -738,7 +740,7 @@ function world(run: number) {
     if (done.length) {
       const got = health(p, p.lp).equity - h0!.equity;
       if (abs(got - (paid - coreFee)) > 3n * BigInt(done.length)) fail(`the pool got ${got}, the closed seats paid ${paid} and Core's fee of the pool is ${coreFee} ${facts()}`);
-      const used = buffer0 - (W.of(market, "buffer") as bigint); if (abs(used - owed) > 5n) fail(`the buffer paid ${used}, the broke seats owed ${owed} ${facts()}`);
+      const used = buffer0 - (W.of(market, "buffer") as bigint); if (owed > buffer0) { note("the-buffer-was-too-small"); unpaidIn.add(m); } if (abs(used - min(owed, buffer0)) > 5n) fail(`the buffer had ${buffer0} and paid ${used}, the broke seats owed ${owed} ${facts()}`);
       if (q.user && k1) { keep(m, loss); sameBook(m, facts()); }
     } else for (const t of before) if (t.mkt === m && image(t.k) !== t.was) fail(`nothing was closed, but ${t.id} changed ${facts()}`);
     if (!W.conserved()) fail(`money after CloseUnder ${facts()}`);
@@ -1089,7 +1091,7 @@ function world(run: number) {
     for (const x of [...open()]) if (x.pos !== 0n) {
       converge(60); if (rnd(4) === 0) { ask(x, { qty: MAX, worst: 0n, signer: x.s.kp }); settle(x, "right"); if (x.wish) { overWish(x); drop(x, x.s.kp); } }
       for (let i = 0; i < 4 && x.pos !== 0n; i++) if (!exitSeat(x)) { endWait(x.m); settleAll_(); converge(60); }
-      if (x.pos !== 0n && M(x).stopped === " retired" && settled(x.s.pfl)) { // no price comes any more, and Core refuses (106) a close that makes the pool's position bigger. Then anybody ends the market, and the leg is paid at the last mark
+      if (x.pos !== 0n && (M(x).stopped === " retired" || W.of(M(x).p.l.market.publicKey, "status") !== 0n) && settled(x.s.pfl)) { // no price comes any more, and Core refuses (106) a close that makes the pool's position bigger. Then anybody ends the market, and the leg is paid at the last mark
         const mkt = M(x).p.l.market.publicKey, at = { market: mkt, portfolio: x.s.pfl }, had = moneyOf(x.s.pfl)!; W.wait(Number(W.of(mkt, "maxStaleness")) + 1); where = `wind-down ${x.name}`;
         const w = W.send([...(core.parseMarket(W.data(mkt)).status === 0 ? [core.startWindDown(W.core, at)] : []), W.refreshOf(x.s.pfl), core.clearDeadLeg(W.core, at)]); if (!w.ok) fail(`the wind-down does not let ${x.name} out: ${w.code}`); else { x.pos = W.size(M(x).p, x.s) as bigint; x.taken = true; cut.add(x.m); note("out-by-the-wind-down"); tick(1); /* the other markets need a young price again */ if (moneyOf(x.s.pfl)! < had - 3n) fail(`${x.name} had ${had} and got ${moneyOf(x.s.pfl)}`); }
       }
@@ -1097,7 +1099,7 @@ function world(run: number) {
     }
     settleAll_();
     // a portfolio that lost all its money: anybody may let Core close it (Core's op 12), which is what pays the others as far as it can
-    const short = new Set<number>();
+    const short = new Set<number>(unpaidIn);
     for (let i = 0; i < 2; i++) for (const k of W.portfolios) if (!settled(k)) {
       const ix = W.refreshOf(k); ix.data = Buffer.from([12]); const s = W.send(ix); count("coreCloseBroke", s.ok); where = "close-broke";
       const x = open().find((y) => y.s.pfl.equals(k)); const m = x ? x.m : mk.findIndex((q) => q.p.lp.equals(k)); short.add(m);
