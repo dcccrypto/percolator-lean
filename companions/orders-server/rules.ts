@@ -151,6 +151,8 @@ export class Addresses {
   enter(ip: string, now: number): (() => void) | undefined { const x = this.one(ip, now); if (x.n >= this.most) return; x.n++; let in_ = true; return () => { if (in_) x.n--; in_ = false; }; }
   /** `cost`: more than one for what costs more */
   may(ip: string, now: number, cost = 1) { const x = this.one(ip, now); if (x.left < cost) return false; x.left -= cost; return true; }
+  /** a fine: also more than there is, up to a whole `burst`, so for a while nothing of this address is taken */
+  fine(ip: string, now: number, cost: number) { const x = this.one(ip, now); x.left = Math.max(-this.burst, x.left - cost); }
   /** who is gone and has everything back is forgotten */
   clean(now: number) { for (const [ip, x] of this.at) if (!x.n && x.left + (Math.max(0, now - x.t) * this.rate) / 1000 >= this.burst) this.at.delete(ip); }
   get size() { return this.at.size; }

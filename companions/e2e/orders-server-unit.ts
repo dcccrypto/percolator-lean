@@ -92,6 +92,7 @@ const main = async () => {
   // one address, whatever it opens
   { const a = new Addresses(2, 5, 10), x = a.enter("1.1.1.1", 0), y = a.enter("1.1.1.1", 0); ok("connections-of-an-address", !!x && !!y && !a.enter("1.1.1.1", 0) && !!a.enter("2.2.2.2", 0)); x!(); x!(); ok("a-connection-ends-once", !!a.enter("1.1.1.1", 0) && !a.enter("1.1.1.1", 0));
     let n = 0; while (a.may("1.1.1.1", 0)) n++; ok("messages-of-an-address", n === 5 && a.may("2.2.2.2", 0) && !a.may("1.1.1.1", 99) && a.may("1.1.1.1", 100) && !a.may("1.1.1.1", 100)); ok("what-costs-more", !a.may("1.1.1.1", 400, 4) && a.may("1.1.1.1", 500, 4) && !a.may("1.1.1.1", 500)); ok("a-clock-that-goes-back-gives-nothing", !a.may("1.1.1.1", 0) && !a.may("1.1.1.1", 50));
+    { const b = new Addresses(2, 5, 10); b.may("4.4.4.4", 0, 5); b.fine("4.4.4.4", 0, 3); ok("a-fine-counts-also-with-nothing-left", !b.may("4.4.4.4", 380) && b.may("4.4.4.4", 410)); b.fine("4.4.4.4", 410, 100); ok("and-ends-after-a-while", !b.may("4.4.4.4", 1000) && b.may("4.4.4.4", 1020)); }
     a.may("3.3.3.3", 1000); a.clean(1050); ok("not-forgotten-too-early", a.size === 3); a.clean(9000); ok("the-gone-are-forgotten", a.size === 2); }
   { const f = Addresses.of; ok("an-ipv6-network-is-one", f("2001:db8:1:2:3:4:5:6") === f("2001:0DB8:1:2::9") && f("2001:db8:1:2::") !== f("2001:db8:1:3::") && f("2001:db8::1") === f("2001:db8:0:0:9::") && f("::1") === "0:0:0:0" && f("::ffff:1.2.3.4") === "1.2.3.4" && f("1.2.3.4") !== f("1.2.3.5")); }
   // the machine's own check of a signature
