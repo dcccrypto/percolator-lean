@@ -184,7 +184,7 @@ section("halt", () => {
 });
 // ---- pools that an older program made, and pools of this one ----
 section("again", () => { // a price that moves the mark closes: somebody who can choose every post lets the pushers agree only when op 16 may not take it
-  const PLENTY = 100_000n * U, stop = (W: OrderWorld, p: GPool) => W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(W.money(p.lp), 392); b.writeBigUInt64LE(W.markOf(p), 400); b.writeBigUInt64LE(W.slot, 408); });
+  const PLENTY = 100_000n * U, abs = (x: bigint) => (x < 0n ? -x : x), stop = (W: OrderWorld, p: GPool) => W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(W.money(p.lp), 392); b.writeBigUInt64LE(W.markOf(p), 400); b.writeBigUInt64LE(W.slot, 408); });
   /** `young`: they agree only on a post from before op 21 + 15; `old`: only on one that is 61 to 75 slots old. `late`: the keeper sends ops 16 and 21 every so many slots. The owner takes the pool's close back the
    *  moment they can (`drop`), or puts a wish beside it that never fills (`wish`). One post in 14 slots, each pusher in its turn. */
   const chase = (buys: boolean, how: "young" | "old", owner: "" | "drop" | "wish", late: number, slots = 640) => {
