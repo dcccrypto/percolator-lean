@@ -35,7 +35,7 @@ export class Server {
   constructor(private W: OrderWorld, private pools: GPool[], seats: Seat[], private after = 40n, node = nodeOf(W, seats)) { this.u = new Undone(node, 60n, () => {}); }
   async round(skip = "") {
     const W = this.W, all = this.pools.map((p) => lookOf(W, p)); await this.u.look(all, clock(W)); this.pools.forEach((p, i) => { if (running(W, p) && this.u.blind(all[i].id)) throw new Error("a pool whose seats are all known is not seen"); });
-    for (const x of this.turns.pick(all.filter((l) => this.u.seen(l.id)).map((l) => ({ id: l.id, work: this.u.work(l, this.after) })), clock(W))) { if (x.what === skip) continue; const size = bytes(W, x.ixs); if (size > 1232) throw new Error(`${x.what}: ${size} bytes`); this.largest = Math.max(this.largest, size); const q = W.send(x.ixs), k = `${all.findIndex((l) => l.id === x.id)}:${x.what}${q.ok ? "" : ` ${q.code}`}`; this.did[k] = (this.did[k] ?? 0) + 1; }
+    for (const x of this.turns.pick(all.filter((l) => this.u.seen(l.id)).map((l) => ({ id: l.id, work: this.u.work(l, this.after) })), clock(W))) { if (skip.split("+").includes(x.what)) continue; const size = bytes(W, x.ixs); if (size > 1232) throw new Error(`${x.what}: ${size} bytes`); this.largest = Math.max(this.largest, size); const q = W.send(x.ixs), k = `${all.findIndex((l) => l.id === x.id)}:${x.what}${q.ok ? "" : ` ${q.code}`}`; this.did[k] = (this.did[k] ?? 0) + 1; }
   }
 }
 /** a pool of $1,000 with six longs that fill its side, as an attacker opens them */
