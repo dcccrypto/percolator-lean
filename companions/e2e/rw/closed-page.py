@@ -63,6 +63,7 @@ RUNS = [
     ("orders-sides", {"RUNS_": "300000", "LATES": "2", "SEATS": "1", "KEEPER": "no23", "BOUND": "100"}, [("the pool lost 56.5 %", "56 % and 86 % at 300 times")]),
     ("orders-sides", {"RUNS_": "300000", "LATES": "0", "SEATS": "1", "KEEPER": "no23", "BOUND": "100"}, [("the pool lost 6.8 %", "6.8 % on time")]),
     ("orders-sides", {"RUNS_": "300000", "LATES": "3", "SEATS": "1", "KEEPER": "no23", "BOUND": "100"}, [("the pool lost 86.1 %", None)]),
+    ("orders-sides", {"RUNS_": "100000", "LATES": "0", "SEATS": "2,5", "KEEPER": "pairs", "BOUND": "100"}, [("the pool lost 12.0 %", None), ("the pool lost 16.9 %", None)]),
 ]
 def one(job):
     name, env, want = job

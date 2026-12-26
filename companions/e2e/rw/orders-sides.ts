@@ -3,12 +3,13 @@
  * loser's side leaves in parts, as large as the program takes them, and the price goes on 8 % ahead of the mark; the seats of the other side win. The keeper sends
  * ops 21, 16, 22 and 23 LATE turns of 9 slots after it could. Each line is one market. Env: RUNS_ (how far the price runs, times 1,000), LATES, SEATS, BOUND (%).
  * Without op 23 (KEEPER=no23) one seat a side at 300 times loses 6.8, 56 and 86 % with the other closes 0, 18 and 27 slots late.
+ * KEEPER=pairs: ops 21 and 16 for one seat, then for the next, in place of op 21 for all of them first: 2 and 5 seats a side cost 12.0 and 16.9 %, not 0.7 and 2.5 %.
  */
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
 import { U } from "@litesvm/world.js";
-const list = (k: string, d: string) => (process.env[k] ?? d).split(",").map(Number), BOUND = Number(process.env.BOUND ?? 21), NO23 = process.env.KEEPER === "no23", f = (x: bigint) => (Number(x) / 1e6).toFixed(2), abs = (x: bigint) => (x < 0n ? -x : x);
+const list = (k: string, d: string) => (process.env[k] ?? d).split(",").map(Number), BOUND = Number(process.env.BOUND ?? 21), NO23 = process.env.KEEPER === "no23", PAIRS = process.env.KEEPER === "pairs", f = (x: bigint) => (Number(x) / 1e6).toFixed(2), abs = (x: bigint) => (x < 0n ? -x : x);
 let bad = 0, worst = 0, lines = 0;
 for (const run of list("RUNS_", "50,10000,50000,100000,300000")) for (const late of list("LATES", "0,2,3")) for (const seats of list("SEATS", "1,2,5")) {
   const E0 = 50_000n * U, W = new OrderWorld(), p: GPool = W.user(E0, {}, {}, 100n * U), up = run > 1000, mine = E0 * BigInt(Math.ceil((up ? run / 1000 : 1) * 0.4) + 2);
@@ -17,7 +18,7 @@ for (const run of list("RUNS_", "50,10000,50000,100000,300000")) for (const late
   const poolPos = () => W.size(p, { pfl: p.lp }), mark = () => W.markOf(p), to = (100n * U * BigInt(run)) / 1000n; let part = 0n, turn = 0, n23 = 0, rounds = 0, held = 0; W.settle(); const start = W.money(p.lp); let low = start;
   const two = () => { if (NO23) return; for (let i = 0; i < 2 * seats && W.over(p) > 0n; i++) { const a = large(longs), b = large(shorts); if (size(a) === 0n || size(b) === 0n) return; const r = W.two(p, a, b); if (!r.ok) throw new Error(`op 23 ${r.code}`); n23++; } };
   const life = (px: bigint) => { W.wait(9); W.posts(p.src.key, [0, 1, 2].map((k) => (k === turn % 3 ? px : null))); turn++; W.must(W.priceIxs(p.l)); };
-  const keeper = () => { two(); if (W.book(p).closeWinners) for (const s of wins) if (size(s) !== 0n && poolPos() !== 0n && !W.seatOf(s).asked) W.closeWinner(s); for (const s of wins) if (W.seatOf(s).asked) W.settleAsk(s); W.under(p, all.slice(0, 7)); if (all.length > 7) W.under(p, all.slice(7)); };
+  const keeper = () => { two(); if (PAIRS) for (const s of wins) if (size(s) !== 0n && poolPos() !== 0n && W.book(p).closeWinners) { W.closeWinner(s); W.settleAsk(s); W.settle(); } if (W.book(p).closeWinners) for (const s of wins) if (size(s) !== 0n && poolPos() !== 0n && !W.seatOf(s).asked) W.closeWinner(s); for (const s of wins) if (W.seatOf(s).asked) W.settleAsk(s); W.under(p, all.slice(0, 7)); if (all.length > 7) W.under(p, all.slice(7)); };
   for (let k = 0; up ? mark() < to : mark() > to; k++) { W.step(p, to, 13); if (k % (late + 1) === 0) two(); }
   for (; rounds < 60 && leaves.some((s) => size(s) !== 0n); rounds++) {
     for (let i = 0; i < 3; i++) life(mark()); W.settle(); const s = large(leaves); let q = abs(size(s)); part ||= q / BigInt(process.env.PART ?? 1); if (q > part) q = part; /* PART=40: it leaves in fortieths of a seat */ for (let i = 0; i < 40; i++) { if (W.fast(s, { buys: up, qty: q, ro: true }, { px: mark() }).ok) break; q = (q * 9n) / 10n; }
