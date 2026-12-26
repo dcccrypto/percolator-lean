@@ -1,7 +1,7 @@
 # A closed dex: who is in it, and what is still possible there
 
-For traders, people who fund pools, and keeper authors. Test dollars, local simulator, Core baf7946f (percolator-lean#93) and controller feda1b01. The numbers of the table and of 6 and 7 come from the script named beside them (`e2e/rw/`; all at once:
-`closed-page.py`). They are what we measured, **not a bound**: a pool can lose more in a way that nobody has tried.
+For traders, people who fund pools, and keeper authors. Test dollars, local simulator, Core baf7946f (percolator-lean#93) and controller c1e8fb17. The numbers of the table and of 6 and 7 come from the script named beside them (`e2e/rw/`; all at once:
+`closed-page.py`), but for three that are marked. All assume pushers that agree on nearly every price they post. They are what we measured, **not a bound**: a pool can lose more in a way that nobody has tried.
 
 **What it is.** A Core dex can be closed when it is made (Op 0), and then for good. In it Core opens a portfolio only if the dex's own key signs. The key of our closed dex is an address of RiskController, which signs for it only to make the dex
 (its Op 26) and to open a pool or a seat (its Ops 0 and 11). So only pools and seats hold positions there. For Core this is proved, over every history: nobody gets a portfolio without the key (`Percolator/Core/Audit/ClosedDex.lean` in #93).
@@ -12,7 +12,7 @@ That the controller uses the key for nothing else is read from its code, not pro
 
 ## What is still possible
 
-"The keeper" is somebody who sends the controller's Ops 16, 21, 22 and 23 when they are due. Anybody may; we run one.
+"The keeper" is somebody who sends the controller's Ops 16, 21, 22 and 23 when they are due, and Op 21 again while a close by the pool stands. Anybody may; we run one.
 
 | | what | how much | script |
 |---|---|---|---|
@@ -20,8 +20,8 @@ That the controller uses the key for nothing else is read from its code, not pro
 | 2 | One seat; the price is pushed to 15 times | the pool lost 16.9 % | `closed-pushed.ts`, B |
 | 2a | One person fills both sides, the price runs up to 300 times, then the losing side leaves, one seat after the other | with a keeper that is up to 27 slots late at most 6.1 % with 1, 2 or 5 seats on each side, 8.4 % with 7. **If a seat leaves in 40 small parts 14.5 %,** 10.3 % with a keeper on time; **26 % at 100 times and 98 % at 300 times if it leaves out Op 23**; 52 % at 100 times if the other three come 18 slots late as well | `orders-sides.ts` |
 | 2b | One person fills both sides, the price goes to 2.5 times, the whole winning side leaves, then the price falls | the pool lost 17.3 %, and 17.7 % with a keeper 27 slots late. The person won $8,900 from a pool of $50,000 | `closed-turn.ts` |
-| 2c | As 2a, but a first part of the losing side leaves early and the rest in many small parts while the price runs on | **the pool lost 22.1 % at 100 times, 24 % at 300 and 25.9 % at 1,000** with a keeper 27 slots late, 19.9 %, 21 % and 22.3 % with one on time. The pool stops at about 18 %, but each part that leaves after that still costs what the price moves until its close lands. So it goes on, without an end that we know: 27.7 % at 3,000 times, 28.8 % at 6,000; with other settings of the attacker 30 % at 10,000 and 37 % at a million | `closed-swing.ts` |
-| 2d | One person holds both sides with thin seats and the token's price jumps faster than the mark can follow, also without anybody's doing | **the pool lost 3.0 % to 4.4 % after a fall of 40 % within ten minutes, 6.2 % after a rise of 40 % in a minute with one side only,** and 10.2 % when the chain stood still during the fall and the seats filled 98 % of the room. The mark moves 0.9 % a step, so seats go at prices on the way and the pool bears the rest | review audit-wave-1225, `judge-straddle.ts` |
+| 2c | As 2a, but a first part of the losing side leaves early and the rest in many small parts while the price runs on | **the pool lost 22.1 % at 100 times, 24 % at 300 and 25.9 % at 1,000** with a keeper 27 slots late, 19.9 %, 21 % and 22.3 % with one on time. The pool stops at about 18 %, but each part that leaves after that still costs what the price moves until its close lands. So it goes on, without an end that we know: 27.7 % at 3,000 times, 28.8 % at 6,000; with other settings of the attacker 30 % at 10,000 and 37 % at a million (marked: a search of 25 Dec, not run by `closed-page.py`) | `closed-swing.ts` |
+| 2d | One person holds both sides with thin seats and the token's price jumps faster than the mark can follow, also without anybody's doing | **the pool lost 3.0 % to 4.4 % after a fall of 40 % within ten minutes, 6.2 % after a rise of 40 % in a minute with one side only,** and 10.2 % when the chain stood still during the fall and the seats filled 98 % of the room (marked: from the review's own run, `judge-straddle.ts` does not print it). The mark moves 0.9 % a step, so seats go at prices on the way and the pool bears the rest | review audit-wave-1225, `judge-straddle.ts` |
 | 3 | A seat gets thin and Op 22 comes late, prices all the time | a long seat in a fall: nothing at up to 196 slots late (about 80 seconds); at 210 slots the loss buffer paid $8.95 for a position of $2,000. A short seat in a rise: nothing at up to 168 slots; at 182 slots $4.04 | `closed-late.ts` |
 | 4 | Two seats, the price falls, nobody sends Op 22, but somebody closes the broke seat in Core at once (Op 12) | the buffer paid $1.38 for a position of $500. With a keeper that comes at every 8th price: nothing | `closed-rings.ts`, 1 to 3 |
 | 4b | **The same, but nobody closes the broke seat until the price is far down** | **the buffer pays the shortfall, as far as it reaches, and one person can win it.** Two seats with $2,421 in them got $3,836 after a fall of 95 %; the buffer of $5,000 paid $1,416 | `closed-silent.ts` |

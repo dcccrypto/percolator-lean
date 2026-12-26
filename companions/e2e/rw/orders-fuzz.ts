@@ -1072,6 +1072,7 @@ function world(run: number) {
       if (s.ok) { cut.add(m); if (x) { x.pos = W.size(M(x).p, x.s) as bigint; x.taken = true; } } if (!s.ok) note(`close-broke-refused-${s.code}`);
       settleAll_();
     }
+    tick(1); // a seat that was opened in this slot cannot be closed in it
     for (const x of [...open()]) {
       if (x.pos !== 0n) continue; where = `final ${x.name}`;
       if (!settled(x.s.pfl)) fail(`seat ${x.name} has no position and Core refuses to refresh it`);
