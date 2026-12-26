@@ -1,6 +1,6 @@
 # A closed dex: who is in it, and what is still possible there
 
-For traders, people who fund pools, and keeper authors. Test dollars, local simulator, Core baf7946f (percolator-lean#93) and controller feda1b01. The numbers of the table and of 6 and 7 come from the script named beside them (`e2e/rw/`; all at once:
+For traders, people who fund pools, and keeper authors. Test dollars, local simulator, Core baf7946f (percolator-lean#93) and controller 0cc837dd. The numbers of the table and of 6 and 7 come from the script named beside them (`e2e/rw/`; all at once:
 `closed-page.py`). They are what we measured, **not a bound**: a pool can lose more in a way that nobody has tried.
 
 **What it is.** A Core dex can be closed when it is made (Op 0), and then for good. In it Core opens a portfolio only if the dex's own key signs. The key of our closed dex is an address of RiskController, which signs for it only to make the dex
