@@ -250,7 +250,7 @@ o("po_busy_settle", "  SolanaM.require ((← loadU8 s SeatOff.state) != 0) OErr.
 o("po_ask_ends_orders", "  nextSeq s\n  askOwn s qty worst now ts\n", "  askOwn s qty worst now ts\n", ["STR.a-wish-ends-orders"], "1045", "an order from before the wish fills after it")
 o("po_push_delay", *drop("  SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet"), ["PSH.post-too-early"], "1052", "a wish is filled at a price that was known when it was made")
 o("rc_age_wraps", "  SolanaM.require (satAdd (← loadU64 cData CfgOff.t0Slot) (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung", "  SolanaM.require ((← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots) <= now) RErr.tooYoung", ["ENDS.too-young-the-largest"], "1026", "a minimum age near 2^64 wraps, and the market opens at once", prog=R)
-o("po_push_age", "    storeTwo ts PUSH_AGE out\n", "    storeTwo ts 100000 out\n", ["PSH.post-too-old"], "1052", "the filler picks an old price")
+o("po_push_age", "then FORCE_AGE else PUSH_AGE) out\n", "then FORCE_AGE else 100000) out\n", ["PSH.post-too-old"], "1052", "the filler picks an old price")
 o("po_push_since", *drop("  SolanaM.require ((← postSince fd (← loadU64 fd PushFeed.FeedOff.lastAggSlot) (ts - age) 0) == 1) OErr.notYet -- a clock below `age` wraps to a time that no post has"), ["HALT.ask-17895s.old-price", "HALT.thin.old-price", "HALT.two.old-price"], "1052", "after a halt the first transaction trades at a price that is hours old")
 o("po_push_since_any", "    if made <= agg && least <= time then return 1\n", "    if least <= time then return 1\n", ["HALT.ask-17895s.one-pusher-is-not-enough"], "1052", "one new post makes the price from before the halt look new")
 o("po_push_since_slot", "postSince fd (← loadU64 fd PushFeed.FeedOff.lastAggSlot)", "postSince fd pub", ["HALT.runs."], "1052", "while a token moves fast no seat can be closed at a price that is good: its pusher has posted again")
@@ -479,7 +479,7 @@ o("pw_no_wish_clock", "  storeU8 s SeatOff.askLate 0\n  if st == ASKED", "  if s
 o("pw_forced_withdraw", "  SolanaM.require ((← loadU8 s SeatOff.state) != ASKED) OErr.busy\n", "  requireState s 0\n", ["FORCE.his-money-is-his"], "-", "whoever marks a seat locks its money")
 o("pw_money_alone", *drop("  forceOver s (← OldKernels.getClockSlot)"), ["WAVE3.long.late.no-money-out"], "-", "fixes-02: the money leaves a seat whose own wish is still open")
 o("pw_fill_alone", "  forceOver s now\n  mayFill s", "  mayFill s", ["WAVE3.long.late.no-fast-close"], "-", "fixes-02: an order fills beside the owner's open wish")
-o("pw_mark_alone", "  forceOver s now\n  noLiveForce s now\n", "  noLiveForce s now\n", ["KEPT.later."], "-", "a new mark takes the owner's younger wish away")
+o("pw_mark_alone", "  forceOver s now\n  noLiveForce s now\n", "  noLiveForce s now\n", ["AGAIN.past."], "-", "a new mark takes the owner's younger wish away")
 o("pw_drop_alone", "  forceOver s now\n  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", "  if (← stillForced s now) == 1 then\n    SolanaM.require ((← loadU64 s SeatOff.askQty) != 0)", ["WAVE3.line.long.young"], "-", "a wish is taken back before its 20 s")
 o("pw_near_none", *drop("      nearOnly s mData px"), ["WAVE3.long.late.not-past-a-tenth"], "-", "move-01: the rest of a forced close goes at any distance from the mark")
 o("pw_near_band", "  SolanaM.require ((← apartBy px mark) <= (← forcedMost mData mark)) OErr.notYet\n", "  SolanaM.require ((← apartBy px mark) <= (← bandOf mData mark)) OErr.notYet\n", ["WAVE.long.wide."], "-", "in a market with little leverage the rest goes further than a tenth")
@@ -491,7 +491,7 @@ o("pw_under_clock", "  storeU8 s SeatOff.state 0\n  storeU8 s SeatOff.askLate 0\
 o("pw_twice", "    SolanaM.require ((← loadU64 s SeatOff.askQty) == 0) OErr.busy\n    storeU64 s SeatOff.askQty qty\n", "    storeU64 s SeatOff.askQty qty\n", ["KEPT.", "WAVE.", "FORCE."], "1042", "a wish beside the pool's close is renewed for ever")
 o("pw_clock_anew", "    storeU8 s SeatOff.askLate (now - (← loadU64 s SeatOff.askSlot)).toUInt8\n", "    storeU64 s SeatOff.askSlot now\n", ["WAVE."], "1052", "crews-02: a winner's wish puts the pool's close off")
 o("pw_clock_none", "    storeU8 s SeatOff.askLate (now - (← loadU64 s SeatOff.askSlot)).toUInt8\n", "", ["WAVE."], "-", "the owner's part gets a price from before their wish")
-o("pw_wait_own", *drop("  if (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot) < (← ownSlot s) + PUSH_DELAY then return 1"), ["WAVE."], "-", "the owner's part gets a price that was made before it could be")
+o("pw_wait_own", *drop("  if made < (← ownSlot s) + PUSH_DELAY then return 1"), ["WAVE."], "-", "the owner's part gets a price that was made before it could be")
 o("pw_wait_own_less", "(← ownSlot s) + PUSH_DELAY then return 1", "(← ownSlot s) + 14 then return 1", ["WAVE."], "-", "one slot too early for the owner's part")
 o("pw_wait_own_more", "(← ownSlot s) + PUSH_DELAY then return 1", "(← ownSlot s) + 16 then return 1", ["WAVE."], "-", "one slot too late for the owner's part")
 o("pw_part_asked", "    if (← loadU8 d 1) == 1 then return 1\n", "    if (← loadU8 d 1) == 9 then return 1\n", ["WAVE."], "-", "no way round a refusal of the owner's part that the program does not foresee")
@@ -505,6 +505,27 @@ o("pw_rest", "  if qty < (← lowerOf own have_) then\n", "  if false then\n", [
 o("pw_rest_qty", *drop("    if own != ALL then storeU64 s SeatOff.askQty (own - qty)"), ["WAVE."], "-", "a wish for a part closes more than was asked for")
 o("pw_rest_says", "    if qty != 0 then log64 EVT_ASK how px qty", "    if true then log64 EVT_ASK how px qty", ["WAVE3.long.split.0.says"], "-", "fixes-04: the log says that a wish ended which stands")
 o("pw_number", "  startAsk s 0 0 now ts\n  storeU8 s SeatOff.state FORCED\n", "  startAsk s 0 0 now ts\n  nextSeq s\n  storeU8 s SeatOff.state FORCED\n", ["WAVE."], "1045", "op 21 ends a close that is on its way")
+# the pool's close waits once (final review of 26 Dec): op 21 again, and how old its price may be
+o("pa_none", *drop("  if (← forceAgain s now) == 1 then return ()"), ["AGAIN.long.young", "AGAIN.edge.126"], "1042", "HIGH of the final review: each op 21 waits anew, the pushers agree only then, and the mark goes on without an end")
+o("pa_state", "  if (← loadU8 s SeatOff.state) != FORCED then return 0\n  let was", "  let was", ["WAVE3.clocks.", "KEPT."], "-", "an old wish of the owner makes the pool's close begin in the past")
+o("pa_held_less", "  if now <= was + FORCE_HELD then return 0", "  if now < was + FORCE_HELD then return 0", ["AGAIN.edge.125.busy"], "1042", "one slot too early")
+o("pa_held_more", "  if now <= was + FORCE_HELD then return 0", "  if now <= was + FORCE_HELD + 1 then return 0", ["AGAIN.edge.126.passes"], "1042", "one slot too late")
+o("pa_late_less", "  if was + FORCE_LATE < now then return 0", "  if was + FORCE_LATE <= now then return 0", ["AGAIN.edge.175.slot"], "-", "one slot less for a late keeper")
+o("pa_late_more", "  if was + FORCE_LATE < now then return 0", "  if was + FORCE_LATE + 1 < now then return 0", ["AGAIN.edge.176-is-new.slot"], "-", "one slot more")
+o("pa_late_any", *drop("  if was + FORCE_LATE < now then return 0"), ["AGAIN.edge.176-is-new.slot", "AGAIN.edge.176-waits"], "1052", "an owner keeps a close that is long over, looks at the price and is closed at it at once")
+o("pa_back_less", "def FORCE_BACK : UInt64 := 115", "def FORCE_BACK : UInt64 := 114", ["AGAIN.age.100", "AGAIN.edge.126.slot"], "1052", "one price that moves the mark does not count")
+o("pa_back_more", "def FORCE_BACK : UInt64 := 115", "def FORCE_BACK : UInt64 := 116", ["AGAIN.edge.126.slot"], "-", "the close ends one slot sooner")
+o("pa_age_less", "def FORCE_AGE  : UInt64 := 100", "def FORCE_AGE  : UInt64 := 99", ["AGAIN.age.100"], "1052", "one slot less for a late keeper")
+o("pa_age_more", "def FORCE_AGE  : UInt64 := 100", "def FORCE_AGE  : UInt64 := 101", ["AGAIN.age.101"], "1052", "one slot too old")
+o("pa_age_sixty", "(if (← loadU8 s SeatOff.state) == FORCED then FORCE_AGE else PUSH_AGE)", "PUSH_AGE", ["AGAIN.long.old", "AGAIN.short.old"], "1052", "the pushers agree only on posts of 61 to 75 slots: the mark goes on, no seat is closed")
+o("pa_age_all", "(if (← loadU8 s SeatOff.state) == FORCED then FORCE_AGE else PUSH_AGE)", "FORCE_AGE", ["PSH.post-too-old"], "1052", "an owner's own wish takes a price of 100 slots")
+o("pa_own_old", *drop("  if made + PUSH_AGE < now then return 1"), ["AGAIN.part.61"], "-", "with the pool's close the owner's wish takes a price of 100 slots")
+o("pa_own_old_less", "  if made + PUSH_AGE < now then return 1", "  if made + PUSH_AGE <= now then return 1", ["AGAIN.part.60"], "-", "one slot too few for the owner's part")
+o("pa_own_over", "  if own + PUSH_LIFE < now then noWish s\n  else storeU8", "  storeU8", ["AGAIN.own.over.wish"], "-", "a wish that is over goes on with the pool's close")
+o("pa_own_last", "  if own + PUSH_LIFE < now then noWish s", "  if own + PUSH_LIFE <= now then noWish s", ["AGAIN.own.last.wish"], "-", "a wish ends in its last slot")
+o("pa_own_clock", "  else storeU8 s SeatOff.askLate (lateOf (now - FORCE_BACK) own).toUInt8\n", "", ["AGAIN.own."], "-", "op 21 again gives the owner's wish another slot")
+o("pa_own_later", "  if at_ <= own then own - at_\n", "  if at_ <= own then 0\n", ["AGAIN.own.later.wish"], "-", "the owner's wish gets older by op 21 again: a price from before it counts")
+o("pa_own_none", "  storeU64 s SeatOff.askSlot (now - FORCE_BACK)\n  if (← loadU64 s SeatOff.askQty) == 0 then return 1\n", "  storeU64 s SeatOff.askSlot (now - FORCE_BACK)\n", ["AGAIN.edge.126.slot"], "-", "a seat without a wish gets a clock for one")
 o("pw_young", *drop("  if (← markYoung mData now) == 0 then return 0"), ["WAVE."], "106", "on an old mark the owner's part stops the pool's")
 o("pw_seat_pays", *drop("  if (← payMost mData tData own false) < off then return 0"), ["WAVE3.line.long.cannot-pay"], "-", "edges-02: the owner's part, which the seat cannot pay, stops the pool's")
 o("pw_seat_owed", "(← payMost mData tData own false)", "(← payMost mData tData own true)", ["WAVE."], "108", "a gain that is not paid counts as money: Core refuses, the pool's part does not go")
@@ -550,6 +571,7 @@ o("po_dead_any", *drop("  if (← legPosMag lpData mData mid) != 0 then return (
 o("po_dead_none", *drop("  if (← legRawMag lpData mid) == 0 then return ()"), ["BOUNCE.", "DEAD-UNITS."], "-", "the first order of a pool asks Core to clear nothing and is refused")
 
 EQUIV = {
+    "po_cw_ask_149": "`forceAgain` takes all slots from 126 to 175 after the close began, so `noLiveForce` sees a close by the pool only before or after them, never in slot 150",
     "pk_first_none": "without a wish byte 7 is 0, so its slot is the pool's own: the last line of the four refuses the same price",
     "pk_first_too_soon": "the wish then stands alone for this op, and `askPrice`, the next call, refuses a price from before its 15 slots with the same 1052",
     "pk_first_less": "the same, for the 15th slot",
@@ -658,7 +680,7 @@ def suites(d, progs, elves):
     return fails, broken
 
 SECTIONS = {"DEX": "dex", "BOUNCE": "bounce", "DEAD-UNITS": "bounce", "UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
-    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "KEPT": "kept", "WAVE": "wave,wave2", "WAVE3": "wave3", "HALT": "halt", "NOREC": "norec", "OWN": "force", "HALF": "force", "GAP": "force", "TWO": "two", "CALM": "calm", "BROKE": "calm", "DEAD": "calm", "EDGE": "calm", "LEVER": "lever", "GONE": "gone", "ENDS": "ends"}
+    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "KEPT": "kept", "WAVE": "wave,wave2", "WAVE3": "wave3", "HALT": "halt", "AGAIN": "again", "NOREC": "norec", "OWN": "force", "HALF": "force", "GAP": "force", "TWO": "two", "CALM": "calm", "BROKE": "calm", "DEAD": "calm", "EDGE": "calm", "LEVER": "lever", "GONE": "gone", "ENDS": "ends"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""
     return ",".join(sorted({SECTIONS.get(w.split(".")[0], "breaks") for w in want}))
