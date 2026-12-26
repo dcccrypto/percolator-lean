@@ -693,7 +693,7 @@ def one(out, name):
 
 # survivors of the first run (suites as they were at 48394c734): "a" = another check refuses the same case, "b" = no row covered it
 FIRST = {"um_agree": "b", "rc_core_key": "b", "rc_lpwd_cover": "b", "rc_exit_quote": "b", "ltv_holder_owner": "b", "ltv_holder_cfg": "b", "ltv_lp_auth": "b",
-  "po_round_buy": "b", "po_round_sell": "b", "po_ask_ends_orders": "b", "po_pyth_delay": "b", "po_rest_window": "b", "po_rest_outside": "b",
+  "pk_back_worst": "b", "pw_two_near_short_owed": "b", "po_round_buy": "b", "po_round_sell": "b", "po_ask_ends_orders": "b", "po_pyth_delay": "b", "po_rest_window": "b", "po_rest_outside": "b",
   "rc_mkt_key": "a: RiskController.lean:683 (market number) and :685 (dex), same code 1021",
   "rc_funded_taker": "a: Core refuses it, AccountNotRentExempt (Core TradeRecords.lean:116 portfolioSpec; lean-svm VerifiedHandler.lean:406)",
   "ltv_rcprog_key": "a: LongTailVault.lean:1372 (rcfg must be owned by rcProg), IllegalOwner; a row now asks for 1040",
