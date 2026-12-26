@@ -84,6 +84,8 @@ const p = W.pyth(20_000n * U, TERMS), l = p.l, s = W.sit(p, 5_000n * U);
   W.refused("FS5.config-of-another-market", W.distributeIx(l, t, { cfg: q.rcfg, portfolio: q.lp }), [], E.badRiskCfg); W.refused("FS5.no-config-at-all", withKey(cut(14), 13, new PublicKey(Buffer.alloc(32, 9))), [], E.badRiskCfg);
   W.refused("FS5.portfolio-of-another-pool", withKey(ix(), 14, q.lp), [], E.badRiskCfg); W.refused("FS5.portfolio-of-a-trader", withKey(ix(), 14, s.pfl), [], E.badRiskCfg);
   W.refused("FS5.alias-config", alias(ix(), 13, 12), [], null); W.refused("FS5.alias-portfolio", alias(ix(), 14, 13), [], null);
+  // parts that are more than all of it: no launch writes such a record
+  { const k = l.record.publicKey; W.patch(k, (b) => b.writeBigUInt64LE(6401n, 208)); W.refused("FS5.a-record-with-more-than-all", ix(), [], E.badParams); W.patch(k, (b) => b.writeBigUInt64LE(4800n, 208)); }
   // a stranger's own config for this market is at another address
   { const k = rc.deriveRiskCfg(W.rc, M(l), W.stranger.publicKey)[0]; W.set(k, W.data(p.rcfg), W.rc); W.refused("FS5.config-of-another-creator", withKey(ix(), 13, k), [], E.badRiskCfg); }
   // the market's own config, but made for something else at the same key: no pool, and the payout is not held up
