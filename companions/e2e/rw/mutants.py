@@ -395,7 +395,7 @@ o("pu_no_position", *drop("  if qty == 0 then return ()"), ["UNDER.pyth.dust", "
 o("pu_old_mark", *drop("  SolanaM.require (now <= satAdd (← loadU64 mData MktOff.lastOracleSlot) (← loadU64 mData MktOff.maxStaleness)) PErr.oracleStale"), ["UNDER.pyth.old-mark-judges-nobody", "UNDER.user.old-mark-judges-nobody"], "106", "judges seats by an old mark")
 o("pu_push_age", "  SolanaM.require (now - pub <= age) OErr.notYet\n", "", ["UNDER.user.old-source"], "1052", "an old pusher price counts")
 o("pu_push_sixty", "(← if old then loadU64 rl FeedRelay.CfgOff.maxSourceAge else pure PUSH_AGE)", "PUSH_AGE", ["WAVE."], "1052", "op 22 stops for a price that still moves the mark: seats go broke meanwhile")
-o("p2_push_old", "(← if old then loadU64 rl FeedRelay.CfgOff.maxSourceAge else pure PUSH_AGE)", "(← loadU64 rl FeedRelay.CfgOff.maxSourceAge)", ["TWO.", "WAVE."], "1052", "op 23 takes a price that the sender picked out of 150 slots")
+o("p2_push_old", "(← if old then loadU64 rl FeedRelay.CfgOff.maxSourceAge else pure PUSH_AGE)", "(← loadU64 rl FeedRelay.CfgOff.maxSourceAge)", ["WAVE3.line.two.61-slots"], "1052", "op 23 takes a price that the sender picked out of 150 slots")
 o("pu_pyth_age", "FeedRelay.readSource rl source false now ts", "FeedRelay.readSource rl source true now ts", ["UNDER.pyth.old-source"], "300", "nothing: the next line refuses the pair (0, 0) that is read then, with another code (1052)")
 o("pu_relay", "  nonDup relay; nonDup source\n  checkRelay mkt relay", "  nonDup relay; nonDup source", ["UNDER.pyth.other-relay", "UNDER.user.other-relay"], "1033", "the sender brings his own relay account and with it his own price")
 # no mutant for the lowest number of accounts of op 22: without it the program does not build ("unsafe destination")
@@ -516,7 +516,7 @@ o("pw_two_near", "(← payMost mData (AccountView.dataPtr pfl) qty false) false\
 o("pw_two_near_owed", "(← payMost mData (AccountView.dataPtr pfl) qty false) false\n", "(← payMost mData (AccountView.dataPtr pfl) qty true) false\n", ["WAVE3.two."], "107", "blind-05: a winner's unpaid gain counts as money: Core refuses op 23, and the pool stands against ever more")
 o("pw_two_near_short", "(← payMost mData (AccountView.dataPtr pfl) qty false) true\n", "0xFFFFFFFFFFFFFFFF true\n", ["WAVE."], "107", "stuck-04: a thin short seat stops the closing of the larger side")
 o("pw_two_near_short_owed", "(← payMost mData (AccountView.dataPtr pfl) qty false) true\n", "(← payMost mData (AccountView.dataPtr pfl) qty true) true\n", ["WAVE3.two."], "107", "blind-05: a winner's unpaid gain counts as money: Core refuses op 23, and the pool stands against ever more")
-o("pw_per_one", "  if OldKernels.mulHi64 money POS_SCALE >= qty then return 0xFFFFFFFFFFFFFFFF\n", "", ["WAVE."], "-", "edges-05: a seat with a crumb stops the list")
+o("pw_per_one", "  if OldKernels.mulHi64 money POS_SCALE >= qty then return 0xFFFFFFFFFFFFFFFF\n", "", ["WAVE3.line."], "-", "edges-05: a seat with a crumb stops the list")
 o("pw_takes_some", "  if (← carries mData lpData (← poolAfter mData lpData ours some_) some_ long) == 1 then return some_\n", "", ["WAVE."], "107", "stuck-03: a seat larger than the pool can carry is refused whole")
 o("pw_takes_has", "  let has ← if ours == 0 then legPosMag lpData mData mid else pure 0\n", "  let has : UInt64 := 0\n", ["WAVE.", "KEPT."], "-", "what the pool holds already is not counted: nothing goes")
 o("pw_takes_fee", "(satAdd need (← mostFee mData ours))", "need", ["WAVE."], "-", "without room for Core's fee for the pool's part a wish in part does not go")
@@ -652,7 +652,7 @@ def suites(d, progs, elves):
     return fails, broken
 
 SECTIONS = {"DEX": "dex", "BOUNCE": "bounce", "DEAD-UNITS": "bounce", "UNDER": "under", "LIFE": "life", "WHO": "who", "ORD": "order", "REST": "rest", "QUO": "quotes", "JUMP": "jump", "ASK": "ask", "PSH": "askpush", "KIND": "kinds",
-    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "KEPT": "kept", "WAVE": "wave,wave2", "NOREC": "norec", "OWN": "force", "HALF": "force", "GAP": "force", "TWO": "two", "CALM": "calm", "BROKE": "calm", "DEAD": "calm", "EDGE": "calm", "LEVER": "lever", "GONE": "gone", "ENDS": "ends"}
+    "KEYS": "keys", "LEAVE": "leave", "CAP": "cap", "MAR": "margin", "FORGE": "forge", "PUSH": "push", "PUMP": "push", "SHUT-UP": "push", "LATE": "push", "RUG": "push", "SHUT": "shut", "STR": "strict", "K3": "three", "FORCE": "force", "KEPT": "kept", "WAVE": "wave,wave2", "WAVE3": "wave3", "HALT": "halt", "NOREC": "norec", "OWN": "force", "HALF": "force", "GAP": "force", "TWO": "two", "CALM": "calm", "BROKE": "calm", "DEAD": "calm", "EDGE": "calm", "LEVER": "lever", "GONE": "gone", "ENDS": "ends"}
 def sections(want):
     """the sections of orders.ts that hold these rows; none named (an equivalent mutant): all"""
     return ",".join(sorted({SECTIONS.get(w.split(".")[0], "breaks") for w in want}))

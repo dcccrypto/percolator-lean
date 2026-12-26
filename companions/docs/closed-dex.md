@@ -33,7 +33,7 @@ Whoever can push a token's price can do 1, 2, 2a, 2b and 2c again in the next ru
 closed whatever the source says. The buffer paid nothing, a nearly empty market went on, and the person who tried lost money (`closed-buffer.ts`).
 
 **A pool without that money cannot take a thin seat over.** Then Op 23 closes the seat against one on the other side. If nobody sends that either, the seat stays until it is broke and the buffer pays. In one run a short of $500 and then the pool
-itself went broke after a rise of 25 % at once, and the buffer paid $20.75 (keeper test `U_ALLY`, on an earlier build, the pool set to $150 by hand). With Op 23: nothing.
+itself went broke after a rise of 25 % at once, and the buffer paid $20.75 (keeper test `U_ALLY`, the pool set to $150 by hand). With Op 23: nothing.
 
 **When the last position on a side was closed broke in Core, the market takes no new position, long or short** (`ArithmeticOverflow`), while seats on the other side hold units that are worth no contract. Core Op 13 for each of these seats opens it
 again; anybody may send it (`closed-dead.ts`, `closed-dead12.ts`). If only the pool holds such units, the next order clears them (`orders.ts`, "bounce"). If others hold more than dust on the side of the broke one, new positions go on.
