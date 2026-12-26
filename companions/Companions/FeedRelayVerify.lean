@@ -272,9 +272,9 @@ theorem paused_feed_refused {cData fd : Ptr} {cur ts : UInt64} {s : SvmState} (h
 /-! ### The mark of a user's market waits, and it never runs -/
 
 /-- **While the pool's closes are due the mark stays where it is**, and nothing is saved up for later. -/
-theorem waits_stays {cData : LeanSVM.Ptr} {mark target now r : UInt64} {s t : LeanSVM.SvmState} (h : pacedTarget cData mark target now 1 s = .ok r t) : r = mark := by
+theorem waits_stays {cData fd : LeanSVM.Ptr} {mark target now r : UInt64} {s t : LeanSVM.SvmState} (hn : now ≠ 0) (h : pacedTarget cData fd mark target now s = .ok r t) : r = mark := by
   unfold pacedTarget at h
-  simp only [beq_self_eq_true, if_true] at h
+  rw [if_pos (by simpa using hn)] at h
   obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
   obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
   obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
@@ -295,14 +295,92 @@ theorem aimU_between {mark lim raw empty : UInt64} (hm : mark ≠ 0) :
       split <;> rename_i g <;> (first | have g := UInt64.lt_iff_toNat_lt.mp g | have g := Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x)) <;>
       first | omega | (split <;> rename_i k <;> (first | have k := UInt64.lt_iff_toNat_lt.mp k | have k := Nat.le_of_not_lt fun x => k (UInt64.lt_iff_toNat_lt.mpr x)) <;> omega)
 
-/-- The room for the mark is a thirtieth of it at most (`PACE_SLOTS / PACE_DIV`), whatever was saved up and however long nothing moved. -/
-theorem paceRoomU_le (mark left dt : UInt64) : (paceRoomU mark left dt).toNat ≤ (mark * PACE_SLOTS).toNat := by
-  unfold paceRoomU
-  generalize left + mark * (if dt < PACE_SLOTS then dt else PACE_SLOTS) = got
-  simp only
+/-- An agreement for which the mark was paid already pays nothing: **as long as the pushers do not agree anew, `paidU` is 0.** -/
+theorem paid_once {agreed seen : UInt64} (h : agreed ≤ seen) : paidU agreed seen = 0 := by simp [paidU, h]
+
+/-- An agreement pays for the slots since the one before, and for 25 at most. -/
+theorem paidU_le (agreed seen : UInt64) : (paidU agreed seen).toNat ≤ agreed.toNat - seen.toNat ∧ (paidU agreed seen).toNat ≤ PAY_SLOTS.toNat := by
+  unfold paidU
   split
-  · rename_i h; exact Nat.le_of_lt (UInt64.lt_iff_toNat_lt.mp h)
-  · exact Nat.le_refl _
+  · simp
+  · rename_i h
+    have h := Nat.lt_of_not_le fun x => h (UInt64.le_iff_toNat_le.mpr x)
+    have e : (agreed - seen).toNat = agreed.toNat - seen.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (Nat.le_of_lt h))
+    split <;> rename_i g
+    · have g := UInt64.lt_iff_toNat_lt.mp g; omega
+    · have g := Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x); omega
+
+/-- Up to the largest price that the relay takes (`MAX_PRICE`) the sums here do not wrap. -/
+theorem most_nat {mark : UInt64} (hm : mark.toNat ≤ 1000000000000) : (mark * PAY_SLOTS + PACE_DIV).toNat = mark.toNat * 25 + 1500 := by
+  have h1 : PAY_SLOTS.toNat = 25 := rfl
+  have h2 : PACE_DIV.toNat = 1500 := rfl
+  rw [UInt64.toNat_add, UInt64.toNat_mul, h1, h2]; omega
+
+/-- **The room is never more than one full payment (25 slots, a sixtieth of the mark) and one unit, however long nothing moved, and never more than what was left and what
+    the agreement pays now.** -/
+theorem paceRoomU_le {mark left paid : UInt64} (hm : mark.toNat ≤ 1000000000000) (hp : paid.toNat ≤ PAY_SLOTS.toNat) :
+    (paceRoomU mark left paid).toNat ≤ mark.toNat * 25 + 1500 ∧ (paceRoomU mark left paid).toNat ≤ left.toNat + mark.toNat * paid.toNat := by
+  have hm' := most_nat hm
+  have h1 : PAY_SLOTS.toNat = 25 := rfl
+  have hk : mark.toNat * paid.toNat ≤ mark.toNat * 25 := Nat.mul_le_mul_left _ (by omega)
+  unfold paceRoomU
+  simp only
+  split <;> rename_i h
+  · have h := UInt64.lt_iff_toNat_lt.mp h
+    have e : (left + mark * paid).toNat = left.toNat + mark.toNat * paid.toNat := by rw [UInt64.toNat_add, UInt64.toNat_mul]; omega
+    split <;> rename_i g
+    · have g := UInt64.lt_iff_toNat_lt.mp g; omega
+    · have g := Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x); omega
+  · have h := Nat.le_of_not_lt fun x => h (UInt64.lt_iff_toNat_lt.mpr x); omega
+
+/-- What the mark went and what stays are together no more than the room: **a slot is not paid for twice.** -/
+theorem restU_le {room went gap np : UInt64} (hw : went.toNat * 1500 < 18446744073709551616) :
+    (restU room went gap np).toNat + (if went.toNat * 1500 < room.toNat then went.toNat * 1500 else 0) ≤ room.toNat := by
+  have h2 : PACE_DIV.toNat = 1500 := rfl
+  have e : (went * PACE_DIV).toNat = went.toNat * 1500 := by rw [UInt64.toNat_mul, h2]; exact Nat.mod_eq_of_lt hw
+  unfold restU
+  simp only
+  by_cases h : went * PACE_DIV < room
+  · have h' := UInt64.lt_iff_toNat_lt.mp h; rw [e] at h'
+    have d : (room - went * PACE_DIV).toNat = room.toNat - went.toNat * 1500 := by rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), e]
+    rw [if_pos h, if_pos h']
+    split
+    · rw [UInt64.toNat_mod, d]; have := Nat.mod_le (room.toNat - went.toNat * 1500) PACE_DIV.toNat; omega
+    · rw [d]; omega
+  · have h' : ¬ went.toNat * 1500 < room.toNat := fun x => h (UInt64.lt_iff_toNat_lt.mpr (by rw [e]; exact x))
+    rw [if_neg h, if_neg h']
+    split <;> simp
+
+/-- **When the mark has arrived less than one unit is left**: a quiet market saves nothing up. -/
+theorem nothing_saved {room went gap np : UInt64} (h : gap * 2000 ≤ np) : (restU room went gap np).toNat < 1500 := by
+  unfold restU
+  simp only [if_pos h]
+  rw [UInt64.toNat_mod]
+  exact Nat.mod_lt _ (by decide)
+
+/-- **No new agreement, no move**: with less than a unit left the mark stays where it is, whatever `target` is. -/
+theorem no_agreement_no_move {mark target left agreed seen : UInt64} (h : agreed ≤ seen) (hl : left.toNat < 1500) :
+    towardsU mark target (paceRoomU mark left (paidU agreed seen) / PACE_DIV) = mark := by
+  have h2 : PACE_DIV.toNat = 1500 := rfl
+  have hr : (paceRoomU mark left (paidU agreed seen)).toNat < 1500 ∨ paceRoomU mark left (paidU agreed seen) = left := by
+    rw [paid_once h]; unfold paceRoomU; simp only [UInt64.mul_zero, UInt64.add_zero]
+    split
+    · exact Or.inr rfl
+    · rename_i g; have g := Nat.le_of_not_lt fun x => g (UInt64.lt_iff_toNat_lt.mpr x); left; omega
+  have hz : paceRoomU mark left (paidU agreed seen) / PACE_DIV = 0 := by
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_div, h2]
+    rcases hr with h | h
+    · simpa using Nat.div_eq_of_lt h
+    · rw [h]; simpa using Nat.div_eq_of_lt hl
+  rw [hz]; unfold towardsU
+  split
+  · split
+    · rename_i g; exact absurd (UInt64.lt_iff_toNat_lt.mp g) (by simp)
+    · simp
+  · split
+    · rename_i g; exact absurd (UInt64.lt_iff_toNat_lt.mp g) (by simp)
+    · simp
 
 /-- The mark goes towards the feed's price, not past it, and by `room` at most. -/
 theorem towardsU_near (mark target room : UInt64) :

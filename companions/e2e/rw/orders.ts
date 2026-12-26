@@ -252,7 +252,7 @@ section("again", () => { // a price that moves the mark closes: somebody who can
   // one person on both sides, and the pushers agree only on a post that is 62 or 75 slots old: the mark follows, so op 23 must work too (it stopped at 60: 25 % of the pool at 20 times the price, 98 % at 300 without op 23)
   for (const old of [62, 75]) { const { W, p } = start({ user: true, money: 50_000n * U }), a = W.sit(p, PLENTY), b = W.sit(p, PLENTY), feed = p.src.key; ok("AGAIN.both.long", W.fast(a, { buys: true, qty: 80n * U }, { px: 100n * U })); ok("AGAIN.both.short", W.fast(b, { buys: false, qty: 80n * U }, { px: 100n * U })); walk(W, p, 300n * U); W.wait(150);
     for (let i = 0; i < 5; i++) { const m0 = W.markOf(p), v = (m0 * 112n) / 100n, one = (j: number, x: bigint) => W.posts(feed, [0, 1, 2].map((k) => (k === (i * 2 + j) % 3 ? x : null))); one(0, v); W.wait(old); one(1, v); for (let j = 0; j < 14; j++) { W.send(W.priceIxs(p.l)); if (W.over(p) > 0n && W.slot - W.feedOf(feed).publishSlot <= 75n) ok(`AGAIN.both.${old}.op-23`, W.two(p, a, b)); W.wait(1); }
-      check(`AGAIN.both.${old}.the-mark-follows`, W.markOf(p) > (m0 * 103n) / 100n, `${f(m0)} -> ${f(W.markOf(p))}`); W.wait(135 - old); }
+      check(`AGAIN.both.${old}.the-mark-follows`, W.markOf(p) > (m0 * 10_160n) / 10_000n, `${f(m0)} -> ${f(W.markOf(p))}`); W.wait(135 - old); }
     check(`AGAIN.both.${old}.no-side-over-half`, Number((abs(W.size(p, a)) * W.markOf(p)) / U) <= 0.56 * Number(W.money(p.lp)), `${f((abs(W.size(p, a)) * W.markOf(p)) / U)} against ${f(W.money(p.lp))}`); check("AGAIN.both.money", W.conserved()); }
 });
 section("kinds", () => {

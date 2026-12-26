@@ -20,7 +20,7 @@ export class UserWorld extends LauncherWorld {
     super(); this.program(this.pf, OURS_DIR, "push_feed.so"); this.program(this.rc, OURS_DIR, "risk_controller.so");
     for (const k of [this.pfAdmin, this.pfGuardian, ...this.pausers, ...this.pushers]) this.lamports(k.publicKey, 10_000_000_000);
     this.must(PF.initRoot(this.pf, { authority: this.admin.publicKey, admin: this.pfAdmin.publicKey, guardian: this.pfGuardian.publicKey, pauser0: this.pausers[0].publicKey, pauser1: this.pausers[1].publicKey, addDelaySlots: 216_000n }), [this.admin]);
-    this.set_ = this.newSet(this.pushers); if (o.setPush !== false) this.must([this.setPushIx(), this.setControlIx()], [this.registrar]);
+    this.set_ = this.newSet(this.pushers); if (o.setPush !== false) this.must(process.env.NO_CONTROL ? [this.setPushIx()] : [this.setPushIx(), this.setControlIx()], [this.registrar]); // NO_CONTROL: a relay of before c40 has no op 8
   }
   newSet(keys: Keypair[]) { const s = this.fresh(this.pf, PF.SET_SIZE); this.must(PF.initSet(this.pf, { set: s.publicKey, admin: this.pfAdmin.publicKey, params: PF.DEFAULT_PARAMS, keys: keys.map((k) => k.publicKey) }), [s, this.pfAdmin]); return s.publicKey; }
   setPushIx(by = this.registrar.publicKey, set = this.set_) { return setPush(this.relay, { registrar: by, pushProg: this.pf, pushSet: set }); }

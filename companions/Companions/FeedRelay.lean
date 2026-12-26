@@ -158,8 +158,8 @@ namespace CfgOff
   def maxConfBps    : UInt64 := 208 -- u64
   def lastPushSlot  : UInt64 := 216 -- u64 (mode 0)
   def pushCount     : UInt64 := 224 -- u64 (mode 0)
-  def paceSlot      : UInt64 := 216 -- u64 (mode 1, source type 4: the slot of the last move, `paceRoomU`)
-  def paceLeft      : UInt64 := 224 -- u64 (mode 1, source type 4: what was left of the allowance then)
+  def paceSlot      : UInt64 := 216 -- u64 (mode 1, source type 4: up to this slot the mark has been paid, `paidU`)
+  def paceLeft      : UInt64 := 224 -- u64 (mode 1, source type 4: what was left of the payments then, `restU`)
   def market        : UInt64 := 232 -- Pubkey (mode 1)
   def marketId      : UInt64 := 264 -- u64 (mode 1: binds this Core market instance)
   def pdaBump       : UInt64 := 272 -- u8  (mode 1: bump of PDA ["frly", cfg])
@@ -2371,28 +2371,38 @@ def aimU (mark lim raw empty : UInt64) : UInt64 :=
 @[noinline] def pushAim (fd : Ptr) (mark lim empty : UInt64) : SolanaM UInt64 := do
   return aimU mark lim (← loadU64 fd OracleAdapter.FeedOff.price) empty
 
-/-- The mark of a user's market moves by a 1500th a slot at most, and at once by what 50 slots give, the longest pause that a keeper may make. The feed goes on
-    while the mark waits. Without a limit of its own the mark would run after it at 0.9 % a slot, and the seats of the other side would be broke before anybody could
-    close them. With more than 50 slots at once a seat above its line (`lineBps`) could be broke before the keeper looks again. -/
-def PACE_SLOTS : UInt64 := 50
-def PACE_DIV   : UInt64 := 1500
+/-- **Only an agreement of the pushers pays for a move of the mark.** It pays a 1500th of the mark for each slot since the last agreement that the mark was paid for
+    (`paceSlot`), 25 slots at most, once. What is not used stays only while the mark is still on its way (Core takes at most `maxMoveBps` a crank), 25 slots' worth at most;
+    when the mark is where it should be the rest is lost. So there is nothing beside the mark that goes on while the mark stands: not in a quiet market, not while the pushers
+    are silent or disagree, not while the mark waits. Why 25: with a pause before, and then a step in every slot of the 150 in which a keeper must
+    come, a seat above its line (`lineBps`, 12.5 %) is not broke: 1.00067^150 * (1 + 25/1500) < 1.125. -/
+def PAY_SLOTS : UInt64 := 25
+def PACE_DIV  : UInt64 := 1500
 
-/-- How far the mark may go now, in 1500ths of a price unit, so that nothing is lost by rounding: what was left after the last move and a 1500th of the mark for each
-    slot since, `PACE_SLOTS` of them at most. -/
-def paceRoomU (mark left dt : UInt64) : UInt64 :=
-  let most := mark * PACE_SLOTS
-  let got := left + mark * (if dt < PACE_SLOTS then dt else PACE_SLOTS)
-  if got < most then got else most
+/-- The slots that the agreement of slot `agreed` pays for, when the mark has been paid up to slot `seen`. -/
+def paidU (agreed seen : UInt64) : UInt64 :=
+  if agreed <= seen then 0 else if agreed - seen < PAY_SLOTS then agreed - seen else PAY_SLOTS
+
+/-- How far the mark may go now, in 1500ths of a price unit: the rest of the payment before and the new one, together no more than one full payment. -/
+def paceRoomU (mark left paid : UInt64) : UInt64 :=
+  let most := mark * PAY_SLOTS + PACE_DIV
+  if left < most then (if left + mark * paid < most then left + mark * paid else most) else most
+
+/-- What stays of `room` when the mark has gone `went` units and is `gap` units from the agreed price: all while it is on its way; the part of one unit when it has arrived
+    (0.05 % count as arrived, as for `HOLD_DIST_BPS`). Without that part a price of 300 units would never move. -/
+def restU (room went gap np : UInt64) : UInt64 :=
+  let rest := if went * PACE_DIV < room then room - went * PACE_DIV else 0
+  if gap * 2000 <= np then rest % PACE_DIV else rest
 
 /-- From `mark` towards `target`, by `room` at most. -/
 def towardsU (mark target room : UInt64) : UInt64 :=
   if mark < target then (if target - mark < room then target else mark + room)
   else (if mark - target < room then target else mark - room)
 
-/-- The room of now. -/
-@[noinline] def paceRoom (cData : Ptr) (mark now : UInt64) : SolanaM UInt64 := do
-  let last ← loadU64 cData CfgOff.paceSlot
-  return paceRoomU mark (← loadU64 cData CfgOff.paceLeft) (if last < now then now - last else 0)
+/-- The room of now. `fd` is the feed. -/
+@[noinline] def paceRoom (cData fd : Ptr) (mark : UInt64) : SolanaM UInt64 := do
+  let seen ← loadU64 cData CfgOff.paceSlot
+  return paceRoomU mark (← loadU64 cData CfgOff.paceLeft) (paidU (← loadU64 fd PushFeed.FeedOff.lastAggSlot) seen)
 
 /-- The pool of the market: the controller's config, of the program that the root names, and the portfolio that it names. A market of our Launcher takes one config, its
     creator's, and in a closed dex only this program makes positions. The key alone does not say which market it is: a creator can close one and make another with the same
@@ -2417,22 +2427,23 @@ def towardsU (mark target room : UInt64) : UInt64 :=
   if target == mark then return 0
   PoolOrders.markWaits c m (AccountView.dataPtr lp) now (if mark < target then 1 else 0)
 
-/-- What the pushers' price `target` becomes for a user's market: the mark itself while it waits, else a price that is not further away than the mark may go. While it
-    waits nothing is saved up for later. The rest of `handleCrank` sees a slower source, nothing else. -/
-@[noinline] def pacedTarget (cData : Ptr) (mark target now waits : UInt64) : SolanaM UInt64 := do
-  if waits == 1 then
+/-- What the pushers' price `target` becomes for a user's market: the mark itself while it waits, else a price that is not further away than the mark may go. The slots
+    of the wait are never paid for. `waits` is the slot of now when it waits, else 0. The rest of `handleCrank` sees a slower source, nothing else. -/
+@[noinline] def pacedTarget (cData fd : Ptr) (mark target waits : UInt64) : SolanaM UInt64 := do
+  if waits != 0 then
     storeU64 cData CfgOff.paceLeft 0
-    storeU64 cData CfgOff.paceSlot now
+    storeU64 cData CfgOff.paceSlot waits
     log64 EVT_WAIT target 0 0 0
     return mark
-  return towardsU mark target ((← paceRoom cData mark now) / PACE_DIV)
+  return towardsU mark target ((← paceRoom cData fd mark) / PACE_DIV)
 
-/-- The mark has gone from `mark` to `np`. -/
-@[noinline] def paceSpend (cData : Ptr) (mark np now : UInt64) : SolanaM Unit := do
-  let room ← paceRoom cData mark now
-  let went := (if mark < np then np - mark else mark - np) * PACE_DIV
-  storeU64 cData CfgOff.paceLeft (if went < room then room - went else 0)
-  storeU64 cData CfgOff.paceSlot now
+/-- The mark has gone from `mark` to `np` on its way to `aim`: the agreement is paid out, and it will not pay again. -/
+@[noinline] def paceSpend (cData fd : Ptr) (mark np aim : UInt64) : SolanaM Unit := do
+  let room ← paceRoom cData fd mark
+  let agreed ← loadU64 fd PushFeed.FeedOff.lastAggSlot
+  let seen ← loadU64 cData CfgOff.paceSlot
+  storeU64 cData CfgOff.paceLeft (restU room (if mark < np then np - mark else mark - np) (if np < aim then aim - np else np - aim) np)
+  storeU64 cData CfgOff.paceSlot (if seen < agreed then agreed else seen)
 
 /-- `InitRelay`, source type 4: the feed is one that the root allows, and it has a limited price. -/
 @[noinline] def initPush (cData : Ptr) (source root guardian : AccountView) (progId : Ptr) : SolanaM UInt64 := do
@@ -2763,7 +2774,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let user := srcType == SRC_PUSH && !isEmpty
   if user then SolanaM.require (n >= 8) RErr.noPool
   let aim ← if srcType == SRC_PUSH then pushAim (AccountView.dataPtr source) oldP smooth (if isEmpty then 1 else 0) else pure smooth
-  let target ← if user then pacedTarget cData oldP aim curSlot (← poolHolds mkt root progId curSlot aim) else pure aim
+  let target ← if user then pacedTarget cData (AccountView.dataPtr source) oldP aim (curSlot * (← poolHolds mkt root progId curSlot aim)) else pure aim
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let fundingCfg ← loadU64 mData MktOff.fundingCfg
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
@@ -2815,6 +2826,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let owes := oW != 0 || oF != 0
   let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP
   if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold (if lossyPay fundK extra (if oDir == 0 then oiS else oiL) (if oDir == 0 then rS else rL) then 0 else fundK) then
+    -- the mark is where it should be, or may not go a whole unit: the agreement is paid out. Not in the slot of another crank, else whoever cranks around every post would use the payment up
+    if srcType == SRC_PUSH && dt != 0 then paceSpend cData (AccountView.dataPtr source) oldP oldP aim
     log64 EVT_HOLD target dt need fundK
     return
 
@@ -2823,7 +2836,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.crankCount cnt
   storeU64 cData CfgOff.fundCarry carryOut
   storeU8  cData CfgOff.carrySign (if active then oDir else 0)
-  if user then paceSpend cData oldP np curSlot
+  if srcType == SRC_PUSH then paceSpend cData (AccountView.dataPtr source) oldP np aim
   storeU64 cData CfgOff.cumFundK (← checkedAdd64 (← loadU64 cData CfgOff.cumFundK) fundK)
   log64 EVT_CRANK np fundSign.toUInt64 fundK cnt
 

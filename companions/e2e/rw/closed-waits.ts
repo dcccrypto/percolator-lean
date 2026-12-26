@@ -105,7 +105,7 @@ section("pace", () => { for (const buys of [true, false]) { const t = buys ? "lo
   let worst = 0, off = "", z = buys ? 7 : 8; const rnd = () => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return z / 4294967296; };
   const first = W.slot as bigint, m0 = W.markOf(p) as bigint; const marks: [bigint, bigint][] = [[first, m0]];
   for (let i = 0; i < 120; i++) { W.wait(1 + Math.floor(rnd() * (i % 20 === 19 ? 300 : 12))); W.all(feed, (W.feedOf(feed).limPrice * (rnd() < 0.7 ? 1300n : 800n)) / 1000n); stop(W, p, false);
-    const c = cfgOf(W, p), m = W.markOf(p) as bigint, room = fr.paceRoom(c, m, W.slot); ok("pace.crank", crank(W, p)); const n = W.markOf(p) as bigint, went = n > m ? n - m : m - n; if (went > room) off ||= `step ${i}: ${went} of ${room}`; marks.push([W.slot, n]); }
+    const c = cfgOf(W, p), m = W.markOf(p) as bigint, room = fr.paceRoom(c, m, W.feedOf(feed).lastAggSlot); ok("pace.crank", crank(W, p)); const n = W.markOf(p) as bigint, went = n > m ? n - m : m - n; if (went > room) off ||= `step ${i}: ${went} of ${room}`; marks.push([W.slot, n]); }
   check(`pace.${t}.client-says-the-same`, off === "", off);
   // over any stretch of time: a thirtieth, and a 1500th a slot (compounded, so with logarithms)
   for (let i = 0; i < marks.length; i++) for (let j = i + 1; j < marks.length; j++) { const dt = Number(marks[j][0] - marks[i][0]), l = Math.abs(Math.log(Number(marks[j][1]) / Number(marks[i][1]))); worst = Math.max(worst, l / (-Math.log(1 - 1 / 30) + dt * 0.00074)); }
@@ -123,10 +123,28 @@ section("back", () => { for (const buys of [true, false]) for (const [n, how] of
   check(`${t}.never-away-from-the-price`, steps === 0, `${steps} steps away, from ${f(m)} to ${f(worst)}, while everybody agrees on 100.00`); if (how !== 2) check(`${t}.comes-home`, last === home, `${f(m)} -> ${f(last)}`); void other; }
 });
 
-// Nobody sends a crank for a while, waiting or not: what the mark may do at once afterwards is what the longest pause that a keeper may make gives, 50 slots
+// Nobody sends a crank for a while, waiting or not: afterwards the mark is paid for 25 slots of it, not for all
 section("gap", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(500_000n * U), feed = p.src.key; take(W, p, buys, 40n * U); W.settle(); feedTo(W, feed, (W.markOf(p) as bigint)); crank(W, p);
   const m = W.markOf(p) as bigint, at = W.slot as bigint; for (let i = 0; i < 40; i++) { W.wait(10); W.all(feed, buys ? 2n * m : m / 2n); } const gap = Number(W.slot - at); let k = 0; for (; k < 20; k++) { W.wait(2); W.all(feed, buys ? 2n * m : m / 2n); crank(W, p); }
-  const went = Math.abs(Number(W.markOf(p)) / Number(m) - 1) * 100; check(`gap.${t}.at-most-fifty-slots`, went < 6.2 && went > 5, `${gap} slots without a crank, then ${went.toFixed(1)} % in 40 slots`); } });
+  const went = Math.abs(Number(W.markOf(p)) / Number(m) - 1) * 100; check(`gap.${t}.at-most-25-slots`, went < 4.6 && went > 3.8, `${gap} slots without a crank, then ${went.toFixed(1)} % in 40 slots`); } });
+
+// Only an agreement of the pushers pays for a move, for the slots since the one before (25 at most), once, and nothing is saved up while the mark is where it should be (review of 26 Dec, aw7-c42-1226). `slots`: how far the mark went, in
+// slots of its own speed; a third of a slot for rounding. `honest` has 20 % of a position in the way
+section("paid", () => { for (const up of [true, false]) { const t = `paid.${up ? "up" : "down"}`, far = (m: bigint, k = 10n) => (up ? m * k : m / k), slots = (W: any, p: GPool, m: bigint) => (Math.abs(Number(W.markOf(p)) - Number(m)) / Number(m)) * 1500, S = 0.4;
+  const quiet = () => { const { W, p } = start(500_000n * U, { lLaunch: 500n, lev: [500n, 500n, 500n] }), feed = p.src.key; W.donate(24, p.l.market.publicKey, 5_000n * U); const honest = take(W, p, !up, 40n * U, 860n * U); take(W, p, up, 20n * U); W.settle();
+    const rest = (n: number, px = W.markOf(p) as bigint, jitter = 0n) => { for (let i = 0; i < n; i++) { W.wait(6); W.all(feed, i % 2 ? px : px + (px * jitter) / 10_000n); for (let k = 0; k < 3; k++) { if (k) W.wait(2); crank(W, p); } } }; rest(20); return { W, p, feed, honest, rest, m: W.markOf(p) as bigint }; };
+  for (const how of ["silent", "split"] as const) { // one agreement on ten times the price, then nobody posts, or all go on and disagree
+    const { W, p, feed, honest, m } = quiet(); W.wait(2); W.posts(feed, [far(m), far(m), null]); let under = false; for (let i = 0; i < 70; i++) { ok(`${t}.${how}.crank`, crank(W, p)); W.under(p, [honest]); if (W.size(p, honest) === 0n) under = true; W.wait(2); if (how === "split" && i % 3 === 0) W.posts(feed, [(m * 102n) / 100n, (m * 104n) / 100n, (m * 106n) / 100n]); }
+    const x = slots(W, p, m); check(`${t}.${how}.one-agreement-pays-once`, x > 1 && x <= 6 + S, `${x.toFixed(1)} slots in 140, mark ${f(m)} -> ${f(W.markOf(p))}`); check(`${t}.${how}.the-honest-seat-stays`, !under); }
+  for (const j of [0n, 4n]) { const { W, p, feed, honest, m: m0, rest } = quiet(); rest(30, m0, j); const m = W.markOf(p) as bigint; for (let i = 0; i < 2; i++) { W.wait(3); W.all(feed, up ? (m * 12n) / 10n : (m * 8n) / 10n); crank(W, p); } // a quiet market, a jump, six slots
+    const x = slots(W, p, m); check(`${t}.quiet${j}.saves-nothing-up`, x > 2 && x <= 10 + S, `${x.toFixed(1)} slots in 6 after a quiet time`); W.under(p, [honest]); check(`${t}.quiet${j}.the-honest-seat-stays`, W.size(p, honest) !== 0n); }
+  { const { W, p, feed, m } = quiet(); W.wait(120); W.all(feed, far(m)); for (let i = 0; i < 30; i++) { crank(W, p); W.wait(1); } const x = slots(W, p, m); check(`${t}.silence.pays-25`, x > 24 && x <= 25 + S, `${x.toFixed(1)} slots after a silence of 120`); }
+  { const { W, p, feed, m } = quiet(); for (let i = 0; i < 25; i++) { W.wait(5); crank(W, p); W.wait(1); crank(W, p); W.all(feed, far(m)); crank(W, p); } W.wait(1); crank(W, p); const x = slots(W, p, m), want = 1500 * (up ? 1.0040 ** 25 - 1 : 1 - 0.9960 ** 25); check(`${t}.crowd.cannot-use-the-payment-up`, x > want * 0.97 && x < want * 1.03, `${x.toFixed(1)} of ${want.toFixed(1)} slots with a crank before and after each post in its slot`); }
+  { const { W, p, feed, m } = quiet(); let n = 0; for (let i = 1; i <= 160; i++) { W.wait(1); if (i % 20 === 0) { W.all(feed, far(m)); n++; } crank(W, p); } for (let i = 0; i < 8; i++) { W.wait(1); crank(W, p); } const x = slots(W, p, m), a = up ? 1 : -1, want = 1500 * a * ((1 + (a * 24) / 1500) * (1 + (a * 20) / 1500) ** (n - 1) - 1); check(`${t}.each-slot.is-not-slower`, x > want * 0.97 && x < want * 1.03, `${x.toFixed(1)} of ${want.toFixed(1)} slots for ${n} agreements, 20 apart, with a crank in every slot`); }
+  { const { W, p } = start(500_000n * U), feed = p.src.key; const m = W.markOf(p) as bigint; for (let i = 0; i < 15; i++) { W.wait(6); W.all(feed, m); W.wait(1); crank(W, p); } take(W, p, up, 20n * U); W.settle(); W.wait(4); W.posts(feed, [far(m), far(m), null]); for (let i = 0; i < 20; i++) { W.wait(1); crank(W, p); } // the first position
+    const x = slots(W, p, m); check(`${t}.first-position.the-empty-time-does-not-count`, x > 1 && x <= 12 + S, `${x.toFixed(1)} slots`); }
+  { const { W, p, feed, m } = quiet(); W.patch(p.l.oracleCfg.publicKey, (b: Buffer) => { b.writeBigUInt64LE(W.slot, 216); b.writeBigUInt64LE(m * 150n, 224); }); W.wait(6); W.all(feed, far(m)); for (let i = 0; i < 20; i++) { W.wait(1); crank(W, p); } // the words as an earlier relay left them
+    const x = slots(W, p, m); check(`${t}.words-of-before.at-most-25`, x <= 25 + S + 1, `${x.toFixed(1)} slots`); } } });
 
 // Who the mark waits for may be broke at it, though not at the price: op 21 refuses such a seat (107). Then op 22 ends the wait, which anybody may send, and the last trader gets out (seed 122 of orders-fuzz)
 section("shut", () => { for (const rich of [true, false]) {
