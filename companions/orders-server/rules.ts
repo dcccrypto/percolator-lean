@@ -16,7 +16,13 @@ import * as ord from "../client/orders.js";
 /** Is this signature good? By the machine's own library, about 15 times as fast as one in JavaScript. Anything that is no key or no signature is false */
 export function signedBy(sig: Uint8Array, msg: Uint8Array, key: Uint8Array): boolean { try { return sig.length === 64 && key.length === 32 && check25519(null, msg, { key: Buffer.concat([SPKI, key]), format: "der", type: "spki" }, sig); } catch { return false; } }
 const SPKI = Buffer.from("302a300506032b6570032100", "hex");
-export type Tick = { at: number; px: bigint };
+/** `long`: what a buyer pays, `short`: what a seller gets. They differ only while one of the three nodes that the feed asks is away and the other two do not say the same; `px` is the middle, for show and for the sizes */
+export type Tick = { at: number; px: bigint; long?: bigint; short?: bigint };
+/** A line of the feed. Undefined, or an exception: no price. Two prices the wrong way round would be a gift to every trader, and one alone is half a line */
+export function tickOf(x: { at?: unknown; px: string; long?: string | null; short?: string | null }): Required<Tick> | undefined {
+  if (typeof x.at !== "number") return; const px = BigInt(x.px), one = x.long == null && x.short == null, long = one ? px : BigInt(x.long!), short = one ? px : BigInt(x.short!);
+  return px > 0n && short > 0n && short <= px && px <= long ? { at: x.at, px, long, short } : undefined;
+}
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
 export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
@@ -67,7 +73,7 @@ export class Answers {
   /** By the slot, and by the clock as well: one wrong answer of a node must not free a number while a transaction with it is on its way. */
   private live(e: Entry, slot: bigint, now: number) { return e.out.some((g) => now - g.at < LIVE_MS || (e.s.o.lastSlot >= slot && g.seen + ord.FRESH_SLOTS >= slot)); }
   /** a new price of the market; every order that arrived before it was made and has none yet gets it */
-  tick(t: Tick, slot: bigint) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { e.px = t.px; e.pxSlot = slot; e.told.forEach((f) => f.ok(t.px)); e.told = []; } }
+  tick(t: Tick, slot: bigint) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { const px = (e.s.o.buys ? t.long : t.short) ?? t.px; e.px = px; e.pxSlot = slot; e.told.forEach((f) => f.ok(px)); e.told = []; } }
   /** from now on this order gets no signature here */
   refuse(s: Signed, why: No) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s) && !e.dead) { e.dead = why; e.told.forEach((f) => f.no(why)); e.told = []; } }
   /** the same for an order that never got as far as `take`; false: no room to remember it, so nobody may be told that it is dead. A second copy of an order that waits here
