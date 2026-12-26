@@ -821,7 +821,7 @@ function world(run: number) {
     where = `closeTwo market ${m} [${a.name} ${b.name}]`;
     // mostly all three are settled first, so that the model reads exact numbers; else nobody has and the client's reading of Core says what there is
     const exact = rnd(3) !== 0 && [p.lp, a.s.pfl, b.s.pfl].every((k) => settled(k));
-    const m0 = mark(m), age = W.slot - W.of(market, "lastOracleSlot"), src = sourceNow(q, p.src.key), status = core.parseMarket(W.data(market)).status;
+    const m0 = mark(m), age = W.slot - W.of(market, "lastOracleSlot"), src = sourceNow(q, p.src.key, LIE === 27 ? 60n : 150n), status = core.parseMarket(W.data(market)).status;
     if (age > W.of(market, "maxStaleness")) no.push({ why: "old-mark", code: 106 });
     if (!source.equals(p.src.key)) no.push({ why: "other-source", code: null }); else if (src.old) no.push({ why: "old-source", code: q.user ? 1052 : null });
     if (a.m !== m || b.m !== m) no.push({ why: "seat-of-another-pool", code: ord.OERR.badSeat });
@@ -875,7 +875,7 @@ function world(run: number) {
     const q = mk[m], longs = there.filter((x) => x.pos > 0n), shorts = there.filter((x) => x.pos < 0n), largest = (v: MSeat[]) => v.reduce((a, b) => (abs(b.pos) > abs(a.pos) ? b : a));
     let a = longs.length ? (rnd(2) ? largest(longs) : pick(longs)) : pick(there), b = shorts.length ? (rnd(2) ? largest(shorts) : pick(shorts)) : pick(there);
     if (W.slot - ticked > 20n && q.stopped !== " retired") tick(1);
-    const how = rnd(16);
+    const how = rnd(16), late = q.user && !q.stopped && rnd(8) === 0; if (late) { W.wait(pick([55, 62, 80, 140, 150, 152, 160])); note("two-at-an-old-price"); }
     if (how === 0) closeTwo(m, b, a);
     else if (how === 1) closeTwo(m, a, a);
     else if (how === 2) closeTwo(m, a, b, { source: mk[(m + 1) % nm].p.src.key });
@@ -1072,6 +1072,7 @@ function world(run: number) {
       if (s.ok) { cut.add(m); if (x) { x.pos = W.size(M(x).p, x.s) as bigint; x.taken = true; } } if (!s.ok) note(`close-broke-refused-${s.code}`);
       settleAll_();
     }
+    tick(1); // a seat that was opened in this slot cannot be closed in it
     for (const x of [...open()]) {
       if (x.pos !== 0n) continue; where = `final ${x.name}`;
       if (!settled(x.s.pfl)) fail(`seat ${x.name} has no position and Core refuses to refresh it`);
