@@ -29,11 +29,11 @@ const closeBroke = (W: UserWorld, u: User, pfl: any) => W.send(core.liquidatePor
   const { W, u } = start(50_000n * U, 20_000n * U), a = W.owner(20_000n * U), lim = () => W.feedOf(u.feed).limPrice; W.crankUser(u);
   W.wait(90); const old = W.open(u, a, true, U); check("AGE.the-pool-opens-on-a-price-of-90-slots", old.ok, old.ok ? "landed" : `refused with ${old.code}`); W.wait(11); const gone = W.open(u, a, true, U); check("AGE.not-on-one-of-101", !gone.ok, `${gone.code}`);
   W.all(u.feed, U); W.wait(1); W.all(u.feed, U); const l0 = lim(); for (let i = 0; i < 150; i++) { W.wait(1); W.all(u.feed, 3n * U); } check("LIMIT.a-post-every-slot", lim() > (l0 * 1_100n) / 1_000n && lim() <= (l0 * 1_052n * 1_052n) / 1_000_000n, `${l0} to ${lim()} in 150 slots`);
-  for (let i = 0; i < 30; i++) { W.wait(30); W.all(u.feed, 3n * U); } const m0 = W.mark(u); for (let i = 0; i < 75; i++) { W.wait(2); W.all(u.feed, 3n * U); W.crankUser(u); } check("LIMIT.a-mark-that-nobody-cranked-goes-fifty-slots-at-once-and-then-at-its-speed", W.mark(u) > (m0 * 112n) / 100n && W.mark(u) <= (m0 * 1_034n * 1_106n) / 1_000_000n, `${m0} to ${W.mark(u)} in 150 slots`);
+  for (let i = 0; i < 30; i++) { W.wait(30); W.all(u.feed, 3n * U); } const m0 = W.mark(u); for (let i = 0; i < 75; i++) { W.wait(2); W.all(u.feed, 3n * U); W.crankUser(u); } check("LIMIT.a-mark-that-nobody-cranked-goes-25-slots-at-once-and-then-at-its-speed", W.mark(u) > (m0 * 112n) / 100n && W.mark(u) <= (m0 * 1_018n * 1_106n) / 1_000_000n, `${m0} to ${W.mark(u)} in 150 slots`);
 }
 
 // ================================================================ what the insurance pool pays when broke accounts of an open dex are closed late
-for (const [late, left] of [[1, 4_596], [3, 4_151], [10, 2_779]]) {
+for (const [late, left] of [[1, 4_556], [3, 4_112], [10, 2_744]]) {
   const { W, u } = start(50_000n * U, 40_000n * U, 40_000n * U), M = W.mkt(u), low = U / 20n, q = 20_000n * U; W.stake(u.l, 5_000n * U); W.wait(5); W.all(u.feed, low); W.crankUser(u);
   let long: Owner | null = null, short: Owner | null = null, broke = -1;
   for (let i = 0; i < 1_000 && W.mark(u) > (U * 6n) / 100n && W.of(M, "status") === 0n && W.of(M, "buffer") > 0n; i++) {
