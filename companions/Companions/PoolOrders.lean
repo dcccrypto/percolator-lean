@@ -1845,11 +1845,11 @@ pool has no part. A side opens at a fifth of the pool at most, so this begins wh
   pairDone cData t mid px qty
   pairDone cData (t + 24) mid px qty
 
-/-- The price of the market's own source now, at both ends if it is unsure. For op 22 (`old`) one of our pushers may be as old as the relay takes it: as long as
-    the mark moves on a price, seats can be closed at it. -/
-@[noinline] def sourceNow (rl : Ptr) (source : AccountView) (now ts : UInt64) (out : Ptr) (old : Bool) : SolanaM Unit := do
+/-- The price of the market's own source now, at both ends if it is unsure. One of our pushers may be as old as the relay takes it: as long as the mark moves on a
+    price, ops 22 and 23 close at it. Else somebody who chooses when the pushers agree moves the mark and stops op 23 (posts of 61 to 75 slots). -/
+@[noinline] def sourceNow (rl : Ptr) (source : AccountView) (now ts : UInt64) (out : Ptr) : SolanaM Unit := do
   if (← loadU8 rl FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then
-    storeTwo ts (← if old then loadU64 rl FeedRelay.CfgOff.maxSourceAge else pure PUSH_AGE) out
+    storeTwo ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge) out
     pushNow rl source now out
   else
     let (p, c) ← FeedRelay.readSource rl source false now ts
@@ -1887,7 +1887,7 @@ def handleCloseUnder (input : Ptr) : SolanaM Unit := do
   storeU64 c 32 rcPda
   storeU64 c 40 rcfg
   storeU64 c 48 now
-  sourceNow (AccountView.dataPtr relay) source now ts (c + 56) ((← loadU8 ix.ptr 0) == 22)
+  sourceNow (AccountView.dataPtr relay) source now ts (c + 56)
   if (← loadU8 ix.ptr 0) == 23 then closeTwo source rcfg progId c n
   else closeSeats source rcfg progId c n
 
