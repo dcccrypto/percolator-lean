@@ -119,8 +119,11 @@ function world(run: number) {
     if (x.seq < old.readBigUInt64LE(8)) fail(`seat ${x.name}: its number went back`);
   };
   /** checks 2, 3, 4, 7 and the positions; `inv` are the seats of the call */
+  let refreshed = false; // the call was left out, but Core's Refresh of the two portfolios stood before it in the transaction
   const after = (before: ReturnType<typeof snap>, ok: boolean, inv: MSeat[]) => {
+    const skip = refreshed; refreshed = false;
     for (const t of before) {
+      if (skip && /^(market|pool)\d|portfolio$/.test(t.id)) continue;
       if (!ok) { if (image(t.k) !== t.was) fail(`a refused call changed ${t.id}`); continue; }
       if (t.seat && !t.seat.open) continue;
       if (t.seat && !inv.includes(t.seat) && image(t.k) !== t.was) fail(`${t.id} changed, but the call was not about it`);
@@ -143,7 +146,10 @@ function world(run: number) {
   const count = (kind: string, ok: boolean) => { (counts[kind] ??= [0, 0])[ok ? 0 : 1]++; };
   /** `no`: the rules that the call breaks, each with the codes allowed for it (null = any). Returns whether it landed. */
   const judge = (kind: string, s: any, no: { why: string; code: number | string | null }[], mayCore: boolean, detail = "") => {
-    count(kind, s.ok);
+    // "idle": the program leaves the call out: it lands and changes nothing at all (`after` compares every account of a call that did not count). For op 23 the errors come first
+    const idle = no.filter((n) => n.code === "idle"); if (idle.length && (kind !== "closeTwo" || idle.length === no.length)) {
+      if (!s.ok) fail(`${kind} refused with ${s.code}, the model says there is nothing to do: ${idle.map((n) => n.why).join(", ")} ${detail}`); s.ok = false; refreshed = kind !== "closeTwo"; count(kind, false); for (const n of idle) refusedBy[`${kind}:${n.why}`] = (refusedBy[`${kind}:${n.why}`] ?? 0) + 1; return false; }
+    no = no.filter((n) => n.code !== "idle"); count(kind, s.ok);
     // the cap is looked at after the trade: Core may refuse the trade before that
     if (no.length && !s.ok && no.every((n) => n.why === "cap" || n.why === "room") && (coreCode(s.code) || (no.some((n) => n.why === "room") && (s.code === 1031 || s.code === 1035)))) { core_[`${kind}:${s.code}:over-the-cap`] = (core_[`${kind}:${s.code}:over-the-cap`] ?? 0) + 1; }
     else if (no.length) {
@@ -448,8 +454,8 @@ function world(run: number) {
     after(before, s.ok, [x]);
   };
   const settle = (x: MSeat, how?: string) => {
-    const q = M(x), p = q.p, no: { why: string; code: number | null }[] = []; let price = 0n, account: PublicKey = p.src.key, conf = 0n, w = x.wish, ownTime = true;
-    how ??= pick(["right", "right", "right", "right", "early", "second", "foreign", "late", "asis"]); if (!w) no.push({ why: "no-wish", code: null });
+    const q = M(x), p = q.p, no: { why: string; code: number | string | null }[] = []; let price = 0n, account: PublicKey = p.src.key, conf = 0n, w = x.wish, ownTime = true;
+    how ??= pick(["right", "right", "right", "right", "early", "second", "foreign", "late", "asis"]); if (!w) no.push({ why: "no-wish", code: "idle" });
     if (q.user) {
       if (w && (how === "right" || how === "early")) { const due = w.forced && (w.qty === 0n || rnd(4) === 0) ? W.slot : w.own + 15n; /* the pool's close waits for nothing */ if (how === "right" && W.slot < due) tick(Number(due - W.slot)); if (how === "right") { tick(1); if (rnd(3) === 0) W.wait(rnd(10)); } else tick(1); }
       else if (w && how === "late") { tick(W.slot < w.slot + 15n && !w.forced ? Number(w.slot + 16n - W.slot) : 1); W.wait(w.forced && rnd(2) ? 148 + rnd(5) : 61 + rnd(5)); }
@@ -457,7 +463,7 @@ function world(run: number) {
       const f = PF.parseFeed(W.data(p.src.key)); price = f.price; conf = f.conf; w = nowWish(x); ownTime = !w || LIE === 15 || (f.publishSlot >= (LIE === 24 && w.forced ? max(w.own, w.slot) : w.own) + 15n && (!w.forced || W.slot - f.publishSlot <= 60n)); if (w?.forced && !ownTime) note(f.publishSlot >= w.own + 15n ? "price-too-old-for-the-own-wish" : "price-before-the-own-wish");
       if (w?.forced && W.slot - f.publishSlot > 60n && W.slot - f.publishSlot <= 150n) note("pools-close-at-an-old-price"); if (w?.forced && f.publishSlot <= w.slot) note("pools-close-at-a-known-price");
       if (w && !((w.forced && LIE !== 25 || f.publishSlot >= w.slot + 15n) && W.slot - f.publishSlot <= (w.forced && LIE !== 26 ? 150n : 60n))) no.push({ why: "post-time", code: ord.OERR.notYet });
-      if (w && W.slot - w.slot > 150n) no.push({ why: "wish-too-old", code: ord.OERR.notYet });
+      if (w && W.slot - w.slot > 150n) no.push({ why: "wish-too-old", code: w.forced ? "idle" : ord.OERR.notYet });
     } else {
       price = near(q.truth, rnd(3) ? 5 : 60);
       if (w) {
@@ -516,7 +522,7 @@ function world(run: number) {
     judge("op18", s, [{ why: "gone", code: 123 /* "invalid instruction", as for any op the program has not */ }], false, `[${qty} of ${l.pos}]`); after(before, s.ok, [x, l]);
   };
   const leave = (x: MSeat, by?: Keypair): boolean => {
-    where = `close-seat ${x.name}`; if (!settled(x.s.pfl)) { note("close-of-a-broke-seat-skipped"); return false; } const c = core.parsePortfolio(W.data(x.s.pfl)), money = c.capital + c.totalLockedMm, who = by ?? (rnd(10) ? x.s.kp : x.keys.find((y) => y)?.kp ?? stranger), no: { why: string; code: number | null }[] = [];
+    where = `close-seat ${x.name}`; if (!settled(x.s.pfl)) { note("close-of-a-broke-seat-skipped"); return false; } const c = core.parsePortfolio(W.data(x.s.pfl)), money = c.capital + c.totalLockedMm, who = by ?? (rnd(10) ? x.s.kp : x.keys.find((y) => y)?.kp ?? stranger), no: { why: string; code: number | string | null }[] = [];
     const ix = ord.closeSeat(W.at(M(x).p), { wallet: x.s.kp.publicKey, portfolio: x.s.pfl }); if (who !== x.s.kp) { ix.keys[2] = { ...ix.keys[2], pubkey: who.publicKey }; no.push({ why: "not-the-wallet", code: ord.OERR.notTrader }); }
     if (x.wish) no.push({ why: "asked", code: ord.OERR.busy }); if (x.pos !== 0n) no.push({ why: "position", code: null });
     const now = W.slot * 65_536n; if (x.seq >= now || x.rbase + 64n > (now | REST0)) no.push({ why: "slot-of-the-opening", code: ord.OERR.notYet }); if (money !== 0n) no.push({ why: "money", code: null }); if (unpaid(x.s.pfl) !== 0n) no.push({ why: "gain-not-paid-yet", code: null });
@@ -547,22 +553,22 @@ function world(run: number) {
   };
   /** anybody asks to have a winner closed (op 21) */
   const closeWinner = (x: MSeat) => {
-    where = `closeWinner ${x.name}`; const q = M(x), no: { why: string; code: number | null }[] = [], poor = !settled(x.s.pfl) || !settled(q.p.lp), pool = lpSize(x.m);
+    where = `closeWinner ${x.name}`; const q = M(x), no: { why: string; code: number | string | null }[] = [], poor = !settled(x.s.pfl) || !settled(q.p.lp), pool = lpSize(x.m);
     let loss = 0n, E = 0n, unsure = false, bySize = false;
-    const down = core.parseMarket(W.data(q.p.l.market.publicKey)).status !== 0; if (down) { no.push({ why: "wind-down", code: ord.OERR.calm }); note("op21-in-a-wind-down"); }
-    if (!q.user) no.push({ why: "no-book", code: ord.OERR.calm });
+    const down = core.parseMarket(W.data(q.p.l.market.publicKey)).status !== 0; if (down) { no.push({ why: "wind-down", code: "idle" }); note("op21-in-a-wind-down"); }
+    if (!q.user) no.push({ why: "no-book", code: "idle" });
     else if (!poor && !down) {
       const owed = W.owed(q.p) as bigint; E = poolMoney(x.m) + owed; if (owed > 0n) note("op21-with-a-gain-owed"); loss = look(x.m, poolMoney(x.m)) /* it forgets a tenth of the money that is there, not of what is owed */; const edge = E / 5n;
       // the client's `lossBook(..).closeWinners`, the model's own copy: more than a fifth of the money lost, or the pool's position worth more than half of it
       const heavy = (abs(pool) * mark(x.m) + U - 1n) / U > E / 2n; bySize = heavy && loss <= edge;
       if (owed > 0n && loss <= edge && !heavy && (abs(pool) * mark(x.m) + U - 1n) / U > (E - owed) / 2n) note("op21-calm-only-by-the-gain-owed");
-      if (LIE !== 5 && !heavy) { if (abs(loss - edge) * 1000n <= edge * 5n) unsure = true; else if (loss <= edge) no.push({ why: "calm", code: ord.OERR.calm }); }
+      if (LIE !== 5 && !heavy) { if (abs(loss - edge) * 1000n <= edge * 5n) unsure = true; else if (loss <= edge) no.push({ why: "calm", code: "idle" }); }
     }
-    if (!(x.pos !== 0n && pool !== 0n && x.pos > 0n !== pool > 0n)) no.push({ why: "not-against", code: ord.OERR.calm }); else if (recFor(x) === 0n) no.push({ why: "no-record", code: ord.OERR.calm });
-    const since = x.wish?.forced ? W.slot - x.wish.slot : 0n; if (x.wish?.forced && since <= (LIE === 28 ? 120n : 150n)) no.push({ why: "asked", code: ord.OERR.busy });
+    if (!(x.pos !== 0n && pool !== 0n && x.pos > 0n !== pool > 0n)) no.push({ why: "not-against", code: "idle" }); else if (recFor(x) === 0n) no.push({ why: "no-record", code: "idle" });
+    const since = x.wish?.forced ? W.slot - x.wish.slot : 0n; if (x.wish?.forced && since <= (LIE === 28 ? 120n : 150n)) no.push({ why: "asked", code: "idle" });
     const was = nowWish(x), before = snap(), s = W.closeWinner(x.s), detail = `[pos ${x.pos} pool ${pool} rec ${recFor(x)} loss ${loss} E ${E} mark ${mark(x.m)} wish ${x.wish ? `${x.wish.forced ? "forced " : ""}${W.slot - x.wish.slot}` : "none"}]`;
     if (poor) { if (s.ok || s.code !== 107) fail(`CloseWinner with a broke portfolio: ${s.ok ? "landed" : `refused ${s.code}`} ${detail}`); count("closeWinner", false); }
-    else if (unsure && !no.length && !s.ok && s.code === ord.OERR.calm) { undecided++; count("closeWinner", false); }
+    else if (unsure && !no.length && s.ok && image(x.s.seat) === before.find((t) => t.k.equals(x.s.seat))!.was) { undecided++; count("closeWinner", false); s.ok = false; refreshed = true; }
     else if (judge("closeWinner", s, no, false, detail)) {
       const lives = !!was && !was.forced && W.slot - was.slot <= 150n, own = lives ? was!.qty : 0n, qty = W.seatOf(x.s).askQty as bigint; if (qty !== own) fail(`a forced close keeps ${qty} of the owner's wish, the model ${own} ${detail}`);
       if (lives) { const age = W.slot - was!.slot, back = age > 60n ? age + (age % 2n) : age; if (age > 60n) note("old-wish-kept"); x.wish = { ...was!, slot: LIE === 21 ? was!.slot : W.slot, own: LIE === 23 ? W.slot : W.slot - back, near: false, forced: true }; note("winner-wish-kept"); } else x.wish = { qty: 0n, worst: 0n, slot: W.slot, own: W.slot, time: W.ts, near: false, forced: true }; keep(x.m, loss); sameBook(x.m, detail); winnersClosed++;
@@ -813,7 +819,7 @@ function world(run: number) {
   const recSum = (m: number, long: boolean) => W.data(mk[m].p.rcfg).readBigUInt64LE(long ? 440 : 448) as bigint;
   const closeTwo = (m: number, a: MSeat, b: MSeat, o: { source?: PublicKey } = {}) => {
     if (cut.has(m)) return false;
-    const q = mk[m], p = q.p, market = p.l.market.publicKey, source = o.source ?? p.src.key, no: { why: string; code: number | null }[] = [];
+    const q = mk[m], p = q.p, market = p.l.market.publicKey, source = o.source ?? p.src.key, no: { why: string; code: number | string | null }[] = [];
     where = `closeTwo market ${m} [${a.name} ${b.name}]`;
     // mostly all three are settled first, so that the model reads exact numbers; else nobody has and the client's reading of Core says what there is
     const exact = rnd(3) !== 0 && [p.lp, a.s.pfl, b.s.pfl].every((k) => settled(k));
@@ -822,16 +828,16 @@ function world(run: number) {
     if (!source.equals(p.src.key)) no.push({ why: "other-source", code: null }); else if (src.old) no.push({ why: "old-source", code: q.user ? 1052 : null });
     if (a.m !== m || b.m !== m) no.push({ why: "seat-of-another-pool", code: ord.OERR.badSeat });
     if (a === b) no.push({ why: "twice", code: null });
-    if (!q.user) no.push({ why: "not-a-user-market", code: ord.OERR.calm });
-    if (status !== 0) no.push({ why: "wind-down", code: ord.OERR.calm });
-    if (!(a.pos > 0n && b.pos < 0n)) no.push({ why: "wrong-side", code: ord.OERR.calm });
+    if (!q.user) no.push({ why: "not-a-user-market", code: "idle" });
+    if (status !== 0) no.push({ why: "wind-down", code: "idle" });
+    if (!(a.pos > 0n && b.pos < 0n)) no.push({ why: "wrong-side", code: "idle" });
     const recA = a.m === m ? abs(recFor(a)) : 0n, recB = b.m === m ? abs(recFor(b)) : 0n;
-    if (a.pos > 0n && b.pos < 0n && (recA === 0n || recB === 0n)) no.push({ why: "no-record", code: ord.OERR.calm });
+    if (a.pos > 0n && b.pos < 0n && (recA === 0n || recB === 0n)) no.push({ why: "no-record", code: "idle" });
     const held = open().filter((y) => y.m === m), longs = held.reduce((v, y) => v + max0(y.pos), 0n), shorts = held.reduce((v, y) => v + max0(-y.pos), 0n);
     const h0 = health(p, p.lp), money = exact ? poolMoney(m) + (W.owed(p) as bigint) : (h0.equity as bigint), half = (max0(money) * U) / (2n * m0), over = max(longs, shorts) - half;
     const tol = exact ? 3n : half / 1_000n + 3n;
     let unsure = false;
-    if (over <= -tol) no.push({ why: "nothing-over", code: ord.OERR.calm }); else if (over <= tol) unsure = true;
+    if (over <= -tol) no.push({ why: "nothing-over", code: "idle" }); else if (over <= tol) unsure = true;
     const small = min(abs(a.pos), abs(b.pos)), qty = LIE === 10 ? small : min(min(small, max0(over)), min(recA, recB));
     const lo = m0 - m0 / 100n, hi = m0 + m0 / 100n, wide = max(lo, min(hi, src.price));
     const E0 = [a, b].map((y) => health(M(y).p, y.s.pfl).equity as bigint), unpaid = [a, b].map((y) => max0(owedTo(y.s.pfl) + (health(M(y).p, y.s.pfl).legs.reduce((v: bigint, l: any) => v + l.unsettledPnl, 0n) as bigint))), payer = wide < m0 ? a : b, tm = core.parseMarket(W.data(market)), /* its money; what the market owes it does not count, settled or not, until it is paid */ owes = E0[payer === a ? 0 : 1] - (LIE === 22 ? 0n : unpaid[payer === a ? 0 : 1]), left_ = max0(abs(payer.pos) - qty), stays = left_ === 0n ? 0n : max(tm.minMm, (left_ * m0 * tm.mmBps) / (U * 10_000n)), can = qty > 0n ? (max0(owes - stays) * U) / qty : 0n, tight = wide !== m0 && can < abs(wide - m0) && LIE !== 18, price = tight ? (wide < m0 ? m0 - can : m0 + can) : wide, near2 = tight ? (6n * U + tol * m0) / max(qty, 1n) + 2n : 1n;
@@ -840,7 +846,7 @@ function world(run: number) {
     const size0 = lpSize(m), sum0 = [recSum(m, true), recSum(m, false)], book0 = W.data(p.rcfg).readBigUInt64LE(408) as bigint;
     const wishes = !!a.wish || !!b.wish, before = snap(), s = W.two(p, a.s, b.s, source);
     const facts = `[mark ${m0} source ${src.price} money ${money}${exact ? "" : " (unsettled)"} half ${half} contracts, longs ${longs} shorts ${shorts} pool ${size0} long ${a.pos} rec ${recA} short ${b.pos} rec ${recB} slot ${W.slot}]`;
-    if (unsure && !no.length && !s.ok && s.code === ord.OERR.calm) { undecided++; count("closeTwo", false); after(before, false, [a, b]); return false; }
+    if (unsure && !no.length && s.ok && W.size(p, a.s) === a.pos) { undecided++; count("closeTwo", false); after(before, false, [a, b]); return false; }
     if (!judge("closeTwo", s, no, weak, facts)) { twoRefused++; after(before, false, [a, b]); return false; }
     twoLanded++;
     const ev = events(s.logs).filter((v: bigint[]) => v[0] === 172n); if (ev.length !== 2) fail(`${ev.length} events 172 ${facts}`);

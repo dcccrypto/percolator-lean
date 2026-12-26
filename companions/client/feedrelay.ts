@@ -236,7 +236,7 @@ export function setPush(rp: PublicKey, a: { registrar: PublicKey; pushProg: Publ
   return new TransactionInstruction({ programId: rp, keys: [w(a.root ?? deriveRelayRoot(rp)[0]), r(a.registrar, true)], data: d });
 }
 
-/** Op 8 (SetControl): the registrar names our RiskController. Before that no market of `SOURCE_PUSH` can be made and none with positions can be cranked. */
+/** Op 8 (SetControl): the registrar names our RiskController, once and for all. Before that no market of `SOURCE_PUSH` can be made and none with positions can be cranked. */
 export function setControl(rp: PublicKey, a: { registrar: PublicKey; control: PublicKey; root?: PublicKey }) {
   return new TransactionInstruction({ programId: rp, keys: [w(a.root ?? deriveRelayRoot(rp)[0]), r(a.registrar, true)], data: pack({ u8: 8 }, { zero: 7 }, { key: a.control }) });
 }

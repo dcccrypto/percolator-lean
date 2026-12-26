@@ -1344,11 +1344,11 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
 
 /-! ### A pool that loses too much closes the winners -/
 
-/-- 1 for a pool at its stop (`pastStop`), with the book that was just written. Not in a wind-down: no price moves there. -/
-@[noinline] def lostTooMuch (cData mData lpData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+/-- 1 for a pool at its stop (`pastStop`), with `loss` in its book. Not in a wind-down: no price moves there. -/
+@[noinline] def lostTooMuch (cData mData lpData : Ptr) (mid loss : UInt64) : SolanaM UInt64 := do
   if (← loadU8 mData MktOff.status) != STATUS_ACTIVE then return 0
   if (← hasBook cData mData) == 0 then return 0
-  pastStop mData lpData mid (← loadU64 cData CfgOff.bookLossAt)
+  pastStop mData lpData mid loss
 
 /-- The seat is the pool's to close from now on, at the price of now (`askPrice`). An own wish that can still be filled stays, with its size, its worst price and
     its own slot (`forceBeside`), and still waits for a price made `PUSH_DELAY` slots after that: with the slot of the pool's close a stranger could put it off
@@ -1390,11 +1390,13 @@ def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   let mid ← loadU64 cData CfgOff.marketId
   let (now, ts) ← FeedRelay.getClock
   let eq ← freshEquity mData lpData mid
-  bookLoss cData mData eq (← legPosMag lpData mData mid) (← legLong lpData mid) now
-  if (← lostTooMuch cData mData lpData mid) == 0 then return ()
+  let m ← legPosMag lpData mData mid
+  let long ← legLong lpData mid
+  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData eq m long now)) == 0 then return ()
   if (← againstPool (AccountView.dataPtr pfl) lpData mid) == 0 then return ()
   if (← clampRec (AccountView.dataPtr rec) (AccountView.dataPtr pfl) mid) == 0 then return ()
   if (← stillForced s now) == 1 then return ()
+  bookLoss cData mData eq m long now
   forceOver s now
   takeOver s now ts
 

@@ -1,0 +1,99 @@
+/**
+ * The mark of a user's market waits while its pool is past its stop (docs/pool-orders.md, "Whoever can move the price"), on the compiled programs.
+ *  waits     at the stop the mark stays, whatever the feed says; the other way it is free; after the closes it follows, no faster than a 1500th a slot, and nothing was saved up
+ *  same      one function decides whether a price of the pushers counts: in every slot after an agreement, however often they post again, the mark moves on it exactly if ops 16, 22 and 23 take it
+ *  accounts  which accounts `Crank` takes: the market's own controller config and the portfolio that it names, else 984
+ *  pace      the mark's own speed: a tenth at most, a 1500th for each slot, what is left stays; the client says the same
+ *  alone     nobody looks for ten minutes: the pool loses no more than up to its stop; one look closes the seat
+ * ONLY=section,.. runs some of them.
+ */
+import { Keypair } from "@solana/web3.js";
+// @ts-ignore a directory chosen by run.sh
+import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
+// @ts-ignore
+import { U } from "@litesvm/world.js";
+import * as fr from "../../client/feedrelay.js";
+import * as ord from "../../client/orders.js";
+const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), f = (x: any) => (Number(x) / 1e6).toFixed(2), PLENTY = 100_000n * U; let good = 0, bad = 0;
+const check = (id: string, c: boolean, text = "") => { if (c) good++; else { bad++; console.log(`FAIL ${id}: ${text}`); } };
+const ok = (id: string, r: any) => check(id, r.ok, `REFUSED ${r.code}\n${(r.logs ?? []).slice(-6).join("\n")}`), no = (id: string, r: any, code: number) => check(id, !r.ok && r.code === code, `${r.ok ? "LANDED" : r.code} (want ${code})`);
+const section = (n: string, g: () => void) => { if (ONLY.length && !ONLY.includes(n)) return; try { g(); } catch (e: any) { check(`${n}.crash`, false, String(e?.stack ?? e).slice(0, 1200)); } };
+const start = (money = 50_000n * U, dials: any = {}) => { const W: any = new OrderWorld(), p: GPool = W.user(money, {}, dials, 100n * U, 100_000_000n * U); W.all(p.src.key, 100n * U); W.must(W.priceIxs(p.l)); return { W, p }; };
+const take = (W: any, p: GPool, buys: boolean, qty: bigint, money = PLENTY): Seat => { const s = W.sit(p, money), r = W.fast(s, { buys, qty }, { px: W.markOf(p) }); if (!r.ok) throw new Error(`open ${r.code}`); return s; };
+/** the book says: a loss of all that the pool has. With `false`: no loss */
+const stop = (W: any, p: GPool, on = true) => W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(on ? W.money(p.lp) : 0n, 392); b.writeBigUInt64LE(W.markOf(p), 400); b.writeBigUInt64LE(W.slot, 408); });
+const cfgOf = (W: any, p: GPool) => fr.parseRelayCfg(W.data(p.l.oracleCfg.publicKey)), crank = (W: any, p: GPool) => W.send(W.priceIxs(p.l));
+const clientWaits = (W: any, p: GPool) => ord.markWaits(W.data(p.rcfg), { maxMoveBps: W.of(p.l.market.publicKey, "maxMoveBps"), mark: W.markOf(p), slot: W.slot, equity: W.money(p.lp), owed: W.owed(p), position: W.size(p, { pfl: p.lp }) });
+/** the feed's own limit lets a price through with the second post */
+const feedTo = (W: any, feed: any, px: bigint) => { for (let i = 0; i < 2; i++) { W.wait(20); W.all(feed, px); } };
+const says = (W: any, p: GPool, r: any) => (r.logs as string[]).some((l) => /^Program log: 0x81, /i.test(l));
+
+section("waits", () => { for (const buys of [true, false]) {
+  const t = buys ? "long" : "short", on = (px: bigint, pct: bigint) => (buys ? (px * (100n + pct)) / 100n : (px * (100n - pct)) / 100n), { W, p } = start(), feed = p.src.key, s = take(W, p, buys, 40n * U); W.settle();
+  const lim = () => W.feedOf(feed).limPrice as bigint;
+  stop(W, p); const m = W.markOf(p); let up = m, seen = 0, same = true;
+  for (let i = 0; i < 40; i++) { W.wait(10); up = on(up, 1n); W.all(feed, up); const r = crank(W, p); ok(`${t}.crank-lands`, r); if (says(W, p, r)) seen++; if (W.markOf(p) !== m) same = false; }
+  check(`${t}.the-mark-stays`, same && seen >= 39, `${f(m)} -> ${f(W.markOf(p))}, ${seen} events`); check(`${t}.the-feed-goes-on`, lim() !== m);
+  check(`${t}.client`, clientWaits(W, p) === (buys ? "up" : "down"));
+  // the seat is closed at the mark, though the feed is far away by now, and the price is one that everybody knows
+  const pool0 = W.money(p.lp); ok(`${t}.op21`, W.closeWinner(s)); ok(`${t}.op16`, W.settleAsk(s)); check(`${t}.closed`, W.size(p, s) === 0n && W.conserved()); check(`${t}.costs-the-pool-nothing`, W.money(p.lp) >= pool0, `${f(pool0)} -> ${f(W.money(p.lp))}`);
+  // nothing was saved up: with a position again the mark goes at its speed
+  stop(W, p, false); const c0 = cfgOf(W, p); check(`${t}.nothing-saved-up`, c0.paceLeft === 0n, `${c0.paceLeft}`);
+}
+for (const buys of [true, false]) { // the other way: the pool wins by it
+  const t = buys ? "long" : "short", { W, p } = start(), feed = p.src.key; take(W, p, buys, 40n * U); W.settle(); stop(W, p); const m = W.markOf(p); feedTo(W, feed, buys ? (m * 98n) / 100n : (m * 102n) / 100n); ok(`${t}.back.crank`, crank(W, p)); check(`${t}.back.moves`, W.markOf(p) !== m, f(W.markOf(p)));
+}
+for (const [n, qty, holds] of [["crumb", 2n, false], ["more", 3n, true]] as const) { // a 200th of 50,000 is 250
+  const { W, p } = start(), feed = p.src.key; take(W, p, true, qty * U); W.settle(); stop(W, p); const m = W.markOf(p); feedTo(W, feed, (m * 102n) / 100n); ok(`${n}.crank`, crank(W, p)); check(`${n}.${holds ? "waits" : "moves"}`, (W.markOf(p) === m) === holds, f(W.markOf(p))); stop(W, p); check(`${n}.client`, (clientWaits(W, p) === "up") === holds);
+}
+{ // before the stop nothing changes, and a market whose pool holds nothing never waits
+  const { W, p } = start(), feed = p.src.key; take(W, p, true, 40n * U); W.settle(); const m = W.markOf(p); feedTo(W, feed, (m * 102n) / 100n); ok("calm.crank", crank(W, p)); check("calm.moves", W.markOf(p) > m);
+  const b = take(W, p, false, 40n * U); void b; W.settle(); stop(W, p); const m1 = W.markOf(p); feedTo(W, feed, (m1 * 102n) / 100n); ok("even.crank", crank(W, p)); check("even.moves", W.markOf(p) !== m1); }
+});
+
+section("same", () => { // the posts are of slots 0, 14, 28 of a round of 42; the newest and the oldest agree, then they go on posting without agreeing
+  for (const op of ["16", "22", "23"]) { let both = 0, neither = 0;
+    for (const more of [0, 1, 2, 3, 4, 6, 9]) for (const late of [1, 13]) for (const pause of [false, true]) {
+      const { W, p } = start(op === "22" ? 100_000n * U : 50_000n * U, op === "22" ? { lLaunch: 300n } : {}), feed = p.src.key; W.donate(24, p.l.market.publicKey, 5_000n * U); const one = (i: number, v: bigint) => W.posts(feed, [0, 1, 2].map((k) => (k === i ? v : null)));
+      let a: Seat, b: Seat | null = null; if (op === "22") a = take(W, p, false, 3n * U, 105n * U); else a = take(W, p, true, op === "23" ? 80n * U : 40n * U); if (op === "23") b = take(W, p, false, 80n * U); W.settle();
+      if (op === "22") for (let i = 0; i < 200 && W.markOf(p) < 121n * U; i++) { W.wait(9); W.all(feed, (W.markOf(p) * 1005n) / 1000n); crank(W, p); }
+      if (op === "23") for (let i = 0; i < 4000 && W.over(p) === 0n; i++) { W.wait(9); W.all(feed, (W.markOf(p) * 1006n) / 1000n); crank(W, p); }
+      const v = W.feedOf(feed).limPrice as bigint; for (const [i, x] of [[0, 1004n], [1, 1060n]] as const) { W.wait(14); one(i, (v * x) / 1000n); } W.wait(14); one(2, (v * 1004n) / 1000n); const at = W.feedOf(feed).lastAggSlot === W.slot;
+      if (op === "16") { stop(W, p); ok("same.op21", W.closeWinner(a)); }
+      if (pause) W.wait(110); for (let j = 0; j < more; j++) { W.wait(14); one(j % 3, (v * BigInt(1150 + 40 * j)) / 1000n); } W.wait(late); check("same.agreed", at);
+      if (op === "16") stop(W, p, false); // so that the mark may move
+      const was = W.size(p, a), r1 = op === "16" ? W.settleAsk(a) : op === "22" ? W.under(p, [a]) : W.two(p, a, b), r2 = crank(W, p), age = W.slot - W.feedOf(feed).publishSlot; const did = r1.ok && W.size(p, a) !== was;
+      check(`same.${op}.${more}.${late}.${pause}`, did === r2.ok && (r1.ok || r1.code === 1052), `price ${age} slots old: op ${op} ${did ? "closes" : r1.ok ? "has nothing to do" : r1.code} (margin ${f(W.money(a.pfl))}, mark ${f(W.markOf(p))}), the relay ${r2.ok ? "ok" : r2.code}`); if (did) both++; else neither++; }
+    check(`same.${op}.not-empty`, both > 5 && neither > 2, `${both} ${neither}`); }
+});
+
+section("accounts", () => {
+  const { W, p } = start(), feed = p.src.key, q: GPool = W.user(20_000n * U, {}, {}, 100n * U, 100_000_000n * U), s = take(W, p, true, 40n * U); void s; W.settle(); stop(W, p); W.wait(5); W.all(feed, 101n * U); W.all(q.src.key, 100n * U); 
+  const R = W.relayOf(p.l), own = { cfg: p.rcfg, lpPortfolio: p.lp }, go = (pool: any) => W.send(W.crankIx({ ...R, pool })), m = W.markOf(p);
+  no("accounts.none", go(undefined), 984); no("accounts.of-another-market", go({ cfg: q.rcfg, lpPortfolio: q.lp }), 984); no("accounts.anothers-portfolio", go({ ...own, lpPortfolio: q.lp }), 984); no("accounts.anothers-config", go({ ...own, cfg: q.rcfg }), 984); no("accounts.swapped", go({ cfg: p.lp, lpPortfolio: p.rcfg }), 984);
+  const copy = Keypair.generate().publicKey; W.set(copy, W.data(p.rcfg), Keypair.generate().publicKey); no("accounts.copy-of-another-program", go({ ...own, cfg: copy }), 984); W.set(copy, W.data(p.rcfg), W.core); no("accounts.copy-of-core", go({ ...own, cfg: copy }), 984);
+  { const d = Buffer.from(W.data(p.rcfg)); W.patch(p.rcfg, (b: Buffer) => b.writeUInt32LE(0, 0)); no("accounts.no-config", go(own), 984); W.patch(p.rcfg, (b: Buffer) => d.copy(b)); }
+  check("accounts.nothing-moved", W.markOf(p) === m); ok("accounts.its-own", go(own)); check("accounts.waits", W.markOf(p) === m);
+  // an empty market needs none: nobody can win against a pool that holds nothing
+  feedTo(W, q.src.key, 102n * U); ok("accounts.empty-market", W.send(W.crankIx({ ...W.relayOf(q.l), pool: undefined }))); check("accounts.empty-market-moves", W.markOf(q) === W.feedOf(q.src.key).limPrice && W.markOf(q) !== 100n * U, f(W.markOf(q)));
+});
+
+section("pace", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(500_000n * U), feed = p.src.key; take(W, p, buys, 40n * U); W.settle();
+  let worst = 0, off = "", z = buys ? 7 : 8; const rnd = () => { z = (Math.imul(z, 1664525) + 1013904223) >>> 0; return z / 4294967296; };
+  const first = W.slot as bigint, m0 = W.markOf(p) as bigint; const marks: [bigint, bigint][] = [[first, m0]];
+  for (let i = 0; i < 120; i++) { W.wait(1 + Math.floor(rnd() * (i % 20 === 19 ? 300 : 12))); W.all(feed, (W.feedOf(feed).limPrice * (rnd() < 0.7 ? 1300n : 800n)) / 1000n); stop(W, p, false);
+    const c = cfgOf(W, p), m = W.markOf(p) as bigint, room = fr.paceRoom(c, m, W.slot); ok("pace.crank", crank(W, p)); const n = W.markOf(p) as bigint, went = n > m ? n - m : m - n; if (went > room) off ||= `step ${i}: ${went} of ${room}`; marks.push([W.slot, n]); }
+  check(`pace.${t}.client-says-the-same`, off === "", off);
+  // over any stretch of time: a tenth, and a 1500th a slot (compounded, so with logarithms)
+  for (let i = 0; i < marks.length; i++) for (let j = i + 1; j < marks.length; j++) { const dt = Number(marks[j][0] - marks[i][0]), l = Math.abs(Math.log(Number(marks[j][1]) / Number(marks[i][1]))); worst = Math.max(worst, l / (-Math.log(0.9) + dt * 0.00074)); }
+  check(`pace.${t}.never-faster`, worst <= 1, worst.toFixed(3)); console.log(`pace ${t}: at most ${(worst * 100).toFixed(0)} % of what the rule allows`); }
+});
+
+section("alone", () => { for (const buys of [true, false]) { const t = buys ? "long" : "short", { W, p } = start(), feed = p.src.key; const pool0 = W.money(p.lp), s = take(W, p, buys, 95n * U); W.settle();
+  for (let i = 0; i < (buys ? 400 : 800); i++) { W.wait(6); W.all(feed, buys ? (W.feedOf(feed).limPrice * 104n) / 100n : (W.feedOf(feed).limPrice * 96n) / 100n); crank(W, p); }
+  const lost = (1 - Number(W.money(p.lp)) / Number(pool0)) * 100, m = W.markOf(p); check(`alone.${t}.at-most-its-stop`, lost < 18.5 && lost > 10, `${lost.toFixed(1)} %`); console.log(`alone ${t}: nobody looked for ${buys ? "2,400" : "4,800"} slots, feed at ${f(W.feedOf(feed).limPrice)}, mark ${f(m)}, the pool lost ${lost.toFixed(1)} %`);
+  ok(`alone.${t}.op21`, W.closeWinner(s)); ok(`alone.${t}.op16`, W.settleAsk(s)); check(`alone.${t}.closed`, W.size(p, s) === 0n && W.conserved()); check(`alone.${t}.lost-no-more`, (1 - Number(W.money(p.lp)) / Number(pool0)) * 100 <= lost + 0.01);
+  W.wait(6); W.all(feed, W.feedOf(feed).limPrice); ok(`alone.${t}.goes-on`, crank(W, p)); check(`alone.${t}.empty-market-jumps-to-the-feed`, W.markOf(p) === W.feedOf(feed).limPrice, `${f(W.markOf(p))}`); }
+});
+
+console.log(`closed-waits: ${good} ok / ${bad} failed`); if (bad) process.exit(1);

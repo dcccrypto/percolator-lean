@@ -30,7 +30,10 @@ section("launch", () => {
   const W = new UserWorld({ setPush: false }), f = W.newFeed(CAP), l = W.launched(f), init = (o: any = {}, x = l) => W.oracleIx(x, W.relayOpts(o)), S = [l.oracleCfg];
   W.all(f, ONE); W.refused("L1.no-pusher-set-named-yet", init(), S, F.notRegistered);
   W.refused("L2.only-the-registrar-names-the-set", W.setPushIx(l.creator.publicKey), [l.creator], F.notRegistrar); W.must(W.setPushIx(), [W.registrar]);
-  { const r = FR.parseRelayRoot(W.data(W.root)); check("L2.root", r.pushProg.equals(W.pf) && r.pushSet.equals(W.set_)); }
+  // without the controller in the root the relay could not ask whether a pool is past its stop
+  W.refused("L2.no-controller-named-yet", init(), S, F.notRegistered); W.refused("L2.only-the-registrar-names-the-controller", W.setControlIx(l.creator.publicKey), [l.creator], F.notRegistrar);
+  W.refused("L2.not-nobody", W.setControlIx(W.registrar.publicKey, PublicKey.default), [W.registrar], F.badParams); W.must(W.setControlIx(), [W.registrar]); W.refused("L2.once-and-for-all", W.setControlIx(W.registrar.publicKey, Keypair.generate().publicKey), [W.registrar], F.badRoot);
+  { const r = FR.parseRelayRoot(W.data(W.root)); check("L2.root", r.pushProg.equals(W.pf) && r.pushSet.equals(W.set_)); check("L2.root-controller", r.control.equals(W.rc)); }
   W.refused("L3.creator-as-guardian", init({ guardian: l.creator.publicKey }), S, F.userTerms, "a creator that can halt could freeze a falling price");
   for (const [id, o] of Object.entries({ "smoothed": { ewmaAlphaBps: 5000n }, "age": { maxSourceAge: 149n }, "conf": { maxConfBps: 201n }, "funding": { multBps: 20_001n } })) W.refused(`L4.relay-${id}`, init(o), S, F.userTerms);
   { const x = init(); x.data[2] = 0; W.refused("L4.relay-mode-0", x, S, F.userTerms); }

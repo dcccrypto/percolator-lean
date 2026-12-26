@@ -2957,7 +2957,8 @@ def handleSetPush (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (g + RootOff.pushSet) (ix.ptr + 40)
   log64 EVT_SETPUSH 0 0 0 0
 
-/-- Op 8 (`SetControl`): the registrar names our RiskController, whose pools `Crank` of a user's market looks at.
+/-- Op 8 (`SetControl`): the registrar names our RiskController, whose pools `Crank` of a user's market looks at. Once: it counts for the markets that are there
+    already, so with another program the registrar could let their marks run past the closes of their pools.
     Accounts (2): `0. root (W)`, `1. registrar (S)`. Ix data (40 B): `[8, pad×7, program]`. -/
 def handleSetControl (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
@@ -2968,6 +2969,8 @@ def handleSetControl (input : Ptr) : SolanaM Unit := do
   let g ← checkRoot root progId
   SolanaM.require (← AccountView.isSigner registrar) RErr.notRegistrar
   requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar
+  SolanaM.require (← keyIsZero (g + RootOff.control)) RErr.badRoot
+  SolanaM.require (!(← keyIsZero (ix.ptr + 8))) RErr.badParams
   pubkeyCopy (g + RootOff.control) (ix.ptr + 8)
   log64 EVT_SETPUSH 1 0 0 0
 
