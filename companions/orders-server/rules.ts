@@ -12,6 +12,8 @@
 import { ComputeBudgetProgram, Keypair, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { verify as check25519 } from "node:crypto";
 import * as ord from "../client/orders.js";
+import type { Portfolio } from "../core2/index.js";
+import { K_SCALE, POS_SCALE } from "../core2/constants.js";
 
 /** Is this signature good? By the machine's own library, about 15 times as fast as one in JavaScript. Anything that is no key or no signature is false */
 export function signedBy(sig: Uint8Array, msg: Uint8Array, key: Uint8Array): boolean { try { return sig.length === 64 && key.length === 32 && check25519(null, msg, { key: Buffer.concat([SPKI, key]), format: "der", type: "spki" }, sig); } catch { return false; } }
@@ -19,10 +21,22 @@ const SPKI = Buffer.from("302a300506032b6570032100", "hex");
 /** `long`: what a buyer pays, `short`: what a seller gets. They differ only while one of the three nodes that the feed asks is away and the other two do not say the same; `px` is the middle, for show and for the sizes */
 export type Tick = { at: number; px: bigint; long?: bigint; short?: bigint };
 /** A line of the feed. Undefined, or an exception: no price. Two prices the wrong way round would be a gift to every trader, and one alone is half a line */
-export function tickOf(x: { at?: unknown; px: string; long?: string | null; short?: string | null }): Required<Tick> | undefined {
-  if (typeof x.at !== "number") return; const px = BigInt(x.px), one = x.long == null && x.short == null, long = one ? px : BigInt(x.long!), short = one ? px : BigInt(x.short!);
-  return px > 0n && short > 0n && short <= px && px <= long ? { at: x.at, px, long, short } : undefined;
+export function tickOf(x: { at?: unknown; px: string; long?: string | null; short?: string | null }, /** this machine's clock: a price from the future would stay the newest one after the feed has died */ now = Infinity): Required<Tick> | undefined {
+  if (typeof x.at !== "number" || !Number.isFinite(x.at) || x.at > now + 5_000) return; const px = BigInt(x.px), one = x.long == null && x.short == null, long = one ? px : BigInt(x.long!), short = one ? px : BigInt(x.short!);
+  return px > 0n && short > 0n && short <= px && px <= long && long <= MOST ? { at: x.at, px, long, short } : undefined;
 }
+const MOST = (1n << 64n) - 1n;
+/** The pool's limit as the feed says it. The transaction holds 64 bits, and with a limit below nothing the servers would find each other's words useless, for closes too: such a line opens nothing, and closing goes on */
+export const capOf = (x: string | number) => { let c = 0n; try { c = BigInt(x); } catch {} return c < 0n ? 0n : c > MOST ? MOST : c; };
+const PNL_DEN = POS_SCALE * K_SCALE;
+/** What the wallet has put in, less what it has taken out and what its trades have cost: a position counts as if it had been opened at a counter of zero (`entryK`; Core's settle moves its win or loss into the money and `entryK` along with it).
+ *  So no price, no funding, no stranger's refresh and no payment of a gain changes it, and taking money out does. `few`: each settling rounds one atom away, at most one a slot; without a position nothing is settled and every atom counts */
+export type Money = { cash: bigint; held: string; few: bigint };
+export function moneyIn(f: Pick<Portfolio, "capital" | "totalLockedMm"> & { legs: Pick<Portfolio["legs"][number], "side" | "marketId" | "rawBasis" | "entryK" | "posPnl">[] }): Money {
+  const open = f.legs.filter((l) => l.side !== 0); return { cash: f.legs.reduce((n, l) => n + l.posPnl, f.capital + f.totalLockedMm) - open.reduce((n, l) => n + (l.rawBasis * l.entryK) / PNL_DEN, 0n), held: open.map((l) => `${l.marketId}/${l.side}/${l.rawBasis}`).join(), few: 25n * BigInt(open.length) };
+}
+/** has money gone since? With another position by now (the pool, or a wish on chain, has closed some of it) that can not be said */
+export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.held && x.cash + had.few + x.few < had.cash;
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
 export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
@@ -48,7 +62,7 @@ type Entry = { s: Signed; arrived: number; px?: bigint; /** the slot in which th
 export class Answers {
   /** whose signature was found good here: it is checked once for each order, however often the order comes to the door */ private sure = new WeakSet<Signed>();
   private open = new Map<string, Entry>(); /** by the whole order: a no stays a no until the order's last slot, whatever other order takes its number */ private buried = new Map<string, { no: No; last: bigint; at: number; gave: boolean; key: string }>(); /** how many of them each key has signed */ private by = new Map<string, number>();
-  /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. */
+  /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. The one that ran before took orders up to two slots ahead of its own, and the node that says the first slot may be a little behind: so it is four more, or the newest order that was answered before (`since` in server.ts) */
   constructor(private startSlot: bigint, private mostBuried = 20_000, private eachBuried = 200) {}
   /** what an order must be before anything is done for it; also for one that comes a second time */
   door(s: Signed, slot: bigint, ahead = 2n) {
@@ -152,6 +166,8 @@ export class Places {
 export class Addresses {
   private at = new Map<string, { n: number; left: number; t: number }>();
   constructor(private most = 40, private burst = 120, private rate = 40) {}
+  /** `v`: what a proxy says about who calls. Some write a list, and only its last entry is their own: the rest is what the caller has sent */
+  static said(v: string) { return Addresses.of(v.slice(v.lastIndexOf(",") + 1).trim()); }
   static of(ip: string) { const v = ip.replace(/^::ffff:(?=\d+\.)/, ""); if (!v.includes(":")) return v; const [a, b] = v.split("::"), x = a ? a.split(":") : [], y = b ? b.split(":") : []; return [...x, ...(b === undefined ? [] : Array(Math.max(0, 8 - x.length - y.length)).fill("0")), ...y].slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, "")).join(":"); }
   private one(ip: string, now: number) { let x = this.at.get(ip); if (!x) this.at.set(ip, (x = { n: 0, left: this.burst, t: now })); x.left = Math.min(this.burst, x.left + (Math.max(0, now - x.t) * this.rate) / 1000); x.t = now; return x; }
   enter(ip: string, now: number): (() => void) | undefined { const x = this.one(ip, now); if (x.n >= this.most) return; x.n++; let in_ = true; return () => { if (in_) x.n--; in_ = false; }; }
