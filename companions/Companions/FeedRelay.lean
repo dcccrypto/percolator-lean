@@ -2378,7 +2378,8 @@ def aimU (mark lim raw empty : UInt64) : UInt64 :=
     still on its way (Core takes at most `maxMoveBps` a crank), 25 slots' worth at most;
     when the mark is where it should be the rest is lost. So there is nothing beside the mark that goes on while the mark stands: not in a quiet market, not while the pushers
     are silent or disagree, not while the mark waits. Why 25: with a pause before, and then a step in every slot of the 150 in which a keeper must
-    come, a seat above its line (`lineBps`, 12.5 %) is not broke: 1.00067^150 * (1 + 25/1500) < 1.125. -/
+    come, a seat above its line (`lineBps`, 12.5 %) is not broke: 1.00067^150 * (1 + 25/1500) < 1.125. That counts one payment from before; the rest of a still earlier one, which
+    no crank has used, comes on top if op 22 is sent before the crank: 13.29 % in 150 slots at most was found (12.28 % if the look cranks first). -/
 def PAY_SLOTS : UInt64 := 25
 def PACE_DIV  : UInt64 := 1500
 

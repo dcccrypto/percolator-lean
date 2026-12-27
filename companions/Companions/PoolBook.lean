@@ -301,12 +301,11 @@ def POOL_SHARE : UInt64 := 2
   if eq / POOL_SHARE < (← poolHeld mData lpData mid) then return 1
   return 0
 
-/-- A position of the pool that is worth less than so small a part of its money keeps nobody waiting. -/
-def CRUMB : UInt64 := 200
-
-/-- **The mark waits for the close.** 1 if the mark may not move (`up` = 1: higher) now, because the pool is at its stop and would lose by it: it holds more than
-    crumbs on the other side. Then the seats that win against it are closed first, by ops 21 and 16, which anybody may send. The other way the mark is free. So
-    however late the keeper is, the pool is never further past its stop than the last step that the mark made. -/
+/-- **The mark waits for the close.** 1 if the mark may not move (`up` = 1: higher) now, because the pool is at its stop and would lose by it: it holds
+    something on the other side, however little. Then the seats that win against it are closed first, by ops 21 and 16, which anybody may send. The other way the mark is free. So
+    however late the keeper is, the pool is never further past its stop than the last step that the mark made.
+    No size is let through: until 27 Dec a position under a 200th of the pool's money was, and a person on both sides took a third of a pool in such pieces. Dust does not hold
+    a market for long either: it costs the pool nothing, so the mark goes on as soon as the book has forgotten what the pool is past its stop. -/
 @[noinline] def markWaits (cData mData lpData now up : UInt64) : SolanaM UInt64 := do
   if (← hasBook cData mData) == 0 then return 0
   let mid ← loadU64 mData MktOff.marketId
@@ -314,7 +313,6 @@ def CRUMB : UInt64 := 200
   if m == 0 then return 0
   let long ← longWord lpData mid
   if long == up then return 0
-  if (← poolHeld mData lpData mid) < (← poolWorth mData lpData mid) / CRUMB then return 0
   pastStop mData lpData mid (← bookAt cData mData (← freshEquity mData lpData mid) m (long == 1) now)
 
 end Companions.PoolOrders

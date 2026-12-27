@@ -1,0 +1,35 @@
+/**
+ * What pieces of the losing side cost a pool after its stop, however small they are (closed-dex.md, row 2i). One person holds both sides and chooses the posts (an agreement every GAP slots). From the review of 27 Dec 2026: with an exception for pieces under a 200th
+ * of the pool's money 32.6 % went in 5.7 hours with nobody looking, 18.9 % with a look every 50 slots.
+ *  1 to the stop as closed-chase.ts; 2 the price goes on to TOP times, in every keeper gap one piece of the losing side leaves (RIDE=0: both sides stay whole); 3 LEGS legs up and down round that price, by MOVE each, one piece on the wrong side in each.
+ *  KEEP=0: nobody looks. BPS: worth of a piece at its largest, in 1/10000 of the pool (0 = control: no piece leaves). STRICT=0: the agreed price is far away all the time, and the pieces leave at the mark. MOST: exit 1 if the pool lost more, in per cent.
+ */
+// @ts-ignore
+import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
+// @ts-ignore
+import { U } from "@litesvm/world.js";
+import * as core from "../../core2/index.js";
+const N = (k: string, d: number) => Number(process.env[k] ?? d), f = (x: any) => (Number(x) / 1e6).toFixed(2), abs = (x: bigint) => (x < 0n ? -x : x);
+const E0 = 50_000n * U, P0 = 100n * U, KEEP = N("KEEP", 0), TOP = N("TOP", 30), LEGS = N("LEGS", 60), MOVE = N("MOVE", 0.5), BPS = N("BPS", 49), GAP = N("GAP", 25), RIDE = N("RIDE", 1), PA = N("PA", 0.16), STRICT = N("STRICT", 1);
+const W: any = new OrderWorld(), p: GPool = W.user(E0, {}, {}, P0, 100_000_000n * U), feed = p.src.key, mkt = p.l.market.publicKey; W.donate(24, mkt, E0 / 10n); W.all(feed, P0); W.must(W.priceIxs(p.l));
+const rich = E0 * BigInt(Math.max(20, TOP)), L: Seat = W.sit(p, rich), S: Seat = W.sit(p, rich); for (const [s, buys] of [[L, true], [S, false]] as const) { let q = (E0 * 195n * U) / 1000n / P0, r: any; for (let i = 0; i < 25; i++) { r = W.fast(s, { buys, qty: q }, { px: P0 }); if (r.ok) break; q = (q * 98n) / 100n; } if (!r.ok) throw new Error(`open ${r.code}`); }
+W.settle(); const mark = (): bigint => W.markOf(p), pool = (): bigint => W.money(p.lp), pos = () => W.size(p, { pfl: p.lp }) as bigint, now = () => Number(W.slot), buf = () => core.parseMarket(W.data(mkt)).buffer as bigint;
+const start = pool(), put = (W.money(L.pfl) as bigint) + (W.money(S.pfl) as bigint), lost = () => (1 - Number(pool()) / Number(start)) * 100, b0 = buf(), t0 = now(); let next = now() + (KEEP || 1e12), n21 = 0, n16 = 0, n23 = 0, pieces = 0, agrees = 0, held = 0; const no: Record<string, number> = {}, bad = (k: string) => { no[k] = (no[k] ?? 0) + 1; };
+const crank = () => { const m = mark(); const r = W.send(W.priceIxs(p.l)); if (!r.ok) bad(`crank:${r.code}`); else if (mark() === m) held++; };
+const keeper = () => { crank(); for (let i = 0; i < 4 && W.over(p) > 0n && W.size(p, L) > 0n && W.size(p, S) < 0n; i++) { const r = W.two(p, L, S); if (r.ok) n23++; else { bad(`23:${r.code}`); break; } }
+  if (pos() !== 0n && W.book(p).closeWinners) for (const s of [L, S]) if (W.size(p, s) !== 0n && (W.size(p, s) > 0n) !== (pos() > 0n)) { const r = W.closeWinner(s); if (r.ok) n21++; else bad(`21:${r.code}`); if (W.seatOf(s).asked) { const q = W.settleAsk(s); if (q.ok) n16++; else bad(`16:${q.code}`); } }
+  W.under(p, [L, S]); };
+let lastAgg = -1e9; /** `n` slots; the agreed price is far in direction `d` (0: the mark), the mark stops at `lim` */
+const go = (n: number, d: number, stopAt = 0n) => { for (let i = 0; i < n; ) { if (now() - lastAgg >= GAP) { const m = mark(), v = d > 0 ? (m * 130n) / 100n : d < 0 ? (m * 77n) / 100n : m; W.all(feed, stopAt && ((d > 0 && v > stopAt) || (d < 0 && v < stopAt)) ? stopAt : v); lastAgg = now(); agrees++; crank(); }
+  const k = Math.min(n - i, Math.max(1, Math.min(GAP - (now() - lastAgg), next - now(), 5))); W.wait(k); i += k; crank(); if (now() >= next) { keeper(); next = now() + KEEP; return; } if (!(KEEP && STRICT) && stopAt && (d > 0 ? mark() >= stopAt : mark() <= stopAt)) return; } };
+const leave = (s: Seat, q: bigint) => { const h = abs(W.size(p, s)); if (h === 0n || q <= 0n) return false; const r = W.fast(s, { buys: W.size(p, s) < 0n, qty: q < h ? q : h, ro: true }, { px: STRICT ? W.feedOf(feed).price : mark() }); if (!r.ok) bad(`leave:${r.code}`); return r.ok; };
+const flat = () => { const x = pos(); if (x < 0n) leave(L, -x); else if (x > 0n) leave(S, x); }, piece = (grow: number) => BigInt(Math.floor((Number(pool()) * BPS) / 1e4 / grow / Number(mark()) * 1e6));
+leave(S, (BigInt(Math.floor(PA * Number(pool()))) * U) / mark()); while (!W.book(p).closeWinners && mark() < P0 * 10n) go(25, 1); const say = (t: string) => console.log(`CRUMBS ${t} keep ${KEEP || "nobody"} bps ${BPS}: lost ${lost().toFixed(2)} %, mark x${(Number(mark()) / 1e8).toFixed(2)}, slot ${now() - t0} (${(((now() - t0) * 0.24) / 3600).toFixed(2)} h at 0.24 s), pieces ${pieces}, sides ${((Number(W.size(p, L)) * Number(mark())) / 1e6 / Number(pool())).toFixed(2)} / ${((Number(abs(W.size(p, S))) * Number(mark())) / 1e6 / Number(pool())).toFixed(2)} of the pool, op 21 ${n21} 16 ${n16} 23 ${n23}, buffer paid ${f(b0 - buf())}, conserved ${W.conserved()} ${JSON.stringify(no)}`); say("at the stop");
+if (KEEP) while (pos() !== 0n) go(KEEP, 1); else flat();
+const STEP = N("STEP", Math.max(0.5, (KEEP - 25) / 1500 * 1000) / 1000), aimAt = (d: number) => !STRICT ? 0n : BigInt(Math.floor(Number(mark()) * (d > 0 ? 1 + STEP : 1 / (1 + STEP)))); // strict: the servers sign the price that the pushers agree on, and the token goes one step in each gap, which the mark reaches before the look
+const REGROW = N("REGROW", 0.4), side = () => (Number(abs(W.size(p, S))) * Number(mark())) / 1e6 / Number(pool()); // pieces leave only while the losing side is worth so much of the pool
+while (mark() < P0 * BigInt(TOP)) { if (pos() === 0n && RIDE && BPS && side() >= REGROW) { if (leave(S, piece(KEEP ? 1 + (KEEP + 25) / 1500 : 1.25))) pieces++; else break; } if (KEEP) go(KEEP, 1, aimAt(1)); else { const m = mark(); go(3000, 1, RIDE ? (m * 125n) / 100n : P0 * BigInt(TOP)); if (mark() === m) break; flat(); } } say("at the top");
+for (let i = 0; i < LEGS; i++) { const up = i % 2 === 1, m = mark(); if (pos() !== 0n) { if (KEEP) { go(KEEP, 0); if (pos() !== 0n) continue; } else flat(); }
+  if (BPS) { if (leave(up ? S : L, piece(up ? (KEEP ? 1 + (KEEP + 25) / 1500 : 1 + MOVE) : 1))) pieces++; else break; } if (KEEP) go(KEEP, up ? 1 : -1, aimAt(up ? 1 : -1)); else { go(4000, up ? 1 : -1, up ? BigInt(Math.floor(Number(m) * (1 + MOVE))) : BigInt(Math.floor(Number(m) / (1 + MOVE)))); if (BPS) flat(); } if (LEGS >= 10 && i % Math.floor(LEGS / 5) === 0) say(`leg ${i}`); }
+W.settle(); say("END"); console.log(`CRUMBS END person ${f((W.money(L.pfl) as bigint) + (W.money(S.pfl) as bigint) - put)} pool ${f(start)} -> ${f(pool())}; agreements ${agrees}, cranks that did not move the mark ${held}`);
+if (!W.conserved() || lost() > N("MOST", 100)) { console.log(`FAIL: lost ${lost().toFixed(2)} %, at most ${N("MOST", 100)} wanted`); process.exit(1); }
