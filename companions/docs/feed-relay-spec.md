@@ -64,7 +64,7 @@ list: the relay accepts it because of what it is.
 | 7 | SetPush | root(W), registrar(S) | `[7, pad×7, pushProg, pushSet]` | names the program and the set for new relays; both zero = none. They sit in the root fields that were called `ownerChainlink` and `ownerSwitchboard` and that nothing used |
 | 8 | SetControl | root(W), registrar(S) | `[8, pad×7, program]` | names our RiskController, **once**: a second call is refused (975), the zero key too (963). Before it `InitRelay` on a pusher feed answers 976, and `Crank` with positions 984. It stands behind the last entry (offset 9,872) |
 
-Tests: `e2e/rw/usermarket.ts`, `ci/check-identity-native.lean`, mutants `um_*` in `e2e/rw/mutants.tsv`.
+Tests: `e2e/rw/usermarket.ts`, `ci/check-identity-native.lean`, mutants `um_*` in `e2e/rw/mutants.py`.
 
 ## Accounts / PDAs
 - `RelayCfg` (client pre-created, signs init, magic "FRLY"):

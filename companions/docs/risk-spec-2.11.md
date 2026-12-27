@@ -63,7 +63,7 @@ comes later and jumps more. What that leaves: docs/risk-known-limits.md, 2.
 **Upgrade.** No account changes. A new program refuses every opening without the check, so clients go first: they take `feedProof` = `NO_GATE` while the
 old program runs and the two accounts afterwards. The old program refuses the check on a Pyth market.
 
-**Tests.** `e2e/rw/opengate.ts` and `opengate-fuzz.ts` (the open gate; mutants `og_*`), `e2e/rw/usermarket.ts` (user markets, on the real programs of the whole stack; mutants `um_*` in `e2e/rw/mutants.tsv`), and `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.
+**Tests.** `e2e/rw/opengate.ts` and `opengate-fuzz.ts` (the open gate; mutants `og_*`), `e2e/rw/usermarket.ts` (user markets, on the real programs of the whole stack; mutants `um_*` in `e2e/rw/mutants.py`), and `e2e/rw/` in LiteSVM on the real Core ELF: `risk-main`, `risk-exits`, `risk-attacks`, `risk-init-auth`, `risk-limits`, `risk-fuzz`.
 
 ### 2.11 RiskController v8b: the stress-padded LP lock (PROD-016, PROD-018, PROD-020, PROD-022; lanes lean-risk-v8b / v8c / v8d / v8e / v8f, branch feat/rc-v8)
 **Why.** Owner decision PROD-016: no RC holder may ever need to deposit more than their own position's IM to exit. Under v8,

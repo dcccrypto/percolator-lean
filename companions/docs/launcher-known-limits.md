@@ -91,5 +91,5 @@ of `Companions/Launcher.lean` still describes the build for the earlier Core (it
     `e2e/litesvm/launcher.ts` beside the real Core, OracleAdapter, InsuranceModule and FeedRelay, not proved one by one.
 13. **The older suites do not describe this program.** The `e2e/launcher-*-e2e.ts` suites were written for the earlier Core and layout.
     `e2e/litesvm/launcher.ts` takes over their money and authority rows, not every row.
-14. **Only the newest checks have a current mutation result**: the waits and the payout into the pool (`pw_*` in `e2e/rw/mutants.tsv`). `ci/launcher-mutants.tsv` was made for an
+14. **Only the newest checks have a current mutation result**: the waits and the payout into the pool (`pw_*` in `e2e/rw/mutants.py`; the results are not kept in the repository). `ci/launcher-mutants.tsv` was made for an
     earlier `Launcher.lean` (the hash in its first line differs), and the CI of this tree does not run `ci/check-launcher-mutants.sh`. Its counts say nothing about this program.
