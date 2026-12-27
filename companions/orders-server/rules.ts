@@ -75,7 +75,7 @@ export class Answers {
   door(s: Signed, slot: bigint, ahead = AHEAD) {
     if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
     if (s.o.lastSlot <= s.o.madeSlot) throw new No("form", "its last slot is not after its first one");
-    if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
+    if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: look at the position before you sign again");
     if (s.o.madeSlot > slot + ahead) throw new No("busy", "signed for a slot that has not come here yet"); // a price must not be older than the slot from which the fill counts
     if (s.o.lastSlot < slot + LEFT) throw new No("over", "its last slot has passed, or is too near"); // the fill would come too late and cost the servers a fee
     if (s.o.lastSlot > slot + 50n) throw new No("long", "it lives longer than 50 slots");
@@ -117,7 +117,7 @@ export class Answers {
   /** this server signs it: no other order may have its number here while this can land. Any two pairs of three servers share one, so with honest servers two
    *  orders with one number are never both signed twice. A bad server can be the one that both pairs share: it can get the second signature for one order from
    *  each of the others, and then choose for `FRESH_SLOTS` which one it sends, or none. So the servers pass every order on, the leader hears the third one before it
-   *  signs (`rival`: neither of two orders with one number is signed), whoever signs second sends the fill at once and itself (`coSign` asks for the
+   *  signs (`rival`: a server that has another order with its number open says so), whoever signs second sends the fill at once and itself (`coSign` asks for the
    *  leader's signature first), and a server that takes a signature and keeps it is asked last (`Partners`). */
   sign(id: string, g: Given) { const e = this.open.get(id); if (!e || e.dead) throw new Error("sign: no such order here"); e.gave = true; e.out.push(g); }
   /** another order with the number of this one that can still fill: open here, or signed here a moment ago */

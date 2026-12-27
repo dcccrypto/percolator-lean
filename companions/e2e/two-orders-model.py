@@ -5,7 +5,7 @@ The hacked server signs whatever it is asked to, keeps every signature, and brin
 An honest server i (orders-server/rules.ts, `Answers`): its node's slot `at` (0..LAG behind the chain), the order that is open there, whether it is refused, whether it has signed it and up to which slot that can land,
 the order before that one if it was signed (`before`), all that it has refused (`buried`), and the first slot from which it takes orders after a restart (`since`).
   take     the order's first slot has come (made <= at + AHEAD); nothing is in its way (`blocks`)
-  pass     what is taken goes to the other honest server at once; that one answers "yours has a rival here" (`rival`, `passed`, `twice`), and what is not signed yet dies on both sides. Messages arrive, and each answer is heeded: a server that puts a limit on them loses the rule ("only so many answers"), so orders-server/server.ts has none (`passed`)
+  pass     what is taken goes to the other honest server at once; that one answers "yours has a rival here" (`rival`, `passed`), and then this one is never signed; or, when the hacked one says that it has the new one too, the one over there ends and this one goes on (the answers on their way: two-orders-late.cpp). Messages arrive, and each answer is heeded: a server that puts a limit on them loses the rule ("only so many answers"), so orders-server/server.ts has none (`passed`)
   sign     together with the hacked server: a whole fill, which can land in slots made..min(last, seen + FRESH) as PoolOrders.lean:645-648 has it
   restart  one server, once: it forgets all but the newest `made` that it has taken; its node may be one slot further behind than before. PAIR is not claimed then: the server that is asked has forgotten, as if it were down,
            and the hacked one stands beside a single honest one. No rule of the servers mends that (one that "does not know" could stop them all). It is written on the page; ONE and LOOK must hold
@@ -40,7 +40,7 @@ def world(job):
         if v[OP] >= 0 and v[OP] != o and (not v[DE] or live(v[OP], v[SG], v[AT])) and share(v[OP], o): return v[OP]
         if before and v[BE] >= 0 and v[BE] != o and live(v[BE], v[BG], v[AT]) and share(v[BE], o): return v[BE]
         return -1
-    def kill(v, o):                                           # `twice`: only what is open and not signed
+    def kill(v, o):                                           # only what is open and not signed
         return v[:DE] + (1,) + v[SG:BU] + (v[BU] | 1 << o,) + v[SI:] if v[OP] == o and v[SG] < 0 else v
     for s in todo:
         t, fills = s[0], s[3]; nxt = []
@@ -62,14 +62,15 @@ def world(job):
                     if not v[DE] and v[SG] < 0 and at + 1 <= W[p][1]: note("LOOK", s, a + f" in the place of {'XYZ'[p]}")
                     if live(p, v[SG], at): be, bg = p, v[SG]
                     bu |= 1 << p
-                x = (at, o, 0, -1, be, bg, bu, v[SI], max(v[AN], m), v[RE], v[HE]); y = w; q = blocks(w, o, c["tells"])
+                x = (at, o, 0, -1, be, bg, bu, v[SI], max(v[AN], m), v[RE], v[HE]); q = blocks(w, o, c["tells"])
                 if q >= 0:
-                    y = kill(w, q); a += f", the other one has {'XYZ'[q]}"
+                    a += f", the other one has {'XYZ'[q]}"
+                    if kill(w, q) != w: nxt.append((a + " and gives way: the hacked one has the new one too", pair(x, kill(w, q))))
                     if "most" in c:
                         if v[HE] >= c["most"]: a += ", its answer falls under a limit"
                         else: x = kill(x, o)[:HE] + (v[HE] + 1,)
                     elif c["heed"] and not (c.get("own") and v[BU] >> q & 1): x = kill(x, o)
-                nxt.append((a, pair(x, y)))
+                nxt.append((a, pair(x, w)))
             o = v[OP]
             if o >= 0 and not v[DE]:
                 if v[SG] < 0: nxt.append((f"{me} refuses {'XYZ'[o]}", pair(kill(v, o), w)))
