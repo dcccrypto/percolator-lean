@@ -1,6 +1,7 @@
 /**
  * The mark of a user's market waits while its pool is past its stop (docs/pool-orders.md, "Whoever can move the price"), on the compiled programs.
  *  waits     at the stop the mark stays, whatever the feed says; the other way it is free; after the closes it follows, no faster than a 1500th a slot, with 25 slots' worth from the wait at most; and nobody keeps it there with one atom after each close
+ *  funding   the same with a funding rate: a crank that finds the mark waiting charges nothing, so it does not take the slot from the crank that follows the closes; what is owed is charged after the wait
  *  same      one function decides whether a price of the pushers counts: in every slot after an agreement, however often they post again, the mark moves on it exactly if ops 16, 22 and 23 take it
  *  accounts  which accounts `Crank` takes: the market's own controller config and the portfolio that it names, else 984
  *  pace      the mark's own speed: a tenth at most, a 1500th for each slot, what is left stays; the client says the same
@@ -11,7 +12,7 @@ import { Keypair } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, type GPool, type Seat } from "@litesvm/orderworld.js";
 // @ts-ignore
-import { U } from "@litesvm/world.js";
+import { packFunding, U } from "@litesvm/world.js";
 import * as core from "../../core2/index.js";
 import * as fr from "../../client/feedrelay.js";
 import * as ord from "../../client/orders.js";
@@ -19,7 +20,7 @@ const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), f = (x: any) =
 const check = (id: string, c: boolean, text = "") => { if (c) good++; else { bad++; console.log(`FAIL ${id}: ${text}`); } };
 const ok = (id: string, r: any) => check(id, r.ok, `REFUSED ${r.code}\n${(r.logs ?? []).slice(-6).join("\n")}`), no = (id: string, r: any, code: number) => check(id, !r.ok && r.code === code, `${r.ok ? "LANDED" : r.code} (want ${code})`);
 const section = (n: string, g: () => void) => { if (ONLY.length && !ONLY.includes(n)) return; try { g(); } catch (e: any) { check(`${n}.crash`, false, String(e?.stack ?? e).slice(0, 1200)); } };
-const start = (money = 50_000n * U, dials: any = {}) => { const W: any = new OrderWorld(), p: GPool = W.user(money, {}, dials, 100n * U, 100_000_000n * U); W.all(p.src.key, 100n * U); W.must(W.priceIxs(p.l)); return { W, p }; };
+const start = (money = 50_000n * U, dials: any = {}, terms: any = {}) => { const W: any = new OrderWorld(), p: GPool = W.user(money, terms, dials, 100n * U, 100_000_000n * U); W.all(p.src.key, 100n * U); W.must(W.priceIxs(p.l)); return { W, p }; };
 const take = (W: any, p: GPool, buys: boolean, qty: bigint, money = PLENTY): Seat => { const s = W.sit(p, money), r = W.fast(s, { buys, qty }, { px: W.markOf(p) }); if (!r.ok) throw new Error(`open ${r.code}`); return s; };
 /** the book says: a loss of all that the pool has. With `false`: no loss */
 const stop = (W: any, p: GPool, on = true) => W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(on ? W.money(p.lp) : 0n, 392); b.writeBigUInt64LE(W.markOf(p), 400); b.writeBigUInt64LE(W.slot, 408); });
@@ -82,6 +83,25 @@ for (const buys of [true, false]) { // and if nobody ever does, the book forgets
 { // before the stop nothing changes, and a market whose pool holds nothing never waits
   const { W, p } = start(), feed = p.src.key; take(W, p, true, 40n * U); W.settle(); const m = W.markOf(p); feedTo(W, feed, (m * 102n) / 100n); ok("calm.crank", crank(W, p)); check("calm.moves", W.markOf(p) > m);
   const b = take(W, p, false, 40n * U); void b; W.settle(); stop(W, p); const m1 = W.markOf(p); feedTo(W, feed, (m1 * 102n) / 100n); ok("even.crank", crank(W, p)); check("even.moves", W.markOf(p) !== m1); }
+});
+
+section("funding", () => {
+for (const buys of [true, false]) for (const [every, minDt, max] of [[25, 25n, 0n], [10, 10n, 0n], [25, 25n, 5n], [25, 25n, 100n], [13, 10n, 5n], [50, 25n, 5n], [10, 10n, 100n]] as const) for (const who of ["person", "keeper"]) { // aw14-c49: Core takes one update a slot. Until 27 Dec a crank in the wait charged the
+  // funding in it, so whoever cranked in the slot of a look before the closes, the keeper itself too, kept the mark where it was: with one atom after each close for as long as the pool was past its stop
+  const t = `lead.${buys ? "long" : "short"}.${every}.${minDt}.${max}.${who}`, { W, p } = start(50_000n * U, {}, { fundingCfg: max ? packFunding({ max, base: 5n }) : 0n }), feed = p.src.key; W.patch(p.l.oracleCfg.publicKey, (b: Buffer) => b.writeBigUInt64LE(minDt, 312));
+  const win = take(W, p, buys, 40n * U), lose = take(W, p, !buys, 40n * U); W.settle(); const m = W.markOf(p) as bigint, eq = W.money(p.lp) as bigint, to = buys ? (m * 105n) / 100n : (m * 95n) / 100n;
+  W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(eq / 5n + eq / 100n, 392); b.writeBigUInt64LE(m, 400); b.writeBigUInt64LE(W.slot, 408); }); const atom = () => W.fast(lose, { buys, qty: 1n, ro: true }, { px: W.feedOf(feed).price }).ok; atom();
+  let last = m, run = 0, longest = 0, there = 0, closes = 0; for (let i = 1; i <= 900 && !there; i++) { W.wait(1); if (i % 15 === 4) W.all(feed, to); if (i % every === 0) { crank(W, p); if (W.closeWinner(win).ok && W.settleAsk(win).ok) closes++; crank(W, p); atom(); } else if (who === "person") crank(W, p);
+    const x = W.markOf(p) as bigint; if (x === last) longest = Math.max(longest, ++run); else run = 0; last = x; if (x === to) there = i; }
+  check(t, there > 0 && longest <= 2 * every + 15 && closes > 0, `there after ${there} slots, longest stand ${longest}, ${closes} closes, ${f(m)} -> ${f(last)}, the price ${f(to)}`); }
+for (const buys of [true, false]) { // nothing is lost: after a wait of 600 slots the first crank charges what the same market without a wait has charged in many
+  const t = `owed.${buys ? "long" : "short"}`, K = (W: any, p: GPool) => (W.data(p.l.oracleCfg.publicKey) as Buffer).readBigUInt64LE(328), one = (wait: boolean) => { const { W, p } = start(500_000n * U, {}, { fundingCfg: packFunding({ base: 100n, max: 100n }) }), feed = p.src.key; take(W, p, buys, 40n * U); W.settle(); const m = W.markOf(p) as bigint; W.wait(30); W.all(feed, m); crank(W, p);
+    if (wait) stop(W, p); const k0 = K(W, p), at = W.of(p.l.market.publicKey, "lastOracleSlot") as bigint; for (let i = 0; i < 40; i++) { W.wait(15); W.all(feed, wait ? (buys ? (m * 103n) / 100n : (m * 97n) / 100n) : m); ok(`${t}.crank`, crank(W, p)); } const during = K(W, p) - k0, same = W.of(p.l.market.publicKey, "lastOracleSlot") === at && W.markOf(p) === m;
+    if (wait) stop(W, p, false); W.wait(30); W.all(feed, m); crank(W, p); return { during, all: K(W, p) - k0, same }; };
+  const a = one(true), b = one(false); check(`${t}.the-wait-takes-no-slot`, a.during === 0n && a.same, `${a.during} charged in the wait`); check(`${t}.nothing-is-lost`, b.all > 0n && Math.abs(Number(a.all) / Number(b.all) - 1) < 0.01, `${a.all} after the wait, ${b.all} without one`); }
+{ // a wait that never ends: the market does not count as one without a price
+  const { W, p } = start(50_000n * U, {}, { fundingCfg: packFunding({ base: 5n, max: 5n }) }), feed = p.src.key; take(W, p, true, 40n * U); W.settle(); const m = W.markOf(p) as bigint; let oldest = 0; for (let i = 0; i < 700; i++) { if (i % 20 === 0) stop(W, p); W.wait(15); W.all(feed, (m * 103n) / 100n); crank(W, p); oldest = Math.max(oldest, Number(W.slot - W.of(p.l.market.publicKey, "lastOracleSlot"))); }
+  check("fresh.the-mark-waited", W.markOf(p) === m); check("fresh.core-hears-of-it-in-time", oldest >= 3900 && oldest < 4200, `at most ${oldest} slots between two updates, Core allows 4500`); }
 });
 
 section("same", () => { // the posts are of slots 0, 14, 28 of a round of 42; the newest and the oldest agree, then they go on posting without agreeing

@@ -2379,7 +2379,8 @@ def aimU (mark lim raw empty : UInt64) : UInt64 :=
     when the mark is where it should be the rest is lost. So there is nothing beside the mark that goes on while the mark stands: not in a quiet market, not while the pushers
     are silent or disagree, and after a wait it is 25 slots' worth at most as well. Why 25: with a pause before, and then a step in every slot of the 150 in which a keeper must
     come, a seat above its line (`lineBps`, 12.5 %) is not broke: 1.00067^150 * (1 + 25/1500) < 1.125. That counts one payment from before; the rest of a still earlier one, which
-    no crank has used, comes on top if op 22 is sent before the crank: 13.29 % in 150 slots at most was found (12.28 % if the look cranks first). -/
+    no crank has used, comes on top if op 22 is sent before the crank, or while the mark waits, since a crank then spends nothing: 13.29 and 13.40 % in 150 slots at most were found
+    (12.28 % if the look closes the winners and cranks first), and the rule allows 14.3 %: a whole rest and a whole payment. -/
 def PAY_SLOTS : UInt64 := 25
 def PACE_DIV  : UInt64 := 1500
 
@@ -2837,7 +2838,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   -- gate: `gateRefusesU` (L1 `gateRefusesU_eq`). A refused crank is a hold (no Core call; e2e `*.holds-write-only-ewma`).
   -- dt = 0: `crank_same_slot_held`. dt ≥ 1: `crankHoldsU` (L6 `crankHoldsU_eq`; G15 `crankHolds_near`, spec §Theorems G15);
   -- `near` is `nearU` (L8) or `farTrackU` (L10; spec §Theorems far_hold_cost).
-  let minDt ← loadU64 cData CfgOff.minFundDt
+  -- while the mark waits funding is collected, not charged: a charge moves nothing, but Core takes one update a slot, so whoever cranked first in the slot of a close kept the mark where it was (aw14-c49)
+  let minDt ← if waits != 0 then pure holdDt else loadU64 cData CfgOff.minFundDt
   let need := if oW > cW then oW - cW else 0
   let owes := oW != 0 || oF != 0
   let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP

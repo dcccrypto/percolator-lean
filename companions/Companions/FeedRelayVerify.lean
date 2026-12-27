@@ -279,6 +279,12 @@ theorem waits_stays {cData : LeanSVM.Ptr} {mark target waits paid r : UInt64} {s
   obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
   cases h; rfl
 
+/-- **A crank during a wait does not take the slot from the crank that follows the closes.** Core takes one update a slot. The gate holds every crank that finds the mark waiting
+    (`handleCrank` gives it `holdDt` for `minFundDt`, and the price unchanged) until `holdDt` slots after the last one that landed, whatever funding is owed. -/
+theorem wait_takes_no_slot {dt holdDt : UInt64} (h : dt.toNat < holdDt.toNat) (ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : UInt64) :
+    crankHoldsU dt holdDt holdDt true true ha tl ft ow owW pCap remBudget need capHold fe = true := by
+  rw [crankHoldsU_eq]; simp [crankHolds, gateRefuses, h]
+
 /-- **While there are positions the mark goes towards what the pushers agree on, and nothing else.** -/
 theorem aimU_open (mark lim raw : UInt64) : aimU mark lim raw 0 = raw := by simp [aimU]
 

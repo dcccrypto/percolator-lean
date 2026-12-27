@@ -2,7 +2,7 @@
 import { Ed25519Program, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { UserWorld, type User } from "./userworld.js";
 import { GateWorld, MAX, type GPool } from "./gateworld.js";
-import { DEX_MODE, PORTFOLIO_SIZE, TOKEN, U, type Sent } from "./world.js";
+import { DEX_MODE, packFunding, PORTFOLIO_SIZE, TOKEN, U, type Sent } from "./world.js";
 import * as ord from "../../client/orders.js";
 import * as rc from "../../client/risk.js";
 import * as core from "../../core2/index.js";
@@ -26,6 +26,8 @@ export class OrderWorld extends UserWorld {
   }
   /** a pool of a user token on a feed of our pushers */
   user(money = 20_000n * U, terms: any = {}, dials: any = {}, px = 100n * U, cap = 1_000_000n * U): GPool {
+    // FUND=n: a funding rate of n hundredths of a percent in eight hours at most, for any script (the app's markets have 5; without it none)
+    if (process.env.FUND) terms = { fundingCfg: packFunding({ max: BigInt(process.env.FUND), decay: BigInt(process.env.DECAY ?? 0) }), ...terms };
     const f = this.newFeed(cap); this.all(f, px); const u: User = this.userMarket(f, money, terms, { spreadBps: 100n, ...dials }), p: GPool = { ...u, src: this.src(f) }; return p;
   }
   at(p: GPool): ord.Pool { return { program: this.rc, cfg: p.rcfg, percolator: this.core, dex: this.dex, market: p.l.market.publicKey, lpPortfolio: p.lp, rcPda: p.rcPda }; }
