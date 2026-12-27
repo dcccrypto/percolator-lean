@@ -653,6 +653,7 @@ for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short",
            "po_cw_half", "po_cw_half_share", "pu_loss", "pc_owed"): _i = next(i for i, x in enumerate(M) if x[0] == _n); M[_i] = (_n, B) + M[_i][2:]
 
 EQUIV = {
+    "po_cw_flat_pool": "since c51 op 21 asks `poolSide`, as op 16 does, and that ends with `poolHas`: a pool without units holds 0 contracts, so the answer is 0 with or without this line of `againstPool`, which has no other caller",
     "mp_held_same_slot": "since c47 a second crank in a slot finds the payment kept as the rest (`paceRest`) while the mark is on its way; when it has arrived the next slot's crank would drop it anyway",
     "pa_over": "op 16 asks `forceGone` first and leaves such a seat out (mutants sk_over_16 and po_fc_* hold that); the line stays as the rule of `askPrice` itself, which a theorem speaks about",
     "ps_none": "a feed has no price only when it is new or paused, and then its slot is 0 as well (PushFeed `pauseOne`): too old, refused all the same",
