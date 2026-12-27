@@ -1259,9 +1259,33 @@ theorem pair_part {over a b r : UInt64} {s t : SvmState} (h : (do lowerOf over (
 
 /-- **The word that the book keeps says exactly what the pool held**: its contracts and its side, for any number that a side of a market can have, and it is never 0. -/
 theorem heldWord_ok (m : UInt64) (long : Bool) (h : m.toNat < 2 ^ 62) : heldMag (heldWord m long) = m ∧ heldLong (heldWord m long) = long ∧ heldWord m long ≠ 0 := by
-  have h : m < 0x4000000000000000 := UInt64.lt_iff_toNat_lt.mpr h
-  unfold heldMag heldLong heldWord HELD_SEEN HELD_LONG
-  cases long <;> refine ⟨?_, ?_, ?_⟩ <;> simp only [Bool.false_eq_true, if_false, if_true] <;> bv_decide
+  have b : ∀ i, 62 ≤ i → m.toNat.testBit i = false := fun i hi => Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) hi))
+  have e : ∀ x y : UInt64, (∀ i, i < 64 → x.toNat.testBit i = y.toNat.testBit i) → x = y := fun x y q => by
+    apply UInt64.toNat_inj.mp; apply Nat.eq_of_testBit_eq; intro i
+    by_cases hi : i < 64
+    · exact q i hi
+    · have k : ∀ z : UInt64, z.toNat.testBit i = false := fun z => Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le z.toNat_lt (Nat.pow_le_pow_right (by decide) (Nat.not_lt.mp hi)))
+      rw [k, k]
+  have c62 : (0x4000000000000000 : UInt64).toNat = 2 ^ 62 := rfl
+  have c63 : (0x8000000000000000 : UInt64).toNat = 2 ^ 63 := rfl
+  have cm : (0x3FFFFFFFFFFFFFFF : UInt64).toNat = 2 ^ 62 - 1 := rfl
+  have w : ∀ i, (heldWord m long).toNat.testBit i = (m.toNat.testBit i || decide (62 = i) || (long && decide (63 = i))) := fun i => by
+    unfold heldWord HELD_SEEN HELD_LONG
+    cases long <;> simp only [Bool.false_eq_true, ite_false, ite_true, UInt64.toNat_or, Nat.testBit_or, c62, c63, Nat.testBit_two_pow, UInt64.toNat_zero, Nat.zero_testBit, Bool.false_and, Bool.true_and]
+  refine ⟨e _ _ fun i _ => ?_, ?_, fun z => ?_⟩
+  · unfold heldMag
+    rw [UInt64.toNat_and, Nat.testBit_and, w, cm, Nat.testBit_two_pow_sub_one]
+    by_cases hi : i < 62
+    · simp [hi, show ¬ 62 = i by omega, show ¬ 63 = i by omega]
+    · simp [hi, b i (by omega)]
+  · have q : heldWord m long >>> 63 = if long then 1 else 0 := e _ _ fun i _ => by
+      rw [UInt64.toNat_shiftRight, show (63 : UInt64).toNat % 64 = 63 from rfl, Nat.testBit_shiftRight, w, b (63 + i) (by omega)]
+      by_cases hi : i = 0
+      · subst hi; cases long <;> decide
+      · have o : (if long then 1 else 0 : UInt64).toNat.testBit i = false := Nat.testBit_lt_two_pow (by cases long; exact Nat.two_pow_pos i; exact Nat.one_lt_two_pow hi)
+        rw [o, decide_eq_false (show ¬ 62 = 63 + i by omega), decide_eq_false (show ¬ 63 = 63 + i by omega)]; cases long <;> rfl
+    unfold heldLong; rw [q]; cases long <;> decide
+  · have k := w 62; rw [z] at k; simp at k
 
 /-- `wasCut`: the pool holds less than the book has written down, no more and no less than that. -/
 theorem wasCut_ok {c m lp mid r : UInt64} {s t : SvmState} (h : wasCut c m lp mid s = .ok r t) :
