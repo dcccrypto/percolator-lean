@@ -14,7 +14,8 @@ import { Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, type VersionedTran
 import * as ord from "../client/orders.js";
 import * as core from "../core2/index.js";
 import { ed25519 } from "@noble/curves/ed25519";
-import { accept, Addresses, Answers, big, check, coSign, fillTx, greeting, idle, idOf, jobId, LEADERS_DOING, Leaning, MAYBE_OWN, MONEY, No, off, OWN_DOING, opens, Partners, Places, same, sigOf, Slots, Spoilt, signedBy, STALE, terms, tickOf, TIME_OFF, UNLIKE, WRONG, type Fill, type Market, type Signed, type Words } from "./rules.js";
+import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, greeting, idle, idOf, jobId, gone, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, opens, Partners, Places, REFUSED, same, sigOf, Slots, Spoilt, Waits, signedBy, STALE, terms, tickOf, TIME_OFF, UNLIKE, WRONG, type Code, type Fill, type Market, type Signed, type Words } from "./rules.js";
+import { dear, holding, short, type PoolNow } from "./pays.js";
 
 const cfg = JSON.parse(fs.readFileSync(process.env.CFG!, "utf8")), pk = (s: string) => new PublicKey(s), me: number = cfg.idx;
 const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(cfg.keyFile, "utf8")))), keys: PublicKey[] = cfg.keys.map(pk);
@@ -56,14 +57,13 @@ const holds = (k: PublicKey) => core.marketsOf(core.parsePortfolio(acc.get(k.toB
 const parsed = <T>(k: PublicKey, f: (b: Buffer) => T): T => f(acc.get(k.toBase58())!.a.data);
 /** does the seat hold anything in this market, by what is kept here? */
 const holdsIn = (seat: PublicKey, market: PublicKey) => { try { const f = ord.seatFields(rc, acc.get(seat.toBase58())!.a).portfolio; return acc.has(f.toBase58()) && posOf(f, market) !== 0n; } catch { return false; } };
-/** The money of a portfolio, without what its position in this market has won or lost since it was opened: neither a move of the mark nor a refresh by anybody changes `cash`, taking money out does. `few`: rounding, and funding of these seconds */
-type Money = { cash: bigint; pos: bigint; few: bigint };
-const moneyOf = (portfolio: PublicKey, market: PublicKey): Money | undefined => {
-  const x = acc.get(portfolio.toBase58()), y = acc.get(market.toBase58()); if (!x || !y) return; const f = core.parsePortfolio(x.a.data), m = core.parseMarket(y.a.data), pos = posOf(portfolio, market), worth = (pos * m.markPrice) / 1_000_000n;
-  return { cash: f.legs.reduce((n, l) => (l.side !== 0 && l.market.equals(market) ? n + l.posPnl + core.unsettledPnl(m, l) : n), f.capital + f.totalLockedMm) - worth, pos, few: 100n + (worth < 0n ? -worth : worth) / 100_000n };
-};
-/** has money gone since? With another position by now (the pool, or a wish on chain, has closed some of it) that can not be said */
-const gone = (had: Money, x: Money | undefined) => !!x && x.pos === had.pos && x.cash + had.few + x.few < had.cash;
+const folio = (k: PublicKey) => { const x = acc.get(k.toBase58()); return x && core.parsePortfolio(x.a.data); };
+/** the pool of a market, as it is now or as it was (`at`) */
+const poolNow = (m: Served, at?: Was): PoolNow => ({ cfg: acc.get(m.pool.cfg.toBase58())!.a.data, at: m.pool.market, market: at ? core.parseMarket(at.market) : parsed(m.pool.market, core.parseMarket), lp: at ? core.parsePortfolio(at.lp) : parsed(m.pool.lpPortfolio, core.parsePortfolio), slot: slot + 1n, cap: m.cap });
+/** Can `f`, a seat as it is or as it was, pay this opening at these prices? The number that the program would say, if not. An order that only makes the position smaller needs nothing */
+function poor(m: Served, o: ord.Order, prices: bigint[], f: core.Portfolio, at?: Was, slack?: (refreshed: core.Portfolio) => bigint): { who: "seat" | "pool"; no: No } | undefined {
+  if (o.reduceOnly) return; try { const x = short(o, prices, f, poolNow(m, at), slack); return x && { who: x.who, no: new No(`${x.code}` as Code, x.code === 1025 ? "more leverage than this market allows" : "too little money for this order") }; } catch (e: any) { log("pays:", e.message); return; }
+}
 /** contracts of the pool's market that the portfolio holds, long > 0, as the program counts them */
 const posOf = (portfolio: PublicKey, market: PublicKey) => {
   const l = core.openLegs(parsed(portfolio, core.parsePortfolio)).find((x) => x.market.equals(market)); if (!l) return 0n;
@@ -86,7 +86,7 @@ const change = (y: Acc, ms: number) => new Promise<void>((ok) => { const f = () 
 /** What the seat, as it is kept here, says against this pool, portfolio and key; undefined: nothing, or the seat is not known here */
 const unfit = (m: Served, s: Signed): No | undefined => {
   const e = acc.get(s.o.seat.toBase58()); if (!e) return; let x: ord.Seat; try { x = ord.seatFields(rc, e.a); } catch { return new No("seat", "not a seat"); }
-  if (!x.portfolio.equals(s.portfolio) || !x.rcfg.equals(m.pool.cfg)) return new No("seat", "not a seat of this pool, or another portfolio"); if (!ord.mayTrade(x, s.key, slot)) return new No("key", "this key may not trade for the seat");
+  if (!x.portfolio.equals(s.portfolio) || !x.rcfg.equals(m.pool.cfg)) return new No("seat", "not a seat of this pool, or another portfolio"); if (!ord.mayTrade(x, s.key, slot > s.o.lastSlot ? slot : s.o.lastSlot)) return new No("key", "this key may not trade for the seat, or not until the last slot of this order"); /* (one that runs out on the way would count against the seat) */
 };
 /**
  * Anybody can sign an order for any seat with a key of their own. As long as the key is not seen to be the seat's, the order takes none of the seat's places and counts for nothing there: it waits in a room for
@@ -121,7 +121,8 @@ async function stateReady(m: Served, s: Signed) {
   if (!s.o.reduceOnly) { const e = big(s.o, m.px, 0n, m.min); if (e) throw e; }
   // our node may be behind the one that the trader reads: as far as the door lets an order in, it is waited for, and only then the clock of the seat begins
   for (const come = now() + Number(ord.FRESH_SLOTS) * 450; s.o.madeSlot > slot + 2n && now() < come; ) await sleep(50);
-  const end = now() + 1500, look = async () => { await seatReady(m, s, end); const pos = posOf(s.portfolio, m.pool.market), ends = parsed(m.pool.market, core.parseMarket).status; /* Core takes no opening in a market that winds down (101), and nothing in one that is over */ if (ends > 1) throw new No("pool", "this market has ended"); if (ends && opens(s.o, pos)) throw new No("pool", "This market is ending: closing works."); const e = idle(s.o, pos) ?? big(s.o, m.px, pos, m.min); if (e) throw e; };
+  const end = now() + 1500, look = async () => { await seatReady(m, s, end); const pos = posOf(s.portfolio, m.pool.market), ends = parsed(m.pool.market, core.parseMarket).status; /* Core takes no opening in a market that winds down (101), and nothing in one that is over */ if (ends > 1) throw new No("pool", "this market has ended"); if (ends && opens(s.o, pos)) throw new No("pool", "This market is ending: closing works."); if (!m.cap && opens(s.o, pos)) throw new No("pool", "This market takes no openings now: closing works."); const e = idle(s.o, pos) ?? big(s.o, m.px, pos, m.min); if (e) throw e; const f = folio(s.portfolio)!, x = poor(m, s.o, m.px ? [m.px] : [], f); if (x?.who === "seat") throw x.no;
+    if (!eaten.mayOpen(s.o.seat.toBase58(), now()) && m.px) { const room = ((s.o.qty + (pos < 0n ? -pos : pos)) * m.px) / 1_000_000n / ROOM; if (poor(m, s.o, [m.px], f, undefined, () => room)?.who === "seat") throw new No("1025", "the price has eaten several orders of this seat: leave 1 % of the position as room"); } };
   try { await look(); } catch (e: any) {
     if (!acc.has(s.o.seat.toBase58())) throw e; // nothing is kept of it: the node has just said so
     // a key that may trade, or anybody at all: strangers share a small part of the reads, so they cannot use up those of the others
@@ -131,37 +132,45 @@ async function stateReady(m: Served, s: Signed) {
 }
 
 // ---- markets and prices ----
-type Served = Market & { cap: bigint; min: bigint; answers: Answers; px: bigint; at: number }; const markets = new Map<string, Served>(); let rc!: PublicKey;
+/** the newest order that this server has answered, kept over a restart: it does not answer it or an older one again. A number far ahead of the chain belongs to another chain */
+const MEMORY: string = cfg.memory ?? `${process.env.CFG}.slot`; let answered = 0n, told = false; try { answered = BigInt(fs.readFileSync(MEMORY, "utf8").trim()); } catch {}
+const remember = (made: bigint) => { if (made <= answered) return; answered = made; try { fs.writeFileSync(`${MEMORY}.new`, `${made}`); fs.renameSync(`${MEMORY}.new`, MEMORY); } catch (e: any) { if (!told) log("cannot write", MEMORY, e.message); told = true; } };
+{ const x = answered; answered = -1n; remember(x); } // (said at the start, not at the first order, when the file can not be written)
+const since = () => { if (answered > slot + 1_000n) { log("the newest answer is of another chain:", answered); answered = 0n; } return answered > slot + 4n ? answered : slot + 4n; };
+/** the pool's two accounts as they were from `t` on */ type Was = { t: number; market: Buffer; lp: Buffer };
+type Served = Market & { cap: bigint; /** a price line has named the limit: the file, written again for every new market, does not put it back */ said?: true; min: bigint; answers: Answers; px: bigint; at: number; /** of the last 30 s */ was: Was[] }; const markets = new Map<string, Served>(); /** the one program whose pools this server serves: seats are read by its rules */ let rc!: PublicKey; const strange = new Set<string>();
 async function serve(x: any) {
-  const id: string = x.pool.cfg, old = markets.get(id); if (old) { old.cap = BigInt(x.capUsd); old.min = BigInt(x.minUsd); return; }
-  const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; rc = pool.program; await Promise.all([watch(pool.lpPortfolio, any, true), watch(pool.market, any, true)]);
-  const relay = await conn.getAccountInfo(pk(x.relayCfg)); if (!relay) throw new Error(`${x.relayCfg}: no relay account`); const source = new PublicKey(relay.data.subarray(72, 104));
-  markets.set(id, { pool, relayCfg: pk(x.relayCfg), relayRoot: pk(x.relayRoot), pusherSet: pk(x.pusherSet), source, cap: BigInt(x.capUsd), min: BigInt(x.minUsd), answers: new Answers(slot), px: 0n, at: 0 });
+  const id: string = x.pool.cfg, old = markets.get(id); if (old) { if (!old.said) old.cap = BigInt(x.capUsd); old.min = BigInt(x.minUsd); return; }
+  const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; if (rc && !rc.equals(pool.program)) { if (!strange.has(id)) { strange.add(id); log("market:", id, "belongs to another program than the first one: it is not served here"); } return; } await Promise.all([watch(pool.lpPortfolio, any, true), watch(pool.market, any, true), watch(pool.cfg, any, true)]);
+  const relay = await conn.getAccountInfo(pk(x.relayCfg)); if (!relay) throw new Error(`${x.relayCfg}: no relay account`); const source = new PublicKey(relay.data.subarray(72, 104)); rc = pool.program; /* (only now: a line that names nothing real decides nothing) */
+  const m: Served = { pool, relayCfg: pk(x.relayCfg), relayRoot: pk(x.relayRoot), pusherSet: pk(x.pusherSet), source, cap: BigInt(x.capUsd), min: BigInt(x.minUsd), answers: new Answers(since()), px: 0n, at: 0, was: [] }; markets.set(id, m);
+  { const two = [pool.market, pool.lpPortfolio].map((k) => acc.get(k.toBase58())!), f = () => { m.was = [...m.was.filter((x, i, all) => i === all.length - 1 || now() - all[i + 1].t < 30_000), { t: now(), market: two[0].a.data, lp: two[1].a.data }]; }; two.forEach((x) => x.wake.add(f)); f(); }
   conn.onLogs(pool.cfg, (l) => landed(l.signature, l.err, l.logs), "processed"); log("serves", id);
 }
 let readAt = 0; async function readMarkets() { const t = fs.statSync(cfg.markets).mtimeMs; if (t === readAt) return; readAt = t; for (const x of JSON.parse(fs.readFileSync(cfg.markets, "utf8"))) await serve(x).catch((e) => { readAt = 0; log("market:", e.message); }); }
-const priced = (line: string) => { const t = JSON.parse(line), m = markets.get(t.m); if (!m) return; const x = tickOf(t); if (!x) return; m.px = x.px; m.at = x.at; if (t.capUsd !== undefined && t.capUsd !== null) m.cap = BigInt(t.capUsd); m.answers.tick(x, slot); };
+const priced = (line: string) => { const t = JSON.parse(line), m = markets.get(t.m); if (!m) return; const x = tickOf(t, now()); if (!x || x.at < m.at /* older than the last one: a price that we have, or none */) return; let cap = m.cap; if (t.capUsd !== undefined && t.capUsd !== null) { cap = capOf(t.capUsd); m.said = true; } m.px = x.px; m.at = x.at; m.cap = cap; m.answers.tick(x, slot); };
 /** prices: from a web socket, or (http://) one JSON line each from the feed service next to this server (keeper: lean-orders-feed.ts), which is told what is open */
 function feed() {
   if (!cfg.feed.startsWith("http")) { const w = new WebSocket(cfg.feed); w.on("message", (d) => { try { priced(String(d)); } catch (e: any) { log("feed:", e.message); } }); w.on("close", () => setTimeout(feed, 200)); w.on("error", () => {}); return; }
   let rest = "", again = () => { again = () => {}; setTimeout(feed, 200); };
-  http.get(`${cfg.feed}/ticks`, (r) => { r.setEncoding("utf8"); r.on("data", (d: string) => { const l = (rest + d).split("\n"); rest = l.pop()!; l.forEach((x) => { try { priced(x); } catch {} }); }); r.on("close", () => again()); r.on("error", () => again()); }).on("error", () => again());
+  // (no line is a megabyte long, and a feed that says nothing for 15 s is asked anew: its line may hang)
+  http.get(`${cfg.feed}/ticks`, (r) => { r.setEncoding("utf8"); r.setTimeout(15_000, () => r.destroy()); r.on("data", (d: string) => { const l = (rest + d).split("\n"); rest = l.pop()!; if (rest.length > 1_000_000) { rest = ""; r.destroy(); } l.forEach((x) => { try { priced(x); } catch {} }); }); r.on("close", () => again()); r.on("error", () => again()); }).on("error", () => again()).setTimeout(15_000, function (this: http.ClientRequest) { this.destroy(); });
 }
 /** the feed service reads the token's pools at once for a waiting order */
 const wanted = (id: string) => { if (cfg.feed.startsWith("http")) fetch(`${cfg.feed}/order?m=${id}`).catch(() => {}); };
 const toldHot = new Map<string, number>(), hot = (id: string) => { if (!cfg.feed.startsWith("http") || now() - (toldHot.get(id) ?? 0) < 60_000) return; toldHot.set(id, now()); fetch(`${cfg.feed}/hot?m=${id}`).catch(() => toldHot.delete(id)); };
 
 // ---- the other servers ----
-type Job = { m?: Served; s?: Signed; prices: Map<number, bigint>; /** what the others said with their prices */ words: Map<number, Words>; /** which of the others know this order: they have it, or can do nothing with it */ word: Set<number>; /** when it was passed on */ passed: number; /** the transaction that is on its way */ sent: string; /** a whole fill of it was on its way once: stays when `sent` is taken back for another try */ ever?: boolean; /** the chain has said what became of a fill of it (`ends`) */ told?: boolean; /** all that were on their way */ sigs: Set<string>; /** those of them with both signatures */ fills: Map<string, Fill>; /** the trader's money when the order was taken */ had?: Money; /** some of it has gone since then: it may be back by the time the refusal is looked at */ out?: boolean; /** this server has read both portfolios again for another one's fill */ looked?: boolean; /** whose price has been compared with ours */ compared: Set<number>; /** against whom this order has counted already */ blamed: Set<number>; /** whose fills of it, signed here, had not landed in time */ slow: Set<number>; /** slots that the last fill signed here for another server had to land */ room?: bigint; steps: Record<string, number>; tell: Set<(x: any) => void>; go?: () => void; over: boolean; /** over because its fill landed, in a block that may still be dropped */ filled?: boolean; /** how often it was tried once more */ again: number; /** which refreshes the last try had */ flags?: string; /** what the others said before the order was here */ early: { from: number; f: () => void }[]; /** how often each of the others has asked or told something that costs a signature check */ heard: Map<number, number> };
+type Job = { m?: Served; s?: Signed; prices: Map<number, bigint>; /** what the others said with their prices */ words: Map<number, Words>; /** which of the others know this order: they have it, or can do nothing with it */ word: Set<number>; /** when it was passed on */ passed: number; /** the transaction that is on its way */ sent: string; /** a whole fill of it was on its way once: stays when `sent` is taken back for another try */ ever?: boolean; /** the chain has said what became of a fill of it (`ends`) */ told?: boolean; /** all that were on their way */ sigs: Set<string>; /** those of them with both signatures */ fills: Map<string, Fill>; /** and those of these that the chain has refused */ fell: Set<string>; /** the first refusal, not said yet: another fill of the order may still land */ hush?: { sig: string; error: number }; /** the seat's portfolio when the order was taken: from then on only this and the price decide whether we sign */ had?: core.Portfolio; /** the trader has heard a no from here */ no?: boolean; /** the last that was said of it */ end?: any; /** its last slot has passed, and its number is about to be free */ freeing?: Promise<void>; /** the slot here when it was taken */ from?: bigint; /** its last slot has passed and its fills are looked up */ last?: boolean; /** it was over with that, without news of its fills */ lost?: boolean; /** it has counted against its seat */ struck?: boolean; /** and as a refused fill */ cost?: boolean; /** and in the figures for whoever watches */ shown?: boolean; /** why it was refused here, before any whole fill */ why?: Code; /** which of the others had refused which orders with this number, unsigned, before they took this one */ dead?: Map<number, string[]>; /** a fill of it was refused for its number while others were on the way: whose number it is is being looked up */ which?: boolean; /** this server has read both portfolios again for another one's fill */ looked?: boolean; /** whose price has been compared with ours */ compared: Set<number>; /** against whom this order has counted already */ blamed: Set<number>; /** whose fills of it, signed here, had not landed in time */ slow: Set<number>; /** slots that the last fill signed here for another server had to land */ room?: bigint; steps: Record<string, number>; tell: Set<(x: any) => void>; go?: () => void; over: boolean; /** over because its fill landed, in a block that may still be dropped */ filled?: boolean; /** how often it was tried once more */ again: number; /** which refreshes the last try had */ flags?: string; /** what the others said before the order was here */ early: { from: number; f: () => void }[]; /** how often each of the others has asked or told something that costs a signature check */ heard: Map<number, number> };
 /** keyed by `jobId`: an order that failed and the next one with the same number have nothing to do with each other */
 const /** what became of the fills of the last 10 minutes, for whoever watches the server; null: sent, and nothing was heard of it in 30 s */ ends: { at: number; ok: boolean | null }[] = [], jobs = new Map<string, Job>(), bySig = new Map<string, string>(), fromPeer = keys.map(() => 0);
 /** `from`: another server speaks of an order that is not here (yet); each has its own share, so none can fill the table for all */
 function jobOf(id: string, from?: number) {
   let j = jobs.get(id); if (j) return j; if (typeof id !== "string" || id.length > 120) throw new Error("no order's name");
   if (from === undefined ? jobs.size > 40_000 : fromPeer[from] >= 10_000) throw new No("busy", "too many orders"); if (from !== undefined) fromPeer[from]++;
-  jobs.set(id, (j = { prices: new Map(), words: new Map(), word: new Set(), passed: 0, sent: "", sigs: new Set(), fills: new Map(), compared: new Set(), blamed: new Set(), slow: new Set(), steps: {}, tell: new Set(), over: false, again: 0, early: [], heard: new Map() })); setTimeout(() => { if (j!.ever && !j!.told) ends.push({ at: now(), ok: null }); j!.sigs.forEach((x) => bySig.delete(x)); jobs.delete(id); if (from !== undefined) fromPeer[from]--; }, 30_000); return j;
+  numbers.set(pubOf(id), (numbers.get(pubOf(id)) ?? new Set()).add(id)); jobs.set(id, (j = { prices: new Map(), words: new Map(), word: new Set(), passed: 0, sent: "", sigs: new Set(), fills: new Map(), fell: new Set(), compared: new Set(), blamed: new Set(), slow: new Set(), steps: {}, tell: new Set(), over: false, again: 0, early: [], heard: new Map() })); setTimeout(() => { if (!j!.no) giveUp(id, mayLand(j!) ? UNKNOWN : new No("over", "nothing was heard of it in 30 s"), true); { const k = numbers.get(pubOf(id)); k?.delete(id); if (!k?.size) numbers.delete(pubOf(id)); } if (j!.ever && !j!.told) ends.push({ at: now(), ok: null }); j!.sigs.forEach((x) => bySig.delete(x)); jobs.delete(id); if (from !== undefined) fromPeer[from]--; }, 30_000); return j;
 }
-const say = (id: string, x: any) => jobs.get(id)?.tell.forEach((f) => f({ ...x, id: pubOf(id), job: id })), pubOf = (id: string) => id.slice(0, id.lastIndexOf("/")), held = (id: string) => { const j = jobs.get(id), e = j?.m?.answers.get(pubOf(id)); return e && j!.s && Buffer.compare(e.s.sig, j!.s.sig) === 0 ? e : undefined; }, spoilt = new Spoilt(), /** fills of a seat that the program refused, closing ones too: the servers paid for them */ costly = new Spoilt(20, 3_600_000), partners = new Partners(), leaders = new Partners(), leaning = new Leaning(), /** ms between two tries of a seat with many refused fills: an order costs the servers a fee, and a close on chain takes about as long */ PACE_MS = 10_000;
+const say = (id: string, x: any) => { const j = jobs.get(id); if (x.t !== "sent" && j) j.end = x; j?.tell.forEach((f) => f({ ...x, id: pubOf(id), job: id })); }, /** what became of it, for a copy that comes later */ sofar = (id: string, j: Job, back: (x: any) => void) => { const x = j.end ?? (j.sent ? { t: "sent", sig: j.sent } : undefined); if (x) back({ ...x, id: pubOf(id), job: id }); }, pubOf = (id: string) => id.slice(0, id.lastIndexOf("/")), held = (id: string) => { const j = jobs.get(id), e = j?.m?.answers.get(pubOf(id)); return e && j!.s && same(e.s, j!.s) ? e : undefined; }, /** the jobs of a number: an order that was refused and the next one, or one order that the trader has signed twice */ numbers = new Map<string, Set<string>>(), kin = (id: string) => [...(numbers.get(pubOf(id)) ?? [])].filter((k) => k !== id).map((k) => jobs.get(k)!), /** a fill of this very order is on its way under another signature: one is enough */ twinSent = (id: string) => { const s = jobs.get(id)?.s; return !!s && kin(id).some((y) => y.sent && y.s && same(y.s, s)); }, spoilt = new Waits(), /** openings that the seat could just pay, and that the price ate on the way. Nobody is banned for it; but whoever orders at the edge each time can make a fill fail that he does not like: anybody may bring the mark up to a price that has gone against him. So from the fourth in a day on there has to be room */ eaten = new Spoilt(), ROOM = 100n, /** fills of a seat that the program refused, closing ones too: the servers paid for them */ costly = new Spoilt(20, 3_600_000), partners = new Partners(), leaders = new Partners(), leaning = new Leaning(), /** ms between two tries of a seat with many refused fills: an order costs the servers a fee, and a close on chain takes about as long */ PACE_MS = 10_000;
 const peers: (WebSocket | undefined)[] = [], asks = new Map<string, (from: number, s: Uint8Array | null, unlike: boolean) => void>();
 /** The two servers know each other by their price keys: the one that is called sends a fresh number, the other one signs it. Nothing that comes back this way
  *  is believed: another server speaks over its own call. */
@@ -178,17 +187,22 @@ const read = (x: any): Signed => { const o = ord.parseOrder(Buffer.from(String(x
 /** Another server has taken this order. If one with the same number is open here, the trader has signed two: neither gets a signature here, and the other server
  *  hears of ours, so it does the same. (A refused one counts until its last slot: it may still be alive somewhere.) Else it is an order like any other. */
 function passed(from: number, x: any) {
-  const m = markets.get(String(x.pool)), s = read(x), id = jobId(s), j = jobOf(id, from), known = j.word.has(from); j.word.add(from); if (!m) return tell(from, { t: "word", id }); const r = m.answers.rival(s, slot, now());
-  if (r) { if (known || often(j, from)) return; tell(from, pass(m, r)); return twice(m, s, r); }
+  const m = markets.get(String(x.pool)), s = read(x), id = jobId(s), j = jobOf(id, from), known = j.word.has(from); j.word.add(from); if (Array.isArray(x.dead) && !j.dead?.has(from)) (j.dead ??= new Map()).set(from, x.dead.slice(0, 5).map(String)); if (!m) return tell(from, { t: "word", id }); const r = m.answers.rival(s, slot, now());
+  if (r && !jobs.get(jobId(r))?.freeing /* (else it waits for that: `behind`) */) { if (known || often(j, from)) return; tell(from, pass(m, r)); return twice(m, s, r); }
   if (j.s || known) return; // it has been passed on from here, or it is on its way through the checks
-  order(x, () => {}, mayMeetFrom[from], `server ${from} ${s.o.seat.toBase58()}`, mayMeetFrom[from]).catch((e) => log("order:", e.message));
+  order(x, () => {}, mayMeetFrom[from], `server ${from} ${s.o.seat.toBase58()}`, mayMeetFrom[from], `/${from}`).catch((e) => log("order:", e.message));
 }
 /** `s` came from another server, `r` is open here and has the same number */
 function twice(m: Served, s: Signed, r: Signed) {
-  const seat = acc.get(s.o.seat.toBase58()), k = jobId(r), y = jobs.get(k); if (!seat || y?.sent || s.o.lastSlot < slot || !signedBy(s.sig, ord.orderMessage(s.o), s.key.toBytes()) || !ord.mayTrade(ord.seatFields(rc, seat.a), s.key, slot)) return;
-  log("two orders with one number:", k, jobId(s)); m.answers.refuse(r, TWICE); if (y && !y.over) { y.over = true; say(k, { t: "no", code: TWICE.code, why: TWICE.message, never: m.answers.never(r), by: me }); }
+  const seat = acc.get(s.o.seat.toBase58()), k = jobId(r), y = jobs.get(k); if (!seat || y?.sent || (y && mayLand(y)) || s.o.lastSlot < slot || !signedBy(s.sig, ord.orderMessage(s.o), s.key.toBytes()) || !ord.mayTrade(ord.seatFields(rc, seat.a), s.key, slot)) return;
+  log("two orders with one number:", k, jobId(s)); /* both are dead for nothing, whenever the trader likes: the same as money taken out. (One that was refused here before may have been brought back by somebody else.) But not when both other servers had refused ours, unsigned, before they took the new one: then it was dead already, here it only had not come so far, and the trader has rightly tried again. Both have to say so, for one may be hacked, and their word may take a moment */
+  if (m.answers.get(idOf(r.o)) && !m.answers.refusedBefore(s)) { const j = jobs.get(jobId(s)); setTimeout(() => { if (keys.every((_, i) => i === me || j?.dead?.get(i)?.includes(k))) return; if (y?.s) strike(k, y, "two orders with one number"); else spoilt.note(r.o.seat.toBase58(), now()); }, DEAD_MS); }
+  m.answers.refuse(r, TWICE); if (y && !y.over) { y.over = true; y.why ??= TWICE.code; say(k, { t: "no", code: TWICE.code, why: TWICE.message, never: m.answers.never(r), by: me }); }
 }
 const TWICE = new No("twice", "another order with this number may still fill: wait until its last slot has passed");
+/** ms for the word of both other servers that an order was dead before the next one with its number came */ const DEAD_MS = 1500;
+/** the orders with the number of this one that got no signature here and never will, and not because there were two of them */
+const deadBefore = (m: Served, id: string) => [...(numbers.get(pubOf(id)) ?? [])].filter((k) => { const y = jobs.get(k)!; return k !== id && y.why && y.why !== "twice" && y.why !== "number" && !y.ever && (!y.s || m.answers.never(y.s)); }).slice(-5);
 /** a few for each order: every one costs a millisecond */
 const often = (j: Job, from: number) => { const n = (j.heard.get(from) ?? 0) + 1; j.heard.set(from, n); return n > 12; };
 /** Another server's fill with both signatures, rebuilt here and checked: only then this one waits for it, and only so long. */
@@ -204,7 +218,7 @@ function onWay(id: string, name: string, more = {}) {
   const waits = () => !j.over && j.sent === name && held(id);
   // no news of it: the node is asked, for it may be the news that are missing
   setTimeout(async () => { if (!waits()) return; const s = j.s!, sure = await Promise.race([seatAgain(j.m!, s, mayRead), sleep(300).then(() => false)]); if (!waits()) return; if (sure && seqNow(s.o.seat) > s.o.seq) return log("landed without news:", id); log("nothing landed, once more:", id);
-    { const f = j.fills.get(name); if (sure && f?.b === me) j.slow.add(f.a); } /* signed here, so it was sent; else one of the two others may have kept it, and nobody knows which. It counts when the order lands with somebody else's fill: nobody can do anything about a chain that takes none */ j.sent = ""; lead(id).catch((e) => log("lead:", e.message)); }, LAND_MS);
+    { const f = j.fills.get(name); if (sure && f?.b === me) j.slow.add(f.a); } /* signed here, so it was sent; else one of the two others may have kept it, and nobody knows which. It counts when the order lands with somebody else's fill: nobody can do anything about a chain that takes none */ j.sent = ""; lead(id).catch(stuck(id)); }, LAND_MS);
 }
 /** Both signers send it, again and again, as long as it can land; after the news of its fill about once a second: the block may be dropped, and a transaction lands only once. */
 function launch(id: string, tx: VersionedTransaction, f: Fill) {
@@ -243,18 +257,30 @@ async function second(from: number, x: any) {
     // Its price must be the one that it has told: else it reads ours first. And whoever takes more from the trader than others do is signed for only if nobody better is there
     if (j!.prices.get(from) !== f.pa) throw new Error("sign: not the price that it has told"); const e = held(x.id)!; if (e.px === undefined) throw new Error("sign: no price for this order here");
     const bad = !leaders.may(from, now()) ? "fails less than" : off({ px: e.px, cap: m.cap }, f.pa, f.cap, !e.s.o.reduceOnly) || leaning.is(from, now()) ? "deals better than" : ""; if (bad && (await better(j!, from))) throw new Error(`sign: another server ${bad} ${from}`);
-    const pf = j!.s!.portfolio, lp = m.pool.lpPortfolio, sign = () => { if (!held(x.id)) throw new Error("sign: no such order here"); return coSign({ idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(pf, m.pool.market), holds: { trader: holds(pf), pool: holds(lp) } }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); };
+    const pf = j!.s!.portfolio; if (!acc.has(pf.toBase58())) await watch(pf, any); if (twinSent(x.id)) throw new Error("sign: a fill of this order is on its way"); { const y = poorNow(j!, f.pa, f.pb); if (y) throw new Error(`sign: ${y.message}`); } const lp = m.pool.lpPortfolio, sign = () => { if (!held(x.id)) throw new Error("sign: no such order here"); return coSign({ s: j!.s, idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(pf, m.pool.market), holds: { trader: holds(pf), pool: holds(lp) } }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); };
     // one of the two is behind: this one looks again, once for an order; if that was not it, the leader does
     try { tx = sign(); } catch (e: any) { if (e.message !== UNLIKE) throw e; unlike = true; if (j!.looked || !mayRead()) throw e; j!.looked = true; await fresh([pf, lp]); tx = sign(); unlike = false; }
   } catch (e: any) { log("no signature:", e.message); }
-  tell(from, { t: "sig", ask: x.ask, sig: tx && Buffer.from(sigOf(tx, key.publicKey)).toString("base64"), unlike }); if (tx) { j!.room = f.seen + ord.FRESH_SLOTS - slot; launch(x.id, tx, f); }
+  tell(from, { t: "sig", ask: x.ask, sig: tx && Buffer.from(sigOf(tx, key.publicKey)).toString("base64"), unlike }); if (tx) { j!.room ??= f.seen + ord.FRESH_SLOTS - slot; launch(x.id, tx, f); }
 }
+/** The seat as it was when the order was taken can not pay at these prices. So nobody who has seen the price can make it fill, or not: it was settled before. (Not asked when the pool has closed some of the position since) */
+function poorNow(j: Job, ...px: bigint[]): No | undefined { const f = folio(j.s!.portfolio); if (!j.had || (f && moneyIn(f).held !== moneyIn(j.had).held)) return; const o = j.s!.o; if (!o.reduceOnly) try { if (dear(o, px, j.had, poolNow(j.m!))) return new No("worst", "the price with the pool's fee has passed the worst price of the order"); } catch (e: any) { log("pays:", e.message); } const x = poor(j.m!, o, px, j.had); return x?.who === "seat" ? x.no : undefined; }
 const markOf = (m: Served) => parsed(m.pool.market, core.parseMarket).markPrice;
 
 // ---- an order ----
+/** May a fill of this order with both signatures still land, for all that is known here (also one that another server was asked to sign and has not refused)? Then nobody hears a no, whatever else has gone wrong: his next order would double the position. `lastWord` asks the chain */
+const mayLand = (j: Job) => [...j.fills.keys()].some((x) => !j.fell.has(x));
+/** this order gets no signature here from now on, and the trader hears it, unless a fill may still land. `last`: the chain has been asked */
+const giveUp = (id: string, e: No, last = false) => { const j = jobs.get(id); if (!j?.m || !j.s || j.over) return; j.m.answers.refuse(j.s, e); if (!last && mayLand(j)) return log("no word before its last slot:", id, e.code); j.over = true; j.why ??= e.code; say(id, { t: "no", code: e.code, why: e.message, never: j.m.answers.never(j.s), by: me }); };
+/** nobody waits for an order whose way has broken off here */
+const stuck = (id: string) => (e: Error) => { log("lead:", e.message); if (!jobs.get(id)?.sent) giveUp(id, new No("busy", "try again")); };
 async function lead(id: string) {
-  const j = jobs.get(id)!, m = j.m!, s = j.s!, mine = held(id); if (!mine || j.over || j.sent) return; const pa = j.prices.get(me)!, own = mine.pxSlot > s.o.madeSlot ? mine.pxSlot : s.o.madeSlot;
-  const look = (...px: bigint[]) => check(s.o, markOf(m), px, posOf(s.portfolio, m.pool.market)), no = (e: No) => { m.answers.refuse(s, e); j.over = true; say(id, { t: "no", code: e.code, why: e.message, never: m.answers.never(s), by: me }); };
+  const j = jobs.get(id)!, m = j.m!, s = j.s!, mine = held(id); if (!mine || j.over || j.sent) return; if (Buffer.compare(mine.s.sig, s.sig) || twinSent(id)) return; /* (the signature that came first leads) */ const pa = j.prices.get(me); if (pa === undefined) return; // (another server's fill was heard of first, and has not landed: `go` leads when the price is here)
+  // what is kept of the seat may be gone meanwhile: the place was needed, or the account is closed
+  const known = () => acc.has(s.o.seat.toBase58()) && acc.has(s.portfolio.toBase58()); if (!known()) { await Promise.race([Promise.all([watch(s.o.seat, isSeat), watch(s.portfolio, any)]).catch((e) => { if (e.code === "seat" && !j.over) strike(id, j, "the seat is closed"); }), sleep(700)]); if (j.over || j.sent || !held(id)) return; if (!known()) return giveUp(id, new No("busy", "the state of the seat is not certain: try again")); }
+  // the trader's node may be two slots ahead of ours, and the program refuses a fill from a slot that has not come (1046): nearly always it has come before the price
+  for (const come = now() + 1500; slot + 1n < s.o.madeSlot /* (the chain is one further than `slot`) */ && now() < come; ) { await sleep(5); if (j.over || j.sent || !held(id)) return; } const own = mine.pxSlot > s.o.madeSlot ? mine.pxSlot : s.o.madeSlot;
+  const look = (...px: bigint[]) => check(s.o, markOf(m), px, posOf(s.portfolio, m.pool.market)) ?? poorNow(j, ...px), no = (e: No) => giveUp(id, e);
   { const e = look(pa); if (e) return no(e); } let apart: No | undefined, asked = false, looked = false, unlike = false;
   // the other two in turn, then again with more patience. A price of another server that does not fit is that server's affair: the third one may agree
   await better(j); // whose price is far from ours, or always worse for the trader, is asked only when nobody else signs
@@ -263,9 +289,9 @@ async function lead(id: string) {
     while (up().some((i) => i !== b && !j.word.has(i)) && now() < j.passed + WORD_MS && !j.over) await sleep(5);
     const pb = j.prices.get(b)!; if (j.sent || j.over || !held(id)) return; if (slot > own + ord.FRESH_SLOTS || slot > s.o.lastSlot) break; const e = look(pa, pb); if (e) { apart = e; continue; } const both = terms(s.o, { seen: own, cap: m.cap }, j.words.get(b)!, slot); if (!both) continue; any_ = asked = true; const { seen, cap } = both;
     const f: Fill = { a: me, b, pa, pb, cap, seen, time: Math.floor(now() / 1000), blockhash, refreshTrader: holds(s.portfolio), refreshPool: holds(m.pool.lpPortfolio) }, ask = randomBytes(8).toString("hex"), tx = fillTx(m, keys, s, f), msg = tx.message.serialize(); j.flags = `${f.refreshTrader},${f.refreshPool}`;
-    m.answers.sign(pubOf(id), { msg, lead: keys[me], seen, at: now() }); tx.sign([key]); const mineSig = sigOf(tx, key.publicKey), name = bs58.encode(mineSig); j.sigs.add(name); bySig.set(name, id);
+    m.answers.sign(pubOf(id), { msg, lead: keys[me], seen, at: now() }); tx.sign([key]); const mineSig = sigOf(tx, key.publicKey), name = bs58.encode(mineSig); j.sigs.add(name); bySig.set(name, id); j.fills.set(name, f); /* from here on it may land: the other one sends it as soon as it has signed, and its answer may be late or lost */
     // the news of a good signature may be late, one that is kept back never comes: it is asked for until LATE_MS
-    const good = (x: Uint8Array | null) => !!x && signedBy(x, msg, keys[b].toBytes()), sig = await new Promise<Uint8Array | null>((ok) => { let open = true; const t = setTimeout(() => { open = false; ok(null); }, wait), end = setTimeout(() => { asks.delete(ask); partners.note(b, true, now()); }, LATE_MS); asks.set(ask, (from, x, y) => { if (from !== b) return; unlike ||= y; clearTimeout(t); clearTimeout(end); asks.delete(ask); const g = good(x); if (y && !g && open) odd = true; else partners.note(b, !g, now()); ok(g ? x : null); }); tell(b, { t: "sign", ask, id, f: wire(f), sig: Buffer.from(mineSig).toString("base64") }); });
+    const good = (x: Uint8Array | null) => !!x && signedBy(x, msg, keys[b].toBytes()), sig = await new Promise<Uint8Array | null>((ok) => { let open = true; const t = setTimeout(() => { open = false; ok(null); }, wait), end = setTimeout(() => { asks.delete(ask); partners.note(b, true, now()); }, LATE_MS); asks.set(ask, (from, x, y) => { if (from !== b) return; unlike ||= y; clearTimeout(t); clearTimeout(end); asks.delete(ask); if (!x) j.fills.delete(name); /* (not signed) */ const g = good(x); if (y && !g && open) odd = true; else partners.note(b, !g, now()); ok(g ? x : null); }); tell(b, { t: "sign", ask, id, f: wire(f), sig: Buffer.from(mineSig).toString("base64") }); });
     // it sees another position than this server: who was right shows when this one has looked again. It counts against the other one only if nothing has changed
     if (!sig) { if (unlike && !looked) { looked = true; const ks = [s.portfolio, m.pool.lpPortfolio], read = await Promise.race([fresh(ks), sleep(400).then(() => false)]); if (odd && read && ks.map(holds).join() === j.flags) partners.note(b, true, now()); } else if (odd) partners.note(b, true, now()); odd = false; continue; } if (j.sent) return;
     tx.addSignature(keys[b], sig); j.steps.signed = now(); launch(id, tx, f); return;
@@ -275,7 +301,7 @@ async function lead(id: string) {
   for (const end = now() + keys.length * LEAD_MS + SIGN_MS; now() < end && up().length; ) { await sleep(10); if (j.sent || j.over || !held(id)) return; } log("no second signature:", id); no(new No("busy", "the other servers do not answer"));
 }
 /** the first server that is up leads; the next one only if it stays silent */
-const first = (id: string) => later(keys.filter((_, i) => i < me && peers[i]).length * LEAD_MS, () => { const j = jobs.get(id); if (j && !j.sent) lead(id).catch((e) => log("lead:", e.message)); });
+const first = (id: string) => later(keys.filter((_, i) => i < me && peers[i]).length * LEAD_MS, () => { const j = jobs.get(id); if (j && !j.sent) lead(id).catch(stuck(id)); });
 /** the same order at the same price once more, after a new look at both portfolios */
 async function again(id: string) {
   const j = jobs.get(id)!, ks = [j.s!.portfolio, j.m!.pool.lpPortfolio], sig = j.sent; j.again++;
@@ -284,81 +310,125 @@ async function again(id: string) {
   // this server led and nothing has changed since: the news is late, or it was not that
   if (ks.map(holds).join() === j.flags) await sleep(200);
   if (j.sent || j.over) return;
-  if (ks.map(holds).join() === j.flags) { j.over = true; j.m!.answers.refuse(j.s!, FAILED); say(id, { t: "failed", sig, error: STALE }); return; }
+  if (ks.map(holds).join() === j.flags) { refusal(id, j, sig, STALE); return; }
   first(id);
 }
-const least = (x: bigint | undefined, y: bigint) => (x !== undefined && x < y ? x : y);
-/** remembers whether money has gone from the portfolio while the order was open, also if it came back */
-function leastOf(j: Job, portfolio: PublicKey, market: PublicKey) { const y = acc.get(portfolio.toBase58()); if (!y) return; const f = () => { if (!j.filled && j.had && gone(j.had, moneyOf(portfolio, market))) j.out = true; }; y.wake.add(f); setTimeout(() => y.wake.delete(f), 30_000); }
 const FAILED = new No("failed", "the program refused the fill");
+/** this fill was refused, and none is signed here any more. The trader hears it when no other fill of the order can land */
+const refusal = (id: string, j: Job, sig: string, error: number) => { if (j.s) j.m!.answers.refuse(j.s, FAILED); if (mayLand(j)) { j.hush ??= { sig, error }; return; } j.over = true; say(id, { t: "failed", sig, error }); };
+/** has a fill of this number landed, in whatever signature or try? undefined: the node does not say */
+async function filledBy(id: string): Promise<boolean | undefined> {
+  const all = [jobs.get(id)!, ...kin(id)]; if (all.some((j) => j?.filled)) return true; const st = await conn.getSignatureStatuses(all.flatMap((j) => [...(j?.sigs ?? [])]).slice(-200)).catch(() => null); return st ? st.value.some((x) => !!x && !x.err) : undefined;
+}
 /**
- * Did the trader bring this about? Only what the chain shows counts. "Not the next number": the fill before can have been in a block that was dropped. That, and "the seat waits for a close": while the pool closes the seat
- * neither is the trader's doing: anybody can bring that about with op 21 just before a fill, and it is no way out for the trader either, whose position goes with it. A wish that is gone again has left a trace: only the trader's own steps raise the number. Too little money: only for an opening, and only if money has gone
- * since the order was taken; else the pool had too little, or the price has moved. When the node does not answer, what its news have told counts.
+ * The rows of `REFUSED` that say `look`: was it the trader? Not asked is how the seat looks in between, for a node tells of an account once a slot; asked is whether the fill had to land if the trader had done nothing.
+ * Money: could the seat as it was when we took the order, and the pool, have paid this fill at every state of the market since? Then the trader has changed something, also if it is back by now. If not, the price has eaten it, or it was the pool.
+ * (Somebody whose money has gone has done it in any case, whatever the pool had.) Number: it is used, and by no fill of ours. While the pool closes the seat (op 21, anybody can bring that about) neither is the trader's doing.
  */
-async function ownDoing(j: Job, code: number): Promise<boolean> {
-  const m = j.m!, s = j.s!; if (MONEY.has(code) && (s.o.reduceOnly || j.had === undefined)) return false;
+async function byTrader(id: string, code: number, sig: string): Promise<boolean> {
+  const row = REFUSED[code]; if (row && row.whose !== "look") return row.whose === "seat"; /* (a number without a row: what has the owner done meanwhile?) */ const j = jobs.get(id)!, m = j.m!, s = j.s!, f = j.fills.get(sig), from = j.steps.checked, money = MONEY.has(code); if (money && (!j.had || !opens(s.o, holding(j.had, poolNow(m))))) return false; /* (what only makes the position smaller can fail for money although nobody took any: the part that stays needs its margin) */ if (!row) log("a refusal that is not in the table:", id, code);
   for (let n = 0; ; n++) {
-    const sure = await seatAgain(m, s, mayRead), x = acc.get(s.o.seat.toBase58()); if (!x) return false; const y = ord.seatFields(rc, x.a); if (y.asked && y.forced) return false;
-    if ((sure || n === 3) && (MONEY.has(code) ? j.out || gone(j.had!, moneyOf(s.portfolio, m.pool.market)) : (code === ord.OERR.busy && y.asked) || y.seq > s.o.seq)) return true; if (n === 3) return false; await sleep(1100);
+    const sure = await seatAgain(m, s, mayRead); let x = acc.get(s.o.seat.toBase58()); if (!x) { const shut = await watch(s.o.seat, isSeat).then(() => false, (e) => e.code === "seat"); if (shut) return true; x = acc.get(s.o.seat.toBase58()); } if (n === 3 && !x) return false;
+    if (x) { const y = ord.seatFields(rc, x.a); if (y.asked && y.forced) return false;
+      if (money) { const g = folio(s.portfolio); if (sure || n === 3) { const had = moneyIn(j.had!), is = g && moneyIn(g); if (gone(had, is)) return true; if (is && is.held !== had.held) return false;
+        const less = (x: core.Portfolio) => (x.capital + x.totalLockedMm) / 1000n /* a state between two that we heard of */, px = f ? [f.pa, f.pb] : [...j.prices.values()], was = m.was.filter((_, i, all) => i === all.length - 1 || all[i + 1].t >= from); /* the same seat as it is by now, less what has come in since: when a gain of it was booked meanwhile, the market has paid that out and can not pay it to the seat of the door once more */ const since = g && is ? { ...g, capital: g.capital - (is.cash > had.cash ? is.cash - had.cash : 0n) } : undefined;
+        const short_ = was.map((w) => { const y = poor(m, s.o, px, j.had!, w, less); return y && since && since.capital >= 0n && !poor(m, s.o, px, since, w, less) ? undefined : y; }).filter((y) => !!y); if (short_.some((y) => y!.who === "seat")) eaten.note(s.o.seat.toBase58(), now()); return !short_.length; } }
+      else if (sure || n === 3) { if (!row && j.had && gone(moneyIn(j.had), folio(s.portfolio) && moneyIn(folio(s.portfolio)!))) return true; if ((!row || code === ord.OERR.busy) && y.asked) return true; if (y.seq > s.o.seq) { const ours = await filledBy(id); if (ours) return false; if (n > 0 && (ours === false || n === 3)) return true; } } }
+    if (n === 3) return false; await sleep(1100);
   }
+}
+/** The last slot of an order has passed: whoever waits hears yes or no now, within `LAST_MS`, however slow the node is and however many fills were sent. The news of its fill may be missing, so all its transactions are asked for at once */
+const LAST_MS = 1200, UNKNOWN = new No("over", "its last slot has passed, and the chain has not said yet what became of it: look at the position");
+/** the seat, read after the last slot of this order, has not used its number */
+const unused = (s: Signed) => BigInt(acc.get(s.o.seat.toBase58())?.at ?? 0) > s.o.lastSlot && seqNow(s.o.seat) <= s.o.seq;
+async function lastWord(id: string) {
+  const j = jobs.get(id)!, end = now() + LAST_MS, by = <T>(p: Promise<T>) => Promise.race([p.catch(() => undefined), sleep(Math.max(0, end - now())).then(() => undefined)]); j.last = true; const s = j.s!, sigs = [...j.sigs].slice(-200), whole = [...j.fills.keys()].slice(-8);
+  // Nothing was filled: only the seat says so, as it was after the last slot, with the number unused. What a node does not know is no answer: it may be behind the one that tells the slots here
+  const known = new Map<string, any>(), free = () => unused(s), more = () => !j.over && now() < end;
+  const seat = (async () => { while (more() && !free()) { await by(seatAgain(j.m!, s, mayEnd)); if (!free()) await sleep(100); } })(), asked = (async () => { while (sigs.length && more()) {
+    const said = new Map(whole.map((sig) => [sig, by(conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))])), st = await by(conn.getSignatureStatuses(sigs));
+    for (const [i, x] of (st?.value ?? []).entries()) if (x && !j.over && !j.fell.has(sigs[i])) { const t = await said.get(sigs[i]); if (t?.meta && !j.over) landed(sigs[i], t.meta.err, t.meta.logMessages ?? []); else known.set(sigs[i], x.err); }
+    if (!j.over) await sleep(200); } })();
+  await Promise.all([seat, asked]); for (const [sig, err] of known) if (!j.over && !j.fell.has(sig)) landed(sig, err, []); /* (yes or no, and the node says no more) */ if (j.over) return; j.lost = true; if (seqNow(s.o.seat) > s.o.seq) return giveUp(id, new No("number", "this number is used: look at the position"), true);
+  if (!free()) return giveUp(id, UNKNOWN, true); if (!j.hush) return giveUp(id, new No("over", "its last slot has passed and nothing was filled"), true); j.over = true; say(id, { t: "failed", ...j.hush });
+}
+/** Nothing of this order can land any more, and the seat itself has said so: its number is free for the next one, a close above all. By the clock as well: a wrong slot from a node must not free it (at least 300 ms a slot) */
+/** an order whose number is about to be free waits for that. Else one server takes it and the other one, a moment behind, the next one, and each try kills the one before */
+const HOLD_MS = 3000, ending = (m: Served, s: Signed) => { const r = m.answers.rival(s, slot, now()); return r && jobs.get(jobId(r))?.freeing; }, behind = async (m: Served, s: Signed) => { const y = ending(m, s); if (y) await Promise.race([y, sleep(HOLD_MS)]); };
+const SLOT_MS = 300, passedBy = (j: Job) => now() - j.passed >= Number(j.s!.o.lastSlot - j.from!) * SLOT_MS;
+async function freed(id: string) {
+  const j = jobs.get(id)!, s = j.s!, a = j.m!.answers; for (const end = now() + LIVE_MS; !j.filled && a.signed(s) && now() < end; await sleep(200)) { if (seqNow(s.o.seat) > s.o.seq) return; if (unused(s) && passedBy(j)) return a.free(s); if (!unused(s)) await Promise.race([seatAgain(j.m!, s, mayEnd), sleep(1000)]); }
+}
+setInterval(() => { for (const [id, j] of jobs) if (j.s && !j.last && !j.filled && slot > j.s.o.lastSlot && (!(j.over || j.no) || j.m!.answers.signed(j.s))) /* (what was over before is only freed) */ j.freeing = (j.over || j.no ? ((j.last = true), freed(id)) : lastWord(id).then(() => freed(id))).catch((e) => log("last word:", e.message)).finally(() => { j.freeing = undefined; }); }, 200);
+/** orders of the last hour whose fill was refused, or that their owner has let fail, by wallet: only for whoever watches the server (a free look at the price: docs/pool-orders.md). Nobody waits for this */
+const lost: { at: number; who: string }[] = [], lose = (j: Job) => { if (j.shown || !j.s) return; j.shown = true; const x = acc.get(j.s.o.seat.toBase58()); let who = j.s.o.seat.toBase58(); try { if (x) who = ord.seatFields(rc, x.a).wallet.toBase58(); } catch {} lost.push({ at: now(), who }); if (lost.length > 10_000) lost.shift(); },
+  broken = () => { while (lost.length && now() - lost[0].at > 3_600_000) lost.shift(); const n = new Map<string, number>(); for (const x of lost) n.set(x.who, (n.get(x.who) ?? 0) + 1); return { hour: lost.length, wallets: n.size, most: Math.max(0, ...n.values()) }; };
+/** one order counts once against its seat, however many fills of it were refused */
+const strike = (id: string, j: Job, why: string | number) => { if (j.struck || !j.s) return false; j.struck = true; lose(j); log("counts against the seat:", id, why); spoilt.note(j.s.o.seat.toBase58(), now()); return true; };
+/** What counts against the seat, and what not, is in `REFUSED`. Whether the order is over does not matter: the trader may have had his last word (`lastWord`) while this was looked up, or before the news came */
+function judge(id: string, j: Job, code: number, sig: string, own?: boolean) {
+  const f = j.fills.get(sig), low = code === ord.OERR.full && !!f && f.cap < j.m!.cap /* (a limit below ours: the servers' own affair) */, seat = j.s!.o.seat.toBase58(), paid = !REFUSED[code]?.free && !low; if (paid && !j.cost) { j.cost = true; lose(j); costly.note(seat, now()); }
+  Promise.resolve(own ?? byTrader(id, code, sig)).then((yes) => { if (yes && strike(id, j, code) && !paid) costly.note(seat, now()); }).catch((e) => log("seat:", e.message));
+}
+/** the chain has refused this fill, and the order is over */
+function refusedFill(id: string, code: number, sig: string, own?: boolean) {
+  const j = jobs.get(id)!; refusal(id, j, sig, code); if (j.s) judge(id, j, code, sig, own);
 }
 /** what the chain says about a fill that we know: its own log line, or the program's refusal */
 function landed(sig: string, err: any, logs: string[]) {
-  const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!id || !j) return; if (err) j.m?.answers.fell(pubOf(id), bs58.decode(sig)); j.told = true; if (j.over) return; ends.push({ at: now(), ok: !err }); const f = j.fills.get(sig); if (!err) { led(j, f?.a, false); for (const a of j.slow) if (a !== f?.a) led(j, a, true); } // (no fill to it: this server led, and the other one was faster to send)
+  const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!id || !j) return; if (err) { j.m?.answers.fell(pubOf(id), bs58.decode(sig)); j.fell.add(sig); } j.told = true; const num = Number(err?.InstructionError?.[1]?.Custom ?? -1);
+  if (j.over || (err && j.hush)) /* (its first refusal is told and judged once, however many tries were on their way) */ { if (err && j.lost && !j.filled && j.s) judge(id, j, num, sig); if (!j.over && !mayLand(j)) { j.over = true; say(id, { t: "failed", ...j.hush }); } return; } ends.push({ at: now(), ok: !err }); const f = j.fills.get(sig); if (!err) { led(j, f?.a, false); for (const a of j.slow) if (a !== f?.a) led(j, a, true); } // (no fill to it: this server led, and the other one was faster to send)
   if (err) {
-    const code = Number(err?.InstructionError?.[1]?.Custom ?? -1), s = j.s; log("refused:", id, code, j.flags ?? ""); if (LEADERS_DOING.has(code) && (code !== ord.OERR.full || (!!f && f.cap < j.m!.cap)) && (code !== ord.OERR.expired || (s && slot < s.o.lastSlot && f?.b === me && (j.room ?? 0n) < 5n))) led(j, f?.a, true);
+    const code = num, s = j.s; log("refused:", id, code, j.flags ?? ""); if (LEADERS_DOING.has(code) && (code !== ord.OERR.full || (!!f && f.cap < j.m!.cap)) && (code !== ord.OERR.expired || (s && slot < s.o.lastSlot && f?.b === me && (j.room ?? 0n) < 5n))) led(j, f?.a, true);
     // too late: the leader's doing only if it left little time, which only the server knows that signed with it. Else it was the order's own last slot, or the chain was slow
-    if (code === ord.OERR.usedUp && j.sigs.size > 1) return; // two servers sent it: the other one's has landed, and that news is on its way
+    // two servers sent it, or one twice: the other fill has landed and that news is on its way, or the trader has used the number. Only the chain knows
+    if (code === ord.OERR.usedUp && j.sigs.size > 1) { if (!j.which) { j.which = true; byTrader(id, code, sig).then((yes) => { if (!yes) return; if (j.over) strike(id, j, code); else refusedFill(id, code, sig, true); }).catch((e) => log("seat:", e.message)); } return; }
     // somebody else's fill gave the pool its first position (or took its last) meanwhile, so the refresh was wrong: the same order at the same price once more
     if (code === STALE && j.again < 2 && s && j.prices.size > 1) { again(id); return; }
-    j.over = true; if (s) { j.m!.answers.refuse(s, FAILED); const seat = s.o.seat.toBase58(), px = j.m!.answers.pxSlotOf(s); 
-      const own = OWN_DOING.has(code) || (code === ord.OERR.expired && px > 0n && s.o.madeSlot > px + 2n /* the node of an honest trader may be two slots ahead of ours (`door`) */), /** a limit below ours: the servers' own affair */ low = code === ord.OERR.full && !!f && f.cap < j.m!.cap;
-      if (!MAYBE_OWN.has(code)) { if (code !== STALE && !low) costly.note(seat, now()); if (own) spoilt.note(seat, now()); }
-      else { if (MONEY.has(code)) costly.note(seat, now()); void ownDoing(j, code).then((yes) => { if (!yes) return; spoilt.note(seat, now()); if (!MONEY.has(code)) costly.note(seat, now()); }).catch((e) => log("seat:", e.message)); } }
-    say(id, { t: "failed", sig, error: code }); return; }
+    refusedFill(id, code, sig); return; }
   j.over = j.filled = true; compare(j);
-  const e = ord.fillEvent(logs); say(id, { t: "done", sig, slot: `${slot}`, px: `${e?.px ?? 0n}`, qty: `${e?.qty ?? 0n}`, exit: e?.exit ?? false });
+  const e = ord.fillEvent(logs); say(id, { t: "done", sig, slot: `${slot}`, ...(e ? { px: `${e.px}`, qty: `${e.qty}`, exit: e.exit } : {}) }); // (without a price: it is filled, and the node has not said more)
 }
 /** true: its signature was wrong */
-async function order(x: any, back: (x: any) => void, meet: () => boolean, /** the address or connection that it comes from */ who: string, /** may a seat be read once more for a key that it does not have here? */ ask = () => ownRead.may(who, now()) && mayReadForAny()): Promise<boolean | void> {
+async function order(x: any, back: (x: any) => void, meet: () => boolean, /** the address or connection that it comes from */ who: string, /** may a seat be read once more for a key that it does not have here? */ ask = () => ownRead.may(who, now()) && mayReadForAny(), /** whose places of the seat it takes: what another server passes on finds its own, or a trader could keep it out */ from = ""): Promise<boolean | void> {
   const at = now(); let s: Signed, id = "", job = ""; const m = markets.get(String(x.pool)); try { s = read(x); id = idOf(s.o); job = jobId(s); } catch (e: any) { return back({ t: "no", id, code: "form", why: "not an order" }); }
   try {
     if (!m) throw new No("pool", "this server does not serve the pool"); const seat = s.o.seat.toBase58();
-    { const j = jobs.get(job); if (j?.s && same(j.s, s)) { j.tell.add(back); if (j.sent) back({ t: "sent", id, job, sig: j.sent }); return; } }
-    if (at - m.at > PRICE_AGE_MS) { const e = new No("price", "no live price"); if (mayBury()) { m.answers.door(s, slot, ord.FRESH_SLOTS); m.answers.bury(s, e, at, false, !acc.has(seat) || !!unfit(m, s)); } throw e; } // never signed here from now on, and the trader hears that; not for thousands at once, a signature costs time
+    { const j = jobs.get(job); if (j?.s && same(j.s, s)) { j.tell.add(back); return sofar(job, j, back); } }
+    await behind(m, s);
+    if (now() - m.at > PRICE_AGE_MS) { const e = new No("price", "no live price"); if (mayBury()) { m.answers.door(s, slot, ord.FRESH_SLOTS); m.answers.bury(s, e, at, false, !acc.has(seat) || !!unfit(m, s)); } throw e; } // never signed here from now on, and the trader hears that; not for thousands at once, a signature costs time
     // the room first, then what the order says, then its signature: an order costs next to nothing before it is sure that there is a place for it. Then the key: the seat's places are only for keys that may trade for it
-    const known = acc.has(seat), closes = () => !!s.o.reduceOnly && holdsIn(s.o.seat, m.pool.market), ours = known && !unfit(m, s); if (ours) places.may(seat, closes()); else strangers.may(who, false);
+    const known = acc.has(seat), closes = () => !!s.o.reduceOnly && holdsIn(s.o.seat, m.pool.market), ours = known && !unfit(m, s); if (ours) places.may(seat + from, closes()); else strangers.may(who, false);
     if (!known && !meet()) throw new No("busy", "too many new seats at once"); m.answers.door(s, slot, ord.FRESH_SLOTS); if (!ours) { const out = strangers.take(who, false); try { await introduce(m, s, ask); } catch (e: any) { if (e instanceof No) m.answers.bury(s, e, at, false, true); throw e; } finally { out(); } }
-    hot(String(x.pool)); const leave = places.take(seat, closes()); let got: Promise<bigint>, arrived: number;
+    hot(String(x.pool)); const leave = places.take(seat + from, closes()); let got: Promise<bigint>, arrived: number;
     try { ({ got, arrived } = await accept(m.answers, s, async () => {
       await stateReady(m, s);
-      if (!s.o.reduceOnly && !spoilt.mayOpen(seat, now())) throw new No("spoil", "this seat broke several of its own fills"); if (!costly.mayTry(seat, now(), PACE_MS)) throw new No("busy", "many fills of this seat were refused in the last hour: one try every ten seconds");
-    }, now, () => slot)); } finally { leave(); }
-    wanted(String(x.pool)); const j = jobOf(job); j.tell.add(back); if (j.s) { if (j.sent) back({ t: "sent", id, job, sig: j.sent }); return; } j.m = m; j.s = s; j.had = moneyOf(s.portfolio, m.pool.market); if (!s.o.reduceOnly) leastOf(j, s.portfolio, m.pool.market); j.steps.arrived = at; j.steps.checked = arrived; j.passed = now(); tellAll(pass(m, s)); setTimeout(() => { if (!j.over) log("open after 9 s:", id, JSON.stringify(j.steps), j.prices.size, j.sent, !!held(job)); }, 9000);
+      const wait = opens(s.o, posOf(s.portfolio, m.pool.market)) ? spoilt.left(seat, now()) : 0; /* (also a close that is not marked as one) */ if (wait) throw new No("spoil", `a fill of this seat failed because of what was done in the seat meanwhile: it can open again in ${Math.ceil(wait / 1000)} s. Closing works.`); if (!costly.mayTry(seat, now(), PACE_MS)) throw new No("busy", "many fills of this seat were refused in the last hour: one try every ten seconds");
+    }, now, () => slot)); } finally { leave(); } remember(s.o.madeSlot);
+    wanted(String(x.pool)); const j = jobOf(job); j.tell.add(back); if (j.s) return sofar(job, j, back); j.m = m; j.s = s; j.no = false; j.why = undefined; /* (of a copy before it) */ j.from = slot; j.had = folio(s.portfolio); j.steps.arrived = at; j.steps.checked = arrived; j.passed = now(); tellAll({ ...pass(m, s), dead: deadBefore(m, job) }); setTimeout(() => { if (!j.over) log("open after 9 s:", id, JSON.stringify(j.steps), j.prices.size, j.sent, !!held(job)); }, 9000);
     j.early.splice(0).forEach((y) => { try { y.f(); } catch (e: any) { log("peer:", e.message); } });
     try { const px = await Promise.race([got, new Promise<never>((_, no) => setTimeout(() => no(new No("price", "no live price")), Math.max(1, arrived + WAIT_MS - now())))]); j.steps.priced = now(); j.prices.set(me, px); compare(j); tellAll({ t: "price", id: job, px: `${px}`, seen: `${m.answers.pxSlotOf(s)}`, cap: `${m.cap}` }); }
-    catch (e: any) { const no = e instanceof No ? e : new No("busy", "try again"); if (no !== e) log("order:", e.message); m.answers.refuse(s, no); throw no; }
-    let on = false; j.go = () => { if (on || j.prices.size < 2) return; on = true; first(job); }; j.go();
-  } catch (e: any) { if (!(e instanceof No)) log("order:", id, e.message); { const heard = jobs.get(job)?.word, r = m?.answers.rival(s, slot, now()); heard?.forEach((i) => tell(i, r ? pass(m!, r) : { t: "word", id: job })); if (r && heard?.size) twice(m!, s, r); } back({ t: "no", id, job, code: e.code ?? "busy", why: e.message, never: !m || m.answers.never(s), by: me }); return e.message === WRONG; }
+    catch (e: any) { const no = e instanceof No ? e : new No("busy", "try again"); if (no !== e) log("order:", e.message); m.answers.refuse(s, no); if (mayLand(j)) return; /* the other two have filled it, or are about to */ throw no; }
+    let on = false; j.go = () => { if (on || j.prices.size < 2) return; on = true; first(job); }; j.go(); setTimeout(() => { if (!on && !j.sent) giveUp(job, new No("busy", "the other servers do not answer")); }, Math.max(1, arrived + WAIT_MS - now()));
+  } catch (e: any) { if (!(e instanceof No)) log("order:", id, e.message); { const heard = jobs.get(job)?.word, r = m?.answers.rival(s, slot, now()); heard?.forEach((i) => tell(i, r ? pass(m!, r) : { t: "word", id: job })); if (r && heard?.size) twice(m!, s, r); } const no = { t: "no", code: e.code ?? "busy", why: e.message, never: !m || m.answers.never(s), by: me }; { const j = jobs.get(job); if (j?.s === s) { j.no = true; j.why ??= no.code; say(job, no); } /* (an order that is at work here hears nothing of what was refused to a copy; one with something else changed bears its name too, and the hacked server can make one) */ else if (j?.s && same(j.s, s)) { j.tell.add(back); sofar(job, j, back); } else { if (j && !j.s) { j.no = true; j.why ??= no.code; } back({ ...no, id, job }); } } return e.message === WRONG; }
 }
 /** orders whose seat is being looked at; and those whose key is not known to be the seat's */
 const places = new Places(), strangers = new Places(5_000, 0, 8), /** each address has a small share of the reads for strangers: five at once, one in two seconds */ ownRead = new Addresses(0, 5, 0.5); setInterval(() => ownRead.clean(now()), 60_000);
 
 // ---- the door ----
 const matching = () => { while (ends.length && now() - ends[0].at > 600_000) ends.shift(); const n = (ok: boolean | null) => ends.filter((x) => x.ok === ok).length; return { filled: n(true), failed: n(false), unheard: n(null) }; };
-const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, ws: wsUp ? wsName() : "down", wsDrops, matching: matching(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
+const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, ws: wsUp ? wsName() : "down", wsDrops, matching: matching(), broken: broken(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
 const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ server: web, maxPayload: 4096, /** whose address has used up its messages is refused before there is a line: a line that is opened again and again costs more than what it says */ verifyClient: (x: { req: http.IncomingMessage }, say: (yes: boolean, code?: number) => void) => { const ip = callerOf(x.req); if (ip === undefined || addresses.may(ip, now())) say(true); else say(false, 429); } }), apps = new Set<WebSocket>();
 /** what does not read what it gets is cut off */
 const put = (w: WebSocket, y: any) => { if (w.readyState !== WebSocket.OPEN) return; if (w.bufferedAmount > 1_000_000) return w.terminate(); w.send(typeof y === "string" ? y : JSON.stringify(y)); };
 /** messages a second, `most` at once */
 const meter = (most: number, rate: number) => { let left = most, t = now(); return () => { const n = now(); left = Math.min(most, left + ((n - t) * rate) / 1000); t = n; if (left < 1) return false; left--; return true; }; };
 /** orders that another server passes on: each costs as much as one from an app */
-const mayPass = keys.map(() => meter(400, 200)), /** seats that are read once more, a second */ mayRead = meter(100, 50), mayReadToOpen = meter(60, 30), mayReadForAny = meter(20, 10), /** seats that nobody has named here before: each is a question to the node */ mayMeet = meter(200, 100), /** the same for who only says hello, which needs no key: orders do not wait behind that */ mayGreet = meter(100, 50), /** orders without a price whose signature is checked, a second */ mayBury = meter(200, 100), /** lines about what others send that is nothing */ mayLog = meter(20, 0.2), /** the same as `mayMeet` for what another server passes on: its own share, so a bad one uses up nobody else's */ mayMeetFrom = keys.map(() => meter(100, 50));
+const mayPass = keys.map(() => meter(400, 200)), /** seats that are read once more, a second */ mayRead = meter(100, 50), mayReadToOpen = meter(60, 30), /** seats that are read for the last word of an order: their own share, or a stranger's many orders that end at once would keep a close waiting */ mayEnd = meter(100, 50), mayReadForAny = meter(20, 10), /** seats that nobody has named here before: each is a question to the node */ mayMeet = meter(200, 100), /** the same for who only says hello, which needs no key: orders do not wait behind that */ mayGreet = meter(100, 50), /** orders without a price whose signature is checked, a second */ mayBury = meter(200, 100), /** lines about what others send that is nothing */ mayLog = meter(20, 0.2), /** the same as `mayMeet` for what another server passes on: its own share, so a bad one uses up nobody else's */ mayMeetFrom = keys.map(() => meter(100, 50));
 /** `via`: the header in which the proxy before this server says who calls ("cf-connecting-ip"). It counts only from this machine; without it whoever comes from here has no address, and only the limits for a connection and a seat hold */
 const addresses = new Addresses(cfg.address?.connections, cfg.address?.burst, cfg.address?.rate), MOST_APPS = 20_000, home = (ip: string) => ip === "::1" || /^(::ffff:)?127\./.test(ip); setInterval(() => addresses.clean(now()), 60_000);
-const callerOf = (q: http.IncomingMessage) => { const ip = q.socket.remoteAddress ?? "", v = cfg.via ? q.headers[String(cfg.via).toLowerCase()] : undefined; return home(ip) ? (typeof v === "string" && v ? Addresses.of(v) : undefined) : Addresses.of(ip); };
-let callers = 0; wss.on("connection", (w: WebSocket, req: http.IncomingMessage) => {
+const callerOf = (q: http.IncomingMessage) => { const ip = q.socket.remoteAddress ?? "", v = cfg.via ? q.headers[String(cfg.via).toLowerCase()] : undefined; return home(ip) ? (typeof v === "string" && v ? Addresses.said(v) : undefined) : Addresses.of(ip); };
+web.maxConnections = MOST_APPS + 1_000; let callers = 0; wss.on("connection", (w: WebSocket, req: http.IncomingMessage) => {
   const back = (y: any) => put(w, y), most: number = cfg.burst ?? 20, may = meter(most, most / 2); w.on("error", () => {});
   const ip = callerOf(req), who = ip ?? `one ${++callers}`, leave = ip === undefined ? undefined : addresses.enter(ip, now()), meet = (all = mayMeet) => (ip === undefined || addresses.may(ip, now(), 7)) && all(); if (ip !== undefined && !leave) return w.close(1013, "too many connections"); if (leave) w.on("close", leave);
   /** what comes past the limits: a little is answered, then the line is cut, and its address pays for thirty messages, whether it has them or not. Reading a message costs more than all that is said about it, so the limits stand before that */
