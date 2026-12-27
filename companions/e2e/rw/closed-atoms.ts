@@ -1,7 +1,7 @@
 /**
  * Many people and many atoms at once: can one person hold a dex still with dust, now that no size is let through? POOLS pools of $50,000 on one dex. In each of them one person has SEATS / POOLS seats, half on each side: one large on each side, the rest with one contract atom.
  * An honest long and an honest short stand there with $5,000 and six contracts each. The price runs up until the pool is at its stop; from then on it goes STEP per mille every 25 slots, up or down by turns of TURN slots.
- * In every slot the person sends the relay's Crank of every pool (so that the slots of a wait are never paid), and lets another atom of the losing side go wherever the pool holds nothing. The keeper looks at every pool every KEEP slots: ops 21 and 16 for each seat that wins, seat by seat, then Crank, then op 22.
+ * In every slot the person sends the relay's Crank of every pool (until 27 Dec that used the pushers' agreements up), and lets another atom of the losing side go wherever the pool holds nothing. The keeper looks at every pool every KEEP slots: ops 21 and 16 for each seat that wins, seat by seat, then Crank, then op 22.
  * OVER: the book says at the start that the pool is by so much of its money past its stop (0.02 lasts 43,200 slots; by itself a pool gets 0.01 past it in one step, and only by losing more again and again).
  * HOURS of 0.24 s slots. Counted for all pools together: the longest stand; the largest move of a mark in one slot, right after a stand and at any time, against what its rule allows; how long an honest close was refused; how long openings were; what the honest traders have against the same run
  * without atoms (ATOMS=0); transactions of the person and of the keeper, seats and their rent.

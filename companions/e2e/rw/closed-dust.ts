@@ -1,6 +1,6 @@
 /**
  * Can somebody hold a market still with dust? The mark waits while the pool is past its stop and holds more than PoolBook.CRUMB says on the losing side. One person holds both sides. After the stop the losing side lets go of the smallest
- * piece that makes the mark wait, again each time the keeper has closed the last one, and the person sends the relay's Crank in every slot, so that the slots of the wait are never paid. The token's price goes on: STEP per mille every 25 slots.
+ * piece that makes the mark wait, again each time the keeper has closed the last one, and the person sends the relay's Crank in every slot. The agreements come in step with looks every 25 or 50 slots; out of step: closed-waits.ts, "held". The token's price goes on: STEP per mille every 25 slots.
  * The keeper looks every KEEP slots: ops 21 and 16, then Crank, in one slot. PIECE: worth of a piece in 1/1,000,000 of the pool (0: one atom). HOURS: how long. ONE=1: one piece only, and no keeper at all.
  * Counted: how long the mark stood, how far it is behind the price, pieces, what the pool lost.
  */

@@ -271,12 +271,11 @@ theorem paused_feed_refused {cData fd : Ptr} {cur ts : UInt64} {s : SvmState} (h
 
 /-! ### The mark of a user's market waits, and it never runs -/
 
-/-- **While the pool's closes are due the mark stays where it is**, and nothing is saved up for later. -/
+/-- **While the pool's closes are due the mark stays where it is.** -/
 theorem waits_stays {cData : LeanSVM.Ptr} {mark target waits paid r : UInt64} {s t : LeanSVM.SvmState} (hn : waits ≠ 0)
     (h : pacedTarget cData mark target waits paid s = .ok r t) : r = mark := by
   unfold pacedTarget at h
   rw [if_pos (by simpa using hn)] at h
-  obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
   obtain ⟨_, _, _, h⟩ := (LeanSVM.Verify.bind_ok_iff ..).mp h
   cases h; rfl
 

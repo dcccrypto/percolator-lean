@@ -2377,7 +2377,7 @@ def aimU (mark lim raw empty : UInt64) : UInt64 :=
     (`window_pays`). Counted from post to post, an old agreement and a new one three slots later paid 25 slots each (aw8-c43-b). What is not used stays only while the mark is
     still on its way (Core takes at most `maxMoveBps` a crank), 25 slots' worth at most;
     when the mark is where it should be the rest is lost. So there is nothing beside the mark that goes on while the mark stands: not in a quiet market, not while the pushers
-    are silent or disagree, not while the mark waits. Why 25: with a pause before, and then a step in every slot of the 150 in which a keeper must
+    are silent or disagree, and after a wait it is 25 slots' worth at most as well. Why 25: with a pause before, and then a step in every slot of the 150 in which a keeper must
     come, a seat above its line (`lineBps`, 12.5 %) is not broke: 1.00067^150 * (1 + 25/1500) < 1.125. That counts one payment from before; the rest of a still earlier one, which
     no crank has used, comes on top if op 22 is sent before the crank: 13.29 % in 150 slots at most was found (12.28 % if the look cranks first). -/
 def PAY_SLOTS : UInt64 := 25
@@ -2392,7 +2392,7 @@ def paidU (now seen : UInt64) : UInt64 :=
   if (← loadU64 fd PushFeed.FeedOff.aggCount).toUInt32 == (← loadU32 cData CfgOff.paceAgg) then return 0
   return paidU now (← loadU64 cData CfgOff.paceSlot)
 
-/-- The feed's agreement is paid for in slot `now` (or the mark waits in that slot: then it never will be). -/
+/-- The feed's agreement is paid for in slot `now`. -/
 @[noinline] def paceSeen (cData fd : Ptr) (now : UInt64) : SolanaM Unit := do
   storeU64 cData CfgOff.paceSlot now
   storeU32 cData CfgOff.paceAgg (← loadU64 fd PushFeed.FeedOff.aggCount).toUInt32
@@ -2441,10 +2441,11 @@ def towardsU (mark target room : UInt64) : UInt64 :=
   PoolOrders.markWaits c m (AccountView.dataPtr lp) now (if mark < target then 1 else 0)
 
 /-- What the pushers' price `target` becomes for a user's market: the mark itself while it waits (`waits` ≠ 0), else a price that is not further away than the mark may go.
-    The slots of the wait are never paid for (`paceSeen` in `handleCrank`). The rest of `handleCrank` sees a slower source, nothing else. -/
+    A crank during a wait writes nothing of the pace: the agreement stays unpaid, and the crank that comes when the wait is over is paid as after any quiet time, 25 slots at
+    most. Until 27 Dec it used the agreement up: whoever cranked in every slot and let one atom go after each close kept the mark still for as long as the pool was past its stop
+    (aw12-c48). The rest of `handleCrank` sees a slower source, nothing else. -/
 @[noinline] def pacedTarget (cData : Ptr) (mark target waits paid : UInt64) : SolanaM UInt64 := do
   if waits != 0 then
-    storeU64 cData CfgOff.paceLeft 0
     log64 EVT_WAIT target 0 0 0
     return mark
   return towardsU mark target ((← paceRoom cData mark paid) / PACE_DIV)
@@ -2789,7 +2790,6 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let aim ← if srcType == SRC_PUSH then pushAim (AccountView.dataPtr source) oldP smooth (if isEmpty then 1 else 0) else pure smooth
   let paid ← if srcType == SRC_PUSH then paidNow cData (AccountView.dataPtr source) curSlot else pure 0
   let waits ← if user then poolHolds mkt root progId curSlot aim else pure 0
-  if waits != 0 then paceSeen cData (AccountView.dataPtr source) curSlot
   let target ← if user then pacedTarget cData oldP aim waits paid else pure aim
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let fundingCfg ← loadU64 mData MktOff.fundingCfg
