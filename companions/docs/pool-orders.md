@@ -76,7 +76,7 @@ recorded tokens gave back 0 to 15 % of it within ten minutes, so nobody pushes b
 
 **A close by the pool ends by a fill, when the last slot in which it could be filled has passed** (150 slots after it began), or without a fill when nothing is left for it to close. Its owner cannot drop it, nor open anything
 (`mayDrop_forced`, `forceGone_ok`, `mayFill_ok`). Money above the margin can still be taken out until then, also with a wish of the owner beside it, and op 21 uses no order number, so a close that is on its way still lands. The pool's own part is what it holds of the other side and what was opened here, so no rule for openings can refuse it (`forced_part`).
-After a close whose time is over the owner can close, take money out and ask again at once; for an opening they first send op 17 (1042 until then).
+After a close whose time is over the owner can close, take money out and ask again at once; for an opening they first send one op 17 (1042 until then; it works at once, without a new wish), also when the pool is calm again.
 
 **While a pool is at its stop, the mark waits** (`PoolOrders.markWaits`, asked by the relay's `Crank`). A step of the mark that would cost the pool more is not made. The feed goes on, and the other way the mark is free. It ends when the pool is no longer at its stop: when the seats that win against
 it are closed, which anybody may do. So the pool is never further past its stop than the last step that the mark made, however late a keeper is. A position of the pool that is worth less than a 200th of its money keeps nobody waiting.
@@ -207,11 +207,11 @@ the program files with the review's script (`e2e/rw/orders-week.ts`, pool 50,000
 
 | the price goes up and back 12 times by | before | now | in |
 |---|---|---|---|
-| 10 % | 14,826 left | 46,219 left | 0.4 h |
-| 25 % | 536 | 45,664 | 0.9 h |
-| 50 % | 1 | 45,371 | 1.6 h |
-| 100 % | 0 | 41,759 | 4.9 h |
-| 25 %, an hour between | 536 | 43,978 | 13 h |
+| 10 % | 14,826 left | 46,218 left | 0.4 h |
+| 25 % | 536 | 45,657 | 0.9 h |
+| 50 % | 1 | 45,362 | 1.6 h |
+| 100 % | 0 | 41,746 | 4.9 h |
+| 25 %, an hour between | 536 | 43,961 | 13 h |
 
 One move, one side full: +10 % costs the pool 2 %, +50 % 10 %, a rug to zero 20 %; from about +83 % on the winners are closed, so a hundredfold costs about 17 %. One person on both sides who
 leaves with one side at the top and lets the price turn: 16.8 %, with a keeper on time and with one 27 slots late (`closed-dex.md`). On 7 days of real prices of the

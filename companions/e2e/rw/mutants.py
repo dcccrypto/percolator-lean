@@ -565,7 +565,7 @@ o("po_dead_none", *drop("  if (← legRawMag lpData mid) == 0 then return ()"), 
 CWAITS = "closed-waits"
 def x(name, prog, *a): M.append((name, prog) + a); USER.add(name); SUITE_OF[name] = CWAITS
 _W = "  if target == mark then return 0\n"
-x("mw_never", F, "  if waits != 0 then\n", "  if waits == 1 then\n", ["long.the-mark-stays", "short.the-mark-stays"], "-", "r3: the mark runs away from a winner whom nobody can close: 74 % of the pool")
+x("mw_never", F, "  if waits != 0 then\n", "  if waits == 2 then\n", ["long.the-mark-stays", "short.the-mark-stays"], "-", "r3: the mark runs away from a winner whom nobody can close: 74 % of the pool")
 x("mw_always", B, *drop("  if long == up then return 0"), ["long.back.moves", "short.back.moves"], "-", "the mark stands though the pool would win by the step")
 x("mw_other_way", B, "  if long == up then return 0\n", "  if long != up then return 0\n", ["long.the-mark-stays", "short.the-mark-stays"], "-", "the mark waits on the wrong side")
 x("mw_book_old", B, "(← bookAt cData mData (← freshEquity mData lpData mid) m (long == 1) now)", "(← loadU64 cData CfgOff.bookLossAt)", ["alone."], "-", "the loss since the last look is not seen: nobody looks, nothing waits")
@@ -590,7 +590,7 @@ x("mp_free", F, "  return towardsU mark target ((← paceRoom cData mark paid) /
 x("aim_limit", F, "  if empty == 0 then raw\n  else if mark == 0", "  if empty == 0 then lim\n  else if mark == 0", ["back."], "-", "review of 26 Dec, HIGH: the mark goes towards the feed's limited price, minutes after everybody agrees on another")
 x("aim_past_up", F, "if hi < lim then hi else lim", "lim", ["back.long.empty."], "-", "an empty market jumps away from the price")
 x("aim_past_down", F, "if lim < lo then lo else ", "", ["back.short.empty."], "-", "the same downwards")
-x("aim_empty_jumps", F, "  else if mark == 0 then lim\n  else\n    let lo", "  else if mark == 0 then lim\n  else if lim != 0 then raw\n  else\n    let lo", ["accounts.empty-market-moves", "O5.", "Q3."], "-", "an empty market goes to a price of one moment in one step")
+x("aim_empty_jumps", F, "  else if mark == 0 then lim\n  else\n    let lo", "  else if mark == 0 then lim\n  else if lim != 0 then raw\n  else\n    let lo", ["accounts.empty-market-far."], "-", "an empty market goes to a price of one moment in one step")
 x("aim_first", F, "  else if mark == 0 then lim\n", "", ["accounts.first-price.is-the-limited-one"], "-", "the first price of a market")
 x("mp_not_spent", F, "    paceSpend cData (AccountView.dataPtr source) curSlot paid\n  storeU64 cData CfgOff.cumFundK", "  storeU64 cData CfgOff.cumFundK", ["pace.", "paid."], "-", "an agreement pays again in every crank")
 x("mp_empty", F, "  if srcType == SRC_PUSH && waits == 0 then\n    paceRest cData oldP np aim paid", "  if user && waits == 0 then\n    paceRest cData oldP np aim paid", ["paid."], "-", "the first position finds a payment that the empty market saved up")
