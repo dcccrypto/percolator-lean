@@ -206,7 +206,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:   # every suite is in one part; together they are the list of before
-        part: [programs, orders, waits, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
+        part: [programs, orders, waits, servers-0, servers-1, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -250,12 +250,12 @@ jobs:
         run: |
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
       - name: Priced orders against pools (mainnet feature set), with a random test against a second model
-        if: ${{ !cancelled() && (matrix.part == 'orders' || matrix.part == 'waits' || matrix.part == 'random') }}
+        if: ${{ !cancelled() && (matrix.part == 'orders' || matrix.part == 'waits' || startsWith(matrix.part, 'servers') || matrix.part == 'random') }}
         working-directory: companions
         env:
           SUITE: ${{ matrix.part }}
         run: |
-          case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays orders-servers";; random) S="orders-fuzz orders-book orders-attack";; esac
+          case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/ord.log | cut -c1-400 | tail -40; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
