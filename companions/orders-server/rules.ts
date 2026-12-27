@@ -38,7 +38,7 @@ export function moneyIn(f: Pick<Portfolio, "capital" | "totalLockedMm"> & { legs
 /** has money gone since? With another position by now (the pool, or a wish on chain, has closed some of it) that can not be said */
 export const gone = (had: Money, x: Money | undefined) => !!x && x.held === had.held && x.cash + had.few + x.few < had.cash;
 /** why this server will never sign an order (docs/pool-orders.md); the text is for people */
-export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice";
+export type Code = "form" | "old" | "over" | "long" | "number" | "seat" | "key" | "asked" | "pool" | "small" | "price" | "spoil" | "busy" | "far" | "worst" | "failed" | "flat" | "twice" | /** the seat can not pay it: the program's own numbers, for which the app has words */ "107" | "108" | "1025";
 export class No extends Error { constructor(public code: Code, why: string) { super(why); } }
 export type Signed = { key: PublicKey; sig: Uint8Array; o: ord.Order; portfolio: PublicKey };
 export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey; pusherSet: PublicKey; /** what the relay reads (`relayCfg` byte 72) */ source: PublicKey };
@@ -109,6 +109,8 @@ export class Answers {
   /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
    *  once. After a signature a no is not that: the other signer can keep the transaction and send it until the order's last slot */
   never(s: Signed) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s)) return !!e.dead && !e.gave; const b = this.buried.get(whole(s)); return !!b && !b.gave; }
+  /** was this very order refused here before? */
+  refusedBefore(s: Signed) { return this.buried.has(whole(s)); }
   /** the slot in which its price came; 0: none */
   pxSlotOf(s: Signed) { const e = this.open.get(idOf(s.o)); return e && same(e.s, s) ? e.pxSlot : 0n; }
   get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxSlot: e.pxSlot } : undefined; }
@@ -232,9 +234,27 @@ export function big(o: ord.Order, px: bigint, pos: bigint, min: bigint): No | un
   if (!o.reduceOnly) return usd < min ? new No("small", `openings from ${min} (1e-6 USD)`) : undefined;
   if (o.qty < held && usd < min / 5n) return new No("small", `closing a part from ${min / 5n} (1e-6 USD), or all of it`);
 }
-/** Errors of a fill that the trader's own doing can bring about between the signature and the fill: `OWN_DOING` always; `MAYBE_OWN` only if the chain shows it (server.ts, `ownDoing`), because somebody else, or the pool's own
- *  money and limits, can bring them about too */
-export const OWN_DOING = new Set<number>([ord.OERR.badSeat, ord.OERR.notTrader]), /** too little money, too much leverage */ MONEY = new Set<number>([1023, 1025, 107, 108]), MAYBE_OWN = new Set<number>([ord.OERR.busy, ord.OERR.usedUp, ...MONEY]);
+/**
+ * Whose is it when the chain refuses a fill of ours? One row for each number; the bans follow from this table and from nothing else. `seat`: something in the trader's seat, which only the trader can change after the price is known: it counts
+ * (`Spoilt`). `pool`, `chain` (price, mark, slot), `servers`: it never counts. `look`: the number alone does not say it, `byTrader` in server.ts does. `free`: it does not even count as a refused fill (`costly`).
+ */
+export type Whose = "seat" | "pool" | "chain" | "servers" | "look";
+export const REFUSED: Readonly<Record<number, { whose: Whose; free?: true; why: string }>> = {
+  107: { whose: "look", why: "too little margin (Core): the seat's if the seat, as it was when we took the order, could have paid at every mark since then, and the pool too" },
+  108: { whose: "look", why: "too little money (Core): the same" },
+  1025: { whose: "look", why: "more leverage than the pool allows: the same" },
+  1041: { whose: "seat", why: "no seat of this pool any more, or another portfolio: only its owner closes a seat" },
+  1044: { whose: "seat", why: "the key may no longer trade: only the owner takes it away or lets it run out" },
+  1042: { whose: "look", free: true, why: "a wish to close is open: the seat's if the owner wrote it, not if the pool closes the seat (op 21, by anybody)" },
+  1045: { whose: "look", free: true, why: "the number is used: the seat's if no fill of ours with this number has landed; else that one was faster, or a block was dropped" },
+  1023: { whose: "pool", why: "there is no position to make smaller: a close by the pool or for the margin came first; the owner's own way takes 12 slots and says 1042 meanwhile" },
+  1024: { whose: "pool", why: "the side is full" }, 1026: { whose: "pool", why: "too young" }, 1031: { whose: "pool", why: "the pool has no room" }, 1034: { whose: "chain", why: "the feed is halted, paused or old" }, 1035: { whose: "pool", why: "the pool's own cover" },
+  1051: { whose: "pool", why: "over the limit of a side; the servers' own affair if the leader named a lower one than ours" }, 101: { whose: "pool", why: "the market winds down" }, 114: { whose: "pool", why: "Core's limit on a side" },
+  106: { whose: "chain", why: "the mark is old" }, 130: { whose: "chain", why: "the price is outside Core's band around the mark" }, 1046: { whose: "chain", why: "too late or too early: the order's slots are signed before there is a price" },
+  1049: { whose: "chain", why: "the mark has passed the order's worst price, which is signed before there is a price" }, 1050: { whose: "chain", why: "the mark is too far from a price" },
+  122: { whose: "servers", free: true, why: "a refresh too few or too many: somebody's fill came between" }, 1043: { whose: "servers", why: "not an order: we check that first" }, 1047: { whose: "servers", why: "a price key" }, 1048: { whose: "servers", why: "our prices are apart" },
+};
+/** too little money, too much leverage */ export const MONEY = new Set<number>([107, 108, 1025]);
 /** Core: a portfolio in the transaction was not refreshed, or refreshed for a market where it holds nothing */
 export const STALE = 122;
 /** errors that whoever leads a fill can bring about: a limit that is too low, wrong refreshes, an old slot */
@@ -258,7 +278,7 @@ export const greeting = (from: number, to: number, nonce: string) => Buffer.from
 export const TIME_OFF = 5;
 /** Rule 3: the whole fill with the second signer's signature, or an error. The leader has signed it before (`first`), so the second signer can send it itself:
  *  nobody gets a signature here that they could keep in their hand. `mark` and `pos` as this server sees them. */
-export function coSign(me: { idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
+export function coSign(me: { /** the order as the other one has it: the trader may have signed the same order twice, with two signatures */ s?: Signed;  idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
   const e = a.get(id); if (!e || e.px === undefined) throw new Error("sign: no price for this order here");
   if (f.b !== me.idx || f.a === f.b || !me.keys[f.a]) throw new Error("sign: not for this server");
   if (f.pb !== e.px) throw new Error("sign: not the price given here");
@@ -269,7 +289,7 @@ export function coSign(me: { idx: number; now: number; key: Keypair; keys: Publi
   if (f.seen > e.pxSlot + 2n || f.seen + ord.FRESH_SLOTS < me.slot + 1n || f.seen < e.s.o.madeSlot) throw new Error("sign: slot");
   if (!Number.isInteger(f.time) || Math.abs(f.time - me.now / 1000) > TIME_OFF) throw new Error("sign: time");
   const no = check(e.s.o, me.mark, [f.pa, f.pb], me.pos); if (no) throw new Error(`sign: ${no.message}`);
-  const tx = fillTx(me.m, me.keys, e.s, f), msg = tx.message.serialize(); if (!signedBy(first, msg, me.keys[f.a].toBytes())) throw new Error("sign: the leader has not signed it");
+  const tx = fillTx(me.m, me.keys, me.s && same(me.s, e.s) ? me.s : e.s, f), msg = tx.message.serialize(); if (!signedBy(first, msg, me.keys[f.a].toBytes())) throw new Error("sign: the leader has not signed it");
   a.sign(id, { msg, lead: me.keys[f.a], seen: f.seen, at: me.now }); tx.sign([me.key]); tx.addSignature(me.keys[f.a], first); return tx;
 }
 /** the signature of one of the signers in a transaction */
