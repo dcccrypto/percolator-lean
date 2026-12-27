@@ -350,7 +350,8 @@ def handleOpenSeat (input : Ptr) : SolanaM Unit := do
   storeU64 s SeatOff.restBase (first ||| 0x8000000000000000) -- never a number of the other kind
 
 /-- Op 12 `SetKey` `[seat(W), rcfg, wallet(S)]`, data `[12, place 0 to 3, 0 x6, keyEnd @8, key @16]`: another trading key at this place, or none
-    (zero). Orders on their way end, resting ones too: else a key that comes back would bring the orders back that it signed before. -/
+    (zero). The order for the seat's number of now ends, and every resting one: else a key that comes back would bring the orders back that it signed before. The
+    number goes on by one only: orders that the wallet or another valid key has signed for later numbers stay good. A key that is gone signs nothing any more (1044). -/
 def handleSetKey (input : Ptr) : SolanaM Unit := do
   let (n, seat, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 3) Err.invalidInstructionData
@@ -1367,8 +1368,8 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
     what the pool holds, as if its owner had asked for it at any price: SettleClose fills it, from this slot on, at the last price that our pushers agreed on or at
     the mark, whichever is worse for the position, but at most 10 % from the mark (`forcedNear`), without a fee (`askPrice`). The gain up to there is the owner's. They cannot drop it
     while it can be filled, but what they asked for themselves stays and goes with it (`withOwn`), and they can still ask (`askOwn`).
-    Nothing happens, and it is no error, if the pool is not at its stop, the seat does not win against it, or is marked already: so several fit in one transaction and
-    nobody can spoil it for the others. -/
+    Nothing happens, and it is no error, if the pool is not at its stop, the seat does not win against it, or is marked already, while that close can still be filled
+    (150 slots; after them it is marked anew): so several fit in one transaction and nobody can spoil it for the others. -/
 def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 6) Err.invalidInstructionData
