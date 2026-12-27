@@ -328,6 +328,16 @@ do not hold them yet and answer `form`.
 
 "First price after the order" is a rule of the servers; the program cannot see when an order arrived. That is why it takes two of them.
 
+### Three of five, and where the keys lie
+A set of five keys that wants three needs no other program: `FastFill` takes the set's `k` (2 or 3). The servers take it from `need` in CFG (left out: 2) and compare it with the set on chain at the start. A fill with three signatures and both
+refreshes is 1,172 of 1,232 bytes. A set of 2 of 3 can not become 3 of 5 (`Apply` refuses, 1308), and a feed keeps its set for good, so this is for new markets. One key of a live set moves without a gap: `Propose` the new one, wait
+`addDelaySlots`, then `RemoveKey` of the old one and `Apply` in one transaction.
+
+`kms` in CFG instead of `keyFile` (`orders-server/signer.ts`): the key lies in AWS KMS and can not be copied. Whoever has the machine can still ask it for signatures, so it counts as a taken key until its rights are withdrawn.
+
+`e2e/rw/homes.ts`: five servers, home 0 on a stand-in for KMS, then a thief in the homes 0 and 1 who lies, stops, or both. Every order is filled by the other three, no signed price is further than 6 bps from the truth. A thief who leads
+with true prices does get a whole fill and keeps it: for a moment (up to 0.6 s here) he alone can send it, as with two of three. `e2e/rw/homes-chain.ts`: the same for the programs alone, a third key that falls, and what the price admin's or the registrar's key can do.
+
 ## Waiting time
 Local chain, press to the notice of the fill. Added network delay: 40 ms each way between trader, servers and chain, 2 ms between the servers:
 
