@@ -5,7 +5,7 @@ The hacked server signs whatever it is asked to, keeps every signature, and brin
 An honest server i (orders-server/rules.ts, `Answers`): its node's slot `at` (0..LAG behind the chain), the order that is open there, whether it is refused, whether it has signed it and up to which slot that can land,
 the order before that one if it was signed (`before`), all that it has refused (`buried`), and the first slot from which it takes orders after a restart (`since`).
   take     the order's first slot has come (made <= at + AHEAD); nothing is in its way (`blocks`)
-  pass     what is taken goes to the other honest server at once; that one answers "yours has a rival here" (`rival`, `passed`, `twice`), and what is not signed yet dies on both sides. Messages arrive; a lost one is not in this world
+  pass     what is taken goes to the other honest server at once; that one answers "yours has a rival here" (`rival`, `passed`, `twice`), and what is not signed yet dies on both sides. Messages arrive, and each answer is heeded: a server that puts a limit on them loses the rule ("only so many answers"), so orders-server/server.ts has none (`passed`)
   sign     together with the hacked server: a whole fill, which can land in slots made..min(last, seen + FRESH) as PoolOrders.lean:645-648 has it
   restart  one server, once: it forgets all but the newest `made` that it has taken; its node may be one slot further behind than before. PAIR is not claimed then: the server that is asked has forgotten, as if it were down,
            and the hacked one stands beside a single honest one. No rule of the servers mends that (one that "does not know" could stop them all). It is written on the page; ONE and LOOK must hold
@@ -22,14 +22,14 @@ T, FRESH, SEEN, LAG = 5, 2, 1, 1
 # strict: two orders share no slot; ahead: slots before `made` in which an order is taken; keep: the signed order that was put aside is still in the way / is still told to others; heed: an answer about an order that was heard of before counts; floor: slots after a restart
 NEW = dict(strict=True, ahead=1, keep=True, tells=True, heed=True, floor=FRESH + SEEN + 1)
 RULES = {"new": (NEW, set()), "new, with a restart": ({**NEW, "restart": 1}, {"PAIR"}), "a shared slot (a9c8fe96c)": ({**NEW, "strict": False, "ahead": 2}, {"ONE", "LOOK"}), "a shared slot, taken in time": ({**NEW, "strict": False}, {"ONE"}), "early (taken two slots ahead)": ({**NEW, "ahead": 2}, {"LOOK"}),
-         "the one put aside is forgotten": ({**NEW, "keep": False, "tells": False}, {"ONE", "PAIR"}), "the one put aside is not told to others": ({**NEW, "tells": False}, {"PAIR"}), "an answer about an old order is dropped": ({**NEW, "heed": False}, {"PAIR"}), "an answer about an order that was refused here is dropped": ({**NEW, "own": True}, {"PAIR"}), "a restart waits too short": ({**NEW, "floor": FRESH, "restart": 1}, {"ONE", "PAIR"})}
-AT, OP, DE, SG, BE, BG, BU, SI, AN, RE = range(10)            # node, open order, refused, signed up to slot, the one before, up to slot, refused ones, since, newest made, restarts left
+         "the one put aside is forgotten": ({**NEW, "keep": False, "tells": False}, {"ONE", "PAIR"}), "the one put aside is not told to others": ({**NEW, "tells": False}, {"PAIR"}), "an answer about an old order is dropped": ({**NEW, "heed": False}, {"PAIR"}), "an answer about an order that was refused here is dropped": ({**NEW, "own": True}, {"PAIR"}), "only so many answers are heard (a877a118f: 12)": ({**NEW, "most": 1}, {"PAIR"}), "a restart waits too short": ({**NEW, "floor": FRESH, "restart": 1}, {"ONE", "PAIR"})}
+AT, OP, DE, SG, BE, BG, BU, SI, AN, RE, HE = range(11)        # node, open order, refused, signed up to slot, the one before, up to slot, refused ones, since, newest made, restarts left, answers heard (only where they are counted)
 
 def world(job):
     name, W = job; c = RULES[name][0]; found = {}
     share = lambda x, y: (W[x][0] <= W[y][1] and W[y][0] <= W[x][1]) if c["strict"] else (W[x][0] < W[y][1] and W[y][0] < W[x][1])
     live = lambda o, g, at: g >= 0 and min(W[o][1], g + FRESH) >= at
-    s0 = (0, (0, -1, 0, -1, -1, -1, 0, -1, -1, c.get("restart", 0)), (0, -1, 0, -1, -1, -1, 0, -1, -1, 0), ())
+    s0 = (0, (0, -1, 0, -1, -1, -1, 0, -1, -1, c.get("restart", 0), 0), (0, -1, 0, -1, -1, -1, 0, -1, -1, 0, 0), ())
     way, todo = {s0: None}, [s0]
     def note(k, s, a):
         if k in found: return
@@ -62,10 +62,13 @@ def world(job):
                     if not v[DE] and v[SG] < 0 and at + 1 <= W[p][1]: note("LOOK", s, a + f" in the place of {'XYZ'[p]}")
                     if live(p, v[SG], at): be, bg = p, v[SG]
                     bu |= 1 << p
-                x = (at, o, 0, -1, be, bg, bu, v[SI], max(v[AN], m), v[RE]); y = w; q = blocks(w, o, c["tells"])
+                x = (at, o, 0, -1, be, bg, bu, v[SI], max(v[AN], m), v[RE], v[HE]); y = w; q = blocks(w, o, c["tells"])
                 if q >= 0:
                     y = kill(w, q); a += f", the other one has {'XYZ'[q]}"
-                    if c["heed"] and not (c.get("own") and v[BU] >> q & 1): x = kill(x, o)
+                    if "most" in c:
+                        if v[HE] >= c["most"]: a += ", its answer falls under a limit"
+                        else: x = kill(x, o)[:HE] + (v[HE] + 1,)
+                    elif c["heed"] and not (c.get("own") and v[BU] >> q & 1): x = kill(x, o)
                 nxt.append((a, pair(x, y)))
             o = v[OP]
             if o >= 0 and not v[DE]:
@@ -76,7 +79,7 @@ def world(job):
                         if p != o and max(t, W[o][0], W[p][0]) <= min(W[o][1], W[p][1], g + FRESH, h + FRESH): note("ONE" if k == i else "PAIR", s, a)
                     nxt.append((a, pair(v[:SG] + (g,) + v[BE:], w, tuple(sorted({f for f in fills if (f[0], f[1]) != (o, i)} | {(o, i, g)})))))
             if v[RE]:
-                for back in (0, 1): nxt.append((f"{me} starts again, its node {back} back", pair((max(at - back, 0), -1, 0, -1, -1, -1, 0, max(v[AN], at - back + c["floor"]), v[AN], 0), w)))
+                for back in (0, 1): nxt.append((f"{me} starts again, its node {back} back", pair((max(at - back, 0), -1, 0, -1, -1, -1, 0, max(v[AN], at - back + c["floor"]), v[AN], 0, v[HE]), w)))
         for a, y in nxt:
             if y not in way: way[y] = (s, a); todo.append(y)
     return name, W, len(way), found
