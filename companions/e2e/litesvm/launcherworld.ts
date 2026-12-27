@@ -3,16 +3,17 @@ import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@sola
 import { RelayWorld, Source, ADAPTER_SIZE } from "./relayworld.js";
 import { MARKET_SIZE, TOKEN, le, r, w, withKey } from "./world.js";
 import * as LC from "../../client/launcher.js";
+import * as rc from "../../client/risk.js";
 import * as C from "../../core2/index.js";
 import { deriveRelayPda, RELAY_CFG_SIZE } from "../../client/feedrelay.js";
 
 export const TERMS: LC.LaunchParams = { imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 100n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 600n, minMm: 1000n, fundingCfg: 0n };
 export type Launch = { market: Keypair; record: Keypair; oracleCfg: Keypair; creator: Keypair; cls: 0 | 1; split: PublicKey; pool: PublicKey; auth: PublicKey; src: Source; idx: number; quote?: { src: Source; idx: number }; terms: LC.LaunchParams };
-type InitOpts = Partial<{ protocolBps: bigint; bufferBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedRelay: PublicKey | undefined; authority: PublicKey; insuranceModule: PublicKey; gateCfg: PublicKey }>;
+type InitOpts = Partial<{ protocolBps: bigint; bufferBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedRelay: PublicKey | undefined; authority: PublicKey; insuranceModule: PublicKey; gateCfg: PublicKey; liquidity: { bps: bigint; riskController: PublicKey } }>;
 
 export class LauncherWorld extends RelayWorld {
   owner_ = Keypair.generate(); lcfg = Keypair.generate(); registry = Keypair.generate(); regIdx = new Map<string, number>();
-  readonly bps = { protocol: 3000n, buffer: 2000n }; readonly pool = { cooldown: 150n, delay: 1500n };
+  readonly bps: { protocol: bigint; buffer: bigint } = { protocol: 3000n, buffer: 2000n }; readonly pool = { cooldown: 150n, delay: 1500n };
   constructor(o: { init?: boolean; gateCfg?: PublicKey } = {}) {
     super(); this.lamports(this.owner_.publicKey, 10_000_000_000);
     if (o.init === false) return;
@@ -74,8 +75,19 @@ export class LauncherWorld extends RelayWorld {
   markShortIx(l: Launch) { return LC.unverifyMark(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey }); }
   markIx(l: Launch) { return LC.unverifyMarkDeviation(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, market: l.market.publicKey, oracleCfg: l.oracleCfg.publicKey, feeds: this.feedLegs(l).map((x) => x.feed) }); }
   payees(l: Launch) { return { protocol: this.token(this.owner_.publicKey, 0n), creator: this.token(l.creator.publicKey, 0n), transit: this.token(l.split, 0n) }; }
-  distributeIx(l: Launch, t: { protocol: PublicKey; creator: PublicKey; transit: PublicKey }) {
-    return LC.distribute(this.launcher, { cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit, bufPool: l.pool });
+  /** the config of the creator's pool and, if the pool is there, its portfolio; undefined for a record without a liquidity part */
+  liquidityOf(l: Launch): { cfg: PublicKey; portfolio?: PublicKey } | undefined {
+    if (this.rec(l).liquidityBps === 0n) return undefined; const prog = LC.parseLauncherCfg(this.data(this.lcfg.publicKey)).riskController, cfg = rc.deriveRiskCfg(prog, l.market.publicKey, l.creator.publicKey)[0], a = this.get(cfg);
+    return { cfg, portfolio: a && a.owner.equals(prog) && a.data.length === rc.RC_CFG_SIZE && a.data.readUInt32LE(0) === 0x43524c50 ? rc.parseRiskCfg(a.data).lpPortfolio : undefined };
+  }
+  /** a second config of the same launcher, with the four-part split; every launch after this uses it */
+  fourParts(riskController: PublicKey, o: InitOpts = {}) {
+    this.lcfg = Keypair.generate(); this.registry = Keypair.generate(); this.regIdx = new Map(); this.bps.protocol = LC.FEE_SPLIT.protocolBps; this.bps.buffer = LC.FEE_SPLIT.bufferBps;
+    this.set(this.lcfg.publicKey, Buffer.alloc(LC.LAUNCHER_CFG_SIZE), this.launcher); this.set(this.registry.publicKey, Buffer.alloc(LC.FEED_REGISTRY_SIZE), this.launcher);
+    this.must(this.initIx({ liquidity: { bps: LC.FEE_SPLIT.liquidityBps, riskController }, ...o }), [this.lcfg, this.registry, this.admin]);
+  }
+  distributeIx(l: Launch, t: { protocol: PublicKey; creator: PublicKey; transit: PublicKey }, liquidity = this.liquidityOf(l)) {
+    return LC.distribute(this.launcher, { liquidity, cfg: this.lcfg.publicKey, record: l.record.publicKey, percolator: this.core, dex: this.dex, market: l.market.publicKey, splitPda: l.split, mint: this.mint, dexVault: this.vault, protocolTok: t.protocol, creatorTok: t.creator, tokenProgram: TOKEN, bufTok: t.transit, bufPool: l.pool });
   }
   /** somebody with `amount` and an empty receipt for the market's buffer pool */
   staker(l: Launch, amount: bigint) {
