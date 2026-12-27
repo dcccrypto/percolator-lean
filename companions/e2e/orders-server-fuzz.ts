@@ -3,7 +3,7 @@
  * after the order has come to this server AND after the chain has made its number the seat's next one. A trader does random things (orders of both sides with
  * one number, numbers that are not due yet, sent to one server now and to another one later, new trading keys), in half of the runs with a server of his own
  * that asks for any signature at any time and sends it when it likes. And no honest server signs two orders with one number that can both land. Judged by the chain's and the prices' own books, not by what the servers believe.
- * LIE=1: the price is taken before the seat is looked at; 2: a price is good for whatever slot is asked; 3: a refusal frees the number. Each must be caught.
+ * LIE=1: the price is taken before the seat is looked at; 2: a price is good for whatever slot is asked (rare: RUNS=200); 3: a refusal frees the number. Each must be caught.
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
@@ -35,7 +35,7 @@ async function run(evil: boolean) {
     const f: Fill = { a, b, pa, pb: e.px, cap: 1n, seen, time: Math.floor(t / 1000), blockhash: hash, refreshTrader: false, refreshPool: false }; const first = ed25519.sign(fillTx(m, keys, o.s, f).message.serialize(), servers[a].secretKey.subarray(0, 32)); let sig: Uint8Array; try { sig = sigOf(coSign({ idx: b, now: t, key: servers[b], keys, m, cap: 1n, slot: slot(), mark: px, pos: 0n, holds: { trader: false, pool: false } }, answers[b], id, f, first), keys[b]); } catch { return; }
     const msg = fillTx(m, keys, o.s, f).message.serialize(); if (!ed25519.verify(sig, msg, keys[b].toBytes())) tellBad("a signature for something else"); if (honest(a)) answers[a].sign(id, { msg, lead: keys[a], seen, at: t }); count.signed++;
     const tx: Tx = { o, f, seen, name: ed25519.sign(msg, servers[a].secretKey.subarray(0, 32)), dead: false, due: t + (honest(b) ? Math.min(wait, between(50, 400)) : wait) }; /* an honest second signer sends it at once */ txs.push(tx);
-    for (const y of txs) if (y !== tx && !y.dead && y.o.job !== o.job && y.o.s.o.seq === o.s.o.seq && o.s.o.seq >= seq && slot() <= y.seen + 10n && slot() <= y.o.s.o.lastSlot && /* (in more than the one slot in which the first ends and the next begins) */ o.s.o.madeSlot < y.o.s.o.lastSlot && y.o.s.o.madeSlot < o.s.o.lastSlot && [y.f.a, y.f.b].some((h) => honest(h) && (h === a || h === b))) tellBad(`server ${[y.f.a, y.f.b].find((h) => h === a || h === b)} has signed two orders with number ${o.s.o.seq} that can both land`); };
+    for (const y of txs) if (y !== tx && !y.dead && y.o.job !== o.job && y.o.s.o.seq === o.s.o.seq && o.s.o.seq >= seq && slot() <= y.seen + 10n && slot() <= y.o.s.o.lastSlot && o.s.o.madeSlot <= y.o.s.o.lastSlot && y.o.s.o.madeSlot <= o.s.o.lastSlot && [y.f.a, y.f.b].some((h) => honest(h) && (h === a || h === b))) tellBad(`server ${[y.f.a, y.f.b].find((h) => h === a || h === b)} has signed two orders with number ${o.s.o.seq} that can both land`); };
   for (; t < T0 + 30_000; t += STEP) {
     if (chance(0.5)) { const d = BigInt(Math.floor(rnd() * 80_000)); px += chance(0.5) ? d : -d; }
     for (const h of [0, 1, 2]) if (chance(0.4)) { const at = t - Math.floor(rnd() * STEP); const two = chance(0.5), x = { at, px, long: px + (two ? BigInt(Math.floor(between(1, 20_000))) : 0n), short: px - (two ? BigInt(Math.floor(between(1, 20_000))) : 0n) }; ticks[h].push(x); answers[h].tick(x, slot()); }

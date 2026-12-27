@@ -53,23 +53,28 @@ export const same = (x: Signed, y: Signed) => whole(x) === whole(y);
 /** what the trader has signed. Portfolio and pool come beside it and anybody can change them on the way, so a copy with another portfolio is not another order */
 const signed = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.key.toBase58()}`;
 
+/** An order is taken when its first slot has come: the chain is one further than what our node has said. Not before, or its price would stand while the trader can still put a later order in its place */
+export const AHEAD = 1n;
 /** so many slots an order must have left when it comes */
 export const LEFT = 2n;
 /** a transaction that this server has signed: `lead` pays, and its signature is the transaction's name */
 type Given = { msg: Uint8Array; lead: PublicKey; seen: bigint; /** this machine's clock when it was signed */ at: number };
-type Entry = { s: Signed; arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** those that may still land */ out: Given[]; /** the last slot of an order before this one that was signed here: this one stands in front of it */ held: bigint; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
-/** `y` was signed for slots in which `x` can not land any more. The orders say so themselves and the program holds both to it, so every server knows the same, whatever its node has heard: such two never have one number at one time, and nobody has to agree when it is free again */
-export const after = (y: Signed, x: Signed) => y.o.madeSlot >= x.o.lastSlot;
+type Held = { s: Signed; /** the transactions with it that may still land */ out: Given[] };
+type Entry = Held & { arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** the order before this one, if it was signed here: this one took its place, and it may still land in its own slots */ before?: Held; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
+/** `y` was signed for slots in which `x` can not land any more. The orders say so themselves and the program holds both to it, so every server knows the same, whatever its node has heard. Not one slot in
+ *  common: in that one a server could sign both, and until then a trader could take the first one back for nothing */
+export const after = (y: Signed, x: Signed) => y.o.madeSlot > x.o.lastSlot;
 const OVER = new No("over", "its last slot has passed");
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
   /** whose signature was found good here: it is checked once for each order, however often the order comes to the door */ private sure = new WeakSet<Signed>();
   private open = new Map<string, Entry>(); /** by the whole order: a no stays a no until the order's last slot, whatever other order takes its number */ private buried = new Map<string, { no: No; last: bigint; at: number; gave: boolean; key: string }>(); /** how many of them each key has signed */ private by = new Map<string, number>();
-  /** `startSlot`: orders that were signed before this server started may have been answered already, so it refuses them. The one that ran before took orders up to two slots ahead of its own, and the node that says the first slot may be a little behind: so it is four more, or the newest order that was answered before (`since` in server.ts) */
+  /** `startSlot`: this server does not know what it has signed before it started, so it takes no order for a slot in which that could still land (`since` in server.ts) */
   constructor(private startSlot: bigint, private mostBuried = 20_000, private eachBuried = 200) {}
   /** what an order must be before anything is done for it; also for one that comes a second time */
-  door(s: Signed, slot: bigint, ahead = 2n) {
+  door(s: Signed, slot: bigint, ahead = AHEAD) {
     if (s.o.resting || s.o.trigger) throw new No("form", "these servers do not take resting orders yet");
+    if (s.o.lastSlot <= s.o.madeSlot) throw new No("form", "its last slot is not after its first one");
     if (s.o.madeSlot <= this.startSlot) throw new No("old", "signed before this server started: sign again");
     if (s.o.madeSlot > slot + ahead) throw new No("busy", "signed for a slot that has not come here yet"); // a price must not be older than the slot from which the fill counts
     if (s.o.lastSlot < slot + LEFT) throw new No("over", "its last slot has passed, or is too near"); // the fill would come too late and cost the servers a fee
@@ -81,15 +86,24 @@ export class Answers {
    *  (seat, key, number: `seatReady`), so no answer of the chain that he brings about decides later whether this price counts. */
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
     this.door(s, slot); const id = idOf(s.o); let e = this.open.get(id);
-    let held = 0n;
-    if (e && !same(e.s, s) && s.o.madeSlot >= e.held && (after(s, e.s) || (e.dead && !this.live(e, slot, arrived)))) { this.refuse(e.s, OVER); /* (`s` has waited for its first slot: `accept`) */ held = this.live(e, slot, arrived) && e.s.o.lastSlot > e.held ? e.s.o.lastSlot : e.held; if (!this.bury(e.s, e.dead!, arrived, e.gave, false, 2 * this.mostBuried)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined; } // this one was signed for later slots; or the first one was refused, and nothing that was signed for it can land
-    if (e && !same(e.s, s)) throw new No("number", `another order has this number until slot ${e.held > e.s.o.lastSlot ? e.held : e.s.o.lastSlot}`);
+    let before: Held | undefined;
+    if (e && !same(e.s, s)) {
+      const r = this.blocks(e, s, slot, arrived) ?? (after(e.s, s) && this.alive(e, slot, arrived) ? e.s : undefined); if (r) throw new No("number", `another order has this number until slot ${r.o.lastSlot}`);
+      // this one was signed for later slots, and the first of them has come; or the one before was refused, and nothing that was signed for it can land
+      this.refuse(e.s, OVER); before = this.live(e, slot, arrived) ? { s: e.s, out: e.out } : e.before; if (!this.bury(e.s, e.dead!, arrived, e.gave, false, 2 * this.mostBuried)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined;
+    }
     if (e?.dead) throw e.dead;
-    if (!e) this.open.set(id, (e = { s, arrived, pxSlot: 0n, out: [], held, told: [] }));
+    if (!e) this.open.set(id, (e = { s, arrived, pxSlot: 0n, out: [], before, told: [] }));
     return e.px !== undefined ? Promise.resolve(e.px) : new Promise((ok, no) => e!.told.push({ ok, no }));
   }
   /** By the slot, and by the clock as well: one wrong answer of a node must not free a number while a transaction with it is on its way. */
-  private live(e: Entry, slot: bigint, now: number) { return e.out.some((g) => now - g.at < LIVE_MS || (e.s.o.lastSlot >= slot && g.seen + ord.FRESH_SLOTS >= slot)); }
+  private live(e: Held, slot: bigint, now: number) { return e.out.some((g) => now - g.at < LIVE_MS || (e.s.o.lastSlot >= slot && g.seen + ord.FRESH_SLOTS >= slot)); }
+  private alive(e: Entry, slot: bigint, now: number) { return !e.dead || this.live(e, slot, now); }
+  /** What stands in the way of `s`: an order with its number that can still fill and shares a slot with it. The one that is open here, or the one whose place that took: both `take` and `rival` ask this, so what one
+   *  server refuses is also what it tells the others */
+  private blocks(e: Entry, s: Signed, slot: bigint, now: number): Signed | undefined {
+    const shares = (x: Signed) => !after(s, x) && !after(x, s); if (this.alive(e, slot, now) && shares(e.s)) return e.s; return e.before && this.live(e.before, slot, now) && shares(e.before.s) ? e.before.s : undefined;
+  }
   /** a new price of the market; every order that arrived before it was made and has none yet gets it */
   tick(t: Tick, slot: bigint) { for (const e of this.open.values()) if (e.px === undefined && !e.dead && t.at > e.arrived) { const px = (e.s.o.buys ? t.long : t.short) ?? t.px; e.px = px; e.pxSlot = slot; e.told.forEach((f) => f.ok(px)); e.told = []; } }
   /** from now on this order gets no signature here */
@@ -107,9 +121,9 @@ export class Answers {
    *  leader's signature first), and a server that takes a signature and keeps it is asked last (`Partners`). */
   sign(id: string, g: Given) { const e = this.open.get(id); if (!e || e.dead) throw new Error("sign: no such order here"); e.gave = true; e.out.push(g); }
   /** another order with the number of this one that can still fill: open here, or signed here a moment ago */
-  rival(s: Signed, slot: bigint, now: number): Signed | undefined { const e = this.open.get(idOf(s.o)); return e && signed(e.s) !== signed(s) && !after(s, e.s) && !after(e.s, s) && (!e.dead || this.live(e, slot, now)) ? e.s : undefined; }
+  rival(s: Signed, slot: bigint, now: number): Signed | undefined { const e = this.open.get(idOf(s.o)), r = e && this.blocks(e, s, slot, now); return r && signed(r) !== signed(s) ? r : undefined; }
   /** the chain took a transaction and refused it: that one can never come again. `sig`: its first signature; it counts only if it is one that was signed here */
-  fell(id: string, sig: Uint8Array) { const e = this.open.get(id); if (e) e.out = e.out.filter((g) => { try { return !signedBy(sig, g.msg, g.lead.toBytes()); } catch { return true; } }); }
+  fell(id: string, sig: Uint8Array) { const e = this.open.get(id); for (const x of [e, e?.before]) if (x) x.out = x.out.filter((g) => { try { return !signedBy(sig, g.msg, g.lead.toBytes()); } catch { return true; } }); }
   /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
    *  once. After a signature a no is not that: the other signer can keep the transaction and send it until the order's last slot */
   never(s: Signed) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s)) return !!e.dead && !e.gave; const b = this.buried.get(whole(s)); return !!b && !b.gave; }
