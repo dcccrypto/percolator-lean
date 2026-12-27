@@ -66,6 +66,7 @@ namespace CfgOff
   def bookLossAt    : UInt64 := 392  -- what the pool lost lately, collateral atoms
   def bookMark      : UInt64 := 400  -- the mark at the last look
   def bookSlot      : UInt64 := 408  -- the slot of the last look
+  def bookHeld      : UInt64 := 416  -- what the pool held then (`heldNow`); 0 = a pool of a program before 27 Dec
 end CfgOff
 
 def CFG_VERSION : UInt8 := 7
@@ -166,8 +167,9 @@ def USER_MOVE_BPS : UInt64 := 90
 
 /-! ### The loss book of a user market's pool (docs/pool-orders.md, "Whoever can move the price")
     The price of a thin token can be moved by whoever pays for it, and no rule about prices sees the difference to a real move. So the
-    pool of a user's market counts what it loses. The loss of a pool between two looks is its position times the move of the mark: only a
-    fill changes the position, and every fill looks first. Deposits and withdrawals do not enter, so nobody can hide a loss with money.
+    pool of a user's market counts what it loses. The loss of a pool between two looks is its position times the move of the mark. A
+    fill changes the position, so it looks first and writes down what it leaves. Core can cut the position without this program; the book then goes on with what it
+    wrote down, and the mark waits until somebody has looked (`wasCut`). Deposits and withdrawals do not enter, so nobody can hide a loss with money.
     A gain pays back a loss and never counts ahead. The book forgets a tenth of the pool a day, for all the time since the last look: a refused
     opening leaves no look, so with a limit of one day a pool that lost a fifth would never open again.
     A side of the market may be worth `(a tenth of the pool - the loss) * 2`: a fifth of the pool with an empty book, nothing after a
@@ -199,20 +201,51 @@ def bookRoom (eq loss : UInt64) : UInt64 :=
   if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return 0
   return 1
 
+/-- What a position of `units` on side `long` is worth in contracts, rounded down: all that Core lets its holder trade away. -/
+@[noinline] def sideWorth (mData : Ptr) (long : Bool) (units : UInt64) : SolanaM UInt64 := do
+  let oi  ← loadU64 mData (if long then MktOff.oiLong else MktOff.oiShort)
+  let raw ← loadU64 mData (if long then MktOff.rawBasisLong else MktOff.rawBasisShort)
+  OldKernels.worth units oi raw
+
+/-! What the pool held at the last look, in one word: the contracts, bit 62 (always, so the word is not 0) and bit 63 for long. A side holds less than 2^54 contracts. -/
+def HELD_SEEN : UInt64 := 0x4000000000000000
+def HELD_LONG : UInt64 := 0x8000000000000000
+def heldWord (m : UInt64) (long : Bool) : UInt64 := m ||| HELD_SEEN ||| (if long then HELD_LONG else 0)
+def heldMag  (w : UInt64) : UInt64 := w &&& 0x3FFFFFFFFFFFFFFF
+def heldLong (w : UInt64) : Bool := w >>> 63 == 1
+
+/-- **What the pool holds**, in contracts, rounded down: what ops 16 and 21 can close. The wait of the mark, the stop, the book and the closes all ask this function. When
+    the wait rounded up, one atom on a side that Core had cut kept the mark still, and no op could close it (review of 27 Dec). -/
+@[noinline] def poolHas (mData lpData mid : UInt64) : SolanaM UInt64 := do
+  sideWorth mData (← legLong lpData mid) (← legRawMag lpData mid)
+
+/-- The same with its side, as the book keeps it. -/
+@[noinline] def heldNow (mData lpData mid : UInt64) : SolanaM UInt64 := do
+  return heldWord (← poolHas mData lpData mid) (← legLong lpData mid)
+
+/-- 1 if the pool holds less than at the last look. Every fill writes down what it leaves, so then somebody went past this program: Core lets anybody close a broke seat
+    (Op 12), and that cuts the pool's contracts; it lets anybody take over a position under its margin (Op 15) and clear units that are worth nothing (Op 13). What the mark
+    has moved since the last look was lost on the contracts of then. -/
+@[noinline] def wasCut (cData mData lpData mid : UInt64) : SolanaM UInt64 := do
+  if heldMag (← heldNow mData lpData mid) < heldMag (← loadU64 cData CfgOff.bookHeld) then return 1
+  return 0
+
 /-- What `m` contracts are worth over a move from `was` to `mark`; rounded against the pool's room. -/
 @[noinline] def moveWorth (m was mark : UInt64) (lost : Bool) : SolanaM UInt64 := do
   let d := if was < mark then mark - was else was - mark
   if lost then OldKernels.mulDiv64CeilSat m d POS_SCALE else mulDiv64 m d POS_SCALE
 
-/-- The loss book as it stands now: what it said at the last look, less what it forgets, and the move of the mark since then on the `m` contracts that the pool
-    holds. It writes nothing: `bookLoss` stores it, and the relay only asks. -/
-@[noinline] def bookAt (cData mData : Ptr) (eq m : UInt64) (long : Bool) (now : UInt64) : SolanaM UInt64 := do
+/-- The loss book as it stands now: what it said at the last look, less what it forgets, and the move of the mark since then on the contracts that the pool held then,
+    whatever Core has left of them. It writes nothing: `bookLoss` stores it, and the relay only asks. -/
+@[noinline] def bookAt (cData mData lpData mid now : UInt64) : SolanaM UInt64 := do
+  let seen ← loadU64 cData CfgOff.bookHeld
+  let held ← if seen == 0 then heldNow mData lpData mid else pure seen
   let mark ← loadU64 mData MktOff.markPrice
   let was ← loadU64 cData CfgOff.bookMark
   let last ← loadU64 cData CfgOff.bookSlot
-  let lost := long == (mark < was)
-  let v ← moveWorth m was mark lost
-  let fade ← fadeOf eq (now - last)
+  let lost := heldLong held == (mark < was)
+  let v ← moveWorth (heldMag held) was mark lost
+  let fade ← fadeOf (← freshEquity mData lpData mid) (now - last)
   return bookNext (← loadU64 cData CfgOff.bookLossAt) fade v lost
 
 end Companions.RiskController
@@ -292,7 +325,7 @@ def POOL_SHARE : UInt64 := 2
 
 /-- What the pool's own position is worth, rounded up. -/
 @[noinline] def poolHeld (mData lpData mid : UInt64) : SolanaM UInt64 := do
-  OldKernels.mulDiv64CeilSat (← legPosMag lpData mData mid) (← loadU64 mData MktOff.markPrice) POS_SCALE
+  OldKernels.mulDiv64CeilSat (← poolHas mData lpData mid) (← loadU64 mData MktOff.markPrice) POS_SCALE
 
 /-- **The stop.** 1 for a pool that lost more than a fifth of what it still has (`loss`, from its book), or whose own position is worth more than half of it. -/
 @[noinline] def pastStop (mData lpData mid loss : UInt64) : SolanaM UInt64 := do
@@ -305,14 +338,15 @@ def POOL_SHARE : UInt64 := 2
     something on the other side, however little. Then the seats that win against it are closed first, by ops 21 and 16, which anybody may send. The other way the mark is free. So
     however late the keeper is, the pool is never further past its stop than the last step that the mark made.
     No size is let through: until 27 Dec a position under a 200th of the pool's money was, and a person on both sides took a third of a pool in such pieces. Dust does not hold
-    a market for long either: it costs the pool nothing, so the mark goes on as soon as the book has forgotten what the pool is past its stop. -/
+    a market for long either: it costs the pool nothing, so the mark goes on as soon as the book has forgotten what the pool is past its stop.
+    And 1 both ways if the pool holds less than at the last look (`wasCut`): the loss up to here is not in the book yet, and the next step of the mark would mix it with what comes
+    after. Op 21 looks, with any seat or with none, and so does every fill. -/
 @[noinline] def markWaits (cData mData lpData now up : UInt64) : SolanaM UInt64 := do
   if (← hasBook cData mData) == 0 then return 0
   let mid ← loadU64 mData MktOff.marketId
-  let m ← legPosMag lpData mData mid
-  if m == 0 then return 0
-  let long ← longWord lpData mid
-  if long == up then return 0
-  pastStop mData lpData mid (← bookAt cData mData (← freshEquity mData lpData mid) m (long == 1) now)
+  if (← wasCut cData mData lpData mid) == 1 then return 1
+  if (← poolHas mData lpData mid) == 0 then return 0
+  if (← longWord lpData mid) == up then return 0
+  pastStop mData lpData mid (← bookAt cData mData lpData mid now)
 
 end Companions.PoolOrders

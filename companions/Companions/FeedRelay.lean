@@ -163,6 +163,7 @@ namespace CfgOff
   def market        : UInt64 := 232 -- Pubkey (mode 1)
   def marketId      : UInt64 := 264 -- u64 (mode 1: binds this Core market instance)
   def pdaBump       : UInt64 := 272 -- u8  (mode 1: bump of PDA ["frly", cfg])
+  def hadPool       : UInt64 := 273 -- u8  (mode 1, source type 4: 1 = the market has had positions, so its pool has a loss book)
   def paceAgg       : UInt64 := 276 -- u32 (mode 1, source type 4: which agreement was paid last, the low 32 bits of the feed's `aggCount`)
   def ewmaAlphaBps  : UInt64 := 280 -- u64 (mode 1: Toly's `ewmaBlendU64` weight; 0 = pass-through)
   def ewmaMaxDevBps : UInt64 := 288 -- u64 (mode 1)
@@ -2787,11 +2788,15 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let rS  ← loadU64 mData MktOff.rawBasisShort
   let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
   let user := srcType == SRC_PUSH && !isEmpty
-  if user then SolanaM.require (n >= 8) RErr.noPool
+  -- a market of a user that has had positions asks its pool when it is empty too: Core can cut the last position away before the book has seen its loss (`wasCut`), and an empty market's mark is free
+  let had ← if srcType == SRC_PUSH then loadU8 cData CfgOff.hadPool else pure 0
+  let asks := user || had == 1
+  if asks then SolanaM.require (n >= 8) RErr.noPool
+  if user && had == 0 then storeU8 cData CfgOff.hadPool 1
   let aim ← if srcType == SRC_PUSH then pushAim (AccountView.dataPtr source) oldP smooth (if isEmpty then 1 else 0) else pure smooth
   let paid ← if srcType == SRC_PUSH then paidNow cData (AccountView.dataPtr source) curSlot else pure 0
-  let waits ← if user then poolHolds mkt root progId curSlot aim else pure 0
-  let target ← if user then pacedTarget cData oldP aim waits paid else pure aim
+  let waits ← if asks then poolHolds mkt root progId curSlot aim else pure 0
+  let target ← if user || waits != 0 then pacedTarget cData oldP aim waits paid else pure aim
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let fundingCfg ← loadU64 mData MktOff.fundingCfg
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0

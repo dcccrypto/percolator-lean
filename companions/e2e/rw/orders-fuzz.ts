@@ -138,6 +138,8 @@ function world(run: number) {
         const r = W.get(recKey(x)) ? (W.recOf(q.p, x.s.pfl) as bigint) : 0n; if (r > 0n) recL += r; else recS -= r;
       }
       const lp = W.size(q.p, { pfl: q.p.lp }) as bigint; longs = posL + (lp > 0n ? lp : 0n); shorts = posS + (lp < 0n ? -lp : 0n);
+      // the book of a user's market has written down what the pool holds, contracts and side, after every fill and every close by op 22 (one contract of rounding where Core has cut a side and op 23 closed two seats)
+      if (q.user && W.of(q.p.l.market.publicKey, "status") === 0n) { const word = W.data(q.p.rcfg).readBigUInt64LE(416) as bigint, has = W.has(q.p) as bigint, then = (word >> 63n ? 1n : -1n) * (word & ((1n << 62n) - 1n)); if (word === 0n ? has !== 0n : abs(then - has) > (cut.has(m) ? 1n : 0n)) fail(`market ${m}: the pool holds ${has}, its book has ${word === 0n ? "nothing" : then}`); }
       if (cut.has(m)) return;
       if (lp !== -sum) fail(`market ${m}: the pool holds ${lp}, the seats ${sum}`);
       if (W.of(q.p.l.market.publicKey, "oiLong") !== longs || longs !== shorts) fail(`market ${m}: open interest ${W.of(q.p.l.market.publicKey, "oiLong")}, longs ${longs}, shorts ${shorts}`);

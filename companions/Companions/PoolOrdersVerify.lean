@@ -15,6 +15,7 @@
      pool can be dropped or begun anew only after the last slot in which it can be filled; `askPrice_forced`: it waits for nothing and takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
      closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
+  8. `heldWord_ok`, `wasCut_ok`, `cut_waits`: when Core has cut the pool's position past this program the mark waits both ways until a look; `nothing_to_close_nothing_waits`: less than one contract stops nothing.
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
@@ -1253,6 +1254,48 @@ theorem pair_part {over a b r : UInt64} {s t : SvmState} (h : (do lowerOf over (
   obtain ⟨e1, -⟩ := lowerOf_ok h1; obtain ⟨e2, -⟩ := lowerOf_ok h2; subst e1; subst e2
   have p := lower_le over (lower a b); have q := lower_le a b
   omega
+
+/-! ### What the pool held at the last look -/
+
+/-- **The word that the book keeps says exactly what the pool held**: its contracts and its side, for any number that a side of a market can have, and it is never 0. -/
+theorem heldWord_ok (m : UInt64) (long : Bool) (h : m.toNat < 2 ^ 62) : heldMag (heldWord m long) = m ∧ heldLong (heldWord m long) = long ∧ heldWord m long ≠ 0 := by
+  have h : m < 0x4000000000000000 := UInt64.lt_iff_toNat_lt.mpr h
+  unfold heldMag heldLong heldWord HELD_SEEN HELD_LONG
+  cases long <;> refine ⟨?_, ?_, ?_⟩ <;> simp only [Bool.false_eq_true, if_false, if_true] <;> bv_decide
+
+/-- `wasCut`: the pool holds less than the book has written down, no more and no less than that. -/
+theorem wasCut_ok {c m lp mid r : UInt64} {s t : SvmState} (h : wasCut c m lp mid s = .ok r t) :
+    ∃ w s1, heldNow m lp mid s = .ok w s1 ∧ (r = 1 ↔ heldMag w < heldMag (s1.readU64 (c + RiskController.CfgOff.bookHeld))) ∧ (r = 1 ∨ r = 0) := by
+  unfold wasCut at h
+  obtain ⟨w, s1, hw, h⟩ := (bind_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  refine ⟨w, s1, hw, ?_⟩
+  split at h <;> rename_i c1
+  · have e := (bpure h).1; subst e; exact ⟨by simp [c1], .inl rfl⟩
+  · have e := (bpure h).1; subst e; exact ⟨by simp [c1], .inr rfl⟩
+
+/-- **After a cut that the book has not seen the mark waits, whichever way it would go** (`up` is free), whatever the pool has lost and whatever is left of it. So the next look reckons
+    the loss at the mark of the cut. -/
+theorem cut_waits {c m lp now up mid : UInt64} {s s1 s2 s3 : SvmState} (hb : hasBook c m s = .ok 1 s1) (hm : loadU64 m MktOff.marketId s1 = .ok mid s2)
+    (hc : wasCut c m lp mid s2 = .ok 1 s3) : markWaits c m lp now up s = .ok 1 s3 := by
+  unfold markWaits
+  refine (bind_ok_iff ..).mpr ⟨1, s1, hb, ?_⟩
+  rw [if_neg (by decide)]
+  refine (bind_ok_iff ..).mpr ⟨mid, s2, hm, ?_⟩
+  refine (bind_ok_iff ..).mpr ⟨1, s3, hc, ?_⟩
+  rw [if_pos (by decide)]; rfl
+
+/-- **Less than one contract does not stop the mark**: the wait asks `poolHas`, which is what the closes can take. -/
+theorem nothing_to_close_nothing_waits {c m lp now up mid : UInt64} {s s1 s2 s3 s4 : SvmState} (hb : hasBook c m s = .ok 1 s1) (hm : loadU64 m MktOff.marketId s1 = .ok mid s2)
+    (hc : wasCut c m lp mid s2 = .ok 0 s3) (hp : poolHas m lp mid s3 = .ok 0 s4) : markWaits c m lp now up s = .ok 0 s4 := by
+  unfold markWaits
+  refine (bind_ok_iff ..).mpr ⟨1, s1, hb, ?_⟩
+  rw [if_neg (by decide)]
+  refine (bind_ok_iff ..).mpr ⟨mid, s2, hm, ?_⟩
+  refine (bind_ok_iff ..).mpr ⟨0, s3, hc, ?_⟩
+  rw [if_neg (by decide)]
+  refine (bind_ok_iff ..).mpr ⟨0, s4, hp, ?_⟩
+  rw [if_pos (by decide)]; rfl
 
 /-- What a pool can lose when one side of `have` (worth at most half of its money `eq`) leaves and the price runs on until the pool is told to stop
     (its loss is a fifth of what is left): no more than a sixth of its money, whoever holds what. `e2e/rw/orders-attack.ts` measures what the time

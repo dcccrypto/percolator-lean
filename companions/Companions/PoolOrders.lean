@@ -557,18 +557,13 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   checkPoolAccounts rcfg percProg dex mkt lp rcPda progId
   checkSeatAccounts rcfg pfl seat rec progId
 
-/-- The pool's loss up to now, before the fill changes its position. -/
-@[noinline] def lookFirst (cData mData lpData sim : Ptr) (now : UInt64) : SolanaM Unit := do
-  let eq ← freshEquity mData lpData (← loadU64 sim Sim.mid)
-  bookLoss cData mData eq (← loadU64 sim Sim.lbM) ((← loadU8 sim Sim.lbL) == 1) now
-
 /-- Before the fill: the positions, the record and the quantity. Returns 1 for a covered exit. -/
 @[noinline] def fillPre (cData mData lpData tData rData sim : Ptr) (qty flags now : UInt64) : SolanaM UInt64 := do
   noteBadDebt cData mData now
   storeU64 sim Sim.mid (← loadU64 cData CfgOff.marketId)
   storeU64 sim Sim.now now
   tradePreLegs mData tData lpData sim
-  lookFirst cData mData lpData sim now
+  bookLoss cData mData lpData now
   tradePreW cData mData sim
   storeU8  sim Sim.rL (← loadU8 rData RecOff.isLong)
   storeU64 sim Sim.rM (← loadU64 rData RecOff.mag)
@@ -580,6 +575,7 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
 /-- After the fill: the pool's rules, the ceiling, the record. -/
 @[noinline] def fillPost (cData mData lpData tData rData sim : Ptr) (now : UInt64) : SolanaM Unit := do
   postFillGate cData mData lpData tData sim
+  bookHolds cData mData lpData
   let c ← freshEquity mData lpData (← loadU64 sim Sim.mid)
   ratchetTouch cData (← liveTarget cData mData c now) now
   storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
@@ -1062,7 +1058,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
 /-- The contracts that the pool holds of the other side of this position. -/
 @[noinline] def poolSide (mData tData lpData mid : UInt64) : SolanaM UInt64 := do
   if (← againstPool tData lpData mid) == 0 then return 0
-  sideWorth mData (← legLong lpData mid) (← legRawMag lpData mid)
+  poolHas mData lpData mid
 
 /-- What a record may be at most now: the live leg of its portfolio on its own side, else 0. -/
 @[noinline] def clampRec (rData pData mid : UInt64) : SolanaM UInt64 := do
@@ -1363,41 +1359,48 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
   storeU8 s SeatOff.state FORCED
   log64 EVT_ASK 5 0 0 ts
 
+/-- If somebody went past this program (`wasCut`), the loss up to now goes into the book, and the mark is free to move again. -/
+@[noinline] def lookIfCut (cData mData lpData now : UInt64) : SolanaM Unit := do
+  if (← hasBook cData mData) == 0 then return ()
+  if (← wasCut cData mData lpData (← loadU64 mData MktOff.marketId)) == 0 then return ()
+  bookLoss cData mData lpData now
+
 /-- Op 21 `CloseWinner` `[rcfg(W), mkt, lp, seat(W), pfl, rec(W)]` (anybody), data `[21]`: the pool of a user's market lost more than a fifth of what it has
     left (`bookLoss`) or holds too much of the market (`POOL_SHARE`), and this seat has a position against it that was opened here. It is closed, up to
     what the pool holds, as if its owner had asked for it at any price: SettleClose fills it, from this slot on, at the last price that our pushers agreed on or at
     the mark, whichever is worse for the position, but at most 10 % from the mark (`forcedNear`), without a fee (`askPrice`). The gain up to there is the owner's. They cannot drop it
     while it can be filled, but what they asked for themselves stays and goes with it (`withOwn`), and they can still ask (`askOwn`).
     Nothing happens, and it is no error, if the pool is not at its stop, the seat does not win against it, or is marked already, while that close can still be filled
-    (150 slots; after them it is marked anew): so several fit in one transaction and nobody can spoil it for the others. -/
+    (150 slots; after them it is marked anew): so several fit in one transaction and nobody can spoil it for the others.
+    In every case it looks first if the pool holds less than at the last look (`lookIfCut`). With the first three accounts alone it does only that. -/
 def handleCloseWinner (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 6) Err.invalidInstructionData
+  SolanaM.require (n >= 3) Err.invalidInstructionData
   let mkt  ← AccountView.nextCursor rcfg
   let lp   ← AccountView.nextCursor mkt
-  let seat ← AccountView.nextCursor lp
-  let pfl  ← AccountView.nextCursor seat
-  let rec  ← AccountView.nextCursor pfl
   nonDup rcfg; nonDup mkt; nonDup lp
   checkCfg rcfg progId
   let cData := AccountView.dataPtr rcfg
   checkOrders cData
   checkBoundMkt mkt cData
   checkLp lp cData
-  checkSeatAccounts rcfg pfl seat rec progId
-  let s := AccountView.dataPtr seat
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lp
   let mid ← loadU64 cData CfgOff.marketId
   let (now, ts) ← FeedRelay.getClock
-  let eq ← freshEquity mData lpData mid
-  let m ← legPosMag lpData mData mid
-  let long ← legLong lpData mid
-  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData eq m long now)) == 0 then return ()
-  if (← againstPool (AccountView.dataPtr pfl) lpData mid) == 0 then return ()
+  lookIfCut cData mData lpData now
+  if n == 3 then return ()
+  SolanaM.require (n >= 6) Err.invalidInstructionData
+  let seat ← AccountView.nextCursor lp
+  let pfl  ← AccountView.nextCursor seat
+  let rec  ← AccountView.nextCursor pfl
+  checkSeatAccounts rcfg pfl seat rec progId
+  let s := AccountView.dataPtr seat
+  if (← lostTooMuch cData mData lpData mid (← bookAt cData mData lpData mid now)) == 0 then return ()
+  if (← poolSide mData (AccountView.dataPtr pfl) lpData mid) == 0 then return ()
   if (← clampRec (AccountView.dataPtr rec) (AccountView.dataPtr pfl) mid) == 0 then return ()
   if (← stillForced s now) == 1 then return ()
-  bookLoss cData mData eq m long now
+  bookLoss cData mData lpData now
   forceOver s now
   takeOver s now ts
 
@@ -1523,11 +1526,9 @@ A seat with enough margin is left out and does not refuse the transaction, so no
   let cData := AccountView.dataPtr rcfg
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lp
-  let sim ← stackAlloc 256
-  storeU64 sim Sim.mid (← loadU64 cData CfgOff.marketId)
-  tradePreLegs mData (AccountView.dataPtr pfl) lpData sim
-  lookFirst cData mData lpData sim (← loadU64 c 48)
+  bookLoss cData mData lpData (← loadU64 c 48)
   cpiCloseBroke percProg dex pfl mkt
+  bookHolds cData mData lpData
   putRec cData (AccountView.dataPtr rec_) false 0
   endUnder (AccountView.dataPtr seat) 2 0 qty
 

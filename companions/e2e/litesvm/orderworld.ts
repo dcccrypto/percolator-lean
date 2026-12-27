@@ -73,8 +73,14 @@ export class OrderWorld extends UserWorld {
   owed(p: GPool): bigint { return core.parsePortfolio(this.data(p.lp)).legs.filter((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0).reduce((a: bigint, x: any) => a + x.posPnl, 0n); }
   /** what op 23 may close now, as the client reads it */
   over(p: GPool): bigint { return ord.sideOver(this.data(p.rcfg), { ...core.parseMarket(this.data(p.l.market.publicKey)), equity: this.money(p.lp), owed: this.owed(p), position: this.size(p, { pfl: p.lp }) }); }
+  /** the contracts of a position, rounded down, long above 0 */
+  has(p: GPool, k = p.lp): bigint { const m = core.parseMarket(this.data(p.l.market.publicKey)), u = this.size(p, { pfl: k }); return u < 0n ? -ord.contractsOf(-u, m.oiShort, m.rawBasisShort) : ord.contractsOf(u, m.oiLong, m.rawBasisLong); }
+  /** what the client asks for the pool's loss book */
+  bookArgs(p: GPool) { return { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), owed: this.owed(p), position: this.has(p) }; }
   /** the pool's loss book as the client reads it */
-  book(p: GPool) { const l = core.parsePortfolio(this.data(p.lp)).legs.find((x: any) => x.market.equals(p.l.market.publicKey) && x.side !== 0); return ord.lossBook(this.data(p.rcfg), { maxMoveBps: core.parseMarket(this.data(p.l.market.publicKey)).maxMoveBps, mark: this.markOf(p), slot: this.slot, equity: this.money(p.lp), owed: this.owed(p), position: l ? (l.sideName === "long" ? l.rawBasis : -l.rawBasis) : 0n }); }
+  book(p: GPool) { return ord.lossBook(this.data(p.rcfg), this.bookArgs(p)); }
+  /** op 21 with the pool's accounts alone */
+  look(p: GPool): Sent { return this.send(ord.look(this.at(p))); }
   drop(s: Seat, k = s.key): Sent { return this.send(ord.dropClose(this.at(s.pool), { seat: s.seat, signer: k.publicKey }), [k]); }
   /** op 18, which this program does not have any more: a seat takes over the position of `loser` */
   op18(s: Seat, loser: PublicKey, qty: bigint): Sent { const p = s.pool, d = Buffer.alloc(16), rec = (x: PublicKey) => rc.deriveTakerRec(this.rc, p.rcfg, x)[0], k = (pubkey: PublicKey, isWritable = true, isSigner = false) => ({ pubkey, isWritable, isSigner }); d[0] = 18; d.writeBigUInt64LE(qty, 8);

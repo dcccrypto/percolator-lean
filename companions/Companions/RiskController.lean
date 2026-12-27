@@ -877,12 +877,19 @@ def ratchetTouch (cData : Ptr) (target now : UInt64) : SolanaM Unit := do
   let v := if scaled < flN then flN else scaled
   return (if v < n then v else n)
 
-/-- Look before a fill: the pool holds `m` contracts since the last look. -/
-@[noinline] def bookLoss (cData mData : Ptr) (eq m : UInt64) (long : Bool) (now : UInt64) : SolanaM Unit := do
+/-- A look: the loss up to now goes into the book, with the mark, the slot and what the pool holds. -/
+@[noinline] def bookLoss (cData mData lpData now : UInt64) : SolanaM Unit := do
   if (← hasBook cData mData) == 0 then return ()
-  storeU64 cData CfgOff.bookLossAt (← bookAt cData mData eq m long now)
+  let mid ← loadU64 mData MktOff.marketId
+  storeU64 cData CfgOff.bookLossAt (← bookAt cData mData lpData mid now)
   storeU64 cData CfgOff.bookMark (← loadU64 mData MktOff.markPrice)
   storeU64 cData CfgOff.bookSlot now
+  storeU64 cData CfgOff.bookHeld (← heldNow mData lpData mid)
+
+/-- After a fill of this program, or a close by Core in it, and a look right before: what the pool holds from now on. -/
+@[noinline] def bookHolds (cData mData lpData : Ptr) : SolanaM Unit := do
+  if (← hasBook cData mData) == 0 then return ()
+  storeU64 cData CfgOff.bookHeld (← heldNow mData lpData (← loadU64 mData MktOff.marketId))
 
 /-- How many contracts a side of the market may hold: `λ` times the pool, or for a pool with a book no more than once its room, whatever `λ` the
     creator sets. -/
@@ -1697,12 +1704,6 @@ def ticketCap (t : UInt64) : UInt64 := (t &&& TICKET_USD) * 1_000_000
       let usdS ← OldKernels.mulDiv64CeilSat (← loadU64 mData MktOff.oiShort) mark POS_SCALE
       SolanaM.require (usdL <= ticketCap t) RErr.feedGate
       SolanaM.require (usdS <= ticketCap t) RErr.feedGate
-
-/-- What a position of `units` on side `long` is worth in contracts, rounded down: all that Core lets its holder trade away. -/
-@[noinline] def sideWorth (mData : Ptr) (long : Bool) (units : UInt64) : SolanaM UInt64 := do
-  let oi  ← loadU64 mData (if long then MktOff.oiLong else MktOff.oiShort)
-  let raw ← loadU64 mData (if long then MktOff.rawBasisLong else MktOff.rawBasisShort)
-  OldKernels.worth units oi raw
 
 /-- The units that Core takes from a position when `qty` of the `capT > 0` contracts that it is worth go (`TradeSides.move`): all of
     them with the last contract, otherwise the share rounded up. -/

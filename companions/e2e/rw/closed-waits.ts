@@ -25,7 +25,7 @@ const take = (W: any, p: GPool, buys: boolean, qty: bigint, money = PLENTY): Sea
 /** the book says: a loss of all that the pool has. With `false`: no loss */
 const stop = (W: any, p: GPool, on = true) => W.patch(p.rcfg, (b: Buffer) => { b.writeBigUInt64LE(on ? W.money(p.lp) : 0n, 392); b.writeBigUInt64LE(W.markOf(p), 400); b.writeBigUInt64LE(W.slot, 408); });
 const cfgOf = (W: any, p: GPool) => fr.parseRelayCfg(W.data(p.l.oracleCfg.publicKey)), crank = (W: any, p: GPool) => W.send(W.priceIxs(p.l));
-const clientWaits = (W: any, p: GPool) => ord.markWaits(W.data(p.rcfg), { maxMoveBps: W.of(p.l.market.publicKey, "maxMoveBps"), mark: W.markOf(p), slot: W.slot, equity: W.money(p.lp), owed: W.owed(p), position: W.size(p, { pfl: p.lp }) });
+const clientWaits = (W: any, p: GPool) => ord.markWaits(W.data(p.rcfg), W.bookArgs(p));
 /** the feed's own limit lets a price through with the second post */
 const feedTo = (W: any, feed: any, px: bigint) => { for (let i = 0; i < 2; i++) { W.wait(20); W.all(feed, px); } };
 const says = (W: any, p: GPool, r: any) => (r.logs as string[]).some((l) => /^Program log: 0x81, /i.test(l));
