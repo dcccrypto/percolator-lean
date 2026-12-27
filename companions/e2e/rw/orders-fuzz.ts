@@ -197,14 +197,14 @@ function world(run: number) {
       waits(q, () => W.send((W as any).priceIxs(q.p.l)));
     }
   };
-  /** the mark of a user's market never goes further against a pool that is past its stop and holds more than a 200th of its money, and never by more than a tenth or a 1500th a slot */
+  /** the mark of a user's market never goes further against a pool that is past its stop, however little it holds, and never by more than a tenth or a 1500th a slot */
   const waits = (q: Mkt, crank: () => any) => {
     const m = mk.indexOf(q); if (!q.user || cut.has(m) || !settled(q.p.lp)) { crank(); return; }
     const was = mark(m), pos = lpSize(m), E = poolMoney(m) + (W.owed(q.p) as bigint), loss = look(m, poolMoney(m)), held = (abs(pos) * was + U - 1n) / U, far = (a: bigint, b: bigint) => abs(a - b) * 1000n > b * 5n;
-    const line = LIE === 29 ? E / 7n : E / 5n, past = (loss > line && far(loss, line)) || (held > E / 2n && far(held, E / 2n)), dust = !(held > E / 200n && far(held, E / 200n)), r = crank(), now = mark(m);
-    if (now === was) { if (past && !dust && pos !== 0n && (q.truth > was) === (pos < 0n) && q.truth !== was && r.ok) note("the-mark-waits"); return; }
+    const line = LIE === 29 ? E / 7n : E / 5n, past = (loss > line && far(loss, line)) || (held > E / 2n && far(held, E / 2n)), r = crank(), now = mark(m);
+    if (now === was) { if (past && pos !== 0n && (q.truth > was) === (pos < 0n) && q.truth !== was && r.ok) note("the-mark-waits"); return; }
     if (pos === 0n) return; // an empty pool: also an empty market, which goes where the feed is
-    if (past && !dust && (now > was) === (pos < 0n)) fail(`market ${m}: the mark went from ${was} to ${now} against a pool past its stop [holds ${pos}, loss ${loss} of ${E}]`);
+    if (past && (now > was) === (pos < 0n)) fail(`market ${m}: the mark went from ${was} to ${now} against a pool past its stop [holds ${pos}, loss ${loss} of ${E}]`);
     if (abs(now - was) * 1500n > was * 150n + 1500n) fail(`market ${m}: the mark went from ${was} to ${now} at once`); note(past ? "the-mark-comes-back" : "the-mark-moves");
   };
   /** cranks until the marks are at the outside prices, or n times */

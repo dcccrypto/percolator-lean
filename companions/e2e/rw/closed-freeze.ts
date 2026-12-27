@@ -1,6 +1,6 @@
 /**
- * Can somebody hold a market still on purpose? One person splits the room of a side into SEATS small seats, moves the token's price up to TOP times, and at the pool's stop the mark waits until the pool holds less than a 200th of its
- * money against them. One honest trader stands on the other side and wants out. The keeper looks every KEEP slots and sends FILLS closes a look (ops 21 and 16 for one seat fit in one transaction). WHO=self: there is no keeper, the honest trader
+ * Can somebody hold a market still on purpose? One person splits the room of a side into SEATS small seats, moves the token's price up to TOP times, and at the pool's stop the mark waits until the pool holds nothing
+ * against them. One honest trader stands on the other side and wants out. The keeper looks every KEEP slots and sends FILLS closes a look (ops 21 and 16 for one seat fit in one transaction). WHO=self: there is no keeper, the honest trader
  * sends them, one transaction a slot. The price goes up by STEP per mille every 9 slots (5: slower than the feed's own limit, so all that keeps the honest trader in is the wait). Counted: how long the honest trader can not close (the price is more than a tenth from the mark), who has what at the end.
  */
 // @ts-ignore
