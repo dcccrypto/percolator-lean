@@ -57,7 +57,10 @@ const signed = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.k
 export const LEFT = 2n;
 /** a transaction that this server has signed: `lead` pays, and its signature is the transaction's name */
 type Given = { msg: Uint8Array; lead: PublicKey; seen: bigint; /** this machine's clock when it was signed */ at: number };
-type Entry = { s: Signed; arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** those that may still land */ out: Given[]; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
+type Entry = { s: Signed; arrived: number; px?: bigint; /** the slot in which the price came */ pxSlot: bigint; dead?: No; /** a signature of it has left this server, whatever became of it */ gave?: boolean; /** those that may still land */ out: Given[]; /** the last slot of an order before this one that was signed here: this one stands in front of it */ held: bigint; told: { ok: (px: bigint) => void; no: (e: No) => void }[] };
+/** `y` was signed for slots in which `x` can not land any more. The orders say so themselves and the program holds both to it, so every server knows the same, whatever its node has heard: such two never have one number at one time, and nobody has to agree when it is free again */
+export const after = (y: Signed, x: Signed) => y.o.madeSlot >= x.o.lastSlot;
+const OVER = new No("over", "its last slot has passed");
 /** Rule 1, for one market. Times are this machine's clock, in ms; `at` of a tick is the exchange's own time. */
 export class Answers {
   /** whose signature was found good here: it is checked once for each order, however often the order comes to the door */ private sure = new WeakSet<Signed>();
@@ -78,10 +81,11 @@ export class Answers {
    *  (seat, key, number: `seatReady`), so no answer of the chain that he brings about decides later whether this price counts. */
   take(s: Signed, arrived: number, slot: bigint): Promise<bigint> {
     this.door(s, slot); const id = idOf(s.o); let e = this.open.get(id);
-    if (e?.dead && !this.live(e, slot, arrived) && !same(e.s, s)) { if (!this.bury(e.s, e.dead, arrived, e.gave, false, 2 * this.mostBuried)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined; } // refused, and nothing that was signed for it can land
-    if (e && !same(e.s, s)) throw new No("number", "another order has this number");
+    let held = 0n;
+    if (e && !same(e.s, s) && s.o.madeSlot >= e.held && (after(s, e.s) || (e.dead && !this.live(e, slot, arrived)))) { this.refuse(e.s, OVER); /* (`s` has waited for its first slot: `accept`) */ held = this.live(e, slot, arrived) && e.s.o.lastSlot > e.held ? e.s.o.lastSlot : e.held; if (!this.bury(e.s, e.dead!, arrived, e.gave, false, 2 * this.mostBuried)) throw new No("busy", "too many orders"); this.open.delete(id); e = undefined; } // this one was signed for later slots; or the first one was refused, and nothing that was signed for it can land
+    if (e && !same(e.s, s)) throw new No("number", `another order has this number until slot ${e.held > e.s.o.lastSlot ? e.held : e.s.o.lastSlot}`);
     if (e?.dead) throw e.dead;
-    if (!e) this.open.set(id, (e = { s, arrived, pxSlot: 0n, out: [], told: [] }));
+    if (!e) this.open.set(id, (e = { s, arrived, pxSlot: 0n, out: [], held, told: [] }));
     return e.px !== undefined ? Promise.resolve(e.px) : new Promise((ok, no) => e!.told.push({ ok, no }));
   }
   /** By the slot, and by the clock as well: one wrong answer of a node must not free a number while a transaction with it is on its way. */
@@ -103,11 +107,7 @@ export class Answers {
    *  leader's signature first), and a server that takes a signature and keeps it is asked last (`Partners`). */
   sign(id: string, g: Given) { const e = this.open.get(id); if (!e || e.dead) throw new Error("sign: no such order here"); e.gave = true; e.out.push(g); }
   /** another order with the number of this one that can still fill: open here, or signed here a moment ago */
-  rival(s: Signed, slot: bigint, now: number): Signed | undefined { const e = this.open.get(idOf(s.o)); return e && signed(e.s) !== signed(s) && (!e.dead || this.live(e, slot, now)) ? e.s : undefined; }
-  /** has this server signed a fill of it that could still land? */
-  signed(s: Signed) { const e = this.open.get(idOf(s.o)); return !!e && same(e.s, s) && e.out.length > 0; }
-  /** the seat has shown, after the last slot, that none has landed: the number is free */
-  free(s: Signed) { const e = this.open.get(idOf(s.o)); if (e && same(e.s, s)) e.out = []; }
+  rival(s: Signed, slot: bigint, now: number): Signed | undefined { const e = this.open.get(idOf(s.o)); return e && signed(e.s) !== signed(s) && !after(s, e.s) && !after(e.s, s) && (!e.dead || this.live(e, slot, now)) ? e.s : undefined; }
   /** the chain took a transaction and refused it: that one can never come again. `sig`: its first signature; it counts only if it is one that was signed here */
   fell(id: string, sig: Uint8Array) { const e = this.open.get(id); if (e) e.out = e.out.filter((g) => { try { return !signedBy(sig, g.msg, g.lead.toBytes()); } catch { return true; } }); }
   /** refused, and this server has never signed it in any transaction: with three of these an order can not fill any more, and the trader may sign a new one at
