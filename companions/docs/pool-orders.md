@@ -130,6 +130,8 @@ Now the mark waits for the last atom. The same runs (`closed-crumbs.ts`): 17.4 %
 | every 50 slots | 0.2 or 0.5 % | 45 and 49 slots | 0.4 and 1.6 % | never |
 | every 50 slots | 1.5 % | 67 slots | 13.4 % (1.5 % without the person) | for 405 slots (97 s) at a stretch |
 
+In three hours in place of one (three pools): once 32 slots and 1.9 % with a look every 10; with one every 50 a close was out of reach for 480 slots (115 s) at a stretch. The other rows stay.
+
 So a mark that is held this way goes one step of 0.9 % a look, and **a token that runs faster than 0.9 % from one look to the next gets away from it**, to a little more than 10 %, where no further atom can leave either. A keeper that looks every 13 slots or more often takes nothing off the mark's own speed.
 It does not matter how the looks, the agreements and the person's cranks fall: in 180 ways out of step the longest stand was 19 slots, and the first two agreements after a wait of 3,000 slots move the mark by 26 to 28 slots' worth, 12.1 % at most in any 150 slots (`closed-waits.ts`, "offsets" and "long-wait").
 The pools lost nothing by it, no mark went more than 0.9 % in a slot, and the keeper sent three transactions a pool and look. **Nobody can open in all that time**, as in any pool past its stop.
@@ -218,7 +220,7 @@ leaves with one side in parts, while the price goes on (pool 50,000). The larges
 | **an agreement every 600 slots** (11 hours), x100 | **21.0 %** |  | |
 | the same (17 hours), x1,000 | **23.5 %** |  | |
 | **an agreement every 2,000 slots** (34 hours), x100 | | **28.3 %** | |
-| the same (52 hours), x1,000: **the most we have measured** (on the relay before this one) | | **35.9 %** | |
+| the same (51 hours), x1,000 (35.9 % on a relay before this one: **the most we have measured**) | | **35.2 %** | |
 
 (`orders-sides.ts`, `closed-swing.ts`, `closed-chase.ts`.) (The rows of the last kind: a look every 1 to 5 slots, and every 25 or 50.) Before the mark waited it took 31 % and 39 % in the quick rhythm. **Slower costs the pool more,** because its loss book forgets a tenth of its money in 216,000 slots (14 hours at the 0.24 s a slot of devnet now, a day at 0.4 s; that is what "a day" means on this page), and by as much the mark may go on against each part that leaves. This is what we measured, not a limit that is proved. The settings of the attacker are those that took most, out of about 250 that were tried on earlier files. The middle of the first table jumps about: what counts is where the mark stands when a part leaves, and a small change of the rhythm moves that. None is above what the stop allows: 16.7 %, a little for each part that leaves after it, and what the book forgot in that time. A keeper that leaves out op 23 costs the pool 6.8 % at x300 where it was 86 %.
 
@@ -340,7 +342,7 @@ fill for 1, 2, 5 or 10 s on top saves an honest trader 0 to 5 bps and costs that
 thin tokens.
 
 ## Known limits
-1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one quick run about a sixth (up to 17.8 %, however late or small the closes and the pieces), in one that takes 17 hours up to 23.5 %, in 34 hours 28.3 %, in 52 hours 35.9 %; no limit proved. "A day" is 216,000 slots, 14 hours at the 0.24 s a slot of devnet now** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
+1. **Who can move a token's price can win a tenth of the pool from it, and a tenth more a day; in one quick run about a sixth (up to 17.8 %, however late or small the closes and the pieces), in one that takes 17 hours up to 23.5 %, in 34 hours 28.3 %, in 51 hours 35.2 % (35.9 % on a relay before this one); no limit proved. "A day" is 216,000 slots, 14 hours at the 0.24 s a slot of devnet now** ("Whoever can move the price"). Pushing pays at every size that anybody would trade. The servers' cap
    (10 % of the depth of the token's pools, the lowest of the last day) limits it further on thin tokens.
    **While a pool is at its stop the mark waits for the closes.** Until they are done nobody can open, and a trader on the losing side cannot close while the price is more than 10 % away. Seconds with a keeper; as long as the closes take without one.
    A market that somebody makes by hand in Core can have more than one pool: there the sender of `Crank` chooses which one is asked, and in a review the other pool lost all its money that way. The Launcher's markets take one pool, their creator's (`closed-onepool.ts`), and our app shows only those. A pool from before the priced orders is refused (984). Pools on public feeds have no book, so the mark never waits there.
