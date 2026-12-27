@@ -209,7 +209,7 @@ leaves with one side in parts, while the price goes on (pool 50,000). The larges
 | a first part early, the rest in many parts on the way up, x100 | 17.0 % | 17.0 % | 17.4 % |
 | the same, x1,000 | 17.1 % | 17.2 % | 17.8 % |
 | the same, x6,000 | | 17.4 % | |
-| the person also chooses when the pushers agree, once in 150 slots, x100 | 17.7 % | 17.7 % | 18.3 % |
+| the person also chooses when the pushers agree, once in 150 slots, x100 | 17.7 % | 17.7 % | 18.4 % |
 | the same, x1,000 | 18.4 % | 18.5 % | |
 | **and leaves right after a look,** an agreement every 25 slots, x100 | 17.0 % | 17.0 % | |
 | the same, x1,000 | 17.2 % | 17.4 % | |
