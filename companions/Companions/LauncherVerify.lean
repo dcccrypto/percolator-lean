@@ -8,6 +8,7 @@
   Not part of the ELF (the entrypoint is `Companions.Launcher.entrypoint`).
 -/
 import Companions.Launcher
+import Companions.RiskController
 import Companions.Vendor.PdaBuf
 
 namespace Companions.Launcher.Verify
@@ -252,5 +253,141 @@ theorem verifySplitPda_ok {mrec splitPda : AccountView} {bump : UInt8} {progId :
   obtain ⟨-, hs2⟩ := (require_ok_iff _ _ _ _ _).mp hRq
   rw [hs2] at h2
   exact verifyCanonicalPda2_ok hSpLo hSpHi hSpAl hkLo hkHi hpLo hpHi heLo heHi h2
+
+
+/-! ## The split of the fee, and whose pool gets it -/
+
+/-- Without a liquidity part (every record from before) the split is the older plan: the buffer's part to the protocol while the buffer
+    cannot take it, nothing to the liquidity. -/
+theorem split_old (a pb bb : UInt64) (bufOk poolOk : Bool) (h : pb.toNat + bb.toNat ≤ 10000) :
+    splitProtocol a pb bb 0 bufOk = planProtocol a pb bb bufOk ∧ splitLiquidity a pb bb 0 bufOk poolOk = 0 ∧
+    splitCreator a pb bb 0 bufOk poolOk = planCreator a pb bb := by
+  refine ⟨rfl, rfl, UInt64.toNat_inj.mp ?_⟩
+  have hp : (bpsShare a pb).toNat = _ := bpsShare_toNat a pb (by omega)
+  have hb : (bpsShare a bb).toNat = _ := bpsShare_toNat a bb (by omega)
+  have ⟨hc, hs⟩ := planCreator_toNat a pb bb h
+  have ha := a.toNat_lt
+  unfold protocolShareNat bufferShareNat at hs
+  cases bufOk <;>
+    simp only [splitCreator, splitProtocol, splitLiquidity, planProtocol, planBuffer, planCreator, beq_self_eq_true, Bool.true_or, ite_true,
+      Bool.false_eq_true, ite_false, UInt64.toNat_sub, UInt64.toNat_add, UInt64.toNat_zero, hp, hb] <;> omega
+
+/-- THEOREM LV4 `split_new`: the split with a liquidity part. The protocol gets its part, rounded down, whatever the buffer and the pool
+    are; the buffer gets its part or nothing. With a pool the creator gets his part, rounded down, and the rest is the liquidity's: never less than
+    its part, nor than its and the buffer's part together while the buffer cannot take it. Without a pool the creator gets that rest. -/
+theorem split_new (a pb bb lb : UInt64) (bufOk poolOk : Bool) (h0 : lb ≠ 0) (h : pb.toNat + bb.toNat + lb.toNat ≤ 10000) :
+    let buf := if bufOk then a.toNat * bb.toNat / 10000 else 0
+    let own := a.toNat * (10000 - pb.toNat - bb.toNat - lb.toNat) / 10000
+    let rest := a.toNat - a.toNat * pb.toNat / 10000 - buf
+    (splitProtocol a pb bb lb bufOk).toNat = a.toNat * pb.toNat / 10000 ∧
+    (planBuffer a bb bufOk).toNat = buf ∧
+    (splitLiquidity a pb bb lb bufOk poolOk).toNat = (if poolOk then rest - own else 0) ∧
+    (splitCreator a pb bb lb bufOk poolOk).toNat = (if poolOk then own else rest) ∧
+    a.toNat * (lb.toNat + if bufOk then 0 else bb.toNat) / 10000 ≤ rest - own ∧
+    a.toNat * pb.toNat / 10000 + buf + own ≤ a.toNat := by
+  have hD : (BPS_DEN - pb - bb - lb).toNat = 10000 - pb.toNat - bb.toNat - lb.toNat := by
+    have : BPS_DEN.toNat = 10000 := rfl
+    simp only [UInt64.toNat_sub, this]; omega
+  have hp : (bpsShare a pb).toNat = _ := bpsShare_toNat a pb (by omega)
+  have hb : (bpsShare a bb).toNat = _ := bpsShare_toNat a bb (by omega)
+  have ho : (bpsShare a (BPS_DEN - pb - bb - lb)).toNat = _ := bpsShare_toNat a _ (by omega)
+  rw [hD] at ho
+  have ha := a.toNat_lt
+  have hall : a.toNat * pb.toNat + a.toNat * bb.toNat + a.toNat * lb.toNat + a.toNat * (10000 - pb.toNat - bb.toNat - lb.toNat) =
+      a.toNat * 10000 := by rw [← Nat.mul_add, ← Nat.mul_add, ← Nat.mul_add, show pb.toNat + bb.toNat + lb.toNat + (10000 - pb.toNat - bb.toNat - lb.toNat) = 10000 by omega]
+  have hlb : (lb == 0) = false := by simpa using h0
+  have e1 : a.toNat * (lb.toNat + bb.toNat) = a.toNat * lb.toNat + a.toNat * bb.toNat := Nat.mul_add ..
+  simp only [splitCreator, splitProtocol, splitLiquidity, hlb]
+  generalize a.toNat * (10000 - pb.toNat - bb.toNat - lb.toNat) = o at *
+  generalize a.toNat * pb.toNat = p at *
+  generalize a.toNat * bb.toNat = b at *
+  cases bufOk <;> cases poolOk <;>
+    simp only [planBuffer, Bool.false_or, Bool.not_true, Bool.not_false, ite_true, Bool.false_eq_true, ite_false, UInt64.toNat_sub, UInt64.toNat_zero,
+      hp, hb, ho, Nat.add_zero, e1] <;>
+    generalize a.toNat * lb.toNat = l at * <;> (repeat' constructor) <;> omega
+
+/-- THEOREM LV5 `split_conserves`: the four payments of one `Distribute` are the whole of what the market accrued, for every split. -/
+theorem split_conserves (a pb bb lb : UInt64) (bufOk poolOk : Bool) (h : pb.toNat + bb.toNat + lb.toNat ≤ 10000) :
+    (splitProtocol a pb bb lb bufOk).toNat + (planBuffer a bb bufOk).toNat + (splitLiquidity a pb bb lb bufOk poolOk).toNat +
+      (splitCreator a pb bb lb bufOk poolOk).toNat = a.toNat := by
+  by_cases h0 : lb = 0
+  · subst h0
+    obtain ⟨e1, e2, e3⟩ := split_old a pb bb bufOk poolOk (by omega)
+    have := plan_conserves a pb bb bufOk (by omega)
+    rw [e1, e2, e3, UInt64.toNat_zero]; omega
+  · obtain ⟨e1, e2, e3, e4, -, e6⟩ := split_new a pb bb lb bufOk poolOk h0 h
+    rw [e1, e2, e3, e4]
+    cases poolOk <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;> omega
+
+/-- The launcher reads a pool's config where the RiskController keeps it, and looks for it at the address the RiskController gives it. -/
+theorem rcfg_layout :
+    RcfgOff.size = RiskController.CfgOff.size ∧ RcfgOff.percProg = RiskController.CfgOff.percProg ∧ RcfgOff.dex = RiskController.CfgOff.dex ∧
+    RcfgOff.lpPfl = RiskController.CfgOff.lpPfl ∧ RcfgOff.marketId = RiskController.CfgOff.marketId ∧
+    MAGIC_RCFG = RiskController.MAGIC_RCFG ∧ TAG_RCFG = RiskController.TAG_CFG := by decide
+
+private theorem not_zero {c : Bool} {m : SolanaM UInt64} {s t : SvmState} (h : (if c = true then pure 0 else m) s = .ok 1 t) :
+    c = false ∧ m s = .ok 1 t := by
+  cases c
+  · exact ⟨rfl, h⟩
+  · cases h
+
+/-- THEOREM LV6 `bufOurs_ok`: `Activate` takes, and `Distribute` pays, only a buffer pool of our InsuranceModule for exactly this market: its
+    key and its number, our Core, our dex, our coin. -/
+theorem bufOurs_ok {pool mkt : AccountView} {cData mData : Ptr} {s t : SvmState} (h : bufOurs pool mkt cData mData s = .ok 1 t) :
+    t = s ∧ readPubkey s (AccountView.ownerPtr pool) = readPubkey s (cData + CfgOff.insModuleProg) ∧
+    s.readU32 (AccountView.dataPtr pool + PoolOff.magic) = MAGIC_POOL ∧ s.readU8 (AccountView.dataPtr pool + PoolOff.poolKind) = 1 ∧
+    readPubkey s (AccountView.dataPtr pool + PoolOff.market) = readPubkey s (AccountView.keyPtr mkt) ∧
+    s.readU64 (AccountView.dataPtr pool + PoolOff.marketId) = s.readU64 (mData + MktOff.marketId) ∧
+    readPubkey s (AccountView.dataPtr pool + PoolOff.percProg) = readPubkey s (cData + CfgOff.percProg) ∧
+    readPubkey s (AccountView.dataPtr pool + PoolOff.dex) = readPubkey s (cData + CfgOff.dex) ∧
+    readPubkey s (AccountView.dataPtr pool + PoolOff.mint) = readPubkey s (cData + CfgOff.quoteMint) := by
+  unfold bufOurs at h
+  obtain ⟨h1, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  replace h := SvmPeel.bind_dataLen_ok h
+  obtain ⟨-, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨h2, h⟩ := not_zero (SvmPeel.bind_loadU32_ok h)
+  obtain ⟨h3, h⟩ := not_zero (SvmPeel.bind_loadU8_ok h)
+  obtain ⟨h4, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  obtain ⟨h5, h⟩ := not_zero (SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok h))
+  obtain ⟨h6, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  obtain ⟨h7, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  obtain ⟨h8, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  cases h
+  simp only [Bool.not_eq_false', decide_eq_true_eq, bne_eq_false_iff_eq] at h1 h2 h3 h4 h5 h6 h7 h8
+  exact ⟨rfl, h1, h2, h3, h4, h5, h6, h7, h8⟩
+
+/-- THEOREM LV7 `lpOurs_ok`: `Distribute` finds a liquidity pool only at the one address that the RiskController of our config gives this
+    market's key and the record's creator, and only in a config for this market's number on our Core and our dex. The account memory is as it was. -/
+theorem lpOurs_ok {rcfg mkt : AccountView} {cData rData : Ptr} {s t : SvmState}
+    (hSpLo : STACK_MEM_LO.toNat + 104 ≤ s.stackSp.toNat)
+    (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat) (hSpAl : s.stackSp.toNat % 8 = 0)
+    (hkLo : ACC_MEM_LO.toNat ≤ (AccountView.keyPtr mkt).toNat) (hkHi : (AccountView.keyPtr mkt).toNat + 32 < 2 ^ 64)
+    (hcLo : ACC_MEM_LO.toNat ≤ (rData + RecOff.creator).toNat) (hcHi : (rData + RecOff.creator).toNat + 32 < 2 ^ 64)
+    (hpLo : ACC_MEM_LO.toNat ≤ (cData + CfgOff.riskProg).toNat) (hpHi : (cData + CfgOff.riskProg).toNat + 32 < 2 ^ 64)
+    (h : lpOurs rcfg mkt cData rData s = .ok 1 t) :
+    (∃ bump, tryFindPda (u32ToLeBytes TAG_RCFG ++ memReadBytes s.mem (AccountView.keyPtr mkt) 32 ++ memReadBytes s.mem (rData + RecOff.creator) 32)
+      (memReadBytes s.mem (cData + CfgOff.riskProg) 32) = some (pubkeyToBytes (readPubkey t (AccountView.keyPtr rcfg)), bump)) ∧
+    (∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat → t.mem x = s.mem x) ∧
+    readPubkey t (AccountView.ownerPtr rcfg) = readPubkey t (cData + CfgOff.riskProg) ∧ t.readU32 (AccountView.dataPtr rcfg + 0) = MAGIC_RCFG ∧
+    t.readU64 (AccountView.dataPtr rcfg + RcfgOff.marketId) = t.readU64 (rData + RecOff.marketId) ∧
+    readPubkey t (AccountView.dataPtr rcfg + RcfgOff.percProg) = readPubkey t (cData + CfgOff.percProg) ∧
+    readPubkey t (AccountView.dataPtr rcfg + RcfgOff.dex) = readPubkey t (cData + CfgOff.dex) := by
+  unfold lpOurs at h
+  obtain ⟨buf, sD, hD, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  obtain ⟨hbuf, hFind, hFr⟩ := derivePdaL_ok_inv hSpLo hSpHi hSpAl hkLo hkHi (Or.inr hcLo) (by rw [show (32 : UInt64).toNat = 32 from rfl]; omega) (by decide) hpLo hpHi hD
+  replace h := SvmPeel.bind_pubkeyEq_ok h
+  obtain ⟨h0, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨h1, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  obtain ⟨-, h⟩ := not_zero (SvmPeel.bind_dataLen_ok h)
+  obtain ⟨h2, h⟩ := not_zero (SvmPeel.bind_loadU32_ok h)
+  obtain ⟨h3, h⟩ := not_zero (SvmPeel.bind_loadU64_ok (SvmPeel.bind_loadU64_ok h))
+  obtain ⟨h4, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  obtain ⟨h5, h⟩ := not_zero (SvmPeel.bind_pubkeyEq_ok h)
+  cases h
+  simp only [Bool.not_eq_false', decide_eq_true_eq, bne_eq_false_iff_eq] at h0 h1 h2 h3 h4 h5
+  have hSMHiLt : STACK_MEM_HI.toNat < ACC_MEM_LO.toNat := by decide
+  refine ⟨⟨t.readU8 (buf + 4), ?_⟩, fun x hx => hFr x (by omega), h1, h2, h3, h4, h5⟩
+  rw [← h0, ← memReadBytes_32_eq_pubkeyToBytes, ← s_readBytes_eq t]
+  exact hFind
 
 end Companions.Launcher.Verify
