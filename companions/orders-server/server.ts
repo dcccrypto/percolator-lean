@@ -316,13 +316,13 @@ async function filledBy(id: string): Promise<boolean | undefined> {
  * (Somebody whose money has gone has done it in any case, whatever the pool had.) Number: it is used, and by no fill of ours. While the pool closes the seat (op 21, anybody can bring that about) neither is the trader's doing.
  */
 async function byTrader(id: string, code: number, sig: string): Promise<boolean> {
-  const row = REFUSED[code]; if (row?.whose !== "look") return row?.whose === "seat"; const j = jobs.get(id)!, m = j.m!, s = j.s!, f = j.fills.get(sig), from = j.steps.checked, money = MONEY.has(code); if (money && (s.o.reduceOnly || !j.had)) return false;
+  const row = REFUSED[code]; if (row && row.whose !== "look") return row.whose === "seat"; /* (a number without a row: what has the owner done meanwhile?) */ const j = jobs.get(id)!, m = j.m!, s = j.s!, f = j.fills.get(sig), from = j.steps.checked, money = MONEY.has(code); if (money && (s.o.reduceOnly || !j.had)) return false; if (!row) log("a refusal that is not in the table:", id, code);
   for (let n = 0; ; n++) {
     const sure = await seatAgain(m, s, mayRead); let x = acc.get(s.o.seat.toBase58()); if (!x) { const shut = await watch(s.o.seat, isSeat).then(() => false, (e) => e.code === "seat"); if (shut) return true; x = acc.get(s.o.seat.toBase58()); } if (n === 3 && !x) return false;
     if (x) { const y = ord.seatFields(rc, x.a); if (y.asked && y.forced) return false;
       if (money) { const g = folio(s.portfolio); if (sure || n === 3) { const had = moneyIn(j.had!), is = g && moneyIn(g); if (gone(had, is)) return true; if (is && is.held !== had.held) return false;
         const less = { ...j.had!, capital: j.had!.capital - (j.had!.capital + j.had!.totalLockedMm) / 1000n /* a state between two that we heard of */ }, px = f ? [f.pa, f.pb] : [...j.prices.values()], was = m.was.filter((_, i, all) => i === all.length - 1 || all[i + 1].t >= from); return less.capital >= 0n && !was.some((w) => poor(m, s.o, px, less, w)); } }
-      else if (sure || n === 3) { if (code === ord.OERR.busy && y.asked) return true; if (y.seq > s.o.seq) { const ours = await filledBy(id); if (ours) return false; if (n > 0 && (ours === false || n === 3)) return true; } } }
+      else if (sure || n === 3) { if (!row && j.had && gone(moneyIn(j.had), folio(s.portfolio) && moneyIn(folio(s.portfolio)!))) return true; if ((!row || code === ord.OERR.busy) && y.asked) return true; if (y.seq > s.o.seq) { const ours = await filledBy(id); if (ours) return false; if (n > 0 && (ours === false || n === 3)) return true; } } }
     if (n === 3) return false; await sleep(1100);
   }
 }
