@@ -6,5 +6,5 @@ They describe programs from before the rewritten Core (July to December 2026) an
 - `check-feedrelay-elf.sh`, `check-identity-rule.sh`, `check-identity-mutants.sh`, `check-custody-mutants.sh`, `check-rc-initauth-native.lean`, `check-launcher-identity-native.lean`.
 - `axioms.sh`: replaced by `axioms-rw.lean`, which walks every constant.
 
-What is evidence for the programs of today: `.github/workflows/companions.yml` (certified builds against `rw-elfs.sha256`, proofs without `sorry` and with standard axioms, suites) and `e2e/rw/mutants.tsv` (run by hand, see `e2e/rw/mutants.py`).
+What is evidence for the programs of today: `.github/workflows/companions.yml` (certified builds against `rw-elfs.sha256`, proofs without `sorry` and with standard axioms, suites) and the mutants of `e2e/rw/mutants.py` (run by hand, all of them, on the head that is merged; the results are with its review).
 No handler of Launcher or FeedRelay has a proof. Their theorems are about arithmetic and address derivation; the handlers are tested.
