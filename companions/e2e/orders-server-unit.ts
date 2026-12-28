@@ -3,7 +3,7 @@ import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
 import { settle } from "../core2/math.js";
-import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
+import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -12,6 +12,10 @@ const sign = (o: Partial<ord.Order> = {}, key = who): Signed => { const x: ord.O
 process.exitCode = 1; // until the last line: a promise that nobody answers ends the process early
 const main = async () => {
   // one price, the first made after the order arrived; ticks of the same moment or before do not count
+  { // (council rw-final-doors-1227-r7, F1) whoever signs chooses how the signature begins: only the trader's name goes by that
+    const s = sign(), t = sign({ qty: 2n * U }), u: Signed = { ...t, sig: Buffer.concat([Buffer.from(s.sig.subarray(0, 8)), Buffer.from(t.sig.subarray(8))]) }, v: Signed = { ...s, sig: Buffer.concat([Buffer.from(s.sig.subarray(0, 63)), Buffer.from([s.sig[63] ^ 1])]) }, w: Signed = { ...s, o: { ...s.o, worst: s.o.worst + 1n } };
+    ok("two-orders-that-begin-alike-are-one-name-for-the-trader-only", saidId(s) === saidId(u) && jobId(s) !== jobId(u) && logId(s) !== logId(u)); ok("the-same-signature-under-another-order-is-another-name", jobId(s) !== jobId(w) && logId(s) !== logId(w)); ok("a-name-holds-the-whole-signature", jobId(s) !== jobId(v) && logId(s) !== logId(v) && logId(s).slice(0, -16) === logId(v).slice(0, -16));
+    ok("the-trader-hears-the-short-name", saidOf(jobId(s)) === saidId(s) && saidId(s) === `${idOf(s.o)}/${Buffer.from(s.sig.subarray(0, 8)).toString("hex")}`); ok("a-name-fits", jobId(s).length <= 160); }
   { const a = new Answers(900n), s = sign(), id = idOf(s.o), p = a.take(s, 100, 1001n); a.tick({ at: 99, px: 1n }, 1001n); a.tick({ at: 100, px: 2n }, 1001n); ok("not-an-old-price", a.get(id)?.px === undefined); a.tick({ at: 101, px: 3n }, 1001n); a.tick({ at: 102, px: 4n }, 1001n); ok("first-after", (await p) === 3n); ok("never-a-second", (await a.take(s, 200, 1002n)) === 3n && a.get(id)?.px === 3n); }
   // two prices in a tick: a buyer gets the higher one, a seller the lower one, whatever the order does with the position; without them the one price
   { const one = async (o: Partial<ord.Order>, t: any) => { const a = new Answers(900n), p = a.take(sign(o), 100, 1001n); a.tick({ at: 101, ...t }, 1001n); return p; }, t = { px: 100n, long: 103n, short: 98n };

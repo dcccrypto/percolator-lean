@@ -10,7 +10,7 @@
  *      server that keeps a whole fill in its hand does not keep it for long: the honest two have the same order and fill it without the third.
  */
 import { ComputeBudgetProgram, Keypair, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
-import { verify as check25519 } from "node:crypto";
+import { createHash, verify as check25519 } from "node:crypto";
 import * as ord from "../client/orders.js";
 import type { Portfolio } from "../core2/index.js";
 import { K_SCALE, POS_SCALE } from "../core2/constants.js";
@@ -45,8 +45,14 @@ export type Market = { pool: ord.Pool; relayCfg: PublicKey; relayRoot: PublicKey
 /** all that is not in the order; `a` leads and pays, `b` is the other signer */
 export type Fill = { a: number; b: number; pa: bigint; pb: bigint; cap: bigint; seen: bigint; /** the leader's clock, unix s: after a halt of the chain the fill is refused */ time: number; blockhash: string; refreshTrader: boolean; refreshPool: boolean };
 export const idOf = (o: ord.Order) => `${o.seat.toBase58()}/${o.seq}`;
-/** one signed order, between the servers; the same number may come again in another order after a refusal */
-export const jobId = (s: Signed) => `${idOf(s.o)}/${Buffer.from(s.sig.subarray(0, 8)).toString("hex")}`;
+/** one signed order, for the trader: the number and how the signature begins. Whoever signs chooses that beginning, so two orders can have one such name; the servers go by it nowhere */
+export const saidId = (s: Pick<Signed, "o" | "sig">) => `${idOf(s.o)}/${Buffer.from(s.sig.subarray(0, 8)).toString("hex")}`;
+const OWN = 40, digest = (n: number, ...x: Uint8Array[]) => { const h = createHash("sha256"); for (const y of x) h.update(y); return h.digest("hex").slice(0, n); };
+/** The same between the servers, with a digest of the key, the order and the whole signature after it: nobody can make two of them alike (council rw-final-doors-1227-r7, F1: under one name a second order ended the first one, when its price was known).
+ *  The same number may come again in another order after a refusal, and one order may come under several signatures */
+export const jobId = (s: Signed) => `${saidId(s)}${digest(OWN, s.key.toBytes(), ord.orderMessage(s.o), s.sig)}`, saidOf = (job: string) => job.slice(0, -OWN);
+/** For the log, where orders are counted: the number, 32 digits for the order, 16 for this signature of it (docs/pool-orders.md, "What a free look is still worth"): neither can be made like another one's */
+export const logId = (s: Pick<Signed, "o" | "sig">) => `${idOf(s.o)}/${digest(32, ord.orderMessage(s.o))}${digest(16, s.sig)}`;
 /** the whole order: what is signed, by whom, for which portfolio */
 const whole = (s: Signed) => `${ord.orderMessage(s.o).toString("base64")}/${s.key.toBase58()}/${s.portfolio.toBase58()}`;
 export const same = (x: Signed, y: Signed) => whole(x) === whole(y);
