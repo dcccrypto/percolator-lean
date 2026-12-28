@@ -154,18 +154,20 @@ export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, 
 }
 /** 58 slots, also of a slow chain (0.6 s) and a bit */
 export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
-/** The slot of this server: the one that its line says, as far as http bears it out. Forward only, for a step back would let two fills of one number live.
- *  A line that is new (`anew`) is believed no further than `NEAR` slots beyond what http says, however short or long there was none: also a small step too far costs every close until the chain is there. The line that is
- *  already believed may go on as fast as the clock allows since it and http last agreed, also when http is behind or silent: else a sick http would stop a good line. */
-export const NEAR = 10n, /** a line that stays so many slots behind http is left: a fill names slots, and lands too late from there on (at 1.3 s to land) */ LATE = 7n;
+/** The slot of this server. ONE rule, the same for a line in use, a new one and a start: **a slot is believed when two sources have said it, or a later one.** The sources are the line in use, a second line on which only slots are heard, and http; an address
+ *  counts once. So one that is wrong, whichever and by however much, can neither push the slot ahead of the chain nor hold it back, and nothing that one says adds up. No time is reckoned in, for a chain can stand still. With one source left nothing is believed,
+ *  and after 10 s without a new slot this server is blind. Forward only: a step back would let two fills of one number live. (Two that are wrong alike are believed: docs/pool-orders.md) */
 export class Slots {
-  slot = 0n; private at = 0; private sure = { slot: 0n, at: 0 }; private word = { slot: 0n, asked: 0, at: -Infinity };
-  /** http says `x`; asked at `asked`, so the chain has gone on since */ told(x: bigint, asked: number, now: number) { this.word = { slot: x, asked, at: now }; /* (only when they are close: http that slows down would take the clock with it, and a good line would be refused) */ if (this.slot && x + NEAR / 2n >= this.slot && x <= this.slot + NEAR) this.sure = { slot: x, at: asked }; }
-  /** `most`: so far at once also when http says so too, half an hour */ hear(s: bigint, now: number, anew = false, most = 5000n) { if (s <= this.slot) return false; const w = this.word, after = (from: number, ms: number) => BigInt(Math.floor(Math.max(0, now - from) / ms));
-    /* 0.35 s a slot: a little faster than the chain, for http may be away for long */ const clock = !anew && s <= this.sure.slot + NEAR + after(this.sure.at, 350), http = now - w.at <= 3000 && s <= w.slot + NEAR + after(w.asked, 400) && s <= this.slot + most + after(this.at, 100);
-    if (this.slot && !clock && !http) return false; if (!clock) this.sure = { slot: this.slot ? s - NEAR / 2n : s, at: now }; this.slot = s; this.at = now; return true; }
-  /** Where the line is against http's `x`: `behind`, `ahead`, or well. Ahead only when the clock says that the line went too fast and not that http stands still; that can be told only for a while after they agreed */
-  off(x: bigint, now: number): "" | "behind" | "ahead" { if (x >= this.slot + LATE) return "behind"; const ms = now - this.sure.at, due = this.sure.slot + BigInt(Math.floor(ms / 400)); return this.slot > x + NEAR && ms < 40_000 && this.slot - due > due - x ? "ahead" : ""; }
+  slot = 0n; private at = 0; private words = new Map<string, bigint>(); private off = { ms: 0, at: 0, how: "" as "" | "ahead" | "behind" };
+  /** a source says that the chain is at `x`. True: this server's slot goes on. (5,000 slots, half an hour, at once at most: what is written down reaches twice as far, `OTHER_CHAIN`) */
+  told(who: string, x: bigint, now: number, most = 5000n) { this.words.set(who, x); const y = [...this.words.values()].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))[1]; if (y === undefined || y <= this.slot || (this.slot && y > this.slot + most + BigInt(Math.floor(Math.max(0, now - this.at) / 100)))) return false; this.slot = y; this.at = now; return true; }
+  sources() { return this.words.size; } /** a line is further than two sources bear out, or the one in use is off: http has to say more */ waits() { if (this.off.ms > 0) return true; for (const [who, x] of this.words) if (who !== "http" && x > this.slot) return true; return false; }
+  /** it has ended: what it said counts no more */ forget(who: string) { this.words.delete(who); }
+  /** The line in use, `who`, said `x`: is it with the others? Of three sources two are right, so it is held against `slot`. Of two that differ nobody knows which, so then it is left as well, and this server is blind until two agree.
+   *  Too far behind (5, for ours may be two behind the chain) or ahead (7, for http answers from a moment ago) for 5 s, and for more than half of the time, it is `wrong`. This is only about whom to ask: a mistake costs seconds and no order */
+  with(who: string, x: bigint, now: number) { let y = this.slot; if (this.words.size < 3) for (const [w, z] of this.words) if (w !== who) y = z; const how = !this.slot ? "" : x >= y + 7n ? "ahead" : x + 5n <= y ? "behind" : "", o = this.off, ms = o.at ? now - o.at : 0; o.ms = Math.max(0, how ? o.ms + ms : o.ms - Math.min(1000, ms)); o.at = now; if (how) o.how = how; return !how && !!this.slot; }
+  wrong() { return this.off.ms >= 5000 ? this.off.how : ""; }
+  /** another line is in use */ another() { this.off = { ms: 0, at: 0, how: "" }; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. So each of them costs the seat a wait before its next opening: 10 s, a minute, five, then a quarter of an hour each
