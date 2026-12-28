@@ -19,7 +19,7 @@ import { greeting, idOf, jobId, signedBy, type Market, type Signed } from "./rul
 
 const cfg = JSON.parse(fs.readFileSync(process.env.CFG!, "utf8")), pk = (s: string) => new PublicKey(s), me: number = cfg.idx, now = Date.now, log = (...a: any[]) => console.log(new Date().toISOString(), ...a);
 const key = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(cfg.keyFile, "utf8")))), keys: PublicKey[] = cfg.keys.map(pk), bs = (k: PublicKey) => k.toBase58();
-/** the next server sends the order, or asks for the second signature, when nothing has come of it for so long */ const TAKE_NEXT = 700, PAIR_NEXT = 350, /** and again */ AGAIN = 1500, TIME_OFF = 5;
+/** the next server sends the order, or asks for the second signature, when nothing has come of it for so long */ const TAKE_NEXT = 700, PAIR_NEXT = 350, GRACE = 40, /** and again */ AGAIN = 1500, TIME_OFF = 5;
 /** tests: a one-way delay between machines */ const D = { peer: cfg.delay?.peer ?? 0, rpc: cfg.delay?.rpc ?? 0 }, later = (ms: number, f: () => void) => { if (ms) setTimeout(f, ms); else f(); };
 const conn = new Connection(cfg.rpc, { wsEndpoint: cfg.wss, commitment: "processed" });
 const markets = new Map<string, Market & { /** the state at the end of a slot */ px: Map<bigint, bigint> }>(); for (const m of JSON.parse(fs.readFileSync(cfg.markets, "utf8"))) { const pool = Object.fromEntries(Object.entries(m.pool).map(([k, v]) => [k, pk(v as string)])) as any; const a = await conn.getAccountInfo(pk(m.relayCfg)); markets.set(bs(pool.cfg), { pool, relayCfg: pk(m.relayCfg), relayRoot: pk(m.relayRoot), pusherSet: pk(m.pusherSet), source: new PublicKey(a!.data.subarray(72, 104)), px: new Map() }); }
@@ -44,7 +44,7 @@ async function order(x: any, back?: (y: any) => void) {
   const had = jobs.get(id); if (had && !had.over) { if (back) had.backs.add(back); return; } if (!signedBy(s.sig, ord.orderMessage(s.o), s.key.toBytes())) return back?.({ t: "no", id: idOf(s.o), job: id, code: "key" });
   const j: Job = { id, s, m, at: now(), backs: new Set(back ? [back] : []) }; jobs.set(id, j); if (back) tellAll({ ...x, t: "order" }); await Promise.all([watch(s.o.seat, () => seen(m, s.o.seat)), watch(s.portfolio)]);
   const go = (n = 0) => { if (j.over || j.slot !== undefined || slot > s.o.lastSlot) return; const t = message(key.publicKey, blockhash, [ord.orderIx(s.key, s.sig, s.o), ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }), ...fresh(m, s.portfolio), tk.take(m.pool, where(m, s.o.seat, s.portfolio))]); t.sign([key]);
-    send(t, (code) => { if (code === null || j.slot !== undefined) return; log("take refused", id, code); setTimeout(() => { if (j.slot === undefined && !j.over) { j.over = true; say(j, { t: "failed", error: code }); } }, 150); }); if (n < 2) setTimeout(() => go(n + 1), 3 * TAKE_NEXT); };
+    send(t, (code) => { if (code === null || j.slot !== undefined) return; log("take refused", id, code); setTimeout(() => { if (j.slot === undefined && !j.over) { j.over = true; /* another server may still bring it in until its last slot: only then it is over */ say(j, { t: "failed", error: code, until: `${s.o.lastSlot}` }); } }, 150); }); if (n < 2) setTimeout(() => go(n + 1), 3 * TAKE_NEXT); };
   setTimeout(go, turn(s.o.seat, me) * TAKE_NEXT);
 }
 
@@ -58,9 +58,10 @@ const jobOf = (x: Taken) => [...jobs.values()].find((j) => j.slot === x.t.slot &
 const ended = (x: Taken) => { const j = jobOf(x); if (!j || j.over) return; j.over = true; const px = x.px === undefined ? null : tk.takenPrice(x.t, [x.px, x.px]); say(j, px === null ? { t: "no", code: "worst", why: "its price has ended it" } : { t: "done", px: `${px}` }); };
 const price = (name: string, x: Taken) => { if (x.px !== undefined) return; const p = x.m.px.get(x.t.slot + tk.TAKE_PRICE); if (p === undefined) return; x.px = p; const j = jobOf(x); if (j) say(j, { t: "sent", px: `${p}` }); tellAll({ t: "price", name, px: `${p}` }); for (const i of x.theirs.keys()) pair(name, x, i); };
 /** the pairs of servers one after the other: a fill that lands second costs its fee and does nothing */
-const pair = (name: string, x: Taken, i: number) => { if (x.px === undefined || x.theirs.get(i) !== x.px || me > i || x.pairs.has(i)) return; x.pairs.add(i); const rank = turn(x.seat, 3 - me - i);
+const pair = (name: string, x: Taken, i: number) => { if (x.px === undefined || x.theirs.get(i) !== x.px || me > i || x.pairs.has(i)) return; x.pairs.add(i); 
   const go = () => { if (open.get(name) !== x || slot > x.t.slot + tk.TAKE_LIFE) return; const f = { t: "sign", name, b: i, time: Math.floor(now() / 1000), hash: blockhash, trader: holds(x.portfolio), pool: holds(x.m.pool.lpPortfolio) }, t = fill(x, me, i, f); t.sign([key]); tell(i, { ...f, sig: Buffer.from(t.signatures[0]).toString("base64") }); setTimeout(go, AGAIN); };
-  setTimeout(go, rank * PAIR_NEXT); };
+  // the third one's price may come in the same moment; if it stays away, nobody waits for its pairs
+  setTimeout(() => { const has = keys.map((_, k) => k === me || x.theirs.get(k) === x.px), all = [[0, 1], [0, 2], [1, 2]].filter(([a, b]) => has[a] && has[b]).sort((p, q) => turn(x.seat, 3 - p[0] - p[1]) - turn(x.seat, 3 - q[0] - q[1])); setTimeout(go, Math.max(0, all.findIndex(([a, b]) => a === me && b === i)) * PAIR_NEXT); }, GRACE); };
 const fill = (x: Taken, a: number, b: number, f: { time: number; hash: string; trader: boolean; pool: boolean }) => message(keys[a], f.hash, [ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), ...(f.trader ? [ord.fresh(x.m.pool, x.portfolio)] : []), ...(f.pool ? [ord.fresh(x.m.pool, x.m.pool.lpPortfolio)] : []),
   tk.fillTaken(x.m.pool, { ...where(x.m, x.seat, x.portfolio), pusherSet: x.m.pusherSet, slot: x.t.slot, time: f.time, quotes: [a, b].map((i) => ({ keyIdx: i, key: keys[i], price: x.px! })) })]);
 /** the second signature: over a transaction that this server has built itself, with its own price in both places */

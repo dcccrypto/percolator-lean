@@ -49,7 +49,7 @@ jobs:
           restore-keys: look-ours-
       - name: Compile
         working-directory: companions
-        run: set -o pipefail; lake build Companions.PoolTaken Companions.PoolTakenProbe 2>&1 | grep -vE '^(ℹ|✔)' | tail -150
+        run: set -o pipefail; lake build Companions.PoolTaken 2>&1 | grep -vE '^(ℹ|✔)' | tail -150
       - uses: actions/cache/save@v4
         with:
           path: companions/.lake
@@ -58,15 +58,22 @@ jobs:
         working-directory: companions
         run: |
           set -o pipefail; P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
-          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTaken Companions.PoolTaken.entrypoint -o build/risk_controller.so --certify 2>&1 | tee certify.log || {
-            for e in fill noRatchet; do echo "== probe $e"; LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTakenProbe Companions.PoolTakenProbe.$e -o /tmp/$e.so --certify 2>&1 | tail -4 || true; done; exit 1; }
+          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTaken Companions.PoolTaken.entrypoint -o build/risk_controller.so --certify 2>&1 | tee certify.log
           for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; R=1; }; done
           sha256sum build/risk_controller.so; ls -l build/risk_controller.so; exit ${R:-0}
+      - name: The same with one rule taken out (tests only, not certified)
+        working-directory: companions
+        run: |
+          set -o pipefail; P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build/mut; cp Companions/PoolTaken.lean /tmp/keep
+          for m in $(python3 -I look/mutants.py list | cut -d' ' -f1); do cp /tmp/keep Companions/PoolTaken.lean; python3 -I look/mutants.py apply $m; lake build Companions.PoolTaken > /tmp/m.log 2>&1 || { tail -20 /tmp/m.log; exit 1; }
+            LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTaken Companions.PoolTaken.entrypoint -o build/mut/$m.so | tail -1; done; cp /tmp/keep Companions/PoolTaken.lean
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: elf-taken
-          path: companions/build/risk_controller.so
+          path: |
+            companions/build/risk_controller.so
+            companions/build/mut/*.so
           if-no-files-found: ignore
   control:
     runs-on: ubuntu-latest
@@ -85,7 +92,7 @@ jobs:
       - name: Programs
         run: |
           gh run download "$ELFS_RUN" -R "$GITHUB_REPOSITORY" -n core-elfs -D core; gh run download "$ELFS_RUN" -R "$GITHUB_REPOSITORY" -p 'elf-*' -D parts; mkdir old new; cp parts/*/*.so old/; cp old/*.so new/
-          [ "$GITHUB_JOB" = control ] || { gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n elf-taken -D taken; cp taken/risk_controller.so new/; }; sha256sum old/*.so new/risk_controller.so
+          [ "$GITHUB_JOB" = control ] || { gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n elf-taken -D taken; cp taken/risk_controller.so new/; mv taken/mut mut; }; sha256sum old/*.so new/risk_controller.so
       - name: Scenes, side by side
         run: ./companions/look/scenes.sh "$GITHUB_JOB"
       - uses: actions/upload-artifact@v4
