@@ -55,9 +55,9 @@ namespace OErr
   def calm       : UInt64 := 1055 -- CloseWinner: the pool has not lost that much, or this position does not win from it
 end OErr
 
-/-! ### Seat, 320 bytes -/
+/-! ### Seat, 384 bytes -/
 namespace SeatOff
-  def size    : UInt64 := 320
+  def size    : UInt64 := 384
   def magic   : UInt64 := 0   -- u32
   def bump    : UInt64 := 4   -- u8
   def version : UInt64 := 5   -- u8 = 1
@@ -77,6 +77,7 @@ namespace SeatOff
   def keySize : UInt64 := 40  -- the key (zero = none), then its last slot
   def restBase : UInt64 := 304 -- resting orders have the numbers restBase to restBase + 63
   def restUsed : UInt64 := 312 -- bit i: number restBase + i is filled or cancelled
+  def taken : UInt64 := 320    -- 64 bytes for Companions/PoolTaken.lean (`TkOff`): the order that the chain has taken and that waits for its price
 end SeatOff
 def KEYS : UInt64 := 4
 
@@ -106,7 +107,7 @@ def FORCED : UInt8 := 2
 def ALL : UInt64 := 0xFFFFFFFFFFFFFFFF
 
 theorem seat_layout : SeatOff.owner + 32 = SeatOff.rcfg ∧ SeatOff.rcfg + 32 = SeatOff.pfl ∧ SeatOff.pfl + 32 = SeatOff.askQty ∧
-    SeatOff.askTime + 8 = SeatOff.keys ∧ SeatOff.keys + KEYS * SeatOff.keySize = SeatOff.restBase ∧ SeatOff.restBase + 8 = SeatOff.restUsed ∧ SeatOff.restUsed + 8 = SeatOff.size ∧ SeatOff.size % 8 = 0 ∧
+    SeatOff.askTime + 8 = SeatOff.keys ∧ SeatOff.keys + KEYS * SeatOff.keySize = SeatOff.restBase ∧ SeatOff.restBase + 8 = SeatOff.restUsed ∧ SeatOff.restUsed + 8 = SeatOff.taken ∧ SeatOff.taken + 64 = SeatOff.size ∧ SeatOff.size % 8 = 0 ∧
     OrdOff.seat + 32 = OrdOff.seq ∧ OrdOff.last + 8 = OrdOff.trigger ∧ OrdOff.trigger + 8 = OrdOff.size ∧ 112 + OrdOff.size = ED_SIZE := by decide
 
 /-! ### The price of a fill, as pure functions (theorems: PoolOrdersVerify.lean) -/
