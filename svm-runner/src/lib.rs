@@ -7,6 +7,7 @@ mod new_market;
 mod prop_amm_price_tests;
 mod world;
 mod incentives_kit;
+mod adapter_one_slot_tests;
 mod canonical_address_tests;
 mod close_checkpoint_tests;
 mod core_create_market_tests;
