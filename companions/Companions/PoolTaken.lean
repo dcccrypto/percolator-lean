@@ -373,13 +373,14 @@ def handleTake (input : Ptr) : SolanaM Unit := do
   return 1
 
 /-- After the fill: the positions and the record, and no gate. They were asked at the take. -/
-@[noinline] def takenPost (cData mData lpData tData sim : Ptr) : SolanaM Unit := do
+@[noinline] def takenPost (cData mData lpData tData rData sim : Ptr) (now : UInt64) : SolanaM Unit := do
   pfgLp mData lpData sim
   pfgRec cData tData sim
-  let now ← loadU64 sim Sim.now
+  bookHolds cData mData lpData
   let c ← freshEquity mData lpData (← loadU64 sim Sim.mid)
   ratchetTouch cData (← liveTarget cData mData c now) now
-  bookHolds cData mData lpData
+  storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
+  storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
 
 /-- Op 28 `FillTaken`: accounts of op 14, data 48 bytes: `[28, key index x3, the servers' time @4 (s, u32), price x3 @8, slot of the take @32, slot of the price @40 (`TAKE_PRICE` later)]`. Anybody may send
     it, with the signatures of the price servers. A price that the order does not take ends it. -/
@@ -435,9 +436,7 @@ def handleFillTaken (input : Ptr) : SolanaM Unit := do
   let seq ← loadU64 s TkOff.seq
   takenOver cData s 2 px qty
   cpiSeatTrade percProg dex mkt pfl seat lp rcPda buys ((flags >>> 1) &&& 1).toUInt8 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
-  takenPost cData mData lpData tData sim
-  storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
-  storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
+  takenPost cData mData lpData tData rData sim now
   endIfFlat s tData mid
   log64 EVT_ORDER seq px qty exitQ
 

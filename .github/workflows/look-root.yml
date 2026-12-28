@@ -59,7 +59,7 @@ jobs:
         run: |
           set -o pipefail; P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
           LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTaken Companions.PoolTaken.entrypoint -o build/risk_controller.so --certify 2>&1 | tee certify.log || {
-            for e in fill noPost noCpi noTail; do echo "== probe $e"; LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTakenProbe Companions.PoolTakenProbe.$e -o /tmp/$e.so --certify 2>&1 | tail -4 || true; done; exit 1; }
+            for e in fill noRatchet; do echo "== probe $e"; LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTakenProbe Companions.PoolTakenProbe.$e -o /tmp/$e.so --certify 2>&1 | tail -4 || true; done; exit 1; }
           for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; R=1; }; done
           sha256sum build/risk_controller.so; ls -l build/risk_controller.so; exit ${R:-0}
       - uses: actions/upload-artifact@v4
