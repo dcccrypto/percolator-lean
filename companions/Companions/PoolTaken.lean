@@ -328,11 +328,12 @@ def handleTake (input : Ptr) : SolanaM Unit := do
   checkTake seat b now
   let sim ← stackAlloc 256
   let g ← stackAlloc 136
+  let t ← stackAlloc 56
+  let q ← stackAlloc 16
   let exitQ ← fillPre cData mData (AccountView.dataPtr lp) (AccountView.dataPtr pfl) (AccountView.dataPtr rec) sim (← loadU64 o OrdOff.qty) (← loadU64 o OrdOff.flags) now
   storeU64 g G.opens 0
   storeU64 g G.fee 0
   if exitQ != 1 then
-    let t ← stackAlloc 56
     storeU64 t 0 mData
     storeU64 t 8 (AccountView.dataPtr pfl)
     storeU64 t 16 (AccountView.dataPtr lp)
@@ -345,7 +346,6 @@ def handleTake (input : Ptr) : SolanaM Unit := do
   storeU64 s TkOff.mark (← loadU64 mData MktOff.markPrice)
   writeTaken cData s o sim g
   -- the base is never better than the mark: an order that would not even fill there only keeps room from others
-  let q ← stackAlloc 16
   let mark ← loadU64 s TkOff.mark
   storeTwo mark mark q
   SolanaM.require ((← takenPx s q) != 0) OErr.worstPrice
@@ -412,6 +412,7 @@ def handleFillTaken (input : Ptr) : SolanaM Unit := do
   checkRelay mkt relay
   checkSetOf relay root set
   let q ← stackAlloc 24
+  let sim ← stackAlloc 256
   readQuotes (AccountView.dataPtr set) ix.ptr a b n now q
   let cData := AccountView.dataPtr rcfg
   let mData := AccountView.dataPtr mkt
@@ -424,7 +425,6 @@ def handleFillTaken (input : Ptr) : SolanaM Unit := do
   else
     let flags := (← loadU64 s TkOff.flags) &&& 3
     let buys := (flags &&& 1) != 0
-    let sim ← stackAlloc 256
     clearDeadPool percProg mkt lp mid
     let rData := AccountView.dataPtr rec
     let exitQ ← fillPre cData mData lpData tData rData sim (← loadU64 s TkOff.qty) flags now
@@ -469,24 +469,22 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   if op == 27 then handleTake input
   else if op == 28 then handleFillTaken input
   else if op == 29 then handleEndTaken input
-  else if op == 14 then SolanaM.fail OErr.notOrders
-  else if op == 13 then
-    SolanaM.require (n >= 11) Err.invalidInstructionData
-    let seat ← AccountView.nextCursor a0
-    nonDup seat
-    seatFree (AccountView.dataPtr seat) (← AccountView.dataLen seat) (← OldKernels.getClockSlot)
-    handleSeatWithdraw input
-  else if op == 15 then
-    SolanaM.require (n >= 3) Err.invalidInstructionData
-    nonDup a0
-    seatFree (AccountView.dataPtr a0) (← AccountView.dataLen a0) (← OldKernels.getClockSlot)
-    handleAskClose input
-  else if op == 19 then
-    SolanaM.require (n >= 5) Err.invalidInstructionData
-    nonDup a0
-    seatBlank (AccountView.dataPtr a0) (← AccountView.dataLen a0)
-    handleCloseSeat input
-  else PoolOrders.dispatch input
+  else
+    SolanaM.require (op != 14) OErr.notOrders
+    if op == 13 then
+      SolanaM.require (n >= 11) Err.invalidInstructionData
+      let seat ← AccountView.nextCursor a0
+      nonDup seat
+      seatFree (AccountView.dataPtr seat) (← AccountView.dataLen seat) (← OldKernels.getClockSlot)
+    if op == 15 then
+      SolanaM.require (n >= 3) Err.invalidInstructionData
+      nonDup a0
+      seatFree (AccountView.dataPtr a0) (← AccountView.dataLen a0) (← OldKernels.getClockSlot)
+    if op == 19 then
+      SolanaM.require (n >= 5) Err.invalidInstructionData
+      nonDup a0
+      seatBlank (AccountView.dataPtr a0) (← AccountView.dataLen a0)
+    PoolOrders.dispatch input
 
 /-- The entry point of the RiskController program with taken orders. -/
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
