@@ -1,6 +1,6 @@
 /-
   Companions.PoolTaken
-    PROTOTYPE, not deployed. The chain takes an order first; its price is made afterwards. Why: docs/look-root.md.
+    PROTOTYPE, not deployed. The chain takes an order first; its price is made afterwards. Why: look/DESIGN.md.
 
     With op 14 an order stands on the chain only when it is filled, together with a price that was public before. In between its trader can still make the fill fail,
     through any of a dozen doors. Here the order is written into the seat first (op 27 `Take`), and only then a price for it exists. From that moment on

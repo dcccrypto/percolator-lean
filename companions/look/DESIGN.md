@@ -32,7 +32,7 @@ A: **the chain takes the order first; its price is made after that** and anybody
 | two orders, one number | the chain's order decides | both cost | with one hacked server **open**, also with 3 of 4 |
 | accounts kept busy | the price stays the same one for 60 slots | the honest trader pays | open after 10 slots |
 | one hacked server | can keep back its own signature, no more | can make honest traders pay | see above |
-| honest: seconds | about 1 s more than now (section 4) | as today | as today, and 24 s for money out |
+| honest: seconds | about 1 s more in the harness (section 4) | as today | as today, and 24 s for money out |
 | honest: presses, refusals | the same press; refusals come before the price | must have the bond | the same press |
 | one server down / two down | fills / the order ends after 60 slots, nothing lost | as today | fills with 2 of 3, not with 3 of 3 |
 
@@ -70,12 +70,12 @@ The three handlers run in the real program (lean-svm, 210 KB, all four certifica
 | two orders with one number, one hacked server | open (aw25 H1, on server.ts) | 0 of 8 a choice |
 | reviewers: next wallet; Crank; Crank down; crowd fee; new number | 27 of 29; 4 of 4; 4 of 4; 5 of 8; 26 of 28 | 0 of 26; 0 of 5; 0 of 4; 0 of 8; 0 of 5 |
 | hacked server: silent, keeps signatures, names a bad price, is one unit off, prices before the take | not run | every order filled at the right price |
-| an order fills after (three servers / one down or hacked) | 0.40 s / 0.58 s | 1.26 s / 1.84 s (worst 1.5 / 2.3) |
+| an order fills after (three servers / one down or hacked) | 0.40 s / 0.58 s | 1.21 s / 1.93 s (worst 1.5 / 2.2) |
 | compute; fee of the servers | one transaction, 15,000 lamports | take 11,000 + fill 17,500 CU at most; 20,000 lamports |
 
 - Search: 1,343 random orders among random cranks, transfers, closes and other traders; each ended exactly as its take and its price say, and the room added up 7,759 times. A model told one lie is noticed. Five weakened programs (mark of now, no room, opens later, money leaves, any slot) are each caught by the row meant for them.
 - 40 orders at once: middle 1.4 s, worst 2.1 s. Two servers down: nothing fills, the order ends after 60 slots and the money can leave.
-- **The honest price is 0.9 to 1.3 s in this harness.** The control has a feed without a wait there; the feed we run today waits 6 slots (about 2.1 s), so with a feed that names the slot the new way may be no slower in life. That is an estimate, not measured.
+- **What honest traders pay is 0.8 to 1.4 s in this harness.** The control has a feed without a wait there; the feed we run today waits 6 slots (about 2.1 s), so with a feed that names the slot the new way may be no slower in life. That is an estimate, not measured.
 - The control rows are the reviewers' scripts, adapted by `look/adapt.py` (an order counts as filled when the chain says so, not when its number is used). Some of their FAIL lines stay, since they ask for strikes and waiting seats, which this design does not have.
 
 ## 5. What it needs before mainnet
