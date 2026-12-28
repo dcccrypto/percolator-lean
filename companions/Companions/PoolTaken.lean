@@ -63,13 +63,28 @@ def TAKE_FEE   : UInt64 := 300
 
 /-! ### What the price decides, as pure functions -/
 
-/-- An opening is not filled if the price is further than `ORDER_GAP` from the mark of the take. -/
-def nearU (mark lo hi : UInt64) : Bool :=
+/-- 1 if the price is no further than `ORDER_GAP` from the mark of the take; else an opening is not filled. -/
+@[noinline] def nearMark (mark lo hi : UInt64) : SolanaM UInt64 := do
   let d := mark / 100
-  if hi <= mark + d then mark <= lo + d else false
+  if mark + d < hi then return 0
+  if lo + d < mark then return 0
+  return 1
 
-/-- The price before the fee: of the mark of the take, not of the mark of now, which anybody can move. -/
-def takenBase (mark lo hi : UInt64) (buys : Bool) : UInt64 := baseU mark lo hi buys
+/-- 1 if the trader's own limit holds. -/
+@[noinline] def worstHolds (px worst buys : UInt64) : SolanaM UInt64 := do
+  if buys == 0 then
+    if px < worst then return 0
+    return 1
+  if worst < px then return 0
+  return 1
+
+/-- The price before the fee: of the mark of the take, not of the mark of now, which anybody can move. The worse of the two for the trader. -/
+@[noinline] def takenBase (mark lo hi buys : UInt64) : SolanaM UInt64 := do
+  if buys == 0 then
+    if lo < mark then return lo
+    return mark
+  if mark < hi then return hi
+  return mark
 
 @[noinline] def sideHeld (flags : UInt64) : SolanaM UInt64 := do
   if flags &&& 1 == 0 then return HELD_SHORT
@@ -96,14 +111,12 @@ def takenBase (mark lo hi : UInt64) (buys : Bool) : UInt64 := baseU mark lo hi b
 @[noinline] def takenPx (s q : Ptr) : SolanaM UInt64 := do
   let flags ← loadU64 s TkOff.flags
   let mark ← loadU64 s TkOff.mark
-  let lo ← loadU64 q 0
-  let hi ← loadU64 q 8
-  let buys := (flags &&& 1) != 0
   if flags &&& 4 != 0 then
-    if !(nearU mark lo hi) then return 0
-  let px ← feePx (takenBase mark lo hi buys) (← loadU64 s TkOff.fee) buys
-  if worstOk px (← loadU64 s TkOff.worst) buys then return px
-  return 0
+    if (← nearMark mark (← loadU64 q 0) (← loadU64 q 8)) == 0 then return 0
+  let base ← takenBase mark (← loadU64 q 0) (← loadU64 q 8) (flags &&& 1)
+  let px ← feePx base (← loadU64 s TkOff.fee) ((flags &&& 1) != 0)
+  if (← worstHolds px (← loadU64 s TkOff.worst) (flags &&& 1)) == 0 then return 0
+  return px
 
 /-- The order is this seat's next one, signed by somebody who may trade for it, and its time has come and is not over. -/
 @[noinline] def checkTake (seat : AccountView) (b : Ptr) (now : UInt64) : SolanaM Unit := do
@@ -439,33 +452,18 @@ def handleEndTaken (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← takenOpen s (← OldKernels.getClockSlot)) == 0) OErr.notYet
   takenOver (AccountView.dataPtr rcfg) s 4 0 0
 
-/-- Money leaves a seat only while no order waits for its price (1042). -/
-def withdrawFree (input : Ptr) : SolanaM Unit := do
-  let (n, rcfg, _, _) ← parseIxOnly input
-  SolanaM.require (n >= 11) Err.invalidInstructionData
-  let seat ← AccountView.nextCursor rcfg
-  nonDup seat
-  SolanaM.require ((← AccountView.dataLen seat) == SeatOff.size) OErr.badSeat
-  SolanaM.require ((← takenOpen (AccountView.dataPtr seat) (← OldKernels.getClockSlot)) == 0) OErr.busy
-
-/-- No wish to close beside an order that waits: its price would be a second one to choose from (1042). -/
-def askFree (input : Ptr) : SolanaM Unit := do
-  let (n, seat, _, _) ← parseIxOnly input
-  SolanaM.require (n >= 3) Err.invalidInstructionData
-  nonDup seat
-  SolanaM.require ((← AccountView.dataLen seat) == SeatOff.size) OErr.badSeat
-  SolanaM.require ((← takenOpen (AccountView.dataPtr seat) (← OldKernels.getClockSlot)) == 0) OErr.busy
+/-- `s`: a seat's data, `len` its size. No order waits for its price in it (1042). Money leaves a seat only then, and no wish to close stands beside an order: its price would be a second one to choose from. -/
+@[noinline] def seatFree (s len now : UInt64) : SolanaM Unit := do
+  SolanaM.require (len == SeatOff.size) OErr.badSeat
+  SolanaM.require ((← takenOpen s now) == 0) OErr.busy
 
 /-- A seat closes only when nothing is written in it any more (`EndTaken` first, for the room that is kept). -/
-def closeFree (input : Ptr) : SolanaM Unit := do
-  let (n, seat, _, _) ← parseIxOnly input
-  SolanaM.require (n >= 5) Err.invalidInstructionData
-  nonDup seat
-  SolanaM.require ((← AccountView.dataLen seat) == SeatOff.size) OErr.badSeat
-  SolanaM.require ((← loadU64 (AccountView.dataPtr seat) TkOff.slot) == 0) OErr.busy
+@[noinline] def seatBlank (s len : UInt64) : SolanaM Unit := do
+  SolanaM.require (len == SeatOff.size) OErr.badSeat
+  SolanaM.require ((← loadU64 s TkOff.slot) == 0) OErr.busy
 
 def dispatch (input : Ptr) : SolanaM Unit := do
-  let (_, _, ix, _) ← parseIxOnly input
+  let (n, a0, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
   let op ← loadU8 ix.ptr 0
   if op == 27 then handleTake input
@@ -473,13 +471,20 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 29 then handleEndTaken input
   else if op == 14 then SolanaM.fail OErr.notOrders
   else if op == 13 then
-    withdrawFree input
+    SolanaM.require (n >= 11) Err.invalidInstructionData
+    let seat ← AccountView.nextCursor a0
+    nonDup seat
+    seatFree (AccountView.dataPtr seat) (← AccountView.dataLen seat) (← OldKernels.getClockSlot)
     handleSeatWithdraw input
   else if op == 15 then
-    askFree input
+    SolanaM.require (n >= 3) Err.invalidInstructionData
+    nonDup a0
+    seatFree (AccountView.dataPtr a0) (← AccountView.dataLen a0) (← OldKernels.getClockSlot)
     handleAskClose input
   else if op == 19 then
-    closeFree input
+    SolanaM.require (n >= 5) Err.invalidInstructionData
+    nonDup a0
+    seatBlank (AccountView.dataPtr a0) (← AccountView.dataLen a0)
     handleCloseSeat input
   else PoolOrders.dispatch input
 

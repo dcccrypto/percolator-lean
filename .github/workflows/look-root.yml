@@ -29,26 +29,37 @@ jobs:
         run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw
       - name: elan
         run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: core
         with:
           path: src/percolator-lean-a653dcf/.lake
           key: look-core-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}
       - name: Compile Core and lean-svm
         working-directory: ${{ env.PIN }}
         run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -5
-      - uses: actions/cache@v4
+      - uses: actions/cache/save@v4
+        if: ${{ steps.core.outputs.cache-hit != 'true' }}
+        with:
+          path: src/percolator-lean-a653dcf/.lake
+          key: look-core-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}
+      - uses: actions/cache/restore@v4
         with:
           path: companions/.lake
           key: look-ours-${{ github.sha }}
           restore-keys: look-ours-
       - name: Compile
         working-directory: companions
-        run: set -o pipefail; lake build Companions.PoolTaken 2>&1 | grep -vE '^(ℹ|✔)' | tail -150
+        run: set -o pipefail; lake build Companions.PoolTaken Companions.PoolTakenProbe 2>&1 | grep -vE '^(ℹ|✔)' | tail -150
+      - uses: actions/cache/save@v4
+        with:
+          path: companions/.lake
+          key: look-ours-${{ github.sha }}
       - name: Build and certify
         working-directory: companions
         run: |
           set -o pipefail; P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
-          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTaken Companions.PoolTaken.entrypoint -o build/risk_controller.so --certify 2>&1 | tee certify.log
+          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTaken Companions.PoolTaken.entrypoint -o build/risk_controller.so --certify 2>&1 | tee certify.log || {
+            for e in take fill endt; do echo "== probe $e"; LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build Companions.PoolTakenProbe Companions.PoolTakenProbe.$e -o /tmp/$e.so --certify 2>&1 | tail -4; done; exit 1; }
           for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; R=1; }; done
           sha256sum build/risk_controller.so; ls -l build/risk_controller.so; exit ${R:-0}
       - uses: actions/upload-artifact@v4
