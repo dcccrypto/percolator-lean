@@ -12,7 +12,7 @@ const r = (pubkey: PublicKey, isSigner = false) => ({ pubkey, isSigner, isWritab
 const words = (...x: bigint[]) => { const b = Buffer.alloc(8 * x.length); x.forEach((v, i) => b.writeBigUInt64LE(v, 8 * i)); return b; };
 const head = (op: number, rest: Buffer = Buffer.alloc(0)) => { const b = Buffer.alloc(8); b[0] = op; return Buffer.concat([b, rest]); };
 
-export const SEAT_MAGIC = 0x54534c50, SEAT_SIZE = 320, KEYS = 4, SEAT_SEED = Buffer.from("seat"), ORDER_SIZE = 96, ORDER_TAG = Buffer.from("PLORDER1");
+export const SEAT_MAGIC = 0x54534c50, SEAT_SIZE = 384, /** of the program before `Take` (client/taken.ts) */ SEAT_SIZE_1 = 320, KEYS = 4, SEAT_SEED = Buffer.from("seat"), ORDER_SIZE = 96, ORDER_TAG = Buffer.from("PLORDER1");
 export const FRESH_SLOTS = 10n, ASK_DELAY = 12n, ASK_LIFE = 20n, PUSH_DELAY = 15n, PUSH_AGE = 60n, PUSH_LIFE = 150n, /** bps between the mark and a price, for openings */ ORDER_GAP = 100n;
 export const OERR = { ordersOnly: 1040, badSeat: 1041, busy: 1042, badOrder: 1043, notTrader: 1044, usedUp: 1045, expired: 1046, badQuote: 1047, apart: 1048, worstPrice: 1049, far: 1050, full: 1051, notYet: 1052, notOrders: 1053, notHit: 1054, calm: 1055 } as const;
 
@@ -162,7 +162,7 @@ export function parseSeat(p: Pool, wallet: PublicKey, address: PublicKey, a: { o
 /** Any seat of this program, for programs that serve many. */
 export function seatFields(program: PublicKey, a: { owner: PublicKey; data: Buffer | Uint8Array }): Seat {
   const b = Buffer.from(a.data);
-  if (!a.owner.equals(program) || b.length !== SEAT_SIZE || b.readUInt32LE(0) !== SEAT_MAGIC || b[5] !== 1 || b[6] > 2) throw new Error("not a seat");
+  if (!a.owner.equals(program) || (b.length !== SEAT_SIZE && b.length !== SEAT_SIZE_1) || b.readUInt32LE(0) !== SEAT_MAGIC || b[5] !== 1 || b[6] > 2) throw new Error("not a seat");
   const k = (i: number) => new PublicKey(b.subarray(i, i + 32)), u = (i: number) => b.readBigUInt64LE(i);
   return { bump: b[4], asked: b[6] !== 0, forced: b[6] === 2, seq: u(8), wallet: k(16), rcfg: k(48), portfolio: k(80), askQty: u(112), askWorst: u(120), askSlot: u(128), ownSlot: b[6] === 2 ? wishSlot(u(128), b[7]) : u(128), near: b[6] === 1 && b[7] !== 0, askTime: u(136), restBase: u(304), restUsed: u(312),
     keys: [0, 1, 2, 3].map((i) => ({ place: i, key: k(144 + 40 * i), end: u(176 + 40 * i) })).filter((x) => !x.key.equals(PublicKey.default)) };
