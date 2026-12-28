@@ -62,6 +62,10 @@ jobs:
     timeout-minutes: 20
     steps: &steps
       - uses: actions/checkout@v4
+      - name: Core source (the scenes read the layouts from it)
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 22
