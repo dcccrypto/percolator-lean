@@ -18,7 +18,7 @@ import { OrderWorld, MAX } from "@litesvm/orderworld.js";
 import { check, finish, U, errorOf } from "@litesvm/world.js";
 import * as ord from "../../client/orders.js";
 import * as core from "../../core2/index.js";
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey, randomBytes, sign as sign25519 } from "node:crypto";
 import { short } from "../../orders-server/pays.js";
 import { fillTx, greeting, jobId, logId, saidOf, type Fill, type Market, type Signed } from "../../orders-server/rules.js";
 
@@ -855,5 +855,90 @@ await run("node-start-behind", async () => { // MONEY: like "forgets", but it st
   for (const [what, lag, jumps, stalls, cut] of [["11-slots", 11, false, false], ["20-slots-and-jumps", 20, true, false], ["11-slots-and-stalls", 11, false, true], ["1100-slots", 1100, false, false], ["995-slots-then-another-line-at-the-tip", 995, false, false, true]] as [string, number, boolean, boolean, boolean?][]) { if (W.slot < 2500n) { W.wait(2500n - W.slot); await sleep(3000); }
   await anew(); const s = await sitting(5_000n * U), n = seqOf(s), signs = keeps(); mute = 2; try { await sleep(12_500); const a = make(s, { lastSlot: W.slot + 30n }); give([0], a); const one = await until(() => signs(0, a), 3000), lands = signs.lands(0, a) ?? 0n; still = true; kids[1].kill("SIGSTOP"); await new Promise<void>((ok) => { kids[0].once("exit", () => ok()); kids[0].kill("SIGKILL"); }); world.lag = world.lagHttp = lag; { const go = pass([0]); start(0); if (stalls) for (const at of [150, 700]) { await sleep(at); kids[0].kill("SIGSTOP"); await sleep(2000); kids[0].kill("SIGCONT"); } await go; } await ready([0], true); /* the node comes to the tip at once, or in jumps while orders come */ if (jumps) void (async () => { for (const l of [13, 12, 5, 0]) { world.lag = world.lagHttp = l; await sleep(700); } })(); else world.lag = world.lagHttp = 0; if (cut) { /* the first words of a new line may be up to 1,000 slots further, and the server believes them */ const go = pass([0]); world.lines.forEach((w) => w.terminate()); await go; } still = false; const { tries, later } = await others(s, n, signs, lands), bad = signs.beside(0);
     check(`SRV.node-start-behind-nothing-that-can-land-${what}`, one && tries > 2 && later && !bad.length, `the first signed ${one}, it can land until ${lands}; ${tries} others until then, signed beside another: ${bad.join() || "none"}; one signed after it: ${later}`); } finally { still = false; world.lag = world.lagHttp = 0; kids[1].kill("SIGCONT"); mute = -1; evil = () => {}; } await anew(); }
+});
+await run("door-starve", async () => { // 35 and 100 zero-SOL addresses (malformed, validly signed with free local keys, and random hello) do not keep 8 honest new traders out, do not raise RPC load, and do not hurt honest traders behind one shared address
+  await anew({ address: { connections: 40, burst: 120, rate: 40 } });
+  const randPk = () => new PublicKey(randomBytes(32)), getReads = () => world.asked.filter((m) => m === "getAccountInfo").length;
+  const fixedKey = b58(randPk()), fixedPfl = b58(randPk()), fixedSig = Buffer.alloc(64).toString("base64");
+  const badForm = () => { const o: ord.Order = { seat: randPk(), seq: 0n, qty: 2n * U, worst: 105n * U, buys: true, madeSlot: W.slot, lastSlot: W.slot }; return JSON.stringify({ t: "order", pool, key: fixedKey, sig: fixedSig, order: ord.orderMessage(o).toString("base64"), portfolio: fixedPfl }); };
+  const freeKey = Keypair.generate(), freePriv = createPrivateKey({ key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), freeKey.secretKey.subarray(0, 32)]), format: "der", type: "pkcs8" }), freePub = b58(freeKey.publicKey);
+  const badSigned = () => { const o: ord.Order = { seat: randPk(), seq: 0n, qty: 2n * U, worst: 105n * U, buys: true, madeSlot: W.slot - 1n, lastSlot: W.slot + 25n }, buf = ord.orderMessage(o), sig = sign25519(null, buf, freePriv); return JSON.stringify({ t: "order", pool, key: freePub, sig: sig.toString("base64"), order: buf.toString("base64"), portfolio: fixedPfl }); };
+  const tryHonestOrders = async (tag: string, ipBase: string) => {
+    let ok = 0, busy = 0;
+    for (let i = 0; i < 8; i++) {
+      const s = W.sit(p, 5_000n * U), ip = `${ipBase}.${i + 1}`, [c0, c2] = await Promise.all([more(0, ip), more(2, ip)]), m = make(s), n = seqOf(s);
+      c0.w.send(JSON.stringify(m.msg)); c2.w.send(JSON.stringify(m.msg));
+      if ((await filled(s, n, 1800)) >= 0) ok++;
+      if ([...c0.heard, ...c2.heard].some((y) => y.code === "busy" && /too many new seats/.test(y.why ?? ""))) busy++;
+      c0.w.close(); c2.w.close();
+    }
+    return { ok, busy, tag };
+  };
+  for (const [kind, gen, sub] of [["malformed", badForm, 1], ["signed", badSigned, 2]] as [string, () => string, number][]) {
+    for (const N of [35, 100]) {
+      const a0 = await Promise.all(Array.from({ length: N }, (_, i) => more(0, `10.${sub}.${N}.${i + 1}`)));
+      const a2 = await Promise.all(Array.from({ length: N }, (_, i) => more(2, `10.${sub}.${N}.${i + 1}`)));
+      let on = true, sent = 0; const r0 = getReads();
+      const flood = (async () => { let k = 0; while (on) { const batch = N === 35 ? 2 : 5; for (let b = 0; b < batch; b++) { const i = k++ % N, msg = gen(); if (a0[i].w.readyState === 1) { a0[i].w.send(msg); sent++; } if (a2[i].w.readyState === 1) a2[i].w.send(msg); } await sleep(10); } })();
+      await sleep(5000);
+      const res = await tryHonestOrders(`${kind}-${N}`, `192.168.${sub * 10 + (N === 35 ? 1 : 2)}`);
+      const reads = getReads() - r0;
+      on = false; await flood; a0.forEach((a) => a.w.close()); a2.forEach((a) => a.w.close()); tidy(); await sleep(300);
+      const maxReads = kind === "malformed" ? 80 : N === 35 ? 450 : 650;
+      console.log(`NUM door-starve-${kind}-${N}: sent=${sent} ok=${res.ok}/8 busy=${res.busy}/8 getAccountInfo=${reads} (cap ${maxReads})`);
+      check(`SRV.door-starve-${kind}-${N}`, res.ok === 8 && reads <= maxReads, `ok=${res.ok}/8 busy=${res.busy}/8 getAccountInfo=${reads}`);
+    }
+  }
+  for (const N of [35, 100]) {
+    const g = await Promise.all(Array.from({ length: N }, (_, i) => more(0, `10.3.${N}.${i + 1}`)));
+    let on = true, sent = 0; const r0 = getReads();
+    const flood = (async () => { let k = 0; while (on) { const batch = N === 35 ? 2 : 5; for (let b = 0; b < batch; b++) { const a = g[k++ % N]; if (a.w.readyState === 1) { a.w.send(JSON.stringify({ t: "hello", pool, seat: b58(randPk()) })); sent++; } } await sleep(12); } })();
+    await sleep(4500);
+    let ok = 0, busy = 0;
+    for (let i = 0; i < 8; i++) {
+      const s = W.sit(p, 5_000n * U), c = await more(0, `192.168.3${N === 35 ? 1 : 2}.${i + 1}`);
+      c.w.send(JSON.stringify({ t: "hello", pool, seat: b58(s.seat) })); await sleep(300);
+      if (c.heard.some((y) => y.t === "ready")) ok++;
+      if (c.heard.some((y) => y.code === "busy" && /too many new seats/.test(y.why ?? ""))) busy++;
+      c.w.close();
+    }
+    const reads = getReads() - r0;
+    on = false; await flood; g.forEach((a) => a.w.close()); tidy(); await sleep(300);
+    const maxReads = N === 35 ? 200 : 280;
+    console.log(`NUM door-starve-hello-${N}: sent=${sent} ok=${ok}/8 busy=${busy}/8 getAccountInfo=${reads} (cap ${maxReads})`);
+    check(`SRV.door-starve-hello-${N}`, ok === 8 && reads <= maxReads, `ok=${ok}/8 busy=${busy}/8 getAccountInfo=${reads}`);
+  }
+  // Honest traders behind one shared address: 8 simultaneous direct orders, 12 simultaneous hellos + orders, and 1 transient miss does not lock out the rest
+  { const ip = "198.51.100.1", ss = Array.from({ length: 8 }, () => W.sit(p, 5_000n * U));
+    const conns = await Promise.all(ss.map(() => Promise.all([more(0, ip), more(2, ip)])));
+    const ms = ss.map((s) => ({ s, n: seqOf(s), m: make(s) }));
+    ms.forEach((x, i) => { conns[i][0].w.send(JSON.stringify(x.m.msg)); conns[i][1].w.send(JSON.stringify(x.m.msg)); });
+    const res = await Promise.all(ms.map((x) => filled(x.s, x.n, 3500)));
+    conns.flat().forEach((c) => c.w.close()); tidy();
+    check("SRV.door-shared-ip-8-orders", res.every((t) => t >= 0), res.join(",")); }
+  { const ip = "198.51.100.2", ss = Array.from({ length: 12 }, () => W.sit(p, 5_000n * U));
+    const conns = await Promise.all(ss.map(() => Promise.all([more(0, ip), more(2, ip)])));
+    ss.forEach((s, i) => { const h = JSON.stringify({ t: "hello", pool, seat: b58(s.seat) }); conns[i][0].w.send(h); conns[i][1].w.send(h); });
+    await sleep(600);
+    const ready0 = conns.filter(([c0]) => c0.heard.some((y) => y.t === "ready")).length, ready2 = conns.filter(([, c2]) => c2.heard.some((y) => y.t === "ready")).length;
+    const ms = ss.map((s) => ({ s, n: seqOf(s), m: make(s) }));
+    ms.forEach((x, i) => { conns[i][0].w.send(JSON.stringify(x.m.msg)); conns[i][1].w.send(JSON.stringify(x.m.msg)); });
+    const res = await Promise.all(ms.map((x) => filled(x.s, x.n, 3500)));
+    // 1 transient miss behind the active shared IP must not lock out a 13th honest trader behind it
+    conns[0][0].w.send(JSON.stringify({ t: "hello", pool, seat: b58(randPk()) })); await sleep(150);
+    const s13 = W.sit(p, 5_000n * U), c13_0 = await more(0, ip), c13_2 = await more(2, ip), m13 = make(s13), n13 = seqOf(s13);
+    c13_0.w.send(JSON.stringify(m13.msg)); c13_2.w.send(JSON.stringify(m13.msg));
+    const ms13 = await filled(s13, n13, 2500);
+    const sample = JSON.stringify(conns[0][0].heard.filter((y) => y.t !== "slot"));
+    [...conns.flat(), c13_0, c13_2].forEach((c) => c.w.close()); tidy();
+    check("SRV.door-shared-ip-12-hello-and-transient-miss", ready0 === 12 && ready2 === 12 && res.every((t) => t >= 0) && ms13 >= 0, `ready=${ready0}/${ready2} filled=${res.filter((t) => t >= 0).length}/12 ms13=${ms13} sample=${sample}`); }
+  // Wrong signature fines even when the address bucket is below 20
+  { await anew({ address: { connections: 8, burst: 15, rate: 5 } });
+    const ip = "198.51.100.9", c = await more(0, ip), s = W.sit(p, 5_000n * U), m = make(s); m.msg.sig = Buffer.alloc(64, 7).toString("base64");
+    c.w.send(JSON.stringify(m.msg)); await sleep(300);
+    const again = await more(0, ip); await sleep(200);
+    check("SRV.door-wrong-sig-fines", c.shut === 1008 && again.shut > 0, `first=${c.shut} second=${again.shut}`);
+    c.w.close(); again.w.close(); }
+  await anew();
 });
 console.log(`a whole fill in the hacked hand: ${figures.join(", ")}`); if (process.env.LOG) console.log(logs()); finish("orders-servers");

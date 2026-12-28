@@ -213,6 +213,51 @@ export class Addresses {
   clean(now: number) { for (const [ip, x] of this.at) if (!x.n && x.left + (Math.max(0, now - x.t) * this.rate) / 1000 >= this.burst) this.at.delete(ip); }
   get size() { return this.at.size; }
 }
+/**
+ * Unknown seats from one address: an address that has not yet named a real seat looks up one at a time (others from the same address wait briefly so a shared address behind which several honest traders arrive together is not hurt, while a stranger cannot launch many probes at once).
+ * A miss (no such seat, wrong pool, wrong key) costs the address a growing wait and puts it on a small dirty share of the global budget so clean addresses keep the rest.
+ * A real seat counts as good, allowing concurrent lookups from a shared address, decaying misses, and forgiving one transient miss while at least two real seats have been seen.
+ */
+export class Meets {
+  private at = new Map<string, { going: number; good: number; bad: number; until: number; left: number; t: number; wait: (() => void)[] }>();
+  constructor(private burst = 16, private rate = 4, private steps = [2_000, 10_000, 30_000, 60_000, 120_000], private forget = 600_000, private mostWait = 16, private mostIps = 100_000) {}
+  private one(ip: string, now: number) {
+    let x = this.at.get(ip);
+    if (!x) {
+      if (this.at.size >= this.mostIps) { for (const [k, y] of this.at) if (!y.going && !y.wait.length) { this.at.delete(k); break; } }
+      this.at.set(ip, (x = { going: 0, good: 0, bad: 0, until: 0, left: this.burst, t: now, wait: [] }));
+    }
+    const dt = Math.max(0, now - x.t);
+    x.left = Math.min(this.burst, x.left + (dt * this.rate) / 1000);
+    if (dt >= this.forget && !x.going && !x.wait.length) { x.bad = 0; x.good = 0; x.until = 0; }
+    x.t = now; return x;
+  }
+  async take(ip: string, now: () => number, all: () => boolean, dirty: () => boolean, known: () => boolean, waitMs = 2000): Promise<((ok: boolean | null) => void) | undefined> {
+    const end = now() + waitMs;
+    for (;;) {
+      if (known()) return () => {};
+      const t = now(), x = this.one(ip, t);
+      if (t < x.until || x.left < 1) return;
+      if (x.good === 0 && x.going > 0) {
+        if (x.wait.length >= this.mostWait || t >= end) return;
+        await new Promise<void>((ok) => { let open = true; const f = () => { if (!open) return; open = false; clearTimeout(tm); const i = x.wait.indexOf(f); if (i >= 0) x.wait.splice(i, 1); ok(); }, tm = setTimeout(f, Math.max(1, end - now())); x.wait.push(f); });
+        continue;
+      }
+      if (x.bad > 0 ? !(dirty() && all()) : !all()) return;
+      x.left -= 1; x.going++; let open = true;
+      return (ok: boolean | null) => {
+        if (!open) return; open = false;
+        const n = now(), cur = this.one(ip, n);
+        if (cur.going > 0) cur.going--;
+        if (ok === true) { cur.good = Math.min(8, cur.good + 1); if (cur.bad > 0) cur.bad--; cur.until = 0; }
+        else if (ok === false) { if (cur.good > 0) cur.good--; if (cur.good === 0) { cur.bad = Math.min(this.steps.length, cur.bad + 1); cur.until = n + this.steps[cur.bad - 1]; } }
+        cur.wait.splice(0).forEach((f) => f());
+      };
+    }
+  }
+  clean(now: number) { for (const [ip, x] of this.at) if (!x.going && !x.wait.length) { const dt = Math.max(0, now - x.t); if (dt >= this.forget || (x.bad === 0 && x.good === 0 && x.left + (dt * this.rate) / 1000 >= this.burst)) this.at.delete(ip); } }
+  get size() { return this.at.size; }
+}
 /** Who gets this server's signature first and has a whole fill in its hand: it can hold it back to see where the price goes. After more than `most` requests
  *  in an hour that it did not answer in time, if that is more than one in five (one in fifty for an order that the third server has no price for), it is
  *  asked only if no better one is connected. */

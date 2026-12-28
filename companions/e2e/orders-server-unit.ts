@@ -3,7 +3,7 @@ import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
 import { settle } from "../core2/math.js";
-import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
+import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, Meets, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
 const code = (f: () => unknown) => { try { f(); return "none"; } catch (e: any) { return e.code ?? e.message; } }, codeOf = (p: Promise<unknown>) => p.then(() => "none", (e) => e.code);
@@ -129,6 +129,21 @@ const main = async () => {
     { const b = new Addresses(2, 5, 10); b.may("4.4.4.4", 0, 5); b.fine("4.4.4.4", 0, 3); ok("a-fine-counts-also-with-nothing-left", !b.may("4.4.4.4", 380) && b.may("4.4.4.4", 410)); b.fine("4.4.4.4", 410, 100); ok("and-ends-after-a-while", !b.may("4.4.4.4", 1000) && b.may("4.4.4.4", 1020)); }
     a.may("3.3.3.3", 1000); a.clean(1050); ok("not-forgotten-too-early", a.size === 3); a.clean(9000); ok("the-gone-are-forgotten", a.size === 2); }
   { const f = Addresses.of; ok("an-ipv6-network-is-one", f("2001:db8:1:2:3:4:5:6") === f("2001:0DB8:1:2::9") && f("2001:db8:1:2::") !== f("2001:db8:1:3::") && f("2001:db8::1") === f("2001:db8:0:0:9::") && f("::1") === "0:0:0:0" && f("::ffff:1.2.3.4") === "1.2.3.4" && f("1.2.3.4") !== f("1.2.3.5")); }
+  // unknown seats by address: unproven probes serialize, misses back off and use the dirty share, shared honest addresses run together
+  { let t = 0, allCalls = 0, dirtyCalls = 0; const m = new Meets(4, 2, [1000, 5000], 60_000, 4, 3), all = () => (allCalls++, true), dirty = () => (dirtyCalls++, true), no = () => false;
+    const p1 = await m.take("1.1.1.1", () => t, all, dirty, no, 50); ok("meets-first-probe", !!p1 && allCalls === 1 && dirtyCalls === 0);
+    const w2 = m.take("1.1.1.1", () => t, all, dirty, no, 50), w3 = m.take("1.1.1.1", () => t, all, dirty, no, 50);
+    p1!(false); const [r2, r3] = await Promise.all([w2, w3]); ok("meets-miss-blocks-waiters-without-rpc", !r2 && !r3 && allCalls === 1);
+    ok("meets-cooldown-holds", !(await m.take("1.1.1.1", () => t + 999, all, dirty, no, 50)) && allCalls === 1);
+    t = 1000; const p2 = await m.take("1.1.1.1", () => t, all, dirty, no, 50); ok("meets-dirty-tier-after-miss", !!p2 && dirtyCalls === 1 && allCalls === 2);
+    p2!(false); ok("meets-second-step", !(await m.take("1.1.1.1", () => t + 4999, all, dirty, no, 50)));
+    t = 6000; const p3 = await m.take("1.1.1.1", () => t, all, () => false, no, 50); ok("meets-dirty-budget-blocks-dirty-ip", !p3 && allCalls === 2);
+    const clean = await m.take("2.2.2.2", () => t, all, () => false, no, 50); ok("meets-clean-ip-bypasses-dirty-cap", !!clean && allCalls === 3);
+    const s2 = m.take("2.2.2.2", () => t, all, dirty, no, 50), s3 = m.take("2.2.2.2", () => t, all, dirty, no, 50);
+    clean!(true); const [g2, g3] = await Promise.all([s2, s3]); ok("meets-shared-nat-wakes-on-good", !!g2 && !!g3 && allCalls === 5);
+    g2!(true); g3!(false); const g4 = await m.take("2.2.2.2", () => t, all, dirty, no, 50); ok("meets-active-shared-nat-forgives-one-miss", !!g4);
+    const knownHit = await m.take("1.1.1.1", () => t, all, dirty, () => true, 50); ok("meets-known-skips-budget", !!knownHit && allCalls === 6);
+    m.clean(t + 60_000); ok("meets-clean-keeps-in-flight", m.size === 1); g4!(true); m.clean(t + 60_000); ok("meets-clean-forgets-idle", m.size === 0); }
   // the machine's own check of a signature
   { const m = Buffer.from("a message"), s = ed25519.sign(m, who.secretKey.slice(0, 32)), q = who.publicKey.toBytes(); ok("a-good-signature", signedBy(s, m, q)); ok("no-other", !signedBy(s, Buffer.from("a messagf"), q) && !signedBy(s, m, k().publicKey.toBytes()) && !signedBy(s.map((v, i) => (i === 9 ? v ^ 1 : v)), m, q)); ok("what-is-no-signature", [0, 63, 65].every((n) => !signedBy(new Uint8Array(n), m, q)) && !signedBy(s, m, q.slice(1)) && !signedBy(new Uint8Array(64), m, new Uint8Array(32).fill(255))); }
   // the values that a server runs with
