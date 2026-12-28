@@ -1,6 +1,6 @@
 /-
   Companions.PoolOracleVerify
-    Kernel-checked Lean 4 proofs linking the compiled SBF program `Companions.PoolOracle`
+    Kernel-checked Lean 4 proofs linking the compiled v2 SBF program `Companions.PoolOracle`
     to the pure Nat specification `Companions.PoolOracle.Model`, plus layout & security bounds.
     Zero sorry.
 -/
@@ -126,7 +126,7 @@ theorem limitU_eq (lim raw dt : UInt64) (hl : lim.toNat ≤ 1_000_000_000_000) (
       · have h' : ¬ room.toNat < (lim - raw).toNat := fun x => h (UInt64.lt_iff_toNat_lt.mpr x)
         omega
 
-/-- `countedDepthU` on UInt64 equals `countedDepthN` on Nat for realistic depths (`≤ 10^15` USD each). -/
+/-- v2 `countedDepthU` on UInt64 equals `countedDepthN` on Nat for realistic depths (`≤ 10^15` USD each). -/
 theorem countedDepthU_eq (numCfg d0 d1 d2 : UInt64)
     (h0 : d0.toNat ≤ 10 ^ 15) (h1 : d1.toNat ≤ 10 ^ 15) (h2 : d2.toNat ≤ 10 ^ 15) :
     (countedDepthU numCfg d0 d1 d2).toNat = countedDepthN numCfg.toNat d0.toNat d1.toNat d2.toNat := by
@@ -141,7 +141,16 @@ theorem countedDepthU_eq (numCfg d0 d1 d2 : UInt64)
   split
   · rfl
   · split
-    · rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]
+    · dsimp only
+      by_cases hle : d0 ≤ d1
+      · have hle' := UInt64.le_iff_toNat_le.mp hle
+        simp only [hle, ↓reduceIte]
+        rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega), Nat.min_eq_left hle']
+        omega
+      · have hlt : d1.toNat < d0.toNat := Nat.lt_of_not_le (fun x => hle (UInt64.le_iff_toNat_le.mpr x))
+        simp only [hle, ↓reduceIte]
+        rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega), Nat.min_eq_right (Nat.le_of_lt hlt)]
+        omega
     · split
       · have hsum : (d0 + d1 + d2).toNat = d0.toNat + d1.toNat + d2.toNat := by
           rw [UInt64.toNat_add, UInt64.toNat_add, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
@@ -154,29 +163,30 @@ theorem countedDepthU_eq (numCfg d0 d1 d2 : UInt64)
         rw [UInt64.toNat_sub_of_le _ _ hle, hsum, hmx]
       · rfl
 
-/-- `capOfUsdU` on UInt64 equals `capOfUsdN` on Nat for all depths ≤ 10^15 USD. -/
-theorem capOfUsdU_eq (depthUsd feeBp : UInt64) (hd : depthUsd.toNat ≤ 10 ^ 15) :
-    (capOfUsdU depthUsd feeBp).toNat = capOfUsdN depthUsd.toNat feeBp.toNat := by
+/-- v2 `capOfUsdU` on UInt64 equals `capOfUsdN` on Nat for all depths ≤ 10^15 USD and `kNeed ≤ 4`. -/
+theorem capOfUsdU_eq (depthUsd feeBp kNeed : UInt64)
+    (hd : depthUsd.toNat ≤ 10 ^ 15) (hk : kNeed.toNat ≤ 4) :
+    (capOfUsdU depthUsd feeBp kNeed).toNat = capOfUsdN depthUsd.toNat feeBp.toNat kNeed.toNat := by
   have e25 : (25 : UInt64).toNat = 25 := rfl
-  have e11 : (11 : UInt64).toNat = 11 := rfl
   have e20k : (20000 : UInt64).toNat = 20000 := rfl
   have heff : (if feeBp ≤ (25 : UInt64) then feeBp else 25).toNat = min feeBp.toNat 25 := by
     split <;> rename_i h <;> rw [UInt64.le_iff_toNat_le, e25] at h <;> omega
   have heffLe : min feeBp.toNat 25 ≤ 25 := Nat.min_le_right _ _
-  have hmul : ((11 : UInt64) * (if feeBp ≤ 25 then feeBp else 25) * depthUsd).toNat =
-      11 * min feeBp.toNat 25 * depthUsd.toNat := by
-    rw [UInt64.toNat_mul, UInt64.toNat_mul, heff, e11]
-    have p1 : 11 * min feeBp.toNat 25 < 2 ^ 64 := by omega
-    rw [Nat.mod_eq_of_lt p1]
-    have p2 : 11 * min feeBp.toNat 25 * depthUsd.toNat ≤ 11 * 25 * 10 ^ 15 :=
-      Nat.mul_le_mul (Nat.mul_le_mul_left 11 heffLe) hd
+  have hmul : (kNeed * (if feeBp ≤ 25 then feeBp else 25) * depthUsd).toNat =
+      kNeed.toNat * min feeBp.toNat 25 * depthUsd.toNat := by
+    rw [UInt64.toNat_mul, UInt64.toNat_mul, heff]
+    have p1 : kNeed.toNat * min feeBp.toNat 25 ≤ 4 * 25 := Nat.mul_le_mul hk heffLe
+    have p1lt : kNeed.toNat * min feeBp.toNat 25 < 2 ^ 64 := by omega
+    rw [Nat.mod_eq_of_lt p1lt]
+    have p2 : kNeed.toNat * min feeBp.toNat 25 * depthUsd.toNat ≤ 100 * 10 ^ 15 :=
+      Nat.mul_le_mul p1 hd
     exact Nat.mod_eq_of_lt (by omega)
-  have hdiv : ((11 : UInt64) * (if feeBp ≤ 25 then feeBp else 25) * depthUsd / (25 * 10000)).toNat =
-      11 * min feeBp.toNat 25 * depthUsd.toNat / (25 * 10000) := by
+  have hdiv : (kNeed * (if feeBp ≤ 25 then feeBp else 25) * depthUsd / (25 * 10000)).toNat =
+      kNeed.toNat * min feeBp.toNat 25 * depthUsd.toNat / (25 * 10000) := by
     rw [UInt64.toNat_div, hmul]; rfl
-  unfold capOfUsdU capOfUsdN PoolOracle.FULL_FEE_BP Percolator.BPS_DEN PoolOracle.DEPTH_NUM PoolOracle.CAP_MAX_USD Model.FULL_FEE_BP Model.BPS_DEN Model.DEPTH_NUM Model.CAP_MAX_USD
+  unfold capOfUsdU capOfUsdN PoolOracle.FULL_FEE_BP Percolator.BPS_DEN PoolOracle.CAP_MAX_USD Model.FULL_FEE_BP Model.BPS_DEN Model.CAP_MAX_USD
   dsimp only
-  generalize ((11 : UInt64) * (if feeBp ≤ 25 then feeBp else 25) * depthUsd / (25 * 10000)) = raw at hdiv ⊢
+  generalize (kNeed * (if feeBp ≤ 25 then feeBp else 25) * depthUsd / (25 * 10000)) = raw at hdiv ⊢
   by_cases h : raw ≤ (20000 : UInt64)
   · have h' : raw.toNat ≤ 20000 := by rw [← e20k]; exact UInt64.le_iff_toNat_le.mp h
     simp only [h, ↓reduceIte]
@@ -190,14 +200,11 @@ theorem capOfUsdU_eq (depthUsd feeBp : UInt64) (hd : depthUsd.toNat ≤ 10 ^ 15)
     rw [e20k]
     exact (Nat.min_eq_left (Nat.le_of_lt h')).symm
 
-/-- End-to-end attack-cost dominance on the compiled UInt64 `capOfUsdU`:
-    for any depth ≤ 10^15 USD and fee ≤ 25 bp, `2 * 10_000 * capOfUsdU depth fee ≤ fee * depth`,
-    so even a single-slot Jito push costs more in swap fees than max PnL at `capUsd`,
-    and a 4-slot median push costs > 4.5× max PnL! -/
-theorem compiled_cap_below_attack_cost (depthUsd feeBp : UInt64)
-    (hd : depthUsd.toNat ≤ 10 ^ 15) (hf : feeBp.toNat ≤ 25) :
-    2 * 10_000 * (capOfUsdU depthUsd feeBp).toNat ≤ feeBp.toNat * depthUsd.toNat := by
-  rw [capOfUsdU_eq depthUsd feeBp hd]
-  exact cap_below_single_slot_fee depthUsd.toNat feeBp.toNat hf
+/-- End-to-end v2 90%-LP attack-cost dominance on the compiled UInt64 `capOfUsdU`. -/
+theorem compiled_cap_below_lp90_attack_cost (depthUsd feeBp kNeed : UInt64)
+    (hd : depthUsd.toNat ≤ 10 ^ 15) (hf : feeBp.toNat ≤ 25) (hk : kNeed.toNat ≤ 4) :
+    25 * 10_000 * (capOfUsdU depthUsd feeBp kNeed).toNat ≤ kNeed.toNat * feeBp.toNat * depthUsd.toNat := by
+  rw [capOfUsdU_eq depthUsd feeBp kNeed hd hk]
+  exact cap_below_lp90_attack_cost depthUsd.toNat feeBp.toNat kNeed.toNat hf
 
 end Companions.PoolOracle.Verify

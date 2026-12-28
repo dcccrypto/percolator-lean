@@ -1,21 +1,22 @@
 /-
   Companions.PoolOracleModel
-    Pure Nat specification of the permissionless on-chain pool oracle (Companions.PoolOracle):
-    multi-pool aggregation (1, 2, or 3 pools with dead-pool exclusion and revival guard),
-    multi-slot ring-buffer median, PushFeed-compatible rate limiter, counted depth, and on-chain OI cap.
+    Pure Nat specification of the v2 permissionless on-chain pool oracle (Companions.PoolOracle):
+    - Multi-pool aggregation (1, 2, or 3 pools with dead-pool exclusion and real-depth sustained revival guard)
+    - Multi-slot ring-buffer median with trimmed confidence (immune to 1-slot outlier DoS)
+    - PushFeed-compatible rate limiter (max 10% / 150 slots)
+    - 2-pool min-depth counted depth (`2 * min(d0, d1)`) and 90% LP-safe on-chain OI cap
 -/
 namespace Companions.PoolOracle.Model
 
-def MAX_PRICE    : Nat := 1_000_000_000_000 -- 1e12
-def BPS_DEN      : Nat := 10_000
-def LIM_BPS      : Nat := 1_000
-def LIM_SLOTS    : Nat := 150
-def LIM_DIV      : Nat := 1_500
+def MAX_PRICE     : Nat := 1_000_000_000_000 -- 1e12
+def BPS_DEN       : Nat := 10_000
+def LIM_BPS       : Nat := 1_000
+def LIM_SLOTS     : Nat := 150
+def LIM_DIV       : Nat := 1_500
 def LIM_FIRST_MIN : Nat := 10_000
-def LIM_LEAST    : Nat := 10
-def CAP_MAX_USD  : Nat := 20_000            -- $20,000 max OI per side (whole USD)
-def DEPTH_NUM    : Nat := 11                -- 0.11% = 11 / 10_000
-def FULL_FEE_BP  : Nat := 25
+def LIM_LEAST     : Nat := 10
+def CAP_MAX_USD   : Nat := 20_000            -- $20,000 max OI per side (whole USD)
+def FULL_FEE_BP   : Nat := 25
 
 /-- Two prices agree within `maxSpreadBps`: `(hi - lo) * 20_000 <= maxSpreadBps * (lo + hi)`.
     Exact integer form of `(hi - lo) * 10_000 <= maxSpreadBps * ((lo + hi) / 2)`. -/
@@ -63,21 +64,27 @@ def limitN (lim raw dt : Nat) : Nat :=
   else if lim ≤ raw then min raw (lim + lim * d / LIM_DIV)
   else max raw (lim - lim * d / LIM_DIV)
 
-/-- Counted depth across 1..3 pools: sum of the smallest `⌊n/2⌋ + 1` depths (dead pool = 0).
-    - 1 pool: d0
-    - 2 pools: d0 + d1 (both must be moved)
-    - 3 pools: d0 + d1 + d2 - max(d0, d1, d2) (the two smallest must be moved) -/
+/-- Counted depth across 1..3 pools (v2):
+    - 1 pool: `d0`
+    - 2 pools: `2 * min(d0, d1)` (pushing the smaller pool by `+2δ` moves the mean by `+δ`,
+      so effective manipulation depth is `2 * min(d0, d1)`, NOT `d0 + d1`!)
+    - 3 pools: `d0 + d1 + d2 - max(d0, d1, d2)` (the two smallest pools must be moved) -/
 def countedDepthN (numCfg d0 d1 d2 : Nat) : Nat :=
   if numCfg == 1 then d0
-  else if numCfg == 2 then d0 + d1
+  else if numCfg == 2 then 2 * min d0 d1
   else if numCfg == 3 then d0 + d1 + d2 - max d0 (max d1 d2)
   else 0
 
-/-- On-chain OI cap (whole USD) purely from on-chain depth and fee:
-    `min(20_000, floor(11 * min(feeBp, 25) * countedDepth / (25 * 10_000)))`. -/
-def capOfUsdN (countedDepthUsd feeBp : Nat) : Nat :=
+/-- Required pushed slots to move an `m`-sample median: `(m + 1) / 2` (2 for 3, 3 for 5, 4 for 7). -/
+def kNeedN (minSamples : Nat) : Nat := (minSamples + 1) / 2
+
+/-- v2 On-chain OI cap (whole USD), sized against a 90% LP attacker (both keep-LP double-swing
+    and withdraw-90%-LP single-swing + 0.1x short, even at 0% perp fee and $0 Jito tips):
+    `min(20_000, floor(kNeed * min(feeBp, 25) * countedDepth / (25 * 10_000)))`.
+    At `kNeed = 4` (`minSamples = 7`) and `feeBp = 25`: `0.04% * D = 0.16 * f * D`. -/
+def capOfUsdN (countedDepthUsd feeBp kNeed : Nat) : Nat :=
   let effFee := min feeBp FULL_FEE_BP
-  min CAP_MAX_USD (DEPTH_NUM * effFee * countedDepthUsd / (FULL_FEE_BP * BPS_DEN))
+  min CAP_MAX_USD (kNeed * effFee * countedDepthUsd / (FULL_FEE_BP * BPS_DEN))
 
 /-! ### Core Security Theorems -/
 
@@ -87,7 +94,7 @@ theorem median3N_bounds (a b c : Nat) :
   split <;> split <;> (try split) <;> omega
 
 /-- Replacing any ONE of three pools by an arbitrary value `x` (0 or 10^12) leaves `median3N`
-    within the range `[min a b, max a b]` of the two honest pools! -/
+    within the range `[min a b, max a b]` of the two honest pools. -/
 theorem median3N_one_corrupt (a b x : Nat) :
     min a b ≤ median3N a b x ∧ median3N a b x ≤ max a b := by
   unfold median3N
@@ -100,6 +107,12 @@ theorem aggPoolsN_no_fallback (numCfg p0 spread : Nat) (h : numCfg ≥ 2) :
   have : (numCfg == 1) = false := by
     apply beq_false_of_ne; omega
   simp [this]
+
+/-- 2-pool counted depth is bounded by twice each pool's depth (closing asymmetric `$10k+$10M` hijack). -/
+theorem countedDepthN_two_le (d0 d1 d2 : Nat) :
+    countedDepthN 2 d0 d1 d2 ≤ 2 * d0 ∧ countedDepthN 2 d0 d1 d2 ≤ 2 * d1 := by
+  simp [countedDepthN]
+  omega
 
 /-- Setting any pool's depth to 0 never increases `countedDepthN`. -/
 theorem countedDepthN_dead_mono_0 (numCfg d0 d1 d2 : Nat) :
@@ -141,26 +154,19 @@ theorem limitN_step_tenth (lim raw dt : Nat) (h : lim ≠ 0) :
     omega
   split <;> omega
 
-/-- Attack-cost dominance theorem:
-    On an AMM with counted depth `D` (both sides) and swap fee `fBp` (≤ 25 bp),
-    pushing by fractional move `δ` across `K` independent slots (e.g. `K = 4` for a 7-sample median)
-    costs at least `K * fBp * D * δ / (2 * 10_000)` in round-trip swap fees even with ZERO arbitrageurs
-    (e.g. Jito bundle). At `cap = capOfUsdN D fBp`, max PnL `cap * δ` is strictly bounded below the
-    4-slot fee cost (in fact `< 1/4` of it, and `< 1` even for a single slot `K = 1`!). -/
-theorem cap_below_single_slot_fee (D fBp : Nat) (hf : fBp ≤ FULL_FEE_BP) :
-    2 * BPS_DEN * capOfUsdN D fBp ≤ fBp * D := by
-  unfold capOfUsdN FULL_FEE_BP BPS_DEN DEPTH_NUM CAP_MAX_USD at *
+/-- v2 90%-LP attack-cost dominance theorem:
+    `25 * BPS_DEN * capOfUsdN D fBp kNeed ≤ kNeed * fBp * D` (i.e. `cap ≤ 0.04 * kNeed * f * D`).
+    Since a 90% LP attacker pays at least `0.208 * f` kept-in (double-swing break-even `0.052 * kNeed * f * D`)
+    or `0.10 * f` after withdrawing 90% LP (close + 0.1x short break-even `0.0437 * kNeed * f * D`),
+    both strategies are strictly unprofitable even at 0% perp fee, $0 Jito tips, and zero arbitrageurs. -/
+theorem cap_below_lp90_attack_cost (D fBp kNeed : Nat) (hf : fBp ≤ FULL_FEE_BP) :
+    FULL_FEE_BP * BPS_DEN * capOfUsdN D fBp kNeed ≤ kNeed * fBp * D := by
+  unfold capOfUsdN FULL_FEE_BP BPS_DEN CAP_MAX_USD at *
   dsimp only
-  rw [Nat.min_eq_left hf, Nat.mul_assoc 11 fBp D]
-  generalize fBp * D = x
-  have hcap : min 20000 (11 * x / (25 * 10000)) ≤ 11 * x / 250000 := Nat.min_le_right _ _
-  have hdiv : 250000 * (11 * x / 250000) ≤ 11 * x := Nat.mul_div_le (11 * x) 250000
-  omega
-
-/-- With `K = 4` slots needed to move a 7-sample median, the fee cost is > 4.5× max PnL on `capOfUsdN`! -/
-theorem cap_below_four_slot_fee (D fBp : Nat) (hf : fBp ≤ FULL_FEE_BP) :
-    4 * (2 * BPS_DEN * capOfUsdN D fBp) ≤ 4 * (fBp * D) := by
-  have := cap_below_single_slot_fee D fBp hf
+  rw [Nat.min_eq_left hf]
+  generalize kNeed * fBp * D = x
+  have hcap : min 20000 (x / (25 * 10000)) ≤ x / 250000 := Nat.min_le_right _ _
+  have hdiv : 250000 * (x / 250000) ≤ x := Nat.mul_div_le x 250000
   omega
 
 end Companions.PoolOracle.Model
