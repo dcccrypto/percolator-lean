@@ -376,10 +376,10 @@ def handleTake (input : Ptr) : SolanaM Unit := do
 @[noinline] def takenPost (cData mData lpData tData sim : Ptr) : SolanaM Unit := do
   pfgLp mData lpData sim
   pfgRec cData tData sim
-  bookHolds cData mData lpData
   let now ← loadU64 sim Sim.now
   let c ← freshEquity mData lpData (← loadU64 sim Sim.mid)
   ratchetTouch cData (← liveTarget cData mData c now) now
+  bookHolds cData mData lpData
 
 /-- Op 28 `FillTaken`: accounts of op 14, data 48 bytes: `[28, key index x3, the servers' time @4 (s, u32), price x3 @8, slot of the take @32, slot of the price @40 (`TAKE_PRICE` later)]`. Anybody may send
     it, with the signatures of the price servers. A price that the order does not take ends it. -/
@@ -420,23 +420,26 @@ def handleFillTaken (input : Ptr) : SolanaM Unit := do
   let tData := AccountView.dataPtr pfl
   let mid ← loadU64 cData CfgOff.marketId
   let px ← takenPx s q
-  if px == 0 then takenOver cData s 3 (← loadU64 q 0) 0
-  else if (← stillDoes mData s tData mid) == 0 then takenOver cData s 3 (← loadU64 q 0) 0
-  else
-    let flags := (← loadU64 s TkOff.flags) &&& 3
-    let buys := (flags &&& 1) != 0
-    clearDeadPool percProg mkt lp mid
-    let rData := AccountView.dataPtr rec
-    let exitQ ← fillPre cData mData lpData tData rData sim (← loadU64 s TkOff.qty) flags now
-    let qty ← loadU64 sim Sim.qty
-    let seq ← loadU64 s TkOff.seq
-    takenOver cData s 2 px qty
-    cpiSeatTrade percProg dex mkt pfl seat lp rcPda buys ((flags >>> 1) &&& 1).toUInt8 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
-    takenPost cData mData lpData tData sim
-    storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
-    storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
-    endIfFlat s tData mid
-    log64 EVT_ORDER seq px qty exitQ
+  if px == 0 then
+    takenOver cData s 3 (← loadU64 q 0) 0
+    return ()
+  if (← stillDoes mData s tData mid) == 0 then
+    takenOver cData s 3 (← loadU64 q 0) 0
+    return ()
+  let flags := (← loadU64 s TkOff.flags) &&& 3
+  let buys := (flags &&& 1) != 0
+  clearDeadPool percProg mkt lp mid
+  let rData := AccountView.dataPtr rec
+  let exitQ ← fillPre cData mData lpData tData rData sim (← loadU64 s TkOff.qty) flags now
+  let qty ← loadU64 sim Sim.qty
+  let seq ← loadU64 s TkOff.seq
+  takenOver cData s 2 px qty
+  cpiSeatTrade percProg dex mkt pfl seat lp rcPda buys ((flags >>> 1) &&& 1).toUInt8 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
+  takenPost cData mData lpData tData sim
+  storeU8  rData RecOff.isLong (← loadU8 sim Sim.recL)
+  storeU64 rData RecOff.mag (← loadU64 sim Sim.recM)
+  endIfFlat s tData mid
+  log64 EVT_ORDER seq px qty exitQ
 
 /-- Op 29 `EndTaken` `[rcfg(W), seat(W)]` (anybody): the time of an order that nobody filled is over. Its room is free again. -/
 def handleEndTaken (input : Ptr) : SolanaM Unit := do
