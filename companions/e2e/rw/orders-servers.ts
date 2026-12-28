@@ -125,7 +125,7 @@ const alone = (s: Seat, seq: bigint) => { const k = kept.filter((x) => x.id.star
 
 const until = async (f: () => boolean, ms: number) => { for (const t = now(); now() - t < ms && !f(); ) await sleep(5); return f(); };
 /** a server that starts reads only from the slot on in which its line began: where the chain stands still, a few slots go by once these have new lines, and not more */
-const pass = async (is: number[]) => { const was = new Set(subs.map((x) => x.w)); await until(() => is.every((i) => subs.filter((x) => x.of === `${i}` && !was.has(x.w)).length >= 5), 20_000); for (let i = 0; i < 4; i++) { await sleep(250); step(); } };
+const pass = async (is: number[]) => { const was = new Set(subs.map((x) => x.w)), took = (n: number, kind?: string) => until(() => is.every((i) => subs.filter((x) => x.of === `${i}` && !was.has(x.w) && (!kind || x.kind === kind)).length >= n), 20_000); /* the first one as soon as they hear slots: a server has its first slot from two sources, and on a chain that stands still a line says none */ await took(1, "slot"); await sleep(250); step(); await took(5); for (let i = 0; i < 3; i++) { await sleep(250); step(); } };
 await run("honest", async () => { // the third one says nothing at all: it costs a moment, no more
   for (let i = 0; i < 3; i++) { const s = await seat(); await sleep(500); const m = make(s, { buys: i % 2 === 0 }), n = seqOf(s); give([0, 2], m); const ms = await filled(s, n); check(`SRV.a-silent-third-server-${i}`, ms >= 0 && ms < 2500, `filled after ${ms} ms`); }
 });
