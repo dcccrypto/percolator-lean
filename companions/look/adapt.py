@@ -16,6 +16,9 @@ put("const make = (s: Seat,", "const got_ = (s: Seat, n: bigint) => landed.some(
 # the state at the end of each slot, one for all feeds
 put("const real = (slots: bigint) => W.clock(", "const closing = new Map<bigint, bigint>(); const real = (slots: bigint) => { for (let k = 0n; k < slots; k++) closing.set(W.slot + k, px); W.clock(")
 put("BigInt(Math.floor(Date.now() / 1000))); real(0n);", "BigInt(Math.floor(Date.now() / 1000))); };")
+# slots that a scene lets pass by hand have an end, too
+put("// ---- the prices: each server hears them a little apart ----", "{ const wait_ = W.wait.bind(W); W.wait = (n: number | bigint) => { for (let k = 0n; k < BigInt(n); k++) closing.set(W.slot + k, px); wait_(n); }; }\n// ---- the prices: each server hears them a little apart ----")
+s = s.replace("&& seqOf(s) === n)", "&& !got_(s, n))")
 put("let px = 100n * U, feedOn = true", "var feedOn = true"); put("const closing =", "var px = 100n * U; const closing =")
 put("px: `${px}`, capUsd: `${cap_}`,", "px: `${px}`, slots: [...closing].slice(-12).map(([a, b]) => [`${a}`, `${b}`]), capUsd: `${cap_}`,")
 if scenes != "-":
