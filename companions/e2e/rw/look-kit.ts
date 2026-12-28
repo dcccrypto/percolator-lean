@@ -23,7 +23,7 @@ export class LookWorld extends OrderWorld {
   /** an order from the first word to the fill, for whoever only needs a position */
   override fast(s: Seat, a: Ask, q: any): Sent { if (OLD) return super.fast(s, a, q); const t = this.take(s, a); if (!t.ok) return t; this.wait(1); const r = this.fillTaken(s, q.px, { idx: q.idx }); if (r.ok && this.waits(s)) throw new Error("it still waits"); return r; }
   /** The moment in which the price is public: with the program of before two servers have signed, with the new one the order is on chain. Null: refused before any price. */
-  look(s: Seat, a: Ask, px: bigint, cap?: bigint): Order | { refused: number | string | null } {
+  priced(s: Seat, a: Ask, px: bigint, cap?: bigint): Order | { refused: number | string | null } {
     const o = this.order(s, a), before = this.size(s.pool, s); if (OLD) { const keys = [this.pushers[0], this.pushers[1]], sign = this.signed(s, a); this.wait(1); return { s, ask: a, px, before, order: o, at: this.slot, ready: { ixs: [sign, this.fillIx(s, { px, cap, seen: this.slot })], keys } }; }
     const r = this.take(s, a); if (!r.ok) return { refused: r.code as any }; const at = this.slot; this.wait(1); return { s, ask: a, px, before, order: o, at };
   }
