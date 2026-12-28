@@ -154,12 +154,18 @@ export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, 
 }
 /** 58 slots, also of a slow chain (0.6 s) and a bit */
 export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
-/** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
- *  spare). Forward only. A step of more than ten slots that no time explains counts only when the node goes on from there for three answers: one wrong number would refuse everybody's orders until the chain has come so far. */
+/** The slot of this server: the one that its line says, as far as http bears it out. Forward only, for a step back would let two fills of one number live.
+ *  A line that is new (`anew`) is believed no further than `NEAR` slots beyond what http says, however short or long there was none: also a small step too far costs every close until the chain is there. The line that is
+ *  already believed may go on as fast as the clock allows since it and http last agreed, also when http is behind or silent: else a sick http would stop a good line. */
+export const NEAR = 10n, /** a line that stays so many slots behind http is left: a fill names slots, and lands too late from there on (at 1.3 s to land) */ LATE = 7n;
 export class Slots {
-  slot = 0n; private at = 0; private odd = { slot: 0n, n: 0 };
-  /** `anew`: the first words of another line. The one before may have been far behind, so it may go on from up to `most` slots further: 1,000 are about 7 minutes */ hear(s: bigint, now: number, anew = false, most = 1000n) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > (anew ? most : 50n)) return false;
-    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; return true; }
+  slot = 0n; private at = 0; private sure = { slot: 0n, at: 0 }; private word = { slot: 0n, asked: 0, at: -Infinity };
+  /** http says `x`; asked at `asked`, so the chain has gone on since */ told(x: bigint, asked: number, now: number) { this.word = { slot: x, asked, at: now }; /* (only when they are close: http that slows down would take the clock with it, and a good line would be refused) */ if (this.slot && x + NEAR / 2n >= this.slot && x <= this.slot + NEAR) this.sure = { slot: x, at: asked }; }
+  /** `most`: so far at once also when http says so too, half an hour */ hear(s: bigint, now: number, anew = false, most = 5000n) { if (s <= this.slot) return false; const w = this.word, after = (from: number, ms: number) => BigInt(Math.floor(Math.max(0, now - from) / ms));
+    /* 0.35 s a slot: a little faster than the chain, for http may be away for long */ const clock = !anew && s <= this.sure.slot + NEAR + after(this.sure.at, 350), http = now - w.at <= 3000 && s <= w.slot + NEAR + after(w.asked, 400) && s <= this.slot + most + after(this.at, 100);
+    if (this.slot && !clock && !http) return false; if (!clock) this.sure = { slot: this.slot ? s - NEAR / 2n : s, at: now }; this.slot = s; this.at = now; return true; }
+  /** Where the line is against http's `x`: `behind`, `ahead`, or well. Ahead only when the clock says that the line went too fast and not that http stands still; that can be told only for a while after they agreed */
+  off(x: bigint, now: number): "" | "behind" | "ahead" { if (x >= this.slot + LATE) return "behind"; const ms = now - this.sure.at, due = this.sure.slot + BigInt(Math.floor(ms / 400)); return this.slot > x + NEAR && ms < 40_000 && this.slot - due > due - x ? "ahead" : ""; }
 }
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. So each of them costs the seat a wait before its next opening: 10 s, a minute, five, then a quarter of an hour each
