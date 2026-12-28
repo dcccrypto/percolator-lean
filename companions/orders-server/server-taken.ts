@@ -41,7 +41,7 @@ const say = (j: Job, y: any) => j.backs.forEach((f) => f({ ...y, id: idOf(j.s.o)
 const turn = (seat: PublicKey, i: number) => (i + seat.toBytes()[0]) % 3;
 async function order(x: any, back?: (y: any) => void) {
   const m = markets.get(String(x.pool)); if (!m) return back?.({ t: "no", id: "", code: "pool" }); const s: Signed = { key: pk(x.key), sig: Buffer.from(String(x.sig), "base64"), o: ord.parseOrder(Buffer.from(String(x.order), "base64")), portfolio: pk(x.portfolio) }, id = jobId(s);
-  const had = jobs.get(id); if (had) { if (back) had.backs.add(back); return; } if (!signedBy(s.sig, ord.orderMessage(s.o), s.key.toBytes())) return back?.({ t: "no", id: idOf(s.o), job: id, code: "key" });
+  const had = jobs.get(id); if (had && !had.over) { if (back) had.backs.add(back); return; } if (!signedBy(s.sig, ord.orderMessage(s.o), s.key.toBytes())) return back?.({ t: "no", id: idOf(s.o), job: id, code: "key" });
   const j: Job = { id, s, m, at: now(), backs: new Set(back ? [back] : []) }; jobs.set(id, j); if (back) tellAll({ ...x, t: "order" }); await Promise.all([watch(s.o.seat, () => seen(m, s.o.seat)), watch(s.portfolio)]);
   const go = (n = 0) => { if (j.over || j.slot !== undefined || slot > s.o.lastSlot) return; const t = message(key.publicKey, blockhash, [ord.orderIx(s.key, s.sig, s.o), ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }), ...fresh(m, s.portfolio), tk.take(m.pool, where(m, s.o.seat, s.portfolio))]); t.sign([key]);
     send(t, (code) => { if (code === null || j.slot !== undefined) return; log("take refused", id, code); setTimeout(() => { if (j.slot === undefined && !j.over) { j.over = true; say(j, { t: "failed", error: code }); } }, 150); }); if (n < 2) setTimeout(() => go(n + 1), 3 * TAKE_NEXT); };
