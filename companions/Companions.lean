@@ -20,3 +20,6 @@ import Companions.LongTailVault
 import Companions.BufferTranche
 import Companions.BufferTrancheVerify
 import Companions.BufferTrancheRefine
+import Companions.PoolOracleModel
+import Companions.PoolOracle
+import Companions.PoolOracleVerify
