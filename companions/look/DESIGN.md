@@ -4,8 +4,8 @@ Prototype, not for the devnet launch (there the door is a written limit, docs/po
 
 ## 1. What a look is worth, and who pays
 
-Today a trader signs an order, two servers put a price beside it, and it lands about 0.3 to 0.5 s later. In between the price is known to the trader (they can read the token's pool as well as we can), and the order can still be made to fail:
-money out, a new number or key, a wish to close, anybody's Crank (1049, 1050), the last room (1051), a second order. What is bought is a free option: keep the fill if the token has moved more than the costs since, drop it if not.
+Today a trader signs an order, two servers put a price beside it, and it lands about 0.3 to 0.5 s later. In between the trader knows the price (they can read the token's pool as well as we can) and can still make the order fail: by any door of the table in section 2.
+What is bought is a free option: keep the fill if the token has moved more than the costs since, drop it if not.
 
 Replayed over 15 thin tokens, 35 hours, vault balances slot by slot, all costs of a round trip (1.1 %), a fill at the worse of mark and price:
 
@@ -17,7 +17,7 @@ Replayed over 15 thin tokens, 35 hours, vault balances slot by slot, all costs o
 | 10 slots, only after a move of 2 % in 10 s | 3.6 | 3.6 % | 1.0 % |
 
 One look is worth next to nothing, but it is free and can be repeated: at one look each 0.8 s a side, with a tenth of the token's depth as stake, the middle token gives $450 an hour, Imagine $1,900 (an upper sum: every look taken, every stake fits).
-On SOL-USD with 20 bps of cost it is worth nothing (0.0008 bps). **The pool pays,** that is, the creator and whoever has money in it; the servers pay the fees of the refused fills. The same orders without a choice lose 1.1 %.
+On SOL-USD it is worth nothing. **The pool pays,** that is, the creator and whoever has money in it; the servers pay the fees of the refused fills.
 
 ## 2. Three roots against every door
 
@@ -32,11 +32,11 @@ A: **the chain takes the order first; its price is made after that** and anybody
 | two orders, one number | the chain's order decides | both cost | with one hacked server **open**, also with 3 of 4 |
 | accounts kept busy | the price stays the same one for 60 slots | the honest trader pays | open after 10 slots |
 | one hacked server | can keep back its own signature, no more | can make honest traders pay | see above |
-| honest: seconds | one landing and one to two slots more (section 4) | as today | as today, and 24 s for money out |
+| honest: seconds | about 1 s more than now (section 4) | as today | as today, and 24 s for money out |
 | honest: presses, refusals | the same press; refusals come before the price | must have the bond | the same press |
 | one server down / two down | fills / the order ends after 60 slots, nothing lost | as today | fills with 2 of 3, not with 3 of 3 |
 
-B is cheap (5 bps would end the value in every replayed moment) but only bounds the loss, and for two doors nobody can say who did it. **A is the only one that closes every row,** because it moves the decision to the one machine that nobody can hack or outrun.
+B is cheap (5 bps end the value in every replayed moment), but for two doors nobody can say who did it. **A is the only one that closes every row,** because it moves the decision to the one machine that nobody can hack or outrun.
 
 ## 3. The rule of root A
 
@@ -53,20 +53,38 @@ Three rules that were missing at first, found with the model (`look/doors.py`, a
 2. **A server signs only beside its own price, equal to the unit.** The program lets two prices lie 1 % apart; a hacked server could name one that ends the order.
 3. **An order that opens nothing at the take is reduce-only from then on.** The pool may close the position first, and the order would then open one that no gate has seen.
 
-Model: with all rules nobody can choose (3,201 states with three honest servers, 1,409 with one down, 1,921 with one hacked). Each of nine weaker rules gives the choice back. Root C keeps a choice with one hacked server, with 3 of 3 and with 3 of 4.
-Not in the model: accounts kept busy for longer than 60 slots, a fork that drops the take.
+Model: with all rules nobody can choose (three honest servers, one down, one hacked; 1,409 to 3,201 states each). Each of nine weaker rules gives the choice back. Root C keeps a choice with one hacked server, with 3 of 3 and with 3 of 4.
+Not in the model: accounts kept busy for 60 slots, a fork that drops the take (section 5).
 
 **Can a server name the state of one exact slot?** Yes: in the 35 hours of the replay one web-socket line of one node gave 136,663 pool writes, all in order; 99.9 % were there 0.11 s after the next slot began, and none came after the second next. So a server knows it at the latest two slots after it began, when the pool of the token is on the same chain as the program.
 The feed of today does not say it (it reads three nodes for "a state at least 6 slots after the order").
 
 ## 4. What the prototype shows
 
-RESULTS
+The three handlers run in the real program (lean-svm, 210 KB, all four certificates CERTIFIED) with the real Core and token pool in LiteSVM; three real server processes; the reviewers' harness with 280 ms to land.
+
+| | program and servers of before (control) | take first |
+|---|---|---|
+| doors, one row each on the chain (`e2e/rw/look-doors.ts`) | 18 of 20 open | 20 of 20 shut |
+| the servers' looks given up after the price | 7 of 8 | 0 of 8 |
+| two orders with one number, one hacked server | open (aw25 H1, on server.ts) | 0 of 8 a choice |
+| reviewers: next wallet; Crank; Crank down; crowd fee; new number | 27 of 29; 4 of 4; 4 of 4; 5 of 8; 26 of 28 | 0 of 26; 0 of 5; 0 of 4; 0 of 8; 0 of 5 |
+| hacked server: silent, keeps signatures, names a bad price, is one unit off, prices before the take | not run | every order filled at the right price |
+| an order fills after (three servers / one down or hacked) | 0.40 s / 0.58 s | 1.26 s / 1.84 s (worst 1.5 / 2.3) |
+| compute; fee of the servers | one transaction, 15,000 lamports | take 11,000 + fill 17,500 CU at most; 20,000 lamports |
+
+- Search: 1,343 random orders among random cranks, transfers, closes and other traders; each ended exactly as its take and its price say, and the room added up 7,759 times. A model told one lie is noticed. Five weakened programs (mark of now, no room, opens later, money leaves, any slot) are each caught by the row meant for them.
+- 40 orders at once: middle 1.4 s, worst 2.1 s. Two servers down: nothing fills, the order ends after 60 slots and the money can leave.
+- **The honest price is 0.9 to 1.3 s in this harness.** The control has a feed without a wait there; the feed we run today waits 6 slots (about 2.1 s), so with a feed that names the slot the new way may be no slower in life. That is an estimate, not measured.
+- The control rows are the reviewers' scripts, adapted by `look/adapt.py` (an order counts as filled when the chain says so, not when its number is used). Some of their FAIL lines stay, since they ask for strikes and waiting seats, which this design does not have.
 
 ## 5. What it needs before mainnet
 
-- Proofs for the three new handlers as for ops 10 to 23, and the old doors' theorems again (the seat grows from 320 to 384 bytes: every seat is opened anew).
-- Pools on public feeds: the room is kept in two words that only pools of users' tokens have free; and Pyth has a time, not a slot.
-- The feed that names a slot. A rule for a token's pool that is written several times in the slot after the take: the last write of that slot counts. Nobody gains for themselves by it, since the fill is at the worse of mark and price, but they can make a stranger's order dearer or end it.
-- Spam: a take that the chain refuses costs a server 5,000 lamports, and a take that fits keeps room for up to 24 s if the servers are silent.
-- Left open by design: whoever keeps the pool's accounts busy for 60 slots can end an order after its price. That is 24 s of full blocks for one order, not one transaction.
+- **Proofs** for the three new handlers as for ops 10 to 23, and the old doors' theorems again (the seat grows from 320 to 384 bytes: every seat is opened anew). None are written; what stands above is tested, not proven. The other suites have not run on the new seat size.
+- **The feed that names a slot,** and a rule for a skipped slot. 0.11 % of slots had no block in the 35 hours, always four in a row; an order taken just before (about 0.03 %) has no price now and ends after 60 slots. Better: the first *block* after the take, which the program can read from SlotHashes.
+- **Pools on public feeds:** the room is kept in two words that only pools of users' tokens have free; and Pyth has a time, not a slot.
+- **The last write of that slot counts.** Nobody gains for themselves by it, since the fill is at the worse of mark and price, but they can make a stranger's order dearer or end it.
+- **What server.ts has and this server does not:** limits for messages, addresses and money, strikes, resting orders; and a keeper job for `EndTaken`. A refused take costs a server 5,000 lamports; one that fits keeps room for up to 24 s if the servers are silent.
+- **Words in the app:** "refused" by one server is not final; another may land the order until its last slot (the answer carries `until`).
+- **Limits of the prototype:** a pool whose fee can pass 3 % is refused at the take; an order that turns a position round is reduce-only if the pool closes that position first.
+- **Left open by design:** whoever keeps the pool's accounts busy for 60 slots can end an order after its price. That is 24 s of full blocks for one order, not one transaction. And a fork that drops the block of the take gives that one order back, with its price told; waiting for "confirmed" before a price is told closes it, for about half a second to a second more.
