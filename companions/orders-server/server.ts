@@ -1,5 +1,5 @@
 /**
- * One of three price servers for pool orders (docs/pool-orders.md). CFG: a JSON file { idx, host, port, peers: [url x3], rpc, wss, via?, address?: { connections, burst, rate }, send?: [url], feed, burst?: messages at once from one connection (20), keys,
+ * One of three price servers for pool orders (docs/pool-orders.md). CFG: a JSON file { idx, host, port, peers: [url x3], rpc, wss, wssMore?: further lines [address | { url, keyFile }], via?, address?: { connections, burst, rate }, send?: [url], feed, burst?: messages at once from one connection (20), keys,
  * keyFile, markets: file }. The servers know each other by their price keys. The markets file is read again when it changes: [{ pool, relayCfg, relayRoot, pusherSet, capUsd, minUsd }].
  * An app sends its signed order to all three. Each waits for the first price made after the order arrived and tells the others; the first that is up builds
  * the transaction, gets one more signature and sends it. If it is silent, the next one does the same. Only one can land: the order number. Each passes the
@@ -25,16 +25,25 @@ const LEAD_MS = 150, SIGN_MS = 120, SEND_MS = 150, /** a signature that comes la
 const D = { peer: cfg.delay?.peer ?? 0, rpc: cfg.delay?.rpc ?? 0 }, later = (ms: number, f: () => void) => { if (ms) setTimeout(f, ms); else f(); };
 
 // ---- the chain ----
-/** `wssKeyFile`: a file with the key of a paid node (its address up to the key: `wssPaid`). That one is asked first and `wss` is the second; the address is never logged */
-const wsAddr: string[] = [...(cfg.wssKeyFile ? [`${cfg.wssPaid ?? "wss://devnet.helius-rpc.com/?api-key="}${fs.readFileSync(cfg.wssKeyFile, "utf8").trim()}`] : []), cfg.wss]; let wsAt = 0, wsUp = 0, wsDrops = 0; const wsName = () => (wsAt === wsAddr.length - 1 ? "free" : "paid");
-const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed" });
-{ // web3.js reconnects to its first address for ever, so the address is put in where the socket is made. A connection that lived less than 10 s sends us to the other one; after a good one we start at the first again
-  const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, next = (good: boolean) => { wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log("websocket closed, next:", wsName()); }; if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way");
-  w.webSocketFactory = (_: string, o: any) => make(wsAddr[wsAt], o); w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
-  w.on("close", () => next(wsUp > 0 && now() - wsUp > 10_000)); w.on("error", () => { if (!wsUp) next(false); }); // one that never opened says only this
+/** `wssKeyFile`: a file with the key of a paid node (its address up to the key: `wssPaid`). That one is asked first, then those of `wssMore` in their order, `wss` is the last; an address is never logged */
+const addrOf = (x: string | { url: string; keyFile?: string }) => (typeof x === "string" ? x : x.url + (x.keyFile ? fs.readFileSync(x.keyFile, "utf8").trim() : ""));
+const wsAddr: string[] = [...(cfg.wssKeyFile ? [addrOf({ url: cfg.wssPaid ?? "wss://devnet.helius-rpc.com/?api-key=", keyFile: cfg.wssKeyFile })] : []), ...(cfg.wssMore ?? []).map(addrOf), cfg.wss]; let wsAt = 0, wsUp = 0, wsDrops = 0; const wsName = () => (wsAt === wsAddr.length - 1 ? "free" : wsAt ? `paid ${wsAt + 1}` : "paid");
+const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed" }); // (which node answers a question is the gateway's matter, one place and one rule)
+/** A line is good only while it brings slots and takes subscriptions. One that is open, answers pings and does neither is no line (28 Dec: a paid node was so for hours, and the free one, which worked, was never asked).
+ *  The next address when it says no slot for QUIET_MS (half of it for a new line), says only old ones for BEHIND_MS, is behind what the node says over http, or refuses three subscriptions of one kind in a row. */
+const QUIET_MS = 10_000, BEHIND_MS = 15_000; let line: any = null, /** counts them */ lines = 0, lineAt = 0, /** its last word of a slot, also of an old one */ newsAt = 0, /** the last line that brought a new slot */ goodLine = 0, /** a line has ended, and what was written since is not known here yet */ missed = false, drop = (_: string) => {};
+{ // web3.js reconnects to its first address for ever, so the address is put in where the socket is made. After a line that was good for 10 s we start at the first again, after any other at the next one
+  const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, call = w.call.bind(w); if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way"); let ended = true; /** refused in a row on this line, by kind */ const refused = new Map<string, number>();
+  const next = (good: boolean) => { if (ended) return; ended = missed = true; line = null; wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log("websocket closed, next:", wsName()); };
+  drop = (why) => { const l = line; if (!l) return; line = null; missed = true; log(`websocket ${wsName()}: ${why}`); goodLine = 0; if (typeof l.terminate === "function") l.terminate(); else l.close(4000); };
+  w.webSocketFactory = (_: string, o: any) => { ended = false; lines++; lineAt = now(); wsUp = newsAt = 0; refused.clear(); return (line = make(wsAddr[wsAt], o)); }; w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
+  w.on("close", () => next(goodLine === lines && newsAt - wsUp > 10_000)); w.on("error", () => { if (!wsUp) next(false); }); // one that never opened says only this
+  /** web3.js repeats a refused subscription at once and for ever, thousands of times a second. Here each repeat waits a second */
+  w.call = async (m: string, ...x: any[]) => { const l = line, sub = m.endsWith("Subscribe"); try { const y = await call(m, ...x); if (l === line) refused.delete(m); return y; } catch (e) { if (sub) { if (l && l === line) { const n = (refused.get(m) ?? 0) + 1; refused.set(m, n); if (n >= 3) drop(`it refuses ${m}`); } await sleep(1000); } throw e; } };
 }
-let slot = 0n, blockhash = ""; const slots = new Slots(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const BORN = now(); let slot = 0n, slotAt = now(), blockhash = ""; /** no new slot for so long, or not yet read again since a line ended: what is kept here may be old. Then nothing is signed, no opening and no close */ const blind = () => missed || now() - slotAt > QUIET_MS; const slots = new Slots(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 type Acc = { a: { owner: PublicKey; data: Buffer }; /** slot of the last change that we heard of */ at: number; sub: number; used: number; keep: boolean; wake: Set<() => void>; /** read from these bytes: something is open (`inUse`) */ open?: { of: Buffer; is: boolean } }; const acc = new Map<string, Acc>(), loading = new Map<string, Promise<void>>(); const MOST_ACC = 20_000, /** accounts that are read for the first time, at once: who only says hello gets a third, and orders of strangers leave some for the others */ MOST_LOADING = 300, HELLO_LOADING = 100, STRANGE_LOADING = 250;
+/** an answer from a node so many slots behind the line is none */ const FAR_BEHIND = 10n, NO_NEWS = () => new No("busy", "no news from the chain: try again");
 /** `fits`: what the account must be; anybody can name one */
 function watch(k: PublicKey, fits: (a: { owner: PublicKey; data: Buffer }) => boolean, keep = false, most = MOST_LOADING): Promise<void> {
   const id = k.toBase58(), x = acc.get(id); if (x) { x.used = now(); return Promise.resolve(); } const going = loading.get(id); if (going) return going;
@@ -42,11 +51,17 @@ function watch(k: PublicKey, fits: (a: { owner: PublicKey; data: Buffer }) => bo
     if (loading.size >= most) return Promise.reject(new No("busy", "too many new accounts at once"));
     if (acc.size >= MOST_ACC) { const old = [...acc].filter(([, y]) => !y.keep && now() - y.used > 10_000).map((y) => ({ y, open: inUse(y[1]) })).sort((a, b) => Number(a.open) - Number(b.open) || a.y[1].used - b.y[1].used).slice(0, MOST_ACC / 10).map((a) => a.y); if (!old.length) return Promise.reject(new No("busy", "too many accounts")); old.forEach(([i, y]) => forget(i, y)); }
   }
-  const p = (async () => {
+  const p = (async () => { for (;;) {
+    // what a line did not tell is not noticed here: so nothing is taken in while there is none, nor when it has changed meanwhile
+    while (missed) { if (!keep) throw NO_NEWS(); await sleep(100); } const n = lines;
     // an account that is not what it should be costs one question and no subscription; and of one that should be a seat no more is read than a seat has, for anybody can name one of 10 MB
     if (!keep) { const a = await conn.getAccountInfo(k, fits === isSeat ? { commitment: "processed", dataSlice: { offset: 0, length: ord.SEAT_SIZE + 1 } } : "processed"); if (!a || !fits(a as any)) throw new No("seat", "no such account"); }
-    let early: any; const sub = conn.onAccountChange(k, (a, c) => { const y = acc.get(id); if (!y) { early = a; return; } y.a = a as any; y.at = c.slot; if (!y.keep && !fits(y.a)) forget(id, y); /* closed */ y.wake.forEach((f) => f()); }, "processed");
-    try { const a = early ?? (await conn.getAccountInfo(k, "processed")); if (!a || !fits(a as any)) throw new No("seat", "no such account"); acc.set(id, { a: early ?? a, at: 0, sub, used: now(), keep, wake: new Set() }); } catch (e) { conn.removeAccountChangeListener(sub).catch(() => {}); throw e; }
+    let early: any, earlyAt = 0; const sub = conn.onAccountChange(k, (a, c) => { const y = acc.get(id); if (!y) { early = a; earlyAt = c.slot; return; } if (c.slot < y.at) return; /* (older than what was read) */ y.a = a as any; y.at = c.slot; if (!y.keep && !fits(y.a)) forget(id, y); /* closed */ y.wake.forEach((f) => f()); }, "processed");
+    try {
+      const got = early ? null : await conn.getAccountInfoAndContext(k, "processed"), a = early ?? got!.value, at = early ? earlyAt : got!.context.slot; if (n === lines && !missed) { if (!a || !fits(a as any)) throw new No("seat", "no such account"); if (BigInt(at) + FAR_BEHIND >= slot) { acc.set(id, { a, at, sub, used: now(), keep, wake: new Set() }); return; } }
+      if (!keep) throw NO_NEWS(); conn.removeAccountChangeListener(sub).catch(() => {}); await sleep(500);
+    } catch (e) { conn.removeAccountChangeListener(sub).catch(() => {}); throw e; }
+  }
   })().finally(() => loading.delete(id)); loading.set(id, p); return p;
 }
 const forget = (id: string, x: Acc) => { acc.delete(id); conn.removeAccountChangeListener(x.sub).catch(() => {}); }, isSeat = (a: { owner: PublicKey; data: Buffer }) => a.owner.equals(rc) && a.data.length === ord.SEAT_SIZE, any = (a: { data: Buffer }) => a.data.length > 0;
@@ -71,9 +86,9 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
 };
 /** What is kept here is `processed`. When the cluster drops a block, no news says so, and the state after a fill that never was would stay. So it can be read once more, past a
  *  cache that may stand before the node (none answers a dataSlice). False: the node does not answer, or is behind what is known here of the first one. */
-async function fresh(ks: PublicKey[]): Promise<boolean> {
+async function fresh(ks: PublicKey[], /** the answer must be of this slot or a later one */ from = 0n): Promise<boolean> {
   const got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
-  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0); got.value.forEach((a, i) => { const y = acc.get(ks[i].toBase58()); if (a && y && got.context.slot >= y.at) { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
+  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0) && BigInt(got.context.slot) >= from; if (ok || !from) got.value.forEach((a, i) => { const id = ks[i].toBase58(), y = acc.get(id); if (!y || got.context.slot < y.at) return; if (!a) { if (!y.keep) forget(id, y); /* closed */ } else { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
 }
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. `alone`: only the seat, for somebody who names a portfolio that may be anything */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
@@ -134,7 +149,7 @@ async function stateReady(m: Served, s: Signed) {
 // ---- markets and prices ----
 /** the newest order that this server has answered, kept over a restart: it does not answer it or an older one again. A number far ahead of the chain belongs to another chain */
 const MEMORY: string = cfg.memory ?? `${process.env.CFG}.slot`; let answered = 0n, told = false; try { answered = BigInt(fs.readFileSync(MEMORY, "utf8").trim()); } catch {}
-const remember = (made: bigint) => { if (made <= answered) return; answered = made; try { fs.writeFileSync(`${MEMORY}.new`, `${made}`); fs.renameSync(`${MEMORY}.new`, MEMORY); } catch (e: any) { if (!told) log("cannot write", MEMORY, e.message); told = true; } };
+/** An order that is taken: its first slot. One that is signed: the last slot in which that fill can land; a server that starts again behind that slot, by a node that is behind, takes no second order of its number until then */ const remember = (made: bigint) => { if (made <= answered) return; answered = made; try { fs.writeFileSync(`${MEMORY}.new`, `${made}`); fs.renameSync(`${MEMORY}.new`, MEMORY); } catch (e: any) { if (!told) log("cannot write", MEMORY, e.message); told = true; } };
 { const x = answered; answered = -1n; remember(x); } // (said at the start, not at the first order, when the file can not be written)
 /** What was signed before the start can land until `FRESH_SLOTS` after the slot that it names, and that is two further than ours at most (`coSign`); the node that says the first slot now may be two behind the one before */
 const START = ord.FRESH_SLOTS + 4n, since = () => { if (answered > slot + 1_000n) { log("the newest answer is of another chain:", answered); answered = 0n; } return answered > slot + START ? answered : slot + START; };
@@ -272,7 +287,7 @@ async function better(j: Job, not = -1): Promise<boolean> {
 async function second(from: number, x: any) {
   const f = unwire(x.f), j = jobs.get(x.id), m = j?.m; let tx: VersionedTransaction | null = null, unlike = false;
   try {
-    if (!m || !held(x.id) || f.a !== from || often(j!, from)) throw new Error("sign: no such order here"); 
+    if (blind()) throw new Error("sign: no news from the chain"); if (!m || !held(x.id) || f.a !== from || often(j!, from)) throw new Error("sign: no such order here"); 
     // Its price must be the one that it has told: else it reads ours first. And whoever takes more from the trader than others do is signed for only if nobody better is there
     if (j!.prices.get(from) !== f.pa) throw new Error("sign: not the price that it has told"); const e = held(x.id)!; if (e.px === undefined) throw new Error("sign: no price for this order here");
     const bad = !leaders.may(from, now()) ? "fails less than" : off({ px: e.px, cap: m.cap }, f.pa, f.cap, !e.s.o.reduceOnly) || leaning.is(from, now()) ? "deals better than" : ""; if (bad && (await better(j!, from))) throw new Error(`sign: another server ${bad} ${from}`);
@@ -280,7 +295,7 @@ async function second(from: number, x: any) {
     // one of the two is behind: this one looks again, once for an order; if that was not it, the leader does
     try { tx = sign(); } catch (e: any) { if (e.message !== UNLIKE) throw e; unlike = true; if (j!.looked || !mayRead()) throw e; j!.looked = true; await fresh([pf, lp]); tx = sign(); unlike = false; }
   } catch (e: any) { log("no signature:", e.message); }
-  tell(from, { t: "sig", ask: x.ask, sig: tx && Buffer.from(sigOf(tx, key.publicKey)).toString("base64"), unlike }); if (tx) { j!.room ??= f.seen + ord.FRESH_SLOTS - slot; launch(x.id, tx, f); }
+  if (tx) remember(f.seen + ord.FRESH_SLOTS); tell(from, { t: "sig", ask: x.ask, sig: tx && Buffer.from(sigOf(tx, key.publicKey)).toString("base64"), unlike }); if (tx) { j!.room ??= f.seen + ord.FRESH_SLOTS - slot; launch(x.id, tx, f); }
 }
 /** The seat as it was when the order was taken can not pay at these prices. So nobody who has seen the price can make it fill, or not: it was settled before. (Not asked when the pool has closed some of the position since) */
 function poorNow(j: Job, ...px: bigint[]): No | undefined { const f = folio(j.s!.portfolio); if (!j.had || (f && moneyIn(f).held !== moneyIn(j.had).held)) return; const o = j.s!.o; if (!o.reduceOnly) try { if (dear(o, px, j.had, poolNow(j.m!))) return new No("worst", "the price with the pool's fee has passed the worst price of the order"); } catch (e: any) { log("pays:", e.message); } const x = poor(j.m!, o, px, j.had); return x?.who === "seat" ? x.no : undefined; }
@@ -305,9 +320,9 @@ async function lead(id: string) {
   for (const wait of [SIGN_MS, 3 * SIGN_MS, 6 * SIGN_MS]) { let any_ = false, odd = false; const all = [...j.prices.keys()].filter((i) => i !== me), told = /* a close is asked of anybody at last: the better one may never say a price, and one that was late in a rush is no enemy */ wait === 6 * SIGN_MS && !opens(s.o, posOf(s.portfolio, m.pool.market)) ? all : partners.of(all, up(), now()), well = told.filter((i) => deals(j, i)); for (const b of wait === SIGN_MS && well.length ? well : [...well, ...told.filter((i) => !well.includes(i))]) {
     // the third one may have another order with this number: then none is signed. Its word is mostly here already
     while (((up().some((i) => i !== b && !j.word.has(i)) && now() < j.passed + WORD_MS) || inWay(j, b)) && !j.over && !j.sent) await sleep(5);
-    const pb = j.prices.get(b)!; if (j.sent || j.over || !held(id)) return; if (slot > own + ord.FRESH_SLOTS || slot > s.o.lastSlot) break; const e = look(pa, pb); if (e) { apart = e; continue; } const both = terms(s.o, { seen: own, cap: m.cap }, j.words.get(b)!, slot); if (!both) continue; any_ = asked = true; const { seen, cap } = both;
+    const pb = j.prices.get(b)!; if (j.sent || j.over || !held(id)) return; if (blind() || slot > own + ord.FRESH_SLOTS || slot > s.o.lastSlot) break; const e = look(pa, pb); if (e) { apart = e; continue; } const both = terms(s.o, { seen: own, cap: m.cap }, j.words.get(b)!, slot); if (!both) continue; any_ = asked = true; const { seen, cap } = both;
     const f: Fill = { a: me, b, pa, pb, cap, seen, time: Math.floor(now() / 1000), blockhash, refreshTrader: holds(s.portfolio), refreshPool: holds(m.pool.lpPortfolio) }, ask = randomBytes(8).toString("hex"), tx = fillTx(m, keys, s, f), msg = tx.message.serialize(); j.flags = `${f.refreshTrader},${f.refreshPool}`;
-    m.answers.sign(pubOf(id), { msg, lead: keys[me], seen, at: now() }); tx.sign([key]); const mineSig = sigOf(tx, key.publicKey), name = bs58.encode(mineSig); j.sigs.add(name); bySig.set(name, id); j.fills.set(name, f); /* from here on it may land: the other one sends it as soon as it has signed, and its answer may be late or lost */
+    m.answers.sign(pubOf(id), { msg, lead: keys[me], seen, at: now() }); tx.sign([key]); const mineSig = sigOf(tx, key.publicKey), name = bs58.encode(mineSig); remember(seen + ord.FRESH_SLOTS); j.sigs.add(name); bySig.set(name, id); j.fills.set(name, f); /* from here on it may land: the other one sends it as soon as it has signed, and its answer may be late or lost */
     // the news of a good signature may be late, one that is kept back never comes: it is asked for until LATE_MS
     const good = (x: Uint8Array | null) => !!x && signedBy(x, msg, keys[b].toBytes()), sig = await new Promise<Uint8Array | null>((ok) => { let open = true; const t = setTimeout(() => { open = false; ok(null); }, wait), end = setTimeout(() => { asks.delete(ask); partners.note(b, true, now()); }, LATE_MS); asks.set(ask, (from, x, y) => { if (from !== b) return; unlike ||= y; clearTimeout(t); clearTimeout(end); asks.delete(ask); if (!x) j.fills.delete(name); /* (not signed) */ const g = good(x); if (y && !g && open) odd = true; else partners.note(b, !g, now()); ok(g ? x : null); }); tell(b, { t: "sign", ask, id, f: wire(f), sig: Buffer.from(mineSig).toString("base64") }); });
     // it sees another position than this server: who was right shows when this one has looked again. It counts against the other one only if nothing has changed
@@ -406,6 +421,7 @@ async function order(x: any, back: (x: any) => void, meet: () => boolean, /** th
   try {
     if (!m) throw new No("pool", "this server does not serve the pool"); const seat = s.o.seat.toBase58();
     { const j = jobs.get(job); if (j?.s && same(j.s, s)) { j.tell.add(back); return sofar(job, j, back); } }
+    if (blind()) throw NO_NEWS();
     if (now() - m.at > PRICE_AGE_MS) { const e = new No("price", "no live price"); if (mayBury()) { m.answers.door(s, slot, ord.FRESH_SLOTS); m.answers.bury(s, e, at, false, !acc.has(seat) || !!unfit(m, s)); } throw e; } // never signed here from now on, and the trader hears that; not for thousands at once, a signature costs time
     // the room first, then what the order says, then its signature: an order costs next to nothing before it is sure that there is a place for it. Then the key: the seat's places are only for keys that may trade for it
     const known = acc.has(seat), closes = () => !!s.o.reduceOnly && holdsIn(s.o.seat, m.pool.market), ours = known && !unfit(m, s); if (ours) places.may(seat + from, closes()); else strangers.may(who, false);
@@ -427,8 +443,8 @@ const places = new Places(), strangers = new Places(5_000, 0, 8), /** each addre
 
 // ---- the door ----
 const matching = () => { while (ends.length && now() - ends[0].at > 600_000) ends.shift(); const n = (ok: boolean | null) => ends.filter((x) => x.ok === ok).length; return { filled: n(true), failed: n(false), unheard: n(null) }; };
-const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, ws: wsUp ? wsName() : "down", wsDrops, matching: matching(), broken: broken(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
-const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ server: web, maxPayload: 4096, /** whose address has used up its messages is refused before there is a line: a line that is opened again and again costs more than what it says */ verifyClient: (x: { req: http.IncomingMessage }, say: (yes: boolean, code?: number) => void) => { const ip = callerOf(x.req); if (ip === undefined || addresses.may(ip, now())) say(true); else say(false, 429); } }), apps = new Set<WebSocket>();
+/** the markets are being read: this server says so, and takes nobody in yet */ let ready = false; const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, ...(!ready && { loading: true }), upMs: now() - BORN, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, ws: wsUp ? wsName() : "down", wsDrops, /** since the last slot */ quietMs: now() - slotAt, blind: blind(), matching: matching(), broken: broken(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
+const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ server: web, maxPayload: 4096, /** whose address has used up its messages is refused before there is a line: a line that is opened again and again costs more than what it says */ verifyClient: (x: { req: http.IncomingMessage }, say: (yes: boolean, code?: number) => void) => { const ip = callerOf(x.req); if (!ready) say(false, 503); else if (ip === undefined || addresses.may(ip, now())) say(true); else say(false, 429); } }), apps = new Set<WebSocket>();
 /** what does not read what it gets is cut off */
 const put = (w: WebSocket, y: any) => { if (w.readyState !== WebSocket.OPEN) return; if (w.bufferedAmount > 1_000_000) return w.terminate(); w.send(typeof y === "string" ? y : JSON.stringify(y)); };
 /** messages a second, `most` at once */
@@ -461,13 +477,23 @@ web.maxConnections = MOST_APPS + 1_000; let callers = 0; wss.on("connection", (w
     (async () => { if (x.seat) { const seat = pk(x.seat); if (!acc.has(seat.toBase58()) && !meet(mayGreet)) throw new No("busy", "too many new seats at once"); await watch(seat, isSeat, false, HELLO_LOADING); await watch(ord.seatFields(rc, acc.get(seat.toBase58())!.a).portfolio, any); } back({ t: "ready", pool: x.pool, slot: `${slot}`, price: `${m.px}`, ageMs: m.at ? Math.max(0, now() - m.at) : PRICE_AGE_MS + 1, capUsd: `${m.cap}`, minUsd: `${m.min}` }); })().catch((e) => back({ t: "no", id: "", code: e.code ?? "seat", why: e.message })); });
 });
 // one less than the node says: it announces a slot while the one before may still take transactions, and a price "from the future" is refused (1046)
-let last = 0, slotAt = now(); const heard = (s: number) => { if (!slots.hear(BigInt(s) - 1n, now())) return; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } }; conn.onSlotChange((s) => heard(s.slot));
-setInterval(() => { if (now() - slotAt > 120_000) { log("no slot for two minutes: starting again"); process.exit(1); } }, 10_000);
+let last = 0; const heard = (s: number): boolean => { if (!slots.hear(BigInt(s) - 1n, now(), goodLine !== lines)) return false; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } return true; };
+/** What was written while there was no line is not told afterwards. So when a new one brings slots and has taken every subscription, everything that is kept here is read once more, not older than that; until then this server is `blind` */
+async function catchUp() {
+  const n = lines, t = now(), by = (conn as any)._subscriptionsByHash, hs = Object.keys(by); while (hs.some((h) => by[h] && by[h].callbacks.size && by[h].state !== "subscribed")) { await sleep(50); if (n !== lines) return; if (now() - t > QUIET_MS) return drop("it does not answer our subscriptions"); }
+  const from = slot, ks = [...acc.keys()]; for (let i = 0; i < ks.length; i += 100) for (;;) { const k = ks.slice(i, i + 100).filter((x) => acc.has(x)).map(pk); if (!k.length || (await fresh(k, from))) break; await sleep(500); if (n !== lines) return; }
+  if (n !== lines || !line) return; missed = false; log(`read again after a new line: ${ks.length} accounts, ${Math.round(now() - t)} ms`);
+}
+conn.onSlotChange((s) => { if (!line) return; newsAt = now(); if (heard(s.slot) && goodLine !== lines) { goodLine = lines; if (missed) catchUp().catch((e) => { log("read again:", e.message); drop("it could not be read again"); }); } });
+setInterval(() => { if (!line) return; const ms = newsAt ? QUIET_MS : QUIET_MS / 2; if (now() - Math.max(wsUp || lineAt, newsAt) > ms) drop(`no slot for ${ms / 1000} s`); else if (now() - Math.max(slotAt, wsUp || lineAt) > BEHIND_MS) drop(`only old slots for ${BEHIND_MS / 1000} s`); }, 1000);
+{ let n = 0; setInterval(async () => { const is = line, x = is && !blind() ? await conn.getSlot("processed").catch(() => 0) : 0; if (is !== line) n = 0; else if (BigInt(x) <= slot + 2n * FAR_BEHIND) n = 0; else if (++n >= 3) { n = 0; drop("it is behind the other nodes"); } }, 5000); }
+setInterval(() => { if (blind()) log(`no news from the chain for ${Math.round((now() - slotAt) / 1000)} s: nothing is signed`); }, 30_000); // (this never ends the process: a new one would ask the same nodes, and load for minutes)
 const hash = async () => { try { blockhash = (await conn.getLatestBlockhash("processed")).blockhash; } catch {} setTimeout(hash, 400); };
-await hash(); heard(await conn.getSlot("processed")); while (!slot) await new Promise((r) => setTimeout(r, 20)); await readMarkets(); setInterval(() => readMarkets().catch((e) => log("markets:", e.message)), 5000); feed(); keys.forEach((_, i) => i !== me && dial(i));
+web.listen(cfg.port, cfg.host ?? "127.0.0.1"); process.on("unhandledRejection", (e: any) => log("unhandled:", e?.message ?? e));
+await hash(); for (;;) { try { heard(await conn.getSlot("processed")); break; } catch (e: any) { log("start: no node says the slot, once more:", e.message); await sleep(1000); } } while (!slot) await new Promise((r) => setTimeout(r, 20)); await readMarkets(); setInterval(() => readMarkets().catch((e) => log("markets:", e.message)), 5000); feed(); keys.forEach((_, i) => i !== me && dial(i));
 // the program refuses a fill whose time is more than 20 s behind the chain's, and the other servers one that is more than `TIME_OFF` from their own
 { const c = await conn.getAccountInfo(SYSVAR_CLOCK_PUBKEY).catch(() => null), behind = c ? Number(c.data.readBigInt64LE(32)) - now() / 1000 : 0; if (behind > 10) { log(`the clock of this machine is ${Math.round(behind)} s behind the chain's: set it (chrony, timesyncd)`); process.exit(1); } if (!c) log("the chain's clock could not be read"); }
 // the first signature check of a fresh process takes 50 times as long as the later ones
 { const k = Keypair.generate(); for (let i = 0; i < 20; i++) { const o: ord.Order = { seat: k.publicKey, seq: BigInt(i), qty: 1n, worst: 1n, buys: true, madeSlot: 1n, lastSlot: 9n }, ix = ord.signOrderIx(k, o); try { new Answers(0n).take({ key: k.publicKey, sig: ix.data.subarray(48, 112), o, portfolio: k.publicKey }, 0, 1n).catch(() => {}); } catch {} } }
 if (!cfg.via && home(cfg.host ?? "127.0.0.1")) log("no `via`: whoever comes through a proxy on this machine has no limit for an address");
-web.listen(cfg.port, cfg.host ?? "127.0.0.1", () => log(`server ${me} on ${cfg.port}, slot ${slot}`)); process.on("unhandledRejection", (e: any) => log("unhandled:", e?.message ?? e));
+ready = true; log(`server ${me} on ${cfg.port}, slot ${slot}`);

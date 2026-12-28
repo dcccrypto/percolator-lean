@@ -158,7 +158,7 @@ export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
  *  spare). Forward only. A step of more than ten slots that no time explains counts only when the node goes on from there for three answers: one wrong number would refuse everybody's orders until the chain has come so far. */
 export class Slots {
   slot = 0n; private at = 0; private odd = { slot: 0n, n: 0 };
-  hear(s: bigint, now: number) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > 50n) return false;
+  /** `anew`: the first words of another line. The one before may have been far behind, so it may go on from up to 1,000 slots further, about 7 minutes */ hear(s: bigint, now: number, anew = false) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > (anew ? 1000n : 50n)) return false;
     if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; return true; }
 }
 
