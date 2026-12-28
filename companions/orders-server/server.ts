@@ -42,32 +42,43 @@ const QUIET_MS = 10_000, BEHIND_MS = 15_000; let line: any = null, /** counts th
   w.call = async (m: string, ...x: any[]) => { const l = line, sub = m.endsWith("Subscribe"); try { const y = await call(m, ...x); if (l === line) refused.delete(m); return y; } catch (e) { if (sub) { if (l && l === line) { const n = (refused.get(m) ?? 0) + 1; refused.set(m, n); if (n >= 3) drop(`it refuses ${m}`); } await sleep(1000); } throw e; } };
 }
 const BORN = now(); let slot = 0n, slotAt = now(), blockhash = ""; /** no new slot for so long, or not yet read again since a line ended: what is kept here may be old. Then nothing is signed, no opening and no close */ const blind = () => missed || now() - slotAt > QUIET_MS; const slots = new Slots(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-type Acc = { a: { owner: PublicKey; data: Buffer }; /** slot of the last change that we heard of */ at: number; sub: number; used: number; keep: boolean; wake: Set<() => void>; /** read from these bytes: something is open (`inUse`) */ open?: { of: Buffer; is: boolean } }; const acc = new Map<string, Acc>(), loading = new Map<string, Promise<void>>(); const MOST_ACC = 20_000, /** accounts that are read for the first time, at once: who only says hello gets a third, and orders of strangers leave some for the others */ MOST_LOADING = 300, HELLO_LOADING = 100, STRANGE_LOADING = 250;
+type Acc = { a: { owner: PublicKey; data: Buffer }; /** slot of the last change that we heard of */ at: number; /** and of the last that the line said */ told: number; kind: Kind; used: number; keep: boolean; wake: Set<() => void>; /** read from these bytes: something is open (`inUse`) */ open?: { of: Buffer; is: boolean } }; const acc = new Map<string, Acc>(), loading = new Map<string, Promise<void>>(); const MOST_ACC = 20_000, /** accounts that are read for the first time, at once: who only says hello gets a third, and orders of strangers leave some for the others */ MOST_LOADING = 300, HELLO_LOADING = 100, STRANGE_LOADING = 250;
 /** an answer from a node so many slots behind the line is none */ const FAR_BEHIND = 10n, NO_NEWS = () => new No("busy", "no news from the chain: try again");
-/** `fits`: what the account must be; anybody can name one */
-function watch(k: PublicKey, fits: (a: { owner: PublicKey; data: Buffer }) => boolean, keep = false, most = MOST_LOADING): Promise<void> {
+/** What the line tells: every change of an account of these sizes in the program of the pools and in Core, and what the first one logs. So it is the same few subscriptions for any number of markets and seats. One for each account would be
+ *  hundreds, and a free node takes 250 on a line. Nothing that is not of these programs and sizes comes in, however many accounts somebody makes there. */
+type Kind = { size: number; by: (owner: PublicKey) => boolean }; const listening = new Set<string>(), cores = new Set<string>(), fits = (k: Kind, a: { owner: PublicKey; data: Buffer } | null): boolean => !!a && a.data.length === k.size && k.by(a.owner);
+const SEAT: Kind = { size: ord.SEAT_SIZE, by: (o) => !!rc && rc.equals(o) }, FOLIO: Kind = { size: core.PORTFOLIO_SIZE, by: (o) => cores.has(o.toBase58()) }, isSeat = (a: { owner: PublicKey; data: Buffer }) => fits(SEAT, a);
+/** The last news of accounts that are not kept: an answer over http may be some slots behind the line, and what was told just before somebody named the account is not in it. `toldFrom`: from this slot on nothing is missing here; so an older answer is none */
+const early = new Map<string, { a: any; at: number }>(), MOST_EARLY = 5_000; let toldFrom = 0, /** the line that it is of */ toldOf = -1; const begin = () => { if (toldOf !== lines) { toldOf = lines; toldFrom = Number(slot) + 2; } }; /* (a slot is announced before its changes are) */
+setInterval(() => { for (const [id, e] of early) { if (e.at + 100 >= Number(slot)) break; early.delete(id); toldFrom = Math.max(toldFrom, e.at + 1); } }, 5000);
+function listen(program: PublicKey, sizes: number[]) {
+  for (const n of sizes) { const id = `${program.toBase58()}/${n}`; if (listening.has(id)) continue; listening.add(id); toldOf = -1;
+    conn.onProgramAccountChange(program, ({ accountId, accountInfo: a }, c) => {
+      const id = accountId.toBase58(), y = acc.get(id); if (!y) { if (c.slot < (early.get(id)?.at ?? 0)) return; early.delete(id); early.set(id, { a, at: c.slot }); if (early.size > MOST_EARLY) { const [k, e] = early.entries().next().value!; early.delete(k); toldFrom = Math.max(toldFrom, e.at + 1); } return; }
+      y.told = c.slot; if (c.slot < y.at) return; /* (older than what was read) */ y.a = a as any; y.at = c.slot; y.wake.forEach((f) => f());
+    }, { commitment: "processed", filters: [{ dataSize: n }] }); }
+}
+/** has the line taken every subscription? */ const taken = () => { const by = (conn as any)._subscriptionsByHash; for (const h in by) if (by[h].callbacks.size && by[h].state !== "subscribed") return false; return true; };
+/** `kind`: what the account must be; anybody can name one */
+function watch(k: PublicKey, kind: Kind, keep = false, most = MOST_LOADING): Promise<void> {
   const id = k.toBase58(), x = acc.get(id); if (x) { x.used = now(); return Promise.resolve(); } const going = loading.get(id); if (going) return going;
   if (!keep) {
     if (loading.size >= most) return Promise.reject(new No("busy", "too many new accounts at once"));
-    if (acc.size >= MOST_ACC) { const old = [...acc].filter(([, y]) => !y.keep && now() - y.used > 10_000).map((y) => ({ y, open: inUse(y[1]) })).sort((a, b) => Number(a.open) - Number(b.open) || a.y[1].used - b.y[1].used).slice(0, MOST_ACC / 10).map((a) => a.y); if (!old.length) return Promise.reject(new No("busy", "too many accounts")); old.forEach(([i, y]) => forget(i, y)); }
+    if (acc.size >= MOST_ACC) { const old = [...acc].filter(([, y]) => !y.keep && now() - y.used > 10_000).map((y) => ({ y, open: inUse(y[1]) })).sort((a, b) => Number(a.open) - Number(b.open) || a.y[1].used - b.y[1].used).slice(0, MOST_ACC / 10).map((a) => a.y); if (!old.length) return Promise.reject(new No("busy", "too many accounts")); old.forEach(([i]) => acc.delete(i)); }
   }
-  const p = (async () => { for (;;) {
+  const p = (async () => { for (const t0 = now(); ; ) {
     // what a line did not tell is not noticed here: so nothing is taken in while there is none, nor when it has changed meanwhile
-    while (missed) { if (!keep) throw NO_NEWS(); await sleep(100); } const n = lines;
-    // an account that is not what it should be costs one question and no subscription; and of one that should be a seat no more is read than a seat has, for anybody can name one of 10 MB
-    if (!keep) { const a = await conn.getAccountInfo(k, fits === isSeat ? { commitment: "processed", dataSlice: { offset: 0, length: ord.SEAT_SIZE + 1 } } : "processed"); if (!a || !fits(a as any)) throw new No("seat", "no such account"); }
-    let early: any, earlyAt = 0; const sub = conn.onAccountChange(k, (a, c) => { const y = acc.get(id); if (!y) { early = a; earlyAt = c.slot; return; } if (c.slot < y.at) return; /* (older than what was read) */ y.a = a as any; y.at = c.slot; if (!y.keep && !fits(y.a)) forget(id, y); /* closed */ y.wake.forEach((f) => f()); }, "processed");
-    try {
-      const got = early ? null : await conn.getAccountInfoAndContext(k, "processed"), a = early ?? got!.value, at = early ? earlyAt : got!.context.slot; if (n === lines && !missed) { if (!a || !fits(a as any)) throw new No("seat", "no such account"); if (BigInt(at) + FAR_BEHIND >= slot) { acc.set(id, { a, at, sub, used: now(), keep, wake: new Set() }); return; } }
-      if (!keep) throw NO_NEWS(); conn.removeAccountChangeListener(sub).catch(() => {}); await sleep(500);
-    } catch (e) { conn.removeAccountChangeListener(sub).catch(() => {}); throw e; }
+    while (missed || !taken()) { if (!keep) throw NO_NEWS(); await sleep(100); } const n = lines; begin();
+    // no more is read of it than such an account has, for anybody can name one of 10 MB. What the line has said of it counts if it is not older
+    const got = await conn.getAccountInfoAndContext(k, { commitment: "processed", dataSlice: { offset: 0, length: kind.size + 1 } }), e = early.get(id), a: any = e && e.at >= got.context.slot ? e.a : got.value, at = Math.max(got.context.slot, e?.at ?? 0);
+    if (n === lines && !missed && got.context.slot >= toldFrom && BigInt(at) + FAR_BEHIND >= slot) { if (!fits(kind, a)) throw new No("seat", "no such account"); early.delete(id); acc.set(id, { a, at, told: 0, kind, used: now(), keep, wake: new Set() }); return; }
+    if (!keep && now() - t0 > 1500) throw NO_NEWS(); await sleep(keep ? 500 : 150);
   }
   })().finally(() => loading.delete(id)); loading.set(id, p); return p;
 }
-const forget = (id: string, x: Acc) => { acc.delete(id); conn.removeAccountChangeListener(x.sub).catch(() => {}); }, isSeat = (a: { owner: PublicKey; data: Buffer }) => a.owner.equals(rc) && a.data.length === ord.SEAT_SIZE, any = (a: { data: Buffer }) => a.data.length > 0;
 /** a seat or a portfolio with something open: it is not forgotten, however long nobody asks for it, so its close needs no question to the node and finds a place that is kept for closes */
 const inUse = (x: Acc): boolean => { try { const p = isSeat(x.a) ? acc.get(ord.seatFields(rc, x.a).portfolio.toBase58()) : x; if (!p) return false; if (p.open?.of !== p.a.data) { p.open = { of: p.a.data, is: false }; p.open.is = core.marketsOf(core.parsePortfolio(p.a.data)).length > 0; } return p.open!.is; } catch { return false; } };
-setInterval(() => { for (const [id, x] of acc) if (!x.keep && now() - x.used > IDLE_MS && !inUse(x)) forget(id, x); }, Math.min(60_000, IDLE_MS / 4));
+setInterval(() => { for (const [id, x] of acc) if (!x.keep && now() - x.used > IDLE_MS && !inUse(x)) acc.delete(id); }, Math.min(60_000, IDLE_MS / 4));
 const holds = (k: PublicKey) => core.marketsOf(core.parsePortfolio(acc.get(k.toBase58())!.a.data)).length > 0, seqNow = (seat: PublicKey) => { const x = acc.get(seat.toBase58()); return x ? ord.seatFields(rc, x.a).seq : 0n; };
 const parsed = <T>(k: PublicKey, f: (b: Buffer) => T): T => f(acc.get(k.toBase58())!.a.data);
 /** does the seat hold anything in this market, by what is kept here? */
@@ -88,7 +99,7 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
  *  cache that may stand before the node (none answers a dataSlice). False: the node does not answer, or is behind what is known here of the first one. */
 async function fresh(ks: PublicKey[], /** the answer must be of this slot or a later one */ from = 0n): Promise<boolean> {
   const got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
-  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0) && BigInt(got.context.slot) >= from; if (ok || !from) got.value.forEach((a, i) => { const id = ks[i].toBase58(), y = acc.get(id); if (!y || got.context.slot < y.at) return; if (!a) { if (!y.keep) forget(id, y); /* closed */ } else { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
+  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0) && BigInt(got.context.slot) >= from; if (ok || !from) got.value.forEach((a, i) => { const id = ks[i].toBase58(), y = acc.get(id); if (!y || got.context.slot < y.at) return; if (!fits(y.kind, a as any)) { if (!y.keep) { acc.delete(id); y.wake.forEach((f) => f()); } /* closed: no line says so */ } else { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
 }
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. `alone`: only the seat, for somebody who names a portfolio that may be anything */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
@@ -109,7 +120,7 @@ const unfit = (m: Served, s: Signed): No | undefined => {
  * came and when our node was as far as the trader's.
  */
 async function introduce(m: Served, s: Signed, ask: () => boolean) {
-  const at = now(), id = s.o.seat.toBase58(), end = at + 1500 + Math.min(Number(ord.FRESH_SLOTS), Math.max(0, Number(s.o.madeSlot - slot))) * 450; await watch(s.o.seat, isSeat, false, STRANGE_LOADING);
+  const at = now(), id = s.o.seat.toBase58(), end = at + 1500 + Math.min(Number(ord.FRESH_SLOTS), Math.max(0, Number(s.o.madeSlot - slot))) * 450; await watch(s.o.seat, SEAT, false, STRANGE_LOADING);
   for (let sure = false; ; ) {
     const y = acc.get(id), no = unfit(m, s); if (!y) throw new No("busy", "try again"); if (!no) return; if (sure) throw no; if (now() > end) throw new No("busy", "the state of the seat is not certain: try again");
     if (s.o.madeSlot > slot + AHEAD) { await change(y, 50); continue; }
@@ -118,10 +129,10 @@ async function introduce(m: Served, s: Signed, ask: () => boolean) {
 }
 /** The seat, as soon as this order is its next one: an order may be signed while the one before it is on its way. */
 async function seatReady(m: Served, s: Signed, end: number) {
-  await watch(s.o.seat, isSeat); const e = acc.get(s.o.seat.toBase58()); if (!e) throw new No("busy", "try again"); let pf: Acc | undefined;
+  await watch(s.o.seat, SEAT); const e = acc.get(s.o.seat.toBase58()); if (!e) throw new No("busy", "try again"); let pf: Acc | undefined;
   for (;;) {
     const no = unfit(m, s); if (no) throw no; const x = ord.seatFields(rc, e.a); if (x.asked && !(x.forced && s.o.reduceOnly)) throw new No("asked", x.forced ? "the pool is closing this position: only closes" : "the seat waits for a close on chain");
-    if (!pf) { await watch(s.portfolio, any); pf = acc.get(s.portfolio.toBase58()); if (!pf) throw new No("busy", "try again"); continue; } // only now: it is the seat's own, and the key is right
+    if (!pf) { await watch(s.portfolio, FOLIO); pf = acc.get(s.portfolio.toBase58()); if (!pf) throw new No("busy", "try again"); continue; } // only now: it is the seat's own, and the key is right
     if (x.seq === s.o.seq) break; if (x.seq > s.o.seq || now() > end) throw new No("number", `the next number is ${x.seq}`);
     if (now() > end - 800) void seatAgain(m, s, readsOf(m, s)); // the news of the fill before is late, or lost; whichever comes first ends the wait
     await change(e, 200);
@@ -157,13 +168,18 @@ const START = ord.FRESH_SLOTS + 4n, since = () => { if (answered > slot + 1_000n
 type Served = Market & { cap: bigint; /** a price line has named the limit: the file, written again for every new market, does not put it back */ said?: true; min: bigint; answers: Answers; px: bigint; at: number; /** of the last 30 s */ was: Was[] }; const markets = new Map<string, Served>(); /** the one program whose pools this server serves: seats are read by its rules */ let rc!: PublicKey; const strange = new Set<string>();
 async function serve(x: any) {
   const id: string = x.pool.cfg, old = markets.get(id); if (old) { if (!old.said) old.cap = BigInt(x.capUsd); old.min = BigInt(x.minUsd); return; }
-  const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; if (rc && !rc.equals(pool.program)) { if (!strange.has(id)) { strange.add(id); log("market:", id, "belongs to another program than the first one: it is not served here"); } return; } await Promise.all([watch(pool.lpPortfolio, any, true), watch(pool.market, any, true), watch(pool.cfg, any, true)]);
-  const relay = await conn.getAccountInfo(pk(x.relayCfg)); if (!relay) throw new Error(`${x.relayCfg}: no relay account`); const source = new PublicKey(relay.data.subarray(72, 104)); rc = pool.program; /* (only now: a line that names nothing real decides nothing) */
+  const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; if (rc && !rc.equals(pool.program)) { if (!strange.has(id)) { strange.add(id); log("market:", id, "belongs to another program than the first one: it is not served here"); } return; }
+  const its = { market: { size: core.MARKET_SIZE, by: (o: PublicKey) => o.equals(pool.percolator) }, folio: { size: core.PORTFOLIO_SIZE, by: (o: PublicKey) => o.equals(pool.percolator) }, cfg: { size: core.ADAPTER_CFG_SIZE, by: (o: PublicKey) => o.equals(pool.program) } };
+  if (!cores.has(pool.percolator.toBase58()) || !rc) { const got = await conn.getMultipleAccountsInfo([pool.market, pool.cfg], "processed"); if (!fits(its.market, got[0] as any) || !fits(its.cfg, got[1] as any)) throw new Error(`${id}: no such pool`); /* (a line that names nothing real decides nothing) */ }
+  listen(pool.percolator, [core.MARKET_SIZE, core.PORTFOLIO_SIZE]); listen(pool.program, [ord.SEAT_SIZE, core.ADAPTER_CFG_SIZE]); if (!listening.has("logs")) { listening.add("logs"); conn.onLogs(pool.program, (l) => landed(l.signature, l.err, l.logs), "processed"); }
+  await Promise.all([watch(pool.lpPortfolio, its.folio, true), watch(pool.market, its.market, true), watch(pool.cfg, its.cfg, true)]);
+  const relay = await conn.getAccountInfo(pk(x.relayCfg)); if (!relay) throw new Error(`${x.relayCfg}: no relay account`); const source = new PublicKey(relay.data.subarray(72, 104)); rc = pool.program; cores.add(pool.percolator.toBase58());
   const m: Served = { pool, relayCfg: pk(x.relayCfg), relayRoot: pk(x.relayRoot), pusherSet: pk(x.pusherSet), source, cap: BigInt(x.capUsd), min: BigInt(x.minUsd), answers: new Answers(since()), px: 0n, at: 0, was: [] }; markets.set(id, m);
   { const two = [pool.market, pool.lpPortfolio].map((k) => acc.get(k.toBase58())!), f = () => { m.was = [...m.was.filter((x, i, all) => i === all.length - 1 || now() - all[i + 1].t < 30_000), { t: now(), market: two[0].a.data, lp: two[1].a.data }]; }; two.forEach((x) => x.wake.add(f)); f(); }
-  conn.onLogs(pool.cfg, (l) => landed(l.signature, l.err, l.logs), "processed"); log("serves", id);
+  log("serves", id);
 }
-let readAt = 0; async function readMarkets() { const t = fs.statSync(cfg.markets).mtimeMs; if (t === readAt) return; readAt = t; for (const x of JSON.parse(fs.readFileSync(cfg.markets, "utf8"))) await serve(x).catch((e) => { readAt = 0; log("market:", e.message); }); }
+let readAt = 0; async function readMarkets() { const t = fs.statSync(cfg.markets).mtimeMs; if (t === readAt) return; readAt = t; const all: any[] = JSON.parse(fs.readFileSync(cfg.markets, "utf8")), one = (x: any) => serve(x).catch((e) => { readAt = 0; log("market:", e.message); });
+  while (all.length) await Promise.all(all.splice(0, rc ? 8 : 1).map(one)); /* (one by one until the first real one has said which program it is) */ }
 const priced = (line: string) => { const t = JSON.parse(line), m = markets.get(t.m); if (!m) return; const x = tickOf(t, now()); if (!x || x.at < m.at /* older than the last one: a price that we have, or none */) return; let cap = m.cap; if (t.capUsd !== undefined && t.capUsd !== null) { cap = capOf(t.capUsd); m.said = true; } m.px = x.px; m.at = x.at; m.cap = cap; m.answers.tick(x, slot); };
 /** prices: from a web socket, or (http://) one JSON line each from the feed service next to this server (keeper: lean-orders-feed.ts), which is told what is open */
 function feed() {
@@ -291,7 +307,7 @@ async function second(from: number, x: any) {
     // Its price must be the one that it has told: else it reads ours first. And whoever takes more from the trader than others do is signed for only if nobody better is there
     if (j!.prices.get(from) !== f.pa) throw new Error("sign: not the price that it has told"); const e = held(x.id)!; if (e.px === undefined) throw new Error("sign: no price for this order here");
     const bad = !leaders.may(from, now()) ? "fails less than" : off({ px: e.px, cap: m.cap }, f.pa, f.cap, !e.s.o.reduceOnly) || leaning.is(from, now()) ? "deals better than" : ""; if (bad && (await better(j!, from))) throw new Error(`sign: another server ${bad} ${from}`);
-    const pf = j!.s!.portfolio; if (!acc.has(pf.toBase58())) await watch(pf, any); if (twinSent(x.id)) throw new Error("sign: a fill of this order is on its way"); { const y = poorNow(j!, f.pa, f.pb); if (y) throw new Error(`sign: ${y.message}`); } const lp = m.pool.lpPortfolio, sign = () => { if (!held(x.id)) throw new Error("sign: no such order here"); if (inWay(j!, from)) throw new Error("sign: another order with its number is open elsewhere"); return coSign({ s: j!.s, idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(pf, m.pool.market), holds: { trader: holds(pf), pool: holds(lp) } }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); };
+    const pf = j!.s!.portfolio; if (!acc.has(pf.toBase58())) await watch(pf, FOLIO); if (twinSent(x.id)) throw new Error("sign: a fill of this order is on its way"); { const y = poorNow(j!, f.pa, f.pb); if (y) throw new Error(`sign: ${y.message}`); } const lp = m.pool.lpPortfolio, sign = () => { if (!held(x.id)) throw new Error("sign: no such order here"); if (inWay(j!, from)) throw new Error("sign: another order with its number is open elsewhere"); return coSign({ s: j!.s, idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(pf, m.pool.market), holds: { trader: holds(pf), pool: holds(lp) } }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); };
     // one of the two is behind: this one looks again, once for an order; if that was not it, the leader does
     try { tx = sign(); } catch (e: any) { if (e.message !== UNLIKE) throw e; unlike = true; if (j!.looked || !mayRead()) throw e; j!.looked = true; await fresh([pf, lp]); tx = sign(); unlike = false; }
   } catch (e: any) { log("no signature:", e.message); }
@@ -311,7 +327,7 @@ const stuck = (id: string) => (e: Error) => { log("lead:", e.message); if (!jobs
 async function lead(id: string) {
   const j = jobs.get(id)!, m = j.m!, s = j.s!, mine = held(id); if (!mine || j.over || j.sent) return; if (Buffer.compare(mine.s.sig, s.sig) || twinSent(id)) return; /* (the signature that came first leads) */ const pa = j.prices.get(me); if (pa === undefined) return; // (another server's fill was heard of first, and has not landed: `go` leads when the price is here)
   // what is kept of the seat may be gone meanwhile: the place was needed, or the account is closed
-  const known = () => acc.has(s.o.seat.toBase58()) && acc.has(s.portfolio.toBase58()); if (!known()) { await Promise.race([Promise.all([watch(s.o.seat, isSeat), watch(s.portfolio, any)]).catch((e) => { if (e.code === "seat" && !j.over) strike(id, j, "the seat is closed"); }), sleep(700)]); if (j.over || j.sent || !held(id)) return; if (!known()) return giveUp(id, new No("busy", "the state of the seat is not certain: try again")); }
+  const known = () => acc.has(s.o.seat.toBase58()) && acc.has(s.portfolio.toBase58()); if (!known()) { await Promise.race([Promise.all([watch(s.o.seat, SEAT), watch(s.portfolio, FOLIO)]).catch((e) => { if (e.code === "seat" && !j.over) strike(id, j, "the seat is closed"); }), sleep(700)]); if (j.over || j.sent || !held(id)) return; if (!known()) return giveUp(id, new No("busy", "the state of the seat is not certain: try again")); }
   const own = mine.pxSlot > s.o.madeSlot ? mine.pxSlot : s.o.madeSlot;
   const look = (...px: bigint[]) => check(s.o, markOf(m), px, posOf(s.portfolio, m.pool.market)) ?? poorNow(j, ...px), no = (e: No) => giveUp(id, e);
   { const e = look(pa); if (e) return no(e); } let apart: No | undefined, asked = false, looked = false, unlike = false;
@@ -361,7 +377,7 @@ async function filledBy(id: string): Promise<boolean | undefined> {
 async function byTrader(id: string, code: number, sig: string): Promise<boolean> {
   const row = REFUSED[code]; if (row && row.whose !== "look") return row.whose === "seat"; /* (a number without a row: what has the owner done meanwhile?) */ const j = jobs.get(id)!, m = j.m!, s = j.s!, f = j.fills.get(sig), from = j.steps.checked, money = MONEY.has(code); if (money && (!j.had || !opens(s.o, holding(j.had, poolNow(m))))) return false; /* (what only makes the position smaller can fail for money although nobody took any: the part that stays needs its margin) */ if (!row) log("a refusal that is not in the table:", id, code);
   for (let n = 0; ; n++) {
-    const sure = await seatAgain(m, s, mayRead); let x = acc.get(s.o.seat.toBase58()); if (!x) { const shut = await watch(s.o.seat, isSeat).then(() => false, (e) => e.code === "seat"); if (shut) return true; x = acc.get(s.o.seat.toBase58()); } if (n === 3 && !x) return false;
+    const sure = await seatAgain(m, s, mayRead); let x = acc.get(s.o.seat.toBase58()); if (!x) { const shut = await watch(s.o.seat, SEAT).then(() => false, (e) => e.code === "seat"); if (shut) return true; x = acc.get(s.o.seat.toBase58()); } if (n === 3 && !x) return false;
     if (x) { const y = ord.seatFields(rc, x.a); if (y.asked && y.forced) return false;
       if (money) { const g = folio(s.portfolio); if (sure || n === 3) { const had = moneyIn(j.had!), is = g && moneyIn(g); if (gone(had, is)) return true; if (is && is.held !== had.held) return false;
         const less = (x: core.Portfolio) => (x.capital + x.totalLockedMm) / 1000n /* a state between two that we heard of */, px = f ? [f.pa, f.pb] : [...j.prices.values()], was = m.was.filter((_, i, all) => i === all.length - 1 || all[i + 1].t >= from); /* the same seat as it is by now, less what has come in since: when a gain of it was booked meanwhile, the market has paid that out and can not pay it to the seat of the door once more */ const since = g && is ? { ...g, capital: g.capital - (is.cash > had.cash ? is.cash - had.cash : 0n) } : undefined;
@@ -443,7 +459,7 @@ const places = new Places(), strangers = new Places(5_000, 0, 8), /** each addre
 
 // ---- the door ----
 const matching = () => { while (ends.length && now() - ends[0].at > 600_000) ends.shift(); const n = (ok: boolean | null) => ends.filter((x) => x.ok === ok).length; return { filled: n(true), failed: n(false), unheard: n(null) }; };
-/** the markets are being read: this server says so, and takes nobody in yet */ let ready = false; const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, ...(!ready && { loading: true }), upMs: now() - BORN, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, ws: wsUp ? wsName() : "down", wsDrops, /** since the last slot */ quietMs: now() - slotAt, blind: blind(), matching: matching(), broken: broken(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
+/** the markets are being read: this server says so, and takes nobody in yet */ let ready = false; const web = http.createServer({ headersTimeout: 5_000, requestTimeout: 5_000, connectionsCheckingInterval: 2_000 }, (q, r) => { const ip = callerOf(q); if (ip !== undefined && !addresses.may(ip, now())) { r.statusCode = 429; r.end(); return; } r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, ...(!ready && { loading: true }), upMs: now() - BORN, slot: `${slot}`, /** to compare the machines */ time: Math.floor(now() / 1000), peers: keys.filter((_, i) => peers[i]).length, clocks, ws: wsUp ? wsName() : "down", wsDrops, /** since the last slot */ quietMs: now() - slotAt, blind: blind(), /** accounts kept, and changes of them that only the reading told */ kept: acc.size, untold, matching: matching(), broken: broken(), markets: [...markets].map(([id, m]) => ({ id, priceAgeMs: m.at ? Math.round(now() - m.at) : null })) })); });
 const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ server: web, maxPayload: 4096, /** whose address has used up its messages is refused before there is a line: a line that is opened again and again costs more than what it says */ verifyClient: (x: { req: http.IncomingMessage }, say: (yes: boolean, code?: number) => void) => { const ip = callerOf(x.req); if (!ready) say(false, 503); else if (ip === undefined || addresses.may(ip, now())) say(true); else say(false, 429); } }), apps = new Set<WebSocket>();
 /** what does not read what it gets is cut off */
 const put = (w: WebSocket, y: any) => { if (w.readyState !== WebSocket.OPEN) return; if (w.bufferedAmount > 1_000_000) return w.terminate(); w.send(typeof y === "string" ? y : JSON.stringify(y)); };
@@ -474,17 +490,23 @@ web.maxConnections = MOST_APPS + 1_000; let callers = 0; wss.on("connection", (w
     if (busy) { let id = "", job = ""; try { const o = ord.parseOrder(Buffer.from(String(x.order), "base64")); id = idOf(o); job = saidId({ o, sig: Buffer.from(String(x.sig), "base64") }); } catch {} return back({ t: "no", id, job, code: "busy", why: "too many messages", by: me }); }
     if (x.t === "order") { order(x, back, meet, who).then((wrong) => { if (!wrong) return; if (ip !== undefined) addresses.may(ip, now(), 20); w.close(1008, WRONG); }).catch((e) => log("order:", e.message)); return; }
     const m = markets.get(String(x.pool)); if (!m) return back({ t: "no", id: "", code: "pool", why: "this server does not serve the pool" }); hot(String(x.pool));
-    (async () => { if (x.seat) { const seat = pk(x.seat); if (!acc.has(seat.toBase58()) && !meet(mayGreet)) throw new No("busy", "too many new seats at once"); await watch(seat, isSeat, false, HELLO_LOADING); await watch(ord.seatFields(rc, acc.get(seat.toBase58())!.a).portfolio, any); } back({ t: "ready", pool: x.pool, slot: `${slot}`, price: `${m.px}`, ageMs: m.at ? Math.max(0, now() - m.at) : PRICE_AGE_MS + 1, capUsd: `${m.cap}`, minUsd: `${m.min}` }); })().catch((e) => back({ t: "no", id: "", code: e.code ?? "seat", why: e.message })); });
+    (async () => { if (x.seat) { const seat = pk(x.seat); if (!acc.has(seat.toBase58()) && !meet(mayGreet)) throw new No("busy", "too many new seats at once"); await watch(seat, SEAT, false, HELLO_LOADING); await watch(ord.seatFields(rc, acc.get(seat.toBase58())!.a).portfolio, FOLIO); } back({ t: "ready", pool: x.pool, slot: `${slot}`, price: `${m.px}`, ageMs: m.at ? Math.max(0, now() - m.at) : PRICE_AGE_MS + 1, capUsd: `${m.cap}`, minUsd: `${m.min}` }); })().catch((e) => back({ t: "no", id: "", code: e.code ?? "seat", why: e.message })); });
 });
 // one less than the node says: it announces a slot while the one before may still take transactions, and a price "from the future" is refused (1046)
 let last = 0; const heard = (s: number): boolean => { if (!slots.hear(BigInt(s) - 1n, now(), goodLine !== lines)) return false; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } return true; };
 /** What was written while there was no line is not told afterwards. So when a new one brings slots and has taken every subscription, everything that is kept here is read once more, not older than that; until then this server is `blind` */
 async function catchUp() {
-  const n = lines, t = now(), by = (conn as any)._subscriptionsByHash, hs = Object.keys(by); while (hs.some((h) => by[h] && by[h].callbacks.size && by[h].state !== "subscribed")) { await sleep(50); if (n !== lines) return; if (now() - t > QUIET_MS) return drop("it does not answer our subscriptions"); }
-  const from = slot, ks = [...acc.keys()]; for (let i = 0; i < ks.length; i += 100) for (;;) { const k = ks.slice(i, i + 100).filter((x) => acc.has(x)).map(pk); if (!k.length || (await fresh(k, from))) break; await sleep(500); if (n !== lines) return; }
-  if (n !== lines || !line) return; missed = false; log(`read again after a new line: ${ks.length} accounts, ${Math.round(now() - t)} ms`);
+  const n = lines, t = now(), ms = () => now() - t; while (!taken()) { await sleep(50); if (n !== lines) return; } begin();
+  const from = slot + 2n, ks = [...acc.keys()]; for (let i = 0; i < ks.length; i += 100) for (;;) { const k = ks.slice(i, i + 100).filter((x) => acc.has(x)).map(pk); if (!k.length || (await fresh(k, from))) break; await sleep(500); if (n !== lines) return; }
+  if (n !== lines || !line) return; missed = false; log(`read again after a new line: ${ks.length} accounts, ${Math.round(ms())} ms`);
 }
 conn.onSlotChange((s) => { if (!line) return; newsAt = now(); if (heard(s.slot) && goodLine !== lines) { goodLine = lines; if (missed) catchUp().catch((e) => { log("read again:", e.message); drop("it could not be read again"); }); } });
+let openAt = 0; setInterval(() => { if (!line || !wsUp || taken()) { openAt = 0; return; } openAt ||= now(); if (now() - openAt > QUIET_MS) { openAt = 0; drop("it does not answer our subscriptions"); } }, 1000);
+/** The line tells of changes, never that an account is closed, and a node may leave one out: so everything that is kept is read once a minute as well, 100 every 5 s. `untold`: changes that were found only so */
+const ROUND_MS: number = cfg.roundMs ?? 60_000; let untold = 0; { let left: string[] = [], at = now(); setInterval(async () => {
+  if (blind()) return; if (!left.length) { if (now() - at < ROUND_MS) return; at = now(); left = [...acc.keys()]; } const ks = left.splice(0, 100).filter((k) => acc.has(k)), was = ks.map((k) => { const y = acc.get(k)!; return { k, y, d: y.a.data, told: y.told }; }); if (!ks.length || !(await fresh(ks.map(pk)))) return;
+  const odd = was.filter((x) => acc.get(x.k) === x.y && x.y.told === x.told && !x.y.a.data.equals(x.d)); if (!odd.length) return; const n = lines; await sleep(3000); if (n !== lines) return; for (const x of odd) if (x.y.told === x.told) { untold++; log("the line did not tell of a change:", x.k); }
+}, Math.min(5000, ROUND_MS / 4)); }
 setInterval(() => { if (!line) return; const ms = newsAt ? QUIET_MS : QUIET_MS / 2; if (now() - Math.max(wsUp || lineAt, newsAt) > ms) drop(`no slot for ${ms / 1000} s`); else if (now() - Math.max(slotAt, wsUp || lineAt) > BEHIND_MS) drop(`only old slots for ${BEHIND_MS / 1000} s`); }, 1000);
 { let n = 0; setInterval(async () => { const is = line, x = is && !blind() ? await conn.getSlot("processed").catch(() => 0) : 0; if (is !== line) n = 0; else if (BigInt(x) <= slot + 2n * FAR_BEHIND) n = 0; else if (++n >= 3) { n = 0; drop("it is behind the other nodes"); } }, 5000); }
 setInterval(() => { if (blind()) log(`no news from the chain for ${Math.round((now() - slotAt) / 1000)} s: nothing is signed`); }, 30_000); // (this never ends the process: a new one would ask the same nodes, and load for minutes)
