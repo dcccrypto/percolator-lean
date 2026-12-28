@@ -7,6 +7,7 @@
  * Not here: limits for messages, addresses and money (server.ts has them, they do not change). What a trader can still make us pay: the fee of a take that the chain refuses.
  */
 import fs from "node:fs";
+import http from "node:http";
 import { randomBytes } from "node:crypto";
 import WebSocket from "ws";
 import { ComputeBudgetProgram, Connection, Keypair, PublicKey, TransactionMessage, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
@@ -73,11 +74,12 @@ const hear = (from: number, y: any) => { if (y.t === "order") return void order(
 const dial = (i: number) => { const w = new WebSocket(cfg.peers[i], { headers: { "x-peer": String(me) } }); w.on("message", (d) => { const x = JSON.parse(String(d)); if (x.t !== "who") return; w.send(JSON.stringify({ t: "iam", sig: Buffer.from(ed25519.sign(greeting(me, i, x.n), key.secretKey.subarray(0, 32))).toString("base64") })); peers[i] = w; }); w.on("error", () => {}); w.on("close", () => { peers[i] = undefined; setTimeout(() => dial(i), 200); }); };
 
 // ---- the door ----
-const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ port: cfg.port, host: cfg.host ?? "127.0.0.1", maxPayload: 4096 });
+const web = http.createServer((_, r) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ idx: me, slot: `${slot}`, peers: peers.filter(Boolean).length, waiting: open.size, broken: {} })); });
+const wss = new ((WebSocket as any).WebSocketServer ?? (WebSocket as any).Server)({ server: web, maxPayload: 4096 });
 wss.on("connection", (w: WebSocket, req: any) => { const back = (y: any) => { if (w.readyState === WebSocket.OPEN) w.send(JSON.stringify(y)); }, from = req.headers["x-peer"] === undefined ? -1 : Number(req.headers["x-peer"]); w.on("error", () => {});
   if (from !== -1) { if (!Number.isInteger(from) || !keys[from] || from === me) return w.close(); const n = randomBytes(16).toString("hex"); let known = false; back({ t: "who", n }); w.on("message", (d) => { try { const x = JSON.parse(String(d)); if (known) return hear(from, x); known = x.t === "iam" && signedBy(Buffer.from(String(x.sig), "base64"), greeting(from, me, n), keys[from].toBytes()); if (!known) w.close(); } catch (e: any) { log("peer:", e.message); } }); return; }
   w.on("message", (d) => { let x: any; try { x = JSON.parse(String(d)); } catch { return w.terminate(); } if (x.t === "order") order(x, back).catch((e) => log("order:", e.message)); if (x.t === "hello") { const m = markets.get(String(x.pool)); if (!m) return; Promise.all([x.seat && watch(pk(x.seat), () => seen(m, pk(x.seat))), x.portfolio && watch(pk(x.portfolio))]).then(() => back({ t: "ready", pool: x.pool, slot: `${slot}` })).catch((e) => log("hello:", e.message)); } }); });
 /** the feed says for every slot the state at its end, `slots: [[slot, price], ..]`: the same words from every node that is asked */
 const feed = () => { const w = new WebSocket(cfg.feed); w.on("message", (d) => { const x = JSON.parse(String(d)), m = markets.get(x.m); if (!m || !Array.isArray(x.slots)) return; for (const [n, p] of x.slots) if (!m.px.has(BigInt(n))) { m.px.set(BigInt(n), BigInt(p)); if (m.px.size > 300) m.px.delete(m.px.keys().next().value!); } for (const [name, t] of open) if (t.m === m) price(name, t); }); w.on("error", () => {}); w.on("close", () => setTimeout(feed, 300)); };
 conn.onSlotChange((s) => { slot = BigInt(s.slot); }); const hash = async () => { try { blockhash = (await conn.getLatestBlockhash("processed")).blockhash; } catch {} setTimeout(hash, 400); }; await hash(); slot = BigInt(await conn.getSlot("processed")); feed(); keys.forEach((_, i) => i !== me && dial(i));
-process.on("unhandledRejection", (e: any) => log("unhandled:", e?.message ?? e)); log(`server ${me} on ${cfg.port}, slot ${slot}`);
+web.listen(cfg.port, cfg.host ?? "127.0.0.1"); process.on("unhandledRejection", (e: any) => log("unhandled:", e?.message ?? e)); log(`server ${me} on ${cfg.port}, slot ${slot}`);
