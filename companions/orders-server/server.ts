@@ -51,6 +51,7 @@ const SEAT: Kind = { size: ord.SEAT_SIZE, by: (o) => !!rc && rc.equals(o) }, FOL
 /** The last news of accounts that are not kept: an answer over http may be some slots behind the line, and what was told just before somebody named the account is not in it. `toldFrom`: from this slot on nothing is missing here; so an older answer is none */
 const early = new Map<string, { a: any; at: number }>(), MOST_EARLY = 5_000; let toldFrom = 0, /** the line that it is of */ toldOf = -1; const begin = () => { if (toldOf !== lines) { toldOf = lines; toldFrom = Number(slot) + 2; } }; /* (a slot is announced before its changes are) */
 setInterval(() => { for (const [id, e] of early) { if (e.at + 100 >= Number(slot)) break; early.delete(id); toldFrom = Math.max(toldFrom, e.at + 1); } }, 5000);
+/** not kept any more; its last state stays with the news, for an answer from a node that is behind (`closed`: there is none) */ const forget = (id: string, closed?: number) => { const y = acc.get(id); if (!y) return; acc.delete(id); const at = closed ?? y.at; if (at + 100 >= Number(slot)) { early.delete(id); early.set(id, { a: closed === undefined ? y.a : null, at }); } };
 function listen(program: PublicKey, sizes: number[]) {
   for (const n of sizes) { const id = `${program.toBase58()}/${n}`; if (listening.has(id)) continue; listening.add(id); toldOf = -1;
     conn.onProgramAccountChange(program, ({ accountId, accountInfo: a }, c) => {
@@ -64,7 +65,7 @@ function watch(k: PublicKey, kind: Kind, keep = false, most = MOST_LOADING): Pro
   const id = k.toBase58(), x = acc.get(id); if (x) { x.used = now(); return Promise.resolve(); } const going = loading.get(id); if (going) return going;
   if (!keep) {
     if (loading.size >= most) return Promise.reject(new No("busy", "too many new accounts at once"));
-    if (acc.size >= MOST_ACC) { const old = [...acc].filter(([, y]) => !y.keep && now() - y.used > 10_000).map((y) => ({ y, open: inUse(y[1]) })).sort((a, b) => Number(a.open) - Number(b.open) || a.y[1].used - b.y[1].used).slice(0, MOST_ACC / 10).map((a) => a.y); if (!old.length) return Promise.reject(new No("busy", "too many accounts")); old.forEach(([i]) => acc.delete(i)); }
+    if (acc.size >= MOST_ACC) { const old = [...acc].filter(([, y]) => !y.keep && now() - y.used > 10_000).map((y) => ({ y, open: inUse(y[1]) })).sort((a, b) => Number(a.open) - Number(b.open) || a.y[1].used - b.y[1].used).slice(0, MOST_ACC / 10).map((a) => a.y); if (!old.length) return Promise.reject(new No("busy", "too many accounts")); old.forEach(([i]) => forget(i)); }
   }
   const p = (async () => { for (const t0 = now(); ; ) {
     // what a line did not tell is not noticed here: so nothing is taken in while there is none, nor when it has changed meanwhile
@@ -78,7 +79,7 @@ function watch(k: PublicKey, kind: Kind, keep = false, most = MOST_LOADING): Pro
 }
 /** a seat or a portfolio with something open: it is not forgotten, however long nobody asks for it, so its close needs no question to the node and finds a place that is kept for closes */
 const inUse = (x: Acc): boolean => { try { const p = isSeat(x.a) ? acc.get(ord.seatFields(rc, x.a).portfolio.toBase58()) : x; if (!p) return false; if (p.open?.of !== p.a.data) { p.open = { of: p.a.data, is: false }; p.open.is = core.marketsOf(core.parsePortfolio(p.a.data)).length > 0; } return p.open!.is; } catch { return false; } };
-setInterval(() => { for (const [id, x] of acc) if (!x.keep && now() - x.used > IDLE_MS && !inUse(x)) acc.delete(id); }, Math.min(60_000, IDLE_MS / 4));
+setInterval(() => { for (const [id, x] of acc) if (!x.keep && now() - x.used > IDLE_MS && !inUse(x)) forget(id); }, Math.min(60_000, IDLE_MS / 4));
 const holds = (k: PublicKey) => core.marketsOf(core.parsePortfolio(acc.get(k.toBase58())!.a.data)).length > 0, seqNow = (seat: PublicKey) => { const x = acc.get(seat.toBase58()); return x ? ord.seatFields(rc, x.a).seq : 0n; };
 const parsed = <T>(k: PublicKey, f: (b: Buffer) => T): T => f(acc.get(k.toBase58())!.a.data);
 /** does the seat hold anything in this market, by what is kept here? */
@@ -99,7 +100,7 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
  *  cache that may stand before the node (none answers a dataSlice). False: the node does not answer, or is behind what is known here of the first one. */
 async function fresh(ks: PublicKey[], /** the answer must be of this slot or a later one */ from = 0n): Promise<boolean> {
   const got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
-  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0) && BigInt(got.context.slot) >= from; if (ok || !from) got.value.forEach((a, i) => { const id = ks[i].toBase58(), y = acc.get(id); if (!y || got.context.slot < y.at) return; if (!fits(y.kind, a as any)) { if (!y.keep) { acc.delete(id); y.wake.forEach((f) => f()); } /* closed: no line says so */ } else { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
+  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0) && BigInt(got.context.slot) >= from; if (ok || !from) got.value.forEach((a, i) => { const id = ks[i].toBase58(), y = acc.get(id); if (!y || got.context.slot < y.at) return; if (!fits(y.kind, a as any)) { if (!y.keep) { forget(id, got.context.slot); y.wake.forEach((f) => f()); } /* closed: no line says so */ } else { y.a = a as any; y.at = got.context.slot; y.wake.forEach((f) => f()); } }); return ok;
 }
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. `alone`: only the seat, for somebody who names a portfolio that may be anything */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
