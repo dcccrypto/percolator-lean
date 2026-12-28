@@ -7,7 +7,7 @@
  */
 import fs from "node:fs";
 import http from "node:http";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import WebSocket from "ws";
 import bs58 from "bs58";
 import { Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, type VersionedTransaction } from "@solana/web3.js";
@@ -31,13 +31,18 @@ const wsAddr: string[] = [...(cfg.wssKeyFile ? [addrOf({ url: cfg.wssPaid ?? "ws
 const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed" }); // (which node answers a question is the gateway's matter, one place and one rule)
 /** A line is good only while it brings slots and takes subscriptions. One that is open, answers pings and does neither is no line (28 Dec: a paid node was so for hours, and the free one, which worked, was never asked).
  *  The next address when it says no slot for QUIET_MS (half of it for a new line), says only old ones for BEHIND_MS, is behind what the node says over http, or refuses three subscriptions of one kind in a row. */
-const QUIET_MS = 10_000, BEHIND_MS = 15_000; let line: any = null, /** counts them */ lines = 0, lineAt = 0, /** its last word of a slot, also of an old one */ newsAt = 0, /** the last line that brought a new slot */ goodLine = 0, /** a line has ended, and what was written since is not known here yet */ missed = false, drop = (_: string) => {};
-{ // web3.js reconnects to its first address for ever, so the address is put in where the socket is made. After a line that was good for 10 s we start at the first again, after any other at the next one
-  const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, call = w.call.bind(w); if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way"); let ended = true; /** refused in a row on this line, by kind */ const refused = new Map<string, number>();
-  const next = (good: boolean) => { if (ended) return; ended = missed = true; line = null; wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log("websocket closed, next:", wsName()); };
+const QUIET_MS = 10_000, BEHIND_MS = 15_000; let line: any = null, /** counts them */ lines = 0, lineAt = 0, /** its last word of a slot, also of an old one */ newsAt = 0, /** the last line that brought a new slot */ goodLine = 0, /** a line has ended, and what was written since is not known here yet */ missed = false, drop = (_: string) => {}, /** makes a new line, whatever stands in its way */ afresh = () => {};
+{ /* web3.js reconnects to its first address for ever, so the address is put in where the socket is made. Each socket carries its own end: what is said here never depends on which one web3.js holds by then, or on whose listener is asked first (council of 28 Dec).
+  After a line that was good for 10 s we start at the first address again, after any other at the next one */
+  const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, call = w.call.bind(w); if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way"); let /** the newest socket, until it has ended */ held: any = null; /** refused in a row on this line, by kind */ const refused = new Map<string, number>();
   drop = (why) => { const l = line; if (!l) return; line = null; missed = true; log(`websocket ${wsName()}: ${why}`); goodLine = 0; if (typeof l.terminate === "function") l.terminate(); else l.close(4000); };
-  w.webSocketFactory = (_: string, o: any) => { ended = false; lines++; lineAt = now(); wsUp = newsAt = 0; refused.clear(); return (line = make(wsAddr[wsAt], o)); }; w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
-  w.on("close", () => next(goodLine === lines && newsAt - wsUp > 10_000)); w.on("error", () => { if (!wsUp) next(false); }); // one that never opened says only this
+  w.webSocketFactory = (_: string, o: any) => { const l = make(wsAddr[wsAt], o), add = l.addEventListener.bind(l), n = ++lines; held = line = l; lineAt = now(); wsUp = newsAt = 0; missed = missed || n > 1; refused.clear();
+    add("open", () => { if (held === l) { wsUp = now(); log("websocket open:", wsName()); } });
+    add("close", ({ code }: any) => { if (held !== l) return; const good = goodLine === n && newsAt - wsUp > 10_000; held = line = null; missed = true; wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log(`websocket closed (${code}), next:`, wsName()); });
+    // Code 1000 is for web3.js the end that it asked for itself: it opens the next line at once and takes the subscriptions for granted. We never ask for one, so it hears of any end as of a lost line
+    l.addEventListener = (t: string, f: any, ...x: any[]) => add(t, t === "close" ? (e: any) => f({ code: e.code === 1000 ? 1006 : e.code, reason: e.reason }) : f, ...x); return l; };
+  w.on("error", () => {}); // (an end always follows)
+  afresh = () => { if (w.socket) w.socket.terminate(); else w.connect(); };
   /** web3.js repeats a refused subscription at once and for ever, thousands of times a second. Here each repeat waits a second */
   w.call = async (m: string, ...x: any[]) => { const l = line, sub = m.endsWith("Subscribe"); try { const y = await call(m, ...x); if (l === line) refused.delete(m); return y; } catch (e) { if (sub) { if (l && l === line) { const n = (refused.get(m) ?? 0) + 1; refused.set(m, n); if (n >= 3) drop(`it refuses ${m}`); } await sleep(1000); } throw e; } };
 }
@@ -49,13 +54,16 @@ type Acc = { a: { owner: PublicKey; data: Buffer }; /** slot of the last change 
 type Kind = { size: number; by: (owner: PublicKey) => boolean }; const listening = new Set<string>(), cores = new Set<string>(), fits = (k: Kind, a: { owner: PublicKey; data: Buffer } | null): boolean => !!a && a.data.length === k.size && k.by(a.owner);
 const SEAT: Kind = { size: ord.SEAT_SIZE, by: (o) => !!rc && rc.equals(o) }, FOLIO: Kind = { size: core.PORTFOLIO_SIZE, by: (o) => cores.has(o.toBase58()) }, isSeat = (a: { owner: PublicKey; data: Buffer }) => fits(SEAT, a);
 /** The last news of accounts that are not kept: an answer over http may be some slots behind the line, and what was told just before somebody named the account is not in it. `toldFrom`: from this slot on nothing is missing here; so an older answer is none */
-const early = new Map<string, { a: any; at: number }>(), MOST_EARLY = 5_000; let toldFrom = 0, /** the line that it is of */ toldOf = -1; const begin = () => { if (toldOf !== lines) { toldOf = lines; toldFrom = Number(slot) + 2; } }; /* (a slot is announced before its changes are) */
-setInterval(() => { for (const [id, e] of early) { if (e.at + 100 >= Number(slot)) break; early.delete(id); toldFrom = Math.max(toldFrom, e.at + 1); } }, 5000);
+const early = new Map<string, { a: any; at: number }>(), MOST_EARLY = 5_000, SALT = randomBytes(16);
+/** The slot of the newest news that made way for others, by a million places in which an account has one that nobody outside can work out. An answer over http has to be newer than that. So a stranger who changes thousands of accounts takes no room from an account that has no news (28 Dec, second look: one limit for all kept every new seat out as long as he went on) */
+const LOST = new Uint32Array(1 << 20), place = (id: string) => createHash("sha1").update(SALT).update(id).digest().readUInt32LE(0) & (LOST.length - 1);
+let toldFrom = 0, /** the line that it is of */ toldOf = -1; const begin = () => { if (toldOf !== lines) { toldOf = lines; toldFrom = Number(slot) + 2; } }; /* (a slot is announced before its changes are) */
+setInterval(() => { for (const [id, e] of early) { if (e.at + 100 >= Number(slot)) break; early.delete(id); /* (an answer that old is none anyway: FAR_BEHIND) */ } }, 5000);
 /** not kept any more; its last state stays with the news, for an answer from a node that is behind (`closed`: there is none) */ const forget = (id: string, closed?: number) => { const y = acc.get(id); if (!y) return; acc.delete(id); const at = closed ?? y.at; if (at + 100 >= Number(slot)) { early.delete(id); early.set(id, { a: closed === undefined ? y.a : null, at }); } };
 function listen(program: PublicKey, sizes: number[]) {
   for (const n of sizes) { const id = `${program.toBase58()}/${n}`; if (listening.has(id)) continue; listening.add(id); toldOf = -1;
     conn.onProgramAccountChange(program, ({ accountId, accountInfo: a }, c) => {
-      const id = accountId.toBase58(), y = acc.get(id); if (!y) { if (c.slot < (early.get(id)?.at ?? 0)) return; early.delete(id); early.set(id, { a, at: c.slot }); if (early.size > MOST_EARLY) { const [k, e] = early.entries().next().value!; early.delete(k); toldFrom = Math.max(toldFrom, e.at + 1); } return; }
+      const id = accountId.toBase58(), y = acc.get(id); if (!y) { if (c.slot < (early.get(id)?.at ?? 0)) return; early.delete(id); early.set(id, { a, at: c.slot }); if (early.size > MOST_EARLY) { const [k, e] = early.entries().next().value!; early.delete(k); LOST[place(k)] = e.at; } return; }
       y.told = c.slot; if (c.slot < y.at) return; /* (older than what was read) */ y.a = a as any; y.at = c.slot; y.wake.forEach((f) => f());
     }, { commitment: "processed", filters: [{ dataSize: n }] }); }
 }
@@ -72,7 +80,7 @@ function watch(k: PublicKey, kind: Kind, keep = false, most = MOST_LOADING): Pro
     while (missed || !taken()) { if (!keep) throw NO_NEWS(); await sleep(100); } const n = lines; begin();
     // no more is read of it than such an account has, for anybody can name one of 10 MB. What the line has said of it counts if it is not older
     const got = await conn.getAccountInfoAndContext(k, { commitment: "processed", dataSlice: { offset: 0, length: kind.size + 1 } }), e = early.get(id), a: any = e && e.at >= got.context.slot ? e.a : got.value, at = Math.max(got.context.slot, e?.at ?? 0);
-    if (n === lines && !missed && got.context.slot >= toldFrom && BigInt(at) + FAR_BEHIND >= slot) { if (!fits(kind, a)) throw new No("seat", "no such account"); early.delete(id); acc.set(id, { a, at, told: 0, kind, used: now(), keep, wake: new Set() }); return; }
+    if (n === lines && !missed && got.context.slot >= toldFrom && (e || got.context.slot > LOST[place(id)]) && BigInt(at) + FAR_BEHIND >= slot) { if (!fits(kind, a)) throw new No("seat", "no such account"); early.delete(id); acc.set(id, { a, at, told: 0, kind, used: now(), keep, wake: new Set() }); return; }
     if (!keep && now() - t0 > 1500) throw NO_NEWS(); await sleep(keep ? 500 : 150);
   }
   })().finally(() => loading.delete(id)); loading.set(id, p); return p;
@@ -164,7 +172,7 @@ const MEMORY: string = cfg.memory ?? `${process.env.CFG}.slot`; let answered = 0
 /** An order that is taken: its first slot. One that is signed: the last slot in which that fill can land; a server that starts again behind that slot, by a node that is behind, takes no second order of its number until then */ const remember = (made: bigint) => { if (made <= answered) return; answered = made; try { fs.writeFileSync(`${MEMORY}.new`, `${made}`); fs.renameSync(`${MEMORY}.new`, MEMORY); } catch (e: any) { if (!told) log("cannot write", MEMORY, e.message); told = true; } };
 { const x = answered; answered = -1n; remember(x); } // (said at the start, not at the first order, when the file can not be written)
 /** What was signed before the start can land until `FRESH_SLOTS` after the slot that it names, and that is two further than ours at most (`coSign`); the node that says the first slot now may be two behind the one before */
-const START = ord.FRESH_SLOTS + 4n, /** so far ahead of the node, what is written down is of another chain. Twice as far as the server ever jumps at once (`Slots`, 1,000 on a new line): else it would forget it on a node that is behind, and be at the tip a moment later while the fill can still land */ OTHER_CHAIN = 2_000n, since = () => { if (answered > slot + OTHER_CHAIN) { log("the newest answer is of another chain:", answered); answered = 0n; } return answered > slot + START ? answered : slot + START; };
+const START = ord.FRESH_SLOTS + 4n, /** so far ahead of the node, what is written down is of another chain. Ten times as far as the server jumps with one new line (`Slots`, 1,000): else it would forget it on a node that is behind, and be at the tip a moment later while the fill can still land */ OTHER_CHAIN = 10_000n, since = () => { if (answered > slot + OTHER_CHAIN) { log("the newest answer is of another chain:", answered); answered = 0n; } return answered > slot + START ? answered : slot + START; };
 /** the pool's two accounts as they were from `t` on */ type Was = { t: number; market: Buffer; lp: Buffer };
 type Served = Market & { cap: bigint; /** a price line has named the limit: the file, written again for every new market, does not put it back */ said?: true; min: bigint; answers: Answers; px: bigint; at: number; /** of the last 30 s */ was: Was[] }; const markets = new Map<string, Served>(); /** the one program whose pools this server serves: seats are read by its rules */ let rc!: PublicKey; const strange = new Set<string>();
 async function serve(x: any) {
@@ -494,7 +502,8 @@ web.maxConnections = MOST_APPS + 1_000; let callers = 0; wss.on("connection", (w
     (async () => { if (x.seat) { const seat = pk(x.seat); if (!acc.has(seat.toBase58()) && !meet(mayGreet)) throw new No("busy", "too many new seats at once"); await watch(seat, SEAT, false, HELLO_LOADING); await watch(ord.seatFields(rc, acc.get(seat.toBase58())!.a).portfolio, FOLIO); } back({ t: "ready", pool: x.pool, slot: `${slot}`, price: `${m.px}`, ageMs: m.at ? Math.max(0, now() - m.at) : PRICE_AGE_MS + 1, capUsd: `${m.cap}`, minUsd: `${m.min}` }); })().catch((e) => back({ t: "no", id: "", code: e.code ?? "seat", why: e.message })); });
 });
 // one less than the node says: it announces a slot while the one before may still take transactions, and a price "from the future" is refused (1046)
-let last = 0; const heard = (s: number): boolean => { if (!slots.hear(BigInt(s) - 1n, now(), goodLine !== lines)) return false; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } return true; };
+/** the slot that a node says over http, asked when a new line begins far ahead: it is believed only if that one says so too */ let tip = 0, asking = false; const askTip = () => { if (asking) return; asking = true; conn.getSlot("processed").then((x) => { tip = x; }, () => {}).then(() => sleep(300)).then(() => { asking = false; }); };
+let last = 0; const heard = (s: number): boolean => { const anew = goodLine !== lines, far = anew && slot > 0n && BigInt(s) > slot + 50n && s > tip + 50; if (far) askTip(); if (!slots.hear(BigInt(s) - 1n, now(), anew && !far)) return false; slot = slots.slot; slotAt = now(); for (const m of markets.values()) m.answers.clean(slot, now()); if (now() - last > 900) { last = now(); const y = JSON.stringify({ t: "slot", slot: `${slot}` }); apps.forEach((w) => put(w, y)); } return true; };
 /** What was written while there was no line is not told afterwards. So when a new one brings slots and has taken every subscription, everything that is kept here is read once more, not older than that; until then this server is `blind` */
 async function catchUp() {
   const n = lines, t = now(), ms = () => now() - t; while (!taken()) { await sleep(50); if (n !== lines) return; } begin();
@@ -508,8 +517,8 @@ const ROUND_MS: number = cfg.roundMs ?? 60_000; let untold = 0; { let left: stri
   if (blind()) return; if (!left.length) { if (now() - at < ROUND_MS) return; at = now(); left = [...acc.keys()]; } const ks = left.splice(0, 100).filter((k) => acc.has(k)), was = ks.map((k) => { const y = acc.get(k)!; return { k, y, d: y.a.data, told: y.told }; }); if (!ks.length || !(await fresh(ks.map(pk)))) return;
   const odd = was.filter((x) => acc.get(x.k) === x.y && x.y.told === x.told && !x.y.a.data.equals(x.d)); if (!odd.length) return; const n = lines; await sleep(3000); if (n !== lines) return; for (const x of odd) if (x.y.told === x.told) { untold++; log("the line did not tell of a change:", x.k); }
 }, Math.min(5000, ROUND_MS / 4)); }
-setInterval(() => { if (!line) return; const ms = newsAt ? QUIET_MS : QUIET_MS / 2; if (now() - Math.max(wsUp || lineAt, newsAt) > ms) drop(`no slot for ${ms / 1000} s`); else if (now() - Math.max(slotAt, wsUp || lineAt) > BEHIND_MS) drop(`only old slots for ${BEHIND_MS / 1000} s`); }, 1000);
-{ let n = 0; setInterval(async () => { const is = line, x = is && !blind() ? await conn.getSlot("processed").catch(() => 0) : 0; if (is !== line) n = 0; else if (BigInt(x) <= slot + 2n * FAR_BEHIND) n = 0; else if (++n >= 3) { n = 0; drop("it is behind the other nodes"); } }, 5000); }
+/** when there was no line any more */ let goneAt = 0; setInterval(() => { if (!line) { /* (web3.js makes a new one after a second) */ goneAt ||= now(); if (now() - goneAt > QUIET_MS) { goneAt = 0; log("no line for 10 s: a new one"); afresh(); } return; } goneAt = 0; const ms = newsAt ? QUIET_MS : QUIET_MS / 2; if (now() - Math.max(wsUp || lineAt, newsAt) > ms) drop(`no slot for ${ms / 1000} s`); else if (now() - Math.max(slotAt, wsUp || lineAt) > BEHIND_MS) drop(`only old slots for ${BEHIND_MS / 1000} s`); }, 1000);
+{ let n = 0; setInterval(async () => { const is = line, x = is && !blind() ? await conn.getSlot("processed").catch(() => 0) : 0; if (is !== line) n = 0; else if (BigInt(x) <= slot + FAR_BEHIND) n = 0; /* (further behind, it would take no order that is made at the tip) */ else if (++n >= 3) { n = 0; drop("it is behind the other nodes"); } }, 5000); }
 setInterval(() => { if (blind()) log(`no news from the chain for ${Math.round((now() - slotAt) / 1000)} s: nothing is signed`); }, 30_000); // (this never ends the process: a new one would ask the same nodes, and load for minutes)
 const hash = async () => { try { blockhash = (await conn.getLatestBlockhash("processed")).blockhash; } catch {} setTimeout(hash, 400); };
 web.listen(cfg.port, cfg.host ?? "127.0.0.1"); process.on("unhandledRejection", (e: any) => log("unhandled:", e?.message ?? e));
