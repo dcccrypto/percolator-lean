@@ -202,7 +202,7 @@ function passed(from: number, x: any) {
 const objection = (m: Served, r: Signed) => ({ ...pass(m, r), no: true });
 /** Who has this one has no other one with its number any more */
 const heardOf = (from: number, x: any, id: string) => { const j = jobOf(id, from); numbers.get(pubOf(id))?.forEach((k) => { if (k !== id) jobs.get(k)?.by.delete(from); }); j.by.add(from); return j; };
-/** open here, and no fill of it can land yet */ const stands = (m: Served, r: Signed, y: Job) => { const e = m.answers.get(idOf(r.o)); return !!e && same(e.s, r) && !y.sent && !mayLand(y); };
+/** open here, and no fill of it can land yet */ const stands = (m: Served, r: Signed, y: Job) => { const e = m.answers.get(idOf(r.o)); return !!e && same(e.s, r) && !e.gave && !y.sent && !mayLand(y); };
 /** A signature costs a millisecond to check. One that is wrong costs its sender: no honest server passes on what it has not checked, so this never keeps out the word of one. (A good one ends our order or stands in its way, each once) */
 const deaf = keys.map(() => 0), DEAF_MS = 1000;
 /** the trader of the seat has signed it */

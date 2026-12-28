@@ -131,7 +131,7 @@ export class Answers {
   refusedBefore(s: Signed) { return this.buried.has(whole(s)); }
   /** the slot in which its price came; 0: none */
   pxSlotOf(s: Signed) { const e = this.open.get(idOf(s.o)); return e && same(e.s, s) ? e.pxSlot : 0n; }
-  get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxSlot: e.pxSlot } : undefined; }
+  get(id: string) { const e = this.open.get(id); return e && !e.dead ? { s: e.s, px: e.px, pxSlot: e.pxSlot, gave: e.gave } : undefined; }
   /** What is over can never land, so its number is free again. Not by the slot alone, which one bad answer of a node could move: an order lives at most 50
    *  slots, so what is younger than `KEEP_MS` stays. */
   clean(slot: bigint, now: number) {

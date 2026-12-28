@@ -21,7 +21,8 @@ from multiprocessing import Pool
 T, FRESH, SEEN, LAG = 5, 2, 1, 1
 # strict: two orders share no slot; ahead: slots before `made` in which an order is taken; keep: the signed order that was put aside is still in the way / is still told to others; heed: an answer about an order that was heard of before counts; floor: slots after a restart
 NEW = dict(strict=True, ahead=1, keep=True, tells=True, heed=True, floor=FRESH + SEEN + 1)
-RULES = {"new": (NEW, set()), "new, with a restart": ({**NEW, "restart": 1}, {"PAIR"}), "a shared slot (a9c8fe96c)": ({**NEW, "strict": False, "ahead": 2}, {"ONE", "LOOK"}), "a shared slot, taken in time": ({**NEW, "strict": False}, {"ONE"}), "early (taken two slots ahead)": ({**NEW, "ahead": 2}, {"LOOK"}),
+# "new" is what the servers do. Its PAIR is known (docs/pool-orders.md, "Outside of the second"): behind the open order there is a signed one that can still land in its last slot, and the open one gives way for a third that shares slots with both. Looking at the signed one first (`blocks` in rules.ts) ends that
+RULES = {"new": (NEW, {"PAIR"}), "new, and the signed one is looked at first": ({**NEW, "first": True}, set()), "new, with a restart": ({**NEW, "restart": 1}, {"PAIR"}), "a shared slot (a9c8fe96c)": ({**NEW, "strict": False, "ahead": 2}, {"ONE", "LOOK"}), "a shared slot, taken in time": ({**NEW, "strict": False}, {"ONE"}), "early (taken two slots ahead)": ({**NEW, "ahead": 2}, {"LOOK"}),
          "the one put aside is forgotten": ({**NEW, "keep": False, "tells": False}, {"ONE", "PAIR"}), "the one put aside is not told to others": ({**NEW, "tells": False}, {"PAIR"}), "an answer about an old order is dropped": ({**NEW, "heed": False}, {"PAIR"}), "an answer about an order that was refused here is dropped": ({**NEW, "own": True}, {"PAIR"}), "only so many answers are heard (a877a118f: 12)": ({**NEW, "most": 1}, {"PAIR"}), "a restart waits too short": ({**NEW, "floor": FRESH, "restart": 1}, {"ONE", "PAIR"})}
 AT, OP, DE, SG, BE, BG, BU, SI, AN, RE, HE = range(11)        # node, open order, refused, signed up to slot, the one before, up to slot, refused ones, since, newest made, restarts left, answers heard (only where they are counted)
 
@@ -37,9 +38,10 @@ def world(job):
         while way[s]: s, b = way[s]; out.append(b)
         found[k] = out[::-1]
     def blocks(v, o, before):                                 # what is in the way of `o` at a server
+        old = before and v[BE] >= 0 and v[BE] != o and live(v[BE], v[BG], v[AT]) and share(v[BE], o)
+        if old and c.get("first"): return v[BE]
         if v[OP] >= 0 and v[OP] != o and (not v[DE] or live(v[OP], v[SG], v[AT])) and share(v[OP], o): return v[OP]
-        if before and v[BE] >= 0 and v[BE] != o and live(v[BE], v[BG], v[AT]) and share(v[BE], o): return v[BE]
-        return -1
+        return v[BE] if old else -1
     def kill(v, o):                                           # only what is open and not signed
         return v[:DE] + (1,) + v[SG:BU] + (v[BU] | 1 << o,) + v[SI:] if v[OP] == o and v[SG] < 0 else v
     for s in todo:
