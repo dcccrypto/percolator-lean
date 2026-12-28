@@ -57,6 +57,10 @@ def TAKE_LIFE  : UInt64 := 60
 /-- Money that an opening has to leave over at the take, bps of the position after it: the mark can go 1.7 % at once and 0.07 % a slot until the fill, and Core must not refuse it for that. -/
 def TAKE_ROOM  : UInt64 := 600
 
+/-- The dearest fee that an opening may have, bps. Core fills nothing further than 10 % from the mark (user markets), and until the fill the mark may have gone 6 % and the price lies 1 % off:
+    a fill that Core refuses would be a way out after the price. -/
+def TAKE_FEE   : UInt64 := 300
+
 /-! ### What the price decides, as pure functions -/
 
 /-- An opening is not filled if the price is further than `ORDER_GAP` from the mark of the take. -/
@@ -205,7 +209,7 @@ end G
   let uf ← utilFee (← loadU64 g G.users) n (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
   let part ← if uf == 0 then pure 0 else mulDiv64Ceil uf (← loadU64 g G.opens) (← loadU64 g G.qty)
   let fee := (← loadU64 cData CfgOff.spreadBps) + part
-  SolanaM.require (fee <= 700) RErr.capacityFull -- Core's band is 10 % on a user's market
+  SolanaM.require (fee <= TAKE_FEE) RErr.capacityFull
   storeU64 g G.fee fee
 
 /-- The rate of the margin that the pool asks for. -/
