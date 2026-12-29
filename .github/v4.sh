@@ -1,1 +1,1 @@
-for v in orders-server orders-server-mut-lastword; do echo "== last-word variant on $v"; ONLY=node-line-says-one-wrong-slot VERBOSE=1 NONE_MS=165000 SERVER=$v/server.ts perl -e 'alarm 400; exec @ARGV' e2e/rw/run.sh orders-servers-lw 2>&1 | grep '^FAIL\|^ok\|ok /\|rror' | cut -c1-420; done
+python3 -I ../.github/srv-mutants.py led-while-asking+no-word signed-while-asking+no-word the-next-one-does-not-wait+no-word forgotten-with-its-news+nothing-lost
