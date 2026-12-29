@@ -440,7 +440,7 @@ const /** orders that another server passes on, a second; what it says against a
 /** Every seat that is on chain (`Listed`). Who names one of these does not wait behind orders for seats that are not there, and takes nothing from its address: it asks the budget of all and nothing else, and of that budget
  *  a tenth is left to it (`keep`), so all together is never more for the node than without the list. The list is read whole over `rpc`, now and every minute, and new ones also come as news on a line of its own
  *  (`listWss`: a node that takes `programSubscribe`; the line guard does not). While either fails, or both, a seat that is not in it is treated as without the list */
-const listed = new Listed(cfg.mostListed);
+const listed = new Listed(cfg.mostListed), /** and of the seats in it that are new here an address has 30 at once and 6 a second of its own: their names are no secret, and one address could name them all. Past that, as without the list */ listedFrom = new Addresses(0, 30, 6); setInterval(() => listedFrom.clean(now()), 60_000);
 async function readList() {
   let over = false; try { const take = listed.reading(); const all = await conn.getProgramAccounts(rc, { commitment: "processed", dataSlice: { offset: 0, length: 8 }, filters: [{ dataSize: ord.SEAT_SIZE }] }); over = take(all.filter((a) => Listed.seat(a.account.data as Buffer)).map((a) => a.pubkey.toBase58())); }
   catch (e: any) { if (mayLog()) log("list of seats:", String(e.message).slice(0, 80)); }
@@ -455,7 +455,7 @@ const addresses = new Addresses(cfg.address?.connections, cfg.address?.burst, cf
 const callerOf = (q: http.IncomingMessage) => { const ip = q.socket.remoteAddress ?? "", v = cfg.via ? q.headers[String(cfg.via).toLowerCase()] : undefined; return home(ip) ? (typeof v === "string" && v ? Addresses.said(v) : undefined) : Addresses.of(ip); };
 web.maxConnections = MOST_APPS + 1_000; let callers = 0; wss.on("connection", (w: WebSocket, req: http.IncomingMessage) => {
   const back = (y: any) => put(w, y), most: number = cfg.burst ?? 20, may = meter(most, most / 2); w.on("error", () => {});
-  const ip = callerOf(req), who = ip ?? `one ${++callers}`, leave = ip === undefined ? undefined : addresses.enter(ip, now()), meet = (all = mayMeet) => (seat: string) => (listed.has(seat) && all()) || ((ip === undefined || addresses.may(ip, now(), 7)) && all(listed.keep(all.most))); if (ip !== undefined && !leave) return w.close(1013, "too many connections"); if (leave) w.on("close", leave);
+  const ip = callerOf(req), who = ip ?? `one ${++callers}`, leave = ip === undefined ? undefined : addresses.enter(ip, now()), meet = (all = mayMeet) => (seat: string) => (listed.has(seat) && (ip === undefined || listedFrom.may(ip, now())) && all()) || ((ip === undefined || addresses.may(ip, now(), 7)) && all(listed.keep(all.most))); if (ip !== undefined && !leave) return w.close(1013, "too many connections"); if (leave) w.on("close", leave);
   /** what comes past the limits: a little is answered, then the line is cut, and its address pays for thirty messages, whether it has them or not. Reading a message costs more than all that is said about it, so the limits stand before that */
   const past = meter(2 * most, 1), open = () => w.readyState === WebSocket.OPEN, cut = () => { if (ip !== undefined) addresses.fine(ip, now(), 30); w.terminate(); }, ping = meter(20, 1); w.on("ping", () => { if (open() && !ping()) cut(); });
   const from = req.headers["x-peer"] === undefined ? -1 : Number(req.headers["x-peer"]);
