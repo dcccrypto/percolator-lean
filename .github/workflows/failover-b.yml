@@ -10,7 +10,7 @@ env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf
   BUILT: "52478894072"   # the run of #115 that built and certified the programs
-  GW_REV: c3bcf3c569e3db10c07b435bddfa98173a27c2c7
+  GW_REV: 51923887320d6aeaf9bed26bb912be46f3cc5956
 jobs:
   lot:
     runs-on: ubuntu-latest
