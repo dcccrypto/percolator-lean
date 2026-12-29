@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: ["second-does-not-wait-for-the-word 1","second-does-not-wait-for-the-word 2","second-does-not-wait-for-the-word 3","not-there-yet-is-no-word 1","not-there-yet-is-no-word 2","first-account-decides 1","first-account-decides 2","http-names-any-slot 1","http-names-any-slot 2","no-seat-no-end 1","no-seat-no-end 2","http-only-by-the-clock 1","http-only-by-the-clock 2","lowest 1","lowest 2"]
+        n: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -37,10 +37,9 @@ jobs:
         run: |
           git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
           mkdir -p /tmp/o; export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs COMP=$PWD OUT=/tmp/o JOBS=1
-          set -- ${{ matrix.n }}; sha256sum orders-server/*.ts e2e/rw/orders-servers.ts "$CORE_SO" > /tmp/o/sums.txt
-          if [ "$1" != lowest ]; then for i in 1 2; do python3 -I ../.github/srv-mutants.py "$1" | tee -a /tmp/o/again.log; done; exit 0; fi
-          mkdir orders-server-mut-lowest; cp orders-server/*.ts orders-server-mut-lowest/; grep -c 'this.slot - all\[1\] : 0n; }' orders-server/rules.ts; sed -i 's/this.slot - all\[1\] : 0n; }/this.slot - all[2] : 0n; }/' orders-server-mut-lowest/rules.ts; ! cmp orders-server/rules.ts orders-server-mut-lowest/rules.ts
-          for i in 1 2 3; do for v in orders-server-mut-lowest orders-server; do echo "== late-http on $v, run $i"; NONE_MS=165000 ONLY=late-http SERVER=$v/server.ts timeout 420 e2e/rw/run.sh orders-servers-dd14 2>&1 | grep '^LATE\|^FAIL\|^ok\|ok /\|rror' || true; done; done | tee /tmp/o/again.log
+          sha256sum orders-server/*.ts orders-server-mut-*/*.ts e2e/rw/orders-servers-v3.ts e2e/orders-server-unit-v3*.ts "$CORE_SO" build/*.so > /tmp/o/sums.txt
+          [ ${{ matrix.n }} != 0 ] || for f in v3 v3m; do echo "== unit on $f (v3: the head, v3m: ahead-of-the-lowest)"; node_modules/.bin/tsx e2e/orders-server-unit-$f.ts 2>&1 | grep 'FAIL\|so-much\|ok /' || true; done | tee /tmp/o/unit.log
+          bash ../.github/v3.sh | tee /tmp/o/v3.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "again-${{ strategy.job-index }}", path: /tmp/o }

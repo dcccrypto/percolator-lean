@@ -1,0 +1,1 @@
+for v in orders-server orders-server-mut-noseat orders-server-mut-anyslot; do for i in 1 2; do echo "== node-v3 on $v, run $i"; ONLY=node-v3 VERBOSE=1 NONE_MS=165000 SERVER=$v/server.ts perl -e 'alarm 240; exec @ARGV' e2e/rw/run.sh orders-servers-v3 2>&1 | grep '^FAIL\|^ok\|ok /\|rror' | cut -c1-420; done; done
