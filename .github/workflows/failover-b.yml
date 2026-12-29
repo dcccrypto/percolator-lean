@@ -18,7 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         rep: [1]
-        lot: ["none dec-28", "both-20s line-cut"]
+        lot: ["none", "line-cut", "dec-28"]
+        most: [300]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -39,8 +40,9 @@ jobs:
           git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
           mkdir -p /tmp/o; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so ONLY=node-planb THREE=1 REPS=1 SERVER=orders-server-today/server.ts GW_NEXT=/tmp/gw/images/rpc-gateway/gateway.mjs GUARD=$PWD/e2e/rw/line-guard.mjs
           sha256sum orders-server-today/*.ts e2e/rw/{line-guard,relay-today,gateway-today}.mjs e2e/rw/orders-servers-b.ts "$GW_NEXT" "$CORE_SO" build/*.so > /tmp/o/sums.txt
-          for f in ${{ matrix.lot }}; do for a in today gateway guard; do ( [ "$f" = guard-killed ] && [ $a != guard ] && exit 0; mkdir -p /tmp/o/$a-$f; c=0; case $f in crowd:*) c=130;; esac; ARM=$a FAULT=${f#crowd:} CROWD=$c OUT=/tmp/o/$a-$f/row.jsonl KEEPLOGS=/tmp/o/$a-$f e2e/rw/run.sh orders-servers-b > /tmp/o/$a-$f/run.log 2>&1 || true ) & done; wait; done
-          cat /tmp/o/*/row.jsonl; for d in /tmp/o/*/; do [ -s $d/row.jsonl ] || { echo "NO ROW $d"; tail -5 $d/run.log; }; find $d -size +2M -delete; done
+          one() { f=$1; a=$2; [ "$f" = guard-killed ] && [ $a != guard ] && return 0; o=/tmp/o/$a-${f/:/-}; mkdir -p $o; c=0; case $f in crowd:*) c=130;; esac; ARM=$a FAULT=${f#crowd:} CROWD=$c OUT=$o/row.jsonl KEEPLOGS=$o timeout -s KILL ${{ matrix.most || 780 }} e2e/rw/run.sh orders-servers-b > $o/run.log 2>&1; echo "$(date -u +%T) $a $f rc $? $(tail -n1 $o/row.jsonl 2>/dev/null || tail -n4 $o/run.log | cut -c1-600)"; }
+          for f in ${{ matrix.lot }}; do for a in today gateway guard; do one $f $a & done; wait; done
+          for d in /tmp/o/*/; do find $d -size +2M -exec sh -c 'head -c 400000 "$1" > "$1.head"; tail -c 400000 "$1" > "$1.tail"; rm "$1"' _ {} \;; done
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: always()
         with: { name: "planb-${{ strategy.job-index }}", path: /tmp/o }

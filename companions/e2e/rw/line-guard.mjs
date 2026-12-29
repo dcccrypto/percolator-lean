@@ -2,14 +2,15 @@
 // line-guard: one local websocket for the order servers, fed by whichever node's line is well (28 Dec 2026: the paid node's line was open and refused every
 // subscription; the servers call an open line good, never tried the other one, and traded nothing for 14 minutes). The servers' program stays as it is: `wssPaid` and `wss` name this port.
 //   * the first line that is well is passed on, news by news, as the node said it. All lines stay open and subscribed, so going to the next one needs no new connection.
-//   * a line is well when it is open, has taken every subscription, and its slot goes forward. Nothing here judges whether a slot is RIGHT: a line that is behind or ahead is passed on, as before.
+//   * a line is well when it is open, has taken every subscription, and its slot goes forward. Whether a slot is RIGHT is not judged: a line that is behind or ahead is passed on, as before.
 //   * a line of the first kind subscribes to just what the servers ask for. One with `programs: true` (the free node takes 250 subscriptions on a line, a server wants about 550) listens to our programs
 //     instead and picks out the same accounts. Such a line does not tell when an account is closed.
-//   * after a change of lines the servers hear what the new line knew already and they were not told.
+//   * the lines are never compared and nothing is changed, made up or held back: the servers get the words of the line in use, also when the other one says something else. At a change they also get
+//     what the new line has said already and they were not told. What nobody heard while the line in use broke off for a moment stays unheard, as without this program.
 // GUARD_CFG: a JSON file { port, lines: [{ name, url, keyFile?, programs? }], accounts: [{ program, size }], logs: program }. `keyFile`: the key, put behind `url`; no address is ever logged or shown.
 // GET / on the same port: health. Loopback only; it writes nothing, signs nothing and asks nothing over http. It needs `ws` and node.
-import fs from "node:fs"; import http from "node:http"; import WebSocket from "ws";
-const Server = WebSocket.WebSocketServer ?? WebSocket.Server, cfg = JSON.parse(fs.readFileSync(process.env.GUARD_CFG, "utf8")), now = Date.now, log = (...a) => console.log(new Date().toISOString(), ...a);
+import fs from "node:fs"; import http from "node:http"; import * as ws from "ws"; const WebSocket = ws.default;
+const Server = ws.WebSocketServer ?? WebSocket.Server, cfg = JSON.parse(fs.readFileSync(process.env.GUARD_CFG, "utf8")), now = Date.now, log = (...a) => console.log(new Date().toISOString(), ...a);
 const STALE_MS = cfg.staleMs ?? 3000, /** a line that was good and broke off may come back in this time before the next one is taken: the paid line is the faster one */ GRACE_MS = cfg.graceMs ?? 1500,
   /** the better line is taken again after so long without a fault */ BACK_MS = cfg.backMs ?? 20_000, TAKE_MS = 6000, OPEN_MS = 5000, DEAD_MS = 10_000, MOST_KEPT = 50_000;
 
@@ -18,8 +19,7 @@ const STALE_MS = cfg.staleMs ?? 3000, /** a line that was good and broke off may
 const accounts = new Map(), logs = new Map(), slots = new Set(), clients = new Set(); let nextId = 1;
 /** key -> slot of the last news that the servers were told; signatures whose logs they were told */ const told = new Map(), toldLogs = new Map();
 const put = (s, method, result) => { const w = s.c.w; if (w.readyState !== 1) return; if (w.bufferedAmount > 32e6) { log("a client does not read: its line is closed"); w.terminate(); return; } w.send(JSON.stringify({ jsonrpc: "2.0", method, params: { result, subscription: s.id } })); };
-/** `later`: news that is older than what the servers were told by another line. It waits until its line is as far: what that line says then is how it is */
-const later = new Set(), tellAccount = (key, r) => { const v = accounts.get(key); if (!v) return; const ahead = (told.get(key) ?? 0) - r.context.slot; if (ahead > 0 && ahead <= 32 && lines[at].slot < told.get(key)) { later.add(key); return; } later.delete(key); told.set(key, r.context.slot); for (const s of v) put(s, "accountNotification", r); };
+const tellAccount = (key, r) => { const v = accounts.get(key); if (!v) return; told.set(key, r.context.slot); for (const s of v) put(s, "accountNotification", r); };
 /** `mention` unknown (a line that listens to the program): each client once, for a server looks at the signature only */
 const tellLogs = (mention, r) => { toldLogs.set(r.value.signature, now()); if (mention) { for (const s of logs.get(mention) ?? []) put(s, "logsNotification", r); return; } for (const c of clients) { const s = [...c.subs.values()].find((x) => x.kind === "logs"); if (s) put(s, "logsNotification", r); } };
 setInterval(() => { for (const [k, t] of toldLogs) if (now() - t > 60_000) toldLogs.delete(k); }, 10_000);
@@ -51,16 +51,14 @@ function open(l) {
 }
 /** the line in use stays while it is well. Else, after a moment, the first one that is; a better one is taken again when it has been well for a while */
 function choose() {
-  for (const l of lines) l.wellSince = well(l) ? l.wellSince || now() : 0; const l = lines[at], good = !!l.wellSince; if (good && illAt) { illAt = 0; caughtUp(); } if (!good && !illAt) illAt = now();
+  for (const l of lines) l.wellSince = well(l) ? l.wellSince || now() : 0; const l = lines[at], good = !!l.wellSince; if (good) illAt = 0; if (!good && !illAt) illAt = now();
   let to = lines.findIndex((x, i) => x.wellSince && (i === at || (i < at && good ? now() - x.wellSince > BACK_MS : !good))); if (to < 0 || to === at) return;
   if (!good && to > at && l.slotAt === 0 && now() - illAt < GRACE_MS && !/refused/.test(l.why)) return;
   log(`line ${lines[to].name} is used now, not ${l.name} (${good ? "well again" : l.why || "no new slot"})`); at = to; illAt = 0; changes++; caughtUp();
 }
-/** what a line that is well knew and the servers were not told, because the one in use was away */
-function caughtUp() {
-  const l = lines[at]; for (const x of [l, ...lines.filter((y) => y !== l && y.wellSince)]) { for (const [key, r] of x.kept) if (accounts.has(key) && (x === l ? r.context.slot !== told.get(key) : r.context.slot > (told.get(key) ?? 0))) tellAccount(key, r); for (const s of x.said) if (now() - s.at < 30_000 && !toldLogs.has(s.r.value.signature)) tellLogs(s.m, s.r); }
-}
-setInterval(() => { for (const l of lines) if (l.up) { const late = !l.whole && [...l.asked.values()].some((q) => now() - q.at > TAKE_MS); if (late) l.shut("takes no subscription"); else if (now() - Math.max(l.slotAt, l.openedAt) > (lines.some((x) => x !== l && x.wellSince) ? DEAD_MS : 3 * DEAD_MS)) l.shut("no new slot"); } choose(); for (const k of later) { const x = lines[at].kept.get(k); if (!x || !accounts.has(k)) later.delete(k); else if (lines[at].slot >= (told.get(k) ?? 0)) tellAccount(k, x); } }, 250);
+/** what the line that is used from now on has said already and the servers were not told: the one before was away */
+function caughtUp() { const l = lines[at]; for (const [key, r] of l.kept) if (accounts.has(key) && r.context.slot > (told.get(key) ?? 0)) tellAccount(key, r); for (const s of l.said) if (now() - s.at < 30_000 && !toldLogs.has(s.r.value.signature)) tellLogs(s.m, s.r); }
+setInterval(() => { for (const l of lines) if (l.up) { const late = !l.whole && [...l.asked.values()].some((q) => now() - q.at > TAKE_MS); if (late) l.shut("takes no subscription"); else if (now() - Math.max(l.slotAt, l.openedAt) > (lines.some((x) => x !== l && x.wellSince) ? DEAD_MS : 3 * DEAD_MS)) l.shut("no new slot"); } choose(); }, 250);
 setInterval(() => { for (const l of lines) if (l.w?.readyState === 1) l.w.ping(); }, 15_000);
 lines.forEach(open);
 
@@ -68,7 +66,7 @@ lines.forEach(open);
 const health = () => ({ ok: !!lines[at].wellSince, used: lines[at].name, changes, clients: clients.size, accounts: accounts.size, lines: lines.map((l) => ({ name: l.name, open: l.up, well: !!l.wellSince, slot: l.slot, ageMs: l.slotAt ? now() - l.slotAt : null, subs: l.subs.size, drops: l.drops, refused: l.refused, why: l.why })) });
 const web = http.createServer((q, r) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify(health())); });
 new Server({ server: web }).on("connection", (w) => {
-  const c = { w, subs: new Map() }; clients.add(c); const none = (s) => { const [all, k] = s.kind === "account" ? [accounts, "a"] : [logs, "l"]; if (s.kind === "slot") { slots.delete(s); return; } const v = all.get(s.key); v?.delete(s); if (v?.size) return; all.delete(s.key); if (k === "a") { told.delete(s.key); later.delete(s.key); } for (const l of lines) if (!l.programs) drop(l, `${k}:${s.key}`); };
+  const c = { w, subs: new Map() }; clients.add(c); const none = (s) => { const [all, k] = s.kind === "account" ? [accounts, "a"] : [logs, "l"]; if (s.kind === "slot") { slots.delete(s); return; } const v = all.get(s.key); v?.delete(s); if (v?.size) return; all.delete(s.key); if (k === "a") told.delete(s.key); for (const l of lines) if (!l.programs) drop(l, `${k}:${s.key}`); };
   w.on("error", () => {}); w.on("close", () => { clients.delete(c); c.subs.forEach(none); });
   w.on("message", (d) => { let x; try { x = JSON.parse(String(d)); } catch { return; } if (x.id === undefined || x.id === null) return; const say = (y) => w.send(JSON.stringify({ jsonrpc: "2.0", id: x.id, ...y })), kind = /^(account|logs|slot)(Sub|Unsub)scribe$/.exec(x.method ?? "");
     if (!kind) { say({ error: { code: -32601, message: "line-guard: only slot, account and logs" } }); return; } if (kind[2] === "Unsub") { const s = c.subs.get(x.params?.[0]); if (s) { c.subs.delete(s.id); none(s); } say({ result: !!s }); return; }
