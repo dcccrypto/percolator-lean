@@ -1,1 +1,3 @@
-for v in orders-server orders-server-mut-noseat orders-server-mut-anyslot; do for i in 1 2; do echo "== node-v3 on $v, run $i"; ONLY=node-v3 VERBOSE=1 NONE_MS=165000 SERVER=$v/server.ts perl -e 'alarm 240; exec @ARGV' e2e/rw/run.sh orders-servers-v3 2>&1 | grep '^FAIL\|^ok\|ok /\|rror' | cut -c1-420; done; done
+go() { for i in 1 2; do echo "== $1 on $2, run $i"; ONLY=$1 VERBOSE=1 NONE_MS=165000 SERVER=$2/server.ts perl -e 'alarm 240; exec @ARGV' e2e/rw/run.sh orders-servers-v3 2>&1 | grep '^FAIL\|^ok\|ok /\|rror' | cut -c1-420; done; }
+for v in orders-server orders-server-mut-noseat; do go node-v3-no-seat $v; done
+export THREE=1; for v in orders-server orders-server-mut-anyslot; do go node-v3-any-slot $v; done
