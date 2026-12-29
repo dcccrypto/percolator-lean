@@ -2,7 +2,7 @@
 name: failover-b
 on:
   push:
-    branches: ['test/failover-b10']
+    branches: ['test/failover-b12']
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf
   BUILT: "52478894072"   # the run of #115 that built and certified the programs
-  GW_REV: 94aea5a97a2d73bb39bcfc001f020d7626f7ea2a
+  GW_REV: 9402ecc251edd7b32df894be094f3442e5f43fe4
 jobs:
   lot:
     runs-on: ubuntu-latest
@@ -53,6 +53,22 @@ jobs:
           - { arm: guard, lot: "course:16x50" }
           - { arm: guard, lot: "course:17x50" }
           - { arm: guard, lot: "course:18x50" }
+          - { arm: guard, lot: "moves:21x50" }
+          - { arm: today, lot: "moves:21x50" }
+          - { arm: guard, lot: "moves:22x50" }
+          - { arm: today, lot: "moves:22x50" }
+          - { arm: guard, lot: "moves:23x50" }
+          - { arm: today, lot: "moves:23x50" }
+          - { arm: guard, lot: "moves:24x50" }
+          - { arm: today, lot: "moves:24x50" }
+          - { arm: guard, lot: "liars:31x50" }
+          - { arm: today, lot: "liars:31x50" }
+          - { arm: guard, lot: "liars:32x50" }
+          - { arm: today, lot: "liars:32x50" }
+          - { arm: guard, lot: "liars:33x50" }
+          - { arm: today, lot: "liars:33x50" }
+          - { arm: guard, lot: "liars:34x50" }
+          - { arm: today, lot: "liars:34x50" }
           - { arm: guard, lot: "seeds:2001" }
           - { arm: guard, lot: "seeds:2026" }
           - { arm: guard, lot: "seeds:2051" }
@@ -82,7 +98,7 @@ jobs:
           cmp /tmp/gw/images/line-guard/line-guard.mjs e2e/rw/line-guard.mjs
           mkdir -p /tmp/o/kept; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so THREE=1 REPS=5 SERVER=orders-server-today/server.ts GW_NEXT=/tmp/gw/images/rpc-gateway/gateway.mjs GUARD=$PWD/e2e/rw/line-guard.mjs OUT=/tmp/o/row.jsonl KEEPLOGS=/tmp/o/kept ONLY=node-planb CROWD=0
           sha256sum orders-server-today/*.ts e2e/rw/{line-guard,relay-today,gateway-today}.mjs e2e/rw/orders-servers-b.ts "$GW_NEXT" "$CORE_SO" build/*.so > /tmp/o/sums.txt
-          case $LOT in closed,lie) export ONLY=node-planb-closed,node-planb-lie REPS=8;; crowd:*) export CROWD=130 REPS=3 FAULT=${LOT#crowd:};; course:*) export COURSES=${LOT#course:} FAULT=; export MINUTES=${COURSES#*x} COURSES=${COURSES%x*};; room:*) export CROWD=130 REPS=3 PAID_MOST=100000 FAULT=${LOT#room:};; list:*) export DIFF=/tmp/o/row.jsonl ONLY=node-diff SEEDS=${LOT#list:};; seeds:*) export DIFF=/tmp/o/row.jsonl ONLY=node-diff; a=${LOT#seeds:}; SEEDS=$(seq -s, $a $((a+24))); export SEEDS;; *) export FAULT=$LOT;; esac
+          case $LOT in closed,lie) export ONLY=node-planb-closed,node-planb-lie REPS=8;; crowd:*) export CROWD=130 REPS=3 FAULT=${LOT#crowd:};; moves:*|liars:*) case $LOT in moves*) export MOVES=1;; *) export LIARS=1;; esac; export COURSES=${LOT#*:} FAULT=; export MINUTES=${COURSES#*x} COURSES=${COURSES%x*};; course:*) export COURSES=${LOT#course:} FAULT=; export MINUTES=${COURSES#*x} COURSES=${COURSES%x*};; room:*) export CROWD=130 REPS=3 PAID_MOST=100000 FAULT=${LOT#room:};; list:*) export DIFF=/tmp/o/row.jsonl ONLY=node-diff SEEDS=${LOT#list:};; seeds:*) export DIFF=/tmp/o/row.jsonl ONLY=node-diff; a=${LOT#seeds:}; SEEDS=$(seq -s, $a $((a+24))); export SEEDS;; *) export FAULT=$LOT;; esac
           rc=0; timeout -s KILL 66m e2e/rw/run.sh orders-servers-b > /tmp/o/run.log 2>&1 || rc=$?; echo "rc $rc"; sed "s/^/ROW $ARM /" /tmp/o/row.jsonl; tail -n 6 /tmp/o/run.log | cut -c1-500; [ -s /tmp/o/row.jsonl ]
       - uses: actions/upload-artifact@v4
         if: always()
