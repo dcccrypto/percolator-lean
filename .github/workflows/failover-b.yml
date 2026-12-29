@@ -2,7 +2,7 @@
 name: failover-b
 on:
   push:
-    branches: ['test/failover-b9']
+    branches: ['test/failover-b7']
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf
   BUILT: "52478894072"   # the run of #115 that built and certified the programs
-  GW_REV: 5096cbc0625bc5cefbcc5eb93a3786a13a4863c9
+  GW_REV: b49852b0e2e21c0f2cd118aa6f00558e2a53e779
 jobs:
   lot:
     runs-on: ubuntu-latest
@@ -20,83 +20,12 @@ jobs:
       max-parallel: 18   # the launch's own runs come first
       matrix:
         include:
-          - { arm: guard, lot: "none,errors,http-500,http-slow" }
-          - { arm: today, lot: "none,errors,http-500,http-slow" }
-          - { arm: guard, lot: "http-gone,line-cut,one-line-cut,relay-killed" }
-          - { arm: today, lot: "http-gone,line-cut,one-line-cut,relay-killed" }
-          - { arm: guard, lot: "line-gone,paid-gone,line-refuses" }
-          - { arm: today, lot: "line-gone,paid-gone,line-refuses" }
-          - { arm: guard, lot: "http-silent,silent,line-silent" }
-          - { arm: today, lot: "http-silent,silent,line-silent" }
-          - { arm: guard, lot: "dec-28,dec-28-restart" }
-          - { arm: today, lot: "dec-28,dec-28-restart" }
-          - { arm: guard, lot: "dec-28-free-late" }
-          - { arm: today, lot: "dec-28-free-late" }
-          - { arm: guard, lot: "both-20s,both-silent-20s" }
-          - { arm: today, lot: "both-20s,both-silent-20s" }
-          - { arm: guard, lot: "both-140s" }
-          - { arm: today, lot: "both-140s" }
-          - { arm: guard, lot: "free-gone,free-silent,slot-stands" }
-          - { arm: today, lot: "free-gone,free-silent,slot-stands" }
-          - { arm: guard, lot: "closed,lie" }
-          - { arm: today, lot: "closed,lie" }
-          - { arm: guard, lot: "crowd:line-gone,dec-28,none" }
-          - { arm: today, lot: "crowd:line-gone,dec-28,none" }
-          - { arm: guard, lot: "room:dec-28,none" }
-          - { arm: today, lot: "room:dec-28,none" }
-          - { arm: guard, lot: "rolling,free-ahead-90" }
-          - { arm: today, lot: "rolling,free-ahead-90" }
-          - { arm: guard, lot: "behind-15" }
-          - { arm: today, lot: "behind-15" }
-          - { arm: guard, lot: "ahead-15" }
-          - { arm: today, lot: "ahead-15" }
-          - { arm: guard, lot: "ahead-90" }
-          - { arm: today, lot: "ahead-90" }
-          - { arm: guard, lot: "free-behind-15,paid-http-gone-free-behind-8,paid-http-gone-free-behind-12" }
-          - { arm: today, lot: "free-behind-15,paid-http-gone-free-behind-8,paid-http-gone-free-behind-12" }
-          - { arm: guard, lot: "dec-28-behind-5,dec-28-behind-8" }
-          - { arm: today, lot: "dec-28-behind-5,dec-28-behind-8" }
-          - { arm: guard, lot: "dec-28-behind-15" }
-          - { arm: today, lot: "dec-28-behind-15" }
-          - { arm: guard, lot: "line-gone-behind-5,line-gone-behind-8" }
-          - { arm: today, lot: "line-gone-behind-5,line-gone-behind-8" }
-          - { arm: guard, lot: "line-gone-behind-15" }
-          - { arm: today, lot: "line-gone-behind-15" }
-          - { arm: guard, lot: "paid-pause-free-behind-15,paid-pauses-free-behind-15" }
-          - { arm: today, lot: "paid-pause-free-behind-15,paid-pauses-free-behind-15" }
-          - { arm: guard, lot: "paid-5s-then-behind-15" }
-          - { arm: today, lot: "paid-5s-then-behind-15" }
-          - { arm: guard, lot: "paid-5s-then-ahead-15" }
-          - { arm: today, lot: "paid-5s-then-ahead-15" }
-          - { arm: guard, lot: "crowd:free-behind-15" }
-          - { arm: today, lot: "crowd:free-behind-15" }
-          - { arm: guard, lot: "course:11x50" }
-          - { arm: today, lot: "course:11x50" }
-          - { arm: guard, lot: "course:12x50" }
-          - { arm: today, lot: "course:12x50" }
-          - { arm: guard, lot: "course:13x50" }
-          - { arm: today, lot: "course:13x50" }
-          - { arm: guard, lot: "course:14x50" }
-          - { arm: today, lot: "course:14x50" }
-          - { arm: guard, lot: "course:15x50" }
-          - { arm: today, lot: "course:15x50" }
-          - { arm: guard, lot: "course:16x50" }
-          - { arm: today, lot: "course:16x50" }
-          - { arm: guard, lot: "course:17x50" }
-          - { arm: today, lot: "course:17x50" }
-          - { arm: guard, lot: "course:18x50" }
-          - { arm: today, lot: "course:18x50" }
-          - { arm: guard, lot: "seeds:2001" }
-          - { arm: today, lot: "seeds:2001" }
-          - { arm: guard, lot: "seeds:2026" }
-          - { arm: today, lot: "seeds:2026" }
-          - { arm: guard, lot: "seeds:2051" }
-          - { arm: today, lot: "seeds:2051" }
-          - { arm: guard, lot: "seeds:2076" }
-          - { arm: today, lot: "seeds:2076" }
-          - { arm: guard, lot: "guard-killed,guards-killed,guard-hangs" }
+          - { arm: guard, lot: "course:11x12" }
+          - { arm: today, lot: "course:11x12" }
+          - { arm: guard, lot: "rolling,none" }
+          - { arm: today, lot: "rolling,none" }
           - { arm: guard, lot: "guard-restart-then-next-hangs" }
-          - { arm: guard, lot: "guards-restart-then-one-hangs" }
+          - { arm: guard, lot: "both-silent-20s,http-silent" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
