@@ -65,7 +65,7 @@ const bs = (b: Uint8Array) => { const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcd
 /** the chain's clock, for the check at start */ let clockOff = 0; const clock_ = () => { const b = Buffer.alloc(40); b.writeBigInt64LE(BigInt(Math.floor(Date.now() / 1000) + clockOff), 32); return { lamports: 1, data: [b.toString("base64"), "base64"], owner: "Sysvar1111111111111111111111111111111111111", executable: false, rentEpoch: 0, space: 40 }; };
 /** what became of a transaction, for who asks for it by its name */ const fate = new Map<string, { slot: number; err: any; logs: string[]; t: VersionedTransaction }>(), tx_ = (k: string) => { const f = fate.get(k); if (!f) return null; const m = f.t.message, h = m.header; return { slot: f.slot, blockTime: null, version: "legacy", transaction: { signatures: f.t.signatures.map(bs), message: { accountKeys: m.staticAccountKeys.map(b58), header: { numRequiredSignatures: h.numRequiredSignatures, numReadonlySignedAccounts: h.numReadonlySignedAccounts, numReadonlyUnsignedAccounts: h.numReadonlyUnsignedAccounts }, instructions: m.compiledInstructions.map((i) => ({ programIdIndex: i.programIdIndex, accounts: [...i.accountKeyIndexes], data: bs(i.data) })), recentBlockhash: m.recentBlockhash } }, meta: { err: f.err, fee: 5000, innerInstructions: [], preBalances: [], postBalances: [], logMessages: f.logs } }; };
 /** accounts that a server has asked for whole */ const whole = new Set<string>(), cut = (x: any, n?: number) => (x && n ? { ...x, data: [Buffer.from(x.data[0], "base64").subarray(0, n).toString("base64"), "base64"] } : x);
-let /** how often a server has asked for one account */ infoReads = 0; const asked = new Map<string, number>(), rpc = (m: string, a: any[]): any => (m === "getAccountInfo" && infoReads++, m) === "getAccountInfo" ? (a[1]?.dataSlice ? 0 : whole.add(a[0]), { context: ctx(), value: a[0] === "SysvarC1ock11111111111111111111111111111111" ? clock_() : cut(acct(a[0]), a[1]?.dataSlice?.length) }) : m === "getMultipleAccounts" ? (a[0].forEach((k: string) => asked.set(k, (asked.get(k) ?? 0) + 1)), { context: ctx(late.back), value: a[0].map(acctThen) }) : m === "getSignatureStatuses" ? { context: ctx(late.back), value: a[0].map((k: string) => { const f = fate.get(k); return f && !late.dumb && f.slot <= Number(W.slot) - late.back ? { slot: f.slot, confirmations: 0, err: f.err, status: f.err ? { Err: f.err } : { Ok: null }, confirmationStatus: "processed" } : null; }) } : m === "getTransaction" ? (late.blind || (fate.get(a[0])?.slot ?? 0) > Number(W.slot) - late.back ? null : tx_(a[0])) : m === "getLatestBlockhash" ? { context: ctx(), value: { blockhash: W.svm.latestBlockhash(), lastValidBlockHeight: 1e9 } } : m === "getSlot" ? Number(W.slot) - late.start : m === "sendTransaction" ? (late.land || late.hold ? void (async (raw: Buffer, until: bigint) => { await sleep(late.land); while (W.slot < until) await sleep(5); take(raw); })(Buffer.from(a[0], "base64"), late.hold) : take(Buffer.from(a[0], "base64")), "1".repeat(64)) : null;
+/** seats that the node does not have yet, until then */ const hidden = new Map<string, number>(); let /** how often a server has asked for one account */ infoReads = 0; const asked = new Map<string, number>(), rpc = (m: string, a: any[]): any => (m === "getAccountInfo" && infoReads++, m) === "getAccountInfo" && (hidden.get(a[0]) ?? 0) > Date.now() ? { context: ctx(), value: null } : m === "getAccountInfo" ? (a[1]?.dataSlice ? 0 : whole.add(a[0]), { context: ctx(), value: a[0] === "SysvarC1ock11111111111111111111111111111111" ? clock_() : cut(acct(a[0]), a[1]?.dataSlice?.length) }) : m === "getMultipleAccounts" ? (a[0].forEach((k: string) => asked.set(k, (asked.get(k) ?? 0) + 1)), { context: ctx(late.back), value: a[0].map(acctThen) }) : m === "getSignatureStatuses" ? { context: ctx(late.back), value: a[0].map((k: string) => { const f = fate.get(k); return f && !late.dumb && f.slot <= Number(W.slot) - late.back ? { slot: f.slot, confirmations: 0, err: f.err, status: f.err ? { Err: f.err } : { Ok: null }, confirmationStatus: "processed" } : null; }) } : m === "getTransaction" ? (late.blind || (fate.get(a[0])?.slot ?? 0) > Number(W.slot) - late.back ? null : tx_(a[0])) : m === "getLatestBlockhash" ? { context: ctx(), value: { blockhash: W.svm.latestBlockhash(), lastValidBlockHeight: 1e9 } } : m === "getSlot" ? Number(W.slot) - late.start : m === "sendTransaction" ? (late.land || late.hold ? void (async (raw: Buffer, until: bigint) => { await sleep(late.land); while (W.slot < until) await sleep(5); take(raw); })(Buffer.from(a[0], "base64"), late.hold) : take(Buffer.from(a[0], "base64")), "1".repeat(64)) : null;
 http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { const x = JSON.parse(b); r.setHeader("content-type", "application/json"); setTimeout(() => r.end(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: rpc(x.method, x.params ?? []) })), x.method === "getMultipleAccounts" ? late.read : x.method === "getAccountInfo" ? late.first : x.method === "getTransaction" || x.method === "getSignatureStatuses" ? late.fate : 0); }); }).listen(port, "127.0.0.1");
 new Server({ port: port + 1, host: "127.0.0.1" }).on("connection", (w: WebSocket, q: http.IncomingMessage) => { w.on("message", (d) => { const x = JSON.parse(String(d)), k = /^(account|logs|slot)Subscribe$/.exec(x.method)?.[1]; if (k) { const id = subId++; subs.push({ w, id, of: q.url!.slice(1), kind: k, key: k === "logs" ? x.params[0].mentions[0] : k === "account" ? x.params[0] : "" }); w.send(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: id })); } else w.send(JSON.stringify({ jsonrpc: "2.0", id: x.id, result: true })); }); w.on("close", () => { for (let i = subs.length - 1; i >= 0; i--) if (subs[i].w === w) subs.splice(i, 1); }); w.on("error", () => {}); });
 /** the chain's clock is the real one: a fill carries the servers' time, and the program refuses one that is 20 s behind (the test world begins in 2027) */
@@ -811,5 +811,87 @@ await run("door-starve", async () => { // 35 and 100 zero-SOL addresses (malform
     check("SRV.door-wrong-sig-fines", c.shut === 1008 && again.shut > 0, `first=${c.shut} second=${again.shut}`);
     c.w.close(); again.w.close(); }
   await anew();
+});
+/** one trader's browser at `ip`, one line to each honest server */ const phone = async (ip: string) => { const [a, b] = await Promise.all([more(0, ip), more(2, ip)]), all = () => [...a.heard, ...b.heard].filter((x) => x.t !== "slot"); return { a, b, all, send: (m: any) => { a.w.send(JSON.stringify(m)); b.w.send(JSON.stringify(m)); }, close: () => { a.w.close(); b.w.close(); } }; };
+await run("door-hunt", async () => { // the nightly hunt on 13379c53 (29 Dec): what one address without money could do with the door that was built against it
+  const cfg_ = { address: { connections: 40, burst: 120, rate: 40 } }; await anew(cfg_);
+  /** an order for any seat, signed with any key */
+  const probe = (seat_: PublicKey, key: Keypair, pfl: PublicKey) => { const o: ord.Order = { seat: seat_, seq: 0n, qty: 2n * U, worst: 105n * U, buys: true, madeSlot: W.slot - 1n, lastSlot: W.slot + 25n }, ix = ord.signOrderIx(key, o); return { t: "order", pool, key: b58(key.publicKey), sig: Buffer.from(ix.data.subarray(48, 112)).toString("base64"), order: ord.orderMessage(o).toString("base64"), portfolio: b58(pfl) }; };
+  const fake = () => probe(Keypair.generate().publicKey, Keypair.generate(), Keypair.generate().publicKey);
+  const line = async (ip: string) => { const c = await more(0, ip), words = () => c.heard.filter((x) => x.t === "no" || x.t === "ready"); return { ...c, say: async (m: any, most = 3000) => { const n = words().length; c.w.send(JSON.stringify(m)); await until(() => words().length > n, most); const y = words()[n]; return y ? `${y.t === "ready" ? "ready" : y.code}` : "nothing"; } }; };
+  const hello = (s: Seat) => ({ t: "hello", pool, seat: b58(s.seat) });
+
+  { // a hello needs no key: it earns nothing. Three real seats that are new here are named, then two seats that do not exist (5 s apart), then a third
+    const c = await line("203.0.113.1"), heard: string[] = []; for (let i = 0; i < 3; i++) heard.push(await c.say(hello(W.sit(p, 0n))));
+    heard.push(await c.say(fake())); await sleep(5100); heard.push(await c.say(fake())); heard.push(await c.say(fake()));
+    check("SRV.door-hello-earns-nothing", heard.join() === "ready,ready,ready,seat,seat,busy", heard.join()); c.w.close(); }
+
+  const second = W.user(500_000n * U, {}, {}, 100n * U, 100_000_000n * U); // another pool
+  for (const [name, code, order] of [
+    ["another-pool", "seat", () => { const s = W.sit(second, 5_000n * U); return probe(s.seat, s.key, s.pfl); }],
+    ["wrong-key", "key", () => { const s = W.sit(p, 5_000n * U); return probe(s.seat, Keypair.generate(), s.pfl); }],
+  ] as [string, string, () => any][]) { // a real seat that the order has no right to is a miss like a seat that is not there
+    const c = await line(`203.0.113.${name === "wrong-key" ? 3 : 2}`), one = await c.say(order()); await sleep(5100); const two = await c.say(order()), three = await c.say(fake());
+    check(`SRV.door-miss-${name}`, one === code && two === code && three === "busy", `${one}, ${two}, then ${three}`); c.w.close();
+  }
+
+  { // the server could not find out: the address's share of reads is used up (by orders for a seat that is known), and a real seat that is new here is named with a key of our own
+    const c = await line("203.0.113.4"), s = W.sit(p, 5_000n * U), mine = Keypair.generate(); await c.say(hello(s));
+    for (let i = 0; i < 7; i++) c.w.send(JSON.stringify(probe(s.seat, Keypair.generate(), s.pfl))); await sleep(400);
+    const t = W.sit(p, 5_000n * U), unsure = await c.say(probe(t.seat, mine, t.pfl), 6000);
+    // 20 addresses that have missed use the small share of such addresses up; this one is one of them from now on
+    const bad = await Promise.all(Array.from({ length: 20 }, (_, i) => line(`203.0.113.${100 + i}`))); await Promise.all(bad.map((b) => b.say(fake()))); await sleep(1500);
+    const heard = () => c.heard.filter((x) => x.t === "no").length, n = heard(); for (const b of bad) b.w.send(JSON.stringify(fake())); await sleep(5); c.w.send(JSON.stringify(fake())); await until(() => heard() > n, 3000); const after = c.heard.filter((x) => x.t === "no")[n]?.code;
+    check("SRV.door-unsure-is-unsure", unsure === "busy", unsure); check("SRV.door-unsure-then-the-small-share", after === "busy", `${after}`); c.w.close(); bad.forEach((b) => b.w.close()); }
+
+  { // proof is an order with the key of a seat: it ends a wait, also when another server has passed an order of that seat on before
+    await anew(cfg_); const s = W.sit(p, 5_000n * U), other = await line("203.0.113.8"); await other.say(hello(s)); const c = await line("203.0.113.9"); await c.say(fake()); await sleep(5100); await c.say(fake()); const waits = await c.say(fake()); tell(0, make(s).msg); await sleep(500); const orders = await line("203.0.113.9"); await orders.say(make(s).msg, 1000); const after = await c.say(fake());
+    check("SRV.door-proof-ends-the-wait", waits === "busy" && after === "seat", `${waits}, then ${after}`); other.w.close(); orders.w.close(); c.w.close(); }
+  { // once for each seat: three orders of one seat take back no more than one
+    await anew(cfg_); const s = W.sit(p, 5_000n * U), c = await line("203.0.113.10"); await c.say(hello(s)); /* the orders on a line of their own: what they hear later is not an answer to the others */ const orders = await line("203.0.113.10"); for (let i = 0; i < 3; i++) await orders.say(probe(s.seat, s.key, s.pfl), 500);
+    const a = await c.say(fake()); await sleep(5100); const b = await c.say(fake()), d = await c.say(fake()); check("SRV.door-proof-once-for-a-seat", a === "seat" && b === "seat" && d === "busy", `${a}, ${b}, ${d}`); orders.w.close(); c.w.close(); }
+  { // while three quarters of the budget are there all are looked up at once, below that one at a time for each new address: 25 addresses send 8 each while the node takes its time
+    await anew(cfg_); const all = await Promise.all(Array.from({ length: 25 }, (_, i) => line(`203.0.113.${200 + i}`))), ask = all.map(() => Array.from({ length: 8 }, fake)); late.first = 1500; const n0 = infoReads;
+    try { all.forEach((c, i) => ask[i].forEach((m) => c.w.send(JSON.stringify(m)))); await sleep(800); const n = infoReads - n0; check("SRV.door-together-while-there-is-room", n >= 55 && n <= 90, `${n} questions to the node at once`); } finally { late.first = 0; await sleep(2500); all.forEach((c) => c.w.close()); } }
+  { // the signature is looked at before there is room (13379c53), so that a broken order uses no room up. What does one address get the server to check in 5 s, at most?
+    const hook = `${dir}/count.cjs`; fs.writeFileSync(hook, `const c=require("crypto"),fs=require("fs"),v=c.verify;let n=0;c.verify=function(...a){n++;return v.apply(this,a)};require("module").syncBuiltinESMExports();setInterval(()=>fs.writeFileSync(${JSON.stringify(dir)}+"/checks."+process.pid,String(n)),50).unref();`);
+    process.env.NODE_OPTIONS = `--require ${hook}`; try { await anew(cfg_); } finally { delete process.env.NODE_OPTIONS; }
+    const checks = () => Number(fs.readFileSync(`${dir}/checks.${kids[0].pid}`, "utf8"));
+    const most = async (ip: string, order: () => any) => { const c = await line(ip), t = now(); await sleep(100); const n0 = checks(); let sent = 0; while (now() - t < 5100) { c.w.send(JSON.stringify(order())); sent++; await sleep(12); } await sleep(300); const n = checks() - n0; c.w.close(); return [n, sent] as const; };
+    // what anybody can do without this change: one order for a seat that the server knows, with a key of one's own, again and again
+    const s = W.sit(p, 5_000n * U), c = await line("203.0.113.5"); await c.say(hello(s)); const again = probe(s.seat, Keypair.generate(), s.pfl); await c.say(again, 6000); c.w.close();
+    const replay = await most("203.0.113.6", () => again), unknown = await most("203.0.113.7", fake);
+    console.log(`NUM door-checks: one order again and again ${replay[0]} of ${replay[1]} sent; ever new unknown seats ${unknown[0]} of ${unknown[1]} sent`);
+    check("SRV.door-no-more-checks-than-a-repeated-order", unknown[0] <= replay[0] * 1.1 + 5, `${unknown[0]} against ${replay[0]}`); }
+  await anew();
+});
+await run("door-honest", async () => { // how long an honest new trader waits, and how often a server says busy. No limits of time here: the numbers are compared between versions
+  const cfg_ = { address: { connections: 40, burst: 120, rate: 40 } };
+  /** a page: hello, both servers' answer (or `atOnce`, a slow phone that has both on its way), then the order, again 500 ms after a no. From `t0` until it is filled */
+  const visit = async (ip: string, t0: number, atOnce = false, s: Seat = W.sit(p, 5_000n * U)) => {
+    const c = await phone(ip), h = { t: "hello", pool, seat: b58(s.seat) }, answered = () => [c.a, c.b].every((x) => x.heard.some((y) => y.t === "ready" || y.t === "no")); c.send(h);
+    if (!atOnce) for (let again = 0; again < 20; again++) { await until(answered, 3000); if ([c.a, c.b].every((x) => x.heard.some((y) => y.t === "ready"))) break; await sleep(500); c.a.heard.length = c.a.heard.filter((y) => y.t === "slot" || y.code === "busy").length; c.b.heard.length = c.b.heard.filter((y) => y.t === "slot" || y.code === "busy").length; c.send(h); }
+    const n = seqOf(s); let ms = -1, busy = 0; while (now() - t0 < 25_000) { const m = make(s); c.send(m.msg); await until(() => seqOf(s) > n || c.all().filter((y) => y.t === "no" && y.job === m.id).length >= 2, 4000); if (seqOf(s) > n) { ms = now() - t0; break; } await sleep(500); }
+    busy = c.all().filter((y) => y.code === "busy").length; c.close(); return { ms, busy };
+  };
+  const row = (name: string, r: { ms: number; busy: number }[]) => { const t = r.map((x) => x.ms).sort((a, b) => a - b), out = t.filter((x) => x < 0).length; console.log(`NUM honest-${name}: ${r.length} traders, ms median ${t[t.length >> 1]}, most ${t.at(-1)}, not filled ${out}, busy heard ${r.reduce((n, x) => n + x.busy, 0)}`); check(`SRV.honest-${name}`, out === 0, `${out} of ${r.length} not filled`); };
+  const together = (n: number, ip: (i: number) => string, atOnce = false) => { const seats = Array.from({ length: n }, () => W.sit(p, 5_000n * U)), t0 = now(); return Promise.all(seats.map((s, i) => visit(ip(i), t0, atOnce, s))); };
+  try {
+    for (const node of [0, 400]) {
+      late.first = node; await anew(cfg_);
+      { const r = []; for (let i = 0; i < 4; i++) r.push(await visit(`100.64.1.${i + 1}`, now())); row(`first-visit-node${node}`, r); tidy(); }
+      { const r = []; for (let i = 0; i < 4; i++) r.push(await visit(`100.64.2.${i + 1}`, now(), true)); row(`slow-phone-node${node}`, r); tidy(); }
+      await anew(cfg_); row(`shared-8-node${node}`, await together(8, () => "100.64.3.1")); tidy();
+      await anew(cfg_); row(`shared-16-node${node}`, await together(16, () => "100.64.3.2")); tidy();
+      await anew(cfg_); row(`shared-30-node${node}`, await together(30, () => "100.64.3.3")); tidy();
+    }
+    late.first = 400; await anew(cfg_); { const c = await phone("100.64.4.1"); c.send({ t: "hello", pool, seat: b58(Keypair.generate().publicKey) }); await sleep(700); row("shared-8-after-one-mistake", await together(8, () => "100.64.4.1")); c.close(); tidy(); }
+    late.first = 0; for (const behind of [1200, 3000]) { await anew(cfg_); const s = W.sit(p, 5_000n * U); hidden.set(b58(s.seat), now() + behind); row(`seat-not-at-the-node-yet-${behind}`, [await visit("100.64.5.1", now(), false, s)]); tidy(); }
+    for (const shared of [false, true]) {
+      late.first = 100; await anew(cfg_); const bad = await Promise.all(Array.from({ length: 35 }, (_, i) => phone(`10.9.${shared ? 2 : 1}.${i + 1}`))); let on = true;
+      const flood = (async () => { let k = 0; while (on) { for (let j = 0; j < 4; j++) { const c = bad[k++ % 35]; if (c.a.w.readyState === 1) c.send(k % 2 ? { t: "hello", pool, seat: b58(Keypair.generate().publicKey) } : (() => { const o: ord.Order = { seat: Keypair.generate().publicKey, seq: 0n, qty: 2n * U, worst: 105n * U, buys: true, madeSlot: W.slot - 1n, lastSlot: W.slot + 25n }, key = Keypair.generate(), ix = ord.signOrderIx(key, o); return { t: "order", pool, key: b58(key.publicKey), sig: Buffer.from(ix.data.subarray(48, 112)).toString("base64"), order: ord.orderMessage(o).toString("base64"), portfolio: b58(Keypair.generate().publicKey) }; })()); } await sleep(20); } })();
+      await sleep(3000); try { row(`attacked-35-${shared ? "shared-8" : "own-address-8"}`, await together(8, (i) => (shared ? "100.64.6.1" : `100.64.7.${i + 1}`))); } finally { on = false; await flood; bad.forEach((c) => c.close()); tidy(); }
+    }
+  } finally { late.first = 0; hidden.clear(); await anew(); }
 });
 console.log(`a whole fill in the hacked hand: ${figures.join(", ")}`); if (process.env.LOG) console.log(logs()); finish("orders-servers");

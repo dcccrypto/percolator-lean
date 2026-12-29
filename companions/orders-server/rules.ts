@@ -214,47 +214,55 @@ export class Addresses {
   get size() { return this.at.size; }
 }
 /**
- * Unknown seats from one address: an address that has not yet named a real seat looks up one at a time (others from the same address wait briefly so a shared address behind which several honest traders arrive together is not hurt, while a stranger cannot launch many probes at once).
- * A miss (no such seat, wrong pool, wrong key) costs the address a growing wait and puts it on a small dirty share of the global budget so clean addresses keep the rest.
- * A real seat counts as good, allowing concurrent lookups from a shared address, decaying misses, and forgiving one transient miss while at least two real seats have been seen.
+ * Unknown seats from one address.
+ * - While the budget of all has room (`room`), every address looks up what it names at once. When it has not, an address that has proven no seat and has missed none looks up one at a time; its others wait a moment.
+ * - A miss (no such seat, another pool, a key that may not trade for it) puts the address on a small share of the budget. The first one costs no wait, for a new seat may not be at our node yet; then the waits grow.
+ *   Misses that come together, or within `round` of the first one, count as one.
+ * - "doubt": the server could not find out. That puts a clean address on the small share and costs no wait.
+ * - Proof is an order with the key of a seat, once for each seat (server.ts). A hello needs no key and proves nothing. Each proof takes one miss off and lets one more miss pass.
  */
 export class Meets {
-  private at = new Map<string, { going: number; good: number; bad: number; until: number; left: number; t: number; wait: (() => void)[] }>();
-  constructor(private burst = 16, private rate = 4, private steps = [2_000, 10_000, 30_000, 60_000, 120_000], private forget = 600_000, private mostWait = 16, private mostIps = 100_000) {}
+  private at = new Map<string, { going: number; good: number; bad: number; until: number; /** no further miss counts before this */ hold: number; left: number; t: number; wait: (() => void)[] }>();
+  /** `rate`: not less than what an address could ask before (40 messages a second, 7 more for a new seat) */
+  constructor(private burst = 16, private rate = 6, private steps = [0, 2_000, 10_000, 30_000, 60_000, 120_000], private forget = 600_000, private mostWait = 16, private mostIps = 100_000, private round = steps[0] ? 0 : 5_000) {}
   private one(ip: string, now: number) {
     let x = this.at.get(ip);
     if (!x) {
       if (this.at.size >= this.mostIps) { for (const [k, y] of this.at) if (!y.going && !y.wait.length) { this.at.delete(k); break; } }
-      this.at.set(ip, (x = { going: 0, good: 0, bad: 0, until: 0, left: this.burst, t: now, wait: [] }));
+      this.at.set(ip, (x = { going: 0, good: 0, bad: 0, until: 0, hold: 0, left: this.burst, t: now, wait: [] }));
     }
     const dt = Math.max(0, now - x.t);
     x.left = Math.min(this.burst, x.left + (dt * this.rate) / 1000);
-    if (dt >= this.forget && !x.going && !x.wait.length) { x.bad = 0; x.good = 0; x.until = 0; }
+    if (dt >= this.forget && !x.going && !x.wait.length) { x.bad = 0; x.good = 0; x.until = 0; x.hold = 0; }
     x.t = now; return x;
   }
-  async take(ip: string, now: () => number, all: () => boolean, dirty: () => boolean, known: () => boolean, waitMs = 2000): Promise<((ok: boolean | null) => void) | undefined> {
+  async take(ip: string, now: () => number, all: () => boolean, dirty: () => boolean, known: () => boolean, waitMs = 2000, room: () => boolean = () => false): Promise<((ok: boolean | "doubt" | null) => void) | undefined> {
     const end = now() + waitMs;
     for (;;) {
       if (known()) return () => {};
       const t = now(), x = this.one(ip, t);
       if (t < x.until || x.left < 1) return;
-      if (x.good === 0 && x.going > 0) {
+      if (x.good === 0 && x.bad === 0 && x.going > 0 && !room()) {
         if (x.wait.length >= this.mostWait || t >= end) return;
         await new Promise<void>((ok) => { let open = true; const f = () => { if (!open) return; open = false; clearTimeout(tm); const i = x.wait.indexOf(f); if (i >= 0) x.wait.splice(i, 1); ok(); }, tm = setTimeout(f, Math.max(1, end - now())); x.wait.push(f); });
         continue;
       }
       if (x.bad > 0 ? !(dirty() && all()) : !all()) return;
       x.left -= 1; x.going++; let open = true;
-      return (ok: boolean | null) => {
+      return (ok: boolean | "doubt" | null) => {
         if (!open) return; open = false;
         const n = now(), cur = this.one(ip, n);
         if (cur.going > 0) cur.going--;
-        if (ok === true) { cur.good = Math.min(8, cur.good + 1); if (cur.bad > 0) cur.bad--; cur.until = 0; }
-        else if (ok === false) { if (cur.good > 0) cur.good--; if (cur.good === 0) { cur.bad = Math.min(this.steps.length, cur.bad + 1); cur.until = n + this.steps[cur.bad - 1]; } }
+        if (ok === true) this.good(cur);
+        else if (ok === false) { if (cur.good > 0) cur.good--; if (cur.good === 0 && n >= cur.hold) { cur.bad = Math.min(this.steps.length, cur.bad + 1); const step = this.steps[cur.bad - 1]!; cur.until = n + step; cur.hold = n + Math.max(step, this.round); } }
+        else if (ok === "doubt" && cur.good === 0 && cur.bad === 0) { cur.bad = 1; cur.hold = n + this.round; }
         cur.wait.splice(0).forEach((f) => f());
       };
     }
   }
+  private good(x: { good: number; bad: number; until: number; hold: number }) { x.good = Math.min(8, x.good + 1); if (x.bad > 0) x.bad--; x.until = 0; x.hold = 0; }
+  /** an order with the key of a seat that was here before has come from there */
+  proven(ip: string, now: number) { const x = this.one(ip, now); this.good(x); x.wait.splice(0).forEach((f) => f()); }
   clean(now: number) { for (const [ip, x] of this.at) if (!x.going && !x.wait.length) { const dt = Math.max(0, now - x.t); if (dt >= this.forget || (x.bad === 0 && x.good === 0 && x.left + (dt * this.rate) / 1000 >= this.burst)) this.at.delete(ip); } }
   get size() { return this.at.size; }
 }

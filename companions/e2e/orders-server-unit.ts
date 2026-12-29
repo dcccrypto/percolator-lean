@@ -143,6 +143,21 @@ const main = async () => {
     g2!(true); g3!(false); const g4 = await m.take("2.2.2.2", () => t, all, dirty, no, 50); ok("meets-active-shared-nat-forgives-one-miss", !!g4);
     const knownHit = await m.take("1.1.1.1", () => t, all, dirty, () => true, 50); ok("meets-known-skips-budget", !!knownHit && allCalls === 6);
     m.clean(t + 60_000); ok("meets-clean-keeps-in-flight", m.size === 1); g4!(true); m.clean(t + 60_000); ok("meets-clean-forgets-idle", m.size === 0); }
+  // the nightly hunt on 13379c53 (29 Dec)
+  { let t = 0; const all = () => true, no = () => false, now = () => t, take = (m: Meets, ip: string, room = no, dirty = all) => m.take(ip, now, all, dirty, no, 0, room);
+    { const m = new Meets(16, 4, [1000, 5000, 20_000], 60_000, 16, 10), proof = async () => (await take(m, "a"))!(true); await proof(); await proof();
+      const five = await Promise.all([1, 2, 3, 4, 5].map(() => take(m, "a"))); five.forEach((d) => d!(false)); ok("meets-misses-at-once-count-once", !(await take(m, "a", no)) && !!(await m.take("a", () => 1001, all, all, no, 0))); }
+    { const m = new Meets(); let small = 0; const counted = () => (small++, true); (await take(m, "b"))!("doubt"); const next = await take(m, "b", no, counted); ok("meets-doubt-takes-the-small-share-and-no-wait", !!next && small === 1); }
+    { const m = new Meets(100, 100), miss = async () => { const d = await take(m, "c"); d?.(false); return !!d; }; t = 0; const a = [await miss(), await miss()]; t = 4999; a.push(await miss(), await miss()); ok("meets-a-first-miss-costs-no-wait", a.every(Boolean));
+      t = 5000; await miss(); t = 6999; const no_ = !(await take(m, "c")); t = 7000; ok("meets-then-the-waits-begin", no_ && !!(await take(m, "c").then((x) => (x?.(null), x))));
+      const waits: number[] = []; for (let i = 0; i < 6; i++) { t += 600_000 - 1; const d = await take(m, "c"); d!(false); const at = t; while (!(await take(m, "c").then((x) => (x?.(null), x)))) t += 1000; waits.push(t - at); } ok("meets-the-ladder-as-it-runs", waits.join() === "10000,30000,60000,120000,120000,120000", waits.join()); }
+    t = 0;
+    { const m = new Meets(); const one = await take(m, "d"), two = await take(m, "d", () => true); ok("meets-together-while-there-is-room", !!one && !!two); ok("meets-one-at-a-time-without-room", !(await take(m, "d", no))); one!(null); two!(null); }
+    { let small = 0; const counted = () => (small++, true), m = new Meets(100, 100, [1000, 5000, 20_000], 60_000, 16, 10); (await take(m, "h"))!(false); t = 1000; (await take(m, "h"))!(false); t = 6000; (await take(m, "h"))!("doubt"); t = 6001; const d = await take(m, "h"); d!(false); t = 25_999; const no_ = !(await take(m, "h")); t = 26_001; ok("meets-doubt-takes-no-miss-back", !!d && no_ && !!(await take(m, "h"))); t = 0;
+      (await take(m, "i"))!(true); (await take(m, "i"))!("doubt"); await take(m, "i", no, counted); ok("meets-doubt-leaves-a-proven-address", small === 0); }
+    { const m = new Meets(); (await take(m, "e"))!(false); const one = await take(m, "e"), two = await take(m, "e"); ok("meets-who-has-missed-waits-for-none", !!one && !!two); }
+    { const m = new Meets(4, 0.001, [1000, 5000], 60_000, 4, 3); (await take(m, "f"))!(false); ok("meets-waits-after-a-miss", !(await take(m, "f"))); m.proven("f", t); ok("meets-proof-ends-the-wait", !!(await take(m, "f"))); }
+    { const m = new Meets(); let n = 0; while (await take(m, "g", () => true)) n++; ok("meets-as-many-at-once-as-before", n === 16); t = 1000; let k = 0; while (await take(m, "g", () => true)) k++; ok("meets-and-as-fast-again", k === 6); t = 0; } }
   // the machine's own check of a signature
   { const m = Buffer.from("a message"), s = ed25519.sign(m, who.secretKey.slice(0, 32)), q = who.publicKey.toBytes(); ok("a-good-signature", signedBy(s, m, q)); ok("no-other", !signedBy(s, Buffer.from("a messagf"), q) && !signedBy(s, m, k().publicKey.toBytes()) && !signedBy(s.map((v, i) => (i === 9 ? v ^ 1 : v)), m, q)); ok("what-is-no-signature", [0, 63, 65].every((n) => !signedBy(new Uint8Array(n), m, q)) && !signedBy(s, m, q.slice(1)) && !signedBy(new Uint8Array(64), m, new Uint8Array(32).fill(255))); }
   // the values that a server runs with
