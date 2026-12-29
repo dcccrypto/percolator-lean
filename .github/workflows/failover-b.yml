@@ -1,4 +1,4 @@
-# Test branch, not for merging: today's order servers behind three set-ups, the same faults, real programs (lane failover-b-1229).
+# Test branch, not for merging: today's order servers with and without a line guard and the new gateway, the same faults, real programs (lane failover-b-1229).
 name: failover-b
 on:
   push:
@@ -10,26 +10,33 @@ env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf
   BUILT: "52478894072"   # the run of #115 that built and certified the programs
+  GW_REV: 4a2831ce44d0fa3a82dcc41f4d76a096548b5fae
 jobs:
   lot:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
-      max-parallel: 8   # the launch's own runs come first
+      max-parallel: 12   # the launch's own runs come first
       matrix:
-        rep: [1, 2, 3, 4, 5]
-        lot:
-          - "none errors http-500 http-silent"
-          - "http-slow http-gone line-cut line-gone"
-          - "paid-gone behind-15 ahead-15 ahead-90"
-          - "free-gone free-silent free-behind-15 relay-killed"
-          - "both-20s both-silent-20s guard-killed"
-          - "dec-28 line-silent"
-          - "silent line-refuses"
-          - "dec-28-restart slot-stands"
-          - "both-140s dec-28-free-late"
-          - "crowd:line-gone crowd:dec-28 crowd:none"
+        arm: [guard, today, gateway]
+        lot: ["dec-28", "line-gone,paid-gone,behind-15,ahead-15,ahead-90,slot-stands", "none,errors,http-500,http-slow,http-gone,line-cut", "silent,line-silent", "line-refuses,http-silent", "free-gone,free-silent,free-behind-15,relay-killed,both-20s,both-silent-20s", "line-gone-behind-5,line-gone-behind-8,line-gone-behind-15,dec-28-behind-5,dec-28-behind-15", "dec-28-restart", "both-140s", "dec-28-free-late", "crowd:line-gone,dec-28,none", "closed"]
+        exclude:
+          - { arm: gateway, lot: "line-gone-behind-5,line-gone-behind-8,line-gone-behind-15,dec-28-behind-5,dec-28-behind-15" }
+          - { arm: gateway, lot: "dec-28-free-late" }
+          - { arm: gateway, lot: "crowd:line-gone,dec-28,none" }
+          - { arm: gateway, lot: "closed" }
+          - { arm: gateway, lot: "both-140s" }
+        include:
+          - { arm: guard, lot: "guard-killed,guards-killed,guard-hangs" }
+          - { arm: guard, lot: "seeds:2001" }
+          - { arm: today, lot: "seeds:2001" }
+          - { arm: guard, lot: "seeds:2026" }
+          - { arm: today, lot: "seeds:2026" }
+          - { arm: guard, lot: "seeds:2051" }
+          - { arm: today, lot: "seeds:2051" }
+          - { arm: guard, lot: "seeds:2076" }
+          - { arm: today, lot: "seeds:2076" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -44,15 +51,16 @@ jobs:
         with: { node-version: 25.6.1 }
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: companions
-      - name: Faults, three set-ups side by side
+      - name: Faults
         working-directory: companions
+        env: { ARM: "${{ matrix.arm }}", LOT: "${{ matrix.lot }}" }
         run: |
-          git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
-          mkdir -p /tmp/o; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so ONLY=node-planb THREE=1 REPS=1 SERVER=orders-server-today/server.ts GW_NEXT=/tmp/gw/images/rpc-gateway/gateway.mjs GUARD=$PWD/e2e/rw/line-guard.mjs
+          git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra "$GW_REV"; git -C /tmp/gw checkout -q FETCH_HEAD
+          cmp /tmp/gw/images/line-guard/line-guard.mjs e2e/rw/line-guard.mjs
+          mkdir -p /tmp/o/kept; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so THREE=1 REPS=5 SERVER=orders-server-today/server.ts GW_NEXT=/tmp/gw/images/rpc-gateway/gateway.mjs GUARD=$PWD/e2e/rw/line-guard.mjs OUT=/tmp/o/row.jsonl KEEPLOGS=/tmp/o/kept ONLY=node-planb CROWD=0
           sha256sum orders-server-today/*.ts e2e/rw/{line-guard,relay-today,gateway-today}.mjs e2e/rw/orders-servers-b.ts "$GW_NEXT" "$CORE_SO" build/*.so > /tmp/o/sums.txt
-          one() { f=$1; a=$2; [ "$f" = guard-killed ] && [ $a != guard ] && return 0; o=/tmp/o/$a-${f/:/-}; mkdir -p $o; c=0; case $f in crowd:*) c=130;; esac; ARM=$a FAULT=${f#crowd:} CROWD=$c OUT=$o/row.jsonl KEEPLOGS=$o timeout -s KILL ${{ matrix.most || 780 }} e2e/rw/run.sh orders-servers-b > $o/run.log 2>&1; echo "$(date -u +%T) $a $f rc $? $(tail -n1 $o/row.jsonl 2>/dev/null || tail -n4 $o/run.log | cut -c1-600)"; }
-          for f in ${{ matrix.lot }}; do for a in today gateway guard; do one $f $a & done; wait; done
-          for d in /tmp/o/*/; do find $d -size +2M -exec sh -c 'head -c 400000 "$1" > "$1.head"; tail -c 400000 "$1" > "$1.tail"; rm "$1"' _ {} \;; done
+          case $LOT in closed) export ONLY=node-planb-closed;; crowd:*) export CROWD=130 REPS=3 FAULT=${LOT#crowd:};; seeds:*) export DIFF=/tmp/o/row.jsonl ONLY=node-diff; a=${LOT#seeds:}; SEEDS=$(seq -s, $a $((a+24))); export SEEDS;; *) export FAULT=$LOT;; esac
+          timeout -s KILL 66m e2e/rw/run.sh orders-servers-b > /tmp/o/run.log 2>&1; echo "rc $?"; sed "s/^/ROW $ARM /" /tmp/o/row.jsonl; tail -n 6 /tmp/o/run.log | cut -c1-500; [ -s /tmp/o/row.jsonl ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "planb-${{ strategy.job-index }}", path: /tmp/o }
