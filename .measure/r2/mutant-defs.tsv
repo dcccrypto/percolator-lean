@@ -4,7 +4,7 @@ N02	the list is read at the start	server.ts	listing = true; readList();	listing 
 N03	new seats come as news	server.ts	if (cfg.listWss) listNews();		e2e	door-list	SRV.list-mixed-flood-100
 N04	a tenth is held for the listed	rules.ts	const part = list ? 0.1 : 0	const part = 0	unit	-	budget-holds-a-tenth-for-the-listed
 N05	listed stay within the budget of all	server.ts	return all.may(now(), true, list);	return true;	e2e	door-list	SRV.list-real-seats-stay-within-budget
-N06	a listed hello has room among those being read	server.ts	listed.has(id) ? 2 * HELLO_LOADING : HELLO_LOADING	HELLO_LOADING	e2e	door-list	SRV.list-newcomer-while-the-node-is-slow
+N06	a listed hello is counted apart	server.ts	on ? HELLO_LOADING : 0);	0);	e2e	door-list	SRV.list-newcomer-while-the-node-is-slow
 N07	a wrong signature is fined also with little left	server.ts	addresses.fineOnce(ip, now(), 20)	false	e2e	door-starve	SRV.door-wrong-sig-fines
 N08	fined once in 10 s only	rules.ts	< every) return false	< 0) return false	unit	-	not-fined-again-so-soon
 N09	the fine takes	rules.ts	this.fined.set(x, now); x.left -= n;	this.fined.set(x, now);	unit	-	fined-with-little-left
@@ -20,11 +20,10 @@ N18	an address has its share of the listed	server.ts	if (on && (ip === undefined
 N19	a seat that the node does not have leaves the list	server.ts	.catch((e) => { if (fits === isSeat && e.code === "seat") listed.drop(id); throw e; })		e2e	door-list	SRV.list-a-closed-seat-takes-nothing-held
 N20	only opened seats are asked for	server.ts	filters: seatsOnly() }] }) })).json();	filters: [{ dataSize: ord.SEAT_SIZE }] }] }) })).json();	e2e	door-list	SRV.list-asks-for-opened-seats-only
 N21	a refused news line waits	server.ts	setTimeout(listNews, on ? 1000 : wait, on ? 1000 : Math.min(2 * wait, 300_000));	setTimeout(listNews, 0);	e2e	door-list	SRV.list-a-refused-news-line-waits
-N22	listed hellos leave orders their places	server.ts	listed.has(id) ? 2 * HELLO_LOADING : HELLO_LOADING	listed.has(id) ? MOST_LOADING : HELLO_LOADING	e2e	door-list	SRV.list-hellos-leave-orders-their-places
+N22	listed hellos take no place from others	server.ts	loading.size - aside.size >= most	loading.size >= most	e2e	door-list	SRV.list-hellos-for-real-seats-leave-the-others-their-places
 N23	a dropped seat does not come back with old news	rules.ts	 this.news.delete(id); this.before.delete(id);		unit	-	list-does-not-bring-a-dropped-one-back
 N24	news is kept one read longer	rules.ts	this.before.forEach(add); 		unit	-	list-keeps-news-one-read-longer
 N25	a seat that is not listed takes nothing held	rules.ts	else if (has && this.held >= 1)	else if (this.held >= 1)	unit	-	budget-one-that-is-not-listed-takes-nothing-held
 N26	reading the list does not stop the server	server.ts	const take = listed.reading(), a: any = await (await fetch(	await conn.getProgramAccounts(rc, { commitment: "processed", dataSlice: { offset: 0, length: 8 }, filters: seatsOnly() }); const take = listed.reading(), a: any = await (await fetch(	e2e	door-list	SRV.list-reading-it-does-not-stop-the-server
 N27	a malformed order takes nothing	server.ts	m.answers.form(s, slot, ord.FRESH_SLOTS); if (!known	if (!known	e2e	door-list	SRV.list-malformed-orders-take-nothing
-N28	one share for listed and not listed	server.ts	(!list || listedFrom.may(ip, now(), 1, 15))	true	e2e	door-list	SRV.list-one-address-has-one-share-for-both
-N29	the half that is kept is kept	rules.ts	if (x.left < cost + keep) return false;	if (x.left < cost) return false;	unit	-	address-keeps-half-for-the-listed
+N28	the share of the list is on top, never in place of the address	server.ts	(ip === undefined || addresses.may(ip, now(), 7))	(ip === undefined || (addresses.may(ip, now(), 7) && (!list || listedFrom.may(ip, now()))))	e2e	door-list	SRV.list-a-slow-stranger-costs-the-neighbours-nothing
