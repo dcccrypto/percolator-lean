@@ -294,7 +294,7 @@ function messageOf(tx: SaleTx): VersionedMessage {
 }
 /** Base fee per signature (lamports) used to bound what the buyer pays as fee payer. It assumes the cluster's lamports_per_signature is 5000 (the value
  *  of Agave v4.4.2 and of the simnet the fee rows ran on); on a cluster with another value the signature-fee part of `agaveFee` and the default fee cap are off. */
-export const LAMPORTS_PER_SIGNATURE = 5000n;
+export const LAMPORTS_PER_SIGNATURE = 5001n; // PLANTED FAULT
 /** Programs Agave counts as builtin for the default compute budget (agave v4.4.2, builtins-default-costs/src/lib.rs:108-121,
  *  NON_MIGRATING_BUILTINS_COSTS): System, ComputeBudget, the three BPF loaders, Loader v4, secp256k1, ed25519. */
 const AGAVE_BUILTINS = ["11111111111111111111111111111111", "ComputeBudget111111111111111111111111111111", "BPFLoaderUpgradeab1e11111111111111111111111",

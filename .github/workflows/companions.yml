@@ -21,6 +21,8 @@ concurrency:
 env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
+  PLANT: "MAKE.closed-and-freeze,ORD.once,LIFE.pyth.open,ORDERSFUZZ.the-program-does-what-the-model-says,SRV.silent-4-slots-price-after-0,SRV.marked-has-a-position,SRV.strangers-do-not-use-up-the-reads,SRV.tax-leads-with-a-price-far-off,SRV.every-order-is-filled-by-the-honest-two,SRV.address-has-eight-connections,SRV.never-a-fill-for-each-side,SRV.no-answer-is-busy,SRV.lost-closing-of-the-seat,SRV.words-old,SRV.quick-no-nothing-said-0,SRV.fakes-she-has-a-position,SRV.a-silent-third-server-0,SRV.price-of-another-slot-0,long.small-step,rounds.nobody.long.the-person-does-it"
+  PLANT_PAGE: "closed-chase KEEPS=50 GAP=2000 PA=0.1 PB=0.15 REGROW=0.42|closed-chase KEEPS=5 GAP=600 RUN=1000 PA=0.1 PB=0.15 REGROW=0.42|closed-looks EVERY=10|closed-swing LATES=3|closed-turn|closed-dex|closed-pushed SOFT=1|closed-late SIDE=short"
   VERBOSE: "1"   # every check is printed with its name (into the logs-* files), so that what ran can be counted
   # how many parts the suites are cut into (the step "Parts of the suites")
   ORDERS_PARTS: 3
@@ -334,7 +336,7 @@ jobs:
             servers-three) S=orders-servers; export THREE=1 FAST=0;;
             servers-*) S=orders-servers; export PART=${SUITE#servers-}/$SERVERS_PARTS FAST=0;;
             random) S="orders-fuzz orders-attack";;
-            random-2) S=orders-book;;
+            random-2) S=orders-book; export LIE=1;; # PLANTED FAULT (the suite's own lie mode)
             *) echo "FAIL: no suites for part $SUITE"; exit 1;;
           esac
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|^SCENE|^SECTION|^SUITE|ok / " /tmp/ord.log | cut -c1-400 | tail -250; exit $r

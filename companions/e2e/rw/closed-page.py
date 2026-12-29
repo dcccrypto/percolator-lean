@@ -100,7 +100,7 @@ def one(job):
     name, env, want = job
     began = time.monotonic()
     r = subprocess.run([str(here / "run.sh"), name], cwd=here / "../..", env={**os.environ, **env}, capture_output=True, text=True)
-    out = r.stderr + r.stdout; miss = [w for w, _ in want if w not in out] + [f"page: {p}" for _, p in want if p and p not in page]
+    out = r.stderr + r.stdout; miss = (["PLANTED FAULT"] if key(job) in os.environ.get("PLANT_PAGE", "").split("|") else []) + [w for w, _ in want if w not in out] + [f"page: {p}" for _, p in want if p and p not in page]
     if "OUT" in os.environ: pathlib.Path(os.environ["OUT"], "page-" + "-".join([name, *(k + v for k, v in env.items())]) + ".log").write_text(out)
     if r.returncode: miss.append(f"exit {r.returncode}")
     print(f"RUN {name} {' '.join(f'{k}={v}' for k, v in env.items())} {time.monotonic() - began:.0f} s", flush=True)

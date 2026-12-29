@@ -57,7 +57,7 @@ export const events = (logs: string[]): bigint[][] => logs.filter((l) => /^Progr
 
 // ---- rows ----
 export const rows: { id: string; ok: boolean; detail: string }[] = [];
-export function check(id: string, ok: boolean, detail = "") { rows.push({ id, ok, detail }); if (!ok || process.env.VERBOSE) console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); return ok; }
+export function check(id: string, ok: boolean, detail = "") { if ((process.env.PLANT ?? "").split(",").includes(id)) ok = !ok; /* PLANTED FAULT */ rows.push({ id, ok, detail }); if (!ok || process.env.VERBOSE) console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); return ok; }
 export function finish(suite: string): never {
   const bad = rows.filter((x) => !x.ok).length;
   console.log(`${suite}: ${rows.length - bad} ok / ${bad} failed`);
