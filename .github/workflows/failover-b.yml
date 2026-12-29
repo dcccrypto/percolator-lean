@@ -2,7 +2,7 @@
 name: failover-b
 on:
   push:
-    branches: ['test/failover-b2']
+    branches: ['test/failover-b3']
 permissions:
   contents: read
   actions: read
@@ -20,41 +20,9 @@ jobs:
       max-parallel: 14   # the launch's own runs come first
       matrix:
         include:
-          - { arm: today, lot: "closed,lie" }
-          - { arm: today, lot: "dec-28-behind-8,paid-http-gone-free-behind-8,paid-http-gone-free-behind-12" }
-          - { arm: guard, lot: "closed,lie" }
-          - { arm: guard, lot: "dec-28-behind-8,paid-http-gone-free-behind-8,paid-http-gone-free-behind-12" }
-          - { arm: today, lot: "both-140s" }
-          - { arm: today, lot: "dec-28-free-late" }
-          - { arm: today, lot: "crowd:line-gone,dec-28,none" }
-          - { arm: guard, lot: "dec-28" }
-          - { arm: guard, lot: "line-refuses,http-silent" }
-          - { arm: guard, lot: "silent,line-silent" }
-          - { arm: guard, lot: "guard-killed,guards-killed,guard-hangs" }
-          - { arm: guard, lot: "none,errors,http-500,http-slow,http-gone,line-cut" }
-          - { arm: guard, lot: "line-gone,paid-gone,behind-15,ahead-15,ahead-90,slot-stands" }
-          - { arm: guard, lot: "free-gone,free-silent,free-behind-15,relay-killed,both-20s,both-silent-20s" }
-          - { arm: guard, lot: "line-gone-behind-5,line-gone-behind-8,line-gone-behind-15,dec-28-behind-5,dec-28-behind-15" }
-          - { arm: guard, lot: "dec-28-restart" }
-          - { arm: guard, lot: "dec-28-free-late" }
-          - { arm: guard, lot: "both-140s" }
-          - { arm: guard, lot: "crowd:line-gone,dec-28,none" }
-          - { arm: today, lot: "seeds:2001" }
-          - { arm: guard, lot: "seeds:2001" }
-          - { arm: today, lot: "seeds:2026" }
-          - { arm: guard, lot: "seeds:2026" }
-          - { arm: today, lot: "seeds:2051" }
-          - { arm: guard, lot: "seeds:2051" }
-          - { arm: today, lot: "seeds:2076" }
-          - { arm: guard, lot: "seeds:2076" }
-          - { arm: gateway, lot: "none,errors,http-500,http-slow,http-gone,line-cut" }
-          - { arm: gateway, lot: "line-gone,paid-gone,behind-15,ahead-15,ahead-90,slot-stands" }
-          - { arm: gateway, lot: "free-gone,free-silent,free-behind-15,relay-killed,both-20s,both-silent-20s" }
-          - { arm: gateway, lot: "silent,line-silent" }
-          - { arm: gateway, lot: "line-refuses,http-silent" }
-          - { arm: gateway, lot: "dec-28" }
-          - { arm: gateway, lot: "dec-28-restart" }
-          - { arm: gateway, lot: "dec-28-behind-8,paid-http-gone-free-behind-8,paid-http-gone-free-behind-12" }
+          - { arm: today, lot: "one-line-cut" }
+          - { arm: guard, lot: "one-line-cut" }
+          - { arm: guard, lot: "guard-killed" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -75,7 +43,7 @@ jobs:
         run: |
           git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra "$GW_REV"; git -C /tmp/gw checkout -q FETCH_HEAD
           cmp /tmp/gw/images/line-guard/line-guard.mjs e2e/rw/line-guard.mjs
-          mkdir -p /tmp/o/kept; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so THREE=1 REPS=5 SERVER=orders-server-today/server.ts GW_NEXT=/tmp/gw/images/rpc-gateway/gateway.mjs GUARD=$PWD/e2e/rw/line-guard.mjs OUT=/tmp/o/row.jsonl KEEPLOGS=/tmp/o/kept ONLY=node-planb CROWD=0
+          mkdir -p /tmp/o/kept; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so THREE=1 REPS=20 SERVER=orders-server-today/server.ts GW_NEXT=/tmp/gw/images/rpc-gateway/gateway.mjs GUARD=$PWD/e2e/rw/line-guard.mjs OUT=/tmp/o/row.jsonl KEEPLOGS=/tmp/o/kept ONLY=node-planb CROWD=0
           sha256sum orders-server-today/*.ts e2e/rw/{line-guard,relay-today,gateway-today}.mjs e2e/rw/orders-servers-b.ts "$GW_NEXT" "$CORE_SO" build/*.so > /tmp/o/sums.txt
           case $LOT in closed,lie) export ONLY=node-planb-closed,node-planb-lie REPS=8;; crowd:*) export CROWD=130 REPS=3 FAULT=${LOT#crowd:};; seeds:*) export DIFF=/tmp/o/row.jsonl ONLY=node-diff; a=${LOT#seeds:}; SEEDS=$(seq -s, $a $((a+24))); export SEEDS;; *) export FAULT=$LOT;; esac
           timeout -s KILL 66m e2e/rw/run.sh orders-servers-b > /tmp/o/run.log 2>&1; echo "rc $?"; sed "s/^/ROW $ARM /" /tmp/o/row.jsonl; tail -n 6 /tmp/o/run.log | cut -c1-500; [ -s /tmp/o/row.jsonl ]
