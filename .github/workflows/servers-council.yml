@@ -19,6 +19,10 @@ jobs:
       matrix:
         v: [orders-server, orders-server-today]
         s: ["datk node-atk-http-values-ok,node-atk-http-values-null,node-atk-http-values-stale 0", "drisk node-risk-http 0", "drisk node-risk-others 0", "drisk node-risk-fate 0", "dconv node-conv-two-deaf 1", "dconv node-conv-provider-late 0"]
+        include:
+          - { v: orders-server, s: "dd2 r65-again,d2-again 0" }
+          - { v: orders-server-today, s: "dd2 r65-again,d2-again 0" }
+          - { v: orders-server-def, s: "dd2 r65-again,d2-again 0" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
