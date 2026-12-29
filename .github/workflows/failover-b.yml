@@ -18,8 +18,17 @@ jobs:
       fail-fast: false
       matrix:
         rep: [1]
-        lot: ["none", "line-cut", "dec-28"]
-        most: [300]
+        lot:
+          - "none errors http-500 http-silent"
+          - "http-slow http-gone line-cut line-gone"
+          - "paid-gone behind-15 ahead-15 ahead-90"
+          - "free-gone free-silent free-behind-15 relay-killed"
+          - "both-20s both-silent-20s guard-killed"
+          - "dec-28 line-silent"
+          - "silent line-refuses"
+          - "dec-28-restart slot-stands"
+          - "both-140s dec-28-free-late"
+          - "crowd:line-gone crowd:dec-28 crowd:none"
     steps:
       - uses: actions/checkout@v4
       - name: Core source
