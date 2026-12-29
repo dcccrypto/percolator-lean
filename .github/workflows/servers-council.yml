@@ -17,21 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server-today, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
-          - { v: orders-server-today, s: "gr7 r6-1-word-can-bypass-filled-after-failed 1" }
+        v: [orders-server, orders-server-today]
+        s: ["datk node-atk-http-values-ok,node-atk-http-values-null,node-atk-http-values-stale 0", "drisk node-risk-http 0", "drisk node-risk-others 0", "drisk node-risk-fate 0", "dconv node-conv-two-deaf 1", "dconv node-conv-provider-late 0", "dd14 late-http 0", "gr7 r6-1-word-can-bypass-filled-after-failed,r6-2-word-http-filled-defeated-by-ws-acct,r6-5-word-http-slot-suppresses-refusal 1", "gr6 r6-3a-step-drag-close-refused-3src,r6-3b-rate-drift-over-10-2src,r6-4-http-stale-on-slow-land 1"]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -52,11 +39,11 @@ jobs:
         run: |
           git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
           read -r F O T <<< "$S"; export ONLY=$O SERVER=$V/server.ts VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs; [ "$T" = 1 ] && export THREE=1; mkdir -p /tmp/o
-          { echo "# $V, scenes $O"; sha256sum $V/*.ts e2e/rw/orders-servers-$F.ts; } > /tmp/o/$V-${O%%,*}.log; e2e/rw/run.sh orders-servers-$F >> /tmp/o/$V-${O%%,*}.log 2>&1 || true; grep -E "^LATE|^TRY|^FATES|SRV|ok /|crash|ERROR" /tmp/o/$V-${O%%,*}.log | cut -c1-300
+          { echo "# $V, scenes $O"; sha256sum $V/*.ts e2e/rw/orders-servers-$F.ts; } > /tmp/o/$V-${O%%,*}.log; e2e/rw/run.sh orders-servers-$F >> /tmp/o/$V-${O%%,*}.log 2>&1 || true; grep -E "SRV|ok /|crash|ERROR" /tmp/o/$V-${O%%,*}.log | cut -c1-300
       - id: name
         if: ${{ !cancelled() }}
         env: { S: "${{ matrix.s }}" }
         run: read -r F O T <<< "$S"; echo "n=${O%%,*}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: "council-${{ matrix.v }}-${{ steps.name.outputs.n }}-${{ strategy.job-index }}", path: /tmp/o }
+        with: { name: "council-${{ matrix.v }}-${{ steps.name.outputs.n }}", path: /tmp/o }
