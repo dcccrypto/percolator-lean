@@ -203,6 +203,9 @@ export class Addresses {
   /** `v`: what a proxy says about who calls. Some write a list, and only its last entry is their own: the rest is what the caller has sent */
   static said(v: string) { return Addresses.of(v.slice(v.lastIndexOf(",") + 1).trim()); }
   static of(ip: string) { const v = ip.replace(/^::ffff:(?=\d+\.)/, ""); if (!v.includes(":")) return v; const [a, b] = v.split("::"), x = a ? a.split(":") : [], y = b ? b.split(":") : []; return [...x, ...(b === undefined ? [] : Array(Math.max(0, 8 - x.length - y.length)).fill("0")), ...y].slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, "")).join(":"); }
+  private fined = new WeakMap<object, number>();
+  /** `fine`, but at most once in `every` for an address: what else it sends can not push its neighbours further into debt. False: not fined, it was not long ago */
+  fineOnce(ip: string, now: number, n: number, every = 10_000) { const x = this.one(ip, now); if (now - (this.fined.get(x) ?? -Infinity) < every) return false; this.fined.set(x, now); x.left -= n; return true; }
   private one(ip: string, now: number) { let x = this.at.get(ip); if (!x) this.at.set(ip, (x = { n: 0, left: this.burst, t: now })); x.left = Math.min(this.burst, x.left + (Math.max(0, now - x.t) * this.rate) / 1000); x.t = now; return x; }
   enter(ip: string, now: number): (() => void) | undefined { const x = this.one(ip, now); if (x.n >= this.most) return; x.n++; let in_ = true; return () => { if (in_) x.n--; in_ = false; }; }
   /** `cost`: more than one for what costs more */
@@ -213,57 +216,18 @@ export class Addresses {
   clean(now: number) { for (const [ip, x] of this.at) if (!x.n && x.left + (Math.max(0, now - x.t) * this.rate) / 1000 >= this.burst) this.at.delete(ip); }
   get size() { return this.at.size; }
 }
-/**
- * Unknown seats from one address.
- * - While the budget of all has room (`room`), every address looks up what it names at once. When it has not, an address that has proven no seat and has missed none looks up one at a time; its others wait a moment.
- * - A miss (no such seat, another pool, a key that may not trade for it) puts the address on a small share of the budget. The first one costs no wait, for a new seat may not be at our node yet; then the waits grow.
- *   Misses that come together, or within `round` of the first one, count as one.
- * - "doubt": the server could not find out. That puts a clean address on the small share and costs no wait.
- * - Proof is an order with the key of a seat, once for each seat (server.ts). A hello needs no key and proves nothing. Each proof takes one miss off and lets one more miss pass.
- */
-export class Meets {
-  private at = new Map<string, { going: number; good: number; bad: number; until: number; /** no further miss counts before this */ hold: number; left: number; t: number; wait: (() => void)[] }>();
-  /** `rate`: not less than what an address could ask before (40 messages a second, 7 more for a new seat) */
-  constructor(private burst = 16, private rate = 6, private steps = [0, 2_000, 10_000, 30_000, 60_000, 120_000], private forget = 600_000, private mostWait = 16, private mostIps = 100_000, private round = steps[0] ? 0 : 5_000) {}
-  private one(ip: string, now: number) {
-    let x = this.at.get(ip);
-    if (!x) {
-      if (this.at.size >= this.mostIps) { for (const [k, y] of this.at) if (!y.going && !y.wait.length) { this.at.delete(k); break; } }
-      this.at.set(ip, (x = { going: 0, good: 0, bad: 0, until: 0, hold: 0, left: this.burst, t: now, wait: [] }));
-    }
-    const dt = Math.max(0, now - x.t);
-    x.left = Math.min(this.burst, x.left + (dt * this.rate) / 1000);
-    if (dt >= this.forget && !x.going && !x.wait.length) { x.bad = 0; x.good = 0; x.until = 0; x.hold = 0; }
-    x.t = now; return x;
-  }
-  async take(ip: string, now: () => number, all: () => boolean, dirty: () => boolean, known: () => boolean, waitMs = 2000, room: () => boolean = () => false): Promise<((ok: boolean | "doubt" | null) => void) | undefined> {
-    const end = now() + waitMs;
-    for (;;) {
-      if (known()) return () => {};
-      const t = now(), x = this.one(ip, t);
-      if (t < x.until || x.left < 1) return;
-      if (x.good === 0 && x.bad === 0 && x.going > 0 && !room()) {
-        if (x.wait.length >= this.mostWait || t >= end) return;
-        await new Promise<void>((ok) => { let open = true; const f = () => { if (!open) return; open = false; clearTimeout(tm); const i = x.wait.indexOf(f); if (i >= 0) x.wait.splice(i, 1); ok(); }, tm = setTimeout(f, Math.max(1, end - now())); x.wait.push(f); });
-        continue;
-      }
-      if (x.bad > 0 ? !(dirty() && all()) : !all()) return;
-      x.left -= 1; x.going++; let open = true;
-      return (ok: boolean | "doubt" | null) => {
-        if (!open) return; open = false;
-        const n = now(), cur = this.one(ip, n);
-        if (cur.going > 0) cur.going--;
-        if (ok === true) this.good(cur);
-        else if (ok === false) { if (cur.good > 0) cur.good--; if (cur.good === 0 && n >= cur.hold) { cur.bad = Math.min(this.steps.length, cur.bad + 1); const step = this.steps[cur.bad - 1]!; cur.until = n + step; cur.hold = n + Math.max(step, this.round); } }
-        else if (ok === "doubt" && cur.good === 0 && cur.bad === 0) { cur.bad = 1; cur.hold = n + this.round; }
-        cur.wait.splice(0).forEach((f) => f());
-      };
-    }
-  }
-  private good(x: { good: number; bad: number; until: number; hold: number }) { x.good = Math.min(8, x.good + 1); if (x.bad > 0) x.bad--; x.until = 0; x.hold = 0; }
-  /** an order with the key of a seat that was here before has come from there */
-  proven(ip: string, now: number) { const x = this.one(ip, now); this.good(x); x.wait.splice(0).forEach((f) => f()); }
-  clean(now: number) { for (const [ip, x] of this.at) if (!x.going && !x.wait.length) { const dt = Math.max(0, now - x.t); if (dt >= this.forget || (x.bad === 0 && x.good === 0 && x.left + (dt * this.rate) / 1000 >= this.burst)) this.at.delete(ip); } }
+/** The seats that are on chain, by their address: the whole list now and then, new ones also by news. It only opens a way in, so who is not in it is treated as if there were no list. At most `most`: who was in it stays */
+export class Listed {
+  private at = new Set<string>(); private news = new Set<string>();
+  constructor(private most = 20_000) {}
+  has(id: string) { return this.at.has(id); }
+  /** is this what a seat begins with? An account that is not opened yet has no mark */
+  static seat(b: Buffer) { return b.length >= 6 && b.readUInt32LE(0) === ord.SEAT_MAGIC && b[5] === 1; }
+  /** what is left, of a budget of `most`, to who is in the list: a tenth, and nothing while the list is empty */
+  keep(most: number) { return this.at.size ? most / 10 : 0; }
+  add(id: string) { if (this.news.size < this.most) this.news.add(id); if (this.at.size < this.most) this.at.add(id); }
+  /** the whole list is asked for now. Its answer replaces the old one: what is gone goes, and what the news brought meanwhile stays. True: there were more than it holds */
+  reading() { const since = (this.news = new Set()); return (ids: readonly string[]) => { const next = new Set<string>(), add = (id: string) => { if (next.size < this.most) next.add(id); }; for (const id of ids) if (this.at.has(id)) add(id); since.forEach(add); ids.forEach(add); this.at = next; return ids.length > this.most; }; }
   get size() { return this.at.size; }
 }
 /** Who gets this server's signature first and has a whole fill in its hand: it can hold it back to see where the price goes. After more than `most` requests
