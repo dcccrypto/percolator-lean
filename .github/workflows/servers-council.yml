@@ -18,12 +18,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: orders-server, s: "dd14 late-http 0" }
-          - { v: orders-server, s: "dd14 late-http 0" }
-          - { v: orders-server-today, s: "dd14 late-http 0" }
-          - { v: orders-server-today, s: "dd14 late-http 0" }
-          - { v: orders-server-f34d, s: "dd14 late-http 0" }
-          - { v: orders-server-7718, s: "dd14 late-http 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "gr6 r6-1-word-can-bypass-filled-after-failed 1" }
+          - { v: orders-server, s: "dd13 node-refused-and-http-silent,node-line-creeps-and-says-refused,node-http-says-filled-later 0" }
+          - { v: orders-server, s: "dd13 node-line-in-use-goes-ahead,node-line-far-behind,node-start,node-turns 0" }
+          - { v: orders-server, s: "dd13 node-line-creeps-and-says-refused,two-orders-each-signed-twice 1" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
