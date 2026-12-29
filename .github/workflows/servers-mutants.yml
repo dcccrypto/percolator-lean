@@ -1,0 +1,43 @@
+# Test branch, not for merging: one rule taken out of the order servers each time; the named scene or unit test has to turn red.
+name: servers-mutants
+on:
+  push:
+    branches: ['test/servers-mutants']
+permissions:
+  contents: read
+  actions: read
+env:
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  PIN: src/percolator-lean-a653dcf
+  BUILT: "52478894072"   # the run of #115 that built and certified the programs
+jobs:
+  lot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD; [ "$(git -C "$PIN" rev-parse HEAD)" = "$CORE_REV" ]
+      - uses: actions/download-artifact@v4
+        with: { name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: "${{ env.BUILT }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "elf-*", path: companions/build, merge-multiple: true, run-id: "${{ env.BUILT }}", github-token: "${{ github.token }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Mutants
+        working-directory: companions
+        run: |
+          git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
+          mkdir -p /tmp/o; export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs COMP=$PWD OUT=/tmp/o SHARD=${{ matrix.n }}/16 JOBS=2
+          sha256sum orders-server/*.ts e2e/rw/orders-servers.ts e2e/orders-server-unit.ts "$GW" "$CORE_SO" build/*.so > /tmp/o/sums-${{ matrix.n }}.txt; python3 -I ../.github/srv-mutants.py | tee /tmp/o/mutants-${{ matrix.n }}.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "mutants-${{ matrix.n }}", path: /tmp/o }
