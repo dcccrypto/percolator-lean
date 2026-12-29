@@ -37,7 +37,7 @@ jobs:
         run: |
           git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
           mkdir -p /tmp/o; export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs COMP=$PWD OUT=/tmp/o JOBS=1
-          sha256sum orders-server/*.ts orders-server-mut-*/*.ts e2e/rw/orders-servers-v4.ts e2e/orders-server-unit-v3*.ts "$CORE_SO" build/*.so > /tmp/o/sums.txt
+          sha256sum orders-server/*.ts orders-server-mut-*/*.ts e2e/rw/orders-servers-lw.ts e2e/orders-server-unit-v3*.ts "$CORE_SO" build/*.so > /tmp/o/sums.txt
           [ ${{ matrix.n }} != 0 ] || for f in v3 v3m; do echo "== unit on $f (v3: the head, v3m: ahead-of-the-lowest)"; node_modules/.bin/tsx e2e/orders-server-unit-$f.ts 2>&1 | grep 'FAIL\|so-much\|ok /' || true; done | tee /tmp/o/unit.log
           bash ../.github/v4.sh | tee /tmp/o/v4.log
       - uses: actions/upload-artifact@v4
