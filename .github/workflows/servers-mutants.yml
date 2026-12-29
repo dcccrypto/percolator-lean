@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        n: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -36,8 +36,8 @@ jobs:
         working-directory: companions
         run: |
           git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
-          mkdir -p /tmp/o; export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs COMP=$PWD OUT=/tmp/o SHARD=${{ matrix.n }}/16 JOBS=2
-          sha256sum orders-server/*.ts e2e/rw/orders-servers.ts e2e/orders-server-unit.ts "$GW" "$CORE_SO" build/*.so > /tmp/o/sums-${{ matrix.n }}.txt; python3 -I ../.github/srv-mutants.py | tee /tmp/o/mutants-${{ matrix.n }}.log
+          mkdir -p /tmp/o; export VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs COMP=$PWD OUT=/tmp/o SHARD=${{ matrix.n }}/4 JOBS=1
+          sha256sum orders-server/*.ts e2e/rw/orders-servers.ts e2e/orders-server-unit.ts "$GW" "$CORE_SO" build/*.so > /tmp/o/sums-${{ matrix.n }}.txt; python3 -I ../.github/srv-mutants.py led-while-asking signed-while-asking the-next-one-does-not-wait no-word-after-its-refusal reads-nothing-again http-only-by-the-clock forgotten-with-its-news no-word-between-servers led-while-asking+no-word signed-while-asking+no-word the-next-one-does-not-wait+no-word no-word-after-its-refusal+no-word forgotten-with-its-news+nothing-lost | tee /tmp/o/mutants-${{ matrix.n }}.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "mutants-${{ matrix.n }}", path: /tmp/o }

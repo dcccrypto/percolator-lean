@@ -93,7 +93,14 @@ M=[("one-source-is-enough","let y = all[1];","let y = all[0];","unit,node-line-i
 ("no-word-after-its-refusal","if (!again && y &&","if (false && y &&","node-line-refused-one-hears-first"),
 ("second-does-not-wait-for-the-word","while (up().some((i) => i !== from && !j!.word.has(i)) && now() < j!.passed + WORD_MS && !j!.over) await sleep(5);","","node-line-two-orders-one-number"),
 ("noted-for-the-first-signature-only","[j, ...twins(j)].some((y) => [...y.against]","[j].some((y) => [...y.against]","two-orders-each-signed-twice"),
-("one-more-at-the-very-end","const AGAIN_LEFT = 4n","const AGAIN_LEFT = LEFT","slow-chain")]
+("one-more-at-the-very-end","const AGAIN_LEFT = 4n","const AGAIN_LEFT = LEFT","slow-chain"),
+# with the word `fell` between the servers (round 6) four rules of round 5 are the second of two: so each is taken out together with it, and it alone. The two after them likewise with `LOST` and with the read before an order
+("no-word-between-servers","tellAll({ t: \"fell\", id, sig });","","node-line-refused-http-apart"),
+("led-while-asking+no-word",["tellAll({ t: \"fell\", id, sig });","j.sent === name && !doubt(id) && held(id)","!held(id) || doubt(id)) return; if (blind()"],["","j.sent === name && held(id)","!held(id)) return; if (blind()"],"three:node-line-refused-and-not-again"),
+("signed-while-asking+no-word",["tellAll({ t: \"fell\", id, sig });","!held(x.id) || doubt(x.id)"],["","!held(x.id)"],"three:node-line-refused-and-not-again"),
+("the-next-one-does-not-wait+no-word",["tellAll({ t: \"fell\", id, sig });","await settled(id); await stateReady"],["","await stateReady"],"node-line-refused-one-hears-first"),
+("no-word-after-its-refusal+no-word",["tellAll({ t: \"fell\", id, sig });","if (!again && y &&"],["","if (false && y &&"],"node-line-refused-one-hears-first"),
+("forgotten-with-its-news+nothing-lost",["if (at + 100 >= Number(slot)) {","if (!older(e.at, LOST[p])) LOST[p] = e.at;"],["if (false) {",""],"node-told-before")]
 pick=[m for m in M if len(sys.argv)<2 or m[0] in sys.argv[1:]]; I,N=map(int,os.environ.get("SHARD","0/1").split("/")); pick=pick[I::N]
 def one(m):
     n,a,b,only=m[:4]; inr=len(m)>4; a,b=([a],[b]) if isinstance(a,str) else (a,b); new=rul if inr else src; c=min(new.count(x) for x in a)
