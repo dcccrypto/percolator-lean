@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the scripts behind docs/closed-dex.md side by side and checks that each number of the page comes out.
 closed-page.py [N at a time] [K/M: only the K-th of M parts]; OUT: a directory for what each run printed; CORE_SO, RISK_SO, ... as for run.sh. Exit 1 if a number is missing or the page does not name it."""
-import os, re, subprocess, sys, pathlib, time
+import json, os, re, subprocess, sys, pathlib, time
 from concurrent.futures import ThreadPoolExecutor
 here = pathlib.Path(__file__).resolve().parent
 page = (here / "../../docs/closed-dex.md").read_text()
@@ -41,7 +41,8 @@ RUNS = [
     ("closed-chase", {"KEEPS": "5", "GAP": "600", "PA": "0.1", "PB": "0.15", "REGROW": "0.42"}, [("LOST=21.01%", "every 600 slots **21.0 and 23.5 %")]),
     ("closed-chase", {"KEEPS": "5", "GAP": "600", "RUN": "1000", "PA": "0.1", "PB": "0.15", "REGROW": "0.42"}, [("LOST=23.50%", None)]),
     ("closed-chase", {"KEEPS": "50", "GAP": "2000", "PA": "0.1", "PB": "0.15", "REGROW": "0.42"}, [("LOST=28.33%", "every 2,000 slots **28.3 % at 100 times")]),
-    ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "100,300"}, [("lost 17.7 %", "the pool lost 17.7 % at 100 times, 18.0 % at 300 and 18.4 % at 1,000 with a keeper on time"), ("lost 18.0 %", None), ("refused 0, asked in a wait ", None)]),
+    ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "100"}, [("lost 17.7 %", "the pool lost 17.7 % at 100 times, 18.0 % at 300 and 18.4 % at 1,000 with a keeper on time"), ("refused 0, asked in a wait ", None)]),
+    ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "300"}, [("lost 18.0 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "3", "AGE": "62", "RUNS": "100,300"}, [("lost 17.7 %", "17.7, 18.1 and 18.5 % with one 27 slots late"), ("lost 18.1 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "3", "AGE": "62", "RUNS": "1000"}, [("lost 18.5 %", None), ("refused 0, asked in a wait ", None)]),
     ("closed-swing", {"LATES": "0", "AGE": "62", "RUNS": "1000"}, [("lost 18.4 %", None), ("refused 0, asked in a wait ", None)]),
@@ -76,7 +77,25 @@ RUNS = [
     ("orders-sides", {"RUNS_": "300000", "LATES": "0,2,3", "SEATS": "1", "KEEPER": "no23", "BOUND": "100"}, [("the pool lost 6.8 %", "leaves out Op 23, 6.8 to 7.4 %"), ("worst 7.4 %", None)]),
     ("orders-sides", {"RUNS_": "100000", "LATES": "0", "SEATS": "2,5", "KEEPER": "pairs", "BOUND": "100"}, [("the pool lost 13.7 %", None), ("the pool lost 0.0 %", None)]),
 ]
-if len(sys.argv) > 2: k, m = map(int, sys.argv[2].split("/")); RUNS = RUNS[k - 1::m]
+def key(job): return " ".join([job[0], *(f"{k}={v}" for k, v in job[1].items())])
+# Every run is in exactly one of the M parts (CI runs the parts side by side, seconds in ci-seconds.json are of a CI run). A run of more than
+# LONG seconds has a part to itself, so that nothing shares its cores; the others, the longest first, go into the part of the rest with the least
+# so far; a run that is not in the table goes round the parts of the rest.
+LONG = 450
+SECONDS = json.loads((here / "ci-seconds.json").read_text())["page"]
+if len(sys.argv) > 2:
+    k, m = map(int, sys.argv[2].split("/")); order = sorted(SECONDS.items(), key=lambda x: (-x[1], x[0]))
+    alone = [name for name, s in order if s > LONG and name in {key(j) for j in RUNS}]
+    if m <= len(alone): sys.exit(f"closed-page: {m} parts, and {len(alone)} runs need one each")
+    part, load, unlisted = {name: i for i, name in enumerate(alone)}, [0] * (m - len(alone)), 0
+    for name, s in order:
+        if name not in part: i = load.index(min(load)); part[name] = len(alone) + i; load[i] += s
+    mine = []
+    for job in RUNS:
+        p = part.get(key(job))
+        if p is None: p, unlisted = len(alone) + unlisted % len(load), unlisted + 1
+        if p == k - 1: mine.append(job)
+    RUNS = mine
 def one(job):
     name, env, want = job
     began = time.monotonic()
@@ -87,6 +106,8 @@ def one(job):
     print(f"RUN {name} {' '.join(f'{k}={v}' for k, v in env.items())} {time.monotonic() - began:.0f} s", flush=True)
     last = [l for l in out.splitlines() if l.strip()][-1:] or [""]
     return f"{'ok  ' if not miss else 'FAIL'} {name} {' '.join(f'{k}={v}' for k, v in env.items())}: {miss or last[0][:220]}", bool(miss)
-with ThreadPoolExecutor(N) as ex: res = list(ex.map(one, RUNS))
+with ThreadPoolExecutor(N) as ex:   # the longest run is started first; the lines come out in the order of the table above
+    started = {key(j): ex.submit(one, j) for j in sorted(RUNS, key=lambda j: -SECONDS.get(key(j), 0))}
+    res = [started[key(j)].result() for j in RUNS]
 for line, _ in res: print(line)
 bad = sum(b for _, b in res); print(f"closed page: {len(res) - bad} of {len(res)} runs give the numbers of the page"); sys.exit(bool(bad))

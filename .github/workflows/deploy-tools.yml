@@ -14,9 +14,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer commit of a PR cancels the PR's older run. A run by hand has a group of its own: never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: deploy-tools-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   deploy-tools:
     runs-on: ubuntu-latest
