@@ -11,8 +11,9 @@
     The fill is at the worst, for the trader, of those prices and the mark; an opening pays the pool's spread and crowd fee on top. The order number is used
     up. Nothing of an order is on chain before it is filled, so there is nothing to lock and nothing to pay for if it is not.
 
-    Fallback, ops 15 to 17, only to get out: `AskClose` writes the wish down, `SettleClose` (anybody) fills it at the first public price `ASK_DELAY` s later,
-    at the worse of that and the mark; or `DropClose` after `ASK_LIFE` s, free of charge. In between the seat can do nothing else.
+    Fallback, ops 15 to 17, only to get out: `AskClose` writes the wish down, `SettleClose` (anybody) fills it at a public price from after the wish, at the worse
+    of that and the mark: with our pushers a post at least `PUSH_DELAY` slots later, with Pyth the first price `ASK_DELAY` s later. Nobody can take the wish back
+    while a price can still fill it (`WISH_LIFE` slots, `ASK_LIFE` s); after that `DropClose` ends it, free of charge. In between the seat can do nothing else.
 
     Ops (first byte): 10 PrepareSeat, 11 OpenSeat, 12 SetKey, 13 SeatWithdraw, 14 FastFill, 15 AskClose, 16 SettleClose, 17 DropClose, 19 CloseSeat,
     20 Cancel (resting orders), 21 CloseWinner (a pool that loses too much), 22 CloseUnder (seats whose margin is too small).
@@ -62,17 +63,15 @@ namespace SeatOff
   def bump    : UInt64 := 4   -- u8
   def version : UInt64 := 5   -- u8 = 1
   def state   : UInt64 := 6   -- u8: 0 free, 1 the owner wants to close (`ASKED`), 2 the pool closes this seat (`FORCED`)
-  def askLate : UInt64 := 7   -- u8, while the pool closes the seat: how many slots after `askSlot` the owner's own wish came, or, above `PUSH_LIFE`, how
-                              -- many before it (`ownSlot`); of a wish that stands alone: 1 = it closes only as near to the mark as a close by the pool
-                              -- (`nearOnly`); else 0
+  def askNear : UInt64 := 7   -- u8, of a wish that stands alone: 1 = it closes only as near to the mark as a close by the pool (`nearOnly`); else 0
   def seq     : UInt64 := 8   -- the number of the next order
   def owner   : UInt64 := 16  -- the wallet
   def rcfg    : UInt64 := 48
   def pfl     : UInt64 := 80
   def askQty  : UInt64 := 112
   def askWorst : UInt64 := 120
-  def askSlot : UInt64 := 128
-  def askTime : UInt64 := 136
+  def askSlot : UInt64 := 128 -- the slot of the wish; while the pool closes the seat, of that close
+  def askTime : UInt64 := 136 -- low half: chain time of the wish in seconds (`wishTime`); high half: the low half of the wish's own slot (`ownSlot`)
   def keys    : UInt64 := 144 -- 4 trading keys, one for each device: they sign orders and wishes and cannot withdraw
   def keySize : UInt64 := 40  -- the key (zero = none), then its last slot
   def restBase : UInt64 := 304 -- resting orders have the numbers restBase to restBase + 63
@@ -169,16 +168,23 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
 @[noinline] def nextSeq (s : Ptr) : SolanaM Unit := do
   storeU64 s SeatOff.seq (← checkedAdd64 (← loadU64 s SeatOff.seq) 1)
 
-/-- The owner's wish to close is taken back. What the pool closes stays. -/
+/-- The chain's time of the wish, in seconds. -/
+@[noinline] def wishTime (s : Ptr) : SolanaM UInt64 := do
+  return (← loadU64 s SeatOff.askTime) &&& 0xFFFFFFFF
+
+/-- The word `askTime` for a wish of slot `own` and time `ts`. -/
+@[inline] def wishWord (own ts : UInt64) : UInt64 := (own <<< 32) ||| (ts &&& 0xFFFFFFFF)
+
+/-- The owner's wish to close ends. What the pool closes stays. -/
 @[noinline] def noWish (s : Ptr) : SolanaM Unit := do
   let st ← loadU8 s SeatOff.state
   if st == 0 then return ()
   if (← loadU64 s SeatOff.askQty) == 0 then return ()
   storeU64 s SeatOff.askQty 0
   storeU64 s SeatOff.askWorst 0
-  storeU8 s SeatOff.askLate 0
+  storeU8 s SeatOff.askNear 0
   if st == ASKED then storeU8 s SeatOff.state 0
-  log64 EVT_ASK 4 0 0 (← loadU64 s SeatOff.askTime)
+  log64 EVT_ASK 4 0 0 (← wishTime s)
 
 /-- 1 while the pool closes the seat and that can still be filled. -/
 @[noinline] def stillForced (s : Ptr) (now : UInt64) : SolanaM UInt64 := do
@@ -186,54 +192,56 @@ def agreeU (lo hi band : UInt64) : Bool := (hi - lo) * BPS_DEN <= lo * band
   if (← loadU64 s SeatOff.askSlot) + PUSH_LIFE < now then return 0
   return 1
 
-/-- The slot of a wish beside a close by the pool of slot `at_`, from byte 7. -/
-@[inline] def ownOf (at_ late : UInt64) : UInt64 :=
-  if late <= PUSH_LIFE then at_ + late
-  else if late <= PUSH_LIFE + EARLY_EXACT then at_ - (late - PUSH_LIFE)
-  else at_ - ((late - PUSH_LIFE) * 2 - EARLY_EXACT)
-
-/-- Byte 7 for a wish of slot `own` when the pool closes the seat too, since slot `at_` (`own` is at most `PUSH_LIFE` later). The wish never gets younger by
-    it: else new closes by the pool would keep it for ever. -/
-@[inline] def lateOf (at_ own : UInt64) : UInt64 :=
-  if at_ <= own then own - at_
-  else if at_ - own <= EARLY_EXACT then PUSH_LIFE + (at_ - own)
-  else if at_ - own < PUSH_LIFE then PUSH_LIFE + (at_ - own + EARLY_EXACT + 1) / 2
-  else 255
+/-- The slot of a wish beside a close by the pool of slot `at_`, from the word `askTime`: at most `WISH_LIFE` before it or `PUSH_LIFE` after it, exact. What says
+    anything else (a seat that the program before this one wrote) counts as a wish that is over. -/
+@[inline] def ownOf (at_ word : UInt64) : UInt64 :=
+  if (at_ - (word >>> 32)) &&& 0xFFFFFFFF <= WISH_LIFE then at_ - ((at_ - (word >>> 32)) &&& 0xFFFFFFFF)
+  else if ((word >>> 32) - at_) &&& 0xFFFFFFFF <= PUSH_LIFE then at_ + (((word >>> 32) - at_) &&& 0xFFFFFFFF)
+  else at_ - (WISH_LIFE + 1)
 
 /-- The slot of the owner's own wish. -/
 @[noinline] def ownSlot (s : Ptr) : SolanaM UInt64 := do
   let at_ ← loadU64 s SeatOff.askSlot
   if (← loadU8 s SeatOff.state) != FORCED then return at_
-  return ownOf at_ (← loadU8 s SeatOff.askLate).toUInt64
+  return ownOf at_ (← loadU64 s SeatOff.askTime)
+
+/-- **The one rule for when a wish may end without a price**: when none can fill it any more. `pyth`: 1 for a market that is proved to have a Pyth feed, where that
+    is after `ASK_LIFE` s (`askPrice`); else also `WISH_LIFE` slots have to be over. Whoever could take a wish back sooner would look at the price first and
+    keep only the good ones, and the pool would pay for that. -/
+@[noinline] def ownOver (s : Ptr) (now ts pyth : UInt64) : SolanaM UInt64 := do
+  if ts <= (← wishTime s) + ASK_LIFE then return 0
+  if pyth == 1 then return 1
+  if now <= (← ownSlot s) + WISH_LIFE then return 0
+  return 1
 
 /-- The pool closes the seat too, since slot `at_`. The owner's older wish keeps its own slot. -/
 @[noinline] def forceBeside (s : Ptr) (at_ : UInt64) : SolanaM Unit := do
-  let own ← loadU64 s SeatOff.askSlot
-  storeU8 s SeatOff.askLate (lateOf at_ own).toUInt8
+  storeU64 s SeatOff.askTime (wishWord (← loadU64 s SeatOff.askSlot) (← wishTime s))
+  storeU8 s SeatOff.askNear 0
   storeU64 s SeatOff.askSlot at_
   storeU8 s SeatOff.state FORCED
 
 /-- From now on the owner's wish stands alone, and closes only as near to the mark as a close by the pool (`nearOnly`), as it did beside one. -/
 @[noinline] def ownAlone (s : Ptr) : SolanaM Unit := do
   storeU64 s SeatOff.askSlot (← ownSlot s)
-  storeU8 s SeatOff.askLate 1
+  storeU8 s SeatOff.askNear 1
   storeU8 s SeatOff.state ASKED
 
-/-- The time for the pool's close is over and the owner's wish, which came later, still has some. Every op that looks at the state begins with this. -/
+/-- The time for the pool's close is over and the owner's wish still has some. Every op that looks at the state begins with this. -/
 @[noinline] def forceOver (s : Ptr) (now : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) != FORCED then return ()
   if (← stillForced s now) == 1 then return ()
   if (← loadU64 s SeatOff.askQty) == 0 then return ()
-  if (← ownSlot s) + PUSH_LIFE < now then return ()
+  if (← ownSlot s) + WISH_LIFE < now then return ()
   ownAlone s
 
-/-- The wallet changes a trading key, and a wish may be the work of the old one. It ends as long as no price for it can exist, or when its time is over, as
-    with `handleDropClose`. In between that would be a way to look at the price first, so there it stays, but closes only near the mark (`nearOnly`). -/
+/-- The wallet changes a trading key, and a wish may be the work of the old one. It ends if its time is over (`ownOver`; this op does not see what feed the market
+    has). Before that it stays, but closes only near the mark (`nearOnly`): the robots' mean is a public sum, so who may still take a wish back knows most of its
+    price, also while the post that will fill it does not exist. -/
 @[noinline] def keysChanged (s : Ptr) (now ts : UInt64) : SolanaM Unit := do
   forceOver s now
-  if now < (← ownSlot s) + PUSH_DELAY then noWish s
-  else if (← loadU64 s SeatOff.askTime) + ASK_LIFE < ts then noWish s
-  else if (← loadU8 s SeatOff.state) == ASKED then storeU8 s SeatOff.askLate 1
+  if (← ownOver s now ts 0) == 1 then noWish s
+  else if (← loadU8 s SeatOff.state) == ASKED then storeU8 s SeatOff.askNear 1
 
 /-- A resting order's number is one of the 64 of now and free. -/
 @[noinline] def restFree (s : Ptr) (n : UInt64) : SolanaM Unit := do
@@ -789,6 +797,26 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require (usdL <= cap) OErr.full
   SolanaM.require (usdS <= cap) OErr.full
 
+/-- The chain's clock into 40 bytes: the slot at 0, the seconds at 32. (As a pair, `getClock`, op 14 could use the seconds only once: the compiler's certificate fails.) -/
+@[noinline] def clockTo (out : Ptr) : SolanaM Unit := do
+  let rc ← sysGetClock out
+  SolanaM.require (rc == 0) Err.invalidAccountData
+
+/-- **No opening against a pool whose market has no price.** With our pushers an opening needs a price in the feed that would move the mark now, by the relay's own
+    function and age (`FeedRelay.pushState`, `maxSourceAge`): without one the pool cannot close that position again (ops 16, 22 and 23 need the same). `free`: 1 for what
+    is never refused here, a reduce-only order (bit 1 of `flags`) or a covered exit. `clk`: from `clockTo`. The caller has checked `source` (`openLimit`). -/
+@[noinline] def freshFeed (rl : Ptr) (source : AccountView) (clk free : UInt64) : SolanaM Unit := do
+  if free == 1 then return ()
+  if (← loadU8 rl FeedRelay.CfgOff.sourceType) != FeedRelay.SRC_PUSH then return ()
+  let now ← loadU64 clk 0
+  let ts ← loadU64 clk 32
+  SolanaM.require ((← FeedRelay.pushState rl (AccountView.dataPtr source) now ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge)) == 0) RErr.feedGate
+
+/-- 1 for an order that only closes. -/
+@[noinline] def onlyOut (flags exitQ : UInt64) : SolanaM UInt64 := do
+  if exitQ == 1 then return 1
+  return (flags >>> 1) &&& 1
+
 /-- The price of the fill: the base for a covered exit, else the base with the fee on top, rounded against the trader. -/
 @[noinline] def feePx (base fee : UInt64) (buys : Bool) : SolanaM UInt64 := do
   SolanaM.require (fee <= BPS_DEN) RErr.badParams
@@ -810,10 +838,10 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
 
 @[noinline] def endAsk (s : Ptr) (how px qty : UInt64) : SolanaM Unit := do
   storeU8 s SeatOff.state 0
-  storeU8 s SeatOff.askLate 0
-  log64 EVT_ASK how px qty (← loadU64 s SeatOff.askTime)
+  storeU8 s SeatOff.askNear 0
+  log64 EVT_ASK how px qty (← wishTime s)
 
-/-- The owner's own wish to close stops every order: he may drop it. While the pool closes the seat (`FORCED`), closes pass: `CloseWinner` needs no price, so
+/-- The owner's own wish to close stops every order. While the pool closes the seat (`FORCED`), closes pass: `CloseWinner` needs no price, so
     without this anybody could mark a winner again and again while no price comes, and he could not get out. -/
 @[noinline] def mayFill (s : Ptr) (flags : UInt64) : SolanaM Unit := do
   let st ← loadU8 s SeatOff.state
@@ -853,8 +881,10 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   checkFillAccounts rcfg percProg dex mkt lp rcPda pfl seat rec progId
   nonDup ixs; nonDup source
   let s := AccountView.dataPtr seat
-  let (now, ts) ← FeedRelay.getClock
-  signedNow ix.ptr ts
+  let clk ← stackAlloc 40
+  clockTo clk
+  let now ← loadU64 clk 0
+  signedNow ix.ptr (← loadU64 clk 32)
   let sig ← signedOrder ixs
   let o := sig + 112
   forceOver s now
@@ -877,6 +907,7 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   let exitQ ← fillPre cData mData lpData tData rData sim (← loadU64 o OrdOff.qty) flags now
   let base := baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) buys
   limitOf (AccountView.dataPtr relay) (AccountView.dataPtr root) (q + 16) source (← loadU64 ix.ptr 32) exitQ
+  freshFeed (AccountView.dataPtr relay) source clk (← onlyOut flags exitQ)
   let cap ← loadU64 q 16
   let px ← fastPx cData mData lpData (AccountView.dataPtr relay) sim q base cap exitQ buys
   SolanaM.require (worstOk px (← loadU64 o OrdOff.worst) buys) OErr.worstPrice
@@ -910,8 +941,8 @@ def handleCancel (input : Ptr) : SolanaM Unit := do
   storeU64 s SeatOff.askQty qty
   storeU64 s SeatOff.askWorst worst
   storeU64 s SeatOff.askSlot now
-  storeU64 s SeatOff.askTime ts
-  storeU8 s SeatOff.askLate 0
+  storeU64 s SeatOff.askTime (wishWord now ts)
+  storeU8 s SeatOff.askNear 0
   storeU8 s SeatOff.state ASKED
 
 /-- The owner's wish. On a seat that the pool closes it is kept beside that (`withOwn`), with a clock of its own: the pool's close does not wait for it, and it
@@ -922,8 +953,7 @@ def handleCancel (input : Ptr) : SolanaM Unit := do
     SolanaM.require ((← loadU64 s SeatOff.askQty) == 0) OErr.busy
     storeU64 s SeatOff.askQty qty
     storeU64 s SeatOff.askWorst worst
-    storeU64 s SeatOff.askTime ts
-    storeU8 s SeatOff.askLate (now - (← loadU64 s SeatOff.askSlot)).toUInt8
+    storeU64 s SeatOff.askTime (wishWord now ts)
   else
     if (← loadU8 s SeatOff.state) == FORCED then SolanaM.require ((← loadU64 s SeatOff.askQty) == 0) OErr.busy
     else requireState s 0
@@ -1001,7 +1031,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
 @[noinline] def laterPush (rl : Ptr) (feed : AccountView) (asked now : UInt64) (out : Ptr) : SolanaM Unit := do
   pushNow rl feed now out
   SolanaM.require (asked + PUSH_DELAY <= (← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot)) OErr.notYet
-  SolanaM.require (now <= asked + PUSH_LIFE) OErr.notYet
+  SolanaM.require (now <= asked + WISH_LIFE) OErr.notYet
 
 @[noinline] def apartBy (a b : UInt64) : SolanaM UInt64 := do
   if a <= b then return b - a
@@ -1035,7 +1065,7 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
       storeTwo ts PUSH_AGE out
       laterPush rl price (← loadU64 s SeatOff.askSlot) now out
   else
-    let asked ← loadU64 s SeatOff.askTime
+    let asked ← wishTime s
     SolanaM.require (ts <= asked + ASK_LIFE) OErr.notYet
     firstPyth rl price (asked + ASK_DELAY) ASK_LIFE now ts out
 
@@ -1203,18 +1233,21 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   if qty < (← lowerOf own have_) then
     if own != ALL then storeU64 s SeatOff.askQty (own - qty)
     if (← loadU8 s SeatOff.state) == FORCED then ownAlone s
-    if qty != 0 then log64 EVT_ASK how px qty (← loadU64 s SeatOff.askTime)
+    if qty != 0 then log64 EVT_ASK how px qty (← wishTime s)
   else endAsk s how px qty
 
 /-- 1 if only the pool's part of a forced close goes: its sender wants no more (data `[16, 1]`, the way out if Core refuses the owner's part for a reason that
-    `ownFits` does not know), or the price was made less than `PUSH_DELAY` slots after the owner's wish or is older than one for a wish may be. -/
+    `ownFits` does not know), or the price was made less than `PUSH_DELAY` slots after the owner's wish or is older than one for a wish may be, or the wish is over
+    (its owner may have it back now, `ownOver`, so no price fills it any more). -/
 @[noinline] def partOnly (s d len : UInt64) (feed : AccountView) (now : UInt64) : SolanaM UInt64 := do
   if (← loadU8 s SeatOff.state) != FORCED then return 0
   if len >= 2 then
     if (← loadU8 d 1) == 1 then return 1
   let made ← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot
   if made + PUSH_AGE < now then return 1
-  if made < (← ownSlot s) + PUSH_DELAY then return 1
+  let own ← ownSlot s
+  if made < own + PUSH_DELAY then return 1
+  if own + WISH_LIFE < now then return 1
   return 0
 
 /-- `base`, but at most `most` from the mark. `base` is on the side of the mark that is worse for the position, so nothing wraps. -/
@@ -1237,10 +1270,10 @@ def handleAskClose (input : Ptr) : SolanaM Unit := do
   askFits s px buys
 
 /-- A wish that stood beside a close by the pool, or was there when the wallet changed a key, waits while its price is further from the mark than such a close
-    may be: nobody agreed to more, and it does not end for a limit that its owner did not set. They can drop it after `ASK_LIFE` s. -/
+    may be: nobody agreed to more, and it does not end for a limit that its owner did not set. They can drop it when its time is over (`ownOver`). -/
 @[noinline] def nearOnly (s mData : Ptr) (px : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) == FORCED then return ()
-  if (← loadU8 s SeatOff.askLate) == 0 then return ()
+  if (← loadU8 s SeatOff.askNear) == 0 then return ()
   let mark ← loadU64 mData MktOff.markPrice
   SolanaM.require ((← apartBy px mark) <= (← forcedMost mData mark)) OErr.notYet
 
@@ -1309,14 +1342,26 @@ def handleSettleClose (input : Ptr) : SolanaM Unit := do
         cpiSeatTrade percProg dex mkt pfl seat lp rcPda (!long) 1 qty px (AccountView.keyPtr rcfg) (← loadU8 cData CfgOff.bump)
         fillPost cData mData lpData tData rData sim now
 
-/-- When a wish may end unfilled: the owner's after `ASK_LIFE` s; a forced one not before the last slot in which it could be filled. -/
-@[noinline] def mayDrop (s : Ptr) (now ts : UInt64) : SolanaM Unit := do
+/-- When a wish may end unfilled: not before the last slot in which it could be filled, the owner's (`ownOver`) or the pool's. -/
+@[noinline] def mayDrop (s : Ptr) (now ts pyth : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) == FORCED then
     SolanaM.require (now > (← loadU64 s SeatOff.askSlot) + PUSH_LIFE) OErr.notYet
   else
-    SolanaM.require (ts > (← loadU64 s SeatOff.askTime) + ASK_LIFE) OErr.notYet
+    SolanaM.require ((← ownOver s now ts pyth) == 1) OErr.notYet
 
-/-- Op 17 `DropClose` `[seat(W), rcfg, wallet or trading key(S)]`: the wish was not filled in its time (`mayDrop`). Free of charge.
+/-- 1 if the two accounts behind the signer prove that this pool's market has a Pyth feed. Without them 0. -/
+@[noinline] def pythProof (n : UInt64) (rcfg who : AccountView) : SolanaM UInt64 := do
+  if n < 5 then return 0
+  let mkt   ← AccountView.nextCursor who
+  let relay ← AccountView.nextCursor mkt
+  nonDup mkt
+  checkBoundMkt mkt (AccountView.dataPtr rcfg)
+  checkRelay mkt relay
+  if (← loadU8 (AccountView.dataPtr relay) FeedRelay.CfgOff.sourceType) == FeedRelay.SRC_PUSH then return 0
+  return 1
+
+/-- Op 17 `DropClose` `[seat(W), rcfg, wallet or trading key(S), mkt, relayCfg]`: the wish was not filled in its time (`mayDrop`). Free of charge. The last two accounts
+    may be left out; with them a wish on a market with a Pyth feed goes after `ASK_LIFE` s, for no price fills it after that. All others take `WISH_LIFE` slots too.
     While the pool closes the seat only the owner's part ends, as early as their own wish would. -/
 def handleDropClose (input : Ptr) : SolanaM Unit := do
   let (n, seat, _, progId) ← parseIxOnly input
@@ -1330,13 +1375,14 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
   let (now, ts) ← FeedRelay.getClock
   mayTrade s (AccountView.keyPtr who) now
   SolanaM.require ((← loadU8 s SeatOff.state) != 0) OErr.busy
+  let pyth ← pythProof n rcfg who
   forceOver s now
   if (← stillForced s now) == 1 then
     SolanaM.require ((← loadU64 s SeatOff.askQty) != 0) OErr.notYet
-    SolanaM.require (ts > (← loadU64 s SeatOff.askTime) + ASK_LIFE) OErr.notYet
+    SolanaM.require ((← ownOver s now ts pyth) == 1) OErr.notYet
     noWish s
   else
-    mayDrop s now ts
+    mayDrop s now ts pyth
     endAsk s 4 0 0
 
 /-! ### A pool that loses too much closes the winners -/
@@ -1352,7 +1398,7 @@ def handleDropClose (input : Ptr) : SolanaM Unit := do
     for ever. A wish that is over does not come back. No number is used: closes on their way still go. -/
 @[noinline] def takeOver (s : Ptr) (now ts : UInt64) : SolanaM Unit := do
   if (← loadU8 s SeatOff.state) == ASKED then
-    if now <= (← loadU64 s SeatOff.askSlot) + PUSH_LIFE then
+    if now <= (← loadU64 s SeatOff.askSlot) + WISH_LIFE then
       forceBeside s now
       return ()
   startAsk s 0 0 now ts
@@ -1505,7 +1551,7 @@ A seat with enough margin is left out and does not refuse the transaction, so no
 /-- The seat's position is gone: orders signed for it are used up, resting ones too, and a wish to close ends. -/
 @[noinline] def endUnder (s : Ptr) (how px qty : UInt64) : SolanaM Unit := do
   storeU8 s SeatOff.state 0
-  storeU8 s SeatOff.askLate 0
+  storeU8 s SeatOff.askNear 0
   nextSeq s
   restCancel s 0xFFFFFFFFFFFFFFFF
   log64 EVT_UNDER how px qty (← loadU64 s SeatOff.pfl)

@@ -32,7 +32,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
   He can do it again while the mark walks. Measured in a fall of 95 % with 5,000 in the insurance pool: closed one crank late it has 4,563 left, three late 4,119, ten late 2,750 (rows `CRASH`). It depends on a
   keeper that closes within seconds; nothing on chain makes sure of it. Trading pools and other markets do not pay. The same is so in every market whose mark is behind its price.
 - **Very fast markets.** The pushers read the pools at slightly different moments. When the price runs by more than about 15 % a minute (an estimate, not measured) they can differ by
-  more than the band, and then there is no new price. The pool still opens on the old one until it is 100 slots old (rows `AGE`), in a market that moves fast; liquidation goes on at the last mark.
+  more than the band, and then there is no new price. A pool with signed orders still opens until that price is 150 slots old (op 14, `closed-wish.ts` rows `silent`; pools that trade by op 1: 100 slots, rows `AGE`), in a market that moves fast; liquidation goes on at the last mark.
 - **No price for longer than the market's `maxStaleness`** (1,500 to 9,000 slots, we use 4,500: 18 to 30 minutes, by how fast the network makes slots): anybody can end the market at the last mark.
   Somebody who can hold two sources apart for that long can end it.
 - A set of 2 of 3 cannot grow to 5 keys (point 15). The change to 3 of 5 for mainnet is a new set, new feeds and new markets.
@@ -66,7 +66,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
 ## Liveness
 
 6. **No quorum, no price.** If fewer than `k` pushers post fresh agreeing prices (outage, disagreement > band, pause), the record stops updating.
-   The pool goes on opening on the last agreed price until it is 100 slots old, 24 to 40 s; only a pause or a halt stops it at once. Core treats the market as stale once the price is older than the market's `maxStaleness`
+   A pool goes on opening until the last agreed price is 150 slots or 150 s old (op 14, at prices that the servers sign for each order; pools that trade by op 1: 100 slots); only a pause or a halt stops it at once. Closes go on. Core treats the market as stale once the price is older than the market's `maxStaleness`
    (set at creation, 1,500 to 9,000 slots for the markets of users, we use 4,500; Core counts the age from its last
    accepted crank, which may itself use a record up to 150 slots old): it becomes reduce-only and anyone may start its wind-down,
    which is final. This is the same rule Pyth-priced markets follow today.
@@ -75,7 +75,7 @@ What is different from the points below for a feed of version 2 (FeedRelay sourc
    call) and is then disarmed until the guardian re-arms it; with more than 28 feeds one pauser key cannot stop them all. Pausers cannot unpause.
 8. **The publish slot is when posts landed, not when the price was observed.** Source data behind a fresh record can be up to the pusher's TWAP
    window plus `maxAgeSecs` (at most 60 s) plus the source's own age old, plus whatever record age the reader accepts (FeedRelay: its
-   `maxSourceAge`, 150 slots for our markets; the pool's price check: 100 slots).
+   `maxSourceAge`, 150 slots for our markets; the pool's price check of op 1: 100 slots; op 14: the relay's `maxSourceAge`).
 
 ## Governance
 
