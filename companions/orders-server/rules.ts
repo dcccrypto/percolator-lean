@@ -308,6 +308,8 @@ export const greeting = (from: number, to: number, nonce: string) => Buffer.from
 
 /** the clocks of two servers may differ by so many seconds */
 export const TIME_OFF = 5;
+/** from here on it is said, while they still sign; and a server whose clock is so far behind the chain's does not start */
+export const TIME_ALARM = 2, TIME_START = 4;
 /** Rule 3: the whole fill with the second signer's signature, or an error. The leader has signed it before (`first`), so the second signer can send it itself:
  *  nobody gets a signature here that they could keep in their hand. `mark` and `pos` as this server sees them. */
 export function coSign(me: { /** the order as the other one has it: the trader may have signed the same order twice, with two signatures */ s?: Signed;  idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
