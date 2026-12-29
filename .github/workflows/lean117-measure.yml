@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
       - uses: actions/download-artifact@v4
-        with: {name: core-elfs, path: .measure/elfs/core, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
+        with: {name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@v4
         with: {pattern: 'elf-*', path: companions/build, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
       - uses: actions/setup-node@v4
@@ -44,7 +44,7 @@ jobs:
         working-directory: companions
         env: {V: '${{ matrix.variant }}', S: '${{ matrix.scene }}', LIST: '${{ matrix.list }}', TAKE: '${{ matrix.take }}'}
         run: |
-          export CORE_SO=$GITHUB_WORKSPACE/.measure/elfs/core/percolator.so
+          export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so
           L=/tmp/$V-$S${LIST:+-$LIST}-take$TAKE.log
           { echo "head $(git rev-parse HEAD~1)  variant $V  scene $S  LIST=$LIST  take $TAKE  $(date -u +%FT%TZ)  cores $(nproc)"; } > $L
           if [ $V = live ]; then R=$(git rev-parse 77e8b3906^{commit}); d=orders-server-live; mkdir $d; for f in server rules pays; do git show $R:companions/orders-server/$f.ts > $d/$f.ts; done; export SERVER=$d/server.ts; (cd $d && sha256sum server.ts rules.ts) >> $L; else sha256sum orders-server/server.ts orders-server/rules.ts >> $L; fi
@@ -63,8 +63,9 @@ jobs:
         id: [N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, N12, N13, N14, N15, N16, N17, N18]
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 2}
       - uses: actions/download-artifact@v4
-        with: {name: core-elfs, path: .measure/elfs/core, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
+        with: {name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@v4
         with: {pattern: 'elf-*', path: companions/build, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}'}
       - uses: actions/setup-node@v4
@@ -77,7 +78,7 @@ jobs:
       - name: Mutant
         env: {ID: '${{ matrix.id }}'}
         run: |
-          mkdir -p .measure/run; { echo "head $(git rev-parse HEAD~1)  mutant $ID  $(date -u +%FT%TZ)"; sha256sum companions/orders-server/server.ts companions/orders-server/rules.ts companions/e2e/rw/orders-servers.ts companions/e2e/orders-server-unit.ts .measure/elfs/core/percolator.so; } > /tmp/$ID.log
+          mkdir -p .measure/run; { echo "head $(git rev-parse HEAD~1)  mutant $ID  $(date -u +%FT%TZ)"; mkdir -p .measure/elfs/core; cp src/percolator-lean-a653dcf/build/percolator.so .measure/elfs/core/; sha256sum companions/orders-server/server.ts companions/orders-server/rules.ts companions/e2e/rw/orders-servers.ts companions/e2e/orders-server-unit.ts .measure/elfs/core/percolator.so; } > /tmp/$ID.log
           TREE=.. python3 .measure/r2/mutants.py $ID | tee -a /tmp/$ID.log; grep -E "ok / |FAIL" .measure/run/mutant-r2-$ID.log | cut -c1-300 | tee -a /tmp/$ID.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
