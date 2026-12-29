@@ -269,14 +269,17 @@ def ASK_DELAY : UInt64 := 12
 def ASK_LIFE  : UInt64 := 20
 /-- With a feed of our pushers a quorum of the posts that the price counts was made at least `PUSH_DELAY` slots after the wish (`publishSlot` is the
     slot of the k-th newest post that agrees, `PushFeedModel.agg_slot_quorum`) and is at most `PUSH_AGE` slots old: each pusher posts every 10.5 s,
-    so right after a post the second newest is about 3.5 s old. -/
-def PUSH_DELAY : UInt64 := 15
+    so right after a post the second newest is about 3.5 s old.
+    **A post is not a look.** Our robots post the mean of what they saw in 23 s (keeper `MEAN_MS`), and a post lands about 1.2 s after it was made, 5.3 s at worst in
+    999 of 1,000. The wish waits until all of that is from after it: 130 slots are 28 s from 0.216 s a slot on. If slots get faster or the mean gets longer, this
+    number has to grow. With 15 slots, as before, a wish was filled at a mean mostly from before it, and who asked right after a fall was paid by the pool. -/
+def PUSH_DELAY : UInt64 := 130
 def PUSH_AGE   : UInt64 := 60
-/-- and this is the last slot after the wish in which it can be filled. A pusher that fell silent may hold the time of the feed back for a while. -/
+/-- The owner's own wish can be filled up to this many slots after it. Until then nobody takes it back (`ownOver`). A pusher that fell silent may hold the time of the
+    feed back for a while. -/
+def WISH_LIFE  : UInt64 := 320
+/-- The last slot after op 21 in which a close by the pool can be filled. That one waits for nothing (`askPrice`). -/
 def PUSH_LIFE  : UInt64 := 150
-/-- A wish that is up to so many slots older than the pool's close beside it keeps its slot exactly; an older one, up to `PUSH_LIFE`, to two slots (`lateOf`: the
-    105 values that byte 7 has above `PUSH_LIFE`). -/
-def EARLY_EXACT : UInt64 := 60
 /-- An opening needs the mark this close to both prices (bps). It protects the trader from paying for a mark that lags; the pool does not need it, the trader
     pays the worse of the two anyway. 30 as for fills at the mark would close quiet tokens: after a trade their sources differ by the DEX's own fee. -/
 def ORDER_GAP  : UInt64 := 100

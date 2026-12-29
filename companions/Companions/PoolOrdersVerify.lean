@@ -13,9 +13,12 @@
      never pays more than it has. `forcedNear_ok`, `pairNear_ok`: nor in the two other closes that its owner did not ask for.
   7. `the_mark_moves_only_on_a_price_that_closes`: the relay and the controller ask one function whether a price counts; `mayDrop_forced`, `stillForced_ok`, `forceGone_ok`: a close by the
      pool can be dropped or begun anew only after the last slot in which it can be filled; `askPrice_forced`: it waits for nothing and takes the prices that ops 22 and 23 take; `no_opening_at_the_stop`: where it can begin nobody opens against the pool again; `mayFill_ok`: meanwhile only closes are filled; `forced_part`: it
-     closes no more than the pool holds of the other side and than the record covers; `ownOf_lateOf`, `ownOf_later`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
+     closes no more than the pool holds of the other side and than the record covers; `ownOf_wishWord`, `takeOver_keeps`, `nearOnly_ok`, `askOwn_forced`, `askFits_ok`, `wishFits_forced`, `withOwn_ok`: what the owner asked for goes with
      it, asking does not put the pool's close off, and the pool's own part never gets smaller by that; `numbersOver_ok`: a seat that closes leaves no number to the next one.
-  8. `heldWord_ok`, `wasCut_ok`, `cut_waits`: when Core has cut the pool's position past this program the mark waits both ways until a look; `nothing_to_close_nothing_waits`: less than one contract stops nothing.
+  8. `a_wish_is_filled_only_at_a_later_price`, `the_owners_part_waits_too`: with our pushers no wish of an owner is filled at a post that landed less than 130 slots after it;
+     `nobody_takes_a_wish_back_while_a_price_can_fill_it`, `a_new_key_does_not_take_a_wish_back`: and until its time is over it stays;
+     `no_opening_on_a_silent_feed`, `closes_do_not_ask_the_feed`: openings need a price in the feed that would move the mark now, closes do not.
+  9. `heldWord_ok`, `wasCut_ok`, `cut_waits`: when Core has cut the pool's position past this program the mark waits both ways until a look; `nothing_to_close_nothing_waits`: less than one contract stops nothing.
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
@@ -761,8 +764,8 @@ theorem stillForced_ok {sd : Ptr} {now r : UInt64} {s t : SvmState} (h : stillFo
       exact ⟨e2, by simp only [show ((0 : UInt64) = 1) = False from by decide, false_iff]; exact fun x => absurd x.2 (by omega)⟩
     · exact ⟨e2, by simp only [true_iff]; exact ⟨c, Nat.le_of_not_lt fun x => c2 (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
 
-/-- **A close by the pool is not dropped while it can still be filled**: `laterPush` fills until `askSlot + PUSH_LIFE`, and dropping starts one slot after. -/
-theorem mayDrop_forced {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : mayDrop sd now ts s = .ok () t) (hf : s.readU8 (sd + SeatOff.state) = FORCED) :
+/-- **A close by the pool is not dropped while it can still be filled**: `askPrice` fills until `askSlot + PUSH_LIFE`, and dropping starts one slot after. -/
+theorem mayDrop_forced {sd : Ptr} {now ts pyth : UInt64} {s t : SvmState} (h : mayDrop sd now ts pyth s = .ok () t) (hf : s.readU8 (sd + SeatOff.state) = FORCED) :
     t = s ∧ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat < now.toNat := by
   unfold mayDrop at h
   replace h := SvmPeel.bind_loadU8_ok h
@@ -866,10 +869,10 @@ private theorem at_ (sd : Ptr) (o : UInt64) (ho : o.toNat < 320) (hsd : sd.toNat
 theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h : askOwn sd qty worst now ts s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
     (hf : s.readU8 (sd + SeatOff.state) = FORCED) (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) :
     t.readU64 (sd + SeatOff.askSlot) = s.readU64 (sd + SeatOff.askSlot) ∧ t.readU8 (sd + SeatOff.state) = FORCED ∧ s.readU64 (sd + SeatOff.askQty) = 0 := by
-  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd
+  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askNear (by decide) hsd
   have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
   have a128 := at_ sd SeatOff.askSlot (by decide) hsd; have a136 := at_ sd SeatOff.askTime (by decide) hsd
-  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askLate.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
+  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askNear.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
     show SeatOff.askSlot.toNat = 128 from rfl, show SeatOff.askTime.toNat = 136 from rfl] at a6 a7 a112 a120 a128 a136
   unfold askOwn at h
   obtain ⟨r, s1, h0, g⟩ := (bind_ok_iff ..).mp h
@@ -882,96 +885,75 @@ theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h
   obtain ⟨c, h⟩ := SvmPeel.bind_require_ok h
   replace h := SvmPeel.bind_storeU64_ok h
   replace h := SvmPeel.bind_storeU64_ok h
-  replace h := SvmPeel.bind_storeU64_ok h
-  replace h := SvmPeel.bind_loadU64_ok h
-  have e := (storeU8_ok_iff ..).mp h
+  have e := (storeU64_ok_iff ..).mp h
   subst e
   refine ⟨?_, ?_, by simpa using c⟩
-  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
+  · rw [MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega),
       MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
-  · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
-      MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), hf]
+  · rw [MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
+      MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega), hf]
 
-/-- Byte 7 fits: `lateOf` is at most 255, and it is this. -/
-theorem lateOf_nat {at_ own : UInt64} (h : own ≤ at_) (hl : at_.toNat - own.toNat ≤ 150) : (lateOf at_ own).toUInt8.toUInt64.toNat =
-    if at_.toNat = own.toNat then 0 else if at_.toNat - own.toNat ≤ 60 then 150 + (at_.toNat - own.toNat)
-    else if at_.toNat - own.toNat < 150 then 150 + (at_.toNat - own.toNat + 61) / 2 else 255 := by
-  have h' := UInt64.le_iff_toNat_le.mp h
-  have hd : (at_ - own).toNat = at_.toNat - own.toNat := UInt64.toNat_sub_of_le _ _ h
-  have c60 : UInt64.toNat 60 = 60 := rfl
-  have c150 : UInt64.toNat 150 = 150 := rfl
-  have c2 : UInt64.toNat 2 = 2 := rfl
-  have c1 : UInt64.toNat 1 = 1 := rfl
-  unfold lateOf PUSH_LIFE EARLY_EXACT
-  by_cases e0 : at_.toNat = own.toNat
-  · rw [if_pos (UInt64.le_iff_toNat_le.mpr (by omega)), if_pos e0, UInt64.toNat_inj.mp e0, UInt64.sub_self]; rfl
-  · rw [if_neg (fun c => e0 (by have := UInt64.le_iff_toNat_le.mp c; omega)), if_neg e0]
-    by_cases e1 : at_.toNat - own.toNat ≤ 60
-    · rw [if_pos (UInt64.le_iff_toNat_le.mpr (by rw [hd, c60]; exact e1)), if_pos e1]
-      simp only [UInt64.toNat_toUInt8, UInt8.toNat_toUInt64, UInt64.toNat_add, hd, c150]; omega
-    · rw [if_neg (fun c => e1 (by have := UInt64.le_iff_toNat_le.mp c; rwa [hd, c60] at this)), if_neg e1]
-      by_cases e2 : at_.toNat - own.toNat < 150
-      · rw [if_pos (UInt64.lt_iff_toNat_lt.mpr (by rw [hd, c150]; exact e2)), if_pos e2]
-        simp only [UInt64.toNat_toUInt8, UInt8.toNat_toUInt64, UInt64.toNat_add, UInt64.toNat_div, hd, c150, c60, c1, c2]; omega
-      · rw [if_neg (fun c => e2 (by have := UInt64.lt_iff_toNat_lt.mp c; rwa [hd, c150] at this)), if_neg e2]; rfl
+private theorem mask32 (a : UInt64) : (a &&& 0xFFFFFFFF).toNat = a.toNat % 2 ^ 32 := by
+  rw [UInt64.toNat_and, show UInt64.toNat 0xFFFFFFFF = 2 ^ 32 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
 
-theorem ownOf_nat {at_ late : UInt64} (hb : late.toNat ≤ 255) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) : (ownOf at_ late).toNat =
-    if late.toNat ≤ 150 then at_.toNat + late.toNat else if late.toNat ≤ 210 then at_.toNat - (late.toNat - 150) else at_.toNat - ((late.toNat - 150) * 2 - 60) := by
-  unfold ownOf PUSH_LIFE EARLY_EXACT
-  simp only [UInt64.le_iff_toNat_le]
-  split
-  · rename_i c; replace c : late.toNat ≤ 150 := c
-    rw [if_pos c, UInt64.toNat_add]; omega
-  · rename_i c; replace c : ¬ late.toNat ≤ 150 := c
-    have e : (late - 150).toNat = late.toNat - 150 := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by show 150 ≤ late.toNat; omega))
-    rw [if_neg c]
-    split
-    · rename_i d; replace d : late.toNat ≤ 210 := d
-      rw [if_pos d, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), e]
-    · rename_i d; replace d : ¬ late.toNat ≤ 210 := d
-      have m : ((late - 150) * 2).toNat = (late.toNat - 150) * 2 := by rw [UInt64.toNat_mul, e]; show (late.toNat - 150) * 2 % 2 ^ 64 = _; omega
-      have g : ((late - 150) * 2 - 60).toNat = (late.toNat - 150) * 2 - 60 := by
-        rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by show 60 ≤ _; omega)), m]; rfl
-      rw [if_neg d, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), g]
+private theorem high_wishWord (own ts : UInt64) : (wishWord own ts >>> 32).toNat = own.toNat % 2 ^ 32 := by
+  have e : wishWord own ts >>> 32 = own &&& 0xFFFFFFFF := by
+    apply UInt64.eq_of_toBitVec_eq
+    ext i hi
+    unfold wishWord
+    simp only [UInt64.toBitVec_shiftRight, UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, UInt64.toBitVec_and]
+    have m : (UInt64.toBitVec 0xFFFFFFFF) = (BitVec.allOnes 32).setWidth 64 := by decide
+    have k : (UInt64.toBitVec 32 % 64).toNat = 32 := by decide
+    rw [m]
+    simp only [BitVec.ushiftRight_eq', BitVec.shiftLeft_eq', k, BitVec.getElem_ushiftRight, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_and,
+      BitVec.getLsbD_setWidth, BitVec.getElem_and, BitVec.getElem_setWidth, BitVec.getLsbD_allOnes, BitVec.getLsbD_eq_getElem hi]
+    by_cases c : i < 32
+    · simp [c, show 32 + i < 64 by omega]
+    · simp [c, show ¬ 32 + i < 64 by omega]
+  rw [e, mask32]
 
-/-- What byte 7 says, read again. -/
-theorem ownOf_lateOf_nat {at_ own : UInt64} (h : own ≤ at_) (hl : at_.toNat - own.toNat ≤ 150) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) :
-    (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat =
-    if at_.toNat - own.toNat ≤ 60 then own.toNat else at_.toNat - (at_.toNat - own.toNat + 1) / 2 * 2 := by
-  have h' := UInt64.le_iff_toNat_le.mp h
-  have b := lateOf_nat h hl
-  by_cases e0 : at_.toNat = own.toNat
-  · rw [if_pos e0] at b; rw [ownOf_nat (by omega) h2 h3, b, if_pos (by omega), if_pos (by omega)]; omega
-  · rw [if_neg e0] at b
-    by_cases e1 : at_.toNat - own.toNat ≤ 60
-    · rw [if_pos e1] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_pos (by omega), if_pos e1]; omega
-    · rw [if_neg e1] at b
-      by_cases e2 : at_.toNat - own.toNat < 150
-      · rw [if_pos e2] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_neg (by omega), if_neg e1]; omega
-      · rw [if_neg e2] at b; rw [ownOf_nat (by omega) h2 h3, b, if_neg (by omega), if_neg (by omega), if_neg e1]; omega
+private theorem low_wishWord (own ts : UInt64) : wishWord own ts &&& 0xFFFFFFFF = ts &&& 0xFFFFFFFF := by
+  apply UInt64.eq_of_toBitVec_eq
+  ext i hi
+  unfold wishWord
+  simp only [UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, UInt64.toBitVec_and]
+  have m : (UInt64.toBitVec 0xFFFFFFFF) = (BitVec.allOnes 32).setWidth 64 := by decide
+  have k : (UInt64.toBitVec 32 % 64).toNat = 32 := by decide
+  rw [m]
+  simp only [BitVec.shiftLeft_eq', k, BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_shiftLeft, BitVec.getElem_setWidth, BitVec.getLsbD_allOnes]
+  by_cases c : i < 32 <;> simp [c]
 
-/-- **The wish keeps its slot**: what byte 7 says beside a close by the pool is the wish's own slot, if that is at most `EARLY_EXACT` slots back. -/
-theorem ownOf_lateOf {at_ own : UInt64} (h : own ≤ at_) (hm : at_.toNat - own.toNat ≤ 60) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) :
-    ownOf at_ (lateOf at_ own).toUInt8.toUInt64 = own :=
-  UInt64.toNat_inj.mp (by rw [ownOf_lateOf_nat h (by omega) h2 h3, if_pos hm])
-
-/-- A wish that came later than the slot of the pool's close, by `PUSH_LIFE` at most, keeps its slot too. -/
-theorem ownOf_later {at_ own : UInt64} (h : at_ ≤ own) (hl : own.toNat - at_.toNat ≤ 150) (h2 : 200 ≤ at_.toNat) (h3 : at_.toNat + 255 < 2 ^ 64) :
-    ownOf at_ (lateOf at_ own).toUInt8.toUInt64 = own := by
-  have h' := UInt64.le_iff_toNat_le.mp h
-  have hd : (own - at_).toNat = own.toNat - at_.toNat := UInt64.toNat_sub_of_le _ _ h
-  have b : (lateOf at_ own).toUInt8.toUInt64.toNat = own.toNat - at_.toNat := by
-    unfold lateOf; rw [if_pos h, UInt8.toNat_toUInt64, UInt64.toNat_toUInt8, hd]; omega
+/-- **The wish keeps its slot, exactly**: what the seat says beside a close by the pool of slot `at_` is the wish's own slot, whether it came up to `WISH_LIFE` slots before
+    that close or up to `PUSH_LIFE` after it. So nobody makes a wish older or younger by marking the seat. -/
+theorem ownOf_wishWord {at_ own ts : UInt64} (hb : at_.toNat ≤ own.toNat + 320) (hl : own.toNat ≤ at_.toNat + 150) : ownOf at_ (wishWord own ts) = own := by
+  have hw := high_wishWord own ts
+  have a := at_.toNat_lt; have o := own.toNat_lt
+  have d1 : ((at_ - wishWord own ts >>> 32) &&& 0xFFFFFFFF).toNat = (at_.toNat + 2 ^ 32 - own.toNat % 2 ^ 32) % 2 ^ 32 := by
+    rw [mask32, UInt64.toNat_sub, hw]; omega
+  have d2 : ((wishWord own ts >>> 32 - at_) &&& 0xFFFFFFFF).toNat = (own.toNat + 2 ^ 32 - at_.toNat % 2 ^ 32) % 2 ^ 32 := by
+    rw [mask32, UInt64.toNat_sub, hw]; omega
+  unfold ownOf
   apply UInt64.toNat_inj.mp
-  rw [ownOf_nat (by omega) h2 h3, b, if_pos hl]; omega
+  by_cases c : own.toNat ≤ at_.toNat
+  · rw [if_pos (UInt64.le_iff_toNat_le.mpr (by rw [d1]; show _ ≤ 320; omega)), UInt64.toNat_sub, d1]; omega
+  · rw [if_neg (fun x => by have := UInt64.le_iff_toNat_le.mp x; rw [d1] at this; replace this : _ ≤ 320 := this; omega),
+      if_pos (UInt64.le_iff_toNat_le.mpr (by rw [d2]; show _ ≤ 150; omega)), UInt64.toNat_add, d2]; omega
+
+/-- And its time, to the second. -/
+theorem wishTime_wishWord {own ts : UInt64} (h : ts.toNat < 2 ^ 32) : wishWord own ts &&& 0xFFFFFFFF = ts := by
+  rw [low_wishWord]; apply UInt64.toNat_inj.mp; rw [mask32]; omega
+
+theorem wishTime_ok {sd : Ptr} {r : UInt64} {s t : SvmState} (h : wishTime sd s = .ok r t) : r = s.readU64 (sd + SeatOff.askTime) &&& 0xFFFFFFFF ∧ t = s := by
+  unfold wishTime at h
+  exact bpure (SvmPeel.bind_loadU64_ok h)
 
 /-- Taking a wish back does not touch the slot. -/
 theorem noWish_slot {sd : Ptr} {s t : SvmState} {u : Unit} (h : noWish sd s = .ok u t) (hsd : sd.toNat + 320 ≤ 2 ^ 64) :
     t.readU64 (sd + SeatOff.askSlot) = s.readU64 (sd + SeatOff.askSlot) := by
-  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd
+  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askNear (by decide) hsd
   have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
   have a128 := at_ sd SeatOff.askSlot (by decide) hsd
-  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askLate.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
+  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askNear.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
     show SeatOff.askSlot.toNat = 128 from rfl] at a6 a7 a112 a120 a128
   unfold noWish at h
   replace h := SvmPeel.bind_loadU8_ok h
@@ -985,42 +967,35 @@ theorem noWish_slot {sd : Ptr} {s t : SvmState} {u : Unit} (h : noWish sd s = .o
   replace h := SvmPeel.bind_storeU8_ok h
   split at h
   · replace h := SvmPeel.bind_storeU8_ok h
-    replace h := SvmPeel.bind_loadU64_ok h
+    obtain ⟨w, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+    obtain rfl := (wishTime_ok h1).2
     unfold log64 sysLog64 at h
     cases h
     show SvmState.readU64 _ _ = _
     rw [show ∀ (x : SvmState) (l : List String) (p : Ptr), SvmState.readU64 { x with logs := l } p = x.readU64 p from fun _ _ _ => rfl,
       MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega),
       MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
-  · replace h := SvmPeel.bind_loadU64_ok h
+  · obtain ⟨w, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+    obtain rfl := (wishTime_ok h1).2
     unfold log64 sysLog64 at h
     cases h
     rw [show ∀ (x : SvmState) (l : List String) (p : Ptr), SvmState.readU64 { x with logs := l } p = x.readU64 p from fun _ _ _ => rfl,
       MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega),
       MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
 
-/-- An older one gets at most one slot older and never younger, and the delay is over for it either way. -/
-theorem ownOf_older {at_ own : UInt64} (h : own ≤ at_) (hm : 60 < at_.toNat - own.toNat) (hl : at_.toNat - own.toNat ≤ 150) (h2 : 200 ≤ at_.toNat)
-    (h3 : at_.toNat + 255 < 2 ^ 64) :
-    (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat ≤ own.toNat ∧ own.toNat ≤ (ownOf at_ (lateOf at_ own).toUInt8.toUInt64).toNat + 1 ∧
-    own.toNat + PUSH_DELAY.toNat < at_.toNat := by
-  have h' := UInt64.le_iff_toNat_le.mp h
-  have d : PUSH_DELAY.toNat = 15 := rfl
-  rw [ownOf_lateOf_nat h hl h2 h3, if_neg (by omega), d]
-  refine ⟨by omega, by omega, by omega⟩
-
-/-- **A close by the pool leaves an own wish that can still be filled what it asked for**: its size, its worst price and (`ownOf_lateOf`) its own slot. The
+/-- **A close by the pool leaves an own wish that can still be filled what it asked for**: its size, its worst price and (`ownOf_wishWord`) its own slot and time. The
     pool's close begins to wait now, so no price from before the pool had to close the seat fills it. -/
 theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOver sd now ts s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
-    (ha : s.readU8 (sd + SeatOff.state) = ASKED) (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + PUSH_LIFE).toNat) :
-    t.readU64 (sd + SeatOff.askSlot) = now ∧ t.readU8 (sd + SeatOff.askLate) = (lateOf now (s.readU64 (sd + SeatOff.askSlot))).toUInt8 ∧
+    (ha : s.readU8 (sd + SeatOff.state) = ASKED) (hl : now.toNat ≤ (s.readU64 (sd + SeatOff.askSlot) + WISH_LIFE).toNat) :
+    t.readU64 (sd + SeatOff.askSlot) = now ∧
+    t.readU64 (sd + SeatOff.askTime) = wishWord (s.readU64 (sd + SeatOff.askSlot)) (s.readU64 (sd + SeatOff.askTime) &&& 0xFFFFFFFF) ∧
     t.readU8 (sd + SeatOff.state) = FORCED ∧
     t.readU64 (sd + SeatOff.askQty) = s.readU64 (sd + SeatOff.askQty) ∧ t.readU64 (sd + SeatOff.askWorst) = s.readU64 (sd + SeatOff.askWorst) := by
-  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askLate (by decide) hsd
+  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askNear (by decide) hsd
   have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
-  have a128 := at_ sd SeatOff.askSlot (by decide) hsd
-  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askLate.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
-    show SeatOff.askSlot.toNat = 128 from rfl] at a6 a7 a112 a120 a128
+  have a128 := at_ sd SeatOff.askSlot (by decide) hsd; have a136 := at_ sd SeatOff.askTime (by decide) hsd
+  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askNear.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
+    show SeatOff.askSlot.toNat = 128 from rfl, show SeatOff.askTime.toNat = 136 from rfl] at a6 a7 a112 a120 a128 a136
   unfold takeOver at h
   replace h := SvmPeel.bind_loadU8_ok h
   simp only [ha, beq_self_eq_true, if_true] at h
@@ -1029,6 +1004,9 @@ theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOv
   unfold forceBeside at h
   simp only [bind_assoc] at h
   replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨w, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨rfl, rfl⟩ := wishTime_ok h1
+  replace h := SvmPeel.bind_storeU64_ok h
   replace h := SvmPeel.bind_storeU8_ok h
   replace h := SvmPeel.bind_storeU64_ok h
   replace h := SvmPeel.bind_storeU8_ok h
@@ -1036,11 +1014,13 @@ theorem takeOver_keeps {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : takeOv
   subst e
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), SvmState.readU64_writeU64_same]
-  · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), MemBytes.readU8_writeU64_disj _ _ _ _ (by omega) (by omega),
-      MemBytes.readU8_writeU8_self]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega),
+      SvmState.readU64_writeU64_same]
   · rw [MemBytes.readU8_writeU8_self]
-  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
-  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega),
+      MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
+  · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega), MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega), MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega),
+      MemBytes.readU64_writeU64_disj _ _ _ _ (by omega) (by omega) (by omega)]
 
 /-- How far from the mark a close by force may be: a tenth at most. -/
 theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forcedMost mData mark s = .ok r t) : r.toNat ≤ mark.toNat / 10 := by
@@ -1053,7 +1033,7 @@ theorem forcedMost_ok {mData : Ptr} {mark r : UInt64} {s t : SvmState} (h : forc
 
 /-- **A wish that stood beside a close by the pool closes at most a tenth from the mark**, like that close, also when its owner named no worst price. -/
 theorem nearOnly_ok {sd mData : Ptr} {px : UInt64} {s t : SvmState} (h : nearOnly sd mData px s = .ok () t) (hs : s.readU8 (sd + SeatOff.state) ≠ FORCED)
-    (hn : s.readU8 (sd + SeatOff.askLate) ≠ 0) :
+    (hn : s.readU8 (sd + SeatOff.askNear) ≠ 0) :
     ∃ s1 s2 most far, forcedMost mData (s.readU64 (mData + MktOff.markPrice)) s1 = .ok most s2 ∧ far.toNat ≤ most.toNat ∧ most.toNat ≤ (s.readU64 (mData + MktOff.markPrice)).toNat / 10 ∧
       ∃ s0, apartBy px (s.readU64 (mData + MktOff.markPrice)) s0 = .ok far s1 := by
   unfold nearOnly at h
@@ -1120,6 +1100,195 @@ theorem numbersOver_ok {sd : Ptr} {s t : SvmState} (h : numbersOver sd s = .ok (
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨c, -⟩ := SvmPeel.bind_require_ok h
   exact ⟨slot, s1, h0, UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true c)⟩
+
+/-! ### 7b. A wish is filled at a price from after it, and nobody takes it back while such a price can come -/
+
+/-- What `pushNow` leaves of the memory below its `out` does not matter to these rules; that the slot of the price is read from the same feed does. -/
+theorem laterPush_ok {rl out : Ptr} {feed : AccountView} {asked now : UInt64} {s t : SvmState} (h : laterPush rl feed asked now out s = .ok () t) :
+    asked + PUSH_DELAY ≤ t.readU64 (AccountView.dataPtr feed + OracleAdapter.FeedOff.publishSlot) ∧ now ≤ asked + WISH_LIFE := by
+  unfold laterPush at h
+  obtain ⟨⟨⟩, s1, -, h⟩ := (bind_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨c, h⟩ := SvmPeel.bind_require_ok h
+  obtain ⟨c2, e⟩ := (require_ok_iff ..).mp h
+  subst e
+  exact ⟨of_decide_eq_true c, of_decide_eq_true c2⟩
+
+/-- **A wish to close is filled only at a price from after it.** On a market of our pushers op 16 takes for an owner's wish that stands alone only a price whose post
+    landed at least 130 slots after the wish, and only up to 320 slots after it. (That a post holds nothing that is older than 130 slots is the robots' part: `PUSH_DELAY`.) -/
+theorem a_wish_is_filled_only_at_a_later_price {sd rl out : Ptr} {feed : AccountView} {now ts : UInt64} {s t : SvmState}
+    (h : askPrice sd rl feed now ts out s = .ok () t) (hp : s.readU8 (rl + FeedRelay.CfgOff.sourceType) = FeedRelay.SRC_PUSH)
+    (hs : s.readU8 (sd + SeatOff.state) ≠ FORCED) :
+    ∃ asked, (∃ s1, storeTwo ts PUSH_AGE out s = .ok () s1 ∧ asked = s1.readU64 (sd + SeatOff.askSlot)) ∧
+      asked + 130 ≤ t.readU64 (AccountView.dataPtr feed + OracleAdapter.FeedOff.publishSlot) ∧ now ≤ asked + 320 := by
+  unfold askPrice at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [hp] at h
+  simp only [beq_self_eq_true, if_true] at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_neg (by simpa using hs)] at h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  exact ⟨_, ⟨s1, h1, rfl⟩, laterPush_ok h⟩
+
+theorem ownSlot_alone {sd : Ptr} {r : UInt64} {s t : SvmState} (h : ownSlot sd s = .ok r t) (hs : s.readU8 (sd + SeatOff.state) ≠ FORCED) :
+    r = s.readU64 (sd + SeatOff.askSlot) ∧ t = s := by
+  unfold ownSlot at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_pos (by simpa using hs)] at h
+  exact bpure h
+
+theorem ownSlot_same {sd : Ptr} {r : UInt64} {s t : SvmState} (h : ownSlot sd s = .ok r t) : t = s := by
+  unfold ownSlot at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU8_ok h
+  split at h
+  · exact (bpure h).2
+  · exact (bpure (SvmPeel.bind_loadU64_ok h)).2
+
+/-- **The owner's part beside a close by the pool waits just as long**: op 16 adds it (`partOnly` says 0) only at a price that landed 130 slots after the owner's own wish,
+    and not after its 320 slots. -/
+theorem the_owners_part_waits_too {sd d len now : UInt64} {feed : AccountView} {s t : SvmState} (h : partOnly sd d len feed now s = .ok 0 t)
+    (hf : s.readU8 (sd + SeatOff.state) = FORCED) :
+    ∃ own, ownSlot sd s = .ok own s ∧ ¬ s.readU64 (AccountView.dataPtr feed + OracleAdapter.FeedOff.publishSlot) < own + 130 ∧ ¬ own + 320 < now := by
+  have rest : ∀ {s : SvmState}, (do
+      let made ← loadU64 (AccountView.dataPtr feed) OracleAdapter.FeedOff.publishSlot
+      if made + PUSH_AGE < now then return 1
+      let own ← ownSlot sd
+      if made < own + PUSH_DELAY then return 1
+      if own + WISH_LIFE < now then return 1
+      return 0 : SolanaM UInt64) s = .ok 0 t →
+      ∃ own, ownSlot sd s = .ok own s ∧ ¬ s.readU64 (AccountView.dataPtr feed + OracleAdapter.FeedOff.publishSlot) < own + 130 ∧ ¬ own + 320 < now := by
+    intro s h
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h
+    · exact absurd (bpure h).1 (by decide)
+    obtain ⟨own, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+    obtain rfl := ownSlot_same h1
+    split at h <;> rename_i c1
+    · exact absurd (bpure h).1 (by decide)
+    split at h <;> rename_i c2
+    · exact absurd (bpure h).1 (by decide)
+    exact ⟨own, h1, c1, c2⟩
+  unfold partOnly at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_neg (by simp [hf])] at h
+  split at h
+  · replace h := SvmPeel.bind_loadU8_ok h
+    split at h
+    · exact absurd (bpure h).1 (by decide)
+    · exact rest h
+  · exact rest h
+
+/-- What `ownOver` asks for: the wish's time in seconds is over, and its slots are, unless the market is proved to have a Pyth feed. -/
+theorem ownOver_ok {sd : Ptr} {now ts pyth : UInt64} {s t : SvmState} (h : ownOver sd now ts pyth s = .ok 1 t) :
+    t = s ∧ ¬ ts ≤ (s.readU64 (sd + SeatOff.askTime) &&& 0xFFFFFFFF) + ASK_LIFE ∧
+      (pyth = 1 ∨ ∃ own, ownSlot sd s = .ok own s ∧ ¬ now ≤ own + 320) := by
+  unfold ownOver at h
+  obtain ⟨w, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨rfl, rfl⟩ := wishTime_ok h1
+  split at h <;> rename_i c
+  · exact absurd (bpure h).1 (by decide)
+  split at h <;> rename_i c1
+  · exact ⟨(bpure h).2, c, .inl (by simpa using c1)⟩
+  obtain ⟨own, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  obtain rfl := ownSlot_same h2
+  split at h <;> rename_i c2
+  · exact absurd (bpure h).1 (by decide)
+  · exact ⟨(bpure h).2, c, .inr ⟨own, h2, c2⟩⟩
+
+/-- **Nobody takes a wish back while a price can still fill it.** If op 17 lets the owner's wish go, then no price fills it any more, however it is priced: on a market of
+    our pushers its 320 slots are over (op 16 asks `now ≤ askSlot + 320`), on a Pyth market its 20 seconds are (op 16 asks `ts ≤ asked + 20`). -/
+theorem nobody_takes_a_wish_back_while_a_price_can_fill_it {sd : Ptr} {now ts pyth : UInt64} {s t : SvmState} (h : mayDrop sd now ts pyth s = .ok () t)
+    (hs : s.readU8 (sd + SeatOff.state) ≠ FORCED) :
+    ¬ ts ≤ (s.readU64 (sd + SeatOff.askTime) &&& 0xFFFFFFFF) + ASK_LIFE ∧ (pyth = 1 ∨ ¬ now ≤ s.readU64 (sd + SeatOff.askSlot) + 320) := by
+  unfold mayDrop at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [if_neg (by simpa using hs)] at h
+  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  obtain rfl : r = 1 := by simpa using c
+  obtain ⟨-, c1, c2⟩ := ownOver_ok h1
+  refine ⟨c1, c2.imp id ?_⟩
+  rintro ⟨own, h2, c3⟩
+  rwa [← (ownSlot_alone h2 hs).1]
+
+/-- Nor with a new trading key: a wish whose 320 slots are not over keeps its size, its worst price and its slot (it may only be held near the mark, `nearOnly`). -/
+theorem a_new_key_does_not_take_a_wish_back {sd : Ptr} {now ts : UInt64} {s t : SvmState} (h : keysChanged sd now ts s = .ok () t) (hsd : sd.toNat + 320 ≤ 2 ^ 64)
+    (ha : s.readU8 (sd + SeatOff.state) = ASKED) (hl : now ≤ s.readU64 (sd + SeatOff.askSlot) + 320) :
+    t.readU8 (sd + SeatOff.state) = ASKED ∧ t.readU64 (sd + SeatOff.askSlot) = s.readU64 (sd + SeatOff.askSlot) ∧
+    t.readU64 (sd + SeatOff.askQty) = s.readU64 (sd + SeatOff.askQty) ∧ t.readU64 (sd + SeatOff.askWorst) = s.readU64 (sd + SeatOff.askWorst) := by
+  have a6 := at_ sd SeatOff.state (by decide) hsd; have a7 := at_ sd SeatOff.askNear (by decide) hsd
+  have a112 := at_ sd SeatOff.askQty (by decide) hsd; have a120 := at_ sd SeatOff.askWorst (by decide) hsd
+  have a128 := at_ sd SeatOff.askSlot (by decide) hsd
+  simp only [show SeatOff.state.toNat = 6 from rfl, show SeatOff.askNear.toNat = 7 from rfl, show SeatOff.askQty.toNat = 112 from rfl, show SeatOff.askWorst.toNat = 120 from rfl,
+    show SeatOff.askSlot.toNat = 128 from rfl] at a6 a7 a112 a120 a128
+  have hs : s.readU8 (sd + SeatOff.state) ≠ FORCED := by rw [ha]; decide
+  unfold keysChanged at h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain rfl : s1 = s := by
+    unfold forceOver at h1
+    replace h1 := SvmPeel.bind_loadU8_ok h1
+    rw [if_pos (by simpa using hs)] at h1
+    exact (bpure h1).2
+  obtain ⟨r, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  by_cases c : r = 1
+  · subst c
+    obtain ⟨-, -, c2⟩ := ownOver_ok h2
+    rcases c2 with c2 | ⟨own, h3, c3⟩
+    · exact absurd c2 (by decide)
+    · exact absurd (by rw [(ownSlot_alone h3 hs).1]; exact hl) c3
+  · have e2 : s2 = s1 := by
+      unfold ownOver at h2
+      obtain ⟨w, s3, h4, h2⟩ := (bind_ok_iff ..).mp h2
+      obtain ⟨-, rfl⟩ := wishTime_ok h4
+      split at h2
+      · exact (bpure h2).2
+      split at h2
+      · exact (bpure h2).2
+      obtain ⟨own, s4, h5, h2⟩ := (bind_ok_iff ..).mp h2
+      obtain rfl := ownSlot_same h5
+      split at h2 <;> exact (bpure h2).2
+    subst e2
+    rw [if_neg (by simpa using c)] at h
+    replace h := SvmPeel.bind_loadU8_ok h
+    rw [if_pos (by simp [ha])] at h
+    have e := (storeU8_ok_iff ..).mp h
+    subst e
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [MemBytes.readU8_writeU8_disj _ _ _ _ (fun e => by have := congrArg UInt64.toNat e; omega), ha]
+    · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
+    · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
+    · rw [MemBytes.readU64_writeU8_disj _ _ _ _ (by omega) (by omega)]
+
+/-- **No opening on a silent feed.** On a market of our pushers an opening passes `freshFeed` only if the feed has a price that the relay would move the mark on now: the
+    pushers agreed on it at most `maxSourceAge` slots and as many seconds ago. -/
+theorem no_opening_on_a_silent_feed {rl : Ptr} {source : AccountView} {now ts free : UInt64} {s t : SvmState} (h : freshFeed rl source now ts free s = .ok () t)
+    (hf : free ≠ 1) (hp : s.readU8 (rl + FeedRelay.CfgOff.sourceType) = FeedRelay.SRC_PUSH) :
+    s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.price) ≠ 0 ∧ s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ now ∧
+      now - s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) ∧
+      ts ≤ s.readU64 (AccountView.dataPtr source + PushFeed.FeedOff.aggTime) + s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) := by
+  unfold freshFeed at h
+  rw [if_neg (by simpa using hf)] at h
+  replace h := SvmPeel.bind_loadU8_ok h
+  rw [hp] at h
+  simp only [bne_self_eq_false, Bool.false_eq_true, if_false] at h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  obtain rfl : r = 0 := by simpa using c
+  exact FeedRelay.pushState_ok h1
+
+/-- **Closes are never refused for that**: an order that only closes, and a covered exit, pass whatever the feed says. -/
+theorem closes_do_not_ask_the_feed {rl : Ptr} {source : AccountView} {now ts flags exitQ : UInt64} {s : SvmState} (h : exitQ = 1 ∨ (flags >>> 1) &&& 1 = 1) :
+    (do freshFeed rl source now ts (← onlyOut flags exitQ)) s = .ok () s := by
+  have e : onlyOut flags exitQ s = .ok 1 s := by
+    unfold onlyOut
+    by_cases c : exitQ = 1
+    · rw [if_pos (by simpa using c)]; rfl
+    · rw [if_neg (by simpa using c), h.resolve_left c]; rfl
+  exact (bind_run e).trans rfl
 
 /-! ### 8. Two seats against each other, and the end of a forced close's price -/
 
