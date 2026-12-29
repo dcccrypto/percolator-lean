@@ -440,8 +440,8 @@ const /** orders that another server passes on, a second; what it says against a
 /** Every seat that is on chain (`Listed`). Who names one of these takes nothing from its address and does not wait behind orders for seats that are not there: a tenth of the budget of new seats is held for it (`Budget`).
  *  The list is read whole over `rpc`, now and every minute, and new ones also come as news on a line of its own (`listWss`: a node that takes `programSubscribe`; the line guard does not). While either fails, or both,
  *  a seat that is not in it is treated as without the list */
-const listed = new Listed(cfg.mostListed), /** an address has 30 new seats at once and 6 a second of the list: their names are no secret, and one address could name them all. Seats that are not in the list count against the same, but leave half of it: else an address had
- *  its share of the list on top of what it has without one, and half as many addresses would use up the budget of all */ listedFrom = new Addresses(0, 30, 6); setInterval(() => listedFrom.clean(now()), 60_000);
+const listed = new Listed(cfg.mostListed), /** an address has 30 new seats at once and 4 a second of the list (without one it has some 5 a second at most): their names are no secret, and one address could name them all. Seats that are not in the list count against the same, but leave half of it: else an address had
+ *  its share of the list on top of what it has without one, and half as many addresses would use up the budget of all */ listedFrom = new Addresses(0, 30, 4); setInterval(() => listedFrom.clean(now()), 60_000);
 const opened = (data: string) => Listed.seat(Buffer.from(data, "base64")), seatsOnly = () => { const mark = Buffer.alloc(4); mark.writeUInt32LE(ord.SEAT_MAGIC, 0); return [{ dataSize: ord.SEAT_SIZE }, { memcmp: { offset: 0, bytes: bs58.encode(mark) } }]; };
 async function readList() {
   let over = false;
