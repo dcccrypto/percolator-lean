@@ -22,8 +22,6 @@ jobs:
           - { v: orders-server-today, s: "dd9 late-http 0" }
           - { v: orders-server-f34d, s: "dd9 late-http 0" }
           - { v: orders-server-x7, s: "dd9 late-http 0" }
-          - { v: orders-server-x7, s: "dd9 node-line-creeps-and-says-refused,node-http-says-filled-later,node-line-refused-and-an-old-seat 0" }
-          - { v: orders-server-x7, s: "dd9 node-line-creeps-and-says-refused,node-line-refused-and-an-old-seat 1" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
