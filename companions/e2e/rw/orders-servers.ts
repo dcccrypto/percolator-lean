@@ -836,12 +836,12 @@ await run("door-hunt", async () => { // the nightly hunt on 13379c53 (29 Dec): w
   }
 
   { // the server could not find out: the address's share of reads is used up (by orders for a seat that is known), and a real seat that is new here is named with a key of our own
-    const c = await line("203.0.113.4"), s = W.sit(p, 5_000n * U), mine = Keypair.generate(); await c.say(hello(s));
-    for (let i = 0; i < 7; i++) c.w.send(JSON.stringify(probe(s.seat, Keypair.generate(), s.pfl))); await sleep(400);
+    const c = await line("203.0.113.4"), mine = Keypair.generate(), known = Array.from({ length: 7 }, () => W.sit(p, 5_000n * U)); for (const s of known) await c.say(hello(s));
+    for (const s of known) c.w.send(JSON.stringify(probe(s.seat, Keypair.generate(), s.pfl))); await sleep(100);
     const t = W.sit(p, 5_000n * U), unsure = await c.say(probe(t.seat, mine, t.pfl), 6000);
     // 20 addresses that have missed use the small share of such addresses up; this one is one of them from now on
     const bad = await Promise.all(Array.from({ length: 20 }, (_, i) => line(`203.0.113.${100 + i}`))); await Promise.all(bad.map((b) => b.say(fake()))); await sleep(1500);
-    const heard = () => c.heard.filter((x) => x.t === "no").length, n = heard(); for (const b of bad) b.w.send(JSON.stringify(fake())); await sleep(5); c.w.send(JSON.stringify(fake())); await until(() => heard() > n, 3000); const after = c.heard.filter((x) => x.t === "no")[n]?.code;
+    const heard = () => c.heard.filter((x) => x.t === "no").length; let n = 0; for (let k = 0; k < 12; k++) { for (const b of bad) b.w.send(JSON.stringify(fake())); if (k === 6) { n = heard(); c.w.send(JSON.stringify(fake())); } await sleep(40); } await until(() => heard() > n, 3000); const after = c.heard.filter((x) => x.t === "no")[n]?.code;
     check("SRV.door-unsure-is-unsure", unsure === "busy", unsure); check("SRV.door-unsure-then-the-small-share", after === "busy", `${after}`); c.w.close(); bad.forEach((b) => b.w.close()); }
 
   { // proof is an order with the key of a seat: it ends a wait, also when another server has passed an order of that seat on before
@@ -852,7 +852,10 @@ await run("door-hunt", async () => { // the nightly hunt on 13379c53 (29 Dec): w
     const a = await c.say(fake()); await sleep(5100); const b = await c.say(fake()), d = await c.say(fake()); check("SRV.door-proof-once-for-a-seat", a === "seat" && b === "seat" && d === "busy", `${a}, ${b}, ${d}`); orders.w.close(); c.w.close(); }
   { // while three quarters of the budget are there all are looked up at once, below that one at a time for each new address: 25 addresses send 8 each while the node takes its time
     await anew(cfg_); const all = await Promise.all(Array.from({ length: 25 }, (_, i) => line(`203.0.113.${200 + i}`))), ask = all.map(() => Array.from({ length: 8 }, fake)); late.first = 1500; const n0 = infoReads;
-    try { all.forEach((c, i) => ask[i].forEach((m) => c.w.send(JSON.stringify(m)))); await sleep(800); const n = infoReads - n0; check("SRV.door-together-while-there-is-room", n >= 55 && n <= 90, `${n} questions to the node at once`); } finally { late.first = 0; await sleep(2500); all.forEach((c) => c.w.close()); } }
+    try { all.forEach((c, i) => ask[i].forEach((m) => c.w.send(JSON.stringify(m)))); await sleep(2200); const n = infoReads - n0; check("SRV.door-together-while-there-is-room", n >= 55 && n <= 90, `${n} questions to the node at once`); } finally { late.first = 0; await sleep(2500); all.forEach((c) => c.w.close()); } }
+  { // a mistake of one does not hold back the others behind the same address: a hello for a seat that is not there, then 12 traders at once
+    await anew(cfg_); const c = await line("203.0.113.11"); await c.say(hello({ seat: Keypair.generate().publicKey })); const seats = Array.from({ length: 12 }, () => W.sit(p, 0n)); for (const s of seats) c.w.send(JSON.stringify(hello(s)));
+    await until(() => c.heard.filter((x) => x.t === "ready" || x.t === "no").length >= 13, 5000); const n = c.heard.filter((x) => x.t === "ready").length; check("SRV.door-after-a-mistake-all-together", n === 12, `${n} of 12 ready`); c.w.close(); }
   { // the signature is looked at before there is room (13379c53), so that a broken order uses no room up. What does one address get the server to check in 5 s, at most?
     const hook = `${dir}/count.cjs`; fs.writeFileSync(hook, `const c=require("crypto"),fs=require("fs"),v=c.verify;let n=0;c.verify=function(...a){n++;return v.apply(this,a)};require("module").syncBuiltinESMExports();setInterval(()=>fs.writeFileSync(${JSON.stringify(dir)}+"/checks."+process.pid,String(n)),50).unref();`);
     process.env.NODE_OPTIONS = `--require ${hook}`; try { await anew(cfg_); } finally { delete process.env.NODE_OPTIONS; }
@@ -868,14 +871,14 @@ await run("door-hunt", async () => { // the nightly hunt on 13379c53 (29 Dec): w
 await run("door-honest", async () => { // how long an honest new trader waits, and how often a server says busy. No limits of time here: the numbers are compared between versions
   const cfg_ = { address: { connections: 40, burst: 120, rate: 40 } };
   /** a page: hello, both servers' answer (or `atOnce`, a slow phone that has both on its way), then the order, again 500 ms after a no. From `t0` until it is filled */
-  const visit = async (ip: string, t0: number, atOnce = false, s: Seat = W.sit(p, 5_000n * U)) => {
-    const c = await phone(ip), h = { t: "hello", pool, seat: b58(s.seat) }, answered = () => [c.a, c.b].every((x) => x.heard.some((y) => y.t === "ready" || y.t === "no")); c.send(h);
-    if (!atOnce) for (let again = 0; again < 20; again++) { await until(answered, 3000); if ([c.a, c.b].every((x) => x.heard.some((y) => y.t === "ready"))) break; await sleep(500); c.a.heard.length = c.a.heard.filter((y) => y.t === "slot" || y.code === "busy").length; c.b.heard.length = c.b.heard.filter((y) => y.t === "slot" || y.code === "busy").length; c.send(h); }
-    const n = seqOf(s); let ms = -1, busy = 0; while (now() - t0 < 25_000) { const m = make(s); c.send(m.msg); await until(() => seqOf(s) > n || c.all().filter((y) => y.t === "no" && y.job === m.id).length >= 2, 4000); if (seqOf(s) > n) { ms = now() - t0; break; } await sleep(500); }
-    busy = c.all().filter((y) => y.code === "busy").length; c.close(); return { ms, busy };
+  const visit = async (ip: string, t0: number, atOnce = false, s: Seat = W.sit(p, 5_000n * U), hello = true) => {
+    let busy = 0; const c = await phone(ip), h = { t: "hello", pool, seat: b58(s.seat) }, forget = () => { for (const x of [c.a, c.b]) for (let i = x.heard.length; i--; ) if (x.heard[i].t === "no") { if (x.heard[i].code === "busy") busy++; x.heard.splice(i, 1); } }, answered = () => [c.a, c.b].every((x) => x.heard.some((y) => y.t === "ready" || y.t === "no")); if (hello) c.send(h);
+    if (hello && !atOnce) for (let again = 0; again < 20; again++) { await until(answered, 3000); if ([c.a, c.b].every((x) => x.heard.some((y) => y.t === "ready"))) break; await sleep(500); forget(); c.send(h); }
+    const n = seqOf(s); let ms = -1; while (now() - t0 < 25_000) { const m = make(s); c.send(m.msg); await until(() => seqOf(s) > n || c.all().filter((y) => y.t === "no" && y.job === m.id).length >= 2, 4000); if (seqOf(s) > n) { ms = now() - t0; break; } await sleep(500); }
+    forget(); c.close(); return { ms, busy };
   };
   const row = (name: string, r: { ms: number; busy: number }[]) => { const t = r.map((x) => x.ms).sort((a, b) => a - b), out = t.filter((x) => x < 0).length; console.log(`NUM honest-${name}: ${r.length} traders, ms median ${t[t.length >> 1]}, most ${t.at(-1)}, not filled ${out}, busy heard ${r.reduce((n, x) => n + x.busy, 0)}`); check(`SRV.honest-${name}`, out === 0, `${out} of ${r.length} not filled`); };
-  const together = (n: number, ip: (i: number) => string, atOnce = false) => { const seats = Array.from({ length: n }, () => W.sit(p, 5_000n * U)), t0 = now(); return Promise.all(seats.map((s, i) => visit(ip(i), t0, atOnce, s))); };
+  const together = (n: number, ip: (i: number) => string, atOnce = false, hello = true) => { const seats = Array.from({ length: n }, () => W.sit(p, 5_000n * U)), t0 = now(); return Promise.all(seats.map((s, i) => visit(ip(i), t0, atOnce, s, hello))); };
   try {
     for (const node of [0, 400]) {
       late.first = node; await anew(cfg_);
@@ -885,6 +888,7 @@ await run("door-honest", async () => { // how long an honest new trader waits, a
       await anew(cfg_); row(`shared-16-node${node}`, await together(16, () => "100.64.3.2")); tidy();
       await anew(cfg_); row(`shared-30-node${node}`, await together(30, () => "100.64.3.3")); tidy();
     }
+    for (const node of [0, 60]) { late.first = node; for (const n of [16, 24]) { await anew(cfg_); row(`shared-${n}-orders-without-hello-node${node}`, await together(n, () => "100.64.3.4", false, false)); tidy(); } }
     late.first = 400; await anew(cfg_); { const c = await phone("100.64.4.1"); c.send({ t: "hello", pool, seat: b58(Keypair.generate().publicKey) }); await sleep(700); row("shared-8-after-one-mistake", await together(8, () => "100.64.4.1")); c.close(); tidy(); }
     late.first = 0; for (const behind of [1200, 3000]) { await anew(cfg_); const s = W.sit(p, 5_000n * U); hidden.set(b58(s.seat), now() + behind); row(`seat-not-at-the-node-yet-${behind}`, [await visit("100.64.5.1", now(), false, s)]); tidy(); }
     for (const shared of [false, true]) {
