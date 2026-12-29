@@ -2,7 +2,7 @@
 name: failover-b
 on:
   push:
-    branches: ['test/failover-b8']
+    branches: ['test/failover-b9']
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf
   BUILT: "52478894072"   # the run of #115 that built and certified the programs
-  GW_REV: 51923887320d6aeaf9bed26bb912be46f3cc5956
+  GW_REV: 5096cbc0625bc5cefbcc5eb93a3786a13a4863c9
 jobs:
   lot:
     runs-on: ubuntu-latest
@@ -21,21 +21,31 @@ jobs:
       matrix:
         include:
           - { arm: guard, lot: "none,errors,http-500,http-slow" }
+          - { arm: today, lot: "none,errors,http-500,http-slow" }
           - { arm: guard, lot: "http-gone,line-cut,one-line-cut,relay-killed" }
+          - { arm: today, lot: "http-gone,line-cut,one-line-cut,relay-killed" }
           - { arm: guard, lot: "line-gone,paid-gone,line-refuses" }
+          - { arm: today, lot: "line-gone,paid-gone,line-refuses" }
           - { arm: guard, lot: "http-silent,silent,line-silent" }
+          - { arm: today, lot: "http-silent,silent,line-silent" }
           - { arm: guard, lot: "dec-28,dec-28-restart" }
+          - { arm: today, lot: "dec-28,dec-28-restart" }
           - { arm: guard, lot: "dec-28-free-late" }
+          - { arm: today, lot: "dec-28-free-late" }
           - { arm: guard, lot: "both-20s,both-silent-20s" }
+          - { arm: today, lot: "both-20s,both-silent-20s" }
           - { arm: guard, lot: "both-140s" }
+          - { arm: today, lot: "both-140s" }
           - { arm: guard, lot: "free-gone,free-silent,slot-stands" }
-          - { arm: guard, lot: "guard-killed,guards-killed,guard-hangs" }
+          - { arm: today, lot: "free-gone,free-silent,slot-stands" }
           - { arm: guard, lot: "closed,lie" }
+          - { arm: today, lot: "closed,lie" }
           - { arm: guard, lot: "crowd:line-gone,dec-28,none" }
+          - { arm: today, lot: "crowd:line-gone,dec-28,none" }
           - { arm: guard, lot: "room:dec-28,none" }
-          - { arm: guard, lot: "guard-restart-then-next-hangs" }
-          - { arm: guard, lot: "guards-restart-then-one-hangs" }
+          - { arm: today, lot: "room:dec-28,none" }
           - { arm: guard, lot: "rolling,free-ahead-90" }
+          - { arm: today, lot: "rolling,free-ahead-90" }
           - { arm: guard, lot: "behind-15" }
           - { arm: today, lot: "behind-15" }
           - { arm: guard, lot: "ahead-15" }
@@ -60,7 +70,6 @@ jobs:
           - { arm: today, lot: "paid-5s-then-ahead-15" }
           - { arm: guard, lot: "crowd:free-behind-15" }
           - { arm: today, lot: "crowd:free-behind-15" }
-          - { arm: today, lot: "free-ahead-90,rolling" }
           - { arm: guard, lot: "course:11x50" }
           - { arm: today, lot: "course:11x50" }
           - { arm: guard, lot: "course:12x50" }
@@ -85,6 +94,9 @@ jobs:
           - { arm: today, lot: "seeds:2051" }
           - { arm: guard, lot: "seeds:2076" }
           - { arm: today, lot: "seeds:2076" }
+          - { arm: guard, lot: "guard-killed,guards-killed,guard-hangs" }
+          - { arm: guard, lot: "guard-restart-then-next-hangs" }
+          - { arm: guard, lot: "guards-restart-then-one-hangs" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
