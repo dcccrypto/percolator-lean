@@ -35,7 +35,7 @@ for (const every of list("EVERY", "5,25,50,75,150,300").map(Number)) for (const 
     }
     W.wait(1); crank();
   }
-  const left = size() !== 0n, end = lost(); runs++; if (end > MOST || !W.conserved()) { bad++; console.log(`FAIL ROUNDS.${mode}.${every}: the pool lost ${end.toFixed(1)} %`); }
+  const left = size() !== 0n, end = lost(); runs++; if (process.env.VERBOSE) console.log(`ran  ROUNDS.${mode}.${every}`); if (end > MOST || !W.conserved()) { bad++; console.log(`FAIL ROUNDS.${mode}.${every}: the pool lost ${end.toFixed(1)} %`); }
   console.log(`ROUND ${mode} tick ${TICK} look every ${LEAST ? `${LEAST} to ` : ""}${every}${LEAST ? ` seed ${seed}` : ""}: stop at ${l0.toFixed(1)} %, mark ${f(m0)} -> ${f(W.markOf(p))}, ${left ? "STILL OPEN" : "closed"} after ${now() - s0} slots; pool lost ${end.toFixed(1)} %; op 21 ${n21} op 16 ${n16}; chosen agreements ${agreed}; conserved ${W.conserved()}; ${JSON.stringify(no)}`);
 }
 console.log(`closed-rounds: ${runs - bad} ok / ${bad} failed`); if (bad) process.exit(1);
