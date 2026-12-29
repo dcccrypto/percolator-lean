@@ -14,19 +14,26 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer commit of a PR cancels the PR's older run. Runs of a push or by hand have a group of their own: never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: companions-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
   VERBOSE: "1"   # every check is printed with its name (into the logs-* files), so that what ran can be counted
+  # how many parts the suites are cut into (the step "Parts of the suites")
+  ORDERS_PARTS: 3
+  SERVERS_PARTS: 14
+  PAGE_PARTS: 8
 jobs:
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     outputs:
       programs: ${{ steps.plan.outputs.programs }}
+      corekey: ${{ steps.corekey.outputs.key }}
+      parts: ${{ steps.parts.outputs.parts }}
       custody: ${{ steps.plan.outputs.custody }}
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +44,15 @@ jobs:
           if [ -f companions/e2e/run-rw.sh ]; then p="$p,\"PositionCustody\",\"BufferTranche\""; c=true
           else echo "::warning::PositionCustody and BufferTranche are not ported in this tree: not built, not proved, not tested"; fi
           echo "programs=[$p]" >> "$GITHUB_OUTPUT"; echo "custody=$c" >> "$GITHUB_OUTPUT"
+      # The suites are cut into parts that run side by side. The names of the parts and the number each step divides by come from the same
+      # three figures, so no part can be forgotten in the list. Which scene, section or run is in which part: companions/e2e/rw/ci-seconds.json.
+      - name: Parts of the suites
+        id: parts
+        run: |
+          list() { local i; echo "$1"; for ((i = 2; i <= $2; i++)); do echo "$1-$i"; done; }
+          parts=$({ echo programs; list orders "$ORDERS_PARTS"; echo waits; echo waits-2; for ((i = 0; i < SERVERS_PARTS; i++)); do echo "servers-$i"; done; echo servers-three; echo random; echo random-2
+                    for ((i = 1; i <= PAGE_PARTS; i++)); do echo "page-$i"; done; } | jq -R . | jq -cs .)
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"; echo "$parts"
       - name: Core source
         run: |
           git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
@@ -45,12 +61,16 @@ jobs:
         run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
       - name: elan
         run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # everything the Core files come from is in the key: CORE_REV (source, lean-svm pin, certify script) and the toolchain
+      - name: Core cache key
+        id: corekey
+        run: echo "key=rwcore-${CORE_REV:0:8}-${{ hashFiles('companions/lean-toolchain') }}-v1" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: ${{ steps.corekey.outputs.key }}
       - name: Compile Core and lean-svm
         working-directory: ${{ env.PIN }}
         run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -20
@@ -80,34 +100,56 @@ jobs:
         program: ${{ fromJSON(needs.core.outputs.programs) }}
     steps:
       - uses: actions/checkout@v4
+      - name: File name
+        id: name
+        env:
+          M: ${{ matrix.program }}
+        run: echo "so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so" >> "$GITHUB_OUTPUT"
+      # A certified program is taken from the cache only if every input is the same: the Core revision, every Lean file of companions, the
+      # lake files, the toolchain, the certify script and the file of expected hashes. On a push or a run by hand it is never taken.
+      - name: Certified program from an earlier run with the same inputs
+        id: cert
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: companions/certified
+          key: cert-${{ runner.os }}-${{ runner.arch }}-${{ matrix.program }}-${{ env.CORE_REV }}-${{ hashFiles('companions/**/*.lean', 'companions/lakefile.toml', 'companions/lake-manifest.json', 'companions/lean-toolchain', 'companions/ci/certify-addon.sh', 'companions/ci/rw-elfs.sha256', 'companions/ci/rw-core-elfs.sha256') }}
       - name: Core source
+        if: steps.cert.outputs.cache-hit != 'true'
         run: |
           git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
           git -C "$PIN" checkout -q FETCH_HEAD
       - name: More memory
+        if: steps.cert.outputs.cache-hit != 'true'
         run: sudo fallocate -l 20G /mnt/sw && sudo chmod 600 /mnt/sw && sudo mkswap /mnt/sw && sudo swapon /mnt/sw; free -g
       - name: elan
+        if: steps.cert.outputs.cache-hit != 'true'
         run: curl -sSfL --retry 8 --retry-all-errors -o /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none && echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v4
+        if: steps.cert.outputs.cache-hit != 'true'
         with:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: ${{ needs.core.outputs.corekey }}
           fail-on-cache-miss: true
       - name: Build and certify
+        if: steps.cert.outputs.cache-hit != 'true'
         working-directory: companions
         env:
           M: ${{ matrix.program }}
+        run: PIN_DIR=$GITHUB_WORKSPACE/$PIN ./ci/certify-addon.sh "$M"
+      # also after a cache hit: the four certificates in the log, and the program is the one that was certified then
+      - name: The certificates
+        working-directory: companions
+        env:
+          SO: ${{ steps.name.outputs.so }}
+          HIT: ${{ steps.cert.outputs.cache-hit }}
         run: |
-          set -o pipefail
-          so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so
-          E=$M; [ "$M" != RiskController ] || E=PoolOrders   # the entry point of risk_controller.so is in PoolOrders.lean, which imports RiskController.lean
-          lake build "Companions.$E" | tail -20
-          P=$GITHUB_WORKSPACE/$PIN; S=$P/.lake/packages/lean-svm/.lake/build; mkdir -p build
-          LEAN_PATH=$S/lib/lean:$P/.lake/build/lib/lean:.lake/build/lib/lean "$S/bin/lean-svm" build "Companions.$E" "Companions.$E.entrypoint" -o "build/$so" --certify | tee certify.log
-          for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certify.log || { echo "FAIL: $c not certified"; exit 1; }; done
-          sha256sum "build/$so"; ls -l "build/$so"
+          [ "$HIT" != true ] || echo "::notice::$SO: certificate of an earlier run with the same inputs, not certified again"
+          for c in translation 'lower cert' 'opt cert' refinement; do grep -qE "^ *$c +: CERTIFIED" certified/certify.log || { echo "FAIL: $c not certified"; exit 1; }; done
+          (cd certified && sha256sum -c "$SO.sha256")
+          mkdir -p build; cp "certified/$SO" "build/$SO"; ls -l "build/$SO"
       # uploaded before the comparison, so that a file that differs can be looked at and the suites still say how the source behaves
       - uses: actions/upload-artifact@v4
         with:
@@ -117,11 +159,16 @@ jobs:
       - name: Compare with the file we deploy
         working-directory: companions
         env:
-          M: ${{ matrix.program }}
+          SO: ${{ steps.name.outputs.so }}
         run: |
-          so=$(echo "$M" | sed -E 's/([a-z])([A-Z])/\1_\2/g' | tr A-Z a-z).so
-          [ "$(grep -c "  $so\$" ci/rw-elfs.sha256)" = 1 ] || { echo "FAIL: ci/rw-elfs.sha256 has no single line for $so"; exit 1; }
-          cd build; grep "  $so\$" ../ci/rw-elfs.sha256 | sha256sum -c -
+          [ "$(grep -c "  $SO\$" ci/rw-elfs.sha256)" = 1 ] || { echo "FAIL: ci/rw-elfs.sha256 has no single line for $SO"; exit 1; }
+          cd build; grep "  $SO\$" ../ci/rw-elfs.sha256 | sha256sum -c -
+      - name: Keep the certified program
+        if: steps.cert.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: companions/certified
+          key: cert-${{ runner.os }}-${{ runner.arch }}-${{ matrix.program }}-${{ env.CORE_REV }}-${{ hashFiles('companions/**/*.lean', 'companions/lakefile.toml', 'companions/lake-manifest.json', 'companions/lean-toolchain', 'companions/ci/certify-addon.sh', 'companions/ci/rw-elfs.sha256', 'companions/ci/rw-core-elfs.sha256') }}
 
   proofs:
     needs: core
@@ -142,7 +189,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-1dad92c4-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: ${{ needs.core.outputs.corekey }}
           fail-on-cache-miss: true
       - name: Proof files (import list Companions.lean), no sorry, standard axioms only
         working-directory: companions
@@ -163,7 +210,7 @@ jobs:
           lake env lean --run ci/check-ltv-relay-native.lean
           ./ci/check-rc-launcher-layout.sh
 
-  client:
+  client-units:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -195,9 +242,32 @@ jobs:
                    launcher-client{9,12,16}-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit orders-server-unit orders-server-fuzz; do
             echo "== $f"; ../node_modules/.bin/tsx $f.ts > /tmp/u.log 2>&1 || { R=1; grep -i fail /tmp/u.log | head; echo "FAIL: $f"; }; tail -1 /tmp/u.log; n=$((n+1))
           done; echo "$n suites"; exit $R
+  client-fee-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
       - name: Custody fee code against the Agave reference (fixed and random seed)
         working-directory: companions
         run: ./ci/check-custody-fee-fuzz.sh
+
+  # the name the check had before; green only if every part of it is
+  client:
+    needs: [client-units, client-fee-fuzz]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both parts passed
+        env:
+          UNITS: ${{ needs.client-units.result }}
+          FUZZ: ${{ needs.client-fee-fuzz.result }}
+        run: echo "units=$UNITS fee-fuzz=$FUZZ"; [ "$UNITS" = success ] && [ "$FUZZ" = success ]
 
   suites:
     needs: [core, build]
@@ -207,7 +277,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:   # every suite is in one part; together they are the list of before
-        part: [programs, orders, waits, servers-0, servers-1, servers-three, random, page-1, page-2, page-3, page-4, page-5, page-6, page-7, page-8, page-9]
+        part: ${{ fromJSON(needs.core.outputs.parts) }}
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -251,19 +321,29 @@ jobs:
         run: |
           CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh opengate opengate-fuzz usermarket > /tmp/um.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|ok / " /tmp/um.log | cut -c1-400 | tail -40; exit $r
       - name: Priced orders against pools (mainnet feature set), with a random test against a second model
-        if: ${{ !cancelled() && (matrix.part == 'orders' || matrix.part == 'waits' || startsWith(matrix.part, 'servers') || matrix.part == 'random') }}
+        if: ${{ !cancelled() && (startsWith(matrix.part, 'orders') || startsWith(matrix.part, 'waits') || startsWith(matrix.part, 'servers') || startsWith(matrix.part, 'random')) }}
         working-directory: companions
         env:
           SUITE: ${{ matrix.part }}
         run: |
-          case $SUITE in orders) S="closed-dex orders";; waits) S="closed-waits closed-cuts closed-rounds orders-funding orders-pays";; servers-three) S="orders-servers"; export THREE=1;; servers-*) S="orders-servers"; export PART=${SUITE#servers-}/2;; random) S="orders-fuzz orders-book orders-attack";; esac
-          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|^SCENE|^SUITE|ok / " /tmp/ord.log | cut -c1-400 | tail -250; exit $r
+          case $SUITE in
+            orders) S="closed-dex orders"; export PART=0/$ORDERS_PARTS;;
+            orders-*) S=orders; export PART=$((${SUITE#orders-} - 1))/$ORDERS_PARTS;;
+            waits) S="closed-waits closed-rounds";;
+            waits-2) S="closed-cuts orders-funding orders-pays";;
+            servers-three) S=orders-servers; export THREE=1;;
+            servers-*) S=orders-servers; export PART=${SUITE#servers-}/$SERVERS_PARTS;;
+            random) S="orders-fuzz orders-attack";;
+            random-2) S=orders-book;;
+            *) echo "FAIL: no suites for part $SUITE"; exit 1;;
+          esac
+          CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so e2e/rw/run.sh $S > /tmp/ord.log 2>&1 && r=0 || r=$?; grep -E "^FAIL|^NUM|^SCENE|^SECTION|^SUITE|ok / " /tmp/ord.log | cut -c1-400 | tail -250; exit $r
       - name: The numbers of docs/closed-dex.md
         if: ${{ !cancelled() && startsWith(matrix.part, 'page') }}
         working-directory: companions
         env:
           SUITE: ${{ matrix.part }}
-        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${SUITE#page-}/9" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
+        run: export OUT=/tmp CORE_SO=$GITHUB_WORKSPACE/$PIN/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so; python3 -I e2e/rw/closed-page.py 4 "${SUITE#page-}/$PAGE_PARTS" 2>&1 | tee /tmp/page.log; exit ${PIPESTATUS[0]}
       - name: Random walks (fixed default seed)
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
