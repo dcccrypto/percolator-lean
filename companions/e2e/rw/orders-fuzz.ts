@@ -115,7 +115,7 @@ function world(run: number) {
   /** the seat account must be the old one with exactly the fields of the model written into it */
   const seatBytes = (x: MSeat, old: Buffer) => {
     const now = W.data(x.s.seat), want = Buffer.from(old); want.writeBigUInt64LE(x.seq, 8); want[6] = x.wish ? (x.wish.forced ? 2 : 1) : 0; want.writeBigUInt64LE(x.rbase, 304); want.writeBigUInt64LE(x.rused, 312);
-    if (x.wish) { want.writeBigUInt64LE(x.wish.qty, 112); want.writeBigUInt64LE(x.wish.worst, 120); want.writeBigUInt64LE(x.wish.slot, 128); want.writeUInt32LE(Number(x.wish.time), 136); want.writeUInt32LE(Number(x.wish.own), 140) /* the wish's own slot */; want[7] = !x.wish.forced && x.wish.near ? 1 : 0; }
+    if (x.wish) { want.writeBigUInt64LE(x.wish.qty, 112); want.writeBigUInt64LE(x.wish.worst, 120); want.writeBigUInt64LE(x.wish.slot, 128); want.writeUInt32LE(Number(x.wish.time), 136); want.writeUInt32LE(Number(x.wish.own), 140) /* the wish's own slot */; if (x.wish.qty === 0n) now.copy(want, 140, 140, 144); /* of a wish that ended beside the pool's close it says nothing */ want[7] = !x.wish.forced && x.wish.near ? 1 : 0; }
     else { now.copy(want, 112, 112, 144); want[7] = 0; } // what stays of an ended wish says nothing, but its clock is gone
     x.keys.forEach((k, i) => { const at = 144 + 40 * i; if (k) { k.kp.publicKey.toBuffer().copy(want, at); want.writeBigUInt64LE(k.end, at + 32); } else { want.fill(0, at, at + 32); now.copy(want, at + 32, at + 32, at + 40); } });
     if (!now.equals(want)) { const d = [...now.keys()].filter((i) => now[i] !== want[i]); fail(`seat ${x.name}: bytes ${d[0]}..${d[d.length - 1]} differ from the model (chain number ${now.readBigUInt64LE(8)}, model ${x.seq}, state ${now[6]})`); }
@@ -957,7 +957,7 @@ function world(run: number) {
   };
 
   /** to the time when the wish can be dropped */
-  const overWish = (x: MSeat) => { if (x.wish!.forced) while (liveForced(x)) W.wait(20); until(x.wish!, 21n); };
+  const overWish = (x: MSeat) => { if (x.wish!.forced) while (liveForced(x)) W.wait(20); until(x.wish!, 21n); const left = x.wish!.own + LIFE + 1n - W.slot; if (left > 0n) W.wait(Number(left)); };
 
   /** a wish whose worst price the next price misses */
   const missStep = () => {

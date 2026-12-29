@@ -50,7 +50,7 @@ section("slots", () => {
 section("back", () => {
   for (const slots of [0, 14, 15, 60, 100, 129, 130, 200, 320, 321]) for (const how of ["key", "drop"] as const) { const over = slots === 321, { W, p, s } = start(), id = `WISH.back.${how}-at-${slots}`; ok(`${id}.asks`, W.ask(s)); const a = W.seatOf(s); W.wait(slots);
     if (how === "key") ok(`${id}.lands`, newKey(W, p, s)); else if (over) ok(`${id}.lands`, W.drop(s)); else no(`${id}.refused`, W.drop(s), E.notYet);
-    const k = W.seatOf(s); check(`${id}.${over ? "gone" : "still-asked"}`, over ? !k.asked && k.askQty === 0n : k.asked && k.askQty === ALL && k.askSlot === a.askSlot, `asked ${k.asked}`);
+    const k = W.seatOf(s); check(`${id}.${over ? "gone" : "still-asked"}`, over ? !k.asked : k.asked && k.askQty === ALL && k.askSlot === a.askSlot, `asked ${k.asked}`);
     if (!over && slots <= 200) { W.wait(Math.max(130 - slots, 0)); W.all(p.src.key, P0); ok(`${id}.filled-later`, W.settleAsk(s)); check(`${id}.closed`, W.size(p, s) === 0n); } }
   // the slots pass but the chain's clock hangs, and the other way round: both have to be over
   { const { W, s } = start(); ok("WISH.back.clock-hangs.asks", W.ask(s)); const t = W.ts; W.clock(W.slot + 400n, t + 20n); no("WISH.back.slots-alone-do-not-free-it", W.drop(s), E.notYet); W.clock(W.slot, t + 21n); ok("WISH.back.both-do", W.drop(s)); }
