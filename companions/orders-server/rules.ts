@@ -213,14 +213,14 @@ export class Addresses {
   private one(ip: string, now: number) { let x = this.at.get(ip); if (!x) this.at.set(ip, (x = { n: 0, left: this.burst, t: now })); x.left = Math.min(this.burst, x.left + (Math.max(0, now - x.t) * this.rate) / 1000); x.t = now; return x; }
   enter(ip: string, now: number): (() => void) | undefined { const x = this.one(ip, now); if (x.n >= this.most) return; x.n++; let in_ = true; return () => { if (in_) x.n--; in_ = false; }; }
   /** `cost`: more than one for what costs more */
-  may(ip: string, now: number, cost = 1, /** what stays untouched for somebody else */ keep = 0) { const x = this.one(ip, now); if (x.left < cost + keep) return false; x.left -= cost; return true; }
+  may(ip: string, now: number, cost = 1) { const x = this.one(ip, now); if (x.left < cost) return false; x.left -= cost; return true; }
   /** a fine: also more than there is, up to a whole `burst`, so for a while nothing of this address is taken */
   fine(ip: string, now: number, cost: number) { const x = this.one(ip, now); x.left = Math.max(-this.burst, x.left - cost); }
   /** who is gone and has everything back is forgotten */
   clean(now: number) { for (const [ip, x] of this.at) if (!x.n && x.left + (Math.max(0, now - x.t) * this.rate) / 1000 >= this.burst) this.at.delete(ip); }
   get size() { return this.at.size; }
 }
-/** The seats that are on chain, by their address: the whole list now and then, new ones also by news. It only opens a way in, so who is not in it is treated as if there were no list. At most `most`: who was in it stays */
+/** The seats that are on chain, by their address: the whole list now and then, new ones also by news. It only opens a way in: who is not in it is treated as without a list, but for the tenth of the budget that is held for the others (`Budget`). At most `most`: who was in it stays */
 export class Listed {
   private at = new Set<string>(); private news = new Set<string>(); /** the news of the time before the read that is asked for now: a node that lags does not have them yet */ private before = new Set<string>();
   constructor(private most = 20_000) {}
