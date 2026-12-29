@@ -218,17 +218,29 @@ export class Addresses {
 }
 /** The seats that are on chain, by their address: the whole list now and then, new ones also by news. It only opens a way in, so who is not in it is treated as if there were no list. At most `most`: who was in it stays */
 export class Listed {
-  private at = new Set<string>(); private news = new Set<string>();
+  private at = new Set<string>(); private news = new Set<string>(); /** the news of the time before the read that is asked for now: a node that lags does not have them yet */ private before = new Set<string>();
   constructor(private most = 20_000) {}
   has(id: string) { return this.at.has(id); }
   /** is this what a seat begins with? An account that is not opened yet has no mark */
   static seat(b: Buffer) { return b.length >= 6 && b.readUInt32LE(0) === ord.SEAT_MAGIC && b[5] === 1; }
-  /** what is left, of a budget of `most`, to who is in the list: a tenth, and nothing while the list is empty */
-  keep(most: number) { return this.at.size ? most / 10 : 0; }
   add(id: string) { if (this.news.size < this.most) this.news.add(id); if (this.at.size < this.most) this.at.add(id); }
-  /** the whole list is asked for now. Its answer replaces the old one: what is gone goes, and what the news brought meanwhile stays. True: there were more than it holds */
-  reading() { const since = (this.news = new Set()); return (ids: readonly string[]) => { const next = new Set<string>(), add = (id: string) => { if (next.size < this.most) next.add(id); }; for (const id of ids) if (this.at.has(id)) add(id); since.forEach(add); ids.forEach(add); this.at = next; return ids.length > this.most; }; }
+  /** the node says that there is no such seat: it was closed, and a closed one brings no news. Else it would stay until the next read, and whoever names it would ask again and again as one that is in the list */
+  drop(id: string) { this.at.delete(id); this.news.delete(id); this.before.delete(id); }
+  /** the whole list is asked for now. Its answer replaces the old one: what is gone goes, and what the news brought meanwhile, or since the read before, stays. True: there were more than it holds */
+  reading() { this.before = this.news; this.news = new Set(); return (ids: readonly string[]) => { const next = new Set<string>(), add = (id: string) => { if (next.size < this.most) next.add(id); }; for (const id of ids) if (this.at.has(id)) add(id); this.before.forEach(add); this.news.forEach(add); ids.forEach(add); this.at = next; return ids.length > this.most; }; }
   get size() { return this.at.size; }
+}
+/** A budget of new seats, `most` at once and `rate` a second. While there is a list of seats a tenth of it is held for who is in the list; what of that is not needed goes back to all. Never more for the node than the budget */
+export class Budget {
+  private left: number; private held = 0; private at?: number;
+  constructor(private most: number, private rate: number) { this.left = most; }
+  /** `has`: the seat is in the list, and may draw on what is held for those. `list`: there is one */
+  may(now: number, has: boolean, list: boolean) {
+    const part = list ? 0.1 : 0, add = (Math.max(0, now - (this.at ?? now)) * this.rate) / 1000, held = this.held + add * part; this.at = now;
+    this.held = Math.min(this.most * part, held); this.left = Math.min(this.most * (1 - part), this.left + add * (1 - part) + Math.max(0, held - this.held));
+    if (this.left >= 1) this.left--; else if (has && this.held >= 1) this.held--; else return false;
+    return true;
+  }
 }
 /** Who gets this server's signature first and has a whole fill in its hand: it can hold it back to see where the price goes. After more than `most` requests
  *  in an hour that it did not answer in time, if that is more than one in five (one in fifty for an order that the third server has no price for), it is
