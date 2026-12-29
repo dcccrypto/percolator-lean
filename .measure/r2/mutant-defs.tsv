@@ -1,6 +1,6 @@
 id	rule	file	old	new	kind	scene	row
 N01	a listed seat is let in	server.ts	if (on && (ip === undefined || listedFrom.may(ip, now()))) return	if (false) return	e2e	door-list	SRV.list-mixed-flood-100
-N02	the list is read at the start	server.ts	listing = true; readList();	listing = true;	e2e	door-list	SRV.list-holder-after-restart-in-a-flood
+N02	the list is read at the start	server.ts	listing = true; readList();	listing = true;	e2e	door-list	SRV.list-one-address-has-its-share
 N03	new seats come as news	server.ts	if (cfg.listWss) listNews();		e2e	door-list	SRV.list-mixed-flood-100
 N04	a tenth is held for the listed	rules.ts	const part = list ? 0.1 : 0	const part = 0	unit	-	budget-holds-a-tenth-for-the-listed
 N05	listed stay within the budget of all	server.ts	return all.may(now(), true, list);	return true;	e2e	door-list	SRV.list-real-seats-stay-within-budget
