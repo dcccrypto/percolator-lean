@@ -17,8 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        of: [orders-server-810d9480, orders-server-today]
-        n: [4]
+        of: [orders-server-f34dab2b, orders-server-today]
+        n: [4, 5]
         include:   # every node scene of this tree, in eight parts, with the gateway of percolator-infra#52 before the nodes; the ninth has three honest servers
           - { of: unit, n: 0 }
           - { of: unit, n: 1 }
@@ -57,7 +57,7 @@ jobs:
             if [ $N = t ]; then export THREE=1; O=node-line-refused-and-not-again,two-orders-each-signed-twice,node-line-refused-and-an-old-seat; else O=$( (grep -o 'await run("node-[a-z0-9-]*"' e2e/rw/orders-servers.ts | sed 's/await run("//; s/"//' | grep -v node-diff; echo node-line-refused-one-hears-first) | awk "NR%8==$N" | paste -sd, -); fi
             sha256sum orders-server/*.ts >> /tmp/o/sums-$V-$N.txt; r=0; ONLY=$O e2e/rw/run.sh orders-servers > /tmp/o/all-$N.log 2>&1 || r=$?; grep -E "SRV|ok /|crash" /tmp/o/all-$N.log | cut -c1-300; exit $r
           fi
-          case $N in 0) O=node-http-late,node-http-wrong-accounts;; 1) O=node-line-refused-http-apart,node-line-a-server-says-refused,node-no-slot-no-fill,node-old-answer;; 2) O=node-http-says-filled,node-start,node-line-in-use-goes-ahead,node-250;; 4) export THREE=1; O=node-line-refused-and-an-old-seat;; esac
+          case $N in 0) O=node-http-late,node-http-wrong-accounts;; 1) O=node-line-refused-http-apart,node-line-a-server-says-refused,node-no-slot-no-fill,node-old-answer;; 2) O=node-http-says-filled,node-start,node-line-in-use-goes-ahead,node-250;; 4) export THREE=1; O=node-line-refused-and-an-old-seat;; 5) O=node-http-says-filled-later,node-line-creeps-and-says-refused;; esac
           ONLY=$O SERVER=$V/server.ts e2e/rw/run.sh orders-servers > /tmp/o/$V-$N.log 2>&1 || true; grep -E "SRV|ok /|crash" /tmp/o/$V-$N.log | cut -c1-300
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
