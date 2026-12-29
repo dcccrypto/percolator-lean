@@ -6,7 +6,7 @@ import fs from "node:fs";
 const read = (f) => { const m = new Map(); for (const l of fs.readFileSync(f, "utf8").split("\n").filter(Boolean)) { const x = JSON.parse(l); m.set(x.seed, [...(m.get(x.seed) ?? []), x]); } return m; };
 const ms = (x) => (x === -1 ? 1e9 : x === -2 ? NaN : x), mid = (v) => { const y = v.filter((x) => !Number.isNaN(x)).sort((a, b) => a - b); return y.length ? y[(y.length - 1) >> 1] : NaN; }, say = (x) => (Number.isNaN(x) ? "-" : x >= 1e9 ? "never" : `${(x / 1000).toFixed(1)} s`);
 const [a, b] = [read(process.argv[2]), read(process.argv[3])], MORE = 5000, red = [], told = [], better = []; let n = 0; const all = { old: [], neu: [] }, count = { old: { never: 0, quiet: 0, after: 0, twice: 0, wrongly: 0 }, neu: { never: 0, quiet: 0, after: 0, twice: 0, wrongly: 0 } };
-const way = (w) => (w.h === "well" ? "well" : w.n ? `${w.h} ${w.n}` : w.h), course = (c) => `line ${way(c.paid)}, second ${way(c.free)}, http ${way(c.http)}${c.deaf !== "" ? `, ${c.deaf} deaf` : ""}, land ${c.land}`;
+const way = (w) => (w.h === "well" ? "well" : w.n ? `${w.h} ${w.n}` : w.h), course = (c) => `line ${way(c.paid)}, second ${way(c.free)}, http ${way(c.http)}${c.deaf !== "" ? `, ${c.deaf} deaf` : ""}, land ${c.land}${c.others ? `, http tells the others ${c.others} later` : ""}`;
 /** two of the three sources say the same kind of wrong slot, more than 6 off: nothing may be signed against them (goal C) */
 const alike = (c) => ["late", "ahead"].some((h) => [c.paid, c.free, c.http].filter((w) => w.h === h && w.n > 6).length >= 2);
 for (const [seed, x] of [...a].sort((p, q) => p[0] - q[0])) { const y = b.get(seed); if (!y) continue; n++; const why = [], o = x[0];

@@ -169,8 +169,8 @@ export class Slots {
   /** the other sources, as far as they can be by now: an answer of http is as old as its question */
   private others(now: number) { return [...this.words].filter(([w]) => w !== this.line).map(([w, y]) => y + (w === "http" ? since(now - this.httpAt, 11) : 0n)); }
   /** is one of them within 6 slots of the line? */ private near(x: bigint, now: number) { return this.others(now).some((y) => x <= y + 6n); }
-  /** the chain had the time to come to `x` when the line said it (2.5 slots a second; 3.25 here, and 2 at once), and with `least` it was not much further by then, at 1.5. A line that jumps is noticed in that moment */
-  private pace(x: bigint, least = false) { const s = this.sure; return !!s && !this.stray.has(this.line) && (least ? x + 4n >= s.x + since(this.lineAt - s.at, 6) : x <= s.x + 2n + since(this.lineAt - s.at, 13)); }
+  /** the chain had the time to come to `x` when the line said it (2.5 slots a second; 3.25 here, and 4 at once: a line may say three in a moment), and with `least` it was not much further by then, at 1.5. A line that jumps is noticed in that moment */
+  private pace(x: bigint, least = false) { const s = this.sure; return !!s && !this.stray.has(this.line) && (least ? x + 4n >= s.x + since(this.lineAt - s.at, 6) : x <= s.x + 4n + since(this.lineAt - s.at, 13)); }
   /** http is asked now */ asks(now: number) { this.asked = now; } /** a line is further than two sources bear out, or the one in use is off: http has to say more */ waits() { if (this.off.ms > 0) return true; for (const [who, x] of this.words) if (who !== "http" && x > this.slot) return true; return false; }
   /** it has ended: what it said counts no more */ forget(who: string) { this.words.delete(who); }
   /** The line in use said `x`: is it with the others? Of three sources two are right, so it is held against `slot`: too far behind is 5, for ours may be two behind the chain. With one other alone it is wrong when that one says so and it has left the pace of the chain, forward or back; and 10 behind, for
