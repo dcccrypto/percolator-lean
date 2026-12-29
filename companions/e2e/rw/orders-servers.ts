@@ -15,7 +15,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 // @ts-ignore a directory chosen by run.sh
 import { OrderWorld, MAX } from "@litesvm/orderworld.js";
 // @ts-ignore
-import { check, finish, U, errorOf } from "@litesvm/world.js";
+import { check, finish, rows, U, errorOf } from "@litesvm/world.js";
 import * as ord from "../../client/orders.js";
 import * as core from "../../core2/index.js";
 import { createHash } from "node:crypto";
@@ -110,7 +110,7 @@ const give = (to: number[], m: any) => to.forEach((i) => (i === 1 && !THREE ? ev
 const keeper = () => { const at = p.l.market.publicKey, m = core.parseMarket(W.data(at)); if (W.slot - m.lastOracleSlot < 1_000n) return; real(2n); W.all(p.src.key, m.markPrice); W.send(W.priceIxs(p.l)); news("account", [b58(at)], acct); if (core.parseMarket(W.data(at)).lastOracleSlot === m.lastOracleSlot) throw new Error("the keeper's price did not go in"); };
 /** PART=0/2: every second scene, for a machine that has little time */
 const [PART, PARTS] = (process.env.PART ?? "0/1").split("/").map(Number) as [number, number]; let nth = 0;
-const figures: string[] = [], run = async (name: string, f: () => Promise<void>, three = false) => { if (three !== THREE) return; if (ONLY.length && !ONLY.includes(name)) return; if (nth++ % PARTS !== PART) return; kept.length = 0; evil = () => {}; keeper(); try { await f(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 900)); } evil = () => {}; await sleep(300); tidy(); };
+const figures: string[] = [], run = async (name: string, f: () => Promise<void>, three = false) => { if (three !== THREE) return; if (ONLY.length && !ONLY.includes(name)) return; if (nth++ % PARTS !== PART) return; kept.length = 0; evil = () => {}; const began = now(), had = rows.length; keeper(); try { await f(); } catch (e: any) { check(`${name}.crash`, false, String(e?.stack ?? e).slice(0, 900)); } evil = () => {}; await sleep(300); tidy(); console.log(`SCENE ${name} ${((now() - began) / 1000).toFixed(1)} s ${rows.length - had} checks`); };
 /** all scenes trade in one market: what a scene leaves open is closed, or the side is full before the last one (1024) */ const tidy = () => { for (const s of here.splice(0)) try { if (W.size(p, s) !== 0n) W.exit(s, W.markOf(p)); } catch { /* it has no seat any more */ } news("account", [p.l.market.publicKey, p.lp, P.cfg].map(b58), acct); };
 /** it says a price for every order that it hears of, at once, and keeps every signature */
 const greedy = (from: number, x: any) => { if (x.t !== "order" && x.t !== "price") return; const id = x.t === "price" ? x.id : `${b58(ord.parseOrder(Buffer.from(x.order, "base64")).seat)}/${ord.parseOrder(Buffer.from(x.order, "base64")).seq}/${Buffer.from(x.sig, "base64").subarray(0, 8).toString("hex")}`; for (const i of [0, 2]) { tell(i, { t: "word", id }); tell(i, { t: "price", id, ...words() }); } void from; };
