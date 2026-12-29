@@ -323,6 +323,8 @@ async function second(from: number, x: any) {
     if (j!.prices.get(from) !== f.pa) throw new Error("sign: not the price that it has told"); const e = held(x.id)!; if (e.px === undefined) throw new Error("sign: no price for this order here");
     const bad = !leaders.may(from, now()) ? "fails less than" : off({ px: e.px, cap: m.cap }, f.pa, f.cap, !e.s.o.reduceOnly) || leaning.is(from, now()) ? "deals better than" : ""; if (bad && (await better(j!, from))) throw new Error(`sign: another server ${bad} ${from}`);
     const pf = j!.s!.portfolio; if (!acc.has(pf.toBase58())) await watch(pf, FOLIO); if (twinSent(x.id)) throw new Error("sign: a fill of this order is on its way"); { const y = poorNow(j!, f.pa, f.pb); if (y) throw new Error(`sign: ${y.message}`); } const lp = m.pool.lpPortfolio, sign = () => { if (blind()) throw new Error("sign: no news from the chain"); /* (the line may have ended while it waited) */ if (!held(x.id) || doubt(x.id)) throw new Error("sign: no such order here"); if (inWay(j!, from)) throw new Error("sign: another order with its number is open elsewhere"); return coSign({ s: j!.s, idx: me, now: now(), key, keys, m, cap: m.cap, slot, mark: markOf(m), pos: posOf(pf, m.pool.market), holds: { trader: holds(pf), pool: holds(lp) } }, m.answers, pubOf(x.id), f, Buffer.from(String(x.sig), "base64")); };
+    // the third one's word first, as in `lead`: this one may have given its own word on another order with the number a moment before it took this one, and then only the third one knows that (gem-attack-lines, 29 Dec)
+    while (up().some((i) => i !== from && !j!.word.has(i)) && now() < j!.passed + WORD_MS && !j!.over) await sleep(5);
     // one of the two is behind: this one looks again, once for an order; if that was not it, the leader does
     try { tx = sign(); } catch (e: any) { if (e.message !== UNLIKE) throw e; unlike = true; if (j!.looked || !mayRead()) throw e; j!.looked = true; await fresh([pf, lp]); tx = sign(); unlike = false; }
   } catch (e: any) { log("no signature:", e.message); }
@@ -451,8 +453,8 @@ function landed(sig: string, err: any, logs: string[]) {
 const asking_ = new Map<string, string>();
 /** a fill of this order was refused, says the line, and http has not said so yet. The trader may have heard it from another server whose http was sooner: so nobody signs or sends this order once more, and nobody leads it */
 const doubt = (id: string) => { for (const x of asking_.values()) if (x === id) return true; return false; };
-/** and he may have signed the next order with its number: that one waits here for http, and is not turned away */
-const settled = async (number: string) => { for (const end = now() + 2000; now() < end && [...asking_.values()].some((x) => pubOf(x) === number); ) await sleep(10); };
+/** and he may have signed the next order with its number: that one waits here for http, and is not turned away. Not as long as another server waits for our word (`AGAINST_MS`): then that one has ended the order, and it must not be taken here */
+const settled = async (number: string) => { for (const end = now() + AGAINST_MS - 150; now() < end && [...asking_.values()].some((x) => pubOf(x) === number); ) await sleep(10); };
 async function word(sig: string, err: any, logs: string[]) {
   const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!j) return; if (!err || j.fell.has(sig)) return landed(sig, err, logs); if (asking_.has(sig)) return; asking_.set(sig, id!);
   try { const f = j.fills.get(sig), can = () => slot <= (j.s?.o.lastSlot ?? 0n) && (!f || slot <= f.seen + ord.FRESH_SLOTS);
