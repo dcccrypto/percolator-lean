@@ -1,0 +1,46 @@
+# Test branch, not for merging: today's order servers behind three set-ups, the same faults, real programs (lane failover-b-1229).
+name: failover-b
+on:
+  push:
+    branches: ['test/failover-b']
+permissions:
+  contents: read
+  actions: read
+env:
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  PIN: src/percolator-lean-a653dcf
+  BUILT: "52478894072"   # the run of #115 that built and certified the programs
+jobs:
+  lot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1]
+        lot: ["none dec-28", "both-20s line-cut"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD; [ "$(git -C "$PIN" rev-parse HEAD)" = "$CORE_REV" ]
+      - uses: actions/download-artifact@v4
+        with: { name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: "${{ env.BUILT }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "elf-*", path: companions/build, merge-multiple: true, run-id: "${{ env.BUILT }}", github-token: "${{ github.token }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 25.6.1 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Faults, three set-ups side by side
+        working-directory: companions
+        run: |
+          git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
+          mkdir -p /tmp/o; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so ONLY=node-planb THREE=1 REPS=1 SERVER=orders-server-today/server.ts GW_NEXT=/tmp/gw/images/rpc-gateway/gateway.mjs GUARD=$PWD/e2e/rw/line-guard.mjs
+          sha256sum orders-server-today/*.ts e2e/rw/{line-guard,relay-today,gateway-today}.mjs e2e/rw/orders-servers-b.ts "$GW_NEXT" "$CORE_SO" build/*.so > /tmp/o/sums.txt
+          for f in ${{ matrix.lot }}; do for a in today gateway guard; do ( [ "$f" = guard-killed ] && [ $a != guard ] && exit 0; mkdir -p /tmp/o/$a-$f; c=0; case $f in crowd:*) c=130;; esac; ARM=$a FAULT=${f#crowd:} CROWD=$c OUT=/tmp/o/$a-$f/row.jsonl KEEPLOGS=/tmp/o/$a-$f e2e/rw/run.sh orders-servers-b > /tmp/o/$a-$f/run.log 2>&1 || true ) & done; wait; done
+          cat /tmp/o/*/row.jsonl; for d in /tmp/o/*/; do [ -s $d/row.jsonl ] || { echo "NO ROW $d"; tail -5 $d/run.log; }; find $d -size +2M -delete; done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "planb-${{ strategy.job-index }}", path: /tmp/o }
