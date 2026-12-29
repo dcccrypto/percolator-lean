@@ -154,37 +154,13 @@ export async function accept(a: Answers, s: Signed, ready: () => Promise<void>, 
 }
 /** 58 slots, also of a slow chain (0.6 s) and a bit */
 export const KEEP_MS = 50_000, /** 10 slots of that */ LIVE_MS = 10_000;
-/** The slot of this server. The sources are the line in use, a second line on which only slots are heard, and http; an address counts once. ONE rule for a line in use, a new one and a start: **a slot is believed when two sources have said it, or a later one**; so one that is
- *  wrong, whichever and by however much, can neither push the slot ahead of the chain nor hold it back, and nothing that one says adds up. **And the line in use is believed before a source that is only late**: when another one is within 6 slots of it, or when only one other is
- *  there, as long as the line goes on at the pace of a chain from the last slot that was borne out (`pace`). So the lower of two counts only against a line that runs ahead. (28 Dec, the paid node dead: one line, an http 6 slots late, and closes that took 40 s.) Never against two that
- *  are both more than 6 below it. With one source left nothing is believed, and after 10 s without a new slot this server is blind. Forward only: a step back would let two fills of one number live. (Two that are wrong alike are believed: docs/pool-orders.md) */
-/** ms after which a line that is off the pace counts as one that has left it: a good one may say three slots in a moment, and is with the chain again a second later */ const STRAY_MS = 2000;
+/** The slot of this server: the one that its node says, unless the clock does not explain it (0.1 s a slot is faster than any chain of ours, and 50 slots to
+ *  spare). Forward only. A step of more than ten slots that no time explains counts only when the node goes on from there for three answers: one wrong number would refuse everybody's orders until the chain has come so far. */
 export class Slots {
-  slot = 0n; private at = 0; private line = ""; private words = new Map<string, bigint>(); /** when http was asked: the question under way, and the last one that was answered */ private asked = 0; private httpAt = 0; /** when the line in use said its last word */ private lineAt = 0; /** lines that have left that pace, until another source bears them out again */ private stray = new Set<string>(); /** the last slot that two said, within 6 of one another */ private sure?: { x: bigint; at: number }; private off = { ms: 0, at: 0, how: "" as "" | "ahead" | "behind" };
-  /** a source says that the chain is at `x`. True: this server's slot goes on. (5,000 slots, half an hour, at once at most: what is written down reaches twice as far, `OTHER_CHAIN`) */
-  told(who: string, x: bigint, now: number, most = 5000n) {
-    this.words.set(who, x); if (who === "http") this.httpAt = this.asked; if (who === this.line) this.lineAt = now; const l = this.words.get(this.line), all = [...this.words.values()].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)), three = all.length > 2; let y = all[1]; if (y === undefined) return false;
-    if (l !== undefined && l > y) { const near = this.near(l, now); if (three ? near && (!this.sure || this.pace(l)) : near || this.pace(l)) y = l; }
-    const s = this.sure, low = s ? s.x + since(now - s.at, 6) : 0n, z = y >= low ? y : low < all[0] ? low : all[0]; if (s?.x !== z && (all[0] <= all.at(-1)! + 6n || (three && (all[0] <= y + 6n || y <= all[2] + 6n) && (!s || y > low)))) this.sure = { x: z, at: now }; /* (a source that has fallen silent, or was asked two seconds ago, takes nobody back with it) */
-    if (y <= this.slot || (this.slot && y > this.slot + most + BigInt(Math.floor(Math.max(0, now - this.at) / 100)))) return false; this.slot = y; this.at = now; return true; }
-  /** the other sources, as far as they can be by now: an answer of http is as old as its question */
-  private others(now: number) { return [...this.words].filter(([w]) => w !== this.line).map(([w, y]) => y + (w === "http" ? since(now - this.httpAt, 11) : 0n)); }
-  /** is one of them within 6 slots of the line? */ private near(x: bigint, now: number) { return this.others(now).some((y) => x <= y + 6n); }
-  /** the chain had the time to come to `x` when the line said it (2.5 slots a second; 3.25 here, and 2 at once), and with `least` it was not much further by then, at 1.5. A line that jumps is noticed in that moment */
-  private pace(x: bigint, least = false) { const s = this.sure; return !!s && !this.stray.has(this.line) && (least ? x + 4n >= s.x + since(this.lineAt - s.at, 6) : x <= s.x + 2n + since(this.lineAt - s.at, 13)); }
-  /** http is asked now */ asks(now: number) { this.asked = now; } /** a line is further than two sources bear out, or the one in use is off: http has to say more */ waits() { if (this.off.ms > 0) return true; for (const [who, x] of this.words) if (who !== "http" && x > this.slot) return true; return false; }
-  /** by how much `slot` is ahead of what two of three say. (With one other source left nobody can tell: 0) */ lead() { const all = [...this.words.values()].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)); return all.length > 2 && this.slot > all[1] ? this.slot - all[1] : 0n; }
-  /** it has ended: what it said counts no more */ forget(who: string) { this.words.delete(who); }
-  /** The line in use said `x`: is it with the others? Of three sources two are right, so it is held against `slot`: too far behind is 5, for ours may be two behind the chain. With one other alone it is wrong when that one says so and it has left the pace of the chain, forward or back; and 10 behind, for
-   *  to leave the only line costs more than its being late. Alone it is held against nothing: nobody contradicts it, and nobody bears it out. For 5 s, and for more than half of the time, and it is `wrong`. This is only about whom to ask: a mistake costs seconds and no order */
-  with(x: bigint, now: number) {
-    const n = this.words.size, alone = n === 2, h = this.others(now)[0] ?? 0n, o = this.off, ms = o.at ? now - o.at : 0;
-    const how = !this.slot || n < 2 ? "" : !this.near(x, now) && !(alone && this.pace(x)) ? "ahead" : (alone ? x + 10n <= h && !this.pace(x, true) : x + 5n <= this.slot) ? "behind" : "";
-    o.ms = Math.max(0, how ? o.ms + ms : o.ms - Math.min(1000, ms)); o.at = now; if (how) o.how = how; if (how && alone) { if (o.ms >= STRAY_MS) this.stray.add(this.line); } else if (this.others(now).some((y) => x <= y + 6n && x + 10n > y)) this.stray.delete(this.line); if (alone && !this.sure && o.ms >= 5000 && x < h + 40n && x + 40n > h) { /* a start with two sources that differ by some slots: nobody can tell, and the line is what there is */ this.sure = { x, at: now }; this.stray.clear(); o.ms = 0; } return !how && !!this.slot && n > 1; }
-  wrong() { return this.off.ms >= 5000 ? this.off.how : ""; }
-  /** `line` is in use now */ another(line: string) { this.line = line; this.off = { ms: 0, at: 0, how: "" }; }
+  slot = 0n; private at = 0; private odd = { slot: 0n, n: 0 };
+  hear(s: bigint, now: number) { if (s <= this.slot) return false; const far = this.slot ? s - this.slot - BigInt(Math.floor(Math.max(0, now - this.at) / 100)) : 0n; if (far > 50n) return false;
+    if (far > 10n) { const o = this.odd; if (s === o.slot) return false; this.odd = { slot: s, n: o.n && s > o.slot && s - o.slot <= 10n ? o.n + 1 : 1 }; if (this.odd.n < 3) return false; } this.odd.n = 0; this.slot = s; this.at = now; return true; }
 }
-const /** quarters of a slot a second, in `ms` */ since = (ms: number, quarters: number) => BigInt(Math.floor((Math.max(0, ms) * quarters) / 4000));
 
 /** A trader who lets his own fills fail after seeing where the price went (a new number, no money) has an option for nothing. So each of them costs the seat a wait before its next opening: 10 s, a minute, five, then a quarter of an hour each
  *  time; after an hour without one it begins anew. Closing always works. Not longer, because we may be wrong about somebody: then it is a nuisance and shuts nobody out. What a free look is worth in spite of the waits: docs/pool-orders.md, `spoilt` */

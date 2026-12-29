@@ -207,7 +207,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:   # every suite is in one part; together they are the list of before
-        part: [orders, waits]
+        part: [servers-0, servers-1, servers-three]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
