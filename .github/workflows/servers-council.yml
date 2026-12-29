@@ -18,10 +18,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: orders-server, s: "dd9 late-http 0" }
-          - { v: orders-server-today, s: "dd9 late-http 0" }
-          - { v: orders-server-f34d, s: "dd9 late-http 0" }
-          - { v: orders-server-x7, s: "dd9 late-http 0" }
+          - { v: orders-server, s: "dd10 late-http 0" }
+          - { v: orders-server, s: "dd10 late-http 0" }
+          - { v: orders-server, s: "dd10 late-http 0" }
+          - { v: orders-server, s: "dd13 node-refused-and-http-silent 0" }
+          - { v: orders-server, s: "dd13 node-refused-and-http-silent 0" }
+          - { v: orders-server, s: "dd13 node-refused-and-http-silent 0" }
+          - { v: orders-server, s: "gr6 r6-1-word-can-bypass-filled-after-failed 1" }
+          - { v: orders-server, s: "gr6 r6-1-word-can-bypass-filled-after-failed 1" }
+          - { v: orders-server, s: "gr6 r6-1-word-can-bypass-filled-after-failed 1" }
+          - { v: orders-server, s: "dd13 node-http-late-15-1300-the-paid-line-is-dead,node-http-late-at-the-start 0" }
+          - { v: orders-server, s: "dd13 node-http-late-15-1300-the-paid-line-is-dead,node-http-late-at-the-start 0" }
+          - { v: orders-server, s: "dd13 node-http-late-15-1300-the-paid-line-is-dead,node-http-late-at-the-start 0" }
+          - { v: orders-server-7718, s: "dd13 node-http-late-15-1300-the-paid-line-is-dead,node-http-late-at-the-start 0" }
+          - { v: orders-server-7718, s: "dd13 node-http-late-15-1300-the-paid-line-is-dead,node-http-late-at-the-start 0" }
+          - { v: orders-server-f34d, s: "dd13 node-http-late-15-1300-the-paid-line-is-dead,node-http-late-at-the-start 0" }
+          - { v: orders-server-today, s: "dd13 node-http-late-15-1300-the-paid-line-is-dead,node-http-late-at-the-start 0" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
