@@ -1,0 +1,49 @@
+# Test branch, not for merging: the scenes that three seats of review round 5 wrote, unchanged, on this head and on the servers of 77e8b390.
+name: servers-council
+on:
+  push:
+    branches: ['test/servers-council']
+permissions:
+  contents: read
+  actions: read
+env:
+  CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
+  PIN: src/percolator-lean-a653dcf
+  BUILT: "52478894072"   # the run of #115 that built and certified the programs
+jobs:
+  lot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [orders-server, orders-server-today]
+        s: ["datk node-atk-http-values-ok,node-atk-http-values-null,node-atk-http-values-stale 0", "drisk node-risk-http 0", "drisk node-risk-others 0", "drisk node-risk-fate 0", "dconv node-conv-two-deaf 1", "dconv node-conv-provider-late 0"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core source
+        run: |
+          git init -q "$PIN"; git -C "$PIN" fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean "$CORE_REV"
+          git -C "$PIN" checkout -q FETCH_HEAD; [ "$(git -C "$PIN" rev-parse HEAD)" = "$CORE_REV" ]
+      - uses: actions/download-artifact@v4
+        with: { name: core-elfs, path: src/percolator-lean-a653dcf/build, run-id: "${{ env.BUILT }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "elf-*", path: companions/build, merge-multiple: true, run-id: "${{ env.BUILT }}", github-token: "${{ github.token }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: The scenes
+        working-directory: companions
+        env: { V: "${{ matrix.v }}", S: "${{ matrix.s }}" }
+        run: |
+          git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
+          read -r F O T <<< "$S"; export ONLY=$O SERVER=$V/server.ts VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs; [ "$T" = 1 ] && export THREE=1; mkdir -p /tmp/o
+          { echo "# $V, scenes $O"; sha256sum $V/*.ts e2e/rw/orders-servers-$F.ts; } > /tmp/o/$V-${O%%,*}.log; e2e/rw/run.sh orders-servers-$F >> /tmp/o/$V-${O%%,*}.log 2>&1 || true; grep -E "SRV|ok /|crash|ERROR" /tmp/o/$V-${O%%,*}.log | cut -c1-300
+      - id: name
+        if: ${{ !cancelled() }}
+        env: { S: "${{ matrix.s }}" }
+        run: read -r F O T <<< "$S"; echo "n=${O%%,*}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "council-${{ matrix.v }}-${{ steps.name.outputs.n }}", path: /tmp/o }
