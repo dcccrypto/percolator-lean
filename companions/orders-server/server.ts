@@ -186,7 +186,7 @@ async function serve(x: any) {
   const pool = Object.fromEntries(Object.entries(x.pool).map(([k, v]) => [k, pk(v as string)])) as ord.Pool; if (rc && !rc.equals(pool.program)) { if (!strange.has(id)) { strange.add(id); log("market:", id, "belongs to another program than the first one: it is not served here"); } return; }
   const its = { market: { size: core.MARKET_SIZE, by: (o: PublicKey) => o.equals(pool.percolator) }, folio: { size: core.PORTFOLIO_SIZE, by: (o: PublicKey) => o.equals(pool.percolator) }, cfg: { size: core.ADAPTER_CFG_SIZE, by: (o: PublicKey) => o.equals(pool.program) } };
   if (!cores.has(pool.percolator.toBase58()) || !rc) { const got = await conn.getMultipleAccountsInfo([pool.market, pool.cfg], "processed"); if (!fits(its.market, got[0] as any) || !fits(its.cfg, got[1] as any)) throw new Error(`${id}: no such pool`); /* (a line that names nothing real decides nothing) */ }
-  listen(pool.percolator, [core.MARKET_SIZE, core.PORTFOLIO_SIZE]); listen(pool.program, [ord.SEAT_SIZE, core.ADAPTER_CFG_SIZE]); if (!listening.has("logs")) { listening.add("logs"); conn.onLogs(pool.program, (l) => landed(l.signature, l.err, l.logs), "processed"); }
+  listen(pool.percolator, [core.MARKET_SIZE, core.PORTFOLIO_SIZE]); listen(pool.program, [ord.SEAT_SIZE, core.ADAPTER_CFG_SIZE]); if (!listening.has("logs")) { listening.add("logs"); conn.onLogs(pool.program, (l) => { word(l.signature, l.err, l.logs).catch((e) => log("refused:", e.message)); }, "processed"); }
   await Promise.all([watch(pool.lpPortfolio, its.folio, true), watch(pool.market, its.market, true), watch(pool.cfg, its.cfg, true)]);
   const relay = await conn.getAccountInfo(pk(x.relayCfg)); if (!relay) throw new Error(`${x.relayCfg}: no relay account`); const source = new PublicKey(relay.data.subarray(72, 104)); rc = pool.program; cores.add(pool.percolator.toBase58());
   const m: Served = { pool, relayCfg: pk(x.relayCfg), relayRoot: pk(x.relayRoot), pusherSet: pk(x.pusherSet), source, cap: BigInt(x.capUsd), min: BigInt(x.minUsd), answers: new Answers(since()), px: 0n, at: 0, was: [] }; markets.set(id, m);
@@ -445,6 +445,15 @@ function landed(sig: string, err: any, logs: string[]) {
     refusedFill(id, code, sig); return; }
   j.over = j.filled = true; compare(j);
   const e = ord.fillEvent(logs); say(id, { t: "done", sig, slot: `${slot}`, ...(e ? { px: `${e.px}`, qty: `${e.qty}`, exit: e.exit } : {}) }); // (without a price: it is filled, and the node has not said more)
+}
+/** What the line says about a fill. That it was refused frees its number, and the trader may sign the next order at once: so the line alone does not say that while the fill can still land (gem-attack-lines, 28 Dec: one false word, and two orders with one number were signed). http is
+ *  asked as well. When it does not know, the refusal counts as soon as the fill can not land any more */
+const asking_ = new Set<string>();
+async function word(sig: string, err: any, logs: string[]) {
+  const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!j) return; if (!err || j.fell.has(sig)) return landed(sig, err, logs); if (asking_.has(sig)) return; asking_.add(sig);
+  try { const f = j.fills.get(sig), can = () => slot <= (j.s?.o.lastSlot ?? 0n) && (!f || slot <= f.seen + ord.FRESH_SLOTS);
+    for (let ms = 100; can(); ms = Math.min(800, ms * 2)) { const x = (await Promise.race([conn.getSignatureStatuses([sig]).catch(() => null), sleep(1000).then(() => null)]))?.value[0]; if (x) { if (!x.err) return log("the line says refused, http says filled:", sig); break; } await sleep(ms); }
+  } finally { asking_.delete(sig); } landed(sig, err, logs);
 }
 /** true: its signature was wrong */
 async function order(x: any, back: (x: any) => void, meet: () => boolean, /** the address or connection that it comes from */ who: string, /** may a seat be read once more for a key that it does not have here? */ ask = () => ownRead.may(who, now()) && mayReadForAny(), /** whose places of the seat it takes: what another server passes on finds its own, or a trader could keep it out */ from = ""): Promise<boolean | void> {
