@@ -170,7 +170,7 @@ const lose = async (s: Seat, a: Partial<ord.Order> = {}) => { const m = make(s, 
 const CLOSE = { buys: false, reduceOnly: true, qty: ord.ALL };
 await run("lost-close", async () => { // a close is lost, then asked on the chain and taken back: the number is right again, the position that is remembered is not
   const s = await seat(); await sleep(500); let n = seqOf(s); give([0, 2], make(s)); check("SRV.lost-close-has-a-position", (await filled(s, n)) >= 0); await sleep(500); await lose(s, CLOSE);
-  const a = W.ask(s); news("account", [b58(s.seat)], acct); await sleep(500); W.clock(W.slot, W.ts + 25n); const b = W.drop(s); news("account", [b58(s.seat)], acct); check("SRV.lost-close-ask-and-drop", a.ok && b.ok, `${a.code} ${b.code}`); await sleep(1500);
+  const a = W.ask(s); news("account", [b58(s.seat)], acct); await sleep(500); W.wait(321); const b = W.drop(s); news("account", [b58(s.seat)], acct); check("SRV.lost-close-ask-and-drop", a.ok && b.ok, `${a.code} ${b.code}`); await sleep(1500);
   n = seqOf(s); const m = make(s, CLOSE); give([0, 2], m); check("SRV.lost-close-the-next-one-closes", (await filled(s, n)) >= 0 && W.size(p, s) === 0n, why(m.id));
 });
 await run("lost-seat", async () => { // the closing of an empty seat is lost
