@@ -51,7 +51,7 @@ The pool's owner can take money out of a running market only when no seat has a 
 for the pools of such a market we claim no limit. Our app shows only markets of the Launcher, and of each only its creator's pool (percolator-launch, `views/read.ts`).
 
 **6. If RiskController stops.**
-- **And the price servers stop as well:** after `maxStaleness` without a price (9,000 slots on a token market launched now) strangers can wind the market down, close every position and have every gain paid, in a calm market and after a fall of 65 % (`closed-stopped.ts`).
+- **And the price servers stop as well:** after `maxStaleness` without a price (9,000 slots on a token market launched now; 4,500 slots in the run here) strangers can wind the market down, close every position and have every gain paid, in a calm market and after a fall of 65 % (`closed-stopped.ts`).
 - **While somebody still posts prices, nobody can start the wind-down (Op 14: 105), and nobody can close a healthy position directly** (`closed-posted.ts`). Op 12 on a broke one can still take contracts from it, or end the market. So whoever runs the price servers has to stop them then.
 - In both cases the money lies in the portfolios of the seats and of the pool, and **leaves them only when RiskController runs again**: they belong to addresses of that program. Whoever holds the key that upgrades it can therefore lock this money, or take it. On devnet that is one key of ours.
 
