@@ -452,7 +452,7 @@ const asking_ = new Set<string>();
 async function word(sig: string, err: any, logs: string[]) {
   const id = bySig.get(sig), j = id ? jobs.get(id) : undefined; if (!j) return; if (!err || j.fell.has(sig)) return landed(sig, err, logs); if (asking_.has(sig)) return; asking_.add(sig);
   try { const f = j.fills.get(sig), can = () => slot <= (j.s?.o.lastSlot ?? 0n) && (!f || slot <= f.seen + ord.FRESH_SLOTS);
-    for (let ms = 100; can(); ms = Math.min(800, ms * 2)) { const x = (await Promise.race([conn.getSignatureStatuses([sig]).catch(() => null), sleep(1000).then(() => null)]))?.value[0]; if (x) { if (!x.err) return log("the line says refused, http says filled:", sig); break; } await sleep(ms); }
+    for (let ms = 100; can(); ms = Math.min(800, ms * 2)) { const x = (await Promise.race([conn.getSignatureStatuses([sig]).catch(() => null), sleep(1000).then(() => null)]))?.value[0]; if (x) { if (!x.err) return log("the line says refused, http says filled:", sig); err = x.err; /* why, by http: it may count against the seat */ break; } await sleep(ms); }
   } finally { asking_.delete(sig); } landed(sig, err, logs);
 }
 /** true: its signature was wrong */
