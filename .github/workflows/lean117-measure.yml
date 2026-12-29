@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  HEADSHA: 8018793b31e75843c9df704074a958238f4fe427
+  HEADSHA: 3aa549d1c92ef5b30a0e3a4fee3b7929265d32c0
   ELF_RUN: '52601343459'   # the companions run that built and certified the programs of this code
 jobs:
   scene:
@@ -21,6 +21,9 @@ jobs:
         scene: [door-list, door-starve, door-honest]
         list: ['']
         include:
+          - {take: 4, variant: new, scene: door-list, list: ''}
+          - {take: 5, variant: new, scene: door-list, list: ''}
+          - {take: 6, variant: new, scene: door-list, list: ''}
           - {take: 1, variant: old, scene: door-list, list: ''}
           - {take: 2, variant: old, scene: door-list, list: ''}
           - {take: 1, variant: new, scene: door-honest, list: down}
@@ -64,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        id: [N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, N12, N13, N14, N15, N16, N17, N18, N19, N20, N21, N22, N23, N24, N25, N26]
+        id: [N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, N12, N13, N14, N15, N16, N17, N18, N19, N20, N21, N22, N23, N24, N25, N26, N27, N28, N29]
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 1}
