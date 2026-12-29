@@ -75,6 +75,7 @@ const step = () => { real(1n); for (const s of subs) if (s.kind === "slot") { co
 /** the robots post the mark again: without a price of the last 150 slots and 150 s nobody opens (1034). A row that has moved the feed itself is not in the way: its post is younger */
 const robots = () => { const at = PF.parseFeed(W.data(p.src.key)).publishSlot; if (W.slot - at > 40n) try { W.all(p.src.key, W.markOf(p)); } catch { /* then the rows that open say so */ } };
 let shown = 0n, /** no slot passes */ still = false; setInterval(() => { if (still) return; robots(); for (let k = W.slot - shown > 9n ? 4 : 1 /* a row has let many slots pass at once: the servers believe that when the node goes on from there */; k; k--) step(); shown = W.slot; }, 400);
+/** many slots, one after the other and on the real clock: the servers do not believe a jump of more than 50, and a post with a time that has not come would silence the feed */ const pass = async (n: number, ms: number) => { for (let k = 0; k < n; k++) { step(); shown = W.slot; if (k % 8 === 7) { robots(); await sleep((8 * ms) / n); } } };
 /** a server that has started takes no order for the slots in which something from before could still land: they pass quickly here */ const warm = async () => { for (let k = 0; k < 16; k++) { step(); shown = W.slot; await sleep(70); } };
 
 // ---- the prices: each server hears them a little apart ----
@@ -173,7 +174,7 @@ const lose = async (s: Seat, a: Partial<ord.Order> = {}) => { const m = make(s, 
 const CLOSE = { buys: false, reduceOnly: true, qty: ord.ALL };
 await run("lost-close", async () => { // a close is lost, then asked on the chain and taken back: the number is right again, the position that is remembered is not
   const s = await seat(); await sleep(500); let n = seqOf(s); give([0, 2], make(s)); check("SRV.lost-close-has-a-position", (await filled(s, n)) >= 0); await sleep(500); await lose(s, CLOSE);
-  const a = W.ask(s); news("account", [b58(s.seat)], acct); await sleep(500); W.wait(321); const b = W.drop(s); news("account", [b58(s.seat)], acct); check("SRV.lost-close-ask-and-drop", a.ok && b.ok, `${a.code} ${b.code}`); await sleep(1500);
+  const a = W.ask(s); news("account", [b58(s.seat)], acct); await sleep(500); await pass(321, 23_000 /* and more than 20 s */); const b = W.drop(s); news("account", [b58(s.seat)], acct); check("SRV.lost-close-ask-and-drop", a.ok && b.ok, `${a.code} ${b.code}`); await sleep(1500);
   n = seqOf(s); const m = make(s, CLOSE); give([0, 2], m); check("SRV.lost-close-the-next-one-closes", (await filled(s, n)) >= 0 && W.size(p, s) === 0n, why(m.id));
 });
 await run("lost-seat", async () => { // the closing of an empty seat is lost
