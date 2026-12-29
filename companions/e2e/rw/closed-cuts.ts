@@ -21,7 +21,7 @@ import * as fr from "../../client/feedrelay.js";
 import * as ord from "../../client/orders.js";
 import * as rc from "../../client/risk.js";
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), f = (x: any) => (Number(x) / 1e6).toFixed(2), PLENTY = 100_000n * U, P0 = 100n * U; let good = 0, bad = 0;
-const check = (id: string, c: boolean, text = "") => { if (c) good++; else { bad++; console.log(`FAIL ${id}: ${text}`); } };
+const check = (id: string, c: boolean, text = "") => { if (c) { good++; if (process.env.VERBOSE) console.log(`ok   ${id}`); } else { bad++; console.log(`FAIL ${id}: ${text}`); } };
 const ok = (id: string, r: any) => check(id, r.ok, `REFUSED ${r.code}\n${(r.logs ?? []).slice(-6).join("\n")}`), no = (id: string, r: any, code: number) => check(id, !r.ok && r.code === code, `${r.ok ? "LANDED" : r.code} (want ${code})`);
 const section = (n: string, g: () => void) => { if (ONLY.length && !ONLY.includes(n)) return; try { g(); } catch (e: any) { check(`${n}.crash`, false, String(e?.stack ?? e).slice(0, 1200)); } };
 const start = (money = 50_000n * U, dials: any = { lLaunch: 500n, lev: [500n, 500n, 500n] }) => { const W: any = new OrderWorld(), p: GPool = W.user(money, {}, dials, P0, 100_000_000n * U); W.donate(24, p.l.market.publicKey, money / 10n); W.all(p.src.key, P0); W.must(W.priceIxs(p.l)); return { W, p }; };

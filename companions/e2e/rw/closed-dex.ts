@@ -11,7 +11,7 @@ import * as rc from "../../client/risk.js";
 import * as core from "../../core2/index.js";
 
 let good = 0, bad = 0;
-const ok = (name: string, yes: boolean, why: unknown = "") => { if (yes) good++; else { bad++; console.log(`FAIL ${name}: ${why}`); } };
+const ok = (name: string, yes: boolean, why: unknown = "") => { if (yes) { good++; if (process.env.VERBOSE) console.log(`ok   ${name}`); } else { bad++; console.log(`FAIL ${name}: ${why}`); } };
 const no = (name: string, s: { ok: boolean; code: unknown }, code: number | string) => ok(name, !s.ok && String(s.code) === String(code), s.ok ? "LANDED" : `refused with ${s.code}, want ${code}`);
 const D = 100n * U, w = (pubkey: PublicKey, isSigner = false) => ({ pubkey, isSigner, isWritable: true }), r = (pubkey: PublicKey, isSigner = false) => ({ pubkey, isSigner, isWritable: false });
 
