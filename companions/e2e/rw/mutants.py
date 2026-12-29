@@ -265,7 +265,7 @@ o("po_unsure", "  if c <= most then storeTwo p p out", "  if true then storeTwo 
 o("po_settle_mark", "let px ← forcedNear s mData tData (baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) (!long)) qty (!long)", "let px ← loadU64 q 0", ["STR.ask.no-better-than-the-mark"], "-", "a settled wish ignores the mark")
 o("po_ask_worst", "  if worstOk px worst buys then return 1\n  return 0\n", "  return 1\n", ["ASK.limit-kept"], "-", "a wish is filled past its worst price")
 o("po_ask_band", "  if ours < qty then return 0\n  return 1\n", "  return 1\n", ["R11.ends"], "103", "a wish that Core refuses stays open instead of ending")
-o("po_drop_early", *drop("  if ts <= (← wishTime s) + ASK_LIFE then return 0"), ["ASK.not-dropped-at-once"], "1052", "a wish is taken back after seeing the price")
+o("po_drop_early", "  else\n    SolanaM.require ((← ownOver s now ts pyth) == 1) OErr.notYet\n", "  else\n    return ()\n", ["ASK.not-dropped-at-once"], "1052", "a wish is taken back after seeing the price")
 o("po_drop_early_forced", "    SolanaM.require ((← ownOver s now ts pyth) == 1) OErr.notYet\n    noWish s", "    noWish s", ["WAVE.", "KEPT.", "FORCE."], "1052", "a wish beside the pool's close is taken back after seeing the price")
 # a seat that closes, and a feed that was closed
 o("po_leave_same_slot", *drop("  SolanaM.require ((← loadU64 s SeatOff.seq) < first) OErr.notYet"), ["LEAVE.not-with-more-numbers-than-a-slot-has"], "1052", "a seat closes in the slot of its opening, is opened again with the same numbers, and a filled order fills once more")
@@ -450,9 +450,7 @@ o("pk_worst_past", *drop("  if (← askFits s px buys) == 0 then return 0"), ["K
 o("pk_worst_shelter", *drop("  if (← loadU8 s SeatOff.state) == FORCED then return 1"), ["KEPT.worst.long.never", "KEPT.worst.long.less-than-ours"], "-", "a worst price that is never met keeps the pool from closing its part")
 o("pk_older_clock", "  storeU64 s SeatOff.askSlot at_\n  storeU8 s SeatOff.state FORCED\n", "  storeU8 s SeatOff.state FORCED\n", ["WAVE3.clocks.", "KEPT.long."], "-", "the pool's close beside an older wish has that one's slot: it is over too soon")
 o("pk_new_clock", "  storeU64 s SeatOff.askTime (wishWord (← loadU64 s SeatOff.askSlot) (← wishTime s))\n", "  storeU64 s SeatOff.askTime (wishWord at_ (← wishTime s))\n", ["WAVE3.clocks.", "KEPT."], "-", "a stranger marks a seat again and again and keeps its owner in: their wish begins to wait anew each time")
-o("pk_own_oldest", "0xFFFFFFFF <= WISH_LIFE then at_ -", "0xFFFFFFFF < WISH_LIFE then at_ -", ["WAVE3.line.long.age-320", "WAVE3.line.short.age-320", "WAVE3."], "-", "the wish of 320 slots counts as over beside the pool's close")
 o("pk_own_younger", "0xFFFFFFFF <= PUSH_LIFE then at_ +", "0xFFFFFFFF < 90 then at_ +", ["AGAIN.own.", "WAVE3."], "-", "a wish that came 90 slots after the pool's close counts as over")
-o("pk_own_unknown", "  else at_ - (WISH_LIFE + 1)", "  else at_", ["WISH.old-seat."], "-", "a seat of the program before this one: its wish gets the slot of the pool's close, and is filled as if asked then")
 o("pk_slot_kept_on", _KEEPS, _KEEPS.replace("if now <= (← loadU64 s SeatOff.askSlot) + WISH_LIFE then", "if true then"), ["KEPT.one-later", "KEPT.again.", "WAVE."], "-", "stuck-01: a wish that is over comes back and closes the whole seat")
 o("pk_slot_one_less", _KEEPS, _KEEPS.replace("<=", "<"), ["KEPT.last-slot"], "-", "one slot too few")
 o("pk_band", *drop("  if (← forcedMost mData mark) < off then return 0"), ["WAVE3.line.long.record.only-that-part"], "-", "the owner hands the pool contracts at a tenth from the mark while the source is much further")
@@ -470,7 +468,6 @@ o("pw_key_over", "  if (← ownOver s now ts 0) == 1 then noWish s\n  else if", 
 o("pw_key_near", *drop("  else if (← loadU8 s SeatOff.state) == ASKED then storeU8 s SeatOff.askNear 1"), ["WAVE3.long.key.then"], "-", "the wish of a stolen key closes the seat at any price after the key is gone")
 o("pw_key_alone", "  forceOver s now\n  if (← ownOver s now ts 0)", "  if (← ownOver s now ts 0)", ["WAVE3.long.late.key"], "1042", "fixes-02: a new key leaves the seat shut")
 o("pw_key_ends_force", "  if st == ASKED then storeU8 s SeatOff.state 0\n", "  storeU8 s SeatOff.state 0\n", ["WAVE."], "-", "a new key takes back the pool's close")
-o("pw_no_wish_clock", "  storeU8 s SeatOff.askNear 0\n  if st == ASKED", "  if st == ASKED", ["WAVE.", "KEPT.", "FORCE."], "-", "the clock of a wish that was taken back stays")
 o("pw_forced_withdraw", "  SolanaM.require ((← loadU8 s SeatOff.state) != ASKED) OErr.busy\n", "  requireState s 0\n", ["FORCE.his-money-is-his"], "-", "whoever marks a seat locks its money")
 o("pw_money_alone", *drop("  forceOver s (← OldKernels.getClockSlot)"), ["WAVE3.long.late.no-money-out"], "-", "fixes-02: the money leaves a seat whose own wish is still open")
 o("pw_fill_alone", "  forceOver s now\n  mayFill s", "  mayFill s", ["WAVE3.long.late.no-fast-close"], "-", "fixes-02: an order fills beside the owner's open wish")
@@ -651,6 +648,7 @@ for _n in ("po_seen_old_by_one", "po_gap_wide", "po_bk_none", "po_bk_day_short",
            "po_cw_half", "po_cw_half_share", "pu_loss", "pc_owed"): _i = next(i for i, x in enumerate(M) if x[0] == _n); M[_i] = (_n, B) + M[_i][2:]
 
 EQUIV = {
+    "pw_key_alone": "a new key ends a wish only when its 320 slots are over (`ownOver`), and then `forceOver` does nothing; before that every op that looks at the state calls `forceOver` itself, and `ownAlone` sets byte 7 as `keysChanged` would. It mattered while a wish could end after 20 s",
     "po_cw_flat_pool": "since c51 op 21 asks `poolSide`, as op 16 does, and that ends with `poolHas`: a pool without units holds 0 contracts, so the answer is 0 with or without this line of `againstPool`, which has no other caller",
     "mp_held_same_slot": "since c47 a second crank in a slot finds the payment kept as the rest (`paceRest`) while the mark is on its way; when it has arrived the next slot's crank would drop it anyway",
     "pa_over": "op 16 asks `forceGone` first and leaves such a seat out (mutants sk_over_16 and po_fc_* hold that); the line stays as the rule of `askPrice` itself, which a theorem speaks about",
@@ -683,6 +681,9 @@ EQUIV = {
 WISH = "closed-wish"
 def wi(name, *a): M.append((name, O) + a); USER.add(name); SUITE_OF[name] = WISH
 def wn(name, *a): M.append((name, B) + a); USER.add(name); SUITE_OF[name] = WISH
+wi("pk_own_unknown", "  else at_ - (WISH_LIFE + 1)", "  else at_", ["WISH.old-seat."], "-", "a seat of the program before this one: its wish gets the slot of the pool's close, and is filled as if asked then")
+wi("pk_own_oldest", "0xFFFFFFFF <= WISH_LIFE then at_ -", "0xFFFFFFFF < WISH_LIFE then at_ -", ["WISH.beside.settled-at-320"], "-", "the wish of 320 slots counts as over beside the pool's close")
+wi("pw_no_wish_clock", "  storeU8 s SeatOff.askNear 0\n  if st == ASKED", "  if st == ASKED", ["WISH.back.two-keys.nothing-of-it-is-left"], "-", "byte 7 outlives a wish that a new key ended")
 wn("wi_delay_15", "def PUSH_DELAY : UInt64 := 130", "def PUSH_DELAY : UInt64 := 15", ["WISH.fall-2", "WISH.fall-3", "WISH.post-at-15.", "WISH.post-at-110."], "1052", "the program before: who asks after a fall is filled at a mean from before it")
 wn("wi_delay_110", "def PUSH_DELAY : UInt64 := 130", "def PUSH_DELAY : UInt64 := 110", ["WISH.post-at-110.", "WISH.post-at-129."], "1052", "the first proposal: on a chain of 0.216 s a slot 85 of 100 posts hold a look from before the wish")
 wn("wi_delay_129", "def PUSH_DELAY : UInt64 := 130", "def PUSH_DELAY : UInt64 := 129", ["WISH.post-at-129."], "1052", "one slot too early")

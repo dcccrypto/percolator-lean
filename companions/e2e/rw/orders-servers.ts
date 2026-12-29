@@ -18,6 +18,7 @@ import { OrderWorld, MAX } from "@litesvm/orderworld.js";
 import { check, finish, U, errorOf } from "@litesvm/world.js";
 import * as ord from "../../client/orders.js";
 import * as core from "../../core2/index.js";
+import * as PF from "../../client/pushfeed.js";
 import { createHash } from "node:crypto";
 import { short } from "../../orders-server/pays.js";
 import { fillTx, greeting, jobId, logId, saidOf, type Fill, type Market, type Signed } from "../../orders-server/rules.js";
@@ -71,7 +72,9 @@ new Server({ port: port + 1, host: "127.0.0.1" }).on("connection", (w: WebSocket
 /** the chain's clock is the real one: a fill carries the servers' time, and the program refuses one that is 20 s behind (the test world begins in 2027) */
 const real = (slots: bigint) => W.clock(W.slot + slots, BigInt(Math.floor(Date.now() / 1000))); real(0n);
 const step = () => { real(1n); for (const s of subs) if (s.kind === "slot") { const n = Number(W.slot) - (s.of === "2" ? late.slots : 0); note(s, "slotNotification", { slot: n, parent: n - 1, root: n - 32 }); } };
-let shown = 0n, /** no slot passes */ still = false; setInterval(() => { if (still) return; for (let k = W.slot - shown > 9n ? 4 : 1 /* a row has let many slots pass at once: the servers believe that when the node goes on from there */; k; k--) step(); shown = W.slot; }, 400);
+/** the robots post the mark again: without a price of the last 150 slots and 150 s nobody opens (1034). A row that has moved the feed itself is not in the way: its post is younger */
+const robots = () => { const at = PF.parseFeed(W.data(p.src.key)).publishSlot; if (W.slot - at > 40n) try { W.all(p.src.key, W.markOf(p)); } catch { /* then the rows that open say so */ } };
+let shown = 0n, /** no slot passes */ still = false; setInterval(() => { if (still) return; robots(); for (let k = W.slot - shown > 9n ? 4 : 1 /* a row has let many slots pass at once: the servers believe that when the node goes on from there */; k; k--) step(); shown = W.slot; }, 400);
 /** a server that has started takes no order for the slots in which something from before could still land: they pass quickly here */ const warm = async () => { for (let k = 0; k < 16; k++) { step(); shown = W.slot; await sleep(70); } };
 
 // ---- the prices: each server hears them a little apart ----
