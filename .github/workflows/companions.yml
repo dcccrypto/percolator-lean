@@ -331,8 +331,8 @@ jobs:
             orders-*) S=orders; export PART=$((${SUITE#orders-} - 1))/$ORDERS_PARTS;;
             waits) S="closed-waits closed-rounds";;
             waits-2) S="closed-cuts orders-funding orders-pays";;
-            servers-three) S=orders-servers; export THREE=1;;
-            servers-*) S=orders-servers; export PART=${SUITE#servers-}/$SERVERS_PARTS;;
+            servers-three) S=orders-servers; export THREE=1 FAST=0;;
+            servers-*) S=orders-servers; export PART=${SUITE#servers-}/$SERVERS_PARTS FAST=0;;
             random) S="orders-fuzz orders-attack";;
             random-2) S=orders-book;;
             *) echo "FAIL: no suites for part $SUITE"; exit 1;;
