@@ -1,0 +1,19 @@
+id	rule	file	old	new	kind	scene	row
+N01	a listed seat is let in	server.ts	(listed.has(seat) && (ip === undefined || listedFrom.may(ip, now())) && all()) ||	false ||	e2e	door-list	SRV.list-mixed-flood-100
+N02	the list is read at the start	server.ts	listing = true; readList();	listing = true;	e2e	door-list	SRV.list-holder-after-restart-in-a-flood
+N03	new seats come as news	server.ts	if (cfg.listWss) new Connection	if (false) new Connection	e2e	door-list	SRV.list-mixed-flood-100
+N04	a tenth is left to the listed	server.ts	all(listed.keep(all.most))	all()	e2e	door-list	SRV.list-holder-after-restart-in-a-flood
+N05	listed stay within the budget of all	server.ts	(listed.has(seat) && (ip === undefined || listedFrom.may(ip, now())) && all()) ||	(listed.has(seat) && (ip === undefined || listedFrom.may(ip, now()))) ||	e2e	door-list	SRV.list-real-seats-stay-within-budget
+N06	a listed hello has room among those being read	server.ts	listed.has(id) ? MOST_LOADING : HELLO_LOADING	HELLO_LOADING	e2e	door-list	SRV.list-newcomer-while-the-node-is-slow
+N07	a wrong signature is fined also with little left	server.ts	addresses.fineOnce(ip, now(), 20)	false	e2e	door-starve	SRV.door-wrong-sig-fines
+N08	fined once in 10 s only	rules.ts	< every) return false	< 0) return false	unit	-	not-fined-again-so-soon
+N09	the fine takes	rules.ts	this.fined.set(x, now); x.left -= n;	this.fined.set(x, now);	unit	-	fined-with-little-left
+N10	a full list takes no more news	rules.ts	if (this.at.size < this.most) this.at.add(id);	this.at.add(id);	unit	-	list-full-takes-no-more
+N11	news during a read is kept	rules.ts	since.forEach(add); 		unit	-	list-keeps-what-the-news-brought-meanwhile
+N12	a full list keeps who was in it	rules.ts	for (const id of ids) if (this.at.has(id)) add(id); 		unit	-	list-full-keeps-who-was-in-it
+N13	a whole read replaces the list	rules.ts	this.at = next;	next.forEach((i) => this.at.add(i));	unit	-	list-whole-replaces
+N14	too many is said	rules.ts	return ids.length > this.most	return false	unit	-	list-says-that-it-was-too-much
+N15	an empty list holds nothing back	rules.ts	return this.at.size ? most / 10 : 0;	return most / 10;	unit	-	list-empty-holds-nothing-back
+N16	a tenth is held back	rules.ts	? most / 10 : 0	? 0 : 0	unit	-	list-keeps-a-tenth
+N17	only an opened seat is listed	rules.ts	&& b[5] === 1		unit	-	list-knows-a-seat
+N18	an address has its share of the listed	server.ts	(ip === undefined || listedFrom.may(ip, now())) && 		e2e	door-list	SRV.list-one-address-has-its-share
