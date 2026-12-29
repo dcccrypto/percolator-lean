@@ -18,24 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: orders-server, s: "dd13 node-http-late 0" }
-          - { v: orders-server, s: "dd13 node-http-late 0" }
-          - { v: orders-server, s: "dd13 node-http-late 0" }
-          - { v: orders-server, s: "dd13 node-http-late 0" }
-          - { v: orders-server, s: "dd13 node-http-late 0" }
-          - { v: orders-server, s: "dd13 node-http-late 0" }
-          - { v: orders-server, s: "dd13 node-http-late 0" }
-          - { v: orders-server-7718, s: "dd13 node-http-late 0" }
-          - { v: orders-server-7718, s: "dd13 node-http-late 0" }
-          - { v: orders-server-7718, s: "dd13 node-http-late 0" }
-          - { v: orders-server-7718, s: "dd13 node-http-late 0" }
-          - { v: orders-server-7718, s: "dd13 node-http-late 0" }
-          - { v: orders-server-7718, s: "dd13 node-http-late 0" }
-          - { v: orders-server-f34d, s: "dd13 node-http-late 0" }
-          - { v: orders-server-f34d, s: "dd13 node-http-late 0" }
-          - { v: orders-server-f34d, s: "dd13 node-http-late 0" }
-          - { v: orders-server-today, s: "dd13 node-http-late 0" }
-          - { v: orders-server-today, s: "dd13 node-http-late 0" }
+          - { v: orders-server, s: "dd14 late-http 0" }
+          - { v: orders-server, s: "dd14 late-http 0" }
+          - { v: orders-server-today, s: "dd14 late-http 0" }
+          - { v: orders-server-today, s: "dd14 late-http 0" }
+          - { v: orders-server-f34d, s: "dd14 late-http 0" }
+          - { v: orders-server-7718, s: "dd14 late-http 0" }
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -56,7 +44,7 @@ jobs:
         run: |
           git init -q /tmp/gw; git -C /tmp/gw fetch -q --depth 1 https://github.com/dcccrypto/percolator-infra 24ccfbfd597c59a1fcd45da8169908bf5862da53; git -C /tmp/gw checkout -q FETCH_HEAD
           read -r F O T <<< "$S"; export ONLY=$O SERVER=$V/server.ts VERBOSE=1 CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so GW=/tmp/gw/images/rpc-gateway/gateway.mjs; [ "$T" = 1 ] && export THREE=1; mkdir -p /tmp/o
-          { echo "# $V, scenes $O"; sha256sum $V/*.ts e2e/rw/orders-servers-$F.ts; } > /tmp/o/$V-${O%%,*}.log; e2e/rw/run.sh orders-servers-$F >> /tmp/o/$V-${O%%,*}.log 2>&1 || true; grep -E "^LATE|SRV|ok /|crash|ERROR" /tmp/o/$V-${O%%,*}.log | cut -c1-300
+          { echo "# $V, scenes $O"; sha256sum $V/*.ts e2e/rw/orders-servers-$F.ts; } > /tmp/o/$V-${O%%,*}.log; e2e/rw/run.sh orders-servers-$F >> /tmp/o/$V-${O%%,*}.log 2>&1 || true; grep -E "^LATE|^TRY|SRV|ok /|crash|ERROR" /tmp/o/$V-${O%%,*}.log | cut -c1-300
       - id: name
         if: ${{ !cancelled() }}
         env: { S: "${{ matrix.s }}" }
