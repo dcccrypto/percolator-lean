@@ -22,6 +22,7 @@
 -/
 import Companions.PoolOrders
 import Companions.OpenGateVerify
+import Companions.FeedRelayVerify
 import LeanSVM.Verify
 
 namespace Companions.PoolOrders.Verify
@@ -896,31 +897,33 @@ theorem askOwn_forced {sd : Ptr} {qty worst now ts : UInt64} {s t : SvmState} (h
 private theorem mask32 (a : UInt64) : (a &&& 0xFFFFFFFF).toNat = a.toNat % 2 ^ 32 := by
   rw [UInt64.toNat_and, show UInt64.toNat 0xFFFFFFFF = 2 ^ 32 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
 
+private theorem mask_bit (i : Nat) : (UInt64.toBitVec 0xFFFFFFFF).getLsbD i = decide (i < 32) := by
+  rw [show UInt64.toBitVec 0xFFFFFFFF = (BitVec.allOnes 32).setWidth 64 by decide, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes]
+  by_cases c : i < 32
+  · simp [c, show i < 64 by omega]
+  · simp [c]
+
 private theorem high_wishWord (own ts : UInt64) : (wishWord own ts >>> 32).toNat = own.toNat % 2 ^ 32 := by
   have e : wishWord own ts >>> 32 = own &&& 0xFFFFFFFF := by
     apply UInt64.eq_of_toBitVec_eq
-    ext i hi
-    unfold wishWord
-    simp only [UInt64.toBitVec_shiftRight, UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, UInt64.toBitVec_and]
-    have m : (UInt64.toBitVec 0xFFFFFFFF) = (BitVec.allOnes 32).setWidth 64 := by decide
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
     have k : (UInt64.toBitVec 32 % 64).toNat = 32 := by decide
-    rw [m]
-    simp only [BitVec.ushiftRight_eq', BitVec.shiftLeft_eq', k, BitVec.getElem_ushiftRight, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_and,
-      BitVec.getLsbD_setWidth, BitVec.getElem_and, BitVec.getElem_setWidth, BitVec.getLsbD_allOnes, BitVec.getLsbD_eq_getElem hi]
+    unfold wishWord
+    simp only [UInt64.toBitVec_shiftRight, UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, UInt64.toBitVec_and, BitVec.ushiftRight_eq', BitVec.shiftLeft_eq', k,
+      BitVec.getLsbD_ushiftRight, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_and, mask_bit]
     by_cases c : i < 32
-    · simp [c, show 32 + i < 64 by omega]
+    · simp [c, show 32 + i < 64 by omega, show ¬ 32 + i < 32 by omega]
     · simp [c, show ¬ 32 + i < 64 by omega]
   rw [e, mask32]
 
 private theorem low_wishWord (own ts : UInt64) : wishWord own ts &&& 0xFFFFFFFF = ts &&& 0xFFFFFFFF := by
   apply UInt64.eq_of_toBitVec_eq
-  ext i hi
-  unfold wishWord
-  simp only [UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, UInt64.toBitVec_and]
-  have m : (UInt64.toBitVec 0xFFFFFFFF) = (BitVec.allOnes 32).setWidth 64 := by decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
   have k : (UInt64.toBitVec 32 % 64).toNat = 32 := by decide
-  rw [m]
-  simp only [BitVec.shiftLeft_eq', k, BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_shiftLeft, BitVec.getElem_setWidth, BitVec.getLsbD_allOnes]
+  unfold wishWord
+  simp only [UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, UInt64.toBitVec_and, BitVec.shiftLeft_eq', k, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_and, mask_bit]
   by_cases c : i < 32 <;> simp [c]
 
 /-- **The wish keeps its slot, exactly**: what the seat says beside a close by the pool of slot `at_` is the wish's own slot, whether it came up to `WISH_LIFE` slots before
@@ -1145,7 +1148,8 @@ theorem ownSlot_same {sd : Ptr} {r : UInt64} {s t : SvmState} (h : ownSlot sd s 
   replace h := SvmPeel.bind_loadU8_ok h
   split at h
   · exact (bpure h).2
-  · exact (bpure (SvmPeel.bind_loadU64_ok h)).2
+  · replace h := SvmPeel.bind_loadU64_ok h
+    exact (bpure h).2
 
 /-- **The owner's part beside a close by the pool waits just as long**: op 16 adds it (`partOnly` says 0) only at a price that landed 130 slots after the owner's own wish,
     and not after its 320 slots. -/
@@ -1164,16 +1168,17 @@ theorem the_owners_part_waits_too {sd d len now : UInt64} {feed : AccountView} {
     replace h := SvmPeel.bind_loadU64_ok h
     split at h
     · exact absurd (bpure h).1 (by decide)
-    obtain ⟨own, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨own, s1, h1, g⟩ := (bind_ok_iff ..).mp h
+    clear h
     obtain rfl := ownSlot_same h1
-    split at h <;> rename_i c1
-    · exact absurd (bpure h).1 (by decide)
-    split at h <;> rename_i c2
-    · exact absurd (bpure h).1 (by decide)
+    split at g <;> rename_i c1
+    · exact absurd (bpure g).1 (by decide)
+    split at g <;> rename_i c2
+    · exact absurd (bpure g).1 (by decide)
     exact ⟨own, h1, c1, c2⟩
   unfold partOnly at h
   replace h := SvmPeel.bind_loadU8_ok h
-  rw [if_neg (by simp [hf])] at h
+  simp only [hf, bne_self_eq_false, Bool.false_eq_true, if_false] at h
   split at h
   · replace h := SvmPeel.bind_loadU8_ok h
     split at h
@@ -1186,17 +1191,19 @@ theorem ownOver_ok {sd : Ptr} {now ts pyth : UInt64} {s t : SvmState} (h : ownOv
     t = s ∧ ¬ ts ≤ (s.readU64 (sd + SeatOff.askTime) &&& 0xFFFFFFFF) + ASK_LIFE ∧
       (pyth = 1 ∨ ∃ own, ownSlot sd s = .ok own s ∧ ¬ now ≤ own + 320) := by
   unfold ownOver at h
-  obtain ⟨w, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨w, s1, h1, g⟩ := (bind_ok_iff ..).mp h
+  clear h
   obtain ⟨rfl, rfl⟩ := wishTime_ok h1
-  split at h <;> rename_i c
-  · exact absurd (bpure h).1 (by decide)
-  split at h <;> rename_i c1
-  · exact ⟨(bpure h).2, c, .inl (by simpa using c1)⟩
-  obtain ⟨own, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  split at g <;> rename_i c
+  · exact absurd (bpure g).1 (by decide)
+  split at g <;> rename_i c1
+  · exact ⟨(bpure g).2, c, .inl (by simpa using c1)⟩
+  obtain ⟨own, s2, h2, f⟩ := (bind_ok_iff ..).mp g
+  clear g
   obtain rfl := ownSlot_same h2
-  split at h <;> rename_i c2
-  · exact absurd (bpure h).1 (by decide)
-  · exact ⟨(bpure h).2, c, .inr ⟨own, h2, c2⟩⟩
+  split at f <;> rename_i c2
+  · exact absurd (bpure f).1 (by decide)
+  · exact ⟨(bpure f).2, c, .inr ⟨own, h2, c2⟩⟩
 
 /-- **Nobody takes a wish back while a price can still fill it.** If op 17 lets the owner's wish go, then no price fills it any more, however it is priced: on a market of
     our pushers its 320 slots are over (op 16 asks `now ≤ askSlot + 320`), on a Pyth market its 20 seconds are (op 16 asks `ts ≤ asked + 20`). -/
@@ -1206,8 +1213,8 @@ theorem nobody_takes_a_wish_back_while_a_price_can_fill_it {sd : Ptr} {now ts py
   unfold mayDrop at h
   replace h := SvmPeel.bind_loadU8_ok h
   rw [if_neg (by simpa using hs)] at h
-  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  obtain ⟨r, s1, h1, g⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp g
   obtain rfl : r = 1 := by simpa using c
   obtain ⟨-, c1, c2⟩ := ownOver_ok h1
   refine ⟨c1, c2.imp id ?_⟩
@@ -1226,34 +1233,39 @@ theorem a_new_key_does_not_take_a_wish_back {sd : Ptr} {now ts : UInt64} {s t : 
     show SeatOff.askSlot.toNat = 128 from rfl] at a6 a7 a112 a120 a128
   have hs : s.readU8 (sd + SeatOff.state) ≠ FORCED := by rw [ha]; decide
   unfold keysChanged at h
-  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨⟨⟩, s1, h1, g⟩ := (bind_ok_iff ..).mp h
+  clear h
   obtain rfl : s1 = s := by
     unfold forceOver at h1
     replace h1 := SvmPeel.bind_loadU8_ok h1
     rw [if_pos (by simpa using hs)] at h1
     exact (bpure h1).2
-  obtain ⟨r, s2, h2, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨r, s2, h2, f⟩ := (bind_ok_iff ..).mp g
+  clear g
   by_cases c : r = 1
   · subst c
     obtain ⟨-, -, c2⟩ := ownOver_ok h2
     rcases c2 with c2 | ⟨own, h3, c3⟩
     · exact absurd c2 (by decide)
     · exact absurd (by rw [(ownSlot_alone h3 hs).1]; exact hl) c3
-  · have e2 : s2 = s1 := by
+  · obtain rfl : s2 = s1 := by
       unfold ownOver at h2
-      obtain ⟨w, s3, h4, h2⟩ := (bind_ok_iff ..).mp h2
+      obtain ⟨w, s3, h4, g2⟩ := (bind_ok_iff ..).mp h2
+      clear h2
       obtain ⟨-, rfl⟩ := wishTime_ok h4
-      split at h2
-      · exact (bpure h2).2
-      split at h2
-      · exact (bpure h2).2
-      obtain ⟨own, s4, h5, h2⟩ := (bind_ok_iff ..).mp h2
+      split at g2
+      · exact (bpure g2).2
+      split at g2
+      · exact (bpure g2).2
+      obtain ⟨own, s4, h5, g3⟩ := (bind_ok_iff ..).mp g2
+      clear g2
       obtain rfl := ownSlot_same h5
-      split at h2 <;> exact (bpure h2).2
-    subst e2
-    rw [if_neg (by simpa using c)] at h
-    replace h := SvmPeel.bind_loadU8_ok h
-    rw [if_pos (by simp [ha])] at h
+      split at g3 <;> exact (bpure g3).2
+    have c' : (r == 1) = false := by simpa using c
+    simp only [c', Bool.false_eq_true, if_false] at f
+    replace f := SvmPeel.bind_loadU8_ok f
+    simp only [ha, beq_self_eq_true, if_true] at f
+    have h := f
     have e := (storeU8_ok_iff ..).mp h
     subst e
     refine ⟨?_, ?_, ?_, ?_⟩
@@ -1264,25 +1276,27 @@ theorem a_new_key_does_not_take_a_wish_back {sd : Ptr} {now ts : UInt64} {s t : 
 
 /-- **No opening on a silent feed.** On a market of our pushers an opening passes `freshFeed` only if the feed has a price that the relay would move the mark on now: the
     pushers agreed on it at most `maxSourceAge` slots and as many seconds ago. -/
-theorem no_opening_on_a_silent_feed {rl : Ptr} {source : AccountView} {now ts free : UInt64} {s t : SvmState} (h : freshFeed rl source now ts free s = .ok () t)
+theorem no_opening_on_a_silent_feed {rl : Ptr} {source : AccountView} {clk free : UInt64} {s t : SvmState} (h : freshFeed rl source clk free s = .ok () t)
     (hf : free ≠ 1) (hp : s.readU8 (rl + FeedRelay.CfgOff.sourceType) = FeedRelay.SRC_PUSH) :
-    s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.price) ≠ 0 ∧ s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ now ∧
-      now - s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) ∧
-      ts ≤ s.readU64 (AccountView.dataPtr source + PushFeed.FeedOff.aggTime) + s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) := by
+    s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.price) ≠ 0 ∧ s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (clk + 0) ∧
+      s.readU64 (clk + 0) - s.readU64 (AccountView.dataPtr source + OracleAdapter.FeedOff.publishSlot) ≤ s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) ∧
+      s.readU64 (clk + 32) ≤ s.readU64 (AccountView.dataPtr source + PushFeed.FeedOff.aggTime) + s.readU64 (rl + FeedRelay.CfgOff.maxSourceAge) := by
   unfold freshFeed at h
   rw [if_neg (by simpa using hf)] at h
   replace h := SvmPeel.bind_loadU8_ok h
   rw [hp] at h
   simp only [bne_self_eq_false, Bool.false_eq_true, if_false] at h
   replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨r, s1, h1, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨c, -⟩ := (require_ok_iff ..).mp h
+  replace h := SvmPeel.bind_loadU64_ok h
+  replace h := SvmPeel.bind_loadU64_ok h
+  obtain ⟨r, s1, h1, g⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨c, -⟩ := (require_ok_iff ..).mp g
   obtain rfl : r = 0 := by simpa using c
   exact FeedRelay.pushState_ok h1
 
 /-- **Closes are never refused for that**: an order that only closes, and a covered exit, pass whatever the feed says. -/
-theorem closes_do_not_ask_the_feed {rl : Ptr} {source : AccountView} {now ts flags exitQ : UInt64} {s : SvmState} (h : exitQ = 1 ∨ (flags >>> 1) &&& 1 = 1) :
-    (do freshFeed rl source now ts (← onlyOut flags exitQ)) s = .ok () s := by
+theorem closes_do_not_ask_the_feed {rl : Ptr} {source : AccountView} {clk flags exitQ : UInt64} {s : SvmState} (h : exitQ = 1 ∨ (flags >>> 1) &&& 1 = 1) :
+    (do freshFeed rl source clk (← onlyOut flags exitQ)) s = .ok () s := by
   have e : onlyOut flags exitQ s = .ok 1 s := by
     unfold onlyOut
     by_cases c : exitQ = 1

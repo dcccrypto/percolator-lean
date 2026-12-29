@@ -797,12 +797,19 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   SolanaM.require (usdL <= cap) OErr.full
   SolanaM.require (usdS <= cap) OErr.full
 
+/-- The chain's clock into 40 bytes: the slot at 0, the seconds at 32. (As a pair, `getClock`, op 14 could use the seconds only once: the compiler's certificate fails.) -/
+@[noinline] def clockTo (out : Ptr) : SolanaM Unit := do
+  let rc ← sysGetClock out
+  SolanaM.require (rc == 0) Err.invalidAccountData
+
 /-- **No opening against a pool whose market has no price.** With our pushers an opening needs a price in the feed that would move the mark now, by the relay's own
     function and age (`FeedRelay.pushState`, `maxSourceAge`): without one the pool cannot close that position again (ops 16, 22 and 23 need the same). `free`: 1 for what
-    is never refused here, a reduce-only order (bit 1 of `flags`) or a covered exit. The caller has checked `source` (`openLimit`). -/
-@[noinline] def freshFeed (rl : Ptr) (source : AccountView) (now ts free : UInt64) : SolanaM Unit := do
+    is never refused here, a reduce-only order (bit 1 of `flags`) or a covered exit. `clk`: from `clockTo`. The caller has checked `source` (`openLimit`). -/
+@[noinline] def freshFeed (rl : Ptr) (source : AccountView) (clk free : UInt64) : SolanaM Unit := do
   if free == 1 then return ()
   if (← loadU8 rl FeedRelay.CfgOff.sourceType) != FeedRelay.SRC_PUSH then return ()
+  let now ← loadU64 clk 0
+  let ts ← loadU64 clk 32
   SolanaM.require ((← FeedRelay.pushState rl (AccountView.dataPtr source) now ts (← loadU64 rl FeedRelay.CfgOff.maxSourceAge)) == 0) RErr.feedGate
 
 /-- 1 for an order that only closes. -/
@@ -874,8 +881,10 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   checkFillAccounts rcfg percProg dex mkt lp rcPda pfl seat rec progId
   nonDup ixs; nonDup source
   let s := AccountView.dataPtr seat
-  let (now, ts) ← FeedRelay.getClock
-  signedNow ix.ptr ts
+  let clk ← stackAlloc 40
+  clockTo clk
+  let now ← loadU64 clk 0
+  signedNow ix.ptr (← loadU64 clk 32)
   let sig ← signedOrder ixs
   let o := sig + 112
   forceOver s now
@@ -898,7 +907,7 @@ def handleFastFill (input : Ptr) : SolanaM Unit := do
   let exitQ ← fillPre cData mData lpData tData rData sim (← loadU64 o OrdOff.qty) flags now
   let base := baseU (← loadU64 mData MktOff.markPrice) (← loadU64 q 0) (← loadU64 q 8) buys
   limitOf (AccountView.dataPtr relay) (AccountView.dataPtr root) (q + 16) source (← loadU64 ix.ptr 32) exitQ
-  freshFeed (AccountView.dataPtr relay) source now ts (← onlyOut flags exitQ)
+  freshFeed (AccountView.dataPtr relay) source clk (← onlyOut flags exitQ)
   let cap ← loadU64 q 16
   let px ← fastPx cData mData lpData (AccountView.dataPtr relay) sim q base cap exitQ buys
   SolanaM.require (worstOk px (← loadU64 o OrdOff.worst) buys) OErr.worstPrice
