@@ -165,7 +165,7 @@ export class Slots {
   told(who: string, x: bigint, now: number, most = 5000n) {
     this.words.set(who, x); if (who === "http") this.httpAt = this.asked; if (who === this.line) this.lineAt = now; const l = this.words.get(this.line), all = [...this.words.values()].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)), three = all.length > 2; let y = all[1]; if (y === undefined) return false;
     if (l !== undefined && l > y) { const near = this.near(l, now); if (three ? near && (!this.sure || this.pace(l)) : near || this.pace(l)) y = l; }
-    const s = this.sure; if (s?.x !== y && (all[0] <= all.at(-1)! + 6n || (three && (all[0] <= y + 6n || y <= all[2] + 6n) && (!s || y > s.x + since(now - s.at, 6))))) this.sure = { x: y, at: now }; /* (a source that has fallen silent takes nobody back with it) */
+    const s = this.sure, low = s ? s.x + since(now - s.at, 6) : 0n, z = y >= low ? y : low < all[0] ? low : all[0]; if (s?.x !== z && (all[0] <= all.at(-1)! + 6n || (three && (all[0] <= y + 6n || y <= all[2] + 6n) && (!s || y > low)))) this.sure = { x: z, at: now }; /* (a source that has fallen silent, or was asked two seconds ago, takes nobody back with it) */
     if (y <= this.slot || (this.slot && y > this.slot + most + BigInt(Math.floor(Math.max(0, now - this.at) / 100)))) return false; this.slot = y; this.at = now; return true; }
   /** the other sources, as far as they can be by now: an answer of http is as old as its question */
   private others(now: number) { return [...this.words].filter(([w]) => w !== this.line).map(([w, y]) => y + (w === "http" ? since(now - this.httpAt, 11) : 0n)); }
