@@ -3,6 +3,7 @@
  * All programs are the real ELFs. CORE_DIR: Core, OracleAdapter and InsuranceModule (default: the pin's build/); OURS_DIR: feed_relay.so and
  * launcher.so (default: companions/build). Program ids are fresh keys, so nothing here depends on a deployment.
  */
+import "./fast.js";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
