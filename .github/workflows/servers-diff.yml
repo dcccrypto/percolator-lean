@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38]
+        n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     steps:
       - uses: actions/checkout@v4
       - name: Core source
@@ -35,10 +35,9 @@ jobs:
       - name: Both versions, side by side
         working-directory: companions
         run: |
-          N=${{ matrix.n }}; S=$(sed -n "$((N + 1))p" ../.github/diff-lots.txt); [ -n "$S" ] || exit 0; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so THREE=1 ONLY=node-diff SEEDS=$S; mkdir -p /tmp/o; sha256sum "$CORE_SO" build/*.so
-          one() { DIFF=/tmp/o/$1-$N.jsonl SERVER=$2 e2e/rw/run.sh orders-servers > /tmp/o/$1-$N.log 2>&1 || true; }
-          one today orders-server-today/server.ts & a=$!; sleep 5; one new orders-server/server.ts; wait $a; wc -l /tmp/o/*.jsonl; tail -n 2 /tmp/o/*.log | cut -c1-300
-          node e2e/rw/orders-diff.mjs /tmp/o/today-$N.jsonl /tmp/o/new-$N.jsonl || true
+          N=${{ matrix.n }}; read -r va a vb b <<< "$(sed -n "$((N + 1))p" ../.github/diff-lots.txt)"; export CORE_SO=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf/build/percolator.so THREE=1 ONLY=node-diff; mkdir -p /tmp/o; sha256sum "$CORE_SO" build/*.so orders-server/*.ts orders-server-today/*.ts > /tmp/o/sums-$N.txt
+          one() { D=orders-server; [ $1 = today ] && D=orders-server-today; SEEDS=$2 DIFF=/tmp/o/$1-$N-$3.jsonl SERVER=$D/server.ts e2e/rw/run.sh orders-servers > /tmp/o/$1-$N-$3.log 2>&1 || true; }
+          one $va $a 0 & sleep 5; one $vb $b 1; wait; wc -l /tmp/o/*.jsonl; tail -n 2 /tmp/o/*.log | cut -c1-300
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "lot-${{ matrix.n }}", path: /tmp/o }
