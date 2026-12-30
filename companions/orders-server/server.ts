@@ -69,17 +69,19 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
   const l = core.openLegs(parsed(portfolio, core.parsePortfolio)).find((x) => x.market.equals(market)); if (!l) return 0n;
   const k = parsed(market, core.parseMarket), long = l.side === 1, oi = long ? k.oiLong : k.oiShort, all = long ? k.rawBasisLong : k.rawBasisShort, n = all === 0n ? 0n : oi >= all ? l.rawBasis : (l.rawBasis * oi) / all; return long ? n : -n;
 };
+/** Questions that wait for the node, at most `most`: one more is refused at once. Who asks waits 0.7 s for a seat and 1.2 s for the fate of an order, and more than this many are not answered in that time; so late orders do not make more questions, and those later orders. Openings, and last words of lost orders, leave places for closes */
+let seatsAsked = 0, fatesAsked = 0; const SEATS = 10, SEATS_TO_OPEN = 6, FATES = 4, fate = <T>(f: () => Promise<T>): Promise<T | undefined> => (fatesAsked >= FATES ? Promise.resolve(undefined) : (fatesAsked++, f().finally(() => fatesAsked--)));
 /** (`round`: the reading in batches. It changes nothing where nothing has changed, else a seat would seem newer than its portfolio, and its next order would wait for news that does not come; and news that came while it was read stands) */
 /** What is kept here is `processed`. When the cluster drops a block, no news says so, and the state after a fill that never was would stay. So it can be read once more, past a
  *  cache that may stand before the node (none answers a dataSlice). False: the node does not answer, or is behind what is known here of the first one. */
 async function fresh(ks: PublicKey[], round = false): Promise<boolean> {
-  const began = now(), got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
+  if (seatsAsked >= SEATS) return false; seatsAsked++; const began = now(), got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }).finally(() => seatsAsked--); if (!got) return false;
   const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0); got.value.forEach((a, i) => { const y = acc.get(ks[i].toBase58()); if (round && a && y && (y.seen > began || y.a.data.equals(a.data))) { y.seen = Math.max(y.seen, began); return; } if (a && y && got.context.slot >= y.at) { y.a = a as any; y.at = got.context.slot; y.seen = Math.max(y.seen, began); y.wake.forEach((f) => f()); } else if (!a && y && !y.keep && got.context.slot >= y.at && blind(y)) forget(ks[i].toBase58(), y); /* closed, and no news said so */ }); return ok;
 }
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. `alone`: only the seat, for somebody who names a portfolio that may be anything */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
 function seatAgain(m: Served, s: Signed, most: () => boolean, alone = false): Promise<boolean> {
-  const id = s.o.seat.toBase58() + (alone ? "?" : ""), was = readAgain.get(id); if (was && now() - was.at < 1000) return was.p; if (!most()) return Promise.resolve(false);
+  const id = s.o.seat.toBase58() + (alone ? "?" : ""), was = readAgain.get(id); if (was && now() - was.at < 1000) return was.p; const places = most === mayRead ? SEATS : SEATS_TO_OPEN; if (seatsAsked >= places || !most()) return Promise.resolve(false);
   const p = fresh(alone ? [s.o.seat] : [s.o.seat, s.portfolio, m.pool.lpPortfolio, m.pool.market]); readAgain.set(id, { at: now(), p }); if (readAgain.size > 1000) for (const [k, x] of readAgain) if (now() - x.at >= 1000) readAgain.delete(k); return p;
 }
 /** news of this account, or `ms` */
@@ -243,11 +245,19 @@ function onWay(id: string, name: string, more = {}) {
   setTimeout(async () => { if (!waits()) return; const s = j.s!, sure = await Promise.race([seatAgain(j.m!, s, readsOf(j.m!, s)), sleep(300).then(() => false)]); if (!waits()) return; if (sure && seqNow(s.o.seat) > s.o.seq) return log("landed without news:", id); log("nothing landed, once more:", id);
     { const f = j.fills.get(name); if (sure && f?.b === me) j.slow.add(f.a); } /* signed here, so it was sent; else one of the two others may have kept it, and nobody knows which. It counts when the order lands with somebody else's fill: nobody can do anything about a chain that takes none */ j.sent = ""; lead(id).catch(stuck(id)); }, LAND_MS);
 }
+/** Posts of fills. Each has one on its way for each address, and its next one goes when that is answered or given up (its connection is closed then); first those that never went, MOST_FIRST of all together, then the newest again while fewer than MOST_AGAIN are on their way. So many orders, or a node that does not answer, use up neither its calls nor the ports of this computer */
+type Post = { body: string; /** addresses where it has a turn; where one waits for its answer; where it has been */ due: Set<string>; air: Set<string>; been: Set<string> }; const posts = new Set<Post>(), air = new Map<string, number>(), MOST_FIRST = 30, MOST_AGAIN = 10, /** the relay before the node keeps a post for 5 s and sends it then, also when nobody waits for it any more: given up earlier it would be asked for twice */ POST_MS = 5_500;
+function post() {
+  for (const u of cfg.send ?? [cfg.rpc]) for (const again of [false, true]) for (const p of [...posts].reverse()) {
+    if ((air.get(u) ?? 0) >= (again ? MOST_AGAIN : MOST_FIRST)) break; if (!p.due.has(u) || p.air.has(u) || p.been.has(u) !== again) continue; p.due.delete(u); p.air.add(u); p.been.add(u); air.set(u, (air.get(u) ?? 0) + 1);
+    fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: p.body, signal: AbortSignal.timeout(POST_MS) }).then(async (x) => { const y: any = await x.json(); if (y.error) log("send:", y.error.message); }).catch((e) => log("send:", e.message)).finally(() => { p.air.delete(u); air.set(u, air.get(u)! - 1); post(); });
+  }
+}
 /** Both signers send it, again and again, as long as it can land; after the news of its fill about once a second: the block may be dropped, and a transaction lands only once. */
 function launch(id: string, tx: VersionedTransaction, f: Fill) {
   const j = jobs.get(id)!, s = j.s!, raw = Buffer.from(tx.serialize()).toString("base64"), name = bs58.encode(tx.signatures[0]); j.fills.set(name, f); const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [raw, { encoding: "base64", skipPreflight: true, maxRetries: 0, preflightCommitment: "processed" }] });
-  const send = () => later(D.rpc, () => { for (const u of cfg.send ?? [cfg.rpc]) fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body }).then(async (x) => { const y: any = await x.json(); if (y.error) log("send:", y.error.message); }).catch((e) => log("send:", e.message)); });
-  send(); j.steps.sent = now(); let n = 0; const t = setInterval(() => { if ((j.over && !j.filled) || slot > s.o.lastSlot || slot > f.seen + ord.FRESH_SLOTS) clearInterval(t); else if ((!j.filled && seqNow(s.o.seat) <= s.o.seq) || ++n % 6 === 0) send(); }, SEND_MS);
+  const p: Post = { body, due: new Set(), air: new Set(), been: new Set() }, send = () => later(D.rpc, () => { (cfg.send ?? [cfg.rpc]).forEach((u: string) => p.due.add(u)); post(); }); posts.add(p);
+  send(); j.steps.sent = now(); let n = 0; const t = setInterval(() => { if ((j.over && !j.filled) || slot > s.o.lastSlot || slot > f.seen + ord.FRESH_SLOTS) { clearInterval(t); posts.delete(p); } else if ((!j.filled && seqNow(s.o.seat) <= s.o.seq) || ++n % 6 === 0) send(); }, SEND_MS);
   keys.forEach((_, i) => i !== f.a && i !== f.b && tell(i, { t: "sent", id, sigs: [name, bs58.encode(sigOf(tx, keys[f.b]))], f: wire(f) })); onWay(id, name, { by: me, steps: j.steps }); // no price before the fill is on its way
 }
 function hear(from: number, x: any) {
@@ -369,7 +379,7 @@ async function lastWord(id: string) {
   // Nothing was filled: only the seat says so, as it was after the last slot, with the number unused. What a node does not know is no answer: it may be behind the one that tells the slots here
   const known = new Map<string, any>(), free = () => unused(s), more = () => !j.over && now() < end;
   const seat = (async () => { while (more() && !free()) { await by(seatAgain(j.m!, s, mayEnd)); if (!free()) await sleep(100); } })(), asked = (async () => { while (sigs.length && more()) {
-    const said = new Map(whole.map((sig) => [sig, by(conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))])), st = await by(conn.getSignatureStatuses(sigs));
+    const said = new Map(whole.map((sig) => [sig, by(fate(() => conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 })))])), st = await by(fate(() => conn.getSignatureStatuses(sigs)));
     for (const [i, x] of (st?.value ?? []).entries()) if (x && !j.over && !j.fell.has(sigs[i])) { const t = await said.get(sigs[i]); if (t?.meta && !j.over) landed(sigs[i], t.meta.err, t.meta.logMessages ?? []); else known.set(sigs[i], x.err); }
     if (!j.over) await sleep(200); } })();
   await Promise.all([seat, asked]); for (const [sig, err] of known) if (!j.over && !j.fell.has(sig)) landed(sig, err, []); /* (yes or no, and the node says no more) */ if (j.over) return; j.lost = true; if (seqNow(s.o.seat) > s.o.seq) return giveUp(id, new No("number", "this number is used: look at the position"), true);
