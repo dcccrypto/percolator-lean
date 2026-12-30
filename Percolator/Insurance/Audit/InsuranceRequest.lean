@@ -57,6 +57,7 @@ def Request.OnlyAndAlwaysIfAllowed : Prop := Request.ExactlyThisManyAccounts ∧
     the withdrawal are still yours. Everything else in the receipt stays, also the shares. For a buffer the limit counts
     all fees that wait. So a gain after the request can still reach you up to that much, never more than your shares'
     part. The limit is no promise of a payout: fees that nobody pays into the buffer do not come.
+    When the market is resolved, the limit does not count any more (`Withdraw.TheEndPaysEverybody`).
     WARNING: "the others" are whoever holds shares when you withdraw, also somebody who deposits just before and so
     takes part of what you leave. -/
 def Request.IsQueued : Prop := ∀ d : Request, d.ok →

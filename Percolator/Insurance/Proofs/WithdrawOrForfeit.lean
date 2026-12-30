@@ -66,7 +66,7 @@ theorem nobody_is_stuck : Withdraw.NobodyIsStuck := by
     have part_ : w.shares * w.cash / w.total = 0 := by
       unfold Audit.Withdraw.payout at zero
       dsimp only at zero
-      rwa [ite_eq_right free] at zero
+      rwa [ite_eq_right fun h => free h.1] at zero
     by_cases lent : kind = .insurance ∧ w.mkt.before.insFronted ≠ 0
     · exact .inr (.inr ⟨⟨funded, lives⟩, zero, .inl lent⟩)
     by_cases fees : kind = .buffer ∧ w.mkt.before.rewardAccrued ≠ 0

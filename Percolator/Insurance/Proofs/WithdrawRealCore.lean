@@ -3,6 +3,7 @@ import Percolator.Core.Proofs.RealCall
 import Percolator.Insurance.Proofs.WithdrawAfterRequest
 import Percolator.Insurance.Proofs.WithdrawArrives
 import Percolator.Insurance.Proofs.WithdrawExamples
+import Percolator.Insurance.Proofs.WithdrawEnded
 import Percolator.Insurance.Proofs.WithdrawOrForfeit
 import Percolator.Insurance.Proofs.WithdrawPremises
 
@@ -14,7 +15,7 @@ Op 2 and Op 8 `Withdraw` with the real Core.
 1b: if Core would pay (`CoreWouldPay`) and a call that would succeed does succeed (`AnswersIfRuns`), the withdrawal
 succeeds. That the payment would succeed is Core's own promise (`PotPayout.runs`).
 
-10: the premises can all hold. `answering` is a `cpi` that runs the real Core on whatever data the pool has when Core is
+11: the premises can all hold. `answering` is a `cpi` that runs the real Core on whatever data the pool has when Core is
 asked.
 -/
 set_option autoImplicit false
@@ -497,8 +498,9 @@ theorem real (kind : PoolKind) : ∃ d : Audit.Withdraw kind,
 theorem promises : Withdraw.Promises :=
   ⟨WithdrawPromises.onlyAndAlways, succeeds, WithdrawPromises.pays, WithdrawPromises.poolHasFewer,
     WithdrawPromises.receiptHasFewer, WithdrawPromises.othersDoNotLose, WithdrawPromises.nothingElse,
-    WithdrawOrForfeit.nobody_is_stuck, payoutArrives, WithdrawAfterRequest.leadsOut, stand_in.1,
-    stand_in.2, WithdrawAfterRequest.example_, WithdrawPremises.stuck_premises, real⟩
+    WithdrawOrForfeit.nobody_is_stuck, payoutArrives, WithdrawAfterRequest.leadsOut,
+    WithdrawPromises.theEndPaysEverybody, stand_in.1,
+    stand_in.2, WithdrawAfterRequest.example_, WithdrawEnded.example_, WithdrawPremises.stuck_premises, real⟩
 
 end Percolator.Insurance.Proofs.WithdrawRealCore
 
