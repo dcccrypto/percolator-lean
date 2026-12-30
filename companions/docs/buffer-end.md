@@ -24,7 +24,8 @@ Upstream #486 (the thousandth is rounded down, so 1,999 shares for one unit stil
 - **SDK** (`lean/src/pool.ts`): `quoteDeposit` refuses when `totalShares / 1000 > cash`. `poolCloseIxs` counts `rewardAccrued` of the market with the buffer and says "pay out the fees first". New texts for 508 and 516.
 - **App**: `launcher/earnings.ts` `takes()` drops its question about the status, or the creator is shown 16 % too much in a resolved market with stakers. `planBufferClose` puts `planPayoutFirst` in front, and when that gives
   the stake a value, offers to withdraw it in place of closing. `planBufferAsk` puts `planPayoutFirst` in front as well (it is worth doing today: it also helps on the old programs).
-- **Keeper**: nothing has to change. It still pays out before it resolves where it can; a resolve by somebody else no longer costs the stakers anything. Whoever pays out fees must go on doing it for resolved markets.
+- **Keeper**: nothing has to change. `rewrite/payouts.ts` pays out every 5 minutes in each market with $1 or more of fees, and sooner in a resolved one. `rewrite/liquidator.ts` resolves without
+  paying out first; on the new programs that costs the stakers nothing. Fees under $1 wait until somebody else pays them out, and they too can hold up a "close" (516): that is why the app pays out first.
 - **Old clients on the new programs** work: at worst a press on "close" is refused with 516, and the creator's number is too high in the case above. **New clients on the old programs** work too.
 - Lists of file hashes (stack manifest, monitor, `verify-onchain`) take the new hashes of the three files on the day of the update.
 
