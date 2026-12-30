@@ -1,0 +1,147 @@
+/** Every place of a market that holds money, filled, then the market is ended and all of it is taken out. ONLY=a,b picks sections, SEEDS=n random orders each, RED=1 shows every coin that stays. docs/ending-a-market.md */
+import { Keypair, type PublicKey } from "@solana/web3.js";
+// @ts-ignore a directory chosen by run.sh
+import { OrderWorld } from "@litesvm/orderworld.js";
+import * as PF from "../../client/pushfeed.js";
+import { Case, crowd, rng, usd, U, core, rc, TOKEN } from "./empty-kit.js";
+const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean), SEEDS = Number(process.env.SEEDS ?? 3); let bad = 0, good = 0;
+const ok = (id: string, yes: boolean, why = "") => { yes ? good++ : bad++; console.log(`${yes ? "ok  " : "FAIL"} ${id}${why ? `: ${why}` : ""}`); };
+/** a coin that stays for ever: the row holds as long as it is exactly what docs/ending-a-market.md says. RED=1 asks for nothing to stay, and then each of these rows is red */
+const stuck = (id: string, left: bigint, as: boolean, why: string) => (process.env.RED === "1" ? ok(`${id}.nothing-stays`, left === 0n, why) : ok(`${id}.stays-as-described`, as, why));
+const section = (n: string, f: () => void) => { if (ONLY.length && !ONLY.includes(n)) return; try { f(); } catch (e: any) { ok(`${n}.crash`, false, String(e?.stack ?? e).slice(0, 700)); } };
+
+const books = (c: Case, id: string) => ok(`${id}.the-vault-holds-what-the-records-say`, c.vault() === c.sum(c.left()), `${usd(c.vault())}: ${c.say(c.left())}`);
+const only = (c: Case, id: string, may: string[], most = U) => { const l = c.left(), not = [...l].filter(([k]) => !may.includes(k)); ok(`${id}.nothing-else-stays`, not.length === 0 && [...l].every(([, v]) => v <= most), c.say(l)); };
+/** the ways a market ends */
+const ENDS: Record<string, (c: Case) => void> = {
+  "dead price, in a fall": (c) => { c.walk(70n * U); const r = c.dead(); if (!r.ok) throw new Error(`op 14 ${r.code}`); },
+  "dead price, in a rise": (c) => { c.walk(125n * U); const r = c.dead(); if (!r.ok) throw new Error(`op 14 ${r.code}`); },
+  "a debt larger than the buffer": (c) => { c.walk(45n * U); const k = c.seats.get("broke")!.pfl, r = c.W.send(core.liquidatePortfolio(c.W.core, { dex: c.W.dex, portfolio: k, markets: [c.m] })); if (!r.ok || c.M().status !== 1) throw new Error(`op 12 ${r.code}, status ${c.M().status}`); },
+};
+const STAKES = ["stake 0", "stake 1", "stake 2"];
+
+// 1. every end, random orders, some steps left out each round. A seat gets the same money in every order.
+section("orders", () => {
+  for (const [end, f] of Object.entries(ENDS)) { const got = new Map<string, Set<bigint>>(); let most = 0n;
+    for (let s = 0; s < SEEDS; s++) { const small = end.startsWith("a debt"), c = crowd(new Case({ giftIns: 7n * U, ...(small ? { stakes: [U, 3n * U, 2n * U] } : { giftBuf: 3n * U }) })); c.W.ask(c.seats.get("asker")!); f(c); c.drain(rng(s + 1), [], { skip: [0, 0.5, 0.85][s % 3] });
+      const id = `orders.${end}.${s}`; books(c, id); only(c, id, ["market: buffer"], 20n * U); for (const n of c.seats.keys()) { const x = got.get(n) ?? new Set(); x.add(c.paid.get(n) ?? 0n); got.set(n, x); } const b = c.left().get("market: buffer") ?? 0n; if (b > most) most = b;
+      ok(`${id}.seats-are-gone`, [...c.seats.values()].every((x) => !c.W.get(x.seat) && !c.W.get(x.pfl)), [...c.refusals].map(([k, v]) => `${k} x${v}`).join("; ")); }
+    ok(`orders.${end}.a-seat-gets-the-same-in-every-order`, [...got.values()].every((x) => x.size === 1), [...got].map(([k, v]) => `${k} ${[...v].map(usd).join("/")}`).join(", ")); console.log(`     most left in the buffer: ${usd(most)}`); }
+});
+
+// 2. somebody never comes back: the others get the same, and only that one's money stays
+section("absent", () => {
+  const run = (away: string[]) => { const c = crowd(new Case()); c.lateStakes = true; c.W.ask(c.seats.get("asker")!); ENDS["dead price, in a fall"](c); c.distribute(); c.drain(rng(5), away); return c; }, all = run([]);
+  for (const who of ["pool", "winner", "loser", "ghost", "asker", "idle", "stake 1"]) { const c = run([who]), l = c.left(), place = who.startsWith("stake") ? "market: buffer" : who; books(c, `absent.${who}`);
+    const others = [...all.paid].filter(([k]) => k !== who && !k.includes("fees")), same = others.every(([k, v]) => { const x = c.paid.get(k) ?? 0n; return x === v; });
+    ok(`absent.${who}.the-others-get-the-same`, same, same ? "" : `${c.say(c.paid)} instead of ${c.say(all.paid)}`); ok(`absent.${who}.only-that-money-stays`, [...l.keys()].every((k) => k === place || k === "market: buffer") && (l.get(place) ?? 0n) >= (all.paid.get(who) ?? 0n), c.say(l));
+    // and weeks later it is still there for its owner
+    c.W.wait(10_000_000n); c.drain(rng(6)); ok(`absent.${who}.comes-back-much-later`, (c.paid.get(who) ?? 0n) === all.paid.get(who), `${usd(c.paid.get(who) ?? 0n)}, want ${usd(all.paid.get(who) ?? 0n)}; left ${c.say(c.left())}`); }
+});
+
+// 3. delete the market with money still in the portfolios, and make another one at its address
+section("delete", () => {
+  for (const again of [false, true]) { const id = `delete${again ? ".made-again" : ""}`, c = crowd(new Case({ stakes: [] })); c.W.ask(c.seats.get("asker")!); c.walk(80n * U); if (!c.dead().ok) throw new Error("op 14");
+    const everybody = [...c.seats.keys(), "pool"]; c.drain(rng(2), everybody); ok(`${id}.a-stranger-deletes-it-with-everybody-away`, !c.alive(), `in the portfolios ${c.say(c.left())}`);
+    if (again) { c.W.wait(5); c.W.market(Keypair.generate().publicKey, {}, c.p.l.market); ok(`${id}.another-market-there`, c.alive() && c.M().status === 0); }
+    c.drain(rng(3)); ok(`${id}.everybody-takes-everything-out`, c.vault() === 0n, `${c.say(c.left())}; ${[...c.refusals].map(([k, v]) => `${k} x${v}`).join("; ")}`); }
+});
+
+// 4. a gift at a bad moment: one atom, or real money, into the insurance or the buffer, before a deposit and after the end
+section("gifts", () => {
+  for (const [pot, op] of [["insurance", 8], ["buffer", 24]] as const) for (const when of ["while it is open", "in the wind-down", "resolved, gains still owed", "resolved, all paid"] as const) { const id = `gifts.${pot}.${when}`, c = crowd(new Case({ stakes: [] })); c.walk(80n * U); const give = () => { try { c.W.donate(op, c.m, 5n * U); return true; } catch (e: any) { return String(e.message).split("\n")[0]; } };
+    let r: any = null; if (when === "while it is open") r = give(); if (!c.dead().ok) throw new Error("op 14"); if (when === "in the wind-down") r = give();
+    if (when.startsWith("resolved")) { for (let i = 0; i < 4; i++) for (const [n, f] of c.anybody()) if (n.startsWith("flatten") || n === "resolve") f(); if (c.M().status !== 2) throw new Error("not resolved"); if (when.endsWith("paid")) for (const [n, f] of c.anybody()) if (n.startsWith("claim")) f(); r = give(); }
+    c.drain(rng(4)); console.log(`     ${id}: ${r === true ? "taken" : r}; left ${c.say(c.left())}; market ${c.alive() ? "cannot be deleted" : "deleted"}`); books(c, id); const v = c.vault(); if (pot === "buffer" && r === true) stuck(id, v, v === 5n * U && c.alive(), c.say(c.left())); else ok(`${id}.nothing-stays`, v === 0n && !c.alive(), c.say(c.left())); }
+});
+
+// 5. the market never got a price: the creator's pool and the stakes are in already
+section("half", () => {
+  for (const end of [false, true]) { const W: any = new OrderWorld(), id = `half.${end ? "after-op-14" : "while-it-is-open"}`; W.fourParts(W.rc); const f = W.newFeed(1_000_000n * U), l = W.launched(f), C = l.creator, m = l.market.publicKey, lp = Keypair.generate(), rcfg = rc.deriveRiskCfg(W.rc, m, C.publicKey)[0], [rcPda, bump] = rc.deriveRcPda(W.rc, rcfg);
+    W.must(W.poolIx(l)); W.must([...rc.prepareCfgIxs(W.rc, { market: m, creator: C.publicKey, payer: C.publicKey, lamports: W.rent(rc.RC_CFG_SIZE) }), core.createProgramAccount({ payer: C.publicKey, account: lp.publicKey, programId: W.core, space: core.PORTFOLIO_SIZE, lamports: W.rent(core.PORTFOLIO_SIZE) }),
+      rc.initRisk(W.rc, { cfg: rcfg, payer: C.publicKey, percolator: W.core, dex: W.dex, market: m, lpPortfolio: lp.publicKey, rcPda, bump, dials: W.dials(C.publicKey), launcherRecord: l.record.publicKey })], [C, lp]);
+    W.must(W.payIx(6, lp.publicKey, C.publicKey, W.token(C.publicKey, 1_000n * U), 1_000n * U), [C]); const st = W.stake(l, 50n * U), tok = W.token(C.publicKey, 0n);
+    if (end) { W.wait(4600); const r = W.send(W.windDownIx(m)); ok(`${id}.anybody-ends-it`, r.ok, `${r.code}`); if (!W.send(W.resolveIx(m)).ok) ok(`${id}.resolve`, false); }
+    const r = W.send(rc.lpWithdraw(W.rc, { cfg: rcfg, percolator: W.core, dex: W.dex, lpPortfolio: lp.publicKey, rcPda, lpAuth: C.publicKey, destTok: tok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: m, amount: 1_000n * U }), [C]); ok(`${id}.the-creator-takes-the-pool-out`, r.ok, `${r.code}`);
+    W.must(st.ask(st.shares()), [st.k]); W.wait(1600); const q = W.send(st.take(st.shares()), [st.k]); ok(`${id}.the-staker-too`, q.ok && W.balance(W.vault) === 1_000n, `${q.code}; left ${usd(W.balance(W.vault))}`); }
+});
+
+// 5a. the first thousand shares of a buffer pool belong to nobody
+section("locked-shares", () => { const c = new Case({ stakes: [50n * U] }); c.lateStakes = true; if (!c.dead().ok) throw new Error("op 14"); c.drain(rng(21)); stuck("locked-shares", c.vault(), c.vault() === 1_000n && c.alive(), `${usd(c.vault())}; the market account stays too`); });
+
+// 5b. the feed is paused, or the relay halted, and never comes back
+section("stopped", () => {
+  for (const how of ["paused feed", "halted relay", "both price keys gone"] as const) { const id = `stopped.${how}`, c = crowd(new Case()), W = c.W; c.lateStakes = true; c.walk(80n * U);
+    if (how === "paused feed") W.must(PF.setPause(W.pf, { signer: W.pausers[0].publicKey, feeds: [c.p.src.key], on: true }), [W.pausers[0]]); if (how === "halted relay") W.must(W.haltIx(c.p.l.oracleCfg.publicKey, true, W.registrar.publicKey), [W.registrar]);
+    if (how === "both price keys gone") for (const i of [2, 1]) { const r = W.send(PF.removeKey(W.pf, { set: W.set_, signer: W.pfGuardian.publicKey, idx: i }), [W.pfGuardian]); if (!r.ok) console.log(`     removeKey ${i}: ${r.code}`); }
+    const r = c.dead(); ok(`${id}.op-14`, r.ok, `${r.code}`); c.drain(rng(11)); ok(`${id}.all-out`, [...c.left().keys()].every((k) => k === "market: buffer") && c.vault() <= 10_000n, c.say(c.left())); books(c, id); }
+});
+
+// 5c. coins sent past the programs: straight to the vault, and to the account that Distribute pays through
+section("stray", () => {
+  const c = new Case({ stakes: [] }), W = c.W; c.sit("a", 500n * U, 5n * U); W.patch(W.vault, (b: Buffer) => b.writeBigUInt64LE(b.readBigUInt64LE(64) + 9n * U, 64)); const t = W.payees(c.p.l); W.patch(t.transit, (b: Buffer) => b.writeBigUInt64LE(4n * U, 64)); const fees = c.M().rewardAccrued ?? 0n, r = W.send(W.distributeIx(c.p.l, t));
+  ok("stray.distribute-works-beside-them", r.ok); console.log(`     fees ${usd(fees)}; the transit account holds ${usd(W.balance(t.transit))} afterwards, 4 were sent there`); if (!c.dead().ok) throw new Error("op 14"); c.drain(rng(12)); console.log(`     vault ${usd(c.vault())} with the market ${c.alive() ? "there" : "deleted"} and every record empty`);
+  stuck("stray.sent-to-the-vault", c.vault(), c.vault() === 9n * U && c.sum(c.left()) === 0n, usd(c.vault())); stuck("stray.sent-to-the-transit-account", W.balance(t.transit), W.balance(t.transit) === 4n * U, usd(W.balance(t.transit)));
+});
+
+// 9. rent: what each account costs and which instruction gives it back
+section("rent", () => {
+  const c = crowd(new Case({ stakes: [] })), W = c.W, l = c.p.l, s = c.seats.get("idle")!, st = c.stake(5n * U); void st; const k: [string, PublicKey, string][] = [["market", c.m, "op 26, if the buffer never got money"], ["market record", l.record.publicKey, ""], ["relay cfg", l.oracleCfg.publicKey, ""], ["feed", c.p.src.key, ""], ["insurance pool (buffer)", l.pool, ""], ["risk cfg", c.p.rcfg, ""], ["portfolio of the pool", c.p.lp, ""], ["seat", s.seat, "op 19"], ["portfolio of a seat", s.pfl, "op 19"], ["taker record", rc.deriveTakerRec(W.rc, c.p.rcfg, s.pfl)[0], ""], ["stake receipt", c.stakers[0].receipt.publicKey, "op 3"]];
+  c.walk(80n * U); if (!c.dead().ok) throw new Error("op 14"); const size = new Map(k.map(([n, a]) => [n, W.data(a).length as number])), was = new Map(k.map(([n, a]) => [n, W.get(a)!.lamports as bigint])); c.lateStakes = true; c.drain(rng(13));
+  let lost = 0; for (const [n, a, op] of k) { const g = W.get(a), sol = W.rent(size.get(n)!) / 1e9, gone = !g; if (!gone && n !== "taker record" && n !== "market") lost += sol; console.log(`     ${n}: ${size.get(n)} bytes, ${sol.toFixed(6)} SOL, ${gone ? "given back" : "stays"}`); if (!op) stuck(`rent.${n}`, gone ? 0n : (g!.lamports as bigint), !gone && g!.lamports >= was.get(n)!, `${sol.toFixed(6)} SOL`); else if (n !== "market") ok(`rent.${n}.given-back`, gone); }
+  console.log(`     stays for ever for each market, without the market account and the taker records: ${lost.toFixed(6)} SOL; market account ${(W.rent(size.get("market")!) / 1e9).toFixed(6)}; split's transit account 165 bytes ${(W.rent(165) / 1e9).toFixed(6)}`);
+});
+
+// 6. wishes and forced closes that are open when the market ends. The pool is at its stop, so op 21 really marks the seat
+section("wishes", () => {
+  for (const kind of ["own wish", "closed by the pool", "both"] as const) for (const end of ["wind-down", "deleted"] as const) { const id = `wishes.${kind}.${end}`, c = new Case({ pool: 5_000n * U, stakes: end === "deleted" ? [] : undefined }), W = c.W; c.lateStakes = true; c.sit("winner", 900n * U, 9n * U); const s = c.seats.get("winner")!;
+    for (let i = 0; i < 300 && c.walk(400n * U, 1, true) < 390n * U; i++); W.wait(c.M().maxStaleness);
+    if (kind !== "closed by the pool") { const r = W.ask(s); if (!r.ok) throw new Error(`ask ${r.code}`); } if (kind !== "own wish") { const r = W.closeWinner(s); if (!r.ok) throw new Error(`op 21 ${r.code}`); }
+    const w = W.seatOf(s), want = kind !== "own wish"; ok(`${id}.the-state-is-there`, w.asked && w.forced === want && (kind !== "both" || w.askQty !== 0n), `asked ${w.asked}, forced ${w.forced}, own quantity ${w.askQty}, mark ${usd(W.markOf(c.p))}`);
+    W.wait(1); const r = W.send(core.startWindDown(W.core, { market: c.m })); if (!r.ok) throw new Error(`op 14 ${r.code}`); const first = W.takeOut(s, U); console.log(`     ${id}: money out right after the end: ${first.ok ? "lands" : first.code}`); if (first.ok) c.add("winner", U);
+    c.drain(rng(7)); ok(`${id}.both-seats-out-and-gone`, !W.get(s.seat) && !c.F(s.pfl) && [...c.left().keys()].every((x) => x === "market: buffer"), `${c.say(c.paid)}; left ${c.say(c.left())}; ${[...c.refusals].map(([a, v]) => `${a} x${v}`).join("; ")}`); books(c, id); }
+});
+
+// 7. one speck of a position: while there is a price the creator cannot leave and nobody can end the market
+section("locked", () => {
+  const c = new Case(); c.sit("speck", 200n * U, 1n); const says = () => { const r = c.lpOut(U)!; return r.ok ? "lands" : `${r.code}`; }, end = () => { const r = c.W.send(core.startWindDown(c.W.core, { market: c.m })); return r.ok ? "lands" : `${r.code}`; };
+  for (let i = 0; i < 40; i++) { c.W.step(c.p, 100n * U, 100); } ok("locked.the-creator-waits-while-a-price-lives", says() === "1036" && end() === "105", `op 5 ${says()}, op 14 ${end()}`);
+  if (!c.dead().ok) throw new Error("op 14"); c.drain(rng(8)); ok("locked.the-end-of-the-price-frees-it", c.vault() <= U, c.say(c.left())); books(c, "locked");
+});
+
+// 8. fees that arrive after the last staker asked to leave. The buffer's part of them belongs to nobody, unless somebody has shares that are not asked for
+section("lastfees", () => {
+  const run = (how: "early" | "late" | "again" | "one stays") => { const c = new Case({ stakes: [U, 100n * U], pool: 100_000n * U }), W = c.W; c.lateStakes = how === "late"; for (const n of ["a", "b", "c", "d"]) c.sit(n, 3_000n * U); if (how !== "late") c.stakers.forEach((_, i) => { if (how !== "one stays" || i > 0) c.staker(i); });
+    for (let i = 0; i < 6; i++) for (const n of ["a", "b", "c", "d"]) { c.trade(n, 50n * U); W.wait(2); c.trade(n, -50n * U, true); } const fees = c.M().rewardAccrued ?? 0n; if (!c.dead().ok) throw new Error("op 14"); c.distribute();
+    if (how === "one stays") { c.drain(rng(9), ["stake 0"]); } if (how === "again") { c.drain(rng(9), ["stake 0", "stake 1"]); if (c.M().status !== 2) throw new Error("not resolved"); c.stakers.forEach((_, i) => c.askAgain(i)); } c.drain(rng(9)); return { c, fees, left: c.left().get("market: buffer") ?? 0n }; };
+  for (const how of ["early", "late", "again", "one stays"] as const) { const r = run(how); books(r.c, `lastfees.${how}`); const share = (r.fees * 16n) / 100n, why = `fees ${usd(r.fees)}, ${usd(r.left)} stays; ${r.c.say(new Map([...r.c.paid].filter(([k]) => k.startsWith("stake"))))}`;
+    if (how === "early") stuck("lastfees.early", r.left, r.left >= share && r.left <= share + 2_000n, why); else ok(`lastfees.${how}.only-the-part-of-the-locked-shares-stays`, r.left <= 1_000n + share / 500n, why); }
+});
+
+// 11. the market of the bounty: 130 in the pool, 50 in the buffer, our seat of 20 with a position of 5; a stranger with the rest of the room, and one with a speck who never comes back
+section("bounty", () => {
+  for (const [how, to] of [["quiet", 100n], ["up", 130n], ["down", 70n]] as const) { const c = new Case({ pool: 130n * U, stakes: [50n * U] }), W = c.W; c.lateStakes = true; c.sit("ours", 20n * U, 50_000n); c.sit("stranger", 20n * U, -150_000n); c.sit("speck", U, 1n); c.walk(to * U, 100); const at = usd(W.markOf(c.p)); if (!c.dead().ok) throw new Error("op 14"); const t0 = W.slot as bigint; c.drain(rng(14), ["speck"]);
+    const got = (k: string) => c.paid.get(k) ?? 0n; ok(`bounty.${how}`, [...c.left().keys()].every((k) => k === "speck" || k === "market: buffer") && (c.left().get("market: buffer") ?? 0n) <= 10_000n, `mark ${at}; pool ${usd(got("pool"))}, buffer ${usd(got("stake 0"))}, our seat ${usd(got("ours"))}, stranger ${usd(got("stranger"))}, fees ${usd(got("creator's fees") + got("protocol's fees"))}; stays ${c.say(c.left())}; at most ${W.slot - t0} slots after op 14`); books(c, `bounty.${how}`); }
+});
+
+// 10. random markets: FROM..FROM+SEEDS. Random money, crowds, prices, keeper or none, broke seats closed in Core; ended; drained in two random orders
+section("random", () => {
+  const from = Number(process.env.FROM ?? 1), t0 = Date.now(), max = Number(process.env.SECS ?? 50) * 1000; let runs = 0, gifts = 0, cuts = 0, debts = 0, top = 0n, topId = "", ref = new Map<string, number>(); const failed = bad;
+  for (let seed = from; seed < from + SEEDS && Date.now() - t0 < max; seed++) { const outs: string[] = []; let was = "";
+    for (const d of [1, 2]) { const R = rng(seed * 7919), pick = (a: number, b: number) => a + Math.floor(R() * (b - a + 1)), id = `random.${seed}.${d}`, stakes = Array.from({ length: pick(0, 3) }, () => BigInt(pick(1, 400)) * U);
+      const c = new Case({ pool: BigInt(pick(2, 60)) * 1_000n * U, stakes, giftIns: R() < 0.3 ? BigInt(pick(1, 50)) * U : undefined, giftBuf: R() < 0.3 ? BigInt(pick(1, 30)) * U : undefined, three: R() < 0.2, terms: R() < 0.5 ? { fundingCfg: 5n << 32n } : {} }), W = c.W, keeper = R() < 0.5, n = pick(2, 8); let px = 100n * U;
+      for (let i = 0; i < n; i++) c.sit(`s${i}`, BigInt(pick(50, 2_000)) * U + BigInt(pick(0, 999_999)));
+      for (let step = 0; step < pick(3, 14) && c.M().status === 0; step++) {
+        for (const [name, s] of c.seats) if (R() < 0.5) { const q = W.size(c.p, s) as bigint, close = q !== 0n && R() < 0.4; W.fast(s, { buys: close ? q < 0n : R() < 0.5, qty: close ? (R() < 0.5 ? (1n << 64n) - 1n : BigInt(pick(1, 5_000_000))) : BigInt(pick(1, 30_000_000)), ro: close }, { px: W.markOf(c.p) }); if (R() < 0.15) { const f = c.F(s.pfl)!; const b = W.balance(s.tok); if (f.capital > 2n && W.takeOut(s, f.capital / BigInt(pick(2, 4))).ok) c.add(name, W.balance(s.tok) - b); } }
+        px = (px * BigInt(pick(55, 170))) / 100n; if (px < U) px = U; for (let i = 0, g = pick(1, 45); i < g && c.M().status === 0; i++) { W.step(c.p, px, pick(2, 30)); if (keeper) { W.look(c.p); for (const s of c.seats.values()) if (W.size(c.p, s) !== 0n) { W.under(c.p, [s]); if (R() < 0.3) { W.closeWinner(s); W.settleAsk(s); } } } }
+        if (R() < 0.5) for (const [, k] of c.portfolios()) if (c.leg(k)) { const r = W.send(core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: k, markets: [c.m] })); if (r.ok) debts++; } if (R() < 0.3) for (const [, k] of c.portfolios()) if (c.leg(k)) W.send([W.refreshOf(k), core.clearDeadLeg(W.core, { market: c.m, portfolio: k })]);
+        if (R() < 0.3) c.distribute(); if (R() < 0.15 && c.stakers.length) c.staker(pick(0, c.stakers.length - 1)); if (R() < 0.2) { const s = [...c.seats.values()][pick(0, n - 1)]; W.ask(s); } W.wait(pick(1, 400)); }
+      c.early = c.stakers.filter((x) => x.asked).length; { const m = c.M(); if (m.rawBasisLong !== m.oiLong || m.rawBasisShort !== m.oiShort) cuts++; if (m.status === 0 && !c.dead().ok) { ok(`${id}.op-14`, false); continue; } }
+      c.drain(rng(seed * 31 + d), [], { skip: d === 1 ? 0 : 0.6 }); runs++; const l = c.left(), b = l.get("market: buffer") ?? 0n, inn = c.sum(c.put), out = c.sum(c.paid) + c.vault(); if (!stakes.length) { gifts++; if (b > (c.put.get("gift to the buffer") ?? 0n)) ok(`${id}.more-than-the-gift-in-a-pool-without-stakes`, false, usd(b)); } else if (b > top) { top = b; topId = `${id}, stakes ${usd(stakes.reduce((x, y) => x + y, 0n))}, gift ${usd(c.put.get("gift to the buffer") ?? 0n)}, asked before the end ${c.early}`; } for (const [k, v] of c.refusals) { const x = k.replace(/ (s\d|pool|\d)/, ""); ref.set(x, (ref.get(x) ?? 0) + v); }
+      if (c.vault() !== c.sum(l)) ok(`${id}.books`, false, `${c.vault()} ${c.say(l)}`); if (inn !== out) ok(`${id}.what-went-in-came-out-or-is-there`, false, `${usd(inn)} in, ${usd(out)} out`); if (![...l.keys()].every((k) => k === "market: buffer")) ok(`${id}.stuck`, false, `${c.say(l)}; status ${c.alive() ? c.M().status : "deleted"}; ${[...c.refusals].map(([k, v]) => `${k} x${v}`).join("; ")}`);
+      if (c.alive() && c.M().status !== 2) ok(`${id}.not-resolved`, false, `status ${c.M().status}`); if ([...c.seats.values()].some((s) => W.get(s.seat) || W.get(s.pfl))) ok(`${id}.a-seat-is-left`, false, [...c.refusals].map(([k, v]) => `${k} x${v}`).join("; "));
+      const seats = [...c.seats.keys()].map((k) => c.paid.get(k) ?? 0n).join(); if (d === 1) was = seats; else if (was !== seats) { outs.push(seats); ok(`${id}.a-seat-gets-another-sum-in-another-order`, false, `${was} / ${seats}`); } }
+  }
+  console.log(`     ${runs} markets from seed ${from}, ${cuts} with a cut side at the end, ${debts} broke seats closed in Core; ${gifts} drains without stakes (what stays there is a gift at most); else most left in a buffer ${usd(top)} (${topId}); refusals on the way out: ${[...ref].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} x${v}`).join("; ")}`); ok("random.no-coin-outside-the-buffer", bad === failed && runs > 0);
+});
+console.log(`empty-all: ${good} ok / ${bad} failed`); process.exit(bad ? 1 : 0);
