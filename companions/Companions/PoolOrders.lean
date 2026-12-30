@@ -572,10 +572,9 @@ def handleSeatWithdraw (input : Ptr) : SolanaM Unit := do
   tradeQty mData sim
   quoteExit sim
 
-/-- After the fill: the pool's rules, its end (`openEnded`), the ceiling, the record. -/
+/-- After the fill: the pool's rules, the ceiling, the record. -/
 @[noinline] def fillPost (cData mData lpData tData rData sim : Ptr) (now : UInt64) : SolanaM Unit := do
   postFillGate cData mData lpData tData sim
-  openEnded cData (← loadU64 sim Sim.opening)
   bookHolds cData mData lpData
   let c ← freshEquity mData lpData (← loadU64 sim Sim.mid)
   ratchetTouch cData (← liveTarget cData mData c now) now

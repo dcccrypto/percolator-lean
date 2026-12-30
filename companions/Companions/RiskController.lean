@@ -1632,7 +1632,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS') RErr.lpLock
   log64 EVT_FILL wa n0 rcL' rcS'
 
-/-- After the fill: update the record; a pure covered exit is done then. Any other fill passes the gates above. -/
+/-- After the fill: update the record; a pure covered exit is done then. Any other fill passes the gates above, and its opening part the pool's end (`openEnded`). -/
 @[noinline] def postFillGate (cData mData lpData takerData sim : Ptr) : SolanaM Unit := do
   pfgLp mData lpData sim
   pfgRec cData takerData sim
@@ -1642,6 +1642,7 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   if ((← loadU64 sim Sim.opening) ||| (← loadU64 sim Sim.unc)) == 0 then
     log64 EVT_FILL 0 (← loadU64 sim Sim.cov) rcL' rcS'
     return ()
+  openEnded cData (← loadU64 sim Sim.opening) -- from a locked pool's end on nothing opens; right after `pfgRec`, so that nothing stands between the two
   let mid ← loadU64 sim Sim.mid
   let mark ← loadU64 mData MktOff.markPrice
   let c ← freshEquity mData lpData mid
