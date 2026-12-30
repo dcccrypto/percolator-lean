@@ -1,6 +1,6 @@
 /**
  * The loss buffer at the end of a market, on the real programs: who gets the buffer's part of the fees when somebody resolves first (BE1), a buffer that losses have
- * brought down to one unit (BE2), and shares that are given up while fees wait (BE3). With Core baf7946f, InsuranceModule 9c4d01fa and Launcher 3d3419e8 the rows
+ * brought down to one unit (BE2), shares that are given up while fees wait (BE3), and a staker who asks to leave before anybody pays the fees out (BE4). With Core baf7946f, InsuranceModule 9c4d01fa and Launcher 3d3419e8 the rows
  * marked (red before) fail. The money of the vault is counted after every step.
  */
 import { PublicKey } from "@solana/web3.js";
@@ -19,6 +19,9 @@ const forfeit = (W: OrderWorld, l: Launch, s: Staker) => C.insForfeit(W.insuranc
 /** asks for everything, waits, and takes it: what arrived */
 const leave = (W: OrderWorld, s: Staker): bigint => { W.wait(151); W.must(s.ask(s.shares()), [s.k]); W.wait(1501); const had = W.balance(s.tok); W.must(s.take(s.shares()), [s.k]); return W.balance(s.tok) - had; };
 const trades = (W: OrderWorld, s: Seat, n: number, qty: bigint, px = P) => { for (let i = 0; i < n; i++) for (const buys of [true, false]) { const r = W.fast(s, { buys, qty, ro: !buys }, { px }); if (!r.ok) throw new Error(`order ${i}: ${r.code}`); } };
+/** a stranger with `n` units in a token account of theirs */
+let lastTok: PublicKey | undefined, lastKp: Seat["kp"] | undefined;
+const seatless = (W: OrderWorld, n = 1n) => { const o = W.owner(1n); lastKp = o.kp; lastTok = W.token(o.kp.publicKey, n); return o; };
 if (process.env.SHOW) console.log(JSON.stringify(new OrderWorld().hashes));
 
 // ================================================================ BE1: whoever resolves first does not decide who gets the fees
@@ -60,6 +63,14 @@ if (process.env.SHOW) console.log(JSON.stringify(new OrderWorld().hashes));
   check("BE2.the-count-of-shares-stays-small", shares(W, l) < 1n << 50n, `${shares(W, l)}`);
 }
 
+{ // 1,999 shares for one unit: a deposit here would shut the pool behind itself, with nothing lost (upstream #486)
+  const W = world(), p = W.user(50_000n * U, { tradeFeeBps: 50n, maxOi: 5_000n * U }), l = p.l, M = l.market.publicKey, alice = W.stake(l, 10n * U); W.stake(l, 999n);
+  W.patch(W.vault, (b) => b.writeBigUInt64LE(b.readBigUInt64LE(64) - W.of(M, "buffer") + 1n, 64)); W.setMarket(M, { buffer: 1n }); W.must(forfeit(W, l, alice), [alice.k]);
+  const at = `${shares(W, l)} shares, ${W.of(M, "buffer")} unit`, eve = W.staker(l, 100n * U), put = [eve.new_, eve.put()]; W.refused(`BE2.just-below-the-thousandth-is-below (red before #486): ${at}`, put, [eve.receipt, eve.k], SHUT);
+  W.must(W.payIx(24, M, seatless(W).kp.publicKey, lastTok!, 1n), [lastKp!]); const r = W.send(put, [eve.receipt, eve.k]); check("BE2.one-more-unit-opens-it", r.ok, `${r.code}`);
+  for (const x of [10_000n, 100n * U, 1_000n * U]) { const c = W.staker(l, x), q = W.send([c.new_, c.put()], [c.receipt, c.k]); check(`BE2.nobody-is-shut-out-behind-a-deposit-${usd(x)}`, q.ok && shares(W, l) <= 1_000n * W.of(M, "buffer") && W.conserved(), `${q.code}`); }
+}
+
 // ================================================================ BE3: nobody gives up shares while fees wait for them
 {
   const wiped = (fees: bigint) => { // a market of an open dex: a short goes broke and takes the whole buffer
@@ -76,5 +87,21 @@ if (process.env.SHOW) console.log(JSON.stringify(new OrderWorld().hashes));
   { const { W, l, alice, eve } = wiped(0n); W.must(forfeit(W, l, alice), [alice.k]); W.must(forfeit(W, l, eve), [eve.k]); check("BE3.no-fees-then-a-forfeit-works", alice.shares() === 0n && eve.shares() === 0n && shares(W, l) === 1_000n && W.conserved()); }
   { // fees of which the shares' part is less than one unit hold up nobody
     const { W, l, eve } = wiped(40_000n); W.must(forfeit(W, l, eve), [eve.k]); check("BE3.crumbs-hold-up-nobody", eve.shares() === 0n && W.conserved()); }
+}
+
+// ================================================================ BE4: a keeper that sleeps: the staker asks to leave while fees wait, and somebody pays them out afterwards
+for (const ended of [false, true]) {
+  const start = () => { const W = world(), p = W.user(50_000n * U, { tradeFeeBps: 50n, maxOi: 5_000n * U }), M = p.l.market.publicKey, alice = W.stake(p.l, 1_000n * U), t = W.sit(p, 10_000n * U); trades(W, t, 10, 50n * U);
+    if (ended) { W.wait(Number(W.of(M, "maxStaleness")) + 1); W.must([W.windDownIx(M), W.resolveIx(M)]); } else W.wait(151); return { W, p, M, alice, buf: part(W.of(M, "rewardAccrued"), 1600n) }; };
+  const when = ended ? "after-the-end" : "in-a-running-market", take = (W: OrderWorld, a: Staker, front: Parameters<OrderWorld["must"]>[0][] = []) => { const had = W.balance(a.tok); W.must([...(front as never[]), a.take(a.shares())] as never, [a.k]); return W.balance(a.tok) - had; };
+  { const { W, p, M, alice, buf } = start(); W.must(alice.ask(alice.shares()), [alice.k]); W.must(W.distributeIx(p.l, W.payees(p.l))); W.wait(1501); const out = take(W, alice);
+    check(`BE4.asked-first-paid-out-later-${when} (red before)`, buf > 0n && out >= 1_000n * U + buf - 2_000n && W.of(M, "buffer") < 2_000n && W.conserved(), `the staker has ${usd(out)}, ${usd(W.of(M, "buffer"))} stays behind for ever`); }
+  { const { W, p, alice, buf } = start(); W.must(alice.ask(alice.shares()), [alice.k]); W.wait(1501); const out = take(W, alice, [W.distributeIx(p.l, W.payees(p.l)) as never]);
+    check(`BE4.the-staker-pays-out-in-front-of-the-withdrawal-${when} (red before)`, out >= 1_000n * U + buf - 2_000n && W.conserved(), usd(out)); }
+  { const { W, p, alice, buf } = start(); W.must([W.distributeIx(p.l, W.payees(p.l)), alice.ask(alice.shares())], [alice.k]); W.wait(1501); const out = take(W, alice);
+    check(`BE4.or-in-front-of-the-request-${when}`, out >= 1_000n * U + buf - 2_000n && W.conserved(), usd(out)); }
+  { // fees of trades after the request go to those who stay: the limit is what the stake and the waiting fees were worth
+    const { W, p, M, alice } = start(); if (!ended) { const cap = W.of(M, "buffer") + W.of(M, "rewardAccrued"); W.must(alice.ask(alice.shares()), [alice.k]); W.must(W.payIx(24, M, seatless(W, 5_000n * U).kp.publicKey, lastTok!, 5_000n * U), [lastKp!]); W.wait(1501); const out = take(W, alice);
+      check("BE4.a-gain-after-the-request-is-not-paid-with-it", out <= cap && out >= cap - 2_000n && W.conserved(), `${usd(out)} of ${usd(W.of(M, "buffer") + out)}`); } void p; }
 }
 finish("bufferend");

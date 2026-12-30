@@ -18,7 +18,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CORE_REV: acd53837cae27fe1d63f11935f080d9c17fe8d02
+  CORE_REV: c9b98260e417409c50c67290e9de4055be0ab831
   PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
 jobs:
   core:
@@ -49,7 +49,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-acd53837-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-c9b98260-${{ hashFiles('companions/lean-toolchain') }}-v1
       - name: Compile Core and lean-svm
         working-directory: ${{ env.PIN }}
         run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -20
@@ -92,7 +92,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-acd53837-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-c9b98260-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Build and certify
         working-directory: companions
@@ -141,7 +141,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-acd53837-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-c9b98260-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Proof files (import list Companions.lean), no sorry, standard axioms only
         working-directory: companions

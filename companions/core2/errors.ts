@@ -47,7 +47,7 @@ const HELP: Readonly<Record<number, string>> = {
   513: "the waiting time of the withdrawal is not over",
   514: "a withdrawal is asked for already",
   515: "the shares pay less now than when the payout was quoted: ask for a new quote",
-  516: "the shares are worth something, or fees wait for them: have the fees paid out first, then withdraw",
+  516: "the shares are worth something, or fees wait for them: ask to withdraw them, and have the fees paid out before you take the money",
 };
 /** what a refusal with this number means for the user, or "" */
 export const errorHelp = (code: number): string => HELP[code] ?? "";
