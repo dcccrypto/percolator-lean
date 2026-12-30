@@ -308,6 +308,31 @@ export const greeting = (from: number, to: number, nonce: string) => Buffer.from
 
 /** the clocks of two servers may differ by so many seconds */
 export const TIME_OFF = 5;
+/** from here on it is said, while they still sign; at start a server more than `TIME_START` s from a quorum of the others, or more than `TIME_CHAIN_START` s behind the chain without one, does not start */
+export const TIME_ALARM = 2, TIME_START = 4, TIME_CHAIN_START = 10;
+/** True when a quorum of the other servers agree with each other (within `TIME_ALARM`) and all differ from this server by more than `limit` s in the same direction.
+ *  Because agreeing peers must lie within `TIME_ALARM <= limit`, at most one of three servers (and never a quorum) can ever be refused at start. */
+export function clockSkewedFromPeers(clocks: (number | null)[], total = clocks.length, limit = TIME_START): { bad: boolean; dir: -1 | 0 | 1; peers: number[] } {
+  const quorum = Math.ceil(total / 2), seen = clocks.filter((x): x is number => x !== null && Number.isFinite(x));
+  if (seen.length < quorum) return { bad: false, dir: 0, peers: seen };
+  for (const dir of [1, -1] as const) {
+    const side = seen.filter((x) => dir * x > limit).sort((a, b) => a - b);
+    for (let i = 0; i + quorum <= side.length; i++) if (side[i + quorum - 1] - side[i] <= TIME_ALARM) return { bad: true, dir, peers: side.slice(i, i + quorum) };
+  }
+  return { bad: false, dir: 0, peers: seen };
+}
+/** True when a quorum of the other servers are within `tol` s of this server's clock. */
+export function clockMatchesPeers(clocks: (number | null)[], total = clocks.length, tol = TIME_ALARM): boolean {
+  const quorum = Math.ceil(total / 2);
+  return clocks.filter((x): x is number => x !== null && Number.isFinite(x) && Math.abs(x) <= tol).length >= quorum;
+}
+/** Startup clock check: refuses only if a quorum of running peers agree and are > `TIME_START` s off in the same direction, or (without an agreeing quorum) this machine is > `TIME_CHAIN_START` s behind the chain's clock. */
+export function startClockProblem(clocks: (number | null)[], total: number, chainBehindSec: number | null): string | null {
+  const p = clockSkewedFromPeers(clocks, total);
+  if (p.bad) { const mid = p.peers[Math.floor(p.peers.length / 2)]; return `the clock of this machine is ${Math.abs(mid).toFixed(1)} s ${p.dir > 0 ? "behind" : "ahead of"} ${p.peers.length} other servers (${p.peers.join(", ")} s): set it (chrony, timesyncd)`; }
+  if (chainBehindSec !== null && Number.isFinite(chainBehindSec) && chainBehindSec > TIME_CHAIN_START && !clockMatchesPeers(clocks, total)) return `the clock of this machine is ${Math.round(chainBehindSec)} s behind the chain's: set it (chrony, timesyncd)`;
+  return null;
+}
 /** Rule 3: the whole fill with the second signer's signature, or an error. The leader has signed it before (`first`), so the second signer can send it itself:
  *  nobody gets a signature here that they could keep in their hand. `mark` and `pos` as this server sees them. */
 export function coSign(me: { /** the order as the other one has it: the trader may have signed the same order twice, with two signatures */ s?: Signed;  idx: number; now: number; key: Keypair; keys: PublicKey[]; m: Market; cap: bigint; slot: bigint; mark: bigint; pos: bigint; /** who holds something in this market, as this server sees it */ holds: { trader: boolean; pool: boolean } }, a: Answers, id: string, f: Fill, first: Uint8Array): VersionedTransaction {
