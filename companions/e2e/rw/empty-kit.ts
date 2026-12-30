@@ -15,7 +15,7 @@ export type Opt = { pool?: bigint; stakes?: bigint[]; giftIns?: bigint; giftBuf?
 const P0 = 100n * U;
 
 export class Case {
-  /** stakers ask only when the market is resolved: then no more fees come to the buffer */ lateStakes = false; /** how many had asked when the market ended */ early = 0;
+  /** stakers ask only when the market is resolved: then no more fees come to the buffer */ lateStakes = false; /** how many had asked when the market ended */ early = 0; /** money that went into or out of the buffer after the end, while a position was still open: a debt that is closed later finds that much more or less */ bufferMoved = 0n;
   W: any; p: GPool; m: PublicKey; C: Keypair; seats = new Map<string, Seat>(); stakers: Staker[] = []; paid = new Map<string, bigint>(); put = new Map<string, bigint>(); gone = new Set<string>(); refusals = new Map<string, number>(); lpTok: PublicKey; tokens: { who: string; tok: PublicKey }[] = [];
   constructor(public o: Opt = {}) {
     const W: any = (this.W = new OrderWorld()); if (!o.three) W.fourParts(W.rc);
@@ -52,7 +52,9 @@ export class Case {
     out.push(["delete", () => this.alive() && this.M().status === 2 && this.note("op 26", W.send(core.closeMarket(W.core, { market: this.m, rentTo: this.M().rentTo })))]);
     return out;
   }
-  distribute() {
+  private open(): bigint | null { if (!this.alive()) return null; const m = this.M(); return m.status === 1 && m.activeLegs > 0n ? m.buffer : null; }
+  distribute() { const was = this.open(), r = this.payFees(); if (r && was !== null) this.bufferMoved += this.M().buffer - was; return r; }
+  private payFees() {
     if (!this.alive() || (this.M().rewardAccrued ?? 0n) === 0n) return false; const W = this.W, t = W.payees(this.p.l), r = W.send(W.distributeIx(this.p.l, t)); if (!this.note("Distribute", r)) return false;
     this.add("creator's fees", W.balance(t.creator)); this.add("protocol's fees", W.balance(t.protocol)); this.add("left in the transit account", W.balance(t.transit)); return true;
   }
@@ -60,7 +62,8 @@ export class Case {
   lpOut(amount?: bigint): Sent | null { const W = this.W, f = this.F(this.p.lp)!, a = amount ?? f.capital; if (a === 0n) return null;
     return W.send([...(W.held(this.p.lp).length ? [W.refreshOf(this.p.lp)] : []), rc.lpWithdraw(W.rc, { cfg: this.p.rcfg, percolator: W.core, dex: W.dex, lpPortfolio: this.p.lp, rcPda: this.p.rcPda, lpAuth: this.C.publicKey, destTok: this.lpTok, mint: W.mint, vault: W.vault, tokenProgram: TOKEN, market: this.m, amount: a })], [this.C]); }
   seatOut(n: string): boolean { const W = this.W, s = this.seats.get(n)!, f = this.F(s.pfl); if (!f || f.capital === 0n) return false; const b = W.balance(s.tok); if (!this.note(`op 13 out ${n}`, W.takeOut(s, f.capital))) return false; return this.add(n, BigInt(W.balance(s.tok)) - b); }
-  staker(i: number): boolean {
+  staker(i: number): boolean { const was = this.open(), r = this.stakerActs(i); if (r && was !== null) this.bufferMoved += was - this.M().buffer; return r; }
+  private stakerActs(i: number): boolean {
     const W = this.W, s = this.stakers[i]; if (!W.get(s.receipt.publicKey)) return false; const n = s.shares() as bigint;
     if (n === 0n) return this.note(`receipt ${i}`, W.send(core.insCloseReceipt(W.insurance, { receipt: s.receipt.publicKey, owner: s.k.publicKey }), [s.k]));
     if (!this.alive()) return this.note(`stake ${i} gives up`, W.send(core.insForfeit(W.insurance, { pool: this.p.l.pool, receipt: s.receipt.publicKey, owner: s.k.publicKey, market: this.m }), [s.k]));
@@ -81,8 +84,13 @@ export class Case {
   drain(rand: () => number, away: string[] = [], o: { skip?: number; noDelete?: boolean } = {}) {
     let quiet = 0, rounds = 0; while (quiet < 14 && rounds < 300) { rounds++;
       const acts = [...this.anybody().filter(([n]) => !(o.noDelete && n === "delete") && !(process.env.BREAK && n.startsWith(process.env.BREAK))), ...this.owners().filter(([n]) => !away.includes(n))]; for (let i = acts.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [acts[i], acts[j]] = [acts[j], acts[i]]; }
-      let moved = false; for (const [, f] of acts) if (rand() >= (o.skip ?? 0)) moved = f() || moved; if (moved) quiet = 0; else quiet++; this.W.wait(1 + Math.floor(rand() * 700)); }
+      let moved = false; for (const [n, f] of acts) if (rand() >= (o.skip ?? 0)) { const r = f(); moved = r || moved; if (r && process.env.TRACE) this.show(n); } if (moved) quiet = 0; else quiet++; this.W.wait(1 + Math.floor(rand() * 700)); }
     return rounds;
+  }
+  /** TRACE=1: every step that changed something, with the market and the accounts after it */
+  show(what: string) {
+    const m: any = this.alive() ? this.M() : null, x = (v: any) => (typeof v === "bigint" ? String(v) : v);
+    console.log(`TRACE ${what} | ${m ? ["status", "markPrice", "oiLong", "oiShort", "rawBasisLong", "rawBasisShort", "activeLegs", "realizedPool", "totalPosPnl", "insurance", "buffer", "rewardAccrued", "resolvedNum", "resolvedDen"].map((k) => `${k} ${x(m[k])}`).join(" ") : "deleted"} | ${this.portfolios().map(([n, k]) => { const f = this.F(k), l: any = f?.legs.find((y) => y.market.equals(this.m)); return f ? `${n} cap ${f.capital}${l ? ` side ${l.side} basis ${l.rawBasis} pnl ${l.posPnl}` : ""}` : `${n} -`; }).join("; ")}`);
   }
   /** what is still in the vault, by place */
   left(): Map<string, bigint> {

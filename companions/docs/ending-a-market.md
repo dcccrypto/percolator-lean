@@ -13,6 +13,8 @@ FeedRelay 7047de28, PushFeed f93d7ae6, Launcher 3d3419e8, InsuranceModule 9c4d01
 
 1. Stop the price, wait `maxStaleness` slots, send Core Op 14.
 2. For every portfolio with a position, the pool's too: Op 12 if it is broke, else Op 10, then Op 13. Then Op 16, and Op 17 for each gain that is still owed. Anybody can send all of these; no owner is needed.
+   **Close the broke ones at once, before a staker leaves.** Their debt is paid from the buffer, and a staker whose wait is over can leave first; a request never runs out. Then the winners bear it: with a debt of $186.50 the staker of $300
+   got $300.00 and the winner $1,491.50, instead of $113.50 and $1,678.00 (`ahead`). Fees that `Distribute` brings into the buffer before the close help to pay the debt.
 3. Launcher `Distribute`. Anybody can send it.
 4. **Only now** the stakers ask for their money (`RequestWithdraw`). Whoever asked earlier cancels and asks again. After the wait they take it and close the receipt.
 5. The creator takes the pool's money out (controller Op 5); seats take theirs (Op 13) and close (Op 19).
@@ -45,7 +47,7 @@ SOL amounts at 2,575 lamports a byte, 128 bytes on top.
 - A stranger deletes the market while everybody's money is still in the portfolios, and a new market is made at its address: everybody took everything out, and the vault was empty (`delete`).
 - A market that never had a price (`half`); a paused feed, a halted relay, price keys removed (`stopped`); an own wish, a close by the pool, and both at once, open at the end (`wishes`).
 - The set of the planned bounty, 130 in the pool, 50 in the buffer, one seat of 20, its end 9,000 slots after the last price: all of it came back at an unchanged price, up 30 % and down 30 %, but for $0.001 and the dollar of a seat that never came back (`bounty`).
-- Random markets, each drained in two orders (`random`).
+- Random markets, each drained in two orders (`random`). A seat got the same in both, but for the case of step 2: the buffer was larger or smaller when a debt was closed.
 
 **Not covered:** a program that is replaced or stopped, but for the controller (`closed-dex.md`, 6: the money waits until it runs again); BufferTranche, PositionCustody and LongTailVault, which the launch does not use; markets on
 a Pyth feed; many seats at once. The page describes these files, not a promise about later ones.
