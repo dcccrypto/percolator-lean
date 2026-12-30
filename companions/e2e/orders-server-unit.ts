@@ -3,6 +3,7 @@ import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519";
 import * as ord from "../client/orders.js";
 import { settle } from "../core2/math.js";
+import { spawnSync } from "node:child_process";
 import { accept, Addresses, Answers, big, capOf, check, coSign, fillTx, gone, greeting, idOf, jobId, logId, saidId, saidOf, KEEP_MS, LEADERS_DOING, Leaning, LIVE_MS, MONEY, moneyIn, No, off, Partners, Places, REFUSED, signedBy, sigOf, Slots, Spoilt, STALE, Waits, terms, tickOf, UNLIKE, WRONG, type Fill, type Market, type Signed } from "../orders-server/rules.js";
 
 let good = 0, bad = 0; const ok = (n: string, x: boolean) => { x ? good++ : (bad++, console.log(`FAIL ${n}`)); };
@@ -135,6 +136,8 @@ const main = async () => {
   { const x = tickOf({ at: 5_000, px: "7" }, 1_000), y = tickOf({ at: 900, px: "7" }, 1_000); ok("tick-from-the-future-counts-as-now", x?.at === 1_000 && y?.at === 900 && tickOf({ at: 6_001, px: "7" }, 1_000) === undefined); }
   // the signature costs the most: it is looked at last, and once for each order
   { const a = new Answers(900n), s = sign(), broken = { ...sign(), sig: new Uint8Array(64) }, why = (x: Signed, slot = 1001n) => { try { a.door(x, slot); return "none"; } catch (e: any) { return e.message; } }; ok("wrong-signature", why(broken) === WRONG && why(broken) === WRONG); ok("last-of-all", why({ ...broken, o: { ...broken.o, qty: 0n } }) !== WRONG && why(broken, 1026n) !== WRONG); let n = 0; const sig = s.sig; Object.defineProperty(s, "sig", { get: () => (n++, sig) }); a.door(s, 1001n); const first = n; a.door(s, 1001n); a.door(s, 1002n); ok("once-for-an-order", n - first === 2 * (first - 1) && why({ ...s, sig: new Uint8Array(64) }) === WRONG); }
+  // a node that takes the socket and cuts it at once: in a process of its own, for without `patient` nothing in it ever runs again
+  for (const [name, on, good_] of [["a-node-that-cuts", true, true], ["control.without-patient-it-hangs", false, false]] as [string, boolean, boolean][]) { const r = spawnSync(process.execPath, ["--import", "tsx", process.argv[1].replace(/orders-server-unit/, "orders-server-cut"), on ? "patient" : ""], { encoding: "utf8", timeout: 20_000, maxBuffer: 1 << 20, stdio: ["ignore", "pipe", "ignore"] }); ok(`socket.${name}`, good_ ? /^alive after \d+ sockets/m.test(r.stdout) : r.status === 3); }
   console.log(`orders-server: ${good} ok / ${bad} failed`); process.exit(bad ? 1 : 0);
 };
 main();
