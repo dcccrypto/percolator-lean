@@ -1220,6 +1220,13 @@ theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e
   if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then return ()
   pubkeyCopy (cData + CfgOff.riskKey) key
 
+/-- What only the pool of a user's market must have. A closed dex: no ordinary wallet may stand on the other side. And one owner: the wallet that makes the pool, which is the one that can give notice
+    (`handleNotice`), is also the one that takes the money out. With two, a lost first key locks the money of the second for ever, and the first can end the second's market. -/
+@[noinline] def userPool (mData : Ptr) (dex payer : AccountView) (lpAuth : Ptr) : SolanaM Unit := do
+  if (← loadU64 mData MktOff.maxMoveBps) != USER_MOVE_BPS then return ()
+  SolanaM.require (← dexClosed dex) RErr.bindMismatch
+  requireKeyEq lpAuth (AccountView.keyPtr payer) RErr.unauthorized
+
 /-- Op 0 `InitRisk`. Data (232 bytes):
     `[0, bump, venueMode, attMaxTier, 0 u32, lambda@8, kink@16, utilMax@24, spread@32, lLaunch@40, thr0@48, thr1@56, thr2@64, lev1@72,
       lev2@80, lev3@88, epochSlots@96, minAgeSlots@104, reportTtl@112, nFloorAtoms@120, riskAuth@128(32), lpAuth@160(32),
@@ -1294,8 +1301,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← OldKernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
   -- LP portfolio: Core Op 5 with owner = rcPda
   requireFunded lpPfl
-  -- a pool of a user's market only in a closed dex: no ordinary wallet may stand on the other side
-  if (← loadU64 mData MktOff.maxMoveBps) == USER_MOVE_BPS then SolanaM.require (← dexClosed dex) RErr.bindMismatch
+  userPool mData dex payer (ix.ptr + 160)
   cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) progId bump
   let fData := AccountView.dataPtr lpPfl
   SolanaM.require ((← loadU32 fData 0) == MAGIC_PORTFOLIO) RErr.birthMismatch

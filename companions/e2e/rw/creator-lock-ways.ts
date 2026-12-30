@@ -1,0 +1,73 @@
+/** Ways round the creator's lock (docs/creator-lock.md, "What it does not promise"), on real programs in the local simulator: funding that pays for ever, two keys for one pool, a least margin that keeps the last
+ *  seats in, and what a trader can win from a locked pool in the seven days. Rows marked RED fail on the files of before. PARTS=FUNDING,KEYS runs only those parts. */
+import { Keypair, PublicKey } from "@solana/web3.js";
+// @ts-ignore a directory chosen by run.sh
+import { check, finish, packFunding } from "@litesvm/world.js";
+import { Case, U, rc, usd, type Seat } from "./empty-kit.js";
+
+const P0 = 100n * U, DAY = 86_400n, abs = (x: bigint) => (x < 0n ? -x : x), ONLY = process.env.PARTS?.split(",");
+const part = (name: string, f: () => void) => { if (ONLY && !ONLY.includes(name)) return; const t = Date.now(); try { f(); } catch (e: any) { check(`${name}.runs-to-the-end`, false, String(e?.message ?? e).slice(0, 300)); } console.log(`TIME ${name} ${((Date.now() - t) / 1000).toFixed(1)} s`); };
+const say = (c: Case) => c.W.send(rc.notice(c.W.rc, { cfg: c.p.rcfg, creator: c.C.publicKey }), [c.C]);
+const trade = (c: Case, s: Seat, qty: bigint, ro = false, px = c.W.markOf(c.p) as bigint) => c.W.fast(s, { buys: qty > 0n, qty: abs(qty), ro }, { px });
+const recs = (c: Case) => { const b = c.W.data(c.p.rcfg); return b.readBigUInt64LE(440) + b.readBigUInt64LE(448); };
+const pct = (a: bigint, b: bigint) => `${(Number(a * 10_000n / b) / 100).toFixed(2)} %`;
+/** the price stands at `px` for `slots`, posted and cranked every `every` */
+const stand = (c: Case, px: bigint, slots: number, every = 7_200) => { for (let i = 0; i < slots; i += every) { c.W.wait(every); c.W.all(c.p.src.key, px); c.W.must(c.W.crankIx(c.W.relayOf(c.p.l))); } };
+
+// ================================================================ (b) funding with the price standing still
+const APP = packFunding({ max: 5n, decay: 3600n });
+part("FUNDING", () => {
+  const c0 = new Case({ pool: 1_000n * U, stakes: [] }), W0 = c0.W, feed = c0.p.src.key;
+  const relay = (id: string, terms: any, want: number | null) => { const x = W0.launched(feed, terms), r = W0.send(W0.oracleIx(x, W0.relayOpts()), [x.oracleCfg]); check(id, want === null ? r.ok : !r.ok && r.code === want, r.ok ? "LANDED" : `refused with ${r.code}`); };
+  relay("FUNDING.a-base-rate-is-refused [RED]", { fundingCfg: packFunding({ base: 1n, max: 5n, decay: 3600n }) }, 982); relay("FUNDING.the-reading-s-terms-are-refused [RED]", { fundingCfg: packFunding({ base: 10_000n, max: 100n }) }, 982);
+  relay("FUNDING.a-limit-over-5-is-refused [RED]", { fundingCfg: packFunding({ max: 6n, decay: 3600n }) }, 982); relay("FUNDING.one-that-never-fades-is-refused [RED]", { fundingCfg: packFunding({ max: 5n }) }, 982);
+  relay("FUNDING.one-that-fades-late-is-refused [RED]", { fundingCfg: packFunding({ max: 5n, decay: 3601n }) }, 982); relay("FUNDING.a-large-least-margin-is-refused [RED]", { minMm: 1_001n }, 982);
+  relay("FUNDING.what-our-app-sends", { fundingCfg: APP, minMm: 1_000n }, null); relay("FUNDING.none", { fundingCfg: 0n, minMm: 1_000n }, null);
+  // the same wallet, the same seven days, the price never moves: on a market as it could be made before, and on one as it can be made now
+  const drain = (terms: any) => { const c = new Case({ pool: 10_000n * U, stakes: [500n * U], terms }), W = c.W, s = c.sit("s", 2_000n * U); const r = trade(c, s, -19n * U); if (!r.ok) throw new Error(`opens: ${r.code}`); const was = W.money(s.pfl) as bigint; say(c); stand(c, P0, 1_440_000); W.money(c.p.lp); return { pool: 10_000n * U - (W.money(c.p.lp) as bigint), got: (W.money(s.pfl) as bigint) - was, book: W.data(c.p.rcfg).readBigUInt64LE(392) as bigint }; };
+  const a = drain({ fundingCfg: packFunding({ base: 10_000n, max: 100n }) }), b = drain({ fundingCfg: APP });
+  check("FUNDING.the-old-terms-pay-with-the-price-standing-still", a.got > 200n * U && a.book === 0n, `the pool pays ${usd(a.pool)} (${pct(a.pool, 10_000n * U)}), the seat gets ${usd(a.got)}, the loss book says ${usd(a.book)}`);
+  check("FUNDING.the-terms-of-now-pay-nothing", b.got <= 0n && b.pool <= 0n, `the pool pays ${usd(b.pool)}, the seat gets ${usd(b.got)}`);
+});
+
+// ================================================================ (c) one key gives notice and takes the money out
+part("KEYS", () => {
+  const c = new Case({ pool: 1_000n * U, stakes: [] }), W = c.W, other = Keypair.generate(); W.lamports(other.publicKey, 1_000_000_000);
+  const pool = (lpAuth?: PublicKey) => { try { const u = W.userMarket(c.p.src.key, 1_000n * U, {}, { spreadBps: 100n, ...(lpAuth ? { lpAuth } : {}) }); return { u, code: null }; } catch (e: any) { return { u: null, code: Number(/refused with (\d+)/.exec(String(e.message))?.[1] ?? -1) }; } };
+  const two = pool(other.publicKey), none = pool(PublicKey.findProgramAddressSync([Buffer.from("vault")], W.rc)[0]), one = pool();
+  check("KEYS.a-second-key-for-the-money-is-refused [RED]", two.code === 1028, two.u ? "LANDED" : `refused with ${two.code}`); check("KEYS.nor-an-address-that-cannot-sign-notice [RED]", none.code === 1028, none.u ? "LANDED" : `refused with ${none.code}`); check("KEYS.the-creator-s-own", one.u !== null, `${one.code}`);
+  if (two.u) { const by = (k: Keypair) => W.send(rc.notice(W.rc, { cfg: two.u.rcfg, creator: k.publicKey }), [k]); const a = by(other), b = by(two.u.l.creator); console.log(`  before: notice by the key of the money ${a.ok ? "lands" : a.code}, by the wallet that made the pool ${b.ok ? "lands" : b.code}`); }
+  try { const p = W.pyth(20_000n * U, {}, { lpAuth: other.publicKey }); check("KEYS.a-pool-on-a-public-feed-is-free-to-choose", !!p); } catch (e: any) { check("KEYS.a-pool-on-a-public-feed-is-free-to-choose", false, String(e.message).slice(0, 80)); }
+});
+
+// ================================================================ (d) small pools give everything back
+part("SMALL", () => {
+  for (const [cents, terms] of [[100, {}], [200, {}], [500, { fundingCfg: APP }], [1_050, { fundingCfg: APP }], [2_000, {}]] as [number, any][]) {
+    const money = BigInt(cents) * 10_000n, c = new Case({ pool: money, stakes: [500n * U], terms }), W = c.W, q = (money * U) / (P0 * 25n), x = c.sit("x", 50n * U), y = c.sit("y", 50n * U), w = c.sit("w", 50n * U); const o = [trade(c, x, q), trade(c, y, -q), trade(c, w, -2n * q)].map((r) => (r.ok ? "ok" : r.code));
+    say(c); W.days(7); W.step(c.p, P0, 2); for (let i = 0; i < 6 && recs(c) > 0n; i++) { W.two(c.p, x, y); W.two(c.p, x, w); W.under(c.p, [x, y, w]); W.step(c.p, P0, 2); }
+    const left = recs(c), was = W.balance(c.lpTok) as bigint, r = c.lpOut(); check(`SMALL.${usd(money)}.empties`, left === 0n && !!r?.ok && c.F(c.p.lp)!.capital === 0n, `seats of ${usd((q * P0) / U)} open ${o}; records left ${left}; the creator gets ${usd((W.balance(c.lpTok) as bigint) - was)}, ${r?.code ?? "landed"}`);
+  }
+  // why the least margin has a limit: a market of before with one of $10, and less than that in the pool
+  const c = new Case({ pool: 10_500_000n, stakes: [500n * U], terms: { minMm: 10n * U, fundingCfg: packFunding({ base: 10_000n, max: 100n }) } }), W = c.W, x = c.sit("x", 50n * U), y = c.sit("y", 50n * U), w = c.sit("w", 50n * U); trade(c, x, 5_000n); trade(c, y, -5_000n); trade(c, w, -15_000n);
+  for (let i = 0; i < 650 && (W.money(c.p.lp) as bigint) >= 9_500_000n; i++) stand(c, P0, 7_200); trade(c, w, 15_000n, true); say(c); W.days(7); W.step(c.p, P0, 2); W.two(c.p, x, y); W.under(c.p, [x, y]); const held = recs(c), r = c.lpOut();
+  console.log(`  a least margin of $10 and ${usd(W.money(c.p.lp))} in the pool: records ${held}, op 5 ${r?.code ?? "landed"}`); check("SMALL.why-the-least-margin-has-a-limit", held > 0n && r?.code === 1036);
+});
+
+// ================================================================ (a) what a trader wins from a locked pool
+/** one day: a seat with `share` percent of the pool, the price goes to `to`, the seat closes. What the pool lost */
+const day = (c: Case, s: Seat, long: boolean, share: bigint, to: bigint) => { const W = c.W, eq = W.money(c.p.lp) as bigint, px = W.markOf(c.p) as bigint, q = (((eq * share) / 100n) * U) / px; const o = trade(c, s, long ? q : -q); if (!o.ok) return { code: o.code, lost: 0n }; c.walk(to, 260, true); const x = trade(c, s, long ? -q : q, true); return { code: x.ok ? null : x.code, lost: eq - (W.money(c.p.lp) as bigint) }; };
+part("LUCK", () => { // one bet, the side right and the side wrong: what one wins the other pays, and both pay the spread and the fees. Who does not know the way wins nothing on average
+  for (const m of [10n, 25n, 50n]) {
+    const run = (long: boolean, up: boolean) => { const c = new Case({ pool: 10_000n * U, stakes: [500n * U], terms: { tradeFeeBps: 10n } }), s = c.sit("s", 5_000n * U), was = c.W.money(s.pfl) as bigint; const d = day(c, s, long, 15n, (P0 * (100n + (up ? m : -m))) / 100n); return { ...d, seat: (c.W.money(s.pfl) as bigint) - was }; };
+    const all = [run(true, true), run(false, false), run(true, false), run(false, true)], right = (all[0].seat + all[1].seat) / 2n, wrong = (all[2].seat + all[3].seat) / 2n, mean = (right + wrong) / 2n;
+    check(`LUCK.${m}-percent: a coin wins nothing`, all.every((x) => x.code === null) && right > 0n && mean < 0n, `knows the way: ${usd(right)} (${pct(right, 10_000n * U)} of the pool); is wrong: ${usd(wrong)}; with a coin: ${usd(mean)} a bet`);
+  }
+});
+part("WEEK", () => { // knows every day's move before it comes, and the moves are as large as it wishes: the most that we found
+  const run = (first: bigint, share: bigint, last: bigint, up: bigint, down: bigint) => { const c = new Case({ pool: 10_000n * U, stakes: [500n * U], terms: { tradeFeeBps: 10n } }), W = c.W, s = c.sit("s", 5_000n * U), t0 = W.ts as bigint; say(c); let px = P0, n = 0; const codes: any[] = [];
+    for (let d = 0; d < 7; d++) { const long = d % 2 === 0, big = d === 0 || d === 6, to = long ? (px * (big ? 200n : up)) / 100n : (px * (big ? 50n : down)) / 100n, r = day(c, s, long, d === 0 ? first : d === 6 ? last : share, to); px = W.markOf(c.p); if (r.code) codes.push(`day ${d}: ${r.code}`); else n++; if (d < 6) while (W.ts - t0 < BigInt(d + 1) * DAY - 3_000n) { stand(c, px, 7_200); W.look(c.p); } }
+    const seat = (W.money(s.pfl) as bigint) - 5_000n * U, lost = 10_000n * U - (W.money(c.p.lp) as bigint), before = W.ts < t0 + 7n * DAY, out = W.takeOut(s, W.money(s.pfl)); return { n, seat, lost, before, out: out.ok, codes }; };
+  let most = 0n; for (const [f, s, l, up, down] of [[15n, 15n, 19n, 158n, 60n], [19n, 15n, 19n, 160n, 58n], [19n, 17n, 19n, 155n, 60n]]) { const r = run(f, s, l, up, down); if (r.lost > most) most = r.lost; console.log(`  shares ${f}/${s}/${l}, moves ${up}/${down}: ${r.n} bets, the pool loses ${usd(r.lost)} (${pct(r.lost, 10_000n * U)}), the seat wins ${usd(r.seat)}, takes it out before the end: ${r.before && r.out}; ${r.codes.join(", ")}`); }
+  check("WEEK.at-most-the-stop-and-a-tenth-a-day", most > 3_000n * U && most < 6_200n * U, `most ${pct(most, 10_000n * U)}; the stop of a fifth once and a tenth a day after it would be 1 - 0.8 * 0.9^7 = 61.7 %`);
+});
+finish("creator-lock-ways");

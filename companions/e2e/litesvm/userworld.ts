@@ -50,8 +50,10 @@ export class UserWorld extends LauncherWorld {
   rent(n: number) { return Number(this.svm.minimumBalanceForRentExemption(BigInt(n))); }
   /** the whole creator path: launch, relay, buffer pool, first price, the creator's own pool with `money` in it */
   userMarket(feed: PublicKey, money: bigint, terms: Partial<LC.LaunchParams> = {}, dials: Partial<rc.Dials> = {}): User {
-    const l = this.launched(feed, terms), C = l.creator, m = l.market.publicKey;
-    this.must([this.oracleIx(l, this.relayOpts()), this.poolIx(l)], [l.oracleCfg]); this.wait(1); this.must(this.crankIx(this.relayOf(l)));
+    // terms that InitRelay refuses today: the market gets them after it, as one from before the rule has them
+    const f = terms.fundingCfg ?? 0n, was = { ...(f && !(f >> 48n >= 1n && f >> 48n <= 3600n && (f & 0xffffn) === 0n && ((f >> 32n) & 0xffffn) <= 5n) ? { fundingCfg: f } : {}), ...((terms.minMm ?? 0n) > 1000n ? { minMm: terms.minMm! } : {}) };
+    const l = this.launched(feed, { ...terms, ...("fundingCfg" in was ? { fundingCfg: 0n } : {}), ...("minMm" in was ? { minMm: 1000n } : {}) }), C = l.creator, m = l.market.publicKey;
+    this.must([this.oracleIx(l, this.relayOpts()), this.poolIx(l)], [l.oracleCfg]); this.setMarket(m, was); this.wait(1); this.must(this.crankIx(this.relayOf(l)));
     const rcfg = rc.deriveRiskCfg(this.rc, m, C.publicKey)[0], [rcPda, bump] = rc.deriveRcPda(this.rc, rcfg), lp = Keypair.generate();
     // a pool of the older program stands in an open dex; the program of today makes none there for a market of a user, so the market is one for that moment
     const old = (this.oldPools || this.openPools) && !this.closed, step = this.of(m, "maxMoveBps"); if (old) this.setMarket(m, { maxMoveBps: 50n });

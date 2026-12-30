@@ -43,8 +43,9 @@ section("launch", () => {
     W.refused("L5.feed-of-another-set", withKey(init(), 2, g), S, F.sourceDrift); W.refused("L5.feed-of-another-set-named", withKey(init({ feedId: own.toBuffer() }), 2, g), S, F.notRegistered);
     const copy = Keypair.generate().publicKey; W.set(copy, W.data(f), Keypair.generate().publicKey); W.refused("L6.copy-of-a-feed-under-another-program", withKey(init(), 2, copy), S, F.notRegistered);
     W.refused("L7.feed-without-a-price", withKey(init(), 2, W.newFeed(CAP)), S, F.badSource); }
-  for (const [id, t] of Object.entries({ "initial-margin": { imBps: 1999n }, "maintenance-margin": { mmBps: 999n }, "marker": { maxMoveBps: 50n }, "short-staleness": { maxStaleness: 1499n }, "funding": { fundingCfg: 101n << 32n } })) {
+  for (const [id, t] of Object.entries({ "initial-margin": { imBps: 1999n }, "maintenance-margin": { mmBps: 999n }, "marker": { maxMoveBps: 50n }, "short-staleness": { maxStaleness: 1499n }, "funding": { fundingCfg: (3600n << 48n) | (6n << 32n) }, "funding-base": { fundingCfg: (3600n << 48n) | (5n << 32n) | 1n }, "funding-stays": { fundingCfg: 5n << 32n }, "funding-fades-late": { fundingCfg: (3601n << 48n) | (5n << 32n) }, "least-margin": { minMm: 1001n } })) {
     const x = W.launched(f, t); W.refused(`L8.terms-${id}`, init({}, x), [x.oracleCfg], F.userTerms); }
+  { const x = W.launched(f, { fundingCfg: (3600n << 48n) | (5n << 32n), minMm: 1000n }); ok("L8.what-our-app-sends", W.send(init({}, x), [x.oracleCfg])); }
   { const x = W.launched(f, { maxOi: CAP + 1n }); W.refused("L9.open-interest-over-the-cap", init({}, x), [x.oracleCfg], F.oiCap); const y = W.launched(f, { maxOi: CAP }); ok("L9.exactly-the-cap", W.send(init({}, y), [y.oracleCfg])); }
   { const s = W.feed(0xa1), z = W.plan(s, 1, USER_TERMS); W.must([...W.accountIxs(z), W.launchIx(z)], W.signers(z)); W.set(z.oracleCfg.publicKey, Buffer.alloc(352), W.relay);
     W.refused("L10.a-pyth-market-cannot-carry-the-marker", W.oracleIx(z), [z.oracleCfg], F.userTerms); }
