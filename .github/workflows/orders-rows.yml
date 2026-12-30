@@ -21,6 +21,21 @@ jobs:
       - uses: actions/checkout@v4
       - id: p
         run: echo "rows=$(grep -vE '^\s*(#|$)' companions/e2e/rw/rows.txt | jq -Rnc '[inputs | capture("^(?<name>\\S+)\\s+(?<env>.*)$")]')" >> "$GITHUB_OUTPUT"
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - run: node --test --test-timeout=60000 orders-relay/*.test.mjs
+        working-directory: companions
+      - name: The same rows on the relay that runs today (which are new)
+        if: always()
+        working-directory: companions
+        run: git fetch -q --unshallow; git show 6015f0436:companions/orders-relay/relay.mjs > orders-relay/relay-today.mjs; RELAY=orders-relay/relay-today.mjs node --test --test-timeout=60000 orders-relay/relay.test.mjs | grep -E '^(✔|✖|ℹ (pass|fail))' || true
   row:
     needs: plan
     runs-on: ubuntu-latest
@@ -50,6 +65,8 @@ jobs:
           $B ../../orders-relay/relay.mjs --outfile=relay-slim.mjs
           sha256sum gateway-live.mjs gpa-complete.mjs relay-live.mjs relay-slim.mjs orders-live.mjs orders-new.mjs | tee /tmp/files.txt
           grep -q '^8e38783c' /tmp/files.txt; grep -q '^2858372d' /tmp/files.txt; grep -q '^0e3c4e65' /tmp/files.txt
+      - name: Core source (the scenes read its records)
+        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD
       - name: Row
         working-directory: companions
         env:
@@ -60,7 +77,7 @@ jobs:
           mkdir -p /tmp/out; export OUT=/tmp/out/$NAME.jsonl HAND=evening ONLY=node-hand THREE=1 PAID_MOST=5000 SERVER=orders-server/server.ts MARKETS=127 SEATS=150 SLOTMS=240 LAND=400 SURE=3 DROP=0 LASTS=60000 SUITE=orders-evening SERVERFILE=orders-live.mjs
           for kv in $ROW_ENV; do export "$kv"; done; [ "$DROP" = 0 ] && export DROP=
           (while sleep 1; do cat /proc/net/tcp /proc/net/tcp6 | awk '$4=="06"{w++} $4=="01"{o++} END{print systime(), w+0, o+0}'; done > $OUT.ports) & p=$!
-          timeout 900 e2e/rw/run.sh $SUITE > $OUT.log 2>&1; r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
+          timeout 900 e2e/rw/run.sh $SUITE > $OUT.log 2>&1 && r=0 || r=$?; kill $p; tail -5 $OUT.log | cut -c1-600; cp /tmp/files.txt /tmp/out/; echo "rc $r"
           echo "most connections waiting / open: $(awk '{if($2>w)w=$2; if($3>o)o=$3} END{print w, o}' $OUT.ports)" | tee -a $OUT.sum
           python3 -I e2e/rw/rowsum.py $OUT | tee -a $OUT.sum; grep -q '"scene":"evening"\|"scene":"fight' $OUT
       - uses: actions/upload-artifact@v4
