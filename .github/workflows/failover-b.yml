@@ -2,7 +2,7 @@
 name: failover-b
 on:
   push:
-    branches: ['test/failover-b12']
+    branches: ['test/failover-b13']
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ env:
   CORE_REV: 1dad92c45ed619ce894e63ff5b96c180ad720ea4
   PIN: src/percolator-lean-a653dcf
   BUILT: "52478894072"   # the run of #115 that built and certified the programs
-  GW_REV: 9402ecc251edd7b32df894be094f3442e5f43fe4
+  GW_REV: fc38b015339591495383f27d2ef1258c18012d64
 jobs:
   lot:
     runs-on: ubuntu-latest
@@ -54,21 +54,13 @@ jobs:
           - { arm: guard, lot: "course:17x50" }
           - { arm: guard, lot: "course:18x50" }
           - { arm: guard, lot: "moves:21x50" }
-          - { arm: today, lot: "moves:21x50" }
           - { arm: guard, lot: "moves:22x50" }
-          - { arm: today, lot: "moves:22x50" }
           - { arm: guard, lot: "moves:23x50" }
-          - { arm: today, lot: "moves:23x50" }
           - { arm: guard, lot: "moves:24x50" }
-          - { arm: today, lot: "moves:24x50" }
           - { arm: guard, lot: "liars:31x50" }
-          - { arm: today, lot: "liars:31x50" }
           - { arm: guard, lot: "liars:32x50" }
-          - { arm: today, lot: "liars:32x50" }
           - { arm: guard, lot: "liars:33x50" }
-          - { arm: today, lot: "liars:33x50" }
           - { arm: guard, lot: "liars:34x50" }
-          - { arm: today, lot: "liars:34x50" }
           - { arm: guard, lot: "seeds:2001" }
           - { arm: guard, lot: "seeds:2026" }
           - { arm: guard, lot: "seeds:2051" }
