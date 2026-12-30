@@ -72,14 +72,8 @@ theorem nobody_is_stuck : Withdraw.NobodyIsStuck := by
     by_cases fees : kind = .buffer ∧ w.mkt.before.rewardAccrued ≠ 0
     · exact .inr (.inr ⟨⟨funded, lives⟩, zero, .inr fees⟩)
     refine .inr (.inl (forfeits ?_))
-    have money : Forfeit.moneyWithFees w.pool.before w.mkt.before = w.cash := by
+    have money : moneyBehind w.pool.before w.mkt.before = w.cash := by
       have kinds : w.pool.before.poolKind = kind.byte := well.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      have noFees : w.pool.before.poolKind = 0 ∨ w.mkt.before.rewardAccrued = 0 := by
-        rw [kinds]
-        cases kind with
-        | insurance => exact .inl rfl
-        | buffer => exact .inr (Classical.not_not.mp fun some_ => fees ⟨rfl, some_⟩)
-      rw [ForfeitPromises.money_same _ _ noFees]
       unfold moneyBehind
       rw [kinds]
       cases kind with
@@ -87,7 +81,10 @@ theorem nobody_is_stuck : Withdraw.NobodyIsStuck := by
         have none : w.mkt.before.insFronted = 0 := Classical.not_not.mp fun some_ => lent ⟨rfl, some_⟩
         rw [ite_eq_left (show PoolKind.insurance.byte = 0 from rfl), none]
         exact Nat.min_eq_left (Nat.le_pred_of_lt (UInt64.toNat_lt _))
-      | buffer => exact ite_eq_right (by decide)
+      | buffer =>
+        have none : w.mkt.before.rewardAccrued = 0 := Classical.not_not.mp fun some_ => fees ⟨rfl, some_⟩
+        rw [ite_eq_right (show ¬ PoolKind.buffer.byte = 0 by decide), none]
+        exact Nat.min_eq_left (Nat.le_pred_of_lt (UInt64.toNat_lt _))
     unfold Forfeit.worth
     rw [ite_eq_left (markets.mpr lives), receiptIs, poolIs, mktIs, money, ← all]
     exact part_

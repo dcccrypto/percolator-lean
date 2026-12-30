@@ -222,7 +222,7 @@ def Withdraw.SameAs {kind} (w : Withdraw kind) (f : Forfeit) : Prop :=
 /-- 7. In a pool without a waiting time for withdrawals nobody is stuck. Whoever holds shares, once the time after the
     last deposit is over, can withdraw all of them for at least 1, or forfeit them. There are two exceptions: insurance
     is lent out, and so much that their part of the rest is less than one unit; or a buffer is worth that little and
-    fees wait in its market (`Forfeit`, 6). `w` and `f` are two well formed attempts,
+    fees wait in its market. `w` and `f` are two well formed attempts,
     `w` for all shares, and Core accepts a payment. (`LiveChain`: no account is stored without lamports. Solana
     guarantees it at the start of a transaction. `Due` asks that the pool has at least the shares of the receipt: over
     any history it does, `SharesAreCovered`.) In a pool with a waiting time, `Forfeit.RequestOrForfeit` takes this

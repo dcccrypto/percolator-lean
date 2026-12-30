@@ -100,7 +100,7 @@ theorem lent_requested : (request false 3 1_000).ok := by
 
 theorem lent_not_forfeited : ¬ (forfeit 3).ok := by
   refine (ForfeitPromises.request_or_forfeit (forfeit 3) (request false 3 1_000) rfl (well_formed 3)
-    ((RequestPromises.only_and_always.2 _).mp lent_requested).1 ?_ ?_ ?_ ?_ ?_ ?_).1 lent_requested
+    ((RequestPromises.only_and_always.2 _).mp lent_requested).1 ?_ ?_ ?_ ?_ ?_ ?_).mp lent_requested
   all_goals decide +kernel
 
 /-- A buffer pool with an empty buffer, in a market where 300 of fees wait. -/

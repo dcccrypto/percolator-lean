@@ -14,10 +14,12 @@ def IsMarketOf (p : Pool) (m : AttemptAccount Percolator.Rec.Market) : Prop :=
   m.old.owner = p.percolatorProg ∧ Percolator.Rec.Market.size.toNat ≤ m.old.data.size ∧
   byteArrayReadU32 m.old.data 0 = Percolator.Rec.Market.marker ∧ m.before.marketId = p.marketId
 
-/-- The money behind the pool: the market's insurance with the part that is lent out (at most the largest number of 64
-    bits), or its buffer. -/
+/-- The money behind the pool: the market's insurance with the part that is lent out, or its buffer with the fees that
+    wait in the market; at most the largest number of 64 bits. A program that takes the fees may pay a part of them into
+    the buffer (our Launcher does), and then they are for those who held shares while they were earned. -/
 def moneyBehind (p : Pool) (m : Percolator.Rec.Market) : Nat :=
-  if p.poolKind = 0 then min (m.insurance.toNat + m.insFronted.toNat) (2 ^ 64 - 1) else m.buffer.toNat
+  if p.poolKind = 0 then min (m.insurance.toNat + m.insFronted.toNat) (2 ^ 64 - 1) else
+    min (m.buffer.toNat + m.rewardAccrued.toNat) (2 ^ 64 - 1)
 
 svm_call Request accounts InsuranceModule.Request entry InsuranceModule.dispatch opcode 4
   records pool : Pool, receipt : Receipt, mkt : Percolator.Rec.Market
@@ -52,7 +54,9 @@ def Request.OnlyAndAlwaysIfAllowed : Prop := Request.ExactlyThisManyAccounts ∧
 
 /-- 2. The receipt holds the request, the slot at which the waiting time ends, and as a limit what the shares
     are worth now. The withdrawal pays at most the limit: gains after the request go to the others, while losses until
-    the withdrawal are still yours. Everything else in the receipt stays, also the shares.
+    the withdrawal are still yours. Everything else in the receipt stays, also the shares. For a buffer the limit counts
+    all fees that wait. So a gain after the request can still reach you up to that much, never more than your shares'
+    part. The limit is no promise of a payout: fees that nobody pays into the buffer do not come.
     WARNING: "the others" are whoever holds shares when you withdraw, also somebody who deposits just before and so
     takes part of what you leave. -/
 def Request.IsQueued : Prop := ∀ d : Request, d.ok →
