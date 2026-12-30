@@ -238,11 +238,19 @@ function onWay(id: string, name: string, more = {}) {
   setTimeout(async () => { if (!waits()) return; const s = j.s!, sure = await Promise.race([seatAgain(j.m!, s, readsOf(j.m!, s)), sleep(300).then(() => false)]); if (!waits()) return; if (sure && seqNow(s.o.seat) > s.o.seq) return log("landed without news:", id); log("nothing landed, once more:", id);
     { const f = j.fills.get(name); if (sure && f?.b === me) j.slow.add(f.a); } /* signed here, so it was sent; else one of the two others may have kept it, and nobody knows which. It counts when the order lands with somebody else's fill: nobody can do anything about a chain that takes none */ j.sent = ""; lead(id).catch(stuck(id)); }, LAND_MS);
 }
+/** Posts of fills. Each has one on its way for each address, and its next one goes when that is answered or given up (its connection is closed then); first those that never went, MOST_FIRST of all together, then the newest again while fewer than MOST_AGAIN are on their way. So many orders, or a node that does not answer, use up neither its calls nor the ports of this computer */
+type Post = { body: string; /** addresses where it has a turn; where one waits for its answer; where it has been */ due: Set<string>; air: Set<string>; been: Set<string> }; const posts = new Set<Post>(), air = new Map<string, number>(), MOST_FIRST = 30, MOST_AGAIN = 10, POST_MS = 2_000;
+function post() {
+  for (const u of cfg.send ?? [cfg.rpc]) for (const again of [false, true]) for (const p of [...posts].reverse()) {
+    if ((air.get(u) ?? 0) >= (again ? MOST_AGAIN : MOST_FIRST)) break; if (!p.due.has(u) || p.air.has(u) || p.been.has(u) !== again) continue; p.due.delete(u); p.air.add(u); p.been.add(u); air.set(u, (air.get(u) ?? 0) + 1);
+    fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: p.body, signal: AbortSignal.timeout(POST_MS) }).then(async (x) => { const y: any = await x.json(); if (y.error) log("send:", y.error.message); }).catch((e) => log("send:", e.message)).finally(() => { p.air.delete(u); air.set(u, air.get(u)! - 1); post(); });
+  }
+}
 /** Both signers send it, again and again, as long as it can land; after the news of its fill about once a second: the block may be dropped, and a transaction lands only once. */
 function launch(id: string, tx: VersionedTransaction, f: Fill) {
   const j = jobs.get(id)!, s = j.s!, raw = Buffer.from(tx.serialize()).toString("base64"), name = bs58.encode(tx.signatures[0]); j.fills.set(name, f); const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sendTransaction", params: [raw, { encoding: "base64", skipPreflight: true, maxRetries: 0, preflightCommitment: "processed" }] });
-  const send = () => later(D.rpc, () => { for (const u of cfg.send ?? [cfg.rpc]) fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body }).then(async (x) => { const y: any = await x.json(); if (y.error) log("send:", y.error.message); }).catch((e) => log("send:", e.message)); });
-  send(); j.steps.sent = now(); let n = 0; const t = setInterval(() => { if ((j.over && !j.filled) || slot > s.o.lastSlot || slot > f.seen + ord.FRESH_SLOTS) clearInterval(t); else if ((!j.filled && seqNow(s.o.seat) <= s.o.seq) || ++n % 6 === 0) send(); }, SEND_MS);
+  const p: Post = { body, due: new Set(), air: new Set(), been: new Set() }, send = () => later(D.rpc, () => { (cfg.send ?? [cfg.rpc]).forEach((u: string) => p.due.add(u)); post(); }); posts.add(p);
+  send(); j.steps.sent = now(); let n = 0; const t = setInterval(() => { if ((j.over && !j.filled) || slot > s.o.lastSlot || slot > f.seen + ord.FRESH_SLOTS) { clearInterval(t); posts.delete(p); } else if ((!j.filled && seqNow(s.o.seat) <= s.o.seq) || ++n % 6 === 0) send(); }, SEND_MS);
   keys.forEach((_, i) => i !== f.a && i !== f.b && tell(i, { t: "sent", id, sigs: [name, bs58.encode(sigOf(tx, keys[f.b]))], f: wire(f) })); onWay(id, name, { by: me, steps: j.steps }); // no price before the fill is on its way
 }
 function hear(from: number, x: any) {
