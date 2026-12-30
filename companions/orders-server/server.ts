@@ -50,7 +50,7 @@ const inUse = (x: Acc): boolean => { try { const p = isSeat(x.a) ? acc.get(ord.s
 setInterval(() => { for (const [id, x] of acc) if (!x.keep && now() - x.used > IDLE_MS && !inUse(x)) forget(id, x); }, Math.min(60_000, IDLE_MS / 4));
 /** no news comes of this one (its line is away or silent, or every line is full): it is read before anything is decided by it */ const blind = (x?: Acc) => !!x && news.blind(x.sub, x.seen);
 /** What is blind is read again in batches, one a second at most, so what is kept of it is never old for long: at once when its line is back, else every ten seconds. And what changed between its first reading and its first news is found at the next round */
-{ let busy = false; setInterval(() => { if (busy) return; const t = now(), due = [...acc].filter(([, x]) => (blind(x) ? !!x.sub.on || t - x.seen > 10_000 : news.early(x.sub, x.seen))).sort((a, b) => Number(b[1].keep) - Number(a[1].keep) || a[1].seen - b[1].seen).slice(0, 100); if (!due.length) return; busy = true; void fresh(due.map(([k]) => pk(k))).finally(() => { busy = false; }); }, 1000); }
+{ let busy = false; setInterval(() => { if (busy) return; const t = now(), due = [...acc].filter(([, x]) => (blind(x) ? !!x.sub.on || t - x.seen > 10_000 : news.early(x.sub, x.seen))).sort((a, b) => Number(b[1].keep) - Number(a[1].keep) || a[1].seen - b[1].seen).slice(0, 100); if (!due.length) return; busy = true; void fresh(due.map(([k]) => pk(k)), true).finally(() => { busy = false; }); }, 1000); }
 /** when no line has room, seats with nothing open that nobody has asked for in a minute make some */
 setInterval(() => { if (!news.room()) [...acc].filter(([, x]) => !x.keep && x.sub.line && now() - x.used > 60_000 && !inUse(x)).slice(0, 200).forEach(([id, x]) => forget(id, x)); news.tend(); }, 1000);
 const holds = (k: PublicKey) => core.marketsOf(core.parsePortfolio(acc.get(k.toBase58())!.a.data)).length > 0, seqNow = (seat: PublicKey) => { const x = acc.get(seat.toBase58()); return x ? ord.seatFields(rc, x.a).seq : 0n; };
@@ -69,11 +69,12 @@ const posOf = (portfolio: PublicKey, market: PublicKey) => {
   const l = core.openLegs(parsed(portfolio, core.parsePortfolio)).find((x) => x.market.equals(market)); if (!l) return 0n;
   const k = parsed(market, core.parseMarket), long = l.side === 1, oi = long ? k.oiLong : k.oiShort, all = long ? k.rawBasisLong : k.rawBasisShort, n = all === 0n ? 0n : oi >= all ? l.rawBasis : (l.rawBasis * oi) / all; return long ? n : -n;
 };
+/** (`round`: the reading in batches. It changes nothing where nothing has changed, else a seat would seem newer than its portfolio, and its next order would wait for news that does not come; and news that came while it was read stands) */
 /** What is kept here is `processed`. When the cluster drops a block, no news says so, and the state after a fill that never was would stay. So it can be read once more, past a
  *  cache that may stand before the node (none answers a dataSlice). False: the node does not answer, or is behind what is known here of the first one. */
-async function fresh(ks: PublicKey[]): Promise<boolean> {
+async function fresh(ks: PublicKey[], round = false): Promise<boolean> {
   const began = now(), got = await conn.getMultipleAccountsInfoAndContext(ks, { commitment: "processed", dataSlice: { offset: 0, length: 1_000_000 } }).catch((e) => { log("read again:", e.message); return null; }); if (!got) return false;
-  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0); got.value.forEach((a, i) => { const y = acc.get(ks[i].toBase58()); if (a && y && got.context.slot >= y.at) { y.a = a as any; y.at = got.context.slot; y.seen = Math.max(y.seen, began); y.wake.forEach((f) => f()); } else if (!a && y && !y.keep && got.context.slot >= y.at && blind(y)) forget(ks[i].toBase58(), y); /* closed, and no news said so */ }); return ok;
+  const ok = got.context.slot >= (acc.get(ks[0].toBase58())?.at ?? 0); got.value.forEach((a, i) => { const y = acc.get(ks[i].toBase58()); if (round && a && y && (y.seen > began || y.a.data.equals(a.data))) { y.seen = Math.max(y.seen, began); return; } if (a && y && got.context.slot >= y.at) { y.a = a as any; y.at = got.context.slot; y.seen = Math.max(y.seen, began); y.wake.forEach((f) => f()); } else if (!a && y && !y.keep && got.context.slot >= y.at && blind(y)) forget(ks[i].toBase58(), y); /* closed, and no news said so */ }); return ok;
 }
 /** The seat, its portfolio and the pool's side: at most once a second for a seat, and `most` for all. `alone`: only the seat, for somebody who names a portfolio that may be anything */
 const readAgain = new Map<string, { at: number; p: Promise<boolean> }>();
