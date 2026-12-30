@@ -1,0 +1,55 @@
+# The switch of the order relay and of the order servers, every step, under a real launchd on a machine of GitHub: jobs, ports and folders of its own. Nothing live is touched.
+name: orders-rehearsal
+on:
+  push:
+    branches: ['rw/orders-slim-rehearsal']
+permissions:
+  contents: read
+  actions: read
+env:
+  ELF_RUN: '52834727395'
+jobs:
+  switch:
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [relay, servers]
+    name: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - name: The files, built here, are the ones that the switches name
+        working-directory: companions
+        run: |
+          set -eo pipefail; S=e2e/rw/switch; B="--bundle --platform=node --format=esm --packages=external --log-level=warning"
+          node_modules/.bin/esbuild orders-relay/relay.mjs $B --outfile=$S/shim-slim.mjs; node_modules/.bin/esbuild orders-server/server.ts $B --outfile=$S/orders-server-slim.mjs
+          mkdir -p /tmp/s35; git archive 6015f0436 . | tar x -C /tmp/s35 || (cd .. && git archive 6015f0436 companions | tar x -C /tmp/s35); [ -d /tmp/s35/companions ] || { mkdir /tmp/x; mv /tmp/s35/* /tmp/x/; mkdir /tmp/s35/companions; mv /tmp/x/* /tmp/s35/companions/; }
+          ln -s "$PWD/node_modules" /tmp/s35/companions/node_modules; (cd /tmp/s35/companions && node_modules/.bin/esbuild orders-server/server.ts $B --outfile=/tmp/orders-server-35.mjs); cp /tmp/s35/companions/orders-relay/relay.mjs /tmp/shim.mjs
+          shasum -a 256 $S/*.mjs $S/*.sh /tmp/orders-server-35.mjs /tmp/shim.mjs | tee /tmp/files.txt
+          for f in shim-slim.mjs orders-server-slim.mjs; do h=$(shasum -a 256 $S/$f | cut -c1-64); grep -q "NEWSUM:-$h" $S/*.sh || { echo "$f is not the one that the switch names"; exit 1; }; done
+          grep -q '^e4ade5a7.*orders-server-35' /tmp/files.txt; grep -q '^0e3c4e65.*shim.mjs' /tmp/files.txt
+      - name: Core source (the scene reads its records)
+        if: matrix.part == 'servers'
+        run: git init -q src/percolator-lean-a653dcf && git -C src/percolator-lean-a653dcf fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C src/percolator-lean-a653dcf checkout -q FETCH_HEAD && mkdir -p src/percolator-lean-a653dcf/build companions/build && cp elfs/*.so src/percolator-lean-a653dcf/build/ && cp elfs/*.so companions/build/
+      - name: Rehearsal
+        working-directory: companions
+        run: |
+          mkdir -p /tmp/out; export PATH=/opt/homebrew/bin:$PATH S=$PWD/e2e/rw/switch; cp /tmp/files.txt /tmp/out/
+          if [ ${{ matrix.part }} = relay ]; then RELAY_TODAY=/tmp/shim.mjs MODULES=$PWD/node_modules node $S/rehearse-relay.mjs > /tmp/out/relay.log 2>&1 && r=0 || r=$?
+          else
+            python3 -I -c 's=open("e2e/rw/orders-servers.ts").read(); i=s.index("console.log(`a whole fill in the hacked hand"); open("e2e/rw/switch-scene.ts","w").write(s[:i]+open("e2e/rw/switch/scene.ts").read()+s[i:])'
+            export CORE_SO=$GITHUB_WORKSPACE/elfs/percolator.so RISK_SO=$GITHUB_WORKSPACE/elfs/risk_controller.so LTV_SO=$GITHUB_WORKSPACE/elfs/long_tail_vault.so RELAY_SO=$GITHUB_WORKSPACE/elfs/feed_relay.so
+            SERVER_TODAY=/tmp/orders-server-35.mjs THREE=1 ONLY=switch REHEARSE=$S SERVER=orders-server/server.ts e2e/rw/run.sh switch-scene > /tmp/out/servers.log 2>&1 && r=0 || r=$?; cp -r $S/logs-switch /tmp/out/ 2>/dev/null || true
+          fi
+          cut -c1-500 /tmp/out/${{ matrix.part }}.log | tail -90; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'rehearsal-${{ matrix.part }}', path: /tmp/out, retention-days: 30 }
