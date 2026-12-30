@@ -4,6 +4,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 // @ts-ignore a directory chosen by run.sh
 import { check, finish, packFunding } from "@litesvm/world.js";
 import { Case, U, core, rc, usd, type Seat } from "./empty-kit.js";
+import * as ord from "../../client/orders.js";
 
 const P0 = 100n * U, DAY = 86_400n, abs = (x: bigint) => (x < 0n ? -x : x), ONLY = process.env.PARTS?.split(",");
 const part = (name: string, f: () => void) => { if (ONLY && !ONLY.includes(name)) return; const t = Date.now(); try { f(); } catch (e: any) { check(`${name}.runs-to-the-end`, false, String(e?.message ?? e).slice(0, 300)); } console.log(`TIME ${name} ${((Date.now() - t) / 1000).toFixed(1)} s`); };
@@ -60,6 +61,12 @@ part("AFTER", () => {
   { // the pool's money first, and nobody pays the fees out: a large stake comes in just before the payout and takes the stakers' part, with no loss that could still come
     const { c, W, fees } = left([100n * U]), o = out(c), b = W.staker(c.p.l, 100_000n * U), r = W.send([b.new_, b.put()], [b.receipt, b.k]), d = c.distribute(); W.wait(151); const k = b.shares() as bigint; W.must(b.ask(k), [b.k]); W.wait(1_501); const was = W.balance(b.tok) as bigint; W.must(b.take(k), [b.k]);
     const won = (W.balance(b.tok) as bigint) - was - 100_000n * U, part = (fees * 1600n) / 10_000n; check("AFTER.a-large-stake-before-the-payout-takes-the-stakers-part", o.ok && r.ok && d && won > (part * 99n) / 100n && won <= part, `${usd(won)} of ${usd(part)}`);
+  }
+  { // what the keeper does instead: the last close and the payout in one transaction. A stake that comes after it gets none of these fees; the creator then takes the pool's money
+    const c = new Case({ pool: 10_000n * U, stakes: [100n * U], terms: { tradeFeeBps: 50n } }), W = c.W, a = c.sit("a", 2_000n * U, 10n * U); c.trade("a", -5n * U, true); say(c); W.days(7); W.wait(2_000); W.step(c.p, P0, 2); const fees = c.M().rewardAccrued as bigint, had = c.M().buffer as bigint;
+    const one = W.send([ord.closeUnder(W.at(c.p), { relayCfg: c.p.l.oracleCfg.publicKey, source: c.p.src.key, seats: [{ seat: a.seat, portfolio: a.pfl }] }), ...[W.distributeIx(c.p.l, W.payees(c.p.l))].flat()]), got = (c.M().buffer as bigint) - had;
+    check("AFTER.the-last-close-and-the-payout-in-one-transaction", one.ok && recs(c) === 0n && c.M().rewardAccrued === 0n && got >= (fees * 1600n) / 10_000n && one.bytes <= 1_232, `${one.ok ? `${one.bytes} bytes` : one.code}; the buffer gets ${usd(got)}`);
+    const b = W.stake(c.p.l, 100_000n * U); W.wait(151); const k = b.shares() as bigint; W.must(b.ask(k), [b.k]); W.wait(1_501); const o = out(c), d = c.distribute(), was = W.balance(b.tok) as bigint; W.must(b.take(k), [b.k]); check("AFTER.then-a-large-stake-gets-nothing-of-them", o.ok && !d && (W.balance(b.tok) as bigint) - was <= 100_000n * U, `${usd((W.balance(b.tok) as bigint) - was)} of $100000 back; the creator ${usd(o.got)}`);
   }
   { // for the creator the wrong order loses nothing: the fees come into the pool, and op 5 pays once more
     const { c } = left([]), o = out(c), d = c.distribute(), p = out(c); check("AFTER.fees-paid-out-late-come-with-a-second-op-5", o.ok && d && p.ok && p.got > 0n, `${usd(o.got)}, then ${usd(p.got)}`); const W = c.W; check("AFTER.without-a-stake-the-market-goes", c.dead().ok && W.send(core.resolveMarket(W.core, { market: c.m })).ok && W.send(core.closeMarket(W.core, { market: c.m, rentTo: c.M().rentTo })).ok && !c.alive());
