@@ -9,7 +9,7 @@ money is repaid, which happens when losing portfolios are refreshed. Anybody can
 WARNING: a pool can name any program as Core, and this promise cannot tell a real one from a false one. Look at
 `percolatorProg` and at the market's insurance or buffer key before you pay in.
 
-WARNING: a pool whose share is worth less than a thousandth of a unit takes no deposit (`total / 1000 ≤ cash`). Only a
+WARNING: a pool whose share is worth less than a thousandth of a unit takes no deposit (`total ≤ 1000 * cash`). Only a
 buffer pool that paid large losses gets there: an insurance pool's share never loses value while its market is not
 resolved (`ShareValue`, 1). It takes deposits again when holders forfeit their worthless shares (`Forfeit`), or somebody
 pays the market's buffer directly (Core's `DepositBuffer`; that money goes to the holders).
@@ -74,7 +74,7 @@ def MarketTakesMoney : Prop :=
     takes no deposit: `minted` is 0 then.) -/
 def Allowed : Prop :=
   d.WellFormed ∧ d.MarketTakesMoney ∧ 0 < d.minted ∧ d.least ≤ d.minted ∧ d.newTotal < 2 ^ 64 ∧
-  d.receipt.before.shares.toNat + d.minted < 2 ^ 64 ∧ d.total / 1000 ≤ d.cash
+  d.receipt.before.shares.toNat + d.minted < 2 ^ 64 ∧ d.total ≤ 1000 * d.cash
 
 /-- What Core is asked: the accounts (writable, signer) and the data. Only the owner signs. -/
 def asked : List (Pubkey × Bool × Bool) :=
@@ -167,7 +167,10 @@ def Deposit.OpensAgain : Prop := ∃ (f : Forfeit) (shut again : Deposit), f.ok 
   shut.WellFormed ∧ shut.MarketTakesMoney ∧ 0 < shut.minted ∧ ¬ shut.ok ∧
   again.pool.before = f.pool.after ∧ again.mkt.before = f.mkt.before ∧ again.ok
 
+/-- 10. A deposit never pushes the pool below the floor: once `amount` has arrived, `newTotal ≤ 1000 * (cash + amount)`. -/
+def Deposit.StaysAboveFloor : Prop := ∀ d : Deposit, d.ok → d.newTotal ≤ 1000 * (d.cash + d.amount)
+
 def Deposit.Promises : Prop :=
   OnlyAndAlwaysIfAllowed ∧ AsksCoreForPayment ∧ PoolHasMore ∧ ReceiptHasMore ∧ OnlyRoundingIsLost ∧
-  NothingElseOfOurs ∧ TheMoneyArrives ∧ SomeCallSucceeds ∧ OpensAgain
+  NothingElseOfOurs ∧ TheMoneyArrives ∧ SomeCallSucceeds ∧ OpensAgain ∧ StaysAboveFloor
 end Percolator.Insurance.Audit

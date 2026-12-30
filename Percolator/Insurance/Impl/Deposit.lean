@@ -88,7 +88,7 @@ open LeanSVM.Verify.Query in
     (do
       Scalar.require (a.nav > 0) IErr.poolWipedOut
       -- losses left a share worth almost nothing: new money would get so many shares that they overflow
-      Scalar.require (a.total / DEAD_INS_SHARES <= a.nav) IErr.poolWipedOut
+      Scalar.require ((a.total - 1) / DEAD_INS_SHARES < a.nav) IErr.poolWipedOut
       Scalar.mulDiv a.amount a.total a.nav)
   Scalar.require (minted > 0) PErr.invalidParams
   Scalar.require (minted >= a.minShares) IErr.minSharesNotMet

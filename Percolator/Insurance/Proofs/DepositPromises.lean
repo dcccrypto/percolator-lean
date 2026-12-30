@@ -321,6 +321,31 @@ theorem others : Deposit.NothingElseOfOurs := fun d q ok pool receipt own => by
       | 0 => pool
       | 1 => receipt) own
 
+theorem stays_above_floor : Deposit.StaysAboveFloor := fun d ok => by
+  obtain ⟨⟨_, _, some_, _, _, _, floor⟩, _⟩ := did d ok
+  by_cases none : d.total = 0
+  · have sum : d.newTotal = d.cash + d.amount := ite_eq_left none
+    omega
+  · have mint : d.minted = d.amount * d.total / d.cash := ite_eq_right none
+    have sum : d.newTotal = d.total + d.minted := ite_eq_right none
+    have cash : 0 < d.cash := by
+      refine Nat.pos_of_ne_zero fun e => ?_
+      rw [mint, e, Nat.div_zero] at some_
+      exact Nat.lt_irrefl 0 some_
+    have hDiv : d.cash * d.minted ≤ d.amount * d.total := by
+      have h1 : d.cash * d.minted + d.amount * d.total % d.cash = d.amount * d.total := by
+        rw [mint]
+        exact Nat.div_add_mod _ _
+      omega
+    have hMul : d.amount * d.total ≤ d.cash * (1000 * d.amount) := by
+      calc d.amount * d.total
+        _ ≤ d.amount * (1000 * d.cash) := Nat.mul_le_mul_left d.amount floor
+        _ = d.cash * (1000 * d.amount) := by
+          rw [Nat.mul_left_comm, Nat.mul_comm d.amount d.cash, Nat.mul_left_comm]
+    have hMinted : d.minted ≤ 1000 * d.amount :=
+      Nat.le_of_mul_le_mul_left (Nat.le_trans hDiv hMul) cash
+    omega
+
 end Percolator.Insurance.Proofs.DepositPromises
 
 #eval LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Insurance.Proofs.DepositPromises."

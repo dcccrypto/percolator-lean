@@ -225,7 +225,7 @@ theorem pay_allowed : pay.Allowed := by
     by
       dsimp only
       decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by rw [none_, Nat.zero_div]; exact Nat.zero_le _⟩
+    by rw [none_]; exact Nat.zero_le _⟩
 
 theorem pay_accepted : pay.CoreAccepts := by
   refine ⟨?_, fun c₁ _ kept =>
