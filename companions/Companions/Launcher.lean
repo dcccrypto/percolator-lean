@@ -1862,11 +1862,12 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.marketCount cnt
   log64 EVT_LAUNCH marketId protocolBps tradeFeeBps cnt
 
-/-- The smallest pool that the fees go to, in shares: $0.02 at the first deposit. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and
-    which stay when everybody has left; their part of what is paid in belongs to nobody for good. From here on that is at most a twentieth.
-    Not more than 20 times: whoever is first in with $0.001 and gives the buffer `D` makes every later share dearer, and a later deposit of 19 `D`
-    must still get the pool over this line. With 1,000 times, a gift of $1.01 held off a deposit of $1,000. -/
-def MIN_POOL_SHARES : UInt64 := 20 * InsuranceModule.DEAD_INS_SHARES
+/-- The smallest pool that the fees go to, in shares. The first deposit locks `DEAD_INS_SHARES`, which nobody holds and which stay when everybody has
+    left; their part of what is paid in belongs to nobody for good. From here on the others have at least as many.
+    Not more than twice: whoever is first in can give the buffer `D`, so that every later share is dear, and leave again with their part of `D`.
+    With 20 times that cost them a twentieth of `D` and cut the stakers who stayed, up to 0.95 `D` together, off from the fees, which then went to the
+    creator (row BE7 of `e2e/litesvm/bufferend.ts`). With twice, it costs at least as much as those stakers have. -/
+def MIN_POOL_SHARES : UInt64 := 2 * InsuranceModule.DEAD_INS_SHARES
 
 /-- 1 if the account is the buffer pool of this market: of our InsuranceModule, for our Core, dex and coin, and for the market of this number.
     Its address says only the market's key, and a key can be used again: on another dex with a worthless coin first, then here. -/

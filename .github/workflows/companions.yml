@@ -18,7 +18,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  CORE_REV: c9b98260e417409c50c67290e9de4055be0ab831
+  CORE_REV: 39e23e76ab5791ab434e624874b5980b65c0cad0
   PIN: src/percolator-lean-a653dcf   # the directory companions/lakefile.toml names
 jobs:
   core:
@@ -49,7 +49,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-c9b98260-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-39e23e76-${{ hashFiles('companions/lean-toolchain') }}-v1
       - name: Compile Core and lean-svm
         working-directory: ${{ env.PIN }}
         run: set -o pipefail; lake build $(sed -n 's/^build \([PE][^ ]*\) .*/\1/p' scripts/build-and-test.sh) lean-svm:lean-svm | tail -20
@@ -92,7 +92,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-c9b98260-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-39e23e76-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Build and certify
         working-directory: companions
@@ -141,7 +141,7 @@ jobs:
           path: |
             src/percolator-lean-a653dcf/.lake
             src/percolator-lean-a653dcf/build
-          key: rwcore-c9b98260-${{ hashFiles('companions/lean-toolchain') }}-v1
+          key: rwcore-39e23e76-${{ hashFiles('companions/lean-toolchain') }}-v1
           fail-on-cache-miss: true
       - name: Proof files (import list Companions.lean), no sorry, standard axioms only
         working-directory: companions
@@ -234,7 +234,7 @@ jobs:
         if: ${{ matrix.part == 'programs' }}
         working-directory: companions
         run: |
-          R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool feesplit bufferend pushgov poolloss launch-mix funding fundbooks; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
+          R=0; for s in crankmath feedrelay foreignrelay launcher poolwaits foreignpool feesplit bufferend exits pushgov poolloss launch-mix funding fundbooks; do echo "== $s"; node_modules/.bin/tsx e2e/litesvm/$s.ts > /tmp/$s.log 2>&1 || { R=1; grep -E "^FAIL|Error" /tmp/$s.log | head -40; echo "FAIL: $s"; }; tail -3 /tmp/$s.log | cut -c1-400; done; exit $R
       - name: LiteSVM suites, RiskController and LongTailVault (devnet and mainnet feature sets)
         if: ${{ !cancelled() && matrix.part == 'programs' }}
         working-directory: companions
