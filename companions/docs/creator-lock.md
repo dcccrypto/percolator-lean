@@ -42,7 +42,7 @@ Not promised: that the pool does not get smaller, that the buffer stays, that a 
 In the 32 bytes of the report key (200 to 231 of the pool's account), which such a pool does not have (op 3 answers 1028 there): the end at 200 (seconds, `u64`; all ones: never), zero at 208, a mark of 16 bytes at 216. `InitRisk` refuses a report key that ends in the mark (1023), so no other pool looks locked. The account keeps its size.
 
 Who is the creator? The pool's address is made of its market and the wallet that ran `InitRisk`, so op 24 checks the signer against the address. On these markets `lpAuth` is the same wallet (rule 6). Until 30 Dec it could be another: a lost first key then locked the money of the second for ever, and the first could end the market of the second alone. A program's account cannot be `lpAuth` here, as it could not
-sign the notice; a vault that owns the pool of a user's market needs a change of this rule first. Whoever wants several people to decide uses a multisig **as the creator**, from the launch on.
+sign the notice; a vault that owns the pool of a user's market needs a change of this rule first. If several people are to decide, a multisig has to be **the creator**, from the launch on; we have not tried that.
 
 | code | |
 |---|---|
