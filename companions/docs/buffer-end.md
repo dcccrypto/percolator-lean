@@ -29,7 +29,7 @@ And the Launcher's line alone would have been worse than nothing: Core refused m
 - **Accounts, instructions and account lists: unchanged.** No new error numbers. 508 and 516 now also mean what the table says (`core2/errors.ts`).
 - **SDK** (`lean/src/pool.ts`): `quoteDeposit` refuses when `totalShares > 1000 * cash`. `PoolView` gets the market's `rewardAccrued`; `poolCloseIxs` counts it and says "ask for them". New texts for 508 and 516.
 - **App**
-  - `addons/buffer.ts`: `planBufferAsk`, `planBufferTake` and `planBufferClose` put `planPayoutFirst` in front, as `planBufferAdd` does. **Worth doing today:** in front of the request it also helps on the old programs.
+  - `addons/buffer.ts`: `planBufferAsk`, `planBufferTake` and `planBufferClose` put `planPayoutFirst` in front, as `planBufferAdd` does. **Worth doing today:** in front of the request it also helps on the old programs, as long as the market is not resolved.
   - `addons/launcher/earnings.ts`: `takes()` drops its question about the status, or the creator is shown 16 % too much in a resolved market with stakers.
   - `program-errors.ts`: 508 says "has lost everything" and 516 "withdraw them instead". Both are wrong while the buffer is empty and fees wait.
   - `BufferPanel.tsx`: a stake that is worth nothing now only has the button "Get the SOL back", which is refused (516) while fees wait. It has to offer the withdrawal then.
