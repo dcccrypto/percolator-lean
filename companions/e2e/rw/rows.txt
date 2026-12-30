@@ -19,3 +19,7 @@ dec28-both RATE=5x50,5x50 FAULT=15x45 RELAYFILE=relay-slim.mjs SERVERFILE=orders
 seats400-both PAID_MOST=1000 RATE=8x40 SEATS=400 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 seats1000-both PAID_MOST=1000 RATE=8x40 SEATS=1000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 seats2000-both PAID_MOST=1000 RATE=8x40 SEATS=2000 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
+# each part back alone: today's relay with the new servers, and the relay changed under the new servers
+todayrelay-both RATE=8x60 RELAYFILE=relay-live.mjs SERVERFILE=orders-new.mjs
+swapnew-slim RATE=8x60 RELAYFILE=relay-live.mjs SWAP=30:relay-slim.mjs SERVERFILE=orders-new.mjs
+swapnew-back RATE=8x60 RELAYFILE=relay-slim.mjs SWAP=30:relay-live.mjs SERVERFILE=orders-new.mjs
