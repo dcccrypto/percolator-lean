@@ -23,6 +23,7 @@ Pay out first (`Distribute`; 909 means that nothing waits, and is no obstacle). 
 
 - If a loss comes while you wait and takes everything, you are in the first case. If a gift comes just before you give up, you are in the second one, for a wait of 10 minutes. After the resolve no loss can come, so a gift cannot send you back again.
 - **While the market runs or winds down**, a request pays at most what the shares were worth when you asked, with their part of the fees that waited. What comes in later goes to those who stay. Cancel and ask again to have it.
+- Before the resolve somebody who has waited can leave in front of a loss that is there already but not booked: a broke account that nobody has closed yet. Then the other stakers bear it or, when nobody is left, the winners ($186.50 in a random run of #127). No program prevents it; closing broke accounts at once does.
 - **When the market is resolved** the limit does not count any more. Everybody gets their shares' part, in any order.
 - The market is closed, or made again: nothing was behind the shares (Core closes only an empty one). Give them up.
 
