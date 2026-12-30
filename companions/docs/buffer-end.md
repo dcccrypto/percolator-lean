@@ -44,7 +44,8 @@ And the Launcher's line alone would have been worse than nothing: Core refused m
     The whole of a first payout, withdrawal and closing is 1,093 bytes and fits; so do not leave the payout out silently, as `planBufferAdd` does when it is too long.
   - **Somebody else pays out first: 909.** Then the whole transaction is refused. All three need what `sendBufferAdd` has: once more without the payout. Nobody loses anything by it.
   - `addons/launcher/earnings.ts:118` makes a token account only if it was missing when it looked. Always send `createAssociatedTokenAccountIdempotent`: a creator who closes an empty one in between makes the payout fail (908).
-    And a creator can give their usual account to another key; then it is there and is refused for good (908). Look at its owner, and take a new token account of the creator's in that case. Our helper needs the same.
+    And a creator can give their usual account to another key; then it is there and is refused for good (908). Look at its owner, and take a new token account of the creator's in that case. **This is worth money to the creator**: the fees wait, the stakers leave without them, and the next payout gives their 16 % to the creator's side.
+    Our helper (`saver/helper.ts:66`) only says that the fees wait; it needs the same.
   - `addons/launcher/earnings.ts:27`: `takes()` drops its question about the status, or the creator is shown 16 % too much in a resolved market with stakers. `launcher/split.ts:23`: `MIN_POOL_SHARES` is 2,000 from the update on.
   - `addons/buffer.ts` `cameLater` and `stakeNow`: in a resolved market nothing is held back.
   - `program-errors.ts:62,70`: 508 says "has lost everything" and 516 "withdraw them instead". Both are wrong while the buffer is empty and fees wait.
