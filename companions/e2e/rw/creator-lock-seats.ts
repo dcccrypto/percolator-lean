@@ -54,7 +54,9 @@ for (let seed = FROM_; seed <= TO_; seed++) {
   if (c.M().status !== 0) { debt++; count("a debt ended it while closing"); continue; }
   if (recs(c) !== 0n) { stuck++; console.log(`STUCK ${tag}: records ${recs(c)}, pool ${usd(worth(c, c.p.lp))}, mark ${usd(m0)}, seats ${[...c.seats.values()].map((s) => size(c, s))}`); continue; }
   // the creator first, then the seats: nobody may miss anything because he was first
-  const o = c.lpOut(); if (!o?.ok || c.F(c.p.lp)!.capital !== 0n) { stuck++; console.log(`OP5 ${tag}: ${o?.code}, left ${c.F(c.p.lp)!.capital}`); }
+  // op 5 settles the pool first: what that brings in is above the amount that was asked for, and a second call takes it (seed 53 with nobody settling)
+  let o = c.lpOut(); for (let i = 0; i < 2 && o?.ok && c.F(c.p.lp)!.capital !== 0n; i++) { count(`op 5 once more for ${usd(c.F(c.p.lp)!.capital)}`); o = c.lpOut(); }
+  if (!o?.ok || c.F(c.p.lp)!.capital !== 0n) { stuck++; console.log(`OP5 ${tag}: ${o?.code}, left ${c.F(c.p.lp)!.capital}`); }
   ref(c);
   for (const [k2, s] of c.seats) {
     const f = c.F(s.pfl)!, end = worth(c, s.pfl), out = f.capital > 0n ? W.takeOut(s, f.capital) : { ok: true, code: 0 }, rest = worth(c, s.pfl);
@@ -68,7 +70,7 @@ const by = `lazy=${LAZY} off=${OFF}`;
 check(`END.every-market-empties ${by}`, stuck === 0 && markets > 0, `${markets} markets, ${skipped} not made, ${seatsN} seats, ${stuck} stuck, ${debt} ended by a debt, rounds at most ${roundsMax}`);
 check(`END.everybody-has-what-is-theirs ${by}`, short === 0, `the most a seat lost by being closed ${usd(most)}; ${notc} notices failed; ${[...codes].map(([a, b]) => `${a} x${b}`).join(", ")}`);
 };
-part("END", () => { const F = Number(process.env.FROM ?? 1), N = Number(process.env.TO ?? 24); for (const [off, lazy] of [[0n, false], [95n, false], [-95n, false], [0n, true]] as [bigint, boolean][]) market(off, lazy, F, N); });
+part("END", () => { const F = Number(process.env.FROM ?? 1), N = Number(process.env.TO ?? 24); for (const [off, lazy] of [[0n, false], [95n, false], [-95n, false], [0n, true]] as [bigint, boolean][]) market(off, lazy, F, N); if (!process.env.FROM) market(0n, true, 53, 53); });
 
 const all = (c: Case): any[] => [...[...c.seats.values()].map((s) => s.pfl), c.p.lp];
 const settle = (c: Case) => { const W = c.W; for (let i = 0; i < 3; i++) for (const k of all(c)) if (W.held(k).length) W.send(W.refreshOf(k)); };
