@@ -127,7 +127,16 @@ def main (_ : List String) : IO UInt32 := do
   IO.println s!"writers at 200..231 of anything, or at an open offset: {writers.eraseDups}"
   for a in allowed do if !writers.contains a then IO.println s!"FAIL: {a} is not found any more"; bad := true
   let others := writers.eraseDups.filter (!allowed.contains ·)
-  -- these write to their own stack or to another account of their own layout at such an offset; each was read by hand (docs/creator-lock.md)
-  let read : List Name := []
+  -- these write there into something else; each was read by hand:
+  let read : List Name := [
+    n "Companions.PoolOrders.noteSeat",         -- its table of accounts, on the stack of `closeSeats` and `closeTwo`
+    rc "postFillGate", rc "pfgCap",             -- `sim`, the numbers of one fill, on the stack of the handler
+    rc "initRecData",                           -- a record's account (InitRec, Trade), just made
+    n "Companions.PoolOrders.handleCloseSeat"]  -- a seat's account, which goes
+  -- other ways to write memory, which this file does not follow: none is used
+  for x in ["LeanSVM.rawStoreU8", "LeanSVM.rawStoreU16", "LeanSVM.rawStoreU32", "LeanSVM.rawStoreU64", "LeanSVM.memcpy", "LeanSVM.sysMemcpy", "LeanSVM.memset", "LeanSVM.sysMemset", "LeanSVM.sysMemmove",
+      "LeanSVM.addU64At", "LeanSVM.subU64At"] do
+    let us := users (n x)
+    if !us.isEmpty then IO.println s!"FAIL: {x} is used by {us}: follow it here"; bad := true
   for f in others do if !read.contains f then IO.println s!"FAIL: {f} writes there and is not in the list"; bad := true
   return if bad then 1 else 0

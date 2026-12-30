@@ -15,6 +15,8 @@ const yes = (id: string, r: any) => check(id, !!r?.ok, r?.ok ? "" : `refused wit
 const got = (c: Case, f: () => any) => { const b = c.W.balance(c.lpTok) as bigint, r = f(); return { r, got: (c.W.balance(c.lpTok) as bigint) - b }; };
 /** notice, then the clock goes to the end; the servers go on, so the price is young */
 const toEnd = (c: Case, px = c.W.markOf(c.p) as bigint) => { const r = say(c); c.W.days(7); if (c.alive() && c.M().status === 0) c.W.step(c.p, px, 2); return r; };
+/** the servers' price now; the mark stays. A price of the same second would not count */
+const post = (c: Case, px: bigint) => { c.W.wait(5); c.W.all(c.p.src.key, px); };
 const eq = (c: Case, k: PublicKey) => { if (c.W.held(k).length) c.W.send(c.W.refreshOf(k)); const f = c.F(k)!; return f.capital + f.totalLockedMm + f.legs.reduce((x: bigint, l: any) => x + l.posPnl, 0n); };
 const recs = (c: Case) => { const b = c.W.data(c.p.rcfg); return b.readBigUInt64LE(440) + b.readBigUInt64LE(448); };
 const size = (c: Case, s: { pfl: PublicKey }) => c.W.size(c.p, s) as bigint;
@@ -47,7 +49,7 @@ part("NOTICE", () => {
 
 // ================================================================ the ways round: a dead, a wound-down and a deleted market
 part("DOOR", () => {
-  const c = new Case({ pool: 10_000n * U, stakes: [50n * U] }), W = c.W; const b = c.sit("b", 300n * U, 10n * U); c.walk(60n * U, 200);
+  const c = new Case({ pool: 10_000n * U, stakes: [] }), W = c.W; const b = c.sit("b", 300n * U, 10n * U); c.walk(60n * U, 200);
   W.send(core.liquidatePortfolio(W.core, { dex: W.dex, portfolio: b.pfl, markets: [c.m] })); check("DOOR.the-debt-ends-the-market", c.M().status === 1 && c.M().buffer === 0n); no("DOOR.wound-down [RED]", c.lpOut(), 1056);
   W.send([W.refreshOf(c.p.lp), core.clearDeadLeg(W.core, { market: c.m, portfolio: c.p.lp })]); yes("DOOR.resolve", W.send(core.resolveMarket(W.core, { market: c.m }))); const g = c.leg(c.p.lp); if (g) W.send(core.claimResolved(W.core, { market: c.m, portfolio: c.p.lp, place: g.index })); no("DOOR.resolved [RED]", c.lpOut(), 1056);
   c.distribute(); yes("DOOR.delete", W.send(core.closeMarket(W.core, { market: c.m, rentTo: c.M().rentTo }))); check("DOOR.deleted", !c.alive());
@@ -71,7 +73,7 @@ part("OPEN", () => {
 // ================================================================ from the end on: anybody closes any seat, at the worse of mark and source
 part("CLOSE", () => {
   for (const [name, off] of [["at-the-mark", 0n], ["source-0.9-below", -90n], ["source-0.9-above", 90n]] as [string, bigint][]) {
-    const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U), b = c.sit("b", 2_000n * U, -5n * U); toEnd(c, P0); const m = W.markOf(c.p) as bigint, src = m + (m * off) / 10_000n; if (off) W.all(c.p.src.key, src);
+    const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U), b = c.sit("b", 2_000n * U, -5n * U); toEnd(c, P0); const m = W.markOf(c.p) as bigint, src = m + (m * off) / 10_000n; post(c, src);
     const ea = eq(c, a.pfl), eb = eq(c, b.pfl), r = W.under(c.p, [a, b]); yes(`CLOSE.${name}`, r); check(`CLOSE.${name}.both-flat [RED]`, size(c, a) === 0n && size(c, b) === 0n && recs(c) === 0n);
     const la = ea - eq(c, a.pfl), lb = eb - eq(c, b.pfl), fee = (5n * m * c.M().tradeFeeBps) / 10_000n + 2n, wa = off < 0n ? 5n * (m - src) : 0n, wb = off > 0n ? 5n * (src - m) : 0n;
     check(`CLOSE.${name}.the-price-and-no-fee-for-a-liquidation [RED]`, size(c, a) === 0n && la >= wa && la <= wa + fee && lb >= wb && lb <= wb + fee, `long pays ${usd(la)} (the source costs ${usd(wa)}), short ${usd(lb)} (${usd(wb)}); Core's fee at most ${usd(fee)}; the liquidation fee would be ${usd((5n * m * c.M().liqFeeBps) / 10_000n)}`);
@@ -80,7 +82,7 @@ part("CLOSE", () => {
 });
 part("FAR", () => { // more than 1 % apart: op 22 is what it was. The second attack's run 2: a dip of 10 % that the mark has not followed takes nothing from a healthy seat, then the mark follows and it goes at that price
   const c = new Case({ pool: 20_000n * U, stakes: [500n * U] }), W = c.W, a = c.sit("a", 2_000n * U, 5n * U); toEnd(c, P0); const m = W.markOf(c.p) as bigint;
-  W.all(c.p.src.key, (m * 90n) / 100n); let r = W.under(c.p, [a]); yes("FAR.no-error", r); check("FAR.a-dip-takes-nothing", size(c, a) === 5n * U); W.all(c.p.src.key, (m * 10_101n) / 10_000n); yes("FAR.just-over-one-percent", W.under(c.p, [a])); check("FAR.takes-nothing", size(c, a) === 5n * U);
+  post(c, (m * 90n) / 100n); let r = W.under(c.p, [a]); yes("FAR.no-error", r); check("FAR.a-dip-takes-nothing", size(c, a) === 5n * U); post(c, (m * 10_102n) / 10_000n); yes("FAR.just-over-one-percent", W.under(c.p, [a])); check("FAR.takes-nothing", size(c, a) === 5n * U);
   c.walk((m * 90n) / 100n, 200); const m2 = W.markOf(c.p) as bigint, e0 = eq(c, a.pfl); check("FAR.the-mark-lives-after-the-end", m2 === (m * 90n) / 100n, `${usd(m2)}`); yes("FAR.now", W.under(c.p, [a])); check("FAR.closed-near-the-mark [RED]", size(c, a) === 0n && e0 - eq(c, a.pfl) <= (5n * m2) / 100n + 2n * U, `${usd(e0 - eq(c, a.pfl))}`);
 });
 part("THIN", () => { // a seat under its margin while mark and source are apart: closed as today, with the fee, also after the end
@@ -117,7 +119,7 @@ part("RANDOM", () => {
     for (let i = 0; i < n; i++) { const dust = seed % 4 === 0 || rand() < 0.25, q = dust ? BigInt(1 + Math.floor(rand() * 20)) : BigInt(Math.floor(((0.02 + rand() * 0.05) * money * 1e6) / 100)), s = c.sit(`s${i}`, dust ? U : (q * 100n) / 2n + U), r = trade(c, s, i % 2 ? -q : q); if (r.ok) seats++; else count(`open:${r.code}`); }
     for (let i = 0; i < 30; i++) { W.look(c.p); W.step(c.p, px(0.1), 12); }
     if (!say(c).ok) count("notice"); W.days(7); let k = 0;
-    for (; k < 12 && c.alive() && c.M().status === 0 && recs(c) > 0n; k++) { W.look(c.p); W.step(c.p, px(0.004), 5); const all = [...c.seats.values()].filter((s) => size(c, s) !== 0n);
+    for (; k < 60 && c.alive() && c.M().status === 0 && recs(c) > 0n; k++) { W.look(c.p); W.step(c.p, px(0.004), 15); const all = [...c.seats.values()].filter((s) => size(c, s) !== 0n);
       if (all.length) { const r = trade(c, all[0], size(c, all[0]) > 0n ? U : -U); if (r.ok) opened++; } // somebody tries to open every time
       const long = all.find((s) => size(c, s) > 0n), short = all.find((s) => size(c, s) < 0n); if (long && short && rand() < 0.5) W.two(c.p, long, short);
       const by = all.sort((x, y) => Number(abs(size(c, y)) - abs(size(c, x)))); for (let i = 0; i < by.length; i += 6) { const r = W.under(c.p, by.slice(i, i + 6)); if (!r.ok) { count(`op22:${r.code}`); for (const s of by.slice(i, i + 6)) { const q = W.under(c.p, [s]); if (!q.ok) count(`op22 alone:${q.code}`); } } }

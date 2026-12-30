@@ -65,17 +65,17 @@ theorem pastEnd_ok {c ts r : UInt64} {s t : SvmState} (h : pastEnd c ts s = .ok 
   rw [e] at h
   rcases hm with ⟨em, hl⟩ | ⟨em, hl⟩
   · rw [em] at h
-    rw [if_neg (by decide)] at h
+    rw [ite_eq_right (by decide)] at h
     replace h := SvmPeel.bind_loadU64_ok h
     split at h <;> rename_i a
     · obtain ⟨e1, e2⟩ := bpure h
-      exact ⟨e2, .inr ⟨e1, fun x => x.2.1 (by simpa using a)⟩⟩
+      exact ⟨e2, .inr ⟨e1, fun x => x.2.1 (show s.readU64 (c + LockOff.end_) = NEVER by simpa using a)⟩⟩
     · split at h <;> rename_i b
       · obtain ⟨e1, e2⟩ := bpure h
         exact ⟨e2, .inr ⟨e1, fun x => absurd (UInt64.lt_iff_toNat_lt.mp b) (Nat.not_lt.mpr x.2.2)⟩⟩
       · obtain ⟨e1, e2⟩ := bpure h
-        exact ⟨e2, .inl ⟨e1, hl, by simpa using a, Nat.le_of_not_lt fun x => b (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
-  · rw [em, if_pos (by decide)] at h
+        exact ⟨e2, .inl ⟨e1, hl, show ¬ s.readU64 (c + LockOff.end_) = NEVER by simpa using a, Nat.le_of_not_lt fun x => b (UInt64.lt_iff_toNat_lt.mpr x)⟩⟩
+  · rw [em, ite_eq_left (by decide)] at h
     obtain ⟨e1, e2⟩ := bpure h
     exact ⟨e2, .inr ⟨e1, fun x => hl x.1⟩⟩
 
@@ -91,7 +91,7 @@ theorem bornLocked_free {c : Ptr} {s : SvmState} (h : ¬ Locked s c) : bornLocke
     simp only [Bind.bind, SolanaM.bind, loadU64, rawLoadU64]
     split
     · exact ⟨_, rfl⟩
-    · simp only [Bind.bind, SolanaM.bind, loadU64, rawLoadU64]
+    · simp only [SolanaM.bind, rawLoadU64]
       split <;> exact ⟨_, rfl⟩
   obtain ⟨r, hr⟩ := run
   obtain ⟨-, ⟨-, l⟩ | ⟨z, -⟩⟩ := bornLocked_ok hr
@@ -150,7 +150,7 @@ theorem lockGate_ok {c : Ptr} {s t : SvmState} (h : lockGate c s = .ok () t) (hc
   obtain ⟨e, hm⟩ := bornLocked_ok h1
   rw [e] at h
   rcases hm with ⟨em, -⟩ | ⟨-, no⟩
-  · rw [em, if_neg (by decide)] at h
+  · rw [em, ite_eq_right (by decide)] at h
     obtain ⟨⟨sl, ts⟩, s2, h2, h⟩ := (bind_ok_iff ..).mp h
     obtain ⟨ets, -, ab⟩ := clock_ok h2
     dsimp only at h ets
@@ -171,11 +171,11 @@ local macro "pure_auto" : tactic => `(tactic| repeat (first
   | exact PureM.skipAccounts _ _ | exact PureM.nextCursor _ | exact PureM.isExecutable _
   | exact PureM.requireNonDup _ _ | exact PureM.requireKeyEq _ _ _ | refine PureM.bind ?_ fun _ => ?_))
 
-instance (a : AccountView) : PureOp (Companions.RiskController.requireNonDup a) := ⟨by unfold Companions.RiskController.requireNonDup; pure_auto⟩
-instance (a : AccountView) (p : Ptr) : PureOp (Companions.RiskController.checkCfg a p) := ⟨by unfold Companions.RiskController.checkCfg; pure_auto⟩
+instance (a : AccountView) : SvmPeel.PureOp (Companions.RiskController.requireNonDup a) := ⟨by unfold Companions.RiskController.requireNonDup; pure_auto⟩
+instance (a : AccountView) (p : Ptr) : SvmPeel.PureOp (Companions.RiskController.checkCfg a p) := ⟨by unfold Companions.RiskController.checkCfg; pure_auto⟩
 
 /-- The pool's account is the first one of the input. -/
-theorem parse_ok {input : Ptr} {r : UInt64 × AccountView × ByteSlice × Ptr} {s t : SvmState} (h : Input.parseIxOnly input s = .ok r t) :
+theorem parse_ok {input : Ptr} {r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr} {s t : SvmState} (h : Input.parseIxOnly input s = .ok r t) :
     t = s ∧ r.2.1 = Input.firstAccount input := by
   unfold Input.parseIxOnly at h
   obtain ⟨n, -, h⟩ := SvmPeel.bind_pureM_ok h
@@ -197,6 +197,9 @@ private theorem cfgOf_nat {input : Ptr} (hw : input.toNat + 1000 ≤ 2 ^ 64) : (
 theorem nothing_leaves_before_the_end {input : Ptr} {s t : SvmState} (h : handleLpWithdraw input s = .ok () t)
     (hlo : s.stackSp.toNat ≤ input.toNat) (hhi : input.toNat + 1000 ≤ 2 ^ 64) :
     Locked s (cfgOf input) → Ended s (cfgOf input) s.unixTimestamp := by
+  have e := cfgOf_nat hhi
+  have a : s.stackSp.toNat ≤ (cfgOf input).toNat := by rw [e]; exact Nat.le_trans hlo (Nat.le_add_right _ _)
+  have b : (cfgOf input).toNat + 472 ≤ 2 ^ 64 := by rw [e]; exact Nat.le_trans (by rw [Nat.add_assoc]; exact Nat.add_le_add_left (by decide) _) hhi
   unfold handleLpWithdraw at h
   obtain ⟨⟨n, rcfg, ix, pid⟩, s0, h0, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨e0, er⟩ := parse_ok h0
@@ -204,7 +207,7 @@ theorem nothing_leaves_before_the_end {input : Ptr} {s t : SvmState} (h : handle
   rw [e0, er] at h
   svm_peel_all h
   obtain ⟨⟨⟩, s1, hg, -⟩ := (bind_ok_iff ..).mp h
-  exact lockGate_ok hg (by have := cfgOf_nat hhi; unfold cfgOf at this; omega) (by have := cfgOf_nat hhi; unfold cfgOf at this; omega)
+  exact lockGate_ok (c := cfgOf input) hg a b
 
 /-! ### 2. The notice -/
 
@@ -219,7 +222,7 @@ theorem setEnd_ok {c ts : UInt64} {s t : SvmState} (h : setEnd c ts s = .ok () t
   replace h := SvmPeel.bind_loadU64_ok h
   obtain ⟨nev, h⟩ := SvmPeel.bind_require_ok h
   obtain ⟨fits, h⟩ := SvmPeel.bind_checkedAdd64_ok h
-  refine ⟨?_, by simpa using nev, fits, ?_⟩
+  refine ⟨?_, show s.readU64 (c + LockOff.end_) = NEVER by simpa using nev, fits, ?_⟩
   · rcases hm with ⟨-, l⟩ | ⟨z, -⟩
     · exact l
     · rw [z] at one; exact absurd one (by decide)
@@ -279,7 +282,7 @@ theorem openEnded_ok {c opening : UInt64} {s t : SvmState} (h : openEnded c open
   obtain ⟨e, hm⟩ := bornLocked_ok h1
   rw [e] at h
   rcases hm with ⟨em, -⟩ | ⟨-, no⟩
-  · rw [em, if_neg (by decide)] at h
+  · rw [em, ite_eq_right (by decide)] at h
     obtain ⟨⟨sl, ts⟩, s2, h2, h⟩ := (bind_ok_iff ..).mp h
     obtain ⟨ets, -, ab⟩ := clock_ok h2
     dsimp only at h ets
@@ -301,7 +304,7 @@ theorem openPart_zero {tbL taL : Bool} {tbR taR : UInt64} (h : openPart tbL tbR 
   by_cases a : taR = 0
   · exact .inl a
   refine .inr ?_
-  rw [if_neg (by simpa using a)] at h
+  rw [ite_eq_right (by simpa using a)] at h
   split at h <;> rename_i b
   · simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at b
     refine ⟨b.1.2, b.2, ?_⟩
@@ -375,13 +378,16 @@ theorem duePx_ok {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : d
           (s.readU64 (m + MktOff.markPrice)).toNat - px.toNat ≤ most.toNat := by
   unfold duePx at h
   replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨most, s1, hp, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨most, s1, hp, h2⟩ := (bind_ok_iff ..).mp h
+  clear h
   refine ⟨most, s1, hp, ?_⟩
-  rw [(perOne_ok hp).1] at h
-  replace h := SvmPeel.bind_loadU64_ok h
-  replace h := SvmPeel.bind_loadU64_ok h
-  obtain ⟨n, s2, hn, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨top, s3, ht, h⟩ := (bind_ok_iff ..).mp h
+  rw [(perOne_ok hp).1] at h2
+  replace h2 := SvmPeel.bind_loadU64_ok h2
+  replace h2 := SvmPeel.bind_loadU64_ok h2
+  obtain ⟨n, s2, hn, h3⟩ := (bind_ok_iff ..).mp h2
+  clear h2
+  obtain ⟨top, s3, ht, h⟩ := (bind_ok_iff ..).mp h3
+  clear h3
   obtain ⟨et, -⟩ := lowerOf_ok ht
   generalize s.readU64 (m + MktOff.markPrice) = mark at *
   generalize s.readU64 (q + 0) = lo at *
@@ -394,8 +400,8 @@ theorem duePx_ok {m q can qty px : UInt64} {buys : Bool} {s t : SvmState} (h : d
     · have : ¬ _ := fun y => x (UInt64.lt_iff_toNat_lt.mpr y); omega
   have pn : px.toNat = if top.toNat = 0 then 1 else top.toNat := by
     split at h <;> rename_i x
-    · rw [(bpure h).1, if_pos (by rw [show top = 0 by simpa using x]; rfl)]; rfl
-    · rw [(bpure h).1, if_neg fun y => x (by rw [show top = 0 from UInt64.toNat_inj.mp y]; rfl)]
+    · rw [(bpure h).1, ite_eq_left (by rw [show top = 0 by simpa using x]; rfl)]; rfl
+    · rw [(bpure h).1, ite_eq_right fun y => x (by rw [show top = 0 from UInt64.toNat_inj.mp y]; rfl)]
   cases buys
   · simp only [Bool.false_eq_true, if_false] at w one ⊢
     obtain ⟨-, a, b, d⟩ := nearer_ok hn (by simp only [Bool.false_eq_true, if_false]; exact w.1)
@@ -464,7 +470,7 @@ theorem half_is_carried {e v im fee far : Nat} (hv : 2 * v ≤ e) (he : 4 ≤ e)
 theorem lockGate_free {c : Ptr} {s : SvmState} (h : ¬ Locked s c) : lockGate c s = .ok () s := by
   have b : bornLocked c s = .ok 0 s := bornLocked_free h
   unfold lockGate
-  rw [run_bind b, if_pos (by decide)]
+  rw [run_bind b, ite_eq_left (by decide)]
   rfl
 
 theorem openEnded_free {c opening : UInt64} {s : SvmState} (h : ¬ Locked s c) : openEnded c opening s = .ok () s := by
@@ -472,13 +478,13 @@ theorem openEnded_free {c opening : UInt64} {s : SvmState} (h : ¬ Locked s c) :
   unfold openEnded
   split
   · rfl
-  · rw [run_bind b, if_pos (by decide)]
+  · rw [run_bind b, ite_eq_left (by decide)]
     rfl
 
 theorem pastEnd_free {c ts : UInt64} {s : SvmState} (h : ¬ Locked s c) : pastEnd c ts s = .ok 0 s := by
   have b : bornLocked c s = .ok 0 s := bornLocked_free h
   unfold pastEnd
-  rw [run_bind b, if_pos (by decide)]
+  rw [run_bind b, ite_eq_left (by decide)]
   rfl
 
 /-- A close asks nothing of the lock. -/
