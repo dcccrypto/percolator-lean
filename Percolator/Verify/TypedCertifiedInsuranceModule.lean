@@ -10,8 +10,8 @@ open Percolator Percolator.InsuranceModule LeanSVM.Verify.CheckedDispatch
 open Percolator.Insurance.Audit (Withdraw)
 open Percolator.Insurance.Proofs.WithdrawPromises (onlyAndAlways)
 
-def expectedElfSize : Nat := 46696
-def expectedSha256Hex : String := "62992005dfdf1f7936d62b2f9c8a6919b740a2936081d32318906abf2037766b"
+def expectedElfSize : Nat := 46728
+def expectedSha256Hex : String := "f5bc84d0d7e4e94dfd3c8e792b2a392af6b1d19742e218611248f769648e5ba7"
 
 /-- One row for each opcode, the program's own table. -/
 def rows : OpcodeRows := InsuranceModule.rows
