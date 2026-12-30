@@ -60,7 +60,7 @@ And the Launcher's line alone would have been worse than nothing: Core refused m
 No account changes its size or layout, so nothing has to be migrated and no market has to stop.
 
 1. Before: pay out (`Distribute`) every market with fees and stakers that is **running or winding down**. **Not the resolved ones**: the old Launcher sends their stakers' part to the creator. They wait for step 3.
-2. Replace the files in this order: **Core, InsuranceModule, Launcher.** With the new Launcher on the old Core, a payout in a resolved market with stakers is refused; the fees wait there and nothing is lost. In the other mixtures each program already has its own repairs: with the new Core and InsuranceModule and the old Launcher rows 2 to 5 are closed, 1 and 6 still open. The way back is the other direction.
+2. Replace the files in this order: **Core, InsuranceModule, Launcher.** With the new Launcher on the old Core, a payout in a resolved market with stakers is refused; the fees wait there and nothing is lost. In the other mixtures each program already has its own repairs: with the new Core and InsuranceModule and the old Launcher rows 2 to 4 are closed. Rows 1 and 6 need the Launcher, and so does row 5 for fees that are paid out after the resolve. The way back is the other direction.
 3. After: compare the bytes on chain with `ci/rw-core-elfs.sha256` and `ci/rw-elfs.sha256`, pay out once in a running market, then all resolved ones.
 
 - **Pools that are already below a thousandth of a unit a share** take no deposit until money has come in. Their stakers can leave as before. `totalShares > 1000 * buffer` finds them.
