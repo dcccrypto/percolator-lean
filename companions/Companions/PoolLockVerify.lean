@@ -412,15 +412,16 @@ theorem userPool_ok {m : Ptr} {dex payer : AccountView} {lpAuth : Ptr} {s t : Sv
   split at h <;> rename_i u
   · obtain ⟨-, e⟩ := bpure h
     exact ⟨e, fun x => absurd u (by rw [x]; decide)⟩
-  · obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff ..).mp h
+  · obtain ⟨⟨⟩, s1, h1, h2⟩ := (bind_ok_iff ..).mp h
+    clear h
     obtain ⟨e1, good⟩ := userTerms_ok h1
+    clear h1
     subst e1
-    try dsimp only at h
-    unfold dexClosed at h
-    svm_peel_all h
-    unfold requireKeyEq at h
-    replace h := SvmPeel.bind_pubkeyEq_ok h
-    obtain ⟨e, r⟩ := (require_ok_iff ..).mp h
+    unfold dexClosed at h2
+    svm_peel_all h2
+    unfold requireKeyEq at h2
+    replace h2 := SvmPeel.bind_pubkeyEq_ok h2
+    obtain ⟨e, r⟩ := (require_ok_iff ..).mp h2
     exact ⟨r, fun _ => ⟨by simpa using e, good⟩⟩
 
 set_option maxHeartbeats 1000000 in
