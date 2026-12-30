@@ -390,4 +390,68 @@ theorem lpOurs_ok {rcfg mkt : AccountView} {cData rData : Ptr} {s t : SvmState}
   rw [← h0, ← memReadBytes_32_eq_pubkeyToBytes, ← s_readBytes_eq t]
   exact hFind
 
+/-- THEOREM LV8 `bufHeld_ok`: `bufHeld` runs only on the account that is the market's buffer key, and it answers "pay the buffer" (not 0) exactly when that account is our pool for this market
+    (`bufOurs`, LV6) and 2,000 shares are out. It asks for nothing else, so not for the market's status. -/
+theorem bufHeld_ok {pool mkt : AccountView} {cData mData : Ptr} {r : UInt64} {s t : SvmState} (h : bufHeld pool mkt cData mData s = .ok r t) :
+    readPubkey s (AccountView.keyPtr pool) = readPubkey s (mData + MktOff.bufferAuth) ∧
+    ∃ ours, bufOurs pool mkt cData mData s = .ok ours t ∧
+      (r ≠ 0 ↔ ours ≠ 0 ∧ 2000 ≤ (t.readU64 (AccountView.dataPtr pool + PoolOff.totalShares)).toNat) := by
+  have m : MIN_POOL_SHARES.toNat = 2000 := by decide
+  unfold bufHeld at h
+  obtain ⟨⟨⟩, s1, h1, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  unfold requireKeyEq at h1
+  replace h1 := SvmPeel.bind_pubkeyEq_ok h1
+  obtain ⟨e, es⟩ := (require_ok_iff _ _ _ _ _).mp h1
+  rw [es] at h
+  obtain ⟨ours, s2, h2, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  refine ⟨by simpa using e, ours, ?_⟩
+  split at h <;> rename_i z
+  · have z' : ours = 0 := by simpa using z
+    cases h
+    exact ⟨h2, fun x => absurd rfl x, fun x => absurd z' x.1⟩
+  · have z' : ours ≠ 0 := by simpa using z
+    replace h := SvmPeel.bind_loadU64_ok h
+    split at h <;> rename_i b
+    · cases h
+      have q := UInt64.le_iff_toNat_le.mp b
+      rw [m] at q
+      refine ⟨h2, fun _ => ⟨z', q⟩, fun _ e0 => ?_⟩
+      rw [e0] at q
+      exact absurd q (by decide)
+    · cases h
+      refine ⟨h2, fun x => absurd rfl x, fun x => absurd (UInt64.le_iff_toNat_le.mpr (by rw [m]; exact x.2)) b⟩
+
+/-- The two ways of an `if` that ran. -/
+private theorem ite_run {α : Type} {c : Prop} [Decidable c] {x y : SolanaM α} {s t : SvmState} {r : α} (h : (if c then x else y) s = .ok r t) :
+    (c ∧ x s = .ok r t) ∨ (¬ c ∧ y s = .ok r t) := by
+  by_cases k : c
+  · exact .inl ⟨k, by rwa [ite_eq_left k] at h⟩
+  · exact .inr ⟨k, by rwa [ite_eq_right k] at h⟩
+
+set_option maxHeartbeats 1000000 in
+/-- THEOREM LV9 `distribute_pays_the_buffer`: whenever `Distribute` succeeds, the market owed some `a` above 0, `bufHeld` (LV8) has answered for the pool that was passed, and if the buffer's part of `a`
+    (`planBuffer`, one of the four parts of LV5) is above 0, Core's DepositBuffer has run on this market and succeeded with exactly that part. No condition on the market's status. -/
+theorem distribute_pays_the_buffer {input : Ptr} {s t : SvmState} (h : handleDistribute input s = .ok () t) :
+    ∃ pool mkt mrec : AccountView, ∃ cData : Ptr, ∃ a bb held : UInt64,
+      (0 < planBuffer a bb (held != 0) → ∃ percProg dex splitPda bufTok mint dexVault tokProg : AccountView, ∃ s1 s2,
+        cpiDeposit IxOp.depositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg mrec (planBuffer a bb (held != 0)) s1 = .ok () s2) ∧
+      (∃ s1 s2, bufHeld pool mkt cData (AccountView.dataPtr mkt) s1 = .ok held s2) ∧
+      (∃ s1 s2, loadU64 (AccountView.dataPtr mrec) RecOff.bufferBps s1 = .ok bb s2) ∧
+      (∃ s1 s2, loadU64 (AccountView.dataPtr mkt) MktOff.rewardAccrued s1 = .ok a s2) ∧ 0 < a := by
+  unfold handleDistribute at h
+  generalize bufHeld = heldF at h ⊢
+  generalize planBuffer = planF at h ⊢
+  generalize cpiDeposit = depF at h ⊢
+  obtain ⟨⟨n, cfg, ix, progId⟩, s0, -, h⟩ := (bind_ok_iff _ _ _ _ _).mp h
+  dsimp only at h
+  repeat with_reducible (have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨_, _, _, h⟩ := h2)
+  repeat any_goals first
+    | with_reducible exact ⟨_, _, _, _, _, _, _, fun _ => ⟨_, _, _, _, _, _, _, _, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩,
+        of_decide_eq_true ((require_ok_iff _ _ _ _ _).mp (by assumption)).1⟩
+    | with_reducible exact ⟨_, _, _, _, _, _, _, fun x => absurd x (by assumption), ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩, ⟨_, _, by assumption⟩,
+        of_decide_eq_true ((require_ok_iff _ _ _ _ _).mp (by assumption)).1⟩
+    | with_reducible (have h2 := (bind_ok_iff _ _ _ _ _).mp h; clear h; obtain ⟨_, _, _, h⟩ := h2)
+    | with_reducible (rcases ite_run h with ⟨_, h⟩ | ⟨_, h⟩)
+    | dsimp only at h
+
 end Companions.Launcher.Verify
