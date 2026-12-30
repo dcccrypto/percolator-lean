@@ -1,0 +1,42 @@
+# The suite of the price servers alone (companions/e2e/rw/orders-servers.ts), in ten parts at once, on the program files of a green companions run.
+name: orders-suite
+on:
+  push:
+    branches: ['rw/orders-slim-suite']
+permissions:
+  contents: read
+  actions: read
+env:
+  ELF_RUN: '52834727395'
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['0/10','1/10','2/10','3/10','4/10','5/10','6/10','7/10','8/10','9/10','three','file35']
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { pattern: '*elf*', path: elfs, merge-multiple: true, run-id: '${{ env.ELF_RUN }}', github-token: '${{ github.token }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: companions/package-lock.json }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: companions
+      - name: Program files and Core source
+        run: |
+          set -e; (cd elfs && grep -E 'risk_controller|long_tail_vault|feed_relay' ../companions/ci/rw-elfs.sha256 | sha256sum -c && grep percolator.so ../companions/ci/rw-core-elfs.sha256 | sed 's#build/##' | sha256sum -c)
+          S=src/percolator-lean-a653dcf; git init -q $S && git -C $S fetch -q --depth 1 https://github.com/dcccrypto/percolator-lean 1dad92c45ed619ce894e63ff5b96c180ad720ea4 && git -C $S checkout -q FETCH_HEAD && mkdir -p $S/build companions/build && cp elfs/*.so $S/build/ && cp elfs/*.so companions/build/
+          git archive 6015f0436 companions/orders-server | tar x -C /tmp && cp -r /tmp/companions/orders-server companions/orders-server-35
+      - name: Suite
+        working-directory: companions
+        env: { PART_: '${{ matrix.part }}' }
+        run: |
+          export CORE_SO=$PWD/build/percolator.so RISK_SO=$PWD/build/risk_controller.so LTV_SO=$PWD/build/long_tail_vault.so RELAY_SO=$PWD/build/feed_relay.so
+          case $PART_ in three) export THREE=1;; file35) export ONLY=sure,dropped,hello SERVER=orders-server-35/server.ts;; *) export PART=$PART_;; esac
+          e2e/rw/run.sh orders-servers > /tmp/suite.log 2>&1 && r=0 || r=$?; grep -E '^FAIL|^NUM|ok / |rror' /tmp/suite.log | cut -c1-900 | tail -60; tail -3 /tmp/suite.log | cut -c1-600; [ $PART_ = file35 ] || exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "suite-${{ strategy.job-index }}", path: /tmp/suite.log, retention-days: 30 }
