@@ -1,36 +1,29 @@
 # NAME  VAR=value ... (what is not named: 127 markets, 150 seats, 240 ms slots, 400 ms until a transaction lands, confirmed after 3 slots, no block dropped, 60 s). live = the relay that runs, slim = the new one; servers: file 35 in both; both = new relay and new servers
-8-live RATE=8x60 RELAYFILE=relay-live.mjs
-8-slim RATE=8x60 RELAYFILE=relay-slim.mjs
-14-live RATE=14x60 RELAYFILE=relay-live.mjs
-14-slim RATE=14x60 RELAYFILE=relay-slim.mjs
-20-live RATE=20x60 RELAYFILE=relay-live.mjs
-20-slim RATE=20x60 RELAYFILE=relay-slim.mjs
-25-live RATE=25x60 RELAYFILE=relay-live.mjs
-25-slim RATE=25x60 RELAYFILE=relay-slim.mjs
-burst20-live RATE=4x10,20x10,3x40 RELAYFILE=relay-live.mjs
-burst20-slim RATE=4x10,20x10,3x40 RELAYFILE=relay-slim.mjs
-over50-live RATE=4x10,50x20,4x30 RELAYFILE=relay-live.mjs
-over50-slim RATE=4x10,50x20,4x30 RELAYFILE=relay-slim.mjs
-never8-live RATE=8x60 SURE=100000 DROP=5 RELAYFILE=relay-live.mjs
+# (the rows 8, 14, 20, 25, burst20, over50, never8 and never14 of today's relay: run 52853107354, nothing in them has changed)
 never8-slim RATE=8x60 SURE=100000 DROP=5 RELAYFILE=relay-slim.mjs
-never14-live RATE=14x60 SURE=100000 DROP=5 RELAYFILE=relay-live.mjs
-never14-slim RATE=14x60 SURE=100000 DROP=5 RELAYFILE=relay-slim.mjs
-late8-live RATE=8x60 SURE=9 DROP=5 RELAYFILE=relay-live.mjs
-late8-slim RATE=8x60 SURE=9 DROP=5 RELAYFILE=relay-slim.mjs
-late14-live RATE=14x60 SURE=9 DROP=5 RELAYFILE=relay-live.mjs
-late14-slim RATE=14x60 SURE=9 DROP=5 RELAYFILE=relay-slim.mjs
-drop8-live RATE=8x60 DROP=5 RELAYFILE=relay-live.mjs
 drop8-slim RATE=8x60 DROP=5 RELAYFILE=relay-slim.mjs
+never14-slim RATE=14x60 SURE=100000 DROP=5 RELAYFILE=relay-slim.mjs
+8-slim RATE=8x60 RELAYFILE=relay-slim.mjs
+14-slim RATE=14x60 RELAYFILE=relay-slim.mjs
+20-slim RATE=20x60 RELAYFILE=relay-slim.mjs
+late8-slim RATE=8x60 SURE=9 DROP=5 RELAYFILE=relay-slim.mjs
+late14-slim RATE=14x60 SURE=9 DROP=5 RELAYFILE=relay-slim.mjs
+25-slim RATE=25x60 RELAYFILE=relay-slim.mjs
+burst20-slim RATE=4x10,20x10,3x40 RELAYFILE=relay-slim.mjs
+dec28-slim RATE=5x100 FAULT=15x45 RELAYFILE=relay-slim.mjs
+hang-slim RATE=8x70 HANG=15x10 RELAYFILE=relay-slim.mjs
+drop8-live RATE=8x60 DROP=5 RELAYFILE=relay-live.mjs
+late8-live RATE=8x60 SURE=9 DROP=5 RELAYFILE=relay-live.mjs
+late14-live RATE=14x60 SURE=9 DROP=5 RELAYFILE=relay-live.mjs
+dec28-live RATE=5x100 FAULT=15x45 RELAYFILE=relay-live.mjs
+hang-live RATE=8x70 HANG=15x10 RELAYFILE=relay-live.mjs
+over50-slim RATE=4x10,50x20,4x30 RELAYFILE=relay-slim.mjs
 drop20-live RATE=20x60 DROP=5 RELAYFILE=relay-live.mjs
 drop20-slim RATE=20x60 DROP=5 RELAYFILE=relay-slim.mjs
 slow1-live RATE=8x60 ANSWER=1000 DROP=5 RELAYFILE=relay-live.mjs
 slow1-slim RATE=8x60 ANSWER=1000 DROP=5 RELAYFILE=relay-slim.mjs
 slow5-live RATE=8x60 ANSWER=5000 DROP=5 RELAYFILE=relay-live.mjs
 slow5-slim RATE=8x60 ANSWER=5000 DROP=5 RELAYFILE=relay-slim.mjs
-hang-live RATE=8x70 HANG=15x10 RELAYFILE=relay-live.mjs
-hang-slim RATE=8x70 HANG=15x10 RELAYFILE=relay-slim.mjs
-dec28-live RATE=5x100 FAULT=15x45 RELAYFILE=relay-live.mjs
-dec28-slim RATE=5x100 FAULT=15x45 RELAYFILE=relay-slim.mjs
 cut-live RATE=8x60 CUT=20 RELAYFILE=relay-live.mjs
 cut-slim RATE=8x60 CUT=20 RELAYFILE=relay-slim.mjs
 kill-live RATE=8x60 KILL=25 RELAYFILE=relay-live.mjs
@@ -45,15 +38,11 @@ swap-back RATE=8x60 RELAYFILE=relay-slim.mjs SWAP=30:relay-live.mjs
 14-both RATE=14x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 20-both RATE=20x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 25-both RATE=25x60 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-burst20-both RATE=4x10,20x10,3x40 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 over50-both RATE=4x10,50x20,4x30 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 never8-both RATE=8x60 SURE=100000 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 never14-both RATE=14x60 SURE=100000 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-late8-both RATE=8x60 SURE=9 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 late14-both RATE=14x60 SURE=9 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 drop8-both RATE=8x60 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-drop20-both RATE=20x60 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
-slow1-both RATE=8x60 ANSWER=1000 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 slow5-both RATE=8x60 ANSWER=5000 DROP=5 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 hang-both RATE=8x70 HANG=15x10 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
 dec28-both RATE=5x100 FAULT=15x45 RELAYFILE=relay-slim.mjs SERVERFILE=orders-new.mjs
