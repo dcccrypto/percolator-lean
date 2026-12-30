@@ -14,6 +14,7 @@ import { Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, type VersionedTran
 import * as ord from "../client/orders.js";
 import * as core from "../core2/index.js";
 import { ed25519 } from "@noble/curves/ed25519";
+import { patient } from "./patient.js";
 import { accept, Addresses, AHEAD, Answers, big, capOf, check, coSign, fillTx, greeting, idle, idOf, jobId, logId, saidId, saidOf, gone, LEADERS_DOING, Leaning, MONEY, moneyIn, No, off, opens, Partners, Places, REFUSED, same, sigOf, Slots, Spoilt, Waits, signedBy, STALE, terms, tickOf, TIME_OFF, UNLIKE, WRONG, type Code, type Fill, type Market, type Signed, type Words } from "./rules.js";
 import { dear, holding, short, type PoolNow } from "./pays.js";
 
@@ -32,7 +33,7 @@ const conn = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "proce
 const READ_MS = 20_000, ask = new Connection(cfg.rpc, { wsEndpoint: wsAddr[0], commitment: "processed", disableRetryOnRateLimit: true, fetch: (async (u: any, o: any) => { const signal = AbortSignal.timeout(READ_MS), end = now() + 3000; for (let wait = 500; ; wait *= 2) { const x = await fetch(u, { ...o, signal }); if (x.status !== 429 || now() + wait >= end) return x; await x.body?.cancel(); await sleep(wait); } }) as any });
 { // web3.js reconnects to its first address for ever, so the address is put in where the socket is made. A connection that lived less than 10 s sends us to the other one; after a good one we start at the first again
   const w = (conn as any)._rpcWebSocket, make = w.webSocketFactory, next = (good: boolean) => { wsAt = good ? 0 : (wsAt + 1) % wsAddr.length; wsUp = 0; wsDrops++; log("websocket closed, next:", wsName()); }; if (typeof make !== "function") throw new Error("this web3.js makes its sockets in another way");
-  w.webSocketFactory = (_: string, o: any) => make(wsAddr[wsAt], o); w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
+  patient(w); w.webSocketFactory = (_: string, o: any) => make(wsAddr[wsAt], o); w.on("open", () => { wsUp = now(); log("websocket open:", wsName()); });
   w.on("close", () => next(wsUp > 0 && now() - wsUp > 10_000)); w.on("error", () => { if (!wsUp) next(false); }); // one that never opened says only this
 }
 let slot = 0n; /** the block hashes of the last seconds. A fill is signed on one that is about HASH_MS old (it lives 150 slots): the cluster drops neighbours together, and on the hash of a dropped block nothing ever lands */ const hashes: { at: number; hash: string }[] = [], HASH_MS = 3000, blockhash = () => { while (hashes.length > 1 && now() - hashes[1].at >= HASH_MS) hashes.shift(); return hashes[0]?.hash ?? ""; }; const slots = new Slots(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
