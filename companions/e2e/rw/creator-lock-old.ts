@@ -56,10 +56,10 @@ part("USER", () => {
   check("USER.op-22-leaves-it", W.under(c.p, [a]).ok && W.size(c.p, a) === 6n * U); c.trade("a", -6n * U, true); const r = c.lpOut(); check("USER.the-creator-takes-it-out-as-ever", !!r?.ok && c.F(c.p.lp)!.capital === 0n, `${r?.code}`);
 });
 part("CAP", () => { // the bit shares a byte with the cap of the attested tier: the leverage that such a pool offers is the one of before, and the client reads the same cap.
-  // The cap counts only while the report is fresh. A locked pool cannot get one (1028), but its loss book stands in the same words: what the pool holds, in atoms, where the slot of the
-  // report was. So the cap counts by chance when the pool holds just under the number of the slot, $430 on devnet; here the clock is set so.
-  const run = (now: boolean, cap: number) => { const W: any = new OrderWorld(); W.fourParts(W.rc); if (now) for (const [, up] of steps(W)) up(); W.clock(20_000n * U + 100_000n, W.ts); const p = W.user(20_000n * U, {}, { venueMode: 1, attMaxTier: cap, lLaunch: 200n, thr: [1n, 2n, 3n], lev: [300n, 400n, 500n] }), s = W.sit(p, 5_000n * U), T: string[] = [];
-    for (let i = 0; i < 5; i++) { const r = W.fast(s, { buys: true, qty: 20n, ro: false }, { px: P0 }); W.wait(3); const d = rc.parseRiskCfg(W.data(p.rcfg)); T.push(`${code(r)}:${d.lastTarget}:${d.ceilX100}`); } return { T: T.join(" "), cap: rc.parseRiskCfg(W.data(p.rcfg)).attMaxTier, bit: W.data(p.rcfg)[6] >> 7 }; };
+  // The cap counts only while the report is fresh. A locked pool cannot get one (1028), but its loss book stands in the same words: the contracts that the pool is short, in
+  // millionths, where the slot of the report was. So the cap counts by chance when that is just under the number of the slot; here the clock is set so.
+  const run = (now: boolean, cap: number) => { const W: any = new OrderWorld(); W.fourParts(W.rc); if (now) for (const [, up] of steps(W)) up(); W.clock(5n * U + 50_000n, W.ts); const p = W.user(20_000n * U, {}, { venueMode: 1, attMaxTier: cap, lLaunch: 200n, thr: [1n, 2n, 3n], lev: [300n, 400n, 500n] }), s = W.sit(p, 5_000n * U), T: string[] = [];
+    for (let i = 0; i < 5; i++) { const r = W.fast(s, { buys: true, qty: i ? 20n : 5n * U, ro: false }, { px: P0 }); W.wait(3); const d = rc.parseRiskCfg(W.data(p.rcfg)); T.push(`${code(r)}:${d.lastTarget}:${d.ceilX100}`); } return { T: T.join(" "), cap: rc.parseRiskCfg(W.data(p.rcfg)).attMaxTier, bit: W.data(p.rcfg)[6] >> 7 }; };
   const old = [0, 1, 3].map((k) => run(false, k)), now = [0, 1, 3].map((k) => run(true, k)); check("CAP.the-same-leverage-as-before", old.every((x, i) => x.T === now[i].T && x.cap === now[i].cap), `${old.map((x) => x.T).join(" | ")} // ${now.map((x) => x.T).join(" | ")}`);
   check("CAP.the-row-sees-the-cap", new Set(old.map((x) => x.T)).size > 1, old.map((x) => x.T).join(" | ")); check("CAP.only-the-new-pools-have-the-bit", old.every((x) => x.bit === 0) && now.every((x) => x.bit === 1));
 });
