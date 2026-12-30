@@ -1,6 +1,6 @@
 /**
  * Which call goes to the node next. The relay has CAP calls a second for everything, and this is the one place that gives them out.
- * Order: a fill's first post, then reads and questions (one in four at least, while any wait), then a fill that the node has lost, then repeats, and those only while RESERVE calls are left for first posts.
+ * Order: a fill's first post (closes before openings, and within each the seat that has had the fewest in the last ten seconds, so that nobody fills the line for the others), then reads and questions (one in four at least, while any wait), then a fill that the node has lost, then repeats, and those only while RESERVE calls are left for first posts.
  * A fill is repeated from AGAIN ms after its post, each EVERY ms, until it is known as confirmed or the servers have stopped handing it over. No word of it counts as "not confirmed".
  * No clock and no socket in here: `now` comes from outside, and `next()` says what to send.
  */
@@ -10,17 +10,18 @@ const TAG = Buffer.from("PLORDER1");
 /** a transaction's name, and the seat and number of the order in it; undefined: not a transaction */
 export function nameOf(raw) {
   let b; try { b = Buffer.from(String(raw), "base64"); } catch { return; } if (b.length < 66 || b[0] < 1 || b[0] > 8 || b.length < 1 + 64 * b[0]) return;
-  const i = b.indexOf(TAG); return { sig: bs58.encode(b.subarray(1, 65)), order: i < 0 ? "" : b.subarray(i + 8, i + 48).toString("hex") };
+  const i = b.indexOf(TAG); if (i < 0 || b.length < i + 72) return { sig: bs58.encode(b.subarray(1, 65)), order: "", seat: "", close: false };
+  return { sig: bs58.encode(b.subarray(1, 65)), order: b.subarray(i + 8, i + 48).toString("hex"), seat: b.subarray(i + 8, i + 40).toString("hex"), close: (b[i + 64] & 2) === 2 };
 }
 export class Posts {
   constructor({ cap = 30, burst = 60, now }) {
-    Object.assign(this, { cap, burst, now, room: burst, at: now(), fills: new Map(), orders: new Map(), reads: [], owed: new Set(), turn: 0, probed: 0, asked: 0, slot: 0, n: { first: 0, again: 0, lost: 0, stale: 0, confirmed: 0, refused: 0, late: 0 } });
+    Object.assign(this, { cap, burst, now, room: burst, at: now(), fills: new Map(), orders: new Map(), /** first posts of a seat that went out, by time */ seats: new Map(), reads: [], owed: new Set(), turn: 0, probed: 0, asked: 0, slot: 0, n: { first: 0, again: 0, lost: 0, stale: 0, confirmed: 0, refused: 0, late: 0 } });
   }
   /** a server hands a fill over. Returns its name at once; false: there is no room to keep it */
   hand(raw, body) {
     const id = nameOf(raw); if (!id) return; const t = this.now(), x = this.fills.get(id.sig); if (x) { x.wanted = t; return id.sig; } if (this.fills.size >= MOST) return false;
     const before = id.order && this.orders.get(id.order); if (id.order && !before) this.orders.set(id.order, { born: t, at: t }); if (before) before.at = t;
-    this.fills.set(id.sig, { sig: id.sig, body, order: id.order, /** another fill of this order is here: it goes after every order's first */ second: !!before, born: before ? before.born : t, came: t, slot: this.slot, wanted: t, sent: 0, last: 0, over: false, lost: false, known: false }); return id.sig;
+    this.fills.set(id.sig, { sig: id.sig, body, order: id.order, seat: id.seat, close: id.close, /** another fill of this order is here: it goes after every order's first */ second: !!before, born: before ? before.born : t, came: t, slot: this.slot, wanted: t, sent: 0, last: 0, over: false, lost: false, known: false }); return id.sig;
   }
   /** a read or a question; resolves when it may go, and throws after `most` ms */
   read(most = 5000) { return new Promise((ok, no) => this.reads.push({ at: this.now(), most, ok, no })); }
@@ -46,16 +47,19 @@ export class Posts {
     if (this.owed.size >= OWED) { if (t - this.probed < PROBE) return; } // the node, or the gateway before it, does not answer: now and then one call finds out
     const got = this.pick(t); if (!got) return; if (this.owed.size >= OWED) this.probed = t; this.room -= 1; return got;
   }
+  had(seat, t) { const v = this.seats.get(seat); if (!v) return 0; while (v.length && t - v[0] > 10_000) v.shift(); return v.length; }
+  /** does x go before y? */
+  before(x, y, t) { if (x.close !== y.close) return x.close; const a = this.had(x.seat, t), b = this.had(y.seat, t); return a !== b ? a < b : x.born < y.born; }
   pick(t) {
     let first, lost, again; for (const x of this.fills.values()) {
       if (!this.alive(x, t)) continue;
-      if (!x.sent) { if (t - x.born > STALE && !x.second) { x.over = true; this.n.stale++; continue; } if (!x.second) { if (!first || x.born < first.born) first = x; } else if (!lost || x.came < lost.came) lost = x; continue; }
-      if (x.lost && t - x.last >= (x.failed === undefined ? EVERY : 200)) { if (!lost || x.last < lost.last) lost = x; continue; }
+      if (!x.sent) { if (t - x.born > STALE && !x.second) { x.over = true; this.n.stale++; continue; } if (!x.second) { if (!first || this.before(x, first, t)) first = x; } else if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.came < lost.at)) { lost = x; lost.at = x.came; } continue; }
+      if (x.lost && t - x.last >= (x.failed === undefined ? EVERY : 200)) { if (!lost || (x.close && !lost.close) || (x.close === lost.close && x.last < lost.at)) { lost = x; lost.at = x.last; } continue; }
       if (t - (x.sent === 1 ? x.sentAt : x.last) >= (x.sent === 1 ? AGAIN : EVERY) && (!again || x.sent < again.sent || (x.sent === again.sent && x.last < again.last))) again = x;
     }
     if (this.reads.length && (!first || this.turn % 4 === 3)) { this.turn++; const r = this.reads.shift(); r.ok(); return { read: true }; }
     const go = (x, why) => { this.turn++; x.sent++; x.last = t; x.sentAt ??= t; x.lost = false; x.failed = undefined; this.n[why]++; return { fill: x, why }; };
-    if (first) return go(first, "first"); if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
+    if (first) { if (first.seat) this.seats.set(first.seat, [...(this.seats.get(first.seat) ?? []), t]); return go(first, "first"); } if (lost) return go(lost, "lost"); if (again && this.room > RESERVE) return go(again, "again");
   }
-  clean() { const t = this.now(); for (const [k, x] of this.fills) if (t - x.wanted > KEEP) this.fills.delete(k); for (const [k, x] of this.orders) if (t - x.at > KEEP) this.orders.delete(k); }
+  clean() { const t = this.now(); for (const [k, x] of this.fills) if (t - x.wanted > KEEP) this.fills.delete(k); for (const [k, x] of this.orders) if (t - x.at > KEEP) this.orders.delete(k); for (const k of this.seats.keys()) if (!this.had(k, t)) this.seats.delete(k); }
 }
